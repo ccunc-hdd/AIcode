@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>AMis Editor</title>
+
+  <link rel="stylesheet" href="https://unpkg.com/amis@5.2.0/sdk/sdk.css" />
+  <link rel="stylesheet" href="https://unpkg.com/amis-editor@5.2.0/dist/style.css" />
+
+  <script src="https://unpkg.com/react@17/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@17/umd/react-dom.production.min.js"></script>
+
+  <script src="https://unpkg.com/amis@5.2.0/sdk/sdk.js"></script>
+  <script src="https://unpkg.com/amis-editor@5.2.0/dist/index.js"></script>
+</head>
+
+<body>
+  <div id="root" style="height:100vh;"></div>
+
+  <script>
+    const Editor = window.AmisEditor.Editor;
+
+    ReactDOM.render(
+      React.createElement(Editor, {
+        value: {
+          type: "page",
+          title: "测试页面",
+          body: [
+            { type: "input-text", name: "name", label: "姓名" }
+          ]
+        },
+        onChange: function(value) {
+          console.log(value);
+        }
+      }),
+      document.getElementById("root")
+    );
+  </script>
+</body>
+</html>

@@ -1,0 +1,70 @@
+package com.huidiandian.lowcode.service;
+
+import com.huidiandian.lowcode.domain.SysLcModelColumn;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
+
+import java.util.List;
+
+/**
+ * 低代码模型接口
+ */
+public interface ISysLcModelService {
+
+    /**
+     * 查询模型表列表
+     */
+    List<SysLcModelTable> selectModelTableList();
+
+    /**
+     * 根据模型表ID查询对应的列集合
+     * 
+     * @param tableId 模型表ID
+     */
+    List<SysLcModelColumn> selectModelColumnList(Long tableId);
+
+    /**
+     * 条件查询模型表分页列表
+     * 
+     * @param sysLcModelTable 查询条件
+     * @return 模型表列表
+     */
+    List<SysLcModelTable> selectModelTableListWithParam(SysLcModelTable sysLcModelTable);
+
+    /**
+     * 条件查询模型列分页列表
+     * 
+     * @param sysLcModelColumn 查询条件
+     * @return 模型表列表
+     */
+    List<SysLcModelColumn> selectModelColumnListWithParam(SysLcModelColumn sysLcModelColumn);
+
+    /**
+     * 根据表主键获取单个模型表详情
+     */
+    SysLcModelTable getModelTableById(Long id);
+
+    /**
+     * 根据列主键获取单个列详情
+     */
+    SysLcModelColumn getModelColumnById(Long id);
+
+    /**
+     * 修改模型表
+     */
+    int updateModelTable(SysLcModelTable modelTable);
+
+    /**
+     * 修改模型列
+     */
+    int updateModelColumn(SysLcModelColumn modelColumn);
+
+    /**
+     * 删除指定的模型表和级联的列数据
+     */
+    int deleteModelTableById(Long id);
+
+    /**
+     * 仅删除某列
+     */
+    int deleteModelColumnById(Long id);
+}

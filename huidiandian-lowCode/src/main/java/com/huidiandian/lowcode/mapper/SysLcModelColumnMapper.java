@@ -1,0 +1,72 @@
+package com.huidiandian.lowcode.mapper;
+
+import com.huidiandian.lowcode.domain.SysLcModelColumn;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+
+import java.util.List;
+
+/**
+ * 低代码模型字段元数据 Mapper接口
+ */
+@Mapper
+public interface SysLcModelColumnMapper {
+
+    /**
+     * 根据列ID查询字段信息
+     * 
+     * @param id 列ID
+     * @return 字段信息
+     */
+    SysLcModelColumn selectById(Long id);
+
+    /**
+     * 根据模型表ID查询对应的列集合
+     * 
+     * @param tableId 模型表ID
+     * @return 字段列表
+     */
+    List<SysLcModelColumn> selectByTableId(Long tableId);
+
+    /**
+     * 条件查询模型列信息列表
+     * 
+     * @param sysLcModelColumn 查询条件
+     * @return 列信息列表
+     */
+    List<SysLcModelColumn> selectListWithParam(SysLcModelColumn sysLcModelColumn);
+
+    /**
+     * 根据表ID和列名查询具体的列信息
+     * 
+     * @param tableId    模型表ID
+     * @param columnName 字段名称
+     * @return 字段信息
+     */
+    SysLcModelColumn selectByTableIdAndColumnName(@Param("tableId") Long tableId,
+            @Param("columnName") String columnName);
+
+    /**
+     * 新增模型列信息
+     * 
+     * @param sysLcModelColumn 模型列信息
+     * @return 结果
+     */
+    int insertSysLcModelColumn(SysLcModelColumn sysLcModelColumn);
+
+    /**
+     * 修改模型列信息
+     * 
+     * @param sysLcModelColumn 模型列信息
+     * @return 结果
+     */
+    int updateSysLcModelColumn(SysLcModelColumn sysLcModelColumn);
+
+    /**
+     * 删除模型列信息
+     * 
+     * @param id 模型列主键
+     * @return 结果
+     */
+    int deleteById(Long id);
+}

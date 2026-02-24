@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcModelTableMapper">
+
+    <resultMap type="SysLcModelTable" id="SysLcModelTableResult">
+        <result property="id"    column="id"    />
+        <result property="pageId"    column="page_id"    />
+        <result property="tableName"    column="table_name"    />
+        <result property="tableComment"    column="table_comment"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectSysLcModelTableVo">
+        select id, page_id, table_name, table_comment, create_by, create_time, update_by, update_time from sys_lc_model_table
+    </sql>
+
+    <select id="selectByTableName" parameterType="String" resultMap="SysLcModelTableResult">
+        <include refid="selectSysLcModelTableVo"/>
+        where table_name = #{tableName}
+    </select>
+
+    <select id="selectById" parameterType="Long" resultMap="SysLcModelTableResult">
+        <include refid="selectSysLcModelTableVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectList" resultMap="SysLcModelTableResult">
+        <include refid="selectSysLcModelTableVo"/>
+    </select>
+
+    <select id="selectListWithParam" parameterType="SysLcModelTable" resultMap="SysLcModelTableResult">
+        <include refid="selectSysLcModelTableVo"/>
+        <where>
+            <if test="tableName != null and tableName != ''"> and table_name like concat('%', #{tableName}, '%')</if>
+            <if test="tableComment != null and tableComment != ''"> and table_comment like concat('%', #{tableComment}, '%')</if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <insert id="insertSysLcModelTable" parameterType="SysLcModelTable" useGeneratedKeys="true" keyProperty="id">
+        insert into sys_lc_model_table
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="pageId != null">page_id,</if>
+            <if test="tableName != null and tableName != ''">table_name,</if>
+            <if test="tableComment != null">table_comment,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="pageId != null">#{pageId},</if>
+            <if test="tableName != null and tableName != ''">#{tableName},</if>
+            <if test="tableComment != null">#{tableComment},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="updateSysLcModelTable" parameterType="SysLcModelTable">
+        update sys_lc_model_table
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="pageId != null">page_id = #{pageId},</if>
+            <if test="tableName != null and tableName != ''">table_name = #{tableName},</if>
+            <if test="tableComment != null">table_comment = #{tableComment},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">
+        delete from sys_lc_model_table where id = #{id}
+    </delete>
+
+</mapper>
