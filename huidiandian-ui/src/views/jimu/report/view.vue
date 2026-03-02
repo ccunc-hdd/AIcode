@@ -1,5 +1,5 @@
 <template>
-    <i-frame :src="url" style="height: 100%;" />
+    <i-frame :src="url" />
 </template>
 
 <script setup>

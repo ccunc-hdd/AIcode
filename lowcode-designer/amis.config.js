@@ -65,6 +65,19 @@ module.exports = {
       '/common': {
         target: 'http://localhost:8080',
         ws: true,
+        changeOrigin: true,
+        pathRewrite: {
+          '^/common': ''
+        }
+      },
+      '/system': {
+        target: 'http://localhost:8080',
+        ws: true,
+        changeOrigin: true
+      },
+      '/lowCode': {
+        target: 'http://localhost:8080',
+        ws: true,
         changeOrigin: true
       }
     }

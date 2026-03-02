@@ -7,6 +7,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
+import { getToken } from '@/utils/auth'
 
 const route = useRoute()
 const pageId = ref(route.params.id)
@@ -15,7 +16,8 @@ const iframeSrc = ref('')
 onMounted(() => {
   if (pageId.value) {
     const editorUrl = import.meta.env.VITE_APP_AMIS_EDITOR_URL || 'http://localhost:9000'
-    iframeSrc.value = `${editorUrl}/index.html#/edit/${pageId.value}`
+    const token = getToken() || ''
+    iframeSrc.value = `${editorUrl}/index.html?token=${token}#/edit/${pageId.value}`
   }
 })
 </script>

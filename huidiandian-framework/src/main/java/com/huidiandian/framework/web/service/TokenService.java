@@ -72,6 +72,10 @@ public class TokenService {
     public LoginUser getLoginUser(String token) {
         if (StringUtils.isNotEmpty(token)) {
             try {
+                // 如果是票据绑定的 UUID (不含点)，或者其他非 JWT 格式，直接尝试从缓存获取
+                if (!token.contains(".")) {
+                    return redisCache.getCacheObject(getTokenKey(token));
+                }
                 Claims claims = parseToken(token);
                 // 解析对应的权限以及用户信息
                 String uuid = (String) claims.get(Constants.LOGIN_USER_KEY);
@@ -79,7 +83,8 @@ public class TokenService {
                 LoginUser user = redisCache.getCacheObject(userKey);
                 return user;
             } catch (Exception e) {
-                log.error("获取用户信息异常'{}'", e.getMessage());
+                // 如果解析失败，可能依然是 UUID 或者过期，不做 ERROR 打印
+                log.debug("获取用户信息失败'{}'", e.getMessage());
             }
         }
         return null;
@@ -210,6 +215,20 @@ public class TokenService {
         String token = request.getHeader(header);
         if (StringUtils.isNotEmpty(token) && token.startsWith(Constants.TOKEN_PREFIX)) {
             token = token.replace(Constants.TOKEN_PREFIX, "");
+        }
+        // 若 header 中没有 token，尝试从 query 参数读取
+        if (StringUtils.isEmpty(token)) {
+            token = request.getParameter("token");
+        }
+        // 若依然没有且有 ticket，从 ticket 中寻找绑定的身份
+        if (StringUtils.isEmpty(token)) {
+            String ticket = request.getParameter("ticket");
+            if (StringUtils.isNotEmpty(ticket)) {
+                String value = redisCache.getCacheObject("file_ticket:" + ticket);
+                if (StringUtils.isNotEmpty(value) && value.contains(":")) {
+                    token = value.split(":")[1];
+                }
+            }
         }
         return token;
     }

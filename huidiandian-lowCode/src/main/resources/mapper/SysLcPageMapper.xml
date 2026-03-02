@@ -8,9 +8,11 @@
         <result property="icon" column="icon" />
         <result property="pagePath" column="page_path" />
         <result property="pageCode" column="page_code" />
-        <result property="schema" column="page_config" />
+        <result property="schema" column="schema" />
         <result property="status" column="status" />
         <result property="remark" column="remark" />
+        <result property="pageType" column="page_type" />
+        <result property="modelId" column="model_id" />
         <result property="createTime" column="create_time" />
         <result property="updateTime" column="update_time" />
     </resultMap>
@@ -19,9 +21,6 @@
         select * from sys_lc_page where id = #{id}
     </select>
 
-    <select id="selectByPageCode" resultMap="SysLcPageResult">
-        select * from sys_lc_page where page_code = #{pageCode}
-    </select>
 
     <select id="selectByPagePath" resultMap="SysLcPageResult">
         select * from sys_lc_page where page_path = #{pagePath}
@@ -42,6 +41,12 @@
             <if test="status != null">
                 and status = #{status}
             </if>
+            <if test="pageType != null and pageType != ''">
+                and page_type = #{pageType}
+            </if>
+            <if test="modelId != null">
+                and model_id = #{modelId}
+            </if>
             <!-- 数据权限过滤 -->
             <if test="params != null and params.dataScope != null and params.dataScope != ''">
                 ${params.dataScope}
@@ -57,9 +62,11 @@
             <if test="icon != null">icon,</if>
             <if test="pagePath != null">page_path,</if>
             <if test="pageCode != null">page_code,</if>
-            <if test="schema != null">page_config,</if>
+            <if test="schema != null">`schema`,</if>
             <if test="status != null">status,</if>
             <if test="remark != null">remark,</if>
+            <if test="pageType != null">page_type,</if>
+            <if test="modelId != null">model_id,</if>
             <if test="createTime != null">create_time,</if>
             <if test="updateTime != null">update_time,</if>
         </trim>
@@ -71,6 +78,8 @@
             <if test="schema != null">#{schema},</if>
             <if test="status != null">#{status},</if>
             <if test="remark != null">#{remark},</if>
+            <if test="pageType != null">#{pageType},</if>
+            <if test="modelId != null">#{modelId},</if>
             <if test="createTime != null">#{createTime},</if>
             <if test="updateTime != null">#{updateTime},</if>
         </trim>
@@ -83,9 +92,11 @@
             <if test="icon != null">icon = #{icon},</if>
             <if test="pagePath != null">page_path = #{pagePath},</if>
             <if test="pageCode != null">page_code = #{pageCode},</if>
-            <if test="schema != null">page_config = #{schema},</if>
+            <if test="schema != null">`schema` = #{schema},</if>
             <if test="status != null">status = #{status},</if>
             <if test="remark != null">remark = #{remark},</if>
+            <if test="pageType != null">page_type = #{pageType},</if>
+            <if test="modelId != null">model_id = #{modelId},</if>
             <if test="updateTime != null">update_time = #{updateTime},</if>
         </set>
         where id = #{id}

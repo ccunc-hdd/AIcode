@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcDataMapper">
+
+    <select id="selectList" resultType="java.util.LinkedHashMap">
+        SELECT * FROM `${tableName}`
+        <where>
+            `del_flag` = '0'
+            <if test="queryParams != null">
+                <foreach collection="queryParams.entrySet()" item="value" index="key">
+                    <if test="value != null and value != '' and key != 'dataScopeSql'">
+                        <choose>
+                            <when test="columnTypes != null and columnTypes[key] != null and (columnTypes[key].contains('varchar') or columnTypes[key].contains('text') or columnTypes[key].contains('char'))">
+                                AND `${key}` LIKE CONCAT('%', #{value}, '%')
+                            </when>
+                            <otherwise>
+                                AND `${key}` = #{value}
+                            </otherwise>
+                        </choose>
+                    </if>
+                    <if test="key == 'dataScopeSql' and value != null and value != ''">
+                        ${value}
+                    </if>
+                </foreach>
+            </if>
+        </where>
+        ORDER BY create_time DESC, id DESC
+    </select>
+
+    <select id="selectById" resultType="java.util.LinkedHashMap">
+        SELECT * FROM `${tableName}`
+        WHERE `id` = #{id} AND `del_flag` = '0'
+    </select>
+
+    <insert id="insertData">
+        <selectKey keyProperty="data.id" resultType="java.lang.Long" order="AFTER">
+            SELECT LAST_INSERT_ID()
+        </selectKey>
+        INSERT INTO `${tableName}`
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <foreach collection="data.entrySet()" item="value" index="key">
+                <if test="value != null">
+                    `${key}`,
+                </if>
+            </foreach>
+        </trim>
+        <trim prefix="VALUES (" suffix=")" suffixOverrides=",">
+            <foreach collection="data.entrySet()" item="value" index="key">
+                <if test="value != null">
+                    #{value},
+                </if>
+            </foreach>
+        </trim>
+    </insert>
+
+    <update id="updateData">
+        UPDATE `${tableName}`
+        <set>
+            <foreach collection="data.entrySet()" item="value" index="key">
+                <if test="value != null">
+                    `${key}` = #{value},
+                </if>
+            </foreach>
+        </set>
+        WHERE `id` = #{id}
+    </update>
+
+    <!-- 逻辑删除，将 del_flag 设置为 '2' 表示已删除 -->
+    <update id="logicalDeleteDataByIds">
+        UPDATE `${tableName}`
+        SET `del_flag` = '2', `update_time` = NOW()
+        WHERE id IN
+        <foreach collection="ids" item="id" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+</mapper>

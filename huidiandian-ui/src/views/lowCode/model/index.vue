@@ -1,82 +1,134 @@
 <template>
     <div class="app-container">
-        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch">
-            <el-form-item label="物理名称" prop="tableName">
-                <el-input v-model="queryParams.tableName" placeholder="请输入物理表名" clearable style="width: 200px"
-                    @keyup.enter="handleQuery" />
-            </el-form-item>
-            <el-form-item label="表描述" prop="tableComment">
-                <el-input v-model="queryParams.tableComment" placeholder="请输入表描述" clearable style="width: 200px"
-                    @keyup.enter="handleQuery" />
-            </el-form-item>
-            <el-form-item>
-                <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-                <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            </el-form-item>
-        </el-form>
-
-        <el-row :gutter="10" class="mb8">
-            <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
-        </el-row>
-
-        <el-table v-loading="loading" :data="modelList" @selection-change="handleSelectionChange">
-            <el-table-column type="selection" width="55" align="center" />
-            <el-table-column label="序号" width="50" align="center">
-                <template #default="scope">
-                    <span>{{ (queryParams.pageNum - 1) * queryParams.pageSize + scope.$index + 1 }}</span>
-                </template>
-            </el-table-column>
-            <el-table-column label="编号" align="center" prop="id" width="80" />
-            <el-table-column label="物理表名(tablename)" align="center" prop="tableName" :show-overflow-tooltip="true" />
-            <el-table-column label="模型描述" align="center" prop="tableComment" :show-overflow-tooltip="true" />
-            <el-table-column label="所在页面Id" align="center" prop="pageId" />
-            <el-table-column label="创建时间" align="center" prop="createTime" width="160">
-                <template #default="scope">
-                    <span>{{ parseTime(scope.row.createTime) }}</span>
-                </template>
-            </el-table-column>
-            <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-                <template #default="scope">
-                    <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
-                    <el-button link type="primary" icon="View" @click="handleViewColumns(scope.row)">列清单维护</el-button>
-                    <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)">删除(高危)</el-button>
-                </template>
-            </el-table-column>
-        </el-table>
-
-        <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum"
-            v-model:limit="queryParams.pageSize" @pagination="getList" />
-
-        <!-- 添加或修改模型表对话框 -->
-        <el-dialog :title="title" v-model="open" width="500px" append-to-body>
-            <el-form ref="modelRef" :model="form" :rules="rules" label-width="100px">
-                <el-form-item label="物理名称" prop="tableName">
-                    <el-input v-model="form.tableName" placeholder="请输入表名称" :disabled="form.id != null" />
-                </el-form-item>
-                <el-form-item label="描述备注" prop="tableComment">
-                    <el-input v-model="form.tableComment" type="textarea" placeholder="请输入描述内容" />
-                </el-form-item>
-            </el-form>
-            <template #footer>
-                <div class="dialog-footer">
-                    <el-button type="primary" @click="submitForm">确 定</el-button>
-                    <el-button @click="cancel">取 消</el-button>
+        <el-row :gutter="20">
+            <!-- 部门树 -->
+            <el-col :span="4" :xs="24">
+                <div class="head-container">
+                    <el-input v-model="categoryName" placeholder="请输入分类名称" clearable prefix-icon="Search"
+                        style="margin-bottom: 20px" />
                 </div>
-            </template>
-        </el-dialog>
+                <div class="head-container">
+                    <el-tree :data="categoryOptions" :props="{ label: 'name', children: 'children' }"
+                        :expand-on-click-node="false" :filter-node-method="filterNode" ref="categoryTreeRef"
+                        node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />
+                </div>
+            </el-col>
+
+            <!-- 数据列 -->
+            <el-col :span="20" :xs="24">
+                <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch">
+                    <el-form-item label="物理名称" prop="tableName">
+                        <el-input v-model="queryParams.tableName" placeholder="请输入物理表名" clearable style="width: 200px"
+                            @keyup.enter="handleQuery" />
+                    </el-form-item>
+                    <el-form-item label="业务模块" prop="moduleName">
+                        <el-input v-model="queryParams.moduleName" placeholder="请输入业务模块名" clearable style="width: 200px"
+                            @keyup.enter="handleQuery" />
+                    </el-form-item>
+                    <el-form-item label="表描述" prop="tableComment">
+                        <el-input v-model="queryParams.tableComment" placeholder="请输入表描述" clearable style="width: 200px"
+                            @keyup.enter="handleQuery" />
+                    </el-form-item>
+                    <el-form-item>
+                        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
+                        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+                    </el-form-item>
+                </el-form>
+
+                <el-row :gutter="10" class="mb8">
+                    <el-col :span="1.5">
+                        <el-button type="primary" plain icon="Plus" @click="handleAdd"
+                            v-hasPermi="['lowcode:model:add']">新增</el-button>
+                    </el-col>
+                    <el-col :span="1.5">
+                        <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
+                            v-hasPermi="['lowcode:model:remove']">删除</el-button>
+                    </el-col>
+                    <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
+                </el-row>
+
+                <el-table v-loading="loading" :data="modelList" @selection-change="handleSelectionChange">
+                    <el-table-column type="selection" width="55" align="left" />
+                    <el-table-column label="业务模块" align="left" prop="moduleName" width="120"
+                        :show-overflow-tooltip="true" />
+                    <el-table-column label="物理表名(tablename)" align="left" prop="tableName"
+                        :show-overflow-tooltip="true" />
+                    <el-table-column label="模型描述" align="left" prop="tableComment" :show-overflow-tooltip="true" />
+                    <el-table-column label="创建时间" align="left" prop="createTime" width="160">
+                        <template #default="scope">
+                            <span>{{ parseTime(scope.row.createTime) }}</span>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="操作" align="left" class-name="small-padding fixed-width">
+                        <template #default="scope">
+                            <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
+                                v-hasPermi="['lowcode:model:edit']">修改</el-button>
+                            <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
+                                v-hasPermi="['lowcode:model:remove']">删除</el-button>
+                            <el-dropdown v-hasPermi="['lowcode:column:query', 'lowcode:model:query']"
+                                style="margin: 0 10px; vertical-align: middle;">
+                                <el-button link type="primary" icon="DArrowRight">更多</el-button>
+                                <template #dropdown>
+                                    <el-dropdown-menu>
+                                        <el-dropdown-item icon="View" @click="handleViewColumns(scope.row)"
+                                            v-hasPermi="['lowcode:column:query']">字段维护</el-dropdown-item>
+                                        <el-dropdown-item icon="Monitor" @click="handleViewPage(scope.row)"
+                                            v-hasPermi="['lowcode:model:query']">可视化列表</el-dropdown-item>
+                                    </el-dropdown-menu>
+                                </template>
+                            </el-dropdown>
+                        </template>
+                    </el-table-column>
+                </el-table>
+
+                <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum"
+                    v-model:limit="queryParams.pageSize" @pagination="getList" />
+
+                <!-- 添加或修改模型表对话框 -->
+                <el-dialog :title="title" v-model="open" width="500px" append-to-body>
+                    <el-form ref="modelRef" :model="form" :rules="rules" label-width="100px">
+                        <el-form-item label="归属分类" prop="categoryId">
+                            <el-tree-select v-model="form.categoryId" :data="categoryOptions"
+                                :props="{ value: 'id', label: 'name', children: 'children' }" value-key="id"
+                                placeholder="选择所属分类" check-strictly />
+                        </el-form-item>
+                        <el-form-item label="业务模块" prop="moduleName">
+                            <el-input v-model="form.moduleName" placeholder="请输入业务模块名(如system)"
+                                @input="handleModuleInput" />
+                        </el-form-item>
+                        <el-form-item label="物理名称" prop="tableName">
+                            <el-input v-model="form.tableName" placeholder="请输入表名称(模块名拼音前缀)"
+                                :disabled="form.id != null" />
+                        </el-form-item>
+                        <el-form-item label="描述备注" prop="tableComment">
+                            <el-input v-model="form.tableComment" type="textarea" placeholder="请输入描述内容" />
+                        </el-form-item>
+                    </el-form>
+                    <template #footer>
+                        <div class="dialog-footer">
+                            <el-button type="primary" @click="submitForm">确 定</el-button>
+                            <el-button @click="cancel">取 消</el-button>
+                        </div>
+                    </template>
+                </el-dialog>
+            </el-col>
+        </el-row>
     </div>
 </template>
 
 <script setup name="ModelTable">
-import { listModelTable, getModelTable, delModelTable, updateModelTable } from "@/api/lowCode/model";
-import { getCurrentInstance, reactive, ref, toRefs } from "vue";
+import { listModelTable, getModelTable, delModelTable, updateModelTable, addModelTable } from "@/api/lowCode/model";
+import { listCategoryTree } from "@/api/system/categoryTree";
+import { getCurrentInstance, reactive, ref, toRefs, watch } from "vue";
 import { useRouter } from "vue-router";
 import { parseTime } from '@/utils/huidiandian'
+import { pinyin } from 'pinyin-pro';
 
 const { proxy } = getCurrentInstance();
 const router = useRouter();
 
 const modelList = ref([]);
+const categoryOptions = ref([]);
 const open = ref(false);
 const loading = ref(true);
 const showSearch = ref(true);
@@ -85,6 +137,7 @@ const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
 const title = ref("");
+const categoryName = ref("");
 
 const data = reactive({
     form: {},
@@ -92,9 +145,17 @@ const data = reactive({
         pageNum: 1,
         pageSize: 10,
         tableName: undefined,
-        tableComment: undefined
+        moduleName: undefined,
+        tableComment: undefined,
+        categoryId: undefined
     },
     rules: {
+        categoryId: [
+            { required: true, message: "所属分类不能为空", trigger: "blur" }
+        ],
+        moduleName: [
+            { required: true, message: "业务模块名不能为空", trigger: "blur" }
+        ],
         tableName: [
             { required: true, message: "表名称不能为空", trigger: "blur" }
         ],
@@ -106,6 +167,30 @@ const data = reactive({
 
 const { queryParams, form, rules } = toRefs(data);
 
+/** 查询分类树 */
+function getCategoryTree() {
+    listCategoryTree({ categoryType: 'module_type' }).then(response => {
+        categoryOptions.value = proxy.handleTree(response.data, "id");
+    });
+}
+
+/** 筛选树节点 */
+const filterNode = (value, data) => {
+    if (!value) return true;
+    return data.name.indexOf(value) !== -1;
+};
+
+/** 节点单击事件 */
+function handleNodeClick(data) {
+    queryParams.value.categoryId = data.id;
+    handleQuery();
+}
+
+/** 监控树搜索过滤 */
+watch(categoryName, val => {
+    proxy.$refs["categoryTreeRef"].filter(val);
+});
+
 /** 查询模型列表 */
 function getList() {
     loading.value = true;
@@ -113,7 +198,9 @@ function getList() {
         page: queryParams.value.pageNum,
         size: queryParams.value.pageSize,
         tableName: queryParams.value.tableName,
-        tableComment: queryParams.value.tableComment
+        moduleName: queryParams.value.moduleName,
+        tableComment: queryParams.value.tableComment,
+        categoryId: queryParams.value.categoryId
     };
     listModelTable(params).then(response => {
         modelList.value = response.data.records;
@@ -134,7 +221,9 @@ function cancel() {
 function reset() {
     form.value = {
         id: undefined,
+        categoryId: undefined,
         tableName: undefined,
+        moduleName: undefined,
         tableComment: undefined
     };
     proxy.resetForm("modelRef");
@@ -149,6 +238,8 @@ function handleQuery() {
 /** 重置按钮操作 */
 function resetQuery() {
     proxy.resetForm("queryRef");
+    queryParams.value.categoryId = undefined;
+    proxy.$refs.categoryTreeRef?.setCurrentKey(null);
     handleQuery();
 }
 
@@ -159,9 +250,33 @@ function handleSelectionChange(selection) {
     multiple.value = !selection.length;
 }
 
+/** 新增按钮操作 */
+function handleAdd() {
+    reset();
+    getCategoryTree();
+    open.value = true;
+    title.value = "添加模型表";
+}
+
+/** 模块名称输入联动生成物理表名 */
+function handleModuleInput(value) {
+    if (form.value.id == null && value) {
+        // 取首字母, 如 '系统管理' -> 'xtgl'
+        const initials = pinyin(value, { pattern: 'first', type: 'array' }).join('').toLowerCase();
+        // 过滤非英文字符并用下划线拼接
+        let safeInitials = initials.replace(/[^a-z0-9]/g, '');
+        if (safeInitials) {
+            form.value.tableName = 'lc_' + safeInitials;
+        } else {
+            form.value.tableName = '';
+        }
+    }
+}
+
 /** 修改按钮操作 */
 function handleUpdate(row) {
     reset();
+    getCategoryTree();
     const id = row.id || ids.value;
     getModelTable(id).then(response => {
         form.value = response.data;
@@ -172,7 +287,15 @@ function handleUpdate(row) {
 
 /** 查看下属列视图 */
 function handleViewColumns(row) {
-    router.push("/default-layout/lowCode/model/column/" + row.id);
+    router.push("/columns/model/column/" + row.id);
+}
+
+/** 查看可视化页面列表 */
+function handleViewPage(row) {
+    if (!row.id) {
+        return;
+    }
+    router.push({ path: "/lowCode/lowCodeList", query: { modelId: row.id } });
 }
 
 /** 提交按钮 */
@@ -182,6 +305,12 @@ function submitForm() {
             if (form.value.id != null) {
                 updateModelTable(form.value).then(response => {
                     proxy.$modal.msgSuccess("修改成功");
+                    open.value = false;
+                    getList();
+                });
+            } else {
+                addModelTable(form.value).then(response => {
+                    proxy.$modal.msgSuccess("新增成功");
                     open.value = false;
                     getList();
                 });
@@ -201,5 +330,6 @@ function handleDelete(row) {
     }).catch(() => { });
 }
 
+getCategoryTree();
 getList();
 </script>

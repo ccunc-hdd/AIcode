@@ -1,7 +1,6 @@
 -- 低代码模型表（元数据管理）
 CREATE TABLE IF NOT EXISTS `sys_lc_model_table` (
   `id` BIGINT(20) NOT NULL AUTO_INCREMENT COMMENT '模型表ID',
-  `page_id` BIGINT(20) DEFAULT NULL COMMENT '关联低代码页面ID',
   `table_name` VARCHAR(100) NOT NULL COMMENT '物理表名称(如: gen_t_user)',
   `table_comment` VARCHAR(255) DEFAULT NULL COMMENT '表描述',
   `create_by` VARCHAR(64) DEFAULT '' COMMENT '创建者',

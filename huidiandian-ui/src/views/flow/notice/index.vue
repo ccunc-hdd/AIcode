@@ -18,27 +18,21 @@
       </el-form-item>
     </el-form>
     <el-table v-loading="loading" :data="instanceList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" fixed />
-      <el-table-column label="序号" width="55" align="center" key="id" prop="id">
-        <template #default="scope">
-          {{ scope.$index + 1 }}
-        </template>
-      </el-table-column>
-      <el-table-column label="流程实例id" width="100" align="center" prop="id" :show-overflow-tooltip="true" />
-      <el-table-column label="流程名称" align="center" prop="flowName" :show-overflow-tooltip="true" />
-      <el-table-column label="任务名称" align="center" prop="nodeName" :show-overflow-tooltip="true" />
-      <el-table-column label="抄送人" align="center" prop="approver" :show-overflow-tooltip="true" />
-      <el-table-column label="流程状态" align="center" prop="flowStatus" :show-overflow-tooltip="true">
+      <el-table-column type="selection" width="55" align="left" fixed />
+      <el-table-column label="流程名称" align="left" prop="flowName" :show-overflow-tooltip="true" />
+      <el-table-column label="任务名称" align="left" prop="nodeName" :show-overflow-tooltip="true" />
+      <el-table-column label="抄送人" align="left" prop="approver" :show-overflow-tooltip="true" />
+      <el-table-column label="流程状态" align="left" prop="flowStatus" :show-overflow-tooltip="true">
         <template #default="scope">
           <dict-tag :options="flow_status" :value="scope.row.flowStatus" />
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" align="center" prop="createTime" width="160" :show-overflow-tooltip="true">
+      <el-table-column label="创建时间" align="left" prop="createTime" width="160" :show-overflow-tooltip="true">
         <template #default="scope">
           <span>{{ parseTime(scope.row.createTime) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="240" fixed="right" class-name="small-padding fixed-width">
+      <el-table-column label="操作" align="left" width="240" fixed="right" class-name="small-padding fixed-width">
         <template #default="scope">
           <el-button size="small" type="text" @click="toFlowImage(scope.row.id)">流程图</el-button>
         </template>

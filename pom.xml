@@ -160,6 +160,13 @@
             </dependency>
 
 
+            <!-- 文件管理模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-file</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
             <!-- 核心模块-->
             <dependency>
                 <groupId>com.huidiandian</groupId>
@@ -230,6 +237,7 @@
         <module>huidiandian-common</module>
         <module>huidiandian-flow</module>
         <module>huidiandian-lowCode</module>
+        <module>huidiandian-file</module>
     </modules>
     <packaging>pom</packaging>
 

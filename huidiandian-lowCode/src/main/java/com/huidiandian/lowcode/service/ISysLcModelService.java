@@ -49,9 +49,19 @@ public interface ISysLcModelService {
     SysLcModelColumn getModelColumnById(Long id);
 
     /**
+     * 新增模型表
+     */
+    int insertModelTable(SysLcModelTable modelTable);
+
+    /**
      * 修改模型表
      */
     int updateModelTable(SysLcModelTable modelTable);
+
+    /**
+     * 新增模型列
+     */
+    int insertModelColumn(SysLcModelColumn modelColumn);
 
     /**
      * 修改模型列

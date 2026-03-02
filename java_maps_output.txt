@@ -1,0 +1,766 @@
+    public static final java.util.Map<String, Object> ADD_FORM_SCHEMA_MAP =
+java.util.Map.ofEntries(
+        java.util.Map.entry("type", "form"),
+        java.util.Map.entry("id", "u:e8402c38ac1f"),
+        java.util.Map.entry("title", "表单"),
+        java.util.Map.entry("mode", "flex"),
+        java.util.Map.entry("labelAlign", "top"),
+        java.util.Map.entry("dsType", "api"),
+        java.util.Map.entry("feat", "Insert"),
+        java.util.Map.entry("body", java.util.List.of(
+            java.util.Map.of(
+                "name", "title",
+                "label", "标题",
+                "row", 0,
+                "type", "input-text",
+                "id", "u:2af98409e131"
+            ),
+            java.util.Map.of(
+                "name", "categoryId",
+                "label", "类别",
+                "row", 1,
+                "type", "nested-select",
+                "id", "u:9ad592591acf"
+            ),
+            java.util.Map.of(
+                "name", "attachment",
+                "label", "附件",
+                "row", 2,
+                "type", "input-file",
+                "receiver", "UPLOAD_URL_PLACEHOLDER",
+                "id", "u:e81399ca3c83"
+            ),
+            java.util.Map.of(
+                "name", "summary",
+                "label", "摘要",
+                "row", 3,
+                "type", "textarea",
+                "id", "u:3e7d7b14a629"
+            )
+        )),
+        java.util.Map.entry("actions", java.util.List.of(
+            java.util.Map.of(
+                "type", "button",
+                "label", "取消",
+                "onEvent", java.util.Map.of(
+                    "click", java.util.Map.of(
+                        "actions", java.util.List.of(
+                            java.util.Map.of(
+                                "actionType", "cancel",
+                                "componentId", "u:e8402c38ac1f"
+                            )
+                        )
+                    )
+                ),
+                "level", "default",
+                "id", "u:aeb9f1952b75"
+            ),
+            java.util.Map.of(
+                "type", "button",
+                "label", "重置",
+                "onEvent", java.util.Map.of(
+                    "click", java.util.Map.of(
+                        "actions", java.util.List.of(
+                            java.util.Map.of(
+                                "actionType", "reset",
+                                "componentId", "u:e8402c38ac1f"
+                            )
+                        )
+                    )
+                ),
+                "level", "default",
+                "id", "u:0d16aaed21c3"
+            ),
+            java.util.Map.of(
+                "type", "button",
+                "label", "提交",
+                "onEvent", java.util.Map.of(
+                    "click", java.util.Map.of(
+                        "actions", java.util.List.of(
+                            java.util.Map.of(
+                                "actionType", "submit",
+                                "componentId", "u:e8402c38ac1f"
+                            )
+                        )
+                    )
+                ),
+                "level", "primary",
+                "id", "u:06d27cf3e9f7"
+            )
+        )),
+        java.util.Map.entry("resetAfterSubmit", true),
+        java.util.Map.entry("api", java.util.Map.of(
+            "url", "http://",
+            "method", "get"
+        ))
+    );
+    public static final java.util.Map<String, Object> EDIT_FORM_SCHEMA_MAP =
+java.util.Map.of(
+        "type", "page",
+        "title", "修改页",
+        "body", java.util.List.of(
+            java.util.Map.ofEntries(
+                java.util.Map.entry("id", "u:e8402c38ac1f"),
+                java.util.Map.entry("type", "form"),
+                java.util.Map.entry("title", "表单"),
+                java.util.Map.entry("mode", "flex"),
+                java.util.Map.entry("labelAlign", "top"),
+                java.util.Map.entry("dsType", "api"),
+                java.util.Map.entry("feat", "Edit"),
+                java.util.Map.entry("body", java.util.List.of(
+                    java.util.Map.of(
+                        "name", "title",
+                        "label", "标题",
+                        "row", 0,
+                        "type", "input-text",
+                        "id", "u:a59232191186"
+                    ),
+                    java.util.Map.of(
+                        "name", "categoryId",
+                        "label", "类别",
+                        "row", 1,
+                        "type", "nested-select",
+                        "id", "u:81dd3ea028fb"
+                    ),
+                    java.util.Map.of(
+                        "name", "attachment",
+                        "label", "附件",
+                        "row", 2,
+                        "type", "input-file",
+                        "id", "u:efa7a7b7c947"
+                    ),
+                    java.util.Map.of(
+                        "name", "summary",
+                        "label", "摘要",
+                        "row", 3,
+                        "type", "textarea",
+                        "id", "u:1f53820293ab"
+                    )
+                )),
+                java.util.Map.entry("actions", java.util.List.of(
+                    java.util.Map.of(
+                        "type", "button",
+                        "label", "提交",
+                        "onEvent", java.util.Map.of(
+                            "click", java.util.Map.of(
+                                "actions", java.util.List.of(
+                                    java.util.Map.of(
+                                        "actionType", "submit",
+                                        "componentId", "u:e8402c38ac1f"
+                                    )
+                                )
+                            )
+                        ),
+                        "level", "primary",
+                        "id", "u:9bbd2719a393"
+                    )
+                )),
+                java.util.Map.entry("resetAfterSubmit", true),
+                java.util.Map.entry("initApi", "http://"),
+                java.util.Map.entry("api", java.util.Map.of(
+                    "url", "http://",
+                    "method", "get"
+                )),
+                java.util.Map.entry("submitOnChange", false)
+            )
+        ),
+        "id", "u:de1905fb5b78",
+        "asideResizor", false,
+        "pullRefresh", java.util.Map.of(
+            "disabled", true
+        ),
+        "aside", java.util.List.of(),
+        "onEvent", java.util.Map.of(
+            "init", java.util.Map.of(
+                "weight", 0,
+                "actions", java.util.List.of()
+            )
+        ),
+        "regions", java.util.List.of(
+            "body"
+        )
+    );
+    public static final java.util.Map<String, Object> VIEW_FORM_SCHEMA_MAP =
+java.util.Map.of(
+        "type", "page",
+        "title", "查看页",
+        "body", java.util.List.of(
+            java.util.Map.ofEntries(
+                java.util.Map.entry("id", "u:e8402c38ac1f"),
+                java.util.Map.entry("type", "form"),
+                java.util.Map.entry("title", "表单"),
+                java.util.Map.entry("mode", "flex"),
+                java.util.Map.entry("labelAlign", "top"),
+                java.util.Map.entry("dsType", "api"),
+                java.util.Map.entry("feat", "View"),
+                java.util.Map.entry("body", java.util.List.of(
+                    java.util.Map.of(
+                        "name", "title",
+                        "label", "标题",
+                        "row", 0,
+                        "type", "input-text",
+                        "id", "u:fd9ba7357b7c"
+                    ),
+                    java.util.Map.of(
+                        "name", "categoryId",
+                        "label", "类别",
+                        "row", 1,
+                        "type", "nested-select",
+                        "id", "u:16c051334255"
+                    ),
+                    java.util.Map.of(
+                        "name", "attachment",
+                        "label", "附件",
+                        "row", 2,
+                        "type", "input-file",
+                        "id", "u:74324c544b5f"
+                    ),
+                    java.util.Map.of(
+                        "name", "summary",
+                        "label", "摘要",
+                        "row", 3,
+                        "type", "textarea",
+                        "id", "u:8c8cd52333ab"
+                    )
+                )),
+                java.util.Map.entry("actions", java.util.List.of()),
+                java.util.Map.entry("resetAfterSubmit", true),
+                java.util.Map.entry("initApi", java.util.Map.of(
+                    "method", "post",
+                    "url", "http://",
+                    "requestAdaptor", "",
+                    "adaptor", "",
+                    "messages", java.util.Map.of()
+                )),
+                java.util.Map.entry("submitOnChange", false),
+                java.util.Map.entry("static", true)
+            )
+        ),
+        "id", "u:de1905fb5b78",
+        "asideResizor", false,
+        "pullRefresh", java.util.Map.of(
+            "disabled", true
+        ),
+        "aside", java.util.List.of(),
+        "onEvent", java.util.Map.of(
+            "init", java.util.Map.of(
+                "weight", 0,
+                "actions", java.util.List.of()
+            )
+        ),
+        "regions", java.util.List.of(
+            "body"
+        )
+    );
+    public static final java.util.Map<String, Object> LIST_PAGE_SCHEMA_MAP =
+java.util.Map.of(
+        "type", "page",
+        "title", "列表页",
+        "body", java.util.List.of(
+            java.util.Map.ofEntries(
+                java.util.Map.entry("id", "u:aecbd2dc0f02"),
+                java.util.Map.entry("type", "crud2"),
+                java.util.Map.entry("mode", "table2"),
+                java.util.Map.entry("dsType", "api"),
+                java.util.Map.entry("syncLocation", true),
+                java.util.Map.entry("selectable", true),
+                java.util.Map.entry("multiple", true),
+                java.util.Map.entry("primaryField", "id"),
+                java.util.Map.entry("loadType", "pagination"),
+                java.util.Map.entry("api", java.util.Map.of(
+                    "url", "http://",
+                    "method", "get"
+                )),
+                java.util.Map.entry("filter", java.util.Map.of(
+                    "type", "form",
+                    "title", "条件查询",
+                    "mode", "inline",
+                    "columnCount", 3,
+                    "clearValueOnHidden", true,
+                    "behavior", java.util.List.of(
+                        "SimpleQuery"
+                    ),
+                    "body", java.util.List.of(
+                        java.util.Map.of(
+                            "type", "input-text",
+                            "label", "标题",
+                            "name", "title",
+                            "id", "u:5fa166f26356"
+                        )
+                    ),
+                    "actions", java.util.List.of(
+                        java.util.Map.of(
+                            "type", "reset",
+                            "label", "重置",
+                            "id", "u:18d57126e79a"
+                        ),
+                        java.util.Map.of(
+                            "type", "submit",
+                            "label", "查询",
+                            "level", "primary",
+                            "id", "u:aa64cb1f77fe"
+                        )
+                    ),
+                    "id", "u:dc88773f77b6",
+                    "feat", "Insert"
+                )),
+                java.util.Map.entry("headerToolbar", java.util.List.of(
+                    java.util.Map.of(
+                        "type", "flex",
+                        "direction", "row",
+                        "justify", "flex-start",
+                        "alignItems", "stretch",
+                        "style", java.util.Map.of(
+                            "position", "static"
+                        ),
+                        "items", java.util.List.of(
+                            java.util.Map.of(
+                                "type", "container",
+                                "align", "left",
+                                "behavior", java.util.List.of(
+                                    "Insert",
+                                    "BulkEdit",
+                                    "BulkDelete"
+                                ),
+                                "body", java.util.List.of(
+                                    java.util.Map.of(
+                                        "type", "button",
+                                        "label", "新增",
+                                        "level", "primary",
+                                        "className", "m-r-xs",
+                                        "behavior", "Insert",
+                                        "onEvent", java.util.Map.of(
+                                            "click", java.util.Map.of(
+                                                "actions", java.util.List.of(
+                                                    java.util.Map.of(
+                                                        "actionType", "dialog",
+                                                        "dialog", java.util.Map.of(
+                                                            "body", java.util.Map.ofEntries(
+                                                                java.util.Map.entry("id", "u:d4ce6b41d075"),
+                                                                java.util.Map.entry("type", "form"),
+                                                                java.util.Map.entry("title", "新增数据"),
+                                                                java.util.Map.entry("mode", "flex"),
+                                                                java.util.Map.entry("labelAlign", "top"),
+                                                                java.util.Map.entry("dsType", "api"),
+                                                                java.util.Map.entry("feat", "Insert"),
+                                                                java.util.Map.entry("body", java.util.List.of()),
+                                                                java.util.Map.entry("resetAfterSubmit", true),
+                                                                java.util.Map.entry("actions", java.util.List.of(
+                                                                    java.util.Map.of(
+                                                                        "type", "button",
+                                                                        "actionType", "cancel",
+                                                                        "label", "取消"
+                                                                    ),
+                                                                    java.util.Map.of(
+                                                                        "type", "button",
+                                                                        "actionType", "submit",
+                                                                        "label", "提交",
+                                                                        "level", "primary"
+                                                                    )
+                                                                )),
+                                                                java.util.Map.entry("onEvent", java.util.Map.of(
+                                                                    "submitSucc", java.util.Map.of(
+                                                                        "actions", java.util.List.of(
+                                                                            java.util.Map.of(
+                                                                                "actionType", "search",
+                                                                                "groupType", "component",
+                                                                                "componentId", "u:aecbd2dc0f02"
+                                                                            )
+                                                                        )
+                                                                    )
+                                                                ))
+                                                            ),
+                                                            "title", "新增数据",
+                                                            "size", "md",
+                                                            "actions", java.util.List.of(
+                                                                java.util.Map.of(
+                                                                    "type", "button",
+                                                                    "actionType", "cancel",
+                                                                    "label", "取消"
+                                                                ),
+                                                                java.util.Map.of(
+                                                                    "type", "button",
+                                                                    "actionType", "submit",
+                                                                    "label", "提交",
+                                                                    "level", "primary"
+                                                                )
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        ),
+                                        "id", "u:b534a275d389"
+                                    ),
+                                    java.util.Map.of(
+                                        "type", "button",
+                                        "label", "批量删除",
+                                        "behavior", "BulkDelete",
+                                        "level", "danger",
+                                        "className", "m-r-xs",
+                                        "confirmText", "确认要批量删除数据「${JOIN(ARRAYMAP(selectedItems, item => item.id), ',')}」",
+                                        "disabledOn", "${selectedItems != null && selectedItems.length < 1}",
+                                        "onEvent", java.util.Map.of(
+                                            "click", java.util.Map.of(
+                                                "actions", java.util.List.of(
+                                                    java.util.Map.of(
+                                                        "actionType", "ajax"
+                                                    ),
+                                                    java.util.Map.of(
+                                                        "actionType", "search",
+                                                        "groupType", "component",
+                                                        "componentId", "u:aecbd2dc0f02"
+                                                    )
+                                                )
+                                            )
+                                        ),
+                                        "id", "u:af908b83cc73"
+                                    )
+                                ),
+                                "wrapperBody", false,
+                                "style", java.util.Map.of(
+                                    "flexGrow", 1,
+                                    "flex", "1 1 auto",
+                                    "position", "static",
+                                    "display", "flex",
+                                    "flexDirection", "row",
+                                    "flexWrap", "nowrap",
+                                    "alignItems", "stretch",
+                                    "justifyContent", "flex-start"
+                                ),
+                                "id", "u:9971c0da3c2a",
+                                "isFixedHeight", false
+                            ),
+                            java.util.Map.of(
+                                "type", "container",
+                                "align", "right",
+                                "behavior", java.util.List.of(
+                                    "FuzzyQuery"
+                                ),
+                                "body", java.util.List.of(),
+                                "wrapperBody", false,
+                                "style", java.util.Map.of(
+                                    "flexGrow", 1,
+                                    "flex", "1 1 auto",
+                                    "position", "static",
+                                    "display", "flex",
+                                    "flexBasis", "auto",
+                                    "flexDirection", "row",
+                                    "flexWrap", "nowrap",
+                                    "alignItems", "stretch",
+                                    "justifyContent", "flex-end"
+                                ),
+                                "id", "u:8e2f1017b87d"
+                            )
+                        ),
+                        "id", "u:d26304a19de5"
+                    )
+                )),
+                java.util.Map.entry("footerToolbar", java.util.List.of(
+                    java.util.Map.of(
+                        "type", "flex",
+                        "direction", "row",
+                        "justify", "flex-start",
+                        "alignItems", "stretch",
+                        "style", java.util.Map.of(
+                            "position", "static"
+                        ),
+                        "items", java.util.List.of(
+                            java.util.Map.of(
+                                "type", "container",
+                                "align", "left",
+                                "body", java.util.List.of(),
+                                "wrapperBody", false,
+                                "style", java.util.Map.of(
+                                    "flexGrow", 1,
+                                    "flex", "1 1 auto",
+                                    "position", "static",
+                                    "display", "flex",
+                                    "flexDirection", "row",
+                                    "flexWrap", "nowrap",
+                                    "alignItems", "stretch",
+                                    "justifyContent", "flex-start"
+                                ),
+                                "id", "u:1871d4e2c27f",
+                                "isFixedHeight", false
+                            ),
+                            java.util.Map.of(
+                                "type", "container",
+                                "align", "right",
+                                "body", java.util.List.of(
+                                    java.util.Map.of(
+                                        "type", "pagination",
+                                        "behavior", "Pagination",
+                                        "layout", java.util.List.of(
+                                            "total",
+                                            "perPage",
+                                            "pager"
+                                        ),
+                                        "perPage", 10,
+                                        "perPageAvailable", java.util.List.of(
+                                            10,
+                                            20,
+                                            50,
+                                            100
+                                        ),
+                                        "align", "right",
+                                        "id", "u:9e33f6ff23ea"
+                                    )
+                                ),
+                                "wrapperBody", false,
+                                "style", java.util.Map.of(
+                                    "flexGrow", 1,
+                                    "flex", "1 1 auto",
+                                    "position", "static",
+                                    "display", "flex",
+                                    "flexDirection", "row",
+                                    "flexWrap", "nowrap",
+                                    "alignItems", "stretch",
+                                    "justifyContent", "flex-end"
+                                ),
+                                "id", "u:5ac1bcdd45fe",
+                                "isFixedHeight", false
+                            )
+                        ),
+                        "id", "u:7a37f892840f"
+                    )
+                )),
+                java.util.Map.entry("columns", java.util.List.of(
+                    java.util.Map.of(
+                        "type", "input-text",
+                        "label", "标题",
+                        "name", "title",
+                        "title", "标题",
+                        "id", "u:f269c485e34c"
+                    ),
+                    java.util.Map.of(
+                        "type", "nested-select",
+                        "label", "类别",
+                        "name", "categoryId",
+                        "onlyChildren", true,
+                        "options", java.util.List.of(
+                            java.util.Map.of(
+                                "label", "选项A",
+                                "value", "A"
+                            ),
+                            java.util.Map.of(
+                                "label", "选项B",
+                                "value", "B",
+                                "children", java.util.List.of(
+                                    java.util.Map.of(
+                                        "label", "选项b1",
+                                        "value", "b1"
+                                    ),
+                                    java.util.Map.of(
+                                        "label", "选项b2",
+                                        "value", "b2"
+                                    )
+                                )
+                            ),
+                            java.util.Map.of(
+                                "label", "选项C",
+                                "value", "C",
+                                "children", java.util.List.of(
+                                    java.util.Map.of(
+                                        "label", "选项c1",
+                                        "value", "c1"
+                                    ),
+                                    java.util.Map.of(
+                                        "label", "选项c2",
+                                        "value", "c2"
+                                    )
+                                )
+                            )
+                        ),
+                        "title", "类别",
+                        "id", "u:5524f7af91aa"
+                    ),
+                    java.util.Map.of(
+                        "type", "textarea",
+                        "label", "摘要",
+                        "name", "summary",
+                        "title", "摘要",
+                        "id", "u:e851cc05916b"
+                    ),
+                    java.util.Map.of(
+                        "type", "operation",
+                        "title", "操作",
+                        "buttons", java.util.List.of(
+                            java.util.Map.of(
+                                "type", "button",
+                                "label", "查看",
+                                "level", "link",
+                                "behavior", "View",
+                                "onEvent", java.util.Map.of(
+                                    "click", java.util.Map.of(
+                                        "actions", java.util.List.of(
+                                            java.util.Map.of(
+                                                "actionType", "dialog",
+                                                "dialog", java.util.Map.of(
+                                                    "body", java.util.Map.ofEntries(
+                                                        java.util.Map.entry("id", "u:8a1ec0b63c2f"),
+                                                        java.util.Map.entry("type", "form"),
+                                                        java.util.Map.entry("title", "查看数据"),
+                                                        java.util.Map.entry("mode", "flex"),
+                                                        java.util.Map.entry("labelAlign", "top"),
+                                                        java.util.Map.entry("dsType", "api"),
+                                                        java.util.Map.entry("feat", "View"),
+                                                        java.util.Map.entry("body", java.util.List.of()),
+                                                        java.util.Map.entry("static", true),
+                                                        java.util.Map.entry("actions", java.util.List.of(
+                                                            java.util.Map.of(
+                                                                "type", "button",
+                                                                "actionType", "cancel",
+                                                                "label", "关闭"
+                                                            )
+                                                        )),
+                                                        java.util.Map.entry("onEvent", java.util.Map.of(
+                                                            "submitSucc", java.util.Map.of(
+                                                                "actions", java.util.List.of(
+                                                                    java.util.Map.of(
+                                                                        "actionType", "search",
+                                                                        "groupType", "component",
+                                                                        "componentId", "u:aecbd2dc0f02"
+                                                                    )
+                                                                )
+                                                            )
+                                                        ))
+                                                    ),
+                                                    "title", "查看数据",
+                                                    "size", "md",
+                                                    "actions", java.util.List.of(
+                                                        java.util.Map.of(
+                                                            "type", "button",
+                                                            "actionType", "cancel",
+                                                            "label", "关闭"
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                ),
+                                "id", "u:f683184c7def"
+                            ),
+                            java.util.Map.of(
+                                "type", "button",
+                                "label", "编辑",
+                                "level", "link",
+                                "behavior", "Edit",
+                                "onEvent", java.util.Map.of(
+                                    "click", java.util.Map.of(
+                                        "actions", java.util.List.of(
+                                            java.util.Map.of(
+                                                "actionType", "dialog",
+                                                "dialog", java.util.Map.of(
+                                                    "body", java.util.Map.ofEntries(
+                                                        java.util.Map.entry("id", "u:75b071f222b5"),
+                                                        java.util.Map.entry("type", "form"),
+                                                        java.util.Map.entry("title", "编辑数据"),
+                                                        java.util.Map.entry("mode", "flex"),
+                                                        java.util.Map.entry("labelAlign", "top"),
+                                                        java.util.Map.entry("dsType", "api"),
+                                                        java.util.Map.entry("feat", "Edit"),
+                                                        java.util.Map.entry("body", java.util.List.of()),
+                                                        java.util.Map.entry("resetAfterSubmit", true),
+                                                        java.util.Map.entry("actions", java.util.List.of(
+                                                            java.util.Map.of(
+                                                                "type", "button",
+                                                                "actionType", "cancel",
+                                                                "label", "取消"
+                                                            ),
+                                                            java.util.Map.of(
+                                                                "type", "button",
+                                                                "actionType", "submit",
+                                                                "label", "提交",
+                                                                "level", "primary"
+                                                            )
+                                                        )),
+                                                        java.util.Map.entry("onEvent", java.util.Map.of(
+                                                            "submitSucc", java.util.Map.of(
+                                                                "actions", java.util.List.of(
+                                                                    java.util.Map.of(
+                                                                        "actionType", "search",
+                                                                        "groupType", "component",
+                                                                        "componentId", "u:aecbd2dc0f02"
+                                                                    )
+                                                                )
+                                                            )
+                                                        ))
+                                                    ),
+                                                    "title", "编辑数据",
+                                                    "size", "md",
+                                                    "actions", java.util.List.of(
+                                                        java.util.Map.of(
+                                                            "type", "button",
+                                                            "actionType", "cancel",
+                                                            "label", "取消"
+                                                        ),
+                                                        java.util.Map.of(
+                                                            "type", "button",
+                                                            "actionType", "submit",
+                                                            "label", "提交",
+                                                            "level", "primary"
+                                                        )
+                                                    )
+                                                )
+                                            )
+                                        )
+                                    )
+                                ),
+                                "id", "u:d928cdd12562"
+                            ),
+                            java.util.Map.of(
+                                "type", "button",
+                                "label", "删除",
+                                "behavior", "Delete",
+                                "className", "m-r-xs text-danger",
+                                "level", "link",
+                                "confirmText", "确认要删除数据",
+                                "onEvent", java.util.Map.of(
+                                    "click", java.util.Map.of(
+                                        "actions", java.util.List.of(
+                                            java.util.Map.of(
+                                                "actionType", "ajax",
+                                                "data", java.util.Map.of(
+                                                    "&", "$$"
+                                                )
+                                            ),
+                                            java.util.Map.of(
+                                                "actionType", "search",
+                                                "groupType", "component",
+                                                "componentId", "u:aecbd2dc0f02"
+                                            )
+                                        )
+                                    )
+                                ),
+                                "id", "u:e2439aeb15c9"
+                            )
+                        ),
+                        "id", "u:fdde7ae1c158"
+                    )
+                )),
+                java.util.Map.entry("editorSetting", java.util.Map.of(
+                    "mock", java.util.Map.of(
+                        "enable", true,
+                        "maxDisplayRows", 5
+                    )
+                ))
+            )
+        ),
+        "id", "u:de1905fb5b78",
+        "asideResizor", false,
+        "pullRefresh", java.util.Map.of(
+            "disabled", true
+        ),
+        "aside", java.util.List.of(),
+        "onEvent", java.util.Map.of(
+            "init", java.util.Map.of(
+                "weight", 0,
+                "actions", java.util.List.of()
+            )
+        ),
+        "regions", java.util.List.of(
+            "body"
+        )
+    );

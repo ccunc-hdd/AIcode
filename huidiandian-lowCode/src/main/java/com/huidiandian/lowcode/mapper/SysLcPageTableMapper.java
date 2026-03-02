@@ -21,14 +21,6 @@ public interface SysLcPageTableMapper {
     SysLcPageTable selectById(Long id);
 
     /**
-     * 根据页面ID获取关联列表
-     * 
-     * @param pageId 页面ID
-     * @return 关联列表
-     */
-    List<SysLcPageTable> selectByPageId(Long pageId);
-
-    /**
      * 获取关联列表
      * 
      * @param pageTable 关联查询条件
@@ -68,11 +60,4 @@ public interface SysLcPageTableMapper {
      */
     int deleteByIds(@Param("ids") List<Long> ids);
 
-    /**
-     * 根据页面ID删除关联
-     * 
-     * @param pageId 页面ID
-     * @return 删除结果
-     */
-    int deleteByPageId(Long pageId);
 }

@@ -1,6 +1,6 @@
-import { types, getEnv, applySnapshot, getSnapshot, flow } from 'mobx-state-tree';
-import { PageStore } from './Page';
-import { when, reaction } from 'mobx';
+import {types, getEnv, applySnapshot, getSnapshot, flow} from 'mobx-state-tree';
+import {PageStore} from './Page';
+import {when, reaction} from 'mobx';
 let pagIndex = 1;
 export const MainStore = types
   .model('MainStore', {
@@ -137,7 +137,7 @@ export const MainStore = types
       const result: any = yield fetcher({
         url: '/api/lc/page/delete',
         method: 'delete',
-        data: { id: page.id }
+        data: {id: page.id}
       });
 
       if (result.data.code === 200) {
@@ -148,7 +148,9 @@ export const MainStore = types
       }
     });
 
-    const updatePageSchemaAt = flow(function* updatePageSchemaAt(index: number) {
+    const updatePageSchemaAt = flow(function* updatePageSchemaAt(
+      index: number
+    ) {
       const page = self.pages[index];
       const schema = self.schema;
 

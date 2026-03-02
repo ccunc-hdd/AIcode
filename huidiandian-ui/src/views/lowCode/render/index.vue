@@ -15,9 +15,14 @@
 import { ref, onMounted, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { getPageByPath } from '@/api/lowCode/page'
+import { getCurrentUserPermission } from '@/api/lowCode/modelRole'
 import AmisRenderer from '@/components/lowCode/AmisRenderer.vue'
+import useSettingsStore from '@/store/modules/settings'
+import useTagsViewStore from '@/store/modules/tagsView'
 
 const route = useRoute()
+const settingsStore = useSettingsStore()
+const tagsViewStore = useTagsViewStore()
 const loading = ref(true)
 const pageSchema = ref(null)
 const errorMessage = ref('')
@@ -30,11 +35,37 @@ const loadPageSchema = async (path) => {
     try {
         const res = await getPageByPath(path)
         if (res.code === 200 && res.data) {
+            if (res.data.pageName) {
+                route.meta.title = res.data.pageName
+                settingsStore.setTitle(res.data.pageName)
+                tagsViewStore.updateVisitedView(Object.assign({}, route, { title: res.data.pageName }))
+            }
             if (res.data.schema) {
                 try {
-                    pageSchema.value = typeof res.data.schema === 'string'
+                    let parsedSchema = typeof res.data.schema === 'string'
                         ? JSON.parse(res.data.schema)
                         : res.data.schema
+
+                    if (res.data.modelId) {
+                        try {
+                            const permRes = await getCurrentUserPermission(res.data.modelId)
+                            if (permRes.code === 200 && permRes.data) {
+                                if (permRes.data.canView === 0) {
+                                    errorMessage.value = '抱歉，您没有对应的自定义模块数据查看权限'
+                                    loading.value = false
+                                    return
+                                }
+                                parsedSchema.data = {
+                                    ...(parsedSchema.data || {}),
+                                    _lc_permissions: permRes.data
+                                }
+                            }
+                        } catch (permError) {
+                            console.error('Failed to get model permissions', permError)
+                        }
+                    }
+
+                    pageSchema.value = parsedSchema
                 } catch (e) {
                     console.error('schema parse error', e)
                     errorMessage.value = '页面解析出错：JSON Schema 格式异常'
@@ -54,6 +85,11 @@ const loadPageSchema = async (path) => {
 
 watch(() => route.params.pagePath, (newPath) => {
     if (route.path.startsWith('/lc/') && newPath) {
+        if (route.query.pageName) {
+            route.meta.title = route.query.pageName
+            settingsStore.setTitle(route.query.pageName)
+            tagsViewStore.updateVisitedView(Object.assign({}, route, { title: route.query.pageName }))
+        }
         loadPageSchema(newPath)
     }
 })
@@ -61,6 +97,11 @@ watch(() => route.params.pagePath, (newPath) => {
 onMounted(() => {
     const path = route.params.pagePath
     if (path) {
+        if (route.query.pageName) {
+            route.meta.title = route.query.pageName
+            settingsStore.setTitle(route.query.pageName)
+            tagsViewStore.updateVisitedView(Object.assign({}, route, { title: route.query.pageName }))
+        }
         loadPageSchema(path)
     } else {
         loading.value = false

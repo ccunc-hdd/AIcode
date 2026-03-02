@@ -7,7 +7,7 @@ huidiandian:
   # 版权年份
   copyrightYear: 2026
   # 文件路径 示例（ Windows配置D:/huidiandian/uploadPath，Linux配置 /home/huidiandian/uploadPath）
-  profile: c:/huidiandian/uploadPath
+  profile: /Users/xuqinyuan/Downloads/uploadPath
   # 获取ip地址开关
   addressEnabled: false
   # 验证码类型 math 数字计算 char 字符验证
@@ -63,8 +63,8 @@ spring:
   # 服务模块
   devtools:
     restart:
-      # 热部署开关
-      enabled: true
+      # 热部署开关（关闭以防止与 warm-flow 的 applicationContext 静态变量冲突）
+      enabled: false
   data:
     # redis 配置
     redis:

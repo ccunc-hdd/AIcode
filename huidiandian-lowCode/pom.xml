@@ -65,6 +65,12 @@
             <artifactId>pagehelper-spring-boot-starter</artifactId>
             <version>${pagehelper.boot.version}</version>
         </dependency>
+
+        <!-- 文件管理模块 -->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-file</artifactId>
+        </dependency>
     </dependencies>
 
 </project>

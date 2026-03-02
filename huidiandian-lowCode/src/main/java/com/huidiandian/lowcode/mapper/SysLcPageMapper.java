@@ -21,14 +21,6 @@ public interface SysLcPageMapper {
     SysLcPage selectById(Long id);
 
     /**
-     * 根据页面代码获取页面详情
-     * 
-     * @param pageCode 页面代码
-     * @return 页面信息
-     */
-    SysLcPage selectByPageCode(String pageCode);
-
-    /**
      * 根据页面路径获取详情
      *
      * @param pagePath 页面路径

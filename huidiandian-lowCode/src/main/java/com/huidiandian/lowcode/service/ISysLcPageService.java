@@ -1,6 +1,7 @@
 package com.huidiandian.lowcode.service;
 
 import com.huidiandian.lowcode.domain.SysLcPage;
+import com.huidiandian.lowcode.domain.SysLcPageConfig;
 import com.huidiandian.lowcode.domain.SysLcPageTable;
 
 import java.util.List;
@@ -19,20 +20,20 @@ public interface ISysLcPageService {
     SysLcPage getPageById(Long id);
 
     /**
-     * 根据页面代码获取页面详情
-     * 
-     * @param pageCode 页面代码
-     * @return 页面信息
-     */
-    SysLcPage getPageByCode(String pageCode);
-
-    /**
      * 根据页面路径获取详情
      *
      * @param pagePath 页面访问路由路径
      * @return 页面信息
      */
     SysLcPage getPageByPath(String pagePath);
+
+    /**
+     * 根据页面路径获取启用的前端配置 (从Redis缓存查)
+     *
+     * @param pagePath 页面访问路由路径
+     * @return 包含 pageName 和 schema 的配置项 DTO
+     */
+    SysLcPageConfig getPageConfigByPath(String pagePath);
 
     /**
      * 获取页面列表
@@ -61,26 +62,18 @@ public interface ISysLcPageService {
     /**
      * 删除页面
      * 
-     * @param id 页面 ID
+     * @param ids 页面 ID 列表
      * @return 删除结果
      */
-    int deletePage(Long id);
+    int deletePage(List<Long> ids);
 
     /**
-     * 发布页面
+     * 复制页面
      * 
-     * @param id 页面 ID
-     * @return 发布结果
+     * @param id 源页面 ID
+     * @return 复制结果
      */
-    boolean publishPage(Long id);
-
-    /**
-     * 获取页面-物理表关联列表
-     * 
-     * @param pageId 页面 ID
-     * @return 关联列表
-     */
-    List<SysLcPageTable> getPageTableList(Long pageId);
+    int copyPage(Long id);
 
     /**
      * 保存页面-物理表关联
@@ -98,11 +91,4 @@ public interface ISysLcPageService {
      */
     int updatePageTable(SysLcPageTable pageTable);
 
-    /**
-     * 删除页面-物理表关联
-     * 
-     * @param id 关联 ID
-     * @return 删除结果
-     */
-    int deletePageTable(Long id);
 }

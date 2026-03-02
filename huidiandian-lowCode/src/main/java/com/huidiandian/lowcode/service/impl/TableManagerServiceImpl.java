@@ -11,8 +11,9 @@ import com.huidiandian.lowcode.mapper.SysLcModelTableMapper;
 import com.huidiandian.lowcode.mapper.SysLcPageMapper;
 import com.huidiandian.lowcode.mapper.SysLcPageTableMapper;
 import com.huidiandian.lowcode.service.ITableManagerService;
+import com.huidiandian.system.service.ISysDictDataService;
+import com.huidiandian.common.core.domain.entity.SysDictData;
 import org.springframework.stereotype.Service;
-
 import jakarta.annotation.Resource;
 import javax.sql.DataSource;
 import java.io.IOException;
@@ -44,43 +45,45 @@ public class TableManagerServiceImpl implements ITableManagerService {
     @Resource
     private SysLcModelColumnMapper sysLcModelColumnMapper;
 
+    @Resource
+    private ISysDictDataService dictDataService;
+
     // Jackson ObjectMapper 用于 JSON 解析
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     // 表前缀
-    private static final String TABLE_PREFIX = "gen_t_";
+    private static final String TABLE_PREFIX = "lc_";
 
-    // 支持的 MySQL 类型映射
-    private static final Map<String, String> MYSQL_TYPE_MAP = new HashMap<>();
-
-    static {
-        MYSQL_TYPE_MAP.put("VARCHAR", "VARCHAR(255)");
-        MYSQL_TYPE_MAP.put("INT", "INT");
-        MYSQL_TYPE_MAP.put("BIGINT", "BIGINT");
-        MYSQL_TYPE_MAP.put("TINYINT", "TINYINT");
-        MYSQL_TYPE_MAP.put("DATETIME", "DATETIME");
-        MYSQL_TYPE_MAP.put("DATE", "DATE");
-        MYSQL_TYPE_MAP.put("TIME", "TIME");
-        MYSQL_TYPE_MAP.put("DECIMAL", "DECIMAL(10,2)");
-        MYSQL_TYPE_MAP.put("TEXT", "TEXT");
+    /**
+     * 获取支持的 MySQL 类型映射
+     */
+    private Map<String, String> getMysqlTypeMap() {
+        Map<String, String> map = new HashMap<>();
+        SysDictData query = new SysDictData();
+        query.setDictType("lc_mysql_type");
+        List<SysDictData> list = dictDataService.selectDictDataList(query);
+        if (list != null) {
+            for (SysDictData dict : list) {
+                map.put(dict.getDictLabel(), dict.getDictValue());
+            }
+        }
+        return map;
     }
 
-    // AMIS 组件类型到 MySQL 类型映射
-    private static final Map<String, String> AMIS_TO_MYSQL_TYPE_MAP = new HashMap<>();
-
-    static {
-        AMIS_TO_MYSQL_TYPE_MAP.put("input-text", "VARCHAR");
-        AMIS_TO_MYSQL_TYPE_MAP.put("textarea", "TEXT");
-        AMIS_TO_MYSQL_TYPE_MAP.put("input-number", "INT");
-        AMIS_TO_MYSQL_TYPE_MAP.put("switch", "TINYINT");
-        AMIS_TO_MYSQL_TYPE_MAP.put("input-date", "DATE");
-        AMIS_TO_MYSQL_TYPE_MAP.put("input-datetime", "DATETIME");
-        AMIS_TO_MYSQL_TYPE_MAP.put("input-time", "TIME");
-        AMIS_TO_MYSQL_TYPE_MAP.put("input-rich-text", "TEXT");
-        AMIS_TO_MYSQL_TYPE_MAP.put("select", "VARCHAR");
-        AMIS_TO_MYSQL_TYPE_MAP.put("picker", "VARCHAR");
-        AMIS_TO_MYSQL_TYPE_MAP.put("radios", "VARCHAR");
-        AMIS_TO_MYSQL_TYPE_MAP.put("checkboxes", "VARCHAR");
+    /**
+     * 获取 AMIS 组件类型到 MySQL 类型映射
+     */
+    private Map<String, String> getAmisToMysqlTypeMap() {
+        Map<String, String> map = new HashMap<>();
+        SysDictData query = new SysDictData();
+        query.setDictType("lc_amis_to_mysql_type");
+        List<SysDictData> list = dictDataService.selectDictDataList(query);
+        if (list != null) {
+            for (SysDictData dict : list) {
+                map.put(dict.getDictLabel(), dict.getDictValue());
+            }
+        }
+        return map;
     }
 
     @Override
@@ -207,8 +210,32 @@ public class TableManagerServiceImpl implements ITableManagerService {
             return false;
         }
 
-        List<SysLcPageTable> pageTables = sysLcPageTableMapper.selectByPageId(pageId);
-        if (pageTables == null || pageTables.isEmpty()) {
+        List<JsonNode> formNodes = extractAllFormsFromSchema(page.getSchema());
+        if (formNodes == null || formNodes.isEmpty()) {
+            return true;
+        }
+
+        List<SysLcPageTable> pageTables = new ArrayList<>();
+        for (int i = 0; i < formNodes.size(); i++) {
+            JsonNode formNode = formNodes.get(i);
+            String formId = "";
+            if (formNode.has("id")) {
+                formId = formNode.get("id").asText();
+            } else if (formNode.has("key")) {
+                formId = formNode.get("key").asText();
+            } else {
+                formId = "form_" + i;
+            }
+
+            SysLcPageTable queryParam = new SysLcPageTable();
+            queryParam.setFormId(formId);
+            List<SysLcPageTable> existing = sysLcPageTableMapper.selectList(queryParam);
+            if (!existing.isEmpty()) {
+                pageTables.add(existing.get(0));
+            }
+        }
+
+        if (pageTables.isEmpty()) {
             return true;
         }
 
@@ -272,7 +299,6 @@ public class TableManagerServiceImpl implements ITableManagerService {
         SysLcModelTable modelTable = sysLcModelTableMapper.selectByTableName(tableName);
         if (modelTable == null) {
             modelTable = new SysLcModelTable();
-            modelTable.setPageId(page.getId());
             modelTable.setTableName(tableName);
             modelTable.setTableComment(page.getPageName() + "相关数据表");
             modelTable.setCreateTime(new Date());
@@ -293,55 +319,59 @@ public class TableManagerServiceImpl implements ITableManagerService {
             }
         }
 
-        if (formNode.has("body") && formNode.get("body").isArray()) {
-            for (JsonNode field : formNode.get("body")) {
-                if (field.has("type") && field.has("name")) {
-                    String componentType = field.get("type").asText();
-                    String fieldName = field.get("name").asText();
-                    String fieldLabel = field.has("label") ? field.get("label").asText() : fieldName;
+        List<JsonNode> fields = new ArrayList<>();
+        if (formNode.has("body")) {
+            findAllFieldsForForm(formNode.get("body"), fields);
+        }
 
-                    // 检查这是否是个明确声明的复用列？ 如果是，则无需在此继续更新它(保护原列的信息)
-                    // TODO: 因为前端没把 column.name 回传到 lc_reuse_column_ids 而是回传的 IDs,
-                    // 当前逻辑下，只要查到了在旧模型里存在的字段就不做重复的新建。
-                    SysLcModelColumn column = lcColumnMap.get(fieldName);
-                    if (isReuseTable && column != null) {
-                        // 该字段是在被复用的表下本身就存在的字段，直接跳过处理，不覆盖更新，保护复用字段原意
-                        continue;
-                    }
+        for (JsonNode field : fields) {
+            if (field.has("type") && field.has("name")) {
+                String componentType = field.get("type").asText();
+                String fieldName = field.get("name").asText();
+                String fieldLabel = field.has("label") ? field.get("label").asText() : fieldName;
 
-                    boolean isRequired = field.has("required") && field.get("required").asBoolean();
+                // 检查这是否是个明确声明的复用列？ 如果是，则无需在此继续更新它(保护原列的信息)
+                // TODO: 因为前端没把 column.name 回传到 lc_reuse_column_ids 而是回传的 IDs,
+                // 当前逻辑下，只要查到了在旧模型里存在的字段就不做重复的新建。
+                SysLcModelColumn column = lcColumnMap.get(fieldName);
+                if (isReuseTable && column != null) {
+                    // 该字段是在被复用的表下本身就存在的字段，直接跳过处理，不覆盖更新，保护复用字段原意
+                    continue;
+                }
 
-                    // 确定字段类型
-                    String mysqlType = field.has("sqlType") ? field.get("sqlType").asText().toUpperCase()
-                            : AMIS_TO_MYSQL_TYPE_MAP.getOrDefault(componentType, "VARCHAR");
-                    String fullSqlType = MYSQL_TYPE_MAP.getOrDefault(mysqlType, "VARCHAR(255)");
+                boolean isRequired = field.has("required") && field.get("required").asBoolean();
 
-                    // 查找列是否已存在
-                    SysLcModelColumn existColumn = sysLcModelColumnMapper.selectByTableIdAndColumnName(
-                            modelTable.getId(),
-                            fieldName);
-                    if (existColumn == null) {
-                        existColumn = new SysLcModelColumn();
-                        existColumn.setTableId(modelTable.getId());
-                        existColumn.setColumnName(fieldName);
-                        existColumn.setColumnComment(fieldLabel);
-                        existColumn.setColumnType(fullSqlType);
-                        existColumn.setComponentType(componentType);
-                        existColumn.setIsRequired(isRequired ? 1 : 0);
-                        existColumn.setCreateTime(new Date());
-                        existColumn.setUpdateTime(new Date());
-                        existColumn.setIsList(1);
-                        existColumn.setIsQuery(0);
-                        sysLcModelColumnMapper.insertSysLcModelColumn(existColumn);
-                    } else {
-                        // 这是一个已存在于模型库里的字段，但是非 isReuseTable 模式，允许被更新
-                        existColumn.setColumnComment(fieldLabel);
-                        existColumn.setColumnType(fullSqlType);
-                        existColumn.setComponentType(componentType);
-                        existColumn.setIsRequired(isRequired ? 1 : 0);
-                        existColumn.setUpdateTime(new Date());
-                        sysLcModelColumnMapper.updateSysLcModelColumn(existColumn);
-                    }
+                // 确定字段类型
+                Map<String, String> amisMap = getAmisToMysqlTypeMap();
+                String mysqlType = field.has("sqlType") ? field.get("sqlType").asText().toUpperCase()
+                        : amisMap.getOrDefault(componentType, "VARCHAR");
+                String fullSqlType = getMysqlTypeMap().getOrDefault(mysqlType, "VARCHAR(255)");
+
+                // 查找列是否已存在
+                SysLcModelColumn existColumn = sysLcModelColumnMapper.selectByTableIdAndColumnName(
+                        modelTable.getId(),
+                        fieldName);
+                if (existColumn == null) {
+                    existColumn = new SysLcModelColumn();
+                    existColumn.setTableId(modelTable.getId());
+                    existColumn.setColumnName(fieldName);
+                    existColumn.setColumnComment(fieldLabel);
+                    existColumn.setColumnType(fullSqlType);
+                    existColumn.setComponentType(componentType);
+                    existColumn.setIsRequired(isRequired ? 1 : 0);
+                    existColumn.setCreateTime(new Date());
+                    existColumn.setUpdateTime(new Date());
+                    existColumn.setIsList(1);
+                    existColumn.setIsQuery(0);
+                    sysLcModelColumnMapper.insertSysLcModelColumn(existColumn);
+                } else {
+                    // 这是一个已存在于模型库里的字段，但是非 isReuseTable 模式，允许被更新
+                    existColumn.setColumnComment(fieldLabel);
+                    existColumn.setColumnType(fullSqlType);
+                    existColumn.setComponentType(componentType);
+                    existColumn.setIsRequired(isRequired ? 1 : 0);
+                    existColumn.setUpdateTime(new Date());
+                    sysLcModelColumnMapper.updateSysLcModelColumn(existColumn);
                 }
             }
         }
@@ -380,7 +410,7 @@ public class TableManagerServiceImpl implements ITableManagerService {
 
     @Override
     public List<String> getSupportedMySQLTypes() {
-        return new ArrayList<>(MYSQL_TYPE_MAP.keySet());
+        return new ArrayList<>(getMysqlTypeMap().keySet());
     }
 
     /**
@@ -443,16 +473,21 @@ public class TableManagerServiceImpl implements ITableManagerService {
         sql.append("`instance_id` VARCHAR(50),");
 
         // 解析表单字段
-        if (formNode.has("body") && formNode.get("body").isArray()) {
-            for (JsonNode field : formNode.get("body")) {
-                if (field.has("type") && field.has("name")) {
-                    String fieldName = field.get("name").asText();
-                    String fieldType = field.has("sqlType") ? field.get("sqlType").asText().toUpperCase()
-                            : AMIS_TO_MYSQL_TYPE_MAP.getOrDefault(field.get("type").asText(), "VARCHAR");
+        List<JsonNode> fields = new ArrayList<>();
+        if (formNode.has("body")) {
+            findAllFieldsForForm(formNode.get("body"), fields);
+        }
 
-                    String sqlType = MYSQL_TYPE_MAP.getOrDefault(fieldType, "VARCHAR(255)");
-                    sql.append("`").append(fieldName).append("` ").append(sqlType).append(",");
-                }
+        Map<String, String> amisMap = getAmisToMysqlTypeMap();
+        Map<String, String> mysqlMap = getMysqlTypeMap();
+        for (JsonNode field : fields) {
+            if (field.has("type") && field.has("name")) {
+                String fieldName = field.get("name").asText();
+                String fieldType = field.has("sqlType") ? field.get("sqlType").asText().toUpperCase()
+                        : amisMap.getOrDefault(field.get("type").asText(), "VARCHAR");
+
+                String sqlType = mysqlMap.getOrDefault(fieldType, "VARCHAR(255)");
+                sql.append("`").append(fieldName).append("` ").append(sqlType).append(",");
             }
         }
 
@@ -464,6 +499,7 @@ public class TableManagerServiceImpl implements ITableManagerService {
         sql.append(") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;");
 
         return sql.toString();
+
     }
 
     /**
@@ -480,36 +516,42 @@ public class TableManagerServiceImpl implements ITableManagerService {
         }
 
         // 解析表单字段，生成 ALTER TABLE 语句
-        if (formNode.has("body") && formNode.get("body").isArray()) {
-            for (JsonNode field : formNode.get("body")) {
-                if (field.has("type") && field.has("name")) {
-                    String fieldName = field.get("name").asText();
-                    String fieldType = field.has("sqlType") ? field.get("sqlType").asText().toUpperCase()
-                            : AMIS_TO_MYSQL_TYPE_MAP.getOrDefault(field.get("type").asText(), "VARCHAR");
+        List<JsonNode> fields = new ArrayList<>();
+        if (formNode.has("body")) {
+            findAllFieldsForForm(formNode.get("body"), fields);
+        }
 
-                    String sqlType = MYSQL_TYPE_MAP.getOrDefault(fieldType, "VARCHAR(255)");
+        Map<String, String> amisMap = getAmisToMysqlTypeMap();
+        Map<String, String> mysqlMap = getMysqlTypeMap();
+        for (JsonNode field : fields) {
+            if (field.has("type") && field.has("name")) {
+                String fieldName = field.get("name").asText();
+                String fieldType = field.has("sqlType") ? field.get("sqlType").asText().toUpperCase()
+                        : amisMap.getOrDefault(field.get("type").asText(), "VARCHAR");
 
-                    // 检查列是否存在
-                    if (!existingColumnMap.containsKey(fieldName)) {
-                        // 添加新列
-                        String alterSql = "ALTER TABLE `" + tableName + "` ADD COLUMN `" + fieldName + "` " + sqlType
-                                + ";";
+                String sqlType = mysqlMap.getOrDefault(fieldType, "VARCHAR(255)");
+
+                // 检查列是否存在
+                if (!existingColumnMap.containsKey(fieldName)) {
+                    // 添加新列
+                    String alterSql = "ALTER TABLE `" + tableName + "` ADD COLUMN `" + fieldName + "` " + sqlType
+                            + ";";
+                    alterSqls.add(alterSql);
+                } else {
+                    // 检查列类型是否需要修改
+                    String existingType = existingColumnMap.get(fieldName);
+                    if (!existingType.equalsIgnoreCase(fieldType)) {
+                        // 修改列类型
+                        String alterSql = "ALTER TABLE `" + tableName + "` MODIFY COLUMN `" + fieldName + "` "
+                                + sqlType + ";";
                         alterSqls.add(alterSql);
-                    } else {
-                        // 检查列类型是否需要修改
-                        String existingType = existingColumnMap.get(fieldName);
-                        if (!existingType.equalsIgnoreCase(fieldType)) {
-                            // 修改列类型
-                            String alterSql = "ALTER TABLE `" + tableName + "` MODIFY COLUMN `" + fieldName + "` "
-                                    + sqlType + ";";
-                            alterSqls.add(alterSql);
-                        }
                     }
                 }
             }
         }
 
         return alterSqls;
+
     }
 
     /**
@@ -527,30 +569,108 @@ public class TableManagerServiceImpl implements ITableManagerService {
         }
 
         // 解析表单字段，生成 ALTER TABLE 语句
-        if (formNode.has("body") && formNode.get("body").isArray()) {
-            for (JsonNode field : formNode.get("body")) {
-                if (field.has("type") && field.has("name")) {
-                    String fieldName = field.get("name").asText();
-                    String fieldType = field.has("sqlType") ? field.get("sqlType").asText().toUpperCase()
-                            : AMIS_TO_MYSQL_TYPE_MAP.getOrDefault(field.get("type").asText(), "VARCHAR");
-                    String sqlType = MYSQL_TYPE_MAP.getOrDefault(fieldType, "VARCHAR(255)");
+        List<JsonNode> fields = new ArrayList<>();
+        if (formNode.has("body")) {
+            findAllFieldsForForm(formNode.get("body"), fields);
+        }
 
-                    // 检查列是否存在
-                    if (!existingColumnMap.containsKey(fieldName)) {
-                        // 发现表中没这个列，说明是纯新增的！允许添加新列。
-                        String alterSql = "ALTER TABLE `" + tableName + "` ADD COLUMN `" + fieldName + "` " + sqlType
-                                + ";";
-                        alterSqls.add(alterSql);
-                    } else {
-                        // 发现表中有这个列，我们是不是要拦截报错？
-                        // 如果我们在复用表模式，那么这个被循环到的表单项如果是被“复用的”那它是安全的。
-                        // 但是后端拿不到字段名和 ID 的直接关系，
-                        // 我们只需要保守处理：既然列已经存在了，且我们是复用表，绝对不执行 ALTER TABLE MODIFY COLUMN 去改它的类型即可，也不报错。
-                    }
+        Map<String, String> amisMap = getAmisToMysqlTypeMap();
+        Map<String, String> mysqlMap = getMysqlTypeMap();
+        for (JsonNode field : fields) {
+            if (field.has("type") && field.has("name")) {
+                String fieldName = field.get("name").asText();
+                String fieldType = field.has("sqlType") ? field.get("sqlType").asText().toUpperCase()
+                        : amisMap.getOrDefault(field.get("type").asText(), "VARCHAR");
+                String sqlType = mysqlMap.getOrDefault(fieldType, "VARCHAR(255)");
+
+                // 检查列是否存在
+                if (!existingColumnMap.containsKey(fieldName)) {
+                    // 发现表中没这个列，说明是纯新增的！允许添加新列。
+                    String alterSql = "ALTER TABLE `" + tableName + "` ADD COLUMN `" + fieldName + "` " + sqlType
+                            + ";";
+                    alterSqls.add(alterSql);
+                } else {
+                    // 发现表中有这个列，我们是不是要拦截报错？
+                    // 如果我们在复用表模式，那么这个被循环到的表单项如果是被“复用的”那它是安全的。
+                    // 但是后端拿不到字段名和 ID 的直接关系，
+                    // 我们只需要保守处理：既然列已经存在了，且我们是复用表，绝对不执行 ALTER TABLE MODIFY COLUMN 去改它的类型即可，也不报错。
                 }
             }
         }
 
         return alterSqls;
+
+    }
+
+    @Override
+    public List<JsonNode> extractAllFormsFromSchema(String schema) {
+        List<JsonNode> formNodes = new ArrayList<>();
+        if (schema == null || schema.isEmpty()) {
+            return formNodes;
+        }
+
+        try {
+            JsonNode schemaNode = objectMapper.readTree(schema);
+            findAllFormNodesRecursive(schemaNode, formNodes);
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+
+        return formNodes;
+    }
+
+    private void findAllFormNodesRecursive(JsonNode node, List<JsonNode> resultList) {
+        if (node == null) {
+            return;
+        }
+
+        if (node.has("type") && "form".equals(node.get("type").asText())) {
+            resultList.add(node);
+        }
+
+        if (node.isObject()) {
+            for (JsonNode child : node) {
+                findAllFormNodesRecursive(child, resultList);
+            }
+        } else if (node.isArray()) {
+            for (JsonNode item : node) {
+                findAllFormNodesRecursive(item, resultList);
+            }
+        }
+    }
+
+    /**
+     * 递归查找表单内的所有有效数据字段，跳过嵌套的子表单和行为组件
+     */
+    private void findAllFieldsForForm(JsonNode node, List<JsonNode> resultList) {
+        if (node == null) {
+            return;
+        }
+
+        // 如果在递归过程中遇到子表单，则停止往下找字段，因为子表单会单独建物理表
+        if (node.has("type") && "form".equals(node.get("type").asText())) {
+            return;
+        }
+
+        // 如果该节点是一个具体的表单项（有 name 属性，且不是行为组件）
+        if (node.has("name") && node.has("type")) {
+            String type = node.get("type").asText();
+            if (!type.equals("button") && !type.equals("submit") && !type.equals("reset")) {
+                resultList.add(node);
+                // combo, input-sub-form 等容器型表单项作为一个整体 JSON 存入 TEXT 字段，不需要再深入解析其内部属性
+                return;
+            }
+        }
+
+        // 继续递归所有的子节点去寻找布局（fieldset, grid, panel等）内部的组件
+        if (node.isObject()) {
+            for (JsonNode child : node) {
+                findAllFieldsForForm(child, resultList);
+            }
+        } else if (node.isArray()) {
+            for (JsonNode item : node) {
+                findAllFieldsForForm(item, resultList);
+            }
+        }
     }
 }

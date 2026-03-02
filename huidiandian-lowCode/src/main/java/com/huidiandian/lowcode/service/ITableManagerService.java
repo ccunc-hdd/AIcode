@@ -31,7 +31,7 @@ public interface ITableManagerService {
     /**
      * 对比 Amis Schema 和数据库表结构，生成 DDL 语句
      * 
-     * @param page 页面定义
+     * @param page      页面定义
      * @param pageTable 页面-物理表关联
      * @return DDL 语句列表
      */
@@ -75,4 +75,12 @@ public interface ITableManagerService {
      * @return MySQL 类型列表
      */
     List<String> getSupportedMySQLTypes();
+
+    /**
+     * 解析 Schema 提取所有表单节点
+     * 
+     * @param schema Amis JSON Schema字符串
+     * @return 表单节点列表
+     */
+    List<com.fasterxml.jackson.databind.JsonNode> extractAllFormsFromSchema(String schema);
 }

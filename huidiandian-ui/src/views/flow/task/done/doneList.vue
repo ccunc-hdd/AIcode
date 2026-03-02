@@ -1,56 +1,49 @@
 <template>
   <div class="app-container">
     <el-table :data="taskList">
-      <el-table-column label="序号" width="50" align="center" key="id" prop="id">
+      <el-table-column label="开始节点名称" align="left" prop="nodeName" :show-overflow-tooltip="true" />
+      <el-table-column label="结束节点名称" align="left" prop="targetNodeName" :show-overflow-tooltip="true" />
+      <el-table-column label="审批人" align="left" prop="approver" :show-overflow-tooltip="true" />
+      <el-table-column label="协作类型" align="left" prop="cooperateType" :show-overflow-tooltip="true">
         <template #default="scope">
-          {{ scope.$index + 1 }}
+          <dict-tag :options="cooperate_type" :value="scope.row.cooperateType" />
         </template>
       </el-table-column>
-      <el-table-column label="开始节点名称" align="center" prop="nodeName" :show-overflow-tooltip="true"/>
-      <el-table-column label="结束节点名称" align="center" prop="targetNodeName" :show-overflow-tooltip="true"/>
-      <el-table-column label="审批人" align="center" prop="approver" :show-overflow-tooltip="true"/>
-      <el-table-column label="协作类型" align="center" prop="cooperateType" :show-overflow-tooltip="true">
-        <template #default="scope">
-          <dict-tag :options="cooperate_type" :value="scope.row.cooperateType"/>
-        </template>
-      </el-table-column>
-      <el-table-column label="协作人" align="center" prop="collaborator" :show-overflow-tooltip="true"/>
-      <!-- <el-table-column label="流转类型" align="center" prop="skipType" :show-overflow-tooltip="true">
+      <el-table-column label="协作人" align="left" prop="collaborator" :show-overflow-tooltip="true" />
+      <!-- <el-table-column label="流转类型" align="left" prop="skipType" :show-overflow-tooltip="true">
         <template slot-scope="scope">
           <el-tag v-if="scope.row.skipType==='PASS'">通过</el-tag>
           <el-tag v-if="scope.row.skipType==='REJECT'" type="danger">退回</el-tag>
           <el-tag v-if="scope.row.skipType==='NONE'" type="info">无动作</el-tag>
         </template>
       </el-table-column> -->
-      <el-table-column label="流程状态" align="center" prop="flowStatus" :show-overflow-tooltip="true">
+      <el-table-column label="流程状态" align="left" prop="flowStatus" :show-overflow-tooltip="true">
         <template #default="scope">
-          <dict-tag :options="flow_status" :value="scope.row.flowStatus"/>
+          <dict-tag :options="flow_status" :value="scope.row.flowStatus" />
         </template>
       </el-table-column>
-      <el-table-column label="审批意见" align="center" prop="message" :show-overflow-tooltip="true"/>
-      <el-table-column label="创建时间" align="center" prop="createTime" width="160" :show-overflow-tooltip="true">
+      <el-table-column label="审批意见" align="left" prop="message" :show-overflow-tooltip="true" />
+      <el-table-column label="创建时间" align="left" prop="createTime" width="160" :show-overflow-tooltip="true">
         <template #default="scope">
           <span>{{ parseTime(scope.row.createTime) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="业务详情" align="center" width="100">
+      <el-table-column label="业务详情" align="left" width="100">
         <template #default="scope">
           <el-button size="mini" v-if="scope.row.ext" @click="handle(scope.row)">查看</el-button>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" width="110" fixed="right" class-name="small-padding fixed-width">
+      <el-table-column label="操作" align="left" width="110" fixed="right" class-name="small-padding fixed-width">
         <template #default="scope">
-          <el-button
-            size="mini"
-            type="text"
-            v-if="scope.row.nodeType === 1 && scope.row.formCustom === 'Y'"
-            @click="handleForm(scope.row.id)"
-          >查看</el-button>
+          <el-button size="mini" type="text" v-if="scope.row.nodeType === 1 && scope.row.formCustom === 'Y'"
+            @click="handleForm(scope.row.id)">查看</el-button>
         </template>
       </el-table-column>
     </el-table>
-    <component v-if="approve" v-bind:is="approve" :businessId="businessId" :taskId="taskId" :testLeaveVo="testLeaveVo" @refresh="fetchTaskList"></component>
-    <formDialog v-if="showFormDialog" :disabled="true" :formName="'查看'" v-model:visible="showFormDialog" :showApproval="false" :taskId="taskId" :type="'1'"></formDialog>
+    <component v-if="approve" v-bind:is="approve" :businessId="businessId" :taskId="taskId" :testLeaveVo="testLeaveVo"
+      @refresh="fetchTaskList"></component>
+    <formDialog v-if="showFormDialog" :disabled="true" :formName="'查看'" v-model:visible="showFormDialog"
+      :showApproval="false" :taskId="taskId" :type="'1'"></formDialog>
   </div>
 </template>
 

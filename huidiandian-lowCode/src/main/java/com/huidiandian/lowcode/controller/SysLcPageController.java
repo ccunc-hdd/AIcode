@@ -1,12 +1,12 @@
 package com.huidiandian.lowcode.controller;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.lowcode.domain.SysLcPage;
-import com.huidiandian.lowcode.domain.SysLcPageTable;
+import com.huidiandian.lowcode.domain.SysLcPageConfig;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.service.ISysLcPageService;
+import com.huidiandian.lowcode.service.ISysLcPageHistoryService;
 import com.huidiandian.lowcode.service.ITableManagerService;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
@@ -34,6 +34,34 @@ public class SysLcPageController extends BaseController {
     @Resource
     private ISysLcModelService sysLcModelService;
 
+    @Resource
+    private ISysLcPageHistoryService sysLcPageHistoryService;
+
+    /**
+     * 获取页面历史记录列表
+     * 
+     * @param pageId 页面 ID
+     * @return 历史记录列表
+     */
+    @GetMapping("/page/history/list")
+    public AjaxResult getPageHistoryList(@RequestParam Long pageId,
+            @RequestParam(value = "page", defaultValue = "1") Integer pageNum,
+            @RequestParam(value = "size", defaultValue = "10") Integer pageSize) {
+        PageHelper.startPage(pageNum, pageSize);
+        List<com.huidiandian.lowcode.domain.SysLcPageHistory> historyList = sysLcPageHistoryService
+                .getHistoryListByPageId(pageId);
+        PageInfo<com.huidiandian.lowcode.domain.SysLcPageHistory> pageInfo = new PageInfo<>(historyList);
+
+        Map<String, Object> result = new java.util.HashMap<>();
+        result.put("records", pageInfo.getList());
+        result.put("total", pageInfo.getTotal());
+        result.put("size", pageInfo.getPageSize());
+        result.put("current", pageInfo.getPageNum());
+        result.put("pages", pageInfo.getPages());
+
+        return AjaxResult.success(result);
+    }
+
     /**
      * 获取页面列表
      * 
@@ -41,7 +69,7 @@ public class SysLcPageController extends BaseController {
      * @return 页面列表
      */
     @GetMapping("/page/list")
-    // @PreAuthorize("@ss.hasPermi('lowcode:design:list')")
+    @PreAuthorize("@ss.hasPermi('lowcode:design:list')")
     public AjaxResult getPageList(SysLcPage page,
             @RequestParam(value = "page", defaultValue = "1") Integer pageNum,
             @RequestParam(value = "size", defaultValue = "10") Integer pageSize) {
@@ -68,20 +96,9 @@ public class SysLcPageController extends BaseController {
      * @return 页面详情
      */
     @GetMapping("/page/detail")
-    // @PreAuthorize("@ss.hasPermi('lowcode:design:list')")
+    @PreAuthorize("@ss.hasPermi('lowcode:design:list')")
     public AjaxResult getPageDetail(@RequestParam Long id) {
         return AjaxResult.success(sysLcPageService.getPageById(id));
-    }
-
-    /**
-     * 根据页面代码获取页面详情
-     * 
-     * @param pageCode 页面代码
-     * @return 页面详情
-     */
-    @GetMapping("/page/detailByCode")
-    public AjaxResult getPageDetailByCode(@RequestParam String pageCode) {
-        return AjaxResult.success(sysLcPageService.getPageByCode(pageCode));
     }
 
     /**
@@ -92,11 +109,11 @@ public class SysLcPageController extends BaseController {
      */
     @GetMapping("/page/detailByPath")
     public AjaxResult getPageDetailByPath(@RequestParam String pagePath) {
-        SysLcPage page = sysLcPageService.getPageByPath(pagePath);
-        if (page != null) {
-            return AjaxResult.success(page);
+        SysLcPageConfig config = sysLcPageService.getPageConfigByPath(pagePath);
+        if (config != null) {
+            return AjaxResult.success("操作成功", config);
         }
-        return AjaxResult.error("所访问的页面不存在或不可用");
+        return AjaxResult.error("所访问的页面不存在或未启用");
     }
 
     /**
@@ -106,7 +123,7 @@ public class SysLcPageController extends BaseController {
      * @return 保存结果
      */
     @PostMapping("/page/save")
-    // @PreAuthorize("@ss.hasPermi('lowcode:design:add')")
+    @PreAuthorize("@ss.hasPermi('lowcode:design:add')")
     public AjaxResult savePage(@RequestBody SysLcPage page) {
         // 校验页面路径的唯一性
         SysLcPage existingPage = sysLcPageService.getPageByPath(page.getPagePath());
@@ -119,13 +136,26 @@ public class SysLcPageController extends BaseController {
     }
 
     /**
+     * 复制页面
+     * 
+     * @param id 源页面ID
+     * @return 复制结果
+     */
+    @PostMapping("/page/copy/{id}")
+    @PreAuthorize("@ss.hasPermi('lowcode:design:add')")
+    public AjaxResult copyPage(@PathVariable("id") Long id) {
+        int result = sysLcPageService.copyPage(id);
+        return result > 0 ? AjaxResult.success("复制成功") : AjaxResult.error("复制失败，不存在源页面数据");
+    }
+
+    /**
      * 更新页面
      * 
      * @param page 页面信息
      * @return 更新结果
      */
     @PutMapping("/page/update")
-    // @PreAuthorize("@ss.hasPermi('lowcode:design:edit')")
+    @PreAuthorize("@ss.hasPermi('lowcode:design:edit')")
     public AjaxResult updatePage(@RequestBody SysLcPage page) {
         // 校验页面路径的唯一性（排除自身）
         SysLcPage existingPage = sysLcPageService.getPageByPath(page.getPagePath());
@@ -140,72 +170,13 @@ public class SysLcPageController extends BaseController {
     /**
      * 删除页面
      * 
-     * @param id 页面 ID
+     * @param ids 页面 ID 数组或逗号分隔的字符串
      * @return 删除结果
      */
     @DeleteMapping("/page/delete")
     // @PreAuthorize("@ss.hasPermi('lowcode:design:delete')")
-    public AjaxResult deletePage(@RequestParam Long id) {
-        int result = sysLcPageService.deletePage(id);
-        return result > 0 ? AjaxResult.success("删除成功") : AjaxResult.error("删除失败");
-    }
-
-    /**
-     * 发布页面
-     * 
-     * @param id 页面 ID
-     * @return 发布结果
-     */
-    @PostMapping("/page/publish")
-    public AjaxResult publishPage(@RequestParam Long id) {
-        boolean result = sysLcPageService.publishPage(id);
-        return result ? AjaxResult.success("发布成功") : AjaxResult.error("发布失败");
-    }
-
-    /**
-     * 获取页面-物理表关联列表
-     * 
-     * @param pageId 页面 ID
-     * @return 关联列表
-     */
-    @GetMapping("/pageTable/list")
-    public AjaxResult getPageTableList(@RequestParam Long pageId) {
-        return AjaxResult.success(sysLcPageService.getPageTableList(pageId));
-    }
-
-    /**
-     * 保存页面-物理表关联
-     * 
-     * @param pageTable 关联信息
-     * @return 保存结果
-     */
-    @PostMapping("/pageTable/save")
-    public AjaxResult savePageTable(@RequestBody SysLcPageTable pageTable) {
-        int result = sysLcPageService.savePageTable(pageTable);
-        return result > 0 ? AjaxResult.success("保存成功") : AjaxResult.error("保存失败");
-    }
-
-    /**
-     * 更新页面-物理表关联
-     * 
-     * @param pageTable 关联信息
-     * @return 更新结果
-     */
-    @PutMapping("/pageTable/update")
-    public AjaxResult updatePageTable(@RequestBody SysLcPageTable pageTable) {
-        int result = sysLcPageService.updatePageTable(pageTable);
-        return result > 0 ? AjaxResult.success("更新成功") : AjaxResult.error("更新失败");
-    }
-
-    /**
-     * 删除页面-物理表关联
-     * 
-     * @param id 关联 ID
-     * @return 删除结果
-     */
-    @DeleteMapping("/pageTable/delete")
-    public AjaxResult deletePageTable(@RequestParam Long id) {
-        int result = sysLcPageService.deletePageTable(id);
+    public AjaxResult deletePage(@RequestParam List<Long> ids) {
+        int result = sysLcPageService.deletePage(ids);
         return result > 0 ? AjaxResult.success("删除成功") : AjaxResult.error("删除失败");
     }
 

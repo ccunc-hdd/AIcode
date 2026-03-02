@@ -29,6 +29,12 @@
             <artifactId>huidiandian-common</artifactId>
         </dependency>
 
+        <!-- 低代码模块-->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-file</artifactId>
+        </dependency>
+
     </dependencies>
 
 </project>

@@ -65,4 +65,21 @@ public interface SysLcModelTableMapper {
      * @return 结果
      */
     int deleteById(Long id);
+
+    /**
+     * 根据模型名称和描述，在数据库中物理创建一张自带默认字段的新表
+     *
+     * @param tableName    表名称
+     * @param tableComment 表描述
+     */
+    void createPhysicalTable(@org.apache.ibatis.annotations.Param("tableName") String tableName,
+            @org.apache.ibatis.annotations.Param("tableComment") String tableComment);
+
+    /**
+     * 检查物理表是否已存在
+     *
+     * @param tableName 表名称
+     * @return 大于0则存在
+     */
+    int checkPhysicalTableExists(@org.apache.ibatis.annotations.Param("tableName") String tableName);
 }

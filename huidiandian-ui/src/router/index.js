@@ -96,7 +96,32 @@ export const constantRoutes = [
         meta: { title: '视图渲染' }
       }
     ]
-  }
+  },
+  {
+    path: '/system/library',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: 'index',
+        component: () => import('@/views/system/library/index.vue'),
+        name: 'FileLibrary',
+        meta: { title: '云文件库', icon: 'folder' }
+      }
+    ]
+  },
+  {
+    path: '/system/library/preview',
+    component: () => import('@/views/system/library/preview.vue'),
+    hidden: true,
+    meta: { title: '文件预览' }
+  },
+  {
+    path: '/lowCode/file/preview',
+    component: () => import('@/views/lowCode/preview/index.vue'),
+    hidden: true,
+    meta: { title: '低代码文件预览' }
+  },
 ]
 
 // 动态路由，基于用户权限动态去加载
@@ -178,7 +203,7 @@ export const dynamicRoutes = [
     permissions: ['flow:execute:doneList'],
     children: [
       {
-        path: 'index/:instanceId(\d+)',
+        path: 'index/:instanceId(\\d+)',
         component: () => import('@/views/flow/task/done/doneList'),
         name: 'DoneList',
         meta: { title: '流程历史记录', activeMenu: '/flow/task/done' }
@@ -199,18 +224,19 @@ export const dynamicRoutes = [
     ]
   },
   {
-    path: '/default-layout/lowCode',
+    path: '/columns',
     component: Layout,
     hidden: true,
+    permissions: ['lowcode:column:query'],
     children: [
       {
         path: 'model/column/:tableId(\\d+)',
         component: () => import('@/views/lowCode/model/column'),
-        name: 'ModelColumn',
-        meta: { title: '模型字段属性维护', activeMenu: '/lowCode/model' }
+        name: 'modelColumn',
+        meta: { title: '模型字段', activeMenu: '/lowCode/model' }
       }
     ]
-  }
+  },
 ]
 
 const router = createRouter({

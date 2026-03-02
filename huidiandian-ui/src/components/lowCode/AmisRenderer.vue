@@ -5,6 +5,7 @@
 <script setup>
 import { ref, onMounted, onUnmounted, watch } from 'vue'
 import useUserStore from '@/store/modules/user'
+import request from '@/utils/request'
 
 const props = defineProps({
   schema: {
@@ -18,7 +19,7 @@ const props = defineProps({
   },
   onSchemaChange: {
     type: Function,
-    default: () => {}
+    default: () => { }
   }
 })
 
@@ -46,17 +47,71 @@ const loadResource = (url, type = 'script') => {
   })
 }
 
-// 身份认证 Token 注入
-const fetcher = (config) => {
-  // 从 Pinia 或本地存储获取 Token
-  const token = userStore.token || localStorage.getItem('token')
-  if (token) {
-    config.headers = {
-      ...config.headers,
-      Authorization: `Bearer ${token}`
-    }
+// API 请求拦截器，给 Amis 使用
+const fetcher = ({
+  url, // 接口地址
+  method, // 请求方法 get、post、put、delete
+  data, // 请求数据
+  responseType,
+  config, // 其他配置
+  headers // 请求头
+}) => {
+  config = config || {}
+  config.headers = config.headers || {}
+  if (headers) {
+    Object.assign(config.headers, headers)
   }
-  return config
+
+  // 避免 request.js 中的防重提交干扰（可选）
+  config.headers.repeatSubmit = false
+
+  method = method.toLowerCase()
+
+  let reqConf = {
+    ...config,
+    url,
+    method,
+    responseType
+  }
+
+  if (method !== 'post' && method !== 'put' && method !== 'patch') {
+    if (data) {
+      reqConf.params = data
+    }
+  } else if (data && data instanceof FormData) {
+    reqConf.headers['Content-Type'] = 'multipart/form-data'
+    reqConf.data = data
+  } else if (
+    data &&
+    typeof data !== 'string' &&
+    !(data instanceof Blob) &&
+    !(data instanceof ArrayBuffer)
+  ) {
+    reqConf.data = JSON.stringify(data)
+    reqConf.headers['Content-Type'] = 'application/json'
+  } else {
+    reqConf.data = data
+  }
+
+  return request(reqConf).then(res => {
+    // request.js 会直接返回数据体(res.data) 如果 code 是 200
+    // 而且会自动剥除 axios 配置外壳
+    // Amis 需要返回对象包含： { data: { status: 0, msg: '', data: {} } }
+
+    // 兼容没有后端标准 code 的返回或者是 Blob
+    if (res instanceof Blob || res instanceof ArrayBuffer) {
+      return { data: res }
+    }
+
+    const adaptedData = {
+      status: res.code === 200 ? 0 : (res.code || 0),
+      msg: res.msg || '',
+      data: res.data !== undefined ? res.data : res
+    }
+    return { data: adaptedData }
+  }).catch(err => {
+    return Promise.reject(err)
+  })
 }
 
 const initRenderer = () => {
@@ -80,11 +135,12 @@ const initRenderer = () => {
     }
   } else {
     // 初始化预览器
-    if (window.amis) {
-      const { render } = window.amis
-      renderer.value = render(containerRef.value, props.schema, {
+    if (window.amisRequire) {
+      const amis = window.amisRequire('amis/embed')
+      renderer.value = amis.embed(containerRef.value, props.schema, {
         theme: 'cxd',
-        locale: 'zh-CN',
+        locale: 'zh-CN'
+      }, {
         fetcher: fetcher
       })
     }
@@ -93,7 +149,11 @@ const initRenderer = () => {
 
 const destroyRenderer = () => {
   if (renderer.value) {
-    renderer.value.destroy()
+    if (typeof renderer.value.unmount === 'function') {
+      renderer.value.unmount()
+    } else if (typeof renderer.value.destroy === 'function') {
+      renderer.value.destroy()
+    }
     renderer.value = null
   }
 }
@@ -105,14 +165,14 @@ onMounted(async () => {
     await loadResource('/libs/amis/sdk/helper.css', 'link')
     await loadResource('/libs/amis/sdk/iconfont.css', 'link')
     await loadResource('/libs/amis/sdk/sdk.js', 'script')
-    
+
     // // 如果是编辑器模式，加载编辑器资源
     // if (props.type === 'editor') {
     //   // 使用 CDN 加载编辑器资源（本地下载失败）
     //   await loadResource('https://unpkg.com/amis-editor@latest/dist/style.css', 'link')
     //   await loadResource('https://unpkg.com/amis-editor@latest/dist/index.js', 'script')
     // }
-    
+
     resourcesLoaded.value = true
     initRenderer()
   } catch (error) {
@@ -137,7 +197,7 @@ watch(
   () => props.type,
   async (newType) => {
     destroyRenderer()
-    
+
     // 如果切换到编辑器模式，加载编辑器资源
     if (newType === 'editor' && !window.AmisEditor) {
       try {
@@ -148,7 +208,7 @@ watch(
         console.error('Failed to load amis editor resources:', error)
       }
     }
-    
+
     initRenderer()
   }
 )

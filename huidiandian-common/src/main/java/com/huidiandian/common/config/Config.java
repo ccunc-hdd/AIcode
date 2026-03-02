@@ -5,13 +5,12 @@ import org.springframework.stereotype.Component;
 
 /**
  * 读取项目相关配置
- * 
+ *
  * @author huidiandian
  */
 @Component
 @ConfigurationProperties(prefix = "huidiandian")
-public class Config
-{
+public class Config {
     /** 项目名称 */
     private String name;
 
@@ -22,101 +21,108 @@ public class Config
     private String copyrightYear;
 
     /** 上传路径 */
-    private static String profile;
+    private String profile;
 
     /** 获取地址开关 */
-    private static boolean addressEnabled;
+    private boolean addressEnabled;
 
     /** 验证码类型 */
-    private static String captchaType;
+    private String captchaType;
 
-    public String getName()
-    {
+    /** 单例引用，供静态工具方法使用 */
+    private static Config instance;
+
+    public Config() {
+        instance = this;
+    }
+
+    public String getName() {
         return name;
     }
 
-    public void setName(String name)
-    {
+    public void setName(String name) {
         this.name = name;
     }
 
-    public String getVersion()
-    {
+    public String getVersion() {
         return version;
     }
 
-    public void setVersion(String version)
-    {
+    public void setVersion(String version) {
         this.version = version;
     }
 
-    public String getCopyrightYear()
-    {
+    public String getCopyrightYear() {
         return copyrightYear;
     }
 
-    public void setCopyrightYear(String copyrightYear)
-    {
+    public void setCopyrightYear(String copyrightYear) {
         this.copyrightYear = copyrightYear;
     }
 
-    public static String getProfile()
-    {
+    public String getProfile() {
         return profile;
     }
 
-    public void setProfile(String profile)
-    {
-        Config.profile = profile;
+    public void setProfile(String profile) {
+        this.profile = profile;
     }
 
-    public static boolean isAddressEnabled()
-    {
+    public boolean isAddressEnabled() {
         return addressEnabled;
     }
 
-    public void setAddressEnabled(boolean addressEnabled)
-    {
-        Config.addressEnabled = addressEnabled;
+    public void setAddressEnabled(boolean addressEnabled) {
+        this.addressEnabled = addressEnabled;
     }
 
-    public static String getCaptchaType() {
+    public String getCaptchaType() {
         return captchaType;
     }
 
     public void setCaptchaType(String captchaType) {
-        Config.captchaType = captchaType;
+        this.captchaType = captchaType;
+    }
+
+    // ==================== 静态工具方法（通过单例访问实例属性）====================
+
+    public static String getProfilePath() {
+        return instance != null ? instance.profile : null;
+    }
+
+    public static boolean isAddressEnabledStatic() {
+        return instance != null && instance.addressEnabled;
+    }
+
+    public static String getCaptchaTypeStatic() {
+        return instance != null ? instance.captchaType : null;
     }
 
     /**
      * 获取导入上传路径
      */
-    public static String getImportPath()
-    {
-        return getProfile() + "/import";
+    public static String getImportPath() {
+        return getProfilePath() + "/import";
     }
 
     /**
      * 获取头像上传路径
      */
-    public static String getAvatarPath()
-    {
-        return getProfile() + "/avatar";
+    public static String getAvatarPath() {
+        return getProfilePath() + "/avatar";
     }
 
     /**
      * 获取下载路径
      */
-    public static String getDownloadPath()
-    {
-        return getProfile() + "/download/";
+    public static String getDownloadPath() {
+        return getProfilePath() + "/download/";
     }
 
     /**
      * 获取上传路径
      */
-    public static String getUploadPath()
-    {
-        return getProfile() + "/upload";
+    public static String getUploadPath() {
+        return getProfilePath() + "/upload";
     }
 }

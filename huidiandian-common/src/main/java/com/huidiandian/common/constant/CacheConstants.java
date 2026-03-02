@@ -5,8 +5,7 @@ package com.huidiandian.common.constant;
  * 
  * @author huidiandian
  */
-public class CacheConstants
-{
+public class CacheConstants {
     /**
      * 登录用户 redis key
      */
@@ -26,6 +25,11 @@ public class CacheConstants
      * 字典管理 cache key
      */
     public static final String SYS_DICT_KEY = "sys_dict:";
+
+    /**
+     * 通用类别树管理 cache key
+     */
+    public static final String SYS_CATEGORY_TREE_KEY = "sys_category_tree:";
 
     /**
      * 防重提交 redis key

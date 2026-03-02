@@ -6,38 +6,44 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
     <resultMap type="SysLcModelTable" id="SysLcModelTableResult">
         <result property="id"    column="id"    />
-        <result property="pageId"    column="page_id"    />
+        <result property="categoryId"    column="category_id"    />
         <result property="tableName"    column="table_name"    />
+        <result property="moduleName"    column="module_name"    />
         <result property="tableComment"    column="table_comment"    />
         <result property="createBy"    column="create_by"    />
         <result property="createTime"    column="create_time"    />
         <result property="updateBy"    column="update_by"    />
         <result property="updateTime"    column="update_time"    />
+        <result property="delFlag"    column="del_flag"    />
     </resultMap>
 
     <sql id="selectSysLcModelTableVo">
-        select id, page_id, table_name, table_comment, create_by, create_time, update_by, update_time from sys_lc_model_table
+        select id, category_id, table_name, module_name, table_comment, create_by, create_time, update_by, update_time, del_flag from sys_lc_model_table
     </sql>
 
     <select id="selectByTableName" parameterType="String" resultMap="SysLcModelTableResult">
         <include refid="selectSysLcModelTableVo"/>
-        where table_name = #{tableName}
+        where del_flag = '0' and table_name = #{tableName}
     </select>
 
     <select id="selectById" parameterType="Long" resultMap="SysLcModelTableResult">
         <include refid="selectSysLcModelTableVo"/>
-        where id = #{id}
+        where del_flag = '0' and id = #{id}
     </select>
 
     <select id="selectList" resultMap="SysLcModelTableResult">
         <include refid="selectSysLcModelTableVo"/>
+        where del_flag = '0'
     </select>
 
     <select id="selectListWithParam" parameterType="SysLcModelTable" resultMap="SysLcModelTableResult">
         <include refid="selectSysLcModelTableVo"/>
         <where>
+            <if test="categoryId != null "> and category_id = #{categoryId}</if>
             <if test="tableName != null and tableName != ''"> and table_name like concat('%', #{tableName}, '%')</if>
+            <if test="moduleName != null and moduleName != ''"> and module_name like concat('%', #{moduleName}, '%')</if>
             <if test="tableComment != null and tableComment != ''"> and table_comment like concat('%', #{tableComment}, '%')</if>
+            and del_flag = '0'
         </where>
         order by create_time desc
     </select>
@@ -45,8 +51,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertSysLcModelTable" parameterType="SysLcModelTable" useGeneratedKeys="true" keyProperty="id">
         insert into sys_lc_model_table
         <trim prefix="(" suffix=")" suffixOverrides=",">
-            <if test="pageId != null">page_id,</if>
+            <if test="categoryId != null ">category_id,</if>
             <if test="tableName != null and tableName != ''">table_name,</if>
+            <if test="moduleName != null and moduleName != ''">module_name,</if>
             <if test="tableComment != null">table_comment,</if>
             <if test="createBy != null">create_by,</if>
             <if test="createTime != null">create_time,</if>
@@ -54,8 +61,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateTime != null">update_time,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
-            <if test="pageId != null">#{pageId},</if>
+            <if test="categoryId != null ">#{categoryId},</if>
             <if test="tableName != null and tableName != ''">#{tableName},</if>
+            <if test="moduleName != null and moduleName != ''">#{moduleName},</if>
             <if test="tableComment != null">#{tableComment},</if>
             <if test="createBy != null">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>
@@ -67,8 +75,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="updateSysLcModelTable" parameterType="SysLcModelTable">
         update sys_lc_model_table
         <trim prefix="SET" suffixOverrides=",">
-            <if test="pageId != null">page_id = #{pageId},</if>
+            <if test="categoryId != null ">category_id = #{categoryId},</if>
             <if test="tableName != null and tableName != ''">table_name = #{tableName},</if>
+            <if test="moduleName != null">module_name = #{moduleName},</if>
             <if test="tableComment != null">table_comment = #{tableComment},</if>
             <if test="updateBy != null">update_by = #{updateBy},</if>
             <if test="updateTime != null">update_time = #{updateTime},</if>
@@ -76,8 +85,35 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id}
     </update>
 
-    <delete id="deleteById" parameterType="Long">
-        delete from sys_lc_model_table where id = #{id}
-    </delete>
+    <update id="deleteById" parameterType="Long">
+        update sys_lc_model_table set del_flag = '2' where id = #{id}
+    </update>
+
+    <!-- 动态创建包含默认字段的物理数据表 -->
+    <update id="createPhysicalTable">
+        CREATE TABLE `${tableName}` (
+            `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键',
+            `title` VARCHAR(255) COMMENT '标题',
+            `summary` VARCHAR(1000) COMMENT '摘要',
+            `category_id` BIGINT COMMENT '类别',
+            `attachment` VARCHAR(1000) COMMENT '附件',
+            `user_id` BIGINT COMMENT '创建者id',
+            `dept_id` BIGINT COMMENT '创建者所在部门id',
+            `unit_id` BIGINT COMMENT '创建者所在单位id',
+            `create_time` DATETIME COMMENT '创建时间',
+            `update_time` DATETIME COMMENT '修改时间',
+            `audit_status` VARCHAR(32) DEFAULT '0' COMMENT '数据审核状态',
+            `flow_key` VARCHAR(128) COMMENT '工作流key',
+            `del_flag` CHAR(1) DEFAULT '0' COMMENT '逻辑删除标识'
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT=#{tableComment}
+    </update>
+
+    <!-- 检查物理表是否存在 -->
+    <select id="checkPhysicalTableExists" resultType="int">
+        SELECT count(1) 
+        FROM information_schema.tables 
+        WHERE table_schema = (SELECT database()) 
+        AND table_name = #{tableName}
+    </select>
 
 </mapper>

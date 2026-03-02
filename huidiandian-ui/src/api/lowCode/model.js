@@ -17,6 +17,15 @@ export function getModelTable(id) {
     })
 }
 
+// 新增模型表
+export function addModelTable(data) {
+    return request({
+        url: '/api/lc/model/table',
+        method: 'post',
+        data: data
+    })
+}
+
 // 修改模型表
 export function updateModelTable(data) {
     return request({
@@ -48,6 +57,15 @@ export function getModelColumn(id) {
     return request({
         url: '/api/lc/model/column/' + id,
         method: 'get'
+    })
+}
+
+// 新增模型字段
+export function addModelColumn(data) {
+    return request({
+        url: '/api/lc/model/column',
+        method: 'post',
+        data: data
     })
 }
 

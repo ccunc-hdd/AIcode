@@ -9,6 +9,11 @@
           <el-form-item label="页面路径" prop="pagePath">
             <el-input v-model="queryParams.pagePath" placeholder="请输入页面路径" clearable @keyup.enter="handleQuery" />
           </el-form-item>
+          <el-form-item label="页面类别" prop="pageType">
+            <el-select v-model="queryParams.pageType" placeholder="请选择类别" clearable>
+              <el-option v-for="dict in lc_page_type" :key="dict.value" :label="dict.label" :value="dict.value" />
+            </el-select>
+          </el-form-item>
           <el-form-item label="状态" prop="status">
             <el-select v-model="queryParams.status" placeholder="页面状态" clearable>
               <el-option label="启用" :value="1" />
@@ -38,37 +43,48 @@
         </el-row>
 
         <el-table v-loading="loading" :data="pageList" @selection-change="handleSelectionChange">
-          <el-table-column type="selection" width="55" align="center" />
-          <el-table-column label="序号" width="50" align="center">
+          <el-table-column type="selection" width="55" align="left" />
+          <el-table-column prop="pageName" label="页面名称" align="left" v-if="columns.pageName.visible"
+            :show-overflow-tooltip="true" />
+          <el-table-column prop="pagePath" label="页面路径" align="left" v-if="columns.pagePath.visible"
+            :show-overflow-tooltip="true" />
+          <el-table-column prop="pageType" label="页面类别" width="120" align="left" v-if="columns.pageType.visible">
             <template #default="scope">
-              <span>{{ (queryParams.pageNum - 1) * queryParams.pageSize + scope.$index + 1 }}</span>
+              <dict-tag :options="lc_page_type" :value="scope.row.pageType" />
             </template>
           </el-table-column>
-          <el-table-column prop="id" label="ID" width="80" align="center" v-if="columns.id.visible" />
-          <el-table-column prop="pageName" label="页面名称" align="center" v-if="columns.pageName.visible"
-            :show-overflow-tooltip="true" />
-          <el-table-column prop="pagePath" label="页面路径" align="center" v-if="columns.pagePath.visible"
-            :show-overflow-tooltip="true" />
-          <el-table-column prop="status" label="状态" width="100" align="center" v-if="columns.status.visible">
+          <el-table-column prop="status" label="状态" width="80" align="left" v-if="columns.status.visible">
             <template #default="scope">
               <el-tag :type="scope.row.status === 1 ? 'success' : 'danger'">
                 {{ scope.row.status === 1 ? '启用' : '禁用' }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="createTime" label="创建时间" width="180" align="center" v-if="columns.createTime.visible">
+          <el-table-column prop="createTime" label="创建时间" width="180" align="left" v-if="columns.createTime.visible">
             <template #default="scope">
               <span>{{ parseTime(scope.row.createTime) }}</span>
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="200" align="center" class-name="small-padding fixed-width">
+          <el-table-column label="操作" width="200" align="left" class-name="small-padding fixed-width">
             <template #default="scope">
-              <el-button type="text" size="small" @click="handleDesign(scope.row.id)"
+              <el-button link type="primary" icon="View" @click="handlePreview(scope.row)">预览</el-button>
+              <el-button link type="primary" icon="EditPen" @click="handleDesign(scope.row.id)"
                 v-hasPermi="['lowcode:design:design']">设计</el-button>
-              <el-button type="text" size="small" @click="handleUpdate(scope.row)"
-                v-hasPermi="['lowcode:design:edit']">修改</el-button>
-              <el-button type="text" size="small" @click="handleDelete(scope.row)"
-                v-hasPermi="['lowcode:design:remove']">删除</el-button>
+
+              <el-dropdown v-hasPermi="['lowcode:design:edit', 'lowcode:design:add', 'lowcode:design:remove']"
+                style="margin: 0 10px; vertical-align: middle;">
+                <el-button link type="primary" icon="DArrowRight">更多</el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item icon="Edit" @click="handleUpdate(scope.row)"
+                      v-hasPermi="['lowcode:design:edit']">修改</el-dropdown-item>
+                    <el-dropdown-item icon="DocumentCopy" @click="handleCopy(scope.row)"
+                      v-hasPermi="['lowcode:design:add']">复制</el-dropdown-item>
+                    <el-dropdown-item icon="Delete" @click="handleDelete(scope.row)"
+                      v-hasPermi="['lowcode:design:remove']">删除</el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </template>
           </el-table-column>
         </el-table>
@@ -91,6 +107,16 @@
           <el-col :span="24">
             <el-form-item label="页面路径" prop="pagePath">
               <el-input v-model="form.pagePath" placeholder="请输入页面路径" maxlength="30" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-row>
+          <el-col :span="24">
+            <el-form-item label="页面类别" prop="pageType">
+              <el-select v-model="form.pageType" placeholder="请选择页面类别" style="width: 100%">
+                <el-option v-for="dict in lc_page_type" :key="dict.value" :label="dict.label"
+                  :value="dict.value"></el-option>
+              </el-select>
             </el-form-item>
           </el-col>
         </el-row>
@@ -123,15 +149,18 @@
 </template>
 
 <script setup name="LowCodeList">
-import { ref, reactive, onMounted, toRefs } from 'vue'
-import { useRouter } from 'vue-router'
+import { ref, reactive, onMounted, toRefs, watch } from 'vue'
+import { useRouter, useRoute } from 'vue-router'
 import { getCurrentInstance } from 'vue'
 import RightToolbar from '@/components/RightToolbar'
 import Pagination from '@/components/Pagination'
-import { listPage, getPage, addPage, updatePage, delPage } from '@/api/lowCode/page'
+import { listPage, getPage, addPage, updatePage, delPage, copyPage } from '@/api/lowCode/page'
 
 const router = useRouter()
+const route = useRoute()
 const { proxy } = getCurrentInstance()
+
+const { lc_page_type } = proxy.useDict('lc_page_type')
 
 const pageList = ref([])
 const open = ref(false)
@@ -148,6 +177,7 @@ const columns = ref({
   id: { label: 'ID', visible: true },
   pageName: { label: '页面名称', visible: true },
   pagePath: { label: '页面路径', visible: true },
+  pageType: { label: '页面类别', visible: true },
   status: { label: '状态', visible: true },
   createTime: { label: '创建时间', visible: true }
 })
@@ -158,15 +188,19 @@ const data = reactive({
     pageSize: 10,
     pageName: undefined,
     pagePath: undefined,
-    status: undefined
+    pageType: undefined,
+    status: undefined,
+    modelId: undefined
   },
   form: {
     id: undefined,
     pageName: undefined,
     pagePath: undefined,
     pageCode: undefined,
+    pageType: 'page',
     status: 1,
-    remark: undefined
+    remark: undefined,
+    modelId: undefined
   },
   rules: {
     pageName: [{ required: true, message: "请输入页面名称", trigger: "blur" }],
@@ -185,7 +219,9 @@ function getList() {
     size: queryParams.value.pageSize,
     pageName: queryParams.value.pageName || '',
     pagePath: queryParams.value.pagePath || '',
-    status: queryParams.value.status || ''
+    pageType: queryParams.value.pageType || '',
+    status: queryParams.value.status || '',
+    modelId: queryParams.value.modelId || undefined
   }).then(response => {
     loading.value = false
     console.log('Response data:', response)
@@ -255,6 +291,20 @@ function handleDelete(row) {
   }).catch(() => { })
 }
 
+/** 复制按钮操作 */
+function handleCopy(row) {
+  proxy.$modal.confirm('是否确认复制页面名称为"' + row.pageName + '"的数据项？').then(function () {
+    return copyPage(row.id)
+  }).then(data => {
+    if (data.code === 200) {
+      getList()
+      proxy.$modal.msgSuccess("复制成功")
+    } else {
+      proxy.$modal.msgError(data.msg || '复制失败')
+    }
+  }).catch(() => { })
+}
+
 /** 选择条数  */
 function handleSelectionChange(selection) {
   ids.value = selection.map(item => item.id)
@@ -269,8 +319,10 @@ function reset() {
     pageName: undefined,
     pagePath: undefined,
     pageCode: undefined,
+    pageType: 'page',
     status: 1,
-    remark: undefined
+    remark: undefined,
+    modelId: undefined
   }
   proxy.resetForm("formRef")
 }
@@ -284,6 +336,9 @@ function cancel() {
 /** 新增按钮操作 */
 function handleAdd() {
   reset()
+  if (queryParams.value.modelId) {
+    form.value.modelId = queryParams.value.modelId
+  }
   open.value = true
   title.value = "添加页面"
 }
@@ -363,8 +418,29 @@ function handleDesign(id) {
   window.open(routeData.href, '_blank');
 }
 
+/** 预览页面按钮操作 */
+function handlePreview(row) {
+  if (!row.pagePath) {
+    proxy.$modal.msgError("缺少页面路径");
+    return;
+  }
+  const path = row.pagePath.startsWith('/') ? row.pagePath.substring(1) : row.pagePath;
+  router.push({
+    path: '/lc/' + path,
+    query: { pageName: row.pageName }
+  });
+}
+
 onMounted(() => {
+  if (route.query && route.query.modelId) {
+    queryParams.value.modelId = route.query.modelId
+  }
   getList()
+})
+
+watch(() => route.query.modelId, (newVal) => {
+  queryParams.value.modelId = newVal ? newVal : undefined;
+  handleQuery();
 })
 </script>
 

@@ -4,33 +4,24 @@
 
     <resultMap id="SysLcPageTableResult" type="com.huidiandian.lowcode.domain.SysLcPageTable">
         <id property="id" column="id" />
-        <result property="pageId" column="page_id" />
         <result property="tableName" column="table_name" />
-        <result property="tableAlias" column="table_alias" />
+        <result property="isMain" column="is_main" />
+        <result property="createBy" column="create_by" />
         <result property="createTime" column="create_time" />
+        <result property="updateBy" column="update_by" />
         <result property="updateTime" column="update_time" />
+        <result property="remark" column="remark" />
     </resultMap>
 
     <select id="selectById" resultMap="SysLcPageTableResult">
         select * from sys_lc_page_table where id = #{id}
     </select>
 
-    <select id="selectByPageId" resultMap="SysLcPageTableResult">
-        select * from sys_lc_page_table where page_id = #{pageId}
-        order by create_time desc
-    </select>
-
     <select id="selectList" resultMap="SysLcPageTableResult">
         select * from sys_lc_page_table
         <where>
-            <if test="pageId != null">
-                and page_id = #{pageId}
-            </if>
             <if test="tableName != null and tableName != ''">
                 and table_name like concat('%', #{tableName}, '%')
-            </if>
-            <if test="tableAlias != null and tableAlias != ''">
-                and table_alias like concat('%', #{tableAlias}, '%')
             </if>
         </where>
         order by create_time desc
@@ -39,28 +30,36 @@
     <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcPageTable" useGeneratedKeys="true" keyProperty="id">
         insert into sys_lc_page_table
         <trim prefix="(" suffix=")" suffixOverrides=",">
-            <if test="pageId != null">page_id,</if>
+            <if test="formId != null">form_id,</if>
             <if test="tableName != null">table_name,</if>
-            <if test="tableAlias != null">table_alias,</if>
+            <if test="isMain != null">is_main,</if>
+            <if test="createBy != null">create_by,</if>
             <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
             <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
-            <if test="pageId != null">#{pageId},</if>
+            <if test="formId != null">#{formId},</if>
             <if test="tableName != null">#{tableName},</if>
-            <if test="tableAlias != null">#{tableAlias},</if>
+            <if test="isMain != null">#{isMain},</if>
+            <if test="createBy != null">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
             <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
         </trim>
     </insert>
 
     <update id="update" parameterType="com.huidiandian.lowcode.domain.SysLcPageTable">
         update sys_lc_page_table
         <set>
-            <if test="pageId != null">page_id = #{pageId},</if>
+            <if test="formId != null">form_id = #{formId},</if>
             <if test="tableName != null">table_name = #{tableName},</if>
-            <if test="tableAlias != null">table_alias = #{tableAlias},</if>
+            <if test="isMain != null">is_main = #{isMain},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
             <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
         </set>
         where id = #{id}
     </update>
@@ -74,10 +73,6 @@
         <foreach collection="ids" item="id" open="(" separator="," close=")">
             #{id}
         </foreach>
-    </delete>
-
-    <delete id="deleteByPageId" parameterType="Long">
-        delete from sys_lc_page_table where page_id = #{pageId}
     </delete>
 
 </mapper>

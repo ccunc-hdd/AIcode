@@ -1,9 +1,9 @@
 import axios from 'axios';
-import React from 'react';
+import React, { useState } from 'react';
 import { Editor, ShortcutKey } from 'amis-editor';
 import { inject, observer } from 'mobx-react';
 import { RouteComponentProps } from 'react-router-dom';
-import { toast, Select } from 'amis';
+import { toast, Select, Drawer, Button, Pagination, confirm } from 'amis';
 import { currentLocale, setLocale } from 'i18n-runtime';
 import { Icon } from '../icons/index';
 import { IMainStore } from '../store';
@@ -56,7 +56,6 @@ export default inject('store')(
           try {
             const schema = JSON.parse(res.data.data.schema);
             store.updateSchema(schema);
-            store.updatePageSchemaAt(index); // Update local store state as well
           } catch (e) {
             console.error('Parse schema failed', e);
             toast.error('解析页面配置失败', '错误');
@@ -90,16 +89,27 @@ export default inject('store')(
       };
     }, []);
 
-    async function save() {
-      store.updatePageSchemaAt(index);
+    const handleSaveClick = () => {
+      confirm('是否保存并同时写入历史记录？').then(
+        (confirmed: boolean) => {
+          save(confirmed);
+        }
+      );
+    };
+
+    async function save(saveHistory: boolean = false) {
       try {
         const res = await axios.put('/api/lc/page/update', {
           id: index,
-          schema: JSON.stringify(store.schema)
+          schema: JSON.stringify(store.schema),
+          saveHistory
         });
         if (res.data.code === 200) {
           toast.success('保存成功', '提示');
-          window.parent.postMessage({ type: 'schema-saved', schema: store.schema }, '*');
+          window.parent.postMessage(
+            { type: 'schema-saved', schema: store.schema },
+            '*'
+          );
         } else {
           toast.error(res.data.msg || '保存失败', '错误');
         }
@@ -111,7 +121,43 @@ export default inject('store')(
 
     const onChange = (value: any) => {
       store.updateSchema(value);
-      store.updatePageSchemaAt(index);
+    };
+
+    // 历史版本列表和抽屉状态
+    const [historyVisible, setHistoryVisible] = useState(false);
+    const [historyList, setHistoryList] = useState<any[]>([]);
+    const [historyPage, setHistoryPage] = useState(1);
+    const [historyTotal, setHistoryTotal] = useState(0);
+
+    const fetchHistory = async (page: number = 1) => {
+      try {
+        const res = await axios.get(
+          `/api/lc/page/history/list?pageId=${index}&page=${page}&size=10`
+        );
+        if (res.data.code === 200) {
+          const result = res.data.data;
+          setHistoryList(result.records || []);
+          setHistoryTotal(result.total || 0);
+          setHistoryPage(page);
+          setHistoryVisible(true);
+        } else {
+          toast.error(res.data.msg || '获取历史记录失败', '错误');
+        }
+      } catch (err) {
+        toast.error('加载历史版本异常', '错误');
+      }
+    };
+
+    const handleRestore = (schemaStr: string) => {
+      try {
+        const parsedSchema = JSON.parse(schemaStr);
+        store.updateSchema(parsedSchema);
+        store.updatePageSchemaAt(index);
+        setHistoryVisible(false);
+        toast.success('已应用历史版本，请点击保存将此版本作为最新版本', '成功');
+      } catch (e) {
+        toast.error('解析历史页面配置失败', '错误');
+      }
     };
 
     // ... (rest of functions)
@@ -151,13 +197,18 @@ export default inject('store')(
               options={editorLanguages}
               value={curLanguage}
               clearable={false}
-
               onChange={(e: any) => setLocale(e.value)}
             />
             <div
               className={`header-action-btn m-1`}
-              onClick={save}
+              onClick={() => {
+                setHistoryPage(1);
+                fetchHistory(1);
+              }}
             >
+              历史
+            </div>
+            <div className={`header-action-btn m-1`} onClick={handleSaveClick}>
               保存
             </div>
             <div
@@ -182,7 +233,7 @@ export default inject('store')(
             onPreview={() => {
               store.setPreview(true);
             }}
-            onSave={save}
+            onSave={handleSaveClick}
             className="is-fixed"
             $schemaUrl={schemaUrl}
             showCustomRenderersPanel={true}
@@ -194,6 +245,71 @@ export default inject('store')(
             }}
           />
         </div>
+
+        {/* 历史记录抽屉 */}
+        <Drawer
+          position="right"
+          size="md"
+          title="页面历史记录"
+          show={historyVisible}
+          onHide={() => setHistoryVisible(false)}
+        >
+          {historyList.length === 0 ? (
+            <div style={{ textAlign: 'center', marginTop: 50, color: '#999' }}>
+              暂无历史记录
+            </div>
+          ) : (
+            <div style={{ padding: '0 16px' }}>
+              {historyList.map((item, idx) => (
+                <div
+                  key={item.id}
+                  style={{
+                    borderBottom: '1px solid #eee',
+                    padding: '12px 0',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 14, color: '#333', marginBottom: 4 }}>
+                      版本时间:{' '}
+                      {item.createTime
+                        ? new Date(item.createTime).toLocaleString()
+                        : '未知时间'}
+                    </div>
+                    {item.createBy && (
+                      <div style={{ fontSize: 12, color: '#666' }}>
+                        操作人: {item.createBy}
+                      </div>
+                    )}
+                    {item.remark && (
+                      <div style={{ fontSize: 12, color: '#999' }}>
+                        备注: {item.remark}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <Button
+                      level="link"
+                      onClick={() => handleRestore(item.schema)}
+                    >
+                      恢复此版本
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              <div style={{ marginTop: 20, textAlign: 'right' }}>
+                <Pagination
+                  activePage={historyPage}
+                  total={historyTotal}
+                  perPage={10}
+                  onPageChange={(page: number) => fetchHistory(page)}
+                />
+              </div>
+            </div>
+          )}
+        </Drawer>
       </div>
     );
   })

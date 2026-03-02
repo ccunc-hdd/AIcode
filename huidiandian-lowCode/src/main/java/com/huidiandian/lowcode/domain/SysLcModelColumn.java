@@ -42,6 +42,9 @@ public class SysLcModelColumn implements Serializable {
     /** 字典类型 */
     private String dictType;
 
+    /** 字段类别（default默认字段，business业务字段） */
+    private String columnCategory;
+
     /** 创建者 */
     private String createBy;
 
@@ -53,6 +56,9 @@ public class SysLcModelColumn implements Serializable {
 
     /** 更新时间 */
     private Date updateTime;
+
+    /** 逻辑删除标识（0代表存在 2代表删除） */
+    private String delFlag;
 
     // Getters and Setters
 
@@ -176,6 +182,22 @@ public class SysLcModelColumn implements Serializable {
         this.updateTime = updateTime;
     }
 
+    public String getDelFlag() {
+        return delFlag;
+    }
+
+    public void setDelFlag(String delFlag) {
+        this.delFlag = delFlag;
+    }
+
+    public String getColumnCategory() {
+        return columnCategory;
+    }
+
+    public void setColumnCategory(String columnCategory) {
+        this.columnCategory = columnCategory;
+    }
+
     @Override
     public String toString() {
         return "SysLcModelColumn{" +
@@ -190,10 +212,12 @@ public class SysLcModelColumn implements Serializable {
                 ", isQuery=" + isQuery +
                 ", queryType='" + queryType + '\'' +
                 ", dictType='" + dictType + '\'' +
+                ", columnCategory='" + columnCategory + '\'' +
                 ", createBy='" + createBy + '\'' +
                 ", createTime=" + createTime +
                 ", updateBy='" + updateBy + '\'' +
                 ", updateTime=" + updateTime +
+                ", delFlag='" + delFlag + '\'' +
                 '}';
     }
 }

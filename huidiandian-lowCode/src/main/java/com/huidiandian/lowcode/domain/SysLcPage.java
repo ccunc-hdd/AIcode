@@ -51,6 +51,45 @@ public class SysLcPage extends BaseEntity implements Serializable {
      */
     private String icon;
 
+    /**
+     * 是否保存历史记录
+     */
+    private Boolean saveHistory;
+
+    /**
+     * 页面类别 (page/form)
+     */
+    private String pageType;
+
+    /**
+     * 关联模块(模型)ID
+     */
+    private Long modelId;
+
+    public Long getModelId() {
+        return modelId;
+    }
+
+    public void setModelId(Long modelId) {
+        this.modelId = modelId;
+    }
+
+    public String getPageType() {
+        return pageType;
+    }
+
+    public void setPageType(String pageType) {
+        this.pageType = pageType;
+    }
+
+    public Boolean getSaveHistory() {
+        return saveHistory;
+    }
+
+    public void setSaveHistory(Boolean saveHistory) {
+        this.saveHistory = saveHistory;
+    }
+
     public Long getId() {
         return id;
     }
@@ -126,6 +165,7 @@ public class SysLcPage extends BaseEntity implements Serializable {
                 ", schema='" + schema + '\'' +
                 ", status=" + status +
                 ", remark='" + remark + '\'' +
+                ", pageType='" + pageType + '\'' +
                 '}';
     }
 
@@ -150,6 +190,8 @@ public class SysLcPage extends BaseEntity implements Serializable {
             return false;
         if (status != null ? !status.equals(that.status) : that.status != null)
             return false;
+        if (pageType != null ? !pageType.equals(that.pageType) : that.pageType != null)
+            return false;
         return remark != null ? remark.equals(that.remark) : that.remark == null;
     }
 
@@ -163,6 +205,7 @@ public class SysLcPage extends BaseEntity implements Serializable {
         result = 31 * result + (schema != null ? schema.hashCode() : 0);
         result = 31 * result + (status != null ? status.hashCode() : 0);
         result = 31 * result + (remark != null ? remark.hashCode() : 0);
+        result = 31 * result + (pageType != null ? pageType.hashCode() : 0);
         return result;
     }
 }

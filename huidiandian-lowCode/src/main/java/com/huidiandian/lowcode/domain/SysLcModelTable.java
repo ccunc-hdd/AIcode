@@ -12,11 +12,14 @@ public class SysLcModelTable implements Serializable {
     /** 模型表ID */
     private Long id;
 
-    /** 关联低代码页面ID */
-    private Long pageId;
+    /** 所属分类ID */
+    private Long categoryId;
 
-    /** 物理表名称(例如: gen_t_user) */
+    /** 物理表名称(例如: lc_user) */
     private String tableName;
+
+    /** 业务模块名(例如: system) */
+    private String moduleName;
 
     /** 表描述 */
     private String tableComment;
@@ -33,6 +36,9 @@ public class SysLcModelTable implements Serializable {
     /** 更新时间 */
     private Date updateTime;
 
+    /** 逻辑删除标识（0代表存在 2代表删除） */
+    private String delFlag;
+
     // Getters and Setters
 
     public Long getId() {
@@ -43,12 +49,12 @@ public class SysLcModelTable implements Serializable {
         this.id = id;
     }
 
-    public Long getPageId() {
-        return pageId;
+    public Long getCategoryId() {
+        return categoryId;
     }
 
-    public void setPageId(Long pageId) {
-        this.pageId = pageId;
+    public void setCategoryId(Long categoryId) {
+        this.categoryId = categoryId;
     }
 
     public String getTableName() {
@@ -57,6 +63,14 @@ public class SysLcModelTable implements Serializable {
 
     public void setTableName(String tableName) {
         this.tableName = tableName;
+    }
+
+    public String getModuleName() {
+        return moduleName;
+    }
+
+    public void setModuleName(String moduleName) {
+        this.moduleName = moduleName;
     }
 
     public String getTableComment() {
@@ -99,17 +113,27 @@ public class SysLcModelTable implements Serializable {
         this.updateTime = updateTime;
     }
 
+    public String getDelFlag() {
+        return delFlag;
+    }
+
+    public void setDelFlag(String delFlag) {
+        this.delFlag = delFlag;
+    }
+
     @Override
     public String toString() {
         return "SysLcModelTable{" +
                 "id=" + id +
-                ", pageId=" + pageId +
+                ", categoryId=" + categoryId +
                 ", tableName='" + tableName + '\'' +
+                ", moduleName='" + moduleName + '\'' +
                 ", tableComment='" + tableComment + '\'' +
                 ", createBy='" + createBy + '\'' +
                 ", createTime=" + createTime +
                 ", updateBy='" + updateBy + '\'' +
                 ", updateTime=" + updateTime +
+                ", delFlag='" + delFlag + '\'' +
                 '}';
     }
 }

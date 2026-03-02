@@ -108,7 +108,6 @@ public class SecurityConfig {
                             .permitAll()
                             .requestMatchers("/jmreport/**", "/drag/**", "/jimubi/**").permitAll()
                             .requestMatchers("/warm-flow-ui/**", "/warm-flow/**").permitAll()
-                            .requestMatchers("/api/lc/**").permitAll()
                             // 除上面外的所有请求全部需要鉴权认证
                             .anyRequest().authenticated();
                 })

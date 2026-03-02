@@ -1,0 +1,779 @@
+{
+    "type": "page",
+    "title": "列表页",
+    "body": [
+        {
+            "id": "u:aecbd2dc0f02",
+            "type": "crud2",
+            "mode": "table2",
+            "dsType": "api",
+            "syncLocation": true,
+            "selectable": true,
+            "multiple": true,
+            "primaryField": "id",
+            "loadType": "pagination",
+            "api": {
+                "url": "/lowCode/data/4/list",
+                "method": "get",
+                "requestAdaptor": "",
+                "adaptor": "",
+                "messages": {}
+            },
+            "filter": {
+                "type": "form",
+                "title": "条件查询",
+                "mode": "inline",
+                "columnCount": 3,
+                "clearValueOnHidden": true,
+                "behavior": [],
+                "body": [
+                    {
+                        "type": "input-text",
+                        "label": "标题",
+                        "name": "title",
+                        "id": "u:5fa166f26356"
+                    }
+                ],
+                "actions": [
+                    {
+                        "type": "reset",
+                        "label": "重置",
+                        "id": "u:18d57126e79a"
+                    },
+                    {
+                        "type": "submit",
+                        "label": "查询",
+                        "level": "primary",
+                        "id": "u:aa64cb1f77fe",
+                        "disabledOnAction": false
+                    }
+                ],
+                "id": "u:dc88773f77b6",
+                "feat": "Insert",
+                "visible": true
+            },
+            "headerToolbar": [
+                {
+                    "type": "flex",
+                    "direction": "row",
+                    "justify": "flex-start",
+                    "alignItems": "stretch",
+                    "style": {
+                        "position": "static"
+                    },
+                    "items": [
+                        {
+                            "type": "container",
+                            "align": "left",
+                            "behavior": [
+                                "Insert",
+                                "BulkEdit",
+                                "BulkDelete"
+                            ],
+                            "body": [
+                                {
+                                    "type": "button",
+                                    "label": "新增",
+                                    "level": "primary",
+                                    "className": "m-r-xs",
+                                    "behavior": "Insert",
+                                    "onEvent": {
+                                        "click": {
+                                            "actions": [
+                                                {
+                                                    "actionType": "dialog",
+                                                    "dialog": {
+                                                        "type": "dialog",
+                                                        "title": "新增数据",
+                                                        "body": [
+                                                            {
+                                                                "id": "u:d4ce6b41d075",
+                                                                "type": "form",
+                                                                "title": "新增数据",
+                                                                "mode": "flex",
+                                                                "labelAlign": "top",
+                                                                "dsType": "api",
+                                                                "feat": "Insert",
+                                                                "body": [
+                                                                    {
+                                                                        "type": "input-text",
+                                                                        "label": "标题",
+                                                                        "name": "title",
+                                                                        "row": 0,
+                                                                        "id": "u:db8ea86306b2"
+                                                                    },
+                                                                    {
+                                                                        "type": "input-file",
+                                                                        "label": "附件",
+                                                                        "autoUpload": true,
+                                                                        "proxy": true,
+                                                                        "uploadType": "fileReceptor",
+                                                                        "name": "attachment",
+                                                                        "row": 1,
+                                                                        "id": "u:e9599bf92387",
+                                                                        "btnLabel": "文件上传",
+                                                                        "multiple": false,
+                                                                        "useChunk": false,
+                                                                        "accept": "",
+                                                                        "drag": false,
+                                                                        "colSize": "1"
+                                                                    },
+                                                                    {
+                                                                        "type": "nested-select",
+                                                                        "label": "类别",
+                                                                        "name": "category_id",
+                                                                        "onlyChildren": true,
+                                                                        "row": 2,
+                                                                        "id": "u:ecedfb5f619d",
+                                                                        "searchable": false,
+                                                                        "onlyLeaf": false,
+                                                                        "multiple": false,
+                                                                        "source": {
+                                                                            "url": "/system/categoryTree/tree?categoryType=module_type",
+                                                                            "method": "get",
+                                                                            "requestAdaptor": "",
+                                                                            "adaptor": "",
+                                                                            "messages": {}
+                                                                        },
+                                                                        "labelField": "name",
+                                                                        "valueField": "id"
+                                                                    },
+                                                                    {
+                                                                        "type": "textarea",
+                                                                        "label": "摘要",
+                                                                        "name": "summary",
+                                                                        "row": 3,
+                                                                        "id": "u:d305656a5470",
+                                                                        "minRows": 3,
+                                                                        "maxRows": 20,
+                                                                        "colSize": "1"
+                                                                    }
+                                                                ],
+                                                                "resetAfterSubmit": true,
+                                                                "actions": [
+                                                                    {
+                                                                        "type": "button",
+                                                                        "actionType": "cancel",
+                                                                        "label": "取消"
+                                                                    },
+                                                                    {
+                                                                        "type": "button",
+                                                                        "actionType": "submit",
+                                                                        "label": "提交",
+                                                                        "level": "primary"
+                                                                    }
+                                                                ],
+                                                                "onEvent": {
+                                                                    "submitSucc": {
+                                                                        "actions": [
+                                                                            {
+                                                                                "actionType": "search",
+                                                                                "groupType": "component",
+                                                                                "componentId": "u:aecbd2dc0f02"
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "api": {
+                                                                    "url": "/lowCode/data/4",
+                                                                    "method": "post"
+                                                                }
+                                                            }
+                                                        ],
+                                                        "size": "md",
+                                                        "actions": [
+                                                            {
+                                                                "type": "button",
+                                                                "actionType": "cancel",
+                                                                "label": "取消",
+                                                                "id": "u:0342ef8a98f4"
+                                                            },
+                                                            {
+                                                                "type": "button",
+                                                                "actionType": "submit",
+                                                                "label": "提交",
+                                                                "level": "primary",
+                                                                "id": "u:d6c9dd5336b0",
+                                                                "disabledOnAction": false,
+                                                                "onEvent": {
+                                                                    "click": {
+                                                                        "weight": 0,
+                                                                        "actions": [
+                                                                            {
+                                                                                "ignoreError": false,
+                                                                                "outputVar": "submitResult",
+                                                                                "actionType": "submit",
+                                                                                "componentId": "u:d4ce6b41d075",
+                                                                                "args": {}
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                }
+                                                            }
+                                                        ],
+                                                        "actionType": "dialog",
+                                                        "id": "u:fd21d1a5d200",
+                                                        "showCloseButton": true,
+                                                        "closeOnOutside": false,
+                                                        "closeOnEsc": false,
+                                                        "showErrorMsg": true,
+                                                        "showLoading": true,
+                                                        "draggable": false,
+                                                        "withDefaultData": false,
+                                                        "dataMapSwitch": false
+                                                    }
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "id": "u:b534a275d389",
+                                    "disabledOnAction": false
+                                },
+                                {
+                                    "type": "button",
+                                    "label": "批量删除",
+                                    "behavior": "BulkDelete",
+                                    "level": "danger",
+                                    "className": "m-r-xs",
+                                    "confirmText": "确认要批量删除数据「${JOIN(ARRAYMAP(selectedItems, item => item.id), ',')}」",
+                                    "disabledOn": "${selectedItems != null && selectedItems.length < 1}",
+                                    "onEvent": {
+                                        "click": {
+                                            "actions": [
+                                                {
+                                                    "actionType": "ajax",
+                                                    "outputVar": "responseResult",
+                                                    "options": {},
+                                                    "api": {
+                                                        "url": "/lowCode/data/4/${ids}",
+                                                        "method": "delete",
+                                                        "requestAdaptor": "",
+                                                        "adaptor": "",
+                                                        "messages": {}
+                                                    }
+                                                },
+                                                {
+                                                    "actionType": "search",
+                                                    "groupType": "component",
+                                                    "componentId": "u:aecbd2dc0f02"
+                                                }
+                                            ]
+                                        }
+                                    },
+                                    "id": "u:af908b83cc73",
+                                    "disabledOnAction": false
+                                }
+                            ],
+                            "wrapperBody": false,
+                            "style": {
+                                "flexGrow": 1,
+                                "flex": "1 1 auto",
+                                "position": "static",
+                                "display": "flex",
+                                "flexDirection": "row",
+                                "flexWrap": "nowrap",
+                                "alignItems": "stretch",
+                                "justifyContent": "flex-start"
+                            },
+                            "id": "u:9971c0da3c2a",
+                            "isFixedHeight": false
+                        },
+                        {
+                            "type": "container",
+                            "align": "right",
+                            "behavior": [
+                                "FuzzyQuery"
+                            ],
+                            "body": [],
+                            "wrapperBody": false,
+                            "style": {
+                                "flexGrow": 1,
+                                "flex": "1 1 auto",
+                                "position": "static",
+                                "display": "flex",
+                                "flexDirection": "row",
+                                "flexWrap": "nowrap",
+                                "alignItems": "stretch",
+                                "justifyContent": "flex-end"
+                            },
+                            "id": "u:8e2f1017b87d",
+                            "isFixedHeight": false
+                        }
+                    ],
+                    "id": "u:d26304a19de5"
+                }
+            ],
+            "footerToolbar": [
+                {
+                    "type": "flex",
+                    "direction": "row",
+                    "justify": "flex-start",
+                    "alignItems": "stretch",
+                    "style": {
+                        "position": "static"
+                    },
+                    "items": [
+                        {
+                            "type": "container",
+                            "align": "left",
+                            "body": [],
+                            "wrapperBody": false,
+                            "style": {
+                                "flexGrow": 1,
+                                "flex": "1 1 auto",
+                                "position": "static",
+                                "display": "flex",
+                                "flexDirection": "row",
+                                "flexWrap": "nowrap",
+                                "alignItems": "stretch",
+                                "justifyContent": "flex-start"
+                            },
+                            "id": "u:1871d4e2c27f",
+                            "isFixedHeight": false
+                        },
+                        {
+                            "type": "container",
+                            "align": "right",
+                            "body": [
+                                {
+                                    "type": "pagination",
+                                    "behavior": "Pagination",
+                                    "layout": [
+                                        "total",
+                                        "perPage",
+                                        "pager"
+                                    ],
+                                    "perPage": 10,
+                                    "perPageAvailable": [
+                                        10,
+                                        20,
+                                        50,
+                                        100
+                                    ],
+                                    "align": "right",
+                                    "id": "u:9e33f6ff23ea"
+                                }
+                            ],
+                            "wrapperBody": false,
+                            "style": {
+                                "flexGrow": 1,
+                                "flex": "1 1 auto",
+                                "position": "static",
+                                "display": "flex",
+                                "flexDirection": "row",
+                                "flexWrap": "nowrap",
+                                "alignItems": "stretch",
+                                "justifyContent": "flex-end"
+                            },
+                            "id": "u:5ac1bcdd45fe",
+                            "isFixedHeight": false
+                        }
+                    ],
+                    "id": "u:7a37f892840f"
+                }
+            ],
+            "columns": [
+                {
+                    "type": "input-text",
+                    "label": "标题",
+                    "name": "title",
+                    "title": "标题",
+                    "id": "u:f269c485e34c",
+                    "placeholder": "-",
+                    "static": true
+                },
+                {
+                    "type": "nested-select",
+                    "label": "类别",
+                    "name": "category_id",
+                    "onlyChildren": true,
+                    "title": "类别",
+                    "id": "u:5524f7af91aa",
+                    "placeholder": "-",
+                    "searchable": false,
+                    "onlyLeaf": false,
+                    "multiple": false,
+                    "static": true,
+                    "source": {
+                        "url": "/system/categoryTree/tree?categoryType=module_type",
+                        "method": "get",
+                        "requestAdaptor": "",
+                        "adaptor": "",
+                        "messages": {}
+                    },
+                    "labelField": "name",
+                    "valueField": "id"
+                },
+                {
+                    "type": "textarea",
+                    "label": "摘要",
+                    "name": "summary",
+                    "title": "摘要",
+                    "id": "u:e851cc05916b",
+                    "placeholder": "-",
+                    "minRows": 3,
+                    "maxRows": 20,
+                    "static": true
+                },
+                {
+                    "type": "operation",
+                    "title": "操作",
+                    "buttons": [
+                        {
+                            "type": "button",
+                            "label": "查看",
+                            "level": "link",
+                            "behavior": "View",
+                            "onEvent": {
+                                "click": {
+                                    "actions": [
+                                        {
+                                            "actionType": "dialog",
+                                            "dialog": {
+                                                "type": "dialog",
+                                                "title": "查看数据",
+                                                "body": [
+                                                    {
+                                                        "id": "u:8a1ec0b63c2f",
+                                                        "type": "form",
+                                                        "title": "查看数据",
+                                                        "mode": "flex",
+                                                        "labelAlign": "top",
+                                                        "dsType": "api",
+                                                        "feat": "View",
+                                                        "body": [],
+                                                        "static": true,
+                                                        "actions": [
+                                                            {
+                                                                "type": "button",
+                                                                "actionType": "cancel",
+                                                                "label": "关闭"
+                                                            }
+                                                        ],
+                                                        "onEvent": {
+                                                            "submitSucc": {
+                                                                "actions": [
+                                                                    {
+                                                                        "actionType": "search",
+                                                                        "groupType": "component",
+                                                                        "componentId": "u:aecbd2dc0f02"
+                                                                    }
+                                                                ]
+                                                            }
+                                                        }
+                                                    },
+                                                    {
+                                                        "type": "input-text",
+                                                        "label": "标题",
+                                                        "name": "title",
+                                                        "id": "u:2db57d9c0112",
+                                                        "static": true
+                                                    },
+                                                    {
+                                                        "type": "input-file",
+                                                        "label": "附件",
+                                                        "autoUpload": true,
+                                                        "proxy": true,
+                                                        "uploadType": "fileReceptor",
+                                                        "name": "attachment",
+                                                        "id": "u:6c47385c380f",
+                                                        "btnLabel": "文件上传",
+                                                        "multiple": false,
+                                                        "useChunk": false,
+                                                        "accept": "",
+                                                        "drag": false,
+                                                        "disabled": true
+                                                    },
+                                                    {
+                                                        "type": "nested-select",
+                                                        "label": "类别",
+                                                        "name": "category_id",
+                                                        "onlyChildren": true,
+                                                        "id": "u:a151b7dd7e76",
+                                                        "searchable": false,
+                                                        "onlyLeaf": false,
+                                                        "multiple": false,
+                                                        "source": {
+                                                            "url": "/system/categoryTree/tree?categoryType=module_type",
+                                                            "method": "get",
+                                                            "requestAdaptor": "",
+                                                            "adaptor": "",
+                                                            "messages": {}
+                                                        },
+                                                        "labelField": "name",
+                                                        "valueField": "id",
+                                                        "static": true
+                                                    },
+                                                    {
+                                                        "type": "textarea",
+                                                        "label": "摘要",
+                                                        "name": "summary",
+                                                        "id": "u:dc92e028ed09",
+                                                        "minRows": 3,
+                                                        "maxRows": 20,
+                                                        "static": true
+                                                    }
+                                                ],
+                                                "size": "md",
+                                                "actions": [
+                                                    {
+                                                        "type": "button",
+                                                        "actionType": "cancel",
+                                                        "label": "关闭",
+                                                        "id": "u:6c986acbaed0"
+                                                    }
+                                                ],
+                                                "actionType": "dialog",
+                                                "id": "u:f0f930283526",
+                                                "showCloseButton": true,
+                                                "closeOnOutside": false,
+                                                "closeOnEsc": false,
+                                                "showErrorMsg": true,
+                                                "showLoading": true,
+                                                "draggable": false
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            "id": "u:f683184c7def",
+                            "disabledOnAction": false
+                        },
+                        {
+                            "type": "button",
+                            "label": "编辑",
+                            "level": "link",
+                            "behavior": "Edit",
+                            "onEvent": {
+                                "click": {
+                                    "actions": [
+                                        {
+                                            "actionType": "dialog",
+                                            "dialog": {
+                                                "type": "dialog",
+                                                "title": "编辑数据",
+                                                "body": [
+                                                    {
+                                                        "id": "u:75b071f222b5",
+                                                        "type": "form",
+                                                        "title": "表单",
+                                                        "mode": "flex",
+                                                        "labelAlign": "top",
+                                                        "dsType": "api",
+                                                        "feat": "Edit",
+                                                        "body": [
+                                                            {
+                                                                "name": "title",
+                                                                "label": "标题",
+                                                                "row": 0,
+                                                                "type": "input-text",
+                                                                "id": "u:c5a36fb0fb80"
+                                                            },
+                                                            {
+                                                                "name": "attachement",
+                                                                "label": "附件",
+                                                                "row": 1,
+                                                                "type": "input-file",
+                                                                "id": "u:e27a51e16e69"
+                                                            },
+                                                            {
+                                                                "type": "nested-select",
+                                                                "label": "类别",
+                                                                "name": "category_id",
+                                                                "onlyChildren": true,
+                                                                "row": 2,
+                                                                "id": "u:fb1980a85e1c",
+                                                                "searchable": false,
+                                                                "onlyLeaf": false,
+                                                                "multiple": false,
+                                                                "source": {
+                                                                    "url": "/system/categoryTree/tree?categoryType=module_type",
+                                                                    "method": "get"
+                                                                },
+                                                                "labelField": "name",
+                                                                "valueField": "id"
+                                                            },
+                                                            {
+                                                                "name": "summary",
+                                                                "label": "摘要",
+                                                                "row": 3,
+                                                                "type": "textarea",
+                                                                "id": "u:8de599407530",
+                                                                "minRows": 3,
+                                                                "maxRows": 20
+                                                            }
+                                                        ],
+                                                        "resetAfterSubmit": true,
+                                                        "actions": [
+                                                            {
+                                                                "type": "button",
+                                                                "label": "取消",
+                                                                "onEvent": {
+                                                                    "click": {
+                                                                        "actions": [
+                                                                            {
+                                                                                "actionType": "cancel",
+                                                                                "componentId": "u:75b071f222b5"
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "level": "default"
+                                                            },
+                                                            {
+                                                                "type": "button",
+                                                                "label": "提交",
+                                                                "onEvent": {
+                                                                    "click": {
+                                                                        "actions": [
+                                                                            {
+                                                                                "actionType": "submit",
+                                                                                "componentId": "u:75b071f222b5"
+                                                                            }
+                                                                        ]
+                                                                    }
+                                                                },
+                                                                "level": "primary"
+                                                            }
+                                                        ],
+                                                        "onEvent": {
+                                                            "submitSucc": {
+                                                                "actions": [
+                                                                    {
+                                                                        "actionType": "search",
+                                                                        "groupType": "component",
+                                                                        "componentId": "u:aecbd2dc0f02"
+                                                                    }
+                                                                ]
+                                                            }
+                                                        },
+                                                        "api": {
+                                                            "url": "/lowCode/data/4/${id}",
+                                                            "method": "put",
+                                                            "requestAdaptor": "",
+                                                            "adaptor": "",
+                                                            "messages": {}
+                                                        },
+                                                        "initApi": {
+                                                            "url": "/lowCode/data/4/${id}",
+                                                            "method": "get"
+                                                        }
+                                                    }
+                                                ],
+                                                "size": "md",
+                                                "actions": [
+                                                    {
+                                                        "type": "button",
+                                                        "actionType": "cancel",
+                                                        "label": "取消",
+                                                        "id": "u:fc91353a4a00"
+                                                    },
+                                                    {
+                                                        "type": "button",
+                                                        "actionType": "submit",
+                                                        "label": "提交",
+                                                        "level": "primary",
+                                                        "id": "u:48589ec296dc",
+                                                        "disabledOnAction": false,
+                                                        "onEvent": {
+                                                            "click": {
+                                                                "weight": 0,
+                                                                "actions": [
+                                                                    {
+                                                                        "ignoreError": false,
+                                                                        "outputVar": "submitResult",
+                                                                        "actionType": "submit",
+                                                                        "componentId": "u:75b071f222b5",
+                                                                        "args": {}
+                                                                    }
+                                                                ]
+                                                            }
+                                                        }
+                                                    }
+                                                ],
+                                                "actionType": "dialog",
+                                                "id": "u:913697043c09",
+                                                "showCloseButton": true,
+                                                "closeOnOutside": false,
+                                                "closeOnEsc": false,
+                                                "showErrorMsg": true,
+                                                "showLoading": true,
+                                                "draggable": false
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            "id": "u:d928cdd12562",
+                            "disabledOnAction": false
+                        },
+                        {
+                            "type": "button",
+                            "label": "删除",
+                            "behavior": "Delete",
+                            "className": "m-r-xs text-danger",
+                            "level": "link",
+                            "confirmText": "确认要删除数据",
+                            "onEvent": {
+                                "click": {
+                                    "actions": [
+                                        {
+                                            "actionType": "ajax",
+                                            "outputVar": "responseResult",
+                                            "options": {},
+                                            "api": {
+                                                "url": "lowCode/data/4/${id}",
+                                                "method": "delete",
+                                                "requestAdaptor": "",
+                                                "adaptor": "",
+                                                "messages": {}
+                                            }
+                                        },
+                                        {
+                                            "actionType": "search",
+                                            "groupType": "component",
+                                            "componentId": "u:aecbd2dc0f02"
+                                        }
+                                    ]
+                                }
+                            },
+                            "id": "u:e2439aeb15c9",
+                            "disabledOnAction": false
+                        }
+                    ],
+                    "id": "u:fdde7ae1c158"
+                }
+            ],
+            "editorSetting": {
+                "mock": {
+                    "enable": false,
+                    "maxDisplayRows": 5
+                }
+            },
+            "showHeader": true
+        }
+    ],
+    "id": "u:de1905fb5b78",
+    "asideResizor": false,
+    "pullRefresh": {
+        "disabled": true
+    },
+    "aside": [],
+    "onEvent": {
+        "init": {
+            "weight": 0,
+            "actions": []
+        }
+    },
+    "regions": [
+        "body"
+    ],
+    "initApi": {
+        "url": "",
+        "method": "get",
+        "requestAdaptor": "",
+        "adaptor": "",
+        "messages": {}
+    },
+    "definitions": {}
+}

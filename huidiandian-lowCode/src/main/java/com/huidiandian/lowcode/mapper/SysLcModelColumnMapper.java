@@ -12,61 +12,80 @@ import java.util.List;
 @Mapper
 public interface SysLcModelColumnMapper {
 
-    /**
-     * 根据列ID查询字段信息
-     * 
-     * @param id 列ID
-     * @return 字段信息
-     */
-    SysLcModelColumn selectById(Long id);
+        /**
+         * 根据列ID查询字段信息
+         * 
+         * @param id 列ID
+         * @return 字段信息
+         */
+        SysLcModelColumn selectById(Long id);
 
-    /**
-     * 根据模型表ID查询对应的列集合
-     * 
-     * @param tableId 模型表ID
-     * @return 字段列表
-     */
-    List<SysLcModelColumn> selectByTableId(Long tableId);
+        /**
+         * 根据模型表ID查询对应的列集合
+         * 
+         * @param tableId 模型表ID
+         * @return 字段列表
+         */
+        List<SysLcModelColumn> selectByTableId(Long tableId);
 
-    /**
-     * 条件查询模型列信息列表
-     * 
-     * @param sysLcModelColumn 查询条件
-     * @return 列信息列表
-     */
-    List<SysLcModelColumn> selectListWithParam(SysLcModelColumn sysLcModelColumn);
+        /**
+         * 条件查询模型列信息列表
+         * 
+         * @param sysLcModelColumn 查询条件
+         * @return 列信息列表
+         */
+        List<SysLcModelColumn> selectListWithParam(SysLcModelColumn sysLcModelColumn);
 
-    /**
-     * 根据表ID和列名查询具体的列信息
-     * 
-     * @param tableId    模型表ID
-     * @param columnName 字段名称
-     * @return 字段信息
-     */
-    SysLcModelColumn selectByTableIdAndColumnName(@Param("tableId") Long tableId,
-            @Param("columnName") String columnName);
+        /**
+         * 根据表ID和列名查询具体的列信息
+         * 
+         * @param tableId    模型表ID
+         * @param columnName 字段名称
+         * @return 字段信息
+         */
+        SysLcModelColumn selectByTableIdAndColumnName(@Param("tableId") Long tableId,
+                        @Param("columnName") String columnName);
 
-    /**
-     * 新增模型列信息
-     * 
-     * @param sysLcModelColumn 模型列信息
-     * @return 结果
-     */
-    int insertSysLcModelColumn(SysLcModelColumn sysLcModelColumn);
+        /**
+         * 新增模型列信息
+         * 
+         * @param sysLcModelColumn 模型列信息
+         * @return 结果
+         */
+        int insertSysLcModelColumn(SysLcModelColumn sysLcModelColumn);
 
-    /**
-     * 修改模型列信息
-     * 
-     * @param sysLcModelColumn 模型列信息
-     * @return 结果
-     */
-    int updateSysLcModelColumn(SysLcModelColumn sysLcModelColumn);
+        /**
+         * 修改模型列信息
+         * 
+         * @param sysLcModelColumn 模型列信息
+         * @return 结果
+         */
+        int updateSysLcModelColumn(SysLcModelColumn sysLcModelColumn);
 
-    /**
-     * 删除模型列信息
-     * 
-     * @param id 模型列主键
-     * @return 结果
-     */
-    int deleteById(Long id);
+        /**
+         * 删除模型列信息
+         * 
+         * @param id 模型列主键
+         * @return 结果
+         */
+        int deleteById(Long id);
+
+        /**
+         * 在数据库中物理增加一列
+         *
+         * @param tableName     表名
+         * @param columnName    列名
+         * @param columnType    字段类型
+         * @param columnComment 字段描述
+         */
+        void addPhysicalColumn(@Param("tableName") String tableName, @Param("columnName") String columnName,
+                        @Param("columnType") String columnType, @Param("columnComment") String columnComment);
+
+        /**
+         * 在数据库中物理删除一列
+         *
+         * @param tableName  表名
+         * @param columnName 列名
+         */
+        void dropPhysicalColumn(@Param("tableName") String tableName, @Param("columnName") String columnName);
 }

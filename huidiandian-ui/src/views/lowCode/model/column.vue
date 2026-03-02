@@ -12,6 +12,8 @@
             <el-form-item>
                 <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
                 <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+                <el-button type="success" icon="Plus" @click="handleAdd"
+                    v-hasPermi="['lowcode:column:add']">新增</el-button>
                 <el-button icon="Back" @click="handleGoBack">回退模型管理</el-button>
             </el-form-item>
         </el-form>
@@ -21,32 +23,34 @@
         </el-row>
 
         <el-table v-loading="loading" :data="columnList">
-            <el-table-column label="序号" width="50" align="center">
+            <el-table-column label="物理字段名" align="left" prop="columnName" :show-overflow-tooltip="true" />
+            <el-table-column label="模型描述" align="left" prop="columnComment" :show-overflow-tooltip="true" />
+            <el-table-column label="SQL数据类型" align="left" prop="columnType" />
+            <el-table-column label="AMIS组件类型" align="left" prop="componentType">
                 <template #default="scope">
-                    <span>{{ (queryParams.pageNum - 1) * queryParams.pageSize + scope.$index + 1 }}</span>
+                    <span>{{lc_amis_to_mysql_type.find(d => d.label === scope.row.componentType)?.remark ||
+                        scope.row.componentType}}</span>
                 </template>
             </el-table-column>
-            <el-table-column label="包含表Id" align="center" prop="tableId" width="100" />
-            <el-table-column label="物理字段名" align="center" prop="columnName" :show-overflow-tooltip="true" />
-            <el-table-column label="模型描述" align="center" prop="columnComment" :show-overflow-tooltip="true" />
-            <el-table-column label="SQL数据类型" align="center" prop="columnType" />
-            <el-table-column label="AMIS组件类型" align="center" prop="componentType" />
-            <el-table-column label="是否必填" align="center" width="80">
+            <el-table-column label="是否必填" align="left" width="80">
                 <template #default="scope">
                     <el-tag :type="scope.row.isRequired == 1 ? 'danger' : 'success'">
                         {{ scope.row.isRequired == 1 ? '必填' : '选填' }}
                     </el-tag>
                 </template>
             </el-table-column>
-            <el-table-column label="创建时间" align="center" prop="createTime" width="160">
+
+            <el-table-column label="创建时间" align="left" prop="createTime" width="160">
                 <template #default="scope">
                     <span>{{ parseTime(scope.row.createTime) }}</span>
                 </template>
             </el-table-column>
-            <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="160">
+            <el-table-column label="操作" align="left" class-name="small-padding fixed-width" width="160">
                 <template #default="scope">
-                    <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修饰</el-button>
-                    <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)">弃用(高危)</el-button>
+                    <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
+                        v-hasPermi="['lowcode:column:edit']">修改</el-button>
+                    <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
+                        v-hasPermi="['lowcode:column:remove']">删除(高危)</el-button>
                 </template>
             </el-table-column>
         </el-table>
@@ -57,18 +61,24 @@
         <!-- 添加或修改列配置对话框 -->
         <el-dialog :title="title" v-model="open" width="500px" append-to-body>
             <el-form ref="colRef" :model="form" :rules="rules" label-width="120px">
-                <el-form-item label="物理名称" prop="columnName">
-                    <el-input v-model="form.columnName" placeholder="字段数据库名" disabled />
+                <el-form-item label="字段名称" prop="columnComment">
+                    <el-input v-model="form.columnComment" placeholder="如 '年龄'" @input="handleCommentInput" />
                 </el-form-item>
-                <el-form-item label="描述标记" prop="columnComment">
-                    <el-input v-model="form.columnComment" placeholder="如 '年龄'" />
+                <el-form-item label="物理名称" prop="columnName">
+                    <el-input v-model="form.columnName" placeholder="字段数据库名，如 'phone_number'"
+                        :disabled="form.id != null" />
                 </el-form-item>
                 <el-form-item label="AMIS控件类型" prop="componentType">
-                    <el-input v-model="form.componentType" placeholder="如 'input-text', 'switch'" />
+                    <el-select v-model="form.componentType" placeholder="请选择" style="width: 100%"
+                        @change="handleComponentTypeChange">
+                        <el-option v-for="dict in lc_amis_to_mysql_type" :key="dict.value" :label="dict.remark"
+                            :value="dict.label" />
+                    </el-select>
                 </el-form-item>
                 <el-form-item label="SQL绑定类型" prop="columnType">
-                    <el-input v-model="form.columnType" placeholder="强干预SQL建表字段类型，如 'INT'" />
+                    <el-input v-model="form.columnType" placeholder="自动关联类型" disabled />
                 </el-form-item>
+
             </el-form>
             <template #footer>
                 <div class="dialog-footer">
@@ -81,14 +91,18 @@
 </template>
 
 <script setup name="ModelColumn">
-import { listModelColumn, getModelColumn, delModelColumn, updateModelColumn } from "@/api/lowCode/model";
+import { listModelColumn, getModelColumn, delModelColumn, updateModelColumn, addModelColumn } from "@/api/lowCode/model";
 import { getCurrentInstance, reactive, ref, toRefs } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { parseTime } from '@/utils/huidiandian'
+import { useDict } from "@/utils/dict";
+import { pinyin } from 'pinyin-pro';
 
 const { proxy } = getCurrentInstance();
 const route = useRoute();
 const router = useRouter();
+
+const { lc_amis_to_mysql_type, sys_lc_column_category } = useDict("lc_amis_to_mysql_type", "sys_lc_column_category");
 
 const columnList = ref([]);
 const open = ref(false);
@@ -113,7 +127,11 @@ const data = reactive({
             { required: true, message: "列描述必填", trigger: "blur" }
         ],
         componentType: [
-            { required: true, message: "绑定的 AMIS 控件类型需维护", trigger: "blur" }
+            { required: true, message: "绑定的 AMIS 控件类型需维护", trigger: "change" }
+        ],
+        columnName: [
+            { required: true, message: "物理名称必填", trigger: "blur" },
+            { pattern: /^[a-z][a-z0-9_]*$/, message: "物理名称必须以小写字母开头，且仅包含字母、数字、下划线", trigger: "blur" }
         ]
     }
 });
@@ -122,7 +140,7 @@ const { queryParams, form, rules } = toRefs(data);
 
 /** 回退列表 */
 function handleGoBack() {
-    router.push({ path: '/default-layout/lowCode/model/index' });
+    router.push({ path: '/lowCode/model' });
 }
 
 /** 查询字段列表 */
@@ -157,9 +175,36 @@ function reset() {
         columnName: undefined,
         columnComment: undefined,
         columnType: undefined,
-        componentType: undefined
+        componentType: undefined,
+        columnCategory: 'business'
     };
     proxy.resetForm("colRef");
+}
+
+/** 自动根据控件类型填充 SQL 类型 */
+function handleComponentTypeChange(val) {
+    const dict = lc_amis_to_mysql_type.value.find(item => item.label === val);
+    if (dict) {
+        form.value.columnType = dict.value;
+    }
+}
+
+/** 字段名称输入时自动生成物理名称 */
+function handleCommentInput(val) {
+    // 仅在新增模式（ID为空）且物理名称尚未由用户决定大规模修改前进行同步（或者简单点：新增模式下自动填充）
+    if (form.value.id == null) {
+        // 生成拼音首字母缩写
+        const initials = pinyin(val, { pattern: 'initial', toneType: 'none', type: 'array' }).join('').toLowerCase();
+        form.value.columnName = initials;
+    }
+}
+
+/** 新增按钮操作 */
+function handleAdd() {
+    reset();
+    form.value.tableId = tableIdParam.value;
+    open.value = true;
+    title.value = "新增字段模型";
 }
 
 /** 搜索按钮操作 */
@@ -181,7 +226,7 @@ function handleUpdate(row) {
     getModelColumn(id).then(response => {
         form.value = response.data;
         open.value = true;
-        title.value = "深度修饰模型字段绑定数据";
+        title.value = "修改字段名称";
     });
 }
 
@@ -195,6 +240,12 @@ function submitForm() {
                     open.value = false;
                     getList();
                 });
+            } else {
+                addModelColumn(form.value).then(response => {
+                    proxy.$modal.msgSuccess("新增成功");
+                    open.value = false;
+                    getList();
+                });
             }
         }
     });
@@ -203,11 +254,11 @@ function submitForm() {
 /** 删除按钮操作 */
 function handleDelete(row) {
     const ids = row.id;
-    proxy.$modal.confirm('是否抛弃物理主键标识为"' + ids + '"的字段模型？如果是被关联项删除将直接导致表单展示出错！').then(function () {
+    proxy.$modal.confirm('确认删除吗？').then(function () {
         return delModelColumn(ids);
     }).then(() => {
         getList();
-        proxy.$modal.msgSuccess("舍弃成功");
+        proxy.$modal.msgSuccess("删除成功");
     }).catch(() => { });
 }
 

@@ -60,6 +60,12 @@
             <artifactId>huidiandian-lowCode</artifactId>
         </dependency>
 
+        <!-- 文件模块-->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-file</artifactId>
+        </dependency>
+
         <!-- 系统模块-->
         <dependency>
             <groupId>com.huidiandian</groupId>

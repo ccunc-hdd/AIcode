@@ -18,5 +18,16 @@ import themeConfig from 'amis-theme-editor-helper/lib/systemTheme/cxd';
 setDefaultTheme('cxd');
 setThemeConfig(themeConfig);
 
+import axios from 'axios';
+
+axios.interceptors.request.use(config => {
+  const urlParams = new URLSearchParams(window.location.search);
+  const token = urlParams.get('token');
+  if (token) {
+    config.headers['Authorization'] = 'Bearer ' + token;
+  }
+  return config;
+});
+
 // react < 18
 ReactDOM.render(<App />, document.getElementById('root'));

@@ -46,10 +46,18 @@ export function updatePage(data) {
 }
 
 // 删除页面
-export function delPage(id) {
+export function delPage(ids) {
   return request({
     url: `/api/lc/page/delete`,
     method: 'delete',
-    params: { id }
+    params: { ids: Array.isArray(ids) ? ids.join(',') : ids }
+  })
+}
+
+// 复制页面
+export function copyPage(id) {
+  return request({
+    url: `/api/lc/page/copy/${id}`,
+    method: 'post'
   })
 }

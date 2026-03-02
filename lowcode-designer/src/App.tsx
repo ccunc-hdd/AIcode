@@ -1,8 +1,8 @@
 import React from 'react';
-import {Provider} from 'mobx-react';
-import {toast, alert, confirm} from 'amis';
+import { Provider } from 'mobx-react';
+import { toast, alert, confirm } from 'amis';
 import axios from 'axios';
-import {MainStore} from './store/index';
+import { MainStore } from './store/index';
 import RootRoute from './route/index';
 import copy from 'copy-to-clipboard';
 
@@ -10,10 +10,18 @@ export default function (): JSX.Element {
   const store = ((window as any).store = MainStore.create(
     {},
     {
-      fetcher: ({url, method, data, config, headers}: any) => {
+      fetcher: ({ url, method, data, config, headers }: any) => {
         config = config || {};
         config.headers = config.headers || headers || {};
         config.withCredentials = true;
+        config.withCredentials = true;
+
+        // Get token from Admin-Token or vuex
+        const token = localStorage.getItem('Admin-Token') || sessionStorage.getItem('Admin-Token') ||
+          (document.cookie.match(/Admin-Token=([^;]+)/) || [])[1];
+        if (token) {
+          config.headers['Authorization'] = 'Bearer ' + token;
+        }
 
         if (method !== 'post' && method !== 'put' && method !== 'patch') {
           if (data) {
@@ -23,6 +31,7 @@ export default function (): JSX.Element {
         } else if (data && data instanceof FormData) {
           // config.headers = config.headers || {};
           // config.headers['Content-Type'] = 'multipart/form-data';
+          return (axios as any)[method](url, data, config);
         } else if (
           data &&
           typeof data !== 'string' &&
