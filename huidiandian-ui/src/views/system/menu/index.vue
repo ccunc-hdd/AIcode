@@ -44,6 +44,12 @@
                <dict-tag :options="sys_normal_disable" :value="scope.row.status" />
             </template>
          </el-table-column>
+         <el-table-column prop="displayRange" label="显示范围" width="120" :show-overflow-tooltip="true">
+            <template #default="scope">
+               <dict-tag :options="sys_menu_display_range"
+                  :value="scope.row.displayRange ? scope.row.displayRange.split(',') : []" />
+            </template>
+         </el-table-column>
          <el-table-column label="创建时间" align="left" width="160" prop="createTime">
             <template #default="scope">
                <span>{{ parseTime(scope.row.createTime) }}</span>
@@ -220,7 +226,7 @@
                      </template>
                      <el-radio-group v-model="form.visible">
                         <el-radio v-for="dict in sys_show_hide" :key="dict.value" :value="dict.value">{{ dict.label
-                           }}</el-radio>
+                        }}</el-radio>
                      </el-radio-group>
                   </el-form-item>
                </el-col>
@@ -236,8 +242,25 @@
                      </template>
                      <el-radio-group v-model="form.status">
                         <el-radio v-for="dict in sys_normal_disable" :key="dict.value" :value="dict.value">{{ dict.label
-                           }}</el-radio>
+                        }}</el-radio>
                      </el-radio-group>
+                  </el-form-item>
+               </el-col>
+               <el-col :span="24">
+                  <el-form-item prop="displayRangeArr">
+                     <template #label>
+                        <span>
+                           <el-tooltip content="选中父节点，子节点默认在范围中" placement="top">
+                              <el-icon><question-filled /></el-icon>
+                           </el-tooltip>
+                           显示范围
+                        </span>
+                     </template>
+                     <el-select v-model="form.displayRangeArr" placeholder="请选择显示范围" multiple clearable
+                        style="width: 100%">
+                        <el-option v-for="dict in sys_menu_display_range" :key="dict.value" :label="dict.label"
+                           :value="dict.value" />
+                     </el-select>
                   </el-form-item>
                </el-col>
             </el-row>
@@ -258,7 +281,7 @@ import SvgIcon from "@/components/SvgIcon"
 import IconSelect from "@/components/IconSelect"
 
 const { proxy } = getCurrentInstance()
-const { sys_show_hide, sys_normal_disable } = proxy.useDict("sys_show_hide", "sys_normal_disable")
+const { sys_show_hide, sys_normal_disable, sys_menu_display_range } = proxy.useDict("sys_show_hide", "sys_normal_disable", "sys_menu_display_range")
 
 const menuList = ref([])
 const open = ref(false)
@@ -322,7 +345,9 @@ function reset() {
       isFrame: "1",
       isCache: "0",
       visible: "0",
-      status: "0"
+      status: "0",
+      displayRange: "0",
+      displayRangeArr: ["0"]
    }
    proxy.resetForm("menuRef")
 }
@@ -376,6 +401,11 @@ async function handleUpdate(row) {
    await getTreeselect()
    getMenu(row.menuId).then(response => {
       form.value = response.data
+      if (form.value.displayRange) {
+         form.value.displayRangeArr = form.value.displayRange.split(',')
+      } else {
+         form.value.displayRangeArr = []
+      }
       open.value = true
       title.value = "修改菜单"
    })
@@ -385,6 +415,11 @@ async function handleUpdate(row) {
 function submitForm() {
    proxy.$refs["menuRef"].validate(valid => {
       if (valid) {
+         if (form.value.displayRangeArr) {
+            form.value.displayRange = form.value.displayRangeArr.join(',')
+         } else {
+            form.value.displayRange = ''
+         }
          if (form.value.menuId != undefined) {
             updateMenu(form.value).then(response => {
                proxy.$modal.msgSuccess("修改成功")

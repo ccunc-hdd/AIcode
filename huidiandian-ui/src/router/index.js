@@ -122,6 +122,26 @@ export const constantRoutes = [
     hidden: true,
     meta: { title: '低代码文件预览' }
   },
+  {
+    path: '/dev',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/dev'),
+        name: 'Dev',
+        meta: { title: '开发端首页', icon: 'code', affix: false }
+      }
+    ]
+  },
+  {
+    path: '/user-mode',
+    component: () => import('@/views/user'),
+    hidden: true,
+    name: 'UserHome',
+    meta: { title: '用户中心', icon: 'user' }
+  },
 ]
 
 // 动态路由，基于用户权限动态去加载

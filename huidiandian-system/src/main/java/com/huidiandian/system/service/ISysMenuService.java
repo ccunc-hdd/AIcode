@@ -11,8 +11,7 @@ import com.huidiandian.system.domain.vo.RouterVo;
  * 
  * @author huidiandian
  */
-public interface ISysMenuService
-{
+public interface ISysMenuService {
     /**
      * 根据用户查询系统菜单列表
      * 
@@ -24,7 +23,7 @@ public interface ISysMenuService
     /**
      * 根据用户查询系统菜单列表
      * 
-     * @param menu 菜单信息
+     * @param menu   菜单信息
      * @param userId 用户ID
      * @return 菜单列表
      */
@@ -53,6 +52,15 @@ public interface ISysMenuService
      * @return 菜单列表
      */
     public List<SysMenu> selectMenuTreeByUserId(Long userId);
+
+    /**
+     * 根据用户ID和显示范围查询菜单树信息
+     * 
+     * @param userId       用户ID
+     * @param displayRange 显示范围
+     * @return 菜单列表
+     */
+    public List<SysMenu> selectMenuTreeByUserId(Long userId, String displayRange);
 
     /**
      * 根据角色ID查询菜单树信息

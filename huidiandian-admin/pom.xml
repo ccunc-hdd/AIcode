@@ -66,6 +66,12 @@
             <artifactId>huidiandian-file</artifactId>
         </dependency>
 
+        <!-- AI 模块-->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-ai</artifactId>
+        </dependency>
+
         <!-- 系统模块-->
         <dependency>
             <groupId>com.huidiandian</groupId>

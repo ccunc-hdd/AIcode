@@ -1,99 +1,107 @@
 <template>
   <div class="dashboard-container">
-    <!-- Hero Section -->
-    <div class="hero-section">
-      <div class="hero-content">
-        <h1 class="welcome-text">欢迎使用惠点点，{{ userStore.nickName }}</h1>
-        <p class="hero-subtitle">让管理更简单，让工作更高效</p>
-        <div class="hero-stats">
-          <div class="stat-pill">
-            <span class="label">当前版本</span>
-            <span class="value">{{ version }}</span>
-          </div>
-          <div class="stat-pill">
-            <span class="label">系统运行正常</span>
-            <span class="status-dot"></span>
+      <!-- Hero Section -->
+      <div class="hero-section">
+        <div class="hero-content">
+          <h1 class="welcome-text">欢迎使用惠点点，{{ userStore.nickName }}</h1>
+          <p class="hero-subtitle">让管理更简单，让工作更高效</p>
+          <div class="hero-stats">
+            <div class="stat-pill">
+              <span class="label">当前版本</span>
+              <span class="value">{{ version }}</span>
+            </div>
+            <div class="stat-pill">
+              <span class="label">系统运行正常</span>
+              <span class="status-dot"></span>
+            </div>
           </div>
         </div>
+        <div class="hero-visual">
+          <div class="abstract-shape shape-1"></div>
+          <div class="abstract-shape shape-2"></div>
+        </div>
       </div>
-      <div class="hero-visual">
-        <div class="abstract-shape shape-1"></div>
-        <div class="abstract-shape shape-2"></div>
-      </div>
-    </div>
 
-    <!-- Stats Grid -->
-    <el-row :gutter="24" class="stats-grid">
-      <el-col :xs="24" :sm="12" :lg="6" v-for="item in stats" :key="item.title">
-        <el-card shadow="hover" class="stat-card">
-          <div class="stat-icon-wrapper" :style="{ background: item.color + '15', color: item.color }">
-            <svg-icon :icon-class="item.icon" />
-          </div>
-          <div class="stat-info">
-            <div class="stat-title">{{ item.title }}</div>
-            <div class="stat-value">{{ item.value }}</div>
-            <div class="stat-trend" :class="item.up ? 'up' : 'down'">
-              <svg-icon :icon-class="item.up ? 'guide' : 'exit'" class="trend-icon" />
-              <span>{{ item.trend }}% 环比上月</span>
+      <!-- Stats Grid -->
+      <el-row :gutter="24" class="stats-grid">
+        <el-col :xs="24" :sm="12" :lg="6" v-for="item in stats" :key="item.title">
+          <el-card shadow="hover" class="stat-card">
+            <div class="stat-icon-wrapper" :style="{ background: item.color + '15', color: item.color }">
+              <svg-icon :icon-class="item.icon" />
             </div>
-          </div>
-        </el-card>
-      </el-col>
-    </el-row>
-
-    <!-- Main Content Area -->
-    <el-row :gutter="24">
-      <!-- Performance Overview Chart -->
-      <el-col :span="16" :xs="24">
-        <el-card shadow="hover" class="chart-card">
-          <template #header>
-            <div class="card-header">
-              <span class="title">系统性能概览</span>
-              <el-radio-group v-model="timeRange" size="small">
-                <el-radio-button label="7d">近7天</el-radio-button>
-                <el-radio-button label="30d">近30天</el-radio-button>
-              </el-radio-group>
-            </div>
-          </template>
-          <div class="chart-placeholder">
-            <div class="skeleton-chart">
-              <div v-for="i in 12" :key="i" class="bar" :style="{ height: 30 + Math.random() * 60 + '%' }"></div>
-            </div>
-            <p>图表组件加载中...</p>
-          </div>
-        </el-card>
-      </el-col>
-
-      <!-- Recent Activities -->
-      <el-col :span="8" :xs="24">
-        <el-card shadow="hover" class="activity-card">
-          <template #header>
-            <div class="card-header">
-              <span class="title">最近动态</span>
-              <el-button type="text">查看全部</el-button>
-            </div>
-          </template>
-          <el-timeline>
-            <el-timeline-item v-for="(activity, index) in activities" :key="index" :icon="activity.icon"
-              :type="activity.type" :color="activity.color" :timestamp="activity.timestamp">
-              <div class="activity-content">
-                <span class="user">{{ activity.user }}</span> {{ activity.action }}
-                <p class="detail">{{ activity.detail }}</p>
+            <div class="stat-info">
+              <div class="stat-title">{{ item.title }}</div>
+              <div class="stat-value">{{ item.value }}</div>
+              <div class="stat-trend" :class="item.up ? 'up' : 'down'">
+                <svg-icon :icon-class="item.up ? 'guide' : 'exit'" class="trend-icon" />
+                <span>{{ item.trend }}% 环比上月</span>
               </div>
-            </el-timeline-item>
-          </el-timeline>
-        </el-card>
-      </el-col>
-    </el-row>
+            </div>
+          </el-card>
+        </el-col>
+      </el-row>
+
+      <!-- Main Content Area -->
+      <el-row :gutter="24">
+        <!-- Performance Overview Chart -->
+        <el-col :span="16" :xs="24">
+          <el-card shadow="hover" class="chart-card">
+            <template #header>
+              <div class="card-header">
+                <span class="title">系统性能概览</span>
+                <el-radio-group v-model="timeRange" size="small">
+                  <el-radio-button label="7d">近7天</el-radio-button>
+                  <el-radio-button label="30d">近30天</el-radio-button>
+                </el-radio-group>
+              </div>
+            </template>
+            <div class="chart-placeholder">
+              <div class="skeleton-chart">
+                <div v-for="i in 12" :key="i" class="bar" :style="{ height: 30 + Math.random() * 60 + '%' }"></div>
+              </div>
+              <p>图表组件加载中...</p>
+            </div>
+          </el-card>
+        </el-col>
+
+        <!-- Recent Activities -->
+        <el-col :span="8" :xs="24">
+          <el-card shadow="hover" class="activity-card">
+            <template #header>
+              <div class="card-header">
+                <span class="title">最近动态</span>
+                <el-button type="text">查看全部</el-button>
+              </div>
+            </template>
+            <el-timeline>
+              <el-timeline-item v-for="(activity, index) in activities" :key="index" :icon="activity.icon"
+                :type="activity.type" :color="activity.color" :timestamp="activity.timestamp">
+                <div class="activity-content">
+                  <span class="user">{{ activity.user }}</span> {{ activity.action }}
+                  <p class="detail">{{ activity.detail }}</p>
+                </div>
+              </el-timeline-item>
+            </el-timeline>
+          </el-card>
+        </el-col>
+      </el-row>
   </div>
 </template>
 
 <script setup>
 import useUserStore from '@/store/modules/user'
+import usePermissionStore from '@/store/modules/permission'
 
 const userStore = useUserStore()
+const permissionStore = usePermissionStore()
+const router = useRouter()
 const version = ref('3.9.1')
 const timeRange = ref('7d')
+
+onMounted(() => {
+  // 根据当前存储的端类型生成路由，不再硬编码 'admin'
+  permissionStore.generateRoutes(permissionStore.terminalType)
+})
 
 const stats = [
   { title: '总用户数', value: '12,450', trend: '12', up: true, icon: 'user', color: '#3B82F6' },

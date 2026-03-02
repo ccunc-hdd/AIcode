@@ -55,9 +55,8 @@
           </el-table-column>
           <el-table-column prop="status" label="状态" width="80" align="left" v-if="columns.status.visible">
             <template #default="scope">
-              <el-tag :type="scope.row.status === 1 ? 'success' : 'danger'">
-                {{ scope.row.status === 1 ? '启用' : '禁用' }}
-              </el-tag>
+              <el-switch v-slot="status" v-model="scope.row.status" :active-value="1" :inactive-value="0"
+                @change="handleStatusChange(scope.row)"></el-switch>
             </template>
           </el-table-column>
           <el-table-column prop="createTime" label="创建时间" width="180" align="left" v-if="columns.createTime.visible">
@@ -262,6 +261,18 @@ function getList() {
     console.error('Error getting page list:', error)
     proxy.$modal.msgError('获取页面列表失败')
   })
+}
+
+/** 状态修改 */
+function handleStatusChange(row) {
+  let text = row.status === 1 ? "启用" : "停用";
+  proxy.$modal.confirm('确认要"' + text + '""' + row.pageName + '"页面吗?').then(function () {
+    return updatePage(row);
+  }).then(() => {
+    proxy.$modal.msgSuccess(text + "成功");
+  }).catch(function () {
+    row.status = row.status === 1 ? 0 : 1;
+  });
 }
 
 /** 搜索按钮操作 */

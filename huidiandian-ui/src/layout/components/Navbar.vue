@@ -13,7 +13,7 @@
       <template v-if="appStore.device !== 'mobile'">
         <header-search id="header-search" class="right-menu-item" />
 
-     
+
 
         <screenfull id="screenfull" class="right-menu-item hover-effect" />
 
@@ -26,6 +26,21 @@
 
         <el-tooltip content="布局大小" effect="dark" placement="bottom">
           <size-select id="size-select" class="right-menu-item hover-effect" />
+        </el-tooltip>
+
+        <el-tooltip content="工作模式切换" effect="dark" placement="bottom">
+          <el-dropdown @command="handleRoleSwitch" class="right-menu-item hover-effect" trigger="click">
+            <div class="role-switch-wrapper">
+              <svg-icon icon-class="monitor" />
+            </div>
+            <template #dropdown>
+              <el-dropdown-menu>
+                <el-dropdown-item v-if="permissionStore.terminalType !== 'admin'" command="admin">管理端</el-dropdown-item>
+                <el-dropdown-item v-if="permissionStore.terminalType !== 'dev'" command="dev">开发端</el-dropdown-item>
+                <el-dropdown-item v-if="permissionStore.terminalType !== 'user'" command="user">用户端</el-dropdown-item>
+              </el-dropdown-menu>
+            </template>
+          </el-dropdown>
         </el-tooltip>
       </template>
 
@@ -65,10 +80,26 @@ import HeaderSearch from '@/components/HeaderSearch'
 import useAppStore from '@/store/modules/app'
 import useUserStore from '@/store/modules/user'
 import useSettingsStore from '@/store/modules/settings'
+import usePermissionStore from '@/store/modules/permission'
+import useTagsViewStore from '@/store/modules/tagsView'
+import { useRouter } from 'vue-router'
 
 const appStore = useAppStore()
 const userStore = useUserStore()
 const settingsStore = useSettingsStore()
+const permissionStore = usePermissionStore()
+const router = useRouter()
+
+function handleRoleSwitch(role) {
+  permissionStore.generateRoutes(role).then(() => {
+    useTagsViewStore().delAllViews()
+    if (role === 'admin' || role === 'dev') {
+      router.push('/index')
+    } else if (role === 'user') {
+      router.push('/user-mode')
+    }
+  })
+}
 
 function toggleSideBar() {
   appStore.toggleSideBar()
@@ -243,6 +274,13 @@ async function toggleTheme(event) {
             transform: scale(1.15);
           }
         }
+      }
+
+      .role-switch-wrapper {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        height: 100%;
       }
     }
 

@@ -202,6 +202,13 @@
                 <version>${huidiandian.version}</version>
             </dependency>
 
+            <!-- AI 模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-ai</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
             <!--积木报表-->
             <dependency>
                 <groupId>org.jeecgframework.jimureport</groupId>
@@ -238,6 +245,7 @@
         <module>huidiandian-flow</module>
         <module>huidiandian-lowCode</module>
         <module>huidiandian-file</module>
+        <module>huidiandian-ai</module>
     </modules>
     <packaging>pom</packaging>
 
