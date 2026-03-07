@@ -1,0 +1,126 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcDataServiceMapper">
+
+    <resultMap type="SysLcDataService" id="SysLcDataServiceResult">
+        <result property="id"    column="id"    />
+        <result property="name"    column="name"    />
+        <result property="code"    column="code"    />
+        <result property="type"    column="type"    />
+        <result property="modelId"    column="model_id"    />
+        <result property="modelName"    column="model_name"    />
+        <result property="configJson"    column="config_json"    />
+        <result property="customSql"    column="custom_sql"    />
+        <result property="reqParamsJson"    column="req_params_json"    />
+        <result property="resParamsJson"    column="res_params_json"    />
+        <result property="status"    column="status"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="delFlag"    column="del_flag"    />
+        <result property="remark"    column="remark"    />
+    </resultMap>
+
+    <sql id="selectSysLcDataServiceVo">
+        select s.id, s.name, s.code, s.type, s.model_id, s.config_json, s.custom_sql, s.req_params_json, s.res_params_json, s.status, s.create_by, s.create_time, s.update_by, s.update_time, s.del_flag, s.remark,
+               m1.module_name as model_name
+        from sys_lc_data_service s
+        left join sys_lc_model_table m1 on s.model_id = m1.id
+    </sql>
+
+    <select id="selectSysLcDataServiceList" parameterType="SysLcDataService" resultMap="SysLcDataServiceResult">
+        <include refid="selectSysLcDataServiceVo"/>
+        <where>
+            s.del_flag = '0'
+            <if test="name != null  and name != ''"> and s.name like concat('%', #{name}, '%')</if>
+            <if test="code != null  and code != ''"> and s.code = #{code}</if>
+            <if test="type != null  and type != ''"> and s.type = #{type}</if>
+            <if test="modelId != null "> and s.model_id = #{modelId}</if>
+            <if test="status != null  and status != ''"> and s.status = #{status}</if>
+        </where>
+    </select>
+
+    <select id="selectSysLcDataServiceById" parameterType="Long" resultMap="SysLcDataServiceResult">
+        <include refid="selectSysLcDataServiceVo"/>
+        where s.id = #{id} and s.del_flag = '0'
+    </select>
+
+    <select id="selectSysLcDataServiceByCode" parameterType="String" resultMap="SysLcDataServiceResult">
+        <include refid="selectSysLcDataServiceVo"/>
+        where s.code = #{code} and s.del_flag = '0' limit 1
+    </select>
+
+    <insert id="insertSysLcDataService" parameterType="SysLcDataService" useGeneratedKeys="true" keyProperty="id">
+        insert into sys_lc_data_service
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="name != null and name != ''">name,</if>
+            <if test="code != null and code != ''">code,</if>
+            <if test="type != null and type != ''">type,</if>
+            <if test="modelId != null">model_id,</if>
+            <if test="configJson != null">config_json,</if>
+            <if test="customSql != null">custom_sql,</if>
+            <if test="reqParamsJson != null">req_params_json,</if>
+            <if test="resParamsJson != null">res_params_json,</if>
+            <if test="status != null">status,</if>
+            <if test="delFlag != null">del_flag,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="name != null and name != ''">#{name},</if>
+            <if test="code != null and code != ''">#{code},</if>
+            <if test="type != null and type != ''">#{type},</if>
+            <if test="modelId != null">#{modelId},</if>
+            <if test="configJson != null">#{configJson},</if>
+            <if test="customSql != null">#{customSql},</if>
+            <if test="reqParamsJson != null">#{reqParamsJson},</if>
+            <if test="resParamsJson != null">#{resParamsJson},</if>
+            <if test="status != null">#{status},</if>
+            <if test="delFlag != null">#{delFlag},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+         </trim>
+    </insert>
+
+    <update id="updateSysLcDataService" parameterType="SysLcDataService">
+        update sys_lc_data_service
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="name != null and name != ''">name = #{name},</if>
+            <if test="code != null and code != ''">code = #{code},</if>
+            <if test="type != null and type != ''">type = #{type},</if>
+            <if test="modelId != null">model_id = #{modelId},</if>
+            <if test="configJson != null">config_json = #{configJson},</if>
+            <if test="customSql != null">custom_sql = #{customSql},</if>
+            <if test="reqParamsJson != null">req_params_json = #{reqParamsJson},</if>
+            <if test="resParamsJson != null">res_params_json = #{resParamsJson},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="delFlag != null">del_flag = #{delFlag},</if>
+            <if test="createBy != null">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteSysLcDataServiceById" parameterType="Long">
+        update sys_lc_data_service set del_flag = '2' where id = #{id}
+    </delete>
+
+    <delete id="deleteSysLcDataServiceByIds" parameterType="String">
+        update sys_lc_data_service set del_flag = '2' where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

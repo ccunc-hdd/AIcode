@@ -1,0 +1,92 @@
+package com.huidiandian.lowcode.controller;
+
+import java.util.List;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import com.huidiandian.common.annotation.Log;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.core.controller.BaseController;
+import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.common.enums.BusinessType;
+import com.huidiandian.common.enums.LimitType;
+import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.service.ISysLcDataServiceService;
+import com.huidiandian.common.core.page.TableDataInfo;
+import com.huidiandian.common.constant.UserConstants;
+
+/**
+ * 数据服务Controller
+ */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+@RestController
+@RequestMapping("/lowcode/dataService")
+public class SysLcDataServiceController extends BaseController {
+    @Autowired
+    private ISysLcDataServiceService sysLcDataServiceService;
+
+    /**
+     * 查询数据服务列表
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:list')")
+    @GetMapping("/list")
+    public TableDataInfo list(SysLcDataService sysLcDataService) {
+        startPage();
+        List<SysLcDataService> list = sysLcDataServiceService.selectSysLcDataServiceList(sysLcDataService);
+        return getDataTable(list);
+    }
+
+    /**
+     * 获取数据服务详细信息
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:query')")
+    @GetMapping(value = "/{id}")
+    public AjaxResult getInfo(@PathVariable("id") Long id) {
+        return AjaxResult.success(sysLcDataServiceService.selectSysLcDataServiceById(id));
+    }
+
+    /**
+     * 新增数据服务
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:add')")
+    @Log(title = "数据服务", businessType = BusinessType.INSERT)
+    @PostMapping
+    public AjaxResult add(@RequestBody SysLcDataService sysLcDataService) {
+        if (UserConstants.NOT_UNIQUE == sysLcDataServiceService.checkCodeUnique(sysLcDataService)) {
+            return AjaxResult.error("新增数据服务'" + sysLcDataService.getName() + "'失败，服务编码已存在");
+        }
+        sysLcDataService.setCreateBy(getUsername());
+        return toAjax(sysLcDataServiceService.insertSysLcDataService(sysLcDataService));
+    }
+
+    /**
+     * 修改数据服务
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:edit')")
+    @Log(title = "数据服务", businessType = BusinessType.UPDATE)
+    @PutMapping
+    public AjaxResult edit(@RequestBody SysLcDataService sysLcDataService) {
+        if (UserConstants.NOT_UNIQUE == sysLcDataServiceService.checkCodeUnique(sysLcDataService)) {
+            return AjaxResult.error("修改数据服务'" + sysLcDataService.getName() + "'失败，服务编码已存在");
+        }
+        sysLcDataService.setUpdateBy(getUsername());
+        return toAjax(sysLcDataServiceService.updateSysLcDataService(sysLcDataService));
+    }
+
+    /**
+     * 删除数据服务
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:remove')")
+    @Log(title = "数据服务", businessType = BusinessType.DELETE)
+    @DeleteMapping("/{ids}")
+    public AjaxResult remove(@PathVariable Long[] ids) {
+        return toAjax(sysLcDataServiceService.deleteSysLcDataServiceByIds(ids));
+    }
+}
