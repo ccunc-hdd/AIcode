@@ -18,10 +18,13 @@ import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.HashMap;
 import java.util.Map;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 通用文件上传控制器 (迁移自 LowCode)
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/file")
 public class SysFileUploadController extends BaseController {

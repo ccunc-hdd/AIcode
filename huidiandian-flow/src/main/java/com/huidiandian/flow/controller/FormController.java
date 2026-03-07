@@ -20,6 +20,8 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
 import java.util.List;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 表单Controller
@@ -28,6 +30,7 @@ import java.util.List;
  * @date 2024-09-05
  */
 @Validated
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/flow/form")
 public class FormController extends BaseController {

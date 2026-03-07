@@ -28,7 +28,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <include refid="selectSysCategoryTreeVo"/>
         <where>  
             <if test="categoryType != null  and categoryType != ''"> and category_type = #{categoryType}</if>
-            <if test="parentId != null "> and parent_id = #{parentId}</if>
+            <if test="parentId != null "> and (id = #{parentId} or find_in_set(#{parentId}, ancestors))</if>
             <if test="nodeName != null  and nodeName != ''"> and node_name like concat('%', #{nodeName}, '%')</if>
             <if test="status != null  and status != ''"> and status = #{status}</if>
         </where>

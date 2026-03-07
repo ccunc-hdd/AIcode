@@ -20,12 +20,15 @@ import com.huidiandian.ai.domain.AiPrompt;
 import com.huidiandian.ai.service.IAiPromptService;
 import com.huidiandian.common.utils.poi.ExcelUtil;
 import com.huidiandian.common.core.page.TableDataInfo;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * AI提示词Controller
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/ai/prompt")
 public class AiPromptController extends BaseController

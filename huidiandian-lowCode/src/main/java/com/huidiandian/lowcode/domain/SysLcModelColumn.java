@@ -33,34 +33,84 @@ public class SysLcModelColumn implements Serializable {
     /** 是否列表显示（1是，0否） */
     private Integer isList;
 
-    /** 是否查询字段（1是，0否） */
-    private Integer isQuery;
-
-    /** 查询方式（EQ, NE, GT, LT, LIKE, BETWEEN等） */
-    private String queryType;
-
-    /** 字典类型 */
-    private String dictType;
-
     /** 字段类别（default默认字段，business业务字段） */
     private String columnCategory;
 
-    /** 创建者 */
-    private String createBy;
+    /** 校验规则 JSON 字符串 */
+    private String validations;
+
+    /** 校验错误提示 JSON 字符串 */
+    private String validationErrors;
+
+    /** 是否在数值变化时校验 (1是，0否) */
+    private Integer validateOnChange;
+
+    /** 最小长度 */
+    private Integer minLength;
+
+    /** 最大长度 */
+    private Integer maxLength;
+
+    /** 最小值 */
+    private java.math.BigDecimal minimum;
+
+    /** 最大值 */
+    private java.math.BigDecimal maximum;
+
+    /** 正则表达式 */
+    private String matchRegExp;
 
     /** 创建时间 */
     private Date createTime;
 
-    /** 更新者 */
-    private String updateBy;
-
     /** 更新时间 */
     private Date updateTime;
+
+    /** 排序字段 */
+    private Integer sortOrder;
+
+    /** 是否显示查询（1是，0否） */
+    private Integer isQuery;
+
+    /** 是否添加页显示（1是，0否） */
+    private Integer isInsert;
+
+    /** 是否修改页显示（1是，0否） */
+    private Integer isEdit;
+
+    /** 是否查看页显示（1是，0否） */
+    private Integer isDetail;
+
+    /** 是否作为导出列（1是，0否） */
+    private Integer isExport;
+
+    /** 是否作为导入列（1是，0否） */
+    private Integer isImport;
 
     /** 逻辑删除标识（0代表存在 2代表删除） */
     private String delFlag;
 
+    /** 配置接口URL */
+    private String sourceUrl;
+
+    /** 显示字段名称 */
+    private String labelField = "name";
+
+    /** 取值字段名称 */
+    private String valueField = "id";
+
+    /** 日期格式 */
+    private String dateFormat = "yyyy-MM-dd";
+
     // Getters and Setters
+
+    public Integer getSortOrder() {
+        return sortOrder;
+    }
+
+    public void setSortOrder(Integer sortOrder) {
+        this.sortOrder = sortOrder;
+    }
 
     public Long getId() {
         return id;
@@ -126,52 +176,12 @@ public class SysLcModelColumn implements Serializable {
         this.isList = isList;
     }
 
-    public Integer getIsQuery() {
-        return isQuery;
-    }
-
-    public void setIsQuery(Integer isQuery) {
-        this.isQuery = isQuery;
-    }
-
-    public String getQueryType() {
-        return queryType;
-    }
-
-    public void setQueryType(String queryType) {
-        this.queryType = queryType;
-    }
-
-    public String getDictType() {
-        return dictType;
-    }
-
-    public void setDictType(String dictType) {
-        this.dictType = dictType;
-    }
-
-    public String getCreateBy() {
-        return createBy;
-    }
-
-    public void setCreateBy(String createBy) {
-        this.createBy = createBy;
-    }
-
     public Date getCreateTime() {
         return createTime;
     }
 
     public void setCreateTime(Date createTime) {
         this.createTime = createTime;
-    }
-
-    public String getUpdateBy() {
-        return updateBy;
-    }
-
-    public void setUpdateBy(String updateBy) {
-        this.updateBy = updateBy;
     }
 
     public Date getUpdateTime() {
@@ -198,6 +208,150 @@ public class SysLcModelColumn implements Serializable {
         this.columnCategory = columnCategory;
     }
 
+    public String getValidations() {
+        return validations;
+    }
+
+    public void setValidations(String validations) {
+        this.validations = validations;
+    }
+
+    public String getValidationErrors() {
+        return validationErrors;
+    }
+
+    public void setValidationErrors(String validationErrors) {
+        this.validationErrors = validationErrors;
+    }
+
+    public Integer getValidateOnChange() {
+        return validateOnChange;
+    }
+
+    public void setValidateOnChange(Integer validateOnChange) {
+        this.validateOnChange = validateOnChange;
+    }
+
+    public Integer getMinLength() {
+        return minLength;
+    }
+
+    public void setMinLength(Integer minLength) {
+        this.minLength = minLength;
+    }
+
+    public Integer getMaxLength() {
+        return maxLength;
+    }
+
+    public void setMaxLength(Integer maxLength) {
+        this.maxLength = maxLength;
+    }
+
+    public java.math.BigDecimal getMinimum() {
+        return minimum;
+    }
+
+    public void setMinimum(java.math.BigDecimal minimum) {
+        this.minimum = minimum;
+    }
+
+    public java.math.BigDecimal getMaximum() {
+        return maximum;
+    }
+
+    public void setMaximum(java.math.BigDecimal maximum) {
+        this.maximum = maximum;
+    }
+
+    public String getMatchRegExp() {
+        return matchRegExp;
+    }
+
+    public void setMatchRegExp(String matchRegExp) {
+        this.matchRegExp = matchRegExp;
+    }
+
+    public Integer getIsQuery() {
+        return isQuery;
+    }
+
+    public void setIsQuery(Integer isQuery) {
+        this.isQuery = isQuery;
+    }
+
+    public Integer getIsInsert() {
+        return isInsert;
+    }
+
+    public void setIsInsert(Integer isInsert) {
+        this.isInsert = isInsert;
+    }
+
+    public Integer getIsEdit() {
+        return isEdit;
+    }
+
+    public void setIsEdit(Integer isEdit) {
+        this.isEdit = isEdit;
+    }
+
+    public Integer getIsDetail() {
+        return isDetail;
+    }
+
+    public void setIsDetail(Integer isDetail) {
+        this.isDetail = isDetail;
+    }
+
+    public Integer getIsExport() {
+        return isExport;
+    }
+
+    public void setIsExport(Integer isExport) {
+        this.isExport = isExport;
+    }
+
+    public Integer getIsImport() {
+        return isImport;
+    }
+
+    public void setIsImport(Integer isImport) {
+        this.isImport = isImport;
+    }
+
+    public String getSourceUrl() {
+        return sourceUrl;
+    }
+
+    public void setSourceUrl(String sourceUrl) {
+        this.sourceUrl = sourceUrl;
+    }
+
+    public String getLabelField() {
+        return labelField;
+    }
+
+    public void setLabelField(String labelField) {
+        this.labelField = labelField;
+    }
+
+    public String getValueField() {
+        return valueField;
+    }
+
+    public void setValueField(String valueField) {
+        this.valueField = valueField;
+    }
+
+    public String getDateFormat() {
+        return dateFormat;
+    }
+
+    public void setDateFormat(String dateFormat) {
+        this.dateFormat = dateFormat;
+    }
+
     @Override
     public String toString() {
         return "SysLcModelColumn{" +
@@ -210,14 +364,28 @@ public class SysLcModelColumn implements Serializable {
                 ", isRequired=" + isRequired +
                 ", isList=" + isList +
                 ", isQuery=" + isQuery +
-                ", queryType='" + queryType + '\'' +
-                ", dictType='" + dictType + '\'' +
+                ", isInsert=" + isInsert +
+                ", isEdit=" + isEdit +
+                ", isDetail=" + isDetail +
+                ", isExport=" + isExport +
+                ", isImport=" + isImport +
                 ", columnCategory='" + columnCategory + '\'' +
-                ", createBy='" + createBy + '\'' +
+                ", validations='" + validations + '\'' +
+                ", validationErrors='" + validationErrors + '\'' +
+                ", validateOnChange=" + validateOnChange +
+                ", minLength=" + minLength +
+                ", maxLength=" + maxLength +
+                ", minimum=" + minimum +
+                ", maximum=" + maximum +
+                ", matchRegExp='" + matchRegExp + '\'' +
                 ", createTime=" + createTime +
-                ", updateBy='" + updateBy + '\'' +
                 ", updateTime=" + updateTime +
                 ", delFlag='" + delFlag + '\'' +
+                ", sortOrder=" + sortOrder +
+                ", sourceUrl='" + sourceUrl + '\'' +
+                ", labelField='" + labelField + '\'' +
+                ", valueField='" + valueField + '\'' +
+                ", dateFormat='" + dateFormat + '\'' +
                 '}';
     }
 }

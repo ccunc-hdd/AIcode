@@ -20,12 +20,15 @@ import com.huidiandian.common.core.domain.entity.SysMenu;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.system.service.ISysMenuService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 菜单信息
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/menu")
 public class SysMenuController extends BaseController

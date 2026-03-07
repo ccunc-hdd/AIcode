@@ -26,12 +26,15 @@ import com.huidiandian.quartz.domain.SysJob;
 import com.huidiandian.quartz.service.ISysJobService;
 import com.huidiandian.quartz.util.CronUtils;
 import com.huidiandian.quartz.util.ScheduleUtils;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 调度任务信息操作处理
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/monitor/job")
 public class SysJobController extends BaseController

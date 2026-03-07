@@ -30,12 +30,15 @@ import com.huidiandian.system.domain.SysUserRole;
 import com.huidiandian.system.service.ISysDeptService;
 import com.huidiandian.system.service.ISysRoleService;
 import com.huidiandian.system.service.ISysUserService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 角色信息
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/role")
 public class SysRoleController extends BaseController

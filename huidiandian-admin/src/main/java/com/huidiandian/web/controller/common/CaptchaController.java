@@ -19,12 +19,15 @@ import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.common.utils.sign.Base64;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.system.service.ISysConfigService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 验证码操作处理
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 public class CaptchaController {
     @Resource(name = "captchaProducer")

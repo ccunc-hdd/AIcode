@@ -10,12 +10,15 @@ import com.huidiandian.common.core.domain.model.RegisterBody;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.framework.web.service.SysRegisterService;
 import com.huidiandian.system.service.ISysConfigService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 注册验证
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 public class SysRegisterController extends BaseController
 {

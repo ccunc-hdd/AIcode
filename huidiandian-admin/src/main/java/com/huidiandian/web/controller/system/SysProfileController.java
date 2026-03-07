@@ -25,12 +25,15 @@ import com.huidiandian.common.utils.file.FileUtils;
 import com.huidiandian.common.utils.file.MimeTypeUtils;
 import com.huidiandian.framework.web.service.TokenService;
 import com.huidiandian.system.service.ISysUserService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 个人信息 业务处理
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/user/profile")
 public class SysProfileController extends BaseController {

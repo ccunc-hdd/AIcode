@@ -7,6 +7,7 @@ import RootRoute from './route/index';
 import copy from 'copy-to-clipboard';
 
 export default function (): JSX.Element {
+  console.log('App initialization started');
   const store = ((window as any).store = MainStore.create(
     {},
     {

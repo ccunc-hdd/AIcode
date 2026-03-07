@@ -14,10 +14,13 @@ import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.lowcode.domain.SysLcModelRole;
 import com.huidiandian.lowcode.service.ISysLcModelRoleService;
 import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 自定义模块角色权限Controller
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/lowCode/modelRole")
 public class SysLcModelRoleController extends BaseController {

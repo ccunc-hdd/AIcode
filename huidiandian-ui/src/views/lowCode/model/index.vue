@@ -74,6 +74,8 @@
                                             v-hasPermi="['lowcode:column:query']">字段维护</el-dropdown-item>
                                         <el-dropdown-item icon="Monitor" @click="handleViewPage(scope.row)"
                                             v-hasPermi="['lowcode:model:query']">可视化列表</el-dropdown-item>
+                                        <el-dropdown-item icon="EditPen" @click="handleViewFormPage(scope.row)"
+                                            v-hasPermi="['lowcode:model:query']">表单设计</el-dropdown-item>
                                     </el-dropdown-menu>
                                 </template>
                             </el-dropdown>
@@ -118,6 +120,7 @@
 
 <script setup name="ModelTable">
 import { listModelTable, getModelTable, delModelTable, updateModelTable, addModelTable } from "@/api/lowCode/model";
+import { listPage, addPage } from "@/api/lowCode/page";
 import { listCategoryTree } from "@/api/system/categoryTree";
 import { getCurrentInstance, reactive, ref, toRefs, watch } from "vue";
 import { useRouter } from "vue-router";
@@ -296,6 +299,25 @@ function handleViewPage(row) {
         return;
     }
     router.push({ path: "/lowCode/lowCodeList", query: { modelId: row.id } });
+}
+
+/** 进入表单设计器 */
+async function handleViewFormPage(row) {
+    if (!row.id) return;
+
+    try {
+        // 1. 查询该模型下是否已经有表单页面
+        const response = await listPage({ modelId: row.id, page: 1, size: 10, pageType: "form" });
+        const pages = response.data.records || [];
+
+        // 寻找类型为表单的页面。建表时会自动创建 pageType 为 'form' 的页面
+        let targetPage = pages[0];
+        const routeData = router.resolve(`/low-code/design-form/${targetPage.id}`);
+        window.open(routeData.href, '_blank');
+    } catch (error) {
+        console.error("handleViewFormPage error", error);
+        proxy.$modal.msgError("获取页面信息失败");
+    }
 }
 
 /** 提交按钮 */

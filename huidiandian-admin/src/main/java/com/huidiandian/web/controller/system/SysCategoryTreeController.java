@@ -22,12 +22,15 @@ import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysCategoryTreeService;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 通用树形类别Controller
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/categoryTree")
 public class SysCategoryTreeController extends BaseController {
@@ -47,12 +50,28 @@ public class SysCategoryTreeController extends BaseController {
     /**
      * 查询通用树形类别层级结构
      */
-    @PreAuthorize("@ss.hasPermi('system:categoryTree:list')")
+    // @PreAuthorize("@ss.hasPermi('system:categoryTree:list')")
     @GetMapping("/tree")
     public AjaxResult tree(SysCategoryTree sysCategoryTree) {
         List<SysCategoryTree> list = sysCategoryTreeService.selectSysCategoryTreeList(sysCategoryTree);
         List<SysCategoryTree> treeList = sysCategoryTreeService.buildCategoryTree(list);
-        return success(treeList.stream().map(CategoryNode::new).collect(Collectors.toList()));
+        // 优化：当只有一支树节点时，不保留根节点，直接返回根节点的下级
+        List<SysCategoryTree> flatList = new java.util.ArrayList<>();
+        if (treeList != null) {
+            if (treeList.size() == 1) {
+                SysCategoryTree node = treeList.get(0);
+                if (node.getChildren() != null && !node.getChildren().isEmpty()) {
+                    @SuppressWarnings("unchecked")
+                    List<SysCategoryTree> children = (List<SysCategoryTree>) node.getChildren();
+                    flatList.addAll(children);
+                } else {
+                    flatList.add(node);
+                }
+            } else {
+                flatList.addAll(treeList);
+            }
+        }
+        return success(flatList.stream().map(CategoryNode::new).collect(Collectors.toList()));
     }
 
     /**

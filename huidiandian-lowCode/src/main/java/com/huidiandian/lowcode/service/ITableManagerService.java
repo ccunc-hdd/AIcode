@@ -1,7 +1,7 @@
 package com.huidiandian.lowcode.service;
 
+import com.fasterxml.jackson.databind.JsonNode;
 import com.huidiandian.lowcode.domain.SysLcPage;
-import com.huidiandian.lowcode.domain.SysLcPageTable;
 
 import java.util.List;
 import java.util.Map;
@@ -29,31 +29,6 @@ public interface ITableManagerService {
     List<Map<String, Object>> getTableColumns(String tableName);
 
     /**
-     * 对比 Amis Schema 和数据库表结构，生成 DDL 语句
-     * 
-     * @param page      页面定义
-     * @param pageTable 页面-物理表关联
-     * @return DDL 语句列表
-     */
-    List<String> compareAndGenerateDDL(SysLcPage page, SysLcPageTable pageTable);
-
-    /**
-     * 执行 DDL 同步
-     * 
-     * @param ddlStatements DDL 语句列表
-     * @return 执行结果
-     */
-    boolean executeDDLSync(List<String> ddlStatements);
-
-    /**
-     * 为页面执行 DDL 同步
-     * 
-     * @param pageId 页面 ID
-     * @return 执行结果
-     */
-    boolean syncPageTables(Long pageId);
-
-    /**
      * 生成表前缀
      * 
      * @param tableName 原始表名
@@ -77,10 +52,15 @@ public interface ITableManagerService {
     List<String> getSupportedMySQLTypes();
 
     /**
-     * 解析 Schema 提取所有表单节点
-     * 
-     * @param schema Amis JSON Schema字符串
-     * @return 表单节点列表
+     * 获取 AMIS 组件类型到 MySQL 类型映射
      */
-    List<com.fasterxml.jackson.databind.JsonNode> extractAllFormsFromSchema(String schema);
+    Map<String, String> getAmisToMysqlTypeMap();
+
+    /**
+     * 查找节点下所有的表单项 (带有 name 属性)
+     * 
+     * @param node   当前扫描节点 (通常为 Schema 根节点)
+     * @param fields 存储找到的字段节点列表
+     */
+    void findAllFieldsForForm(JsonNode node, List<JsonNode> fields);
 }

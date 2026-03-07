@@ -21,12 +21,15 @@ import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.utils.poi.ExcelUtil;
 import com.huidiandian.system.service.ISysDictTypeService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 数据字典信息
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/dict/type")
 public class SysDictTypeController extends BaseController

@@ -21,12 +21,15 @@ import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.utils.poi.ExcelUtil;
 import com.huidiandian.system.domain.SysPost;
 import com.huidiandian.system.service.ISysPostService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 岗位信息操作处理
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/post")
 public class SysPostController extends BaseController

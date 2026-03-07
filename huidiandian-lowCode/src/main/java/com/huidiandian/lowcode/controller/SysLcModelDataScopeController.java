@@ -14,10 +14,13 @@ import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.lowcode.domain.SysLcModelDataScope;
 import com.huidiandian.lowcode.service.ISysLcModelDataScopeService;
 import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 自定义模块角色数据范围Controller
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/lowCode/modelDataScope")
 public class SysLcModelDataScopeController extends BaseController {

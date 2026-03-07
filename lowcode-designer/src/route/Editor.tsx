@@ -1,6 +1,6 @@
 import axios from 'axios';
 import React, { useState } from 'react';
-import { Editor, ShortcutKey } from 'amis-editor';
+import { Editor, ShortcutKey, BasePlugin, RendererEventContext, SubRendererInfo, BasicSubRenderInfo } from 'amis-editor';
 import { inject, observer } from 'mobx-react';
 import { RouteComponentProps } from 'react-router-dom';
 import { toast, Select, Drawer, Button, Pagination, confirm } from 'amis';
@@ -10,6 +10,49 @@ import { IMainStore } from '../store';
 import '../editor/DisabledEditorPlugin'; // 用于隐藏一些不需要的Editor预置组件
 import '../renderer/MyRenderer';
 import '../editor/MyRenderer';
+
+// 已创建表单项插件 - 动态注册当前模型的业务字段
+class CustomFieldsPlugin extends BasePlugin {
+  fields: any[] = [];
+
+  constructor(manager: any, fields: any[]) {
+    super(manager);
+    this.fields = fields || [];
+  }
+
+  buildSubRenderers(
+    context: RendererEventContext,
+    renderers: Array<SubRendererInfo>
+  ): BasicSubRenderInfo | Array<BasicSubRenderInfo> | void {
+    const subRenderers: BasicSubRenderInfo[] = [];
+    console.log('CustomFieldsPlugin buildSubRenderers called, fields count:', this.fields.length);
+
+    this.fields.forEach(field => {
+      const label = field.label;
+      const name = field.name;
+      const type = field.type || 'input-text';
+
+      subRenderers.push({
+        name: label,
+        type: type,
+        tags: ['表单项', '已创建表单项'],
+        group: '已创建业务字段',
+        scaffold: {
+          ...field,
+          type: type,
+          label: label,
+          name: name
+        },
+        previewSchema: {
+          type: type,
+          label: label
+        }
+      } as any);
+    });
+
+    return subRenderers;
+  }
+}
 
 let currentIndex = -1;
 
@@ -48,21 +91,42 @@ export default inject('store')(
       // store.updateSchema(store.pages[index].schema); // Don't use local store default
     }
 
+    const [fields, setFields] = useState<any[]>([]);
+    const [plugins, setPlugins] = useState<any[]>([]);
+    const [editorKey, setEditorKey] = useState(0);
+
     // Load schema from backend
     const loadSchema = async () => {
       try {
         const res = await axios.get(`/api/lc/page/detail?id=${index}`);
-        if (res.data.code === 200 && res.data.data && res.data.data.schema) {
-          try {
-            const schema = JSON.parse(res.data.data.schema);
-            store.updateSchema(schema);
-          } catch (e) {
-            console.error('Parse schema failed', e);
-            toast.error('解析页面配置失败', '错误');
+        if (res.data.code === 200 && res.data.data) {
+          const pageData = res.data.data;
+
+          if (pageData.schema) {
+            try {
+              const schema = JSON.parse(pageData.schema);
+              store.updateSchema(schema);
+            } catch (e) {
+              console.error('Parse schema failed', e);
+              toast.error('解析页面配置失败', '错误');
+            }
           }
-        } else {
-          // Fallback or just log if no schema found yet (new page)
-          console.log('No schema found or error', res.data);
+
+          // 加载模型列信息
+          if (pageData.modelId) {
+            const columnRes = await axios.get(`/api/lc/model/column/listWithParam?tableId=${pageData.modelId}&columnCategory=business`);
+            if (columnRes.data.code === 200) {
+              const columns = (columnRes.data.data && columnRes.data.data.records) || [];
+              setFields(columns);
+              const DynamicCustomFieldsPlugin = class extends CustomFieldsPlugin {
+                constructor(manager: any) {
+                  super(manager, columns);
+                }
+              };
+              setPlugins([DynamicCustomFieldsPlugin]);
+              setEditorKey(k => k + 1);
+            }
+          }
         }
       } catch (error) {
         console.error('Load schema error', error);
@@ -225,6 +289,7 @@ export default inject('store')(
         <div className="Editor-inner">
           {/* ... (Editor component) */}
           <Editor
+            key={`editor-${index}-${editorKey}`}
             theme={'cxd'}
             preview={store.preview}
             isMobile={store.isMobile}
@@ -237,6 +302,7 @@ export default inject('store')(
             className="is-fixed"
             $schemaUrl={schemaUrl}
             showCustomRenderersPanel={true}
+            plugins={plugins}
             amisEnv={{
               fetcher: store.fetcher,
               notify: store.notify,

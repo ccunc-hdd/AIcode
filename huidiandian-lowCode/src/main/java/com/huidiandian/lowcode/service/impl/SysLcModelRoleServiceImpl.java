@@ -12,6 +12,7 @@ import com.huidiandian.lowcode.service.ISysLcModelRoleService;
 import com.huidiandian.common.core.domain.model.LoginUser;
 import com.huidiandian.common.core.domain.entity.SysRole;
 import com.huidiandian.common.core.redis.RedisCache;
+import com.huidiandian.common.exception.ServiceException;
 
 /**
  * 自定义模块角色权限Service业务层处理
@@ -49,7 +50,7 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
     @Override
     public SysLcModelRole getMergedPermissionForUser(Long userId, Long modelId) {
         // 如果是超级管理员，直接返回拥有所有权限的对象
-        if (SecurityUtils.isAdmin(userId)) {
+        if (SecurityUtils.isDataAdmin()) {
             SysLcModelRole adminPerm = new SysLcModelRole();
             adminPerm.setModelId(modelId);
             adminPerm.setCanAdd(1);
@@ -209,7 +210,7 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
     @Override
     public void checkModelPermission(Long modelId, String action) {
         if (!hasModelPermission(modelId, action)) {
-            throw new com.huidiandian.common.exception.ServiceException("没有该自定义模块的" + action + "操作权限", 403);
+            throw new ServiceException("没有该自定义模块的" + action + "操作权限", 403);
         }
     }
 }

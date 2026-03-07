@@ -19,12 +19,15 @@ import com.huidiandian.common.utils.poi.ExcelUtil;
 import com.huidiandian.framework.web.service.SysPasswordService;
 import com.huidiandian.system.domain.SysLogininfor;
 import com.huidiandian.system.service.ISysLogininforService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 系统访问记录
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/monitor/logininfor")
 public class SysLogininforController extends BaseController

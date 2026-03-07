@@ -240,6 +240,12 @@ export const dynamicRoutes = [
         component: () => import('@/views/lowCode/design'),
         name: 'pageDesign',
         meta: { title: '设计页面', activeMenu: '/lowCode' }
+      },
+      {
+        path: 'design-form/:id(\\d+)',
+        component: () => import('@/views/lowCode/design'),
+        name: 'formDesign',
+        meta: { title: '设计表单', activeMenu: '/lowCode' }
       }
     ]
   },

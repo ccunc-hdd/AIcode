@@ -22,12 +22,15 @@ import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.system.domain.SysUserOnline;
 import com.huidiandian.system.service.ISysUserOnlineService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 在线用户监控
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/monitor/online")
 public class SysUserOnlineController extends BaseController

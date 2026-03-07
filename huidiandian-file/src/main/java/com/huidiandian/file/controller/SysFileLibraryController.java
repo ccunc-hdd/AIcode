@@ -15,10 +15,13 @@ import com.huidiandian.common.core.domain.model.LoginUser;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 通用文件库控制器
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/file/library")
 public class SysFileLibraryController extends BaseController {

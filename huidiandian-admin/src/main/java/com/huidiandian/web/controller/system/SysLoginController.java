@@ -23,12 +23,15 @@ import com.huidiandian.framework.web.service.SysPermissionService;
 import com.huidiandian.framework.web.service.TokenService;
 import com.huidiandian.system.service.ISysConfigService;
 import com.huidiandian.system.service.ISysMenuService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 登录验证
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 public class SysLoginController {
     @Autowired

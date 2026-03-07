@@ -15,12 +15,24 @@ public interface SysLcDataMapper {
          *
          * @param tableName   表名
          * @param queryParams 查询参数
-         * @param columnTypes 字段类型
          * @return 记录列表
          */
         List<Map<String, Object>> selectList(@Param("tableName") String tableName,
                         @Param("queryParams") Map<String, Object> queryParams,
-                        @Param("columnTypes") Map<String, String> columnTypes);
+                        @Param("isFuzzyMap") Map<String, Boolean> isFuzzyMap,
+                        @Param("isRangeMap") Map<String, Boolean> isRangeMap);
+
+        /**
+         * 专用低开销权限校验，只查 count，不查具体各个字段、不查多余记录、不排序
+         *
+         * @param tableName    表名
+         * @param id           数据 ID
+         * @param dataScopeSql 权限 SQL 字符串
+         * @return 是否有符合条件的数据 (返回 1 表示有，返回 null 或 0 表示没有)
+         */
+        Integer checkDataScopeCount(@Param("tableName") String tableName,
+                        @Param("id") Long id,
+                        @Param("dataScopeSql") String dataScopeSql);
 
         /**
          * 根据 ID 查询单条记录

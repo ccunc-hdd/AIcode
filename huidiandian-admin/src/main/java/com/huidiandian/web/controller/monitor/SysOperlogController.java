@@ -18,12 +18,15 @@ import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.utils.poi.ExcelUtil;
 import com.huidiandian.system.domain.SysOperLog;
 import com.huidiandian.system.service.ISysOperLogService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 操作日志记录
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/monitor/operlog")
 public class SysOperlogController extends BaseController

@@ -9,11 +9,6 @@
           <el-form-item label="页面路径" prop="pagePath">
             <el-input v-model="queryParams.pagePath" placeholder="请输入页面路径" clearable @keyup.enter="handleQuery" />
           </el-form-item>
-          <el-form-item label="页面类别" prop="pageType">
-            <el-select v-model="queryParams.pageType" placeholder="请选择类别" clearable>
-              <el-option v-for="dict in lc_page_type" :key="dict.value" :label="dict.label" :value="dict.value" />
-            </el-select>
-          </el-form-item>
           <el-form-item label="状态" prop="status">
             <el-select v-model="queryParams.status" placeholder="页面状态" clearable>
               <el-option label="启用" :value="1" />
@@ -38,6 +33,10 @@
           <el-col :span="1.5">
             <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
               v-hasPermi="['lowcode:design:remove']">删除</el-button>
+          </el-col>
+          <el-col :span="1.5" v-if="queryParams.modelId">
+            <el-button type="warning" plain icon="Refresh" @click="handleGeneratePages"
+              v-hasPermi="['lowcode:design:edit']">生成默认页面</el-button>
           </el-col>
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" :columns="columns"></right-toolbar>
         </el-row>
@@ -67,7 +66,7 @@
           <el-table-column label="操作" width="200" align="left" class-name="small-padding fixed-width">
             <template #default="scope">
               <el-button link type="primary" icon="View" @click="handlePreview(scope.row)">预览</el-button>
-              <el-button link type="primary" icon="EditPen" @click="handleDesign(scope.row.id)"
+              <el-button link type="primary" icon="EditPen" @click="handleDesign(scope.row)"
                 v-hasPermi="['lowcode:design:design']">设计</el-button>
 
               <el-dropdown v-hasPermi="['lowcode:design:edit', 'lowcode:design:add', 'lowcode:design:remove']"
@@ -111,16 +110,6 @@
         </el-row>
         <el-row>
           <el-col :span="24">
-            <el-form-item label="页面类别" prop="pageType">
-              <el-select v-model="form.pageType" placeholder="请选择页面类别" style="width: 100%">
-                <el-option v-for="dict in lc_page_type" :key="dict.value" :label="dict.label"
-                  :value="dict.value"></el-option>
-              </el-select>
-            </el-form-item>
-          </el-col>
-        </el-row>
-        <el-row>
-          <el-col :span="24">
             <el-form-item label="状态">
               <el-radio-group v-model="form.status">
                 <el-radio :label="1">启用</el-radio>
@@ -154,6 +143,7 @@ import { getCurrentInstance } from 'vue'
 import RightToolbar from '@/components/RightToolbar'
 import Pagination from '@/components/Pagination'
 import { listPage, getPage, addPage, updatePage, delPage, copyPage } from '@/api/lowCode/page'
+import { generateDefaultPages } from '@/api/lowCode/model'
 
 const router = useRouter()
 const route = useRoute()
@@ -424,8 +414,9 @@ function submitForm() {
 }
 
 /** 设计按钮操作 */
-function handleDesign(id) {
-  const routeData = router.resolve({ path: "/low-code/design/" + id });
+function handleDesign(row) {
+  const path = row.pageType === 'form' ? "/low-code/design-form/" : "/low-code/design/";
+  const routeData = router.resolve({ path: path + row.id });
   window.open(routeData.href, '_blank');
 }
 
@@ -439,6 +430,27 @@ function handlePreview(row) {
   router.push({
     path: '/lc/' + path,
     query: { pageName: row.pageName }
+  });
+}
+
+/** 重新生成默认页面操作 */
+function handleGeneratePages() {
+  const modelId = queryParams.value.modelId;
+  if (!modelId) return;
+
+  proxy.$modal.confirm('确认要根据当前模型定义重新生成默认页面吗？这将覆盖现有默认页面的 Schema 配置。').then(function () {
+    loading.value = true;
+    return generateDefaultPages(modelId);
+  }).then(data => {
+    loading.value = false;
+    if (data.code === 200) {
+      proxy.$modal.msgSuccess("生成成功");
+      getList();
+    } else {
+      proxy.$modal.msgError(data.msg || "生成失败");
+    }
+  }).catch(() => {
+    loading.value = false;
   });
 }
 

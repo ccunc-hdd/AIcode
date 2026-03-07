@@ -44,7 +44,7 @@
                <dict-tag :options="sys_normal_disable" :value="scope.row.status" />
             </template>
          </el-table-column>
-         <el-table-column prop="displayRange" label="显示范围" width="120" :show-overflow-tooltip="true">
+         <el-table-column prop="displayRange" label="显示范围" width="240" :show-overflow-tooltip="true">
             <template #default="scope">
                <dict-tag :options="sys_menu_display_range"
                   :value="scope.row.displayRange ? scope.row.displayRange.split(',') : []" />

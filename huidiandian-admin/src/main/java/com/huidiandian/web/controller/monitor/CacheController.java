@@ -21,12 +21,15 @@ import com.huidiandian.common.constant.CacheConstants;
 import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.system.domain.SysCache;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 缓存监控
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/monitor/cache")
 public class CacheController

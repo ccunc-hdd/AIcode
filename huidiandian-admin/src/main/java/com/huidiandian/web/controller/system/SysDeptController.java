@@ -21,12 +21,15 @@ import com.huidiandian.common.core.domain.entity.SysDept;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.system.service.ISysDeptService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 部门信息
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/dept")
 public class SysDeptController extends BaseController

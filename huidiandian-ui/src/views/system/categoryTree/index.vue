@@ -119,7 +119,9 @@
 <script setup name="CategoryTree">
 import { listCategoryTree, getCategoryTree, delCategoryTree, addCategoryTree, updateCategoryTree } from "@/api/system/categoryTree";
 import { getCurrentInstance, reactive, ref, toRefs, watch, nextTick } from "vue";
+import { useRoute } from "vue-router";
 
+const route = useRoute();
 const { proxy } = getCurrentInstance();
 const { sys_normal_disable } = proxy.useDict('sys_normal_disable');
 
@@ -137,7 +139,7 @@ const data = reactive({
     form: {},
     queryParams: {
         parentId: undefined,
-        categoryType: undefined,
+        categoryType: route.query.categoryType || undefined,
         nodeName: undefined,
         status: undefined
     },
@@ -274,12 +276,14 @@ function submitForm() {
                     proxy.$modal.msgSuccess("修改成功");
                     open.value = false;
                     getList();
+                    getTreeselect();
                 });
             } else {
                 addCategoryTree(form.value).then(response => {
                     proxy.$modal.msgSuccess("新增成功");
                     open.value = false;
                     getList();
+                    getTreeselect();
                 });
             }
         }
@@ -292,6 +296,7 @@ function handleDelete(row) {
         return delCategoryTree(row.id);
     }).then(() => {
         getList();
+        getTreeselect();
         proxy.$modal.msgSuccess("删除成功");
     }).catch(() => { });
 }

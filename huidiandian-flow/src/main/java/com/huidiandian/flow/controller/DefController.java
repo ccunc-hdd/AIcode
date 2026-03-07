@@ -25,6 +25,8 @@ import org.springframework.web.multipart.MultipartFile;
 import jakarta.annotation.Resource;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 流程定义Controller
@@ -33,6 +35,7 @@ import java.util.List;
  * @date 2023-04-11
  */
 @Validated
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/flow/definition")
 public class DefController extends BaseController {
@@ -58,7 +61,6 @@ public class DefController extends BaseController {
         rspData.setTotal(page.getTotal());
         return rspData;
     }
-
 
     /**
      * 获取流程定义详细信息

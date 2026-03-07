@@ -22,9 +22,16 @@
             <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
         </el-row>
 
-        <el-table v-loading="loading" :data="columnList">
+        <el-table v-loading="loading" :data="columnList" row-key="id" ref="dragTable">
+            <el-table-column label="排序" width="60" align="center">
+                <template #default>
+                    <el-icon class="drag-handler" style="cursor: move;">
+                        <Rank />
+                    </el-icon>
+                </template>
+            </el-table-column>
             <el-table-column label="物理字段名" align="left" prop="columnName" :show-overflow-tooltip="true" />
-            <el-table-column label="模型描述" align="left" prop="columnComment" :show-overflow-tooltip="true" />
+            <el-table-column label="字段描述" align="left" prop="columnComment" :show-overflow-tooltip="true" />
             <el-table-column label="SQL数据类型" align="left" prop="columnType" />
             <el-table-column label="AMIS组件类型" align="left" prop="componentType">
                 <template #default="scope">
@@ -32,25 +39,74 @@
                         scope.row.componentType}}</span>
                 </template>
             </el-table-column>
-            <el-table-column label="是否必填" align="left" width="80">
+            <el-table-column label="是否必填" align="center" width="80">
                 <template #default="scope">
-                    <el-tag :type="scope.row.isRequired == 1 ? 'danger' : 'success'">
-                        {{ scope.row.isRequired == 1 ? '必填' : '选填' }}
-                    </el-tag>
+                    <el-switch v-model="scope.row.isRequired" :active-value="1" :inactive-value="0"
+                        :disabled="scope.row.columnCategory === 'default'" @change="handleStatusChange(scope.row)" />
                 </template>
             </el-table-column>
 
-            <el-table-column label="创建时间" align="left" prop="createTime" width="160">
-                <template #default="scope">
-                    <span>{{ parseTime(scope.row.createTime) }}</span>
-                </template>
+            <el-table-column label="页面显示配置" align="center">
+                <el-table-column label="查询" align="center" width="65">
+                    <template #default="scope">
+                        <el-switch v-model="scope.row.isQuery" :active-value="1" :inactive-value="0"
+                            :disabled="scope.row.columnCategory === 'default'"
+                            @change="handleStatusChange(scope.row)" />
+                    </template>
+                </el-table-column>
+                <el-table-column label="列表" align="center" width="65">
+                    <template #default="scope">
+                        <el-switch v-model="scope.row.isList" :active-value="1" :inactive-value="0"
+                            :disabled="scope.row.columnCategory === 'default'"
+                            @change="handleStatusChange(scope.row)" />
+                    </template>
+                </el-table-column>
+                <el-table-column label="添加" align="center" width="65">
+                    <template #default="scope">
+                        <el-switch v-model="scope.row.isInsert" :active-value="1" :inactive-value="0"
+                            :disabled="scope.row.columnCategory === 'default'"
+                            @change="handleStatusChange(scope.row)" />
+                    </template>
+                </el-table-column>
+                <el-table-column label="编辑" align="center" width="65">
+                    <template #default="scope">
+                        <el-switch v-model="scope.row.isEdit" :active-value="1" :inactive-value="0"
+                            :disabled="scope.row.columnCategory === 'default'"
+                            @change="handleStatusChange(scope.row)" />
+                    </template>
+                </el-table-column>
+                <el-table-column label="详情" align="center" width="65">
+                    <template #default="scope">
+                        <el-switch v-model="scope.row.isDetail" :active-value="1" :inactive-value="0"
+                            :disabled="scope.row.columnCategory === 'default'"
+                            @change="handleStatusChange(scope.row)" />
+                    </template>
+                </el-table-column>
             </el-table-column>
-            <el-table-column label="操作" align="left" class-name="small-padding fixed-width" width="160">
+
+            <el-table-column label="导入导出" align="center">
+                <el-table-column label="导出" align="center" width="65">
+                    <template #default="scope">
+                        <el-switch v-model="scope.row.isExport" :active-value="1" :inactive-value="0"
+                            :disabled="scope.row.columnCategory === 'default'"
+                            @change="handleStatusChange(scope.row)" />
+                    </template>
+                </el-table-column>
+                <el-table-column label="导入" align="center" width="65">
+                    <template #default="scope">
+                        <el-switch v-model="scope.row.isImport" :active-value="1" :inactive-value="0"
+                            :disabled="scope.row.columnCategory === 'default'"
+                            @change="handleStatusChange(scope.row)" />
+                    </template>
+                </el-table-column>
+            </el-table-column>
+
+            <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="150" fixed="right">
                 <template #default="scope">
                     <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
                         v-hasPermi="['lowcode:column:edit']">修改</el-button>
                     <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
-                        v-hasPermi="['lowcode:column:remove']">删除(高危)</el-button>
+                        v-hasPermi="['lowcode:column:remove']">删除</el-button>
                 </template>
             </el-table-column>
         </el-table>
@@ -75,8 +131,19 @@
                             :value="dict.label" />
                     </el-select>
                 </el-form-item>
+
+                <el-form-item label="字典/分类配置" v-if="REMOTE_DATA_COMPONENTS.includes(form.componentType)">
+                    <el-button type="primary" link icon="Setting" @click="handleEditCategory(form)">配置节点</el-button>
+                </el-form-item>
+                <el-form-item label="日期格式"
+                    v-if="['input-date', 'input-date-range'].includes(form.componentType)">
+                    <el-input v-model="form.dateFormat" placeholder="YYYY-MM-DD" />
+                </el-form-item>
                 <el-form-item label="SQL绑定类型" prop="columnType">
                     <el-input v-model="form.columnType" placeholder="自动关联类型" disabled />
+                </el-form-item>
+                <el-form-item label="显示排序" prop="sortOrder">
+                    <el-input-number v-model="form.sortOrder" :min="0" controls-position="right" style="width: 100%" />
                 </el-form-item>
 
             </el-form>
@@ -91,8 +158,10 @@
 </template>
 
 <script setup name="ModelColumn">
-import { listModelColumn, getModelColumn, delModelColumn, updateModelColumn, addModelColumn } from "@/api/lowCode/model";
-import { getCurrentInstance, reactive, ref, toRefs } from "vue";
+import { listModelColumn, getModelColumn, delModelColumn, updateModelColumn, addModelColumn, updateModelColumnSort } from "@/api/lowCode/model";
+import { getCurrentInstance, reactive, ref, toRefs, onMounted, nextTick } from "vue";
+import Sortable from 'sortablejs';
+import { Rank } from '@element-plus/icons-vue';
 import { useRoute, useRouter } from "vue-router";
 import { parseTime } from '@/utils/huidiandian'
 import { useDict } from "@/utils/dict";
@@ -107,6 +176,7 @@ const { lc_amis_to_mysql_type, sys_lc_column_category } = useDict("lc_amis_to_my
 const columnList = ref([]);
 const open = ref(false);
 const loading = ref(true);
+const rendering = ref(false); // 标记是否正在响应式数据赋值过程中
 const showSearch = ref(true);
 const total = ref(0);
 const title = ref("");
@@ -136,6 +206,12 @@ const data = reactive({
     }
 });
 
+const REMOTE_DATA_COMPONENTS = [
+    "select", "nested-select", "chained-select", "checkboxes", "radios", "input-tree",
+    "input-tag", "list-select", "button-group-select", "picker", "transfer",
+    "transfer-picker", "tabs-transfer"
+];
+
 const { queryParams, form, rules } = toRefs(data);
 
 /** 回退列表 */
@@ -144,8 +220,12 @@ function handleGoBack() {
 }
 
 /** 查询字段列表 */
-function getList() {
+function getList(data) {
     loading.value = true;
+    if (data) {
+        queryParams.value.pageNum = data.page;
+        queryParams.value.pageSize = data.limit;
+    }
     const params = {
         page: queryParams.value.pageNum,
         size: queryParams.value.pageSize,
@@ -154,11 +234,18 @@ function getList() {
         columnComment: queryParams.value.columnComment
     };
     listModelColumn(params).then(response => {
+        rendering.value = true; // 开始赋值，忽略产生的事件
         columnList.value = response.data.records;
         total.value = parseInt(response.data.total) || 0;
         loading.value = false;
+        // 数据加载后，确保拖拽初始化
+        nextTick(() => {
+            initSortable();
+            rendering.value = false; // 渲染完成，恢复正常
+        });
     }).catch(error => {
         loading.value = false;
+        rendering.value = false;
     });
 }
 
@@ -176,7 +263,17 @@ function reset() {
         columnComment: undefined,
         columnType: undefined,
         componentType: undefined,
-        columnCategory: 'business'
+        columnCategory: 'business',
+        dateFormat: 'YYYY-MM-DD',
+        sortOrder: 0,
+        isRequired: 0,
+        isQuery: 0,
+        isList: 1,
+        isInsert: 1,
+        isEdit: 1,
+        isDetail: 1,
+        isExport: 1,
+        isImport: 1
     };
     proxy.resetForm("colRef");
 }
@@ -192,10 +289,12 @@ function handleComponentTypeChange(val) {
 /** 字段名称输入时自动生成物理名称 */
 function handleCommentInput(val) {
     // 仅在新增模式（ID为空）且物理名称尚未由用户决定大规模修改前进行同步（或者简单点：新增模式下自动填充）
-    if (form.value.id == null) {
-        // 生成拼音首字母缩写
-        const initials = pinyin(val, { pattern: 'initial', toneType: 'none', type: 'array' }).join('').toLowerCase();
-        form.value.columnName = initials;
+    if (form.value.id == null && val) {
+        // 生成拼音首字母缩写，如 '标题' -> 'bt'
+        const initials = pinyin(val, { pattern: 'first', type: 'array' }).join('').toLowerCase();
+        // 过滤非英文字符
+        let safeInitials = initials.replace(/[^a-z0-9]/g, '');
+        form.value.columnName = safeInitials;
     }
 }
 
@@ -205,6 +304,23 @@ function handleAdd() {
     form.value.tableId = tableIdParam.value;
     open.value = true;
     title.value = "新增字段模型";
+}
+
+/** 跳转到分类配置页面 */
+function handleEditCategory(row) {
+    let categoryType = '';
+    if (row.sourceUrl) {
+        const match = row.sourceUrl.match(/categoryType=([^&]+)/);
+        if (match) {
+            categoryType = match[1];
+        }
+    }
+
+    if (categoryType) {
+        router.push({ path: '/system/tree', query: { categoryType: categoryType } });
+    } else {
+        proxy.$modal.msgWarning("无法找到类别标识，请先保存该字段配置");
+    }
 }
 
 /** 搜索按钮操作 */
@@ -261,6 +377,48 @@ function handleDelete(row) {
         proxy.$modal.msgSuccess("删除成功");
     }).catch(() => { });
 }
+
+/** 状态修改 */
+function handleStatusChange(row) {
+    if (loading.value || rendering.value) return;
+    updateModelColumn(row).then(response => {
+        proxy.$modal.msgSuccess("更新成功");
+    });
+}
+
+/** 拖拽排序 */
+let sortableInstance = null;
+function initSortable() {
+    if (sortableInstance) {
+        sortableInstance.destroy();
+    }
+    const el = proxy.$refs.dragTable?.$el.querySelector('.el-table__body-wrapper tbody');
+    if (!el) return;
+    sortableInstance = Sortable.create(el, {
+        handle: ".drag-handler",
+        ghostClass: 'sortable-ghost',
+        animation: 150,
+        onEnd: ({ newIndex, oldIndex }) => {
+            if (newIndex === oldIndex) return;
+            const targetRow = columnList.value.splice(oldIndex, 1)[0];
+            columnList.value.splice(newIndex, 0, targetRow);
+            const newList = columnList.value.map((item, index) => {
+                return {
+                    id: item.id,
+                    sortOrder: (queryParams.value.pageNum - 1) * queryParams.value.pageSize + index + 1
+                };
+            });
+            updateModelColumnSort(newList).then(() => {
+                proxy.$modal.msgSuccess("排序更新成功");
+                getList();
+            });
+        }
+    });
+}
+
+onMounted(() => {
+    initSortable();
+});
 
 getList();
 </script>

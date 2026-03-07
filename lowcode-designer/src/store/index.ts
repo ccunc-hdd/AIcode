@@ -1,6 +1,6 @@
-import {types, getEnv, applySnapshot, getSnapshot, flow} from 'mobx-state-tree';
-import {PageStore} from './Page';
-import {when, reaction} from 'mobx';
+import { types, getEnv, applySnapshot, getSnapshot, flow } from 'mobx-state-tree';
+import { PageStore } from './Page';
+import { when, reaction } from 'mobx';
 let pagIndex = 1;
 export const MainStore = types
   .model('MainStore', {
@@ -38,6 +38,9 @@ export const MainStore = types
     },
     get copy() {
       return getEnv(self).copy;
+    },
+    get confirm() {
+      return getEnv(self).confirm;
     }
   }))
   .actions(self => {
@@ -75,32 +78,6 @@ export const MainStore = types
       self.pages = pages as any;
     }
 
-    const fetchPages = flow(function* fetchPages() {
-      try {
-        const result: any = yield fetcher({
-          url: '/api/lc/page/list',
-          method: 'get',
-          data: {
-            size: 1000 // Get all for now or implement pagination
-          }
-        });
-
-        if (result.data.code === 200) {
-          const records = result.data.data.records;
-          const mappedPages = records.map((item: any) => ({
-            id: String(item.id),
-            path: item.pagePath,
-            label: item.pageName,
-            icon: item.icon || 'fa fa-file',
-            schema: item.schema ? JSON.parse(item.schema) : {}
-          }));
-          (self as any).setPages(mappedPages);
-        }
-      } catch (e) {
-        console.error(e);
-      }
-    });
-
     const addPage = flow(function* addPage(data: {
       label: string;
       path: string;
@@ -124,7 +101,7 @@ export const MainStore = types
 
       if (result.data.code === 200) {
         getEnv(self).notify('success', 'Page created successfully');
-        yield fetchPages(); // Refresh list
+
       } else {
         getEnv(self).notify('error', result.data.msg || 'Create failed');
       }
@@ -137,7 +114,7 @@ export const MainStore = types
       const result: any = yield fetcher({
         url: '/api/lc/page/delete',
         method: 'delete',
-        data: {id: page.id}
+        data: { id: page.id }
       });
 
       if (result.data.code === 200) {
@@ -189,10 +166,7 @@ export const MainStore = types
       setPreview,
       setIsMobile,
       setPages,
-      fetchPages,
-      afterCreate() {
-        fetchPages();
-      }
+      afterCreate() { }
     };
   });
 

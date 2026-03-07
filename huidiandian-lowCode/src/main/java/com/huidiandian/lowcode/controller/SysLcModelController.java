@@ -7,17 +7,21 @@ import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.service.ISysLcModelService;
-import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.web.bind.annotation.*;
 
 import jakarta.annotation.Resource;
+
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 低代码实体模型(物理表与列)管理控制器
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/api/lc/model")
 public class SysLcModelController extends BaseController {
@@ -108,6 +112,19 @@ public class SysLcModelController extends BaseController {
     }
 
     /**
+     * 不分页查询某模型表下关联的字段列表
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:column:query')")
+    @GetMapping("/column/listWithParam")
+    public AjaxResult getModelColumnList(SysLcModelColumn modelColumn) {
+        List<Map<String, Object>> records = sysLcModelService.selectModelColumnAmisList(modelColumn);
+        Map<String, Object> result = new HashMap<>();
+        result.put("records", records);
+        result.put("total", records.size());
+        return AjaxResult.success(result);
+    }
+
+    /**
      * 获取指定模型列详情
      */
     @PreAuthorize("@ss.hasPermi('lowcode:column:query')")
@@ -135,11 +152,31 @@ public class SysLcModelController extends BaseController {
     }
 
     /**
+     * 批量修改模型列排序
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:column:edit')")
+    @PutMapping("/column/sort")
+    public AjaxResult editModelColumnSort(@RequestBody List<SysLcModelColumn> columns) {
+        sysLcModelService.updateModelColumnSort(columns);
+        return AjaxResult.success();
+    }
+
+    /**
      * 删除专有模型列
      */
     @PreAuthorize("@ss.hasPermi('lowcode:column:remove')")
     @DeleteMapping("/column/{id}")
     public AjaxResult removeModelColumn(@PathVariable("id") Long id) {
         return toAjax(sysLcModelService.deleteModelColumnById(id));
+    }
+
+    /**
+     * 重新生成默认页面（列表、新增、编辑、详情）
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:model:edit')")
+    @PostMapping("/generateDefaultPages/{modelId}")
+    public AjaxResult generateDefaultPages(@PathVariable("modelId") Long modelId) {
+        sysLcModelService.generateDefaultPages(modelId);
+        return AjaxResult.success();
     }
 }

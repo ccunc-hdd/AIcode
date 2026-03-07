@@ -2,7 +2,6 @@ package com.huidiandian.lowcode.service;
 
 import com.huidiandian.lowcode.domain.SysLcPage;
 import com.huidiandian.lowcode.domain.SysLcPageConfig;
-import com.huidiandian.lowcode.domain.SysLcPageTable;
 
 import java.util.List;
 
@@ -74,21 +73,5 @@ public interface ISysLcPageService {
      * @return 复制结果
      */
     int copyPage(Long id);
-
-    /**
-     * 保存页面-物理表关联
-     * 
-     * @param pageTable 关联信息
-     * @return 保存结果
-     */
-    int savePageTable(SysLcPageTable pageTable);
-
-    /**
-     * 更新页面-物理表关联
-     * 
-     * @param pageTable 关联信息
-     * @return 更新结果
-     */
-    int updatePageTable(SysLcPageTable pageTable);
 
 }

@@ -21,12 +21,15 @@ import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.utils.poi.ExcelUtil;
 import com.huidiandian.system.domain.SysConfig;
 import com.huidiandian.system.service.ISysConfigService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 参数配置 信息操作处理
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/config")
 public class SysConfigController extends BaseController

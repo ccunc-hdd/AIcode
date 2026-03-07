@@ -18,12 +18,15 @@ import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.utils.poi.ExcelUtil;
 import com.huidiandian.quartz.domain.SysJobLog;
 import com.huidiandian.quartz.service.ISysJobLogService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 调度日志操作处理
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/monitor/jobLog")
 public class SysJobLogController extends BaseController

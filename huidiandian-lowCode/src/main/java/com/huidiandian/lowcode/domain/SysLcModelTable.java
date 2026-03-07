@@ -39,7 +39,18 @@ public class SysLcModelTable implements Serializable {
     /** 逻辑删除标识（0代表存在 2代表删除） */
     private String delFlag;
 
+    /** 分类类型/编码 */
+    private String categoryType;
+
     // Getters and Setters
+
+    public String getCategoryType() {
+        return categoryType;
+    }
+
+    public void setCategoryType(String categoryType) {
+        this.categoryType = categoryType;
+    }
 
     public Long getId() {
         return id;

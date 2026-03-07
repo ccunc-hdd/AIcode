@@ -10,7 +10,27 @@
                 <foreach collection="queryParams.entrySet()" item="value" index="key">
                     <if test="value != null and value != '' and key != 'dataScopeSql'">
                         <choose>
-                            <when test="columnTypes != null and columnTypes[key] != null and (columnTypes[key].contains('varchar') or columnTypes[key].contains('text') or columnTypes[key].contains('char'))">
+                            <when test="key.endsWith('_start')">
+                                <choose>
+                                    <when test="isRangeMap != null and isRangeMap[key.substring(0, key.length() - 6)] == true">
+                                        AND SUBSTRING_INDEX(`${key.substring(0, key.length() - 6)}`, ',', -1) &gt;= #{value}
+                                    </when>
+                                    <otherwise>
+                                        AND `${key.substring(0, key.length() - 6)}` &gt;= #{value}
+                                    </otherwise>
+                                </choose>
+                            </when>
+                            <when test="key.endsWith('_end')">
+                                <choose>
+                                    <when test="isRangeMap != null and isRangeMap[key.substring(0, key.length() - 4)] == true">
+                                        AND SUBSTRING_INDEX(`${key.substring(0, key.length() - 4)}`, ',', 1) &lt;= #{value}
+                                    </when>
+                                    <otherwise>
+                                        AND `${key.substring(0, key.length() - 4)}` &lt;= #{value}
+                                    </otherwise>
+                                </choose>
+                            </when>
+                            <when test="isFuzzyMap != null and isFuzzyMap[key] != null and isFuzzyMap[key] == true">
                                 AND `${key}` LIKE CONCAT('%', #{value}, '%')
                             </when>
                             <otherwise>
@@ -25,6 +45,16 @@
             </if>
         </where>
         ORDER BY create_time DESC, id DESC
+    </select>
+
+    <!-- 专用低开销权限校验，只查 count，不查具体各个字段、不查多余记录、不排序 -->
+    <select id="checkDataScopeCount" resultType="java.lang.Integer">
+        SELECT 1 FROM `${tableName}`
+        WHERE `id` = #{id} AND `del_flag` = '0'
+        <if test="dataScopeSql != null and dataScopeSql != ''">
+            ${dataScopeSql}
+        </if>
+        LIMIT 1
     </select>
 
     <select id="selectById" resultType="java.util.LinkedHashMap">

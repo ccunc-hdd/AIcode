@@ -35,6 +35,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**load
  * 流程实例Controller
@@ -43,6 +45,7 @@ import java.util.Objects;
  * @date 2023-04-18
  */
 @Validated
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/flow/execute")
 public class ExecuteController extends BaseController {

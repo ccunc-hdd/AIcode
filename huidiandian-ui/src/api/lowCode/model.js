@@ -85,3 +85,18 @@ export function delModelColumn(id) {
         method: 'delete'
     })
 }
+// 批量修改模型字段排序
+export function updateModelColumnSort(data) {
+    return request({
+        url: '/api/lc/model/column/sort',
+        method: 'put',
+        data: data
+    })
+}
+// 重新生成默认页面
+export function generateDefaultPages(modelId) {
+    return request({
+        url: '/api/lc/model/generateDefaultPages/' + modelId,
+        method: 'post'
+    })
+}

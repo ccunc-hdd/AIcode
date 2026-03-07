@@ -77,4 +77,34 @@ public interface ISysLcModelService {
      * 仅删除某列
      */
     int deleteModelColumnById(Long id);
+
+    /**
+     * 批量修改模型列排序
+     * 
+     * @param columns 模型列列表
+     */
+    void updateModelColumnSort(List<SysLcModelColumn> columns);
+
+    /**
+     * 初始化模型分类树
+     *
+     * @param modelTable  模型表
+     * @param modelColumn 模型列
+     */
+    void initModelCategoryTree(SysLcModelTable modelTable, SysLcModelColumn modelColumn);
+
+    /**
+     * 生成模型默认页面（列表、新增、编辑、详情）
+     * 
+     * @param modelId 模型ID
+     */
+    void generateDefaultPages(Long modelId);
+
+    /**
+     * 查询模型字段并转换为 Amis 格式列表
+     * 
+     * @param modelColumn 查询条件
+     * @return Amis 格式列表
+     */
+    List<java.util.Map<String, Object>> selectModelColumnAmisList(SysLcModelColumn modelColumn);
 }

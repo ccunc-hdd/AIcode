@@ -17,6 +17,18 @@ VALUES (2, '表单页面', 'form', 'lc_page_type', '', 'success', 'N', '0', 'adm
 INSERT INTO `sys_dict_data` (`dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 VALUES (3, '列表页面', 'list', 'lc_page_type', '', 'info', 'N', '0', 'admin', NOW(), '', NULL, '主要进行数据列表展示的页面');
 
+-- 5.1 插入字典值: 新增页面 (add) => primary 蓝色
+INSERT INTO `sys_dict_data` (`dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
+VALUES (4, '新增页面', 'add', 'lc_page_type', '', 'primary', 'N', '0', 'admin', NOW(), '', NULL, '数据新增页面');
+
+-- 5.2 插入字典值: 编辑页面 (edit) => warning 黄色
+INSERT INTO `sys_dict_data` (`dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
+VALUES (5, '编辑页面', 'edit', 'lc_page_type', '', 'warning', 'N', '0', 'admin', NOW(), '', NULL, '数据编辑页面');
+
+-- 5.3 插入字典值: 详情页面 (view) => success 绿色
+INSERT INTO `sys_dict_data` (`dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
+VALUES (6, '详情页面', 'view', 'lc_page_type', '', 'success', 'N', '0', 'admin', NOW(), '', NULL, '数据详情查看页面');
+
 -- 6. 创建审核状态字典类型
 INSERT INTO `sys_dict_type` (`dict_name`, `dict_type`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 VALUES ('业务审核状态', 'lc_audit_status', '0', 'admin', NOW(), '', NULL, '低代码通用审核状态');

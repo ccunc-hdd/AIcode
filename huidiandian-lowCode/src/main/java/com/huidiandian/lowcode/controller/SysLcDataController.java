@@ -16,11 +16,14 @@ import java.util.List;
 import java.util.Map;
 
 import com.huidiandian.lowcode.service.ISysLcModelRoleService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 低代码动态数据表通用 API 控制器
  * AMIS 数据源调用该控制器进行动态 CRUD
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/lowCode/data")
 public class SysLcDataController {

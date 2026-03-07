@@ -19,12 +19,15 @@ import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.system.domain.SysNotice;
 import com.huidiandian.system.service.ISysNoticeService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 公告 信息操作处理
  * 
  * @author huidiandian
  */
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/notice")
 public class SysNoticeController extends BaseController

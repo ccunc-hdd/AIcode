@@ -18,6 +18,8 @@ import com.huidiandian.common.utils.StringUtils;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * swagger 用户测试方法
@@ -25,6 +27,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * @author huidiandian
  */
 @Tag(name = "用户信息管理")
+@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/test/user")
 public class TestController extends BaseController

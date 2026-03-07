@@ -63,6 +63,14 @@ public interface SysLcModelColumnMapper {
         int updateSysLcModelColumn(SysLcModelColumn sysLcModelColumn);
 
         /**
+         * 获取指定模型表下的最大排序值
+         * 
+         * @param tableId 模型表ID
+         * @return 最大排序值
+         */
+        int selectMaxSortOrder(Long tableId);
+
+        /**
          * 删除模型列信息
          * 
          * @param id 模型列主键
@@ -81,11 +89,4 @@ public interface SysLcModelColumnMapper {
         void addPhysicalColumn(@Param("tableName") String tableName, @Param("columnName") String columnName,
                         @Param("columnType") String columnType, @Param("columnComment") String columnComment);
 
-        /**
-         * 在数据库中物理删除一列
-         *
-         * @param tableName  表名
-         * @param columnName 列名
-         */
-        void dropPhysicalColumn(@Param("tableName") String tableName, @Param("columnName") String columnName);
 }
