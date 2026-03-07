@@ -6,40 +6,45 @@
         <el-tab-pane label="基础设置" name="1"></el-tab-pane>
         <el-tab-pane label="监听器" name="2"></el-tab-pane>
       </el-tabs>
-      <el-form ref="definitionRef" class="dialogForm" :model="form" :rules="rules" label-width="150px" :disabled="disabled">
+      <el-form ref="formRef" :model="form" class="dialogForm" :rules="rules" label-width="150px" :disabled="disabled">
         <div v-show="tabsValue === '1'">
           <el-form-item label="流程编码" prop="flowCode">
-            <el-input v-model="form.flowCode" placeholder="请输入流程编码" maxlength="40" show-word-limit/>
+            <el-input v-model="form.flowCode" placeholder="请输入流程编码" maxlength="40" show-word-limit />
           </el-form-item>
           <el-form-item label="流程名称" prop="flowName">
-            <el-input v-model="form.flowName" placeholder="请输入流程名称" maxlength="100" show-word-limit/>
+            <el-input v-model="form.flowName" placeholder="请输入流程名称" maxlength="100" show-word-limit />
+          </el-form-item>
+          <el-form-item label="设计器模型" prop="modelValue">
+            <el-radio-group v-model="form.modelValue" :disabled="!!form.id">
+              <el-radio label="CLASSICS">经典模型</el-radio>
+              <el-radio label="MIMIC">仿钉钉模型
+                <span style="color: #ff4949; margin-left: 50px;">保存后不支持修改！</span>
+              </el-radio>
+            </el-radio-group>
           </el-form-item>
           <el-form-item label="流程类别" prop="category">
-            <el-input v-model="form.category" placeholder="请输入流程类别" maxlength="20" show-word-limit/>
+            <el-input v-model="form.category" placeholder="请输入流程类别" maxlength="20" show-word-limit />
           </el-form-item>
           <el-form-item label="是否发布" prop="isPublish" v-if="disabled">
             <el-select v-model="form.isPublish" placeholder="请选择是否开启流程">
-              <el-option
-                v-for="dict in is_publish"
-                :key="dict.value"
-                :label="dict.label"
-                :value="parseInt(dict.value)"
-              ></el-option>
+              <el-option v-for="dict in is_publish" :key="dict.value" :label="dict.label"
+                :value="parseInt(dict.value)"></el-option>
             </el-select>
           </el-form-item>
           <el-form-item label="审批表单是否自定义" prop="formCustom">
-            <el-select v-model="form.formCustom">
+            <el-select v-model="form.formCustom" clearable>
               <el-option label="表单路径" value="N"></el-option>
               <!--TODO form 开发中-->
-              <!-- <el-option label="流程表单" value="Y"></el-option> -->
+              <!--              <el-option label="动态表单" value="Y"></el-option>-->
             </el-select>
           </el-form-item>
           <el-form-item label="审批表单路径" prop="formPath" v-if="form.formCustom === 'N'">
-            <el-input v-model="form.formPath" placeholder="请输入审批表单路径" maxlength="100" show-word-limit/>
+            <el-input v-model="form.formPath" placeholder="请输入审批表单路径" maxlength="100" show-word-limit />
           </el-form-item>
           <el-form-item label="审批流程表单" v-else-if="form.formCustom === 'Y'">
             <el-select v-model="form.formPath">
-              <el-option v-for="item in definitionList" :key="item.id" :label="`${item.formName} - v${item.version}`" :value="item.id"></el-option>
+              <el-option v-for="item in definitionList" :key="item.id" :label="`${item.formName} - v${item.version}`"
+                :value="item.id"></el-option>
             </el-select>
           </el-form-item>
         </div>
@@ -67,7 +72,7 @@
               </el-table-column>
               <el-table-column label="操作" width="65" v-if="!disabled">
                 <template #default="scope">
-                  <el-button size="small" type="danger" :icon="Delete" @click="handleDeleteRow(scope.$index)"/>
+                  <el-button link type="primary" size="small" icon="Delete" @click="handleDeleteRow(scope.$index)" />
                 </template>
               </el-table-column>
             </el-table>
@@ -87,64 +92,71 @@
 </template>
 
 <script setup name="Dialog">
-// import { publishedList } from "@/api/form/definition";
-import { getDefinition, addDefinition, updateDefinition } from "@/api/flow/definition";
-import { Delete } from "@element-plus/icons-vue";
+import { getDefinition, addDefinition, updateDefinition, publishedList } from "@/api/flow/definition";
+import { ref, reactive, getCurrentInstance } from 'vue'
 
 const { proxy } = getCurrentInstance();
-const { is_publish } = proxy.useDict('is_publish');
+const { sys_yes_no, is_publish } = proxy.useDict('sys_yes_no', 'is_publish');
 
-const open = ref(false);
-const tabsValue = ref("1");
+const emit = defineEmits(['refresh']);
+
 const disabled = ref(false);
 const title = ref("");
-const definitionList = ref([]); // 流程表单列表
+const open = ref(false);
+const tabsValue = ref("1");
+const form = reactive({
+  id: null,
+  flowCode: null,
+  flowName: null,
+  modelValue: '',
+  version: null,
+  isPublish: null,
+  formCustom: null,
+  formPath: null,
+  createTime: null,
+  updateTime: null,
+  delFlag: null,
+  listenerRows: []
+});
+const definitionList = ref([]);
+const formRef = ref(null);
 
-const data = reactive({
-  // 表单参数
-  form: {
-    listenerRows: [] // 新增的表格数据
-  },
-  // 表单校验
-  rules: {
-    flowCode: [
-      { required: true, message: "流程编码不能为空", trigger: "blur" }
-    ],
-    flowName: [
-      { required: true, message: "流程名称不能为空", trigger: "blur" }
-    ],
-    isPublish: [
-      { required: true, message: "是否开启流程不能为空", trigger: "change" }
-    ],
-    formCustom: [
-      { required: true, message: "请选择审批表单是否自定义", trigger: "change" }
-    ],
-    listenerType: [{ required: true, message: '监听器不能为空', trigger: ['change', 'blur'] }],
-    listenerPath: [{ required: true, message: '监听器不能为空', trigger: ['change', 'blur'] }]
-  }
+const rules = reactive({
+  flowCode: [
+    { required: true, message: "流程编码不能为空", trigger: "blur" }
+  ],
+  flowName: [
+    { required: true, message: "流程名称不能为空", trigger: "blur" }
+  ],
+  isPublish: [
+    { required: true, message: "是否开启流程不能为空", trigger: "change" }
+  ],
+  formCustom: [
+    { required: true, message: "请选择审批表单是否自定义", trigger: "change" }
+  ],
+  listenerType: [{ required: true, message: '监听器不能为空', trigger: ['change', 'blur'] }],
+  listenerPath: [{ required: true, message: '监听器不能为空', trigger: ['change', 'blur'] }]
 });
 
-const emit = defineEmits(["refresh"]);
-const { form, rules } = toRefs(data);
-
 /** 打开流程定义弹框 */
-async function show(id, _disabled) {
+async function show(id, isDisabled) {
   reset();
-  disabled.value = _disabled;
+  disabled.value = isDisabled
   // TODO form 开发中
   // getDefinitionList();
+
   if (id) {
     await getDefinition(id).then(response => {
-      form.value = response.data;
-      if (form.value.listenerType) {
-        const listenerTypes = form.value.listenerType.split(",");
-        const listenerPaths = form.value.listenerPath.split("@@");
-        form.value.listenerRows = listenerTypes.map((type, index) => ({
+      Object.assign(form, response.data);
+      if (form.listenerType) {
+        const listenerTypes = form.listenerType.split(",");
+        const listenerPaths = form.listenerPath.split("@@");
+        form.listenerRows = listenerTypes.map((type, index) => ({
           listenerType: type,
           listenerPath: listenerPaths[index]
         }));
       } else {
-        form.value.listenerRows = [];
+        form.listenerRows = [];
       }
     });
   }
@@ -157,49 +169,55 @@ async function show(id, _disabled) {
     title.value = "新增"
   }
 }
+
 /** 查询表单定义列表 */
-// function getDefinitionList() {
-//   publishedList().then(response => {
-//     definitionList.value = response.data;
-//   });
-// };
+function getDefinitionList() {
+  publishedList().then(response => {
+    definitionList.value = response.data;
+  });
+}
+
 // 取消按钮
 function cancel() {
   open.value = false;
   reset();
 }
+
 // 表单重置
 function reset() {
-  form.value = {
-    id: null,
-    flowCode: null,
-    flowName: null,
-    version: null,
-    isPublish: null,
-    formCustom: null,
-    formPath: null,
-    createTime: null,
-    updateTime: null,
-    delFlag: null,
-    listenerRows: [] // 初始化表格数据
-  };
-  proxy.resetForm("definitionRef");
+  form.id = null;
+  form.flowCode = null;
+  form.flowName = null;
+  form.modelValue = '';
+  form.version = null;
+  form.isPublish = null;
+  form.formCustom = null;
+  form.formPath = null;
+  form.createTime = null;
+  form.updateTime = null;
+  form.delFlag = null;
+  form.listenerRows = [];
+
+  if (proxy.$refs.formRef) {
+    proxy.resetForm("formRef");
+  }
   tabsValue.value = "1";
 }
+
 /** 提交按钮 */
 function submitForm() {
-  proxy.$refs["definitionRef"].validate((valid, err) => {
+  formRef.value.validate((valid, err) => {
     if (valid) {
-      form.value.listenerType = form.value.listenerRows.map(row => row.listenerType).join(",")
-      form.value.listenerPath = form.value.listenerRows.map(row => row.listenerPath).join("@@")
-      if (form.value.id != null) {
-        updateDefinition(form.value).then(response => {
+      form.listenerType = form.listenerRows.map(row => row.listenerType).join(",")
+      form.listenerPath = form.listenerRows.map(row => row.listenerPath).join("@@")
+      if (form.id != null) {
+        updateDefinition(form).then(response => {
           proxy.$modal.msgSuccess("修改成功");
           open.value = false;
           emit('refresh');
         });
       } else {
-        addDefinition(form.value).then(response => {
+        addDefinition(form).then(response => {
           proxy.$modal.msgSuccess("新增成功");
           open.value = false;
           emit('refresh');
@@ -214,47 +232,53 @@ function submitForm() {
     }
   });
 }
+
 // 增加行
 function handleAddRow() {
-  form.value.listenerRows.push({ listenerType: '', listenerPath: '' });
-  proxy.$refs.form.clearValidate("listenerRows");
-};
+  form.listenerRows.push({ listenerType: '', listenerPath: '' });
+  formRef.value.clearValidate("listenerRows");
+}
+
 // 删除行
 function handleDeleteRow(index) {
-  form.value.listenerRows.splice(index, 1);
-};
-
+  form.listenerRows.splice(index, 1);
+}
 
 defineExpose({
-  show,
+  show
 });
 </script>
 
 <style scoped lang="scss">
-::v-deep.Tabs {
+:deep(.Tabs) {
   margin-top: -20px;
   box-shadow: none;
   border-bottom: 0;
+
   .el-tabs__content {
     display: none;
   }
+
   .el-tabs__item.is-active {
     margin-left: 0;
     border-top: 1px solid var(--el-border-color);
     margin-top: 0;
   }
 }
+
 .dialogForm {
   border: 1px solid #e4e7ed;
   border-top: 0;
   padding: 15px;
 }
-::v-deep.listenerItem {
+
+:deep(.listenerItem) {
   .el-form-item__label {
     float: none;
     display: inline-block;
     text-align: left;
   }
+
   .el-form-item__content {
     margin-left: 0 !important;
   }

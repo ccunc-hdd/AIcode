@@ -1,43 +1,55 @@
 <template>
-  <div class="container" ref="container">
-    <iframe ref="iframe" :src="iframeUrl" frameborder="0" width="100%" height="100%"></iframe>
+  <div :style="'height:' + height">
+    <iframe id="warmChart" :src="url" style="width: 100%; height: 100%" />
   </div>
 </template>
 
 <script setup name="WarmFlow">
-import { getToken } from "../../../utils/auth.js";
+import { getToken } from "@/utils/auth";
+import { ref, onMounted, onBeforeUnmount, getCurrentInstance } from 'vue'
+import { useRoute } from 'vue-router'
 
 const { proxy } = getCurrentInstance();
-import { onMounted, onUnmounted } from 'vue';
+const route = useRoute();
 
-const iframeUrl = ref(import.meta.env.VITE_APP_BASE_API + `/warm-flow-ui/index.html?id=${proxy.$route.params.id}&disabled=${proxy.$route.query.disabled}&Authorization=Bearer ` + getToken());
+const height = ref(document.documentElement.clientHeight - 94.5 + "px;");
+const url = ref("");
 
-onMounted(() => {
-  window.addEventListener("message", handleMessage);
-});
-
-onUnmounted(() => {
-  window.removeEventListener("message", handleMessage);
-});
-
-const handleMessage = (event) => {
+function handleMessage(event) {
+  console.log(event.data.method, event);
   switch (event.data.method) {
     case "close":
       close();
       break;
   }
-};
+}
 
-/** 关闭按钮 */
 function close() {
-  const obj = { path: "/flow/definition" };
+  // 路由参数传递时间戳 来触发页面刷新
+  const obj = { path: "/flow/definition", query: { t: Date.now(), pageNum: route.query.pageNum } };
   proxy.$tab.closeOpenPage(obj);
 }
-</script>
 
-<style scoped>
-.container {
-  width: 100%;
-  height: calc(100vh - 84px);
+function handleTheme(theme) {
+  // 获取目标窗口对象
+  const targetWindow = document.getElementById('warmChart').contentWindow;
+  targetWindow.postMessage({ type: theme }, "*");
 }
-</style>
+
+onMounted(() => {
+  // 流程定义id
+  const id = route.params.id
+  // 是否只显示设计器, true:只显示设计器 false:显示基础信息和设计器
+  const onlyDesignShow = route.query.onlyDesignShow
+  // 是否可编辑 , true:不可标记 false:可标记 (本身warm-flow工作流内部会通过发布状态自行判断是否可以编辑，但是如果是需要查看的场景可以单独可控制)
+  const disabled = route.query.disabled
+  const baseUrl = `${import.meta.env.VITE_APP_BASE_API}/warm-flow-ui/index.html?id=${id}&onlyDesignShow=${onlyDesignShow}&disabled=${disabled}`;
+  url.value = baseUrl + `&Authorization=Bearer ` + getToken();
+  // this.url = baseUrl + `&showGrid=true&Authorization=Bearer ` + getToken();
+  window.addEventListener("message", handleMessage);
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener("message", handleMessage);
+})
+</script>

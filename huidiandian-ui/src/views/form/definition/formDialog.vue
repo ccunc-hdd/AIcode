@@ -1,9 +1,9 @@
 <template>
-  <div class="formDialog">
+  <div class="app-container">
     <!-- 添加或修改OA 自定义流程表单对话框 -->
     <el-dialog :title="formName" v-model="showFormDialog" width="500px" v-if="showFormDialog" append-to-body
       @close="cancel">
-      <iframe ref="FormCreate" :src="url"
+      <iframe ref="FormCreateRef" :src="url"
         :style="`width: 100%; max-height: 60vh; height: ${offsetHeight}px; border: none;`" />
     </el-dialog>
   </div>
@@ -11,7 +11,8 @@
 
 <script setup name="formDialog">
 import { getToken } from "@/utils/auth";
-import { onMounted, onUnmounted } from "vue";
+import { ref, onMounted, onBeforeUnmount, getCurrentInstance, watch } from 'vue'
+
 const props = defineProps({
   // 来源：0待办-办理 1已办-流程历史记录 2已发布的表单设计
   type: {
@@ -19,7 +20,7 @@ const props = defineProps({
     default: "0"
   },
   /* 业务id */
-  modelValue: {
+  value: {
     type: String,
     default: "",
   },
@@ -48,20 +49,21 @@ const props = defineProps({
     type: String,
     default: ""
   }
-});
-const url = ref("");
-const offsetHeight = ref(null); // iframe高度
-const showFormDialog = ref(true);
-const emit = defineEmits(["refresh"]);
+})
+
+const emit = defineEmits(['update:visible', 'refresh']);
+
 const { proxy } = getCurrentInstance();
-onMounted(() => {
-  url.value = import.meta.env.VITE_APP_BASE_API + `/warm-flow-ui/index.html?type=formCreate&Authorization=Bearer ` + getToken();
-  // url.value = `http://localhost:81/warm-flow-ui/index.html?type=formCreate&Authorization=Bearer ` + getToken();
-  window.addEventListener("message", handleMessage);
-});
-onUnmounted(() => {
-  window.removeEventListener("message", handleMessage);
-});
+
+const url = ref("");
+const offsetHeight = ref(null);
+const showFormDialog = ref(true);
+const FormCreateRef = ref(null);
+
+watch(() => props.visible, (val) => {
+  showFormDialog.value = val;
+}, { immediate: true });
+
 function handleMessage(event) {
   switch (event.data.method) {
     case "formInit":
@@ -71,7 +73,9 @@ function handleMessage(event) {
         taskId: props.taskId,
         disabled: props.disabled
       };
-      proxy.$refs.FormCreate.contentWindow.postMessage({ method: "formInit", data }, '*');
+      if (FormCreateRef.value) {
+        FormCreateRef.value.contentWindow.postMessage({ method: "formInit", data }, '*');
+      }
       break;
     case "getOffsetHeight":
       // 获取子页面内容高度
@@ -82,12 +86,24 @@ function handleMessage(event) {
       cancel();
       break;
   }
-};
+}
+
 // 取消按钮
 function cancel() {
   showFormDialog.value = false;
   emit("update:visible", false);
-  proxy.$refs.FormCreate.contentWindow.postMessage({ method: "reset" }, '*');
+  if (FormCreateRef.value) {
+    FormCreateRef.value.contentWindow.postMessage({ method: "reset" }, '*');
+  }
   emit('refresh');
-};
+}
+
+onMounted(() => {
+  url.value = `${import.meta.env.VITE_APP_BASE_API}/warm-flow-ui/index.html?type=formCreate&Authorization=Bearer ` + getToken();
+  window.addEventListener("message", handleMessage);
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener("message", handleMessage);
+})
 </script>

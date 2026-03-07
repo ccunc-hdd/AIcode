@@ -2,15 +2,15 @@
   <div class="app-container">
     <!-- 添加或修改表单定义对话框 -->
     <el-dialog :title="title" v-model="open" width="400px" v-if="open" append-to-body>
-      <el-form ref="definitionRef" :model="form" :rules="rules" label-width="77.45px" :disabled="disabled">
+      <el-form ref="formRef" :model="form" :rules="rules" label-width="80px" :disabled="disabled">
         <el-form-item label="表单编码" prop="formCode">
-          <el-input v-model="form.formCode" placeholder="请输入表单编码" maxlength="40" show-word-limit/>
+          <el-input v-model="form.formCode" placeholder="请输入表单编码" maxlength="40" show-word-limit />
         </el-form-item>
         <el-form-item label="表单名称" prop="formName">
-          <el-input v-model="form.formName" placeholder="请输入表单名称" maxlength="100" show-word-limit/>
+          <el-input v-model="form.formName" placeholder="请输入表单名称" maxlength="100" show-word-limit />
         </el-form-item>
         <el-form-item label="表单版本" prop="version">
-          <el-input v-model="form.version" placeholder="请输入表单版本" maxlength="20" show-word-limit/>
+          <el-input v-model="form.version" placeholder="请输入表单版本" maxlength="20" show-word-limit />
         </el-form-item>
         <el-form-item label="表单类型" prop="formType">
           <el-select v-model="form.formType" placeholder="请选择表单类型">
@@ -19,7 +19,7 @@
           </el-select>
         </el-form-item>
         <el-form-item label="表单路径" v-if="form.formType === 1" prop="formPath">
-          <el-input v-model="form.formPath" placeholder="请输入表单路径" maxlength="100" show-word-limit/>
+          <el-input v-model="form.formPath" placeholder="请输入表单路径" maxlength="100" show-word-limit />
         </el-form-item>
       </el-form>
       <template #footer>
@@ -34,33 +34,41 @@
 </template>
 
 <script setup name="Dialog">
-import { getDefinition, addDefinition, updateDefinition } from "@/api/flow/definition";
+import { getDefinition, addDefinition, updateDefinition } from "@/api/form/definition";
+import { ref, reactive, getCurrentInstance } from 'vue'
+
 const { proxy } = getCurrentInstance();
-const open = ref(false); // 是否显示弹出层
-const disabled = ref(false); // 是否禁用表单
-const title = ref(""); // 弹出层标题
-const data = reactive({
-  // 表单参数
-  form: {},
-  // 表单校验
-  rules: {
-    formCode: [{ required: true, message: "表单编码不能为空", trigger: "blur" }],
-    formName: [{ required: true, message: "表单名称不能为空", trigger: "blur" }],
-    version: [{ required: true, message: "表单版本不能为空", trigger: "blur" }],
-    formType: [{ required: true, message: "表单类型不能为空", trigger: "blur" }],
-    formPath: [{ required: true, message: "表单路径不能为空", trigger: "blur" }]
-  }
+const emit = defineEmits(['refresh']);
+
+const disabled = ref(false);
+const title = ref("");
+const open = ref(false);
+const formRef = ref(null);
+
+const form = reactive({
+  id: null,
+  formCode: null,
+  formName: null,
+  version: null,
+  formType: null,
+  formPath: null
 });
-const emit = defineEmits(["refresh"]);
-const { form, rules } = toRefs(data);
+
+const rules = reactive({
+  formCode: [{ required: true, message: "表单编码不能为空", trigger: "blur" }],
+  formName: [{ required: true, message: "表单名称不能为空", trigger: "blur" }],
+  version: [{ required: true, message: "表单版本不能为空", trigger: "blur" }],
+  formType: [{ required: true, message: "表单类型不能为空", trigger: "blur" }],
+  formPath: [{ required: true, message: "表单路径不能为空", trigger: "blur" }]
+});
 
 /** 打开表单定义弹框 */
-async function show(id, _disabled) {
+async function show(id, isDisabled) {
   reset();
-  disabled.value = _disabled
+  disabled.value = isDisabled
   if (id) {
     await getDefinition(id).then(response => {
-      form.value = response.data;
+      Object.assign(form, response.data);
     });
   }
   open.value = true
@@ -72,37 +80,42 @@ async function show(id, _disabled) {
     title.value = "新增"
   }
 }
+
 // 取消按钮
 function cancel() {
   open.value = false;
   reset();
 }
+
 // 表单重置
 function reset() {
-  form.value = {
-    id: null,
-    formCode: null,
-    formName: null,
-    version: null,
-    formType: null,
-    formPath: null
-  };
-  proxy.resetForm("definitionRef");
+  form.id = null;
+  form.formCode = null;
+  form.formName = null;
+  form.version = null;
+  form.formType = null;
+  form.formPath = null;
+
+  if (proxy.$refs.formRef) {
+    proxy.resetForm("formRef");
+  }
 }
+
 /** 提交按钮 */
 function submitForm() {
-  proxy.$refs["definitionRef"].validate(valid => {
+  formRef.value.validate(valid => {
     if (valid) {
-      if (form.value.formType === 0) form.value.formPath = "";
-      if (form.value.id != null) {
-        updateDefinition(form.value).then(response => {
+      if (form.formType === 0) form.formPath = "";
+      if (form.id != null) {
+        updateDefinition(form).then(response => {
           proxy.$modal.msgSuccess("修改成功");
           open.value = false;
           emit('refresh');
         });
       } else {
-        delete form.value.id;
-        addDefinition(form.value).then(response => {
+        const data = { ...form };
+        delete data.id;
+        addDefinition(data).then(response => {
           proxy.$modal.msgSuccess("新增成功");
           open.value = false;
           emit('refresh');
@@ -111,6 +124,7 @@ function submitForm() {
     }
   });
 }
+
 defineExpose({
   show
 });

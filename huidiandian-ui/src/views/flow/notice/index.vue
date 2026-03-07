@@ -1,8 +1,8 @@
 <template>
   <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" size="small" :inline="true" v-show="showSearch" label-width="100px">
+    <el-form :model="queryParams" ref="queryFormRef" size="mini" :inline="true" v-show="showSearch" label-width="100px">
       <el-form-item label="任务名称" prop="nodeName">
-        <el-input v-model="queryParams.nodeName" placeholder="请输入任务名称" clearable @keyup.enter.native="handleQuery" />
+        <el-input v-model="queryParams.nodeName" placeholder="请输入任务名称" clearable @keyup.enter="handleQuery" />
       </el-form-item>
       <el-form-item label="流程状态" prop="flowStatus">
         <el-select v-model="queryParams.nodeType" placeholder="请选择流程状态" clearable>
@@ -10,130 +10,131 @@
         </el-select>
       </el-form-item>
       <el-form-item label="抄送人" prop="flowName">
-        <el-input v-model="queryParams.flowName" placeholder="请输入任抄送人" @keyup.enter.native="handleQuery" />
+        <el-input v-model="queryParams.flowName" placeholder="请输入任抄送人" @keyup.enter="handleQuery" />
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" icon="Search" size="mini" @click="handleQuery">搜索</el-button>
+        <el-button icon="Refresh" size="mini" @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
     <el-table v-loading="loading" :data="instanceList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="left" fixed />
-      <el-table-column label="流程名称" align="left" prop="flowName" :show-overflow-tooltip="true" />
-      <el-table-column label="任务名称" align="left" prop="nodeName" :show-overflow-tooltip="true" />
-      <el-table-column label="抄送人" align="left" prop="approver" :show-overflow-tooltip="true" />
-      <el-table-column label="流程状态" align="left" prop="flowStatus" :show-overflow-tooltip="true">
+      <el-table-column type="selection" width="55" align="center" fixed />
+      <el-table-column label="序号" width="55" align="center" key="id" prop="id">
+        <template #default="scope">
+          {{ scope.$index + 1 }}
+        </template>
+      </el-table-column>
+      <el-table-column label="流程实例id" width="100" align="center" prop="id" :show-overflow-tooltip="true" />
+      <el-table-column label="流程名称" align="center" prop="flowName" :show-overflow-tooltip="true" />
+      <el-table-column label="任务名称" align="center" prop="nodeName" :show-overflow-tooltip="true" />
+      <el-table-column label="抄送人" align="center" prop="approver" :show-overflow-tooltip="true" />
+      <el-table-column label="流程状态" align="center" prop="flowStatus" :show-overflow-tooltip="true">
         <template #default="scope">
           <dict-tag :options="flow_status" :value="scope.row.flowStatus" />
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" align="left" prop="createTime" width="160" :show-overflow-tooltip="true">
+      <el-table-column label="创建时间" align="center" prop="createTime" width="160" :show-overflow-tooltip="true">
         <template #default="scope">
-          <span>{{ parseTime(scope.row.createTime) }}</span>
+          <span>{{ proxy.parseTime(scope.row.createTime) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="left" width="240" fixed="right" class-name="small-padding fixed-width">
+      <el-table-column label="操作" align="center" width="240" fixed="right" class-name="small-padding fixed-width">
         <template #default="scope">
-          <el-button size="small" type="text" @click="toFlowImage(scope.row.id)">流程图</el-button>
+          <el-button link type="primary" size="small" @click="toFlowImage(scope.row.id)">流程图</el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <pagination v-show="total > 0" :total="total" :page.sync="queryParams.pageNum" :limit.sync="queryParams.pageSize"
-      @pagination="getList" />
+    <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum"
+      v-model:limit="queryParams.pageSize" @pagination="getList" />
 
-    <component v-bind:is="approve" v-model="businessId" :taskId="taskId" @refresh="getList"></component>
-    <el-dialog title="流程图" v-model="flowChart" width="80%">
-      <img :src="imgUrl" width="1000" style="margin:0 auto" />
+    <component :is="approve" v-model="businessId" :taskId="taskId" @refresh="getList"></component>
+
+    <el-dialog title="流程图" width="70%" v-model="flowChart" append-to-body>
+      <WarmChart :insId="insId"></WarmChart>
     </el-dialog>
   </div>
 </template>
 
 <script setup name="Notice">
 import * as api from "@/api/flow/execute";
-import { flowImage } from "@/api/flow/definition";
+import WarmChart from "@/views/flow/definition/warm_chart.vue";
+import { ref, reactive, shallowRef, defineAsyncComponent, getCurrentInstance, onMounted } from 'vue'
 
 const { proxy } = getCurrentInstance();
 const { flow_status } = proxy.useDict('flow_status');
+
 const loading = ref(true);
-const imgUrl = ref("");
+const insId = ref(null);
 const flowChart = ref(false);
 const ids = ref([]);
-const single = ref(true); // 非单个禁用
-const multiple = ref(true); // 非多个禁用
-const showSearch = ref(true); // 显示搜索条件
+const single = ref(true);
+const multiple = ref(true);
+const showSearch = ref(true);
 const total = ref(0);
-const instanceList = ref([]); // 流程实例表格数据
-// 业务审批页面
-const approve = ref(null);
+const instanceList = ref([]);
+const approve = shallowRef(null);
 const taskId = ref("");
 const businessId = ref("");
+const queryFormRef = ref(null);
 
-const data = reactive({
-  // 查询参数
-  queryParams: {
-    pageNum: 1,
-    pageSize: 10,
-    nodeName: null,
-    flowStatus: null,
-    approver: null,
-    flowName: null,
-    createTime: null,
-  },
+const queryParams = reactive({
+  pageNum: 1,
+  pageSize: 10,
+  nodeName: null,
+  flowStatus: null,
+  nodeType: null,
+  approver: null,
+  flowName: null,
+  createTime: null,
 });
-const { queryParams, form, rules } = toRefs(data);
+
+const modules = import.meta.glob('../../../**/*.vue')
 
 /** 查询流程实例列表 */
 function getList() {
   loading.value = true;
-  api.copyPage(queryParams.value).then(response => {
+  api.copyPage(queryParams).then(response => {
     instanceList.value = response.rows;
     total.value = response.total;
     loading.value = false;
   });
 }
-/** 搜索按钮操作 */
+
 function handleQuery() {
-  queryParams.value.pageNum = 1;
+  queryParams.pageNum = 1;
   getList();
 }
-/** 重置按钮操作 */
+
 function resetQuery() {
-  proxy.resetForm("queryForm");
+  proxy.resetForm("queryFormRef");
   handleQuery();
 }
-// 多选框选中数据
+
 function handleSelectionChange(selection) {
   ids.value = selection.map(item => item.id)
   single.value = selection.length !== 1
   multiple.value = !selection.length
 }
+
 /** 办理按钮操作 */
 function handle(row) {
   taskId.value = row.id
   businessId.value = row.businessId
-  if (row.formCustom === 'N' && row.formPath) {
-    // 动态导入组件
-    const ViewModules = import.meta.glob('/src/views/**/*.vue');
-    let path = `/src/views/${row.formPath}`;
-    if (!path.endsWith('.vue')) {
-      path += '.vue';
-    }
-
-    if (ViewModules[path]) {
-      ViewModules[path]().then(mod => {
-        approve.value = mod.default;
-      });
+  if (row.formCustom == 'N' && row.formPath) {
+    const path = `../../../${row.formPath}`
+    if (modules[path]) {
+      approve.value = defineAsyncComponent(modules[path])
     }
   }
 }
+
 function toFlowImage(instanceId) {
-  flowImage(instanceId).then(response => {
-    flowChart.value = true
-    console.log(response.data)
-    imgUrl.value = "data:image/gif;base64," + response.data;
-  });
+  insId.value = instanceId;
+  flowChart.value = true
 }
 
-getList();
+onMounted(() => {
+  getList();
+})
 </script>

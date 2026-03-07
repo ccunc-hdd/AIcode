@@ -92,22 +92,6 @@ export function copyDef(id) {
   })
 }
 
-// 查看流程图
-export function chartDef(definitionId) {
-  return request({
-    url: '/flow/definition/chartDef/' + definitionId,
-    method: 'get'
-  })
-}
-
-// 查看流程图
-export function flowImage(instanceId) {
-  return request({
-    url: '/flow/definition/flowChart/' + instanceId,
-    method: 'get'
-  })
-}
-
 // 激活流程
 export function active(definitionId) {
   return request({

@@ -1,69 +1,76 @@
 <template>
   <div class="app-container">
-    <el-form :model="queryParams" ref="queryForm" :inline="true" v-show="showSearch" label-width="100px">
-      <el-form-item label="表单编码" prop="flowCode">
-        <el-input v-model="queryParams.flowCode" placeholder="请输入表单编码" clearable @keyup.enter.native="handleQuery" />
+    <el-form :model="queryParams" ref="queryFormRef" size="mini" :inline="true" v-show="showSearch" label-width="100px">
+      <el-form-item label="表单编码" prop="formCode">
+        <el-input v-model="queryParams.formCode" placeholder="请输入表单编码" clearable @keyup.enter="handleQuery" />
       </el-form-item>
-      <el-form-item label="表单名称" prop="flowName">
-        <el-input v-model="queryParams.flowName" placeholder="请输入表单名称" clearable @keyup.enter.native="handleQuery" />
+      <el-form-item label="表单名称" prop="formName">
+        <el-input v-model="queryParams.formName" placeholder="请输入表单名称" clearable @keyup.enter="handleQuery" />
       </el-form-item>
       <el-form-item label="表单版本" prop="version">
-        <el-input v-model="queryParams.version" placeholder="请输入表单版本" clearable @keyup.enter.native="handleQuery" />
+        <el-input v-model="queryParams.version" placeholder="请输入表单版本" clearable @keyup.enter="handleQuery" />
       </el-form-item>
       <el-form-item>
-        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
-        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+        <el-button type="primary" icon="Search" size="mini" @click="handleQuery">搜索</el-button>
+        <el-button icon="Refresh" size="mini" @click="resetQuery">重置</el-button>
       </el-form-item>
     </el-form>
 
     <el-row :gutter="10" class="mb8">
       <el-col :span="1.5">
-        <el-button type="primary" plain icon="Plus" @click="handleAdd"
+        <el-button type="primary" plain icon="Plus" size="mini" @click="handleAdd"
           v-hasPermi="['form:definition:add']">新增</el-button>
       </el-col>
       <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
     </el-row>
 
-    <el-table v-loading="loading" :data="definitionList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="left" fixed />
-      <el-table-column label="表单编码" align="left" prop="formCode" />
-      <el-table-column label="表单名称" align="left" prop="formName" />
-      <el-table-column label="表单版本" align="left" prop="version">
+    <el-table v-loading="loading" :data="definitionList" @selection-change="handleSelectionChange"
+      @sort-change="handleSortChange">
+      <el-table-column type="selection" width="55" align="center" fixed />
+      <el-table-column label="序号" width="50" align="center" key="id" prop="id">
+        <template #default="scope">
+          {{ scope.$index + 1 }}
+        </template>
+      </el-table-column>
+      <el-table-column label="表单编码" align="center" prop="formCode" sortable="custom" :show-overflow-tooltip="true" />
+      <el-table-column label="表单名称" align="center" prop="formName" sortable="custom" :show-overflow-tooltip="true" />
+      <el-table-column label="表单版本" align="center" prop="version" sortable="custom" :show-overflow-tooltip="true">
         <template #default="scope">
           <el-tag>{{ scope.row.version }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="是否发布" align="left" prop="isPublish">
+      <el-table-column label="是否发布" align="center" prop="isPublish" sortable="custom" :show-overflow-tooltip="true">
         <template #default="scope">
           <dict-tag :options="is_publish" :value="scope.row.isPublish" />
         </template>
       </el-table-column>
-      <el-table-column label="创建时间" align="left" prop="createTime">
+      <el-table-column label="创建时间" align="center" prop="createTime" sortable="custom"
+        :sort-orders="['descending', 'ascending']" :show-overflow-tooltip="true">
         <template #default="scope">
-          <span>{{ parseTime(scope.row.createTime) }}</span>
+          <span>{{ proxy.parseTime(scope.row.createTime) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="left" width="230" fixed="right" class-name="small-padding fixed-width">
+      <el-table-column label="操作" align="center" fixed="right" width="230" class-name="small-padding fixed-width">
         <template #default="scope">
-          <el-button v-if="scope.row.formType === 0" size="small" type="text" @click="handleDesign(scope.row)"
+          <el-button v-if="scope.row.formType === 0" link type="primary" size="small" @click="handleDesign(scope.row)"
             v-hasPermi="['form:design:queryDesign']">表单设计</el-button>
-          <el-button size="small" type="text" v-if="scope.row.isPublish === 0" @click="handlePublish(scope.row.id)"
-            v-hasPermi="['form:definition:publish']">发布</el-button>
-          <el-button size="small" type="text" v-if="scope.row.isPublish === 1" @click="handleUpPublish(scope.row.id)"
-            v-hasPermi="['form:definition:upPublish']">取消发布</el-button>
-          <el-button size="small" type="text" @click="handleCopyDef(scope.row.id)"
+          <el-button link type="primary" size="small" v-if="scope.row.isPublish === 0"
+            @click="handlePublish(scope.row.id)" v-hasPermi="['form:definition:publish']">发布</el-button>
+          <el-button link type="primary" size="small" v-if="scope.row.isPublish === 1"
+            @click="handleUpPublish(scope.row.id)" v-hasPermi="['form:definition:upPublish']">取消发布</el-button>
+          <el-button link type="primary" size="small" @click="handleCopyDef(scope.row.id)"
             v-hasPermi="['form:definition:upPublish']">复制表单</el-button>
-          <el-button size="small" type="text" v-if="scope.row.isPublish === 0" @click="handleUpdate(scope.row.id)"
-            v-hasPermi="['form:definition:edit']">修改</el-button>
-          <el-button size="small" type="text" v-if="scope.row.isPublish === 0" @click="handleDelete(scope.row)"
+          <el-button link type="primary" size="small" v-if="scope.row.isPublish === 0"
+            @click="handleUpdate(scope.row.id)" v-hasPermi="['form:definition:edit']">修改</el-button>
+          <el-button link type="primary" size="small" v-if="scope.row.isPublish === 0" @click="handleDelete(scope.row)"
             v-hasPermi="['form:definition:remove']">删除</el-button>
         </template>
       </el-table-column>
     </el-table>
 
-    <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize"
-      @pagination="getList" />
-    <Dialog ref="dialog" @refresh="getList"></Dialog>
+    <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum"
+      v-model:limit="queryParams.pageSize" @pagination="getList" />
+    <Dialog ref="dialogRef" @refresh="getList"></Dialog>
     <formDialog v-if="showFormDialog" v-model:visible="showFormDialog" :type="'2'" :formName="formName"
       :formId="formId">
     </formDialog>
@@ -77,54 +84,44 @@ import {
   publish,
   unPublish,
   copyDef
-} from "@/api/flow/definition";
+} from "@/api/form/definition";
 import Dialog from "./dialog";
 import formDialog from "./formDialog";
-import router from "@/router";
-import { onActivated } from "vue";
+import { ref, reactive, onMounted, onActivated, getCurrentInstance } from 'vue'
+import { useRoute } from 'vue-router'
 
 const { proxy } = getCurrentInstance();
-const { is_publish } = proxy.useDict('is_publish', 'activity_status');
+const route = useRoute();
+const { is_publish } = proxy.useDict('is_publish');
 
-const definitionList = ref([]);
 const loading = ref(true);
 const showSearch = ref(true);
+const total = ref(0);
+const definitionList = ref([]);
 const uniqueId = ref("");
 const ids = ref([]);
 const single = ref(true);
 const multiple = ref(true);
-const total = ref(0);
-const imgUrl = ref("");
-const flowChart = ref(false);
+
+const queryParams = reactive({
+  pageNum: 1,
+  pageSize: 10,
+  formCode: null,
+  formName: null,
+  version: null,
+});
+
 const formName = ref("");
 const formId = ref("");
 const showFormDialog = ref(false);
 
-const data = reactive({
-  queryParams: {
-    pageNum: 1,
-    pageSize: 10,
-    formCode: null,
-    formName: null,
-    version: null,
-  }
-});
-
-const { queryParams } = toRefs(data);
-
-onActivated(() => {
-  const time = proxy.$route.query.t;
-  if (time != null && time != uniqueId.value) {
-    uniqueId.value = time;
-    queryParams.value.pageNum = Number(proxy.$route.query.pageNum);
-    getList();
-  }
-});
+const dialogRef = ref(null);
+const queryFormRef = ref(null);
 
 /** 查询表单定义列表 */
 function getList() {
   loading.value = true;
-  listDefinition(queryParams.value).then(response => {
+  listDefinition(queryParams).then(response => {
     definitionList.value = response.rows;
     total.value = response.total;
     loading.value = false;
@@ -133,13 +130,13 @@ function getList() {
 
 /** 搜索按钮操作 */
 function handleQuery() {
-  queryParams.value.pageNum = 1;
+  queryParams.pageNum = 1;
   getList();
 }
 
 /** 重置按钮操作 */
 function resetQuery() {
-  proxy.resetForm("queryForm");
+  proxy.resetForm("queryFormRef");
   handleQuery();
 }
 
@@ -152,7 +149,7 @@ function handleSelectionChange(selection) {
 
 /** 新增按钮操作 */
 function handleAdd() {
-  proxy.$refs["dialog"].show();
+  dialogRef.value.show();
 }
 
 /** 表单设计按钮操作 */
@@ -162,8 +159,8 @@ function handleDesign(row) {
     formId.value = row.id;
     showFormDialog.value = true;
   } else {
-    const params = { pageNum: queryParams.value.pageNum };
-    router.push({ path: "/form/form-design/index/" + row.id, query: params });
+    const params = { pageNum: queryParams.pageNum };
+    proxy.$tab.openPage("表单设计", '/form/form-design/index/' + row.id, params);
   }
 }
 
@@ -189,14 +186,14 @@ function handleUpPublish(id) {
 
 /** 修改按钮操作 */
 function handleUpdate(id) {
-  proxy.$refs["dialog"].show(id);
+  dialogRef.value.show(id);
 }
 
 /** 删除按钮操作 */
 function handleDelete(row) {
-  const ids = row.id || ids.value;
-  proxy.$modal.confirm('是否确认删除表单定义编号为"' + ids + '"的数据项？').then(function () {
-    return delDefinition(ids);
+  const deleteIds = row.id || ids.value;
+  proxy.$modal.confirm('是否确认删除表单定义编号为"' + deleteIds + '"的数据项？').then(function () {
+    return delDefinition(deleteIds);
   }).then(() => {
     getList();
     proxy.$modal.msgSuccess("删除成功");
@@ -213,5 +210,23 @@ function handleCopyDef(id) {
   }).catch(() => { });
 }
 
-getList();
+/** 排序触发事件 */
+function handleSortChange(column, prop, order) {
+  queryParams.orderByColumn = column.prop;
+  queryParams.isAsc = column.order;
+  getList();
+}
+
+onMounted(() => {
+  getList();
+});
+
+onActivated(() => {
+  const time = route.query.t;
+  if (time != null && time != uniqueId.value) {
+    uniqueId.value = time;
+    queryParams.pageNum = Number(route.query.pageNum);
+    getList();
+  }
+});
 </script>
