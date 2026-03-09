@@ -9,9 +9,10 @@ import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcDataServiceService;
 import com.huidiandian.common.constant.UserConstants;
 import com.huidiandian.common.utils.StringUtils;
-import com.huidiandian.lowcode.service.ISysLcDataService;
-import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.lowcode.engine.DataServiceExecutionEngine;
+
+import jakarta.annotation.Resource;
 import java.util.Map;
 
 /**
@@ -22,11 +23,8 @@ public class SysLcDataServiceServiceImpl implements ISysLcDataServiceService {
     @Autowired
     private SysLcDataServiceMapper sysLcDataServiceMapper;
 
-    @Autowired
-    private ISysLcDataService sysLcDataService;
-
-    @Autowired
-    private NamedParameterJdbcTemplate namedParameterJdbcTemplate;
+    @Resource
+    private DataServiceExecutionEngine dataServiceExecutionEngine;
 
     /**
      * 查询数据服务
@@ -140,52 +138,16 @@ public class SysLcDataServiceServiceImpl implements ISysLcDataServiceService {
             throw new ServiceException("未找到编码为[" + code + "]的数据服务配置！");
         }
         if ("1".equals(serviceConfig.getStatus())) {
-            throw new ServiceException("数据服务[" + code + "]已被停用！");
+            throw new ServiceException("数据服务[" + code + "]已停用！");
         }
 
-        // 类型 1: 基于模型配置
-        if ("1".equals(serviceConfig.getType())) {
-            Long modelId = serviceConfig.getModelId();
-            if (modelId == null) {
-                throw new ServiceException("基于模型配置的数据服务[" + code + "]未指定模型ID！");
-            }
-            // 使用通用的模型查询能力
-            return sysLcDataService.selectList(modelId, params);
+        // 校验自定义SQL安全
+        if ("2".equals(serviceConfig.getType()) && StringUtils.isNotEmpty(serviceConfig.getCustomSql())) {
+            checkSqlSafe(serviceConfig.getCustomSql());
         }
-        // 类型 2: 自定义 SQL
-        else if ("2".equals(serviceConfig.getType())) {
-            String sql = serviceConfig.getCustomSql();
-            if (StringUtils.isEmpty(sql)) {
-                throw new ServiceException("自定义数据服务[" + code + "]未配置SQL！");
-            }
 
-            String trimmedSql = sql.trim().toLowerCase();
-            boolean isQuery = trimmedSql.startsWith("select") || trimmedSql.startsWith("show")
-                    || trimmedSql.startsWith("desc");
-
-            // 利用 NamedParameterJdbcTemplate 执行带参数的查询，原生支持 :paramName
-            if (isQuery && params != null && params.containsKey("page") && params.containsKey("perPage")) {
-                // 处理分页
-                int page = Integer.parseInt(params.get("page").toString());
-                int pageSize = Integer.parseInt(params.get("perPage").toString());
-                int offset = (page - 1) * pageSize;
-                params.put("limit", pageSize);
-                params.put("offset", offset);
-                // 暂时简单的分页处理，如果用户的 sql 不带 limit 则尝试追加
-                if (!sql.toLowerCase().contains("limit ")) {
-                    sql = sql + " LIMIT :limit OFFSET :offset";
-                }
-            }
-
-            if (isQuery) {
-                return namedParameterJdbcTemplate.queryForList(sql, params);
-            } else {
-                // 执行 INSERT, UPDATE, DELETE 等变更语句
-                return namedParameterJdbcTemplate.update(sql, params);
-            }
-        } else {
-            throw new ServiceException("未知的数据服务类型！");
-        }
+        // 调用专用的执行引擎，引擎内部已封装限流与缓存处理
+        return dataServiceExecutionEngine.execute(serviceConfig, params);
     }
 
     /**

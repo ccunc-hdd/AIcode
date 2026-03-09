@@ -42,6 +42,9 @@ public class SysLcModelTable implements Serializable {
     /** 分类类型/编码 */
     private String categoryType;
 
+    /** 绑定的流程编码 */
+    private String flowCode;
+
     // Getters and Setters
 
     public String getCategoryType() {
@@ -50,6 +53,14 @@ public class SysLcModelTable implements Serializable {
 
     public void setCategoryType(String categoryType) {
         this.categoryType = categoryType;
+    }
+
+    public String getFlowCode() {
+        return flowCode;
+    }
+
+    public void setFlowCode(String flowCode) {
+        this.flowCode = flowCode;
     }
 
     public Long getId() {
@@ -145,6 +156,7 @@ public class SysLcModelTable implements Serializable {
                 ", updateBy='" + updateBy + '\'' +
                 ", updateTime=" + updateTime +
                 ", delFlag='" + delFlag + '\'' +
+                ", flowCode='" + flowCode + '\'' +
                 '}';
     }
 }

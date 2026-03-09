@@ -33,6 +33,10 @@ public class AmisSchemaTemplates {
         public static final Set<String> UPLOAD_COMPONENTS = Collections.unmodifiableSet(
                         new HashSet<>(Arrays.asList("input-file", "input-image")));
 
+        private AmisSchemaTemplates() {
+                throw new IllegalStateException("Utility class");
+        }
+
         // ─── 公开入口方法 ────────────────────────────────────────────────────────
 
         public static Map<String, Object> getListPageSchema(Object modelId, String categoryType,
@@ -265,7 +269,8 @@ public class AmisSchemaTemplates {
                 }
                 if (isStatic && isQuery && UPLOAD_COMPONENTS.contains(type)) {
                         comp.set("type", "each").set("items", items(
-                                        node("link").set("href", "${item.url}").set("body", "${item.name}").set("blank", true)));
+                                        node("link").set("href", "${item.url}").set("body", "${item.name}").set("blank",
+                                                        true)));
                 }
                 return comp;
         }
@@ -351,7 +356,27 @@ public class AmisSchemaTemplates {
                                 .set("buttons", items(
                                                 buildViewDialogButton(modelId, columns),
                                                 buildEditDialogButton(modelId, columns),
+                                                buildStartFlowButton(modelId),
                                                 buildSingleDeleteButton(modelId)));
+        }
+
+        private static AmisNode buildStartFlowButton(Object modelId) {
+                return node("button")
+                                .set("label", "发起流程")
+                                .set("level", "link")
+                                .set("behavior", "Ajax")
+                                .set("id", id())
+                                .set("className", "m-r-xs text-primary")
+                                .set("confirmText", "确认要为当前数据发起流程吗？")
+                                .set("onEvent", node().set("click", node().set("actions", items(
+                                                node().set("actionType", "ajax").set("api",
+                                                                node().set("method", "post")
+                                                                                .set("url", "/api/lc/flow/start")
+                                                                                .set("data", node().set("modelId",
+                                                                                                modelId).set("recordId",
+                                                                                                                "${id}"))),
+                                                node().set("actionType", "search").set("groupType", "component")
+                                                                .set("componentId", "u:aecbd2dc0f02")))));
         }
 
         private static AmisNode buildViewDialogButton(Object modelId,

@@ -54,6 +54,11 @@
                     <el-table-column label="物理表名(tablename)" align="left" prop="tableName"
                         :show-overflow-tooltip="true" />
                     <el-table-column label="模型描述" align="left" prop="tableComment" :show-overflow-tooltip="true" />
+                    <el-table-column label="绑定流程" align="center" prop="flowCode" :show-overflow-tooltip="true">
+                        <template #default="scope">
+                            <span>{{ scope.row.flowCode || '未绑定' }}</span>
+                        </template>
+                    </el-table-column>
                     <el-table-column label="创建时间" align="left" prop="createTime" width="160">
                         <template #default="scope">
                             <span>{{ parseTime(scope.row.createTime) }}</span>
@@ -105,6 +110,12 @@
                         <el-form-item label="描述备注" prop="tableComment">
                             <el-input v-model="form.tableComment" type="textarea" placeholder="请输入描述内容" />
                         </el-form-item>
+                        <el-form-item label="关联流程" prop="flowCode">
+                            <el-select v-model="form.flowCode" placeholder="请选择关联流程(可选)" clearable>
+                                <el-option v-for="item in flowOptions" :key="item.flowCode" :label="item.flowName"
+                                    :value="item.flowCode" />
+                            </el-select>
+                        </el-form-item>
                     </el-form>
                     <template #footer>
                         <div class="dialog-footer">
@@ -122,6 +133,7 @@
 import { listModelTable, getModelTable, delModelTable, updateModelTable, addModelTable } from "@/api/lowCode/model";
 import { listPage, addPage } from "@/api/lowCode/page";
 import { listCategoryTree } from "@/api/system/categoryTree";
+import { listDefinition } from "@/api/flow/definition";
 import { getCurrentInstance, reactive, ref, toRefs, watch } from "vue";
 import { useRouter } from "vue-router";
 import { parseTime } from '@/utils/huidiandian'
@@ -132,6 +144,7 @@ const router = useRouter();
 
 const modelList = ref([]);
 const categoryOptions = ref([]);
+const flowOptions = ref([]);
 const open = ref(false);
 const loading = ref(true);
 const showSearch = ref(true);
@@ -174,6 +187,13 @@ const { queryParams, form, rules } = toRefs(data);
 function getCategoryTree() {
     listCategoryTree({ categoryType: 'module_type' }).then(response => {
         categoryOptions.value = proxy.handleTree(response.data, "id");
+    });
+}
+
+/** 查询发布流程列表 */
+function getFlowList() {
+    listDefinition({ isPublish: 1 }).then(response => {
+        flowOptions.value = response.rows;
     });
 }
 
@@ -227,7 +247,8 @@ function reset() {
         categoryId: undefined,
         tableName: undefined,
         moduleName: undefined,
-        tableComment: undefined
+        tableComment: undefined,
+        flowCode: undefined
     };
     proxy.resetForm("modelRef");
 }
@@ -257,6 +278,7 @@ function handleSelectionChange(selection) {
 function handleAdd() {
     reset();
     getCategoryTree();
+    getFlowList();
     open.value = true;
     title.value = "添加模型表";
 }
@@ -280,6 +302,7 @@ function handleModuleInput(value) {
 function handleUpdate(row) {
     reset();
     getCategoryTree();
+    getFlowList();
     const id = row.id || ids.value;
     getModelTable(id).then(response => {
         form.value = response.data;

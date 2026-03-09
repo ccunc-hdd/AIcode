@@ -25,7 +25,7 @@ import com.huidiandian.common.constant.UserConstants;
 /**
  * 数据服务Controller
  */
-@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/lowcode/dataService")
 public class SysLcDataServiceController extends BaseController {

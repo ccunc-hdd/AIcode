@@ -66,6 +66,12 @@
             <version>${pagehelper.boot.version}</version>
         </dependency>
 
+        <!-- 流程核心模块 -->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-flow</artifactId>
+        </dependency>
+
         <!-- 文件管理模块 -->
         <dependency>
             <groupId>com.huidiandian</groupId>

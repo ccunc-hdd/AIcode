@@ -15,10 +15,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateBy"    column="update_by"    />
         <result property="updateTime"    column="update_time"    />
         <result property="delFlag"    column="del_flag"    />
+        <result property="flowCode"    column="flow_code"    />
     </resultMap>
 
     <sql id="selectSysLcModelTableVo">
-        select id, category_id, table_name, module_name, table_comment, create_by, create_time, update_by, update_time, del_flag from sys_lc_model_table
+        select id, category_id, table_name, module_name, table_comment, create_by, create_time, update_by, update_time, del_flag, flow_code from sys_lc_model_table
     </sql>
 
     <select id="selectByTableName" parameterType="String" resultMap="SysLcModelTableResult">
@@ -59,6 +60,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="createTime != null">create_time,</if>
             <if test="updateBy != null">update_by,</if>
             <if test="updateTime != null">update_time,</if>
+            <if test="flowCode != null">flow_code,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="categoryId != null ">#{categoryId},</if>
@@ -69,6 +71,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="createTime != null">#{createTime},</if>
             <if test="updateBy != null">#{updateBy},</if>
             <if test="updateTime != null">#{updateTime},</if>
+            <if test="flowCode != null">#{flowCode},</if>
          </trim>
     </insert>
 
@@ -81,6 +84,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="tableComment != null">table_comment = #{tableComment},</if>
             <if test="updateBy != null">update_by = #{updateBy},</if>
             <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="flowCode != null">flow_code = #{flowCode},</if>
         </trim>
         where id = #{id}
     </update>

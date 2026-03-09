@@ -13,7 +13,7 @@ public interface ISysLcModelDataScopeService {
      * @param roleId 角色ID
      * @return 角色数据范围集合
      */
-    public List<SysLcModelDataScope> selectByRoleId(Long roleId);
+    List<SysLcModelDataScope> selectByRoleId(Long roleId);
 
     /**
      * 保存角色关联的数据范围列表 (全量覆盖)
@@ -22,7 +22,7 @@ public interface ISysLcModelDataScopeService {
      * @param list   数据范围集合
      * @return 影响的行数
      */
-    public int saveRoleDataScopes(Long roleId, List<SysLcModelDataScope> list);
+    int saveRoleDataScopes(Long roleId, List<SysLcModelDataScope> list);
 
     /**
      * 获取指定用户对某模块的最终数据范围 (合并后的数据范围策略)
@@ -31,5 +31,5 @@ public interface ISysLcModelDataScopeService {
      * @param modelId 模块ID
      * @return 最终生效的数据范围分配结果
      */
-    public String getMergedDataScopeForUser(Long userId, Long modelId);
+    String getMergedDataScopeForUser(Long userId, Long modelId);
 }

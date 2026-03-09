@@ -1,0 +1,310 @@
+<template>
+    <div class="app-container">
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="80px">
+            <el-form-item label="页面编码" prop="pageCode">
+                <el-input v-model="queryParams.pageCode" placeholder="请输入页面编码" clearable @keyup.enter="handleQuery" />
+            </el-form-item>
+            <el-form-item label="页面名称" prop="pageName">
+                <el-input v-model="queryParams.pageName" placeholder="请输入页面名称" clearable @keyup.enter="handleQuery" />
+            </el-form-item>
+            <el-form-item>
+                <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
+                <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            </el-form-item>
+        </el-form>
+
+        <el-row :gutter="10" class="mb8">
+            <el-col :span="1.5">
+                <el-button type="primary" plain icon="Plus" @click="handleAdd">新增页面</el-button>
+            </el-col>
+            <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
+        </el-row>
+
+        <el-table v-loading="loading" :data="pageList">
+            <el-table-column label="ID" align="center" prop="id" width="80" />
+            <el-table-column label="页面编码" align="center" prop="pageCode" />
+            <el-table-column label="页面名称" align="center" prop="pageName" />
+            <el-table-column label="页面状态" align="center" prop="status">
+                <template #default="scope">
+                    <el-switch v-model="scope.row.status" active-value="0" inactive-value="1"
+                        @change="handleStatusChange(scope.row)"></el-switch>
+                </template>
+            </el-table-column>
+            <el-table-column label="创建时间" align="center" prop="createTime" width="180">
+                <template #default="scope">
+                    <span>{{ parseTime(scope.row.createTime) }}</span>
+                </template>
+            </el-table-column>
+            <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
+                <template #default="scope">
+                    <el-button link type="primary" icon="View" @click="handlePreview(scope.row)">预览</el-button>
+                    <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">源码编辑</el-button>
+                    <el-button link type="success" icon="Position" @click="handlePublish(scope.row)">编译发布</el-button>
+                    <el-button link type="info" icon="History" @click="handleVersionHistory(scope.row)">历史版本</el-button>
+                </template>
+            </el-table-column>
+        </el-table>
+
+        <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum"
+            v-model:limit="queryParams.pageSize" @pagination="getList" />
+
+        <!-- 编辑 Vue 源码对话框 -->
+        <el-dialog :title="title" v-model="open" width="1000px" append-to-body>
+            <el-form ref="pageRef" :model="form" :rules="rules" label-width="100px">
+                <el-row>
+                    <el-col :span="12">
+                        <el-form-item label="页面编码" prop="pageCode">
+                            <el-input v-model="form.pageCode" placeholder="如: dynamicDemo" />
+                        </el-form-item>
+                    </el-col>
+                    <el-col :span="12">
+                        <el-form-item label="页面名称" prop="pageName">
+                            <el-input v-model="form.pageName" placeholder="如: 动态测试页面" />
+                        </el-form-item>
+                    </el-col>
+                    <el-col :span="24">
+                        <el-form-item label="Vue源码" prop="vueSource">
+                            <MonacoEditor v-model="form.vueSource" language="html" height="500px" />
+                        </el-form-item>
+                    </el-col>
+                    <el-col :span="24">
+                        <el-form-item label="状态">
+                            <el-radio-group v-model="form.status">
+                                <el-radio label="0">正常</el-radio>
+                                <el-radio label="1">停用</el-radio>
+                            </el-radio-group>
+                        </el-form-item>
+                    </el-col>
+                </el-row>
+            </el-form>
+            <template #footer>
+                <div class="dialog-footer">
+                    <el-button type="primary" @click="submitForm">确 定</el-button>
+                    <el-button @click="cancel">取 消</el-button>
+                </div>
+            </template>
+        </el-dialog>
+
+        <!-- 发布对话框 -->
+        <el-dialog title="发布新版本" v-model="publishOpen" width="500px" append-to-body>
+            <el-form ref="publishRef" :model="publishForm" :rules="publishRules" label-width="120px">
+                <el-form-item label="目标页面" prop="pageCode">
+                    <el-input v-model="publishForm.pageCode" disabled />
+                </el-form-item>
+                <el-form-item label="发布版本号" prop="versionNum">
+                    <el-input v-model="publishForm.versionNum" placeholder="如: v1.0.0" />
+                </el-form-item>
+                <el-form-item label="绑定路由路径" prop="routePath">
+                    <el-input v-model="publishForm.routePath" placeholder="如: /dynamic/demo" />
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <div class="dialog-footer">
+                    <el-button type="primary" @click="submitPublish" :loading="publishing">发 布</el-button>
+                    <el-button @click="publishOpen = false">取 消</el-button>
+                </div>
+            </template>
+        </el-dialog>
+
+        <!-- 历史版本对话框 -->
+        <el-dialog title="历史版本管理" v-model="versionOpen" width="800px" append-to-body>
+            <el-table v-loading="versionLoading" :data="versionList">
+                <el-table-column label="版本号" align="center" prop="versionNum" />
+                <el-table-column label="产物路径" align="center" prop="modulePath" show-overflow-tooltip />
+                <el-table-column label="发布时间" align="center" prop="createTime" width="180">
+                    <template #default="scope">
+                        <span>{{ parseTime(scope.row.createTime) }}</span>
+                    </template>
+                </el-table-column>
+                <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
+                    <template #default="scope">
+                        <el-button link type="warning" icon="RefreshLeft"
+                            @click="handleRollback(scope.row)">回退到此版本</el-button>
+                    </template>
+                </el-table-column>
+            </el-table>
+        </el-dialog>
+    </div>
+</template>
+
+<script setup name="DynamicPage">
+import { listPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion } from "@/api/lowCode/dynamicPage";
+import MonacoEditor from "@/components/lowCode/MonacoEditor.vue";
+
+const { proxy } = getCurrentInstance();
+
+const pageList = ref([]);
+const open = ref(false);
+const publishOpen = ref(false);
+const versionOpen = ref(false);
+const publishing = ref(false);
+const loading = ref(true);
+const versionLoading = ref(false);
+const showSearch = ref(true);
+const total = ref(0);
+const title = ref("");
+const versionList = ref([]);
+const currentPageCode = ref("");
+
+const data = reactive({
+    form: {},
+    publishForm: {},
+    queryParams: {
+        pageNum: 1,
+        pageSize: 10,
+        pageCode: undefined,
+        pageName: undefined
+    },
+    rules: {
+        pageCode: [{ required: true, message: "页面编码不能为空", trigger: "blur" }],
+        pageName: [{ required: true, message: "页面名称不能为空", trigger: "blur" }],
+        vueSource: [{ required: true, message: "Vue源码不能为空", trigger: "blur" }]
+    },
+    publishRules: {
+        versionNum: [{ required: true, message: "版本号不能为空", trigger: "blur" }],
+        routePath: [{ required: true, message: "绑定路由不能为空", trigger: "blur" }]
+    }
+});
+
+const { queryParams, form, publishForm, rules, publishRules } = toRefs(data);
+
+/** 查询列表 */
+function getList() {
+    loading.value = true;
+    listPageSource(queryParams.value).then(response => {
+        pageList.value = response.data;
+        total.value = response.total; // Assumes unified backend returns total if paginated, otherwise maybe data.length
+        loading.value = false;
+    });
+}
+
+function cancel() {
+    open.value = false;
+    reset();
+}
+
+function reset() {
+    form.value = {
+        id: undefined,
+        pageCode: undefined,
+        pageName: undefined,
+        vueSource: '<template>\n  <div>\n    <h1>Hello World</h1>\n  </div>\n</template>\n\n<script setup>\n<\/script>',
+        status: "0"
+    };
+    proxy.resetForm("pageRef");
+}
+
+function handleQuery() {
+    queryParams.value.pageNum = 1;
+    getList();
+}
+
+function resetQuery() {
+    proxy.resetForm("queryRef");
+    handleQuery();
+}
+
+function handleAdd() {
+    reset();
+    open.value = true;
+    title.value = "新增动态页面源码";
+}
+
+function handleUpdate(row) {
+    reset();
+    // Simply editing the row directly
+    form.value = { ...row };
+    open.value = true;
+    title.value = "修改动态页面源码";
+}
+
+function submitForm() {
+    proxy.$refs["pageRef"].validate(valid => {
+        if (valid) {
+            savePageSource(form.value).then(response => {
+                proxy.$modal.msgSuccess("保存成功");
+                open.value = false;
+                getList();
+            });
+        }
+    });
+}
+
+/** 发布操作 */
+function handlePublish(row) {
+    publishForm.value = {
+        pageCode: row.pageCode,
+        versionNum: "", // fetch next
+        routePath: "/dynamic/" + row.pageCode
+    };
+    publishOpen.value = true;
+    getNextVersion(row.pageCode).then(response => {
+        publishForm.value.versionNum = response.msg; // Back-end returns nextVersion in 'msg' field per my controller implementation
+    });
+}
+
+/** 历史版本查看 */
+function handleVersionHistory(row) {
+    currentPageCode.value = row.pageCode;
+    versionOpen.value = true;
+    getVersionList();
+}
+
+/** 查询版本列表 */
+function getVersionList() {
+    versionLoading.value = true;
+    listPageVersions(currentPageCode.value).then(response => {
+        versionList.value = response.data;
+        versionLoading.value = false;
+    });
+}
+
+/** 回退版本 */
+function handleRollback(row) {
+    proxy.$modal.confirm(`确认要将页面回退到版本 ${row.versionNum} 吗？`).then(function () {
+        return rollbackPageVersion({
+            pageCode: row.pageCode,
+            versionNum: row.versionNum
+        });
+    }).then(() => {
+        proxy.$modal.msgSuccess("回退成功，预览已生效");
+        versionOpen.value = false;
+    });
+}
+
+/** 状态修改 */
+function handleStatusChange(row) {
+    let text = row.status === "0" ? "启用" : "停用";
+    proxy.$modal.confirm('确认要"' + text + '""' + row.pageName + '"页面吗？').then(function () {
+        return savePageSource({ id: row.id, status: row.status });
+    }).then(() => {
+        proxy.$modal.msgSuccess(text + "成功");
+    }).catch(function () {
+        row.status = row.status === "0" ? "1" : "0";
+    });
+}
+
+/** 预览操作 */
+function handlePreview(row) {
+    // 根据发布时约定的路由规则进行跳转 (默认规则: /dynamic/pageCode)
+    const routePath = "/dynamic/" + row.pageCode;
+    // 使用 window.open 打开，或者使用 router.push
+    window.open(window.location.origin + routePath, "_blank");
+}
+
+function submitPublish() {
+    proxy.$refs["publishRef"].validate(valid => {
+        if (valid) {
+            publishing.value = true;
+            publishPageVersion(publishForm.value).then(response => {
+                proxy.$modal.msgSuccess("编译并发布成功！");
+                publishOpen.value = false;
+            }).finally(() => {
+                publishing.value = false;
+            });
+        }
+    });
+}
+
+getList();
+</script>

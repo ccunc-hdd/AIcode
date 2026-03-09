@@ -27,7 +27,7 @@ import com.huidiandian.common.enums.LimitType;
  * @author huidiandian
  */
 @Tag(name = "用户信息管理")
-@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/test/user")
 public class TestController extends BaseController

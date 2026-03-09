@@ -23,7 +23,7 @@ import com.huidiandian.common.enums.LimitType;
 /**
  * 低代码页面管理控制器
  */
-@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/api/lc")
 public class SysLcPageController extends BaseController {
@@ -213,7 +213,7 @@ public class SysLcPageController extends BaseController {
 
             return AjaxResult.success("保存成功");
         } catch (Exception e) {
-            e.printStackTrace();
+            logger.error("聚合保存异常", e);
             return AjaxResult.error("保存失败：" + e.getMessage());
         }
     }

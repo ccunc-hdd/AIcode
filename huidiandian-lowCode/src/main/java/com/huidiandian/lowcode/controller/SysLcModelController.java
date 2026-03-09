@@ -21,7 +21,7 @@ import com.huidiandian.common.enums.LimitType;
 /**
  * 低代码实体模型(物理表与列)管理控制器
  */
-@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/api/lc/model")
 public class SysLcModelController extends BaseController {

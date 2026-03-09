@@ -212,6 +212,10 @@ watch(
     initRenderer()
   }
 )
+
+defineExpose({
+  getComponent: () => renderer.value
+})
 </script>
 
 <style scoped>

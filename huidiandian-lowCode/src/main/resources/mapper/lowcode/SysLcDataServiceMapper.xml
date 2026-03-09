@@ -16,6 +16,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="reqParamsJson"    column="req_params_json"    />
         <result property="resParamsJson"    column="res_params_json"    />
         <result property="status"    column="status"    />
+        <result property="isCache"    column="is_cache"    />
+        <result property="cacheTime"    column="cache_time"    />
+        <result property="isLimit"    column="is_limit"    />
+        <result property="limitCount"    column="limit_count"    />
+        <result property="limitTime"    column="limit_time"    />
         <result property="createBy"    column="create_by"    />
         <result property="createTime"    column="create_time"    />
         <result property="updateBy"    column="update_by"    />
@@ -25,7 +30,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectSysLcDataServiceVo">
-        select s.id, s.name, s.code, s.type, s.model_id, s.config_json, s.custom_sql, s.req_params_json, s.res_params_json, s.status, s.create_by, s.create_time, s.update_by, s.update_time, s.del_flag, s.remark,
+        select s.id, s.name, s.code, s.type, s.model_id, s.config_json, s.custom_sql, s.req_params_json, s.res_params_json, s.status, s.is_cache, s.cache_time, s.is_limit, s.limit_count, s.limit_time, s.create_by, s.create_time, s.update_by, s.update_time, s.del_flag, s.remark,
                m1.module_name as model_name
         from sys_lc_data_service s
         left join sys_lc_model_table m1 on s.model_id = m1.id
@@ -65,6 +70,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="reqParamsJson != null">req_params_json,</if>
             <if test="resParamsJson != null">res_params_json,</if>
             <if test="status != null">status,</if>
+            <if test="isCache != null">is_cache,</if>
+            <if test="cacheTime != null">cache_time,</if>
+            <if test="isLimit != null">is_limit,</if>
+            <if test="limitCount != null">limit_count,</if>
+            <if test="limitTime != null">limit_time,</if>
             <if test="delFlag != null">del_flag,</if>
             <if test="createBy != null">create_by,</if>
             <if test="createTime != null">create_time,</if>
@@ -82,6 +92,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="reqParamsJson != null">#{reqParamsJson},</if>
             <if test="resParamsJson != null">#{resParamsJson},</if>
             <if test="status != null">#{status},</if>
+            <if test="isCache != null">#{isCache},</if>
+            <if test="cacheTime != null">#{cacheTime},</if>
+            <if test="isLimit != null">#{isLimit},</if>
+            <if test="limitCount != null">#{limitCount},</if>
+            <if test="limitTime != null">#{limitTime},</if>
             <if test="delFlag != null">#{delFlag},</if>
             <if test="createBy != null">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>
@@ -103,6 +118,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="reqParamsJson != null">req_params_json = #{reqParamsJson},</if>
             <if test="resParamsJson != null">res_params_json = #{resParamsJson},</if>
             <if test="status != null">status = #{status},</if>
+            <if test="isCache != null">is_cache = #{isCache},</if>
+            <if test="cacheTime != null">cache_time = #{cacheTime},</if>
+            <if test="isLimit != null">is_limit = #{isLimit},</if>
+            <if test="limitCount != null">limit_count = #{limitCount},</if>
+            <if test="limitTime != null">limit_time = #{limitTime},</if>
             <if test="delFlag != null">del_flag = #{delFlag},</if>
             <if test="createBy != null">create_by = #{createBy},</if>
             <if test="createTime != null">create_time = #{createTime},</if>

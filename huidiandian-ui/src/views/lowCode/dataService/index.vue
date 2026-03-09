@@ -60,7 +60,21 @@
                         @change="handleStatusChange(scope.row)"></el-switch>
                 </template>
             </el-table-column>
-            <el-table-column label="创建时间" align="center" prop="createTime" width="160">
+            <el-table-column label="开启限流" align="center" prop="isLimit">
+                <template #default="scope">
+                    <el-tag :type="scope.row.isLimit === '1' ? 'warning' : 'info'" size="small">
+                        {{ scope.row.isLimit === '1' ? '是' : '否' }}
+                    </el-tag>
+                </template>
+            </el-table-column>
+            <el-table-column label="缓存结果" align="center" prop="isCache">
+                <template #default="scope">
+                    <el-tag :type="scope.row.isCache === '1' ? 'success' : 'info'" size="small">
+                        {{ scope.row.isCache === '1' ? '是' : '否' }}
+                    </el-tag>
+                </template>
+            </el-table-column>
+            <el-table-column label="创建时间" align="center" prop="createTime" width="180">
                 <template #default="scope">
                     <span>{{ parseTime(scope.row.createTime) }}</span>
                 </template>
@@ -167,8 +181,45 @@
 
                 <el-row>
                     <el-col :span="24">
-                        <el-form-item label="备注" prop="remark">
-                            <el-input v-model="form.remark" type="textarea" placeholder="请输入备注内容" />
+                        <el-row>
+                            <el-col :span="12">
+                                <el-form-item label="结果缓存" prop="isCache">
+                                    <el-switch v-model="form.isCache" active-value="1" inactive-value="0"
+                                        active-text="开启" inactive-text="关闭" />
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="12" v-if="form.isCache === '1'">
+                                <el-form-item label="缓存时长(秒)" prop="cacheTime"
+                                    :rules="[{ required: true, message: '请输入缓存时长', trigger: 'blur' }]">
+                                    <el-input-number v-model="form.cacheTime" :min="1" :step="10" />
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+
+                        <el-row>
+                            <el-col :span="12">
+                                <el-form-item label="接口限流" prop="isLimit">
+                                    <el-switch v-model="form.isLimit" active-value="1" inactive-value="0"
+                                        active-text="开启" inactive-text="关闭" />
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="12" v-if="form.isLimit === '1'">
+                                <el-form-item label="限流配置" prop="limitCount"
+                                    :rules="[{ required: true, message: '请输入限流次数', trigger: 'blur' }]">
+                                    <div style="display: flex; align-items: center; gap: 8px;">
+                                        <el-input-number v-model="form.limitCount" :min="1" placeholder="次数"
+                                            style="width: 100px" />
+                                        <span>次 /</span>
+                                        <el-input-number v-model="form.limitTime" :min="1" placeholder="秒数"
+                                            style="width: 100px" />
+                                        <span>秒</span>
+                                    </div>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+
+                        <el-form-item label="备注留言" prop="remark">
+                            <el-input v-model="form.remark" type="textarea" placeholder="请输入内容" />
                         </el-form-item>
                     </el-col>
                 </el-row>
@@ -369,6 +420,11 @@ function reset() {
         configJson: undefined,
         customSql: undefined,
         status: "0",
+        isCache: "0",
+        cacheTime: 60,
+        isLimit: "0",
+        limitCount: 100,
+        limitTime: 60,
         remark: undefined
     };
     columnList.value = [];

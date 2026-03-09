@@ -26,7 +26,7 @@ import com.huidiandian.common.enums.LimitType;
  * 
  * @author huidiandian
  */
-@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/monitor/operlog")
 public class SysOperlogController extends BaseController

@@ -8,10 +8,14 @@ import { isRelogin } from '@/utils/request'
 import useUserStore from '@/store/modules/user'
 import useSettingsStore from '@/store/modules/settings'
 import usePermissionStore from '@/store/modules/permission'
+import { loadRemoteModule } from '@/utils/remoteLoader'
+import request from '@/utils/request'
+import Layout from '@/layout'
 
 NProgress.configure({ showSpinner: false })
 
 const whiteList = ['/login', '/register']
+const loadedPages = new Set()
 
 const isWhiteList = (path) => {
   return whiteList.some(pattern => isPathMatch(pattern, path))
@@ -47,7 +51,41 @@ router.beforeEach((to, from, next) => {
           })
         })
       } else {
-        next()
+        // If route is missing, check if it's a dynamic remote module. Avoid double fetching if already attempted/loaded
+        if (to.matched.length === 0 && !loadedPages.has(to.path)) {
+          request({ url: '/api/lowcode/page/registry', method: 'get', params: { route: to.path } })
+            .then(async res => {
+              // res might be the code/msg wrapper or unwrapped object depending on request.js
+              const pageInfo = res.data || res;
+              if (pageInfo && pageInfo.remoteUrl) {
+                try {
+                  const module = await loadRemoteModule(pageInfo.remoteUrl, "remote_app", "./Page")
+                  router.addRoute({
+                    path: pageInfo.route,
+                    component: Layout,
+                    children: [{
+                      path: '',
+                      component: module.default,
+                      name: 'Dynamic_' + pageInfo.route.replace(/\//g, '_'),
+                      meta: { title: '动态页面' }
+                    }]
+                  })
+                  loadedPages.add(pageInfo.route)
+                  next({ ...to, replace: true })
+                } catch (e) {
+                  console.error("Failed to load remote module", e)
+                  next()
+                }
+              } else {
+                next()
+              }
+            })
+            .catch(() => {
+              next()
+            })
+        } else {
+          next()
+        }
       }
     }
   } else {

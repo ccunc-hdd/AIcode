@@ -15,12 +15,16 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 表管理器服务实现类
  */
 @Service
 public class TableManagerServiceImpl implements ITableManagerService {
+
+    private static final Logger log = LoggerFactory.getLogger(TableManagerServiceImpl.class);
 
     @Resource
     private DataSource dataSource;
@@ -80,7 +84,7 @@ public class TableManagerServiceImpl implements ITableManagerService {
                 ResultSet rs = conn.getMetaData().getTables(null, null, prefixedTableName, new String[] { "TABLE" })) {
             return rs.next();
         } catch (SQLException e) {
-            e.printStackTrace();
+            log.error("检查表是否存在异常", e);
             return false;
         }
     }
@@ -100,7 +104,7 @@ public class TableManagerServiceImpl implements ITableManagerService {
                 columns.add(column);
             }
         } catch (SQLException e) {
-            e.printStackTrace();
+            log.error("获取表列信息异常", e);
         }
         return columns;
     }

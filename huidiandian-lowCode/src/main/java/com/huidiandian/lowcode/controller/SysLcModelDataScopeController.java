@@ -20,7 +20,7 @@ import com.huidiandian.common.enums.LimitType;
 /**
  * 自定义模块角色数据范围Controller
  */
-@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/lowCode/modelDataScope")
 public class SysLcModelDataScopeController extends BaseController {

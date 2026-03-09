@@ -30,7 +30,7 @@ import com.huidiandian.common.enums.LimitType;
  * @date 2024-09-05
  */
 @Validated
-@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/flow/form")
 public class FormController extends BaseController {

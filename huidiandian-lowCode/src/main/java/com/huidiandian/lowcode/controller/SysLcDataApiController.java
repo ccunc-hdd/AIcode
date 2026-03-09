@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.huidiandian.common.annotation.Anonymous;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
@@ -19,7 +20,8 @@ import com.huidiandian.lowcode.service.ISysLcDataServiceService;
 /**
  * 数据服务API调用执行端Controller
  */
-@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+@Anonymous
+@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/api/lc/data-service")
 public class SysLcDataApiController extends BaseController {
@@ -36,6 +38,7 @@ public class SysLcDataApiController extends BaseController {
             Object result = sysLcDataServiceService.executeDataService(code, params);
             return AjaxResult.success(result);
         } catch (Exception e) {
+            logger.error("GET 执行数据服务异常", e);
             return AjaxResult.error(e.getMessage());
         }
     }
@@ -49,6 +52,7 @@ public class SysLcDataApiController extends BaseController {
             Object result = sysLcDataServiceService.executeDataService(code, params);
             return AjaxResult.success(result);
         } catch (Exception e) {
+            logger.error("POST 执行数据服务异常", e);
             return AjaxResult.error(e.getMessage());
         }
     }

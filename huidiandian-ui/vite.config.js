@@ -1,6 +1,7 @@
 import { defineConfig, loadEnv } from 'vite'
 import path from 'path'
 import createVitePlugins from './vite/plugins'
+import federation from '@originjs/vite-plugin-federation'
 
 const baseUrl = 'http://localhost:8080' // 后端接口
 
@@ -14,7 +15,19 @@ export default defineConfig(({ mode, command }) => {
     // 默认情况下，vite 会假设你的应用是被部署在一个域名的根路径上
     // 例如 https://www.huidiandian.com/。如果应用被部署在一个子路径上，你就需要用这个选项指定这个子路径。例如，如果你的应用被部署在 https://www.huidiandian.com/admin/，则设置 baseUrl 为 /admin/。
     base: VITE_APP_ENV === 'production' ? '/' : '/',
-    plugins: createVitePlugins(env, command === 'build'),
+    plugins: [
+      ...createVitePlugins(env, command === 'build'),
+      federation({
+        name: 'host_app',
+        remotes: {}, // Dynamic remotes handled at runtime
+        shared: {
+          vue: { singleton: true },
+          "vue-router": { singleton: true },
+          pinia: { singleton: true },
+          "element-plus": { singleton: true }
+        }
+      })
+    ],
     resolve: {
       // https://cn.vitejs.dev/config/#resolve-alias
       alias: {

@@ -40,6 +40,21 @@ public class SysLcDataService extends BaseEntity {
     /** 状态（0正常 1停用） */
     private String status;
 
+    /** 是否开启缓存（0正常 1停用） */
+    private String isCache;
+
+    /** 缓存时长(秒) */
+    private Integer cacheTime;
+
+    /** 是否开启限流（0否 1是） */
+    private String isLimit;
+
+    /** 限流次数 */
+    private Integer limitCount;
+
+    /** 限流时间窗口(秒) */
+    private Integer limitTime;
+
     /** 删除标志（0代表存在 2代表删除） */
     private String delFlag;
 
@@ -134,6 +149,46 @@ public class SysLcDataService extends BaseEntity {
         this.status = status;
     }
 
+    public String getIsCache() {
+        return isCache;
+    }
+
+    public void setIsCache(String isCache) {
+        this.isCache = isCache;
+    }
+
+    public Integer getCacheTime() {
+        return cacheTime;
+    }
+
+    public void setCacheTime(Integer cacheTime) {
+        this.cacheTime = cacheTime;
+    }
+
+    public String getIsLimit() {
+        return isLimit;
+    }
+
+    public void setIsLimit(String isLimit) {
+        this.isLimit = isLimit;
+    }
+
+    public Integer getLimitCount() {
+        return limitCount;
+    }
+
+    public void setLimitCount(Integer limitCount) {
+        this.limitCount = limitCount;
+    }
+
+    public Integer getLimitTime() {
+        return limitTime;
+    }
+
+    public void setLimitTime(Integer limitTime) {
+        this.limitTime = limitTime;
+    }
+
     public String getDelFlag() {
         return delFlag;
     }
@@ -155,6 +210,11 @@ public class SysLcDataService extends BaseEntity {
                 .append("reqParamsJson", getReqParamsJson())
                 .append("resParamsJson", getResParamsJson())
                 .append("status", getStatus())
+                .append("isCache", getIsCache())
+                .append("cacheTime", getCacheTime())
+                .append("isLimit", getIsLimit())
+                .append("limitCount", getLimitCount())
+                .append("limitTime", getLimitTime())
                 .append("createBy", getCreateBy())
                 .append("createTime", getCreateTime())
                 .append("updateBy", getUpdateBy())

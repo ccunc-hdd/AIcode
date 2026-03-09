@@ -20,6 +20,8 @@ import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysCategoryTreeService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
@@ -33,6 +35,8 @@ import java.util.stream.Collectors;
  */
 @Service
 public class SysLcModelServiceImpl implements ISysLcModelService {
+
+    private static final Logger log = LoggerFactory.getLogger(SysLcModelServiceImpl.class);
 
     @Resource
     private SysLcModelTableMapper sysLcModelTableMapper;
@@ -360,7 +364,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                     sysLcPageMapper.update(page);
                 }
             } catch (Exception e) {
-                e.printStackTrace();
+                log.error("同步字段到表单页面异常", e);
             }
         }
     }

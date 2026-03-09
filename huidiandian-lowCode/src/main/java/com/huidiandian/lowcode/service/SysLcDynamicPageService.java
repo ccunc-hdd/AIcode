@@ -1,0 +1,73 @@
+package com.huidiandian.lowcode.service;
+
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.domain.SysLcPageRegistry;
+import com.huidiandian.lowcode.domain.SysLcPageVersion;
+
+import java.util.List;
+
+/**
+ * 动态Vue页面服务接口
+ */
+public interface SysLcDynamicPageService {
+
+    /**
+     * 保存页面源码
+     */
+    void saveSource(SysLcPageSource source);
+
+    /**
+     * 查询源码列表
+     */
+    List<SysLcPageSource> selectSourceList(SysLcPageSource query);
+
+    /**
+     * 发布新版本
+     * 
+     * @param pageCode   页面编码
+     * @param versionNum 版本号（或让后台自动递增）
+     * @param routePath  绑定的路由路径
+     */
+    void publishVersion(String pageCode, String versionNum, String routePath) throws Exception;
+
+    /**
+     * 秒级回滚/切换版本
+     * 
+     * @param pageCode   页面编码
+     * @param versionNum 目标版本号
+     */
+    void rollbackVersion(String pageCode, String versionNum);
+
+    /**
+     * 校验页面编码是否唯一
+     * 
+     * @param source 页面源码信息
+     * @return 结果
+     */
+    boolean checkPageCodeUnique(SysLcPageSource source);
+
+    /**
+     * 获取页面所有发布版本
+     * 
+     * @param pageCode 页面编码
+     * @return 版本列表
+     */
+    List<SysLcPageVersion> selectVersionList(String pageCode);
+
+    /**
+     * 获取建议的下一个版本号
+     * 
+     * @param pageCode 页面编码
+     * @return 建议的版本号（如 v1.0.1）
+     */
+    String getNextVersion(String pageCode);
+
+    /**
+     * 获取页面注册信息（前端路由守护查询用）
+     * 
+     * @param routePath 路由地址
+     * @return 注册信息包含真实应加载的模块地址
+     */
+    SysLcPageRegistry getPageRegistry(String routePath);
+
+}

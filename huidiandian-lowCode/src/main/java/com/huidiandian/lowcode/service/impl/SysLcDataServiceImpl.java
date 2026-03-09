@@ -24,12 +24,18 @@ import com.huidiandian.file.service.ISysFileService;
 import com.huidiandian.framework.aspectj.DataScopeAspect;
 import com.huidiandian.common.utils.file.FileTypeUtils;
 import com.huidiandian.lowcode.service.ISysLcModelDataScopeService;
+import org.dromara.warm.flow.core.service.InsService;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 低代码动态数据表服务实现类
  */
 @Service
 public class SysLcDataServiceImpl implements ISysLcDataService {
+
+    private static final Logger log = LoggerFactory.getLogger(SysLcDataServiceImpl.class);
 
     @Autowired
     private SysLcDataMapper sysLcDataMapper;
@@ -45,6 +51,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
     @Autowired
     private ISysLcModelDataScopeService sysLcModelDataScopeService;
+
+    @Autowired(required = false)
+    private InsService insService;
 
     /**
      * 获取安全的物理表名，如果不存在则报错防注入
@@ -227,7 +236,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                             fileList.add(fileObj);
                         }
                     } catch (Exception e) {
-                        // skip
+                        log.debug("解析附件信息异常, id: {}", idStr, e);
                     }
                 }
 
@@ -250,7 +259,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             safeData.putIfAbsent("unit_id", loginUser.getUnitId());
             safeData.putIfAbsent("dept_id", loginUser.getDeptId());
         } catch (Exception e) {
-            // 未登录或获取不到时不强求
+            log.debug("未登录或获取当前用户信息失败", e);
         }
         safeData.put("create_time", DateUtils.getTime());
         safeData.putIfAbsent("del_flag", "0");
@@ -319,7 +328,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         try {
             updateBy = SecurityUtils.getUsername();
         } catch (Exception e) {
-            // ignore
+            log.debug("获取当前操作人标识失败", e);
         }
 
         // 校验审核状态：选中的数据中存在审核中(1)或审核通过(2)的记录不可删除
@@ -365,6 +374,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             try {
                 unitId = SecurityUtils.getLoginUser().getUnitId();
             } catch (Exception e) {
+                log.debug("获取单位ID失败", e);
             }
             if (unitId != null) {
                 return " AND (unit_id = " + unitId + " OR unit_id IN ( SELECT dept_id FROM sys_dept WHERE find_in_set("
@@ -377,6 +387,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             try {
                 deptId = SecurityUtils.getLoginUser().getDeptId();
             } catch (Exception e) {
+                log.debug("获取部门ID失败", e);
             }
             if (deptId != null) {
                 return " AND (dept_id = " + deptId + " OR dept_id IN ( SELECT dept_id FROM sys_dept WHERE find_in_set("

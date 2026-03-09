@@ -24,12 +24,16 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * 低代码页面管理服务实现类
  */
 @Service
 public class SysLcPageServiceImpl implements ISysLcPageService {
+
+    private static final Logger log = LoggerFactory.getLogger(SysLcPageServiceImpl.class);
 
     @Resource
     private ITableManagerService tableManagerService;
@@ -198,7 +202,7 @@ public class SysLcPageServiceImpl implements ISysLcPageService {
             newPage.setCreateBy(com.huidiandian.common.utils.SecurityUtils.getUsername());
             newPage.setUpdateBy(com.huidiandian.common.utils.SecurityUtils.getUsername());
         } catch (Exception e) {
-            // 如果 SecurityUtils 不可用则忽略 (例如在后台定时任务中调用)
+            log.debug("获取当前用户信息失败(可能是后台定时任务中调用)", e);
         }
         newPage.setCreateTime(new Date());
         newPage.setUpdateTime(new Date());
@@ -250,7 +254,7 @@ public class SysLcPageServiceImpl implements ISysLcPageService {
                     column.setValidationErrors(validationErrors);
                     column.setSortOrder(sortOrder++);
                     column.setUpdateTime(new Date());
-                    if(fieldNode.has("valueFormat")) {
+                    if (fieldNode.has("valueFormat")) {
                         column.setDateFormat(fieldNode.get("valueFormat").asText());
                     }
                     sysLcModelColumnMapper.updateSysLcModelColumn(column);
@@ -271,7 +275,7 @@ public class SysLcPageServiceImpl implements ISysLcPageService {
                     newColumn.setColumnCategory("business");
                     newColumn.setCreateTime(new Date());
                     newColumn.setUpdateTime(new Date());
-                    if(fieldNode.has("valueFormat")) {
+                    if (fieldNode.has("valueFormat")) {
                         newColumn.setDateFormat(fieldNode.get("valueFormat").asText());
                     }
                     // 推断 MySQL 类型
@@ -291,7 +295,7 @@ public class SysLcPageServiceImpl implements ISysLcPageService {
                 }
             }
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("同步模型自 Schema 失败", e);
         }
     }
 

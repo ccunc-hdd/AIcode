@@ -24,7 +24,7 @@ import com.huidiandian.common.enums.LimitType;
 /**
  * 通用文件上传控制器 (迁移自 LowCode)
  */
-@RateLimiter(time = 60, count = 5, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/file")
 public class SysFileUploadController extends BaseController {

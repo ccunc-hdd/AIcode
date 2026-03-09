@@ -142,6 +142,19 @@ export const constantRoutes = [
     name: 'UserHome',
     meta: { title: '用户中心', icon: 'user' }
   },
+  {
+    path: '/dynamic',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: ':pageCode',
+        component: () => import('@/views/lowCode/dynamicPage/renderer.vue'),
+        name: 'DynamicPageRenderer',
+        meta: { title: '页面预览' }
+      }
+    ]
+  },
 ]
 
 // 动态路由，基于用户权限动态去加载
