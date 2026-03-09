@@ -7,6 +7,9 @@
             <el-form-item label="页面名称" prop="pageName">
                 <el-input v-model="queryParams.pageName" placeholder="请输入页面名称" clearable @keyup.enter="handleQuery" />
             </el-form-item>
+            <el-form-item label="关联模型ID" prop="modelId">
+                <el-input v-model="queryParams.modelId" placeholder="请输入模型ID" clearable @keyup.enter="handleQuery" />
+            </el-form-item>
             <el-form-item>
                 <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
                 <el-button icon="Refresh" @click="resetQuery">重置</el-button>
@@ -26,8 +29,9 @@
             <el-table-column label="页面名称" align="center" prop="pageName" />
             <el-table-column label="页面状态" align="center" prop="status">
                 <template #default="scope">
-                    <el-switch v-model="scope.row.status" active-value="0" inactive-value="1"
-                        @change="handleStatusChange(scope.row)"></el-switch>
+                    <el-tag :type="scope.row.status === '0' ? 'success' : 'danger'">
+                        {{ scope.row.status === '0' ? '正常' : '停用' }}
+                    </el-tag>
                 </template>
             </el-table-column>
             <el-table-column label="创建时间" align="center" prop="createTime" width="180">
@@ -40,7 +44,8 @@
                     <el-button link type="primary" icon="View" @click="handlePreview(scope.row)">预览</el-button>
                     <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">源码编辑</el-button>
                     <el-button link type="success" icon="Position" @click="handlePublish(scope.row)">编译发布</el-button>
-                    <el-button link type="info" icon="History" @click="handleVersionHistory(scope.row)">历史版本</el-button>
+                    <el-button link type="info" icon="Document"
+                        @click="handleVersionHistory(scope.row)">历史版本</el-button>
                 </template>
             </el-table-column>
         </el-table>
@@ -60,6 +65,15 @@
                     <el-col :span="12">
                         <el-form-item label="页面名称" prop="pageName">
                             <el-input v-model="form.pageName" placeholder="如: 动态测试页面" />
+                        </el-form-item>
+                    </el-col>
+                    <el-col :span="24">
+                        <el-form-item label="关联模型" prop="modelId">
+                            <el-select v-model="form.modelId" placeholder="选择关联模型" clearable filterable
+                                style="width: 100%">
+                                <el-option v-for="item in modelOptions" :key="item.id"
+                                    :label="item.tableName + ' (' + item.tableComment + ')'" :value="item.id" />
+                            </el-select>
                         </el-form-item>
                     </el-col>
                     <el-col :span="24">
@@ -128,12 +142,18 @@
 </template>
 
 <script setup name="DynamicPage">
+import { ref, reactive, toRefs, getCurrentInstance, onMounted } from 'vue';
+import { useRoute } from 'vue-router';
 import { listPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion } from "@/api/lowCode/dynamicPage";
+import { listModelTable } from "@/api/lowCode/model";
 import MonacoEditor from "@/components/lowCode/MonacoEditor.vue";
+import { parseTime } from '@/utils/huidiandian';
 
 const { proxy } = getCurrentInstance();
+const route = useRoute();
 
 const pageList = ref([]);
+const modelOptions = ref([]);
 const open = ref(false);
 const publishOpen = ref(false);
 const versionOpen = ref(false);
@@ -153,7 +173,8 @@ const data = reactive({
         pageNum: 1,
         pageSize: 10,
         pageCode: undefined,
-        pageName: undefined
+        pageName: undefined,
+        modelId: undefined
     },
     rules: {
         pageCode: [{ required: true, message: "页面编码不能为空", trigger: "blur" }],
@@ -168,12 +189,26 @@ const data = reactive({
 
 const { queryParams, form, publishForm, rules, publishRules } = toRefs(data);
 
+/** 查询模型列表 */
+function getModelList() {
+    listModelTable({ page: 1, size: 100 }).then(response => {
+        modelOptions.value = response.data.records || [];
+    });
+}
+
 /** 查询列表 */
 function getList() {
     loading.value = true;
     listPageSource(queryParams.value).then(response => {
-        pageList.value = response.data;
-        total.value = response.total; // Assumes unified backend returns total if paginated, otherwise maybe data.length
+        console.log("listPageSource response:", response);
+        const list = response.rows || response.data?.records || response.data || [];
+        const totalVal = response.total !== undefined ? response.total : (response.data?.total !== undefined ? response.data.total : (Array.isArray(list) ? list.length : 0));
+
+        pageList.value = Array.isArray(list) ? list : [];
+        total.value = Number(totalVal) || 0;
+        loading.value = false;
+    }).catch(err => {
+        console.error("动态页面查询失败:", err);
         loading.value = false;
     });
 }
@@ -189,7 +224,8 @@ function reset() {
         pageCode: undefined,
         pageName: undefined,
         vueSource: '<template>\n  <div>\n    <h1>Hello World</h1>\n  </div>\n</template>\n\n<script setup>\n<\/script>',
-        status: "0"
+        status: "0",
+        modelId: queryParams.value.modelId || undefined
     };
     proxy.resetForm("pageRef");
 }
@@ -209,6 +245,17 @@ function handleAdd() {
     open.value = true;
     title.value = "新增动态页面源码";
 }
+
+onMounted(() => {
+    if (route.query.modelId) {
+        // 确保转换为原始字符串/数字，防止 Proxy 传递导致转换错误
+        const mId = route.query.modelId;
+        const rawMid = Array.isArray(mId) ? mId[0] : mId;
+        queryParams.value.modelId = rawMid ? String(rawMid) : undefined;
+    }
+    getModelList();
+    getList();
+});
 
 function handleUpdate(row) {
     reset();
@@ -239,7 +286,7 @@ function handlePublish(row) {
     };
     publishOpen.value = true;
     getNextVersion(row.pageCode).then(response => {
-        publishForm.value.versionNum = response.msg; // Back-end returns nextVersion in 'msg' field per my controller implementation
+        publishForm.value.versionNum = response.data; // Backend returns nextVersion in 'data' field
     });
 }
 
@@ -306,5 +353,5 @@ function submitPublish() {
     });
 }
 
-getList();
+// 移除 redundant getList()，已在 onMounted 中调用
 </script>

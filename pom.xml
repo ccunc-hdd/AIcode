@@ -242,10 +242,7 @@
         <module>huidiandian-system</module>
         <module>huidiandian-quartz</module>
         <module>huidiandian-common</module>
-        <module>huidiandian-flow</module>
-        <module>huidiandian-lowCode</module>
-        <module>huidiandian-file</module>
-        <module>huidiandian-ai</module>
+        <module>huidiandian-expand</module>
     </modules>
     <packaging>pom</packaging>
 

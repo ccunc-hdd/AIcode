@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import * as Vue from 'vue'
 
 import Cookies from 'js-cookie'
 
@@ -17,6 +18,7 @@ import directive from './directive' // directive
 // 注册指令
 import plugins from './plugins' // plugins
 import { download } from '@/utils/request'
+import request from '@/utils/request'
 
 // svg图标
 import 'virtual:svg-icons-register'
@@ -82,3 +84,10 @@ app.use(ElementPlus, {
 })
 
 app.mount('#app')
+
+// 为动态低代码页面提供全局工具
+window.__HC_REQUEST__ = request
+// 暴露主应用的 app 实例，让动态组件可以复用全局注册的组件（如 element-plus）
+window.__HC_APP__ = app
+// 暴露 vue 核心 API，让外部化构建的动态页面使用主应用的同一 vue 实例（共享响应式/组件注册）
+window.__HC_VUE__ = Vue

@@ -23,20 +23,20 @@
 
         <el-row :gutter="10" class="mb8">
           <el-col :span="1.5">
-            <el-button type="primary" plain icon="Plus" @click="handleAdd"
-              v-hasPermi="['lowcode:design:add']">新增</el-button>
+            <el-button type="primary" plain icon="plus" @click="handleAdd"
+              v-if="checkPermi(['lowcode:design:add'])">新增</el-button>
           </el-col>
           <el-col :span="1.5">
-            <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate"
-              v-hasPermi="['lowcode:design:edit']">修改</el-button>
+            <el-button type="success" plain icon="edit" :disabled="single" @click="handleUpdate"
+              v-if="checkPermi(['lowcode:design:edit'])">修改</el-button>
           </el-col>
           <el-col :span="1.5">
-            <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete"
-              v-hasPermi="['lowcode:design:remove']">删除</el-button>
+            <el-button type="danger" plain icon="delete" :disabled="multiple" @click="handleDelete"
+              v-if="checkPermi(['lowcode:design:remove'])">删除</el-button>
           </el-col>
           <el-col :span="1.5" v-if="queryParams.modelId">
-            <el-button type="warning" plain icon="Refresh" @click="handleGeneratePages"
-              v-hasPermi="['lowcode:design:edit']">生成默认页面</el-button>
+            <el-button type="warning" plain icon="refresh" @click="handleGeneratePages"
+              v-if="checkPermi(['lowcode:design:edit'])">生成默认页面</el-button>
           </el-col>
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" :columns="columns"></right-toolbar>
         </el-row>
@@ -54,7 +54,7 @@
           </el-table-column>
           <el-table-column prop="status" label="状态" width="80" align="left" v-if="columns.status.visible">
             <template #default="scope">
-              <el-switch v-slot="status" v-model="scope.row.status" :active-value="1" :inactive-value="0"
+              <el-switch v-model="scope.row.status" :active-value="1" :inactive-value="0"
                 @change="handleStatusChange(scope.row)"></el-switch>
             </template>
           </el-table-column>
@@ -69,17 +69,17 @@
               <el-button link type="primary" icon="EditPen" @click="handleDesign(scope.row)"
                 v-hasPermi="['lowcode:design:design']">设计</el-button>
 
-              <el-dropdown v-hasPermi="['lowcode:design:edit', 'lowcode:design:add', 'lowcode:design:remove']"
+              <el-dropdown v-if="checkPermi(['lowcode:design:edit', 'lowcode:design:add', 'lowcode:design:remove'])"
                 style="margin: 0 10px; vertical-align: middle;">
-                <el-button link type="primary" icon="DArrowRight">更多</el-button>
+                <el-button link type="primary" icon="d-arrow-right">更多</el-button>
                 <template #dropdown>
                   <el-dropdown-menu>
-                    <el-dropdown-item icon="Edit" @click="handleUpdate(scope.row)"
-                      v-hasPermi="['lowcode:design:edit']">修改</el-dropdown-item>
-                    <el-dropdown-item icon="DocumentCopy" @click="handleCopy(scope.row)"
-                      v-hasPermi="['lowcode:design:add']">复制</el-dropdown-item>
-                    <el-dropdown-item icon="Delete" @click="handleDelete(scope.row)"
-                      v-hasPermi="['lowcode:design:remove']">删除</el-dropdown-item>
+                    <el-dropdown-item icon="edit" @click="handleUpdate(scope.row)"
+                      v-if="checkPermi(['lowcode:design:edit'])">修改</el-dropdown-item>
+                    <el-dropdown-item icon="document-copy" @click="handleCopy(scope.row)"
+                      v-if="checkPermi(['lowcode:design:add'])">复制</el-dropdown-item>
+                    <el-dropdown-item icon="delete" @click="handleDelete(scope.row)"
+                      v-if="checkPermi(['lowcode:design:remove'])">删除</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
               </el-dropdown>
@@ -144,6 +144,7 @@ import RightToolbar from '@/components/RightToolbar'
 import Pagination from '@/components/Pagination'
 import { listPage, getPage, addPage, updatePage, delPage, copyPage } from '@/api/lowCode/page'
 import { generateDefaultPages } from '@/api/lowCode/model'
+import { checkPermi } from "@/utils/permission";
 
 const router = useRouter()
 const route = useRoute()
@@ -202,16 +203,8 @@ const { queryParams, form, rules } = toRefs(data)
 /** 查询页面列表 */
 function getList() {
   loading.value = true
-  // 调用后端接口获取页面列表
-  listPage({
-    page: queryParams.value.pageNum,
-    size: queryParams.value.pageSize,
-    pageName: queryParams.value.pageName || '',
-    pagePath: queryParams.value.pagePath || '',
-    pageType: queryParams.value.pageType || '',
-    status: queryParams.value.status || '',
-    modelId: queryParams.value.modelId || undefined
-  }).then(response => {
+  // 直接透传 queryParams，后端接口已支持 modelId 过滤
+  listPage(queryParams.value).then(response => {
     loading.value = false
     console.log('Response data:', response)
 
@@ -456,13 +449,19 @@ function handleGeneratePages() {
 
 onMounted(() => {
   if (route.query && route.query.modelId) {
-    queryParams.value.modelId = route.query.modelId
+    const mId = route.query.modelId;
+    // 强制转换为原始字符串，消除 Proxy 导致 TypeError 的风险
+    queryParams.value.modelId = Array.isArray(mId) ? String(mId[0]) : String(mId);
   }
   getList()
 })
 
 watch(() => route.query.modelId, (newVal) => {
-  queryParams.value.modelId = newVal ? newVal : undefined;
+  if (newVal) {
+    queryParams.value.modelId = Array.isArray(newVal) ? String(newVal[0]) : String(newVal);
+  } else {
+    queryParams.value.modelId = undefined;
+  }
   handleQuery();
 })
 </script>

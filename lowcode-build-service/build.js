@@ -2,7 +2,31 @@ const fs = require('fs');
 const path = require('path');
 const { build } = require('vite');
 
-async function buildPage(pageCode, version, vueSource) {
+/**
+ * Transform vue source code to replace host-app imports with global variable references.
+ */
+function transformVueSource(vueSource) {
+    let transformed = vueSource;
+    // Replace: import request from '@/utils/request'
+    transformed = transformed.replace(
+        /import\s+(\w+)\s+from\s+['"]@\/utils\/request['"]/g,
+        'const $1 = (window.__HC_REQUEST__ || function(){ return Promise.reject(new Error("request not injected")); })'
+    );
+    // Handle: import { ... } from '@/utils/request'
+    transformed = transformed.replace(
+        /import\s+\{([^}]+)\}\s+from\s+['"]@\/utils\/request['"]/g,
+        (match, imports) => {
+            const names = imports.split(',').map(s => s.trim());
+            return names.map(name => {
+                const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+                return `const ${localName} = window.__HC_REQUEST__;`;
+            }).join('\n');
+        }
+    );
+    return transformed;
+}
+
+async function buildPage(pageCode, version, vueSource, logToFile) {
     const baseDir = path.resolve(__dirname, '../huidiandian-ui/public/modules');
     const workDir = path.resolve(__dirname, 'workspace', `${pageCode}_${version}`);
     const finalDist = path.join(baseDir, pageCode, version);
@@ -17,85 +41,75 @@ async function buildPage(pageCode, version, vueSource) {
     const vueFile = path.join(workDir, 'Page.vue');
     const entryFile = path.join(workDir, 'main.js');
 
-    fs.writeFileSync(vueFile, vueSource);
-    // Entry file that properly exports the component as default
+    const transformedSource = transformVueSource(vueSource);
+    fs.writeFileSync(vueFile, transformedSource);
     fs.writeFileSync(entryFile, `import Page from './Page.vue';\nexport default Page;\nexport { Page };`);
 
-    console.log(`[BUILD] Building ${pageCode}@${version}...`);
+    logToFile(`[BUILD] Building ${pageCode}@${version}...`);
 
-    // 2. Build using Vite library mode - this reliably compiles a Vue SFC to a self-contained ESM file
-    await build({
-        root: workDir,
-        build: {
-            outDir: finalDist,
-            emptyOutDir: true,
-            target: 'esnext',
-            lib: {
-                entry: entryFile,
-                name: 'RemotePage',
-                fileName: 'page',
-                formats: ['es']
-            },
-            rollupOptions: {
-                // Bundle everything inline so browser can load it directly without importmap
-                output: {
-                    entryFileNames: 'page.js',
-                    assetFileNames: '[name].[hash][extname]'
+    try {
+        await build({
+            root: workDir,
+            build: {
+                outDir: finalDist,
+                emptyOutDir: true,
+                target: 'esnext',
+                minify: false,
+                lib: {
+                    entry: entryFile,
+                    name: 'RemotePage',
+                    fileName: 'page',
+                    formats: ['es']
+                },
+                rollupOptions: {
+                    // Externalize vue - do NOT bundle it.
+                    external: ['vue'],
+                    output: {
+                        entryFileNames: 'page.js',
+                        assetFileNames: '[name].[hash][extname]',
+                        // Map the 'vue' import to our proxy file in the host app's public directory.
+                        // This ensures the remote page uses the SAME Vue instance as the host.
+                        paths: {
+                            'vue': '/vue-proxy.js'
+                        }
+                    }
                 }
-            }
-        },
-        // Replace process.env.NODE_ENV so Vue doesn't produce 'process is not defined' in browser
-        define: {
-            'process.env.NODE_ENV': JSON.stringify('production'),
-            'process.env': '{}',
-            '__VUE_OPTIONS_API__': 'true',
-            '__VUE_PROD_DEVTOOLS__': 'false',
-            '__VUE_PROD_HYDRATION_MISMATCH_DETAILS__': 'false'
-        },
-        plugins: [
-            require('@vitejs/plugin-vue')(),
-        ],
-        resolve: {
-            alias: {
-                // Use the esm runtime build (without bundler-specific features)
-                "vue": path.resolve(__dirname, "node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"),
-                "vue-router": path.resolve(__dirname, "node_modules/vue-router"),
-                "pinia": path.resolve(__dirname, "node_modules/pinia"),
-                "element-plus": path.resolve(__dirname, "node_modules/element-plus")
-            }
-        }
-    });
+            },
+            define: {
+                'process.env.NODE_ENV': JSON.stringify('production'),
+                'process.env': '{}',
+                '__VUE_OPTIONS_API__': 'true',
+                '__VUE_PROD_DEVTOOLS__': 'false',
+                '__VUE_PROD_HYDRATION_MISMATCH_DETAILS__': 'false'
+            },
+            plugins: [
+                require('@vitejs/plugin-vue')(),
+            ]
+        });
+    } catch (viteError) {
+        logToFile(`[VITE ERROR] ${viteError.stack || viteError.message}`);
+        throw viteError;
+    }
 
-    // 3. Generate a remoteEntry.js that works like a Module Federation entry
-    // This is a hand-crafted ESM file that exposes the Page component
+    // 3. Generate remoteEntry.js
     const pageJsPath = path.join(finalDist, 'page.js');
     if (!fs.existsSync(pageJsPath)) {
         throw new Error(`Build failed: page.js not found at ${pageJsPath}`);
     }
 
-    // The remoteEntry.js follows the Module Federation runtime API expected by
-    // @originjs/vite-plugin-federation on the host side
-    const remoteEntryContent = `
-// Auto-generated remoteEntry.js for ${pageCode}@${version}
-const moduleMap = {
-  './Page': () => import('./page.js').then(m => () => m.default || m)
+    const remoteEntryContent = `// remoteEntry.js for ${pageCode}@${version}
+const get = async (module) => {
+    if (module === './Page') {
+        const m = await import('./page.js');
+        return () => m.default || m;
+    }
+    throw new Error('Module ' + module + ' not found');
 };
-
-const get = (module) => {
-  if (!moduleMap[module]) throw new Error('Module ' + module + ' not found');
-  return moduleMap[module]();
-};
-
-const init = (shareScope) => {
-  // No-op for simple library mode
-};
-
-export { get, init };
-`.trim();
+const init = () => {};
+export { get, init };`;
 
     fs.writeFileSync(path.join(finalDist, 'remoteEntry.js'), remoteEntryContent);
-    console.log(`[BUILD] Generated remoteEntry.js for ${pageCode}@${version}`);
-    console.log(`[BUILD] Build complete. Output in ${finalDist}`);
+    logToFile(`[BUILD] Build complete. Output in ${finalDist}`);
 
     return finalDist;
 }

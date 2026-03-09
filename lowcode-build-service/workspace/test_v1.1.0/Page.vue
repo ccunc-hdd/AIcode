@@ -1,1 +1,0 @@
-<template><div style="padding:20px;background:#f0f9eb;border:2px solid #67c23a;border-radius:8px;color:#67c23a;"><h3>版本 v1.1.0</h3><p>验证历史版本管理功能。</p></div></template>

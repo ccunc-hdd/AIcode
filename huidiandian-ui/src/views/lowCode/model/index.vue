@@ -75,12 +75,16 @@
                                 <el-button link type="primary" icon="DArrowRight">更多</el-button>
                                 <template #dropdown>
                                     <el-dropdown-menu>
-                                        <el-dropdown-item icon="View" @click="handleViewColumns(scope.row)"
-                                            v-hasPermi="['lowcode:column:query']">字段维护</el-dropdown-item>
-                                        <el-dropdown-item icon="Monitor" @click="handleViewPage(scope.row)"
-                                            v-hasPermi="['lowcode:model:query']">可视化列表</el-dropdown-item>
-                                        <el-dropdown-item icon="EditPen" @click="handleViewFormPage(scope.row)"
-                                            v-hasPermi="['lowcode:model:query']">表单设计</el-dropdown-item>
+                                        <el-dropdown-item icon="view" @click="handleViewColumns(scope.row)"
+                                            v-if="checkPermi(['lowcode:column:query'])">字段维护</el-dropdown-item>
+                                        <el-dropdown-item icon="monitor" @click="handleViewPage(scope.row)"
+                                            v-if="checkPermi(['lowcode:model:query'])">低代码页面</el-dropdown-item>
+                                        <el-dropdown-item icon="edit" @click="handleViewFormPage(scope.row)"
+                                            v-if="checkPermi(['lowcode:model:query'])">表单设计</el-dropdown-item>
+                                        <el-dropdown-item icon="document" @click="handleViewDynamicPage(scope.row)"
+                                            v-if="checkPermi(['lowcode:design:list'])">动态页面管理</el-dropdown-item>
+                                        <el-dropdown-item icon="setting" @click="handleViewRelatedPage(scope.row)"
+                                            v-if="checkPermi(['lowcode:design:list'])">关联设置</el-dropdown-item>
                                     </el-dropdown-menu>
                                 </template>
                             </el-dropdown>
@@ -134,6 +138,7 @@ import { listModelTable, getModelTable, delModelTable, updateModelTable, addMode
 import { listPage, addPage } from "@/api/lowCode/page";
 import { listCategoryTree } from "@/api/system/categoryTree";
 import { listDefinition } from "@/api/flow/definition";
+import { checkPermi } from "@/utils/permission";
 import { getCurrentInstance, reactive, ref, toRefs, watch } from "vue";
 import { useRouter } from "vue-router";
 import { parseTime } from '@/utils/huidiandian'
@@ -226,10 +231,15 @@ function getList() {
         categoryId: queryParams.value.categoryId
     };
     listModelTable(params).then(response => {
-        modelList.value = response.data.records;
-        total.value = parseInt(response.data.total) || 0;
+        const dataObj = response.data || response;
+        modelList.value = Array.isArray(dataObj.records) ? dataObj.records : [];
+
+        const totalRaw = dataObj.total !== undefined ? dataObj.total : 0;
+        total.value = typeof totalRaw === 'object' ? 0 : Number(totalRaw);
+
         loading.value = false;
     }).catch(error => {
+        console.error("listModelTable error:", error);
         loading.value = false;
     });
 }
@@ -316,12 +326,22 @@ function handleViewColumns(row) {
     router.push("/columns/model/column/" + row.id);
 }
 
-/** 查看可视化页面列表 */
+/** 查看低代码页面列表 */
 function handleViewPage(row) {
-    if (!row.id) {
-        return;
-    }
+    if (!row.id) return;
     router.push({ path: "/lowCode/lowCodeList", query: { modelId: row.id } });
+}
+
+/** 查看关联页面列表 */
+function handleViewRelatedPage(row) {
+    if (!row.id) return;
+    router.push({ path: "/lowcode/design", query: { modelId: row.id } });
+}
+
+/** 查看动态页面列表 */
+function handleViewDynamicPage(row) {
+    if (!row.id) return;
+    router.push({ path: "/lowcode/dynamicPage", query: { modelId: row.id } });
 }
 
 /** 进入表单设计器 */

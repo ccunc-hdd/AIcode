@@ -20,12 +20,12 @@ export default defineConfig({
             exposes: {
                 "./Page": "./Page.vue"
             },
-            shared: [
-                "vue",
-                "vue-router",
-                "pinia",
-                "element-plus"
-            ]
+            shared: {
+                vue: { singleton: true },
+                "vue-router": { singleton: true },
+                pinia: { singleton: true },
+                "element-plus": { singleton: true }
+            }
         })
     ],
     build: {

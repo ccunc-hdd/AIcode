@@ -59,13 +59,16 @@ router.beforeEach((to, from, next) => {
               const pageInfo = res.data || res;
               if (pageInfo && pageInfo.remoteUrl) {
                 try {
-                  const module = await loadRemoteModule(pageInfo.remoteUrl, "remote_app", "./Page")
+                  const RemoteComponent = await loadRemoteModule(pageInfo.remoteUrl, "remote_app", "./Page")
+                  // markRaw prevents Vue from making the component object itself reactive,
+                  // which eliminates the "Component was made reactive" warning.
+                  const { markRaw } = await import('vue')
                   router.addRoute({
                     path: pageInfo.route,
                     component: Layout,
                     children: [{
                       path: '',
-                      component: module.default,
+                      component: markRaw(RemoteComponent),
                       name: 'Dynamic_' + pageInfo.route.replace(/\//g, '_'),
                       meta: { title: '动态页面' }
                     }]

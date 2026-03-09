@@ -8,14 +8,14 @@
     },
     "dependencies": {
         "@element-plus/icons-vue": "^2.3.2",
-        "@originjs/vite-plugin-federation": "^1.3.4",
-        "@vitejs/plugin-vue": "^4.4.0",
+        "@originjs/vite-plugin-federation": "1.4.1",
+        "@vitejs/plugin-vue": "5.2.4",
         "cors": "^2.8.5",
-        "element-plus": "^2.13.5",
+        "element-plus": "2.13.1",
         "express": "^4.18.2",
-        "pinia": "^3.0.4",
-        "vite": "^4.5.0",
-        "vue": "^3.3.4",
-        "vue-router": "^5.0.3"
+        "pinia": "3.0.4",
+        "vite": "6.4.1",
+        "vue": "3.5.26",
+        "vue-router": "4.6.4"
     }
 }

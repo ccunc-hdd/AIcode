@@ -1,1 +1,0 @@
-<template><div style="padding:20px;background:#fdf6ec;border:2px solid #e6a23c;border-radius:8px;color:#e6a23c;"><h3>版本 v1.2.0</h3><p>再次发布以测试列表。</p></div></template>
