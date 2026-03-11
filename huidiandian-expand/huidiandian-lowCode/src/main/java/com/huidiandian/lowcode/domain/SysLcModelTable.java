@@ -45,7 +45,21 @@ public class SysLcModelTable implements Serializable {
     /** 绑定的流程编码 */
     private String flowCode;
 
+    /** 是否启用工作流（0禁用 1启用） */
+    private String isWorkflowEnabled;
+
+    /** 排序号 */
+    private Integer orderNum;
+
     // Getters and Setters
+
+    public Integer getOrderNum() {
+        return orderNum;
+    }
+
+    public void setOrderNum(Integer orderNum) {
+        this.orderNum = orderNum;
+    }
 
     public String getCategoryType() {
         return categoryType;
@@ -61,6 +75,14 @@ public class SysLcModelTable implements Serializable {
 
     public void setFlowCode(String flowCode) {
         this.flowCode = flowCode;
+    }
+
+    public String getIsWorkflowEnabled() {
+        return isWorkflowEnabled;
+    }
+
+    public void setIsWorkflowEnabled(String isWorkflowEnabled) {
+        this.isWorkflowEnabled = isWorkflowEnabled;
     }
 
     public Long getId() {
@@ -157,6 +179,7 @@ public class SysLcModelTable implements Serializable {
                 ", updateTime=" + updateTime +
                 ", delFlag='" + delFlag + '\'' +
                 ", flowCode='" + flowCode + '\'' +
+                ", isWorkflowEnabled='" + isWorkflowEnabled + '\'' +
                 '}';
     }
 }

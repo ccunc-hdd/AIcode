@@ -59,6 +59,13 @@
                             <span>{{ scope.row.flowCode || '未绑定' }}</span>
                         </template>
                     </el-table-column>
+                    <el-table-column label="启用工作流" align="center" prop="isWorkflowEnabled">
+                        <template #default="scope">
+                            <el-tag :type="scope.row.isWorkflowEnabled === '1' ? 'success' : 'info'">
+                                {{ scope.row.isWorkflowEnabled === '1' ? '已启用' : '已禁用' }}
+                            </el-tag>
+                        </template>
+                    </el-table-column>
                     <el-table-column label="创建时间" align="left" prop="createTime" width="160">
                         <template #default="scope">
                             <span>{{ parseTime(scope.row.createTime) }}</span>
@@ -114,11 +121,15 @@
                         <el-form-item label="描述备注" prop="tableComment">
                             <el-input v-model="form.tableComment" type="textarea" placeholder="请输入描述内容" />
                         </el-form-item>
-                        <el-form-item label="关联流程" prop="flowCode">
-                            <el-select v-model="form.flowCode" placeholder="请选择关联流程(可选)" clearable>
-                                <el-option v-for="item in flowOptions" :key="item.flowCode" :label="item.flowName"
-                                    :value="item.flowCode" />
-                            </el-select>
+                        <el-form-item label="启用工作流" prop="isWorkflowEnabled">
+                            <el-switch v-model="form.isWorkflowEnabled" active-value="1" inactive-value="0" @change="handleWorkflowChange" />
+                        </el-form-item>
+                        <el-form-item label="关联流程" prop="flowCode" v-if="form.isWorkflowEnabled === '1'">
+                            <el-input v-model="form.flowCode" placeholder="请选择流程编码" readonly>
+                                <template #append>
+                                    <el-button icon="Search" @click="handleSelectFlow" />
+                                </template>
+                            </el-input>
                         </el-form-item>
                     </el-form>
                     <template #footer>
@@ -127,6 +138,22 @@
                             <el-button @click="cancel">取 消</el-button>
                         </div>
                     </template>
+                </el-dialog>
+
+                <!-- 流程选择对话框 -->
+                <el-dialog title="选择流程" v-model="flowOpen" width="800px" append-to-body>
+                    <el-table v-loading="flowLoading" :data="flowList">
+                        <el-table-column label="流程编码" align="center" prop="flowCode" />
+                        <el-table-column label="流程名称" align="center" prop="flowName" />
+                        <el-table-column label="版本" align="center" prop="version" />
+                        <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
+                            <template #default="scope">
+                                <el-button link type="primary" icon="Check" @click="handleFlowSelected(scope.row)">选择</el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                    <pagination v-show="flowTotal > 0" :total="flowTotal" v-model:page="flowQueryParams.pageNum"
+                        v-model:limit="flowQueryParams.pageSize" @pagination="getFlowList" />
                 </el-dialog>
             </el-col>
         </el-row>
@@ -197,8 +224,11 @@ function getCategoryTree() {
 
 /** 查询发布流程列表 */
 function getFlowList() {
-    listDefinition({ isPublish: 1 }).then(response => {
-        flowOptions.value = response.rows;
+    flowLoading.value = true;
+    listDefinition({ ...flowQueryParams, isPublish: 1 }).then(response => {
+        flowList.value = response.rows;
+        flowTotal.value = response.total;
+        flowLoading.value = false;
     });
 }
 
@@ -258,7 +288,8 @@ function reset() {
         tableName: undefined,
         moduleName: undefined,
         tableComment: undefined,
-        flowCode: undefined
+        flowCode: undefined,
+        isWorkflowEnabled: "0"
     };
     proxy.resetForm("modelRef");
 }
@@ -306,6 +337,36 @@ function handleModuleInput(value) {
             form.value.tableName = '';
         }
     }
+}
+
+/** 启用工作流开关切换事件 */
+function handleWorkflowChange(value) {
+    if (value === '0') {
+        form.value.flowCode = undefined;
+    }
+}
+
+const flowOpen = ref(false);
+const flowLoading = ref(false);
+const flowList = ref([]);
+const flowTotal = ref(0);
+const flowQueryParams = reactive({
+    pageNum: 1,
+    pageSize: 10,
+    flowCode: undefined,
+    flowName: undefined
+});
+
+/** 打开流程选择弹窗 */
+function handleSelectFlow() {
+    flowOpen.value = true;
+    getFlowList();
+}
+
+/** 选中流程 */
+function handleFlowSelected(row) {
+    form.value.flowCode = row.flowCode;
+    flowOpen.value = false;
 }
 
 /** 修改按钮操作 */

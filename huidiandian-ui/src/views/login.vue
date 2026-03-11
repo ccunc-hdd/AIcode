@@ -7,7 +7,7 @@
       </div>
       <div class="welcome-text">
         <h2>欢迎使用</h2>
-        <p>惠点点管理系统</p>
+        <p>{{ title }}</p>
       </div>
     </div>
 
@@ -71,12 +71,13 @@
 
 <script setup>
 import { getCodeImg } from "@/api/login"
+import { getConfigKey } from "@/api/system/config"
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import useUserStore from '@/store/modules/user'
 import defaultSettings from '@/settings'
 
-const title = import.meta.env.VITE_APP_TITLE
+const title = ref(import.meta.env.VITE_APP_TITLE)
 const footerContent = defaultSettings.footerContent
 const userStore = useUserStore()
 const route = useRoute()
@@ -149,6 +150,14 @@ function getCode() {
   })
 }
 
+function getSystemName() {
+  getConfigKey("sys.index.title").then(res => {
+    if (res.msg) {
+      title.value = res.msg
+    }
+  })
+}
+
 function getCookie() {
   const username = Cookies.get("username")
   const password = Cookies.get("password")
@@ -162,6 +171,7 @@ function getCookie() {
 
 getCode()
 getCookie()
+getSystemName()
 </script>
 
 <style lang='scss' scoped>

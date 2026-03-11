@@ -2,9 +2,9 @@
 <!DOCTYPE mapper
 PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
-<mapper namespace="com.huidiandian.ai.mapper.AiPromptMapper">
+<mapper namespace="com.huidiandian.ai.mapper.PromptMapper">
     
-    <resultMap type="AiPrompt" id="AiPromptResult">
+    <resultMap type="Prompt" id="PromptResult">
         <result property="id"    column="id"    />
         <result property="title"    column="title"    />
         <result property="category"    column="category"    />
@@ -16,12 +16,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"    column="remark"    />
     </resultMap>
 
-    <sql id="selectAiPromptVo">
+    <sql id="selectPromptVo">
         select id, title, category, output_type, description, content, status, del_flag, remark from ai_prompt
     </sql>
 
-    <select id="selectAiPromptList" parameterType="AiPrompt" resultMap="AiPromptResult">
-        <include refid="selectAiPromptVo"/>
+    <select id="selectPromptList" parameterType="Prompt" resultMap="PromptResult">
+        <include refid="selectPromptVo"/>
         <where>  
             del_flag = '0'
             <if test="title != null  and title != ''"> and title like concat('%', #{title}, '%')</if>
@@ -31,12 +31,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </where>
     </select>
     
-    <select id="selectAiPromptById" parameterType="Long" resultMap="AiPromptResult">
-        <include refid="selectAiPromptVo"/>
+    <select id="selectPromptById" parameterType="Long" resultMap="PromptResult">
+        <include refid="selectPromptVo"/>
         where id = #{id} and del_flag = '0'
     </select>
         
-    <insert id="insertAiPrompt" parameterType="AiPrompt" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertPrompt" parameterType="Prompt" useGeneratedKeys="true" keyProperty="id">
         insert into ai_prompt
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="title != null and title != ''">title,</if>
@@ -60,7 +60,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
          </trim>
     </insert>
 
-    <update id="updateAiPrompt" parameterType="AiPrompt">
+    <update id="updatePrompt" parameterType="Prompt">
         update ai_prompt
         <trim prefix="SET" suffixOverrides=",">
             <if test="title != null and title != ''">title = #{title},</if>
@@ -75,11 +75,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id}
     </update>
 
-    <update id="deleteAiPromptById" parameterType="Long">
+    <update id="deletePromptById" parameterType="Long">
         update ai_prompt set del_flag = '2' where id = #{id}
     </update>
 
-    <update id="deleteAiPromptByIds" parameterType="String">
+    <update id="deletePromptByIds" parameterType="String">
         update ai_prompt set del_flag = '2' where id in 
         <foreach item="id" collection="array" open="(" separator="," close=")">
             #{id}

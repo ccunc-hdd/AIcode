@@ -16,10 +16,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateTime"    column="update_time"    />
         <result property="delFlag"    column="del_flag"    />
         <result property="flowCode"    column="flow_code"    />
+        <result property="isWorkflowEnabled"    column="is_workflow_enabled"    />
+        <result property="orderNum"    column="order_num"    />
     </resultMap>
 
     <sql id="selectSysLcModelTableVo">
-        select id, category_id, table_name, module_name, table_comment, create_by, create_time, update_by, update_time, del_flag, flow_code from sys_lc_model_table
+        select id, category_id, table_name, module_name, table_comment, create_by, create_time, update_by, update_time, del_flag, flow_code, is_workflow_enabled, order_num from sys_lc_model_table
     </sql>
 
     <select id="selectByTableName" parameterType="String" resultMap="SysLcModelTableResult">
@@ -44,9 +46,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="tableName != null and tableName != ''"> and table_name like concat('%', #{tableName}, '%')</if>
             <if test="moduleName != null and moduleName != ''"> and module_name like concat('%', #{moduleName}, '%')</if>
             <if test="tableComment != null and tableComment != ''"> and table_comment like concat('%', #{tableComment}, '%')</if>
+            <if test="isWorkflowEnabled != null and isWorkflowEnabled != ''"> and is_workflow_enabled = #{isWorkflowEnabled}</if>
             and del_flag = '0'
         </where>
-        order by create_time desc
+        order by order_num asc, create_time desc
     </select>
 
     <insert id="insertSysLcModelTable" parameterType="SysLcModelTable" useGeneratedKeys="true" keyProperty="id">
@@ -61,6 +64,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateBy != null">update_by,</if>
             <if test="updateTime != null">update_time,</if>
             <if test="flowCode != null">flow_code,</if>
+            <if test="isWorkflowEnabled != null">is_workflow_enabled,</if>
+            <if test="orderNum != null">order_num,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="categoryId != null ">#{categoryId},</if>
@@ -72,6 +77,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateBy != null">#{updateBy},</if>
             <if test="updateTime != null">#{updateTime},</if>
             <if test="flowCode != null">#{flowCode},</if>
+            <if test="isWorkflowEnabled != null">#{isWorkflowEnabled},</if>
+            <if test="orderNum != null">#{orderNum},</if>
          </trim>
     </insert>
 
@@ -85,6 +92,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateBy != null">update_by = #{updateBy},</if>
             <if test="updateTime != null">update_time = #{updateTime},</if>
             <if test="flowCode != null">flow_code = #{flowCode},</if>
+            <if test="isWorkflowEnabled != null">is_workflow_enabled = #{isWorkflowEnabled},</if>
+            <if test="orderNum != null">order_num = #{orderNum},</if>
         </trim>
         where id = #{id}
     </update>

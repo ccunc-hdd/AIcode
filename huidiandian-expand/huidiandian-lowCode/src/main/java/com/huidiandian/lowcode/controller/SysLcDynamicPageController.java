@@ -2,6 +2,7 @@ package com.huidiandian.lowcode.controller;
 
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysLcPageRegistry;
 import com.huidiandian.lowcode.domain.SysLcPageVersion;
@@ -54,9 +55,10 @@ public class SysLcDynamicPageController extends BaseController {
 
     @GetMapping("/source/list")
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:list')")
-    public AjaxResult listSource(SysLcPageSource source) {
+    public TableDataInfo listSource(SysLcPageSource source) {
+        startPage();
         List<SysLcPageSource> list = dynamicPageService.selectSourceList(source);
-        return AjaxResult.success(list);
+        return getDataTable(list);
     }
 
     @PostMapping("/publish")
@@ -88,9 +90,10 @@ public class SysLcDynamicPageController extends BaseController {
 
     @GetMapping("/versions")
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:query')")
-    public AjaxResult listVersions(@RequestParam("pageCode") String pageCode) {
+    public TableDataInfo listVersions(@RequestParam("pageCode") String pageCode) {
+        startPage();
         List<SysLcPageVersion> list = dynamicPageService.selectVersionList(pageCode);
-        return AjaxResult.success(list);
+        return getDataTable(list);
     }
 
     @GetMapping("/next-version")

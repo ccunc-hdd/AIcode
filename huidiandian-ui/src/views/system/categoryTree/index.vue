@@ -38,6 +38,9 @@
                     <el-col :span="1.5">
                         <el-button type="info" plain icon="Sort" @click="toggleExpandAll">展开/折叠</el-button>
                     </el-col>
+                    <el-col :span="1.5">
+                        <el-button type="danger" plain icon="Refresh" @click="handleRefreshCache">刷新缓存</el-button>
+                    </el-col>
                     <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
                 </el-row>
 
@@ -117,7 +120,7 @@
 </template>
 
 <script setup name="CategoryTree">
-import { listCategoryTree, getCategoryTree, delCategoryTree, addCategoryTree, updateCategoryTree } from "@/api/system/categoryTree";
+import { listCategoryTree, getCategoryTree, delCategoryTree, addCategoryTree, updateCategoryTree, refreshCache } from "@/api/system/categoryTree";
 import { getCurrentInstance, reactive, ref, toRefs, watch, nextTick } from "vue";
 import { useRoute } from "vue-router";
 
@@ -299,6 +302,15 @@ function handleDelete(row) {
         getTreeselect();
         proxy.$modal.msgSuccess("删除成功");
     }).catch(() => { });
+}
+
+/** 刷新缓存按钮操作 */
+function handleRefreshCache() {
+    refreshCache().then(() => {
+        proxy.$modal.msgSuccess("刷新成功");
+        getList();
+        getTreeselect();
+    });
 }
 
 getTreeselect();

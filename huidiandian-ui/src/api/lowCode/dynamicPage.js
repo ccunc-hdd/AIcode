@@ -28,11 +28,11 @@ export function publishPageVersion(data) {
 }
 
 // 获取页面版本列表
-export function listPageVersions(pageCode) {
+export function listPageVersions(query) {
     return request({
         url: '/api/lowcode/page/versions',
         method: 'get',
-        params: { pageCode }
+        params: query
     })
 }
 

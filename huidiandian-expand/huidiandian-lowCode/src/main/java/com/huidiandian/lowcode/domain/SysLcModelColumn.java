@@ -102,7 +102,18 @@ public class SysLcModelColumn implements Serializable {
     /** 日期格式 */
     private String dateFormat = "yyyy-MM-dd";
 
+    /** 是否唯一（1是，0否） */
+    private Integer isUnique;
+
     // Getters and Setters
+
+    public Integer getIsUnique() {
+        return isUnique;
+    }
+
+    public void setIsUnique(Integer isUnique) {
+        this.isUnique = isUnique;
+    }
 
     public Integer getSortOrder() {
         return sortOrder;
@@ -386,6 +397,7 @@ public class SysLcModelColumn implements Serializable {
                 ", labelField='" + labelField + '\'' +
                 ", valueField='" + valueField + '\'' +
                 ", dateFormat='" + dateFormat + '\'' +
+                ", isUnique=" + isUnique +
                 '}';
     }
 }

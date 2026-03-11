@@ -72,4 +72,9 @@ public interface ISysCategoryTreeService {
      * @return 结果
      */
     public boolean hasChildByTreeId(Long id);
+
+    /**
+     * 清理所有分类树缓存
+     */
+    public void clearCategoryTreeCache();
 }

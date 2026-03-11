@@ -17,9 +17,14 @@ public interface SysLcDynamicPageService {
     void saveSource(SysLcPageSource source);
 
     /**
-     * 查询源码列表
+     * 查询源码记录内容
      */
     List<SysLcPageSource> selectSourceList(SysLcPageSource query);
+
+    /**
+     * 根据ID查询源码
+     */
+    SysLcPageSource selectSourceById(Long id);
 
     /**
      * 发布新版本

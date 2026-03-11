@@ -42,3 +42,11 @@ export function delCategoryTree(id) {
         method: 'delete'
     })
 }
+
+// 刷新缓存
+export function refreshCache() {
+    return request({
+        url: '/system/categoryTree/refreshCache',
+        method: 'get'
+    })
+}

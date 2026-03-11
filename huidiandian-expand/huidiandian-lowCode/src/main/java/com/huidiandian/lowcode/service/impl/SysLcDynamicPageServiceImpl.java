@@ -10,6 +10,7 @@ import com.huidiandian.lowcode.mapper.SysLcPageVersionMapper;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.common.utils.http.HttpUtils;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,8 +30,8 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     @Autowired
     private SysLcPageRegistryMapper registryMapper;
 
-    // Node build service address
-    private static final String BUILD_SERVICE_URL = "http://localhost:3000/build";
+    @Value("${huidiandian.buildServiceUrl}")
+    private String buildServiceUrl;
 
     @Override
     public void saveSource(SysLcPageSource source) {
@@ -52,6 +53,11 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     }
 
     @Override
+    public SysLcPageSource selectSourceById(Long id) {
+        return sourceMapper.selectById(id);
+    }
+
+    @Override
     @Transactional
     public void publishVersion(String pageCode, String versionNum, String routePath) throws Exception {
         // 校验路由路径唯一性
@@ -69,7 +75,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         String requestBody = "{\"pageCode\":\"" + pageCode + "\",\"version\":\"" + versionNum + "\",\"vueSource\":\"" +
                 escapeJson(source.getVueSource()) + "\"}";
 
-        String response = HttpUtils.sendPost(BUILD_SERVICE_URL, requestBody, "application/json");
+        String response = HttpUtils.sendPost(buildServiceUrl, requestBody, "application/json");
         // Assume response is success for now. Depending on real return, one might parse
         // it via JSON.
         if (response == null || response.isEmpty() || !response.contains("\"success\":true")) {

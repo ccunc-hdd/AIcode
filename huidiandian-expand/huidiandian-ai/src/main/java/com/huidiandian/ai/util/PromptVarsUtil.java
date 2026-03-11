@@ -1,0 +1,691 @@
+package com.huidiandian.ai.util;
+
+import com.huidiandian.ai.domain.RequirementAnalysis;
+import com.huidiandian.ai.service.IRequirementAnalysisService;
+import com.huidiandian.lowcode.domain.SysLcModelColumn;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.service.ISysLcModelService;
+import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.domain.SysLcSubsystem;
+import com.huidiandian.system.domain.SysCategoryTree;
+import com.huidiandian.system.service.ISysCategoryTreeService;
+import com.huidiandian.system.service.ISysConfigService;
+import com.huidiandian.system.service.ISysRoleService;
+import com.huidiandian.common.core.domain.entity.SysRole;
+import com.huidiandian.common.core.domain.entity.SysMenu;
+import com.huidiandian.system.service.ISysMenuService;
+import com.huidiandian.ai.domain.AuxiliaryRule;
+import com.huidiandian.ai.service.IAuxiliaryRuleService;
+import com.huidiandian.lowcode.service.ISysLcDataService;
+import com.huidiandian.lowcode.service.ISysLcSubsystemService;
+import org.dromara.warm.flow.core.service.InsService;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/**
+ * 提示词占位符替换工具类（Spring 组件，占位符来源于数据字典 dict_type = 'ai_prompt_tag'）
+ * <p>
+ * 分组说明：
+ * <ul>
+ * <li>无需参数：直接查全局数据（系统名称、规则、子系统列表等）</li>
+ * <li>需 nodeId：查指定子系统相关数据</li>
+ * <li>需 moduleId：查指定模块相关数据</li>
+ * <li>需 templateId：查指定模板页面数据</li>
+ * <li>需 columnId：查指定字段数据</li>
+ * <li>需 dataId：查指定业务数据（由调用方处理）</li>
+ * </ul>
+ * </p>
+ *
+ * @author huidiandian
+ */
+@Component
+public class PromptVarsUtil {
+
+    /** 网站信息字典类型 */
+    private static final String DICT_TYPE_WEB_INFO = "sys.index.title";
+    /** 子系统树类型编码 */
+    private static final String CATEGORY_TYPE_NODE = "module_type";
+
+    @Autowired
+    private ISysConfigService configService;
+
+    @Autowired
+    private ISysCategoryTreeService categoryTreeService;
+
+    @Autowired
+    private IRequirementAnalysisService requirementAnalysisService;
+
+    @Autowired
+    private ISysLcModelService modelService;
+
+    @Autowired
+    private SysLcDynamicPageService dynamicPageService;
+
+    @Autowired
+    private ISysRoleService roleService;
+
+    @Autowired
+    private ISysMenuService menuService;
+
+    @Autowired
+    private IAuxiliaryRuleService auxiliaryRuleService;
+
+    @Autowired
+    private ISysLcDataService dataService;
+
+    @Autowired
+    private ISysLcSubsystemService subsystemService;
+
+    @Autowired(required = false)
+    private InsService insService;
+
+    // ==================== 批量替换入口 ====================
+
+    /**
+     * 根据全部参数批量替换提示词内容中的占位符
+     *
+     * @param content    原始提示词内容
+     * @param nodeId     子系统ID（可为空）
+     * @param moduleId   模块ID（可为空）
+     * @param templateId 模板页面ID（可为空）
+     * @param columnId   字段ID（可为空）
+     * @param dataId     数据编号（可为空）
+     * @return 替换后的内容
+     */
+    public String replaceAll(String content, String nodeId, String moduleId,
+            String templateId, String columnId, String dataId) {
+        if (content == null || content.isEmpty()) {
+            return "";
+        }
+        try {
+            // 无需参数的占位符
+            content = replaceWebInfo(content);
+            content = replaceWebSummary(content);
+            content = replaceChildNodes(content);
+            content = replaceChildNodes1(content);
+            content = replaceChildNodes12(content);
+            content = replaceChildNodesModules(content);
+            content = replaceChildNodesModulesTableNames(content);
+            content = replaceChildNodesModulesColumnsColumnNames(content);
+            content = replaceChildNodesModulesColumnsRelate(content);
+            content = replaceRules(content);
+            content = replaceRoles(content);
+            content = replaceMenus(content);
+            content = replaceRecommendRelate(content);
+
+            // nodeId 相关
+            if (nodeId != null && !nodeId.isEmpty()) {
+                Long nid = Long.valueOf(nodeId);
+                content = replaceTargetNode(content, nid);
+                content = replaceTargetNodeSummary(content, nid);
+                content = replaceTargetNodeRequirementResponse(content, nid);
+                content = replaceTargetNodeModules(content, nid);
+                content = replaceTargetNodeModulesTableNames(content, nid);
+                content = replaceTargetNodeModulesColumns(content, nid);
+                content = replaceTargetNodeModulesColumnsColumnNames(content, nid);
+                content = replaceTargetNodeModulesSelectlevel(content, nid);
+                content = replaceTargetNodeModulesRelate(content, nid);
+                content = replaceTargetNodeModulesTemplates(content, nid);
+                content = replaceTargetNodeTemplateSummary(content, nid);
+                content = replaceTargetNodesModulesColumnsRelate(content, nid);
+            }
+
+            // moduleId 相关
+            if (moduleId != null && !moduleId.isEmpty()) {
+                Long mid = Long.valueOf(moduleId);
+                content = replaceTargetModule(content, mid);
+                content = replaceTargetModuleTableName(content, mid);
+                content = replaceTargetModuleColumns(content, mid);
+                content = replaceTargetModuleStatistics(content, mid);
+                content = replaceTargetModuleAddJson(content, mid);
+                content = replaceTargetModuleUpdateJson(content, mid);
+                content = replaceTargetModuleTemplates(content, mid);
+            }
+
+            // templateId 相关
+            if (templateId != null && !templateId.isEmpty()) {
+                Long tid = Long.valueOf(templateId);
+                content = replaceTargetTemplate(content, tid);
+                content = replaceTargetTemplateSummary(content, tid);
+                content = replaceTargetTemplateResourceFile(content, tid);
+                content = replaceTargetTemplatePageType(content, tid);
+                content = replaceTargetTemplateHtml(content, tid);
+            }
+
+            // columnId 相关
+            if (columnId != null && !columnId.isEmpty()) {
+                content = replaceTargetColumn(content, Long.valueOf(columnId));
+            }
+
+            // dataId 相关
+            if (dataId != null && !dataId.isEmpty()) {
+                content = replaceVal(content, "{dataId}", dataId);
+                if (moduleId != null && !moduleId.isEmpty()) {
+                    Long mid = Long.valueOf(moduleId);
+                    content = replaceTargetDataInfo(content, mid, dataId);
+                    content = replaceTargetDataWorkflow(content, mid, dataId);
+                }
+            }
+        } catch (Exception e) {
+            // 捕获所有异常（尤其是 SecurityUtils 抛出的 401），保证匿名访问时不崩溃
+            System.err.println("PromptVarsUtil 替换变量异常: " + e.getMessage());
+        }
+
+        return content;
+    }
+
+    // ==================== 无需参数 ====================
+
+    /** {web_info} 系统名称（从参数配置 sys.index.title 读取） */
+    public String replaceWebInfo(String content) {
+        String value = configService.selectConfigByKey(DICT_TYPE_WEB_INFO);
+        return replaceVal(content, "{web_info}", value != null ? value : "");
+    }
+
+    /** {web_summary} 系统功能简介（从需求分析模块读取 summary 字段） */
+    public String replaceWebSummary(String content) {
+        RequirementAnalysis analysis = requirementAnalysisService.getOrCreate();
+        String value = analysis != null && analysis.getSummary() != null ? analysis.getSummary() : "暂未填写";
+        return replaceVal(content, "{web_summary}", value);
+    }
+
+    /** {child_nodes} 所有子系统名称，逗号分隔 */
+    public String replaceChildNodes(String content) {
+        SysCategoryTree query = new SysCategoryTree();
+        query.setCategoryType(CATEGORY_TYPE_NODE);
+        List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
+        String value = nodes.stream().map(SysCategoryTree::getNodeName).collect(Collectors.joining("、"));
+        return replaceVal(content, "{child_nodes}", value);
+    }
+
+    /** {child_nodes_1} 一级子系统名称 */
+    public String replaceChildNodes1(String content) {
+        SysCategoryTree query = new SysCategoryTree();
+        query.setCategoryType(CATEGORY_TYPE_NODE);
+        query.setParentId(0L);
+        List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
+        String value = nodes.stream().map(SysCategoryTree::getNodeName).collect(Collectors.joining("、"));
+        return replaceVal(content, "{child_nodes_1}", value);
+    }
+
+    /** {child_nodes_12} 一级和二级子系统名称 */
+    public String replaceChildNodes12(String content) {
+        SysCategoryTree query = new SysCategoryTree();
+        query.setCategoryType(CATEGORY_TYPE_NODE);
+        List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
+        // 取 level <= 2 的节点（一般用 parentId 区分）
+        String value = nodes.stream()
+                .filter(n -> n.getParentId() == null || n.getParentId() == 0
+                        || queryNodes(null).stream()
+                                .anyMatch(p -> p.getId().equals(n.getParentId())
+                                        && (p.getParentId() == null || p.getParentId() == 0)))
+                .map(SysCategoryTree::getNodeName)
+                .collect(Collectors.joining("、"));
+        return replaceVal(content, "{child_nodes_12}", value);
+    }
+
+    /** {child_nodes_modules} 所有子系统名称和下级模块名称 */
+    public String replaceChildNodesModules(String content) {
+        List<SysCategoryTree> nodes = queryNodes(null);
+        StringBuilder sb = new StringBuilder();
+        for (SysCategoryTree node : nodes) {
+            sb.append(node.getNodeName()).append("：");
+            List<SysLcModelTable> tables = queryModulesByNodeId(node.getId());
+            sb.append(tables.stream().map(SysLcModelTable::getTableComment).collect(Collectors.joining("、")));
+            sb.append("；");
+        }
+        return replaceVal(content, "{child_nodes_modules}", sb.toString());
+    }
+
+    /** {child_nodes_modules_tableNames} 所有子系统+模块+表名 */
+    public String replaceChildNodesModulesTableNames(String content) {
+        List<SysCategoryTree> nodes = queryNodes(null);
+        StringBuilder sb = new StringBuilder();
+        for (SysCategoryTree node : nodes) {
+            sb.append(node.getNodeName()).append("：");
+            List<SysLcModelTable> tables = queryModulesByNodeId(node.getId());
+            sb.append(tables.stream().map(t -> t.getTableComment() + "(" + t.getTableName() + ")")
+                    .collect(Collectors.joining("、")));
+            sb.append("；");
+        }
+        return replaceVal(content, "{child_nodes_modules_tableNames}", sb.toString());
+    }
+
+    /** {child_nodes_modules_columns_columnNames} 所有模块字段（含英文名） */
+    public String replaceChildNodesModulesColumnsColumnNames(String content) {
+        String value = buildAllModulesColumnsWithName();
+        return replaceVal(content, "{child_nodes_modules_columns_columnNames}", value);
+    }
+
+    /** {child_nodes_modules_columns_relate} 所有子系统模块的相关字段详情 */
+    public String replaceChildNodesModulesColumnsRelate(String content) {
+        String value = buildAllModulesColumnsRelate();
+        return replaceVal(content, "{child_nodes_modules_columns_relate}", value);
+    }
+
+    /** {rules} 获取辅助规则内容（从 ai_auxiliary_rule 表实时读取） */
+    public String replaceRules(String content) {
+        AuxiliaryRule rule = auxiliaryRuleService.selectOrCreate();
+        String value = rule != null ? rule.getRuleContent() : "";
+        return replaceVal(content, "{rules}", value);
+    }
+
+    /** {roles} 角色详情（从 sys_role 角色表读取） */
+    public String replaceRoles(String content) {
+        List<SysRole> roles = roleService.selectRoleAll();
+        String value = roles == null ? ""
+                : roles.stream()
+                        .filter(r -> "0".equals(r.getStatus()) && !"2".equals(r.getDelFlag()))
+                        .map(r -> r.getRoleName() + "(" + r.getRoleKey() + ")")
+                        .collect(Collectors.joining("；"));
+        return replaceVal(content, "{roles}", value);
+    }
+
+    /** {menus} 当前系统管理端菜单（从 sys_menu 表实时读取） */
+    public String replaceMenus(String content) {
+        SysMenu menu = new SysMenu();
+        // 0-管理端
+        menu.setDisplayRange("0");
+        // 0-正常
+        menu.setStatus("0");
+        List<SysMenu> menuList = menuService.selectMenuList(menu, null);
+        List<SysMenu> menuTree = menuService.buildMenuTree(menuList);
+        StringBuilder sb = new StringBuilder();
+        buildMenuTreeText(menuTree, sb, "");
+        return replaceVal(content, "{menus}", sb.toString());
+    }
+
+    /** 递归构建菜单树文本 */
+    private void buildMenuTreeText(List<SysMenu> nodes, StringBuilder sb, String indent) {
+        if (nodes == null || nodes.isEmpty()) {
+            return;
+        }
+        for (SysMenu node : nodes) {
+            sb.append(indent).append("- ").append(node.getMenuName());
+            if ("M".equals(node.getMenuType())) {
+                sb.append(" (目录)");
+            } else if ("C".equals(node.getMenuType())) {
+                sb.append(" (菜单)");
+            }
+            sb.append("\n");
+            buildMenuTreeText(node.getChildren(), sb, indent + "  ");
+        }
+    }
+
+    /** {recommend_relate} 根据是否推荐相关字段来拼接语句 */
+    public String replaceRecommendRelate(String content) {
+        return replaceVal(content, "{recommend_relate}", "不要推荐相关字段，字段的物理名称不要使用title、desc、status等保留关键字。");
+    }
+
+    // ==================== 需要 nodeId ====================
+
+    /** {target_node} 当前子系统节点名称 */
+    public String replaceTargetNode(String content, Long nodeId) {
+        SysCategoryTree node = categoryTreeService.selectSysCategoryTreeById(nodeId);
+        return replaceVal(content, "{target_node}", node != null ? node.getNodeName() : "");
+    }
+
+    /** {target_node_summary} 当前子系统节点简介（extData 字段中存储） */
+    public String replaceTargetNodeSummary(String content, Long nodeId) {
+        if (nodeId == null || nodeId == 0L) {
+            return replaceVal(content, "{target_node_summary}", "");
+        }
+        SysLcSubsystem query = new SysLcSubsystem();
+        query.setCategoryId(nodeId);
+        List<SysLcSubsystem> list = subsystemService.selectSysLcSubsystemList(query);
+        String value = (list != null && !list.isEmpty()) ? list.get(0).getProjectRequirement() : "";
+        return replaceVal(content, "{target_node_summary}", value != null ? value : "");
+    }
+
+    /** {target_node_requirement_response} 根据 nodeId (categoryId) 获取子系统的需求响应字段 */
+    public String replaceTargetNodeRequirementResponse(String content, Long nodeId) {
+        if (nodeId == null || nodeId == 0L) {
+            return replaceVal(content, "{target_node_requirement_response}", "");
+        }
+        SysLcSubsystem query = new SysLcSubsystem();
+        query.setCategoryId(nodeId);
+        List<SysLcSubsystem> list = subsystemService.selectSysLcSubsystemList(query);
+        String value = (list != null && !list.isEmpty()) ? list.get(0).getRequirementResponse() : "";
+        return replaceVal(content, "{target_node_requirement_response}", value != null ? value : "");
+    }
+
+    /** {target_node_modules} 当前子系统节点下所有模块名称 */
+    public String replaceTargetNodeModules(String content, Long nodeId) {
+        List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
+        String value = tables.stream().map(SysLcModelTable::getTableComment).collect(Collectors.joining("、"));
+        return replaceVal(content, "{target_node_modules}", value);
+    }
+
+    /** {target_node_modules_tableNames} 当前子系统下所有模块名称和表名 */
+    public String replaceTargetNodeModulesTableNames(String content, Long nodeId) {
+        List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
+        String value = tables.stream()
+                .map(t -> t.getTableComment() + "(" + t.getTableName() + ")")
+                .collect(Collectors.joining("、"));
+        return replaceVal(content, "{target_node_modules_tableNames}", value);
+    }
+
+    /** {target_node_modules_columns} 当前子系统所有模块的业务字段名称 */
+    public String replaceTargetNodeModulesColumns(String content, Long nodeId) {
+        String value = buildNodeModulesColumns(nodeId, false);
+        return replaceVal(content, "{target_node_modules_columns}", value);
+    }
+
+    /** {target_node_modules_columns_columnNames} 当前子系统所有模块字段（含英文名） */
+    public String replaceTargetNodeModulesColumnsColumnNames(String content, Long nodeId) {
+        String value = buildNodeModulesColumns(nodeId, true);
+        return replaceVal(content, "{target_node_modules_columns_columnNames}", value);
+    }
+
+    /** {target_node_modules_selectlevel} 当前子系统每个模块的数据字典字段 */
+    public String replaceTargetNodeModulesSelectlevel(String content, Long nodeId) {
+        List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
+        StringBuilder sb = new StringBuilder();
+        for (SysLcModelTable table : tables) {
+            List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+            String selectCols = columns.stream()
+                    .filter(c -> "nested-select".equals(c.getComponentType()))
+                    .map(SysLcModelColumn::getColumnComment)
+                    .collect(Collectors.joining("、"));
+            if (!selectCols.isEmpty()) {
+                sb.append(table.getTableComment()).append("的选择类字段：").append(selectCols).append("；");
+            }
+        }
+        return replaceVal(content, "{target_node_modules_selectlevel}", sb.toString());
+    }
+
+    /** {target_node_modules_relate} 当前子系统每个模块的相关字段 */
+    public String replaceTargetNodeModulesRelate(String content, Long nodeId) {
+        List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
+        StringBuilder sb = new StringBuilder();
+        for (SysLcModelTable table : tables) {
+            List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+            String relateCols = columns.stream()
+                    .filter(c -> "relate".equals(c.getComponentType()))
+                    .map(SysLcModelColumn::getColumnComment)
+                    .collect(Collectors.joining("、"));
+            if (!relateCols.isEmpty()) {
+                sb.append(table.getTableComment()).append("的相关字段：").append(relateCols).append("；");
+            }
+        }
+        return replaceVal(content, "{target_node_modules_relate}", sb.toString());
+    }
+
+    /** {target_node_modules_templates} 当前子系统节点下页面名称 */
+    public String replaceTargetNodeModulesTemplates(String content, Long nodeId) {
+        List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
+        StringBuilder sb = new StringBuilder();
+        for (SysLcModelTable table : tables) {
+            SysLcPageSource query = new SysLcPageSource();
+            query.setModelId(table.getId());
+            List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
+            if (pages != null && !pages.isEmpty()) {
+                sb.append(table.getTableComment()).append("的页面：");
+                sb.append(pages.stream().map(SysLcPageSource::getPageName).collect(Collectors.joining("、")));
+                sb.append("；");
+            }
+        }
+        return replaceVal(content, "{target_node_modules_templates}", sb.toString());
+    }
+
+    /** {target_node_template_summary} 当前子系统下需要编写的模板说明 */
+    public String replaceTargetNodeTemplateSummary(String content, Long nodeId) {
+        SysCategoryTree node = categoryTreeService.selectSysCategoryTreeById(nodeId);
+        String value = node != null && node.getExtData() != null ? node.getExtData() : "";
+        return replaceVal(content, "{target_node_template_summary}", value);
+    }
+
+    /** {target_nodes_modules_columns_relate} 当前子系统所有模块相关字段详情 */
+    public String replaceTargetNodesModulesColumnsRelate(String content, Long nodeId) {
+        List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
+        StringBuilder sb = new StringBuilder();
+        for (SysLcModelTable table : tables) {
+            List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+            String relateCols = columns.stream()
+                    .filter(c -> "relate".equals(c.getComponentType()))
+                    .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
+                    .collect(Collectors.joining("、"));
+            if (!relateCols.isEmpty()) {
+                sb.append(table.getTableComment()).append("(").append(table.getTableName()).append(")的相关字段：")
+                        .append(relateCols).append("；");
+            }
+        }
+        return replaceVal(content, "{target_nodes_modules_columns_relate}", sb.toString());
+    }
+
+    // ==================== 需要 moduleId ====================
+
+    /** {target_module} 当前模块名称 */
+    public String replaceTargetModule(String content, Long moduleId) {
+        SysLcModelTable table = modelService.getModelTableById(moduleId);
+        return replaceVal(content, "{target_module}", table != null ? table.getTableComment() : "");
+    }
+
+    /** {target_module_tableName} 当前模块表名 */
+    public String replaceTargetModuleTableName(String content, Long moduleId) {
+        SysLcModelTable table = modelService.getModelTableById(moduleId);
+        return replaceVal(content, "{target_module_tableName}", table != null ? table.getTableName() : "");
+    }
+
+    /** {target_module_columns} 当前模块业务字段名称 */
+    public String replaceTargetModuleColumns(String content, Long moduleId) {
+        List<SysLcModelColumn> columns = modelService.selectModelColumnList(moduleId);
+        String value = columns.stream()
+                .filter(c -> "business".equals(c.getColumnCategory()))
+                .map(SysLcModelColumn::getColumnComment)
+                .collect(Collectors.joining("、"));
+        return replaceVal(content, "{target_module_columns}", value);
+    }
+
+    /** {target_module_statistics} 当前模块数据统计信息 */
+    public String replaceTargetModuleStatistics(String content, Long moduleId) {
+        List<Map<String, Object>> list = dataService.selectList(moduleId, new HashMap<>());
+        int count = list != null ? list.size() : 0;
+        return replaceVal(content, "{target_module_statistics}", "共有 " + count + " 条记录");
+    }
+
+    /** {target_module_add_json} 当前模块添加页json信息 */
+    public String replaceTargetModuleAddJson(String content, Long moduleId) {
+        SysLcPageSource query = new SysLcPageSource();
+        query.setModelId(moduleId);
+        query.setPageCategory("add");
+        List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
+        String schema = (pages != null && !pages.isEmpty()) ? pages.get(0).getVueSource() : "";
+        return replaceVal(content, "{target_module_add_json}", schema);
+    }
+
+    /** {target_module_update_json} 当前模块修改页json信息 */
+    public String replaceTargetModuleUpdateJson(String content, Long moduleId) {
+        SysLcPageSource query = new SysLcPageSource();
+        query.setModelId(moduleId);
+        query.setPageCategory("edit");
+        List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
+        String schema = (pages != null && !pages.isEmpty()) ? pages.get(0).getVueSource() : "";
+        return replaceVal(content, "{target_module_update_json}", schema);
+    }
+
+    /** {target_data_info} 当前模块数据信息 */
+    public String replaceTargetDataInfo(String content, Long moduleId, String dataId) {
+        try {
+            Map<String, Object> data = dataService.selectById(moduleId, Long.valueOf(dataId));
+            return replaceVal(content, "{target_data_info}", data != null ? data.toString() : "");
+        } catch (Exception e) {
+            return replaceVal(content, "{target_data_info}", "");
+        }
+    }
+
+    /** {target_data_workflow} 当前模块数据工作流信息 */
+    public String replaceTargetDataWorkflow(String content, Long moduleId, String dataId) {
+        if (insService == null) {
+            return replaceVal(content, "{target_data_workflow}", "工作流服务未开启");
+        }
+        try {
+            // 目前版本的 Warm Flow 接口可能存在差异，暂仅展示业务ID
+            String businessId = moduleId + ":" + dataId;
+            return replaceVal(content, "{target_data_workflow}", "已关联工作流(业务ID:" + businessId + ")");
+        } catch (Exception e) {
+            // ignore
+        }
+        return replaceVal(content, "{target_data_workflow}", "暂无流程信息");
+    }
+
+    /** {target_module_templates} 当前模块下所有页面名称 */
+    public String replaceTargetModuleTemplates(String content, Long moduleId) {
+        SysLcPageSource query = new SysLcPageSource();
+        query.setModelId(moduleId);
+        List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
+        String value = pages == null ? ""
+                : pages.stream().map(SysLcPageSource::getPageName).collect(Collectors.joining("、"));
+        return replaceVal(content, "{target_module_templates}", value);
+    }
+
+    // ==================== 需要 templateId ====================
+
+    /** {target_template} 当前模板名称 */
+    public String replaceTargetTemplate(String content, Long templateId) {
+        SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
+        return replaceVal(content, "{target_template}", page != null ? page.getPageName() : "");
+    }
+
+    /** {target_template_summary} 当前模板说明 */
+    public String replaceTargetTemplateSummary(String content, Long templateId) {
+        SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
+        return replaceVal(content, "{target_template_summary}",
+                page != null && page.getRemark() != null ? page.getRemark() : "");
+    }
+
+    /** {target_template_resourceFile} 当前模板资源文件 */
+    public String replaceTargetTemplateResourceFile(String content, Long templateId) {
+        SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
+        String value = page != null ? page.getPageCode() : "";
+        return replaceVal(content, "{target_template_resourceFile}", value);
+    }
+
+    /** {target_template_pageType} 当前模板页面类型 */
+    public String replaceTargetTemplatePageType(String content, Long templateId) {
+        SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
+        String categoryName = "";
+        if (page != null && page.getPageCategory() != null) {
+            try {
+                Long categoryId = Long.valueOf(page.getPageCategory());
+                SysCategoryTree category = categoryTreeService.selectSysCategoryTreeById(categoryId);
+                if (category != null) {
+                    categoryName = category.getNodeName();
+                }
+            } catch (Exception e) {
+                // 如果不是数字ID，则直接返回原始值
+                categoryName = page.getPageCategory();
+            }
+        }
+        return replaceVal(content, "{target_template_pageType}", categoryName);
+    }
+
+    /** {target_template_description} 当前模板页面描述 */
+    public String replaceTargetTemplateDescription(String content, Long templateId) {
+        SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
+        return replaceVal(content, "{target_template_description}",
+                page != null && page.getPageDescription() != null ? page.getPageDescription() : "");
+    }
+
+    /** {target_template_html} 当前模板页面代码 */
+    public String replaceTargetTemplateHtml(String content, Long templateId) {
+        SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
+        String schema = page != null ? page.getVueSource() : "";
+        return replaceVal(content, "{target_template_html}", schema);
+    }
+
+    // ==================== 需要 columnId ====================
+
+    /** {target_column} 当前字段名称 */
+    public String replaceTargetColumn(String content, Long columnId) {
+        SysLcModelColumn column = modelService.getModelColumnById(columnId);
+        return replaceVal(content, "{target_column}", column != null ? column.getColumnComment() : "");
+    }
+
+    // ==================== 私有辅助方法 ====================
+
+    /** 查询指定节点下的模型表列表 */
+    private List<SysLcModelTable> queryModulesByNodeId(Long nodeId) {
+        SysLcModelTable query = new SysLcModelTable();
+        query.setCategoryId(nodeId);
+        return modelService.selectModelTableListWithParam(query);
+    }
+
+    /** 查询所有子系统节点 */
+    private List<SysCategoryTree> queryNodes(Long parentId) {
+        SysCategoryTree query = new SysCategoryTree();
+        query.setCategoryType(CATEGORY_TYPE_NODE);
+        if (parentId != null) {
+            query.setParentId(parentId);
+        }
+        return categoryTreeService.selectSysCategoryTreeList(query);
+    }
+
+    /** 构建所有模块字段文本 */
+    private String buildAllModulesColumnsWithName() {
+        StringBuilder sb = new StringBuilder();
+        SysLcModelTable query = new SysLcModelTable();
+        List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
+        for (SysLcModelTable table : tables) {
+            List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+            String cols = columns.stream()
+                    .filter(c -> "business".equals(c.getColumnCategory()))
+                    .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
+                    .collect(Collectors.joining("、"));
+            if (!cols.isEmpty()) {
+                sb.append(table.getTableComment()).append("：").append(cols).append("；");
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 构建所有子系统模块相关字段 */
+    private String buildAllModulesColumnsRelate() {
+        StringBuilder sb = new StringBuilder();
+        SysLcModelTable query = new SysLcModelTable();
+        List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
+        for (SysLcModelTable table : tables) {
+            List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+            String relateCols = columns.stream()
+                    .filter(c -> "input-relate".equals(c.getComponentType()))
+                    .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
+                    .collect(Collectors.joining("、"));
+            if (!relateCols.isEmpty()) {
+                sb.append(table.getTableComment()).append("的相关字段：").append(relateCols).append("；");
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 构建指定节点下所有模块的字段文本 */
+    private String buildNodeModulesColumns(Long nodeId, boolean withColumnName) {
+        List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
+        StringBuilder sb = new StringBuilder();
+        for (SysLcModelTable table : tables) {
+            List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+            String cols = columns.stream()
+                    .filter(c -> "business".equals(c.getColumnCategory()))
+                    .map(c -> withColumnName ? c.getColumnComment() + "[" + c.getColumnName() + "]"
+                            : c.getColumnComment())
+                    .collect(Collectors.joining("、"));
+            if (!cols.isEmpty()) {
+                sb.append(table.getTableComment()).append("的字段：").append(cols).append("；");
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 通用占位符替换（value 为 null 时跳过） */
+    private String replaceVal(String content, String placeholder, String value) {
+        if (content == null || value == null) {
+            return content;
+        }
+        return content.replace(placeholder, value);
+    }
+}

@@ -11,6 +11,28 @@ public class SysLcPageSource extends BaseEntity {
     private String vueSource;
     private String status;
     private Long modelId;
+    private String terminalType;
+    private String pageCategory;
+    private String pageDescription;
+
+    public String getPageDescription() {
+        return pageDescription;
+    }
+
+    public void setPageDescription(String pageDescription) {
+        this.pageDescription = pageDescription;
+    }
+
+    /** 分类名称 */
+    private String categoryName;
+
+    public void setCategoryName(String categoryName) {
+        this.categoryName = categoryName;
+    }
+
+    public String getCategoryName() {
+        return categoryName;
+    }
 
     public Long getModelId() {
         return modelId;
@@ -18,6 +40,22 @@ public class SysLcPageSource extends BaseEntity {
 
     public void setModelId(Long modelId) {
         this.modelId = modelId;
+    }
+
+    public String getTerminalType() {
+        return terminalType;
+    }
+
+    public void setTerminalType(String terminalType) {
+        this.terminalType = terminalType;
+    }
+
+    public String getPageCategory() {
+        return pageCategory;
+    }
+
+    public void setPageCategory(String pageCategory) {
+        this.pageCategory = pageCategory;
     }
 
     public Long getId() {
@@ -67,6 +105,10 @@ public class SysLcPageSource extends BaseEntity {
                 ", pageCode='" + pageCode + '\'' +
                 ", pageName='" + pageName + '\'' +
                 ", status='" + status + '\'' +
+                ", modelId=" + modelId +
+                ", terminalType='" + terminalType + '\'' +
+                ", pageCategory='" + pageCategory + '\'' +
+                ", pageDescription='" + pageDescription + '\'' +
                 '}';
     }
 }

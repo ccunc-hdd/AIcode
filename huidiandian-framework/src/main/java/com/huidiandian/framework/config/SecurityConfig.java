@@ -3,6 +3,7 @@ package com.huidiandian.framework.config;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import jakarta.servlet.DispatcherType;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
@@ -97,9 +98,12 @@ public class SecurityConfig {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 // 注解标记允许匿名访问的url
                 .authorizeHttpRequests((requests) -> {
+                    // 放行所有 ASYNC 类型 dispatch（如 SSE/SseEmitter 完成时 Tomcat 内部发起的异步分发），避免经过认证过滤器报403
+                    requests.dispatcherTypeMatchers(DispatcherType.ASYNC).permitAll();
                     permitAllUrl.getUrls().forEach(url -> requests.requestMatchers(url).permitAll());
                     // 对于登录login 注册register 验证码captchaImage 允许匿名访问
                     requests.requestMatchers("/login", "/register", "/captchaImage").permitAll()
+                            .requestMatchers("/system/config/configKey/sys.index.title").permitAll()
                             // 静态资源，可匿名访问
                             .requestMatchers(HttpMethod.GET, "/", "/*.html", "/**.html", "/**.css", "/**.js",
                                     "/profile/**")
@@ -108,6 +112,11 @@ public class SecurityConfig {
                             .permitAll()
                             .requestMatchers("/jmreport/**", "/drag/**", "/jimubi/**").permitAll()
                             .requestMatchers("/warm-flow-ui/**", "/warm-flow/**").permitAll()
+                            .requestMatchers("/ai/prompt/link").permitAll()
+                            .requestMatchers("/ai/requirementAnalysis/detail").permitAll()
+                            // 放行 /error 路径，防止 SSE 完成后 Tomcat asyncDispatch 触发 403
+                            .requestMatchers("/error").permitAll()
+                            .requestMatchers("/ai/chat/**").authenticated()
                             // 除上面外的所有请求全部需要鉴权认证
                             .anyRequest().authenticated();
                 })

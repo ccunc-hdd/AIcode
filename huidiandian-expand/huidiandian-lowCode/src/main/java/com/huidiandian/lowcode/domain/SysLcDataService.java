@@ -61,6 +61,28 @@ public class SysLcDataService extends BaseEntity {
     /** 关联模型名称 (非数据库字段，仅用于展示) */
     private String modelName;
 
+    /** 关联页面ID */
+    private Long pageId;
+
+    /** 关联页面名称 (非数据库字段，仅用于展示) */
+    private String pageName;
+
+    public String getPageName() {
+        return pageName;
+    }
+
+    public void setPageName(String pageName) {
+        this.pageName = pageName;
+    }
+
+    public Long getPageId() {
+        return pageId;
+    }
+
+    public void setPageId(Long pageId) {
+        this.pageId = pageId;
+    }
+
     public String getModelName() {
         return modelName;
     }
@@ -205,6 +227,7 @@ public class SysLcDataService extends BaseEntity {
                 .append("code", getCode())
                 .append("type", getType())
                 .append("modelId", getModelId())
+                .append("pageId", getPageId())
                 .append("configJson", getConfigJson())
                 .append("customSql", getCustomSql())
                 .append("reqParamsJson", getReqParamsJson())

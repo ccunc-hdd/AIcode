@@ -1,0 +1,75 @@
+package com.huidiandian.ai.domain.vo;
+
+/**
+ * AI提示词请求参数VO
+ *
+ * @author huidiandian
+ */
+public class PromptReqVo {
+
+    /** ID */
+    private String id;
+
+    /** 子系统ID */
+    private String nodeId;
+
+    /** 模块ID */
+    private String moduleId;
+
+    /** 字段ID */
+    private String columnId;
+
+    /** 模板ID */
+    private String templateId;
+
+    /** 数据编号 */
+    private String dataId;
+
+    public String getId() {
+        return id;
+    }
+
+    public void setId(String id) {
+        this.id = id;
+    }
+
+    public String getNodeId() {
+        return nodeId;
+    }
+
+    public void setNodeId(String nodeId) {
+        this.nodeId = nodeId;
+    }
+
+    public String getModuleId() {
+        return moduleId;
+    }
+
+    public void setModuleId(String moduleId) {
+        this.moduleId = moduleId;
+    }
+
+    public String getColumnId() {
+        return columnId;
+    }
+
+    public void setColumnId(String columnId) {
+        this.columnId = columnId;
+    }
+
+    public String getTemplateId() {
+        return templateId;
+    }
+
+    public void setTemplateId(String templateId) {
+        this.templateId = templateId;
+    }
+
+    public String getDataId() {
+        return dataId;
+    }
+
+    public void setDataId(String dataId) {
+        this.dataId = dataId;
+    }
+}

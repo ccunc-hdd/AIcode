@@ -26,8 +26,9 @@ CREATE TABLE IF NOT EXISTS `sys_lc_model_column` (
   `dict_type` VARCHAR(100) DEFAULT '' COMMENT '字典类型',
   `create_by` VARCHAR(64) DEFAULT '' COMMENT '创建者',
   `create_time` DATETIME DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
-  `update_by` VARCHAR(64) DEFAULT '' COMMENT '更新者',
-  `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `update_by` VARCHAR(64) DEFAULT '' COMMENT '创建者',
+  `update_time` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '创建时间',
+  `is_unique` TINYINT(1) DEFAULT 0 COMMENT '是否唯一（1是，0否）',
   PRIMARY KEY (`id`),
   KEY `idx_table_id` (`table_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='低代码模型字段元数据';

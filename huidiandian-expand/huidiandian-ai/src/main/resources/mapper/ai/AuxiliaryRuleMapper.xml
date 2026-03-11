@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.ai.mapper.AuxiliaryRuleMapper">
+    
+    <resultMap type="AuxiliaryRule" id="AuxiliaryRuleResult">
+        <result property="id"    column="id"    />
+        <result property="ruleContent"    column="rule_content"    />
+        <result property="dataServiceId"    column="data_service_id"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="remark"    column="remark"    />
+    </resultMap>
+
+    <sql id="selectAuxiliaryRuleVo">
+        select id, rule_content, data_service_id, create_by, create_time, update_by, update_time, remark from ai_auxiliary_rule
+    </sql>
+
+    <select id="selectAuxiliaryRuleList" parameterType="AuxiliaryRule" resultMap="AuxiliaryRuleResult">
+        <include refid="selectAuxiliaryRuleVo"/>
+        <where>  
+            <if test="id != null "> and id = #{id}</if>
+        </where>
+    </select>
+    
+    <select id="selectAuxiliaryRuleById" parameterType="Long" resultMap="AuxiliaryRuleResult">
+        <include refid="selectAuxiliaryRuleVo"/>
+        where id = #{id}
+    </select>
+        
+    <insert id="insertAuxiliaryRule" parameterType="AuxiliaryRule">
+        insert into ai_auxiliary_rule
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="ruleContent != null">rule_content,</if>
+            <if test="dataServiceId != null">data_service_id,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="remark != null">remark,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="ruleContent != null">#{ruleContent},</if>
+            <if test="dataServiceId != null">#{dataServiceId},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="remark != null">#{remark},</if>
+         </trim>
+    </insert>
+
+    <update id="updateAuxiliaryRule" parameterType="AuxiliaryRule">
+        update ai_auxiliary_rule
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="ruleContent != null">rule_content = #{ruleContent},</if>
+            <if test="dataServiceId != null">data_service_id = #{dataServiceId},</if>
+            <if test="createBy != null">create_by = #{createBy},</if>
+            <if test="createTime != null">create_time = #{createTime},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="remark != null">remark = #{remark},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteAuxiliaryRuleById" parameterType="Long">
+        delete from ai_auxiliary_rule where id = #{id}
+    </delete>
+</mapper>

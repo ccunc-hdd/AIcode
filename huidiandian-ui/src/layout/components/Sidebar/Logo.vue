@@ -17,6 +17,7 @@
 import logo from '@/assets/logo/logo.svg'
 import useSettingsStore from '@/store/modules/settings'
 import variables from '@/assets/styles/variables.module.scss'
+import { getConfigKey } from "@/api/system/config"
 
 defineProps({
   collapse: {
@@ -25,7 +26,19 @@ defineProps({
   }
 })
 
-const title = import.meta.env.VITE_APP_TITLE
+const title = ref(import.meta.env.VITE_APP_TITLE)
+
+onMounted(() => {
+  getSystemName()
+})
+
+function getSystemName() {
+  getConfigKey("sys.index.title").then(res => {
+    if (res.msg) {
+      title.value = res.msg
+    }
+  })
+}
 const settingsStore = useSettingsStore()
 const sideTheme = computed(() => settingsStore.sideTheme)
 

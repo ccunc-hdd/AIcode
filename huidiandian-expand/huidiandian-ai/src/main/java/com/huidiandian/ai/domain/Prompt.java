@@ -10,7 +10,7 @@ import org.apache.commons.lang3.builder.ToStringStyle;
  * 
  * @author huidiandian
  */
-public class AiPrompt extends BaseEntity
+public class Prompt extends BaseEntity
 {
     private static final long serialVersionUID = 1L;
 

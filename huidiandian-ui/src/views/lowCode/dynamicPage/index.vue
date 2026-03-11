@@ -7,8 +7,17 @@
             <el-form-item label="页面名称" prop="pageName">
                 <el-input v-model="queryParams.pageName" placeholder="请输入页面名称" clearable @keyup.enter="handleQuery" />
             </el-form-item>
-            <el-form-item label="关联模型ID" prop="modelId">
-                <el-input v-model="queryParams.modelId" placeholder="请输入模型ID" clearable @keyup.enter="handleQuery" />
+            <el-form-item label="终端类型" prop="terminalType">
+                <el-select v-model="queryParams.terminalType" placeholder="请选择终端" clearable style="width: 150px">
+                    <el-option label="电脑端" value="pc" />
+                    <el-option label="移动端" value="mobile" />
+                </el-select>
+            </el-form-item>
+            <el-form-item label="页面分类" prop="pageCategory">
+                <el-select v-model="queryParams.pageCategory" placeholder="请选择分类" clearable style="width: 150px">
+                    <el-option v-for="item in categoryOptions" :key="item.nodeValue" :label="item.name"
+                        :value="item.id" />
+                </el-select>
             </el-form-item>
             <el-form-item>
                 <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
@@ -27,6 +36,14 @@
             <el-table-column label="ID" align="center" prop="id" width="80" />
             <el-table-column label="页面编码" align="center" prop="pageCode" />
             <el-table-column label="页面名称" align="center" prop="pageName" />
+            <el-table-column label="终端" align="center" prop="terminalType">
+                <template #default="scope">
+                    <el-tag :type="scope.row.terminalType === 'pc' ? 'info' : 'warning'">
+                        {{ scope.row.terminalType === 'pc' ? '电脑端' : '移动端' }}
+                    </el-tag>
+                </template>
+            </el-table-column>
+            <el-table-column label="分类" align="center" prop="categoryName" />
             <el-table-column label="页面状态" align="center" prop="status">
                 <template #default="scope">
                     <el-tag :type="scope.row.status === '0' ? 'success' : 'danger'">
@@ -67,12 +84,19 @@
                             <el-input v-model="form.pageName" placeholder="如: 动态测试页面" />
                         </el-form-item>
                     </el-col>
-                    <el-col :span="24">
-                        <el-form-item label="关联模型" prop="modelId">
-                            <el-select v-model="form.modelId" placeholder="选择关联模型" clearable filterable
-                                style="width: 100%">
-                                <el-option v-for="item in modelOptions" :key="item.id"
-                                    :label="item.tableName + ' (' + item.tableComment + ')'" :value="item.id" />
+                    <el-col :span="12">
+                        <el-form-item label="终端类型" prop="terminalType">
+                            <el-radio-group v-model="form.terminalType">
+                                <el-radio label="pc">电脑端</el-radio>
+                                <el-radio label="mobile">移动端</el-radio>
+                            </el-radio-group>
+                        </el-form-item>
+                    </el-col>
+                    <el-col :span="12">
+                        <el-form-item label="页面分类" prop="pageCategory">
+                            <el-select v-model="form.pageCategory" placeholder="请选择分类" clearable style="width: 100%">
+                                <el-option v-for="item in categoryOptions" :key="item.nodeValue" :label="item.name"
+                                    :value="item.id" />
                             </el-select>
                         </el-form-item>
                     </el-col>
@@ -137,6 +161,8 @@
                     </template>
                 </el-table-column>
             </el-table>
+            <pagination v-show="versionTotal > 0" :total="versionTotal" v-model:page="versionQueryParams.pageNum"
+                v-model:limit="versionQueryParams.pageSize" @pagination="getVersionList" />
         </el-dialog>
     </div>
 </template>
@@ -146,6 +172,7 @@ import { ref, reactive, toRefs, getCurrentInstance, onMounted } from 'vue';
 import { useRoute } from 'vue-router';
 import { listPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion } from "@/api/lowCode/dynamicPage";
 import { listModelTable } from "@/api/lowCode/model";
+import { listCategoryTree } from "@/api/system/categoryTree";
 import MonacoEditor from "@/components/lowCode/MonacoEditor.vue";
 import { parseTime } from '@/utils/huidiandian';
 
@@ -164,6 +191,8 @@ const showSearch = ref(true);
 const total = ref(0);
 const title = ref("");
 const versionList = ref([]);
+const versionTotal = ref(0);
+const categoryOptions = ref([]);
 const currentPageCode = ref("");
 
 const data = reactive({
@@ -174,7 +203,13 @@ const data = reactive({
         pageSize: 10,
         pageCode: undefined,
         pageName: undefined,
-        modelId: undefined
+        modelId: undefined,
+        terminalType: undefined,
+        pageCategory: undefined
+    },
+    versionQueryParams: {
+        pageNum: 1,
+        pageSize: 10
     },
     rules: {
         pageCode: [{ required: true, message: "页面编码不能为空", trigger: "blur" }],
@@ -187,12 +222,19 @@ const data = reactive({
     }
 });
 
-const { queryParams, form, publishForm, rules, publishRules } = toRefs(data);
+const { queryParams, versionQueryParams, form, publishForm, rules, publishRules } = toRefs(data);
 
 /** 查询模型列表 */
 function getModelList() {
     listModelTable({ page: 1, size: 100 }).then(response => {
         modelOptions.value = response.data.records || [];
+    });
+}
+
+/** 查询分类树列表 */
+function getCategoryList() {
+    listCategoryTree({ categoryType: 'lc_page_category' }).then(response => {
+        categoryOptions.value = response.data || [];
     });
 }
 
@@ -225,7 +267,9 @@ function reset() {
         pageName: undefined,
         vueSource: '<template>\n  <div>\n    <h1>Hello World</h1>\n  </div>\n</template>\n\n<script setup>\n<\/script>',
         status: "0",
-        modelId: queryParams.value.modelId || undefined
+        modelId: queryParams.value.modelId || (route.query.modelId ? String(route.query.modelId) : undefined),
+        terminalType: "pc",
+        pageCategory: undefined
     };
     proxy.resetForm("pageRef");
 }
@@ -254,6 +298,7 @@ onMounted(() => {
         queryParams.value.modelId = rawMid ? String(rawMid) : undefined;
     }
     getModelList();
+    getCategoryList();
     getList();
 });
 
@@ -293,6 +338,7 @@ function handlePublish(row) {
 /** 历史版本查看 */
 function handleVersionHistory(row) {
     currentPageCode.value = row.pageCode;
+    versionQueryParams.value.pageNum = 1;
     versionOpen.value = true;
     getVersionList();
 }
@@ -300,8 +346,13 @@ function handleVersionHistory(row) {
 /** 查询版本列表 */
 function getVersionList() {
     versionLoading.value = true;
-    listPageVersions(currentPageCode.value).then(response => {
-        versionList.value = response.data;
+    const params = {
+        ...versionQueryParams.value,
+        pageCode: currentPageCode.value
+    };
+    listPageVersions(params).then(response => {
+        versionList.value = response.rows || [];
+        versionTotal.value = response.total || 0;
         versionLoading.value = false;
     });
 }

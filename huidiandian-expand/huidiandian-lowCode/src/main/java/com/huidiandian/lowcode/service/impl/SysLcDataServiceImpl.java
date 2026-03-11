@@ -1,5 +1,6 @@
 package com.huidiandian.lowcode.service.impl;
 
+import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -249,8 +250,27 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
     @Override
     public int insertData(Long modelId, Map<String, Object> data) {
+        if (data == null) {
+            throw new ServiceException("提交数据不能为空");
+        }
+
         String tableName = getTableName(modelId);
-        Map<String, Object> safeData = filterValidColumns(modelId, data, "insert");
+        // 修正：添加数据仅获取勾选了 isInsert 的字段
+        List<SysLcModelColumn> columns = getColumnsByPageType(modelId, "insert");
+
+        // 1. 数据转换（去空格、日期格式化等）
+        Map<String, Object> transformedData = transformData(modelId, data, columns);
+
+        // 2. 过滤有效字段
+        Map<String, Object> safeData = filterValidColumns(modelId, transformedData, "insert");
+
+        // 3. 全空校验
+        if (safeData.isEmpty()) {
+            throw new ServiceException("提交的有效数据字段不能为空");
+        }
+
+        // 4. 数据校验（必填、唯一性、正则、范围等）
+        validateData(modelId, null, safeData, columns);
 
         // 自动注入系统预置字段
         try {
@@ -278,9 +298,20 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
     @Override
     public int updateData(Long modelId, Long id, Map<String, Object> data) {
+        if (data == null) {
+            throw new ServiceException("提交数据不能为空");
+        }
         checkDataScope(modelId, id);
+
         String tableName = getTableName(modelId);
-        Map<String, Object> safeData = filterValidColumns(modelId, data, "edit");
+        // 修正：修改数据仅获取勾选了 isEdit 的字段
+        List<SysLcModelColumn> columns = getColumnsByPageType(modelId, "edit");
+
+        // 1. 数据转换
+        Map<String, Object> transformedData = transformData(modelId, data, columns);
+
+        // 2. 过滤有效字段
+        Map<String, Object> safeData = filterValidColumns(modelId, transformedData, "edit");
 
         // 如果传了 id 就剔除，防止被 UPDATE 修改
         safeData.remove("id");
@@ -290,26 +321,118 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             return 0;
         }
 
-        // 校验审核状态：审核中(1)或审核通过(2)的数据不可修改
+        // 3. 数据校验（包括唯一性排除自身）
+        validateData(modelId, id, safeData, columns);
+
+        // 4. 校验审核状态：审核中(1)或审核通过(2)的数据不可修改
         Map<String, Object> oldData = sysLcDataMapper.selectById(tableName, id);
         if (oldData == null) {
             throw new ServiceException("操作失败，数据不存在");
         }
-        if (oldData != null) {
-            Object status = oldData.get("audit_status");
-            if ("1".equals(status) || "2".equals(status)) {
-                throw new ServiceException("当前数据审核中或已通过，不可修改");
-            }
+        Object status = oldData.get("audit_status");
+        if ("1".equals(status) || "2".equals(status)) {
+            throw new ServiceException("当前数据审核中或已通过，不可修改");
         }
 
         int rows = sysLcDataMapper.updateData(tableName, id, safeData);
 
         // 自动扫描并绑定附件
         if (rows > 0) {
-            sysFileService.autoBindAttachments(modelId, String.valueOf(id), data);
+            sysFileService.autoBindAttachments(modelId, String.valueOf(id), transformedData);
         }
 
         return rows;
+    }
+
+    /**
+     * 数据转换逻辑封装
+     */
+    private Map<String, Object> transformData(Long modelId, Map<String, Object> data, List<SysLcModelColumn> columns) {
+        Map<String, Object> transformed = new HashMap<>(data);
+
+        for (SysLcModelColumn col : columns) {
+            String name = col.getColumnName();
+            Object val = transformed.get(name);
+            if (val == null)
+                continue;
+
+            // 1. 去空格
+            if (val instanceof String) {
+                val = ((String) val).trim();
+                transformed.put(name, val);
+            }
+
+            // 2. 日期格式转换 (简单示例，如果 Amis 传过来的格式不符合 DB 预期可以在此转换)
+            // 这里可以扩展更复杂的转换逻辑
+        }
+        return transformed;
+    }
+
+    /**
+     * 数据校验逻辑封装
+     */
+    private void validateData(Long modelId, Long currentId, Map<String, Object> safeData,
+            List<SysLcModelColumn> columns) {
+        String tableName = getTableName(modelId);
+
+        for (SysLcModelColumn col : columns) {
+            String name = col.getColumnName();
+            Object val = safeData.get(name);
+            String label = col.getColumnComment();
+
+            // 1. 必填校验 (针对 safeData 中存在的键，如果必须存在则需额外逻辑)
+            if (Integer.valueOf(1).equals(col.getIsRequired())) {
+                if (val == null || StringUtils.isEmpty(val.toString())) {
+                    throw new ServiceException("字段 [" + label + "] 不能为空");
+                }
+            }
+
+            if (val == null || StringUtils.isEmpty(val.toString()))
+                continue;
+
+            // 2. 唯一性校验
+            if (Integer.valueOf(1).equals(col.getIsUnique())) {
+                String dataScopeSql = (currentId != null) ? " AND id != " + currentId : "";
+                Integer count = sysLcDataMapper.checkDataScopeCount(tableName, null,
+                        " AND `" + name + "` = '" + val + "'" + dataScopeSql);
+                if (count != null && count > 0) {
+                    throw new ServiceException("字段 [" + label + "] 的值 [" + val + "] 已存在");
+                }
+            }
+
+            // 3. 长度校验
+            if (val instanceof String) {
+                String strVal = (String) val;
+                if (col.getMinLength() != null && strVal.length() < col.getMinLength()) {
+                    throw new ServiceException("字段 [" + label + "] 长度不能小于 " + col.getMinLength());
+                }
+                if (col.getMaxLength() != null && strVal.length() > col.getMaxLength()) {
+                    throw new ServiceException("字段 [" + label + "] 长度不能大于 " + col.getMaxLength());
+                }
+            }
+
+            // 4. 数值范围校验
+            if (val instanceof Number || (val instanceof String && StringUtils.isNumeric(val.toString()))) {
+                try {
+                    BigDecimal numVal = new BigDecimal(val.toString());
+                    if (col.getMinimum() != null && numVal.compareTo(col.getMinimum()) < 0) {
+                        throw new ServiceException("字段 [" + label + "] 不能小于 " + col.getMinimum());
+                    }
+                    if (col.getMaximum() != null && numVal.compareTo(col.getMaximum()) > 0) {
+                        throw new ServiceException("字段 [" + label + "] 不能大于 " + col.getMaximum());
+                    }
+                } catch (Exception e) {
+                    // 非数值忽略范围校验
+                }
+            }
+
+            // 5. 正则表达式校验
+            if (StringUtils.isNotEmpty(col.getMatchRegExp()) && val != null) {
+                if (!val.toString().matches(col.getMatchRegExp())) {
+                    throw new ServiceException("字段 [" + label + "] 格式不正确");
+                }
+            }
+        }
     }
 
     @Override

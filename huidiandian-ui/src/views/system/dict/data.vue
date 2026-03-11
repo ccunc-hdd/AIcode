@@ -220,7 +220,11 @@ function reset() {
       status: "0",
       remark: undefined
    }
-   proxy.resetForm("dataRef")
+   nextTick(() => {
+      if (proxy.$refs["dataRef"]) {
+         proxy.resetForm("dataRef")
+      }
+   })
 }
 
 /** 搜索按钮操作 */
@@ -259,12 +263,23 @@ function handleSelectionChange(selection) {
 
 /** 修改按钮操作 */
 function handleUpdate(row) {
+   if (loading.value) return;
    reset()
-   const dictCode = row.dictCode || ids.value
+   // 如果 row 有 dictCode 则使用，否则使用 ids 中的第一个（对应顶部的修改按钮）
+   const dictCode = (row && typeof row === 'object' && row.dictCode) ? row.dictCode : ids.value[0]
+   if (!dictCode) return;
+
+   loading.value = true
    getData(dictCode).then(response => {
       form.value = response.data
+      // 强制转换 dictSort 为数字类型，避免 ElInputNumber 的类型校验警告
+      if (form.value && form.value.dictSort !== undefined) {
+         form.value.dictSort = Number(form.value.dictSort)
+      }
       open.value = true
       title.value = "修改字典数据"
+   }).finally(() => {
+      loading.value = false
    })
 }
 

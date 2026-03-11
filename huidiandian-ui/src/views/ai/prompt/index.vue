@@ -81,6 +81,8 @@
                         <template #default="scope">
                             <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
                                 v-hasPermi="['ai:prompt:edit']">修改</el-button>
+                            <el-button link type="primary" icon="Link" @click="handleCopyInterface(scope.row)"
+                                v-hasPermi="['ai:prompt:list']">复制接口</el-button>
                             <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
                                 v-hasPermi="['ai:prompt:remove']">删除</el-button>
                         </template>
@@ -148,6 +150,7 @@
 
 <script setup name="AiPrompt">
 import { listPrompt, getPrompt, delPrompt, addPrompt, updatePrompt } from "@/api/ai/prompt";
+import { Link } from '@element-plus/icons-vue';
 
 const { proxy } = getCurrentInstance();
 const { ai_prompt_category, ai_prompt_tag } = proxy.useDict("ai_prompt_category", "ai_prompt_tag");
@@ -357,6 +360,49 @@ function handleDelete(row) {
         getList();
         proxy.$modal.msgSuccess("删除成功");
     }).catch(() => { });
+}
+
+/** 复制接口操作 */
+function handleCopyInterface(row) {
+    const code = `// 提示词：${row.title}
+const promptId = "${row.id}";
+request({
+    url: '/ai/prompt/detail',
+    method: 'get',
+    params: { 
+        id: promptId, 
+        nodeId: '', 
+        moduleId: '', 
+        templateId: '', 
+        columnId: '', 
+        dataId: '' 
+    }
+}).then(res => {
+    // res.data 即为替换变量后的提示词内容
+    const promptContent = res.data;
+    console.log(promptContent);
+});`;
+
+    if (navigator.clipboard) {
+        navigator.clipboard.writeText(code).then(() => {
+            proxy.$modal.msgSuccess("复制接口代码成功");
+        }).catch(err => {
+            proxy.$modal.msgError("复制失败，请手动复制");
+        });
+    } else {
+        // 兼容性处理
+        const textArea = document.createElement("textarea");
+        textArea.value = code;
+        document.body.appendChild(textArea);
+        textArea.select();
+        try {
+            document.execCommand('copy');
+            proxy.$modal.msgSuccess("复制接口代码成功");
+        } catch (err) {
+            proxy.$modal.msgError("复制失败，请手动复制");
+        }
+        document.body.removeChild(textArea);
+    }
 }
 
 

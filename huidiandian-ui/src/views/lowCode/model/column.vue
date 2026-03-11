@@ -45,6 +45,12 @@
                         :disabled="scope.row.columnCategory === 'default'" @change="handleStatusChange(scope.row)" />
                 </template>
             </el-table-column>
+            <el-table-column label="是否唯一" align="center" width="80">
+                <template #default="scope">
+                    <el-switch v-model="scope.row.isUnique" :active-value="1" :inactive-value="0"
+                        :disabled="scope.row.columnCategory === 'default'" @change="handleStatusChange(scope.row)" />
+                </template>
+            </el-table-column>
 
             <el-table-column label="页面显示配置" align="center">
                 <el-table-column label="查询" align="center" width="65">
@@ -144,6 +150,12 @@
                 </el-form-item>
                 <el-form-item label="显示排序" prop="sortOrder">
                     <el-input-number v-model="form.sortOrder" :min="0" controls-position="right" style="width: 100%" />
+                </el-form-item>
+                <el-form-item label="是否唯一" prop="isUnique">
+                    <el-radio-group v-model="form.isUnique">
+                        <el-radio :label="1">是</el-radio>
+                        <el-radio :label="0">否</el-radio>
+                    </el-radio-group>
                 </el-form-item>
 
             </el-form>
@@ -273,7 +285,8 @@ function reset() {
         isEdit: 1,
         isDetail: 1,
         isExport: 1,
-        isImport: 1
+        isImport: 1,
+        isUnique: 0
     };
     proxy.resetForm("colRef");
 }

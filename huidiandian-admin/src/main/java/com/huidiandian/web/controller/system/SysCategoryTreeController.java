@@ -44,7 +44,9 @@ public class SysCategoryTreeController extends BaseController {
     @GetMapping("/list")
     public AjaxResult list(SysCategoryTree sysCategoryTree) {
         List<SysCategoryTree> list = sysCategoryTreeService.selectSysCategoryTreeList(sysCategoryTree);
-        return success(list.stream().map(CategoryNode::new).collect(Collectors.toList()));
+        return success(list.stream()
+                .map(CategoryNode::new)
+                .collect(Collectors.toList()));
     }
 
     /**
@@ -54,6 +56,10 @@ public class SysCategoryTreeController extends BaseController {
     @GetMapping("/tree")
     public AjaxResult tree(SysCategoryTree sysCategoryTree) {
         List<SysCategoryTree> list = sysCategoryTreeService.selectSysCategoryTreeList(sysCategoryTree);
+        // 过滤掉 parentId 为 0 的根节点
+        list = list.stream()
+                .filter(cat -> cat.getParentId() != null && cat.getParentId() != 0)
+                .collect(Collectors.toList());
         List<SysCategoryTree> treeList = sysCategoryTreeService.buildCategoryTree(list);
         // 优化：当只有一支树节点时，不保留根节点，直接返回根节点的下级
         List<SysCategoryTree> flatList = new java.util.ArrayList<>();
@@ -122,5 +128,16 @@ public class SysCategoryTreeController extends BaseController {
             return error("存在下级类别,不允许删除");
         }
         return toAjax(sysCategoryTreeService.deleteSysCategoryTreeById(id));
+    }
+
+    /**
+     * 刷新缓存
+     */
+    @PreAuthorize("@ss.hasPermi('system:categoryTree:list')")
+    @Log(title = "通用树形类别", businessType = BusinessType.CLEAN)
+    @GetMapping("/refreshCache")
+    public AjaxResult refreshCache() {
+        sysCategoryTreeService.clearCategoryTreeCache();
+        return success();
     }
 }

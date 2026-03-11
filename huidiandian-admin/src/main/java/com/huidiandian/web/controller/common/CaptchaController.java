@@ -51,6 +51,7 @@ public class CaptchaController {
         boolean captchaEnabled = configService.selectCaptchaEnabled();
         ajax.put("captchaEnabled", captchaEnabled);
         if (!captchaEnabled) {
+            ajax.put("title", configService.selectConfigByKey("sys.index.title"));
             return ajax;
         }
 

@@ -1,22 +1,22 @@
 package com.huidiandian.ai.service;
 
 import java.util.List;
-import com.huidiandian.ai.domain.AiPrompt;
+import com.huidiandian.ai.domain.Prompt;
+import com.huidiandian.ai.domain.vo.PromptReqVo;
 
 /**
  * AI提示词Service接口
  * 
  * @author huidiandian
  */
-public interface IAiPromptService 
-{
+public interface IPromptService {
     /**
      * 查询AI提示词
      * 
      * @param id AI提示词主键
      * @return AI提示词
      */
-    public AiPrompt selectAiPromptById(Long id);
+    public Prompt selectPromptById(Long id);
 
     /**
      * 查询AI提示词列表
@@ -24,7 +24,7 @@ public interface IAiPromptService
      * @param aiPrompt AI提示词
      * @return AI提示词集合
      */
-    public List<AiPrompt> selectAiPromptList(AiPrompt aiPrompt);
+    public List<Prompt> selectPromptList(Prompt aiPrompt);
 
     /**
      * 新增AI提示词
@@ -32,7 +32,7 @@ public interface IAiPromptService
      * @param aiPrompt AI提示词
      * @return 结果
      */
-    public int insertAiPrompt(AiPrompt aiPrompt);
+    public int insertPrompt(Prompt aiPrompt);
 
     /**
      * 修改AI提示词
@@ -40,7 +40,7 @@ public interface IAiPromptService
      * @param aiPrompt AI提示词
      * @return 结果
      */
-    public int updateAiPrompt(AiPrompt aiPrompt);
+    public int updatePrompt(Prompt aiPrompt);
 
     /**
      * 批量删除AI提示词
@@ -48,7 +48,7 @@ public interface IAiPromptService
      * @param ids 需要删除的AI提示词主键集合
      * @return 结果
      */
-    public int deleteAiPromptByIds(Long[] ids);
+    public int deletePromptByIds(Long[] ids);
 
     /**
      * 删除AI提示词信息
@@ -56,5 +56,21 @@ public interface IAiPromptService
      * @param id AI提示词主键
      * @return 结果
      */
-    public int deleteAiPromptById(Long id);
+    int deletePromptById(Long id);
+
+    /**
+     * 获取提示词详情（替换变量后的完整内容）
+     *
+     * @param vo 请求参数
+     * @return 替换后的提示词内容
+     */
+    String detail(PromptReqVo vo);
+
+    /**
+     * 获取提示词内容（通过 vo.id 查询后替换变量）
+     *
+     * @param vo 请求参数
+     * @return 处理后的提示词内容
+     */
+    String prompt(PromptReqVo vo);
 }

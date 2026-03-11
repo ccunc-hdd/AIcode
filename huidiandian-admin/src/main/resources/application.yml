@@ -12,6 +12,8 @@ huidiandian:
   addressEnabled: false
   # 验证码类型 math 数字计算 char 字符验证
   captchaType: char
+  # 动态页面构建服务地址
+  buildServiceUrl: http://localhost:3000/build
 
 # 开发环境配置
 server:

@@ -15,20 +15,29 @@
         <result property="updateTime" column="update_time"/>
         <result property="remark" column="remark"/>
         <result property="modelId" column="model_id"/>
+        <result property="terminalType" column="terminal_type"/>
+        <result property="pageCategory" column="page_category"/>
+        <result property="pageDescription" column="page_description"/>
+        <result property="categoryName" column="category_name"/>
     </resultMap>
 
     <sql id="selectSysLcPageSourceVo">
-        select id, page_code, page_name, vue_source, status, create_by, create_time, update_by, update_time, remark, model_id
+        select id, page_code, page_name, page_description, vue_source, status, create_by, create_time, update_by, update_time, remark, model_id, terminal_type, page_category
         from sys_lc_page_source
     </sql>
 
     <select id="selectList" parameterType="SysLcPageSource" resultMap="SysLcPageSourceResult">
-        <include refid="selectSysLcPageSourceVo"/>
+        select t.id, t.page_code, t.page_name, t.page_description, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category,
+               c.node_name as category_name
+        from sys_lc_page_source t
+        left join sys_category_tree c on t.page_category = c.id
         <where>
-            <if test="pageCode != null and pageCode != ''"> and page_code = #{pageCode}</if>
-            <if test="pageName != null and pageName != ''"> and page_name like concat('%', #{pageName}, '%')</if>
-            <if test="status != null and status != ''"> and status = #{status}</if>
-            <if test="modelId != null"> and model_id = #{modelId}</if>
+            <if test="pageCode != null and pageCode != ''"> and t.page_code = #{pageCode}</if>
+            <if test="pageName != null and pageName != ''"> and t.page_name like concat('%', #{pageName}, '%')</if>
+            <if test="status != null and status != ''"> and t.status = #{status}</if>
+            <if test="modelId != null"> and t.model_id = #{modelId}</if>
+            <if test="terminalType != null and terminalType != ''"> and t.terminal_type = #{terminalType}</if>
+            <if test="pageCategory != null and pageCategory != ''"> and t.page_category = #{pageCategory}</if>
         </where>
     </select>
 
@@ -55,6 +64,9 @@
             <if test="updateTime != null">update_time,</if>
             <if test="remark != null">remark,</if>
             <if test="modelId != null">model_id,</if>
+            <if test="terminalType != null and terminalType != ''">terminal_type,</if>
+            <if test="pageCategory != null and pageCategory != ''">page_category,</if>
+            <if test="pageDescription != null and pageDescription != ''">page_description,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="pageCode != null and pageCode != ''">#{pageCode},</if>
@@ -67,6 +79,9 @@
             <if test="updateTime != null">#{updateTime},</if>
             <if test="remark != null">#{remark},</if>
             <if test="modelId != null">#{modelId},</if>
+            <if test="terminalType != null and terminalType != ''">#{terminalType},</if>
+            <if test="pageCategory != null and pageCategory != ''">#{pageCategory},</if>
+            <if test="pageDescription != null and pageDescription != ''">#{pageDescription},</if>
         </trim>
     </insert>
 
@@ -81,6 +96,9 @@
             <if test="updateTime != null">update_time = #{updateTime},</if>
             <if test="remark != null">remark = #{remark},</if>
             <if test="modelId != null">model_id = #{modelId},</if>
+            <if test="terminalType != null and terminalType != ''">terminal_type = #{terminalType},</if>
+            <if test="pageCategory != null and pageCategory != ''">page_category = #{pageCategory},</if>
+            <if test="pageDescription != null and pageDescription != ''">page_description = #{pageDescription},</if>
         </trim>
         where id = #{id}
     </update>

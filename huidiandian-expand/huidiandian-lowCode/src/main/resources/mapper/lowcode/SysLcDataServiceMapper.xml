@@ -11,6 +11,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="type"    column="type"    />
         <result property="modelId"    column="model_id"    />
         <result property="modelName"    column="model_name"    />
+        <result property="pageId"    column="page_id"    />
+        <result property="pageName"    column="page_name"    />
         <result property="configJson"    column="config_json"    />
         <result property="customSql"    column="custom_sql"    />
         <result property="reqParamsJson"    column="req_params_json"    />
@@ -30,10 +32,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectSysLcDataServiceVo">
-        select s.id, s.name, s.code, s.type, s.model_id, s.config_json, s.custom_sql, s.req_params_json, s.res_params_json, s.status, s.is_cache, s.cache_time, s.is_limit, s.limit_count, s.limit_time, s.create_by, s.create_time, s.update_by, s.update_time, s.del_flag, s.remark,
-               m1.module_name as model_name
+        select s.id, s.name, s.code, s.type, s.model_id, s.page_id, s.config_json, s.custom_sql, s.req_params_json, s.res_params_json, s.status, s.is_cache, s.cache_time, s.is_limit, s.limit_count, s.limit_time, s.create_by, s.create_time, s.update_by, s.update_time, s.del_flag, s.remark,
+               m1.module_name as model_name,
+               p.page_name as page_name
         from sys_lc_data_service s
         left join sys_lc_model_table m1 on s.model_id = m1.id
+        left join sys_lc_page_source p on s.page_id = p.id
     </sql>
 
     <select id="selectSysLcDataServiceList" parameterType="SysLcDataService" resultMap="SysLcDataServiceResult">
@@ -65,6 +69,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="code != null and code != ''">code,</if>
             <if test="type != null and type != ''">type,</if>
             <if test="modelId != null">model_id,</if>
+            <if test="pageId != null">page_id,</if>
             <if test="configJson != null">config_json,</if>
             <if test="customSql != null">custom_sql,</if>
             <if test="reqParamsJson != null">req_params_json,</if>
@@ -87,6 +92,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="code != null and code != ''">#{code},</if>
             <if test="type != null and type != ''">#{type},</if>
             <if test="modelId != null">#{modelId},</if>
+            <if test="pageId != null">#{pageId},</if>
             <if test="configJson != null">#{configJson},</if>
             <if test="customSql != null">#{customSql},</if>
             <if test="reqParamsJson != null">#{reqParamsJson},</if>
@@ -113,6 +119,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="code != null and code != ''">code = #{code},</if>
             <if test="type != null and type != ''">type = #{type},</if>
             <if test="modelId != null">model_id = #{modelId},</if>
+            <if test="pageId != null">page_id = #{pageId},</if>
             <if test="configJson != null">config_json = #{configJson},</if>
             <if test="customSql != null">custom_sql = #{customSql},</if>
             <if test="reqParamsJson != null">req_params_json = #{reqParamsJson},</if>

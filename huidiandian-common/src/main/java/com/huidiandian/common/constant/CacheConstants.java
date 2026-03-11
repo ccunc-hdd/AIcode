@@ -45,4 +45,9 @@ public class CacheConstants {
      * 登录账户密码错误次数 redis key
      */
     public static final String PWD_ERR_CNT_KEY = "pwd_err_cnt:";
+
+    /**
+     * AI模型配置 cache key
+     */
+    public static final String AI_CONFIG_KEY = "ai_config:";
 }
