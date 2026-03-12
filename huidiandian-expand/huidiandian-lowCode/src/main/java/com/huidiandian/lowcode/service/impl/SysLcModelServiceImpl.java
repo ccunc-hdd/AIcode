@@ -10,6 +10,7 @@ import com.huidiandian.lowcode.utils.AmisSchemaTemplates;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.PinyinUtils;
 import com.alibaba.fastjson.JSON;
 import com.alibaba.fastjson.JSONArray;
 import com.alibaba.fastjson.JSONObject;
@@ -89,6 +90,15 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int insertModelTable(SysLcModelTable modelTable) {
+        // 如果 tableName 为空，使用 moduleName 的首字母缩写
+        if (StringUtils.isEmpty(modelTable.getTableName())) {
+            if (StringUtils.isNotEmpty(modelTable.getModuleName())) {
+                modelTable.setTableName("lc_" +PinyinUtils.getStrFirstSpell(modelTable.getModuleName().trim()));
+            } else {
+                throw new com.huidiandian.common.exception.ServiceException("新增模型失败，模块名称或表名不能为空");
+            }
+        }
+
         // 校验 tableName 是否存在
         SysLcModelTable existTable = sysLcModelTableMapper.selectByTableName(modelTable.getTableName());
         if (existTable != null) {

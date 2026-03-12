@@ -1,11 +1,8 @@
 package com.huidiandian.ai.controller;
 
-import com.huidiandian.ai.domain.RequirementAnalysis;
 import com.huidiandian.ai.domain.vo.AiSubsystemNode;
-import com.huidiandian.ai.service.IRequirementAnalysisService;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
-import com.huidiandian.common.utils.PinyinUtils;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcSubsystem;
 import com.huidiandian.lowcode.service.ISysLcModelService;
@@ -35,9 +32,6 @@ public class SubsystemController extends BaseController {
 
     @Autowired
     private ISysLcModelService sysLcModelService;
-
-    @Autowired
-    private IRequirementAnalysisService requirementAnalysisService;
 
     @Autowired
     private ISysLcSubsystemService subsystemService;
@@ -125,13 +119,8 @@ public class SubsystemController extends BaseController {
                 if ("2".equals(node.getNodeType())) {
                     // 新增模块：同步创建模型表记录
                     SysLcModelTable model = new SysLcModelTable();
-                    model.setTableComment(name);
                     model.setModuleName(name);
-                    // 表名生成逻辑：lc_ + 拼音首字母 + 时间戳
-                    String pinyin = PinyinUtils.getStrFirstSpell(name);
-                    model.setTableName("lc_" + (pinyin.isEmpty() ? "" : pinyin));
                     model.setCategoryId(parentId);
-                    model.setOrderNum(node.getSort());
                     sysLcModelService.insertModelTable(model);
                     savedId = model.getId();
 

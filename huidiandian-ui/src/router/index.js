@@ -85,6 +85,38 @@ export const constantRoutes = [
     ]
   },
   {
+    path: '/ai/subsystem',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: '',
+        component: () => import('@/views/lowCode/subsystem/detail.vue'),
+        name: 'AiSubsystemDetail',
+        meta: { title: '子系统需求分析', activeMenu: '/lowCode/subsystem' }
+      }
+    ]
+  },
+  {
+    path: '/ai',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: 'assist',
+        component: () => import('@/views/ai/assist/index.vue'),
+        name: 'AiAssist',
+        meta: { title: 'AI 助理', icon: 'user' }
+      },
+      {
+        path: 'requirementAnalysis',
+        component: () => import('@/views/ai/requirementAnalysis/index.vue'),
+        name: 'RequirementAnalysis',
+        meta: { title: '需求分析', activeMenu: '/ai/assist' }
+      }
+    ]
+  },
+  {
     path: '/lc',
     component: Layout,
     hidden: true,
@@ -152,6 +184,32 @@ export const constantRoutes = [
         component: () => import('@/views/lowCode/dynamicPage/renderer.vue'),
         name: 'DynamicPageRenderer',
         meta: { title: '页面预览' }
+      }
+    ]
+  },
+  {
+    path: '/system/categoryTree',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: 'edit/:id(\\d+)?',
+        component: () => import('@/views/system/categoryTree/edit.vue'),
+        name: 'CategoryTreeEdit',
+        meta: { title: '编辑类别', activeMenu: '/system/categoryTree' }
+      }
+    ]
+  },
+  {
+    path: '/lowCode/model',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: 'edit/:id(\\d+)?',
+        component: () => import('@/views/lowCode/model/edit.vue'),
+        name: 'ModelTableEdit',
+        meta: { title: '编辑模型', activeMenu: '/lowCode/model/edit' }
       }
     ]
   },
@@ -243,6 +301,7 @@ export const dynamicRoutes = [
       }
     ]
   },
+
   {
     path: '/low-code',
     hidden: true,

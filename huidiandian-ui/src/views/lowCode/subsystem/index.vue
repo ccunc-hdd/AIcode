@@ -7,7 +7,7 @@
             </el-form-item>
             <el-form-item label="类别" prop="categoryId">
                 <el-tree-select v-model="queryParams.categoryId" :data="categoryOptions"
-                    :props="{ value: 'id', label: 'label', children: 'children' }" value-key="id" placeholder="请选择类别"
+                    :props="{ value: 'id', label: 'name', children: 'children' }" value-key="id" placeholder="请选择类别"
                     clearable check-strictly />
             </el-form-item>
             <el-form-item label="状态" prop="status">
@@ -80,7 +80,7 @@
                     <el-col :span="12">
                         <el-form-item label="所属类别" prop="categoryId">
                             <el-tree-select v-model="form.categoryId" :data="categoryOptions"
-                                :props="{ value: 'id', label: 'label', children: 'children' }" value-key="id"
+                                :props="{ value: 'id', label: 'name', children: 'children' }" value-key="id"
                                 placeholder="请选择类别" check-strictly style="width: 100%" />
                         </el-form-item>
                     </el-col>
@@ -128,8 +128,10 @@
 import { listSubsystem, getSubsystem, delSubsystem, addSubsystem, updateSubsystem } from "@/api/lowcode/subsystem";
 import request from '@/utils/request'
 import { getCurrentInstance, onMounted, reactive, ref, toRefs } from "vue";
+import { useRoute } from 'vue-router';
 
 const { proxy } = getCurrentInstance();
+const route = useRoute();
 
 const subsystemList = ref([]);
 const open = ref(false);
@@ -172,7 +174,7 @@ function getList() {
 /** 查询类别树 */
 function getCategoryTree() {
     request({
-        url: '/system/categoryTree/treeSelect',
+        url: '/system/categoryTree/tree',
         method: 'get',
         params: { categoryType: 'module_type' }
     }).then(response => {
@@ -232,7 +234,7 @@ function handleUpdate(row) {
     reset();
     const id = row.id || ids.value;
     getSubsystem(id).then(response => {
-        form.value = response.data;
+        form.value = response.data || {};
         open.value = true;
         title.value = "修改子系统";
     });
@@ -271,7 +273,20 @@ function handleDelete(row) {
 }
 
 onMounted(() => {
-    getList();
     getCategoryTree();
+    if (route.query.cagetoryId) {
+        queryParams.value.categoryId = route.query.cagetoryId;
+        loading.value = true;
+        listSubsystem(queryParams.value).then(response => {
+            subsystemList.value = response.rows;
+            total.value = response.total;
+            loading.value = false;
+            if (subsystemList.value.length > 0) {
+                handleUpdate(subsystemList.value[0]);
+            }
+        });
+    } else {
+        getList();
+    }
 });
 </script>

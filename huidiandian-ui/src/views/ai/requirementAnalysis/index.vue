@@ -6,7 +6,6 @@
           <span class="title">需求分析详情</span>
           <div class="actions">
             <el-button type="primary" :loading="loading" @click="handleSave">保存修改</el-button>
-            <el-button @click="handleRefresh">刷新</el-button>
           </div>
         </div>
       </template>

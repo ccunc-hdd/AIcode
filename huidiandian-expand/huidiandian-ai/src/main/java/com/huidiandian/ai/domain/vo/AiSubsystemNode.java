@@ -43,7 +43,7 @@ public class AiSubsystemNode extends CategoryNode {
     public AiSubsystemNode(SysLcModelTable model) {
         super();
         this.setId(model.getId());
-        this.setName(model.getTableComment() != null ? model.getTableComment() : model.getTableName());
+        this.setName(model.getModuleName() != null ? model.getModuleName() : model.getTableName());
         this.setParentId(model.getCategoryId());
         this.setModule(true);
         this.setNodeType("2");

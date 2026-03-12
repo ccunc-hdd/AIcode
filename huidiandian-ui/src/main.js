@@ -45,6 +45,8 @@ import ImageUpload from "@/components/ImageUpload"
 import ImagePreview from "@/components/ImagePreview"
 // 字典标签组件
 import DictTag from '@/components/DictTag'
+// AI 推荐对话框
+import AiRecommendDialog from '@/components/AiRecommendDialog'
 
 const app = createApp(App)
 
@@ -67,6 +69,7 @@ app.component('ImageUpload', ImageUpload)
 app.component('ImagePreview', ImagePreview)
 app.component('RightToolbar', RightToolbar)
 app.component('Editor', Editor)
+app.component('AiRecommendDialog', AiRecommendDialog)
 
 app.use(router)
 app.use(store)

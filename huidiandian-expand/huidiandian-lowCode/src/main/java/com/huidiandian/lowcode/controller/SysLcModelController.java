@@ -17,6 +17,8 @@ import java.util.List;
 import java.util.Map;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.PinyinUtils;
 
 /**
  * 低代码实体模型(物理表与列)管理控制器
@@ -78,6 +80,34 @@ public class SysLcModelController extends BaseController {
     public AjaxResult editModelTable(@RequestBody SysLcModelTable modelTable) {
         modelTable.setUpdateBy(getUsername());
         return toAjax(sysLcModelService.updateModelTable(modelTable));
+    }
+
+    /**
+     * 批量新增或修改模型表
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:model:edit')")
+    @PostMapping("/table/batchUpdate")
+    public AjaxResult batchUpdateModelTable(@RequestBody List<SysLcModelTable> list) {
+        if (list == null || list.isEmpty()) {
+            return success();
+        }
+        String username = getUsername();
+        for (SysLcModelTable table : list) {
+            String moduleName = table.getModuleName();
+            if (StringUtils.isEmpty(moduleName)) {
+                return error("模块名称不能为空");
+            }
+            table.setModuleName(moduleName.trim());
+        
+            if (table.getId() != null) {
+                table.setUpdateBy(username);
+                sysLcModelService.updateModelTable(table);
+            } else {
+                table.setCreateBy(username);
+                sysLcModelService.insertModelTable(table);
+            }
+        }
+        return success();
     }
 
     /**
