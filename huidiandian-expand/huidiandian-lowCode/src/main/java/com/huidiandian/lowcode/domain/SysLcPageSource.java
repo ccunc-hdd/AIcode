@@ -14,6 +14,15 @@ public class SysLcPageSource extends BaseEntity {
     private String terminalType;
     private String pageCategory;
     private String pageDescription;
+    private Long pageFunctionType;
+
+    public Long getPageFunctionType() {
+        return pageFunctionType;
+    }
+
+    public void setPageFunctionType(Long pageFunctionType) {
+        this.pageFunctionType = pageFunctionType;
+    }
 
     public String getPageDescription() {
         return pageDescription;
@@ -26,12 +35,34 @@ public class SysLcPageSource extends BaseEntity {
     /** 分类名称 */
     private String categoryName;
 
+    /** 页面功能类型名称 */
+    private String pageFunctionTypeName;
+
+    public String getPageFunctionTypeName() {
+        return pageFunctionTypeName;
+    }
+
+    public void setPageFunctionTypeName(String pageFunctionTypeName) {
+        this.pageFunctionTypeName = pageFunctionTypeName;
+    }
+
     public void setCategoryName(String categoryName) {
         this.categoryName = categoryName;
     }
 
     public String getCategoryName() {
         return categoryName;
+    }
+
+    /** 模型表名 */
+    private String modelTableName;
+
+    public void setModelTableName(String modelTableName) {
+        this.modelTableName = modelTableName;
+    }
+
+    public String getModelTableName() {
+        return modelTableName;
     }
 
     public Long getModelId() {
@@ -109,6 +140,7 @@ public class SysLcPageSource extends BaseEntity {
                 ", terminalType='" + terminalType + '\'' +
                 ", pageCategory='" + pageCategory + '\'' +
                 ", pageDescription='" + pageDescription + '\'' +
+                ", pageFunctionType=" + pageFunctionType +
                 '}';
     }
 }

@@ -287,6 +287,18 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             modelColumn.setSortOrder(maxOrder + 1);
         }
 
+        // 如果 columnType 为空，根据 componentType 匹配对应的物理类型
+        if (StringUtils.isEmpty(modelColumn.getColumnType())) {
+            Map<String, String> typeMap = getAmisToMysqlTypeMap();
+            String matchedType = typeMap.get(modelColumn.getComponentType());
+            if (StringUtils.isNotEmpty(matchedType)) {
+                modelColumn.setColumnType(matchedType);
+            } else {
+                // 默认兜底类型
+                modelColumn.setColumnType("VARCHAR(255)");
+            }
+        }
+
         modelColumn.setCreateTime(DateUtils.getNowDate());
         // 选择类字段配置获取数据的接口
         if (AmisSchemaTemplates.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
@@ -380,8 +392,84 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updateModelColumn(SysLcModelColumn modelColumn) {
-        return sysLcModelColumnMapper.updateSysLcModelColumn(modelColumn);
+        int rows = sysLcModelColumnMapper.updateSysLcModelColumn(modelColumn);
+        // 如果是选择类字段，同步更新分类树
+        if (StringUtils.isNotEmpty(modelColumn.getOptions()) && AmisSchemaTemplates.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
+            syncCategoryTreeNodes(modelColumn);
+        }
+        return rows;
+    }
+
+    /**
+     * 同步分类树节点：增量更新
+     */
+    private void syncCategoryTreeNodes(SysLcModelColumn modelColumn) {
+        SysLcModelTable table = sysLcModelTableMapper.selectById(modelColumn.getTableId());
+        if (table == null) return;
+
+        String targetCategoryType = table.getTableName() + "_" + modelColumn.getColumnName();
+        // 1. 查找根节点并修改名称为字段名
+        SysCategoryTree query = new SysCategoryTree();
+        query.setCategoryType(targetCategoryType);
+        query.setParentId(null); // 此处视具体树结构而定，根据 init 方法，中间根节点 parentId 是 formNode.id
+        // 我们通过 categoryType 筛选出一级节点（即 categoryType 为 表名_字段名 的节点中 parentId 较大的那个，或者直接查 parentId 关联）
+        // 更稳妥的方式是：根据 categoryType 查出所有节点，parentId 为 0 的(非本类)排除，本类中 parentId 指向 formNode 的是根
+        List<SysCategoryTree> allNodes = categoryTreeService.selectSysCategoryTreeList(query);
+        if (allNodes == null || allNodes.isEmpty()) return;
+
+        // 查找 parentId 极其 parentNode 的逻辑比较复杂，我们简单通过 categoryType 定位
+        // 根据 initModelCategoryTree，typeNode 是根，其 nodeName 是 "字段名分类"
+        SysCategoryTree typeNode = null;
+        List<SysCategoryTree> subNodes = new ArrayList<>();
+        
+        // 找到没有被其他本类节点作为 parent 的可能不是好办法。
+        // 直接找 ParentId 最小的那个作为 typeNode (根)
+        for (SysCategoryTree node : allNodes) {
+             boolean isRoot = true;
+             for(SysCategoryTree other : allNodes) {
+                 if (node.getParentId() != null && node.getParentId().equals(other.getId())) {
+                     isRoot = false;
+                     break;
+                 }
+             }
+             if (isRoot) {
+                 typeNode = node;
+             } else {
+                 subNodes.add(node);
+             }
+        }
+
+        if (typeNode != null) {
+            typeNode.setNodeName(modelColumn.getColumnComment() + "分类");
+            categoryTreeService.updateSysCategoryTree(typeNode);
+
+            // 2. 增量更新子节点
+            String[] options = modelColumn.getOptions().split(",");
+            subNodes.sort((a, b) -> (a.getOrderNum() == null ? 0 : a.getOrderNum()) - (b.getOrderNum() == null ? 0 : b.getOrderNum()));
+            
+            for (int i = 0; i < options.length; i++) {
+                String optName = options[i].trim();
+                if (StringUtils.isEmpty(optName)) continue;
+
+                if (i < subNodes.size()) {
+                    // 修改现有
+                    SysCategoryTree existing = subNodes.get(i);
+                    existing.setNodeName(optName);
+                    categoryTreeService.updateSysCategoryTree(existing);
+                } else {
+                    // 新增
+                    SysCategoryTree newNode = new SysCategoryTree();
+                    newNode.setNodeName(optName);
+                    newNode.setCategoryType(targetCategoryType);
+                    newNode.setParentId(typeNode.getId());
+                    newNode.setStatus("0");
+                    newNode.setOrderNum(i + 1);
+                    categoryTreeService.insertSysCategoryTree(newNode);
+                }
+            }
+        }
     }
 
     @Override
@@ -412,6 +500,33 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
         // 2. 逻辑删除元数据（不再执行物理 DDL 操作）
         return sysLcModelColumnMapper.deleteById(id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void batchSaveModelColumn(List<SysLcModelColumn> columns) {
+        if (columns == null || columns.isEmpty()) {
+            return;
+        }
+
+        for (SysLcModelColumn column : columns) {
+            if (column.getId() != null) {
+                // 修改逻辑
+                column.setUpdateTime(DateUtils.getNowDate());
+                updateModelColumn(column);
+            } else {
+                // 新增逻辑
+                // 如果列名为空，根据列注释生成拼音
+                if (StringUtils.isEmpty(column.getColumnName())) {
+                    if (StringUtils.isNotEmpty(column.getColumnComment())) {
+                        column.setColumnName(PinyinUtils.getStrFirstSpell(column.getColumnComment().trim()));
+                    } else {
+                        continue;
+                    }
+                }
+                insertModelColumn(column);
+            }
+        }
     }
 
     @Override
@@ -462,22 +577,40 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         typeNode.setOrderNum(0);
         categoryTreeService.insertSysCategoryTree(typeNode);
 
-        // 在“类别分类”节点下创建两条分类数据
-        SysCategoryTree cat1 = new SysCategoryTree();
-        cat1.setNodeName("分类1");
-        cat1.setCategoryType(targetCategoryType);
-        cat1.setParentId(typeNode.getId());
-        cat1.setStatus("0");
-        cat1.setOrderNum(1);
-        categoryTreeService.insertSysCategoryTree(cat1);
+        // 在“类别分类”节点下创建分类数据
+        if (StringUtils.isNotEmpty(modelColumn.getOptions())) {
+            String[] options = modelColumn.getOptions().split(",");
+            for (int i = 0; i < options.length; i++) {
+                String opt = options[i].trim();
+                if (StringUtils.isEmpty(opt)) {
+                    continue;
+                }
+                SysCategoryTree cat = new SysCategoryTree();
+                cat.setNodeName(opt);
+                cat.setCategoryType(targetCategoryType);
+                cat.setParentId(typeNode.getId());
+                cat.setStatus("0");
+                cat.setOrderNum(i + 1);
+                categoryTreeService.insertSysCategoryTree(cat);
+            }
+        } else {
+            // 如果 options 为空，保留原有的两个空分类作为示例
+            SysCategoryTree cat1 = new SysCategoryTree();
+            cat1.setNodeName("分类1");
+            cat1.setCategoryType(targetCategoryType);
+            cat1.setParentId(typeNode.getId());
+            cat1.setStatus("0");
+            cat1.setOrderNum(1);
+            categoryTreeService.insertSysCategoryTree(cat1);
 
-        SysCategoryTree cat2 = new SysCategoryTree();
-        cat2.setNodeName("分类2");
-        cat2.setCategoryType(targetCategoryType);
-        cat2.setParentId(typeNode.getId());
-        cat2.setStatus("0");
-        cat2.setOrderNum(2);
-        categoryTreeService.insertSysCategoryTree(cat2);
+            SysCategoryTree cat2 = new SysCategoryTree();
+            cat2.setNodeName("分类2");
+            cat2.setCategoryType(targetCategoryType);
+            cat2.setParentId(typeNode.getId());
+            cat2.setStatus("0");
+            cat2.setOrderNum(2);
+            categoryTreeService.insertSysCategoryTree(cat2);
+        }
     }
 
     @Override

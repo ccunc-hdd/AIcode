@@ -245,4 +245,26 @@ public class SysCategoryTreeServiceImpl implements ISysCategoryTreeService {
         int result = sysCategoryTreeMapper.hasChildByTreeId(id);
         return result > 0;
     }
+
+    /**
+     * 批量保存通用树形类别
+     * 
+     * @param list 类别列表
+     * @return 结果
+     */
+    @Override
+    @org.springframework.transaction.annotation.Transactional
+    public int batchSaveSysCategoryTree(List<SysCategoryTree> list) {
+        int rows = 0;
+        if (StringUtils.isNotNull(list)) {
+            for (SysCategoryTree item : list) {
+                if (item.getId() != null && item.getId() > 0) {
+                    rows += this.updateSysCategoryTree(item);
+                } else {
+                    rows += this.insertSysCategoryTree(item);
+                }
+            }
+        }
+        return rows;
+    }
 }

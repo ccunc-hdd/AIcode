@@ -2,6 +2,7 @@ package com.huidiandian.lowcode.mapper;
 
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
@@ -11,6 +12,8 @@ public interface SysLcPageSourceMapper {
 
     SysLcPageSource selectByPageCode(String pageCode);
 
+    SysLcPageSource selectByPageCodeAndTerminal(@Param("pageCode") String pageCode, @Param("terminalType") String terminalType);
+
     List<SysLcPageSource> selectList(SysLcPageSource query);
 
     int insert(SysLcPageSource entity);
@@ -18,4 +21,6 @@ public interface SysLcPageSourceMapper {
     int update(SysLcPageSource entity);
 
     int deleteById(Long id);
+
+    int deleteByPageCode(String pageCode);
 }

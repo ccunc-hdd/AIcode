@@ -1,53 +1,125 @@
 <template>
     <div class="recommend-container">
         <div class="content-search-bar">
-            <el-input :model-value="fieldKeyword" @update:model-value="$emit('update:fieldKeyword', $event)" placeholder="请输入模块关键词" class="search-input" clearable />
-            <a class="re-recommend-link" @click="$emit('re-recommend-field')">请重新推荐字段</a>
+            <span class="system-name-label">系统名称：{{ moduleKeyword || '智能低代码平台' }}</span>
+            <a class="re-recommend-link" @click="handleReRecommendField">请重新推荐字段</a>
         </div>
         <div class="recommend-panel">
-            <div class="panel-title">相关字段推荐</div>
-            <div class="panel-actions">
-                <el-button type="primary" @click="$emit('add-field')">添加</el-button>
-                <el-button type="primary" @click="$emit('confirm-submit-field')">确认提交</el-button>
-            </div>
-            <el-table :data="fieldList" v-loading="fieldLoading" header-row-class-name="table-header">
-                <el-table-column label="字段名称" prop="name" min-width="200" />
-                <el-table-column label="字段类型" prop="fieldType" width="120">
-                    <template #default="scope">
-                        <el-tag size="small" type="success">{{ scope.row.fieldType }}</el-tag>
-                    </template>
-                </el-table-column>
-                <el-table-column label="状态" width="100">
-                    <template #default="scope">
-                        <span :class="scope.row.added ? 'status-added' : 'status-not-added'">
-                            {{ scope.row.added ? '已添加' : '未添加' }}
-                        </span>
-                    </template>
-                </el-table-column>
-                <el-table-column label="描述" prop="description" min-width="200" />
-                <el-table-column label="操作" width="200" align="left">
-                    <template #default="scope">
-                        <el-button v-if="scope.row.added" type="primary" size="small" class="analysis-btn"
-                            @click="$emit('field-analysis', scope.row)">需求分析</el-button>
-                    </template>
-                </el-table-column>
-            </el-table>
+            <!-- 推荐列表视图 -->
+            <template v-if="!isAdjusting">
+
+                <el-table :data="subsystemList" v-loading="moduleLoading"
+                    :row-key="row => row.id ? (row.nodeType + '_' + row.id) : ('new_' + row.tempId)" default-expand-all
+                    class="ai-tree-table" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
+                    header-row-class-name="table-header">
+                    <el-table-column label="子系统和模块" prop="name" min-width="300">
+                        <template #default="scope">
+                            <div class="subsystem-row">
+                                <span class="row-name">{{ scope.row.name }}</span>
+                            </div>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="类别" prop="nodeType" width="100">
+                        <template #default="scope">
+                            <el-tag size="small" :type="scope.row.nodeType === '1' ? '' : 'success'">
+                                {{ scope.row.nodeType === '1' ? '子系统' : '模块' }}
+                            </el-tag>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="操作" width="220" align="left">
+                        <template #default="scope">
+                            <el-button v-if="scope.row.nodeType === '1'" type="primary" size="small" class="adjust-btn"
+                                @click="handleEnterAdjustment(scope.row)">智能调整模块字段</el-button>
+                            <el-button v-else size="small" type="primary" class="edit-link-btn"
+                                @click="handleDesignForm(scope.row)">自定义表单</el-button>
+                        </template>
+                    </el-table-column>
+                </el-table>
+            </template>
+
+            <!-- 智能调整视图 -->
+            <FieldAdjustment v-else :subsystem="currentSubsystem" @back="isAdjusting = false"
+                @confirm="isAdjusting = false" />
         </div>
     </div>
 </template>
 
 <script setup>
+import { ref, getCurrentInstance } from 'vue';
+import { useRouter } from 'vue-router';
+import { listPage } from "@/api/lowCode/page";
+import FieldAdjustment from './FieldAdjustment.vue';
+
+const { proxy } = getCurrentInstance();
+const router = useRouter();
+const openAiDialog = inject('openAiDialog');
+
 const props = defineProps({
-    fieldKeyword: String,
-    fieldList: Array,
+    moduleKeyword: String,
+    subsystemList: Array,
     fieldLoading: Boolean
 });
 
-defineEmits(['re-recommend-field', 'add-field', 'confirm-submit-field', 'field-analysis']);
+const isAdjusting = ref(false);
+const currentSubsystem = ref(null);
+
+function handleEnterAdjustment(row) {
+    currentSubsystem.value = row;
+    isAdjusting.value = true;
+}
+
+async function handleDesignForm(row) {
+    if (!row.id) return;
+    try {
+        // 1. 查询该模型下是否已经有表单页面
+        const response = await listPage({ modelId: row.id, page: 1, size: 10, pageType: "form" });
+        const pages = response.data.records || [];
+
+        // 寻找类型为表单的页面。建表时会自动创建 pageType 为 'form' 的页面
+        let targetPage = pages[0];
+        if (targetPage) {
+            const routeData = router.resolve(`/low-code/design-form/${targetPage.id}`);
+            window.open(routeData.href, '_blank');
+        } else {
+            proxy.$modal.msgWarning("未找到关联的表单页面，请先创建或发布模块");
+        }
+    } catch (error) {
+        console.error("handleDesignForm error", error);
+        proxy.$modal.msgError("获取页面信息失败");
+    }
+}
+
+// ==================== 迁移自 index.vue 的方法 ====================
+
+function handleReRecommendField() {
+    if (!openAiDialog) {
+        proxy.$modal.msgWarning("AI 对话框加载失败");
+        return;
+    }
+    openAiDialog('重新推荐字段', { keyword: props.moduleKeyword }, (resultText) => {
+        proxy.$modal.msgSuccess('字段推荐已更新');
+    });
+}
+
+function handleAddField() {
+    proxy.$modal.msgSuccess('请添加字段');
+}
+
+function handleConfirmSubmitField() {
+    proxy.$modal.msgSuccess('字段提交成功');
+}
+
+function handleFieldAnalysis(row) {
+    proxy.$modal.msgSuccess(`正在分析"${row.name}"字段...`);
+}
+
+function handleEditField(row) {
+    proxy.$modal.msgSuccess(`正在修改"${row.name}"字段详情...`);
+}
 </script>
 
 <style scoped>
-/* ===== 搜索栏 ===== */
+/* ===== 状态展示栏 ===== */
 .content-search-bar {
     display: flex;
     align-items: center;
@@ -64,43 +136,34 @@ defineEmits(['re-recommend-field', 'add-field', 'confirm-submit-field', 'field-a
     box-shadow: 0 4px 16px rgba(58, 123, 213, 0.12);
 }
 
-.search-input {
-    flex: 1;
-    max-width: 520px;
-}
-
-:deep(.search-input .el-input__wrapper) {
-    border-radius: 8px;
-    box-shadow: 0 0 0 1px #dde6f7 inset !important;
-    background: #f7faff;
-    transition: all 0.2s;
-}
-
-:deep(.search-input .el-input__wrapper:hover),
-:deep(.search-input .el-input__wrapper.is-focus) {
-    box-shadow: 0 0 0 1px #3a7bd5 inset !important;
-    background: #fff;
+.system-name-label {
+    font-size: 14px;
+    font-weight: 700;
+    color: #2c3e6b;
 }
 
 .re-recommend-link {
     margin-left: auto;
-    color: #3a7bd5;
+    color: #1890ff;
     font-size: 13px;
     cursor: pointer;
     text-decoration: none;
     white-space: nowrap;
-    padding: 4px 12px;
+    padding: 5px 14px;
     border-radius: 6px;
-    border: 1px solid #c5d7f7;
-    transition: all 0.18s ease;
-    background: #f0f5ff;
+    border: 1px solid #d1e2ff;
+    transition: all 0.25s ease;
+    background: #f0f7ff;
+    display: inline-flex;
+    align-items: center;
 }
 
 .re-recommend-link:hover {
     color: #fff;
-    background: linear-gradient(90deg, #3a7bd5, #5b9ef7);
+    background: linear-gradient(90deg, #1890ff, #3a7bd5);
     border-color: transparent;
-    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.3);
+    box-shadow: 0 3px 10px rgba(24, 144, 255, 0.3);
+    transform: translateY(-1px);
 }
 
 /* ===== 推荐面板 ===== */
@@ -153,45 +216,78 @@ defineEmits(['re-recommend-field', 'add-field', 'confirm-submit-field', 'field-a
 }
 
 :deep(.el-button--primary) {
-    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%);
-    border: none;
-    border-radius: 8px;
-    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.25);
-    font-weight: 500;
-}
-
-/* ===== 表格样式 ===== */
-.status-added {
-    color: #67C23A;
-    font-size: 12px;
-    background: #edf9f1;
-    border: 1px solid #b8eac5;
-    border-radius: 4px;
-    padding: 1px 7px;
-}
-
-.status-not-added {
-    color: #909399;
-    font-size: 12px;
-}
-
-.analysis-btn {
-    font-size: 12px !important;
-    padding: 3px 10px !important;
-    height: 24px !important;
-    background: linear-gradient(90deg, #3a7bd5, #5b9ef7) !important;
+    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%) !important;
     border: none !important;
+    border-radius: 6px !important;
+    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.25) !important;
+    font-weight: 500 !important;
+    transition: all 0.2s ease;
 }
 
-:deep(.table-header th) {
+:deep(.el-button--primary:hover) {
+    box-shadow: 0 5px 15px rgba(58, 123, 213, 0.35) !important;
+    transform: translateY(-1px);
+}
+
+.adjust-btn {
+    font-size: 12px !important;
+    padding: 3px 12px !important;
+    height: 26px !important;
+    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%) !important;
+    color: #ffffff !important;
+    border: none !important;
+    border-radius: 6px !important;
+    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.25) !important;
+    transition: all 0.2s ease;
+}
+
+.adjust-btn:hover {
+    box-shadow: 0 5px 15px rgba(58, 123, 213, 0.35) !important;
+    transform: translateY(-1px);
+}
+
+/* ===== 通用表格/树样式 ===== */
+:deep(.el-table) {
+    --el-table-border-color: #f2f5fc;
+    --el-table-header-bg-color: transparent;
+}
+
+:deep(.el-table th) {
     background: linear-gradient(90deg, #f2f6ff 0%, #f7faff 100%) !important;
     color: #4a5a80 !important;
     font-weight: 700 !important;
-    height: 44px;
+    height: 46px;
+    border-bottom: 1px solid #e4ecfb !important;
 }
 
 :deep(.el-table__row td) {
-    border-bottom: 1px solid #f2f5fc !important;
     padding: 12px 0 !important;
+}
+
+:deep(.el-table__expand-icon) {
+    color: #3a7bd5 !important;
+    font-size: 14px;
+}
+
+:deep(.el-table__placeholder) {
+    width: 20px;
+}
+
+:deep(.el-table__indent) {
+    padding-left: 16px !important;
+}
+
+/* ===== 表格样式 ===== */
+.subsystem-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.row-name {
+    font-size: 13.5px;
+    color: #2c3e6b;
+    font-weight: 500;
 }
 </style>

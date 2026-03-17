@@ -25,7 +25,6 @@ import com.huidiandian.file.service.ISysFileService;
 import com.huidiandian.framework.aspectj.DataScopeAspect;
 import com.huidiandian.common.utils.file.FileTypeUtils;
 import com.huidiandian.lowcode.service.ISysLcModelDataScopeService;
-import org.dromara.warm.flow.core.service.InsService;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -53,8 +52,6 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     @Autowired
     private ISysLcModelDataScopeService sysLcModelDataScopeService;
 
-    @Autowired(required = false)
-    private InsService insService;
 
     /**
      * 获取安全的物理表名，如果不存在则报错防注入

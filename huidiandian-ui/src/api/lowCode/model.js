@@ -43,10 +43,19 @@ export function delModelTable(id) {
     })
 }
 
-// 查询模型字段列表
+// 查询模型字段列表 (分页)
 export function listModelColumn(query) {
     return request({
         url: '/api/lc/model/column/page',
+        method: 'get',
+        params: query
+    })
+}
+
+// 查询模型字段列表 (不分页)
+export function listModelColumnWithParam(query) {
+    return request({
+        url: '/api/lc/model/column/listWithParam',
         method: 'get',
         params: query
     })
@@ -98,5 +107,14 @@ export function generateDefaultPages(modelId) {
     return request({
         url: '/api/lc/model/generateDefaultPages/' + modelId,
         method: 'post'
+    })
+}
+
+// 批量保存模型字段（新增或更新）
+export function batchSaveModelColumn(data) {
+    return request({
+        url: '/api/lc/model/column/batchSave',
+        method: 'post',
+        data: data
     })
 }

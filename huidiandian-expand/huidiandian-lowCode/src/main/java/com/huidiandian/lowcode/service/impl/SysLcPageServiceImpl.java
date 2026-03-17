@@ -149,7 +149,7 @@ public class SysLcPageServiceImpl implements ISysLcPageService {
         page.setUpdateTime(new Date());
         int result = sysLcPageMapper.update(page);
         // 如果页面类型是form，则同步页面表结构及字段元数据
-        if ("form".equals(oldPage.getPageType())) {
+        if (oldPage != null && "form".equals(oldPage.getPageType())) {
             page.setModelId(oldPage.getModelId());
             syncModelFromSchema(page);
         }

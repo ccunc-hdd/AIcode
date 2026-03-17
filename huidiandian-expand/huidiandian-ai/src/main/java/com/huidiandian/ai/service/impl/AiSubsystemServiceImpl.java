@@ -1,0 +1,380 @@
+package com.huidiandian.ai.service.impl;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.huidiandian.ai.domain.dto.AiPageDTO;
+import com.huidiandian.ai.domain.vo.AiSubsystemNode;
+import com.huidiandian.ai.service.IAiSubsystemService;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.PinyinUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.domain.SysLcSubsystem;
+import com.huidiandian.lowcode.service.ISysLcModelService;
+import com.huidiandian.lowcode.service.ISysLcSubsystemService;
+import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+import com.huidiandian.system.domain.SysCategoryTree;
+import com.huidiandian.system.service.ISysCategoryTreeService;
+
+/**
+ * AI 子系统 Service 业务层处理
+ *
+ * @author antigravity
+ * @date 2026-03-16
+ */
+@Service
+public class AiSubsystemServiceImpl implements IAiSubsystemService {
+
+    @Autowired
+    private ISysCategoryTreeService sysCategoryTreeService;
+
+    @Autowired
+    private ISysLcModelService sysLcModelService;
+
+    @Autowired
+    private ISysLcSubsystemService subsystemService;
+
+    @Autowired
+    private SysLcDynamicPageService dynamicPageService;
+
+    @Override
+    public List<AiSubsystemNode> selectSubsystemTree(SysCategoryTree sysCategoryTree, Long parentId, String nodeType, Boolean isLoadPage) {
+        // 方案 A: 懒加载模式
+        if (parentId != null && nodeType != null) {
+            return handleLazyLoad(parentId, nodeType, isLoadPage);
+        }
+
+        // 方案 B: 全量树模式
+        if (sysCategoryTree.getCategoryType() == null) {
+            sysCategoryTree.setCategoryType(LowCodeConstants.CATEGORY_TYPE_MODULE);
+        }
+        List<SysCategoryTree> list = sysCategoryTreeService.selectSysCategoryTreeList(sysCategoryTree);
+
+        List<SysLcModelTable> modelList = new ArrayList<>();
+        if (!Boolean.TRUE.equals(isLoadPage)) {
+            modelList = sysLcModelService.selectModelTableListWithParam(new SysLcModelTable());
+        }
+
+        List<AiSubsystemNode> nodeList = new ArrayList<>();
+        // 转换分类节点
+        list.stream()
+                .filter(cat -> cat.getParentId() != null && cat.getParentId() != 0)
+                .forEach(cat -> {
+                    AiSubsystemNode node = new AiSubsystemNode(cat);
+                    node.setHasChildren(true);
+                    nodeList.add(node);
+                });
+
+        // 转换模型节点
+        modelList.stream()
+                .filter(model -> model.getCategoryId() != null)
+                .forEach(model -> {
+                    AiSubsystemNode node = new AiSubsystemNode(model);
+                    node.setHasChildren(Boolean.TRUE.equals(isLoadPage));
+                    nodeList.add(node);
+                });
+
+        List<AiSubsystemNode> treeList = buildAiSubsystemTree(nodeList, isLoadPage);
+        return optimizeTreeResult(treeList);
+    }
+
+    private List<AiSubsystemNode> handleLazyLoad(Long parentId, String nodeType, Boolean isLoadPage) {
+        List<AiSubsystemNode> children = new ArrayList<>();
+        if (LowCodeConstants.NODE_TYPE_SUBSYSTEM.equals(nodeType)) {
+            // 1. 加载子分类
+            SysCategoryTree catQuery = new SysCategoryTree();
+            catQuery.setParentId(parentId);
+            catQuery.setCategoryType(LowCodeConstants.CATEGORY_TYPE_MODULE);
+            List<AiSubsystemNode> catNodes = sysCategoryTreeService.selectSysCategoryTreeList(catQuery).stream()
+                    .map(cat -> {
+                        AiSubsystemNode node = new AiSubsystemNode(cat);
+                        node.setHasChildren(true);
+                        return node;
+                    }).collect(Collectors.toList());
+            children.addAll(catNodes);
+
+            // 2. 加载分类下的模型节点
+            SysLcModelTable modelQuery = new SysLcModelTable();
+            modelQuery.setCategoryId(parentId);
+            List<AiSubsystemNode> modelNodes = sysLcModelService.selectModelTableListWithParam(modelQuery).stream()
+                    .map(model -> {
+                        AiSubsystemNode node = new AiSubsystemNode(model);
+                        node.setHasChildren(Boolean.TRUE.equals(isLoadPage));
+                        return node;
+                    }).collect(Collectors.toList());
+            children.addAll(modelNodes);
+
+            // 3. 加载分类下的页面节点 (直接归属于分类的页面)
+            if (Boolean.TRUE.equals(isLoadPage)) {
+                SysLcPageSource pageQuery = new SysLcPageSource();
+                pageQuery.setPageCategory(String.valueOf(parentId));
+                pageQuery.getParams().put("modelIdIsNull", true); // 在 SQL 中过滤未关联模型的页面
+                children.addAll(fetchAndMapPageNodes(pageQuery));
+            }
+        } else if (LowCodeConstants.NODE_TYPE_MODULE.equals(nodeType) && Boolean.TRUE.equals(isLoadPage)) {
+            // 加载模型下的页面
+            SysLcPageSource sourceQuery = new SysLcPageSource();
+            sourceQuery.setModelId(parentId);
+            children.addAll(fetchAndMapPageNodes(sourceQuery));
+        }
+        return children;
+    }
+
+    /**
+     * 批量抓取页面并映射多端状态 (避免 N+1 查询)
+     */
+    private List<AiSubsystemNode> fetchAndMapPageNodes(SysLcPageSource query) {
+        // 1. 一次性查询当前目录下所有端的页面数据
+        List<SysLcPageSource> allTerminalPages = dynamicPageService.selectSourceList(query);
+        if (allTerminalPages == null || allTerminalPages.isEmpty()) {
+            return new ArrayList<>();
+        }
+
+        // 2. 提取手机端编辑状态 Map [pageCode -> hasSource]
+        Map<String, Boolean> mobileEditMap = allTerminalPages.stream()
+                .filter(p -> LowCodeConstants.TERMINAL_MOBILE.equals(p.getTerminalType()))
+                .collect(Collectors.toMap(
+                        SysLcPageSource::getPageCode,
+                        p -> StringUtils.isNotEmpty(p.getVueSource()),
+                        (v1, v2) -> v1
+                ));
+
+        // 3. 构建以 PC 端为主体的节点列表，并合并状态
+        return allTerminalPages.stream()
+                .filter(p -> LowCodeConstants.TERMINAL_PC.equals(p.getTerminalType()))
+                .map(source -> {
+                    AiSubsystemNode node = new AiSubsystemNode(source);
+                    node.setHasChildren(false);
+                    // 从内存 Map 中高效获取移动端状态
+                    node.setMobileEdit(mobileEditMap.getOrDefault(source.getPageCode(), false));
+                    return node;
+                }).collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int createPages(List<AiPageDTO> pages, Long nodeId, String type) {
+        int successCount = 0;
+        long timestamp = System.currentTimeMillis();
+        for (int i = 0; i < pages.size(); i++) {
+            AiPageDTO page = pages.get(i);
+            // 默认创建电脑端
+            boolean result = createTemplate(page, nodeId, type, timestamp, i);
+            if (result) {
+                successCount++;
+            }
+        }
+        return successCount;
+    }
+
+    /**
+     * 创建页面模板对象
+     */
+    private boolean createTemplate(AiPageDTO page, Long nodeId, String type, long timestamp, int index) {
+        SysLcPageSource pageSource = new SysLcPageSource();
+        pageSource.setPageName(page.getName());
+        pageSource.setPageDescription(page.getContent());
+        
+        // 编码增加终端后缀，配合 Pinyin 发音首字母，确保 page_code 全局唯一
+        String initials = PinyinUtils.getStrFirstSpell(page.getName());
+        pageSource.setPageCode(initials + "_" + (timestamp % 10000) + "_" + index);
+        
+        pageSource.setStatus(LowCodeConstants.STATUS_NORMAL);
+
+        // 1. 处理页面功能类型
+        mapPageFunctionType(page, pageSource);
+
+        // 2. 处理所属层级：优先匹配 level="模块" 的关联逻辑
+        if (LowCodeConstants.TYPE_SYS.equals(type)) {
+            if (StringUtils.isNotEmpty(page.getBelong()) && LowCodeConstants.LEVEL_MODULE.equals(page.getLevel())) {
+                SysLcModelTable modelQuery = new SysLcModelTable();
+                modelQuery.setModuleName(page.getBelong());
+                List<SysLcModelTable> models = sysLcModelService.selectModelTableListWithParam(modelQuery);
+                if (models != null && !models.isEmpty()) {
+                    // 如果系统识别到了该模块，则强行绑定到该模块
+                    SysLcModelTable relateModule = models.get(0);
+                    pageSource.setModelId(relateModule.getId());
+                    pageSource.setPageCategory(String.valueOf(relateModule.getCategoryId()));
+                } else {
+                    // 绑定到默认节点（子系统节点）
+                    pageSource.setPageCategory(String.valueOf(nodeId));
+                }
+            } else {
+                pageSource.setPageCategory(String.valueOf(nodeId));
+            }
+        } else if (LowCodeConstants.TYPE_MODULE.equals(type)) {
+            pageSource.setModelId(nodeId);
+            SysLcModelTable model = sysLcModelService.getModelTableById(nodeId);
+            if (model != null) {
+                pageSource.setPageCategory(String.valueOf(model.getCategoryId()));
+            }
+        }
+
+        // 处理 mapHierarchy 无法覆盖到的情况（例如 level/belong 为空时）后的逻辑
+        return dynamicPageService.saveSource(pageSource) > 0;
+    }
+
+    private void mapPageFunctionType(AiPageDTO page, SysLcPageSource pageSource) {
+        if (StringUtils.isEmpty(page.getType())) {
+            return;
+        }
+        String typeValue = null;
+        String type = page.getType();
+        if (type.contains("门户")) {
+            typeValue = "portal";
+        } else if (type.contains("角色")) {
+            typeValue = "business_role";
+        } else if (type.contains("可视化") || type.contains("统计") || type.contains("分析")) {
+            typeValue = "data_visualization";
+        } else if (type.contains("审批") || type.contains("流程")) {
+            typeValue = "flow_audit";
+        } else if (type.contains("详情")) {
+            typeValue = "data_detail";
+        }
+
+        if (typeValue != null) {
+            SysCategoryTree typeQuery = new SysCategoryTree();
+            typeQuery.setNodeValue(typeValue);
+            typeQuery.setCategoryType(LowCodeConstants.CATEGORY_TYPE_PAGE_FUNC);
+            List<SysCategoryTree> types = sysCategoryTreeService.selectSysCategoryTreeList(typeQuery);
+            if (types != null && !types.isEmpty()) {
+                pageSource.setPageFunctionType(types.get(0).getId());
+            }
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void batchUpdateNodes(List<AiSubsystemNode> nodes) {
+        Map<Long, Long> tempIdMap = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
+
+        for (AiSubsystemNode node : nodes) {
+            String name = Optional.ofNullable(node.getName()).map(String::trim).orElse("");
+            if (name.isEmpty()) {
+                continue;
+            }
+
+            Long parentId = node.getParentId();
+            if (parentId != null && tempIdMap.containsKey(parentId)) {
+                parentId = tempIdMap.get(parentId);
+            }
+
+            Long savedId;
+            if (node.getId() == null) {
+                savedId = handleNodeAddition(node, name, parentId);
+            } else {
+                savedId = handleNodeUpdate(node, name, parentId);
+            }
+
+            if (node.getTempId() != null && savedId != null) {
+                tempIdMap.put(node.getTempId(), savedId);
+            }
+        }
+    }
+
+    private Long handleNodeAddition(AiSubsystemNode node, String name, Long parentId) {
+        if (LowCodeConstants.NODE_TYPE_MODULE.equals(node.getNodeType())) {
+            SysLcModelTable model = new SysLcModelTable();
+            model.setModuleName(name);
+            model.setTableComment(name);
+            model.setCategoryId(parentId);
+            sysLcModelService.insertModelTable(model);
+            Long savedId = model.getId();
+
+            SysLcSubsystem query = new SysLcSubsystem();
+            query.setCategoryId(parentId);
+            List<SysLcSubsystem> subs = subsystemService.selectSysLcSubsystemList(query);
+            if (subs != null && !subs.isEmpty()) {
+                SysLcSubsystem sub = subs.get(0);
+                String fm = sub.getFunctionalModule();
+                sub.setFunctionalModule(StringUtils.isEmpty(fm) ? String.valueOf(savedId) : fm + "," + savedId);
+                subsystemService.updateSysLcSubsystem(sub);
+            }
+            return savedId;
+        } else {
+            SysCategoryTree cat = new SysCategoryTree();
+            cat.setNodeName(name);
+            cat.setParentId(parentId);
+            cat.setCategoryType(LowCodeConstants.CATEGORY_TYPE_MODULE);
+            cat.setOrderNum(node.getSort());
+            sysCategoryTreeService.insertSysCategoryTree(cat);
+            Long savedId = cat.getId();
+
+            SysLcSubsystem sub = new SysLcSubsystem();
+            sub.setSubsystemName(name);
+            sub.setCategoryId(savedId);
+            sub.setStatus(LowCodeConstants.STATUS_NORMAL);
+            subsystemService.insertSysLcSubsystem(sub);
+            return savedId;
+        }
+    }
+
+    private Long handleNodeUpdate(AiSubsystemNode node, String name, Long parentId) {
+        if (LowCodeConstants.NODE_TYPE_MODULE.equals(node.getNodeType())) {
+            SysLcModelTable model = new SysLcModelTable();
+            model.setId(node.getId());
+            model.setTableComment(name);
+            model.setCategoryId(parentId);
+            model.setOrderNum(node.getSort());
+            sysLcModelService.updateModelTable(model);
+        } else {
+            SysCategoryTree cat = new SysCategoryTree();
+            cat.setId(node.getId());
+            cat.setNodeName(name);
+            cat.setParentId(parentId);
+            cat.setOrderNum(node.getSort());
+            sysCategoryTreeService.updateSysCategoryTree(cat);
+        }
+        return node.getId();
+    }
+
+    private List<AiSubsystemNode> buildAiSubsystemTree(List<AiSubsystemNode> nodes, Boolean isLoadPage) {
+        List<AiSubsystemNode> returnList = new ArrayList<>();
+        Set<Long> idSet = nodes.stream().map(AiSubsystemNode::getId).collect(Collectors.toSet());
+        for (AiSubsystemNode node : nodes) {
+            if (!idSet.contains(node.getParentId())) {
+                if (!Boolean.TRUE.equals(isLoadPage)) {
+                    recursionFn(nodes, node);
+                }
+                returnList.add(node);
+            }
+        }
+        return returnList.isEmpty() ? nodes : returnList;
+    }
+
+    private void recursionFn(List<AiSubsystemNode> list, AiSubsystemNode t) {
+        List<AiSubsystemNode> childList = getChildList(list, t);
+        t.setChildren(new ArrayList<>(childList));
+        for (AiSubsystemNode tChild : childList) {
+            recursionFn(list, tChild);
+        }
+    }
+
+    private List<AiSubsystemNode> getChildList(List<AiSubsystemNode> list, AiSubsystemNode t) {
+        return list.stream()
+                .filter(n -> Objects.equals(n.getParentId(), t.getId()))
+                .collect(Collectors.toList());
+    }
+
+    private List<AiSubsystemNode> optimizeTreeResult(List<AiSubsystemNode> treeList) {
+        if (treeList != null && treeList.size() == 1) {
+            AiSubsystemNode node = treeList.get(0);
+            if (node.getChildren() != null && !node.getChildren().isEmpty()) {
+                return node.getChildren().stream().map(n -> (AiSubsystemNode) n).collect(Collectors.toList());
+            }
+        }
+        return treeList == null ? new ArrayList<>() : treeList;
+    }
+}

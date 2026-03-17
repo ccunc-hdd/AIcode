@@ -3,6 +3,10 @@ package com.huidiandian.lowcode.domain;
 import java.io.Serializable;
 import java.util.Date;
 
+import com.alibaba.fastjson.JSON;
+import com.alibaba.fastjson.JSONObject;
+import com.huidiandian.common.utils.StringUtils;
+
 /**
  * 低代码模型字段元数据对象 sys_lc_model_column
  */
@@ -105,7 +109,74 @@ public class SysLcModelColumn implements Serializable {
     /** 是否唯一（1是，0否） */
     private Integer isUnique;
 
+    /** 关联表名（相关字段） */
+    private String relate;
+
+    /** 相关字段类别 */
+    private String relateType;
+
+    /** 备选项(不直接存储在数据库列中，而是解析自 validations JSON) */
+    private String options;
+
+    /** 选择数量限制 */
+    private Integer selectLimit;
+
     // Getters and Setters
+
+    public String getRelate() {
+        return relate;
+    }
+
+    public void setRelate(String relate) {
+        this.relate = relate;
+    }
+
+    public String getRelateType() {
+        return relateType;
+    }
+
+    public void setRelateType(String relateType) {
+        this.relateType = relateType;
+    }
+
+    public String getOptions() {
+        if (StringUtils.isNotEmpty(validations)) {
+            try {
+                JSONObject json = JSON.parseObject(validations);
+                if (json.containsKey("options")) {
+                    return json.getString("options");
+                }
+            } catch (Exception e) {
+                // 忽略解析错误
+            }
+        }
+        return options;
+    }
+
+    public void setOptions(String options) {
+        this.options = options;
+        // 同步到 validations JSON 中
+        JSONObject json;
+        if (StringUtils.isNotEmpty(validations)) {
+            try {
+                json = JSON.parseObject(validations);
+            } catch (Exception e) {
+                json = new JSONObject();
+            }
+        } else {
+            json = new JSONObject();
+        }
+        json.put("options", options);
+        this.validations = json.toJSONString();
+    }
+
+    public Integer getSelectLimit() {
+        return selectLimit;
+    }
+
+    public void setSelectLimit(Integer selectLimit) {
+        this.selectLimit = selectLimit;
+    }
 
     public Integer getIsUnique() {
         return isUnique;
@@ -398,6 +469,10 @@ public class SysLcModelColumn implements Serializable {
                 ", valueField='" + valueField + '\'' +
                 ", dateFormat='" + dateFormat + '\'' +
                 ", isUnique=" + isUnique +
+                ", relate='" + relate + '\'' +
+                ", relateType='" + relateType + '\'' +
+                ", options='" + options + '\'' +
+                ", selectLimit=" + selectLimit +
                 '}';
     }
 }

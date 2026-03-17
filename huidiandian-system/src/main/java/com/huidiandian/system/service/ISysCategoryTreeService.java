@@ -74,6 +74,14 @@ public interface ISysCategoryTreeService {
     public boolean hasChildByTreeId(Long id);
 
     /**
+     * 批量保存通用树形类别
+     * 
+     * @param list 类别列表
+     * @return 结果
+     */
+    public int batchSaveSysCategoryTree(List<SysCategoryTree> list);
+
+    /**
      * 清理所有分类树缓存
      */
     public void clearCategoryTreeCache();

@@ -1,6 +1,9 @@
 package com.huidiandian.ai.domain.vo;
 
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.domain.vo.CategoryNode;
 
@@ -13,20 +16,48 @@ public class AiSubsystemNode extends CategoryNode {
     /** 是否为模块（有关联模型） */
     private boolean isModule;
 
-    /** 节点类型 (1:子系统/分类, 2:模块) */
+    /** 节点类型 (1:子系统/分类, 2:模块/模型, 3:页面) */
     private String nodeType;
 
     /** 关联的模型 ID */
     private Long modelId;
 
-    /** 模型物理表名 */
+    /** 模型/页面 物理表名或组件码 */
     private String tableName;
 
-    /** 模型描述 */
+    /** 模型/页面 描述或标题 */
     private String tableComment;
+
+    /** 页面类型 */
+    private String pageType;
 
     /** 前端临时 ID，用于新节点间的父子关联映射 */
     private Long tempId;
+
+    /** 是否有子节点（用于懒加载） */
+    private Boolean hasChildren;
+
+    /** 页面是否已编写 (基于 vueSource 判断) */
+    private boolean isEdit;
+
+    public boolean isEdit() {
+        return isEdit;
+    }
+
+    public void setEdit(boolean edit) {
+        isEdit = edit;
+    }
+
+    /** 手机端页面是否已编写 */
+    private boolean isMobileEdit;
+
+    public boolean isMobileEdit() {
+        return isMobileEdit;
+    }
+
+    public void setMobileEdit(boolean mobileEdit) {
+        isMobileEdit = mobileEdit;
+    }
 
     public Long getTempId() {
         return tempId;
@@ -34,6 +65,14 @@ public class AiSubsystemNode extends CategoryNode {
 
     public void setTempId(Long tempId) {
         this.tempId = tempId;
+    }
+
+    public Boolean getHasChildren() {
+        return hasChildren;
+    }
+
+    public void setHasChildren(Boolean hasChildren) {
+        this.hasChildren = hasChildren;
     }
 
     public AiSubsystemNode() {
@@ -46,7 +85,7 @@ public class AiSubsystemNode extends CategoryNode {
         this.setName(model.getModuleName() != null ? model.getModuleName() : model.getTableName());
         this.setParentId(model.getCategoryId());
         this.setModule(true);
-        this.setNodeType("2");
+        this.setNodeType(LowCodeConstants.NODE_TYPE_MODULE);
         this.setSort(model.getOrderNum());
         this.setModelId(model.getId());
         this.setTableName(model.getTableName());
@@ -54,9 +93,34 @@ public class AiSubsystemNode extends CategoryNode {
     }
 
     public AiSubsystemNode(SysCategoryTree sysCategoryTree) {
-        super(sysCategoryTree);
-        this.setNodeType("1");
+        super();
+        this.setId(sysCategoryTree.getId());
+        this.setName(sysCategoryTree.getNodeName());
+        this.setValue(sysCategoryTree.getNodeValue());
+        this.setParentId(sysCategoryTree.getParentId());
+        this.setType(sysCategoryTree.getCategoryType());
+        this.setSort(sysCategoryTree.getOrderNum());
+        this.setNodeType(LowCodeConstants.NODE_TYPE_SUBSYSTEM);
         this.setModule(false);
+    }
+
+    public AiSubsystemNode(SysLcPageSource pageSource) {
+        super();
+        this.setId(pageSource.getId());
+        this.setName(pageSource.getPageName());
+        // 设置父节点：优先使用模型 ID，若为空则解析分类 ID
+        Long parentId = pageSource.getModelId();
+        if (parentId == null && StringUtils.isNotEmpty(pageSource.getPageCategory())) {
+            parentId = Long.valueOf(pageSource.getPageCategory());
+        }
+        this.setParentId(parentId);
+        this.setNodeType(LowCodeConstants.NODE_TYPE_PAGE);
+        this.setModule(false);
+        this.setModelId(pageSource.getModelId());
+        this.setPageType(pageSource.getPageCategory()); // 对应分类或类型
+        this.setTableName(pageSource.getPageCode());
+        this.setTableComment(pageSource.getPageDescription());
+        this.setEdit(pageSource.getVueSource() != null && !pageSource.getVueSource().isEmpty());
     }
 
     public boolean isModule() {
@@ -97,6 +161,14 @@ public class AiSubsystemNode extends CategoryNode {
 
     public void setTableComment(String tableComment) {
         this.tableComment = tableComment;
+    }
+
+    public String getPageType() {
+        return pageType;
+    }
+
+    public void setPageType(String pageType) {
+        this.pageType = pageType;
     }
 
 }

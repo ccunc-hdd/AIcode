@@ -43,6 +43,15 @@ export function delCategoryTree(id) {
     })
 }
 
+// 批量保存
+export function batchSaveCategoryTree(data) {
+    return request({
+        url: '/system/categoryTree/batchSave',
+        method: 'post',
+        data: data
+    })
+}
+
 // 刷新缓存
 export function refreshCache() {
     return request({

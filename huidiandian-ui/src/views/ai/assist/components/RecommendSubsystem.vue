@@ -3,19 +3,19 @@
         <!-- 顶部搜索栏 -->
         <div class="content-search-bar">
             <el-input :model-value="subsystemKeyword" readonly placeholder="智能低代码平台" class="search-input" />
-            <a class="re-recommend-link" @click="$emit('re-recommend')">请重新推荐子系统</a>
+            <a class="re-recommend-link" @click="handleReRecommend">请重新推荐子系统</a>
         </div>
 
         <!-- 推荐结果面板 -->
         <div class="recommend-panel">
             <div class="panel-title">
                 相关子系统名称推荐
-                <el-button type="primary" link icon="Document" @click="$emit('go-to-requirement-analysis')"
+                <el-button type="primary" size="small" icon="Document" @click="handleGoToRequirementAnalysis"
                     class="header-analysis-btn">需求分析</el-button>
             </div>
             <div class="panel-actions">
-                <el-button type="primary" @click="$emit('add-subsystem')">添加</el-button>
-                <el-button type="primary" @click="$emit('confirm-submit')">确认提交</el-button>
+                <el-button type="primary" @click="handleAddSubsystem()">添加</el-button>
+                <el-button type="primary" @click="handleConfirmSubmit">确认提交</el-button>
             </div>
 
             <!-- 树形展示列表 -->
@@ -50,33 +50,319 @@
                     <template #default="scope">
                         <template v-if="scope.row.id">
                             <el-button v-if="scope.row.nodeType === '1'" type="primary" size="small"
-                                class="analysis-btn" @click.stop="$emit('analysis', scope.row)">需求分析</el-button>
+                                class="analysis-btn" @click.stop="handleAnalysis(scope.row)">需求分析</el-button>
                         </template>
                         <template v-else>
-                            <el-button link type="danger" icon="Close"
-                                @click.stop="$emit('remove-new-row', scope.row)">移除</el-button>
+                            <el-button size="small" type="danger" icon="Close"
+                                @click.stop="handleRemoveNewRow(scope.row)">移除</el-button>
                         </template>
                     </template>
                 </el-table-column>
             </el-table>
 
             <div class="panel-actions">
-                <el-button type="primary" @click="$emit('confirm-submit')">确认提交</el-button>
+                <el-button type="primary" @click="handleConfirmSubmit">确认提交</el-button>
             </div>
         </div>
     </div>
 </template>
 
 <script setup>
-import { Rank } from '@element-plus/icons-vue';
+import { ref, reactive, inject, onMounted, nextTick, watch, getCurrentInstance } from 'vue';
+import { useRouter } from 'vue-router';
+import { Rank, Document, Close } from '@element-plus/icons-vue';
+import { delCategoryTree } from "@/api/system/categoryTree";
+import request from '@/utils/request';
+import Sortable from 'sortablejs';
+
 const props = defineProps({
     subsystemKeyword: String,
-    subsystemList: Array,
-    loading: Boolean,
-    tableKey: Number
+    // 虽然内部管理，但为了让父组件及其它 Tab 同步，接收 v-model 或初始值
+    modelValue: Array 
 });
 
-defineEmits(['re-recommend', 'go-to-requirement-analysis', 'add-subsystem', 'confirm-submit', 'analysis', 'remove-new-row']);
+const emit = defineEmits([
+    'update:modelValue',
+    're-recommend-page' // 或者是其它与父组件通讯的事件
+]);
+
+const { proxy } = getCurrentInstance();
+const router = useRouter();
+const openAiDialog = inject('openAiDialog');
+
+// ==================== 状态管理 ====================
+const loading = ref(false);
+const subsystemList = ref([]);
+const tableKey = ref(0);
+let sortableInstance = null;
+
+// 监听内部数据变化，同步给父组件
+watch(subsystemList, (val) => {
+    emit('update:modelValue', val);
+}, { deep: true });
+
+// 监听表格重载或数据变化，重新绑定拖拽
+watch([tableKey, () => subsystemList.value], () => {
+    rowDrop();
+}, { immediate: false });
+
+onMounted(() => {
+    getSubsystemTree();
+});
+
+// ==================== 业务方法 ====================
+
+/** 获取子系统树 */
+async function getSubsystemTree() {
+    loading.value = true;
+    try {
+        const res = await request({
+            url: '/subsystem/tree',
+            method: 'get',
+            params: { categoryType: 'module_type' }
+        });
+        // 过滤掉值为 work_portal 的节点
+        subsystemList.value = (res.data || []).filter(item => item.nodeValue !== 'work_portal' && item.value !== 'work_portal');
+        // 数据加载并渲染后，重新绑定拖拽
+        rowDrop();
+    } finally {
+        loading.value = false;
+    }
+}
+
+/** 重新推荐子系统 (AI) */
+function handleReRecommend() {
+    if (!openAiDialog) return;
+    openAiDialog('重新推荐子系统', { id: '112' }, (resultText) => {
+        try {
+            const jsonMatch = resultText.match(/\[[\s\S]*\]/);
+            if (!jsonMatch) {
+                proxy.$modal.msgWarning('未能从结果中解析出有效内容');
+                return;
+            }
+            const parsed = JSON.parse(jsonMatch[0]);
+            if (!Array.isArray(parsed) || parsed.length === 0) {
+                proxy.$modal.msgWarning('解析结果为空，请检查返回格式');
+                return;
+            }
+
+            let addSubsystemCount = 0;
+            let addModuleCount = 0;
+
+            parsed.forEach(item => {
+                if (!item.name) return;
+
+                let subsystemNode = subsystemList.value.find(s => s.name === item.name);
+                if (!subsystemNode) {
+                    const parentTempId = Math.floor(Date.now() + Math.random() * 1000);
+                    subsystemNode = {
+                        id: null,
+                        tempId: parentTempId,
+                        name: item.name,
+                        parentId: 1,
+                        nodeType: '1',
+                        children: []
+                    };
+                    subsystemList.value.push(subsystemNode);
+                    addSubsystemCount++;
+                }
+
+                if (Array.isArray(item.tables)) {
+                    item.tables.forEach(tableName => {
+                        if (!tableName) return;
+                        const childExists = (subsystemNode.children || []).some(c => c.name === tableName);
+                        if (!childExists) {
+                            if (!subsystemNode.children) subsystemNode.children = [];
+                            subsystemNode.children.push({
+                                id: null,
+                                tempId: Math.floor(Date.now() + Math.random() * 1000),
+                                name: tableName,
+                                parentId: subsystemNode.id || subsystemNode.tempId,
+                                nodeType: '2',
+                                children: []
+                            });
+                            addModuleCount++;
+                        }
+                    });
+                }
+            });
+
+            if (addSubsystemCount + addModuleCount > 0) {
+                proxy.$modal.msgSuccess(`成功添加 ${addSubsystemCount} 个子系统、${addModuleCount} 个模块`);
+                tableKey.value++;
+            } else {
+                proxy.$modal.msgInfo('推荐项已在列表中存在，无需重复添加');
+            }
+        } catch (e) {
+            console.error('解析推荐结果失败', e);
+            proxy.$modal.msgError('解析失败，请检查返回结果格式');
+        }
+    });
+}
+
+/** 跳转至顶层需求分析 */
+function handleGoToRequirementAnalysis() {
+    router.push({
+        path: '/ai/requirementAnalysis',
+        query: { id: 1 }
+    });
+}
+
+/** 添加子系统/模块 (行内直添) */
+function handleAddSubsystem(row) {
+    const newNode = {
+        id: null,
+        tempId: Math.floor(Date.now() + Math.random() * 1000),
+        name: '',
+        parentId: row ? (row.id || row.tempId) : 0,
+        nodeType: row ? '2' : '1',
+        children: []
+    };
+
+    if (!row) {
+        subsystemList.value.push(newNode);
+    } else {
+        if (!row.children) row.children = [];
+        row.children.push(newNode);
+    }
+}
+
+/** 移除未保存的新行 */
+function handleRemoveNewRow(row) {
+    const removeNode = (list) => {
+        const index = list.findIndex(item => item === row);
+        if (index > -1) {
+            list.splice(index, 1);
+            return true;
+        }
+        for (const item of list) {
+            if (item.children && removeNode(item.children)) return true;
+        }
+        return false;
+    };
+    removeNode(subsystemList.value);
+}
+
+/** 确认提交（全量保存） */
+async function handleConfirmSubmit() {
+    if (!subsystemList.value || subsystemList.value.length === 0) return;
+    loading.value = true;
+
+    try {
+        const flatNodes = [];
+        const collectNodesDfs = (list) => {
+            list.forEach(item => {
+                flatNodes.push({
+                    id: item.id,
+                    tempId: item.tempId,
+                    name: item.name,
+                    nodeType: item.nodeType,
+                    modelId: item.modelId,
+                    parentId: item.parentId,
+                    sort: item.sort
+                });
+                if (item.children && item.children.length > 0) {
+                    collectNodesDfs(item.children);
+                }
+            });
+        };
+        collectNodesDfs(subsystemList.value);
+
+        await request({
+            url: '/subsystem/batchUpdate',
+            method: 'post',
+            data: flatNodes
+        });
+        proxy.$modal.msgSuccess('保存成功');
+        tableKey.value++;
+        getSubsystemTree();
+    } finally {
+        loading.value = false;
+    }
+}
+
+/** 子系统深度分析 */
+function handleAnalysis(row) {
+    router.push({
+        path: '/ai/subsystem',
+        query: { cagetoryId: row.id }
+    });
+}
+
+/** 行拖拽排序 */
+function rowDrop() {
+    nextTick(() => {
+        setTimeout(() => {
+            const tbody = document.querySelector('#dragTable .el-table__body-wrapper tbody');
+            if (!tbody) return;
+
+            if (sortableInstance) {
+                sortableInstance.destroy();
+                sortableInstance = null;
+            }
+
+            sortableInstance = Sortable.create(tbody, {
+                handle: '.drag-handle',
+                animation: 150,
+                ghostClass: 'sortable-ghost',
+                onEnd: ({ oldIndex, newIndex }) => {
+                    if (oldIndex === newIndex) return;
+                    try {
+                        const allNodes = [];
+                        const flatten = (list) => {
+                            list.forEach(node => {
+                                const { children, ...nodeData } = node;
+                                allNodes.push(nodeData);
+                                if (children && children.length > 0) flatten(children);
+                            });
+                        };
+                        flatten(subsystemList.value);
+
+                        const currRow = allNodes.splice(oldIndex, 1)[0];
+                        allNodes.splice(newIndex, 0, currRow);
+
+                        // 简单的父节点逻辑推断
+                        if (newIndex === 0) {
+                            currRow.parentId = 1;
+                        } else {
+                            const prevNode = allNodes[newIndex - 1];
+                            currRow.parentId = prevNode.nodeType === '1' ? (prevNode.id || prevNode.tempId) : prevNode.parentId;
+                        }
+
+                        const idMap = new Map();
+                        const newTree = [];
+                        allNodes.forEach((node, index) => {
+                            node.sort = index + 1;
+                            node.children = [];
+                            const key = node.id ? ('id_' + node.id) : ('temp_' + node.tempId);
+                            idMap.set(key, node);
+                        });
+
+                        allNodes.forEach(node => {
+                            if (node.parentId && node.parentId !== 0) {
+                                const parent = idMap.get('id_' + node.parentId) || idMap.get('temp_' + node.parentId);
+                                if (parent) parent.children.push(node);
+                                else newTree.push(node);
+                            } else {
+                                newTree.push(node);
+                            }
+                        });
+
+                        subsystemList.value = newTree;
+                        tableKey.value++;
+                        proxy.$modal.msgSuccess('排序调整成功');
+                    } catch (err) {
+                        console.error('拖拽失败', err);
+                        getSubsystemTree();
+                    }
+                }
+            });
+        }, 200);
+    });
+}
+
+// 暴露方法给父组件
+defineExpose({ getSubsystemTree });
 </script>
 
 <style scoped>
@@ -117,23 +403,26 @@ defineEmits(['re-recommend', 'go-to-requirement-analysis', 'add-subsystem', 'con
 
 .re-recommend-link {
     margin-left: auto;
-    color: #3a7bd5;
+    color: #1890ff;
     font-size: 13px;
     cursor: pointer;
     text-decoration: none;
     white-space: nowrap;
-    padding: 4px 12px;
+    padding: 5px 14px;
     border-radius: 6px;
-    border: 1px solid #c5d7f7;
-    transition: all 0.18s ease;
-    background: #f0f5ff;
+    border: 1px solid #d1e2ff;
+    transition: all 0.25s ease;
+    background: #f0f7ff;
+    display: inline-flex;
+    align-items: center;
 }
 
 .re-recommend-link:hover {
     color: #fff;
-    background: linear-gradient(90deg, #3a7bd5, #5b9ef7);
+    background: linear-gradient(90deg, #1890ff, #3a7bd5);
     border-color: transparent;
-    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.3);
+    box-shadow: 0 3px 10px rgba(24, 144, 255, 0.3);
+    transform: translateY(-1px);
 }
 
 /* ===== 推荐面板 ===== */
@@ -176,6 +465,37 @@ defineEmits(['re-recommend', 'go-to-requirement-analysis', 'add-subsystem', 'con
     border-radius: 0 2px 2px 0;
 }
 
+/* ===== 通用表格/树样式 ===== */
+:deep(.el-table) {
+    --el-table-border-color: #f2f5fc;
+    --el-table-header-bg-color: transparent;
+}
+
+:deep(.el-table th) {
+    background: linear-gradient(90deg, #f2f6ff 0%, #f7faff 100%) !important;
+    color: #4a5a80 !important;
+    font-weight: 700 !important;
+    height: 46px;
+    border-bottom: 1px solid #e4ecfb !important;
+}
+
+:deep(.el-table__row td) {
+    padding: 12px 0 !important;
+}
+
+:deep(.el-table__expand-icon) {
+    color: #3a7bd5 !important;
+    font-size: 14px;
+}
+
+:deep(.el-table__placeholder) {
+    width: 20px;
+}
+
+:deep(.el-table__indent) {
+    padding-left: 16px !important;
+}
+
 .panel-actions {
     padding: 14px 20px;
     border-bottom: 1px solid #f2f5fc;
@@ -186,11 +506,33 @@ defineEmits(['re-recommend', 'go-to-requirement-analysis', 'add-subsystem', 'con
 }
 
 :deep(.el-button--primary) {
-    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%);
-    border: none;
-    border-radius: 8px;
-    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.25);
-    font-weight: 500;
+    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%) !important;
+    border: none !important;
+    border-radius: 6px !important;
+    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.25) !important;
+    font-weight: 500 !important;
+    transition: all 0.2s ease;
+}
+
+:deep(.el-button--primary:hover) {
+    box-shadow: 0 5px 15px rgba(58, 123, 213, 0.35) !important;
+    transform: translateY(-1px);
+}
+
+.submit-btn {
+    padding: 10px 48px !important;
+    height: 42px !important;
+    font-size: 15px !important;
+    background: linear-gradient(90deg, #1890ff 0%, #3a7bd5 100%) !important;
+    border: none !important;
+    border-radius: 8px !important;
+    box-shadow: 0 4px 12px rgba(24, 144, 255, 0.3) !important;
+    transition: all 0.3s ease !important;
+}
+
+.submit-btn:hover {
+    box-shadow: 0 6px 18px rgba(24, 144, 255, 0.45) !important;
+    transform: translateY(-1px);
 }
 
 .header-analysis-btn {
@@ -268,6 +610,24 @@ defineEmits(['re-recommend', 'go-to-requirement-analysis', 'add-subsystem', 'con
 .status-not-added {
     color: #909399;
     font-size: 12px;
+}
+
+.adjust-btn {
+    font-size: 12px !important;
+    padding: 3px 12px !important;
+    height: 26px !important;
+    background: #f0f7ff !important;
+    color: #1890ff !important;
+    border: 1px solid #d1e2ff !important;
+    border-radius: 6px !important;
+    transition: all 0.2s;
+}
+
+.adjust-btn:hover {
+    background: #1890ff !important;
+    color: #ffffff !important;
+    border-color: #1890ff !important;
+    box-shadow: 0 2px 8px rgba(24, 144, 255, 0.2);
 }
 
 .analysis-btn {

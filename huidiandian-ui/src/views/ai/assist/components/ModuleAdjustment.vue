@@ -38,7 +38,7 @@
                     <div class="op-wrapper">
                         <span v-if="module.added" class="added-text">已添加</span>
                         <template v-else>
-                            <el-button v-if="!module.id" link type="danger" @click="handleDelete(index)">删除</el-button>
+                            <el-button v-if="!module.id" size="small" type="danger" @click="handleDelete(index)">删除</el-button>
                         </template>
                     </div>
                 </div>
@@ -223,23 +223,26 @@ function handleConfirmSubmit() {
 
 .re-recommend-link {
     margin-left: auto;
-    color: #3a7bd5;
+    color: #1890ff;
     font-size: 13px;
     cursor: pointer;
     text-decoration: none;
     white-space: nowrap;
-    padding: 4px 12px;
+    padding: 5px 14px;
     border-radius: 6px;
-    border: 1px solid #c5d7f7;
-    transition: all 0.18s ease;
-    background: #f0f5ff;
+    border: 1px solid #d1e2ff;
+    transition: all 0.25s ease;
+    background: #f0f7ff;
+    display: inline-flex;
+    align-items: center;
 }
 
 .re-recommend-link:hover {
     color: #fff;
-    background: linear-gradient(90deg, #3a7bd5, #5b9ef7);
+    background: linear-gradient(90deg, #1890ff, #3a7bd5);
     border-color: transparent;
-    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.3);
+    box-shadow: 0 3px 10px rgba(24, 144, 255, 0.3);
+    transform: translateY(-1px);
 }
 
 /* ===== 推荐面板 (统一风格) ===== */
@@ -284,11 +287,17 @@ function handleConfirmSubmit() {
 }
 
 :deep(.el-button--primary) {
-    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%);
-    border: none;
-    border-radius: 8px;
-    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.25);
-    font-weight: 500;
+    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%) !important;
+    border: none !important;
+    border-radius: 6px !important;
+    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.25) !important;
+    font-weight: 500 !important;
+    transition: all 0.2s ease;
+}
+
+:deep(.el-button--primary:hover) {
+    box-shadow: 0 5px 15px rgba(58, 123, 213, 0.35) !important;
+    transform: translateY(-1px);
 }
 
 .module-list {
@@ -351,8 +360,18 @@ function handleConfirmSubmit() {
 }
 
 .submit-btn {
-    padding: 12px 60px !important;
-    height: auto !important;
-    font-size: 16px !important;
+    padding: 10px 48px !important;
+    height: 42px !important;
+    font-size: 15px !important;
+    background: linear-gradient(90deg, #1890ff 0%, #3a7bd5 100%) !important;
+    border: none !important;
+    border-radius: 8px !important;
+    box-shadow: 0 4px 12px rgba(24, 144, 255, 0.3) !important;
+    transition: all 0.3s ease !important;
+}
+
+.submit-btn:hover {
+    box-shadow: 0 6px 18px rgba(24, 144, 255, 0.45) !important;
+    transform: translateY(-1px);
 }
 </style>

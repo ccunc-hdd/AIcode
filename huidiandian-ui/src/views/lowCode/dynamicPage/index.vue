@@ -7,16 +7,20 @@
             <el-form-item label="页面名称" prop="pageName">
                 <el-input v-model="queryParams.pageName" placeholder="请输入页面名称" clearable @keyup.enter="handleQuery" />
             </el-form-item>
-            <el-form-item label="终端类型" prop="terminalType">
-                <el-select v-model="queryParams.terminalType" placeholder="请选择终端" clearable style="width: 150px">
+            <el-form-item label="页面分类" prop="pageCategory">
+                <el-tree-select v-model="queryParams.pageCategory" :data="categoryOptions"
+                    :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择分类" check-strictly
+                    clearable style="width: 150px" />
+            </el-form-item>
+            <el-form-item label="功能类型" prop="pageFunctionType">
+                <el-tree-select v-model="queryParams.pageFunctionType" :data="pageFuncOptions"
+                    :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择功能" check-strictly
+                    clearable style="width: 150px" />
+            </el-form-item>
+            <el-form-item label="终端" prop="terminalType">
+                <el-select v-model="queryParams.terminalType" placeholder="终端" clearable style="width: 120px">
                     <el-option label="电脑端" value="pc" />
                     <el-option label="移动端" value="mobile" />
-                </el-select>
-            </el-form-item>
-            <el-form-item label="页面分类" prop="pageCategory">
-                <el-select v-model="queryParams.pageCategory" placeholder="请选择分类" clearable style="width: 150px">
-                    <el-option v-for="item in categoryOptions" :key="item.nodeValue" :label="item.name"
-                        :value="item.id" />
                 </el-select>
             </el-form-item>
             <el-form-item>
@@ -44,6 +48,7 @@
                 </template>
             </el-table-column>
             <el-table-column label="分类" align="center" prop="categoryName" />
+            <el-table-column label="功能类型" align="center" prop="pageFunctionTypeName" />
             <el-table-column label="页面状态" align="center" prop="status">
                 <template #default="scope">
                     <el-tag :type="scope.row.status === '0' ? 'success' : 'danger'">
@@ -58,11 +63,18 @@
             </el-table-column>
             <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
                 <template #default="scope">
-                    <el-button link type="primary" icon="View" @click="handlePreview(scope.row)">预览</el-button>
                     <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">源码编辑</el-button>
-                    <el-button link type="success" icon="Position" @click="handlePublish(scope.row)">编译发布</el-button>
-                    <el-button link type="info" icon="Document"
-                        @click="handleVersionHistory(scope.row)">历史版本</el-button>
+                    <el-button link type="primary" icon="View" @click="handlePreview(scope.row)">预览</el-button>
+                    <el-dropdown style="margin: 0 10px; vertical-align: middle;">
+                        <el-button link type="primary" icon="DArrowRight">更多</el-button>
+                        <template #dropdown>
+                            <el-dropdown-menu>
+                                <el-dropdown-item icon="Position" @click="handlePublish(scope.row)">编译发布</el-dropdown-item>
+                                <el-dropdown-item icon="Document" @click="handleVersionHistory(scope.row)">历史版本</el-dropdown-item>
+                                <el-dropdown-item icon="Delete" @click="handleDelete(scope.row)" style="color: #f56c6c;">删除页面</el-dropdown-item>
+                            </el-dropdown-menu>
+                        </template>
+                    </el-dropdown>
                 </template>
             </el-table-column>
         </el-table>
@@ -85,18 +97,24 @@
                         </el-form-item>
                     </el-col>
                     <el-col :span="12">
-                        <el-form-item label="终端类型" prop="terminalType">
-                            <el-radio-group v-model="form.terminalType">
-                                <el-radio label="pc">电脑端</el-radio>
-                                <el-radio label="mobile">移动端</el-radio>
-                            </el-radio-group>
+                        <el-form-item label="页面分类" prop="pageCategory">
+                            <el-tree-select v-model="form.pageCategory" :data="categoryOptions"
+                                :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择分类"
+                                check-strictly clearable style="width: 100%" />
                         </el-form-item>
                     </el-col>
                     <el-col :span="12">
-                        <el-form-item label="页面分类" prop="pageCategory">
-                            <el-select v-model="form.pageCategory" placeholder="请选择分类" clearable style="width: 100%">
-                                <el-option v-for="item in categoryOptions" :key="item.nodeValue" :label="item.name"
-                                    :value="item.id" />
+                        <el-form-item label="功能类型" prop="pageFunctionType">
+                            <el-tree-select v-model="form.pageFunctionType" :data="pageFuncOptions"
+                                :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择功能类型"
+                                check-strictly clearable style="width: 100%" />
+                        </el-form-item>
+                    </el-col>
+                    <el-col :span="12">
+                        <el-form-item label="终端类型" prop="terminalType">
+                            <el-select v-model="form.terminalType" placeholder="请选择终端" style="width: 100%">
+                                <el-option label="电脑端" value="pc" />
+                                <el-option label="移动端" value="mobile" />
                             </el-select>
                         </el-form-item>
                     </el-col>
@@ -133,7 +151,7 @@
                     <el-input v-model="publishForm.versionNum" placeholder="如: v1.0.0" />
                 </el-form-item>
                 <el-form-item label="绑定路由路径" prop="routePath">
-                    <el-input v-model="publishForm.routePath" placeholder="如: /dynamic/demo" />
+                    <el-input v-model="publishForm.routePath" placeholder="系统自动生成" disabled />
                 </el-form-item>
             </el-form>
             <template #footer>
@@ -168,12 +186,13 @@
 </template>
 
 <script setup name="DynamicPage">
-import { ref, reactive, toRefs, getCurrentInstance, onMounted } from 'vue';
+import { ref, reactive, toRefs, getCurrentInstance, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { listPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion } from "@/api/lowCode/dynamicPage";
+import { listPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
 import { listModelTable } from "@/api/lowCode/model";
 import { listCategoryTree } from "@/api/system/categoryTree";
 import MonacoEditor from "@/components/lowCode/MonacoEditor.vue";
+import request from '@/utils/request';
 import { parseTime } from '@/utils/huidiandian';
 
 const { proxy } = getCurrentInstance();
@@ -193,6 +212,7 @@ const title = ref("");
 const versionList = ref([]);
 const versionTotal = ref(0);
 const categoryOptions = ref([]);
+const pageFuncOptions = ref([]);
 const currentPageCode = ref("");
 
 const data = reactive({
@@ -205,7 +225,8 @@ const data = reactive({
         pageName: undefined,
         modelId: undefined,
         terminalType: undefined,
-        pageCategory: undefined
+        pageCategory: undefined,
+        pageFunctionType: undefined
     },
     versionQueryParams: {
         pageNum: 1,
@@ -233,8 +254,23 @@ function getModelList() {
 
 /** 查询分类树列表 */
 function getCategoryList() {
-    listCategoryTree({ categoryType: 'lc_page_category' }).then(response => {
-        categoryOptions.value = response.data || [];
+    request({
+        url: '/system/categoryTree/tree',
+        method: 'get',
+        params: { categoryType: 'module_type' }
+    }).then(res => {
+        categoryOptions.value = res.data;
+    });
+}
+
+/** 查询功能类型树列表 */
+function getPageFuncList() {
+    request({
+        url: '/system/categoryTree/tree',
+        method: 'get',
+        params: { categoryType: 'page_func_type' }
+    }).then(res => {
+        pageFuncOptions.value = res.data;
     });
 }
 
@@ -269,7 +305,8 @@ function reset() {
         status: "0",
         modelId: queryParams.value.modelId || (route.query.modelId ? String(route.query.modelId) : undefined),
         terminalType: "pc",
-        pageCategory: undefined
+        pageCategory: undefined,
+        pageFunctionType: undefined
     };
     proxy.resetForm("pageRef");
 }
@@ -299,7 +336,15 @@ onMounted(() => {
     }
     getModelList();
     getCategoryList();
+    getPageFuncList();
     getList();
+});
+
+/** 监听路由参数变化，处理从模型管理跳转或其他场景下的 modelId 变化 */
+watch(() => route.query.modelId, (newVal) => {
+    const rawMid = Array.isArray(newVal) ? newVal[0] : newVal;
+    queryParams.value.modelId = rawMid ? String(rawMid) : undefined;
+    handleQuery();
 });
 
 function handleUpdate(row) {
@@ -324,10 +369,19 @@ function submitForm() {
 
 /** 发布操作 */
 function handlePublish(row) {
+    if (row.terminalType !== 'pc') {
+        proxy.$modal.msgWarning("目前编译发布功能仅支持电脑端页面");
+        return;
+    }
+    const moduleName = row.modelTableName || 'default';
+    const pageName = row.pageName || row.pageCode;
+    // 格式为 /dynamic/模块表名/页面名称 (移除了终端类别)
+    const routePath = `/dynamic/${moduleName}/${pageName}`;
+
     publishForm.value = {
         pageCode: row.pageCode,
         versionNum: "", // fetch next
-        routePath: "/dynamic/" + row.pageCode
+        routePath: routePath
     };
     publishOpen.value = true;
     getNextVersion(row.pageCode).then(response => {
@@ -390,6 +444,7 @@ function handlePreview(row) {
     window.open(window.location.origin + routePath, "_blank");
 }
 
+/** 编译发布 */
 function submitPublish() {
     proxy.$refs["publishRef"].validate(valid => {
         if (valid) {
@@ -402,6 +457,18 @@ function submitPublish() {
             });
         }
     });
+}
+
+/** 删除操作 */
+function handleDelete(row) {
+    const pageId = row.id;
+    const terminalText = row.terminalType === 'pc' ? '电脑端' : '移动端';
+    proxy.$modal.confirm(`确认要删除编码为 "${row.pageCode}" 的 ${terminalText} 页面吗？`).then(function () {
+        return delPageSource(pageId);
+    }).then(() => {
+        getList();
+        proxy.$modal.msgSuccess("删除成功");
+    }).catch(() => { });
 }
 
 // 移除 redundant getList()，已在 onMounted 中调用

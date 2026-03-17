@@ -18,19 +18,26 @@
         <result property="terminalType" column="terminal_type"/>
         <result property="pageCategory" column="page_category"/>
         <result property="pageDescription" column="page_description"/>
+        <result property="pageFunctionType" column="page_function_type"/>
+        <result property="pageFunctionTypeName" column="page_function_type_name"/>
         <result property="categoryName" column="category_name"/>
+        <result property="modelTableName" column="model_table_name"/>
     </resultMap>
 
     <sql id="selectSysLcPageSourceVo">
-        select id, page_code, page_name, page_description, vue_source, status, create_by, create_time, update_by, update_time, remark, model_id, terminal_type, page_category
+        select id, page_code, page_name, page_description, vue_source, status, create_by, create_time, update_by, update_time, remark, model_id, terminal_type, page_category, page_function_type
         from sys_lc_page_source
     </sql>
 
     <select id="selectList" parameterType="SysLcPageSource" resultMap="SysLcPageSourceResult">
-        select t.id, t.page_code, t.page_name, t.page_description, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category,
-               c.node_name as category_name
+        select t.id, t.page_code, t.page_name, t.page_description, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type,
+               c.node_name as category_name,
+               c2.node_name as page_function_type_name,
+               m.table_name as model_table_name
         from sys_lc_page_source t
         left join sys_category_tree c on t.page_category = c.id
+        left join sys_category_tree c2 on t.page_function_type = c2.id
+        left join sys_lc_model_table m on t.model_id = m.id
         <where>
             <if test="pageCode != null and pageCode != ''"> and t.page_code = #{pageCode}</if>
             <if test="pageName != null and pageName != ''"> and t.page_name like concat('%', #{pageName}, '%')</if>
@@ -38,6 +45,8 @@
             <if test="modelId != null"> and t.model_id = #{modelId}</if>
             <if test="terminalType != null and terminalType != ''"> and t.terminal_type = #{terminalType}</if>
             <if test="pageCategory != null and pageCategory != ''"> and t.page_category = #{pageCategory}</if>
+            <if test="pageFunctionType != null"> and t.page_function_type = #{pageFunctionType}</if>
+            <if test="params.modelIdIsNull != null"> and t.model_id is null</if>
         </where>
     </select>
 
@@ -49,6 +58,11 @@
     <select id="selectByPageCode" parameterType="String" resultMap="SysLcPageSourceResult">
         <include refid="selectSysLcPageSourceVo"/>
         where page_code = #{pageCode}
+    </select>
+
+    <select id="selectByPageCodeAndTerminal" resultMap="SysLcPageSourceResult">
+        <include refid="selectSysLcPageSourceVo"/>
+        where page_code = #{pageCode} and terminal_type = #{terminalType}
     </select>
 
     <insert id="insert" parameterType="SysLcPageSource" useGeneratedKeys="true" keyProperty="id">
@@ -67,6 +81,7 @@
             <if test="terminalType != null and terminalType != ''">terminal_type,</if>
             <if test="pageCategory != null and pageCategory != ''">page_category,</if>
             <if test="pageDescription != null and pageDescription != ''">page_description,</if>
+            <if test="pageFunctionType != null">page_function_type,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="pageCode != null and pageCode != ''">#{pageCode},</if>
@@ -82,6 +97,7 @@
             <if test="terminalType != null and terminalType != ''">#{terminalType},</if>
             <if test="pageCategory != null and pageCategory != ''">#{pageCategory},</if>
             <if test="pageDescription != null and pageDescription != ''">#{pageDescription},</if>
+            <if test="pageFunctionType != null">#{pageFunctionType},</if>
         </trim>
     </insert>
 
@@ -99,12 +115,17 @@
             <if test="terminalType != null and terminalType != ''">terminal_type = #{terminalType},</if>
             <if test="pageCategory != null and pageCategory != ''">page_category = #{pageCategory},</if>
             <if test="pageDescription != null and pageDescription != ''">page_description = #{pageDescription},</if>
+            <if test="pageFunctionType != null">page_function_type = #{pageFunctionType},</if>
         </trim>
         where id = #{id}
     </update>
 
     <delete id="deleteById" parameterType="Long">
         delete from sys_lc_page_source where id = #{id}
+    </delete>
+
+    <delete id="deleteByPageCode" parameterType="String">
+        delete from sys_lc_page_source where page_code = #{pageCode}
     </delete>
 
 </mapper>

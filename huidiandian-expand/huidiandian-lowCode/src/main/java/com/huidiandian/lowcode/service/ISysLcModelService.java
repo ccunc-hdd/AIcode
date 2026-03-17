@@ -94,6 +94,13 @@ public interface ISysLcModelService {
     void initModelCategoryTree(SysLcModelTable modelTable, SysLcModelColumn modelColumn);
 
     /**
+     * 批量保存模型列（新增或修改）
+     * 
+     * @param columns 模型列列表
+     */
+    void batchSaveModelColumn(List<SysLcModelColumn> columns);
+
+    /**
      * 生成模型默认页面（列表、新增、编辑、详情）
      * 
      * @param modelId 模型ID

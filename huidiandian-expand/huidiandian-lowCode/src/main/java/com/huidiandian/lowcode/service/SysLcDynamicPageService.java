@@ -14,7 +14,7 @@ public interface SysLcDynamicPageService {
     /**
      * 保存页面源码
      */
-    void saveSource(SysLcPageSource source);
+    int saveSource(SysLcPageSource source);
 
     /**
      * 查询源码记录内容
@@ -60,6 +60,11 @@ public interface SysLcDynamicPageService {
     List<SysLcPageVersion> selectVersionList(String pageCode);
 
     /**
+     * 根据编码和终端类型查询
+     */
+    SysLcPageSource selectByPageCodeAndTerminal(String pageCode, String terminalType);
+
+    /**
      * 获取建议的下一个版本号
      * 
      * @param pageCode 页面编码
@@ -74,5 +79,15 @@ public interface SysLcDynamicPageService {
      * @return 注册信息包含真实应加载的模块地址
      */
     SysLcPageRegistry getPageRegistry(String routePath);
+
+    /**
+     * 根据主键删除源码
+     */
+    int removeSourceById(Long id);
+
+    /**
+     * 根据编码删除源码（级联删除所有终端）
+     */
+    int removeSourceByPageCode(String pageCode);
 
 }

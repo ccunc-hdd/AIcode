@@ -9,6 +9,14 @@ export function listPageSource(query) {
     })
 }
 
+// 获取页面源码详情
+export function getPageSource(id) {
+    return request({
+        url: '/api/lowcode/page/source/' + id,
+        method: 'get'
+    })
+}
+
 // 保存页面源码
 export function savePageSource(data) {
     return request({
@@ -60,5 +68,21 @@ export function getNextVersion(pageCode) {
         url: '/api/lowcode/page/next-version',
         method: 'get',
         params: { pageCode }
+    })
+}
+
+// 删除页面源码
+export function delPageSource(id) {
+    return request({
+        url: '/api/lowcode/page/source/remove/' + id,
+        method: 'delete'
+    })
+}
+
+// 根据编码删除页面源码 (同步删除多端数据)
+export function delPageSourceByCode(pageCode) {
+    return request({
+        url: '/api/lowcode/page/source/removeByCode/' + pageCode,
+        method: 'delete'
     })
 }

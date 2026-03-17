@@ -1,13 +1,11 @@
 <template>
     <div class="recommend-container">
-        <div class="content-search-bar">
+        <div class="content-search-bar" v-if="!isAdjusting">
             <span class="system-name-label">系统名称：{{ moduleKeyword || '智能低代码平台' }}</span>
+            <a class="re-recommend-link" @click="handleReRecommend">请重新推荐模块</a>
         </div>
         <div class="recommend-panel">
             <template v-if="!isAdjusting">
-                <div class="panel-title">
-                    <span>相关模块名称推荐</span>
-                </div>
 
                 <el-table :data="subsystemList" v-loading="moduleLoading"
                     :row-key="row => row.id ? (row.nodeType + '_' + row.id) : ('new_' + row.tempId)" default-expand-all
@@ -38,8 +36,8 @@
                         <template #default="scope">
                             <el-button v-if="scope.row.nodeType === '1'" type="primary" size="small" class="adjust-btn"
                                 @click="handleEnterAdjustment(scope.row)">智能调整模块</el-button>
-                            <el-button link type="primary" class="edit-link-btn"
-                                @click="$emit(scope.row.nodeType === '1' ? 'edit-subsystem' : 'edit-module', scope.row)">修改</el-button>
+                            <el-button size="small" type="primary" class="edit-link-btn"
+                                @click="scope.row.nodeType === '1' ? handleEditSubsystem(scope.row) : handleEditModule(scope.row)">修改</el-button>
                         </template>
                     </el-table-column>
                 </el-table>
@@ -52,8 +50,13 @@
 </template>
 
 <script setup>
-import { ref } from 'vue';
+import { ref, getCurrentInstance } from 'vue';
+import { useRouter } from 'vue-router';
 import ModuleAdjustment from './ModuleAdjustment.vue';
+
+const { proxy } = getCurrentInstance();
+const router = useRouter();
+const openAiDialog = inject('openAiDialog');
 
 const props = defineProps({
     moduleKeyword: String,
@@ -61,7 +64,7 @@ const props = defineProps({
     moduleLoading: Boolean
 });
 
-const emit = defineEmits(['re-recommend-module', 'add-module', 'confirm-submit-module', 'module-analysis', 'batch-execute', 'adjust-module', 'edit-module', 'edit-subsystem']);
+const emit = defineEmits(['adjust-module']);
 
 const isAdjusting = ref(false);
 const currentSubsystem = ref(null);
@@ -76,8 +79,27 @@ function handleAdjustmentConfirm() {
     isAdjusting.value = false;
 }
 
-function handleReRecommend(name) {
-    emit('re-recommend-module', { subsystem: currentSubsystem.value, name });
+function handleReRecommend() {
+    if (!openAiDialog) {
+        proxy.$modal.msgWarning("AI 对话框加载失败");
+        return;
+    }
+    const name = currentSubsystem.value?.name || props.moduleKeyword;
+    openAiDialog('重新推荐模块', { name }, (resultText) => {
+        proxy.$modal.msgSuccess(`已根据 AI 结果更新模块推荐`);
+    });
+}
+
+function handleEditModule(row) {
+    const path = row.id ? `/lowCode/model/edit/${row.id}` : '/lowCode/model/edit';
+    const query = row.id ? {} : { moduleName: row.name, tableComment: row.name };
+    router.push({ path, query });
+}
+
+function handleEditSubsystem(row) {
+    const path = row.id ? `/system/categoryTree/edit/${row.id}` : '/system/categoryTree/edit';
+    const query = row.id ? {} : { nodeName: row.name, categoryType: 'module_type' };
+    router.push({ path, query });
 }
 </script>
 
@@ -86,19 +108,49 @@ function handleReRecommend(name) {
 .content-search-bar {
     display: flex;
     align-items: center;
-    background: #e1f3ff;
-    padding: 10px 16px;
-    border-radius: 4px;
+    background: #fff;
+    padding: 12px 20px;
+    border-radius: 10px;
     margin-bottom: 16px;
-    border: none;
-    box-shadow: none;
+    border: 1px solid #e4ecfb;
+    box-shadow: 0 2px 10px rgba(58, 123, 213, 0.07);
+    transition: box-shadow 0.2s;
+}
+
+.content-search-bar:hover {
+    box-shadow: 0 4px 16px rgba(58, 123, 213, 0.12);
 }
 
 .system-name-label {
     font-size: 14px;
     font-weight: 700;
-    color: #000;
+    color: #2c3e6b;
 }
+
+.re-recommend-link {
+    margin-left: auto;
+    color: #1890ff;
+    font-size: 13px;
+    cursor: pointer;
+    text-decoration: none;
+    white-space: nowrap;
+    padding: 5px 14px;
+    border-radius: 6px;
+    border: 1px solid #d1e2ff;
+    transition: all 0.25s ease;
+    background: #f0f7ff;
+    display: inline-flex;
+    align-items: center;
+}
+
+.re-recommend-link:hover {
+    color: #fff;
+    background: linear-gradient(90deg, #1890ff, #3a7bd5);
+    border-color: transparent;
+    box-shadow: 0 3px 10px rgba(24, 144, 255, 0.3);
+    transform: translateY(-1px);
+}
+
 
 .batch-exec-btn {
     margin-left: auto;
@@ -163,24 +215,27 @@ function handleReRecommend(name) {
 }
 
 :deep(.el-button--primary) {
-    font-weight: 500;
+    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%) !important;
+    border: none !important;
+    border-radius: 6px !important;
+    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.25) !important;
+    font-weight: 500 !important;
+    transition: all 0.2s ease;
 }
 
-
+:deep(.el-button--primary:hover) {
+    box-shadow: 0 5px 15px rgba(58, 123, 213, 0.35) !important;
+    transform: translateY(-1px);
+}
 
 .adjust-btn {
     font-size: 12px !important;
-    padding: 3px 10px !important;
-    height: 24px !important;
-    background: #e1f3ff !important;
-    color: #1a88e9 !important;
-    border: 1px solid #b3d8ff !important;
-    border-radius: 4px !important;
-}
-
-.adjust-btn:hover {
-    background: #1a88e9 !important;
+    padding: 3px 12px !important;
+    height: 26px !important;
+    background: #1890ff !important;
     color: #ffffff !important;
+    border-color: #1890ff !important;
+    box-shadow: 0 2px 8px rgba(24, 144, 255, 0.2);
 }
 
 .edit-link-btn {
@@ -197,7 +252,8 @@ function handleReRecommend(name) {
 .subsystem-row {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 8px;
+    white-space: nowrap;
 }
 
 .row-name {
@@ -228,15 +284,34 @@ function handleReRecommend(name) {
     border: none !important;
 }
 
-:deep(.ai-tree-table .table-header th) {
+/* ===== 通用表格/树样式 ===== */
+:deep(.el-table) {
+    --el-table-border-color: #f2f5fc;
+    --el-table-header-bg-color: transparent;
+}
+
+:deep(.el-table th) {
     background: linear-gradient(90deg, #f2f6ff 0%, #f7faff 100%) !important;
     color: #4a5a80 !important;
     font-weight: 700 !important;
-    height: 44px;
+    height: 46px;
+    border-bottom: 1px solid #e4ecfb !important;
 }
 
-:deep(.ai-tree-table .el-table__row td) {
-    border-bottom: 1px solid #f2f5fc !important;
+:deep(.el-table__row td) {
     padding: 12px 0 !important;
+}
+
+:deep(.el-table__expand-icon) {
+    color: #3a7bd5 !important;
+    font-size: 14px;
+}
+
+:deep(.el-table__placeholder) {
+    width: 20px;
+}
+
+:deep(.el-table__indent) {
+    padding-left: 16px !important;
 }
 </style>

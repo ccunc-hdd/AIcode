@@ -14,6 +14,7 @@ import com.huidiandian.system.service.ISysConfigService;
 import com.huidiandian.system.service.ISysRoleService;
 import com.huidiandian.common.core.domain.entity.SysRole;
 import com.huidiandian.common.core.domain.entity.SysMenu;
+import com.huidiandian.system.mapper.SysMenuMapper;
 import com.huidiandian.system.service.ISysMenuService;
 import com.huidiandian.ai.domain.AuxiliaryRule;
 import com.huidiandian.ai.service.IAuxiliaryRuleService;
@@ -72,6 +73,9 @@ public class PromptVarsUtil {
 
     @Autowired
     private ISysMenuService menuService;
+    
+    @Autowired
+    private SysMenuMapper menuMapper;
 
     @Autowired
     private IAuxiliaryRuleService auxiliaryRuleService;
@@ -120,6 +124,12 @@ public class PromptVarsUtil {
             content = replaceRecommendRelate(content);
 
             // nodeId 相关
+            if ((nodeId == null || nodeId.isEmpty()) && (moduleId != null && !moduleId.isEmpty())) {
+                SysLcModelTable table = modelService.getModelTableById(Long.valueOf(moduleId));
+                if (table != null && table.getCategoryId() != null) {
+                    nodeId = table.getCategoryId().toString();
+                }
+            }
             if (nodeId != null && !nodeId.isEmpty()) {
                 Long nid = Long.valueOf(nodeId);
                 content = replaceTargetNode(content, nid);
@@ -237,8 +247,8 @@ public class PromptVarsUtil {
         for (SysCategoryTree node : nodes) {
             sb.append(node.getNodeName()).append("：");
             List<SysLcModelTable> tables = queryModulesByNodeId(node.getId());
-            sb.append(tables.stream().map(SysLcModelTable::getTableComment).collect(Collectors.joining("、")));
-            sb.append("；");
+            sb.append(tables.stream().map(SysLcModelTable::getModuleName).collect(Collectors.joining("、")));
+            sb.append("；\n");
         }
         return replaceVal(content, "{child_nodes_modules}", sb.toString());
     }
@@ -250,9 +260,9 @@ public class PromptVarsUtil {
         for (SysCategoryTree node : nodes) {
             sb.append(node.getNodeName()).append("：");
             List<SysLcModelTable> tables = queryModulesByNodeId(node.getId());
-            sb.append(tables.stream().map(t -> t.getTableComment() + "(" + t.getTableName() + ")")
+            sb.append(tables.stream().map(t -> t.getModuleName() + "(" + t.getTableName() + ")")
                     .collect(Collectors.joining("、")));
-            sb.append("；");
+            sb.append("；\n");
         }
         return replaceVal(content, "{child_nodes_modules_tableNames}", sb.toString());
     }
@@ -294,7 +304,9 @@ public class PromptVarsUtil {
         menu.setDisplayRange("0");
         // 0-正常
         menu.setStatus("0");
-        List<SysMenu> menuList = menuService.selectMenuList(menu, null);
+        List<SysMenu> menuList = menuMapper.selectMenuList(menu).stream()
+                .filter(m -> !"F".equals(m.getMenuType()))
+                .collect(Collectors.toList());
         List<SysMenu> menuTree = menuService.buildMenuTree(menuList);
         StringBuilder sb = new StringBuilder();
         buildMenuTreeText(menuTree, sb, "");
@@ -358,7 +370,7 @@ public class PromptVarsUtil {
     /** {target_node_modules} 当前子系统节点下所有模块名称 */
     public String replaceTargetNodeModules(String content, Long nodeId) {
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
-        String value = tables.stream().map(SysLcModelTable::getTableComment).collect(Collectors.joining("、"));
+        String value = tables.stream().map(SysLcModelTable::getModuleName).collect(Collectors.joining("、"));
         return replaceVal(content, "{target_node_modules}", value);
     }
 
@@ -366,7 +378,7 @@ public class PromptVarsUtil {
     public String replaceTargetNodeModulesTableNames(String content, Long nodeId) {
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         String value = tables.stream()
-                .map(t -> t.getTableComment() + "(" + t.getTableName() + ")")
+                .map(t -> t.getModuleName() + "(" + t.getTableName() + ")")
                 .collect(Collectors.joining("、"));
         return replaceVal(content, "{target_node_modules_tableNames}", value);
     }
@@ -394,7 +406,7 @@ public class PromptVarsUtil {
                     .map(SysLcModelColumn::getColumnComment)
                     .collect(Collectors.joining("、"));
             if (!selectCols.isEmpty()) {
-                sb.append(table.getTableComment()).append("的选择类字段：").append(selectCols).append("；");
+                sb.append(table.getModuleName()).append("的选择类字段：").append(selectCols).append("；");
             }
         }
         return replaceVal(content, "{target_node_modules_selectlevel}", sb.toString());
@@ -411,7 +423,7 @@ public class PromptVarsUtil {
                     .map(SysLcModelColumn::getColumnComment)
                     .collect(Collectors.joining("、"));
             if (!relateCols.isEmpty()) {
-                sb.append(table.getTableComment()).append("的相关字段：").append(relateCols).append("；");
+                sb.append(table.getModuleName()).append("的相关字段：").append(relateCols).append("；");
             }
         }
         return replaceVal(content, "{target_node_modules_relate}", sb.toString());
@@ -426,9 +438,9 @@ public class PromptVarsUtil {
             query.setModelId(table.getId());
             List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
             if (pages != null && !pages.isEmpty()) {
-                sb.append(table.getTableComment()).append("的页面：");
+                sb.append(table.getModuleName()).append("的页面：");
                 sb.append(pages.stream().map(SysLcPageSource::getPageName).collect(Collectors.joining("、")));
-                sb.append("；");
+                sb.append("；\n");
             }
         }
         return replaceVal(content, "{target_node_modules_templates}", sb.toString());
@@ -452,7 +464,7 @@ public class PromptVarsUtil {
                     .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
                     .collect(Collectors.joining("、"));
             if (!relateCols.isEmpty()) {
-                sb.append(table.getTableComment()).append("(").append(table.getTableName()).append(")的相关字段：")
+                sb.append(table.getModuleName()).append("(").append(table.getTableName()).append(")的相关字段：")
                         .append(relateCols).append("；");
             }
         }
@@ -464,7 +476,7 @@ public class PromptVarsUtil {
     /** {target_module} 当前模块名称 */
     public String replaceTargetModule(String content, Long moduleId) {
         SysLcModelTable table = modelService.getModelTableById(moduleId);
-        return replaceVal(content, "{target_module}", table != null ? table.getTableComment() : "");
+        return replaceVal(content, "{target_module}", table != null ? table.getModuleName() : "");
     }
 
     /** {target_module_tableName} 当前模块表名 */
@@ -624,7 +636,9 @@ public class PromptVarsUtil {
         if (parentId != null) {
             query.setParentId(parentId);
         }
-        return categoryTreeService.selectSysCategoryTreeList(query);
+        return categoryTreeService.selectSysCategoryTreeList(query).stream()
+                .filter(node -> !"module_type_root".equals(node.getNodeValue()))
+                .collect(Collectors.toList());
     }
 
     /** 构建所有模块字段文本 */
@@ -639,7 +653,7 @@ public class PromptVarsUtil {
                     .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
                     .collect(Collectors.joining("、"));
             if (!cols.isEmpty()) {
-                sb.append(table.getTableComment()).append("：").append(cols).append("；");
+                sb.append(table.getModuleName()).append("：").append(cols).append("；");
             }
         }
         return sb.toString();
@@ -657,7 +671,7 @@ public class PromptVarsUtil {
                     .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
                     .collect(Collectors.joining("、"));
             if (!relateCols.isEmpty()) {
-                sb.append(table.getTableComment()).append("的相关字段：").append(relateCols).append("；");
+                sb.append(table.getModuleName()).append("的相关字段：").append(relateCols).append("；");
             }
         }
         return sb.toString();
@@ -675,7 +689,7 @@ public class PromptVarsUtil {
                             : c.getColumnComment())
                     .collect(Collectors.joining("、"));
             if (!cols.isEmpty()) {
-                sb.append(table.getTableComment()).append("的字段：").append(cols).append("；");
+                sb.append(table.getModuleName()).append("的字段：").append(cols).append("；");
             }
         }
         return sb.toString();

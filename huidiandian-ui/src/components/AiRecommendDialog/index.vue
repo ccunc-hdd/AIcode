@@ -1,5 +1,6 @@
 <template>
   <el-dialog :title="title" :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)" width="600px" append-to-body @open="handleOpen">
+    <el-alert v-if="alertConfig" :title="alertConfig.title" :type="alertConfig.type || 'info'" :description="alertConfig.description" :closable="false" show-icon style="margin-bottom: 15px" />
     <el-form label-position="top">
       <el-form-item>
         <template #label>
@@ -10,13 +11,13 @@
         </template>
         <el-input v-model="dialogState.question" type="textarea" :rows="8" placeholder="正在加载提问内容..." readonly />
       </el-form-item>
-      <el-form-item label="返回结果">
+      <el-form-item v-if="showResult" label="返回结果">
         <el-input v-model="dialogState.result" type="textarea" :rows="8" placeholder="等待推荐结果..." />
       </el-form-item>
     </el-form>
     <template #footer>
       <div class="dialog-footer">
-        <el-button type="primary" :loading="dialogState.loading" @click="handleExecuteRecommend">执行推荐</el-button>
+        <el-button type="primary" v-if="showResult" :loading="dialogState.loading" @click="handleExecuteRecommend">执行推荐</el-button>
         <el-button type="success" :disabled="dialogState.loading" @click="handleConfirm">确 定</el-button>
         <el-button @click="$emit('update:modelValue', false)">取 消</el-button>
       </div>
@@ -41,6 +42,14 @@ const props = defineProps({
   promptParams: {
     type: Object,
     default: () => ({})
+  },
+  showResult: {
+    type: Boolean,
+    default: true
+  },
+  alertConfig: {
+    type: Object,
+    default: null
   }
 });
 

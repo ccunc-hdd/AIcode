@@ -61,6 +61,15 @@ public class SysLcDynamicPageController extends BaseController {
         return getDataTable(list);
     }
 
+    /**
+     * 获取详细信息
+     */
+    @GetMapping("/source/{id}")
+    @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:query')")
+    public AjaxResult getInfo(@PathVariable Long id) {
+        return AjaxResult.success(dynamicPageService.selectSourceById(id));
+    }
+
     @PostMapping("/publish")
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:publish')")
     public AjaxResult publish(@RequestBody Map<String, String> params) {
@@ -101,5 +110,21 @@ public class SysLcDynamicPageController extends BaseController {
     public AjaxResult getNextVersion(@RequestParam("pageCode") String pageCode) {
         String nextVersion = dynamicPageService.getNextVersion(pageCode);
         return AjaxResult.success("操作成功", nextVersion);
+    }
+
+    @DeleteMapping("/source/remove/{ids}")
+    @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:remove')")
+    public AjaxResult removeSource(@PathVariable Long[] ids) {
+        for (Long id : ids) {
+            dynamicPageService.removeSourceById(id);
+        }
+        return AjaxResult.success();
+    }
+
+    @DeleteMapping("/source/removeByCode/{pageCode}")
+    @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:remove')")
+    public AjaxResult removeSourceByCode(@PathVariable String pageCode) {
+        dynamicPageService.removeSourceByPageCode(pageCode);
+        return AjaxResult.success();
     }
 }

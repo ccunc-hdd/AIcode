@@ -113,6 +113,12 @@ export const constantRoutes = [
         component: () => import('@/views/ai/requirementAnalysis/index.vue'),
         name: 'RequirementAnalysis',
         meta: { title: '需求分析', activeMenu: '/ai/assist' }
+      },
+      {
+        path: 'write/:id(\\d+)',
+        component: () => import('@/views/ai/write/index.vue'),
+        name: 'AiWritePage',
+        meta: { title: '页面编写', activeMenu: '/ai/assist' }
       }
     ]
   },

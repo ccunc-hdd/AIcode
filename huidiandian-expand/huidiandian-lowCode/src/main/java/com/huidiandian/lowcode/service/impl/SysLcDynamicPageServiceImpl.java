@@ -9,6 +9,8 @@ import com.huidiandian.lowcode.mapper.SysLcPageRegistryMapper;
 import com.huidiandian.lowcode.mapper.SysLcPageVersionMapper;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.common.utils.http.HttpUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
+import com.huidiandian.common.utils.StringUtils;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,16 +36,26 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     private String buildServiceUrl;
 
     @Override
-    public void saveSource(SysLcPageSource source) {
+    @Transactional(rollbackFor = Exception.class)
+    public int saveSource(SysLcPageSource source) {
+        // 1. 业务唯一性校验 (编码 + 终端)
         if (!checkPageCodeUnique(source)) {
-            throw new ServiceException("保存页面'" + source.getPageName() + "'失败，页面编码'" + source.getPageCode() + "'已存在");
+            String terminalLabel = LowCodeConstants.TERMINAL_MOBILE.equals(source.getTerminalType()) ? "移动端" : "电脑端";
+            throw new ServiceException("保存页面'" + source.getPageName() + "'失败，" + terminalLabel + "编码'" + source.getPageCode() + "'已存在");
         }
+        
         source.setUpdateTime(new Date());
         if (source.getId() == null) {
+            // 2. 新增逻辑
             source.setCreateTime(new Date());
-            sourceMapper.insert(source);
+            // 如果前端未指定终端，默认为 PC 端
+            if (StringUtils.isEmpty(source.getTerminalType())) {
+                source.setTerminalType(LowCodeConstants.TERMINAL_PC);
+            }
+            return sourceMapper.insert(source);
         } else {
-            sourceMapper.update(source);
+            // 3. 修改逻辑
+            return sourceMapper.update(source);
         }
     }
 
@@ -133,14 +145,32 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int removeSourceById(Long id) {
+        return sourceMapper.deleteById(id);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int removeSourceByPageCode(String pageCode) {
+        return sourceMapper.deleteByPageCode(pageCode);
+    }
+
+    @Override
     public SysLcPageRegistry getPageRegistry(String routePath) {
         return registryMapper.selectByRoutePath(routePath);
     }
 
     @Override
+    public SysLcPageSource selectByPageCodeAndTerminal(String pageCode, String terminalType) {
+        return sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType);
+    }
+
+    @Override
     public boolean checkPageCodeUnique(SysLcPageSource source) {
         Long id = (source.getId() == null) ? -1L : source.getId();
-        SysLcPageSource info = sourceMapper.selectByPageCode(source.getPageCode());
+        // 校验逻辑：同一终端类型下页面编码必须唯一
+        SysLcPageSource info = sourceMapper.selectByPageCodeAndTerminal(source.getPageCode(), source.getTerminalType());
         if (info != null && !info.getId().equals(id)) {
             return false;
         }

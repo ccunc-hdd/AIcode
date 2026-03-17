@@ -142,15 +142,15 @@ public class SysLcModelController extends BaseController {
     }
 
     /**
-     * 不分页查询某模型表下关联的字段列表
+     * 不分页查询模型字段
      */
     @PreAuthorize("@ss.hasPermi('lowcode:column:query')")
     @GetMapping("/column/listWithParam")
-    public AjaxResult getModelColumnList(SysLcModelColumn modelColumn) {
-        List<Map<String, Object>> records = sysLcModelService.selectModelColumnAmisList(modelColumn);
+    public AjaxResult listModelColumnWithParam(SysLcModelColumn modelColumn) {
+        List<SysLcModelColumn> list = sysLcModelService.selectModelColumnListWithParam(modelColumn);
         Map<String, Object> result = new HashMap<>();
-        result.put("records", records);
-        result.put("total", records.size());
+        result.put("records", list);
+        result.put("total", list.size());
         return AjaxResult.success(result);
     }
 
@@ -179,6 +179,16 @@ public class SysLcModelController extends BaseController {
     @PutMapping("/column")
     public AjaxResult editModelColumn(@RequestBody SysLcModelColumn modelColumn) {
         return toAjax(sysLcModelService.updateModelColumn(modelColumn));
+    }
+
+    /**
+     * 批量新增或修改模型列
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:column:edit')")
+    @PostMapping("/column/batchSave")
+    public AjaxResult batchSaveModelColumn(@RequestBody List<SysLcModelColumn> columns) {
+        sysLcModelService.batchSaveModelColumn(columns);
+        return success();
     }
 
     /**

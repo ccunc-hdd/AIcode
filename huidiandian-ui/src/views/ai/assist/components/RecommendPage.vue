@@ -1,42 +1,93 @@
 <template>
     <div class="recommend-container">
+        <!-- 顶部状态栏 -->
         <div class="content-search-bar">
-            <el-input :model-value="pageKeyword" @update:model-value="$emit('update:pageKeyword', $event)" placeholder="请输入业务关键词" class="search-input" clearable />
-            <a class="re-recommend-link" @click="$emit('re-recommend-page')">请重新推荐页面</a>
+            <span class="system-name-label">系统名称：{{ systemName || '智能低代码平台' }}</span>
         </div>
+
+        <!-- 推荐结果面板 -->
         <div class="recommend-panel">
-            <div class="panel-title">相关页面推荐</div>
             <div class="panel-actions">
-                <el-button type="primary" @click="$emit('add-page')">添加</el-button>
-                <el-button type="primary" @click="$emit('confirm-submit-page')">确认提交</el-button>
+                <el-button type="primary" @click="handleAddWorkPortal(null)">添加工作门户</el-button>
             </div>
-            <el-table :data="pageRecommendList" v-loading="pageLoading" header-row-class-name="table-header">
-                <el-table-column label="页面名称" prop="name" min-width="300">
+
+            <!-- 树形展示列表 (业务逻辑列) -->
+            <el-table 
+                ref="treeTable"
+                :data="pageRecommendList" 
+                v-loading="pageLoading" 
+                row-key="rowKey"
+                lazy
+                :load="loadChildren"
+                :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
+                header-row-class-name="table-header"
+                class="ai-tree-table"
+            >
+                <el-table-column label="子系统、模块和页面" prop="name" min-width="280">
                     <template #default="scope">
-                        <div class="subsystem-row">
-                            <el-icon class="expand-icon">
-                                <ArrowRight />
-                            </el-icon>
-                            <span class="row-name">{{ scope.row.name }}</span>
+                        <span class="row-name">{{ scope.row.name }}</span>
+                    </template>
+                </el-table-column>
+
+                <el-table-column label="类别" prop="category" width="120">
+                    <template #default="scope">
+                        <el-tag size="small" :type="getCategoryTagType(scope.row.category)">
+                            {{ getCategoryLabel(scope.row.category) }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
+
+                <el-table-column label="操作" min-width="400">
+                    <template #default="scope">
+                        <div class="op-actions">
+                            <template v-if="scope.row.category === '1'">
+                                <div class="subsystem-btns">
+                                    <span class="recommend-tag" @click="handleRecommendOp(scope.row)">1. 推荐详情操作页面</span>
+                                    <span class="recommend-tag" @click="handleRecommendKey(scope.row)">2. 推荐重点页面</span>
+                                    <span class="recommend-tag" @click="handleBatchWrite(scope.row)">3. 批量编写页面</span>
+                                    <span class="recommend-tag" @click="handleRecommendPortal(scope.row)">4. 推荐门户网站</span>
+                                </div>
+                            </template>
+                            
+                            <template v-else-if="scope.row.category === '2'">
+                                <div class="module-btns">
+                                    <span class="text-op-btn" @click="handleRecommendSingle(scope.row)">推荐单个详情页</span>
+                                    <span class="text-op-btn" @click="handleRecommendModuleKey(scope.row)">推荐重点页面</span>
+                                </div>
+                            </template>
+                            
+                            <template v-else-if="scope.row.category === '3'">
+                                <el-button type="success" size="small" class="write-btn" @click="handleGoWrite(scope.row)">
+                                    编写
+                                </el-button>
+                            </template>
                         </div>
                     </template>
                 </el-table-column>
-                <el-table-column label="类别" prop="category" width="120">
+
+                <el-table-column label="电脑端" width="120">
                     <template #default="scope">
-                        <el-tag size="small" type="info">{{ scope.row.category }}</el-tag>
+                        <template v-if="scope.row.category === '3'">
+                            <span v-if="scope.row.edit" class="status-added">已编写</span>
+                            <span v-else class="status-pending">待编写</span>
+                        </template>
                     </template>
                 </el-table-column>
-                <el-table-column label="状态" width="100">
+
+                <el-table-column label="移动端" width="120">
                     <template #default="scope">
-                        <span :class="scope.row.added ? 'status-added' : 'status-not-added'">
-                            {{ scope.row.added ? '已添加' : '未添加' }}
-                        </span>
+                        <template v-if="scope.row.category === '3'">
+                            <span v-if="scope.row.mobileEdit" class="status-mobile-added">已编写</span>
+                            <span v-else class="status-mobile-pending">待编写</span>
+                        </template>
                     </template>
                 </el-table-column>
-                <el-table-column label="操作" width="200" align="left">
+
+                <el-table-column label="" width="100" align="center">
                     <template #default="scope">
-                        <el-button v-if="scope.row.added" type="primary" size="small" class="analysis-btn"
-                            @click="$emit('page-analysis', scope.row)">需求分析</el-button>
+                        <el-button v-if="scope.row.category === '3'" type="danger" size="small" icon="Delete" class="delete-btn" @click="handleDeletePage(scope.row)">
+                            删除
+                        </el-button>
                     </template>
                 </el-table-column>
             </el-table>
@@ -45,19 +96,375 @@
 </template>
 
 <script setup>
-import { ArrowRight } from '@element-plus/icons-vue'
+import { ref, getCurrentInstance, inject, onMounted } from 'vue';
+import { useRouter } from 'vue-router';
+import { Delete } from '@element-plus/icons-vue'
+import request from '@/utils/request';
+import { delPageSourceByCode } from "@/api/lowCode/dynamicPage";
+
+const { proxy } = getCurrentInstance();
+const router = useRouter();
+const openAiDialog = inject('openAiDialog');
 
 const props = defineProps({
-    pageKeyword: String,
-    pageRecommendList: Array,
-    pageLoading: Boolean
+    systemName: String
 });
 
-defineEmits(['re-recommend-page', 'add-page', 'confirm-submit-page', 'page-analysis']);
+const pageRecommendList = ref([]);
+const pageLoading = ref(false);
+const workPortalNodeId = ref('');
+
+// 用于存储懒加载节点的加载参数，实现局部刷新
+const lazyLoadMap = new Map();
+
+onMounted(() => {
+    getPageTree();
+});
+
+/** 加载初始树 */
+async function getPageTree() {
+    pageLoading.value = true;
+    try {
+        const res = await request({
+            url: '/subsystem/tree',
+            method: 'get',
+            params: { isLoadPage: true }
+        });
+        pageRecommendList.value = (res.data || []).map(node => transformNode(node));
+        
+        // 页面初始化时就获取 work_portal 的 ID，避免反复查找
+        workPortalNodeId.value = findInternalNodeId(pageRecommendList.value, 'work_portal');
+    } finally {
+        pageLoading.value = false;
+    }
+}
+
+/** 懒加载下级节点 */
+async function loadChildren(row, treeNode, resolve) {
+    // 关键：将当前节点的加载参数和 resolve 回调存入 Map
+    lazyLoadMap.set(row.id, { row, treeNode, resolve });
+    
+    try {
+        const res = await request({
+            url: '/subsystem/tree',
+            method: 'get',
+            params: {
+                parentId: row.id,
+                nodeType: row.nodeType,
+                isLoadPage: true
+            }
+        });
+        // 转换数据
+        const children = (res.data || []).map(node => transformNode(node));
+        // 安全过滤：防止回传父节点导致死循环
+        const filteredChildren = children.filter(c => c.rowKey !== row.rowKey);
+        resolve(filteredChildren);
+    } catch (error) {
+        resolve([]);
+    }
+}
+
+/** 刷新特定节点数据 */
+async function refreshNode(nodeId) {
+    console.log(nodeId)
+    if (!nodeId) {
+        getPageTree();
+        return;
+    }
+
+    // 如果该节点在 lazyLoadMap 中存在，说明它被展开过，需要局部刷新
+    if (lazyLoadMap.has(nodeId)) {
+        const { row, treeNode, resolve } = lazyLoadMap.get(nodeId);
+        // Element Plus 局部刷新的技巧：直接操作内部存储或者重新执行逻辑
+        // 由于 element-plus lazy 模式下 resolve 只能调一次，我们需要手动处理内部 states
+        try {
+            const res = await request({
+                url: '/subsystem/tree',
+                method: 'get',
+                params: {
+                    parentId: row.id,
+                    nodeType: row.nodeType,
+                    isLoadPage: true
+                }
+            });
+            const children = (res.data || []).map(node => transformNode(node));
+            const filteredChildren = children.filter(c => c.rowKey !== row.rowKey);
+            
+            // 访问表格实例背后的 store 并直接更新该节点的子数据
+            // 关键：这里的 Key 必须是 row-key 定义的 rowKey (如 "2_123")，而不是单纯的数字 nodeId
+            const key = row.rowKey;
+            if (proxy.$refs.treeTable && proxy.$refs.treeTable.store) {
+                proxy.$refs.treeTable.store.states.lazyTreeNodeMap.value[key] = filteredChildren;
+            }
+        } catch (error) {
+            console.error("刷新节点失败:", error);
+        }
+    } else {
+        // 如果没展开过，直接刷全局
+        getPageTree();
+    }
+}
+
+/** 数据转换：将后端的 nodeType 映射到组件逻辑依赖的 category，并预处理 Key */
+function transformNode(node) {
+    // 关键：解构并移除 children 以防止 Element Plus 原生树逻辑与懒加载逻辑冲突导致死循环
+    const { children, ...rest } = node;
+    return {
+        ...rest,
+        // 预计算唯一 Key，避免 table 渲染时执行函数
+        rowKey: `${node.nodeType}_${node.id}`,
+        category: node.nodeType
+    };
+}
+
+// ==================== 迁移自 index.vue 的方法 ====================
+
+function handleReRecommendPage() {
+    if (!openAiDialog) return;
+    openAiDialog('重新推荐页面', { systemName: props.systemName }, (resultText) => {
+        proxy.$modal.msgSuccess('页面推荐已更新');
+    });
+}
+
+function handleRecommendOp(row) {
+    if (!openAiDialog) return;
+    // 提示词：推荐详情页面
+    const promptId = "127";
+    openAiDialog('推荐详情操作页面', {
+        id: promptId,
+        nodeId: row.id,
+        moduleId: '',
+        templateId: '',
+        columnId: '',
+        dataId: ''
+    }, async (resultText) => {
+        proxy.$modal.msgSuccess(`正在为子系统"${row.name}"生成详情操作页面方案...`);
+        const pageList = parseAiResult(resultText);
+        await commitPages(pageList, row.id, 'sys');
+    });
+}
+
+function handleRecommendKey(row) {
+    if (!openAiDialog) return;
+    // 提示词：推荐重点页面
+    const promptId = "142";
+    openAiDialog('推荐重点页面', {
+        id: promptId,
+        nodeId: row.id,
+        moduleId: '',
+        templateId: '',
+        columnId: '',
+        dataId: ''
+    }, async (resultText) => {
+        proxy.$modal.msgSuccess(`正在为子系统"${row.name}"生成重点页面方案...`);
+        const pageList = parseAiResult(resultText);
+        await commitPages(pageList, row.id, 'sys');
+    });
+}
+
+function handleBatchWrite(row) {
+    if (!openAiDialog) return;
+    // 提示词：批量编写页面
+    const promptId = "152";
+    openAiDialog('批量编写页面', {
+        id: promptId,
+        nodeId: row.id,
+        moduleId: '',
+        templateId: '',
+        columnId: '',
+        dataId: ''
+    }, async (resultText) => {
+        
+    }, {
+        showResult: false,
+        alertConfig: {
+            title: '操作说明',
+            type: 'warning',
+            description: '批量编写页面的任务只能提交给minimax或manus等智能体，不能直接提交给大模型。需要挨个打开minimax的文件夹、挨个打开页面代码文件、挨个复制粘贴、挨个保存和预览。'
+        }
+    });
+}
+
+async function handleRecommendPortal(row) {
+    if (!openAiDialog) return;
+    // 提示词：推荐网站页面
+    const promptId = "153";
+    openAiDialog('推荐网站页面', {
+        id: promptId,
+        nodeId: row.id,
+        moduleId: '',
+        templateId: '',
+        columnId: '',
+        dataId: ''
+    }, async (resultText) => {
+        proxy.$modal.msgSuccess(`正在为系统推荐网站页面方案...`);
+        const pageList = parseAiResult(resultText);
+        // 2. 如果解析到了页面对象，调用后端接口提交
+        await commitPages(pageList, workPortalNodeId.value, 'sys');
+    });
+}
+async function handleAddWorkPortal() {
+    if (!openAiDialog) return;
+    // 提示词：推荐工作门户
+    const promptId = "128";
+    openAiDialog('推荐工作门户', {
+        id: promptId,
+        nodeId: '',
+        moduleId: '',
+        templateId: '',
+        columnId: '',
+        dataId: ''
+    }, async (resultText) => {
+        proxy.$modal.msgSuccess(`正在为系统推荐工作门户方案...`);
+        const pageList = parseAiResult(resultText);
+        // 2. 如果解析到了页面对象，调用后端接口提交
+        await commitPages(pageList, workPortalNodeId.value, 'sys');
+    });
+}
+
+/** 解析 AI 返回的结果列表 */
+function parseAiResult(resultText) {
+    let pageList = [];
+    try {
+        // 尝试通过正则表达式提取 JSON 数组部分
+        const jsonMatch = resultText.match(/\[\s*\{.*\}\s*\]/s);
+        const jsonStr = jsonMatch ? jsonMatch[0] : resultText;
+        pageList = JSON.parse(jsonStr);
+    } catch (e) {
+        console.error("解析 AI 返回的 JSON 失败，尝试正则兜底:", e);
+        // 兜底逻辑：如果不是标准 JSON，尝试解析每行
+        const lines = resultText.split('\n');
+        lines.forEach(line => {
+            const match = line.match(/(.+)\s*\|\s*(.+)\s*\|\s*(.+)/);
+            if (match) {
+                pageList.push({
+                    name: match[1].trim().replace(/^\d+\.\s*/, ''),
+                    type: match[2].trim(),
+                    content: match[3].trim()
+                });
+            }
+        });
+    }
+    return pageList;
+}
+
+/** 提交解析后的页面列表并刷新树 */
+async function commitPages(pageList, nodeId, type) {
+    if (!pageList || pageList.length === 0) return;
+    try {
+        const res = await request({
+            url: '/subsystem/createPage',
+            method: 'post',
+            params: {
+                nodeId: nodeId,
+                type: type
+            },
+            data: pageList
+        });
+        proxy.$modal.msgSuccess(res.msg || `成功创建 ${res.data || pageList.length} 个页面`);
+        // 刷新特定节点
+        refreshNode(nodeId);
+    } catch (error) {
+        console.error("创建页面失败:", error);
+    }
+}
+
+/** 递归查找内部节点 ID */
+function findInternalNodeId(list, value) {
+    for (const node of list) {
+        if (node.value === value) return node.id;
+        if (node.children && node.children.length > 0) {
+            const foundId = findInternalNodeId(node.children, value);
+            if (foundId) return foundId;
+        }
+    }
+    return '';
+}
+
+function handleRecommendSingle(row) {
+    if (!openAiDialog) return;
+    // 提示词：推荐单个详情页
+    const promptId = "132";
+    openAiDialog('推荐单个详情页', {
+        id: promptId,
+        nodeId: row.parentId,
+        moduleId: row.id,
+        templateId: '',
+        columnId: '',
+        dataId: ''
+    }, async (resultText) => {
+        proxy.$modal.msgSuccess(`正在为系统推荐单个详情页方案...`);
+        const pageList = parseAiResult(resultText);
+        // 2. 如果解析到了页面对象，调用后端接口提交
+        await commitPages(pageList, row.id, 'module');
+    });
+}
+
+function handleRecommendModuleKey(row) {
+    if (!openAiDialog) return;
+    // 提示词：推荐重点页面
+    const promptId = "122";
+    openAiDialog('推荐重点页面', {
+        id: promptId,
+        nodeId: row.parentId,
+        moduleId: row.id,
+        templateId: '',
+        columnId: '',
+        dataId: ''
+    }, async (resultText) => {
+        proxy.$modal.msgSuccess(`正在为系统推荐重点页面方案...`);
+        const pageList = parseAiResult(resultText);
+        // 2. 如果解析到了页面对象，调用后端接口提交
+        await commitPages(pageList, row.id, 'module');
+    });
+}
+
+function handleGoWrite(row) {
+    if (!row.id) {
+        proxy.$modal.msgWarning("无效的页面 ID");
+        return;
+    }
+    router.push(`/ai/write/${row.id}`);
+}
+
+function handleDeletePage(row) {
+    proxy.$modal.confirm(`确认要删除页面 "${row.name}" 吗？这将同时删除 PC 端和移动端数据。`).then(async () => {
+        try {
+            await delPageSourceByCode(row.tableName);
+            proxy.$modal.msgSuccess("删除成功");
+            // 刷新该页面的父节点（模块或根分类）
+            refreshNode(row.parentId);
+        } catch (e) {
+            console.error(e);
+        }
+    });
+}
+
+const getCategoryLabel = (cat) => {
+    const map = {
+        '1': '子系统',
+        '2': '模块',
+        '3': '页面'
+    };
+    return map[cat] || cat;
+}
+
+const getCategoryTagType = (cat) => {
+    const map = {
+        '1': '',
+        '2': 'success',
+        '3': 'warning'
+    };
+    return map[cat] || 'info';
+}
 </script>
 
 <style scoped>
-/* ===== 搜索栏 ===== */
+.recommend-container {
+    padding: 0;
+}
+
+/* ===== 顶部展示栏 (与 RecommendField 一致) ===== */
 .content-search-bar {
     display: flex;
     align-items: center;
@@ -74,46 +481,37 @@ defineEmits(['re-recommend-page', 'add-page', 'confirm-submit-page', 'page-analy
     box-shadow: 0 4px 16px rgba(58, 123, 213, 0.12);
 }
 
-.search-input {
-    flex: 1;
-    max-width: 520px;
-}
-
-:deep(.search-input .el-input__wrapper) {
-    border-radius: 8px;
-    box-shadow: 0 0 0 1px #dde6f7 inset !important;
-    background: #f7faff;
-    transition: all 0.2s;
-}
-
-:deep(.search-input .el-input__wrapper:hover),
-:deep(.search-input .el-input__wrapper.is-focus) {
-    box-shadow: 0 0 0 1px #3a7bd5 inset !important;
-    background: #fff;
+.system-name-label {
+    font-size: 14px;
+    font-weight: 700;
+    color: #2c3e6b;
 }
 
 .re-recommend-link {
     margin-left: auto;
-    color: #3a7bd5;
+    color: #1890ff;
     font-size: 13px;
     cursor: pointer;
     text-decoration: none;
     white-space: nowrap;
-    padding: 4px 12px;
+    padding: 5px 14px;
     border-radius: 6px;
-    border: 1px solid #c5d7f7;
-    transition: all 0.18s ease;
-    background: #f0f5ff;
+    border: 1px solid #d1e2ff;
+    transition: all 0.25s ease;
+    background: #f0f7ff;
+    display: inline-flex;
+    align-items: center;
 }
 
 .re-recommend-link:hover {
     color: #fff;
-    background: linear-gradient(90deg, #3a7bd5, #5b9ef7);
+    background: linear-gradient(90deg, #1890ff, #3a7bd5);
     border-color: transparent;
-    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.3);
+    box-shadow: 0 3px 10px rgba(24, 144, 255, 0.3);
+    transform: translateY(-1px);
 }
 
-/* ===== 推荐面板 ===== */
+/* ===== 推荐面板 (与 RecommendField 一致) ===== */
 .recommend-panel {
     background: #fff;
     border-radius: 12px;
@@ -160,33 +558,110 @@ defineEmits(['re-recommend-page', 'add-page', 'confirm-submit-page', 'page-analy
     justify-content: center;
     gap: 10px;
     background: #fafcff;
+    float:left;
 }
 
 :deep(.el-button--primary) {
-    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%);
-    border: none;
-    border-radius: 8px;
-    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.25);
-    font-weight: 500;
+    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%) !important;
+    border: none !important;
+    border-radius: 6px !important;
+    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.25) !important;
+    font-weight: 500 !important;
+    transition: all 0.2s ease;
 }
 
-/* ===== 表格样式 ===== */
-.subsystem-row {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
+:deep(.el-button--primary:hover) {
+    box-shadow: 0 5px 15px rgba(58, 123, 213, 0.35) !important;
+    transform: translateY(-1px);
 }
 
-.expand-icon {
-    font-size: 14px;
-    color: #3a7bd5;
-    margin-right: 4px;
+.batch-exec-btn {
+    font-size: 12px !important;
+    padding: 3px 12px !important;
+    height: 26px !important;
+    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%) !important;
+    color: #ffffff !important;
+    border: none !important;
+}
+
+/* ===== 表格样式 (保持列逻辑) ===== */
+:deep(.el-table) {
+    --el-table-border-color: #f2f5fc;
+    --el-table-header-bg-color: transparent;
+}
+
+:deep(.el-table th) {
+    background: linear-gradient(90deg, #f2f6ff 0%, #f7faff 100%) !important;
+    color: #4a5a80 !important;
+    font-weight: 700 !important;
+    height: 46px;
+    border-bottom: 1px solid #e4ecfb !important;
+}
+
+:deep(.el-table__row td) {
+    padding: 12px 0 !important;
 }
 
 .row-name {
     font-size: 13.5px;
     color: #2c3e6b;
     font-weight: 500;
+}
+
+.op-actions {
+    display: flex;
+    align-items: center;
+}
+
+/* ===== 操作部分按钮样式 (业务特定) ===== */
+.subsystem-btns {
+    display: flex;
+    gap: 12px;
+}
+
+.recommend-tag {
+    background: #f0f7ff;
+    border: 1px solid #d1e2ff;
+    color: #1890ff;
+    padding: 2px 10px;
+    border-radius: 6px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    user-select: none;
+}
+
+.recommend-tag:hover {
+    background: #1890ff;
+    color: #fff;
+    border-color: #1890ff;
+}
+
+.text-op-btn {
+    color: #1890ff;
+    cursor: pointer;
+    font-size: 13px;
+    margin-right: 16px;
+    transition: all 0.2s;
+    user-select: none;
+    font-weight: 400;
+}
+
+.text-op-btn:hover {
+    color: #40a9ff;
+    text-decoration: underline;
+}
+
+.adjust-btn-link {
+    font-size: 13px !important;
+    color: #1890ff !important;
+    padding: 0 !important;
+}
+
+.write-btn {
+    background: linear-gradient(90deg, #67C23A, #85ce61) !important;
+    border: none !important;
+    padding: 4px 16px !important;
 }
 
 .status-added {
@@ -198,28 +673,59 @@ defineEmits(['re-recommend-page', 'add-page', 'confirm-submit-page', 'page-analy
     padding: 1px 7px;
 }
 
-.status-not-added {
-    color: #909399;
+.status-pending {
+    color: #e6a23c;
     font-size: 12px;
+    background: #fdf6ec;
+    border: 1px solid #f5dab1;
+    border-radius: 4px;
+    padding: 1px 7px;
 }
 
-.analysis-btn {
-    font-size: 12px !important;
-    padding: 3px 10px !important;
-    height: 24px !important;
-    background: linear-gradient(90deg, #3a7bd5, #5b9ef7) !important;
-    border: none !important;
+.status-mobile-added {
+    color: #2f54eb;
+    font-size: 12px;
+    background: #f0f5ff;
+    border: 1px solid #adc6ff;
+    border-radius: 4px;
+    padding: 1px 7px;
 }
 
-:deep(.table-header th) {
-    background: linear-gradient(90deg, #f2f6ff 0%, #f7faff 100%) !important;
-    color: #4a5a80 !important;
-    font-weight: 700 !important;
-    height: 44px;
+.status-mobile-pending {
+    color: #722ed1;
+    font-size: 12px;
+    background: #f9f0ff;
+    border: 1px solid #d3adf7;
+    border-radius: 4px;
+    padding: 1px 7px;
 }
 
-:deep(.el-table__row td) {
-    border-bottom: 1px solid #f2f5fc !important;
-    padding: 12px 0 !important;
+.mobile-none {
+    color: #f56c6c;
+    font-size: 13px;
+    font-weight: 500;
+}
+
+.delete-btn {
+    padding: 4px 12px !important;
+}
+
+.page-func-type-label {
+    display: inline-block;
+    padding: 2px 8px;
+    background-color: #f5f7fa;
+    border: 1px solid #ebeef5;
+    border-radius: 4px;
+    font-size: 12px;
+    color: #606266;
+}
+
+:deep(.el-table__expand-icon) {
+    color: #3a7bd5 !important;
+    font-size: 14px;
+}
+
+:deep(.el-table__indent) {
+    padding-left: 16px !important;
 }
 </style>

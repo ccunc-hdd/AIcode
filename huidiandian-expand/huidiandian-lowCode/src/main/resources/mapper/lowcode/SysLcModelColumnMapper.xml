@@ -37,10 +37,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="valueField"    column="value_field"    />
         <result property="dateFormat"    column="date_format"    />
         <result property="isUnique"      column="is_unique"     />
+        <result property="relate"        column="relate"        />
+        <result property="relateType"    column="relate_type"   />
+        <result property="selectLimit"   column="select_limit"  />
     </resultMap>
 
     <sql id="selectSysLcModelColumnVo">
-        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, validations, validation_errors, validate_on_change, min_length, max_length, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, del_flag, source_url, label_field, value_field, date_format, is_unique from sys_lc_model_column
+        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, validations, validation_errors, validate_on_change, min_length, max_length, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, del_flag, source_url, label_field, value_field, date_format, is_unique, relate, relate_type, select_limit from sys_lc_model_column
     </sql>
 
     <select id="selectById" parameterType="Long" resultMap="SysLcModelColumnResult">
@@ -106,6 +109,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="valueField != null">value_field,</if>
             <if test="dateFormat != null">date_format,</if>
             <if test="isUnique != null">is_unique,</if>
+            <if test="relate != null">relate,</if>
+            <if test="relateType != null">relate_type,</if>
+            <if test="selectLimit != null">select_limit,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="tableId != null">#{tableId},</if>
@@ -138,6 +144,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="valueField != null">#{valueField},</if>
             <if test="dateFormat != null">#{dateFormat},</if>
             <if test="isUnique != null">#{isUnique},</if>
+            <if test="relate != null">#{relate},</if>
+            <if test="relateType != null">#{relateType},</if>
+            <if test="selectLimit != null">#{selectLimit},</if>
          </trim>
     </insert>
 
@@ -171,12 +180,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="valueField != null">value_field = #{valueField},</if>
             <if test="dateFormat != null">date_format = #{dateFormat},</if>
             <if test="isUnique != null">is_unique = #{isUnique},</if>
+            <if test="relate != null">relate = #{relate},</if>
+            <if test="relateType != null">relate_type = #{relateType},</if>
+            <if test="selectLimit != null">select_limit = #{selectLimit},</if>
         </trim>
         where id = #{id}
     </update>
 
     <select id="selectMaxSortOrder" parameterType="Long" resultType="Integer">
-        select nvl(max(sort_order), 0) from sys_lc_model_column where table_id = #{tableId} and del_flag = '0'
+        select ifnull(max(sort_order), 0) from sys_lc_model_column where table_id = #{tableId} and del_flag = '0'
     </select>
 
     <update id="deleteById" parameterType="Long">

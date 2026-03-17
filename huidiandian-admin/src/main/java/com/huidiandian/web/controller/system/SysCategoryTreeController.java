@@ -131,6 +131,21 @@ public class SysCategoryTreeController extends BaseController {
     }
 
     /**
+     * 批量保存通用树形类别
+     */
+    @PreAuthorize("@ss.hasPermi('system:categoryTree:edit')")
+    @Log(title = "通用树形类别", businessType = BusinessType.UPDATE)
+    @PostMapping("/batchSave")
+    public AjaxResult batchSave(@RequestBody List<SysCategoryTree> list) {
+        if (list != null && !list.isEmpty()) {
+            for (int i = 0; i < list.size(); i++) {
+                list.get(i).setOrderNum((i + 1) * 10);
+            }
+        }
+        return toAjax(sysCategoryTreeService.batchSaveSysCategoryTree(list));
+    }
+
+    /**
      * 刷新缓存
      */
     @PreAuthorize("@ss.hasPermi('system:categoryTree:list')")
