@@ -55,6 +55,7 @@ async function buildPage(pageCode, version, vueSource, logToFile) {
                 emptyOutDir: true,
                 target: 'esnext',
                 minify: false,
+                cssCodeSplit: false,
                 lib: {
                     entry: entryFile,
                     name: 'RemotePage',
@@ -62,15 +63,20 @@ async function buildPage(pageCode, version, vueSource, logToFile) {
                     formats: ['es']
                 },
                 rollupOptions: {
-                    // Externalize vue - do NOT bundle it.
-                    external: ['vue'],
+                    // Externalize vue and echarts - do NOT bundle them.
+                    external: ['vue', 'echarts'],
                     output: {
                         entryFileNames: 'page.js',
-                        assetFileNames: '[name].[hash][extname]',
-                        // Map the 'vue' import to our proxy file in the host app's public directory.
-                        // This ensures the remote page uses the SAME Vue instance as the host.
+                        assetFileNames: (assetInfo) => {
+                            if (assetInfo.name && assetInfo.name.endsWith('.css')) {
+                                return 'page.css';
+                            }
+                            return '[name].[ext]';
+                        },
+                        // Map the imports to our proxy files in the host app's public directory.
                         paths: {
-                            'vue': '/vue-proxy.js'
+                            'vue': '/vue-proxy.js',
+                            'echarts': '/echarts-proxy.js'
                         }
                     }
                 }
@@ -91,7 +97,18 @@ async function buildPage(pageCode, version, vueSource, logToFile) {
         throw viteError;
     }
 
-    // 3. Generate remoteEntry.js
+    // 3. Ensure page.css exists to avoid 404 in host app
+    // Sometimes assetFileNames is ignored or hashed anyway, so let's find it.
+    const files = fs.readdirSync(finalDist);
+    const cssFile = files.find(f => f.startsWith('page') && f.endsWith('.css'));
+    
+    if (cssFile && cssFile !== 'page.css') {
+        fs.renameSync(path.join(finalDist, cssFile), path.join(finalDist, 'page.css'));
+    } else if (!cssFile) {
+        fs.writeFileSync(path.join(finalDist, 'page.css'), '/* empty styles */');
+    }
+
+    // 4. Generate remoteEntry.js
     const pageJsPath = path.join(finalDist, 'page.js');
     if (!fs.existsSync(pageJsPath)) {
         throw new Error(`Build failed: page.js not found at ${pageJsPath}`);

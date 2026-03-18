@@ -18,9 +18,17 @@ export const {
     openBlock, createBlock, createElementBlock, createElementVNode,
     createVNode, createTextVNode, createCommentVNode,
     withCtx, withDirectives, renderList, renderSlot, toDisplayString,
-    Fragment, Transition, TransitionGroup, Teleport, Suspense, KeepAlive,
+    Fragment, Transition, TransitionGroup, Teleport, Suspense, KeepAlive, Text, Comment, Static,
     mergeProps, normalizeClass, normalizeStyle, normalizeProps, guardReactiveProps,
-    createApp, getCurrentInstance, useAttrs, useSlots
+    createApp, getCurrentInstance, useAttrs, useSlots,
+    effectScope, getCurrentScope, onScopeDispose,
+    watchPostEffect, watchSyncEffect,
+    isVNode, toRaw, resolveDynamicComponent, resolveDirective,
+    warn, defineAsyncComponent,
+    vShow, vModelText, vModelCheckbox, vModelRadio, vModelSelect, vModelDynamic,
+    withMemo, withModifiers, withKeys,
+    shallowReactive, shallowReadonly, triggerRef, toValue, customRef, proxyRefs,
+    render, cloneVNode, createStaticVNode
 } = _vue || {};
 
 // Default export

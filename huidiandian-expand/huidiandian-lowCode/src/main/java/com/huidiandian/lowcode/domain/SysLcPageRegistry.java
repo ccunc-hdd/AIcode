@@ -11,6 +11,7 @@ public class SysLcPageRegistry extends BaseEntity {
     private String currentVersion;
     private String status;
     private Long modelId;
+    private String terminalType;
 
     public Long getId() {
         return id;
@@ -60,6 +61,14 @@ public class SysLcPageRegistry extends BaseEntity {
         this.modelId = modelId;
     }
 
+    public String getTerminalType() {
+        return terminalType;
+    }
+
+    public void setTerminalType(String terminalType) {
+        this.terminalType = terminalType;
+    }
+
     @Override
     public String toString() {
         return "SysLcPageRegistry{" +
@@ -69,6 +78,7 @@ public class SysLcPageRegistry extends BaseEntity {
                 ", currentVersion='" + currentVersion + '\'' +
                 ", status='" + status + '\'' +
                 ", modelId=" + modelId +
+                ", terminalType='" + terminalType + '\'' +
                 '}';
     }
 }

@@ -33,6 +33,8 @@ public class AiChatController extends BaseController
     @PostMapping(value = "/stream", produces = "text/event-stream")
     public SseEmitter streamChat(@RequestBody AiChatVo vo)
     {
-        return chatService.streamChat(vo.getContent());
+        // 设置超时时间为 5 分钟，防止长文本生成时提前超时
+        SseEmitter emitter = new SseEmitter(300000L);
+        return chatService.streamChat(vo.getContent(), vo.getTaskId(), emitter);
     }
 }

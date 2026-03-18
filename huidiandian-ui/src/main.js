@@ -94,3 +94,5 @@ window.__HC_REQUEST__ = request
 window.__HC_APP__ = app
 // 暴露 vue 核心 API，让外部化构建的动态页面使用主应用的同一 vue 实例（共享响应式/组件注册）
 window.__HC_VUE__ = Vue
+import * as echarts from 'echarts'
+window.__HC_ECHART__ = echarts

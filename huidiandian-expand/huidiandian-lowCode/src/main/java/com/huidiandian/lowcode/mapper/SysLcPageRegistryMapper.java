@@ -9,7 +9,7 @@ import java.util.List;
 public interface SysLcPageRegistryMapper {
     SysLcPageRegistry selectById(Long id);
 
-    SysLcPageRegistry selectByPageCode(String pageCode);
+    SysLcPageRegistry selectByPageCode(@org.apache.ibatis.annotations.Param("pageCode") String pageCode, @org.apache.ibatis.annotations.Param("terminalType") String terminalType);
 
     SysLcPageRegistry selectByRoutePath(String routePath);
 

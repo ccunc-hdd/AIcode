@@ -186,7 +186,7 @@ export const constantRoutes = [
     hidden: true,
     children: [
       {
-        path: ':pageCode',
+        path: ':path(.*)',
         component: () => import('@/views/lowCode/dynamicPage/renderer.vue'),
         name: 'DynamicPageRenderer',
         meta: { title: '页面预览' }

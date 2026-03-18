@@ -12,6 +12,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.ai.domain.AiModelConfig;
 import com.huidiandian.ai.service.IAiChatService;
 import com.huidiandian.ai.service.IAiModelConfigService;
@@ -38,6 +39,13 @@ public class AiChatServiceImpl implements IAiChatService
     @Autowired
     private IAiModelConfigService modelConfigService;
 
+    @Autowired
+    private RedisCache redisCache;
+
+    private static final String CACHE_PREFIX = "ai_chat_cache:";
+    private static final String STATUS_PREFIX = "ai_chat_status:"; // 0: running, 1: finished
+    private static final int CACHE_EXPIRE_MINUTES = 30;
+
     private final OkHttpClient client = new OkHttpClient.Builder()
             .connectTimeout(60, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
@@ -45,20 +53,96 @@ public class AiChatServiceImpl implements IAiChatService
             .build();
 
     @Override
-    public SseEmitter streamChat(String content) {
+    public SseEmitter streamChat(String content, String taskId, SseEmitter emitter) {
         AiModelConfig config = modelConfigService.getDefaultConfig();
         if (config == null) {
             throw new RuntimeException("请先配置默认的大模型API Key");
         }
 
-        SseEmitter emitter = new SseEmitter(0L);
-        // 防止 onEvent([DONE]) 与 onClosed() 重复调用 complete()
+        // 使用 AtomicBoolean 保证只执行一次 complete/error
         AtomicBoolean completed = new AtomicBoolean(false);
+
+        // 注册超时和错误处理，确保资源释放
+        emitter.onTimeout(() -> {
+            log.warn("SseEmitter timeout for taskId: {}", taskId);
+            completeEmitter(emitter, completed);
+        });
+        emitter.onCompletion(() -> {
+            log.info("SseEmitter completion for taskId: {}", taskId);
+            completed.set(true);
+        });
+        emitter.onError((t) -> {
+            log.error("SseEmitter error for taskId: {}", taskId, t);
+            completeEmitter(emitter, completed);
+        });
+
+        // 终极方案：任务恢复逻辑
+        if (taskId != null && !taskId.isEmpty()) {
+            String cacheKey = CACHE_PREFIX + taskId;
+            String statusKey = STATUS_PREFIX + taskId;
+            
+            // 1. 发送已缓存的内容
+            String existingContent = redisCache.getCacheObject(cacheKey);
+            if (existingContent != null && !existingContent.isEmpty()) {
+                try {
+                    emitter.send(existingContent);
+                } catch (Exception e) {
+                    log.error("发送缓存内容失败", e);
+                }
+            }
+
+            // 2. 检查任务状态
+            Integer status = redisCache.getCacheObject(statusKey);
+            if (status != null && status == 1) {
+                // 已完成，直接结束
+                try {
+                    emitter.send("[DONE]");
+                    completeEmitter(emitter, completed);
+                } catch (Exception e) {
+                    // 忽略
+                }
+                return emitter;
+            }
+
+            // 3. 如果任务已经在运行中，通过轮询 Redis 缓存来实现“挂载”到现有任务
+            if (status != null && status == 0) {
+                log.info("Task {} is already running, starting polling relay", taskId);
+                new Thread(() -> {
+                    int lastPos = (existingContent != null) ? existingContent.length() : 0;
+                    while (!completed.get()) {
+                        try {
+                            Thread.sleep(1000); // 每秒轮询一次 Redis
+                            String current = redisCache.getCacheObject(cacheKey);
+                            if (current != null && current.length() > lastPos) {
+                                String delta = current.substring(lastPos);
+                                emitter.send(delta);
+                                lastPos = current.length();
+                            }
+                            
+                            Integer currentStatus = redisCache.getCacheObject(statusKey);
+                            if (currentStatus != null && currentStatus == 1) {
+                                emitter.send("[DONE]");
+                                completeEmitter(emitter, completed);
+                                break;
+                            }
+                        } catch (Exception e) {
+                            log.warn("Polling relay error for taskId: {}", taskId, e);
+                            break;
+                        }
+                    }
+                }).start();
+                return emitter;
+            }
+            
+            // 4. 标记任务开始运行
+            redisCache.setCacheObject(statusKey, 0, CACHE_EXPIRE_MINUTES, TimeUnit.MINUTES);
+        }
 
         // 构造 OpenAI 兼容协议请求体
         JSONObject requestBody = new JSONObject();
         requestBody.put("model", config.getModelName());
         requestBody.put("stream", true);
+        requestBody.put("max_tokens", 8192); // 设置较大的输出限制，防止长代码截断
         requestBody.put("messages", Collections.singletonList(
                 new JSONObject() {{
                     put("role", "user");
@@ -68,8 +152,7 @@ public class AiChatServiceImpl implements IAiChatService
 
         String baseUrl = config.getBaseUrl();
         String url = baseUrl + (baseUrl.endsWith("/") ? "" : "/") + "v1/chat/completions";
-        // 特殊处理：如果配置中已经带了完整路径，则不拼接
-        if (baseUrl.contains("chat/completions")) {
+        if (baseUrl != null && baseUrl.contains("chat/completions")) {
             url = baseUrl;
         }
 
@@ -84,6 +167,13 @@ public class AiChatServiceImpl implements IAiChatService
             @Override
             public void onEvent(EventSource eventSource, String id, String type, String data) {
                 if ("[DONE]".equals(data)) {
+                    log.info("AI generation [DONE] for taskId: {}", taskId);
+                    if (taskId != null) {
+                        redisCache.setCacheObject(STATUS_PREFIX + taskId, 1, CACHE_EXPIRE_MINUTES, TimeUnit.MINUTES);
+                    }
+                    try {
+                        emitter.send("[DONE]");
+                    } catch (Exception e) {}
                     completeEmitter(emitter, completed);
                     return;
                 }
@@ -96,28 +186,33 @@ public class AiChatServiceImpl implements IAiChatService
                             .getString("content");
                     
                     if (delta != null) {
+                        // 推送给当前 SSE
                         emitter.send(delta);
+                        // 写入 Redis 缓存以便恢复
+                        if (taskId != null) {
+                            String cacheKey = CACHE_PREFIX + taskId;
+                            String current = redisCache.getCacheObject(cacheKey);
+                            redisCache.setCacheObject(cacheKey, (current == null ? "" : current) + delta, CACHE_EXPIRE_MINUTES, TimeUnit.MINUTES);
+                        }
                     }
                 } catch (Exception e) {
-                    log.error("解析流式响应异常", e);
+                    log.error("解析流式响应异常, taskId: {}, data: {}", taskId, data, e);
                 }
             }
 
             @Override
             public void onFailure(EventSource eventSource, Throwable t, Response response) {
-                log.error("大模型流式调用失败", t);
+                log.error("大模型流式调用失败, taskId: {}", taskId, t);
                 if (completed.compareAndSet(false, true)) {
                     try {
                         emitter.completeWithError(t);
-                    } catch (Exception e) {
-                        // 忽略
-                    }
+                    } catch (Exception e) {}
                 }
             }
 
             @Override
             public void onClosed(EventSource eventSource) {
-                // onClosed 可能在 onEvent([DONE]) 之后触发，用 AtomicBoolean 防止重复 complete
+                log.info("EventSource closed for taskId: {}", taskId);
                 completeEmitter(emitter, completed);
             }
         });

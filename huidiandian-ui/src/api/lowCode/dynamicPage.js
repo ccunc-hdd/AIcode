@@ -38,7 +38,7 @@ export function publishPageVersion(data) {
 // 获取页面版本列表
 export function listPageVersions(query) {
     return request({
-        url: '/api/lowcode/page/versions',
+        url: '/api/lowcode/page/listVersions',
         method: 'get',
         params: query
     })
@@ -63,11 +63,11 @@ export function getPageRegistry(route) {
 }
 
 // 获取建议的下一个版本号
-export function getNextVersion(pageCode) {
+export function getNextVersion(params) {
     return request({
-        url: '/api/lowcode/page/next-version',
+        url: '/api/lowcode/page/getNextVersion',
         method: 'get',
-        params: { pageCode }
+        params: params
     })
 }
 

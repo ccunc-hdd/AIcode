@@ -74,7 +74,6 @@
                     </el-tag>
                 </template>
             </el-table-column>
-            <el-table-column label="关联页面" align="center" prop="pageName" :show-overflow-tooltip="true" />
             <el-table-column label="创建时间" align="center" prop="createTime" width="180">
                 <template #default="scope">
                     <span>{{ parseTime(scope.row.createTime) }}</span>
@@ -131,21 +130,12 @@
 
                 <div v-if="form.type === '1'">
                     <el-row>
-                        <el-col :span="12">
+                        <el-col :span="24">
                             <el-form-item label="关联模型" prop="modelId">
                                 <el-input v-model="form.modelName" placeholder="请选择低代码模型" readonly>
                                     <template #append>
                                         <el-button icon="Search"
                                             @click="handleOpenModelSelect('modelId')">选择</el-button>
-                                    </template>
-                                </el-input>
-                            </el-form-item>
-                        </el-col>
-                        <el-col :span="12">
-                            <el-form-item label="关联页面" prop="pageId">
-                                <el-input v-model="form.pageName" placeholder="请选择关联页面" readonly>
-                                    <template #append>
-                                        <el-button icon="Search" @click="handleOpenPageSelect">选择</el-button>
                                     </template>
                                 </el-input>
                             </el-form-item>
@@ -286,41 +276,6 @@
             </template>
         </el-dialog>
 
-        <!-- 页面选择对话框 -->
-        <el-dialog title="选择关联页面" v-model="pageSelectOpen" width="800px" append-to-body>
-            <el-form :model="pageQueryParams" ref="pageQueryRef" :inline="true">
-                <el-form-item label="页面名称" prop="pageName">
-                    <el-input v-model="pageQueryParams.pageName" placeholder="请输入页面名称" clearable
-                        @keyup.enter="handlePageQuery" />
-                </el-form-item>
-                <el-form-item label="页面编码" prop="pageCode">
-                    <el-input v-model="pageQueryParams.pageCode" placeholder="请输入页面编码" clearable
-                        @keyup.enter="handlePageQuery" />
-                </el-form-item>
-                <el-form-item>
-                    <el-button type="primary" icon="Search" @click="handlePageQuery">搜索</el-button>
-                    <el-button icon="Refresh" @click="resetPageQuery">重置</el-button>
-                </el-form-item>
-            </el-form>
-            <el-table v-loading="pageLoading" :data="pageList" @row-click="handlePageSelect">
-                <el-table-column label="选择" width="60" align="center">
-                    <template #default="scope">
-                        <el-radio v-model="selectedPageId" :value="scope.row.id">{{ '' }}</el-radio>
-                    </template>
-                </el-table-column>
-                <el-table-column label="页面ID" align="center" prop="id" width="80" />
-                <el-table-column label="页面名称" align="center" prop="pageName" :show-overflow-tooltip="true" />
-                <el-table-column label="页面编码" align="center" prop="pageCode" :show-overflow-tooltip="true" />
-            </el-table>
-            <pagination v-show="pageTotal > 0" :total="pageTotal" v-model:page="pageQueryParams.pageNum"
-                v-model:limit="pageQueryParams.pageSize" @pagination="getPageList" />
-            <template #footer>
-                <div class="dialog-footer">
-                    <el-button type="primary" @click="confirmPageSelect">确 定</el-button>
-                    <el-button @click="pageSelectOpen = false">取 消</el-button>
-                </div>
-            </template>
-        </el-dialog>
 
         <!-- 模型选择对话框 -->
         <el-dialog title="选择关联模型" v-model="modelSelectOpen" width="800px" append-to-body>
@@ -364,7 +319,6 @@
 <script setup name="DataService">
 import { listDataService, getDataService, delDataService, addDataService, updateDataService, executeDataService } from "@/api/lowCode/dataService";
 import { listModelTable, listModelColumn } from "@/api/lowCode/model";
-import { listPageSource } from "@/api/lowCode/dynamicPage";
 import { parseTime } from '@/utils/huidiandian';
 import { getCurrentInstance, ref, reactive, toRefs } from 'vue';
 
@@ -398,17 +352,11 @@ const modelQueryParams = reactive({
     tableComment: undefined
 });
 
-const pageSelectOpen = ref(false);
-const pageLoading = ref(true);
-const pageList = ref([]);
-const pageTotal = ref(0);
-const selectedPageId = ref(null);
-const selectedPageName = ref(null);
-const pageQueryParams = reactive({
+const modelQueryParams = reactive({
     pageNum: 1,
     pageSize: 10,
-    pageName: undefined,
-    pageCode: undefined
+    tableName: undefined,
+    tableComment: undefined
 });
 
 const testOpen = ref(false);
@@ -477,8 +425,6 @@ function reset() {
         type: "2",
         modelId: undefined,
         modelName: undefined,
-        pageId: undefined,
-        pageName: undefined,
         configJson: undefined,
         customSql: undefined,
         status: "0",
@@ -568,54 +514,6 @@ function confirmModelSelect() {
     modelSelectOpen.value = false;
 }
 
-/** 打开页面选择对话框 */
-function handleOpenPageSelect() {
-    selectedPageId.value = form.value.pageId || null;
-    pageSelectOpen.value = true;
-    getPageList();
-}
-
-/** 获取分页页面列表 */
-function getPageList() {
-    pageLoading.value = true;
-    listPageSource(pageQueryParams).then(res => {
-        pageList.value = res.data?.records || res.rows || [];
-        pageTotal.value = Number(res.data?.total || res.total) || 0;
-        pageLoading.value = false;
-    }).catch(() => {
-        pageLoading.value = false;
-    });
-}
-
-/** 搜索页面 */
-function handlePageQuery() {
-    pageQueryParams.pageNum = 1;
-    getPageList();
-}
-
-/** 重置页面搜索 */
-function resetPageQuery() {
-    pageQueryParams.pageName = undefined;
-    pageQueryParams.pageCode = undefined;
-    handlePageQuery();
-}
-
-/** 页面行点击选择 */
-function handlePageSelect(row) {
-    selectedPageId.value = row.id;
-    selectedPageName.value = row.pageName;
-}
-
-/** 确认选择关联页面 */
-function confirmPageSelect() {
-    if (!selectedPageId.value) {
-        proxy.$modal.msgWarning("请选择一个页面");
-        return;
-    }
-    form.value.pageId = selectedPageId.value;
-    form.value.pageName = selectedPageName.value;
-    pageSelectOpen.value = false;
-}
 
 
 /** 选中模型后获取字典 */

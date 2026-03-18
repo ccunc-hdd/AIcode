@@ -17,6 +17,7 @@
     </el-form>
     <template #footer>
       <div class="dialog-footer">
+        <el-button type="warning" v-if="showResult && !dialogState.loading && dialogState.result" @click="handleContinueGenerate">继续生成</el-button>
         <el-button type="primary" v-if="showResult" :loading="dialogState.loading" @click="handleExecuteRecommend">执行推荐</el-button>
         <el-button type="success" :disabled="dialogState.loading" @click="handleConfirm">确 定</el-button>
         <el-button @click="$emit('update:modelValue', false)">取 消</el-button>
@@ -58,7 +59,8 @@ const emit = defineEmits(['update:modelValue', 'confirm']);
 const dialogState = reactive({
   question: '',
   result: '',
-  loading: false
+  loading: false,
+  taskId: '' // 任务ID，用于重连恢复
 });
 
 /** 弹窗打开时初始化 */
@@ -66,6 +68,7 @@ function handleOpen() {
   dialogState.question = '';
   dialogState.result = '';
   dialogState.loading = false;
+  dialogState.taskId = ''; // 重置任务ID
   
   if (props.promptParams && props.promptParams.id) {
     request({
@@ -87,9 +90,34 @@ async function handleExecuteRecommend() {
     return;
   }
 
-  dialogState.result = '';
+  // 如果没有任务ID，说明是第一次启动
+  if (!dialogState.taskId) {
+    dialogState.taskId = 'task_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
+    dialogState.result = '';
+  }
+  
+  await performStreamRequest(dialogState.question, dialogState.taskId);
+}
+
+/** 继续生成逻辑 */
+async function handleContinueGenerate() {
+  if (!dialogState.result) return;
+  
+  // 生成新的 taskId
+  const newTaskId = 'task_cont_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
+  
+  // 提取末尾 500 字符作为上下文
+  const lastPart = dialogState.result.slice(-500);
+  const continuationPrompt = `请接着下面的内容继续写，不要重复已有的内容：\n\n[...省略前面内容...]\n${lastPart}`;
+  
+  proxy.$modal.msgSuccess('正在请求继续生成...');
+  await performStreamRequest(continuationPrompt, newTaskId, true);
+}
+
+/** 统一的流式请求方法 */
+async function performStreamRequest(content, taskId, isAppend = false) {
   dialogState.loading = true;
-  proxy.$modal.msgSuccess('正在执行推荐...');
+  const originalResult = isAppend ? dialogState.result : '';
 
   try {
     const response = await fetch(`${import.meta.env.VITE_APP_BASE_API}/ai/chat/stream`, {
@@ -98,8 +126,15 @@ async function handleExecuteRecommend() {
         'Authorization': 'Bearer ' + getToken(),
         'Content-Type': 'application/json'
       },
-      body: JSON.stringify({ content: dialogState.question })
+      body: JSON.stringify({ 
+        content: content,
+        taskId: taskId
+      })
     });
+
+    if (!response.ok) {
+        throw new Error(`HTTP error! status: ${response.status}`);
+    }
 
     const contentType = response.headers.get('content-type') || '';
     if (contentType.includes('application/json')) {
@@ -111,7 +146,7 @@ async function handleExecuteRecommend() {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    let fullText = '';
+    let fullText = ''; 
 
     try {
       while (true) {
@@ -129,36 +164,31 @@ async function handleExecuteRecommend() {
           if (line.startsWith('data:')) {
             const content = line.slice(5).trim();
             if (content === '[DONE]') {
-              proxy.$modal.msgSuccess('推荐已完成，请点击确定进行解析');
+              proxy.$modal.msgSuccess(isAppend ? '已继续生成完成' : '推荐已完成');
+              dialogState.loading = false;
               return;
             }
             if (content) {
               fullText += content;
-              dialogState.result = fullText;
+              dialogState.result = originalResult + fullText;
             }
           }
         }
 
-        if (done) {
-          if (buffer.startsWith('data:')) {
-            const content = buffer.slice(5).trim();
-            if (content && content !== '[DONE]') {
-              fullText += content;
-              dialogState.result = fullText;
-            }
-          }
-          proxy.$modal.msgSuccess('推荐已完成，请点击确定进行解析');
-          break;
-        }
+        if (done) break;
       }
     } finally {
       reader.releaseLock();
     }
   } catch (err) {
     console.error('流式对话失败', err);
-    proxy.$modal.msgError(err.message || '推荐执行失败');
-  } finally {
-    dialogState.loading = false;
+    if (!isAppend) {
+        proxy.$modal.msgWarning('连接中断，正在尝试自动恢复...');
+        setTimeout(() => performStreamRequest(content, taskId, isAppend), 1000);
+    } else {
+        proxy.$modal.msgError('继续生成失败');
+        dialogState.loading = false;
+    }
   }
 }
 

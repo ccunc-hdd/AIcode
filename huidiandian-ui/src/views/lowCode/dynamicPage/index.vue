@@ -374,24 +374,25 @@ function handlePublish(row) {
         return;
     }
     const moduleName = row.modelTableName || 'default';
-    const pageName = row.pageName || row.pageCode;
     // 格式为 /dynamic/模块表名/页面名称 (移除了终端类别)
-    const routePath = `/dynamic/${moduleName}/${pageName}`;
+    const routePath = `/dynamic/${moduleName}/${row.pageCode}`;
 
     publishForm.value = {
         pageCode: row.pageCode,
         versionNum: "", // fetch next
-        routePath: routePath
+        routePath: routePath,
+        terminalType: row.terminalType
     };
     publishOpen.value = true;
-    getNextVersion(row.pageCode).then(response => {
+    getNextVersion({ pageCode: row.pageCode, terminalType: row.terminalType }).then(response => {
         publishForm.value.versionNum = response.data; // Backend returns nextVersion in 'data' field
     });
 }
 
 /** 历史版本查看 */
 function handleVersionHistory(row) {
-    currentPageCode.value = row.pageCode;
+    versionQueryParams.value.pageCode = row.pageCode;
+    versionQueryParams.value.terminalType = row.terminalType;
     versionQueryParams.value.pageNum = 1;
     versionOpen.value = true;
     getVersionList();
@@ -400,23 +401,20 @@ function handleVersionHistory(row) {
 /** 查询版本列表 */
 function getVersionList() {
     versionLoading.value = true;
-    const params = {
-        ...versionQueryParams.value,
-        pageCode: currentPageCode.value
-    };
-    listPageVersions(params).then(response => {
-        versionList.value = response.rows || [];
-        versionTotal.value = response.total || 0;
+    listPageVersions(versionQueryParams.value).then(response => {
+        versionList.value = response.data || [];
+        versionTotal.value = response.total || (response.data ? response.data.length : 0);
         versionLoading.value = false;
     });
 }
 
 /** 回退版本 */
 function handleRollback(row) {
-    proxy.$modal.confirm(`确认要将页面回退到版本 ${row.versionNum} 吗？`).then(function () {
+    proxy.$modal.confirm(`确认要将页面回滚到版本 ${row.versionNum} 吗？`).then(function () {
         return rollbackPageVersion({
             pageCode: row.pageCode,
-            versionNum: row.versionNum
+            versionNum: row.versionNum,
+            terminalType: row.terminalType
         });
     }).then(() => {
         proxy.$modal.msgSuccess("回退成功，预览已生效");
@@ -439,8 +437,9 @@ function handleStatusChange(row) {
 /** 预览操作 */
 function handlePreview(row) {
     // 根据发布时约定的路由规则进行跳转 (默认规则: /dynamic/pageCode)
-    const routePath = "/dynamic/" + row.pageCode;
-    // 使用 window.open 打开，或者使用 router.push
+    // 尽量使用后端注册表里的路由，没有的话兜底
+    const moduleName = row.modelTableName || 'module';
+    const routePath = `/dynamic/${moduleName}/${row.pageCode}`;
     window.open(window.location.origin + routePath, "_blank");
 }
 

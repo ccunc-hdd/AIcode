@@ -16,10 +16,11 @@
         <result property="updateTime" column="update_time"/>
         <result property="remark" column="remark"/>
         <result property="modelId" column="model_id"/>
+        <result property="terminalType" column="terminal_type"/>
     </resultMap>
 
     <sql id="selectSysLcPageRegistryVo">
-        select id, page_code, route_path, current_version, status, create_by, create_time, update_by, update_time, remark, model_id
+        select id, page_code, route_path, current_version, status, create_by, create_time, update_by, update_time, remark, model_id, terminal_type
         from sys_lc_page_registry
     </sql>
 
@@ -30,6 +31,7 @@
             <if test="routePath != null and routePath != ''"> and route_path = #{routePath}</if>
             <if test="status != null and status != ''"> and status = #{status}</if>
             <if test="modelId != null"> and model_id = #{modelId}</if>
+            <if test="terminalType != null and terminalType != ''"> and terminal_type = #{terminalType}</if>
         </where>
     </select>
 
@@ -38,9 +40,9 @@
         where id = #{id}
     </select>
 
-    <select id="selectByPageCode" parameterType="String" resultMap="SysLcPageRegistryResult">
+    <select id="selectByPageCode" resultMap="SysLcPageRegistryResult">
         <include refid="selectSysLcPageRegistryVo"/>
-        where page_code = #{pageCode}
+        where page_code = #{pageCode} and terminal_type = #{terminalType}
     </select>
 
     <select id="selectByRoutePath" parameterType="String" resultMap="SysLcPageRegistryResult">
@@ -61,6 +63,7 @@
             <if test="updateTime != null">update_time,</if>
             <if test="remark != null">remark,</if>
             <if test="modelId != null">model_id,</if>
+            <if test="terminalType != null and terminalType != ''">terminal_type,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="pageCode != null and pageCode != ''">#{pageCode},</if>
@@ -73,6 +76,7 @@
             <if test="updateTime != null">#{updateTime},</if>
             <if test="remark != null">#{remark},</if>
             <if test="modelId != null">#{modelId},</if>
+            <if test="terminalType != null and terminalType != ''">#{terminalType},</if>
         </trim>
     </insert>
 
@@ -87,6 +91,7 @@
             <if test="updateTime != null">update_time = #{updateTime},</if>
             <if test="remark != null">remark = #{remark},</if>
             <if test="modelId != null">model_id = #{modelId},</if>
+            <if test="terminalType != null and terminalType != ''">terminal_type = #{terminalType},</if>
         </trim>
         where id = #{id}
     </update>

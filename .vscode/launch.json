@@ -6,23 +6,10 @@
     "configurations": [
         {
             "type": "java",
-            "name": "Current File",
-            "request": "launch",
-            "mainClass": "${file}"
-        },
-        {
-            "type": "java",
             "name": "HDDApplication",
             "request": "launch",
             "mainClass": "com.huidiandian.HDDApplication",
             "projectName": "huidiandian-admin"
-        },
-        {
-            "type": "java",
-            "name": "EscapeUtil",
-            "request": "launch",
-            "mainClass": "com.huidiandian.common.utils.html.EscapeUtil",
-            "projectName": "huidiandian-common"
         }
     ]
 }

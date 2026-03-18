@@ -10,6 +10,7 @@ public class SysLcPageVersion extends BaseEntity {
     private String versionNum;
     private String modulePath;
     private String status;
+    private String terminalType;
 
     public Long getId() {
         return id;
@@ -51,6 +52,14 @@ public class SysLcPageVersion extends BaseEntity {
         this.status = status;
     }
 
+    public String getTerminalType() {
+        return terminalType;
+    }
+
+    public void setTerminalType(String terminalType) {
+        this.terminalType = terminalType;
+    }
+
     @Override
     public String toString() {
         return "SysLcPageVersion{" +
@@ -59,6 +68,7 @@ public class SysLcPageVersion extends BaseEntity {
                 ", versionNum='" + versionNum + '\'' +
                 ", modulePath='" + modulePath + '\'' +
                 ", status='" + status + '\'' +
+                ", terminalType='" + terminalType + '\'' +
                 '}';
     }
 }

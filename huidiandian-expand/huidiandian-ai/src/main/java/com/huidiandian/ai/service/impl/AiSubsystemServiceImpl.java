@@ -248,7 +248,9 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             SysCategoryTree typeQuery = new SysCategoryTree();
             typeQuery.setNodeValue(typeValue);
             typeQuery.setCategoryType(LowCodeConstants.CATEGORY_TYPE_PAGE_FUNC);
-            List<SysCategoryTree> types = sysCategoryTreeService.selectSysCategoryTreeList(typeQuery);
+            List<SysCategoryTree> types = sysCategoryTreeService.selectSysCategoryTreeList(typeQuery).stream()
+                    .filter(t -> t.getParentId() != null && t.getParentId() != 0L)
+                    .collect(Collectors.toList());
             if (types != null && !types.isEmpty()) {
                 pageSource.setPageFunctionType(types.get(0).getId());
             }

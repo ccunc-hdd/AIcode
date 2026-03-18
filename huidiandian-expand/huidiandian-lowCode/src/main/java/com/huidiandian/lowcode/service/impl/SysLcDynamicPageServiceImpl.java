@@ -71,14 +71,14 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Override
     @Transactional
-    public void publishVersion(String pageCode, String versionNum, String routePath) throws Exception {
+    public void publishVersion(String pageCode, String versionNum, String routePath, String terminalType) throws Exception {
         // 校验路由路径唯一性
         SysLcPageRegistry existingRegistry = registryMapper.selectByRoutePath(routePath);
         if (existingRegistry != null && !existingRegistry.getPageCode().equals(pageCode)) {
             throw new ServiceException("路由路径 '" + routePath + "' 已被页面 '" + existingRegistry.getPageCode() + "' 占用");
         }
 
-        SysLcPageSource source = sourceMapper.selectByPageCode(pageCode);
+        SysLcPageSource source = sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType);
         if (source == null) {
             throw new ServiceException("未找到页面源码信息");
         }
@@ -95,13 +95,14 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         }
 
         // 1. Record Version
-        SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum);
+        SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType);
         if (existingVersion == null) {
             SysLcPageVersion version = new SysLcPageVersion();
             version.setPageCode(pageCode);
             version.setVersionNum(versionNum);
             version.setModulePath("/modules/" + pageCode + "/" + versionNum + "/remoteEntry.js");
             version.setStatus("0");
+            version.setTerminalType(terminalType);
             version.setCreateTime(new Date());
             versionMapper.insert(version);
         } else {
@@ -111,12 +112,13 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         }
 
         // 2. Update Registry
-        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode);
+        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType);
         if (registry == null) {
             registry = new SysLcPageRegistry();
             registry.setPageCode(pageCode);
-            registry.setRoutePath(routePath);
+            registry.setRoutePath(routePath.startsWith("/") ? routePath : "/" + routePath);
             registry.setCurrentVersion(versionNum);
+            registry.setTerminalType(terminalType);
             registry.setStatus("0");
             registry.setCreateTime(new Date());
             registryMapper.insert(registry);
@@ -130,13 +132,13 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Override
     @Transactional
-    public void rollbackVersion(String pageCode, String versionNum) {
-        SysLcPageVersion version = versionMapper.selectByCodeAndVersion(pageCode, versionNum);
+    public void rollbackVersion(String pageCode, String versionNum, String terminalType) {
+        SysLcPageVersion version = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType);
         if (version == null) {
             throw new RuntimeException("Version not found");
         }
 
-        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode);
+        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType);
         if (registry != null) {
             registry.setCurrentVersion(versionNum);
             registry.setUpdateTime(new Date());
@@ -178,16 +180,18 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     }
 
     @Override
-    public List<SysLcPageVersion> selectVersionList(String pageCode) {
+    public List<SysLcPageVersion> selectVersionList(String pageCode, String terminalType) {
         SysLcPageVersion query = new SysLcPageVersion();
         query.setPageCode(pageCode);
+        query.setTerminalType(terminalType);
         return versionMapper.selectList(query);
     }
 
     @Override
-    public String getNextVersion(String pageCode) {
+    public String getNextVersion(String pageCode, String terminalType) {
         SysLcPageVersion query = new SysLcPageVersion();
         query.setPageCode(pageCode);
+        query.setTerminalType(terminalType);
         List<SysLcPageVersion> versions = versionMapper.selectList(query);
         if (versions == null || versions.isEmpty()) {
             return "v1.0.0";

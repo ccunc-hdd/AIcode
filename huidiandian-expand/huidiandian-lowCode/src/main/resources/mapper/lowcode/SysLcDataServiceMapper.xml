@@ -48,6 +48,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="code != null  and code != ''"> and s.code = #{code}</if>
             <if test="type != null  and type != ''"> and s.type = #{type}</if>
             <if test="modelId != null "> and s.model_id = #{modelId}</if>
+            <if test="pageId != null "> and s.page_id = #{pageId}</if>
             <if test="status != null  and status != ''"> and s.status = #{status}</if>
         </where>
     </select>

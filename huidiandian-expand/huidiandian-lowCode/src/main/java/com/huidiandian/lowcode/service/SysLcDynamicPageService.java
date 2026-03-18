@@ -29,19 +29,19 @@ public interface SysLcDynamicPageService {
     /**
      * 发布新版本
      * 
-     * @param pageCode   页面编码
-     * @param versionNum 版本号（或让后台自动递增）
      * @param routePath  绑定的路由路径
+     * @param terminalType 终端类型
      */
-    void publishVersion(String pageCode, String versionNum, String routePath) throws Exception;
+    void publishVersion(String pageCode, String versionNum, String routePath, String terminalType) throws Exception;
 
     /**
      * 秒级回滚/切换版本
      * 
      * @param pageCode   页面编码
      * @param versionNum 目标版本号
+     * @param terminalType 终端类型
      */
-    void rollbackVersion(String pageCode, String versionNum);
+    void rollbackVersion(String pageCode, String versionNum, String terminalType);
 
     /**
      * 校验页面编码是否唯一
@@ -55,9 +55,10 @@ public interface SysLcDynamicPageService {
      * 获取页面所有发布版本
      * 
      * @param pageCode 页面编码
+     * @param terminalType 终端类型
      * @return 版本列表
      */
-    List<SysLcPageVersion> selectVersionList(String pageCode);
+    List<SysLcPageVersion> selectVersionList(String pageCode, String terminalType);
 
     /**
      * 根据编码和终端类型查询
@@ -68,9 +69,10 @@ public interface SysLcDynamicPageService {
      * 获取建议的下一个版本号
      * 
      * @param pageCode 页面编码
+     * @param terminalType 终端类型
      * @return 建议的版本号（如 v1.0.1）
      */
-    String getNextVersion(String pageCode);
+    String getNextVersion(String pageCode, String terminalType);
 
     /**
      * 获取页面注册信息（前端路由守护查询用）
