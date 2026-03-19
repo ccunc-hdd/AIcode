@@ -45,9 +45,20 @@ public class SysLcDynamicPageController extends BaseController {
         // 返回前端 remoteLoader 需要的结构
         Map<String, String> pageInfo = new HashMap<>(16);
         pageInfo.put("route", registry.getRoutePath());
-        // 计算远程加载地址 (可在此处加入灰度发布等逻辑)
+        
+        // 解析分类目录 (tableName)
+        String routePath = registry.getRoutePath();
+        String category = "default";
+        if (routePath != null) {
+            String[] parts = routePath.startsWith("/") ? routePath.substring(1).split("/") : routePath.split("/");
+            if (parts.length >= 2) {
+                category = parts[1];
+            }
+        }
+
+        // 计算远程加载地址 (包含分类层级)
         pageInfo.put("remoteUrl",
-                "/modules/" + registry.getPageCode() + "/" + registry.getCurrentVersion() + "/remoteEntry.js");
+                "/modules/" + category + "/" + registry.getPageCode() + "/" + registry.getCurrentVersion() + "/remoteEntry.js");
 
         return AjaxResult.success(pageInfo);
     }

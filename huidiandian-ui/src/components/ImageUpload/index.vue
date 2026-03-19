@@ -2,7 +2,7 @@
   <div class="component-upload-image">
     <el-upload
       multiple
-      :disabled="disabled"
+      :disabled="realDisabled"
       :action="uploadImgUrl"
       list-type="picture-card"
       :on-success="handleUploadSuccess"
@@ -22,7 +22,7 @@
       <el-icon class="avatar-uploader-icon"><plus /></el-icon>
     </el-upload>
     <!-- 上传提示 -->
-    <div class="el-upload__tip" v-if="showTip && !disabled">
+    <div class="el-upload__tip" v-if="showTip && !realDisabled">
       请上传
       <template v-if="fileSize">
         大小不超过 <b style="color: #f56c6c">{{ fileSize }}MB</b>
@@ -51,6 +51,7 @@
 import { getToken } from "@/utils/auth"
 import { isExternal } from "@/utils/validate"
 import Sortable from 'sortablejs'
+import { useFormItem } from 'element-plus'
 
 const props = defineProps({
   modelValue: [String, Object, Array],
@@ -96,13 +97,15 @@ const props = defineProps({
 })
 
 const { proxy } = getCurrentInstance()
+const { form } = useFormItem()
+const realDisabled = computed(() => props.disabled || form?.disabled)
 const emit = defineEmits()
 const number = ref(0)
 const uploadList = ref([])
 const dialogImageUrl = ref("")
 const dialogVisible = ref(false)
 const baseUrl = import.meta.env.VITE_APP_BASE_API
-const uploadImgUrl = ref(import.meta.env.VITE_APP_BASE_API + props.action) // 上传的图片服务器地址
+const uploadImgUrl = computed(() => import.meta.env.VITE_APP_BASE_API + props.action) // 上传的图片服务器地址
 const headers = ref({ Authorization: "Bearer " + getToken() })
 const fileList = ref([])
 const showTip = computed(
@@ -116,11 +119,26 @@ watch(() => props.modelValue, val => {
     // 然后将数组转为对象数组
     fileList.value = list.map(item => {
       if (typeof item === "string") {
-        if (item.indexOf(baseUrl) === -1 && !isExternal(item)) {
+        // 如果是纯 ID (数字)，尝试从现有列表中获取名称，防止上传后被 modelValue 覆盖为 ID
+        const existingFile = fileList.value.find(f => (f.fileId === item || f.url === item));
+        if (existingFile && existingFile.name && existingFile.name !== existingFile.fileId) {
+          return existingFile;
+        }
+        // 如果是预览路径中包含 name 参数，优先取 name
+        const nameParam = item.match(/[?&]name=([^&]+)/);
+        if (nameParam) {
+           item = { name: decodeURIComponent(nameParam[1]), url: item, fileId: item.match(/[?&]id=(\d+)/)?.[1] };
+        } else if (/^\d+$/.test(item)) {
+          item = { name: item, url: `/system/file/preview?id=${item}`, fileId: item };
+        } else if (item.indexOf(baseUrl) === -1 && !isExternal(item)) {
           item = { name: baseUrl + item, url: baseUrl + item }
         } else {
           item = { name: item, url: item }
         }
+      }
+      // 兼容后端返回的对象结构 { id/value, name, url }
+      if (item.id || item.value) {
+        item.fileId = item.id || item.value;
       }
       return item
     })
@@ -173,7 +191,11 @@ function handleExceed() {
 // 上传成功回调
 function handleUploadSuccess(res, file) {
   if (res.code === 200) {
-    uploadList.value.push({ name: res.fileName, url: res.fileName })
+    const data = res.data || res;
+    const fileId = data.id || data.value || data.fileName || data.url;
+    const previewUrl = data.url || data.fileName || `/system/file/preview?id=${fileId}`;
+    const fileName = data.originalFilename || data.fileName || file.name;
+    uploadList.value.push({ name: fileName, url: previewUrl, fileId: fileId })
     uploadedSuccessfully()
   } else {
     number.value--
@@ -186,10 +208,11 @@ function handleUploadSuccess(res, file) {
 
 // 删除图片
 function handleDelete(file) {
+  if (realDisabled.value) return false;
   const findex = fileList.value.map(f => f.name).indexOf(file.name)
   if (findex > -1 && uploadList.value.length === number.value) {
     fileList.value.splice(findex, 1)
-    emit("update:modelValue", listToString(fileList.value))
+    emit("update:modelValue", fileList.value)
     return false
   }
 }
@@ -200,7 +223,7 @@ function uploadedSuccessfully() {
     fileList.value = fileList.value.filter(f => f.url !== undefined).concat(uploadList.value)
     uploadList.value = []
     number.value = 0
-    emit("update:modelValue", listToString(fileList.value))
+    emit("update:modelValue", fileList.value)
     proxy.$modal.closeLoading()
   }
 }
@@ -223,7 +246,8 @@ function listToString(list, separator) {
   separator = separator || ","
   for (let i in list) {
     if (undefined !== list[i].url && list[i].url.indexOf("blob:") !== 0) {
-      strs += list[i].url.replace(baseUrl, "") + separator
+      const val = list[i].fileId || list[i].url.replace(baseUrl, "");
+      strs += val + separator
     }
   }
   return strs != "" ? strs.substr(0, strs.length - 1) : ""
@@ -238,7 +262,7 @@ onMounted(() => {
         onEnd: (evt) => {
           const movedItem = fileList.value.splice(evt.oldIndex, 1)[0]
           fileList.value.splice(evt.newIndex, 0, movedItem)
-          emit('update:modelValue', listToString(fileList.value))
+          emit('update:modelValue', fileList.value)
         }
       })
     })

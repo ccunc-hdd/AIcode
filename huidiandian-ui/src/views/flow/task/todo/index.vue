@@ -174,8 +174,10 @@ function handle(row, showAnyNodeVal) {
   if (!row.formPath) {
     row.formPath = 'system/leave/approve.vue'
   }
-
-  if (row.formCustom == 'N') {
+  if (row.businessId && row.businessId.includes(':')) {
+    formPath.value = row.formPath;
+    approve.value = defineAsyncComponent(() => import(`@/views/lowCode/approve/index.vue`))
+  } else if (row.formCustom == 'N') {
     const path = `../../../${row.formPath}`
     if (modules[path]) {
       approve.value = defineAsyncComponent(modules[path])

@@ -1,0 +1,702 @@
+export const UPLOAD_COMPONENTS = ["upload", "image-upload"];
+export const REMOTE_DATA_COMPONENTS = [
+  "select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"
+];
+export const DATE_FORMAT_COMPONENTS = ["date-picker", "time-picker", "time-select"];
+export const FULL_ROW_COMPONENTS = [
+  "textarea", "upload", "image-upload", "editor", "code-editor", "transfer", "map"
+];
+
+const isSelectType = (componentType) => REMOTE_DATA_COMPONENTS.includes(componentType);
+const isFullRow = (componentType) => FULL_ROW_COMPONENTS.includes(componentType);
+
+const mapToElementTag = (col, modelId) => {
+  const component = col.componentType;
+  const prop = `v-model="form.${col.columnName}"`;
+
+  if (!component) {
+    return `<el-input ${prop} />`;
+  }
+
+  switch (component) {
+    case "input":
+      return `<el-input ${prop} placeholder="请输入${col.columnComment}" />`;
+    case "textarea":
+      return `<el-input type="textarea" ${prop} :rows="3" placeholder="请输入${col.columnComment}" />`;
+    case "input-number":
+      return `<el-input-number ${prop} placeholder="请输入${col.columnComment}" />`;
+    case "select":
+      return `<el-select ${prop} placeholder="请选择${col.columnComment}" style="width: 100%">
+            <el-option v-for="item in ${col.columnName}Options" :key="item.id" :label="item.name" :value="item.id" />
+          </el-select>`;
+    case "cascader":
+      return `<el-cascader ${prop} :options="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${col.columnComment}" style="width: 100%" />`;
+    case "tree-select":
+      return `<el-tree-select ${prop} :data="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${col.columnComment}" style="width: 100%" />`;
+    case "radio":
+      return `<el-radio-group ${prop}>
+            <el-radio v-for="item in ${col.columnName}Options" :key="item.id" :label="item.id">{{ item.name }}</el-radio>
+          </el-radio-group>`;
+    case "checkbox":
+      return `<el-checkbox ${prop} label="${col.columnComment}" />`;
+    case "checkbox-group":
+      return `<el-checkbox-group ${prop}>
+            <el-checkbox v-for="item in ${col.columnName}Options" :key="item.id" :label="item.id">{{ item.name }}</el-checkbox>
+          </el-checkbox-group>`;
+    case "switch":
+      return `<el-switch ${prop} />`;
+    case "date-picker":
+      return `<el-date-picker ${prop} type="date" placeholder="选择日期" style="width: 100%" />`;
+    case "time-picker":
+      return `<el-time-picker ${prop} placeholder="选择时间" style="width: 100%" />`;
+    case "time-select":
+      return `<el-time-select ${prop} placeholder="选择时间" style="width: 100%" />`;
+    case "rate":
+      return `<el-rate ${prop} />`;
+    case "slider":
+      return `<el-slider ${prop} />`;
+    case "color-picker":
+      return `<el-color-picker ${prop} />`;
+    case "transfer":
+      return `<el-transfer ${prop} :data="${col.columnName}Options" :props="{ label: 'name', key: 'id' }" />`;
+    case "editor":
+      return `<Editor ${prop} />`;
+    case "code-editor":
+      return `<CodeEditor ${prop} placeholder="请输入${col.columnComment}" />`;
+    case "input-relate":
+      return `<RelatedField ${prop} placeholder="请选择${col.columnComment}" />`;
+    case "image-upload":
+      return `<image-upload ${prop} :action="\`/lowCode/file/upload/\${modelId}\`" />`;
+    case "upload":
+      return `<file-upload ${prop} :action="\`/lowCode/file/upload/\${modelId}\`" />`;
+    case "city-select":
+      return `<city-select ${prop} placeholder="请选择${col.columnComment}" />`;
+    case "map":
+      return `<map-select ${prop} placeholder="请选择${col.columnComment}" />`;
+    default:
+      return `<el-input ${prop} placeholder="请输入${col.columnComment}" />`;
+  }
+};
+
+export function buildSfcTemplate(table, columns) {
+  let sb = "";
+  sb += `<template>\n`;
+  sb += `  <div>\n`;
+  sb += `    <el-card shadow="hover">\n`;
+  sb += `      <template #header>\n`;
+  sb += `        <div class="card-header">\n`;
+  sb += `          <span>{{ modeText }}</span>\n`;
+  sb += `          <div class="header-ops" v-if="currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">\n`;
+  sb += `            <el-button type="primary" @click="handleEdit">编辑</el-button>\n`;
+  sb += `          </div>\n`;
+  sb += `        </div>\n`;
+  sb += `      </template>\n`;
+  sb += `      <el-form :model="form" :rules="rules" ref="formRef" label-width="100px" :disabled="isReadOnly">\n`;
+  sb += `        <el-row :gutter="20">\n`;
+
+  for (const col of columns) {
+    if (col.columnCategory !== "business") continue;
+    const span = isFullRow(col.componentType) ? 24 : 12;
+    sb += `          <el-col :span="${span}">\n`;
+    sb += `            <el-form-item label="${col.columnComment}" prop="${col.columnName}">\n`;
+    sb += `              ${mapToElementTag(col, table.id)}\n`;
+    sb += `            </el-form-item>\n`;
+    sb += `          </el-col>\n`;
+  }
+
+  sb += `        </el-row>\n`;
+  sb += `        <el-form-item v-if="!isHideButtons">\n`;
+  sb += `          <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>\n`;
+  sb += `          <el-button @click="onReset">重置</el-button>\n`;
+  sb += `        </el-form-item>\n`;
+  sb += `      </el-form>\n`;
+  sb += `    </el-card>\n`;
+  sb += `  </div>\n`;
+  sb += `</template>\n\n`;
+
+  sb += `<script setup>\n`;
+  sb += `import { reactive, ref, onMounted, computed, watch } from 'vue';\n`;
+  sb += `import { useRoute, useRouter } from 'vue-router';\n`;
+  sb += `import { ElMessage } from 'element-plus';\n`;
+  sb += `import request from '@/utils/request';\n\n`;
+
+  sb += `const props = defineProps({\n`;
+  sb += `  id: { type: [String, Number], default: undefined },\n`;
+  sb += `  mode: { type: String, default: undefined } // add, edit, view, audit\n`;
+  sb += `});\n\n`;
+
+  sb += `const route = useRoute();\n`;
+  sb += `const router = useRouter();\n`;
+  sb += `const rawRoute = route; // Cache for closure if needed\n`;
+  sb += `const emit = defineEmits(['success', 'cancel', 'switch-mode']);\n\n`;
+
+  sb += `const currentMode = computed(() => props.mode || (route?.query?.mode) || 'add');\n`;
+  sb += `const currentId = computed(() => props.id || (route?.query?.id));\n\n`;
+
+  sb += `const formRef = ref();\n`;
+  sb += `const submitLoading = ref(false);\n`;
+  sb += `const modelId = ref(${table.id});\n`;
+  sb += `const tableName = ref('${table.tableName}');\n\n`;
+
+  for (const col of columns) {
+    if (col.columnCategory === "business" && isSelectType(col.componentType)) {
+      sb += `const ${col.columnName}Options = ref([]);\n`;
+    }
+  }
+  sb += `\n`;
+
+  sb += `const form = reactive({\n`;
+  for (const col of columns) {
+    if (col.columnCategory === "business") {
+      sb += `  ${col.columnName}: undefined,\n`;
+    }
+  }
+  sb += `});\n\n`;
+
+  sb += `const rules = reactive({\n`;
+  for (const col of columns) {
+    if (col.columnCategory === "business" && col.isRequired === 1) {
+      sb += `  ${col.columnName}: [{ required: true, message: '请输入${col.columnComment}', trigger: 'blur' }],\n`;
+    }
+  }
+  sb += `});\n\n`;
+
+  sb += `const isReadOnly = computed(() => ['view', 'audit'].includes(currentMode.value));\n`;
+  sb += `const isHideButtons = computed(() => ['view', 'audit'].includes(currentMode.value));\n`;
+  sb += `const modeText = computed(() => {\n`;
+  sb += `  const map = { add: '新增', edit: '修改', view: '查看', audit: '审核' };\n`;
+  sb += `  return map[currentMode.value] || '未知';\n`;
+  sb += `});\n\n`;
+
+  sb += `onMounted(() => {\n`;
+  sb += `  loadOptions();\n`;
+  sb += `  if (currentId.value && currentMode.value !== 'add') {\n`;
+  sb += `    loadDetail();\n`;
+  sb += `  }\n`;
+  sb += `});\n\n`;
+
+  sb += `watch(() => [currentId.value, currentMode.value], ([newId, newMode]) => {\n`;
+  sb += `  if (newId && newMode !== 'add') {\n`;
+  sb += `    loadDetail();\n`;
+  sb += `  }\n`;
+  sb += `}, { immediate: false });\n\n`;
+
+  sb += `const loadOptions = async () => {\n`;
+  for (const col of columns) {
+    if (col.columnCategory === "business" && isSelectType(col.componentType)) {
+      sb += `  request({\n`;
+      sb += `    url: '/system/categoryTree/tree',\n`;
+      sb += `    method: 'get',\n`;
+      sb += `    params: { categoryType: \`\${tableName.value}_${col.columnName}\` }\n`;
+      sb += `  }).then(res => {\n`;
+      sb += `    if (res.code === 200) {\n`;
+      sb += `      ${col.columnName}Options.value = res.data || [];\n`;
+      sb += `    }\n`;
+      sb += `  });\n\n`;
+    }
+  }
+  sb += `};\n\n`;
+
+  sb += `const loadDetail = async () => {\n`;
+  sb += `  try {\n`;
+  sb += `    const res = await request({\n`;
+  sb += `      url: \`/lowCode/data/\${modelId.value}/\${currentId.value}\`,\n`;
+  sb += `      method: 'get'\n`;
+  sb += `    });\n`;
+  sb += `    if ((res.code === 200) && res.data) {\n`;
+  sb += `      Object.assign(form, res.data);\n`;
+  sb += `    }\n`;
+  sb += `  } catch (error) {\n`;
+  sb += `    console.error('加载详情失败', error);\n`;
+  sb += `  }\n`;
+  sb += `};\n\n`;
+
+  sb += `const onSubmit = async () => {\n`;
+  sb += `  if (!formRef.value) return;\n`;
+  sb += `  await formRef.value.validate(async (valid) => {\n`;
+  sb += `    if (valid) {\n`;
+  sb += `      submitLoading.value = true;\n`;
+  sb += `      try {\n`;
+  sb += `        const isEdit = currentMode.value === 'edit';\n`;
+  sb += `        const url = isEdit ? \`/lowCode/data/\${modelId.value}/\${currentId.value}\` : \`/lowCode/data/\${modelId.value}\`;\n`;
+  sb += `        const method = isEdit ? 'put' : 'post';\n\n`;
+  sb += `        const res = await request({\n`;
+  sb += `          url,\n`;
+  sb += `          method,\n`;
+  sb += `          data: form\n`;
+  sb += `        });\n\n`;
+  sb += `        if (res.code === 200) {\n`;
+  sb += `          ElMessage.success(\`\${isEdit ? '修改' : '提交'}成功\`);\n`;
+  sb += `          const entryId = isEdit ? currentId.value : (res.data?.id || res.data || res.id);\n`;
+  sb += `          emit('success', entryId);\n`;
+  sb += `          emit('switch-mode', 'view', entryId);\n`;
+  sb += `          \n`;
+  sb += `          if (router && route?.path && route.path.startsWith('/dynamic/')) {\n`;
+  sb += `            router.push({ path: route.path, query: { ...route.query, mode: 'view', id: entryId } });\n`;
+  sb += `          }\n`;
+  sb += `        } else {\n`;
+  sb += `          ElMessage.error(res.msg || '提交失败');\n`;
+  sb += `        }\n`;
+  sb += `      } catch (error) {\n`;
+  sb += `        console.error('提交失败', error);\n`;
+  sb += `      } finally {\n`;
+  sb += `        submitLoading.value = false;\n`;
+  sb += `      }\n`;
+  sb += `    }\n`;
+  sb += `  });\n`;
+  sb += `};\n\n`;
+
+  sb += `const onReset = () => {\n`;
+  sb += `  formRef.value.resetFields();\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleEdit = () => {\n`;
+  sb += `  emit('switch-mode', 'edit');\n`;
+  sb += `  if (router && route?.path && route.path.startsWith('/dynamic/')) {\n`;
+  sb += `    router.push({ path: route.path, query: { ...route.query, mode: 'edit', id: currentId.value } });\n`;
+  sb += `  }\n`;
+  sb += `};\n`;
+
+  sb += `</script>\n\n`;
+
+  sb += `<style scoped>\n`;
+  sb += `.card-header {\n`;
+  sb += `  display: flex;\n`;
+  sb += `  justify-content: space-between;\n`;
+  sb += `  align-items: center;\n`;
+  sb += `}\n`;
+  sb += `</style>`;
+
+  return sb;
+}
+
+export function buildListSfcTemplate(table, columns) {
+  let sb = "";
+  sb += `<template>\n`;
+  sb += `  <div class="app-container" style="padding:20px">\n`;
+
+  const treeCol = columns.find(c => c.isQuery === 1 && c.componentType === 'cascader');
+  const queryCols = columns.filter(c => c.isQuery === 1 && c !== treeCol);
+  const isFlow = table.isWorkflowEnabled === '1';
+  const listCols = columns.filter(c => c.isList === 1);
+
+  if (treeCol) {
+    sb += `    <el-row :gutter="20">\n`;
+    sb += `      <!-- 左侧树 -->\n`;
+    sb += `      <el-col :span="showTree ? 4 : 0" :xs="24" v-if="showTree" class="tree-column">\n`;
+    sb += `        <div class="head-container">\n`;
+    sb += `          <el-input v-model="filterText" placeholder="搜索内容" clearable prefix-icon="Search" style="margin-bottom: 20px" />\n`;
+    sb += `        </div>\n`;
+    sb += `        <div class="head-container">\n`;
+    sb += `          <el-tree :data="${treeCol.columnName}Options" :props="{ label: 'name', children: 'children' }" expand-on-click-node :filter-node-method="filterNode" ref="treeRef" node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />\n`;
+    sb += `        </div>\n`;
+    sb += `      </el-col>\n`;
+    sb += `      <el-col :span="showTree ? 20 : 24" :xs="24" style="position: relative">\n`;
+    sb += `        <div class="toggle-tree" @click="showTree = !showTree" :style="{ left: showTree ? '-7px' : '0' }">\n`;
+    sb += `           <el-icon><component :is="showTree ? 'ArrowLeft' : 'ArrowRight'" /></el-icon>\n`;
+    sb += `        </div>\n`;
+  }
+
+  // 查询表单
+  sb += `        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">\n`;
+
+  // Combine all visible query items (columns + workflow status)
+  const allQueryParams = [...queryCols.map(c => ({
+    type: 'column',
+    label: c.columnComment,
+    prop: c.columnName,
+    comp: c.componentType
+  }))];
+
+  if (isFlow) {
+    allQueryParams.push({ type: 'flow', label: '审核状态', prop: 'audit_status' });
+  }
+
+  const overflow = allQueryParams.length > 3;
+
+  for (let i = 0; i < allQueryParams.length; i++) {
+    const item = allQueryParams[i];
+    const isHidden = overflow && i >= 3;
+
+    if (isHidden) {
+      if (i === 3) sb += `          <template v-if="searchExpanded">\n`;
+    }
+
+    sb += `          <el-form-item prop="${item.prop}">\n`;
+    if (item.type === 'flow') {
+      sb += `            <el-select v-model="queryParams.audit_status" placeholder="审核状态" clearable>\n`;
+      sb += `              <el-option label="待提交" value="0" />\n`;
+      sb += `              <el-option label="审核中" value="1" />\n`;
+      sb += `              <el-option label="已通过" value="2" />\n`;
+      sb += `              <el-option label="已驳回" value="3" />\n`;
+      sb += `            </el-select>\n`;
+    } else if (REMOTE_DATA_COMPONENTS.includes(item.comp)) {
+      sb += `            <el-select v-model="queryParams.${item.prop}" placeholder="${item.label}" clearable>\n`;
+      sb += `              <el-option v-for="opt in ${item.prop}Options" :key="opt.id" :label="opt.name" :value="opt.id" />\n`;
+      sb += `            </el-select>\n`;
+    } else {
+      sb += `            <el-input v-model="queryParams.${item.prop}" placeholder="${item.label}" clearable @keyup.enter="handleQuery" />\n`;
+    }
+    sb += `          </el-form-item>\n`;
+
+    if (isHidden && i === allQueryParams.length - 1) {
+      sb += `          </template>\n`;
+    }
+  }
+
+  sb += `          <el-form-item>\n`;
+  sb += `            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>\n`;
+  sb += `            <el-button icon="Refresh" @click="resetQuery">重置</el-button>\n`;
+  if (overflow) {
+    sb += `            <el-button link type="primary" @click="searchExpanded = !searchExpanded">\n`;
+    sb += `              {{ searchExpanded ? '收起' : '展开' }}\n`;
+    sb += `              <el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon>\n`;
+    sb += `            </el-button>\n`;
+  }
+  sb += `          </el-form-item>\n`;
+  sb += `        </el-form>\n\n`;
+
+  // 操作按钮
+  sb += `        <el-row :gutter="10" class="mb8">\n`;
+  sb += `          <el-col :span="1.5">\n`;
+  sb += `            <el-button type="primary" plain icon="Plus" @click="handleAdd">新增</el-button>\n`;
+  sb += `          </el-col>\n`;
+  sb += `          <el-col :span="1.5">\n`;
+  sb += `            <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button>\n`;
+  sb += `          </el-col>\n`;
+  sb += `          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>\n`;
+  sb += `        </el-row>\n\n`;
+
+  // 数据表格
+  sb += `        <el-table v-loading="loading" :data="dataList" @selection-change="handleSelectionChange">\n`;
+  sb += `          <el-table-column type="selection" width="55" align="center" />\n`;
+
+  if (listCols.length > 0) {
+    const firstCol = listCols[0];
+    sb += `          <el-table-column label="${firstCol.columnComment}" align="center" prop="${firstCol.columnName}">\n`;
+    sb += `            <template #default="scope">\n`;
+    sb += `              <el-button link type="primary" @click="handleView(scope.row)">{{ scope.row.${firstCol.columnName} }}</el-button>\n`;
+    sb += `            </template>\n`;
+    sb += `          </el-table-column>\n`;
+
+    for (let i = 1; i < listCols.length; i++) {
+      const col = listCols[i];
+      if (REMOTE_DATA_COMPONENTS.includes(col.componentType)) {
+        sb += `          <el-table-column label="${col.columnComment}" align="center">\n`;
+        sb += `            <template #default="scope">\n`;
+        sb += `              <span>{{ getLabel(${col.columnName}Options, scope.row.${col.columnName}) }}</span>\n`;
+        sb += `            </template>\n`;
+        sb += `          </el-table-column>\n`;
+      } else if (col.componentType === 'image-upload') {
+        sb += `          <el-table-column label="${col.columnComment}" align="center">\n`;
+        sb += `            <template #default="scope">\n`;
+        sb += `              <image-preview :src="scope.row.${col.columnName}" :width="50" :height="50" />\n`;
+        sb += `            </template>\n`;
+        sb += `          </el-table-column>\n`;
+      } else if (col.componentType === 'upload') {
+        sb += `          <el-table-column label="${col.columnComment}" align="center">\n`;
+        sb += `            <template #default="scope">\n`;
+        sb += `              <div v-if="Array.isArray(scope.row.${col.columnName})">\n`;
+        sb += `                <div v-for="file in scope.row.${col.columnName}" :key="file.id">\n`;
+        sb += `                   <el-link :href="file.url" type="primary" target="_blank">{{ file.name }}</el-link>\n`;
+        sb += `                </div>\n`;
+        sb += `              </div>\n`;
+        sb += `              <span v-else>{{ scope.row.${col.columnName} }}</span>\n`;
+        sb += `            </template>\n`;
+        sb += `          </el-table-column>\n`;
+      } else {
+        sb += `          <el-table-column label="${col.columnComment}" align="center" prop="${col.columnName}" :show-overflow-tooltip="true" />\n`;
+      }
+    }
+  }
+
+  if (isFlow) {
+    sb += `          <el-table-column label="审核状态" align="center" prop="audit_status">\n`;
+    sb += `            <template #default="scope">\n`;
+    sb += `              <el-tag v-if="scope.row.audit_status == '0' || !scope.row.audit_status" type="info">待提交</el-tag>\n`;
+    sb += `              <el-tag v-else-if="scope.row.audit_status == '1'" type="warning">审核中</el-tag>\n`;
+    sb += `              <el-tag v-else-if="scope.row.audit_status == '2'" type="success">已通过</el-tag>\n`;
+    sb += `              <el-tag v-else-if="scope.row.audit_status == '3'" type="danger">已驳回</el-tag>\n`;
+    sb += `            </template>\n`;
+    sb += `          </el-table-column>\n`;
+  }
+
+  sb += `          <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="200">\n`;
+  sb += `            <template #default="scope">\n`;
+  if (isFlow) {
+    sb += `              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">修改</el-button>\n`;
+    sb += `              <template v-if="true">\n`; // Always render template if isFlow is true
+    sb += `                <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="scope.row.audit_status == '0' || !scope.row.audit_status">提交审核</el-button>\n`;
+    // sb += `                <el-button link type="warning" icon="Check" @click="handleAudit(scope.row)" v-if="scope.row.audit_status == '1'">审核</el-button>\n`;
+    sb += `              </template>\n`;
+    sb += `              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">删除</el-button>\n`;
+  } else {
+    sb += `              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>\n`;
+    sb += `              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>\n`;
+  }
+  sb += `            </template>\n`;
+  sb += `          </el-table-column>\n`;
+  sb += `        </el-table>\n\n`;
+
+  sb += `        <pagination v-show="total>0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />\n`;
+
+  if (treeCol) {
+    sb += `      </el-col>\n`;
+    sb += `    </el-row>\n`;
+  }
+
+  // 动态表单组件对话框
+  sb += `    <el-dialog v-model="formOpen" width="1120px" append-to-body destroy-on-close class="form-dialog" :show-close="false">\n`;
+  sb += `       <dynamic-renderer v-if="formOpen" :path="\`/dynamic/\${tableName}/form\`" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleSwitchMode" />\n`;
+  sb += `    </el-dialog>\n`;
+
+  sb += `  </div>\n`;
+  sb += `</template>\n\n`;
+
+  sb += `<script setup>\n`;
+  sb += `import { ref, reactive, toRefs, onMounted, watch } from 'vue';\n`;
+  sb += `import { ElMessage, ElMessageBox } from 'element-plus';\n`;
+  sb += `import { useRouter } from 'vue-router';\n`;
+  sb += `import request from '@/utils/request';\n\n`;
+
+  sb += `const router = useRouter();\n`;
+  sb += `const loading = ref(true);\n`;
+  sb += `const showSearch = ref(true);\n`;
+  sb += `const searchExpanded = ref(false);\n`;
+  sb += `const showTree = ref(true);\n`;
+  sb += `const ids = ref([]);\n`;
+  sb += `const single = ref(true);\n`;
+  sb += `const multiple = ref(true);\n`;
+  sb += `const total = ref(0);\n`;
+  sb += `const dataList = ref([]);\n`;
+  sb += `const filterText = ref('');\n`;
+  sb += `const treeRef = ref(null);\n\n`;
+
+  sb += `// 表单对话框状态\n`;
+  sb += `const formOpen = ref(false);\n`;
+  sb += `const formId = ref(null);\n`;
+  sb += `const formMode = ref('add');\n`;
+  sb += `const formTitle = ref('');\n\n`;
+
+  sb += `const modelId = ref(${table.id});\n`;
+  sb += `const tableName = ref('${table.tableName}');\n\n`;
+
+  sb += `const data = reactive({\n`;
+  sb += `  queryParams: {\n`;
+  sb += `    pageNum: 1,\n`;
+  sb += `    pageSize: 10,\n`;
+  for (const col of queryCols) {
+    sb += `    ${col.columnName}: undefined,\n`;
+  }
+  if (treeCol) {
+    sb += `    ${treeCol.columnName}: undefined,\n`;
+  }
+  if (isFlow) {
+    sb += `    audit_status: undefined\n`;
+  }
+  sb += `  }\n`;
+  sb += `});\n`;
+  sb += `const { queryParams } = toRefs(data);\n\n`;
+
+  if (treeCol) {
+    sb += `const ${treeCol.columnName}Options = ref([]);\n`;
+  }
+  for (const col of queryCols) {
+    if (REMOTE_DATA_COMPONENTS.includes(col.componentType)) {
+      sb += `const ${col.columnName}Options = ref([]);\n`;
+    }
+  }
+  sb += `\n`;
+
+  sb += `onMounted(() => {\n`;
+  sb += `  loadOptions();\n`;
+  sb += `  getList();\n`;
+  sb += `});\n\n`;
+
+  if (treeCol) {
+    sb += `watch(filterText, (val) => {\n`;
+    sb += `  treeRef.value?.filter(val);\n`;
+    sb += `});\n\n`;
+
+    sb += `function filterNode(value, data) {\n`;
+    sb += `  if (!value) return true;\n`;
+    sb += `  return data.name.indexOf(value) !== -1;\n`;
+    sb += `}\n\n`;
+
+    sb += `function handleNodeClick(data) {\n`;
+    sb += `  queryParams.value.${treeCol.columnName} = data.id;\n`;
+    sb += `  handleQuery();\n`;
+    sb += `}\n\n`;
+  }
+
+  sb += `const loadOptions = async () => {\n`;
+  if (treeCol) {
+    sb += `  request({\n`;
+    sb += `    url: '/system/categoryTree/tree',\n`;
+    sb += `    method: 'get',\n`;
+    sb += `    params: { categoryType: \`\${tableName.value}_${treeCol.columnName}\` }\n`;
+    sb += `  }).then(res => {\n`;
+    sb += `    if (res.code === 200) ${treeCol.columnName}Options.value = res.data || [];\n`;
+    sb += `  });\n`;
+  }
+  for (const col of queryCols) {
+    if (REMOTE_DATA_COMPONENTS.includes(col.componentType)) {
+      sb += `  request({ url: '/system/categoryTree/tree', method: 'get', params: { categoryType: \`\${tableName.value}_${col.columnName}\` } }).then(res => {\n`;
+      sb += `    if (res.code === 200) ${col.columnName}Options.value = res.data || [];\n`;
+      sb += `  });\n`;
+    }
+  }
+  sb += `};\n\n`;
+
+  sb += `const getList = () => {\n`;
+  sb += `  loading.value = true;\n`;
+  sb += `  request({\n`;
+  sb += `    url: \`/lowCode/data/\${modelId.value}/list\`,\n`;
+  sb += `    method: 'get',\n`;
+  sb += `    params: queryParams.value\n`;
+  sb += `  }).then(res => {\n`;
+  sb += `    dataList.value = res.data.items;\n`;
+  sb += `    total.value = res.data.total;\n`;
+  sb += `    loading.value = false;\n`;
+  sb += `  });\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleQuery = () => {\n`;
+  sb += `  queryParams.value.pageNum = 1;\n`;
+  sb += `  getList();\n`;
+  sb += `};\n\n`;
+
+  sb += `const resetQuery = () => {\n`;
+  sb += `  queryParams.value = { pageNum: 1, pageSize: 10 };\n`;
+  sb += `  handleQuery();\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleSelectionChange = (selection) => {\n`;
+  sb += `  ids.value = selection.map(item => item.id);\n`;
+  sb += `  single.value = selection.length !== 1;\n`;
+  sb += `  multiple.value = !selection.length;\n`;
+  sb += `};\n\n`;
+
+  sb += `const openForm = (mode, id, title) => {\n`;
+  sb += `  formMode.value = mode;\n`;
+  sb += `  formId.value = id;\n`;
+  sb += `  formTitle.value = title;\n`;
+  sb += `  formOpen.value = true;\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleFormSuccess = () => {\n`;
+  sb += `  formOpen.value = false;\n`;
+  sb += `  getList();\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleSwitchMode = (mode, id) => {\n`;
+  sb += `  formMode.value = mode;\n`;
+  sb += `  if (id) formId.value = id;\n`;
+  sb += `};\n\n`;
+
+  sb += `const getLabel = (options, value) => {\n`;
+  sb += `  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;\n`;
+  sb += `  const stack = [...options];\n`;
+  sb += `  while (stack.length > 0) {\n`;
+  sb += `    const node = stack.pop();\n`;
+  sb += `    if (String(node.id) === String(value)) return node.name;\n`;
+  sb += `    if (node.children && node.children.length > 0) stack.push(...node.children);\n`;
+  sb += `  }\n`;
+  sb += `  return value;\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleAdd = () => {\n`;
+  sb += `  openForm('add', null, '新增');\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleUpdate = (row) => {\n`;
+  sb += `  openForm('edit', row.id, '修改');\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleView = (row) => {\n`;
+  sb += `  openForm('view', row.id, '查看');\n`;
+  sb += `};\n\n`;
+
+  if (isFlow) {
+    sb += `const handleSubmit = (row) => {\n`;
+    sb += `  ElMessageBox.confirm('确认提交审核吗？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {\n`;
+    sb += `    return request({ url: '/api/lc/flow/submit', method: 'post', data: { modelId: modelId.value, recordId: row.id } });\n`;
+    sb += `  }).then(() => {\n`;
+    sb += `    ElMessage.success('提交成功');\n`;
+    sb += `    getList();\n`;
+    sb += `  }).catch(() => {});\n`;
+    sb += `};\n\n`;
+    sb += `const handleAudit = (row) => {\n`;
+    sb += `  openForm('audit', row.id, '流程审核');\n`;
+    sb += `};\n\n`;
+  }
+
+
+  sb += `const handleDelete = (row) => {\n`;
+  sb += `  const delIds = row.id || ids.value.join(',');\n`;
+  sb += `  ElMessageBox.confirm('是否确认删除选中的数据项？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {\n`;
+  sb += `    return request({ url: \`/lowCode/data/\${modelId.value}/\${delIds}\`, method: 'delete' });\n`;
+  sb += `  }).then(() => {\n`;
+  sb += `    getList();\n`;
+  sb += `    ElMessage.success('删除成功');\n`;
+  sb += `  }).catch(() => {});\n`;
+  sb += `};\n\n`;
+
+  sb += `</script>\n\n`;
+  sb += `<style scoped>\n`;
+  sb += `.tree-column {\n`;
+  sb += `  border-right: 1px solid #ebeef5;\n`;
+  sb += `  transition: width 0.3s;\n`;
+  sb += `}\n`;
+  sb += `.head-container {\n`;
+  sb += `  margin-bottom: 20px;\n`;
+  sb += `}\n`;
+  sb += `.toggle-tree {\n`;
+  sb += `  position: absolute;\n`;
+  sb += `  top: 50%;\n`;
+  sb += `  transform: translateY(-50%);\n`;
+  sb += `  width: 14px;\n`;
+  sb += `  height: 60px;\n`;
+  sb += `  background: #fff;\n`;
+  sb += `  display: flex;\n`;
+  sb += `  align-items: center;\n`;
+  sb += `  justify-content: center;\n`;
+  sb += `  cursor: pointer;\n`;
+  sb += `  border-radius: 15px;\n`;
+  sb += `  border: 1px solid #409eff;\n`;
+  sb += `  z-index: 100;\n`;
+  sb += `  box-shadow: 0 0 4px rgba(0,0,0,0.1);\n`;
+  sb += `  color: #409eff;\n`;
+  sb += `  opacity: 0.6;\n`;
+  sb += `  transition: all 0.3s;\n`;
+  sb += `}\n`;
+  sb += `.toggle-tree:hover {\n`;
+  sb += `  opacity: 1;\n`;
+  sb += `  width: 18px;\n`;
+  sb += `  background: #f0f7ff;\n`;
+  sb += `}\n`;
+  sb += `.query-form {\n`;
+  sb += `  margin-bottom: 15px;\n`;
+  sb += `  background: #fff;\n`;
+  sb += `  padding: 15px 15px 0 15px;\n`;
+  sb += `  border-radius: 4px;\n`;
+  sb += `}\n`;
+  sb += `.form-dialog :deep(.el-dialog__header) {\n`;
+  sb += `  padding: 0 !important;\n`;
+  sb += `  margin: 0 !important;\n`;
+  sb += `  display: none;\n`; // Maintain display none just in case
+  sb += `}\n`;
+  sb += `.form-dialog :deep(.el-dialog__body) {\n`;
+  sb += `  padding: 0 !important;\n`;
+  sb += `}\n`;
+  sb += `.form-dialog :deep(.app-container) {\n`;
+  sb += `  padding: 0 !important;\n`;
+  sb += `}\n`;
+  sb += `.form-dialog :deep(.el-card) {\n`;
+  sb += `  border: none;\n`;
+  sb += `}\n`;
+  sb += `</style>`;
+
+  return sb;
+}
+

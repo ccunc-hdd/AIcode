@@ -100,18 +100,4 @@ public interface ISysLcModelService {
      */
     void batchSaveModelColumn(List<SysLcModelColumn> columns);
 
-    /**
-     * 生成模型默认页面（列表、新增、编辑、详情）
-     * 
-     * @param modelId 模型ID
-     */
-    void generateDefaultPages(Long modelId);
-
-    /**
-     * 查询模型字段并转换为 Amis 格式列表
-     * 
-     * @param modelColumn 查询条件
-     * @return Amis 格式列表
-     */
-    List<java.util.Map<String, Object>> selectModelColumnAmisList(SysLcModelColumn modelColumn);
 }

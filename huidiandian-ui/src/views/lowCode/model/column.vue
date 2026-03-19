@@ -33,9 +33,9 @@
             <el-table-column label="物理字段名" align="left" prop="columnName" :show-overflow-tooltip="true" />
             <el-table-column label="字段描述" align="left" prop="columnComment" :show-overflow-tooltip="true" />
             <el-table-column label="SQL数据类型" align="left" prop="columnType" />
-            <el-table-column label="AMIS组件类型" align="left" prop="componentType">
+            <el-table-column label="组件类型" align="left" prop="componentType">
                 <template #default="scope">
-                    <span>{{lc_amis_to_mysql_type.find(d => d.label === scope.row.componentType)?.remark ||
+                    <span>{{lc_component_to_mysql_type.find(d => d.label === scope.row.componentType)?.remark ||
                         scope.row.componentType}}</span>
                 </template>
             </el-table-column>
@@ -130,10 +130,10 @@
                     <el-input v-model="form.columnName" placeholder="字段数据库名，如 'phone_number'"
                         :disabled="form.id != null" />
                 </el-form-item>
-                <el-form-item label="AMIS控件类型" prop="componentType">
+                <el-form-item label="控件类型" prop="componentType">
                     <el-select v-model="form.componentType" placeholder="请选择" style="width: 100%"
                         @change="handleComponentTypeChange">
-                        <el-option v-for="dict in lc_amis_to_mysql_type" :key="dict.value" :label="dict.remark"
+                        <el-option v-for="dict in lc_component_to_mysql_type" :key="dict.value" :label="dict.remark"
                             :value="dict.label" />
                     </el-select>
                 </el-form-item>
@@ -142,7 +142,7 @@
                     <el-button type="primary" link icon="Setting" @click="handleEditCategory(form)">配置节点</el-button>
                 </el-form-item>
                 <el-form-item label="日期格式"
-                    v-if="['input-date', 'input-date-range'].includes(form.componentType)">
+                    v-if="['date-picker', 'time-picker', 'time-select'].includes(form.componentType)">
                     <el-input v-model="form.dateFormat" placeholder="YYYY-MM-DD" />
                 </el-form-item>
                 <el-form-item label="SQL绑定类型" prop="columnType">
@@ -183,7 +183,7 @@ const { proxy } = getCurrentInstance();
 const route = useRoute();
 const router = useRouter();
 
-const { lc_amis_to_mysql_type, sys_lc_column_category } = useDict("lc_amis_to_mysql_type", "sys_lc_column_category");
+const { lc_component_to_mysql_type, sys_lc_column_category } = useDict("lc_component_to_mysql_type", "sys_lc_column_category");
 
 const columnList = ref([]);
 const open = ref(false);
@@ -218,11 +218,8 @@ const data = reactive({
     }
 });
 
-const REMOTE_DATA_COMPONENTS = [
-    "select", "nested-select", "chained-select", "checkboxes", "radios", "input-tree",
-    "input-tag", "list-select", "button-group-select", "picker", "transfer",
-    "transfer-picker", "tabs-transfer"
-];
+const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"];
+const UPLOAD_COMPONENTS = ["upload", "image-upload"];
 
 const { queryParams, form, rules } = toRefs(data);
 
@@ -243,11 +240,12 @@ function getList(data) {
         size: queryParams.value.pageSize,
         tableId: queryParams.value.tableId,
         columnName: queryParams.value.columnName,
-        columnComment: queryParams.value.columnComment
+        columnComment: queryParams.value.columnComment,
+        columnCategory: 'business'
     };
     listModelColumn(params).then(response => {
         rendering.value = true; // 开始赋值，忽略产生的事件
-        columnList.value = response.data.records;
+        columnList.value = response.data.records.filter(item => item.columnCategory === 'business');
         total.value = parseInt(response.data.total) || 0;
         loading.value = false;
         // 数据加载后，确保拖拽初始化
@@ -293,7 +291,7 @@ function reset() {
 
 /** 自动根据控件类型填充 SQL 类型 */
 function handleComponentTypeChange(val) {
-    const dict = lc_amis_to_mysql_type.value.find(item => item.label === val);
+    const dict = lc_component_to_mysql_type.value.find(item => item.label === val);
     if (dict) {
         form.value.columnType = dict.value;
     }

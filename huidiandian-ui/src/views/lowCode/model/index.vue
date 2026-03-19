@@ -84,14 +84,9 @@
                                     <el-dropdown-menu>
                                         <el-dropdown-item icon="view" @click="handleViewColumns(scope.row)"
                                             v-if="checkPermi(['lowcode:column:query'])">字段维护</el-dropdown-item>
-                                        <el-dropdown-item icon="monitor" @click="handleViewPage(scope.row)"
-                                            v-if="checkPermi(['lowcode:model:query'])">低代码页面</el-dropdown-item>
-                                        <el-dropdown-item icon="edit" @click="handleViewFormPage(scope.row)"
-                                            v-if="checkPermi(['lowcode:model:query'])">表单设计</el-dropdown-item>
                                         <el-dropdown-item icon="document" @click="handleViewDynamicPage(scope.row)"
                                             v-if="checkPermi(['lowcode:design:list'])">动态页面管理</el-dropdown-item>
-                                        <el-dropdown-item icon="setting" @click="handleViewRelatedPage(scope.row)"
-                                            v-if="checkPermi(['lowcode:design:list'])">关联设置</el-dropdown-item>
+
                                     </el-dropdown-menu>
                                 </template>
                             </el-dropdown>
@@ -393,11 +388,6 @@ function handleViewPage(row) {
     router.push({ path: "/lowCode/lowCodeList", query: { modelId: row.id } });
 }
 
-/** 查看关联页面列表 */
-function handleViewRelatedPage(row) {
-    if (!row.id) return;
-    router.push({ path: "/lowcode/design", query: { modelId: row.id } });
-}
 
 /** 查看动态页面列表 */
 function handleViewDynamicPage(row) {
@@ -405,26 +395,9 @@ function handleViewDynamicPage(row) {
     router.push({ path: "/lowcode/dynamicPage", query: { modelId: row.id } });
 }
 
-/** 进入表单设计器 */
-async function handleViewFormPage(row) {
-    if (!row.id) return;
-
-    try {
-        // 1. 查询该模型下是否已经有表单页面
-        const response = await listPage({ modelId: row.id, page: 1, size: 10, pageType: "form" });
-        const pages = response.data.records || [];
-
-        // 寻找类型为表单的页面。建表时会自动创建 pageType 为 'form' 的页面
-        let targetPage = pages[0];
-        const routeData = router.resolve(`/low-code/design-form/${targetPage.id}`);
-        window.open(routeData.href, '_blank');
-    } catch (error) {
-        console.error("handleViewFormPage error", error);
-        proxy.$modal.msgError("获取页面信息失败");
-    }
-}
 
 /** 提交按钮 */
+
 function submitForm() {
     proxy.$refs["modelRef"].validate(valid => {
         if (valid) {

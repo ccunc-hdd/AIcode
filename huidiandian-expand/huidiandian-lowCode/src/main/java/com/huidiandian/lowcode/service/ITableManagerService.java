@@ -1,7 +1,5 @@
 package com.huidiandian.lowcode.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.huidiandian.lowcode.domain.SysLcPage;
 
 import java.util.List;
 import java.util.Map;
@@ -44,23 +42,5 @@ public interface ITableManagerService {
      */
     String getJavaTypeFromMySQLType(String mysqlType);
 
-    /**
-     * 获取支持的 MySQL 类型列表
-     * 
-     * @return MySQL 类型列表
-     */
-    List<String> getSupportedMySQLTypes();
-
-    /**
-     * 获取 AMIS 组件类型到 MySQL 类型映射
-     */
-    Map<String, String> getAmisToMysqlTypeMap();
-
-    /**
-     * 查找节点下所有的表单项 (带有 name 属性)
-     * 
-     * @param node   当前扫描节点 (通常为 Schema 根节点)
-     * @param fields 存储找到的字段节点列表
-     */
-    void findAllFieldsForForm(JsonNode node, List<JsonNode> fields);
 }
+

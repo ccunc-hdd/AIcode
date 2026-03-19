@@ -129,7 +129,7 @@ const props = defineProps({
 const emit = defineEmits(['confirm', 'back']);
 
 // 获取数据字典
-const { lc_amis_to_mysql_type: fieldTypeOptions } = proxy.useDict('lc_amis_to_mysql_type');
+const { lc_component_to_mysql_type: fieldTypeOptions } = proxy.useDict('lc_component_to_mysql_type');
 
 const subsystemName = ref('');
 const localModules = ref([]);

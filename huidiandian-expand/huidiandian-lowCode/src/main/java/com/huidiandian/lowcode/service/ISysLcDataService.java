@@ -33,7 +33,7 @@ public interface ISysLcDataService {
      * @param data    插入的数据（键值对）
      * @return 影响行数
      */
-    int insertData(Long modelId, Map<String, Object> data);
+    Long insertData(Long modelId, Map<String, Object> data);
 
     /**
      * 动态更新一条记录

@@ -73,8 +73,8 @@
             i.business_id,
             i.activity_status,
             d.flow_name,
-            t.form_custom,
-            t.form_path
+            COALESCE(NULLIF(t.form_custom, ''), (CASE WHEN i.business_id LIKE '%:%' THEN 'Y' ELSE NULL END), d.form_custom) as form_custom,
+            COALESCE(NULLIF(t.form_path, ''), (CASE WHEN i.business_id LIKE '%:%' THEN SUBSTRING_INDEX(i.business_id, ':', 1) ELSE NULL END), d.form_path) as form_path
         FROM flow_task AS t
         LEFT JOIN flow_user uu ON uu.associated = t.id
         LEFT JOIN flow_definition d on t.definition_id = d.id
@@ -116,7 +116,8 @@
             t.update_time,
             t.tenant_id,
             i.business_id,
-            t.form_path,
+            COALESCE(NULLIF(t.form_custom, ''), (CASE WHEN i.business_id LIKE '%:%' THEN 'Y' ELSE NULL END), d.form_custom) as form_custom,
+            COALESCE(NULLIF(t.form_path, ''), (CASE WHEN i.business_id LIKE '%:%' THEN SUBSTRING_INDEX(i.business_id, ':', 1) ELSE NULL END), d.form_path) as form_path,
             d.flow_name
         from ( SELECT MAX(id) as id
                FROM flow_his_task
@@ -146,7 +147,9 @@
             a.create_time,
             b.node_name,
             b.id ,
-            d.flow_name
+            d.flow_name,
+            COALESCE(NULLIF(b.form_custom, ''), (CASE WHEN b.business_id LIKE '%:%' THEN 'Y' ELSE NULL END), d.form_custom) as form_custom,
+            COALESCE(NULLIF(b.form_path, ''), (CASE WHEN b.business_id LIKE '%:%' THEN SUBSTRING_INDEX(b.business_id, ':', 1) ELSE NULL END), d.form_path) as form_path
         FROM
             `flow_user` a
                 LEFT JOIN flow_instance b ON a.associated = b.id

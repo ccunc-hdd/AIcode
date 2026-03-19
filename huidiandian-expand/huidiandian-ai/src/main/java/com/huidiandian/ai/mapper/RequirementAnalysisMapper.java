@@ -1,7 +1,6 @@
 package com.huidiandian.ai.mapper;
 
 import com.huidiandian.ai.domain.RequirementAnalysis;
-import java.util.List;
 
 /**
  * 需求分析Mapper接口

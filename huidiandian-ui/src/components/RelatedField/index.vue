@@ -182,12 +182,11 @@
           <div class="insert-form-container">
              <!-- 支持通过插槽自定义整个插入表单 -->
              <slot name="insert-form" :form="form">
-               <div v-if="amisSchema" class="amis-wrapper">
-                  <!-- 这里实际上应该加载子模块的表单配置 -->
-                  <!-- <AmisRenderer :schema="amisSchema" @success="handleAmisSuccess" /> -->
+               <div class="insert-placeholder">
                   <p class="mock-tip">正在加载子模块 [{{ columnConfig.relate || '未知' }}] 的添加页面...</p>
                </div>
-               <el-form v-else :model="form" label-width="100px" label-position="top" class="custom-form">
+               <el-form :model="form" label-width="100px" label-position="top" class="custom-form">
+
                  <el-alert title="检测到该字段关联了子模块，请填写以下信息完成添加" type="info" :closable="false" style="margin-bottom: 20px" />
                  <el-row :gutter="20">
                    <el-col :span="24">
@@ -283,7 +282,7 @@ const dataList = ref([]);
 const total = ref(0);
 const selectedRows = ref([]);
 const form = ref({ name: '', remark: '' });
-const amisSchema = ref(null);
+
 
 const queryParams = ref({
   pageNum: 1,
@@ -366,8 +365,9 @@ async function loadAmisForm() {
      // 优先使用缓存或加载子模块配置
      const res = await listPage({ modelId: columnConfig.value.relateId, pageType: 'form' });
      if (res.data && res.data.records && res.data.records[0]) {
-       // amisSchema.value = res.data.records[0];
+       // 子模块配置加载逻辑待重构
      }
+
   } catch (e) {
     console.error('Fetch sub-module form failed', e);
   }

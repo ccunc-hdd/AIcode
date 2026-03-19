@@ -31,14 +31,14 @@
                 :value="parseInt(dict.value)"></el-option>
             </el-select>
           </el-form-item>
-          <el-form-item label="审批表单是否自定义" prop="formCustom">
+          <!-- <el-form-item label="审批表单是否自定义" prop="formCustom">
             <el-select v-model="form.formCustom" clearable>
-              <el-option label="表单路径" value="N"></el-option>
+              <el-option label="动态表单" value="Y"></el-option> -->
               <!--TODO form 开发中-->
               <!--              <el-option label="动态表单" value="Y"></el-option>-->
-            </el-select>
-          </el-form-item>
-          <el-form-item label="审批表单路径" prop="formPath" v-if="form.formCustom === 'N'">
+            <!-- </el-select>
+          </el-form-item> -->
+          <!-- <el-form-item label="审批表单路径" prop="formPath" v-if="form.formCustom === 'N'">
             <el-input v-model="form.formPath" placeholder="请输入审批表单路径" maxlength="100" show-word-limit />
           </el-form-item>
           <el-form-item label="审批流程表单" v-else-if="form.formCustom === 'Y'">
@@ -46,7 +46,7 @@
               <el-option v-for="item in definitionList" :key="item.id" :label="`${item.formName} - v${item.version}`"
                 :value="item.id"></el-option>
             </el-select>
-          </el-form-item>
+          </el-form-item> -->
         </div>
         <div v-show="tabsValue === '2'">
           <el-form-item prop="listenerRows" class="listenerItem">
@@ -111,7 +111,7 @@ const form = reactive({
   modelValue: '',
   version: null,
   isPublish: null,
-  formCustom: null,
+  formCustom: 'Y',
   formPath: null,
   createTime: null,
   updateTime: null,

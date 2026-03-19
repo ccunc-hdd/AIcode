@@ -102,13 +102,7 @@ export function updateModelColumnSort(data) {
         data: data
     })
 }
-// 重新生成默认页面
-export function generateDefaultPages(modelId) {
-    return request({
-        url: '/api/lc/model/generateDefaultPages/' + modelId,
-        method: 'post'
-    })
-}
+
 
 // 批量保存模型字段（新增或更新）
 export function batchSaveModelColumn(data) {

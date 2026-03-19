@@ -10,14 +10,8 @@ import java.util.Map;
  */
 public interface SysLcDataMapper {
 
-        /**
-         * 查询数据列表
-         *
-         * @param tableName   表名
-         * @param queryParams 查询参数
-         * @return 记录列表
-         */
         List<Map<String, Object>> selectList(@Param("tableName") String tableName,
+                        @Param("columns") List<String> columns,
                         @Param("queryParams") Map<String, Object> queryParams,
                         @Param("isFuzzyMap") Map<String, Boolean> isFuzzyMap,
                         @Param("isRangeMap") Map<String, Boolean> isRangeMap);
@@ -39,9 +33,11 @@ public interface SysLcDataMapper {
          *
          * @param tableName 表名
          * @param id        主键 ID
+         * @param columns   查询的列
          * @return 记录（Map格式）
          */
-        Map<String, Object> selectById(@Param("tableName") String tableName, @Param("id") Long id);
+        Map<String, Object> selectById(@Param("tableName") String tableName, @Param("id") Long id,
+                        @Param("columns") List<String> columns);
 
         /**
          * 动态插入一条记录

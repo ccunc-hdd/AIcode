@@ -31,12 +31,19 @@
 
         <el-row :gutter="10" class="mb8">
             <el-col :span="1.5">
-                <el-button type="primary" plain icon="Plus" @click="handleAdd">新增页面</el-button>
+                <el-button type="primary" plain icon="Plus" @click="handleAdd"
+                    v-hasPermi="['lowcode:dynamicPage:add']">新增页面</el-button>
+            </el-col>
+            <el-col :span="1.5">
+                <el-button type="warning" plain icon="Document" @click="handleShowGenDialog"
+                    v-if="queryParams.modelId" v-hasPermi="['lowcode:model:edit']">生成默认页面</el-button>
             </el-col>
             <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
         </el-row>
 
-        <el-table v-loading="loading" :data="pageList">
+        <el-table v-loading="loading" :data="pageList" @selection-change="handleSelectionChange">
+            <el-table-column type="selection" width="55" align="center" />
+
             <el-table-column label="ID" align="center" prop="id" width="80" />
             <el-table-column label="页面编码" align="center" prop="pageCode" />
             <el-table-column label="页面名称" align="center" prop="pageName" />
@@ -71,7 +78,9 @@
                             <el-dropdown-menu>
                                 <el-dropdown-item icon="Position" @click="handlePublish(scope.row)">编译发布</el-dropdown-item>
                                 <el-dropdown-item icon="Document" @click="handleVersionHistory(scope.row)">历史版本</el-dropdown-item>
+                                <el-dropdown-item icon="CopyDocument" @click="handleCopy(scope.row)">复制页面</el-dropdown-item>
                                 <el-dropdown-item icon="Delete" @click="handleDelete(scope.row)" style="color: #f56c6c;">删除页面</el-dropdown-item>
+
                             </el-dropdown-menu>
                         </template>
                     </el-dropdown>
@@ -141,6 +150,24 @@
             </template>
         </el-dialog>
 
+        <!-- 选择生成类型对话框 -->
+        <el-dialog title="选择生成页面类型" v-model="genOpen" width="400px" append-to-body>
+            <el-form label-width="80px">
+                <el-form-item label="生成类型">
+                    <el-checkbox-group v-model="genForm.types">
+                        <el-checkbox label="form">表单页</el-checkbox>
+                        <el-checkbox label="list">列表页</el-checkbox>
+                    </el-checkbox-group>
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <div class="dialog-footer">
+                    <el-button type="primary" @click="handleRegenerateFormPage">确 定</el-button>
+                    <el-button @click="genOpen = false">取 消</el-button>
+                </div>
+            </template>
+        </el-dialog>
+
         <!-- 发布对话框 -->
         <el-dialog title="发布新版本" v-model="publishOpen" width="500px" append-to-body>
             <el-form ref="publishRef" :model="publishForm" :rules="publishRules" label-width="120px">
@@ -158,6 +185,24 @@
                 <div class="dialog-footer">
                     <el-button type="primary" @click="submitPublish" :loading="publishing">发 布</el-button>
                     <el-button @click="publishOpen = false">取 消</el-button>
+                </div>
+            </template>
+        </el-dialog>
+
+        <!-- 选择生成类型对话框 -->
+        <el-dialog title="选择生成页面类型" v-model="genOpen" width="400px" append-to-body>
+            <el-form label-width="80px">
+                <el-form-item label="生成类型">
+                    <el-checkbox-group v-model="genForm.types">
+                        <el-checkbox label="form">表单页</el-checkbox>
+                        <el-checkbox label="list">列表页</el-checkbox>
+                    </el-checkbox-group>
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <div class="dialog-footer">
+                    <el-button type="primary" @click="handleRegenerateFormPage">确 定</el-button>
+                    <el-button @click="genOpen = false">取 消</el-button>
                 </div>
             </template>
         </el-dialog>
@@ -188,8 +233,9 @@
 <script setup name="DynamicPage">
 import { ref, reactive, toRefs, getCurrentInstance, onMounted, watch } from 'vue';
 import { useRoute } from 'vue-router';
-import { listPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
-import { listModelTable } from "@/api/lowCode/model";
+import { listPageSource, getPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
+import { listModelTable, getModelTable, listModelColumnWithParam } from "@/api/lowCode/model";
+import { buildSfcTemplate, buildListSfcTemplate } from "@/utils/sfcGenerator";
 import { listCategoryTree } from "@/api/system/categoryTree";
 import MonacoEditor from "@/components/lowCode/MonacoEditor.vue";
 import request from '@/utils/request';
@@ -214,6 +260,13 @@ const versionTotal = ref(0);
 const categoryOptions = ref([]);
 const pageFuncOptions = ref([]);
 const currentPageCode = ref("");
+const ids = ref([]);
+const single = ref(true);
+const multiple = ref(true);
+const genOpen = ref(false);
+const genForm = reactive({
+    types: ['form', 'list']
+});
 
 const data = reactive({
     form: {},
@@ -296,6 +349,13 @@ function cancel() {
     reset();
 }
 
+/** 多选框选中数据 */
+function handleSelectionChange(selection) {
+    ids.value = selection.map(item => item.id);
+    single.value = selection.length !== 1;
+    multiple.value = !selection.length;
+}
+
 function reset() {
     form.value = {
         id: undefined,
@@ -306,7 +366,8 @@ function reset() {
         modelId: queryParams.value.modelId || (route.query.modelId ? String(route.query.modelId) : undefined),
         terminalType: "pc",
         pageCategory: undefined,
-        pageFunctionType: undefined
+        pageFunctionType: undefined,
+        pageType: "pageType"
     };
     proxy.resetForm("pageRef");
 }
@@ -469,6 +530,106 @@ function handleDelete(row) {
         proxy.$modal.msgSuccess("删除成功");
     }).catch(() => { });
 }
+
+/** 显示生成页面对话框 */
+function handleShowGenDialog() {
+    if (!queryParams.value.modelId) {
+        proxy.$modal.msgError("缺少模型参数，请先从模型管理进入或选择模型");
+        return;
+    }
+    genOpen.value = true;
+}
+
+/** 重新生成默认页面（列表页与表单页） */
+function handleRegenerateFormPage() {
+    if (genForm.types.length === 0) {
+        proxy.$modal.msgError("请至少选择一种生成类型");
+        return;
+    }
+    genOpen.value = false;
+    proxy.$modal.confirm('确认要根据选择重新生成默认页面内容吗？').then(async function () {
+        const modelId = queryParams.value.modelId;
+        // 1. 获取模型和字段
+        const [tableRes, colRes, pageRes] = await Promise.all([
+            getModelTable(modelId),
+            listModelColumnWithParam({ tableId: modelId }),
+            listPageSource({ modelId: modelId, terminalType: 'pc' })
+        ]);
+
+        const table = tableRes.data;
+        const columns = colRes.data?.records || colRes.data || colRes.rows;
+        const pageSources = pageRes.rows || pageRes.data?.records || pageRes.data || [];
+        
+        const existingForm = pageSources.find(p => p.pageType === 'form');
+        const existingList = pageSources.find(p => p.pageType === 'list');
+
+        const tasks = [];
+        // 2. 生成并保存表单页
+        if (genForm.types.includes('form')) {
+            const vueFormSource = buildSfcTemplate(table, columns);
+            if (existingForm) {
+                existingForm.vueSource = vueFormSource;
+                tasks.push(savePageSource(existingForm));
+            } else {
+                tasks.push(savePageSource({
+                    pageName: table.moduleName + " - 表单页面",
+                    pageCode: "form",
+                    modelId: table.id,
+                    pageCategory: table.tableName,
+                    pageType: "form",
+                    terminalType: "pc",
+                    status: "0",
+                    vueSource: vueFormSource
+                }));
+            }
+        }
+
+        // 3. 生成并保存列表页
+        if (genForm.types.includes('list')) {
+            const vueListSource = buildListSfcTemplate(table, columns);
+            if (existingList) {
+                existingList.vueSource = vueListSource;
+                tasks.push(savePageSource(existingList));
+            } else {
+                tasks.push(savePageSource({
+                    pageName: table.moduleName + " - 列表页面",
+                    pageCode: "list",
+                    modelId: table.id,
+                    pageCategory: table.tableName,
+                    pageType: "list",
+                    terminalType: "pc",
+                    status: "0",
+                    vueSource: vueListSource
+                }));
+            }
+        }
+        
+        return Promise.all(tasks);
+    }).then(() => {
+        proxy.$modal.alertSuccess("页面已重新生成，请及时编译发布以使更改生效");
+        getList();
+    }).catch(() => { });
+}
+
+/** 复制操作 */
+function handleCopy(row) {
+    const id = row.id || ids.value[0];
+    proxy.$modal.confirm('确认要复制该页面吗？').then(function () {
+        return getPageSource(id);
+    }).then(response => {
+        const source = response.data;
+        const copyData = { ...source };
+        copyData.id = undefined;
+        copyData.pageCode = source.pageCode + '_copy_' + Math.floor(Math.random() * 1000);
+        copyData.pageName = source.pageName + ' - 副本';
+        copyData.pageCategory = source.pageCategory === 'dynamic' ? source.pageCategory : 'common';
+        return savePageSource(copyData);
+    }).then(() => {
+        proxy.$modal.msgSuccess("复制成功");
+        getList();
+    }).catch(() => { });
+}
+
 
 // 移除 redundant getList()，已在 onMounted 中调用
 </script>

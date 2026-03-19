@@ -120,6 +120,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             if (Boolean.TRUE.equals(isLoadPage)) {
                 SysLcPageSource pageQuery = new SysLcPageSource();
                 pageQuery.setPageCategory(String.valueOf(parentId));
+                pageQuery.setPageType("dynamic"); // 只加载动态页面
                 pageQuery.getParams().put("modelIdIsNull", true); // 在 SQL 中过滤未关联模型的页面
                 children.addAll(fetchAndMapPageNodes(pageQuery));
             }
@@ -127,6 +128,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             // 加载模型下的页面
             SysLcPageSource sourceQuery = new SysLcPageSource();
             sourceQuery.setModelId(parentId);
+            sourceQuery.setPageType("dynamic"); // 只加载动态页面
             children.addAll(fetchAndMapPageNodes(sourceQuery));
         }
         return children;
@@ -186,6 +188,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
         SysLcPageSource pageSource = new SysLcPageSource();
         pageSource.setPageName(page.getName());
         pageSource.setPageDescription(page.getContent());
+        pageSource.setPageType("dynamic");
         
         // 编码增加终端后缀，配合 Pinyin 发音首字母，确保 page_code 全局唯一
         String initials = PinyinUtils.getStrFirstSpell(page.getName());

@@ -41,9 +41,10 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         // 1. 业务唯一性校验 (编码 + 终端)
         if (!checkPageCodeUnique(source)) {
             String terminalLabel = LowCodeConstants.TERMINAL_MOBILE.equals(source.getTerminalType()) ? "移动端" : "电脑端";
-            throw new ServiceException("保存页面'" + source.getPageName() + "'失败，" + terminalLabel + "编码'" + source.getPageCode() + "'已存在");
+            throw new ServiceException(
+                    "保存页面'" + source.getPageName() + "'失败，" + terminalLabel + "编码'" + source.getPageCode() + "'已存在");
         }
-        
+
         source.setUpdateTime(new Date());
         if (source.getId() == null) {
             // 2. 新增逻辑
@@ -71,7 +72,8 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Override
     @Transactional
-    public void publishVersion(String pageCode, String versionNum, String routePath, String terminalType) throws Exception {
+    public void publishVersion(String pageCode, String versionNum, String routePath, String terminalType)
+            throws Exception {
         // 校验路由路径唯一性
         SysLcPageRegistry existingRegistry = registryMapper.selectByRoutePath(routePath);
         if (existingRegistry != null && !existingRegistry.getPageCode().equals(pageCode)) {
@@ -83,9 +85,18 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             throw new ServiceException("未找到页面源码信息");
         }
 
+        // 从 routePath 中解析分类 (格式通常为 /dynamic/tableName/pageCode)
+        String category = "default";
+        if (StringUtils.isNotEmpty(routePath)) {
+            String[] parts = routePath.startsWith("/") ? routePath.substring(1).split("/") : routePath.split("/");
+            if (parts.length >= 2) {
+                category = parts[1]; // dynamic是parts[0], tableName是parts[1]
+            }
+        }
+
         // Call Node.js build service
         String requestBody = "{\"pageCode\":\"" + pageCode + "\",\"version\":\"" + versionNum + "\",\"vueSource\":\"" +
-                escapeJson(source.getVueSource()) + "\"}";
+                escapeJson(source.getVueSource()) + "\",\"category\":\"" + category + "\"}";
 
         String response = HttpUtils.sendPost(buildServiceUrl, requestBody, "application/json");
         // Assume response is success for now. Depending on real return, one might parse
@@ -96,17 +107,20 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
         // 1. Record Version
         SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType);
+        
+        String modulePath = "/modules/" + category + "/" + pageCode + "/" + versionNum + "/remoteEntry.js";
+
         if (existingVersion == null) {
             SysLcPageVersion version = new SysLcPageVersion();
             version.setPageCode(pageCode);
             version.setVersionNum(versionNum);
-            version.setModulePath("/modules/" + pageCode + "/" + versionNum + "/remoteEntry.js");
+            version.setModulePath(modulePath);
             version.setStatus("0");
             version.setTerminalType(terminalType);
             version.setCreateTime(new Date());
             versionMapper.insert(version);
         } else {
-            existingVersion.setModulePath("/modules/" + pageCode + "/" + versionNum + "/remoteEntry.js");
+            existingVersion.setModulePath(modulePath);
             existingVersion.setUpdateTime(new Date());
             versionMapper.update(existingVersion);
         }

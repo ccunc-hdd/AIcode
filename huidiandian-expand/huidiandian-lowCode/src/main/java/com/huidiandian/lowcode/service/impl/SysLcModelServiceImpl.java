@@ -4,40 +4,32 @@ import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.mapper.SysLcModelColumnMapper;
 import com.huidiandian.lowcode.mapper.SysLcModelTableMapper;
-import com.huidiandian.lowcode.mapper.SysLcPageMapper;
-import com.huidiandian.lowcode.domain.SysLcPage;
-import com.huidiandian.lowcode.utils.AmisSchemaTemplates;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.PinyinUtils;
-import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.JSONArray;
-import com.alibaba.fastjson.JSONObject;
-import com.huidiandian.common.core.domain.entity.SysDictData;
+
 import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.system.service.ISysDictDataService;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysCategoryTreeService;
+
+import com.huidiandian.lowcode.mapper.SysLcPageSourceMapper;
+
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+
 
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.stream.Collectors;
 
-/**
- * 低代码模型接口实现类
- */
+
+
 @Service
 public class SysLcModelServiceImpl implements ISysLcModelService {
 
-    private static final Logger log = LoggerFactory.getLogger(SysLcModelServiceImpl.class);
 
     @Resource
     private SysLcModelTableMapper sysLcModelTableMapper;
@@ -46,7 +38,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     private SysLcModelColumnMapper sysLcModelColumnMapper;
 
     @Resource
-    private SysLcPageMapper sysLcPageMapper;
+    private SysLcPageSourceMapper sysLcPageSourceMapper;
 
     @Resource
     private RedisCache redisCache;
@@ -124,55 +116,27 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         String tableComment = modelTable.getTableComment() != null ? modelTable.getTableComment() : "";
 
         // 2. 将这些默认字段的信息补充写入 sys_lc_model_column 字段模型维护表
-        Map<String, String> amisToMysqlMap = getAmisToMysqlTypeMap();
-
         List<SysLcModelColumn> defaultColumns = new ArrayList<>();
         // tableId, name, comment, dbType, component, isRequired, category, sort,
         // isQuery, isList, isInsert, isEdit, isDetail, isExport, isImport
-        defaultColumns.add(buildDefaultColumn(tableId, "id", "主键",
-                amisToMysqlMap.getOrDefault("input-number", "bigint"), "input-number", 1, "default", 1, 0, 0, 0, 0, 0,
-                0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "title", "标题",
-                amisToMysqlMap.getOrDefault("input-text", "varchar(255)"), "input-text", 0, "business", 2, 1, 1, 1, 1,
-                1, 1, 1));
-        defaultColumns.add(buildDefaultColumn(tableId, "summary", "摘要",
-                amisToMysqlMap.getOrDefault("textarea", "varchar(1000)"), "textarea", 0, "business", 3, 0, 1, 1, 1, 1,
-                1, 1));
-        SysLcModelColumn cagetoryColumn = buildDefaultColumn(tableId, "category_id", "类别",
-                amisToMysqlMap.getOrDefault("nested-select", "bigint"), "nested-select", 0, "business", 4, 0, 1, 1, 1,
-                1, 1, 1);
-        cagetoryColumn.setSourceUrl("/system/categoryTree/tree?categoryType=" + modelTable.getTableName() + "_"
-                + cagetoryColumn.getColumnName());
+        defaultColumns.add(buildDefaultColumn(tableId, "id", "主键", "BIGINT", "input-number", 1, "default", 1, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "title", "标题", "VARCHAR(255)", "input", 0, "business", 2, 1, 1, 1, 1, 1, 1, 1));
+        defaultColumns.add(buildDefaultColumn(tableId, "summary", "摘要", "VARCHAR(1000)", "textarea", 0, "business", 3, 0, 1, 1, 1, 1, 1, 1));
+        SysLcModelColumn cagetoryColumn = buildDefaultColumn(tableId, "category_id", "类别", "BIGINT", "cascader", 0, "business", 4, 0, 1, 1, 1, 1, 1, 1);
+        cagetoryColumn.setSourceUrl("/system/categoryTree/tree?categoryType=" + modelTable.getTableName() + "_" + cagetoryColumn.getColumnName());
         defaultColumns.add(cagetoryColumn);
-        SysLcModelColumn attachmentColumn = buildDefaultColumn(tableId, "attachment", "附件",
-                amisToMysqlMap.getOrDefault("input-file", "varchar(1000)"), "input-file", 0, "business", 5, 0, 1, 1, 1,
-                1, 1, 1);
+        SysLcModelColumn attachmentColumn = buildDefaultColumn(tableId, "attachment", "附件", "VARCHAR(1000)", "upload", 0, "business", 5, 0, 1, 1, 1, 1, 1, 1);
         attachmentColumn.setSourceUrl("/lowCode/file/upload/" + tableId);
         defaultColumns.add(attachmentColumn);
-        defaultColumns.add(buildDefaultColumn(tableId, "user_id", "创建者id",
-                amisToMysqlMap.getOrDefault("input-number", "bigint"), "input-number", 0, "default", 6, 0, 0, 0, 0, 0,
-                0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "dept_id", "创建者所在部门id",
-                amisToMysqlMap.getOrDefault("input-number", "bigint"), "input-number", 0, "default", 7, 0, 0, 0, 0, 0,
-                0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "unit_id", "创建者所在单位id",
-                amisToMysqlMap.getOrDefault("input-number", "bigint"), "input-number", 0, "default", 8, 0, 0, 0, 0, 0,
-                0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "create_time", "创建时间",
-                amisToMysqlMap.getOrDefault("input-date", "date"), "input-date", 0, "default", 9, 0, 0, 0,
-                0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "update_time", "修改时间",
-                amisToMysqlMap.getOrDefault("input-date", "date"), "input-date", 0, "default", 10, 0, 0, 0,
-                0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "audit_status", "数据审核状态",
-                amisToMysqlMap.getOrDefault("input-text", "varchar(32)"), "input-text", 0, "default", 11, 0, 0, 0, 0, 0,
-                0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "flow_key", "工作流key",
-                amisToMysqlMap.getOrDefault("input-text", "varchar(128)"), "input-text", 0, "default", 12, 0, 0, 0, 0,
-                0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "del_flag", "逻辑删除标识",
-                amisToMysqlMap.getOrDefault("input-text", "char(1)"), "input-text", 0, "default", 13, 0, 0, 0, 0, 0, 0,
-                0));
+        defaultColumns.add(buildDefaultColumn(tableId, "user_id", "创建者id", "BIGINT", "input-number", 0, "default", 6, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "dept_id", "创建者所在部门id", "BIGINT", "input-number", 0, "default", 7, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "unit_id", "创建者所在单位id", "BIGINT", "input-number", 0, "default", 8, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "create_time", "创建时间", "DATETIME", "date-picker", 0, "default", 9, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "update_time", "修改时间", "DATETIME", "date-picker", 0, "default", 10, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "audit_status", "数据审核状态", "VARCHAR(32)", "input", 0, "default", 11, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "flow_key", "工作流key", "VARCHAR(128)", "input", 0, "default", 12, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "del_flag", "逻辑删除标识", "CHAR(1)", "input", 0, "default", 13, 0, 0, 0, 0, 0, 0, 0));
+
 
         for (SysLcModelColumn col : defaultColumns) {
             sysLcModelColumnMapper.insertSysLcModelColumn(col);
@@ -181,60 +145,17 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         // 3. 自动生成配套的分类树数据
         initModelCategoryTree(modelTable, cagetoryColumn);
 
-        // 4. 自动表单配置页。
-        createFormPages(modelTable);
-
-        // 5. 调用 Mapper 在 MySQL 物理数据库中真实创建一张数据表
+        // 4. 调用 Mapper 在 MySQL 物理数据库中真实创建一张数据表
         sysLcModelTableMapper.createPhysicalTable(tableName, tableComment);
+
+
 
         return rows;
     }
 
-    /**
-     * 获取 AMIS 组件类型到 MySQL 类型映射
-     */
-    private Map<String, String> getAmisToMysqlTypeMap() {
-        Map<String, String> map = new HashMap<>();
-        SysDictData query = new SysDictData();
-        query.setDictType("lc_amis_to_mysql_type");
-        List<SysDictData> list = dictDataService.selectDictDataList(query);
-        if (list != null) {
-            for (SysDictData dict : list) {
-                map.put(dict.getDictLabel(), dict.getDictValue());
-            }
-        }
-        return map;
-    }
 
-    private void createFormPages(SysLcModelTable modelTable) {
-        String baseName = (modelTable.getTableComment() == null || modelTable.getTableComment().isEmpty())
-                ? modelTable.getTableName()
-                : modelTable.getTableComment();
 
-        try {
-            SysLcPage formPage = new SysLcPage();
-            formPage.setPageName(baseName + "表单");
-            formPage.setPagePath(modelTable.getTableName() + "/form");
-            formPage.setPageCode(modelTable.getTableName() + "_form");
-            formPage.setPageType("form");
-            formPage.setModelId(modelTable.getId());
-            List<SysLcModelColumn> columns = sysLcModelColumnMapper.selectByTableId(modelTable.getId());
-            List<Map<String, Object>> amisColumns = columns.stream()
-                    .filter(c -> Integer.valueOf(1).equals(c.getIsInsert()))
-                    .map(c -> convertColumnToAmisObject(c))
-                    .collect(Collectors.toList());
-            Map<String, Object> formPageSchema = AmisSchemaTemplates.getFormPageSchema(modelTable.getId(),
-                    amisColumns);
 
-            formPage.setSchema(JSON.toJSONString(formPageSchema));
-            formPage.setStatus(0);
-            formPage.setCreateTime(DateUtils.getNowDate());
-            sysLcPageMapper.insert(formPage);
-
-        } catch (Exception e) {
-            throw new RuntimeException("生成默认页面失败", e);
-        }
-    }
 
     private SysLcModelColumn buildDefaultColumn(Long tableId, String columnName, String columnComment,
             String columnType, String componentType, int isRequired, String columnCategory, int sortOrder,
@@ -287,21 +208,18 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             modelColumn.setSortOrder(maxOrder + 1);
         }
 
-        // 如果 columnType 为空，根据 componentType 匹配对应的物理类型
+        // 如果 columnType 为空，默认兜底类型
         if (StringUtils.isEmpty(modelColumn.getColumnType())) {
-            Map<String, String> typeMap = getAmisToMysqlTypeMap();
-            String matchedType = typeMap.get(modelColumn.getComponentType());
-            if (StringUtils.isNotEmpty(matchedType)) {
-                modelColumn.setColumnType(matchedType);
-            } else {
-                // 默认兜底类型
-                modelColumn.setColumnType("VARCHAR(255)");
-            }
+            modelColumn.setColumnType("VARCHAR(255)");
         }
 
         modelColumn.setCreateTime(DateUtils.getNowDate());
         // 选择类字段配置获取数据的接口
-        if (AmisSchemaTemplates.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
+        modelColumn.setCreateTime(DateUtils.getNowDate());
+        // 选择类字段配置获取数据的接口
+        if ("select".equals(modelColumn.getComponentType()) || "cascader".equals(modelColumn.getComponentType()) || "tree-select".equals(modelColumn.getComponentType())) {
+
+
             initModelCategoryTree(table, modelColumn);
             modelColumn.setSourceUrl("/system/categoryTree/tree?categoryType=" + table.getTableName() + "_"
                     + modelColumn.getColumnName());
@@ -318,85 +236,17 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         sysLcModelColumnMapper.addPhysicalColumn(table.getTableName(), modelColumn.getColumnName(),
                 columnType, modelColumn.getColumnComment());
 
-        // 4. 将新加的字段拼接到页面类别为form的页面配置项中
-        syncColumnToPages(modelColumn);
-
         return rows;
     }
 
-    /**
-     * 将新加的列同步到与之关联的 'form' 类型页面的 schema 中
-     */
-    private void syncColumnToPages(SysLcModelColumn modelColumn) {
-        SysLcPage queryPage = new SysLcPage();
-        queryPage.setModelId(modelColumn.getTableId());
-        queryPage.setPageType("form");
-        List<SysLcPage> pages = sysLcPageMapper.selectList(queryPage);
-        if (pages == null || pages.isEmpty()) {
-            return;
-        }
-        String type = modelColumn.getComponentType();
-        for (SysLcPage page : pages) {
-            String schemaStr = page.getSchema();
-            if (schemaStr == null || schemaStr.isEmpty()) {
-                continue;
-            }
-
-            try {
-                JSONObject schemaObj = JSON.parseObject(schemaStr);
-                // 查找 body 节点。根据 AmisSchemaTemplates，form 页面通常是 { "type": "page", "body": [...]
-                // }
-                JSONArray body = schemaObj.getJSONArray("body");
-                if (body != null) {
-                    JSONObject newComp = new JSONObject();
-                    newComp.put("type", modelColumn.getComponentType());
-                    newComp.put("label", modelColumn.getColumnComment());
-                    newComp.put("name", modelColumn.getColumnName());
-                    newComp.put("id", AmisSchemaTemplates.id());
-                    if (modelColumn.getIsRequired() != null && modelColumn.getIsRequired() == 1) {
-                        newComp.put("required", true);
-                    }
-
-                    // 下列组件类型支持远程数据源配置
-                    if (AmisSchemaTemplates.REMOTE_DATA_COMPONENTS.contains(type)) {
-
-                        if (StringUtils.isNotEmpty(modelColumn.getSourceUrl())) {
-                            newComp.put("source", AmisSchemaTemplates.fullApi(modelColumn.getSourceUrl(), "get"));
-                        }
-                        if (StringUtils.isNotEmpty(modelColumn.getLabelField())) {
-                            newComp.put("labelField", modelColumn.getLabelField());
-                        }
-                        if (StringUtils.isNotEmpty(modelColumn.getValueField())) {
-                            newComp.put("valueField", modelColumn.getValueField());
-                        }
-                    }
-
-                    if (AmisSchemaTemplates.UPLOAD_COMPONENTS.contains(modelColumn.getComponentType())) {
-                        newComp.put("receiver", AmisSchemaTemplates
-                                .fullApi("/lowCode/file/upload/" + modelColumn.getTableId(), "post"));
-                        newComp.put("uploadType", "fileReceptor");
-                    }
-
-                    if (AmisSchemaTemplates.DATE_FORMAT_COMPONENTS.contains(modelColumn.getComponentType())) {
-                        newComp.put("valueFormat", modelColumn.getDateFormat());
-                        newComp.put("valueFormat", modelColumn.getDateFormat());
-                    }
-                    body.add(newComp);
-                    page.setSchema(JSON.toJSONString(schemaObj));
-                    sysLcPageMapper.update(page);
-                }
-            } catch (Exception e) {
-                log.error("同步字段到表单页面异常", e);
-            }
-        }
-    }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int updateModelColumn(SysLcModelColumn modelColumn) {
         int rows = sysLcModelColumnMapper.updateSysLcModelColumn(modelColumn);
         // 如果是选择类字段，同步更新分类树
-        if (StringUtils.isNotEmpty(modelColumn.getOptions()) && AmisSchemaTemplates.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
+        if (StringUtils.isNotEmpty(modelColumn.getOptions()) && ("select".equals(modelColumn.getComponentType()) || "cascader".equals(modelColumn.getComponentType()) || "tree-select".equals(modelColumn.getComponentType()))) {
+
             syncCategoryTreeNodes(modelColumn);
         }
         return rows;
@@ -613,152 +463,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         }
     }
 
-    @Override
-    @Transactional(rollbackFor = Exception.class)
-    public void generateDefaultPages(Long modelId) {
-        SysLcModelTable model = sysLcModelTableMapper.selectById(modelId);
-        if (model == null) {
-            throw new RuntimeException("模型不存在");
-        }
 
-        List<SysLcModelColumn> columns = sysLcModelColumnMapper.selectByTableId(modelId);
-        String categoryType = model.getTableName() + "_category_id";
 
-        // 定义要生成的页面类型
-        Map<String, String> pageTypes = new HashMap<>();
-        pageTypes.put("list", "列表");
-        pageTypes.put("add", "新增");
-        pageTypes.put("edit", "编辑");
-        pageTypes.put("view", "详情");
 
-        for (Map.Entry<String, String> entry : pageTypes.entrySet()) {
-            String type = entry.getKey();
-            String typeName = entry.getValue();
-
-            // 生成 Schema
-            Map<String, Object> schemaMap;
-            List<Map<String, Object>> amisColumns;
-
-            switch (type) {
-                case "add":
-                    amisColumns = columns.stream()
-                            .filter(c -> Integer.valueOf(1).equals(c.getIsInsert())
-                                    && "business".equals(c.getColumnCategory()))
-                            .map(c -> convertColumnToAmisObject(c))
-                            .collect(Collectors.toList());
-                    schemaMap = AmisSchemaTemplates.getAddPageSchema(modelId, amisColumns);
-                    break;
-                case "edit":
-                    amisColumns = columns.stream()
-                            .filter(c -> Integer.valueOf(1).equals(c.getIsEdit())
-                                    && "business".equals(c.getColumnCategory()))
-                            .map(c -> convertColumnToAmisObject(c))
-                            .collect(Collectors.toList());
-                    schemaMap = AmisSchemaTemplates.getEditPageSchema(modelId, amisColumns);
-                    break;
-                case "view":
-                    amisColumns = columns.stream()
-                            .filter(c -> Integer.valueOf(1).equals(c.getIsDetail())
-                                    && "business".equals(c.getColumnCategory()))
-                            .map(c -> convertColumnToAmisObject(c))
-                            .collect(Collectors.toList());
-                    schemaMap = AmisSchemaTemplates.getViewPageSchema(modelId, amisColumns);
-                    break;
-                default:
-                    // 列表页
-                    List<Map<String, Object>> queryColumns = columns.stream()
-                            .filter(c -> Integer.valueOf(1).equals(c.getIsQuery())
-                                    && "business".equals(c.getColumnCategory())
-                                    && !"category_id".equals(c.getColumnName()))
-                            .map(c -> convertColumnToAmisObject(c))
-                            .collect(Collectors.toList());
-                    amisColumns = columns.stream()
-                            .filter(c -> Integer.valueOf(1).equals(c.getIsList())
-                                    && "business".equals(c.getColumnCategory()))
-                            .map(c -> convertColumnToAmisObject(c))
-                            .collect(Collectors.toList());
-                    schemaMap = AmisSchemaTemplates.getListPageSchema(modelId, categoryType, queryColumns, amisColumns);
-                    break;
-            }
-
-            String schemaJson = JSON.toJSONString(schemaMap);
-
-            // 查找是否已有该类型的默认页面
-            SysLcPage query = new SysLcPage();
-            query.setModelId(modelId);
-            query.setPageType(type);
-            List<SysLcPage> existingPages = sysLcPageMapper.selectList(query);
-
-            if (existingPages != null && !existingPages.isEmpty()) {
-                // 更新现有页面
-                SysLcPage page = existingPages.get(0);
-                page.setSchema(schemaJson);
-                page.setUpdateTime(DateUtils.getNowDate());
-                sysLcPageMapper.update(page);
-            } else {
-                // 创建新页面
-                SysLcPage page = new SysLcPage();
-                page.setModelId(modelId);
-                page.setPageType(type);
-                page.setPageName(model.getTableComment() + typeName);
-                page.setPagePath(model.getTableName() + "/" + type);
-                page.setPageCode(model.getTableName() + "_" + type);
-                page.setSchema(schemaJson);
-                page.setStatus(1);
-                page.setCreateTime(DateUtils.getNowDate());
-                sysLcPageMapper.insert(page);
-            }
-        }
-
-        // 清除缓存
-        redisCache.deleteObject("lc:model:" + modelId);
-    }
-
-    /**
-     * 将模型列转换为 AMIS 配置对象
-     */
-    private Map<String, Object> convertColumnToAmisObject(SysLcModelColumn col) {
-        Map<String, Object> item = new HashMap<>();
-
-        // 1. 基础映射
-        item.put("name", col.getColumnName());
-        item.put("label", col.getColumnComment());
-        item.put("type", col.getComponentType());
-        item.put("required", Integer.valueOf(1).equals(col.getIsRequired()));
-
-        // 2. 业务逻辑增强：远程数据源
-        if (AmisSchemaTemplates.REMOTE_DATA_COMPONENTS.contains(col.getComponentType())) {
-            if (StringUtils.isNotEmpty(col.getSourceUrl())) {
-                item.put("source", AmisSchemaTemplates.fullApi(col.getSourceUrl(), "get"));
-            }
-            if (StringUtils.isNotEmpty(col.getLabelField())) {
-                item.put("labelField", col.getLabelField());
-            }
-            if (StringUtils.isNotEmpty(col.getValueField())) {
-                item.put("valueField", col.getValueField());
-            }
-        }
-
-        // 4. 处理日期格式
-        if (StringUtils.isNotEmpty(col.getDateFormat())) {
-            item.put("valueFormat", col.getDateFormat());
-            item.put("displayFormat", col.getDateFormat());
-        }
-
-        // 5. 处理特殊接收者
-        if ("input-file".equals(col.getComponentType()) || "input-image".equals(col.getComponentType())) {
-            item.put("receiver", AmisSchemaTemplates.fullApi(col.getSourceUrl(), "post"));
-            item.put("uploadType", "fileReceptor");
-        }
-
-        return item;
-    }
-
-    @Override
-    public List<Map<String, Object>> selectModelColumnAmisList(SysLcModelColumn modelColumn) {
-        List<SysLcModelColumn> list = sysLcModelColumnMapper.selectListWithParam(modelColumn);
-        return list.stream()
-                .map(c -> convertColumnToAmisObject(c))
-                .collect(Collectors.toList());
-    }
 }

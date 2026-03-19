@@ -60,7 +60,7 @@
             v-hasPermi="['flow:execute:doneList']">审批记录</el-button>
           <el-button link type="primary" size="small" @click="toFlowImage(scope.row.instanceId)">流程图</el-button>
           <el-button link type="primary" size="small" v-if="scope.row.ext" @click="handle(scope.row)">查看</el-button>
-          <el-button link type="primary" size="small" @click="handleComponent">多组件加载</el-button>
+          <!-- <el-button link type="primary" size="small" @click="handleComponent">多组件加载</el-button> -->
         </template>
       </el-table-column>
     </el-table>
@@ -147,7 +147,7 @@ function resetQuery() {
 
 function showDoneList(instanceId, formPath, infoVoVal) {
   const params = { disabled: false, pageNum: queryParams.pageNum, formPath, infoVo: infoVoVal };
-  router.push({ path: `/done/doneList/index/${instanceId}`, query: params });
+  router.push({ path: `/done/done-list/index/${instanceId}`, query: params });
 }
 
 function toFlowImage(instanceId) {

@@ -33,19 +33,19 @@
           <span>{{ proxy.parseTime(scope.row.createTime) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="业务详情" align="center" width="100">
+      <!-- <el-table-column label="业务详情" align="center" width="100">
         <template #default="scope">
-          <el-button link type="primary" size="small" v-if="scope.row.ext" @click="handle(scope.row)">查看</el-button>
+          <el-button link type="primary" size="small" v-if="scope.row.ext || scope.row.formPath" @click="handle(scope.row)">查看</el-button>
         </template>
-      </el-table-column>
-      <el-table-column label="操作" align="center" width="110" fixed="right" class-name="small-padding fixed-width">
+      </el-table-column> -->
+      <!-- <el-table-column label="操作" align="center" width="110" fixed="right" class-name="small-padding fixed-width">
         <template #default="scope">
-          <el-button link type="primary" size="small" v-if="scope.row.nodeType === 1 && scope.row.formCustom === 'Y'"
-            @click="handleForm(scope.row.id)">查看</el-button>
+          <el-button link type="primary" size="small" v-if="scope.row.nodeType === 1 && scope.row.formCustom === 'Y' && !(scope.row.formPath && scope.row.formPath.includes(':'))"
+            @click="handleForm(scope.row)">查看</el-button>
         </template>
-      </el-table-column>
+      </el-table-column> -->
     </el-table>
-    <component v-if="approve" :is="approve" :businessId="businessId" :taskId="taskId" :infoVo="infoVo"
+    <component v-if="approve" :is="approve" v-model="businessId" :taskId="taskId" :infoVo="infoVo"
       @refresh="fetchTaskList"></component>
     <formDialog v-if="showFormDialog" :disabled="true" :formName="'查看'" v-model="showFormDialog" :showApproval="false"
       :taskId="taskId" :type="'1'"></formDialog>
@@ -102,12 +102,16 @@ function handle(row) {
   }
   // 获取或设置formPath路径
   const rowFormPath = row.formPath || formPath.value;
-
   // 如果存在formPath，则动态加载组件
   if (rowFormPath) {
-    const path = `../../../../${rowFormPath}`
-    if (modules[path]) {
-      approve.value = defineAsyncComponent(modules[path])
+    if (rowFormPath.includes(':')) {
+      // 低代码表单拦截
+      approve.value = defineAsyncComponent(() => import('@/views/lowCode/approve/index.vue'))
+    } else {
+      const path = `../../../../${rowFormPath}`
+      if (modules[path]) {
+        approve.value = defineAsyncComponent(modules[path])
+      }
     }
   } else {
     approve.value = null;
@@ -116,6 +120,7 @@ function handle(row) {
 
 /** 查看表单详情 */
 function handleForm(id) {
+  console.log(id)
   taskId.value = id;
   showFormDialog.value = true;
 }

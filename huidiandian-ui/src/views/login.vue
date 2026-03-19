@@ -100,7 +100,7 @@ const loginRules = {
 
 const codeUrl = ref("")
 const loading = ref(false)
-const captchaEnabled = ref(true)
+const captchaEnabled = ref(false)
 const register = ref(false)
 const redirect = ref(undefined)
 

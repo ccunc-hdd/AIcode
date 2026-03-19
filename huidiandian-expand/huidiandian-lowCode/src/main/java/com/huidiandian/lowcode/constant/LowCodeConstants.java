@@ -1,4 +1,7 @@
 package com.huidiandian.lowcode.constant;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 
 /**
  * 低代码模块相关常量
@@ -92,4 +95,27 @@ public class LowCodeConstants {
      * 页面代码前缀
      */
     public static final String PAGE_CODE_PREFIX = "WP_";
+
+    /** 支持上传配置的组件类型 */
+    public static final List<String> UPLOAD_COMPONENTS = Collections.unmodifiableList(
+            Arrays.asList("upload", "image-upload"));
+
+    /** 支持远程数据源配置的组件类型 */
+    public static final List<String> REMOTE_DATA_COMPONENTS = Collections.unmodifiableList(
+            Arrays.asList(
+                    "select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"));
+
+    /** 支持日期格式化配置的组件类型 (特别是日期范围类) */
+    public static final List<String> DATE_FORMAT_COMPONENTS = Collections.unmodifiableList(
+            Arrays.asList("date-picker", "time-picker", "time-select"));
+
+    /** 默认占用整行的组件类型 */
+    public static final List<String> FULL_ROW_COMPONENTS = Collections.unmodifiableList(
+            Arrays.asList("textarea", "upload", "image-upload", "editor", "code-editor", "transfer", "map"));
+
+    /** 业务表中的系统保留字段（列表及详情查询时默认包含） */
+    public static final List<String> SYSTEM_FIELDS = Collections.unmodifiableList(
+            Arrays.asList("id", "audit_status", "user_id", "create_time", "dept_id", "update_time", "unit_id"));
+
 }
+

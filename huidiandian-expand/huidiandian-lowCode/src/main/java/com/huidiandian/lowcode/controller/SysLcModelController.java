@@ -18,7 +18,7 @@ import java.util.Map;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 import com.huidiandian.common.utils.StringUtils;
-import com.huidiandian.common.utils.PinyinUtils;
+
 
 /**
  * 低代码实体模型(物理表与列)管理控制器
@@ -210,13 +210,7 @@ public class SysLcModelController extends BaseController {
         return toAjax(sysLcModelService.deleteModelColumnById(id));
     }
 
-    /**
-     * 重新生成默认页面（列表、新增、编辑、详情）
-     */
-    @PreAuthorize("@ss.hasPermi('lowcode:model:edit')")
-    @PostMapping("/generateDefaultPages/{modelId}")
-    public AjaxResult generateDefaultPages(@PathVariable("modelId") Long modelId) {
-        sysLcModelService.generateDefaultPages(modelId);
-        return AjaxResult.success();
-    }
+
+
 }
+

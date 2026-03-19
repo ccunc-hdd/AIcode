@@ -3,7 +3,16 @@
 <mapper namespace="com.huidiandian.lowcode.mapper.SysLcDataMapper">
 
     <select id="selectList" resultType="java.util.LinkedHashMap">
-        SELECT * FROM `${tableName}`
+        SELECT
+        <if test="columns != null and columns.size() > 0">
+            <foreach collection="columns" item="col" separator=",">
+                `${col}`
+            </foreach>
+        </if>
+        <if test="columns == null or columns.size() == 0">
+            *
+        </if>
+        FROM `${tableName}`
         <where>
             `del_flag` = '0'
             <if test="queryParams != null">
@@ -58,7 +67,16 @@
     </select>
 
     <select id="selectById" resultType="java.util.LinkedHashMap">
-        SELECT * FROM `${tableName}`
+        SELECT
+        <if test="columns != null and columns.size() > 0">
+            <foreach collection="columns" item="col" separator=",">
+                `${col}`
+            </foreach>
+        </if>
+        <if test="columns == null or columns.size() == 0">
+            *
+        </if>
+        FROM `${tableName}`
         WHERE `id` = #{id} AND `del_flag` = '0'
     </select>
 

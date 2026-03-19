@@ -123,19 +123,6 @@ export const constantRoutes = [
     ]
   },
   {
-    path: '/lc',
-    component: Layout,
-    hidden: true,
-    children: [
-      {
-        path: ':pagePath(.*)',
-        component: () => import('@/views/lowCode/render/index.vue'),
-        name: 'LowCodeRender',
-        meta: { title: '视图渲染' }
-      }
-    ]
-  },
-  {
     path: '/system/library',
     component: Layout,
     hidden: true,
@@ -309,25 +296,6 @@ export const dynamicRoutes = [
   },
 
   {
-    path: '/low-code',
-    hidden: true,
-    permissions: ['lowcode:design:design'],
-    children: [
-      {
-        path: 'design/:id(\\d+)',
-        component: () => import('@/views/lowCode/design'),
-        name: 'pageDesign',
-        meta: { title: '设计页面', activeMenu: '/lowCode' }
-      },
-      {
-        path: 'design-form/:id(\\d+)',
-        component: () => import('@/views/lowCode/design'),
-        name: 'formDesign',
-        meta: { title: '设计表单', activeMenu: '/lowCode' }
-      }
-    ]
-  },
-  {
     path: '/columns',
     component: Layout,
     hidden: true,
@@ -342,6 +310,7 @@ export const dynamicRoutes = [
     ]
   },
 ]
+
 
 const router = createRouter({
   history: createWebHistory(),

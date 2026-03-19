@@ -47,6 +47,10 @@ import ImagePreview from "@/components/ImagePreview"
 import DictTag from '@/components/DictTag'
 // AI 推荐对话框
 import AiRecommendDialog from '@/components/AiRecommendDialog'
+// 城市选择组件
+import CitySelect from '@/components/lowCode/CitySelect'
+// 地图选择组件
+import MapSelect from '@/components/lowCode/MapSelect'
 
 const app = createApp(App)
 
@@ -61,6 +65,7 @@ app.config.globalProperties.getConfigKey = getConfigKey
 app.config.globalProperties.selectDictLabel = selectDictLabel
 app.config.globalProperties.selectDictLabels = selectDictLabels
 
+import DynamicRenderer from '@/components/lowCode/DynamicRenderer'
 // 全局组件挂载
 app.component('DictTag', DictTag)
 app.component('Pagination', Pagination)
@@ -70,6 +75,9 @@ app.component('ImagePreview', ImagePreview)
 app.component('RightToolbar', RightToolbar)
 app.component('Editor', Editor)
 app.component('AiRecommendDialog', AiRecommendDialog)
+app.component('CitySelect', CitySelect)
+app.component('MapSelect', MapSelect)
+app.component('DynamicRenderer', DynamicRenderer)
 
 app.use(router)
 app.use(store)
@@ -94,5 +102,8 @@ window.__HC_REQUEST__ = request
 window.__HC_APP__ = app
 // 暴露 vue 核心 API，让外部化构建的动态页面使用主应用的同一 vue 实例（共享响应式/组件注册）
 window.__HC_VUE__ = Vue
+import * as VueRouter from 'vue-router'
+window.__HC_VUE_ROUTER__ = VueRouter
+window.__HC_ROUTER__ = router
 import * as echarts from 'echarts'
 window.__HC_ECHART__ = echarts

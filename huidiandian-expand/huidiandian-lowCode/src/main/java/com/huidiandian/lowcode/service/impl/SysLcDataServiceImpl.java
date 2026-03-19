@@ -1,13 +1,17 @@
 package com.huidiandian.lowcode.service.impl;
 
+import com.huidiandian.lowcode.constant.LowCodeConstants;
+
 import java.math.BigDecimal;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import com.huidiandian.file.domain.SysFileEntity;
 import com.huidiandian.common.utils.StringUtils;
-import com.huidiandian.lowcode.utils.AmisSchemaTemplates;
 import com.huidiandian.common.core.domain.entity.SysUser;
 import com.huidiandian.common.core.domain.model.LoginUser;
 import com.huidiandian.common.utils.SecurityUtils;
@@ -51,7 +55,6 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
     @Autowired
     private ISysLcModelDataScopeService sysLcModelDataScopeService;
-
 
     /**
      * 获取安全的物理表名，如果不存在则报错防注入
@@ -100,7 +103,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
                 // 处理文件或图片组件可能传回的对象或对象列表格式 (Amis 组件特性)
                 String compType = column.getComponentType();
-                if (AmisSchemaTemplates.UPLOAD_COMPONENTS.contains(compType)) {
+                if (LowCodeConstants.UPLOAD_COMPONENTS.contains(compType)) {
+
                     if (value instanceof List) {
                         List<?> valList = (List<?>) value;
                         value = valList.stream().map(item -> {
@@ -124,7 +128,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             if ("list".equals(pageType)) {
                 // 处理 Amis 日期/时间区间，其形式通常为起始和结束时间用逗号分隔，如 "2023-01-01,2023-12-31"
                 String compType = column.getComponentType();
-                if (AmisSchemaTemplates.DATE_FORMAT_COMPONENTS.contains(compType) && data.containsKey(columnName)) {
+                if (LowCodeConstants.DATE_FORMAT_COMPONENTS.contains(compType) && data.containsKey(columnName)) {
+
                     Object val = data.get(columnName);
                     if (val != null && val.toString().contains(",")) {
                         String[] parts = val.toString().split(",", -1);
@@ -163,7 +168,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                 .collect(Collectors.toMap(SysLcModelColumn::getColumnName,
                         c -> {
                             String type = c.getComponentType();
-                            return type == null || !AmisSchemaTemplates.REMOTE_DATA_COMPONENTS.contains(type);
+                            return type == null || !LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(type);
+
                         }));
 
         // 构建包含区间数据的字段 Map（如 input-date-range），以便 Mapper 内做交集查询
@@ -174,10 +180,21 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                             return type != null && type.contains("-range");
                         }));
 
-        List<Map<String, Object>> result = sysLcDataMapper.selectList(tableName, safeParams, isFuzzyMap, isRangeMap);
+        List<String> columnNames = validColumns.stream().map(SysLcModelColumn::getColumnName)
+                .collect(Collectors.toList());
+        // 确保包含所有系统保留字段
+        for (String field : LowCodeConstants.SYSTEM_FIELDS) {
+            if (!columnNames.contains(field)) {
+                columnNames.add(field);
+            }
+        }
+
+        List<Map<String, Object>> result = sysLcDataMapper.selectList(tableName, columnNames, safeParams, isFuzzyMap,
+                isRangeMap);
         if (result != null && !result.isEmpty()) {
             for (Map<String, Object> map : result) {
                 processFileFields(modelId, map, validColumns);
+                formatDataForFrontend(modelId, map, validColumns);
             }
         }
         return result;
@@ -187,10 +204,19 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     public Map<String, Object> selectById(Long modelId, Long id) {
         checkDataScope(modelId, id);
         String tableName = getTableName(modelId);
-        Map<String, Object> result = sysLcDataMapper.selectById(tableName, id);
+        List<SysLcModelColumn> validColumns = getColumnsByPageType(modelId, "detail");
+        List<String> columnNames = validColumns.stream().map(SysLcModelColumn::getColumnName)
+                .collect(Collectors.toList());
+        // 确保包含所有系统保留字段
+        for (String field : LowCodeConstants.SYSTEM_FIELDS) {
+            if (!columnNames.contains(field)) {
+                columnNames.add(field);
+            }
+        }
+        Map<String, Object> result = sysLcDataMapper.selectById(tableName, id, columnNames);
         if (result != null) {
-            List<SysLcModelColumn> validColumns = getColumnsByPageType(modelId, "detail");
             processFileFields(modelId, result, validColumns);
+            formatDataForFrontend(modelId, result, validColumns);
         }
         return result;
     }
@@ -204,7 +230,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
         for (SysLcModelColumn col : columns) {
             String componentType = col.getComponentType();
-            if ("input-file".equals(componentType) || "input-image".equals(componentType)) {
+            if (LowCodeConstants.UPLOAD_COMPONENTS.contains(componentType)) {
                 String key = col.getColumnName();
                 Object val = data.get(key);
                 if (val == null || StringUtils.isEmpty(val.toString())) {
@@ -246,7 +272,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     }
 
     @Override
-    public int insertData(Long modelId, Map<String, Object> data) {
+    public Long insertData(Long modelId, Map<String, Object> data) {
         if (data == null) {
             throw new ServiceException("提交数据不能为空");
         }
@@ -284,13 +310,15 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
         int rows = sysLcDataMapper.insertData(tableName, safeData);
 
+        Long generatedId = null;
         // 自动扫描并绑定附件
         if (rows > 0 && safeData.containsKey("id")) {
             String recordId = String.valueOf(safeData.get("id"));
+            generatedId = Long.valueOf(recordId);
             sysFileService.autoBindAttachments(modelId, recordId, data);
         }
 
-        return rows;
+        return generatedId != null ? generatedId : (long) rows;
     }
 
     @Override
@@ -313,22 +341,27 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         // 如果传了 id 就剔除，防止被 UPDATE 修改
         safeData.remove("id");
         safeData.put("update_time", DateUtils.getTime());
-
-        if (safeData.isEmpty()) {
-            return 0;
+        // 显式支持更新审核状态
+        if (data.containsKey("audit_status")) {
+            safeData.put("audit_status", data.get("audit_status"));
         }
 
         // 3. 数据校验（包括唯一性排除自身）
         validateData(modelId, id, safeData, columns);
 
-        // 4. 校验审核状态：审核中(1)或审核通过(2)的数据不可修改
-        Map<String, Object> oldData = sysLcDataMapper.selectById(tableName, id);
+        // 4. 校验审核状态：审核中(1)或审核通过(2)的数据不可修改（除非本次操作仅是为了修改审核状态）
+        Map<String, Object> oldData = sysLcDataMapper.selectById(tableName, id, null);
         if (oldData == null) {
             throw new ServiceException("操作失败，数据不存在");
         }
-        Object status = oldData.get("audit_status");
-        if ("1".equals(status) || "2".equals(status)) {
-            throw new ServiceException("当前数据审核中或已通过，不可修改");
+
+        // 如果本次修改包含业务字段（不仅是 audit_status 和 update_time），则校验原始状态
+        boolean isStatusOnly = safeData.size() == 2 && safeData.containsKey("audit_status") && safeData.containsKey("update_time");
+        if (!isStatusOnly) {
+            Object status = oldData.get("audit_status");
+            if ("1".equals(status) || "2".equals(status)) {
+                throw new ServiceException("当前数据审核中或已通过，不可修改业务内容");
+            }
         }
 
         int rows = sysLcDataMapper.updateData(tableName, id, safeData);
@@ -359,8 +392,35 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                 transformed.put(name, val);
             }
 
-            // 2. 日期格式转换 (简单示例，如果 Amis 传过来的格式不符合 DB 预期可以在此转换)
-            // 这里可以扩展更复杂的转换逻辑
+            // 2. 日期格式转换
+            if (LowCodeConstants.DATE_FORMAT_COMPONENTS.contains(col.getComponentType())) {
+                if (val instanceof String && StringUtils.isNotEmpty((String) val)) {
+                    String format = col.getDateFormat();
+                    Date dateVal = null;
+                    if (StringUtils.isNotEmpty(format)) {
+                        String javaFormat = format.replace("YYYY", "yyyy").replace("DD", "dd");
+                        try {
+                            dateVal = DateUtils.dateTime(javaFormat, (String) val);
+                        } catch (Exception e) {
+                            dateVal = DateUtils.parseDate(val);
+                        }
+                    } else {
+                        dateVal = DateUtils.parseDate(val);
+                    }
+                    if (dateVal != null) {
+                        val = dateVal;
+                        transformed.put(name, val);
+                    }
+                }
+            }
+
+            // 3. 数组转字符串 (如 cascader, checkbox-group, transfer)
+            if (val instanceof List) {
+                val = ((List<?>) val).stream()
+                        .map(Object::toString)
+                        .collect(Collectors.joining(","));
+                transformed.put(name, val);
+            }
         }
         return transformed;
     }
@@ -453,7 +513,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
         // 校验审核状态：选中的数据中存在审核中(1)或审核通过(2)的记录不可删除
         for (Long id : ids) {
-            Map<String, Object> oldData = sysLcDataMapper.selectById(tableName, id);
+            Map<String, Object> oldData = sysLcDataMapper.selectById(tableName, id, null);
             if (oldData == null) {
                 throw new ServiceException("操作失败，部分数据不存在");
             }
@@ -543,6 +603,36 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         Integer count = sysLcDataMapper.checkDataScopeCount(tableName, id, dataScopeSql);
         if (count == null || count == 0) {
             throw new ServiceException("操作失败，数据不在权限范围内", 403);
+        }
+    }
+
+    /**
+     * 将数据库数据格式化为前端组件可识别的格式 (反向转换)
+     */
+    private void formatDataForFrontend(Long modelId, Map<String, Object> result, List<SysLcModelColumn> columns) {
+        if (result == null || columns == null)
+            return;
+
+        for (SysLcModelColumn col : columns) {
+            String name = col.getColumnName();
+            Object val = result.get(name);
+            if (val == null)
+                continue;
+
+            String type = col.getComponentType();
+
+            // 1. 逗号分隔字符串转列表 (针对多选/级联等组件)
+            if (val instanceof String) {
+                String strVal = (String) val;
+                if ("cascader".equals(type) || "checkbox-group".equals(type) || "transfer".equals(type)) {
+                    if (StringUtils.isNotEmpty(strVal)) {
+                        String[] split = strVal.split(",");
+                        result.put(name, Arrays.asList(split));
+                    } else {
+                        result.put(name, Collections.emptyList());
+                    }
+                }
+            }
         }
     }
 }

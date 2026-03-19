@@ -1,7 +1,29 @@
 <template>
-    <el-dialog title="低代码表单办理" v-model="visible" width="1000px" append-to-body @close="handleClose">
+    <el-dialog :title="formTitle" v-model="visible" width="1000px" append-to-body @close="handleClose" destroy-on-close>
         <div v-loading="loading" style="min-height: 400px; padding-bottom: 20px;">
-            <AmisRenderer ref="amisRef" v-if="schema" :schema="schema" type="preview" />
+            <dynamic-renderer 
+                v-if="path && !loading" 
+                :path="path" 
+                mode="view" 
+                :id="recordId" 
+            />
+            <el-empty v-else-if="!loading" description="表单加载中..." />
+
+            <!-- 审批意见输入区 -->
+            <div v-if="!loading" style="margin-top: 20px; border-top: 1px solid #eee; padding-top: 20px;">
+                <el-form label-width="80px">
+                    <el-form-item label="审批意见">
+                        <el-input
+                            v-model="message"
+                            type="textarea"
+                            :rows="3"
+                            placeholder="请输入审批意见 (选填)"
+                            maxlength="200"
+                            show-word-limit
+                        />
+                    </el-form-item>
+                </el-form>
+            </div>
         </div>
         <template #footer>
             <div class="dialog-footer">
@@ -15,9 +37,8 @@
 
 <script setup>
 import { ref, onMounted, getCurrentInstance } from 'vue'
-import AmisRenderer from '@/components/lowCode/AmisRenderer.vue'
-import { getFormData, approveTask, rejectTask } from '@/api/lowCode/flow'
-import { getPageByPath } from '@/api/lowCode/page'
+import { approveTask, rejectTask } from '@/api/lowCode/flow'
+import { getModelTable } from '@/api/lowCode/model'
 
 const props = defineProps({
     modelValue: {
@@ -40,11 +61,12 @@ const { proxy } = getCurrentInstance()
 const visible = ref(true)
 const loading = ref(true)
 const submitLoading = ref(false)
-const schema = ref(null)
-const amisRef = ref(null)
 
 const modelId = ref(null)
 const recordId = ref(null)
+const path = ref(null)
+const message = ref("")
+const formTitle = ref("低代码表单办理")
 
 const handleClose = () => {
     visible.value = false
@@ -72,30 +94,13 @@ const loadForm = async () => {
             return
         }
 
-        // 1. 获取表单 Schema 
-        const pagePath = `/${modelId.value}__edit`
-        const pageRes = await getPageByPath(pagePath)
-
-        // 2. 获取业务数据
-        const dataRes = await getFormData({ modelId: modelId.value, recordId: recordId.value })
-
-        if (pageRes.code === 200 && pageRes.data && pageRes.data.schema) {
-            const originSchema = JSON.parse(pageRes.data.schema)
-            const businessData = dataRes.data || {}
-
-            // 3. 隐藏默认的提交按钮，因为我们外层用了 Vue 的提交按钮
-            if (originSchema.body) {
-                let formBlock = Array.isArray(originSchema.body) ? originSchema.body.find(item => item.type === 'form') : (originSchema.body.type === 'form' ? originSchema.body : null);
-                if (formBlock) {
-                    formBlock.data = Object.assign({}, formBlock.data || {}, businessData);
-                    // 将底部的 action 置空
-                    formBlock.actions = [];
-                }
-            }
-
-            schema.value = originSchema;
+        const res = await getModelTable(modelId.value)
+        if (res.code === 200 && res.data) {
+            const tableName = res.data.tableName
+            formTitle.value = res.data.tableComment || "自定义表单"
+            path.value = `/dynamic/${tableName}/form`
         } else {
-            proxy.$modal.msgError('未找到相关表单页面配置')
+            proxy.$modal.msgError('获取模型信息失败')
         }
     } catch (error) {
         console.error(error)
@@ -105,26 +110,15 @@ const loadForm = async () => {
     }
 }
 
-const getAmisData = () => {
-    if (amisRef.value && typeof amisRef.value.getComponent === 'function') {
-        const component = amisRef.value.getComponent()
-        if (component && typeof component.getValues === 'function') {
-            return component.getValues()
-        }
-    }
-    return {}
-}
-
 const handleApprove = async () => {
     try {
         submitLoading.value = true
-        const data = getAmisData()
         const params = {
             taskId: props.taskId,
             modelId: modelId.value,
             recordId: recordId.value,
-            message: "同意",
-            data: data
+            message: message.value || "同意",
+            data: {}
         }
         await approveTask(params)
         proxy.$modal.msgSuccess("办理成功")
@@ -140,13 +134,12 @@ const handleApprove = async () => {
 const handleReject = async () => {
     try {
         submitLoading.value = true
-        const data = getAmisData()
         const params = {
             taskId: props.taskId,
             modelId: modelId.value,
             recordId: recordId.value,
-            message: "驳回",
-            data: data
+            message: message.value || "驳回",
+            data: {}
         }
         await rejectTask(params)
         proxy.$modal.msgSuccess("驳回成功")

@@ -5,7 +5,7 @@ import com.github.pagehelper.PageInfo;
 import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.utils.poi.ExcelUtil;
-import com.huidiandian.lowcode.domain.AmisResult;
+import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.lowcode.service.ISysLcDataService;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
@@ -39,7 +39,7 @@ public class SysLcDataController {
      * 支持 AMIS 规范的分页入参 page / perPage
      */
     @GetMapping("/{modelId}/list")
-    public AmisResult<Map<String, Object>> list(@PathVariable("modelId") Long modelId,
+    public AjaxResult list(@PathVariable("modelId") Long modelId,
             @RequestParam(value = "page", defaultValue = "1") Integer pageNum,
             @RequestParam(value = "perPage", defaultValue = "10") Integer pageSize,
             @RequestParam Map<String, Object> queryParams) {
@@ -58,16 +58,16 @@ public class SysLcDataController {
         data.put("items", pageInfo.getList());
         data.put("total", pageInfo.getTotal());
 
-        return AmisResult.success(data);
+        return AjaxResult.success(data);
     }
 
     /**
      * 获取详细信息
      */
     @GetMapping(value = "/{modelId}/{id}")
-    public AmisResult<Map<String, Object>> getInfo(@PathVariable("modelId") Long modelId, @PathVariable("id") Long id) {
+    public AjaxResult getInfo(@PathVariable("modelId") Long modelId, @PathVariable("id") Long id) {
         sysLcModelRoleService.checkModelPermission(modelId, "view");
-        return AmisResult.success(sysLcDataService.selectById(modelId, id));
+        return AjaxResult.success(sysLcDataService.selectById(modelId, id));
     }
 
     /**
@@ -75,9 +75,9 @@ public class SysLcDataController {
      */
     @Log(title = "动态数据录入", businessType = BusinessType.INSERT)
     @PostMapping("/{modelId}")
-    public AmisResult<Integer> add(@PathVariable("modelId") Long modelId, @RequestBody Map<String, Object> data) {
+    public AjaxResult add(@PathVariable("modelId") Long modelId, @RequestBody Map<String, Object> data) {
         sysLcModelRoleService.checkModelPermission(modelId, "add");
-        return AmisResult.success(sysLcDataService.insertData(modelId, data));
+        return AjaxResult.success(sysLcDataService.insertData(modelId, data));
     }
 
     /**
@@ -85,10 +85,10 @@ public class SysLcDataController {
      */
     @Log(title = "动态数据修改", businessType = BusinessType.UPDATE)
     @PutMapping("/{modelId}/{id}")
-    public AmisResult<Integer> edit(@PathVariable("modelId") Long modelId, @PathVariable("id") Long id,
+    public AjaxResult edit(@PathVariable("modelId") Long modelId, @PathVariable("id") Long id,
             @RequestBody Map<String, Object> data) {
         sysLcModelRoleService.checkModelPermission(modelId, "edit");
-        return AmisResult.success(sysLcDataService.updateData(modelId, id, data));
+        return AjaxResult.success(sysLcDataService.updateData(modelId, id, data));
     }
 
     /**
@@ -96,8 +96,8 @@ public class SysLcDataController {
      */
     @Log(title = "动态数据删除", businessType = BusinessType.DELETE)
     @DeleteMapping("/{modelId}/{ids}")
-    public AmisResult<Integer> remove(@PathVariable("modelId") Long modelId, @PathVariable List<Long> ids) {
+    public AjaxResult remove(@PathVariable("modelId") Long modelId, @PathVariable List<Long> ids) {
         sysLcModelRoleService.checkModelPermission(modelId, "delete");
-        return AmisResult.success(sysLcDataService.deleteDataByIds(modelId, ids));
+        return AjaxResult.success(sysLcDataService.deleteDataByIds(modelId, ids));
     }
 }

@@ -14,13 +14,13 @@
       :headers="headers"
       class="upload-file-uploader"
       ref="fileUpload"
-      v-if="!disabled"
+      v-if="!realDisabled"
     >
       <!-- 上传按钮 -->
       <el-button type="primary">选取文件</el-button>
     </el-upload>
     <!-- 上传提示 -->
-    <div class="el-upload__tip" v-if="showTip && !disabled">
+    <div class="el-upload__tip" v-if="showTip && !realDisabled">
       请上传
       <template v-if="fileSize"> 大小不超过 <b style="color: #f56c6c">{{ fileSize }}MB</b> </template>
       <template v-if="fileType"> 格式为 <b style="color: #f56c6c">{{ fileType.join("/") }}</b> </template>
@@ -29,11 +29,11 @@
     <!-- 文件列表 -->
     <transition-group ref="uploadFileList" class="upload-file-list el-upload-list el-upload-list--text" name="el-fade-in-linear" tag="ul">
       <li :key="file.uid" class="el-upload-list__item ele-upload-list__item-content" v-for="(file, index) in fileList">
-        <el-link :href="`${baseUrl}${file.url}`" underline="never" target="_blank">
+        <el-link :href="getPreviewUrl(file.url)" underline="never" target="_blank">
           <span class="el-icon-document"> {{ getFileName(file.name) }} </span>
         </el-link>
-        <div class="ele-upload-list__item-content-action">
-          <el-link underline="never" @click="handleDelete(index)" type="danger" v-if="!disabled">&nbsp;删除</el-link>
+        <div class="ele-upload-list__item-content-action" v-if="!realDisabled">
+          <el-link underline="never" @click="handleDelete(index)" type="danger" >&nbsp;删除</el-link>
         </div>
       </li>
     </transition-group>
@@ -43,6 +43,7 @@
 <script setup>
 import { getToken } from "@/utils/auth"
 import Sortable from 'sortablejs'
+import { useFormItem } from 'element-plus'
 
 const props = defineProps({
   modelValue: [String, Object, Array],
@@ -88,11 +89,13 @@ const props = defineProps({
 })
 
 const { proxy } = getCurrentInstance()
+const { form } = useFormItem()
+const realDisabled = computed(() => props.disabled || form?.disabled)
 const emit = defineEmits()
 const number = ref(0)
 const uploadList = ref([])
 const baseUrl = import.meta.env.VITE_APP_BASE_API
-const uploadFileUrl = ref(import.meta.env.VITE_APP_BASE_API + props.action) // 上传文件服务器地址
+const uploadFileUrl = computed(() => import.meta.env.VITE_APP_BASE_API + props.action) // 上传文件服务器地址
 const headers = ref({ Authorization: "Bearer " + getToken() })
 const fileList = ref([])
 const showTip = computed(
@@ -107,9 +110,26 @@ watch(() => props.modelValue, val => {
     // 然后将数组转为对象数组
     fileList.value = list.map(item => {
       if (typeof item === "string") {
-        item = { name: item, url: item }
+        // 如果是纯 ID (数字)，尝试从现有列表中获取名称，防止上传后被 modelValue 覆盖为 ID
+        const existingFile = fileList.value.find(f => (f.fileId === item || f.url === item));
+        if (existingFile && existingFile.name && existingFile.name !== existingFile.fileId) {
+          return existingFile;
+        }
+        // 如果是预览路径中包含 name 参数，优先取 name
+        const nameParam = item.match(/[?&]name=([^&]+)/);
+        if (nameParam) {
+          return { name: decodeURIComponent(nameParam[1]), url: item, fileId: item.match(/[?&]id=(\d+)/)?.[1] };
+        }
+        if (/^\d+$/.test(item)) {
+          return { name: item, url: `/system/file/preview?id=${item}`, fileId: item };
+        }
+        item = { name: item, url: item };
       }
       item.uid = item.uid || new Date().getTime() + temp++
+      // 兼容后端返回的对象结构 { id/value, name, url }
+      if (item.id || item.value) {
+        item.fileId = item.id || item.value;
+      }
       return item
     })
   } else {
@@ -162,7 +182,11 @@ function handleUploadError(err) {
 // 上传成功回调
 function handleUploadSuccess(res, file) {
   if (res.code === 200) {
-    uploadList.value.push({ name: res.fileName, url: res.fileName })
+    const data = res.data || res;
+    const fileId = data.id || data.value || data.fileName || data.url;
+    const previewUrl = data.url || data.fileName || `/system/file/preview?id=${fileId}`;
+    const fileName = data.originalFilename || data.fileName || file.name;
+    uploadList.value.push({ name: fileName, url: previewUrl, fileId: fileId })
     uploadedSuccessfully()
   } else {
     number.value--
@@ -175,8 +199,9 @@ function handleUploadSuccess(res, file) {
 
 // 删除文件
 function handleDelete(index) {
+  if (realDisabled.value) return;
   fileList.value.splice(index, 1)
-  emit("update:modelValue", listToString(fileList.value))
+  emit("update:modelValue", fileList.value)
 }
 
 // 上传结束处理
@@ -185,9 +210,16 @@ function uploadedSuccessfully() {
     fileList.value = fileList.value.filter(f => f.url !== undefined).concat(uploadList.value)
     uploadList.value = []
     number.value = 0
-    emit("update:modelValue", listToString(fileList.value))
+    emit("update:modelValue", fileList.value)
     proxy.$modal.closeLoading()
   }
+}
+
+// 获取文件预览地址
+function getPreviewUrl(url) {
+  if (!url) return '';
+  if (url.startsWith('http') || url.startsWith('blob:')) return url;
+  return url;
 }
 
 // 获取文件名称
@@ -205,8 +237,8 @@ function listToString(list, separator) {
   let strs = ""
   separator = separator || ","
   for (let i in list) {
-    if (list[i].url) {
-      strs += list[i].url + separator
+    if (list[i].fileId || list[i].url) {
+      strs += (list[i].fileId || list[i].url) + separator
     }
   }
   return strs != '' ? strs.substr(0, strs.length - 1) : ''
@@ -222,7 +254,7 @@ onMounted(() => {
         onEnd: (evt) => {
           const movedItem = fileList.value.splice(evt.oldIndex, 1)[0]
           fileList.value.splice(evt.newIndex, 0, movedItem)
-          emit('update:modelValue', listToString(fileList.value))
+          emit('update:modelValue', fileList.value)
         }
       })
     })

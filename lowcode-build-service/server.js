@@ -17,7 +17,7 @@ function logToFile(msg) {
 }
 
 app.post('/build', async (req, res) => {
-    const { pageCode, version, vueSource } = req.body;
+    const { pageCode, version, vueSource, category } = req.body;
 
     if (!pageCode || !version || !vueSource) {
         logToFile(`[ERROR] Missing required fields in request`);
@@ -25,8 +25,8 @@ app.post('/build', async (req, res) => {
     }
 
     try {
-        logToFile(`[BUILD] Starting build for ${pageCode} - ${version}`);
-        const resultDist = await buildPage(pageCode, version, vueSource, logToFile);
+        logToFile(`[BUILD] Starting build for ${pageCode} - ${version} (category: ${category || 'default'})`);
+        const resultDist = await buildPage(pageCode, version, vueSource, category, logToFile);
         res.json({ success: true, distFile: resultDist, message: "Build completed successfully" });
     } catch (err) {
         logToFile(`[BUILD ERROR] ${err.stack || err.message}`);

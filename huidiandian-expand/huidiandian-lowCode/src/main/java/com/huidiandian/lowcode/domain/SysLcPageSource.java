@@ -15,6 +15,16 @@ public class SysLcPageSource extends BaseEntity {
     private String pageCategory;
     private String pageDescription;
     private Long pageFunctionType;
+    private String pageType;
+
+    public String getPageType() {
+        return pageType;
+    }
+
+    public void setPageType(String pageType) {
+        this.pageType = pageType;
+    }
+
 
     public Long getPageFunctionType() {
         return pageFunctionType;
@@ -141,6 +151,7 @@ public class SysLcPageSource extends BaseEntity {
                 ", pageCategory='" + pageCategory + '\'' +
                 ", pageDescription='" + pageDescription + '\'' +
                 ", pageFunctionType=" + pageFunctionType +
+                ", pageType='" + pageType + '\'' +
                 '}';
     }
 }

@@ -26,10 +26,10 @@ function transformVueSource(vueSource) {
     return transformed;
 }
 
-async function buildPage(pageCode, version, vueSource, logToFile) {
+async function buildPage(pageCode, version, vueSource, category = 'default', logToFile) {
     const baseDir = path.resolve(__dirname, '../huidiandian-ui/public/modules');
     const workDir = path.resolve(__dirname, 'workspace', `${pageCode}_${version}`);
-    const finalDist = path.join(baseDir, pageCode, version);
+    const finalDist = path.join(baseDir, category, pageCode, version);
 
     // 1. Prepare Workspace
     if (fs.existsSync(workDir)) {
@@ -63,8 +63,8 @@ async function buildPage(pageCode, version, vueSource, logToFile) {
                     formats: ['es']
                 },
                 rollupOptions: {
-                    // Externalize vue and echarts - do NOT bundle them.
-                    external: ['vue', 'echarts'],
+                    // Externalize vue, vue-router and echarts - do NOT bundle them.
+                    external: ['vue', 'vue-router', 'echarts'],
                     output: {
                         entryFileNames: 'page.js',
                         assetFileNames: (assetInfo) => {
@@ -76,6 +76,7 @@ async function buildPage(pageCode, version, vueSource, logToFile) {
                         // Map the imports to our proxy files in the host app's public directory.
                         paths: {
                             'vue': '/vue-proxy.js',
+                            'vue-router': '/vue-router-proxy.js',
                             'echarts': '/echarts-proxy.js'
                         }
                     }

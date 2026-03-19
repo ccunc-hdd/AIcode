@@ -1,12 +1,11 @@
 package com.huidiandian.lowcode.service.impl;
 
-import com.fasterxml.jackson.databind.JsonNode;
+
 import com.huidiandian.lowcode.mapper.SysLcModelColumnMapper;
 import com.huidiandian.lowcode.mapper.SysLcModelTableMapper;
-import com.huidiandian.lowcode.mapper.SysLcPageMapper;
 import com.huidiandian.lowcode.service.ITableManagerService;
 import com.huidiandian.system.service.ISysDictDataService;
-import com.huidiandian.common.core.domain.entity.SysDictData;
+
 import org.springframework.stereotype.Service;
 import jakarta.annotation.Resource;
 import javax.sql.DataSource;
@@ -30,9 +29,6 @@ public class TableManagerServiceImpl implements ITableManagerService {
     private DataSource dataSource;
 
     @Resource
-    private SysLcPageMapper sysLcPageMapper;
-
-    @Resource
     private SysLcModelTableMapper sysLcModelTableMapper;
 
     @Resource
@@ -44,38 +40,7 @@ public class TableManagerServiceImpl implements ITableManagerService {
     // 表前缀
     private static final String TABLE_PREFIX = "lc_";
 
-    /**
-     * 获取支持的 MySQL 类型映射
-     */
-    private Map<String, String> getMysqlTypeMap() {
-        Map<String, String> map = new HashMap<>();
-        SysDictData query = new SysDictData();
-        query.setDictType("lc_mysql_type");
-        List<SysDictData> list = dictDataService.selectDictDataList(query);
-        if (list != null) {
-            for (SysDictData dict : list) {
-                map.put(dict.getDictLabel(), dict.getDictValue());
-            }
-        }
-        return map;
-    }
 
-    /**
-     * 获取 AMIS 组件类型到 MySQL 类型映射
-     */
-    @Override
-    public Map<String, String> getAmisToMysqlTypeMap() {
-        Map<String, String> map = new HashMap<>();
-        SysDictData query = new SysDictData();
-        query.setDictType("lc_amis_to_mysql_type");
-        List<SysDictData> list = dictDataService.selectDictDataList(query);
-        if (list != null) {
-            for (SysDictData dict : list) {
-                map.put(dict.getDictLabel(), dict.getDictValue());
-            }
-        }
-        return map;
-    }
 
     @Override
     public boolean checkTableExists(String tableName) {
@@ -140,26 +105,6 @@ public class TableManagerServiceImpl implements ITableManagerService {
         }
     }
 
-    @Override
-    public List<String> getSupportedMySQLTypes() {
-        return new ArrayList<>(getMysqlTypeMap().keySet());
-    }
 
-    @Override
-    public void findAllFieldsForForm(JsonNode node, List<JsonNode> fields) {
-        if (node == null) {
-            return;
-        }
-
-        // 仅识别根节点的 body 数组，并提取其中带有 name 属性的节点
-        JsonNode bodyNode = node.get("body");
-        if (bodyNode != null && bodyNode.isArray()) {
-            bodyNode.forEach(item -> {
-                if (item.has("name") && item.get("name").isTextual()) {
-                    fields.add(item);
-                }
-            });
-        }
-    }
 
 }
