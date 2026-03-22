@@ -48,7 +48,7 @@
 
       <el-table v-loading="loading" :data="dataList" @selection-change="handleSelectionChange">
          <el-table-column type="selection" width="55" align="left" />
-         <el-table-column label="字典编码" align="left" prop="dictCode" />
+         <el-table-column label="字典编码" align="left" prop="id" />
          <el-table-column label="字典标签" align="left" prop="dictLabel">
             <template #default="scope">
                <span
@@ -211,7 +211,7 @@ function cancel() {
 /** 表单重置 */
 function reset() {
    form.value = {
-      dictCode: undefined,
+      id: undefined,
       dictLabel: undefined,
       dictValue: undefined,
       cssClass: undefined,
@@ -256,7 +256,7 @@ function handleAdd() {
 
 /** 多选框选中数据 */
 function handleSelectionChange(selection) {
-   ids.value = selection.map(item => item.dictCode)
+   ids.value = selection.map(item => item.id)
    single.value = selection.length != 1
    multiple.value = !selection.length
 }
@@ -265,12 +265,12 @@ function handleSelectionChange(selection) {
 function handleUpdate(row) {
    if (loading.value) return;
    reset()
-   // 如果 row 有 dictCode 则使用，否则使用 ids 中的第一个（对应顶部的修改按钮）
-   const dictCode = (row && typeof row === 'object' && row.dictCode) ? row.dictCode : ids.value[0]
-   if (!dictCode) return;
+   // 如果 row 有 id 则使用，否则使用 ids 中的第一个（对应顶部的修改按钮）
+   const id = (row && typeof row === 'object' && row.id) ? row.id : ids.value[0]
+   if (!id) return;
 
    loading.value = true
-   getData(dictCode).then(response => {
+   getData(id).then(response => {
       form.value = response.data
       // 强制转换 dictSort 为数字类型，避免 ElInputNumber 的类型校验警告
       if (form.value && form.value.dictSort !== undefined) {
@@ -287,7 +287,7 @@ function handleUpdate(row) {
 function submitForm() {
    proxy.$refs["dataRef"].validate(valid => {
       if (valid) {
-         if (form.value.dictCode != undefined) {
+         if (form.value.id != undefined) {
             updateData(form.value).then(response => {
                useDictStore().removeDict(queryParams.value.dictType)
                proxy.$modal.msgSuccess("修改成功")
@@ -308,9 +308,9 @@ function submitForm() {
 
 /** 删除按钮操作 */
 function handleDelete(row) {
-   const dictCodes = row.dictCode || ids.value
-   proxy.$modal.confirm('是否确认删除字典编码为"' + dictCodes + '"的数据项？').then(function () {
-      return delData(dictCodes)
+   const deleteIds = row.id || ids.value
+   proxy.$modal.confirm('是否确认删除字典编码为"' + deleteIds + '"的数据项？').then(function () {
+      return delData(deleteIds)
    }).then(() => {
       getList()
       proxy.$modal.msgSuccess("删除成功")
@@ -325,6 +325,6 @@ function handleExport() {
    }, `dict_data_${new Date().getTime()}.xlsx`)
 }
 
-getTypes(route.params && route.params.dictId)
+getTypes(route.params && route.params.id)
 getTypeList()
 </script>

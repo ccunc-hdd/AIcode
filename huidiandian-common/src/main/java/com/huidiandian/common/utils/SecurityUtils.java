@@ -25,7 +25,7 @@ public class SecurityUtils {
      **/
     public static Long getUserId() {
         try {
-            return getLoginUser().getUserId();
+            return getLoginUser().getId();
         } catch (Exception e) {
             throw new ServiceException("获取用户ID异常", HttpStatus.UNAUTHORIZED);
         }
@@ -120,7 +120,7 @@ public class SecurityUtils {
      */
     public static boolean isDataAdmin() {
         LoginUser loginUser = getLoginUser();
-        return isAdmin(loginUser.getUserId()) || loginUser.isDataAdmin();
+        return isAdmin(loginUser.getId()) || loginUser.isDataAdmin();
     }
 
     /**

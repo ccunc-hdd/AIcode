@@ -107,11 +107,11 @@ public class ExecuteServiceImpl implements ExecuteService {
     @Override
     public String getName(String id) {
         Map<Long, String> userMap = StreamUtils.toMap(userMapper.selectUserList(new SysUser())
-                , SysUser::getUserId, SysUser::getNickName);
+                , SysUser::getId, SysUser::getNickName);
         Map<Long, String> deptMap = StreamUtils.toMap(deptMapper.selectDeptList(new SysDept())
-                , SysDept::getDeptId, SysDept::getDeptName);
+                , SysDept::getId, SysDept::getDeptName);
         Map<Long, String> roleMap = StreamUtils.toMap(roleMapper.selectRoleAll()
-                , SysRole::getRoleId, SysRole::getRoleName);
+                , SysRole::getId, SysRole::getRoleName);
         if (StringUtils.isNotNull(id)) {
             if (id.contains("user:")) {
                 String name = userMap.get(Long.valueOf(id.replace("user:", "")));
@@ -150,11 +150,11 @@ public class ExecuteServiceImpl implements ExecuteService {
     @Override
     public Map<String, String> getNameMap(List<String> ids) {
         Map<Long, String> userMap = StreamUtils.toMap(userMapper.selectUserList(new SysUser())
-                , SysUser::getUserId, SysUser::getNickName);
+                , SysUser::getId, SysUser::getNickName);
         Map<Long, String> deptMap = StreamUtils.toMap(deptMapper.selectDeptList(new SysDept())
-                , SysDept::getDeptId, SysDept::getDeptName);
+                , SysDept::getId, SysDept::getDeptName);
         Map<Long, String> roleMap = StreamUtils.toMap(roleMapper.selectRoleAll()
-                , SysRole::getRoleId, SysRole::getRoleName);
+                , SysRole::getId, SysRole::getRoleName);
         Map<String, String> map = new HashMap<>();
         if (CollUtil.isNotEmpty(ids)) {
             for (String id : ids) {

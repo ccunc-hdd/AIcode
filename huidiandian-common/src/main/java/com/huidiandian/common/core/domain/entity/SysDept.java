@@ -20,7 +20,7 @@ public class SysDept extends BaseEntity
     private static final long serialVersionUID = 1L;
 
     /** 部门ID */
-    private Long deptId;
+    private Long id;
 
     /** 父部门ID */
     private Long parentId;
@@ -55,14 +55,14 @@ public class SysDept extends BaseEntity
     /** 子部门 */
     private List<SysDept> children = new ArrayList<SysDept>();
 
-    public Long getDeptId()
+    public Long getId()
     {
-        return deptId;
+        return id;
     }
 
-    public void setDeptId(Long deptId)
+    public void setId(Long id)
     {
-        this.deptId = deptId;
+        this.id = id;
     }
 
     public Long getParentId()
@@ -184,7 +184,7 @@ public class SysDept extends BaseEntity
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
-            .append("deptId", getDeptId())
+            .append("id", getId())
             .append("parentId", getParentId())
             .append("ancestors", getAncestors())
             .append("deptName", getDeptName())

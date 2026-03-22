@@ -162,7 +162,7 @@ function cancel() {
 /** 表单重置 */
 function reset() {
    form.value = {
-      configId: undefined,
+      id: undefined,
       configName: undefined,
       configKey: undefined,
       configValue: undefined,
@@ -187,7 +187,7 @@ function resetQuery() {
 
 /** 多选框选中数据 */
 function handleSelectionChange(selection) {
-   ids.value = selection.map(item => item.configId)
+   ids.value = selection.map(item => item.id)
    single.value = selection.length != 1
    multiple.value = !selection.length
 }
@@ -202,7 +202,7 @@ function handleAdd() {
 /** 修改按钮操作 */
 function handleUpdate(row) {
    reset()
-   const configId = row.configId || ids.value
+   const configId = row.id || ids.value
    getConfig(configId).then(response => {
       form.value = response.data
       open.value = true
@@ -214,7 +214,7 @@ function handleUpdate(row) {
 function submitForm() {
    proxy.$refs["configRef"].validate(valid => {
       if (valid) {
-         if (form.value.configId != undefined) {
+         if (form.value.id != undefined) {
             updateConfig(form.value).then(response => {
                proxy.$modal.msgSuccess("修改成功")
                open.value = false
@@ -233,9 +233,9 @@ function submitForm() {
 
 /** 删除按钮操作 */
 function handleDelete(row) {
-   const configIds = row.configId || ids.value
-   proxy.$modal.confirm('是否确认删除参数编号为"' + configIds + '"的数据项？').then(function () {
-      return delConfig(configIds)
+   const deleteIds = row.id || ids.value
+   proxy.$modal.confirm('是否确认删除参数编号为"' + deleteIds + '"的数据项？').then(function () {
+      return delConfig(deleteIds)
    }).then(() => {
       getList()
       proxy.$modal.msgSuccess("删除成功")

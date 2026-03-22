@@ -10,9 +10,9 @@ export function list(query) {
 }
 
 // 删除操作日志
-export function delOperlog(operId) {
+export function delOperlog(id) {
   return request({
-    url: '/monitor/operlog/' + operId,
+    url: '/monitor/operlog/' + id,
     method: 'delete'
   })
 }

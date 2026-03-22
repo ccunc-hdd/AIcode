@@ -1,17 +1,17 @@
 import request from '@/utils/request'
 
 // 查询指定角色的模块数据范围配置
-export function listRoleDataScope(roleId) {
+export function listRoleDataScope(id) {
     return request({
-        url: '/lowCode/modelDataScope/listByRole/' + roleId,
+        url: '/lowCode/modelDataScope/listByRole/' + id,
         method: 'get'
     })
 }
 
 // 保存指定角色的模块数据范围配置
-export function saveRoleDataScope(roleId, data) {
+export function saveRoleDataScope(id, data) {
     return request({
-        url: '/lowCode/modelDataScope/saveByRole/' + roleId,
+        url: '/lowCode/modelDataScope/saveByRole/' + id,
         method: 'post',
         data: data
     })

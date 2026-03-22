@@ -181,7 +181,7 @@ public class BaseController
      */
     public Long getUserId()
     {
-        return getLoginUser().getUserId();
+        return getLoginUser().getId();
     }
 
     /**

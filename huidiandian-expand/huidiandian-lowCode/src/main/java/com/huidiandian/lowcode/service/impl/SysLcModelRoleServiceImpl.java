@@ -75,7 +75,7 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
         List<Long> roleIds = new ArrayList<>();
         if (roles != null && !roles.isEmpty()) {
             for (SysRole role : roles) {
-                roleIds.add(role.getRoleId());
+                roleIds.add(role.getId());
             }
         }
 

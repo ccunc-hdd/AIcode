@@ -120,7 +120,7 @@ public class DataScopeAspect {
                     && StringUtils.equals(role.getStatus(), UserConstants.ROLE_NORMAL)
                     && (StringUtils.isEmpty(permission)
                             || StringUtils.containsAny(role.getPermissions(), Convert.toStrArray(permission)))) {
-                scopeCustomIds.add(Convert.toStr(role.getRoleId()));
+                scopeCustomIds.add(Convert.toStr(role.getId()));
             }
         });
 
@@ -146,7 +146,7 @@ public class DataScopeAspect {
                 } else {
                     sqlString.append(StringUtils.format(
                             " OR {}dept_id IN ( SELECT dept_id FROM sys_role_dept WHERE role_id = {} ) ", dAlias,
-                            role.getRoleId()));
+                            role.getId()));
                 }
             } else if (DATA_SCOPE_DEPT.equals(dataScope)) {
                 sqlString.append(StringUtils.format(" OR {}dept_id = {} ", dAlias, user.getDeptId()));
@@ -156,7 +156,7 @@ public class DataScopeAspect {
                         dAlias, user.getDeptId(), user.getDeptId()));
             } else if (DATA_SCOPE_SELF.equals(dataScope)) {
                 if (userAlias != null) {
-                    sqlString.append(StringUtils.format(" OR {}user_id = {} ", uAlias, user.getUserId()));
+                    sqlString.append(StringUtils.format(" OR {}user_id = {} ", uAlias, user.getId()));
                 } else {
                     // 数据权限为仅本人且没有userAlias别名不查询任何数据
                     sqlString.append(StringUtils.format(" OR {}dept_id = 0 ", dAlias));

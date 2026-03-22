@@ -15,10 +15,7 @@ import java.util.Set;
 public class LoginUser implements UserDetails {
     private static final long serialVersionUID = 1L;
 
-    /**
-     * 用户ID
-     */
-    private Long userId;
+    private Long id;
 
     /**
      * 单位ID
@@ -88,20 +85,20 @@ public class LoginUser implements UserDetails {
         this.permissions = permissions;
     }
 
-    public LoginUser(Long userId, Long deptId, Long unitId, SysUser user, Set<String> permissions) {
-        this.userId = userId;
+    public LoginUser(Long id, Long deptId, Long unitId, SysUser user, Set<String> permissions) {
+        this.id = id;
         this.deptId = deptId;
         this.unitId = unitId;
         this.user = user;
         this.permissions = permissions;
     }
 
-    public Long getUserId() {
-        return userId;
+    public Long getId() {
+        return id;
     }
 
-    public void setUserId(Long userId) {
-        this.userId = userId;
+    public void setId(Long id) {
+        this.id = id;
     }
 
     public Long getDeptId() {

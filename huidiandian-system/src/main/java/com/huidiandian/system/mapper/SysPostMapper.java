@@ -28,18 +28,18 @@ public interface SysPostMapper
     /**
      * 通过岗位ID查询岗位信息
      * 
-     * @param postId 岗位ID
+     * @param id 岗位ID
      * @return 角色对象信息
      */
-    public SysPost selectPostById(Long postId);
+    public SysPost selectPostById(Long id);
 
     /**
      * 根据用户ID获取岗位选择框列表
      * 
-     * @param userId 用户ID
+     * @param id 用户ID
      * @return 选中岗位ID列表
      */
-    public List<Long> selectPostListByUserId(Long userId);
+    public List<Long> selectPostListByUserId(Long id);
 
     /**
      * 查询用户所属岗位组
@@ -52,18 +52,18 @@ public interface SysPostMapper
     /**
      * 删除岗位信息
      * 
-     * @param postId 岗位ID
+     * @param id 岗位ID
      * @return 结果
      */
-    public int deletePostById(Long postId);
+    public int deletePostById(Long id);
 
     /**
      * 批量删除岗位信息
      * 
-     * @param postIds 需要删除的岗位ID
+     * @param ids 需要删除的岗位ID
      * @return 结果
      */
-    public int deletePostByIds(Long[] postIds);
+    public int deletePostByIds(Long[] ids);
 
     /**
      * 修改岗位信息

@@ -104,20 +104,20 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
             if (CollUtil.isNotEmpty(roleIdList)) {
                 // 查询角色列表
                 List<SysRole> roleList = warmFlowMapper.selectRoleByIds(roleIdList);
-                authMap.putAll(StreamUtils.toMap(roleList, role -> "role:" + role.getRoleId(), SysRole::getRoleName));
+                authMap.putAll(StreamUtils.toMap(roleList, role -> "role:" + role.getId(), SysRole::getRoleName));
             }
 
             // 查询部门id对应的名称
             if (CollUtil.isNotEmpty(deptIdList)) {
                 List<SysDept> deptList = warmFlowMapper.selectDeptByIds(deptIdList);
-                authMap.putAll(StreamUtils.toMap(deptList, dept -> "dept:" + dept.getDeptId(), SysDept::getDeptName));
+                authMap.putAll(StreamUtils.toMap(deptList, dept -> "dept:" + dept.getId(), SysDept::getDeptName));
             }
 
             // 查询用户id对应的名称
             if (CollUtil.isNotEmpty(userIdList)) {
                 List<SysUser> userList = warmFlowMapper.selectUserByIds(userIdList);
                 authMap.putAll(
-                        StreamUtils.toMap(userList, user -> String.valueOf(user.getUserId()), SysUser::getNickName));
+                        StreamUtils.toMap(userList, user -> String.valueOf(user.getId()), SysUser::getNickName));
             }
 
             // 遍历storageIds，按照原本的顺序回显名称
@@ -150,7 +150,7 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
         // 业务系统数据，转成组件内部能够显示的数据, total是业务数据总数，用于分页显示
         HandlerFunDto<SysRole> handlerFunDto = new HandlerFunDto<>(roleList, total)
                 // 以下设置获取内置变量的Function
-                .setStorageId(role -> "role:" + role.getRoleId()) // 前面拼接role: 是为了防止用户、角色的主键重复
+                .setStorageId(role -> "role:" + role.getId()) // 前面拼接role: 是为了防止用户、角色的主键重复
                 .setHandlerCode(SysRole::getRoleKey) // 权限编码
                 .setHandlerName(SysRole::getRoleName) // 权限名称
                 .setCreateTime(role -> DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, role.getCreateTime()));
@@ -176,7 +176,7 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
 
         // 业务系统数据，转成组件内部能够显示的数据, total是业务数据总数，用于分页显示
         HandlerFunDto<SysDept> handlerFunDto = new HandlerFunDto<>(deptList, total)
-                .setStorageId(dept -> "dept:" + dept.getDeptId()) // 前面拼接dept: 是为了防止用户、部门的主键重复
+                .setStorageId(dept -> "dept:" + dept.getId()) // 前面拼接dept: 是为了防止用户、部门的主键重复
                 .setHandlerName(SysDept::getDeptName) // 权限名称
                 .setCreateTime(dept -> DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, dept.getCreateTime()));
 
@@ -209,7 +209,7 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
 
         // 业务系统数据，转成组件内部能够显示的数据, total是业务数据总数，用于分页显示
         HandlerFunDto<SysUser> handlerFunDto = new HandlerFunDto<>(userList, total)
-                .setStorageId(user -> user.getUserId().toString())
+                .setStorageId(user -> user.getId().toString())
                 .setHandlerCode(SysUser::getUserName) // 权限编码
                 .setHandlerName(SysUser::getNickName) // 权限名称
                 .setCreateTime(user -> DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, user.getCreateTime()))
@@ -217,7 +217,7 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
 
         // 业务系统机构，转成组件内部左侧树列表能够显示的数据
         TreeFunDto<SysDept> treeFunDto = new TreeFunDto<>(deptList)
-                .setId(dept -> dept.getDeptId().toString()) // 左侧树ID
+                .setId(dept -> dept.getId().toString()) // 左侧树ID
                 .setName(SysDept::getDeptName) // 左侧树名称
                 .setParentId(dept -> dept.getParentId().toString()); // 左侧树父级ID
 

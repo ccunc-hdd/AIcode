@@ -23,7 +23,7 @@ public class AddSignatureAdapter extends AbstractWarmFlowAdapter implements Warm
     public boolean adapter(WarmFlowInteractiveTypeVo obj) {
         Long taskId = obj.getTaskId();
         SysUser sysUser = SecurityUtils.getLoginUser().getUser();
-        String userId = String.valueOf(sysUser.getUserId());
+        String userId = String.valueOf(sysUser.getId());
         FlowParams flowParams = new FlowParams()
                 .handler(userId)
                 .permissionFlag(permissionList(sysUser, userId))

@@ -66,14 +66,14 @@ const userIds = ref([])
 const queryParams = reactive({
    pageNum: 1,
    pageSize: 10,
-   roleId: undefined,
+   id: undefined,
    userName: undefined,
    phonenumber: undefined
 })
 
 // 显示弹框
 function show() {
-   queryParams.roleId = props.roleId
+   queryParams.id = props.roleId
    getList()
    visible.value = true
 }
@@ -85,7 +85,7 @@ function clickRow(row) {
 
 // 多选框选中数据
 function handleSelectionChange(selection) {
-   userIds.value = selection.map(item => item.userId)
+   userIds.value = selection.map(item => item.id)
 }
 
 // 查询表数据
@@ -111,13 +111,13 @@ function resetQuery() {
 const emit = defineEmits(["ok"])
 /** 选择授权用户操作 */
 function handleSelectUser() {
-   const roleId = queryParams.roleId
+   const roleId = queryParams.id
    const uIds = userIds.value.join(",")
    if (uIds == "") {
       proxy.$modal.msgError("请选择要分配的用户")
       return
    }
-   authUserSelectAll({ roleId: roleId, userIds: uIds }).then(res => {
+   authUserSelectAll({ id: roleId, userIds: uIds }).then(res => {
       proxy.$modal.msgSuccess(res.msg)
       visible.value = false
       emit("ok")

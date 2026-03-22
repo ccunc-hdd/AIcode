@@ -20,7 +20,7 @@ public class SysRole extends BaseEntity {
 
     /** 角色ID */
     @Excel(name = "角色序号", cellType = ColumnType.NUMERIC)
-    private Long roleId;
+    private Long id;
 
     /** 角色名称 */
     @Excel(name = "角色名称")
@@ -71,20 +71,20 @@ public class SysRole extends BaseEntity {
 
     }
 
-    public SysRole(Long roleId) {
-        this.roleId = roleId;
+    public SysRole(Long id) {
+        this.id = id;
     }
 
-    public Long getRoleId() {
-        return roleId;
+    public Long getId() {
+        return id;
     }
 
-    public void setRoleId(Long roleId) {
-        this.roleId = roleId;
+    public void setId(Long id) {
+        this.id = id;
     }
 
     public boolean isAdmin() {
-        return isAdmin(this.roleId);
+        return isAdmin(this.id);
     }
 
     public static boolean isAdmin(Long roleId) {
@@ -203,7 +203,7 @@ public class SysRole extends BaseEntity {
     @Override
     public String toString() {
         return new ToStringBuilder(this, ToStringStyle.MULTI_LINE_STYLE)
-                .append("roleId", getRoleId())
+                .append("id", getId())
                 .append("roleName", getRoleName())
                 .append("roleKey", getRoleKey())
                 .append("roleSort", getRoleSort())

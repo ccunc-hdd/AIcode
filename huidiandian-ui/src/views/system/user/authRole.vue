@@ -56,7 +56,7 @@ const roles = ref([])
 const form = ref({
   nickName: undefined,
   userName: undefined,
-  userId: undefined
+  id: undefined
 })
 
 /** 单击选中行数据 */
@@ -68,12 +68,12 @@ function clickRow(row) {
 
 /** 多选框选中数据 */
 function handleSelectionChange(selection) {
-  roleIds.value = selection.map(item => item.roleId)
+  roleIds.value = selection.map(item => item.id)
 }
 
 /** 保存选中的数据编号 */
 function getRowKey(row) {
-  return row.roleId
+  return row.id
 }
 
 // 检查角色状态
@@ -89,16 +89,16 @@ function close() {
 
 /** 提交按钮 */
 function submitForm() {
-  const userId = form.value.userId
+  const userId = form.value.id
   const rIds = roleIds.value.join(",")
-  updateAuthRole({ userId: userId, roleIds: rIds }).then(() => {
+  updateAuthRole({ id: userId, roleIds: rIds }).then(() => {
     proxy.$modal.msgSuccess("授权成功")
     close()
   })
 }
 
 (() => {
-  const userId = route.params && route.params.userId
+  const userId = route.params && route.params.id
   if (userId) {
     loading.value = true
     getAuthRole(userId).then(response => {

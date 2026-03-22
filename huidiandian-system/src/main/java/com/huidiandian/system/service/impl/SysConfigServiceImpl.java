@@ -51,7 +51,7 @@ public class SysConfigServiceImpl implements ISysConfigService
     public SysConfig selectConfigById(Long configId)
     {
         SysConfig config = new SysConfig();
-        config.setConfigId(configId);
+        config.setId(configId);
         return configMapper.selectConfig(config);
     }
 
@@ -134,7 +134,7 @@ public class SysConfigServiceImpl implements ISysConfigService
     @Override
     public int updateConfig(SysConfig config)
     {
-        SysConfig temp = configMapper.selectConfigById(config.getConfigId());
+        SysConfig temp = configMapper.selectConfigById(config.getId());
         if (!StringUtils.equals(temp.getConfigKey(), config.getConfigKey()))
         {
             redisCache.deleteObject(getCacheKey(temp.getConfigKey()));
@@ -210,9 +210,9 @@ public class SysConfigServiceImpl implements ISysConfigService
     @Override
     public boolean checkConfigKeyUnique(SysConfig config)
     {
-        Long configId = StringUtils.isNull(config.getConfigId()) ? -1L : config.getConfigId();
+        Long configId = StringUtils.isNull(config.getId()) ? -1L : config.getId();
         SysConfig info = configMapper.checkConfigKeyUnique(config.getConfigKey());
-        if (StringUtils.isNotNull(info) && info.getConfigId().longValue() != configId.longValue())
+        if (StringUtils.isNotNull(info) && info.getId().longValue() != configId.longValue())
         {
             return UserConstants.NOT_UNIQUE;
         }

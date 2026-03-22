@@ -162,7 +162,7 @@ function cancel() {
 /** 表单重置 */
 function reset() {
    form.value = {
-      noticeId: undefined,
+      id: undefined,
       noticeTitle: undefined,
       noticeType: undefined,
       noticeContent: undefined,
@@ -185,7 +185,7 @@ function resetQuery() {
 
 /** 多选框选中数据 */
 function handleSelectionChange(selection) {
-   ids.value = selection.map(item => item.noticeId)
+   ids.value = selection.map(item => item.id)
    single.value = selection.length != 1
    multiple.value = !selection.length
 }
@@ -200,7 +200,7 @@ function handleAdd() {
 /**修改按钮操作 */
 function handleUpdate(row) {
    reset()
-   const noticeId = row.noticeId || ids.value
+   const noticeId = row.id || ids.value
    getNotice(noticeId).then(response => {
       form.value = response.data
       open.value = true
@@ -212,7 +212,7 @@ function handleUpdate(row) {
 function submitForm() {
    proxy.$refs["noticeRef"].validate(valid => {
       if (valid) {
-         if (form.value.noticeId != undefined) {
+         if (form.value.id != undefined) {
             updateNotice(form.value).then(response => {
                proxy.$modal.msgSuccess("修改成功")
                open.value = false
@@ -231,9 +231,9 @@ function submitForm() {
 
 /** 删除按钮操作 */
 function handleDelete(row) {
-   const noticeIds = row.noticeId || ids.value
-   proxy.$modal.confirm('是否确认删除公告编号为"' + noticeIds + '"的数据项？').then(function () {
-      return delNotice(noticeIds)
+   const deleteIds = row.id || ids.value
+   proxy.$modal.confirm('是否确认删除公告编号为"' + deleteIds + '"的数据项？').then(function () {
+      return delNotice(deleteIds)
    }).then(() => {
       getList()
       proxy.$modal.msgSuccess("删除成功")

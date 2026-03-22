@@ -21,10 +21,10 @@ public interface SysConfigMapper
     /**
      * 通过ID查询配置
      * 
-     * @param configId 参数ID
+     * @param id 参数ID
      * @return 参数配置信息
      */
-    public SysConfig selectConfigById(Long configId);
+    public SysConfig selectConfigById(Long id);
 
     /**
      * 查询参数配置列表
@@ -61,16 +61,16 @@ public interface SysConfigMapper
     /**
      * 删除参数配置
      * 
-     * @param configId 参数ID
+     * @param id 参数ID
      * @return 结果
      */
-    public int deleteConfigById(Long configId);
+    public int deleteConfigById(Long id);
 
     /**
      * 批量删除参数信息
      * 
-     * @param configIds 需要删除的参数ID
+     * @param ids 需要删除的参数ID
      * @return 结果
      */
-    public int deleteConfigByIds(Long[] configIds);
+    public int deleteConfigByIds(Long[] ids);
 }

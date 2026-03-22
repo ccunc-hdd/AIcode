@@ -17,7 +17,7 @@ public class SysLogininfor extends BaseEntity
 
     /** ID */
     @Excel(name = "序号", cellType = ColumnType.NUMERIC)
-    private Long infoId;
+    private Long id;
 
     /** 用户账号 */
     @Excel(name = "用户账号")
@@ -52,14 +52,14 @@ public class SysLogininfor extends BaseEntity
     @Excel(name = "访问时间", width = 30, dateFormat = "yyyy-MM-dd HH:mm:ss")
     private Date loginTime;
 
-    public Long getInfoId()
+    public Long getId()
     {
-        return infoId;
+        return id;
     }
 
-    public void setInfoId(Long infoId)
+    public void setId(Long id)
     {
-        this.infoId = infoId;
+        this.id = id;
     }
 
     public String getUserName()

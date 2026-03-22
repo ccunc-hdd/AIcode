@@ -28,7 +28,7 @@
          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
       </el-row>
 
-      <el-table v-if="refreshTable" v-loading="loading" :data="menuList" row-key="menuId"
+      <el-table v-if="refreshTable" v-loading="loading" :data="menuList" row-key="id"
          :default-expand-all="isExpandAll" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">
          <el-table-column prop="menuName" label="菜单名称" :show-overflow-tooltip="true" width="160"></el-table-column>
          <el-table-column prop="icon" label="图标" align="left" width="100">
@@ -74,7 +74,7 @@
                <el-col :span="24">
                   <el-form-item label="上级菜单">
                      <el-tree-select v-model="form.parentId" :data="menuOptions"
-                        :props="{ value: 'menuId', label: 'menuName', children: 'children' }" value-key="menuId"
+                        :props="{ value: 'id', label: 'menuName', children: 'children' }" value-key="id"
                         placeholder="选择上级菜单" check-strictly />
                   </el-form-item>
                </el-col>
@@ -312,7 +312,7 @@ const { queryParams, form, rules } = toRefs(data)
 function getList() {
    loading.value = true
    listMenu(queryParams.value).then(response => {
-      menuList.value = proxy.handleTree(response.data, "menuId")
+      menuList.value = proxy.handleTree(response.data, "id")
       loading.value = false
    })
 }
@@ -321,8 +321,8 @@ function getList() {
 function getTreeselect() {
    menuOptions.value = []
    listMenu().then(response => {
-      const menu = { menuId: 0, menuName: "主类目", children: [] }
-      menu.children = proxy.handleTree(response.data, "menuId")
+      const menu = { id: 0, menuName: "主类目", children: [] }
+      menu.children = proxy.handleTree(response.data, "id")
       menuOptions.value.push(menu)
    })
 }
@@ -336,7 +336,7 @@ function cancel() {
 /** 表单重置 */
 function reset() {
    form.value = {
-      menuId: undefined,
+      id: undefined,
       parentId: 0,
       menuName: undefined,
       icon: undefined,
@@ -377,8 +377,8 @@ function resetQuery() {
 function handleAdd(row) {
    reset()
    getTreeselect()
-   if (row != null && row.menuId) {
-      form.value.parentId = row.menuId
+   if (row != null && row.id) {
+      form.value.parentId = row.id
    } else {
       form.value.parentId = 0
    }
@@ -399,7 +399,7 @@ function toggleExpandAll() {
 async function handleUpdate(row) {
    reset()
    await getTreeselect()
-   getMenu(row.menuId).then(response => {
+   getMenu(row.id).then(response => {
       form.value = response.data
       if (form.value.displayRange) {
          form.value.displayRangeArr = form.value.displayRange.split(',')
@@ -420,7 +420,7 @@ function submitForm() {
          } else {
             form.value.displayRange = ''
          }
-         if (form.value.menuId != undefined) {
+         if (form.value.id != undefined) {
             updateMenu(form.value).then(response => {
                proxy.$modal.msgSuccess("修改成功")
                open.value = false
@@ -440,7 +440,7 @@ function submitForm() {
 /** 删除按钮操作 */
 function handleDelete(row) {
    proxy.$modal.confirm('是否确认删除名称为"' + row.menuName + '"的数据项?').then(function () {
-      return delMenu(row.menuId)
+      return delMenu(row.id)
    }).then(() => {
       getList()
       proxy.$modal.msgSuccess("删除成功")

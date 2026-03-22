@@ -22,7 +22,7 @@ public abstract class AbstractWarmFlowAdapter {
      */
     protected List<String> permissionList(SysUser sysUser, String userId) {
         List<SysRole> roles = sysUser.getRoles();
-        List<String> permissionList = StreamUtils.toList(roles, role -> "role:" + role.getRoleId());
+        List<String> permissionList = StreamUtils.toList(roles, role -> "role:" + role.getId());
         permissionList.add(userId);
         permissionList.add("dept:" + sysUser.getDeptId());
         return permissionList;

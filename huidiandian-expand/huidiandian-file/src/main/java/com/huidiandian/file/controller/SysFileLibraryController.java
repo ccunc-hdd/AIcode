@@ -6,7 +6,6 @@ import com.huidiandian.file.domain.SysFolder;
 import com.huidiandian.file.domain.SysFileEntity;
 import com.huidiandian.file.service.ISysFolderService;
 import com.huidiandian.file.mapper.SysFileMapper;
-import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import com.huidiandian.common.utils.SecurityUtils;
@@ -45,7 +44,7 @@ public class SysFileLibraryController extends BaseController {
         folderQuery.setParentId(parentId);
         // 如果不是超级管理员且不是数据管理员，则只能查看自己的数据
         if (!SecurityUtils.isDataAdmin()) {
-            folderQuery.setUserId(loginUser.getUserId());
+            folderQuery.setUserId(loginUser.getId());
         }
         List<SysFolder> folders = sysFolderService.selectList(folderQuery);
 
@@ -55,7 +54,7 @@ public class SysFileLibraryController extends BaseController {
         fileQuery.setFolderId(parentId);
         // 如果不是超级管理员且不是数据管理员，则只能查看自己的数据
         if (!SecurityUtils.isDataAdmin()) {
-            fileQuery.setUserId(loginUser.getUserId());
+            fileQuery.setUserId(loginUser.getId());
         }
         List<SysFileEntity> files = sysFileMapper.selectList(fileQuery);
         com.github.pagehelper.PageInfo<SysFileEntity> pageInfo = new com.github.pagehelper.PageInfo<>(files);
@@ -73,7 +72,7 @@ public class SysFileLibraryController extends BaseController {
         LoginUser loginUser = SecurityUtils.getLoginUser();
         SysFolder folderQuery = new SysFolder();
         if (!SecurityUtils.isDataAdmin()) {
-            folderQuery.setUserId(loginUser.getUserId());
+            folderQuery.setUserId(loginUser.getId());
         }
         List<SysFolder> folders = sysFolderService.selectList(folderQuery);
         return AjaxResult.success(folders);

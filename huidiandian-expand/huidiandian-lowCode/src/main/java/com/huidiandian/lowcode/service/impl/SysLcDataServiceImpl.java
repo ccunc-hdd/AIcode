@@ -193,6 +193,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                     columnNames.add(field);
                 }
             }
+        }else{
+            columnNames.add("id");
         }
 
         List<Map<String, Object>> result = sysLcDataMapper.selectList(tableName, columnNames, safeParams, isFuzzyMap,
@@ -311,7 +313,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         // 自动注入系统预置字段
         try {
             LoginUser loginUser = SecurityUtils.getLoginUser();
-            safeData.putIfAbsent("user_id", loginUser.getUserId());
+            safeData.putIfAbsent("user_id", loginUser.getId());
             safeData.putIfAbsent("unit_id", loginUser.getUnitId());
             safeData.putIfAbsent("dept_id", loginUser.getDeptId());
         } catch (Exception e) {

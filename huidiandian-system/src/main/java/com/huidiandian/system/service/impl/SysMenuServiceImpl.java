@@ -158,16 +158,16 @@ public class SysMenuServiceImpl implements ISysMenuService {
         if (StringUtils.isNotEmpty(displayRange)) {
             Map<Long, SysMenu> menuMap = new HashMap<>();
             for (SysMenu m : menus) {
-                menuMap.put(m.getMenuId(), m);
+                menuMap.put(m.getId(), m);
             }
             Set<Long> finalMatchedIds = new HashSet<>();
             for (SysMenu m : menus) {
                 if (checkMenuDisplayRange(m, menuMap, displayRange)) {
-                    finalMatchedIds.add(m.getMenuId());
+                    finalMatchedIds.add(m.getId());
                 }
             }
             menus = menus.stream()
-                    .filter(m -> finalMatchedIds.contains(m.getMenuId()))
+                    .filter(m -> finalMatchedIds.contains(m.getId()))
                     .collect(Collectors.toList());
         }
 
@@ -248,7 +248,7 @@ public class SysMenuServiceImpl implements ISysMenuService {
     @Override
     public List<SysMenu> buildMenuTree(List<SysMenu> menus) {
         List<SysMenu> returnList = new ArrayList<SysMenu>();
-        List<Long> tempList = menus.stream().map(SysMenu::getMenuId).collect(Collectors.toList());
+        List<Long> tempList = menus.stream().map(SysMenu::getId).collect(Collectors.toList());
         for (Iterator<SysMenu> iterator = menus.iterator(); iterator.hasNext();) {
             SysMenu menu = (SysMenu) iterator.next();
             // 如果是顶级节点, 遍历该父节点的所有子节点
@@ -351,9 +351,9 @@ public class SysMenuServiceImpl implements ISysMenuService {
      */
     @Override
     public boolean checkMenuNameUnique(SysMenu menu) {
-        Long menuId = StringUtils.isNull(menu.getMenuId()) ? -1L : menu.getMenuId();
+        Long menuId = StringUtils.isNull(menu.getId()) ? -1L : menu.getId();
         SysMenu info = menuMapper.checkMenuNameUnique(menu.getMenuName(), menu.getParentId());
-        if (StringUtils.isNotNull(info) && info.getMenuId().longValue() != menuId.longValue()) {
+        if (StringUtils.isNotNull(info) && info.getId().longValue() != menuId.longValue()) {
             return UserConstants.NOT_UNIQUE;
         }
         return UserConstants.UNIQUE;
@@ -367,13 +367,13 @@ public class SysMenuServiceImpl implements ISysMenuService {
      */
     @Override
     public boolean checkRouteConfigUnique(SysMenu menu) {
-        Long menuId = StringUtils.isNull(menu.getMenuId()) ? -1L : menu.getMenuId();
+        Long menuId = StringUtils.isNull(menu.getId()) ? -1L : menu.getId();
         Long parentId = menu.getParentId();
         String path = menu.getPath();
         String routeName = StringUtils.isEmpty(menu.getRouteName()) ? path : menu.getRouteName();
         List<SysMenu> sysMenuList = menuMapper.selectMenusByPathOrRouteName(path, routeName);
         for (SysMenu sysMenu : sysMenuList) {
-            if (sysMenu.getMenuId().longValue() != menuId.longValue()) {
+            if (sysMenu.getId().longValue() != menuId.longValue()) {
                 Long dbParentId = sysMenu.getParentId();
                 String dbPath = sysMenu.getPath();
                 String dbRouteName = StringUtils.isEmpty(sysMenu.getRouteName()) ? dbPath : sysMenu.getRouteName();
@@ -537,7 +537,7 @@ public class SysMenuServiceImpl implements ISysMenuService {
         Iterator<SysMenu> it = list.iterator();
         while (it.hasNext()) {
             SysMenu n = (SysMenu) it.next();
-            if (n.getParentId().longValue() == t.getMenuId().longValue()) {
+            if (n.getParentId().longValue() == t.getId().longValue()) {
                 tlist.add(n);
             }
         }

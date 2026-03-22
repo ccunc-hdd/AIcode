@@ -20,7 +20,7 @@ public class SysDictType extends BaseEntity
 
     /** 字典主键 */
     @Excel(name = "字典主键", cellType = ColumnType.NUMERIC)
-    private Long dictId;
+    private Long id;
 
     /** 字典名称 */
     @Excel(name = "字典名称")
@@ -34,14 +34,14 @@ public class SysDictType extends BaseEntity
     @Excel(name = "状态", readConverterExp = "0=正常,1=停用")
     private String status;
 
-    public Long getDictId()
+    public Long getId()
     {
-        return dictId;
+        return id;
     }
 
-    public void setDictId(Long dictId)
+    public void setId(Long id)
     {
-        this.dictId = dictId;
+        this.id = id;
     }
 
     @NotBlank(message = "字典名称不能为空")
@@ -82,7 +82,7 @@ public class SysDictType extends BaseEntity
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
-            .append("dictId", getDictId())
+            .append("id", getId())
             .append("dictName", getDictName())
             .append("dictType", getDictType())
             .append("status", getStatus())

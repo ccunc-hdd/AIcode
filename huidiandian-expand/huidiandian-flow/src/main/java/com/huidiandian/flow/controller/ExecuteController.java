@@ -2,7 +2,6 @@ package com.huidiandian.flow.controller;
 
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.R;
-import com.huidiandian.common.core.domain.entity.SysDept;
 import com.huidiandian.common.core.domain.entity.SysRole;
 import com.huidiandian.common.core.domain.entity.SysUser;
 import com.huidiandian.common.core.page.TableDataInfo;
@@ -12,8 +11,6 @@ import com.huidiandian.flow.service.ExecuteService;
 import com.huidiandian.flow.service.HhDefService;
 import com.huidiandian.flow.vo.FlowTaskVo;
 import com.huidiandian.flow.vo.WarmFlowInteractiveTypeVo;
-import com.huidiandian.system.mapper.SysDeptMapper;
-import com.huidiandian.system.mapper.SysRoleMapper;
 import com.huidiandian.system.mapper.SysUserMapper;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.commons.lang3.ArrayUtils;
@@ -53,12 +50,6 @@ public class ExecuteController extends BaseController {
     @Autowired
     private SysUserMapper userMapper;
 
-    @Autowired
-    private SysDeptMapper deptMapper;
-
-    @Autowired
-    private SysRoleMapper roleMapper;
-
     @Resource
     private HisTaskService hisTaskService;
 
@@ -87,7 +78,7 @@ public class ExecuteController extends BaseController {
     @GetMapping("/toDoPage")
     public TableDataInfo toDoPage(FlowTask flowTask) {
         SysUser sysUser = SecurityUtils.getLoginUser().getUser();
-        List<String> permissionList = permissionList(String.valueOf(sysUser.getUserId()), sysUser.getDeptId(), sysUser);
+        List<String> permissionList = permissionList(String.valueOf(sysUser.getId()), sysUser.getDeptId(), sysUser);
         flowTask.setPermissionList(permissionList);
         startPage();
         List<FlowTaskVo> list = executeService.toDoPage(flowTask);
@@ -139,7 +130,7 @@ public class ExecuteController extends BaseController {
     @GetMapping("/copyPage")
     public TableDataInfo copyPage(FlowTask flowTask) {
         SysUser sysUser = SecurityUtils.getLoginUser().getUser();
-        List<String> permissionList = permissionList(String.valueOf(sysUser.getUserId()), sysUser.getDeptId(), sysUser);
+        List<String> permissionList = permissionList(String.valueOf(sysUser.getId()), sysUser.getDeptId(), sysUser);
         flowTask.setPermissionList(permissionList);
         startPage();
         List<FlowHisTask> list = executeService.copyPage(flowTask);
@@ -153,10 +144,10 @@ public class ExecuteController extends BaseController {
     public TableDataInfo donePage(FlowHisTask flowHisTask) {
         startPage();
         SysUser sysUser = SecurityUtils.getLoginUser().getUser();
-        flowHisTask.setApprover(sysUser.getUserId().toString());
+        flowHisTask.setApprover(sysUser.getId().toString());
         List<FlowHisTask> list = executeService.donePage(flowHisTask);
         Map<Long, String> userMap = StreamUtils.toMap(userMapper.selectUserList(new SysUser())
-                , SysUser::getUserId, SysUser::getNickName);
+                , SysUser::getId, SysUser::getNickName);
         if (CollectionUtils.isNotEmpty(list)) {
             for (FlowHisTask hisTask : list) {
                 if (StringUtils.isNotEmpty(hisTask.getApprover())) {
@@ -187,7 +178,7 @@ public class ExecuteController extends BaseController {
     public R<List<FlowHisTask>> doneList(@PathVariable("instanceId") Long instanceId) {
         List<HisTask> flowHisTasks = hisTaskService.orderById().desc().list(new FlowHisTask().setInstanceId(instanceId));
         Map<Long, String> userMap = StreamUtils.toMap(userMapper.selectUserList(new SysUser())
-                , SysUser::getUserId, SysUser::getNickName);
+                , SysUser::getId, SysUser::getNickName);
         List<FlowHisTask> flowHisTaskList = new ArrayList<>();
         if (CollectionUtils.isNotEmpty(flowHisTasks)) {
             for (HisTask hisTask : flowHisTasks) {
@@ -257,7 +248,7 @@ public class ExecuteController extends BaseController {
     public TableDataInfo interactiveTypeSysUser(WarmFlowInteractiveTypeVo warmFlowInteractiveTypeVo) {
         startPage();
         SysUser currentUser = SecurityUtils.getLoginUser().getUser();
-        Long userId = currentUser.getUserId();
+        Long userId = currentUser.getId();
         Integer operatorType = warmFlowInteractiveTypeVo.getOperatorType();
         List<SysUser> list;
         Long taskId = warmFlowInteractiveTypeVo.getTaskId();
@@ -272,7 +263,7 @@ public class ExecuteController extends BaseController {
             warmFlowInteractiveTypeVo.setUserIds(userIds);
             startPage();
             list = executeService.selectUserList(warmFlowInteractiveTypeVo);
-            list = StreamUtils.filter(list, sysUser -> !Objects.equals(userId, sysUser.getUserId()));
+            list = StreamUtils.filter(list, sysUser -> !Objects.equals(userId, sysUser.getId()));
         }
         return getDataTable(list);
     }
@@ -311,7 +302,7 @@ public class ExecuteController extends BaseController {
         List<SysRole> roles = sysUser.getRoles();
         List<String> permissionList = new ArrayList<>();
         if (CollectionUtils.isNotEmpty(roles)) {
-            permissionList = StreamUtils.toList(roles, role -> "role:" + role.getRoleId());
+            permissionList = StreamUtils.toList(roles, role -> "role:" + role.getId());
         }
         permissionList.add(userId);
         if (Objects.nonNull(deptId)) {

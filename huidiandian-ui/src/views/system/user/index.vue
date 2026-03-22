@@ -92,19 +92,19 @@
               </el-table-column>
               <el-table-column label="操作" align="left" width="150" class-name="small-padding fixed-width">
                 <template #default="scope">
-                  <el-tooltip content="修改" placement="top" v-if="scope.row.userId !== 1">
+                  <el-tooltip content="修改" placement="top" v-if="scope.row.id !== 1">
                     <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
                       v-hasPermi="['system:user:edit']"></el-button>
                   </el-tooltip>
-                  <el-tooltip content="删除" placement="top" v-if="scope.row.userId !== 1">
+                  <el-tooltip content="删除" placement="top" v-if="scope.row.id !== 1">
                     <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
                       v-hasPermi="['system:user:remove']"></el-button>
                   </el-tooltip>
-                  <el-tooltip content="重置密码" placement="top" v-if="scope.row.userId !== 1">
+                  <el-tooltip content="重置密码" placement="top" v-if="scope.row.id !== 1">
                     <el-button link type="primary" icon="Key" @click="handleResetPwd(scope.row)"
                       v-hasPermi="['system:user:resetPwd']"></el-button>
                   </el-tooltip>
-                  <el-tooltip content="分配角色" placement="top" v-if="scope.row.userId !== 1">
+                  <el-tooltip content="分配角色" placement="top" v-if="scope.row.id !== 1">
                     <el-button link type="primary" icon="CircleCheck" @click="handleAuthRole(scope.row)"
                       v-hasPermi="['system:user:edit']"></el-button>
                   </el-tooltip>
@@ -158,12 +158,12 @@
         </el-row>
         <el-row>
           <el-col :span="12">
-            <el-form-item v-if="form.userId == undefined" label="用户名称" prop="userName">
+            <el-form-item v-if="form.id == undefined" label="用户名称" prop="userName">
               <el-input v-model="form.userName" placeholder="请输入用户名称" maxlength="30" />
             </el-form-item>
           </el-col>
           <el-col :span="12">
-            <el-form-item v-if="form.userId == undefined" label="用户密码" prop="password">
+            <el-form-item v-if="form.id == undefined" label="用户密码" prop="password">
               <el-input v-model="form.password" placeholder="请输入用户密码" type="password" maxlength="20" show-password />
             </el-form-item>
           </el-col>
@@ -190,7 +190,7 @@
           <el-col :span="12">
             <el-form-item label="岗位">
               <el-select v-model="form.postIds" multiple placeholder="请选择">
-                <el-option v-for="item in postOptions" :key="item.postId" :label="item.postName" :value="item.postId"
+                <el-option v-for="item in postOptions" :key="item.id" :label="item.postName" :value="item.id"
                   :disabled="item.status == 1"></el-option>
               </el-select>
             </el-form-item>
@@ -198,7 +198,7 @@
           <el-col :span="12">
             <el-form-item label="角色">
               <el-select v-model="form.roleIds" multiple placeholder="请选择">
-                <el-option v-for="item in roleOptions" :key="item.roleId" :label="item.roleName" :value="item.roleId"
+                <el-option v-for="item in roleOptions" :key="item.id" :label="item.roleName" :value="item.id"
                   :disabled="item.status == 1"></el-option>
               </el-select>
             </el-form-item>
@@ -294,7 +294,7 @@ const upload = reactive({
 })
 // 列显隐信息
 const columns = ref({
-  userId: { label: '用户编号', visible: true },
+  id: { label: '用户编号', visible: true },
   userName: { label: '用户名称', visible: true },
   nickName: { label: '用户昵称', visible: true },
   deptName: { label: '部门', visible: true },
@@ -389,7 +389,7 @@ function resetQuery() {
 
 /** 删除按钮操作 */
 function handleDelete(row) {
-  const userIds = row.userId || ids.value
+  const userIds = row.id || ids.value
   proxy.$modal.confirm('是否确认删除用户编号为"' + userIds + '"的数据项？').then(function () {
     return delUser(userIds)
   }).then(() => {
@@ -409,7 +409,7 @@ function handleExport() {
 function handleStatusChange(row) {
   let text = row.status === "0" ? "启用" : "停用"
   proxy.$modal.confirm('确认要"' + text + '""' + row.userName + '"用户吗?').then(function () {
-    return changeUserStatus(row.userId, row.status)
+    return changeUserStatus(row.id, row.status)
   }).then(() => {
     proxy.$modal.msgSuccess(text + "成功")
   }).catch(function () {
@@ -433,7 +433,7 @@ function handleCommand(command, row) {
 
 /** 跳转角色分配 */
 function handleAuthRole(row) {
-  const userId = row.userId
+  const userId = row.id
   router.push("/system/user-auth/role/" + userId)
 }
 
@@ -451,7 +451,7 @@ function handleResetPwd(row) {
       }
     },
   }).then(({ value }) => {
-    resetUserPwd(row.userId, value).then(() => {
+    resetUserPwd(row.id, value).then(() => {
       proxy.$modal.msgSuccess("修改成功，新密码是：" + value)
     })
   }).catch(() => { })
@@ -459,7 +459,7 @@ function handleResetPwd(row) {
 
 /** 选择条数  */
 function handleSelectionChange(selection) {
-  ids.value = selection.map(item => item.userId)
+  ids.value = selection.map(item => item.id)
   single.value = selection.length != 1
   multiple.value = !selection.length
 }
@@ -514,7 +514,7 @@ function submitFileForm() {
 /** 重置操作表单 */
 function reset() {
   form.value = {
-    userId: undefined,
+    id: undefined,
     deptId: undefined,
     unitId: undefined,
     userName: undefined,
@@ -552,7 +552,7 @@ function handleAdd() {
 /** 修改按钮操作 */
 function handleUpdate(row) {
   reset()
-  const userId = row.userId || ids.value
+  const userId = row.id || ids.value
   getUser(userId).then(response => {
     form.value = response.data
     postOptions.value = response.posts
@@ -569,7 +569,7 @@ function handleUpdate(row) {
 function submitForm() {
   proxy.$refs["userRef"].validate(valid => {
     if (valid) {
-      if (form.value.userId != undefined) {
+      if (form.value.id != undefined) {
         updateUser(form.value).then(() => {
           proxy.$modal.msgSuccess("修改成功")
           open.value = false

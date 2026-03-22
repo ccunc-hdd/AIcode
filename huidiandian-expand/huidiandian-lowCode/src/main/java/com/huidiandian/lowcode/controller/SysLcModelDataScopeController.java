@@ -32,9 +32,9 @@ public class SysLcModelDataScopeController extends BaseController {
      * 查询指定角色的所有模块数据范围配置
      */
     @PreAuthorize("@ss.hasPermi('lowcode:modelRole:list')")
-    @GetMapping("/listByRole/{roleId}")
-    public AjaxResult listByRole(@PathVariable("roleId") Long roleId) {
-        List<SysLcModelDataScope> list = sysLcModelDataScopeService.selectByRoleId(roleId);
+    @GetMapping("/listByRole/{id}")
+    public AjaxResult listByRole(@PathVariable("id") Long id) {
+        List<SysLcModelDataScope> list = sysLcModelDataScopeService.selectByRoleId(id);
         return AjaxResult.success(list);
     }
 
@@ -42,9 +42,9 @@ public class SysLcModelDataScopeController extends BaseController {
      * 批量保存指定角色的模块数据范围配置
      */
     @PreAuthorize("@ss.hasPermi('lowcode:modelRole:save')")
-    @PostMapping("/saveByRole/{roleId}")
-    public AjaxResult saveByRole(@PathVariable("roleId") Long roleId, @RequestBody List<SysLcModelDataScope> list) {
-        return toAjax(sysLcModelDataScopeService.saveRoleDataScopes(roleId, list));
+    @PostMapping("/saveByRole/{id}")
+    public AjaxResult saveByRole(@PathVariable("id") Long id, @RequestBody List<SysLcModelDataScope> list) {
+        return toAjax(sysLcModelDataScopeService.saveRoleDataScopes(id, list));
     }
 
     /**

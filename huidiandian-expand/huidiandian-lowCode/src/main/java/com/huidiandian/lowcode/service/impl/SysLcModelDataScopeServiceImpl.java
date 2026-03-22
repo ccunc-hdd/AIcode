@@ -2,7 +2,6 @@ package com.huidiandian.lowcode.service.impl;
 
 import java.util.List;
 import java.util.ArrayList;
-import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,10 +18,8 @@ import com.huidiandian.lowcode.service.ISysLcModelDataScopeService;
  */
 @Service
 public class SysLcModelDataScopeServiceImpl implements ISysLcModelDataScopeService {
-
     @Autowired
     private SysLcModelDataScopeMapper sysLcModelDataScopeMapper;
-
     @Autowired
     private RedisCache redisCache;
 
@@ -77,7 +74,7 @@ public class SysLcModelDataScopeServiceImpl implements ISysLcModelDataScopeServi
         List<String> userScopes = new ArrayList<>();
 
         for (SysRole role : roles) {
-            List<SysLcModelDataScope> roleScopes = selectByRoleId(role.getRoleId());
+            List<SysLcModelDataScope> roleScopes = selectByRoleId(role.getId());
             for (SysLcModelDataScope scope : roleScopes) {
                 if (scope.getModelId() != null && scope.getModelId().equals(modelId)) {
                     if (scope.getDataScope() != null) {

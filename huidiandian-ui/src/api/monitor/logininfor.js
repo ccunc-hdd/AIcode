@@ -10,9 +10,9 @@ export function list(query) {
 }
 
 // 删除登录日志
-export function delLogininfor(infoId) {
+export function delLogininfor(id) {
   return request({
-    url: '/monitor/logininfor/' + infoId,
+    url: '/monitor/logininfor/' + id,
     method: 'delete'
   })
 }

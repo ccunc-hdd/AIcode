@@ -17,7 +17,7 @@ public class SysNotice extends BaseEntity
     private static final long serialVersionUID = 1L;
 
     /** 公告ID */
-    private Long noticeId;
+    private Long id;
 
     /** 公告标题 */
     private String noticeTitle;
@@ -31,14 +31,14 @@ public class SysNotice extends BaseEntity
     /** 公告状态（0正常 1关闭） */
     private String status;
 
-    public Long getNoticeId()
+    public Long getId()
     {
-        return noticeId;
+        return id;
     }
 
-    public void setNoticeId(Long noticeId)
+    public void setId(Long id)
     {
-        this.noticeId = noticeId;
+        this.id = id;
     }
 
     public void setNoticeTitle(String noticeTitle)
@@ -87,7 +87,7 @@ public class SysNotice extends BaseEntity
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
-            .append("noticeId", getNoticeId())
+            .append("id", getId())
             .append("noticeTitle", getNoticeTitle())
             .append("noticeType", getNoticeType())
             .append("noticeContent", getNoticeContent())

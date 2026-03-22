@@ -54,7 +54,7 @@
          <el-table-column label="字典名称" align="left" prop="dictName" :show-overflow-tooltip="true" />
          <el-table-column label="字典类型" align="left" :show-overflow-tooltip="true">
             <template #default="scope">
-               <router-link :to="'/system/dict-data/index/' + scope.row.dictId" class="link-type">
+               <router-link :to="'/system/dict-data/index/' + scope.row.id" class="link-type">
                   <span>{{ scope.row.dictType }}</span>
                </router-link>
             </template>
@@ -166,7 +166,7 @@ function cancel() {
 /** 表单重置 */
 function reset() {
    form.value = {
-      dictId: undefined,
+      id: undefined,
       dictName: undefined,
       dictType: undefined,
       status: "0",
@@ -197,7 +197,7 @@ function handleAdd() {
 
 /** 多选框选中数据 */
 function handleSelectionChange(selection) {
-   ids.value = selection.map(item => item.dictId)
+   ids.value = selection.map(item => item.id)
    single.value = selection.length != 1
    multiple.value = !selection.length
 }
@@ -205,7 +205,7 @@ function handleSelectionChange(selection) {
 /** 修改按钮操作 */
 function handleUpdate(row) {
    reset()
-   const dictId = row.dictId || ids.value
+   const dictId = row.id || ids.value
    getType(dictId).then(response => {
       form.value = response.data
       open.value = true
@@ -217,7 +217,7 @@ function handleUpdate(row) {
 function submitForm() {
    proxy.$refs["dictRef"].validate(valid => {
       if (valid) {
-         if (form.value.dictId != undefined) {
+         if (form.value.id != undefined) {
             updateType(form.value).then(response => {
                proxy.$modal.msgSuccess("修改成功")
                open.value = false
@@ -236,9 +236,9 @@ function submitForm() {
 
 /** 删除按钮操作 */
 function handleDelete(row) {
-   const dictIds = row.dictId || ids.value
-   proxy.$modal.confirm('是否确认删除字典编号为"' + dictIds + '"的数据项？').then(function () {
-      return delType(dictIds)
+   const deleteIds = row.id || ids.value
+   proxy.$modal.confirm('是否确认删除字典编号为"' + deleteIds + '"的数据项？').then(function () {
+      return delType(deleteIds)
    }).then(() => {
       getList()
       proxy.$modal.msgSuccess("删除成功")

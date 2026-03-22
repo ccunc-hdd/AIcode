@@ -37,18 +37,18 @@ public interface SysMenuMapper
     /**
      * 根据角色ID查询权限
      * 
-     * @param roleId 角色ID
+     * @param id 角色ID
      * @return 权限列表
      */
-    public List<String> selectMenuPermsByRoleId(Long roleId);
+    public List<String> selectMenuPermsByRoleId(Long id);
 
     /**
      * 根据用户ID查询权限
      *
-     * @param userId 用户ID
+     * @param id 用户ID
      * @return 权限列表
      */
-    public List<String> selectMenuPermsByUserId(Long userId);
+    public List<String> selectMenuPermsByUserId(Long id);
 
     /**
      * 根据用户ID查询菜单
@@ -60,35 +60,35 @@ public interface SysMenuMapper
     /**
      * 根据用户ID查询菜单
      *
-     * @param userId 用户ID
+     * @param id 用户ID
      * @return 菜单列表
      */
-    public List<SysMenu> selectMenuTreeByUserId(Long userId);
+    public List<SysMenu> selectMenuTreeByUserId(Long id);
 
     /**
      * 根据角色ID查询菜单树信息
      * 
-     * @param roleId 角色ID
+     * @param id 角色ID
      * @param menuCheckStrictly 菜单树选择项是否关联显示
      * @return 选中菜单列表
      */
-    public List<Long> selectMenuListByRoleId(@Param("roleId") Long roleId, @Param("menuCheckStrictly") boolean menuCheckStrictly);
+    public List<Long> selectMenuListByRoleId(@Param("id") Long id, @Param("menuCheckStrictly") boolean menuCheckStrictly);
 
     /**
      * 根据菜单ID查询信息
      *
-     * @param menuId 菜单ID
+     * @param id 菜单ID
      * @return 菜单信息
      */
-    public SysMenu selectMenuById(Long menuId);
+    public SysMenu selectMenuById(Long id);
 
     /**
      * 是否存在菜单子节点
      *
-     * @param menuId 菜单ID
+     * @param id 菜单ID
      * @return 结果
      */
-    public int hasChildByMenuId(Long menuId);
+    public int hasChildByMenuId(Long id);
 
     /**
      * 新增菜单信息
@@ -109,10 +109,10 @@ public interface SysMenuMapper
     /**
      * 删除菜单管理信息
      *
-     * @param menuId 菜单ID
+     * @param id 菜单ID
      * @return 结果
      */
-    public int deleteMenuById(Long menuId);
+    public int deleteMenuById(Long id);
 
     /**
      * 校验菜单名称是否唯一

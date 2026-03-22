@@ -217,7 +217,7 @@ export const dynamicRoutes = [
     permissions: ['system:user:edit'],
     children: [
       {
-        path: 'role/:userId(\\d+)',
+        path: 'role/:id(\\d+)',
         component: () => import('@/views/system/user/authRole'),
         name: 'AuthRole',
         meta: { title: '分配角色', activeMenu: '/system/user' }
@@ -231,7 +231,7 @@ export const dynamicRoutes = [
     permissions: ['system:role:edit'],
     children: [
       {
-        path: 'user/:roleId(\\d+)',
+        path: 'user/:id(\\d+)',
         component: () => import('@/views/system/role/authUser'),
         name: 'AuthUser',
         meta: { title: '分配用户', activeMenu: '/system/role' }
@@ -245,7 +245,7 @@ export const dynamicRoutes = [
     permissions: ['system:dict:list'],
     children: [
       {
-        path: 'index/:dictId(\\d+)',
+        path: 'index/:id(\\d+)',
         component: () => import('@/views/system/dict/data'),
         name: 'Data',
         meta: { title: '字典数据', activeMenu: '/system/dict' }
@@ -259,7 +259,7 @@ export const dynamicRoutes = [
     permissions: ['monitor:job:list'],
     children: [
       {
-        path: 'index/:jobId(\\d+)',
+        path: 'index/:id(\\d+)',
         component: () => import('@/views/monitor/job/log'),
         name: 'JobLog',
         meta: { title: '调度日志', activeMenu: '/monitor/job' }
@@ -287,7 +287,7 @@ export const dynamicRoutes = [
     permissions: ['flow:execute:doneList'],
     children: [
       {
-        path: 'index/:instanceId(\\d+)',
+        path: 'index/:id(\\d+)',
         component: () => import('@/views/flow/task/done/doneList'),
         name: 'DoneList',
         meta: { title: '流程历史记录', activeMenu: '/flow/task/done' }
@@ -302,7 +302,7 @@ export const dynamicRoutes = [
     permissions: ['lowcode:column:query'],
     children: [
       {
-        path: 'model/column/:tableId(\\d+)',
+        path: 'model/column/:id(\\d+)',
         component: () => import('@/views/lowCode/model/column'),
         name: 'modelColumn',
         meta: { title: '模型字段', activeMenu: '/lowCode/model' }

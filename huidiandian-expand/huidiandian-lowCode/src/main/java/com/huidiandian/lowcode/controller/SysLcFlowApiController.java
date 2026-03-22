@@ -90,7 +90,7 @@ public class SysLcFlowApiController extends BaseController {
 
             FlowParams flowParams = FlowParams.build()
                     .flowCode(table.getFlowCode())
-                    .handler(user.getUser().getUserId().toString())
+                    .handler(user.getUser().getId().toString())
                     .variable(variables);
 
             // 启动流程，第一个参数应为流程定义编码（flowCode）
@@ -147,7 +147,7 @@ public class SysLcFlowApiController extends BaseController {
             // 2. 发起流程同意
             if (taskService != null) {
                 LoginUser user = SecurityUtils.getLoginUser();
-                String handler = user != null ? String.valueOf(user.getUserId()) : "system";
+                String handler = user != null ? String.valueOf(user.getId()) : "system";
                 FlowParams flowParams = new FlowParams()
                         .handler(handler)
                         .skipType("PASS")
@@ -191,7 +191,7 @@ public class SysLcFlowApiController extends BaseController {
             // 2. 发起流程驳回
             if (taskService != null) {
                 LoginUser user = SecurityUtils.getLoginUser();
-                String handler = user != null ? String.valueOf(user.getUserId()) : "system";
+                String handler = user != null ? String.valueOf(user.getId()) : "system";
                 FlowParams flowParams = new FlowParams()
                         .handler(handler)
                         .skipType("REJECT")

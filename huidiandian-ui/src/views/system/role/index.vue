@@ -67,27 +67,27 @@
       </el-table-column>
       <el-table-column label="操作" align="left" class-name="small-padding fixed-width">
         <template #default="scope">
-          <el-tooltip content="修改" placement="top" v-if="scope.row.roleId !== 1">
+          <el-tooltip content="修改" placement="top" v-if="scope.row.id !== 1">
             <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
               v-hasPermi="['system:role:edit']"></el-button>
           </el-tooltip>
-          <el-tooltip content="删除" placement="top" v-if="scope.row.roleId !== 1">
+          <el-tooltip content="删除" placement="top" v-if="scope.row.id !== 1">
             <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
               v-hasPermi="['system:role:remove']"></el-button>
           </el-tooltip>
-          <el-tooltip content="数据权限" placement="top" v-if="scope.row.roleId !== 1">
+          <el-tooltip content="数据权限" placement="top" v-if="scope.row.id !== 1">
             <el-button link type="primary" icon="CircleCheck" @click="handleDataScope(scope.row)"
               v-hasPermi="['system:role:edit']"></el-button>
           </el-tooltip>
-          <el-tooltip content="分配用户" placement="top" v-if="scope.row.roleId !== 1">
+          <el-tooltip content="分配用户" placement="top" v-if="scope.row.id !== 1">
             <el-button link type="primary" icon="User" @click="handleAuthUser(scope.row)"
               v-hasPermi="['system:role:edit']"></el-button>
           </el-tooltip>
-          <el-tooltip content="模块权限" placement="top" v-if="scope.row.roleId !== 1">
+          <el-tooltip content="模块权限" placement="top" v-if="scope.row.id !== 1">
             <el-button link type="primary" icon="Platform" @click="handleModelPermissions(scope.row)"
               v-hasPermi="['lowcode:modelRole:list']"></el-button>
           </el-tooltip>
-          <el-tooltip content="模块数据范围" placement="top" v-if="scope.row.roleId !== 1">
+          <el-tooltip content="模块数据范围" placement="top" v-if="scope.row.id !== 1">
             <el-button link type="primary" icon="Grid" @click="handleModelDataScope(scope.row)"
               v-hasPermi="['lowcode:modelRole:list']"></el-button>
           </el-tooltip>
@@ -273,7 +273,7 @@ function resetQuery() {
 
 /** 删除按钮操作 */
 function handleDelete(row) {
-  const roleIds = row.roleId || ids.value
+  const roleIds = row.id || ids.value
   proxy.$modal.confirm('是否确认删除角色编号为"' + roleIds + '"的数据项?').then(function () {
     return delRole(roleIds)
   }).then(() => {
@@ -291,7 +291,7 @@ function handleExport() {
 
 /** 多选框选中数据 */
 function handleSelectionChange(selection) {
-  ids.value = selection.map(item => item.roleId)
+  ids.value = selection.map(item => item.id)
   single.value = selection.length != 1
   multiple.value = !selection.length
 }
@@ -300,7 +300,7 @@ function handleSelectionChange(selection) {
 function handleStatusChange(row) {
   let text = row.status === "0" ? "启用" : "停用"
   proxy.$modal.confirm('确认要"' + text + '""' + row.roleName + '"角色吗?').then(function () {
-    return changeRoleStatus(row.roleId, row.status)
+    return changeRoleStatus(row.id, row.status)
   }).then(() => {
     proxy.$modal.msgSuccess(text + "成功")
   }).catch(function () {
@@ -324,7 +324,7 @@ function handleCommand(command, row) {
 
 /** 分配用户 */
 function handleAuthUser(row) {
-  router.push("/system/role-auth/user/" + row.roleId)
+  router.push("/system/role-auth/user/" + row.id)
 }
 
 /** 查询菜单树结构 */
@@ -354,7 +354,7 @@ function reset() {
   deptExpand.value = true
   deptNodeAll.value = false
   form.value = {
-    roleId: undefined,
+    id: undefined,
     roleName: undefined,
     roleKey: undefined,
     roleSort: 0,
@@ -380,7 +380,7 @@ function handleAdd() {
 /** 修改角色 */
 function handleUpdate(row) {
   reset()
-  const roleId = row.roleId || ids.value
+  const roleId = row.id || ids.value
   const roleMenu = getRoleMenuTreeselect(roleId)
   getRole(roleId).then(response => {
     form.value = response.data
@@ -463,7 +463,7 @@ function getMenuAllCheckedKeys() {
 function submitForm() {
   proxy.$refs["roleRef"].validate(valid => {
     if (valid) {
-      if (form.value.roleId != undefined) {
+      if (form.value.id != undefined) {
         form.value.menuIds = getMenuAllCheckedKeys()
         updateRole(form.value).then(() => {
           proxy.$modal.msgSuccess("修改成功")
@@ -498,8 +498,8 @@ function dataScopeSelectChange(value) {
 /** 分配数据权限操作 */
 function handleDataScope(row) {
   reset()
-  const deptTreeSelect = getDeptTree(row.roleId)
-  getRole(row.roleId).then(response => {
+  const deptTreeSelect = getDeptTree(row.id)
+  getRole(row.id).then(response => {
     form.value = response.data
     openDataScope.value = true
     nextTick(() => {
@@ -517,7 +517,7 @@ function handleDataScope(row) {
 
 /** 提交按钮（数据权限） */
 function submitDataScope() {
-  if (form.value.roleId != undefined) {
+  if (form.value.id != undefined) {
     form.value.deptIds = getDeptAllCheckedKeys()
     dataScope(form.value).then(() => {
       proxy.$modal.msgSuccess("修改成功")
@@ -536,14 +536,14 @@ function cancelDataScope() {
 /** 分配模块权限 */
 function handleModelPermissions(row) {
   if (modelPermissionsRef.value) {
-    modelPermissionsRef.value.open(row.roleId)
+    modelPermissionsRef.value.open(row.id)
   }
 }
 
 /** 分配模块数据范围 */
 function handleModelDataScope(row) {
   if (modelDataScopeRef.value) {
-    modelDataScopeRef.value.open(row.roleId)
+    modelDataScopeRef.value.open(row.id)
   }
 }
 

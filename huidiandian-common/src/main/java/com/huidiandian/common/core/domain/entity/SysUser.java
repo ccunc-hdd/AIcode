@@ -24,7 +24,7 @@ public class SysUser extends BaseEntity {
 
     /** 用户ID */
     @Excel(name = "用户序号", type = Type.EXPORT, cellType = ColumnType.NUMERIC, prompt = "用户编号")
-    private Long userId;
+    private Long id;
 
     /** 部门ID */
     @Excel(name = "部门编号", type = Type.IMPORT)
@@ -101,20 +101,20 @@ public class SysUser extends BaseEntity {
 
     }
 
-    public SysUser(Long userId) {
-        this.userId = userId;
+    public SysUser(Long id) {
+        this.id = id;
     }
 
-    public Long getUserId() {
-        return userId;
+    public Long getId() {
+        return id;
     }
 
-    public void setUserId(Long userId) {
-        this.userId = userId;
+    public void setId(Long id) {
+        this.id = id;
     }
 
     public boolean isAdmin() {
-        return SecurityUtils.isAdmin(this.userId);
+        return SecurityUtils.isAdmin(this.id);
     }
 
     public Long getDeptId() {
@@ -281,7 +281,7 @@ public class SysUser extends BaseEntity {
     @Override
     public String toString() {
         return new ToStringBuilder(this, ToStringStyle.MULTI_LINE_STYLE)
-                .append("userId", getUserId())
+                .append("id", getId())
                 .append("deptId", getDeptId())
                 .append("unitId", getUnitId())
                 .append("userName", getUserName())

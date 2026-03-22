@@ -55,7 +55,7 @@ public class UserDetailsServiceImpl implements UserDetailsService {
     }
 
     public UserDetails createLoginUser(SysUser user) {
-        LoginUser loginUser = new LoginUser(user.getUserId(), user.getDeptId(), user.getUnitId(), user,
+        LoginUser loginUser = new LoginUser(user.getId(), user.getDeptId(), user.getUnitId(), user,
                 permissionService.getMenuPermission(user));
         // 判断是否为数据管理员
         if (StringUtils.isNotNull(user.getRoles())) {

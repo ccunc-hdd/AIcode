@@ -1,17 +1,17 @@
 import request from '@/utils/request'
 
 // 查询指定角色的模块权限列表
-export function listRoleModel(roleId) {
+export function listRoleModel(id) {
     return request({
-        url: '/lowCode/modelRole/listByRole/' + roleId,
+        url: '/lowCode/modelRole/listByRole/' + id,
         method: 'get'
     })
 }
 
 // 保存指定角色的模块权限配置
-export function saveRoleModel(roleId, data) {
+export function saveRoleModel(id, data) {
     return request({
-        url: '/lowCode/modelRole/saveByRole/' + roleId,
+        url: '/lowCode/modelRole/saveByRole/' + id,
         method: 'post',
         data: data
     })

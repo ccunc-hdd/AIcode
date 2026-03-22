@@ -47,10 +47,10 @@ public interface SysUserMapper
     /**
      * 通过用户ID查询用户
      * 
-     * @param userId 用户ID
+     * @param id 用户ID
      * @return 用户对象信息
      */
-    public SysUser selectUserById(Long userId);
+    public SysUser selectUserById(Long id);
 
     /**
      * 新增用户信息
@@ -71,55 +71,55 @@ public interface SysUserMapper
     /**
      * 修改用户头像
      * 
-     * @param userId 用户ID
+     * @param id 用户ID
      * @param avatar 头像地址
      * @return 结果
      */
-    public int updateUserAvatar(@Param("userId") Long userId, @Param("avatar") String avatar);
+    public int updateUserAvatar(@Param("id") Long id, @Param("avatar") String avatar);
 
     /**
      * 修改用户状态
      * 
-     * @param userId 用户ID
+     * @param id 用户ID
      * @param status 状态
      * @return 结果
      */
-    public int updateUserStatus(@Param("userId") Long userId, @Param("status") String status);
+    public int updateUserStatus(@Param("id") Long id, @Param("status") String status);
 
     /**
      * 更新用户登录信息（IP和登录时间）
      * 
-     * @param userId 用户ID
+     * @param id 用户ID
      * @param loginIp 登录IP地址
      * @param loginDate 登录时间
      * @return 结果
      */
-    public int updateLoginInfo(@Param("userId") Long userId, @Param("loginIp") String loginIp, @Param("loginDate") Date loginDate);
+    public int updateLoginInfo(@Param("id") Long id, @Param("loginIp") String loginIp, @Param("loginDate") Date loginDate);
 
     /**
      * 重置用户密码
      * 
-     * @param userId 用户ID
+     * @param id 用户ID
      * @param password 密码
      * @return 结果
      */
-    public int resetUserPwd(@Param("userId") Long userId, @Param("password") String password);
+    public int resetUserPwd(@Param("id") Long id, @Param("password") String password);
 
     /**
      * 通过用户ID删除用户
      * 
-     * @param userId 用户ID
+     * @param id 用户ID
      * @return 结果
      */
-    public int deleteUserById(Long userId);
+    public int deleteUserById(Long id);
 
     /**
      * 批量删除用户信息
      * 
-     * @param userIds 需要删除的用户ID
+     * @param ids 需要删除的用户ID
      * @return 结果
      */
-    public int deleteUserByIds(Long[] userIds);
+    public int deleteUserByIds(Long[] ids);
 
     /**
      * 校验用户名称是否唯一

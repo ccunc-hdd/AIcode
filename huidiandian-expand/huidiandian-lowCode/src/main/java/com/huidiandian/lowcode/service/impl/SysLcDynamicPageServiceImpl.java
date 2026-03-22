@@ -379,7 +379,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                     if (changed) {
                         menuService.updateMenu(m);
                     }
-                    return m.getMenuId();
+                    return m.getId();
                 }
             }
         }
@@ -402,16 +402,16 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         
         // Mybatis 的 insert 在某些版本中未配置 useGeneratedKeys，导致回写的 menuId 可能为空
         // 此处利用唯一授权标识 perms 将落库后的真实 menuId 查出来，保证层级能够正常挂载
-        if (menu.getMenuId() == null) {
+        if (menu.getId() == null) {
             SysMenu insertedQuery = new SysMenu();
             insertedQuery.setPerms(perms);
             List<SysMenu> insertedList = menuService.selectMenuList(insertedQuery, SecurityUtils.getUserId());
             if (insertedList != null && !insertedList.isEmpty()) {
-                menu.setMenuId(insertedList.get(0).getMenuId());
+                menu.setId(insertedList.get(0).getId());
             }
         }
         
-        return menu.getMenuId() != null ? menu.getMenuId() : 0L;
+        return menu.getId() != null ? menu.getId() : 0L;
     }
 
     /**

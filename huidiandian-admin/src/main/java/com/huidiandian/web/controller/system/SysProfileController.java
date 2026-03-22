@@ -91,7 +91,7 @@ public class SysProfileController extends BaseController {
         String oldPassword = params.get("oldPassword");
         String newPassword = params.get("newPassword");
         LoginUser loginUser = getLoginUser();
-        Long userId = loginUser.getUserId();
+        Long userId = loginUser.getId();
         SysUser user = userService.selectUserById(userId);
         String password = user.getPassword();
         if (!SecurityUtils.matchesPassword(oldPassword, password)) {
@@ -120,7 +120,7 @@ public class SysProfileController extends BaseController {
         if (!file.isEmpty()) {
             LoginUser loginUser = getLoginUser();
             String avatar = FileUploadUtils.upload(Config.getAvatarPath(), file, MimeTypeUtils.IMAGE_EXTENSION, true);
-            if (userService.updateUserAvatar(loginUser.getUserId(), avatar)) {
+            if (userService.updateUserAvatar(loginUser.getId(), avatar)) {
                 String oldAvatar = loginUser.getUser().getAvatar();
                 if (StringUtils.isNotEmpty(oldAvatar)) {
                     FileUtils.deleteFile(Config.getProfilePath() + FileUtils.stripPrefix(oldAvatar));
