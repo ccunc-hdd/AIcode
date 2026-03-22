@@ -31,6 +31,8 @@ import axios from 'axios'
 import { QuillEditor } from "@vueup/vue-quill"
 import "@vueup/vue-quill/dist/vue-quill.snow.css"
 import { getToken } from "@/utils/auth"
+import { computed, watch, ref, onMounted, toRaw } from 'vue'
+import { useFormItem } from 'element-plus'
 
 const { proxy } = getCurrentInstance()
 
@@ -72,6 +74,14 @@ const props = defineProps({
   }
 })
 
+// 获取 elForm / elFormItem 状态
+const { form, formItem } = useFormItem();
+
+// 综合判断是否只读
+const isReadOnly = computed(() => {
+  return props.readOnly || form?.disabled || formItem?.disabled;
+});
+
 const options = ref({
   theme: "snow",
   bounds: document.body,
@@ -92,7 +102,12 @@ const options = ref({
     ],
   },
   placeholder: "请输入内容",
-  readOnly: props.readOnly
+  readOnly: isReadOnly.value
+})
+
+// 监听只读状态变化
+watch(isReadOnly, (val) => {
+  options.value.readOnly = val;
 })
 
 const styles = computed(() => {

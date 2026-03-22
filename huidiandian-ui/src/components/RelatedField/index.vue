@@ -11,7 +11,7 @@
               <slot name="item" :item="item">
                 <el-tag
                   class="value-tag"
-                  closable
+                  :closable="!isDisabled"
                   @close.stop="handleRemove(item.id)"
                 >
                   {{ item.name }}
@@ -22,7 +22,7 @@
         </div>
 
         <!-- 操作按钮：根据 dialogtype 显示不同内容 -->
-        <div class="action-buttons">
+        <div class="action-buttons" v-if="!isDisabled">
           <!-- select / multiple 模式显示选择按钮 -->
           <el-button 
             v-if="currentDialogType === 'select' || currentDialogType === 'multiple'" 
@@ -61,7 +61,7 @@
 
     <!-- 列表模式展示区 -->
     <div v-else-if="showType === 'table'" class="display-container-table">
-      <div class="table-actions">
+      <div class="table-actions" v-if="!isDisabled">
         <!-- select / multiple -->
         <el-button 
           v-if="currentDialogType === 'select' || currentDialogType === 'multiple'" 
@@ -98,7 +98,7 @@
             </slot>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="90" align="center">
+        <el-table-column label="操作" width="90" align="center" v-if="!isDisabled">
           <template #default="scope">
             <el-button link type="danger" @click="handleRemove(scope.row.id)">移除</el-button>
           </template>
@@ -282,6 +282,8 @@ import { listPage } from "@/api/lowCode/page";
 import { listModelData, addModelData } from "@/api/lowCode/data";
 import { parseTime } from "@/utils/huidiandian";
 
+import { useFormItem } from 'element-plus';
+
 const { proxy } = getCurrentInstance();
 const metadataStore = useMetadataStore();
 
@@ -315,10 +317,23 @@ const props = defineProps({
   showConfigIcon: {
     type: Boolean,
     default: false
+  },
+  disabled: {
+    type: Boolean,
+    default: false
   }
 });
 
 const emit = defineEmits(['update:modelValue', 'change', 'settings-click']);
+
+// 获取 elForm / elFormItem 状态（Element Plus 提供）
+// 获取 elForm / elFormItem 状态（Element Plus 提供）
+const { form: elForm, formItem: elFormItem } = useFormItem();
+
+// 综合判断是否禁用
+const isDisabled = computed(() => {
+    return props.disabled || elForm?.disabled || elFormItem?.disabled;
+});
 
 // UI 状态
 const dialogVisible = ref(false);
@@ -404,25 +419,76 @@ async function loadDisplayData() {
     displayList.value = [];
     return;
   }
-  const ids = Array.isArray(props.modelValue) ? props.modelValue : [props.modelValue];
   
-  displayList.value = ids.map(id => {
+  // 确保配置已加载，因为需要 relateTableId 和字段映射配置
+  if (!columnConfig.value || !columnConfig.value.relateTableId) {
+     await fetchColumnConfig();
+  }
+
+  // 处理 modelValue，支持 数组、逗号分隔字符串、单 ID
+  let ids = [];
+  if (Array.isArray(props.modelValue)) {
+     ids = props.modelValue;
+  } else if (typeof props.modelValue === 'string' && props.modelValue.length > 0) {
+     ids = props.modelValue.split(',').filter(Boolean);
+  } else if (props.modelValue !== null && props.modelValue !== undefined && props.modelValue !== '') {
+     ids = [props.modelValue];
+  }
+
+  // 1. 尝试从当前已拉取或 props 自带的数据中匹配
+  const idsToFetch = [];
+  const newList = ids.map(id => {
     // 兼容 id 是 object 情况 (通常从 backend 返回的 records 可能是带名称的对象)
-    const normalizedId = (id && typeof id === 'object') ? id.id : id;
-    const found = dataList.value.find(d => d.id == normalizedId);
+    if (id && typeof id === 'object') {
+       if (id.name) return { id: id.id, name: id.name };
+       id = id.id;
+    }
+    
+    const normalizedId = id;
+    const found = dataList.value.find(d => String(d.id) === String(normalizedId));
     
     if (found) {
-      const mainKey = ['name', 'title', 'nickName', 'nick_name', 'label', 'userName', 'user_name', 'code'].find(k => found[k]);
+      const mainKey = ['name', 'title', 'nickName', 'nick_name', 'label', 'userName', 'user_name', 'code', 'columnComment'].find(k => found[k]);
       return { id: normalizedId, name: found[mainKey] || `数据#${normalizedId}` };
     }
     
-    // 如果 props 传进来的是对象数组
-    if (id && typeof id === 'object' && id.name) {
-       return { id: id.id, name: id.name };
-    }
-
-    return { id: normalizedId, name: `${label.value}#${normalizedId}` };
+    // 没找到名字，标记为需要拉取
+    idsToFetch.push(normalizedId);
+    const displayLabel = columnConfig.value.columnComment || props.columnName;
+    return { id: normalizedId, name: `${displayLabel}#${normalizedId}`, loading: true };
   });
+
+  displayList.value = newList;
+
+  // 2. 如果存在缺失名称的 ID，向后端发起批量查询
+  if (idsToFetch.length > 0 && columnConfig.value?.relateTableId) {
+     fetchDataByIds(idsToFetch);
+  }
+}
+
+/** 通过 ID 列表批量拉取数据详情 */
+async function fetchDataByIds(ids) {
+   try {
+      const res = await listModelData(columnConfig.value.relateTableId, { 
+         ids: ids.join(','), 
+         pageSize: ids.length,
+         pageNum: 1
+      });
+      
+      if (res.code === 200 && res.data && (res.data.items || Array.isArray(res.data))) {
+         const fetchedItems = res.data.items || res.data;
+         displayList.value = displayList.value.map(item => {
+            const found = fetchedItems.find(fi => String(fi.id) === String(item.id));
+            if (found) {
+               const mainKey = ['name', 'title', 'nickName', 'nick_name', 'label', 'userName', 'user_name', 'code', 'columnComment'].find(k => found[k]);
+               return { id: item.id, name: found[mainKey] || `数据#${item.id}` };
+            }
+            return item;
+         });
+      }
+   } catch (error) {
+      console.error('批量拉取关联字段数据失败:', error);
+   }
 }
 
 /** 
@@ -444,7 +510,23 @@ async function handleOpenDialog() {
   if (currentDialogType.value === 'insert') {
     form.value = {};
   } else {
+    // 每次打开弹窗时恢复已选中的数据到 selectedRows 并勾选 table
+    if (currentDialogType.value === 'multiple' || currentDialogType.value === 'select') {
+       selectedRows.value = [...displayList.value];
+    }
+    
     handleQuery();
+    
+    setTimeout(() => {
+       if (currentDialogType.value === 'multiple' && tableRef.value) {
+          tableRef.value.clearSelection();
+          displayList.value.forEach(row => {
+             tableRef.value.toggleRowSelection(row, true);
+          });
+       } else if (currentDialogType.value === 'select' && tableRef.value && displayList.value.length > 0) {
+          tableRef.value.setCurrentRow(displayList.value[0]);
+       }
+    }, 100);
   }
 }
 

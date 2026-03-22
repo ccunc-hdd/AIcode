@@ -156,6 +156,15 @@
                         <el-input-number v-model="form.maximum" placeholder="最大值" style="width: 100%" />
                     </el-col>
                 </el-form-item>
+                <el-form-item label="字符长度" v-if="['input', 'textarea'].includes(form.componentType)">
+                    <el-col :span="11">
+                        <el-input-number v-model="form.minLength" :min="0" placeholder="最小长度" style="width: 100%" />
+                    </el-col>
+                    <el-col :span="2" style="text-align: center">-</el-col>
+                    <el-col :span="11">
+                        <el-input-number v-model="form.maxLength" :min="0" placeholder="最大长度" style="width: 100%" />
+                    </el-col>
+                </el-form-item>
                 <el-form-item label="正则验证" v-if="['input', 'textarea'].includes(form.componentType)">
                     <el-input v-model="form.matchRegExp" placeholder="请输入正则表达式" />
                 </el-form-item>
@@ -261,7 +270,7 @@ const tableSelectQueryParams = reactive({
     tableComment: undefined
 });
 
-const tableIdParam = ref(route.params && route.params.tableId);
+const tableIdParam = ref(route.params && route.params.id);
 
 const data = reactive({
     form: {},
@@ -358,6 +367,8 @@ function reset() {
         relateType: undefined,
         minimum: undefined,
         maximum: undefined,
+        minLength: undefined,
+        maxLength: undefined,
         matchRegExp: undefined
     };
     proxy.resetForm("colRef");

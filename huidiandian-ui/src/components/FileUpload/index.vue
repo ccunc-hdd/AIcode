@@ -44,6 +44,7 @@
 import { getToken } from "@/utils/auth"
 import Sortable from 'sortablejs'
 import { useFormItem } from 'element-plus'
+import { getLcFileTicket } from "@/api/lowCode/file"
 
 const props = defineProps({
   modelValue: [String, Object, Array],
@@ -104,11 +105,13 @@ const showTip = computed(
 
 watch(() => props.modelValue, val => {
   if (val) {
-    let temp = 1
+    // 记录是否需要同步格式（如果是数组，则需要显式 emit 字符串以便父组件规范化）
+    const needsSync = Array.isArray(val);
     // 首先将值转为数组
     const list = Array.isArray(val) ? val : props.modelValue.split(',')
     // 然后将数组转为对象数组
     fileList.value = list.map(item => {
+      let newItem = {}
       if (typeof item === "string") {
         // 如果是纯 ID (数字)，尝试从现有列表中获取名称，防止上传后被 modelValue 覆盖为 ID
         const existingFile = fileList.value.find(f => (f.fileId === item || f.url === item));
@@ -118,25 +121,60 @@ watch(() => props.modelValue, val => {
         // 如果是预览路径中包含 name 参数，优先取 name
         const nameParam = item.match(/[?&]name=([^&]+)/);
         if (nameParam) {
-          return { name: decodeURIComponent(nameParam[1]), url: item, fileId: item.match(/[?&]id=(\d+)/)?.[1] };
+          newItem = { name: decodeURIComponent(nameParam[1]), url: item, fileId: item.match(/[?&]id=(\d+)/)?.[1] };
+        } else if (/^\d+$/.test(item)) {
+          newItem = { name: item, url: `/lowCode/file/preview?id=${item}`, fileId: item };
+        } else {
+          newItem = { name: item, url: item };
         }
-        if (/^\d+$/.test(item)) {
-          return { name: item, url: `/system/file/preview?id=${item}`, fileId: item };
-        }
-        item = { name: item, url: item };
+      } else {
+        newItem = { ...item }
       }
-      item.uid = item.uid || new Date().getTime() + temp++
+      
       // 兼容后端返回的对象结构 { id/value, name, url }
-      if (item.id || item.value) {
-        item.fileId = item.id || item.value;
+      if (newItem.id || newItem.value) {
+        newItem.fileId = newItem.id || newItem.value;
       }
-      return item
+
+      // 如果是低代码预览地址，则处理预览/渲染隔离
+      if (newItem.url) {
+        if (newItem.url.includes('/lowCode/file/preview') && !newItem.url.includes('ticket=') && newItem.fileId) {
+          if (!newItem.previewUrl) {
+            newItem.previewUrl = newItem.url;
+          }
+          handleFetchRenderUrl(newItem);
+        }
+      }
+
+      return newItem
     })
+
+    // 如果初始化传入的是数组，主动同步回逗号字符串，防止二次提交时仍为数组
+    if (needsSync) {
+      nextTick(() => {
+        emit("update:modelValue", listToString(fileList.value));
+      });
+    }
   } else {
     fileList.value = []
     return []
   }
 },{ deep: true, immediate: true })
+
+// 异步获取渲染流地址 (增强预览体验，与图像组件保持一致)
+async function handleFetchRenderUrl(item) {
+  if (!item.fileId) return;
+  try {
+    const res = await getLcFileTicket(item.fileId);
+    if (res.code === 200 && res.data) {
+      item.url = `${baseUrl}/lowCode/file/preview?ticket=${res.data}`;
+      // 强制触发列表刷新
+      fileList.value = [...fileList.value];
+    }
+  } catch (err) {
+    console.error('获取文件凭证失败', err);
+  }
+}
 
 // 上传前校检格式和大小
 function handleBeforeUpload(file) {
@@ -180,13 +218,21 @@ function handleUploadError(err) {
 }
 
 // 上传成功回调
-function handleUploadSuccess(res, file) {
+async function handleUploadSuccess(res, file) {
   if (res.code === 200) {
     const data = res.data || res;
     const fileId = data.id || data.value || data.fileName || data.url;
-    const previewUrl = data.url || data.fileName || `/system/file/preview?id=${fileId}`;
+    let previewUrl = data.url || data.fileName || `/lowCode/file/preview?id=${fileId}`;
     const fileName = data.originalFilename || data.fileName || file.name;
-    uploadList.value.push({ name: fileName, url: previewUrl, fileId: fileId })
+    const item = { name: fileName, url: previewUrl, fileId: fileId };
+
+    // 如果是低代码地址，获取票据
+    if (previewUrl.includes('/lowCode/file/preview')) {
+       item.previewUrl = previewUrl;
+       await handleFetchRenderUrl(item);
+    }
+
+    uploadList.value.push(item)
     uploadedSuccessfully()
   } else {
     number.value--
@@ -201,7 +247,7 @@ function handleUploadSuccess(res, file) {
 function handleDelete(index) {
   if (realDisabled.value) return;
   fileList.value.splice(index, 1)
-  emit("update:modelValue", fileList.value)
+  emit("update:modelValue", listToString(fileList.value))
 }
 
 // 上传结束处理
@@ -210,7 +256,7 @@ function uploadedSuccessfully() {
     fileList.value = fileList.value.filter(f => f.url !== undefined).concat(uploadList.value)
     uploadList.value = []
     number.value = 0
-    emit("update:modelValue", fileList.value)
+    emit("update:modelValue", listToString(fileList.value))
     proxy.$modal.closeLoading()
   }
 }
@@ -237,8 +283,10 @@ function listToString(list, separator) {
   let strs = ""
   separator = separator || ","
   for (let i in list) {
-    if (list[i].fileId || list[i].url) {
-      strs += (list[i].fileId || list[i].url) + separator
+    // 优先使用 fileId，若无则使用 url（去掉 baseUrl 后的相对路径）
+    const val = list[i].fileId || (list[i].url ? list[i].url.replace(baseUrl, "") : "");
+    if (val && val.indexOf("blob:") !== 0) {
+      strs += val + separator
     }
   }
   return strs != '' ? strs.substr(0, strs.length - 1) : ''
@@ -254,7 +302,7 @@ onMounted(() => {
         onEnd: (evt) => {
           const movedItem = fileList.value.splice(evt.oldIndex, 1)[0]
           fileList.value.splice(evt.newIndex, 0, movedItem)
-          emit('update:modelValue', fileList.value)
+          emit('update:modelValue', listToString(fileList.value))
         }
       })
     })

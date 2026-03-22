@@ -4,7 +4,8 @@
 
 <script setup>
 import * as monaco from 'monaco-editor';
-import { onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { onMounted, onBeforeUnmount, ref, watch, computed } from 'vue';
+import { useFormItem } from 'element-plus';
 
 const props = defineProps({
     modelValue: {
@@ -26,10 +27,22 @@ const props = defineProps({
     options: {
         type: Object,
         default: () => ({})
+    },
+    readOnly: {
+        type: Boolean,
+        default: false
     }
 });
 
 const emit = defineEmits(['update:modelValue', 'change']);
+
+// 获取 elForm / elFormItem 状态（Element Plus 提供）
+const { form, formItem } = useFormItem();
+
+// 综合判断是否只读：组件自身的 readOnly 或者是父表单的 disabled 状态
+const isReadOnly = computed(() => {
+    return props.readOnly || form?.disabled || formItem?.disabled || (props.options && props.options.readOnly);
+});
 
 const editorContainer = ref(null);
 let editor = null;
@@ -43,6 +56,7 @@ onMounted(() => {
         fontSize: 14,
         minimap: { enabled: true },
         scrollBeyondLastLine: false,
+        readOnly: isReadOnly.value,
         ...props.options
     });
 
@@ -51,6 +65,13 @@ onMounted(() => {
         emit('update:modelValue', value);
         emit('change', value);
     });
+});
+
+// 监听只读状态变化
+watch(() => isReadOnly.value, (newReadOnly) => {
+    if (editor) {
+        editor.updateOptions({ readOnly: newReadOnly });
+    }
 });
 
 watch(() => props.modelValue, (newValue) => {

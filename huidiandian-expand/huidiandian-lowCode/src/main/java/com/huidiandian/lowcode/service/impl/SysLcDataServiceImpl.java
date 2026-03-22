@@ -165,6 +165,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
         // 过滤安全参数
         Map<String, Object> safeParams = filterValidColumns(modelId, queryParams, "list");
+        if (queryParams.containsKey("ids")) {
+            safeParams.put("ids", queryParams.get("ids"));
+        }
 
         // 构建是否支持模糊查询的 Map
         List<SysLcModelColumn> validColumns = getColumnsByPageType(modelId, "list");
@@ -452,6 +455,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             String name = col.getColumnName();
             Object val = safeData.get(name);
             String label = col.getColumnComment();
+            String compType = col.getComponentType();
 
             // 1. 必填校验 (针对 safeData 中存在的键，如果必须存在则需额外逻辑)
             if (Integer.valueOf(1).equals(col.getIsRequired())) {
@@ -473,19 +477,22 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                 }
             }
 
-            // 3. 长度校验
-            if (val instanceof String) {
-                String strVal = (String) val;
+            // 3. 长度校验与正则校验 (针对文本组件: input, textarea)
+            if ("input".equals(compType) || "textarea".equals(compType)) {
+                String strVal = val.toString();
                 if (col.getMinLength() != null && strVal.length() < col.getMinLength()) {
                     throw new ServiceException("字段 [" + label + "] 长度不能小于 " + col.getMinLength());
                 }
                 if (col.getMaxLength() != null && strVal.length() > col.getMaxLength()) {
                     throw new ServiceException("字段 [" + label + "] 长度不能大于 " + col.getMaxLength());
                 }
+                if (StringUtils.isNotEmpty(col.getMatchRegExp()) && !strVal.matches(col.getMatchRegExp())) {
+                    throw new ServiceException("字段 [" + label + "] 格式不正确");
+                }
             }
 
-            // 4. 数值范围校验
-            if (val instanceof Number || (val instanceof String && StringUtils.isNumeric(val.toString()))) {
+            // 4. 数值范围校验 (针对数值组件)
+            if ("input-number".equals(compType) || "slider".equals(compType) || "rate".equals(compType)) {
                 try {
                     BigDecimal numVal = new BigDecimal(val.toString());
                     if (col.getMinimum() != null && numVal.compareTo(col.getMinimum()) < 0) {
@@ -495,28 +502,18 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                         throw new ServiceException("字段 [" + label + "] 不能大于 " + col.getMaximum());
                     }
                 } catch (Exception e) {
-                    // 非数值忽略范围校验
+                    log.debug("字段 [{}] 数值格式化失败: {}", label, val);
                 }
             }
 
-            // 5. 正则表达式校验
-            if (StringUtils.isNotEmpty(col.getMatchRegExp()) && val != null) {
-                if (!val.toString().matches(col.getMatchRegExp())) {
-                    throw new ServiceException("字段 [" + label + "] 格式不正确");
-                }
-            }
-
-            // 6. 数量限制校验 (针对附件、图片、相关字段)
+            // 5. 数量限制校验 (针对附件、图片、相关字段)
             if (col.getSelectLimit() != null && col.getSelectLimit() > 0) {
-                String compType = col.getComponentType();
                 if (LowCodeConstants.UPLOAD_COMPONENTS.contains(compType) || "input-relate".equals(compType)) {
-                    if (val != null) {
-                        String strVal = val.toString();
-                        if (StringUtils.isNotEmpty(strVal)) {
-                            String[] items = strVal.split(",");
-                            if (items.length > col.getSelectLimit()) {
-                                throw new ServiceException("字段 [" + label + "] 的数量不能超过 " + col.getSelectLimit());
-                            }
+                    String strVal = val.toString();
+                    if (StringUtils.isNotEmpty(strVal)) {
+                        String[] items = strVal.split(",");
+                        if (items.length > col.getSelectLimit()) {
+                            throw new ServiceException("字段 [" + label + "] 的数量不能超过 " + col.getSelectLimit());
                         }
                     }
                 }

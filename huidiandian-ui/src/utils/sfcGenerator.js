@@ -60,11 +60,11 @@ const mapToElementTag = (col, tableName, modelId) => {
     case "transfer":
       return `<el-transfer ${prop} :data="${col.columnName}Options" :props="{ label: 'name', key: 'id' }" />`;
     case "editor":
-      return `<Editor ${prop} :min-height="500" />`;
+      return `<Editor ${prop} :min-height="500" :read-only="isReadOnly" />`;
     case "code-editor":
-      return `<MonacoEditor ${prop} language="javascript" height="500px" />`;
+      return `<MonacoEditor ${prop} language="javascript" height="500px" :read-only="isReadOnly" />`;
     case "input-relate":
-      return `<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" placeholder="请选择${col.columnComment}" />`;
+      return `<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
     case "image-upload":
       return `<image-upload ${prop} :action="\`/lowCode/file/upload/\${modelId}\`" />`;
     case "upload":
@@ -312,14 +312,14 @@ export function buildListSfcTemplate(table, columns) {
     allQueryParams.push({ type: 'flow', label: '审核状态', prop: 'audit_status' });
   }
 
-  const overflow = allQueryParams.length > 3;
+  const overflow = allQueryParams.length > 4;
 
   for (let i = 0; i < allQueryParams.length; i++) {
     const item = allQueryParams[i];
-    const isHidden = overflow && i >= 3;
+    const isHidden = overflow && i >= 4;
 
     if (isHidden) {
-      if (i === 3) sb += `          <template v-if="searchExpanded">\n`;
+      if (i === 4) sb += `          <template v-if="searchExpanded">\n`;
     }
 
     sb += `          <el-form-item prop="${item.prop}">\n`;
@@ -421,7 +421,7 @@ export function buildListSfcTemplate(table, columns) {
     sb += `          </el-table-column>\n`;
   }
 
-  sb += `          <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="200">\n`;
+  sb += `          <el-table-column label="操作" fixed="right" align="center" class-name="small-padding fixed-width" width="200">\n`;
   sb += `            <template #default="scope">\n`;
   sb += `              <el-button link type="primary" icon="View" @click="handleView(scope.row)">查看</el-button>\n`;
   if (isFlow) {
