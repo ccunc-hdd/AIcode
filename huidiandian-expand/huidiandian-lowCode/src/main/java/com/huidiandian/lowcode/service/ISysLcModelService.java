@@ -98,6 +98,20 @@ public interface ISysLcModelService {
      * 
      * @param columns 模型列列表
      */
+    /**
+     * 批量保存模型列（新增或修改）
+     * 
+     * @param columns 模型列列表
+     */
     void batchSaveModelColumn(List<SysLcModelColumn> columns);
+
+    /**
+     * 根据表名和字段名获取相关字段关联配置（前端 RelatedField 组件专用复合配置）
+     * 
+     * @param tableName  表名
+     * @param columnName 字段名
+     * @return 配置内容
+     */
+    java.util.Map<String, Object> getRelatedFieldConfig(String tableName, String columnName);
 
 }

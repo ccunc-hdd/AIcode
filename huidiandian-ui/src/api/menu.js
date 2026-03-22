@@ -31,3 +31,11 @@ export const getUserRouters = () => {
     method: 'get'
   })
 }
+
+// 获取游客端路由
+export const getGuestRouters = () => {
+  return request({
+    url: '/getGuestRouters',
+    method: 'get'
+  })
+}

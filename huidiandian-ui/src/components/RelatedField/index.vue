@@ -25,7 +25,7 @@
         <div class="action-buttons">
           <!-- select / multiple 模式显示选择按钮 -->
           <el-button 
-            v-if="dialogType === 'select' || dialogType === 'multiple'" 
+            v-if="currentDialogType === 'select' || currentDialogType === 'multiple'" 
             type="primary" 
             link 
             class="action-link-btn"
@@ -37,7 +37,7 @@
 
           <!-- insert 模式显示添加按钮 -->
           <el-button 
-            v-if="dialogType === 'insert'" 
+            v-if="currentDialogType === 'insert'" 
             type="success" 
             link 
             class="action-link-btn"
@@ -64,7 +64,7 @@
       <div class="table-actions">
         <!-- select / multiple -->
         <el-button 
-          v-if="dialogType === 'select' || dialogType === 'multiple'" 
+          v-if="currentDialogType === 'select' || currentDialogType === 'multiple'" 
           type="primary" 
           size="small" 
           class="gradient-btn" 
@@ -74,7 +74,7 @@
         </el-button>
         <!-- insert -->
         <el-button 
-          v-if="dialogType === 'insert'" 
+          v-if="currentDialogType === 'insert'" 
           type="success" 
           size="small" 
           class="gradient-btn-success" 
@@ -113,91 +113,140 @@
     <el-dialog
       v-model="dialogVisible"
       :title="dialogTitle"
-      width="850px"
+      width="1000px"
       append-to-body
       destroy-on-close
       class="related-field-dialog"
     >
       <div v-loading="loading" class="dialog-content-wrapper">
         <!-- 选择/多选模式：显示列表数据 -->
-        <template v-if="dialogType === 'select' || dialogType === 'multiple'">
-          <div class="search-panel">
-            <el-input
-              v-model="queryParams.keyword"
-              placeholder="搜索名称..."
-              clearable
-              class="search-input"
-              @keyup.enter="handleQuery"
-            >
-              <template #append>
-                <el-button @click="handleQuery">
-                  <el-icon><Search /></el-icon>
-                </el-button>
-              </template>
-            </el-input>
-          </div>
-          
-          <el-table
-            ref="tableRef"
-            :data="dataList"
-            row-key="id"
-            highlight-current-row
-            class="picker-table"
-            @selection-change="handleSelectionChange"
-            @row-click="handleRowClick"
-          >
-            <el-table-column v-if="dialogType === 'multiple'" type="selection" width="55" />
-            <el-table-column label="名称" prop="name" min-width="150" />
-            <el-table-column label="编号" prop="code" width="120" />
-            <el-table-column label="状态" width="100">
-              <template #default="scope">
-                <el-tag :type="scope.row.status === '0' ? 'success' : 'info'" size="small">
-                  {{ scope.row.status === '0' ? '启用' : '禁用' }}
-                </el-tag>
-              </template>
-            </el-table-column>
-            <el-table-column label="操作" width="100" fixed="right" align="center">
-              <template #default="scope">
-                <el-button v-if="dialogType === 'select'" type="primary" size="small" link @click="handleSelectRow(scope.row)">
-                  选择
-                </el-button>
-              </template>
-            </el-table-column>
-          </el-table>
+        <template v-if="currentDialogType === 'select' || currentDialogType === 'multiple'">
+          <div class="picker-container" :class="{ 'has-sidebar': currentDialogType === 'multiple' }">
+            <div class="picker-main">
+              <div class="search-panel-complex" v-if="searchColumns.length > 0">
+                <el-form :model="queryParams" ref="queryFormRef" :inline="true" label-width="100px">
+                  <el-row :gutter="20">
+                    <el-col :span="8" v-for="col in searchColumns" :key="col.columnName">
+                      <el-form-item :prop="col.htmlField || col.columnName">
+                        <el-cascader
+                          v-if="col.optionType === 'remote' || col.htmlType === 'cascader'"
+                          v-model="queryParams[col.htmlField || col.columnName]"
+                          :options="col.options || []"
+                          :props="{ checkStrictly: true, value: 'id', label: 'name' }"
+                          clearable
+                          style="width: 100%"
+                          placeholder="请选择"
+                        />
+                        <el-date-picker
+                          v-else-if="col.columnType && (col.columnType.includes('date') || col.columnType.includes('time'))"
+                          v-model="queryParams[`${col.htmlField || col.columnName}Range`]"
+                          type="daterange"
+                          value-format="YYYY-MM-DD"
+                          range-separator="-"
+                          start-placeholder="开始"
+                          end-placeholder="结束"
+                          style="width: 100%"
+                        />
+                        <el-input
+                          v-else
+                          v-model="queryParams[col.htmlField || col.columnName]"
+                          :placeholder="`请输入${col.columnComment}`"
+                          clearable
+                          @keyup.enter="handleQuery"
+                        />
+                      </el-form-item>
+                    </el-col>
+                    <el-col :span="6">
+                      <el-form-item>
+                        <el-button type="primary" @click="handleQuery">搜索</el-button>
+                        <el-button @click="resetQuery">重置</el-button>
+                      </el-form-item>
+                    </el-col>
+                  </el-row>
+                </el-form>
+              </div>
+              
+              <el-table
+                ref="tableRef"
+                :data="dataList"
+                row-key="id"
+                highlight-current-row
+                class="picker-table"
+                @selection-change="handleSelectionChange"
+                @row-click="handleRowClick"
+              >
+                <el-table-column v-if="currentDialogType === 'multiple'" type="selection" width="55" :reserve-selection="true" />
+                <el-table-column 
+                  v-for="col in listColumns" 
+                  :key="col.columnName" 
+                  :label="col.columnComment" 
+                  :prop="col.columnName" 
+                  min-width="120"
+                  show-overflow-tooltip
+                >
+                  <template #default="scope">
+                    <span v-if="col.htmlType === 'datetime'">{{ parseTime(scope.row[col.columnName]) }}</span>
+                    <span v-else>{{ scope.row[col.columnName] }}</span>
+                  </template>
+                </el-table-column>
+                
+                <el-table-column label="操作" width="100" fixed="right" align="center">
+                  <template #default="scope">
+                    <el-button v-if="currentDialogType === 'select'" type="primary" size="small" link @click="handleSelectRow(scope.row)">
+                      选择
+                    </el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
 
-          <div class="pagination-container">
-            <el-pagination
-              v-model:current-page="queryParams.pageNum"
-              v-model:page-size="queryParams.pageSize"
-              :total="total"
-              layout="total, prev, pager, next"
-              background
-              @current-change="handleQuery"
-            />
+              <div class="pagination-container">
+                <el-pagination
+                  v-model:current-page="queryParams.pageNum"
+                  v-model:page-size="queryParams.pageSize"
+                  :total="total"
+                  layout="total, sizes, prev, pager, next, jumper"
+                  background
+                  @size-change="handleQuery"
+                  @current-change="handleQuery"
+                />
+              </div>
+            </div>
+
+            <!-- 右侧已选面板 -->
+            <div class="picker-sidebar" v-if="currentDialogType === 'multiple'">
+               <div class="sidebar-header">
+                  已选择 ({{ selectedRows.length }})
+                  <el-button link type="danger" size="small" @click="clearAllSelections">清空所有</el-button>
+               </div>
+               <div class="selected-list-wrapper hdd-scrollbar">
+                  <transition-group name="list-fade">
+                    <div v-for="row in selectedRowsWithNames" :key="row.id" class="selected-row-item">
+                       <span class="row-text" :title="row.name">{{ row.name }}</span>
+                       <el-icon class="remove-icon" @click.stop="toggleRowSelection(row)"><Close /></el-icon>
+                    </div>
+                  </transition-group>
+                  <div v-if="selectedRows.length === 0" class="empty-sidebar">
+                    暂未选择数据
+                  </div>
+               </div>
+            </div>
           </div>
         </template>
 
-        <!-- 添加模式：显示子模块添加页（模拟或 Amis） -->
-        <template v-else-if="dialogtype === 'insert'">
+        <!-- 添加模式：显示子模块添加页 -->
+        <template v-else-if="currentDialogType === 'insert'">
           <div class="insert-form-container">
-             <!-- 支持通过插槽自定义整个插入表单 -->
              <slot name="insert-form" :form="form">
                <div class="insert-placeholder">
-                  <p class="mock-tip">正在加载子模块 [{{ columnConfig.relate || '未知' }}] 的添加页面...</p>
+                  <p class="mock-tip">正在调用子模块 [{{ columnConfig.columnComment }}] 的快速添加接口...</p>
                </div>
                <el-form :model="form" label-width="100px" label-position="top" class="custom-form">
-
-                 <el-alert title="检测到该字段关联了子模块，请填写以下信息完成添加" type="info" :closable="false" style="margin-bottom: 20px" />
+                 <el-alert title="检测到该字段关联了子模块，请填写以下关键信息完成快速添加" type="info" :closable="false" style="margin-bottom: 20px" />
                  <el-row :gutter="20">
-                   <el-col :span="24">
-                      <el-form-item label="名称" required>
-                        <el-input v-model="form.name" placeholder="请输入名称" />
+                   <el-col :span="24" v-for="col in formColumns" :key="col.columnName">
+                      <el-form-item :required="col.isRequired === '1'">
+                        <el-input v-model="form[col.columnName]" :placeholder="`请输入${col.columnComment}`" />
                       </el-form-item>
-                   </el-col>
-                   <el-col :span="24">
-                    <el-form-item label="详细说明">
-                      <el-input v-model="form.remark" type="textarea" :rows="4" placeholder="请输入详细备注说明" />
-                    </el-form-item>
                    </el-col>
                  </el-row>
                </el-form>
@@ -212,11 +261,11 @@
             <el-button @click="dialogVisible = false">取消</el-button>
             <el-button 
               type="primary" 
-              :class="dialogType === 'insert' ? 'gradient-btn-success' : 'gradient-btn'" 
+              :class="currentDialogType === 'insert' ? 'gradient-btn-success' : 'gradient-btn'" 
               :loading="submitLoading" 
               @click="handleConfirm"
             >
-              {{ dialogType === 'insert' ? '提交并关联' : '确 定' }}
+              {{ currentDialogType === 'insert' ? '提交并关联' : '确 定' }}
             </el-button>
           </div>
         </slot>
@@ -227,9 +276,11 @@
 
 <script setup name="RelatedField">
 import { ref, computed, watch, onMounted, getCurrentInstance } from 'vue';
-import { Plus, Edit, Search, Setting } from '@element-plus/icons-vue';
+import { Plus, Edit, Search, Setting, Close } from '@element-plus/icons-vue';
 import useMetadataStore from '@/store/modules/metadata';
 import { listPage } from "@/api/lowCode/page";
+import { listModelData, addModelData } from "@/api/lowCode/data";
+import { parseTime } from "@/utils/huidiandian";
 
 const { proxy } = getCurrentInstance();
 const metadataStore = useMetadataStore();
@@ -249,7 +300,7 @@ const props = defineProps({
   },
   dialogType: {
     type: String,
-    default: 'select' // select, multiple, insert
+    default: '' // 默认为空，由配置决定。select, multiple, insert
   },
   showType: {
     type: String,
@@ -274,6 +325,7 @@ const dialogVisible = ref(false);
 const loading = ref(false);
 const submitLoading = ref(false);
 const tableRef = ref(null);
+const queryFormRef = ref(null);
 
 // 数据状态
 const columnConfig = ref({}); 
@@ -281,14 +333,18 @@ const displayList = ref([]);
 const dataList = ref([]); 
 const total = ref(0);
 const selectedRows = ref([]);
-const form = ref({ name: '', remark: '' });
+const form = ref({});
 
+// 子表关联配置
+const relateColumns = ref([]);
+const searchColumns = ref([]);
+const listColumns = ref([]);
+const formColumns = ref([]);
 
 const queryParams = ref({
   pageNum: 1,
   pageSize: 10,
-  keyword: '',
-  ...props.extraConfig.queryParams // 合并插槽/拓展查询参数
+  ...props.extraConfig.queryParams
 });
 
 // 计算属性
@@ -300,19 +356,47 @@ const hasValue = computed(() => {
 
 const label = computed(() => columnConfig.value.columnComment || '数据');
 
+/** 最终展示的弹窗类型 */
+const currentDialogType = computed(() => {
+  if (props.dialogType) return props.dialogType;
+  // 优先从后端字段配置中读取
+  const type = columnConfig.value.dialogType || 'select';
+  // 如果配置了多选限制且类型是选择，则自动根据限制数切换 simple/multiple
+  if (type === 'select' && columnConfig.value.selectLimit > 1) {
+    return 'multiple';
+  }
+  return type;
+});
+
 const dialogTitle = computed(() => {
   const titles = {
     select: `选择${label.value}`,
-    insert: `添加并关联${label.value}`,
+    insert: `快速添加${label.value}`,
     multiple: `批量选择${label.value}`
   };
-  return titles[props.dialogType] || '关联管理';
+  return titles[currentDialogType.value] || '关联选择';
+});
+
+/** 处理右侧列表显示的名称逻辑 */
+const selectedRowsWithNames = computed(() => {
+  return selectedRows.value.map(row => {
+    const mainKey = ['name', 'title', 'nickName', 'nick_name', 'label', 'userName', 'user_name', 'code'].find(k => row[k]);
+    return {
+      ...row,
+      name: row[mainKey] || `数据#${row.id}`
+    };
+  });
 });
 
 // 监听值同步回显
 watch(() => props.modelValue, () => {
   loadDisplayData();
 }, { immediate: true });
+
+// 监听参数变化重新加载配置
+watch([() => props.tableName, () => props.columnName], () => {
+  fetchColumnConfig();
+});
 
 /** 加载回显详情数据 */
 async function loadDisplayData() {
@@ -321,29 +405,44 @@ async function loadDisplayData() {
     return;
   }
   const ids = Array.isArray(props.modelValue) ? props.modelValue : [props.modelValue];
-  // 模拟名称获取逻辑，后续可扩展为基于缓存的对象映射
-  displayList.value = ids.map(id => ({
-    id,
-    name: typeof id === 'object' ? (id.name || '已选数据') : `${label.value}_${id}`
-  }));
+  
+  displayList.value = ids.map(id => {
+    // 兼容 id 是 object 情况 (通常从 backend 返回的 records 可能是带名称的对象)
+    const normalizedId = (id && typeof id === 'object') ? id.id : id;
+    const found = dataList.value.find(d => d.id == normalizedId);
+    
+    if (found) {
+      const mainKey = ['name', 'title', 'nickName', 'nick_name', 'label', 'userName', 'user_name', 'code'].find(k => found[k]);
+      return { id: normalizedId, name: found[mainKey] || `数据#${normalizedId}` };
+    }
+    
+    // 如果 props 传进来的是对象数组
+    if (id && typeof id === 'object' && id.name) {
+       return { id: id.id, name: id.name };
+    }
+
+    return { id: normalizedId, name: `${label.value}#${normalizedId}` };
+  });
 }
 
 /** 
- * 加载字段配置信息（使用 Pinia 缓存）
- * 更新策略：优先从缓存读取，组件生命周期内仅加载一次
+ * 加载字段配置信息
  */
 async function fetchColumnConfig() {
   const config = await metadataStore.getFieldConfig(props.tableName, props.columnName);
   if (config) {
     columnConfig.value = config;
+    searchColumns.value = config.searchColumns || [];
+    listColumns.value = config.listColumns || [];
+    formColumns.value = config.formColumns || [];
   }
 }
 
 /** 打开弹窗 */
 async function handleOpenDialog() {
   dialogVisible.value = true;
-  if (props.dialogType === 'insert') {
-    loadAmisForm();
+  if (currentDialogType.value === 'insert') {
+    form.value = {};
   } else {
     handleQuery();
   }
@@ -358,59 +457,85 @@ function handleSettings() {
   });
 }
 
-/** 加载子模块表单配置 */
-async function loadAmisForm() {
-  if (!columnConfig.value.relateId) return;
-  try {
-     // 优先使用缓存或加载子模块配置
-     const res = await listPage({ modelId: columnConfig.value.relateId, pageType: 'form' });
-     if (res.data && res.data.records && res.data.records[0]) {
-       // 子模块配置加载逻辑待重构
-     }
-
-  } catch (e) {
-    console.error('Fetch sub-module form failed', e);
-  }
-}
-
 /** 列表查询逻辑 */
 async function handleQuery() {
+  if (!columnConfig.value.relateTableId) return;
+  
   loading.value = true;
   try {
-    // 模拟数据接口
-    setTimeout(() => {
-      dataList.value = [
-        { id: 201, name: '软件工程服务', code: 'SRV-001', status: '0' },
-        { id: 202, name: '云基础架构咨询', code: 'SRV-002', status: '0' },
-        { id: 203, name: '数据安全审计', code: 'SRV-003', status: '0' },
-        { id: 204, name: 'AI 模型训练', code: 'SRV-004', status: '1' }
-      ];
-      total.value = 4;
-      loading.value = false;
-    }, 400);
+    // 构造查询参数，处理日期范围
+    const query = { ...queryParams.value };
+    searchColumns.value.forEach(col => {
+        const key = col.htmlField || col.columnName;
+        const range = query[`${key}Range`];
+        if (range && Array.isArray(range)) {
+            query[`begin${key.charAt(0).toUpperCase() + key.slice(1)}`] = range[0];
+            query[`end${key.charAt(0).toUpperCase() + key.slice(1)}`] = range[1];
+        }
+    });
+
+    const res = await listModelData(columnConfig.value.relateTableId, query);
+    if (res.code === 200) {
+        dataList.value = res.data.items || [];
+        total.value = res.data.total || 0;
+    }
   } catch (e) {
+    console.error('Fetch related data failed', e);
+  } finally {
     loading.value = false;
   }
 }
 
+/** 重置查询 */
+function resetQuery() {
+    queryParams.value = {
+        pageNum: 1,
+        pageSize: 10,
+        ...props.extraConfig.queryParams
+    };
+    handleQuery();
+}
+
 /** 提交确认 */
-function handleConfirm() {
-  if (props.dialogType === 'multiple') {
+async function handleConfirm() {
+  if (currentDialogType.value === 'multiple') {
     const ids = selectedRows.value.map(row => row.id);
+    if (ids.length === 0) {
+        proxy.$modal.msgWarning("请至少选择一项");
+        return;
+    }
     emit('update:modelValue', ids);
     emit('change', selectedRows.value);
     dialogVisible.value = false;
-  } else if (props.dialogType === 'insert') {
+  } else if (currentDialogType.value === 'insert') {
+    // 检查必填
+    for (const col of formColumns.value) {
+        if (col.isRequired === '1' && !form.value[col.columnName]) {
+            proxy.$modal.msgWarning(`请输入${col.columnComment}`);
+            return;
+        }
+    }
+    
     submitLoading.value = true;
-    // 模拟后端保存逻辑
-    setTimeout(() => {
-      proxy.$modal.msgSuccess(`成功添加并关联了新的${label.value}`);
-      const newId = Date.now();
-      emit('update:modelValue', newId);
-      submitLoading.value = false;
-      dialogVisible.value = false;
-    }, 1000);
-  } else if (props.dialogType === 'select' && selectedRows.value.length > 0) {
+    try {
+        const res = await addModelData(columnConfig.value.relateTableId, form.value);
+        if (res.code === 200) {
+            proxy.$modal.msgSuccess(`成功添加并关联了${label.value}`);
+            const newId = res.data.id || res.data;
+            emit('update:modelValue', newId);
+            emit('change', res.data);
+            dialogVisible.value = false;
+        }
+    } catch (e) {
+        console.error('Insert related data failed', e);
+    } finally {
+        submitLoading.value = false;
+    }
+  } else if (currentDialogType.value === 'select') {
+    if (selectedRows.value.length === 0) {
+        proxy.$modal.msgWarning("请选择一项数据");
+        return;
+    }
     handleSelectRow(selectedRows.value[0]);
   } else {
     dialogVisible.value = false;
@@ -424,9 +549,10 @@ function handleSelectRow(row) {
 }
 
 function handleRowClick(row) {
-  if (props.dialogType === 'select') {
+  if (currentDialogType.value === 'select') {
     handleSelectRow(row);
   } else if (tableRef.value) {
+    // 处理多选或添加模式下的点击行自动勾选 (用户体验提升)
     tableRef.value.toggleRowSelection(row);
   }
 }
@@ -435,11 +561,25 @@ function handleSelectionChange(selection) {
   selectedRows.value = selection;
 }
 
+function toggleRowSelection(row) {
+  if (tableRef.value) {
+    tableRef.value.toggleRowSelection(row);
+  }
+}
+
+function clearAllSelections() {
+  if (tableRef.value) {
+    tableRef.value.clearSelection();
+  }
+}
+
 function handleRemove(id) {
-  const newVal = Array.isArray(props.modelValue) 
-    ? props.modelValue.filter(v => v !== id) 
-    : null;
-  emit('update:modelValue', newVal);
+  if (Array.isArray(props.modelValue)) {
+    const newVal = props.modelValue.filter(v => v !== id);
+    emit('update:modelValue', newVal);
+  } else {
+    emit('update:modelValue', null);
+  }
 }
 
 onMounted(() => {
@@ -563,6 +703,127 @@ onMounted(() => {
 /* 弹框 */
 .dialog-content-wrapper {
   padding: 5px 0;
+}
+
+.picker-container {
+  display: flex;
+  gap: 20px;
+  height: 520px;
+  
+  &.has-sidebar {
+    .picker-main {
+      flex: 1;
+      width: 0; // 防止表格撑开溢出
+    }
+  }
+}
+
+.picker-main {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.picker-sidebar {
+  width: 240px;
+  background: #f8fafc;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);
+}
+
+.sidebar-header {
+  padding: 12px 16px;
+  background: white;
+  border-bottom: 1px solid #edf2f7;
+  font-size: 14px;
+  font-weight: 600;
+  color: #2d3748;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.selected-list-wrapper {
+  flex: 1;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.selected-row-item {
+  padding: 8px 12px;
+  background: white;
+  border: 1px solid #edf2f7;
+  border-radius: 6px;
+  margin-bottom: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  transition: all 0.2s;
+  
+  &:hover {
+    border-color: #3182ce;
+    transform: translateX(4px);
+    .remove-icon {
+      opacity: 1;
+    }
+  }
+}
+
+.row-text {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #4a5568;
+}
+
+.remove-icon {
+  margin-left: 8px;
+  color: #a0aec0;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: all 0.2s;
+  &:hover {
+    color: #f56565;
+    transform: scale(1.2);
+  }
+}
+
+.empty-sidebar {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #a0aec0;
+  font-size: 13px;
+  font-style: italic;
+}
+
+.list-fade-enter-active,
+.list-fade-leave-active {
+  transition: all 0.3s ease;
+}
+.list-fade-enter-from,
+.list-fade-leave-to {
+  opacity: 0;
+  transform: translateX(30px);
+}
+
+.search-panel-complex {
+  padding: 16px;
+  background: #f8fafc;
+  border-radius: 12px;
+  margin-bottom: 16px;
+  border: 1px solid #edf2f7;
+
+  :deep(.el-form-item) {
+    margin-bottom: 0px; // 修改，减少缩进占位
+  }
 }
 
 .search-panel {

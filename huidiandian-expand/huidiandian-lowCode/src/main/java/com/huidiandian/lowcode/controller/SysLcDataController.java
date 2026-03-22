@@ -8,6 +8,7 @@ import com.huidiandian.common.utils.poi.ExcelUtil;
 import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.lowcode.service.ISysLcDataService;
 import org.springframework.security.access.prepost.PreAuthorize;
+import com.huidiandian.common.annotation.Anonymous;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -38,6 +39,7 @@ public class SysLcDataController {
      * 查询动态数据列表 (分页)
      * 支持 AMIS 规范的分页入参 page / perPage
      */
+    @Anonymous
     @GetMapping("/{modelId}/list")
     public AjaxResult list(@PathVariable("modelId") Long modelId,
             @RequestParam(value = "page", defaultValue = "1") Integer pageNum,
@@ -64,6 +66,7 @@ public class SysLcDataController {
     /**
      * 获取详细信息
      */
+    @Anonymous
     @GetMapping(value = "/{modelId}/{id}")
     public AjaxResult getInfo(@PathVariable("modelId") Long modelId, @PathVariable("id") Long id) {
         sysLcModelRoleService.checkModelPermission(modelId, "view");

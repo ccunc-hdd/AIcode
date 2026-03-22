@@ -8,6 +8,7 @@ import com.huidiandian.lowcode.domain.SysLcPageRegistry;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.PageRollbackDTO;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+import com.huidiandian.common.annotation.Anonymous;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -35,6 +36,7 @@ public class SysLcDynamicPageController extends BaseController {
      * @param route 路由路径
      * @return 注册信息
      */
+    @Anonymous
     @GetMapping("/registry")
     public AjaxResult getRegistry(@RequestParam("route") String route) {
         SysLcPageRegistry registry = dynamicPageService.getPageRegistry(route);

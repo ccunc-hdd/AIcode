@@ -11,6 +11,13 @@ import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.common.utils.http.HttpUtils;
 import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.common.core.domain.entity.SysMenu;
+import com.huidiandian.system.domain.SysCategoryTree;
+import com.huidiandian.system.service.ISysMenuService;
+import com.huidiandian.system.service.ISysCategoryTreeService;
+import com.huidiandian.lowcode.service.ISysLcModelService;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -31,6 +38,15 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Autowired
     private SysLcPageRegistryMapper registryMapper;
+
+    @Autowired
+    private ISysMenuService menuService;
+
+    @Autowired
+    private ISysCategoryTreeService categoryTreeService;
+
+    @Autowired
+    private ISysLcModelService modelService;
 
     @Value("${huidiandian.buildServiceUrl}")
     private String buildServiceUrl;
@@ -74,6 +90,11 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     @Transactional
     public void publishVersion(String pageCode, String versionNum, String routePath, String terminalType)
             throws Exception {
+        // 确保路由路径以 / 开头 (预览地址格式)
+        if (StringUtils.isNotEmpty(routePath) && !routePath.startsWith("/")) {
+            routePath = "/" + routePath;
+        }
+
         // 校验路由路径唯一性
         SysLcPageRegistry existingRegistry = registryMapper.selectByRoutePath(routePath);
         if (existingRegistry != null && !existingRegistry.getPageCode().equals(pageCode)) {
@@ -107,7 +128,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
         // 1. Record Version
         SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType);
-        
+
         String modulePath = "/modules/" + category + "/" + pageCode + "/" + versionNum + "/remoteEntry.js";
 
         if (existingVersion == null) {
@@ -127,20 +148,30 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
         // 2. Update Registry
         SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType);
+        String oldRoutePath = null;
         if (registry == null) {
             registry = new SysLcPageRegistry();
             registry.setPageCode(pageCode);
-            registry.setRoutePath(routePath.startsWith("/") ? routePath : "/" + routePath);
+            registry.setRoutePath(routePath);
             registry.setCurrentVersion(versionNum);
             registry.setTerminalType(terminalType);
             registry.setStatus("0");
             registry.setCreateTime(new Date());
             registryMapper.insert(registry);
         } else {
+            oldRoutePath = registry.getRoutePath();
             registry.setRoutePath(routePath);
             registry.setCurrentVersion(versionNum);
             registry.setUpdateTime(new Date());
             registryMapper.update(registry);
+        }
+
+        // 3. 自动同步菜单逻辑
+        try {
+            autoCreateMenu(source, routePath, oldRoutePath);
+        } catch (Exception e) {
+            // 菜单创建失败不应阻塞页面发布，建议记录日志
+            e.printStackTrace();
         }
     }
 
@@ -248,5 +279,212 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         if (src == null)
             return "";
         return src.replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+    }
+
+    /**
+     * 自动创建/更新页面关联的菜单
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public void autoCreateMenu(SysLcPageSource source, String routePath, String oldRoutePath) {
+        // 1. 仅 PC 端自动创建菜单
+        if (source == null || !LowCodeConstants.TERMINAL_PC.equals(source.getTerminalType())) {
+            return;
+        }
+
+        // 2. 检查页面类别，如果是 form 则不创建
+        if (StringUtils.isNotEmpty(source.getPageCategory()) && StringUtils.isNumeric(source.getPageCategory())) {
+            SysCategoryTree catNode = categoryTreeService
+                    .selectSysCategoryTreeById(Long.valueOf(source.getPageCategory()));
+            if (catNode != null && "form".equalsIgnoreCase(source.getPageType())) {
+                return;
+            }
+        }
+
+        Long parentMenuId = 0L;
+
+        // 3. 递归同步/创建目录 (优先判断模型绑定)
+        if (source.getModelId() != null) {
+            // A. 模型模式：[分类节点] -> [模型标题] -> [页面]
+            SysLcModelTable modelTable = modelService.getModelTableById(source.getModelId());
+            if (modelTable != null) {
+                // 递归创建模型所在的分类层级目录
+                parentMenuId = getOrCreateMenuFromCategory(modelTable.getCategoryId());
+                // 创建直属模型的二级目录
+                String modelDirName = StringUtils.isNotEmpty(modelTable.getTableComment())
+                        ? modelTable.getTableComment()
+                        : modelTable.getTableName();
+                parentMenuId = getOrCreateDirectoryMenu(modelDirName, parentMenuId,
+                        "lowcode:model:" + modelTable.getId(),
+                        modelTable.getOrderNum() != null ? modelTable.getOrderNum() : 1, "component");
+            }
+        } else if (source.getPageFunctionType() != null) {
+            // B. 树节点模式 (未绑定模型时)：[分类节点] -> [子节点] -> [页面]
+            parentMenuId = getOrCreateMenuFromCategory(source.getPageFunctionType());
+        }
+
+        // 4. 创建/更新最终页面菜单
+        createOrUpdatePageMenu(source, routePath, parentMenuId, oldRoutePath);
+    }
+
+    /**
+     * 递归从分类树同步菜单目录
+     */
+    private Long getOrCreateMenuFromCategory(Long categoryId) {
+        if (categoryId == null || categoryId == 0L) {
+            return 0L;
+        }
+        SysCategoryTree node = categoryTreeService.selectSysCategoryTreeById(categoryId);
+        if (node == null) {
+            return 0L;
+        }
+
+        // 递归处理父节点
+        Long parentMenuId = getOrCreateMenuFromCategory(node.getParentId());
+
+        // 判断是否为 module_type_root 或类似的系统级根节点，如果是，则不生成目录菜单，直接返回其父 ID
+        if ("module_type_root".equalsIgnoreCase(node.getNodeValue())) {
+            return parentMenuId;
+        }
+
+        // 处理当前节点，同步数据库排序字段 (分类节点默认使用 tree-table 等目录标识图标)
+        return getOrCreateDirectoryMenu(node.getNodeName(), parentMenuId, "lowcode:cat:" + node.getId(),
+                node.getOrderNum() != null ? node.getOrderNum() : 1, "tree-table");
+    }
+
+    /**
+     * 获取或创建目录菜单
+     */
+    private Long getOrCreateDirectoryMenu(String menuName, Long parentId, String perms, int orderNum, String icon) {
+        SysMenu query = new SysMenu();
+        query.setPerms(perms);
+
+        List<SysMenu> list = menuService.selectMenuList(query, SecurityUtils.getUserId());
+        if (list != null && !list.isEmpty()) {
+            for (SysMenu m : list) {
+                if (perms.equals(m.getPerms())) {
+                    // 已存在，检查并更新关键信息以维持层级和排序
+                    boolean changed = false;
+                    if (!m.getMenuName().equals(menuName)) {
+                        m.setMenuName(menuName);
+                        changed = true;
+                    }
+                    if (m.getParentId() == null || !m.getParentId().equals(parentId)) {
+                        m.setParentId(parentId);
+                        changed = true;
+                    }
+                    if (m.getOrderNum() == null || !m.getOrderNum().equals(orderNum)) {
+                        m.setOrderNum(orderNum);
+                        changed = true;
+                    }
+                    if (changed) {
+                        menuService.updateMenu(m);
+                    }
+                    return m.getMenuId();
+                }
+            }
+        }
+
+        SysMenu menu = new SysMenu();
+        menu.setMenuName(menuName);
+        menu.setParentId(parentId);
+        menu.setOrderNum(orderNum);
+        menu.setMenuType("M");
+        menu.setPath(perms.replace(":", "_"));
+        menu.setPerms(perms);
+        menu.setStatus("0");
+        menu.setVisible("0");
+        menu.setIsCache("1");
+        menu.setIsFrame("1");
+        menu.setDisplayRange("0"); // 默认管理端
+        menu.setIcon(icon); // 动态获取特定类型分配的初始图标
+
+        menuService.insertMenu(menu);
+        
+        // Mybatis 的 insert 在某些版本中未配置 useGeneratedKeys，导致回写的 menuId 可能为空
+        // 此处利用唯一授权标识 perms 将落库后的真实 menuId 查出来，保证层级能够正常挂载
+        if (menu.getMenuId() == null) {
+            SysMenu insertedQuery = new SysMenu();
+            insertedQuery.setPerms(perms);
+            List<SysMenu> insertedList = menuService.selectMenuList(insertedQuery, SecurityUtils.getUserId());
+            if (insertedList != null && !insertedList.isEmpty()) {
+                menu.setMenuId(insertedList.get(0).getMenuId());
+            }
+        }
+        
+        return menu.getMenuId() != null ? menu.getMenuId() : 0L;
+    }
+
+    /**
+     * 创建或更新页面级别的菜单
+     */
+    private void createOrUpdatePageMenu(SysLcPageSource source, String routePath, Long parentId, String oldRoutePath) {
+        String perms = "lowcode:page:" + source.getPageCode();
+        SysMenu query = new SysMenu();
+        query.setPerms(perms);
+
+        List<SysMenu> list = menuService.selectMenuList(query, SecurityUtils.getUserId());
+        SysMenu menu = null;
+
+        if (list != null && !list.isEmpty()) {
+            for (SysMenu m : list) {
+                if (perms.equals(m.getPerms())) {
+                    menu = m;
+                    break;
+                }
+            }
+        }
+        
+        // 如果按标识未找到，可能存在未加 perms 标识的历史遗留菜单，尝试通过路由路径进行关联。
+        if (menu == null) {
+            SysMenu pathQuery = new SysMenu();
+            List<SysMenu> allMenus = menuService.selectMenuList(pathQuery, SecurityUtils.getUserId());
+            if (allMenus != null) {
+                // 先根据旧路径匹配
+                if (StringUtils.isNotEmpty(oldRoutePath)) {
+                    for (SysMenu m : allMenus) {
+                        if (oldRoutePath.equals(m.getPath())) {
+                            menu = m;
+                            break;
+                        }
+                    }
+                }
+                // 若仍未匹配上，再尝试根据新路径匹配
+                if (menu == null && StringUtils.isNotEmpty(routePath)) {
+                    for (SysMenu m : allMenus) {
+                        if (routePath.equals(m.getPath())) {
+                            menu = m;
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+
+        boolean isUpdate = (menu != null);
+        if (menu == null) {
+            menu = new SysMenu();
+            menu.setMenuType("C");
+            menu.setOrderNum(1);
+            menu.setIcon("form"); // 为新建页面菜单配置默认图标
+        }
+        
+        // 强制绑定权限标识，防止后续丢失关联
+        menu.setPerms(perms);
+
+        menu.setMenuName(source.getPageName());
+        menu.setParentId(parentId);
+        menu.setPath(routePath);
+        menu.setComponent("lowCode/dynamicPage/renderer"); // 动态页面渲染引擎入口
+        menu.setStatus("0");
+        menu.setVisible("0");
+        menu.setIsCache("0");
+        menu.setIsFrame("1");
+        menu.setDisplayRange("0");
+
+        if (isUpdate) {
+            menuService.updateMenu(menu);
+        } else {
+            menuService.insertMenu(menu);
+        }
     }
 }

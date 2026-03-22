@@ -10,7 +10,7 @@ export const FULL_ROW_COMPONENTS = [
 const isSelectType = (componentType) => REMOTE_DATA_COMPONENTS.includes(componentType);
 const isFullRow = (componentType) => FULL_ROW_COMPONENTS.includes(componentType);
 
-const mapToElementTag = (col, modelId) => {
+const mapToElementTag = (col, tableName, modelId) => {
   const component = col.componentType;
   const prop = `v-model="form.${col.columnName}"`;
 
@@ -60,11 +60,11 @@ const mapToElementTag = (col, modelId) => {
     case "transfer":
       return `<el-transfer ${prop} :data="${col.columnName}Options" :props="{ label: 'name', key: 'id' }" />`;
     case "editor":
-      return `<Editor ${prop} />`;
+      return `<Editor ${prop} :min-height="500" />`;
     case "code-editor":
-      return `<CodeEditor ${prop} placeholder="请输入${col.columnComment}" />`;
+      return `<MonacoEditor ${prop} language="javascript" height="500px" />`;
     case "input-relate":
-      return `<RelatedField ${prop} placeholder="请选择${col.columnComment}" />`;
+      return `<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" placeholder="请选择${col.columnComment}" />`;
     case "image-upload":
       return `<image-upload ${prop} :action="\`/lowCode/file/upload/\${modelId}\`" />`;
     case "upload":
@@ -99,7 +99,7 @@ export function buildSfcTemplate(table, columns) {
     const span = isFullRow(col.componentType) ? 24 : 12;
     sb += `          <el-col :span="${span}">\n`;
     sb += `            <el-form-item label="${col.columnComment}" prop="${col.columnName}">\n`;
-    sb += `              ${mapToElementTag(col, table.id)}\n`;
+    sb += `              ${mapToElementTag(col, table.tableName, table.id)}\n`;
     sb += `            </el-form-item>\n`;
     sb += `          </el-col>\n`;
   }
@@ -423,6 +423,7 @@ export function buildListSfcTemplate(table, columns) {
 
   sb += `          <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="200">\n`;
   sb += `            <template #default="scope">\n`;
+  sb += `              <el-button link type="primary" icon="View" @click="handleView(scope.row)">查看</el-button>\n`;
   if (isFlow) {
     sb += `              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">修改</el-button>\n`;
     sb += `              <template v-if="true">\n`; // Always render template if isFlow is true

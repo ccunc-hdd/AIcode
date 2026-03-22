@@ -38,6 +38,7 @@
                 <el-dropdown-item v-if="permissionStore.terminalType !== 'admin'" command="admin">管理端</el-dropdown-item>
                 <el-dropdown-item v-if="permissionStore.terminalType !== 'dev'" command="dev">开发端</el-dropdown-item>
                 <el-dropdown-item v-if="permissionStore.terminalType !== 'user'" command="user">用户端</el-dropdown-item>
+                <el-dropdown-item v-if="permissionStore.terminalType !== 'portal'" command="portal">首页门户</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -97,6 +98,8 @@ function handleRoleSwitch(role) {
       router.push('/index')
     } else if (role === 'user') {
       router.push('/user-mode')
+    } else if (role === 'portal') {
+      router.push('/portal')
     }
   })
 }

@@ -48,10 +48,21 @@ public class SysLcModelTable implements Serializable {
     /** 是否启用工作流（0禁用 1启用） */
     private String isWorkflowEnabled;
 
+    /** 表类型（system 系统模块，business 业务模块） */
+    private String tableCategory;
+
     /** 排序号 */
     private Integer orderNum;
 
     // Getters and Setters
+
+    public String getTableCategory() {
+        return tableCategory;
+    }
+
+    public void setTableCategory(String tableCategory) {
+        this.tableCategory = tableCategory;
+    }
 
     public Integer getOrderNum() {
         return orderNum;

@@ -3,10 +3,6 @@ package com.huidiandian.lowcode.domain;
 import java.io.Serializable;
 import java.util.Date;
 
-import com.alibaba.fastjson.JSON;
-import com.alibaba.fastjson.JSONObject;
-import com.huidiandian.common.utils.StringUtils;
-
 /**
  * 低代码模型字段元数据对象 sys_lc_model_column
  */
@@ -39,15 +35,6 @@ public class SysLcModelColumn implements Serializable {
 
     /** 字段类别（default默认字段，business业务字段） */
     private String columnCategory;
-
-    /** 校验规则 JSON 字符串 */
-    private String validations;
-
-    /** 校验错误提示 JSON 字符串 */
-    private String validationErrors;
-
-    /** 是否在数值变化时校验 (1是，0否) */
-    private Integer validateOnChange;
 
     /** 最小长度 */
     private Integer minLength;
@@ -94,15 +81,6 @@ public class SysLcModelColumn implements Serializable {
     /** 逻辑删除标识（0代表存在 2代表删除） */
     private String delFlag;
 
-    /** 配置接口URL */
-    private String sourceUrl;
-
-    /** 显示字段名称 */
-    private String labelField = "name";
-
-    /** 取值字段名称 */
-    private String valueField = "id";
-
     /** 日期格式 */
     private String dateFormat = "yyyy-MM-dd";
 
@@ -113,15 +91,26 @@ public class SysLcModelColumn implements Serializable {
     private String relate;
 
     /** 相关字段类别 */
-    private String relateType;
+    private String relateType = "select";
 
-    /** 备选项(不直接存储在数据库列中，而是解析自 validations JSON) */
-    private String options;
+    /** 归属模型表名（非数据库字段，仅用于辅助查询） */
+    private String tableName;
 
     /** 选择数量限制 */
-    private Integer selectLimit;
+    private Integer selectLimit = 1;
+
+    /** 备选项 */
+    private String options;
 
     // Getters and Setters
+
+    public String getTableName() {
+        return tableName;
+    }
+
+    public void setTableName(String tableName) {
+        this.tableName = tableName;
+    }
 
     public String getRelate() {
         return relate;
@@ -137,37 +126,6 @@ public class SysLcModelColumn implements Serializable {
 
     public void setRelateType(String relateType) {
         this.relateType = relateType;
-    }
-
-    public String getOptions() {
-        if (StringUtils.isNotEmpty(validations)) {
-            try {
-                JSONObject json = JSON.parseObject(validations);
-                if (json.containsKey("options")) {
-                    return json.getString("options");
-                }
-            } catch (Exception e) {
-                // 忽略解析错误
-            }
-        }
-        return options;
-    }
-
-    public void setOptions(String options) {
-        this.options = options;
-        // 同步到 validations JSON 中
-        JSONObject json;
-        if (StringUtils.isNotEmpty(validations)) {
-            try {
-                json = JSON.parseObject(validations);
-            } catch (Exception e) {
-                json = new JSONObject();
-            }
-        } else {
-            json = new JSONObject();
-        }
-        json.put("options", options);
-        this.validations = json.toJSONString();
     }
 
     public Integer getSelectLimit() {
@@ -290,30 +248,6 @@ public class SysLcModelColumn implements Serializable {
         this.columnCategory = columnCategory;
     }
 
-    public String getValidations() {
-        return validations;
-    }
-
-    public void setValidations(String validations) {
-        this.validations = validations;
-    }
-
-    public String getValidationErrors() {
-        return validationErrors;
-    }
-
-    public void setValidationErrors(String validationErrors) {
-        this.validationErrors = validationErrors;
-    }
-
-    public Integer getValidateOnChange() {
-        return validateOnChange;
-    }
-
-    public void setValidateOnChange(Integer validateOnChange) {
-        this.validateOnChange = validateOnChange;
-    }
-
     public Integer getMinLength() {
         return minLength;
     }
@@ -394,36 +328,8 @@ public class SysLcModelColumn implements Serializable {
         this.isExport = isExport;
     }
 
-    public Integer getIsImport() {
-        return isImport;
-    }
-
     public void setIsImport(Integer isImport) {
         this.isImport = isImport;
-    }
-
-    public String getSourceUrl() {
-        return sourceUrl;
-    }
-
-    public void setSourceUrl(String sourceUrl) {
-        this.sourceUrl = sourceUrl;
-    }
-
-    public String getLabelField() {
-        return labelField;
-    }
-
-    public void setLabelField(String labelField) {
-        this.labelField = labelField;
-    }
-
-    public String getValueField() {
-        return valueField;
-    }
-
-    public void setValueField(String valueField) {
-        this.valueField = valueField;
     }
 
     public String getDateFormat() {
@@ -432,6 +338,14 @@ public class SysLcModelColumn implements Serializable {
 
     public void setDateFormat(String dateFormat) {
         this.dateFormat = dateFormat;
+    }
+
+    public String getOptions() {
+        return options;
+    }
+
+    public void setOptions(String options) {
+        this.options = options;
     }
 
     @Override
@@ -452,21 +366,11 @@ public class SysLcModelColumn implements Serializable {
                 ", isExport=" + isExport +
                 ", isImport=" + isImport +
                 ", columnCategory='" + columnCategory + '\'' +
-                ", validations='" + validations + '\'' +
-                ", validationErrors='" + validationErrors + '\'' +
-                ", validateOnChange=" + validateOnChange +
                 ", minLength=" + minLength +
                 ", maxLength=" + maxLength +
                 ", minimum=" + minimum +
                 ", maximum=" + maximum +
-                ", matchRegExp='" + matchRegExp + '\'' +
-                ", createTime=" + createTime +
-                ", updateTime=" + updateTime +
-                ", delFlag='" + delFlag + '\'' +
                 ", sortOrder=" + sortOrder +
-                ", sourceUrl='" + sourceUrl + '\'' +
-                ", labelField='" + labelField + '\'' +
-                ", valueField='" + valueField + '\'' +
                 ", dateFormat='" + dateFormat + '\'' +
                 ", isUnique=" + isUnique +
                 ", relate='" + relate + '\'' +

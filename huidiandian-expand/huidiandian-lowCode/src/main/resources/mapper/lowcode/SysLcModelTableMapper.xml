@@ -18,10 +18,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="flowCode"    column="flow_code"    />
         <result property="isWorkflowEnabled"    column="is_workflow_enabled"    />
         <result property="orderNum"    column="order_num"    />
+        <result property="tableCategory"    column="table_category"    />
     </resultMap>
 
     <sql id="selectSysLcModelTableVo">
-        select id, category_id, table_name, module_name, table_comment, create_by, create_time, update_by, update_time, del_flag, flow_code, is_workflow_enabled, order_num from sys_lc_model_table
+        select id, category_id, table_name, module_name, table_comment, create_by, create_time, update_by, update_time, del_flag, flow_code, is_workflow_enabled, order_num, table_category from sys_lc_model_table
     </sql>
 
     <select id="selectByTableName" parameterType="String" resultMap="SysLcModelTableResult">

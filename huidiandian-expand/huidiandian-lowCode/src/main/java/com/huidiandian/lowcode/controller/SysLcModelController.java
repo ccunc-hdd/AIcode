@@ -202,15 +202,16 @@ public class SysLcModelController extends BaseController {
     }
 
     /**
-     * 删除专有模型列
+     * 根据表名和字段名获取单个模型字段关联配置及前端显示所需的列表/表单配置
      */
-    @PreAuthorize("@ss.hasPermi('lowcode:column:remove')")
-    @DeleteMapping("/column/{id}")
-    public AjaxResult removeModelColumn(@PathVariable("id") Long id) {
-        return toAjax(sysLcModelService.deleteModelColumnById(id));
+    @GetMapping("/column/getConfig")
+    public AjaxResult getFieldConfig(@RequestParam("tableName") String tableName, @RequestParam("columnName") String columnName) {
+        Map<String, Object> config = sysLcModelService.getRelatedFieldConfig(tableName, columnName);
+        if (config == null) {
+            return AjaxResult.error("未找到对应字段配置");
+        }
+        return AjaxResult.success(config);
     }
-
-
 
 }
 

@@ -53,7 +53,7 @@
                 </foreach>
             </if>
         </where>
-        ORDER BY create_time DESC, id DESC
+        ORDER BY create_time DESC
     </select>
 
     <!-- 专用低开销权限校验，只查 count，不查具体各个字段、不查多余记录、不排序 -->

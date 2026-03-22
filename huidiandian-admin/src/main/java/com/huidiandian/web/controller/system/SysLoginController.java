@@ -23,6 +23,7 @@ import com.huidiandian.framework.web.service.SysPermissionService;
 import com.huidiandian.framework.web.service.TokenService;
 import com.huidiandian.system.service.ISysConfigService;
 import com.huidiandian.system.service.ISysMenuService;
+import com.huidiandian.common.annotation.Anonymous;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 
@@ -136,6 +137,24 @@ public class SysLoginController {
     public AjaxResult getUserRouters() {
         Long userId = SecurityUtils.getUserId();
         List<SysMenu> menus = menuService.selectMenuTreeByUserId(userId, "2");
+        return AjaxResult.success(menuService.buildMenus(menus));
+    }
+
+    /**
+     * 获取游客端路由信息
+     * 
+     * @return 路由信息
+     */
+    @Anonymous
+    @GetMapping("getGuestRouters")
+    public AjaxResult getGuestRouters() {
+        Long userId = null;
+        try {
+            userId = SecurityUtils.getUserId();
+        } catch (Exception e) {
+            // 匿名访问时获取不到userId
+        }
+        List<SysMenu> menus = menuService.selectMenuTreeByUserId(userId, "3");
         return AjaxResult.success(menuService.buildMenus(menus));
     }
 

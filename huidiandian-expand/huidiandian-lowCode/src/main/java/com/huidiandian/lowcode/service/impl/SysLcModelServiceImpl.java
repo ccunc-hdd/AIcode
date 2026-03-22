@@ -1,5 +1,6 @@
 package com.huidiandian.lowcode.service.impl;
 
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.mapper.SysLcModelColumnMapper;
@@ -16,20 +17,17 @@ import com.huidiandian.system.service.ISysCategoryTreeService;
 
 import com.huidiandian.lowcode.mapper.SysLcPageSourceMapper;
 
-
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
-
-
+import java.util.Map;
 
 @Service
 public class SysLcModelServiceImpl implements ISysLcModelService {
-
 
     @Resource
     private SysLcModelTableMapper sysLcModelTableMapper;
@@ -66,6 +64,14 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     public List<SysLcModelColumn> selectModelColumnListWithParam(SysLcModelColumn sysLcModelColumn) {
+        if (sysLcModelColumn.getTableId() == null && StringUtils.isNotEmpty(sysLcModelColumn.getTableName())) {
+            SysLcModelTable table = sysLcModelTableMapper.selectByTableName(sysLcModelColumn.getTableName());
+            if (table != null) {
+                sysLcModelColumn.setTableId(table.getId());
+            } else {
+                return new ArrayList<>();
+            }
+        }
         return sysLcModelColumnMapper.selectListWithParam(sysLcModelColumn);
     }
 
@@ -85,7 +91,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         // 如果 tableName 为空，使用 moduleName 的首字母缩写
         if (StringUtils.isEmpty(modelTable.getTableName())) {
             if (StringUtils.isNotEmpty(modelTable.getModuleName())) {
-                modelTable.setTableName("lc_" +PinyinUtils.getStrFirstSpell(modelTable.getModuleName().trim()));
+                modelTable.setTableName("lc_" + PinyinUtils.getStrFirstSpell(modelTable.getModuleName().trim()));
             } else {
                 throw new com.huidiandian.common.exception.ServiceException("新增模型失败，模块名称或表名不能为空");
             }
@@ -106,6 +112,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         }
 
         modelTable.setCreateTime(DateUtils.getNowDate());
+        modelTable.setTableCategory("business");
         int rows = sysLcModelTableMapper.insertSysLcModelTable(modelTable);
 
         // 当模型表数据记录插入成功后，即得到新生成的主键 id
@@ -119,24 +126,34 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         List<SysLcModelColumn> defaultColumns = new ArrayList<>();
         // tableId, name, comment, dbType, component, isRequired, category, sort,
         // isQuery, isList, isInsert, isEdit, isDetail, isExport, isImport
-        defaultColumns.add(buildDefaultColumn(tableId, "id", "主键", "BIGINT", "input-number", 1, "default", 1, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "title", "标题", "VARCHAR(255)", "input", 0, "business", 2, 1, 1, 1, 1, 1, 1, 1));
-        defaultColumns.add(buildDefaultColumn(tableId, "summary", "摘要", "VARCHAR(1000)", "textarea", 0, "business", 3, 0, 1, 1, 1, 1, 1, 1));
-        SysLcModelColumn cagetoryColumn = buildDefaultColumn(tableId, "category_id", "类别", "BIGINT", "cascader", 0, "business", 4, 0, 1, 1, 1, 1, 1, 1);
-        cagetoryColumn.setSourceUrl("/system/categoryTree/tree?categoryType=" + modelTable.getTableName() + "_" + cagetoryColumn.getColumnName());
+        defaultColumns.add(buildDefaultColumn(tableId, "id", "主键", "BIGINT", "input-number", 1, "default", 1, 0, 0, 0,
+                0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "title", "标题", "VARCHAR(255)", "input", 0, "business", 2, 1, 1,
+                1, 1, 1, 1, 1));
+        defaultColumns.add(buildDefaultColumn(tableId, "summary", "摘要", "VARCHAR(1000)", "textarea", 0, "business", 3,
+                0, 1, 1, 1, 1, 1, 1));
+        SysLcModelColumn cagetoryColumn = buildDefaultColumn(tableId, "category_id", "类别", "BIGINT", "cascader", 0,
+                "business", 4, 0, 1, 1, 1, 1, 1, 1);
         defaultColumns.add(cagetoryColumn);
-        SysLcModelColumn attachmentColumn = buildDefaultColumn(tableId, "attachment", "附件", "VARCHAR(1000)", "upload", 0, "business", 5, 0, 1, 1, 1, 1, 1, 1);
-        attachmentColumn.setSourceUrl("/lowCode/file/upload/" + tableId);
+        SysLcModelColumn attachmentColumn = buildDefaultColumn(tableId, "attachment", "附件", "VARCHAR(1000)", "upload",
+                0, "business", 5, 0, 1, 1, 1, 1, 1, 1);
         defaultColumns.add(attachmentColumn);
-        defaultColumns.add(buildDefaultColumn(tableId, "user_id", "创建者id", "BIGINT", "input-number", 0, "default", 6, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "dept_id", "创建者所在部门id", "BIGINT", "input-number", 0, "default", 7, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "unit_id", "创建者所在单位id", "BIGINT", "input-number", 0, "default", 8, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "create_time", "创建时间", "DATETIME", "date-picker", 0, "default", 9, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "update_time", "修改时间", "DATETIME", "date-picker", 0, "default", 10, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "audit_status", "数据审核状态", "VARCHAR(32)", "input", 0, "default", 11, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "flow_key", "工作流key", "VARCHAR(128)", "input", 0, "default", 12, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "del_flag", "逻辑删除标识", "CHAR(1)", "input", 0, "default", 13, 0, 0, 0, 0, 0, 0, 0));
-
+        defaultColumns.add(buildDefaultColumn(tableId, "user_id", "创建者id", "BIGINT", "input-number", 0, "default", 6, 0,
+                0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "dept_id", "创建者所在部门id", "BIGINT", "input-number", 0, "default",
+                7, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "unit_id", "创建者所在单位id", "BIGINT", "input-number", 0, "default",
+                8, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "create_time", "创建时间", "DATETIME", "date-picker", 0, "default",
+                9, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "update_time", "修改时间", "DATETIME", "date-picker", 0, "default",
+                10, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "audit_status", "数据审核状态", "VARCHAR(32)", "input", 0, "default",
+                11, 0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "flow_key", "工作流key", "VARCHAR(128)", "input", 0, "default", 12,
+                0, 0, 0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "del_flag", "逻辑删除标识", "CHAR(1)", "input", 0, "default", 13, 0, 0,
+                0, 0, 0, 0, 0));
 
         for (SysLcModelColumn col : defaultColumns) {
             sysLcModelColumnMapper.insertSysLcModelColumn(col);
@@ -148,14 +165,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         // 4. 调用 Mapper 在 MySQL 物理数据库中真实创建一张数据表
         sysLcModelTableMapper.createPhysicalTable(tableName, tableComment);
 
-
-
         return rows;
     }
-
-
-
-
 
     private SysLcModelColumn buildDefaultColumn(Long tableId, String columnName, String columnComment,
             String columnType, String componentType, int isRequired, String columnCategory, int sortOrder,
@@ -215,14 +226,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
         modelColumn.setCreateTime(DateUtils.getNowDate());
         // 选择类字段配置获取数据的接口
-        modelColumn.setCreateTime(DateUtils.getNowDate());
-        // 选择类字段配置获取数据的接口
-        if ("select".equals(modelColumn.getComponentType()) || "cascader".equals(modelColumn.getComponentType()) || "tree-select".equals(modelColumn.getComponentType())) {
-
-
+        if (LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
             initModelCategoryTree(table, modelColumn);
-            modelColumn.setSourceUrl("/system/categoryTree/tree?categoryType=" + table.getTableName() + "_"
-                    + modelColumn.getColumnName());
         }
         int rows = sysLcModelColumnMapper.insertSysLcModelColumn(modelColumn);
 
@@ -239,13 +244,13 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         return rows;
     }
 
-
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int updateModelColumn(SysLcModelColumn modelColumn) {
         int rows = sysLcModelColumnMapper.updateSysLcModelColumn(modelColumn);
         // 如果是选择类字段，同步更新分类树
-        if (StringUtils.isNotEmpty(modelColumn.getOptions()) && ("select".equals(modelColumn.getComponentType()) || "cascader".equals(modelColumn.getComponentType()) || "tree-select".equals(modelColumn.getComponentType()))) {
+        if (StringUtils.isNotEmpty(modelColumn.getOptions())
+                && LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
 
             syncCategoryTreeNodes(modelColumn);
         }
@@ -257,38 +262,42 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
      */
     private void syncCategoryTreeNodes(SysLcModelColumn modelColumn) {
         SysLcModelTable table = sysLcModelTableMapper.selectById(modelColumn.getTableId());
-        if (table == null) return;
+        if (table == null)
+            return;
 
         String targetCategoryType = table.getTableName() + "_" + modelColumn.getColumnName();
         // 1. 查找根节点并修改名称为字段名
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(targetCategoryType);
         query.setParentId(null); // 此处视具体树结构而定，根据 init 方法，中间根节点 parentId 是 formNode.id
-        // 我们通过 categoryType 筛选出一级节点（即 categoryType 为 表名_字段名 的节点中 parentId 较大的那个，或者直接查 parentId 关联）
-        // 更稳妥的方式是：根据 categoryType 查出所有节点，parentId 为 0 的(非本类)排除，本类中 parentId 指向 formNode 的是根
+        // 我们通过 categoryType 筛选出一级节点（即 categoryType 为 表名_字段名 的节点中 parentId 较大的那个，或者直接查
+        // parentId 关联）
+        // 更稳妥的方式是：根据 categoryType 查出所有节点，parentId 为 0 的(非本类)排除，本类中 parentId 指向 formNode
+        // 的是根
         List<SysCategoryTree> allNodes = categoryTreeService.selectSysCategoryTreeList(query);
-        if (allNodes == null || allNodes.isEmpty()) return;
+        if (allNodes == null || allNodes.isEmpty())
+            return;
 
         // 查找 parentId 极其 parentNode 的逻辑比较复杂，我们简单通过 categoryType 定位
         // 根据 initModelCategoryTree，typeNode 是根，其 nodeName 是 "字段名分类"
         SysCategoryTree typeNode = null;
         List<SysCategoryTree> subNodes = new ArrayList<>();
-        
+
         // 找到没有被其他本类节点作为 parent 的可能不是好办法。
         // 直接找 ParentId 最小的那个作为 typeNode (根)
         for (SysCategoryTree node : allNodes) {
-             boolean isRoot = true;
-             for(SysCategoryTree other : allNodes) {
-                 if (node.getParentId() != null && node.getParentId().equals(other.getId())) {
-                     isRoot = false;
-                     break;
-                 }
-             }
-             if (isRoot) {
-                 typeNode = node;
-             } else {
-                 subNodes.add(node);
-             }
+            boolean isRoot = true;
+            for (SysCategoryTree other : allNodes) {
+                if (node.getParentId() != null && node.getParentId().equals(other.getId())) {
+                    isRoot = false;
+                    break;
+                }
+            }
+            if (isRoot) {
+                typeNode = node;
+            } else {
+                subNodes.add(node);
+            }
         }
 
         if (typeNode != null) {
@@ -297,11 +306,13 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
             // 2. 增量更新子节点
             String[] options = modelColumn.getOptions().split(",");
-            subNodes.sort((a, b) -> (a.getOrderNum() == null ? 0 : a.getOrderNum()) - (b.getOrderNum() == null ? 0 : b.getOrderNum()));
-            
+            subNodes.sort((a, b) -> (a.getOrderNum() == null ? 0 : a.getOrderNum())
+                    - (b.getOrderNum() == null ? 0 : b.getOrderNum()));
+
             for (int i = 0; i < options.length; i++) {
                 String optName = options[i].trim();
-                if (StringUtils.isEmpty(optName)) continue;
+                if (StringUtils.isEmpty(optName))
+                    continue;
 
                 if (i < subNodes.size()) {
                     // 修改现有
@@ -325,6 +336,10 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int deleteModelTableById(Long id) {
+        SysLcModelTable table = sysLcModelTableMapper.selectById(id);
+        if (table != null && "system".equals(table.getTableCategory())) {
+            throw new com.huidiandian.common.exception.ServiceException("系统模块不允许删除数据模型");
+        }
         // 逻辑删除模型表的同时联动逻辑删除它管理的所有字段定义
         List<SysLcModelColumn> columns = sysLcModelColumnMapper.selectByTableId(id);
         if (columns != null) {
@@ -408,21 +423,42 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             parentId = parents.get(0).getId();
         }
 
-        // 创建表单名称节点
-        SysCategoryTree formNode = new SysCategoryTree();
-        formNode.setNodeName(baseName);
-        formNode.setCategoryType(moduleColumnType);
-        formNode.setParentId(parentId);
-        formNode.setStatus("0");
-        formNode.setOrderNum(0);
-        categoryTreeService.insertSysCategoryTree(formNode);
+        // 查找是否已存在“模块/表单名称”级分类节点，避免重复创建（同一个模型有多个下拉字段时极易出现）
+        SysCategoryTree formNodeQuery = new SysCategoryTree();
+        formNodeQuery.setNodeName(baseName);
+        formNodeQuery.setCategoryType(moduleColumnType);
+        formNodeQuery.setParentId(parentId);
+        List<SysCategoryTree> existingFormNodes = categoryTreeService.selectSysCategoryTreeList(formNodeQuery);
+        
+        Long formNodeId;
+        if (existingFormNodes != null && !existingFormNodes.isEmpty()) {
+            formNodeId = existingFormNodes.get(0).getId();
+        } else {
+            SysCategoryTree formNode = new SysCategoryTree();
+            formNode.setNodeName(baseName);
+            formNode.setCategoryType(moduleColumnType);
+            formNode.setParentId(parentId);
+            formNode.setStatus("0");
+            formNode.setOrderNum(0);
+            categoryTreeService.insertSysCategoryTree(formNode);
+            formNodeId = formNode.getId();
+        }
+
+        // 查找当前字段的数据字典根节点是否也已经生成（防重），避免重复产生字段组和默认数据
+        String targetCategoryType = modelTable.getTableName() + "_" + modelColumn.getColumnName();
+        SysCategoryTree typeNodeQuery = new SysCategoryTree();
+        typeNodeQuery.setCategoryType(targetCategoryType);
+        typeNodeQuery.setParentId(formNodeId);
+        List<SysCategoryTree> existingTypeNodes = categoryTreeService.selectSysCategoryTreeList(typeNodeQuery);
+        if (existingTypeNodes != null && !existingTypeNodes.isEmpty()) {
+            return; // 说明已经正常拥有过了，直接退出初始化防止重复插入
+        }
 
         // 在表单节点下创建一个“类别分类”中间节点
-        String targetCategoryType = modelTable.getTableName() + "_" + modelColumn.getColumnName();
         SysCategoryTree typeNode = new SysCategoryTree();
         typeNode.setNodeName(modelColumn.getColumnComment() + "分类");
         typeNode.setCategoryType(targetCategoryType);
-        typeNode.setParentId(formNode.getId());
+        typeNode.setParentId(formNodeId);
         typeNode.setStatus("0");
         typeNode.setOrderNum(0);
         categoryTreeService.insertSysCategoryTree(typeNode);
@@ -463,7 +499,78 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         }
     }
 
+    @Override
+    public Map<String, Object> getRelatedFieldConfig(String tableName, String columnName) {
+        SysLcModelColumn query = new SysLcModelColumn();
+        query.setTableName(tableName);
+        query.setColumnName(columnName);
+        List<SysLcModelColumn> list = selectModelColumnListWithParam(query);
+        if (list == null || list.isEmpty()) {
+            return null;
+        }
 
+        SysLcModelColumn column = list.get(0);
+        Map<String, Object> result = new HashMap<>(16);
+        // 返回基础元数据
+        result.put("columnComment", column.getColumnComment());
+        result.put("dialogType", column.getRelateType());
+        result.put("relate", column.getRelate());
+        result.put("selectLimit", column.getSelectLimit());
 
+        String relateTableName = column.getRelate();
+        if (StringUtils.isEmpty(relateTableName)) {
+            return result;
+        }
 
+        // 查询关联子表的模型配置
+        SysLcModelTable relateTableSearch = new SysLcModelTable();
+        relateTableSearch.setTableName(relateTableName);
+        List<SysLcModelTable> relateTables = selectModelTableListWithParam(relateTableSearch);
+        if (relateTables == null || relateTables.isEmpty()) {
+            return result;
+        }
+
+        SysLcModelTable relateTable = relateTables.get(0);
+        result.put("relateTableId", relateTable.getId());
+
+        // 查询并解析子表字段定义
+        List<SysLcModelColumn> relateColumns = selectModelColumnList(relateTable.getId());
+        if (relateColumns == null || relateColumns.isEmpty()) {
+            return result;
+        }
+
+        List<SysLcModelColumn> searchColumns = new ArrayList<>();
+        List<SysLcModelColumn> listColumns = new ArrayList<>();
+        List<SysLcModelColumn> formColumns = new ArrayList<>();
+
+        for (SysLcModelColumn c : relateColumns) {
+            // 是否为查询项
+            if (Integer.valueOf(1).equals(c.getIsQuery())) {
+                searchColumns.add(c);
+            }
+            // 列表展示项
+            if (Integer.valueOf(1).equals(c.getIsList())) {
+                listColumns.add(c);
+            }
+            // 用于快速添加模式下的必填字段或显式配置的表单字段，最多取5个
+            boolean isInput = Integer.valueOf(1).equals(c.getIsInsert()) || Integer.valueOf(1).equals(c.getIsRequired());
+            if (isInput && formColumns.size() < 5) {
+                formColumns.add(c);
+            }
+        }
+
+        // 托底策略 (如果没有显式配置则自动抽取前几位防止报错)
+        if (listColumns.isEmpty()) {
+            listColumns.addAll(relateColumns.subList(0, Math.min(3, relateColumns.size())));
+        }
+        if (formColumns.isEmpty()) {
+            formColumns.addAll(relateColumns.subList(0, Math.min(5, relateColumns.size())));
+        }
+
+        result.put("searchColumns", searchColumns);
+        result.put("listColumns", listColumns);
+        result.put("formColumns", formColumns);
+
+        return result;
+    }
 }

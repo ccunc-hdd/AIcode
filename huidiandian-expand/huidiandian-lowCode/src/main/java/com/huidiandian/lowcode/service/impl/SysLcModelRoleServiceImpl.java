@@ -7,7 +7,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.huidiandian.lowcode.mapper.SysLcModelRoleMapper;
+import com.huidiandian.lowcode.mapper.SysLcModelTableMapper;
 import com.huidiandian.lowcode.domain.SysLcModelRole;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.service.ISysLcModelRoleService;
 import com.huidiandian.common.core.domain.model.LoginUser;
 import com.huidiandian.common.core.domain.entity.SysRole;
@@ -25,6 +27,9 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
 
     @Autowired
     private RedisCache redisCache;
+
+    @Autowired
+    private SysLcModelTableMapper sysLcModelTableMapper;
 
     private static final String ROLE_PERM_CACHE_KEY = "lc_role_perms:";
 
@@ -183,6 +188,14 @@ public class SysLcModelRoleServiceImpl implements ISysLcModelRoleService {
 
     @Override
     public boolean hasModelPermission(Long modelId, String action) {
+        // 系统模块逻辑检查：禁止系统模块通过通用数据接口进行增删改操作
+        if ("add".equals(action) || "edit".equals(action) || "delete".equals(action) || "import".equals(action)) {
+            SysLcModelTable table = sysLcModelTableMapper.selectById(modelId);
+            if (table != null && "system".equals(table.getTableCategory())) {
+                return false;
+            }
+        }
+
         Long userId = SecurityUtils.getUserId();
         SysLcModelRole perm = getMergedPermissionForUser(userId, modelId);
         switch (action) {

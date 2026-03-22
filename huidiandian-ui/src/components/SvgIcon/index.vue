@@ -1,10 +1,13 @@
 <template>
-  <svg :class="svgClass" aria-hidden="true">
+  <i v-if="isFontAwesome" :class="['svg-icon', iconClass, className]" :style="{ color: color }" aria-hidden="true"></i>
+  <svg v-else :class="svgClass" aria-hidden="true">
     <use :xlink:href="iconName" :fill="color" />
   </svg>
 </template>
 
 <script>
+import { computed, defineComponent } from 'vue'
+
 export default defineComponent({
   props: {
     iconClass: {
@@ -21,8 +24,16 @@ export default defineComponent({
     },
   },
   setup(props) {
+    const isFontAwesome = computed(() => {
+      const name = props.iconClass || '';
+      return name.startsWith('fa-') || name.startsWith('fas ') || name.startsWith('fab ') || name.startsWith('far ') || name.startsWith('fa ')
+    })
+
     return {
-      iconName: computed(() => `#icon-${props.iconClass}`),
+      isFontAwesome,
+      iconName: computed(() => {
+        return `#icon-${props.iconClass}`
+      }),
       svgClass: computed(() => {
         if (props.className) {
           return `svg-icon ${props.className}`

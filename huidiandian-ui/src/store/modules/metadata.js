@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia';
-import { listModelColumnWithParam } from "@/api/lowCode/model";
+import { listModelColumnWithParam, getFieldConfig } from "@/api/lowCode/model";
 
 const useMetadataStore = defineStore('metadata', {
   state: () => ({
@@ -20,13 +20,13 @@ const useMetadataStore = defineStore('metadata', {
       }
 
       try {
-        const res = await listModelColumnWithParam({ 
+        const res = await getFieldConfig({ 
           tableName: tablename, 
           columnName: columnname 
         });
         
-        if (res.code === 200 && res.data && res.data.length > 0) {
-          const config = res.data[0];
+        if (res.code === 200 && res.data) {
+          const config = res.data;
           this.fieldConfigs[key] = config;
           return config;
         }

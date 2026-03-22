@@ -1,6 +1,6 @@
 import auth from '@/plugins/auth'
 import router, { constantRoutes, dynamicRoutes } from '@/router'
-import { getRouters, getAdminRouters, getDevRouters, getUserRouters } from '@/api/menu'
+import { getRouters, getAdminRouters, getDevRouters, getUserRouters, getGuestRouters } from '@/api/menu'
 import Layout from '@/layout/index'
 import ParentView from '@/components/ParentView'
 import InnerLink from '@/layout/components/InnerLink'
@@ -37,6 +37,9 @@ const usePermissionStore = defineStore(
         this.sidebarRouters = routes
       },
       setTerminalType(type) {
+        if (type && type !== 'portal') {
+          localStorage.setItem('last-work-type', type)
+        }
         this.terminalType = type
         localStorage.setItem('terminal-type', type) // 持久化
       },
@@ -63,6 +66,8 @@ const usePermissionStore = defineStore(
             requestApi = getDevRouters;
           } else if (terminal === 'user') {
             requestApi = getUserRouters;
+          } else if (terminal === 'portal') {
+            requestApi = getGuestRouters;
           }
 
           // 向后端请求路由数据
@@ -76,9 +81,9 @@ const usePermissionStore = defineStore(
             // 清理旧的动态路由
             this.clearDynamicRoutes()
 
-            if (terminal === 'user') {
+            if (terminal === 'user' || terminal === 'portal') {
               // 提取叶子路由：递归跳过 Layout/ParentView 包装层，只提取真正的功能页面
-              // 这样用户端 Layout (user.vue) 内的 router-view 只渲染纯功能内容，不会出现双重框架
+              // 这样用户端/门户端 Layout 内的 router-view 只渲染纯功能内容，不会出现双重框架
               const extractLeafRoutes = (routes, parentPath = '') => {
                 const leaves = []
                 routes.forEach(route => {
@@ -94,7 +99,7 @@ const usePermissionStore = defineStore(
                     // 叶子节点（真正的功能组件）：转为相对路径后注册
                     leaves.push({
                       ...route,
-                      path: absPath.replace(/^\//, '') // 去掉前导 /，成为 user-mode 的相对子路径
+                      path: absPath.replace(/^\//, '') // 去掉前导 /，成为相对子路径
                     })
                   }
                 })
@@ -102,18 +107,21 @@ const usePermissionStore = defineStore(
               }
 
               const flatChildren = extractLeafRoutes(rewriteRoutes)
-              const userModeLayout = {
-                path: '/user-mode',
-                component: loadView('user'),
-                name: 'UserModeLayout',
+              const layoutPath = '/' + (terminal === 'user' ? 'user-mode' : 'portal')
+              const layoutName = terminal === 'user' ? 'UserModeLayout' : 'PortalLayout'
+              
+              const modeLayout = {
+                path: layoutPath,
+                component: loadView(terminal === 'user' ? 'user' : 'portal'),
+                name: layoutName,
                 children: flatChildren
               }
 
               // 注册并追踪路由，以便切换端时清理
-              router.addRoute(userModeLayout)
-              this.dynamicRouteNames.push('UserModeLayout')
+              router.addRoute(modeLayout)
+              this.dynamicRouteNames.push(layoutName)
 
-              rewriteRoutes = [userModeLayout]
+              rewriteRoutes = [modeLayout]
             } else {
               // 管理端和开发端：直接将路由注册到根或 Layout 下
               rewriteRoutes.forEach(route => {
@@ -193,7 +201,12 @@ function filterChildren(childrenMap, lastRouter = false) {
   childrenMap.forEach(el => {
     // 关键修复：在用户模式（嵌套路由）下，不要手动拼接父路径，否则会导致路径翻倍（如 /flow/flow/xxx）
     if (terminalType !== 'user') {
-      el.path = lastRouter ? lastRouter.path + '/' + el.path : el.path
+      // 若子路由已声明为绝对路径(以 / 开头)如动态页面生成路由，则放弃强制向上拼接
+      if (lastRouter && el.path && !el.path.startsWith('/')) {
+        el.path = lastRouter.path + '/' + el.path
+      } else {
+        el.path = el.path
+      }
     }
 
     if (el.children && el.children.length && el.component === 'ParentView') {

@@ -31,7 +31,7 @@ public interface ISysLcDataService {
      *
      * @param modelId 模型 ID
      * @param data    插入的数据（键值对）
-     * @return 影响行数
+     * @return 产生的主键 ID
      */
     Long insertData(Long modelId, Map<String, Object> data);
 
@@ -53,4 +53,9 @@ public interface ISysLcDataService {
      * @return 影响行数
      */
     int deleteDataByIds(Long modelId, List<Long> ids);
+
+    /**
+     * 根据表名获取模型ID
+     */
+    Long getModelIdByTableName(String tableName);
 }

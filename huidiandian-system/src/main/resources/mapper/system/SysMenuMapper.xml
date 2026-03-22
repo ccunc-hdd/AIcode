@@ -46,6 +46,15 @@
 			<if test="status != null and status != ''">
 				AND status = #{status}
 			</if>
+			<if test="parentId != null">
+				AND parent_id = #{parentId}
+			</if>
+			<if test="menuType != null and menuType != ''">
+				AND menu_type = #{menuType}
+			</if>
+			<if test="perms != null and perms != ''">
+				AND perms = #{perms}
+			</if>
 		</where>
 		order by parent_id, order_num
 	</select>

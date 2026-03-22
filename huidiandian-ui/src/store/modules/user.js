@@ -81,7 +81,11 @@ const useUserStore = defineStore(
             removeToken()
             resolve()
           }).catch(error => {
-            reject(error)
+            this.token = ''
+            this.roles = []
+            this.permissions = []
+            removeToken()
+            resolve() // Ensure location.reload() or location.href = '/' executes smoothly
           })
         })
       }

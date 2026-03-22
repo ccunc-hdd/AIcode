@@ -112,3 +112,11 @@ export function batchSaveModelColumn(data) {
         data: data
     })
 }
+// 根据表名和字段名获取单个配置
+export function getFieldConfig(query) {
+    return request({
+        url: '/api/lc/model/column/getConfig',
+        method: 'get',
+        params: query
+    })
+}

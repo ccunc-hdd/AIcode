@@ -21,6 +21,7 @@
         <module>huidiandian-file</module>
         <module>huidiandian-lowCode</module>
         <module>huidiandian-flow</module>
+        <module>huidiandian-sync</module>
     </modules>
 
 </project>

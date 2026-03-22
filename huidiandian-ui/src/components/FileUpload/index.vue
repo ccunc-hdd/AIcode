@@ -277,6 +277,7 @@ onMounted(() => {
   transition: none !important;
 }
 .upload-file-list .ele-upload-list__item-content {
+padding: 0 10px;
   display: flex;
   justify-content: space-between;
   align-items: center;

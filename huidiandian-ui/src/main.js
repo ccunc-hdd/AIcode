@@ -7,7 +7,7 @@ import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import locale from 'element-plus/es/locale/lang/zh-cn'
-
+import '@fortawesome/fontawesome-free/css/all.css'
 import '@/assets/styles/index.scss' // global css
 
 import App from './App'
@@ -51,6 +51,10 @@ import AiRecommendDialog from '@/components/AiRecommendDialog'
 import CitySelect from '@/components/lowCode/CitySelect'
 // 地图选择组件
 import MapSelect from '@/components/lowCode/MapSelect'
+// 代码编辑器组件
+import MonacoEditor from '@/components/lowCode/MonacoEditor.vue'
+// 关联字段组件
+import RelatedField from '@/components/RelatedField/index.vue'
 
 const app = createApp(App)
 
@@ -78,6 +82,8 @@ app.component('AiRecommendDialog', AiRecommendDialog)
 app.component('CitySelect', CitySelect)
 app.component('MapSelect', MapSelect)
 app.component('DynamicRenderer', DynamicRenderer)
+app.component('MonacoEditor', MonacoEditor)
+app.component('RelatedField', RelatedField)
 
 app.use(router)
 app.use(store)

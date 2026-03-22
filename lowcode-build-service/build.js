@@ -23,6 +23,9 @@ function transformVueSource(vueSource) {
             }).join('\n');
         }
     );
+    // Strip all @/components imports (they should be global or injected at runtime)
+    transformed = transformed.replace(/import\s+[\w\s{},*]+\s+from\s+['"]@\/components\/[^'"]+['"];?/g, '');
+    
     return transformed;
 }
 

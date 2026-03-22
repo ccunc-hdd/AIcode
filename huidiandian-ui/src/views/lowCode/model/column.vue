@@ -137,7 +137,9 @@
                             :value="dict.label" />
                     </el-select>
                 </el-form-item>
-
+                <el-form-item label="SQL绑定类型" prop="columnType">
+                    <el-input v-model="form.columnType" placeholder="自动关联类型" disabled />
+                </el-form-item>
                 <el-form-item label="字典/分类配置" v-if="REMOTE_DATA_COMPONENTS.includes(form.componentType)">
                     <el-button type="primary" link icon="Setting" @click="handleEditCategory(form)">配置节点</el-button>
                 </el-form-item>
@@ -145,8 +147,33 @@
                     v-if="['date-picker', 'time-picker', 'time-select'].includes(form.componentType)">
                     <el-input v-model="form.dateFormat" placeholder="YYYY-MM-DD" />
                 </el-form-item>
-                <el-form-item label="SQL绑定类型" prop="columnType">
-                    <el-input v-model="form.columnType" placeholder="自动关联类型" disabled />
+                <el-form-item label="数值范围" v-if="['input-number', 'slider', 'rate'].includes(form.componentType)">
+                    <el-col :span="11">
+                        <el-input-number v-model="form.minimum" placeholder="最小值" style="width: 100%" />
+                    </el-col>
+                    <el-col :span="2" style="text-align: center">-</el-col>
+                    <el-col :span="11">
+                        <el-input-number v-model="form.maximum" placeholder="最大值" style="width: 100%" />
+                    </el-col>
+                </el-form-item>
+                <el-form-item label="正则验证" v-if="['input', 'textarea'].includes(form.componentType)">
+                    <el-input v-model="form.matchRegExp" placeholder="请输入正则表达式" />
+                </el-form-item>
+                <el-form-item label="关联模型" v-if="form.componentType === 'input-relate'">
+                    <el-input v-model="form.relate" placeholder="点击右侧按钮选择关联表" readonly>
+                        <template #append>
+                            <el-button icon="Search" @click="handleSelectTable" />
+                        </template>
+                    </el-input>
+                </el-form-item>
+                <el-form-item label="选择类别" v-if="form.componentType === 'input-relate'">
+                    <el-select v-model="form.relateType" placeholder="请选择类别" style="width: 100%">
+                        <el-option label="选择他表数据" value="select" />
+                        <el-option label="添加他表数据" value="insert" />
+                    </el-select>
+                </el-form-item>
+                <el-form-item label="数量限制" v-if="UPLOAD_COMPONENTS.includes(form.componentType)||form.componentType === 'input-relate'">
+                    <el-input-number v-model="form.selectLimit" :min="1" placeholder="限制数量" style="width: 100%" />
                 </el-form-item>
                 <el-form-item label="显示排序" prop="sortOrder">
                     <el-input-number v-model="form.sortOrder" :min="0" controls-position="right" style="width: 100%" />
@@ -166,11 +193,40 @@
                 </div>
             </template>
         </el-dialog>
+
+        <!-- 关联表选择对话框 -->
+        <el-dialog title="选择关联模型" v-model="tableOpen" width="800px" append-to-body>
+            <el-form :model="tableSelectQueryParams" ref="tableQueryRef" :inline="true">
+                <el-form-item label="物理名称" prop="tableName">
+                    <el-input v-model="tableSelectQueryParams.tableName" placeholder="请输入物理表名" clearable
+                        @keyup.enter="handleTableQuery" />
+                </el-form-item>
+                <el-form-item label="表描述" prop="tableComment">
+                    <el-input v-model="tableSelectQueryParams.tableComment" placeholder="请输入表描述" clearable
+                        @keyup.enter="handleTableQuery" />
+                </el-form-item>
+                <el-form-item>
+                    <el-button type="primary" icon="Search" @click="handleTableQuery">搜索</el-button>
+                </el-form-item>
+            </el-form>
+            <el-table v-loading="tableLoading" :data="tableSelectList">
+                <el-table-column label="物理名称" align="center" prop="tableName" />
+                <el-table-column label="表描述" align="center" prop="tableComment" />
+                <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
+                    <template #default="scope">
+                        <el-button link type="primary" icon="Check" @click="handleTableSelected(scope.row)">选择</el-button>
+                    </template>
+                </el-table-column>
+            </el-table>
+            <pagination v-show="tableSelectTotal > 0" :total="tableSelectTotal"
+                v-model:page="tableSelectQueryParams.pageNum" v-model:limit="tableSelectQueryParams.pageSize"
+                @pagination="getTableSelectList" />
+        </el-dialog>
     </div>
 </template>
 
 <script setup name="ModelColumn">
-import { listModelColumn, getModelColumn, delModelColumn, updateModelColumn, addModelColumn, updateModelColumnSort } from "@/api/lowCode/model";
+import { listModelColumn, getModelColumn, delModelColumn, updateModelColumn, addModelColumn, updateModelColumnSort, getModelTable, listModelTable } from "@/api/lowCode/model";
 import { getCurrentInstance, reactive, ref, toRefs, onMounted, nextTick } from "vue";
 import Sortable from 'sortablejs';
 import { Rank } from '@element-plus/icons-vue';
@@ -192,6 +248,18 @@ const rendering = ref(false); // 标记是否正在响应式数据赋值过程�
 const showSearch = ref(true);
 const total = ref(0);
 const title = ref("");
+const modelTable = ref({});
+
+const tableOpen = ref(false);
+const tableLoading = ref(false);
+const tableSelectTotal = ref(0);
+const tableSelectList = ref([]);
+const tableSelectQueryParams = reactive({
+    pageNum: 1,
+    pageSize: 10,
+    tableName: undefined,
+    tableComment: undefined
+});
 
 const tableIdParam = ref(route.params && route.params.tableId);
 
@@ -284,7 +352,13 @@ function reset() {
         isDetail: 1,
         isExport: 1,
         isImport: 1,
-        isUnique: 0
+        isUnique: 0,
+        selectLimit: 1,
+        relate: undefined,
+        relateType: undefined,
+        minimum: undefined,
+        maximum: undefined,
+        matchRegExp: undefined
     };
     proxy.resetForm("colRef");
 }
@@ -320,11 +394,8 @@ function handleAdd() {
 /** 跳转到分类配置页面 */
 function handleEditCategory(row) {
     let categoryType = '';
-    if (row.sourceUrl) {
-        const match = row.sourceUrl.match(/categoryType=([^&]+)/);
-        if (match) {
-            categoryType = match[1];
-        }
+    if (modelTable.value && modelTable.value.tableName) {
+        categoryType = `${modelTable.value.tableName}_${row.columnName}`;
     }
 
     if (categoryType) {
@@ -397,6 +468,34 @@ function handleStatusChange(row) {
     });
 }
 
+/** 打开关联表选择弹窗 */
+function handleSelectTable() {
+    tableOpen.value = true;
+    getTableSelectList();
+}
+
+/** 查询关联表列表 */
+function getTableSelectList() {
+    tableLoading.value = true;
+    listModelTable(tableSelectQueryParams).then(response => {
+        tableSelectList.value = response.data.records;
+        tableSelectTotal.value = Number(response.data.total);
+        tableLoading.value = false;
+    });
+}
+
+/** 选择关联表搜索 */
+function handleTableQuery() {
+    tableSelectQueryParams.pageNum = 1;
+    getTableSelectList();
+}
+
+/** 选中关联表 */
+function handleTableSelected(row) {
+    form.value.relate = row.tableName;
+    tableOpen.value = false;
+}
+
 /** 拖拽排序 */
 let sortableInstance = null;
 function initSortable() {
@@ -429,6 +528,11 @@ function initSortable() {
 
 onMounted(() => {
     initSortable();
+    if (tableIdParam.value) {
+        getModelTable(tableIdParam.value).then(response => {
+            modelTable.value = response.data;
+        });
+    }
 });
 
 getList();

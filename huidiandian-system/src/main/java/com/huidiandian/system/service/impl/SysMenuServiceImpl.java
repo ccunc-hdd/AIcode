@@ -143,10 +143,15 @@ public class SysMenuServiceImpl implements ISysMenuService {
     @Override
     public List<SysMenu> selectMenuTreeByUserId(Long userId, String displayRange) {
         List<SysMenu> menus = null;
-        if (SecurityUtils.isAdmin(userId)) {
+        if (userId != null && SecurityUtils.isAdmin(userId)) {
+            menus = menuMapper.selectMenuTreeAll();
+        } else if (userId != null) {
+            menus = menuMapper.selectMenuTreeByUserId(userId);
+        } else if ("3".equals(displayRange)) {
+            // 如果是游客端且匿名访问，则允许查询所有菜单（稍后通过 displayRange 过滤）
             menus = menuMapper.selectMenuTreeAll();
         } else {
-            menus = menuMapper.selectMenuTreeByUserId(userId);
+            return new ArrayList<>();
         }
 
         // 过滤显示范围：优化逻辑，上级节点如果选中了指定范围，那么自动包含下级节点

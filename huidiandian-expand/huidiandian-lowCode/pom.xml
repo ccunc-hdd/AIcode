@@ -77,6 +77,11 @@
             <groupId>com.huidiandian</groupId>
             <artifactId>huidiandian-file</artifactId>
         </dependency>
+        <!-- 定时任务模块 -->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-quartz</artifactId>
+        </dependency>
     </dependencies>
 
 </project>

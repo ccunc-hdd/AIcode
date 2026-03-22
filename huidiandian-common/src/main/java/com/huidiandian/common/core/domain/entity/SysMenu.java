@@ -65,7 +65,7 @@ public class SysMenu extends BaseEntity {
     /** 菜单图标 */
     private String icon;
 
-    /** 显示范围（0管理端 1开发端 2用户端） */
+    /** 显示范围（0管理端 1开发端 2用户端 3游客端） */
     private String displayRange = "0";
 
     /** 子菜单 */

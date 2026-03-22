@@ -152,7 +152,11 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
     @Override
     public List<Map<String, Object>> selectList(Long modelId, Map<String, Object> queryParams) {
-        String tableName = getTableName(modelId);
+        SysLcModelTable table = sysLcModelTableMapper.selectById(modelId);
+        if (table == null) {
+            throw new ServiceException("模型不存在，ID: " + modelId);
+        }
+        String tableName = table.getTableName();
 
         String dataScopeSql = buildDataScopeSql(modelId);
         if (StringUtils.isNotEmpty(dataScopeSql)) {
@@ -182,10 +186,12 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
         List<String> columnNames = validColumns.stream().map(SysLcModelColumn::getColumnName)
                 .collect(Collectors.toList());
-        // 确保包含所有系统保留字段
-        for (String field : LowCodeConstants.SYSTEM_FIELDS) {
-            if (!columnNames.contains(field)) {
-                columnNames.add(field);
+        // 如果是业务模块，确保包含所有系统保留字段
+        if (!"system".equals(table.getTableCategory())) {
+            for (String field : LowCodeConstants.SYSTEM_FIELDS) {
+                if (!columnNames.contains(field)) {
+                    columnNames.add(field);
+                }
             }
         }
 
@@ -203,14 +209,21 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     @Override
     public Map<String, Object> selectById(Long modelId, Long id) {
         checkDataScope(modelId, id);
-        String tableName = getTableName(modelId);
+        SysLcModelTable table = sysLcModelTableMapper.selectById(modelId);
+        if (table == null) {
+            throw new ServiceException("模型不存在，ID: " + modelId);
+        }
+        String tableName = table.getTableName();
+
         List<SysLcModelColumn> validColumns = getColumnsByPageType(modelId, "detail");
         List<String> columnNames = validColumns.stream().map(SysLcModelColumn::getColumnName)
                 .collect(Collectors.toList());
-        // 确保包含所有系统保留字段
-        for (String field : LowCodeConstants.SYSTEM_FIELDS) {
-            if (!columnNames.contains(field)) {
-                columnNames.add(field);
+        // 如果是业务模块，确保包含所有系统保留字段
+        if (!"system".equals(table.getTableCategory())) {
+            for (String field : LowCodeConstants.SYSTEM_FIELDS) {
+                if (!columnNames.contains(field)) {
+                    columnNames.add(field);
+                }
             }
         }
         Map<String, Object> result = sysLcDataMapper.selectById(tableName, id, columnNames);
@@ -356,7 +369,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         }
 
         // 如果本次修改包含业务字段（不仅是 audit_status 和 update_time），则校验原始状态
-        boolean isStatusOnly = safeData.size() == 2 && safeData.containsKey("audit_status") && safeData.containsKey("update_time");
+        boolean isStatusOnly = safeData.size() == 2 && safeData.containsKey("audit_status")
+                && safeData.containsKey("update_time");
         if (!isStatusOnly) {
             Object status = oldData.get("audit_status");
             if ("1".equals(status) || "2".equals(status)) {
@@ -489,6 +503,22 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                     throw new ServiceException("字段 [" + label + "] 格式不正确");
                 }
             }
+
+            // 6. 数量限制校验 (针对附件、图片、相关字段)
+            if (col.getSelectLimit() != null && col.getSelectLimit() > 0) {
+                String compType = col.getComponentType();
+                if (LowCodeConstants.UPLOAD_COMPONENTS.contains(compType) || "input-relate".equals(compType)) {
+                    if (val != null) {
+                        String strVal = val.toString();
+                        if (StringUtils.isNotEmpty(strVal)) {
+                            String[] items = strVal.split(",");
+                            if (items.length > col.getSelectLimit()) {
+                                throw new ServiceException("字段 [" + label + "] 的数量不能超过 " + col.getSelectLimit());
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -604,6 +634,12 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         if (count == null || count == 0) {
             throw new ServiceException("操作失败，数据不在权限范围内", 403);
         }
+    }
+
+    @Override
+    public Long getModelIdByTableName(String tableName) {
+        SysLcModelTable table = sysLcModelTableMapper.selectByTableName(tableName);
+        return table != null ? table.getId() : null;
     }
 
     /**

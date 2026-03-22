@@ -27,11 +27,30 @@ router.beforeEach((to, from, next) => {
     to.meta.title && useSettingsStore().setTitle(to.meta.title)
     /* has token*/
     if (to.path === '/login') {
-      next({ path: '/' })
+      const target = usePermissionStore().terminalType === 'portal' ? '/' : '/index'
+      next({ path: target })
       NProgress.done()
     } else if (isWhiteList(to.path)) {
       next()
     } else {
+      const permissionStore = usePermissionStore()
+      const isPortalPath = to.path.startsWith('/portal')
+
+      // 核心修复：当从门户模式跳转到后台工作端（或反之）时，必须重新生成对应的路由菜单
+      if (permissionStore.terminalType === 'portal' && !isPortalPath) {
+        const lastWorkType = localStorage.getItem('last-work-type') || 'admin'
+        permissionStore.generateRoutes(lastWorkType).then(() => {
+          next({ ...to, replace: true })
+        })
+        return
+      }
+      if (permissionStore.terminalType !== 'portal' && isPortalPath) {
+        permissionStore.generateRoutes('portal').then(() => {
+          next({ ...to, replace: true })
+        })
+        return
+      }
+
       if (useUserStore().roles.length === 0) {
         // 判断当前用户是否已拉取完user_info信息
         useUserStore().getInfo().then(() => {
@@ -93,7 +112,31 @@ router.beforeEach((to, from, next) => {
     }
   } else {
     // 没有token
-    if (isWhiteList(to.path)) {
+    const isPortalPath = to.path.startsWith('/portal');
+    if (usePermissionStore().terminalType === 'portal' || isPortalPath) {
+      if (isPortalPath && usePermissionStore().terminalType !== 'portal') {
+        usePermissionStore().setTerminalType('portal');
+      }
+      if (usePermissionStore().routes.length === 0) {
+        usePermissionStore().generateRoutes('portal').then(accessRoutes => {
+          accessRoutes.forEach(route => {
+            if (!isHttp(route.path)) {
+              router.addRoute(route)
+            }
+          })
+          next({ ...to, replace: true })
+        }).catch(() => {
+          if (isWhiteList(to.path)) {
+            next()
+          } else {
+            next(`/login?redirect=${to.fullPath}`)
+            NProgress.done()
+          }
+        })
+      } else {
+        next()
+      }
+    } else if (isWhiteList(to.path)) {
       // 在免登录白名单，直接进入
       next()
     } else {

@@ -16,9 +16,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="createTime"    column="create_time"    />
         <result property="updateTime"    column="update_time"    />
         <result property="columnCategory"    column="column_category"    />
-        <result property="validations"    column="validations"    />
-        <result property="validationErrors"    column="validation_errors"    />
-        <result property="validateOnChange"    column="validate_on_change"    />
         <result property="minLength"    column="min_length"    />
         <result property="maxLength"    column="max_length"    />
         <result property="minimum"    column="min_value"    />
@@ -32,9 +29,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="isExport"    column="is_export"    />
         <result property="isImport"    column="is_import"    />
         <result property="delFlag"    column="del_flag"    />
-        <result property="sourceUrl"    column="source_url"    />
-        <result property="labelField"    column="label_field"    />
-        <result property="valueField"    column="value_field"    />
         <result property="dateFormat"    column="date_format"    />
         <result property="isUnique"      column="is_unique"     />
         <result property="relate"        column="relate"        />
@@ -43,7 +37,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectSysLcModelColumnVo">
-        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, validations, validation_errors, validate_on_change, min_length, max_length, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, del_flag, source_url, label_field, value_field, date_format, is_unique, relate, relate_type, select_limit from sys_lc_model_column
+        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, del_flag, date_format, is_unique, relate, relate_type, select_limit from sys_lc_model_column
     </sql>
 
     <select id="selectById" parameterType="Long" resultMap="SysLcModelColumnResult">
@@ -89,9 +83,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="createTime != null">create_time,</if>
             <if test="updateTime != null">update_time,</if>
             <if test="columnCategory != null">column_category,</if>
-            <if test="validations != null">validations,</if>
-            <if test="validationErrors != null">validation_errors,</if>
-            <if test="validateOnChange != null">validate_on_change,</if>
             <if test="minLength != null">min_length,</if>
             <if test="maxLength != null">max_length,</if>
             <if test="minimum != null">min_value,</if>
@@ -104,9 +95,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="isDetail != null">is_detail,</if>
             <if test="isExport != null">is_export,</if>
             <if test="isImport != null">is_import,</if>
-            <if test="sourceUrl != null">source_url,</if>
-            <if test="labelField != null">label_field,</if>
-            <if test="valueField != null">value_field,</if>
             <if test="dateFormat != null">date_format,</if>
             <if test="isUnique != null">is_unique,</if>
             <if test="relate != null">relate,</if>
@@ -124,9 +112,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="createTime != null">#{createTime},</if>
             <if test="updateTime != null">#{updateTime},</if>
             <if test="columnCategory != null">#{columnCategory},</if>
-            <if test="validations != null">#{validations},</if>
-            <if test="validationErrors != null">#{validationErrors},</if>
-            <if test="validateOnChange != null">#{validateOnChange},</if>
             <if test="minLength != null">#{minLength},</if>
             <if test="maxLength != null">#{maxLength},</if>
             <if test="minimum != null">#{minimum},</if>
@@ -139,9 +124,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="isDetail != null">#{isDetail},</if>
             <if test="isExport != null">#{isExport},</if>
             <if test="isImport != null">#{isImport},</if>
-            <if test="sourceUrl != null">#{sourceUrl},</if>
-            <if test="labelField != null">#{labelField},</if>
-            <if test="valueField != null">#{valueField},</if>
             <if test="dateFormat != null">#{dateFormat},</if>
             <if test="isUnique != null">#{isUnique},</if>
             <if test="relate != null">#{relate},</if>
@@ -160,9 +142,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="isList != null">is_list = #{isList},</if>
             <if test="updateTime != null">update_time = #{updateTime},</if>
             <if test="columnCategory != null">column_category = #{columnCategory},</if>
-            <if test="validations != null">validations = #{validations},</if>
-            <if test="validationErrors != null">validation_errors = #{validationErrors},</if>
-            <if test="validateOnChange != null">validate_on_change = #{validateOnChange},</if>
             <if test="minLength != null">min_length = #{minLength},</if>
             <if test="maxLength != null">max_length = #{maxLength},</if>
             <if test="minimum != null">min_value = #{minimum},</if>
@@ -175,9 +154,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="isDetail != null">is_detail = #{isDetail},</if>
             <if test="isExport != null">is_export = #{isExport},</if>
             <if test="isImport != null">is_import = #{isImport},</if>
-            <if test="sourceUrl != null">source_url = #{sourceUrl},</if>
-            <if test="labelField != null">label_field = #{labelField},</if>
-            <if test="valueField != null">value_field = #{valueField},</if>
             <if test="dateFormat != null">date_format = #{dateFormat},</if>
             <if test="isUnique != null">is_unique = #{isUnique},</if>
             <if test="relate != null">relate = #{relate},</if>
