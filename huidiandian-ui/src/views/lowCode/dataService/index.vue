@@ -82,6 +82,7 @@
             <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="180">
                 <template #default="scope">
                     <el-button link type="primary" icon="VideoPlay" @click="handleTest(scope.row)">测试</el-button>
+                    <el-button link type="primary" icon="Tickets" @click="handleLog(scope.row)">日志</el-button>
                     <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
                         v-hasPermi="['lowcode:dataService:edit']">修改</el-button>
                     <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)"
@@ -313,11 +314,40 @@
             </template>
         </el-dialog>
 
+        <!-- 调用日志对话框 -->
+        <el-dialog title="调用日志" v-model="logOpen" width="1000px" append-to-body>
+            <el-table v-loading="logLoading" :data="logList">
+                <el-table-column label="调用时间" align="center" prop="createTime" width="160">
+                    <template #default="scope">
+                        <span>{{ parseTime(scope.row.createTime) }}</span>
+                    </template>
+                </el-table-column>
+                <el-table-column label="调用IP" align="center" prop="ipaddr" width="140" :show-overflow-tooltip="true" />
+                <el-table-column label="状态" align="center" prop="status" width="80">
+                    <template #default="scope">
+                        <el-tag :type="scope.row.status === '0' ? 'success' : 'danger'">
+                            {{ scope.row.status === '0' ? '成功' : '失败' }}
+                        </el-tag>
+                    </template>
+                </el-table-column>
+                <el-table-column label="耗时(ms)" align="center" prop="costTime" width="100" />
+                <el-table-column label="请求参数" align="center" prop="requestParams" :show-overflow-tooltip="true" />
+                <el-table-column label="错误信息" align="center" prop="errorMessage" :show-overflow-tooltip="true" />
+            </el-table>
+            <pagination v-show="logTotal > 0" :total="logTotal" v-model:page="logQueryParams.pageNum"
+                v-model:limit="logQueryParams.pageSize" @pagination="getLogList" />
+            <template #footer>
+                <div class="dialog-footer">
+                    <el-button @click="logOpen = false">关 闭</el-button>
+                </div>
+            </template>
+        </el-dialog>
+
     </div>
 </template>
 
 <script setup name="DataService">
-import { listDataService, getDataService, delDataService, addDataService, updateDataService, executeDataService } from "@/api/lowCode/dataService";
+import { listDataService, getDataService, delDataService, addDataService, updateDataService, executeDataService, listDataServiceLog } from "@/api/lowCode/dataService";
 import { listModelTable, listModelColumn } from "@/api/lowCode/model";
 import { parseTime } from '@/utils/huidiandian';
 import { getCurrentInstance, ref, reactive, toRefs } from 'vue';
@@ -352,13 +382,6 @@ const modelQueryParams = reactive({
     tableComment: undefined
 });
 
-const modelQueryParams = reactive({
-    pageNum: 1,
-    pageSize: 10,
-    tableName: undefined,
-    tableComment: undefined
-});
-
 const testOpen = ref(false);
 const testLoading = ref(false);
 const testForm = reactive({
@@ -367,6 +390,16 @@ const testForm = reactive({
     method: 'GET',
     paramsStr: '{\n  "page": 1,\n  "perPage": 10\n}',
     response: ''
+});
+
+const logOpen = ref(false);
+const logLoading = ref(false);
+const logList = ref([]);
+const logTotal = ref(0);
+const logQueryParams = reactive({
+    pageNum: 1,
+    pageSize: 10,
+    serviceCode: undefined
 });
 
 const data = reactive({
@@ -624,6 +657,23 @@ function handleExecuteTest() {
     }).catch(err => {
         testLoading.value = false;
         testForm.response = JSON.stringify(err, null, 2);
+    });
+}
+
+/** 日志按钮操作 */
+function handleLog(row) {
+    logOpen.value = true;
+    logQueryParams.serviceCode = row.code;
+    getLogList();
+}
+
+/** 查询日志记录 */
+function getLogList() {
+    logLoading.value = true;
+    listDataServiceLog(logQueryParams).then(response => {
+        logList.value = response.rows || response.data?.records || [];
+        logTotal.value = response.total || response.data?.total || 0;
+        logLoading.value = false;
     });
 }
 

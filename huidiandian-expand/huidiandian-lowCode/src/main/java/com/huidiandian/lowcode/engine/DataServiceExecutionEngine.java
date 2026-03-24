@@ -3,7 +3,13 @@ package com.huidiandian.lowcode.engine;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.domain.log.SysLcDataServiceLog;
 import com.huidiandian.lowcode.service.ISysLcDataService;
+import com.huidiandian.lowcode.service.log.ISysLcDataServiceLogService;
+import com.alibaba.fastjson2.JSON;
+import com.huidiandian.common.utils.ServletUtils;
+import com.huidiandian.common.utils.ip.IpUtils;
+import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -15,7 +21,10 @@ import org.springframework.stereotype.Component;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * 低代码数据服务执行引擎
@@ -41,6 +50,9 @@ public class DataServiceExecutionEngine {
     @Autowired
     private RedisScript<Long> limitScript;
 
+    @Autowired
+    private ISysLcDataServiceLogService sysLcDataServiceLogService;
+
     /**
      * 对外公开的执行入口
      *
@@ -50,36 +62,79 @@ public class DataServiceExecutionEngine {
      */
     public Object execute(SysLcDataService serviceConfig, Map<String, Object> params) {
         String code = serviceConfig.getCode();
+        long startTime = System.currentTimeMillis();
+        String status = "0";
+        String errorMsg = null;
+        Object result = null;
 
-        // 1. 流量控制阶段 (Rate Limiting)
-        if ("1".equals(serviceConfig.getIsLimit())) {
-            doRateLimitCheck(serviceConfig);
-        }
-
-        // 2. 缓存穿透阶段 (Cache check)
-        String cacheKey = null;
-        if ("1".equals(serviceConfig.getIsCache())) {
-            cacheKey = buildCacheKey(code, params);
-            Object cachedData = redisTemplate.opsForValue().get(cacheKey);
-            if (cachedData != null) {
-                log.debug("数据服务 [{}] 命中缓存, key: {}", code, cacheKey);
-                return cachedData;
+        try {
+            // 1. 流量控制阶段 (Rate Limiting)
+            if ("1".equals(serviceConfig.getIsLimit())) {
+                doRateLimitCheck(serviceConfig);
             }
+
+            // 2. 缓存穿透阶段 (Cache check)
+            String cacheKey = null;
+            if ("1".equals(serviceConfig.getIsCache())) {
+                cacheKey = buildCacheKey(code, params);
+                Object cachedData = redisTemplate.opsForValue().get(cacheKey);
+                if (cachedData != null) {
+                    log.debug("数据服务 [{}] 命中缓存, key: {}", code, cacheKey);
+                    result = cachedData;
+                    return result;
+                }
+            }
+
+            // 3. 底层执行阶段 (Database IO)
+            result = doExecuteInternal(serviceConfig, params);
+
+            // 4. 写回缓存阶段
+            if ("1".equals(serviceConfig.getIsCache()) && result != null && cacheKey != null) {
+                int cacheTime = (serviceConfig.getCacheTime() != null && serviceConfig.getCacheTime() > 0)
+                        ? serviceConfig.getCacheTime()
+                        : 60;
+                redisTemplate.opsForValue().set(cacheKey, result, cacheTime, TimeUnit.SECONDS);
+                log.debug("数据服务 [{}] 结果已缓存, 生命周期为 {} 秒", code, cacheTime);
+            }
+            return result;
+        } catch (Exception e) {
+            status = "1";
+            errorMsg = e.getMessage();
+            throw e;
+        } finally {
+            saveLog(serviceConfig, params, status, errorMsg, System.currentTimeMillis() - startTime);
         }
+    }
 
-        // 3. 底层执行阶段 (Database IO)
-        Object result = doExecuteInternal(serviceConfig, params);
+    /**
+     * 保存调用日志
+     */
+    private void saveLog(SysLcDataService config, Map<String, Object> params, String status, String errorMsg,
+            long costTime) {
+        try {
+            SysLcDataServiceLog serviceLog = new SysLcDataServiceLog();
+            serviceLog.setServiceId(config.getId());
+            serviceLog.setServiceCode(config.getCode());
+            serviceLog.setServiceName(config.getName());
+            serviceLog.setRequestParams(JSON.toJSONString(params));
+            serviceLog.setStatus(status);
+            serviceLog.setErrorMessage(errorMsg);
+            serviceLog.setCostTime(costTime);
 
-        // 4. 写回缓存阶段
-        if ("1".equals(serviceConfig.getIsCache()) && result != null && cacheKey != null) {
-            int cacheTime = (serviceConfig.getCacheTime() != null && serviceConfig.getCacheTime() > 0)
-                    ? serviceConfig.getCacheTime()
-                    : 60;
-            redisTemplate.opsForValue().set(cacheKey, result, cacheTime, TimeUnit.SECONDS);
-            log.debug("数据服务 [{}] 结果已缓存, 生命周期为 {} 秒", code, cacheTime);
+            // 获取调用者IP
+            try {
+                HttpServletRequest request = ServletUtils.getRequest();
+                if (request != null) {
+                    serviceLog.setIpaddr(IpUtils.getIpAddr(request));
+                }
+            } catch (Exception e) {
+                // 忽略非Web环境下的报错
+            }
+
+            sysLcDataServiceLogService.insertSysLcDataServiceLog(serviceLog);
+        } catch (Exception e) {
+            log.error("数据服务调用日志保存失败", e);
         }
-
-        return result;
     }
 
     /**
@@ -142,29 +197,55 @@ public class DataServiceExecutionEngine {
                 throw new ServiceException("自定义数据服务[" + code + "]未配置SQL！");
             }
 
-            String trimmedSql = sql.trim().toLowerCase();
-            boolean isQuery = trimmedSql.startsWith("select") || trimmedSql.startsWith("show")
-                    || trimmedSql.startsWith("desc");
-
-            // 支持分页参数（仅限查询类SQL）
-            if (isQuery && params != null && params.containsKey("page") && params.containsKey("perPage")) {
-                int page = Integer.parseInt(params.get("page").toString());
-                int pageSize = Integer.parseInt(params.get("perPage").toString());
-                int offset = (page - 1) * pageSize;
-                params.put("limit", pageSize);
-                params.put("offset", offset);
-                if (!sql.toLowerCase().contains("limit ")) {
-                    sql = sql + " LIMIT :limit OFFSET :offset";
-                }
-            }
+            // 修正查询判断逻辑：支持括号开头（如 UNION 场景）、SELECT、SHOW、DESC、DESCRIBE、EXPLAIN 等
+            String lowSql = sql.trim().toLowerCase();
+            boolean isQuery = lowSql.startsWith("select")
+                    || lowSql.startsWith("show")
+                    || lowSql.startsWith("desc")
+                    || lowSql.startsWith("describe")
+                    || lowSql.startsWith("explain")
+                    || lowSql.startsWith("(");
 
             if (isQuery) {
+                // 如果命中分页参数，自动追加 LIMIT
+                if (params != null && params.containsKey("page") && params.containsKey("perPage")) {
+                    int page = Integer.parseInt(params.get("page").toString());
+                    int pageSize = Integer.parseInt(params.get("perPage").toString());
+                    int offset = (page - 1) * pageSize;
+                    params.put("_limit", pageSize);
+                    params.put("_offset", offset);
+                    if (!lowSql.contains("limit ")) {
+                        sql = sql + " LIMIT :_limit OFFSET :_offset";
+                    }
+                }
+
+                // 补全参数：防止 SQL 中定义的 :param 在 params Map 中不存在而报错
+                fillMissingParams(sql, params);
+
                 return namedParameterJdbcTemplate.queryForList(sql, params);
             } else {
+                fillMissingParams(sql, params);
                 return namedParameterJdbcTemplate.update(sql, params);
             }
         } else {
             throw new ServiceException("未知的数据服务类型！");
+        }
+    }
+
+    /**
+     * 自动补全 SQL 中使用但 Map 中缺失的参数（设为 null）
+     */
+    private void fillMissingParams(String sql, Map<String, Object> params) {
+        if (params == null)
+            return;
+        // 匹配冒号开头的合法变量名，排除 ::(PostgreSQL适配)
+        Pattern pattern = Pattern.compile("(?<!:):([a-zA-Z_][a-zA-Z0-9_]*)");
+        Matcher matcher = pattern.matcher(sql);
+        while (matcher.find()) {
+            String paramName = matcher.group(1);
+            if (!params.containsKey(paramName)) {
+                params.put(paramName, null);
+            }
         }
     }
 }

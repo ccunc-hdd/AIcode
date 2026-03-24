@@ -55,6 +55,23 @@ import MapSelect from '@/components/lowCode/MapSelect'
 import MonacoEditor from '@/components/lowCode/MonacoEditor.vue'
 // 关联字段组件
 import RelatedField from '@/components/RelatedField/index.vue'
+// 面包屑组件
+import Breadcrumb from '@/components/Breadcrumb'
+// 导航折叠
+import Hamburger from '@/components/Hamburger'
+// 顶部导航
+import TopNav from '@/components/TopNav'
+// 全屏
+import Screenfull from '@/components/Screenfull'
+// 大小选择
+import SizeSelect from '@/components/SizeSelect'
+
+// 搜索组件
+import HeaderSearch from '@/components/HeaderSearch'
+// 主题选择
+import ThemePicker from '@/components/ThemePicker'
+// 字典数据
+import DictData from '@/components/DictData'
 
 const app = createApp(App)
 
@@ -84,6 +101,17 @@ app.component('MapSelect', MapSelect)
 app.component('DynamicRenderer', DynamicRenderer)
 app.component('MonacoEditor', MonacoEditor)
 app.component('RelatedField', RelatedField)
+app.component('HeaderSearch', HeaderSearch)
+app.component('ThemePicker', ThemePicker)
+app.component('Breadcrumb', Breadcrumb)
+app.component('Hamburger', Hamburger)
+app.component('TopNav', TopNav)
+app.component('Screenfull', Screenfull)
+app.component('SizeSelect', SizeSelect)
+app.component('svg-icon', SvgIcon)
+app.component('SvgIcon', SvgIcon) // 同时支持大写形式
+
+app.use(DictData) // 字典数据通常是一个插件形式导入
 
 app.use(router)
 app.use(store)
@@ -113,3 +141,26 @@ window.__HC_VUE_ROUTER__ = VueRouter
 window.__HC_ROUTER__ = router
 import * as echarts from 'echarts'
 window.__HC_ECHART__ = echarts
+
+// 挂载常用组件到全局，解决动态页面编译后 components 引用报错问题
+window.Pagination = Pagination;
+window.DictTag = DictTag;
+window.FileUpload = FileUpload;
+window.ImageUpload = ImageUpload;
+window.ImagePreview = ImagePreview;
+window.RightToolbar = RightToolbar;
+window.Editor = Editor;
+window.AiRecommendDialog = AiRecommendDialog;
+window.CitySelect = CitySelect;
+window.MapSelect = MapSelect;
+window.MonacoEditor = MonacoEditor;
+window.RelatedField = RelatedField;
+window.HeaderSearch = HeaderSearch;
+window.ThemePicker = ThemePicker;
+window.DictData = DictData;
+window.Breadcrumb = Breadcrumb;
+window.Hamburger = Hamburger;
+window.TopNav = TopNav;
+window.Screenfull = Screenfull;
+window.SizeSelect = SizeSelect;
+window.SvgIcon = SvgIcon;

@@ -4,13 +4,12 @@ import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.enums.BusinessType;
-import com.huidiandian.common.utils.poi.ExcelUtil;
 import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.lowcode.service.ISysLcDataService;
-import org.springframework.security.access.prepost.PreAuthorize;
 import com.huidiandian.common.annotation.Anonymous;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.huidiandian.common.exception.ServiceException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -40,11 +39,16 @@ public class SysLcDataController {
      * 支持 AMIS 规范的分页入参 page / perPage
      */
     @Anonymous
-    @GetMapping("/{modelId}/list")
-    public AjaxResult list(@PathVariable("modelId") Long modelId,
+    @GetMapping("/{tableName}/list")
+    public AjaxResult list(@PathVariable("tableName") String tableName,
             @RequestParam(value = "page", defaultValue = "1") Integer pageNum,
             @RequestParam(value = "perPage", defaultValue = "10") Integer pageSize,
             @RequestParam Map<String, Object> queryParams) {
+
+        Long modelId = sysLcDataService.getModelIdByTableName(tableName);
+        if (modelId == null) {
+            throw new ServiceException("模型不存在，表名: " + tableName);
+        }
 
         sysLcModelRoleService.checkModelPermission(modelId, "view");
 
@@ -67,8 +71,12 @@ public class SysLcDataController {
      * 获取详细信息
      */
     @Anonymous
-    @GetMapping(value = "/{modelId}/{id}")
-    public AjaxResult getInfo(@PathVariable("modelId") Long modelId, @PathVariable("id") Long id) {
+    @GetMapping(value = "/{tableName}/{id}")
+    public AjaxResult getInfo(@PathVariable("tableName") String tableName, @PathVariable("id") Long id) {
+        Long modelId = sysLcDataService.getModelIdByTableName(tableName);
+        if (modelId == null) {
+            throw new ServiceException("模型不存在，表名: " + tableName);
+        }
         sysLcModelRoleService.checkModelPermission(modelId, "view");
         return AjaxResult.success(sysLcDataService.selectById(modelId, id));
     }
@@ -77,8 +85,12 @@ public class SysLcDataController {
      * 新增动态数据
      */
     @Log(title = "动态数据录入", businessType = BusinessType.INSERT)
-    @PostMapping("/{modelId}")
-    public AjaxResult add(@PathVariable("modelId") Long modelId, @RequestBody Map<String, Object> data) {
+    @PostMapping("/{tableName}")
+    public AjaxResult add(@PathVariable("tableName") String tableName, @RequestBody Map<String, Object> data) {
+        Long modelId = sysLcDataService.getModelIdByTableName(tableName);
+        if (modelId == null) {
+            throw new ServiceException("模型不存在，表名: " + tableName);
+        }
         sysLcModelRoleService.checkModelPermission(modelId, "add");
         return AjaxResult.success(sysLcDataService.insertData(modelId, data));
     }
@@ -87,9 +99,13 @@ public class SysLcDataController {
      * 修改动态数据
      */
     @Log(title = "动态数据修改", businessType = BusinessType.UPDATE)
-    @PutMapping("/{modelId}/{id}")
-    public AjaxResult edit(@PathVariable("modelId") Long modelId, @PathVariable("id") Long id,
+    @PutMapping("/{tableName}/{id}")
+    public AjaxResult edit(@PathVariable("tableName") String tableName, @PathVariable("id") Long id,
             @RequestBody Map<String, Object> data) {
+        Long modelId = sysLcDataService.getModelIdByTableName(tableName);
+        if (modelId == null) {
+            throw new ServiceException("模型不存在，表名: " + tableName);
+        }
         sysLcModelRoleService.checkModelPermission(modelId, "edit");
         return AjaxResult.success(sysLcDataService.updateData(modelId, id, data));
     }
@@ -98,8 +114,12 @@ public class SysLcDataController {
      * 删除动态数据 (逻辑删除)
      */
     @Log(title = "动态数据删除", businessType = BusinessType.DELETE)
-    @DeleteMapping("/{modelId}/{ids}")
-    public AjaxResult remove(@PathVariable("modelId") Long modelId, @PathVariable List<Long> ids) {
+    @DeleteMapping("/{tableName}/{ids}")
+    public AjaxResult remove(@PathVariable("tableName") String tableName, @PathVariable List<Long> ids) {
+        Long modelId = sysLcDataService.getModelIdByTableName(tableName);
+        if (modelId == null) {
+            throw new ServiceException("模型不存在，表名: " + tableName);
+        }
         sysLcModelRoleService.checkModelPermission(modelId, "delete");
         return AjaxResult.success(sysLcDataService.deleteDataByIds(modelId, ids));
     }

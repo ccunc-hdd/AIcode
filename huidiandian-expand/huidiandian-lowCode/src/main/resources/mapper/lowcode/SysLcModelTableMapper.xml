@@ -117,7 +117,6 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             `create_time` DATETIME COMMENT '创建时间',
             `update_time` DATETIME COMMENT '修改时间',
             `audit_status` VARCHAR(32) DEFAULT '0' COMMENT '数据审核状态',
-            `flow_key` VARCHAR(128) COMMENT '工作流key',
             `del_flag` CHAR(1) DEFAULT '0' COMMENT '逻辑删除标识'
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT=#{tableComment}
     </update>

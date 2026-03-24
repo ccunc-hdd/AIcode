@@ -1,44 +1,44 @@
 import request from '@/utils/request'
 
 // 查询动态数据列表 (分页)
-export function listModelData(modelId, query) {
+export function listModelData(tableName, query) {
     return request({
-        url: '/lowCode/data/' + modelId + '/list',
+        url: '/lowCode/data/' + tableName + '/list',
         method: 'get',
         params: query
     })
 }
 
 // 获取动态数据详细
-export function getModelData(modelId, id) {
+export function getModelData(tableName, id) {
     return request({
-        url: '/lowCode/data/' + modelId + '/' + id,
+        url: '/lowCode/data/' + tableName + '/' + id,
         method: 'get'
     })
 }
 
 // 新增动态数据
-export function addModelData(modelId, data) {
+export function addModelData(tableName, data) {
     return request({
-        url: '/lowCode/data/' + modelId,
+        url: '/lowCode/data/' + tableName,
         method: 'post',
         data: data
     })
 }
 
 // 修改动态数据
-export function updateModelData(modelId, id, data) {
+export function updateModelData(tableName, id, data) {
     return request({
-        url: '/lowCode/data/' + modelId + '/' + id,
+        url: '/lowCode/data/' + tableName + '/' + id,
         method: 'put',
         data: data
     })
 }
 
 // 删除动态数据
-export function delModelData(modelId, ids) {
+export function delModelData(tableName, ids) {
     return request({
-        url: '/lowCode/data/' + modelId + '/' + ids,
+        url: '/lowCode/data/' + tableName + '/' + ids,
         method: 'delete'
     })
 }

@@ -13,6 +13,7 @@ import com.huidiandian.system.service.ISysCategoryTreeService;
 import com.huidiandian.system.service.ISysConfigService;
 import com.huidiandian.system.service.ISysRoleService;
 import com.huidiandian.common.core.domain.entity.SysRole;
+import com.huidiandian.common.core.domain.entity.SysDictData;
 import com.huidiandian.common.core.domain.entity.SysMenu;
 import com.huidiandian.system.mapper.SysMenuMapper;
 import com.huidiandian.system.service.ISysMenuService;
@@ -20,6 +21,7 @@ import com.huidiandian.ai.domain.AuxiliaryRule;
 import com.huidiandian.ai.service.IAuxiliaryRuleService;
 import com.huidiandian.lowcode.service.ISysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcSubsystemService;
+import com.huidiandian.common.utils.DictUtils;
 import org.dromara.warm.flow.core.service.InsService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
@@ -645,12 +647,26 @@ public class PromptVarsUtil {
     private String buildAllModulesColumnsWithName() {
         StringBuilder sb = new StringBuilder();
         SysLcModelTable query = new SysLcModelTable();
+        List<SysDictData> dictCache = DictUtils.getDictCache("lc_component_to_mysql_type");
         List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
         for (SysLcModelTable table : tables) {
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
             String cols = columns.stream()
                     .filter(c -> "business".equals(c.getColumnCategory()))
-                    .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
+                    .map(c -> {
+                        String remark = "";
+                        if (dictCache != null) {
+                            SysDictData dict = dictCache.stream()
+                                    .filter(d -> d.getDictLabel().equals(c.getComponentType()))
+                                    .findFirst()
+                                    .orElse(null);
+                            if (dict != null) {
+                                remark = dict.getRemark();
+                            }
+                        }
+                        return c.getColumnComment() + "[" + c.getColumnName() 
+                                + (remark != null && !remark.isEmpty() ? "," + remark : "") + "]";
+                    })
                     .collect(Collectors.joining("、"));
             if (!cols.isEmpty()) {
                 sb.append(table.getModuleName()).append("：").append(cols).append("；");
@@ -680,13 +696,30 @@ public class PromptVarsUtil {
     /** 构建指定节点下所有模块的字段文本 */
     private String buildNodeModulesColumns(Long nodeId, boolean withColumnName) {
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
+        List<SysDictData> dictCache = DictUtils.getDictCache("lc_component_to_mysql_type");
         StringBuilder sb = new StringBuilder();
         for (SysLcModelTable table : tables) {
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
             String cols = columns.stream()
                     .filter(c -> "business".equals(c.getColumnCategory()))
-                    .map(c -> withColumnName ? c.getColumnComment() + "[" + c.getColumnName() + "]"
-                            : c.getColumnComment())
+                    .map(c -> {
+                        if (withColumnName) {
+                            String remark = "";
+                            if (dictCache != null) {
+                                SysDictData dict = dictCache.stream()
+                                        .filter(d -> d.getDictLabel().equals(c.getComponentType()))
+                                        .findFirst()
+                                        .orElse(null);
+                                if (dict != null) {
+                                    remark = dict.getRemark();
+                                }
+                            }
+                            return c.getColumnComment() + "[" + c.getColumnName() 
+                                    + (remark != null && !remark.isEmpty() ? "," + remark : "") + "]";
+                        } else {
+                            return c.getColumnComment();
+                        }
+                    })
                     .collect(Collectors.joining("、"));
             if (!cols.isEmpty()) {
                 sb.append(table.getModuleName()).append("的字段：").append(cols).append("；");

@@ -126,7 +126,7 @@ function handleForm(id) {
 }
 
 onActivated(() => {
-  instanceId.value = route.params.instanceId;
+  instanceId.value = route.params.id;
   formPath.value = route.query.formPath;
   infoVo.value = route.query.infoVo; // 接收传递过来的infoVo
   fetchTaskList();

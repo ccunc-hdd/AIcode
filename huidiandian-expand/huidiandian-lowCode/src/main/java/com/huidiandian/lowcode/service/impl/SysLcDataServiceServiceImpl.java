@@ -59,12 +59,6 @@ public class SysLcDataServiceServiceImpl implements ISysLcDataServiceService {
         return sysLcDataServiceMapper.selectSysLcDataServiceList(sysLcDataService);
     }
 
-    /**
-     * 新增数据服务
-     *
-     * @param sysLcDataService 数据服务
-     * @return 结果
-     */
     @Override
     public int insertSysLcDataService(SysLcDataService sysLcDataService) {
         if ("2".equals(sysLcDataService.getType()) && StringUtils.isNotEmpty(sysLcDataService.getCustomSql())) {
@@ -72,6 +66,26 @@ public class SysLcDataServiceServiceImpl implements ISysLcDataServiceService {
         }
         sysLcDataService.setCreateTime(DateUtils.getNowDate());
         return sysLcDataServiceMapper.insertSysLcDataService(sysLcDataService);
+    }
+
+    /**
+     * 批量新增数据服务
+     *
+     * @param sysLcDataServiceList 数据服务列表
+     * @return 结果
+     */
+    @Override
+    public int batchInsertSysLcDataService(List<SysLcDataService> sysLcDataServiceList) {
+        if (sysLcDataServiceList == null || sysLcDataServiceList.isEmpty()) {
+            return 0;
+        }
+        for (SysLcDataService service : sysLcDataServiceList) {
+            if ("2".equals(service.getType()) && StringUtils.isNotEmpty(service.getCustomSql())) {
+                checkSqlSafe(service.getCustomSql());
+            }
+            service.setCreateTime(DateUtils.getNowDate());
+        }
+        return sysLcDataServiceMapper.batchInsertSysLcDataService(sysLcDataServiceList);
     }
 
     /**

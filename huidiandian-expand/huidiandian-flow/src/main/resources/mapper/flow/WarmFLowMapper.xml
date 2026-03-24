@@ -153,7 +153,7 @@
         FROM
             `flow_user` a
                 LEFT JOIN flow_instance b ON a.associated = b.id
-                LEFT JOIN sys_user c ON b.create_by = c.user_id
+                LEFT JOIN sys_user c ON b.create_by = c.id
                 LEFT JOIN flow_definition d on b.definition_id=d.id
         WHERE
             a.type = 4
@@ -168,15 +168,15 @@
     </select>
 
     <select id="idReverseDisplayName" parameterType="long" resultType="com.huidiandian.common.core.domain.entity.SysUser">
-        select user_id as userId,user_name as userName,nick_name as nickName
-        from sys_user where user_id in
+        select id as userId,user_name as userName,nick_name as nickName
+        from sys_user where id in
         <foreach item="id" collection="ids" open="(" separator="," close=")">
             #{id}
         </foreach>
     </select>
 
     <resultMap type="SysUser" id="SysUserResult">
-        <id     property="userId"       column="user_id"      />
+        <id     property="id"       column="id"      />
         <result property="deptId"       column="dept_id"      />
         <result property="userName"     column="user_name"    />
         <result property="nickName"     column="nick_name"    />
@@ -199,7 +199,7 @@
     </resultMap>
 
     <resultMap id="deptResult" type="SysDept">
-        <id     property="deptId"    column="dept_id"     />
+        <id     property="id"    column="id"     />
         <result property="parentId"  column="parent_id"   />
         <result property="deptName"  column="dept_name"   />
         <result property="ancestors" column="ancestors"   />
@@ -209,7 +209,7 @@
     </resultMap>
 
     <resultMap id="RoleResult" type="SysRole">
-        <id     property="roleId"       column="role_id"        />
+        <id     property="id"       column="id"        />
         <result property="roleName"     column="role_name"      />
         <result property="roleKey"      column="role_key"       />
         <result property="roleSort"     column="role_sort"      />
@@ -218,72 +218,72 @@
     </resultMap>
 
     <select id="selectNotUserIds" parameterType="com.huidiandian.flow.vo.WarmFlowInteractiveTypeVo" resultMap="SysUserResult">
-        select u.user_id, u.dept_id, u.nick_name, u.user_name, u.email, u.avatar, u.phonenumber, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, d.dept_name, d.leader from sys_user u
-        left join sys_dept d on u.dept_id = d.dept_id
+        select u.id, u.dept_id, u.nick_name, u.user_name, u.email, u.avatar, u.phonenumber, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, d.dept_name, d.leader from sys_user u
+        left join sys_dept d on u.dept_id = d.id
         where u.del_flag = '0'
         <if test="warmFlowInteractiveTypeVo.userIds != null and warmFlowInteractiveTypeVo.userIds.size() > 0">
-            AND u.user_id not in
+            AND u.id not in
             <foreach collection="warmFlowInteractiveTypeVo.userIds" item="userId" open="(" separator="," close=")">
                 #{userId}
             </foreach>
         </if>
         <if test="warmFlowInteractiveTypeVo.deptId != null and warmFlowInteractiveTypeVo.deptId != 0">
-            AND (u.dept_id = #{warmFlowInteractiveTypeVo.deptId} OR u.dept_id IN ( SELECT t.dept_id FROM sys_dept t WHERE find_in_set(#{warmFlowInteractiveTypeVo.deptId}, ancestors) ))
+            AND (u.dept_id = #{warmFlowInteractiveTypeVo.deptId} OR u.dept_id IN ( SELECT t.id FROM sys_dept t WHERE find_in_set(#{warmFlowInteractiveTypeVo.deptId}, ancestors) ))
         </if>
         <!-- 数据范围过滤 -->
         ${warmFlowInteractiveTypeVo.params.dataScope}
     </select>
 
     <select id="selectUserIds" parameterType="com.huidiandian.flow.vo.WarmFlowInteractiveTypeVo" resultMap="SysUserResult">
-        select u.user_id, u.dept_id, u.nick_name, u.user_name, u.email, u.avatar, u.phonenumber, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, d.dept_name, d.leader from sys_user u
-        left join sys_dept d on u.dept_id = d.dept_id
+        select u.id, u.dept_id, u.nick_name, u.user_name, u.email, u.avatar, u.phonenumber, u.sex, u.status, u.del_flag, u.login_ip, u.login_date, u.create_by, u.create_time, u.remark, d.dept_name, d.leader from sys_user u
+        left join sys_dept d on u.dept_id = d.id
         where u.del_flag = '0'
         <if test="warmFlowInteractiveTypeVo.userIds != null and warmFlowInteractiveTypeVo.userIds.size() > 0">
-            AND u.user_id in
+            AND u.id in
             <foreach collection="warmFlowInteractiveTypeVo.userIds" item="userId" open="(" separator="," close=")">
                 #{userId}
             </foreach>
         </if>
         <if test="warmFlowInteractiveTypeVo.deptId != null and warmFlowInteractiveTypeVo.deptId != 0">
-            AND (u.dept_id = #{warmFlowInteractiveTypeVo.deptId} OR u.dept_id IN ( SELECT t.dept_id FROM sys_dept t WHERE find_in_set(#{warmFlowInteractiveTypeVo.deptId}, ancestors) ))
+            AND (u.dept_id = #{warmFlowInteractiveTypeVo.deptId} OR u.dept_id IN ( SELECT t.id FROM sys_dept t WHERE find_in_set(#{warmFlowInteractiveTypeVo.deptId}, ancestors) ))
         </if>
         <!-- 数据范围过滤 -->
         ${warmFlowInteractiveTypeVo.params.dataScope}
     </select>
 
     <select id="selectRoleByIds" parameterType="Long" resultMap="RoleResult">
-        select r.role_id, r.role_name
+        select r.id, r.role_name
         from sys_role r
-        where r.role_id in
+        where r.id in
         <foreach collection="list" item="roleId" open="(" separator="," close=")">
             #{roleId}
         </foreach>
     </select>
 
     <select id="selectDeptByIds" parameterType="Long" resultMap="deptResult">
-        select d.dept_id, d.dept_name
+        select d.id, d.dept_name
         from sys_dept d
-        where d.dept_id in
+        where d.id in
         <foreach collection="list" item="deptId" open="(" separator="," close=")">
             #{deptId}
         </foreach>
     </select>
 
     <select id="selectUserByIds" parameterType="Long" resultMap="SysUserResult">
-        select u.user_id, u.nick_name
+        select u.id, u.nick_name
         from sys_user u
-        where u.user_id in
+        where u.id in
         <foreach collection="list" item="userId" open="(" separator="," close=")">
             #{userId}
         </foreach>
     </select>
 
     <select id="queryLeaderByDeptId" parameterType="Long" resultMap="SysUserResult">
-        select u.user_id, u.dept_id, u.user_name, u.nick_name,
-               r.role_id, r.role_name, r.role_key as role_status
+        select u.id, u.dept_id, u.user_name, u.nick_name,
+               r.id as role_id, r.role_name, r.role_key as role_status
         from sys_user u
-                 left join sys_user_role ur on u.user_id = ur.user_id
-                 left join sys_role r on r.role_id = ur.role_id
+                 left join sys_user_role ur on u.id = ur.user_id
+                 left join sys_role r on r.id = ur.role_id
         where u.dept_id = #{deptId} and r.role_key = 'leader'
     </select>
 </mapper>

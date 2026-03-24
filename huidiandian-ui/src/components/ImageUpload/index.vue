@@ -30,9 +30,15 @@
       <template v-if="fileType">
         格式为 <b style="color: #f56c6c">{{ fileType.join("/") }}</b>
       </template>
-      的文件
+      文件的
     </div>
 
+    <!-- 预览对话框 -->
+    <el-dialog v-model="previewOpen" :title="previewTitle" width="90%" top="2vh" class="preview-dialog" append-to-body destroy-on-close>
+      <div class="preview-container">
+        <iframe v-if="previewSrc" :src="previewSrc" frameborder="0" width="100%" height="100%"></iframe>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -100,6 +106,11 @@ const showTip = computed(
   () => props.isShowTip && (props.fileType || props.fileSize)
 )
 
+// 预览状态
+const previewOpen = ref(false);
+const previewSrc = ref("");
+const previewTitle = ref("");
+
 // 获取完整显示路径 (保留原始，用于新开窗口预览)
 function getPreviewUrl(url) {
   if (!url) return "";
@@ -127,7 +138,7 @@ watch(() => props.modelValue, val => {
         if (nameParam) {
            newItem = { name: decodeURIComponent(nameParam[1]), url: getPreviewUrl(item), fileId: item.match(/[?&]id=(\d+)/)?.[1] };
         } else if (/^\d+$/.test(item)) {
-           newItem = { name: item, url: getPreviewUrl(`/lowCode/file/preview?id=${item}`), fileId: item };
+           newItem = { name: item, url: getPreviewUrl(`/lowCode/file/preview?id=${item}&type=image`), fileId: item };
         } else {
            newItem = { name: item, url: getPreviewUrl(item) }
         }
@@ -226,7 +237,7 @@ async function handleUploadSuccess(res, file) {
   if (res.code === 200) {
     const data = res.data || res;
     const fileId = data.id || data.value || data.fileName || data.url;
-    let previewUrl = data.url || data.fileName || `/lowCode/file/preview?id=${fileId}`;
+    let previewUrl = data.url || data.fileName || `/lowCode/file/preview?id=${fileId}&type=image`;
     previewUrl = getPreviewUrl(previewUrl);
     const fileName = data.originalFilename || data.fileName || file.name;
     const item = { name: fileName, url: previewUrl, fileId: fileId };
@@ -278,7 +289,15 @@ function handleUploadError() {
 
 // 预览
 function handlePictureCardPreview(file) {
-  window.open(getPreviewUrl(file.previewUrl || file.url), '_blank');
+  let url = getPreviewUrl(file.previewUrl || file.url);
+  // 确保包含 type=image 参数
+  if (url.includes('/lowCode/file/preview') && !url.includes('type=')) {
+    url += (url.includes('?') ? '&' : '?') + 'type=image';
+  }
+  
+  previewTitle.value = file.name || "图片预览";
+  previewSrc.value = url;
+  previewOpen.value = true;
 }
 
 // 对象转成指定字符串分隔
@@ -320,4 +339,32 @@ onMounted(() => {
 :deep(.el-upload.el-upload--picture-card.is-disabled) {
   display: none !important;
 } 
+
+// 预览弹窗
+:deep(.preview-dialog) {
+  .el-dialog__body {
+    padding: 0 !important;
+    overflow: hidden;
+  }
+
+  .el-dialog__header {
+    margin: 0;
+    padding: 15px 20px;
+    border-bottom: 1px solid #f2f2f2;
+  }
+}
+
+.preview-container {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  background: #f7f7f7;
+  
+  iframe {
+    width: 100% !important;
+    height: 85vh !important;
+    display: block;
+    border: none;
+  }
+}
 </style>

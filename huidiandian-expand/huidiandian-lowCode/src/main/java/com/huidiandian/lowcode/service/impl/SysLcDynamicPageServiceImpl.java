@@ -278,7 +278,10 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     private String escapeJson(String src) {
         if (src == null)
             return "";
-        return src.replace("\"", "\\\"").replace("\n", "\\n").replace("\r", "\\r");
+        return src.replace("\\", "\\\\")
+                  .replace("\"", "\\\"")
+                  .replace("\n", "\\n")
+                  .replace("\r", "\\r");
     }
 
     /**

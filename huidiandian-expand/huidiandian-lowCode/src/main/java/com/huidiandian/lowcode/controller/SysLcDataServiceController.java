@@ -67,6 +67,26 @@ public class SysLcDataServiceController extends BaseController {
     }
 
     /**
+     * 批量新增数据服务
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:add')")
+    @Log(title = "数据服务", businessType = BusinessType.INSERT)
+    @PostMapping("/batch")
+    public AjaxResult batchAdd(@RequestBody List<SysLcDataService> sysLcDataServiceList) {
+        if (sysLcDataServiceList == null || sysLcDataServiceList.isEmpty()) {
+            return AjaxResult.success();
+        }
+        String username = getUsername();
+        for (SysLcDataService service : sysLcDataServiceList) {
+            if (UserConstants.NOT_UNIQUE == sysLcDataServiceService.checkCodeUnique(service)) {
+                return AjaxResult.error("批量新增失败，服务编码'" + service.getCode() + "'已存在");
+            }
+            service.setCreateBy(username);
+        }
+        return toAjax(sysLcDataServiceService.batchInsertSysLcDataService(sysLcDataServiceList));
+    }
+
+    /**
      * 修改数据服务
      */
     @PreAuthorize("@ss.hasPermi('lowcode:dataService:edit')")

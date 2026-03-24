@@ -29,7 +29,7 @@
     <!-- 文件列表 -->
     <transition-group ref="uploadFileList" class="upload-file-list el-upload-list el-upload-list--text" name="el-fade-in-linear" tag="ul">
       <li :key="file.uid" class="el-upload-list__item ele-upload-list__item-content" v-for="(file, index) in fileList">
-        <el-link :href="getPreviewUrl(file.url)" underline="never" target="_blank">
+        <el-link underline="never" @click="handlePreview(file)">
           <span class="el-icon-document"> {{ getFileName(file.name) }} </span>
         </el-link>
         <div class="ele-upload-list__item-content-action" v-if="!realDisabled">
@@ -37,6 +37,12 @@
         </div>
       </li>
     </transition-group>
+    <!-- 预览对话框 -->
+    <el-dialog v-model="previewOpen" :title="previewTitle" width="90%" top="2vh" class="preview-dialog" append-to-body destroy-on-close>
+      <div class="preview-container">
+        <iframe v-if="previewSrc" :src="previewSrc" frameborder="0" width="100%" height="100%"></iframe>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -102,6 +108,11 @@ const fileList = ref([])
 const showTip = computed(
   () => props.isShowTip && (props.fileType || props.fileSize)
 )
+
+// 预览状态
+const previewOpen = ref(false);
+const previewSrc = ref("");
+const previewTitle = ref("");
 
 watch(() => props.modelValue, val => {
   if (val) {
@@ -261,6 +272,29 @@ function uploadedSuccessfully() {
   }
 }
 
+// 预览
+function handlePreview(file) {
+  let url = getPreviewUrl(file.previewUrl || file.url);
+  const name = file.name || "";
+  const ext = name.split('.').pop().toLowerCase();
+  
+  // 确定预览类型
+  let type = "file";
+  if (['jpg', 'jpeg', 'png', 'gif', 'bmp'].includes(ext)) type = "image";
+  else if (['mp4', 'avi', 'mov', 'wmv'].includes(ext)) type = "video";
+  else if (['doc', 'docx', 'pdf', 'txt', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) type = "doc";
+  else if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) type = "zip";
+
+  // 为预览地址添加 type 参数（针对低代码路由）
+  if (url.includes('/lowCode/file/preview') && !url.includes('type=')) {
+    url += (url.includes('?') ? '&' : '?') + 'type=' + type;
+  }
+  
+  previewTitle.value = name || "文件预览";
+  previewSrc.value = url;
+  previewOpen.value = true;
+}
+
 // 获取文件预览地址
 function getPreviewUrl(url) {
   if (!url) return '';
@@ -333,5 +367,32 @@ padding: 0 10px;
 }
 .ele-upload-list__item-content-action .el-link {
   margin-right: 10px;
+}
+
+// 预览弹窗
+:deep(.preview-dialog) {
+  .el-dialog__body {
+    padding: 0 !important;
+    overflow: hidden;
+  }
+
+  .el-dialog__header {
+    margin: 0;
+    padding: 15px 20px;
+    border-bottom: 1px solid #f2f2f2;
+  }
+}
+
+.preview-container {
+  width: 100%;
+  height: 100%;
+  background: #f7f7f7;
+  
+  iframe {
+    width: 100% !important;
+    height: 85vh !important;
+    display: block;
+    border: none;
+  }
 }
 </style>

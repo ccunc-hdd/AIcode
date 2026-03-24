@@ -1,5 +1,7 @@
 package com.huidiandian.lowcode.domain;
 
+import com.fasterxml.jackson.annotation.JsonSetter;
+import com.alibaba.fastjson2.JSON;
 import com.huidiandian.common.core.domain.BaseEntity;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
@@ -151,16 +153,30 @@ public class SysLcDataService extends BaseEntity {
         return reqParamsJson;
     }
 
-    public void setReqParamsJson(String reqParamsJson) {
-        this.reqParamsJson = reqParamsJson;
+    @JsonSetter("reqParamsJson")
+    public void setReqParamsJson(Object reqParamsJson) {
+        if (reqParamsJson instanceof String) {
+            this.reqParamsJson = (String) reqParamsJson;
+        } else if (reqParamsJson != null) {
+            this.reqParamsJson = JSON.toJSONString(reqParamsJson);
+        } else {
+            this.reqParamsJson = null;
+        }
     }
 
     public String getResParamsJson() {
         return resParamsJson;
     }
 
-    public void setResParamsJson(String resParamsJson) {
-        this.resParamsJson = resParamsJson;
+    @JsonSetter("resParamsJson")
+    public void setResParamsJson(Object resParamsJson) {
+        if (resParamsJson instanceof String) {
+            this.resParamsJson = (String) resParamsJson;
+        } else if (resParamsJson != null) {
+            this.resParamsJson = JSON.toJSONString(resParamsJson);
+        } else {
+            this.resParamsJson = null;
+        }
     }
 
     public String getStatus() {
@@ -175,8 +191,18 @@ public class SysLcDataService extends BaseEntity {
         return isCache;
     }
 
-    public void setIsCache(String isCache) {
-        this.isCache = isCache;
+    @JsonSetter("isCache")
+    public void setIsCache(Object isCache) {
+        if (isCache == null) {
+            this.isCache = null;
+        } else if (isCache instanceof Boolean) {
+            this.isCache = (Boolean) isCache ? "0" : "1"; // true -> 0 (正常/开启)
+        } else {
+            String val = String.valueOf(isCache).toLowerCase();
+            if ("true".equals(val) || "0".equals(val)) this.isCache = "0";
+            else if ("false".equals(val) || "1".equals(val)) this.isCache = "1";
+            else this.isCache = val.substring(0, 1);
+        }
     }
 
     public Integer getCacheTime() {
@@ -191,8 +217,18 @@ public class SysLcDataService extends BaseEntity {
         return isLimit;
     }
 
-    public void setIsLimit(String isLimit) {
-        this.isLimit = isLimit;
+    @JsonSetter("isLimit")
+    public void setIsLimit(Object isLimit) {
+        if (isLimit == null) {
+            this.isLimit = null;
+        } else if (isLimit instanceof Boolean) {
+            this.isLimit = (Boolean) isLimit ? "1" : "0"; // true -> 1 (开启)
+        } else {
+            String val = String.valueOf(isLimit).toLowerCase();
+            if ("true".equals(val) || "1".equals(val)) this.isLimit = "1";
+            else if ("false".equals(val) || "0".equals(val)) this.isLimit = "0";
+            else this.isLimit = val.substring(0, 1);
+        }
     }
 
     public Integer getLimitCount() {

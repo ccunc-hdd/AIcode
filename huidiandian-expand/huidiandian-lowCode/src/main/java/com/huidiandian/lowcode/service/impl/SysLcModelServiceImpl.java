@@ -150,9 +150,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                 10, 0, 0, 0, 0, 0, 0, 0));
         defaultColumns.add(buildDefaultColumn(tableId, "audit_status", "数据审核状态", "VARCHAR(32)", "input", 0, "default",
                 11, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "flow_key", "工作流key", "VARCHAR(128)", "input", 0, "default", 12,
-                0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "del_flag", "逻辑删除标识", "CHAR(1)", "input", 0, "default", 13, 0, 0,
+        defaultColumns.add(buildDefaultColumn(tableId, "del_flag", "逻辑删除标识", "CHAR(1)", "input", 0, "default", 12, 0, 0,
                 0, 0, 0, 0, 0));
 
         for (SysLcModelColumn col : defaultColumns) {

@@ -30,8 +30,8 @@
                         <template #default="scope">
                             <el-button v-if="scope.row.nodeType === '1'" type="primary" size="small" class="adjust-btn"
                                 @click="handleEnterAdjustment(scope.row)">智能调整模块字段</el-button>
-                            <el-button v-else size="small" type="primary" class="edit-link-btn"
-                                @click="handleDesignForm(scope.row)">自定义表单</el-button>
+                            <!-- <el-button v-else size="small" type="primary" class="edit-link-btn"
+                                @click="handleDesignForm(scope.row)">自定义表单</el-button> -->
                         </template>
                     </el-table-column>
                 </el-table>

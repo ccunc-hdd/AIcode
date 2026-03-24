@@ -23,6 +23,21 @@ function transformVueSource(vueSource) {
             }).join('\n');
         }
     );
+
+    // Handle Pinia store imports: import { useUserStore } from '@/stores/user'
+    transformed = transformed.replace(
+        /import\s+\{([^}]+)\}\s+from\s+['"]@\/stores\/([^'"]+)['"]/g,
+        (match, imports, storeName) => {
+            const names = imports.split(',').map(s => s.trim());
+            return names.map(name => {
+                const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+                // Map to a global mock or injected store. 
+                // In a real low-code env, these are usually provided by the host app via window.
+                return `const ${localName} = () => (window.__HC_STORES__ && window.__HC_STORES__["${storeName}"]) || {};`;
+            }).join('\n');
+        }
+    );
+
     // Strip all @/components imports (they should be global or injected at runtime)
     transformed = transformed.replace(/import\s+[\w\s{},*]+\s+from\s+['"]@\/components\/[^'"]+['"];?/g, '');
     

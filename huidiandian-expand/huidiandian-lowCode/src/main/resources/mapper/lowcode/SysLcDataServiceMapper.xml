@@ -113,6 +113,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
          </trim>
     </insert>
 
+    <insert id="batchInsertSysLcDataService">
+        insert into sys_lc_data_service(name, code, type, model_id, page_id, config_json, custom_sql, req_params_json, res_params_json, status, is_cache, cache_time, is_limit, limit_count, limit_time, create_by, create_time, remark, del_flag)
+        values
+        <foreach collection="list" item="item" separator=",">
+            (#{item.name}, #{item.code}, #{item.type}, #{item.modelId}, #{item.pageId}, #{item.configJson}, #{item.customSql}, #{item.reqParamsJson}, #{item.resParamsJson}, #{item.status}, #{item.isCache}, #{item.cacheTime}, #{item.isLimit}, #{item.limitCount}, #{item.limitTime}, #{item.createBy}, #{item.createTime}, #{item.remark}, '0')
+        </foreach>
+    </insert>
+
     <update id="updateSysLcDataService" parameterType="SysLcDataService">
         update sys_lc_data_service
         <trim prefix="SET" suffixOverrides=",">

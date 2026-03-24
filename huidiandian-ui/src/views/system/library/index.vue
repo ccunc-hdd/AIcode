@@ -257,6 +257,13 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 预览对话框 -->
+    <el-dialog v-model="previewOpen" :title="previewTitle" width="90%" top="2vh" class="preview-dialog" destroy-on-close>
+      <div class="preview-container">
+        <iframe v-if="previewSrc" :src="previewSrc" frameborder="0" width="100%" height="100%"></iframe>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -293,6 +300,9 @@ const rules = { name: [{ required: true, message: "名称不能为空", trigger:
 const contextMenu = reactive({ visible: false, x: 0, y: 0, item: null, type: '' });
 
 // 文件预览状态
+const previewOpen = ref(false);
+const previewSrc = ref("");
+const previewTitle = ref("");
 
 // 处理数据显示（过滤和分类）
 const displayFolders = computed(() => {
@@ -396,7 +406,7 @@ const previewFile = (item) => {
   const ext = (item.fileExt || '').toLowerCase();
   let type = FileTypeUtils.getPreviewType(ext);
 
-  // 获取票据后跳转
+  // 获取票据后
   getFileTicket(item.id).then(res => {
     const ticket = res.data || res;
     const routeUrl = router.resolve({
@@ -408,7 +418,10 @@ const previewFile = (item) => {
         name: item.originalName || ''
       }
     });
-    window.open(routeUrl.href, '_blank');
+    
+    previewTitle.value = item.originalName;
+    previewSrc.value = routeUrl.href;
+    previewOpen.value = true;
   });
 };
 
@@ -906,35 +919,28 @@ const submitMove = () => {
 // 预览弹窗
 :deep(.preview-dialog) {
   .el-dialog__body {
-    padding: 0;
+    padding: 0 !important;
     overflow: hidden;
   }
-}
 
-.preview-image-wrap,
-.preview-video-wrap {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  padding: 24px;
-  background: #1a1a1a;
-  min-height: 300px;
-
-  video {
-    max-width: 100%;
-    max-height: 75vh;
+  .el-dialog__header {
+    margin: 0;
+    padding: 15px 20px;
+    border-bottom: 1px solid #f2f2f2;
   }
 }
 
-.preview-office-wrap {
-  height: 78vh;
-  overflow: auto;
-}
-
-.preview-unsupported {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  height: 300px;
+.preview-container {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  background: #f7f7f7;
+  
+  iframe {
+    width: 100% !important;
+    height: 85vh !important;
+    display: block;
+    border: none;
+  }
 }
 </style>

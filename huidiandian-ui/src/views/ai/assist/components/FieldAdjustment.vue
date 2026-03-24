@@ -36,12 +36,12 @@
                                     @click="handleGenerateFields(mod)">
                                     1、请生成“{{ mod.name }}”的字段
                                 </el-button>
-                                <el-button class="inner-action-btn secondary-action" @click="handleVisualDesign(mod)">
+                                <!-- <el-button class="inner-action-btn secondary-action" @click="handleVisualDesign(mod)">
                                     可视化设计
                                 </el-button>
                                 <el-button class="inner-action-btn secondary-action" @click="handleDesignForm(mod)">
                                     自定义表单
-                                </el-button>
+                                </el-button> -->
                                 <el-dropdown trigger="click" class="inner-actions-dropdown">
                                     <el-button class="inner-action-btn secondary-action">
                                         更多操作<el-icon class="el-icon--right"><arrow-down /></el-icon>

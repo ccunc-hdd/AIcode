@@ -641,6 +641,17 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         return table != null ? table.getId() : null;
     }
 
+    @Override
+    public int updateAuditStatus(Long modelId, Long id, String status) {
+        String tableName = getTableName(modelId);
+
+        Map<String, Object> safeData = new HashMap<>();
+        safeData.put("audit_status", status);
+        safeData.put("update_time", DateUtils.getTime());
+
+        return sysLcDataMapper.updateData(tableName, id, safeData);
+    }
+
     /**
      * 将数据库数据格式化为前端组件可识别的格式 (反向转换)
      */

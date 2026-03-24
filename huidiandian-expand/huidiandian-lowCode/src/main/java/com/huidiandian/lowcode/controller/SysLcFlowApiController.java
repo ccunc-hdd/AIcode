@@ -68,10 +68,7 @@ public class SysLcFlowApiController extends BaseController {
                 throw new ServiceException("当前数据审核中或已通过");
             }
             // 2. 更新业务表单状态为审核中 (1)
-            Map<String, Object> update = new HashMap<>();
-            update.put("id", recordId);
-            update.put("audit_status", "1");
-            sysLcDataService.updateData(modelId, recordId, update);
+            sysLcDataService.updateAuditStatus(modelId, recordId, "1");
 
             LoginUser user = SecurityUtils.getLoginUser();
 
@@ -156,10 +153,7 @@ public class SysLcFlowApiController extends BaseController {
 
                 // 3. 如果流程已完成，更新业务状态为已通过 (2)
                 if (instance != null && FlowStatus.isFinished(instance.getFlowStatus())) {
-                    Map<String, Object> update = new HashMap<>();
-                    update.put("id", recordId);
-                    update.put("audit_status", "2");
-                    sysLcDataService.updateData(modelId, recordId, update);
+                    sysLcDataService.updateAuditStatus(modelId, recordId, "2");
                 }
             }
 
@@ -200,10 +194,7 @@ public class SysLcFlowApiController extends BaseController {
 
                 // 3. 如果流程退回到初始状态（已退回），更新业务状态为已驳回 (3)
                 if (instance != null && FlowStatus.REJECT.getKey().equals(instance.getFlowStatus())) {
-                    Map<String, Object> update = new HashMap<>();
-                    update.put("id", recordId);
-                    update.put("audit_status", "3");
-                    sysLcDataService.updateData(modelId, recordId, update);
+                    sysLcDataService.updateAuditStatus(modelId, recordId, "3");
                 }
             }
 

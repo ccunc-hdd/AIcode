@@ -214,11 +214,12 @@
                       <span>{{ parseTime(scope.row.createTime, '{y}-{m}-{d}') }}</span>
                     </template>
                  </el-table-column>
-                 <el-table-column label="操作" width="100" align="center">
-                   <template #default="scope">
-                     <el-button link type="primary" @click="handleGoToService(scope.row)">查看详情</el-button>
-                   </template>
-                 </el-table-column>
+                  <el-table-column label="操作" width="200" align="center" class-name="small-padding fixed-width">
+                    <template #default="scope">
+                      <el-button link type="primary" icon="VideoPlay" @click="handleTestService(scope.row)">测试</el-button>
+                      <el-button link type="primary" icon="Edit" @click="handleEditService(scope.row)">修改</el-button>
+                    </template>
+                  </el-table-column>
                </el-table>
 
                <pagination
@@ -314,15 +315,63 @@
                 <span>第 {{ currentWizardStep + 1 }} 步：{{ wizardSteps[currentWizardStep] }}</span>
             </div>
             
-            <div class="question-box">
-                <div class="box-label">提问内容:</div>
-                <el-input
-                    v-model="wizardContent"
-                    type="textarea"
-                    :rows="12"
-                    placeholder="请输入相关说明..."
-                    class="wizard-textarea"
-                />
+            <div v-if="currentWizardStep === 0" class="step-one-container">
+                <div class="question-box">
+                    <div class="box-label">
+                        <span>提问内容:</span>
+                        <el-button link type="primary" :icon="CopyDocument" @click="handleCopy(wizardContent)">复制</el-button>
+                    </div>
+                    <el-input
+                        v-model="wizardContent"
+                        type="textarea"
+                        :rows="6"
+                        placeholder="请输入相关说明..."
+                        class="wizard-textarea"
+                    />
+                </div>
+                <div style="display: flex; gap: 15px; margin-top: 15px;">
+                    <div class="code-box" style="flex: 1;">
+                        <div class="box-label">Vue 代码:</div>
+                        <el-input
+                            v-model="wizardVueCode"
+                            type="textarea"
+                            :rows="10"
+                            placeholder="请粘贴 AI 返回的 Vue 代码..."
+                            class="wizard-textarea"
+                        />
+                    </div>
+                    <div class="code-box" style="flex: 1;">
+                        <div class="box-label">JSON 配置:</div>
+                        <el-input
+                            v-model="wizardJsonConfig"
+                            type="textarea"
+                            :rows="10"
+                            placeholder="请粘贴 AI 返回的 JSON 配置..."
+                            class="wizard-textarea"
+                        />
+                    </div>
+                </div>
+            </div>
+
+            <div v-else-if="currentWizardStep === 1" class="step-two-container">
+                <div class="box-label">解析后的 SQL 列表:</div>
+                <el-table :data="wizardSqlList" border stripe row-key="code" preserve-expanded-content style="width: 100%; margin-top: 10px;">
+                    <el-table-column type="expand">
+                        <template #default="props">
+                            <div style="padding: 15px; background-color: #f8f9fc; border-radius: 4px;">
+                                <div class="box-label">SQL 语句修改:</div>
+                                <el-input
+                                    v-model="props.row.customSql"
+                                    type="textarea"
+                                    :rows="8"
+                                    placeholder="请输入 SQL 语句..."
+                                />
+                            </div>
+                        </template>
+                    </el-table-column>
+                    <el-table-column label="服务名称" prop="name"  />
+                    <el-table-column label="服务编码" prop="code"  />
+                </el-table>
             </div>
         </div>
 
@@ -342,6 +391,83 @@
             </div>
         </template>
     </el-dialog>
+    
+    <!-- 数据服务编辑/详情对话框 -->
+    <el-dialog :title="dataServiceTitle" v-model="dataServiceOpen" width="800px" append-to-body>
+        <el-form ref="dataServiceRef" :model="dataServiceForm" :rules="dataServiceRules" label-width="120px">
+            <el-row>
+                <el-col :span="12">
+                    <el-form-item label="服务名称" prop="name">
+                        <el-input v-model="dataServiceForm.name" :readonly="isView" placeholder="请输入接口服务名称" />
+                    </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                    <el-form-item label="服务编码" prop="code">
+                        <el-input v-model="dataServiceForm.code" :readonly="isView" placeholder="建议使用全英文" />
+                    </el-form-item>
+                </el-col>
+            </el-row>
+            <el-row>
+                <el-col :span="24">
+                    <el-form-item label="自定义SQL" prop="customSql">
+                        <el-input type="textarea" :rows="6" v-model="dataServiceForm.customSql" :readonly="isView"
+                            placeholder="请输入SQL查询语句" />
+                    </el-form-item>
+                </el-col>
+            </el-row>
+            <el-row>
+                <el-col :span="12">
+                    <el-form-item label="结果缓存" prop="isCache">
+                        <el-switch v-model="dataServiceForm.isCache" :disabled="isView" active-value="1" inactive-value="0" />
+                    </el-form-item>
+                </el-col>
+                <el-col :span="12" v-if="dataServiceForm.isCache === '1'">
+                    <el-form-item label="缓存时长(秒)" prop="cacheTime">
+                        <el-input-number v-model="dataServiceForm.cacheTime" :disabled="isView" :min="1" />
+                    </el-form-item>
+                </el-col>
+            </el-row>
+            <el-form-item label="备注留言" prop="remark">
+                <el-input v-model="dataServiceForm.remark" :readonly="isView" type="textarea" placeholder="请输入内容" />
+            </el-form-item>
+        </el-form>
+        <template #footer>
+            <div class="dialog-footer">
+                <el-button v-if="!isView" type="primary" @click="submitDataServiceForm">确 定</el-button>
+                <el-button @click="dataServiceOpen = false">取 消</el-button>
+            </div>
+        </template>
+    </el-dialog>
+
+    <!-- API 接口测试 对话框 -->
+    <el-dialog title="API 接口测试" v-model="testOpen" width="700px" append-to-body>
+        <el-form label-width="100px">
+            <el-form-item label="服务名称">
+                <el-input v-model="testForm.name" disabled />
+            </el-form-item>
+            <el-form-item label="服务编码">
+                <el-input v-model="testForm.code" disabled />
+            </el-form-item>
+            <el-form-item label="请求方式">
+                <el-radio-group v-model="testForm.method">
+                    <el-radio value="GET">GET</el-radio>
+                    <el-radio value="POST">POST</el-radio>
+                </el-radio-group>
+            </el-form-item>
+            <el-form-item label="请求参数">
+                <el-input type="textarea" :rows="5" v-model="testForm.paramsStr" placeholder="请输入JSON格式参数" />
+            </el-form-item>
+            <el-form-item label="返回结果">
+                <el-input type="textarea" :rows="10" v-model="testForm.response" disabled />
+            </el-form-item>
+        </el-form>
+        <template #footer>
+            <div class="dialog-footer">
+                <el-button type="primary" @click="handleExecuteTest" :loading="testLoading">执 行</el-button>
+                <el-button @click="testOpen = false">关 闭</el-button>
+            </div>
+        </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -352,7 +478,7 @@ import {
   ArrowLeft, Setting, View, FolderChecked, Cellphone, Monitor,
   DocumentChecked, ArrowRight, FullScreen, Position, Document,
   ArrowDown, MagicStick, EditPen, Connection, CircleCheckFilled, 
-  CircleCloseFilled, WarningFilled
+  CircleCloseFilled, WarningFilled, CopyDocument
 } from '@element-plus/icons-vue';
 import { 
     getPageSource, savePageSource, listPageSource, 
@@ -360,7 +486,7 @@ import {
     getNextVersion 
 } from "@/api/lowCode/dynamicPage";
 import { listModelTable } from "@/api/lowCode/model";
-import { listDataService } from "@/api/lowCode/dataService";
+import { listDataService, batchAddDataService, getDataService, updateDataService, executeDataService } from "@/api/lowCode/dataService";
 import { parseTime } from '@/utils/huidiandian';
 import request from '@/utils/request';
 
@@ -385,14 +511,36 @@ const serviceQueryParams = reactive({
 // 静态转动态向导
 const wizardOpen = ref(false);
 const currentWizardStep = ref(0);
-const wizardSteps = ['页面资源转换', '表单项转换', '静态数据转换', 'sql编写'];
+const wizardSteps = ['静态数据转换', 'sql编写'];
 const wizardContent = ref('');
+const wizardVueCode = ref('');
+const wizardJsonConfig = ref('');
+const wizardSqlList = ref([]);
+
+// 数据服务内嵌编辑/测试
+const dataServiceOpen = ref(false);
+const dataServiceTitle = ref("");
+const isView = ref(false);
+const dataServiceForm = ref({});
+const dataServiceRules = {
+    name: [{ required: true, message: "接口服务名称不能为空", trigger: "blur" }],
+    code: [{ required: true, message: "服务编码不能为空", trigger: "blur" }],
+    customSql: [{ required: true, message: "自定义SQL不能为空", trigger: "blur" }]
+};
+
+const testOpen = ref(false);
+const testLoading = ref(false);
+const testForm = reactive({
+    name: '',
+    code: '',
+    method: 'GET',
+    paramsStr: '{\n  "page": 1,\n  "perPage": 10\n}',
+    response: ''
+});
 
 const wizardDefaultContent = [
-    `1、基于低代码开发平台的主务场景组件库，目前完成了表结构设计、页面需求分析和静态页面代码编写，当前需要将静态页面代码文件中的静态代码替换成低代码开发平台中的相关组件的调用代码、需要编写组件的基本属性，以实现页面功能的动态化。\n由于页面代码篇幅较长，我将分次将相关情况说明和页面代码文件发给你，你需要按修改提示的要求返回内容。\n1.1页面的详细设计说明。\n顶部区域显示今日入库单量、出库单量、低库存预警数、待盘点任务数。左侧导航栏包含仓库信息、物品品类、入库单、出库单、库存物品管理、库存点点、盘点报告的快捷入口。中央区域上方展示库存周转率趋势图，中央下方展示库存类别占比（按物品品类）。右侧上方展示待处理的出入库任务列表，右侧下方展示近期盘点计划或异常库存提醒。底部区域展示常用库位快速导航。主要功能操作包括处理出入库单据、启动盘点任务、查看库存报表、点击预警数字跳转处理。\n1.2表结构。\n工作门户子系统有以下业务模块:。`,
-    `2、表单项转换说明：请根据页面设计，将表单输入项转换为低代码平台的动态表单组件...`,
-    `3、静态数据转换说明：将页面中的 Hardcode 静态数据，转换为调用数据接口的动态绑定...`,
-    `4、SQL 编写说明：根据页面需求，编写对应的后端查询 SQL 语句...`
+    `1、静态数据转换说明：将页面中的 Hardcode 静态数据，转换为调用数据接口的动态绑定...`,
+    `2、SQL 编写说明：根据页面需求，编写对应的后端查询 SQL 语句...`
 ];
 
 watch(currentStep, (val) => {
@@ -454,6 +602,20 @@ function openAiDialog(title, promptParams, onConfirm, config = {}) {
     aiDialog.showResult = config.showResult !== false;
     aiDialog.alertConfig = config.alertConfig || null;
     aiDialog.open = true;
+}
+
+/** 复制代码内容 */
+async function handleCopy(text) {
+    if (!text) {
+        proxy.$modal.msgWarning("暂无内容可复制");
+        return;
+    }
+    try {
+        await navigator.clipboard.writeText(text);
+        proxy.$modal.msgSuccess("复制成功");
+    } catch (e) {
+        proxy.$modal.msgError("复制失败，请手动选中内容");
+    }
 }
 
 onMounted(() => {
@@ -634,7 +796,7 @@ function handleVersionHistory(row) {
 function getVersionList() {
     versionLoading.value = true;
     listPageVersions(versionQueryParams).then(response => {
-        versionList.value = response.rows || [];
+        versionList.value = response.data || [];
         versionTotal.value = response.total || 0;
     }).finally(() => {
         versionLoading.value = false;
@@ -754,27 +916,137 @@ function getAssociatedServices() {
   });
 }
 
-/** 跳转到数据服务详情 */
-function handleGoToService(row) {
-  // 假设跳转到数据服务管理页面，并可能带上某些过滤条件（这里跳转到列表）
-  router.push('/lowcode/dataService');
+/** 修改数据服务 */
+function handleEditService(row) {
+    isView.value = false;
+    dataServiceTitle.value = "修改数据服务";
+    getDataService(row.id).then(res => {
+        dataServiceForm.value = res.data;
+        dataServiceOpen.value = true;
+    });
+}
+
+/** 提交数据服务修改 */
+function submitDataServiceForm() {
+    proxy.$refs["dataServiceRef"].validate(valid => {
+        if (valid) {
+            updateDataService(dataServiceForm.value).then(response => {
+                proxy.$modal.msgSuccess("修改成功");
+                dataServiceOpen.value = false;
+                getAssociatedServices();
+            });
+        }
+    });
+}
+
+/** 测试数据服务 */
+function handleTestService(row) {
+    testForm.name = row.name;
+    testForm.code = row.code;
+    testForm.method = 'GET';
+    testForm.paramsStr = '{\n  "page": 1,\n  "perPage": 10\n}';
+    testForm.response = '';
+    testOpen.value = true;
+}
+
+/** 执行接口测试 */
+function handleExecuteTest() {
+    let params = {};
+    if (testForm.paramsStr) {
+        try {
+            params = JSON.parse(testForm.paramsStr);
+        } catch (e) {
+            proxy.$modal.msgError("JSON参数格式错误: " + e.message);
+            return;
+        }
+    }
+    testLoading.value = true;
+    executeDataService(testForm.code, testForm.method, params).then(res => {
+        testLoading.value = false;
+        testForm.response = JSON.stringify(res, null, 2);
+    }).catch(err => {
+        testLoading.value = false;
+        testForm.response = JSON.stringify(err, null, 2);
+    });
 }
 
 /** 打开开发向导 */
 function handleOpenDevWizard() {
     currentWizardStep.value = 0;
-    wizardContent.value = wizardDefaultContent[0];
+    wizardVueCode.value = '';
+    wizardJsonConfig.value = '';
+    wizardSqlList.value = [];
     wizardOpen.value = true;
+
+    // 提示词：页面静态数据转动态
+    request({
+        url: '/ai/prompt/detail',
+        method: 'get',
+        params: { 
+            id: '113', 
+            nodeId: form.value.pageCategory || '', 
+            moduleId: form.value.modelId || '', 
+            templateId: form.value.id || '', 
+            columnId: '', 
+            dataId: '' 
+        }
+    }).then(res => {
+        // 将获取到的提示词内容填充到向导第一步的文本框
+        wizardContent.value = res.content;
+    }).catch(e => {
+        console.error("加载提示词失败", e);
+        // 回退到默认说明
+        wizardContent.value = wizardDefaultContent[0];
+    });
 }
 
 /** 向导下一步 */
 function handleWizardNext() {
-    if (currentWizardStep.value < wizardSteps.length - 1) {
+    if (currentWizardStep.value === 0) {
+        if (!wizardJsonConfig.value) {
+            proxy.$modal.msgWarning("请粘贴 JSON 配置以便解析");
+            return;
+        }
+        try {
+            const list = JSON.parse(wizardJsonConfig.value);
+            if (!Array.isArray(list)) {
+                throw new Error("格式必须为 JSON 数组");
+            }
+            wizardSqlList.value = list;
+            currentWizardStep.value++;
+            wizardContent.value = wizardDefaultContent[currentWizardStep.value] || '';
+        } catch (e) {
+            proxy.$modal.msgError("JSON 解析失败: " + e.message);
+        }
+    } else if (currentWizardStep.value < wizardSteps.length - 1) {
         currentWizardStep.value++;
         wizardContent.value = wizardDefaultContent[currentWizardStep.value] || '';
     } else {
-        wizardOpen.value = false;
-        proxy.$modal.msgSuccess("配置已生成，请在列表中查看");
+        // 完成向导，将更新后的 Vue 代码回填
+        if (wizardVueCode.value) {
+            form.value.vueSource = wizardVueCode.value;
+        }
+        
+        // 补全属性并批量提交数据服务
+        if (wizardSqlList.value && wizardSqlList.value.length > 0) {
+            const finalData = wizardSqlList.value.map(item => ({
+                ...item,
+                status:0,
+                type: '2', // 默认类型为 2 (自定义 SQL)
+                pageId: form.value.id // 当前页面 ID
+            }));
+
+            batchAddDataService(finalData).then(response => {
+                proxy.$modal.msgSuccess("配置已生成，并成功批量新增数据服务");
+                wizardOpen.value = false;
+                handleServiceQuery(); // 刷新数据服务列表
+            }).catch(e => {
+                proxy.$modal.msgError("批量新增失败: " + e.message);
+            });
+        } else {
+            wizardOpen.value = false;
+            proxy.$modal.msgWarning("由于没有解析到 SQL 配置，仅关闭向导");
+        }
     }
 }
 </script>
@@ -1156,18 +1428,28 @@ function handleWizardNext() {
         }
     }
 
+    .box-label {
+        font-size: 14px;
+        color: #606266;
+        margin-bottom: 12px;
+        font-weight: 500;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+
+    .code-box {
+        background-color: #f7f9ff;
+        border: 1px solid #e1e8ff;
+        border-radius: 8px;
+        padding: 20px;
+    }
+
     .question-box {
         background-color: #f7f9ff;
         border: 1px solid #e1e8ff;
         border-radius: 8px;
         padding: 20px;
-
-        .box-label {
-            font-size: 14px;
-            color: #606266;
-            margin-bottom: 12px;
-            font-weight: 500;
-        }
 
         .wizard-textarea {
             :deep(.el-textarea__inner) {

@@ -40,6 +40,14 @@ public interface ISysLcDataServiceService {
     int insertSysLcDataService(SysLcDataService sysLcDataService);
 
     /**
+     * 批量新增数据服务
+     *
+     * @param sysLcDataServiceList 数据服务列表
+     * @return 结果
+     */
+    int batchInsertSysLcDataService(List<SysLcDataService> sysLcDataServiceList);
+
+    /**
      * 修改数据服务
      *
      * @param sysLcDataService 数据服务

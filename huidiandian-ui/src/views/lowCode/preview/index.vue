@@ -1,23 +1,23 @@
 <template>
     <div class="file-preview-page">
         <div class="preview-header">
-            <div class="file-info">
+            <!-- <div class="file-info">
                 <el-icon class="file-icon">
                     <Files />
                 </el-icon>
                 <span class="file-name">{{ fileName }}</span>
-            </div>
+            </div> -->
             <div class="actions">
                 <el-button type="primary" link @click="handleDownload">
                     <el-icon>
                         <Download />
                     </el-icon> 下载
                 </el-button>
-                <el-button link @click="handleClose">
+                <!-- <el-button link @click="handleClose">
                     <el-icon>
                         <Close />
                     </el-icon> 关闭
-                </el-button>
+                </el-button> -->
             </div>
         </div>
         <div class="preview-content">

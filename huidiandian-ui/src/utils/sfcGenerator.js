@@ -66,9 +66,9 @@ const mapToElementTag = (col, tableName, modelId) => {
     case "input-relate":
       return `<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
     case "image-upload":
-      return `<image-upload ${prop} :action="\`/lowCode/file/upload/\${modelId}\`" />`;
+      return `<image-upload ${prop} :action="\`/lowCode/file/upload/\${tableName}\`" />`;
     case "upload":
-      return `<file-upload ${prop} :action="\`/lowCode/file/upload/\${modelId}\`" />`;
+      return `<file-upload ${prop} :action="\`/lowCode/file/upload/\${tableName}\`" />`;
     case "city-select":
       return `<city-select ${prop} placeholder="请选择${col.columnComment}" />`;
     case "map":
@@ -200,7 +200,7 @@ export function buildSfcTemplate(table, columns) {
   sb += `const loadDetail = async () => {\n`;
   sb += `  try {\n`;
   sb += `    const res = await request({\n`;
-  sb += `      url: \`/lowCode/data/\${modelId.value}/\${currentId.value}\`,\n`;
+  sb += `      url: \`/lowCode/data/\${tableName.value}/\${currentId.value}\`,\n`;
   sb += `      method: 'get'\n`;
   sb += `    });\n`;
   sb += `    if ((res.code === 200) && res.data) {\n`;
@@ -218,7 +218,7 @@ export function buildSfcTemplate(table, columns) {
   sb += `      submitLoading.value = true;\n`;
   sb += `      try {\n`;
   sb += `        const isEdit = currentMode.value === 'edit';\n`;
-  sb += `        const url = isEdit ? \`/lowCode/data/\${modelId.value}/\${currentId.value}\` : \`/lowCode/data/\${modelId.value}\`;\n`;
+  sb += `        const url = isEdit ? \`/lowCode/data/\${tableName.value}/\${currentId.value}\` : \`/lowCode/data/\${tableName.value}\`;\n`;
   sb += `        const method = isEdit ? 'put' : 'post';\n\n`;
   sb += `        const res = await request({\n`;
   sb += `          url,\n`;
@@ -388,20 +388,25 @@ export function buildListSfcTemplate(table, columns) {
         sb += `            </template>\n`;
         sb += `          </el-table-column>\n`;
       } else if (col.componentType === 'image-upload') {
-        sb += `          <el-table-column label="${col.columnComment}" align="center">\n`;
+        sb += `          <el-table-column label="${col.columnComment}" align="center" width="120">\n`;
         sb += `            <template #default="scope">\n`;
-        sb += `              <image-preview :src="scope.row.${col.columnName}" :width="50" :height="50" />\n`;
+        sb += `              <image-upload v-model="scope.row.${col.columnName}" :disabled="true" />\n`;
         sb += `            </template>\n`;
         sb += `          </el-table-column>\n`;
       } else if (col.componentType === 'upload') {
-        sb += `          <el-table-column label="${col.columnComment}" align="center">\n`;
+        sb += `          <el-table-column label="${col.columnComment}" align="center" width="150">\n`;
         sb += `            <template #default="scope">\n`;
-        sb += `              <div v-if="Array.isArray(scope.row.${col.columnName})">\n`;
-        sb += `                <div v-for="file in scope.row.${col.columnName}" :key="file.id">\n`;
-        sb += `                   <el-link :href="file.url" type="primary" target="_blank">{{ file.name }}</el-link>\n`;
-        sb += `                </div>\n`;
+        sb += `              <div v-if="scope.row.${col.columnName}">\n`;
+        sb += `                <template v-if="Array.isArray(scope.row.${col.columnName})">\n`;
+        sb += `                  <div v-for="(file, idx) in scope.row.${col.columnName}" :key="idx" style="margin-bottom: 5px;">\n`;
+        sb += `                    <template v-if="file.url && (file.url.includes('type=image') || /\\.(jpg|jpeg|png|gif|bmp)$/.test(file.name))">\n`;
+        sb += `                      <image-preview :src="file.url" :width="40" :height="40" style="display:inline-block" />\n`;
+        sb += `                    </template>\n`;
+        sb += `                    <el-button v-else link type="primary" @click="handleFilePreview(file)">{{ file.name }}</el-button>\n`;
+        sb += `                  </div>\n`;
+        sb += `                </template>\n`;
+        sb += `                <span v-else>{{ scope.row.${col.columnName} }}</span>\n`;
         sb += `              </div>\n`;
-        sb += `              <span v-else>{{ scope.row.${col.columnName} }}</span>\n`;
         sb += `            </template>\n`;
         sb += `          </el-table-column>\n`;
       } else {
@@ -451,6 +456,12 @@ export function buildListSfcTemplate(table, columns) {
   sb += `       <dynamic-renderer v-if="formOpen" :path="\`/dynamic/\${tableName}/form\`" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleSwitchMode" />\n`;
   sb += `    </el-dialog>\n`;
 
+  sb += `    <!-- 预览对话框 -->\n`;
+  sb += `    <el-dialog v-model="previewOpen" :title="previewTitle" width="90%" top="2vh" class="preview-dialog" append-to-body destroy-on-close>\n`;
+  sb += `      <div class="preview-container" style="height: 85vh">\n`;
+  sb += `        <iframe v-if="previewSrc" :src="previewSrc" frameborder="0" width="100%" height="100%"></iframe>\n`;
+  sb += `      </div>\n`;
+  sb += `    </el-dialog>\n`;
   sb += `  </div>\n`;
   sb += `</template>\n\n`;
 
@@ -478,6 +489,10 @@ export function buildListSfcTemplate(table, columns) {
   sb += `const formId = ref(null);\n`;
   sb += `const formMode = ref('add');\n`;
   sb += `const formTitle = ref('');\n\n`;
+  sb += `// 预览状态\n`;
+  sb += `const previewOpen = ref(false);\n`;
+  sb += `const previewSrc = ref("");\n`;
+  sb += `const previewTitle = ref("");\n\n`;
 
   sb += `const modelId = ref(${table.id});\n`;
   sb += `const tableName = ref('${table.tableName}');\n\n`;
@@ -552,7 +567,7 @@ export function buildListSfcTemplate(table, columns) {
   sb += `const getList = () => {\n`;
   sb += `  loading.value = true;\n`;
   sb += `  request({\n`;
-  sb += `    url: \`/lowCode/data/\${modelId.value}/list\`,\n`;
+  sb += `    url: \`/lowCode/data/\${tableName.value}/list\`,\n`;
   sb += `    method: 'get',\n`;
   sb += `    params: queryParams.value\n`;
   sb += `  }).then(res => {\n`;
@@ -601,9 +616,25 @@ export function buildListSfcTemplate(table, columns) {
   sb += `  while (stack.length > 0) {\n`;
   sb += `    const node = stack.pop();\n`;
   sb += `    if (String(node.id) === String(value)) return node.name;\n`;
-  sb += `    if (node.children && node.children.length > 0) stack.push(...node.children);\n`;
+    sb += `    if (node.children && node.children.length > 0) stack.push(...node.children);\n`;
   sb += `  }\n`;
   sb += `  return value;\n`;
+  sb += `};\n\n`;
+  sb += `const handleFilePreview = (file) => {\n`;
+  sb += `  let url = file.url || '';\n`;
+  sb += `  const name = file.name || '';\n`;
+  sb += `  const ext = name.split('.').pop().toLowerCase();\n`;
+  sb += `  let type = 'file';\n`;
+  sb += `  if (['jpg', 'jpeg', 'png', 'gif', 'bmp'].includes(ext)) type = 'image';\n`;
+  sb += `  else if (['mp4', 'avi', 'mov', 'wmv'].includes(ext)) type = 'video';\n`;
+  sb += `  else if (['doc', 'docx', 'pdf', 'txt', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) type = 'doc';\n`;
+  sb += `  else if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) type = 'zip';\n`;
+  sb += `  if (url.includes('/lowCode/file/preview') && !url.includes('type=')) {\n`;
+  sb += `    url += (url.includes('?') ? '&' : '?') + 'type=' + type;\n`;
+  sb += `  }\n`;
+  sb += `  previewTitle.value = name;\n`;
+  sb += `  previewSrc.value = url;\n`;
+  sb += `  previewOpen.value = true;\n`;
   sb += `};\n\n`;
 
   sb += `const handleAdd = () => {\n`;
@@ -611,11 +642,11 @@ export function buildListSfcTemplate(table, columns) {
   sb += `};\n\n`;
 
   sb += `const handleUpdate = (row) => {\n`;
-  sb += `  openForm('edit', row.id, '修改');\n`;
+  sb += `  openForm('edit', row?.id, '修改');\n`;
   sb += `};\n\n`;
 
   sb += `const handleView = (row) => {\n`;
-  sb += `  openForm('view', row.id, '查看');\n`;
+  sb += `  openForm('view', row?.id, '查看');\n`;
   sb += `};\n\n`;
 
   if (isFlow) {
@@ -634,9 +665,9 @@ export function buildListSfcTemplate(table, columns) {
 
 
   sb += `const handleDelete = (row) => {\n`;
-  sb += `  const delIds = row.id || ids.value.join(',');\n`;
+  sb += `  const delIds = row?.id || ids.value.join(',');\n`;
   sb += `  ElMessageBox.confirm('是否确认删除选中的数据项？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {\n`;
-  sb += `    return request({ url: \`/lowCode/data/\${modelId.value}/\${delIds}\`, method: 'delete' });\n`;
+  sb += `    return request({ url: \`/lowCode/data/\${tableName.value}/\${delIds}\`, method: 'delete' });\n`;
   sb += `  }).then(() => {\n`;
   sb += `    getList();\n`;
   sb += `    ElMessage.success('删除成功');\n`;
@@ -695,6 +726,15 @@ export function buildListSfcTemplate(table, columns) {
   sb += `}\n`;
   sb += `.form-dialog :deep(.el-card) {\n`;
   sb += `  border: none;\n`;
+  sb += `}\n`;
+  sb += `.preview-dialog :deep(.el-dialog__body) {\n`;
+  sb += `  padding: 0 !important;\n`;
+  sb += `  overflow: hidden;\n`;
+  sb += `}\n`;
+  sb += `.preview-dialog :deep(.el-dialog__header) {\n`;
+  sb += `  margin: 0;\n`;
+  sb += `  padding: 15px 20px;\n`;
+  sb += `  border-bottom: 1px solid #f2f2f2;\n`;
   sb += `}\n`;
   sb += `</style>`;
 

@@ -36,8 +36,8 @@
         </el-form>
 
         <el-row :gutter="10" class="mb8">
-          <el-tag type="primary" style="margin-right: 10px" v-for="tag in checkedItemList" :key="tag.userId" closable
-            @close="handleClose(tag.userId)">{{ tag.userId }}</el-tag>
+          <el-tag type="primary" style="margin-right: 10px" v-for="tag in checkedItemList" :key="tag.id" closable
+            @close="handleClose(tag.id)">{{ tag.id }}</el-tag>
         </el-row>
 
         <el-table v-loading="loading" :data="userList" @row-click="handleCheck">
@@ -148,14 +148,14 @@ watch(() => props.selectUser, (val, oldVal) => {
   if (oldVal) {
     nextTick(() => {
       checkedItemList.value = checkedItemList.value.filter(e => {
-        let index = val ? val.findIndex(v => v === e.userId) : -1;
+        let index = val ? val.findIndex(v => v === e.id) : -1;
         userList.value.forEach(u => {
-          if (u.userId === e.userId) u.isChecked = index !== -1;
+          if (u.id === e.id) u.isChecked = index !== -1;
         });
         return index !== -1;
       });
     });
-  } else checkedItemList.value = val ? val.map(e => { return { userId: e } }) : [];
+  } else checkedItemList.value = val ? val.map(e => { return { id: e } }) : [];
 }, { deep: true, immediate: true });
 /** 查询部门下拉树结构 */
 function getDeptTree() {
@@ -176,7 +176,7 @@ function getList() {
     loading.value = false;
     total.value = res.total;
     res.rows.forEach(item => {
-      item.isChecked = checkedItemList.value.findIndex(e => e.userId === item.userId) !== -1;
+      item.isChecked = checkedItemList.value.findIndex(e => e.id === item.id) !== -1;
     })
     userList.value = res.rows;
     isCheckedAll();
@@ -217,15 +217,15 @@ function handleCheckAll() {
   if (checkAllInfo.value.isChecked) {
     userList.value = userList.value.map(item => {
       item.isChecked = true;
-      if (checkedItemList.value.findIndex(e => e.userId === item.userId) === -1) {
-        checkedArr.push({ userId: item.userId });
+      if (checkedItemList.value.findIndex(e => e.id === item.id) === -1) {
+        checkedArr.push({ id: item.id });
       }
       return item;
     });
   } else {
     userList.value = userList.value.map(item => {
       item.isChecked = false;
-      let index = checkedArr.findIndex(e => e.userId === item.userId);
+      let index = checkedArr.findIndex(e => e.id === item.id);
       if (index !== -1) checkedArr.splice(index, 1);
       return item;
     });
@@ -237,19 +237,19 @@ function handleCheck(row) {
   // 转办|委派仅支持单选
   if (['转办', '委派'].includes(props.type)) {
     userList.value.forEach(e => {
-      if (e.userId === row.userId) e.isChecked = true;
+      if (e.id === row.id) e.isChecked = true;
       else e.isChecked = false;
     });
-    checkedItemList.value = [{ userId: row.userId }];
+    checkedItemList.value = [{ id: row.id }];
   } else {
     userList.value.forEach(e => {
-      if (e.userId === row.userId) e.isChecked = !e.isChecked;
+      if (e.id === row.id) e.isChecked = !e.isChecked;
     });
     const checkedArr = [...checkedItemList.value];
     if (row.isChecked) {
-      checkedArr.push({ userId: row.userId });
+      checkedArr.push({ id: row.id });
     } else {
-      const index = checkedArr.findIndex(n => n.userId === row.userId);
+      const index = checkedArr.findIndex(n => n.id === row.id);
       if (index !== -1) checkedArr.splice(index, 1);
     }
     checkedItemList.value = checkedArr;
@@ -257,12 +257,12 @@ function handleCheck(row) {
   }
 };
 // 删除标签
-function handleClose(userId) {
+function handleClose(id) {
   userList.value.forEach(e => {
-    if (e.userId === userId) e.isChecked = !e.isChecked;
+    if (e.id === id) e.isChecked = !e.isChecked;
   });
   const checkedArr = checkedItemList.value
-  const index = checkedArr.findIndex(n => n.userId === userId);
+  const index = checkedArr.findIndex(n => n.id === id);
   if (index !== -1) checkedArr.splice(index, 1);
   checkedItemList.value = checkedArr;
   isCheckedAll();

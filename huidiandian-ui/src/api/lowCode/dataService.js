@@ -59,3 +59,28 @@ export function executeDataService(code, method, params) {
         })
     }
 }
+// 批量新增数据服务
+export function batchAddDataService(data) {
+    return request({
+        url: '/lowcode/dataService/batch',
+        method: 'post',
+        data: data
+    })
+}
+
+// 查询数据服务日志列表
+export function listDataServiceLog(query) {
+    return request({
+        url: '/lowcode/dataService/log/list',
+        method: 'get',
+        params: query
+    })
+}
+
+// 删除数据服务日志
+export function delDataServiceLog(ids) {
+    return request({
+        url: '/lowcode/dataService/log/' + ids,
+        method: 'delete'
+    })
+}

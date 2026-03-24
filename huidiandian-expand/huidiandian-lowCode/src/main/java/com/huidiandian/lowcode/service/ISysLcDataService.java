@@ -58,4 +58,14 @@ public interface ISysLcDataService {
      * 根据表名获取模型ID
      */
     Long getModelIdByTableName(String tableName);
+
+    /**
+     * 更新业务数据的审核状态
+     *
+     * @param modelId 模型 ID
+     * @param id      主键 ID
+     * @param status  审核状态 (0: 未提交, 1: 审核中, 2: 已通过, 3: 已驳回)
+     * @return 影响行数
+     */
+    int updateAuditStatus(Long modelId, Long id, String status);
 }

@@ -420,9 +420,9 @@ function submitForm() {
 
 /** 删除按钮操作 */
 function handleDelete(row) {
-    const tIds = row.id || ids.value;
-    proxy.$modal.confirm('是否确认强制删除模型表编号为"' + tIds + '"的数据项？这亦将级联干掉所有的子字段配置。注意：实际数据库中的表数据需手工丢弃。').then(function () {
-        return delModelTable(tIds);
+    const delIds = row?.id || ids.value.join(',');
+    proxy.$modal.confirm('是否确认强制删除模型表编号为"' + delIds + '"的数据项？这亦将级联干掉所有的子字段配置。注意：实际数据库中的表数据需手工丢弃。').then(function () {
+        return delModelTable(delIds);
     }).then(() => {
         getList();
         proxy.$modal.msgSuccess("删除成功");

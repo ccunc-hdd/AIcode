@@ -13,6 +13,8 @@ import com.huidiandian.common.utils.file.FileTypeUtils;
 import com.huidiandian.file.domain.SysFileEntity;
 import com.huidiandian.file.service.ISysFileService;
 import com.huidiandian.lowcode.service.ISysLcModelRoleService;
+import com.huidiandian.lowcode.service.ISysLcDataService;
+import com.huidiandian.common.exception.ServiceException;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -41,6 +43,9 @@ public class SysLcFileUploadController extends BaseController {
     @Autowired
     private ISysLcModelRoleService sysLcModelRoleService;
 
+    @Autowired
+    private ISysLcDataService sysLcDataService;
+
     /**
      * 获取文件访问票据
      */
@@ -59,8 +64,12 @@ public class SysLcFileUploadController extends BaseController {
         return AjaxResult.success("获取成功", ticket);
     }
 
-    @PostMapping("/upload/{modelId}")
-    public AjaxResult upload(@PathVariable("modelId") Long modelId, MultipartFile file) {
+    @PostMapping("/upload/{tableName}")
+    public AjaxResult upload(@PathVariable("tableName") String tableName, MultipartFile file) {
+        Long modelId = sysLcDataService.getModelIdByTableName(tableName);
+        if (modelId == null) {
+            throw new ServiceException("模型不存在，表名: " + tableName);
+        }
         try {
             // 设置上传的基础目录，按照 lowCode 模块划分，内部包含 modelId
             String baseDir = Config.getUploadPath() + "/lowCode/" + modelId;

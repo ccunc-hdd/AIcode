@@ -1,0 +1,161 @@
+
+/* 样式保持不变，与用户提供的原代码一致 */
+.gross-profit-workbench[data-v-d589b59b] {
+  padding: 20px;
+  background-color: #f5f7fa;
+  height: calc(100vh - 40px);
+  overflow-y: auto;
+  position: relative;
+  scrollbar-width: thin;
+}
+.workbench-container[data-v-d589b59b] {
+  height: calc(100% - 60px);
+  overflow: hidden;
+}
+.left-panel[data-v-d589b59b], .right-panel[data-v-d589b59b] {
+  height: 100%;
+  overflow-y: auto;
+  padding: 0 10px;
+  scrollbar-width: thin;
+}
+.page-header[data-v-d589b59b] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+  background: linear-gradient(135deg, #f0f2f5 0%, #e9ecef 100%);
+  padding: 12px 16px;
+  border-radius: 8px;
+}
+.page-title[data-v-d589b59b] {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+}
+.metrics-cards[data-v-d589b59b] {
+  display: flex;
+  gap: 16px;
+  margin-bottom: 20px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.metric-card[data-v-d589b59b] {
+  flex: 1;
+  min-width: 180px;
+  border-radius: 12px;
+  padding: 12px 16px;
+  color: white;
+  transition: all 0.3s;
+  background-size: cover;
+}
+.metric-content[data-v-d589b59b] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.metric-info[data-v-d589b59b] {
+  flex: 1;
+}
+.metric-title[data-v-d589b59b] {
+  font-size: 14px;
+  opacity: 0.9;
+  margin-bottom: 8px;
+}
+.metric-value[data-v-d589b59b] {
+  font-size: 24px;
+  font-weight: bold;
+  margin-bottom: 4px;
+}
+.metric-trend[data-v-d589b59b] {
+  font-size: 12px;
+}
+.up[data-v-d589b59b] {
+  color: #d4f0d4;
+}
+.down[data-v-d589b59b] {
+  color: #ffd9d9;
+}
+.filter-panel[data-v-d589b59b] {
+  background: white;
+  padding: 16px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+.record-list[data-v-d589b59b] {
+  background: white;
+  border-radius: 8px;
+  overflow: auto;
+  scrollbar-width: thin;
+  height: calc(100% - 260px);
+}
+.right-panel[data-v-d589b59b] {
+  background: white;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+  overflow-y: auto;
+}
+.detail-tabs[data-v-d589b59b] {
+  height: 100%;
+}
+.tab-content[data-v-d589b59b] {
+  padding: 12px 0;
+  min-height: 300px;
+}
+.bottom-actions[data-v-d589b59b] {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  background: white;
+  padding: 12px 20px;
+  text-align: right;
+  border-top: 1px solid #e4e7ed;
+  z-index: 10;
+  box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+}
+.ai-assistant-btn[data-v-d589b59b] {
+  position: fixed;
+  bottom: 80px;
+  right: 30px;
+  z-index: 100;
+  width: auto;
+  padding: 10px 20px;
+  border-radius: 40px;
+  background: #409eff;
+  color: white;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.2);
+}
+.ai-drawer-header[data-v-d589b59b] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+.ai-panel[data-v-d589b59b] {
+  padding: 16px;
+}
+.ai-field[data-v-d589b59b] {
+  margin-bottom: 24px;
+}
+.field-label[data-v-d589b59b] {
+  font-weight: 600;
+  margin-bottom: 8px;
+  color: #333;
+}
+.ai-actions[data-v-d589b59b] {
+  display: flex;
+  gap: 12px;
+  margin-top: 20px;
+  justify-content: flex-end;
+}
+.pagination-container[data-v-d589b59b] {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+}

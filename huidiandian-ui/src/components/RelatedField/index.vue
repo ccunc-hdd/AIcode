@@ -461,7 +461,7 @@ async function loadDisplayData() {
   displayList.value = newList;
 
   // 2. 如果存在缺失名称的 ID，向后端发起批量查询
-  if (idsToFetch.length > 0 && columnConfig.value?.relateTableId) {
+  if (idsToFetch.length > 0 && columnConfig.value?.relate) {
      fetchDataByIds(idsToFetch);
   }
 }
@@ -469,7 +469,7 @@ async function loadDisplayData() {
 /** 通过 ID 列表批量拉取数据详情 */
 async function fetchDataByIds(ids) {
    try {
-      const res = await listModelData(columnConfig.value.relateTableId, { 
+      const res = await listModelData(columnConfig.value.relate, { 
          ids: ids.join(','), 
          pageSize: ids.length,
          pageNum: 1
@@ -541,7 +541,7 @@ function handleSettings() {
 
 /** 列表查询逻辑 */
 async function handleQuery() {
-  if (!columnConfig.value.relateTableId) return;
+  if (!columnConfig.value.relate) return;
   
   loading.value = true;
   try {
@@ -556,7 +556,7 @@ async function handleQuery() {
         }
     });
 
-    const res = await listModelData(columnConfig.value.relateTableId, query);
+    const res = await listModelData(columnConfig.value.relate, query);
     if (res.code === 200) {
         dataList.value = res.data.items || [];
         total.value = res.data.total || 0;
@@ -600,7 +600,7 @@ async function handleConfirm() {
     
     submitLoading.value = true;
     try {
-        const res = await addModelData(columnConfig.value.relateTableId, form.value);
+        const res = await addModelData(columnConfig.value.relate, form.value);
         if (res.code === 200) {
             proxy.$modal.msgSuccess(`成功添加并关联了${label.value}`);
             const newId = res.data.id || res.data;
