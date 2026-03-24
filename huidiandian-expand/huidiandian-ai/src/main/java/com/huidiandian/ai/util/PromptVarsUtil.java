@@ -13,6 +13,7 @@ import com.huidiandian.system.service.ISysCategoryTreeService;
 import com.huidiandian.system.service.ISysConfigService;
 import com.huidiandian.system.service.ISysRoleService;
 import com.huidiandian.common.core.domain.entity.SysRole;
+import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.core.domain.entity.SysDictData;
 import com.huidiandian.common.core.domain.entity.SysMenu;
 import com.huidiandian.system.mapper.SysMenuMapper;
@@ -499,7 +500,12 @@ public class PromptVarsUtil {
 
     /** {target_module_statistics} 当前模块数据统计信息 */
     public String replaceTargetModuleStatistics(String content, Long moduleId) {
-        List<Map<String, Object>> list = dataService.selectList(moduleId, new HashMap<>());
+        SysLcModelTable table = modelService.getModelTableById(moduleId);
+        if (table == null) {
+            return replaceVal(content, "{target_module_statistics}", "0");
+        }
+        TableDataInfo tableData = dataService.selectList(table.getTableName(), new HashMap<>());
+        List<?> list = tableData != null ? tableData.getRows() : null;
         int count = list != null ? list.size() : 0;
         return replaceVal(content, "{target_module_statistics}", "共有 " + count + " 条记录");
     }
@@ -527,7 +533,11 @@ public class PromptVarsUtil {
     /** {target_data_info} 当前模块数据信息 */
     public String replaceTargetDataInfo(String content, Long moduleId, String dataId) {
         try {
-            Map<String, Object> data = dataService.selectById(moduleId, Long.valueOf(dataId));
+            SysLcModelTable table = modelService.getModelTableById(moduleId);
+            if (table == null) {
+                return replaceVal(content, "{target_data_info}", "");
+            }
+            Map<String, Object> data = dataService.selectById(table.getTableName(), Long.valueOf(dataId));
             return replaceVal(content, "{target_data_info}", data != null ? data.toString() : "");
         } catch (Exception e) {
             return replaceVal(content, "{target_data_info}", "");

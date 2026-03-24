@@ -10,8 +10,69 @@
 
         <nav class="portal-nav">
           <ul class="nav-links">
-            <li v-for="menu in guestMenus" :key="menu.path" class="nav-item">
-              <a @click="handleNavigate(menu)">{{ menu.meta?.title || menu.name }}</a>
+            <!-- 固定首页菜单 -->
+            <li class="nav-item">
+              <a
+                class="nav-link"
+                :class="{ 'is-active-home': isHome }"
+                @click="goHome"
+              >首页</a>
+            </li>
+            <li
+              v-for="menu in portalMenus"
+              :key="menu.path"
+              class="nav-item"
+              :class="{ 'has-sub': getVisibleChildren(menu).length > 0 }"
+            >
+              <!-- 顶层项 -->
+              <a
+                class="nav-link"
+                :class="{ 'is-dir': !isClickable(menu) }"
+                @click="isClickable(menu) && handleNavigate(menu)"
+              >
+                {{ getMenuTitle(menu) }}
+                <el-icon v-if="getVisibleChildren(menu).length" class="nav-arr"><ArrowDown /></el-icon>
+              </a>
+
+              <!-- 分栏式下拉菜单 (仿明道云风格) -->
+              <div v-if="getVisibleChildren(menu).length" class="mega-menu" @mouseleave="activeCategory = ''">
+                <div class="mega-container" :class="{ 'has-active': activeCategory }">
+                  <!-- 左侧分类列表 (二级) -->
+                  <div class="mega-left">
+                    <div
+                      v-for="child in getVisibleChildren(menu)"
+                      :key="child.path"
+                      class="mega-category-item"
+                      :class="{ 'is-active': activeCategory === child.path }"
+                      @mouseenter="handleCategoryHover(child)"
+                    >
+                      <div 
+                        class="category-title" 
+                        :class="{ 'is-clickable': isClickable(child) }"
+                        @click="isClickable(child) && handleNavigate(child)"
+                      >
+                        <span>{{ getMenuTitle(child) }}</span>
+                        <el-icon v-if="getVisibleChildren(child).length" class="cat-arr"><ArrowRight /></el-icon>
+                      </div>
+                      
+                      <!-- 右侧展开的功能项 (三级) - 悬浮激活显示 -->
+                      <div v-if="getVisibleChildren(child).length" v-show="activeCategory === child.path" class="mega-right">
+                        <div class="right-content">
+                          <div
+                            v-for="grand in getVisibleChildren(child)"
+                            :key="grand.path"
+                            class="func-item"
+                            @click="isClickable(grand) && handleNavigate(grand)"
+                          >
+                            <div class="func-title">{{ getMenuTitle(grand) }}</div>
+                            <div v-if="grand.meta && grand.meta.remark" class="func-desc">{{ grand.meta.remark }}</div>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </li>
           </ul>
         </nav>
@@ -152,7 +213,7 @@
           </section>
         </div>
 
-        <!-- Render Child Components (Dynamic Pages) -->
+        <!-- Render Child Pages via router-view -->
         <div v-else class="inner-page-container">
           <router-view v-slot="{ Component }">
             <transition name="fade-slide" mode="out-in">
@@ -163,8 +224,8 @@
       </Transition>
     </main>
 
-    <!-- Footer -->
-    <footer class="portal-footer">
+    <!-- Footer (Only on Home) -->
+    <footer v-if="isHome" class="portal-footer">
       <div class="footer-wrap">
         <div class="footer-left">
           <div class="footer-logo">Huidian LowCode</div>
@@ -203,7 +264,8 @@ import usePermissionStore from '@/store/modules/permission'
 import { getToken } from '@/utils/auth'
 import { getCodeImg } from "@/api/login"
 import { getConfigKey } from "@/api/system/config"
-import { VideoPlay, Lightning, Connection, Cpu, User, Lock, CircleCheck, ArrowDown, Close, Box } from '@element-plus/icons-vue'
+import { getGuestRouters } from '@/api/menu'
+import { VideoPlay, Lightning, Connection, Cpu, User, Lock, CircleCheck, ArrowDown, ArrowRight, Close, Box } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 
 const { proxy } = getCurrentInstance()
@@ -233,21 +295,49 @@ const loginRules = {
   code: [{ required: true, trigger: "change", message: "请输入验证码" }]
 }
 
+// 基于路由路径判断是否为首页（参照 user.vue 的 route.path 检测方式）
 const isHome = computed(() => route.path === '/portal' || route.path === '/portal/')
 const isLoggedIn = computed(() => !!userStore.token && userStore.nickName)
 
-const guestMenus = computed(() => {
-  return permissionStore.sidebarRouters.filter(r => r.path !== '/portal' && !r.hidden)
-})
+// 门户导航独立状态，不依赖 sidebarRouters（避免进入工作台后被覆盖）
+const portalMenus = ref([])
+// 当前选中的二级分类路径，用于控制右侧面板展示
+const activeCategory = ref('')
 
-onMounted(() => {
+function loadPortalMenus() {
+  getGuestRouters().then(res => {
+    const raw = (res.data || []).filter(r => !r.hidden)
+    // 只取顶层菜单，过滤掉没有 path 的空节点
+    portalMenus.value = raw.filter(r => r.path && r.path !== '/portal')
+    
+    // 取消默认选中，实现“初始不展示三级区域”的需求
+    /*
+    if (portalMenus.value.length) {
+      const firstMenu = portalMenus.value[0]
+      const children = getVisibleChildren(firstMenu)
+      if (children.length) {
+        activeCategory.value = children[0].path
+      }
+    }
+    */
+  }).catch(() => {
+    portalMenus.value = []
+  })
+}
+
+onMounted(async () => {
   window.addEventListener('scroll', handleScroll)
-  
+
   getCode()
   getRegisterConfig()
-  
-  if (getToken() && !userStore.nickName) {
-    userStore.getInfo()
+  loadPortalMenus()
+
+  // 核心修复：必须 await generateRoutes，否则路由未注册就跳转会 404
+  if (getToken()) {
+    if (!userStore.nickName) {
+      await userStore.getInfo()
+    }
+    await permissionStore.generateRoutes('portal')
   }
 })
 
@@ -275,13 +365,15 @@ function handlePortalLogin() {
   proxy.$refs.loginRef.validate(valid => {
     if (valid) {
       loading.value = true
-      userStore.login(loginForm.value).then(() => {
+      userStore.login(loginForm.value).then(async () => {
         showLogin.value = false
         loading.value = false
         ElMessage.success("登录成功")
-        userStore.getInfo().then(() => {
-           permissionStore.generateRoutes('portal')
-        })
+        // 必须 await，确保路由在菜单加载前就注册完毕
+        await userStore.getInfo()
+        await permissionStore.generateRoutes('portal')
+        // 登录后重新加载门户菜单（可能有权限菜单）
+        loadPortalMenus()
       }).catch(() => {
         loading.value = false
         if (captchaEnabled.value) getCode()
@@ -300,8 +392,69 @@ function handleScroll() {
   isScrolled.value = window.scrollY > 20
 }
 
-function handleNavigate(menu) {
-  router.push(menu.path.startsWith('/') ? menu.path : `/portal/${menu.path}`)
+async function handleNavigate(menu) {
+  const path = menu.path || ''
+  if (!path) return
+
+  // 未登录时，拦截跳转，弹出登录框
+  if (!getToken()) {
+    showLogin.value = true
+    return
+  }
+
+  // 如果路由还未注册，先等待注册完毕
+  if (permissionStore.sidebarRouters.length <= 5) {
+    await permissionStore.generateRoutes('portal')
+  }
+
+  // 参照 user.vue 的方式：
+  // permission.js 的 extractLeafRoutes 会将路径去除前导 /，
+  // 然后挂载为 /portal 的子路由，实际访问路径是 /portal/dynamic/lc_cs/list
+  let relativePath = path.startsWith('/') ? path.slice(1) : path
+  const targetPath = '/portal/' + relativePath
+
+  router.push(targetPath)
+  activeCategory.value = ''
+}
+
+/**
+ * 处理二级分类悬浮
+ */
+function handleCategoryHover(child) {
+  if (getVisibleChildren(child).length) {
+    activeCategory.value = child.path
+  }
+}
+
+/**
+ * 原有的点击处理（如果用户点击二级菜单且没有子项则跳转）已内联至模板 @click
+ */
+
+/**
+ * 返回菜单标题，防御式取値
+ */
+function getMenuTitle(menu) {
+  return (menu.meta && menu.meta.title) ? menu.meta.title : (menu.name || '')
+}
+
+/**
+ * 判断是否可以点击跳转（仅菜单类型 'C' 可点击）
+ * 目录类型 'M' 不可点击，用于展开子菜单
+ * 如果后端未返回 menuType 则用有无子菜单判断
+ */
+function isClickable(menu) {
+  if (menu.menuType === 'C') return true
+  if (menu.menuType === 'M' || menu.menuType === 'F') return false
+  // 寄退判断：没有可见子菜单 = 可点击的叶子菜单
+  return getVisibleChildren(menu).length === 0
+}
+
+/**
+ * 获取可见子菜单（过滤 hidden）
+ */
+function getVisibleChildren(menu) {
+  if (!menu.children || !menu.children.length) return []
+  return menu.children.filter(c => !c.hidden)
 }
 
 function goHome() {
@@ -378,19 +531,173 @@ function handleExplore() {
   .nav-links {
     display: flex;
     list-style: none;
-    gap: 40px;
+    gap: 32px;
     margin: 0;
     padding: 0;
 
-    .nav-item a {
-      font-size: 15px;
-      font-weight: 500;
-      color: #333;
-      cursor: pointer;
-      transition: color 0.2s;
-      &:hover { color: #2196F3; }
+    .nav-item {
+      position: relative;
+      display: flex;
+      align-items: center;
+
+      &:hover > .mega-menu {
+        display: block;
+        animation: navSubIn 0.2s ease-out;
+      }
+
+      .nav-link {
+        font-size: 15px;
+        font-weight: 500;
+        color: #1e293b;
+        cursor: pointer;
+        transition: color 0.2s;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        white-space: nowrap;
+        padding: 12px 0; // 适当增加垂直 padding 扩大热区触发范围
+        &:hover { color: #2196F3; }
+        &.is-dir { cursor: default; }
+        &.is-active-home {
+          color: #2196F3;
+          font-weight: 700;
+        }
+
+        .nav-arr {
+          font-size: 12px;
+          color: #94a3b8;
+          transition: transform 0.2s;
+        }
+      }
+
+      &:hover > .nav-link .nav-arr {
+        transform: rotate(180deg);
+        color: #2196F3;
+      }
     }
   }
+
+  // 大菜单 (仿明道云分栏级联结构)
+  .mega-menu {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    background: #fff;
+    border-radius: 4px;
+    box-shadow: 0 10px 40px rgba(0,0,0,0.12);
+    border: 1px solid #f1f5f9;
+    z-index: 2000;
+    margin-top: 8px; // 与 header 的间距
+
+    // 关键修复：添加“隐形桥梁”填补 8px 间隙，防止鼠标下移时 hover 中断
+    &::before {
+      content: '';
+      position: absolute;
+      top: -8px;
+      left: 0;
+      width: 100%;
+      height: 8px;
+      background: transparent;
+    }
+
+    .mega-container {
+      display: flex;
+      min-width: 220px;
+      transition: min-width 0.2s;
+      
+      &.has-active {
+        min-width: 540px; 
+      }
+    }
+
+    .mega-left {
+      width: 220px;
+      padding: 12px 0;
+      background: #fcfdfe;
+      border-right: 1px solid #f1f5f9;
+
+      .mega-category-item {
+        position: static; 
+
+        // 选中状态样式
+        &.is-active .category-title {
+          background: #f1f5f9;
+          color: #2196F3;
+          font-weight: 600;
+          .cat-arr { visibility: visible; }
+        }
+
+        .category-title {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          padding: 12px 24px;
+          font-size: 14px;
+          color: #334155;
+          cursor: pointer;
+          transition: all 0.2s;
+          
+          &:hover:not(.is-active) {
+            background: #f8fafc;
+            color: #2196F3;
+          }
+
+          .cat-arr {
+            font-size: 12px;
+            color: #2196F3;
+            visibility: hidden;
+          }
+        }
+      }
+    }
+
+    .mega-right {
+      position: absolute;
+      top: 0;
+      left: 220px;
+      right: 0;
+      min-height: 100%;
+      background: #fff;
+      padding: 16px 24px 24px;
+      border-radius: 0 4px 4px 0;
+      box-shadow: inset 1px 0 0 #f1f5f9;
+
+      .right-content {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+
+      .func-item {
+        padding: 10px 12px;
+        border-radius: 4px;
+        cursor: pointer;
+        transition: background 0.2s;
+
+        &:hover {
+          background: #f8fafc;
+          .func-title { color: #2196F3; }
+        }
+
+        .func-title {
+          font-size: 14px;
+          font-weight: 600;
+          color: #1e293b;
+          margin-bottom: 2px;
+        }
+        .func-desc {
+          font-size: 12px;
+          color: #94a3b8;
+        }
+      }
+    }
+  }
+}
+
+@keyframes navSubIn {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 
 .header-auth {
@@ -399,20 +706,23 @@ function handleExplore() {
   gap: 16px;
 
   .login-trigger {
-    color: #333 !important;
-    font-weight: 500;
-    font-size: 15px;
-    &:hover { color: #2196F3 !important; }
+    color: #334155 !important;
+    font-size: 14px;
+    border: 1px solid #e2e8f0 !important;
+    padding: 10px 24px !important;
+    border-radius: 4px;
+    &:hover { background: #f8fafc !important; }
   }
 
   .signup-btn {
     padding: 10px 24px;
     font-weight: 600;
-    background: #2196F3 !important;
+    background: #2196f3 !important;
     border: none !important;
     border-radius: 4px !important;
-    font-size: 15px;
-    &:hover { background: #1E88E5 !important; }
+    color: #fff !important;
+    font-size: 14px;
+    &:hover { background: #1b81d2 !important; }
   }
 
   .lang-selector {
@@ -588,10 +898,17 @@ function handleExplore() {
 }
 
 /* --- Inner Page Area --- */
-.inner-page-container {
+/* Header 固定定位高 70px，主内容必须偏移相同高度 */
+.portal-main {
   padding-top: 70px;
+}
+
+.inner-page-container {
+  width: 100%;
   min-height: calc(100vh - 70px);
-  background: #f8fafc;
+  padding: 0;
+  background: #f5f7fa;
+  overflow: auto;
 }
 
 /* --- Footer --- */

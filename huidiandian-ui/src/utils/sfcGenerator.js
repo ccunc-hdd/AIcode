@@ -571,8 +571,8 @@ export function buildListSfcTemplate(table, columns) {
   sb += `    method: 'get',\n`;
   sb += `    params: queryParams.value\n`;
   sb += `  }).then(res => {\n`;
-  sb += `    dataList.value = res.data.items;\n`;
-  sb += `    total.value = res.data.total;\n`;
+  sb += `    dataList.value = res.rows;\n`;
+  sb += `    total.value = res.total;\n`;
   sb += `    loading.value = false;\n`;
   sb += `  });\n`;
   sb += `};\n\n`;

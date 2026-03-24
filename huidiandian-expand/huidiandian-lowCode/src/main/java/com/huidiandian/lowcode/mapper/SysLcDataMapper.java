@@ -17,6 +17,14 @@ public interface SysLcDataMapper {
                         @Param("isRangeMap") Map<String, Boolean> isRangeMap);
 
         /**
+         * 查询满足条件的记录总数
+         */
+        long selectCount(@Param("tableName") String tableName,
+                        @Param("queryParams") Map<String, Object> queryParams,
+                        @Param("isFuzzyMap") Map<String, Boolean> isFuzzyMap,
+                        @Param("isRangeMap") Map<String, Boolean> isRangeMap);
+
+        /**
          * 专用低开销权限校验，只查 count，不查具体各个字段、不查多余记录、不排序
          *
          * @param tableName    表名

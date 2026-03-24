@@ -62,7 +62,7 @@ public class SysLcFlowApiController extends BaseController {
                 return AjaxResult.error("当前模型未绑定工作流，无法发起");
             }
 
-            Map<String, Object> businessData = sysLcDataService.selectById(modelId, recordId);
+            Map<String, Object> businessData = sysLcDataService.selectById(table.getTableName(), recordId);
             Object status = businessData.get("audit_status");
             if ("1".equals(status) || "2".equals(status)) {
                 throw new ServiceException("当前数据审核中或已通过");
@@ -115,7 +115,11 @@ public class SysLcFlowApiController extends BaseController {
     @GetMapping("/getFormData")
     public AjaxResult getFormData(@RequestParam Long modelId, @RequestParam Long recordId) {
         try {
-            Map<String, Object> data = sysLcDataService.selectById(modelId, recordId);
+            SysLcModelTable table = sysLcModelService.getModelTableById(modelId);
+            if (table == null) {
+                return AjaxResult.error("模型不存在");
+            }
+            Map<String, Object> data = sysLcDataService.selectById(table.getTableName(), recordId);
             return AjaxResult.success(data);
         } catch (Exception e) {
             logger.error("获取低代码表单数据异常", e);
@@ -138,7 +142,7 @@ public class SysLcFlowApiController extends BaseController {
 
             // 1. 如果有数据，先更新业务表单
             if (data != null && !data.isEmpty()) {
-                sysLcDataService.updateData(modelId, recordId, data);
+                SysLcModelTable table = sysLcModelService.getModelTableById(modelId); if (table != null) { sysLcDataService.updateData(table.getTableName(), recordId, data); }
             }
 
             // 2. 发起流程同意
@@ -179,7 +183,7 @@ public class SysLcFlowApiController extends BaseController {
 
             // 1. 如果有数据，先更新业务表单
             if (data != null && !data.isEmpty()) {
-                sysLcDataService.updateData(modelId, recordId, data);
+                SysLcModelTable table = sysLcModelService.getModelTableById(modelId); if (table != null) { sysLcDataService.updateData(table.getTableName(), recordId, data); }
             }
 
             // 2. 发起流程驳回

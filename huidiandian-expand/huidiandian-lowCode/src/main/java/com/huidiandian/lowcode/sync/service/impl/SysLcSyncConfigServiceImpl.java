@@ -228,7 +228,7 @@ public class SysLcSyncConfigServiceImpl implements ISysLcSyncConfigService
                 targetRow.put(dstField, srcRow.get(srcField));
             }
             
-            sysLcDataService.insertData(modelId, targetRow);
+            sysLcDataService.insertData(targetTable, targetRow);
             count++;
         }
         return count;

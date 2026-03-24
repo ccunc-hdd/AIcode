@@ -21,7 +21,6 @@ import org.springframework.stereotype.Component;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
-import java.util.HashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -182,14 +181,15 @@ public class DataServiceExecutionEngine {
     private Object doExecuteInternal(SysLcDataService serviceConfig, Map<String, Object> params) {
         String code = serviceConfig.getCode();
 
-        // 类型 1: 基于模型配置
-        if ("1".equals(serviceConfig.getType())) {
-            Long modelId = serviceConfig.getModelId();
-            if (modelId == null) {
-                throw new ServiceException("基于模型配置的数据服务[" + code + "]未指定模型ID！");
+            // 类型 1: 基于模型配置
+            if ("1".equals(serviceConfig.getType())) {
+                Long modelId = serviceConfig.getModelId();
+                if (modelId == null) {
+                    throw new ServiceException("基于模型配置的数据服务[" + code + "]未指定模型ID！");
+                }
+                String tableName = sysLcDataService.getTableName(modelId);
+                return sysLcDataService.selectList(tableName, params);
             }
-            return sysLcDataService.selectList(modelId, params);
-        }
         // 类型 2: 自定义 SQL
         else if ("2".equals(serviceConfig.getType())) {
             String sql = serviceConfig.getCustomSql();

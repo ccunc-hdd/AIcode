@@ -108,7 +108,6 @@ public class SysFileServiceImpl implements ISysFileService {
         if (value == null)
             return;
 
-        // 特殊处理：如果是 Map (Amis 对象格式)，先提取 ID
         if (value instanceof Map) {
             Map<?, ?> valMap = (Map<?, ?>) value;
             Object idVal = valMap.get("id") != null ? valMap.get("id") : valMap.get("value");

@@ -1,15 +1,22 @@
 <template>
   <div :class="classObj" class="app-wrapper" :style="{ '--current-color': theme }">
     <div v-if="device === 'mobile' && sidebar.opened" class="drawer-bg" @click="handleClickOutside"/>
-    <sidebar v-if="!sidebar.hide" class="sidebar-container" />
-    <div :class="{ hasTagsView: needTagsView, sidebarHide: sidebar.hide }" class="main-container">
-      <div :class="{ 'fixed-header': fixedHeader }">
-        <navbar @setLayout="setLayout" />
-        <tags-view v-if="needTagsView" />
+    <template v-if="!isNoLayout">
+      <sidebar v-if="!sidebar.hide" class="sidebar-container" />
+      <div :class="{ hasTagsView: needTagsView, sidebarHide: sidebar.hide }" class="main-container">
+        <div :class="{ 'fixed-header': fixedHeader }">
+          <navbar @setLayout="setLayout" />
+          <tags-view v-if="needTagsView" />
+        </div>
+        <app-main />
+        <settings ref="settingRef" />
       </div>
-      <app-main />
-      <settings ref="settingRef" />
-    </div>
+    </template>
+    <template v-else>
+      <div class="main-container no-layout">
+        <app-main />
+      </div>
+    </template>
   </div>
 </template>
 
@@ -31,8 +38,12 @@ const classObj = computed(() => ({
   hideSidebar: !sidebar.value.opened,
   openSidebar: sidebar.value.opened,
   withoutAnimation: sidebar.value.withoutAnimation,
-  mobile: device.value === 'mobile'
+  mobile: device.value === 'mobile',
+  'no-layout-wrapper': isNoLayout.value
 }))
+
+const route = useRoute()
+const isNoLayout = computed(() => route.query.noLayout === '1')
 
 const { width, height } = useWindowSize()
 const WIDTH = 992 // refer to Bootstrap's responsive design
@@ -112,5 +123,11 @@ function setLayout() {
 
 .mobile .fixed-header {
   width: 100%;
+}
+
+.main-container.no-layout {
+  margin-left: 0 !important;
+  width: 100% !important;
+  min-height: 100vh;
 }
 </style>

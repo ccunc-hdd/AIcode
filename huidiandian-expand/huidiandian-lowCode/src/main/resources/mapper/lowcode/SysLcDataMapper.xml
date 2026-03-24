@@ -17,7 +17,7 @@
             `del_flag` = '0'
             <if test="queryParams != null">
                 <foreach collection="queryParams.entrySet()" item="value" index="key">
-                    <if test="value != null and value != '' and key != 'dataScopeSql'">
+                    <if test="value != null and value != '' and key != 'dataScopeSql' and key != 'offset' and key != 'limit'">
                         <choose>
                             <when test="key.endsWith('_start')">
                                 <choose>
@@ -60,6 +60,60 @@
             </if>
         </where>
         ORDER BY create_time DESC
+        <if test="queryParams.offset != null and queryParams.limit != null">
+            LIMIT ${queryParams.offset}, ${queryParams.limit}
+        </if>
+    </select>
+
+    <select id="selectCount" resultType="java.lang.Long">
+        SELECT COUNT(*)
+        FROM `${tableName}`
+        <where>
+            `del_flag` = '0'
+            <if test="queryParams != null">
+                <foreach collection="queryParams.entrySet()" item="value" index="key">
+                    <if test="value != null and value != '' and key != 'dataScopeSql' and key != 'offset' and key != 'limit'">
+                        <choose>
+                            <when test="key.endsWith('_start')">
+                                <choose>
+                                    <when test="isRangeMap != null and isRangeMap[key.substring(0, key.length() - 6)] == true">
+                                        AND SUBSTRING_INDEX(`${key.substring(0, key.length() - 6)}`, ',', -1) &gt;= #{value}
+                                    </when>
+                                    <otherwise>
+                                        AND `${key.substring(0, key.length() - 6)}` &gt;= #{value}
+                                    </otherwise>
+                                </choose>
+                            </when>
+                            <when test="key.endsWith('_end')">
+                                <choose>
+                                    <when test="isRangeMap != null and isRangeMap[key.substring(0, key.length() - 4)] == true">
+                                        AND SUBSTRING_INDEX(`${key.substring(0, key.length() - 4)}`, ',', 1) &lt;= #{value}
+                                    </when>
+                                    <otherwise>
+                                        AND `${key.substring(0, key.length() - 4)}` &lt;= #{value}
+                                    </otherwise>
+                                </choose>
+                            </when>
+                            <when test="key == 'ids' and value != null and value != ''">
+                                AND `id` IN
+                                <foreach collection="value.toString().split(',')" item="id" open="(" separator="," close=")">
+                                    #{id}
+                                </foreach>
+                            </when>
+                            <when test="isFuzzyMap != null and isFuzzyMap[key] != null and isFuzzyMap[key] == true">
+                                AND `${key}` LIKE CONCAT('%', #{value}, '%')
+                            </when>
+                            <otherwise>
+                                AND `${key}` = #{value}
+                            </otherwise>
+                        </choose>
+                    </if>
+                    <if test="key == 'dataScopeSql' and value != null and value != ''">
+                        ${value}
+                    </if>
+                </foreach>
+            </if>
+        </where>
     </select>
 
     <!-- 专用低开销权限校验，只查 count，不查具体各个字段、不查多余记录、不排序 -->

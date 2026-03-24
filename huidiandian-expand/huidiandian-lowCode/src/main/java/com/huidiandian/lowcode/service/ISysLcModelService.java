@@ -39,6 +39,11 @@ public interface ISysLcModelService {
     List<SysLcModelColumn> selectModelColumnListWithParam(SysLcModelColumn sysLcModelColumn);
 
     /**
+     * 根据模型表名获取单个模型表详情
+     */
+    SysLcModelTable getModelTableByTableName(String tableName);
+
+    /**
      * 根据表主键获取单个模型表详情
      */
     SysLcModelTable getModelTableById(Long id);

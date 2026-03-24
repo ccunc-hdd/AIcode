@@ -48,12 +48,9 @@
                             </span>
                             <template #dropdown>
                                 <el-dropdown-menu>
-                                    <el-dropdown-item v-if="permissionStore.terminalType !== 'admin'"
-                                        command="index">管理端</el-dropdown-item>
-                                    <el-dropdown-item v-if="permissionStore.terminalType !== 'dev'"
-                                        command="dev">开发端</el-dropdown-item>
-                                    <el-dropdown-item v-if="permissionStore.terminalType !== 'user'"
-                                        command="user">用户端</el-dropdown-item>
+                                    <el-dropdown-item command="index">管理端</el-dropdown-item>
+                                    <el-dropdown-item command="dev">开发端</el-dropdown-item>
+                                    <el-dropdown-item command="portal">首页</el-dropdown-item>
                                 </el-dropdown-menu>
                             </template>
                         </el-dropdown>

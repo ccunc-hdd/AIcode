@@ -121,4 +121,8 @@ public class LowCodeConstants {
                         Arrays.asList("id", "audit_status", "user_id", "create_time", "dept_id", "update_time",
                                         "unit_id"));
 
+        /** 系统分页参数字段 */
+        public static final List<String> PAGE_FIELDS = Collections.unmodifiableList(
+                        Arrays.asList("pageNum", "pageSize", "reasonable", "orderByColumn", "isAsc", "t"));
+
 }

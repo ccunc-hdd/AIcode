@@ -109,14 +109,9 @@ public class SysLcFileUploadController extends BaseController {
             data.put("newFileName", FileUtils.getName(fileName));
             data.put("originalFilename", file.getOriginalFilename());
 
-            // 返回兼容 AMIS 格式的结果 (内部 status 设为 0 表示成功)
-            return AjaxResult.success("上传成功", data)
-                    .put("status", 0)
-                    .put("msg", "上传成功");
+            return AjaxResult.success("上传成功", data);
         } catch (Exception e) {
-            return AjaxResult.error(e.getMessage())
-                    .put("status", 1)
-                    .put("msg", e.getMessage());
+            return AjaxResult.error(e.getMessage());
         }
     }
 

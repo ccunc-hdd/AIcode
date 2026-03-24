@@ -1,5 +1,6 @@
 package com.huidiandian.lowcode.service;
 
+import com.huidiandian.common.core.page.TableDataInfo;
 import java.util.List;
 import java.util.Map;
 
@@ -9,55 +10,69 @@ import java.util.Map;
 public interface ISysLcDataService {
 
     /**
-     * 查询动态表数据列表
+     * 查询动态表数据列表 (带分页)
      *
-     * @param modelId     模型 ID
+     * @param tableName   表名
      * @param queryParams 过滤参数
-     * @return 结果列表
+     * @return 分页结果对象
      */
-    List<Map<String, Object>> selectList(Long modelId, Map<String, Object> queryParams);
+    TableDataInfo selectList(String tableName, Map<String, Object> queryParams);
+
+    /**
+     * 查询满足条件的记录总数
+     *
+     * @param tableName   表名
+     * @param queryParams 过滤参数
+     * @return 总条数
+     */
+    long selectCount(String tableName, Map<String, Object> queryParams);
 
     /**
      * 根据 ID 查询单条记录
      *
-     * @param modelId 模型 ID
-     * @param id      主键 ID
+     * @param tableName 表名
+     * @param id        主键 ID
      * @return 记录详情
      */
-    Map<String, Object> selectById(Long modelId, Long id);
+    Map<String, Object> selectById(String tableName, Long id);
 
     /**
      * 动态插入一条记录
      *
-     * @param modelId 模型 ID
-     * @param data    插入的数据（键值对）
+     * @param tableName 表名
+     * @param data      插入的数据（键值对）
      * @return 产生的主键 ID
      */
-    Long insertData(Long modelId, Map<String, Object> data);
+    Long insertData(String tableName, Map<String, Object> data);
 
     /**
      * 动态更新一条记录
      *
-     * @param modelId 模型 ID
-     * @param id      主键 ID
-     * @param data    更新的数据（键值对）
+     * @param tableName 表名
+     * @param id        主键 ID
+     * @param data      更新的数据（键值对）
      * @return 影响行数
      */
-    int updateData(Long modelId, Long id, Map<String, Object> data);
+    int updateData(String tableName, Long id, Map<String, Object> data);
 
     /**
      * 逻辑批量删除记录
      *
-     * @param modelId 模型 ID
-     * @param ids     ID 集合
+     * @param tableName 表名
+     * @param ids       ID 集合
      * @return 影响行数
      */
-    int deleteDataByIds(Long modelId, List<Long> ids);
+    int deleteDataByIds(String tableName, List<Long> ids);
 
     /**
      * 根据表名获取模型ID
      */
     Long getModelIdByTableName(String tableName);
+
+    /**
+     * 根据模型ID获取表名
+     */
+    String getTableName(Long modelId);
 
     /**
      * 更新业务数据的审核状态

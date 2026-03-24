@@ -286,7 +286,7 @@ const data = reactive({
             { required: true, message: "列描述必填", trigger: "blur" }
         ],
         componentType: [
-            { required: true, message: "绑定的 AMIS 控件类型需维护", trigger: "change" }
+            { required: true, message: "绑定的控件类型需维护", trigger: "change" }
         ],
         columnName: [
             { required: true, message: "物理名称必填", trigger: "blur" },

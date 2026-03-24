@@ -16,7 +16,12 @@ import { useRoute, useRouter } from 'vue-router'
 const route = useRoute()
 const router = useRouter()
 
-const routePath = computed(() => route.path.replace(/\/$/, ''))
+// 自动剥离门户模式注入的 /portal 前缀，保证后端能找到页面注册信息
+const routePath = computed(() => {
+  const raw = route.path.replace(/\/$/, '')
+  // 若经由门户导航，路径形如 /portal/dynamic/xxx，需还原为 /dynamic/xxx
+  return raw.startsWith('/portal/') ? raw.slice('/portal'.length) : raw
+})
 
 const handleSwitchMode = (newMode, newId) => {
   if (router && route.path.startsWith('/dynamic/')) {

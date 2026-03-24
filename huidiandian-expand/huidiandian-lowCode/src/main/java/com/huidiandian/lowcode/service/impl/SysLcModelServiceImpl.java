@@ -17,6 +17,8 @@ import com.huidiandian.system.service.ISysCategoryTreeService;
 
 import com.huidiandian.lowcode.mapper.SysLcPageSourceMapper;
 
+import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -53,6 +55,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     }
 
     @Override
+    @Cacheable(value = "lcModelColumn", key = "#tableId")
     public List<SysLcModelColumn> selectModelColumnList(Long tableId) {
         return sysLcModelColumnMapper.selectByTableId(tableId);
     }
@@ -76,8 +79,15 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     }
 
     @Override
+    @Cacheable(value = "lcModelTable", key = "#id")
     public SysLcModelTable getModelTableById(Long id) {
         return sysLcModelTableMapper.selectById(id);
+    }
+
+    @Override
+    @Cacheable(value = "lcModelTableByName", key = "#tableName")
+    public SysLcModelTable getModelTableByTableName(String tableName) {
+        return sysLcModelTableMapper.selectByTableName(tableName);
     }
 
     @Override
@@ -87,6 +97,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = {"lcModelTable", "lcModelColumn", "lcModelTableByName"}, allEntries = true)
     public int insertModelTable(SysLcModelTable modelTable) {
         // 如果 tableName 为空，使用 moduleName 的首字母缩写
         if (StringUtils.isEmpty(modelTable.getTableName())) {
@@ -190,6 +201,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     }
 
     @Override
+    @CacheEvict(value = {"lcModelTable", "lcModelTableByName"}, allEntries = true)
     public int updateModelTable(SysLcModelTable modelTable) {
         // tableName 不允许被修改，清理掉防止前端越权传参
         modelTable.setTableName(null);
@@ -198,6 +210,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = "lcModelColumn", key = "#modelColumn.tableId")
     public int insertModelColumn(SysLcModelColumn modelColumn) {
         // 1. 获取模型表信息以拿到物理表名
         SysLcModelTable table = sysLcModelTableMapper.selectById(modelColumn.getTableId());
@@ -244,6 +257,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = "lcModelColumn", key = "#modelColumn.tableId")
     public int updateModelColumn(SysLcModelColumn modelColumn) {
         int rows = sysLcModelColumnMapper.updateSysLcModelColumn(modelColumn);
         // 如果是选择类字段，同步更新分类树
@@ -333,6 +347,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = {"lcModelTable", "lcModelColumn", "lcModelTableByName"}, allEntries = true)
     public int deleteModelTableById(Long id) {
         SysLcModelTable table = sysLcModelTableMapper.selectById(id);
         if (table != null && "system".equals(table.getTableCategory())) {
@@ -350,6 +365,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = "lcModelColumn", allEntries = true)
     public int deleteModelColumnById(Long id) {
         SysLcModelColumn modelColumn = sysLcModelColumnMapper.selectById(id);
         if (modelColumn == null) {

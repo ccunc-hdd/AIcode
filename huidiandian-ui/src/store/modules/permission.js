@@ -158,13 +158,15 @@ const usePermissionStore = defineStore(
 function filterAsyncRouter(asyncRouterMap, lastRouter = false, type = false) {
   const terminalType = usePermissionStore().terminalType
   return asyncRouterMap.filter(route => {
-    // 用户模式特有的处理：相对化子路由路径并替换布局
+    // 用户模式特有处理：相对化子路由路径
     if (terminalType === 'user') {
-      // 1. 如果是子路由且路径以 / 开头，去掉 / 使其成为相对路径，从而正确继承父路径
+      // 如果是子路由且路径以 / 开头，去掉 / 使其成为相对路径
       if (lastRouter && route.path && route.path.startsWith('/')) {
         route.path = route.path.substring(1)
       }
-      // 2. 将 Layout 替换为 ParentView，防止在用户中心内部嵌套管理端框架
+    }
+    // user/portal 模式共同处理：Layout 替换为 ParentView，防止双框架嵌套
+    if (terminalType === 'user' || terminalType === 'portal') {
       if (route.component === 'Layout') {
         route.component = 'ParentView'
       }
@@ -200,6 +202,7 @@ function filterChildren(childrenMap, lastRouter = false) {
   var children = []
   childrenMap.forEach(el => {
     // 关键修复：在用户模式（嵌套路由）下，不要手动拼接父路径，否则会导致路径翻倍（如 /flow/flow/xxx）
+    // portal 模式下的绝对路径由 extractLeafRoutes 直接处理，不需要在这里拼接
     if (terminalType !== 'user') {
       // 若子路由已声明为绝对路径(以 / 开头)如动态页面生成路由，则放弃强制向上拼接
       if (lastRouter && el.path && !el.path.startsWith('/')) {
