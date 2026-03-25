@@ -4,6 +4,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import org.apache.commons.lang3.builder.ToStringBuilder;
 import org.apache.commons.lang3.builder.ToStringStyle;
+
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.huidiandian.common.core.domain.BaseEntity;
 import com.huidiandian.common.xss.Xss;
 
@@ -30,6 +32,10 @@ public class SysNotice extends BaseEntity
 
     /** 公告状态（0正常 1关闭） */
     private String status;
+
+    /** 是否已读 */
+    @JsonProperty("isRead")
+    private boolean isRead;
 
     public Long getId()
     {
@@ -84,6 +90,16 @@ public class SysNotice extends BaseEntity
         return status;
     }
 
+    public boolean getIsRead()
+    {
+        return isRead;
+    }
+
+    public void setIsRead(boolean isRead)
+    {
+        this.isRead = isRead;
+    }
+
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
@@ -99,4 +115,5 @@ public class SysNotice extends BaseEntity
             .append("remark", getRemark())
             .toString();
     }
+    
 }

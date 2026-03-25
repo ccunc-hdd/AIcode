@@ -488,12 +488,13 @@ function handleExplore() {
   height: 70px;
   z-index: 1000;
   transition: all 0.3s ease;
-  background: transparent;
+  background: #ffffff;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+  border-bottom: 1px solid #f1f5f9;
 
   &.is-scrolled {
-    background: rgba(255, 255, 255, 0.95);
-    backdrop-filter: blur(10px);
-    box-shadow: 0 2px 10px rgba(0,0,0,0.05);
+    background: rgba(255, 255, 255, 0.98);
+    backdrop-filter: blur(15px);
   }
 
   .header-container {

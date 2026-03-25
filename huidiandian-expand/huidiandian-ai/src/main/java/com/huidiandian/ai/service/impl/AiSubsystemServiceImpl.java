@@ -119,7 +119,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             // 3. 加载分类下的页面节点 (直接归属于分类的页面)
             if (Boolean.TRUE.equals(isLoadPage)) {
                 SysLcPageSource pageQuery = new SysLcPageSource();
-                pageQuery.setPageCategory(String.valueOf(parentId));
+                pageQuery.setPageCategory(parentId);
                 pageQuery.setPageType("dynamic"); // 只加载动态页面
                 pageQuery.getParams().put("modelIdIsNull", true); // 在 SQL 中过滤未关联模型的页面
                 children.addAll(fetchAndMapPageNodes(pageQuery));
@@ -209,19 +209,19 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                     // 如果系统识别到了该模块，则强行绑定到该模块
                     SysLcModelTable relateModule = models.get(0);
                     pageSource.setModelId(relateModule.getId());
-                    pageSource.setPageCategory(String.valueOf(relateModule.getCategoryId()));
+                    pageSource.setPageCategory(relateModule.getCategoryId());
                 } else {
                     // 绑定到默认节点（子系统节点）
-                    pageSource.setPageCategory(String.valueOf(nodeId));
+                    pageSource.setPageCategory(nodeId);
                 }
             } else {
-                pageSource.setPageCategory(String.valueOf(nodeId));
+                pageSource.setPageCategory(nodeId);
             }
         } else if (LowCodeConstants.TYPE_MODULE.equals(type)) {
             pageSource.setModelId(nodeId);
             SysLcModelTable model = sysLcModelService.getModelTableById(nodeId);
             if (model != null) {
-                pageSource.setPageCategory(String.valueOf(model.getCategoryId()));
+                pageSource.setPageCategory(model.getCategoryId());
             }
         }
 

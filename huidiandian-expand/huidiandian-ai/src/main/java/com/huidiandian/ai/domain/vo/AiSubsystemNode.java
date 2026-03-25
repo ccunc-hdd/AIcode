@@ -29,7 +29,7 @@ public class AiSubsystemNode extends CategoryNode {
     private String tableComment;
 
     /** 页面类型 */
-    private String pageType;
+    private Long pageType;
 
     /** 前端临时 ID，用于新节点间的父子关联映射 */
     private Long tempId;
@@ -110,8 +110,8 @@ public class AiSubsystemNode extends CategoryNode {
         this.setName(pageSource.getPageName());
         // 设置父节点：优先使用模型 ID，若为空则解析分类 ID
         Long parentId = pageSource.getModelId();
-        if (parentId == null && StringUtils.isNotEmpty(pageSource.getPageCategory())) {
-            parentId = Long.valueOf(pageSource.getPageCategory());
+        if (parentId == null && pageSource.getPageCategory() != null) {
+            parentId = pageSource.getPageCategory();
         }
         this.setParentId(parentId);
         this.setNodeType(LowCodeConstants.NODE_TYPE_PAGE);
@@ -163,11 +163,11 @@ public class AiSubsystemNode extends CategoryNode {
         this.tableComment = tableComment;
     }
 
-    public String getPageType() {
+    public Long getPageType() {
         return pageType;
     }
 
-    public void setPageType(String pageType) {
+    public void setPageType(Long pageType) {
         this.pageType = pageType;
     }
 

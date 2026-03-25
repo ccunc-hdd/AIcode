@@ -48,7 +48,7 @@
             <if test="status != null and status != ''"> and t.status = #{status}</if>
             <if test="modelId != null"> and t.model_id = #{modelId}</if>
             <if test="terminalType != null and terminalType != ''"> and t.terminal_type = #{terminalType}</if>
-            <if test="pageCategory != null and pageCategory != ''"> and t.page_category = #{pageCategory}</if>
+            <if test="pageCategory != null"> and t.page_category = #{pageCategory}</if>
             <if test="pageFunctionType != null"> and t.page_function_type = #{pageFunctionType}</if>
             <if test="pageType != null and pageType != ''"> and t.page_type = #{pageType}</if>
             <if test="params.modelIdIsNull != null"> and t.model_id is null</if>
@@ -84,7 +84,7 @@
             <if test="remark != null">remark,</if>
             <if test="modelId != null">model_id,</if>
             <if test="terminalType != null and terminalType != ''">terminal_type,</if>
-            <if test="pageCategory != null and pageCategory != ''">page_category,</if>
+            <if test="pageCategory != null">page_category,</if>
             <if test="pageDescription != null and pageDescription != ''">page_description,</if>
             <if test="pageFunctionType != null">page_function_type,</if>
             <if test="pageType != null and pageType != ''">page_type,</if>
@@ -102,7 +102,7 @@
             <if test="remark != null">#{remark},</if>
             <if test="modelId != null">#{modelId},</if>
             <if test="terminalType != null and terminalType != ''">#{terminalType},</if>
-            <if test="pageCategory != null and pageCategory != ''">#{pageCategory},</if>
+            <if test="pageCategory != null">#{pageCategory},</if>
             <if test="pageDescription != null and pageDescription != ''">#{pageDescription},</if>
             <if test="pageFunctionType != null">#{pageFunctionType},</if>
             <if test="pageType != null and pageType != ''">#{pageType},</if>
@@ -122,7 +122,7 @@
             <if test="remark != null">remark = #{remark},</if>
             <if test="modelId != null">model_id = #{modelId},</if>
             <if test="terminalType != null and terminalType != ''">terminal_type = #{terminalType},</if>
-            <if test="pageCategory != null and pageCategory != ''">page_category = #{pageCategory},</if>
+            <if test="pageCategory != null">page_category = #{pageCategory},</if>
             <if test="pageDescription != null and pageDescription != ''">page_description = #{pageDescription},</if>
             <if test="pageFunctionType != null">page_function_type = #{pageFunctionType},</if>
             <if test="pageType != null and pageType != ''">page_type = #{pageType},</if>

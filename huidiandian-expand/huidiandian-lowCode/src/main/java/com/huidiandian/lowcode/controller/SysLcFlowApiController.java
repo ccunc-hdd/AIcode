@@ -11,17 +11,24 @@ import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.service.ISysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcModelService;
+import com.huidiandian.system.domain.SysNotice;
+import com.huidiandian.system.service.ISysNoticeService;
 import org.dromara.warm.flow.core.dto.FlowParams;
 import org.dromara.warm.flow.core.entity.Instance;
+import org.dromara.warm.flow.core.entity.Task;
+import org.dromara.warm.flow.core.entity.User;
 import org.dromara.warm.flow.core.enums.FlowStatus;
-import org.dromara.warm.flow.core.service.TaskService;
 import org.dromara.warm.flow.core.service.InsService;
+import org.dromara.warm.flow.core.service.TaskService;
+import org.dromara.warm.flow.core.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Date;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * 低代码自定义表单流程流转 API
@@ -41,6 +48,12 @@ public class SysLcFlowApiController extends BaseController {
 
     @Autowired(required = false)
     private TaskService taskService;
+
+    @Autowired(required = false)
+    private UserService flowUserService;
+
+    @Autowired
+    private ISysNoticeService noticeService;
 
     /**
      * 提交审核 (开始流程并更新业务数据状态)
@@ -90,14 +103,18 @@ public class SysLcFlowApiController extends BaseController {
                     .handler(user.getUser().getId().toString())
                     .variable(variables);
 
-            // 启动流程，第一个参数应为流程定义编码（flowCode）
+            // 启动流程
             Instance instance = insService.start(table.getFlowCode(), flowParams);
 
             if (instance != null) {
-                // 绑定业务 ID (将模型ID和记录ID组合作为唯一标识) 传递给流程实例
+                // 绑定业务 ID
                 String businessId = modelId + ":" + recordId;
                 instance.setBusinessId(businessId);
                 insService.updateById(instance);
+
+                // 发送消息通知
+                sendFlowNotice(instance, table.getTableComment());
+
                 return AjaxResult.success("提交审核成功", instance.getId());
             } else {
                 return AjaxResult.error("流程发起失败，未返回实例ID");
@@ -142,7 +159,10 @@ public class SysLcFlowApiController extends BaseController {
 
             // 1. 如果有数据，先更新业务表单
             if (data != null && !data.isEmpty()) {
-                SysLcModelTable table = sysLcModelService.getModelTableById(modelId); if (table != null) { sysLcDataService.updateData(table.getTableName(), recordId, data); }
+                SysLcModelTable table = sysLcModelService.getModelTableById(modelId);
+                if (table != null) {
+                    sysLcDataService.updateData(table.getTableName(), recordId, data);
+                }
             }
 
             // 2. 发起流程同意
@@ -159,6 +179,9 @@ public class SysLcFlowApiController extends BaseController {
                 if (instance != null && FlowStatus.isFinished(instance.getFlowStatus())) {
                     sysLcDataService.updateAuditStatus(modelId, recordId, "2");
                 }
+
+                // 4. 发送消息通知给下一步办理人
+                sendFlowNotice(instance, "业务审批");
             }
 
             return AjaxResult.success("审批成功");
@@ -183,7 +206,10 @@ public class SysLcFlowApiController extends BaseController {
 
             // 1. 如果有数据，先更新业务表单
             if (data != null && !data.isEmpty()) {
-                SysLcModelTable table = sysLcModelService.getModelTableById(modelId); if (table != null) { sysLcDataService.updateData(table.getTableName(), recordId, data); }
+                SysLcModelTable table = sysLcModelService.getModelTableById(modelId);
+                if (table != null) {
+                    sysLcDataService.updateData(table.getTableName(), recordId, data);
+                }
             }
 
             // 2. 发起流程驳回
@@ -200,12 +226,69 @@ public class SysLcFlowApiController extends BaseController {
                 if (instance != null && FlowStatus.REJECT.getKey().equals(instance.getFlowStatus())) {
                     sysLcDataService.updateAuditStatus(modelId, recordId, "3");
                 }
+
+                // 4. 发送消息通知给下一步办理人
+                sendFlowNotice(instance, "业务驳回");
             }
 
             return AjaxResult.success("驳回成功");
         } catch (Exception e) {
             logger.error("低代码工作流驳回异常", e);
             return AjaxResult.error("驳回失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 发送流程通知消息
+     *
+     * @param instance 流程实例
+     * @param businessName 业务名称
+     */
+    private void sendFlowNotice(Instance instance, String businessName) {
+        if (instance == null || taskService == null || flowUserService == null) {
+            return;
+        }
+
+        // 获取当前活跃任务
+        List<Task> tasks = taskService.getByInsId(instance.getId());
+
+        if (StringUtils.isEmpty(tasks)) {
+            return;
+        }
+
+        // 统一查询所有任务的办理人记录，避免 N+1
+        List<Long> taskIds = tasks.stream().map(Task::getId).collect(Collectors.toList());
+        List<User> allFlowUsers = flowUserService.getByAssociateds(taskIds);
+        
+        // 按任务 ID 分组
+        Map<Long, List<User>> userMap = allFlowUsers.stream()
+                .collect(Collectors.groupingBy(User::getAssociated));
+
+        for (Task task : tasks) {
+            List<User> flowUsers = userMap.get(task.getId());
+            if (StringUtils.isEmpty(flowUsers)) {
+                continue;
+            }
+            
+            // 提取所有被授权的标识 (用户 ID, role:xxx, dept:xxx)
+            List<String> permissionList = flowUsers.stream()
+                    .map(User::getProcessedBy)
+                    .collect(Collectors.toList());
+            
+            String permissionGroup = StringUtils.join(permissionList, ",");
+
+            // 构造通知内容
+            SysNotice notice = new SysNotice();
+            notice.setNoticeTitle("待办任务通知: " + businessName);
+            notice.setNoticeType("1"); // 1-通知
+            notice.setNoticeContent(String.format("您有一笔新的[%s]任务需要处理，当前节点: %s", businessName, task.getNodeName()));
+            notice.setStatus("0");
+            notice.setCreateBy("system");
+
+            // 在 Row-based 提醒中，接收人放在 remark，前端根据当前用户权限过滤展示
+            notice.setRemark(permissionGroup); 
+
+            // noticeService.insertNotice(notice);
         }
     }
 }

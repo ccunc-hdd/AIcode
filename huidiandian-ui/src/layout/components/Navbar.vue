@@ -28,6 +28,10 @@
           <size-select id="size-select" class="right-menu-item hover-effect" />
         </el-tooltip>
 
+        <el-tooltip content="消息通知" effect="dark" placement="bottom">
+          <header-notice id="header-notice" class="right-menu-item hover-effect" />
+        </el-tooltip>
+
         <el-tooltip content="工作模式切换" effect="dark" placement="bottom">
           <el-dropdown @command="handleRoleSwitch" class="right-menu-item hover-effect" trigger="click">
             <div class="role-switch-wrapper">
@@ -83,6 +87,7 @@ import useUserStore from '@/store/modules/user'
 import useSettingsStore from '@/store/modules/settings'
 import usePermissionStore from '@/store/modules/permission'
 import useTagsViewStore from '@/store/modules/tagsView'
+import HeaderNotice from './HeaderNotice'
 import { useRouter } from 'vue-router'
 
 const appStore = useAppStore()

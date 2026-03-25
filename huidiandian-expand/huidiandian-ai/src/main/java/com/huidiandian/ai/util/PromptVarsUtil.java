@@ -514,7 +514,7 @@ public class PromptVarsUtil {
     public String replaceTargetModuleAddJson(String content, Long moduleId) {
         SysLcPageSource query = new SysLcPageSource();
         query.setModelId(moduleId);
-        query.setPageCategory("add");
+        query.setPageType("form");
         List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
         String schema = (pages != null && !pages.isEmpty()) ? pages.get(0).getVueSource() : "";
         return replaceVal(content, "{target_module_add_json}", schema);
@@ -524,7 +524,7 @@ public class PromptVarsUtil {
     public String replaceTargetModuleUpdateJson(String content, Long moduleId) {
         SysLcPageSource query = new SysLcPageSource();
         query.setModelId(moduleId);
-        query.setPageCategory("edit");
+        query.setPageType("form");
         List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
         String schema = (pages != null && !pages.isEmpty()) ? pages.get(0).getVueSource() : "";
         return replaceVal(content, "{target_module_update_json}", schema);
@@ -595,17 +595,9 @@ public class PromptVarsUtil {
     public String replaceTargetTemplatePageType(String content, Long templateId) {
         SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
         String categoryName = "";
-        if (page != null && page.getPageCategory() != null) {
-            try {
-                Long categoryId = Long.valueOf(page.getPageCategory());
-                SysCategoryTree category = categoryTreeService.selectSysCategoryTreeById(categoryId);
-                if (category != null) {
-                    categoryName = category.getNodeName();
-                }
-            } catch (Exception e) {
-                // 如果不是数字ID，则直接返回原始值
-                categoryName = page.getPageCategory();
-            }
+        if (page != null && page.getPageType() != null) {
+            String label = DictUtils.getDictLabel("lc_page_type", page.getPageType());
+            categoryName = (label != null && !label.isEmpty()) ? label : page.getPageType();
         }
         return replaceVal(content, "{target_template_pageType}", categoryName);
     }

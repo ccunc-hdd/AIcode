@@ -168,8 +168,8 @@
                   <div class="title-right" style="display: flex; gap: 10px;">
                     <el-button type="primary" plain icon="MagicStick" @click="handleOpenDevWizard">动态接口开发</el-button>
                     <el-input
-                      v-model="serviceQueryParams.name"
-                      placeholder="搜索接口名称"
+                      v-model="serviceQueryParams.code"
+                      placeholder="搜索服务编码"
                       clearable
                       prefix-icon="Search"
                       style="width: 240px"
@@ -393,86 +393,16 @@
     </el-dialog>
     
     <!-- 数据服务编辑/详情对话框 -->
-    <el-dialog :title="dataServiceTitle" v-model="dataServiceOpen" width="800px" append-to-body>
-        <el-form ref="dataServiceRef" :model="dataServiceForm" :rules="dataServiceRules" label-width="120px">
-            <el-row>
-                <el-col :span="12">
-                    <el-form-item label="服务名称" prop="name">
-                        <el-input v-model="dataServiceForm.name" :readonly="isView" placeholder="请输入接口服务名称" />
-                    </el-form-item>
-                </el-col>
-                <el-col :span="12">
-                    <el-form-item label="服务编码" prop="code">
-                        <el-input v-model="dataServiceForm.code" :readonly="isView" placeholder="建议使用全英文" />
-                    </el-form-item>
-                </el-col>
-            </el-row>
-            <el-row>
-                <el-col :span="24">
-                    <el-form-item label="自定义SQL" prop="customSql">
-                        <el-input type="textarea" :rows="6" v-model="dataServiceForm.customSql" :readonly="isView"
-                            placeholder="请输入SQL查询语句" />
-                    </el-form-item>
-                </el-col>
-            </el-row>
-            <el-row>
-                <el-col :span="12">
-                    <el-form-item label="结果缓存" prop="isCache">
-                        <el-switch v-model="dataServiceForm.isCache" :disabled="isView" active-value="1" inactive-value="0" />
-                    </el-form-item>
-                </el-col>
-                <el-col :span="12" v-if="dataServiceForm.isCache === '1'">
-                    <el-form-item label="缓存时长(秒)" prop="cacheTime">
-                        <el-input-number v-model="dataServiceForm.cacheTime" :disabled="isView" :min="1" />
-                    </el-form-item>
-                </el-col>
-            </el-row>
-            <el-form-item label="备注留言" prop="remark">
-                <el-input v-model="dataServiceForm.remark" :readonly="isView" type="textarea" placeholder="请输入内容" />
-            </el-form-item>
-        </el-form>
-        <template #footer>
-            <div class="dialog-footer">
-                <el-button v-if="!isView" type="primary" @click="submitDataServiceForm">确 定</el-button>
-                <el-button @click="dataServiceOpen = false">取 消</el-button>
-            </div>
-        </template>
-    </el-dialog>
+    <DataServiceDialog v-model="dataServiceOpen" :title="dataServiceTitle" :data="serviceData" :readonly="isView" @success="getAssociatedServices" />
 
-    <!-- API 接口测试 对话框 -->
-    <el-dialog title="API 接口测试" v-model="testOpen" width="700px" append-to-body>
-        <el-form label-width="100px">
-            <el-form-item label="服务名称">
-                <el-input v-model="testForm.name" disabled />
-            </el-form-item>
-            <el-form-item label="服务编码">
-                <el-input v-model="testForm.code" disabled />
-            </el-form-item>
-            <el-form-item label="请求方式">
-                <el-radio-group v-model="testForm.method">
-                    <el-radio value="GET">GET</el-radio>
-                    <el-radio value="POST">POST</el-radio>
-                </el-radio-group>
-            </el-form-item>
-            <el-form-item label="请求参数">
-                <el-input type="textarea" :rows="5" v-model="testForm.paramsStr" placeholder="请输入JSON格式参数" />
-            </el-form-item>
-            <el-form-item label="返回结果">
-                <el-input type="textarea" :rows="10" v-model="testForm.response" disabled />
-            </el-form-item>
-        </el-form>
-        <template #footer>
-            <div class="dialog-footer">
-                <el-button type="primary" @click="handleExecuteTest" :loading="testLoading">执 行</el-button>
-                <el-button @click="testOpen = false">关 闭</el-button>
-            </div>
-        </template>
-    </el-dialog>
+    <ApiTestDialog v-model="testOpen" :data="testData" />
   </div>
 </template>
 
 <script setup>
-import { ref, onMounted, getCurrentInstance, watch } from 'vue';
+import { ref, onMounted, getCurrentInstance, watch, reactive } from 'vue';
+import ApiTestDialog from '@/components/lowCode/ApiTestDialog';
+import DataServiceDialog from '@/components/lowCode/DataServiceDialog';
 import { useRoute, useRouter } from 'vue-router';
 import { 
   ArrowLeft, Setting, View, FolderChecked, Cellphone, Monitor,
@@ -486,7 +416,7 @@ import {
     getNextVersion 
 } from "@/api/lowCode/dynamicPage";
 import { listModelTable } from "@/api/lowCode/model";
-import { listDataService, batchAddDataService, getDataService, updateDataService, executeDataService } from "@/api/lowCode/dataService";
+import { listDataService, batchAddDataService, getDataService, updateDataService } from "@/api/lowCode/dataService";
 import { parseTime } from '@/utils/huidiandian';
 import request from '@/utils/request';
 
@@ -505,7 +435,7 @@ const serviceTotal = ref(0);
 const serviceQueryParams = reactive({
   pageNum: 1,
   pageSize: 10,
-  name: undefined
+  code: undefined
 });
 
 // 静态转动态向导
@@ -521,22 +451,10 @@ const wizardSqlList = ref([]);
 const dataServiceOpen = ref(false);
 const dataServiceTitle = ref("");
 const isView = ref(false);
-const dataServiceForm = ref({});
-const dataServiceRules = {
-    name: [{ required: true, message: "接口服务名称不能为空", trigger: "blur" }],
-    code: [{ required: true, message: "服务编码不能为空", trigger: "blur" }],
-    customSql: [{ required: true, message: "自定义SQL不能为空", trigger: "blur" }]
-};
+const serviceData = ref({});
 
 const testOpen = ref(false);
-const testLoading = ref(false);
-const testForm = reactive({
-    name: '',
-    code: '',
-    method: 'GET',
-    paramsStr: '{\n  "page": 1,\n  "perPage": 10\n}',
-    response: ''
-});
+const testData = ref({});
 
 const wizardDefaultContent = [
     `1、静态数据转换说明：将页面中的 Hardcode 静态数据，转换为调用数据接口的动态绑定...`,
@@ -920,54 +838,14 @@ function getAssociatedServices() {
 function handleEditService(row) {
     isView.value = false;
     dataServiceTitle.value = "修改数据服务";
-    getDataService(row.id).then(res => {
-        dataServiceForm.value = res.data;
-        dataServiceOpen.value = true;
-    });
-}
-
-/** 提交数据服务修改 */
-function submitDataServiceForm() {
-    proxy.$refs["dataServiceRef"].validate(valid => {
-        if (valid) {
-            updateDataService(dataServiceForm.value).then(response => {
-                proxy.$modal.msgSuccess("修改成功");
-                dataServiceOpen.value = false;
-                getAssociatedServices();
-            });
-        }
-    });
+    serviceData.value = { ...row };
+    dataServiceOpen.value = true;
 }
 
 /** 测试数据服务 */
 function handleTestService(row) {
-    testForm.name = row.name;
-    testForm.code = row.code;
-    testForm.method = 'GET';
-    testForm.paramsStr = '{\n  "page": 1,\n  "perPage": 10\n}';
-    testForm.response = '';
+    testData.value = { ...row };
     testOpen.value = true;
-}
-
-/** 执行接口测试 */
-function handleExecuteTest() {
-    let params = {};
-    if (testForm.paramsStr) {
-        try {
-            params = JSON.parse(testForm.paramsStr);
-        } catch (e) {
-            proxy.$modal.msgError("JSON参数格式错误: " + e.message);
-            return;
-        }
-    }
-    testLoading.value = true;
-    executeDataService(testForm.code, testForm.method, params).then(res => {
-        testLoading.value = false;
-        testForm.response = JSON.stringify(res, null, 2);
-    }).catch(err => {
-        testLoading.value = false;
-        testForm.response = JSON.stringify(err, null, 2);
-    });
 }
 
 /** 打开开发向导 */

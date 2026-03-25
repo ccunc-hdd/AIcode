@@ -295,9 +295,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         }
 
         // 2. 检查页面类别，如果是 form 则不创建
-        if (StringUtils.isNotEmpty(source.getPageCategory()) && StringUtils.isNumeric(source.getPageCategory())) {
+        if (source.getPageCategory() != null) {
             SysCategoryTree catNode = categoryTreeService
-                    .selectSysCategoryTreeById(Long.valueOf(source.getPageCategory()));
+                    .selectSysCategoryTreeById(source.getPageCategory());
             if (catNode != null && "form".equalsIgnoreCase(source.getPageType())) {
                 return;
             }
@@ -320,9 +320,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                         "lowcode:model:" + modelTable.getId(),
                         modelTable.getOrderNum() != null ? modelTable.getOrderNum() : 1, "component");
             }
-        } else if (source.getPageFunctionType() != null) {
+        } else if (source.getPageCategory() != null) {
             // B. 树节点模式 (未绑定模型时)：[分类节点] -> [子节点] -> [页面]
-            parentMenuId = getOrCreateMenuFromCategory(source.getPageFunctionType());
+            parentMenuId = getOrCreateMenuFromCategory(source.getPageCategory());
         }
 
         // 4. 创建/更新最终页面菜单

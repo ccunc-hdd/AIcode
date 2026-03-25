@@ -12,7 +12,7 @@ public class SysLcPageSource extends BaseEntity {
     private String status;
     private Long modelId;
     private String terminalType;
-    private String pageCategory;
+    private Long pageCategory;
     private String pageDescription;
     private Long pageFunctionType;
     private String pageType;
@@ -91,11 +91,11 @@ public class SysLcPageSource extends BaseEntity {
         this.terminalType = terminalType;
     }
 
-    public String getPageCategory() {
+    public Long getPageCategory() {
         return pageCategory;
     }
 
-    public void setPageCategory(String pageCategory) {
+    public void setPageCategory(Long pageCategory) {
         this.pageCategory = pageCategory;
     }
 

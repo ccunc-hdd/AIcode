@@ -8,7 +8,7 @@
       :id="id"
       @success="handleSuccess"
       @switch-mode="(m, i) => $emit('switch-mode', m, i)"
-      :key="`${id || 'new'}-${mode || 'add'}`"
+      :key="`${path}-${id || 'new'}-${mode || 'add'}`"
     />
     <el-empty v-else-if="!loading" :description="errorMsg || '无法加载动态组件'" />
   </div>
@@ -103,7 +103,7 @@ onMounted(() => {
   loadDynamicComponent()
 })
 
-watch(() => props.path, () => {
+watch(() => [props.path, props.id, props.mode], () => {
   loadDynamicComponent()
 })
 </script>

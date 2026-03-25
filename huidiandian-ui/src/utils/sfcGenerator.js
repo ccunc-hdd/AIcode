@@ -13,68 +13,84 @@ const isFullRow = (componentType) => FULL_ROW_COMPONENTS.includes(componentType)
 const mapToElementTag = (col, tableName, modelId) => {
   const component = col.componentType;
   const prop = `v-model="form.${col.columnName}"`;
+  const value = `form.${col.columnName}`;
 
   if (!component) {
-    return `<el-input ${prop} />`;
+    return `<span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-input v-else ${prop} />`;
   }
 
   switch (component) {
     case "input":
-      return `<el-input ${prop} placeholder="请输入${col.columnComment}" />`;
+      return `<span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-input v-else ${prop} placeholder="请输入${col.columnComment}" />`;
     case "textarea":
-      return `<el-input type="textarea" ${prop} :rows="3" placeholder="请输入${col.columnComment}" />`;
+      return `<div v-if="isReadOnly" style="white-space: pre-wrap">{{ ${value} }}</div>
+              <el-input v-else type="textarea" ${prop} :rows="3" placeholder="请输入${col.columnComment}" />`;
     case "input-number":
-      return `<el-input-number ${prop} placeholder="请输入${col.columnComment}" />`;
+      return `<span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-input-number v-else ${prop} placeholder="请输入${col.columnComment}" />`;
     case "select":
-      return `<el-select ${prop} placeholder="请选择${col.columnComment}" style="width: 100%">
-            <el-option v-for="item in ${col.columnName}Options" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>`;
+      return `<span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
+              <el-select v-else ${prop} placeholder="请选择${col.columnComment}" style="width: 100%">
+                <el-option v-for="item in ${col.columnName}Options" :key="item.id" :label="item.name" :value="item.id" />
+              </el-select>`;
     case "cascader":
-      return `<el-cascader ${prop} :options="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${col.columnComment}" style="width: 100%" />`;
+      return `<span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
+              <el-cascader v-else ${prop} :options="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${col.columnComment}" style="width: 100%" />`;
     case "tree-select":
-      return `<el-tree-select ${prop} :data="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${col.columnComment}" style="width: 100%" />`;
+      return `<span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
+              <el-tree-select v-else ${prop} :data="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${col.columnComment}" style="width: 100%" />`;
     case "radio":
-      return `<el-radio-group ${prop}>
-            <el-radio v-for="item in ${col.columnName}Options" :key="item.id" :label="item.id">{{ item.name }}</el-radio>
-          </el-radio-group>`;
+      return `<span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
+              <el-radio-group v-else ${prop}>
+                <el-radio v-for="item in ${col.columnName}Options" :key="item.id" :label="item.id">{{ item.name }}</el-radio>
+              </el-radio-group>`;
     case "checkbox":
-      return `<el-checkbox ${prop} label="${col.columnComment}" />`;
+      return `<el-checkbox ${prop} label="${col.columnComment}" :disabled="isReadOnly" />`;
     case "checkbox-group":
-      return `<el-checkbox-group ${prop}>
-            <el-checkbox v-for="item in ${col.columnName}Options" :key="item.id" :label="item.id">{{ item.name }}</el-checkbox>
-          </el-checkbox-group>`;
+      return `<span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
+              <el-checkbox-group v-else ${prop}>
+                <el-checkbox v-for="item in ${col.columnName}Options" :key="item.id" :label="item.id">{{ item.name }}</el-checkbox>
+              </el-checkbox-group>`;
     case "switch":
-      return `<el-switch ${prop} />`;
+      return `<el-switch ${prop} :disabled="isReadOnly" />`;
     case "date-picker":
-      return `<el-date-picker ${prop} type="date" placeholder="选择日期" style="width: 100%" />`;
+      return `<span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-date-picker v-else ${prop} type="date" placeholder="选择日期" style="width: 100%" />`;
     case "time-picker":
-      return `<el-time-picker ${prop} placeholder="选择时间" style="width: 100%" />`;
+      return `<span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-time-picker v-else ${prop} placeholder="选择时间" style="width: 100%" />`;
     case "time-select":
-      return `<el-time-select ${prop} placeholder="选择时间" style="width: 100%" />`;
+      return `<span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-time-select v-else ${prop} placeholder="选择时间" style="width: 100%" />`;
     case "rate":
-      return `<el-rate ${prop} />`;
+      return `<el-rate ${prop} :disabled="isReadOnly" />`;
     case "slider":
-      return `<el-slider ${prop} />`;
+      return `<el-slider ${prop} :disabled="isReadOnly" />`;
     case "color-picker":
-      return `<el-color-picker ${prop} />`;
+      return `<el-color-picker ${prop} :disabled="isReadOnly" />`;
     case "transfer":
-      return `<el-transfer ${prop} :data="${col.columnName}Options" :props="{ label: 'name', key: 'id' }" />`;
+      return `<div v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</div>
+              <el-transfer v-else ${prop} :data="${col.columnName}Options" :props="{ label: 'name', key: 'id' }" />`;
     case "editor":
-      return `<Editor ${prop} :min-height="500" :read-only="isReadOnly" />`;
+      return `<div v-if="isReadOnly" v-html="${value}" class="editor-content-view"></div>
+              <Editor v-else ${prop} :min-height="500" />`;
     case "code-editor":
       return `<MonacoEditor ${prop} language="javascript" height="500px" :read-only="isReadOnly" />`;
     case "input-relate":
       return `<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
     case "image-upload":
-      return `<image-upload ${prop} :action="\`/lowCode/file/upload/\${tableName}\`" />`;
+      return `<image-upload ${prop} :action="\`/lowCode/file/upload/\${tableName}\`" :disabled="isReadOnly" />`;
     case "upload":
-      return `<file-upload ${prop} :action="\`/lowCode/file/upload/\${tableName}\`" />`;
+      return `<file-upload ${prop} :action="\`/lowCode/file/upload/\${tableName}\`" :disabled="isReadOnly" />`;
     case "city-select":
-      return `<city-select ${prop} placeholder="请选择${col.columnComment}" />`;
+      return `<city-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
     case "map":
-      return `<map-select ${prop} placeholder="请选择${col.columnComment}" />`;
+      return `<map-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
     default:
-      return `<el-input ${prop} placeholder="请输入${col.columnComment}" />`;
+      return `<span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-input v-else ${prop} placeholder="请输入${col.columnComment}" />`;
   }
 };
 
@@ -255,6 +271,23 @@ export function buildSfcTemplate(table, columns) {
   sb += `  if (router && route?.path && route.path.startsWith('/dynamic/')) {\n`;
   sb += `    router.push({ path: route.path, query: { ...route.query, mode: 'edit', id: currentId.value } });\n`;
   sb += `  }\n`;
+  sb += `};\n\n`;
+
+  sb += `const getLabel = (options, value) => {\n`;
+  sb += `  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;\n`;
+  sb += `  const getValueLabel = (val) => {\n`;
+  sb += `    const stack = [...options];\n`;
+  sb += `    while (stack.length > 0) {\n`;
+  sb += `      const node = stack.pop();\n`;
+  sb += `      if (String(node.id) === String(val)) return node.name;\n`;
+  sb += `      if (node.children && node.children.length > 0) stack.push(...node.children);\n`;
+  sb += `    }\n`;
+  sb += `    return val;\n`;
+  sb += `  };\n`;
+  sb += `  if (Array.isArray(value)) {\n`;
+  sb += `    return value.map(v => getValueLabel(v)).join(', ');\n`;
+  sb += `  }\n`;
+  sb += `  return getValueLabel(value);\n`;
   sb += `};\n`;
 
   sb += `</script>\n\n`;
@@ -264,6 +297,13 @@ export function buildSfcTemplate(table, columns) {
   sb += `  display: flex;\n`;
   sb += `  justify-content: space-between;\n`;
   sb += `  align-items: center;\n`;
+  sb += `}\n`;
+  sb += `.editor-content-view {\n`;
+  // sb += `  border: 1px solid #dcdfe6;\n`;
+  sb += `  padding: 10px 15px;\n`;
+  // sb += `  border-radius: 4px;\n`;
+  sb += `  min-height: 100px;\n`;
+  // sb += `  background-color: #f8f9fa;\n`;
   sb += `}\n`;
   sb += `</style>`;
 
@@ -612,13 +652,19 @@ export function buildListSfcTemplate(table, columns) {
 
   sb += `const getLabel = (options, value) => {\n`;
   sb += `  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;\n`;
-  sb += `  const stack = [...options];\n`;
-  sb += `  while (stack.length > 0) {\n`;
-  sb += `    const node = stack.pop();\n`;
-  sb += `    if (String(node.id) === String(value)) return node.name;\n`;
-    sb += `    if (node.children && node.children.length > 0) stack.push(...node.children);\n`;
+  sb += `  const getValueLabel = (val) => {\n`;
+  sb += `    const stack = [...options];\n`;
+  sb += `    while (stack.length > 0) {\n`;
+  sb += `      const node = stack.pop();\n`;
+  sb += `      if (String(node.id) === String(val)) return node.name;\n`;
+  sb += `      if (node.children && node.children.length > 0) stack.push(...node.children);\n`;
+  sb += `    }\n`;
+  sb += `    return val;\n`;
+  sb += `  };\n`;
+  sb += `  if (Array.isArray(value)) {\n`;
+  sb += `    return value.map(v => getValueLabel(v)).join(', ');\n`;
   sb += `  }\n`;
-  sb += `  return value;\n`;
+  sb += `  return getValueLabel(value);\n`;
   sb += `};\n\n`;
   sb += `const handleFilePreview = (file) => {\n`;
   sb += `  let url = file.url || '';\n`;

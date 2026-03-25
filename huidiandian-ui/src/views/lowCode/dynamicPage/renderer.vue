@@ -4,6 +4,7 @@
       :path="routePath" 
       :mode="route.query.mode" 
       :id="route.query.id"
+      :key="routePath"
       @switch-mode="handleSwitchMode"
     />
   </div>
