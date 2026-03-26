@@ -1,6 +1,7 @@
 import axios from 'axios'
 import { ElNotification, ElMessageBox, ElMessage, ElLoading } from 'element-plus'
-import { getToken } from '@/utils/auth'
+import { getToken, setToken, getRefreshToken, setRefreshToken, removeToken, removeRefreshToken } from '@/utils/auth'
+import { refreshToken as refreshTokenApi } from '@/api/login'
 import errorCode from '@/utils/errorCode'
 import { tansParams, blobValidate } from '@/utils/huidiandian'
 import cache from '@/plugins/cache'
@@ -11,6 +12,11 @@ import usePermissionStore from '@/store/modules/permission'
 let downloadLoadingInstance
 // 是否显示重新登录
 export let isRelogin = { show: false }
+
+// 是否正在刷新的标记
+let isRefreshing = false
+// 重试队列，每一项将是一个待执行的函数
+let requests = []
 
 axios.defaults.headers['Content-Type'] = 'application/json;charset=utf-8'
 // 创建axios实例
@@ -86,28 +92,53 @@ service.interceptors.response.use(res => {
   if (code === 401) {
     const permissionStore = usePermissionStore()
     const userStore = useUserStore()
+    
     if (permissionStore.terminalType === 'portal') {
-      // 门户端静默清理状态，不打断用户
       userStore.logOut()
       return Promise.reject('无效的会话，请重新登录。')
     }
-    
-    if (!isRelogin.show) {
-      isRelogin.show = true
-      ElMessageBox.confirm('登录状态已过期，您可以继续留在该页面，或者重新登录', '系统提示', { 
-        confirmButtonText: '重新登录', 
-        cancelButtonText: '取消', 
-        type: 'warning' 
-      }).then(() => {
-        isRelogin.show = false
-        userStore.logOut().then(() => {
-          location.href = '/'
+
+    if (!isRefreshing) {
+      isRefreshing = true
+      const rToken = getRefreshToken()
+      if (rToken) {
+        // 保存原始请求配置
+        const config = res.config
+        return refreshTokenApi(rToken).then(refreshRes => {
+          if (refreshRes.code === 200) {
+            const { access_token, refresh_token } = refreshRes.data
+            setToken(access_token)
+            setRefreshToken(refresh_token)
+            userStore.token = access_token
+            config.headers['Authorization'] = 'Bearer ' + access_token
+            
+            // 刷新成功，执行队列中的请求
+            requests.forEach(cb => cb(access_token))
+            requests = []
+            
+            // 重试原始失败的请求
+            return service(config)
+          } else {
+            // 刷新失败，清理并退出
+            return handleLogOut(userStore)
+          }
+        }).catch(() => {
+          return handleLogOut(userStore)
+        }).finally(() => {
+          isRefreshing = false
         })
-      }).catch(() => {
-        isRelogin.show = false
+      } else {
+        return handleLogOut(userStore)
+      }
+    } else {
+      // 正在刷新中，将请求存入队列
+      return new Promise((resolve) => {
+        requests.push((token) => {
+          res.config.headers['Authorization'] = 'Bearer ' + token
+          resolve(service(res.config))
+        })
       })
     }
-    return Promise.reject('无效的会话，或者会话已过期，请重新登录。')
   } else if (code === 500) {
     ElMessage({ message: msg, type: 'error' })
     return Promise.reject(new Error(msg))
@@ -135,6 +166,25 @@ service.interceptors.response.use(res => {
     return Promise.reject(error)
   }
 )
+
+function handleLogOut(userStore) {
+  if (!isRelogin.show) {
+    isRelogin.show = true
+    ElMessageBox.confirm('登录状态已过期，您可以继续留在该页面，或者重新登录', '系统提示', {
+      confirmButtonText: '重新登录',
+      cancelButtonText: '取消',
+      type: 'warning'
+    }).then(() => {
+      isRelogin.show = false
+      userStore.logOut().then(() => {
+        location.href = '/'
+      })
+    }).catch(() => {
+      isRelogin.show = false
+    })
+  }
+  return Promise.reject('无效的会话，或者会话已过期，请重新登录。')
+}
 
 // 通用下载方法
 export function download(url, params, filename, config) {

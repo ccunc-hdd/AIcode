@@ -12,6 +12,11 @@ public class CacheConstants {
     public static final String LOGIN_TOKEN_KEY = "login_tokens:";
 
     /**
+     * 刷新令牌 redis key
+     */
+    public static final String REFRESH_TOKEN_KEY = "refresh_tokens:";
+
+    /**
      * 验证码 redis key
      */
     public static final String CAPTCHA_CODE_KEY = "captcha_codes:";

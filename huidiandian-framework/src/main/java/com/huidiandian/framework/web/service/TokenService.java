@@ -2,6 +2,7 @@ package com.huidiandian.framework.web.service;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Date;
 import java.util.concurrent.TimeUnit;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
@@ -43,6 +44,10 @@ public class TokenService {
     // 令牌有效期（默认30分钟）
     @Value("${token.expireTime}")
     private int expireTime;
+
+    // 刷新令牌有效期（默认7天）
+    @Value("${token.refreshTokenExpireTime:10080}")
+    private int refreshTokenExpireTime;
 
     protected static final long MILLIS_SECOND = 1000;
 
@@ -115,7 +120,7 @@ public class TokenService {
      * @param loginUser 用户信息
      * @return 令牌
      */
-    public String createToken(LoginUser loginUser) {
+    public Map<String, Object> createToken(LoginUser loginUser) {
         String token = IdUtils.fastUUID();
         loginUser.setToken(token);
         setUserAgent(loginUser);
@@ -124,7 +129,58 @@ public class TokenService {
         Map<String, Object> claims = new HashMap<>();
         claims.put(Constants.LOGIN_USER_KEY, token);
         claims.put(Constants.JWT_USERNAME, loginUser.getUsername());
-        return createToken(claims);
+
+        String accessToken = createToken(claims);
+        String refreshToken = createRefreshToken(loginUser);
+
+        Map<String, Object> rspMap = new HashMap<>();
+        rspMap.put(Constants.ACCESS_TOKEN, accessToken);
+        rspMap.put(Constants.REFRESH_TOKEN, refreshToken);
+        return rspMap;
+    }
+
+    /**
+     * 创建刷新令牌
+     * 
+     * @param loginUser 用户信息
+     * @return 刷新令牌
+     */
+    public String createRefreshToken(LoginUser loginUser) {
+        String refreshToken = IdUtils.fastUUID();
+        String refreshKey = getRefreshKey(refreshToken);
+        redisCache.setCacheObject(refreshKey, loginUser.getToken(), refreshTokenExpireTime, TimeUnit.MINUTES);
+        return refreshToken;
+    }
+
+    /**
+     * 刷新令牌
+     * 
+     * @param refreshToken 刷新令牌
+     * @return 新令牌对
+     */
+    public Map<String, Object> refreshAccessToken(String refreshToken) {
+        String refreshKey = getRefreshKey(refreshToken);
+        String uuid = redisCache.getCacheObject(refreshKey);
+        if (StringUtils.isEmpty(uuid)) {
+            return null;
+        }
+
+        // 获取登录用户信息
+        String userKey = getTokenKey(uuid);
+        LoginUser loginUser = redisCache.getCacheObject(userKey);
+        
+        // 轮换机制 (Rotate): 使得旧的 refresh_token 失效
+        redisCache.deleteObject(refreshKey);
+        // 清理旧的 access token 关联的会话信息，防止在线用户列表中由于频繁刷新产生多条重复记录
+        redisCache.deleteObject(userKey);
+
+        if (StringUtils.isNull(loginUser)) {
+            // 说明彻底失效了
+            return null;
+        }
+
+        // 生成新的 token 对
+        return createToken(loginUser);
     }
 
     /**
@@ -151,7 +207,8 @@ public class TokenService {
         loginUser.setExpireTime(loginUser.getLoginTime() + expireTime * MILLIS_MINUTE);
         // 根据uuid将loginUser缓存
         String userKey = getTokenKey(loginUser.getToken());
-        redisCache.setCacheObject(userKey, loginUser, expireTime, TimeUnit.MINUTES);
+        // 缓存 LoginUser 的有效期应为刷新令牌的有效期，以防止令牌过期后续不到信息
+        redisCache.setCacheObject(userKey, loginUser, refreshTokenExpireTime, TimeUnit.MINUTES);
     }
 
     /**
@@ -175,8 +232,12 @@ public class TokenService {
      * @return 令牌
      */
     private String createToken(Map<String, Object> claims) {
+        long now = System.currentTimeMillis();
+        long expirationTime = now + expireTime * MILLIS_MINUTE;
+
         String token = Jwts.builder()
                 .setClaims(claims)
+                .setExpiration(new Date(expirationTime))
                 .signWith(SignatureAlgorithm.HS512, secret).compact();
         return token;
     }
@@ -235,5 +296,9 @@ public class TokenService {
 
     private String getTokenKey(String uuid) {
         return CacheConstants.LOGIN_TOKEN_KEY + uuid;
+    }
+
+    private String getRefreshKey(String refreshToken) {
+        return CacheConstants.REFRESH_TOKEN_KEY + refreshToken;
     }
 }

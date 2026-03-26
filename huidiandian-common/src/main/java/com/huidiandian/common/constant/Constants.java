@@ -98,12 +98,22 @@ public class Constants {
     /**
      * 令牌
      */
-    public static final String TOKEN = "token";
+    public static final String ACCESS_TOKEN = "access_token";
+
+    /**
+     * 刷新令牌
+     */
+    public static final String REFRESH_TOKEN = "refresh_token";
 
     /**
      * 令牌前缀
      */
     public static final String TOKEN_PREFIX = "Bearer ";
+
+    /**
+     * 令牌
+     */
+    public static final String TOKEN = "token";
 
     /**
      * 令牌前缀

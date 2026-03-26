@@ -61,3 +61,13 @@ export function getCodeImg() {
     timeout: 20000
   })
 }
+
+// 刷新令牌
+export function refreshToken(token) {
+  return request({
+    url: '/auth/refresh',
+    method: 'post',
+    params: { refreshToken: token },
+    headers: { isToken: false }
+  })
+}

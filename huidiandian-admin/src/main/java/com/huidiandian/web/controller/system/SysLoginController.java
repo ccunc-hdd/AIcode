@@ -2,6 +2,7 @@ package com.huidiandian.web.controller.system;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -60,10 +61,27 @@ public class SysLoginController {
     public AjaxResult login(@RequestBody LoginBody loginBody) {
         AjaxResult ajax = AjaxResult.success();
         // 生成令牌
-        String token = loginService.login(loginBody.getUsername(), loginBody.getPassword(), loginBody.getCode(),
+        Map<String, Object> tokenMap = loginService.login(loginBody.getUsername(), loginBody.getPassword(), loginBody.getCode(),
                 loginBody.getUuid());
-        ajax.put(Constants.TOKEN, token);
+        ajax.put(Constants.ACCESS_TOKEN, tokenMap.get(Constants.ACCESS_TOKEN));
+        ajax.put(Constants.REFRESH_TOKEN, tokenMap.get(Constants.REFRESH_TOKEN));
         return ajax;
+    }
+
+    /**
+     * 刷新令牌
+     * 
+     * @param refreshToken 刷新令牌
+     * @return 结果
+     */
+    @Anonymous
+    @PostMapping("/auth/refresh")
+    public AjaxResult refresh(String refreshToken) {
+        Map<String, Object> tokenMap = tokenService.refreshAccessToken(refreshToken);
+        if (StringUtils.isNull(tokenMap)) {
+            return AjaxResult.error("令牌失效，请重新登录");
+        }
+        return AjaxResult.success(tokenMap);
     }
 
     /**
