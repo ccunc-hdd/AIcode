@@ -37,7 +37,7 @@ const mapToElementTag = (col, tableName, modelId) => {
               </el-select>`;
     case "cascader":
       return `<span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
-              <el-cascader v-else ${prop} :options="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${col.columnComment}" style="width: 100%" />`;
+              <el-cascader v-else ${prop} :options="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${col.columnComment}" style="width: 100%" />`;
     case "tree-select":
       return `<span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
               <el-tree-select v-else ${prop} :data="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${col.columnComment}" style="width: 100%" />`;
@@ -295,7 +295,7 @@ export function buildSfcTemplate(table, columns) {
   sb += `    const stack = [...options];\n`;
   sb += `    while (stack.length > 0) {\n`;
   sb += `      const node = stack.pop();\n`;
-  sb += `      if (String(node.id) === String(val)) return node.name;\n`;
+  sb += `      if (String(node.id || node.value) === String(val)) return node.name || node.label;\n`;
   sb += `      if (node.children && node.children.length > 0) stack.push(...node.children);\n`;
   sb += `    }\n`;
   sb += `    return val;\n`;
@@ -682,7 +682,7 @@ export function buildListSfcTemplate(table, columns) {
   sb += `    const stack = [...options];\n`;
   sb += `    while (stack.length > 0) {\n`;
   sb += `      const node = stack.pop();\n`;
-  sb += `      if (String(node.id) === String(val)) return node.name;\n`;
+  sb += `      if (String(node.id || node.value) === String(val)) return node.name || node.label;\n`;
   sb += `      if (node.children && node.children.length > 0) stack.push(...node.children);\n`;
   sb += `    }\n`;
   sb += `    return val;\n`;

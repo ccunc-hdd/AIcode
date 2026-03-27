@@ -108,8 +108,8 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         if (StringUtils.isNotEmpty(routePath)) {
             SysLcPageRegistry existingRegistry = registryMapper.selectByRoutePath(routePath);
             if (existingRegistry != null) {
-                boolean isSameOwner = existingRegistry.getPageCode().equals(pageCode) 
-                                   && Objects.equals(existingRegistry.getModelId(), modelId);
+                boolean isSameOwner = existingRegistry.getPageCode().equals(pageCode)
+                        && Objects.equals(existingRegistry.getModelId(), modelId);
                 if (!isSameOwner) {
                     throw new ServiceException("路由路径 '" + routePath + "' 已被其他页面占用");
                 }
@@ -126,13 +126,14 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         }
 
         // 4. 重复发布检查 (解决 Duplicate Key 问题)
-        SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType, modelId);
+        SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType,
+                modelId);
         if (existingVersion != null) {
             throw new ServiceException("版本号 '" + versionNum + "' 已被占用，请递增版本号后再尝试发布");
         }
 
         // --- 校验通过，开始发布流程 ---
-        
+
         // 解析分类 (优先使用模型表名作为路径，如果没有则按默认逻辑)
         String category = "common";
         if (source.getModelId() != null) {
@@ -241,7 +242,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     @Override
     public boolean checkPageCodeUnique(SysLcPageSource source) {
         Long id = (source.getId() == null) ? -1L : source.getId();
-        
+
         SysLcPageSource query = new SysLcPageSource();
         query.setPageCode(source.getPageCode());
         query.setTerminalType(source.getTerminalType());
@@ -250,7 +251,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         if (source.getModelId() == null) {
             query.getParams().put("modelIdIsNull", true);
         }
-        
+
         List<SysLcPageSource> list = sourceMapper.selectList(query);
         for (SysLcPageSource info : list) {
             if (!info.getId().equals(id)) {
@@ -323,9 +324,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         if (src == null)
             return "";
         return src.replace("\\", "\\\\")
-                  .replace("\"", "\\\"")
-                  .replace("\n", "\\n")
-                  .replace("\r", "\\r");
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r");
     }
 
     /**
@@ -446,7 +447,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         menu.setIcon(icon); // 动态获取特定类型分配的初始图标
 
         menuService.insertMenu(menu);
-        
+
         // Mybatis 的 insert 在某些版本中未配置 useGeneratedKeys，导致回写的 menuId 可能为空
         // 此处利用唯一授权标识 perms 将落库后的真实 menuId 查出来，保证层级能够正常挂载
         if (menu.getId() == null) {
@@ -457,7 +458,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 menu.setId(insertedList.get(0).getId());
             }
         }
-        
+
         return menu.getId() != null ? menu.getId() : 0L;
     }
 
@@ -465,7 +466,8 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
      * 创建或更新页面级别的菜单
      */
     private void createOrUpdatePageMenu(SysLcPageSource source, String routePath, Long parentId, String oldRoutePath) {
-        String perms = "lowcode:page:" + source.getPageCode();
+        // 权限标识中引入模型 ID 以实现多租户/多模型环境下的编码唯一性，防止不同模型的同名 pageCode 互相覆盖
+        String perms = "lowcode:page:" + (source.getModelId() != null ? source.getModelId() + ":" : "") + source.getPageCode();
         SysMenu query = new SysMenu();
         query.setPerms(perms);
 
@@ -480,7 +482,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 }
             }
         }
-        
+
         // 如果按标识未找到，可能存在未加 perms 标识的历史遗留菜单，尝试通过路由路径进行关联。
         if (menu == null) {
             SysMenu pathQuery = new SysMenu();
@@ -514,14 +516,29 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             menu.setOrderNum(1);
             menu.setIcon("form"); // 为新建页面菜单配置默认图标
         }
-        
+
         // 强制绑定权限标识，防止后续丢失关联
         menu.setPerms(perms);
 
         menu.setMenuName(source.getPageName());
         menu.setParentId(parentId);
         menu.setPath(routePath);
-        menu.setComponent("lowCode/dynamicPage/renderer"); // 动态页面渲染引擎入口
+        // 根据路由路径智能判断组件：
+        // 1. 若路径中包含 /dynamic/，说明是基于渲染引擎的动态页面
+        // 2. 否则，推导为物理生成的组件路径（常见于生成的 lowCode/data/xxx/index 页面）
+        if (StringUtils.isNotEmpty(routePath) && routePath.contains("/dynamic/")) {
+            menu.setComponent("lowCode/dynamicPage/renderer");
+        } else {
+            String comp = routePath;
+            if (StringUtils.isNotEmpty(comp) && comp.startsWith("/")) {
+                comp = comp.substring(1);
+            }
+            // 适配低代码生成的业务数据页面：lowCode/data/表名 -> lowCode/data/表名/index
+            if (StringUtils.isNotEmpty(comp) && comp.startsWith("lowCode/data/") && !comp.endsWith("/index")) {
+                comp += "/index";
+            }
+            menu.setComponent(comp);
+        }
         menu.setStatus("0");
         menu.setVisible("0");
         menu.setIsCache("0");

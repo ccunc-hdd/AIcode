@@ -776,7 +776,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             // 1. 逗号分隔字符串转列表 (针对多选/级联等组件)
             if (val instanceof String) {
                 String strVal = (String) val;
-                if ("cascader".equals(type) || "checkbox-group".equals(type) || "transfer".equals(type)) {
+                if ("checkbox-group".equals(type) || "transfer".equals(type)) {
                     if (StringUtils.isNotEmpty(strVal)) {
                         String[] split = strVal.split(",");
                         result.put(name, Arrays.asList(split));

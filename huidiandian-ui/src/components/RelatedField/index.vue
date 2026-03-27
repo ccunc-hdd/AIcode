@@ -97,11 +97,40 @@
           :label="col.columnComment" 
           :prop="col.columnName" 
           min-width="120"
-          show-overflow-tooltip
+          align="center"
         >
           <template #default="scope">
-            <span v-if="col.htmlType === 'datetime'">{{ parseTime(scope.row[col.columnName]) || '-' }}</span>
-            <span v-else>{{ scope.row[col.columnName] ?? '-' }}</span>
+             <!-- 远程数据字典 -->
+             <template v-if="REMOTE_DATA_COMPONENTS.includes(col.htmlType)">
+                <span>{{ getDictLabel(col, scope.row[col.columnName]) }}</span>
+             </template>
+             <!-- 图片上传 -->
+             <template v-else-if="col.htmlType === 'image-upload'">
+                <image-upload v-model="scope.row[col.columnName]" :disabled="true" />
+             </template>
+             <!-- 文件上传 -->
+             <template v-else-if="col.htmlType === 'upload'">
+                <div v-if="scope.row[col.columnName]">
+                   <template v-if="Array.isArray(scope.row[col.columnName])">
+                      <div v-for="(file, idx) in scope.row[col.columnName]" :key="idx" style="margin-bottom: 5px;">
+                         <template v-if="file.url && (file.url.includes('type=image') || /\.(jpg|jpeg|png|gif|bmp)$/.test(file.name))">
+                            <image-preview :src="file.url" :width="40" :height="40" style="display:inline-block" />
+                         </template>
+                         <el-button v-else link type="primary" @click="handleFilePreview(file)">{{ file.name }}</el-button>
+                      </div>
+                   </template>
+                   <span v-else>{{ scope.row[col.columnName] }}</span>
+                </div>
+             </template>
+             <!-- 城市选择 -->
+             <template v-else-if="col.htmlType === 'city-select'">
+                <city-select v-model="scope.row[col.columnName]" :disabled="true" />
+             </template>
+             <!-- 日期时间 -->
+             <span v-else-if="col.htmlType === 'datetime'">{{ parseTime(scope.row[col.columnName]) || '-' }}</span>
+             <!-- 普通文本 -->
+             <span v-else-if="col.htmlType === 'input' || !col.htmlType">{{ scope.row[col.columnName] ?? '-' }}</span>
+             <span v-else>{{ scope.row[col.columnName] ?? '-' }}</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" :width="isDisabled ? 70 : 180" align="center">
@@ -308,6 +337,20 @@
         />
       </div>
     </el-dialog>
+
+    <!-- 文件预览弹窗 -->
+    <el-dialog 
+      v-model="previewOpen" 
+      :title="previewTitle" 
+      width="1220px" 
+      append-to-body
+      destroy-on-close
+      class="preview-dialog"
+    >
+      <div v-if="previewOpen" class="preview-container" style="height: 75vh; overflow: hidden; background: #f8fafc;">
+        <iframe :src="previewSrc" frameborder="0" style="width: 100%; height: 100%;"></iframe>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -318,11 +361,13 @@ import useMetadataStore from '@/store/modules/metadata';
 import { listPage } from "@/api/lowCode/page";
 import { listModelData, addModelData } from "@/api/lowCode/data";
 import { parseTime } from "@/utils/huidiandian";
+import { getDicts } from "@/api/system/dict/data";
 import request from "@/utils/request";
 import DynamicRenderer from "@/components/lowCode/DynamicRenderer.vue";
 
 import { useFormItem } from 'element-plus';
 
+const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"];
 const { proxy } = getCurrentInstance();
 const metadataStore = useMetadataStore();
 
@@ -381,6 +426,9 @@ const tableRef = ref(null);
 const queryFormRef = ref(null);
 const detailVisible = ref(false);
 const detailParams = ref({});
+const previewOpen = ref(false);
+const previewTitle = ref('');
+const previewSrc = ref('');
 
 // 数据状态
 const columnConfig = ref({}); 
@@ -396,6 +444,7 @@ const relateColumns = ref([]);
 const searchColumns = ref([]);
 const listColumns = ref([]);
 const formColumns = ref([]);
+const dictOptions = ref({});
 
 const queryParams = ref({
   pageNum: 1,
@@ -565,6 +614,23 @@ async function fetchColumnConfig() {
         searchColumns.value = processCols(config.searchColumns);
         listColumns.value = processCols(config.listColumns);
         formColumns.value = processCols(config.formColumns);
+        
+        // 补全：异步并行拉取子表关联的所有字典列表，确列表标签可正确回显
+        listColumns.value.forEach(async (col) => {
+           // 兼容 componentType 和 htmlType
+           const isRemote =  REMOTE_DATA_COMPONENTS.includes(col.htmlType); 
+           if (isRemote) {
+              const dictType = `${columnConfig.value.relate}_${col.columnName}`;
+              const res = await request({
+                 url: '/system/categoryTree/tree',
+                 method: 'get',
+                 params: { categoryType: dictType }
+              });
+              if (res && res.code === 200) {
+                 dictOptions.value[col.columnName] = res.data || [];
+              }
+           }
+        });
      } else {
         console.warn(`[RelatedField] Failed to load config for ${props.tableName}.${props.columnName}`);
         columnConfig.value = {};
@@ -730,6 +796,73 @@ function syncToModelValue() {
 }
 
 /** 触发配置点击事件 */
+
+/** 获取字典渲染标签 */
+/** 获取字典/树节点渲染标签 - 对齐 sfcGenerator 标准 DFS 逻辑 */
+function getDictLabel(col, value) {
+   const options = dictOptions.value[col.columnName];
+   if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
+
+   // 1. 处理可能的 JSON 格式字符串负载 (如 "[1,2,3]")
+   let valArr = value;
+   if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+      try { valArr = JSON.parse(value); } catch (e) { valArr = value; }
+   }
+   
+   // 处理逗号分隔字符串
+   if (typeof valArr === 'string' && valArr.includes(',') && !valArr.startsWith('{')) {
+      valArr = valArr.split(',').filter(Boolean);
+   }
+
+
+
+   // 2. 核心查找逻辑 (支持树形结构深度搜索)
+   const getValueLabel = (val) => {
+      const stack = [...options];
+      while (stack.length > 0) {
+         const node = stack.pop();
+         const nodeId = node.id !== undefined ? node.id : node.value;
+         const nodeName = node.name || node.label || node.text || node.dictLabel;
+         
+         if (String(nodeId) === String(val)) return nodeName || val;
+         if (node.children && node.children.length > 0) stack.push(...node.children);
+      }
+      return val;
+   };
+
+   if (Array.isArray(valArr)) {
+      return valArr.map(v => getValueLabel(v)).join(', ');
+   }
+   return getValueLabel(valArr);
+}
+
+/** 文件预览处理 - 对齐 sfcGenerator 标准逻辑 */
+function handleFilePreview(file) {
+  let url = file.url || '';
+  const name = file.name || '';
+  const ext = name.split('.').pop().toLowerCase();
+  let type = 'file';
+
+  if (['jpg', 'jpeg', 'png', 'gif', 'bmp'].includes(ext)) {
+     type = 'image';
+  } else if (['mp4', 'avi', 'mov', 'wmv'].includes(ext)) {
+     type = 'video';
+  } else if (['doc', 'docx', 'pdf', 'txt', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) {
+     type = 'doc';
+  } else if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) {
+     type = 'zip';
+  }
+
+  // 针对低代码专用预览接口补全 type 参数
+  if (url.includes('/lowCode/file/preview') && !url.includes('type=')) {
+     url += (url.includes('?') ? '&' : '?') + 'type=' + type;
+  }
+
+  previewTitle.value = name;
+  previewSrc.value = url;
+  previewOpen.value = true;
+}
+
 async function handleSettings() {
   await fetchColumnConfig();
   emit('settings-click', { 
