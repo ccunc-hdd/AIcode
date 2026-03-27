@@ -166,13 +166,7 @@ public class SysLoginController {
     @Anonymous
     @GetMapping("getGuestRouters")
     public AjaxResult getGuestRouters() {
-        Long userId = null;
-        try {
-            userId = SecurityUtils.getUserId();
-        } catch (Exception e) {
-            // 匿名访问时获取不到userId
-        }
-        List<SysMenu> menus = menuService.selectMenuTreeByUserId(userId, "3");
+        List<SysMenu> menus = menuService.selectMenuTreeByUserId(null, "3");
         return AjaxResult.success(menuService.buildMenus(menus));
     }
 

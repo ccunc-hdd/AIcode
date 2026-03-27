@@ -21,7 +21,7 @@ import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysCategoryTreeService;
-import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.annotation.Anonymous;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 
@@ -52,7 +52,7 @@ public class SysCategoryTreeController extends BaseController {
     /**
      * 查询通用树形类别层级结构
      */
-    // @PreAuthorize("@ss.hasPermi('system:categoryTree:list')")
+    @Anonymous
     @GetMapping("/tree")
     public AjaxResult tree(SysCategoryTree sysCategoryTree) {
         List<SysCategoryTree> list = sysCategoryTreeService.selectSysCategoryTreeList(sysCategoryTree);

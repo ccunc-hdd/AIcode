@@ -23,6 +23,7 @@ import jakarta.servlet.http.HttpServletResponse;
 
 import java.util.HashMap;
 import java.util.Map;
+import com.huidiandian.common.annotation.Anonymous;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 
@@ -49,6 +50,7 @@ public class SysLcFileUploadController extends BaseController {
     /**
      * 获取文件访问票据
      */
+    @Anonymous
     @GetMapping("/ticket/{id}")
     public AjaxResult getTicket(@PathVariable("id") Long id) {
         // 先校验当前用户是否有权访问该文件
@@ -219,9 +221,15 @@ public class SysLcFileUploadController extends BaseController {
         // 获取文件绑定的模块ID
         Long modelId = file.getModelId();
 
-        // 1. 如果该文件没有绑定业务表模型 (modelId 为空或 0)，则仅仅校验是否为创建者本人
+        Long userId = SecurityUtils.getUserId();
+        // 默认游客不能下载
+        if ("download".equals(action) && userId.equals(-1L)) {
+            return false;
+        }
+
+        // 1. 如果该文件没有绑定业务表模型 (modelId 为空 or 0)，校验是否为创建者本人
         if (modelId == null || modelId == 0L) {
-            return SecurityUtils.getUserId().equals(file.getUserId());
+            return userId.equals(file.getUserId());
         }
 
         // 2. 如果绑定了相关的业务表，需要通过自定义鉴权服务进行模块读取权限的验证

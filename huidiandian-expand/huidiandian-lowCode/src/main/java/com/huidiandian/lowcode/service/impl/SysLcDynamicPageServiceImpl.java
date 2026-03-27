@@ -18,6 +18,7 @@ import com.huidiandian.system.service.ISysMenuService;
 import com.huidiandian.system.service.ISysCategoryTreeService;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
+import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -88,66 +89,89 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Override
     @Transactional
-    public void publishVersion(String pageCode, String versionNum, String routePath, String terminalType)
+    public void publishVersion(String pageCode, String versionNum, String routePath, String terminalType, Long modelId)
             throws Exception {
-        // 确保路由路径以 / 开头 (预览地址格式)
+        // 1. 基础参数与格式校验
+        if (StringUtils.isAnyBlank(pageCode, versionNum, terminalType)) {
+            throw new ServiceException("参数缺少必填项（页面编码、版本号、终端类型）");
+        }
+        if (!versionNum.matches("v\\d+\\.\\d+\\.\\d+")) {
+            throw new ServiceException("版本号格式错误，请使用如 v1.0.0 格式");
+        }
+
+        // 格式化路由路径
         if (StringUtils.isNotEmpty(routePath) && !routePath.startsWith("/")) {
             routePath = "/" + routePath;
         }
 
-        // 校验路由路径唯一性
-        SysLcPageRegistry existingRegistry = registryMapper.selectByRoutePath(routePath);
-        if (existingRegistry != null && !existingRegistry.getPageCode().equals(pageCode)) {
-            throw new ServiceException("路由路径 '" + routePath + "' 已被页面 '" + existingRegistry.getPageCode() + "' 占用");
-        }
-
-        SysLcPageSource source = sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType);
-        if (source == null) {
-            throw new ServiceException("未找到页面源码信息");
-        }
-
-        // 从 routePath 中解析分类 (格式通常为 /dynamic/tableName/pageCode)
-        String category = "default";
+        // 2. 检查路由冲突 (排除同一个页面在同一个模型下的更新)
         if (StringUtils.isNotEmpty(routePath)) {
+            SysLcPageRegistry existingRegistry = registryMapper.selectByRoutePath(routePath);
+            if (existingRegistry != null) {
+                boolean isSameOwner = existingRegistry.getPageCode().equals(pageCode) 
+                                   && Objects.equals(existingRegistry.getModelId(), modelId);
+                if (!isSameOwner) {
+                    throw new ServiceException("路由路径 '" + routePath + "' 已被其他页面占用");
+                }
+            }
+        }
+
+        // 3. 页面源码合法性校验
+        SysLcPageSource source = sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType, modelId);
+        if (source == null) {
+            throw new ServiceException("未找到待发布的页面源码（Code: " + pageCode + ", ModelId: " + modelId + "）");
+        }
+        if (StringUtils.isBlank(source.getVueSource())) {
+            throw new ServiceException("页面源码内容为空，无法进行编译发布");
+        }
+
+        // 4. 重复发布检查 (解决 Duplicate Key 问题)
+        SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType, modelId);
+        if (existingVersion != null) {
+            throw new ServiceException("版本号 '" + versionNum + "' 已被占用，请递增版本号后再尝试发布");
+        }
+
+        // --- 校验通过，开始发布流程 ---
+        
+        // 解析分类 (优先使用模型表名作为路径，如果没有则按默认逻辑)
+        String category = "common";
+        if (source.getModelId() != null) {
+            SysLcModelTable model = modelService.getModelTableById(source.getModelId());
+            if (model != null && StringUtils.isNotEmpty(model.getTableName())) {
+                category = model.getTableName();
+            }
+        } else if (source.getPageCategory() != null) {
+            category = String.valueOf(source.getPageCategory());
+        } else if (StringUtils.isNotEmpty(routePath)) {
             String[] parts = routePath.startsWith("/") ? routePath.substring(1).split("/") : routePath.split("/");
             if (parts.length >= 2) {
                 category = parts[1]; // dynamic是parts[0], tableName是parts[1]
             }
         }
 
-        // Call Node.js build service
+        // 调用远程编译服务
         String requestBody = "{\"pageCode\":\"" + pageCode + "\",\"version\":\"" + versionNum + "\",\"vueSource\":\"" +
                 escapeJson(source.getVueSource()) + "\",\"category\":\"" + category + "\"}";
 
         String response = HttpUtils.sendPost(buildServiceUrl, requestBody, "application/json");
-        // Assume response is success for now. Depending on real return, one might parse
-        // it via JSON.
         if (response == null || response.isEmpty() || !response.contains("\"success\":true")) {
-            throw new RuntimeException("Build failed. Build service response: " + response);
+            throw new ServiceException("编译服务调用失败: " + response);
         }
 
-        // 1. Record Version
-        SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType);
-
+        // 1. 记录版本信息
         String modulePath = "/modules/" + category + "/" + pageCode + "/" + versionNum + "/remoteEntry.js";
+        SysLcPageVersion version = new SysLcPageVersion();
+        version.setPageCode(pageCode);
+        version.setVersionNum(versionNum);
+        version.setModulePath(modulePath);
+        version.setStatus("0");
+        version.setTerminalType(terminalType);
+        version.setCreateTime(new Date());
+        version.setModelId(modelId);
+        versionMapper.insert(version);
 
-        if (existingVersion == null) {
-            SysLcPageVersion version = new SysLcPageVersion();
-            version.setPageCode(pageCode);
-            version.setVersionNum(versionNum);
-            version.setModulePath(modulePath);
-            version.setStatus("0");
-            version.setTerminalType(terminalType);
-            version.setCreateTime(new Date());
-            versionMapper.insert(version);
-        } else {
-            existingVersion.setModulePath(modulePath);
-            existingVersion.setUpdateTime(new Date());
-            versionMapper.update(existingVersion);
-        }
-
-        // 2. Update Registry
-        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType);
+        // 2. 更新路由注册表
+        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId);
         String oldRoutePath = null;
         if (registry == null) {
             registry = new SysLcPageRegistry();
@@ -155,6 +179,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             registry.setRoutePath(routePath);
             registry.setCurrentVersion(versionNum);
             registry.setTerminalType(terminalType);
+            registry.setModelId(modelId);
             registry.setStatus("0");
             registry.setCreateTime(new Date());
             registryMapper.insert(registry);
@@ -170,20 +195,20 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         try {
             autoCreateMenu(source, routePath, oldRoutePath);
         } catch (Exception e) {
-            // 菜单创建失败不应阻塞页面发布，建议记录日志
+            // 菜单创建失败不应阻塞页面发布
             e.printStackTrace();
         }
     }
 
     @Override
     @Transactional
-    public void rollbackVersion(String pageCode, String versionNum, String terminalType) {
-        SysLcPageVersion version = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType);
+    public void rollbackVersion(String pageCode, String versionNum, String terminalType, Long modelId) {
+        SysLcPageVersion version = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType, modelId);
         if (version == null) {
             throw new RuntimeException("Version not found");
         }
 
-        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType);
+        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId);
         if (registry != null) {
             registry.setCurrentVersion(versionNum);
             registry.setUpdateTime(new Date());
@@ -209,40 +234,59 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     }
 
     @Override
-    public SysLcPageSource selectByPageCodeAndTerminal(String pageCode, String terminalType) {
-        return sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType);
+    public SysLcPageSource selectByPageCodeAndTerminal(String pageCode, String terminalType, Long modelId) {
+        return sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType, modelId);
     }
 
     @Override
     public boolean checkPageCodeUnique(SysLcPageSource source) {
         Long id = (source.getId() == null) ? -1L : source.getId();
-        // 校验逻辑：同一终端类型下页面编码必须唯一
-        SysLcPageSource info = sourceMapper.selectByPageCodeAndTerminal(source.getPageCode(), source.getTerminalType());
-        if (info != null && !info.getId().equals(id)) {
-            return false;
+        
+        SysLcPageSource query = new SysLcPageSource();
+        query.setPageCode(source.getPageCode());
+        query.setTerminalType(source.getTerminalType());
+        // 加上模型ID校验，确保同一终端、同一模型下编码唯一
+        query.setModelId(source.getModelId());
+        if (source.getModelId() == null) {
+            query.getParams().put("modelIdIsNull", true);
+        }
+        
+        List<SysLcPageSource> list = sourceMapper.selectList(query);
+        for (SysLcPageSource info : list) {
+            if (!info.getId().equals(id)) {
+                return false;
+            }
         }
         return true;
     }
 
     @Override
-    public List<SysLcPageVersion> selectVersionList(String pageCode, String terminalType) {
+    public List<SysLcPageVersion> selectVersionList(String pageCode, String terminalType, Long modelId) {
         SysLcPageVersion query = new SysLcPageVersion();
         query.setPageCode(pageCode);
         query.setTerminalType(terminalType);
+        query.setModelId(modelId);
+        if (modelId == null) {
+            query.getParams().put("modelIdIsNull", true);
+        }
         return versionMapper.selectList(query);
     }
 
     @Override
-    public String getNextVersion(String pageCode, String terminalType) {
+    public String getNextVersion(String pageCode, String terminalType, Long modelId) {
         SysLcPageVersion query = new SysLcPageVersion();
         query.setPageCode(pageCode);
         query.setTerminalType(terminalType);
+        query.setModelId(modelId);
+        if (modelId == null) {
+            query.getParams().put("modelIdIsNull", true);
+        }
         List<SysLcPageVersion> versions = versionMapper.selectList(query);
         if (versions == null || versions.isEmpty()) {
             return "v1.0.0";
         }
 
-        // Find the latest version by semantic sorting
+        // 语义化排序
         String latest = versions.stream()
                 .map(SysLcPageVersion::getVersionNum)
                 .filter(v -> v != null && v.matches("v?\\d+\\.\\d+\\.\\d+"))
@@ -271,7 +315,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             int patch = Integer.parseInt(parts[2]);
             return prefix + parts[0] + "." + parts[1] + "." + (patch + 1);
         }
-        return version + ".1"; // Fallback
+        return version + ".1"; // 兜底
     }
 
     // Simple helper to escape JSON string

@@ -14,7 +14,6 @@
                 <el-button icon="Refresh" @click="resetQuery">重置</el-button>
                 <el-button type="success" icon="Plus" @click="handleAdd"
                     v-hasPermi="['lowcode:column:add']">新增</el-button>
-                <el-button icon="Back" @click="handleGoBack">回退模型管理</el-button>
             </el-form-item>
         </el-form>
 
@@ -299,11 +298,6 @@ const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree
 const UPLOAD_COMPONENTS = ["upload", "image-upload"];
 
 const { queryParams, form, rules } = toRefs(data);
-
-/** 回退列表 */
-function handleGoBack() {
-    router.push({ path: '/lowCode/model' });
-}
 
 /** 查询字段列表 */
 function getList(data) {

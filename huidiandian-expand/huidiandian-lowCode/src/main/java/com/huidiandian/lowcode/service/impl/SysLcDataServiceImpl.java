@@ -293,7 +293,6 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         }
 
         TableDataInfo rspData = new TableDataInfo();
-        rspData.setCode(200);
         rspData.setMsg("查询成功");
         rspData.setRows(pagedList);
         rspData.setTotal(total);

@@ -51,6 +51,16 @@ const usePermissionStore = defineStore(
         })
         this.dynamicRouteNames = []
       },
+      resetState() {
+        this.routes = []
+        this.addRoutes = []
+        this.defaultRoutes = []
+        this.topbarRouters = []
+        this.sidebarRouters = []
+        this.terminalType = localStorage.getItem('last-work-type') || 'admin'
+        localStorage.setItem('terminal-type', this.terminalType)
+        this.clearDynamicRoutes()
+      },
       generateRoutes(type) {
         return new Promise(resolve => {
           // 如果传入了 type 则更新，否则使用先前的 terminalType

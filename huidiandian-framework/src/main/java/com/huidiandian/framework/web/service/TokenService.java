@@ -77,6 +77,11 @@ public class TokenService {
     public LoginUser getLoginUser(String token) {
         if (StringUtils.isNotEmpty(token)) {
             try {
+                // 如果是特殊的游客令牌，直接返回游客身份
+                if ("guest".equals(token)) {
+                    // 这里由于不能直接循环调用 SecurityUtils (防止依赖循环或初始化问题)，我们直接手动返回一个
+                    return createGuestUser();
+                }
                 // 如果是票据绑定的 UUID (不含点)，或者其他非 JWT 格式，直接尝试从缓存获取
                 if (!token.contains(".")) {
                     return redisCache.getCacheObject(getTokenKey(token));
@@ -190,6 +195,9 @@ public class TokenService {
      * @return 令牌
      */
     public void verifyToken(LoginUser loginUser) {
+        if (loginUser == null || "guest".equals(loginUser.getToken())) {
+            return;
+        }
         long expireTime = loginUser.getExpireTime();
         long currentTime = System.currentTimeMillis();
         if (expireTime - currentTime <= MILLIS_MINUTE_TWENTY) {
@@ -300,5 +308,28 @@ public class TokenService {
 
     private String getRefreshKey(String refreshToken) {
         return CacheConstants.REFRESH_TOKEN_KEY + refreshToken;
+    }
+
+    /**
+     * 手动构造游客登录信息 (用于处理匿名文件访问票据)
+     */
+    private LoginUser createGuestUser() {
+        com.huidiandian.common.core.domain.entity.SysUser sysUser = new com.huidiandian.common.core.domain.entity.SysUser();
+        sysUser.setId(-1L);
+        sysUser.setUserName("tourist");
+        sysUser.setNickName("游客");
+        java.util.List<com.huidiandian.common.core.domain.entity.SysRole> roles = new java.util.ArrayList<>();
+        com.huidiandian.common.core.domain.entity.SysRole role = new com.huidiandian.common.core.domain.entity.SysRole();
+        role.setId(-1L);
+        role.setRoleKey("guest");
+        role.setRoleName("游客");
+        roles.add(role);
+        sysUser.setRoles(roles);
+        LoginUser guestUser = new LoginUser(sysUser, new java.util.HashSet<>());
+        guestUser.setId(-1L);
+        guestUser.setToken("guest");
+        // 设置极长的有效期，防止 NPE 且不触发 verifyToken 刷新逻辑
+        guestUser.setExpireTime(Long.MAX_VALUE);
+        return guestUser;
     }
 }

@@ -118,7 +118,8 @@ public class SysLcDynamicPageController extends BaseController {
                 publishDTO.getPageCode(), 
                 publishDTO.getVersionNum(), 
                 publishDTO.getRoutePath(), 
-                publishDTO.getTerminalType()
+                publishDTO.getTerminalType(),
+                publishDTO.getModelId()
             );
             return AjaxResult.success();
         } catch (Exception e) {
@@ -139,7 +140,8 @@ public class SysLcDynamicPageController extends BaseController {
             dynamicPageService.rollbackVersion(
                 rollbackDTO.getPageCode(), 
                 rollbackDTO.getVersionNum(), 
-                rollbackDTO.getTerminalType()
+                rollbackDTO.getTerminalType(),
+                rollbackDTO.getModelId()
             );
             return AjaxResult.success();
         } catch (Exception e) {
@@ -156,8 +158,8 @@ public class SysLcDynamicPageController extends BaseController {
      */
     @GetMapping("/listVersions")
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:query')")
-    public AjaxResult listVersions(@RequestParam String pageCode, @RequestParam String terminalType) {
-        return AjaxResult.success(dynamicPageService.selectVersionList(pageCode, terminalType));
+    public AjaxResult listVersions(@RequestParam String pageCode, @RequestParam String terminalType, @RequestParam(required = false) Long modelId) {
+        return AjaxResult.success(dynamicPageService.selectVersionList(pageCode, terminalType, modelId));
     }
 
     /**
@@ -169,8 +171,8 @@ public class SysLcDynamicPageController extends BaseController {
      */
     @GetMapping("/getNextVersion")
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:query')")
-    public AjaxResult getNextVersion(@RequestParam String pageCode, @RequestParam String terminalType) {
-        return AjaxResult.success("操作成功", dynamicPageService.getNextVersion(pageCode, terminalType));
+    public AjaxResult getNextVersion(@RequestParam String pageCode, @RequestParam String terminalType, @RequestParam(required = false) Long modelId) {
+        return AjaxResult.success("操作成功", dynamicPageService.getNextVersion(pageCode, terminalType, modelId));
     }
 
     /**

@@ -442,10 +442,11 @@ function handlePublish(row) {
         pageCode: row.pageCode,
         versionNum: "", // fetch next
         routePath: routePath,
-        terminalType: row.terminalType
+        terminalType: row.terminalType,
+        modelId: row.modelId
     };
     publishOpen.value = true;
-    getNextVersion({ pageCode: row.pageCode, terminalType: row.terminalType }).then(response => {
+    getNextVersion({ pageCode: row.pageCode, terminalType: row.terminalType, modelId: row.modelId }).then(response => {
         publishForm.value.versionNum = response.data; // Backend returns nextVersion in 'data' field
     });
 }
@@ -454,6 +455,7 @@ function handlePublish(row) {
 function handleVersionHistory(row) {
     versionQueryParams.value.pageCode = row.pageCode;
     versionQueryParams.value.terminalType = row.terminalType;
+    versionQueryParams.value.modelId = row.modelId;
     versionQueryParams.value.pageNum = 1;
     versionOpen.value = true;
     getVersionList();
@@ -475,7 +477,8 @@ function handleRollback(row) {
         return rollbackPageVersion({
             pageCode: row.pageCode,
             versionNum: row.versionNum,
-            terminalType: row.terminalType
+            terminalType: row.terminalType,
+            modelId: row.modelId
         });
     }).then(() => {
         proxy.$modal.msgSuccess("回退成功，预览已生效");

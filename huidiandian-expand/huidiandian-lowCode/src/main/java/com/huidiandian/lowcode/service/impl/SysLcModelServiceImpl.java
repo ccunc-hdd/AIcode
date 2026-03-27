@@ -22,11 +22,11 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.huidiandian.lowcode.domain.vo.SysLcColumnVo;
+import com.huidiandian.lowcode.domain.vo.SysLcRelatedFieldConfigVo;
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 @Service
 public class SysLcModelServiceImpl implements ISysLcModelService {
@@ -514,7 +514,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     }
 
     @Override
-    public Map<String, Object> getRelatedFieldConfig(String tableName, String columnName) {
+    public SysLcRelatedFieldConfigVo getRelatedFieldConfig(String tableName, String columnName) {
         SysLcModelColumn query = new SysLcModelColumn();
         query.setTableName(tableName);
         query.setColumnName(columnName);
@@ -524,16 +524,16 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         }
 
         SysLcModelColumn column = list.get(0);
-        Map<String, Object> result = new HashMap<>(16);
-        // 返回基础元数据
-        result.put("columnComment", column.getColumnComment());
-        result.put("dialogType", column.getRelateType());
-        result.put("relate", column.getRelate());
-        result.put("selectLimit", column.getSelectLimit());
+        SysLcRelatedFieldConfigVo configVo = new SysLcRelatedFieldConfigVo();
+        // 设置基础元数据
+        configVo.setColumnComment(column.getColumnComment());
+        configVo.setDialogType(column.getRelateType());
+        configVo.setRelate(column.getRelate());
+        configVo.setSelectLimit(column.getSelectLimit());
 
         String relateTableName = column.getRelate();
         if (StringUtils.isEmpty(relateTableName)) {
-            return result;
+            return configVo;
         }
 
         // 查询关联子表的模型配置
@@ -541,50 +541,84 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         relateTableSearch.setTableName(relateTableName);
         List<SysLcModelTable> relateTables = selectModelTableListWithParam(relateTableSearch);
         if (relateTables == null || relateTables.isEmpty()) {
-            return result;
+            return configVo;
         }
 
         SysLcModelTable relateTable = relateTables.get(0);
-        result.put("relateTableId", relateTable.getId());
+        configVo.setRelateTableId(relateTable.getId());
 
-        // 查询并解析子表字段定义
-        List<SysLcModelColumn> relateColumns = selectModelColumnList(relateTable.getId());
+        // 查询并解析子表字段定义 (只获取业务字段)
+        SysLcModelColumn relateColumnQuery = new SysLcModelColumn();
+        relateColumnQuery.setTableId(relateTable.getId());
+        relateColumnQuery.setColumnCategory("business");
+        List<SysLcModelColumn> relateColumns = selectModelColumnListWithParam(relateColumnQuery);
         if (relateColumns == null || relateColumns.isEmpty()) {
-            return result;
+            return configVo;
         }
 
-        List<SysLcModelColumn> searchColumns = new ArrayList<>();
-        List<SysLcModelColumn> listColumns = new ArrayList<>();
-        List<SysLcModelColumn> formColumns = new ArrayList<>();
+        List<SysLcColumnVo> searchColumns = new ArrayList<>();
+        List<SysLcColumnVo> listColumns = new ArrayList<>();
 
+        String showColumnName = null;
         for (SysLcModelColumn c : relateColumns) {
+            // 获取查看页显示的第一个字段作为名称
+            if (showColumnName == null && Integer.valueOf(1).equals(c.getIsDetail())) {
+                showColumnName = c.getColumnName();
+            }
             // 是否为查询项
             if (Integer.valueOf(1).equals(c.getIsQuery())) {
-                searchColumns.add(c);
+                searchColumns.add(simplifyRelateColumn(c));
             }
             // 列表展示项
             if (Integer.valueOf(1).equals(c.getIsList())) {
-                listColumns.add(c);
-            }
-            // 用于快速添加模式下的必填字段或显式配置的表单字段，最多取5个
-            boolean isInput = Integer.valueOf(1).equals(c.getIsInsert()) || Integer.valueOf(1).equals(c.getIsRequired());
-            if (isInput && formColumns.size() < 5) {
-                formColumns.add(c);
+                listColumns.add(simplifyRelateColumn(c));
             }
         }
+        
+        // 托底方案：如果没配详情字段，取第一个业务字段
+        if (showColumnName == null && !relateColumns.isEmpty()) {
+            showColumnName = relateColumns.get(0).getColumnName();
+        }
+
+        configVo.setShowColumnName(showColumnName);
 
         // 托底策略 (如果没有显式配置则自动抽取前几位防止报错)
+        if (searchColumns.isEmpty() && !relateColumns.isEmpty()) {
+            searchColumns.add(simplifyRelateColumn(relateColumns.get(0)));
+        }
+        
         if (listColumns.isEmpty()) {
-            listColumns.addAll(relateColumns.subList(0, Math.min(3, relateColumns.size())));
+            for (int i = 0; i < Math.min(3, relateColumns.size()); i++) {
+                listColumns.add(simplifyRelateColumn(relateColumns.get(i)));
+            }
         }
-        if (formColumns.isEmpty()) {
-            formColumns.addAll(relateColumns.subList(0, Math.min(5, relateColumns.size())));
+        configVo.setSearchColumns(searchColumns);
+        configVo.setListColumns(listColumns);
+
+        return configVo;
+    }
+
+    /**
+     * 精简字段配置，只返回前端渲染所需的核心属性
+     */
+    private SysLcColumnVo simplifyRelateColumn(SysLcModelColumn column) {
+        SysLcColumnVo vo = new SysLcColumnVo();
+        vo.setColumnName(column.getColumnName());
+        vo.setColumnComment(column.getColumnComment());
+        vo.setHtmlType(column.getComponentType()); // 映射为前端组件识别的 htmlType
+        vo.setColumnType(column.getColumnType());
+        vo.setIsRequired(column.getIsRequired() != null ? column.getIsRequired().toString() : "0");
+        vo.setOptions(column.getOptions());
+        vo.setRelate(column.getRelate());
+        vo.setSelectLimit(column.getSelectLimit());
+        
+        // 自动识别数据项来源类型
+        if (StringUtils.isNotEmpty(column.getRelate())) {
+            vo.setOptionType("remote");
+        } else if (StringUtils.isNotEmpty(column.getOptions())) {
+            vo.setOptionType("static");
         }
-
-        result.put("searchColumns", searchColumns);
-        result.put("listColumns", listColumns);
-        result.put("formColumns", formColumns);
-
-        return result;
+        
+        return vo;
     }
 }

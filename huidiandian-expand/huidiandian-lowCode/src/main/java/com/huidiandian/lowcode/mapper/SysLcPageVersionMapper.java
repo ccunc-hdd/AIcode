@@ -10,7 +10,8 @@ import java.util.List;
 public interface SysLcPageVersionMapper {
     SysLcPageVersion selectById(Long id);
 
-    SysLcPageVersion selectByCodeAndVersion(@Param("pageCode") String pageCode, @Param("versionNum") String versionNum, @Param("terminalType") String terminalType);
+    SysLcPageVersion selectByCodeAndVersion(@Param("pageCode") String pageCode, @Param("versionNum") String versionNum, 
+            @Param("terminalType") String terminalType, @Param("modelId") Long modelId);
 
     List<SysLcPageVersion> selectList(SysLcPageVersion query);
 

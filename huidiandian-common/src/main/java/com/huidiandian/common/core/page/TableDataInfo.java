@@ -19,7 +19,7 @@ public class TableDataInfo implements Serializable
     private List<?> rows;
 
     /** 消息状态码 */
-    private int code;
+    private int code = 200;
 
     /** 消息内容 */
     private String msg;

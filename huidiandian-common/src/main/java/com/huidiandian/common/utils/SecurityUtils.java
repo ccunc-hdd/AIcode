@@ -8,10 +8,9 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.util.PatternMatchUtils;
 import com.huidiandian.common.constant.Constants;
-import com.huidiandian.common.constant.HttpStatus;
 import com.huidiandian.common.core.domain.entity.SysRole;
+import com.huidiandian.common.core.domain.entity.SysUser;
 import com.huidiandian.common.core.domain.model.LoginUser;
-import com.huidiandian.common.exception.ServiceException;
 
 /**
  * 安全服务工具类
@@ -27,7 +26,7 @@ public class SecurityUtils {
         try {
             return getLoginUser().getId();
         } catch (Exception e) {
-            throw new ServiceException("获取用户ID异常", HttpStatus.UNAUTHORIZED);
+            return -1L;
         }
     }
 
@@ -38,7 +37,7 @@ public class SecurityUtils {
         try {
             return getLoginUser().getDeptId();
         } catch (Exception e) {
-            throw new ServiceException("获取部门ID异常", HttpStatus.UNAUTHORIZED);
+            return -1L;
         }
     }
 
@@ -49,7 +48,7 @@ public class SecurityUtils {
         try {
             return getLoginUser().getUsername();
         } catch (Exception e) {
-            throw new ServiceException("获取用户账户异常", HttpStatus.UNAUTHORIZED);
+            return "游客";
         }
     }
 
@@ -60,7 +59,23 @@ public class SecurityUtils {
         try {
             return (LoginUser) getAuthentication().getPrincipal();
         } catch (Exception e) {
-            throw new ServiceException("获取用户信息异常", HttpStatus.UNAUTHORIZED);
+            LoginUser loginUser = new LoginUser();
+            loginUser.setId(-1L);
+            loginUser.setDeptId(-1L);
+            SysUser sysUser = new SysUser();
+            sysUser.setId(-1L);
+            sysUser.setDeptId(-1L);
+            sysUser.setUserName("游客");
+            List<SysRole> roles = new java.util.ArrayList<>();
+            SysRole role = new SysRole();
+            role.setRoleKey("guest");
+            roles.add(role);
+            sysUser.setRoles(roles);
+            LoginUser guestUser = new LoginUser(sysUser, new java.util.HashSet<>());
+            guestUser.setId(-1L);
+            guestUser.setDeptId(-1L);
+            guestUser.setToken("guest");
+            return guestUser;
         }
     }
 

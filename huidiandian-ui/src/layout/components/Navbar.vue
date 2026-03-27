@@ -133,7 +133,11 @@ function logout() {
     type: 'warning'
   }).then(() => {
     userStore.logOut().then(() => {
-      location.href = '/index'
+      if (permissionStore.terminalType === 'portal') {
+        location.reload()
+      } else {
+        location.href = '/login'
+      }
     })
   }).catch(() => { })
 }

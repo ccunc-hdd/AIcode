@@ -60,7 +60,7 @@
     </div>
 
     <!-- 列表模式展示区 -->
-    <div v-else-if="showType === 'table'" class="display-container-table">
+    <div class="display-container-table">
       <div class="table-actions" v-if="!isDisabled">
         <!-- select / multiple -->
         <el-button 
@@ -91,16 +91,24 @@
         </div>
       </div>
       <el-table :data="displayList" border size="small" class="mini-table" header-row-class-name="mini-table-header">
-        <el-table-column label="关联内容">
+        <el-table-column 
+          v-for="col in listColumns" 
+          :key="col.columnName" 
+          :label="col.columnComment" 
+          :prop="col.columnName" 
+          min-width="120"
+          show-overflow-tooltip
+        >
           <template #default="scope">
-            <slot name="table-cell" :row="scope.row">
-              <span class="row-name">{{ scope.row.name }}</span>
-            </slot>
+            <span v-if="col.htmlType === 'datetime'">{{ parseTime(scope.row[col.columnName]) || '-' }}</span>
+            <span v-else>{{ scope.row[col.columnName] ?? '-' }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="操作" width="90" align="center" v-if="!isDisabled">
+        <el-table-column label="操作" :width="isDisabled ? 70 : 180" align="center">
           <template #default="scope">
-            <el-button link type="danger" @click="handleRemove(scope.row.id)">移除</el-button>
+            <el-button link type="primary" :disabled="false" @click="handleDetail(scope.row)">查看</el-button>
+            <el-button v-if="!isDisabled" link type="primary" @click="handleEdit(scope.row)">修改</el-button>
+            <el-button v-if="!isDisabled" link type="danger" @click="handleRemove(scope.row.id)">移除</el-button>
           </template>
         </el-table-column>
         <template #empty>
@@ -124,46 +132,66 @@
           <div class="picker-container" :class="{ 'has-sidebar': currentDialogType === 'multiple' }">
             <div class="picker-main">
               <div class="search-panel-complex" v-if="searchColumns.length > 0">
-                <el-form :model="queryParams" ref="queryFormRef" :inline="true" label-width="100px">
-                  <el-row :gutter="20">
-                    <el-col :span="8" v-for="col in searchColumns" :key="col.columnName">
-                      <el-form-item :prop="col.htmlField || col.columnName">
-                        <el-cascader
-                          v-if="col.optionType === 'remote' || col.htmlType === 'cascader'"
-                          v-model="queryParams[col.htmlField || col.columnName]"
-                          :options="col.options || []"
-                          :props="{ checkStrictly: true, value: 'id', label: 'name' }"
-                          clearable
-                          style="width: 100%"
-                          placeholder="请选择"
+                <div class="dynamic-search-form">
+                  <div 
+                    v-for="col in searchColumns" 
+                    :key="col.columnName" 
+                    class="custom-form-item"
+                  >
+                    <div class="custom-form-content">
+                      <!-- 远程/级联选择 -->
+                      <el-cascader
+                        v-if="col.optionType === 'remote' || col.htmlType === 'cascader'"
+                        v-model="queryParams[col.columnName]"
+                        :options="col.parsedOptions || []"
+                        :props="{ checkStrictly: true, value: 'id', label: 'name' }"
+                        clearable
+                        class="search-component"
+                        :placeholder="`请选择${col.columnComment}`"
+                      />
+                      <!-- 下拉/字典选择 -->
+                      <el-select
+                        v-else-if="col.htmlType === 'select' || col.htmlType === 'radio' || col.optionType === 'static' || col.optionType === 'dict'"
+                        v-model="queryParams[col.columnName]"
+                        clearable
+                        class="search-component"
+                        :placeholder="`请选择${col.columnComment}`"
+                      >
+                        <el-option
+                          v-for="dict in col.parsedOptions || []"
+                          :key="dict.value"
+                          :label="dict.label"
+                          :value="dict.value"
                         />
-                        <el-date-picker
-                          v-else-if="col.columnType && (col.columnType.includes('date') || col.columnType.includes('time'))"
-                          v-model="queryParams[`${col.htmlField || col.columnName}Range`]"
-                          type="daterange"
-                          value-format="YYYY-MM-DD"
-                          range-separator="-"
-                          start-placeholder="开始"
-                          end-placeholder="结束"
-                          style="width: 100%"
-                        />
-                        <el-input
-                          v-else
-                          v-model="queryParams[col.htmlField || col.columnName]"
-                          :placeholder="`请输入${col.columnComment}`"
-                          clearable
-                          @keyup.enter="handleQuery"
-                        />
-                      </el-form-item>
-                    </el-col>
-                    <el-col :span="6">
-                      <el-form-item>
-                        <el-button type="primary" @click="handleQuery">搜索</el-button>
-                        <el-button @click="resetQuery">重置</el-button>
-                      </el-form-item>
-                    </el-col>
-                  </el-row>
-                </el-form>
+                      </el-select>
+                      <!-- 日期范围 -->
+                      <el-date-picker
+                        v-else-if="col.htmlType === 'datetime' || col.htmlType === 'date' || (col.columnType && (col.columnType.includes('date') || col.columnType.includes('time')))"
+                        v-model="queryParams[`${col.columnName}Range`]"
+                        type="daterange"
+                        value-format="YYYY-MM-DD"
+                        range-separator="-"
+                        start-placeholder="开始"
+                        end-placeholder="结束"
+                        class="search-component"
+                      />
+                      <!-- 普通文本 -->
+                      <el-input
+                        v-else
+                        v-model="queryParams[col.columnName]"
+                        :placeholder="`请输入${col.columnComment}`"
+                        clearable
+                        class="search-component"
+                        @keyup.enter="handleQuery"
+                      />
+                    </div>
+                  </div>
+                  
+                  <div class="custom-form-item actions">
+                    <el-button type="primary" @click="handleQuery"><el-icon><Search /></el-icon> 搜索</el-button>
+                    <el-button @click="resetQuery"><el-icon><Refresh /></el-icon> 重置</el-button>
+                  </div>
+                </div>
               </div>
               
               <el-table
@@ -187,14 +215,6 @@
                   <template #default="scope">
                     <span v-if="col.htmlType === 'datetime'">{{ parseTime(scope.row[col.columnName]) }}</span>
                     <span v-else>{{ scope.row[col.columnName] }}</span>
-                  </template>
-                </el-table-column>
-                
-                <el-table-column label="操作" width="100" fixed="right" align="center">
-                  <template #default="scope">
-                    <el-button v-if="currentDialogType === 'select'" type="primary" size="small" link @click="handleSelectRow(scope.row)">
-                      选择
-                    </el-button>
                   </template>
                 </el-table-column>
               </el-table>
@@ -233,29 +253,23 @@
           </div>
         </template>
 
-        <!-- 添加模式：显示子模块添加页 -->
+        <!-- 添加/编辑模式：显示子模块表单 -->
         <template v-else-if="currentDialogType === 'insert'">
           <div class="insert-form-container">
-             <slot name="insert-form" :form="form">
-               <div class="insert-placeholder">
-                  <p class="mock-tip">正在调用子模块 [{{ columnConfig.columnComment }}] 的快速添加接口...</p>
-               </div>
-               <el-form :model="form" label-width="100px" label-position="top" class="custom-form">
-                 <el-alert title="检测到该字段关联了子模块，请填写以下关键信息完成快速添加" type="info" :closable="false" style="margin-bottom: 20px" />
-                 <el-row :gutter="20">
-                   <el-col :span="24" v-for="col in formColumns" :key="col.columnName">
-                      <el-form-item :required="col.isRequired === '1'">
-                        <el-input v-model="form[col.columnName]" :placeholder="`请输入${col.columnComment}`" />
-                      </el-form-item>
-                   </el-col>
-                 </el-row>
-               </el-form>
-             </slot>
+             <DynamicRenderer
+               v-if="dialogVisible"
+               :key="`insert_${formId || 'add'}`"
+               :path="`/dynamic/${columnConfig.relate}/form`"
+               :id="formId"
+               :mode="formId ? 'edit' : 'relate'"
+               @success="handleInsertSuccess"
+               @close="dialogVisible = false"
+             />
           </div>
         </template>
       </div>
 
-      <template #footer>
+      <template #footer v-if="currentDialogType !== 'insert'">
         <slot name="dialog-footer" :confirm="handleConfirm">
           <div class="dialog-footer">
             <el-button @click="dialogVisible = false">取消</el-button>
@@ -271,16 +285,41 @@
         </slot>
       </template>
     </el-dialog>
+
+    <!-- 关联详情预览弹窗 -->
+    <el-dialog
+      v-model="detailVisible"
+      width="1120px"
+      append-to-body
+      destroy-on-close
+      :show-close="false"
+      class="detail-preview-dialog"
+    >
+      <div class="detail-wrapper" style="min-height: 400px; padding: 0;">
+        <DynamicRenderer
+          v-if="detailVisible"
+          :key="`detail_${detailParams.id}`"
+          :path="detailParams.path"
+          :id="detailParams.id"
+          :mode="detailParams.mode"
+          @close="detailVisible = false"
+          @success="detailVisible = false"
+          @switch-mode="(m, i) => { detailParams.mode = m; if (i) detailParams.id = i; }"
+        />
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup name="RelatedField">
 import { ref, computed, watch, onMounted, getCurrentInstance } from 'vue';
-import { Plus, Edit, Search, Setting, Close } from '@element-plus/icons-vue';
+import { Plus, Edit, Search, Setting, Close, Refresh } from '@element-plus/icons-vue';
 import useMetadataStore from '@/store/modules/metadata';
 import { listPage } from "@/api/lowCode/page";
 import { listModelData, addModelData } from "@/api/lowCode/data";
 import { parseTime } from "@/utils/huidiandian";
+import request from "@/utils/request";
+import DynamicRenderer from "@/components/lowCode/DynamicRenderer.vue";
 
 import { useFormItem } from 'element-plus';
 
@@ -302,7 +341,7 @@ const props = defineProps({
   },
   dialogType: {
     type: String,
-    default: '' // 默认为空，由配置决定。select, multiple, insert
+    default: 'select' // 默认为空，由配置决定。select, multiple, insert
   },
   showType: {
     type: String,
@@ -327,7 +366,6 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue', 'change', 'settings-click']);
 
 // 获取 elForm / elFormItem 状态（Element Plus 提供）
-// 获取 elForm / elFormItem 状态（Element Plus 提供）
 const { form: elForm, formItem: elFormItem } = useFormItem();
 
 // 综合判断是否禁用
@@ -341,6 +379,8 @@ const loading = ref(false);
 const submitLoading = ref(false);
 const tableRef = ref(null);
 const queryFormRef = ref(null);
+const detailVisible = ref(false);
+const detailParams = ref({});
 
 // 数据状态
 const columnConfig = ref({}); 
@@ -348,6 +388,7 @@ const displayList = ref([]);
 const dataList = ref([]); 
 const total = ref(0);
 const selectedRows = ref([]);
+const formId = ref(null);
 const form = ref({});
 
 // 子表关联配置
@@ -383,6 +424,7 @@ const currentDialogType = computed(() => {
   return type;
 });
 
+
 const dialogTitle = computed(() => {
   const titles = {
     select: `选择${label.value}`,
@@ -395,13 +437,22 @@ const dialogTitle = computed(() => {
 /** 处理右侧列表显示的名称逻辑 */
 const selectedRowsWithNames = computed(() => {
   return selectedRows.value.map(row => {
-    const mainKey = ['name', 'title', 'nickName', 'nick_name', 'label', 'userName', 'user_name', 'code'].find(k => row[k]);
     return {
       ...row,
-      name: row[mainKey] || `数据#${row.id}`
+      name: getRowName(row)
     };
   });
 });
+
+/** 通用获取行显示名称逻辑 */
+function getRowName(row) {
+  if (!row) return '';
+  const showKey = columnConfig.value?.showColumnName;
+  if (showKey && row[showKey]) return row[showKey];
+  
+  const mainKey = ['name', 'title', 'nickName', 'nick_name', 'label', 'userName', 'user_name', 'code', 'columnComment'].find(k => row[k]);
+  return row[mainKey] || `数据#${row.id}`;
+}
 
 // 监听值同步回显
 watch(() => props.modelValue, () => {
@@ -416,16 +467,13 @@ watch([() => props.tableName, () => props.columnName], () => {
 /** 加载回显详情数据 */
 async function loadDisplayData() {
   if (!hasValue.value) {
-    displayList.value = [];
+    if (displayList.value.length > 0) {
+       displayList.value = [];
+    }
     return;
   }
   
-  // 确保配置已加载，因为需要 relateTableId 和字段映射配置
-  if (!columnConfig.value || !columnConfig.value.relateTableId) {
-     await fetchColumnConfig();
-  }
-
-  // 处理 modelValue，支持 数组、逗号分隔字符串、单 ID
+  // 提取当前 modelValue 中的所有有效 ID
   let ids = [];
   if (Array.isArray(props.modelValue)) {
      ids = props.modelValue;
@@ -433,6 +481,18 @@ async function loadDisplayData() {
      ids = props.modelValue.split(',').filter(Boolean);
   } else if (props.modelValue !== null && props.modelValue !== undefined && props.modelValue !== '') {
      ids = [props.modelValue];
+  }
+
+  // 防抖/节流比对：如果内部 displayList 已经与外部 ids 在 ID 层面一致，则不重新拉取详情，防止回弹
+  const currentIds = displayList.value.map(item => String(item.id));
+  const targetIds = ids.map(id => String(id && typeof id === 'object' ? id.id : id));
+  if (currentIds.length === targetIds.length && currentIds.every(id => targetIds.includes(id))) {
+      return;
+  }
+
+  // 确保配置已加载，因为需要 relateTableId 和字段映射配置
+  if (!columnConfig.value || !columnConfig.value.relateTableId) {
+     await fetchColumnConfig();
   }
 
   // 1. 尝试从当前已拉取或 props 自带的数据中匹配
@@ -448,8 +508,7 @@ async function loadDisplayData() {
     const found = dataList.value.find(d => String(d.id) === String(normalizedId));
     
     if (found) {
-      const mainKey = ['name', 'title', 'nickName', 'nick_name', 'label', 'userName', 'user_name', 'code', 'columnComment'].find(k => found[k]);
-      return { id: normalizedId, name: found[mainKey] || `数据#${normalizedId}` };
+      return { id: normalizedId, name: getRowName(found) };
     }
     
     // 没找到名字，标记为需要拉取
@@ -475,13 +534,13 @@ async function fetchDataByIds(ids) {
          pageNum: 1
       });
       
-      if (res.code === 200 && res.data && (res.data.items || Array.isArray(res.data))) {
-         const fetchedItems = res.data.items || res.data;
+      if (res.code === 200 && (res.rows || Array.isArray(res.rows))) {
+         const fetchedItems = res.rows; 
          displayList.value = displayList.value.map(item => {
             const found = fetchedItems.find(fi => String(fi.id) === String(item.id));
             if (found) {
-               const mainKey = ['name', 'title', 'nickName', 'nick_name', 'label', 'userName', 'user_name', 'code', 'columnComment'].find(k => found[k]);
-               return { id: item.id, name: found[mainKey] || `数据#${item.id}` };
+                // 合并详情中的所有业务字段，确保 table 模式下能正常显示动态列
+                return { ...found, id: item.id, name: getRowName(found) };
             }
             return item;
          });
@@ -491,47 +550,188 @@ async function fetchDataByIds(ids) {
    }
 }
 
-/** 
- * 加载字段配置信息
- */
+/** 加载字段配置信息 */
 async function fetchColumnConfig() {
-  const config = await metadataStore.getFieldConfig(props.tableName, props.columnName);
-  if (config) {
-    columnConfig.value = config;
-    searchColumns.value = config.searchColumns || [];
-    listColumns.value = config.listColumns || [];
-    formColumns.value = config.formColumns || [];
+  try {
+     const config = await metadataStore.getFieldConfig(props.tableName, props.columnName);
+     if (config) {
+        columnConfig.value = config;
+        // 预处理列配置，解析 options 分隔字符串为数组格式
+        const processCols = (cols) => (cols || []).map(c => ({
+          ...c,
+          parsedOptions: parseOptions(c.options)
+        }));
+        
+        searchColumns.value = processCols(config.searchColumns);
+        listColumns.value = processCols(config.listColumns);
+        formColumns.value = processCols(config.formColumns);
+     } else {
+        console.warn(`[RelatedField] Failed to load config for ${props.tableName}.${props.columnName}`);
+        columnConfig.value = {};
+     }
+  } catch (e) {
+     console.error('Fetch column config failed', e);
+  }
+}
+
+/** 强制同步最新后端配置并刷新组件状态 */
+async function refreshConfig() {
+  loading.value = true;
+  try {
+    await fetchColumnConfig();
+    // 配置更新后，如果弹窗已打开，通常需要重新拉取数据列表（因为关联关系或展示字段可能变了）
+    if (dialogVisible.value) {
+       handleQuery();
+    }
+    proxy.$modal.msgSuccess("关联配置已同步最新");
+  } catch (error) {
+    console.error('刷新配置失败:', error);
+  } finally {
+    loading.value = false;
   }
 }
 
 /** 打开弹窗 */
 async function handleOpenDialog() {
   dialogVisible.value = true;
-  if (currentDialogType.value === 'insert') {
-    form.value = {};
-  } else {
-    // 每次打开弹窗时恢复已选中的数据到 selectedRows 并勾选 table
-    if (currentDialogType.value === 'multiple' || currentDialogType.value === 'select') {
-       selectedRows.value = [...displayList.value];
+  loading.value = true;
+  
+  try {
+    // 1. 每次打开弹窗都同步最新后端配置（由后端 Redis 管理保证性能）
+    await fetchColumnConfig();
+    
+    if (currentDialogType.value === 'insert') {
+      formId.value = null;
+    } else {
+      // 2. 每次打开弹窗时恢复已选中的数据到 selectedRows 并勾选 table
+      if (currentDialogType.value === 'multiple' || currentDialogType.value === 'select') {
+         selectedRows.value = [...displayList.value];
+      }
+      
+      await handleQuery();
+      
+      setTimeout(() => {
+         if (currentDialogType.value === 'multiple' && tableRef.value) {
+            tableRef.value.clearSelection();
+            displayList.value.forEach(row => {
+               tableRef.value.toggleRowSelection(row, true);
+            });
+         } else if (currentDialogType.value === 'select' && tableRef.value && displayList.value.length > 0) {
+            tableRef.value.setCurrentRow(displayList.value[0]);
+         }
+      }, 100);
     }
-    
-    handleQuery();
-    
-    setTimeout(() => {
-       if (currentDialogType.value === 'multiple' && tableRef.value) {
-          tableRef.value.clearSelection();
-          displayList.value.forEach(row => {
-             tableRef.value.toggleRowSelection(row, true);
-          });
-       } else if (currentDialogType.value === 'select' && tableRef.value && displayList.value.length > 0) {
-          tableRef.value.setCurrentRow(displayList.value[0]);
-       }
-    }, 100);
+  } catch (error) {
+    console.error('打开关联对话框失败:', error);
+  } finally {
+    loading.value = false;
   }
 }
 
+/** 唤起查看详情弹窗 */
+function handleDetail(row) {
+  const tableName = columnConfig.value.relate;
+  if (!tableName) return;
+  
+  detailParams.value = {
+    path: `/dynamic/${tableName}/form`,
+    id: row.id,
+    mode: 'view'
+  };
+  detailVisible.value = true;
+}
+
+/** 修改子表记录 */
+function handleEdit(row) {
+  formId.value = row.id;
+  // 如果当前是非 insert 模式（比如是 select 模式但想临时修改），也可以通过逻辑切换
+  // 但此处按用户要求，主要针对添加模式的回显修改
+  dialogVisible.value = true;
+}
+
+/** 子模块快速添加/修改成功回调 */
+async function handleInsertSuccess(entryId) {
+   const id = (entryId && typeof entryId === 'object') ? entryId.id : entryId;
+   if (!id) return;
+
+   try {
+      const res = await request({
+         url: `/lowCode/data/` + (columnConfig.value.relate) + `/` + id,
+         method: 'get'
+      });
+
+      if (res.code === 200 && res.data) {
+         const fullRow = res.data;
+         fullRow.name = getRowName(fullRow);
+
+         if (formId.value) {
+            // 修改现有子模块：在展示列表中定位并单点替换
+            const idx = displayList.value.findIndex(item => String(item.id) === String(formId.value));
+            if (idx > -1) {
+               displayList.value.splice(idx, 1, fullRow);
+            }
+            syncToModelValue();
+         } else {
+            // 新增关联场景：
+            // A. 计算 ID 层的全量合并（老值 + 新值），保证在详情拉取回来前的安全性
+            let combinedIds = [];
+            if (props.modelValue) {
+               if (Array.isArray(props.modelValue)) combinedIds = [...props.modelValue];
+               else combinedIds = String(props.modelValue).split(',').filter(Boolean);
+            }
+            if (!combinedIds.map(String).includes(String(fullRow.id))) {
+               combinedIds.push(fullRow.id);
+            }
+            
+            // B. 计算展示列表层的合并，确保护 UI 即时反馈
+            const exists = displayList.value.some(item => String(item.id) === String(fullRow.id));
+            if (!exists) {
+               displayList.value.push(fullRow);
+            }
+            
+            // C. 强力同步最新的 ID 序列回父表单模型
+            // 对于 insert 场景，我们总是按全量合并后的数组发出，以保证追加属性
+            emit('update:modelValue', [...combinedIds]);
+            emit('change', [...displayList.value]);
+         }
+         
+         dialogVisible.value = false;
+         proxy.$modal.msgSuccess(formId.value ? "信息修改成功" : "关联新增成功");
+      }
+   } catch (error) {
+      console.error('[RelatedField] Sync record details failed:', error);
+      proxy.$modal.msgError("同步数据详情失败");
+   }
+}
+
+/** 将内部展示列表 displayList 同步回外部 v-model */
+function syncToModelValue() {
+   const ids = displayList.value.map(item => item.id);
+   // 动态判断限制：若明确配置了多选，或 UI 形态（表格/快速新增）暗示了多选关联，则输出数组
+   const limit = columnConfig.value.selectLimit || 1;
+   const isActuallyMultiple = limit > 1 || props.dialogType === 'insert' || props.showType === 'table';
+
+   let newValue;
+   if (!isActuallyMultiple && ids.length <= 1) {
+      // 单选且只有 0-1 项：发送基础值或 null
+      newValue = ids.length > 0 ? ids[0] : null;
+   } else {
+      // 多选或累加场景：发送全新引用的 ID 数组（后端会自动处理为逗号分隔字符串）
+      newValue = [...ids];
+   }
+
+   console.log('[RelatedField] Final sync value:', newValue);
+   emit('update:modelValue', newValue);
+   emit('change', [...displayList.value]);
+
+   if (elFormItem) {
+      elFormItem.validate?.('change').catch(() => {});
+   }
+}
+
 /** 触发配置点击事件 */
-function handleSettings() {
+async function handleSettings() {
+  await fetchColumnConfig();
   emit('settings-click', { 
     tablename: props.tableName, 
     columnname: props.columnName, 
@@ -541,31 +741,49 @@ function handleSettings() {
 
 /** 列表查询逻辑 */
 async function handleQuery() {
-  if (!columnConfig.value.relate) return;
+  // 如果当前配置还没拉取到（或者拉取中），尝试补救加载一次
+  if (!columnConfig.value.relate) {
+     await fetchColumnConfig();
+     if (!columnConfig.value.relate) return;
+  }
   
   loading.value = true;
   try {
     // 构造查询参数，处理日期范围
     const query = { ...queryParams.value };
     searchColumns.value.forEach(col => {
-        const key = col.htmlField || col.columnName;
+        const key = col.columnName;
         const range = query[`${key}Range`];
         if (range && Array.isArray(range)) {
             query[`begin${key.charAt(0).toUpperCase() + key.slice(1)}`] = range[0];
             query[`end${key.charAt(0).toUpperCase() + key.slice(1)}`] = range[1];
+            delete query[`${key}Range`];
         }
     });
 
     const res = await listModelData(columnConfig.value.relate, query);
     if (res.code === 200) {
-        dataList.value = res.data.items || [];
-        total.value = res.data.total || 0;
+        dataList.value = res.rows || [];
+        total.value = res.total || 0;
     }
   } catch (e) {
     console.error('Fetch related data failed', e);
   } finally {
     loading.value = false;
   }
+}
+
+/** 解析 options 字符串为对象数组 */
+function parseOptions(options) {
+  if (!options) return [];
+  if (typeof options !== 'string') return options;
+  if (options.startsWith('[')) {
+    try { return JSON.parse(options); } catch (e) { return []; }
+  }
+  return options.split(',').map(pair => {
+    const parts = pair.split('=');
+    return parts.length === 2 ? { value: parts[0], label: parts[1] } : { value: parts[0], label: parts[0] };
+  });
 }
 
 /** 重置查询 */
@@ -580,14 +798,14 @@ function resetQuery() {
 
 /** 提交确认 */
 async function handleConfirm() {
-  if (currentDialogType.value === 'multiple') {
-    const ids = selectedRows.value.map(row => row.id);
-    if (ids.length === 0) {
-        proxy.$modal.msgWarning("请至少选择一项");
+  if (currentDialogType.value === 'multiple' || currentDialogType.value === 'select') {
+    if (selectedRows.value.length === 0) {
+        proxy.$modal.msgWarning("请选择数据");
         return;
     }
-    emit('update:modelValue', ids);
-    emit('change', selectedRows.value);
+    // 复用已选择的完整行对象，避免后续再发详情请求
+    displayList.value = [...selectedRows.value];
+    syncToModelValue();
     dialogVisible.value = false;
   } else if (currentDialogType.value === 'insert') {
     // 检查必填
@@ -625,8 +843,8 @@ async function handleConfirm() {
 }
 
 function handleSelectRow(row) {
-  emit('update:modelValue', row.id);
-  emit('change', row);
+  displayList.value = [row];
+  syncToModelValue();
   dialogVisible.value = false;
 }
 
@@ -656,16 +874,23 @@ function clearAllSelections() {
 }
 
 function handleRemove(id) {
-  if (Array.isArray(props.modelValue)) {
-    const newVal = props.modelValue.filter(v => v !== id);
-    emit('update:modelValue', newVal);
-  } else {
-    emit('update:modelValue', null);
-  }
+  proxy.$modal.confirm('是否确认移除该关联项？').then(() => {
+    const newList = displayList.value.filter(item => String(item.id) !== String(id));
+    displayList.value = newList;
+    // 立即显示更新后的数据，并同步回 v-model
+    syncToModelValue();
+    proxy.$modal.msgSuccess("移除成功");
+  }).catch(() => {});
 }
 
 onMounted(() => {
   fetchColumnConfig();
+});
+
+// 暴露方法给外部（如父组件在后台修改完配置后手动触发子组件刷新）
+defineExpose({
+  refreshConfig,
+  reload: handleQuery
 });
 </script>
 
@@ -908,6 +1133,16 @@ onMounted(() => {
   }
 }
 
+.display-container-table {
+  min-height: 150px;
+  border: 1px solid #edf2f7;
+  border-radius: 12px;
+  padding: 12px;
+  background-color: #ffffff;
+  margin-top: 10px;
+}
+
+.search-panel-complex,
 .search-panel {
   margin-bottom: 20px;
   .search-input {
@@ -918,9 +1153,47 @@ onMounted(() => {
   }
 }
 
-.picker-table {
+.dynamic-search-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 15px 20px;
+  align-items: flex-start;
+  margin-bottom: 10px;
+
+  .custom-form-item {
+    display: flex;
+    align-items: center;
+    margin-bottom: 5px;
+    
+    .custom-form-label {
+      font-size: 14px;
+      color: #606266;
+      width: 80px;
+      text-align: right;
+      padding-right: 12px;
+      box-sizing: border-box;
+      font-weight: normal;
+    }
+  }
+  
+  .actions {
+    padding-left: 10px;
+  }
+  
+  .search-component {
+    width: 220px;
+  }
+}
+
+.picker-table,
+.mini-table {
   border-radius: 8px;
   border: 1px solid #edf2f7;
+  min-height: 120px;
+  
+  :deep(.el-table__inner-wrapper) {
+     min-height: 120px;
+  }
 }
 
 .pagination-container {

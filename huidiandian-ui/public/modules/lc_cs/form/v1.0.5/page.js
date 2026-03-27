@@ -1,4 +1,4 @@
-import { getCurrentInstance, inject, ref, computed, unref, readonly, getCurrentScope, onScopeDispose, watch, onMounted, isRef, warn, provide, defineComponent, openBlock, createElementBlock, mergeProps, renderSlot, createElementVNode, normalizeClass, createVNode, Transition, withCtx, withDirectives, normalizeStyle, createTextVNode, toDisplayString, vShow, shallowReactive, createBlock, createCommentVNode, resolveDynamicComponent, Fragment, withModifiers, nextTick, isVNode, render, reactive, resolveComponent } from '/vue-proxy.js';
+import { getCurrentInstance, inject, ref, computed, unref, readonly, getCurrentScope, onScopeDispose, watch, onMounted, isRef, warn, provide, defineComponent, openBlock, createElementBlock, mergeProps, renderSlot, createElementVNode, normalizeClass, createVNode, Transition, withCtx, withDirectives, normalizeStyle, createTextVNode, toDisplayString, vShow, shallowReactive, createBlock, createCommentVNode, resolveDynamicComponent, Fragment, withModifiers, nextTick, isVNode, render, reactive, resolveComponent, renderList } from '/vue-proxy.js';
 import { useRoute, useRouter } from '/vue-router-proxy.js';
 
 const configProviderContextKey = Symbol();
@@ -2663,6 +2663,29 @@ const _hoisted_2 = {
   key: 0,
   class: "header-ops"
 };
+const _hoisted_3 = { key: 0 };
+const _hoisted_4 = {
+  key: 0,
+  style: {"white-space":"pre-wrap"}
+};
+const _hoisted_5 = { key: 0 };
+const _hoisted_6 = { key: 0 };
+const _hoisted_7 = {
+  key: 0,
+  style: {"white-space":"pre-wrap"}
+};
+const _hoisted_8 = { key: 0 };
+const _hoisted_9 = { key: 0 };
+const _hoisted_10 = { key: 0 };
+const _hoisted_11 = { key: 0 };
+const _hoisted_12 = { key: 0 };
+const _hoisted_13 = { key: 0 };
+const _hoisted_14 = { key: 0 };
+const _hoisted_15 = { key: 0 };
+const _hoisted_16 = { key: 0 };
+const _hoisted_17 = { key: 0 };
+const _hoisted_18 = { key: 0 };
+const _hoisted_19 = ["innerHTML"];
 
 const _sfc_main = {
   __name: 'Page',
@@ -2681,42 +2704,80 @@ const route = useRoute();
 const router = useRouter();
 const emit = __emit;
 
-const currentMode = computed(() => props.mode || (route?.query?.mode) || 'add');
-const currentId = computed(() => props.id || (route?.query?.id));
+const currentMode = computed(() => props.mode || (route && route.path && route.path.startsWith('/dynamic/') ? route.query?.mode : undefined) || 'add');
+const currentId = computed(() => {
+  // 如果通过 Props 传入了模式，说明它是作为子表单操作，ID 必须来自 Props 或后续提交产生，绝不能读取全局路由
+  if (props.mode) return props.id;
+  return props.id || (route && route.path && route.path.startsWith('/dynamic/') ? route.query?.id : undefined);
+});
 
 const formRef = ref();
 const submitLoading = ref(false);
-const modelId = ref(11);
+ref(11);
 const tableName = ref('lc_cs');
 
 const category_idOptions = ref([]);
+const test_selectOptions = ref([]);
+const test_radioOptions = ref([]);
+const test_checkbox_singleOptions = ref([]);
+const test_checkbox_groupOptions = ref([]);
+const test_cascaderOptions = ref([]);
+const test_tree_selectOptions = ref([]);
+const test_transferOptions = ref([]);
 
 const form = reactive({
   title: undefined,
   summary: undefined,
+  zbd: undefined,
   category_id: undefined,
   attachment: undefined,
+  test_input: undefined,
+  test_textarea: undefined,
+  test_number: undefined,
+  test_password: undefined,
+  test_select: undefined,
+  test_radio: undefined,
+  test_checkbox_single: undefined,
+  test_checkbox_group: undefined,
+  test_switch: undefined,
+  test_cascader: undefined,
+  test_tree_select: undefined,
+  test_transfer: undefined,
+  test_date: undefined,
+  test_time_picker: undefined,
+  test_time_select: undefined,
+  test_rate: undefined,
+  test_slider: undefined,
+  test_color: undefined,
+  test_editor: undefined,
+  test_code: undefined,
+  test_image: undefined,
+  test_file: undefined,
+  test_city: undefined,
+  test_map: undefined,
+  test_relate: undefined,
 });
 
 const rules = reactive({
+  title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
 });
 
 const isReadOnly = computed(() => ['view', 'audit'].includes(currentMode.value));
 const isHideButtons = computed(() => ['view', 'audit'].includes(currentMode.value));
 const modeText = computed(() => {
-  const map = { add: '新增', edit: '修改', view: '查看', audit: '审核' };
+  const map = { add: '新增', edit: '修改', view: '查看', audit: '审核', relate: '快速新增' };
   return map[currentMode.value] || '未知';
 });
 
 onMounted(() => {
   loadOptions();
-  if (currentId.value && currentMode.value !== 'add') {
+  if (currentId.value && !['add', 'relate'].includes(currentMode.value)) {
     loadDetail();
   }
 });
 
 watch(() => [currentId.value, currentMode.value], ([newId, newMode]) => {
-  if (newId && newMode !== 'add') {
+  if (newId && !['add', 'relate'].includes(newMode)) {
     loadDetail();
   }
 }, { immediate: false });
@@ -2732,12 +2793,82 @@ const loadOptions = async () => {
     }
   });
 
+  request({
+    url: '/system/categoryTree/tree',
+    method: 'get',
+    params: { categoryType: `${tableName.value}_test_select` }
+  }).then(res => {
+    if (res.code === 200) {
+      test_selectOptions.value = res.data || [];
+    }
+  });
+
+  request({
+    url: '/system/categoryTree/tree',
+    method: 'get',
+    params: { categoryType: `${tableName.value}_test_radio` }
+  }).then(res => {
+    if (res.code === 200) {
+      test_radioOptions.value = res.data || [];
+    }
+  });
+
+  request({
+    url: '/system/categoryTree/tree',
+    method: 'get',
+    params: { categoryType: `${tableName.value}_test_checkbox_single` }
+  }).then(res => {
+    if (res.code === 200) {
+      test_checkbox_singleOptions.value = res.data || [];
+    }
+  });
+
+  request({
+    url: '/system/categoryTree/tree',
+    method: 'get',
+    params: { categoryType: `${tableName.value}_test_checkbox_group` }
+  }).then(res => {
+    if (res.code === 200) {
+      test_checkbox_groupOptions.value = res.data || [];
+    }
+  });
+
+  request({
+    url: '/system/categoryTree/tree',
+    method: 'get',
+    params: { categoryType: `${tableName.value}_test_cascader` }
+  }).then(res => {
+    if (res.code === 200) {
+      test_cascaderOptions.value = res.data || [];
+    }
+  });
+
+  request({
+    url: '/system/categoryTree/tree',
+    method: 'get',
+    params: { categoryType: `${tableName.value}_test_tree_select` }
+  }).then(res => {
+    if (res.code === 200) {
+      test_tree_selectOptions.value = res.data || [];
+    }
+  });
+
+  request({
+    url: '/system/categoryTree/tree',
+    method: 'get',
+    params: { categoryType: `${tableName.value}_test_transfer` }
+  }).then(res => {
+    if (res.code === 200) {
+      test_transferOptions.value = res.data || [];
+    }
+  });
+
 };
 
 const loadDetail = async () => {
   try {
     const res = await request({
-      url: `/lowCode/data/${modelId.value}/${currentId.value}`,
+      url: `/lowCode/data/${tableName.value}/${currentId.value}`,
       method: 'get'
     });
     if ((res.code === 200) && res.data) {
@@ -2755,7 +2886,7 @@ const onSubmit = async () => {
       submitLoading.value = true;
       try {
         const isEdit = currentMode.value === 'edit';
-        const url = isEdit ? `/lowCode/data/${modelId.value}/${currentId.value}` : `/lowCode/data/${modelId.value}`;
+        const url = isEdit ? `/lowCode/data/${tableName.value}/${currentId.value}` : `/lowCode/data/${tableName.value}`;
         const method = isEdit ? 'put' : 'post';
 
         const res = await request({
@@ -2768,9 +2899,12 @@ const onSubmit = async () => {
           ElMessage.success(`${isEdit ? '修改' : '提交'}成功`);
           const entryId = isEdit ? currentId.value : (res.data?.id || res.data || res.id);
           emit('success', entryId);
+          // 如果是作为组件子项（有 props.mode）或者是关联新增，则在此终止，防止对主路由产生副作用
+          if (props.mode || currentMode.value === 'relate') return;
+          
           emit('switch-mode', 'view', entryId);
           
-          if (router && route?.path && route.path.startsWith('/dynamic/')) {
+          if (router && route && route.path && route.path.startsWith('/dynamic/')) {
             router.push({ path: route.path, query: { ...route.query, mode: 'view', id: entryId } });
           }
         } else {
@@ -2791,9 +2925,31 @@ const onReset = () => {
 
 const handleEdit = () => {
   emit('switch-mode', 'edit');
-  if (router && route?.path && route.path.startsWith('/dynamic/')) {
+  // 只有非组件形式（无 props.mode）且路由匹配时，才允许修改全局 url
+  if (!props.mode && router && route && route.path && route.path.startsWith('/dynamic/')) {
     router.push({ path: route.path, query: { ...route.query, mode: 'edit', id: currentId.value } });
   }
+};
+
+const getLabel = (options, value) => {
+  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
+  let valArr = value;
+  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+    try { valArr = JSON.parse(value); } catch (e) { valArr = value; }
+  }
+  const getValueLabel = (val) => {
+    const stack = [...options];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (String(node.id) === String(val)) return node.name;
+      if (node.children && node.children.length > 0) stack.push(...node.children);
+    }
+    return val;
+  };
+  if (Array.isArray(valArr)) {
+    return valArr.map(v => getValueLabel(v)).join(', ');
+  }
+  return getValueLabel(valArr);
 };
 
 return (_ctx, _cache) => {
@@ -2801,8 +2957,30 @@ return (_ctx, _cache) => {
   const _component_el_input = resolveComponent("el-input");
   const _component_el_form_item = resolveComponent("el-form-item");
   const _component_el_col = resolveComponent("el-col");
+  const _component_RelatedField = resolveComponent("RelatedField");
   const _component_el_cascader = resolveComponent("el-cascader");
   const _component_file_upload = resolveComponent("file-upload");
+  const _component_el_input_number = resolveComponent("el-input-number");
+  const _component_el_option = resolveComponent("el-option");
+  const _component_el_select = resolveComponent("el-select");
+  const _component_el_radio = resolveComponent("el-radio");
+  const _component_el_radio_group = resolveComponent("el-radio-group");
+  const _component_el_checkbox = resolveComponent("el-checkbox");
+  const _component_el_checkbox_group = resolveComponent("el-checkbox-group");
+  const _component_el_switch = resolveComponent("el-switch");
+  const _component_el_tree_select = resolveComponent("el-tree-select");
+  const _component_el_transfer = resolveComponent("el-transfer");
+  const _component_el_date_picker = resolveComponent("el-date-picker");
+  const _component_el_time_picker = resolveComponent("el-time-picker");
+  const _component_el_time_select = resolveComponent("el-time-select");
+  const _component_el_rate = resolveComponent("el-rate");
+  const _component_el_slider = resolveComponent("el-slider");
+  const _component_el_color_picker = resolveComponent("el-color-picker");
+  const _component_Editor = resolveComponent("Editor");
+  const _component_MonacoEditor = resolveComponent("MonacoEditor");
+  const _component_image_upload = resolveComponent("image-upload");
+  const _component_city_select = resolveComponent("city-select");
+  const _component_map_select = resolveComponent("map-select");
   const _component_el_row = resolveComponent("el-row");
   const _component_el_form = resolveComponent("el-form");
   const _component_el_card = resolveComponent("el-card");
@@ -2818,7 +2996,7 @@ return (_ctx, _cache) => {
                   type: "primary",
                   onClick: handleEdit
                 }, {
-                  default: withCtx(() => [...(_cache[4] || (_cache[4] = [
+                  default: withCtx(() => [...(_cache[30] || (_cache[30] = [
                     createTextVNode("编辑", -1 /* CACHED */)
                   ]))]),
                   _: 1 /* STABLE */
@@ -2846,11 +3024,14 @@ return (_ctx, _cache) => {
                       prop: "title"
                     }, {
                       default: withCtx(() => [
-                        createVNode(_component_el_input, {
-                          modelValue: form.title,
-                          "onUpdate:modelValue": _cache[0] || (_cache[0] = $event => ((form.title) = $event)),
-                          placeholder: "请输入标题"
-                        }, null, 8 /* PROPS */, ["modelValue"])
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_3, toDisplayString(form.title), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_input, {
+                              key: 1,
+                              modelValue: form.title,
+                              "onUpdate:modelValue": _cache[0] || (_cache[0] = $event => ((form.title) = $event)),
+                              placeholder: "请输入标题"
+                            }, null, 8 /* PROPS */, ["modelValue"]))
                       ]),
                       _: 1 /* STABLE */
                     })
@@ -2864,13 +3045,39 @@ return (_ctx, _cache) => {
                       prop: "summary"
                     }, {
                       default: withCtx(() => [
-                        createVNode(_component_el_input, {
-                          type: "textarea",
-                          modelValue: form.summary,
-                          "onUpdate:modelValue": _cache[1] || (_cache[1] = $event => ((form.summary) = $event)),
-                          rows: 3,
-                          placeholder: "请输入摘要"
-                        }, null, 8 /* PROPS */, ["modelValue"])
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("div", _hoisted_4, toDisplayString(form.summary), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_input, {
+                              key: 1,
+                              type: "textarea",
+                              modelValue: form.summary,
+                              "onUpdate:modelValue": _cache[1] || (_cache[1] = $event => ((form.summary) = $event)),
+                              rows: 3,
+                              placeholder: "请输入摘要"
+                            }, null, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "子表单",
+                      prop: "zbd"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_RelatedField, {
+                          modelValue: form.zbd,
+                          "onUpdate:modelValue": _cache[2] || (_cache[2] = $event => ((form.zbd) = $event)),
+                          "table-name": "lc_cs",
+                          "column-name": "zbd",
+                          "dialog-type": "insert",
+                          "show-type": "table",
+                          placeholder: "请选择子表单",
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "disabled"])
                       ]),
                       _: 1 /* STABLE */
                     })
@@ -2884,14 +3091,17 @@ return (_ctx, _cache) => {
                       prop: "category_id"
                     }, {
                       default: withCtx(() => [
-                        createVNode(_component_el_cascader, {
-                          modelValue: form.category_id,
-                          "onUpdate:modelValue": _cache[2] || (_cache[2] = $event => ((form.category_id) = $event)),
-                          options: category_idOptions.value,
-                          props: { label: 'name', value: 'id', children: 'children' },
-                          placeholder: "请选择类别",
-                          style: {"width":"100%"}
-                        }, null, 8 /* PROPS */, ["modelValue", "options"])
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_5, toDisplayString(getLabel(category_idOptions.value, form.category_id)), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_cascader, {
+                              key: 1,
+                              modelValue: form.category_id,
+                              "onUpdate:modelValue": _cache[3] || (_cache[3] = $event => ((form.category_id) = $event)),
+                              options: category_idOptions.value,
+                              props: { label: 'name', value: 'id', children: 'children' },
+                              placeholder: "请选择类别",
+                              style: {"width":"100%"}
+                            }, null, 8 /* PROPS */, ["modelValue", "options"]))
                       ]),
                       _: 1 /* STABLE */
                     })
@@ -2907,9 +3117,571 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_file_upload, {
                           modelValue: form.attachment,
-                          "onUpdate:modelValue": _cache[3] || (_cache[3] = $event => ((form.attachment) = $event)),
-                          action: `/lowCode/file/upload/${modelId.value}`
-                        }, null, 8 /* PROPS */, ["modelValue", "action"])
+                          "onUpdate:modelValue": _cache[4] || (_cache[4] = $event => ((form.attachment) = $event)),
+                          action: `/lowCode/file/upload/${tableName.value}`,
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "action", "disabled"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "单行文本",
+                      prop: "test_input"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_6, toDisplayString(form.test_input), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_input, {
+                              key: 1,
+                              modelValue: form.test_input,
+                              "onUpdate:modelValue": _cache[5] || (_cache[5] = $event => ((form.test_input) = $event)),
+                              placeholder: "请输入单行文本"
+                            }, null, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 24 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "多行文本",
+                      prop: "test_textarea"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("div", _hoisted_7, toDisplayString(form.test_textarea), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_input, {
+                              key: 1,
+                              type: "textarea",
+                              modelValue: form.test_textarea,
+                              "onUpdate:modelValue": _cache[6] || (_cache[6] = $event => ((form.test_textarea) = $event)),
+                              rows: 3,
+                              placeholder: "请输入多行文本"
+                            }, null, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "数字框",
+                      prop: "test_number"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_8, toDisplayString(form.test_number), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_input_number, {
+                              key: 1,
+                              modelValue: form.test_number,
+                              "onUpdate:modelValue": _cache[7] || (_cache[7] = $event => ((form.test_number) = $event)),
+                              placeholder: "请输入数字框"
+                            }, null, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "密码框",
+                      prop: "test_password"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_9, toDisplayString(form.test_password), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_input, {
+                              key: 1,
+                              modelValue: form.test_password,
+                              "onUpdate:modelValue": _cache[8] || (_cache[8] = $event => ((form.test_password) = $event)),
+                              placeholder: "请输入密码框"
+                            }, null, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "下拉选择",
+                      prop: "test_select"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_10, toDisplayString(getLabel(test_selectOptions.value, form.test_select)), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_select, {
+                              key: 1,
+                              modelValue: form.test_select,
+                              "onUpdate:modelValue": _cache[9] || (_cache[9] = $event => ((form.test_select) = $event)),
+                              placeholder: "请选择下拉选择",
+                              style: {"width":"100%"}
+                            }, {
+                              default: withCtx(() => [
+                                (openBlock(true), createElementBlock(Fragment, null, renderList(test_selectOptions.value, (item) => {
+                                  return (openBlock(), createBlock(_component_el_option, {
+                                    key: item.id,
+                                    label: item.name,
+                                    value: item.id
+                                  }, null, 8 /* PROPS */, ["label", "value"]))
+                                }), 128 /* KEYED_FRAGMENT */))
+                              ]),
+                              _: 1 /* STABLE */
+                            }, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "单选框",
+                      prop: "test_radio"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_11, toDisplayString(getLabel(test_radioOptions.value, form.test_radio)), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_radio_group, {
+                              key: 1,
+                              modelValue: form.test_radio,
+                              "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((form.test_radio) = $event))
+                            }, {
+                              default: withCtx(() => [
+                                (openBlock(true), createElementBlock(Fragment, null, renderList(test_radioOptions.value, (item) => {
+                                  return (openBlock(), createBlock(_component_el_radio, {
+                                    key: item.id,
+                                    label: item.id
+                                  }, {
+                                    default: withCtx(() => [
+                                      createTextVNode(toDisplayString(item.name), 1 /* TEXT */)
+                                    ]),
+                                    _: 2 /* DYNAMIC */
+                                  }, 1032 /* PROPS, DYNAMIC_SLOTS */, ["label"]))
+                                }), 128 /* KEYED_FRAGMENT */))
+                              ]),
+                              _: 1 /* STABLE */
+                            }, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "单个勾选",
+                      prop: "test_checkbox_single"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_el_checkbox, {
+                          modelValue: form.test_checkbox_single,
+                          "onUpdate:modelValue": _cache[11] || (_cache[11] = $event => ((form.test_checkbox_single) = $event)),
+                          label: "单个勾选",
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "disabled"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "复选框组",
+                      prop: "test_checkbox_group"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_12, toDisplayString(getLabel(test_checkbox_groupOptions.value, form.test_checkbox_group)), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_checkbox_group, {
+                              key: 1,
+                              modelValue: form.test_checkbox_group,
+                              "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((form.test_checkbox_group) = $event))
+                            }, {
+                              default: withCtx(() => [
+                                (openBlock(true), createElementBlock(Fragment, null, renderList(test_checkbox_groupOptions.value, (item) => {
+                                  return (openBlock(), createBlock(_component_el_checkbox, {
+                                    key: item.id,
+                                    label: item.id
+                                  }, {
+                                    default: withCtx(() => [
+                                      createTextVNode(toDisplayString(item.name), 1 /* TEXT */)
+                                    ]),
+                                    _: 2 /* DYNAMIC */
+                                  }, 1032 /* PROPS, DYNAMIC_SLOTS */, ["label"]))
+                                }), 128 /* KEYED_FRAGMENT */))
+                              ]),
+                              _: 1 /* STABLE */
+                            }, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "开关",
+                      prop: "test_switch"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_el_switch, {
+                          modelValue: form.test_switch,
+                          "onUpdate:modelValue": _cache[13] || (_cache[13] = $event => ((form.test_switch) = $event)),
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "disabled"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "级联选择",
+                      prop: "test_cascader"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_13, toDisplayString(getLabel(test_cascaderOptions.value, form.test_cascader)), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_cascader, {
+                              key: 1,
+                              modelValue: form.test_cascader,
+                              "onUpdate:modelValue": _cache[14] || (_cache[14] = $event => ((form.test_cascader) = $event)),
+                              options: test_cascaderOptions.value,
+                              props: { label: 'name', value: 'id', children: 'children' },
+                              placeholder: "请选择级联选择",
+                              style: {"width":"100%"}
+                            }, null, 8 /* PROPS */, ["modelValue", "options"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "树选择",
+                      prop: "test_tree_select"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_14, toDisplayString(getLabel(test_tree_selectOptions.value, form.test_tree_select)), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_tree_select, {
+                              key: 1,
+                              modelValue: form.test_tree_select,
+                              "onUpdate:modelValue": _cache[15] || (_cache[15] = $event => ((form.test_tree_select) = $event)),
+                              data: test_tree_selectOptions.value,
+                              props: { label: 'name', value: 'id', children: 'children' },
+                              placeholder: "请选择树选择",
+                              style: {"width":"100%"}
+                            }, null, 8 /* PROPS */, ["modelValue", "data"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 24 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "穿梭框",
+                      prop: "test_transfer"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("div", _hoisted_15, toDisplayString(getLabel(test_transferOptions.value, form.test_transfer)), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_transfer, {
+                              key: 1,
+                              modelValue: form.test_transfer,
+                              "onUpdate:modelValue": _cache[16] || (_cache[16] = $event => ((form.test_transfer) = $event)),
+                              data: test_transferOptions.value,
+                              props: { label: 'name', key: 'id' }
+                            }, null, 8 /* PROPS */, ["modelValue", "data"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "日期选择",
+                      prop: "test_date"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_16, toDisplayString(form.test_date), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_date_picker, {
+                              key: 1,
+                              modelValue: form.test_date,
+                              "onUpdate:modelValue": _cache[17] || (_cache[17] = $event => ((form.test_date) = $event)),
+                              type: "date",
+                              placeholder: "选择日期",
+                              style: {"width":"100%"}
+                            }, null, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "时间选择",
+                      prop: "test_time_picker"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_17, toDisplayString(form.test_time_picker), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_time_picker, {
+                              key: 1,
+                              modelValue: form.test_time_picker,
+                              "onUpdate:modelValue": _cache[18] || (_cache[18] = $event => ((form.test_time_picker) = $event)),
+                              placeholder: "选择时间",
+                              style: {"width":"100%"}
+                            }, null, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "时间点选择",
+                      prop: "test_time_select"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("span", _hoisted_18, toDisplayString(form.test_time_select), 1 /* TEXT */))
+                          : (openBlock(), createBlock(_component_el_time_select, {
+                              key: 1,
+                              modelValue: form.test_time_select,
+                              "onUpdate:modelValue": _cache[19] || (_cache[19] = $event => ((form.test_time_select) = $event)),
+                              placeholder: "选择时间",
+                              style: {"width":"100%"}
+                            }, null, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "评分",
+                      prop: "test_rate"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_el_rate, {
+                          modelValue: form.test_rate,
+                          "onUpdate:modelValue": _cache[20] || (_cache[20] = $event => ((form.test_rate) = $event)),
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "disabled"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "滑块",
+                      prop: "test_slider"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_el_slider, {
+                          modelValue: form.test_slider,
+                          "onUpdate:modelValue": _cache[21] || (_cache[21] = $event => ((form.test_slider) = $event)),
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "disabled"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "颜色选择",
+                      prop: "test_color"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_el_color_picker, {
+                          modelValue: form.test_color,
+                          "onUpdate:modelValue": _cache[22] || (_cache[22] = $event => ((form.test_color) = $event)),
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "disabled"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 24 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "富文本编辑器",
+                      prop: "test_editor"
+                    }, {
+                      default: withCtx(() => [
+                        (isReadOnly.value)
+                          ? (openBlock(), createElementBlock("div", {
+                              key: 0,
+                              innerHTML: form.test_editor,
+                              class: "editor-content-view"
+                            }, null, 8 /* PROPS */, _hoisted_19))
+                          : (openBlock(), createBlock(_component_Editor, {
+                              key: 1,
+                              modelValue: form.test_editor,
+                              "onUpdate:modelValue": _cache[23] || (_cache[23] = $event => ((form.test_editor) = $event)),
+                              "min-height": 500
+                            }, null, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 24 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "代码编辑器",
+                      prop: "test_code"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_MonacoEditor, {
+                          modelValue: form.test_code,
+                          "onUpdate:modelValue": _cache[24] || (_cache[24] = $event => ((form.test_code) = $event)),
+                          language: "javascript",
+                          height: "500px",
+                          "read-only": isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "read-only"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 24 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "图片上传",
+                      prop: "test_image"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_image_upload, {
+                          modelValue: form.test_image,
+                          "onUpdate:modelValue": _cache[25] || (_cache[25] = $event => ((form.test_image) = $event)),
+                          action: `/lowCode/file/upload/${tableName.value}`,
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "action", "disabled"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 24 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "文件上传",
+                      prop: "test_file"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_file_upload, {
+                          modelValue: form.test_file,
+                          "onUpdate:modelValue": _cache[26] || (_cache[26] = $event => ((form.test_file) = $event)),
+                          action: `/lowCode/file/upload/${tableName.value}`,
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "action", "disabled"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "城市选择",
+                      prop: "test_city"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_city_select, {
+                          modelValue: form.test_city,
+                          "onUpdate:modelValue": _cache[27] || (_cache[27] = $event => ((form.test_city) = $event)),
+                          placeholder: "请选择城市选择",
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "disabled"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 24 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "坐标拾取",
+                      prop: "test_map"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_map_select, {
+                          modelValue: form.test_map,
+                          "onUpdate:modelValue": _cache[28] || (_cache[28] = $event => ((form.test_map) = $event)),
+                          placeholder: "请选择坐标拾取",
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "disabled"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "相关字段(选人)",
+                      prop: "test_relate"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_RelatedField, {
+                          modelValue: form.test_relate,
+                          "onUpdate:modelValue": _cache[29] || (_cache[29] = $event => ((form.test_relate) = $event)),
+                          "table-name": "lc_cs",
+                          "column-name": "test_relate",
+                          "dialog-type": "select",
+                          "show-type": "title",
+                          placeholder: "请选择相关字段(选人)",
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "disabled"])
                       ]),
                       _: 1 /* STABLE */
                     })
@@ -2927,13 +3699,13 @@ return (_ctx, _cache) => {
                       onClick: onSubmit,
                       loading: submitLoading.value
                     }, {
-                      default: withCtx(() => [...(_cache[5] || (_cache[5] = [
+                      default: withCtx(() => [...(_cache[31] || (_cache[31] = [
                         createTextVNode("提交", -1 /* CACHED */)
                       ]))]),
                       _: 1 /* STABLE */
                     }, 8 /* PROPS */, ["loading"]),
                     createVNode(_component_el_button, { onClick: onReset }, {
-                      default: withCtx(() => [...(_cache[6] || (_cache[6] = [
+                      default: withCtx(() => [...(_cache[32] || (_cache[32] = [
                         createTextVNode("重置", -1 /* CACHED */)
                       ]))]),
                       _: 1 /* STABLE */
@@ -2953,6 +3725,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-b5ef336b"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-93245c5d"]]);
 
 export { Page, Page as default };

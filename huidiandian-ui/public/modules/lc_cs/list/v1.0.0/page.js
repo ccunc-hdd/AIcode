@@ -7559,8 +7559,11 @@ const _hoisted_2 = { class: "head-container" };
 const _hoisted_3 = { class: "head-container" };
 const _hoisted_4 = { key: 0 };
 const _hoisted_5 = { key: 1 };
-const _hoisted_6 = { key: 0 };
-const _hoisted_7 = { key: 1 };
+const _hoisted_6 = {
+  class: "preview-container",
+  style: {"height":"85vh"}
+};
+const _hoisted_7 = ["src"];
 
 const _sfc_main = {
   __name: 'Page',
@@ -7586,6 +7589,11 @@ const formOpen = ref(false);
 const formId = ref(null);
 const formMode = ref('add');
 const formTitle = ref('');
+
+// 预览状态
+const previewOpen = ref(false);
+const previewSrc = ref("");
+const previewTitle = ref("");
 
 const modelId = ref(11);
 const tableName = ref('lc_cs');
@@ -7688,12 +7696,12 @@ const loadOptions = async () => {
 const getList = () => {
   loading.value = true;
   request({
-    url: `/lowCode/data/${modelId.value}/list`,
+    url: `/lowCode/data/${tableName.value}/list`,
     method: 'get',
     params: queryParams.value
   }).then(res => {
-    dataList.value = res.data.items;
-    total.value = res.data.total;
+    dataList.value = res.rows;
+    total.value = res.total;
     loading.value = false;
   });
 };
@@ -7733,13 +7741,40 @@ const handleSwitchMode = (mode, id) => {
 
 const getLabel = (options, value) => {
   if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
-  const stack = [...options];
-  while (stack.length > 0) {
-    const node = stack.pop();
-    if (String(node.id) === String(value)) return node.name;
-    if (node.children && node.children.length > 0) stack.push(...node.children);
+  let valArr = value;
+  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+    try { valArr = JSON.parse(value); } catch (e) { valArr = value; }
   }
-  return value;
+  const getValueLabel = (val) => {
+    const stack = [...options];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (String(node.id) === String(val)) return node.name;
+      if (node.children && node.children.length > 0) stack.push(...node.children);
+    }
+    return val;
+  };
+  if (Array.isArray(valArr)) {
+    return valArr.map(v => getValueLabel(v)).join(', ');
+  }
+  return getValueLabel(valArr);
+};
+
+const handleFilePreview = (file) => {
+  let url = file.url || '';
+  const name = file.name || '';
+  const ext = name.split('.').pop().toLowerCase();
+  let type = 'file';
+  if (['jpg', 'jpeg', 'png', 'gif', 'bmp'].includes(ext)) type = 'image';
+  else if (['mp4', 'avi', 'mov', 'wmv'].includes(ext)) type = 'video';
+  else if (['doc', 'docx', 'pdf', 'txt', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) type = 'doc';
+  else if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) type = 'zip';
+  if (url.includes('/lowCode/file/preview') && !url.includes('type=')) {
+    url += (url.includes('?') ? '&' : '?') + 'type=' + type;
+  }
+  previewTitle.value = name;
+  previewSrc.value = url;
+  previewOpen.value = true;
 };
 
 const handleAdd = () => {
@@ -7747,11 +7782,11 @@ const handleAdd = () => {
 };
 
 const handleUpdate = (row) => {
-  openForm('edit', row.id, '修改');
+  openForm('edit', row?.id, '修改');
 };
 
 const handleView = (row) => {
-  openForm('view', row.id, '查看');
+  openForm('view', row?.id, '查看');
 };
 
 const handleSubmit = (row) => {
@@ -7764,9 +7799,9 @@ const handleSubmit = (row) => {
 };
 
 const handleDelete = (row) => {
-  const delIds = row.id || ids.value.join(',');
+  const delIds = row?.id || ids.value.join(',');
   ElMessageBox.confirm('是否确认删除选中的数据项？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
-    return request({ url: `/lowCode/data/${modelId.value}/${delIds}`, method: 'delete' });
+    return request({ url: `/lowCode/data/${tableName.value}/${delIds}`, method: 'delete' });
   }).then(() => {
     getList();
     ElMessage.success('删除成功');
@@ -7787,8 +7822,9 @@ return (_ctx, _cache) => {
   const _component_right_toolbar = resolveComponent("right-toolbar");
   const _component_el_row = resolveComponent("el-row");
   const _component_el_table_column = resolveComponent("el-table-column");
-  const _component_el_link = resolveComponent("el-link");
   const _component_image_preview = resolveComponent("image-preview");
+  const _component_image_upload = resolveComponent("image-upload");
+  const _component_city_select = resolveComponent("city-select");
   const _component_el_tag = resolveComponent("el-tag");
   const _component_el_table = resolveComponent("el-table");
   const _component_pagination = resolveComponent("pagination");
@@ -7897,20 +7933,20 @@ return (_ctx, _cache) => {
                   ]),
                   _: 1 /* STABLE */
                 }),
+                createVNode(_component_el_form_item, { prop: "test_number" }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_input, {
+                      modelValue: unref(queryParams).test_number,
+                      "onUpdate:modelValue": _cache[5] || (_cache[5] = $event => ((unref(queryParams).test_number) = $event)),
+                      placeholder: "数字框",
+                      clearable: "",
+                      onKeyup: withKeys(handleQuery, ["enter"])
+                    }, null, 8 /* PROPS */, ["modelValue"])
+                  ]),
+                  _: 1 /* STABLE */
+                }),
                 (searchExpanded.value)
                   ? (openBlock(), createElementBlock(Fragment, { key: 0 }, [
-                      createVNode(_component_el_form_item, { prop: "test_number" }, {
-                        default: withCtx(() => [
-                          createVNode(_component_el_input, {
-                            modelValue: unref(queryParams).test_number,
-                            "onUpdate:modelValue": _cache[5] || (_cache[5] = $event => ((unref(queryParams).test_number) = $event)),
-                            placeholder: "数字框",
-                            clearable: "",
-                            onKeyup: withKeys(handleQuery, ["enter"])
-                          }, null, 8 /* PROPS */, ["modelValue"])
-                        ]),
-                        _: 1 /* STABLE */
-                      }),
                       createVNode(_component_el_form_item, { prop: "test_password" }, {
                         default: withCtx(() => [
                           createVNode(_component_el_input, {
@@ -8285,7 +8321,7 @@ return (_ctx, _cache) => {
                       icon: "Search",
                       onClick: handleQuery
                     }, {
-                      default: withCtx(() => [...(_cache[34] || (_cache[34] = [
+                      default: withCtx(() => [...(_cache[35] || (_cache[35] = [
                         createTextVNode("查询", -1 /* CACHED */)
                       ]))]),
                       _: 1 /* STABLE */
@@ -8294,7 +8330,7 @@ return (_ctx, _cache) => {
                       icon: "Refresh",
                       onClick: resetQuery
                     }, {
-                      default: withCtx(() => [...(_cache[35] || (_cache[35] = [
+                      default: withCtx(() => [...(_cache[36] || (_cache[36] = [
                         createTextVNode("重置", -1 /* CACHED */)
                       ]))]),
                       _: 1 /* STABLE */
@@ -8336,7 +8372,7 @@ return (_ctx, _cache) => {
                       icon: "Plus",
                       onClick: handleAdd
                     }, {
-                      default: withCtx(() => [...(_cache[36] || (_cache[36] = [
+                      default: withCtx(() => [...(_cache[37] || (_cache[37] = [
                         createTextVNode("新增", -1 /* CACHED */)
                       ]))]),
                       _: 1 /* STABLE */
@@ -8353,7 +8389,7 @@ return (_ctx, _cache) => {
                       disabled: multiple.value,
                       onClick: handleDelete
                     }, {
-                      default: withCtx(() => [...(_cache[37] || (_cache[37] = [
+                      default: withCtx(() => [...(_cache[38] || (_cache[38] = [
                         createTextVNode("删除", -1 /* CACHED */)
                       ]))]),
                       _: 1 /* STABLE */
@@ -8405,6 +8441,12 @@ return (_ctx, _cache) => {
                   "show-overflow-tooltip": true
                 }),
                 createVNode(_component_el_table_column, {
+                  label: "子表单",
+                  align: "center",
+                  prop: "zbd",
+                  "show-overflow-tooltip": true
+                }),
+                createVNode(_component_el_table_column, {
                   label: "类别",
                   align: "center"
                 }, {
@@ -8415,55 +8457,44 @@ return (_ctx, _cache) => {
                 }),
                 createVNode(_component_el_table_column, {
                   label: "附件",
-                  align: "center"
+                  align: "center",
+                  width: "150"
                 }, {
                   default: withCtx((scope) => [
-                    (Array.isArray(scope.row.attachment))
+                    (scope.row.attachment)
                       ? (openBlock(), createElementBlock("div", _hoisted_4, [
-                          (openBlock(true), createElementBlock(Fragment, null, renderList(scope.row.attachment, (file) => {
-                            return (openBlock(), createElementBlock("div", {
-                              key: file.id
-                            }, [
-                              createVNode(_component_el_link, {
-                                href: file.url,
-                                type: "primary",
-                                target: "_blank"
-                              }, {
-                                default: withCtx(() => [
-                                  createTextVNode(toDisplayString(file.name), 1 /* TEXT */)
-                                ]),
-                                _: 2 /* DYNAMIC */
-                              }, 1032 /* PROPS, DYNAMIC_SLOTS */, ["href"])
-                            ]))
-                          }), 128 /* KEYED_FRAGMENT */))
+                          (Array.isArray(scope.row.attachment))
+                            ? (openBlock(true), createElementBlock(Fragment, { key: 0 }, renderList(scope.row.attachment, (file, idx) => {
+                                return (openBlock(), createElementBlock("div", {
+                                  key: idx,
+                                  style: {"margin-bottom":"5px"}
+                                }, [
+                                  (file.url && (file.url.includes('type=image') || /\.(jpg|jpeg|png|gif|bmp)$/.test(file.name)))
+                                    ? (openBlock(), createBlock(_component_image_preview, {
+                                        key: 0,
+                                        src: file.url,
+                                        width: 40,
+                                        height: 40,
+                                        style: {"display":"inline-block"}
+                                      }, null, 8 /* PROPS */, ["src"]))
+                                    : (openBlock(), createBlock(_component_el_button, {
+                                        key: 1,
+                                        link: "",
+                                        type: "primary",
+                                        onClick: $event => (handleFilePreview(file))
+                                      }, {
+                                        default: withCtx(() => [
+                                          createTextVNode(toDisplayString(file.name), 1 /* TEXT */)
+                                        ]),
+                                        _: 2 /* DYNAMIC */
+                                      }, 1032 /* PROPS, DYNAMIC_SLOTS */, ["onClick"]))
+                                ]))
+                              }), 128 /* KEYED_FRAGMENT */))
+                            : (openBlock(), createElementBlock("span", _hoisted_5, toDisplayString(scope.row.attachment), 1 /* TEXT */))
                         ]))
-                      : (openBlock(), createElementBlock("span", _hoisted_5, toDisplayString(scope.row.attachment), 1 /* TEXT */))
+                      : createCommentVNode("v-if", true)
                   ]),
                   _: 1 /* STABLE */
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "单行文本",
-                  align: "center",
-                  prop: "test_input",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "多行文本",
-                  align: "center",
-                  prop: "test_textarea",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "数字框",
-                  align: "center",
-                  prop: "test_number",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "密码框",
-                  align: "center",
-                  prop: "test_password",
-                  "show-overflow-tooltip": true
                 }),
                 createVNode(_component_el_table_column, {
                   label: "下拉选择",
@@ -8471,24 +8502,6 @@ return (_ctx, _cache) => {
                 }, {
                   default: withCtx((scope) => [
                     createElementVNode("span", null, toDisplayString(getLabel(test_selectOptions.value, scope.row.test_select)), 1 /* TEXT */)
-                  ]),
-                  _: 1 /* STABLE */
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "单选框",
-                  align: "center"
-                }, {
-                  default: withCtx((scope) => [
-                    createElementVNode("span", null, toDisplayString(getLabel(test_radioOptions.value, scope.row.test_radio)), 1 /* TEXT */)
-                  ]),
-                  _: 1 /* STABLE */
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "单个勾选",
-                  align: "center"
-                }, {
-                  default: withCtx((scope) => [
-                    createElementVNode("span", null, toDisplayString(getLabel(test_checkbox_singleOptions.value, scope.row.test_checkbox_single)), 1 /* TEXT */)
                   ]),
                   _: 1 /* STABLE */
                 }),
@@ -8502,12 +8515,6 @@ return (_ctx, _cache) => {
                   _: 1 /* STABLE */
                 }),
                 createVNode(_component_el_table_column, {
-                  label: "开关",
-                  align: "center",
-                  prop: "test_switch",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
                   label: "级联选择",
                   align: "center"
                 }, {
@@ -8517,123 +8524,32 @@ return (_ctx, _cache) => {
                   _: 1 /* STABLE */
                 }),
                 createVNode(_component_el_table_column, {
-                  label: "树选择",
-                  align: "center"
-                }, {
-                  default: withCtx((scope) => [
-                    createElementVNode("span", null, toDisplayString(getLabel(test_tree_selectOptions.value, scope.row.test_tree_select)), 1 /* TEXT */)
-                  ]),
-                  _: 1 /* STABLE */
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "穿梭框",
-                  align: "center"
-                }, {
-                  default: withCtx((scope) => [
-                    createElementVNode("span", null, toDisplayString(getLabel(test_transferOptions.value, scope.row.test_transfer)), 1 /* TEXT */)
-                  ]),
-                  _: 1 /* STABLE */
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "日期选择",
-                  align: "center",
-                  prop: "test_date",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "时间选择",
-                  align: "center",
-                  prop: "test_time_picker",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "时间点选择",
-                  align: "center",
-                  prop: "test_time_select",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "评分",
-                  align: "center",
-                  prop: "test_rate",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "滑块",
-                  align: "center",
-                  prop: "test_slider",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "颜色选择",
-                  align: "center",
-                  prop: "test_color",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "富文本编辑器",
-                  align: "center",
-                  prop: "test_editor",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "代码编辑器",
-                  align: "center",
-                  prop: "test_code",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
                   label: "图片上传",
-                  align: "center"
+                  align: "center",
+                  width: "120"
                 }, {
                   default: withCtx((scope) => [
-                    createVNode(_component_image_preview, {
-                      src: scope.row.test_image,
-                      width: 50,
-                      height: 50
-                    }, null, 8 /* PROPS */, ["src"])
-                  ]),
-                  _: 1 /* STABLE */
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "文件上传",
-                  align: "center"
-                }, {
-                  default: withCtx((scope) => [
-                    (Array.isArray(scope.row.test_file))
-                      ? (openBlock(), createElementBlock("div", _hoisted_6, [
-                          (openBlock(true), createElementBlock(Fragment, null, renderList(scope.row.test_file, (file) => {
-                            return (openBlock(), createElementBlock("div", {
-                              key: file.id
-                            }, [
-                              createVNode(_component_el_link, {
-                                href: file.url,
-                                type: "primary",
-                                target: "_blank"
-                              }, {
-                                default: withCtx(() => [
-                                  createTextVNode(toDisplayString(file.name), 1 /* TEXT */)
-                                ]),
-                                _: 2 /* DYNAMIC */
-                              }, 1032 /* PROPS, DYNAMIC_SLOTS */, ["href"])
-                            ]))
-                          }), 128 /* KEYED_FRAGMENT */))
-                        ]))
-                      : (openBlock(), createElementBlock("span", _hoisted_7, toDisplayString(scope.row.test_file), 1 /* TEXT */))
+                    createVNode(_component_image_upload, {
+                      modelValue: scope.row.test_image,
+                      "onUpdate:modelValue": $event => ((scope.row.test_image) = $event),
+                      disabled: true
+                    }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue"])
                   ]),
                   _: 1 /* STABLE */
                 }),
                 createVNode(_component_el_table_column, {
                   label: "城市选择",
                   align: "center",
-                  prop: "test_city",
-                  "show-overflow-tooltip": true
-                }),
-                createVNode(_component_el_table_column, {
-                  label: "坐标拾取",
-                  align: "center",
-                  prop: "test_map",
-                  "show-overflow-tooltip": true
+                  width: "180"
+                }, {
+                  default: withCtx((scope) => [
+                    createVNode(_component_city_select, {
+                      modelValue: scope.row.test_city,
+                      "onUpdate:modelValue": $event => ((scope.row.test_city) = $event),
+                      disabled: true
+                    }, null, 8 /* PROPS */, ["modelValue", "onUpdate:modelValue"])
+                  ]),
+                  _: 1 /* STABLE */
                 }),
                 createVNode(_component_el_table_column, {
                   label: "相关字段(选人)",
@@ -8652,7 +8568,7 @@ return (_ctx, _cache) => {
                           key: 0,
                           type: "info"
                         }, {
-                          default: withCtx(() => [...(_cache[38] || (_cache[38] = [
+                          default: withCtx(() => [...(_cache[39] || (_cache[39] = [
                             createTextVNode("待提交", -1 /* CACHED */)
                           ]))]),
                           _: 1 /* STABLE */
@@ -8662,7 +8578,7 @@ return (_ctx, _cache) => {
                             key: 1,
                             type: "warning"
                           }, {
-                            default: withCtx(() => [...(_cache[39] || (_cache[39] = [
+                            default: withCtx(() => [...(_cache[40] || (_cache[40] = [
                               createTextVNode("审核中", -1 /* CACHED */)
                             ]))]),
                             _: 1 /* STABLE */
@@ -8672,7 +8588,7 @@ return (_ctx, _cache) => {
                               key: 2,
                               type: "success"
                             }, {
-                              default: withCtx(() => [...(_cache[40] || (_cache[40] = [
+                              default: withCtx(() => [...(_cache[41] || (_cache[41] = [
                                 createTextVNode("已通过", -1 /* CACHED */)
                               ]))]),
                               _: 1 /* STABLE */
@@ -8682,7 +8598,7 @@ return (_ctx, _cache) => {
                                 key: 3,
                                 type: "danger"
                               }, {
-                                default: withCtx(() => [...(_cache[41] || (_cache[41] = [
+                                default: withCtx(() => [...(_cache[42] || (_cache[42] = [
                                   createTextVNode("已驳回", -1 /* CACHED */)
                                 ]))]),
                                 _: 1 /* STABLE */
@@ -8693,6 +8609,7 @@ return (_ctx, _cache) => {
                 }),
                 createVNode(_component_el_table_column, {
                   label: "操作",
+                  fixed: "right",
                   align: "center",
                   "class-name": "small-padding fixed-width",
                   width: "200"
@@ -8704,7 +8621,7 @@ return (_ctx, _cache) => {
                       icon: "View",
                       onClick: $event => (handleView(scope.row))
                     }, {
-                      default: withCtx(() => [...(_cache[42] || (_cache[42] = [
+                      default: withCtx(() => [...(_cache[43] || (_cache[43] = [
                         createTextVNode("查看", -1 /* CACHED */)
                       ]))]),
                       _: 1 /* STABLE */
@@ -8717,7 +8634,7 @@ return (_ctx, _cache) => {
                           icon: "Edit",
                           onClick: $event => (handleUpdate(scope.row))
                         }, {
-                          default: withCtx(() => [...(_cache[43] || (_cache[43] = [
+                          default: withCtx(() => [...(_cache[44] || (_cache[44] = [
                             createTextVNode("修改", -1 /* CACHED */)
                           ]))]),
                           _: 1 /* STABLE */
@@ -8732,7 +8649,7 @@ return (_ctx, _cache) => {
                                 icon: "Promotion",
                                 onClick: $event => (handleSubmit(scope.row))
                               }, {
-                                default: withCtx(() => [...(_cache[44] || (_cache[44] = [
+                                default: withCtx(() => [...(_cache[45] || (_cache[45] = [
                                   createTextVNode("提交审核", -1 /* CACHED */)
                                 ]))]),
                                 _: 1 /* STABLE */
@@ -8748,7 +8665,7 @@ return (_ctx, _cache) => {
                           icon: "Delete",
                           onClick: $event => (handleDelete(scope.row))
                         }, {
-                          default: withCtx(() => [...(_cache[45] || (_cache[45] = [
+                          default: withCtx(() => [...(_cache[46] || (_cache[46] = [
                             createTextVNode("删除", -1 /* CACHED */)
                           ]))]),
                           _: 1 /* STABLE */
@@ -8800,12 +8717,38 @@ return (_ctx, _cache) => {
           : createCommentVNode("v-if", true)
       ]),
       _: 1 /* STABLE */
-    }, 8 /* PROPS */, ["modelValue"])
+    }, 8 /* PROPS */, ["modelValue"]),
+    createCommentVNode(" 预览对话框 "),
+    createVNode(_component_el_dialog, {
+      modelValue: previewOpen.value,
+      "onUpdate:modelValue": _cache[34] || (_cache[34] = $event => ((previewOpen).value = $event)),
+      title: previewTitle.value,
+      width: "90%",
+      top: "2vh",
+      class: "preview-dialog",
+      "append-to-body": "",
+      "destroy-on-close": ""
+    }, {
+      default: withCtx(() => [
+        createElementVNode("div", _hoisted_6, [
+          (previewSrc.value)
+            ? (openBlock(), createElementBlock("iframe", {
+                key: 0,
+                src: previewSrc.value,
+                frameborder: "0",
+                width: "100%",
+                height: "100%"
+              }, null, 8 /* PROPS */, _hoisted_7))
+            : createCommentVNode("v-if", true)
+        ])
+      ]),
+      _: 1 /* STABLE */
+    }, 8 /* PROPS */, ["modelValue", "title"])
   ]))
 }
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-75a733c0"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-17c7ed2b"]]);
 
 export { Page, Page as default };

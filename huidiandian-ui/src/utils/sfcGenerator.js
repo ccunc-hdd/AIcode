@@ -79,7 +79,11 @@ const mapToElementTag = (col, tableName, modelId) => {
     case "code-editor":
       return `<MonacoEditor ${prop} language="javascript" height="500px" :read-only="isReadOnly" />`;
     case "input-relate":
-      return `<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
+      {
+        const dialogType = col.relateType || 'select';
+        const showType = dialogType === 'insert' ? 'table' : 'title';
+        return `<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" dialog-type="${dialogType}" show-type="${showType}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
+      }
     case "image-upload":
       return `<image-upload ${prop} :action="\`/lowCode/file/upload/\${tableName}\`" :disabled="isReadOnly" />`;
     case "upload":
@@ -146,8 +150,12 @@ export function buildSfcTemplate(table, columns) {
   sb += `const rawRoute = route; // Cache for closure if needed\n`;
   sb += `const emit = defineEmits(['success', 'cancel', 'switch-mode']);\n\n`;
 
-  sb += `const currentMode = computed(() => props.mode || (route?.query?.mode) || 'add');\n`;
-  sb += `const currentId = computed(() => props.id || (route?.query?.id));\n\n`;
+  sb += `const currentMode = computed(() => props.mode || (route && route.path && route.path.startsWith('/dynamic/') ? route.query?.mode : undefined) || 'add');\n`;
+  sb += `const currentId = computed(() => {\n`;
+  sb += `  // 如果通过 Props 传入了模式，说明它是作为子表单操作，ID 必须来自 Props 或后续提交产生，绝不能读取全局路由\n`;
+  sb += `  if (props.mode) return props.id;\n`;
+  sb += `  return props.id || (route && route.path && route.path.startsWith('/dynamic/') ? route.query?.id : undefined);\n`;
+  sb += `});\n\n`;
 
   sb += `const formRef = ref();\n`;
   sb += `const submitLoading = ref(false);\n`;
@@ -180,19 +188,19 @@ export function buildSfcTemplate(table, columns) {
   sb += `const isReadOnly = computed(() => ['view', 'audit'].includes(currentMode.value));\n`;
   sb += `const isHideButtons = computed(() => ['view', 'audit'].includes(currentMode.value));\n`;
   sb += `const modeText = computed(() => {\n`;
-  sb += `  const map = { add: '新增', edit: '修改', view: '查看', audit: '审核' };\n`;
+  sb += `  const map = { add: '新增', edit: '修改', view: '查看', audit: '审核', relate: '快速新增' };\n`;
   sb += `  return map[currentMode.value] || '未知';\n`;
   sb += `});\n\n`;
 
   sb += `onMounted(() => {\n`;
   sb += `  loadOptions();\n`;
-  sb += `  if (currentId.value && currentMode.value !== 'add') {\n`;
+  sb += `  if (currentId.value && !['add', 'relate'].includes(currentMode.value)) {\n`;
   sb += `    loadDetail();\n`;
   sb += `  }\n`;
   sb += `});\n\n`;
 
   sb += `watch(() => [currentId.value, currentMode.value], ([newId, newMode]) => {\n`;
-  sb += `  if (newId && newMode !== 'add') {\n`;
+  sb += `  if (newId && !['add', 'relate'].includes(newMode)) {\n`;
   sb += `    loadDetail();\n`;
   sb += `  }\n`;
   sb += `}, { immediate: false });\n\n`;
@@ -245,9 +253,12 @@ export function buildSfcTemplate(table, columns) {
   sb += `          ElMessage.success(\`\${isEdit ? '修改' : '提交'}成功\`);\n`;
   sb += `          const entryId = isEdit ? currentId.value : (res.data?.id || res.data || res.id);\n`;
   sb += `          emit('success', entryId);\n`;
+  sb += `          // 如果是作为组件子项（有 props.mode）或者是关联新增，则在此终止，防止对主路由产生副作用\n`;
+  sb += `          if (props.mode || currentMode.value === 'relate') return;\n`;
+  sb += `          \n`;
   sb += `          emit('switch-mode', 'view', entryId);\n`;
   sb += `          \n`;
-  sb += `          if (router && route?.path && route.path.startsWith('/dynamic/')) {\n`;
+  sb += `          if (router && route && route.path && route.path.startsWith('/dynamic/')) {\n`;
   sb += `            router.push({ path: route.path, query: { ...route.query, mode: 'view', id: entryId } });\n`;
   sb += `          }\n`;
   sb += `        } else {\n`;
@@ -268,13 +279,18 @@ export function buildSfcTemplate(table, columns) {
 
   sb += `const handleEdit = () => {\n`;
   sb += `  emit('switch-mode', 'edit');\n`;
-  sb += `  if (router && route?.path && route.path.startsWith('/dynamic/')) {\n`;
+  sb += `  // 只有非组件形式（无 props.mode）且路由匹配时，才允许修改全局 url\n`;
+  sb += `  if (!props.mode && router && route && route.path && route.path.startsWith('/dynamic/')) {\n`;
   sb += `    router.push({ path: route.path, query: { ...route.query, mode: 'edit', id: currentId.value } });\n`;
   sb += `  }\n`;
   sb += `};\n\n`;
 
   sb += `const getLabel = (options, value) => {\n`;
   sb += `  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;\n`;
+  sb += `  let valArr = value;\n`;
+  sb += `  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {\n`;
+  sb += `    try { valArr = JSON.parse(value); } catch (e) { valArr = value; }\n`;
+  sb += `  }\n`;
   sb += `  const getValueLabel = (val) => {\n`;
   sb += `    const stack = [...options];\n`;
   sb += `    while (stack.length > 0) {\n`;
@@ -284,10 +300,10 @@ export function buildSfcTemplate(table, columns) {
   sb += `    }\n`;
   sb += `    return val;\n`;
   sb += `  };\n`;
-  sb += `  if (Array.isArray(value)) {\n`;
-  sb += `    return value.map(v => getValueLabel(v)).join(', ');\n`;
+  sb += `  if (Array.isArray(valArr)) {\n`;
+  sb += `    return valArr.map(v => getValueLabel(v)).join(', ');\n`;
   sb += `  }\n`;
-  sb += `  return getValueLabel(value);\n`;
+  sb += `  return getValueLabel(valArr);\n`;
   sb += `};\n`;
 
   sb += `</script>\n\n`;
@@ -425,6 +441,12 @@ export function buildListSfcTemplate(table, columns) {
         sb += `          <el-table-column label="${col.columnComment}" align="center">\n`;
         sb += `            <template #default="scope">\n`;
         sb += `              <span>{{ getLabel(${col.columnName}Options, scope.row.${col.columnName}) }}</span>\n`;
+        sb += `            </template>\n`;
+        sb += `          </el-table-column>\n`;
+      } else if (col.componentType === 'city-select') {
+        sb += `          <el-table-column label="${col.columnComment}" align="center" width="180">\n`;
+        sb += `            <template #default="scope">\n`;
+        sb += `              <city-select v-model="scope.row.${col.columnName}" :disabled="true" />\n`;
         sb += `            </template>\n`;
         sb += `          </el-table-column>\n`;
       } else if (col.componentType === 'image-upload') {
@@ -652,6 +674,10 @@ export function buildListSfcTemplate(table, columns) {
 
   sb += `const getLabel = (options, value) => {\n`;
   sb += `  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;\n`;
+  sb += `  let valArr = value;\n`;
+  sb += `  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {\n`;
+  sb += `    try { valArr = JSON.parse(value); } catch (e) { valArr = value; }\n`;
+  sb += `  }\n`;
   sb += `  const getValueLabel = (val) => {\n`;
   sb += `    const stack = [...options];\n`;
   sb += `    while (stack.length > 0) {\n`;
@@ -661,10 +687,10 @@ export function buildListSfcTemplate(table, columns) {
   sb += `    }\n`;
   sb += `    return val;\n`;
   sb += `  };\n`;
-  sb += `  if (Array.isArray(value)) {\n`;
-  sb += `    return value.map(v => getValueLabel(v)).join(', ');\n`;
+  sb += `  if (Array.isArray(valArr)) {\n`;
+  sb += `    return valArr.map(v => getValueLabel(v)).join(', ');\n`;
   sb += `  }\n`;
-  sb += `  return getValueLabel(value);\n`;
+  sb += `  return getValueLabel(valArr);\n`;
   sb += `};\n\n`;
   sb += `const handleFilePreview = (file) => {\n`;
   sb += `  let url = file.url || '';\n`;

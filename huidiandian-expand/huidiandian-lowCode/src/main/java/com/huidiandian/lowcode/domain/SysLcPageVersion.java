@@ -11,6 +11,7 @@ public class SysLcPageVersion extends BaseEntity {
     private String modulePath;
     private String status;
     private String terminalType;
+    private Long modelId;
 
     public Long getId() {
         return id;
@@ -18,6 +19,14 @@ public class SysLcPageVersion extends BaseEntity {
 
     public void setId(Long id) {
         this.id = id;
+    }
+
+    public Long getModelId() {
+        return modelId;
+    }
+
+    public void setModelId(Long modelId) {
+        this.modelId = modelId;
     }
 
     public String getPageCode() {
@@ -69,6 +78,7 @@ public class SysLcPageVersion extends BaseEntity {
                 ", modulePath='" + modulePath + '\'' +
                 ", status='" + status + '\'' +
                 ", terminalType='" + terminalType + '\'' +
+                ", modelId=" + modelId +
                 '}';
     }
 }

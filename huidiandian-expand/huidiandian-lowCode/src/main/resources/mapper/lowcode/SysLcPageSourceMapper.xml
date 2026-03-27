@@ -67,7 +67,11 @@
 
     <select id="selectByPageCodeAndTerminal" resultMap="SysLcPageSourceResult">
         <include refid="selectSysLcPageSourceVo"/>
-        where page_code = #{pageCode} and terminal_type = #{terminalType}
+        <where>
+            page_code = #{pageCode} and terminal_type = #{terminalType}
+            <if test="modelId != null"> and model_id = #{modelId}</if>
+            <if test="modelId == null"> and model_id is null</if>
+        </where>
     </select>
 
     <insert id="insert" parameterType="SysLcPageSource" useGeneratedKeys="true" keyProperty="id">

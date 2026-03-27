@@ -396,11 +396,14 @@ async function handleNavigate(menu) {
   const path = menu.path || ''
   if (!path) return
 
-  // 未登录时，拦截跳转，弹出登录框
+  // 未登录时不再强制拦截，让 permission.js 和后端去判断页面级权限
+  // 如果页面确实需要登录，由于白名单和动态路由处理，已在路由守卫中实现
+  /*
   if (!getToken()) {
     showLogin.value = true
     return
   }
+  */
 
   // 如果路由还未注册，先等待注册完毕
   if (permissionStore.sidebarRouters.length <= 5) {

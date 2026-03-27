@@ -42,7 +42,11 @@
 
     <select id="selectByPageCode" resultMap="SysLcPageRegistryResult">
         <include refid="selectSysLcPageRegistryVo"/>
-        where page_code = #{pageCode} and terminal_type = #{terminalType}
+        <where>
+            page_code = #{pageCode} and terminal_type = #{terminalType}
+            <if test="modelId != null"> and model_id = #{modelId}</if>
+            <if test="modelId == null"> and model_id is null</if>
+        </where>
     </select>
 
     <select id="selectByRoutePath" parameterType="String" resultMap="SysLcPageRegistryResult">

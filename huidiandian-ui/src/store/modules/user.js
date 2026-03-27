@@ -4,6 +4,7 @@ import { login, logout, getInfo } from '@/api/login'
 import { getToken, setToken, removeToken, getRefreshToken, setRefreshToken, removeRefreshToken } from '@/utils/auth'
 import { isHttp, isEmpty } from "@/utils/validate"
 import defAva from '@/assets/images/profile.jpg'
+import usePermissionStore from './permission'
 
 const useUserStore = defineStore(
   'user',
@@ -81,6 +82,7 @@ const useUserStore = defineStore(
             this.permissions = []
             removeToken()
             removeRefreshToken()
+            usePermissionStore().resetState()
             resolve()
           }).catch(error => {
             this.token = ''
@@ -88,6 +90,7 @@ const useUserStore = defineStore(
             this.permissions = []
             removeToken()
             removeRefreshToken()
+            usePermissionStore().resetState()
             resolve() // Ensure location.reload() or location.href = '/' executes smoothly
           })
         })

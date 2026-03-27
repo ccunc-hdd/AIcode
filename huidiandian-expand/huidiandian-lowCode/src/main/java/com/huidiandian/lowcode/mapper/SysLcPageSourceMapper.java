@@ -12,7 +12,7 @@ public interface SysLcPageSourceMapper {
 
     SysLcPageSource selectByPageCode(String pageCode);
 
-    SysLcPageSource selectByPageCodeAndTerminal(@Param("pageCode") String pageCode, @Param("terminalType") String terminalType);
+    SysLcPageSource selectByPageCodeAndTerminal(@Param("pageCode") String pageCode, @Param("terminalType") String terminalType, @Param("modelId") Long modelId);
 
     List<SysLcPageSource> selectList(SysLcPageSource query);
 

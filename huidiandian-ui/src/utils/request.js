@@ -18,6 +18,14 @@ let isRefreshing = false
 // 重试队列，每一项将是一个待执行的函数
 let requests = []
 
+// Token 刷新成功后的事件总线，供页面组件监听并重新初始化数据
+export const tokenRefreshEvent = {
+  _listeners: [],
+  on(fn) { this._listeners.push(fn) },
+  off(fn) { this._listeners = this._listeners.filter(l => l !== fn) },
+  emit() { this._listeners.forEach(fn => fn()) }
+}
+
 axios.defaults.headers['Content-Type'] = 'application/json;charset=utf-8'
 // 创建axios实例
 const service = axios.create({
@@ -94,7 +102,17 @@ service.interceptors.response.use(res => {
     const userStore = useUserStore()
     
     if (permissionStore.terminalType === 'portal') {
-      userStore.logOut()
+      // Portal 模式：仅在原本有 token（已登录）时才需要清理登出，否则是门户匿名访问的正常情况，静默忽略
+      if (getToken()) {
+        userStore.logOut().then(() => {
+          location.reload()
+        })
+      }
+      return Promise.reject('无效的会话，请重新登录。')
+    }
+
+    // 如果是退出登录接口，直接返回，避免触发后续刷新逻辑或弹窗
+    if (res.config.url.includes('/logout')) {
       return Promise.reject('无效的会话，请重新登录。')
     }
 
@@ -113,16 +131,23 @@ service.interceptors.response.use(res => {
             config.headers['Authorization'] = 'Bearer ' + access_token
             
             // 刷新成功，执行队列中的请求
-            requests.forEach(cb => cb(access_token))
+            requests.forEach(cb => cb(access_token, null))
             requests = []
             
+            // 通知所有监听者（如页面组件），Token 已刷新，可重新初始化
+            tokenRefreshEvent.emit()
+
             // 重试原始失败的请求
             return service(config)
           } else {
-            // 刷新失败，清理并退出
+            // 刷新失败，并结束队列中所有请求
+            requests.forEach(cb => cb(null, new Error('刷新令牌失败')))
+            requests = []
             return handleLogOut(userStore)
           }
-        }).catch(() => {
+        }).catch(err => {
+          requests.forEach(cb => cb(null, err))
+          requests = []
           return handleLogOut(userStore)
         }).finally(() => {
           isRefreshing = false
@@ -132,8 +157,12 @@ service.interceptors.response.use(res => {
       }
     } else {
       // 正在刷新中，将请求存入队列
-      return new Promise((resolve) => {
-        requests.push((token) => {
+      return new Promise((resolve, reject) => {
+        requests.push((token, err) => {
+          if (err) {
+            reject(err)
+            return
+          }
           res.config.headers['Authorization'] = 'Bearer ' + token
           resolve(service(res.config))
         })
@@ -177,7 +206,11 @@ function handleLogOut(userStore) {
     }).then(() => {
       isRelogin.show = false
       userStore.logOut().then(() => {
-        location.href = '/'
+        if (permissionStore.terminalType === 'portal') {
+          location.reload()
+        } else {
+          location.href = '/login'
+        }
       })
     }).catch(() => {
       isRelogin.show = false

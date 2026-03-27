@@ -6,6 +6,7 @@ import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.domain.vo.SysLcRelatedFieldConfigVo;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 
 import jakarta.annotation.Resource;
@@ -206,7 +207,7 @@ public class SysLcModelController extends BaseController {
      */
     @GetMapping("/column/getConfig")
     public AjaxResult getFieldConfig(@RequestParam("tableName") String tableName, @RequestParam("columnName") String columnName) {
-        Map<String, Object> config = sysLcModelService.getRelatedFieldConfig(tableName, columnName);
+        SysLcRelatedFieldConfigVo config = sysLcModelService.getRelatedFieldConfig(tableName, columnName);
         if (config == null) {
             return AjaxResult.error("未找到对应字段配置");
         }

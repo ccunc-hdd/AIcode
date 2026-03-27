@@ -99,7 +99,7 @@ token:
   # 令牌密钥
   secret: abcdefghijklmnopqrstuvwxyz
   # 令牌有效期（默认30分钟）
-  expireTime: 1
+  expireTime: 120
   # 刷新令牌有效期（默认7天）
   refreshTokenExpireTime: 10080
 

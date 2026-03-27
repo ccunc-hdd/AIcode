@@ -17,6 +17,17 @@ public class PageRollbackDTO implements Serializable {
     /** 终端类型 */
     private String terminalType;
 
+    /** 模型ID */
+    private Long modelId;
+
+    public Long getModelId() {
+        return modelId;
+    }
+
+    public void setModelId(Long modelId) {
+        this.modelId = modelId;
+    }
+
     public String getPageCode() {
         return pageCode;
     }

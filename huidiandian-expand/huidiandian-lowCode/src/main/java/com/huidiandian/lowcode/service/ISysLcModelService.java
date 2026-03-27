@@ -2,6 +2,7 @@ package com.huidiandian.lowcode.service;
 
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.domain.vo.SysLcRelatedFieldConfigVo;
 
 import java.util.List;
 
@@ -117,6 +118,6 @@ public interface ISysLcModelService {
      * @param columnName 字段名
      * @return 配置内容
      */
-    java.util.Map<String, Object> getRelatedFieldConfig(String tableName, String columnName);
+    SysLcRelatedFieldConfigVo getRelatedFieldConfig(String tableName, String columnName);
 
 }

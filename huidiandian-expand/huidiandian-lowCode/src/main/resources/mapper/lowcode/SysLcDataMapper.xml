@@ -165,7 +165,7 @@
         UPDATE `${tableName}`
         <set>
             <foreach collection="data.entrySet()" item="value" index="key">
-                <if test="value != null">
+                <if test="key != 'id' and key != 'tableName'">
                     `${key}` = #{value},
                 </if>
             </foreach>

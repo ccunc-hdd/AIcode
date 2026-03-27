@@ -18,6 +18,7 @@ import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.HashMap;
 import java.util.Map;
+import com.huidiandian.common.annotation.Anonymous;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 
@@ -38,6 +39,7 @@ public class SysFileUploadController extends BaseController {
     /**
      * 获取文件访问票据
      */
+    @Anonymous
     @GetMapping("/ticket/{id}")
     public AjaxResult getTicket(@PathVariable("id") Long id) {
         // 先校验当前用户是否有权访问该文件
@@ -45,7 +47,7 @@ public class SysFileUploadController extends BaseController {
         if (file == null) {
             return AjaxResult.error("文件不存在");
         }
-        if (!checkFilePermission(file)) {
+        if (!checkFilePermission(file, "preview")) {
             return AjaxResult.error("无权访问该文件");
         }
         // 生成票据
@@ -128,7 +130,7 @@ public class SysFileUploadController extends BaseController {
                 return;
 
             // 权限校验
-            if (!checkFilePermission(file)) {
+            if (!checkFilePermission(file, "preview")) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 return;
             }
@@ -169,7 +171,7 @@ public class SysFileUploadController extends BaseController {
                 return;
 
             // 权限校验
-            if (!checkFilePermission(file)) {
+            if (!checkFilePermission(file, "download")) {
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 return;
             }
@@ -191,15 +193,23 @@ public class SysFileUploadController extends BaseController {
     /**
      * 校验文件访问权限
      * 
-     * @param file 文件实体
+     * @param file   文件实体
+     * @param action 操作权限标识
      * @return 结果
      */
-    private boolean checkFilePermission(SysFileEntity file) {
+    private boolean checkFilePermission(SysFileEntity file, String action) {
         // 如果是超级管理员或数据管理员，直接放行
         if (SecurityUtils.isDataAdmin()) {
             return true;
         }
+
+        Long userId = SecurityUtils.getUserId();
+        // 默认游客不能下载
+        if ("download".equals(action) && userId.equals(-1L)) {
+            return false;
+        }
+
         // 如果找不到记录认为不是系统管控文件，放行（或根据业务决定）；如果找到了则匹配当前用户ID
-        return file == null || SecurityUtils.getUserId().equals(file.getUserId());
+        return file == null || userId.equals(file.getUserId());
     }
 }
