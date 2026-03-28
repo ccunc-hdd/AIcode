@@ -363,9 +363,11 @@ async function fetchColumnConfig() {
         formColumns.value = processCols(config.formColumns);
         
         listColumns.value.forEach(async (col) => {
-           const isRemote =  remoteDataComponents.includes(col.htmlType); 
+           const isRemote = remoteDataComponents.includes(col.htmlType); 
            if (isRemote) {
-              const dictType = `${columnConfig.value.relate}_${col.columnName}`;
+              // 在多模块关联模式下，取列表中的第一个模块名作为分类字典的前缀
+              const firstRelate = (columnConfig.value.relate || "").split(',')[0].trim();
+              const dictType = `${firstRelate}_${col.columnName}`;
               const res = await request({
                  url: '/system/categoryTree/tree',
                  method: 'get',
@@ -441,12 +443,18 @@ function handleDetail(row) {
 }
 
 function handleEdit(row) {
-  if (columnConfig.value.dialogType === 'multi_module') {
-    proxy.$modal.msgWarning("多模块关联数据不支持在当前组件内通过快捷方式编辑");
+  const tableName = row._lc_table_name || (columnConfig.value.dialogType !== 'multi_module' ? columnConfig.value.relate : '');
+  if (!tableName || tableName.includes(',')) {
+    proxy.$modal.msgWarning("多模块关联数据不支持在当前组件内直接编辑，请前往对应模块处理");
     return;
   }
-  formId.value = row.id;
-  dialogVisible.value = true;
+  
+  detailParams.value = {
+    path: `/dynamic/${tableName}/form`,
+    id: typeof row.id === 'string' && row.id.includes(':') ? row.id.split(':')[1] : row.id,
+    mode: 'edit'
+  };
+  detailVisible.value = true;
 }
 
 async function handleInsertSuccess(entryId) {
