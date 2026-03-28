@@ -20,7 +20,7 @@ import com.huidiandian.common.enums.LimitType;
 /**
  * 自定义模块角色权限Controller
  */
-@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/lowCode/modelRole")
 public class SysLcModelRoleController extends BaseController {

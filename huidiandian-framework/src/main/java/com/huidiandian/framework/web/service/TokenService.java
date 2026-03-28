@@ -77,10 +77,15 @@ public class TokenService {
     public LoginUser getLoginUser(String token) {
         if (StringUtils.isNotEmpty(token)) {
             try {
-                // 如果是特殊的游客令牌，直接返回游客身份
+                // 如果是特殊的游客令牌，仅允许针对文件预览相关接口的鉴权绕过，防止该后门被用于访问任意 API
                 if ("guest".equals(token)) {
-                    // 这里由于不能直接循环调用 SecurityUtils (防止依赖循环或初始化问题)，我们直接手动返回一个
-                    return createGuestUser();
+                    HttpServletRequest request = ServletUtils.getRequest();
+                    if (request != null && request.getRequestURI().contains("/file/preview")) {
+                        return createGuestUser();
+                    } else {
+                        log.warn("拦截到非法尝试复用 guest 令牌访问受保护接口: {}", request != null ? request.getRequestURI() : "");
+                        return null;
+                    }
                 }
                 // 如果是票据绑定的 UUID (不含点)，或者其他非 JWT 格式，直接尝试从缓存获取
                 if (!token.contains(".")) {

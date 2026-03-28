@@ -206,6 +206,19 @@ export const constantRoutes = [
       }
     ]
   },
+  {
+    path: '/columns',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: 'model/column/:id(\\d+)',
+        component: () => import('@/views/lowCode/model/column.vue'),
+        name: 'modelColumn',
+        meta: { title: '模型字段', activeMenu: '/lowCode/model' }
+      }
+    ]
+  },
 ]
 
 // 动态路由，基于用户权限动态去加载
@@ -295,20 +308,7 @@ export const dynamicRoutes = [
     ]
   },
 
-  {
-    path: '/columns',
-    component: Layout,
-    hidden: true,
-    permissions: ['lowcode:column:query'],
-    children: [
-      {
-        path: 'model/column/:id(\\d+)',
-        component: () => import('@/views/lowCode/model/column'),
-        name: 'modelColumn',
-        meta: { title: '模型字段', activeMenu: '/lowCode/model' }
-      }
-    ]
-  },
+
 ]
 
 

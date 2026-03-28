@@ -30,7 +30,7 @@ import com.huidiandian.common.enums.LimitType;
 /**
  * 低代码专用附件上传接口
  */
-@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/lowCode/file")
 public class SysLcFileUploadController extends BaseController {

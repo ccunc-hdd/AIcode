@@ -12,6 +12,12 @@ import com.huidiandian.lowcode.sync.domain.SysLcSyncConfig;
 import com.huidiandian.lowcode.sync.service.ISysLcSyncConfigService;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.JSONArray;
+import com.huidiandian.common.utils.http.HttpUtils;
+import com.huidiandian.common.utils.StringUtils;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * 数据同步配置控制器
@@ -102,8 +108,15 @@ public class SysLcSyncConfigController extends BaseController
     @PostMapping("/execute/{id}")
     public AjaxResult execute(@PathVariable Long id)
     {
-        sysLcSyncConfigService.executeSync(id);
-        return success();
+        // 移交异步处理，防止大数据量同步时前端接口超时
+        CompletableFuture.runAsync(() -> {
+            try {
+                sysLcSyncConfigService.executeSync(id);
+            } catch (Exception e) {
+                logger.error("异步执行同步任务失败, id: {}", id, e);
+            }
+        });
+        return success("同步任务已在后台启动");
     }
 
     /**
@@ -121,7 +134,7 @@ public class SysLcSyncConfigController extends BaseController
 
     private AjaxResult fetchApiFields(String sourceConfigJson) {
         try {
-            com.alibaba.fastjson2.JSONObject sourceConfig = com.alibaba.fastjson2.JSON.parseObject(sourceConfigJson);
+            JSONObject sourceConfig = JSON.parseObject(sourceConfigJson);
             String url = sourceConfig.getString("url");
             String method = sourceConfig.getString("method");
             String params = sourceConfig.getString("params");
@@ -129,34 +142,34 @@ public class SysLcSyncConfigController extends BaseController
 
             String response;
             if ("POST".equalsIgnoreCase(method)) {
-                response = com.huidiandian.common.utils.http.HttpUtils.sendPost(url, params);
+                response = HttpUtils.sendPost(url, params);
             } else {
-                response = com.huidiandian.common.utils.http.HttpUtils.sendGet(url, params);
+                response = HttpUtils.sendGet(url, params);
             }
 
-            if (com.huidiandian.common.utils.StringUtils.isEmpty(response)) {
+            if (StringUtils.isEmpty(response)) {
                 return AjaxResult.error("API 响应为空");
             }
 
-            com.alibaba.fastjson2.JSONObject jsonObject = com.alibaba.fastjson2.JSON.parseObject(response);
+            JSONObject jsonObject = JSON.parseObject(response);
             Object data = jsonObject;
             
-            if (com.huidiandian.common.utils.StringUtils.isNotEmpty(dataPath)) {
+            if (StringUtils.isNotEmpty(dataPath)) {
                 String[] paths = dataPath.split("\\.");
                 for (String path : paths) {
-                    if (data instanceof com.alibaba.fastjson2.JSONObject) {
-                        data = ((com.alibaba.fastjson2.JSONObject) data).get(path);
+                    if (data instanceof JSONObject) {
+                        data = ((JSONObject) data).get(path);
                     }
                 }
             }
 
-            if (data instanceof com.alibaba.fastjson2.JSONArray) {
-                com.alibaba.fastjson2.JSONArray array = (com.alibaba.fastjson2.JSONArray) data;
-                if (!array.isEmpty() && array.get(0) instanceof com.alibaba.fastjson2.JSONObject) {
-                    return AjaxResult.success(((com.alibaba.fastjson2.JSONObject) array.get(0)).keySet());
+            if (data instanceof JSONArray) {
+                JSONArray array = (JSONArray) data;
+                if (!array.isEmpty() && array.get(0) instanceof JSONObject) {
+                    return AjaxResult.success(((JSONObject) array.get(0)).keySet());
                 }
-            } else if (data instanceof com.alibaba.fastjson2.JSONObject) {
-                return AjaxResult.success(((com.alibaba.fastjson2.JSONObject) data).keySet());
+            } else if (data instanceof JSONObject) {
+                return AjaxResult.success(((JSONObject) data).keySet());
             }
 
             return AjaxResult.error("无法解析 API 响应中的字段列表");

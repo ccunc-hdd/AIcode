@@ -33,7 +33,7 @@ import com.huidiandian.common.enums.LimitType;
  * 
  * @author huidiandian
  */
-@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
 @RestController
 public class SysLoginController {
     @Autowired
@@ -61,7 +61,8 @@ public class SysLoginController {
     public AjaxResult login(@RequestBody LoginBody loginBody) {
         AjaxResult ajax = AjaxResult.success();
         // 生成令牌
-        Map<String, Object> tokenMap = loginService.login(loginBody.getUsername(), loginBody.getPassword(), loginBody.getCode(),
+        Map<String, Object> tokenMap = loginService.login(loginBody.getUsername(), loginBody.getPassword(),
+                loginBody.getCode(),
                 loginBody.getUuid());
         ajax.put(Constants.ACCESS_TOKEN, tokenMap.get(Constants.ACCESS_TOKEN));
         ajax.put(Constants.REFRESH_TOKEN, tokenMap.get(Constants.REFRESH_TOKEN));

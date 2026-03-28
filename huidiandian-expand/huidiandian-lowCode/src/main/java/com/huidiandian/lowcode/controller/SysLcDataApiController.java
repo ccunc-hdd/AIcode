@@ -23,7 +23,7 @@ import com.huidiandian.lowcode.service.ISysLcDataServiceService;
  * 数据服务API调用执行端Controller
  */
 @Anonymous
-@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/api/lc/data-service")
 public class SysLcDataApiController extends BaseController {
@@ -56,7 +56,8 @@ public class SysLcDataApiController extends BaseController {
      * POST 执行数据服务
      */
     @PostMapping("/{code}")
-    public AjaxResult executePost(@PathVariable("code") String code, @RequestBody(required = false) Map<String, Object> params) {
+    public AjaxResult executePost(@PathVariable("code") String code,
+            @RequestBody(required = false) Map<String, Object> params) {
         if (StringUtils.isEmpty(code)) {
             return AjaxResult.error("参数缺失：服务编码不能为空");
         }

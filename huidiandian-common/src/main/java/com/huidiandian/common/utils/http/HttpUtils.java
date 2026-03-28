@@ -140,6 +140,11 @@ public class HttpUtils
      */
     public static String sendPost(String url, String param, String contentType)
     {
+        return sendPost(url, param, contentType, null);
+    }
+
+    public static String sendPost(String url, String param, String contentType, java.util.Map<String, String> headers)
+    {
         PrintWriter out = null;
         BufferedReader in = null;
         StringBuilder result = new StringBuilder();
@@ -153,6 +158,11 @@ public class HttpUtils
             conn.setRequestProperty("user-agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
             conn.setRequestProperty("Accept-Charset", "utf-8");
             conn.setRequestProperty("Content-Type", contentType);
+            if (headers != null && !headers.isEmpty()) {
+                for (java.util.Map.Entry<String, String> entry : headers.entrySet()) {
+                    conn.setRequestProperty(entry.getKey(), entry.getValue());
+                }
+            }
             conn.setDoOutput(true);
             conn.setDoInput(true);
             out = new PrintWriter(conn.getOutputStream());

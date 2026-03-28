@@ -178,6 +178,7 @@
                     <el-select v-model="form.relateType" placeholder="请选择类别" style="width: 100%">
                         <el-option label="选择他表数据" value="select" />
                         <el-option label="添加他表数据" value="insert" />
+                        <el-option label="多模块选择" value="multi_module" />
                     </el-select>
                 </el-form-item>
                 <el-form-item label="数量限制" v-if="UPLOAD_COMPONENTS.includes(form.componentType)||form.componentType === 'input-relate'">
@@ -217,15 +218,20 @@
                     <el-button type="primary" icon="Search" @click="handleTableQuery">搜索</el-button>
                 </el-form-item>
             </el-form>
-            <el-table v-loading="tableLoading" :data="tableSelectList">
+            <el-table v-loading="tableLoading" :data="tableSelectList" @selection-change="handleTableSelectionChange">
+                <el-table-column type="selection" width="55" align="center" v-if="form.relateType === 'multi_module'" />
                 <el-table-column label="物理名称" align="center" prop="tableName" />
                 <el-table-column label="表描述" align="center" prop="tableComment" />
-                <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
+                <el-table-column label="操作" align="center" class-name="small-padding fixed-width" v-if="form.relateType !== 'multi_module'">
                     <template #default="scope">
                         <el-button link type="primary" icon="Check" @click="handleTableSelected(scope.row)">选择</el-button>
                     </template>
                 </el-table-column>
             </el-table>
+            <div style="text-align: right; margin-top: 10px;" v-if="form.relateType === 'multi_module'">
+                <el-button type="primary" @click="submitMultiTableSelection">确 定 选择</el-button>
+                <el-button @click="tableOpen = false">取 消</el-button>
+            </div>
             <pagination v-show="tableSelectTotal > 0" :total="tableSelectTotal"
                 v-model:page="tableSelectQueryParams.pageNum" v-model:limit="tableSelectQueryParams.pageSize"
                 @pagination="getTableSelectList" />
@@ -268,6 +274,7 @@ const tableSelectQueryParams = reactive({
     tableName: undefined,
     tableComment: undefined
 });
+const multiTableSelection = ref([]);
 
 const tableIdParam = ref(route.params && route.params.id);
 
@@ -498,6 +505,22 @@ function handleTableQuery() {
 /** 选中关联表 */
 function handleTableSelected(row) {
     form.value.relate = row.tableName;
+    tableOpen.value = false;
+}
+
+/** 多模块表格选择 */
+function handleTableSelectionChange(selection) {
+    multiTableSelection.value = selection;
+}
+
+/** 提交多模块选择 */
+function submitMultiTableSelection() {
+    if (multiTableSelection.value.length === 0) {
+        proxy.$modal.msgWarning("至少选择一个模块");
+        return;
+    }
+    const tableNames = multiTableSelection.value.map(item => item.tableName).join(',');
+    form.value.relate = tableNames;
     tableOpen.value = false;
 }
 

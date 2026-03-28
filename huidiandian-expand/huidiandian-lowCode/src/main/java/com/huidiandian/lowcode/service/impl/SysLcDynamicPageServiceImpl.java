@@ -12,6 +12,7 @@ import com.huidiandian.common.utils.http.HttpUtils;
 import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.SecurityUtils;
+import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.core.domain.entity.SysMenu;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysMenuService;
@@ -27,9 +28,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.concurrent.CompletableFuture;
 
 @Service
 public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(SysLcDynamicPageServiceImpl.class);
 
     @Autowired
     private SysLcPageSourceMapper sourceMapper;
@@ -150,14 +155,29 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             }
         }
 
-        // 调用远程编译服务
-        String requestBody = "{\"pageCode\":\"" + pageCode + "\",\"version\":\"" + versionNum + "\",\"vueSource\":\"" +
-                escapeJson(source.getVueSource()) + "\",\"category\":\"" + category + "\"}";
+        // 构建编译参数 (使用标准 JSONObject 替代手工拼接，自动转义特殊字符)
+        JSONObject requestBodyJson = new JSONObject();
+        requestBodyJson.put("pageCode", pageCode);
+        requestBodyJson.put("version", versionNum);
+        requestBodyJson.put("vueSource", source.getVueSource());
+        requestBodyJson.put("category", category);
+        final String requestBody = requestBodyJson.toJSONString();
 
-        String response = HttpUtils.sendPost(buildServiceUrl, requestBody, "application/json");
-        if (response == null || response.isEmpty() || !response.contains("\"success\":true")) {
-            throw new ServiceException("编译服务调用失败: " + response);
-        }
+        // 移交异步线程调用远程编译服务，解除前端等待 Tomcat 同步调用编译的长时间阻塞卡顿
+        CompletableFuture.runAsync(() -> {
+            try {
+                Map<String, String> headers = new HashMap<>();
+                headers.put("x-build-token", "HC_LOWCODE_SECURE_TOKEN_2026");
+                String response = HttpUtils.sendPost(buildServiceUrl, requestBody, "application/json", headers);
+                if (response == null || !response.contains("\"success\":true")) {
+                    log.error("低代码页面 [{}] 编译服务调用失败: {}", pageCode, response);
+                } else {
+                    log.info("低代码页面 [{}] 编译任务下发成功!", pageCode);
+                }
+            } catch (Exception e) {
+                log.error("调用大前端编译服务发生系统级异常", e);
+            }
+        });
 
         // 1. 记录版本信息
         String modulePath = "/modules/" + category + "/" + pageCode + "/" + versionNum + "/remoteEntry.js";

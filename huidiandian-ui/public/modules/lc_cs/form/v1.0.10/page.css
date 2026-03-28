@@ -1,13 +1,10 @@
 
-.card-header[data-v-87e97e78] {
+.card-header[data-v-aa3435e2] {
   display: flex;
   justify-content: space-between;
   align-items: center;
 }
-.editor-content-view[data-v-87e97e78] {
-  border: 1px solid #dcdfe6;
+.editor-content-view[data-v-aa3435e2] {
   padding: 10px 15px;
-  border-radius: 4px;
   min-height: 100px;
-  background-color: #f8f9fa;
 }

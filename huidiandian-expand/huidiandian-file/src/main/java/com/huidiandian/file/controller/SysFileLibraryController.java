@@ -20,7 +20,7 @@ import com.huidiandian.common.enums.LimitType;
 /**
  * 通用文件库控制器
  */
-@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/file/library")
 public class SysFileLibraryController extends BaseController {

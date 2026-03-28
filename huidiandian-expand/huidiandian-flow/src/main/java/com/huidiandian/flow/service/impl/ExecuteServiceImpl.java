@@ -106,42 +106,27 @@ public class ExecuteServiceImpl implements ExecuteService {
      */
     @Override
     public String getName(String id) {
-        Map<Long, String> userMap = StreamUtils.toMap(userMapper.selectUserList(new SysUser())
-                , SysUser::getId, SysUser::getNickName);
-        Map<Long, String> deptMap = StreamUtils.toMap(deptMapper.selectDeptList(new SysDept())
-                , SysDept::getId, SysDept::getDeptName);
-        Map<Long, String> roleMap = StreamUtils.toMap(roleMapper.selectRoleAll()
-                , SysRole::getId, SysRole::getRoleName);
-        if (StringUtils.isNotNull(id)) {
-            if (id.contains("user:")) {
-                String name = userMap.get(Long.valueOf(id.replace("user:", "")));
-                if (StringUtils.isNotEmpty(name)) {
-                    return "用户:" + name;
-                }
-            } else if (id.contains("dept:")) {
-                String name = deptMap.get(Long.valueOf(id.replace("dept:", "")));
-                if (StringUtils.isNotEmpty(name)) {
-                    return "部门:" + name;
-                }
-            } else if (id.contains("role")) {
-                String name = roleMap.get(Long.valueOf(id.replace("role:", "")));
-                if (StringUtils.isNotEmpty(name)) {
-                    return "角色:" + name;
-                }
-            } else {
-                try {
-                    long parseLong = Long.parseLong(id);
-                    String name = userMap.get(parseLong);
-                    if (StringUtils.isNotEmpty(name)) {
-                        return "用户:" + name;
-                    }
-                } catch (NumberFormatException e) {
-                    return id;
-                }
-
+        if (StringUtils.isEmpty(id)) {
+            return "";
+        }
+        if (id.contains("user:")) {
+            SysUser user = userMapper.selectUserById(Long.valueOf(id.replace("user:", "")));
+            return user != null && StringUtils.isNotEmpty(user.getNickName()) ? "用户:" + user.getNickName() : "";
+        } else if (id.contains("dept:")) {
+            SysDept dept = deptMapper.selectDeptById(Long.valueOf(id.replace("dept:", "")));
+            return dept != null && StringUtils.isNotEmpty(dept.getDeptName()) ? "部门:" + dept.getDeptName() : "";
+        } else if (id.contains("role:") || id.contains("role")) {
+            SysRole role = roleMapper.selectRoleById(Long.valueOf(id.replace("role:", "").replace("role", "")));
+            return role != null && StringUtils.isNotEmpty(role.getRoleName()) ? "角色:" + role.getRoleName() : "";
+        } else {
+            try {
+                long parseLong = Long.parseLong(id);
+                SysUser user = userMapper.selectUserById(parseLong);
+                return user != null && StringUtils.isNotEmpty(user.getNickName()) ? "用户:" + user.getNickName() : id;
+            } catch (NumberFormatException e) {
+                return id;
             }
         }
-        return "";
     }
 
     /**
@@ -149,41 +134,26 @@ public class ExecuteServiceImpl implements ExecuteService {
      */
     @Override
     public Map<String, String> getNameMap(List<String> ids) {
-        Map<Long, String> userMap = StreamUtils.toMap(userMapper.selectUserList(new SysUser())
-                , SysUser::getId, SysUser::getNickName);
-        Map<Long, String> deptMap = StreamUtils.toMap(deptMapper.selectDeptList(new SysDept())
-                , SysDept::getId, SysDept::getDeptName);
-        Map<Long, String> roleMap = StreamUtils.toMap(roleMapper.selectRoleAll()
-                , SysRole::getId, SysRole::getRoleName);
         Map<String, String> map = new HashMap<>();
         if (CollUtil.isNotEmpty(ids)) {
             for (String id : ids) {
                 if (id.contains("user:")) {
-                    String name = userMap.get(Long.valueOf(id.replace("user:", "")));
-                    if (StringUtils.isNotEmpty(name)) {
-                        map.put("用户", name);
-                    }
+                    SysUser user = userMapper.selectUserById(Long.valueOf(id.replace("user:", "")));
+                    if (user != null && StringUtils.isNotEmpty(user.getNickName())) { map.put("用户", user.getNickName()); }
                 } else if (id.contains("dept:")) {
-                    String name = deptMap.get(Long.valueOf(id.replace("dept:", "")));
-                    if (StringUtils.isNotEmpty(name)) {
-                        map.put("部门", name);
-                    }
-                } else if (id.contains("role")) {
-                    String name = roleMap.get(Long.valueOf(id.replace("role:", "")));
-                    if (StringUtils.isNotEmpty(name)) {
-                        map.put("角色", name);
-                    }
+                    SysDept dept = deptMapper.selectDeptById(Long.valueOf(id.replace("dept:", "")));
+                    if (dept != null && StringUtils.isNotEmpty(dept.getDeptName())) { map.put("部门", dept.getDeptName()); }
+                } else if (id.contains("role:") || id.contains("role")) {
+                    SysRole role = roleMapper.selectRoleById(Long.valueOf(id.replace("role:", "").replace("role", "")));
+                    if (role != null && StringUtils.isNotEmpty(role.getRoleName())) { map.put("角色", role.getRoleName()); }
                 } else {
                     try {
                         long parseLong = Long.parseLong(id);
-                        String name = userMap.get(parseLong);
-                        if (StringUtils.isNotEmpty(name)) {
-                            map.put("用户", name);
-                        }
+                        SysUser user = userMapper.selectUserById(parseLong);
+                        if (user != null && StringUtils.isNotEmpty(user.getNickName())) { map.put("用户", user.getNickName()); }
                     } catch (NumberFormatException e) {
-                        return MapUtil.newAndPut(id, id);
+                        map.put(id, id);
                     }
-
                 }
             }
         }

@@ -17,11 +17,33 @@ function logToFile(msg) {
 }
 
 app.post('/build', async (req, res) => {
+    // 1. 接口鉴权校验
+    const token = req.headers['x-build-token'];
+    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
+    if (token !== BUILD_SECRET_TOKEN) {
+        logToFile(`[SECURITY ERROR] Unauthorized build attempt`);
+        return res.status(401).json({ error: "Unauthorized access" });
+    }
+
     const { pageCode, version, vueSource, category } = req.body;
 
     if (!pageCode || !version || !vueSource) {
         logToFile(`[ERROR] Missing required fields in request`);
         return res.status(400).json({ error: "Missing required fields" });
+    }
+
+    // 2. 路径穿越防护 (严格白名单正则校验)
+    const secureRegex = /^[a-zA-Z0-9_\-]+$/;
+    const versionRegex = /^[a-zA-Z0-9_\-\.]+$/;
+    
+    if (!secureRegex.test(pageCode) || (category && !secureRegex.test(category))) {
+        logToFile(`[SECURITY ERROR] Invalid characters in pageCode or category, potential path traversal: ${pageCode}, ${category}`);
+        return res.status(400).json({ error: "Invalid path parameters" });
+    }
+    
+    if (!versionRegex.test(version) || version.includes('..') || version.includes('/')) {
+        logToFile(`[SECURITY ERROR] Invalid version string: ${version}`);
+        return res.status(400).json({ error: "Invalid version parameter" });
     }
 
     try {

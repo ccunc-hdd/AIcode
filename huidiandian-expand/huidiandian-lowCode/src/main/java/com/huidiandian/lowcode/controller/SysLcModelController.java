@@ -20,11 +20,10 @@ import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 import com.huidiandian.common.utils.StringUtils;
 
-
 /**
  * 低代码实体模型(物理表与列)管理控制器
  */
-@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/api/lc/model")
 public class SysLcModelController extends BaseController {
@@ -99,7 +98,7 @@ public class SysLcModelController extends BaseController {
                 return error("模块名称不能为空");
             }
             table.setModuleName(moduleName.trim());
-        
+
             if (table.getId() != null) {
                 table.setUpdateBy(username);
                 sysLcModelService.updateModelTable(table);
@@ -206,7 +205,8 @@ public class SysLcModelController extends BaseController {
      * 根据表名和字段名获取单个模型字段关联配置及前端显示所需的列表/表单配置
      */
     @GetMapping("/column/getConfig")
-    public AjaxResult getFieldConfig(@RequestParam("tableName") String tableName, @RequestParam("columnName") String columnName) {
+    public AjaxResult getFieldConfig(@RequestParam("tableName") String tableName,
+            @RequestParam("columnName") String columnName) {
         SysLcRelatedFieldConfigVo config = sysLcModelService.getRelatedFieldConfig(tableName, columnName);
         if (config == null) {
             return AjaxResult.error("未找到对应字段配置");
@@ -215,4 +215,3 @@ public class SysLcModelController extends BaseController {
     }
 
 }
-

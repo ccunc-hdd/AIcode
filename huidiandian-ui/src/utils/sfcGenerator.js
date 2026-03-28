@@ -81,7 +81,7 @@ const mapToElementTag = (col, tableName, modelId) => {
     case "input-relate":
       {
         const dialogType = col.relateType || 'select';
-        const showType = dialogType === 'insert' ? 'table' : 'title';
+        const showType = dialogType === 'select' ? 'title' : 'table';
         return `<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" dialog-type="${dialogType}" show-type="${showType}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
       }
     case "image-upload":
@@ -431,7 +431,14 @@ export function buildListSfcTemplate(table, columns) {
     const firstCol = listCols[0];
     sb += `          <el-table-column label="${firstCol.columnComment}" align="center" prop="${firstCol.columnName}">\n`;
     sb += `            <template #default="scope">\n`;
-    sb += `              <el-button link type="primary" @click="handleView(scope.row)">{{ scope.row.${firstCol.columnName} }}</el-button>\n`;
+    if (firstCol.componentType === 'input-relate') {
+      const dialogType = firstCol.relateType || 'select';
+      sb += `              <div @click="handleView(scope.row)" style="cursor: pointer;">\n`;
+      sb += `                <RelatedField v-model="scope.row.${firstCol.columnName}" table-name="${table.tableName}" column-name="${firstCol.columnName}" dialog-type="${dialogType}" show-type="title" :disabled="true" />\n`;
+      sb += `              </div>\n`;
+    } else {
+      sb += `              <el-button link type="primary" @click="handleView(scope.row)">{{ scope.row.${firstCol.columnName} }}</el-button>\n`;
+    }
     sb += `            </template>\n`;
     sb += `          </el-table-column>\n`;
 
@@ -469,6 +476,13 @@ export function buildListSfcTemplate(table, columns) {
         sb += `                </template>\n`;
         sb += `                <span v-else>{{ scope.row.${col.columnName} }}</span>\n`;
         sb += `              </div>\n`;
+        sb += `            </template>\n`;
+        sb += `          </el-table-column>\n`;
+      } else if (col.componentType === 'input-relate') {
+        const dialogType = col.relateType || 'select';
+        sb += `          <el-table-column label="${col.columnComment}" align="center" min-width="150">\n`;
+        sb += `            <template #default="scope">\n`;
+        sb += `              <RelatedField v-model="scope.row.${col.columnName}" table-name="${table.tableName}" column-name="${col.columnName}" dialog-type="${dialogType}" show-type="title" :disabled="true" />\n`;
         sb += `            </template>\n`;
         sb += `          </el-table-column>\n`;
       } else {

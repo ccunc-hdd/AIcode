@@ -22,7 +22,7 @@ import com.huidiandian.common.core.page.TableDataInfo;
 /**
  * 低代码动态数据表通用 API 控制器
  */
-@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/lowCode/data")
 public class SysLcDataController extends BaseController {
@@ -53,6 +53,10 @@ public class SysLcDataController extends BaseController {
             @RequestParam(value = "pageNum", defaultValue = "1") Integer pageNum,
             @RequestParam(value = "pageSize", defaultValue = "10") Integer pageSize,
             @RequestParam Map<String, Object> queryParams) {
+
+        if (tableName.contains(",")) {
+            return sysLcDataService.selectMultiList(tableName, queryParams);
+        }
 
         checkModel(tableName);
         return sysLcDataService.selectList(tableName, queryParams);

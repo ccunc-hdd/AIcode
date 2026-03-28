@@ -787,4 +787,87 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             }
         }
     }
+
+    @Override
+    public TableDataInfo selectMultiList(String tableNames, Map<String, Object> queryParams) {
+        int pageNum = Convert.toInt(queryParams.get("pageNum"), 1);
+        int pageSize = Convert.toInt(queryParams.get("pageSize"), 10);
+
+        List<Map<String, Object>> allResults = new java.util.ArrayList<>();
+
+        Map<String, List<String>> tableIdMap = new HashMap<>();
+        boolean hasIds = queryParams.containsKey("ids") && StringUtils.isNotEmpty(queryParams.get("ids").toString());
+        if (hasIds) {
+            String[] idArr = queryParams.get("ids").toString().split(",");
+            for (String str : idArr) {
+                if (str.contains(":")) {
+                    String[] parts = str.split(":", 2);
+                    tableIdMap.computeIfAbsent(parts[0], k -> new java.util.ArrayList<>()).add(parts[1]);
+                } else {
+                    String firstTable = tableNames.split(",")[0];
+                    tableIdMap.computeIfAbsent(firstTable, k -> new java.util.ArrayList<>()).add(str);
+                }
+            }
+        }
+
+        String[] tNames = hasIds ? tableIdMap.keySet().toArray(new String[0]) : tableNames.split(",");
+
+        for (String tbl : tNames) {
+            Map<String, Object> copyParams = new HashMap<>(queryParams);
+            copyParams.put("pageNum", 1);
+            copyParams.put("pageSize", 1000000);
+
+            if (hasIds) {
+                List<String> idsForTable = tableIdMap.get(tbl);
+                if (idsForTable == null || idsForTable.isEmpty()) {
+                    continue;
+                }
+                copyParams.put("ids", String.join(",", idsForTable));
+            }
+
+            try {
+                TableDataInfo tableData = selectList(tbl, copyParams);
+                List<?> rows = tableData.getRows();
+                if (rows != null) {
+                    for (Object rowObj : rows) {
+                        if (rowObj instanceof Map) {
+                            @SuppressWarnings("unchecked")
+                            Map<String, Object> rowMap = (Map<String, Object>) rowObj;
+                            if (rowMap.get("id") != null) {
+                                rowMap.put("id", tbl + ":" + rowMap.get("id"));
+                            }
+                            rowMap.put("_lc_table_name", tbl);
+                            allResults.add(rowMap);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("Query multi-module table {} failed or no permission: {}", tbl, e.getMessage());
+            }
+        }
+
+        allResults.sort((a, b) -> {
+            Date d1 = a.get("create_time") instanceof Date ? (Date) a.get("create_time") : null;
+            Date d2 = b.get("create_time") instanceof Date ? (Date) b.get("create_time") : null;
+            if (d1 != null && d2 != null) {
+                return d2.compareTo(d1);
+            }
+            return 0;
+        });
+
+        int total = allResults.size();
+        int fromIndex = (pageNum - 1) * pageSize;
+        int toIndex = Math.min(fromIndex + pageSize, total);
+
+        List<Map<String, Object>> pagedList = new java.util.ArrayList<>();
+        if (fromIndex < total) {
+            pagedList = allResults.subList(fromIndex, toIndex);
+        }
+
+        TableDataInfo rspData = new TableDataInfo();
+        rspData.setMsg("查询成功");
+        rspData.setRows(pagedList);
+        rspData.setTotal(total);
+        return rspData;
+    }
 }

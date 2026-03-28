@@ -2704,8 +2704,12 @@ const route = useRoute();
 const router = useRouter();
 const emit = __emit;
 
-const currentMode = computed(() => props.mode || (route?.query?.mode) || 'add');
-const currentId = computed(() => props.id || (route?.query?.id));
+const currentMode = computed(() => props.mode || (route && route.path && route.path.startsWith('/dynamic/') ? route.query?.mode : undefined) || 'add');
+const currentId = computed(() => {
+  // 如果通过 Props 传入了模式，说明它是作为子表单操作，ID 必须来自 Props 或后续提交产生，绝不能读取全局路由
+  if (props.mode) return props.id;
+  return props.id || (route && route.path && route.path.startsWith('/dynamic/') ? route.query?.id : undefined);
+});
 
 const formRef = ref();
 const submitLoading = ref(false);
@@ -2722,8 +2726,10 @@ const test_tree_selectOptions = ref([]);
 const test_transferOptions = ref([]);
 
 const form = reactive({
+  dmkxz: undefined,
   title: undefined,
   summary: undefined,
+  zbd: undefined,
   category_id: undefined,
   attachment: undefined,
   test_input: undefined,
@@ -2760,19 +2766,19 @@ const rules = reactive({
 const isReadOnly = computed(() => ['view', 'audit'].includes(currentMode.value));
 const isHideButtons = computed(() => ['view', 'audit'].includes(currentMode.value));
 const modeText = computed(() => {
-  const map = { add: '新增', edit: '修改', view: '查看', audit: '审核' };
+  const map = { add: '新增', edit: '修改', view: '查看', audit: '审核', relate: '快速新增' };
   return map[currentMode.value] || '未知';
 });
 
 onMounted(() => {
   loadOptions();
-  if (currentId.value && currentMode.value !== 'add') {
+  if (currentId.value && !['add', 'relate'].includes(currentMode.value)) {
     loadDetail();
   }
 });
 
 watch(() => [currentId.value, currentMode.value], ([newId, newMode]) => {
-  if (newId && newMode !== 'add') {
+  if (newId && !['add', 'relate'].includes(newMode)) {
     loadDetail();
   }
 }, { immediate: false });
@@ -2894,9 +2900,12 @@ const onSubmit = async () => {
           ElMessage.success(`${isEdit ? '修改' : '提交'}成功`);
           const entryId = isEdit ? currentId.value : (res.data?.id || res.data || res.id);
           emit('success', entryId);
+          // 如果是作为组件子项（有 props.mode）或者是关联新增，则在此终止，防止对主路由产生副作用
+          if (props.mode || currentMode.value === 'relate') return;
+          
           emit('switch-mode', 'view', entryId);
           
-          if (router && route?.path && route.path.startsWith('/dynamic/')) {
+          if (router && route && route.path && route.path.startsWith('/dynamic/')) {
             router.push({ path: route.path, query: { ...route.query, mode: 'view', id: entryId } });
           }
         } else {
@@ -2917,33 +2926,39 @@ const onReset = () => {
 
 const handleEdit = () => {
   emit('switch-mode', 'edit');
-  if (router && route?.path && route.path.startsWith('/dynamic/')) {
+  // 只有非组件形式（无 props.mode）且路由匹配时，才允许修改全局 url
+  if (!props.mode && router && route && route.path && route.path.startsWith('/dynamic/')) {
     router.push({ path: route.path, query: { ...route.query, mode: 'edit', id: currentId.value } });
   }
 };
 
 const getLabel = (options, value) => {
   if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
+  let valArr = value;
+  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+    try { valArr = JSON.parse(value); } catch (e) { valArr = value; }
+  }
   const getValueLabel = (val) => {
     const stack = [...options];
     while (stack.length > 0) {
       const node = stack.pop();
-      if (String(node.id) === String(val)) return node.name;
+      if (String(node.id || node.value) === String(val)) return node.name || node.label;
       if (node.children && node.children.length > 0) stack.push(...node.children);
     }
     return val;
   };
-  if (Array.isArray(value)) {
-    return value.map(v => getValueLabel(v)).join(', ');
+  if (Array.isArray(valArr)) {
+    return valArr.map(v => getValueLabel(v)).join(', ');
   }
-  return getValueLabel(value);
+  return getValueLabel(valArr);
 };
 
 return (_ctx, _cache) => {
   const _component_el_button = resolveComponent("el-button");
-  const _component_el_input = resolveComponent("el-input");
+  const _component_RelatedField = resolveComponent("RelatedField");
   const _component_el_form_item = resolveComponent("el-form-item");
   const _component_el_col = resolveComponent("el-col");
+  const _component_el_input = resolveComponent("el-input");
   const _component_el_cascader = resolveComponent("el-cascader");
   const _component_file_upload = resolveComponent("file-upload");
   const _component_el_input_number = resolveComponent("el-input-number");
@@ -2967,7 +2982,6 @@ return (_ctx, _cache) => {
   const _component_image_upload = resolveComponent("image-upload");
   const _component_city_select = resolveComponent("city-select");
   const _component_map_select = resolveComponent("map-select");
-  const _component_RelatedField = resolveComponent("RelatedField");
   const _component_el_row = resolveComponent("el-row");
   const _component_el_form = resolveComponent("el-form");
   const _component_el_card = resolveComponent("el-card");
@@ -2983,7 +2997,7 @@ return (_ctx, _cache) => {
                   type: "primary",
                   onClick: handleEdit
                 }, {
-                  default: withCtx(() => [...(_cache[29] || (_cache[29] = [
+                  default: withCtx(() => [...(_cache[31] || (_cache[31] = [
                     createTextVNode("编辑", -1 /* CACHED */)
                   ]))]),
                   _: 1 /* STABLE */
@@ -3007,6 +3021,29 @@ return (_ctx, _cache) => {
                 createVNode(_component_el_col, { span: 12 }, {
                   default: withCtx(() => [
                     createVNode(_component_el_form_item, {
+                      label: "多模块选择",
+                      prop: "dmkxz"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_RelatedField, {
+                          modelValue: form.dmkxz,
+                          "onUpdate:modelValue": _cache[0] || (_cache[0] = $event => ((form.dmkxz) = $event)),
+                          "table-name": "lc_cs",
+                          "column-name": "dmkxz",
+                          "dialog-type": "multi_module",
+                          "show-type": "table",
+                          placeholder: "请选择多模块选择",
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "disabled"])
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
                       label: "标题",
                       prop: "title"
                     }, {
@@ -3016,7 +3053,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_input, {
                               key: 1,
                               modelValue: form.title,
-                              "onUpdate:modelValue": _cache[0] || (_cache[0] = $event => ((form.title) = $event)),
+                              "onUpdate:modelValue": _cache[1] || (_cache[1] = $event => ((form.title) = $event)),
                               placeholder: "请输入标题"
                             }, null, 8 /* PROPS */, ["modelValue"]))
                       ]),
@@ -3038,10 +3075,33 @@ return (_ctx, _cache) => {
                               key: 1,
                               type: "textarea",
                               modelValue: form.summary,
-                              "onUpdate:modelValue": _cache[1] || (_cache[1] = $event => ((form.summary) = $event)),
+                              "onUpdate:modelValue": _cache[2] || (_cache[2] = $event => ((form.summary) = $event)),
                               rows: 3,
                               placeholder: "请输入摘要"
                             }, null, 8 /* PROPS */, ["modelValue"]))
+                      ]),
+                      _: 1 /* STABLE */
+                    })
+                  ]),
+                  _: 1 /* STABLE */
+                }),
+                createVNode(_component_el_col, { span: 12 }, {
+                  default: withCtx(() => [
+                    createVNode(_component_el_form_item, {
+                      label: "子表单",
+                      prop: "zbd"
+                    }, {
+                      default: withCtx(() => [
+                        createVNode(_component_RelatedField, {
+                          modelValue: form.zbd,
+                          "onUpdate:modelValue": _cache[3] || (_cache[3] = $event => ((form.zbd) = $event)),
+                          "table-name": "lc_cs",
+                          "column-name": "zbd",
+                          "dialog-type": "insert",
+                          "show-type": "table",
+                          placeholder: "请选择子表单",
+                          disabled: isReadOnly.value
+                        }, null, 8 /* PROPS */, ["modelValue", "disabled"])
                       ]),
                       _: 1 /* STABLE */
                     })
@@ -3060,9 +3120,9 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_cascader, {
                               key: 1,
                               modelValue: form.category_id,
-                              "onUpdate:modelValue": _cache[2] || (_cache[2] = $event => ((form.category_id) = $event)),
+                              "onUpdate:modelValue": _cache[4] || (_cache[4] = $event => ((form.category_id) = $event)),
                               options: category_idOptions.value,
-                              props: { label: 'name', value: 'id', children: 'children' },
+                              props: { label: 'name', value: 'id', children: 'children', emitPath: false },
                               placeholder: "请选择类别",
                               style: {"width":"100%"}
                             }, null, 8 /* PROPS */, ["modelValue", "options"]))
@@ -3081,7 +3141,7 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_file_upload, {
                           modelValue: form.attachment,
-                          "onUpdate:modelValue": _cache[3] || (_cache[3] = $event => ((form.attachment) = $event)),
+                          "onUpdate:modelValue": _cache[5] || (_cache[5] = $event => ((form.attachment) = $event)),
                           action: `/lowCode/file/upload/${tableName.value}`,
                           disabled: isReadOnly.value
                         }, null, 8 /* PROPS */, ["modelValue", "action", "disabled"])
@@ -3103,7 +3163,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_input, {
                               key: 1,
                               modelValue: form.test_input,
-                              "onUpdate:modelValue": _cache[4] || (_cache[4] = $event => ((form.test_input) = $event)),
+                              "onUpdate:modelValue": _cache[6] || (_cache[6] = $event => ((form.test_input) = $event)),
                               placeholder: "请输入单行文本"
                             }, null, 8 /* PROPS */, ["modelValue"]))
                       ]),
@@ -3125,7 +3185,7 @@ return (_ctx, _cache) => {
                               key: 1,
                               type: "textarea",
                               modelValue: form.test_textarea,
-                              "onUpdate:modelValue": _cache[5] || (_cache[5] = $event => ((form.test_textarea) = $event)),
+                              "onUpdate:modelValue": _cache[7] || (_cache[7] = $event => ((form.test_textarea) = $event)),
                               rows: 3,
                               placeholder: "请输入多行文本"
                             }, null, 8 /* PROPS */, ["modelValue"]))
@@ -3147,7 +3207,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_input_number, {
                               key: 1,
                               modelValue: form.test_number,
-                              "onUpdate:modelValue": _cache[6] || (_cache[6] = $event => ((form.test_number) = $event)),
+                              "onUpdate:modelValue": _cache[8] || (_cache[8] = $event => ((form.test_number) = $event)),
                               placeholder: "请输入数字框"
                             }, null, 8 /* PROPS */, ["modelValue"]))
                       ]),
@@ -3168,7 +3228,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_input, {
                               key: 1,
                               modelValue: form.test_password,
-                              "onUpdate:modelValue": _cache[7] || (_cache[7] = $event => ((form.test_password) = $event)),
+                              "onUpdate:modelValue": _cache[9] || (_cache[9] = $event => ((form.test_password) = $event)),
                               placeholder: "请输入密码框"
                             }, null, 8 /* PROPS */, ["modelValue"]))
                       ]),
@@ -3189,7 +3249,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_select, {
                               key: 1,
                               modelValue: form.test_select,
-                              "onUpdate:modelValue": _cache[8] || (_cache[8] = $event => ((form.test_select) = $event)),
+                              "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((form.test_select) = $event)),
                               placeholder: "请选择下拉选择",
                               style: {"width":"100%"}
                             }, {
@@ -3222,7 +3282,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_radio_group, {
                               key: 1,
                               modelValue: form.test_radio,
-                              "onUpdate:modelValue": _cache[9] || (_cache[9] = $event => ((form.test_radio) = $event))
+                              "onUpdate:modelValue": _cache[11] || (_cache[11] = $event => ((form.test_radio) = $event))
                             }, {
                               default: withCtx(() => [
                                 (openBlock(true), createElementBlock(Fragment, null, renderList(test_radioOptions.value, (item) => {
@@ -3254,7 +3314,7 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_el_checkbox, {
                           modelValue: form.test_checkbox_single,
-                          "onUpdate:modelValue": _cache[10] || (_cache[10] = $event => ((form.test_checkbox_single) = $event)),
+                          "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((form.test_checkbox_single) = $event)),
                           label: "单个勾选",
                           disabled: isReadOnly.value
                         }, null, 8 /* PROPS */, ["modelValue", "disabled"])
@@ -3276,7 +3336,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_checkbox_group, {
                               key: 1,
                               modelValue: form.test_checkbox_group,
-                              "onUpdate:modelValue": _cache[11] || (_cache[11] = $event => ((form.test_checkbox_group) = $event))
+                              "onUpdate:modelValue": _cache[13] || (_cache[13] = $event => ((form.test_checkbox_group) = $event))
                             }, {
                               default: withCtx(() => [
                                 (openBlock(true), createElementBlock(Fragment, null, renderList(test_checkbox_groupOptions.value, (item) => {
@@ -3308,7 +3368,7 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_el_switch, {
                           modelValue: form.test_switch,
-                          "onUpdate:modelValue": _cache[12] || (_cache[12] = $event => ((form.test_switch) = $event)),
+                          "onUpdate:modelValue": _cache[14] || (_cache[14] = $event => ((form.test_switch) = $event)),
                           disabled: isReadOnly.value
                         }, null, 8 /* PROPS */, ["modelValue", "disabled"])
                       ]),
@@ -3329,9 +3389,9 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_cascader, {
                               key: 1,
                               modelValue: form.test_cascader,
-                              "onUpdate:modelValue": _cache[13] || (_cache[13] = $event => ((form.test_cascader) = $event)),
+                              "onUpdate:modelValue": _cache[15] || (_cache[15] = $event => ((form.test_cascader) = $event)),
                               options: test_cascaderOptions.value,
-                              props: { label: 'name', value: 'id', children: 'children' },
+                              props: { label: 'name', value: 'id', children: 'children', emitPath: false },
                               placeholder: "请选择级联选择",
                               style: {"width":"100%"}
                             }, null, 8 /* PROPS */, ["modelValue", "options"]))
@@ -3353,7 +3413,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_tree_select, {
                               key: 1,
                               modelValue: form.test_tree_select,
-                              "onUpdate:modelValue": _cache[14] || (_cache[14] = $event => ((form.test_tree_select) = $event)),
+                              "onUpdate:modelValue": _cache[16] || (_cache[16] = $event => ((form.test_tree_select) = $event)),
                               data: test_tree_selectOptions.value,
                               props: { label: 'name', value: 'id', children: 'children' },
                               placeholder: "请选择树选择",
@@ -3377,7 +3437,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_transfer, {
                               key: 1,
                               modelValue: form.test_transfer,
-                              "onUpdate:modelValue": _cache[15] || (_cache[15] = $event => ((form.test_transfer) = $event)),
+                              "onUpdate:modelValue": _cache[17] || (_cache[17] = $event => ((form.test_transfer) = $event)),
                               data: test_transferOptions.value,
                               props: { label: 'name', key: 'id' }
                             }, null, 8 /* PROPS */, ["modelValue", "data"]))
@@ -3399,7 +3459,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_date_picker, {
                               key: 1,
                               modelValue: form.test_date,
-                              "onUpdate:modelValue": _cache[16] || (_cache[16] = $event => ((form.test_date) = $event)),
+                              "onUpdate:modelValue": _cache[18] || (_cache[18] = $event => ((form.test_date) = $event)),
                               type: "date",
                               placeholder: "选择日期",
                               style: {"width":"100%"}
@@ -3422,7 +3482,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_time_picker, {
                               key: 1,
                               modelValue: form.test_time_picker,
-                              "onUpdate:modelValue": _cache[17] || (_cache[17] = $event => ((form.test_time_picker) = $event)),
+                              "onUpdate:modelValue": _cache[19] || (_cache[19] = $event => ((form.test_time_picker) = $event)),
                               placeholder: "选择时间",
                               style: {"width":"100%"}
                             }, null, 8 /* PROPS */, ["modelValue"]))
@@ -3444,7 +3504,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_el_time_select, {
                               key: 1,
                               modelValue: form.test_time_select,
-                              "onUpdate:modelValue": _cache[18] || (_cache[18] = $event => ((form.test_time_select) = $event)),
+                              "onUpdate:modelValue": _cache[20] || (_cache[20] = $event => ((form.test_time_select) = $event)),
                               placeholder: "选择时间",
                               style: {"width":"100%"}
                             }, null, 8 /* PROPS */, ["modelValue"]))
@@ -3463,7 +3523,7 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_el_rate, {
                           modelValue: form.test_rate,
-                          "onUpdate:modelValue": _cache[19] || (_cache[19] = $event => ((form.test_rate) = $event)),
+                          "onUpdate:modelValue": _cache[21] || (_cache[21] = $event => ((form.test_rate) = $event)),
                           disabled: isReadOnly.value
                         }, null, 8 /* PROPS */, ["modelValue", "disabled"])
                       ]),
@@ -3481,7 +3541,7 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_el_slider, {
                           modelValue: form.test_slider,
-                          "onUpdate:modelValue": _cache[20] || (_cache[20] = $event => ((form.test_slider) = $event)),
+                          "onUpdate:modelValue": _cache[22] || (_cache[22] = $event => ((form.test_slider) = $event)),
                           disabled: isReadOnly.value
                         }, null, 8 /* PROPS */, ["modelValue", "disabled"])
                       ]),
@@ -3499,7 +3559,7 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_el_color_picker, {
                           modelValue: form.test_color,
-                          "onUpdate:modelValue": _cache[21] || (_cache[21] = $event => ((form.test_color) = $event)),
+                          "onUpdate:modelValue": _cache[23] || (_cache[23] = $event => ((form.test_color) = $event)),
                           disabled: isReadOnly.value
                         }, null, 8 /* PROPS */, ["modelValue", "disabled"])
                       ]),
@@ -3524,7 +3584,7 @@ return (_ctx, _cache) => {
                           : (openBlock(), createBlock(_component_Editor, {
                               key: 1,
                               modelValue: form.test_editor,
-                              "onUpdate:modelValue": _cache[22] || (_cache[22] = $event => ((form.test_editor) = $event)),
+                              "onUpdate:modelValue": _cache[24] || (_cache[24] = $event => ((form.test_editor) = $event)),
                               "min-height": 500
                             }, null, 8 /* PROPS */, ["modelValue"]))
                       ]),
@@ -3542,7 +3602,7 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_MonacoEditor, {
                           modelValue: form.test_code,
-                          "onUpdate:modelValue": _cache[23] || (_cache[23] = $event => ((form.test_code) = $event)),
+                          "onUpdate:modelValue": _cache[25] || (_cache[25] = $event => ((form.test_code) = $event)),
                           language: "javascript",
                           height: "500px",
                           "read-only": isReadOnly.value
@@ -3562,7 +3622,7 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_image_upload, {
                           modelValue: form.test_image,
-                          "onUpdate:modelValue": _cache[24] || (_cache[24] = $event => ((form.test_image) = $event)),
+                          "onUpdate:modelValue": _cache[26] || (_cache[26] = $event => ((form.test_image) = $event)),
                           action: `/lowCode/file/upload/${tableName.value}`,
                           disabled: isReadOnly.value
                         }, null, 8 /* PROPS */, ["modelValue", "action", "disabled"])
@@ -3581,7 +3641,7 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_file_upload, {
                           modelValue: form.test_file,
-                          "onUpdate:modelValue": _cache[25] || (_cache[25] = $event => ((form.test_file) = $event)),
+                          "onUpdate:modelValue": _cache[27] || (_cache[27] = $event => ((form.test_file) = $event)),
                           action: `/lowCode/file/upload/${tableName.value}`,
                           disabled: isReadOnly.value
                         }, null, 8 /* PROPS */, ["modelValue", "action", "disabled"])
@@ -3600,7 +3660,7 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_city_select, {
                           modelValue: form.test_city,
-                          "onUpdate:modelValue": _cache[26] || (_cache[26] = $event => ((form.test_city) = $event)),
+                          "onUpdate:modelValue": _cache[28] || (_cache[28] = $event => ((form.test_city) = $event)),
                           placeholder: "请选择城市选择",
                           disabled: isReadOnly.value
                         }, null, 8 /* PROPS */, ["modelValue", "disabled"])
@@ -3619,7 +3679,7 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_map_select, {
                           modelValue: form.test_map,
-                          "onUpdate:modelValue": _cache[27] || (_cache[27] = $event => ((form.test_map) = $event)),
+                          "onUpdate:modelValue": _cache[29] || (_cache[29] = $event => ((form.test_map) = $event)),
                           placeholder: "请选择坐标拾取",
                           disabled: isReadOnly.value
                         }, null, 8 /* PROPS */, ["modelValue", "disabled"])
@@ -3638,9 +3698,11 @@ return (_ctx, _cache) => {
                       default: withCtx(() => [
                         createVNode(_component_RelatedField, {
                           modelValue: form.test_relate,
-                          "onUpdate:modelValue": _cache[28] || (_cache[28] = $event => ((form.test_relate) = $event)),
+                          "onUpdate:modelValue": _cache[30] || (_cache[30] = $event => ((form.test_relate) = $event)),
                           "table-name": "lc_cs",
                           "column-name": "test_relate",
+                          "dialog-type": "select",
+                          "show-type": "title",
                           placeholder: "请选择相关字段(选人)",
                           disabled: isReadOnly.value
                         }, null, 8 /* PROPS */, ["modelValue", "disabled"])
@@ -3661,13 +3723,13 @@ return (_ctx, _cache) => {
                       onClick: onSubmit,
                       loading: submitLoading.value
                     }, {
-                      default: withCtx(() => [...(_cache[30] || (_cache[30] = [
+                      default: withCtx(() => [...(_cache[32] || (_cache[32] = [
                         createTextVNode("提交", -1 /* CACHED */)
                       ]))]),
                       _: 1 /* STABLE */
                     }, 8 /* PROPS */, ["loading"]),
                     createVNode(_component_el_button, { onClick: onReset }, {
-                      default: withCtx(() => [...(_cache[31] || (_cache[31] = [
+                      default: withCtx(() => [...(_cache[33] || (_cache[33] = [
                         createTextVNode("重置", -1 /* CACHED */)
                       ]))]),
                       _: 1 /* STABLE */
@@ -3687,6 +3749,6 @@ return (_ctx, _cache) => {
 }
 
 };
-const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-4c6675f6"]]);
+const Page = /*#__PURE__*/_export_sfc(_sfc_main, [['__scopeId',"data-v-aa3435e2"]]);
 
 export { Page, Page as default };

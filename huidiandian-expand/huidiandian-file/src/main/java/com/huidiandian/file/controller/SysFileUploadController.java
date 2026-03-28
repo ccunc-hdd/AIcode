@@ -25,7 +25,7 @@ import com.huidiandian.common.enums.LimitType;
 /**
  * 通用文件上传控制器 (迁移自 LowCode)
  */
-@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/file")
 public class SysFileUploadController extends BaseController {
@@ -60,6 +60,10 @@ public class SysFileUploadController extends BaseController {
             @RequestParam(value = "moduleName", defaultValue = "default") String moduleName,
             MultipartFile file) {
         try {
+            // 防御路径穿越漏洞，严格限制模块名仅包含字母数字和下划线
+            if (!moduleName.matches("^[a-zA-Z0-9_\\-]+$")) {
+                return AjaxResult.error("模块名称包含非法字符，禁止上传");
+            }
             String baseDir = Config.getUploadPath() + "/" + moduleName;
             String fileName = FileUploadUtils.upload(baseDir, file);
 

@@ -27,6 +27,8 @@ import com.huidiandian.lowcode.domain.vo.SysLcRelatedFieldConfigVo;
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.HashMap;
 
 @Service
 public class SysLcModelServiceImpl implements ISysLcModelService {
@@ -525,7 +527,6 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
         SysLcModelColumn column = list.get(0);
         SysLcRelatedFieldConfigVo configVo = new SysLcRelatedFieldConfigVo();
-        // 设置基础元数据
         configVo.setColumnComment(column.getColumnComment());
         configVo.setDialogType(column.getRelateType());
         configVo.setRelate(column.getRelate());
@@ -536,62 +537,117 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             return configVo;
         }
 
-        // 查询关联子表的模型配置
-        SysLcModelTable relateTableSearch = new SysLcModelTable();
-        relateTableSearch.setTableName(relateTableName);
-        List<SysLcModelTable> relateTables = selectModelTableListWithParam(relateTableSearch);
-        if (relateTables == null || relateTables.isEmpty()) {
-            return configVo;
-        }
-
-        SysLcModelTable relateTable = relateTables.get(0);
-        configVo.setRelateTableId(relateTable.getId());
-
-        // 查询并解析子表字段定义 (只获取业务字段)
-        SysLcModelColumn relateColumnQuery = new SysLcModelColumn();
-        relateColumnQuery.setTableId(relateTable.getId());
-        relateColumnQuery.setColumnCategory("business");
-        List<SysLcModelColumn> relateColumns = selectModelColumnListWithParam(relateColumnQuery);
-        if (relateColumns == null || relateColumns.isEmpty()) {
-            return configVo;
-        }
-
         List<SysLcColumnVo> searchColumns = new ArrayList<>();
         List<SysLcColumnVo> listColumns = new ArrayList<>();
-
         String showColumnName = null;
-        for (SysLcModelColumn c : relateColumns) {
-            // 获取查看页显示的第一个字段作为名称
+        Map<String, SysLcModelColumn> fieldMetaMap = new java.util.LinkedHashMap<>();
+
+        if ("multi_module".equals(column.getRelateType()) && relateTableName.contains(",")) {
+            String[] tablesArray = relateTableName.split(",");
+            int actualTableCount = 0;
+            Map<String, Integer> fieldCountMap = new HashMap<>();
+            Map<String, SysLcModelColumn> aggregatedMetaMap = new java.util.LinkedHashMap<>();
+            
+            for (String tbl : tablesArray) {
+                tbl = tbl.trim();
+                if (tbl.isEmpty()) continue;
+                
+                SysLcModelTable relateTableSearch = new SysLcModelTable();
+                relateTableSearch.setTableName(tbl);
+                List<SysLcModelTable> relateTables = selectModelTableListWithParam(relateTableSearch);
+                if (relateTables == null || relateTables.isEmpty()) continue;
+                
+                actualTableCount++;
+                SysLcModelColumn relateColumnQuery = new SysLcModelColumn();
+                relateColumnQuery.setTableId(relateTables.get(0).getId());
+                relateColumnQuery.setColumnCategory("business");
+                List<SysLcModelColumn> relateColumns = selectModelColumnListWithParam(relateColumnQuery);
+                if (relateColumns != null) {
+                    for (SysLcModelColumn c : relateColumns) {
+                        String name = c.getColumnName();
+                        fieldCountMap.put(name, fieldCountMap.getOrDefault(name, 0) + 1);
+                        
+                        if (!aggregatedMetaMap.containsKey(name)) {
+                            // 创建副本以便聚合属性
+                            SysLcModelColumn copy = new SysLcModelColumn();
+                            copy.setColumnName(c.getColumnName());
+                            copy.setColumnComment(c.getColumnComment());
+                            copy.setIsQuery(c.getIsQuery());
+                            copy.setIsList(c.getIsList());
+                            copy.setIsDetail(c.getIsDetail());
+                            copy.setComponentType(c.getComponentType());
+                            copy.setColumnType(c.getColumnType());
+                            copy.setIsRequired(c.getIsRequired());
+                            copy.setOptions(c.getOptions());
+                            copy.setRelate(c.getRelate());
+                            copy.setSelectLimit(c.getSelectLimit());
+                            aggregatedMetaMap.put(name, copy);
+                        } else {
+                            SysLcModelColumn aggregate = aggregatedMetaMap.get(name);
+                            if (Integer.valueOf(1).equals(c.getIsQuery())) aggregate.setIsQuery(1);
+                            if (Integer.valueOf(1).equals(c.getIsList())) aggregate.setIsList(1);
+                            if (Integer.valueOf(1).equals(c.getIsDetail())) aggregate.setIsDetail(1);
+                        }
+                    }
+                }
+            }
+            // keep columns present in all found tables, preserving original order
+            for (Map.Entry<String, SysLcModelColumn> entry : aggregatedMetaMap.entrySet()) {
+                String name = entry.getKey();
+                if (fieldCountMap.get(name) == actualTableCount && actualTableCount > 0) {
+                    fieldMetaMap.put(name, entry.getValue());
+                }
+            }
+        } else {
+            SysLcModelTable relateTableSearch = new SysLcModelTable();
+            relateTableSearch.setTableName(relateTableName);
+            List<SysLcModelTable> relateTables = selectModelTableListWithParam(relateTableSearch);
+            if (relateTables != null && !relateTables.isEmpty()) {
+                SysLcModelTable relateTable = relateTables.get(0);
+                configVo.setRelateTableId(relateTable.getId());
+
+                SysLcModelColumn relateColumnQuery = new SysLcModelColumn();
+                relateColumnQuery.setTableId(relateTable.getId());
+                relateColumnQuery.setColumnCategory("business");
+                List<SysLcModelColumn> relateColumns = selectModelColumnListWithParam(relateColumnQuery);
+                if (relateColumns != null) {
+                    for (SysLcModelColumn c : relateColumns) {
+                        fieldMetaMap.put(c.getColumnName(), c);
+                    }
+                }
+            }
+        }
+
+        // Unify the population of searchColumns, listColumns, and showColumnName
+        for (SysLcModelColumn c : fieldMetaMap.values()) {
             if (showColumnName == null && Integer.valueOf(1).equals(c.getIsDetail())) {
                 showColumnName = c.getColumnName();
             }
-            // 是否为查询项
             if (Integer.valueOf(1).equals(c.getIsQuery())) {
                 searchColumns.add(simplifyRelateColumn(c));
             }
-            // 列表展示项
             if (Integer.valueOf(1).equals(c.getIsList())) {
                 listColumns.add(simplifyRelateColumn(c));
             }
         }
-        
-        // 托底方案：如果没配详情字段，取第一个业务字段
-        if (showColumnName == null && !relateColumns.isEmpty()) {
-            showColumnName = relateColumns.get(0).getColumnName();
+
+        if (showColumnName == null && !fieldMetaMap.isEmpty()) {
+            showColumnName = fieldMetaMap.values().iterator().next().getColumnName();
+        }
+
+        // 兜底策略：如果没有任何字段标记为搜索或列表显示，默认取前几个基础字段
+        if (searchColumns.isEmpty() && !fieldMetaMap.isEmpty()) {
+            searchColumns.add(simplifyRelateColumn(fieldMetaMap.values().iterator().next()));
+        }
+        if (listColumns.isEmpty() && !fieldMetaMap.isEmpty()) {
+            int count = 0;
+            for (SysLcModelColumn c : fieldMetaMap.values()) {
+                listColumns.add(simplifyRelateColumn(c));
+                if (++count >= 3) break;
+            }
         }
 
         configVo.setShowColumnName(showColumnName);
-
-        // 托底策略 (如果没有显式配置则自动抽取前几位防止报错)
-        if (searchColumns.isEmpty() && !relateColumns.isEmpty()) {
-            searchColumns.add(simplifyRelateColumn(relateColumns.get(0)));
-        }
-        
-        if (listColumns.isEmpty()) {
-            for (int i = 0; i < Math.min(3, relateColumns.size()); i++) {
-                listColumns.add(simplifyRelateColumn(relateColumns.get(i)));
-            }
-        }
         configVo.setSearchColumns(searchColumns);
         configVo.setListColumns(listColumns);
 

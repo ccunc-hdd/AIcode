@@ -35,14 +35,15 @@ import java.util.Objects;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 
-/**load
+/**
+ * load
  * 流程实例Controller
  *
  * @author hh
  * @date 2023-04-18
  */
 @Validated
-@RateLimiter(time = 60, count = 60, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/flow/execute")
 public class ExecuteController extends BaseController {
@@ -136,6 +137,7 @@ public class ExecuteController extends BaseController {
         List<FlowHisTask> list = executeService.copyPage(flowTask);
         return getDataTable(list);
     }
+
     /**
      * 分页已办任务列表
      */
@@ -146,8 +148,6 @@ public class ExecuteController extends BaseController {
         SysUser sysUser = SecurityUtils.getLoginUser().getUser();
         flowHisTask.setApprover(sysUser.getId().toString());
         List<FlowHisTask> list = executeService.donePage(flowHisTask);
-        Map<Long, String> userMap = StreamUtils.toMap(userMapper.selectUserList(new SysUser())
-                , SysUser::getId, SysUser::getNickName);
         if (CollectionUtils.isNotEmpty(list)) {
             for (FlowHisTask hisTask : list) {
                 if (StringUtils.isNotEmpty(hisTask.getApprover())) {
@@ -159,7 +159,7 @@ public class ExecuteController extends BaseController {
                     if (ArrayUtils.isNotEmpty(split)) {
                         List<String> names = new ArrayList<>();
                         for (String s : split) {
-                            names.add(userMap.get(Long.valueOf(s)));
+                            names.add(executeService.getName(s).replace("用户:", ""));
                         }
                         hisTask.setCollaborator(StringUtils.join(names, ","));
                     }
@@ -169,16 +169,14 @@ public class ExecuteController extends BaseController {
         return getDataTable(list);
     }
 
-
     /**
      * 查询已办任务历史记录
      */
     @PreAuthorize("@ss.hasPermi('flow:execute:doneList')")
     @GetMapping("/doneList/{instanceId}")
     public R<List<FlowHisTask>> doneList(@PathVariable("instanceId") Long instanceId) {
-        List<HisTask> flowHisTasks = hisTaskService.orderById().desc().list(new FlowHisTask().setInstanceId(instanceId));
-        Map<Long, String> userMap = StreamUtils.toMap(userMapper.selectUserList(new SysUser())
-                , SysUser::getId, SysUser::getNickName);
+        List<HisTask> flowHisTasks = hisTaskService.orderById().desc()
+                .list(new FlowHisTask().setInstanceId(instanceId));
         List<FlowHisTask> flowHisTaskList = new ArrayList<>();
         if (CollectionUtils.isNotEmpty(flowHisTasks)) {
             for (HisTask hisTask : flowHisTasks) {
@@ -191,7 +189,7 @@ public class ExecuteController extends BaseController {
                     if (ArrayUtils.isNotEmpty(split)) {
                         List<String> names = new ArrayList<>();
                         for (String s : split) {
-                            names.add(userMap.get(Long.valueOf(s)));
+                            names.add(executeService.getName(s).replace("用户:", ""));
                         }
                         hisTask.setCollaborator(StringUtils.join(names, ","));
                     }

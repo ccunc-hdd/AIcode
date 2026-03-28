@@ -19,6 +19,15 @@ public interface ISysLcDataService {
     TableDataInfo selectList(String tableName, Map<String, Object> queryParams);
 
     /**
+     * 多表联合查询数据列表 (带分页)
+     *
+     * @param tableNames   多个表名逗号分隔
+     * @param queryParams 过滤参数
+     * @return 分页结果对象
+     */
+    TableDataInfo selectMultiList(String tableNames, Map<String, Object> queryParams);
+
+    /**
      * 查询满足条件的记录总数
      *
      * @param tableName   表名
