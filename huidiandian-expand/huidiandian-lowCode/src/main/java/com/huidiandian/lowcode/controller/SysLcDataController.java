@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.mapper.SysLcModelTableMapper;
+import com.huidiandian.common.utils.StringUtils;
 import java.util.List;
 import java.util.Map;
 
@@ -59,6 +60,38 @@ public class SysLcDataController extends BaseController {
         }
 
         checkModel(tableName);
+        return sysLcDataService.selectList(tableName, queryParams);
+    }
+
+    /**
+     * 专门为相关字段弹窗提供的查询接口，用于拼接查询参数
+     */
+    @Anonymous
+    @GetMapping("/{tableName}/relateList")
+    public TableDataInfo relateList(@PathVariable("tableName") String tableName,
+            @RequestParam(value = "pageNum", defaultValue = "1") Integer pageNum,
+            @RequestParam(value = "pageSize", defaultValue = "10") Integer pageSize,
+            @RequestParam Map<String, Object> queryParams) {
+
+        String relateSearch = (String) queryParams.get("relate_search");
+        if (StringUtils.isNotEmpty(relateSearch)) {
+            // 解析 key=value,key2=value2 格式
+            String[] conditions = relateSearch.split(",");
+            for (String condition : conditions) {
+                if (condition.contains("=")) {
+                    String[] kv = condition.split("=", 2);
+                    queryParams.put(kv[0].trim(), kv[1].trim());
+                }
+            }
+            // 移除 relate_search 防止成为多余的 SQL 字段查询
+            queryParams.remove("relate_search");
+        }
+
+        if (tableName.contains(",")) {
+            return sysLcDataService.selectMultiList(tableName, queryParams);
+        }
+        checkModel(tableName);
+        
         return sysLcDataService.selectList(tableName, queryParams);
     }
 

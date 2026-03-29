@@ -177,9 +177,18 @@
                 <el-form-item label="选择类别" v-if="form.componentType === 'input-relate'">
                     <el-select v-model="form.relateType" placeholder="请选择类别" style="width: 100%">
                         <el-option label="选择他表数据" value="select" />
+                        <el-option label="部分填写" value="part_fill" />
                         <el-option label="添加他表数据" value="insert" />
                         <el-option label="多模块选择" value="multi_module" />
                     </el-select>
+                </el-form-item>
+                <el-form-item v-if="form.componentType === 'input-relate'" label="搜索条件" prop="relateSearch">
+                    <el-input 
+                      v-model="form.relateSearch" 
+                      type="textarea"
+                      :rows="3"
+                      placeholder="请输入搜索条件，例如：status=1,type=normal" 
+                    />
                 </el-form-item>
                 <el-form-item label="数量限制" v-if="UPLOAD_COMPONENTS.includes(form.componentType)||form.componentType === 'input-relate'">
                     <el-input-number v-model="form.selectLimit" :min="1" placeholder="限制数量" style="width: 100%" />

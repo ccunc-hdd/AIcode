@@ -27,6 +27,12 @@ public class SysLcRelatedFieldConfigVo implements Serializable {
     /** 关联子表及其模型ID */
     private Long relateTableId;
 
+    /** 搜索配置 */
+    private String relateSearch;
+    
+    /** 备选项 (用于静态选择配置) */
+    private String options;
+
     /** 显示名称字段名 (默认取子表第一个详情展示字段) */
     private String showColumnName;
 
@@ -98,5 +104,21 @@ public class SysLcRelatedFieldConfigVo implements Serializable {
 
     public void setListColumns(List<SysLcColumnVo> listColumns) {
         this.listColumns = listColumns;
+    }
+
+    public String getRelateSearch() {
+        return relateSearch;
+    }
+
+    public void setRelateSearch(String relateSearch) {
+        this.relateSearch = relateSearch;
+    }
+
+    public String getOptions() {
+        return options;
+    }
+
+    public void setOptions(String options) {
+        this.options = options;
     }
 }

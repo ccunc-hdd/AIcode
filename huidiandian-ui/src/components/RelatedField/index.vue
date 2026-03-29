@@ -14,7 +14,7 @@
                   :closable="!isDisabled"
                   @click.stop="handleDetail(item)"
                   style="cursor: pointer"
-                  @close.stop="handleRemove(item.id)"
+                  @close.stop="handleRemove(item)"
                 >
                   {{ rowName(item) }}
                 </el-tag>
@@ -27,7 +27,7 @@
         <div class="action-buttons" v-if="!isDisabled">
           <!-- select / multiple 模式显示选择按钮 -->
           <el-button 
-            v-if="currentDialogType === 'select' || currentDialogType === 'multiple' || currentDialogType === 'multi_module'" 
+            v-if="['select', 'multiple', 'multi_module', 'part_fill'].includes(currentDialogType)" 
             type="primary" 
             link 
             class="action-link-btn"
@@ -96,7 +96,7 @@
       <div v-loading="loading" class="dialog-content-wrapper">
         <!-- 选择/多选模式 -->
         <PickerDialog
-          v-if="['multiple', 'select', 'multi_module'].includes(currentDialogType)"
+          v-if="['multiple', 'select', 'multi_module', 'part_fill'].includes(currentDialogType)"
           ref="pickerDialogRef"
           :columnConfig="columnConfig"
           :searchColumns="searchColumns"
@@ -243,8 +243,9 @@ const label = computed(() => columnConfig.value.columnComment || '数据');
 const rowName = (row) => row.name || getRowName(row, columnConfig.value);
 
 const currentDialogType = computed(() => {
-  if (props.dialogType) return props.dialogType;
-  const type = columnConfig.value.dialogType || 'select';
+  let type = props.dialogType || columnConfig.value.dialogType || 'select';
+  if (type === 'partial_fill') type = 'part_fill';
+  
   if ((type === 'select' || type === 'multi_module') && columnConfig.value.selectLimit > 1) {
     return 'multiple';
   }
@@ -259,7 +260,8 @@ const dialogTitle = computed(() => {
     select: `选择${label.value}`,
     insert: `快速添加${label.value}`,
     multiple: `批量选择${label.value}`,
-    multi_module: `跨模块选择${label.value}`
+    multi_module: `跨模块选择${label.value}`,
+    part_fill: `部分填写${label.value}`
   };
   return titles[currentDialogType.value] || '关联选择';
 });
@@ -355,26 +357,65 @@ async function fetchColumnConfig() {
         columnConfig.value = config;
         const processCols = (cols) => (cols || []).map(c => ({
           ...c,
-          parsedOptions: parseOptions(c.options)
+          parsedOptions: parseOptions(c.relateSearch)
         }));
         
         searchColumns.value = processCols(config.searchColumns);
         listColumns.value = processCols(config.listColumns);
         formColumns.value = processCols(config.formColumns);
         
+        // 对关联组件中可能包含的选择类字段，并发加载对应的字典/分类树选项 (支持多模块扫描)
+        const tables = (columnConfig.value.relate || "").split(',').map(s => s.trim()).filter(Boolean);
         listColumns.value.forEach(async (col) => {
-           const isRemote = remoteDataComponents.includes(col.htmlType); 
-           if (isRemote) {
-              // 在多模块关联模式下，取列表中的第一个模块名作为分类字典的前缀
-              const firstRelate = (columnConfig.value.relate || "").split(',')[0].trim();
-              const dictType = `${firstRelate}_${col.columnName}`;
-              const res = await request({
-                 url: '/system/categoryTree/tree',
-                 method: 'get',
-                 params: { categoryType: dictType }
+           if (remoteDataComponents.includes(col.htmlType)) {
+              // 1. 尝试从关联的所有表中扫描分类树数据 (适配多模块)
+              tables.forEach(table => {
+                 const type = `${table}_${col.columnName}`;
+                 request({ 
+                   url: '/system/categoryTree/tree', 
+                   method: 'get', 
+                   params: { categoryType: type } 
+                 }).then(res => {
+                    if (res && res.code === 200 && res.data && res.data.length > 0) {
+                        // 递归转换字段名: id -> value, name -> label
+                        const formatTree = (list) => {
+                           return list.map(node => ({
+                              ...node,
+                              label: node.name,
+                              value: node.id,
+                              children: node.children && node.children.length > 0 ? formatTree(node.children) : []
+                           }));
+                        };
+                        const formattedData = formatTree(res.data);
+                        
+                        const existing = dictOptions.value[col.columnName] || [];
+                        const merged = [...existing];
+                        formattedData.forEach(item => {
+                           if (!merged.some(m => String(m.value) === String(item.value))) merged.push(item);
+                        });
+                        dictOptions.value[col.columnName] = merged;
+                    }
+                 });
               });
-              if (res && res.code === 200) {
-                 dictOptions.value[col.columnName] = res.data || [];
+
+              // 2. 尝试从标准字典加载 (Dict)
+              if (col.dictType) {
+                 const dicts = proxy.useDict(col.dictType);
+                 if (dicts && dicts[col.dictType]) {
+                    watch(() => dicts[col.dictType].value, (newVal) => {
+                       if (newVal && newVal.length > 0) {
+                          const existing = dictOptions.value[col.columnName] || [];
+                          const merged = [...existing];
+                          newVal.forEach(item => {
+                             if (!merged.some(m => String(m.value) === String(item.value))) merged.push(item);
+                          });
+                          dictOptions.value = { 
+                             ...dictOptions.value, 
+                             [col.columnName]: merged 
+                          };
+                       }
+                    }, { immediate: true });
+                 }
               }
            }
         });
@@ -404,14 +445,18 @@ async function refreshConfig() {
 async function handleOpenDialog() {
   dialogVisible.value = true;
   loading.value = true;
+  // 关键：打开选择器前清空选中的记录缓存，确保不出现默认勾选
+  selectedRows.value = [];
   
   try {
-    await fetchColumnConfig();
+    if (!columnConfig.value || !columnConfig.value.relateTableId) {
+      await fetchColumnConfig();
+    }
     
     if (currentDialogType.value === 'insert') {
       formId.value = null;
     } else {
-      if (['multiple', 'select', 'multi_module'].includes(currentDialogType.value)) {
+      if (['multiple', 'select', 'multi_module', 'part_fill'].includes(currentDialogType.value)) {
          selectedRows.value = [...displayList.value];
          setTimeout(() => {
             if (pickerDialogRef.value) {
@@ -506,25 +551,39 @@ async function handleInsertSuccess(entryId) {
 }
 
 function syncToModelValue() {
-   const ids = displayList.value.map(item => item.id);
-   const limit = columnConfig.value.selectLimit || 1;
-   const isActuallyMultiple = limit > 1 || props.dialogType === 'insert' || props.showType === 'table';
+  const isPartFill = currentDialogType.value === 'part_fill' || props.dialogType === 'part_fill';
+  
+  const ids = displayList.value.map(item => {
+    // 关键修正：如果是部分填写模式，抛出完整对象（带入内部标记、可编辑字段等，以便后端执行增量修改）
+    if (isPartFill) {
+      return { ...item };
+    }
+    return item.id;
+  });
 
-   let newValue;
-   if (!isActuallyMultiple && ids.length <= 1) {
-      newValue = ids.length > 0 ? ids[0] : null;
-   } else {
-      newValue = [...ids];
-   }
+  const limit = (columnConfig.value ? columnConfig.value.selectLimit : 1) || 1;
+  const isActuallyMultiple = limit > 1 || props.multiple || isPartFill || props.showType === 'table';
 
-   console.log('[RelatedField] Final sync value:', newValue);
-   emit('update:modelValue', newValue);
-   emit('change', [...displayList.value]);
+  let newValue;
+  if (!isActuallyMultiple && ids.length <= 1) {
+    newValue = ids.length > 0 ? ids[0] : null;
+  } else {
+    newValue = [...ids];
+  }
 
-   if (elFormItem) {
-      elFormItem.validate?.('change').catch(() => {});
-   }
+  console.log('[RelatedField] Final sync value:', newValue);
+  emit('update:modelValue', newValue);
+  emit('change', [...displayList.value]);
+
+  if (elFormItem) {
+    elFormItem.validate?.('change').catch(() => {});
+  }
 }
+
+/** 关键修复：深度监听回显列表内容变化，确保表格内的补全输入能实时同步给父表单 */
+watch(() => displayList.value, () => {
+   syncToModelValue();
+}, { deep: true });
 
 function handleFilePreview(file) {
   let url = file.url || '';
@@ -560,17 +619,23 @@ async function handleSettings() {
   });
 }
 
-function handleRemove(id) {
-  proxy.$modal.confirm('是否确认移除该关联项？').then(() => {
-    const newList = displayList.value.filter(item => String(item.id) !== String(id));
-    displayList.value = newList;
-    syncToModelValue();
-    proxy.$modal.msgSuccess("移除成功");
+/** 移除指定行 (支持基于 ID 或 对象引用的精准过滤) */
+function handleRemove(rowOrId) {
+  proxy.$modal.confirm('确定要移除此项数据吗？').then(() => {
+     // 在部分填写模式下，由于 ID 多为 null，通过对象引用级别全等比较来精准移除
+     displayList.value = displayList.value.filter(item => {
+        if (typeof rowOrId === 'object' && rowOrId !== null) {
+           return item !== rowOrId;
+        }
+        return String(item.id) !== String(rowOrId);
+     });
+     syncToModelValue();
+     proxy.$modal.msgSuccess("移除成功");
   }).catch(() => {});
 }
 
 async function handleConfirm() {
-  if (['multiple', 'select', 'multi_module'].includes(currentDialogType.value)) {
+  if (['multiple', 'select', 'multi_module', 'part_fill'].includes(currentDialogType.value)) {
     if (selectedRows.value.length === 0) {
         proxy.$modal.msgWarning("请至少选择一项数据");
         return;
@@ -582,10 +647,33 @@ async function handleConfirm() {
         return;
     }
 
-    displayList.value = selectedRows.value.map(row => ({
-      ...row,
-      name: getRowName(row, columnConfig.value)
-    }));
+    const newItems = selectedRows.value.map(row => {
+      const isPartFill = currentDialogType.value === 'part_fill';
+      const item = {
+        ...row,
+        // 如果是部分填写模式，去除原有的 id 和保留临时 key 确保渲染不变
+        ...(isPartFill ? { _original_id: row.id, id: null } : {}),
+        name: getRowName(row, columnConfig.value)
+      };
+
+      if (isPartFill) {
+        // 记录哪些字段在选中时是空的，作为后续在列表回显中保持输入框显示的标识
+        item._editableFields = listColumns.value
+          .filter(col => !row[col.columnName] && row[col.columnName] !== 0)
+          .map(col => col.columnName);
+      }
+      return item;
+    });
+
+    if (currentDialogType.value === 'part_fill') {
+      // 部分填写模式：增量追加模式
+      displayList.value = [...displayList.value, ...newItems];
+    } else {
+      // 其他模式：直接覆盖（如有去重逻辑可根据业务扩展）
+      displayList.value = newItems;
+    }
+    // 如果是只带出不保存id的模式，可能不应触发 syncToModelValue 同步 ids？
+    // wait: "需要在表单提交时提交数据并获取id"，我们需要向外抛出这些没有 id 的对象让 parent 处理
     syncToModelValue();
     dialogVisible.value = false;
   } else if (currentDialogType.value === 'insert') {
@@ -623,8 +711,10 @@ async function handleConfirm() {
 }
 
 function handleSelectRow(row) {
+  const isPartFill = currentDialogType.value === 'part_fill';
   displayList.value = [{
     ...row,
+    ...(isPartFill ? { _original_id: row.id, id: null } : {}),
     name: getRowName(row, columnConfig.value)
   }];
   syncToModelValue();

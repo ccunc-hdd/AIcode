@@ -163,21 +163,24 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         requestBodyJson.put("category", category);
         final String requestBody = requestBodyJson.toJSONString();
 
-        // 移交异步线程调用远程编译服务，解除前端等待 Tomcat 同步调用编译的长时间阻塞卡顿
-        CompletableFuture.runAsync(() -> {
-            try {
-                Map<String, String> headers = new HashMap<>();
-                headers.put("x-build-token", "HC_LOWCODE_SECURE_TOKEN_2026");
-                String response = HttpUtils.sendPost(buildServiceUrl, requestBody, "application/json", headers);
-                if (response == null || !response.contains("\"success\":true")) {
-                    log.error("低代码页面 [{}] 编译服务调用失败: {}", pageCode, response);
-                } else {
-                    log.info("低代码页面 [{}] 编译任务下发成功!", pageCode);
-                }
-            } catch (Exception e) {
-                log.error("调用大前端编译服务发生系统级异常", e);
+        // 同步调用远程编译服务，确保编译完成后再保存版本信息和返回成功
+        try {
+            Map<String, String> headers = new HashMap<>();
+            headers.put("x-build-token", "HC_LOWCODE_SECURE_TOKEN_2026");
+            String response = HttpUtils.sendPost(buildServiceUrl, requestBody, "application/json", headers);
+            if (response == null || !response.contains("\"success\":true")) {
+                log.error("低代码页面 [{}] 编译服务调用失败: {}", pageCode, response);
+                // 此时抛出异常，触发注解的 @Transactional 回滚，并且抛异常给前端
+                throw new ServiceException("远程构建组件失败，产物未生成，请检查源码是否有语法错误或查看日志");
+            } else {
+                log.info("低代码页面 [{}] 编译与构建成功!", pageCode);
             }
-        });
+        } catch (ServiceException se) {
+            throw se;
+        } catch (Exception e) {
+            log.error("调用大前端编译服务发生系统级异常", e);
+            throw new ServiceException("编译服务网络调用异常, 请检查构建服务是否在线: " + e.getMessage());
+        }
 
         // 1. 记录版本信息
         String modulePath = "/modules/" + category + "/" + pageCode + "/" + versionNum + "/remoteEntry.js";

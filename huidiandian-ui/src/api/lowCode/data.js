@@ -9,6 +9,15 @@ export function listModelData(tableName, query) {
     })
 }
 
+// 供相关字段专用的拼接搜索条件的查询
+export function listRelateData(tableName, query) {
+    return request({
+        url: '/lowCode/data/' + tableName + '/relateList',
+        method: 'get',
+        params: query
+    })
+}
+
 // 获取动态数据详细
 export function getModelData(tableName, id) {
     return request({

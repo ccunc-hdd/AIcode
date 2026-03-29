@@ -34,11 +34,13 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="relate"        column="relate"        />
         <result property="relateType"    column="relate_type"   />
         <result property="selectLimit"   column="select_limit"  />
+        <result property="relateSearch"  column="relate_search" />
     </resultMap>
 
     <sql id="selectSysLcModelColumnVo">
-        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, del_flag, date_format, is_unique, relate, relate_type, select_limit from sys_lc_model_column
+        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, del_flag, date_format, is_unique, relate, relate_type, select_limit, relate_search from sys_lc_model_column
     </sql>
+
 
     <select id="selectById" parameterType="Long" resultMap="SysLcModelColumnResult">
         <include refid="selectSysLcModelColumnVo"/>
@@ -58,6 +60,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="columnName != null and columnName != ''"> and column_name like concat('%', #{columnName}, '%')</if>
             <if test="columnComment != null and columnComment != ''"> and column_comment like concat('%', #{columnComment}, '%')</if>
             <if test="columnType != null and columnType != ''"> and column_type = #{columnType}</if>
+            <if test="relateSearch != null and relateSearch != ''"> and relate_search = #{relateSearch}</if>
             <if test="componentType != null and componentType != ''"> and component_type = #{componentType}</if>
             <if test="columnCategory != null and columnCategory != ''"> and column_category = #{columnCategory}</if>
             and del_flag = '0'
@@ -100,6 +103,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="relate != null">relate,</if>
             <if test="relateType != null">relate_type,</if>
             <if test="selectLimit != null">select_limit,</if>
+            <if test="relateSearch != null">relate_search,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="tableId != null">#{tableId},</if>
@@ -129,6 +133,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="relate != null">#{relate},</if>
             <if test="relateType != null">#{relateType},</if>
             <if test="selectLimit != null">#{selectLimit},</if>
+            <if test="relateSearch != null">#{relateSearch},</if>
          </trim>
     </insert>
 
@@ -159,6 +164,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="relate != null">relate = #{relate},</if>
             <if test="relateType != null">relate_type = #{relateType},</if>
             <if test="selectLimit != null">select_limit = #{selectLimit},</if>
+            <if test="relateSearch != null">relate_search = #{relateSearch},</if>
         </trim>
         where id = #{id}
     </update>

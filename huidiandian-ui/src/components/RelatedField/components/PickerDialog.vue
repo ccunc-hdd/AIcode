@@ -1,5 +1,5 @@
 <template>
-  <div class="picker-container" :class="{ 'has-sidebar': ['multiple', 'select', 'multi_module'].includes(currentDialogType) }">
+  <div class="picker-container" :class="{ 'has-sidebar': ['multiple', 'select', 'multi_module', 'part_fill'].includes(currentDialogType) }">
     <div class="picker-main">
       <div class="search-panel-complex" v-if="searchColumns.length > 0">
         <div class="dynamic-search-form">
@@ -74,7 +74,7 @@
         @row-click="handleRowClick"
         v-loading="loading"
       >
-        <el-table-column v-if="['multiple', 'select', 'multi_module'].includes(currentDialogType)" type="selection" width="55" :reserve-selection="true" />
+        <el-table-column v-if="['multiple', 'select', 'multi_module', 'part_fill'].includes(currentDialogType)" type="selection" width="55" :reserve-selection="true" />
         <el-table-column 
           v-for="(col, index) in listColumns" 
           :key="col.columnName" 
@@ -142,7 +142,7 @@
     </div>
 
     <!-- 右侧已选面板 -->
-    <div class="picker-sidebar" v-if="['multiple', 'select', 'multi_module'].includes(currentDialogType)">
+    <div class="picker-sidebar" v-if="['multiple', 'select', 'multi_module', 'part_fill'].includes(currentDialogType)">
        <div class="sidebar-header">
           已选择 ({{ selectedRows.length }})
           <el-button link type="danger" size="small" @click="clearAllSelections">清空所有</el-button>
@@ -165,7 +165,7 @@
 <script setup>
 import { ref, watch, computed } from 'vue';
 import { Search, Refresh, Close } from '@element-plus/icons-vue';
-import { listModelData } from "@/api/lowCode/data";
+import { listRelateData } from "@/api/lowCode/data";
 import { parseTime } from "@/utils/huidiandian";
 import { getRowName } from '../utils/index';
 import { getDictLabel } from '../utils/dict';
@@ -224,6 +224,10 @@ async function handleQuery() {
   loading.value = true;
   try {
     const query = { ...queryParams.value };
+    if (props.columnConfig?.relateSearch) {
+      query.relate_search = props.columnConfig.relateSearch;
+    }
+    
     if (props.searchColumns) {
       props.searchColumns.forEach(col => {
           const key = col.columnName;
@@ -236,7 +240,7 @@ async function handleQuery() {
       });
     }
 
-    const res = await listModelData(props.columnConfig.relate, query);
+    const res = await listRelateData(props.columnConfig.relate, query);
     if (res.code === 200) {
         dataList.value = res.rows || [];
         total.value = res.total || 0;
@@ -262,7 +266,7 @@ function handleSelectionChange(selection) {
 }
 
 function handleRowClick(row) {
-  if (['multiple', 'select', 'multi_module'].includes(props.currentDialogType)) {
+  if (['multiple', 'select', 'multi_module', 'part_fill'].includes(props.currentDialogType)) {
     if (tableRef.value) {
       tableRef.value.toggleRowSelection(row);
     }
@@ -301,7 +305,7 @@ defineExpose({
   loadData: async () => {
     await handleQuery();
     setTimeout(() => {
-        if (['multiple', 'select', 'multi_module'].includes(props.currentDialogType) && tableRef.value) {
+        if (['multiple', 'select', 'multi_module', 'part_fill'].includes(props.currentDialogType) && tableRef.value) {
            tableRef.value.clearSelection();
            selectedRows.value.forEach(row => {
               tableRef.value.toggleRowSelection(row, true);

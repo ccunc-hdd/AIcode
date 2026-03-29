@@ -416,6 +416,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         // 修正：添加数据仅获取勾选了 isInsert 的字段
         List<SysLcModelColumn> columns = getColumnsByPageType(modelId, "insert");
 
+        // 0. 处理相关字段的部分填写对象 (自动新增关联子记录)
+        processRelatedFieldObjects(modelId, data, columns);
+
         // 1. 数据转换（去空格、日期格式化等）
         Map<String, Object> transformedData = transformData(modelId, data, columns);
 
@@ -470,6 +473,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         // 修正：修改数据仅获取勾选了 isEdit 的字段
         List<SysLcModelColumn> columns = getColumnsByPageType(modelId, "edit");
 
+        // 0. 处理相关字段的部分填写对象 (自动新增关联子记录)
+        processRelatedFieldObjects(modelId, data, columns);
+
         // 1. 数据转换
         Map<String, Object> transformedData = transformData(modelId, data, columns);
 
@@ -511,6 +517,78 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         }
 
         return rows;
+    }
+
+    /**
+     * 处理相关字段的部分填写对象 (自动新增关联子记录并替换为新生成的ID)
+     */
+    @SuppressWarnings("unchecked")
+    private void processRelatedFieldObjects(Long modelId, Map<String, Object> data, List<SysLcModelColumn> columns) {
+        for (SysLcModelColumn col : columns) {
+            String componentType = col.getComponentType();
+            if ("input-relate".equals(componentType)) {
+                String relateTable = col.getRelate();
+                String columnName = col.getColumnName();
+                Object val = data.get(columnName);
+                if (val != null && StringUtils.isNotEmpty(relateTable)) {
+                    if (val instanceof List) {
+                        List<?> list = (List<?>) val;
+                        List<Object> newList = new java.util.ArrayList<>();
+                        for (Object item : list) {
+                            if (item instanceof Map) {
+                                Map<String, Object> mapItem = (Map<String, Object>) item;
+                                Object mapId = mapItem.get("id");
+                                if (mapId == null || StringUtils.isEmpty(mapId.toString())) {
+                                    try {
+                                        // 无 ID: 自动新增。注意这里插入使用的是关联表的 modelCode (由 relateTable 代表)
+                                        Long newId = insertData(relateTable, mapItem);
+                                        newList.add(newId);
+                                    } catch (Exception e) {
+                                        log.error("自动创建相关字段子记录失败，表名: {}, 数据: {}", relateTable, mapItem, e);
+                                        throw new ServiceException("关联数据 [" + col.getColumnComment() + "] 录入失败：" + e.getMessage());
+                                    }
+                                } else {
+                                    try {
+                                        // 有 ID: 根据用户提交的最新列表内容执行自动更新
+                                        Long existId = Long.valueOf(mapId.toString());
+                                        updateData(relateTable, existId, mapItem);
+                                        newList.add(existId);
+                                    } catch (Exception e) {
+                                        log.error("自动更新相关字段子记录失败，表名: {}, ID: {}", relateTable, mapId, e);
+                                        // 降级处理：核心更新失败了，但为了主表流程可能继续，或者抛出异常确保一致性
+                                        newList.add(mapId);
+                                    }
+                                }
+                            } else {
+                                newList.add(item);
+                            }
+                        }
+                        data.put(columnName, newList);
+                    } else if (val instanceof Map) {
+                        Map<String, Object> mapItem = (Map<String, Object>) val;
+                        Object mapId = mapItem.get("id");
+                        if (mapId == null || StringUtils.isEmpty(mapId.toString())) {
+                            try {
+                                Long newId = insertData(relateTable, mapItem);
+                                data.put(columnName, newId);
+                            } catch (Exception e) {
+                                log.error("自动创建相关字段子记录失败，表名: {}, 数据: {}", relateTable, mapItem, e);
+                                throw new ServiceException("关联数据 [" + col.getColumnComment() + "] 录入失败：" + e.getMessage());
+                            }
+                        } else {
+                            try {
+                                Long existId = Long.valueOf(mapId.toString());
+                                updateData(relateTable, existId, mapItem);
+                                data.put(columnName, existId);
+                            } catch (Exception e) {
+                                log.error("自动更新相关字段单记录失败，表名: {}, ID: {}", relateTable, mapId, e);
+                                data.put(columnName, mapId);
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /**

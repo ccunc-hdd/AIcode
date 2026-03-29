@@ -214,6 +214,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @Transactional(rollbackFor = Exception.class)
     @CacheEvict(value = "lcModelColumn", key = "#modelColumn.tableId")
     public int insertModelColumn(SysLcModelColumn modelColumn) {
+        // 0. 业务逻辑校验
+        validateModelColumn(modelColumn);
         // 1. 获取模型表信息以拿到物理表名
         SysLcModelTable table = sysLcModelTableMapper.selectById(modelColumn.getTableId());
         if (table == null) {
@@ -261,11 +263,12 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @Transactional(rollbackFor = Exception.class)
     @CacheEvict(value = "lcModelColumn", key = "#modelColumn.tableId")
     public int updateModelColumn(SysLcModelColumn modelColumn) {
+        // 0. 业务逻辑校验
+        validateModelColumn(modelColumn);
         int rows = sysLcModelColumnMapper.updateSysLcModelColumn(modelColumn);
         // 如果是选择类字段，同步更新分类树
-        if (StringUtils.isNotEmpty(modelColumn.getOptions())
-                && LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
-
+        boolean hasOptionData = StringUtils.isNotEmpty(modelColumn.getOptions()) || StringUtils.isNotEmpty(modelColumn.getRelateSearch());
+        if (hasOptionData && LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
             syncCategoryTreeNodes(modelColumn);
         }
         return rows;
@@ -319,7 +322,11 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             categoryTreeService.updateSysCategoryTree(typeNode);
 
             // 2. 增量更新子节点
-            String[] options = modelColumn.getOptions().split(",");
+            String rawOptions = StringUtils.isNotEmpty(modelColumn.getOptions()) ? modelColumn.getOptions() : modelColumn.getRelateSearch();
+            if (StringUtils.isEmpty(rawOptions)) {
+                return;
+            }
+            String[] options = rawOptions.split(",");
             subNodes.sort((a, b) -> (a.getOrderNum() == null ? 0 : a.getOrderNum())
                     - (b.getOrderNum() == null ? 0 : b.getOrderNum()));
 
@@ -480,8 +487,9 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         categoryTreeService.insertSysCategoryTree(typeNode);
 
         // 在“类别分类”节点下创建分类数据
-        if (StringUtils.isNotEmpty(modelColumn.getOptions())) {
-            String[] options = modelColumn.getOptions().split(",");
+        String rawOptions = StringUtils.isNotEmpty(modelColumn.getOptions()) ? modelColumn.getOptions() : modelColumn.getRelateSearch();
+        if (StringUtils.isNotEmpty(rawOptions)) {
+            String[] options = rawOptions.split(",");
             for (int i = 0; i < options.length; i++) {
                 String opt = options[i].trim();
                 if (StringUtils.isEmpty(opt)) {
@@ -531,6 +539,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         configVo.setDialogType(column.getRelateType());
         configVo.setRelate(column.getRelate());
         configVo.setSelectLimit(column.getSelectLimit());
+        configVo.setRelateSearch(column.getRelateSearch());
+        configVo.setOptions(column.getOptions());
 
         String relateTableName = column.getRelate();
         if (StringUtils.isEmpty(relateTableName)) {
@@ -578,6 +588,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                             copy.setComponentType(c.getComponentType());
                             copy.setColumnType(c.getColumnType());
                             copy.setIsRequired(c.getIsRequired());
+                            copy.setRelateSearch(c.getRelateSearch());
                             copy.setOptions(c.getOptions());
                             copy.setRelate(c.getRelate());
                             copy.setSelectLimit(c.getSelectLimit());
@@ -664,6 +675,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         vo.setHtmlType(column.getComponentType()); // 映射为前端组件识别的 htmlType
         vo.setColumnType(column.getColumnType());
         vo.setIsRequired(column.getIsRequired() != null ? column.getIsRequired().toString() : "0");
+        vo.setRelateSearch(column.getRelateSearch());
         vo.setOptions(column.getOptions());
         vo.setRelate(column.getRelate());
         vo.setSelectLimit(column.getSelectLimit());
@@ -671,10 +683,21 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         // 自动识别数据项来源类型
         if (StringUtils.isNotEmpty(column.getRelate())) {
             vo.setOptionType("remote");
-        } else if (StringUtils.isNotEmpty(column.getOptions())) {
+        } else if (StringUtils.isNotEmpty(column.getRelateSearch())) {
             vo.setOptionType("static");
         }
         
         return vo;
+    }
+
+    /**
+     * 校验模型列配置的合法性
+     */
+    private void validateModelColumn(SysLcModelColumn modelColumn) {
+        if ("input-relate".equals(modelColumn.getComponentType()) && "part_fill".equals(modelColumn.getRelateType())) {
+            if (StringUtils.isEmpty(modelColumn.getRelateSearch())) {
+                throw new com.huidiandian.common.exception.ServiceException("部分填写模式下，必须配置搜索条件（填写字段配置词）");
+            }
+        }
     }
 }

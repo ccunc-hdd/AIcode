@@ -98,9 +98,12 @@ public class SysLcModelColumn implements Serializable {
 
     /** 选择数量限制 */
     private Integer selectLimit = 1;
+   /** 备选项(不直接存储在数据库列中，而是解析自 validations JSON) */
 
-    /** 备选项 */
     private String options;
+
+    /** 搜索配置 */
+    private String relateSearch;
 
     // Getters and Setters
 
@@ -340,6 +343,14 @@ public class SysLcModelColumn implements Serializable {
         this.dateFormat = dateFormat;
     }
 
+    public String getRelateSearch() {
+        return relateSearch;
+    }
+
+    public void setRelateSearch(String relateSearch) {
+        this.relateSearch = relateSearch;
+    }
+
     public String getOptions() {
         return options;
     }
@@ -375,6 +386,7 @@ public class SysLcModelColumn implements Serializable {
                 ", isUnique=" + isUnique +
                 ", relate='" + relate + '\'' +
                 ", relateType='" + relateType + '\'' +
+                ", relateSearch='" + relateSearch + '\'' +
                 ", options='" + options + '\'' +
                 ", selectLimit=" + selectLimit +
                 '}';

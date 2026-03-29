@@ -26,7 +26,10 @@ public class SysLcColumnVo implements Serializable {
     /** 是否必填 ("1" 为必填) */
     private String isRequired;
 
-    /** 静态可选项或关联字典 label */
+    /** 搜索配置 */
+    private String relateSearch;
+
+    /** 备选项 (用于静态选择项) */
     private String options;
 
     /** 数据项类型 */
@@ -76,6 +79,14 @@ public class SysLcColumnVo implements Serializable {
 
     public void setIsRequired(String isRequired) {
         this.isRequired = isRequired;
+    }
+
+    public String getRelateSearch() {
+        return relateSearch;
+    }
+
+    public void setRelateSearch(String relateSearch) {
+        this.relateSearch = relateSearch;
     }
 
     public String getOptions() {
