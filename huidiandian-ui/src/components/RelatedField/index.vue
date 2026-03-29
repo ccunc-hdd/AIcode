@@ -367,33 +367,28 @@ async function fetchColumnConfig() {
         listColumns.value.forEach(async (col) => {
            if (remoteDataComponents.includes(col.htmlType)) {
               // 1. 尝试从关联的所有表中扫描分类树数据 (适配多模块)
-              tables.forEach(table => {
+              tables.forEach(async (table) => {
                  const type = `${table}_${col.columnName}`;
-                 request({ 
-                   url: '/system/categoryTree/tree', 
-                   method: 'get', 
-                   params: { categoryType: type } 
-                 }).then(res => {
-                    if (res && res.code === 200 && res.data && res.data.length > 0) {
-                        // 递归转换字段名: id -> value, name -> label
-                        const formatTree = (list) => {
-                           return list.map(node => ({
-                              ...node,
-                              label: node.name,
-                              value: node.id,
-                              children: node.children && node.children.length > 0 ? formatTree(node.children) : []
-                           }));
-                        };
-                        const formattedData = formatTree(res.data);
-                        
-                        const existing = dictOptions.value[col.columnName] || [];
-                        const merged = [...existing];
-                        formattedData.forEach(item => {
-                           if (!merged.some(m => String(m.value) === String(item.value))) merged.push(item);
-                        });
-                        dictOptions.value[col.columnName] = merged;
-                    }
-                 });
+                 const data = await metadataStore.getCategoryTree(type);
+                 if (data && data.length > 0) {
+                    // 递归转换字段名: id -> value, name -> label
+                    const formatTree = (list) => {
+                       return list.map(node => ({
+                          ...node,
+                          label: node.name,
+                          value: node.id,
+                          children: node.children && node.children.length > 0 ? formatTree(node.children) : []
+                       }));
+                    };
+                    const formattedData = formatTree(data);
+                    
+                    const existing = dictOptions.value[col.columnName] || [];
+                    const merged = [...existing];
+                    formattedData.forEach(item => {
+                       if (!merged.some(m => String(m.value) === String(item.value))) merged.push(item);
+                    });
+                    dictOptions.value[col.columnName] = merged;
+                 }
               });
 
               // 2. 尝试从标准字典加载 (Dict)

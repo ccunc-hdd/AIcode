@@ -7,12 +7,27 @@ const { build } = require('vite');
  */
 function transformVueSource(vueSource) {
     let transformed = vueSource;
-    // Replace: import request from '@/utils/request'
+
+    // 1. Handle Store imports: import useMetadataStore from '@/store/modules/metadata' or useDictStore from '@/store/modules/dict'
+    // Move this to the top to ensure it's processed first.
+    transformed = transformed.replace(
+        /import\s+(\w+)\s+from\s+['"]@\/store\/modules\/(\w+)['"];?\s*/g,
+        (match, localName, moduleName) => {
+            return `const ${localName} = () => (window.__HC_STORES__ && window.__HC_STORES__["${moduleName}"]) || { 
+                actions: {}, 
+                state: () => ({}),
+                getCategoryTree: () => Promise.resolve([]),
+                getDictAsync: () => Promise.resolve([])
+            };\n`;
+        }
+    );
+
+    // 2. Replace: import request from '@/utils/request'
     transformed = transformed.replace(
         /import\s+(\w+)\s+from\s+['"]@\/utils\/request['"]/g,
         'const $1 = (window.__HC_REQUEST__ || function(){ return Promise.reject(new Error("request not injected")); })'
     );
-    // Handle: import { ... } from '@/utils/request'
+    // 3. Handle: import { ... } from '@/utils/request'
     transformed = transformed.replace(
         /import\s+\{([^}]+)\}\s+from\s+['"]@\/utils\/request['"]/g,
         (match, imports) => {
@@ -24,7 +39,7 @@ function transformVueSource(vueSource) {
         }
     );
 
-    // Handle Pinia store imports: import { useUserStore } from '@/stores/user'
+    // 4. Handle Pinia store imports: import { useUserStore } from '@/stores/user'
     transformed = transformed.replace(
         /import\s+\{([^}]+)\}\s+from\s+['"]@\/stores\/([^'"]+)['"]/g,
         (match, imports, storeName) => {

@@ -138,7 +138,10 @@ export function buildSfcTemplate(table, columns) {
   sb += `import { reactive, ref, onMounted, computed, watch } from 'vue';\n`;
   sb += `import { useRoute, useRouter } from 'vue-router';\n`;
   sb += `import { ElMessage } from 'element-plus';\n`;
-  sb += `import request from '@/utils/request';\n\n`;
+  sb += `import request from '@/utils/request';
+import useMetadataStore from '@/store/modules/metadata';
+
+const metadataStore = useMetadataStore();\n\n`;
 
   sb += `const props = defineProps({\n`;
   sb += `  id: { type: [String, Number], default: undefined },\n`;
@@ -208,15 +211,9 @@ export function buildSfcTemplate(table, columns) {
   sb += `const loadOptions = async () => {\n`;
   for (const col of columns) {
     if (col.columnCategory === "business" && isSelectType(col.componentType)) {
-      sb += `  request({\n`;
-      sb += `    url: '/system/categoryTree/tree',\n`;
-      sb += `    method: 'get',\n`;
-      sb += `    params: { categoryType: \`\${tableName.value}_${col.columnName}\` }\n`;
-      sb += `  }).then(res => {\n`;
-      sb += `    if (res.code === 200) {\n`;
-      sb += `      ${col.columnName}Options.value = res.data || [];\n`;
-      sb += `    }\n`;
-      sb += `  });\n\n`;
+      sb += `  metadataStore.getCategoryTree(\`\${tableName.value}_${col.columnName}\`).then(data => {\n`;
+      sb += `    ${col.columnName}Options.value = data || [];\n`;
+      sb += `  });\n`;
     }
   }
   sb += `};\n\n`;
@@ -545,7 +542,10 @@ export function buildListSfcTemplate(table, columns) {
   sb += `import { ref, reactive, toRefs, onMounted, watch } from 'vue';\n`;
   sb += `import { ElMessage, ElMessageBox } from 'element-plus';\n`;
   sb += `import { useRouter } from 'vue-router';\n`;
-  sb += `import request from '@/utils/request';\n\n`;
+  sb += `import request from '@/utils/request';
+import useMetadataStore from '@/store/modules/metadata';
+
+const metadataStore = useMetadataStore();\n\n`;
 
   sb += `const router = useRouter();\n`;
   sb += `const loading = ref(true);\n`;
@@ -623,12 +623,8 @@ export function buildListSfcTemplate(table, columns) {
 
   sb += `const loadOptions = async () => {\n`;
   if (treeCol) {
-    sb += `  request({\n`;
-    sb += `    url: '/system/categoryTree/tree',\n`;
-    sb += `    method: 'get',\n`;
-    sb += `    params: { categoryType: \`\${tableName.value}_${treeCol.columnName}\` }\n`;
-    sb += `  }).then(res => {\n`;
-    sb += `    if (res.code === 200) ${treeCol.columnName}Options.value = res.data || [];\n`;
+    sb += `  metadataStore.getCategoryTree(\`\${tableName.value}_${treeCol.columnName}\`).then(data => {\n`;
+    sb += `    ${treeCol.columnName}Options.value = data || [];\n`;
     sb += `  });\n`;
   }
   for (const col of queryCols) {
@@ -826,4 +822,3 @@ export function buildListSfcTemplate(table, columns) {
 
   return sb;
 }
-

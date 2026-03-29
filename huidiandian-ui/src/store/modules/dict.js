@@ -1,13 +1,16 @@
+import { getDicts } from '@/api/system/dict/data'
+
 const useDictStore = defineStore(
   'dict',
   {
     state: () => ({
-      dict: new Array()
+      dict: new Array(),
+      pendingRequests: new Map()
     }),
     actions: {
       // 获取字典
       getDict(_key) {
-        if (_key == null && _key == "") {
+        if (_key == null || _key == "") {
           return null
         }
         try {
@@ -19,6 +22,43 @@ const useDictStore = defineStore(
         } catch (e) {
           return null
         }
+      },
+      // 异步获取字典 (带并发合并)
+      async getDictAsync(dictType) {
+        if (!dictType) return []
+        
+        // 1. 同步检查
+        const cached = this.getDict(dictType)
+        if (cached) return cached
+
+        // 2. 检查合并
+        if (this.pendingRequests.has(dictType)) {
+          return this.pendingRequests.get(dictType)
+        }
+
+        // 3. 发起请求
+        const promise = (async () => {
+          try {
+            const resp = await getDicts(dictType)
+            const data = resp.data.map(p => ({ 
+              label: p.dictLabel, 
+              value: p.dictValue, 
+              elTagType: p.listClass, 
+              elTagClass: p.cssClass, 
+              remark: p.remark 
+            }))
+            this.setDict(dictType, data)
+            return data
+          } catch (e) {
+            console.error(`Fetch dict ${dictType} failed:`, e)
+            return []
+          } finally {
+            this.pendingRequests.delete(dictType)
+          }
+        })()
+
+        this.pendingRequests.set(dictType, promise)
+        return promise
       },
       // 设置字典
       setDict(_key, value) {
