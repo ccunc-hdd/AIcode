@@ -13,7 +13,7 @@
       </el-button>
       <!-- insert -->
       <el-button 
-        v-if="currentDialogType === 'insert'" 
+        v-if="currentDialogType === 'insert'||currentDialogType==='quick_add'" 
         type="success" 
         size="small" 
         class="gradient-btn-success" 
@@ -41,7 +41,7 @@
         <template #default="scope">
           <div :class="{ 'first-col-link': index === 0 && isDisabled }" @click="(index === 0 && isDisabled) ? $emit('detail', scope.row) : null">
             
-            <template v-if="currentDialogType === 'part_fill' && !isDisabled && !scope.row.id">
+            <template v-if="['part_fill', 'quick_add', 'insert'].includes(currentDialogType) && !isDisabled && !scope.row.id">
                <!-- 树选择 / 分类树 -->
                <el-tree-select v-if="col.htmlType === 'tree-select' || col.htmlType === 'cascader'" v-model="scope.row[col.columnName]" :data="dictOptions[col.columnName] || col.parsedOptions || []" :props="{ label: 'label', value: 'value', children: 'children' }" size="small" style="width: 100%" clearable check-strictly />
                <!-- 下拉选择 / 远程数据源 -->
@@ -66,51 +66,52 @@
                <el-input v-else :type="col.htmlType === 'textarea' ? 'textarea' : 'text'" v-model="scope.row[col.columnName]" :placeholder="'请输入' + col.columnComment" size="small" />
             </template>
             <template v-else>
-              <!-- 远程数据字典 -->
-              <template v-if="remoteDataComponents.includes(col.htmlType)">
-                <el-button v-if="index === 0" link type="primary">{{ getDictLabel(dictOptions, col, scope.row[col.columnName]) }}</el-button>
-                <span v-else>{{ getDictLabel(dictOptions, col, scope.row[col.columnName]) }}</span>
-              </template>
-              <!-- 图片上传 -->
-              <template v-else-if="col.htmlType === 'image-upload'">
-                <image-upload v-model="scope.row[col.columnName]" :disabled="true" />
-              </template>
-              <!-- 文件上传 -->
-              <template v-else-if="col.htmlType === 'upload'">
-                <div v-if="scope.row[col.columnName]">
-                    <template v-if="Array.isArray(scope.row[col.columnName])">
-                      <div v-for="(file, idx) in scope.row[col.columnName]" :key="idx" style="margin-bottom: 5px;">
-                          <template v-if="file.url && (file.url.includes('type=image') || /\.(jpg|jpeg|png|gif|bmp)$/.test(file.name))">
-                            <image-preview :src="file.url" :width="40" :height="40" style="display:inline-block" />
-                          </template>
-                          <el-button v-else link type="primary" @click.stop="$emit('file-preview', file)">{{ file.name }}</el-button>
-                      </div>
-                    </template>
-                    <span v-else>{{ scope.row[col.columnName] }}</span>
-                </div>
-              </template>
-              <!-- 城市选择 -->
-              <template v-else-if="col.htmlType === 'city-select'">
-                <city-select v-model="scope.row[col.columnName]" :disabled="true" />
-              </template>
-              <!-- 日期时间 -->
-              <span v-else-if="col.htmlType === 'datetime'">{{ parseTime(scope.row[col.columnName]) || '-' }}</span>
-              <!-- 普通文本 -->
-              <template v-else-if="col.htmlType === 'input' || !col.htmlType">
-                <el-button v-if="index === 0" link type="primary">{{ scope.row[col.columnName] ?? '-' }}</el-button>
-                <span v-else>{{ scope.row[col.columnName] ?? '-' }}</span>
-              </template>
-              <template v-else>
-                <el-button v-if="index === 0" link type="primary">{{ scope.row[col.columnName] ?? '-' }}</el-button>
-                <span v-else>{{ scope.row[col.columnName] ?? '-' }}</span>
-              </template>
+               <!-- ... 保持原有渲染逻辑 ... -->
+               <template v-if="remoteDataComponents.includes(col.htmlType)">
+                 <span v-if="index === 0" class="action-text-link primary" @click.stop="isDisabled ? $emit('detail', scope.row) : null">
+                   {{ getDictLabel(dictOptions, col, scope.row[col.columnName]) }}
+                 </span>
+                 <span v-else>{{ getDictLabel(dictOptions, col, scope.row[col.columnName]) }}</span>
+               </template>
+               <template v-else-if="col.htmlType === 'image-upload'">
+                 <image-upload v-model="scope.row[col.columnName]" :disabled="true" />
+               </template>
+               <template v-else-if="col.htmlType === 'upload'">
+                 <div v-if="scope.row[col.columnName]">
+                     <template v-if="Array.isArray(scope.row[col.columnName])">
+                       <div v-for="(file, idx) in scope.row[col.columnName]" :key="idx" style="margin-bottom: 5px;">
+                           <template v-if="file.url && (file.url.includes('type=image') || /\.(jpg|jpeg|png|gif|bmp)$/.test(file.name))">
+                             <image-preview :src="file.url" :width="40" :height="40" style="display:inline-block" />
+                           </template>
+                           <el-button v-else link type="primary" @click.stop="$emit('file-preview', file)">{{ file.name }}</el-button>
+                       </div>
+                     </template>
+                     <span v-else>{{ scope.row[col.columnName] }}</span>
+                 </div>
+               </template>
+               <template v-else-if="col.htmlType === 'city-select'">
+                 <city-select v-model="scope.row[col.columnName]" :disabled="true" />
+               </template>
+               <span v-else-if="col.htmlType === 'datetime'">{{ parseTime(scope.row[col.columnName]) || '-' }}</span>
+               <template v-else-if="col.htmlType === 'input' || !col.htmlType">
+                 <span v-if="index === 0" class="action-text-link primary" @click.stop="isDisabled ? $emit('detail', scope.row) : null">
+                   {{ scope.row[col.columnName] ?? '-' }}
+                 </span>
+                 <span v-else>{{ scope.row[col.columnName] ?? '-' }}</span>
+               </template>
+               <template v-else>
+                 <span v-if="index === 0" class="action-text-link primary" @click.stop="isDisabled ? $emit('detail', scope.row) : null">
+                   {{ scope.row[col.columnName] ?? '-' }}
+                 </span>
+                 <span v-else>{{ scope.row[col.columnName] ?? '-' }}</span>
+               </template>
             </template>
           </div>
         </template>
       </el-table-column>
       <el-table-column label="操作" :width="isDisabled ? 70 : 180" align="center">
         <template #default="scope">
-          <el-button v-if="scope.row.id" link type="primary" @click="$emit('detail', scope.row)">查看</el-button>
+          <span v-if="scope.row.id" class="action-text-link primary" @click.stop="$emit('detail', scope.row)">查看</span>
           <el-button v-if="!isDisabled && scope.row.id" link type="primary" @click="$emit('edit', scope.row)">修改</el-button>
           <el-button v-if="!isDisabled" link type="danger" @click="$emit('remove', scope.row)">移除</el-button>
         </template>
@@ -220,5 +221,23 @@ function isFieldEmpty(row, key) {
   border: none !important;
   box-shadow: 0 4px 12px rgba(56, 161, 105, 0.2) !important;
   color: white !important;
+}
+
+.action-text-link {
+  cursor: pointer;
+  user-select: none;
+  font-size: 13px;
+  transition: all 0.2s;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.action-text-link.primary {
+  color: #409eff;
+}
+
+.action-text-link:hover {
+  text-decoration: underline;
+  opacity: 0.85;
 }
 </style>

@@ -180,6 +180,7 @@
                         <el-option label="部分填写" value="part_fill" />
                         <el-option label="添加他表数据" value="insert" />
                         <el-option label="多模块选择" value="multi_module" />
+                        <el-option label="快速添加" value="quick_add" />
                     </el-select>
                 </el-form-item>
                 <el-form-item v-if="form.componentType === 'input-relate'" label="搜索条件" prop="relateSearch">

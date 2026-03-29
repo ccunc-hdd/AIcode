@@ -694,9 +694,10 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
      * 校验模型列配置的合法性
      */
     private void validateModelColumn(SysLcModelColumn modelColumn) {
-        if ("input-relate".equals(modelColumn.getComponentType()) && "part_fill".equals(modelColumn.getRelateType())) {
+        if ("input-relate".equals(modelColumn.getComponentType()) && 
+            ("part_fill".equals(modelColumn.getRelateType()))) {
             if (StringUtils.isEmpty(modelColumn.getRelateSearch())) {
-                throw new com.huidiandian.common.exception.ServiceException("部分填写模式下，必须配置搜索条件（填写字段配置词）");
+                throw new com.huidiandian.common.exception.ServiceException("部分填写或快速添加模式下，必须配置搜索条件（填写字段配置词）");
             }
         }
     }

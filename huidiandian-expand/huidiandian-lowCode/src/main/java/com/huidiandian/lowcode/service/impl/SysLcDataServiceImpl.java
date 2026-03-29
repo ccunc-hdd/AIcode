@@ -547,15 +547,12 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                                         log.error("自动创建相关字段子记录失败，表名: {}, 数据: {}", relateTable, mapItem, e);
                                         throw new ServiceException("关联数据 [" + col.getColumnComment() + "] 录入失败：" + e.getMessage());
                                     }
-                                } else {
+                                } 
+                                else {
+                                    // 有 ID: 仅提取 ID 用于主表属性绑定，不再执行子表原有数据的自动更新
                                     try {
-                                        // 有 ID: 根据用户提交的最新列表内容执行自动更新
-                                        Long existId = Long.valueOf(mapId.toString());
-                                        updateData(relateTable, existId, mapItem);
-                                        newList.add(existId);
+                                        newList.add(Long.valueOf(mapId.toString()));
                                     } catch (Exception e) {
-                                        log.error("自动更新相关字段子记录失败，表名: {}, ID: {}", relateTable, mapId, e);
-                                        // 降级处理：核心更新失败了，但为了主表流程可能继续，或者抛出异常确保一致性
                                         newList.add(mapId);
                                     }
                                 }
@@ -572,18 +569,12 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                                 Long newId = insertData(relateTable, mapItem);
                                 data.put(columnName, newId);
                             } catch (Exception e) {
-                                log.error("自动创建相关字段子记录失败，表名: {}, 数据: {}", relateTable, mapItem, e);
+                                log.error("自动创建相关字段单记录失败，表名: {}, 数据: {}", relateTable, mapItem, e);
                                 throw new ServiceException("关联数据 [" + col.getColumnComment() + "] 录入失败：" + e.getMessage());
                             }
                         } else {
-                            try {
-                                Long existId = Long.valueOf(mapId.toString());
-                                updateData(relateTable, existId, mapItem);
-                                data.put(columnName, existId);
-                            } catch (Exception e) {
-                                log.error("自动更新相关字段单记录失败，表名: {}, ID: {}", relateTable, mapId, e);
-                                data.put(columnName, mapId);
-                            }
+                            // 有 ID: 仅提取 ID 绑定，不执行更新
+                            data.put(columnName, mapId);
                         }
                     }
                 }

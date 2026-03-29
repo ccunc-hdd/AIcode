@@ -29,24 +29,22 @@
           <el-button 
             v-if="['select', 'multiple', 'multi_module', 'part_fill'].includes(currentDialogType)" 
             type="primary" 
-            link 
-            class="action-link-btn"
+            size="small" 
+            class="gradient-btn" 
             @click="handleOpenDialog"
           >
-            <el-icon><Search /></el-icon>
-            <span>{{ hasValue ? '重选' : '选择' }}{{ label }}</span>
+            <el-icon><Search /></el-icon> 选择{{ label }}
           </el-button>
 
-          <!-- insert 模式显示添加按钮 -->
+          <!-- insert / quick_add 模式显示添加按钮 -->
           <el-button 
-            v-if="currentDialogType === 'insert'" 
+            v-if="['insert', 'quick_add'].includes(currentDialogType)" 
             type="success" 
-            link 
-            class="action-link-btn"
+            size="small" 
+            class="gradient-btn-success" 
             @click="handleOpenDialog"
           >
-            <el-icon><Plus /></el-icon>
-            <span>添加{{ label }}</span>
+            <el-icon><Plus /></el-icon> 添加{{ label }}
           </el-button>
 
           <!-- 3. 后置插槽：用于添加额外的操作，如配置图标 -->
@@ -443,6 +441,12 @@ async function refreshConfig() {
 }
 
 async function handleOpenDialog() {
+  // 核心功能点：如果是'快速添加(quick_add)'模式，直接执行行内追加空行，不开启对话框弹窗
+  if (currentDialogType.value === 'quick_add' && !props.isDisabled) {
+     handleInlineAdd();
+     return;
+  }
+  
   dialogVisible.value = true;
   loading.value = true;
   // 关键：打开选择器前清空选中的记录缓存，确保不出现默认勾选
@@ -470,6 +474,22 @@ async function handleOpenDialog() {
   } finally {
     loading.value = false;
   }
+}
+
+/** 触发快速行内新增空记录 */
+function handleInlineAdd() {
+  const newItem = {
+     id: null,
+     _original_id: null,
+     _is_new: true
+  };
+  // 初始化元数据中的业务字段为空，确保响应式监听
+  listColumns.value.forEach(col => {
+     newItem[col.columnName] = undefined;
+  });
+
+  displayList.value = [...displayList.value, newItem];
+  syncToModelValue();
 }
 
 function handleDetail(row) {
@@ -551,18 +571,19 @@ async function handleInsertSuccess(entryId) {
 }
 
 function syncToModelValue() {
-  const isPartFill = currentDialogType.value === 'part_fill' || props.dialogType === 'part_fill';
+  const isFullSyncMode = ['part_fill', 'quick_add'].includes(currentDialogType.value) || 
+                          props.dialogType === 'part_fill' || props.dialogType === 'quick_add';
   
   const ids = displayList.value.map(item => {
-    // 关键修正：如果是部分填写模式，抛出完整对象（带入内部标记、可编辑字段等，以便后端执行增量修改）
-    if (isPartFill) {
+    // 关键修正：如果是'部分填写'或'快速添加'模式，抛出完整对象数组，以便后端执行 CRUD 增量逻辑
+    if (isFullSyncMode) {
       return { ...item };
     }
     return item.id;
   });
 
   const limit = (columnConfig.value ? columnConfig.value.selectLimit : 1) || 1;
-  const isActuallyMultiple = limit > 1 || props.multiple || isPartFill || props.showType === 'table';
+  const isActuallyMultiple = limit > 1 || props.multiple || isFullSyncMode || props.showType === 'table';
 
   let newValue;
   if (!isActuallyMultiple && ids.length <= 1) {
