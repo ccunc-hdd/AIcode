@@ -239,7 +239,13 @@
 
           <!-- 步骤 4: 前后端开发 -->
           <div v-if="currentStep === 4" class="step-content">
-             <div class="placeholder-box">前后端接口对接模块正在规划中...</div>
+             <div class="placeholder-box" style="flex-direction: column; gap: 20px;">
+                <el-icon :size="60" color="#e6e9f0"><MagicStick /></el-icon>
+                <div style="text-align: center;">
+                  <p style="margin-bottom: 10px; color: #606266;">点击下方按钮获取“前后端开发”提示词，将提示词复制到AI开发工具中实现前后端开发</p>
+                  <el-button type="primary" size="large" icon="MagicStick" @click="handleGetPrompt">获取提示词</el-button>
+                </div>
+             </div>
           </div>
         </div>
       </div>
@@ -396,6 +402,26 @@
     <DataServiceDialog v-model="dataServiceOpen" :title="dataServiceTitle" :data="serviceData" :readonly="isView" @success="getAssociatedServices" />
 
     <ApiTestDialog v-model="testOpen" :data="testData" />
+
+    <!-- 提示词查看对话框 -->
+    <el-dialog v-model="promptDialog.open" :title="promptDialog.title" width="800px" append-to-body>
+        <div style="background-color: #f8f9fc; padding: 20px; border-radius: 8px;">
+            <el-input
+                v-model="promptDialog.content"
+                type="textarea"
+                :rows="20"
+                readonly
+                placeholder="正在获取提示词内容..."
+                class="prompt-textarea"
+            />
+        </div>
+        <template #footer>
+            <div class="dialog-footer">
+                <el-button type="primary" icon="CopyDocument" @click="handleCopy(promptDialog.content)">复 制</el-button>
+                <el-button @click="promptDialog.open = false">关 闭</el-button>
+            </div>
+        </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -511,6 +537,13 @@ const aiDialog = reactive({
     showResult: true,
     alertConfig: null,
     onConfirm: null
+});
+
+/** 提示词对话框逻辑 */
+const promptDialog = reactive({
+    open: false,
+    title: '前后端开发提示词',
+    content: ''
 });
 
 function openAiDialog(title, promptParams, onConfirm, config = {}) {
@@ -927,6 +960,30 @@ function handleWizardNext() {
         }
     }
 }
+
+/** 获取特定提示词 */
+function handleGetPrompt() {
+    const promptId = "165";
+    proxy.$modal.loading("正在获取提示词...");
+    request({
+        url: '/ai/prompt/detail',
+        method: 'get',
+        params: { 
+            id: promptId, 
+            nodeId: form.value.pageCategory || '', 
+            moduleId: form.value.modelId || '', 
+            templateId: form.value.id || '', 
+            columnId: '', 
+            dataId: '' 
+        }
+    }).then(res => {
+        // res.data 即为替换变量后的提示词内容
+        promptDialog.content = res.data || res.content || "";
+        promptDialog.open = true;
+    }).finally(() => {
+        proxy.$modal.closeLoading();
+    });
+}
 </script>
 
 <style scoped lang="scss">
@@ -1144,6 +1201,19 @@ function handleWizardNext() {
           border-color: #1d6edc;
           box-shadow: 0 0 0 3px rgba(29, 110, 220, 0.1);
         }
+      }
+    }
+
+    .prompt-textarea {
+      :deep(.el-textarea__inner) {
+        border: none;
+        background-color: transparent;
+        padding: 0;
+        font-family: 'Courier New', Courier, monospace;
+        font-size: 14px;
+        line-height: 1.6;
+        color: #333;
+        resize: none;
       }
     }
 

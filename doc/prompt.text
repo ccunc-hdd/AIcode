@@ -1,276 +1,70 @@
-1、基于低代码开发平台的惠点点管理系统，目前完成了表结构设计、页面需求分析和静态页面代码编写。
-任务目标：将提供的静态 Vue 页面文件转换为“动态数据驱动”页面。具体包括：
-- 将静态 HTML 中的固定数字、列表、图表数据替换为平台低代码组件/接口调用。
-- 编写与页面数据需求匹配的“数据服务（Data Service）”配置（JSON 格式，含 SQL）。
-- 实现页面交互逻辑（如按钮点击、查询、刷新、弹窗表单、数据删除等）的动态化。
-由于页面代码篇幅较长，请严格按照以下“修改需求”进行转换，并返回完整的 HTML 代码和 JSON 配置文件。
-1.1页面的详细设计说明。
-该页面为工作门户子系统的核心数据可视化页面，采用综合大屏布局，旨在为管理者提供全局、实时的运营态势感知。页面整体采用深色背景以突出图表内容，主要分为四个区域。顶部中央为醒目的系统标题“运营总览”，左侧显示实时在线用户数、今日新增任务数等关键指标卡片，每个卡片配有动态变化的数字和简洁的趋势图标。顶部右侧为日期范围选择器和数据刷新按钮。页面主体分为三列：左侧第一列纵向排列两个主要图表，上方为“近30日任务完成趋势折线图”，下方为“各模块活跃度环形图”，直观展示任务完成情况和各子系统（如商品管理、基础数据）的使用热度分布。中间第二列为核心区域，上方为“实时任务流转状态桑基图”，动态展示任务从创建、分配到完成、关闭的全流程数据流向；下方为“今日紧急任务列表”，以滚动表格形式展示，每条任务可点击查看详情。右侧第三列上方为“人员绩效排行榜”，以柱状图展示任务处理量Top10的员工；下方为“系统公告与预警信息区”，滚动显示最新的系统通知和异常预警（如任务积压）。所有图表均支持点击下钻，例如点击“各模块活跃度环形图”的某个扇区，可跳转至该模块的详细分析页面。页面数据每5分钟自动刷新一次，也可手动刷新。
-1.2表结构。
-工作门户子系统有以下业务模块：测试(lc_cs)。
-测试的字段：标题[title]、摘要[summary]、类别[category_id]、附件[attachment]、单行文本[test_input]、多行文本[test_textarea]、数字框[test_number]、密码框[test_password]、下拉选择[test_select]、单选框[test_radio]、单个勾选[test_checkbox_single]、复选框组[test_checkbox_group]、开关[test_switch]、级联选择[test_cascader]、树选择[test_tree_select]、穿梭框[test_transfer]、日期选择[test_date]、时间选择[test_time_picker]、时间点选择[test_time_select]、评分[test_rate]、滑块[test_slider]、颜色选择[test_color]、富文本编辑器[test_editor]、代码编辑器[test_code]、图片上传[test_image]、文件上传[test_file]、城市选择[test_city]、坐标拾取[test_map]、相关字段(选人)[test_relate]；。
-注：所有业务模块表（以 `lc_` 开头的表）中严禁使用 `status` 字段，一律使用 `audit_status` (审核状态:0待审核, 1通过, 2驳回)。
-此外，所有业务表均包含以下公共字段：`id`(主键)、`user_id`(创建人/关联用户)、`create_time`(创建时间)、`dept_id`(创建人所在部门)、`update_time`(更新时间)。
-工作门户子系统的业务模块有以下相关字段关联表：
-。
-惠点点管理系统的基础模块有：用户表（sys_user）、部门表（sys_dept)、数据字典（sys_dict_type，sys_dict_data）、附件表（sys_file）、日志表（sys_logininfor）、消息通知（sys_notice）。
-- **sys_user (用户表)**：id(用户ID), deptId(部门ID), unitId(单位ID), userName(用户账号), nickName(用户昵称), email(用户邮箱), phonenumber(手机号码), sex(用户性别:0男,1女,2未知), avatar(用户头像), password(密码), status(状态:0正常,1停用), delFlag(删除标志:0存在,2删除), loginIp(最后登录IP), loginDate(最后登录时间), pwdUpdateDate(密码最后更新时间), createBy(创建者), createTime(创建时间), updateBy(更新者), updateTime(更新时间), remark(备注)
-- **sys_dept (部门表)**：id(部门ID), parentId(父部门ID), ancestors(祖级列表), deptName(部门名称), orderNum(显示顺序), leader(负责人), phone(联系电话), email(邮箱), status(部门状态:0正常,1停用), delFlag(删除标志:0存在,2删除), createBy(创建者), createTime(创建时间), updateBy(更新者), updateTime(更新时间)
-- **sys_dict_type (字典类型表)**：id(字典主键), dictName(字典名称), dictType(字典类型), status(状态:0正常,1停用), createBy(创建者), createTime(创建时间), updateBy(更新者), updateTime(更新时间), remark(备注)
-- **sys_dict_data (字典数据表)**：id(字典编码), dictSort(字典排序), dictLabel(字典标签), dictValue(字典键值), dictType(字典类型), cssClass(样式属性), listClass(表格样式), isDefault(是否默认:Y是,N否), status(状态:0正常,1停用), createBy(创建者), createTime(创建时间), updateBy(更新者), updateTime(更新时间), remark(备注)
-- **sys_logininfor (访问记录表)**：id(访问ID), userName(用户账号), status(登录状态:0成功,1失败), ipaddr(登录地址), loginLocation(登录地点), browser(浏览器), os(操作系统), msg(提示消息), loginTime(访问时间)
-- **sys_notice (通知公告表)**：id(公告ID), noticeTitle(公告标题), noticeType(公告类型:1通知,2公告), noticeContent(公告内容), status(状态:0正常,1关闭), createBy(创建者), createTime(创建时间), updateBy(更新者), updateTime(更新时间), remark(备注)
-角色数据详情如下：超级管理员(admin)；普通角色(common)；领导(leader)；员工(yuangong)；游客(tourist)。
-2、数据服务说明
-### 1. 核心执行逻辑配置
-*   **自定义SQL (`customSql`)**：
-    *   **内容**：填写原生的数据库查询语句（支持标准 Spring JDBC / MySQL 语法）。
-    *   **语法**：必须使用 `:paramName` 进行动态参数占位。**禁止使用 MyBatis 的 `#{...}`、`<if>` 或 `<where>` 标签**。
-    *   **动态条件处理**：使用 `(:paramName IS NULL OR field = :paramName)` 语法处理可选参数。
-    *   **示例**：`SELECT * FROM sys_user WHERE (:deptId IS NULL OR dept_id = :deptId) AND status = '0'`。
-*   **服务编码 (`code`)**：
-    *   作为调用凭证。后端接口通过此编码定位到该条 SQL 配置。
-    *   调用方式：通常前端通过 POST 方式发送 JSON 参数至执行端点，后端解析此 SQL 并执行。
+# 任务指令：惠点点管理系统 - 前后端功能集成开发
 
-### 2. 参数绑定配置
-*   **请求参数 (`reqParamsJson`)**：
-    *   **作用**：定义 `customSql` 中用到的冒号占位符。
-    *   **结构**：JSON 数组，描述参数的字段名、中文名、类型（String/Number）及验证规则。
-    *   **强约束**：**如果 SQL 中定义了 `:paramName`，则前端发起调用时，请求参数对象中必须包含 `paramName` 键值对，即使其值为空。**
-    *   **关联**：当请求发起时，若 JSON 传入 `{"deptId": 100}`，系统会自动将其注入到 SQL 的 `:deptId` 中。
-*   **响应参数 (`resParamsJson`)**：
-    *   **作用**：定义 SQL 执行后的结果集映射。
-    *   **结构**：JSON 格式，指定返回结果的字段名称。
-    *   **优势**：即使 SQL 查出了 `user_id`，你可以通过此配置将其映射为前端易读的 `value` 或 `key`。
+## 1. 任务背景与目标
+你现在是一名高级全栈开发工程师。目前“惠点点管理系统”已完成“运营总览”大屏页面的展现需求分析与前端原型代码编写。
+**你的目标：** 根据提供的详细设计说明、表结构以及现有的前端代码，完成完整的后端业务逻辑实现（Java）、数据库变更、以及前后端接口联调。
 
-### 3. 高级调优配置（对自定义SQL尤为重要）
-*   **缓存配置 (`isCache` + `cacheTime`)**：
-    *   **场景**：由于自定义 SQL 可能涉及多表 JOIN 或复杂聚合，执行效率可能较低。
-    - **原理**：开启后，系统会缓存相同查询参数的结果。
-    - **建议**：对于统计图表数据、基础档案下拉菜单，建议设置 300-600 秒缓存。
-*   **限流配置 (`isLimit`)**：
-    *   **场景**：防止因单个 SQL 编写不当（如全表扫描）被高频调用而拖慢整个数据库。
-    - **建议**：对公开访问或涉及大数据量操作的自定义接口设置频率限制。
+## 2. 项目上下文 (核心参考)
+- **项目结构文档：** `doc/project_structure.md` (请先阅读此文件以了解模块分层)。
+- **技术栈：** 
+  - 后端：Java 17, Spring Boot 3.5.8, MyBatis, Spring Security (JWT), MySQL 8.2.0。
+  - 前端：Vue 3.x, Vite, Element Plus, ECharts。
+- **编码规范：** 必须严格遵守《阿里巴巴Java开发手册》，并通过代码扫描。
 
-### 4. 安全红线（绝对禁令）
-*   **严禁关键词**：数据服务 SQL 中禁止出现以下任何涉及数据删除、结构变更或权限管理的关键词：
-    `delete`, `drop`, `alter`, `truncate`, `create`, `replace`, `rename`, `comment`, `grant`, `revoke`, `commit`, `rollback`
-*   **操作规范**：
-    *   **删除操作**：**严禁通过自定义 SQL 实现删除（DELETE）逻辑。** 若需实现数据删除，前端必须调用通用数据接口（DELETE ` /api/lc/data/${tableName}/${id}`）。
-    *   **更新操作**：仅允许使用 `UPDATE` 和 `INSERT` 处理简单的业务逻辑，且不得触碰表结构调整。
-### 5. 分页执行说明
-*   **触发条件**：当前端传入 `page` 和 `perPage` 参数时，系统会自动开启分页模式。
-*   **占位符**：
-    *   起始行偏移（Offset）：使用 **`:_offset`**。
-    *   每页条数（Limit）：使用 **`:_limit`**。
-*   **示例**：`SELECT * FROM lc_cs ORDER BY create_time DESC LIMIT :_offset, :_limit`。
-**SQL语句分为两种类型：数据查询类SQL、数据处理类SQL。**
+## 3. 详细设计要求
+### 3.1 页面功能描述 (大屏可视化)
+该页面为工作门户子系统的核心数据可视化页面，采用综合大屏布局，旨在为管理者提供全局、实时的运营态势感知。
+- **指标展示：** 顶部显示实时在线用户数、今日新增任务数、待办任务、未恢复告警、完成率等关键指标卡片，配有动态趋势。
+- **趋势分析：** “近30日任务完成趋势折线图”。
+- **热度分布：** “各模块活跃度环形图”（商品管理、基础数据等）。
+- **流程追踪：** “实时任务流转状态桑基图”，动态展示任务从创建到关闭的全流程。
+- **实时列表：** “今日紧急任务列表”（滚动表格，点击查看详情）。
+- **排行与预警：** “人员绩效排行榜”与“系统公告与预警信息区”。
+- **自动化逻辑：** 每5分钟自动刷新数据，支持手动刷新和图表钻取。
 
-*   **数据查询类SQL**：可以查询数据库中单表或多表关联的数据并形成数据接口，提供给前端页面进行调用。
-*   **数据处理类SQL**：指的是写入（Insert）、修改（Update）或删除（Delete）等 SQL 语句。在页面上编写了调用标签的代码后，在页面打开时或点击页面上的按钮后可以触发执行这些 SQL 语句。
+### 3.2 业务模块说明 (lc_cs)
+**模块代码：** `lc_cs` (测试模块)
+**核心字段定义：**
+标题[title]、摘要[summary]、多模块选择[dmkxz]、部分填写[bftx]、子表单[zbd]、快速添加[kstj]、类别[category_id]、附件[attachment]、单行/多行文本、数字[test_number]、下拉选择[test_select]、密码、单选/复选组、开关、级联选择、树选择、穿梭框、日期时间[test_date/time]、评分、滑块、颜色、富文本、代码编辑器、图片/文件上传、地图坐标[test_map]、关联字段(选人)[test_relate]等。
 
-### 5. 前端展示与交互说明
-前端页面通过调用**数据查询类SQL**标签生成的数据接口，在 HTML 页面上显示对应的数据：
-*   **多条数据处理**：如果 SQL 语句返回的数据有多条，可以通过 [for] 循环在页面上进行迭代，从而输出一个**数据列表**或者**带分页的数据列表**。
-*   **二次查询**：在列表上方可以显示**查询条件区域**，用户在查询区域输入条件后，可以触发接口的二次查询，实现动态筛选。
+**基础模块参考：**
+用户表(sys_user)、部门表(sys_dept)、数据字典(sys_dict_type, sys_dict_data)、附件表(sys_file)、日志表(sys_logininfor)、消息通知(sys_notice)。
 
-### 6. 具体配置项详解
-*   **自定义SQL (`customSql`)**：
-    *   填写原生 SQL。支持使用 `:paramName` 语法接收前端传入的变量。
-    *   支持多表 `JOIN`、子查询及复杂的聚合计算。
-*   **服务编码 (`code`)**：
-    *   接口的唯一“身份证”。前端通过该编码调用对应的 SQL 逻辑。
-*   **请求参数 (`reqParamsJson`)**：
-    *   **作用**：定义 SQL 中所需的入口参数。例如定义了 `deptId`，前端传入该值后，系统会自动将其安全地通过 `:deptId` 方式注入 SQL。
-*   **响应参数 (`resParamsJson`)**：
-    *   定义返回结果的字段结构和映射关系，确保前端拿到的 JSON 数据格式统一且易读。
-*   **结果缓存 (`isCache`)**：
-    *   针对高频执行的查询类 SQL，可配置缓存时长，有效降低数据库负载。
-*   **流量限制 (`isLimit`)**：
-    *   为接口设置调用阈值，防止因复杂 SQL 被恶意或高频调用导致系统变慢。
+## 4. 开发任务清单
+### 第一阶段：后端逻辑实现 (Java)
+1. **模块限制：** 所有的 Controller 和 Service 实现必须在 `huidiandian-admin` 子模块中生成，以符合本项目对入口模块统一管理的要求。
+2. **持久层：** 根据 `lc_cs` 字段要求及关联关系，编写高效的 MyBatis Mapper 接口与 SQL。
+3. **核心接口开发：** 根据大屏展现需求，自行设计合理的 API 路径与业务标识 (如：数据服务 Code 或 RESTful 路径规格)。你需要遵循系统开发规范实现如下功能的业务逻辑：
+   - 指标统计 (Overiew Counts)
+   - 30 日完成趋势 (Monthly Trend)
+   - 模块活跃占比 (Module Activity)
+   - 任务流转桑基图数据 (Sankey Flow Chart)
+   - 人员绩效排行 (User Performance Rank)
+   - 紧急任务列表 (Urgent Task List)
+   - 系统警报与公告 (System Alerts/Notices)
+4. **通用 CRUD 接口：** 自行设计或遵循标准 CRUD 规格实现相关业务模块的数据查询与更新功能，用于支持大屏中任务的“处理”与“查看详情”交互。这些接口需确保与前端请求逻辑对齐。
 
-3、修改需求
-———————页面修改需求说明开始—————————
+### 第二阶段：前后端功能联调
+1. **接口同步性：** 需根据后端实际实现的接口路径与结构，同步修改前端页面 (`index.vue`) 中的接口请求代码（包括 URL 路径、请求方式及参数结构）。
+2. **接口对齐：** 确保前端调用能够正确接收并解析后端返回的 `AjaxResult`。
+3. **视觉无损：** 在进行功能对接时，严禁改动前端样式结构 (CSS)，必须保持原有大屏深色背景及布局。
 
-### 3.1 核心数据交互架构
-页面动态化需遵循以下逻辑：
-1. **统计类/图表类/列表类数据**：通过调用“数据服务（Data Service）”执行自定义 SQL 获取。
-   - 调用地址：`/api/lc/data-service/${code}`
-2. **表单详情数据/单条记录操作（删改）**：通过调用通用 CRUD 接口。
-   - 调用地址：`/lowCode/data/${tableName}/${id}`
+### 第三阶段：质量保障
+1. **单元测试：** 为核心数据聚合 Service 编写 JUnit 5 测试。
+2. **错误处理：** 实现完善的 API 异常拦截与日志记录。
 
-### 3.2 静态数据转动态获取（核心步骤）
-请按以下三个步骤执行转换：
+### 第四阶段：菜单路由与权限注册
+1. **数据库初始化：** 编写 `sys_menu` 的 SQL 插入脚本。
+   - **名称：** 运营总览
+   - **路由地址：** `operationOverview`
+   - **组件路径：** 根据前端 Vue 文件的实际存放路径动态推断 (如：`ai/write/index`)
+   - **权限标识：** 建议根据功能需求自动生成适当的权限字符串 (如：`portal:overview:list`)
+   - **菜单类型：** 菜单 (C)
+2. **集成验证：** 运行 SQL 脚本后，确保该页面能正确出现在“工作门户”目录下，且点击可正常跳转。
 
-#### 第一步：分析并提取数据需求
-根据静态 Vue 页面中的 `data` 或 `ref` 静态数据，提取出所有需要动态加载的模块（指标卡、图表、列表、详情）。
-
-#### 第二步：设计“数据服务”配置（JSON 格式）
-为上述每个动态模块编写对应的 SQL 服务配置。返回格式必须为 JSON 数组：
-```json
-[
-  {
-    "name": "服务名称",
-    "code": "api_${tableName}_${purpose}_${desc}", // 全局唯一编码
-    "customSql": "SELECT ... FROM ... WHERE ...",
-    "reqParamsJson": [], 
-    "resParamsJson": []  
-  }
-]
-```
-**数据服务编码 (`code`) 生成规范（必须严格遵守）：**
-1. **强制格式**：`api_${涉及的主表名}_${功能类型}_${具体业务名}`。
-   - 禁止使用 `overview_stats` 这种过于简单的名称，建议使用 `api_lc_cs_count_overview`。
-2. **功能类型分类**：
-   - `count`: 统计/计数（如 `api_sys_user_count_online`，SQL 应对应 `SELECT count(*) as count ...`）
-   - `list`: 列表查询（如 `api_lc_cs_list_urgent_tasks`）
-   - `trend`: 趋势/图表（如 `api_lc_cs_trend_monthly_completion`）
-   - `rank`: 排行榜（如 `api_lc_cs_rank_user_performance`）
-   - `sankey`: 桑基图/特殊图表（如 `api_lc_cs_sankey_task_flow`）
-3. **全局唯一性**：由于 `code` 作为 URL 的一部分，必须确保不同页面、不同模型生成的 `code` 在整个系统中不重复。
-4. **ResParams 处理**：`resParamsJson` 必须包含 SQL 结果集中所有需要给前端使用的字段名。
-
-**SQL 编写准则（强制性）：**
-- **字段存在性与命名规范（预防幻觉）**：
-  - **原则**：必须严格、逐字对照“1.2 表结构”中的字段名书写。
-  - **严禁行为**：**绝对禁止根据常识猜测、臆造或幻觉出表结构中不存在的字段**。例如：若“1.2 表结构”中没有定义 `priority` 和 `deadline`，即使业务场景需要，也绝不能在 SQL 中书写这些列，否则会导致数据库执行失败。
-  - **严重警告**：数据库表字段均为 **下划线命名 (snake_case)**。严禁改为驼峰命名（如误将 `create_time` 写成 `createTime`）。
-- **业务表字段规范**：**严禁在 `lc_` 前缀的业务表中使用 `status` 字段**。若涉及审核或状态，必须使用 `audit_status`。
-- **关联规范（重要）**：
-   *   所有基础模块（`sys_` 开头的表）主键统一为 `id`（而非 `userId`/`deptId` 等）。
-   *   所有业务模块（`lc_` 开头的表）中标识“创建人”或“所属人”的字段统一为 `user_id`（通常用于关联 `sys_user.id`）。
-- **聚合规范与 ONLY_FULL_GROUP_BY（核心痛点）**：
-   *   **规则**：开启了 `ONLY_FULL_GROUP_BY`。在 `GROUP BY` 查询中，`SELECT` 列表中的每一列要么是聚合函数，要么必须出现在 `GROUP BY` 子句中。
-   *   **示例**：`SELECT DATE(create_time) as day, count(*) FROM lc_cs GROUP BY DATE(create_time)`。
-- **参数占位与动态 SQL（极严约束）**：
-    *   **占位符语法**：必须使用 `:paramName`。**绝对禁止使用 `#{paramName}` 或 `${paramName}`**。
-    *   **禁止 MyBatis 标签**：不允许在 SQL 中书写 `<if>`、`<where>`、`<foreach>` 等标签，否则会导致解析失败。
-    *   **可选参数处理**：对于非必填的查询项，必须使用 `( :paramName IS NULL OR :paramName = '' OR field = :paramName )` 这种标准 SQL 判断逻辑。
-    *   **分页占位符**：系统内置分页占位符为 **`:_offset`** 和 **`:_limit`**。LIMIT 子句必须写为 `LIMIT :_offset, :_limit`。
-- **安全准则（红线约束）**：
-    *   **关键词禁令**：绝对禁止生成包含 `delete`、`drop`、`truncate` 等高危 DML/DDL 关键词的 SQL。
-    *   **删除功能实现**：如果用户要求实现“删除”功能，应引导用户在前端调用通用数据接口对应的 JS 方法，而非编写自定义 `DELETE` SQL。
-- **表名存在性（硬约束，解决报错核心）**：
-    *   **来源限定**：**严禁自行猜测或臆造表名。** 所有的表名必须来源于提示词占位符（如 `{child_nodes_modules_tableNames}` 或 `{target_node_modules_tableNames}`）中明确列出的 `(tableName)` 括号内容。
-    *   **禁止臆造**：如果需求中提到的模块名未在提示词的模块列表中找到对应的表名，必须显式回答“未找到相关模型表”，而不是生成一个类似 `lc_xxx` 的假表名。
-- **排序规范（极严约束）**：
-    *   **默认原则**：如果业务需求未明确指定排序字段，**必须默认使用 `ORDER BY id DESC`**。
-    *   **分页依赖**：在涉及 `LIMIT` 分页的 SQL 中，必须显式包含 `ORDER BY` 条件，且首选 `id` 作为主排序或兜底项，以确保分页结果的确定性。
-- **UNION 操作规范**：
-  - 当使用 `UNION` 或 `UNION ALL` 且子查询涉及 `ORDER BY` 或 `LIMIT` 时，必须使用 **括号** 将每个 `SELECT` 语句包裹起来（如 `(SELECT ...) UNION ALL (SELECT ...)`）。
-  - 若需结果集整体有序，建议在最外层增加 `ORDER BY` 排序。
-- **防止报错**：使用 `COALESCE` 处理可能为空的聚合结果或输入参数。
-- **远程数据源/关联表字段查询（必须）**：
-   *   当业务表字段配置了下拉选项、单选、复选、级联、树选择等涉及“远程数据源”或“关联类别”的组件时，在编写 `customSql` 时必须左关联（LEFT JOIN）`sys_category_tree` 表。
-   *   通过 `business_table.field = sys_category_tree.node_value` 且 `sys_category_tree.category_type = '对应类别编码'` 进行关联。
-   *   注意：如果字段存储的是多个值（如复选框存放逗号分隔的字符串），应结合 `FIND_IN_SET` 或 `GROUP_CONCAT` 进行处理，确保正确显示名称。
-   *   `SELECT` 结果中应包含 `sys_category_tree.node_name` 并在 `resParamsJson` 中映射，以便前端显示名称而非编码。
-   *   示例：`SELECT t.title, c.node_name as category_name FROM lc_cs t LEFT JOIN sys_category_tree c ON t.category_id = c.node_value AND c.category_type = 'lc_cs_category' WHERE t.audit_status = '1'`。
-
-#### 第三步：修改 Vue 页面代码
-1. **脚本（Script）修改**：
-   - 引用 `request` 和 `useUserStore` 等必要模块。
-   - 将所有静态变量初始化为空，并添加 `loading` 状态。
-   - 编写 `fetchData` 系列方法，调用 `/api/lc/data-service/${code}` 获取数据（`${code}` 必须严格匹配上一步生成的 code）。
-   
-    *   **强约束**：**如果 SQL 中定义了 `:paramName`，则前端发起调用时，请求参数对象中必须包含 `paramName` 键值对，即使其值为空。**
-   - **数据结果处理（重要）**：
-     - 所有数据服务返回的结果均为 **数组 (List)**。
-     - 对于**统计类/单行数据**（如 `count` 接口），前端在赋值时必须取数组的第一项：`stats.onlineUsers = res.data[0].count`。
-     - 确保 SQL 查询出的字段别名（`AS` 后的名称）与前端 Vue 代码中定义的属性名一致。
-   - 在 `onMounted` 中触发首次加载。
-   - **ECharts 处理**：在数据回调中调用 `chartInstance.setOption()` 更新数据。
-   - **字段显示处理**：对于有关联名称的字段（如通过 `sys_category_tree` 查询出的 `node_name`），优先展示名称字段。
-2. **模板（Template）修改**：
-   - 将插值表达式（如 `{{ 1286 }}`）替换为对应的动态属性（如 `{{ stats.onlineUsers }}`）。
-   - 将静态 `el-table` 的 `:data` 绑定到动态变量。
-   - 替换所有固定跳转为动态路由或弹窗函数。
-
-### 3.3 低代码组件调用用例（参考指南）
-在修改 `Template` 时，请参考以下标准组件调用方式：
-
-*   **单行/多行文本与数字**：
-    ```html
-    <el-input v-model="form.title" placeholder="请输入标题" />
-    <el-input-number v-model="form.sort" />
-    ```
-*   **常用选择类**：
-    ```html
-    <el-select v-model="form.type"><el-option v-for="item in typeOptions" :key="item.id" :label="item.name" :value="item.id" /></el-select>
-    <el-radio-group v-model="form.audit_status"><el-radio label="0">待审核</el-radio><el-radio label="1">通过</el-radio></el-radio-group>
-    ```
-*   **高级文件类**（action 地址固定）：
-    ```html
-    <image-upload v-model="form.img" :action="`/lowCode/file/upload/${tableName}`" />
-    <file-upload v-model="form.file" :action="`/lowCode/file/upload/${tableName}`" />
-    ```
-*   **关联与特殊组件**：
-    ```html
-    <RelatedField v-model="form.user_id" table-name="sys_user" column-name="user_id" />
-    <Editor v-model="form.content" />
-    ```
-
-### 3.4 专项功能代码实现
-
-#### 3.4.1 获取默认上下文
-- 获取用户信息：`const userStore = useUserStore(); const userId = userStore.id;`
-- 判断角色权限：`proxy.$auth.hasRole('admin')`
-- 获取路由/URL参数：`const route = useRoute(); const id = route.params.id;`
-
-#### 3.4.2 页面操作逻辑模板（必须直接使用）
-- **加载详情**：
-  ```javascript
-  const loadDetail = async () => {
-    const res = await request({ url: `/lowCode/data/${tableName.value}/${currentId.value}`, method: 'get' });
-    if (res.code === 200) Object.assign(form, res.data);
-  };
-  ```
-- **提交表单**：调用 `POST /lowCode/data/${tableName.value}`。
-- **删除数据**（ids 为数组）：
-  ```javascript
-  const handleDelete = (row) => {
-    const delIds = row.id || ids.value.join(',');
-    ElMessageBox.confirm('确认删除？').then(() => {
-      return request({ url: `/lowCode/data/${tableName.value}/${delIds}`, method: 'delete' });
-    }).then(() => { getList(); ElMessage.success('成功'); });
-  };
-  ```
-- **打开弹窗表单/详情**：使用 `<dynamic-renderer>` 组件。
-  ```html
-  <el-dialog v-model="formOpen">
-    <dynamic-renderer v-if="formOpen" :path="`/dynamic/${tableName}/form`" :mode="formMode" :id="formId" @success="handleFormSuccess" />
-  </el-dialog>
-  ```
-
-#### 3.4.3 大屏/统计图表特殊处理
-- **数据绑定**：对于 ECharts，建议将 API 返回的数据映射为 `series.data`。
-- **图片处理**：`const getImgUrl = (val) => val ? BASE_URL + '/file/' + val.split(',')[0] : '';`
-- **日期处理**：使用 `proxy.globalUtils.formatDate(date, 'yyyy-MM-dd')`。
-- **嵌套数据解析**：
-  - **场景**：部分 SQL 为了方便 ECharts 展示，会将复杂的 nodes/links 结构以 JSON 字符串形式存储在一个字段（如 `chart_data`）中返回。
-  - **处理规则**：若接口返回的数据字段（如 `data[0].chart_data`）是 JSON 格式的字符串，前端必须先使用 `JSON.parse()` 进行解析，再进行 ECharts 渲染。
-  - **代码示例**：
-    ```javascript
-    const res = await callDataService('api_code');
-    if (res && res[0] && res[0].chart_data) {
-       const chartData = JSON.parse(res[0].chart_data);
-       myChart.setOption({ series: [{ data: chartData.nodes, links: chartData.links }] });
-    }
-    ```
-
-———————页面修改需求说明结束—————————
-4、工作要求。
-1. **严格性**：必须严格按照“3. 修改需求”进行代码转换，严禁修改页面的 UI 样式或 UI 结构（除非是绑定数据需要）。
-2. **完整性**：返回修改后的完整 `<template>`, `<script>`, `<style>` 代码。
-3. **配置化**：所有通过 SQL 获取的数据必须在返回的 JSON 配置中体现。
-4. **正确性**：生成的 SQL 必须符合 MySQL 语法，且表名、字段名必须与提供的“表结构”一致。
-5. **合规性自检（重要）**：
-   - 检查所有涉及 `lc_` 表的字段，确认没有误用 `status`（应为 `audit_status`）。
-   - 检查所有 `GROUP BY` 语句，确认 `SELECT` 中的非聚合列是否全部出现在 `GROUP BY` 子句中，避免 `ONLY_FULL_GROUP_BY` 报错。
-返回修改后的完整 HTML 代码和 JSON 格式的数据服务配置。
-
-5、HTML文件。
-———————运营总览大屏页面HTML文件代码开始—————————
+## 5. 附录资源
+### 5.1 页面前端代码 (Vue 3)
+———————运营总览大屏页面VUE文件代码开始—————————
 <template>
   <div class="dashboard-container">
     <!-- 页面元数据 -->
@@ -287,9 +81,9 @@
           <div class="card-content">
             <div class="metric-info">
               <div class="metric-label">实时在线</div>
-              <div class="metric-value">1,286</div>
+              <div class="metric-value">{{ stats.onlineUsers || 0 }}</div>
               <div class="trend-icon">
-                <i class="el-icon-caret-top" style="color: #67C23A;"></i> +12%
+                <i class="el-icon-caret-top" style="color: #67C23A;"></i> +{{ stats.onlineTrend || 0 }}%
               </div>
             </div>
             <i class="el-icon-user card-icon"></i>
@@ -300,9 +94,9 @@
           <div class="card-content">
             <div class="metric-info">
               <div class="metric-label">今日新增</div>
-              <div class="metric-value">342</div>
+              <div class="metric-value">{{ stats.todayTasks || 0 }}</div>
               <div class="trend-icon">
-                <i class="el-icon-caret-top" style="color: #67C23A;"></i> +5%
+                <i class="el-icon-caret-top" style="color: #67C23A;"></i> +{{ stats.taskTrend || 0 }}%
               </div>
             </div>
             <i class="el-icon-s-order card-icon"></i>
@@ -313,9 +107,9 @@
           <div class="card-content">
             <div class="metric-info">
               <div class="metric-label">待办任务</div>
-              <div class="metric-value">89</div>
+              <div class="metric-value">{{ stats.pendingTasks || 0 }}</div>
               <div class="trend-icon">
-                <i class="el-icon-caret-bottom" style="color: #F56C6C;"></i> -3%
+                <i class="el-icon-caret-bottom" style="color: #F56C6C;"></i> {{ stats.pendingTrend || 0 }}%
               </div>
             </div>
             <i class="el-icon-s-claim card-icon"></i>
@@ -326,9 +120,9 @@
           <div class="card-content">
             <div class="metric-info">
               <div class="metric-label">未恢复告警</div>
-              <div class="metric-value">12</div>
+              <div class="metric-value">{{ stats.alerts || 0 }}</div>
               <div class="trend-icon">
-                <i class="el-icon-warning" style="color: #E6A23C;"></i> 严重2
+                <i class="el-icon-warning" style="color: #E6A23C;"></i> 严重{{ stats.severeAlerts || 0 }}
               </div>
             </div>
             <i class="el-icon-warning-outline card-icon"></i>
@@ -339,9 +133,9 @@
           <div class="card-content">
             <div class="metric-info">
               <div class="metric-label">完成率</div>
-              <div class="metric-value">92%</div>
+              <div class="metric-value">{{ stats.completionRate || 0 }}%</div>
               <div class="trend-icon">
-                <i class="el-icon-caret-top" style="color: #67C23A;"></i> +7%
+                <i class="el-icon-caret-top" style="color: #67C23A;"></i> +{{ stats.rateTrend || 0 }}%
               </div>
             </div>
             <i class="el-icon-s-data card-icon"></i>
@@ -349,7 +143,7 @@
         </el-card>
       </div>
       <div class="header-controls">
-        <el-date-picker v-model="dateRange" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" size="small" style="width: 240px;"></el-date-picker>
+        <el-date-picker v-model="dateRange" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" size="small" style="width: 240px;" @change="refreshData"></el-date-picker>
         <el-button size="small" type="primary" @click="refreshData" :icon="Refresh">刷新</el-button>
       </div>
     </div>
@@ -509,37 +303,33 @@
 </template>
 
 <script>
-import { ref, onMounted, nextTick, reactive } from 'vue'
+import { ref, onMounted, onUnmounted, nextTick, reactive } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
+import request from '@/utils/request'
 
 export default {
   name: 'OperationOverview',
-  components: {
-    // 按需引入组件（实际项目中会通过全局注册或按需导入）
-  },
   setup() {
-    // 数据指标卡片数据（已内置）
+    // 数据指标卡片数据
     const dateRange = ref([])
+    const stats = reactive({
+      onlineUsers: 0,
+      onlineTrend: 0,
+      todayTasks: 0,
+      taskTrend: 0,
+      pendingTasks: 0,
+      pendingTrend: 0,
+      alerts: 0,
+      severeAlerts: 0,
+      completionRate: 0,
+      rateTrend: 0
+    })
 
-    // 模拟今日紧急任务
-    const urgentTasks = ref([
-      { id: 1, title: '数据库连接池爆满排查', priority: '高', deadline: '今日 18:00' },
-      { id: 2, title: '订单同步失败重试', priority: '高', deadline: '今日 16:00' },
-      { id: 3, title: '网关响应延迟告警处理', priority: '中', deadline: '今日 20:00' },
-      { id: 4, title: '磁盘使用率超过90%', priority: '高', deadline: '今日 15:30' },
-      { id: 5, title: '缓存雪崩风险预防', priority: '中', deadline: '明日 10:00' }
-    ])
-
-    // 模拟公告预警
-    const announcements = ref([
-      { type: 'warning', time: '10:25', content: '【紧急】支付模块任务积压超过100，请及时处理' },
-      { type: 'primary', time: '09:50', content: '【公告】今晚22:00系统例行维护' },
-      { type: 'info', time: '09:10', content: '【预警】商品模块活跃度下降30%' },
-      { type: 'warning', time: '08:30', content: '【异常】基础数据服务响应超时' },
-      { type: 'success', time: '昨日', content: '【恢复】订单处理任务已恢复正常' }
-    ])
+    // 动态数据
+    const urgentTasks = ref([])
+    const announcements = ref([])
 
     // 图表引用
     const trendChart = ref(null)
@@ -557,7 +347,7 @@ export default {
 
     // AI助手相关
     const aiDialogVisible = ref(false)
-    const aiContext = ref('当前在线用户1286人，今日新增任务342件，待办89件，告警12条，完成率92%。近30日任务完成趋势显示持续增长，各模块活跃度商品管理最高，实时任务流转中存在少量积压，紧急任务5条，人员绩效前三为张三、李四、王五。')
+    const aiContext = ref('当前在线用户、今日新增任务、待办任务、告警数量等动态数据已加载，请根据最新运营数据提供优化建议。')
     const aiResult = ref('')
     const aiResultEditable = ref(false)
 
@@ -566,21 +356,142 @@ export default {
     let moduleChartInstance = null
     let sankeyChartInstance = null
     let rankChartInstance = null
+    let refreshInterval = null
+
+    // --- 通用请求方法 ---
+    const callDataService = async (code, params = {}) => {
+      try {
+        const res = await request({ url: `/api/lc/data-service/${code}`, method: 'post', data: params })
+        if (res.code === 200) {
+          return res.data
+        } else {
+          console.error(`数据服务 ${code} 调用失败:`, res.msg)
+          return null
+        }
+      } catch (error) {
+        console.error(`数据服务 ${code} 请求异常:`, error)
+        return null
+      }
+    }
+
+    // --- 数据获取方法 (所有接口返回数组，单行数据取第一个元素)---
+    const fetchStats = async () => {
+      const data = await callDataService('api_lc_cs_count_overview')
+      if (data && data.length) {
+        const item = data[0]
+        stats.onlineUsers = item.onlineUsers || 0
+        stats.onlineTrend = item.onlineTrend || 0
+        stats.todayTasks = item.todayTasks || 0
+        stats.taskTrend = item.taskTrend || 0
+        stats.pendingTasks = item.pendingTasks || 0
+        stats.pendingTrend = item.pendingTrend || 0
+        stats.alerts = item.alerts || 0
+        stats.severeAlerts = item.severeAlerts || 0
+        stats.completionRate = item.completionRate || 0
+        stats.rateTrend = item.rateTrend || 0
+      }
+    }
+
+    const fetchTrend = async () => {
+      loading.trend = true
+      const data = await callDataService('api_lc_cs_trend_monthly_completion')
+      if (data && trendChartInstance) {
+        const dates = data.map(item => item.day)
+        const values = data.map(item => item.count)
+        trendChartInstance.setOption({
+          xAxis: { data: dates },
+          series: [{ data: values }]
+        })
+      }
+      loading.trend = false
+    }
+
+    const fetchModuleActivity = async () => {
+      loading.module = true
+      const data = await callDataService('api_lc_cs_pie_module_activity')
+      if (data && moduleChartInstance) {
+        moduleChartInstance.setOption({
+          series: [{ data: data }]
+        })
+      }
+      loading.module = false
+    }
+
+    const fetchSankey = async () => {
+      loading.sankey = true
+      const data = await callDataService('api_lc_cs_sankey_task_flow')
+      if (data && data[0] && data[0].chart_data && sankeyChartInstance) {
+        try {
+          const chartData = JSON.parse(data[0].chart_data);
+          sankeyChartInstance.setOption({
+            series: [{ data: chartData.nodes, links: chartData.links }]
+          });
+        } catch(e) {
+          console.error('桑基图数据解析失败', e);
+        }
+      }
+      loading.sankey = false
+    }
+
+    const fetchRanking = async () => {
+      loading.rank = true
+      const data = await callDataService('api_lc_cs_rank_user_performance')
+      if (data && rankChartInstance) {
+        const names = data.map(item => item.userName)
+        const values = data.map(item => item.taskCount)
+        rankChartInstance.setOption({
+          xAxis: { data: names },
+          series: [{ data: values }]
+        })
+      }
+      loading.rank = false
+    }
+
+    const fetchUrgentTasks = async () => {
+      const data = await callDataService('api_lc_cs_list_urgent_tasks')
+      if (data) {
+        urgentTasks.value = data
+      }
+    }
+
+    const fetchAnnouncements = async () => {
+      const data = await callDataService('api_sys_notice_list_warnings')
+      if (data) {
+        announcements.value = data
+      }
+    }
+
+    // 统一刷新所有数据
+    const refreshData = () => {
+      ElMessage.info('正在刷新数据...')
+      Promise.all([
+        fetchStats(),
+        fetchTrend(),
+        fetchModuleActivity(),
+        fetchSankey(),
+        fetchRanking(),
+        fetchUrgentTasks(),
+        fetchAnnouncements()
+      ]).then(() => {
+        ElMessage.success('数据已更新')
+      }).catch((e) => {
+      console.log(e)
+        ElMessage.error('部分数据加载失败')
+      })
+    }
 
     // 初始化图表
     const initCharts = () => {
-      // 趋势折线图
       if (trendChart.value) {
         trendChartInstance = echarts.init(trendChart.value)
         trendChartInstance.setOption({
           tooltip: { trigger: 'axis' },
           grid: { left: '5%', right: '5%', bottom: '10%', top: '10%', containLabel: true },
-          xAxis: { type: 'category', data: ['10/1', '10/3', '10/5', '10/7', '10/9', '10/11', '10/13', '10/15', '10/17', '10/19', '10/21', '10/23', '10/25', '10/27', '10/29'] },
+          xAxis: { type: 'category', data: [] },
           yAxis: { type: 'value' },
-          series: [{ data: [150, 230, 180, 290, 320, 400, 380, 450, 520, 490, 580, 610, 660, 700, 750], type: 'line', smooth: true }]
+          series: [{ type: 'line', smooth: true, data: [] }]
         })
       }
-      // 环形图
       if (moduleChart.value) {
         moduleChartInstance = echarts.init(moduleChart.value)
         moduleChartInstance.setOption({
@@ -589,51 +500,30 @@ export default {
           series: [{
             type: 'pie', radius: ['50%', '70%'], avoidLabelOverlap: false,
             label: { show: false }, emphasis: { scale: true },
-            data: [
-              { value: 1230, name: '商品管理' },
-              { value: 980, name: '订单管理' },
-              { value: 750, name: '基础数据' },
-              { value: 520, name: '用户中心' },
-              { value: 430, name: '营销模块' }
-            ]
+            data: []
           }]
         })
         moduleChartInstance.on('click', (params) => {
           ElMessageBox.alert(`即将跳转至${params.name}详细分析页面`, '提示', { confirmButtonText: '确定' }).then(() => {
-            // 模拟跳转提示权限不足
             ElMessage.warning('权限不足，请联系管理员提升权限')
           }).catch(() => {})
         })
       }
-      // 桑基图
       if (sankeyChart.value) {
         sankeyChartInstance = echarts.init(sankeyChart.value)
         sankeyChartInstance.setOption({
           tooltip: { trigger: 'item', triggerOn: 'mousemove' },
-          series: [{
-            type: 'sankey', layout: 'none', emphasis: { focus: 'adjacency' },
-            data: [
-              { name: '创建' }, { name: '分配' }, { name: '处理中' }, { name: '完成' }, { name: '关闭' }, { name: '积压' }
-            ],
-            links: [
-              { source: '创建', target: '分配', value: 160 },
-              { source: '分配', target: '处理中', value: 140 },
-              { source: '处理中', target: '完成', value: 110 },
-              { source: '处理中', target: '积压', value: 30 },
-              { source: '完成', target: '关闭', value: 110 }
-            ]
-          }]
+          series: [{ type: 'sankey', layout: 'none', emphasis: { focus: 'adjacency' }, data: [], links: [] }]
         })
       }
-      // 柱状图
       if (rankChart.value) {
         rankChartInstance = echarts.init(rankChart.value)
         rankChartInstance.setOption({
           tooltip: { trigger: 'axis' },
           grid: { left: '15%', right: '5%', bottom: '10%', top: '10%' },
-          xAxis: { type: 'category', data: ['张三', '李四', '王五', '赵六', '陈七', '周八', '吴九', '郑十', '孙甲', '钱乙'], axisLabel: { rotate: 30 } },
+          xAxis: { type: 'category', data: [], axisLabel: { rotate: 30 } },
           yAxis: { type: 'value' },
-          series: [{ data: [320, 280, 250, 210, 190, 170, 150, 130, 110, 90], type: 'bar', barWidth: '60%' }]
+          series: [{ type: 'bar', barWidth: '60%', data: [] }]
         })
       }
     }
@@ -649,42 +539,41 @@ export default {
         confirmButtonText: '确定',
         cancelButtonText: '取消'
       }).then(() => {
+        // 使用通用CRUD接口打开详情弹窗
         ElMessage.info('功能开发中，敬请期待')
       }).catch(() => {})
     }
 
-    const handleProcess = (row) => {
+    // 处理任务（调用通用CRUD更新接口）
+    const handleProcess = async (row) => {
       ElMessageBox.confirm(`立即处理任务【${row.title}】？`, '提示', {
         confirmButtonText: '处理',
         cancelButtonText: '取消'
-      }).then(() => {
-        ElMessage.success('已提交处理请求')
-      }).catch(() => {})
-    }
-
-    // 刷新数据
-    const refreshData = () => {
-      ElMessage.success('数据刷新中...')
-      loading.trend = true
-      loading.module = true
-      loading.sankey = true
-      loading.rank = true
-      setTimeout(() => {
-        // 模拟刷新图表数据
-        if (trendChartInstance) {
-          trendChartInstance.setOption({ series: [{ data: [160, 240, 190, 300, 330, 410, 390, 460, 530, 500, 590, 620, 670, 710, 760] }] })
+      }).then(async () => {
+        try {
+          // 模拟更新任务状态为已完成（实际需根据业务表结构调整）
+          const res = await request({ 
+            url: `/lowCode/data/lc_cs/${row.id}`, 
+            method: 'put', 
+            data: { audit_status: '2' } // 假设audit_status=2代表已完成
+          })
+          if (res.code === 200) {
+            ElMessage.success('任务处理成功')
+            refreshData() // 刷新列表和统计
+          } else {
+            ElMessage.error(res.msg || '处理失败')
+          }
+        } catch (error) {
+          console.error(error)
+          ElMessage.error('处理失败')
         }
-        loading.trend = false
-        loading.module = false
-        loading.sankey = false
-        loading.rank = false
-        ElMessage.success('数据已更新')
-      }, 800)
+      }).catch(() => {})
     }
 
     // AI助手功能
     const submitToAI = () => {
-      aiResult.value = '基于当前运营数据：在线用户1286，新增任务342，待办89，告警12，完成率92%。建议关注紧急任务积压风险（当前5条），尤其是高优先级数据库任务。推荐增加资源处理积压，并检查支付模块告警。近30日趋势良好，可保持现有节奏。'
+      const summary = `实时在线${stats.onlineUsers}人，今日新增${stats.todayTasks}件，待办${stats.pendingTasks}件，告警${stats.alerts}条，完成率${stats.completionRate}%。`
+      aiResult.value = `基于当前运营数据：${summary}建议关注紧急任务积压风险，尤其是高优先级任务。近30日趋势良好，可保持现有节奏。`
       aiResultEditable.value = true
       ElMessage.success('AI处理完成')
     }
@@ -699,21 +588,39 @@ export default {
       aiDialogVisible.value = false
     }
 
+    // 窗口大小变化处理
+    const handleResize = () => {
+      trendChartInstance?.resize()
+      moduleChartInstance?.resize()
+      sankeyChartInstance?.resize()
+      rankChartInstance?.resize()
+    }
+
     onMounted(() => {
       nextTick(() => {
         initCharts()
-        // 窗口大小变化自适应
-        window.addEventListener('resize', () => {
-          trendChartInstance?.resize()
-          moduleChartInstance?.resize()
-          sankeyChartInstance?.resize()
-          rankChartInstance?.resize()
-        })
+        refreshData()
+        // 设置5分钟自动刷新
+        refreshInterval = setInterval(refreshData, 300000)
+        window.addEventListener('resize', handleResize)
       })
+    })
+
+    onUnmounted(() => {
+      if (refreshInterval) {
+        clearInterval(refreshInterval)
+      }
+      window.removeEventListener('resize', handleResize)
+      // 销毁图表实例
+      trendChartInstance?.dispose()
+      moduleChartInstance?.dispose()
+      sankeyChartInstance?.dispose()
+      rankChartInstance?.dispose()
     })
 
     return {
       dateRange,
+      stats,
       urgentTasks,
       announcements,
       trendChart,
@@ -995,4 +902,4 @@ export default {
   border-radius: 10px;
 }
 </style>
-———————运营总览大屏页面的HTML文件代码结束—————————
+———————运营总览大屏页面的VUE文件代码结束—————————
