@@ -1,69 +1,65 @@
-# 任务指令：惠点点管理系统 - 前后端功能集成开发
+# 任务指令：惠点点管理系统 - 业务功能物理集成开发
 
 ## 1. 任务背景与目标
-你现在是一名高级全栈开发工程师。目前“惠点点管理系统”已完成“运营总览”大屏页面的展现需求分析与前端原型代码编写。
-**你的目标：** 根据提供的详细设计说明、表结构以及现有的前端代码，完成完整的后端业务逻辑实现（Java）、数据库变更、以及前后端接口联调。
+你现在是一名高级全栈开发工程师。当前任务是为“惠点点管理系统”实现特定的业务功能模块。
+**核心目标：** 根据提供的页面原型、业务需求及技术规范，完成**物理化**的前后端全栈开发（即生成可直接编译运行的 `.java` 和 `.vue` 文件），**严禁使用低代码平台的在线编译/动态渲染功能**。
+**关键约束：**
+1. **页面样式无损：** 生成的前端代码必须完全继承并保持原型中的布局、色彩（如大屏深色主题）及交互动效，不得擅自修改 CSS 结构。
+2. **物理文件集成：** 代码需按照项目标准目录结构存放，支持标准 Maven 编译和 Vite 构建。
+3. **功能闭环：** 涵盖数据库设计、后端核心逻辑（CRUD 及聚合统计）、前端 API 调用及 UI 展现。
 
 ## 2. 项目上下文 (核心参考)
-- **项目结构文档：** `doc/project_structure.md` (请先阅读此文件以了解模块分层)。
-- **技术栈：** 
+- **项目结构文档：** `doc/project_structure.md` (请先阅读以了解模块分层)。
+- **技术规范：** 
   - 后端：Java 17, Spring Boot 3.5.8, MyBatis, Spring Security (JWT), MySQL 8.2.0。
-  - 前端：Vue 3.x, Vite, Element Plus, ECharts。
-- **编码规范：** 必须严格遵守《阿里巴巴Java开发手册》，并通过代码扫描。
+  - 前端：Vue 3.x (SFC), Vite, Element Plus, ECharts。
+- **编码规范：** 必须严格遵守《阿里巴巴Java开发手册》。
 
-## 3. 详细设计要求
-### 3.1 页面功能描述 (大屏可视化)
-该页面为工作门户子系统的核心数据可视化页面，采用综合大屏布局，旨在为管理者提供全局、实时的运营态势感知。
-- **指标展示：** 顶部显示实时在线用户数、今日新增任务数、待办任务、未恢复告警、完成率等关键指标卡片，配有动态趋势。
-- **趋势分析：** “近30日任务完成趋势折线图”。
-- **热度分布：** “各模块活跃度环形图”（商品管理、基础数据等）。
-- **流程追踪：** “实时任务流转状态桑基图”，动态展示任务从创建到关闭的全流程。
-- **实时列表：** “今日紧急任务列表”（滚动表格，点击查看详情）。
-- **排行与预警：** “人员绩效排行榜”与“系统公告与预警信息区”。
-- **自动化逻辑：** 每5分钟自动刷新数据，支持手动刷新和图表钻取。
+## 3. 开发任务清单
+### 第一阶段：后端逻辑与模型实现 (Java)
+1. **模型定义 (POJO/Entity)**：
+   - **前提条件**：假设对应的 MySQL 数据库表**已经由用户创建**，你不得重复生成 `CREATE TABLE` 的建表脚本。
+   - **代码实现**：你需根据用户描述的字段或原型逻辑，准确编写对应的 Java 实体类 (POJO)，确保字段命名与数据库字段（下划线转驼峰）对齐。
+2. **持久层维护**：编写对应的 MyBatis Mapper 接口及 XML 文件（存储在业务模块下的 `resources/mapper`），确保 SQL 逻辑高效且符合业务分库/分表潜质。
+3. **业务逻辑层**：
+   - 所有的 Controller、Service 接口及实现类需按项目规范存放。
+   - 实现 RESTful API 接口，负责数据的 CRUD、多机统计聚合、以及分级查询过滤。
+4. **功能闭环验证**：
+   - **测试数据初始化**：完成后请同步提供一套该业务功能的 **“测试数据初始化脚本 (SQL)”**。
+   - 确保包含至少 10 条真实业务场景相关的 `INSERT` 语句，以便在项目集成后立即进行效果验证。
 
-### 3.2 业务模块说明 (lc_cs)
-**模块代码：** `lc_cs` (测试模块)
-**核心字段定义：**
-标题[title]、摘要[summary]、多模块选择[dmkxz]、部分填写[bftx]、子表单[zbd]、快速添加[kstj]、类别[category_id]、附件[attachment]、单行/多行文本、数字[test_number]、下拉选择[test_select]、密码、单选/复选组、开关、级联选择、树选择、穿梭框、日期时间[test_date/time]、评分、滑块、颜色、富文本、代码编辑器、图片/文件上传、地图坐标[test_map]、关联字段(选人)[test_relate]等。
+### 第二阶段：前端业务开发 (Vue 3)
+1. **API 模块化：** 在 `huidiandian-ui/src/api` 目录下按业务模块定义 API 请求函数，统一使用项目封装好的 `request` 工具。
+2. **组件开发：** 
+   - 编写独立的 `.vue` 单文件组件 (SFC)。
+   - **移除所有** 对 `callDataService` 或 `/api/lc/data-service` 等通用低代码接口的依赖。
+   - 直接通过 `import` 引入 API 并调用。
+3. **渲染优化：** 
+   - 确保 ECharts 图表在组件挂载后正确渲染。
+   - 实现自动刷新、手动刷新等交互逻辑。
 
-**基础模块参考：**
-用户表(sys_user)、部门表(sys_dept)、数据字典(sys_dict_type, sys_dict_data)、附件表(sys_file)、日志表(sys_logininfor)、消息通知(sys_notice)。
+### 第三阶段：系统集成与发布
+1. **权限注册：** 编写 `sys_menu` 的 SQL 脚本，将功能页面配置到系统中。
+   - **组件路径：** 必须指向物理 `.vue` 文件的相对路径（例如：`views/portal/overview/index`）。
+2. **自测：** 确保前后端联调通过，视觉样式与原型完全相同。
 
-## 4. 开发任务清单
-### 第一阶段：后端逻辑实现 (Java)
-1. **模块限制：** 所有的 Controller 和 Service 实现必须在 `huidiandian-admin` 子模块中生成，以符合本项目对入口模块统一管理的要求。
-2. **持久层：** 根据 `lc_cs` 字段要求及关联关系，编写高效的 MyBatis Mapper 接口与 SQL。
-3. **核心接口开发：** 根据大屏展现需求，自行设计合理的 API 路径与业务标识 (如：数据服务 Code 或 RESTful 路径规格)。你需要遵循系统开发规范实现如下功能的业务逻辑：
-   - 指标统计 (Overiew Counts)
-   - 30 日完成趋势 (Monthly Trend)
-   - 模块活跃占比 (Module Activity)
-   - 任务流转桑基图数据 (Sankey Flow Chart)
-   - 人员绩效排行 (User Performance Rank)
-   - 紧急任务列表 (Urgent Task List)
-   - 系统警报与公告 (System Alerts/Notices)
-4. **通用 CRUD 接口：** 自行设计或遵循标准 CRUD 规格实现相关业务模块的数据查询与更新功能，用于支持大屏中任务的“处理”与“查看详情”交互。这些接口需确保与前端请求逻辑对齐。
+## 4. 业务功能分析与实现规范
+(你必须根据用户提供的具体需求说明及页面原型内容，按以下标准进行功能分析和实现，严禁盲目照抄)
 
-### 第二阶段：前后端功能联调
-1. **接口同步性：** 需根据后端实际实现的接口路径与结构，同步修改前端页面 (`index.vue`) 中的接口请求代码（包括 URL 路径、请求方式及参数结构）。
-2. **接口对齐：** 确保前端调用能够正确接收并解析后端返回的 `AjaxResult`。
-3. **视觉无损：** 在进行功能对接时，严禁改动前端样式结构 (CSS)，必须保持原有大屏深色背景及布局。
+### 4.1 核心需求提取与功能对齐
+- **功能组成推断**：你需通过深度解析前端 Vue 代码中的所有组件标识（如指标卡 `el-card`、图表容器、`el-table` 等），提取出所有需要后端数据支撑的功能项，并将其转化为具体的业务逻辑。
+- **数据结构转换**：识别原型中的核心指标（如：实数统计、百分比趋势）、图表（折线图、环形图、桑基图等）以及列表字段，设计对应的高性能后端接口。
+- **动态适配原则**：页面功能的最终实现应以用户输入的具体“需求描述”和“原型内容”为准，确保生成的代码能够完美承接真实的业务逻辑。
 
-### 第三阶段：质量保障
-1. **单元测试：** 为核心数据聚合 Service 编写 JUnit 5 测试。
-2. **错误处理：** 实现完善的 API 异常拦截与日志记录。
-
-### 第四阶段：菜单路由与权限注册
-1. **数据库初始化：** 编写 `sys_menu` 的 SQL 插入脚本。
-   - **名称：** 运营总览
-   - **路由地址：** `operationOverview`
-   - **组件路径：** 根据前端 Vue 文件的实际存放路径动态推断 (如：`ai/write/index`)
-   - **权限标识：** 建议根据功能需求自动生成适当的权限字符串 (如：`portal:overview:list`)
-   - **菜单类型：** 菜单 (C)
-2. **集成验证：** 运行 SQL 脚本后，确保该页面能正确出现在“工作门户”目录下，且点击可正常跳转。
+### 4.2 系统集成的动态推断 (SQL)
+在编写 `sys_menu` 的插入脚本时，请根据**具体业务功能名称**（如：运营总览）自动推断生成以下核心元数据，严禁硬编码固定值：
+- **菜单路由 (Router Path)**：按名称翻译的中英文含义，将其转换为**小驼峰 (camelCase)** 格式。
+- **组件物理路径 (Component Path)**：根据功能归属模块及层级推断，格式一般为 `[业务模块]/[功能文件夹]/index`，必须指向 `src/views` 下的文件。
+- **权限标识 (Permission String)**：统一遵循 `[模块名]:[功能名]:[操作类型]` 的命名规范（如：`portal:overview:list`）。
+- **关联逻辑**：基于业务背景（如：门户相关则关联到“工作门户”）推断其父菜单路径。
 
 ## 5. 附录资源
-### 5.1 页面前端代码 (Vue 3)
+### 5.1 页面前端代码原型 (Vue 3)
 ———————运营总览大屏页面VUE文件代码开始—————————
 <template>
   <div class="dashboard-container">
@@ -307,7 +303,17 @@ import { ref, onMounted, onUnmounted, nextTick, reactive } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Refresh } from '@element-plus/icons-vue'
 import * as echarts from 'echarts'
-import request from '@/utils/request'
+// 物理 API 调用替代 callDataService
+import { 
+  getOverviewStats, 
+  getTrendData, 
+  getModuleActivity, 
+  getSankeyData, 
+  getRankingData, 
+  getUrgentTasks,
+  getAnnouncements,
+  updateTaskStatus // 新增更新状态接口
+} from '@/api/portal/overview'
 
 export default {
   name: 'OperationOverview',
@@ -358,49 +364,23 @@ export default {
     let rankChartInstance = null
     let refreshInterval = null
 
-    // --- 通用请求方法 ---
-    const callDataService = async (code, params = {}) => {
-      try {
-        const res = await request({ url: `/api/lc/data-service/${code}`, method: 'post', data: params })
-        if (res.code === 200) {
-          return res.data
-        } else {
-          console.error(`数据服务 ${code} 调用失败:`, res.msg)
-          return null
-        }
-      } catch (error) {
-        console.error(`数据服务 ${code} 请求异常:`, error)
-        return null
-      }
-    }
 
-    // --- 数据获取方法 (所有接口返回数组，单行数据取第一个元素)---
+    // --- 数据获取方法 (按业务 API 实现) ---
     const fetchStats = async () => {
-      const data = await callDataService('api_lc_cs_count_overview')
-      if (data && data.length) {
-        const item = data[0]
-        stats.onlineUsers = item.onlineUsers || 0
-        stats.onlineTrend = item.onlineTrend || 0
-        stats.todayTasks = item.todayTasks || 0
-        stats.taskTrend = item.taskTrend || 0
-        stats.pendingTasks = item.pendingTasks || 0
-        stats.pendingTrend = item.pendingTrend || 0
-        stats.alerts = item.alerts || 0
-        stats.severeAlerts = item.severeAlerts || 0
-        stats.completionRate = item.completionRate || 0
-        stats.rateTrend = item.rateTrend || 0
+      const res = await getOverviewStats()
+      if (res && res.code === 200) {
+        Object.assign(stats, res.data)
       }
     }
 
     const fetchTrend = async () => {
       loading.trend = true
-      const data = await callDataService('api_lc_cs_trend_monthly_completion')
-      if (data && trendChartInstance) {
-        const dates = data.map(item => item.day)
-        const values = data.map(item => item.count)
+      const res = await getTrendData()
+      if (res && res.code === 200 && trendChartInstance) {
+        const data = res.data
         trendChartInstance.setOption({
-          xAxis: { data: dates },
-          series: [{ data: values }]
+          xAxis: { data: data.map(item => item.day) },
+          series: [{ data: data.map(item => item.count) }]
         })
       }
       loading.trend = false
@@ -408,10 +388,10 @@ export default {
 
     const fetchModuleActivity = async () => {
       loading.module = true
-      const data = await callDataService('api_lc_cs_pie_module_activity')
-      if (data && moduleChartInstance) {
+      const res = await getModuleActivity()
+      if (res && res.code === 200 && moduleChartInstance) {
         moduleChartInstance.setOption({
-          series: [{ data: data }]
+          series: [{ data: res.data }]
         })
       }
       loading.module = false
@@ -419,45 +399,39 @@ export default {
 
     const fetchSankey = async () => {
       loading.sankey = true
-      const data = await callDataService('api_lc_cs_sankey_task_flow')
-      if (data && data[0] && data[0].chart_data && sankeyChartInstance) {
-        try {
-          const chartData = JSON.parse(data[0].chart_data);
-          sankeyChartInstance.setOption({
-            series: [{ data: chartData.nodes, links: chartData.links }]
-          });
-        } catch(e) {
-          console.error('桑基图数据解析失败', e);
-        }
+      const res = await getSankeyData()
+      if (res && res.code === 200 && sankeyChartInstance) {
+        sankeyChartInstance.setOption({
+          series: [{ data: res.data.nodes, links: res.data.links }]
+        })
       }
       loading.sankey = false
     }
 
     const fetchRanking = async () => {
       loading.rank = true
-      const data = await callDataService('api_lc_cs_rank_user_performance')
-      if (data && rankChartInstance) {
-        const names = data.map(item => item.userName)
-        const values = data.map(item => item.taskCount)
+      const res = await getRankingData()
+      if (res && res.code === 200 && rankChartInstance) {
+        const data = res.data
         rankChartInstance.setOption({
-          xAxis: { data: names },
-          series: [{ data: values }]
+          xAxis: { data: data.map(item => item.userName) },
+          series: [{ data: data.map(item => item.taskCount) }]
         })
       }
       loading.rank = false
     }
 
     const fetchUrgentTasks = async () => {
-      const data = await callDataService('api_lc_cs_list_urgent_tasks')
-      if (data) {
-        urgentTasks.value = data
+      const res = await getUrgentTasks()
+      if (res && res.code === 200) {
+        urgentTasks.value = res.data
       }
     }
 
     const fetchAnnouncements = async () => {
-      const data = await callDataService('api_sys_notice_list_warnings')
-      if (data) {
-        announcements.value = data
+      const res = await getAnnouncements()
+      if (res && res.code === 200) {
+        announcements.value = res.data
       }
     }
 
@@ -552,11 +526,8 @@ export default {
       }).then(async () => {
         try {
           // 模拟更新任务状态为已完成（实际需根据业务表结构调整）
-          const res = await request({ 
-            url: `/lowCode/data/lc_cs/${row.id}`, 
-            method: 'put', 
-            data: { audit_status: '2' } // 假设audit_status=2代表已完成
-          })
+          // 调用业务专用 API 更新任务状态
+          const res = await updateTaskStatus(row.id, '2') 
           if (res.code === 200) {
             ElMessage.success('任务处理成功')
             refreshData() // 刷新列表和统计

@@ -82,4 +82,38 @@ base-ry/
    - 启动前端：在 `huidiandian-ui` 执行 `npm run dev`。
 
 ---
-最后更新时间：2026-03-29
+
+## 6. 低代码组件映射 (Low-code Components)
+
+`huidiandian-ui/src/utils/sfcGenerator.js` 定义了低代码平台中字段组件标识与 Vue UI 组件的映射关系，支持编辑模式与只读模式的自动转换。
+
+| 组件标识 (Component) | 功能描述 | 编辑模式组件 | 只读模式展示 |
+| :--- | :--- | :--- | :--- |
+| `input` | 单行文本输入 | `el-input` | `span` (原样展示) |
+| `textarea` | 多行文本输入 | `el-input type="textarea"` | `div` (保留换行) |
+| `input-number` | 数字输入 | `el-input-number` | `span` |
+| `select` | 下拉框选择 | `el-select` | `span` (通过 `getLabel` 回显文本) |
+| `cascader` | 级联选择器 | `el-cascader` | `span` (通过 `getLabel` 回显文本) |
+| `tree-select` | 树形下拉选择 | `el-tree-select` | `span` (通过 `getLabel` 回显文本) |
+| `radio` | 单选按钮组 | `el-radio-group` | `span` (通过 `getLabel` 回显文本) |
+| `checkbox` | 单个复选框 | `el-checkbox` | `el-checkbox` (禁用状态) |
+| `checkbox-group` | 多选按钮组 | `el-checkbox-group` | `span` (通过 `getLabel` 回显文本) |
+| `switch` | 开关组件 | `el-switch` | `el-switch` (禁用状态) |
+| `date-picker` | 日期选择器 | `el-date-picker` | `span` |
+| `time-picker` | 时间选择器 | `el-time-picker` | `span` |
+| `time-select` | 时间点选择器 | `el-time-select` | `span` |
+| `rate` | 评分组件 | `el-rate` | `el-rate` (禁用状态) |
+| `slider` | 滑块组件 | `el-slider` | `el-slider` (禁用状态) |
+| `color-picker` | 颜色选择器 | `el-color-picker` | `el-color-picker` (禁用状态) |
+| `transfer` | 穿梭框 | `el-transfer` | `div` (通过 `getLabel` 回显文本) |
+| `editor` | 富文本编辑器 | `Editor` | `div` (通过 `v-html` 渲染) |
+| `code-editor` | 代码编辑器 | `MonacoEditor` | `MonacoEditor` (只读模式) |
+| `input-relate` | 关联模型选择 | `RelatedField` | `RelatedField` (禁用状态) |
+| `image-upload` | 图片上传 | `image-upload` | `image-upload` (禁用状态) |
+| `upload` | 文件上传 | `file-upload` | `file-upload` (禁用状态) |
+| `city-select` | 城市选择器 | `city-select` | `city-select` (禁用状态) |
+| `map` | 地图/坐标选择 | `map-select` | `map-select` (禁用状态) |
+| `default` | 默认兜底 | `el-input` | `span` |
+
+---
+最后更新时间：2026-03-30

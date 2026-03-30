@@ -668,11 +668,12 @@ async function handlePublish(row) {
     publishForm.value = {
         pageCode: row.pageCode,
         versionNum: "", 
+        modelId:row.modelId,
         routePath: routePath,
         terminalType: row.terminalType
     };
     publishOpen.value = true;
-    getNextVersion({ pageCode: row.pageCode, terminalType: row.terminalType }).then(response => {
+    getNextVersion({ pageCode: row.pageCode, terminalType: row.terminalType,modelId:row.modelId }).then(response => {
         publishForm.value.versionNum = response.data;
     });
 }
@@ -735,20 +736,20 @@ function submitPublish() {
 
 /** 历史版本查看 */
 function handleVersionHistory(row) {
-    currentPageCode.value = row.pageCode;
+    versionQueryParams.value.pageCode = row.pageCode;
+    versionQueryParams.value.terminalType = row.terminalType;
+    versionQueryParams.value.modelId = row.modelId;
+    versionQueryParams.value.pageNum = 1;
     versionOpen.value = true;
-    versionQueryParams.pageCode = row.pageCode;
-    versionQueryParams.terminalType = row.terminalType;
-    versionQueryParams.pageNum = 1; // Reset page number when opening history
     getVersionList();
 }
 
 /** 查询版本列表 */
 function getVersionList() {
     versionLoading.value = true;
-    listPageVersions(versionQueryParams).then(response => {
+    listPageVersions(versionQueryParams.value).then(response => {
         versionList.value = response.data || [];
-        versionTotal.value = response.total || 0;
+        versionTotal.value = response.total || (response.data ? response.data.length : 0);
     }).finally(() => {
         versionLoading.value = false;
     });
@@ -756,15 +757,16 @@ function getVersionList() {
 
 /** 回退版本 */
 function handleRollback(row) {
-    proxy.$modal.confirm(`确认要回退到版本 ${row.versionNum} 吗？`).then(() => {
-        rollbackPageVersion({
+    proxy.$modal.confirm(`确认要将页面回滚到版本 ${row.versionNum} 吗？`).then(function () {
+        return rollbackPageVersion({
             pageCode: row.pageCode,
             versionNum: row.versionNum,
-            terminalType: row.terminalType
-        }).then(() => {
-            proxy.$modal.msgSuccess("版本切换成功");
-            getVersionList();
+            terminalType: row.terminalType,
+            modelId: row.modelId
         });
+    }).then(() => {
+        proxy.$modal.msgSuccess("回退成功，预览已生效");
+        versionOpen.value = false;
     });
 }
 
@@ -973,8 +975,7 @@ function handleGetPrompt() {
             nodeId: form.value.pageCategory || '', 
             moduleId: form.value.modelId || '', 
             templateId: form.value.id || '', 
-            columnId: '', 
-            dataId: '' 
+            columnId: ''
         }
     }).then(res => {
         // res.data 即为替换变量后的提示词内容
