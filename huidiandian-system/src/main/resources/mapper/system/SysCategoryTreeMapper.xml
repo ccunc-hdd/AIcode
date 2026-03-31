@@ -25,13 +25,29 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </sql>
 
     <select id="selectSysCategoryTreeList" parameterType="SysCategoryTree" resultMap="SysCategoryTreeResult">
-        <include refid="selectSysCategoryTreeVo"/>
-        <where>  
-            <if test="categoryType != null  and categoryType != ''"> and category_type = #{categoryType}</if>
-            <if test="parentId != null "> and (id = #{parentId} or find_in_set(#{parentId}, ancestors))</if>
-            <if test="nodeName != null  and nodeName != ''"> and node_name like concat('%', #{nodeName}, '%')</if>
-            <if test="status != null  and status != ''"> and status = #{status}</if>
-        </where>
+        <choose>
+            <when test="parentId != null">
+                with recursive tree_path as (
+                    select * from sys_category_tree where id = #{parentId}
+                    union all
+                    select t.* from sys_category_tree t join tree_path tp on t.parent_id = tp.id
+                )
+                select * from tree_path
+                <where>
+                    <if test="categoryType != null and categoryType != ''"> and category_type = #{categoryType}</if>
+                    <if test="nodeName != null and nodeName != ''"> and node_name like concat('%', #{nodeName}, '%')</if>
+                    <if test="status != null and status != ''"> and status = #{status}</if>
+                </where>
+            </when>
+            <otherwise>
+                <include refid="selectSysCategoryTreeVo"/>
+                <where>
+                    <if test="categoryType != null and categoryType != ''"> and category_type = #{categoryType}</if>
+                    <if test="nodeName != null and nodeName != ''"> and node_name like concat('%', #{nodeName}, '%')</if>
+                    <if test="status != null and status != ''"> and status = #{status}</if>
+                </where>
+            </otherwise>
+        </choose>
         order by parent_id, order_num
     </select>
     
@@ -45,9 +61,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		where parent_id = #{id} limit 1
 	</select>
 	
-    <insert id="insertSysCategoryTree" parameterType="SysCategoryTree" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertSysCategoryTree" parameterType="SysCategoryTree">
         insert into sys_category_tree
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null and id != 0">id,</if>
             <if test="categoryType != null and categoryType != ''">category_type,</if>
             <if test="parentId != null">parent_id,</if>
             <if test="ancestors != null">ancestors,</if>
@@ -62,6 +79,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateTime != null">update_time,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null and id != 0">#{id},</if>
             <if test="categoryType != null and categoryType != ''">#{categoryType},</if>
             <if test="parentId != null">#{parentId},</if>
             <if test="ancestors != null">#{ancestors},</if>

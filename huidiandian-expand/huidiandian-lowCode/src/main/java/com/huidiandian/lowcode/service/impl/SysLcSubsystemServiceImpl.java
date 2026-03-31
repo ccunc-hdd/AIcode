@@ -3,6 +3,7 @@ package com.huidiandian.lowcode.service.impl;
 import java.util.List;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.huidiandian.lowcode.mapper.SysLcSubsystemMapper;
@@ -49,6 +50,7 @@ public class SysLcSubsystemServiceImpl implements ISysLcSubsystemService {
      */
     @Override
     public int insertSysLcSubsystem(SysLcSubsystem sysLcSubsystem) {
+        sysLcSubsystem.setId(IdUtils.getSnowflakeId());
         sysLcSubsystem.setCreateTime(DateUtils.getNowDate());
         sysLcSubsystem.setCreateBy(SecurityUtils.getUsername());
         return sysLcSubsystemMapper.insertSysLcSubsystem(sysLcSubsystem);

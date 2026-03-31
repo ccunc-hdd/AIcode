@@ -35,7 +35,7 @@
         where id = #{id}
     </select>
 
-    <insert id="insertSysLcDataServiceLog" parameterType="com.huidiandian.lowcode.domain.log.SysLcDataServiceLog" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertSysLcDataServiceLog" parameterType="com.huidiandian.lowcode.domain.log.SysLcDataServiceLog" >
         insert into sys_lc_data_service_log
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="serviceId != null">service_id,</if>

@@ -30,7 +30,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 
 
 
-    <insert id="batchInsert" parameterType="java.util.List" useGeneratedKeys="true" keyProperty="id">
+    <insert id="batchInsert" parameterType="java.util.List" >
         insert into sys_lc_model_role
         (role_id, model_id, can_add, can_edit, can_view, can_delete, can_download, can_preview, can_import, can_export)
         values

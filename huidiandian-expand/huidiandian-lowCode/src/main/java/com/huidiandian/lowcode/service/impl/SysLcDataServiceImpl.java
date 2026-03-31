@@ -19,6 +19,7 @@ import com.huidiandian.common.core.domain.model.LoginUser;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.DateUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.mapper.SysLcDataMapper;
@@ -445,18 +446,18 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         safeData.put("create_time", DateUtils.getTime());
         safeData.putIfAbsent("del_flag", "0");
         safeData.putIfAbsent("audit_status", "0");
+        
+        Long generatedId = IdUtils.getSnowflakeId();
+        safeData.put("id", generatedId);
 
         int rows = sysLcDataMapper.insertData(table.getTableName(), safeData);
 
-        Long generatedId = null;
-        // 自动扫描并绑定附件
-        if (rows > 0 && safeData.containsKey("id")) {
-            String recordId = String.valueOf(safeData.get("id"));
-            generatedId = Long.valueOf(recordId);
+        if (rows > 0) {
+            String recordId = String.valueOf(generatedId);
             sysFileService.autoBindAttachments(modelId, recordId, data);
         }
 
-        return generatedId != null ? generatedId : (long) rows;
+        return generatedId;
     }
 
     @Override
@@ -765,16 +766,14 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         } else if ("UNIT".equals(dataScope)) {
             Long unitId = loginUser.getUnitId();
             if (unitId != null) {
-                return " AND (unit_id = " + unitId + " OR unit_id IN ( SELECT dept_id FROM sys_dept WHERE find_in_set("
-                        + unitId + " , ancestors) ))";
+                return " AND (unit_id = " + unitId + " OR unit_id IN ( WITH RECURSIVE dTree AS (SELECT id FROM sys_dept WHERE id = " + unitId + " UNION ALL SELECT d.id FROM sys_dept d JOIN dTree dt ON d.parent_id = dt.id) SELECT id FROM dTree ))";
             } else {
                 return " AND user_id = " + userId;
             }
         } else if ("DEPT".equals(dataScope)) {
             Long deptId = loginUser.getDeptId();
             if (deptId != null) {
-                return " AND (dept_id = " + deptId + " OR dept_id IN ( SELECT dept_id FROM sys_dept WHERE find_in_set("
-                        + deptId + " , ancestors) ))";
+                return " AND (dept_id = " + deptId + " OR dept_id IN ( WITH RECURSIVE dTree AS (SELECT id FROM sys_dept WHERE id = " + deptId + " UNION ALL SELECT d.id FROM sys_dept d JOIN dTree dt ON d.parent_id = dt.id) SELECT id FROM dTree ))";
             } else {
                 return " AND user_id = " + userId;
             }

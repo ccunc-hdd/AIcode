@@ -7,7 +7,7 @@
 #
 # 主机: localhost (MySQL 8.2.0)
 # 数据库: base-ry
-# 生成时间: 2026-03-30 13:13:16 +0000
+# 生成时间: 2026-03-31 05:37:35 +0000
 # ************************************************************
 
 
@@ -4592,7 +4592,7 @@ CREATE TABLE `qrtz_triggers` (
 DROP TABLE IF EXISTS `sys_category_tree`;
 
 CREATE TABLE `sys_category_tree` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `id` bigint NOT NULL COMMENT '分类ID',
   `category_type` varchar(50) NOT NULL COMMENT '类别编码(用于隔离不同维度的树，如 region, product_type)',
   `parent_id` bigint DEFAULT '0' COMMENT '父级ID(0代表顶级节点)',
   `ancestors` varchar(255) DEFAULT '' COMMENT '祖级列表(逗号分隔，如 0,1,5)',
@@ -4615,7 +4615,9 @@ LOCK TABLES `sys_category_tree` WRITE;
 INSERT INTO `sys_category_tree` (`id`, `category_type`, `parent_id`, `ancestors`, `node_name`, `node_value`, `order_num`, `status`, `ext_data`, `create_by`, `create_time`, `update_by`, `update_time`)
 VALUES
 	(1,'module_type',0,'0','模块类别','module_type_root',1,'0',NULL,'admin','2026-03-03 13:28:03','admin','2026-03-11 21:52:03'),
-	(2,'module_column_type',0,'0','各模块类别字段分类','module_column_type_root',2,'0',NULL,'admin','2026-03-03 13:31:27','',NULL);
+	(2,'module_column_type',0,'0','各模块类别字段分类','module_column_type_root',2,'0',NULL,'admin','2026-03-03 13:31:27','',NULL),
+	(297218501964337152,'module_type',1,'','客户信息管理','CRM',1,'0',NULL,'admin','2026-03-31 12:00:13','',NULL),
+	(297218588773847040,'module_type',1,'','项目与任务协同','PTC',2,'0',NULL,'admin','2026-03-31 12:00:34','',NULL);
 
 /*!40000 ALTER TABLE `sys_category_tree` ENABLE KEYS */;
 UNLOCK TABLES;
@@ -4627,7 +4629,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `sys_config`;
 
 CREATE TABLE `sys_config` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '参数主键',
+  `id` bigint NOT NULL COMMENT '参数主键',
   `config_name` varchar(100) DEFAULT '' COMMENT '参数名称',
   `config_key` varchar(100) DEFAULT '' COMMENT '参数键名',
   `config_value` varchar(500) DEFAULT '' COMMENT '参数键值',
@@ -4665,7 +4667,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `sys_dept`;
 
 CREATE TABLE `sys_dept` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '部门ID',
+  `id` bigint NOT NULL COMMENT '部门ID',
   `parent_id` bigint DEFAULT '0' COMMENT '父部门id',
   `ancestors` varchar(50) DEFAULT '' COMMENT '祖级列表',
   `dept_name` varchar(30) DEFAULT '' COMMENT '部门名称',
@@ -4708,7 +4710,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `sys_dict_data`;
 
 CREATE TABLE `sys_dict_data` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '字典编码',
+  `id` bigint NOT NULL COMMENT '字典编码',
   `dict_sort` int DEFAULT '0' COMMENT '字典排序',
   `dict_label` varchar(100) DEFAULT '' COMMENT '字典标签',
   `dict_value` varchar(100) DEFAULT '' COMMENT '字典键值',
@@ -4872,6 +4874,7 @@ VALUES
 	(398,1,'管理端','0','sys_menu_display_range','','primary','Y','0','admin','2026-03-02 15:35:06','',NULL,'管理端'),
 	(399,2,'开发端','1','sys_menu_display_range','','success','N','0','admin','2026-03-02 15:35:06','',NULL,'开发端'),
 	(400,3,'用户端','2','sys_menu_display_range','','info','N','0','admin','2026-03-02 15:35:06','',NULL,'用户端'),
+	(406,25,'image-upload','TEXT','lc_component_to_mysql_type',NULL,'primary','N','0','admin','2026-03-31 05:03:24','admin','2026-03-31 05:03:44','图片上传 (image-upload)'),
 	(407,1,'input','VARCHAR','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','',NULL,'输入框 (el-input)'),
 	(408,2,'textarea','TEXT','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','',NULL,'文本域 (el-input type=\"textarea\")'),
 	(409,3,'input-number','INT','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','',NULL,'数字输入 (el-input-number)'),
@@ -4889,10 +4892,10 @@ VALUES
 	(421,15,'slider','VARCHAR','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','',NULL,'滑块 (el-slider)'),
 	(422,16,'color-picker','VARCHAR','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','',NULL,'颜色选择 (el-color-picker)'),
 	(423,17,'transfer','VARCHAR','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','',NULL,'穿梭框 (el-transfer)'),
-	(424,18,'upload','VARCHAR','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','',NULL,'上传 (el-upload)'),
+	(424,18,'upload','TEXT','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','admin','2026-03-31 03:43:29','上传 (el-upload)'),
 	(425,19,'editor','TEXT','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','',NULL,'富文本 (Quill)'),
 	(426,20,'code-editor','TEXT','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','',NULL,'代码编辑器 (Monaco)'),
-	(427,21,'input-relate','VARCHAR','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','',NULL,'关联字段 (RelatedField)'),
+	(427,21,'input-relate','TEXT','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 04:10:58','admin','2026-03-31 03:43:48','关联字段 (RelatedField)'),
 	(428,23,'city-select','VARCHAR','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 09:13:17','',NULL,'城市选择 (city-select)'),
 	(429,24,'map','VARCHAR','lc_component_to_mysql_type',NULL,NULL,'N','0','admin','2026-03-18 09:13:17','',NULL,'地图组件 (map)'),
 	(430,4,'普通页面','common','lc_page_type',NULL,'warning','N','0','admin','2026-03-19 03:50:41','admin','2026-03-19 03:51:00',NULL),
@@ -4908,7 +4911,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `sys_dict_type`;
 
 CREATE TABLE `sys_dict_type` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '字典主键',
+  `id` bigint NOT NULL COMMENT '字典主键',
   `dict_name` varchar(100) DEFAULT '' COMMENT '字典名称',
   `dict_type` varchar(100) DEFAULT '' COMMENT '字典类型',
   `status` char(1) DEFAULT '0' COMMENT '状态（0正常 1停用）',
@@ -5306,314 +5309,6 @@ CREATE TABLE `sys_lc_model_column` (
   KEY `idx_table_id` (`table_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='低代码模型字段元数据';
 
-LOCK TABLES `sys_lc_model_column` WRITE;
-/*!40000 ALTER TABLE `sys_lc_model_column` DISABLE KEYS */;
-
-INSERT INTO `sys_lc_model_column` (`id`, `table_id`, `column_name`, `column_comment`, `column_type`, `component_type`, `is_required`, `is_list`, `create_time`, `update_time`, `column_category`, `del_flag`, `min_length`, `max_length`, `min_value`, `max_value`, `match_reg_exp`, `sort_order`, `is_query`, `is_insert`, `is_edit`, `is_detail`, `is_export`, `is_import`, `date_format`, `is_unique`, `relate`, `relate_type`, `select_limit`, `relate_search`)
-VALUES
-	(1019,163,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1020,163,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1021,163,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1022,163,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1023,163,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1024,163,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1025,163,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1026,163,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1027,163,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1028,163,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1029,163,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1030,163,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1031,164,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1032,164,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1033,164,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1034,164,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1035,164,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1036,164,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1037,164,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1038,164,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1039,164,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1040,164,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1041,164,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1042,164,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1043,164,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1044,165,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1045,165,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1046,165,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1047,165,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1048,165,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1049,165,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1050,165,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1051,165,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1052,165,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1053,165,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1054,165,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1055,165,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1056,165,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1057,166,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1058,166,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1059,166,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1060,166,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1061,166,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:29','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1062,166,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1063,166,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1064,166,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1065,166,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1066,166,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1067,166,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1068,166,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1069,166,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:29','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1070,167,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1071,167,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1072,167,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1073,167,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1074,167,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1075,167,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1076,167,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1077,167,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1078,167,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1079,167,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1080,167,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1081,167,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1082,167,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1083,168,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1084,168,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1085,168,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1086,168,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1087,168,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1088,168,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1089,168,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1090,168,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1091,168,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1092,168,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1093,168,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1094,168,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1095,168,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1096,169,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1097,169,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1098,169,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1099,169,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1100,169,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1101,169,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1102,169,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1103,169,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1104,169,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1105,169,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1106,169,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1107,169,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1108,169,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1109,170,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1110,170,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1111,170,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1112,170,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1113,170,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1114,170,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1115,170,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1116,170,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1117,170,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1118,170,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1119,170,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1120,170,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1121,170,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1122,171,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1123,171,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1124,171,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1125,171,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1126,171,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1127,171,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1128,171,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1129,171,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1130,171,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1131,171,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1132,171,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1133,171,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1134,171,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1135,172,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1136,172,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1137,172,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1138,172,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1139,172,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:30','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1140,172,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1141,172,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1142,172,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1143,172,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1144,172,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1145,172,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1146,172,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1147,172,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:30','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1148,173,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1149,173,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1150,173,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1151,173,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1152,173,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1153,173,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1154,173,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1155,173,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1156,173,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1157,173,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1158,173,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1159,173,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1160,173,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1161,174,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1162,174,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1163,174,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1164,174,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1165,174,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1166,174,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1167,174,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1168,174,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1169,174,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1170,174,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1171,174,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1172,174,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1173,174,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1174,175,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1175,175,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1176,175,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1177,175,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1178,175,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1179,175,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1180,175,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1181,175,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1182,175,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1183,175,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1184,175,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1185,175,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1186,175,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1187,176,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1188,176,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1189,176,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1190,176,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1191,176,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1192,176,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1193,176,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1194,176,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1195,176,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1196,176,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1197,176,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1198,176,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1199,176,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1200,177,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1201,177,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1202,177,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1203,177,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1204,177,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:30','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1205,177,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1206,177,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1207,177,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1208,177,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1209,177,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1210,177,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1211,177,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1212,177,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:30','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1213,178,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1214,178,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1215,178,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1216,178,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1217,178,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1218,178,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1219,178,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1220,178,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1221,178,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1222,178,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1223,178,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1224,178,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1225,178,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1226,179,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1227,179,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1228,179,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1229,179,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1230,179,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:31','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1231,179,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1232,179,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1233,179,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1234,179,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1235,179,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1236,179,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1237,179,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1238,179,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:31','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1239,180,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1240,180,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:32','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1241,180,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:32','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,3,1,1,1,1,1,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1242,180,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:32','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1243,180,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-23 16:16:32','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1244,180,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1245,180,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1246,180,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1247,180,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1248,180,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1249,180,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1250,180,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1251,180,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1252,181,'id','主键','BIGINT','input-number',1,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1253,181,'title','标题','VARCHAR(255)','input',0,1,'2026-03-23 16:16:32','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1254,181,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-23 16:16:32','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1255,181,'category_id','类别','BIGINT','cascader',0,1,'2026-03-23 16:16:32','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1256,181,'attachment','附件','VARCHAR(1000)','upload',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','business','0',NULL,NULL,NULL,NULL,NULL,5,0,0,0,0,1,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1257,181,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1258,181,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1259,181,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1260,181,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1261,181,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1262,181,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1263,181,'flow_key','工作流key','VARCHAR(128)','input',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1264,181,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-23 16:16:32','2026-03-23 08:16:31','default','0',NULL,NULL,NULL,NULL,NULL,13,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1265,11,'zbd','子表单','VARCHAR','input-relate',0,1,'2026-03-27 11:59:32','2026-03-29 01:06:58','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,'lc_xsbb','insert',1,NULL),
-	(1266,11,'dmkxz','多模块选择','VARCHAR','input-relate',0,1,'2026-03-28 21:39:50','2026-03-29 01:06:58','business','0',NULL,NULL,NULL,NULL,NULL,2,0,1,1,1,1,1,'yyyy-MM-dd',0,'lc_xsbb,lc_kcbb','multi_module',1,NULL),
-	(1267,11,'bftx','部分填写','VARCHAR','input-relate',0,1,'2026-03-29 01:11:04','2026-03-28 17:11:03','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'YYYY-MM-DD',0,'lc_xsbb','partial_fill',5,NULL),
-	(1268,11,'kstj','快速添加','VARCHAR','input-relate',0,1,'2026-03-29 21:58:41','2026-03-29 13:58:41','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'YYYY-MM-DD',0,'lc_xsbb','quick_add',5,NULL),
-	(1269,182,'id','主键','BIGINT','input-number',1,0,'2026-03-30 11:29:04','2026-03-30 03:29:04','default','0',NULL,NULL,NULL,NULL,NULL,1,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1270,182,'title','标题','VARCHAR(255)','input',0,1,'2026-03-30 11:29:04','2026-03-30 03:29:04','business','0',NULL,NULL,NULL,NULL,NULL,2,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1271,182,'summary','摘要','VARCHAR(1000)','textarea',0,1,'2026-03-30 11:29:04','2026-03-30 03:29:04','business','0',NULL,NULL,NULL,NULL,NULL,3,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1272,182,'category_id','类别','BIGINT','cascader',0,1,'2026-03-30 11:29:04','2026-03-30 03:29:04','business','0',NULL,NULL,NULL,NULL,NULL,4,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1273,182,'attachment','附件','VARCHAR(1000)','upload',0,1,'2026-03-30 11:29:04','2026-03-30 03:29:04','business','0',NULL,NULL,NULL,NULL,NULL,5,0,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1274,182,'user_id','创建者id','BIGINT','input-number',0,0,'2026-03-30 11:29:04','2026-03-30 03:29:04','default','0',NULL,NULL,NULL,NULL,NULL,6,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1275,182,'dept_id','创建者所在部门id','BIGINT','input-number',0,0,'2026-03-30 11:29:04','2026-03-30 03:29:04','default','0',NULL,NULL,NULL,NULL,NULL,7,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1276,182,'unit_id','创建者所在单位id','BIGINT','input-number',0,0,'2026-03-30 11:29:04','2026-03-30 03:29:04','default','0',NULL,NULL,NULL,NULL,NULL,8,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1277,182,'create_time','创建时间','DATETIME','date-picker',0,0,'2026-03-30 11:29:04','2026-03-30 03:29:04','default','0',NULL,NULL,NULL,NULL,NULL,9,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1278,182,'update_time','修改时间','DATETIME','date-picker',0,0,'2026-03-30 11:29:04','2026-03-30 03:29:04','default','0',NULL,NULL,NULL,NULL,NULL,10,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1279,182,'audit_status','数据审核状态','VARCHAR(32)','input',0,0,'2026-03-30 11:29:04','2026-03-30 03:29:04','default','0',NULL,NULL,NULL,NULL,NULL,11,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1280,182,'del_flag','逻辑删除标识','CHAR(1)','input',0,0,'2026-03-30 11:29:04','2026-03-30 03:29:04','default','0',NULL,NULL,NULL,NULL,NULL,12,0,0,0,0,0,0,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1281,182,'plan_name','计划名称','VARCHAR(255)','input',1,1,'2026-03-30 11:29:30','2026-03-30 03:29:30','business','0',NULL,NULL,NULL,NULL,NULL,15,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1282,182,'plan_code','计划编号','VARCHAR(100)','input',1,1,'2026-03-30 11:29:31','2026-03-30 03:29:30','business','0',NULL,NULL,NULL,NULL,NULL,16,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1283,182,'plan_type','计划类型','BIGINT','select',1,1,'2026-03-30 11:29:31','2026-03-30 03:29:30','business','0',NULL,NULL,NULL,NULL,NULL,17,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1284,182,'plan_year','计划年份','VARCHAR(10)','input',0,1,'2026-03-30 11:29:31','2026-03-30 03:29:30','business','0',NULL,NULL,NULL,NULL,NULL,18,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1285,182,'plan_status','计划状态','BIGINT','select',0,1,'2026-03-30 11:29:31','2026-03-30 03:29:30','business','0',NULL,NULL,NULL,NULL,NULL,19,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1286,182,'leader_id','负责人','BIGINT','input-relate',0,1,'2026-03-30 11:29:31','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,20,1,1,1,1,1,1,'yyyy-MM-dd',0,'sys_user','select',1,NULL),
-	(1287,182,'creator_id','创建人','BIGINT','input-relate',0,1,'2026-03-30 11:29:31','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,21,1,1,1,1,1,1,'yyyy-MM-dd',0,'sys_user','select',1,NULL),
-	(1288,182,'start_date','开始日期','DATETIME','date-picker',1,1,'2026-03-30 11:29:31','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,22,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1289,182,'end_date','结束日期','DATETIME','date-picker',1,1,'2026-03-30 11:29:31','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,23,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1290,182,'total_hours','总学时','DECIMAL(10,2)','input-number',0,1,'2026-03-30 11:29:31','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,24,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1291,182,'target_audience','培训对象','VARCHAR(500)','textarea',0,1,'2026-03-30 11:29:31','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,25,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1292,182,'training_scope','培训范围','VARCHAR(500)','textarea',0,1,'2026-03-30 11:29:31','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,26,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1293,182,'training_method','培训方式','BIGINT','select',0,1,'2026-03-30 11:29:31','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,27,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1294,182,'assessment_method','考核方式','BIGINT','select',0,1,'2026-03-30 11:29:31','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,28,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1295,182,'training_target','培训目标','TEXT','editor',0,1,'2026-03-30 11:29:32','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,29,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1296,182,'training_requirement','培训要求','TEXT','editor',0,1,'2026-03-30 11:29:32','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,30,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1297,182,'resource_requirement','资源需求','TEXT','textarea',0,1,'2026-03-30 11:29:32','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,31,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1298,182,'total_budget','预算总额','DECIMAL(12,2)','input-number',0,1,'2026-03-30 11:29:32','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,32,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1299,182,'expected_participants','预计参训人数','INTEGER','input-number',0,1,'2026-03-30 11:29:32','2026-03-30 03:29:31','business','0',NULL,NULL,NULL,NULL,NULL,33,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1300,170,'plan_name','计划名称','VARCHAR(255)','input',1,1,'2026-03-30 12:43:40','2026-03-30 04:43:39','business','0',NULL,NULL,NULL,NULL,NULL,20,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1301,170,'plan_code','计划编号','VARCHAR(100)','input',1,1,'2026-03-30 12:43:40','2026-03-30 04:43:40','business','0',NULL,NULL,NULL,NULL,NULL,21,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1302,170,'plan_type','计划类型','BIGINT','select',1,1,'2026-03-30 12:43:40','2026-03-30 04:43:40','business','0',NULL,NULL,NULL,NULL,NULL,22,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1303,170,'plan_year','计划年份','VARCHAR(10)','input',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:40','business','0',NULL,NULL,NULL,NULL,NULL,23,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1304,170,'plan_status','计划状态','BIGINT','select',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:40','business','0',NULL,NULL,NULL,NULL,NULL,24,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1305,170,'leader_id','负责人','BIGINT','input-relate',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:40','business','0',NULL,NULL,NULL,NULL,NULL,25,1,1,1,1,1,1,'yyyy-MM-dd',0,'sys_user','select',1,NULL),
-	(1306,170,'creator_id','创建人','BIGINT','input-relate',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:40','business','0',NULL,NULL,NULL,NULL,NULL,26,1,1,1,1,1,1,'yyyy-MM-dd',0,'sys_user','select',1,NULL),
-	(1307,170,'start_date','开始日期','DATETIME','date-picker',1,1,'2026-03-30 12:43:41','2026-03-30 04:43:40','business','0',NULL,NULL,NULL,NULL,NULL,27,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1308,170,'end_date','结束日期','DATETIME','date-picker',1,1,'2026-03-30 12:43:41','2026-03-30 04:43:40','business','0',NULL,NULL,NULL,NULL,NULL,28,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1309,170,'total_hours','总学时','DECIMAL(10,2)','input-number',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:40','business','0',NULL,NULL,NULL,NULL,NULL,29,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1310,170,'target_audience','培训对象','VARCHAR(500)','textarea',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:40','business','0',NULL,NULL,NULL,NULL,NULL,30,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1311,170,'training_scope','培训范围','VARCHAR(500)','textarea',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:41','business','0',NULL,NULL,NULL,NULL,NULL,31,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1312,170,'training_method','培训方式','BIGINT','select',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:41','business','0',NULL,NULL,NULL,NULL,NULL,32,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1313,170,'assessment_method','考核方式','BIGINT','select',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:41','business','0',NULL,NULL,NULL,NULL,NULL,33,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1314,170,'training_target','培训目标','TEXT','editor',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:41','business','0',NULL,NULL,NULL,NULL,NULL,34,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1315,170,'training_requirement','培训要求','TEXT','editor',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:41','business','0',NULL,NULL,NULL,NULL,NULL,35,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1316,170,'resource_requirement','资源需求','TEXT','textarea',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:41','business','0',NULL,NULL,NULL,NULL,NULL,36,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1317,170,'total_budget','预算总额','DECIMAL(12,2)','input-number',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:41','business','0',NULL,NULL,NULL,NULL,NULL,37,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL),
-	(1318,170,'expected_participants','预计参训人数','INTEGER','input-number',0,1,'2026-03-30 12:43:41','2026-03-30 04:43:41','business','0',NULL,NULL,NULL,NULL,NULL,38,1,1,1,1,1,1,'yyyy-MM-dd',0,NULL,'select',1,NULL);
-
-/*!40000 ALTER TABLE `sys_lc_model_column` ENABLE KEYS */;
-UNLOCK TABLES;
 
 
 # 转储表 sys_lc_model_data_scope
@@ -5789,7 +5484,7 @@ CREATE TABLE `sys_lc_page_version` (
 DROP TABLE IF EXISTS `sys_lc_subsystem`;
 
 CREATE TABLE `sys_lc_subsystem` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键',
+  `id` bigint NOT NULL COMMENT '主键',
   `subsystem_name` varchar(100) NOT NULL COMMENT '子系统名称',
   `category_id` bigint DEFAULT NULL COMMENT '类别ID（关联 sys_category_tree）',
   `project_requirement` longtext COMMENT '项目需求',
@@ -5872,6 +5567,15 @@ CREATE TABLE `sys_logininfor` (
   KEY `idx_sys_logininfor_lt` (`login_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='系统访问记录';
 
+LOCK TABLES `sys_logininfor` WRITE;
+/*!40000 ALTER TABLE `sys_logininfor` DISABLE KEYS */;
+
+INSERT INTO `sys_logininfor` (`id`, `user_name`, `ipaddr`, `login_location`, `browser`, `os`, `status`, `msg`, `login_time`)
+VALUES
+	(1,'admin','127.0.0.1','内网IP','Chrome 146','Mac OS >=10.15.7','0','登录成功','2026-03-31 03:10:21');
+
+/*!40000 ALTER TABLE `sys_logininfor` ENABLE KEYS */;
+UNLOCK TABLES;
 
 
 # 转储表 sys_menu
@@ -5880,7 +5584,7 @@ CREATE TABLE `sys_logininfor` (
 DROP TABLE IF EXISTS `sys_menu`;
 
 CREATE TABLE `sys_menu` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '菜单ID',
+  `id` bigint NOT NULL COMMENT '菜单ID',
   `menu_name` varchar(50) NOT NULL COMMENT '菜单名称',
   `parent_id` bigint DEFAULT '0' COMMENT '父菜单ID',
   `order_num` int DEFAULT '0' COMMENT '显示顺序',
@@ -6044,6 +5748,7 @@ VALUES
 	(2067,'数据服务新增',2065,2,'#','',NULL,'',1,0,'F','0','0','lowcode:dataService:add','#','admin','2026-03-07 06:22:48','',NULL,'','0'),
 	(2068,'数据服务修改',2065,3,'#','',NULL,'',1,0,'F','0','0','lowcode:dataService:edit','#','admin','2026-03-07 06:22:48','',NULL,'','0'),
 	(2069,'数据服务删除',2065,4,'#','',NULL,'',1,0,'F','0','0','lowcode:dataService:remove','#','admin','2026-03-07 06:22:48','',NULL,'','0'),
+	(2070,'自定义页面管理',5,4,'dynamicPage','lowCode/dynamicPage/index',NULL,'',1,0,'C','1','0','system:dynamicPage:list','clipboard','admin','2026-03-08 14:50:25','admin','2026-03-09 10:02:47','','0'),
 	(2071,'动态页面查询',2070,1,'','',NULL,'',1,0,'F','0','0','lowcode:dynamicPage:query','#','admin','2026-03-09 10:06:32','',NULL,'','0'),
 	(2072,'动态页面新增',2070,2,'','',NULL,'',1,0,'F','0','0','lowcode:dynamicPage:add','#','admin','2026-03-09 10:06:32','',NULL,'','0'),
 	(2073,'动态页面发布',2070,3,'','',NULL,'',1,0,'F','0','0','lowcode:dynamicPage:publish','#','admin','2026-03-09 10:06:32','',NULL,'','0'),
@@ -6067,7 +5772,7 @@ VALUES
 	(2091,'执行同步',2086,5,'#','',NULL,'',1,0,'F','0','0','lowCode:sync:execute','#','admin','2026-03-20 07:43:34','',NULL,'','0'),
 	(2092,'日志列表',2086,6,'#','',NULL,'',1,0,'F','0','0','lowCode:sync:log:list','#','admin','2026-03-20 07:43:34','',NULL,'','0'),
 	(2093,'日志删除',2086,7,'#','',NULL,'',1,0,'F','0','0','lowCode:sync:log:remove','#','admin','2026-03-20 07:43:34','',NULL,'','0'),
-	(2100,'培训管理',0,10,'training',NULL,NULL,'',1,0,'M','0','0','','education','admin','2026-03-30 11:40:59','',NULL,'','0'),
+	(2100,'培训管理',0,10,'training',NULL,NULL,'',1,0,'M','0','0','','education','admin','2026-03-30 11:40:59','admin','2026-03-31 03:20:19','','0,3'),
 	(2101,'培训计划综合看板',2100,1,'trainingDashboard','business/training/dashboard',NULL,'',1,0,'C','0','0','business:lcPxjhh:list','dashboard','admin','2026-03-30 11:40:59','',NULL,'','0'),
 	(2102,'培训计划查询',2101,1,'#','',NULL,'',1,0,'F','0','0','business:lcPxjhh:list','#','admin','2026-03-30 11:40:59','',NULL,'','0'),
 	(2103,'培训计划新增',2101,2,'#','',NULL,'',1,0,'F','0','0','business:lcPxjhh:add','#','admin','2026-03-30 11:40:59','',NULL,'','0'),
@@ -6075,12 +5780,7 @@ VALUES
 	(2105,'培训计划删除',2101,4,'#','',NULL,'',1,0,'F','0','0','business:lcPxjhh:remove','#','admin','2026-03-30 11:40:59','',NULL,'','0'),
 	(2106,'培训计划导出',2101,5,'#','',NULL,'',1,0,'F','0','0','business:lcPxjhh:export','#','admin','2026-03-30 11:40:59','',NULL,'','0'),
 	(2114,'日志查询',2065,5,'#','',NULL,'',1,0,'F','0','0','lowcode:dataService:log:list','#','admin','2026-03-23 06:28:21','',NULL,'','0'),
-	(2115,'日志删除',2065,6,'#','',NULL,'',1,0,'F','0','0','lowcode:dataService:log:remove','#','admin','2026-03-23 06:28:21','',NULL,'','0'),
-	(20013,'计划查询',2137,1,'','',NULL,'',1,0,'F','0','0','business:plan:query','#','admin','2026-03-30 09:09:52','',NULL,'','0'),
-	(20016,'计划新增',2137,2,'','',NULL,'',1,0,'F','0','0','business:plan:add','#','admin','2026-03-30 09:10:10','',NULL,'','0'),
-	(20019,'计划修改',2137,3,'','',NULL,'',1,0,'F','0','0','business:plan:edit','#','admin','2026-03-30 09:10:10','',NULL,'','0'),
-	(20022,'计划删除',2137,4,'','',NULL,'',1,0,'F','0','0','business:plan:remove','#','admin','2026-03-30 09:10:10','',NULL,'','0'),
-	(20025,'计划导出',2137,5,'','',NULL,'',1,0,'F','0','0','business:plan:export','#','admin','2026-03-30 09:10:10','',NULL,'','0');
+	(2115,'日志删除',2065,6,'#','',NULL,'',1,0,'F','0','0','lowcode:dataService:log:remove','#','admin','2026-03-23 06:28:21','',NULL,'','0');
 
 /*!40000 ALTER TABLE `sys_menu` ENABLE KEYS */;
 UNLOCK TABLES;
@@ -6092,7 +5792,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `sys_notice`;
 
 CREATE TABLE `sys_notice` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '公告ID',
+  `id` bigint NOT NULL COMMENT '公告ID',
   `notice_title` varchar(50) NOT NULL COMMENT '公告标题',
   `notice_type` char(1) NOT NULL COMMENT '公告类型（1通知 2公告）',
   `notice_content` longblob COMMENT '公告内容',
@@ -6152,6 +5852,30 @@ CREATE TABLE `sys_oper_log` (
   KEY `idx_sys_oper_log_ot` (`oper_time`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='操作日志记录';
 
+LOCK TABLES `sys_oper_log` WRITE;
+/*!40000 ALTER TABLE `sys_oper_log` DISABLE KEYS */;
+
+INSERT INTO `sys_oper_log` (`id`, `title`, `business_type`, `method`, `request_method`, `operator_type`, `oper_name`, `dept_name`, `oper_url`, `oper_ip`, `oper_location`, `oper_param`, `json_result`, `status`, `error_msg`, `oper_time`, `cost_time`)
+VALUES
+	(1,'菜单管理',3,'com.huidiandian.web.controller.system.SysMenuController.remove()','DELETE',1,'admin','研发部门','/system/menu/20016','127.0.0.1','内网IP','20016 ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 03:16:33',100),
+	(2,'菜单管理',3,'com.huidiandian.web.controller.system.SysMenuController.remove()','DELETE',1,'admin','研发部门','/system/menu/20013','127.0.0.1','内网IP','20013 ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 03:16:35',33),
+	(3,'菜单管理',3,'com.huidiandian.web.controller.system.SysMenuController.remove()','DELETE',1,'admin','研发部门','/system/menu/20019','127.0.0.1','内网IP','20019 ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 03:16:37',46),
+	(4,'菜单管理',3,'com.huidiandian.web.controller.system.SysMenuController.remove()','DELETE',1,'admin','研发部门','/system/menu/20022','127.0.0.1','内网IP','20022 ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 03:16:40',61),
+	(5,'菜单管理',3,'com.huidiandian.web.controller.system.SysMenuController.remove()','DELETE',1,'admin','研发部门','/system/menu/20025','127.0.0.1','内网IP','20025 ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 03:16:42',39),
+	(6,'菜单管理',2,'com.huidiandian.web.controller.system.SysMenuController.edit()','PUT',1,'admin','研发部门','/system/menu','127.0.0.1','内网IP','{\"children\":[],\"createTime\":\"2026-03-30 11:40:59\",\"displayRange\":\"0,3\",\"icon\":\"education\",\"id\":2100,\"isCache\":\"0\",\"isFrame\":\"1\",\"menuName\":\"培训管理\",\"menuType\":\"M\",\"orderNum\":10,\"params\":{},\"parentId\":0,\"path\":\"training\",\"perms\":\"\",\"routeName\":\"\",\"status\":\"0\",\"updateBy\":\"admin\",\"visible\":\"0\"} ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 03:20:19',70),
+	(7,'部门管理',2,'com.huidiandian.web.controller.system.SysDeptController.edit()','PUT',1,'admin','研发部门','/system/dept','127.0.0.1','内网IP','{\"ancestors\":\"0,100\",\"children\":[],\"deptName\":\"深圳总公司\",\"email\":\"ry@qq.com\",\"id\":101,\"leader\":\"惠点点\",\"orderNum\":1,\"params\":{},\"parentId\":100,\"parentName\":\"惠点点科技\",\"phone\":\"15888888888\",\"status\":\"1\"} ','{\"msg\":\"该部门包含未停用的子部门！\",\"code\":500}',0,NULL,'2026-03-31 03:25:21',30),
+	(8,'部门管理',2,'com.huidiandian.web.controller.system.SysDeptController.edit()','PUT',1,'admin','研发部门','/system/dept','127.0.0.1','内网IP','{\"ancestors\":\"0,100\",\"children\":[],\"deptName\":\"深圳总公司\",\"email\":\"ry@qq.com\",\"id\":101,\"leader\":\"惠点点\",\"orderNum\":1,\"params\":{},\"parentId\":100,\"parentName\":\"惠点点科技\",\"phone\":\"15888888888\",\"status\":\"1\"} ','{\"msg\":\"该部门包含未停用的子部门！\",\"code\":500}',0,NULL,'2026-03-31 03:25:43',7490),
+	(9,'字典数据',2,'com.huidiandian.web.controller.system.SysDictDataController.edit()','PUT',1,'admin','研发部门','/system/dict/data','127.0.0.1','内网IP','{\"createBy\":\"admin\",\"createTime\":\"2026-03-18 04:10:58\",\"default\":false,\"dictLabel\":\"upload\",\"dictSort\":18,\"dictType\":\"lc_component_to_mysql_type\",\"dictValue\":\"TEXT\",\"id\":424,\"isDefault\":\"N\",\"params\":{},\"remark\":\"上传 (el-upload)\",\"status\":\"0\",\"updateBy\":\"admin\"} ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 03:43:29',72),
+	(10,'字典数据',2,'com.huidiandian.web.controller.system.SysDictDataController.edit()','PUT',1,'admin','研发部门','/system/dict/data','127.0.0.1','内网IP','{\"createBy\":\"admin\",\"createTime\":\"2026-03-18 04:10:58\",\"default\":false,\"dictLabel\":\"input-relate\",\"dictSort\":21,\"dictType\":\"lc_component_to_mysql_type\",\"dictValue\":\"TEXT\",\"id\":427,\"isDefault\":\"N\",\"params\":{},\"remark\":\"关联字段 (RelatedField)\",\"status\":\"0\",\"updateBy\":\"admin\"} ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 03:43:48',69),
+	(11,'字典类型',9,'com.huidiandian.web.controller.system.SysDictTypeController.refreshCache()','DELETE',1,'admin','研发部门','/system/dict/type/refreshCache','127.0.0.1','内网IP','','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 03:46:08',114),
+	(12,'通用树形类别',9,'com.huidiandian.web.controller.system.SysCategoryTreeController.refreshCache()','GET',1,'admin','研发部门','/system/categoryTree/refreshCache','127.0.0.1','内网IP','{}','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 03:46:13',11),
+	(13,'通用树形类别',1,'com.huidiandian.web.controller.system.SysCategoryTreeController.add()','POST',1,'admin','研发部门','/system/categoryTree','127.0.0.1','内网IP','{\"categoryType\":\"module_type\",\"children\":[],\"createBy\":\"admin\",\"createTime\":\"2026-03-31 12:00:12\",\"id\":297218501964337152,\"nodeName\":\"客户信息管理\",\"nodeValue\":\"CRM\",\"orderNum\":0,\"params\":{},\"parentId\":1,\"status\":\"0\"} ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 04:00:12',63),
+	(14,'通用树形类别',1,'com.huidiandian.web.controller.system.SysCategoryTreeController.add()','POST',1,'admin','研发部门','/system/categoryTree','127.0.0.1','内网IP','{\"categoryType\":\"module_type\",\"children\":[],\"createBy\":\"admin\",\"createTime\":\"2026-03-31 12:00:33\",\"id\":297218588773847040,\"nodeName\":\"项目与任务协同\",\"nodeValue\":\"PTC\",\"orderNum\":0,\"params\":{},\"parentId\":1,\"status\":\"0\"} ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 04:00:33',49),
+	(15,'字典数据',1,'com.huidiandian.web.controller.system.SysDictDataController.add()','POST',1,'admin','研发部门','/system/dict/data','127.0.0.1','内网IP','{\"createBy\":\"admin\",\"default\":false,\"dictLabel\":\"image-upload\",\"dictSort\":18,\"dictType\":\"lc_component_to_mysql_type\",\"dictValue\":\"TEXT\",\"id\":297234404248522752,\"listClass\":\"primary\",\"params\":{},\"remark\":\"图片上传 (image-upload)\",\"status\":\"0\"} ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 05:03:24',354),
+	(16,'字典数据',2,'com.huidiandian.web.controller.system.SysDictDataController.edit()','PUT',1,'admin','研发部门','/system/dict/data','127.0.0.1','内网IP','{\"createBy\":\"admin\",\"createTime\":\"2026-03-31 05:03:24\",\"default\":false,\"dictLabel\":\"image-upload\",\"dictSort\":25,\"dictType\":\"lc_component_to_mysql_type\",\"dictValue\":\"TEXT\",\"id\":297234404248522752,\"isDefault\":\"N\",\"listClass\":\"primary\",\"params\":{},\"remark\":\"图片上传 (image-upload)\",\"status\":\"0\",\"updateBy\":\"admin\"} ','{\"msg\":\"操作成功\",\"code\":200}',0,NULL,'2026-03-31 05:03:44',66);
+
+/*!40000 ALTER TABLE `sys_oper_log` ENABLE KEYS */;
+UNLOCK TABLES;
 
 
 # 转储表 sys_post
@@ -6160,7 +5884,7 @@ CREATE TABLE `sys_oper_log` (
 DROP TABLE IF EXISTS `sys_post`;
 
 CREATE TABLE `sys_post` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '岗位ID',
+  `id` bigint NOT NULL COMMENT '岗位ID',
   `post_code` varchar(64) NOT NULL COMMENT '岗位编码',
   `post_name` varchar(50) NOT NULL COMMENT '岗位名称',
   `post_sort` int NOT NULL COMMENT '显示顺序',
@@ -6193,7 +5917,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `sys_role`;
 
 CREATE TABLE `sys_role` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '角色ID',
+  `id` bigint NOT NULL COMMENT '角色ID',
   `role_name` varchar(30) NOT NULL COMMENT '角色名称',
   `role_key` varchar(100) NOT NULL COMMENT '角色权限字符串',
   `role_sort` int NOT NULL COMMENT '显示顺序',
@@ -6353,7 +6077,7 @@ UNLOCK TABLES;
 DROP TABLE IF EXISTS `sys_user`;
 
 CREATE TABLE `sys_user` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '用户ID',
+  `id` bigint NOT NULL COMMENT '用户ID',
   `dept_id` bigint DEFAULT NULL COMMENT '部门ID',
   `unit_id` bigint DEFAULT NULL COMMENT '单位ID',
   `user_name` varchar(30) NOT NULL COMMENT '用户账号',
@@ -6382,7 +6106,7 @@ LOCK TABLES `sys_user` WRITE;
 
 INSERT INTO `sys_user` (`id`, `dept_id`, `unit_id`, `user_name`, `nick_name`, `user_type`, `email`, `phonenumber`, `sex`, `avatar`, `password`, `status`, `del_flag`, `login_ip`, `login_date`, `pwd_update_date`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
 VALUES
-	(1,103,NULL,'admin','管理员','00','ry@163.com','15888888888','1','','$2a$10$8w7/d3W0vD04it9zxIAWO.wMKhGfVHg07zc8cQqvqILsI0oHWDzwm','0','0','127.0.0.1','2026-03-30 20:37:32','2026-03-05 11:32:39','admin','2026-02-02 10:07:38','','2026-03-05 11:32:39','管理员'),
+	(1,103,NULL,'admin','管理员','00','ry@163.com','15888888888','1','','$2a$10$8w7/d3W0vD04it9zxIAWO.wMKhGfVHg07zc8cQqvqILsI0oHWDzwm','0','0','127.0.0.1','2026-03-31 11:10:19','2026-03-05 11:32:39','admin','2026-02-02 10:07:38','','2026-03-05 11:32:39','管理员'),
 	(2,105,NULL,'huidiandian','惠点点','00','ry@qq.com','15666666666','1','','$2a$10$7JB720yubVSZvUI0rEqK/.VqGOZTH.ulu33dHOiBE8ByOhJIrdAu2','0','0','127.0.0.1','2026-02-02 10:07:38','2026-02-02 10:07:38','admin','2026-02-02 10:07:38','admin','2026-03-22 08:32:00','测试员'),
 	(101,NULL,NULL,'zhangsan','张三','00','','','0','','','0','0','',NULL,NULL,'','2026-03-23 03:22:05','',NULL,NULL),
 	(102,NULL,NULL,'lisi','李四','00','','','0','','','0','0','',NULL,NULL,'','2026-03-23 03:22:05','',NULL,NULL),

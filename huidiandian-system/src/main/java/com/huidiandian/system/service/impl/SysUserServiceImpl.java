@@ -18,6 +18,7 @@ import com.huidiandian.common.core.domain.entity.SysUser;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.common.utils.bean.BeanValidators;
 import com.huidiandian.common.utils.spring.SpringUtils;
 import com.huidiandian.system.domain.SysPost;
@@ -262,6 +263,7 @@ public class SysUserServiceImpl implements ISysUserService
     public int insertUser(SysUser user)
     {
         // 新增用户信息
+        user.setId(IdUtils.getSnowflakeId());
         int rows = userMapper.insertUser(user);
         // 新增用户岗位关联
         insertUserPost(user);
@@ -279,6 +281,7 @@ public class SysUserServiceImpl implements ISysUserService
     @Override
     public boolean registerUser(SysUser user)
     {
+        user.setId(IdUtils.getSnowflakeId());
         return userMapper.insertUser(user) > 0;
     }
 
@@ -520,6 +523,7 @@ public class SysUserServiceImpl implements ISysUserService
                     String password = configService.selectConfigByKey("sys.user.initPassword");
                     user.setPassword(SecurityUtils.encryptPassword(password));
                     user.setCreateBy(operName);
+                    user.setId(IdUtils.getSnowflakeId());
                     userMapper.insertUser(user);
                     successNum++;
                     successMsg.append("<br/>" + successNum + "、账号 " + user.getUserName() + " 导入成功");

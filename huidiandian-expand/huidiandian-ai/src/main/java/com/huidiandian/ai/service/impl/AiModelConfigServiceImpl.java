@@ -2,6 +2,7 @@ package com.huidiandian.ai.service.impl;
 
 import java.util.List;
 import com.huidiandian.common.utils.DateUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.huidiandian.ai.mapper.AiModelConfigMapper;
@@ -57,6 +58,7 @@ public class AiModelConfigServiceImpl implements IAiModelConfigService
     @Override
     public int insertAiModelConfig(AiModelConfig aiModelConfig)
     {
+        aiModelConfig.setId(IdUtils.getSnowflakeId());
         aiModelConfig.setCreateTime(DateUtils.getNowDate());
         int rows = aiModelConfigMapper.insertAiModelConfig(aiModelConfig);
         // 如果设置为默认模型，则取消其他默认标识

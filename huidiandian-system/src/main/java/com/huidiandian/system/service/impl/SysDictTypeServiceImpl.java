@@ -14,6 +14,7 @@ import com.huidiandian.common.core.domain.entity.SysDictType;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.DictUtils;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.system.mapper.SysDictDataMapper;
 import com.huidiandian.system.mapper.SysDictTypeMapper;
 import com.huidiandian.system.service.ISysDictTypeService;
@@ -174,6 +175,7 @@ public class SysDictTypeServiceImpl implements ISysDictTypeService
     @Override
     public int insertDictType(SysDictType dict)
     {
+        dict.setId(IdUtils.getSnowflakeId());
         int row = dictTypeMapper.insertDictType(dict);
         if (row > 0)
         {

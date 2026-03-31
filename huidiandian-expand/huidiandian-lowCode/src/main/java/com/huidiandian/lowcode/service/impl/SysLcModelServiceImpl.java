@@ -9,8 +9,10 @@ import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.PinyinUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 
 import com.huidiandian.common.core.redis.RedisCache;
+import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.system.service.ISysDictDataService;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysCategoryTreeService;
@@ -101,88 +103,76 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @Transactional(rollbackFor = Exception.class)
     @CacheEvict(value = {"lcModelTable", "lcModelColumn", "lcModelTableByName"}, allEntries = true)
     public int insertModelTable(SysLcModelTable modelTable) {
-        // 如果 tableName 为空，使用 moduleName 的首字母缩写
         if (StringUtils.isEmpty(modelTable.getTableName())) {
             if (StringUtils.isNotEmpty(modelTable.getModuleName())) {
                 modelTable.setTableName("lc_" + PinyinUtils.getStrFirstSpell(modelTable.getModuleName().trim()));
             } else {
-                throw new com.huidiandian.common.exception.ServiceException("新增模型失败，模块名称或表名不能为空");
+                throw new ServiceException("新增模型失败，模块名称或表名不能为空");
             }
         }
 
-        // 校验 tableName 是否存在
         SysLcModelTable existTable = sysLcModelTableMapper.selectByTableName(modelTable.getTableName());
         if (existTable != null) {
-            throw new com.huidiandian.common.exception.ServiceException(
-                    "新增模型 '" + modelTable.getTableName() + "' 失败，该表名已存在");
+            throw new ServiceException("新增模型 '" + modelTable.getTableName() + "' 失败，该表名已存在");
         }
 
-        // 预校验物理表是否已经被占用 (防止 MySQL CREATE TABLE 触发隐式提交导致事务失效)
         int physicalExists = sysLcModelTableMapper.checkPhysicalTableExists(modelTable.getTableName());
         if (physicalExists > 0) {
-            throw new com.huidiandian.common.exception.ServiceException(
-                    "新增模型 '" + modelTable.getTableName() + "' 失败，数据库中已存在同名物理表，请更换表名");
+            throw new ServiceException("新增模型 '" + modelTable.getTableName() + "' 失败，数据库中已存在同名物理表，请更换表名");
         }
 
+        modelTable.setId(IdUtils.getSnowflakeId());
         modelTable.setCreateTime(DateUtils.getNowDate());
         modelTable.setTableCategory("business");
         int rows = sysLcModelTableMapper.insertSysLcModelTable(modelTable);
 
-        // 当模型表数据记录插入成功后，即得到新生成的主键 id
         Long tableId = modelTable.getId();
-
-        // 1. 保留变量以便最后一步创建物理表
         String tableName = modelTable.getTableName();
         String tableComment = modelTable.getTableComment() != null ? modelTable.getTableComment() : "";
 
         // 2. 将这些默认字段的信息补充写入 sys_lc_model_column 字段模型维护表
         List<SysLcModelColumn> defaultColumns = new ArrayList<>();
-        // tableId, name, comment, dbType, component, isRequired, category, sort,
-        // isQuery, isList, isInsert, isEdit, isDetail, isExport, isImport
-        defaultColumns.add(buildDefaultColumn(tableId, "id", "主键", "BIGINT", "input-number", 1, "default", 1, 0, 0, 0,
-                0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "title", "标题", "VARCHAR(255)", "input", 0, "business", 2, 1, 1,
-                1, 1, 1, 1, 1));
-        defaultColumns.add(buildDefaultColumn(tableId, "summary", "摘要", "VARCHAR(1000)", "textarea", 0, "business", 3,
-                0, 1, 1, 1, 1, 1, 1));
-        SysLcModelColumn cagetoryColumn = buildDefaultColumn(tableId, "category_id", "类别", "BIGINT", "cascader", 0,
-                "business", 4, 0, 1, 1, 1, 1, 1, 1);
+        
+        // 核心必填业务字段
+        defaultColumns.add(buildDefaultColumn(tableId, "id", "主键", "BIGINT", "input-number", 1, "default", 1, 0, 0, 0, 0, 0, 0, 0, null));
+        defaultColumns.add(buildDefaultColumn(tableId, "title", "标题", "VARCHAR(255)", "input", 0, "business", 2, 1, 1, 1, 1, 1, 1, 1, null));
+        defaultColumns.add(buildDefaultColumn(tableId, "summary", "摘要", "VARCHAR(1000)", "textarea", 0, "business", 3, 0, 1, 1, 1, 1, 1, 1, null));
+        
+        SysLcModelColumn cagetoryColumn = buildDefaultColumn(tableId, "category_id", "类别", "BIGINT", "cascader", 0, "business", 4, 0, 1, 1, 1, 1, 1, 1, null);
         defaultColumns.add(cagetoryColumn);
-        SysLcModelColumn attachmentColumn = buildDefaultColumn(tableId, "attachment", "附件", "VARCHAR(1000)", "upload",
-                0, "business", 5, 0, 1, 1, 1, 1, 1, 1);
-        defaultColumns.add(attachmentColumn);
-        defaultColumns.add(buildDefaultColumn(tableId, "user_id", "创建者id", "BIGINT", "input-number", 0, "default", 6, 0,
-                0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "dept_id", "创建者所在部门id", "BIGINT", "input-number", 0, "default",
-                7, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "unit_id", "创建者所在单位id", "BIGINT", "input-number", 0, "default",
-                8, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "create_time", "创建时间", "DATETIME", "date-picker", 0, "default",
-                9, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "update_time", "修改时间", "DATETIME", "date-picker", 0, "default",
-                10, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "audit_status", "数据审核状态", "VARCHAR(32)", "input", 0, "default",
-                11, 0, 0, 0, 0, 0, 0, 0));
-        defaultColumns.add(buildDefaultColumn(tableId, "del_flag", "逻辑删除标识", "CHAR(1)", "input", 0, "default", 12, 0, 0,
-                0, 0, 0, 0, 0));
+        defaultColumns.add(buildDefaultColumn(tableId, "attachment", "附件", "TEXT", "upload", 0, "business", 5, 0, 1, 1, 1, 1, 1, 1, null));
+        
+        // 审计与权限系统默认字段
+        addSystemDefaultColumns(tableId, defaultColumns);
 
         for (SysLcModelColumn col : defaultColumns) {
             sysLcModelColumnMapper.insertSysLcModelColumn(col);
         }
 
-        // 3. 自动生成配套的分类树数据
         initModelCategoryTree(modelTable, cagetoryColumn);
-
-        // 4. 调用 Mapper 在 MySQL 物理数据库中真实创建一张数据表
         sysLcModelTableMapper.createPhysicalTable(tableName, tableComment);
 
         return rows;
     }
 
+    /**
+     * 批量添加系统默认字段（审计、权限控制等）
+     */
+    private void addSystemDefaultColumns(Long tableId, List<SysLcModelColumn> list) {
+        list.add(buildDefaultColumn(tableId, "user_id", "创建者id", "BIGINT", "input-number", 0, "default", 6, 0, 0, 0, 0, 0, 0, 0, null));
+        list.add(buildDefaultColumn(tableId, "dept_id", "创建者所在部门id", "BIGINT", "input-number", 0, "default", 7, 0, 0, 0, 0, 0, 0, 0, null));
+        list.add(buildDefaultColumn(tableId, "unit_id", "创建者所在单位id", "BIGINT", "input-number", 0, "default", 8, 0, 0, 0, 0, 0, 0, 0, null));
+        list.add(buildDefaultColumn(tableId, "create_time", "创建时间", "DATETIME", "date-picker", 0, "default", 9, 0, 0, 0, 0, 0, 0, 0, "YYYY-MM-DD HH:mm:ss"));
+        list.add(buildDefaultColumn(tableId, "update_time", "修改时间", "DATETIME", "date-picker", 0, "default", 10, 0, 0, 0, 0, 0, 0, 0, "YYYY-MM-DD HH:mm:ss"));
+        list.add(buildDefaultColumn(tableId, "audit_status", "数据审核状态", "VARCHAR(32)", "input", 0, "default", 11, 0, 0, 0, 0, 0, 0, 0, null));
+        list.add(buildDefaultColumn(tableId, "del_flag", "逻辑删除标识", "CHAR(1)", "input", 0, "default", 12, 0, 0, 0, 0, 0, 0, 0, null));
+    }
+
     private SysLcModelColumn buildDefaultColumn(Long tableId, String columnName, String columnComment,
             String columnType, String componentType, int isRequired, String columnCategory, int sortOrder,
-            int isQuery, int isList, int isInsert, int isEdit, int isDetail, int isExport, int isImport) {
+            int isQuery, int isList, int isInsert, int isEdit, int isDetail, int isExport, int isImport, String dateFormat) {
         SysLcModelColumn col = new SysLcModelColumn();
+        col.setId(IdUtils.getSnowflakeId());
         col.setTableId(tableId);
         col.setColumnName(columnName);
         col.setColumnComment(columnComment);
@@ -196,6 +186,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         col.setIsDetail(isDetail);
         col.setIsExport(isExport);
         col.setIsImport(isImport);
+        col.setDateFormat(dateFormat);
         col.setCreateTime(DateUtils.getNowDate());
         col.setColumnCategory(columnCategory);
         col.setSortOrder(sortOrder);
@@ -205,7 +196,6 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @Override
     @CacheEvict(value = {"lcModelTable", "lcModelTableByName"}, allEntries = true)
     public int updateModelTable(SysLcModelTable modelTable) {
-        // tableName 不允许被修改，清理掉防止前端越权传参
         modelTable.setTableName(null);
         return sysLcModelTableMapper.updateSysLcModelTable(modelTable);
     }
@@ -214,19 +204,16 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @Transactional(rollbackFor = Exception.class)
     @CacheEvict(value = "lcModelColumn", key = "#modelColumn.tableId")
     public int insertModelColumn(SysLcModelColumn modelColumn) {
-        // 0. 业务逻辑校验
         validateModelColumn(modelColumn);
-        // 1. 获取模型表信息以拿到物理表名
         SysLcModelTable table = sysLcModelTableMapper.selectById(modelColumn.getTableId());
         if (table == null) {
-            throw new com.huidiandian.common.exception.ServiceException("新增字段失败，关联的模型表不存在");
+            throw new ServiceException("新增字段失败，关联的模型表不存在");
         }
 
-        // 2. 校验列名冲突
         SysLcModelColumn existCol = sysLcModelColumnMapper.selectByTableIdAndColumnName(modelColumn.getTableId(),
                 modelColumn.getColumnName());
         if (existCol != null) {
-            throw new com.huidiandian.common.exception.ServiceException("新增字段失败，该表下已存在同名物理字段");
+            throw new ServiceException("新增字段失败，该表下已存在同名物理字段");
         }
 
         if (modelColumn.getSortOrder() == null) {
@@ -234,25 +221,26 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             modelColumn.setSortOrder(maxOrder + 1);
         }
 
-        // 如果 columnType 为空，默认兜底类型
         if (StringUtils.isEmpty(modelColumn.getColumnType())) {
             modelColumn.setColumnType("VARCHAR(255)");
         }
 
+        modelColumn.setId(IdUtils.getSnowflakeId());
         modelColumn.setCreateTime(DateUtils.getNowDate());
-        // 选择类字段配置获取数据的接口
         if (LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
             initModelCategoryTree(table, modelColumn);
         }
         int rows = sysLcModelColumnMapper.insertSysLcModelColumn(modelColumn);
 
-        // 3. 执行物理加列操作 (DDL)
-        // 同样注意：执行 DDL 会导致前面 insert 记录的隐式提交。
-        // 在该方法中，insert 元数据与 add physical column 的一致性由 DDL 顺序保证。
         String columnType = modelColumn.getColumnType();
-        if ("VARCHAR".equalsIgnoreCase(columnType)) {
+        String componentType = modelColumn.getComponentType();
+        
+        if ("upload-file".equals(componentType) || "upload-image".equals(componentType) || "input-relate".equals(componentType)) {
+            columnType = "LONGTEXT";
+        } else if ("VARCHAR".equalsIgnoreCase(columnType)) {
             columnType = "VARCHAR(255)";
         }
+        
         sysLcModelColumnMapper.addPhysicalColumn(table.getTableName(), modelColumn.getColumnName(),
                 columnType, modelColumn.getColumnComment());
 
@@ -263,10 +251,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @Transactional(rollbackFor = Exception.class)
     @CacheEvict(value = "lcModelColumn", key = "#modelColumn.tableId")
     public int updateModelColumn(SysLcModelColumn modelColumn) {
-        // 0. 业务逻辑校验
         validateModelColumn(modelColumn);
         int rows = sysLcModelColumnMapper.updateSysLcModelColumn(modelColumn);
-        // 如果是选择类字段，同步更新分类树
         boolean hasOptionData = StringUtils.isNotEmpty(modelColumn.getOptions()) || StringUtils.isNotEmpty(modelColumn.getRelateSearch());
         if (hasOptionData && LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
             syncCategoryTreeNodes(modelColumn);
@@ -274,34 +260,21 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         return rows;
     }
 
-    /**
-     * 同步分类树节点：增量更新
-     */
     private void syncCategoryTreeNodes(SysLcModelColumn modelColumn) {
         SysLcModelTable table = sysLcModelTableMapper.selectById(modelColumn.getTableId());
         if (table == null)
             return;
 
         String targetCategoryType = table.getTableName() + "_" + modelColumn.getColumnName();
-        // 1. 查找根节点并修改名称为字段名
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(targetCategoryType);
-        query.setParentId(null); // 此处视具体树结构而定，根据 init 方法，中间根节点 parentId 是 formNode.id
-        // 我们通过 categoryType 筛选出一级节点（即 categoryType 为 表名_字段名 的节点中 parentId 较大的那个，或者直接查
-        // parentId 关联）
-        // 更稳妥的方式是：根据 categoryType 查出所有节点，parentId 为 0 的(非本类)排除，本类中 parentId 指向 formNode
-        // 的是根
         List<SysCategoryTree> allNodes = categoryTreeService.selectSysCategoryTreeList(query);
         if (allNodes == null || allNodes.isEmpty())
             return;
 
-        // 查找 parentId 极其 parentNode 的逻辑比较复杂，我们简单通过 categoryType 定位
-        // 根据 initModelCategoryTree，typeNode 是根，其 nodeName 是 "字段名分类"
         SysCategoryTree typeNode = null;
         List<SysCategoryTree> subNodes = new ArrayList<>();
 
-        // 找到没有被其他本类节点作为 parent 的可能不是好办法。
-        // 直接找 ParentId 最小的那个作为 typeNode (根)
         for (SysCategoryTree node : allNodes) {
             boolean isRoot = true;
             for (SysCategoryTree other : allNodes) {
@@ -321,7 +294,6 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             typeNode.setNodeName(modelColumn.getColumnComment() + "分类");
             categoryTreeService.updateSysCategoryTree(typeNode);
 
-            // 2. 增量更新子节点
             String rawOptions = StringUtils.isNotEmpty(modelColumn.getOptions()) ? modelColumn.getOptions() : modelColumn.getRelateSearch();
             if (StringUtils.isEmpty(rawOptions)) {
                 return;
@@ -336,12 +308,10 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                     continue;
 
                 if (i < subNodes.size()) {
-                    // 修改现有
                     SysCategoryTree existing = subNodes.get(i);
                     existing.setNodeName(optName);
                     categoryTreeService.updateSysCategoryTree(existing);
                 } else {
-                    // 新增
                     SysCategoryTree newNode = new SysCategoryTree();
                     newNode.setNodeName(optName);
                     newNode.setCategoryType(targetCategoryType);
@@ -360,9 +330,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     public int deleteModelTableById(Long id) {
         SysLcModelTable table = sysLcModelTableMapper.selectById(id);
         if (table != null && "system".equals(table.getTableCategory())) {
-            throw new com.huidiandian.common.exception.ServiceException("系统模块不允许删除数据模型");
+            throw new ServiceException("系统模块不允许删除数据模型");
         }
-        // 逻辑删除模型表的同时联动逻辑删除它管理的所有字段定义
         List<SysLcModelColumn> columns = sysLcModelColumnMapper.selectByTableId(id);
         if (columns != null) {
             for (SysLcModelColumn col : columns) {
@@ -381,12 +350,10 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             return 0;
         }
 
-        // 1. 权限校验：只能删除业务字段
         if ("default".equals(modelColumn.getColumnCategory())) {
-            throw new com.huidiandian.common.exception.ServiceException("删除失败，系统默认字段不允许删除");
+            throw new ServiceException("删除失败，系统默认字段不允许删除");
         }
 
-        // 2. 逻辑删除元数据（不再执行物理 DDL 操作）
         return sysLcModelColumnMapper.deleteById(id);
     }
 
@@ -399,12 +366,9 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
         for (SysLcModelColumn column : columns) {
             if (column.getId() != null) {
-                // 修改逻辑
                 column.setUpdateTime(DateUtils.getNowDate());
                 updateModelColumn(column);
             } else {
-                // 新增逻辑
-                // 如果列名为空，根据列注释生成拼音
                 if (StringUtils.isEmpty(column.getColumnName())) {
                     if (StringUtils.isNotEmpty(column.getColumnComment())) {
                         column.setColumnName(PinyinUtils.getStrFirstSpell(column.getColumnComment().trim()));
@@ -446,7 +410,6 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             parentId = parents.get(0).getId();
         }
 
-        // 查找是否已存在“模块/表单名称”级分类节点，避免重复创建（同一个模型有多个下拉字段时极易出现）
         SysCategoryTree formNodeQuery = new SysCategoryTree();
         formNodeQuery.setNodeName(baseName);
         formNodeQuery.setCategoryType(moduleColumnType);
@@ -467,17 +430,15 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             formNodeId = formNode.getId();
         }
 
-        // 查找当前字段的数据字典根节点是否也已经生成（防重），避免重复产生字段组和默认数据
         String targetCategoryType = modelTable.getTableName() + "_" + modelColumn.getColumnName();
         SysCategoryTree typeNodeQuery = new SysCategoryTree();
         typeNodeQuery.setCategoryType(targetCategoryType);
         typeNodeQuery.setParentId(formNodeId);
         List<SysCategoryTree> existingTypeNodes = categoryTreeService.selectSysCategoryTreeList(typeNodeQuery);
         if (existingTypeNodes != null && !existingTypeNodes.isEmpty()) {
-            return; // 说明已经正常拥有过了，直接退出初始化防止重复插入
+            return;
         }
 
-        // 在表单节点下创建一个“类别分类”中间节点
         SysCategoryTree typeNode = new SysCategoryTree();
         typeNode.setNodeName(modelColumn.getColumnComment() + "分类");
         typeNode.setCategoryType(targetCategoryType);
@@ -486,7 +447,6 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         typeNode.setOrderNum(0);
         categoryTreeService.insertSysCategoryTree(typeNode);
 
-        // 在“类别分类”节点下创建分类数据
         String rawOptions = StringUtils.isNotEmpty(modelColumn.getOptions()) ? modelColumn.getOptions() : modelColumn.getRelateSearch();
         if (StringUtils.isNotEmpty(rawOptions)) {
             String[] options = rawOptions.split(",");
@@ -504,7 +464,6 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                 categoryTreeService.insertSysCategoryTree(cat);
             }
         } else {
-            // 如果 options 为空，保留原有的两个空分类作为示例
             SysCategoryTree cat1 = new SysCategoryTree();
             cat1.setNodeName("分类1");
             cat1.setCategoryType(targetCategoryType);
@@ -578,7 +537,6 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                         fieldCountMap.put(name, fieldCountMap.getOrDefault(name, 0) + 1);
                         
                         if (!aggregatedMetaMap.containsKey(name)) {
-                            // 创建副本以便聚合属性
                             SysLcModelColumn copy = new SysLcModelColumn();
                             copy.setColumnName(c.getColumnName());
                             copy.setColumnComment(c.getColumnComment());
@@ -602,7 +560,6 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                     }
                 }
             }
-            // keep columns present in all found tables, preserving original order
             for (Map.Entry<String, SysLcModelColumn> entry : aggregatedMetaMap.entrySet()) {
                 String name = entry.getKey();
                 if (fieldCountMap.get(name) == actualTableCount && actualTableCount > 0) {
@@ -629,7 +586,6 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             }
         }
 
-        // Unify the population of searchColumns, listColumns, and showColumnName
         for (SysLcModelColumn c : fieldMetaMap.values()) {
             if (showColumnName == null && Integer.valueOf(1).equals(c.getIsDetail())) {
                 showColumnName = c.getColumnName();
@@ -646,7 +602,6 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             showColumnName = fieldMetaMap.values().iterator().next().getColumnName();
         }
 
-        // 兜底策略：如果没有任何字段标记为搜索或列表显示，默认取前几个基础字段
         if (searchColumns.isEmpty() && !fieldMetaMap.isEmpty()) {
             searchColumns.add(simplifyRelateColumn(fieldMetaMap.values().iterator().next()));
         }
@@ -665,14 +620,11 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         return configVo;
     }
 
-    /**
-     * 精简字段配置，只返回前端渲染所需的核心属性
-     */
     private SysLcColumnVo simplifyRelateColumn(SysLcModelColumn column) {
         SysLcColumnVo vo = new SysLcColumnVo();
         vo.setColumnName(column.getColumnName());
         vo.setColumnComment(column.getColumnComment());
-        vo.setHtmlType(column.getComponentType()); // 映射为前端组件识别的 htmlType
+        vo.setHtmlType(column.getComponentType()); 
         vo.setColumnType(column.getColumnType());
         vo.setIsRequired(column.getIsRequired() != null ? column.getIsRequired().toString() : "0");
         vo.setRelateSearch(column.getRelateSearch());
@@ -680,7 +632,6 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         vo.setRelate(column.getRelate());
         vo.setSelectLimit(column.getSelectLimit());
         
-        // 自动识别数据项来源类型
         if (StringUtils.isNotEmpty(column.getRelate())) {
             vo.setOptionType("remote");
         } else if (StringUtils.isNotEmpty(column.getRelateSearch())) {
@@ -690,14 +641,11 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         return vo;
     }
 
-    /**
-     * 校验模型列配置的合法性
-     */
     private void validateModelColumn(SysLcModelColumn modelColumn) {
         if ("input-relate".equals(modelColumn.getComponentType()) && 
             ("part_fill".equals(modelColumn.getRelateType()))) {
             if (StringUtils.isEmpty(modelColumn.getRelateSearch())) {
-                throw new com.huidiandian.common.exception.ServiceException("部分填写或快速添加模式下，必须配置搜索条件（填写字段配置词）");
+                throw new ServiceException("部分填写或快速添加模式下，必须配置搜索条件（填写字段配置词）");
             }
         }
     }

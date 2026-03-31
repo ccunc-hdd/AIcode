@@ -1,6 +1,7 @@
 package com.huidiandian.file.service.impl;
 
 import com.huidiandian.common.utils.DateUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.file.domain.SysFolder;
 import com.huidiandian.file.domain.SysFileEntity;
@@ -35,6 +36,7 @@ public class SysFolderServiceImpl implements ISysFolderService {
             System.err.println("Warning: Could not get username for folder creation, using admin. Error: " + e.getMessage());
         }
         sysFolder.setCreateBy(username);
+        sysFolder.setId(IdUtils.getSnowflakeId());
         sysFolder.setCreateTime(DateUtils.getNowDate());
         return sysFolderMapper.insert(sysFolder);
     }

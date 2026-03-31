@@ -242,7 +242,7 @@ function handleAdd(row) {
     getTreeselect();
     if (row != null && row.id) {
         form.value.parentId = row.id;
-        form.value.categoryType = row.categoryType;
+        form.value.categoryType = row.type;
     } else {
         form.value.parentId = 0;
     }

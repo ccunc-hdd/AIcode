@@ -53,9 +53,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by order_num asc, create_time desc
     </select>
 
-    <insert id="insertSysLcModelTable" parameterType="SysLcModelTable" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertSysLcModelTable" parameterType="SysLcModelTable" >
         insert into sys_lc_model_table
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
             <if test="categoryId != null ">category_id,</if>
             <if test="tableName != null and tableName != ''">table_name,</if>
             <if test="moduleName != null and moduleName != ''">module_name,</if>
@@ -67,8 +68,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="flowCode != null">flow_code,</if>
             <if test="isWorkflowEnabled != null">is_workflow_enabled,</if>
             <if test="orderNum != null">order_num,</if>
+            <if test="tableCategory != null">table_category,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
             <if test="categoryId != null ">#{categoryId},</if>
             <if test="tableName != null and tableName != ''">#{tableName},</if>
             <if test="moduleName != null and moduleName != ''">#{moduleName},</if>
@@ -80,6 +83,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="flowCode != null">#{flowCode},</if>
             <if test="isWorkflowEnabled != null">#{isWorkflowEnabled},</if>
             <if test="orderNum != null">#{orderNum},</if>
+            <if test="tableCategory != null">#{tableCategory},</if>
          </trim>
     </insert>
 
@@ -106,7 +110,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <!-- 动态创建包含默认字段的物理数据表 -->
     <update id="createPhysicalTable">
         CREATE TABLE `${tableName}` (
-            `id` BIGINT AUTO_INCREMENT PRIMARY KEY COMMENT '主键',
+            `id` BIGINT NOT NULL PRIMARY KEY COMMENT '主键',
             `title` VARCHAR(255) COMMENT '标题',
             `summary` VARCHAR(1000) COMMENT '摘要',
             `category_id` BIGINT COMMENT '类别',

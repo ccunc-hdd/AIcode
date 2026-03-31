@@ -1,6 +1,7 @@
 package com.huidiandian.file.service.impl;
 
 import com.huidiandian.common.utils.DateUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 
@@ -29,6 +30,7 @@ public class SysFileServiceImpl implements ISysFileService {
 
     @Override
     public int insertFile(SysFileEntity sysFile) {
+        sysFile.setId(IdUtils.getSnowflakeId());
         sysFile.setCreateTime(DateUtils.getNowDate());
         if (StringUtils.isEmpty(sysFile.getCreateBy())) {
             String username = "admin";

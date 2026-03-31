@@ -86,7 +86,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  		where id = #{id}
 	</update>
  	
- 	<insert id="insertPost" parameterType="SysPost" useGeneratedKeys="true" keyProperty="id">
+ 	<insert id="insertPost" parameterType="SysPost">
  		insert into sys_post(
  			<if test="id != null and id != 0">id,</if>
  			<if test="postCode != null and postCode != ''">post_code,</if>

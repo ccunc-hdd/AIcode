@@ -36,7 +36,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by create_time desc
     </select>
 
-    <insert id="insert" parameterType="SysFolder" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insert" parameterType="SysFolder" >
         insert into sys_folder
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="parentId != null">parent_id,</if>

@@ -173,7 +173,7 @@
 		where id = #{id}
 	</update>
 
-	<insert id="insertMenu" parameterType="SysMenu" useGeneratedKeys="true" keyProperty="id">
+	<insert id="insertMenu" parameterType="SysMenu">
 		insert into sys_menu(
 		<if test="id != null and id != 0">id,</if>
 		<if test="parentId != null and parentId != 0">parent_id,</if>

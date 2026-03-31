@@ -141,9 +141,6 @@
     </select>
 
     <insert id="insertData">
-        <selectKey keyProperty="data.id" resultType="java.lang.Long" order="AFTER">
-            SELECT LAST_INSERT_ID()
-        </selectKey>
         INSERT INTO `${tableName}`
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <foreach collection="data.entrySet()" item="value" index="key">

@@ -362,7 +362,7 @@ function reset() {
         columnType: undefined,
         componentType: undefined,
         columnCategory: 'business',
-        dateFormat: 'YYYY-MM-DD',
+        dateFormat: '',
         sortOrder: 0,
         isRequired: 0,
         isQuery: 0,
@@ -390,6 +390,14 @@ function handleComponentTypeChange(val) {
     const dict = lc_component_to_mysql_type.value.find(item => item.label === val);
     if (dict) {
         form.value.columnType = dict.value;
+    }
+    // 根据组件类型分配默认日期格式
+    if (val === 'date-picker') {
+        form.value.dateFormat = 'YYYY-MM-DD';
+    } else if (val === 'time-picker') {
+        form.value.dateFormat = 'HH:mm:ss';
+    } else if (val === 'time-select') {
+        form.value.dateFormat = 'YYYY-MM-DD HH:mm:ss';
     }
 }
 

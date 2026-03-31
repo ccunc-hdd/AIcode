@@ -73,9 +73,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where del_flag = '0' and table_id = #{tableId} and column_name = #{columnName}
     </select>
 
-    <insert id="insertSysLcModelColumn" parameterType="SysLcModelColumn" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertSysLcModelColumn" parameterType="SysLcModelColumn" >
         insert into sys_lc_model_column
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
             <if test="tableId != null">table_id,</if>
             <if test="columnName != null and columnName != ''">column_name,</if>
             <if test="columnComment != null">column_comment,</if>
@@ -106,6 +107,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="relateSearch != null">relate_search,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
             <if test="tableId != null">#{tableId},</if>
             <if test="columnName != null and columnName != ''">#{columnName},</if>
             <if test="columnComment != null">#{columnComment},</if>

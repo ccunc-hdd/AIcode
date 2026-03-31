@@ -54,7 +54,7 @@
         where route_path = #{routePath}
     </select>
 
-    <insert id="insert" parameterType="SysLcPageRegistry" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insert" parameterType="SysLcPageRegistry" >
         insert into sys_lc_page_registry
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="pageCode != null and pageCode != ''">page_code,</if>

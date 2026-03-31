@@ -50,7 +50,7 @@
         </where>
     </select>
 
-    <insert id="insert" parameterType="SysLcPageVersion" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insert" parameterType="SysLcPageVersion" >
         insert into sys_lc_page_version
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="pageCode != null and pageCode != ''">page_code,</if>

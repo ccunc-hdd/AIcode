@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import com.huidiandian.common.constant.UserConstants;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.system.domain.SysPost;
 import com.huidiandian.system.mapper.SysPostMapper;
 import com.huidiandian.system.mapper.SysUserPostMapper;
@@ -161,6 +162,7 @@ public class SysPostServiceImpl implements ISysPostService
     @Override
     public int insertPost(SysPost post)
     {
+        post.setId(IdUtils.getSnowflakeId());
         return postMapper.insertPost(post);
     }
 

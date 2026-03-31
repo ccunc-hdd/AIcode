@@ -42,7 +42,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		</where>
     </select>
     
-    <insert id="insertNotice" parameterType="SysNotice" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertNotice" parameterType="SysNotice">
         insert into sys_notice (
 			<if test="id != null and id != 0">id, </if>
 			<if test="noticeTitle != null and noticeTitle != '' ">notice_title, </if>

@@ -42,7 +42,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where s.id = #{id}
     </select>
         
-    <insert id="insertSysLcSubsystem" parameterType="SysLcSubsystem" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertSysLcSubsystem" parameterType="SysLcSubsystem">
         insert into sys_lc_subsystem
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="subsystemName != null and subsystemName != ''">subsystem_name,</if>

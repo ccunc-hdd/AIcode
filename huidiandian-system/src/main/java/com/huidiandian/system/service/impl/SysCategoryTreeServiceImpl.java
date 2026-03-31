@@ -8,6 +8,7 @@ import com.huidiandian.common.constant.CacheConstants;
 import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.huidiandian.system.mapper.SysCategoryTreeMapper;
@@ -147,18 +148,10 @@ public class SysCategoryTreeServiceImpl implements ISysCategoryTreeService {
 
     /**
      * 新增通用树形类别
-     * 
-     * @param sysCategoryTree 通用树形类别
-     * @return 结果
      */
     @Override
     public int insertSysCategoryTree(SysCategoryTree sysCategoryTree) {
-        SysCategoryTree info = sysCategoryTreeMapper.selectSysCategoryTreeById(sysCategoryTree.getParentId());
-        // 如果父节点不为正常状态,则不允许新增子节点
-        if (info != null && !StringUtils.equals("0", info.getStatus())) {
-            throw new RuntimeException("部门停用，不允许新增");
-        }
-        sysCategoryTree.setAncestors(info != null ? info.getAncestors() + "," + sysCategoryTree.getParentId() : "0");
+        sysCategoryTree.setId(IdUtils.getSnowflakeId());
         sysCategoryTree.setCreateTime(DateUtils.getNowDate());
         int rows = sysCategoryTreeMapper.insertSysCategoryTree(sysCategoryTree);
         clearCategoryTreeCache();
@@ -167,45 +160,13 @@ public class SysCategoryTreeServiceImpl implements ISysCategoryTreeService {
 
     /**
      * 修改通用树形类别
-     * 
-     * @param sysCategoryTree 通用树形类别
-     * @return 结果
      */
     @Override
     public int updateSysCategoryTree(SysCategoryTree sysCategoryTree) {
-        SysCategoryTree newParentTree = sysCategoryTreeMapper.selectSysCategoryTreeById(sysCategoryTree.getParentId());
-        SysCategoryTree oldTree = sysCategoryTreeMapper.selectSysCategoryTreeById(sysCategoryTree.getId());
-        if (newParentTree != null && oldTree != null) {
-            String newAncestors = newParentTree.getAncestors() + "," + newParentTree.getId();
-            String oldAncestors = oldTree.getAncestors();
-            sysCategoryTree.setAncestors(newAncestors);
-            updateTreeChildren(sysCategoryTree.getId(), newAncestors, oldAncestors);
-        }
         sysCategoryTree.setUpdateTime(DateUtils.getNowDate());
         int rows = sysCategoryTreeMapper.updateSysCategoryTree(sysCategoryTree);
         clearCategoryTreeCache();
         return rows;
-    }
-
-    /**
-     * 修改子元素关系
-     * 
-     * @param id           被修改的节点ID
-     * @param newAncestors 新的父级节点组
-     * @param oldAncestors 旧的父级节点组
-     */
-    public void updateTreeChildren(Long id, String newAncestors, String oldAncestors) {
-        SysCategoryTree query = new SysCategoryTree();
-        query.setCategoryType(null); // 不需要 categoryType 过滤
-        List<SysCategoryTree> children = sysCategoryTreeMapper.selectSysCategoryTreeList(query);
-        for (SysCategoryTree child : children) {
-            if (child.getAncestors().indexOf(oldAncestors + "," + id) == 0) {
-                child.setAncestors(child.getAncestors().replaceFirst(oldAncestors, newAncestors));
-            }
-        }
-        if (children.size() > 0) {
-            sysCategoryTreeMapper.updateTreeChildren(children);
-        }
     }
 
     /**

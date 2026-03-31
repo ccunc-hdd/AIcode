@@ -5,6 +5,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.huidiandian.common.core.domain.entity.SysDictData;
 import com.huidiandian.common.utils.DictUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.system.mapper.SysDictDataMapper;
 import com.huidiandian.system.service.ISysDictDataService;
 
@@ -82,6 +83,7 @@ public class SysDictDataServiceImpl implements ISysDictDataService
     @Override
     public int insertDictData(SysDictData data)
     {
+        data.setId(IdUtils.getSnowflakeId());
         int row = dictDataMapper.insertDictData(data);
         if (row > 0)
         {

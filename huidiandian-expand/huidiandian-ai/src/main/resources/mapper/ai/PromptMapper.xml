@@ -36,7 +36,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id} and del_flag = '0'
     </select>
         
-    <insert id="insertPrompt" parameterType="Prompt" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertPrompt" parameterType="Prompt" >
         insert into ai_prompt
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="title != null and title != ''">title,</if>

@@ -11,6 +11,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.http.HttpUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.sync.domain.SysLcSyncConfig;
 import com.huidiandian.lowcode.sync.domain.SysLcSyncLog;
 import com.huidiandian.lowcode.sync.mapper.SysLcSyncConfigMapper;
@@ -59,6 +60,7 @@ public class SysLcSyncConfigServiceImpl implements ISysLcSyncConfigService
     @Transactional
     public int insertSysLcSyncConfig(SysLcSyncConfig sysLcSyncConfig)
     {
+        sysLcSyncConfig.setId(IdUtils.getSnowflakeId());
         sysLcSyncConfig.setCreateTime(new Date());
         int rows = sysLcSyncConfigMapper.insertSysLcSyncConfig(sysLcSyncConfig);
         if (StringUtils.isNotEmpty(sysLcSyncConfig.getCronExpression())) {
@@ -150,6 +152,7 @@ public class SysLcSyncConfigServiceImpl implements ISysLcSyncConfigService
 
         long startTime = System.currentTimeMillis();
         SysLcSyncLog syncLog = new SysLcSyncLog();
+        syncLog.setId(IdUtils.getSnowflakeId());
         syncLog.setConfigId(id);
         syncLog.setSyncName(config.getSyncName());
         

@@ -13,6 +13,7 @@ import com.huidiandian.common.core.text.Convert;
 import com.huidiandian.common.enums.DataSourceType;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.system.domain.SysConfig;
 import com.huidiandian.system.mapper.SysConfigMapper;
 import com.huidiandian.system.service.ISysConfigService;
@@ -117,6 +118,7 @@ public class SysConfigServiceImpl implements ISysConfigService
     @Override
     public int insertConfig(SysConfig config)
     {
+        config.setId(IdUtils.getSnowflakeId());
         int row = configMapper.insertConfig(config);
         if (row > 0)
         {

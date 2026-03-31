@@ -2,12 +2,24 @@
   <div class="login-container">
     <!-- Left Side: Visuals -->
     <div class="login-left">
-      <div class="login-background">
-        <!-- Background image set in SCSS -->
+      <div class="login-background"></div>
+      <div class="welcome-content">
+        <div class="glass-card animate__animated animate__fadeInUp">
+          <div class="welcome-badge">Official Version</div>
+          <h2 class="animate__animated animate__fadeInUp animate__delay-1s">欢迎使用</h2>
+          <p class="animate__animated animate__fadeInUp animate__delay-2s">{{ title }}</p>
+          <div class="welcome-features animate__animated animate__fadeInUp animate__delay-3s">
+            <span class="feature-item"><svg-icon icon-class="chart" /> 智能分析</span>
+            <span class="feature-item"><svg-icon icon-class="build" /> 低代码开发</span>
+            <span class="feature-item"><svg-icon icon-class="lock" /> 安全可靠</span>
+          </div>
+        </div>
       </div>
-      <div class="welcome-text">
-        <h2>欢迎使用</h2>
-        <p>{{ title }}</p>
+      <!-- Decorative decorative elements -->
+      <div class="floating-circles">
+        <div class="circle c1"></div>
+        <div class="circle c2"></div>
+        <div class="circle c3"></div>
       </div>
     </div>
 
@@ -191,10 +203,9 @@ $primary-gradient: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
 .login-left {
   position: relative;
   flex: 1.5;
-  background: #f0f2f5;
+  background: #f8fafc;
   overflow: hidden;
   display: flex;
-  flex-direction: column;
   justify-content: center;
   align-items: center;
 
@@ -208,6 +219,8 @@ $primary-gradient: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
     background-image: url("../assets/images/login-saas-hd.png");
     background-size: cover;
     background-position: center;
+    transition: transform 10s ease-in-out;
+    animation: panBackground 24s infinite alternate linear;
 
     &::after {
       content: "";
@@ -216,31 +229,135 @@ $primary-gradient: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
       left: 0;
       width: 100%;
       height: 100%;
-      background: linear-gradient(to bottom, rgba(15, 23, 42, 0.05), rgba(15, 23, 42, 0.45)); // Slate-900 based deep overlay
+      background: radial-gradient(circle at center, rgba(255, 255, 255, 0.2) 0%, rgba(241, 245, 249, 0.6) 100%);
     }
   }
 
-  .welcome-text {
+  .welcome-content {
     position: relative;
     z-index: 10;
+    width: 80%;
+    max-width: 600px;
+  }
+
+  .glass-card {
+    background: rgba(255, 255, 255, 0.7);
+    backdrop-filter: blur(20px) saturate(180%);
+    -webkit-backdrop-filter: blur(20px) saturate(180%);
+    border: 1px solid rgba(255, 255, 255, 0.5);
+    border-radius: 32px;
+    padding: 60px 40px;
+    box-shadow: 
+      0 10px 15px -3px rgba(0, 0, 0, 0.05),
+      0 20px 40px -4px rgba(0, 0, 0, 0.08);
     text-align: center;
-    color: #ffffff;
-    text-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    transform-style: preserve-3d;
+    perspective: 1000px;
+    animation: float 6s ease-in-out infinite;
+
+    .welcome-badge {
+      display: inline-block;
+      padding: 6px 16px;
+      background: rgba(24, 144, 255, 0.08);
+      border: 1px solid rgba(24, 144, 255, 0.15);
+      border-radius: 100px;
+      color: #1890ff;
+      font-size: 14px;
+      font-weight: 700;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      margin-bottom: 24px;
+    }
 
     h2 {
-      font-size: 48px;
-      font-weight: 800;
-      margin-bottom: 20px;
-      color: #ffffff;
+      font-size: 56px;
+      font-weight: 900;
+      margin-bottom: 16px;
+      letter-spacing: -1.5px;
+      background: linear-gradient(135deg, #1e293b 0%, #334155 100%);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
     }
 
     p {
-      font-size: 24px;
-      color: rgba(255, 255, 255, 0.9);
-      font-weight: 300;
+      font-size: 22px;
+      color: #475569;
+      margin-bottom: 40px;
+      font-weight: 500;
+    }
+
+    .welcome-features {
+      display: flex;
+      justify-content: center;
+      gap: 20px;
+      
+      .feature-item {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        color: #64748b;
+        font-size: 14px;
+        background: white;
+        padding: 10px 20px;
+        border-radius: 14px;
+        box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        border: 1px solid rgba(226, 232, 240, 0.8);
+        transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+
+        &:hover {
+          background: #f8fafc;
+          border-color: #1890ff;
+          color: #1890ff;
+          transform: translateY(-3px) scale(1.05);
+          box-shadow: 0 10px 15px -3px rgba(24, 144, 255, 0.15);
+        }
+
+        .svg-icon {
+          font-size: 18px;
+          color: #1890ff;
+        }
+      }
     }
   }
+
+  .floating-circles {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+
+    .circle {
+      position: absolute;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(24, 144, 255, 0.15) 0%, transparent 70%);
+      filter: blur(40px);
+      z-index: 1;
+    }
+
+    .c1 { width: 450px; height: 450px; top: -150px; left: -150px; animation: move 25s infinite alternate; }
+    .c2 { width: 350px; height: 350px; bottom: 0; right: -80px; background: radial-gradient(circle, rgba(54, 207, 201, 0.12) 0%, transparent 70%); animation: move 18s infinite alternate-reverse; }
+    .c3 { width: 300px; height: 300px; top: 15%; right: 5%; background: radial-gradient(circle, rgba(139, 92, 246, 0.08) 0%, transparent 70%); animation: move 14s infinite alternate; }
+  }
 }
+
+@keyframes float {
+  0%, 100% { transform: translateY(0) rotateX(0); }
+  50% { transform: translateY(-20px) rotateX(2deg); }
+}
+
+@keyframes panBackground {
+  0% { transform: scale(1) translate(0, 0); }
+  100% { transform: scale(1.1) translate(-2%, -2%); }
+}
+
+@keyframes move {
+  0% { transform: translate(0, 0); }
+  100% { transform: translate(50px, 50px); }
+}
+
 
 // Right Side - Form
 .login-right {

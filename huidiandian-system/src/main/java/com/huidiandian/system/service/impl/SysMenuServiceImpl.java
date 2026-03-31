@@ -21,6 +21,7 @@ import com.huidiandian.common.core.domain.entity.SysMenu;
 import com.huidiandian.common.core.domain.entity.SysRole;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.system.domain.vo.MetaVo;
 import com.huidiandian.system.domain.vo.RouterVo;
 import com.huidiandian.system.mapper.SysMenuMapper;
@@ -317,7 +318,9 @@ public class SysMenuServiceImpl implements ISysMenuService {
      * @return 结果
      */
     @Override
-    public int insertMenu(SysMenu menu) {
+    public int insertMenu(SysMenu menu)
+    {
+        menu.setId(IdUtils.getSnowflakeId());
         return menuMapper.insertMenu(menu);
     }
 

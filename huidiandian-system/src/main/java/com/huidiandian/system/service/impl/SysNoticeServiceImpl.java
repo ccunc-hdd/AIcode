@@ -3,6 +3,7 @@ package com.huidiandian.system.service.impl;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.system.domain.SysNotice;
 import com.huidiandian.system.mapper.SysNoticeMapper;
 import com.huidiandian.system.service.ISysNoticeService;
@@ -51,6 +52,7 @@ public class SysNoticeServiceImpl implements ISysNoticeService
     @Override
     public int insertNotice(SysNotice notice)
     {
+        notice.setId(IdUtils.getSnowflakeId());
         return noticeMapper.insertNotice(notice);
     }
 

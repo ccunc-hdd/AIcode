@@ -25,7 +25,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where model_id = #{modelId}
     </select>
 
-    <insert id="batchInsert" parameterType="java.util.List" useGeneratedKeys="true" keyProperty="id">
+    <insert id="batchInsert" parameterType="java.util.List" >
         insert into sys_lc_model_data_scope
         (role_id, model_id, data_scope)
         values

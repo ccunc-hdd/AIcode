@@ -34,7 +34,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id}
     </select>
         
-    <insert id="insertSysLcSyncLog" parameterType="SysLcSyncLog" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertSysLcSyncLog" parameterType="SysLcSyncLog" >
         insert into sys_lc_sync_log
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="configId != null">config_id,</if>

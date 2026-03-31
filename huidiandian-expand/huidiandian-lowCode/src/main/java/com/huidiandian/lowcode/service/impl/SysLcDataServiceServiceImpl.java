@@ -2,6 +2,7 @@ package com.huidiandian.lowcode.service.impl;
 
 import java.util.List;
 import com.huidiandian.common.utils.DateUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.huidiandian.lowcode.mapper.SysLcDataServiceMapper;
@@ -64,6 +65,7 @@ public class SysLcDataServiceServiceImpl implements ISysLcDataServiceService {
         if ("2".equals(sysLcDataService.getType()) && StringUtils.isNotEmpty(sysLcDataService.getCustomSql())) {
             checkSqlSafe(sysLcDataService.getCustomSql());
         }
+        sysLcDataService.setId(IdUtils.getSnowflakeId());
         sysLcDataService.setCreateTime(DateUtils.getNowDate());
         return sysLcDataServiceMapper.insertSysLcDataService(sysLcDataService);
     }
@@ -83,6 +85,7 @@ public class SysLcDataServiceServiceImpl implements ISysLcDataServiceService {
             if ("2".equals(service.getType()) && StringUtils.isNotEmpty(service.getCustomSql())) {
                 checkSqlSafe(service.getCustomSql());
             }
+            service.setId(IdUtils.getSnowflakeId());
             service.setCreateTime(DateUtils.getNowDate());
         }
         return sysLcDataServiceMapper.batchInsertSysLcDataService(sysLcDataServiceList);

@@ -12,6 +12,7 @@ import com.huidiandian.common.utils.http.HttpUtils;
 import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.core.domain.entity.SysMenu;
 import com.huidiandian.system.domain.SysCategoryTree;
@@ -67,6 +68,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                     "保存页面'" + source.getPageName() + "'失败，" + terminalLabel + "编码'" + source.getPageCode() + "'已存在");
         }
 
+        source.setId(IdUtils.getSnowflakeId());
         source.setUpdateTime(new Date());
         if (source.getId() == null) {
             // 2. 新增逻辑
@@ -191,6 +193,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         version.setStatus("0");
         version.setTerminalType(terminalType);
         version.setCreateTime(new Date());
+        version.setId(IdUtils.getSnowflakeId());
         version.setModelId(modelId);
         versionMapper.insert(version);
 
@@ -203,6 +206,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             registry.setRoutePath(routePath);
             registry.setCurrentVersion(versionNum);
             registry.setTerminalType(terminalType);
+            registry.setId(IdUtils.getSnowflakeId());
             registry.setModelId(modelId);
             registry.setStatus("0");
             registry.setCreateTime(new Date());

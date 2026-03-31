@@ -15,6 +15,7 @@ import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.spring.SpringUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.system.domain.SysRoleDept;
 import com.huidiandian.system.domain.SysRoleMenu;
 import com.huidiandian.system.domain.SysUserRole;
@@ -234,6 +235,7 @@ public class SysRoleServiceImpl implements ISysRoleService
     public int insertRole(SysRole role)
     {
         // 新增角色信息
+        role.setId(IdUtils.getSnowflakeId());
         roleMapper.insertRole(role);
         return insertRoleMenu(role);
     }

@@ -47,7 +47,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </where>
     </select>
 
-    <insert id="insert" parameterType="SysFileEntity" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insert" parameterType="SysFileEntity" >
         insert into sys_file
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="originalName != null and originalName != ''">original_name,</if>

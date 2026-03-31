@@ -93,7 +93,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  		update sys_dict_data set dict_type = #{newDictType} where dict_type = #{oldDictType}
 	</update>
  	
- 	<insert id="insertDictData" parameterType="SysDictData" useGeneratedKeys="true" keyProperty="id">
+ 	<insert id="insertDictData" parameterType="SysDictData">
  		insert into sys_dict_data(
  			<if test="id != null and id != 0">id,</if>
  			<if test="dictSort != null">dict_sort,</if>

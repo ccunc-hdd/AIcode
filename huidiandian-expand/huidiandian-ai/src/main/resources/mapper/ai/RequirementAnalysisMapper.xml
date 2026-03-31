@@ -37,7 +37,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by id asc limit 1
     </select>
 
-    <insert id="insertRecord" parameterType="RequirementAnalysis" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertRecord" parameterType="RequirementAnalysis" >
         insert into ai_requirement_analysis
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="projectName != null">project_name,</if>

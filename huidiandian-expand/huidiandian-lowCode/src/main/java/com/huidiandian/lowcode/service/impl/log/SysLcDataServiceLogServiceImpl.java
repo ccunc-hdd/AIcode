@@ -2,6 +2,7 @@ package com.huidiandian.lowcode.service.impl.log;
 
 import java.util.List;
 import com.huidiandian.common.utils.DateUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import com.huidiandian.lowcode.mapper.log.SysLcDataServiceLogMapper;
@@ -28,6 +29,7 @@ public class SysLcDataServiceLogServiceImpl implements ISysLcDataServiceLogServi
 
     @Override
     public int insertSysLcDataServiceLog(SysLcDataServiceLog sysLcDataServiceLog) {
+        sysLcDataServiceLog.setId(IdUtils.getSnowflakeId());
         sysLcDataServiceLog.setCreateTime(DateUtils.getNowDate());
         return sysLcDataServiceLogMapper.insertSysLcDataServiceLog(sysLcDataServiceLog);
     }

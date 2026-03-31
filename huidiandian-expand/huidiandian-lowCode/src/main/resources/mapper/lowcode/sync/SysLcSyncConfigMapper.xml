@@ -40,7 +40,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id}
     </select>
         
-    <insert id="insertSysLcSyncConfig" parameterType="SysLcSyncConfig" useGeneratedKeys="true" keyProperty="id">
+    <insert id="insertSysLcSyncConfig" parameterType="SysLcSyncConfig" >
         insert into sys_lc_sync_config
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="syncName != null and syncName != ''">sync_name,</if>

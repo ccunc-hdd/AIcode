@@ -84,7 +84,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
  		where id = #{id}
 	</update>
  	
- 	<insert id="insertDictType" parameterType="SysDictType" useGeneratedKeys="true" keyProperty="id">
+ 	<insert id="insertDictType" parameterType="SysDictType">
  		insert into sys_dict_type(
  			<if test="id != null and id != 0">id,</if>
  			<if test="dictName != null and dictName != ''">dict_name,</if>
