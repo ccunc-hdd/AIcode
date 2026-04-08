@@ -31,6 +31,12 @@ public class SysUserOnline
     /** 登录时间 */
     private Long loginTime;
 
+    /** 应用ID */
+    private String appId;
+
+    /** 应用名称 */
+    private String appName;
+
     public String getTokenId()
     {
         return tokenId;
@@ -109,5 +115,21 @@ public class SysUserOnline
     public void setLoginTime(Long loginTime)
     {
         this.loginTime = loginTime;
+    }
+
+    public String getAppId() {
+        return appId;
+    }
+
+    public void setAppId(String appId) {
+        this.appId = appId;
+    }
+
+    public String getAppName() {
+        return appName;
+    }
+
+    public void setAppName(String appName) {
+        this.appName = appName;
     }
 }

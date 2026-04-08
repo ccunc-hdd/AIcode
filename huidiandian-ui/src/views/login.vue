@@ -141,7 +141,9 @@ function handleLogin() {
           }
           return acc
         }, {})
-        router.push({ path: redirect.value || "/", query: otherQueryParams })
+        const appId = sessionStorage.getItem('App-Id')
+        const defaultPath = appId ? `/app/${appId}/index` : "/"
+        router.push({ path: redirect.value || defaultPath, query: otherQueryParams })
       }).catch(() => {
         loading.value = false
         if (captchaEnabled.value) {

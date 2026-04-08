@@ -55,4 +55,9 @@ public class CacheConstants {
      * AI模型配置 cache key
      */
     public static final String AI_CONFIG_KEY = "ai_config:";
+
+    /**
+     * 应用管理 cache key
+     */
+    public static final String SYS_APP_KEY = "sys_app:";
 }

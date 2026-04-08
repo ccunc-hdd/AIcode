@@ -216,6 +216,7 @@ service.interceptors.response.use(res => {
 )
 
 function handleLogOut(userStore) {
+  const permissionStore = usePermissionStore()
   if (!isRelogin.show) {
     isRelogin.show = true
     ElMessageBox.confirm('登录状态已过期，您可以继续留在该页面，或者重新登录', '系统提示', {

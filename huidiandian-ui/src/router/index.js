@@ -202,7 +202,7 @@ export const dynamicRoutes = [
  * appId: 如果传入了具体的 appId，则生成字面量别名，否则生成通配符别名
  */
 export function addAppKeyAlias(routes, parentPath = '', appId = null) {
-  const noPrefixPaths = new Set(['/login', '/register', '/401', '/:pathMatch(.*)*'])
+  const noPrefixPaths = new Set(['/401', '/:pathMatch(.*)*'])
 
   return routes.map(route => {
     if (noPrefixPaths.has(route.path)) return route

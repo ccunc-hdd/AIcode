@@ -68,6 +68,11 @@ public class LoginUser implements UserDetails {
     private Set<String> permissions;
 
     /**
+     * 应用ID
+     */
+    private String appId;
+
+    /**
      * 是否为数据管理员
      */
     private boolean dataAdmin;
@@ -232,6 +237,14 @@ public class LoginUser implements UserDetails {
 
     public void setPermissions(Set<String> permissions) {
         this.permissions = permissions;
+    }
+
+    public String getAppId() {
+        return appId;
+    }
+
+    public void setAppId(String appId) {
+        this.appId = appId;
     }
 
     public boolean isDataAdmin() {

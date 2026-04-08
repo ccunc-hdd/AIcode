@@ -4,6 +4,9 @@ import java.util.List;
 import java.security.SecureRandom;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.core.redis.RedisCache;
+import com.huidiandian.common.constant.CacheConstants;
+import jakarta.annotation.PostConstruct;
+import java.util.Collection;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -55,6 +58,11 @@ public class SysAppServiceImpl implements ISysAppService {
 
     @Value("${huidiandian.initSqlPath:classpath:sql/init.sql}")
     private String initSqlPath;
+
+    @PostConstruct
+    public void init() {
+        loadingAppCache();
+    }
 
     @Override
     public SysApp selectSysAppByAppId(Long appId) {
@@ -134,6 +142,7 @@ public class SysAppServiceImpl implements ISysAppService {
                     } finally {
                         DynamicDataSourceContextHolder.poll();
                     }
+                    resetAppCache();
                 } catch (Exception e) {
                     log.error("微应用 [{}] 物理库创建或初始化失败，即将标记为异常态，请手动检查", appKey, e);
                     // 建库失败：将应用状态更新为 '2'(异常)，让管理员可以在应用列表屋胁看到而不是默默失败
@@ -162,10 +171,15 @@ public class SysAppServiceImpl implements ISysAppService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updateSysApp(SysApp sysApp) {
         sysApp.setUpdateTime(DateUtils.getNowDate());
         sysApp.setUpdateBy(SecurityUtils.getUsername());
-        return sysAppMapper.updateSysApp(sysApp);
+        int rows = sysAppMapper.updateSysApp(sysApp);
+        if (rows > 0) {
+            resetAppCache();
+        }
+        return rows;
     }
 
     @Override
@@ -197,6 +211,7 @@ public class SysAppServiceImpl implements ISysAppService {
                             log.error("物理删除子应用 [{}] 失败，请手动清理", appKey, e);
                         }
                     }
+                    resetAppCache();
                 }
             });
         }
@@ -222,4 +237,42 @@ public class SysAppServiceImpl implements ISysAppService {
         throw new RuntimeException("生成唯一 appKey 失败，请重试");
     }
 
+    /**
+     * 加载应用缓存
+     */
+    @Override
+    public void loadingAppCache() {
+        List<SysApp> list = sysAppMapper.selectSysAppList(new SysApp());
+        for (SysApp app : list) {
+            redisCache.setCacheObject(getCacheKey(app.getAppKey()), app);
+        }
+    }
+
+    /**
+     * 清理应用缓存
+     */
+    @Override
+    public void clearAppCache() {
+        Collection<String> keys = redisCache.keys(CacheConstants.SYS_APP_KEY + "*");
+        redisCache.deleteObject(keys);
+    }
+
+    /**
+     * 重置应用缓存
+     */
+    @Override
+    public void resetAppCache() {
+        clearAppCache();
+        loadingAppCache();
+    }
+
+    /**
+     * 设置cache key
+     *
+     * @param configKey 参数键
+     * @return 缓存键key
+     */
+    private String getCacheKey(String configKey) {
+        return CacheConstants.SYS_APP_KEY + configKey;
+    }
 }

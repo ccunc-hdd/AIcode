@@ -91,6 +91,7 @@ public class SysUserOnlineServiceImpl implements ISysUserOnlineService
         {
             sysUserOnline.setDeptName(user.getUser().getDept().getDeptName());
         }
+        sysUserOnline.setAppId(user.getAppId());
         return sysUserOnline;
     }
 }

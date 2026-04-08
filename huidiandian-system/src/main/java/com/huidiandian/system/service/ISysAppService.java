@@ -9,4 +9,19 @@ public interface ISysAppService {
     public int insertSysApp(SysApp sysApp) throws Exception;
     public int updateSysApp(SysApp sysApp);
     public int deleteSysAppByAppIds(Long[] appIds);
+
+    /**
+     * 加载应用缓存
+     */
+    public void loadingAppCache();
+
+    /**
+     * 清理应用缓存
+     */
+    public void clearAppCache();
+
+    /**
+     * 重置应用缓存
+     */
+    public void resetAppCache();
 }

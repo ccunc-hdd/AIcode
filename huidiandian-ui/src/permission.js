@@ -25,9 +25,16 @@ const isRouteNotFound = (to) => {
 }
 
 const isWhiteList = (path) => {
-  // 匹配静态白名单，同时匹配子应用登录页（/app/xxx/login）
+  // 匹配静态白名单
   if (whiteList.some(pattern => isPathMatch(pattern, path))) return true
-  if (path.match(/^\/app\/[^/]+\/login$/)) return true
+  
+  // 处理子应用路径：将 /app/:appKey/xxx 规范化为 /xxx 后再次检查白名单
+  const appMatch = path.match(/^\/app\/[^/]+(\/.*)$/)
+  if (appMatch) {
+    const normalizedPath = appMatch[1]
+    if (whiteList.some(pattern => isPathMatch(pattern, normalizedPath))) return true
+  }
+  
   return false
 }
 
@@ -38,19 +45,7 @@ const isPortalPath = (path) => {
 router.beforeEach((to, from, next) => {
   NProgress.start()
 
-  // 1. 根路径分流：根据当前 terminalType 或 引导页设置分流，防止主页空白
-  if (to.path === '/') {
-    const permissionStore = usePermissionStore()
-    if (permissionStore.terminalType === 'portal') {
-      next({ path: '/portal', replace: true })
-    } else {
-      next({ path: '/index', replace: true })
-    }
-    NProgress.done()
-    return
-  }
-
-  // 2. 提取子应用上下文 (针对 /app/:appKey/... 格式)
+  // 1. 提取子应用上下文 (针对 /app/:appKey/... 格式)
   const isAppUrl = to.path.startsWith('/app/')
   if (isAppUrl) {
     const parts = to.path.split('/')
@@ -64,31 +59,65 @@ router.beforeEach((to, from, next) => {
 
   const storageAppId = sessionStorage.getItem('App-Id')
 
-  // 3. 释放逻辑：仅在明确“离开”子应用范围且不是在刷新时才清除
+  // 2. 释放逻辑：仅在明确“离开”子应用范围且不是在刷新时才清除
   if (storageAppId && !isAppUrl && !isWhiteList(to.path)) {
-    // 只有在明确知道是从子应用跳往主应用，且不是在子应用内部页面（如登录弹窗）操作时才清除
     const isFromSubApp = from.path.startsWith('/app/')
-    const isMovingToMain = !to.path.startsWith('/app/') && !isPortalPath(to.path)
-    if (isFromSubApp && isMovingToMain) {
+    // 显式逃离场景 1: 直接输入域名访问根路径 '/' (最高频率的“我要回主页”操作)
+    const isRootEscape = to.path === '/'
+    // 显式逃离场景 2: 从门户/404等非应用页面尝试进入后台仪表盘，视为切换回主后台
+    const isTerminalSwitch = !isFromSubApp && (to.path === '/index' || to.path === '/')
+    // 显式逃离场景 3: 手动从子应用页面修改地址栏去往主应用后台
+    const isManualEscape = isFromSubApp && !to.path.startsWith('/app/')
+
+    if ((isRootEscape || isTerminalSwitch || isManualEscape) && !isWhiteList(from.path)) {
       sessionStorage.removeItem('App-Id')
-      next({ path: to.path, query: to.query, hash: to.hash, replace: true })
+      // 关键：清除后必须重启导航，以触发 permissionStore 的路由重新生成（lastTerminalId 变化）
+      next({ ...to, replace: true })
       return
     }
   }
 
+  // 3. 根路径分流：根据当前 terminalType 或 引导页设置分流，防止主页空白
+  if (to.path === '/') {
+    const permissionStore = usePermissionStore()
+    const targetPath = permissionStore.terminalType === 'portal' ? '/portal' : '/index'
+    next({ path: targetPath, replace: true })
+    NProgress.done()
+    return
+  }
+
+  // 重新获取最新的 appId 状态（可能已在上方释放）
+  const currentAppId = sessionStorage.getItem('App-Id')
+
   // 4. 核心纠偏：如果在应用模式且路径不含前缀，自动补全前缀
-  if (storageAppId && !isAppUrl && !isWhiteList(to.path)) {
-    next({ path: `/app/${storageAppId}${to.path}`, query: to.query, replace: true })
+  if (currentAppId && !isAppUrl && !isWhiteList(to.path)) {
+    next({ path: `/app/${currentAppId}${to.path}`, query: to.query, replace: true })
     return
   }
 
   if (getToken()) {
     to.meta.title && useSettingsStore().setTitle(to.meta.title)
-    if (to.path === '/login') {
-      const target = usePermissionStore().terminalType === 'portal' ? '/' : '/index'
+    if (to.path === '/login' || to.path.match(/^\/app\/[^/]+\/login$/)) {
+      const storageAppId = sessionStorage.getItem('App-Id')
+      let target = usePermissionStore().terminalType === 'portal' ? '/' : '/index'
+      if (storageAppId) {
+        target = `/app/${storageAppId}${target === '/' ? '' : target}`
+      }
       next({ path: target })
       NProgress.done()
     } else if (isWhiteList(to.path)) {
+      if (isRouteNotFound(to) && to.path.startsWith('/app/')) {
+        const parts = to.path.split('/')
+        if (parts.length >= 3 && parts[2]) {
+          sessionStorage.setItem('App-Id', parts[2])
+          const terminal = usePermissionStore().terminalType || 'portal'
+          usePermissionStore().generateRoutes(terminal).then(() => {
+            router.addRoute(NotFoundRoute)
+            next({ ...to, replace: true })
+          })
+          return
+        }
+      }
       next()
     } else {
       const permissionStore = usePermissionStore()
@@ -335,6 +364,18 @@ router.beforeEach((to, from, next) => {
         }
       }
     } else if (isWhiteList(to.path)) {
+      // 兼容子应用登录页在未登录状态下的刷新场景：如果匹配不到路由但属于子应用路径，则尝试初始化路由环境
+      if (isRouteNotFound(to) && to.path.startsWith('/app/')) {
+        const parts = to.path.split('/')
+        if (parts.length >= 3 && parts[2]) {
+          sessionStorage.setItem('App-Id', parts[2])
+          usePermissionStore().generateRoutes('portal').then(() => {
+            router.addRoute(NotFoundRoute)
+            next({ ...to, replace: true })
+          })
+          return
+        }
+      }
       next()
     } else {
       next(`/login?redirect=${to.fullPath}`)

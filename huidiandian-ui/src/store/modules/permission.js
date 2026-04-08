@@ -116,6 +116,7 @@ const usePermissionStore = defineStore(
             // 清理并重新注册路由
             this.clearDynamicRoutes()
 
+            const appId = sessionStorage.getItem('App-Id')
             if (terminal === 'user' || terminal === 'portal') {
               // 提取叶子路由：递归跳过 Layout/ParentView 包装层，只提取真正的功能页面
               const extractLeafRoutes = (routes, parentPath = '') => {
@@ -144,7 +145,6 @@ const usePermissionStore = defineStore(
                 children: flatChildren
               }
 
-              const appId = sessionStorage.getItem('App-Id')
               const aliasedModeLayouts = addAppKeyAlias([modeLayout], '', appId)
               
               aliasedModeLayouts.forEach(route => {
@@ -154,7 +154,6 @@ const usePermissionStore = defineStore(
 
               rewriteRoutes = aliasedModeLayouts
             } else {
-              const appId = sessionStorage.getItem('App-Id')
               const aliasedRoutes = addAppKeyAlias(rewriteRoutes, '', appId)
               aliasedRoutes.forEach(route => {
                 if (!isHttp(route.path)) {
@@ -165,17 +164,17 @@ const usePermissionStore = defineStore(
                   }
                 }
               })
-              
-              // 关键补丁：也要为常驻路由（如首页、个人中心）添加字面量别名，否则刷新时无法匹配
-              const aliasedConstants = addAppKeyAlias(constantRoutes, '', appId)
-              aliasedConstants.forEach(route => {
-                const removeFn = router.addRoute(route)
-                this.dynamicRouteRemovers.push(removeFn)
-              })
+              rewriteRoutes = aliasedRoutes
             }
 
+            // 关键补丁：也要为常驻路由（如首页、个人中心、登录页）添加字面量别名，否则刷新时无法匹配
+            const aliasedConstants = addAppKeyAlias(constantRoutes, '', appId)
+            aliasedConstants.forEach(route => {
+              const removeFn = router.addRoute(route)
+              this.dynamicRouteRemovers.push(removeFn)
+            })
+
             const asyncRoutes = filterDynamicRoutes(dynamicRoutes)
-            const appId = sessionStorage.getItem('App-Id')
             const aliasedAsyncRoutes = addAppKeyAlias(asyncRoutes, '', appId)
             aliasedAsyncRoutes.forEach(route => {
               const removeFn = router.addRoute(route)

@@ -9,6 +9,12 @@
             <el-input v-model="queryParams.userName" placeholder="请输入用户名称" clearable style="width: 200px"
                @keyup.enter="handleQuery" />
          </el-form-item>
+         <el-form-item v-if="!currentAppId" label="所属应用" prop="appId">
+            <el-select v-model="queryParams.appId" placeholder="请选择应用" clearable style="width: 200px">
+               <el-option label="平台管理" value=" " />
+               <el-option v-for="item in appList" :key="item.appKey" :label="item.appName" :value="item.appKey" />
+            </el-select>
+         </el-form-item>
          <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
@@ -18,6 +24,8 @@
          style="width: 100%;">
          <el-table-column label="登录名称" align="left" prop="userName" :show-overflow-tooltip="true" />
          <el-table-column label="所属部门" align="left" prop="deptName" :show-overflow-tooltip="true" />
+         <el-table-column v-if="!currentAppId" label="应用" align="left" prop="appName"
+            :show-overflow-tooltip="true" />
          <el-table-column label="主机" align="left" prop="ipaddr" :show-overflow-tooltip="true" />
          <el-table-column label="登录地点" align="left" prop="loginLocation" :show-overflow-tooltip="true" />
          <el-table-column label="操作系统" align="left" prop="os" :show-overflow-tooltip="true" />
@@ -41,10 +49,13 @@
 
 <script setup name="Online">
 import { forceLogout, list as initData } from "@/api/monitor/online"
+import { listApp } from "@/api/system/app"
 
 const { proxy } = getCurrentInstance()
+const currentAppId = sessionStorage.getItem('App-Id')
 
 const onlineList = ref([])
+const appList = ref([])
 const loading = ref(true)
 const total = ref(0)
 const pageNum = ref(1)
@@ -52,7 +63,8 @@ const pageSize = ref(10)
 
 const queryParams = ref({
    ipaddr: undefined,
-   userName: undefined
+   userName: undefined,
+   appId: undefined
 })
 
 /** 查询登录日志列表 */
@@ -62,6 +74,13 @@ function getList() {
       onlineList.value = response.rows
       total.value = response.total
       loading.value = false
+   })
+}
+
+/** 查询应用列表 */
+function getAppList() {
+   listApp().then(response => {
+      appList.value = response.rows
    })
 }
 
@@ -88,4 +107,7 @@ function handleForceLogout(row) {
 }
 
 getList()
+if (!currentAppId) {
+   getAppList()
+}
 </script>
