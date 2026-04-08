@@ -6,7 +6,7 @@ import com.huidiandian.system.domain.SysNotice;
 /**
  * 公告已读记录 服务层
  *
- * @author ruoyi
+ * @author huidiandian
  */
 public interface ISysNoticeReadService
 {

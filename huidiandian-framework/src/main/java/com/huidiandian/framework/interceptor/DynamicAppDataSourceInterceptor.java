@@ -1,5 +1,5 @@
 package com.huidiandian.framework.interceptor;
-
+ 
 import com.huidiandian.common.constant.AppMessageConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -12,10 +12,16 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import com.huidiandian.common.core.domain.model.LoginUser;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.HandlerMapping;
 import com.huidiandian.common.annotation.Anonymous;
+import com.huidiandian.common.constant.HttpStatus;
+import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.common.constant.CacheConstants;
+import com.huidiandian.common.core.redis.RedisCache;
+import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.system.domain.SysApp;
+import com.huidiandian.system.service.ISysAppService;
 import java.util.Map;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,7 +30,7 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 微应用动态数据源切换拦截器
+ * 
  * 用于根据 Request Header 的 X-App-Id 来切库，并进行越权访问拦截
  *
  * @author huidiandian
@@ -58,7 +64,10 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
     }
     
     @Autowired
-    private JdbcTemplate jdbcTemplate;
+    private RedisCache redisCache;
+
+    @Autowired
+    private ISysAppService sysAppService;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
@@ -67,9 +76,6 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         String targetAppId = request.getHeader("X-App-Id");
         if (StringUtils.isEmpty(targetAppId)) {
             targetAppId = request.getParameter("X-App-Id");
-        }
-        if (StringUtils.isEmpty(targetAppId)) {
-            targetAppId = request.getParameter("App-Id");
         }
         // 尝试从 URI PathVariable 提取 appKey
         if (StringUtils.isEmpty(targetAppId)) {
@@ -94,71 +100,170 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         } catch (Exception ignored) {
         }
 
-        // 如果没有指定 App-Id，或者没有用户登录且非匿名接口，不切库
-        if (StringUtils.isEmpty(targetAppId) || (!isAnonymous && loginUser == null)) {
+        // 4. 鉴权变量预定义
+        boolean isMainAppLogin = false;
+        boolean isMainAppSuperAdmin = false;
+        boolean hasImplementerRole = false;
+        boolean isCreatorOfCurrentApp = false;
+
+        if (loginUser != null && loginUser.getUser() != null) {
+            // 是否处于主应用环境登录（即未绑定特定子应用 appId）
+            isMainAppLogin = StringUtils.isEmpty(loginUser.getAppId());
+            
+            // 只有主应用环境下的 ID=1 超管才具备跨应用及访问主库的绝对权限 (Requirement 1)
+            isMainAppSuperAdmin = SecurityUtils.isAdmin(loginUser.getId()) && isMainAppLogin;
+            
+            // 判定是否具备实施者角色标识 (Requirement 2 & 3)
+            hasImplementerRole = loginUser.getUser().getRoles().stream()
+                    .anyMatch(r -> "implementer".equals(r.getRoleKey()));
+            
+            // 如果处于主应用登录会话，判定当前用户是否为目标子应用的创建者 (Requirement 3: 创建者可回访主应用)
+            // 只有主应用账户 ID 才具有与 ownerId 比较的意义，子应用账户 ID 可能会由于独立自增而冲突
+            if (isMainAppLogin && StringUtils.isNotEmpty(targetAppId)) {
+                Long ownerId = getAppOwnerId(targetAppId);
+                isCreatorOfCurrentApp = (ownerId != null && ownerId.equals(loginUser.getId()));
+                // 关键点：如果当前请求是子应用创建者在回访自己的子库，提升其在当前线程为管理员权限
+                if (isCreatorOfCurrentApp) {
+                   SecurityUtils.setAppCreator(true);
+                }
+            }
+        }
+
+        // 5. 情况处理
+        // 情况 A：访问主库 (targetAppId 为空)
+        if (StringUtils.isEmpty(targetAppId)) {
+            // 匿名接口允许访问 (Requirement 5)
+            if (isAnonymous) {
+                APP_DS_SET.remove();
+                return true;
+            }
+            // 未登录拦截
+            if (loginUser == null || loginUser.getUser() == null) {
+                throw new ServiceException(AppMessageConstants.USER_NOT_LOGIN, HttpStatus.UNAUTHORIZED);
+            }
+            // 允许：1.主应用超管； 2.主应用会话中的实施者； 3.当前子应用的实际创建者 (Requirement 1 & 3)
+            if (isMainAppSuperAdmin || (hasImplementerRole && isMainAppLogin) || isCreatorOfCurrentApp) {
+                APP_DS_SET.remove();
+                return true;
+            }
+            // 如果用户本身属于子应用，但在访问主库路径（未带 X-App-Id），自动切换回其所属的子库
+            // 这确保了 getInfo/getRouters 等通用接口在子应用会话下能正确指向其本库
+            if (!isMainAppLogin) {
+                DynamicDataSourceContextHolder.setDataSourceType(loginUser.getAppId());
+                APP_DS_SET.set(Boolean.TRUE);
+                return true;
+            }
+            // 默认主应用用户允许访问
             APP_DS_SET.remove();
             return true;
         }
 
-        // 针对匿名接口且指定了 appKey 的情况，允许直接切库 (如外链访问、前端动态获取 Registry、登录页获取配置)
+        // 情况 B：访问子库 (targetAppId 不为空)
+        
+        // 匿名接口直接放行 (Requirement 5)
         if (isAnonymous) {
-            if (!"master".equals(targetAppId)) {
+            DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
+            APP_DS_SET.set(Boolean.TRUE);
+            return true;
+        }
+
+        // 未登录且非匿名接口拦截
+        if (loginUser == null || loginUser.getUser() == null) {
+            throw new ServiceException(AppMessageConstants.USER_NOT_LOGIN, HttpStatus.UNAUTHORIZED);
+        }
+
+        // 主应用超管任意通行 (Requirement 1)
+        if (isMainAppSuperAdmin) {
+            DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
+            APP_DS_SET.set(Boolean.TRUE);
+            return true;
+        }
+
+        // 如果用户本身就属于这个子应用 (Requirement 2 & 4)
+        if (targetAppId.equals(loginUser.getAppId())) {
+            DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
+            APP_DS_SET.set(Boolean.TRUE);
+            return true;
+        }
+
+        // 实施者（创建者）跨应用访问其所有权的子应用 (Requirement 2)
+        // 必须确保是主应用环境登录的账号，避免子应用本地账号 ID 碰撞越权
+        if (hasImplementerRole && isMainAppLogin) {
+            Long ownerId = getAppOwnerId(targetAppId);
+            if (ownerId != null && ownerId.equals(loginUser.getId())) {
                 DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
                 APP_DS_SET.set(Boolean.TRUE);
+                return true;
             }
-            return true;
+            // 如果是实施者但不是该应用所有者，且当前 session 绑定在其他子应用，抛出越权
+            if (!isMainAppLogin) {
+                throw new ServiceException(AppMessageConstants.CROSS_APP_DENIED, HttpStatus.WARN);
+            }
+            // 否则抛出无权访问
+            throw new ServiceException(AppMessageConstants.APP_OWNER_ONLY, HttpStatus.WARN);
         }
 
-        // 如果到了这里但由于意外导致 loginUser 为空，直接拦截
-        if (loginUser == null || loginUser.getUser() == null) {
-            throw new RuntimeException(AppMessageConstants.USER_NOT_LOGIN);
+        // 水平越权拦截：用户属于 A 应用，但尝试访问 B 应用 (Requirement 4)
+        if (!isMainAppLogin && !targetAppId.equals(loginUser.getAppId())) {
+            throw new ServiceException(AppMessageConstants.CROSS_APP_DENIED, HttpStatus.WARN);
         }
 
-        // 4. 鉴权逻辑：谁有权切换数据源？
-        boolean isSuperAdmin = SecurityUtils.isAdmin(loginUser.getUser().getId());
-        
-        // 判断是否实施者角色（NPE安全：使用框架 SecurityUtils.hasRole 而非流进行手动匹配）
-        boolean isImplementer = SecurityUtils.hasRole("implementer");
+        // 兜底拦截
+        throw new ServiceException(AppMessageConstants.APP_ACCESS_DENIED, HttpStatus.WARN);
+    }
 
-        // 如果是超管，直接放行
-        if (isSuperAdmin) {
-            DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
-            APP_DS_SET.set(Boolean.TRUE);
-            return true;
+    /**
+     * 获取应用的创建者ID（带缓存 60s）
+     */
+    private Long getAppOwnerId(String targetAppId) {
+        long now = System.currentTimeMillis();
+        long[] cached = ownerCache.get(targetAppId);
+        Long ownerId = (cached != null && cached[1] > now) ? cached[0] : null;
+        if (ownerId != null) {
+            return ownerId;
         }
 
-        if (isImplementer) {
-            // 优先从本地缓存读取，防止每请求都查主库
-            long now = System.currentTimeMillis();
-            long[] cached = ownerCache.get(targetAppId);
-            Long ownerId = (cached != null && cached[1] > now) ? cached[0] : null;
-            if (ownerId == null) {
-                try {
-                    ownerId = jdbcTemplate.queryForObject(
-                        "select owner_id from sys_app where app_key = ? and status = '0'", Long.class, targetAppId);
-                    if (ownerId != null) {
-                        // 缓存 60s
-                        ownerCache.put(targetAppId, new long[]{ownerId, now + 60_000L});
-                    }
-                } catch (Exception e) {
-                    throw new RuntimeException(AppMessageConstants.DS_AUTH_ERROR, e);
+        // 1. 优先尝试从 Redis 获取 (SysAppServiceImpl 会在初始化和变更时维护此缓存)
+        try {
+            Object appObj = redisCache.getCacheObject(CacheConstants.SYS_APP_KEY + targetAppId);
+            if (appObj != null) {
+                if (appObj instanceof Map) {
+                    Object oid = ((Map<?, ?>) appObj).get("ownerId");
+                    ownerId = oid != null ? Long.valueOf(oid.toString()) : null;
+                } else if (appObj instanceof JSONObject) {
+                    ownerId = ((JSONObject) appObj).getLong("ownerId");
+                }
+                if (ownerId != null) {
+                    ownerCache.put(targetAppId, new long[]{ownerId, now + 60_000L});
+                    return ownerId;
                 }
             }
-            if (ownerId == null || !ownerId.equals(loginUser.getUser().getId())) {
-                throw new RuntimeException(AppMessageConstants.APP_OWNER_ONLY);
-            }
-            DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
-            APP_DS_SET.set(Boolean.TRUE);
-            return true;
+        } catch (Exception e) {
+            // Redis 异常时回退到 DB 查询，不中断流程
         }
 
-        // 没有权限
-        throw new RuntimeException(AppMessageConstants.APP_ACCESS_DENIED);
+        // 2. Redis 未命中或异常，从 DB 查询 (调用服务接口实现类)
+        try {
+            SysApp app = sysAppService.selectSysAppByAppKey(targetAppId);
+            if (app != null && "0".equals(app.getStatus())) {
+                ownerId = app.getOwnerId();
+                if (ownerId != null) {
+                    ownerCache.put(targetAppId, new long[]{ownerId, now + 60_000L});
+                }
+            }
+        } catch (Exception e) {
+            // 找不到或鉴权异常
+            return null;
+        }
+        return ownerId;
     }
 
     @Override
     public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
             Object handler, Exception ex) throws Exception {
+        // 清理创建者权限标识，防止线程池复用导致的权限污染
+        SecurityUtils.clearAppCreator();
+        
         // 只有当前请求是本拦截器设置了数据源，才清理，避免清掉其他 AOP 切面（如 @DataSource）设置的数据源
         // afterCompletion 无论正常还是异常都执行，确保 ThreadLocal 一定被清理
         if (Boolean.TRUE.equals(APP_DS_SET.get())) {

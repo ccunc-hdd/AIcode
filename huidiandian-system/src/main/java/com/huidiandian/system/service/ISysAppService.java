@@ -3,11 +3,51 @@ package com.huidiandian.system.service;
 import java.util.List;
 import com.huidiandian.system.domain.SysApp;
 
+/**
+ * 应用信息管理 Service 接口
+ * 
+ * @author huidiandian
+ */
 public interface ISysAppService {
+    /**
+     * 根据应用ID查询应用信息
+     * 
+     * @param appId 应用ID
+     * @return 应用信息
+     */
     public SysApp selectSysAppByAppId(Long appId);
+
+    /**
+     * 查询应用列表
+     * 
+     * @param sysApp 应用查询条件
+     * @return 应用信息集合
+     */
     public List<SysApp> selectSysAppList(SysApp sysApp);
+
+    /**
+     * 新增应用
+     * 
+     * @param sysApp 应用信息
+     * @return 结果
+     * @throws Exception 异常
+     */
     public int insertSysApp(SysApp sysApp) throws Exception;
+
+    /**
+     * 修改应用
+     * 
+     * @param sysApp 应用信息
+     * @return 结果
+     */
     public int updateSysApp(SysApp sysApp);
+
+    /**
+     * 批量删除应用
+     * 
+     * @param appIds 待删除的应用主键集合
+     * @return 结果
+     */
     public int deleteSysAppByAppIds(Long[] appIds);
 
     /**
@@ -24,4 +64,12 @@ public interface ISysAppService {
      * 重置应用缓存
      */
     public void resetAppCache();
+
+    /**
+     * 根据应用标识查询应用信息
+     *
+     * @param appKey 应用标识
+     * @return 应用信息
+     */
+    public SysApp selectSysAppByAppKey(String appKey);
 }

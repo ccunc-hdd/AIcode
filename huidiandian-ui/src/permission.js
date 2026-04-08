@@ -45,12 +45,30 @@ const isPortalPath = (path) => {
 router.beforeEach((to, from, next) => {
   NProgress.start()
 
+  // 0. 登录页纠偏：切换回主登录页时，强行清理上下文 appId，防止请求主登录接口时携带不必要的 X-App-Id
+  if (to.path === '/login' && sessionStorage.getItem('App-Id')) {
+    sessionStorage.removeItem('App-Id')
+  }
+
   // 1. 提取子应用上下文 (针对 /app/:appKey/... 格式)
   const isAppUrl = to.path.startsWith('/app/')
+  const userStore = useUserStore()
+
   if (isAppUrl) {
     const parts = to.path.split('/')
     if (parts.length >= 3) {
       const appKey = parts[2]
+      
+      // 身份校验补丁：如果用户身份已绑定至特定应用，但尝试访问其他应用路径，则强制纠偏回其所属应用
+      if (userStore.loginAppId && appKey !== userStore.loginAppId && !isWhiteList(to.path) && !isPortalPath(to.path)) {
+        if (!isWhiteList(from.path)) {
+          ElMessage.warning('您当前处于应用模式，无权跨应用访问')
+        }
+        const remainingPath = parts.slice(3).join('/') || 'index'
+        next({ path: `/app/${userStore.loginAppId}/${remainingPath}`, query: to.query, replace: true })
+        return
+      }
+
       if (appKey) {
         sessionStorage.setItem('App-Id', appKey)
       }
@@ -58,11 +76,19 @@ router.beforeEach((to, from, next) => {
   }
 
   const storageAppId = sessionStorage.getItem('App-Id')
+  const lastCheckedAppId = sessionStorage.getItem('Last-Checked-App-Id')
+
+  // 跨库权限安全补丁：一旦环境标识 (App-Id) 发生变化，立即清空角色信息，强制触发 getInfo() 加载新环境权限
+  if (storageAppId !== (lastCheckedAppId || '')) {
+    userStore.roles = []
+    usePermissionStore().resetState()
+    sessionStorage.setItem('Last-Checked-App-Id', storageAppId || '')
+  }
 
   // 2. 释放逻辑：仅在明确“离开”子应用范围且不是在刷新时才清除
   if (storageAppId && !isAppUrl && !isWhiteList(to.path)) {
     const isFromSubApp = from.path.startsWith('/app/')
-    // 显式逃离场景 1: 直接输入域名访问根路径 '/' (最高频率的“我要回主页”操作)
+    // 显式逃离场景 1: 直接输入域名访问根路径 '/'
     const isRootEscape = to.path === '/'
     // 显式逃离场景 2: 从门户/404等非应用页面尝试进入后台仪表盘，视为切换回主后台
     const isTerminalSwitch = !isFromSubApp && (to.path === '/index' || to.path === '/')
@@ -71,7 +97,7 @@ router.beforeEach((to, from, next) => {
 
     if ((isRootEscape || isTerminalSwitch || isManualEscape) && !isWhiteList(from.path)) {
       sessionStorage.removeItem('App-Id')
-      // 关键：清除后必须重启导航，以触发 permissionStore 的路由重新生成（lastTerminalId 变化）
+      // 关键：清除后必须重启导航，以触发上方的权限监控和后续的路由重新生成
       next({ ...to, replace: true })
       return
     }
@@ -86,10 +112,17 @@ router.beforeEach((to, from, next) => {
     return
   }
 
-  // 重新获取最新的 appId 状态（可能已在上方释放）
-  const currentAppId = sessionStorage.getItem('App-Id')
-
   // 4. 核心纠偏：如果在应用模式且路径不含前缀，自动补全前缀
+  // 优先根据用户身份 (loginAppId) 进行强制纠偏，防止越权或路径混乱
+  if (userStore.loginAppId && !isAppUrl && !isWhiteList(to.path) && !isPortalPath(to.path)) {
+    if (!isWhiteList(from.path)) {
+      ElMessage.warning('您当前处于应用模式，无权访问主后台')
+    }
+    next({ path: `/app/${userStore.loginAppId}${to.path}`, query: to.query, replace: true })
+    return
+  }
+  
+  const currentAppId = sessionStorage.getItem('App-Id')
   if (currentAppId && !isAppUrl && !isWhiteList(to.path)) {
     next({ path: `/app/${currentAppId}${to.path}`, query: to.query, replace: true })
     return
@@ -114,6 +147,10 @@ router.beforeEach((to, from, next) => {
           usePermissionStore().generateRoutes(terminal).then(() => {
             router.addRoute(NotFoundRoute)
             next({ ...to, replace: true })
+          }).catch(() => {
+            sessionStorage.removeItem('App-Id')
+            next({ path: '/index', replace: true })
+            NProgress.done()
           })
           return
         }
@@ -165,6 +202,11 @@ router.beforeEach((to, from, next) => {
           permissionStore.generateRoutes(targetTerminal).then(() => {
             router.addRoute(NotFoundRoute)
             next({ ...to, replace: true })
+          }).catch(() => {
+            // 首次加载路由失败处理
+            sessionStorage.removeItem('App-Id')
+            next({ path: '/index', replace: true })
+            NProgress.done()
           })
         }).catch(err => {
           useUserStore().logOut().then(() => {
@@ -188,6 +230,11 @@ router.beforeEach((to, from, next) => {
           permissionStore.generateRoutes(targetTerminal).then(() => {
             router.addRoute(NotFoundRoute)
             next({ ...to, replace: true })
+          }).catch(() => {
+            // 子应用无权访问或其他生成路由失败时，回退到主后台，不直接登出
+            sessionStorage.removeItem('App-Id')
+            next({ path: '/index', replace: true })
+            NProgress.done()
           })
           return
         }

@@ -197,7 +197,7 @@ const usePermissionStore = defineStore(
           }).catch(err => {
             console.error("生成路由请求失败", err);
             this.generatingPromise = null;
-            resolve([])
+            reject(err)
           })
         })
         return this.generatingPromise;

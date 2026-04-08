@@ -20,6 +20,23 @@ import com.huidiandian.common.core.domain.model.LoginUser;
 public class SecurityUtils {
 
     /**
+     * 标记当前线程请求的用户是否为当前活跃应用的创建者
+     */
+    private static final ThreadLocal<Boolean> IS_APP_CREATOR = new ThreadLocal<>();
+
+    public static void setAppCreator(Boolean isCreator) {
+        IS_APP_CREATOR.set(isCreator);
+    }
+
+    public static boolean isAppCreator() {
+        return Boolean.TRUE.equals(IS_APP_CREATOR.get());
+    }
+
+    public static void clearAppCreator() {
+        IS_APP_CREATOR.remove();
+    }
+
+    /**
      * 用户ID
      **/
     public static Long getUserId() {
@@ -132,7 +149,15 @@ public class SecurityUtils {
      * @return 结果
      */
     public static boolean isAdmin(Long userId) {
-        return userId != null && 1L == userId;
+        // 1. 系统默认 ID=1 为超管
+        if (userId != null && 1L == userId) {
+            return true;
+        }
+        // 2. 如果当前环境标记为创建者，且校验的是本人 ID，则视为超管
+        if (isAppCreator() && userId != null && userId.equals(getUserId())) {
+            return true;
+        }
+        return false;
     }
 
     /**

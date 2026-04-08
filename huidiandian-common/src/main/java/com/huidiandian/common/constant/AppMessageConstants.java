@@ -27,6 +27,11 @@ public class AppMessageConstants {
     public static final String DS_AUTH_ERROR = "操作数据源鉴权异常";
     
     /**
+     * 禁止跨应用越权访问
+     */
+    public static final String CROSS_APP_DENIED = "您无权访问此应用";
+
+    /**
      * 请选择子应用后再进行操作
      */
     public static final String SELECT_APP_FIRST = "请选择子应用后再进行操作";

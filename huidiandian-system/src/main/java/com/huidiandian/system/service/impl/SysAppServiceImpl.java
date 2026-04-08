@@ -266,6 +266,11 @@ public class SysAppServiceImpl implements ISysAppService {
         loadingAppCache();
     }
 
+    @Override
+    public SysApp selectSysAppByAppKey(String appKey) {
+        return sysAppMapper.checkAppKeyUnique(appKey);
+    }
+
     /**
      * 设置cache key
      *
