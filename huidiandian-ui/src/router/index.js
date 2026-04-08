@@ -94,6 +94,11 @@ export const constantRoutes = [
     name: 'PortalLayout',
     hidden: true,
     children: []
+  },
+  {
+    path: "/:pathMatch(.*)*",
+    component: () => import('@/views/error/404'),
+    hidden: true
   }
 ]
 
@@ -241,8 +246,9 @@ export function addAppKeyAlias(routes, parentPath = '', appId = null) {
 
 const router = createRouter({
   history: createWebHistory(),
-  // 静态路由及其别名必须在初始化时注入，否则刷新子应用首页（/app/appKey/index）会因匹配不到而过早触发 404
-  routes: addAppKeyAlias(constantRoutes),
+  // 移除初始化时的通配符别名，避免 Vue Router 4 参数不匹配警告。
+  // 刷新时的匹配将由 permission.js 拦截 404 后动态生成字面量别名来处理。
+  routes: constantRoutes,
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) {
       return savedPosition

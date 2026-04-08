@@ -90,7 +90,7 @@
               </span>
               <template #dropdown>
                 <el-dropdown-menu class="user-dropdown">
-                  <el-dropdown-item @click="router.push('/user-mode')">
+                  <el-dropdown-item @click="router.push(getAppPath('/user-mode'))">
                     <el-icon><User /></el-icon>个人中心
                   </el-dropdown-item>
                   <el-dropdown-item divided @click="handleLogout">
@@ -261,6 +261,7 @@ import { ref, computed, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import useUserStore from '@/store/modules/user'
 import usePermissionStore from '@/store/modules/permission'
+import { getAppPath } from '@/utils/huidiandian'
 import { getToken } from '@/utils/auth'
 import { getCodeImg } from "@/api/login"
 import { getConfigKey } from "@/api/system/config"
@@ -274,6 +275,7 @@ const route = useRoute()
 const userStore = useUserStore()
 const permissionStore = usePermissionStore()
 
+const activeCategory = ref('')
 const isScrolled = ref(false)
 const showLogin = ref(false)
 const loading = ref(false)
@@ -296,7 +298,10 @@ const loginRules = {
 }
 
 // 基于路由路径判断是否为首页（参照 user.vue 的 route.path 检测方式）
-const isHome = computed(() => route.path === '/portal' || route.path === '/portal/')
+const isHome = computed(() => {
+  const path = route.path
+  return path === '/portal' || path === '/portal/' || path.endsWith('/portal') || path.endsWith('/portal/')
+})
 const isLoggedIn = computed(() => !!userStore.token && userStore.nickName)
 
 /**
@@ -362,7 +367,7 @@ function handlePortalLogin() {
 
 function handleEnterWorkbench() {
   // 跳转到管理端首页，由 permission.js 守卫处理终端类型切换
-  router.push('/index')
+  router.push(getAppPath('/index'))
 }
 
 function handleLogout() {
@@ -404,7 +409,7 @@ async function handleNavigate(menu) {
   let relativePath = path.startsWith('/') ? path.slice(1) : path
   const targetPath = '/portal/' + relativePath
 
-  router.push(targetPath)
+  router.push(getAppPath(targetPath))
   activeCategory.value = ''
 }
 
@@ -449,7 +454,7 @@ function getVisibleChildren(menu) {
 }
 
 function goHome() {
-  router.push('/portal')
+  router.push(getAppPath('/portal'))
 }
 
 function handleExplore() {

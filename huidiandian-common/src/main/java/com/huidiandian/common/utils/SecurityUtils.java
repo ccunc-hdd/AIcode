@@ -57,7 +57,14 @@ public class SecurityUtils {
      **/
     public static LoginUser getLoginUser() {
         try {
-            return (LoginUser) getAuthentication().getPrincipal();
+            Object principal = getAuthentication().getPrincipal();
+            if (!(principal instanceof LoginUser)) {
+                // principal 为 String（如 "anonymousUser"）说明 Token 无效或未通过 JWT 过滤器。可能原因：
+                // 1. DevTools 热重载导致 Redis 反序列化失败（已通过 FastJson2JsonRedisSerializer 修复）
+                // 2. 子应用登录时带了 X-App-Id 导致 Token 存入了隔离的 Redis Key，但 getInfo 时未带 Header 导致读取不到（已通过 RedisCache 修复）
+                throw new IllegalStateException("principal 类型异常，期望 LoginUser，实际为: " + principal.getClass().getName());
+            }
+            return (LoginUser) principal;
         } catch (Exception e) {
             LoginUser loginUser = new LoginUser();
             loginUser.setId(-1L);

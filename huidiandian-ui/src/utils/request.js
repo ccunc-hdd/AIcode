@@ -43,15 +43,21 @@ service.interceptors.request.use(config => {
   const isRepeatSubmit = (config.headers || {}).repeatSubmit === false
   // 间隔时间(ms)，小于此时间视为重复提交
   const interval = (config.headers || {}).interval || 1000
-  if (getToken() && !isToken) {
-    config.headers['Authorization'] = 'Bearer ' + getToken() // 让每个请求携带自定义token 请根据实际情况自行修改
-  }
+  const userStore = useUserStore()
+  // 优先从 Cookie 获取，若延迟则从 Store 获取最新值
+  const token = getToken() || (userStore ? userStore.token : null)
   
+  if (token && !isToken) {
+    config.headers['Authorization'] = 'Bearer ' + token
+  }
+
   // 注入微应用ID
   const appId = sessionStorage.getItem('App-Id')
-  if (appId) {
+  // 关键：getInfo 接口不需要切库，注入 X-App-Id 会由于拦截器权限校验导致 401
+  if (appId && !config.url.includes('getInfo')) {
     config.headers['X-App-Id'] = appId
   }
+
   // get请求映射params参数
   if (config.method === 'get' && config.params) {
     let url = config.url + '?' + tansParams(config.params)
@@ -106,12 +112,17 @@ service.interceptors.response.use(res => {
   if (code === 401) {
     const permissionStore = usePermissionStore()
     const userStore = useUserStore()
-    
+
     if (permissionStore.terminalType === 'portal') {
       // Portal 模式：仅在原本有 token（已登录）时才需要清理登出，否则是门户匿名访问的正常情况，静默忽略
       if (getToken()) {
         userStore.logOut().then(() => {
-          location.reload()
+          const appId = sessionStorage.getItem('App-Id')
+          if (appId) {
+            location.href = `/app/${appId}/login`
+          } else {
+            location.href = '/login'
+          }
         })
       }
       return Promise.reject('无效的会话，请重新登录。')
@@ -135,11 +146,11 @@ service.interceptors.response.use(res => {
             setRefreshToken(refresh_token)
             userStore.token = access_token
             config.headers['Authorization'] = 'Bearer ' + access_token
-            
+
             // 刷新成功，执行队列中的请求
             requests.forEach(cb => cb(access_token, null))
             requests = []
-            
+
             // 通知所有监听者（如页面组件），Token 已刷新，可重新初始化
             tokenRefreshEvent.emit()
 

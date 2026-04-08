@@ -144,11 +144,15 @@ const usePermissionStore = defineStore(
                 children: flatChildren
               }
 
-              const modeRemoveFn = router.addRoute(modeLayout)
-              this.dynamicRouteRemovers.push(modeRemoveFn)
-              this.dynamicRouteNames.push(layoutName)
+              const appId = sessionStorage.getItem('App-Id')
+              const aliasedModeLayouts = addAppKeyAlias([modeLayout], '', appId)
+              
+              aliasedModeLayouts.forEach(route => {
+                const modeRemoveFn = router.addRoute(route)
+                this.dynamicRouteRemovers.push(modeRemoveFn)
+              })
 
-              rewriteRoutes = [modeLayout]
+              rewriteRoutes = aliasedModeLayouts
             } else {
               const appId = sessionStorage.getItem('App-Id')
               const aliasedRoutes = addAppKeyAlias(rewriteRoutes, '', appId)
@@ -160,6 +164,13 @@ const usePermissionStore = defineStore(
                     this.dynamicRouteNames.push(route.name)
                   }
                 }
+              })
+              
+              // 关键补丁：也要为常驻路由（如首页、个人中心）添加字面量别名，否则刷新时无法匹配
+              const aliasedConstants = addAppKeyAlias(constantRoutes, '', appId)
+              aliasedConstants.forEach(route => {
+                const removeFn = router.addRoute(route)
+                this.dynamicRouteRemovers.push(removeFn)
               })
             }
 

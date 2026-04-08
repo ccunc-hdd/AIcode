@@ -62,7 +62,7 @@
         </div>
         <template #dropdown>
           <el-dropdown-menu>
-            <router-link to="/user/profile">
+            <router-link :to="getAppPath('/user/profile')">
               <el-dropdown-item>个人中心</el-dropdown-item>
             </router-link>
             <el-dropdown-item command="setLayout" v-if="settingsStore.showSettings" v-hasPermi="['system:config:edit']">
@@ -95,7 +95,8 @@ import usePermissionStore from '@/store/modules/permission'
 import useTagsViewStore from '@/store/modules/tagsView'
 import HeaderNotice from './HeaderNotice'
 import { useRouter, useRoute } from 'vue-router'
-import { ref, watch } from 'vue'
+import { ref, watch, nextTick } from 'vue'
+import { getAppPath } from '@/utils/huidiandian'
 
 const appStore = useAppStore()
 const userStore = useUserStore()
@@ -134,11 +135,11 @@ function handleRoleSwitch(role) {
   permissionStore.generateRoutes(role).then(() => {
     useTagsViewStore().delAllViews()
     if (role === 'admin' || role === 'dev') {
-      router.push('/index')
+      router.push(getAppPath('/index'))
     } else if (role === 'user') {
-      router.push('/user-mode')
+      router.push(getAppPath('/user-mode'))
     } else if (role === 'portal') {
-      router.push('/portal')
+      router.push(getAppPath('/portal'))
     }
   })
 }

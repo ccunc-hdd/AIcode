@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.constant.CacheConstants;
 
 /**
  * spring redis 工具类
@@ -34,6 +35,19 @@ public class RedisCache
      */
     private String getIsolatedKey(String key)
     {
+        // 如果是系统核心 Key（登录令牌、验证码、限流等），不进行隔离，确保全系统共享 session 和 频率限制
+        if (StringUtils.isNotEmpty(key) && (
+                key.startsWith(CacheConstants.LOGIN_TOKEN_KEY) ||
+                key.startsWith(CacheConstants.REFRESH_TOKEN_KEY) ||
+                key.startsWith(CacheConstants.CAPTCHA_CODE_KEY) ||
+                key.startsWith(CacheConstants.PWD_ERR_CNT_KEY) ||
+                key.startsWith(CacheConstants.RATE_LIMIT_KEY) ||
+                key.startsWith(CacheConstants.REPEAT_SUBMIT_KEY)
+        ))
+        {
+            return key;
+        }
+
         String appKey = DynamicDataSourceContextHolder.getDataSourceType();
         if (StringUtils.isEmpty(appKey) || "master".equals(appKey))
         {

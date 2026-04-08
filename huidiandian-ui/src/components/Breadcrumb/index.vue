@@ -11,6 +11,7 @@
 
 <script setup>
 import usePermissionStore from '@/store/modules/permission'
+import { getAppPath } from '@/utils/huidiandian'
 
 const route = useRoute()
 const router = useRouter()
@@ -67,10 +68,10 @@ function isDashboard(route) {
 function handleLink(item) {
   const { redirect, path } = item
   if (redirect) {
-    router.push(redirect)
+    router.push(getAppPath(redirect))
     return
   }
-  router.push(path)
+  router.push(getAppPath(path))
 }
 
 watchEffect(() => {

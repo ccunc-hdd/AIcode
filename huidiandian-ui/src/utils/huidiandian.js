@@ -226,3 +226,25 @@ export function getNormalPath(p) {
 export function blobValidate(data) {
   return data.type !== 'application/json'
 }
+
+/**
+ * 根据子应用上下文，为路径补全 /app/:appId 前缀
+ * @param {*} path 原始路径
+ */
+export function getAppPath(path) {
+  if (!path || typeof path !== 'string') return path
+  
+  // 排除外链、门户、已包含前缀的路径
+  if (path.startsWith('http') || path.startsWith('//')) {
+    return path
+  }
+
+  const appId = sessionStorage.getItem('App-Id')
+  if (appId && !path.startsWith('/app/')) {
+    // 确保路径以 / 开头
+    const normalizedPath = path.startsWith('/') ? path : '/' + path
+    return `/app/${appId}${normalizedPath}`
+  }
+  
+  return path
+}

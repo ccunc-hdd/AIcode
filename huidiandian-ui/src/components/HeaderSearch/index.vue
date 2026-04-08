@@ -32,7 +32,7 @@
 
 <script setup>
 import Fuse from 'fuse.js'
-import { getNormalPath } from '@/utils/huidiandian'
+import { getNormalPath, getAppPath } from '@/utils/huidiandian'
 import { isHttp } from '@/utils/validate'
 import useSettingsStore from '@/store/modules/settings'
 import usePermissionStore from '@/store/modules/permission'
@@ -72,10 +72,11 @@ function change(val) {
     const pindex = path.indexOf("http")
     window.open(path.substr(pindex, path.length), "_blank")
   } else {
+    const appPath = getAppPath(path)
     if (query) {
-      router.push({ path: path, query: JSON.parse(query) })
+      router.push({ path: appPath, query: JSON.parse(query) })
     } else {
-      router.push(path)
+      router.push(appPath)
     }
   }
 

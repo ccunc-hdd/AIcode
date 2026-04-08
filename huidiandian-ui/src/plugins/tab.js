@@ -1,5 +1,6 @@
 import useTagsViewStore from '@/store/modules/tagsView'
 import router from '@/router'
+import { getAppPath } from '@/utils/huidiandian'
 
 export default {
   // 刷新当前tab页签
@@ -26,7 +27,7 @@ export default {
   closeOpenPage(obj) {
     useTagsViewStore().delView(router.currentRoute.value)
     if (obj !== undefined) {
-      return router.push(obj)
+      return router.push(getAppPath(obj))
     }
   },
   // 关闭指定tab页签
@@ -35,9 +36,9 @@ export default {
       return useTagsViewStore().delView(router.currentRoute.value).then(({ visitedViews }) => {
         const latestView = visitedViews.slice(-1)[0]
         if (latestView) {
-          return router.push(latestView.fullPath)
+          return router.push(getAppPath(latestView.fullPath))
         }
-        return router.push('/')
+        return router.push(getAppPath('/'))
       })
     }
     return useTagsViewStore().delView(obj)
@@ -60,9 +61,10 @@ export default {
   },
   // 打开tab页签
   openPage(title, url, params) {
-    const obj = { path: url, meta: { title: title } }
+    const appUrl = getAppPath(url)
+    const obj = { path: appUrl, meta: { title: title } }
     useTagsViewStore().addView(obj)
-    return router.push({ path: url, query: params })
+    return router.push({ path: appUrl, query: params })
   },
   // 修改tab页签
   updatePage(obj) {

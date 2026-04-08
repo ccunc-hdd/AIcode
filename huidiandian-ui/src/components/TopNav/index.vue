@@ -35,6 +35,7 @@
 <script setup>
 import { constantRoutes } from "@/router"
 import { isHttp } from '@/utils/validate'
+import { getAppPath } from '@/utils/huidiandian'
 import useAppStore from '@/store/modules/app'
 import useSettingsStore from '@/store/modules/settings'
 import usePermissionStore from '@/store/modules/permission'
@@ -126,11 +127,12 @@ function handleSelect(key, keyPath) {
   } else if (!route || !route.children) {
     // 没有子路由路径内部打开
     const routeMenu = childrenMenus.value.find(item => item.path === key)
+    const appPath = getAppPath(key)
     if (routeMenu && routeMenu.query) {
       let query = JSON.parse(routeMenu.query)
-      router.push({ path: key, query: query })
+      router.push({ path: appPath, query: query })
     } else {
-      router.push({ path: key })
+      router.push({ path: appPath })
     }
     appStore.toggleSideBarHide(true)
   } else {

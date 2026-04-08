@@ -40,6 +40,7 @@ const useUserStore = defineStore(
       getInfo() {
         return new Promise((resolve, reject) => {
           getInfo().then(res => {
+            console.log('--- getInfo 接口返回原始数据 ---', res)
             const user = res.user
             let avatar = user.avatar || ""
             if (!isHttp(avatar)) {
@@ -69,6 +70,7 @@ const useUserStore = defineStore(
             }
             resolve(res)
           }).catch(error => {
+            console.error('--- getInfo 接口请求异常 ---', error)
             reject(error)
           })
         })

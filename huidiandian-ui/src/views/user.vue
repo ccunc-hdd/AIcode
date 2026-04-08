@@ -18,12 +18,12 @@
 
                 <nav class="center-nav-list">
                     <el-menu :default-active="activeMenu" class="soft-sidebar-menu" @select="handleUserMenuSelect">
-                        <el-menu-item index="/user-mode" class="center-menu-item">
+                        <el-menu-item :index="getAppPath('/user-mode')" class="center-menu-item">
                             <svg-icon icon-class="dashboard" />
                             <template #title><span class="item-title">首页</span></template>
                         </el-menu-item>
                         <user-menu-item v-for="route in userSidebarRouters" :key="route.path" :item="route"
-                            base-path="/user-mode" />
+                            :base-path="getAppPath('/user-mode')" />
                     </el-menu>
                 </nav>
             </aside>
@@ -32,7 +32,7 @@
             <main class="center-main-viewport">
                 <header class="center-header">
                     <div class="center-breadcrumb">
-                        <span class="root home-link" @click="router.push('/user-mode')">首页</span>
+                        <span class="root home-link" @click="router.push(getAppPath('/user-mode'))">首页</span>
                         <el-icon class="sep">
                             <ArrowRight />
                         </el-icon>
@@ -121,6 +121,7 @@ import { ElMessageBox } from 'element-plus'
 import UserMenuItem from './UserMenuItem'
 import { SwitchButton, ArrowRight, Bell, Monitor, Folder, User } from '@element-plus/icons-vue'
 import useTagsViewStore from '@/store/modules/tagsView'
+import { getAppPath } from '@/utils/huidiandian'
 
 const userStore = useUserStore()
 const permissionStore = usePermissionStore()
@@ -152,7 +153,7 @@ watch(() => route.path, (newPath) => {
 // 菜单选中事件：index 就是 UserMenuItem 生成的完整路径（如 /user-mode/flow/definition）
 // 只调用 el-menu-item 的告导航，不会触发 el-sub-menu 的头部点击
 function handleUserMenuSelect(index) {
-    if (!index || index.startsWith('/user-mode') === false) return
+    if (!index || index.includes('/user-mode') === false) return
     router.push(index)
 }
 
@@ -162,9 +163,12 @@ const handleWorkspaceCommand = (command) => {
     // 清理所有页签
     tagsViewStore.delAllViews().then(() => {
         // 根据 command 确定角色并更新路由
-        const role = command === 'index' ? 'admin' : 'dev'
+        let role = 'admin'
+        if (command === 'dev') role = 'dev'
+        if (command === 'portal') role = 'portal'
+
         permissionStore.generateRoutes(role).then(() => {
-            router.push('/' + command)
+            router.push(getAppPath('/' + command))
         })
     })
 }

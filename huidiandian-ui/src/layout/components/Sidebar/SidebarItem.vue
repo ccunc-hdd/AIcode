@@ -26,7 +26,7 @@
 <script setup>
 import { isExternal } from '@/utils/validate'
 import AppLink from './Link'
-import { getNormalPath } from '@/utils/huidiandian'
+import { getNormalPath, getAppPath } from '@/utils/huidiandian'
 
 const props = defineProps({
   // route object
@@ -87,11 +87,14 @@ function resolvePath(routePath, routeQuery) {
     finalPath = props.basePath + '/' + routePath
   }
   
+  const normalPath = getNormalPath(finalPath)
+  const appPath = getAppPath(normalPath)
+
   if (routeQuery) {
     let query = JSON.parse(routeQuery)
-    return { path: getNormalPath(finalPath), query: query }
+    return { path: appPath, query: query }
   }
-  return getNormalPath(finalPath)
+  return appPath
 }
 
 function hasTitle(title) {
