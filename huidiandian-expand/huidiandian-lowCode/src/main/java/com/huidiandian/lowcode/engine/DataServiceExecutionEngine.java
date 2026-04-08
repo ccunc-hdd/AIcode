@@ -17,6 +17,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
 import java.util.Collections;
 import java.util.List;
@@ -143,7 +144,11 @@ public class DataServiceExecutionEngine {
         int count = (config.getLimitCount() != null && config.getLimitCount() > 0) ? config.getLimitCount() : 100;
         int time = (config.getLimitTime() != null && config.getLimitTime() > 0) ? config.getLimitTime() : 60;
 
+        String appKey = DynamicDataSourceContextHolder.getDataSourceType();
         String combineKey = LIMIT_KEY_PREFIX + config.getCode();
+        if (StringUtils.isNotEmpty(appKey) && !"master".equals(appKey)) {
+            combineKey = appKey + ":" + combineKey;
+        }
         List<Object> keys = Collections.singletonList(combineKey);
         try {
             Long number = redisTemplate.execute(limitScript, keys, count, time);
@@ -164,7 +169,9 @@ public class DataServiceExecutionEngine {
      * 根据请求参数和 API Code 生成唯一 Cache Key
      */
     private String buildCacheKey(String code, Map<String, Object> params) {
-        StringBuilder sb = new StringBuilder(CACHE_KEY_PREFIX).append(code).append(":");
+        String appKey = DynamicDataSourceContextHolder.getDataSourceType();
+        StringBuilder sb = new StringBuilder(StringUtils.isNotEmpty(appKey) && !"master".equals(appKey) ? appKey + ":" : "");
+        sb.append(CACHE_KEY_PREFIX).append(code).append(":");
         if (params == null || params.isEmpty()) {
             sb.append("no_params");
         } else {

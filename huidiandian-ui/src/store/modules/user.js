@@ -76,6 +76,7 @@ const useUserStore = defineStore(
       // 退出系统
       logOut() {
         return new Promise((resolve, reject) => {
+          const appId = sessionStorage.getItem('App-Id')
           logout(this.token).then(() => {
             this.token = ''
             this.roles = []
@@ -83,7 +84,8 @@ const useUserStore = defineStore(
             removeToken()
             removeRefreshToken()
             usePermissionStore().resetState()
-            resolve()
+            sessionStorage.removeItem('App-Id')
+            resolve(appId)
           }).catch(error => {
             this.token = ''
             this.roles = []
@@ -91,7 +93,8 @@ const useUserStore = defineStore(
             removeToken()
             removeRefreshToken()
             usePermissionStore().resetState()
-            resolve() // Ensure location.reload() or location.href = '/' executes smoothly
+            sessionStorage.removeItem('App-Id')
+            resolve(appId) // Ensure location.reload() or location.href = '/' executes smoothly
           })
         })
       }

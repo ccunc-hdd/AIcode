@@ -1,8 +1,8 @@
 {
   "name": "huidiandian",
   "version": "1.0.0",
-  "description": "惠点点管理系统",
-  "author": "惠点点",
+  "description": "慧点点智能开发平台",
+  "author": "慧点点智能开发平台",
   "license": "MIT",
   "type": "module",
   "scripts": {

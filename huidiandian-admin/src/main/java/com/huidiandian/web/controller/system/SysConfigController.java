@@ -22,6 +22,7 @@ import com.huidiandian.common.utils.poi.ExcelUtil;
 import com.huidiandian.system.domain.SysConfig;
 import com.huidiandian.system.service.ISysConfigService;
 import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.annotation.Anonymous;
 import com.huidiandian.common.enums.LimitType;
 
 /**
@@ -68,6 +69,7 @@ public class SysConfigController extends BaseController {
     /**
      * 根据参数键名查询参数值
      */
+    @Anonymous
     @GetMapping(value = "/configKey/{configKey}")
     public AjaxResult getConfigKey(@PathVariable String configKey) {
         return success(configService.selectConfigByKey(configKey));
@@ -121,5 +123,14 @@ public class SysConfigController extends BaseController {
     public AjaxResult refreshCache() {
         configService.resetConfigCache();
         return success();
+    }
+
+    /**
+     * 根据键名更新参数配置 (前端布局设置调用)
+     */
+    @PreAuthorize("@ss.hasPermi('system:config:edit')")
+    @PutMapping("/updateByKey")
+    public AjaxResult updateByKey(@RequestBody SysConfig config) {
+        return toAjax(configService.updateConfigValueByKey(config.getConfigKey(), config.getConfigValue()));
     }
 }

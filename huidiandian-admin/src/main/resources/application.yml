@@ -9,9 +9,16 @@ huidiandian:
   # 文件路径 示例（ Windows配置D:/huidiandian/uploadPath，Linux配置 /home/huidiandian/uploadPath）
   profile: /Users/xuqinyuan/Downloads/uploadPath
   # 获取ip地址开关
-  addressEnabled: false
+  addressEnabled: true
   # 验证码类型 math 数字计算 char 字符验证
   captchaType: char
+  # 初始化数据库的 SQL 脚本路径
+  initSqlPath: /Volumes/XU/projects/base-ry/sql/init.sql
+
+  # MySQL 主机地址 (必填)
+  mysqlHost: localhost
+  # MySQL 端口 (必填)
+  mysqlPort: 3306
   # 动态页面构建服务地址
   buildServiceUrl: http://localhost:3000/build
 
@@ -135,7 +142,7 @@ springdoc:
 # 防盗链配置
 referer:
   # 防盗链开关
-  enabled: false
+  enabled: true
   # 允许的域名列表
   allowed-domains: localhost,127.0.0.1,huidiandian.com,www.huidiandian.com
 

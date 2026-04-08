@@ -1,5 +1,6 @@
 package com.huidiandian.lowcode.controller;
 
+
 import java.util.Map;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,32 +33,44 @@ public class SysLcDataApiController extends BaseController {
     private ISysLcDataServiceService sysLcDataServiceService;
 
     /**
-     * GET 执行数据服务
-     */
-    @GetMapping("/{code}")
-    public AjaxResult executeGet(@PathVariable("code") String code, @RequestParam Map<String, Object> params) {
-        if (StringUtils.isEmpty(code)) {
-            return AjaxResult.error("参数缺失：服务编码不能为空");
-        }
-        try {
-            Object result = sysLcDataServiceService.executeDataService(code, params);
-            return AjaxResult.success(result);
-        } catch (ServiceException e) {
-            // 业务异常：例如服务不存在、已停用或 SQL 安全拦截，可直接返回其 Message
-            return AjaxResult.error(e.getMessage());
-        } catch (Exception e) {
-            logger.error("GET 执行数据服务异常, code: {}, 堆栈信息: ", code, e);
-            // 系统级别异常：如 SQL 语法错误等，隐藏底层细节返回统一提示
-            return AjaxResult.error("数据服务执行失败，请检查配置或联系管理员");
-        }
-    }
-
-    /**
-     * POST 执行数据服务
+     * POST 执行数据服务 (兼容旧版：默认 master)
      */
     @PostMapping("/{code}")
     public AjaxResult executePost(@PathVariable("code") String code,
             @RequestBody(required = false) Map<String, Object> params) {
+        return executePostApp("master", code, params);
+    }
+
+    /**
+     * GET 执行数据服务 (兼容旧版：默认 master)
+     */
+    @GetMapping("/{code}")
+    public AjaxResult executeGet(@PathVariable("code") String code, @RequestParam Map<String, Object> params) {
+        return executeGetApp("master", code, params);
+    }
+
+    /**
+     * POST 执行数据服务 (带应用标识)
+     */
+    @PostMapping("/{appKey}/{code}")
+    public AjaxResult executePostApp(@PathVariable("appKey") String appKey, @PathVariable("code") String code,
+            @RequestBody(required = false) Map<String, Object> params) {
+        return doExecuteApp(appKey, code, params, "POST");
+    }
+
+    /**
+     * GET 执行数据服务 (带应用标识)
+     */
+    @GetMapping("/{appKey}/{code}")
+    public AjaxResult executeGetApp(@PathVariable("appKey") String appKey, @PathVariable("code") String code,
+            @RequestParam Map<String, Object> params) {
+        return doExecuteApp(appKey, code, params, "GET");
+    }
+
+    /**
+     * 通用执行与上下文管理逻辑
+     */
+    private AjaxResult doExecuteApp(String appKey, String code, Map<String, Object> params, String method) {
         if (StringUtils.isEmpty(code)) {
             return AjaxResult.error("参数缺失：服务编码不能为空");
         }
@@ -65,11 +78,9 @@ public class SysLcDataApiController extends BaseController {
             Object result = sysLcDataServiceService.executeDataService(code, params);
             return AjaxResult.success(result);
         } catch (ServiceException e) {
-            // 业务异常处理
             return AjaxResult.error(e.getMessage());
         } catch (Exception e) {
-            logger.error("POST 执行数据服务异常, code: {}, 堆栈信息: ", code, e);
-            // 隐藏底层异常细节（如 BadSqlGrammarException）
+            logger.error("{} 执行数据服务异常(多应用), appKey: {}, code: {}, 堆栈信息: ", method, appKey, code, e);
             return AjaxResult.error("数据服务执行失败，请检查配置或联系管理员");
         }
     }

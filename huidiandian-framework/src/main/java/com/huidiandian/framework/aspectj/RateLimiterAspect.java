@@ -18,6 +18,7 @@ import com.huidiandian.common.enums.LimitType;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.ip.IpUtils;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
 /**
  * 限流处理
@@ -69,7 +70,30 @@ public class RateLimiterAspect {
     }
 
     public String getCombineKey(RateLimiter rateLimiter, JoinPoint point) {
-        StringBuffer stringBuffer = new StringBuffer(rateLimiter.key());
+        String appKey = DynamicDataSourceContextHolder.getDataSourceType();
+        
+        // 优化：AOP执行早于Controller方法，此时ContextHolder可能尚未设值。需从Request中额外拾取
+        if (StringUtils.isEmpty(appKey)) {
+            try {
+                org.springframework.web.context.request.RequestAttributes attributes = org.springframework.web.context.request.RequestContextHolder.getRequestAttributes();
+                if (attributes instanceof org.springframework.web.context.request.ServletRequestAttributes) {
+                    jakarta.servlet.http.HttpServletRequest request = ((org.springframework.web.context.request.ServletRequestAttributes) attributes).getRequest();
+                    appKey = request.getHeader("appKey");
+                    if (StringUtils.isEmpty(appKey)) {
+                        @SuppressWarnings("unchecked")
+                        java.util.Map<String, String> pathVariables = (java.util.Map<String, String>) request.getAttribute(org.springframework.web.servlet.HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+                        if (pathVariables != null && pathVariables.containsKey("appKey")) {
+                            appKey = pathVariables.get("appKey");
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                // ignore exception during context extraction
+            }
+        }
+        
+        StringBuffer stringBuffer = new StringBuffer(StringUtils.isNotEmpty(appKey) && !"master".equals(appKey) ? appKey + ":" : "");
+        stringBuffer.append(rateLimiter.key());
         if (rateLimiter.limitType() == LimitType.IP) {
             stringBuffer.append(IpUtils.getIpAddr()).append("-");
         }

@@ -79,7 +79,7 @@
 
         <div class="header-auth">
           <template v-if="isLoggedIn">
-            <el-button type="primary" class="enter-btn mgr-16" round @click="router.push('/index')">
+            <el-button type="primary" class="enter-btn mgr-16" round @click="handleEnterWorkbench">
               进入工作台
             </el-button>
             <el-dropdown trigger="click">
@@ -266,7 +266,7 @@ import { getCodeImg } from "@/api/login"
 import { getConfigKey } from "@/api/system/config"
 import { getGuestRouters } from '@/api/menu'
 import { VideoPlay, Lightning, Connection, Cpu, User, Lock, CircleCheck, ArrowDown, ArrowRight, Close, Box } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 
 const { proxy } = getCurrentInstance()
 const router = useRouter()
@@ -299,46 +299,26 @@ const loginRules = {
 const isHome = computed(() => route.path === '/portal' || route.path === '/portal/')
 const isLoggedIn = computed(() => !!userStore.token && userStore.nickName)
 
-// 门户导航独立状态，不依赖 sidebarRouters（避免进入工作台后被覆盖）
-const portalMenus = ref([])
-// 当前选中的二级分类路径，用于控制右侧面板展示
-const activeCategory = ref('')
-
-function loadPortalMenus() {
-  getGuestRouters().then(res => {
-    const raw = (res.data || []).filter(r => !r.hidden)
-    // 只取顶层菜单，过滤掉没有 path 的空节点
-    portalMenus.value = raw.filter(r => r.path && r.path !== '/portal')
-    
-    // 取消默认选中，实现“初始不展示三级区域”的需求
-    /*
-    if (portalMenus.value.length) {
-      const firstMenu = portalMenus.value[0]
-      const children = getVisibleChildren(firstMenu)
-      if (children.length) {
-        activeCategory.value = children[0].path
-      }
-    }
-    */
-  }).catch(() => {
-    portalMenus.value = []
-  })
-}
+/**
+ * 计算门户菜单。
+ * 直接从 sidebarRouters 提取，它已经过 permissionStore 的 ParentView 转换和层级处理。
+ */
+const portalMenus = computed(() => {
+  // 过滤掉静态路由（如 /portal 本身、/index、/login 等）后的动态菜单
+  const constantPaths = ['/index', '/login', '/register', '/portal', '/portal/', '/404', '/:pathMatch(.*)*']
+  return permissionStore.sidebarRouters.filter(r => 
+    r.path && !constantPaths.includes(r.path) && !r.hidden
+  )
+})
 
 onMounted(async () => {
   window.addEventListener('scroll', handleScroll)
 
   getCode()
   getRegisterConfig()
-  loadPortalMenus()
 
-  // 核心修复：必须 await generateRoutes，否则路由未注册就跳转会 404
-  if (getToken()) {
-    if (!userStore.nickName) {
-      await userStore.getInfo()
-    }
-    await permissionStore.generateRoutes('portal')
-  }
+  // 不再主动 await generateRoutes
+  // 由 permission.js 守卫根据路由分流策略自动平衡
 })
 
 onUnmounted(() => {
@@ -372,8 +352,6 @@ function handlePortalLogin() {
         // 必须 await，确保路由在菜单加载前就注册完毕
         await userStore.getInfo()
         await permissionStore.generateRoutes('portal')
-        // 登录后重新加载门户菜单（可能有权限菜单）
-        loadPortalMenus()
       }).catch(() => {
         loading.value = false
         if (captchaEnabled.value) getCode()
@@ -382,10 +360,20 @@ function handlePortalLogin() {
   })
 }
 
+function handleEnterWorkbench() {
+  // 跳转到管理端首页，由 permission.js 守卫处理终端类型切换
+  router.push('/index')
+}
+
 function handleLogout() {
-  userStore.logOut().then(() => {
-    location.reload()
-  })
+  ElMessageBox.confirm('确定注销并退出系统吗？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(async () => {
+    await userStore.logOut()
+    await permissionStore.generateRoutes('portal')
+  }).catch(() => { })
 }
 
 function handleScroll() {

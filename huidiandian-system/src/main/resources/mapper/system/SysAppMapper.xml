@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.system.mapper.SysAppMapper">
+    
+    <resultMap type="SysApp" id="SysAppResult">
+        <result property="appId"    column="app_id"    />
+        <result property="appKey"    column="app_key"    />
+        <result property="appName"    column="app_name"    />
+        <result property="dbUrl"    column="db_url"    />
+        <result property="dbUsername"    column="db_username"    />
+        <result property="dbPassword"    column="db_password"    />
+        <result property="frontendUrl"    column="frontend_url"    />
+        <result property="status"    column="status"    />
+        <result property="ownerId"    column="owner_id"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="remark"    column="remark"    />
+    </resultMap>
+
+    <sql id="selectSysAppVo">
+        select app_id, app_key, app_name, db_url, db_username, db_password, frontend_url, status, owner_id, create_by, create_time, update_by, update_time, remark from sys_app
+    </sql>
+
+    <select id="selectSysAppList" parameterType="SysApp" resultMap="SysAppResult">
+        <include refid="selectSysAppVo"/>
+        <where>  
+            <if test="appKey != null  and appKey != ''"> and app_key = #{appKey}</if>
+            <if test="appName != null  and appName != ''"> and app_name like concat('%', #{appName}, '%')</if>
+            <if test="status != null  and status != ''"> and status = #{status}</if>
+            <if test="ownerId != null "> and owner_id = #{ownerId}</if>
+        </where>
+    </select>
+    
+    <select id="selectSysAppByAppId" parameterType="Long" resultMap="SysAppResult">
+        <include refid="selectSysAppVo"/>
+        where app_id = #{appId}
+    </select>
+    <select id="checkAppKeyUnique" parameterType="String" resultMap="SysAppResult">
+        <include refid="selectSysAppVo"/>
+        where app_key = #{appKey} limit 1
+    </select>
+        
+    <insert id="insertSysApp" parameterType="SysApp">
+        insert into sys_app
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="appId != null">app_id,</if>
+            <if test="appKey != null and appKey != ''">app_key,</if>
+            <if test="appName != null and appName != ''">app_name,</if>
+            <if test="dbUrl != null and dbUrl != ''">db_url,</if>
+            <if test="dbUsername != null and dbUsername != ''">db_username,</if>
+            <if test="dbPassword != null">db_password,</if>
+            <if test="frontendUrl != null">frontend_url,</if>
+            <if test="status != null">status,</if>
+            <if test="ownerId != null">owner_id,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="remark != null">remark,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="appId != null">#{appId},</if>
+            <if test="appKey != null and appKey != ''">#{appKey},</if>
+            <if test="appName != null and appName != ''">#{appName},</if>
+            <if test="dbUrl != null and dbUrl != ''">#{dbUrl},</if>
+            <if test="dbUsername != null and dbUsername != ''">#{dbUsername},</if>
+            <if test="dbPassword != null">#{dbPassword},</if>
+            <if test="frontendUrl != null">#{frontendUrl},</if>
+            <if test="status != null">#{status},</if>
+            <if test="ownerId != null">#{ownerId},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">sysdate(),</if>
+            <if test="remark != null">#{remark},</if>
+         </trim>
+    </insert>
+
+    <update id="updateSysApp" parameterType="SysApp">
+        update sys_app
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="appName != null and appName != ''">app_name = #{appName},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = sysdate(),</if>
+        </trim>
+        where app_id = #{appId}
+    </update>
+
+    <delete id="deleteSysAppByAppId" parameterType="Long">
+        delete from sys_app where app_id = #{appId}
+    </delete>
+
+    <delete id="deleteSysAppByAppIds" parameterType="String">
+        delete from sys_app where app_id in 
+        <foreach item="appId" collection="array" open="(" separator="," close=")">
+            #{appId}
+        </foreach>
+    </delete>
+</mapper>

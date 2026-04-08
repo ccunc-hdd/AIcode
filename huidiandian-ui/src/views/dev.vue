@@ -3,7 +3,7 @@
     <!-- Hero Section -->
     <div class="hero-section">
       <div class="hero-content">
-        <h1 class="welcome-text">欢迎使用惠点点，{{ userStore.nickName }}</h1>
+        <h1 class="welcome-text">欢迎使用慧点点智能开发平台，{{ userStore.nickName }}</h1>
         <p class="hero-subtitle">让管理更简单，让工作更高效</p>
         <div class="hero-stats">
           <div class="stat-pill">

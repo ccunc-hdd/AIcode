@@ -111,6 +111,7 @@ import useAppStore from '@/store/modules/app'
 import useSettingsStore from '@/store/modules/settings'
 import usePermissionStore from '@/store/modules/permission'
 import { handleThemeStyle } from '@/utils/theme'
+import { updateConfigByKey } from "@/api/system/config";
 
 const { proxy } = getCurrentInstance()
 const appStore = useAppStore()
@@ -163,7 +164,7 @@ watch(() => navType, val => {
 )
 
 function saveSetting() {
-  proxy.$modal.loading("正在保存到本地，请稍候...")
+  proxy.$modal.loading("正在保存配置到系统缓存，请稍候...")
   let layoutSetting = {
     "navType": storeSettings.value.navType,
     "tagsView": storeSettings.value.tagsView,
@@ -175,8 +176,18 @@ function saveSetting() {
     "sideTheme": storeSettings.value.sideTheme,
     "theme": storeSettings.value.theme
   }
+  // 同时保存到本地和数据库
   localStorage.setItem("layout-setting", JSON.stringify(layoutSetting))
-  setTimeout(proxy.$modal.closeLoading(), 1000)
+  updateConfigByKey({
+    configKey: "sys.index.layoutSet",
+    configValue: JSON.stringify(layoutSetting)
+  }).then(res => {
+    proxy.$modal.msgSuccess("保存成功并同步至系统全局配置");
+  }).catch(() => {
+    proxy.$modal.msgError("同步至后台失败，配置仅在本地缓存生效");
+  }).finally(() => {
+    proxy.$modal.closeLoading();
+  })
 }
 
 function resetSetting() {

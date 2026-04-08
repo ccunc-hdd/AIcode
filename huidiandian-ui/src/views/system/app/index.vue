@@ -1,0 +1,252 @@
+<template>
+  <div class="app-container">
+    <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" label-width="68px">
+      <el-form-item label="应用名称" prop="appName">
+        <el-input v-model="queryParams.appName" placeholder="请输入应用名称" clearable @keyup.enter="handleQuery" />
+      </el-form-item>
+      <el-form-item label="应用标识" prop="appKey">
+        <el-input v-model="queryParams.appKey" placeholder="请输入应用标识" clearable @keyup.enter="handleQuery" />
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
+        <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+      </el-form-item>
+    </el-form>
+
+    <el-row :gutter="10" class="mb8">
+      <el-col :span="1.5">
+        <el-button type="primary" plain icon="Plus" @click="handleAdd" v-hasPermi="['system:app:add']">新增应用</el-button>
+      </el-col>
+      <el-col :span="1.5">
+        <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate" v-hasPermi="['system:app:edit']">修改</el-button>
+      </el-col>
+      <el-col :span="1.5">
+        <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete" v-hasPermi="['system:app:remove']">删除</el-button>
+      </el-col>
+      <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
+    </el-row>
+
+    <el-table v-loading="loading" :data="appList" @selection-change="handleSelectionChange">
+      <el-table-column type="selection" width="55" align="center" />
+      <el-table-column label="应用ID" align="center" prop="appId" />
+      <el-table-column label="应用名称" align="center" prop="appName" />
+      <el-table-column label="应用标识" align="center" prop="appKey" />
+      <el-table-column label="状态" align="center" prop="status">
+        <template #default="scope">
+          <el-tag :type="scope.row.status === '0' ? 'success' : 'danger'">{{ scope.row.status === '0' ? '正常' : '停用' }}</el-tag>
+        </template>
+      </el-table-column>
+      <el-table-column label="归属人ID" align="center" prop="ownerId" />
+      <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
+        <template #default="scope">
+          <el-button link type="primary" icon="Position" @click="handleEnter(scope.row)" v-hasPermi="['system:app:enter']">进入应用</el-button>
+          <el-button link type="primary" icon="Setting" @click="handleQuota(scope.row)" v-hasPermi="['system:app:edit']">配额</el-button>
+          <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['system:app:edit']">修改</el-button>
+          <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['system:app:remove']">删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
+
+    <!-- 添加或修改应用对话框 -->
+    <el-dialog :title="title" v-model="open" width="600px" append-to-body>
+      <el-form ref="appRef" :model="form" :rules="rules" label-width="100px">
+        <el-form-item label="应用名称" prop="appName">
+          <el-input v-model="form.appName" placeholder="请输入应用名称" />
+        </el-form-item>
+        <el-form-item label="前端地址" prop="frontendUrl">
+          <el-input v-model="form.frontendUrl" placeholder="请输入应用前端访问地址" />
+        </el-form-item>
+        <el-form-item label="备注" prop="remark">
+          <el-input v-model="form.remark" type="textarea" placeholder="请输入内容" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button type="primary" @click="submitForm">确 定</el-button>
+          <el-button @click="cancel">取 消</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <!-- 微应用配额修改对话框 -->
+    <el-dialog title="管理应用配额" v-model="openQuota" width="500px" append-to-body>
+      <el-form ref="quotaRef" :model="quotaForm" label-width="120px">
+        <el-alert title="注意：配额修改将即时影响该租户的资源限制。" type="warning" :closable="false" style="margin-bottom: 20px;" />
+        <el-form-item label="最大数据表数" prop="maxTables">
+          <el-input-number v-model="quotaForm.maxTables" :min="1" :max="500" />
+        </el-form-item>
+        <el-form-item label="每表最大行数" prop="maxRowsPerTable">
+          <el-input-number v-model="quotaForm.maxRowsPerTable" :min="100" :step="1000" />
+        </el-form-item>
+        <el-form-item label="最大用户数" prop="maxUsers">
+          <el-input-number v-model="quotaForm.maxUsers" :min="1" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button type="primary" @click="submitQuota">保 存</el-button>
+          <el-button @click="openQuota = false">取 消</el-button>
+        </div>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup name="App">
+import { listApp, getApp, delApp, addApp, updateApp } from "@/api/system/app";
+import { getQuota, updateQuota } from "@/api/system/quota";
+
+const { proxy } = getCurrentInstance();
+
+const appList = ref([]);
+const open = ref(false);
+const openQuota = ref(false);
+const loading = ref(true);
+const showSearch = ref(true);
+const ids = ref([]);
+const single = ref(true);
+const multiple = ref(true);
+const total = ref(0);
+const title = ref("");
+
+const data = reactive({
+  form: {},
+  quotaForm: {},
+  queryParams: {
+    pageNum: 1,
+    pageSize: 10,
+    appName: undefined,
+    appKey: undefined
+  },
+  rules: {
+    appName: [{ required: true, message: "应用名称不能为空", trigger: "blur" }]
+  }
+});
+
+const { queryParams, form, rules, quotaForm } = toRefs(data);
+
+function getList() {
+  loading.value = true;
+  listApp(queryParams.value).then(response => {
+    appList.value = response.rows;
+    total.value = response.total;
+    loading.value = false;
+  });
+}
+
+function cancel() {
+  open.value = false;
+  reset();
+}
+
+function reset() {
+  form.value = {
+    appId: undefined,
+    appKey: undefined,
+    appName: undefined,
+    dbUrl: undefined,
+    frontendUrl: undefined,
+    status: "0"
+  };
+  proxy.resetForm("appRef");
+}
+
+function handleQuery() {
+  queryParams.value.pageNum = 1;
+  getList();
+}
+
+function resetQuery() {
+  proxy.resetForm("queryRef");
+  handleQuery();
+}
+
+function handleSelectionChange(selection) {
+  ids.value = selection.map(item => item.appId);
+  single.value = selection.length != 1;
+  multiple.value = !selection.length;
+}
+
+/** 修改配额操作 */
+function handleQuota(row) {
+  const appId = row.appId;
+  getQuota(appId).then(response => {
+    quotaForm.value = response.data;
+    if (!quotaForm.value) {
+       // 如果没查到（容错），则初始化一个基本对象
+       quotaForm.value = { appId: appId, maxTables: 50, maxRowsPerTable: 10000, maxUsers: 100 };
+    }
+    openQuota.value = true;
+  });
+}
+
+/** 提交配额修改 */
+function submitQuota() {
+    updateQuota(quotaForm.value).then(response => {
+        proxy.$modal.msgSuccess("配额修改成功");
+        openQuota.value = false;
+    });
+}
+
+function handleAdd() {
+  reset();
+  open.value = true;
+  title.value = "添加微应用";
+}
+
+function handleUpdate(row) {
+  reset();
+  const appId = row.appId || ids.value;
+  getApp(appId).then(response => {
+    form.value = response.data;
+    open.value = true;
+    title.value = "修改微应用";
+  });
+}
+
+function submitForm() {
+  proxy.$refs["appRef"].validate(valid => {
+    if (valid) {
+      // Show loading because DB creation takes time
+      const loadingInstance = proxy.$loading({ text: '正在跨库初始化数据中，请稍后...', background: 'rgba(0,0,0,0.7)' });
+      if (form.value.appId != null) {
+        updateApp(form.value).then(response => {
+          proxy.$modal.msgSuccess("修改成功");
+          open.value = false;
+          getList();
+          loadingInstance.close();
+        }).catch(()=> loadingInstance.close());
+      } else {
+        addApp(form.value).then(response => {
+          proxy.$modal.msgSuccess("微应用创建并初始化成功！");
+          open.value = false;
+          getList();
+          loadingInstance.close();
+        }).catch(()=> loadingInstance.close());
+      }
+    }
+  });
+}
+
+function handleDelete(row) {
+  const appIds = row.appId || ids.value;
+  proxy.$modal.confirm('确认删除应用编号为"' + appIds + '"的数据项？ (物理库需要管理员手动清理)').then(function() {
+    return delApp(appIds);
+  }).then(() => {
+    getList();
+    proxy.$modal.msgSuccess("删除成功");
+  }).catch(() => {});
+}
+
+function handleEnter(row) {
+    // 构造拼接 URL 前缀的地址
+    const url = `/app/${row.appKey}/index`;
+    // 在新窗口打开子应用
+    window.open(url, '_blank');
+    proxy.$modal.msgSuccess("正在进入子应用：" + row.appName);
+}
+
+getList();
+</script>

@@ -231,4 +231,31 @@ public class SysConfigServiceImpl implements ISysConfigService
     {
         return CacheConstants.SYS_CONFIG_KEY + configKey;
     }
+
+    /**
+     * 根据键名更新参数配置值
+     * 
+     * @param configKey 参数键名
+     * @param configValue 参数键值
+     * @return 结果
+     */
+    @Override
+    public int updateConfigValueByKey(String configKey, String configValue)
+    {
+        SysConfig config = new SysConfig();
+        config.setConfigKey(configKey);
+        SysConfig retConfig = configMapper.selectConfig(config);
+        if (StringUtils.isNotNull(retConfig))
+        {
+            retConfig.setConfigValue(configValue);
+            return updateConfig(retConfig);
+        }
+        else
+        {
+            config.setConfigName("系统自动配置-" + configKey);
+            config.setConfigValue(configValue);
+            config.setConfigType("N"); // 非内置
+            return insertConfig(config);
+        }
+    }
 }

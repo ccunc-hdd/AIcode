@@ -1,0 +1,198 @@
+package com.huidiandian.framework.datasource.service;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.Statement;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.stereotype.Service;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
+
+import com.alibaba.druid.pool.DruidDataSource;
+import com.huidiandian.framework.datasource.DynamicDataSource;
+import com.huidiandian.system.service.IAppDatabaseService;
+import org.springframework.core.io.InputStreamResource;
+import org.springframework.jdbc.datasource.init.ScriptUtils;
+
+/**
+ * 子应用数据库核心管理实现类
+ * 包含物理建库、脚本初始化、运行时动态挂载等核心逻辑
+ * 位于 framework 模块以解决依赖问题
+ *
+ * @author huidiandian
+ */
+@Service
+public class AppDatabaseServiceImpl implements IAppDatabaseService
+{
+    private static final Logger log = LoggerFactory.getLogger(AppDatabaseServiceImpl.class);
+
+    // SQL 文件内容缓存：避免每次初始化新应用时重复读取文件导致的磁盘 IO 开销
+    private static final ConcurrentHashMap<String, String> SQL_STRING_CACHE = new ConcurrentHashMap<>();
+    private static final ConcurrentHashMap<String, byte[]> SQL_BYTE_CACHE = new ConcurrentHashMap<>();
+
+    // 全局防并发建库锁，采用公平锁机制让并发请求排队，防止大量 DDL 和 IO 操作瞬间压垮 MySQL 与 JVM
+    private static final ReentrantLock PROVISION_LOCK = new ReentrantLock(true);
+
+    @Autowired
+    private DynamicDataSource dynamicDataSource;
+
+    // 获取当前主库的一些基本配置（例如 host, port, username, pwd），用于连接 mysql 服务器执行 CREATE DATABASE
+    // 假设这些值在 application.yml 中配置，或者直接通过传递的参数获取
+    @Value("${spring.datasource.druid.master.url}")
+    private String masterDbUrl;
+
+    @Value("${spring.datasource.druid.master.username}")
+    private String masterDbUsername;
+
+    @Value("${spring.datasource.druid.master.password}")
+    private String masterDbPassword;
+
+
+    @Value("${huidiandian.mysqlHost:localhost}")
+    private String confMysqlHost;
+
+    @Value("${huidiandian.mysqlPort:3306}")
+    private String confMysqlPort;
+
+    /**
+     * 核心方法：构建子应用数据库并挂载
+     *
+     * @param appKey    子应用标识（例如 app_a），将作为数据库名
+     * @param appName   子应用名称
+     * @param initSqlPath 初始化脚本路径(例如 sql/init.sql)
+     */
+    @Override
+    public void createAndMountAppDatabase(String appKey, String appName, String initSqlPath) throws Exception
+    {
+        // 采用显式锁进行排队：由于创建物理库+大量SQL写入+初始化Druid是极其繁重的操作，
+        // 多个同时进入极易造成 JVM 内存打满、Druid 线程竞争等待，以及 MySQL 层面的元数据锁（MDL）冲突。
+        PROVISION_LOCK.lock();
+        try {
+            // 1. 获取 MySQL 服务器的基础连接信息（通过配置项指定）
+            String host = confMysqlHost;
+            String port = confMysqlPort;
+            String baseUrl = "jdbc:mysql://" + host + ":" + port + "/";
+            String dbName = "db_" + appKey;
+
+            // 2. 通过 JDBC 原生方式连接数据库，执行 CREATE DATABASE
+            try (Connection conn = DriverManager.getConnection(baseUrl, masterDbUsername, masterDbPassword);
+                 Statement stmt = conn.createStatement())
+            {
+                log.info("开始为微应用 {} 创建物理数据库 {}...", appKey, dbName);
+                // 改为与 init.sql 匹配的排序规则，或移除显式指定以减少冲突
+                stmt.executeUpdate("CREATE DATABASE IF NOT EXISTS `" + dbName + "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;");
+                log.info("物理数据库 {} 创建成功！", dbName);
+            }
+
+            // 3. 构建该子引用的专属 URL（统一使用 utf8mb4 规范）
+            String newDbUrl = baseUrl + dbName + "?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8&allowMultiQueries=true";
+
+            // 4. 构建新的 DruidDataSource
+            // 优化：在此阶段将 initialSize 设置较小，避免建立太多空闲连接阻塞初始化流程，后续按需自增
+            DruidDataSource dataSource = new DruidDataSource();
+            dataSource.setUrl(newDbUrl);
+            dataSource.setUsername(masterDbUsername); 
+            dataSource.setPassword(masterDbPassword);
+            dataSource.setInitialSize(2); // 由 5 改为 2
+            dataSource.setMaxActive(20);
+            dataSource.setMinIdle(2);     // 保持和 initialSize 一致
+            dataSource.setMaxWait(60000);
+
+            // 5. 初始化 DataSource 并在数据库中执行 init.sql 脚本
+            log.info("正在初始化微应用 {} 的连接池...", appKey);
+            dataSource.init();
+
+            log.info("开始执行数据库 {} 的初始化脚本: {}...", dbName, initSqlPath);
+            File sqlFile = new File(initSqlPath);
+            if (!sqlFile.exists()) {
+                dataSource.close();
+                throw new java.io.FileNotFoundException("初始化脚本不存在: " + initSqlPath);
+            }
+
+            try (Connection initConn = dataSource.getConnection()) {
+                // 极致优化：利用 allowMultiQueries=true，将整个脚本作为一条字符串发送，极大减少网络开销
+                // 并发优化：使用 computeIfAbsent 防止高并发瞬间缓存击穿导致大量线程同时去读取本地文件并生成巨大 String 对象（内存爆满/进程假死）
+                String initSqlStr = SQL_STRING_CACHE.computeIfAbsent(initSqlPath, path -> {
+                    try {
+                        return new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8);
+                    } catch (Exception ex) {
+                        throw new RuntimeException("读取初始化 SQL 文件失败: " + path, ex);
+                    }
+                });
+                
+                try (Statement sqlStmt = initConn.createStatement()) {
+                    // 执行这整段 SQL
+                    sqlStmt.execute(initSqlStr);
+                } catch (Exception nativeEx) {
+                    log.warn("使用批量解析原生执行脚本发生错误(可能包含客户端层关键字)，降级为 ScriptUtils 执行...", nativeEx);
+                    // 后备方案降级：应对带客户端特殊指令(如 DELIMITER) 原生执行不支持的情况，引入 byte[] 级别缓存避免磁盘IO
+                    byte[] sqlBytes = SQL_BYTE_CACHE.computeIfAbsent(initSqlPath, path -> {
+                        try {
+                            return Files.readAllBytes(Paths.get(path));
+                        } catch (Exception ex) {
+                            throw new RuntimeException("读取初始化 fallback byte 失败: " + path, ex);
+                        }
+                    });
+                    try (ByteArrayInputStream is = new ByteArrayInputStream(sqlBytes)) {
+                        ScriptUtils.executeSqlScript(initConn, new InputStreamResource(is));
+                    }
+                }
+                log.info("数据库 {} 初始化脚本执行完毕！", dbName);
+            } catch (Exception e) {
+                log.error("执行初始化脚本发生异常：", e);
+                dataSource.close();
+                throw new RuntimeException("初始化脚本执行失败: " + e.getMessage(), e);
+            }
+
+            // 6. 挂载到动态数据源的 TargetDataSources 中
+            log.info("正在将数据库 {} 挂载到动态数据源配置池中...", appKey);
+            dynamicDataSource.addDataSource(appKey, dataSource);
+            log.info("微应用 {} 环境全部拉起完成！", appKey);
+            
+        } finally {
+            PROVISION_LOCK.unlock();
+        }
+    }
+
+    /**
+     * 清理应用物理数据库、卸载数据源上下文
+     *
+     * @param appKey 子应用标识
+     */
+    @Override
+    public void dropAppDatabase(String appKey) throws Exception
+    {
+        log.info("准备清理微应用 {} 的物理环境...", appKey);
+        
+        // 1. 从系统动态数据源中卸载该子系统的数据源
+        if (dynamicDataSource.containsDataSource(appKey)) {
+            dynamicDataSource.removeDataSource(appKey);
+            log.info("已从系统上下文动态卸载微应用 {} 数据源", appKey);
+        }
+        
+        // 2. 物理删除 MySQL 库
+        // 直接使用配置信息
+        String host = confMysqlHost;
+        String port = confMysqlPort;
+        String baseUrl = "jdbc:mysql://" + host + ":" + port + "/";
+        String dbName = "db_" + appKey;
+
+        try (Connection conn = DriverManager.getConnection(baseUrl, masterDbUsername, masterDbPassword);
+             Statement stmt = conn.createStatement())
+        {
+            stmt.executeUpdate("DROP DATABASE IF EXISTS `" + dbName + "`;");
+            log.info("物理数据库 {} 已被成功删除！", dbName);
+        } catch (Exception e) {
+            log.error("删除微应用 {} 物理数据库 {} 时发生异常：", appKey, dbName, e);
+            throw e;
+        }
+    }
+}

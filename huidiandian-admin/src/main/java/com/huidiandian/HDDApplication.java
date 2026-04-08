@@ -15,6 +15,6 @@ public class HDDApplication {
     public static void main(String[] args) {
         // System.setProperty("spring.devtools.restart.enabled", "false");
         SpringApplication.run(HDDApplication.class, args);
-        System.out.println("惠点点启动成功");
+        System.out.println("慧点点智能开发平台启动成功");
     }
 }

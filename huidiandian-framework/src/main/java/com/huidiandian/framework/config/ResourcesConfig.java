@@ -24,6 +24,9 @@ import com.huidiandian.framework.interceptor.RepeatSubmitInterceptor;
 public class ResourcesConfig implements WebMvcConfigurer {
     @Autowired
     private RepeatSubmitInterceptor repeatSubmitInterceptor;
+    
+    @Autowired
+    private com.huidiandian.framework.interceptor.DynamicAppDataSourceInterceptor dynamicAppDataSourceInterceptor;
 
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
@@ -42,6 +45,8 @@ public class ResourcesConfig implements WebMvcConfigurer {
      */
     @Override
     public void addInterceptors(InterceptorRegistry registry) {
+        // 注册微应用数据源拦截器（优先级要高，放在前面）
+        registry.addInterceptor(dynamicAppDataSourceInterceptor).addPathPatterns("/**");
         registry.addInterceptor(repeatSubmitInterceptor).addPathPatterns("/**");
     }
 

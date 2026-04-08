@@ -48,22 +48,26 @@ export const constantRoutes = [
     hidden: true
   },
   {
-    path: "/:pathMatch(.*)*",
-    component: () => import('@/views/error/404'),
-    hidden: true
-  },
-  {
-    path: '/401',
-    component: () => import('@/views/error/401'),
-    hidden: true
-  },
-  {
-    path: '',
+    path: '/columns',
     component: Layout,
-    redirect: '/portal',
+    hidden: true,
     children: [
       {
-        path: '/index',
+        path: 'model/column/:id(\\d+)',
+        component: () => import('@/views/lowCode/model/column.vue'),
+        name: 'modelColumn',
+        meta: { title: '模型字段', activeMenu: '/lowCode/model' }
+      }
+    ]
+  },
+  {
+    path: '/',
+    component: Layout,
+    hidden: true,
+    redirect: '/index',
+    children: [
+      {
+        path: 'index',
         component: () => import('@/views/index'),
         name: 'Index',
         meta: { title: '首页', icon: 'dashboard', affix: true }
@@ -77,7 +81,7 @@ export const constantRoutes = [
     redirect: 'noredirect',
     children: [
       {
-        path: 'profile/:activeTab?',
+        path: 'profile',
         component: () => import('@/views/system/user/profile/index'),
         name: 'Profile',
         meta: { title: '个人中心', icon: 'user' }
@@ -85,141 +89,20 @@ export const constantRoutes = [
     ]
   },
   {
-    path: '/ai/subsystem',
-    component: Layout,
+    path: '/portal',
+    component: () => import('@/views/portal'),
+    name: 'PortalLayout',
     hidden: true,
-    children: [
-      {
-        path: '',
-        component: () => import('@/views/lowCode/subsystem/detail.vue'),
-        name: 'AiSubsystemDetail',
-        meta: { title: '子系统需求分析', activeMenu: '/lowCode/subsystem' }
-      }
-    ]
-  },
-  {
-    path: '/ai',
-    component: Layout,
-    hidden: true,
-    children: [
-      {
-        path: 'assist',
-        component: () => import('@/views/ai/assist/index.vue'),
-        name: 'AiAssist',
-        meta: { title: 'AI 助理', icon: 'user' }
-      },
-      {
-        path: 'requirementAnalysis',
-        component: () => import('@/views/ai/requirementAnalysis/index.vue'),
-        name: 'RequirementAnalysis',
-        meta: { title: '需求分析', activeMenu: '/ai/assist' }
-      },
-      {
-        path: 'write/:id(\\d+)',
-        component: () => import('@/views/ai/write/index.vue'),
-        name: 'AiWritePage',
-        meta: { title: '页面编写', activeMenu: '/ai/assist' }
-      }
-    ]
-  },
-  {
-    path: '/system/library',
-    component: Layout,
-    hidden: true,
-    children: [
-      {
-        path: 'index',
-        component: () => import('@/views/system/library/index.vue'),
-        name: 'FileLibrary',
-        meta: { title: '云文件库', icon: 'folder' }
-      }
-    ]
-  },
-  {
-    path: '/system/library/preview',
-    component: () => import('@/views/system/library/preview.vue'),
-    hidden: true,
-    meta: { title: '文件预览' }
-  },
-  {
-    path: '/lowCode/file/preview',
-    component: () => import('@/views/lowCode/preview/index.vue'),
-    hidden: true,
-    meta: { title: '低代码文件预览' }
-  },
-  {
-    path: '/dev',
-    component: Layout,
-    hidden: true,
-    children: [
-      {
-        path: '',
-        component: () => import('@/views/dev'),
-        name: 'Dev',
-        meta: { title: '开发端首页', icon: 'code', affix: false }
-      }
-    ]
-  },
-  {
-    path: '/user-mode',
-    component: () => import('@/views/user'),
-    hidden: true,
-    name: 'UserHome',
-    meta: { title: '用户中心', icon: 'user' }
-  },
-  {
-    path: '/dynamic',
-    component: Layout,
-    hidden: true,
-    children: [
-      {
-        path: ':path(.*)',
-        component: () => import('@/views/lowCode/dynamicPage/renderer.vue'),
-        name: 'DynamicPageRenderer',
-        meta: { title: '页面预览' }
-      }
-    ]
-  },
-  {
-    path: '/system/categoryTree',
-    component: Layout,
-    hidden: true,
-    children: [
-      {
-        path: 'edit/:id(\\d+)?',
-        component: () => import('@/views/system/categoryTree/edit.vue'),
-        name: 'CategoryTreeEdit',
-        meta: { title: '编辑类别', activeMenu: '/system/categoryTree' }
-      }
-    ]
-  },
-  {
-    path: '/lowCode/model',
-    component: Layout,
-    hidden: true,
-    children: [
-      {
-        path: 'edit/:id(\\d+)?',
-        component: () => import('@/views/lowCode/model/edit.vue'),
-        name: 'ModelTableEdit',
-        meta: { title: '编辑模型', activeMenu: '/lowCode/model/edit' }
-      }
-    ]
-  },
-  {
-    path: '/columns',
-    component: Layout,
-    hidden: true,
-    children: [
-      {
-        path: 'model/column/:id(\\d+)',
-        component: () => import('@/views/lowCode/model/column.vue'),
-        name: 'modelColumn',
-        meta: { title: '模型字段', activeMenu: '/lowCode/model' }
-      }
-    ]
-  },
+    children: []
+  }
 ]
+
+// 404 路由（需动态添加在最后，避免干扰 /app/ 别名匹配）
+export const NotFoundRoute = {
+  path: "/:pathMatch(.*)*",
+  component: () => import('@/views/error/404'),
+  hidden: true
+}
 
 // 动态路由，基于用户权限动态去加载
 export const dynamicRoutes = [
@@ -307,14 +190,59 @@ export const dynamicRoutes = [
       }
     ]
   },
-
-
 ]
 
+/**
+ * 为一组路由自动生成 /app/:appKey 前缀别名（alias）
+ * appId: 如果传入了具体的 appId，则生成字面量别名，否则生成通配符别名
+ */
+export function addAppKeyAlias(routes, parentPath = '', appId = null) {
+  const noPrefixPaths = new Set(['/login', '/register', '/401', '/:pathMatch(.*)*'])
+
+  return routes.map(route => {
+    if (noPrefixPaths.has(route.path)) return route
+
+    const aliased = { ...route }
+
+    // 计算当前路由的正规化绝对路径（不含 App 前缀）
+    let fullPath = route.path
+    if (!fullPath.startsWith('/')) {
+      fullPath = (parentPath + '/' + fullPath).replace(/\/+/g, '/')
+    }
+
+    // 针对根路由、绝对路由或合并后的全路径，添加子应用前缀作为别名
+    // 优先级优化：如果有具体的 appId，使用字面量别名以提高匹配权重
+    const appPrefix = appId ? `/app/${appId}` : '/app/:appKey'
+    
+    // 特殊处理根路径：/app/:appKey (不带后缀斜杠)
+    const normalizedFullPath = fullPath === '/' ? '' : fullPath
+    const aliasPath = appPrefix + normalizedFullPath
+
+    // alias 可以是数组，与原有 alias 合并
+    const existingAlias = Array.isArray(aliased.alias)
+      ? aliased.alias
+      : aliased.alias
+        ? [aliased.alias]
+        : []
+    
+    // 避免重复添加相同的别名
+    if (!existingAlias.includes(aliasPath)) {
+      aliased.alias = [...existingAlias, aliasPath]
+    }
+
+    // 递归处理子路由，将当前全路径作为父路径传递
+    if (aliased.children && aliased.children.length) {
+      aliased.children = addAppKeyAlias(aliased.children, fullPath, appId)
+    }
+
+    return aliased
+  })
+}
 
 const router = createRouter({
   history: createWebHistory(),
-  routes: constantRoutes,
+  // 静态路由及其别名必须在初始化时注入，否则刷新子应用首页（/app/appKey/index）会因匹配不到而过早触发 404
+  routes: addAppKeyAlias(constantRoutes),
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) {
       return savedPosition

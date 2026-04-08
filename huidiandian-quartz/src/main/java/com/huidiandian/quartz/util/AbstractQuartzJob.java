@@ -7,6 +7,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import com.huidiandian.common.constant.Constants;
 import com.huidiandian.common.constant.ScheduleConstants;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.utils.ExceptionUtil;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.bean.BeanUtils;
@@ -34,19 +35,33 @@ public abstract class AbstractQuartzJob implements Job
     {
         SysJob sysJob = new SysJob();
         BeanUtils.copyBeanProp(sysJob, context.getMergedJobDataMap().get(ScheduleConstants.TASK_PROPERTIES));
+        Exception ex = null;
         try
         {
+            // 如果任务配置了 appKey，则在执行前切换到子应用库上下文
+            if (StringUtils.isNotEmpty(sysJob.getAppKey()) && !"master".equals(sysJob.getAppKey()))
+            {
+                DynamicDataSourceContextHolder.setDataSourceType(sysJob.getAppKey());
+            }
+
             before(context, sysJob);
             if (sysJob != null)
             {
                 doExecute(context, sysJob);
             }
-            after(context, sysJob, null);
         }
         catch (Exception e)
         {
             log.error("任务执行异常  - ：", e);
-            after(context, sysJob, e);
+            ex = e;
+        }
+        finally
+        {
+            // 业务执行结束后，务必先清理数据源上下文，确保其后的日志能写入主库(master)
+            DynamicDataSourceContextHolder.clearDataSourceType();
+            
+            // 记录日志，由于上一步已清理上下文，保证日志记录操作在 master 数据源中进行
+            after(context, sysJob, ex);
         }
     }
 

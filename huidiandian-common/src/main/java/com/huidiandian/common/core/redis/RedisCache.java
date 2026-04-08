@@ -1,5 +1,6 @@
 package com.huidiandian.common.core.redis;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
@@ -12,6 +13,9 @@ import org.springframework.data.redis.core.HashOperations;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.stereotype.Component;
+
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import com.huidiandian.common.utils.StringUtils;
 
 /**
  * spring redis 工具类
@@ -26,6 +30,19 @@ public class RedisCache
     public RedisTemplate redisTemplate;
 
     /**
+     * 自动组装带应用标识的隔离 Key
+     */
+    private String getIsolatedKey(String key)
+    {
+        String appKey = DynamicDataSourceContextHolder.getDataSourceType();
+        if (StringUtils.isEmpty(appKey) || "master".equals(appKey))
+        {
+            return key;
+        }
+        return appKey + ":" + key;
+    }
+
+    /**
      * 缓存基本的对象，Integer、String、实体类等
      *
      * @param key 缓存的键值
@@ -33,7 +50,7 @@ public class RedisCache
      */
     public <T> void setCacheObject(final String key, final T value)
     {
-        redisTemplate.opsForValue().set(key, value);
+        redisTemplate.opsForValue().set(getIsolatedKey(key), value);
     }
 
     /**
@@ -46,7 +63,7 @@ public class RedisCache
      */
     public <T> void setCacheObject(final String key, final T value, final Integer timeout, final TimeUnit timeUnit)
     {
-        redisTemplate.opsForValue().set(key, value, timeout, timeUnit);
+        redisTemplate.opsForValue().set(getIsolatedKey(key), value, timeout, timeUnit);
     }
 
     /**
@@ -71,7 +88,7 @@ public class RedisCache
      */
     public boolean expire(final String key, final long timeout, final TimeUnit unit)
     {
-        return redisTemplate.expire(key, timeout, unit);
+        return redisTemplate.expire(getIsolatedKey(key), timeout, unit);
     }
 
     /**
@@ -82,7 +99,7 @@ public class RedisCache
      */
     public long getExpire(final String key)
     {
-        return redisTemplate.getExpire(key);
+        return redisTemplate.getExpire(getIsolatedKey(key));
     }
 
     /**
@@ -93,7 +110,7 @@ public class RedisCache
      */
     public Boolean hasKey(String key)
     {
-        return redisTemplate.hasKey(key);
+        return redisTemplate.hasKey(getIsolatedKey(key));
     }
 
     /**
@@ -105,7 +122,7 @@ public class RedisCache
     public <T> T getCacheObject(final String key)
     {
         ValueOperations<String, T> operation = redisTemplate.opsForValue();
-        return operation.get(key);
+        return operation.get(getIsolatedKey(key));
     }
 
     /**
@@ -115,7 +132,7 @@ public class RedisCache
      */
     public boolean deleteObject(final String key)
     {
-        return redisTemplate.delete(key);
+        return redisTemplate.delete(getIsolatedKey(key));
     }
 
     /**
@@ -126,7 +143,19 @@ public class RedisCache
      */
     public boolean deleteObject(final Collection collection)
     {
-        return redisTemplate.delete(collection) > 0;
+        List<String> isolatedKeys = new ArrayList<>();
+        for (Object key : collection)
+        {
+            if (key instanceof String)
+            {
+                isolatedKeys.add(getIsolatedKey((String) key));
+            }
+            else
+            {
+                isolatedKeys.add(String.valueOf(key));
+            }
+        }
+        return redisTemplate.delete(isolatedKeys) > 0;
     }
 
     /**
@@ -138,7 +167,7 @@ public class RedisCache
      */
     public <T> long setCacheList(final String key, final List<T> dataList)
     {
-        Long count = redisTemplate.opsForList().rightPushAll(key, dataList);
+        Long count = redisTemplate.opsForList().rightPushAll(getIsolatedKey(key), dataList);
         return count == null ? 0 : count;
     }
 
@@ -150,7 +179,7 @@ public class RedisCache
      */
     public <T> List<T> getCacheList(final String key)
     {
-        return redisTemplate.opsForList().range(key, 0, -1);
+        return redisTemplate.opsForList().range(getIsolatedKey(key), 0, -1);
     }
 
     /**
@@ -162,7 +191,7 @@ public class RedisCache
      */
     public <T> BoundSetOperations<String, T> setCacheSet(final String key, final Set<T> dataSet)
     {
-        BoundSetOperations<String, T> setOperation = redisTemplate.boundSetOps(key);
+        BoundSetOperations<String, T> setOperation = redisTemplate.boundSetOps(getIsolatedKey(key));
         Iterator<T> it = dataSet.iterator();
         while (it.hasNext())
         {
@@ -179,7 +208,7 @@ public class RedisCache
      */
     public <T> Set<T> getCacheSet(final String key)
     {
-        return redisTemplate.opsForSet().members(key);
+        return redisTemplate.opsForSet().members(getIsolatedKey(key));
     }
 
     /**
@@ -190,8 +219,9 @@ public class RedisCache
      */
     public <T> void setCacheMap(final String key, final Map<String, T> dataMap)
     {
-        if (dataMap != null) {
-            redisTemplate.opsForHash().putAll(key, dataMap);
+        if (dataMap != null)
+        {
+            redisTemplate.opsForHash().putAll(getIsolatedKey(key), dataMap);
         }
     }
 
@@ -203,7 +233,7 @@ public class RedisCache
      */
     public <T> Map<String, T> getCacheMap(final String key)
     {
-        return redisTemplate.opsForHash().entries(key);
+        return redisTemplate.opsForHash().entries(getIsolatedKey(key));
     }
 
     /**
@@ -215,7 +245,7 @@ public class RedisCache
      */
     public <T> void setCacheMapValue(final String key, final String hKey, final T value)
     {
-        redisTemplate.opsForHash().put(key, hKey, value);
+        redisTemplate.opsForHash().put(getIsolatedKey(key), hKey, value);
     }
 
     /**
@@ -228,7 +258,7 @@ public class RedisCache
     public <T> T getCacheMapValue(final String key, final String hKey)
     {
         HashOperations<String, String, T> opsForHash = redisTemplate.opsForHash();
-        return opsForHash.get(key, hKey);
+        return opsForHash.get(getIsolatedKey(key), hKey);
     }
 
     /**
@@ -240,7 +270,7 @@ public class RedisCache
      */
     public <T> List<T> getMultiCacheMapValue(final String key, final Collection<Object> hKeys)
     {
-        return redisTemplate.opsForHash().multiGet(key, hKeys);
+        return redisTemplate.opsForHash().multiGet(getIsolatedKey(key), hKeys);
     }
 
     /**
@@ -252,7 +282,7 @@ public class RedisCache
      */
     public boolean deleteCacheMapValue(final String key, final String hKey)
     {
-        return redisTemplate.opsForHash().delete(key, hKey) > 0;
+        return redisTemplate.opsForHash().delete(getIsolatedKey(key), hKey) > 0;
     }
 
     /**
@@ -263,6 +293,6 @@ public class RedisCache
      */
     public Collection<String> keys(final String pattern)
     {
-        return redisTemplate.keys(pattern);
+        return redisTemplate.keys(getIsolatedKey(pattern));
     }
 }

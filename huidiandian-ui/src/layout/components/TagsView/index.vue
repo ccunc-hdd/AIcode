@@ -95,7 +95,8 @@ function isAffix(tag) {
 
 function isFirstView() {
   try {
-    return selectedTag.value.fullPath === '/index' || selectedTag.value.fullPath === visitedViews.value[1].fullPath
+    const firstTag = visitedViews.value[0]
+    return selectedTag.value.fullPath === firstTag.fullPath
   } catch (err) {
     return false
   }
@@ -111,9 +112,19 @@ function isLastView() {
 
 function filterAffixTags(routes, basePath = '') {
   let tags = []
+  // 识别当前是否处于子应用模式
+  const storageAppId = sessionStorage.getItem('App-Id')
+
   routes.forEach(route => {
     if (route.meta && route.meta.affix) {
-      const tagPath = getNormalPath(basePath + '/' + route.path)
+      let tagPath = getNormalPath(basePath + '/' + route.path)
+      
+      // 如果处于子应用模式，且该路径属于需要同步前缀的范围（非首页或已含前缀的不处理）
+      // 实际上这里最关键的是把 /index 纠偏为 /app/xxx/index
+      if (storageAppId && !tagPath.startsWith('/app/')) {
+        tagPath = getNormalPath(`/app/${storageAppId}/${tagPath}`)
+      }
+
       tags.push({
         fullPath: tagPath,
         path: tagPath,

@@ -46,6 +46,12 @@ service.interceptors.request.use(config => {
   if (getToken() && !isToken) {
     config.headers['Authorization'] = 'Bearer ' + getToken() // 让每个请求携带自定义token 请根据实际情况自行修改
   }
+  
+  // 注入微应用ID
+  const appId = sessionStorage.getItem('App-Id')
+  if (appId) {
+    config.headers['X-App-Id'] = appId
+  }
   // get请求映射params参数
   if (config.method === 'get' && config.params) {
     let url = config.url + '?' + tansParams(config.params)
@@ -169,7 +175,9 @@ service.interceptors.response.use(res => {
       })
     }
   } else if (code === 500) {
-    ElMessage({ message: msg, type: 'error' })
+    if (!res.config.headers?.ignoreGlobalError) {
+      ElMessage({ message: msg, type: 'error' })
+    }
     return Promise.reject(new Error(msg))
   } else if (code === 601) {
     ElMessage({ message: msg, type: 'warning' })
@@ -205,11 +213,15 @@ function handleLogOut(userStore) {
       type: 'warning'
     }).then(() => {
       isRelogin.show = false
-      userStore.logOut().then(() => {
+      userStore.logOut().then((appId) => {
         if (permissionStore.terminalType === 'portal') {
           location.reload()
         } else {
-          location.href = '/login'
+          if (appId) {
+            location.href = `/app/${appId}/login`
+          } else {
+            location.href = '/login'
+          }
         }
       })
     }).catch(() => {

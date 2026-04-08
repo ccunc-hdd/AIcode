@@ -58,3 +58,12 @@ export function refreshCache() {
     method: 'delete'
   })
 }
+
+// 根据键名修改参数值
+export function updateConfigByKey(data) {
+  return request({
+    url: '/system/config/updateByKey',
+    method: 'put',
+    data: data
+  })
+}

@@ -1,5 +1,5 @@
 import auth from '@/plugins/auth'
-import router, { constantRoutes, dynamicRoutes } from '@/router'
+import router, { constantRoutes, dynamicRoutes, addAppKeyAlias, NotFoundRoute } from '@/router'
 import { getRouters, getAdminRouters, getDevRouters, getUserRouters, getGuestRouters } from '@/api/menu'
 import Layout from '@/layout/index'
 import ParentView from '@/components/ParentView'
@@ -20,7 +20,11 @@ const usePermissionStore = defineStore(
       topbarRouters: [],
       sidebarRouters: [],
       terminalType: localStorage.getItem('terminal-type') || 'admin', // 从缓存读取，默认管理端
-      dynamicRouteNames: [] // 记录动态添加的路由名称，用于清理
+      dynamicRouteNames: [], // 记录动态添加的路由名称，用于清理（有名路由）
+      dynamicRouteRemovers: [], // 记录 router.addRoute() 返回的移除函数（覆盖无名路由）
+      generatingPromise: null, // 正在进行的路由生成请求 Promise
+      isInitialized: false, // 路由是否已初始化
+      lastTerminalId: '' // 记录上次初始化的终端上下文 ID
     }),
     actions: {
       setRoutes(routes) {
@@ -44,6 +48,14 @@ const usePermissionStore = defineStore(
         localStorage.setItem('terminal-type', type) // 持久化
       },
       clearDynamicRoutes() {
+        // 优先使用移除函数精确清理（覆盖有名/无名路由）
+        this.dynamicRouteRemovers.forEach(removeFn => {
+          if (typeof removeFn === 'function') {
+            removeFn()
+          }
+        })
+        this.dynamicRouteRemovers = []
+        // 兼容旧版：也清理 dynamicRouteNames（防止历史遗留）
         this.dynamicRouteNames.forEach(name => {
           if (name) {
             router.removeRoute(name)
@@ -57,18 +69,31 @@ const usePermissionStore = defineStore(
         this.defaultRoutes = []
         this.topbarRouters = []
         this.sidebarRouters = []
+        this.isInitialized = false
+        this.lastTerminalId = ''
         this.terminalType = localStorage.getItem('last-work-type') || 'admin'
         localStorage.setItem('terminal-type', this.terminalType)
         this.clearDynamicRoutes()
       },
       generateRoutes(type) {
-        return new Promise(resolve => {
-          // 如果传入了 type 则更新，否则使用先前的 terminalType
-          const terminal = type || this.terminalType;
-          if (type) {
-            this.setTerminalType(terminal);
-          }
+        const terminal = type || this.terminalType;
+        const terminalId = terminal + (sessionStorage.getItem('App-Id') || 'main');
+        
+        // --- 单例初始化：如果已经初始化过同端的同上下文路由，直接同步返回 ---
+        if (this.isInitialized && this.lastTerminalId === terminalId && this.addRoutes.length > 0) {
+          return Promise.resolve(this.addRoutes);
+        }
 
+        if (type) {
+          this.setTerminalType(terminal);
+        }
+
+        // --- 请求合并：如果已有正在执行的请求，直接监听已有的 ---
+        if (this.generatingPromise) {
+          return this.generatingPromise;
+        }
+
+        this.generatingPromise = new Promise(resolve => {
           let requestApi = getRouters;
           if (terminal === 'admin') {
             requestApi = getAdminRouters;
@@ -88,29 +113,21 @@ const usePermissionStore = defineStore(
             const sidebarRoutes = filterAsyncRouter(sdata)
             let rewriteRoutes = filterAsyncRouter(rdata, false, true)
 
-            // 清理旧的动态路由
+            // 清理并重新注册路由
             this.clearDynamicRoutes()
 
             if (terminal === 'user' || terminal === 'portal') {
               // 提取叶子路由：递归跳过 Layout/ParentView 包装层，只提取真正的功能页面
-              // 这样用户端/门户端 Layout 内的 router-view 只渲染纯功能内容，不会出现双重框架
               const extractLeafRoutes = (routes, parentPath = '') => {
                 const leaves = []
                 routes.forEach(route => {
-                  // 计算当前绝对路径
                   const absPath = route.path.startsWith('/')
                     ? route.path
                     : (parentPath + '/' + route.path).replace(/\/+/g, '/')
-
                   if (route.children && route.children.length) {
-                    // 中间节点（Layout/ParentView）：递归提取子节点
                     leaves.push(...extractLeafRoutes(route.children, absPath))
                   } else {
-                    // 叶子节点（真正的功能组件）：转为相对路径后注册
-                    leaves.push({
-                      ...route,
-                      path: absPath.replace(/^\//, '') // 去掉前导 /，成为相对子路径
-                    })
+                    leaves.push({ ...route, path: absPath.replace(/^\//, '') })
                   }
                 })
                 return leaves
@@ -127,16 +144,18 @@ const usePermissionStore = defineStore(
                 children: flatChildren
               }
 
-              // 注册并追踪路由，以便切换端时清理
-              router.addRoute(modeLayout)
+              const modeRemoveFn = router.addRoute(modeLayout)
+              this.dynamicRouteRemovers.push(modeRemoveFn)
               this.dynamicRouteNames.push(layoutName)
 
               rewriteRoutes = [modeLayout]
             } else {
-              // 管理端和开发端：直接将路由注册到根或 Layout 下
-              rewriteRoutes.forEach(route => {
+              const appId = sessionStorage.getItem('App-Id')
+              const aliasedRoutes = addAppKeyAlias(rewriteRoutes, '', appId)
+              aliasedRoutes.forEach(route => {
                 if (!isHttp(route.path)) {
-                  router.addRoute(route)
+                  const removeFn = router.addRoute(route)
+                  this.dynamicRouteRemovers.push(removeFn)
                   if (route.name) {
                     this.dynamicRouteNames.push(route.name)
                   }
@@ -144,10 +163,12 @@ const usePermissionStore = defineStore(
               })
             }
 
-            const defaultRoutes = filterAsyncRouter(defaultData)
             const asyncRoutes = filterDynamicRoutes(dynamicRoutes)
-            asyncRoutes.forEach(route => {
-              router.addRoute(route)
+            const appId = sessionStorage.getItem('App-Id')
+            const aliasedAsyncRoutes = addAppKeyAlias(asyncRoutes, '', appId)
+            aliasedAsyncRoutes.forEach(route => {
+              const removeFn = router.addRoute(route)
+              this.dynamicRouteRemovers.push(removeFn)
               if (route.name) {
                 this.dynamicRouteNames.push(route.name)
               }
@@ -156,10 +177,20 @@ const usePermissionStore = defineStore(
             this.setRoutes(rewriteRoutes)
             this.setSidebarRouters(constantRoutes.concat(sidebarRoutes))
             this.setDefaultRoutes(sidebarRoutes)
-            this.setTopbarRoutes(defaultRoutes)
+            this.setTopbarRoutes(filterAsyncRouter(defaultData))
+
+            // 请求结束，标记为已初始化并清理合并引用
+            this.isInitialized = true;
+            this.lastTerminalId = terminalId;
+            this.generatingPromise = null;
             resolve(rewriteRoutes)
+          }).catch(err => {
+            console.error("生成路由请求失败", err);
+            this.generatingPromise = null;
+            resolve([])
           })
         })
+        return this.generatingPromise;
       }
     }
   })
@@ -211,7 +242,7 @@ function filterChildren(childrenMap, lastRouter = false) {
   const terminalType = usePermissionStore().terminalType
   var children = []
   childrenMap.forEach(el => {
-    // 关键修复：在用户模式（嵌套路由）下，不要手动拼接父路径，否则会导致路径翻倍（如 /flow/flow/xxx）
+    // 关键修正：在用户模式（嵌套路由）下，不要手动拼接父路径，否则会导致路径翻倍（如 /flow/flow/xxx）
     // portal 模式下的绝对路径由 extractLeafRoutes 直接处理，不需要在这里拼接
     if (terminalType !== 'user') {
       // 若子路由已声明为绝对路径(以 / 开头)如动态页面生成路由，则放弃强制向上拼接

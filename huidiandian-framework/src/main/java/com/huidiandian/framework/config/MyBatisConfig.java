@@ -11,6 +11,7 @@ import org.apache.ibatis.session.SqlSessionFactory;
 import org.mybatis.spring.SqlSessionFactoryBean;
 import org.mybatis.spring.boot.autoconfigure.SpringBootVFS;
 import org.springframework.beans.factory.annotation.Autowired;
+import com.huidiandian.framework.interceptor.QuotaInterceptor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
@@ -33,6 +34,9 @@ import com.huidiandian.common.utils.StringUtils;
 public class MyBatisConfig {
     @Autowired
     private Environment env;
+
+    @Autowired
+    private QuotaInterceptor quotaInterceptor;
 
     static final String DEFAULT_RESOURCE_PATTERN = "**/*.class";
 
@@ -111,6 +115,8 @@ public class MyBatisConfig {
         sessionFactory.setTypeAliasesPackage(typeAliasesPackage);
         sessionFactory.setMapperLocations(resolveMapperLocations(StringUtils.split(mapperLocations, ",")));
         sessionFactory.setConfigLocation(new DefaultResourceLoader().getResource(configLocation));
+        // 注册 MyBatis 插件（配额拦截器）
+        sessionFactory.setPlugins(quotaInterceptor);
         return sessionFactory.getObject();
     }
 }

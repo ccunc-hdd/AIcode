@@ -33,10 +33,8 @@ onMounted(() => {
 })
 
 function getSystemName() {
-  getConfigKey("sys.index.title").then(res => {
-    if (res.msg) {
-      title.value = res.msg
-    }
+  settingsStore.getSystemName().then(name => {
+    title.value = name
   })
 }
 const settingsStore = useSettingsStore()

@@ -9,6 +9,7 @@ import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.PageRollbackDTO;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.common.annotation.Anonymous;
+
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -31,88 +32,77 @@ public class SysLcDynamicPageController extends BaseController {
     private SysLcDynamicPageService dynamicPageService;
 
     /**
-     * 获取路由注册信息，用于前端动态路由拦截
+     * 获取路由注册信息，用于前端动态路由拦截 (支持可选 appKey)
      * 
+     * @param appKey 应用标识 (可选)
      * @param route 路由路径
      * @return 注册信息
      */
     @Anonymous
-    @GetMapping("/registry")
-    public AjaxResult getRegistry(@RequestParam("route") String route) {
-        SysLcPageRegistry registry = dynamicPageService.getPageRegistry(route);
-        if (registry == null) {
-            return AjaxResult.error("未找到路由注册信息");
-        }
-
-        // 返回前端 remoteLoader 需要的结构
-        Map<String, String> pageInfo = new HashMap<>(16);
-        pageInfo.put("route", registry.getRoutePath());
-        
-        // 解析分类目录 (tableName)
-        String routePath = registry.getRoutePath();
-        String category = "default";
-        if (routePath != null) {
-            String[] parts = routePath.startsWith("/") ? routePath.substring(1).split("/") : routePath.split("/");
-            if (parts.length >= 2) {
-                category = parts[1];
+    @GetMapping({"/registry", "/{appKey}/registry"})
+    public AjaxResult getRegistry(@PathVariable(value = "appKey", required = false) String appKey, @RequestParam("route") String route) {
+            SysLcPageRegistry registry = dynamicPageService.getPageRegistry(route);
+            if (registry == null) {
+                return AjaxResult.error("未找到路由注册信息");
             }
-        }
 
-        // 计算远程加载地址 (包含分类层级)
-        pageInfo.put("remoteUrl",
-                "/modules/" + category + "/" + registry.getPageCode() + "/" + registry.getCurrentVersion() + "/remoteEntry.js");
+            // 返回前端 remoteLoader 需要的结构
+            Map<String, String> pageInfo = new HashMap<>(16);
+            pageInfo.put("route", registry.getRoutePath());
+            
+            // 解析分类目录 (tableName)
+            String routePath = registry.getRoutePath();
+            String category = "default";
+            if (routePath != null) {
+                String[] parts = routePath.startsWith("/") ? routePath.substring(1).split("/") : routePath.split("/");
+                if (parts.length >= 2) {
+                    category = parts[1];
+                }
+            }
 
-        return AjaxResult.success(pageInfo);
+            // 计算远程加载地址 (包含分类层级)
+            pageInfo.put("remoteUrl",
+                    "/modules/" + category + "/" + registry.getPageCode() + "/" + registry.getCurrentVersion() + "/remoteEntry.js");
+
+            return AjaxResult.success(pageInfo);
     }
 
     /**
-     * 保存页面源码
-     * 
-     * @param source 页面源码信息
-     * @return 结果
+     * 保存页面源码 (支持可选 appKey)
      */
-    @PostMapping("/source/save")
+    @PostMapping({"/source/save", "/{appKey}/source/save"})
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:add')")
-    public AjaxResult saveSource(@RequestBody SysLcPageSource source) {
-        dynamicPageService.saveSource(source);
-        return AjaxResult.success(source);
+    public AjaxResult saveSource(@PathVariable(value = "appKey", required = false) String appKey, @RequestBody SysLcPageSource source) {
+            dynamicPageService.saveSource(source);
+            return AjaxResult.success(source);
     }
 
     /**
-     * 查询页面源码列表
-     * 
-     * @param source 查询条件
-     * @return 列表数据
+     * 查询页面源码列表 (支持可选 appKey)
      */
-    @GetMapping("/source/list")
+    @GetMapping({"/source/list", "/{appKey}/source/list"})
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:list')")
-    public TableDataInfo listSource(SysLcPageSource source) {
-        startPage();
-        List<SysLcPageSource> list = dynamicPageService.selectSourceList(source);
-        return getDataTable(list);
+    public TableDataInfo listSource(@PathVariable(value = "appKey", required = false) String appKey, SysLcPageSource source) {
+            startPage();
+            List<SysLcPageSource> list = dynamicPageService.selectSourceList(source);
+            return getDataTable(list);
     }
 
     /**
-     * 获取详细信息
-     * 
-     * @param id 主键ID
-     * @return 详情数据
+     * 获取详细信息 (支持可选 appKey)
      */
-    @GetMapping("/source/{id}")
+    @GetMapping({"/source/{id}", "/{appKey}/source/{id}"})
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:query')")
-    public AjaxResult getInfo(@PathVariable Long id) {
-        return AjaxResult.success(dynamicPageService.selectSourceById(id));
+    public AjaxResult getInfo(@PathVariable(value = "appKey", required = false) String appKey, @PathVariable Long id) {
+            return AjaxResult.success(dynamicPageService.selectSourceById(id));
     }
 
     /**
-     * 编译并发布新版本
-     * 
-     * @param publishDTO 发布信息
-     * @return 结果
+     * 编译并发布新版本 (支持可选 appKey)
      */
-    @PostMapping("/publish")
+    @PostMapping({"/publish", "/{appKey}/publish"})
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:publish')")
-    public AjaxResult publish(@RequestBody PagePublishDTO publishDTO) {
+    public AjaxResult publish(@PathVariable(value = "appKey", required = false) String appKey, @RequestBody PagePublishDTO publishDTO) {
         try {
             dynamicPageService.publishVersion(
                 publishDTO.getPageCode(), 
@@ -128,14 +118,11 @@ public class SysLcDynamicPageController extends BaseController {
     }
 
     /**
-     * 版本回滚/切换
-     * 
-     * @param rollbackDTO 回滚信息
-     * @return 结果
+     * 版本回滚/切换 (支持可选 appKey)
      */
-    @PostMapping("/rollback")
+    @PostMapping({"/rollback", "/{appKey}/rollback"})
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:rollback')")
-    public AjaxResult rollback(@RequestBody PageRollbackDTO rollbackDTO) {
+    public AjaxResult rollback(@PathVariable(value = "appKey", required = false) String appKey, @RequestBody PageRollbackDTO rollbackDTO) {
         try {
             dynamicPageService.rollbackVersion(
                 rollbackDTO.getPageCode(), 
@@ -150,56 +137,42 @@ public class SysLcDynamicPageController extends BaseController {
     }
 
     /**
-     * 获取版本列表
-     * 
-     * @param pageCode 页面编码
-     * @param terminalType 终端类型
-     * @return 版本记录列表
+     * 获取版本列表 (支持可选 appKey)
      */
-    @GetMapping("/listVersions")
+    @GetMapping({"/listVersions", "/{appKey}/listVersions"})
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:query')")
-    public AjaxResult listVersions(@RequestParam String pageCode, @RequestParam String terminalType, @RequestParam(required = false) Long modelId) {
-        return AjaxResult.success(dynamicPageService.selectVersionList(pageCode, terminalType, modelId));
+    public AjaxResult listVersions(@PathVariable(value = "appKey", required = false) String appKey, @RequestParam String pageCode, @RequestParam String terminalType, @RequestParam(required = false) Long modelId) {
+            return AjaxResult.success(dynamicPageService.selectVersionList(pageCode, terminalType, modelId));
     }
 
     /**
-     * 获取建议的下一个版本号
-     * 
-     * @param pageCode 页面编码
-     * @param terminalType 终端类型
-     * @return 建议的版本号
+     * 获取建议的下一个版本号 (支持可选 appKey)
      */
-    @GetMapping("/getNextVersion")
+    @GetMapping({"/getNextVersion", "/{appKey}/getNextVersion"})
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:query')")
-    public AjaxResult getNextVersion(@RequestParam String pageCode, @RequestParam String terminalType, @RequestParam(required = false) Long modelId) {
-        return AjaxResult.success("操作成功", dynamicPageService.getNextVersion(pageCode, terminalType, modelId));
+    public AjaxResult getNextVersion(@PathVariable(value = "appKey", required = false) String appKey, @RequestParam String pageCode, @RequestParam String terminalType, @RequestParam(required = false) Long modelId) {
+            return AjaxResult.success("操作成功", dynamicPageService.getNextVersion(pageCode, terminalType, modelId));
     }
 
     /**
-     * 删除页面源码（物理删除）
-     * 
-     * @param ids ID集合
-     * @return 结果
+     * 删除页面源码 (支持可选 appKey)
      */
-    @DeleteMapping("/source/remove/{ids}")
+    @DeleteMapping({"/source/remove/{ids}", "/{appKey}/source/remove/{ids}"})
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:remove')")
-    public AjaxResult removeSource(@PathVariable Long[] ids) {
-        for (Long id : ids) {
-            dynamicPageService.removeSourceById(id);
-        }
-        return AjaxResult.success();
+    public AjaxResult removeSource(@PathVariable(value = "appKey", required = false) String appKey, @PathVariable Long[] ids) {
+            for (Long id : ids) {
+                dynamicPageService.removeSourceById(id);
+            }
+            return AjaxResult.success();
     }
 
     /**
-     * 根据编码彻底删除页面（级联删除多端版本）
-     * 
-     * @param pageCode 页面编码
-     * @return 结果
+     * 根据编码彻底删除页面 (支持可选 appKey)
      */
-    @DeleteMapping("/source/removeByCode/{pageCode}")
+    @DeleteMapping({"/source/removeByCode/{pageCode}", "/{appKey}/source/removeByCode/{pageCode}"})
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:remove')")
-    public AjaxResult removeSourceByCode(@PathVariable String pageCode) {
-        dynamicPageService.removeSourceByPageCode(pageCode);
-        return AjaxResult.success();
+    public AjaxResult removeSourceByCode(@PathVariable(value = "appKey", required = false) String appKey, @PathVariable String pageCode) {
+            dynamicPageService.removeSourceByPageCode(pageCode);
+            return AjaxResult.success();
     }
 }

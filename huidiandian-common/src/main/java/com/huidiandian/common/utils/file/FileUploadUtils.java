@@ -35,14 +35,17 @@ public class FileUploadUtils {
     /**
      * 默认上传的地址
      */
-    private static String defaultBaseDir = Config.getProfilePath();
+    private static String defaultBaseDir = null;
 
     public static void setDefaultBaseDir(String defaultBaseDir) {
         FileUploadUtils.defaultBaseDir = defaultBaseDir;
     }
 
     public static String getDefaultBaseDir() {
-        return defaultBaseDir;
+        if (defaultBaseDir != null) {
+            return defaultBaseDir;
+        }
+        return Config.getAppProfilePath();
     }
 
     /**

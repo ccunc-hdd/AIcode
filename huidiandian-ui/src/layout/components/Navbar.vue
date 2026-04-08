@@ -17,6 +17,12 @@
 
         <screenfull id="screenfull" class="right-menu-item hover-effect" />
 
+        <el-tooltip content="返回主控制台" effect="dark" placement="bottom" v-if="currentAppId">
+          <div class="right-menu-item hover-effect theme-switch-wrapper" @click="handleExitApp">
+            <el-icon><Back /></el-icon>
+          </div>
+        </el-tooltip>
+
         <el-tooltip content="主题模式" effect="dark" placement="bottom">
           <div class="right-menu-item hover-effect theme-switch-wrapper" @click="toggleTheme">
             <svg-icon v-if="settingsStore.isDark" icon-class="sunny" />
@@ -59,7 +65,7 @@
             <router-link to="/user/profile">
               <el-dropdown-item>个人中心</el-dropdown-item>
             </router-link>
-            <el-dropdown-item command="setLayout" v-if="settingsStore.showSettings">
+            <el-dropdown-item command="setLayout" v-if="settingsStore.showSettings" v-hasPermi="['system:config:edit']">
               <span>布局设置</span>
             </el-dropdown-item>
             <el-dropdown-item divided command="logout">
@@ -88,13 +94,41 @@ import useSettingsStore from '@/store/modules/settings'
 import usePermissionStore from '@/store/modules/permission'
 import useTagsViewStore from '@/store/modules/tagsView'
 import HeaderNotice from './HeaderNotice'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { ref, watch } from 'vue'
 
 const appStore = useAppStore()
 const userStore = useUserStore()
 const settingsStore = useSettingsStore()
 const permissionStore = usePermissionStore()
 const router = useRouter()
+const route = useRoute()
+
+const currentAppId = ref('')
+
+// 监听路由变化，动态同步 App-Id 状态，确保退出子应用后按鈕即时隐藏
+watch(
+  () => route.path,
+  (newPath) => {
+    if (newPath.startsWith('/app/')) {
+      currentAppId.value = sessionStorage.getItem('App-Id') || ''
+    } else {
+      currentAppId.value = ''
+    }
+  },
+  { immediate: true }
+)
+
+function handleExitApp() {
+  ElMessageBox.confirm('确定要退出当前应用，返回主控制台吗？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(() => {
+    sessionStorage.removeItem('App-Id')
+    location.reload()
+  }).catch(() => { })
+}
 
 function handleRoleSwitch(role) {
   permissionStore.generateRoutes(role).then(() => {
@@ -132,11 +166,15 @@ function logout() {
     cancelButtonText: '取消',
     type: 'warning'
   }).then(() => {
-    userStore.logOut().then(() => {
+    userStore.logOut().then((appId) => {
       if (permissionStore.terminalType === 'portal') {
         location.reload()
       } else {
-        location.href = '/login'
+        if (appId) {
+          location.href = `/app/${appId}/login`
+        } else {
+          location.href = '/login'
+        }
       }
     })
   }).catch(() => { })

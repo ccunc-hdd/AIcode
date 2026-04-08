@@ -20,6 +20,7 @@ import com.huidiandian.common.utils.sign.Base64;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.system.service.ISysConfigService;
 import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.annotation.Anonymous;
 import com.huidiandian.common.enums.LimitType;
 
 /**
@@ -45,6 +46,7 @@ public class CaptchaController {
     /**
      * 生成验证码
      */
+    @Anonymous
     @GetMapping("/captchaImage")
     public AjaxResult getCode(HttpServletResponse response) throws IOException {
         AjaxResult ajax = AjaxResult.success();

@@ -91,6 +91,7 @@
 <script setup>
 import useUserStore from '@/store/modules/user'
 import usePermissionStore from '@/store/modules/permission'
+import useSettingsStore from '@/store/modules/settings'
 import { getConfigKey } from "@/api/system/config"
 
 const userStore = useUserStore()
@@ -98,19 +99,16 @@ const permissionStore = usePermissionStore()
 const router = useRouter()
 const version = ref('3.9.1')
 const timeRange = ref('7d')
+const settingsStore = useSettingsStore()
 const systemName = ref(import.meta.env.VITE_APP_TITLE)
 
 onMounted(() => {
-  // 根据当前存储的端类型生成路由，不再硬编码 'admin'
-  permissionStore.generateRoutes(permissionStore.terminalType)
   getSystemName()
 })
 
 function getSystemName() {
-  getConfigKey("sys.index.title").then(res => {
-    if (res.msg) {
-      systemName.value = res.msg
-    }
+  settingsStore.getSystemName().then(name => {
+    systemName.value = name
   })
 }
 

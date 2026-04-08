@@ -186,8 +186,12 @@ function logout() {
         cancelButtonText: '取消',
         type: 'warning'
     }).then(() => {
-        userStore.logOut().then(() => {
-            location.href = '/login';
+        userStore.logOut().then((appId) => {
+            if (appId) {
+                location.href = `/app/${appId}/login`
+            } else {
+                location.href = '/login'
+            }
         })
     }).catch(() => { });
 }

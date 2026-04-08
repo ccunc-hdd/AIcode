@@ -99,30 +99,41 @@ public class Config {
     }
 
     /**
-     * 获取导入上传路径
-     */
-    public static String getImportPath() {
-        return getProfilePath() + "/import";
-    }
-
-    /**
-     * 获取头像上传路径
-     */
-    public static String getAvatarPath() {
-        return getProfilePath() + "/avatar";
-    }
-
-    /**
-     * 获取下载路径
-     */
-    public static String getDownloadPath() {
-        return getProfilePath() + "/download/";
-    }
-
-    /**
-     * 获取上传路径
+     * 获取应用隔离的上传路径
      */
     public static String getUploadPath() {
-        return getProfilePath() + "/upload";
+        return getAppProfilePath() + "/upload";
+    }
+
+    /**
+     * 获取应用隔离的基础路径 (带 appKey)
+     */
+    public static String getAppProfilePath() {
+        String appKey = com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder.getDataSourceType();
+        if (com.huidiandian.common.utils.StringUtils.isEmpty(appKey) || "master".equals(appKey)) {
+            return getProfilePath();
+        }
+        return getProfilePath() + "/" + appKey;
+    }
+
+    /**
+     * 获取应用隔离的下载路径
+     */
+    public static String getDownloadPath() {
+        return getAppProfilePath() + "/download/";
+    }
+
+    /**
+     * 获取应用隔离的导入路径
+     */
+    public static String getImportPath() {
+        return getAppProfilePath() + "/import";
+    }
+
+    /**
+     * 获取应用隔离的头像路径
+     */
+    public static String getAvatarPath() {
+        return getAppProfilePath() + "/avatar";
     }
 }

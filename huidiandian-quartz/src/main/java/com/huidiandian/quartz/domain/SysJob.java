@@ -54,6 +54,20 @@ public class SysJob extends BaseEntity
     @Excel(name = "任务状态", readConverterExp = "0=正常,1=暂停")
     private String status;
 
+    /** 应用标识 (用于多子应用数据隔离) */
+    @Excel(name = "应用标识")
+    private String appKey;
+
+    public String getAppKey()
+    {
+        return appKey;
+    }
+
+    public void setAppKey(String appKey)
+    {
+        this.appKey = appKey;
+    }
+
     public Long getJobId()
     {
         return jobId;
@@ -161,6 +175,7 @@ public class SysJob extends BaseEntity
             .append("misfirePolicy", getMisfirePolicy())
             .append("concurrent", getConcurrent())
             .append("status", getStatus())
+            .append("appKey", getAppKey())
             .append("createBy", getCreateBy())
             .append("createTime", getCreateTime())
             .append("updateBy", getUpdateBy())

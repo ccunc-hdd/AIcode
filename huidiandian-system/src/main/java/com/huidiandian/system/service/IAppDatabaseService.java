@@ -1,0 +1,26 @@
+package com.huidiandian.system.service;
+
+/**
+ * 子应用数据库核心管理服务接口
+ * 包含物理建库、脚本初始化、运行时动态挂载等核心逻辑
+ *
+ * @author huidiandian
+ */
+public interface IAppDatabaseService
+{
+    /**
+     * 核心方法：构建子应用数据库并挂载
+     *
+     * @param appKey    子应用标识（例如 app_a），将作为数据库名
+     * @param appName   子应用名称
+     * @param initSqlPath 初始化脚本路径(例如 sql/init.sql)
+     */
+    public void createAndMountAppDatabase(String appKey, String appName, String initSqlPath) throws Exception;
+    
+    /**
+     * 清理应用物理数据库、卸载数据源上下文
+     *
+     * @param appKey 子应用标识
+     */
+    public void dropAppDatabase(String appKey) throws Exception;
+}

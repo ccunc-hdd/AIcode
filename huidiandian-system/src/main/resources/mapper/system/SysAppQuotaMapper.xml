@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.system.mapper.SysAppQuotaMapper">
+    
+    <resultMap type="SysAppQuota" id="SysAppQuotaResult">
+        <result property="quotaId"    column="quota_id"    />
+        <result property="appId"      column="app_id"      />
+        <result property="maxTables"   column="max_tables"  />
+        <result property="maxRowsPerTable" column="max_rows_per_table" />
+        <result property="maxUsers"    column="max_users"    />
+        <result property="createBy"   column="create_by"   />
+        <result property="createTime" column="create_time" />
+        <result property="updateBy"   column="update_by"   />
+        <result property="updateTime" column="update_time" />
+    </resultMap>
+
+    <sql id="selectSysAppQuotaVo">
+        select quota_id, app_id, max_tables, max_rows_per_table, max_users, create_by, create_time, update_by, update_time from sys_app_quota
+    </sql>
+
+    <select id="selectSysAppQuotaByAppId" parameterType="Long" resultMap="SysAppQuotaResult">
+        <include refid="selectSysAppQuotaVo"/>
+        where app_id = #{appId}
+    </select>
+        
+    <insert id="insertSysAppQuota" parameterType="SysAppQuota">
+        insert into sys_app_quota
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="quotaId != null">quota_id,</if>
+            app_id,
+            <if test="maxTables != null">max_tables,</if>
+            <if test="maxRowsPerTable != null">max_rows_per_table,</if>
+            <if test="maxUsers != null">max_users,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="quotaId != null">#{quotaId},</if>
+            #{appId},
+            <if test="maxTables != null">#{maxTables},</if>
+            <if test="maxRowsPerTable != null">#{maxRowsPerTable},</if>
+            <if test="maxUsers != null">#{maxUsers},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">sysdate(),</if>
+         </trim>
+    </insert>
+
+    <update id="updateSysAppQuota" parameterType="SysAppQuota">
+        update sys_app_quota
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="maxTables != null">max_tables = #{maxTables},</if>
+            <if test="maxRowsPerTable != null">max_rows_per_table = #{maxRowsPerTable},</if>
+            <if test="maxUsers != null">max_users = #{maxUsers},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = sysdate(),</if>
+        </trim>
+        where quota_id = #{quotaId}
+    </update>
+
+    <delete id="deleteSysAppQuotaByAppId" parameterType="Long">
+        delete from sys_app_quota where app_id = #{appId}
+    </delete>
+</mapper>
