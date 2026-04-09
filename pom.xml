@@ -36,6 +36,7 @@
         <springdoc.version>2.8.14</springdoc.version>
         <jimureport.version>2.3.0</jimureport.version>
         <warm-flow.version>1.8.4</warm-flow.version>
+        <rocketmq.version>2.3.5</rocketmq.version>
     </properties>
 
     <!-- 依赖声明 -->
@@ -235,10 +236,17 @@
                 <artifactId>warm-flow-mybatis-sb3-starter</artifactId>
                 <version>${warm-flow.version}</version>
             </dependency>
-             <dependency>
+            <dependency>
                 <groupId>org.dromara.warm</groupId>
                 <artifactId>warm-flow-plugin-ui-sb-web</artifactId>
                 <version>${warm-flow.version}</version>
+            </dependency>
+
+            <!-- RocketMQ -->
+            <dependency>
+                <groupId>org.apache.rocketmq</groupId>
+                <artifactId>rocketmq-spring-boot-starter</artifactId>
+                <version>${rocketmq.version}</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

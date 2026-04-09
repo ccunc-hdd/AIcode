@@ -53,6 +53,32 @@
     ```
 *   **功能描述**: 负责接收前端 DSL 实时构建 JS 模块，支持页面热重载与模块依赖隔离。
 
+### 4. 消息队列服务 (RocketMQ)
+项目中异步任务（如微应用创建时的数据库初始化）依赖 RocketMQ。
+
+*   **启动 NameServer**:
+    ```bash
+    # 进入 RocketMQ 安装目录
+    nohup sh bin/mqnamesrv &
+    ```
+*   **启动 Broker**:
+    ```bash
+    nohup sh bin/mqbroker -n localhost:9876 autoCreateTopicEnable=true &
+    ```
+*   **Docker 启动注意事项 (推荐方案)**:
+    针对 Mac/Windows 上的 Docker Desktop 环境，建议使用以下命令在单容器内启动全套服务，并解决地址映射导致的应用连接失败问题：
+    ```bash
+    # 强制 Broker 注册为 127.0.0.1 并启动
+    docker run -d --name rmq-standalone \
+      -p 9876:9876 -p 10911:10911 -p 10909:10909 \
+      apache/rocketmq:5.1.4 \
+      sh -c "sh mqnamesrv & sleep 5 && echo 'brokerIP1=127.0.0.1' > /tmp/broker.conf && sh mqbroker -n localhost:9876 -c /tmp/broker.conf autoCreateTopicEnable=true"
+    ```
+*   **核心注意事项**: 
+    - **端口占用**: 请确保宿主机端口 `9876`, `10911`, `10909` 未被占用。
+    - **地址映射**: 若使用 Docker 启动，必须设置 `brokerIP1=127.0.0.1`。
+    - **JVM 调优**: 本机 IDE 调试建议添加启动参数 `-Dcom.rocketmq.sendMessageWithVIPChannel=false` 以避免连接到错误的 VIP 端口。
+
 ---
 
 ## 🛠 开发环境要求
@@ -61,6 +87,7 @@
 - **Maven**: 3.6+
 - **MySQL**: 8.0+ (需先执行 `sql/` 下的初始化脚本)
 - **Redis**: (可选) 用于提高系统性能和缓存管理
+- **RocketMQ**: 4.x/5.x (用于异步任务处理，默认端口 9876)
 
 ---
 
@@ -108,4 +135,4 @@
 *   **evaluation / advanced-evaluation**: 实现 LLM 作为裁判 (LLM-as-judge)、自动评估指标等高级模型效果评估。
 
 ---
-最后更新时间：2026-03-30
+最后更新时间：2026-04-09

@@ -27,6 +27,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import com.alibaba.fastjson2.JSON;
 import java.util.ArrayList;
 
 @Service
@@ -59,6 +61,15 @@ public class SysAppServiceImpl implements ISysAppService {
     @Value("${huidiandian.initSqlPath:classpath:sql/init.sql}")
     private String initSqlPath;
 
+    @Autowired
+    private RocketMQTemplate rocketMQTemplate;
+
+    @Value("${huidiandian.mq.topic}")
+    private String appTopic;
+
+    @Value("${huidiandian.mq.tag}")
+    private String appTag;
+
     @PostConstruct
     public void init() {
         loadingAppCache();
@@ -86,9 +97,10 @@ public class SysAppServiceImpl implements ISysAppService {
             sysApp.setAppKey(generateUniqueAppKey());
         }
         sysApp.setAppId(Snowflake.getInstance().nextId());
+        sysApp.setOwnerId(SecurityUtils.getUserId());
         sysApp.setCreateBy(SecurityUtils.getUsername());
         sysApp.setCreateTime(DateUtils.getNowDate());
-        sysApp.setStatus("0"); // 待激活
+        sysApp.setStatus("0"); // 0=创建中
         
         // 设置数据库连接模板
         sysApp.setDbUsername(masterDbUsername);
@@ -124,36 +136,18 @@ public class SysAppServiceImpl implements ISysAppService {
         redisCache.setCacheObject("app_quota:" + appKey + ":maxRowsPerTable", quota.getMaxRowsPerTable());
         redisCache.setCacheObject("app_quota:" + appKey + ":maxUsers", quota.getMaxUsers());
         redisCache.setCacheObject("app_quota:" + appKey + ":currentTables", 0);
+        
+        // 4. 发送 RocketMQ 消息进行异步建库和初始化
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
                 try {
-                    // 调用物理建库程序
-                    appDatabaseService.createAndMountAppDatabase(appKey, appName, initSqlPath);
-                    
-                    // 使用 Java 对象修改子库参数 (sys.index.title)
-                    try {
-                        DynamicDataSourceContextHolder.push(appKey);
-                        SysConfig config = new SysConfig();
-                        config.setConfigKey("sys.index.title");
-                        config.setConfigValue(appName);
-                        configService.updateConfig(config);
-                        log.info("已通过 SysConfig 对象同步子库 [{}] 的系统标题为: {}", appKey, appName);
-                    } finally {
-                        DynamicDataSourceContextHolder.poll();
-                    }
+                    String destination = appTopic + ":" + appTag;
+                    rocketMQTemplate.convertAndSend(destination, JSON.toJSONString(sysApp));
+                    log.info("已发送应用创建消息: {}", appKey);
                     resetAppCache();
                 } catch (Exception e) {
-                    log.error("微应用 [{}] 物理库创建或初始化失败，即将标记为异常态，请手动检查", appKey, e);
-                    // 建库失败：将应用状态更新为 '2'(异常)，让管理员可以在应用列表屋胁看到而不是默默失败
-                    try {
-                        SysApp failApp = new SysApp();
-                        failApp.setAppId(appId);
-                        failApp.setStatus("2"); // 2=异常
-                        sysAppMapper.updateSysApp(failApp);
-                    } catch (Exception inner) {
-                        log.error("更新应用 [{}] 状态为异常态失败", appKey, inner);
-                    }
+                    log.error("发送应用创建消息失败: {}", appKey, e);
                 }
             }
         });

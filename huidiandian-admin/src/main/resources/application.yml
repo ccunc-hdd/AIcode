@@ -15,12 +15,21 @@ huidiandian:
   # 初始化数据库的 SQL 脚本路径
   initSqlPath: /Volumes/XU/projects/base-ry/sql/init.sql
 
+  mq:
+    topic: huidiandian_app_topic
+    tag: app_creation
   # MySQL 主机地址 (必填)
   mysqlHost: localhost
   # MySQL 端口 (必填)
   mysqlPort: 3306
   # 动态页面构建服务地址
   buildServiceUrl: http://localhost:3000/build
+
+# RocketMQ 配置
+rocketmq:
+  name-server: 127.0.0.1:9876
+  producer:
+    group: huidiandian_app_producer_group
 
 # 开发环境配置
 server:

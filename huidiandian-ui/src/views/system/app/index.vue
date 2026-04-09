@@ -28,18 +28,27 @@
 
     <el-table v-loading="loading" :data="appList" @selection-change="handleSelectionChange">
       <el-table-column type="selection" width="55" align="center" />
-      <el-table-column label="应用ID" align="center" prop="appId" />
       <el-table-column label="应用名称" align="center" prop="appName" />
       <el-table-column label="应用标识" align="center" prop="appKey" />
       <el-table-column label="状态" align="center" prop="status">
         <template #default="scope">
-          <el-tag :type="scope.row.status === '0' ? 'success' : 'danger'">{{ scope.row.status === '0' ? '正常' : '停用' }}</el-tag>
+          <el-tag v-if="scope.row.status === '0'" type="warning">创建中...</el-tag>
+          <el-tag v-else-if="scope.row.status === '1'" type="success">正常</el-tag>
+          <el-tag v-else-if="scope.row.status === '2'" type="danger">初始化失败</el-tag>
+          <el-tag v-else type="info">已停用</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="归属人ID" align="center" prop="ownerId" />
+      <el-table-column label="归属人" align="center" prop="ownerName" />
       <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
         <template #default="scope">
-          <el-button link type="primary" icon="Position" @click="handleEnter(scope.row)" v-hasPermi="['system:app:enter']">进入应用</el-button>
+          <el-button 
+            link 
+            type="primary" 
+            icon="Position" 
+            @click="handleEnter(scope.row)" 
+            v-hasPermi="['system:app:enter']"
+            :disabled="scope.row.status !== '1'"
+          >进入应用</el-button>
           <el-button link type="primary" icon="Setting" @click="handleQuota(scope.row)" v-hasPermi="['system:app:edit']">配额</el-button>
           <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['system:app:edit']">修改</el-button>
           <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['system:app:remove']">删除</el-button>
@@ -126,6 +135,7 @@ const data = reactive({
 });
 
 const { queryParams, form, rules, quotaForm } = toRefs(data);
+let intervalId = null;
 
 function getList() {
   loading.value = true;
@@ -133,8 +143,35 @@ function getList() {
     appList.value = response.rows;
     total.value = response.total;
     loading.value = false;
+    
+    // Check if there are apps in 'Creating' status
+    checkPolling();
   });
 }
+
+function checkPolling() {
+  const hasCreating = appList.value.some(app => app.status === '0');
+  if (hasCreating && !intervalId) {
+    intervalId = setInterval(() => {
+      listApp(queryParams.value).then(response => {
+        appList.value = response.rows;
+        if (!appList.value.some(app => app.status === '0')) {
+          clearInterval(intervalId);
+          intervalId = null;
+        }
+      });
+    }, 3000);
+  } else if (!hasCreating && intervalId) {
+    clearInterval(intervalId);
+    intervalId = null;
+  }
+}
+
+onUnmounted(() => {
+  if (intervalId) {
+    clearInterval(intervalId);
+  }
+});
 
 function cancel() {
   open.value = false;
@@ -209,22 +246,18 @@ function handleUpdate(row) {
 function submitForm() {
   proxy.$refs["appRef"].validate(valid => {
     if (valid) {
-      // Show loading because DB creation takes time
-      const loadingInstance = proxy.$loading({ text: '正在跨库初始化数据中，请稍后...', background: 'rgba(0,0,0,0.7)' });
       if (form.value.appId != null) {
         updateApp(form.value).then(response => {
           proxy.$modal.msgSuccess("修改成功");
           open.value = false;
           getList();
-          loadingInstance.close();
-        }).catch(()=> loadingInstance.close());
+        });
       } else {
         addApp(form.value).then(response => {
-          proxy.$modal.msgSuccess("微应用创建并初始化成功！");
+          proxy.$modal.msgSuccess("创建申请已提交，系统正在初始化，请稍候...");
           open.value = false;
           getList();
-          loadingInstance.close();
-        }).catch(()=> loadingInstance.close());
+        });
       }
     }
   });

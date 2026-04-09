@@ -93,7 +93,7 @@ const usePermissionStore = defineStore(
           return this.generatingPromise;
         }
 
-        this.generatingPromise = new Promise(resolve => {
+        this.generatingPromise = new Promise((resolve, reject) => {
           let requestApi = getRouters;
           if (terminal === 'admin') {
             requestApi = getAdminRouters;

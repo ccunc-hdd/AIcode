@@ -79,7 +79,7 @@ router.beforeEach((to, from, next) => {
   const lastCheckedAppId = sessionStorage.getItem('Last-Checked-App-Id')
 
   // 跨库权限安全补丁：一旦环境标识 (App-Id) 发生变化，立即清空角色信息，强制触发 getInfo() 加载新环境权限
-  if (storageAppId !== (lastCheckedAppId || '')) {
+  if ((storageAppId || '') !== (lastCheckedAppId || '')) {
     userStore.roles = []
     usePermissionStore().resetState()
     sessionStorage.setItem('Last-Checked-App-Id', storageAppId || '')
@@ -148,6 +148,7 @@ router.beforeEach((to, from, next) => {
             router.addRoute(NotFoundRoute)
             next({ ...to, replace: true })
           }).catch(() => {
+            ElMessage.error('无法加载应用环境，已为您返回主后台')
             sessionStorage.removeItem('App-Id')
             next({ path: '/index', replace: true })
             NProgress.done()
@@ -204,15 +205,29 @@ router.beforeEach((to, from, next) => {
             next({ ...to, replace: true })
           }).catch(() => {
             // 首次加载路由失败处理
+            if (to.path.startsWith('/app/')) {
+              ElMessage.error('您没有权限访问该子应用，已为您返回主后台')
+              sessionStorage.removeItem('App-Id')
+              next({ path: '/index', replace: true })
+              return
+            }
             sessionStorage.removeItem('App-Id')
             next({ path: '/index', replace: true })
             NProgress.done()
           })
         }).catch(err => {
-          useUserStore().logOut().then(() => {
-            ElMessage.error(err)
-            next({ path: '/' })
-          })
+          // 增强：如果是在子应用环境下鉴权失败，尝试回退主后台而非直接登出
+          const appId = sessionStorage.getItem('App-Id')
+          if (appId) {
+            sessionStorage.removeItem('App-Id')
+            ElMessage.error('应用环境校验失败，已为您返回主后台')
+            next({ path: '/index', replace: true })
+          } else {
+            useUserStore().logOut().then(() => {
+              ElMessage.error(err)
+              next({ path: '/' })
+            })
+          }
         })
       } else {
         // 刷新场景补丁
@@ -232,6 +247,9 @@ router.beforeEach((to, from, next) => {
             next({ ...to, replace: true })
           }).catch(() => {
             // 子应用无权访问或其他生成路由失败时，回退到主后台，不直接登出
+            if (to.path.startsWith('/app/')) {
+              ElMessage.error('权限不足，无法进入该应用')
+            }
             sessionStorage.removeItem('App-Id')
             next({ path: '/index', replace: true })
             NProgress.done()

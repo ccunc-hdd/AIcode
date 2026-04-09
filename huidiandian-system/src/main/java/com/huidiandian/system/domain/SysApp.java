@@ -4,20 +4,46 @@ import com.huidiandian.common.core.domain.BaseEntity;
 import com.huidiandian.common.annotation.Excel;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
+/**
+ * 应用管理对象 sys_app
+ * 
+ * @author huidiandian
+ */
 public class SysApp extends BaseEntity {
     private static final long serialVersionUID = 1L;
+
+    /** 应用ID */
     private Long appId;
+
+    /** 应用标识 (子库名称) */
     @Excel(name = "应用标识")
     private String appKey;
+
+    /** 应用名称 */
     @Excel(name = "应用名称")
     private String appName;
+
+    /** 数据库URL */
     private String dbUrl;
+
+    /** 数据库用户名 */
     private String dbUsername;
+
+    /** 数据库密码 */
     private String dbPassword;
+
+    /** 前端访问地址 */
     private String frontendUrl;
+
+    /** 状态 (0创建中 1正常 2失败) */
     @Excel(name = "状态")
     private String status;
+
+    /** 归属人用户ID */
     private Long ownerId;
+
+    /** 归属人名称 (非数据库字段，关联查询) */
+    private String ownerName;
 
     public Long getAppId() { return appId; }
     public void setAppId(Long appId) { this.appId = appId; }
@@ -38,4 +64,6 @@ public class SysApp extends BaseEntity {
     public void setStatus(String status) { this.status = status; }
     public Long getOwnerId() { return ownerId; }
     public void setOwnerId(Long ownerId) { this.ownerId = ownerId; }
+    public String getOwnerName() { return ownerName; }
+    public void setOwnerName(String ownerName) { this.ownerName = ownerName; }
 }
