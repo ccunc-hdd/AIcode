@@ -16,7 +16,7 @@ const height = ref(document.documentElement.clientHeight - 94.5 + "px;");
 const url = ref("");
 
 function handleMessage(event) {
-  console.log(event.data.method, event);
+  // console.log(event.data.method, event);
   switch (event.data.method) {
     case "close":
       close();

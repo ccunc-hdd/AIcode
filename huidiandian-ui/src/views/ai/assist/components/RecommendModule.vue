@@ -52,6 +52,7 @@
 <script setup>
 import { ref, getCurrentInstance } from 'vue';
 import { useRouter } from 'vue-router';
+import { getAppPath } from '@/utils/huidiandian';
 import ModuleAdjustment from './ModuleAdjustment.vue';
 
 const { proxy } = getCurrentInstance();
@@ -93,13 +94,13 @@ function handleReRecommend() {
 function handleEditModule(row) {
     const path = row.id ? `/lowCode/model/edit/${row.id}` : '/lowCode/model/edit';
     const query = row.id ? {} : { moduleName: row.name, tableComment: row.name };
-    router.push({ path, query });
+    router.push({ path: getAppPath(path), query });
 }
 
 function handleEditSubsystem(row) {
     const path = row.id ? `/system/categoryTree/edit/${row.id}` : '/system/categoryTree/edit';
     const query = row.id ? {} : { nodeName: row.name, categoryType: 'module_type' };
-    router.push({ path, query });
+    router.push({ path: getAppPath(path), query });
 }
 </script>
 

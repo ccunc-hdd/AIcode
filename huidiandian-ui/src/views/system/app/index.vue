@@ -115,6 +115,7 @@ const openQuota = ref(false);
 const loading = ref(true);
 const showSearch = ref(true);
 const ids = ref([]);
+const appNames = ref([]);
 const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
@@ -202,6 +203,7 @@ function resetQuery() {
 
 function handleSelectionChange(selection) {
   ids.value = selection.map(item => item.appId);
+  appNames.value = selection.map(item => item.appName);
   single.value = selection.length != 1;
   multiple.value = !selection.length;
 }
@@ -265,7 +267,8 @@ function submitForm() {
 
 function handleDelete(row) {
   const appIds = row.appId || ids.value;
-  proxy.$modal.confirm('确认删除应用编号为"' + appIds + '"的数据项？ (物理库需要管理员手动清理)').then(function() {
+  const names = row.appName || appNames.value;
+  proxy.$modal.confirm('确认删除应用名称为"' + names + '"的数据项？ (物理库需要管理员手动清理)').then(function() {
     return delApp(appIds);
   }).then(() => {
     getList();

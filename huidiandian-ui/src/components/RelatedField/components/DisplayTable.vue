@@ -39,8 +39,7 @@
         align="center"
       >
         <template #default="scope">
-          <div :class="{ 'first-col-link': index === 0 && isDisabled }" @click="(index === 0 && isDisabled) ? $emit('detail', scope.row) : null">
-            
+          <div :class="{ 'first-col-link': index === 0}" @click.stop="index === 0&&scope.row.id ? $emit('detail', scope.row) : null">
             <template v-if="['part_fill', 'quick_add', 'insert'].includes(currentDialogType) && !isDisabled && !scope.row.id">
                <!-- 树选择 / 分类树 -->
                <el-tree-select v-if="col.htmlType === 'tree-select' || col.htmlType === 'cascader'" v-model="scope.row[col.columnName]" :data="dictOptions[col.columnName] || col.parsedOptions || []" :props="{ label: 'label', value: 'value', children: 'children' }" size="small" style="width: 100%" clearable check-strictly />
@@ -68,7 +67,7 @@
             <template v-else>
                <!-- ... 保持原有渲染逻辑 ... -->
                <template v-if="remoteDataComponents.includes(col.htmlType)">
-                 <span v-if="index === 0" class="action-text-link primary" @click.stop="isDisabled ? $emit('detail', scope.row) : null">
+                 <span v-if="index === 0" class="action-text-link primary" @click.stop="$emit('detail', scope.row)">
                    {{ getDictLabel(dictOptions, col, scope.row[col.columnName]) }}
                  </span>
                  <span v-else>{{ getDictLabel(dictOptions, col, scope.row[col.columnName]) }}</span>
@@ -94,13 +93,13 @@
                </template>
                <span v-else-if="col.htmlType === 'datetime'">{{ parseTime(scope.row[col.columnName]) || '-' }}</span>
                <template v-else-if="col.htmlType === 'input' || !col.htmlType">
-                 <span v-if="index === 0" class="action-text-link primary" @click.stop="isDisabled ? $emit('detail', scope.row) : null">
+                 <span v-if="index === 0" class="action-text-link primary" @click.stop=" $emit('detail', scope.row) ">
                    {{ scope.row[col.columnName] ?? '-' }}
                  </span>
                  <span v-else>{{ scope.row[col.columnName] ?? '-' }}</span>
                </template>
                <template v-else>
-                 <span v-if="index === 0" class="action-text-link primary" @click.stop="isDisabled ? $emit('detail', scope.row) : null">
+                 <span v-if="index === 0" class="action-text-link primary" @click.stop=" $emit('detail', scope.row) ">
                    {{ scope.row[col.columnName] ?? '-' }}
                  </span>
                  <span v-else>{{ scope.row[col.columnName] ?? '-' }}</span>
@@ -111,9 +110,9 @@
       </el-table-column>
       <el-table-column label="操作" :width="isDisabled ? 70 : 180" align="center">
         <template #default="scope">
-          <span v-if="scope.row.id" class="action-text-link primary" @click.stop="$emit('detail', scope.row)">查看</span>
-          <el-button v-if="!isDisabled && scope.row.id" link type="primary" @click="$emit('edit', scope.row)">修改</el-button>
-          <el-button v-if="!isDisabled" link type="danger" @click="$emit('remove', scope.row)">移除</el-button>
+          <span v-if="scope.row.id" class="action-text-link primary mr10" @click.stop="$emit('detail', scope.row)">查看</span>
+          <span v-if="!isDisabled && scope.row.id" class="action-text-link primary mr10" @click.stop="$emit('edit', scope.row)">修改</span>
+          <span v-if="!isDisabled" class="action-text-link danger" @click.stop="$emit('remove', scope.row)">移除</span>
         </template>
       </el-table-column>
       <template #empty>
@@ -234,6 +233,10 @@ function isFieldEmpty(row, key) {
 
 .action-text-link.primary {
   color: #409eff;
+}
+
+.action-text-link.danger {
+  color: #f56c6c;
 }
 
 .action-text-link:hover {

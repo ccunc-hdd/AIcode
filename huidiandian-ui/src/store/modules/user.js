@@ -26,8 +26,9 @@ const useUserStore = defineStore(
         const password = userInfo.password
         const code = userInfo.code
         const uuid = userInfo.uuid
+        const appId = userInfo.appId
         return new Promise((resolve, reject) => {
-          login(username, password, code, uuid).then(res => {
+          login(username, password, code, uuid, appId).then(res => {
             setToken(res.access_token)
             setRefreshToken(res.refresh_token)
             this.token = res.access_token
@@ -41,7 +42,7 @@ const useUserStore = defineStore(
       getInfo() {
         return new Promise((resolve, reject) => {
           getInfo().then(res => {
-            console.log('--- getInfo 接口返回原始数据 ---', res)
+            // console.log('--- getInfo 接口返回原始数据 ---', res)
             const user = res.user
             let avatar = user.avatar || ""
             if (!isHttp(avatar)) {

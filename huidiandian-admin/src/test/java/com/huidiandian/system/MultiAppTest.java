@@ -24,7 +24,10 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import org.springframework.test.annotation.DirtiesContext;
+
 @SpringBootTest(classes = HDDApplication.class)
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 public class MultiAppTest {
 
     @Autowired
@@ -102,11 +105,19 @@ public class MultiAppTest {
         Integer quotaCount = jdbcTemplate.queryForObject("select count(1) from sys_app_quota where app_id = ?", Integer.class, testAppId);
         assertEquals(1, quotaCount);
 
-        // 4. 验证物理库联通性
-        // 虽然 afterCommit 是异步执行的，但在本地 JUnit 环境下，如果事务已提交，
-        // 同步器会在当前线程或紧接着执行。
-        // 我们等待一小会儿确保物理库建好
-        Thread.sleep(2000); 
+        // 4. 等待物理库异步初始化完成
+        System.out.println("等待异步初始化完成...");
+        boolean success = false;
+        for (int i = 0; i < 20; i++) {
+            Thread.sleep(1000);
+            SysApp currentApp = sysAppMapper.selectSysAppByAppId(testAppId);
+            if ("1".equals(currentApp.getStatus())) {
+                success = true;
+                break;
+            }
+            System.out.println("等待中... 当前状态: " + currentApp.getStatus());
+        }
+        assertTrue(success, "异步初始化超时");
 
         try {
             DynamicDataSourceContextHolder.setDataSourceType(testAppKey);

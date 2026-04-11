@@ -83,7 +83,6 @@ public class SysCategoryTreeController extends BaseController {
     /**
      * 获取通用树形类别详细信息
      */
-    @PreAuthorize("@ss.hasPermi('system:categoryTree:query')")
     @GetMapping(value = "/{id:\\d+}")
     public AjaxResult getInfo(@PathVariable("id") Long id) {
         return success(sysCategoryTreeService.selectSysCategoryTreeById(id));

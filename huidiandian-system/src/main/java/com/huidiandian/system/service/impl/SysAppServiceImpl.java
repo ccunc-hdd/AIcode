@@ -18,11 +18,16 @@ import com.huidiandian.system.mapper.SysAppQuotaMapper;
 import com.huidiandian.system.service.ISysAppService;
 import com.huidiandian.system.service.IAppDatabaseService;
 import com.huidiandian.common.utils.SecurityUtils;
-
+import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.Snowflake;
 import org.springframework.beans.factory.annotation.Value;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.system.service.ISysConfigService;
+import com.huidiandian.system.mapper.SysUserMapper;
+import com.huidiandian.system.mapper.SysUserRoleMapper;
+import com.huidiandian.common.core.domain.entity.SysUser;
+import com.huidiandian.system.domain.SysUserRole;
+import java.util.Collections;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -49,6 +54,16 @@ public class SysAppServiceImpl implements ISysAppService {
 
     @Autowired
     private RedisCache redisCache;
+
+    @Autowired
+    private SysUserMapper sysUserMapper;
+
+    @Autowired
+    private SysUserRoleMapper sysUserRoleMapper;
+
+    @Value("${rocketmq.enabled:false}")
+    private boolean mqEnabled;
+
     @Value("${spring.datasource.druid.master.url}")
     private String masterDbUrl;
 
@@ -61,7 +76,7 @@ public class SysAppServiceImpl implements ISysAppService {
     @Value("${huidiandian.initSqlPath:classpath:sql/init.sql}")
     private String initSqlPath;
 
-    @Autowired
+    @Autowired(required = false)
     private RocketMQTemplate rocketMQTemplate;
 
     @Value("${huidiandian.mq.topic}")
@@ -73,6 +88,7 @@ public class SysAppServiceImpl implements ISysAppService {
     @PostConstruct
     public void init() {
         loadingAppCache();
+        appDatabaseService.loadAllAppDatasources();
     }
 
     @Override
@@ -137,31 +153,54 @@ public class SysAppServiceImpl implements ISysAppService {
         redisCache.setCacheObject("app_quota:" + appKey + ":maxUsers", quota.getMaxUsers());
         redisCache.setCacheObject("app_quota:" + appKey + ":currentTables", 0);
         
-        // 4. 发送 RocketMQ 消息进行异步建库和初始化
-        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-            @Override
-            public void afterCommit() {
-                try {
-                    String destination = appTopic + ":" + appTag;
-                    rocketMQTemplate.convertAndSend(destination, JSON.toJSONString(sysApp));
-                    log.info("已发送应用创建消息: {}", appKey);
-                    resetAppCache();
-                } catch (Exception e) {
-                    log.error("发送应用创建消息失败: {}", appKey, e);
+        // 4. 发送 RocketMQ 消息进行异步建库和初始化 或 直接同步初始化
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    triggerAppInitialization(sysApp);
                 }
-            }
-        });
+            });
+        } else {
+            // 非事务环境直接触发
+            triggerAppInitialization(sysApp);
+        }
         
         return rows;
     }
     
     /** 辅助方法：从 jdbcUrl 提取到端口那一级 */
     private String getBaseUrl(String url) {
-        int slashIndex = url.indexOf("/", 13);
+        // jdbc:mysql://localhost:3306/db_name
+        int protoIndex = url.indexOf("//");
+        if (protoIndex == -1) {
+            return url;
+        }
+        int slashIndex = url.indexOf("/", protoIndex + 2);
         if (slashIndex > -1) {
             return url.substring(0, slashIndex + 1);
         }
-        return url;
+        return url.endsWith("/") ? url : url + "/";
+    }
+
+    /** 触发应用初始化逻辑（MQ或同步） */
+    private void triggerAppInitialization(SysApp sysApp) {
+        String appKey = sysApp.getAppKey();
+        if (mqEnabled && rocketMQTemplate != null) {
+            try {
+                String destination = appTopic + ":" + appTag;
+                rocketMQTemplate.convertAndSend(destination, JSON.toJSONString(sysApp));
+                log.info("已通过 RocketMQ 发送应用创建消息: {}", appKey);
+            } catch (Exception e) {
+                log.error("发送应用创建消息失败: {}", appKey, e);
+                // 发送失败则尝试同步走兜底，确保应用可用
+                initAppDatabase(sysApp);
+            }
+        } else {
+            log.info("RocketMQ 未启用，执行同步应用初始化: {}", appKey);
+            new Thread(() -> initAppDatabase(sysApp)).start();
+        }
+        resetAppCache();
     }
 
     @Override
@@ -262,7 +301,21 @@ public class SysAppServiceImpl implements ISysAppService {
 
     @Override
     public SysApp selectSysAppByAppKey(String appKey) {
-        return sysAppMapper.checkAppKeyUnique(appKey);
+        if (StringUtils.isEmpty(appKey)) {
+            return null;
+        }
+        // 1. 优先从 Redis 缓存获取
+        SysApp app = redisCache.getCacheObject(getCacheKey(appKey));
+        if (app != null) {
+            return app;
+        }
+        // 2. 缓存未命中，查询数据库
+        app = sysAppMapper.checkAppKeyUnique(appKey);
+        // 3. 将结果存回 Redis，以便后续请求复用
+        if (app != null) {
+            redisCache.setCacheObject(getCacheKey(appKey), app);
+        }
+        return app;
     }
 
     /**
@@ -273,5 +326,73 @@ public class SysAppServiceImpl implements ISysAppService {
      */
     private String getCacheKey(String configKey) {
         return CacheConstants.SYS_APP_KEY + configKey;
+    }
+
+    @Override
+    public void initAppDatabase(SysApp sysApp) {
+        String appKey = sysApp.getAppKey();
+        String appName = sysApp.getAppName();
+        Long appId = sysApp.getAppId();
+
+        try {
+            log.info("开始初始化应用数据库: [{} - {}]", appKey, appName);
+            // 1. 调用物理建库程序
+            appDatabaseService.createAndMountAppDatabase(appKey, appName, initSqlPath);
+
+            // 2. 初始化子库配置
+            try {
+                DynamicDataSourceContextHolder.push(appKey);
+                configService.updateConfigValueByKey("sys.index.title", appName);
+                log.info("已同步子库 [{}] 的系统标题为: {}", appKey, appName);
+            } finally {
+                DynamicDataSourceContextHolder.poll();
+            }
+
+            // 3. 将创建者信息同步到子库，并设为超管
+            if (sysApp.getOwnerId() != null) {
+                SysUser owner = sysUserMapper.selectUserById(sysApp.getOwnerId());
+                if (owner != null) {
+                    try {
+                        DynamicDataSourceContextHolder.push(appKey);
+                        if (sysUserMapper.selectUserById(owner.getId()) == null) {
+                            sysUserMapper.insertUser(owner);
+                            log.info("用户 [{}] 在子库 [{}] 不存在，已执行插入", owner.getUserName(), appKey);
+                        }
+                        sysUserRoleMapper.deleteUserRoleByUserId(owner.getId());
+                        SysUserRole userRole = new SysUserRole();
+                        userRole.setUserId(owner.getId());
+                        userRole.setRoleId(1L);
+                        sysUserRoleMapper.batchUserRole(Collections.singletonList(userRole));
+                        log.info("已同步创建者 [{}] 到子库 [{}] 并绑定超管角色", owner.getUserName(), appKey);
+                    } catch (Exception e) {
+                        log.error("同步创建者到子库过程出错: {}", appKey, e);
+                    } finally {
+                        DynamicDataSourceContextHolder.poll();
+                    }
+                }
+            }
+
+            // 4. 更新应用状态为正常
+            SysApp okApp = new SysApp();
+            okApp.setAppId(appId);
+            okApp.setStatus("1"); // 1=正常
+            sysAppMapper.updateSysApp(okApp);
+
+            // 5. 重置应用缓存
+            resetAppCache();
+
+            log.info("应用 [{}] 数据库初始化成功", appKey);
+        } catch (Exception e) {
+            log.error("处理应用数据库初始化失败: {}", appKey, e);
+            try {
+                SysApp failApp = new SysApp();
+                failApp.setAppId(appId);
+                failApp.setStatus("2"); // 2=异常
+                sysAppMapper.updateSysApp(failApp);
+                resetAppCache();
+            } catch (Exception inner) {
+                log.error("更新应用 [{}] 状态为异常失败", appKey, inner);
+            }
+        }
     }
 }

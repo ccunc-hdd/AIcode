@@ -17,12 +17,6 @@
                     :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择功能" check-strictly
                     clearable style="width: 150px" />
             </el-form-item>
-            <el-form-item label="终端" prop="terminalType">
-                <el-select v-model="queryParams.terminalType" placeholder="终端" clearable style="width: 120px">
-                    <el-option label="电脑端" value="pc" />
-                    <el-option label="移动端" value="mobile" />
-                </el-select>
-            </el-form-item>
             <el-form-item>
                 <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
                 <el-button icon="Refresh" @click="resetQuery">重置</el-button>
@@ -189,23 +183,6 @@
             </template>
         </el-dialog>
 
-        <!-- 选择生成类型对话框 -->
-        <el-dialog title="选择生成页面类型" v-model="genOpen" width="400px" append-to-body>
-            <el-form label-width="80px">
-                <el-form-item label="生成类型">
-                    <el-checkbox-group v-model="genForm.types">
-                        <el-checkbox label="form">表单页</el-checkbox>
-                        <el-checkbox label="list">列表页</el-checkbox>
-                    </el-checkbox-group>
-                </el-form-item>
-            </el-form>
-            <template #footer>
-                <div class="dialog-footer">
-                    <el-button type="primary" @click="handleRegenerateFormPage">确 定</el-button>
-                    <el-button @click="genOpen = false">取 消</el-button>
-                </div>
-            </template>
-        </el-dialog>
 
         <!-- 历史版本对话框 -->
         <el-dialog title="历史版本管理" v-model="versionOpen" width="800px" append-to-body>
@@ -239,13 +216,12 @@ import { buildSfcTemplate, buildListSfcTemplate } from "@/utils/sfcGenerator";
 import { listCategoryTree } from "@/api/system/categoryTree";
 import MonacoEditor from "@/components/lowCode/MonacoEditor.vue";
 import request from '@/utils/request';
-import { parseTime } from '@/utils/huidiandian';
+import { parseTime, getAppPath } from '@/utils/huidiandian';
 
 const { proxy } = getCurrentInstance();
 const route = useRoute();
 
 const pageList = ref([]);
-const modelOptions = ref([]);
 const open = ref(false);
 const publishOpen = ref(false);
 const versionOpen = ref(false);
@@ -298,13 +274,6 @@ const data = reactive({
 
 const { queryParams, versionQueryParams, form, publishForm, rules, publishRules } = toRefs(data);
 
-/** 查询模型列表 */
-function getModelList() {
-    listModelTable({ page: 1, size: 100 }).then(response => {
-        modelOptions.value = response.data.records || [];
-    });
-}
-
 /** 查询分类树列表 */
 function getCategoryList() {
     request({
@@ -331,7 +300,6 @@ function getPageFuncList() {
 function getList() {
     loading.value = true;
     listPageSource(queryParams.value).then(response => {
-        console.log("listPageSource response:", response);
         const list = response.rows || response.data?.records || response.data || [];
         const totalVal = response.total !== undefined ? response.total : (response.data?.total !== undefined ? response.data.total : (Array.isArray(list) ? list.length : 0));
 
@@ -395,7 +363,6 @@ onMounted(() => {
         const rawMid = Array.isArray(mId) ? mId[0] : mId;
         queryParams.value.modelId = rawMid ? String(rawMid) : undefined;
     }
-    getModelList();
     getCategoryList();
     getPageFuncList();
     getList();
@@ -435,8 +402,14 @@ function handlePublish(row) {
         return;
     }
     const moduleName = row.modelTableName || 'default';
-    // 格式为 /dynamic/模块表名/页面名称 (移除了终端类别)
-    const routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+    // 格式为 /dynamic/模块表名/页面名称 (补齐应用前缀)
+    let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+    const appId = sessionStorage.getItem('App-Id');
+    if (appId) {
+        routePath = `/app/${appId}${routePath}`;
+    } else {
+        routePath = `/main${routePath}`;
+    }
 
     publishForm.value = {
         pageCode: row.pageCode,
@@ -500,10 +473,15 @@ function handleStatusChange(row) {
 
 /** 预览操作 */
 function handlePreview(row) {
-    // 根据发布时约定的路由规则进行跳转 (默认规则: /dynamic/pageCode)
-    // 尽量使用后端注册表里的路由，没有的话兜底
+    // 根据发布时约定的路由规则进行跳转 (需要匹配 appId / main 前缀)
     const moduleName = row.modelTableName || 'module';
-    const routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+    let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+    const appId = sessionStorage.getItem('App-Id');
+    if (appId) {
+        routePath = `/app/${appId}${routePath}`;
+    } else {
+        routePath = `/main${routePath}`;
+    }
     window.open(window.location.origin + routePath, "_blank");
 }
 
@@ -570,12 +548,14 @@ function handleRegenerateFormPage() {
         // 2. 生成并保存表单页
         if (genForm.types.includes('form')) {
             const vueFormSource = buildSfcTemplate(table, columns);
+            const pageName = (table.tableComment || table.moduleName || '未命名') + " - 表单页面";
             if (existingForm) {
                 existingForm.vueSource = vueFormSource;
+                existingForm.pageName = pageName;
                 tasks.push(savePageSource(existingForm));
             } else {
                 tasks.push(savePageSource({
-                    pageName: table.moduleName + " - 表单页面",
+                    pageName: pageName,
                     pageCode: "form",
                     modelId: table.id,
                     pageCategory: table.categoryId,
@@ -590,12 +570,14 @@ function handleRegenerateFormPage() {
         // 3. 生成并保存列表页
         if (genForm.types.includes('list')) {
             const vueListSource = buildListSfcTemplate(table, columns);
+            const pageName = (table.tableComment || table.moduleName || '未命名') + " - 列表页面";
             if (existingList) {
                 existingList.vueSource = vueListSource;
+                existingList.pageName = pageName;
                 tasks.push(savePageSource(existingList));
             } else {
                 tasks.push(savePageSource({
-                    pageName: table.moduleName + " - 列表页面",
+                    pageName: pageName,
                     pageCode: "list",
                     modelId: table.id,
                     pageCategory: table.categoryId,

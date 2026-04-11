@@ -19,6 +19,8 @@ import com.huidiandian.system.domain.SysApp;
 import com.huidiandian.system.service.ISysAppService;
 import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.common.annotation.Anonymous;
+import java.util.stream.Collectors;
 
 @RestController
 @RequestMapping("/system/app")
@@ -35,6 +37,25 @@ public class SysAppController extends BaseController {
         }
         List<SysApp> list = sysAppService.selectSysAppList(sysApp);
         return getDataTable(list);
+    }
+
+    /**
+     * 获取应用列表 (用于登录页下拉选择)
+     */
+    @Anonymous
+    @GetMapping("/active/list")
+    public AjaxResult activeList() {
+        SysApp sysApp = new SysApp();
+        sysApp.setStatus("1"); // 1为正常状态
+        List<SysApp> list = sysAppService.selectSysAppList(sysApp);
+        // 只暴露必要信息
+        return success(list.stream().map(app -> {
+            SysApp basic = new SysApp();
+            basic.setAppId(app.getAppId());
+            basic.setAppName(app.getAppName());
+            basic.setAppKey(app.getAppKey());
+            return basic;
+        }).collect(Collectors.toList()));
     }
 
     @PreAuthorize("@ss.hasPermi('system:app:query')")

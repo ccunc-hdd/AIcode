@@ -13,7 +13,7 @@ const logFile = path.resolve(__dirname, 'build_service.log');
 function logToFile(msg) {
     const time = new Date().toLocaleString();
     fs.appendFileSync(logFile, `[${time}] ${msg}\n`);
-    console.log(msg);
+    // console.log(msg);
 }
 
 app.post('/build', async (req, res) => {
@@ -34,13 +34,14 @@ app.post('/build', async (req, res) => {
 
     // 2. 路径穿越防护 (严格白名单正则校验)
     const secureRegex = /^[a-zA-Z0-9_\-]+$/;
+    const categoryRegex = /^[a-zA-Z0-9_\-\/]+$/;
     const versionRegex = /^[a-zA-Z0-9_\-\.]+$/;
     
-    if (!secureRegex.test(pageCode) || (category && !secureRegex.test(category))) {
+    if (!secureRegex.test(pageCode) || (category && !categoryRegex.test(category))) {
         logToFile(`[SECURITY ERROR] Invalid characters in pageCode or category, potential path traversal: ${pageCode}, ${category}`);
         return res.status(400).json({ error: "Invalid path parameters" });
     }
-    
+
     if (!versionRegex.test(version) || version.includes('..') || version.includes('/')) {
         logToFile(`[SECURITY ERROR] Invalid version string: ${version}`);
         return res.status(400).json({ error: "Invalid version parameter" });
@@ -58,5 +59,5 @@ app.post('/build', async (req, res) => {
 
 const PORT = 3000;
 app.listen(PORT, () => {
-    console.log(`Build service listening on port ${PORT}`);
+    // console.log(`Build service listening on port ${PORT}`);
 });

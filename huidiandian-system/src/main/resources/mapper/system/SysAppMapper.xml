@@ -26,7 +26,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         select a.app_id, a.app_key, a.app_name, a.db_url, a.db_username, a.db_password, a.frontend_url, a.status, a.owner_id, a.create_by, a.create_time, a.update_by, a.update_time, a.remark,
                u.nick_name as owner_name
         from sys_app a
-        left join sys_user u on a.owner_id = u.user_id
+        left join sys_user u on a.owner_id = u.id
     </sql>
 
     <select id="selectSysAppList" parameterType="SysApp" resultMap="SysAppResult">

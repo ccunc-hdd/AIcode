@@ -8,6 +8,8 @@ import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.file.FileUploadUtils;
 import com.huidiandian.common.utils.file.FileUtils;
 import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
 import com.huidiandian.file.domain.SysFileEntity;
 import com.huidiandian.file.service.ISysFileService;
@@ -61,13 +63,24 @@ public class SysFileUploadController extends BaseController {
             MultipartFile file) {
         try {
             // 防御路径穿越漏洞，严格限制模块名仅包含字母数字和下划线
-            if (!moduleName.matches("^[a-zA-Z0-9_\\-]+$")) {
+            if (!moduleName.matches("^[a-zA-Z0-9_\\\\-]+$")) {
                 return AjaxResult.error("模块名称包含非法字符，禁止上传");
             }
-            String baseDir = Config.getUploadPath() + "/" + moduleName;
+            // 获取当前应用ID用于目录隔离（从数据源上下文获取）
+            String appId = DynamicDataSourceContextHolder.getDataSourceType();
+
+            // 设置上传的基础目录，按照模块划分，内部包含 appId 隔离
+            String baseDir = Config.getUploadPath();
+            if (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) {
+                baseDir += "/" + appId;
+            }
+            baseDir += "/" + moduleName;
+            
             String fileName = FileUploadUtils.upload(baseDir, file);
 
             SysFileEntity sysFile = new SysFileEntity();
+            // 使用雪花算法生成全局唯一 ID
+            sysFile.setId(IdUtils.getSnowflakeId());
             sysFile.setOriginalName(file.getOriginalFilename());
             sysFile.setFilePath(fileName);
             sysFile.setFileSize(file.getSize());
@@ -106,6 +119,7 @@ public class SysFileUploadController extends BaseController {
         }
     }
 
+    @Anonymous
     @GetMapping("/preview")
     public void preview(Long id, String ticket, HttpServletResponse response) {
         try {
@@ -148,6 +162,7 @@ public class SysFileUploadController extends BaseController {
         }
     }
 
+    @Anonymous
     @GetMapping("/download")
     public void download(Long id, String fileName, String ticket, HttpServletResponse response) {
         try {

@@ -54,7 +54,7 @@
          <el-table-column label="字典名称" align="left" prop="dictName" :show-overflow-tooltip="true" />
          <el-table-column label="字典类型" align="left" :show-overflow-tooltip="true">
             <template #default="scope">
-               <router-link :to="'/system/dict-data/index/' + scope.row.id" class="link-type">
+               <router-link :to="getAppPath('/system/dict-data/index/' + scope.row.id)" class="link-type">
                   <span>{{ scope.row.dictType }}</span>
                </router-link>
             </template>
@@ -115,6 +115,7 @@
 <script setup name="Dict">
 import useDictStore from '@/store/modules/dict'
 import { listType, getType, delType, addType, updateType, refreshCache } from "@/api/system/dict/type"
+import { getAppPath } from "@/utils/huidiandian";
 
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = proxy.useDict("sys_normal_disable")

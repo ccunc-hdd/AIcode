@@ -101,6 +101,7 @@ import { useRouter } from 'vue-router';
 import { Delete } from '@element-plus/icons-vue'
 import request from '@/utils/request';
 import { delPageSourceByCode } from "@/api/lowCode/dynamicPage";
+import { getAppPath } from '@/utils/huidiandian';
 
 const { proxy } = getCurrentInstance();
 const router = useRouter();
@@ -166,7 +167,7 @@ async function loadChildren(row, treeNode, resolve) {
 
 /** 刷新特定节点数据 */
 async function refreshNode(nodeId) {
-    console.log(nodeId)
+    // console.log(nodeId)
     if (!nodeId) {
         getPageTree();
         return;
@@ -329,10 +330,21 @@ function parseAiResult(resultText) {
         // 尝试通过正则表达式提取 JSON 数组部分
         const jsonMatch = resultText.match(/\[\s*\{.*\}\s*\]/s);
         const jsonStr = jsonMatch ? jsonMatch[0] : resultText;
-        pageList = JSON.parse(jsonStr);
+        
+        try {
+            // 优先尝试标准解析
+            pageList = JSON.parse(jsonStr);
+        } catch (jsonErr) {
+            // 针对单引号、无引号键名等非标 JSON，尝试作为 JS 字面量解析
+            try {
+                pageList = new Function(`return ${jsonStr}`)();
+            } catch (evalErr) {
+                throw new Error("标准解析与宽松解析均失败");
+            }
+        }
     } catch (e) {
-        console.error("解析 AI 返回的 JSON 失败，尝试正则兜底:", e);
-        // 兜底逻辑：如果不是标准 JSON，尝试解析每行
+        console.error("解析 AI 返回的结果失败，尝试正则兜底:", e);
+        // 兜底逻辑：如果不是数组结构，尝试按行正则解析 (格式: 名称 | 类型 | 内容)
         const lines = resultText.split('\n');
         lines.forEach(line => {
             const match = line.match(/(.+)\s*\|\s*(.+)\s*\|\s*(.+)/);
@@ -345,7 +357,17 @@ function parseAiResult(resultText) {
             }
         });
     }
-    return pageList;
+    
+    // 统一清洗数据，确保符合业务模型
+    if (Array.isArray(pageList)) {
+        return pageList.map(item => ({
+            name: item.name || item.title || '未命名页面',
+            type: Array.isArray(item.type) ? item.type[0] : (item.type || '页面'),
+            content: item.content || item.description || item.desc || ''
+        }));
+    }
+    
+    return [];
 }
 
 /** 提交解析后的页面列表并刷新树 */
@@ -424,7 +446,7 @@ function handleGoWrite(row) {
         proxy.$modal.msgWarning("无效的页面 ID");
         return;
     }
-    router.push(`/ai/write/${row.id}`);
+    router.push(getAppPath(`/ai/write/${row.id}`));
 }
 
 function handleDeletePage(row) {

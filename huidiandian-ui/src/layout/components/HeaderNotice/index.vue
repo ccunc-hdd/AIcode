@@ -1,8 +1,8 @@
 <template>
-  <div >
+  <div class="right-menu-item hover-effect notice-trigger">
     <el-popover placement="bottom-end" :width="320" trigger="hover" v-model:visible="noticeVisible" popper-class="notice-popover">
       <template #reference>
-        <div class="right-menu-item hover-effect notice-trigger">
+        <div class="notice-trigger-inner">
           <el-icon class="bell-icon"><Bell /></el-icon>
           <span v-if="unreadCount > 0" class="notice-badge">{{ unreadCount }}</span>
         </div>
@@ -16,7 +16,7 @@
         <el-icon class="is-loading"><Loading /></el-icon> 加载中...
       </div>
       <div v-else-if="noticeList.length === 0" class="notice-empty">
-        <el-icon size="32px" color="#bbb"><Inbox /></el-icon><br>暂无公告
+        <el-icon size="32px" color="#bbb"><Box /></el-icon><br>暂无公告
       </div>
       <div v-else>
         <div v-for="item in noticeList" :key="item.id" class="notice-item" :class="{ 'is-read': item.isRead }" @click="handlePreviewNotice(item)">
@@ -35,7 +35,7 @@
           {{ previewNoticeType === '1' ? '通知' : '公告' }}
         </el-tag>
         <span class="notice-preview-info"><el-icon><User /></el-icon> {{ previewCreateBy }}</span>
-        <span class="notice-preview-info"><el-icon><Time /></el-icon> {{ previewCreateTime }}</span>
+        <span class="notice-preview-info"><el-icon><Clock /></el-icon> {{ previewCreateTime }}</span>
       </div>
       <div class="notice-preview-divider"></div>
       <div class="notice-preview-content" v-html="previewContent"></div>
@@ -46,6 +46,7 @@
 <script setup name="HeaderNotice">
 import { ref, onMounted } from 'vue'
 import { listNoticeTop, markNoticeRead, markNoticeReadAll, getNotice } from '@/api/system/notice'
+import { Bell, Loading, Box, User, Clock } from '@element-plus/icons-vue'
 
 const noticeList = ref([])
 const unreadCount = ref(0)
@@ -104,11 +105,19 @@ onMounted(() => {
 <style lang="scss" scoped>
 .notice-trigger {
   position: relative;
-  transform: translateX(-6px);
   display: flex;
   align-items: center;
   justify-content: center;
   height: 100%;
+  padding: 0 8px;
+
+  .notice-trigger-inner {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+  }
   
   .notice-badge {
     position: absolute;

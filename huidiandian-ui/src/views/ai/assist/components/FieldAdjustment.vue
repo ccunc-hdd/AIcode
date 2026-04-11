@@ -335,7 +335,7 @@ async function handleGenerateFields(mod) {
             id: promptId,
             moduleId: mod.id || '',
         };
-        console.log('dialogParams:', dialogParams);
+        // console.log('dialogParams:', dialogParams);
 
         openAiDialog(`为模块“${mod.name}”生成字段`, dialogParams, (resultText) => {
             try {

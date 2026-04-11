@@ -114,7 +114,7 @@
            <DynamicRenderer
              v-if="dialogVisible"
              :key="`insert_${formId || 'add'}`"
-             :path="`/dynamic/${columnConfig.relate}/form`"
+             :path="`${appId ? `/app/${appId}` : ''}/dynamic/${columnConfig.relate}/form`"
              :id="formId"
              :mode="formId ? 'edit' : 'relate'"
              @success="handleInsertSuccess"
@@ -231,6 +231,8 @@ const listColumns = ref([]);
 const formColumns = ref([]);
 const dictOptions = ref({});
 
+const appId = computed(() => sessionStorage.getItem('App-Id'));
+
 const hasValue = computed(() => {
   if (props.modelValue === null || props.modelValue === undefined || props.modelValue === '') return false;
   if (Array.isArray(props.modelValue)) return props.modelValue.length > 0;
@@ -344,13 +346,13 @@ async function fetchDataByIds(ids) {
          });
       }
    } catch (error) {
-      console.error('批量拉取关联字段数据失败:', error);
+    //  console.error('批量拉取关联字段数据失败:', error);
    }
 }
 
 async function fetchColumnConfig() {
   try {
-     const config = await metadataStore.getFieldConfig(props.tableName, props.columnName);
+     const config = await metadataStore.getFieldConfig(props.tableName, props.columnName, appId.value);
      if (config) {
         columnConfig.value = config;
         const processCols = (cols) => (cols || []).map(c => ({
@@ -369,7 +371,7 @@ async function fetchColumnConfig() {
               // 1. 尝试从关联的所有表中扫描分类树数据 (适配多模块)
               tables.forEach(async (table) => {
                  const type = `${table}_${col.columnName}`;
-                 const data = await metadataStore.getCategoryTree(type);
+                 const data = await metadataStore.getCategoryTree(type, appId.value);
                  if (data && data.length > 0) {
                     // 递归转换字段名: id -> value, name -> label
                     const formatTree = (list) => {
@@ -416,7 +418,7 @@ async function fetchColumnConfig() {
         columnConfig.value = {};
      }
   } catch (e) {
-     console.error('Fetch column config failed', e);
+     //  console.error('Fetch column config failed', e);
   }
 }
 
@@ -429,7 +431,7 @@ async function refreshConfig() {
     }
     proxy.$modal.msgSuccess("关联配置已同步最新");
   } catch (error) {
-    console.error('刷新配置失败:', error);
+    // console.error('刷新配置失败:', error);
   } finally {
     loading.value = false;
   }
@@ -465,7 +467,7 @@ async function handleOpenDialog() {
       }
     }
   } catch (error) {
-    console.error('打开关联对话框失败:', error);
+    // console.error('打开关联对话框失败:', error);
   } finally {
     loading.value = false;
   }
@@ -494,8 +496,9 @@ function handleDetail(row) {
     return;
   }
   
+  const appPrefix = appId.value ? `/app/${appId.value}` : '';
   detailParams.value = {
-    path: `/dynamic/${tableName}/form`,
+    path: `${appPrefix}/dynamic/${tableName}/form`,
     id: typeof row.id === 'string' && row.id.includes(':') ? row.id.split(':')[1] : row.id,
     mode: 'view'
   };
@@ -509,8 +512,9 @@ function handleEdit(row) {
     return;
   }
   
+  const appPrefix = appId.value ? `/app/${appId.value}` : '';
   detailParams.value = {
-    path: `/dynamic/${tableName}/form`,
+    path: `${appPrefix}/dynamic/${tableName}/form`,
     id: typeof row.id === 'string' && row.id.includes(':') ? row.id.split(':')[1] : row.id,
     mode: 'edit'
   };
@@ -560,7 +564,7 @@ async function handleInsertSuccess(entryId) {
          proxy.$modal.msgSuccess(formId.value ? "信息修改成功" : "关联新增成功");
       }
    } catch (error) {
-      console.error('[RelatedField] Sync record details failed:', error);
+    //   console.error('[RelatedField] Sync record details failed:', error);
       proxy.$modal.msgError("同步数据详情失败");
    }
 }
@@ -586,8 +590,6 @@ function syncToModelValue() {
   } else {
     newValue = [...ids];
   }
-
-  console.log('[RelatedField] Final sync value:', newValue);
   emit('update:modelValue', newValue);
   emit('change', [...displayList.value]);
 
@@ -617,7 +619,7 @@ function handleFilePreview(file) {
      type = 'zip';
   }
 
-  if (url.includes('/lowCode/file/preview') && !url.includes('type=')) {
+  if (url.includes('/lowCode/preview/viewer') && !url.includes('type=')) {
      url += (url.includes('?') ? '&' : '?') + 'type=' + type;
   }
 
@@ -711,7 +713,7 @@ async function handleConfirm() {
             dialogVisible.value = false;
         }
     } catch (e) {
-        console.error('Insert related data failed', e);
+    //     console.error('Insert related data failed', e);
     } finally {
         submitLoading.value = false;
     }

@@ -66,6 +66,13 @@ public interface ISysAppService {
     public void resetAppCache();
 
     /**
+     * 初始化应用数据库及配置（用于同步模式或 MQ 消费者调用）
+     * 
+     * @param sysApp 应用信息
+     */
+    public void initAppDatabase(SysApp sysApp);
+
+    /**
      * 根据应用标识查询应用信息
      *
      * @param appKey 应用标识

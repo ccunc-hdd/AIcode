@@ -101,7 +101,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @CacheEvict(value = {"lcModelTable", "lcModelColumn", "lcModelTableByName"}, allEntries = true)
+    @CacheEvict(value = { "lcModelTable", "lcModelColumn", "lcModelTableByName" }, allEntries = true)
     public int insertModelTable(SysLcModelTable modelTable) {
         if (StringUtils.isEmpty(modelTable.getTableName())) {
             if (StringUtils.isNotEmpty(modelTable.getModuleName())) {
@@ -132,16 +132,21 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
         // 2. 将这些默认字段的信息补充写入 sys_lc_model_column 字段模型维护表
         List<SysLcModelColumn> defaultColumns = new ArrayList<>();
-        
+
         // 核心必填业务字段
-        defaultColumns.add(buildDefaultColumn(tableId, "id", "主键", "BIGINT", "input-number", 1, "default", 1, 0, 0, 0, 0, 0, 0, 0, null));
-        defaultColumns.add(buildDefaultColumn(tableId, "title", "标题", "VARCHAR(255)", "input", 0, "business", 2, 1, 1, 1, 1, 1, 1, 1, null));
-        defaultColumns.add(buildDefaultColumn(tableId, "summary", "摘要", "VARCHAR(1000)", "textarea", 0, "business", 3, 0, 1, 1, 1, 1, 1, 1, null));
-        
-        SysLcModelColumn cagetoryColumn = buildDefaultColumn(tableId, "category_id", "类别", "BIGINT", "cascader", 0, "business", 4, 0, 1, 1, 1, 1, 1, 1, null);
+        defaultColumns.add(buildDefaultColumn(tableId, "id", "主键", "BIGINT", "input-number", 1, "default", 1, 0, 0, 0,
+                0, 0, 0, 0, null));
+        defaultColumns.add(buildDefaultColumn(tableId, "title", "标题", "VARCHAR(255)", "input", 0, "business", 2, 1, 1,
+                1, 1, 1, 1, 1, null));
+        defaultColumns.add(buildDefaultColumn(tableId, "summary", "摘要", "VARCHAR(1000)", "textarea", 0, "business", 3,
+                0, 1, 1, 1, 1, 1, 1, null));
+
+        SysLcModelColumn cagetoryColumn = buildDefaultColumn(tableId, "category_id", "类别", "BIGINT", "cascader", 0,
+                "business", 4, 0, 1, 1, 1, 1, 1, 1, null);
         defaultColumns.add(cagetoryColumn);
-        defaultColumns.add(buildDefaultColumn(tableId, "attachment", "附件", "TEXT", "upload", 0, "business", 5, 0, 1, 1, 1, 1, 1, 1, null));
-        
+        defaultColumns.add(buildDefaultColumn(tableId, "attachment", "附件", "TEXT", "upload", 0, "business", 5, 0, 1, 1,
+                1, 1, 1, 1, null));
+
         // 审计与权限系统默认字段
         addSystemDefaultColumns(tableId, defaultColumns);
 
@@ -159,18 +164,26 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
      * 批量添加系统默认字段（审计、权限控制等）
      */
     private void addSystemDefaultColumns(Long tableId, List<SysLcModelColumn> list) {
-        list.add(buildDefaultColumn(tableId, "user_id", "创建者id", "BIGINT", "input-number", 0, "default", 6, 0, 0, 0, 0, 0, 0, 0, null));
-        list.add(buildDefaultColumn(tableId, "dept_id", "创建者所在部门id", "BIGINT", "input-number", 0, "default", 7, 0, 0, 0, 0, 0, 0, 0, null));
-        list.add(buildDefaultColumn(tableId, "unit_id", "创建者所在单位id", "BIGINT", "input-number", 0, "default", 8, 0, 0, 0, 0, 0, 0, 0, null));
-        list.add(buildDefaultColumn(tableId, "create_time", "创建时间", "DATETIME", "date-picker", 0, "default", 9, 0, 0, 0, 0, 0, 0, 0, "YYYY-MM-DD HH:mm:ss"));
-        list.add(buildDefaultColumn(tableId, "update_time", "修改时间", "DATETIME", "date-picker", 0, "default", 10, 0, 0, 0, 0, 0, 0, 0, "YYYY-MM-DD HH:mm:ss"));
-        list.add(buildDefaultColumn(tableId, "audit_status", "数据审核状态", "VARCHAR(32)", "input", 0, "default", 11, 0, 0, 0, 0, 0, 0, 0, null));
-        list.add(buildDefaultColumn(tableId, "del_flag", "逻辑删除标识", "CHAR(1)", "input", 0, "default", 12, 0, 0, 0, 0, 0, 0, 0, null));
+        list.add(buildDefaultColumn(tableId, "user_id", "创建者id", "BIGINT", "input-number", 0, "default", 6, 0, 0, 0, 0,
+                0, 0, 0, null));
+        list.add(buildDefaultColumn(tableId, "dept_id", "创建者所在部门id", "BIGINT", "input-number", 0, "default", 7, 0, 0, 0,
+                0, 0, 0, 0, null));
+        list.add(buildDefaultColumn(tableId, "unit_id", "创建者所在单位id", "BIGINT", "input-number", 0, "default", 8, 0, 0, 0,
+                0, 0, 0, 0, null));
+        list.add(buildDefaultColumn(tableId, "create_time", "创建时间", "DATETIME", "date-picker", 0, "default", 9, 0, 0, 0,
+                0, 0, 0, 0, "YYYY-MM-DD HH:mm:ss"));
+        list.add(buildDefaultColumn(tableId, "update_time", "修改时间", "DATETIME", "date-picker", 0, "default", 10, 0, 0,
+                0, 0, 0, 0, 0, "YYYY-MM-DD HH:mm:ss"));
+        list.add(buildDefaultColumn(tableId, "audit_status", "数据审核状态", "VARCHAR(32)", "input", 0, "default", 11, 0, 0,
+                0, 0, 0, 0, 0, null));
+        list.add(buildDefaultColumn(tableId, "del_flag", "逻辑删除标识", "CHAR(1)", "input", 0, "default", 12, 0, 0, 0, 0, 0,
+                0, 0, null));
     }
 
     private SysLcModelColumn buildDefaultColumn(Long tableId, String columnName, String columnComment,
             String columnType, String componentType, int isRequired, String columnCategory, int sortOrder,
-            int isQuery, int isList, int isInsert, int isEdit, int isDetail, int isExport, int isImport, String dateFormat) {
+            int isQuery, int isList, int isInsert, int isEdit, int isDetail, int isExport, int isImport,
+            String dateFormat) {
         SysLcModelColumn col = new SysLcModelColumn();
         col.setId(IdUtils.getSnowflakeId());
         col.setTableId(tableId);
@@ -194,7 +207,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     }
 
     @Override
-    @CacheEvict(value = {"lcModelTable", "lcModelTableByName"}, allEntries = true)
+    @CacheEvict(value = { "lcModelTable", "lcModelTableByName" }, allEntries = true)
     public int updateModelTable(SysLcModelTable modelTable) {
         modelTable.setTableName(null);
         return sysLcModelTableMapper.updateSysLcModelTable(modelTable);
@@ -234,13 +247,14 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
         String columnType = modelColumn.getColumnType();
         String componentType = modelColumn.getComponentType();
-        
-        if ("upload-file".equals(componentType) || "upload-image".equals(componentType) || "input-relate".equals(componentType)) {
+
+        if ("upload-file".equals(componentType) || "upload-image".equals(componentType)
+                || "input-relate".equals(componentType)) {
             columnType = "LONGTEXT";
         } else if ("VARCHAR".equalsIgnoreCase(columnType)) {
             columnType = "VARCHAR(255)";
         }
-        
+
         sysLcModelColumnMapper.addPhysicalColumn(table.getTableName(), modelColumn.getColumnName(),
                 columnType, modelColumn.getColumnComment());
 
@@ -253,7 +267,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     public int updateModelColumn(SysLcModelColumn modelColumn) {
         validateModelColumn(modelColumn);
         int rows = sysLcModelColumnMapper.updateSysLcModelColumn(modelColumn);
-        boolean hasOptionData = StringUtils.isNotEmpty(modelColumn.getOptions()) || StringUtils.isNotEmpty(modelColumn.getRelateSearch());
+        boolean hasOptionData = StringUtils.isNotEmpty(modelColumn.getOptions())
+                || StringUtils.isNotEmpty(modelColumn.getRelateSearch());
         if (hasOptionData && LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
             syncCategoryTreeNodes(modelColumn);
         }
@@ -294,7 +309,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             typeNode.setNodeName(modelColumn.getColumnComment() + "分类");
             categoryTreeService.updateSysCategoryTree(typeNode);
 
-            String rawOptions = StringUtils.isNotEmpty(modelColumn.getOptions()) ? modelColumn.getOptions() : modelColumn.getRelateSearch();
+            String rawOptions = StringUtils.isNotEmpty(modelColumn.getOptions()) ? modelColumn.getOptions()
+                    : modelColumn.getRelateSearch();
             if (StringUtils.isEmpty(rawOptions)) {
                 return;
             }
@@ -326,7 +342,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @CacheEvict(value = {"lcModelTable", "lcModelColumn", "lcModelTableByName"}, allEntries = true)
+    @CacheEvict(value = { "lcModelTable", "lcModelColumn", "lcModelTableByName" }, allEntries = true)
     public int deleteModelTableById(Long id) {
         SysLcModelTable table = sysLcModelTableMapper.selectById(id);
         if (table != null && "system".equals(table.getTableCategory())) {
@@ -415,7 +431,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         formNodeQuery.setCategoryType(moduleColumnType);
         formNodeQuery.setParentId(parentId);
         List<SysCategoryTree> existingFormNodes = categoryTreeService.selectSysCategoryTreeList(formNodeQuery);
-        
+
         Long formNodeId;
         if (existingFormNodes != null && !existingFormNodes.isEmpty()) {
             formNodeId = existingFormNodes.get(0).getId();
@@ -447,7 +463,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         typeNode.setOrderNum(0);
         categoryTreeService.insertSysCategoryTree(typeNode);
 
-        String rawOptions = StringUtils.isNotEmpty(modelColumn.getOptions()) ? modelColumn.getOptions() : modelColumn.getRelateSearch();
+        String rawOptions = StringUtils.isNotEmpty(modelColumn.getOptions()) ? modelColumn.getOptions()
+                : modelColumn.getRelateSearch();
         if (StringUtils.isNotEmpty(rawOptions)) {
             String[] options = rawOptions.split(",");
             for (int i = 0; i < options.length; i++) {
@@ -516,16 +533,18 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             int actualTableCount = 0;
             Map<String, Integer> fieldCountMap = new HashMap<>();
             Map<String, SysLcModelColumn> aggregatedMetaMap = new java.util.LinkedHashMap<>();
-            
+
             for (String tbl : tablesArray) {
                 tbl = tbl.trim();
-                if (tbl.isEmpty()) continue;
-                
+                if (tbl.isEmpty())
+                    continue;
+
                 SysLcModelTable relateTableSearch = new SysLcModelTable();
                 relateTableSearch.setTableName(tbl);
                 List<SysLcModelTable> relateTables = selectModelTableListWithParam(relateTableSearch);
-                if (relateTables == null || relateTables.isEmpty()) continue;
-                
+                if (relateTables == null || relateTables.isEmpty())
+                    continue;
+
                 actualTableCount++;
                 SysLcModelColumn relateColumnQuery = new SysLcModelColumn();
                 relateColumnQuery.setTableId(relateTables.get(0).getId());
@@ -535,7 +554,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                     for (SysLcModelColumn c : relateColumns) {
                         String name = c.getColumnName();
                         fieldCountMap.put(name, fieldCountMap.getOrDefault(name, 0) + 1);
-                        
+
                         if (!aggregatedMetaMap.containsKey(name)) {
                             SysLcModelColumn copy = new SysLcModelColumn();
                             copy.setColumnName(c.getColumnName());
@@ -553,9 +572,12 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                             aggregatedMetaMap.put(name, copy);
                         } else {
                             SysLcModelColumn aggregate = aggregatedMetaMap.get(name);
-                            if (Integer.valueOf(1).equals(c.getIsQuery())) aggregate.setIsQuery(1);
-                            if (Integer.valueOf(1).equals(c.getIsList())) aggregate.setIsList(1);
-                            if (Integer.valueOf(1).equals(c.getIsDetail())) aggregate.setIsDetail(1);
+                            if (Integer.valueOf(1).equals(c.getIsQuery()))
+                                aggregate.setIsQuery(1);
+                            if (Integer.valueOf(1).equals(c.getIsList()))
+                                aggregate.setIsList(1);
+                            if (Integer.valueOf(1).equals(c.getIsDetail()))
+                                aggregate.setIsDetail(1);
                         }
                     }
                 }
@@ -609,7 +631,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             int count = 0;
             for (SysLcModelColumn c : fieldMetaMap.values()) {
                 listColumns.add(simplifyRelateColumn(c));
-                if (++count >= 3) break;
+                if (++count >= 3)
+                    break;
             }
         }
 
@@ -624,26 +647,26 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         SysLcColumnVo vo = new SysLcColumnVo();
         vo.setColumnName(column.getColumnName());
         vo.setColumnComment(column.getColumnComment());
-        vo.setHtmlType(column.getComponentType()); 
+        vo.setHtmlType(column.getComponentType());
         vo.setColumnType(column.getColumnType());
         vo.setIsRequired(column.getIsRequired() != null ? column.getIsRequired().toString() : "0");
         vo.setRelateSearch(column.getRelateSearch());
         vo.setOptions(column.getOptions());
         vo.setRelate(column.getRelate());
         vo.setSelectLimit(column.getSelectLimit());
-        
+
         if (StringUtils.isNotEmpty(column.getRelate())) {
             vo.setOptionType("remote");
         } else if (StringUtils.isNotEmpty(column.getRelateSearch())) {
             vo.setOptionType("static");
         }
-        
+
         return vo;
     }
 
     private void validateModelColumn(SysLcModelColumn modelColumn) {
-        if ("input-relate".equals(modelColumn.getComponentType()) && 
-            ("part_fill".equals(modelColumn.getRelateType()))) {
+        if ("input-relate".equals(modelColumn.getComponentType()) &&
+                ("part_fill".equals(modelColumn.getRelateType()))) {
             if (StringUtils.isEmpty(modelColumn.getRelateSearch())) {
                 throw new ServiceException("部分填写或快速添加模式下，必须配置搜索条件（填写字段配置词）");
             }

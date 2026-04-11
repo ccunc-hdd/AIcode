@@ -87,6 +87,9 @@ public class LoginUser implements UserDetails {
 
     public LoginUser(SysUser user, Set<String> permissions) {
         this.user = user;
+        this.id = user.getId();
+        this.deptId = user.getDeptId();
+        this.unitId = user.getUnitId();
         this.permissions = permissions;
     }
 

@@ -15,7 +15,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch, useAttrs } from 'vue'
+import { ref, onMounted, watch, useAttrs, shallowRef } from 'vue'
 import { getPageRegistry } from '@/api/lowCode/dynamicPage'
 
 const props = defineProps({
@@ -37,7 +37,7 @@ const emit = defineEmits(['success', 'switch-mode'])
 
 const attrs = useAttrs()
 const loading = ref(true)
-const remoteComponent = ref(null)
+const remoteComponent = shallowRef(null)
 const errorMsg = ref('')
 
 const loadDynamicComponent = async () => {
@@ -88,7 +88,7 @@ const loadDynamicComponent = async () => {
       errorMsg.value = res.msg || '页面未注册'
     }
   } catch (err) {
-    console.error('Failed to load dynamic component:', err)
+    // console.error('Failed to load dynamic component:', err)
     errorMsg.value = '组件加载失败: ' + err.message
   } finally {
     loading.value = false

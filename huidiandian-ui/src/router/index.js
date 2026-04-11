@@ -96,6 +96,18 @@ export const constantRoutes = [
     children: []
   },
   {
+    path: '/system/library/preview',
+    component: () => import('@/views/system/library/preview'),
+    hidden: true,
+    meta: { title: '文件预览' }
+  },
+  {
+    path: '/lowCode/preview/viewer',
+    component: () => import('@/views/lowCode/preview/index'),
+    hidden: true,
+    meta: { title: '文件预览界面' }
+  },
+  {
     path: "/:pathMatch(.*)*",
     component: () => import('@/views/error/404'),
     hidden: true
@@ -195,6 +207,32 @@ export const dynamicRoutes = [
       }
     ]
   },
+  {
+    path: '/ai',
+    component: Layout,
+    hidden: true,
+    permissions: ['ai:assist:query'], // 必须有权限标识才能通过 filterDynamicRoutes
+    children: [
+      {
+        path: 'assist',
+        component: () => import('@/views/ai/assist/index'),
+        name: 'AiAssist',
+        meta: { title: 'AI助手', activeMenu: '/ai/assist' }
+      },
+      {
+        path: 'write/:id',
+        component: () => import('@/views/ai/write/index'),
+        name: 'AiWrite',
+        meta: { title: '代码编写', activeMenu: '/ai/assist' }
+      },
+      {
+        path: 'requirementAnalysis/:id',
+        component: () => import('@/views/ai/requirementAnalysis/index'),
+        name: 'AiRequirementAnalysis',
+        meta: { title: '需求分析', activeMenu: '/ai/assist' }
+      }
+    ]
+  }
 ]
 
 /**

@@ -289,8 +289,18 @@ const viewType = ref('grid'); // 'grid' or 'list'
 const currentCategory = ref('all');
 const queryParams = reactive({ fileName: "" });
 const hasLocalFolderIcon = ref(false);
-const uploadUrl = ref(import.meta.env.VITE_APP_BASE_API + "/system/file/upload");
-const headers = { Authorization: "Bearer " + getToken() };
+const uploadUrl = computed(() => {
+  let url = import.meta.env.VITE_APP_BASE_API + "/system/file/upload";
+  const appId = sessionStorage.getItem('App-Id');
+  if (appId) {
+    url += (url.includes('?') ? '&' : '?') + 'appId=' + appId;
+  }
+  return url;
+});
+const headers = computed(() => ({ 
+  Authorization: "Bearer " + getToken(),
+  "X-App-Id": sessionStorage.getItem('App-Id')
+}));
 const open = ref(false);
 const dialogTitle = ref("");
 const form = ref({ id: null, name: "", ext: "", type: "" });
@@ -407,6 +417,7 @@ const previewFile = (item) => {
   let type = FileTypeUtils.getPreviewType(ext);
 
   // 获取票据后
+  const appId = sessionStorage.getItem('App-Id');
   getFileTicket(item.id).then(res => {
     const ticket = res.data || res;
     const routeUrl = router.resolve({
@@ -415,7 +426,8 @@ const previewFile = (item) => {
         id: item.id,
         ticket: ticket,
         type: type,
-        name: item.originalName || ''
+        name: item.originalName || '',
+        appId: appId // 传递多应用标识
       }
     });
     
@@ -431,11 +443,16 @@ const handleDownload = () => {
   if (!item || item.isFolder) return;
 
   const fileName = item.originalName;
+  const appId = sessionStorage.getItem('App-Id');
   getFileTicket(item.id).then(res => {
     const ticket = res.data || res;
-    const url = import.meta.env.VITE_APP_BASE_API +
+    let url = import.meta.env.VITE_APP_BASE_API +
       '/system/file/download?ticket=' + ticket +
       '&fileName=' + encodeURIComponent(fileName);
+    
+    if (appId && !url.includes('appId=')) {
+        url += `&appId=${appId}`;
+    }
 
     const link = document.createElement('a');
     link.href = url;

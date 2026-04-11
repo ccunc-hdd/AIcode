@@ -44,6 +44,7 @@ public class SysLcModelController extends BaseController {
         PageInfo<SysLcModelTable> pageInfo = new PageInfo<>(list);
 
         Map<String, Object> result = new HashMap<>();
+        result.put("rows", pageInfo.getList());
         result.put("records", pageInfo.getList());
         result.put("total", pageInfo.getTotal());
         result.put("size", pageInfo.getPageSize());

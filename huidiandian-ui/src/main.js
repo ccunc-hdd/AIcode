@@ -28,6 +28,8 @@ import elementIcons from '@/components/SvgIcon/svgicon'
 import './permission' // permission control
 
 import { useDict } from '@/utils/dict'
+import useDictStore from '@/store/modules/dict'
+import useMetadataStore from '@/store/modules/metadata'
 import { getConfigKey } from "@/api/system/config"
 import { parseTime, resetForm, addDateRange, handleTree, selectDictLabel, selectDictLabels } from '@/utils/huidiandian'
 
@@ -140,6 +142,12 @@ window.__HC_VUE_ROUTER__ = VueRouter
 window.__HC_ROUTER__ = router
 import * as echarts from 'echarts'
 window.__HC_ECHART__ = echarts
+
+// 暴露 Pinia Store 给动态页面
+window.__HC_STORES__ = {
+  dict: useDictStore(),
+  metadata: useMetadataStore()
+}
 
 // 挂载常用组件到全局，解决动态页面编译后 components 引用报错问题
 window.Pagination = Pagination;

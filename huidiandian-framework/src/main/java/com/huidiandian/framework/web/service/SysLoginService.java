@@ -59,9 +59,10 @@ public class SysLoginService
      * @param password 密码
      * @param code 验证码
      * @param uuid 唯一标识
+     * @param appId 应用ID
      * @return 结果
      */
-    public Map<String, Object> login(String username, String password, String code, String uuid)
+    public Map<String, Object> login(String username, String password, String code, String uuid, String appId)
     {
         // 验证码校验
         validateCaptcha(username, code, uuid);
@@ -95,6 +96,10 @@ public class SysLoginService
         }
         AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_SUCCESS, MessageUtils.message("user.login.success")));
         LoginUser loginUser = (LoginUser) authentication.getPrincipal();
+        // 设置登录的应用ID
+        if (StringUtils.isNotEmpty(appId)) {
+            loginUser.setAppId(appId);
+        }
         recordLoginInfo(loginUser.getId());
         // 生成token
         return tokenService.createToken(loginUser);

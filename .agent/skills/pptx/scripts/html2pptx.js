@@ -918,7 +918,7 @@ async function html2pptx(htmlFile, pres, options = {}) {
       const page = await browser.newPage();
       page.on('console', (msg) => {
         // Log the message text to your test runner's console
-        console.log(`Browser console: ${msg.text()}`);
+        // console.log(`Browser console: ${msg.text()}`);
       });
 
       await page.goto(`file://${filePath}`);

@@ -246,7 +246,7 @@ async function handleQuery() {
         total.value = res.total || 0;
     }
   } catch (e) {
-    console.error('Fetch related data failed', e);
+    // console.error('Fetch related data failed', e);
   } finally {
     loading.value = false;
   }

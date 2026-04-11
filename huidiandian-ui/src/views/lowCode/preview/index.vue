@@ -69,14 +69,23 @@ const fileId = ref(route.query.id);
 const ticket = ref(route.query.ticket);
 const fileName = ref(route.query.name || '');
 const fileType = ref(route.query.type || 'other');
+const appId = ref(route.query.appId);
 const baseUrl = import.meta.env.VITE_APP_BASE_API;
 
 const fileUrl = computed(() => {
+    let url = '';
+    // 优先使用票据预览，避免 el-image 等标签请求时因缺少令牌导致 403
     if (ticket.value) {
-        return `${baseUrl}/lowCode/file/preview?ticket=${ticket.value}&type=${fileType.value}`;
+        url = `${baseUrl}/lowCode/file/preview?ticket=${ticket.value}&type=${fileType.value}`;
+    } 
+    // 注意：不再提供基于 ID 的默认预览 URL 备选项，因为它会导致在 ticket 异步获取期间发起一次无效的请求
+    // 且大多数情况下直接请求 ID 会因为未携带 Authorization Header 而失败
+
+    // 注入 appId 和文件名优化预览体验
+    if (url && appId.value && !url.includes('appId=')) {
+        url += `&appId=${appId.value}`;
     }
-    if (!fileId.value) return '';
-    return `${baseUrl}/lowCode/file/preview?id=${fileId.value}&type=${fileType.value}`;
+    return url;
 });
 
 const unsupportedMsg = computed(() => {
@@ -100,7 +109,11 @@ const handleDownload = () => {
         }
 
         const name = fileName.value || 'download';
-        const url = `${baseUrl}/lowCode/file/download?ticket=${newTicket}&fileName=${encodeURIComponent(name)}`;
+        let url = `${baseUrl}/lowCode/file/download?ticket=${newTicket}&fileName=${encodeURIComponent(name)}`;
+        
+        if (appId.value && !url.includes('appId=')) {
+            url += `&appId=${appId.value}`;
+        }
 
         const link = document.createElement('a');
         link.href = url;
@@ -129,7 +142,7 @@ onMounted(async () => {
     // 如果只有 ID 没有票据，则尝试获取票据
     if (!ticket.value && fileId.value) {
         try {
-            const res = await getLcFileTicket(fileId.value);
+            const res = await getLcFileTicket(fileId.value, appId.value);
             if (res.code === 200) {
                 ticket.value = res.data;
             } else {

@@ -69,16 +69,23 @@ import { ElMessage } from 'element-plus';
 const route = useRoute();
 const fileId = ref(route.query.id);
 const ticket = ref(route.query.ticket);
+const appId = ref(route.query.appId);
 const fileName = ref(route.query.name || '');
 const fileType = ref(route.query.type || 'other');
 const baseUrl = import.meta.env.VITE_APP_BASE_API;
 
 const fileUrl = computed(() => {
+    let url = '';
+    // 优先使用票据预览，避免 el-image 等标签请求时因缺少令牌导致 403
     if (ticket.value) {
-        return `${baseUrl}/system/file/preview?ticket=${ticket.value}&type=${fileType.value}`;
+        url = `${baseUrl}/system/file/preview?ticket=${ticket.value}&type=${fileType.value}`;
+    } 
+    // 注意：不再提供基于 ID 的默认预览 URL 备选项，因为异步获取票据期间会发起无效的 ID 请求
+    
+    if (url && appId.value && !url.includes('appId=')) {
+        url += `&appId=${appId.value}`;
     }
-    if (!fileId.value) return '';
-    return `${baseUrl}/system/file/preview?id=${fileId.value}&type=${fileType.value}`;
+    return url;
 });
 
 const unsupportedMsg = computed(() => {
@@ -103,7 +110,11 @@ const handleDownload = () => {
         }
 
         const name = fileName.value || 'download';
-        const url = `${baseUrl}/system/file/download?ticket=${newTicket}&fileName=${encodeURIComponent(name)}`;
+        let url = `${baseUrl}/system/file/download?ticket=${newTicket}&fileName=${encodeURIComponent(name)}`;
+        
+        if (appId.value && !url.includes('appId=')) {
+            url += `&appId=${appId.value}`;
+        }
 
         const link = document.createElement('a');
         link.href = url;
@@ -121,9 +132,26 @@ const handleClose = () => {
     window.close();
 };
 
-onMounted(() => {
+onMounted(async () => {
     if (fileName.value) {
         document.title = fileName.value + ' - 文件预览';
+    }
+
+    // 如果只有 ID 没有票据，则尝试获取票据
+    if (!ticket.value && fileId.value) {
+        try {
+            const res = await getFileTicket(fileId.value);
+            // 兼容不同的返回结构
+            const t = typeof res === 'object' ? (res.data !== undefined ? res.data : res) : res;
+            if (t) {
+                ticket.value = t;
+            } else {
+                ElMessage.error('获取访问票据失败');
+            }
+        } catch (error) {
+            console.error('Fetch ticket error:', error);
+            // ElMessage.error('系统异常，无法获取访问权限');
+        }
     }
 });
 </script>

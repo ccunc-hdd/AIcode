@@ -1,5 +1,5 @@
 package com.huidiandian.framework.interceptor;
- 
+
 import com.huidiandian.common.constant.AppMessageConstants;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -37,18 +37,18 @@ import java.util.concurrent.TimeUnit;
  */
 @Component
 public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
-    
+
     /**
      * 标记当前请求是否是本拦截器设置了数据源，用于 afterCompletion 决定是否清理
      */
     private static final ThreadLocal<Boolean> APP_DS_SET = new ThreadLocal<>();
-    
+
     /**
      * 本地缓存 appKey -> [ownerId, expireMs]
      * TTL=60s，避免每个请求都查主库
      */
     private final ConcurrentHashMap<String, long[]> ownerCache = new ConcurrentHashMap<>();
-    
+
     /** 定期清理过期缓存，每 2 分钟清理一次 */
     private final ScheduledExecutorService cacheEvictScheduler = Executors.newSingleThreadScheduledExecutor(r -> {
         Thread t = new Thread(r, "owner-cache-evict");
@@ -62,7 +62,7 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
             ownerCache.entrySet().removeIf(e -> e.getValue()[1] < now);
         }, 2, 2, TimeUnit.MINUTES);
     }
-    
+
     @Autowired
     private RedisCache redisCache;
 
@@ -77,20 +77,24 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         if (StringUtils.isEmpty(targetAppId)) {
             targetAppId = request.getParameter("X-App-Id");
         }
+        if (StringUtils.isEmpty(targetAppId)) {
+            targetAppId = request.getParameter("appId");
+        }
         // 尝试从 URI PathVariable 提取 appKey
         if (StringUtils.isEmpty(targetAppId)) {
             @SuppressWarnings("unchecked")
-            Map<String, String> uriVariables = (Map<String, String>) request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
+            Map<String, String> uriVariables = (Map<String, String>) request
+                    .getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE);
             if (uriVariables != null && uriVariables.containsKey("appKey")) {
                 targetAppId = uriVariables.get("appKey");
             }
         }
-
-        // 2. 检查是否为放行的匿名接口
-        boolean isAnonymous = false;
-        if (handler instanceof HandlerMethod) {
-            HandlerMethod hm = (HandlerMethod) handler;
-            isAnonymous = hm.hasMethodAnnotation(Anonymous.class) || hm.getBeanType().isAnnotationPresent(Anonymous.class);
+        // 尝试从 Referer 提取（针对标签直接引用资源、iframe 等无法设置自定义 header 的场景）
+        if (StringUtils.isEmpty(targetAppId)) {
+            String referer = request.getHeader("Referer");
+            if (StringUtils.isNotEmpty(referer)) {
+                targetAppId = extractAppIdFromUrl(referer);
+            }
         }
 
         // 3. 获取当前登录用户 (使用 try-catch 防止未登录异常)
@@ -98,6 +102,19 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         try {
             loginUser = SecurityUtils.getLoginUser();
         } catch (Exception ignored) {
+        }
+
+        // 兜底：如果依然没有 appId，尝试从当前登录会话中通过 Token 提取所属应用身份 (Requirements 改进)
+        if (StringUtils.isEmpty(targetAppId) && loginUser != null && StringUtils.isNotEmpty(loginUser.getAppId())) {
+            targetAppId = loginUser.getAppId();
+        }
+
+        // 2. 检查是否为放行的匿名接口
+        boolean isAnonymous = false;
+        if (handler instanceof HandlerMethod) {
+            HandlerMethod hm = (HandlerMethod) handler;
+            isAnonymous = hm.hasMethodAnnotation(Anonymous.class)
+                    || hm.getBeanType().isAnnotationPresent(Anonymous.class);
         }
 
         // 4. 鉴权变量预定义
@@ -109,14 +126,14 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         if (loginUser != null && loginUser.getUser() != null) {
             // 是否处于主应用环境登录（即未绑定特定子应用 appId）
             isMainAppLogin = StringUtils.isEmpty(loginUser.getAppId());
-            
+
             // 只有主应用环境下的 ID=1 超管才具备跨应用及访问主库的绝对权限 (Requirement 1)
             isMainAppSuperAdmin = SecurityUtils.isAdmin(loginUser.getId()) && isMainAppLogin;
-            
+
             // 判定是否具备实施者角色标识 (Requirement 2 & 3)
             hasImplementerRole = loginUser.getUser().getRoles().stream()
                     .anyMatch(r -> "implementer".equals(r.getRoleKey()));
-            
+
             // 如果处于主应用登录会话，判定当前用户是否为目标子应用的创建者 (Requirement 3: 创建者可回访主应用)
             // 只有主应用账户 ID 才具有与 ownerId 比较的意义，子应用账户 ID 可能会由于独立自增而冲突
             if (isMainAppLogin && StringUtils.isNotEmpty(targetAppId)) {
@@ -124,7 +141,7 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
                 isCreatorOfCurrentApp = (ownerId != null && ownerId.equals(loginUser.getId()));
                 // 关键点：如果当前请求是子应用创建者在回访自己的子库，提升其在当前线程为管理员权限
                 if (isCreatorOfCurrentApp) {
-                   SecurityUtils.setAppCreator(true);
+                    SecurityUtils.setAppCreator(true);
                 }
             }
         }
@@ -159,9 +176,10 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         }
 
         // 情况 B：访问子库 (targetAppId 不为空)
-        
-        // 匿名接口直接放行 (Requirement 5)
-        if (isAnonymous) {
+
+        // 匿名接口或带有短效票据的请求，直接放行并执行切库 (Requirement 5 & 资源预览场景)
+        // 票据 (ticket) 场景适配浏览器原生加载资源的鉴权缺失
+        if (isAnonymous || StringUtils.isNotEmpty(request.getParameter("ticket"))) {
             DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
             APP_DS_SET.set(Boolean.TRUE);
             return true;
@@ -218,44 +236,25 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
     private Long getAppOwnerId(String targetAppId) {
         long now = System.currentTimeMillis();
         long[] cached = ownerCache.get(targetAppId);
-        Long ownerId = (cached != null && cached[1] > now) ? cached[0] : null;
-        if (ownerId != null) {
-            return ownerId;
+        if (cached != null && cached[1] > now) {
+            return cached[0];
         }
 
-        // 1. 优先尝试从 Redis 获取 (SysAppServiceImpl 会在初始化和变更时维护此缓存)
-        try {
-            Object appObj = redisCache.getCacheObject(CacheConstants.SYS_APP_KEY + targetAppId);
-            if (appObj != null) {
-                if (appObj instanceof Map) {
-                    Object oid = ((Map<?, ?>) appObj).get("ownerId");
-                    ownerId = oid != null ? Long.valueOf(oid.toString()) : null;
-                } else if (appObj instanceof JSONObject) {
-                    ownerId = ((JSONObject) appObj).getLong("ownerId");
-                }
-                if (ownerId != null) {
-                    ownerCache.put(targetAppId, new long[]{ownerId, now + 60_000L});
-                    return ownerId;
-                }
-            }
-        } catch (Exception e) {
-            // Redis 异常时回退到 DB 查询，不中断流程
-        }
-
-        // 2. Redis 未命中或异常，从 DB 查询 (调用服务接口实现类)
+        // 直接调用已具备 Redis 缓存能力的 Service 方法
         try {
             SysApp app = sysAppService.selectSysAppByAppKey(targetAppId);
             if (app != null && "0".equals(app.getStatus())) {
-                ownerId = app.getOwnerId();
+                Long ownerId = app.getOwnerId();
                 if (ownerId != null) {
-                    ownerCache.put(targetAppId, new long[]{ownerId, now + 60_000L});
+                    ownerCache.put(targetAppId, new long[] { ownerId, now + 60_000L });
                 }
+                return ownerId;
             }
         } catch (Exception e) {
-            // 找不到或鉴权异常
+            // 记录异常但不中断流程
             return null;
         }
-        return ownerId;
+        return null;
     }
 
     @Override
@@ -263,12 +262,38 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
             Object handler, Exception ex) throws Exception {
         // 清理创建者权限标识，防止线程池复用导致的权限污染
         SecurityUtils.clearAppCreator();
-        
+
         // 只有当前请求是本拦截器设置了数据源，才清理，避免清掉其他 AOP 切面（如 @DataSource）设置的数据源
         // afterCompletion 无论正常还是异常都执行，确保 ThreadLocal 一定被清理
         if (Boolean.TRUE.equals(APP_DS_SET.get())) {
             DynamicDataSourceContextHolder.clearDataSourceType();
             APP_DS_SET.remove();
         }
+    }
+
+    /**
+     * 从 URL 中提取 appId 参数
+     */
+    private String extractAppIdFromUrl(String url) {
+        if (StringUtils.isEmpty(url)) {
+            return null;
+        }
+        // 处理 query 参数: ?appId=xxx 或 &appId=xxx
+        int start = url.indexOf("appId=");
+        if (start != -1) {
+            String sub = url.substring(start + 6);
+            int end = sub.indexOf("&");
+            return end == -1 ? sub : sub.substring(0, end);
+        }
+        // 处理路径参数: /app/xxx/...
+        if (url.contains("/app/")) {
+            String[] segments = url.split("/");
+            for (int i = 0; i < segments.length - 1; i++) {
+                if ("app".equals(segments[i])) {
+                    return segments[i + 1];
+                }
+            }
+        }
+        return null;
     }
 }

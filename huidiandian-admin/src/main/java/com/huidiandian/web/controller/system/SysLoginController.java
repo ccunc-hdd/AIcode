@@ -64,7 +64,8 @@ public class SysLoginController {
         // 生成令牌
         Map<String, Object> tokenMap = loginService.login(loginBody.getUsername(), loginBody.getPassword(),
                 loginBody.getCode(),
-                loginBody.getUuid());
+                loginBody.getUuid(),
+                loginBody.getAppId());
         ajax.put(Constants.ACCESS_TOKEN, tokenMap.get(Constants.ACCESS_TOKEN));
         ajax.put(Constants.REFRESH_TOKEN, tokenMap.get(Constants.REFRESH_TOKEN));
         return ajax;

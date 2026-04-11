@@ -9,6 +9,14 @@ export function listApp(query) {
   })
 }
 
+// 查询处于正常状态的应用列表 (用于登录页)
+export function listActiveApp() {
+  return request({
+    url: '/system/app/active/list',
+    method: 'get'
+  })
+}
+
 // 查询微应用详细
 export function getApp(appId) {
   return request({

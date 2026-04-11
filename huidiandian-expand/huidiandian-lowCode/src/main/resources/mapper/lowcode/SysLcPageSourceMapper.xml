@@ -56,21 +56,42 @@
     </select>
 
     <select id="selectById" parameterType="Long" resultMap="SysLcPageSourceResult">
-        <include refid="selectSysLcPageSourceVo"/>
-        where id = #{id}
+        select t.id, t.page_code, t.page_name, t.page_description, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type,
+               c.node_name as category_name,
+               c2.node_name as page_function_type_name,
+               m.table_name as model_table_name
+        from sys_lc_page_source t
+        left join sys_category_tree c on t.page_category = c.id
+        left join sys_category_tree c2 on t.page_function_type = c2.id
+        left join sys_lc_model_table m on t.model_id = m.id
+        where t.id = #{id}
     </select>
 
     <select id="selectByPageCode" parameterType="String" resultMap="SysLcPageSourceResult">
-        <include refid="selectSysLcPageSourceVo"/>
-        where page_code = #{pageCode}
+        select t.id, t.page_code, t.page_name, t.page_description, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type,
+               c.node_name as category_name,
+               c2.node_name as page_function_type_name,
+               m.table_name as model_table_name
+        from sys_lc_page_source t
+        left join sys_category_tree c on t.page_category = c.id
+        left join sys_category_tree c2 on t.page_function_type = c2.id
+        left join sys_lc_model_table m on t.model_id = m.id
+        where t.page_code = #{pageCode}
     </select>
 
     <select id="selectByPageCodeAndTerminal" resultMap="SysLcPageSourceResult">
-        <include refid="selectSysLcPageSourceVo"/>
+        select t.id, t.page_code, t.page_name, t.page_description, t.vue_source, t.status, t.create_by, t.create_time, t.update_by, t.update_time, t.remark, t.model_id, t.terminal_type, t.page_category, t.page_function_type, t.page_type,
+               c.node_name as category_name,
+               c2.node_name as page_function_type_name,
+               m.table_name as model_table_name
+        from sys_lc_page_source t
+        left join sys_category_tree c on t.page_category = c.id
+        left join sys_category_tree c2 on t.page_function_type = c2.id
+        left join sys_lc_model_table m on t.model_id = m.id
         <where>
-            page_code = #{pageCode} and terminal_type = #{terminalType}
-            <if test="modelId != null"> and model_id = #{modelId}</if>
-            <if test="modelId == null"> and model_id is null</if>
+            t.page_code = #{pageCode} and t.terminal_type = #{terminalType}
+            <if test="modelId != null"> and t.model_id = #{modelId}</if>
+            <if test="modelId == null"> and t.model_id is null</if>
         </where>
     </select>
 

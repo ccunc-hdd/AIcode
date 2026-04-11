@@ -48,6 +48,7 @@
 import { ref, getCurrentInstance } from 'vue';
 import { useRouter } from 'vue-router';
 import { listPage } from "@/api/lowCode/page";
+import { getAppPath } from '@/utils/huidiandian';
 import FieldAdjustment from './FieldAdjustment.vue';
 
 const { proxy } = getCurrentInstance();
@@ -78,7 +79,7 @@ async function handleDesignForm(row) {
         // 寻找类型为表单的页面。建表时会自动创建 pageType 为 'form' 的页面
         let targetPage = pages[0];
         if (targetPage) {
-            const routeData = router.resolve(`/low-code/design-form/${targetPage.id}`);
+            const routeData = router.resolve(getAppPath(`/low-code/design-form/${targetPage.id}`));
             window.open(routeData.href, '_blank');
         } else {
             proxy.$modal.msgWarning("未找到关联的表单页面，请先创建或发布模块");

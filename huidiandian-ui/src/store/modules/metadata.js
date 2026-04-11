@@ -13,9 +13,10 @@ const useMetadataStore = defineStore('metadata', {
      * 获取字段关联配置 (带缓存和并发请求合并)
      * @param {string} tablename 
      * @param {string} columnname 
+     * @param {string} appId
      */
-    async getFieldConfig(tablename, columnname) {
-      const cacheKey = `${tablename}:${columnname}`;
+    async getFieldConfig(tablename, columnname, appId) {
+      const cacheKey = `${appId || 'master'}:${tablename}:${columnname}`;
       
       // 1. 优先检查缓存
       if (this.configCache.has(cacheKey)) {
@@ -31,8 +32,8 @@ const useMetadataStore = defineStore('metadata', {
       const requestPromise = (async () => {
         try {
           const res = await getFieldConfig({ 
-            tableName: tablename, 
-            columnName: columnname 
+              tableName: tablename, 
+              columnName: columnname 
           });
           
           if (res.code === 200 && res.data) {
@@ -41,7 +42,7 @@ const useMetadataStore = defineStore('metadata', {
           }
           return null;
         } catch (error) {
-          console.error('Failed to fetch field metadata:', error);
+          // console.error('Failed to fetch field metadata:', error);
           return null;
         } finally {
           // 请求完成，移除 pending 状态
@@ -56,11 +57,13 @@ const useMetadataStore = defineStore('metadata', {
     /**
      * 获取分类树数据 (带缓存和并发请求合并)
      * @param {string} categoryType 
+     * @param {string} appId
      */
-    async getCategoryTree(categoryType) {
+    async getCategoryTree(categoryType, appId) {
       if (!categoryType) return null;
       
-      const cacheKey = `tree:${categoryType}`;
+      const appKey = appId || 'master';
+      const cacheKey = `${appKey}:tree:${categoryType}`;
       
       // 1. 优先检查缓存
       if (this.categoryTreeCache.has(cacheKey)) {
@@ -87,7 +90,7 @@ const useMetadataStore = defineStore('metadata', {
           }
           return [];
         } catch (error) {
-          console.error('Failed to fetch category tree:', error);
+          // console.error('Failed to fetch category tree:', error);
           return [];
         } finally {
           this.pendingRequests.delete(cacheKey);

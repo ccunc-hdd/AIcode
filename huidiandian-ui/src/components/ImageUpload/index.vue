@@ -100,7 +100,14 @@ const number = ref(0)
 const uploadList = ref([])
 const baseUrl = import.meta.env.VITE_APP_BASE_API
 const uploadImgUrl = computed(() => import.meta.env.VITE_APP_BASE_API + props.action) // 上传的图片服务器地址
-const headers = ref({ Authorization: "Bearer " + getToken() })
+const headers = computed(() => {
+  const h = { Authorization: "Bearer " + getToken() };
+  const appId = sessionStorage.getItem('App-Id');
+  if (appId) {
+    h['X-App-Id'] = appId;
+  }
+  return h;
+})
 const fileList = ref([])
 const showTip = computed(
   () => props.isShowTip && (props.fileType || props.fileSize)
@@ -115,6 +122,12 @@ const previewTitle = ref("");
 function getPreviewUrl(url) {
   if (!url) return "";
   if (url.indexOf("http") === 0 || url.indexOf("https") === 0 || url.indexOf("blob:") === 0) return url;
+  
+  // 处理多应用预览路径
+  const appId = sessionStorage.getItem('App-Id');
+  if (appId && url.startsWith('/') && !url.includes('appId=')) {
+     return url + (url.includes('?') ? '&' : '?') + 'appId=' + appId;
+  }
   return url;
 }
 
@@ -138,7 +151,7 @@ watch(() => props.modelValue, val => {
         if (nameParam) {
            newItem = { name: decodeURIComponent(nameParam[1]), url: getPreviewUrl(item), fileId: item.match(/[?&]id=(\d+)/)?.[1] };
         } else if (/^\d+$/.test(item)) {
-           newItem = { name: item, url: getPreviewUrl(`/lowCode/file/preview?id=${item}&type=image`), fileId: item };
+           newItem = { name: item, url: getPreviewUrl(`/lowCode/preview/viewer?id=${item}&type=image`), fileId: item };
         } else {
            newItem = { name: item, url: getPreviewUrl(item) }
         }
@@ -154,7 +167,7 @@ watch(() => props.modelValue, val => {
       if (newItem.url) {
         newItem.url = getPreviewUrl(newItem.url);
         // 如果 url 是跳转预览页面的形式，则将其设为 previewUrl
-        if (newItem.url.includes('/lowCode/file/preview') && !newItem.url.includes('ticket=') && newItem.fileId) {
+        if (newItem.url.includes('/lowCode/preview/viewer') && !newItem.url.includes('ticket=') && newItem.fileId) {
           if (!newItem.previewUrl) {
             newItem.previewUrl = newItem.url;
           }
@@ -237,13 +250,13 @@ async function handleUploadSuccess(res, file) {
   if (res.code === 200) {
     const data = res.data || res;
     const fileId = data.id || data.value || data.fileName || data.url;
-    let previewUrl = data.url || data.fileName || `/lowCode/file/preview?id=${fileId}&type=image`;
+    let previewUrl = data.url || data.fileName || `/lowCode/preview/viewer?id=${fileId}&type=image`;
     previewUrl = getPreviewUrl(previewUrl);
     const fileName = data.originalFilename || data.fileName || file.name;
     const item = { name: fileName, url: previewUrl, fileId: fileId };
     
-    // 如果是低代码图片地址，获取渲染凭证
-    if (previewUrl.includes('/lowCode/file/preview')) {
+    // 如果是低代码图片预览地址，获取渲染凭证
+    if (previewUrl.includes('/lowCode/preview/viewer')) {
        item.previewUrl = previewUrl;
        await handleFetchRenderUrl(item);
     }
@@ -290,11 +303,14 @@ function handleUploadError() {
 // 预览
 function handlePictureCardPreview(file) {
   let url = getPreviewUrl(file.previewUrl || file.url);
-  // 确保包含 type=image 参数
-  if (url.includes('/lowCode/file/preview') && !url.includes('type=')) {
-    url += (url.includes('?') ? '&' : '?') + 'type=image';
+  // 转换 API URL 为前端 Viewer 页面 URL，避免同名路由冲突且增强预览功能
+  if (url.includes('/lowCode/file/preview') && !url.includes('ticket=')) {
+    url = url.replace('/lowCode/file/preview', '/lowCode/preview/viewer');
   }
-  
+  if (!url.includes('type=')) {
+      url += (url.includes('?') ? '&' : '?') + 'type=image';
+  }
+  console.log(url)
   previewTitle.value = file.name || "图片预览";
   previewSrc.value = url;
   previewOpen.value = true;

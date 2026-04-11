@@ -85,9 +85,9 @@ const mapToElementTag = (col, tableName, modelId) => {
         return `<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" dialog-type="${dialogType}" show-type="${showType}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
       }
     case "image-upload":
-      return `<image-upload ${prop} :action="\`/lowCode/file/upload/\${tableName}\`" :disabled="isReadOnly" />`;
+      return `<image-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`;
     case "upload":
-      return `<file-upload ${prop} :action="\`/lowCode/file/upload/\${tableName}\`" :disabled="isReadOnly" />`;
+      return `<file-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`;
     case "city-select":
       return `<city-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
     case "map":
@@ -153,17 +153,18 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `const rawRoute = route; // Cache for closure if needed\n`;
   sb += `const emit = defineEmits(['success', 'cancel', 'switch-mode']);\n\n`;
 
-  sb += `const currentMode = computed(() => props.mode || (route && route.path && route.path.startsWith('/dynamic/') ? route.query?.mode : undefined) || 'add');\n`;
+  sb += `const currentMode = computed(() => props.mode || (route && route.path && route.path.includes('/dynamic/') ? route.query?.mode : undefined) || 'add');\n`;
   sb += `const currentId = computed(() => {\n`;
   sb += `  // 如果通过 Props 传入了模式，说明它是作为子表单操作，ID 必须来自 Props 或后续提交产生，绝不能读取全局路由\n`;
   sb += `  if (props.mode) return props.id;\n`;
-  sb += `  return props.id || (route && route.path && route.path.startsWith('/dynamic/') ? route.query?.id : undefined);\n`;
+  sb += `  return props.id || (route && route.path && route.path.includes('/dynamic/') ? route.query?.id : undefined);\n`;
   sb += `});\n\n`;
 
   sb += `const formRef = ref();\n`;
   sb += `const submitLoading = ref(false);\n`;
   sb += `const modelId = ref(${table.id});\n`;
-  sb += `const tableName = ref('${table.tableName}');\n\n`;
+  sb += `const tableName = ref('${table.tableName}');\n`;
+  sb += `const appId = ref(sessionStorage.getItem('App-Id'));\n\n`;
 
   for (const col of columns) {
     if (col.columnCategory === "business" && isSelectType(col.componentType)) {
@@ -195,6 +196,30 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `  return map[currentMode.value] || '未知';\n`;
   sb += `});\n\n`;
 
+  sb += `const loadOptions = async () => {\n`;
+  for (const col of columns) {
+    if (col.columnCategory === "business" && isSelectType(col.componentType)) {
+      sb += `  metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId.value).then(data => {\n`;
+      sb += `    ${col.columnName}Options.value = data || [];\n`;
+      sb += `  });\n`;
+    }
+  }
+  sb += `};\n\n`;
+
+  sb += `const loadDetail = async () => {\n`;
+  sb += `  try {\n`;
+  sb += `    const res = await request({\n`;
+  sb += `      url: \`/lowCode/data/\${tableName.value}/\${currentId.value}\`,\n`;
+  sb += `      method: 'get'\n`;
+  sb += `    });\n`;
+  sb += `    if (res.code === 200 && res.data) {\n`;
+  sb += `      Object.assign(form, res.data);\n`;
+  sb += `    }\n`;
+  sb += `  } catch (error) {\n`;
+  sb += `    // console.error('加载详情失败', error);\n`;
+  sb += `  }\n`;
+  sb += `};\n\n`;
+
   sb += `onMounted(() => {\n`;
   sb += `  loadOptions();\n`;
   sb += `  if (currentId.value && !['add', 'relate'].includes(currentMode.value)) {\n`;
@@ -208,29 +233,7 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `  }\n`;
   sb += `}, { immediate: false });\n\n`;
 
-  sb += `const loadOptions = async () => {\n`;
-  for (const col of columns) {
-    if (col.columnCategory === "business" && isSelectType(col.componentType)) {
-      sb += `  metadataStore.getCategoryTree(\`\${tableName.value}_${col.columnName}\`).then(data => {\n`;
-      sb += `    ${col.columnName}Options.value = data || [];\n`;
-      sb += `  });\n`;
-    }
-  }
-  sb += `};\n\n`;
 
-  sb += `const loadDetail = async () => {\n`;
-  sb += `  try {\n`;
-  sb += `    const res = await request({\n`;
-  sb += `      url: \`/lowCode/data/\${tableName.value}/\${currentId.value}\`,\n`;
-  sb += `      method: 'get'\n`;
-  sb += `    });\n`;
-  sb += `    if ((res.code === 200) && res.data) {\n`;
-  sb += `      Object.assign(form, res.data);\n`;
-  sb += `    }\n`;
-  sb += `  } catch (error) {\n`;
-  sb += `    console.error('加载详情失败', error);\n`;
-  sb += `  }\n`;
-  sb += `};\n\n`;
 
   sb += `const onSubmit = async () => {\n`;
   sb += `  if (!formRef.value) return;\n`;
@@ -255,14 +258,14 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `          \n`;
   sb += `          emit('switch-mode', 'view', entryId);\n`;
   sb += `          \n`;
-  sb += `          if (router && route && route.path && route.path.startsWith('/dynamic/')) {\n`;
+  sb += `          if (router && route && route.path && route.path.includes('/dynamic/')) {\n`;
   sb += `            router.push({ path: route.path, query: { ...route.query, mode: 'view', id: entryId } });\n`;
   sb += `          }\n`;
   sb += `        } else {\n`;
   sb += `          ElMessage.error(res.msg || '提交失败');\n`;
   sb += `        }\n`;
   sb += `      } catch (error) {\n`;
-  sb += `        console.error('提交失败', error);\n`;
+  sb += `        // console.error('提交失败', error);\n`;
   sb += `      } finally {\n`;
   sb += `        submitLoading.value = false;\n`;
   sb += `      }\n`;
@@ -277,7 +280,7 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `const handleEdit = () => {\n`;
   sb += `  emit('switch-mode', 'edit');\n`;
   sb += `  // 只有非组件形式（无 props.mode）且路由匹配时，才允许修改全局 url\n`;
-  sb += `  if (!props.mode && router && route && route.path && route.path.startsWith('/dynamic/')) {\n`;
+  sb += `  if (!props.mode && router && route && route.path && route.path.includes('/dynamic/')) {\n`;
   sb += `    router.push({ path: route.path, query: { ...route.query, mode: 'edit', id: currentId.value } });\n`;
   sb += `  }\n`;
   sb += `};\n\n`;
@@ -301,7 +304,10 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `    return valArr.map(v => getValueLabel(v)).join(', ');\n`;
   sb += `  }\n`;
   sb += `  return getValueLabel(valArr);\n`;
-  sb += `};\n`;
+  sb += `};\n\n`;
+  sb += `const getUploadAction = (tName) => {\n`;
+  sb += `  return \`/lowCode/file/upload/\${tName}\`;\n`;
+  sb += `};\n\n`;
 
   sb += `</script>\n\n`;
 
@@ -332,6 +338,8 @@ export function buildListSfcTemplate(table, columns) {
   const queryCols = columns.filter(c => c.isQuery === 1 && c !== treeCol);
   const isFlow = table.isWorkflowEnabled === '1';
   const listCols = columns.filter(c => c.isList === 1);
+  const remoteCols = columns.filter(c => (c.isQuery === 1 || c.isList === 1) && REMOTE_DATA_COMPONENTS.includes(c.componentType));
+  const uniqueRemoteCols = Array.from(new Map(remoteCols.map(c => [c.columnName, c])).values());
 
   if (treeCol) {
     sb += `    <el-row :gutter="20">\n`;
@@ -504,7 +512,7 @@ export function buildListSfcTemplate(table, columns) {
   sb += `              <el-button link type="primary" icon="View" @click="handleView(scope.row)">查看</el-button>\n`;
   if (isFlow) {
     sb += `              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">修改</el-button>\n`;
-    sb += `              <template v-if="true">\n`; // Always render template if isFlow is true
+    sb += `              <template v-if="true">\n`; 
     sb += `                <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="scope.row.audit_status == '0' || !scope.row.audit_status">提交审核</el-button>\n`;
     // sb += `                <el-button link type="warning" icon="Check" @click="handleAudit(scope.row)" v-if="scope.row.audit_status == '1'">审核</el-button>\n`;
     sb += `              </template>\n`;
@@ -526,7 +534,7 @@ export function buildListSfcTemplate(table, columns) {
 
   // 动态表单组件对话框
   sb += `    <el-dialog v-model="formOpen" width="1120px" append-to-body destroy-on-close class="form-dialog" :show-close="false">\n`;
-  sb += `       <dynamic-renderer v-if="formOpen" :path="\`/dynamic/\${tableName}/form\`" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleSwitchMode" />\n`;
+  sb += `       <dynamic-renderer v-if="formOpen" :path="getFormPath()" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleSwitchMode" />\n`;
   sb += `    </el-dialog>\n`;
 
   sb += `    <!-- 预览对话框 -->\n`;
@@ -571,7 +579,8 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `const previewTitle = ref("");\n\n`;
 
   sb += `const modelId = ref(${table.id});\n`;
-  sb += `const tableName = ref('${table.tableName}');\n\n`;
+  sb += `const tableName = ref('${table.tableName}');\n`;
+  sb += `const appId = ref(sessionStorage.getItem('App-Id'));\n\n`;
 
   sb += `const data = reactive({\n`;
   sb += `  queryParams: {\n`;
@@ -590,13 +599,8 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `});\n`;
   sb += `const { queryParams } = toRefs(data);\n\n`;
 
-  if (treeCol) {
-    sb += `const ${treeCol.columnName}Options = ref([]);\n`;
-  }
-  for (const col of queryCols) {
-    if (REMOTE_DATA_COMPONENTS.includes(col.componentType)) {
-      sb += `const ${col.columnName}Options = ref([]);\n`;
-    }
+  for (const col of uniqueRemoteCols) {
+    sb += `const ${col.columnName}Options = ref([]);\n`;
   }
   sb += `\n`;
 
@@ -622,17 +626,10 @@ const metadataStore = useMetadataStore();\n\n`;
   }
 
   sb += `const loadOptions = async () => {\n`;
-  if (treeCol) {
-    sb += `  metadataStore.getCategoryTree(\`\${tableName.value}_${treeCol.columnName}\`).then(data => {\n`;
-    sb += `    ${treeCol.columnName}Options.value = data || [];\n`;
+  for (const col of uniqueRemoteCols) {
+    sb += `  metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId.value).then(data => {\n`;
+    sb += `    ${col.columnName}Options.value = data || [];\n`;
     sb += `  });\n`;
-  }
-  for (const col of queryCols) {
-    if (REMOTE_DATA_COMPONENTS.includes(col.componentType)) {
-      sb += `  request({ url: '/system/categoryTree/tree', method: 'get', params: { categoryType: \`\${tableName.value}_${col.columnName}\` } }).then(res => {\n`;
-      sb += `    if (res.code === 200) ${col.columnName}Options.value = res.data || [];\n`;
-      sb += `  });\n`;
-    }
   }
   sb += `};\n\n`;
 
@@ -681,6 +678,12 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `  formMode.value = mode;\n`;
   sb += `  if (id) formId.value = id;\n`;
   sb += `};\n\n`;
+  sb += `const getFormPath = () => {\n`;
+  sb += `  const path = \`/dynamic/\${tableName.value}/form\`;\n`;
+  sb += `  const appId = sessionStorage.getItem('App-Id');\n`;
+  sb += `  if (appId) return \`/app/\${appId}\${path}\`;\n`;
+  sb += `  return \`/main\${path}\`;\n`;
+  sb += `};\n\n`;
 
   sb += `const getLabel = (options, value) => {\n`;
   sb += `  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;\n`;
@@ -711,8 +714,9 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `  else if (['mp4', 'avi', 'mov', 'wmv'].includes(ext)) type = 'video';\n`;
   sb += `  else if (['doc', 'docx', 'pdf', 'txt', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) type = 'doc';\n`;
   sb += `  else if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) type = 'zip';\n`;
-  sb += `  if (url.includes('/lowCode/file/preview') && !url.includes('type=')) {\n`;
-  sb += `    url += (url.includes('?') ? '&' : '?') + 'type=' + type;\n`;
+  sb += `  if (url.includes('/lowCode/preview/viewer')) {\n`;
+  sb += `    if (!url.includes('type=')) url += (url.includes('?') ? '&' : '?') + 'type=' + type;\n`;
+  sb += `    if (!url.includes('appId=') && appId.value) url += (url.includes('?') ? '&' : '?') + 'appId=' + appId.value;\n`;
   sb += `  }\n`;
   sb += `  previewTitle.value = name;\n`;
   sb += `  previewSrc.value = url;\n`;
@@ -798,7 +802,7 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `.form-dialog :deep(.el-dialog__header) {\n`;
   sb += `  padding: 0 !important;\n`;
   sb += `  margin: 0 !important;\n`;
-  sb += `  display: none;\n`; // Maintain display none just in case
+  sb += `  display: none;\n`;
   sb += `}\n`;
   sb += `.form-dialog :deep(.el-dialog__body) {\n`;
   sb += `  padding: 0 !important;\n`;

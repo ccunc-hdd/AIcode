@@ -59,10 +59,10 @@
                             <span>{{ scope.row.flowCode || '未绑定' }}</span>
                         </template>
                     </el-table-column>
-                    <el-table-column label="启用工作流" align="center" prop="isWorkflowEnabled">
+                    <el-table-column label="工作流" align="center" prop="isWorkflowEnabled">
                         <template #default="scope">
                             <el-tag :type="scope.row.isWorkflowEnabled === '1' ? 'success' : 'info'">
-                                {{ scope.row.isWorkflowEnabled === '1' ? '已启用' : '已禁用' }}
+                                {{ scope.row.isWorkflowEnabled === '1' ? '已启用' : '未启用' }}
                             </el-tag>
                         </template>
                     </el-table-column>
@@ -163,7 +163,7 @@ import { listDefinition } from "@/api/flow/definition";
 import { checkPermi } from "@/utils/permission";
 import { getCurrentInstance, reactive, ref, toRefs, watch } from "vue";
 import { useRouter } from "vue-router";
-import { parseTime } from '@/utils/huidiandian'
+import { parseTime, getAppPath } from '@/utils/huidiandian'
 import { pinyin } from 'pinyin-pro';
 
 const { proxy } = getCurrentInstance();
@@ -379,20 +379,20 @@ function handleUpdate(row) {
 
 /** 查看下属列视图 */
 function handleViewColumns(row) {
-    router.push("/columns/model/column/" + row.id);
+    router.push(getAppPath("/columns/model/column/" + row.id));
 }
 
 /** 查看低代码页面列表 */
 function handleViewPage(row) {
     if (!row.id) return;
-    router.push({ path: "/lowCode/lowCodeList", query: { modelId: row.id } });
+    router.push({ path: getAppPath("/lowCode/lowCodeList"), query: { modelId: row.id } });
 }
 
 
 /** 查看动态页面列表 */
 function handleViewDynamicPage(row) {
     if (!row.id) return;
-    router.push({ path: "/lowcode/dynamicPage", query: { modelId: row.id } });
+    router.push({ path: getAppPath("/lowcode/dynamicPage"), query: { modelId: row.id } });
 }
 
 

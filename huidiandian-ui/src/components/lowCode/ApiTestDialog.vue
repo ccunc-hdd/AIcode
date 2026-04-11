@@ -111,7 +111,7 @@ function handleExecuteTest() {
 /** 复制调用示例 */
 function handleCopyUsage() {
     const codeSnippet = `executeDataService('${testForm.code}', '${testForm.method}', ${testForm.paramsStr}).then(res => {
-    console.log('请求结果:', res);
+    // console.log('请求结果:', res);
 });`;
     
     if (navigator.clipboard) {

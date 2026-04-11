@@ -14,6 +14,7 @@ import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.core.domain.entity.SysMenu;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysMenuService;
@@ -68,11 +69,11 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                     "保存页面'" + source.getPageName() + "'失败，" + terminalLabel + "编码'" + source.getPageCode() + "'已存在");
         }
 
-        source.setId(IdUtils.getSnowflakeId());
-        source.setUpdateTime(new Date());
         if (source.getId() == null) {
             // 2. 新增逻辑
+            source.setId(IdUtils.getSnowflakeId());
             source.setCreateTime(new Date());
+            source.setUpdateTime(new Date());
             // 如果前端未指定终端，默认为 PC 端
             if (StringUtils.isEmpty(source.getTerminalType())) {
                 source.setTerminalType(LowCodeConstants.TERMINAL_PC);
@@ -80,6 +81,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             return sourceMapper.insert(source);
         } else {
             // 3. 修改逻辑
+            source.setUpdateTime(new Date());
             return sourceMapper.update(source);
         }
     }
@@ -141,19 +143,25 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
         // --- 校验通过，开始发布流程 ---
 
-        // 解析分类 (优先使用模型表名作为路径，如果没有则按默认逻辑)
-        String category = "common";
-        if (source.getModelId() != null) {
-            SysLcModelTable model = modelService.getModelTableById(source.getModelId());
-            if (model != null && StringUtils.isNotEmpty(model.getTableName())) {
-                category = model.getTableName();
-            }
+        // 解析分类 (层级化路径: appId/tableName)
+        String appId = DynamicDataSourceContextHolder.getDataSourceType();
+        String appPrefix = (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) ? appId + "/" : "main/";
+        String category = appPrefix + "common";
+        if (source.getModelId() != null && StringUtils.isNotEmpty(source.getModelTableName())) {
+            category = appPrefix + source.getModelTableName();
         } else if (source.getPageCategory() != null) {
-            category = String.valueOf(source.getPageCategory());
+            category = appPrefix + String.valueOf(source.getPageCategory());
         } else if (StringUtils.isNotEmpty(routePath)) {
+            // 解析路径做兜底 (识别 /app/xxx/dynamic/tableName 或 /main/dynamic/tableName)
             String[] parts = routePath.startsWith("/") ? routePath.substring(1).split("/") : routePath.split("/");
-            if (parts.length >= 2) {
-                category = parts[1]; // dynamic是parts[0], tableName是parts[1]
+            if (parts.length >= 4 && "app".equals(parts[0])) {
+                // appId = parts[1], dynamic = parts[2], tableName = parts[3]
+                category = parts[1] + "/" + parts[3];
+            } else if (parts.length >= 3 && "main".equals(parts[0])) {
+                // main = parts[0], dynamic = parts[1], tableName = parts[2]
+                category = "main/" + parts[2];
+            } else if (parts.length >= 2) {
+                 category = appPrefix + parts[1];
             }
         }
 
@@ -494,7 +502,8 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
      */
     private void createOrUpdatePageMenu(SysLcPageSource source, String routePath, Long parentId, String oldRoutePath) {
         // 权限标识中引入模型 ID 以实现多租户/多模型环境下的编码唯一性，防止不同模型的同名 pageCode 互相覆盖
-        String perms = "lowcode:page:" + (source.getModelId() != null ? source.getModelId() + ":" : "") + source.getPageCode();
+        String perms = "lowcode:page:" + (source.getModelId() != null ? source.getModelId() + ":" : "")
+                + source.getPageCode();
         SysMenu query = new SysMenu();
         query.setPerms(perms);
 

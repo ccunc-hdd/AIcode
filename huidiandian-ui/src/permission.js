@@ -14,7 +14,7 @@ import Layout from '@/layout'
 
 NProgress.configure({ showSpinner: false })
 
-const whiteList = ['/login', '/register', '/lowCode/file/preview', '/system/library/preview']
+const whiteList = ['/login', '/register', '/lowCode/preview/viewer', '/system/library/preview']
 const loadedPages = new Set()
 
 const isRouteNotFound = (to) => {
@@ -233,6 +233,13 @@ router.beforeEach((to, from, next) => {
         // 刷新场景补丁
         const isAppPath = to.path.startsWith('/app/')
         if (isRouteNotFound(to) && (permissionStore.addRoutes.length === 0 || isAppPath)) {
+          // 防止无限重定向补丁：如果当前已是通过纠偏重定向过来的，且依然找不到路由
+          // 则不再继续重定向，直接放行去 404 页面
+          if (to.query._rd && parseInt(to.query._rd) > 1) {
+            next()
+            return
+          }
+
           let targetTerminal = permissionStore.terminalType || 'admin'
           if (isPortalPath(to.path)) {
             targetTerminal = 'portal'
@@ -244,7 +251,9 @@ router.beforeEach((to, from, next) => {
 
           permissionStore.generateRoutes(targetTerminal).then(() => {
             router.addRoute(NotFoundRoute)
-            next({ ...to, replace: true })
+            // 携带重定向深度标识，防止无限递归
+            const rd = (parseInt(to.query._rd) || 0) + 1
+            next({ ...to, query: { ...to.query, _rd: rd }, replace: true })
           }).catch(() => {
             // 子应用无权访问或其他生成路由失败时，回退到主后台，不直接登出
             if (to.path.startsWith('/app/')) {

@@ -1,0 +1,10 @@
+
+.card-header[data-v-cf0c2483] {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.editor-content-view[data-v-cf0c2483] {
+  padding: 10px 15px;
+  min-height: 100px;
+}

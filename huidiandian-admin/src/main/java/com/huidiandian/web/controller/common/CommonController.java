@@ -21,6 +21,7 @@ import com.huidiandian.common.utils.file.FileUtils;
 import com.huidiandian.framework.config.ServerConfig;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
 /**
  * 通用请求处理
@@ -71,8 +72,13 @@ public class CommonController {
     @PostMapping("/upload")
     public AjaxResult uploadFile(MultipartFile file) throws Exception {
         try {
+            // 获取当前应用ID用于目录 isolation
+            String appId = DynamicDataSourceContextHolder.getDataSourceType();
             // 上传文件路径
             String filePath = Config.getUploadPath();
+            if (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) {
+                filePath += "/" + appId;
+            }
             // 上传并返回新文件名称
             String fileName = FileUploadUtils.upload(filePath, file);
             String url = serverConfig.getUrl() + fileName;
@@ -93,8 +99,13 @@ public class CommonController {
     @PostMapping("/uploads")
     public AjaxResult uploadFiles(List<MultipartFile> files) throws Exception {
         try {
+            // 获取当前应用ID用于目录 isolation
+            String appId = DynamicDataSourceContextHolder.getDataSourceType();
             // 上传文件路径
             String filePath = Config.getUploadPath();
+            if (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) {
+                filePath += "/" + appId;
+            }
             List<String> urls = new ArrayList<String>();
             List<String> fileNames = new ArrayList<String>();
             List<String> newFileNames = new ArrayList<String>();

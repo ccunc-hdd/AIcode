@@ -23,4 +23,9 @@ public interface IAppDatabaseService
      * @param appKey 子应用标识
      */
     public void dropAppDatabase(String appKey) throws Exception;
+    
+    /**
+     * 系统启动时，加载所有已启用的应用数据源到动态数据源池中
+     */
+    void loadAllAppDatasources();
 }

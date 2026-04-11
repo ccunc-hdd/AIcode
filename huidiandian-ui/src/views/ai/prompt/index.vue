@@ -380,7 +380,7 @@ request({
 }).then(res => {
     // res.data 即为替换变量后的提示词内容
     const promptContent = res.data;
-    console.log(promptContent);
+    // console.log(promptContent);
 });`;
 
     if (navigator.clipboard) {

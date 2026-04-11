@@ -27,6 +27,7 @@ huidiandian:
 
 # RocketMQ 配置
 rocketmq:
+  enabled: false # 是否启用 RocketMQ，若设为 false 则子应用创建等流程会回退为同步处理
   name-server: 127.0.0.1:9876
   producer:
     group: huidiandian_app_producer_group
@@ -65,6 +66,8 @@ user:
 
 # Spring配置
 spring:
+  main:
+    allow-bean-definition-overriding: true
   # 资源信息
   messages:
     # 国际化资源文件路径

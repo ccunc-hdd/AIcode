@@ -35,6 +35,18 @@
         </div>
 
         <el-form ref="loginRef" :model="loginForm" :rules="loginRules" class="login-form">
+          <el-form-item prop="appId" v-if="!isSubApp">
+            <el-select v-model="loginForm.appId" placeholder="请选择登录的应用 (不选默认为主应用)" clearable filterable size="large"
+              style="width: 100%" @change="handleAppChange">
+              <template #prefix><svg-icon icon-class="build" class="el-input__icon input-icon" /></template>
+              <el-option label="主管理系统" value="" />
+              <el-option v-for="item in appOptions" :key="item.appId" :label="item.appName" :value="item.appId">
+                <span style="float: left">{{ item.appName }}</span>
+                <span style="float: right; color: #9ca3af; font-size: 12px; margin-left: 10px">{{ item.appKey }}</span>
+              </el-option>
+            </el-select>
+          </el-form-item>
+
           <el-form-item prop="username">
             <el-input v-model="loginForm.username" type="text" size="large" auto-complete="off" placeholder="账号">
               <template #prefix><svg-icon icon-class="user" class="el-input__icon input-icon" /></template>
@@ -84,6 +96,7 @@
 <script setup>
 import { getCodeImg } from "@/api/login"
 import { getConfigKey } from "@/api/system/config"
+import { listActiveApp } from "@/api/system/app"
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import useUserStore from '@/store/modules/user'
@@ -101,7 +114,8 @@ const loginForm = ref({
   password: "",
   rememberMe: false,
   code: "",
-  uuid: ""
+  uuid: "",
+  appId: ""
 })
 
 const loginRules = {
@@ -115,6 +129,11 @@ const loading = ref(false)
 const captchaEnabled = ref(false)
 const register = ref(false)
 const redirect = ref(undefined)
+const appOptions = ref([])
+
+const isSubApp = computed(() => {
+  return route.path.startsWith('/app/') || !!route.params.appKey
+})
 
 watch(route, (newRoute) => {
   redirect.value = newRoute.query && newRoute.query.redirect
@@ -133,6 +152,15 @@ function handleLogin() {
         Cookies.remove("password")
         Cookies.remove("rememberMe")
       }
+
+      // 如果选择了子应用，在 sessionStorage 中设置 App-Id 以便 request 拦截器注入 X-App-Id
+      const selectedApp = appOptions.value.find(app => app.appId === loginForm.value.appId)
+      if (selectedApp) {
+        sessionStorage.setItem('App-Id', selectedApp.appKey)
+      } else {
+        sessionStorage.removeItem('App-Id')
+      }
+
       userStore.login(loginForm.value).then(() => {
         const query = route.query
         const otherQueryParams = Object.keys(query).reduce((acc, cur) => {
@@ -141,8 +169,8 @@ function handleLogin() {
           }
           return acc
         }, {})
-        const appId = sessionStorage.getItem('App-Id')
-        const defaultPath = appId ? `/app/${appId}/index` : "/"
+        const currentAppId = sessionStorage.getItem('App-Id')
+        const defaultPath = currentAppId ? `/app/${currentAppId}/index` : "/"
         router.push({ path: redirect.value || defaultPath, query: otherQueryParams })
       }).catch(() => {
         loading.value = false
@@ -151,6 +179,24 @@ function handleLogin() {
         }
       })
     }
+  })
+}
+
+function handleAppChange(val) {
+  // 切换应用时，重新获取验证码，因为验证码可能与数据源绑定（虽然目前在主库，但为了保险）
+  const selectedApp = appOptions.value.find(app => app.appId === val)
+  if (selectedApp) {
+    sessionStorage.setItem('App-Id', selectedApp.appKey)
+  } else {
+    sessionStorage.removeItem('App-Id')
+  }
+  getCode()
+}
+
+function getAppList() {
+  if (isSubApp.value) return
+  listActiveApp().then(res => {
+    appOptions.value = res.data
   })
 }
 
@@ -186,6 +232,7 @@ function getCookie() {
 getCode()
 getCookie()
 getSystemName()
+getAppList()
 </script>
 
 <style lang='scss' scoped>

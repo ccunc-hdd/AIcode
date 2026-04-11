@@ -72,6 +72,7 @@ import { ref, reactive, inject, onMounted, nextTick, watch, getCurrentInstance }
 import { useRouter } from 'vue-router';
 import { Rank, Document, Close } from '@element-plus/icons-vue';
 import { delCategoryTree } from "@/api/system/categoryTree";
+import { getAppPath } from '@/utils/huidiandian';
 import request from '@/utils/request';
 import Sortable from 'sortablejs';
 
@@ -203,7 +204,7 @@ function handleReRecommend() {
 /** 跳转至顶层需求分析 */
 function handleGoToRequirementAnalysis() {
     router.push({
-        path: '/ai/requirementAnalysis',
+        path: getAppPath('/ai/requirementAnalysis'),
         query: { id: 1 }
     });
 }
@@ -284,7 +285,7 @@ async function handleConfirmSubmit() {
 /** 子系统深度分析 */
 function handleAnalysis(row) {
     router.push({
-        path: '/ai/subsystem',
+        path: getAppPath('/ai/subsystem'),
         query: { cagetoryId: row.id }
     });
 }

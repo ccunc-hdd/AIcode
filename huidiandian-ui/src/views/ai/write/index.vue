@@ -443,7 +443,7 @@ import {
 } from "@/api/lowCode/dynamicPage";
 import { listModelTable } from "@/api/lowCode/model";
 import { listDataService, batchAddDataService, getDataService, updateDataService } from "@/api/lowCode/dataService";
-import { parseTime } from '@/utils/huidiandian';
+import { parseTime, getAppPath } from '@/utils/huidiandian';
 import request from '@/utils/request';
 
 const { proxy } = getCurrentInstance();
@@ -648,7 +648,13 @@ async function handleSave() {
 /** 预览操作 */
 function handlePreview(row) {
     const moduleName = row.modelTableName || 'default';
-    const routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+    let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+    const appId = sessionStorage.getItem('App-Id');
+    if (appId) {
+        routePath = `/app/${appId}${routePath}`;
+    } else {
+        routePath = `/main${routePath}`;
+    }
     window.open(window.location.origin + routePath, "_blank");
 }
 
@@ -663,7 +669,13 @@ async function handlePublish(row) {
     }
     const moduleName = row.modelTableName || 'default';
     // 格式为 /dynamic/模块表名/页面名称 (对应低代码动态页规范)
-    const routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+    let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+    const appId = sessionStorage.getItem('App-Id');
+    if (appId) {
+        routePath = `/app/${appId}${routePath}`;
+    } else {
+        routePath = `/main${routePath}`;
+    }
 
     publishForm.value = {
         pageCode: row.pageCode,
@@ -822,7 +834,7 @@ async function handleTerminalSwitch() {
     }
     
     if (targetId) {
-      router.push(`/ai/write/${targetId}`);
+      router.push(getAppPath(`/ai/write/${targetId}`));
     } else {
       proxy.$modal.msgError(`切换失败，无法确定${targetLabel}页面 ID`);
     }

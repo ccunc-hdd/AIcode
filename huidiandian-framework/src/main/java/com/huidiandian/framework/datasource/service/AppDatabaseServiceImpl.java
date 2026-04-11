@@ -21,6 +21,17 @@ import com.huidiandian.framework.datasource.DynamicDataSource;
 import com.huidiandian.system.service.IAppDatabaseService;
 import org.springframework.core.io.InputStreamResource;
 import org.springframework.jdbc.datasource.init.ScriptUtils;
+import com.huidiandian.system.domain.SysApp;
+import com.huidiandian.system.mapper.SysAppMapper;
+import com.huidiandian.common.utils.StringUtils;
+import java.util.List;
+import java.io.ByteArrayInputStream;
+import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Paths;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.locks.ReentrantLock;
 
 /**
  * 子应用数据库核心管理实现类
@@ -30,8 +41,7 @@ import org.springframework.jdbc.datasource.init.ScriptUtils;
  * @author huidiandian
  */
 @Service
-public class AppDatabaseServiceImpl implements IAppDatabaseService
-{
+public class AppDatabaseServiceImpl implements IAppDatabaseService {
     private static final Logger log = LoggerFactory.getLogger(AppDatabaseServiceImpl.class);
 
     // SQL 文件内容缓存：避免每次初始化新应用时重复读取文件导致的磁盘 IO 开销
@@ -44,6 +54,9 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService
     @Autowired
     private DynamicDataSource dynamicDataSource;
 
+    @Autowired
+    private SysAppMapper sysAppMapper;
+
     // 获取当前主库的一些基本配置（例如 host, port, username, pwd），用于连接 mysql 服务器执行 CREATE DATABASE
     // 假设这些值在 application.yml 中配置，或者直接通过传递的参数获取
     @Value("${spring.datasource.druid.master.url}")
@@ -55,7 +68,6 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService
     @Value("${spring.datasource.druid.master.password}")
     private String masterDbPassword;
 
-
     @Value("${huidiandian.mysqlHost:localhost}")
     private String confMysqlHost;
 
@@ -65,13 +77,12 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService
     /**
      * 核心方法：构建子应用数据库并挂载
      *
-     * @param appKey    子应用标识（例如 app_a），将作为数据库名
-     * @param appName   子应用名称
+     * @param appKey      子应用标识（例如 app_a），将作为数据库名
+     * @param appName     子应用名称
      * @param initSqlPath 初始化脚本路径(例如 sql/init.sql)
      */
     @Override
-    public void createAndMountAppDatabase(String appKey, String appName, String initSqlPath) throws Exception
-    {
+    public void createAndMountAppDatabase(String appKey, String appName, String initSqlPath) throws Exception {
         // 采用显式锁进行排队：由于创建物理库+大量SQL写入+初始化Druid是极其繁重的操作，
         // 多个同时进入极易造成 JVM 内存打满、Druid 线程竞争等待，以及 MySQL 层面的元数据锁（MDL）冲突。
         PROVISION_LOCK.lock();
@@ -84,26 +95,27 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService
 
             // 2. 通过 JDBC 原生方式连接数据库，执行 CREATE DATABASE
             try (Connection conn = DriverManager.getConnection(baseUrl, masterDbUsername, masterDbPassword);
-                 Statement stmt = conn.createStatement())
-            {
+                    Statement stmt = conn.createStatement()) {
                 log.info("开始为微应用 {} 创建物理数据库 {}...", appKey, dbName);
                 // 改为与 init.sql 匹配的排序规则，或移除显式指定以减少冲突
-                stmt.executeUpdate("CREATE DATABASE IF NOT EXISTS `" + dbName + "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;");
+                stmt.executeUpdate("CREATE DATABASE IF NOT EXISTS `" + dbName
+                        + "` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;");
                 log.info("物理数据库 {} 创建成功！", dbName);
             }
 
             // 3. 构建该子引用的专属 URL（统一使用 utf8mb4 规范）
-            String newDbUrl = baseUrl + dbName + "?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8&allowMultiQueries=true";
+            String newDbUrl = baseUrl + dbName
+                    + "?useUnicode=true&characterEncoding=UTF-8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8&allowMultiQueries=true";
 
             // 4. 构建新的 DruidDataSource
             // 优化：在此阶段将 initialSize 设置较小，避免建立太多空闲连接阻塞初始化流程，后续按需自增
             DruidDataSource dataSource = new DruidDataSource();
             dataSource.setUrl(newDbUrl);
-            dataSource.setUsername(masterDbUsername); 
+            dataSource.setUsername(masterDbUsername);
             dataSource.setPassword(masterDbPassword);
             dataSource.setInitialSize(2); // 由 5 改为 2
             dataSource.setMaxActive(20);
-            dataSource.setMinIdle(2);     // 保持和 initialSize 一致
+            dataSource.setMinIdle(2); // 保持和 initialSize 一致
             dataSource.setMaxWait(60000);
 
             // 5. 初始化 DataSource 并在数据库中执行 init.sql 脚本
@@ -127,12 +139,12 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService
                         throw new RuntimeException("读取初始化 SQL 文件失败: " + path, ex);
                     }
                 });
-                
+
                 try (Statement sqlStmt = initConn.createStatement()) {
                     // 执行这整段 SQL
                     sqlStmt.execute(initSqlStr);
                 } catch (Exception nativeEx) {
-                    log.warn("使用批量解析原生执行脚本发生错误(可能包含客户端层关键字)，降级为 ScriptUtils 执行...", nativeEx);
+                    log.warn("原生 API 批量执行脚本失败 ([{}]), 正在切入 Spring ScriptUtils 逐行执行防御逻辑...", nativeEx.getMessage());
                     // 后备方案降级：应对带客户端特殊指令(如 DELIMITER) 原生执行不支持的情况，引入 byte[] 级别缓存避免磁盘IO
                     byte[] sqlBytes = SQL_BYTE_CACHE.computeIfAbsent(initSqlPath, path -> {
                         try {
@@ -147,7 +159,7 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService
                 }
                 log.info("数据库 {} 初始化脚本执行完毕！", dbName);
             } catch (Exception e) {
-                log.error("执行初始化脚本发生异常：", e);
+                log.error("执行数据库初始化过程发生致命异常：", e);
                 dataSource.close();
                 throw new RuntimeException("初始化脚本执行失败: " + e.getMessage(), e);
             }
@@ -156,7 +168,7 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService
             log.info("正在将数据库 {} 挂载到动态数据源配置池中...", appKey);
             dynamicDataSource.addDataSource(appKey, dataSource);
             log.info("微应用 {} 环境全部拉起完成！", appKey);
-            
+
         } finally {
             PROVISION_LOCK.unlock();
         }
@@ -168,16 +180,15 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService
      * @param appKey 子应用标识
      */
     @Override
-    public void dropAppDatabase(String appKey) throws Exception
-    {
+    public void dropAppDatabase(String appKey) throws Exception {
         log.info("准备清理微应用 {} 的物理环境...", appKey);
-        
+
         // 1. 从系统动态数据源中卸载该子系统的数据源
         if (dynamicDataSource.containsDataSource(appKey)) {
             dynamicDataSource.removeDataSource(appKey);
             log.info("已从系统上下文动态卸载微应用 {} 数据源", appKey);
         }
-        
+
         // 2. 物理删除 MySQL 库
         // 直接使用配置信息
         String host = confMysqlHost;
@@ -186,13 +197,47 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService
         String dbName = "db_" + appKey;
 
         try (Connection conn = DriverManager.getConnection(baseUrl, masterDbUsername, masterDbPassword);
-             Statement stmt = conn.createStatement())
-        {
+                Statement stmt = conn.createStatement()) {
             stmt.executeUpdate("DROP DATABASE IF EXISTS `" + dbName + "`;");
             log.info("物理数据库 {} 已被成功删除！", dbName);
         } catch (Exception e) {
             log.error("删除微应用 {} 物理数据库 {} 时发生异常：", appKey, dbName, e);
             throw e;
         }
+    }
+
+    @Override
+    public void loadAllAppDatasources() {
+        log.info("开始预加载子应用动态数据源...");
+        List<SysApp> apps = sysAppMapper.selectSysAppList(new SysApp());
+        int count = 0;
+        for (SysApp app : apps) {
+            // 只有状态为正常(1)且 URL 不为空的应用才参与同步加载
+            if ("1".equals(app.getStatus()) && StringUtils.isNotEmpty(app.getDbUrl())) {
+                try {
+                    // 如果已经手动挂载过（或在并发环境下），则跳过
+                    if (dynamicDataSource.containsDataSource(app.getAppKey())) {
+                        continue;
+                    }
+
+                    DruidDataSource dataSource = new DruidDataSource();
+                    dataSource.setUrl(app.getDbUrl());
+                    dataSource.setUsername(masterDbUsername); // 子应用目前共用主库账号
+                    dataSource.setPassword(masterDbPassword);
+                    // 极致优化：启动时不立即创建大量连接，设为 1，按需增加
+                    dataSource.setInitialSize(1);
+                    dataSource.setMaxActive(20);
+                    dataSource.setMinIdle(1);
+                    dataSource.setMaxWait(10000);
+
+                    // 挂载到动态数据源
+                    dynamicDataSource.addDataSource(app.getAppKey(), dataSource);
+                    count++;
+                } catch (Exception e) {
+                    log.error("预加载应用 [{}] 数据源失败: {}", app.getAppKey(), e.getMessage());
+                }
+            }
+        }
+        log.info("子应用动态数据源预加载完成，共挂载 {} 个数据源", count);
     }
 }
