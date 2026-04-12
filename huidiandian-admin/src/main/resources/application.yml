@@ -24,6 +24,8 @@ huidiandian:
   mysqlPort: 3306
   # 动态页面构建服务地址
   buildServiceUrl: http://localhost:3000/build
+  # 动态页面构建服务鉴权 Token
+  buildServiceToken: HC_LOWCODE_SECURE_TOKEN_2026
 
 # RocketMQ 配置
 rocketmq:

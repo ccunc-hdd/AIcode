@@ -59,6 +59,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     @Value("${huidiandian.buildServiceUrl}")
     private String buildServiceUrl;
 
+    @Value("${huidiandian.buildServiceToken}")
+    private String buildServiceToken;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int saveSource(SysLcPageSource source) {
@@ -176,7 +179,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         // 同步调用远程编译服务，确保编译完成后再保存版本信息和返回成功
         try {
             Map<String, String> headers = new HashMap<>();
-            headers.put("x-build-token", "HC_LOWCODE_SECURE_TOKEN_2026");
+            headers.put("x-build-token", buildServiceToken);
             String response = HttpUtils.sendPost(buildServiceUrl, requestBody, "application/json", headers);
             if (response == null || !response.contains("\"success\":true")) {
                 log.error("低代码页面 [{}] 编译服务调用失败: {}", pageCode, response);

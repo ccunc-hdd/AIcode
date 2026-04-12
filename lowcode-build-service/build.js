@@ -60,7 +60,7 @@ function transformVueSource(vueSource) {
 }
 
 async function buildPage(pageCode, version, vueSource, category = 'default', logToFile) {
-    const baseDir = path.resolve(__dirname, '../huidiandian-ui/public/modules');
+    const baseDir = process.env.OUTPUT_DIR || path.resolve(__dirname, '../huidiandian-ui/public/modules');
     const workDir = path.resolve(__dirname, 'workspace', `${pageCode}_${version}`);
     const finalDist = path.join(baseDir, category, pageCode, version);
 

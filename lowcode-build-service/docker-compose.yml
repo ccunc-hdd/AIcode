@@ -1,0 +1,21 @@
+services:
+  lowcode-build-service:
+    build: .
+    container_name: lowcode-build-service
+    ports:
+      - "3000:3000"
+    environment:
+      - BUILD_SECRET_TOKEN=HC_LOWCODE_SECURE_TOKEN_2026
+      - OUTPUT_DIR=/app/output
+    volumes:
+      # 将构建产物目录挂载出来，建议挂载到 UI 服务的 public 目录下
+      # 例如：- /path/to/huidiandian-ui/public/modules:/app/output
+      - /opt/1panel/www/sites/huidiandian-ui/index/modules:/app/output
+      #- ./build_service.log:/app/build_service.log
+    restart: always
+    networks:
+      - 1panel-network
+
+networks:
+  1panel-network:
+    external: true
