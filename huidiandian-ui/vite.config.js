@@ -41,6 +41,7 @@ export default defineConfig(({ mode, command }) => {
     },
     // 打包配置
     build: {
+      target: 'esnext',
       // https://vite.dev/config/build-options.html
       sourcemap: command === 'build' ? false : 'inline',
       outDir: 'dist',
