@@ -125,7 +125,7 @@
 </template>
 
 <script setup name="Subsystem">
-import { listSubsystem, getSubsystem, delSubsystem, addSubsystem, updateSubsystem } from "@/api/lowcode/subsystem";
+import { listSubsystem, getSubsystem, delSubsystem, addSubsystem, updateSubsystem } from "@/api/lowCode/subsystem";
 import request from '@/utils/request'
 import { getCurrentInstance, onMounted, reactive, ref, toRefs } from "vue";
 import { useRoute } from 'vue-router';
