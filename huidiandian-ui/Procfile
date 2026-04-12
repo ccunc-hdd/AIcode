@@ -1,1 +1,0 @@
-web: nginx -c /workspace/nginx.conf
