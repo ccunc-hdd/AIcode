@@ -43,6 +43,8 @@ public class SysAppServiceImpl implements ISysAppService {
     @Autowired
     private SysAppMapper sysAppMapper;
     
+    private static final String SYS_APP_LIST_KEY = CacheConstants.SYS_APP_KEY + "active_list";
+    
     @Autowired
     private SysAppQuotaMapper sysAppQuotaMapper;
     
@@ -218,37 +220,11 @@ public class SysAppServiceImpl implements ISysAppService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int deleteSysAppByAppIds(Long[] appIds) {
-        int rows = 0;
-        List<String> appKeysToDrop = new ArrayList<>();
-        for (Long appId : appIds) {
-            SysApp app = sysAppMapper.selectSysAppByAppId(appId);
-            if (app != null) {
-                // 删除配额表
-                sysAppQuotaMapper.deleteSysAppQuotaByAppId(appId);
-                // 删除微应用表
-                sysAppMapper.deleteSysAppByAppId(appId);
-                appKeysToDrop.add(app.getAppKey());
-                rows++;
-            }
+        // 调用 Mapper 进行逻辑删除（update del_flag = '2'）
+        int rows = sysAppMapper.deleteSysAppByAppIds(appIds);
+        if (rows > 0) {
+            resetAppCache();
         }
-        
-        if (!appKeysToDrop.isEmpty()) {
-            // 事务提交后，批量清理物理库
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    for (String appKey : appKeysToDrop) {
-                        try {
-                            appDatabaseService.dropAppDatabase(appKey);
-                        } catch (Exception e) {
-                            log.error("物理删除子应用 [{}] 失败，请手动清理", appKey, e);
-                        }
-                    }
-                    resetAppCache();
-                }
-            });
-        }
-        
         return rows;
     }
 
@@ -270,15 +246,22 @@ public class SysAppServiceImpl implements ISysAppService {
         throw new RuntimeException("生成唯一 appKey 失败，请重试");
     }
 
-    /**
-     * 加载应用缓存
-     */
     @Override
     public void loadingAppCache() {
-        List<SysApp> list = sysAppMapper.selectSysAppList(new SysApp());
+        SysApp query = new SysApp();
+        query.setDelFlag("0");
+        List<SysApp> list = sysAppMapper.selectSysAppList(query);
+        
+        // 1. 缓存单个应用详情（按 appKey）
         for (SysApp app : list) {
             redisCache.setCacheObject(getCacheKey(app.getAppKey()), app);
         }
+        
+        // 2. 缓存状态为“1”的活跃列表
+        List<SysApp> activeList = list.stream()
+                .filter(app -> "1".equals(app.getStatus()))
+                .collect(java.util.stream.Collectors.toList());
+        redisCache.setCacheObject(SYS_APP_LIST_KEY, activeList);
     }
 
     /**
@@ -316,6 +299,18 @@ public class SysAppServiceImpl implements ISysAppService {
             redisCache.setCacheObject(getCacheKey(appKey), app);
         }
         return app;
+    }
+
+    @Override
+    public List<SysApp> selectActiveAppList() {
+        List<SysApp> list = redisCache.getCacheObject(SYS_APP_LIST_KEY);
+        if (list == null) {
+            SysApp sysApp = new SysApp();
+            sysApp.setStatus("1");
+            list = selectSysAppList(sysApp);
+            redisCache.setCacheObject(SYS_APP_LIST_KEY, list);
+        }
+        return list;
     }
 
     /**

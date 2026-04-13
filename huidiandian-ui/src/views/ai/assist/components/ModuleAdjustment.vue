@@ -126,7 +126,7 @@ function handleReRecommend() {
                 if (name && !localModules.value.some(m => m.name.trim() === name.trim())) {
                     localModules.value.push({
                         name: name.trim(),
-                        categoryId: subsystemId, // 绑定当前子系统 ID
+                        categoryId: props.subsystem.id, // 绑定当前子系统 ID
                         added: false // AI 新推荐的属于“待添加”状态
                     });
                     addCount++;

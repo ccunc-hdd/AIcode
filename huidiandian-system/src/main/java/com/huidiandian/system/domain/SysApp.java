@@ -45,6 +45,9 @@ public class SysApp extends BaseEntity {
     /** 归属人名称 (非数据库字段，关联查询) */
     private String ownerName;
 
+    /** 删除标志（0代表存在 2代表删除） */
+    private String delFlag;
+
     public Long getAppId() { return appId; }
     public void setAppId(Long appId) { this.appId = appId; }
     public String getAppKey() { return appKey; }
@@ -66,4 +69,6 @@ public class SysApp extends BaseEntity {
     public void setOwnerId(Long ownerId) { this.ownerId = ownerId; }
     public String getOwnerName() { return ownerName; }
     public void setOwnerName(String ownerName) { this.ownerName = ownerName; }
+    public String getDelFlag() { return delFlag; }
+    public void setDelFlag(String delFlag) { this.delFlag = delFlag; }
 }

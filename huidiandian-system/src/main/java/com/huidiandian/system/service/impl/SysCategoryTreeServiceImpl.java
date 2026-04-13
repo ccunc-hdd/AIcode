@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.List;
+import java.util.stream.Collectors;
+
 import com.huidiandian.common.constant.CacheConstants;
 import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.common.utils.DateUtils;
@@ -11,6 +13,8 @@ import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
 import com.huidiandian.system.mapper.SysCategoryTreeMapper;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysCategoryTreeService;
@@ -139,11 +143,13 @@ public class SysCategoryTreeServiceImpl implements ISysCategoryTreeService {
     }
 
     /**
-     * 清理所有分类树缓存
+     * 清理当前应用下的分类树缓存
      */
     public void clearCategoryTreeCache() {
         Collection<String> keys = redisCache.keys(CacheConstants.SYS_CATEGORY_TREE_KEY + "*");
-        redisCache.deleteObject(keys);
+        if (keys != null && !keys.isEmpty()) {
+            redisCache.deleteObject(keys);
+        }
     }
 
     /**
@@ -207,24 +213,39 @@ public class SysCategoryTreeServiceImpl implements ISysCategoryTreeService {
         return result > 0;
     }
 
-    /**
-     * 批量保存通用树形类别
-     * 
-     * @param list 类别列表
-     * @return 结果
-     */
     @Override
-    @org.springframework.transaction.annotation.Transactional
+    @Transactional(rollbackFor = Exception.class)
     public int batchSaveSysCategoryTree(List<SysCategoryTree> list) {
+        Long firstParentId = (list != null && !list.isEmpty()) ? list.get(0).getParentId() : 0L;
+        return recursiveBatchSave(list, firstParentId);
+    }
+
+    private int recursiveBatchSave(List<SysCategoryTree> list, Long parentId) {
         int rows = 0;
         if (StringUtils.isNotNull(list)) {
-            for (SysCategoryTree item : list) {
+            for (int i = 0; i < list.size(); i++) {
+                SysCategoryTree item = list.get(i);
+                item.setParentId(item.getParentId() != null ? item.getParentId() : parentId);
+                item.setOrderNum((i + 1) * 10);
+
                 if (item.getId() != null && item.getId() > 0) {
-                    rows += this.updateSysCategoryTree(item);
+                    item.setUpdateTime(DateUtils.getNowDate());
+                    rows += sysCategoryTreeMapper.updateSysCategoryTree(item);
                 } else {
-                    rows += this.insertSysCategoryTree(item);
+                    item.setId(IdUtils.getSnowflakeId());
+                    item.setCreateTime(DateUtils.getNowDate());
+                    rows += sysCategoryTreeMapper.insertSysCategoryTree(item);
+                }
+
+                if (item.getChildren() != null && !item.getChildren().isEmpty()) {
+                    // 强制类型转换以支持递归
+                    List<SysCategoryTree> children = item.getChildren().stream()
+                            .map(c -> (SysCategoryTree) c)
+                            .collect(Collectors.toList());
+                    rows += recursiveBatchSave(children, item.getId());
                 }
             }
+            clearCategoryTreeCache();
         }
         return rows;
     }

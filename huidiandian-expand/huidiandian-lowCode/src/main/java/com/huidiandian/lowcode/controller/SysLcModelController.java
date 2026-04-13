@@ -215,4 +215,12 @@ public class SysLcModelController extends BaseController {
         return AjaxResult.success(config);
     }
 
+    /**
+     * 删除模型列
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:column:remove')")
+    @DeleteMapping("/column/{id}")
+    public AjaxResult removeModelColumn(@PathVariable("id") Long id) {
+        return toAjax(sysLcModelService.deleteModelColumnById(id));
+    }
 }

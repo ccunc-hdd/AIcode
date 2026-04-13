@@ -39,6 +39,7 @@
     <insert id="insert" parameterType="SysLcPagePublishStrategy" >
         insert into sys_lc_page_publish_strategy
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
             <if test="pageCode != null and pageCode != ''">page_code,</if>
             <if test="versionNum != null and versionNum != ''">version_num,</if>
             <if test="ruleContent != null and ruleContent != ''">rule_content,</if>
@@ -50,6 +51,7 @@
             <if test="remark != null">remark,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
             <if test="pageCode != null and pageCode != ''">#{pageCode},</if>
             <if test="versionNum != null and versionNum != ''">#{versionNum},</if>
             <if test="ruleContent != null and ruleContent != ''">#{ruleContent},</if>

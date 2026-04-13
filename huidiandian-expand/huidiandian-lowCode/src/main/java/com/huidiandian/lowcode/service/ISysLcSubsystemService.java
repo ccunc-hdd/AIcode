@@ -56,4 +56,6 @@ public interface ISysLcSubsystemService {
      * @return 结果
      */
     public int deleteSysLcSubsystemById(Long id);
+
+    public int deleteByCategoryId(Long categoryId);
 }

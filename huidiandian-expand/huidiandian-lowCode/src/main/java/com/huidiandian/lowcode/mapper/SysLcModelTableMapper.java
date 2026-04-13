@@ -82,4 +82,6 @@ public interface SysLcModelTableMapper {
      * @return 大于0则存在
      */
     int checkPhysicalTableExists(@org.apache.ibatis.annotations.Param("tableName") String tableName);
+
+    int countByCategoryId(@org.apache.ibatis.annotations.Param("categoryId") Long categoryId);
 }

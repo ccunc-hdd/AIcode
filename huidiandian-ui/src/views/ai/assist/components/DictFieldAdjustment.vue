@@ -17,21 +17,24 @@
 
         <!-- 选项列表 -->
         <div class="module-tabs-wrapper" style="padding: 24px; background: #fff;">
-            <el-table :data="entries" class="field-table" header-row-class-name="field-tab-header" row-key="id">
-                <el-table-column width="55" align="center">
-                    <template #default>
-                        <el-icon class="drag-handle" style="cursor: move; color: #909399;"><Rank /></el-icon>
+            <el-table :data="entries" class="field-table" header-row-class-name="field-tab-header"
+                row-key="id" default-expand-all :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">  
+                <el-table-column label="分选项名称" prop="name">
+                    <template #default="scope">
+                        <div class="field-item-content">
+                            <el-icon class="drag-handle" style="cursor: move; color: #909399;"><Rank /></el-icon>
+                            <el-input v-model="scope.row.name" placeholder="请输入分选项名称" class="field-input" />
+                        </div>
                     </template>
                 </el-table-column>
-                <el-table-column label="名称" prop="name">
+                <el-table-column label="操作" width="220" align="right">
                     <template #default="scope">
-                        <el-input v-model="scope.row.name" placeholder="请输入分选项名称" class="field-input" />
-                    </template>
-                </el-table-column>
-                <el-table-column label="操作" width="150" align="right">
-                    <template #default="scope">
-                        <span v-if="scope.row.isSaved" class="field-status-text">已添加</span>
-                        <el-button v-else link type="danger" @click="handleDelete(scope.$index)">删除</el-button>
+                        <div class="action-btns">
+                            <el-button link type="primary" @click="handleAddSubEntry(scope.row)">添加子项</el-button>
+                            <span v-if="scope.row.isSaved" class="field-status-badge">已添加</span>
+                            <el-button link  v-if="scope.row.isSaved"  type="danger" @click="handleDeleteEntry(scope.row, scope.$index)">删除</el-button>
+                            <el-button link v-else type="danger" @click="handleRemoveEntry(scope.row, scope.$index)">移除</el-button>
+                        </div>
                     </template>
                 </el-table-column>
             </el-table>
@@ -50,7 +53,7 @@ import { ref, onMounted, onUnmounted, inject, getCurrentInstance, computed, next
 import { Rank } from '@element-plus/icons-vue';
 import Sortable from 'sortablejs';
 import request from '@/utils/request';
-import { batchSaveCategoryTree } from "@/api/system/categoryTree";
+import { batchSaveCategoryTree, delCategoryTree } from "@/api/system/categoryTree";
 
 const props = defineProps({
     subsystemName: String,
@@ -83,7 +86,6 @@ onMounted(async () => {
 
 /** 加载字典条目数据 */
 async function loadEntries() {
-    // 优先从关联的通用树节点加载数据
     if (props.field) {
         try {
             const res = await request({
@@ -92,27 +94,43 @@ async function loadEntries() {
                 params: { categoryType: categoryType.value }
             });
             if (res.code === 200 && res.data && res.data.length > 0) {
-                entries.value = res.data.map((node, index) => ({
-                    name: node.name || node.nodeName,
-                    isSaved: true,
-                    nodeId: node.id,
-                    parentId: node.parentId,
-                    orderNum: (index + 1) * 10
-                }));
+                entries.value = mapTreeData(res.data);
                 rowDrop();
-                return; // 如果加载到了树节点，则不再解析 options 字符串
+                return;
             }
         } catch (e) {
             console.error("加载关联树节点失败", e);
         }
     }
 
-    // 回退逻辑：从传入的 field.options 初始化
     const initialOptions = props.field.options || '';
     if (initialOptions) {
-        entries.value = initialOptions.split(',').map(name => ({ name, isSaved: true }));
+        entries.value = initialOptions.split(',').map((name, index) => ({
+            name,
+            isSaved: true,
+            id: 'temp_' + Date.now() + index,
+            parentId: 0,
+            orderNum: (index + 1) * 10
+        }));
         rowDrop();
     }
+}
+
+/** 递归映射树形数据 */
+function mapTreeData(list) {
+    return list.map((node, index) => {
+        const item = {
+            name: node.name || node.nodeName,
+            isSaved: true,
+            id: node.id,
+            parentId: node.parentId,
+            orderNum: (index + 1) * 10
+        };
+        if (node.children && node.children.length > 0) {
+            item.children = mapTreeData(node.children);
+        }
+        return item;
+    });
 }
 
 onUnmounted(() => {
@@ -152,31 +170,72 @@ function rowDrop() {
 
 /** 添加一行 */
 function handleAddEntry() {
-    const firstPid = entries.value.length > 0 ? entries.value[0].parentId : 0;
     const nextSort = entries.value.length > 0 
         ? Math.max(...entries.value.map(e => e.orderNum || 0)) + 10 
         : 10;
 
     entries.value.push({ 
         name: '', 
-        parentId: firstPid, 
+        id:  Date.now(),
+        parentId: entries.value.length > 0?entries.value[0].parentId:0, 
         orderNum: nextSort, 
         type: categoryType.value, 
         isSaved: false 
     });
 }
 
-/** 删除一行 */
-function handleDelete(index) {
-    entries.value.splice(index, 1);
+/** 添加子项 */
+function handleAddSubEntry(row) {
+    if (!row.children) {
+        row.children = [];
+    }
+    const nextSort = row.children.length > 0 
+        ? Math.max(...row.children.map(e => e.orderNum || 0)) + 10 
+        : 10;
+        
+    row.children.push({
+        name: '',
+        id: Date.now() + Math.random(),
+        parentId: row.id,
+        orderNum: nextSort,
+        type: categoryType.value,
+        isSaved: false
+    });
 }
 
+/** 移除一行 */
+function handleRemoveEntry(row, index) {
+    // 递归查找并删除
+    const removeFromTree = (list, id) => {
+        for (let i = 0; i < list.length; i++) {
+            if (list[i].id === id) {
+                list.splice(i, 1);
+                return true;
+            }
+            if (list[i].children && removeFromTree(list[i].children, id)) {
+                return true;
+            }
+        }
+        return false;
+    };
+    removeFromTree(entries.value, row.id);
+}
+
+/** 删除一行 */
+function handleDeleteEntry(row) {
+    proxy.$modal.confirm('确认要删除“' + row.name + '”吗？').then(function() {
+        return delCategoryTree(row.id);
+    }).then(() => {
+        handleRemoveEntry(row);
+        proxy.$modal.msgSuccess("删除成功");
+    }).catch(() => {});
+}
 /** AI 生成建议 */
 function handleAiGenerate() {
     const promptId = "149";
     const dialogParams = {
         id: promptId,
-        nodeId: props.subsystemId || '',
+        id: props.subsystemId || '',
         columnId: props.field.id || '',
         moduleId: props.module.id || props.module.tempId || '',
     };
@@ -264,31 +323,39 @@ function handleAiGenerate() {
 
 /** 确认提交 */
 async function handleConfirm() {
-    // 构造待保存的数据
-    const dataToSave = entries.value.map(e => ({
-        id: e.nodeId || null,
-        parentId: e.parentId || 0,
-        nodeName: e.name,
-        categoryType: categoryType.value,
-        orderNum: e.orderNum || 0,
-        status: '0' // 默认正常
-    }));
+    // 拍平树形结构进行保存
+    const allNodes = [];
+    const flatten = (list, pid) => {
+        list.forEach((node, index) => {
+            allNodes.push({
+                id: typeof node.id === 'string' ? node.id : null,
+                parentId: node.parentId||pid || 0,
+                nodeName: node.name,
+                categoryType: categoryType.value,
+                orderNum: (index + 1) * 10,
+                status: '0'
+            });
+            if (node.children && node.children.length > 0) {
+                flatten(node.children, typeof node.id === 'string' ? node.id : null);
+            }
+        });
+    };
+    
+    flatten(entries.value, 0);
 
+    if (allNodes.length === 0) {
+        proxy.$modal.msgWarning("请至少添加一个选项");
+        return;
+    }
     try {
-        const res = await batchSaveCategoryTree(dataToSave);
+        const res = await batchSaveCategoryTree(allNodes);
         if (res.code === 200) {
-            const finalOptions = entries.value
-                .map(e => e.name.trim())
-                .filter(n => n)
-                .join(',');
-            
             proxy.$modal.msgSuccess("数据字典已保存至数据库");
-            await loadEntries(); // 保存成功后重新加载数据，刷新 nodeId 等状态
-
+            await loadEntries(); // 重新加载以获取后端分配的 ID
         }
     } catch (e) {
         console.error("批量保存字典失败:", e);
-        proxy.$modal.msgError("保存失败，请检查网络或后端接口");
+        proxy.$modal.msgError("保存失败");
     }
 }
 </script>
@@ -362,6 +429,31 @@ async function handleConfirm() {
     border-bottom: 1px solid #e4ecfb !important;
 }
 
+/* 确保自定义内容在展开图标右侧 */
+:deep(.el-table__row--level-0), 
+:deep(.el-table__row--level-1),
+:deep(.el-table__row--level-2) {
+    .el-table__cell:first-child .cell {
+        display: flex;
+        align-items: center;
+    }
+}
+
+.field-item-content {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1; /* 占据剩余空间 */
+}
+
+.drag-handle {
+    flex-shrink: 0;
+}
+
+.field-input {
+    flex: 1;
+}
+
 :deep(.el-table__row td) {
     padding: 12px 0 !important;
 }
@@ -384,13 +476,36 @@ async function handleConfirm() {
     border: 1px solid #dcdfe6;
 }
 
-.field-status-text {
-    color: #409eff;
-    background: #ecf5ff;
-    padding: 4px 12px;
+.action-btns {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 16px; /* 增加间距使文字不粘连 */
+}
+
+.action-btns :deep(.el-button) {
+    padding: 0 !important;
+    height: auto !important;
+    min-height: auto !important;
+    font-weight: 500;
+    background: transparent !important;
+}
+
+.action-btns :deep(.el-button [class*='el-icon']) {
+    margin-right: 2px;
+}
+
+.field-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 1px 8px;
+    background: #f0f9eb;
+    color: #67c23a;
+    border: 1px solid #e1f3d8;
     border-radius: 4px;
-    font-size: 13px;
-    border: 1px solid #d9ecff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.4;
 }
 
 .bottom-bar {

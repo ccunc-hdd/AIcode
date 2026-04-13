@@ -49,6 +49,7 @@ import { ref, reactive, watch, computed } from 'vue';
 import { DocumentCopy } from '@element-plus/icons-vue';
 import { executeDataService } from "@/api/lowCode/dataService";
 import { ElMessage } from 'element-plus';
+import { copyText } from '@/utils/huidiandian';
 
 const props = defineProps({
     modelValue: {
@@ -114,14 +115,10 @@ function handleCopyUsage() {
     // console.log('请求结果:', res);
 });`;
     
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(codeSnippet).then(() => {
-            ElMessage.success("代码片段已复制到剪贴板");
-        }).catch(err => {
-            ElMessage.error("复制失败: " + err.message);
-        });
-    } else {
-        ElMessage.error("当前环境不支持自动复制，请手动复制接口说明中的地址");
-    }
+    copyText(codeSnippet).then(() => {
+        ElMessage.success("代码片段已复制到剪贴板");
+    }).catch(err => {
+        ElMessage.error("复制失败: " + err.message);
+    });
 }
 </script>

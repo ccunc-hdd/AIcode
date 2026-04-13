@@ -98,6 +98,7 @@
     <insert id="insert" parameterType="SysLcPageSource" >
         insert into sys_lc_page_source
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
             <if test="pageCode != null and pageCode != ''">page_code,</if>
             <if test="pageName != null and pageName != ''">page_name,</if>
             <if test="vueSource != null and vueSource != ''">vue_source,</if>
@@ -116,6 +117,7 @@
 
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
             <if test="pageCode != null and pageCode != ''">#{pageCode},</if>
             <if test="pageName != null and pageName != ''">#{pageName},</if>
             <if test="vueSource != null and vueSource != ''">#{vueSource},</if>
@@ -164,4 +166,7 @@
         delete from sys_lc_page_source where page_code = #{pageCode}
     </delete>
 
+    <select id="countByModelId" resultType="int">
+        select count(1) from sys_lc_page_source where model_id = #{modelId}
+    </select>
 </mapper>

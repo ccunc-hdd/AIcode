@@ -53,6 +53,7 @@
     <insert id="insert" parameterType="SysLcPageVersion" >
         insert into sys_lc_page_version
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
             <if test="pageCode != null and pageCode != ''">page_code,</if>
             <if test="versionNum != null and versionNum != ''">version_num,</if>
             <if test="modulePath != null and modulePath != ''">module_path,</if>
@@ -66,6 +67,7 @@
             <if test="remark != null">remark,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
             <if test="pageCode != null and pageCode != ''">#{pageCode},</if>
             <if test="versionNum != null and versionNum != ''">#{versionNum},</if>
             <if test="modulePath != null and modulePath != ''">#{modulePath},</if>

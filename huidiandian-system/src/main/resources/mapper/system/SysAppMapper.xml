@@ -20,10 +20,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateTime"    column="update_time"    />
         <result property="remark"    column="remark"    />
         <result property="ownerName"    column="owner_name"    />
+        <result property="delFlag"      column="del_flag"      />
     </resultMap>
 
     <sql id="selectSysAppVo">
-        select a.app_id, a.app_key, a.app_name, a.db_url, a.db_username, a.db_password, a.frontend_url, a.status, a.owner_id, a.create_by, a.create_time, a.update_by, a.update_time, a.remark,
+        select a.app_id, a.app_key, a.app_name, a.db_url, a.db_username, a.db_password, a.frontend_url, a.status, a.owner_id, a.create_by, a.create_time, a.update_by, a.update_time, a.remark, a.del_flag,
                u.nick_name as owner_name
         from sys_app a
         left join sys_user u on a.owner_id = u.id
@@ -32,6 +33,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="selectSysAppList" parameterType="SysApp" resultMap="SysAppResult">
         <include refid="selectSysAppVo"/>
         <where>  
+            AND a.del_flag = '0'
             <if test="appKey != null  and appKey != ''"> and a.app_key = #{appKey}</if>
             <if test="appName != null  and appName != ''"> and a.app_name like concat('%', #{appName}, '%')</if>
             <if test="status != null  and status != ''"> and a.status = #{status}</if>
@@ -41,11 +43,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     
     <select id="selectSysAppByAppId" parameterType="Long" resultMap="SysAppResult">
         <include refid="selectSysAppVo"/>
-        where a.app_id = #{appId}
+        where a.app_id = #{appId} AND a.del_flag = '0'
     </select>
     <select id="checkAppKeyUnique" parameterType="String" resultMap="SysAppResult">
         <include refid="selectSysAppVo"/>
-        where a.app_key = #{appKey} limit 1
+        where a.app_key = #{appKey} AND a.del_flag = '0' limit 1
     </select>
         
     <insert id="insertSysApp" parameterType="SysApp">
@@ -63,6 +65,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="createBy != null">create_by,</if>
             <if test="createTime != null">create_time,</if>
             <if test="remark != null">remark,</if>
+            <if test="delFlag != null">del_flag,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="appId != null">#{appId},</if>
@@ -77,6 +80,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="createBy != null">#{createBy},</if>
             <if test="createTime != null">sysdate(),</if>
             <if test="remark != null">#{remark},</if>
+            <if test="delFlag != null">#{delFlag},</if>
          </trim>
     </insert>
 
@@ -91,14 +95,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where app_id = #{appId}
     </update>
 
-    <delete id="deleteSysAppByAppId" parameterType="Long">
-        delete from sys_app where app_id = #{appId}
-    </delete>
-
-    <delete id="deleteSysAppByAppIds" parameterType="String">
-        delete from sys_app where app_id in 
+    <update id="deleteSysAppByAppId" parameterType="Long">
+        update sys_app set del_flag = '2' where app_id = #{appId}
+    </update>
+    
+    <update id="deleteSysAppByAppIds" parameterType="String">
+        update sys_app set del_flag = '2' where app_id in 
         <foreach item="appId" collection="array" open="(" separator="," close=")">
             #{appId}
         </foreach>
-    </delete>
+    </update>
 </mapper>

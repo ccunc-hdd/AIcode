@@ -348,6 +348,13 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         if (table != null && "system".equals(table.getTableCategory())) {
             throw new ServiceException("系统模块不允许删除数据模型");
         }
+        
+        // 增加页面子级校验
+        int pageCount = sysLcPageSourceMapper.countByModelId(id);
+        if (pageCount > 0) {
+            throw new ServiceException("该模块下方有页面，不能直接删除，请先删除下方的页面");
+        }
+
         List<SysLcModelColumn> columns = sysLcModelColumnMapper.selectByTableId(id);
         if (columns != null) {
             for (SysLcModelColumn col : columns) {
@@ -671,5 +678,10 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                 throw new ServiceException("部分填写或快速添加模式下，必须配置搜索条件（填写字段配置词）");
             }
         }
+    }
+
+    @Override
+    public int countByCategoryId(Long categoryId) {
+        return sysLcModelTableMapper.countByCategoryId(categoryId);
     }
 }

@@ -62,6 +62,7 @@
 import { getCategoryTree, addCategoryTree, updateCategoryTree, listCategoryTree } from "@/api/system/categoryTree";
 import { getCurrentInstance, reactive, ref, toRefs, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import { getAppPath } from "@/utils/huidiandian";
 
 const { proxy } = getCurrentInstance();
 const route = useRoute();
@@ -123,7 +124,7 @@ function submitForm() {
 
 /** 关闭并返回 */
 function handleClose() {
-    const obj = { path: "/ai/assist" };
+    const obj = { path: getAppPath("/ai/assist") };
     proxy.$tab.closeOpenPage(obj);
 }
 

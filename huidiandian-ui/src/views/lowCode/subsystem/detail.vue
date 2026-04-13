@@ -142,10 +142,9 @@ function submitForm() {
   });
 }
 
-/** 关闭/返回 */
+/** 关闭 */
 function handleClose() {
-  const obj = { path: "/ai/assist" };
-  proxy.$tab.closeOpenPage(obj);
+  proxy.$tab.closePage();
 }
 
 onMounted(() => {

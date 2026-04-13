@@ -1,10 +1,9 @@
 package com.huidiandian.web.controller.system;
 
 import java.util.List;
-import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
-import org.springframework.validation.annotation.Validated;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -24,6 +23,8 @@ import com.huidiandian.system.service.ISysCategoryTreeService;
 import com.huidiandian.common.annotation.Anonymous;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
+import com.huidiandian.lowcode.service.ISysLcModelService;
+import com.huidiandian.lowcode.service.ISysLcSubsystemService;
 
 /**
  * 通用树形类别Controller
@@ -36,6 +37,12 @@ import com.huidiandian.common.enums.LimitType;
 public class SysCategoryTreeController extends BaseController {
     @Autowired
     private ISysCategoryTreeService sysCategoryTreeService;
+
+    @Autowired
+    private ISysLcModelService modelService;
+
+    @Autowired
+    private ISysLcSubsystemService subsystemService;
 
     /**
      * 查询通用树形类别列表
@@ -56,28 +63,15 @@ public class SysCategoryTreeController extends BaseController {
     @GetMapping("/tree")
     public AjaxResult tree(SysCategoryTree sysCategoryTree) {
         List<SysCategoryTree> list = sysCategoryTreeService.selectSysCategoryTreeList(sysCategoryTree);
-        // 过滤掉 parentId 为 0 的根节点
-        list = list.stream()
-                .filter(cat -> cat.getParentId() != null && cat.getParentId() != 0)
-                .collect(Collectors.toList());
         List<SysCategoryTree> treeList = sysCategoryTreeService.buildCategoryTree(list);
-        // 优化：当只有一支树节点时，不保留根节点，直接返回根节点的下级
-        List<SysCategoryTree> flatList = new java.util.ArrayList<>();
-        if (treeList != null) {
-            if (treeList.size() == 1) {
-                SysCategoryTree node = treeList.get(0);
-                if (node.getChildren() != null && !node.getChildren().isEmpty()) {
-                    @SuppressWarnings("unchecked")
-                    List<SysCategoryTree> children = (List<SysCategoryTree>) node.getChildren();
-                    flatList.addAll(children);
-                } else {
-                    flatList.add(node);
-                }
-            } else {
-                flatList.addAll(treeList);
-            }
+        
+        // 当只有一支树节点时，不保留根节点，直接返回根节点的下级
+        if (treeList.size() == 1 && treeList.get(0).getChildren() != null && !treeList.get(0).getChildren().isEmpty()) {
+            List<SysCategoryTree> children = (List<SysCategoryTree>) treeList.get(0).getChildren();
+            return success(children.stream().map(child -> new CategoryNode((SysCategoryTree) child)).collect(Collectors.toList()));
         }
-        return success(flatList.stream().map(CategoryNode::new).collect(Collectors.toList()));
+        
+        return success(treeList.stream().map(CategoryNode::new).collect(Collectors.toList()));
     }
 
     /**
@@ -122,10 +116,12 @@ public class SysCategoryTreeController extends BaseController {
     @PreAuthorize("@ss.hasPermi('system:categoryTree:remove')")
     @Log(title = "通用树形类别", businessType = BusinessType.DELETE)
     @DeleteMapping("/{id:\\d+}")
+    @Transactional(rollbackFor = Exception.class)
     public AjaxResult remove(@PathVariable("id") Long id) {
-        if (sysCategoryTreeService.hasChildByTreeId(id)) {
-            return error("存在下级类别,不允许删除");
+        if (sysCategoryTreeService.hasChildByTreeId(id) || modelService.countByCategoryId(id) > 0) {
+            return error("该子系统下方有模块（有页面），不能直接删除，请先删除下方的模块或页面");
         }
+        subsystemService.deleteByCategoryId(id);
         return toAjax(sysCategoryTreeService.deleteSysCategoryTreeById(id));
     }
 

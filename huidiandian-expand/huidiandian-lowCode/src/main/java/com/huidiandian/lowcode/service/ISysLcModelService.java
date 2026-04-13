@@ -120,4 +120,5 @@ public interface ISysLcModelService {
      */
     SysLcRelatedFieldConfigVo getRelatedFieldConfig(String tableName, String columnName);
 
+    int countByCategoryId(Long categoryId);
 }

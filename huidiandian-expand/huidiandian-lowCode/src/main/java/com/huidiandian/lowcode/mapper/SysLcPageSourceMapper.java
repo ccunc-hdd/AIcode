@@ -23,4 +23,6 @@ public interface SysLcPageSourceMapper {
     int deleteById(Long id);
 
     int deleteByPageCode(String pageCode);
+
+    int countByModelId(Long modelId);
 }

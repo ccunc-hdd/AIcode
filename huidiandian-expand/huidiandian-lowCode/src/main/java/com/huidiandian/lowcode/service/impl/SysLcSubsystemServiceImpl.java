@@ -90,4 +90,9 @@ public class SysLcSubsystemServiceImpl implements ISysLcSubsystemService {
     public int deleteSysLcSubsystemById(Long id) {
         return sysLcSubsystemMapper.deleteSysLcSubsystemById(id);
     }
+
+    @Override
+    public int deleteByCategoryId(Long categoryId) {
+        return sysLcSubsystemMapper.deleteByCategoryId(categoryId);
+    }
 }

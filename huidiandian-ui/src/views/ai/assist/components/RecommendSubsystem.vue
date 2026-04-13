@@ -51,6 +51,8 @@
                         <template v-if="scope.row.id">
                             <el-button v-if="scope.row.nodeType === '1'" type="primary" size="small"
                                 class="analysis-btn" @click.stop="handleAnalysis(scope.row)">需求分析</el-button>
+                            <el-button v-if="scope.row.nodeType === '1'" size="small" type="danger" icon="Delete"
+                                @click.stop="handleDeleteSubsystem(scope.row)">删除</el-button>
                         </template>
                         <template v-else>
                             <el-button size="small" type="danger" icon="Close"
@@ -107,29 +109,20 @@ watch([tableKey, () => subsystemList.value], () => {
     rowDrop();
 }, { immediate: false });
 
+// 初始化/监听外部数据同步
+watch(() => props.modelValue, (val) => {
+    if (val && val.length > 0) {
+        subsystemList.value = val;
+    }
+}, { immediate: true });
+
 onMounted(() => {
-    getSubsystemTree();
+    // 首次进来如果没数据，手动触发一次排序绑定（拖拽）
+    rowDrop();
 });
 
 // ==================== 业务方法 ====================
 
-/** 获取子系统树 */
-async function getSubsystemTree() {
-    loading.value = true;
-    try {
-        const res = await request({
-            url: '/subsystem/tree',
-            method: 'get',
-            params: { categoryType: 'module_type' }
-        });
-        // 过滤掉值为 work_portal 的节点
-        subsystemList.value = (res.data || []).filter(item => item.nodeValue !== 'work_portal' && item.value !== 'work_portal');
-        // 数据加载并渲染后，重新绑定拖拽
-        rowDrop();
-    } finally {
-        loading.value = false;
-    }
-}
 
 /** 重新推荐子系统 (AI) */
 function handleReRecommend() {
@@ -244,6 +237,27 @@ function handleRemoveNewRow(row) {
     removeNode(subsystemList.value);
 }
 
+/** 删除已保存的子系统 */
+async function handleDeleteSubsystem(row) {
+    try {
+        await proxy.$modal.confirm(`确认要删除子系统“${row.name}”吗？`);
+        loading.value = true;
+        await request({
+            url: `/system/categoryTree/${row.id}`,
+            method: 'delete'
+        });
+        proxy.$modal.msgSuccess("删除成功");
+        
+        // 重新加载数据（通知父组件刷新）
+        emit('re-recommend-page');
+        tableKey.value++;
+    } catch (e) {
+        console.error("删除失败", e);
+    } finally {
+        loading.value = false;
+    }
+}
+
 /** 确认提交（全量保存） */
 async function handleConfirmSubmit() {
     if (!subsystemList.value || subsystemList.value.length === 0) return;
@@ -276,16 +290,17 @@ async function handleConfirmSubmit() {
         });
         proxy.$modal.msgSuccess('保存成功');
         tableKey.value++;
-        getSubsystemTree();
+        emit('re-recommend-page'); // 借用现有事件或通知父组件刷新
     } finally {
         loading.value = false;
     }
 }
 
 /** 子系统深度分析 */
+/** 跳转到编辑页 */
 function handleAnalysis(row) {
     router.push({
-        path: getAppPath('/ai/subsystem'),
+        path: getAppPath('/lowCode/subsystem/detail'),
         query: { cagetoryId: row.id }
     });
 }
@@ -362,8 +377,7 @@ function rowDrop() {
     });
 }
 
-// 暴露方法给父组件
-defineExpose({ getSubsystemTree });
+
 </script>
 
 <style scoped>

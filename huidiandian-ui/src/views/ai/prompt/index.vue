@@ -151,6 +151,7 @@
 <script setup name="AiPrompt">
 import { listPrompt, getPrompt, delPrompt, addPrompt, updatePrompt } from "@/api/ai/prompt";
 import { Link } from '@element-plus/icons-vue';
+import { copyText } from '@/utils/huidiandian';
 
 const { proxy } = getCurrentInstance();
 const { ai_prompt_category, ai_prompt_tag } = proxy.useDict("ai_prompt_category", "ai_prompt_tag");
@@ -383,26 +384,11 @@ request({
     // console.log(promptContent);
 });`;
 
-    if (navigator.clipboard) {
-        navigator.clipboard.writeText(code).then(() => {
-            proxy.$modal.msgSuccess("复制接口代码成功");
-        }).catch(err => {
-            proxy.$modal.msgError("复制失败，请手动复制");
-        });
-    } else {
-        // 兼容性处理
-        const textArea = document.createElement("textarea");
-        textArea.value = code;
-        document.body.appendChild(textArea);
-        textArea.select();
-        try {
-            document.execCommand('copy');
-            proxy.$modal.msgSuccess("复制接口代码成功");
-        } catch (err) {
-            proxy.$modal.msgError("复制失败，请手动复制");
-        }
-        document.body.removeChild(textArea);
-    }
+    copyText(code).then(() => {
+        proxy.$modal.msgSuccess("复制接口代码成功");
+    }).catch(err => {
+        proxy.$modal.msgError("复制失败，请手动复制");
+    });
 }
 
 

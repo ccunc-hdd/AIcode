@@ -5,13 +5,13 @@
  Source Server Type    : MySQL
  Source Server Version : 80200 (8.2.0)
  Source Host           : localhost:3306
- Source Schema         : app_r6plbi
+ Source Schema         : init
 
  Target Server Type    : MySQL
  Target Server Version : 80200 (8.2.0)
  File Encoding         : 65001
 
- Date: 12/04/2026 23:10:08
+ Date: 13/04/2026 16:44:16
 */
 
 SET NAMES utf8mb4;
@@ -4510,8 +4510,6 @@ CREATE TABLE `sys_category_tree` (
 BEGIN;
 INSERT INTO `sys_category_tree` (`id`, `category_type`, `parent_id`, `ancestors`, `node_name`, `node_value`, `order_num`, `status`, `ext_data`, `create_by`, `create_time`, `update_by`, `update_time`) VALUES (1, 'module_type', 0, '0', '模块类别', 'module_type_root', 1, '0', NULL, 'admin', '2026-03-03 13:28:03', 'admin', '2026-03-11 21:52:03');
 INSERT INTO `sys_category_tree` (`id`, `category_type`, `parent_id`, `ancestors`, `node_name`, `node_value`, `order_num`, `status`, `ext_data`, `create_by`, `create_time`, `update_by`, `update_time`) VALUES (2, 'module_column_type', 0, '0', '各模块类别字段分类', 'module_column_type_root', 2, '0', NULL, 'admin', '2026-03-03 13:31:27', '', NULL);
-INSERT INTO `sys_category_tree` (`id`, `category_type`, `parent_id`, `ancestors`, `node_name`, `node_value`, `order_num`, `status`, `ext_data`, `create_by`, `create_time`, `update_by`, `update_time`) VALUES (297218501964337152, 'module_type', 1, '', '客户信息管理', 'CRM', 1, '0', NULL, 'admin', '2026-03-31 12:00:13', '', NULL);
-INSERT INTO `sys_category_tree` (`id`, `category_type`, `parent_id`, `ancestors`, `node_name`, `node_value`, `order_num`, `status`, `ext_data`, `create_by`, `create_time`, `update_by`, `update_time`) VALUES (297218588773847040, 'module_type', 1, '', '项目与任务协同', 'PTC', 2, '0', NULL, 'admin', '2026-03-31 12:00:34', '', NULL);
 COMMIT;
 
 -- ----------------------------
@@ -5276,7 +5274,7 @@ COMMIT;
 -- ----------------------------
 DROP TABLE IF EXISTS `sys_lc_page_publish_strategy`;
 CREATE TABLE `sys_lc_page_publish_strategy` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `id` bigint NOT NULL COMMENT '主键ID',
   `page_code` varchar(64) NOT NULL COMMENT '页面编码',
   `version_num` varchar(32) NOT NULL COMMENT '版本号',
   `rule_content` varchar(500) NOT NULL COMMENT '灰度发布规则（如：role=admin）',
@@ -5300,7 +5298,7 @@ COMMIT;
 -- ----------------------------
 DROP TABLE IF EXISTS `sys_lc_page_registry`;
 CREATE TABLE `sys_lc_page_registry` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `id` bigint NOT NULL COMMENT '主键ID',
   `page_code` varchar(64) NOT NULL COMMENT '页面编码',
   `route_path` varchar(255) NOT NULL COMMENT '路由访问路径',
   `current_version` varchar(32) NOT NULL COMMENT '当前版本',
@@ -5330,7 +5328,7 @@ COMMIT;
 -- ----------------------------
 DROP TABLE IF EXISTS `sys_lc_page_source`;
 CREATE TABLE `sys_lc_page_source` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `id` bigint NOT NULL COMMENT '主键ID',
   `page_code` varchar(64) NOT NULL COMMENT '页面编码',
   `page_name` varchar(64) NOT NULL COMMENT '页面名称',
   `page_description` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '页面描述',
@@ -5362,7 +5360,7 @@ COMMIT;
 -- ----------------------------
 DROP TABLE IF EXISTS `sys_lc_page_version`;
 CREATE TABLE `sys_lc_page_version` (
-  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `id` bigint NOT NULL COMMENT '主键ID',
   `page_code` varchar(64) NOT NULL COMMENT '页面编码',
   `version_num` varchar(32) NOT NULL COMMENT '版本号',
   `module_path` varchar(255) NOT NULL COMMENT '模块相对路径',
@@ -6204,7 +6202,6 @@ COMMIT;
 -- Procedure structure for proc_jmdemo
 -- ----------------------------
 DROP PROCEDURE IF EXISTS `proc_jmdemo`;
-delimiter ;;
 CREATE PROCEDURE `proc_jmdemo`(IN pageNo INT,IN pageSize INT)
 BEGIN
     DECLARE begin_no INT;
@@ -6220,8 +6217,6 @@ BEGIN
     ORDER BY id ASC
     LIMIT pageSize;
  
-END
-;;
-delimiter ;
+END;
 
 SET FOREIGN_KEY_CHECKS = 1;

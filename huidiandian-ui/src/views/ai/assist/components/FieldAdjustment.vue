@@ -72,13 +72,17 @@
                                     </el-select>
                                 </template>
                             </el-table-column>
-                            <el-table-column label="操作" width="220">
+                            <el-table-column label="操作" width="250">
                                 <template #default="scope">
-                                    <span v-if="!scope.row.isNew" class="field-status-text">已添加</span>
-                                    <el-button v-else size="small" type="danger"
-                                        @click="handleDelete(mod, scope.$index)">删除</el-button>
-                                    <el-button v-if="isSelectField(scope.row.fieldType)" size="small" type="primary"
-                                        @click="goDictPage(mod, scope.row)">数据字典</el-button>
+                                    <div class="action-cell">
+                                        <span v-if="!scope.row.isNew" class="field-status-badge">已添加</span>
+                                        <el-button v-if="!scope.row.isNew" size="small" type="danger" plain
+                                            class="delete-btn" @click="handleDelete(mod, scope.$index)">删除</el-button>
+                                        <el-button v-else size="small" type="danger" plain
+                                            class="remove-btn" @click="handleRemove(mod, scope.$index)">移除</el-button>
+                                        <el-button v-if="isSelectField(scope.row.fieldType)" size="small" type="primary"
+                                            class="dict-btn" @click="goDictPage(mod, scope.row)">数据字典</el-button>
+                                    </div>
                                 </template>
                             </el-table-column>
                         </el-table>
@@ -141,7 +145,7 @@ const currentDictField = ref({});
 
 /** 判断是否为选择类字段（需要配置数据字典的类型） */
 function isSelectField(type) {
-    return ['nested-select', 'select', 'radios', 'checkboxes'].includes(type);
+    return ['cascader','nested-select', 'select', 'radios', 'checkboxes'].includes(type);
 }
 
 // 初始化子系统和模块列表
@@ -161,9 +165,6 @@ watch(() => props.subsystem, async (newVal) => {
 
 /** 一次性加载所有模块字段 */
 async function loadAllModulesFields() {
-    // 防止重复加载
-    if (localModules.value.some(m => m.fields && m.fields.length > 0)) return;
-    
     const loadPromises = localModules.value
         .filter(m => m.id)
         .map(m => loadModuleFields(m));
@@ -510,8 +511,24 @@ function distributeFields(targetMod, columns) {
 }
 
 /** 删除字段 */
-function handleDelete(mod, index) {
+function handleRemove(mod, index) {
     mod.fields.splice(index, 1);
+}
+
+/** 删除已保存字段 */
+async function handleDelete(mod, index) {
+    const field = mod.fields[index];
+    try {
+        await proxy.$modal.confirm(`确认要物理删除字段“${field.name}”吗？删除后不可恢复。`);
+        await request({
+            url: `/api/lc/model/column/${field.id}`,
+            method: 'delete'
+        });
+        proxy.$modal.msgSuccess("删除成功");
+        mod.fields.splice(index, 1);
+    } catch (e) {
+        console.error("删除字段失败", e);
+    }
 }
 
 /** 跳转自定义表单 */
@@ -820,9 +837,29 @@ function handleDictConfirm(options) {
     border: 1px solid #e4ecfb;
 }
 
-.field-status-text {
-    color: #b0c0d1;
-    font-size: 13px;
+.field-status-badge {
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 10px;
+    background: #f0f9eb;
+    color: #67c23a;
+    border: 1px solid #e1f3d8;
+    border-radius: 12px;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: normal;
+    margin-right: 12px;
+    text-shadow: 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.field-status-badge::before {
+    content: '';
+    width: 5px;
+    height: 5px;
+    background: #67c23a;
+    border-radius: 50%;
+    margin-right: 6px;
+    box-shadow: 0 0 4px rgba(103, 194, 58, 0.5);
 }
 
 .bottom-bar {
@@ -832,5 +869,19 @@ function handleDictConfirm(options) {
     display: flex;
     justify-content: flex-end;
     gap: 12px;
+}
+.action-cell {
+    display: flex;
+    align-items: center;
+}
+
+.delete-btn, .remove-btn, .dict-btn {
+    padding: 4px 12px !important;
+    height: 28px !important;
+    border-radius: 6px !important;
+}
+
+.dict-btn {
+    margin-left: 8px !important;
 }
 </style>

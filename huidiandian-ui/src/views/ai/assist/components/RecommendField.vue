@@ -2,7 +2,6 @@
     <div class="recommend-container">
         <div class="content-search-bar">
             <span class="system-name-label">系统名称：{{ moduleKeyword || '智能低代码平台' }}</span>
-            <a class="re-recommend-link" @click="handleReRecommendField">请重新推荐字段</a>
         </div>
         <div class="recommend-panel">
             <!-- 推荐列表视图 -->

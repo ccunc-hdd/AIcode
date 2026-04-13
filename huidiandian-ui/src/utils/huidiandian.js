@@ -248,3 +248,38 @@ export function getAppPath(path) {
   
   return path
 }
+
+/**
+ * 复制文本内容 (带浏览器兼容性处理)
+ * @param {string} text 要复制的文本
+ */
+export function copyText(text) {
+  return new Promise((resolve, reject) => {
+    if (navigator.clipboard && window.isSecureContext) {
+      navigator.clipboard.writeText(text).then(resolve).catch(reject);
+    } else {
+      // 降级使用 document.execCommand('copy')
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.left = '-9999px';
+      textarea.style.top = '20px';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.focus();
+      textarea.select();
+      try {
+        const result = document.execCommand('copy');
+        document.body.removeChild(textarea);
+        if (result) {
+          resolve();
+        } else {
+          reject(new Error('复制失败'));
+        }
+      } catch (err) {
+        document.body.removeChild(textarea);
+        reject(err);
+      }
+    }
+  });
+}

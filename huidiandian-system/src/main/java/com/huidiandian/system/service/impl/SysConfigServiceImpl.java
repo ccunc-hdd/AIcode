@@ -189,7 +189,10 @@ public class SysConfigServiceImpl implements ISysConfigService
     public void clearConfigCache()
     {
         Collection<String> keys = redisCache.keys(CacheConstants.SYS_CONFIG_KEY + "*");
-        redisCache.deleteObject(keys);
+        if (keys != null && !keys.isEmpty())
+        {
+            redisCache.deleteObject(keys);
+        }
     }
 
     /**

@@ -56,4 +56,6 @@ public interface SysLcSubsystemMapper {
      * @return 结果
      */
     public int deleteSysLcSubsystemByIds(Long[] ids);
+
+    public int deleteByCategoryId(Long categoryId);
 }

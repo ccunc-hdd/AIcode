@@ -25,84 +25,81 @@ import com.huidiandian.common.constant.CacheConstants;
  **/
 @SuppressWarnings(value = { "unchecked", "rawtypes" })
 @Component
-public class RedisCache
-{
+public class RedisCache {
     @Autowired
     public RedisTemplate redisTemplate;
 
     /**
      * 自动组装带应用标识的隔离 Key
      */
-    private String getIsolatedKey(String key)
-    {
+    private String getIsolatedKey(String key) {
         // 如果是系统核心 Key（登录令牌、验证码、限流等），不进行隔离，确保全系统共享 session 和 频率限制
-        if (StringUtils.isNotEmpty(key) && (
-                key.startsWith(CacheConstants.LOGIN_TOKEN_KEY) ||
+        if (StringUtils.isNotEmpty(key) && (key.startsWith(CacheConstants.LOGIN_TOKEN_KEY) ||
                 key.startsWith(CacheConstants.REFRESH_TOKEN_KEY) ||
                 key.startsWith(CacheConstants.CAPTCHA_CODE_KEY) ||
                 key.startsWith(CacheConstants.PWD_ERR_CNT_KEY) ||
                 key.startsWith(CacheConstants.RATE_LIMIT_KEY) ||
                 key.startsWith(CacheConstants.REPEAT_SUBMIT_KEY) ||
-                key.startsWith("file_ticket:")
-        ))
-        {
+                key.startsWith("file_ticket:"))) {
             return key;
         }
 
         String appKey = DynamicDataSourceContextHolder.getDataSourceType();
-        if (StringUtils.isEmpty(appKey) || "master".equals(appKey))
-        {
+        if (StringUtils.isEmpty(appKey) || "master".equals(appKey)) {
             return key;
         }
-        return appKey + ":" + key;
+
+        // 幂等性处理：如果 Key 已经带了当前应用的前缀，则不再重复添加
+        String prefix = appKey + ":";
+        if (StringUtils.isNotEmpty(key) && key.startsWith(prefix)) {
+            return key;
+        }
+
+        return prefix + key;
     }
 
     /**
      * 缓存基本的对象，Integer、String、实体类等
      *
-     * @param key 缓存的键值
+     * @param key   缓存的键值
      * @param value 缓存的值
      */
-    public <T> void setCacheObject(final String key, final T value)
-    {
+    public <T> void setCacheObject(final String key, final T value) {
         redisTemplate.opsForValue().set(getIsolatedKey(key), value);
     }
 
     /**
      * 缓存基本的对象，Integer、String、实体类等
      *
-     * @param key 缓存的键值
-     * @param value 缓存的值
-     * @param timeout 时间
+     * @param key      缓存的键值
+     * @param value    缓存的值
+     * @param timeout  时间
      * @param timeUnit 时间颗粒度
      */
-    public <T> void setCacheObject(final String key, final T value, final Integer timeout, final TimeUnit timeUnit)
-    {
+    public <T> void setCacheObject(final String key, final T value, final Integer timeout, final TimeUnit timeUnit) {
         redisTemplate.opsForValue().set(getIsolatedKey(key), value, timeout, timeUnit);
     }
 
     /**
      * 设置有效时间
      *
-     * @param key Redis键
+     * @param key     Redis键
      * @param timeout 超时时间
      * @return true=设置成功；false=设置失败
      */
-    public boolean expire(final String key, final long timeout)
-    {
+    public boolean expire(final String key, final long timeout) {
         return expire(key, timeout, TimeUnit.SECONDS);
     }
 
     /**
      * 设置有效时间
      *
-     * @param key Redis键
+     * @param key     Redis键
      * @param timeout 超时时间
-     * @param unit 时间单位
+     * @param unit    时间单位
      * @return true=设置成功；false=设置失败
      */
-    public boolean expire(final String key, final long timeout, final TimeUnit unit)
-    {
+    public boolean expire(final String key, final long timeout, final TimeUnit unit) {
         return redisTemplate.expire(getIsolatedKey(key), timeout, unit);
     }
 
@@ -112,8 +109,7 @@ public class RedisCache
      * @param key Redis键
      * @return 有效时间
      */
-    public long getExpire(final String key)
-    {
+    public long getExpire(final String key) {
         return redisTemplate.getExpire(getIsolatedKey(key));
     }
 
@@ -123,8 +119,7 @@ public class RedisCache
      * @param key 键
      * @return true 存在 false不存在
      */
-    public Boolean hasKey(String key)
-    {
+    public Boolean hasKey(String key) {
         return redisTemplate.hasKey(getIsolatedKey(key));
     }
 
@@ -134,8 +129,7 @@ public class RedisCache
      * @param key 缓存键值
      * @return 缓存键值对应的数据
      */
-    public <T> T getCacheObject(final String key)
-    {
+    public <T> T getCacheObject(final String key) {
         ValueOperations<String, T> operation = redisTemplate.opsForValue();
         return operation.get(getIsolatedKey(key));
     }
@@ -145,8 +139,7 @@ public class RedisCache
      *
      * @param key
      */
-    public boolean deleteObject(final String key)
-    {
+    public boolean deleteObject(final String key) {
         return redisTemplate.delete(getIsolatedKey(key));
     }
 
@@ -156,17 +149,12 @@ public class RedisCache
      * @param collection 多个对象
      * @return
      */
-    public boolean deleteObject(final Collection collection)
-    {
+    public boolean deleteObject(final Collection collection) {
         List<String> isolatedKeys = new ArrayList<>();
-        for (Object key : collection)
-        {
-            if (key instanceof String)
-            {
+        for (Object key : collection) {
+            if (key instanceof String) {
                 isolatedKeys.add(getIsolatedKey((String) key));
-            }
-            else
-            {
+            } else {
                 isolatedKeys.add(String.valueOf(key));
             }
         }
@@ -176,12 +164,11 @@ public class RedisCache
     /**
      * 缓存List数据
      *
-     * @param key 缓存的键值
+     * @param key      缓存的键值
      * @param dataList 待缓存的List数据
      * @return 缓存的对象
      */
-    public <T> long setCacheList(final String key, final List<T> dataList)
-    {
+    public <T> long setCacheList(final String key, final List<T> dataList) {
         Long count = redisTemplate.opsForList().rightPushAll(getIsolatedKey(key), dataList);
         return count == null ? 0 : count;
     }
@@ -192,24 +179,21 @@ public class RedisCache
      * @param key 缓存的键值
      * @return 缓存键值对应的数据
      */
-    public <T> List<T> getCacheList(final String key)
-    {
+    public <T> List<T> getCacheList(final String key) {
         return redisTemplate.opsForList().range(getIsolatedKey(key), 0, -1);
     }
 
     /**
      * 缓存Set
      *
-     * @param key 缓存键值
+     * @param key     缓存键值
      * @param dataSet 缓存的数据
      * @return 缓存数据的对象
      */
-    public <T> BoundSetOperations<String, T> setCacheSet(final String key, final Set<T> dataSet)
-    {
+    public <T> BoundSetOperations<String, T> setCacheSet(final String key, final Set<T> dataSet) {
         BoundSetOperations<String, T> setOperation = redisTemplate.boundSetOps(getIsolatedKey(key));
         Iterator<T> it = dataSet.iterator();
-        while (it.hasNext())
-        {
+        while (it.hasNext()) {
             setOperation.add(it.next());
         }
         return setOperation;
@@ -221,8 +205,7 @@ public class RedisCache
      * @param key
      * @return
      */
-    public <T> Set<T> getCacheSet(final String key)
-    {
+    public <T> Set<T> getCacheSet(final String key) {
         return redisTemplate.opsForSet().members(getIsolatedKey(key));
     }
 
@@ -232,10 +215,8 @@ public class RedisCache
      * @param key
      * @param dataMap
      */
-    public <T> void setCacheMap(final String key, final Map<String, T> dataMap)
-    {
-        if (dataMap != null)
-        {
+    public <T> void setCacheMap(final String key, final Map<String, T> dataMap) {
+        if (dataMap != null) {
             redisTemplate.opsForHash().putAll(getIsolatedKey(key), dataMap);
         }
     }
@@ -246,32 +227,29 @@ public class RedisCache
      * @param key
      * @return
      */
-    public <T> Map<String, T> getCacheMap(final String key)
-    {
+    public <T> Map<String, T> getCacheMap(final String key) {
         return redisTemplate.opsForHash().entries(getIsolatedKey(key));
     }
 
     /**
      * 往Hash中存入数据
      *
-     * @param key Redis键
-     * @param hKey Hash键
+     * @param key   Redis键
+     * @param hKey  Hash键
      * @param value 值
      */
-    public <T> void setCacheMapValue(final String key, final String hKey, final T value)
-    {
+    public <T> void setCacheMapValue(final String key, final String hKey, final T value) {
         redisTemplate.opsForHash().put(getIsolatedKey(key), hKey, value);
     }
 
     /**
      * 获取Hash中的数据
      *
-     * @param key Redis键
+     * @param key  Redis键
      * @param hKey Hash键
      * @return Hash中的对象
      */
-    public <T> T getCacheMapValue(final String key, final String hKey)
-    {
+    public <T> T getCacheMapValue(final String key, final String hKey) {
         HashOperations<String, String, T> opsForHash = redisTemplate.opsForHash();
         return opsForHash.get(getIsolatedKey(key), hKey);
     }
@@ -279,24 +257,22 @@ public class RedisCache
     /**
      * 获取多个Hash中的数据
      *
-     * @param key Redis键
+     * @param key   Redis键
      * @param hKeys Hash键集合
      * @return Hash对象集合
      */
-    public <T> List<T> getMultiCacheMapValue(final String key, final Collection<Object> hKeys)
-    {
+    public <T> List<T> getMultiCacheMapValue(final String key, final Collection<Object> hKeys) {
         return redisTemplate.opsForHash().multiGet(getIsolatedKey(key), hKeys);
     }
 
     /**
      * 删除Hash中的某条数据
      *
-     * @param key Redis键
+     * @param key  Redis键
      * @param hKey Hash键
      * @return 是否成功
      */
-    public boolean deleteCacheMapValue(final String key, final String hKey)
-    {
+    public boolean deleteCacheMapValue(final String key, final String hKey) {
         return redisTemplate.opsForHash().delete(getIsolatedKey(key), hKey) > 0;
     }
 
@@ -306,8 +282,7 @@ public class RedisCache
      * @param pattern 字符串前缀
      * @return 对象列表
      */
-    public Collection<String> keys(final String pattern)
-    {
+    public Collection<String> keys(final String pattern) {
         return redisTemplate.keys(getIsolatedKey(pattern));
     }
 }

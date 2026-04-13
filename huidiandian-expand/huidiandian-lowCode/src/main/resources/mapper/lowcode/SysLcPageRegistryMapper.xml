@@ -57,6 +57,7 @@
     <insert id="insert" parameterType="SysLcPageRegistry" >
         insert into sys_lc_page_registry
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
             <if test="pageCode != null and pageCode != ''">page_code,</if>
             <if test="routePath != null and routePath != ''">route_path,</if>
             <if test="currentVersion != null and currentVersion != ''">current_version,</if>
@@ -70,6 +71,7 @@
             <if test="terminalType != null and terminalType != ''">terminal_type,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
             <if test="pageCode != null and pageCode != ''">#{pageCode},</if>
             <if test="routePath != null and routePath != ''">#{routePath},</if>
             <if test="currentVersion != null and currentVersion != ''">#{currentVersion},</if>

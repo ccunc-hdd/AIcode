@@ -18,6 +18,7 @@ import com.huidiandian.ai.domain.vo.AiSubsystemNode;
 import com.huidiandian.ai.service.IAiSubsystemService;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.PinyinUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
@@ -50,7 +51,8 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
     private SysLcDynamicPageService dynamicPageService;
 
     @Override
-    public List<AiSubsystemNode> selectSubsystemTree(SysCategoryTree sysCategoryTree, Long parentId, String nodeType, Boolean isLoadPage) {
+    public List<AiSubsystemNode> selectSubsystemTree(SysCategoryTree sysCategoryTree, Long parentId, String nodeType,
+            Boolean isLoadPage) {
         // 方案 A: 懒加载模式
         if (parentId != null && nodeType != null) {
             return handleLazyLoad(parentId, nodeType, isLoadPage);
@@ -150,8 +152,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                 .collect(Collectors.toMap(
                         SysLcPageSource::getPageCode,
                         p -> StringUtils.isNotEmpty(p.getVueSource()),
-                        (v1, v2) -> v1
-                ));
+                        (v1, v2) -> v1));
 
         // 3. 构建以 PC 端为主体的节点列表，并合并状态
         return allTerminalPages.stream()
@@ -186,14 +187,15 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
      */
     private boolean createTemplate(AiPageDTO page, Long nodeId, String type, long timestamp, int index) {
         SysLcPageSource pageSource = new SysLcPageSource();
+        pageSource.setId(IdUtils.getSnowflakeId());
         pageSource.setPageName(page.getName());
         pageSource.setPageDescription(page.getContent());
         pageSource.setPageType("dynamic");
-        
+
         // 编码增加终端后缀，配合 Pinyin 发音首字母，确保 page_code 全局唯一
         String initials = PinyinUtils.getStrFirstSpell(page.getName());
         pageSource.setPageCode(initials + "_" + (timestamp % 10000) + "_" + index);
-        
+
         pageSource.setStatus(LowCodeConstants.STATUS_NORMAL);
 
         // 1. 处理页面功能类型

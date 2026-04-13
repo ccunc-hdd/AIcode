@@ -79,4 +79,11 @@ public interface ISysAppService {
      * @return 应用信息
      */
     public SysApp selectSysAppByAppKey(String appKey);
+
+    /**
+     * 从缓存中获取所有正常的微应用列表
+     *
+     * @return 应用信息集合
+     */
+    public List<SysApp> selectActiveAppList();
 }

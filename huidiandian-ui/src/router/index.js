@@ -232,6 +232,60 @@ export const dynamicRoutes = [
         meta: { title: '需求分析', activeMenu: '/ai/assist' }
       }
     ]
+  },
+  {
+    path: '/system/categoryTree',
+    component: Layout,
+    hidden: true,
+    permissions: ['system:categoryTree:edit'],
+    children: [
+      {
+        path: 'edit/:id',
+        component: () => import('@/views/system/categoryTree/edit.vue'),
+        name: 'CategoryTreeEdit',
+        meta: { title: '修改分类树', activeMenu: '/system/categoryTree' }
+      },
+      {
+        path: 'edit',
+        component: () => import('@/views/system/categoryTree/edit.vue'),
+        name: 'CategoryTreeAdd',
+        meta: { title: '新增分类树', activeMenu: '/system/categoryTree' }
+      }
+    ]
+  },
+  {
+    path: '/lowCode/subsystem',
+    component: Layout,
+    hidden: true,
+    permissions: ['ai:assist:edit'],
+    children: [
+      {
+        path: 'detail',
+        component: () => import('@/views/lowCode/subsystem/detail.vue'),
+        name: 'SubsystemDetail',
+        meta: { title: '子系统详情', activeMenu: '/ai/assist' }
+      }
+    ]
+  },
+  {
+    path: '/lowCode/model',
+    component: Layout,
+    hidden: true,
+    permissions: ['lowCode:model:edit'],
+    children: [
+      {
+        path: 'edit/:id',
+        component: () => import('@/views/lowCode/model/edit.vue'),
+        name: 'ModelEdit',
+        meta: { title: '修改模型', activeMenu: '/lowCode/model' }
+      },
+      {
+        path: 'edit',
+        component: () => import('@/views/lowCode/model/edit.vue'),
+        name: 'ModelAdd',
+        meta: { title: '新增模型', activeMenu: '/lowCode/model' }
+      }
+    ]
   }
 ]
 

@@ -31,6 +31,7 @@ import { reactive, getCurrentInstance } from 'vue';
 import { CopyDocument } from '@element-plus/icons-vue';
 import { getToken } from "@/utils/auth";
 import request from '@/utils/request';
+import { copyText } from '@/utils/huidiandian';
 
 const { proxy } = getCurrentInstance();
 
@@ -209,7 +210,7 @@ async function copyToClipboard(text) {
     return;
   }
   try {
-    await navigator.clipboard.writeText(text);
+    await copyText(text);
     proxy.$modal.msgSuccess('复制成功');
   } catch (e) {
     proxy.$modal.msgError('复制失败，请手动选中内容');

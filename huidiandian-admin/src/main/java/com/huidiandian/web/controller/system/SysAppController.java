@@ -45,9 +45,7 @@ public class SysAppController extends BaseController {
     @Anonymous
     @GetMapping("/active/list")
     public AjaxResult activeList() {
-        SysApp sysApp = new SysApp();
-        sysApp.setStatus("1"); // 1为正常状态
-        List<SysApp> list = sysAppService.selectSysAppList(sysApp);
+        List<SysApp> list = sysAppService.selectActiveAppList();
         // 只暴露必要信息
         return success(list.stream().map(app -> {
             SysApp basic = new SysApp();

@@ -59,6 +59,7 @@
                 ref="recommendSubsystemRef"
                 :subsystem-keyword="systemName"
                 v-model="subsystemList"
+                @re-recommend-page="getSubsystemTree"
             />
 
             <!-- 推荐模块 -->
@@ -108,6 +109,7 @@ import { ref, reactive, getCurrentInstance, onMounted, provide } from 'vue';
 import { useRouter } from 'vue-router';
 import { User, Monitor, Document, ArrowUp, ArrowDown } from '@element-plus/icons-vue';
 import { getConfigKey } from "@/api/system/config";
+import request from '@/utils/request';
 
 // 引入抽离的子组件
 import RecommendSubsystem from './components/RecommendSubsystem.vue';
@@ -153,6 +155,7 @@ const subsystemList = ref([]); // 此数据由 RecommendSubsystem 同步并共�
 
 onMounted(() => {
     getSystemName();
+    getSubsystemTree();
 })
 
 // ==================== 通用 AI 推荐对话框 ====================
@@ -185,6 +188,22 @@ function getSystemName() {
     })
 }
 
+/** 获取子系统树 (全局共享数据) */
+async function getSubsystemTree() {
+    moduleLoading.value = true;
+    try {
+        const res = await request({
+            url: '/subsystem/tree',
+            method: 'get',
+            params: { categoryType: 'module_type' }
+        });
+        // 过滤并同步给所有 Tab 子组件 
+        subsystemList.value = (res.data || []).filter(item => item.nodeValue !== 'work_portal' && item.value !== 'work_portal');
+    } finally {
+        moduleLoading.value = false;
+    }
+}
+
 // ==================== 各 Tab 回调处理 ====================
 
 const moduleLoading = ref(false);
@@ -195,9 +214,7 @@ const pageRecommendList = ref([]);
 
 function handleAdjustModule() {
     // 模块调整后的回调，通知子组件刷新列表
-    if (recommendSubsystemRef.value) {
-        recommendSubsystemRef.value.getSubsystemTree();
-    }
+    getSubsystemTree();
 }
 </script>
 

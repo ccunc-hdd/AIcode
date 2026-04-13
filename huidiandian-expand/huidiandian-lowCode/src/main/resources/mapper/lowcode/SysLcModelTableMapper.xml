@@ -133,4 +133,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         AND table_name = #{tableName}
     </select>
 
+    <select id="countByCategoryId" resultType="int">
+        select count(1) from sys_lc_model_table where category_id = #{categoryId} and del_flag = '0'
+    </select>
 </mapper>

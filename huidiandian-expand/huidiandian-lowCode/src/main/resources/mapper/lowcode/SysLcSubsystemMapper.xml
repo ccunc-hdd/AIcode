@@ -102,4 +102,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{id}
         </foreach>
     </delete>
+
+    <delete id="deleteByCategoryId" parameterType="Long">
+        delete from sys_lc_subsystem where category_id = #{categoryId}
+    </delete>
 </mapper>

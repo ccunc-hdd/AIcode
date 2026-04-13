@@ -2,22 +2,25 @@
     <div class="recommend-container">
         <div class="content-search-bar" v-if="!isAdjusting">
             <span class="system-name-label">系统名称：{{ moduleKeyword || '智能低代码平台' }}</span>
-            <a class="re-recommend-link" @click="handleReRecommend">请重新推荐模块</a>
         </div>
         <div class="recommend-panel">
             <template v-if="!isAdjusting">
+                <div class="panel-actions">
+                    <el-button type="primary" @click="handleConfirmSubmit">确认提交排序</el-button>
+                </div>
 
-                <el-table :data="subsystemList" v-loading="moduleLoading"
-                    :row-key="row => row.id ? (row.nodeType + '_' + row.id) : ('new_' + row.tempId)" default-expand-all
-                    class="ai-tree-table" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
-                    header-row-class-name="table-header">
-                    <el-table-column label="子系统和模块" prop="name" min-width="300">
-                        <template #default="scope">
-                            <div class="subsystem-row">
-                                <span class="row-name">{{ scope.row.name }}</span>
-                            </div>
-                        </template>
-                    </el-table-column>
+                    <el-table :key="tableKey" id="moduleDragTable" :data="localSubsystemList" v-loading="moduleLoading || innerLoading"
+                        :row-key="row => row.id ? (row.nodeType + '_' + row.id) : ('new_' + row.tempId)" default-expand-all
+                        class="ai-tree-table" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
+                        header-row-class-name="table-header">
+                        <el-table-column label="子系统和模块" prop="name" min-width="300">
+                            <template #default="scope">
+                                <div class="subsystem-row">
+                                    <el-icon class="drag-handle"><Rank /></el-icon>
+                                    <span class="row-name">{{ scope.row.name }}</span>
+                                </div>
+                            </template>
+                        </el-table-column>
                     <el-table-column label="类别" prop="nodeType" width="100">
                         <template #default="scope">
                             <el-tag size="small" :type="scope.row.nodeType === '1' ? '' : 'success'">
@@ -38,6 +41,8 @@
                                 @click="handleEnterAdjustment(scope.row)">智能调整模块</el-button>
                             <el-button size="small" type="primary" class="edit-link-btn"
                                 @click="scope.row.nodeType === '1' ? handleEditSubsystem(scope.row) : handleEditModule(scope.row)">修改</el-button>
+                            <el-button v-if="scope.row.id && scope.row.nodeType === '2'" size="small" type="danger" icon="Delete"
+                                @click.stop="handleDeleteNode(scope.row)">删除</el-button>
                         </template>
                     </el-table-column>
                 </el-table>
@@ -50,9 +55,12 @@
 </template>
 
 <script setup>
-import { ref, getCurrentInstance } from 'vue';
+import { ref, getCurrentInstance, watch, onMounted, nextTick, inject } from 'vue';
 import { useRouter } from 'vue-router';
+import { Rank } from '@element-plus/icons-vue';
 import { getAppPath } from '@/utils/huidiandian';
+import request from '@/utils/request';
+import Sortable from 'sortablejs';
 import ModuleAdjustment from './ModuleAdjustment.vue';
 
 const { proxy } = getCurrentInstance();
@@ -69,6 +77,26 @@ const emit = defineEmits(['adjust-module']);
 
 const isAdjusting = ref(false);
 const currentSubsystem = ref(null);
+const localSubsystemList = ref([]);
+const tableKey = ref(0);
+const innerLoading = ref(false);
+let sortableInstance = null;
+
+// 监听外部数据变化
+watch(() => props.subsystemList, (newVal) => {
+    if (newVal && newVal.length > 0) {
+        localSubsystemList.value = JSON.parse(JSON.stringify(newVal));
+    }
+}, { immediate: true });
+
+// 监听局部数据变化进行拖拽绑定
+watch(localSubsystemList, () => {
+    rowDrop();
+}, { deep: true });
+
+onMounted(() => {
+    rowDrop();
+});
 
 function handleEnterAdjustment(row) {
     currentSubsystem.value = row;
@@ -101,6 +129,139 @@ function handleEditSubsystem(row) {
     const path = row.id ? `/system/categoryTree/edit/${row.id}` : '/system/categoryTree/edit';
     const query = row.id ? {} : { nodeName: row.name, categoryType: 'module_type' };
     router.push({ path: getAppPath(path), query });
+}
+
+/** 删除已保存的模块 */
+async function handleDeleteNode(row) {
+    try {
+        await proxy.$modal.confirm(`确认要删除模块“${row.name}”吗？`);
+        innerLoading.value = true;
+        await request({
+            url: `/api/lc/model/table/${row.id}`,
+            method: 'delete'
+        });
+        proxy.$modal.msgSuccess("删除成功");
+        emit('adjust-module'); // 通知父组件刷新
+        tableKey.value++;
+    } catch (e) {
+        console.error("删除失败", e);
+    } finally {
+        innerLoading.value = false;
+    }
+}
+
+/** 确认提交（全量保存排序） */
+async function handleConfirmSubmit() {
+    if (!localSubsystemList.value || localSubsystemList.value.length === 0) return;
+    
+    // 打开全局遮罩层
+    proxy.$modal.loading("正在保存排序...");
+
+    try {
+        const flatNodes = [];
+        const collectNodesDfs = (list) => {
+            list.forEach(item => {
+                flatNodes.push({
+                    id: item.id,
+                    tempId: item.tempId,
+                    name: item.name,
+                    nodeType: item.nodeType,
+                    modelId: item.modelId,
+                    parentId: item.parentId,
+                    sort: item.sort
+                });
+                if (item.children && item.children.length > 0) {
+                    collectNodesDfs(item.children);
+                }
+            });
+        };
+        collectNodesDfs(localSubsystemList.value);
+
+        await request({
+            url: '/subsystem/batchUpdate',
+            method: 'post',
+            data: flatNodes
+        });
+        
+        proxy.$modal.msgSuccess('排序保存成功');
+        emit('adjust-module'); // 通知父组件刷新
+    } catch (error) {
+        console.error('保存排序失败:', error);
+        proxy.$modal.msgError('保存排序失败，请重试');
+    } finally {
+        // 关闭全局遮罩层
+        proxy.$modal.closeLoading();
+    }
+}
+
+/** 行拖拽排序 */
+function rowDrop() {
+    nextTick(() => {
+        setTimeout(() => {
+            const tbody = document.querySelector('#moduleDragTable .el-table__body-wrapper tbody');
+            if (!tbody) return;
+
+            if (sortableInstance) {
+                sortableInstance.destroy();
+                sortableInstance = null;
+            }
+
+            sortableInstance = Sortable.create(tbody, {
+                handle: '.drag-handle',
+                animation: 150,
+                ghostClass: 'sortable-ghost',
+                onEnd: ({ oldIndex, newIndex }) => {
+                    if (oldIndex === newIndex) return;
+                    try {
+                        const allNodes = [];
+                        const flatten = (list) => {
+                            list.forEach(node => {
+                                const { children, ...nodeData } = node;
+                                allNodes.push(nodeData);
+                                if (children && children.length > 0) flatten(children);
+                            });
+                        };
+                        flatten(localSubsystemList.value);
+
+                        const currRow = allNodes.splice(oldIndex, 1)[0];
+                        allNodes.splice(newIndex, 0, currRow);
+
+                        if (newIndex === 0) {
+                            currRow.parentId = 1;
+                        } else {
+                            const prevNode = allNodes[newIndex - 1];
+                            currRow.parentId = prevNode.nodeType === '1' ? (prevNode.id || prevNode.tempId) : prevNode.parentId;
+                        }
+
+                        const idMap = new Map();
+                        const newTree = [];
+                        allNodes.forEach((node, index) => {
+                            node.sort = index + 1;
+                            node.children = [];
+                            const key = node.id ? ('id_' + node.id) : ('temp_' + node.tempId);
+                            idMap.set(key, node);
+                        });
+
+                        allNodes.forEach(node => {
+                            if (node.parentId && node.parentId !== 0) {
+                                const parent = idMap.get('id_' + node.parentId) || idMap.get('temp_' + node.parentId);
+                                if (parent) parent.children.push(node);
+                                else newTree.push(node);
+                            } else {
+                                newTree.push(node);
+                            }
+                        });
+
+                        localSubsystemList.value = newTree;
+                        tableKey.value++;
+                        proxy.$modal.msgSuccess('排序调整成功');
+                    } catch (err) {
+                        console.error('拖拽失败', err);
+                    }
+                }
+            });
+        }, 200);
+    });
 }
 </script>
 
@@ -261,6 +422,18 @@ function handleEditSubsystem(row) {
     font-size: 13.5px;
     color: #2c3e6b;
     font-weight: 500;
+}
+
+.drag-handle {
+    cursor: move;
+    color: #909399;
+    font-size: 16px;
+    transition: color 0.2s;
+    flex-shrink: 0;
+}
+
+.drag-handle:hover {
+    color: #3a7bd5;
 }
 
 .status-added {

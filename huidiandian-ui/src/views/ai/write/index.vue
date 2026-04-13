@@ -443,7 +443,7 @@ import {
 } from "@/api/lowCode/dynamicPage";
 import { listModelTable } from "@/api/lowCode/model";
 import { listDataService, batchAddDataService, getDataService, updateDataService } from "@/api/lowCode/dataService";
-import { parseTime, getAppPath } from '@/utils/huidiandian';
+import { parseTime, getAppPath, copyText } from '@/utils/huidiandian';
 import request from '@/utils/request';
 
 const { proxy } = getCurrentInstance();
@@ -562,7 +562,7 @@ async function handleCopy(text) {
         return;
     }
     try {
-        await navigator.clipboard.writeText(text);
+        await copyText(text);
         proxy.$modal.msgSuccess("复制成功");
     } catch (e) {
         proxy.$modal.msgError("复制失败，请手动选中内容");

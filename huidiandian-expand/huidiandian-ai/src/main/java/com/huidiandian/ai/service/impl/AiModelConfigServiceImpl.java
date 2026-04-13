@@ -2,6 +2,7 @@ package com.huidiandian.ai.service.impl;
 
 import java.util.List;
 import com.huidiandian.common.utils.DateUtils;
+import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
