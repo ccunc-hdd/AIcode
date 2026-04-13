@@ -20,6 +20,9 @@ public class PageRollbackDTO implements Serializable {
     /** 模型ID */
     private Long modelId;
 
+    /** 页面分类 */
+    private String pageCategory;
+
     public Long getModelId() {
         return modelId;
     }
@@ -50,5 +53,13 @@ public class PageRollbackDTO implements Serializable {
 
     public void setTerminalType(String terminalType) {
         this.terminalType = terminalType;
+    }
+
+    public String getPageCategory() {
+        return pageCategory;
+    }
+
+    public void setPageCategory(String pageCategory) {
+        this.pageCategory = pageCategory;
     }
 }

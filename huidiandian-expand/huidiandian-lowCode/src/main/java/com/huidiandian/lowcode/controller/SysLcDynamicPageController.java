@@ -65,13 +65,15 @@ public class SysLcDynamicPageController extends BaseController {
         }
         String appPrefix = (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) ? appId + "/" : "main/";
 
-        String category = appPrefix + "common";
+        String category = appPrefix + "default";
         if (registry.getModelId() != null) {
             SysLcModelTable model = modelService.getModelTableById(registry.getModelId());
             if (model != null && StringUtils.isNotEmpty(model.getTableName())) {
                 category = appPrefix + model.getTableName();
             }
-        }
+        }else if (registry.getPageCategory() != null) {
+            category = appPrefix + String.valueOf(registry.getPageCategory());
+        } 
 
         // 计算远程加载地址 (包含分类层级)
         pageInfo.put("remoteUrl",
@@ -121,12 +123,7 @@ public class SysLcDynamicPageController extends BaseController {
     public AjaxResult publish(@PathVariable(value = "appKey", required = false) String appKey,
             @RequestBody PagePublishDTO publishDTO) {
         try {
-            dynamicPageService.publishVersion(
-                    publishDTO.getPageCode(),
-                    publishDTO.getVersionNum(),
-                    publishDTO.getRoutePath(),
-                    publishDTO.getTerminalType(),
-                    publishDTO.getModelId());
+            dynamicPageService.publishVersion(publishDTO);
             return AjaxResult.success();
         } catch (Exception e) {
             return AjaxResult.error("发布失败: " + e.getMessage());
@@ -141,11 +138,7 @@ public class SysLcDynamicPageController extends BaseController {
     public AjaxResult rollback(@PathVariable(value = "appKey", required = false) String appKey,
             @RequestBody PageRollbackDTO rollbackDTO) {
         try {
-            dynamicPageService.rollbackVersion(
-                    rollbackDTO.getPageCode(),
-                    rollbackDTO.getVersionNum(),
-                    rollbackDTO.getTerminalType(),
-                    rollbackDTO.getModelId());
+            dynamicPageService.rollbackVersion(rollbackDTO);
             return AjaxResult.success();
         } catch (Exception e) {
             return AjaxResult.error("回滚失败: " + e.getMessage());

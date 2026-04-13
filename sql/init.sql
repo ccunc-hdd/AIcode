@@ -11,7 +11,7 @@
  Target Server Version : 80200 (8.2.0)
  File Encoding         : 65001
 
- Date: 13/04/2026 16:44:16
+ Date: 13/04/2026 21:03:13
 */
 
 SET NAMES utf8mb4;
@@ -5310,6 +5310,7 @@ CREATE TABLE `sys_lc_page_registry` (
   `remark` varchar(500) DEFAULT NULL COMMENT '备注',
   `model_id` bigint DEFAULT NULL COMMENT '关联模型ID',
   `terminal_type` varchar(20) DEFAULT 'pc' COMMENT '终端类型（pc 电脑端，mobile 移动端）',
+  `page_category` bigint DEFAULT NULL COMMENT '页面分类',
   PRIMARY KEY (`id`),
   UNIQUE KEY `idx_route_path` (`route_path`),
   UNIQUE KEY `idx_registry_unique_key` (`page_code`,`terminal_type`,`model_id`),

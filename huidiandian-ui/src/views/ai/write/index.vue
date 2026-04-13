@@ -647,7 +647,7 @@ async function handleSave() {
 
 /** 预览操作 */
 function handlePreview(row) {
-    const moduleName = row.modelTableName || 'default';
+    const moduleName = row.modelTableName || row.pageCategory;
     let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
     const appId = sessionStorage.getItem('App-Id');
     if (appId) {
@@ -667,7 +667,7 @@ async function handlePublish(row) {
         proxy.$modal.msgWarning("目前编译发布功能仅支持电脑端页面");
         return;
     }
-    const moduleName = row.modelTableName || 'default';
+    const moduleName = row.modelTableName || row.pageCategory;
     // 格式为 /dynamic/模块表名/页面名称 (对应低代码动态页规范)
     let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
     const appId = sessionStorage.getItem('App-Id');
@@ -682,6 +682,7 @@ async function handlePublish(row) {
         versionNum: "", 
         modelId:row.modelId,
         routePath: routePath,
+        pageCategory: row.pageCategory,
         terminalType: row.terminalType
     };
     publishOpen.value = true;

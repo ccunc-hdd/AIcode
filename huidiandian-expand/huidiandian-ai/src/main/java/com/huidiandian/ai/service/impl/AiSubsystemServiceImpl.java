@@ -18,7 +18,6 @@ import com.huidiandian.ai.domain.vo.AiSubsystemNode;
 import com.huidiandian.ai.service.IAiSubsystemService;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.PinyinUtils;
-import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
@@ -187,7 +186,6 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
      */
     private boolean createTemplate(AiPageDTO page, Long nodeId, String type, long timestamp, int index) {
         SysLcPageSource pageSource = new SysLcPageSource();
-        pageSource.setId(IdUtils.getSnowflakeId());
         pageSource.setPageName(page.getName());
         pageSource.setPageDescription(page.getContent());
         pageSource.setPageType("dynamic");

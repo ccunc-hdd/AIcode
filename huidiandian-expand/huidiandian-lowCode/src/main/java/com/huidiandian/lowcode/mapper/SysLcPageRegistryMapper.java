@@ -2,6 +2,7 @@ package com.huidiandian.lowcode.mapper;
 
 import com.huidiandian.lowcode.domain.SysLcPageRegistry;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
 
@@ -9,9 +10,10 @@ import java.util.List;
 public interface SysLcPageRegistryMapper {
     SysLcPageRegistry selectById(Long id);
 
-    SysLcPageRegistry selectByPageCode(@org.apache.ibatis.annotations.Param("pageCode") String pageCode, 
-            @org.apache.ibatis.annotations.Param("terminalType") String terminalType,
-            @org.apache.ibatis.annotations.Param("modelId") Long modelId);
+    SysLcPageRegistry selectByPageCode(@Param("pageCode") String pageCode, 
+            @Param("terminalType") String terminalType,
+            @Param("modelId") Long modelId,
+            @Param("pageCategory") String pageCategory);
 
     SysLcPageRegistry selectByRoutePath(String routePath);
 

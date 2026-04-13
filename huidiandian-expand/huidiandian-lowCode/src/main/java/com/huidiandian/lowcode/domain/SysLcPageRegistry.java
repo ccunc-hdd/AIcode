@@ -13,6 +13,9 @@ public class SysLcPageRegistry extends BaseEntity {
     private Long modelId;
     private String terminalType;
 
+    /** 页面分类 */
+    private String pageCategory;
+
     public Long getId() {
         return id;
     }
@@ -69,6 +72,14 @@ public class SysLcPageRegistry extends BaseEntity {
         this.terminalType = terminalType;
     }
 
+    public String getPageCategory() {
+        return pageCategory;
+    }
+
+    public void setPageCategory(String pageCategory) {
+        this.pageCategory = pageCategory;
+    }
+
     @Override
     public String toString() {
         return "SysLcPageRegistry{" +
@@ -79,6 +90,7 @@ public class SysLcPageRegistry extends BaseEntity {
                 ", status='" + status + '\'' +
                 ", modelId=" + modelId +
                 ", terminalType='" + terminalType + '\'' +
+                ", pageCategory='" + pageCategory + '\'' +
                 '}';
     }
 }

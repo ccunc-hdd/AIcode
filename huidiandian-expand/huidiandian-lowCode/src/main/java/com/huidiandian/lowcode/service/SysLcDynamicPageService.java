@@ -3,6 +3,8 @@ package com.huidiandian.lowcode.service;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysLcPageRegistry;
 import com.huidiandian.lowcode.domain.SysLcPageVersion;
+import com.huidiandian.lowcode.dto.PagePublishDTO;
+import com.huidiandian.lowcode.dto.PageRollbackDTO;
 
 import java.util.List;
 
@@ -31,17 +33,16 @@ public interface SysLcDynamicPageService {
      * 
      * @param routePath  绑定的路由路径
      * @param terminalType 终端类型
+     * @param publishDTO 发布请求对象
      */
-    void publishVersion(String pageCode, String versionNum, String routePath, String terminalType, Long modelId) throws Exception;
+    void publishVersion(PagePublishDTO publishDTO) throws Exception;
 
-    /**
+/**
      * 秒级回滚/切换版本
      * 
-     * @param pageCode   页面编码
-     * @param versionNum 目标版本号
-     * @param terminalType 终端类型
+     * @param rollbackDTO 回滚请求对象
      */
-    void rollbackVersion(String pageCode, String versionNum, String terminalType, Long modelId);
+    void rollbackVersion(PageRollbackDTO rollbackDTO);
 
     /**
      * 校验页面编码是否唯一

@@ -21,6 +21,8 @@ import com.huidiandian.system.service.ISysMenuService;
 import com.huidiandian.system.service.ISysCategoryTreeService;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.dto.PagePublishDTO;
+import com.huidiandian.lowcode.dto.PageRollbackDTO;
 import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -101,8 +103,15 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Override
     @Transactional
-    public void publishVersion(String pageCode, String versionNum, String routePath, String terminalType, Long modelId)
+    public void publishVersion(PagePublishDTO publishDTO)
             throws Exception {
+        String pageCode = publishDTO.getPageCode();
+        String versionNum = publishDTO.getVersionNum();
+        String routePath = publishDTO.getRoutePath();
+        String terminalType = publishDTO.getTerminalType();
+        Long modelId = publishDTO.getModelId();
+        String pageCategory = publishDTO.getPageCategory();
+
         // 1. 基础参数与格式校验
         if (StringUtils.isAnyBlank(pageCode, versionNum, terminalType)) {
             throw new ServiceException("参数缺少必填项（页面编码、版本号、终端类型）");
@@ -116,13 +125,21 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             routePath = "/" + routePath;
         }
 
-        // 2. 检查路由冲突 (排除同一个页面在同一个模型下的更新)
-        if (StringUtils.isNotEmpty(routePath)) {
-            SysLcPageRegistry existingRegistry = registryMapper.selectByRoutePath(routePath);
-            if (existingRegistry != null) {
-                boolean isSameOwner = existingRegistry.getPageCode().equals(pageCode)
-                        && Objects.equals(existingRegistry.getModelId(), modelId);
-                if (!isSameOwner) {
+        // 2. 查找现有注册信息并校验路由冲突
+        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId, pageCategory);
+        SysLcPageRegistry existingByPath = StringUtils.isNotEmpty(routePath) ? registryMapper.selectByRoutePath(routePath) : null;
+
+        if (existingByPath != null) {
+            if (registry != null) {
+                // 如果路由对应的记录与业务主键对应的记录不是同一个，说明地址冲突
+                if (!existingByPath.getId().equals(registry.getId())) {
+                    throw new ServiceException("路由路径 '" + routePath + "' 已被其他页面占用");
+                }
+            } else {
+                // 如果业务主键没找到，但路由被占用，检查占用者是否为当前页（模糊匹配）
+                if (isSamePageOwner(existingByPath, pageCode, terminalType, modelId, pageCategory)) {
+                    registry = existingByPath;
+                } else {
                     throw new ServiceException("路由路径 '" + routePath + "' 已被其他页面占用");
                 }
             }
@@ -164,7 +181,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 // main = parts[0], dynamic = parts[1], tableName = parts[2]
                 category = "main/" + parts[2];
             } else if (parts.length >= 2) {
-                 category = appPrefix + parts[1];
+                category = appPrefix + parts[1];
             }
         }
 
@@ -209,7 +226,6 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         versionMapper.insert(version);
 
         // 2. 更新路由注册表
-        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId);
         String oldRoutePath = null;
         if (registry == null) {
             registry = new SysLcPageRegistry();
@@ -219,6 +235,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             registry.setTerminalType(terminalType);
             registry.setId(IdUtils.getSnowflakeId());
             registry.setModelId(modelId);
+            registry.setPageCategory(StringUtils.isNotEmpty(pageCategory) ? pageCategory : null);
             registry.setStatus("0");
             registry.setCreateTime(new Date());
             registryMapper.insert(registry);
@@ -226,6 +243,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             oldRoutePath = registry.getRoutePath();
             registry.setRoutePath(routePath);
             registry.setCurrentVersion(versionNum);
+            if (StringUtils.isNotEmpty(pageCategory)) {
+                registry.setPageCategory(pageCategory);
+            }
             registry.setUpdateTime(new Date());
             registryMapper.update(registry);
         }
@@ -241,13 +261,19 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Override
     @Transactional
-    public void rollbackVersion(String pageCode, String versionNum, String terminalType, Long modelId) {
+    public void rollbackVersion(PageRollbackDTO rollbackDTO) {
+        String pageCode = rollbackDTO.getPageCode();
+        String versionNum = rollbackDTO.getVersionNum();
+        String terminalType = rollbackDTO.getTerminalType();
+        Long modelId = rollbackDTO.getModelId();
+        String pageCategory = rollbackDTO.getPageCategory();
+
         SysLcPageVersion version = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType, modelId);
         if (version == null) {
             throw new RuntimeException("Version not found");
         }
 
-        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId);
+        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId, pageCategory);
         if (registry != null) {
             registry.setCurrentVersion(versionNum);
             registry.setUpdateTime(new Date());
@@ -589,5 +615,16 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         } else {
             menuService.insertMenu(menu);
         }
+    }
+
+    /**
+     * 判断是否为同一个页面所有者（模糊匹配：编码+终端一致，且模型ID或分类其中一个匹配）
+     */
+    private boolean isSamePageOwner(SysLcPageRegistry reg, String pageCode, String terminalType, Long modelId, String pageCategory) {
+        if (reg == null) return false;
+        return Objects.equals(reg.getPageCode(), pageCode)
+                && Objects.equals(reg.getTerminalType(), terminalType)
+                && (Objects.equals(reg.getModelId(), modelId)
+                    || Objects.equals(StringUtils.nvl(reg.getPageCategory(), ""), StringUtils.nvl(pageCategory, "")));
     }
 }

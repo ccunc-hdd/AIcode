@@ -17,10 +17,11 @@
         <result property="remark" column="remark"/>
         <result property="modelId" column="model_id"/>
         <result property="terminalType" column="terminal_type"/>
+        <result property="pageCategory" column="page_category"/>
     </resultMap>
 
     <sql id="selectSysLcPageRegistryVo">
-        select id, page_code, route_path, current_version, status, create_by, create_time, update_by, update_time, remark, model_id, terminal_type
+        select id, page_code, route_path, current_version, status, create_by, create_time, update_by, update_time, remark, model_id, terminal_type, page_category
         from sys_lc_page_registry
     </sql>
 
@@ -32,6 +33,7 @@
             <if test="status != null and status != ''"> and status = #{status}</if>
             <if test="modelId != null"> and model_id = #{modelId}</if>
             <if test="terminalType != null and terminalType != ''"> and terminal_type = #{terminalType}</if>
+            <if test="pageCategory != null and pageCategory != ''"> and page_category = #{pageCategory}</if>
         </where>
     </select>
 
@@ -44,8 +46,20 @@
         <include refid="selectSysLcPageRegistryVo"/>
         <where>
             page_code = #{pageCode} and terminal_type = #{terminalType}
-            <if test="modelId != null"> and model_id = #{modelId}</if>
-            <if test="modelId == null"> and model_id is null</if>
+            <choose>
+                <when test="modelId != null and (pageCategory != null and pageCategory != '')">
+                    and (model_id = #{modelId} or page_category = #{pageCategory})
+                </when>
+                <when test="modelId != null">
+                    and model_id = #{modelId}
+                </when>
+                <when test="pageCategory != null and pageCategory != ''">
+                    and page_category = #{pageCategory}
+                </when>
+                <otherwise>
+                    and model_id is null and (page_category is null or page_category = '')
+                </otherwise>
+            </choose>
         </where>
     </select>
 
@@ -69,6 +83,7 @@
             <if test="remark != null">remark,</if>
             <if test="modelId != null">model_id,</if>
             <if test="terminalType != null and terminalType != ''">terminal_type,</if>
+            <if test="pageCategory != null and pageCategory != ''">page_category,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="id != null">#{id},</if>
@@ -83,6 +98,7 @@
             <if test="remark != null">#{remark},</if>
             <if test="modelId != null">#{modelId},</if>
             <if test="terminalType != null and terminalType != ''">#{terminalType},</if>
+            <if test="pageCategory != null and pageCategory != ''">#{pageCategory},</if>
         </trim>
     </insert>
 
@@ -98,6 +114,7 @@
             <if test="remark != null">remark = #{remark},</if>
             <if test="modelId != null">model_id = #{modelId},</if>
             <if test="terminalType != null and terminalType != ''">terminal_type = #{terminalType},</if>
+            <if test="pageCategory != null and pageCategory != ''">page_category = #{pageCategory},</if>
         </trim>
         where id = #{id}
     </update>
