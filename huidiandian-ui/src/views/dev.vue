@@ -7,8 +7,7 @@
         <p class="hero-subtitle">让管理更简单，让工作更高效</p>
         <div class="hero-stats">
           <div class="stat-pill">
-            <span class="label">当前版本</span>
-            <span class="value">{{ version }}</span>
+            <span class="label">开发端</span>
           </div>
           <div class="stat-pill">
             <span class="label">系统运行正常</span>

@@ -18,6 +18,8 @@ huidiandian:
   mq:
     topic: huidiandian_app_topic
     tag: app_creation
+    pagePublishTopic: lc_page_publish
+    promptSyncTopic: ai_prompt_sync
   # MySQL 主机地址 (必填)
   mysqlHost: localhost
   # MySQL 端口 (必填)
@@ -129,7 +131,7 @@ mybatis:
   # 搜索指定包别名
   typeAliasesPackage: com.huidiandian.**.domain
   # 配置mapper的扫描，找到所有的mapper.xml映射文件
-  mapperLocations: classpath*:mapper/**/*Mapper.xml
+  mapperLocations: classpath*:mapper/**/*Mapper.xml,classpath*:warm/flow/*.xml
   # 加载全局的配置文件
   configLocation: classpath:mybatis/mybatis-config.xml
 

@@ -121,4 +121,14 @@ public interface ISysLcModelService {
     SysLcRelatedFieldConfigVo getRelatedFieldConfig(String tableName, String columnName);
 
     int countByCategoryId(Long categoryId);
+
+    /**
+     * 执行物理建表 DDL (异步复用)
+     */
+    void executeCreateTableDdl(String tableName, String tableComment);
+
+    /**
+     * 执行增加物理字段 DDL (异步复用)
+     */
+    void executeAddColumnDdl(String tableName, String columnName, String columnType, String columnComment);
 }

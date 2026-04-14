@@ -65,12 +65,6 @@ public class SysCategoryTreeController extends BaseController {
         List<SysCategoryTree> list = sysCategoryTreeService.selectSysCategoryTreeList(sysCategoryTree);
         List<SysCategoryTree> treeList = sysCategoryTreeService.buildCategoryTree(list);
         
-        // 当只有一支树节点时，不保留根节点，直接返回根节点的下级
-        if (treeList.size() == 1 && treeList.get(0).getChildren() != null && !treeList.get(0).getChildren().isEmpty()) {
-            List<SysCategoryTree> children = (List<SysCategoryTree>) treeList.get(0).getChildren();
-            return success(children.stream().map(child -> new CategoryNode((SysCategoryTree) child)).collect(Collectors.toList()));
-        }
-        
         return success(treeList.stream().map(CategoryNode::new).collect(Collectors.toList()));
     }
 

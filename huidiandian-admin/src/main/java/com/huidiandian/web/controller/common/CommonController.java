@@ -22,6 +22,9 @@ import com.huidiandian.framework.config.ServerConfig;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import org.springframework.beans.factory.annotation.Value;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import com.huidiandian.common.core.domain.dto.FileProcessDTO;
 
 /**
  * 通用请求处理
@@ -36,6 +39,15 @@ public class CommonController {
 
     @Autowired
     private ServerConfig serverConfig;
+
+    @Autowired(required = false)
+    private RocketMQTemplate rocketMQTemplate;
+
+    @Value("${rocketmq.enabled:false}")
+    private boolean mqEnabled;
+
+    @Value("${huidiandian.mq.fileProcessTopic:sys_file_process}")
+    private String fileProcessTopic;
 
     private static final String FILE_DELIMITER = ",";
 
@@ -87,6 +99,22 @@ public class CommonController {
             ajax.put("fileName", fileName);
             ajax.put("newFileName", FileUtils.getName(fileName));
             ajax.put("originalFilename", file.getOriginalFilename());
+
+            // 异步文件处理 (OCR、缩略图等)
+            if (mqEnabled && rocketMQTemplate != null) {
+                try {
+                    FileProcessDTO dto = new FileProcessDTO();
+                    dto.setDataSource(appId);
+                    dto.setUrl(url);
+                    dto.setFileName(fileName);
+                    dto.setNewFileName(FileUtils.getName(fileName));
+                    dto.setOriginalFilename(file.getOriginalFilename());
+                    rocketMQTemplate.convertAndSend(fileProcessTopic, dto);
+                } catch (Exception ex) {
+                    log.error("发送异步文件处理消息失败", ex);
+                }
+            }
+
             return ajax;
         } catch (Exception e) {
             return AjaxResult.error(e.getMessage());
@@ -124,6 +152,24 @@ public class CommonController {
             ajax.put("fileNames", StringUtils.join(fileNames, FILE_DELIMITER));
             ajax.put("newFileNames", StringUtils.join(newFileNames, FILE_DELIMITER));
             ajax.put("originalFilenames", StringUtils.join(originalFilenames, FILE_DELIMITER));
+
+            // 异步文件大批量处理 (OCR、缩略图等)
+            if (mqEnabled && rocketMQTemplate != null) {
+                for (int i = 0; i < urls.size(); i++) {
+                    try {
+                        FileProcessDTO dto = new FileProcessDTO();
+                        dto.setDataSource(appId);
+                        dto.setUrl(urls.get(i));
+                        dto.setFileName(fileNames.get(i));
+                        dto.setNewFileName(newFileNames.get(i));
+                        dto.setOriginalFilename(originalFilenames.get(i));
+                        rocketMQTemplate.convertAndSend(fileProcessTopic, dto);
+                    } catch (Exception ex) {
+                        log.error("发送批量异步文件处理消息失败, fileName: {}", fileNames.get(i), ex);
+                    }
+                }
+            }
+
             return ajax;
         } catch (Exception e) {
             return AjaxResult.error(e.getMessage());

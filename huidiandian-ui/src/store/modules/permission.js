@@ -184,6 +184,13 @@ const usePermissionStore = defineStore(
               }
             })
 
+            // 关键修正：最后再添加 404 路由，确保所有通配符别名和动态路由都能被匹配到
+            const aliasedNotFound = addAppKeyAlias([NotFoundRoute], '', appId)
+            aliasedNotFound.forEach(route => {
+              const removeFn = router.addRoute(route)
+              this.dynamicRouteRemovers.push(removeFn)
+            })
+
             this.setRoutes(rewriteRoutes)
             this.setSidebarRouters(constantRoutes.concat(sidebarRoutes))
             this.setDefaultRoutes(sidebarRoutes)

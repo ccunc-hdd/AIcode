@@ -11,6 +11,19 @@ import com.huidiandian.ai.domain.Prompt;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
 import com.huidiandian.ai.util.PromptVarsUtil;
+import com.huidiandian.ai.dto.PromptSyncDTO;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import com.huidiandian.common.utils.uuid.IdUtils;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.transaction.annotation.Transactional;
+import com.huidiandian.system.domain.SysApp;
+import com.huidiandian.system.service.ISysAppService;
+import com.huidiandian.common.utils.StringUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 /**
  * AI提示词Service业务层处理
@@ -19,11 +32,25 @@ import com.huidiandian.ai.util.PromptVarsUtil;
  */
 @Service
 public class PromptServiceImpl implements IPromptService {
+    private static final Logger log = LoggerFactory.getLogger(PromptServiceImpl.class);
+
     @Autowired
     private PromptMapper aiPromptMapper;
 
     @Autowired
     private PromptVarsUtil promptVarsUtil;
+
+    @Value("${rocketmq.enabled:false}")
+    private boolean mqEnabled;
+
+    @Value("${huidiandian.mq.promptSyncTopic:ai_prompt_sync}")
+    private String promptSyncTopic;
+
+    @Autowired(required = false)
+    private RocketMQTemplate rocketMQTemplate;
+
+    @Autowired
+    private ISysAppService sysAppService;
 
     /**
      * 查询AI提示词
@@ -54,8 +81,16 @@ public class PromptServiceImpl implements IPromptService {
      * @return 结果
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int insertPrompt(Prompt aiPrompt) {
-        return aiPromptMapper.insertPrompt(aiPrompt);
+        if (aiPrompt.getId() == null) {
+            aiPrompt.setId(IdUtils.getSnowflakeId());
+        }
+        int rows = aiPromptMapper.insertPrompt(aiPrompt);
+        if (rows > 0) {
+            sendSyncMessage("add", aiPrompt, null);
+        }
+        return rows;
     }
 
     /**
@@ -65,8 +100,13 @@ public class PromptServiceImpl implements IPromptService {
      * @return 结果
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updatePrompt(Prompt aiPrompt) {
-        return aiPromptMapper.updatePrompt(aiPrompt);
+        int rows = aiPromptMapper.updatePrompt(aiPrompt);
+        if (rows > 0) {
+            sendSyncMessage("update", aiPrompt, null);
+        }
+        return rows;
     }
 
     /**
@@ -76,8 +116,13 @@ public class PromptServiceImpl implements IPromptService {
      * @return 结果
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int deletePromptByIds(Long[] ids) {
-        return aiPromptMapper.deletePromptByIds(ids);
+        int rows = aiPromptMapper.deletePromptByIds(ids);
+        if (rows > 0) {
+            sendSyncMessage("delete", null, ids);
+        }
+        return rows;
     }
 
     /**
@@ -87,8 +132,116 @@ public class PromptServiceImpl implements IPromptService {
      * @return 结果
      */
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int deletePromptById(Long id) {
-        return aiPromptMapper.deletePromptById(id);
+        int rows = aiPromptMapper.deletePromptById(id);
+        if (rows > 0) {
+            sendSyncMessage("delete", null, new Long[] { id });
+        }
+        return rows;
+    }
+
+    /**
+     * 发送同步消息
+     */
+    private void sendSyncMessage(String type, Prompt prompt, Long[] ids) {
+        // 只有在主应用（master）进行的操作才需要同步到子应用
+        String dataSource = DynamicDataSourceContextHolder.getDataSourceType();
+        if (dataSource != null && !"master".equals(dataSource)) {
+            return;
+        }
+
+        PromptSyncDTO dto = new PromptSyncDTO();
+        dto.setType(type);
+        dto.setPrompt(prompt);
+        dto.setIds(ids);
+        dto.setDataSource(dataSource == null ? "master" : dataSource);
+
+        if (mqEnabled && rocketMQTemplate != null) {
+            try {
+                rocketMQTemplate.convertAndSend(promptSyncTopic, dto);
+                log.info("已发送提示词同步消息: type={}, topic={}", type, promptSyncTopic);
+                return;
+            } catch (Exception e) {
+                log.error("发送提示词同步消息失败，降级为同步执行", e);
+            }
+        }
+        
+        // MQ未启用或发送失败，降级为本地线程异步同步
+        final org.springframework.security.core.Authentication authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    new Thread(() -> {
+                        if (authentication != null) {
+                            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
+                        }
+                        try {
+                            executeSyncLocally(dto);
+                        } finally {
+                            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+                        }
+                    }).start();
+                }
+            });
+        } else {
+            new Thread(() -> {
+                if (authentication != null) {
+                    org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
+                }
+                try {
+                    executeSyncLocally(dto);
+                } finally {
+                    org.springframework.security.core.context.SecurityContextHolder.clearContext();
+                }
+            }).start();
+        }
+    }
+
+    /**
+     * 本地同步执行提示词分发（当MQ不可用时调用）
+     */
+    private void executeSyncLocally(PromptSyncDTO syncDTO) {
+        log.info("开始本地同步提示词: type={}", syncDTO.getType());
+
+        // 1. 获取所有子应用列表
+        List<SysApp> apps = sysAppService.selectActiveAppList();
+        if (apps == null || apps.isEmpty()) {
+            log.info("没有活跃的子应用，跳过同步");
+            return;
+        }
+
+        // 2. 遍历子应用，切换数据源并同步
+        for (SysApp app : apps) {
+            String appKey = app.getAppKey();
+            if (StringUtils.isEmpty(appKey) || "master".equals(appKey)) {
+                continue;
+            }
+
+            try {
+                DynamicDataSourceContextHolder.push(appKey);
+                log.debug("正在同步提示词到子应用: {}", appKey);
+                
+                String type = syncDTO.getType();
+                if ("add".equals(type) || "update".equals(type)) {
+                    Prompt prompt = syncDTO.getPrompt();
+                    if (prompt != null) {
+                        aiPromptMapper.realDeletePromptByIds(new Long[]{prompt.getId()});
+                        aiPromptMapper.insertPrompt(prompt);
+                    }
+                } else if ("delete".equals(type)) {
+                    if (syncDTO.getIds() != null && syncDTO.getIds().length > 0) {
+                        aiPromptMapper.realDeletePromptByIds(syncDTO.getIds());
+                    }
+                }
+            } catch (Exception e) {
+                log.error("同步提示词到子应用 [{}] 失败: {}", appKey, e.getMessage());
+            } finally {
+                DynamicDataSourceContextHolder.poll();
+            }
+        }
     }
 
     @Override

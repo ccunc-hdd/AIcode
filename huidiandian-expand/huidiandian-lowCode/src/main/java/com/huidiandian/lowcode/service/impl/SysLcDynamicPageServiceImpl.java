@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.concurrent.CompletableFuture;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 @Service
 public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
@@ -63,6 +65,18 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Value("${huidiandian.buildServiceToken}")
     private String buildServiceToken;
+
+    @Value("${rocketmq.enabled:false}")
+    private boolean mqEnabled;
+
+    @Autowired(required = false)
+    private org.apache.rocketmq.spring.core.RocketMQTemplate rocketMQTemplate;
+
+    @Value("${huidiandian.mq.pagePublishTopic:lc_page_publish}")
+    private String pagePublishTopic;
+
+    @Value("${huidiandian.mq.menuSyncTopic:lc_menu_sync}")
+    private String menuSyncTopic;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -103,8 +117,37 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Override
     @Transactional
-    public void publishVersion(PagePublishDTO publishDTO)
+    public boolean publishVersion(PagePublishDTO publishDTO)
             throws Exception {
+        // 1. 基础校验 (这部分必须在同步流程中完成，以便立即反馈错误给用户)
+        validatePublishParams(publishDTO);
+
+        // 2. 准备上下文信息
+        publishDTO.setUserId(SecurityUtils.getUserId());
+        publishDTO.setUsername(SecurityUtils.getUsername());
+        publishDTO.setDataSource(DynamicDataSourceContextHolder.getDataSourceType());
+
+        // 3. 判断是否走异步 MQ
+        if (mqEnabled && rocketMQTemplate != null) {
+            try {
+                rocketMQTemplate.convertAndSend(pagePublishTopic, publishDTO);
+                log.info("已发送页面发布异步消息: pageCode={}, version={}", publishDTO.getPageCode(), publishDTO.getVersionNum());
+                return true; // 异步流程直接返回，前端可通过通知或轮询获取结果
+            } catch (Exception e) {
+                log.error("发送页面发布消息失败，切换至同步发布模式: {}", e.getMessage());
+            }
+        }
+
+        // 4. 同步发布 (MQ 未启用或发送失败时的兜底)
+        executePublish(publishDTO);
+        return false;
+    }
+
+    /**
+
+     * 基础参数校验逻辑 (提取自原 publishVersion)
+     */
+    private void validatePublishParams(PagePublishDTO publishDTO) {
         String pageCode = publishDTO.getPageCode();
         String versionNum = publishDTO.getVersionNum();
         String routePath = publishDTO.getRoutePath();
@@ -112,7 +155,6 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         Long modelId = publishDTO.getModelId();
         String pageCategory = publishDTO.getPageCategory();
 
-        // 1. 基础参数与格式校验
         if (StringUtils.isAnyBlank(pageCode, versionNum, terminalType)) {
             throw new ServiceException("参数缺少必填项（页面编码、版本号、终端类型）");
         }
@@ -120,32 +162,28 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             throw new ServiceException("版本号格式错误，请使用如 v1.0.0 格式");
         }
 
-        // 格式化路由路径
         if (StringUtils.isNotEmpty(routePath) && !routePath.startsWith("/")) {
-            routePath = "/" + routePath;
+            publishDTO.setRoutePath("/" + routePath);
         }
 
-        // 2. 查找现有注册信息并校验路由冲突
+        // 路由冲突校验
         SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId, pageCategory);
-        SysLcPageRegistry existingByPath = StringUtils.isNotEmpty(routePath) ? registryMapper.selectByRoutePath(routePath) : null;
+        String currentRoutePath = publishDTO.getRoutePath();
+        SysLcPageRegistry existingByPath = StringUtils.isNotEmpty(currentRoutePath) ? registryMapper.selectByRoutePath(currentRoutePath) : null;
 
         if (existingByPath != null) {
             if (registry != null) {
-                // 如果路由对应的记录与业务主键对应的记录不是同一个，说明地址冲突
                 if (!existingByPath.getId().equals(registry.getId())) {
-                    throw new ServiceException("路由路径 '" + routePath + "' 已被其他页面占用");
+                    throw new ServiceException("路由路径 '" + currentRoutePath + "' 已被其他页面占用");
                 }
             } else {
-                // 如果业务主键没找到，但路由被占用，检查占用者是否为当前页（模糊匹配）
-                if (isSamePageOwner(existingByPath, pageCode, terminalType, modelId, pageCategory)) {
-                    registry = existingByPath;
-                } else {
-                    throw new ServiceException("路由路径 '" + routePath + "' 已被其他页面占用");
+                if (!isSamePageOwner(existingByPath, pageCode, terminalType, modelId, pageCategory)) {
+                    throw new ServiceException("路由路径 '" + currentRoutePath + "' 已被其他页面占用");
                 }
             }
         }
 
-        // 3. 页面源码合法性校验
+        // 源码校验
         SysLcPageSource source = sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType, modelId);
         if (source == null) {
             throw new ServiceException("未找到待发布的页面源码（Code: " + pageCode + ", ModelId: " + modelId + "）");
@@ -154,15 +192,29 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             throw new ServiceException("页面源码内容为空，无法进行编译发布");
         }
 
-        // 4. 重复发布检查 (解决 Duplicate Key 问题)
-        SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType,
-                modelId);
+        // 重复发布检查
+        SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType, modelId);
         if (existingVersion != null) {
             throw new ServiceException("版本号 '" + versionNum + "' 已被占用，请递增版本号后再尝试发布");
         }
+    }
 
-        // --- 校验通过，开始发布流程 ---
+    /**
+     * 执行核心发布逻辑 (提取自原 publishVersion)
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void executePublish(PagePublishDTO publishDTO) throws Exception {
+        String pageCode = publishDTO.getPageCode();
+        String versionNum = publishDTO.getVersionNum();
+        String routePath = publishDTO.getRoutePath();
+        String terminalType = publishDTO.getTerminalType();
+        Long modelId = publishDTO.getModelId();
+        String pageCategory = publishDTO.getPageCategory();
 
+        // 再次获取最新的源码 (防止异步延迟导致的数据不一致)
+        SysLcPageSource source = sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType, modelId);
+        
         // 解析分类 (层级化路径: appId/tableName)
         String appId = DynamicDataSourceContextHolder.getDataSourceType();
         String appPrefix = (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) ? appId + "/" : "main/";
@@ -172,20 +224,17 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         } else if (source.getPageCategory() != null) {
             category = appPrefix + String.valueOf(source.getPageCategory());
         } else if (StringUtils.isNotEmpty(routePath)) {
-            // 解析路径做兜底 (识别 /app/xxx/dynamic/tableName 或 /main/dynamic/tableName)
             String[] parts = routePath.startsWith("/") ? routePath.substring(1).split("/") : routePath.split("/");
             if (parts.length >= 4 && "app".equals(parts[0])) {
-                // appId = parts[1], dynamic = parts[2], tableName = parts[3]
                 category = parts[1] + "/" + parts[3];
             } else if (parts.length >= 3 && "main".equals(parts[0])) {
-                // main = parts[0], dynamic = parts[1], tableName = parts[2]
                 category = "main/" + parts[2];
             } else if (parts.length >= 2) {
                 category = appPrefix + parts[1];
             }
         }
 
-        // 构建编译参数 (使用标准 JSONObject 替代手工拼接，自动转义特殊字符)
+        // 构建编译参数
         JSONObject requestBodyJson = new JSONObject();
         requestBodyJson.put("pageCode", pageCode);
         requestBodyJson.put("version", versionNum);
@@ -193,23 +242,20 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         requestBodyJson.put("category", category);
         final String requestBody = requestBodyJson.toJSONString();
 
-        // 同步调用远程编译服务，确保编译完成后再保存版本信息和返回成功
         try {
             Map<String, String> headers = new HashMap<>();
             headers.put("x-build-token", buildServiceToken);
             String response = HttpUtils.sendPost(buildServiceUrl, requestBody, "application/json", headers);
             if (response == null || !response.contains("\"success\":true")) {
                 log.error("低代码页面 [{}] 编译服务调用失败: {}", pageCode, response);
-                // 此时抛出异常，触发注解的 @Transactional 回滚，并且抛异常给前端
                 throw new ServiceException("远程构建组件失败，产物未生成，请检查源码是否有语法错误或查看日志");
-            } else {
-                log.info("低代码页面 [{}] 编译与构建成功!", pageCode);
             }
+            log.info("低代码页面 [{}] 编译与构建成功!", pageCode);
         } catch (ServiceException se) {
             throw se;
         } catch (Exception e) {
             log.error("调用大前端编译服务发生系统级异常", e);
-            throw new ServiceException("编译服务网络调用异常, 请检查构建服务是否在线: " + e.getMessage());
+            throw new ServiceException("编译服务网络调用异常: " + e.getMessage());
         }
 
         // 1. 记录版本信息
@@ -226,6 +272,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         versionMapper.insert(version);
 
         // 2. 更新路由注册表
+        SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId, pageCategory);
         String oldRoutePath = null;
         if (registry == null) {
             registry = new SysLcPageRegistry();
@@ -251,13 +298,76 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         }
 
         // 3. 自动同步菜单逻辑
-        try {
-            autoCreateMenu(source, routePath, oldRoutePath);
-        } catch (Exception e) {
-            // 菜单创建失败不应阻塞页面发布
-            e.printStackTrace();
+        final String finalOldRoutePath = oldRoutePath;
+        final String currentDataSource = DynamicDataSourceContextHolder.getDataSourceType();
+        // 捕获权限上下文，防止异步线程查询菜单时权限缺失导致查重失败（生成重复菜单）
+        final org.springframework.security.core.Authentication authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    new Thread(() -> {
+                        if (authentication != null) {
+                            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
+                        }
+                        try {
+                            sendMenuSync(source, routePath, finalOldRoutePath, currentDataSource);
+                        } finally {
+                            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+                        }
+                    }).start();
+                }
+            });
+        } else {
+            new Thread(() -> {
+                if (authentication != null) {
+                    org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
+                }
+                try {
+                    sendMenuSync(source, routePath, finalOldRoutePath, currentDataSource);
+                } finally {
+                    org.springframework.security.core.context.SecurityContextHolder.clearContext();
+                }
+            }).start();
         }
     }
+
+    private void sendMenuSync(SysLcPageSource source, String routePath, String oldRoutePath, String dataSource) {
+        try {
+            if (StringUtils.isNotEmpty(dataSource)) {
+                DynamicDataSourceContextHolder.push(dataSource);
+            }
+            
+            if (mqEnabled && rocketMQTemplate != null) {
+                com.huidiandian.lowcode.dto.MenuSyncDTO syncDTO = new com.huidiandian.lowcode.dto.MenuSyncDTO();
+                syncDTO.setDataSource(dataSource);
+                syncDTO.setSourceId(source.getId());
+                syncDTO.setRoutePath(routePath);
+                syncDTO.setOldRoutePath(oldRoutePath);
+                try {
+                    rocketMQTemplate.convertAndSend(menuSyncTopic, syncDTO);
+                    log.info("已通过 MQ 发送菜单同步消息: sourceId={}, dataSource={}", source.getId(), dataSource);
+                } catch (Exception e) {
+                    log.error("发送自动创建菜单异步消息失败, 降级为同步执行: {}", e.getMessage());
+                    try {
+                        autoCreateMenu(source, routePath, oldRoutePath);
+                    } catch (Exception innerE) {
+                        log.error("同步自动创建菜单失败", innerE);
+                    }
+                }
+            } else {
+                try {
+                    autoCreateMenu(source, routePath, oldRoutePath);
+                } catch (Exception e) {
+                    log.error("自动创建菜单失败", e);
+                }
+            }
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
+    }
+
 
     @Override
     @Transactional

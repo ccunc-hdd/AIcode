@@ -39,6 +39,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertPrompt" parameterType="Prompt" >
         insert into ai_prompt
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
             <if test="title != null and title != ''">title,</if>
             <if test="category != null">category,</if>
             <if test="outputType != null">output_type,</if>
@@ -49,6 +50,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="remark != null">remark,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
             <if test="title != null and title != ''">#{title},</if>
             <if test="category != null">#{category},</if>
             <if test="outputType != null">#{outputType},</if>
@@ -85,4 +87,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{id}
         </foreach>
     </update>
+
+    <delete id="realDeletePromptByIds" parameterType="Long">
+        delete from ai_prompt where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
 </mapper>
+

@@ -32,6 +32,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Autowired;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.lowcode.dto.ModelDdlDTO;
+
 @Service
 public class SysLcModelServiceImpl implements ISysLcModelService {
 
@@ -52,6 +58,15 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Resource
     private ISysDictDataService dictDataService;
+
+    @Value("${rocketmq.enabled:false}")
+    private boolean mqEnabled;
+
+    @Autowired(required = false)
+    private org.apache.rocketmq.spring.core.RocketMQTemplate rocketMQTemplate;
+
+    @Value("${huidiandian.mq.modelDdlTopic:lc_model_ddl}")
+    private String modelDdlTopic;
 
     @Override
     public List<SysLcModelTable> selectModelTableList() {
@@ -155,7 +170,25 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         }
 
         initModelCategoryTree(modelTable, cagetoryColumn);
-        sysLcModelTableMapper.createPhysicalTable(tableName, tableComment);
+
+        if (mqEnabled && rocketMQTemplate != null) {
+            ModelDdlDTO dto = new ModelDdlDTO();
+            dto.setDataSource(DynamicDataSourceContextHolder.getDataSourceType());
+            try {
+                dto.setUserId(SecurityUtils.getUserId());
+                dto.setUsername(SecurityUtils.getUsername());
+            } catch (Exception ignored) {}
+            dto.setActionType("CREATE_TABLE");
+            dto.setTableName(tableName);
+            dto.setTableComment(tableComment);
+            try {
+                rocketMQTemplate.convertAndSend(modelDdlTopic, dto);
+            } catch (Exception e) {
+                executeCreateTableDdl(tableName, tableComment);
+            }
+        } else {
+            executeCreateTableDdl(tableName, tableComment);
+        }
 
         return rows;
     }
@@ -255,8 +288,26 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             columnType = "VARCHAR(255)";
         }
 
-        sysLcModelColumnMapper.addPhysicalColumn(table.getTableName(), modelColumn.getColumnName(),
-                columnType, modelColumn.getColumnComment());
+        if (mqEnabled && rocketMQTemplate != null) {
+            ModelDdlDTO dto = new ModelDdlDTO();
+            dto.setDataSource(DynamicDataSourceContextHolder.getDataSourceType());
+            try {
+                dto.setUserId(SecurityUtils.getUserId());
+                dto.setUsername(SecurityUtils.getUsername());
+            } catch (Exception ignored) {}
+            dto.setActionType("ADD_COLUMN");
+            dto.setTableName(table.getTableName());
+            dto.setColumnName(modelColumn.getColumnName());
+            dto.setColumnType(columnType);
+            dto.setColumnComment(modelColumn.getColumnComment());
+            try {
+                rocketMQTemplate.convertAndSend(modelDdlTopic, dto);
+            } catch (Exception e) {
+                executeAddColumnDdl(table.getTableName(), modelColumn.getColumnName(), columnType, modelColumn.getColumnComment());
+            }
+        } else {
+            executeAddColumnDdl(table.getTableName(), modelColumn.getColumnName(), columnType, modelColumn.getColumnComment());
+        }
 
         return rows;
     }
@@ -683,5 +734,15 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @Override
     public int countByCategoryId(Long categoryId) {
         return sysLcModelTableMapper.countByCategoryId(categoryId);
+    }
+
+    @Override
+    public void executeCreateTableDdl(String tableName, String tableComment) {
+        sysLcModelTableMapper.createPhysicalTable(tableName, tableComment);
+    }
+
+    @Override
+    public void executeAddColumnDdl(String tableName, String columnName, String columnType, String columnComment) {
+        sysLcModelColumnMapper.addPhysicalColumn(tableName, columnName, columnType, columnComment);
     }
 }

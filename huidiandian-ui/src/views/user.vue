@@ -164,7 +164,7 @@ const handleWorkspaceCommand = (command) => {
     tagsViewStore.delAllViews().then(() => {
         // 根据 command 确定角色并更新路由
         let role = 'admin'
-        if (command === 'dev') role = 'dev'
+        if (command === 'dev') { role = 'dev'; command = 'index' }
         if (command === 'portal') role = 'portal'
 
         permissionStore.generateRoutes(role).then(() => {

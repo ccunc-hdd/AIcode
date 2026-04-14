@@ -646,16 +646,39 @@ async function handleSave() {
 }
 
 /** 预览操作 */
-function handlePreview(row) {
-    const moduleName = row.modelTableName || row.pageCategory;
-    let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
-    const appId = sessionStorage.getItem('App-Id');
-    if (appId) {
-        routePath = `/app/${appId}${routePath}`;
-    } else {
-        routePath = `/main${routePath}`;
+async function handlePreview(row) {
+    // 必须已经发布（存在版本记录）才可以预览
+    proxy.$modal.loading("正在校验发布状态...");
+    try {
+        const res = await listPageVersions({
+            pageCode: row.pageCode,
+            terminalType: row.terminalType,
+            modelId: row.modelId,
+            pageNum: 1,
+            pageSize: 1
+        });
+        proxy.$modal.closeLoading();
+
+        const versions = res.data || [];
+        if (versions.length === 0) {
+            proxy.$modal.msgWarning("该页面尚未发布，请先执行“编译发布”操作后再进行预览");
+            return;
+        }
+
+        const moduleName = row.modelTableName || row.pageCategory || 'common';
+        let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+        const appId = sessionStorage.getItem('App-Id');
+        if (appId) {
+            routePath = `/app/${appId}${routePath}`;
+        } else {
+            routePath = `/main${routePath}`;
+        }
+        window.open(window.location.origin + routePath, "_blank");
+    } catch (e) {
+        proxy.$modal.closeLoading();
+        console.error("查询校验版本失败", e);
+        proxy.$modal.msgError("预览失败，请稍后重试");
     }
-    window.open(window.location.origin + routePath, "_blank");
 }
 
 /** 发布操作 */

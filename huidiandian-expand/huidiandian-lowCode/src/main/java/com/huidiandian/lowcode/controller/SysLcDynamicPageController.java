@@ -123,8 +123,11 @@ public class SysLcDynamicPageController extends BaseController {
     public AjaxResult publish(@PathVariable(value = "appKey", required = false) String appKey,
             @RequestBody PagePublishDTO publishDTO) {
         try {
-            dynamicPageService.publishVersion(publishDTO);
-            return AjaxResult.success();
+            boolean isAsync = dynamicPageService.publishVersion(publishDTO);
+            if (isAsync) {
+                return AjaxResult.success("已提交发布任务，编译完成后将通过系统消息通知您");
+            }
+            return AjaxResult.success("发布成功");
         } catch (Exception e) {
             return AjaxResult.error("发布失败: " + e.getMessage());
         }

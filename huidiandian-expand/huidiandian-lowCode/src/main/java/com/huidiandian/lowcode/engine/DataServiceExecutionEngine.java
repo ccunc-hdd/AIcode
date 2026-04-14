@@ -17,6 +17,9 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.stereotype.Component;
+import org.springframework.beans.factory.annotation.Value;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import com.huidiandian.lowcode.dto.DataServiceLogDTO;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
 import java.util.Collections;
@@ -52,6 +55,15 @@ public class DataServiceExecutionEngine {
 
     @Autowired
     private ISysLcDataServiceLogService sysLcDataServiceLogService;
+
+    @Autowired(required = false)
+    private RocketMQTemplate rocketMQTemplate;
+
+    @Value("${rocketmq.enabled:false}")
+    private boolean mqEnabled;
+
+    @Value("${huidiandian.mq.dataServiceLogTopic:lc_data_service_log}")
+    private String dataServiceLogTopic;
 
     /**
      * 对外公开的执行入口
@@ -131,9 +143,22 @@ public class DataServiceExecutionEngine {
                 // 忽略非Web环境下的报错
             }
 
-            sysLcDataServiceLogService.insertSysLcDataServiceLog(serviceLog);
+            // 判断是否启用 MQ 异步落库
+            if (mqEnabled && rocketMQTemplate != null) {
+                try {
+                    DataServiceLogDTO logDTO = new DataServiceLogDTO();
+                    logDTO.setDataSource(DynamicDataSourceContextHolder.getDataSourceType());
+                    logDTO.setLogEntity(serviceLog);
+                    rocketMQTemplate.convertAndSend(dataServiceLogTopic, logDTO);
+                } catch (Exception mqEx) {
+                    log.error("数据服务调用日志发送MQ失败，降级为同步落库", mqEx);
+                    sysLcDataServiceLogService.insertSysLcDataServiceLog(serviceLog);
+                }
+            } else {
+                sysLcDataServiceLogService.insertSysLcDataServiceLog(serviceLog);
+            }
         } catch (Exception e) {
-            log.error("数据服务调用日志保存失败", e);
+            log.error("数据服务调用日志保存异常", e);
         }
     }
 

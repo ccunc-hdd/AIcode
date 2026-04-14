@@ -76,7 +76,7 @@ public class PromptVarsUtil {
 
     @Autowired
     private ISysMenuService menuService;
-    
+
     @Autowired
     private SysMenuMapper menuMapper;
 
@@ -666,7 +666,7 @@ public class PromptVarsUtil {
                                 remark = dict.getRemark();
                             }
                         }
-                        return c.getColumnComment() + "[" + c.getColumnName() 
+                        return c.getColumnComment() + "[" + c.getColumnName()
                                 + (remark != null && !remark.isEmpty() ? "," + remark : "") + "]";
                     })
                     .collect(Collectors.joining("、"));
@@ -716,7 +716,7 @@ public class PromptVarsUtil {
                                     remark = dict.getRemark();
                                 }
                             }
-                            return c.getColumnComment() + "[" + c.getColumnName() 
+                            return c.getColumnComment() + "[" + c.getColumnName()
                                     + (remark != null && !remark.isEmpty() ? "," + remark : "") + "]";
                         } else {
                             return c.getColumnComment();

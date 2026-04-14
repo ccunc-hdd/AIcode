@@ -146,7 +146,8 @@ window.__HC_ECHART__ = echarts
 // 暴露 Pinia Store 给动态页面
 window.__HC_STORES__ = {
   dict: useDictStore(),
-  metadata: useMetadataStore()
+  metadata: useMetadataStore(),
+  user: useUserStore()
 }
 
 // 挂载常用组件到全局，解决动态页面编译后 components 引用报错问题

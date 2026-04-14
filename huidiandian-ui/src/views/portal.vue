@@ -90,7 +90,7 @@
               </span>
               <template #dropdown>
                 <el-dropdown-menu class="user-dropdown">
-                  <el-dropdown-item @click="router.push(getAppPath('/user-mode'))">
+                  <el-dropdown-item @click="handleEnterUserMode">
                     <el-icon><User /></el-icon>个人中心
                   </el-dropdown-item>
                   <el-dropdown-item divided @click="handleLogout">
@@ -261,6 +261,7 @@ import { ref, computed, onMounted, onUnmounted, getCurrentInstance } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import useUserStore from '@/store/modules/user'
 import usePermissionStore from '@/store/modules/permission'
+import useTagsViewStore from '@/store/modules/tagsView'
 import { getAppPath } from '@/utils/huidiandian'
 import { getToken } from '@/utils/auth'
 import { getCodeImg } from "@/api/login"
@@ -366,8 +367,17 @@ function handlePortalLogin() {
 }
 
 function handleEnterWorkbench() {
-  // 跳转到管理端首页，由 permission.js 守卫处理终端类型切换
-  router.push(getAppPath('/index'))
+  permissionStore.generateRoutes('admin').then(() => {
+    useTagsViewStore().delAllViews()
+    router.push(getAppPath('/index'))
+  })
+}
+
+function handleEnterUserMode() {
+  permissionStore.generateRoutes('user').then(() => {
+    useTagsViewStore().delAllViews()
+    router.push(getAppPath('/user-mode'))
+  })
 }
 
 function handleLogout() {

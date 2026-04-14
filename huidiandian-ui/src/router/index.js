@@ -106,11 +106,6 @@ export const constantRoutes = [
     component: () => import('@/views/lowCode/preview/index'),
     hidden: true,
     meta: { title: '文件预览界面' }
-  },
-  {
-    path: "/:pathMatch(.*)*",
-    component: () => import('@/views/error/404'),
-    hidden: true
   }
 ]
 
@@ -330,6 +325,13 @@ export function addAppKeyAlias(routes, parentPath = '', appId = null) {
     // 递归处理子路由，将当前全路径作为父路径传递
     if (aliased.children && aliased.children.length) {
       aliased.children = addAppKeyAlias(aliased.children, fullPath, appId)
+    }
+
+    // 处理重定向路径：如果是内部路径且带有 appId 上下文，则自动补全前缀
+    if (aliased.redirect && typeof aliased.redirect === 'string' && aliased.redirect.startsWith('/') && appId) {
+      if (!aliased.redirect.startsWith('/app/')) {
+        aliased.redirect = `/app/${appId}${aliased.redirect}`
+      }
     }
 
     return aliased

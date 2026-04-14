@@ -58,12 +58,17 @@
 
                         <!-- 字段列表表格 -->
                         <el-table :data="mod.fields || []" class="field-table" header-row-class-name="field-tab-header">
-                            <el-table-column label="字段名称" min-width="200">
+                            <el-table-column label="字段名称" min-width="150">
                                 <template #default="scope">
                                     <el-input v-model="scope.row.name" placeholder="请输入名称" class="field-input" />
                                 </template>
                             </el-table-column>
-                            <el-table-column label="字段类别" width="140">
+                            <el-table-column label="字段英文名称" min-width="100">
+                                <template #default="scope">
+                                    <el-input v-model="scope.row.columnName" placeholder="请输入英文名称" class="field-input" :disabled="!scope.row.isNew" />
+                                </template>
+                            </el-table-column>
+                            <el-table-column label="字段类别" min-width="140">
                                 <template #default="scope">
                                     <el-select v-model="scope.row.fieldType" placeholder="类别" class="field-select"
                                         :disabled="!scope.row.isNew">
@@ -80,7 +85,7 @@
                                             class="delete-btn" @click="handleDelete(mod, scope.$index)">删除</el-button>
                                         <el-button v-else size="small" type="danger" plain
                                             class="remove-btn" @click="handleRemove(mod, scope.$index)">移除</el-button>
-                                        <el-button v-if="isSelectField(scope.row.fieldType)" size="small" type="primary"
+                                        <el-button v-if="isSelectField(scope.row.fieldType)&&!scope.row.isNew" size="small" type="primary"
                                             class="dict-btn" @click="goDictPage(mod, scope.row)">数据字典</el-button>
                                     </div>
                                 </template>
@@ -145,7 +150,7 @@ const currentDictField = ref({});
 
 /** 判断是否为选择类字段（需要配置数据字典的类型） */
 function isSelectField(type) {
-    return ['cascader','nested-select', 'select', 'radios', 'checkboxes'].includes(type);
+    return ['cascader','select', 'radios', 'checkboxes'].includes(type);
 }
 
 // 初始化子系统和模块列表
@@ -181,7 +186,7 @@ async function loadModuleFields(mod) {
                     id: col.id,
                     name: col.columnComment || col.columnName,
                     columnName: col.columnName, // 物理列名
-                    fieldType: col.componentType || 'input-text',
+                    fieldType: col.componentType || 'input',
                     relate: col.relate || '',
                     relateType: col.relateType || '',
                     added: true,
@@ -467,15 +472,19 @@ function distributeFields(targetMod, columns) {
         const fieldRelate = f.relate || '';
         const columnName = f.name || '';
         const fieldName = typeof f === 'string' ? f : (f.desc || '');
-        const dictEntry = fieldTypeOptions.value.find(d => d.remark === f.type);
-        const fieldType = dictEntry ? dictEntry.label : (f.type || 'input-text');
+        
+        // 过滤系统内置字段及通用基础字段
+        const excludeFields = ['id', 'title', 'summary', 'category_id', 'attachment', 'user_id', 'dept_id', 'unit_id', 'create_time', 'update_time', 'audit_status', 'del_flag'];
+        if (excludeFields.includes(columnName.toLowerCase()) || excludeFields.includes(fieldName.toLowerCase())) return;
 
+        const dictEntry = fieldTypeOptions.value.find(d => d.remark === f.type);
+        const fieldType = dictEntry ? dictEntry.label : (f.type || 'input');
         // 默认字段映射逻辑
         const typeToDefaultCol = {
-            'input-text': 'title',
-            'nested-select': 'category_id',
+            'input': 'title',
+            'cascader': 'category_id',
             'textarea': 'summary',
-            'input-file': 'attachment'
+            'upload': 'attachment'
         };
         const defaultColName = typeToDefaultCol[fieldType];
         
@@ -492,7 +501,9 @@ function distributeFields(targetMod, columns) {
         }
 
         const isExist = targetMod.fields.some(ex =>
-            (fieldRelate && ex.relate === fieldRelate) || (fieldName && ex.name === fieldName)
+            (fieldRelate && ex.relate === fieldRelate) || 
+            (fieldName && ex.name === fieldName) ||
+            (columnName && ex.columnName === columnName)
         );
 
         if (!isExist) {

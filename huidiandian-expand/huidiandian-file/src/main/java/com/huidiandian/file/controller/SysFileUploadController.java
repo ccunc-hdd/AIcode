@@ -14,6 +14,9 @@ import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.file.domain.SysFileEntity;
 import com.huidiandian.file.service.ISysFileService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.apache.rocketmq.spring.core.RocketMQTemplate;
+import com.huidiandian.common.core.domain.dto.FileProcessDTO;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -37,6 +40,15 @@ public class SysFileUploadController extends BaseController {
 
     @Autowired
     private RedisCache redisCache;
+
+    @Autowired(required = false)
+    private RocketMQTemplate rocketMQTemplate;
+
+    @Value("${rocketmq.enabled:false}")
+    private boolean mqEnabled;
+
+    @Value("${huidiandian.mq.fileProcessTopic:sys_file_process}")
+    private String fileProcessTopic;
 
     /**
      * 获取文件访问票据
@@ -112,6 +124,21 @@ public class SysFileUploadController extends BaseController {
             data.put("fileName", fileName);
             data.put("newFileName", FileUtils.getName(fileName));
             data.put("originalFilename", file.getOriginalFilename());
+
+            // 异步文件处理 (OCR、缩略图等)
+            if (mqEnabled && rocketMQTemplate != null) {
+                try {
+                    FileProcessDTO dto = new FileProcessDTO();
+                    dto.setDataSource(appId);
+                    dto.setUrl(secureUrl);
+                    dto.setFileName(fileName);
+                    dto.setNewFileName(FileUtils.getName(fileName));
+                    dto.setOriginalFilename(file.getOriginalFilename());
+                    rocketMQTemplate.convertAndSend(fileProcessTopic, dto);
+                } catch (Exception ex) {
+                    logger.error("发送异步文件处理消息失败 (SysFileUploadController)", ex);
+                }
+            }
 
             return AjaxResult.success("操作成功", data);
         } catch (Exception e) {

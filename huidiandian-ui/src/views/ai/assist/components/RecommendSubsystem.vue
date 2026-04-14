@@ -203,22 +203,15 @@ function handleGoToRequirementAnalysis() {
 }
 
 /** 添加子系统/模块 (行内直添) */
-function handleAddSubsystem(row) {
+function handleAddSubsystem() {
     const newNode = {
         id: null,
-        tempId: Math.floor(Date.now() + Math.random() * 1000),
         name: '',
-        parentId: row ? (row.id || row.tempId) : 0,
-        nodeType: row ? '2' : '1',
+        parentId: 1,
+        nodeType: '1',
         children: []
     };
-
-    if (!row) {
-        subsystemList.value.push(newNode);
-    } else {
-        if (!row.children) row.children = [];
-        row.children.push(newNode);
-    }
+    subsystemList.value.push(newNode);
 }
 
 /** 移除未保存的新行 */

@@ -57,4 +57,9 @@ public interface PromptMapper
      * @return 结果
      */
     public int deletePromptByIds(Long[] ids);
+
+    /**
+     * 物理删除提示词（仅用于同步）
+     */
+    public int realDeletePromptByIds(Long[] ids);
 }

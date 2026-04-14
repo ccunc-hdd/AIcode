@@ -8,17 +8,31 @@ const { build } = require('vite');
 function transformVueSource(vueSource) {
     let transformed = vueSource;
 
-    // 1. Handle Store imports: import useMetadataStore from '@/store/modules/metadata' or useDictStore from '@/store/modules/dict'
-    // Move this to the top to ensure it's processed first.
+    // 1. Handle Store imports: @/store/modules/xxx, @/store/xxx, @/stores/xxx
+    // Supports both default and named imports
     transformed = transformed.replace(
-        /import\s+(\w+)\s+from\s+['"]@\/store\/modules\/(\w+)['"];?\s*/g,
-        (match, localName, moduleName) => {
-            return `const ${localName} = () => (window.__HC_STORES__ && window.__HC_STORES__["${moduleName}"]) || { 
-                actions: {}, 
-                state: () => ({}),
-                getCategoryTree: () => Promise.resolve([]),
-                getDictAsync: () => Promise.resolve([])
-            };\n`;
+        /import\s+(?:(\w+)|\{([^}]+)\})\s+from\s+['"]@\/stores?(\/modules)?\/(\w+)['"];?\s*/g,
+        (match, defaultName, namedImports, isModules, moduleName) => {
+            const localNames = [];
+            if (defaultName) localNames.push(defaultName.trim());
+            if (namedImports) {
+                namedImports.split(',').forEach(s => {
+                    const name = s.trim();
+                    if (name) {
+                        const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+                        localNames.push(localName);
+                    }
+                });
+            }
+            
+            return localNames.map(localName => {
+                return `const ${localName} = () => (window.__HC_STORES__ && window.__HC_STORES__["${moduleName}"]) || { 
+                    actions: {}, 
+                    state: () => ({}),
+                    getCategoryTree: () => Promise.resolve([]),
+                    getDictAsync: () => Promise.resolve([])
+                };\n`;
+            }).join('');
         }
     );
 
@@ -39,19 +53,11 @@ function transformVueSource(vueSource) {
         }
     );
 
-    // 4. Handle Pinia store imports: import { useUserStore } from '@/stores/user'
-    transformed = transformed.replace(
-        /import\s+\{([^}]+)\}\s+from\s+['"]@\/stores\/([^'"]+)['"]/g,
-        (match, imports, storeName) => {
-            const names = imports.split(',').map(s => s.trim());
-            return names.map(name => {
-                const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
-                // Map to a global mock or injected store. 
-                // In a real low-code env, these are usually provided by the host app via window.
-                return `const ${localName} = () => (window.__HC_STORES__ && window.__HC_STORES__["${storeName}"]) || {};`;
-            }).join('\n');
-        }
-    );
+    // 4. Handle useHead and other missing imports by stripping them and providing a mock if needed
+    transformed = transformed.replace(/import\s+[\w\s{},*]+\s+from\s+['"](@vueuse\/head|@unhead\/vue)['"];?/g, '');
+    if (transformed.includes('useHead(')) {
+        transformed = 'const useHead = () => {};\n' + transformed;
+    }
 
     // Strip all @/components imports (they should be global or injected at runtime)
     transformed = transformed.replace(/import\s+[\w\s{},*]+\s+from\s+['"]@\/components\/[^'"]+['"];?/g, '');

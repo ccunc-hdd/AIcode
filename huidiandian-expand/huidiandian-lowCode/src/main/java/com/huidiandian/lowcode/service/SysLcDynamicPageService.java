@@ -31,11 +31,15 @@ public interface SysLcDynamicPageService {
     /**
      * 发布新版本
      * 
-     * @param routePath  绑定的路由路径
-     * @param terminalType 终端类型
      * @param publishDTO 发布请求对象
+     * @return boolean true表示走异步MQ，false表示同步发布完成
      */
-    void publishVersion(PagePublishDTO publishDTO) throws Exception;
+    boolean publishVersion(PagePublishDTO publishDTO) throws Exception;
+
+    /**
+     * 执行实际的发布逻辑（包括编译和记录版本）
+     */
+    void executePublish(PagePublishDTO publishDTO) throws Exception;
 
 /**
      * 秒级回滚/切换版本
@@ -93,4 +97,8 @@ public interface SysLcDynamicPageService {
      */
     int removeSourceByPageCode(String pageCode);
 
+    /**
+     * 自动创建/更新页面关联的菜单
+     */
+    void autoCreateMenu(SysLcPageSource source, String routePath, String oldRoutePath);
 }
