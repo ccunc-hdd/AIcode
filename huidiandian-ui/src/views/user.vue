@@ -160,16 +160,22 @@ function handleUserMenuSelect(index) {
 const handleWorkspaceCommand = (command) => {
     if (command === 'user') return
 
-    // 清理所有页签
-    tagsViewStore.delAllViews().then(() => {
-        // 根据 command 确定角色并更新路由
-        let role = 'admin'
-        if (command === 'dev') { role = 'dev'; command = 'index' }
-        if (command === 'portal') role = 'portal'
+    useTagsViewStore().delAllViews()
+    let role = command
+    let targetPath = '/' + command
+    
+    if (command === 'index' || command === 'dev') {
+        role = command
+        targetPath = '/index'
+    }
 
-        permissionStore.generateRoutes(role).then(() => {
-            router.push(getAppPath('/' + command))
-        })
+    permissionStore.generateRoutes(role).then(() => {
+        const finalUrl = getAppPath(targetPath)
+        if (import.meta.env.PROD) {
+            location.href = finalUrl
+        } else {
+            router.push(finalUrl)
+        }
     })
 }
 

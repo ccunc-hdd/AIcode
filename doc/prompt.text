@@ -222,9 +222,10 @@
   const userId = userStore.id          // 用户ID
   const userName = userStore.name      // 用户账号
   const nickName = userStore.nickName  // 用户昵称
-  const roles = userStore.roles        // 角色标识数组 (如 ['admin', 'common'])
-  // 若需部门或更多详情，可通过 userStore.user 获取
-  const deptName = userStore.user?.dept?.deptName || '无部门';
+  const roles = userStore.roles        // 角色标识数组
+  
+  // 生产环境兜底：若 import 失败或 useUserStore 未定义，可由 window.__HC_STORES__.user 获取已初始化的数据
+  // const userStore = window.useUserStore ? window.useUserStore() : window.__HC_STORES__.user;
   ```
 - **判断角色与权限**：
   - 指令方式：`<el-button v-hasRole="['admin']">删除</el-button>`

@@ -135,12 +135,15 @@ function handleExitApp() {
 function handleRoleSwitch(role) {
   permissionStore.generateRoutes(role).then(() => {
     useTagsViewStore().delAllViews()
-    if (role === 'admin' || role === 'dev') {
-      router.push(getAppPath('/index'))
-    } else if (role === 'user') {
-      router.push(getAppPath('/user-mode'))
-    } else if (role === 'portal') {
-      router.push(getAppPath('/portal'))
+    const targetPath = role === 'user' ? '/user-mode' : (role === 'portal' ? '/portal' : '/index')
+    const finalUrl = getAppPath(targetPath)
+    
+    if (import.meta.env.PROD) {
+      // 生产环境：强制全量刷新以避开复杂的动态路由别名冲突和 404 风险，并确保各 Store 状态彻底纯净
+      location.href = finalUrl
+    } else {
+      // 开发环境：维持 SPA 跳转，保持调试流畅
+      router.push(finalUrl)
     }
   })
 }

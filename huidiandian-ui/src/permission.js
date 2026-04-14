@@ -42,6 +42,10 @@ const isPortalPath = (path) => {
   return path === '/' || path === '/portal' || path.startsWith('/portal/') || path.match(/^\/app\/[^/]+\/portal(\/.*)?$/)
 }
 
+const isUserPath = (path) => {
+  return path.startsWith('/user-mode') || path.match(/^\/app\/[^/]+\/user-mode(\/.*)?$/)
+}
+
 router.beforeEach((to, from, next) => {
   NProgress.start()
 
@@ -194,10 +198,13 @@ router.beforeEach((to, from, next) => {
           let targetTerminal = permissionStore.terminalType
           if (isPortalPath(to.path)) {
             targetTerminal = 'portal'
-          } else if (to.path.startsWith('/user-mode')) {
+          } else if (isUserPath(to.path)) {
             targetTerminal = 'user'
           } else if (to.path.startsWith('/index') || to.path.startsWith('/app/')) {
-            targetTerminal = 'admin'
+            // 关键：对于后台路径，如果当前已选择 dev/admin 模式且不是 portal/user/user-mode，则尊重现有选择
+            if (targetTerminal !== 'dev' && targetTerminal !== 'admin') {
+               targetTerminal = 'admin'
+            }
           }
 
           permissionStore.generateRoutes(targetTerminal).then(() => {
@@ -243,10 +250,12 @@ router.beforeEach((to, from, next) => {
           let targetTerminal = permissionStore.terminalType || 'admin'
           if (isPortalPath(to.path)) {
             targetTerminal = 'portal'
-          } else if (to.path.startsWith('/user-mode')) {
+          } else if (isUserPath(to.path)) {
             targetTerminal = 'user'
           } else if (to.path.startsWith('/index') || to.path.startsWith('/app/')) {
-            targetTerminal = 'admin'
+            if (targetTerminal !== 'dev' && targetTerminal !== 'admin') {
+              targetTerminal = 'admin'
+            }
           }
 
           permissionStore.generateRoutes(targetTerminal).then(() => {

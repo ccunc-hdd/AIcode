@@ -29,6 +29,7 @@ import './permission' // permission control
 
 import { useDict } from '@/utils/dict'
 import useDictStore from '@/store/modules/dict'
+import useUserStore from '@/store/modules/user'
 import useMetadataStore from '@/store/modules/metadata'
 import { getConfigKey } from "@/api/system/config"
 import { parseTime, resetForm, addDateRange, handleTree, selectDictLabel, selectDictLabels } from '@/utils/huidiandian'
@@ -132,6 +133,7 @@ app.use(ElementPlus, {
 app.mount('#app')
 
 // 为动态低代码页面提供全局工具
+window.request = request
 window.__HC_REQUEST__ = request
 // 暴露主应用的 app 实例，让动态组件可以复用全局注册的组件（如 element-plus）
 window.__HC_APP__ = app
@@ -144,6 +146,10 @@ import * as echarts from 'echarts'
 window.__HC_ECHART__ = echarts
 
 // 暴露 Pinia Store 给动态页面
+window.useUserStore = useUserStore;
+window.useDictStore = useDictStore;
+window.useMetadataStore = useMetadataStore;
+
 window.__HC_STORES__ = {
   dict: useDictStore(),
   metadata: useMetadataStore(),
