@@ -7,6 +7,14 @@ import ElementPlus from 'element-plus'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import locale from 'element-plus/es/locale/lang/zh-cn'
+import VueAMap, { initAMapApiLoader } from '@vuemap/vue-amap'
+import '@vuemap/vue-amap/dist/style.css'
+import FullCalendar from '@fullcalendar/vue3'
+import dayGridPlugin from '@fullcalendar/daygrid'
+import timeGridPlugin from '@fullcalendar/timegrid'
+import interactionPlugin from '@fullcalendar/interaction'
+import 'dhtmlx-gantt/codebase/dhtmlxgantt.css'
+import { gantt } from 'dhtmlx-gantt'
 import '@fortawesome/fontawesome-free/css/all.css'
 import '@/assets/styles/index.scss' // global css
 
@@ -78,6 +86,12 @@ import DictData from '@/components/DictData'
 
 const app = createApp(App)
 
+// 初始化 Vue-AMap（可供业务页面直接使用 <el-amap /> 系列组件）
+initAMapApiLoader({
+  key: 'afb1f09717068e26f88294a90aeea8fd',
+  securityJsCode: '48a72656c1340c00add88d168d3f3955'
+})
+
 // 全局方法挂载
 app.config.globalProperties.useDict = useDict
 app.config.globalProperties.download = download
@@ -101,6 +115,7 @@ app.component('Editor', Editor)
 app.component('AiRecommendDialog', AiRecommendDialog)
 app.component('CitySelect', CitySelect)
 app.component('MapSelect', MapSelect)
+app.component('FullCalendar', FullCalendar)
 app.component('DynamicRenderer', DynamicRenderer)
 app.component('MonacoEditor', MonacoEditor)
 app.component('RelatedField', RelatedField)
@@ -120,6 +135,7 @@ app.use(router)
 app.use(store)
 app.use(plugins)
 app.use(elementIcons)
+app.use(VueAMap)
 
 directive(app)
 
@@ -144,6 +160,17 @@ window.__HC_VUE_ROUTER__ = VueRouter
 window.__HC_ROUTER__ = router
 import * as echarts from 'echarts'
 window.__HC_ECHART__ = echarts
+// 高德地图全局配置（MapSelect 等组件会自动读取）
+window.__AMAP_KEY__ = 'afb1f09717068e26f88294a90aeea8fd'
+window.__AMAP_SECURITY_JS_CODE__ = '48a72656c1340c00add88d168d3f3955'
+window._AMapSecurityConfig = { securityJsCode: window.__AMAP_SECURITY_JS_CODE__ }
+window.__HC_FULLCALENDAR__ = FullCalendar
+window.__HC_FULLCALENDAR_PLUGINS__ = {
+  dayGridPlugin,
+  timeGridPlugin,
+  interactionPlugin
+}
+window.__HC_GANTT__ = gantt
 
 // 暴露 Pinia Store 给动态页面
 window.useUserStore = useUserStore;
@@ -167,6 +194,9 @@ window.Editor = Editor;
 window.AiRecommendDialog = AiRecommendDialog;
 window.CitySelect = CitySelect;
 window.MapSelect = MapSelect;
+window.FullCalendar = FullCalendar;
+window.FullCalendarPlugins = window.__HC_FULLCALENDAR_PLUGINS__;
+window.gantt = gantt;
 window.MonacoEditor = MonacoEditor;
 window.RelatedField = RelatedField;
 window.HeaderSearch = HeaderSearch;

@@ -376,6 +376,8 @@ request({
         moduleId: '', 
         templateId: '', 
         columnId: '', 
+        dataServiceId: '', 
+        selectedModelIds: '', 
         dataId: '' 
     }
 }).then(res => {

@@ -399,7 +399,16 @@
     </el-dialog>
     
     <!-- 数据服务编辑/详情对话框 -->
-    <DataServiceDialog v-model="dataServiceOpen" :title="dataServiceTitle" :data="serviceData" :readonly="isView" @success="getAssociatedServices" />
+    <DataServiceDialog 
+        v-model="dataServiceOpen" 
+        :title="dataServiceTitle" 
+        :data="serviceData" 
+        :readonly="isView" 
+        :nodeId="form.pageCategory"
+        :moduleId="form.modelId"
+        :templateId="form.id"
+        @success="getAssociatedServices" 
+    />
 
     <ApiTestDialog v-model="testOpen" :data="testData" />
 

@@ -88,7 +88,9 @@ public class AiChatServiceImpl implements IAiChatService
             String existingContent = redisCache.getCacheObject(cacheKey);
             if (existingContent != null && !existingContent.isEmpty()) {
                 try {
-                    emitter.send(existingContent);
+                    JSONObject chunk = new JSONObject();
+                    chunk.put("content", existingContent);
+                    emitter.send(chunk.toJSONString());
                 } catch (Exception e) {
                     log.error("发送缓存内容失败", e);
                 }
@@ -118,14 +120,20 @@ public class AiChatServiceImpl implements IAiChatService
                             String current = redisCache.getCacheObject(cacheKey);
                             if (current != null && current.length() > lastPos) {
                                 String delta = current.substring(lastPos);
-                                emitter.send(delta);
+                                JSONObject chunk = new JSONObject();
+                                chunk.put("content", delta);
+                                emitter.send(chunk.toJSONString());
                                 lastPos = current.length();
                             }
                             
                             Integer currentStatus = redisCache.getCacheObject(statusKey);
                             if (currentStatus != null && currentStatus == 1) {
-                                emitter.send("[DONE]");
-                                completeEmitter(emitter, completed);
+                                if (!completed.get()) {
+                                    try {
+                                        emitter.send("[DONE]");
+                                        completeEmitter(emitter, completed);
+                                    } catch (Exception e) {}
+                                }
                                 break;
                             }
                         } catch (Exception e) {
@@ -175,6 +183,12 @@ public class AiChatServiceImpl implements IAiChatService
         factory.newEventSource(request, new EventSourceListener() {
             @Override
             public void onEvent(EventSource eventSource, String id, String type, String data) {
+                // 如果前端已经断开连接（Emitter已完成或报错），则立即中止对大模型的请求
+                if (completed.get()) {
+                    eventSource.cancel();
+                    return;
+                }
+                
                 if ("[DONE]".equals(data)) {
                     log.info("AI generation [DONE] for taskId: {}", taskId);
                     if (taskId != null) {
@@ -195,8 +209,19 @@ public class AiChatServiceImpl implements IAiChatService
                             .getString("content");
                     
                     if (delta != null) {
-                        // 推送给当前 SSE
-                        emitter.send(delta);
+                        // 封装成 JSON 对象发送，以保护位空格和换行符不被 SSE 协议误处理
+                        JSONObject chunk = new JSONObject();
+                        chunk.put("content", delta);
+                        String jsonString = chunk.toJSONString();
+                        
+                        // 推送给当前 SSE (校验状态防止 IllegalStateException)
+                        if (!completed.get()) {
+                            try {
+                                emitter.send(jsonString);
+                            } catch (Exception e) {
+                                log.warn("推送分片失败，连接可能已关闭: {}", e.getMessage());
+                            }
+                        }
                         // 写入 Redis 缓存以便恢复
                         if (taskId != null) {
                             String cacheKey = CACHE_PREFIX + taskId;

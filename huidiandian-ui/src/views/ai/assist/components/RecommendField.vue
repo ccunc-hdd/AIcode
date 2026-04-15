@@ -29,8 +29,8 @@
                         <template #default="scope">
                             <el-button v-if="scope.row.nodeType === '1'" type="primary" size="small" class="adjust-btn"
                                 @click="handleEnterAdjustment(scope.row)">智能调整模块字段</el-button>
-                            <!-- <el-button v-else size="small" type="primary" class="edit-link-btn"
-                                @click="handleDesignForm(scope.row)">自定义表单</el-button> -->
+                            <el-button v-else size="small" type="primary" class="edit-link-btn"
+                                @click="handleDesignForm(scope.row)">字段管理</el-button>
                         </template>
                     </el-table-column>
                 </el-table>
@@ -69,24 +69,7 @@ function handleEnterAdjustment(row) {
 }
 
 async function handleDesignForm(row) {
-    if (!row.id) return;
-    try {
-        // 1. 查询该模型下是否已经有表单页面
-        const response = await listPage({ modelId: row.id, page: 1, size: 10, pageType: "form" });
-        const pages = response.data.records || [];
-
-        // 寻找类型为表单的页面。建表时会自动创建 pageType 为 'form' 的页面
-        let targetPage = pages[0];
-        if (targetPage) {
-            const routeData = router.resolve(getAppPath(`/low-code/design-form/${targetPage.id}`));
-            window.open(routeData.href, '_blank');
-        } else {
-            proxy.$modal.msgWarning("未找到关联的表单页面，请先创建或发布模块");
-        }
-    } catch (error) {
-        console.error("handleDesignForm error", error);
-        proxy.$modal.msgError("获取页面信息失败");
-    }
+    router.push(getAppPath("/columns/model/column/" + row.id));
 }
 
 // ==================== 迁移自 index.vue 的方法 ====================

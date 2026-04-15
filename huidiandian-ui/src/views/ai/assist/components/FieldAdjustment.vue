@@ -154,8 +154,9 @@ function isSelectField(type) {
 }
 
 // 初始化子系统和模块列表
-watch(() => props.subsystem, async (newVal) => {
-    if (newVal && newVal.id) {
+watch(() => props.subsystem?.id || props.subsystem?.tempId, async (newId, oldId) => {
+    if (newId && newId !== oldId) {
+        const newVal = props.subsystem;
         subsystemName.value = newVal.name;
         localModules.value = (newVal.children || []).map(m => ({
             ...m,
@@ -482,16 +483,21 @@ function distributeFields(targetMod, columns) {
         // 默认字段映射逻辑
         const typeToDefaultCol = {
             'input': 'title',
-            'cascader': 'category_id',
             'textarea': 'summary',
             'upload': 'attachment'
         };
-        const defaultColName = typeToDefaultCol[fieldType];
+        let defaultColName = typeToDefaultCol[fieldType];
+        
+        // 选择类字段统一映射到 category_id
+        if (isSelectField(fieldType)) {
+            defaultColName = 'category_id';
+        }
         
         if (initialFieldsLength === 4 && defaultColName && !replacedTypes.has(defaultColName)) {
             const defaultField = targetMod.fields.find(ex => ex.columnName === defaultColName);
             if (defaultField && !defaultField.isNew) {
                 defaultField.name = fieldName;
+                defaultField.fieldType = fieldType; // 更新组件类型
                 if (defaultColName === 'category_id') {
                     defaultField.options = Array.isArray(f.options) ? f.options.join(',') : (f.options || '');
                 }

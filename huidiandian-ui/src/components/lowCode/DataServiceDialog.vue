@@ -53,7 +53,8 @@
                         <el-form-item label="辅助模型" prop="helperModelId" v-if="!readonly">
                             <el-input v-model="helperModelName" placeholder="请选择低代码模型以快速提取字段" readonly>
                                 <template #append>
-                                    <el-button icon="Search" @click="handleOpenModelSelect('helperModelId')">选择</el-button>
+                                    <el-button icon="Search"
+                                        @click="handleOpenModelSelect('helperModelId')">选择</el-button>
                                 </template>
                             </el-input>
                         </el-form-item>
@@ -72,11 +73,19 @@
                     </el-col>
                 </el-row>
 
+                <el-form-item label="功能需求说明" prop="requirementDesc">
+                    <el-input v-model="form.requirementDesc" :readonly="readonly" type="textarea" :rows="3"
+                        placeholder="请输入接口的功能需求详细说明" />
+                </el-form-item>
                 <el-row>
                     <el-col :span="24">
                         <el-form-item label="自定义SQL" prop="customSql">
-                            <el-input type="textarea" :rows="6" v-model="form.customSql" :readonly="readonly"
-                                placeholder="请输入SQL查询语句。例如：select * from sys_user where user_id = :userId" />
+                            <div class="sql-input-box">
+                                <el-button type="warning" @click="openAiSqlDialog">AI编写</el-button>
+
+                                <el-input type="textarea" :rows="6" v-model="form.customSql" :readonly="readonly"
+                                    placeholder="请输入SQL查询语句。例如：select * from sys_user where user_id = :userId" />
+                            </div>
                         </el-form-item>
                     </el-col>
                 </el-row>
@@ -87,8 +96,8 @@
                     <el-row>
                         <el-col :span="12">
                             <el-form-item label="结果缓存" prop="isCache">
-                                <el-switch v-model="form.isCache" :disabled="readonly" active-value="1" inactive-value="0"
-                                    active-text="开启" inactive-text="关闭" />
+                                <el-switch v-model="form.isCache" :disabled="readonly" active-value="1"
+                                    inactive-value="0" active-text="开启" inactive-text="关闭" />
                             </el-form-item>
                         </el-col>
                         <el-col :span="12" v-if="form.isCache === '1'">
@@ -102,8 +111,8 @@
                     <el-row>
                         <el-col :span="12">
                             <el-form-item label="接口限流" prop="isLimit">
-                                <el-switch v-model="form.isLimit" :disabled="readonly" active-value="1" inactive-value="0"
-                                    active-text="开启" inactive-text="关闭" />
+                                <el-switch v-model="form.isLimit" :disabled="readonly" active-value="1"
+                                    inactive-value="0" active-text="开启" inactive-text="关闭" />
                             </el-form-item>
                         </el-col>
                         <el-col :span="12" v-if="form.isLimit === '1'">
@@ -162,9 +171,8 @@
                         <el-radio v-model="selectedModelId" :value="scope.row.id">{{ '' }}</el-radio>
                     </template>
                 </el-table-column>
-                <el-table-column label="模型ID" align="center" prop="id" width="80" />
+                <el-table-column label="模型名称" align="center" prop="moduleName" :show-overflow-tooltip="true" />
                 <el-table-column label="表名称" align="center" prop="tableName" :show-overflow-tooltip="true" />
-                <el-table-column label="表描述" align="center" prop="tableComment" :show-overflow-tooltip="true" />
             </el-table>
             <div style="margin-top: 15px; display: flex; justify-content: flex-end;">
                 <el-pagination v-show="modelTotal > 0" :total="modelTotal"
@@ -178,13 +186,186 @@
                 </div>
             </template>
         </el-dialog>
+
+        <!-- AI 编写 SQL 对话框 -->
+        <el-dialog v-model="aiSqlDialog.open" title="AI编写SQL语句" width="960px" append-to-body class="ai-sql-dialog"
+            @open="onAiSqlDialogOpen" @close="onAiSqlDialogClose">
+            <div class="ai-sql-panel">
+                <div class="ai-sql-toolbar">
+                    <div class="ai-sql-toolbar-left">
+                        <el-button class="btn-gen-prompt" @click="handleGeneratePrompt">生成提示词</el-button>
+                        <el-button class="btn-ai-rewrite" :loading="aiSqlDialog.rewriting"
+                            @click="handleAiRewriteSql">AI重新编写</el-button>
+                    </div>
+                    <div class="ai-sql-toolbar-right">
+                        {{ aiSqlDialogStatusText }}
+                    </div>
+                </div>
+
+                <div class="ai-sql-card">
+                    <div class="ai-sql-meta">
+                        <span>数据接口名称：</span>
+                        <span class="meta-highlight">{{ form.name || '-' }}</span>
+                    </div>
+
+                    <div class="ai-sql-module-row">
+                        <span class="meta-label">模块名称：</span>
+                        <div class="module-select-wrap">
+                            <div class="module-tags-box">
+                                <el-tag
+                                    v-for="item in selectedModulesForDisplay"
+                                    :key="item.id"
+                                    closable
+                                    type="info"
+                                    @close="removeSelectedModule(item.id)"
+                                >
+                                    {{ item.moduleName}} ({{ item.tableName }})
+                                </el-tag>
+                                <span v-if="!selectedModulesForDisplay.length" class="module-placeholder">尚未选择模块</span>
+                            </div>
+                            <el-button type="primary" plain @click="openModulePicker">选择模块</el-button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="ai-sql-prompt-box">
+                    <div class="prompt-title">
+                        <span>提示词</span>
+                        <el-button link type="primary" icon="CopyDocument" @click="handleCopyPrompt">复制</el-button>
+                    </div>
+                    <el-input v-model="aiSqlDialog.promptText" type="textarea" :rows="12"
+                        placeholder="点击“生成提示词”后自动填充，也支持手工调整" />
+                </div>
+                <div class="ai-sql-content-title">
+                    <span>AI 返回的 SQL 语句</span>
+                </div>
+
+                <div class="ai-sql-content-box">
+                    <el-input ref="aiSqlInputRef" v-model="aiSqlDialog.aiSql" type="textarea" :rows="6" placeholder="AI生成的SQL将显示在这里..." />
+                </div>
+                <div>
+                    <el-button type="primary" plain @click="openSqlTestPage">测试</el-button>
+                    <el-button class="btn-clear-sql" @click="clearAiSql">清空SQL</el-button>
+                </div>
+            </div>
+
+            <template #footer>
+                <div class="dialog-footer ai-sql-footer">
+                    <el-button @click="aiSqlDialog.open = false">取消</el-button>
+                    <el-button type="danger" @click="applyAiSql">确认应用</el-button>
+                </div>
+            </template>
+        </el-dialog>
+
+        <el-dialog
+            v-model="modulePicker.open"
+            title="选择模块（可多选）"
+            width="820px"
+            append-to-body
+            @open="onModulePickerOpen"
+        >
+            <el-row :gutter="12" style="margin-bottom: 12px;">
+                <el-col :span="16">
+                    <el-input
+                        v-model="modulePicker.keyword"
+                        clearable
+                        placeholder="输入模型名称"
+                        @keyup.enter="handleModulePickerQuery"
+                    />
+                </el-col>
+                <el-col :span="8" style="display: flex; justify-content: flex-end;">
+                    <el-button type="primary" @click="handleModulePickerQuery">搜索</el-button>
+                    <el-button @click="resetModulePickerQuery">重置</el-button>
+                </el-col>
+            </el-row>
+
+            <el-table
+                ref="moduleTableRef"
+                v-loading="modulePicker.loading"
+                :data="aiSqlDialog.moduleOptions"
+                row-key="id"
+                height="360px"
+                @selection-change="onModuleTableSelectionChange"
+            >
+                <el-table-column type="selection" width="55" />
+                <el-table-column label="模型名称" prop="moduleName" />
+                <el-table-column label="表名称" prop="tableName" />
+            </el-table>
+            <div style="margin-top: 12px; display: flex; justify-content: flex-end;">
+                <el-pagination
+                    v-show="modulePicker.total > 0"
+                    :total="modulePicker.total"
+                    v-model:current-page="modulePicker.pageNum"
+                    v-model:page-size="modulePicker.pageSize"
+                    layout="total, sizes, prev, pager, next"
+                    @current-change="getModulePickerPage"
+                    @size-change="getModulePickerPage"
+                />
+            </div>
+
+            <template #footer>
+                <div class="dialog-footer">
+                    <el-button @click="modulePicker.open = false">取消</el-button>
+                    <el-button type="primary" @click="confirmModulePicker">确定</el-button>
+                </div>
+            </template>
+        </el-dialog>
+
+        <!-- SQL 测试对话框 -->
+        <el-dialog v-model="sqlTestDialog.open" title="SQL 执行测试" width="700px" append-to-body>
+            <el-form label-width="100px">
+                <el-form-item label="服务名称">
+                    <el-input v-model="form.name" disabled />
+                </el-form-item>
+                <el-form-item label="服务编码">
+                    <el-input v-model="form.code" disabled />
+                </el-form-item>
+                <el-form-item label="测试说明">
+                    <div
+                        style="background-color: #f8f9fa; padding: 10px; border-radius: 4px; border-left: 4px solid #409eff; font-size: 13px; line-height: 1.6;width: 100%;">
+                        <p style="margin: 0; font-weight: bold;">说明：</p>
+                        <ul style="margin: 4px 0; padding-left: 20px;">
+                            <li>此测试直接执行当前编辑器中的 SQL (支持未保存前的实时预览)。</li>
+                            <li>参数请使用标准 JSON 格式，例如：<code>{"userId": 1}</code>。</li>
+                            <li>支持 <code>page</code> (页码) 和 <code>perPage</code> (每页数量) 分页参数。</li>
+                        </ul>
+                    </div>
+                </el-form-item>
+                <el-form-item label="请求参数">
+                    <el-input 
+                        v-model="sqlTestDialog.params" 
+                        type="textarea" 
+                        :rows="5" 
+                        placeholder='请输入 JSON 格式参数，例如: {"userId": 1, "page": 1, "perPage": 10}' 
+                    />
+                </el-form-item>
+                <el-form-item label="返回结果">
+                    <el-input 
+                        v-model="sqlTestDialog.result" 
+                        type="textarea" 
+                        :rows="10" 
+                        disabled 
+                        placeholder="点击执行后查看结果..." 
+                    />
+                </el-form-item>
+            </el-form>
+            <template #footer>
+                <div class="dialog-footer">
+                    <el-button @click="sqlTestDialog.open = false">关 闭</el-button>
+                    <el-button type="primary" :loading="sqlTestDialog.loading" @click="handleExecuteSqlTest">执 行</el-button>
+                </div>
+            </template>
+        </el-dialog>
     </el-dialog>
 </template>
 
 <script setup>
-import { ref, reactive, watch, computed, getCurrentInstance } from 'vue';
+import { ref, reactive, watch, computed, getCurrentInstance, nextTick } from 'vue';
+import request from '@/utils/request';
+import { getToken } from "@/utils/auth";
 import { getDataService, addDataService, updateDataService } from "@/api/lowCode/dataService";
 import { listModelTable, listModelColumn } from "@/api/lowCode/model";
+import { copyText } from '@/utils/huidiandian';
 
 const props = defineProps({
     modelValue: Boolean,
@@ -199,6 +380,18 @@ const props = defineProps({
     readonly: {
         type: Boolean,
         default: false
+    },
+    nodeId: {
+        type: String,
+        default: ''
+    },
+    moduleId: {
+        type: String,
+        default: ''
+    },
+    templateId: {
+        type: String,
+        default: ''
     }
 });
 
@@ -225,6 +418,7 @@ const form = ref({
     isLimit: "0",
     limitCount: 100,
     limitTime: 60,
+    requirementDesc: undefined,
     remark: undefined
 });
 
@@ -254,16 +448,385 @@ const modelQueryParams = reactive({
     tableComment: undefined
 });
 
+const aiSqlDialog = reactive({
+    open: false,
+    moduleOptions: [],
+    selectedModuleIds: [],
+    promptText: '',
+    aiSql: '',
+    rewriting: false
+});
+
+const aiSqlInputRef = ref(null);
+
+/** 自动滚动到底部 */
+function scrollToBottom() {
+    nextTick(() => {
+        if (aiSqlInputRef.value) {
+            const textarea = aiSqlInputRef.value.ref || aiSqlInputRef.value.$el.querySelector('textarea');
+            if (textarea) {
+                textarea.scrollTop = textarea.scrollHeight;
+            }
+        }
+    });
+}
+
+// 监听结果变化，自动滚动
+watch(() => aiSqlDialog.aiSql, () => {
+    if (aiSqlDialog.rewriting) {
+        scrollToBottom();
+    }
+});
+
+const moduleTableRef = ref(null);
+const modulePicker = reactive({
+    open: false,
+    keyword: '',
+    selectedRows: [],
+    selectedIds: [],
+    pageNum: 1,
+    pageSize: 10,
+    total: 0,
+    loading: false
+});
+const selectedModuleCache = reactive({});
+
+let aiAbortController = null;
+
+const aiSqlDialogStatusText = computed(() => {
+    if (!aiSqlDialog.selectedModuleIds.length) return "未选择任何模块"
+    return `已选择 ${aiSqlDialog.selectedModuleIds.length} 个模块`
+});
+
+const sqlTestDialog = reactive({
+    open: false,
+    params: '{}',
+    result: '',
+    loading: false
+});
+
+const selectedModulesForDisplay = computed(() => {
+    return aiSqlDialog.selectedModuleIds.map(id => {
+        return selectedModuleCache[id] || {
+            id,
+            tableName: `ID:${id}`,
+            tableComment: ''
+        };
+    });
+});
+
 function onOpen() {
     if (props.data && (props.data.id || props.data.code)) {
         form.value = { ...props.data };
         // 如果没有完整数据，可以异步加载
         if (form.value.id && !form.value.customSql && form.value.type === '2') {
-             loadDetail(form.value.id);
+            loadDetail(form.value.id);
         }
     } else {
         reset();
     }
+}
+
+function openAiSqlDialog() {
+    aiSqlDialog.open = true;
+}
+
+function onAiSqlDialogOpen() {
+    aiSqlDialog.promptText = '';
+    aiSqlDialog.aiSql = '';
+    if (!aiSqlDialog.moduleOptions.length) {
+        loadAiModuleOptions();
+    }
+}
+
+function onAiSqlDialogClose() {
+    if (aiAbortController) {
+        aiAbortController.abort();
+        aiAbortController = null;
+    }
+    aiSqlDialog.rewriting = false;
+}
+
+function loadAiModuleOptions() {
+    getModulePickerPage();
+}
+
+function openModulePicker() {
+    modulePicker.open = true;
+}
+
+function onModulePickerOpen() {
+    modulePicker.keyword = '';
+    modulePicker.pageNum = 1;
+    modulePicker.selectedRows = [];
+    modulePicker.selectedIds = [...aiSqlDialog.selectedModuleIds];
+    getModulePickerPage();
+}
+
+function onModuleTableSelectionChange(rows) {
+    modulePicker.selectedRows = rows;
+    const pageIds = aiSqlDialog.moduleOptions.map(item => item.id);
+    const selectedOnPage = rows.map(item => item.id);
+    const keepIds = modulePicker.selectedIds.filter(id => !pageIds.includes(id));
+    modulePicker.selectedIds = [...keepIds, ...selectedOnPage];
+
+    rows.forEach(row => {
+        selectedModuleCache[row.id] = row;
+    });
+
+    pageIds.forEach(id => {
+        if (!modulePicker.selectedIds.includes(id)) {
+            delete selectedModuleCache[id];
+        }
+    });
+}
+
+function confirmModulePicker() {
+    aiSqlDialog.selectedModuleIds = [...modulePicker.selectedIds];
+    modulePicker.open = false;
+}
+
+function removeSelectedModule(moduleId) {
+    aiSqlDialog.selectedModuleIds = aiSqlDialog.selectedModuleIds.filter(id => id !== moduleId);
+    modulePicker.selectedIds = modulePicker.selectedIds.filter(id => id !== moduleId);
+    delete selectedModuleCache[moduleId];
+}
+
+function handleModulePickerQuery() {
+    modulePicker.pageNum = 1;
+    getModulePickerPage();
+}
+
+function resetModulePickerQuery() {
+    modulePicker.keyword = '';
+    modulePicker.pageNum = 1;
+    getModulePickerPage();
+}
+
+function getModulePickerPage() {
+    modulePicker.loading = true;
+    listModelTable({
+        pageNum: modulePicker.pageNum,
+        pageSize: modulePicker.pageSize,
+        tableName: modulePicker.keyword || undefined,
+        tableComment: modulePicker.keyword || undefined
+    }).then(res => {
+        aiSqlDialog.moduleOptions = res.data?.records || res.rows || [];
+        modulePicker.total = Number(res.data?.total || res.total) || 0;
+
+        aiSqlDialog.moduleOptions.forEach(row => {
+            if (modulePicker.selectedIds.includes(row.id)) {
+                selectedModuleCache[row.id] = row;
+            }
+        });
+
+        nextTick(() => {
+            if (!moduleTableRef.value) return;
+            moduleTableRef.value.clearSelection();
+            aiSqlDialog.moduleOptions.forEach(row => {
+                if (modulePicker.selectedIds.includes(row.id)) {
+                    moduleTableRef.value.toggleRowSelection(row, true);
+                }
+            });
+        });
+    }).finally(() => {
+        modulePicker.loading = false;
+    });
+}
+
+function handleGeneratePrompt() {
+    const promptId = "302723902197600256";
+    request({
+        url: '/ai/prompt/detail',
+        method: 'get',
+        params: {
+            id: promptId,
+            nodeId: props.nodeId || '',
+            moduleId: props.moduleId || '',
+            templateId: props.templateId || '',
+            columnId: '',
+            dataServiceId: form.value.id || '',
+            selectedModelIds: aiSqlDialog.selectedModuleIds.join(','),
+            dataId: form.value.id || ''
+        }
+    }).then(res => {
+        // res.data 即为替换变量后的提示词内容
+        aiSqlDialog.promptText = res.content || res.data;
+    });
+}
+
+function handleCopyPrompt() {
+    if (!aiSqlDialog.promptText) {
+        proxy.$modal.msgWarning("暂无提示词可复制");
+        return;
+    }
+    copyText(aiSqlDialog.promptText).then(() => {
+        proxy.$modal.msgSuccess("复制成功");
+    });
+}
+
+async function handleAiRewriteSql() {
+    if (!aiSqlDialog.promptText) {
+        proxy.$modal.msgWarning("请先生成提示词");
+        return;
+    }
+
+    aiSqlDialog.rewriting = true;
+    aiSqlDialog.aiSql = '';
+
+    // 中断之前的请求
+    if (aiAbortController) {
+        aiAbortController.abort();
+    }
+    aiAbortController = new AbortController();
+
+    const taskId = 'sql_gen_' + Date.now();
+
+    try {
+        const response = await fetch(`${import.meta.env.VITE_APP_BASE_API}/ai/chat/stream`, {
+            method: 'POST',
+            headers: {
+                'Authorization': 'Bearer ' + getToken(),
+                'Content-Type': 'application/json'
+            },
+            signal: aiAbortController.signal,
+            body: JSON.stringify({
+                content: aiSqlDialog.promptText,
+                taskId: taskId
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        try {
+            while (true) {
+                const { value, done } = await reader.read();
+                if (value) {
+                    const chunk = decoder.decode(value, { stream: true });
+                    buffer += chunk;
+                }
+
+                let lineBreakIdx;
+                while ((lineBreakIdx = buffer.indexOf('\n')) >= 0) {
+                    const line = buffer.slice(0, lineBreakIdx).replace(/\r$/, '');
+                    buffer = buffer.slice(lineBreakIdx + 1);
+
+                    if (line.startsWith('data:')) {
+                        const content = line.slice(5);
+                        if (content === '[DONE]') {
+                            proxy.$modal.msgSuccess("AI 编写完成");
+                            aiSqlDialog.aiSql = aiSqlDialog.aiSql.trim();
+                            aiSqlDialog.rewriting = false;
+                            return;
+                        }
+                        if (content !== '') {
+                            let chunkText = '';
+                            try {
+                                const jsonObj = JSON.parse(content);
+                                chunkText = jsonObj.content;
+                            } catch (e) {
+                                chunkText = content;
+                            }
+                            
+                            // 追加内容
+                            aiSqlDialog.aiSql += chunkText;
+                            
+                            // 实时过滤包裹的 ```sql 和 ```
+                            // 特别是针对大模型常见的输出模式进行清理
+                            aiSqlDialog.aiSql = aiSqlDialog.aiSql
+                                .replace(/```sql\n?/gi, '')
+                                .replace(/```/g, '');
+                            
+                            // 额外处理：如果开头残留了独立且大小写不敏感的 "sql" 单词（通常是 Markdown 标签残留）
+                            // 匹配开头是 sql 后面跟着换行或空格的情况
+                            if (/^sql\s+/i.test(aiSqlDialog.aiSql)) {
+                                aiSqlDialog.aiSql = aiSqlDialog.aiSql.replace(/^sql\s+/i, '');
+                            }
+                        }
+                    }
+                }
+
+                if (done) break;
+            }
+        } finally {
+            reader.releaseLock();
+        }
+    } catch (err) {
+        if (err.name === 'AbortError') {
+            console.log('用户中止了 AI 请求');
+        } else {
+            console.error('AI 编写失败', err);
+            proxy.$modal.msgError("AI 编写请求失败，请稍后重试");
+        }
+    } finally {
+        aiSqlDialog.rewriting = false;
+        aiAbortController = null;
+    }
+}
+
+function clearAiSql() {
+    aiSqlDialog.aiSql = '';
+}
+
+function openSqlTestPage() {
+    const sql = aiSqlDialog.aiSql || form.value.customSql || '';
+    if (!sql) {
+        proxy.$modal.msgWarning("暂无 SQL 可测试");
+        return;
+    }
+    sqlTestDialog.open = true;
+    sqlTestDialog.loading = false;
+    sqlTestDialog.result = '';
+    if (!sqlTestDialog.params || sqlTestDialog.params === '') {
+        sqlTestDialog.params = '{}';
+    }
+}
+
+async function handleExecuteSqlTest() {
+    let paramMap = {};
+    try {
+        if (sqlTestDialog.params && sqlTestDialog.params.trim() !== '') {
+            paramMap = JSON.parse(sqlTestDialog.params);
+        }
+    } catch (e) {
+        proxy.$modal.msgError("参数 JSON 格式错误，请检查");
+        return;
+    }
+
+    sqlTestDialog.loading = true;
+    sqlTestDialog.result = '正在执行中...';
+    try {
+        const res = await request({
+            url: '/lowcode/dataService/test',
+            method: 'post',
+            data: {
+                ...form.value,
+                customSql: aiSqlDialog.aiSql || form.value.customSql,
+                testParams: paramMap
+            }
+        });
+        sqlTestDialog.result = JSON.stringify(res, null, 2);
+    } catch (e) {
+        sqlTestDialog.result = "执行出错：\n" + (e.message || e);
+    } finally {
+        sqlTestDialog.loading = false;
+    }
+}
+
+function applyAiSql() {
+    if (!aiSqlDialog.aiSql) {
+        proxy.$modal.msgWarning("请先生成 SQL");
+        return;
+    }
+    form.value.customSql = aiSqlDialog.aiSql;
+    aiSqlDialog.open = false;
+    proxy.$modal.msgSuccess("已应用 AI SQL，原 SQL 已替换");
 }
 
 function loadDetail(id) {
@@ -288,6 +851,7 @@ function reset() {
         isLimit: "0",
         limitCount: 100,
         limitTime: 60,
+        requirementDesc: undefined,
         remark: undefined
     };
     columnList.value = [];
@@ -374,3 +938,157 @@ function submitForm() {
     });
 }
 </script>
+
+<style scoped>
+.sql-input-box {
+    width: 100%;
+}
+
+.sql-action-row {
+    display: flex;
+    justify-content: flex-end;
+    margin-top: 8px;
+}
+
+.ai-sql-panel {
+    background: #f7f8fb;
+    border: 1px solid #ebeef5;
+    border-radius: 8px;
+    padding: 14px;
+}
+
+.ai-sql-toolbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 12px;
+}
+
+.ai-sql-toolbar-left {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+
+.ai-sql-toolbar-right {
+    color: #f56c6c;
+    font-size: 13px;
+}
+
+.ai-sql-card {
+    background: #fff;
+    border: 1px solid #ebeef5;
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 10px;
+}
+
+.ai-sql-meta {
+    margin-bottom: 10px;
+    color: #606266;
+}
+
+.meta-highlight {
+    color: #409eff;
+    font-weight: 500;
+}
+
+.ai-sql-module-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+
+.meta-label {
+    color: #606266;
+    white-space: nowrap;
+}
+
+.module-select {
+    width: 100%;
+}
+
+.module-select-wrap {
+    width: 100%;
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+}
+
+.module-tags-box {
+    flex: 1;
+    min-height: 34px;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    padding: 4px 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    background: #fff;
+}
+
+.module-placeholder {
+    color: #909399;
+    line-height: 24px;
+    font-size: 13px;
+}
+
+.ai-sql-content-title {
+    background: #f9f0d7;
+    border: 1px solid #f3e2b7;
+    border-radius: 6px 6px 0 0;
+    color: #8a6d3b;
+    padding: 8px 12px;
+    font-size: 13px;
+}
+
+.ai-sql-content-box {
+    background: #fff;
+    border: 1px solid #f3e2b7;
+    border-top: none;
+    border-radius: 0 0 6px 6px;
+    padding: 8px;
+    margin-bottom: 10px;
+}
+
+.ai-sql-prompt-box {
+    background: #fff;
+    border: 1px solid #ebeef5;
+    border-radius: 6px;
+    padding: 10px;
+}
+
+.prompt-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    color: #606266;
+    margin-bottom: 8px;
+    font-size: 13px;
+}
+
+.ai-sql-footer {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+}
+
+:deep(.btn-gen-prompt.el-button) {
+    background: #6cc04a;
+    border-color: #6cc04a;
+    color: #fff;
+}
+
+:deep(.btn-ai-rewrite.el-button) {
+    background: #f5c37d;
+    border-color: #f5c37d;
+    color: #fff;
+}
+
+:deep(.btn-clear-sql.el-button) {
+    background: #f56c6c;
+    border-color: #f56c6c;
+    color: #fff;
+}
+</style>

@@ -50,8 +50,14 @@ router.beforeEach((to, from, next) => {
   NProgress.start()
 
   // 0. 登录页纠偏：切换回主登录页时，强行清理上下文 appId，防止请求主登录接口时携带不必要的 X-App-Id
-  if (to.path === '/login' && sessionStorage.getItem('App-Id')) {
-    sessionStorage.removeItem('App-Id')
+  const isLoginPage = to.path === '/login' || to.path.match(/^\/app\/[^/]+\/login$/)
+  if (isLoginPage) {
+    const appMatch = to.path.match(/^\/app\/([^/]+)/)
+    if (appMatch) {
+      sessionStorage.setItem('App-Id', appMatch[1])
+    } else if (to.path === '/login') {
+      sessionStorage.removeItem('App-Id')
+    }
   }
 
   // 1. 提取子应用上下文 (针对 /app/:appKey/... 格式)
@@ -65,11 +71,10 @@ router.beforeEach((to, from, next) => {
       
       // 身份校验补丁：如果用户身份已绑定至特定应用，但尝试访问其他应用路径，则强制纠偏回其所属应用
       if (userStore.loginAppId && appKey !== userStore.loginAppId && !isWhiteList(to.path) && !isPortalPath(to.path)) {
-        if (!isWhiteList(from.path)) {
-          ElMessage.warning('您当前处于应用模式，无权跨应用访问')
-        }
-        const remainingPath = parts.slice(3).join('/') || 'index'
-        next({ path: `/app/${userStore.loginAppId}/${remainingPath}`, query: to.query, replace: true })
+        ElMessage.warning('您当前处于应用模式，无权跨应用访问')
+        userStore.logOut().then(() => {
+          next({ path: `/app/${appKey}/login`, replace: true })
+        })
         return
       }
 
@@ -117,18 +122,23 @@ router.beforeEach((to, from, next) => {
   }
 
   // 4. 核心纠偏：如果在应用模式且路径不含前缀，自动补全前缀
-  // 优先根据用户身份 (loginAppId) 进行强制纠偏，防止越权或路径混乱
-  if (userStore.loginAppId && !isAppUrl && !isWhiteList(to.path) && !isPortalPath(to.path)) {
-    if (!isWhiteList(from.path)) {
-      ElMessage.warning('您当前处于应用模式，无权访问主后台')
-    }
-    next({ path: `/app/${userStore.loginAppId}${to.path}`, query: to.query, replace: true })
+  // 补丁：对 /index 等特定跳转进行静默修复，优先于登出逻辑
+  const currentAppId = sessionStorage.getItem('App-Id')
+  if (currentAppId && !isAppUrl && !isWhiteList(to.path) && !isPortalPath(to.path)) {
+    // 如果是子应用受限用户，且尝试访问没有前缀的后台路径（如登录后的 /index）
+    // 此时不应直接报错登出，而是尝试补全前缀后再由路由守卫进一步校验角色权限
+    const fixedPath = `/app/${currentAppId}${to.path}`
+    next({ path: fixedPath, query: to.query, replace: true })
     return
   }
-  
-  const currentAppId = sessionStorage.getItem('App-Id')
-  if (currentAppId && !isAppUrl && !isWhiteList(to.path)) {
-    next({ path: `/app/${currentAppId}${to.path}`, query: to.query, replace: true })
+
+  // 身份校验强制拦截：如果用户身份已绑定且尝试彻底脱离应用范围（且上方修复未生效），则强制登出
+  if (userStore.loginAppId && !isAppUrl && !isWhiteList(to.path) && !isPortalPath(to.path)) {
+    ElMessage.warning('您当前处于应用模式，无权访问主后台')
+    const subAppLoginPath = `/app/${userStore.loginAppId}/login`
+    userStore.logOut().then(() => {
+      next(`${subAppLoginPath}?redirect=${to.fullPath}`)
+    })
     return
   }
 
@@ -177,9 +187,25 @@ router.beforeEach((to, from, next) => {
           workType = 'admin'
         }
 
+        // 关键补丁：generateRoutes 依赖 App-Id 生成子应用别名，先从路径恢复
+        if (!sessionStorage.getItem('App-Id') && to.path.startsWith('/app/')) {
+          const appKey = to.path.split('/')[2]
+          if (appKey) sessionStorage.setItem('App-Id', appKey)
+        }
+
         permissionStore.generateRoutes(workType).then(() => {
           permissionStore.setTerminalType(workType)
           next({ ...to, replace: true })
+        }).catch(() => {
+          if (to.path.startsWith('/app/')) {
+            const appKey = to.path.split('/')[2]
+            permissionStore.generateRoutes('portal').then(() => {
+              permissionStore.setTerminalType('portal')
+              next({ path: `/app/${appKey}/portal`, replace: true })
+            }).catch(() => next())
+            return
+          }
+          next()
         })
         return
       }
@@ -207,15 +233,30 @@ router.beforeEach((to, from, next) => {
             }
           }
 
+          // 关键补丁：generateRoutes 依赖 sessionStorage['App-Id'] 来生成子应用别名路由
+          // 若 App-Id 在中间环节被清除，则 /app/${appKey}/... 的别名不会被添加，导致路由 404
+          // 这里从目标路径重新恢复，确保生成的路由包含正确的子应用前缀别名
+          if (!sessionStorage.getItem('App-Id') && to.path.startsWith('/app/')) {
+            const appKey = to.path.split('/')[2]
+            if (appKey) sessionStorage.setItem('App-Id', appKey)
+          }
+
           permissionStore.generateRoutes(targetTerminal).then(() => {
             router.addRoute(NotFoundRoute)
             next({ ...to, replace: true })
           }).catch(() => {
-            // 首次加载路由失败处理
+            // generateRoutes 失败：如果是子应用路径，尝试用 portal 模式重新生成，而不是跳到主应用
             if (to.path.startsWith('/app/')) {
-              ElMessage.error('您没有权限访问该子应用，已为您返回主后台')
-              sessionStorage.removeItem('App-Id')
-              next({ path: '/index', replace: true })
+              const appKey = to.path.split('/')[2]
+              permissionStore.generateRoutes('portal').then(() => {
+                router.addRoute(NotFoundRoute)
+                next({ path: `/app/${appKey}/portal`, replace: true })
+              }).catch(() => {
+                ElMessage.error('无法加载应用环境')
+                sessionStorage.removeItem('App-Id')
+                next({ path: `/app/${appKey}/login`, replace: true })
+                NProgress.done()
+              })
               return
             }
             sessionStorage.removeItem('App-Id')
@@ -223,12 +264,12 @@ router.beforeEach((to, from, next) => {
             NProgress.done()
           })
         }).catch(err => {
-          // 增强：如果是在子应用环境下鉴权失败，尝试回退主后台而非直接登出
-          const appId = sessionStorage.getItem('App-Id')
+          // getInfo 失败：子应用环境下跳子应用登录页，主应用环境下登出并跳 '/' 
+          const appId = sessionStorage.getItem('App-Id') || (to.path.match(/^\/app\/([^/]+)/) || [])[1]
           if (appId) {
             sessionStorage.removeItem('App-Id')
-            ElMessage.error('应用环境校验失败，已为您返回主后台')
-            next({ path: '/index', replace: true })
+            ElMessage.error('应用环境校验失败，请重新登录')
+            next({ path: `/app/${appId}/login`, replace: true })
           } else {
             useUserStore().logOut().then(() => {
               ElMessage.error(err)
@@ -258,15 +299,31 @@ router.beforeEach((to, from, next) => {
             }
           }
 
+          // 关键补丁：generateRoutes 依赖 App-Id 生成子应用别名，先从路径恢复
+          if (!sessionStorage.getItem('App-Id') && to.path.startsWith('/app/')) {
+            const appKey = to.path.split('/')[2]
+            if (appKey) sessionStorage.setItem('App-Id', appKey)
+          }
+
           permissionStore.generateRoutes(targetTerminal).then(() => {
             router.addRoute(NotFoundRoute)
             // 携带重定向深度标识，防止无限递归
             const rd = (parseInt(to.query._rd) || 0) + 1
             next({ ...to, query: { ...to.query, _rd: rd }, replace: true })
           }).catch(() => {
-            // 子应用无权访问或其他生成路由失败时，回退到主后台，不直接登出
+            // 子应用路径生成路由失败：尝试 portal 模式，不跳主应用
             if (to.path.startsWith('/app/')) {
-              ElMessage.error('权限不足，无法进入该应用')
+              const appKey = to.path.split('/')[2]
+              permissionStore.generateRoutes('portal').then(() => {
+                router.addRoute(NotFoundRoute)
+                next({ path: `/app/${appKey}/portal`, replace: true })
+              }).catch(() => {
+                ElMessage.error('权限不足，无法进入该应用')
+                sessionStorage.removeItem('App-Id')
+                next({ path: `/app/${appKey}/login`, replace: true })
+                NProgress.done()
+              })
+              return
             }
             sessionStorage.removeItem('App-Id')
             next({ path: '/index', replace: true })
@@ -461,7 +518,9 @@ router.beforeEach((to, from, next) => {
       }
       next()
     } else {
-      next(`/login?redirect=${to.fullPath}`)
+      const appMatch = to.path.match(/^\/app\/([^/]+)/)
+      const loginPath = appMatch ? `/app/${appMatch[1]}/login` : '/login'
+      next(`${loginPath}?redirect=${to.fullPath}`)
       NProgress.done()
     }
   }

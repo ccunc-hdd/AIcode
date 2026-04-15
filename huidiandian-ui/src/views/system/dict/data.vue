@@ -48,7 +48,6 @@
 
       <el-table v-loading="loading" :data="dataList" @selection-change="handleSelectionChange">
          <el-table-column type="selection" width="55" align="left" />
-         <el-table-column label="字典编码" align="left" prop="id" />
          <el-table-column label="字典标签" align="left" prop="dictLabel">
             <template #default="scope">
                <span
@@ -148,6 +147,10 @@ const title = ref("")
 const defaultDictType = ref("")
 const typeOptions = ref([])
 const route = useRoute()
+
+const dataRef = ref(null);
+const queryRef = ref(null);
+
 // 数据标签回显样式
 const listClassOptions = ref([
    { value: "default", label: "默认" },
@@ -220,11 +223,9 @@ function reset() {
       status: "0",
       remark: undefined
    }
-   nextTick(() => {
-      if (proxy.$refs["dataRef"]) {
-         proxy.resetForm("dataRef")
-      }
-   })
+   if (dataRef.value) {
+      dataRef.value.resetFields();
+   }
 }
 
 /** 搜索按钮操作 */
@@ -241,7 +242,9 @@ function handleClose() {
 
 /** 重置按钮操作 */
 function resetQuery() {
-   proxy.resetForm("queryRef")
+   if (queryRef.value) {
+      queryRef.value.resetFields();
+   }
    queryParams.value.dictType = defaultDictType.value
    handleQuery()
 }
@@ -265,7 +268,6 @@ function handleSelectionChange(selection) {
 function handleUpdate(row) {
    if (loading.value) return;
    reset()
-   // 如果 row 有 id 则使用，否则使用 ids 中的第一个（对应顶部的修改按钮）
    const id = (row && typeof row === 'object' && row.id) ? row.id : ids.value[0]
    if (!id) return;
 
@@ -285,7 +287,8 @@ function handleUpdate(row) {
 
 /** 提交按钮 */
 function submitForm() {
-   proxy.$refs["dataRef"].validate(valid => {
+   if (!dataRef.value) return;
+   dataRef.value.validate(valid => {
       if (valid) {
          if (form.value.id != undefined) {
             updateData(form.value).then(response => {
@@ -309,7 +312,7 @@ function submitForm() {
 /** 删除按钮操作 */
 function handleDelete(row) {
    const deleteIds = row.id || ids.value
-   proxy.$modal.confirm('是否确认删除字典编码为"' + deleteIds + '"的数据项？').then(function () {
+   proxy.$modal.confirm('是否确认删除吗？').then(function () {
       return delData(deleteIds)
    }).then(() => {
       getList()

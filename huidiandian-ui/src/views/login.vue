@@ -100,11 +100,13 @@ import { listActiveApp } from "@/api/system/app"
 import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import useUserStore from '@/store/modules/user'
+import usePermissionStore from '@/store/modules/permission'
 import defaultSettings from '@/settings'
 
 const title = ref(import.meta.env.VITE_APP_TITLE)
 const footerContent = defaultSettings.footerContent
 const userStore = useUserStore()
+const permissionStore = usePermissionStore()
 const route = useRoute()
 const router = useRouter()
 const { proxy } = getCurrentInstance()
@@ -154,11 +156,14 @@ function handleLogin() {
       }
 
       // 如果选择了子应用，在 sessionStorage 中设置 App-Id 以便 request 拦截器注入 X-App-Id
-      const selectedApp = appOptions.value.find(app => app.appId === loginForm.value.appId)
-      if (selectedApp) {
-        sessionStorage.setItem('App-Id', selectedApp.appKey)
-      } else {
-        sessionStorage.removeItem('App-Id')
+      // 子应用登录模式下，App-Id 已由 permission.js 从 /app/:appKey/login 路径中提取并设置，保持不变
+      if (!isSubApp.value) {
+        const selectedApp = appOptions.value.find(app => app.appId === loginForm.value.appId)
+        if (selectedApp) {
+          sessionStorage.setItem('App-Id', selectedApp.appKey)
+        } else {
+          sessionStorage.removeItem('App-Id')
+        }
       }
 
       userStore.login(loginForm.value).then(() => {
@@ -169,9 +174,33 @@ function handleLogin() {
           }
           return acc
         }, {})
-        const currentAppId = sessionStorage.getItem('App-Id')
+
+        // 优先从路由路径提取 appKey（最可靠），再 fallback 到 sessionStorage
+        let currentAppId = sessionStorage.getItem('App-Id')
+        const appPathMatch = route.path.match(/^\/app\/([^/]+)/)
+        if (appPathMatch) {
+          currentAppId = appPathMatch[1]
+          sessionStorage.setItem('App-Id', currentAppId)
+        }
+
+        // 计算目标路径
+        let targetPath = query.redirect
+        
+        // 【核心修复】如果在子应用模式下，redirect 却是主应用路径（如 /index），自动补全前缀
+        if (currentAppId && targetPath && targetPath.startsWith('/') && !targetPath.startsWith('/app/')) {
+          // 排除掉外部链接
+          if (!targetPath.startsWith('http')) {
+             targetPath = `/app/${currentAppId}${targetPath}`
+          }
+        }
+
+        // 如果最终跳转路径仍为空，或指向了其他应用的路径（安全性校验），则回退到当前应用首页
         const defaultPath = currentAppId ? `/app/${currentAppId}/index` : "/"
-        router.push({ path: redirect.value || defaultPath, query: otherQueryParams })
+        if (targetPath && currentAppId && !targetPath.startsWith(`/app/${currentAppId}`)) {
+          targetPath = defaultPath
+        }
+
+        router.push({ path: targetPath || defaultPath, query: otherQueryParams })
       }).catch(() => {
         loading.value = false
         if (captchaEnabled.value) {

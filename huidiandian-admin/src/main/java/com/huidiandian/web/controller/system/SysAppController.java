@@ -32,7 +32,7 @@ public class SysAppController extends BaseController {
     @GetMapping("/list")
     public TableDataInfo list(SysApp sysApp) {
         startPage();
-        if(!SecurityUtils.isAdmin(SecurityUtils.getUserId())) {
+        if (!SecurityUtils.isAdmin(SecurityUtils.getUserId())) {
             sysApp.setOwnerId(SecurityUtils.getUserId());
         }
         List<SysApp> list = sysAppService.selectSysAppList(sysApp);

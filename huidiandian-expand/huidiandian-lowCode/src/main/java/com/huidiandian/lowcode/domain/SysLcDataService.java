@@ -60,6 +60,17 @@ public class SysLcDataService extends BaseEntity {
     /** 删除标志（0代表存在 2代表删除） */
     private String delFlag;
 
+    /** 功能需求说明 */
+    private String requirementDesc;
+
+    public String getRequirementDesc() {
+        return requirementDesc;
+    }
+
+    public void setRequirementDesc(String requirementDesc) {
+        this.requirementDesc = requirementDesc;
+    }
+
     /** 关联模型名称 (非数据库字段，仅用于展示) */
     private String modelName;
 
@@ -279,6 +290,7 @@ public class SysLcDataService extends BaseEntity {
                 .append("updateBy", getUpdateBy())
                 .append("updateTime", getUpdateTime())
                 .append("remark", getRemark())
+                .append("requirementDesc", getRequirementDesc())
                 .toString();
     }
 }

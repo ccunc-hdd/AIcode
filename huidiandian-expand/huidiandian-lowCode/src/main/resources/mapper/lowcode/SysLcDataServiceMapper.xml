@@ -28,11 +28,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateBy"    column="update_by"    />
         <result property="updateTime"    column="update_time"    />
         <result property="delFlag"    column="del_flag"    />
+        <result property="requirementDesc"    column="requirement_desc"    />
         <result property="remark"    column="remark"    />
     </resultMap>
 
     <sql id="selectSysLcDataServiceVo">
-        select s.id, s.name, s.code, s.type, s.model_id, s.page_id, s.config_json, s.custom_sql, s.req_params_json, s.res_params_json, s.status, s.is_cache, s.cache_time, s.is_limit, s.limit_count, s.limit_time, s.create_by, s.create_time, s.update_by, s.update_time, s.del_flag, s.remark,
+        select s.id, s.name, s.code, s.type, s.model_id, s.page_id, s.config_json, s.custom_sql, s.req_params_json, s.res_params_json, s.status, s.is_cache, s.cache_time, s.is_limit, s.limit_count, s.limit_time, s.create_by, s.create_time, s.update_by, s.update_time, s.del_flag, s.remark, s.requirement_desc,
                m1.module_name as model_name,
                p.page_name as page_name
         from sys_lc_data_service s
@@ -66,6 +67,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <insert id="insertSysLcDataService" parameterType="SysLcDataService" >
         insert into sys_lc_data_service
         <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
             <if test="name != null and name != ''">name,</if>
             <if test="code != null and code != ''">code,</if>
             <if test="type != null and type != ''">type,</if>
@@ -82,6 +84,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="limitCount != null">limit_count,</if>
             <if test="limitTime != null">limit_time,</if>
             <if test="delFlag != null">del_flag,</if>
+            <if test="requirementDesc != null">requirement_desc,</if>
             <if test="createBy != null">create_by,</if>
             <if test="createTime != null">create_time,</if>
             <if test="updateBy != null">update_by,</if>
@@ -89,6 +92,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="remark != null">remark,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
             <if test="name != null and name != ''">#{name},</if>
             <if test="code != null and code != ''">#{code},</if>
             <if test="type != null and type != ''">#{type},</if>
@@ -105,6 +109,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="limitCount != null">#{limitCount},</if>
             <if test="limitTime != null">#{limitTime},</if>
             <if test="delFlag != null">#{delFlag},</if>
+            <if test="requirementDesc != null">#{requirementDesc},</if>
             <if test="createBy != null">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>
             <if test="updateBy != null">#{updateBy},</if>
@@ -114,10 +119,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </insert>
 
     <insert id="batchInsertSysLcDataService">
-        insert into sys_lc_data_service(name, code, type, model_id, page_id, config_json, custom_sql, req_params_json, res_params_json, status, is_cache, cache_time, is_limit, limit_count, limit_time, create_by, create_time, remark, del_flag)
+        insert into sys_lc_data_service(id, name, code, type, model_id, page_id, config_json, custom_sql, req_params_json, res_params_json, status, is_cache, cache_time, is_limit, limit_count, limit_time, create_by, create_time, remark, del_flag, requirement_desc)
         values
         <foreach collection="list" item="item" separator=",">
-            (#{item.name}, #{item.code}, #{item.type}, #{item.modelId}, #{item.pageId}, #{item.configJson}, #{item.customSql}, #{item.reqParamsJson}, #{item.resParamsJson}, #{item.status}, #{item.isCache}, #{item.cacheTime}, #{item.isLimit}, #{item.limitCount}, #{item.limitTime}, #{item.createBy}, #{item.createTime}, #{item.remark}, '0')
+            (#{item.id}, #{item.name}, #{item.code}, #{item.type}, #{item.modelId}, #{item.pageId}, #{item.configJson}, #{item.customSql}, #{item.reqParamsJson}, #{item.resParamsJson}, #{item.status}, #{item.isCache}, #{item.cacheTime}, #{item.isLimit}, #{item.limitCount}, #{item.limitTime}, #{item.createBy}, #{item.createTime}, #{item.remark}, '0', #{item.requirementDesc})
         </foreach>
     </insert>
 
@@ -140,6 +145,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="limitCount != null">limit_count = #{limitCount},</if>
             <if test="limitTime != null">limit_time = #{limitTime},</if>
             <if test="delFlag != null">del_flag = #{delFlag},</if>
+            <if test="requirementDesc != null">requirement_desc = #{requirementDesc},</if>
             <if test="createBy != null">create_by = #{createBy},</if>
             <if test="createTime != null">create_time = #{createTime},</if>
             <if test="updateBy != null">update_by = #{updateBy},</if>

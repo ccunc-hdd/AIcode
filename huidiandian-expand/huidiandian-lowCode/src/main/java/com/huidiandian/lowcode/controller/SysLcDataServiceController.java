@@ -1,6 +1,8 @@
 package com.huidiandian.lowcode.controller;
 
 import java.util.List;
+import java.util.Map;
+
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -32,6 +34,9 @@ public class SysLcDataServiceController extends BaseController {
     @Autowired
     private ISysLcDataServiceService sysLcDataServiceService;
 
+    @Autowired
+    private com.huidiandian.lowcode.engine.DataServiceExecutionEngine dataServiceExecutionEngine;
+
     /**
      * 查询数据服务列表
      */
@@ -50,6 +55,34 @@ public class SysLcDataServiceController extends BaseController {
     @GetMapping(value = "/{id}")
     public AjaxResult getInfo(@PathVariable("id") Long id) {
         return AjaxResult.success(sysLcDataServiceService.selectSysLcDataServiceById(id));
+    }
+
+    /**
+     * 测试数据服务SQL
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:query')")
+    @PostMapping("/test")
+    public AjaxResult test(@RequestBody java.util.Map<String, Object> testData) {
+        SysLcDataService service = new SysLcDataService();
+        service.setCode((String) testData.get("code"));
+        service.setType((String) testData.get("type"));
+        service.setName("TEST_SERVICE");
+        
+        Object modelIdObj = testData.get("modelId");
+        if (modelIdObj != null) {
+            service.setModelId(Long.valueOf(modelIdObj.toString()));
+        }
+        service.setCustomSql((String) testData.get("customSql"));
+        
+        @SuppressWarnings("unchecked")
+        Map<String, Object> params = (Map<String, Object>) testData.get("testParams");
+        
+        try {
+            Object result = dataServiceExecutionEngine.execute(service, params);
+            return AjaxResult.success(result);
+        } catch (Exception e) {
+            return AjaxResult.error("SQL执行失败：" + e.getMessage());
+        }
     }
 
     /**

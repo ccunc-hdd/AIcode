@@ -25,6 +25,12 @@ public class PromptReqVo {
     /** 数据编号 */
     private String dataId;
 
+    /** 数据接口ID */
+    private String dataServiceId;
+
+    /** 已选择模型IDs（逗号分隔） */
+    private String selectedModelIds;
+
     public String getId() {
         return id;
     }
@@ -71,5 +77,21 @@ public class PromptReqVo {
 
     public void setDataId(String dataId) {
         this.dataId = dataId;
+    }
+
+    public String getDataServiceId() {
+        return dataServiceId;
+    }
+
+    public void setDataServiceId(String dataServiceId) {
+        this.dataServiceId = dataServiceId;
+    }
+
+    public String getSelectedModelIds() {
+        return selectedModelIds;
+    }
+
+    public void setSelectedModelIds(String selectedModelIds) {
+        this.selectedModelIds = selectedModelIds;
     }
 }

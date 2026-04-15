@@ -12,7 +12,7 @@
         <el-input v-model="dialogState.question" type="textarea" :rows="8" placeholder="正在加载提问内容..." readonly />
       </el-form-item>
       <el-form-item v-if="showResult" label="返回结果">
-        <el-input v-model="dialogState.result" type="textarea" :rows="8" placeholder="等待推荐结果..." />
+        <el-input ref="resultInputRef" v-model="dialogState.result" type="textarea" :rows="8" placeholder="等待推荐结果..." />
       </el-form-item>
     </el-form>
     <template #footer>
@@ -20,14 +20,14 @@
         <el-button type="warning" v-if="showResult && !dialogState.loading && dialogState.result" @click="handleContinueGenerate">继续生成</el-button>
         <el-button type="primary" v-if="showResult" :loading="dialogState.loading" @click="handleExecuteRecommend">执行推荐</el-button>
         <el-button type="success" :disabled="dialogState.loading" @click="handleConfirm">确 定</el-button>
-        <el-button @click="$emit('update:modelValue', false)">取 消</el-button>
+        <el-button @click="handleCancel">取 消</el-button>
       </div>
     </template>
   </el-dialog>
 </template>
 
 <script setup>
-import { reactive, getCurrentInstance } from 'vue';
+import { reactive, getCurrentInstance, ref, watch, nextTick } from 'vue';
 import { CopyDocument } from '@element-plus/icons-vue';
 import { getToken } from "@/utils/auth";
 import request from '@/utils/request';
@@ -63,6 +63,31 @@ const dialogState = reactive({
   loading: false,
   taskId: '' // 任务ID，用于重连恢复
 });
+
+const resultInputRef = ref(null);
+
+/** 自动滚动到底部 */
+function scrollToBottom() {
+  nextTick(() => {
+    if (resultInputRef.value) {
+      // Element Plus 的 el-input (textarea) 内部元素
+      const textarea = resultInputRef.value.ref || resultInputRef.value.$el.querySelector('textarea');
+      if (textarea) {
+        textarea.scrollTop = textarea.scrollHeight;
+      }
+    }
+  });
+}
+
+// 监听结果变化，自动滚动
+watch(() => dialogState.result, () => {
+  if (dialogState.loading) {
+    scrollToBottom();
+  }
+});
+
+// 用于中断流式请求的控制对象
+let abortController = null;
 
 /** 弹窗打开时初始化 */
 function handleOpen() {
@@ -120,6 +145,10 @@ async function performStreamRequest(content, taskId, isAppend = false) {
   dialogState.loading = true;
   const originalResult = isAppend ? dialogState.result : '';
 
+  // 每次发起新请求前，先尝试中断上一个可能存在的请求并初始化新的控制器
+  if (abortController) abortController.abort();
+  abortController = new AbortController();
+
   try {
     const response = await fetch(`${import.meta.env.VITE_APP_BASE_API}/ai/chat/stream`, {
       method: 'POST',
@@ -127,6 +156,7 @@ async function performStreamRequest(content, taskId, isAppend = false) {
         'Authorization': 'Bearer ' + getToken(),
         'Content-Type': 'application/json'
       },
+      signal: abortController.signal,
       body: JSON.stringify({ 
         content: content,
         taskId: taskId
@@ -159,18 +189,24 @@ async function performStreamRequest(content, taskId, isAppend = false) {
 
         let lineBreakIdx;
         while ((lineBreakIdx = buffer.indexOf('\n')) >= 0) {
-          const line = buffer.slice(0, lineBreakIdx).trim();
+          const line = buffer.slice(0, lineBreakIdx).replace(/\r$/, '');
           buffer = buffer.slice(lineBreakIdx + 1);
 
           if (line.startsWith('data:')) {
-            const content = line.slice(5).trim();
+            const content = line.slice(5);
             if (content === '[DONE]') {
               proxy.$modal.msgSuccess(isAppend ? '已继续生成完成' : '推荐已完成');
               dialogState.loading = false;
               return;
             }
-            if (content) {
-              fullText += content;
+            if (content !== '') {
+              try {
+                const jsonObj = JSON.parse(content);
+                fullText += jsonObj.content;
+              } catch (e) {
+                // 如果后端返回非 JSON 格式（如老数据或异常），则按原样追加
+                fullText += content;
+              }
               dialogState.result = originalResult + fullText;
             }
           }
@@ -182,6 +218,11 @@ async function performStreamRequest(content, taskId, isAppend = false) {
       reader.releaseLock();
     }
   } catch (err) {
+    // 如果是用户主动取消，则不抛出异常提示
+    if (err.name === 'AbortError') {
+      console.log('用户中止了 AI 推荐请求');
+      return;
+    }
     console.error('流式对话失败', err);
     if (!isAppend) {
         proxy.$modal.msgWarning('连接中断，正在尝试自动恢复...');
@@ -191,6 +232,16 @@ async function performStreamRequest(content, taskId, isAppend = false) {
         dialogState.loading = false;
     }
   }
+}
+
+/** 取消推荐 */
+function handleCancel() {
+  if (abortController) {
+    abortController.abort();
+    abortController = null;
+  }
+  dialogState.loading = false;
+  emit('update:modelValue', false);
 }
 
 /** 确认结果 */
