@@ -170,12 +170,19 @@ function getList() {
     listCategoryTree(queryParams.value).then(response => {
         categoryTreeList.value = proxy.handleTree(response.data, "id");
         loading.value = false;
+        // 联动选中左侧树
+        if (route.query.id || queryParams.value.parentId) {
+            const selectId = route.query.id || queryParams.value.parentId;
+            nextTick(() => {
+                proxy.$refs["categoryTreeRefLeft"].setCurrentKey(selectId);
+            });
+        }
     });
 }
 
 /** 查询下拉树结构 */
 function getTreeselect() {
-    listCategoryTree().then(response => {
+    listCategoryTree({ categoryType: queryParams.value.categoryType }).then(response => {
         categoryTreeOptions.value = [];
         const data = { id: 0, name: '顶级分类', children: [] };
         data.children = proxy.handleTree(response.data, "id");
@@ -203,6 +210,18 @@ function handleNodeClick(data) {
 watch(categoryName, val => {
     proxy.$refs["categoryTreeRefLeft"].filter(val);
 });
+
+/** 监听路由变化，支持联动 */
+watch(() => route.query, (newQuery) => {
+    if (newQuery.categoryType || newQuery.id) {
+        queryParams.value.categoryType = newQuery.categoryType;
+        if (newQuery.id) {
+            queryParams.value.parentId = newQuery.id;
+        }
+        handleQuery();
+        getTreeselect();
+    }
+}, { deep: true });
 
 /** 取消按钮 */
 function cancel() {

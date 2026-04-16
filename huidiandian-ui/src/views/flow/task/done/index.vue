@@ -91,6 +91,7 @@ import { donePage } from "@/api/flow/execute";
 import WarmChart from "@/views/flow/definition/warm_chart.vue";
 import { ref, reactive, shallowRef, defineAsyncComponent, getCurrentInstance, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
+import { getAppPath } from "@/utils/huidiandian";
 
 const { proxy } = getCurrentInstance();
 const router = useRouter();
@@ -147,7 +148,7 @@ function resetQuery() {
 
 function showDoneList(instanceId, formPath, infoVoVal) {
   const params = { disabled: false, pageNum: queryParams.pageNum, formPath, infoVo: infoVoVal };
-  router.push({ path: `/done/done-list/index/${instanceId}`, query: params });
+  router.push({ path: getAppPath(`/done/done-list/index/${instanceId}`), query: params });
 }
 
 function toFlowImage(instanceId) {

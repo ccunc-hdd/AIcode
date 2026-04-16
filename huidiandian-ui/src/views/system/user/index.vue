@@ -252,6 +252,7 @@
 <script setup name="User">
 import { getToken } from "@/utils/auth"
 import useAppStore from '@/store/modules/app'
+import { getAppPath } from "@/utils/huidiandian";
 import { changeUserStatus, listUser, resetUserPwd, delUser, getUser, updateUser, addUser, deptTreeSelect } from "@/api/system/user"
 import { Splitpanes, Pane } from "splitpanes"
 import "splitpanes/dist/splitpanes.css"
@@ -434,7 +435,7 @@ function handleCommand(command, row) {
 /** 跳转角色分配 */
 function handleAuthRole(row) {
   const userId = row.id
-  router.push("/system/user-auth/role/" + userId)
+  router.push(getAppPath("/system/user-auth/role/" + userId))
 }
 
 /** 重置密码按钮操作 */

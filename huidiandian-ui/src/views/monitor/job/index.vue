@@ -233,6 +233,7 @@
 <script setup name="Job">
 import Crontab from '@/components/Crontab'
 import { listJob, getJob, delJob, addJob, updateJob, runJob, changeJobStatus } from "@/api/monitor/job"
+import { getAppPath } from "@/utils/huidiandian";
 
 const router = useRouter()
 const { proxy } = getCurrentInstance()
@@ -384,7 +385,7 @@ function crontabFill(value) {
 /** 任务日志列表查询 */
 function handleJobLog(row) {
    const jobId = row.jobId || 0
-   router.push('/monitor/job-log/index/' + jobId)
+   router.push(getAppPath('/monitor/job-log/index/' + jobId))
 }
 
 /** 新增按钮操作 */

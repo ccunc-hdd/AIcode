@@ -255,7 +255,7 @@ import { getCurrentInstance, reactive, ref, toRefs, onMounted, nextTick } from "
 import Sortable from 'sortablejs';
 import { Rank } from '@element-plus/icons-vue';
 import { useRoute, useRouter } from "vue-router";
-import { parseTime } from '@/utils/huidiandian'
+import { parseTime, getAppPath } from '@/utils/huidiandian'
 import { useDict } from "@/utils/dict";
 import { pinyin } from 'pinyin-pro';
 
@@ -429,7 +429,7 @@ function handleEditCategory(row) {
     }
 
     if (categoryType) {
-        router.push({ path: '/system/tree', query: { categoryType: categoryType } });
+        proxy.$tab.openPage("分类配置", getAppPath('/system/tree'), { categoryType: categoryType });
     } else {
         proxy.$modal.msgWarning("无法找到类别标识，请先保存该字段配置");
     }

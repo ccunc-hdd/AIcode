@@ -192,6 +192,7 @@
 <script setup name="Role">
 import { addRole, changeRoleStatus, dataScope, delRole, getRole, listRole, updateRole, deptTreeSelect } from "@/api/system/role"
 import { roleMenuTreeselect, treeselect as menuTreeselect } from "@/api/system/menu"
+import { getAppPath } from "@/utils/huidiandian";
 import ModelPermissions from "./modelPermissions.vue"
 import ModelDataScope from "./modelDataScope.vue"
 
@@ -324,7 +325,7 @@ function handleCommand(command, row) {
 
 /** 分配用户 */
 function handleAuthUser(row) {
-  router.push("/system/role-auth/user/" + row.id)
+  router.push(getAppPath("/system/role-auth/user/" + row.id))
 }
 
 /** 查询菜单树结构 */
