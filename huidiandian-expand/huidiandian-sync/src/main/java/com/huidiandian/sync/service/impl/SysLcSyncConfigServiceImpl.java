@@ -1,4 +1,4 @@
-package com.huidiandian.lowcode.sync.service.impl;
+package com.huidiandian.sync.service.impl;
 
 import java.util.*;
 import org.slf4j.Logger;
@@ -12,14 +12,14 @@ import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.http.HttpUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
-import com.huidiandian.lowcode.sync.domain.SysLcSyncConfig;
-import com.huidiandian.lowcode.sync.domain.SysLcSyncLog;
-import com.huidiandian.lowcode.sync.mapper.SysLcSyncConfigMapper;
-import com.huidiandian.lowcode.sync.mapper.SysLcSyncLogMapper;
-import com.huidiandian.lowcode.sync.service.ISysLcSyncConfigService;
 import com.huidiandian.lowcode.service.ISysLcDataService;
 import com.huidiandian.quartz.domain.SysJob;
 import com.huidiandian.quartz.service.ISysJobService;
+import com.huidiandian.sync.domain.SysLcSyncConfig;
+import com.huidiandian.sync.domain.SysLcSyncLog;
+import com.huidiandian.sync.mapper.SysLcSyncConfigMapper;
+import com.huidiandian.sync.mapper.SysLcSyncLogMapper;
+import com.huidiandian.sync.service.ISysLcSyncConfigService;
 import com.huidiandian.common.constant.ScheduleConstants;
 
 /**

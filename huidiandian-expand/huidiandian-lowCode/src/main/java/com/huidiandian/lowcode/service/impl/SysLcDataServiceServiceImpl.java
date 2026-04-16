@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import com.huidiandian.lowcode.mapper.SysLcDataServiceMapper;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcDataServiceService;
+import com.huidiandian.lowcode.dto.DataServiceSyncDTO;
 import com.huidiandian.common.constant.UserConstants;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.exception.ServiceException;
@@ -22,7 +23,7 @@ import java.util.Map;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import org.springframework.beans.factory.annotation.Value;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
-import com.huidiandian.lowcode.sync.dto.DataServiceSyncDTO;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionSynchronization;

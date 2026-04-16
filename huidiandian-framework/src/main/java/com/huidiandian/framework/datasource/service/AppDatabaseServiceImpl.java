@@ -240,4 +240,34 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
         }
         log.info("子应用动态数据源预加载完成，共挂载 {} 个数据源", count);
     }
+
+    @Override
+    public void loadAppDatasource(SysApp app) {
+        if (app == null || StringUtils.isEmpty(app.getAppKey()) || StringUtils.isEmpty(app.getDbUrl())) {
+            return;
+        }
+
+        try {
+            // 如果已经手动挂载过，则尝试更新或忽略
+            if (dynamicDataSource.containsDataSource(app.getAppKey())) {
+                log.info("应用 [{}] 数据源已存在，跳过重复加载", app.getAppKey());
+                return;
+            }
+
+            DruidDataSource dataSource = new DruidDataSource();
+            dataSource.setUrl(app.getDbUrl());
+            dataSource.setUsername(masterDbUsername); 
+            dataSource.setPassword(masterDbPassword);
+            dataSource.setInitialSize(1);
+            dataSource.setMaxActive(20);
+            dataSource.setMinIdle(1);
+            dataSource.setMaxWait(10000);
+
+            // 挂载到动态数据源
+            dynamicDataSource.addDataSource(app.getAppKey(), dataSource);
+            log.info("手动加载应用 [{}] 数据源成功", app.getAppKey());
+        } catch (Exception e) {
+            log.error("手动加载应用 [{}] 数据源失败: {}", app.getAppKey(), e.getMessage());
+        }
+    }
 }

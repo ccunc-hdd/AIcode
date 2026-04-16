@@ -1,11 +1,12 @@
-package com.huidiandian.lowcode.sync.service.impl;
+package com.huidiandian.sync.service.impl;
 
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-import com.huidiandian.lowcode.sync.domain.SysLcSyncLog;
-import com.huidiandian.lowcode.sync.mapper.SysLcSyncLogMapper;
-import com.huidiandian.lowcode.sync.service.ISysLcSyncLogService;
+
+import com.huidiandian.sync.domain.SysLcSyncLog;
+import com.huidiandian.sync.mapper.SysLcSyncLogMapper;
+import com.huidiandian.sync.service.ISysLcSyncLogService;
 
 /**
  * 数据同步日志Service业务层处理

@@ -97,6 +97,12 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
             }
         }
 
+        // 解析前端约定的主环境显式标识
+        boolean isExplicitMain = "_MAIN_".equals(targetAppId);
+        if (isExplicitMain) {
+            targetAppId = ""; // 置为空以适配下文“访问主库”的核心逻辑
+        }
+
         // 3. 获取当前登录用户 (使用 try-catch 防止未登录异常)
         LoginUser loginUser = null;
         try {
@@ -104,9 +110,23 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         } catch (Exception ignored) {
         }
 
-        // 兜底：如果依然没有 appId，尝试从当前登录会话中通过 Token 提取所属应用身份 (Requirements 改进)
-        if (StringUtils.isEmpty(targetAppId) && loginUser != null && StringUtils.isNotEmpty(loginUser.getAppId())) {
-            targetAppId = loginUser.getAppId();
+        // 4. 判定鉴权身份变量 (提前计算用于兜底逻辑)
+        boolean hasImplementerRole = false;
+        boolean isPlatformAdmin = false;
+        if (loginUser != null && loginUser.getUser() != null) {
+            hasImplementerRole = loginUser.getUser().getRoles().stream()
+                    .anyMatch(r -> "implementer".equals(r.getRoleKey()));
+            isPlatformAdmin = SecurityUtils.isAdmin(loginUser.getId());
+        }
+
+        // 兜底：如果依然没有 appId，且未被显式指明为主环境操作，尝试从当前登录会话中通过 Token 提取所属应用身份
+        if (StringUtils.isEmpty(targetAppId) && !isExplicitMain && loginUser != null && StringUtils.isNotEmpty(loginUser.getAppId())) {
+            // 【核心修复】如果用户是实施者或平台超管，且当前请求未带 App 标识（Head/Param/Referer 均无），
+            // 则应默认视为访问主应用（Master），不应强行切换到其上次或共享 Session 中绑定的子库。
+            // 只有普通子应用用户（其 ID 仅在子库有意义）才进行强制兜底。
+            if (!hasImplementerRole && !isPlatformAdmin) {
+                targetAppId = loginUser.getAppId();
+            }
         }
 
         // 2. 检查是否为放行的匿名接口
@@ -117,22 +137,16 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
                     || hm.getBeanType().isAnnotationPresent(Anonymous.class);
         }
 
-        // 4. 鉴权变量预定义
         boolean isMainAppLogin = false;
         boolean isMainAppSuperAdmin = false;
-        boolean hasImplementerRole = false;
         boolean isCreatorOfCurrentApp = false;
 
         if (loginUser != null && loginUser.getUser() != null) {
             // 是否处于主应用环境登录（即未绑定特定子应用 appId）
             isMainAppLogin = StringUtils.isEmpty(loginUser.getAppId());
 
-            // 只有主应用环境下的 ID=1 超管才具备跨应用及访问主库的绝对权限 (Requirement 1)
-            isMainAppSuperAdmin = SecurityUtils.isAdmin(loginUser.getId()) && isMainAppLogin;
-
-            // 判定是否具备实施者角色标识 (Requirement 2 & 3)
-            hasImplementerRole = loginUser.getUser().getRoles().stream()
-                    .anyMatch(r -> "implementer".equals(r.getRoleKey()));
+            // 平台超管判定：移除对 isMainAppLogin 的硬性依赖，支持其在任何 Session 状态下回访主库
+            isMainAppSuperAdmin = isPlatformAdmin;
 
             // 如果处于主应用登录会话，判定当前用户是否为目标子应用的创建者 (Requirement 3: 创建者可回访主应用)
             // 只有主应用账户 ID 才具有与 ownerId 比较的意义，子应用账户 ID 可能会由于独立自增而冲突
@@ -158,8 +172,8 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
             if (loginUser == null || loginUser.getUser() == null) {
                 throw new ServiceException(AppMessageConstants.USER_NOT_LOGIN, HttpStatus.UNAUTHORIZED);
             }
-            // 允许：1.主应用超管； 2.主应用会话中的实施者； 3.当前子应用的实际创建者 (Requirement 1 & 3)
-            if (isMainAppSuperAdmin || (hasImplementerRole && isMainAppLogin) || isCreatorOfCurrentApp) {
+            // 允许：1.平台超管； 2.具备实施者角色（不论 session 状态）； 3.当前子应用的实际创建者
+            if (isMainAppSuperAdmin || hasImplementerRole || isCreatorOfCurrentApp) {
                 APP_DS_SET.remove();
                 return true;
             }
@@ -205,19 +219,19 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         }
 
         // 实施者（创建者）跨应用访问其所有权的子应用 (Requirement 2)
-        // 必须确保是主应用环境登录的账号，避免子应用本地账号 ID 碰撞越权
-        if (hasImplementerRole && isMainAppLogin) {
+        // 优化：不再苛刻要求 isMainAppLogin 必须为 true，以防止同账号双开导致的 Session 污染误拦
+        if (hasImplementerRole) {
             Long ownerId = getAppOwnerId(targetAppId);
             if (ownerId != null && ownerId.equals(loginUser.getId())) {
                 DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
                 APP_DS_SET.set(Boolean.TRUE);
                 return true;
             }
-            // 如果是实施者但不是该应用所有者，且当前 session 绑定在其他子应用，抛出越权
+            // 如果不是该应用所有者，且当前 session 判定不是主登录（确实是纯子应用账号或被污染跨库），抛出越权
             if (!isMainAppLogin) {
                 throw new ServiceException(AppMessageConstants.CROSS_APP_DENIED, HttpStatus.WARN);
             }
-            // 否则抛出无权访问
+            // 否则抛出拥有者权限拦截
             throw new ServiceException(AppMessageConstants.APP_OWNER_ONLY, HttpStatus.WARN);
         }
 
@@ -263,12 +277,9 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         // 清理创建者权限标识，防止线程池复用导致的权限污染
         SecurityUtils.clearAppCreator();
 
-        // 只有当前请求是本拦截器设置了数据源，才清理，避免清掉其他 AOP 切面（如 @DataSource）设置的数据源
-        // afterCompletion 无论正常还是异常都执行，确保 ThreadLocal 一定被清理
-        if (Boolean.TRUE.equals(APP_DS_SET.get())) {
-            DynamicDataSourceContextHolder.clearDataSourceType();
-            APP_DS_SET.remove();
-        }
+        // 无论当前请求是否是被本拦截器设置了数据源，都强制清理（绝对防御异常流中断导致的 ThreadLocal 污染）
+        DynamicDataSourceContextHolder.clearDataSourceType();
+        APP_DS_SET.remove();
     }
 
     /**

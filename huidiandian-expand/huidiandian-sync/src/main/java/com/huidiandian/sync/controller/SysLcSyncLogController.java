@@ -1,4 +1,4 @@
-package com.huidiandian.lowcode.sync.controller;
+package com.huidiandian.sync.controller;
 
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -8,8 +8,8 @@ import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.enums.BusinessType;
-import com.huidiandian.lowcode.sync.domain.SysLcSyncLog;
-import com.huidiandian.lowcode.sync.service.ISysLcSyncLogService;
+import com.huidiandian.sync.domain.SysLcSyncLog;
+import com.huidiandian.sync.service.ISysLcSyncLogService;
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
 

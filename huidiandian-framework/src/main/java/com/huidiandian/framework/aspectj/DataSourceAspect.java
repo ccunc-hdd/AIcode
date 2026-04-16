@@ -43,8 +43,10 @@ public class DataSourceAspect {
         try {
             return point.proceed();
         } finally {
-            // 销毁数据源 在执行方法之后
-            DynamicDataSourceContextHolder.clearDataSourceType();
+            // 回退到上一级数据源，而不是全部清空 (防止切面将拦截器设置好的应用标记清空)
+            if (StringUtils.isNotNull(dataSource)) {
+                DynamicDataSourceContextHolder.poll();
+            }
         }
     }
 

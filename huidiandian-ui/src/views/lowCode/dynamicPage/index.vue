@@ -570,7 +570,7 @@ function handleRegenerateFormPage() {
         // 3. 生成并保存列表页
         if (genForm.types.includes('list')) {
             const vueListSource = buildListSfcTemplate(table, columns);
-            const pageName = (table.tableComment || table.moduleName || '未命名') + " - 列表页面";
+            const pageName = (table.tableComment || table.moduleName || '未命名') + "管理";
             if (existingList) {
                 existingList.vueSource = vueListSource;
                 existingList.pageName = pageName;

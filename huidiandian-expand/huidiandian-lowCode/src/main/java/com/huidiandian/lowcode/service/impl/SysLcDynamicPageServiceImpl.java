@@ -21,11 +21,13 @@ import com.huidiandian.system.service.ISysMenuService;
 import com.huidiandian.system.service.ISysCategoryTreeService;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.dto.MenuSyncDTO;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.PageRollbackDTO;
 import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -144,7 +146,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     }
 
     /**
-
+     * 
      * 基础参数校验逻辑 (提取自原 publishVersion)
      */
     private void validatePublishParams(PagePublishDTO publishDTO) {
@@ -169,7 +171,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         // 路由冲突校验
         SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId, pageCategory);
         String currentRoutePath = publishDTO.getRoutePath();
-        SysLcPageRegistry existingByPath = StringUtils.isNotEmpty(currentRoutePath) ? registryMapper.selectByRoutePath(currentRoutePath) : null;
+        SysLcPageRegistry existingByPath = StringUtils.isNotEmpty(currentRoutePath)
+                ? registryMapper.selectByRoutePath(currentRoutePath)
+                : null;
 
         if (existingByPath != null) {
             if (registry != null) {
@@ -193,7 +197,8 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         }
 
         // 重复发布检查
-        SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType, modelId);
+        SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType,
+                modelId);
         if (existingVersion != null) {
             throw new ServiceException("版本号 '" + versionNum + "' 已被占用，请递增版本号后再尝试发布");
         }
@@ -214,7 +219,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
         // 再次获取最新的源码 (防止异步延迟导致的数据不一致)
         SysLcPageSource source = sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType, modelId);
-        
+
         // 解析分类 (层级化路径: appId/tableName)
         String appId = DynamicDataSourceContextHolder.getDataSourceType();
         String appPrefix = (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) ? appId + "/" : "main/";
@@ -301,7 +306,8 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         final String finalOldRoutePath = oldRoutePath;
         final String currentDataSource = DynamicDataSourceContextHolder.getDataSourceType();
         // 捕获权限上下文，防止异步线程查询菜单时权限缺失导致查重失败（生成重复菜单）
-        final org.springframework.security.core.Authentication authentication = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
+        final org.springframework.security.core.Authentication authentication = org.springframework.security.core.context.SecurityContextHolder
+                .getContext().getAuthentication();
 
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -309,12 +315,12 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 public void afterCommit() {
                     new Thread(() -> {
                         if (authentication != null) {
-                            org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
+                            SecurityContextHolder.getContext().setAuthentication(authentication);
                         }
                         try {
                             sendMenuSync(source, routePath, finalOldRoutePath, currentDataSource);
                         } finally {
-                            org.springframework.security.core.context.SecurityContextHolder.clearContext();
+                            SecurityContextHolder.clearContext();
                         }
                     }).start();
                 }
@@ -322,12 +328,12 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         } else {
             new Thread(() -> {
                 if (authentication != null) {
-                    org.springframework.security.core.context.SecurityContextHolder.getContext().setAuthentication(authentication);
+                    SecurityContextHolder.getContext().setAuthentication(authentication);
                 }
                 try {
                     sendMenuSync(source, routePath, finalOldRoutePath, currentDataSource);
                 } finally {
-                    org.springframework.security.core.context.SecurityContextHolder.clearContext();
+                    SecurityContextHolder.clearContext();
                 }
             }).start();
         }
@@ -338,9 +344,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             if (StringUtils.isNotEmpty(dataSource)) {
                 DynamicDataSourceContextHolder.push(dataSource);
             }
-            
+
             if (mqEnabled && rocketMQTemplate != null) {
-                com.huidiandian.lowcode.dto.MenuSyncDTO syncDTO = new com.huidiandian.lowcode.dto.MenuSyncDTO();
+                MenuSyncDTO syncDTO = new MenuSyncDTO();
                 syncDTO.setDataSource(dataSource);
                 syncDTO.setSourceId(source.getId());
                 syncDTO.setRoutePath(routePath);
@@ -367,7 +373,6 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             DynamicDataSourceContextHolder.poll();
         }
     }
-
 
     @Override
     @Transactional
@@ -526,21 +531,14 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
         // 3. 递归同步/创建目录 (优先判断模型绑定)
         if (source.getModelId() != null) {
-            // A. 模型模式：[分类节点] -> [模型标题] -> [页面]
+            // A. 模型模式：绑定模型后不再生成中间模型目录，直接挂载到分类下
             SysLcModelTable modelTable = modelService.getModelTableById(source.getModelId());
             if (modelTable != null) {
                 // 递归创建模型所在的分类层级目录
                 parentMenuId = getOrCreateMenuFromCategory(modelTable.getCategoryId());
-                // 创建直属模型的二级目录
-                String modelDirName = StringUtils.isNotEmpty(modelTable.getTableComment())
-                        ? modelTable.getTableComment()
-                        : modelTable.getTableName();
-                parentMenuId = getOrCreateDirectoryMenu(modelDirName, parentMenuId,
-                        "lowcode:model:" + modelTable.getId(),
-                        modelTable.getOrderNum() != null ? modelTable.getOrderNum() : 1, "component");
             }
         } else if (source.getPageCategory() != null) {
-            // B. 树节点模式 (未绑定模型时)：[分类节点] -> [子节点] -> [页面]
+            // B. 树节点模式 (未绑定模型时)：保持 [分类节点] -> [子节点] -> [页面] 结构
             parentMenuId = getOrCreateMenuFromCategory(source.getPageCategory());
         }
 
@@ -730,11 +728,14 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     /**
      * 判断是否为同一个页面所有者（模糊匹配：编码+终端一致，且模型ID或分类其中一个匹配）
      */
-    private boolean isSamePageOwner(SysLcPageRegistry reg, String pageCode, String terminalType, Long modelId, String pageCategory) {
-        if (reg == null) return false;
+    private boolean isSamePageOwner(SysLcPageRegistry reg, String pageCode, String terminalType, Long modelId,
+            String pageCategory) {
+        if (reg == null)
+            return false;
         return Objects.equals(reg.getPageCode(), pageCode)
                 && Objects.equals(reg.getTerminalType(), terminalType)
                 && (Objects.equals(reg.getModelId(), modelId)
-                    || Objects.equals(StringUtils.nvl(reg.getPageCategory(), ""), StringUtils.nvl(pageCategory, "")));
+                        || Objects.equals(StringUtils.nvl(reg.getPageCategory(), ""),
+                                StringUtils.nvl(pageCategory, "")));
     }
 }

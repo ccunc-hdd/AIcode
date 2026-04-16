@@ -51,11 +51,11 @@ service.interceptors.request.use(config => {
     config.headers['Authorization'] = 'Bearer ' + token
   }
 
-  // 注入微应用ID
+  // 注入微应用或主应用环境标识
   const appId = sessionStorage.getItem('App-Id')
-  // 关键：getInfo 接口不需要切库，注入 X-App-Id 会由于拦截器权限校验导致 401
-  if (appId && !config.url.includes('getInfo')) {
-    config.headers['X-App-Id'] = appId
+  // 关键：getInfo 接口不需要切库，注入 X-App-Id 会由于拦截器对于目标库与身份映射的安全校验导致 401，故跳过
+  if (!config.url.includes('getInfo')) {
+    config.headers['X-App-Id'] = appId ? appId : '_MAIN_'
   }
 
   // get请求映射params参数

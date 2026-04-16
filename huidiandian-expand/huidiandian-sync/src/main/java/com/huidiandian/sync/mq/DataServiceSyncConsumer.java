@@ -2,8 +2,8 @@ package com.huidiandian.sync.mq;
 
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.dto.DataServiceSyncDTO;
 import com.huidiandian.lowcode.mapper.SysLcDataServiceMapper;
-import com.huidiandian.lowcode.sync.dto.DataServiceSyncDTO;
 import com.huidiandian.system.domain.SysApp;
 import com.huidiandian.system.service.ISysAppService;
 import org.apache.rocketmq.spring.annotation.RocketMQMessageListener;

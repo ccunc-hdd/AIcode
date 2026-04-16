@@ -1,4 +1,4 @@
-package com.huidiandian.lowcode.sync.dto;
+package com.huidiandian.lowcode.dto;
 
 import com.huidiandian.lowcode.domain.SysLcDataService;
 

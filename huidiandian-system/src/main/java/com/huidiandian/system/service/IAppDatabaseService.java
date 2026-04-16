@@ -28,4 +28,11 @@ public interface IAppDatabaseService
      * 系统启动时，加载所有已启用的应用数据源到动态数据源池中
      */
     void loadAllAppDatasources();
+
+    /**
+     * 显式加载单个应用的数据源到动态连接池
+     *
+     * @param app 应用实体
+     */
+    void loadAppDatasource(com.huidiandian.system.domain.SysApp app);
 }

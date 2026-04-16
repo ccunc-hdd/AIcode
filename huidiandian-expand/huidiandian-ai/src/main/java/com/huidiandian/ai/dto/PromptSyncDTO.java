@@ -21,6 +21,9 @@ public class PromptSyncDTO implements Serializable {
     /** 发送者数据源 (通常为 master) */
     private String dataSource;
 
+    /** 目标应用 Key (仅在 type=init 或特定定向同步时使用) */
+    private String targetAppKey;
+
     public String getType() {
         return type;
     }
@@ -53,6 +56,14 @@ public class PromptSyncDTO implements Serializable {
         this.dataSource = dataSource;
     }
 
+    public String getTargetAppKey() {
+        return targetAppKey;
+    }
+
+    public void setTargetAppKey(String targetAppKey) {
+        this.targetAppKey = targetAppKey;
+    }
+
     @Override
     public String toString() {
         return "PromptSyncDTO{" +
@@ -60,6 +71,7 @@ public class PromptSyncDTO implements Serializable {
                 ", prompt=" + prompt +
                 ", ids=" + (ids != null ? ids.length : 0) +
                 ", dataSource='" + dataSource + '\'' +
+                ", targetAppKey='" + targetAppKey + '\'' +
                 '}';
     }
 }

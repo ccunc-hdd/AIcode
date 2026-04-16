@@ -1,4 +1,4 @@
-package com.huidiandian.lowcode.sync.domain;
+package com.huidiandian.sync.domain;
 
 import java.util.Date;
 import com.fasterxml.jackson.annotation.JsonFormat;

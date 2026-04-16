@@ -1,6 +1,7 @@
 package com.huidiandian.system.service.impl;
 
 import java.util.List;
+import java.util.Map;
 import java.security.SecureRandom;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.core.redis.RedisCache;
@@ -25,9 +26,12 @@ import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.system.service.ISysConfigService;
 import com.huidiandian.system.mapper.SysUserMapper;
 import com.huidiandian.system.mapper.SysUserRoleMapper;
+import com.huidiandian.common.core.domain.event.AppInitEvent;
 import com.huidiandian.common.core.domain.entity.SysUser;
 import com.huidiandian.system.domain.SysUserRole;
 import java.util.Collections;
+import java.util.HashMap;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -323,6 +327,9 @@ public class SysAppServiceImpl implements ISysAppService {
         return CacheConstants.SYS_APP_KEY + configKey;
     }
 
+    @Autowired
+    private org.springframework.context.ApplicationContext applicationContext;
+
     @Override
     public void initAppDatabase(SysApp sysApp) {
         String appKey = sysApp.getAppKey();
@@ -367,7 +374,35 @@ public class SysAppServiceImpl implements ISysAppService {
                 }
             }
 
-            // 4. 更新应用状态为正常
+            // 4. 同步 AI 提示词 (通过 MQ 解耦，也可通过本地事件 fallback)
+            Map<String, Object> promptInitMsg = new HashMap<>();
+            promptInitMsg.put("type", "init");
+            promptInitMsg.put("targetAppKey", appKey);
+            promptInitMsg.put("dataSource", "master");
+
+            // 关键：在发布事件前，确保动态数据源已经加载了该应用，否则后续 push(appKey) 会因为找不到库而失效
+            try {
+                appDatabaseService.loadAppDatasource(sysApp);
+                log.info("已显式加载应用 [{}] 的数据源到连接池", appKey);
+            } catch (Exception e) {
+                log.error("加载应用 [{}] 数据源出错: {}", appKey, e.getMessage());
+            }
+
+            if (mqEnabled && rocketMQTemplate != null) {
+                try {
+                    rocketMQTemplate.convertAndSend("ai_prompt_sync", promptInitMsg);
+                    log.info("已成功发送子应用 [{}] 的提示词同步 MQ 消息", appKey);
+                } catch (Exception e) {
+                    log.warn("发送 AI 提示词同步 MQ 消息失败，将依赖本地事件执行: {}", e.getMessage());
+                }
+            }
+            
+            // 同时也发布一个本地 Spring 事件，供同进程内的模块（如 ai 模块）监听
+            AppInitEvent event = new AppInitEvent("init", appKey, "master");
+            applicationContext.publishEvent(event);
+            log.info("已成功发布子应用 [{}] 的初始化 Spring 事件: {}", appKey, event);
+
+            // 5. 更新应用状态为正常
             SysApp okApp = new SysApp();
             okApp.setAppId(appId);
             okApp.setStatus("1"); // 1=正常

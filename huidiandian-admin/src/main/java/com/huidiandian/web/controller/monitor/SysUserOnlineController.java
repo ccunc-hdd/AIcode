@@ -62,12 +62,9 @@ public class SysUserOnlineController extends BaseController {
         // 只有主应用时预查应用列表，用于回显应用名称
         Map<String, String> appNameMap = new HashMap<>();
         if (StringUtils.isEmpty(headerAppId)) {
-            Collection<String> appKeys = redisCache.keys(CacheConstants.SYS_APP_KEY + "*");
-            for (String cacheKey : appKeys) {
-                SysApp app = redisCache.getCacheObject(cacheKey);
-                if (app != null) {
-                    appNameMap.put(app.getAppKey(), app.getAppName());
-                }
+            List<SysApp> list = redisCache.getCacheObject(CacheConstants.SYS_APP_KEY + "active_list");
+            for (SysApp app : list) {
+                appNameMap.put(app.getAppKey(), app.getAppName());
             }
         }
 

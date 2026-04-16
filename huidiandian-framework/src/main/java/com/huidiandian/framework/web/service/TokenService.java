@@ -236,7 +236,9 @@ public class TokenService {
         loginUser.setLoginLocation(AddressUtils.getRealAddressByIP(ip));
         loginUser.setBrowser(UserAgentUtils.getBrowser(userAgent));
         loginUser.setOs(UserAgentUtils.getOperatingSystem(userAgent));
-        loginUser.setAppId(ServletUtils.getRequest().getHeader("X-App-Id"));
+        
+        String headerAppId = ServletUtils.getRequest().getHeader("X-App-Id");
+        loginUser.setAppId("_MAIN_".equals(headerAppId) ? null : headerAppId);
     }
 
     /**

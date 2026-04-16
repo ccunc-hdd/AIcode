@@ -24,6 +24,9 @@ import com.huidiandian.system.service.ISysAppService;
 import com.huidiandian.common.utils.StringUtils;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.context.event.EventListener;
+import com.huidiandian.common.core.domain.event.AppInitEvent;
+import java.util.Map;
 
 /**
  * AI提示词Service业务层处理
@@ -287,5 +290,52 @@ public class PromptServiceImpl implements IPromptService {
         return promptVarsUtil.replaceAll(prompt.getContent(),
                 vo.getNodeId(), vo.getModuleId(), vo.getTemplateId(),
                 vo.getColumnId(), vo.getDataId(), vo.getDataServiceId(), vo.getSelectedModelIds());
+    }
+    @Override
+    public void syncPromptToApp(String appKey) {
+        if (StringUtils.isEmpty(appKey) || "master".equals(appKey)) {
+            return;
+        }
+        log.info("开始为应用 [{}] 初始化提示词全量数据...", appKey);
+
+        // 1. 获取主库所有可用提示词
+        Prompt query = new Prompt();
+        query.setDelFlag("0");
+        List<Prompt> masterPrompts = aiPromptMapper.selectPromptList(query);
+        log.info("从主库查询到 {} 条提示词数据", masterPrompts == null ? 0 : masterPrompts.size());
+
+        if (masterPrompts == null || masterPrompts.isEmpty()) {
+            log.info("主库无可用提示词，跳过同步");
+            return;
+        }
+
+        // 2. 切换数据源并同步
+        DynamicDataSourceContextHolder.push(appKey);
+        try {
+            log.info("已切换至应用 [{}] 数据源，准备写入数据...", appKey);
+            int count = 0;
+            for (Prompt p : masterPrompts) {
+                // 物理删除旧数据（防止主键冲突），插入新数据
+                aiPromptMapper.realDeletePromptByIds(new Long[]{p.getId()});
+                aiPromptMapper.insertPrompt(p);
+                count++;
+            }
+            log.info("子应用 [{}] 提示词初始化完成，同步 {} 条数据", appKey, count);
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
+    }
+
+    /**
+     * 监听应用初始化事件 (支持单机/非MQ环境下的初始化同步)
+     */
+    @EventListener
+    public void handleAppInitializedEvent(AppInitEvent event) {
+        log.info("收到应用初始化子模块同步事件: {}", event);
+        if ("init".equals(event.getType())) {
+            String appKey = event.getTargetAppKey();
+            log.info("识别到初始化任务，开始同步提示词，目标应用: {}", appKey);
+            syncPromptToApp(appKey);
+        }
     }
 }

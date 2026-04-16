@@ -74,7 +74,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                 .filter(cat -> cat.getParentId() != null && cat.getParentId() != 0)
                 .forEach(cat -> {
                     AiSubsystemNode node = new AiSubsystemNode(cat);
-                    node.setHasChildren(true);
+                    node.setHasChildren(checkCatHasChildren(cat.getId(), isLoadPage));
                     nodeList.add(node);
                 });
 
@@ -83,7 +83,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                 .filter(model -> model.getCategoryId() != null)
                 .forEach(model -> {
                     AiSubsystemNode node = new AiSubsystemNode(model);
-                    node.setHasChildren(Boolean.TRUE.equals(isLoadPage));
+                    node.setHasChildren(Boolean.TRUE.equals(isLoadPage) && checkModelHasChildren(model.getId()));
                     nodeList.add(node);
                 });
 
@@ -101,7 +101,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             List<AiSubsystemNode> catNodes = sysCategoryTreeService.selectSysCategoryTreeList(catQuery).stream()
                     .map(cat -> {
                         AiSubsystemNode node = new AiSubsystemNode(cat);
-                        node.setHasChildren(true);
+                        node.setHasChildren(checkCatHasChildren(cat.getId(), isLoadPage));
                         return node;
                     }).collect(Collectors.toList());
             children.addAll(catNodes);
@@ -112,7 +112,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             List<AiSubsystemNode> modelNodes = sysLcModelService.selectModelTableListWithParam(modelQuery).stream()
                     .map(model -> {
                         AiSubsystemNode node = new AiSubsystemNode(model);
-                        node.setHasChildren(Boolean.TRUE.equals(isLoadPage));
+                        node.setHasChildren(Boolean.TRUE.equals(isLoadPage) && checkModelHasChildren(model.getId()));
                         return node;
                     }).collect(Collectors.toList());
             children.addAll(modelNodes);
@@ -381,5 +381,43 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             }
         }
         return treeList == null ? new ArrayList<>() : treeList;
+    }
+
+    /**
+     * 检查分类节点是否含有子节点（子分类、模型或直接关联页面）
+     */
+    private boolean checkCatHasChildren(Long catId, Boolean isLoadPage) {
+        // 1. 检查是否有子分类
+        if (sysCategoryTreeService.hasChildByTreeId(catId)) {
+            return true;
+        }
+        // 2. 检查是否有关联模型
+        if (sysLcModelService.countByCategoryId(catId) > 0) {
+            return true;
+        }
+        // 3. 如果支持页面加载，检查是否有直接关联该分类的页面 (PC端)
+        if (Boolean.TRUE.equals(isLoadPage)) {
+            SysLcPageSource pageQuery = new SysLcPageSource();
+            pageQuery.setPageCategory(catId);
+            pageQuery.setPageType("dynamic");
+            pageQuery.setTerminalType(LowCodeConstants.TERMINAL_PC);
+            // 过滤未关联模型的页面
+            pageQuery.getParams().put("modelIdIsNull", true);
+            List<SysLcPageSource> pages = dynamicPageService.selectSourceList(pageQuery);
+            return pages != null && !pages.isEmpty();
+        }
+        return false;
+    }
+
+    /**
+     * 检查模型节点是否含有子页面
+     */
+    private boolean checkModelHasChildren(Long modelId) {
+        SysLcPageSource pageQuery = new SysLcPageSource();
+        pageQuery.setModelId(modelId);
+        pageQuery.setPageType("dynamic");
+        pageQuery.setTerminalType(LowCodeConstants.TERMINAL_PC);
+        List<SysLcPageSource> pages = dynamicPageService.selectSourceList(pageQuery);
+        return pages != null && !pages.isEmpty();
     }
 }

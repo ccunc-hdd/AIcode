@@ -112,6 +112,7 @@ export const constantRoutes = [
 // 404 路由（需动态添加在最后，避免干扰 /app/ 别名匹配）
 export const NotFoundRoute = {
   path: "/:pathMatch(.*)*",
+  name: '404',
   component: () => import('@/views/error/404'),
   hidden: true
 }

@@ -37,28 +37,50 @@
                     </template>
                 </el-table-column>
 
-                <el-table-column label="操作" min-width="400">
+                <el-table-column label="操作" min-width="420">
                     <template #default="scope">
                         <div class="op-actions">
+                            <!-- 子系统级别操作 -->
                             <template v-if="scope.row.category === '1'">
-                                <div class="subsystem-btns">
-                                    <span class="recommend-tag" @click="handleRecommendOp(scope.row)">1. 推荐详情操作页面</span>
-                                    <span class="recommend-tag" @click="handleRecommendKey(scope.row)">2. 推荐重点页面</span>
-                                    <span class="recommend-tag" @click="handleBatchWrite(scope.row)">3. 批量编写页面</span>
-                                    <span class="recommend-tag" @click="handleRecommendPortal(scope.row)">4. 推荐门户网站</span>
+                                <div class="action-group">
+                                    <el-tooltip content="根据业务需求推荐详情操作页面方案" placement="top">
+                                        <div class="action-pill primary" @click="handleRecommendOp(scope.row)">
+                                            <span class="pill-num">1</span> 详情操作
+                                        </div>
+                                    </el-tooltip>
+                                    <el-tooltip content="根据业务需求推荐重点页面方案" placement="top">
+                                        <div class="action-pill success" @click="handleRecommendKey(scope.row)">
+                                            <span class="pill-num">2</span> 重点页面
+                                        </div>
+                                    </el-tooltip>
+                                    <el-tooltip content="提交给智能体进行批量代码编写" placement="top">
+                                        <div class="action-pill warning" @click="handleBatchWrite(scope.row)">
+                                            <span class="pill-num">3</span> 批量编写
+                                        </div>
+                                    </el-tooltip>
+                                    <el-tooltip content="推荐工作门户或外部门户网站" placement="top">
+                                        <div class="action-pill info" @click="handleRecommendPortal(scope.row)">
+                                            <span class="pill-num">4</span> 门户网站
+                                        </div>
+                                    </el-tooltip>
                                 </div>
                             </template>
                             
+                            <!-- 模块级别操作 -->
                             <template v-else-if="scope.row.category === '2'">
-                                <div class="module-btns">
-                                    <span class="text-op-btn" @click="handleRecommendSingle(scope.row)">推荐单个详情页</span>
-                                    <span class="text-op-btn" @click="handleRecommendModuleKey(scope.row)">推荐重点页面</span>
+                                <div class="action-group">
+                                    <el-button link type="primary" size="small" @click="handleRecommendSingle(scope.row)">推荐详情页</el-button>
+                                    <el-divider direction="vertical" />
+                                    <el-button link type="success" size="small" @click="handleRecommendModuleKey(scope.row)">推荐重点页</el-button>
+                                    <el-divider direction="vertical" />
+                                    <el-button link type="info" size="small" @click="toDynamicPage(scope.row)">基础页面</el-button>
                                 </div>
                             </template>
                             
+                            <!-- 页面级别操作 -->
                             <template v-else-if="scope.row.category === '3'">
-                                <el-button type="success" size="small" class="write-btn" @click="handleGoWrite(scope.row)">
-                                    编写
+                                <el-button type="primary" size="small" class="action-btn-mini" @click="handleGoWrite(scope.row)">
+                                    <el-icon><EditPen /></el-icon> 编写代码
                                 </el-button>
                             </template>
                         </div>
@@ -98,7 +120,7 @@
 <script setup>
 import { ref, getCurrentInstance, inject, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { Delete } from '@element-plus/icons-vue'
+import { Delete, EditPen } from '@element-plus/icons-vue'
 import request from '@/utils/request';
 import { delPageSourceByCode } from "@/api/lowCode/dynamicPage";
 import { getAppPath } from '@/utils/huidiandian';
@@ -422,6 +444,10 @@ function handleRecommendSingle(row) {
     });
 }
 
+function toDynamicPage(row) {
+    router.push(getAppPath(`/lowcode/dynamicPage?modelId=${row.id}`));
+}
+
 function handleRecommendModuleKey(row) {
     if (!openAiDialog) return;
     // 提示词：推荐重点页面
@@ -574,36 +600,60 @@ const getCategoryTagType = (cat) => {
 }
 
 .panel-actions {
-    padding: 14px 20px;
+    padding: 16px 20px;
     border-bottom: 1px solid #f2f5fc;
     display: flex;
-    justify-content: center;
-    gap: 10px;
+    justify-content: flex-start;
+    gap: 12px;
     background: #fafcff;
-    float:left;
 }
 
-:deep(.el-button--primary) {
-    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%) !important;
-    border: none !important;
-    border-radius: 6px !important;
-    box-shadow: 0 3px 10px rgba(58, 123, 213, 0.25) !important;
-    font-weight: 500 !important;
-    transition: all 0.2s ease;
+.action-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 
-:deep(.el-button--primary:hover) {
-    box-shadow: 0 5px 15px rgba(58, 123, 213, 0.35) !important;
-    transform: translateY(-1px);
+.action-pill {
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid transparent;
 }
 
-.batch-exec-btn {
+.pill-num {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    background: rgba(255, 255, 255, 0.4);
+    border-radius: 50%;
+    font-size: 10px;
+    font-weight: 700;
+}
+
+.action-pill.primary { background: #e6f7ff; color: #1890ff; border-color: #91d5ff; }
+.action-pill.primary:hover { background: #1890ff; color: #fff; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(24, 144, 255, 0.2); }
+
+.action-pill.success { background: #f6ffed; color: #52c41a; border-color: #b7eb8f; }
+.action-pill.success:hover { background: #52c41a; color: #fff; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(82, 196, 26, 0.2); }
+
+.action-pill.warning { background: #fff7e6; color: #fa8c16; border-color: #ffd591; }
+.action-pill.warning:hover { background: #fa8c16; color: #fff; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(250, 140, 22, 0.2); }
+
+.action-pill.info { background: #f5f5f5; color: #595959; border-color: #d9d9d9; }
+.action-pill.info:hover { background: #595959; color: #fff; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(89, 89, 89, 0.2); }
+
+.action-btn-mini {
+    border-radius: 4px !important;
+    padding: 4px 8px !important;
     font-size: 12px !important;
-    padding: 3px 12px !important;
-    height: 26px !important;
-    background: linear-gradient(90deg, #3a7bd5 0%, #5b9ef7 100%) !important;
-    color: #ffffff !important;
-    border: none !important;
 }
 
 /* ===== 表格样式 (保持列逻辑) ===== */

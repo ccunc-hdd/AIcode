@@ -1,7 +1,8 @@
-package com.huidiandian.lowcode.sync.mapper;
+package com.huidiandian.sync.mapper;
 
 import java.util.List;
-import com.huidiandian.lowcode.sync.domain.SysLcSyncLog;
+
+import com.huidiandian.sync.domain.SysLcSyncLog;
 
 /**
  * 数据同步日志Mapper接口

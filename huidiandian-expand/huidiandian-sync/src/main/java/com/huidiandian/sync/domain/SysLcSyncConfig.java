@@ -1,4 +1,4 @@
-package com.huidiandian.lowcode.sync.domain;
+package com.huidiandian.sync.domain;
 
 import com.huidiandian.common.core.domain.BaseEntity;
 import org.apache.commons.lang3.builder.ToStringBuilder;

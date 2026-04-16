@@ -73,4 +73,10 @@ public interface IPromptService {
      * @return 处理后的提示词内容
      */
     String prompt(PromptReqVo vo);
+    /**
+     * 将主库提示词同步到指定子应用
+     *
+     * @param appKey 目标应用标识
+     */
+    void syncPromptToApp(String appKey);
 }

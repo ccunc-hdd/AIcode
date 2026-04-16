@@ -1,0 +1,101 @@
+
+.task-allocation-workbench[data-v-e6304910] {
+  padding: 20px;
+  background: #f5f7fa;
+  min-height: 100vh;
+}
+.workbench-container[data-v-e6304910] {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.block-section[data-v-e6304910] {
+  background: white;
+  border-radius: 8px;
+  overflow: hidden;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+}
+.block-header[data-v-e6304910] {
+  background: linear-gradient(135deg, #e8edf5 0%, #dce3ec 100%);
+  padding: 12px 16px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid #e4e7ed;
+}
+.header-left[data-v-e6304910] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.header-left i[data-v-e6304910] {
+  font-size: 18px;
+  color: #409eff;
+}
+.header-title[data-v-e6304910] {
+  font-size: 16px;
+  font-weight: 500;
+  color: #303133;
+}
+.more-link[data-v-e6304910] {
+  font-size: 14px;
+  color: #909399;
+  cursor: pointer;
+}
+.more-link[data-v-e6304910]:hover {
+  color: #409eff;
+}
+.block-content[data-v-e6304910] {
+  padding: 16px;
+  max-height: 400px;
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.pagination-wrapper[data-v-e6304910] {
+  margin-top: 16px;
+  display: flex;
+  justify-content: flex-end;
+}
+.message-list[data-v-e6304910] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.message-item[data-v-e6304910] {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  background: #fafafa;
+  border-radius: 6px;
+}
+.message-content[data-v-e6304910] {
+  flex: 1;
+}
+.message-title[data-v-e6304910] {
+  font-weight: 500;
+  font-size: 14px;
+  color: #303133;
+}
+.message-summary[data-v-e6304910] {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
+}
+[data-v-e6304910] .el-table {
+  font-size: 13px;
+}
+[data-v-e6304910] .el-table th {
+  background-color: #f5f7fa;
+}
+[data-v-e6304910] .el-progress-bar__outer {
+  background-color: #ebeef5;
+}
+@media (max-width: 768px) {
+.task-allocation-workbench[data-v-e6304910] {
+    padding: 10px;
+}
+.block-content[data-v-e6304910] {
+    padding: 12px;
+}
+}

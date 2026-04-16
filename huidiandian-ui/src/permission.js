@@ -135,9 +135,9 @@ router.beforeEach((to, from, next) => {
   // 身份校验强制拦截：如果用户身份已绑定且尝试彻底脱离应用范围（且上方修复未生效），则强制登出
   if (userStore.loginAppId && !isAppUrl && !isWhiteList(to.path) && !isPortalPath(to.path)) {
     ElMessage.warning('您当前处于应用模式，无权访问主后台')
-    const subAppLoginPath = `/app/${userStore.loginAppId}/login`
+    // 关键修正：对于尝试访问主后台路径的行为，统一重定向回主登录页，不再强行推往子应用登录页
     userStore.logOut().then(() => {
-      next(`${subAppLoginPath}?redirect=${to.fullPath}`)
+      next(`/login?redirect=${to.fullPath}`)
     })
     return
   }
@@ -160,7 +160,7 @@ router.beforeEach((to, from, next) => {
           const terminal = usePermissionStore().terminalType || 'portal'
           usePermissionStore().generateRoutes(terminal).then(() => {
             router.addRoute(NotFoundRoute)
-            next({ ...to, replace: true })
+            next({ path: to.path, query: to.query, hash: to.hash, replace: true })
           }).catch(() => {
             ElMessage.error('无法加载应用环境，已为您返回主后台')
             sessionStorage.removeItem('App-Id')
@@ -195,7 +195,7 @@ router.beforeEach((to, from, next) => {
 
         permissionStore.generateRoutes(workType).then(() => {
           permissionStore.setTerminalType(workType)
-          next({ ...to, replace: true })
+          next({ path: to.path, query: to.query, hash: to.hash, replace: true })
         }).catch(() => {
           if (to.path.startsWith('/app/')) {
             const appKey = to.path.split('/')[2]
@@ -213,7 +213,7 @@ router.beforeEach((to, from, next) => {
       if (permissionStore.terminalType !== 'portal' && isPortal) {
         permissionStore.generateRoutes('portal').then(() => {
           permissionStore.setTerminalType('portal')
-          next({ ...to, replace: true })
+          next({ path: to.path, query: to.query, hash: to.hash, replace: true })
         })
         return
       }
@@ -243,7 +243,7 @@ router.beforeEach((to, from, next) => {
 
           permissionStore.generateRoutes(targetTerminal).then(() => {
             router.addRoute(NotFoundRoute)
-            next({ ...to, replace: true })
+            next({ path: to.path, query: to.query, hash: to.hash, replace: true })
           }).catch(() => {
             // generateRoutes 失败：如果是子应用路径，尝试用 portal 模式重新生成，而不是跳到主应用
             if (to.path.startsWith('/app/')) {
@@ -309,7 +309,7 @@ router.beforeEach((to, from, next) => {
             router.addRoute(NotFoundRoute)
             // 携带重定向深度标识，防止无限递归
             const rd = (parseInt(to.query._rd) || 0) + 1
-            next({ ...to, query: { ...to.query, _rd: rd }, replace: true })
+            next({ path: to.path, query: { ...to.query, _rd: rd }, hash: to.hash, replace: true })
           }).catch(() => {
             // 子应用路径生成路由失败：尝试 portal 模式，不跳主应用
             if (to.path.startsWith('/app/')) {
@@ -413,7 +413,7 @@ router.beforeEach((to, from, next) => {
 
           if (isMatched) {
             // 已匹配到有效的别名路由（内建页面），直接重定向
-            next({ ...to, replace: true })
+            next({ path: to.path, query: to.query, hash: to.hash, replace: true })
             return
           }
 
@@ -461,7 +461,7 @@ router.beforeEach((to, from, next) => {
         const isAppPath = to.path.startsWith('/app/')
         if (isRouteNotFound(to) && isAppPath) {
           usePermissionStore().generateRoutes('portal').then(() => {
-            next({ ...to, replace: true })
+            next({ path: to.path, query: to.query, hash: to.hash, replace: true })
           })
           return
         }
@@ -511,7 +511,7 @@ router.beforeEach((to, from, next) => {
           sessionStorage.setItem('App-Id', parts[2])
           usePermissionStore().generateRoutes('portal').then(() => {
             router.addRoute(NotFoundRoute)
-            next({ ...to, replace: true })
+            next({ path: to.path, query: to.query, hash: to.hash, replace: true })
           })
           return
         }

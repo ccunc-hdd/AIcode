@@ -1,7 +1,8 @@
-package com.huidiandian.lowcode.sync.service;
+package com.huidiandian.sync.service;
 
 import java.util.List;
-import com.huidiandian.lowcode.sync.domain.SysLcSyncConfig;
+
+import com.huidiandian.sync.domain.SysLcSyncConfig;
 
 /**
  * 数据同步配置Service接口
