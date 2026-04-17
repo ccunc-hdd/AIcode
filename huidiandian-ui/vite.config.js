@@ -67,6 +67,11 @@ export default defineConfig(({ mode, command }) => {
           changeOrigin: true,
           rewrite: (p) => p.replace(new RegExp('^' + env.VITE_APP_BASE_API), '')
         },
+        // 增加低代码资源文件的直接代理规则 (支持预览、上传等)
+        '/lowCode/file': {
+          target: baseUrl,
+          changeOrigin: true
+        },
         // springdoc proxy
         '^/v3/api-docs/(.*)': {
           target: baseUrl,

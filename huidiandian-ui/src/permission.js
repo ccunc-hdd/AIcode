@@ -11,10 +11,11 @@ import usePermissionStore from '@/store/modules/permission'
 import { loadRemoteModule } from '@/utils/remoteLoader'
 import request from '@/utils/request'
 import Layout from '@/layout'
+import { isMobile } from '@/utils/device'
 
 NProgress.configure({ showSpinner: false })
 
-const whiteList = ['/login', '/register', '/lowCode/preview/viewer', '/system/library/preview']
+const whiteList = ['/login', '/register', '/lowCode/preview/viewer', '/system/library/preview', '/lowCode/file/preview/**']
 const loadedPages = new Set()
 
 const isRouteNotFound = (to) => {
@@ -58,6 +59,13 @@ router.beforeEach((to, from, next) => {
     } else if (to.path === '/login') {
       sessionStorage.removeItem('App-Id')
     }
+  }
+
+  // 1.0 移动端动态路径分流 (针对低代码动态页面)
+  if (isMobile() && to.path.includes('/dynamic/') && !to.path.includes('/mobile/dynamic/')) {
+    const mobilePath = to.path.replace('/dynamic/', '/mobile/dynamic/')
+    next({ path: mobilePath, query: to.query, hash: to.hash, replace: true })
+    return
   }
 
   // 1. 提取子应用上下文 (针对 /app/:appKey/... 格式)
@@ -379,7 +387,7 @@ router.beforeEach((to, from, next) => {
                   } else {
                     router.addRoute({
                       path: pageInfo.route,
-                      component: Layout,
+                      component: isMobile() ? () => import('@/layout/MobileLayout.vue') : Layout,
                       children: [{ path: '', ...routeConfig }]
                     })
                   }

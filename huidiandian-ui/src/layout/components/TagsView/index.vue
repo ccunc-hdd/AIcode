@@ -5,6 +5,7 @@
         :class="{ 'active': isActive(tag), 'has-icon': tagsIcon }"
         :to="{ path: tag.path, query: tag.query, fullPath: tag.fullPath }" class="tags-view-item"
         :style="activeStyle(tag)" @click.middle="!isAffix(tag) ? closeSelectedTag(tag) : ''"
+        @click="handleTagClick(tag)"
         @contextmenu.prevent="openMenu(tag, $event)">
         <svg-icon v-if="tagsIcon && tag.meta && tag.meta.icon && tag.meta.icon !== '#'" :icon-class="tag.meta.icon" />
         {{ tag.title }}
@@ -157,6 +158,12 @@ function addTags() {
   const { name } = route
   if (name) {
     useTagsViewStore().addView(route)
+  }
+}
+
+function handleTagClick(tag) {
+  if (isActive(tag)) {
+    refreshSelectedTag(tag)
   }
 }
 

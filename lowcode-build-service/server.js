@@ -1,19 +1,24 @@
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
+const fs = require('fs');
+
+console.log("#################################################");
+console.log("## LOWCODE BUILD SERVICE - VER: 20260417-DEBUG ##");
+console.log("#################################################");
+
 const { buildPage } = require('./build.js');
 
 const app = express();
 app.use(cors());
 app.use(express.json());
 
-const fs = require('fs');
 const logFile = path.resolve(__dirname, 'build_service.log');
 
 function logToFile(msg) {
     const time = new Date().toLocaleString();
     fs.appendFileSync(logFile, `[${time}] ${msg}\n`);
-    // console.log(msg);
+    console.log(`[${time}] ${msg}`);
 }
 
 app.post('/build', async (req, res) => {
@@ -48,7 +53,7 @@ app.post('/build', async (req, res) => {
     }
 
     try {
-        logToFile(`[BUILD] Starting build for ${pageCode} - ${version} (category: ${category || 'default'})`);
+        logToFile(`[BUILD] Building ${pageCode}@${version}...`);
         const resultDist = await buildPage(pageCode, version, vueSource, category, logToFile);
         res.json({ success: true, distFile: resultDist, message: "Build completed successfully" });
     } catch (err) {
@@ -59,5 +64,5 @@ app.post('/build', async (req, res) => {
 
 const PORT = 3000;
 app.listen(PORT, () => {
-    // console.log(`Build service listening on port ${PORT}`);
+    console.log(`Build service listening on port ${PORT}`);
 });

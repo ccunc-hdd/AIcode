@@ -4,7 +4,7 @@
     <el-scrollbar wrap-class="scrollbar-wrapper">
       <el-menu :default-active="activeMenu" :collapse="isCollapse" :background-color="getMenuBackground"
         :text-color="getMenuTextColor" :unique-opened="true" :active-text-color="theme" :collapse-transition="false"
-        mode="vertical" :class="sideTheme">
+        mode="vertical" :class="sideTheme" @select="handleSelect">
         <sidebar-item v-for="(route, index) in sidebarRouters" :key="route.path + index" :item="route"
           :base-path="route.path" />
       </el-menu>
@@ -54,6 +54,14 @@ const activeMenu = computed(() => {
   }
   return path
 })
+
+const { proxy } = getCurrentInstance()
+
+function handleSelect(index) {
+  if (index === activeMenu.value) {
+    proxy.$tab.refreshPage(route)
+  }
+}
 </script>
 
 <style lang="scss" scoped>

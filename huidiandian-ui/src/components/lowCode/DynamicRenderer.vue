@@ -51,7 +51,8 @@ const loadDynamicComponent = async () => {
   try {
     const res = await getPageRegistry(cleanPath)
     if (res.code === 200 && res.data) {
-      const entryUrl = res.data.remoteUrl
+      // 修复路径中的双斜杠问题，防止在移动端环境下解析失败
+      const entryUrl = res.data.remoteUrl.replace(/\/+/g, '/')
       const baseUrl = entryUrl.substring(0, entryUrl.lastIndexOf('/') + 1)
       const remoteUrl = window.location.origin + entryUrl + '?t=' + Date.now()
 
@@ -65,7 +66,9 @@ const loadDynamicComponent = async () => {
       const links = document.getElementsByTagName('link')
       let cssLoaded = false
       for (let i = 0; i < links.length; i++) {
-        if (links[i].href.includes(baseUrl + 'page.css')) {
+        // 使用完整路径匹配，并处理可能的重复斜杠
+        const normalizedHref = links[i].href.replace(/\/+/g, '/')
+        if (normalizedHref.includes(baseUrl + 'page.css')) {
           cssLoaded = true
           break
         }
@@ -73,6 +76,7 @@ const loadDynamicComponent = async () => {
       if (!cssLoaded) {
         const link = document.createElement('link')
         link.rel = 'stylesheet'
+        link.type = 'text/css'
         link.href = cssUrl
         document.head.appendChild(link)
       }

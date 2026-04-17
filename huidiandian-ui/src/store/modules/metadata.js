@@ -99,6 +99,14 @@ const useMetadataStore = defineStore('metadata', {
 
       this.pendingRequests.set(cacheKey, requestPromise);
       return requestPromise;
+    },
+
+    /**
+     * 获取远程字典数据（封装逻辑）
+     */
+    async getRemoteDict(tablename, columnname, appId) {
+        const config = await this.getFieldConfig(tablename, columnname, appId);
+        return config ? (config.dictItems || []) : [];
     }
   }
 });

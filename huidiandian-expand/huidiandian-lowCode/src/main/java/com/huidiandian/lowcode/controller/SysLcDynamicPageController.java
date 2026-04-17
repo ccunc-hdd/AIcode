@@ -59,21 +59,25 @@ public class SysLcDynamicPageController extends BaseController {
         pageInfo.put("route", registry.getRoutePath());
 
         // 计算分类层级 (需与 Service 发布逻辑一致: appId/tableName)
+        // 修复双斜杠问题：计算分类层级
         String appId = appKey;
         if (StringUtils.isBlank(appId)) {
             appId = DynamicDataSourceContextHolder.getDataSourceType();
         }
-        String appPrefix = (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) ? appId + "/" : "main/";
+        String appBase = (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) ? appId : "main";
+        String termPart = "mobile".equals(registry.getTerminalType()) ? "/mobile" : "";
 
-        String category = appPrefix + "default";
+        String subCat = "default";
         if (registry.getModelId() != null) {
             SysLcModelTable model = modelService.getModelTableById(registry.getModelId());
             if (model != null && StringUtils.isNotEmpty(model.getTableName())) {
-                category = appPrefix + model.getTableName();
+                subCat = model.getTableName();
             }
-        }else if (registry.getPageCategory() != null) {
-            category = appPrefix + String.valueOf(registry.getPageCategory());
-        } 
+        } else if (registry.getPageCategory() != null) {
+            subCat = String.valueOf(registry.getPageCategory());
+        }
+
+        String category = appBase + termPart + "/" + subCat;
 
         // 计算远程加载地址 (包含分类层级)
         pageInfo.put("remoteUrl",

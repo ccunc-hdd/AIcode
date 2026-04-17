@@ -53,14 +53,66 @@ function transformVueSource(vueSource) {
         }
     );
 
-    // 4. Handle useHead and other missing imports by stripping them and providing a mock if needed
+    // 4. Handle: import { getToken } from '@/utils/auth'
+    // Broaden regex to handle optional spaces, semicolons, and named imports more flexibly
+    transformed = transformed.replace(
+        /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/utils\/auth['"];?\s*/g,
+        (match, imports) => {
+            const names = imports.split(',').map(s => s.trim());
+            return names.map(name => {
+                const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+                if (localName === 'getToken') {
+                    return `const getToken = () => { const m = document.cookie.match(/Admin-Token=([^;]+)/); return m ? m[1] : (sessionStorage.getItem("Admin-Token") || ""); };\n`;
+                }
+                return `const ${localName} = () => "";\n`;
+            }).join('');
+        }
+    );
+
+    // 5. Handle: import { xxx } from '@/utils/file'
+    transformed = transformed.replace(
+        /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/utils\/file['"];?\s*/g,
+        (match, imports) => {
+            const names = imports.split(',').map(s => s.trim());
+            return names.map(name => {
+                const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+                return `const ${localName} = window.__HC_UTILS_FILE__ || {};\n`;
+            }).join('');
+        }
+    );
+
+    // 6. Handle useHead and other missing imports by stripping them and providing a mock if needed
     transformed = transformed.replace(/import\s+[\w\s{},*]+\s+from\s+['"](@vueuse\/head|@unhead\/vue)['"];?/g, '');
     if (transformed.includes('useHead(')) {
         transformed = 'const useHead = () => {};\n' + transformed;
     }
 
-    // Strip all @/components imports (they should be global or injected at runtime)
-    transformed = transformed.replace(/import\s+[\w\s{},*]+\s+from\s+['"]@\/components\/[^'"]+['"];?/g, '');
+    // Handle @/components imports: import FileUpload from '@/components/FileUpload'
+    // Map them to window.ComponentName (assuming they are exposed there)
+    transformed = transformed.replace(
+        /import\s+(\w+)\s+from\s+['"]@\/components\/[^'"]+['"];?\s*/g,
+        'const $1 = window.$1 || (window.__HC_VUE__ ? window.__HC_VUE__.resolveComponent("$1") : "$1");\n'
+    );
+
+    // 7. Handle: import { XXX } from '@element-plus/icons-vue'
+    transformed = transformed.replace(
+        /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@element-plus\/icons-vue['"];?\s*/g,
+        (match, imports) => {
+            return `const { ${imports} } = window.ElementPlusIconsVue || {};\n`;
+        }
+    );
+
+    // 8. Handle @vueuse/core and other common libs if they appear
+    transformed = transformed.replace(/import\s+[\w\s{},*]+\s+from\s+['"]@vueuse\/core['"];?/g, '');
+
+    // 9. FINAL FALLBACK: For any remaining @/ imports that weren't caught by the rules above,
+    // we comment them out so Vite doesn't fail the build, but we leave a comment for debugging.
+    transformed = transformed.replace(
+        /import\s+(?:[\w\s{},*]+\s+from\s+)?['"]@\/[^'"]+['"];?\s*/g,
+        (match) => {
+            return `// Unresolved host import: ${match.trim()}\n`;
+        }
+    );
     
     return transformed;
 }
@@ -85,6 +137,10 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
     fs.writeFileSync(entryFile, `import Page from './Page.vue';\nexport default Page;\nexport { Page };`);
 
     logToFile(`[BUILD] Building ${pageCode}@${version}...`);
+    // Debug: Print a snippet of transformed source to see what we're building
+    if (transformedSource) {
+        console.log(`[DEBUG] Transformed Source (first 200 chars): ${transformedSource.substring(0, 200)}...`);
+    }
 
     try {
         await build({
@@ -103,7 +159,17 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
                 },
                 rollupOptions: {
                     // Externalize vue, vue-router and echarts - do NOT bundle them.
-                    external: ['vue', 'vue-router', 'echarts'],
+                    external: [
+                        'vue', 
+                        'vue-router', 
+                        'echarts', 
+                        'element-plus', 
+                        '@element-plus/icons-vue', 
+                        'vuedraggable', 
+                        'chart.js/auto', 
+                        'chart.js',
+                        'vant'
+                    ],
                     output: {
                         entryFileNames: 'page.js',
                         assetFileNames: (assetInfo) => {
@@ -113,10 +179,17 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
                             return '[name].[ext]';
                         },
                         // Map the imports to our proxy files in the host app's public directory.
+                        // These shims will resolve to the actual global variables at runtime.
                         paths: {
                             'vue': '/vue-proxy.js',
                             'vue-router': '/vue-router-proxy.js',
-                            'echarts': '/echarts-proxy.js'
+                            'echarts': '/echarts-proxy.js',
+                            'element-plus': '/element-plus-proxy.js',
+                            '@element-plus/icons-vue': '/element-plus-icons-proxy.js',
+                            'vuedraggable': '/vuedraggable-proxy.js',
+                            'chart.js/auto': '/chart-proxy.js',
+                            'chart.js': '/chart-proxy.js',
+                            'vant': '/vant-proxy.js'
                         }
                     }
                 }
@@ -129,10 +202,15 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
                 '__VUE_PROD_HYDRATION_MISMATCH_DETAILS__': 'false'
             },
             plugins: [
-                require('@vitejs/plugin-vue')(),
-            ]
+                (() => {
+                    const vuePlugin = require('@vitejs/plugin-vue');
+                    return (vuePlugin.default || vuePlugin)();
+                })(),
+            ],
+            logLevel: 'info'
         });
     } catch (viteError) {
+        console.error('Vite build error:', viteError);
         logToFile(`[VITE ERROR] ${viteError.stack || viteError.message}`);
         throw viteError;
     }

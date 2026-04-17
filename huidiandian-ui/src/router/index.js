@@ -1,6 +1,9 @@
 import { createWebHistory, createRouter } from 'vue-router'
 /* Layout */
 import Layout from '@/layout'
+import { isMobile } from '@/utils/device'
+
+// ... (Note: 路由配置项 comments remain the same)
 
 /**
  * Note: 路由配置项
@@ -24,8 +27,8 @@ import Layout from '@/layout'
   }
  */
 
-// 公共路由
-export const constantRoutes = [
+// 公共路由 (基础定义)
+const baseConstantRoutes = [
   {
     path: '/redirect',
     component: Layout,
@@ -33,18 +36,18 @@ export const constantRoutes = [
     children: [
       {
         path: '/redirect/:path(.*)',
-        component: () => import('@/views/redirect/index.vue')
+        component: () => import('@/views/pc/redirect/index.vue')
       }
     ]
   },
   {
     path: '/login',
-    component: () => import('@/views/login'),
+    component: () => import('@/views/pc/login'),
     hidden: true
   },
   {
     path: '/register',
-    component: () => import('@/views/register'),
+    component: () => import('@/views/pc/register'),
     hidden: true
   },
   {
@@ -54,8 +57,8 @@ export const constantRoutes = [
     children: [
       {
         path: 'model/column/:id(\\d+)',
-        component: () => import('@/views/lowCode/model/column.vue'),
-        name: 'modelColumn',
+        component: () => import('@/views/pc/lowCode/model/column.vue'),
+        name: 'ModelColumn',
         meta: { title: '模型字段', activeMenu: '/lowCode/model' }
       }
     ]
@@ -68,7 +71,7 @@ export const constantRoutes = [
     children: [
       {
         path: 'index',
-        component: () => import('@/views/index'),
+        component: () => import('@/views/pc/index'),
         name: 'Index',
         meta: { title: '首页', icon: 'dashboard', affix: true }
       }
@@ -82,7 +85,7 @@ export const constantRoutes = [
     children: [
       {
         path: 'profile',
-        component: () => import('@/views/system/user/profile/index'),
+        component: () => import('@/views/pc/system/user/profile/index'),
         name: 'Profile',
         meta: { title: '个人中心', icon: 'user' }
       }
@@ -90,20 +93,20 @@ export const constantRoutes = [
   },
   {
     path: '/portal',
-    component: () => import('@/views/portal'),
+    component: () => import('@/views/pc/portal'),
     name: 'PortalLayout',
     hidden: true,
     children: []
   },
   {
     path: '/system/library/preview',
-    component: () => import('@/views/system/library/preview'),
+    component: () => import('@/views/pc/system/library/preview'),
     hidden: true,
     meta: { title: '文件预览' }
   },
   {
     path: '/lowCode/preview/viewer',
-    component: () => import('@/views/lowCode/preview/index'),
+    component: () => import('@/views/pc/lowCode/preview/index'),
     hidden: true,
     meta: { title: '文件预览界面' }
   }
@@ -113,12 +116,12 @@ export const constantRoutes = [
 export const NotFoundRoute = {
   path: "/:pathMatch(.*)*",
   name: '404',
-  component: () => import('@/views/error/404'),
+  component: () => import('@/views/pc/error/404'),
   hidden: true
 }
 
-// 动态路由，基于用户权限动态去加载
-export const dynamicRoutes = [
+// 动态路由 (基础定义)
+const baseDynamicRoutes = [
   {
     path: '/system/user-auth',
     component: Layout,
@@ -127,7 +130,7 @@ export const dynamicRoutes = [
     children: [
       {
         path: 'role/:id(\\d+)',
-        component: () => import('@/views/system/user/authRole'),
+        component: () => import('@/views/pc/system/user/authRole'),
         name: 'AuthRole',
         meta: { title: '分配角色', activeMenu: '/system/user' }
       }
@@ -141,7 +144,7 @@ export const dynamicRoutes = [
     children: [
       {
         path: 'user/:id(\\d+)',
-        component: () => import('@/views/system/role/authUser'),
+        component: () => import('@/views/pc/system/role/authUser'),
         name: 'AuthUser',
         meta: { title: '分配用户', activeMenu: '/system/role' }
       }
@@ -155,7 +158,7 @@ export const dynamicRoutes = [
     children: [
       {
         path: 'index/:id(\\d+)',
-        component: () => import('@/views/system/dict/data'),
+        component: () => import('@/views/pc/system/dict/data'),
         name: 'Data',
         meta: { title: '字典数据', activeMenu: '/system/dict' }
       }
@@ -169,7 +172,7 @@ export const dynamicRoutes = [
     children: [
       {
         path: 'index/:id(\\d+)',
-        component: () => import('@/views/monitor/job/log'),
+        component: () => import('@/views/pc/monitor/job/log'),
         name: 'JobLog',
         meta: { title: '调度日志', activeMenu: '/monitor/job' }
       }
@@ -183,8 +186,8 @@ export const dynamicRoutes = [
     children: [
       {
         path: 'index/:id(\\d+)',
-        component: () => import('@/views/flow/definition/warm-flow'),
-        name: 'flowDesign',
+        component: () => import('@/views/pc/flow/definition/warm-flow'),
+        name: 'WarmFlow',
         meta: { title: '流程设计', activeMenu: '/flow/definition' }
       }
     ]
@@ -197,7 +200,7 @@ export const dynamicRoutes = [
     children: [
       {
         path: 'index/:id(\\d+)',
-        component: () => import('@/views/flow/task/done/doneList'),
+        component: () => import('@/views/pc/flow/task/done/doneList'),
         name: 'DoneList',
         meta: { title: '流程历史记录', activeMenu: '/flow/task/done' }
       }
@@ -211,20 +214,20 @@ export const dynamicRoutes = [
     children: [
       {
         path: 'assist',
-        component: () => import('@/views/ai/assist/index'),
-        name: 'AiAssist',
+        component: () => import('@/views/pc/ai/assist/index'),
+        name: 'Assist',
         meta: { title: 'AI助手', activeMenu: '/ai/assist' }
       },
       {
         path: 'write/:id',
-        component: () => import('@/views/ai/write/index'),
-        name: 'AiWrite',
+        component: () => import('@/views/pc/ai/write/index'),
+        name: 'Write',
         meta: { title: '代码编写', activeMenu: '/ai/assist' }
       },
       {
         path: 'requirementAnalysis/:id',
-        component: () => import('@/views/ai/requirementAnalysis/index'),
-        name: 'AiRequirementAnalysis',
+        component: () => import('@/views/pc/ai/requirementAnalysis/index'),
+        name: 'RequirementAnalysis',
         meta: { title: '需求分析', activeMenu: '/ai/assist' }
       }
     ]
@@ -237,14 +240,14 @@ export const dynamicRoutes = [
     children: [
       {
         path: 'edit/:id',
-        component: () => import('@/views/system/categoryTree/edit.vue'),
+        component: () => import('@/views/pc/system/categoryTree/edit.vue'),
         name: 'CategoryTreeEdit',
         meta: { title: '修改分类树', activeMenu: '/system/categoryTree' }
       },
       {
         path: 'edit',
-        component: () => import('@/views/system/categoryTree/edit.vue'),
-        name: 'CategoryTreeAdd',
+        component: () => import('@/views/pc/system/categoryTree/edit.vue'),
+        name: 'CategoryTreeEdit',
         meta: { title: '新增分类树', activeMenu: '/system/categoryTree' }
       }
     ]
@@ -257,7 +260,7 @@ export const dynamicRoutes = [
     children: [
       {
         path: 'detail',
-        component: () => import('@/views/lowCode/subsystem/detail.vue'),
+        component: () => import('@/views/pc/lowCode/subsystem/detail.vue'),
         name: 'SubsystemDetail',
         meta: { title: '子系统详情', activeMenu: '/ai/assist' }
       }
@@ -271,14 +274,14 @@ export const dynamicRoutes = [
     children: [
       {
         path: 'edit/:id',
-        component: () => import('@/views/lowCode/model/edit.vue'),
-        name: 'ModelEdit',
+        component: () => import('@/views/pc/lowCode/model/edit.vue'),
+        name: 'ModelTableEdit',
         meta: { title: '修改模型', activeMenu: '/lowCode/model' }
       },
       {
         path: 'edit',
-        component: () => import('@/views/lowCode/model/edit.vue'),
-        name: 'ModelAdd',
+        component: () => import('@/views/pc/lowCode/model/edit.vue'),
+        name: 'ModelTableEdit',
         meta: { title: '新增模型', activeMenu: '/lowCode/model' }
       }
     ]
@@ -339,6 +342,73 @@ export function addAppKeyAlias(routes, parentPath = '', appId = null) {
   })
 }
 
+// 移动端视图映射表 (路径 -> 移动端组件)
+const mobileViewMap = {
+  '/login': () => import('@/views/mobile/login.vue'),
+  '/index': () => import('@/views/mobile/index.vue'),
+  // 可以在此处继续添加移动端视图映射
+}
+
+/**
+ * 根据设备类型调整路由配置
+ */
+export function adjustRoutesForDevice(routes) {
+  if (!isMobile()) return routes;
+
+  const result = [];
+  routes.forEach(route => {
+    // 基础变更：如果使用了 Layout 且在移动端，切换为 MobileLayout (包含底部导航栏)
+    const newRoute = { ...route };
+    if (newRoute.component === Layout) {
+      newRoute.component = () => import('@/layout/MobileLayout.vue');
+    }
+
+    // 移动端全屏处理：如果访问 / 或 /index，确保它们在 MobileLayout 下渲染
+    if (newRoute.path === '/' && newRoute.children && newRoute.children.some(c => c.path === 'index')) {
+      const indexMobile = mobileViewMap['/index'];
+      if (indexMobile) {
+        result.push({
+          path: '/',
+          component: () => import('@/layout/MobileLayout.vue'),
+          name: 'MobileRoot',
+          redirect: '/index',
+          children: [
+            {
+              path: 'index',
+              component: indexMobile,
+              name: 'MobileIndex',
+              meta: { title: '首页' }
+            }
+          ]
+        });
+        return; // 跳过原本的 / 路由处理
+      }
+    }
+
+    const mobileComponent = mobileViewMap[newRoute.path];
+    if (mobileComponent) {
+      newRoute.component = mobileComponent;
+    }
+
+    if (newRoute.children && newRoute.children.length) {
+      newRoute.children = newRoute.children.map(child => {
+        const fullPath = (newRoute.path + '/' + child.path).replace(/\/+/g, '/');
+        const childMobileComponent = mobileViewMap[fullPath];
+        if (childMobileComponent) {
+          return { ...child, component: childMobileComponent };
+        }
+        return child;
+      });
+    }
+    result.push(newRoute);
+  });
+  return result;
+}
+
+// 最终导出的路由（已根据设备调整）
+export const constantRoutes = adjustRoutesForDevice(baseConstantRoutes);
+export const dynamicRoutes = adjustRoutesForDevice(baseDynamicRoutes);
+
 const router = createRouter({
   history: createWebHistory(),
   // 移除初始化时的通配符别名，避免 Vue Router 4 参数不匹配警告。
@@ -351,5 +421,15 @@ const router = createRouter({
     return { top: 0 }
   },
 })
+
+// 路由动态分发逻辑
+router.beforeEach((to, from, next) => {
+  if (isMobile()) {
+    // 如果是移动端且访问的是 PC 的特定布局可能需要重定向
+    // 这里可以根据业务需求进一步扩展
+    console.log('Mobile device detected, routing to:', to.path);
+  }
+  next();
+});
 
 export default router

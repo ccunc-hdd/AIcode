@@ -388,7 +388,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                             fileObj.put("name", file.getOriginalName());
                             fileObj.put("state", "uploaded");
                             String previewType = FileTypeUtils.getPreviewType(file.getFileExt());
-                            String previewUrl = "/lowCode/file/preview?id=" + fileId + "&type=" + previewType + "&name="
+                            String previewUrl = "/lowCode/preview/viewer?id=" + fileId + "&type=" + previewType + "&name="
                                     + file.getOriginalName();
                             fileObj.put("url", previewUrl);
                             fileList.add(fileObj);

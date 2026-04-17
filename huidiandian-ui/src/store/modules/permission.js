@@ -1,11 +1,12 @@
 import auth from '@/plugins/auth'
-import router, { constantRoutes, dynamicRoutes, addAppKeyAlias, NotFoundRoute } from '@/router'
+import router, { constantRoutes, dynamicRoutes, addAppKeyAlias, NotFoundRoute, adjustRoutesForDevice } from '@/router'
 import { getRouters, getAdminRouters, getDevRouters, getUserRouters, getGuestRouters } from '@/api/menu'
 import Layout from '@/layout/index'
 import ParentView from '@/components/ParentView'
 import InnerLink from '@/layout/components/InnerLink'
 
 import { isHttp } from '@/utils/validate'
+import { isMobile } from '@/utils/device'
 
 // 匹配views里面所有的.vue文件
 const modules = import.meta.glob('./../../views/**/*.vue')
@@ -138,12 +139,12 @@ const usePermissionStore = defineStore(
               const layoutPath = '/' + (terminal === 'user' ? 'user-mode' : 'portal')
               const layoutName = terminal === 'user' ? 'UserModeLayout' : 'PortalLayout'
               
-              const modeLayout = {
+              const modeLayout = adjustRoutesForDevice([{
                 path: layoutPath,
                 component: loadView(terminal === 'user' ? 'user' : 'portal'),
                 name: layoutName,
                 children: flatChildren
-              }
+              }])[0]
 
               const aliasedModeLayouts = addAppKeyAlias([modeLayout], '', appId)
               
@@ -154,6 +155,9 @@ const usePermissionStore = defineStore(
 
               rewriteRoutes = aliasedModeLayouts
             } else {
+              // 移动端处理：如果是移动端，根据映射表调整组件
+              rewriteRoutes = adjustRoutesForDevice(rewriteRoutes)
+
               const aliasedRoutes = addAppKeyAlias(rewriteRoutes, '', appId)
               aliasedRoutes.forEach(route => {
                 if (!isHttp(route.path)) {
@@ -234,6 +238,18 @@ function filterAsyncRouter(asyncRouterMap, lastRouter = false, type = false) {
       route.children = filterChildren(route.children)
     }
     if (route.component) {
+      // 如果后端没有返回路由名称，则根据组件路径自动生成一个，以支持 keep-alive 缓存
+      if (!route.name && typeof route.component === 'string') {
+        const pathParts = route.component.split('/')
+        const lastPart = pathParts[pathParts.length - 1]
+        // 优先使用父目录名（如果是 index.vue），否则使用文件名
+        const nameSource = (lastPart === 'index' || lastPart === '') ? pathParts[pathParts.length - 2] : lastPart
+        if (nameSource) {
+          // 转换为首字母大写
+          route.name = nameSource.charAt(0).toUpperCase() + nameSource.slice(1)
+        }
+      }
+
       // Layout ParentView 组件特殊处理
       if (route.component === 'Layout') {
         route.component = Layout
@@ -298,6 +314,26 @@ export function filterDynamicRoutes(routes) {
 
 export const loadView = (view) => {
   let res
+  
+  // 1. 尝试从移动端目录匹配 (仅限移动端设备)
+  if (isMobile()) {
+    for (const path in modules) {
+      const dir = path.split('views/')[1].split('.vue')[0]
+      if (dir === `mobile/${view}`) {
+        return () => modules[path]()
+      }
+    }
+  }
+
+  // 2. 尝试从 PC 端目录匹配
+  for (const path in modules) {
+    const dir = path.split('views/')[1].split('.vue')[0]
+    if (dir === `pc/${view}`) {
+      return () => modules[path]()
+    }
+  }
+
+  // 3. 兜底逻辑：如果数据库返回的路径已经包含了 pc/ 或 mobile/
   for (const path in modules) {
     const dir = path.split('views/')[1].split('.vue')[0]
     if (dir === view) {

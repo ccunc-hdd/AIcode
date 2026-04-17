@@ -221,6 +221,46 @@ const pathHintText = computed(() => {
     : '请在地图依次点击绘制路径点，支持拖拽和删除节点。'
 })
 
+const parseCoordinateString = (value) => {
+  if (!value || typeof value !== 'string') return null
+  const segments = value.split(',').map((item) => Number(item.trim()))
+  if (segments.length !== 2 || Number.isNaN(segments[0]) || Number.isNaN(segments[1])) return null
+  return { lng: segments[0], lat: segments[1] }
+}
+
+const parsePointValue = (value) => {
+  if (!value) return null
+  if (typeof value === 'string') return parseCoordinateString(value)
+  if (typeof value === 'object' && !Array.isArray(value) && value.lng !== undefined && value.lat !== undefined) {
+    return { lng: Number(value.lng), lat: Number(value.lat) }
+  }
+  return null
+}
+
+const syncFromModel = (value) => {
+  if (props.mode === 'picker') {
+    const point = parsePointValue(value)
+    pointValue.value = point
+    manualCoordinate.value = point ? `${point.lng},${point.lat}` : ''
+    displayText.value = point ? `${point.lng}, ${point.lat}` : ''
+  } else if (props.mode === 'path') {
+    pathPoints.value = Array.isArray(value)
+      ? value
+        .map((item) => ({
+          lng: Number(item?.lng),
+          lat: Number(item?.lat)
+        }))
+        .filter((item) => !Number.isNaN(item.lng) && !Number.isNaN(item.lat))
+      : []
+    displayText.value = pathPoints.value.length
+      ? `已选 ${pathPoints.value.length} 个路径点`
+      : ''
+  } else {
+    selectedAdcode.value = value ? String(value) : ''
+    displayText.value = selectedAdcode.value
+  }
+}
+
 watch(
   () => props.modelValue,
   (value) => {
@@ -309,6 +349,7 @@ const initMap = async () => {
       : new AMap.Driving({ map })
     prepareMode()
   } catch (error) {
+    console.log(error)
     ElMessage.error(error.message || '地图初始化失败')
   }
 }
@@ -374,45 +415,6 @@ const prepareAreaMode = () => {
   map.on('click', clickListener)
 }
 
-const parseCoordinateString = (value) => {
-  if (!value || typeof value !== 'string') return null
-  const segments = value.split(',').map((item) => Number(item.trim()))
-  if (segments.length !== 2 || Number.isNaN(segments[0]) || Number.isNaN(segments[1])) return null
-  return { lng: segments[0], lat: segments[1] }
-}
-
-const parsePointValue = (value) => {
-  if (!value) return null
-  if (typeof value === 'string') return parseCoordinateString(value)
-  if (typeof value === 'object' && !Array.isArray(value) && value.lng !== undefined && value.lat !== undefined) {
-    return { lng: Number(value.lng), lat: Number(value.lat) }
-  }
-  return null
-}
-
-const syncFromModel = (value) => {
-  if (props.mode === 'picker') {
-    const point = parsePointValue(value)
-    pointValue.value = point
-    manualCoordinate.value = point ? `${point.lng},${point.lat}` : ''
-    displayText.value = point ? `${point.lng}, ${point.lat}` : ''
-  } else if (props.mode === 'path') {
-    pathPoints.value = Array.isArray(value)
-      ? value
-        .map((item) => ({
-          lng: Number(item?.lng),
-          lat: Number(item?.lat)
-        }))
-        .filter((item) => !Number.isNaN(item.lng) && !Number.isNaN(item.lat))
-      : []
-    displayText.value = pathPoints.value.length
-      ? `已选 ${pathPoints.value.length} 个路径点`
-      : ''
-  } else {
-    selectedAdcode.value = value ? String(value) : ''
-    displayText.value = selectedAdcode.value
-  }
-}
 
 const placePointMarker = (point) => {
   if (!map || !window.AMap || !point) return

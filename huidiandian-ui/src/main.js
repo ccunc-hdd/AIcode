@@ -18,6 +18,10 @@ import { gantt } from 'dhtmlx-gantt'
 import '@fortawesome/fontawesome-free/css/all.css'
 import '@/assets/styles/index.scss' // global css
 
+// Vant
+import Vant from 'vant';
+import 'vant/lib/index.css';
+
 import App from './App'
 import store from './store'
 import router from './router'
@@ -88,8 +92,9 @@ const app = createApp(App)
 
 // 初始化 Vue-AMap（可供业务页面直接使用 <el-amap /> 系列组件）
 initAMapApiLoader({
-  key: 'afb1f09717068e26f88294a90aeea8fd',
-  securityJsCode: '48a72656c1340c00add88d168d3f3955'
+  key: '811e59b6adbe2cfa9b3af00c2063b3fe',
+  securityJsCode: '2cf8a89abd391bd4d9640f89eaf14919',
+  plugins: ['AMap.PlaceSearch', 'AMap.AutoComplete', 'AMap.Geocoder', 'AMap.DistrictSearch', 'AMap.Driving', 'AMap.Riding']
 })
 
 // 全局方法挂载
@@ -138,6 +143,7 @@ app.use(elementIcons)
 app.use(VueAMap)
 
 directive(app)
+app.use(Vant)
 
 // 使用element-plus 并且设置全局的大小
 app.use(ElementPlus, {
@@ -161,8 +167,8 @@ window.__HC_ROUTER__ = router
 import * as echarts from 'echarts'
 window.__HC_ECHART__ = echarts
 // 高德地图全局配置（MapSelect 等组件会自动读取）
-window.__AMAP_KEY__ = 'afb1f09717068e26f88294a90aeea8fd'
-window.__AMAP_SECURITY_JS_CODE__ = '48a72656c1340c00add88d168d3f3955'
+window.__AMAP_KEY__ = '811e59b6adbe2cfa9b3af00c2063b3fe'
+window.__AMAP_SECURITY_JS_CODE__ = '2cf8a89abd391bd4d9640f89eaf14919'
 window._AMapSecurityConfig = { securityJsCode: window.__AMAP_SECURITY_JS_CODE__ }
 window.__HC_FULLCALENDAR__ = FullCalendar
 window.__HC_FULLCALENDAR_PLUGINS__ = {
@@ -208,3 +214,14 @@ window.TopNav = TopNav;
 window.Screenfull = Screenfull;
 window.SizeSelect = SizeSelect;
 window.SvgIcon = SvgIcon;
+
+import * as ElementPlusAll from 'element-plus'
+window.ElementPlus = ElementPlusAll
+import Chart from 'chart.js/auto'
+window.Chart = Chart
+import draggable from 'vuedraggable'
+window.vuedraggable = draggable
+import * as ElementPlusIconsVue from '@element-plus/icons-vue'
+window.ElementPlusIconsVue = ElementPlusIconsVue
+
+window.vant = Vant

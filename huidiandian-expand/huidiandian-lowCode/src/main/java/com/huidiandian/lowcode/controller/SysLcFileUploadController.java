@@ -113,7 +113,7 @@ public class SysLcFileUploadController extends BaseController {
             String ext = sysFile.getFileExt();
             String type = FileTypeUtils.getPreviewType(ext);
 
-            String secureUrl = "/lowCode/file/preview?id=" + sysFile.getId() + "&type=" + type;
+            String secureUrl = "/lowCode/preview/viewer?id=" + sysFile.getId() + "&type=" + type;
 
             Map<String, Object> data = new HashMap<>();
             data.put("id", sysFile.getId());

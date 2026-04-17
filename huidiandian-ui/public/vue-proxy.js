@@ -11,7 +11,8 @@ if (!_vue) {
 // Named exports for all Vue 3 core APIs
 export const {
     ref, reactive, computed, watch, watchEffect,
-    onMounted, onUnmounted, onBeforeMount, onBeforeUnmount, onUpdated,
+    onMounted, onUnmounted, onBeforeMount, onBeforeUnmount, onUpdated, onBeforeUpdate,
+    onActivated, onDeactivated, onErrorCaptured, onRenderTracked, onRenderTriggered,
     nextTick, defineComponent, defineProps, defineEmits,
     inject, provide, h, shallowRef, toRef, toRefs, isRef, unref,
     markRaw, readonly, resolveComponent,

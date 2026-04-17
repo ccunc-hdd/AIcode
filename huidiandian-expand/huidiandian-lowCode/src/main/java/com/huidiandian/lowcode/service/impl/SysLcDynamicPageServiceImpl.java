@@ -220,24 +220,28 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         // 再次获取最新的源码 (防止异步延迟导致的数据不一致)
         SysLcPageSource source = sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType, modelId);
 
-        // 解析分类 (层级化路径: appId/tableName)
+        // 解析分类 (层级化路径: appId/terminal/tableName) - 修复双斜杠问题
         String appId = DynamicDataSourceContextHolder.getDataSourceType();
-        String appPrefix = (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) ? appId + "/" : "main/";
-        String category = appPrefix + "common";
+        String appBase = (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) ? appId : "main";
+        String termPart = LowCodeConstants.TERMINAL_MOBILE.equals(terminalType) ? "/mobile" : "";
+        
+        String subCat = "common";
         if (source.getModelId() != null && StringUtils.isNotEmpty(source.getModelTableName())) {
-            category = appPrefix + source.getModelTableName();
+            subCat = source.getModelTableName();
         } else if (source.getPageCategory() != null) {
-            category = appPrefix + String.valueOf(source.getPageCategory());
+            subCat = String.valueOf(source.getPageCategory());
         } else if (StringUtils.isNotEmpty(routePath)) {
+            // 兜底逻辑：尝试从路由路径推导
             String[] parts = routePath.startsWith("/") ? routePath.substring(1).split("/") : routePath.split("/");
             if (parts.length >= 4 && "app".equals(parts[0])) {
-                category = parts[1] + "/" + parts[3];
+                // appId 已经确定，主要是提取末尾的业务分类
+                subCat = parts[parts.length - 2];
             } else if (parts.length >= 3 && "main".equals(parts[0])) {
-                category = "main/" + parts[2];
-            } else if (parts.length >= 2) {
-                category = appPrefix + parts[1];
+                subCat = parts[parts.length - 2];
             }
         }
+        
+        String category = appBase + termPart + "/" + subCat;
 
         // 构建编译参数
         JSONObject requestBodyJson = new JSONObject();

@@ -605,6 +605,9 @@ watch(() => displayList.value, () => {
 
 function handleFilePreview(file) {
   let url = file.url || '';
+  if (url && url.startsWith('/lowCode/file/preview') && !url.includes(import.meta.env.VITE_APP_BASE_API)) {
+    url = (import.meta.env.VITE_APP_BASE_API || '') + url;
+  }
   const name = file.name || '';
   const ext = name.split('.').pop().toLowerCase();
   let type = 'file';

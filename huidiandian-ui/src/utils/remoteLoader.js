@@ -1,12 +1,15 @@
 const remoteCache = {}
 
 export async function loadRemoteModule(url, scope, module) {
+    // 补全完整 URL 以绕过 Vite 对 public 目录下 JS 文件的 import 限制 (Vite dev server 会报错)
+    const fullUrl = url.startsWith('/') ? (window.location.origin + url) : url;
+    
     // Use dynamic import() directly - works with our custom remoteEntry.js (plain ESM module)
-    if (!remoteCache[url]) {
-        remoteCache[url] = import(/* @vite-ignore */ url);
+    if (!remoteCache[fullUrl]) {
+        remoteCache[fullUrl] = import(/* @vite-ignore */ fullUrl);
     }
 
-    const remoteContainer = await remoteCache[url];
+    const remoteContainer = await remoteCache[fullUrl];
 
     if (!remoteContainer || typeof remoteContainer.get !== 'function') {
         throw new Error(`Remote module at ${url} does not export a 'get' function`);

@@ -28,7 +28,7 @@ const useTagsViewStore = defineStore(
         )
       },
       addCachedView(view) {
-        if (this.cachedViews.includes(view.name)) return
+        if (!view.name || this.cachedViews.includes(view.name)) return
         if (!view.meta.noCache) {
           this.cachedViews.push(view.name)
         }

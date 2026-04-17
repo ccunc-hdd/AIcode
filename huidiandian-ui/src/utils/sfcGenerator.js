@@ -1,4 +1,4 @@
-export const UPLOAD_COMPONENTS = ["upload", "image-upload"];
+export const UPLOAD_COMPONENTS = ["upload", "image-upload", "file-upload"];
 export const REMOTE_DATA_COMPONENTS = [
   "select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"
 ];
@@ -87,6 +87,7 @@ const mapToElementTag = (col, tableName, modelId) => {
     case "image-upload":
       return `<image-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`;
     case "upload":
+    case "file-upload":
       return `<file-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`;
     case "city-select":
       return `<city-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
@@ -95,6 +96,78 @@ const mapToElementTag = (col, tableName, modelId) => {
     default:
       return `<span v-if="isReadOnly">{{ ${value} }}</span>
               <el-input v-else ${prop} placeholder="请输入${col.columnComment}" />`;
+  }
+};
+
+const mapToVantTag = (col, tableName, modelId) => {
+  const component = col.componentType;
+  const prop = `v-model="form.${col.columnName}"`;
+  const value = `form.${col.columnName}`;
+  const label = col.columnComment;
+
+  if (!component || component === "input") {
+    return `<van-field ${prop} label="${label}" placeholder="请输入${label}" :readonly="isReadOnly" />`;
+  }
+
+  switch (component) {
+    case "textarea":
+      return `<van-field ${prop} label="${label}" type="textarea" rows="3" autosize show-word-limit maxlength="200" placeholder="请输入${label}" :readonly="isReadOnly" />`;
+    case "switch":
+      return `<van-field label="${label}" :readonly="isReadOnly">
+                <template #input>
+                  <van-switch ${prop} size="20" :disabled="isReadOnly" />
+                </template>
+              </van-field>`;
+    case "select":
+    case "radio":
+    case "checkbox-group":
+      return `<van-field
+                readonly
+                is-link
+                label="${label}"
+                :model-value="getLabel(${col.columnName}Options, ${value})"
+                placeholder="请选择${label}"
+                @click="!isReadOnly && (show${col.columnName}Picker = true)"
+              />
+              <van-popup v-model:show="show${col.columnName}Picker" position="bottom" teleport="body">
+                <van-picker
+                  :columns="${col.columnName}Options"
+                  :columns-field-names="{ text: 'name', value: 'id' }"
+                  @confirm="(val) => { ${value} = val.selectedValues[0]; show${col.columnName}Picker = false; }"
+                  @cancel="show${col.columnName}Picker = false"
+                />
+              </van-popup>`;
+    case "date-picker":
+      return `<van-field
+                readonly
+                is-link
+                label="${label}"
+                :model-value="${value}"
+                placeholder="请选择${label}"
+                @click="!isReadOnly && (show${col.columnName}Picker = true)"
+              />
+              <van-popup v-model:show="show${col.columnName}Picker" position="bottom" teleport="body">
+                <van-date-picker
+                  type="date"
+                  title="选择日期"
+                  @confirm="(val) => { ${value} = val.selectedValues.join('-'); show${col.columnName}Picker = false; }"
+                  @cancel="show${col.columnName}Picker = false"
+                />
+              </van-popup>`;
+    case "image-upload":
+      return `<van-field label="${label}">
+                <template #input>
+                  <van-uploader v-model="${col.columnName}" ${col.isMultiple !== 0 ? 'multiple' : ''} :max-count="${col.fileLimit || 9}" :disabled="isReadOnly" />
+                </template>
+              </van-field>`;
+    case "file-upload":
+      return `<van-field label="${label}">
+                <template #input>
+                  <van-uploader v-model="${col.columnName}" ${col.isMultiple !== 0 ? 'multiple' : ''} :max-count="${col.fileLimit || 9}" :disabled="isReadOnly" accept="*" />
+                </template>
+              </van-field>`;
+    default:
+      return `<van-field ${prop} label="${label}" placeholder="请输入${label}" :readonly="isReadOnly" />`;
   }
 };
 
@@ -200,7 +273,11 @@ const metadataStore = useMetadataStore();\n\n`;
   for (const col of columns) {
     if (col.columnCategory === "business" && isSelectType(col.componentType)) {
       sb += `  metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId.value).then(data => {\n`;
-      sb += `    ${col.columnName}Options.value = data || [];\n`;
+      sb += `    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('${col.componentType}')) {\n`;
+      sb += `      ${col.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);\n`;
+      sb += `    } else {\n`;
+      sb += `      ${col.columnName}Options.value = data || [];\n`;
+      sb += `    }\n`;
       sb += `  });\n`;
     }
   }
@@ -213,7 +290,17 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `      method: 'get'\n`;
   sb += `    });\n`;
   sb += `    if (res.code === 200 && res.data) {\n`;
-  sb += `      Object.assign(form, res.data);\n`;
+  sb += `      const row = res.data;\n`;
+  for (const col of columns) {
+    if (UPLOAD_COMPONENTS.includes(col.componentType)) {
+      sb += `      if (row.${col.columnName} && typeof row.${col.columnName} === 'string') {\n`;
+      sb += `        try { row.${col.columnName} = JSON.parse(row.${col.columnName}); } catch (e) { row.${col.columnName} = []; }\n`;
+      sb += `      } else if (!row.${col.columnName}) {\n`;
+      sb += `        row.${col.columnName} = [];\n`;
+      sb += `      }\n`;
+    }
+  }
+  sb += `      Object.assign(form, row);\n`;
   sb += `    }\n`;
   sb += `  } catch (error) {\n`;
   sb += `    // console.error('加载详情失败', error);\n`;
@@ -241,13 +328,19 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `    if (valid) {\n`;
   sb += `      submitLoading.value = true;\n`;
   sb += `      try {\n`;
-  sb += `        const isEdit = currentMode.value === 'edit';\n`;
-  sb += `        const url = isEdit ? \`/lowCode/data/\${tableName.value}/\${currentId.value}\` : \`/lowCode/data/\${tableName.value}\`;\n`;
-  sb += `        const method = isEdit ? 'put' : 'post';\n\n`;
+  sb += `        const postData = reactive({ ...form });\n`;
+  for (const col of columns) {
+    if (UPLOAD_COMPONENTS.includes(col.componentType)) {
+      sb += `        if (Array.isArray(postData.${col.columnName})) {\n`;
+      sb += `          postData.${col.columnName} = JSON.stringify(postData.${col.columnName});\n`;
+      sb += `        }\n`;
+    }
+  }
+  sb += `\n`;
   sb += `        const res = await request({\n`;
   sb += `          url,\n`;
   sb += `          method,\n`;
-  sb += `          data: form\n`;
+  sb += `          data: postData\n`;
   sb += `        });\n\n`;
   sb += `        if (res.code === 200) {\n`;
   sb += `          ElMessage.success(\`\${isEdit ? '修改' : '提交'}成功\`);\n`;
@@ -467,7 +560,7 @@ export function buildListSfcTemplate(table, columns) {
         sb += `              <image-upload v-model="scope.row.${col.columnName}" :disabled="true" />\n`;
         sb += `            </template>\n`;
         sb += `          </el-table-column>\n`;
-      } else if (col.componentType === 'upload') {
+      } else if (col.componentType === 'upload' || col.componentType === 'file-upload') {
         sb += `          <el-table-column label="${col.columnComment}" align="center" width="150">\n`;
         sb += `            <template #default="scope">\n`;
         sb += `              <div v-if="scope.row.${col.columnName}">\n`;
@@ -628,7 +721,11 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `const loadOptions = async () => {\n`;
   for (const col of uniqueRemoteCols) {
     sb += `  metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId.value).then(data => {\n`;
-    sb += `    ${col.columnName}Options.value = data || [];\n`;
+    sb += `    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('${col.componentType}')) {\n`;
+    sb += `      ${col.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);\n`;
+    sb += `    } else {\n`;
+    sb += `      ${col.columnName}Options.value = data || [];\n`;
+    sb += `    }\n`;
     sb += `  });\n`;
   }
   sb += `};\n\n`;
@@ -707,6 +804,9 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `};\n\n`;
   sb += `const handleFilePreview = (file) => {\n`;
   sb += `  let url = file.url || '';\n`;
+  sb += `  if (url && url.startsWith('/lowCode/file/preview') && !url.includes(import.meta.env.VITE_APP_BASE_API)) {\n`;
+  sb += `    url = (import.meta.env.VITE_APP_BASE_API || '') + url;\n`;
+  sb += `  }\n`;
   sb += `  const name = file.name || '';\n`;
   sb += `  const ext = name.split('.').pop().toLowerCase();\n`;
   sb += `  let type = 'file';\n`;
@@ -821,6 +921,449 @@ const metadataStore = useMetadataStore();\n\n`;
   sb += `  margin: 0;\n`;
   sb += `  padding: 15px 20px;\n`;
   sb += `  border-bottom: 1px solid #f2f2f2;\n`;
+  sb += `}\n`;
+  sb += `</style>`;
+
+  return sb;
+}
+
+export function buildMobileSfcTemplate(table, columns) {
+  let sb = "";
+  sb += `<template>\n`;
+  sb += `  <div class="mobile-form-container">\n`;
+  sb += `    <van-nav-bar :title="modeText" left-arrow @click-left="onBack" />\n`;
+  sb += `    <van-form @submit="onSubmit" class="custom-form">\n`;
+  sb += `      <van-cell-group inset class="form-group">\n`;
+
+  for (const col of columns) {
+    if (col.columnCategory !== "business") continue;
+    sb += `        ${mapToVantTag(col, table.tableName, table.id)}\n`;
+  }
+
+  sb += `      </van-cell-group>\n`;
+  sb += `      <div style="margin: 16px;" v-if="!isReadOnly">\n`;
+  sb += `        <van-button round block type="primary" native-type="submit" :loading="submitLoading">提交</van-button>\n`;
+  sb += `      </div>\n`;
+  sb += `    </van-form>\n`;
+  sb += `  </div>\n`;
+  sb += `</template>\n\n`;
+
+  sb += `<script setup>\n`;
+  sb += `import { reactive, ref, onMounted, computed } from 'vue';\n`;
+  sb += `import { useRoute, useRouter } from 'vue-router';\n`;
+  sb += `import { showToast, showSuccessToast, showFailToast } from 'vant';\n`;
+  sb += `import request from '@/utils/request';\n`;
+  sb += `import useMetadataStore from '@/store/modules/metadata';\n\n`;
+
+  sb += `const props = defineProps({\n`;
+  sb += `  id: { type: [String, Number], default: undefined },\n`;
+  sb += `  mode: { type: String, default: undefined }\n`;
+  sb += `});\n\n`;
+
+  sb += `const router = useRouter();\n`;
+  sb += `const route = useRoute();\n`;
+  sb += `const emit = defineEmits(['success', 'cancel']);\n\n`;
+
+  sb += `const currentMode = computed(() => props.mode || route.query?.mode || 'add');\n`;
+  sb += `const currentId = computed(() => props.id || route.query?.id);\n`;
+  sb += `const isReadOnly = computed(() => ['view', 'audit'].includes(currentMode.value));\n`;
+  sb += `const modeText = computed(() => {\n`;
+  sb += `  const map = { add: '新增', edit: '修改', view: '详情', audit: '审核' };\n`;
+  sb += `  return map[currentMode.value] || '表单';\n`;
+  sb += `});\n\n`;
+
+  sb += `const metadataStore = useMetadataStore();\n`;
+  sb += `const submitLoading = ref(false);\n`;
+  sb += `const tableName = '${table.tableName}';\n`;
+  sb += `const appId = sessionStorage.getItem('App-Id');\n\n`;
+
+  for (const col of columns) {
+    if (col.columnCategory === "business") {
+      if (isSelectType(col.componentType)) {
+        sb += `const ${col.columnName}Options = ref([]);\n`;
+        sb += `const show${col.columnName}Picker = ref(false);\n`;
+      }
+      if (col.componentType === 'image-upload') {
+        sb += `const ${col.columnName}FileList = ref([]);\n`;
+      }
+    }
+  }
+
+  sb += `\nconst form = reactive({\n`;
+  for (const col of columns) {
+    if (col.columnCategory === "business") {
+      sb += `  ${col.columnName}: undefined,\n`;
+    }
+  }
+  sb += `});\n\n`;
+
+  sb += `onMounted(() => {\n`;
+  sb += `  loadOptions();\n`;
+  sb += `  if (currentId.value && currentMode.value !== 'add') {\n`;
+  sb += `    loadDetail();\n`;
+  sb += `  }\n`;
+  sb += `});\n\n`;
+
+  sb += `const loadOptions = () => {\n`;
+  for (const col of columns) {
+    if (col.columnCategory === "business" && isSelectType(col.componentType)) {
+      sb += `  metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId).then(data => {\n`;
+      sb += `    ${col.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);\n`;
+      sb += `  });\n`;
+    }
+  }
+  sb += `};\n\n`;
+
+  sb += `const loadDetail = async () => {\n`;
+  sb += `  const res = await request({ url: \`/lowCode/data/\${tableName}/\${currentId.value}\`, method: 'get' });\n`;
+  sb += `  if (res.code === 200) Object.assign(form, res.data);\n`;
+  sb += `};\n\n`;
+
+  sb += `const onSubmit = async () => {\n`;
+  sb += `  submitLoading.value = true;\n`;
+  sb += `  try {\n`;
+  sb += `    const isEdit = currentMode.value === 'edit';\n`;
+  sb += `    const res = await request({\n`;
+  sb += `      url: isEdit ? \`/lowCode/data/\${tableName}/\${currentId.value}\` : \`/lowCode/data/\${tableName}\`,\n`;
+  sb += `      method: isEdit ? 'put' : 'post',\n`;
+  sb += `      data: form\n`;
+  sb += `    });\n`;
+  sb += `    if (res.code === 200) {\n`;
+  sb += `      showSuccessToast('保存成功');\n`;
+  sb += `      emit('success');\n`;
+  sb += `      if (!props.mode) router.back();\n`;
+  sb += `    }\n`;
+  sb += `  } finally {\n`;
+  sb += `    submitLoading.value = false;\n`;
+  sb += `  }\n`;
+  sb += `};\n\n`;
+
+  sb += `const onBack = () => {\n`;
+  sb += `  if (props.mode) emit('cancel');\n`;
+  sb += `  else router.back();\n`;
+  sb += `};\n\n`;
+
+  sb += `const getLabel = (options, value) => {\n`;
+  sb += `  const item = options.find(o => String(o.id) === String(value));\n`;
+  sb += `  return item ? item.name : value;\n`;
+  sb += `};\n\n`;
+
+  sb += `</script>\n\n`;
+  sb += `<style scoped>\n`;
+  sb += `.mobile-form-container {\n`;
+  sb += `  min-height: 100vh;\n`;
+  sb += `  background: #f7f8fa;\n`;
+  sb += `}\n`;
+  sb += `.form-group {\n`;
+  sb += `  margin-top: 12px !important;\n`;
+  sb += `}\n`;
+  sb += `</style>`;
+
+  return sb;
+}
+
+export function buildMobileListSfcTemplate(table, columns) {
+  let sb = "";
+  const bizListCols = columns.filter(c => c.isList === 1 && c.columnCategory === 'business');
+  const mainCol = bizListCols[0] || columns[0];
+  const labelCols = bizListCols.slice(1, 4);
+  const queryCol = columns.find(c => c.isQuery === 1 && c.columnCategory === 'business') || mainCol;
+
+  sb += `<template>\n`;
+  sb += `  <div class="mobile-list-container">\n`;
+  sb += `    <van-search v-model="queryParams.${queryCol.columnName}" placeholder="请输入${queryCol.columnComment}" @search="onSearch" />\n`;
+  sb += `    <van-pull-refresh v-model="refreshing" @refresh="onRefresh">\n`;
+  sb += `      <van-list v-model:loading="loading" :finished="finished" finished-text="没有更多了" @load="onLoad">\n`;
+  sb += `        <van-cell v-for="item in dataList" :key="item.id" class="list-item" @click="handleView(item)">\n`;
+  sb += `          <template #title>\n`;
+  sb += `            <span class="custom-title">{{ item.${mainCol.columnName} || '业务单据' }}</span>\n`;
+  sb += `          </template>\n`;
+  sb += `          <template #label>\n`;
+  for (const col of labelCols) {
+    if (REMOTE_DATA_COMPONENTS.includes(col.componentType)) {
+      sb += `            <div class="custom-label">${col.columnComment}: {{ getLabel(${col.columnName}Options, item.${col.columnName}) || '无' }}</div>\n`;
+    } else if (col.componentType === 'image-upload') {
+      sb += `            <div class="custom-label">\n`;
+      sb += `              <div style="display:flex; align-items:center;">\n`;
+      sb += `                <span style="margin-right:8px">${col.columnComment}:</span>\n`;
+      sb += `                <div v-if="item.${col.columnName}">\n`;
+      sb += `                  <van-image v-for="(file, idx) in parseFiles(item.${col.columnName})" :key="idx" :src="getPreviewUrl(file)" width="35" height="35" radius="4" style="margin-right: 5px;" />\n`;
+      sb += `                </div>\n`;
+      sb += `                <span v-else>无</span>\n`;
+      sb += `              </div>\n`;
+      sb += `            </div>\n`;
+    } else if (col.componentType === 'file-upload') {
+      sb += `            <div class="custom-label">\n`;
+      sb += `              ${col.columnComment}: \n`;
+      sb += `              <template v-if="item.${col.columnName}">\n`;
+      sb += `                <span v-for="(file, idx) in parseFiles(item.${col.columnName})" :key="idx" style="margin-right:8px; font-size:12px; color:#1989fa;">{{ file.name || '附件' }}</span>\n`;
+      sb += `              </template>\n`;
+      sb += `              <span v-else>无</span>\n`;
+      sb += `            </div>\n`;
+    } else if (col.componentType === 'city-select' || col.componentType === 'input-relate') {
+      sb += `            <div class="custom-label">${col.columnComment}: {{ item.${col.columnName} || '无' }}</div>\n`;
+    } else if (col.componentType === 'switch') {
+      sb += `            <div class="custom-label">${col.columnComment}: {{ item.${col.columnName} ? '是' : '否' }}</div>\n`;
+    } else {
+      sb += `            <div class="custom-label">${col.columnComment}: {{ item.${col.columnName} || '无' }}</div>\n`;
+    }
+  }
+  if (labelCols.length === 0) {
+    sb += `            <div class="custom-label">ID: {{ item.id }}</div>\n`;
+  }
+  sb += `          </template>\n`;
+  sb += `          <template #value>\n`;
+  sb += `            <div class="item-ops" @click.stop>\n`;
+  sb += `              <van-button size="mini" type="primary" plain @click="handleUpdate(item)">修改</van-button>\n`;
+  sb += `              <van-button size="mini" type="danger" plain @click="handleDelete(item)">删除</van-button>\n`;
+  if (table.isWorkflowEnabled === '1') {
+    sb += `              <van-button v-if="item.audit_status == '0' || !item.audit_status" size="mini" type="success" plain @click="handleSubmit(item)">提交审核</van-button>\n`;
+  }
+  sb += `            </div>\n`;
+  sb += `          </template>\n`;
+  sb += `        </van-cell>\n`;
+  sb += `      </van-list>\n`;
+  sb += `    </van-pull-refresh>\n`;
+  sb += `    \n`;
+  sb += `    <van-button icon="plus" type="primary" round class="add-btn" @click="handleAdd" />\n`;
+  sb += `\n`;
+  sb += `    <!-- 侧边栏表单 -->\n`;
+  sb += `    <van-popup v-model:show="showDetail" position="right" closeable :style="{ width: '100%', height: '100%' }">\n`;
+  sb += `      <dynamic-renderer v-if="showDetail" :path="getFormPath()" :id="currentId" :mode="formMode" @success="handleSuccess" @cancel="showDetail = false" />\n`;
+  sb += `    </van-popup>\n`;
+  sb += `  </div>\n`;
+  sb += `</template>\n\n`;
+
+  sb += `<script setup>\n`;
+  sb += `import { ref, reactive, onMounted } from 'vue';\n`;
+  sb += `import { showConfirmDialog, showSuccessToast } from 'vant';\n`;
+  sb += `import request from '@/utils/request';\n`;
+  sb += `import useMetadataStore from '@/store/modules/metadata';\n`;
+  sb += `import { getToken } from '@/utils/auth';\n`;
+  sb += `import DynamicRenderer from '@/components/DynamicRenderer';\n\n`;
+
+  sb += `const metadataStore = useMetadataStore();\n`;
+  sb += `const dataList = ref([]);\n`;
+  sb += `const loading = ref(false);\n`;
+  sb += `const finished = ref(false);\n`;
+  sb += `const refreshing = ref(false);\n`;
+  sb += `const queryParams = reactive({ ${queryCol.columnName}: '', pageNum: 1, pageSize: 20 });\n\n`;
+
+  for (const col of columns) {
+    if (REMOTE_DATA_COMPONENTS.includes(col.componentType)) {
+      sb += `const ${col.columnName}Options = ref([]);\n`;
+    }
+  }
+  sb += `\n`;
+
+  sb += `const showDetail = ref(false);\n`;
+  sb += `const currentId = ref(null);\n`;
+  sb += `const formMode = ref('view');\n\n`;
+
+  sb += `const tableName = '${table.tableName}';\n\n`;
+
+  sb += `onMounted(() => {\n`;
+  sb += `  const appId = sessionStorage.getItem('App-Id');\n`;
+  for (const col of columns) {
+    if (REMOTE_DATA_COMPONENTS.includes(col.componentType)) {
+      sb += `  metadataStore.getCategoryTree(tableName + '_${col.columnName}', appId).then(data => {\n`;
+      sb += `    if (['select', 'radio', 'checkbox', 'checkbox-group'].includes('${col.componentType}')) {\n`;
+      sb += `      ${col.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);\n`;
+      sb += `    } else {\n`;
+      sb += `      ${col.columnName}Options.value = data || [];\n`;
+      sb += `    }\n`;
+      sb += `  });\n`;
+    }
+  }
+  sb += `  onRefresh();\n`;
+  sb += `});\n\n`;
+
+  sb += `const onLoad = async () => {\n`;
+  sb += `  if (refreshing.value) {\n`;
+  sb += `    dataList.value = [];\n`;
+  sb += `    refreshing.value = false;\n`;
+  sb += `  }\n`;
+  sb += `  const res = await request({ url: \`/lowCode/data/\${tableName}/list\`, method: 'get', params: queryParams });\n`;
+  sb += `  if (res.code === 200) {\n`;
+  sb += `    dataList.value.push(...res.rows);\n`;
+  sb += `    loading.value = false;\n`;
+  if (table.isWorkflowEnabled === '1') {
+    sb += `    if (dataList.value.length >= res.total) finished.value = true;\n`;
+  } else {
+    sb += `    if (dataList.value.length >= (res.total || 0)) finished.value = true;\n`;
+  }
+  sb += `    queryParams.pageNum++;\n`;
+  sb += `  }\n`;
+  sb += `};\n\n`;
+
+  sb += `const onSearch = () => {\n`;
+  sb += `  onRefresh();\n`;
+  sb += `};\n\n`;
+
+  sb += `const onRefresh = () => {\n`;
+  sb += `  finished.value = false;\n`;
+  sb += `  queryParams.pageNum = 1;\n`;
+  sb += `  loading.value = true;\n`;
+  sb += `  onLoad();\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleAdd = () => {\n`;
+  sb += `  currentId.value = null;\n`;
+  sb += `  formMode.value = 'add';\n`;
+  sb += `  showDetail.value = true;\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleView = (item) => {\n`;
+  sb += `  currentId.value = item.id;\n`;
+  sb += `  formMode.value = 'view';\n`;
+  sb += `  showDetail.value = true;\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleUpdate = (item) => {\n`;
+  sb += `  currentId.value = item.id;\n`;
+  sb += `  formMode.value = 'edit';\n`;
+  sb += `  showDetail.value = true;\n`;
+  sb += `};\n\n`;
+
+  sb += `const handleDelete = (item) => {\n`;
+  sb += `  showConfirmDialog({\n`;
+  sb += `    title: '提示',\n`;
+  sb += `    message: '确定要删除该数据吗？',\n`;
+  sb += `  }).then(async () => {\n`;
+  sb += `    const res = await request({ url: \`/lowCode/data/\${tableName}/\${item.id}\`, method: 'delete' });\n`;
+  sb += `    if (res.code === 200) {\n`;
+  sb += `      showSuccessToast('删除成功');\n`;
+  sb += `      onRefresh();\n`;
+  sb += `    }\n`;
+  sb += `  }).catch(() => {});\n`;
+  sb += `};\n\n`;
+
+  if (table.isWorkflowEnabled === '1') {
+    sb += `const handleSubmit = (item) => {\n`;
+    sb += `  showConfirmDialog({\n`;
+    sb += `    title: '提示',\n`;
+    sb += `    message: '确认提交审核吗？',\n`;
+    sb += `  }).then(async () => {\n`;
+    sb += `    const res = await request({ url: '/api/lc/flow/submit', method: 'post', data: { modelId: ${table.id}, recordId: item.id } });\n`;
+    sb += `    if (res.code === 200) {\n`;
+    sb += `      showSuccessToast('提交成功');\n`;
+    sb += `      onRefresh();\n`;
+    sb += `    }\n`;
+    sb += `  }).catch(() => {});\n`;
+    sb += `};\n\n`;
+  }
+
+  sb += `const handleSuccess = () => {\n`;
+  sb += `  showDetail.value = false;\n`;
+  sb += `  onRefresh();\n`;
+  sb += `};\n\n`;
+
+  sb += `const getFormPath = () => {\n`;
+  sb += `  const path = \`/dynamic/\${tableName}/form\`;\n`;
+  sb += `  const appId = sessionStorage.getItem('App-Id');\n`;
+  sb += `  const base = appId ? \`/app/\${appId}\` : '/main';\n`;
+  sb += `  return \`\${base}/mobile\${path}\`;\n`;
+  sb += `};\n\n`;  sb += `const getLabel = (options, value) => {\n`;
+  sb += `  if (!options || !Array.isArray(options)) return value;\n`;
+  sb += `  const item = options.find(o => String(o.id) === String(value));\n`;
+  sb += `  return item ? item.name : value;\n`;
+  sb += `};\n\n`;
+
+  sb += `const ticketMap = reactive({});\n`;
+  sb += `const getLcFileTicket = (id) => request({ url: '/lowCode/file/ticket/' + id, method: 'get' });\n\n`;
+
+  sb += `const getPreviewUrl = (file) => {\n`;
+  sb += `  if (!file) return '';\n`;
+  sb += `  const id = file.id || (typeof file === 'string' ? file : null);\n`;
+  sb += `  if (id && ticketMap[id] && ticketMap[id].includes('ticket=')) return ticketMap[id];\n\n`;
+  sb += `  if (file.url && file.url.startsWith('http')) return file.url;\n`;
+  sb += `  let url = file.url || (id ? \`/lowCode/file/preview/\${id}\` : '');\n`;
+  sb += `  if (url.startsWith('/')) {\n`;
+  sb += `    url = (import.meta.env.VITE_APP_BASE_API || '') + url;\n`;
+  sb += `  }\n\n`;
+  sb += `  if (id && !ticketMap[id]) {\n`;
+  sb += `    ticketMap[id] = url;\n`;
+  sb += `    getLcFileTicket(id).then(res => {\n`;
+  sb += `      if (res.code === 200 && res.data) {\n`;
+  sb += `        ticketMap[id] = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?ticket=' + res.data;\n`;
+  sb += `      }\n`;
+  sb += `    }).catch(() => {});\n`;
+  sb += `  }\n`;
+  sb += `  return url;\n`;
+  sb += `};\n\n`;
+
+  sb += `const parseFiles = (val) => {\n`;
+  sb += `  if (!val) return [];\n`;
+  sb += `  let list = [];\n`;
+  sb += `  if (typeof val === 'string') {\n`;
+  sb += `    if (val.startsWith('[')) {\n`;
+  sb += `      try { list = JSON.parse(val); } catch (e) { list = []; }\n`;
+  sb += `    } else {\n`;
+  sb += `      list = val.split(',').filter(Boolean).map(i => ({ id: i }));\n`;
+  sb += `    }\n`;
+  sb += `  } else {\n`;
+  sb += `    list = Array.isArray(val) ? val : [val];\n`;
+  sb += `  }\n`;
+  sb += `  return list.map(i => (typeof i === 'object' ? i : { id: i }));\n`;
+  sb += `};\n\n`;
+
+  sb += `</script>\n\n`;
+  sb += `<style scoped>\n`;
+  sb += `.mobile-list-container {\n`;
+  sb += `  min-height: 100vh;\n`;
+  sb += `  background: #f7f8fa;\n`;
+  sb += `  padding-bottom: 80px;\n`;
+  sb += `}\n`;
+  sb += `.list-item {\n`;
+  sb += `  margin-bottom: 8px;\n`;
+  sb += `}\n`;
+  sb += `.custom-title {\n`;
+  sb += `  font-weight: 500;\n`;
+  sb += `  font-size: 16px;\n`;
+  sb += `}\n`;
+  sb += `.custom-label {\n`;
+  sb += `  color: #969799;\n`;
+  sb += `  font-size: 13px;\n`;
+  sb += `  margin-top: 4px;\n`;
+  sb += `}\n`;
+  sb += `.list-item :deep(.van-cell__value) {\n`;
+  sb += `  display: flex;\n`;
+  sb += `  flex-direction: column;\n`;
+  sb += `  justify-content: flex-end;\n`;
+  sb += `  min-width: 140px;\n`;
+  sb += `}\n`;
+  sb += `.item-ops {\n`;
+  sb += `  display: flex;\n`;
+  sb += `  justify-content: flex-end;\n`;
+  sb += `  gap: 8px;\n`;
+  sb += `}\n`;
+  sb += `.add-btn {\n`;
+  sb += `  position: fixed !important;\n`;
+  sb += `  right: 20px !important;\n`;
+  sb += `  bottom: 40px !important;\n`;
+  sb += `  width: 56px !important;\n`;
+  sb += `  height: 56px !important;\n`;
+  sb += `  border-radius: 50% !important;\n`;
+  sb += `  padding: 0 !important;\n`;
+  sb += `  background: linear-gradient(135deg, #1989fa, #0570e1) !important;\n`;
+  sb += `  box-shadow: 0 4px 12px rgba(25, 137, 250, 0.4) !important;\n`;
+  sb += `  border: none !important;\n`;
+  sb += `  display: flex !important;\n`;
+  sb += `  align-items: center !important;\n`;
+  sb += `  justify-content: center !important;\n`;
+  sb += `  z-index: 2000 !important;\n`;
+  sb += `  cursor: pointer;\n`;
+  sb += `  transition: transform 0.2s cubic-bezier(0.18, 0.89, 0.32, 1.28);\n`;
+  sb += `}\n`;
+  sb += `.add-btn:active {\n`;
+  sb += `  transform: scale(0.9);\n`;
+  sb += `  opacity: 0.9;\n`;
+  sb += `}\n`;
+  sb += `.add-btn :deep(.van-icon), \n`;
+  sb += `.add-btn :deep(.van-button__icon) {\n`;
+  sb += `  font-size: 28px !important;\n`;
+  sb += `  color: #ffffff !important;\n`;
+  sb += `  font-weight: bold !important;\n`;
   sb += `}\n`;
   sb += `</style>`;
 

@@ -169,6 +169,7 @@ public class PromptVarsUtil {
             Long tid = StringUtils.isNotEmpty(templateId) ? Long.valueOf(templateId) : null;
             content = replaceTargetTemplate(content, tid);
             content = replaceTargetTemplateSummary(content, tid);
+            content = replaceTargetTemplateDescription(content, tid);
             content = replaceTargetTemplateResourceFile(content, tid);
             content = replaceTargetTemplatePageType(content, tid);
             content = replaceTargetTemplateHtml(content, tid);
@@ -347,14 +348,16 @@ public class PromptVarsUtil {
 
     /** {target_node} 当前子系统节点名称 */
     public String replaceTargetNode(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_node}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_node}", "");
         SysCategoryTree node = categoryTreeService.selectSysCategoryTreeById(nodeId);
         return replaceVal(content, "{target_node}", node != null ? node.getNodeName() : "");
     }
 
     /** {target_node_summary} 当前子系统节点简介（extData 字段中存储） */
     public String replaceTargetNodeSummary(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_node_summary}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_summary}", "");
         if (nodeId == 0L) {
             return replaceVal(content, "{target_node_summary}", "");
         }
@@ -367,7 +370,8 @@ public class PromptVarsUtil {
 
     /** {target_node_requirement_response} 根据 nodeId (categoryId) 获取子系统的需求响应字段 */
     public String replaceTargetNodeRequirementResponse(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_node_requirement_response}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_requirement_response}", "");
         if (nodeId == 0L) {
             return replaceVal(content, "{target_node_requirement_response}", "");
         }
@@ -380,7 +384,8 @@ public class PromptVarsUtil {
 
     /** {target_node_modules} 当前子系统节点下所有模块名称 */
     public String replaceTargetNodeModules(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_node_modules}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_modules}", "");
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         String value = tables.stream().map(SysLcModelTable::getModuleName).collect(Collectors.joining("、"));
         return replaceVal(content, "{target_node_modules}", value);
@@ -388,7 +393,8 @@ public class PromptVarsUtil {
 
     /** {target_node_modules_tableNames} 当前子系统下所有模块名称和表名 */
     public String replaceTargetNodeModulesTableNames(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_node_modules_tableNames}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_modules_tableNames}", "");
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         String value = tables.stream()
                 .map(t -> t.getModuleName() + "(" + t.getTableName() + ")")
@@ -398,21 +404,24 @@ public class PromptVarsUtil {
 
     /** {target_node_modules_columns} 当前子系统所有模块的业务字段名称 */
     public String replaceTargetNodeModulesColumns(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_node_modules_columns}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_modules_columns}", "");
         String value = buildNodeModulesColumns(nodeId, false);
         return replaceVal(content, "{target_node_modules_columns}", value);
     }
 
     /** {target_node_modules_columns_columnNames} 当前子系统所有模块字段（含英文名） */
     public String replaceTargetNodeModulesColumnsColumnNames(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_node_modules_columns_columnNames}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_modules_columns_columnNames}", "");
         String value = buildNodeModulesColumns(nodeId, true);
         return replaceVal(content, "{target_node_modules_columns_columnNames}", value);
     }
 
     /** {target_node_modules_selectlevel} 当前子系统每个模块的数据字典字段 */
     public String replaceTargetNodeModulesSelectlevel(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_node_modules_selectlevel}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_modules_selectlevel}", "");
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         StringBuilder sb = new StringBuilder();
         for (SysLcModelTable table : tables) {
@@ -430,7 +439,8 @@ public class PromptVarsUtil {
 
     /** {target_node_modules_relate} 当前子系统每个模块的相关字段 */
     public String replaceTargetNodeModulesRelate(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_node_modules_relate}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_modules_relate}", "");
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         StringBuilder sb = new StringBuilder();
         for (SysLcModelTable table : tables) {
@@ -448,7 +458,8 @@ public class PromptVarsUtil {
 
     /** {target_node_modules_templates} 当前子系统节点下页面名称 */
     public String replaceTargetNodeModulesTemplates(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_node_modules_templates}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_modules_templates}", "");
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         StringBuilder sb = new StringBuilder();
         for (SysLcModelTable table : tables) {
@@ -466,7 +477,8 @@ public class PromptVarsUtil {
 
     /** {target_node_template_summary} 当前子系统下需要编写的模板说明 */
     public String replaceTargetNodeTemplateSummary(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_node_template_summary}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_template_summary}", "");
         SysCategoryTree node = categoryTreeService.selectSysCategoryTreeById(nodeId);
         String value = node != null && node.getExtData() != null ? node.getExtData() : "";
         return replaceVal(content, "{target_node_template_summary}", value);
@@ -474,7 +486,8 @@ public class PromptVarsUtil {
 
     /** {target_nodes_modules_columns_relate} 当前子系统所有模块相关字段详情 */
     public String replaceTargetNodesModulesColumnsRelate(String content, Long nodeId) {
-        if (nodeId == null) return replaceVal(content, "{target_nodes_modules_columns_relate}", "");
+        if (nodeId == null)
+            return replaceVal(content, "{target_nodes_modules_columns_relate}", "");
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         StringBuilder sb = new StringBuilder();
         for (SysLcModelTable table : tables) {
@@ -495,21 +508,24 @@ public class PromptVarsUtil {
 
     /** {target_module} 当前模块名称 */
     public String replaceTargetModule(String content, Long moduleId) {
-        if (moduleId == null) return replaceVal(content, "{target_module}", "");
+        if (moduleId == null)
+            return replaceVal(content, "{target_module}", "");
         SysLcModelTable table = modelService.getModelTableById(moduleId);
         return replaceVal(content, "{target_module}", table != null ? table.getModuleName() : "");
     }
 
     /** {target_module_tableName} 当前模块表名 */
     public String replaceTargetModuleTableName(String content, Long moduleId) {
-        if (moduleId == null) return replaceVal(content, "{target_module_tableName}", "");
+        if (moduleId == null)
+            return replaceVal(content, "{target_module_tableName}", "");
         SysLcModelTable table = modelService.getModelTableById(moduleId);
         return replaceVal(content, "{target_module_tableName}", table != null ? table.getTableName() : "");
     }
 
     /** {target_module_columns} 当前模块业务字段名称 */
     public String replaceTargetModuleColumns(String content, Long moduleId) {
-        if (moduleId == null) return replaceVal(content, "{target_module_columns}", "");
+        if (moduleId == null)
+            return replaceVal(content, "{target_module_columns}", "");
         List<SysLcModelColumn> columns = modelService.selectModelColumnList(moduleId);
         String value = columns.stream()
                 .filter(c -> "business".equals(c.getColumnCategory()))
@@ -520,7 +536,8 @@ public class PromptVarsUtil {
 
     /** {target_module_statistics} 当前模块数据统计信息 */
     public String replaceTargetModuleStatistics(String content, Long moduleId) {
-        if (moduleId == null) return replaceVal(content, "{target_module_statistics}", "");
+        if (moduleId == null)
+            return replaceVal(content, "{target_module_statistics}", "");
         SysLcModelTable table = modelService.getModelTableById(moduleId);
         if (table == null) {
             return replaceVal(content, "{target_module_statistics}", "0");
@@ -533,7 +550,8 @@ public class PromptVarsUtil {
 
     /** {target_module_add_json} 当前模块添加页json信息 */
     public String replaceTargetModuleAddJson(String content, Long moduleId) {
-        if (moduleId == null) return replaceVal(content, "{target_module_add_json}", "");
+        if (moduleId == null)
+            return replaceVal(content, "{target_module_add_json}", "");
         SysLcPageSource query = new SysLcPageSource();
         query.setModelId(moduleId);
         query.setPageType("form");
@@ -544,7 +562,8 @@ public class PromptVarsUtil {
 
     /** {target_module_update_json} 当前模块修改页json信息 */
     public String replaceTargetModuleUpdateJson(String content, Long moduleId) {
-        if (moduleId == null) return replaceVal(content, "{target_module_update_json}", "");
+        if (moduleId == null)
+            return replaceVal(content, "{target_module_update_json}", "");
         SysLcPageSource query = new SysLcPageSource();
         query.setModelId(moduleId);
         query.setPageType("form");
@@ -555,7 +574,8 @@ public class PromptVarsUtil {
 
     /** {target_data_info} 当前模块数据信息 */
     public String replaceTargetDataInfo(String content, Long moduleId, String dataId) {
-        if (moduleId == null || dataId == null || dataId.isEmpty()) return replaceVal(content, "{target_data_info}", "");
+        if (moduleId == null || dataId == null || dataId.isEmpty())
+            return replaceVal(content, "{target_data_info}", "");
         try {
             SysLcModelTable table = modelService.getModelTableById(moduleId);
             if (table == null) {
@@ -570,7 +590,8 @@ public class PromptVarsUtil {
 
     /** {target_data_workflow} 当前模块数据工作流信息 */
     public String replaceTargetDataWorkflow(String content, Long moduleId, String dataId) {
-        if (moduleId == null || dataId == null || dataId.isEmpty()) return replaceVal(content, "{target_data_workflow}", "");
+        if (moduleId == null || dataId == null || dataId.isEmpty())
+            return replaceVal(content, "{target_data_workflow}", "");
         if (insService == null) {
             return replaceVal(content, "{target_data_workflow}", "工作流服务未开启");
         }
@@ -586,7 +607,8 @@ public class PromptVarsUtil {
 
     /** {target_module_templates} 当前模块下所有页面名称 */
     public String replaceTargetModuleTemplates(String content, Long moduleId) {
-        if (moduleId == null) return replaceVal(content, "{target_module_templates}", "");
+        if (moduleId == null)
+            return replaceVal(content, "{target_module_templates}", "");
         SysLcPageSource query = new SysLcPageSource();
         query.setModelId(moduleId);
         List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
@@ -599,14 +621,16 @@ public class PromptVarsUtil {
 
     /** {target_template} 当前模板名称 */
     public String replaceTargetTemplate(String content, Long templateId) {
-        if (templateId == null) return replaceVal(content, "{target_template}", "");
+        if (templateId == null)
+            return replaceVal(content, "{target_template}", "");
         SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
         return replaceVal(content, "{target_template}", page != null ? page.getPageName() : "");
     }
 
     /** {target_template_summary} 当前模板说明 */
     public String replaceTargetTemplateSummary(String content, Long templateId) {
-        if (templateId == null) return replaceVal(content, "{target_template_summary}", "");
+        if (templateId == null)
+            return replaceVal(content, "{target_template_summary}", "");
         SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
         return replaceVal(content, "{target_template_summary}",
                 page != null && page.getRemark() != null ? page.getRemark() : "");
@@ -614,7 +638,8 @@ public class PromptVarsUtil {
 
     /** {target_template_resourceFile} 当前模板资源文件 */
     public String replaceTargetTemplateResourceFile(String content, Long templateId) {
-        if (templateId == null) return replaceVal(content, "{target_template_resourceFile}", "");
+        if (templateId == null)
+            return replaceVal(content, "{target_template_resourceFile}", "");
         SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
         String value = page != null ? page.getPageCode() : "";
         return replaceVal(content, "{target_template_resourceFile}", value);
@@ -622,7 +647,8 @@ public class PromptVarsUtil {
 
     /** {target_template_pageType} 当前模板页面类型 */
     public String replaceTargetTemplatePageType(String content, Long templateId) {
-        if (templateId == null) return replaceVal(content, "{target_template_pageType}", "");
+        if (templateId == null)
+            return replaceVal(content, "{target_template_pageType}", "");
         SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
         String categoryName = "";
         if (page != null && page.getPageType() != null) {
@@ -634,7 +660,8 @@ public class PromptVarsUtil {
 
     /** {target_template_description} 当前模板页面描述 */
     public String replaceTargetTemplateDescription(String content, Long templateId) {
-        if (templateId == null) return replaceVal(content, "{target_template_description}", "");
+        if (templateId == null)
+            return replaceVal(content, "{target_template_description}", "");
         SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
         return replaceVal(content, "{target_template_description}",
                 page != null && page.getPageDescription() != null ? page.getPageDescription() : "");
@@ -642,7 +669,8 @@ public class PromptVarsUtil {
 
     /** {target_template_html} 当前模板页面代码 */
     public String replaceTargetTemplateHtml(String content, Long templateId) {
-        if (templateId == null) return replaceVal(content, "{target_template_html}", "");
+        if (templateId == null)
+            return replaceVal(content, "{target_template_html}", "");
         SysLcPageSource page = dynamicPageService.selectSourceById(templateId);
         String schema = page != null ? page.getVueSource() : "";
         return replaceVal(content, "{target_template_html}", schema);
@@ -650,27 +678,31 @@ public class PromptVarsUtil {
 
     /** {data_service_name} 数据服务名称 */
     public String replaceDataServiceName(String content, String dataServiceId) {
-        if (StringUtils.isEmpty(dataServiceId)) return replaceVal(content, "{data_service_name}", "");
+        if (StringUtils.isEmpty(dataServiceId))
+            return replaceVal(content, "{data_service_name}", "");
         SysLcDataService ds = dataServiceService.selectSysLcDataServiceById(Long.valueOf(dataServiceId));
         return replaceVal(content, "{data_service_name}", ds != null ? ds.getName() : "");
     }
 
     /** {date_service_requirement} 数据服务需求 */
     public String replaceDataServiceRequirement(String content, String dataServiceId) {
-        if (StringUtils.isEmpty(dataServiceId)) return replaceVal(content, "{date_service_requirement}", "");
+        if (StringUtils.isEmpty(dataServiceId))
+            return replaceVal(content, "{date_service_requirement}", "");
         SysLcDataService ds = dataServiceService.selectSysLcDataServiceById(Long.valueOf(dataServiceId));
         return replaceVal(content, "{date_service_requirement}", ds != null ? ds.getRequirementDesc() : "");
     }
 
     /** {selected_modules_tableNames} 已选模块名称和表名 */
     public String replaceSelectedModulesTableNames(String content, String selectedModelIds) {
-        if (StringUtils.isEmpty(selectedModelIds)) return replaceVal(content, "{selected_modules_tableNames}", "");
+        if (StringUtils.isEmpty(selectedModelIds))
+            return replaceVal(content, "{selected_modules_tableNames}", "");
         String[] ids = selectedModelIds.split(",");
         StringBuilder sb = new StringBuilder();
         for (String id : ids) {
             SysLcModelTable table = modelService.getModelTableById(Long.valueOf(id));
             if (table != null) {
-                if (sb.length() > 0) sb.append("、");
+                if (sb.length() > 0)
+                    sb.append("、");
                 sb.append(table.getModuleName()).append("(").append(table.getTableName()).append(")");
             }
         }
@@ -679,7 +711,8 @@ public class PromptVarsUtil {
 
     /** {selected_modules_columns_columnNames} 已选择模块表结构 */
     public String replaceSelectedModulesColumnsColumnNames(String content, String selectedModelIds) {
-        if (StringUtils.isEmpty(selectedModelIds)) return replaceVal(content, "{selected_modules_columns_columnNames}", "");
+        if (StringUtils.isEmpty(selectedModelIds))
+            return replaceVal(content, "{selected_modules_columns_columnNames}", "");
         String[] ids = selectedModelIds.split(",");
         StringBuilder sb = new StringBuilder();
         for (String id : ids) {
@@ -691,7 +724,8 @@ public class PromptVarsUtil {
                         .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
                         .collect(Collectors.joining("、"));
                 if (!cols.isEmpty()) {
-                    sb.append(table.getModuleName()).append("(").append(table.getTableName()).append(")").append("的字段：").append(cols).append("；\n");
+                    sb.append(table.getModuleName()).append("(").append(table.getTableName()).append(")").append("的字段：")
+                            .append(cols).append("；\n");
                 }
             }
         }
@@ -700,7 +734,8 @@ public class PromptVarsUtil {
 
     /** {target_template_date_service} 页面绑定的数据服务列表 */
     public String replaceTargetTemplateDateService(String content, Long templateId) {
-        if (templateId == null) return replaceVal(content, "{target_template_date_service}", "");
+        if (templateId == null)
+            return replaceVal(content, "{target_template_date_service}", "");
         SysLcDataService query = new SysLcDataService();
         query.setPageId(templateId);
         List<SysLcDataService> list = dataServiceService.selectSysLcDataServiceList(query);
@@ -712,7 +747,8 @@ public class PromptVarsUtil {
 
     /** {target_column} 当前字段名称 */
     public String replaceTargetColumn(String content, Long columnId) {
-        if (columnId == null) return replaceVal(content, "{target_column}", "");
+        if (columnId == null)
+            return replaceVal(content, "{target_column}", "");
         SysLcModelColumn column = modelService.getModelColumnById(columnId);
         return replaceVal(content, "{target_column}", column != null ? column.getColumnComment() : "");
     }
@@ -798,6 +834,48 @@ public class PromptVarsUtil {
             String cols = columns.stream()
                     .filter(c -> "business".equals(c.getColumnCategory()))
                     .map(c -> {
+                        String comment = c.getColumnComment();
+                        String componentType = c.getComponentType();
+                        String extra = "";
+
+                        // 1. 时间日期字段
+                        if ("date-picker".equals(componentType)) {
+                            String format = StringUtils.isNotEmpty(c.getDateFormat()) ? c.getDateFormat()
+                                    : "yyyy-MM-dd";
+                            extra = "（格式为“" + format + "”）";
+                        }
+                        // 2. 相关字段
+                        else if ("input-relate".equals(componentType)) {
+                            String relateTableName = c.getRelate();
+                            if (StringUtils.isNotEmpty(relateTableName)) {
+                                SysLcModelTable relTable = modelService.getModelTableByTableName(relateTableName);
+                                extra = "（关联到" + (relTable != null ? relTable.getModuleName() + ":" + relateTableName
+                                        : relateTableName) + "）";
+                            }
+                        }
+                        // 3. 选择类字段 (包含常规选择、单选、多选、树选、转映、嵌套选择等)
+                        else if ("select".equals(componentType) || "radio".equals(componentType)
+                                || "checkbox".equals(componentType)
+                                || "transfer".equals(componentType) || "tree-select".equals(componentType)
+                                || "cascader".equals(componentType)) {
+                            SysCategoryTree query = new SysCategoryTree();
+                            query.setCategoryType(table.getTableName() + "_" + c.getColumnName());
+                            List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
+                            if (nodes != null && !nodes.isEmpty()) {
+                                List<SysCategoryTree> treeNodes = categoryTreeService.buildCategoryTree(nodes);
+                                if (treeNodes != null && !treeNodes.isEmpty()) {
+                                    // 获取根节点下的子节点 (即真正的一级数据字典项)
+                                    List<SysCategoryTree> dictItems = (List<SysCategoryTree>) treeNodes.get(0)
+                                            .getChildren();
+                                    if (dictItems != null && !dictItems.isEmpty()) {
+                                        String items = dictItems.stream().map(SysCategoryTree::getNodeName)
+                                                .collect(Collectors.joining("、"));
+                                        extra = "（数据字典项：" + items + "）";
+                                    }
+                                }
+                            }
+                        }
+
                         if (withColumnName) {
                             String remark = "";
                             if (dictCache != null) {
@@ -809,10 +887,10 @@ public class PromptVarsUtil {
                                     remark = dict.getRemark();
                                 }
                             }
-                            return c.getColumnComment() + "[" + c.getColumnName()
-                                    + (remark != null && !remark.isEmpty() ? "," + remark : "") + "]";
+                            return comment + "[" + c.getColumnName()
+                                    + (remark != null && !remark.isEmpty() ? "," + remark : "") + extra + "]";
                         } else {
-                            return c.getColumnComment();
+                            return comment + extra;
                         }
                     })
                     .collect(Collectors.joining("、"));

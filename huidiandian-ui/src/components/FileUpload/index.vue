@@ -296,7 +296,7 @@ function handlePreview(file) {
  if (!url.includes('type=')) {
       url += (url.includes('?') ? '&' : '?') + 'type=' + type;
   }
-  
+  console.log(url)
   previewTitle.value = name || "文件预览";
   previewSrc.value = url;
   previewOpen.value = true;
