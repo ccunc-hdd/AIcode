@@ -286,12 +286,14 @@ router.beforeEach((to, from, next) => {
           }
         })
       } else {
-        // 刷新场景补丁
+        // 刷新场景补丁：对于常规后台页面，如果找不到路由则尝试从后端重新加载菜单
+        // 注意：排除 /dynamic/ 路径，防止其干扰低代码页面的独立加载流程
         const isAppPath = to.path.startsWith('/app/')
-        if (isRouteNotFound(to) && (permissionStore.addRoutes.length === 0 || isAppPath)) {
-          // 防止无限重定向补丁：如果当前已是通过纠偏重定向过来的，且依然找不到路由
-          // 则不再继续重定向，直接放行去 404 页面
+        const isDynamicPath = to.path.includes('/dynamic/')
+        if (isRouteNotFound(to) && !isDynamicPath && (permissionStore.addRoutes.length === 0 || isAppPath)) {
+          // 防止无限重定向补丁
           if (to.query._rd && parseInt(to.query._rd) > 1) {
+            console.error("[Router] Max redirection reached for:", to.path)
             next()
             return
           }
@@ -368,40 +370,69 @@ router.beforeEach((to, from, next) => {
             return
           }
 
-          request({ url: '/api/lowcode/page/registry', method: 'get', params: { route: normalizedPath }, headers: { ignoreGlobalError: true } })
+          // 核心修复：根据用户反馈，子应用数据库存储的 route_path 包含完整应用前缀
+          // 故查询时优先使用 to.path (带 /app/appId)，而非剥除前缀后的 normalizedPath
+          const searchRoute = (to.path.startsWith('/app/') || normalizedPath.startsWith('/portal')) ? to.path : normalizedPath
+          
+          request({ url: '/api/lowcode/page/registry', method: 'get', params: { route: searchRoute }, headers: { ignoreGlobalError: true } })
             .then(async res => {
               const pageInfo = res.data || res;
               if (pageInfo && pageInfo.remoteUrl) {
                 try {
                   const RemoteComponent = await loadRemoteModule(pageInfo.remoteUrl, "remote_app", "./Page")
                   const { markRaw } = await import('vue')
+                  const appId = sessionStorage.getItem('App-Id')
                   const isPortalSubPath = normalizedPath.startsWith('/portal')
+                  
+                  const regPath = normalizedPath
+                  const appPath = appId ? `/app/${appId}${normalizedPath}` : null
+
                   const routeConfig = {
-                    path: isPortalSubPath ? normalizedPath.substring(8) : normalizedPath,
+                    path: isPortalSubPath ? regPath.substring(normalizedPath.indexOf('/', 1) + 1) : '',
                     component: markRaw(RemoteComponent),
-                    name: 'Dynamic_' + (pageInfo.route || normalizedPath).replace(/\//g, '_'),
+                    name: 'Dyn_' + Math.random().toString(36).substring(2, 8),
                     meta: { title: '动态页面' }
                   }
-                  if (isPortalSubPath) {
-                    router.addRoute('PortalLayout', routeConfig)
-                  } else {
+
+                  const registerAction = (path, nameSuffix) => {
                     router.addRoute({
-                      path: pageInfo.route,
+                      path: path,
+                      name: routeConfig.name + nameSuffix,
                       component: isMobile() ? () => import('@/layout/MobileLayout.vue') : Layout,
-                      children: [{ path: '', ...routeConfig }]
+                      children: [routeConfig]
                     })
                   }
+
+                  if (isPortalSubPath) {
+                    router.addRoute('PortalLayout', routeConfig)
+                    if (appPath) {
+                       router.addRoute('PortalLayout', { ...routeConfig, path: appPath.substring(appPath.indexOf('/portal/') + 8), name: routeConfig.name + '_app' })
+                    }
+                  } else {
+                    registerAction(regPath, '_reg')
+                    if (appPath) registerAction(appPath, '_app')
+                    
+                    if (isMobile() && normalizedPath.includes('/mobile/dynamic/') && !pageInfo.route?.includes('/mobile/')) {
+                      const originalPath = normalizedPath.replace('/mobile/dynamic/', '/dynamic/')
+                      registerAction(originalPath, '_orig')
+                    }
+                  }
                   loadedPages.add(normalizedPath)
+                  console.error("[DynamicPage] Route registered, re-routing to:", to.path);
                   next({ path: to.path, query: to.query, hash: to.hash, replace: true })
                 } catch (e) {
-                  console.error("Failed to load remote module", e)
+                  console.error("[DynamicPage] Failed to load remote module:", e)
                   next()
                 }
               } else {
+                console.error("[DynamicPage] Registry found but no remoteUrl provided");
                 next()
               }
             })
-            .catch(() => next())
+            .catch((err) => {
+              console.error("[DynamicPage] Registry request failed:", err);
+              next();
+            })
         } else {
           next()
         }
@@ -438,12 +469,24 @@ router.beforeEach((to, from, next) => {
                   try {
                     const RemoteComponent = await loadRemoteModule(pageInfo.remoteUrl, "remote_app", "./Page")
                     const { markRaw } = await import('vue')
+                    const appId = sessionStorage.getItem('App-Id')
                     const isPortalSubPath = to.path.startsWith('/portal')
+                    
+                    const actualPath = to.path
+                    const aliases = []
+                    if (appId) aliases.push(`/app/${appId}${to.path}`)
+                    if (isMobile() && to.path.includes('/mobile/dynamic/')) {
+                      const original = to.path.replace('/mobile/dynamic/', '/dynamic/')
+                      aliases.push(original)
+                      if (appId) aliases.push(`/app/${appId}${original}`)
+                    }
+
                     const routeConfig = {
-                      path: isPortalSubPath ? to.path.substring(8) : to.path,
+                      path: isPortalSubPath ? actualPath.substring(to.path.indexOf('/', 1) + 1) : actualPath,
                       component: markRaw(RemoteComponent),
                       name: 'Dynamic_' + (pageInfo.route || to.path).replace(/\//g, '_'),
-                      meta: { title: '动态页面' }
+                      meta: { title: '动态页面' },
+                      alias: aliases
                     }
                     if (isPortalSubPath) {
                       router.addRoute('PortalLayout', routeConfig)
@@ -485,18 +528,30 @@ router.beforeEach((to, from, next) => {
                 try {
                   const RemoteComponent = await loadRemoteModule(pageInfo.remoteUrl, "remote_app", "./Page")
                   const { markRaw } = await import('vue')
-                  const isPortalSubPath = to.path.startsWith('/portal')
-                  const routeConfig = {
-                    path: isPortalSubPath ? to.path.substring(8) : to.path,
-                    component: markRaw(RemoteComponent),
-                    name: 'Dynamic_' + (pageInfo.route || to.path).replace(/\//g, '_'),
-                    meta: { title: '动态页面' }
-                  }
-                  if (isPortalSubPath) {
-                    router.addRoute('PortalLayout', routeConfig)
-                  } else {
-                    router.addRoute(routeConfig)
-                  }
+                    const appId = sessionStorage.getItem('App-Id')
+                    const isPortalSubPath = to.path.startsWith('/portal')
+                    
+                    const actualPath = to.path
+                    const aliases = []
+                    if (appId) aliases.push(`/app/${appId}${to.path}`)
+                    if (isMobile() && to.path.includes('/mobile/dynamic/')) {
+                      const original = to.path.replace('/mobile/dynamic/', '/dynamic/')
+                      aliases.push(original)
+                      if (appId) aliases.push(`/app/${appId}${original}`)
+                    }
+
+                    const routeConfig = {
+                      path: isPortalSubPath ? actualPath.substring(to.path.indexOf('/', 1) + 1) : actualPath,
+                      component: markRaw(RemoteComponent),
+                      name: 'Dynamic_' + (pageInfo.route || to.path).replace(/\//g, '_'),
+                      meta: { title: '动态页面' },
+                      alias: aliases
+                    }
+                    if (isPortalSubPath) {
+                      router.addRoute('PortalLayout', routeConfig)
+                    } else {
+                      router.addRoute(routeConfig)
+                    }
                   loadedPages.add(to.path)
                   next({ path: to.path, query: to.query, hash: to.hash, replace: true })
                 } catch (e) {

@@ -224,7 +224,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         String appId = DynamicDataSourceContextHolder.getDataSourceType();
         String appBase = (StringUtils.isNotEmpty(appId) && !"master".equals(appId)) ? appId : "main";
         String termPart = LowCodeConstants.TERMINAL_MOBILE.equals(terminalType) ? "/mobile" : "";
-        
+
         String subCat = "common";
         if (source.getModelId() != null && StringUtils.isNotEmpty(source.getModelTableName())) {
             subCat = source.getModelTableName();
@@ -240,7 +240,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 subCat = parts[parts.length - 2];
             }
         }
-        
+
         String category = appBase + termPart + "/" + subCat;
 
         // 构建编译参数

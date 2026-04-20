@@ -76,7 +76,7 @@
                             <el-table-column label="字段类别" min-width="140">
                                 <template #default="scope">
                                     <el-select v-model="scope.row.fieldType" placeholder="类别" class="field-select"
-                                        :disabled="!scope.row.isNew">
+                                        :disabled="!scope.row.isNew || scope.row.columnName === 'category_id'">
                                         <el-option v-for="dict in fieldTypeOptions" :key="dict.value" :label="dict.remark"
                                             :value="dict.label" />
                                     </el-select>
@@ -502,7 +502,10 @@ function distributeFields(targetMod, columns) {
             const defaultField = targetMod.fields.find(ex => ex.columnName === defaultColName);
             if (defaultField && !defaultField.isNew) {
                 defaultField.name = fieldName;
-                defaultField.fieldType = fieldType; // 更新组件类型
+                // 增强校验：如果是映射到 category_id，不改变其原本的字段类别，只改变名称和 options
+                if (defaultColName !== 'category_id') {
+                    defaultField.fieldType = fieldType; // 更新组件类型
+                }
                 if (defaultColName === 'category_id') {
                     defaultField.options = Array.isArray(f.options) ? f.options.join(',') : (f.options || '');
                 }

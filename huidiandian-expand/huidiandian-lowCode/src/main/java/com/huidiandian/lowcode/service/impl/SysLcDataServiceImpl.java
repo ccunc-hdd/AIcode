@@ -630,6 +630,14 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                         .collect(Collectors.joining(","));
                 transformed.put(name, val);
             }
+
+            // 4. 为空字符串的远程数据字段设置为 null (避免 SQL 插入报错)
+            if (LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(col.getComponentType())) {
+                if (val instanceof String && StringUtils.isEmpty((String) val)) {
+                    val = null;
+                    transformed.put(name, val);
+                }
+            }
         }
         return transformed;
     }

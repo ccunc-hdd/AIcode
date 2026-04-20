@@ -102,10 +102,55 @@ function transformVueSource(vueSource) {
         }
     );
 
-    // 8. Handle @vueuse/core and other common libs if they appear
-    transformed = transformed.replace(/import\s+[\w\s{},*]+\s+from\s+['"]@vueuse\/core['"];?/g, '');
+    // 8. Handle @vueuse/core: import { xxx } from '@vueuse/core'
+    transformed = transformed.replace(
+        /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@vueuse\/core['"];?\s*/g,
+        (match, imports) => {
+            return `const { ${imports} } = window.VueUse || {};\n`;
+        }
+    );
 
-    // 9. FINAL FALLBACK: For any remaining @/ imports that weren't caught by the rules above,
+    // 9. Handle vue-echarts: import VChart from 'vue-echarts'
+    transformed = transformed.replace(
+        /import\s+(\w+)\s+from\s+['"]vue-echarts['"];?\s*/g,
+        'const $1 = window.__HC_VUE_ECHARTS__ || window.VChart;\n'
+    );
+
+    // 10. Handle echarts: import * as echarts from 'echarts' or import echarts from 'echarts'
+    transformed = transformed.replace(
+        /import\s+(?:\*\s+as\s+(\w+)|(\w+))\s+from\s+['"]echarts['"];?\s*/g,
+        (match, starName, defaultName) => {
+            const name = starName || defaultName;
+            return `const ${name} = window.__HC_ECHART__ || window.echarts;\n`;
+        }
+    );
+
+    // 11. Handle vant: import { xxx } from 'vant' or import Vant from 'vant'
+    transformed = transformed.replace(
+        /import\s+(?:(\w+)|\{\s*([^}]+)\s*\})\s+from\s+['"]vant['"];?\s*/g,
+        (match, defaultName, namedImports) => {
+            if (defaultName) {
+                return `const ${defaultName} = window.vant;\n`;
+            }
+            return `const { ${namedImports} } = window.vant || {};\n`;
+        }
+    );
+
+    // 12. Handle chart.js: import Chart from 'chart.js/auto'
+    transformed = transformed.replace(
+        /import\s+(\w+)\s+from\s+['"]chart\.js(\/auto)?['"];?\s*/g,
+        'const $1 = window.Chart;\n'
+    );
+
+    // 13. Handle element-plus: import { xxx } from 'element-plus'
+    transformed = transformed.replace(
+        /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]element-plus['"];?\s*/g,
+        (match, imports) => {
+            return `const { ${imports} } = window.ElementPlus || {};\n`;
+        }
+    );
+
+    // 14. FINAL FALLBACK: For any remaining @/ imports that weren't caught by the rules above,
     // we comment them out so Vite doesn't fail the build, but we leave a comment for debugging.
     transformed = transformed.replace(
         /import\s+(?:[\w\s{},*]+\s+from\s+)?['"]@\/[^'"]+['"];?\s*/g,
@@ -168,7 +213,8 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
                         'vuedraggable', 
                         'chart.js/auto', 
                         'chart.js',
-                        'vant'
+                        'vant',
+                        'vue-echarts'
                     ],
                     output: {
                         entryFileNames: 'page.js',
@@ -189,7 +235,8 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
                             'vuedraggable': '/vuedraggable-proxy.js',
                             'chart.js/auto': '/chart-proxy.js',
                             'chart.js': '/chart-proxy.js',
-                            'vant': '/vant-proxy.js'
+                            'vant': '/vant-proxy.js',
+                            'vue-echarts': '/vue-echarts-proxy.js'
                         }
                     }
                 }

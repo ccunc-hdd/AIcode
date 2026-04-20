@@ -462,9 +462,13 @@ public class PromptVarsUtil {
             return replaceVal(content, "{target_node_modules_templates}", "");
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         StringBuilder sb = new StringBuilder();
+        
+        // 1. 按模型分类展示页面
         for (SysLcModelTable table : tables) {
             SysLcPageSource query = new SysLcPageSource();
             query.setModelId(table.getId());
+            // 核心修改：只查询页面类别为“动态页面”的数据
+            query.setPageType("dynamic");
             List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
             if (pages != null && !pages.isEmpty()) {
                 sb.append(table.getModuleName()).append("的页面：");
@@ -472,6 +476,26 @@ public class PromptVarsUtil {
                 sb.append("；\n");
             }
         }
+
+        // 2. 查询直接挂载在该节点（子系统）下且不属于具体模型的页面
+        SysLcPageSource nodeQuery = new SysLcPageSource();
+        nodeQuery.setPageCategory(nodeId);
+        // 核心修改：只查询页面类别为“动态页面”的数据
+        nodeQuery.setPageType("dynamic");
+        List<SysLcPageSource> nodePages = dynamicPageService.selectSourceList(nodeQuery);
+        if (nodePages != null && !nodePages.isEmpty()) {
+            // 过滤掉已经在上面模型循环中出现过的页面（如果有重复）
+            List<Long> existingModelIds = tables.stream().map(SysLcModelTable::getId).collect(Collectors.toList());
+            String independentPages = nodePages.stream()
+                .filter(p -> p.getModelId() == null || !existingModelIds.contains(p.getModelId()))
+                .map(SysLcPageSource::getPageName)
+                .collect(Collectors.joining("、"));
+            
+            if (!independentPages.isEmpty()) {
+                sb.append("其他独立页面：").append(independentPages).append("；\n");
+            }
+        }
+
         return replaceVal(content, "{target_node_modules_templates}", sb.toString());
     }
 

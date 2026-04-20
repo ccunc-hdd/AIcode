@@ -17,6 +17,12 @@
                     :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择功能" check-strictly
                     clearable style="width: 150px" />
             </el-form-item>
+            <el-form-item label="终端" prop="terminalType">
+                <el-select v-model="queryParams.terminalType" placeholder="请选择终端" clearable style="width: 120px">
+                    <el-option label="电脑端" value="pc" />
+                    <el-option label="移动端" value="mobile" />
+                </el-select>
+            </el-form-item>
             <el-form-item>
                 <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
                 <el-button icon="Refresh" @click="resetQuery">重置</el-button>
@@ -37,8 +43,6 @@
 
         <el-table v-loading="loading" :data="pageList" @selection-change="handleSelectionChange">
             <el-table-column type="selection" width="55" align="center" />
-
-            <el-table-column label="ID" align="center" prop="id" width="80" />
             <el-table-column label="页面编码" align="center" prop="pageCode" />
             <el-table-column label="页面名称" align="center" prop="pageName" />
             <el-table-column label="终端" align="center" prop="terminalType">
@@ -444,8 +448,8 @@ function handleVersionHistory(row) {
 function getVersionList() {
     versionLoading.value = true;
     listPageVersions(versionQueryParams.value).then(response => {
-        versionList.value = response.data || [];
-        versionTotal.value = response.total || (response.data ? response.data.length : 0);
+        versionList.value = response.rows || [];
+        versionTotal.value = response.total || 0;
         versionLoading.value = false;
     });
 }
@@ -478,20 +482,43 @@ function handleStatusChange(row) {
 }
 
 /** 预览操作 */
-function handlePreview(row) {
-    // 根据发布时约定的路由规则进行跳转 (需要匹配 appId / main 前缀)
-    const moduleName = row.modelTableName || 'module';
-    let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
-    if (row.terminalType === 'mobile') {
-        routePath = `/mobile${routePath}`;
+async function handlePreview(row) {
+    // 必须已经发布（存在版本记录）才可以预览
+    proxy.$modal.loading("正在校验发布状态...");
+    try {
+        const res = await listPageVersions({
+            pageCode: row.pageCode,
+            terminalType: row.terminalType,
+            modelId: row.modelId,
+            pageNum: 1,
+            pageSize: 1
+        });
+        proxy.$modal.closeLoading();
+
+        const versions = res.rows || [];
+        if (versions.length === 0) {
+            proxy.$modal.msgWarning("该页面尚未发布，请先执行“编译发布”操作后再进行预览");
+            return;
+        }
+
+        // 根据发布时约定的路由规则进行跳转 (需要匹配 appId / main 前缀)
+        const moduleName = row.modelTableName || 'module';
+        let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+        if (row.terminalType === 'mobile') {
+            routePath = `/mobile${routePath}`;
+        }
+        const appId = sessionStorage.getItem('App-Id');
+        if (appId) {
+            routePath = `/app/${appId}${routePath}`;
+        } else {
+            routePath = `/main${routePath}`;
+        }
+        window.open(window.location.origin + routePath, "_blank");
+    } catch (e) {
+        proxy.$modal.closeLoading();
+        console.error("查询校验版本失败", e);
+        proxy.$modal.msgError("预览失败，请稍后重试");
     }
-    const appId = sessionStorage.getItem('App-Id');
-    if (appId) {
-        routePath = `/app/${appId}${routePath}`;
-    } else {
-        routePath = `/main${routePath}`;
-    }
-    window.open(window.location.origin + routePath, "_blank");
 }
 
 /** 编译发布 */

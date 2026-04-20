@@ -606,8 +606,8 @@ function resetModulePickerQuery() {
 function getModulePickerPage() {
     modulePicker.loading = true;
     listModelTable({
-        pageNum: modulePicker.pageNum,
-        pageSize: modulePicker.pageSize,
+        page: modulePicker.pageNum,
+        size: modulePicker.pageSize,
         tableName: modulePicker.keyword || undefined,
         tableComment: modulePicker.keyword || undefined
     }).then(res => {

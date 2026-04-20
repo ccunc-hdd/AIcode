@@ -1,4 +1,4 @@
-export const UPLOAD_COMPONENTS = ["upload", "image-upload", "file-upload"];
+export const UPLOAD_COMPONENTS = ["upload", "image-upload"];
 export const REMOTE_DATA_COMPONENTS = [
   "select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"
 ];
@@ -87,7 +87,6 @@ const mapToElementTag = (col, tableName, modelId) => {
     case "image-upload":
       return `<image-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`;
     case "upload":
-    case "file-upload":
       return `<file-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`;
     case "city-select":
       return `<city-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
@@ -157,13 +156,44 @@ const mapToVantTag = (col, tableName, modelId) => {
     case "image-upload":
       return `<van-field label="${label}">
                 <template #input>
-                  <van-uploader v-model="${col.columnName}" ${col.isMultiple !== 0 ? 'multiple' : ''} :max-count="${col.fileLimit || 9}" :disabled="isReadOnly" />
+                  <van-uploader 
+                    ${prop} 
+                    accept="image/*"
+                    upload-icon="photograph"
+                    :disabled="isReadOnly"
+                    :deletable="!isReadOnly"
+                    ${col.isMultiple !== 0 ? 'multiple' : ''} 
+                    :max-count="${col.fileLimit || 9}" 
+                    :after-read="(file) => onAfterRead(file, '${col.columnName}', true)"
+                    @click-preview="(file) => onClickPreview(file, '${col.columnName}')"
+                    :preview-full-image="false"
+                  />
                 </template>
               </van-field>`;
-    case "file-upload":
+    case "upload":
       return `<van-field label="${label}">
                 <template #input>
-                  <van-uploader v-model="${col.columnName}" ${col.isMultiple !== 0 ? 'multiple' : ''} :max-count="${col.fileLimit || 9}" :disabled="isReadOnly" accept="*" />
+                  <div style="width: 100%">
+                    <van-uploader 
+                      ${prop} 
+                      accept=".doc,.docx,.pdf,.xls,.xlsx,.txt,.zip"
+                      :disabled="isReadOnly"
+                      :deletable="!isReadOnly"
+                      ${col.isMultiple !== 0 ? 'multiple' : ''} 
+                      :max-count="${col.fileLimit || 9}" 
+                      :after-read="(file) => onAfterRead(file, '${col.columnName}', false)"
+                      :preview-image="false"
+                    >
+                      <van-button v-if="!isReadOnly" icon="plus" type="primary" size="small" plain>上传文档</van-button>
+                    </van-uploader>
+                    <div v-if="${value} && ${value}.length > 0" class="mobile-file-list">
+                      <div v-for="(f, idx) in ${value}" :key="idx" class="mobile-file-item">
+                        <van-icon name="description" class="file-icon" />
+                        <span class="file-name">{{ f.name || '附件' + (idx+1) }}</span>
+                        <van-icon v-if="!isReadOnly" name="clear" class="file-delete" @click="${value}.splice(idx, 1)" />
+                      </div>
+                    </div>
+                  </div>
                 </template>
               </van-field>`;
     default:
@@ -336,7 +366,9 @@ const metadataStore = useMetadataStore();\n\n`;
       sb += `        }\n`;
     }
   }
-  sb += `\n`;
+  sb += `        const isEdit = currentMode.value === 'edit';\n`;
+  sb += `        const url = isEdit ? \`/lowCode/data/\${tableName.value}/\${currentId.value}\` : \`/lowCode/data/\${tableName.value}\`;\n`;
+  sb += `        const method = isEdit ? 'put' : 'post';\n`;
   sb += `        const res = await request({\n`;
   sb += `          url,\n`;
   sb += `          method,\n`;
@@ -560,7 +592,7 @@ export function buildListSfcTemplate(table, columns) {
         sb += `              <image-upload v-model="scope.row.${col.columnName}" :disabled="true" />\n`;
         sb += `            </template>\n`;
         sb += `          </el-table-column>\n`;
-      } else if (col.componentType === 'upload' || col.componentType === 'file-upload') {
+      } else if (col.componentType === 'upload') {
         sb += `          <el-table-column label="${col.columnComment}" align="center" width="150">\n`;
         sb += `            <template #default="scope">\n`;
         sb += `              <div v-if="scope.row.${col.columnName}">\n`;
@@ -605,7 +637,7 @@ export function buildListSfcTemplate(table, columns) {
   sb += `              <el-button link type="primary" icon="View" @click="handleView(scope.row)">查看</el-button>\n`;
   if (isFlow) {
     sb += `              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">修改</el-button>\n`;
-    sb += `              <template v-if="true">\n`; 
+    sb += `              <template v-if="true">\n`;
     sb += `                <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="scope.row.audit_status == '0' || !scope.row.audit_status">提交审核</el-button>\n`;
     // sb += `                <el-button link type="warning" icon="Check" @click="handleAudit(scope.row)" v-if="scope.row.audit_status == '1'">审核</el-button>\n`;
     sb += `              </template>\n`;
@@ -932,7 +964,8 @@ export function buildMobileSfcTemplate(table, columns) {
   sb += `<template>\n`;
   sb += `  <div class="mobile-form-container">\n`;
   sb += `    <van-nav-bar :title="modeText" left-arrow @click-left="onBack" />\n`;
-  sb += `    <van-form @submit="onSubmit" class="custom-form">\n`;
+  sb += `    <van-pull-refresh v-model="refreshing" @refresh="onRefresh" style="min-height: calc(100vh - 46px);">\n`;
+  sb += `      <van-form @submit="onSubmit" class="custom-form">\n`;
   sb += `      <van-cell-group inset class="form-group">\n`;
 
   for (const col of columns) {
@@ -944,14 +977,18 @@ export function buildMobileSfcTemplate(table, columns) {
   sb += `      <div style="margin: 16px;" v-if="!isReadOnly">\n`;
   sb += `        <van-button round block type="primary" native-type="submit" :loading="submitLoading">提交</van-button>\n`;
   sb += `      </div>\n`;
-  sb += `    </van-form>\n`;
+  sb += `      </van-form>\n`;
+  sb += `    </van-pull-refresh>\n`;
+  sb += `    <van-image-preview v-model:show="showPreview" :images="previewImages" />\n`;
+  sb += `    <van-dialog v-model:show="errorVisible" title="提示" :message="errorMsg" theme="round-button" />\n`;
   sb += `  </div>\n`;
   sb += `</template>\n\n`;
 
+
   sb += `<script setup>\n`;
-  sb += `import { reactive, ref, onMounted, computed } from 'vue';\n`;
+  sb += `import { reactive, ref, onMounted, computed, watch } from 'vue';\n`;
   sb += `import { useRoute, useRouter } from 'vue-router';\n`;
-  sb += `import { showToast, showSuccessToast, showFailToast } from 'vant';\n`;
+  sb += `import * as vant from 'vant';\n`;
   sb += `import request from '@/utils/request';\n`;
   sb += `import useMetadataStore from '@/store/modules/metadata';\n\n`;
 
@@ -975,7 +1012,14 @@ export function buildMobileSfcTemplate(table, columns) {
   sb += `const metadataStore = useMetadataStore();\n`;
   sb += `const submitLoading = ref(false);\n`;
   sb += `const tableName = '${table.tableName}';\n`;
-  sb += `const appId = sessionStorage.getItem('App-Id');\n\n`;
+  sb += `const appId = sessionStorage.getItem('App-Id');\n`;
+  sb += `const refreshing = ref(false);\n`;
+  sb += `const showPreview = ref(false);\n`;
+  sb += `const previewImages = ref([]);\n`;
+  sb += `const errorVisible = ref(false);\n`;
+  sb += `const errorMsg = ref('');\n\n`;
+
+
 
   for (const col of columns) {
     if (col.columnCategory === "business") {
@@ -983,16 +1027,14 @@ export function buildMobileSfcTemplate(table, columns) {
         sb += `const ${col.columnName}Options = ref([]);\n`;
         sb += `const show${col.columnName}Picker = ref(false);\n`;
       }
-      if (col.componentType === 'image-upload') {
-        sb += `const ${col.columnName}FileList = ref([]);\n`;
-      }
     }
   }
 
   sb += `\nconst form = reactive({\n`;
   for (const col of columns) {
     if (col.columnCategory === "business") {
-      sb += `  ${col.columnName}: undefined,\n`;
+      const defaultValue = ['upload', 'image-upload'].includes(col.componentType) ? '[]' : 'undefined';
+      sb += `  ${col.columnName}: ${defaultValue},\n`;
     }
   }
   sb += `});\n\n`;
@@ -1004,39 +1046,126 @@ export function buildMobileSfcTemplate(table, columns) {
   sb += `  }\n`;
   sb += `});\n\n`;
 
-  sb += `const loadOptions = () => {\n`;
+  sb += `const loadOptions = async () => {\n`;
+  sb += `  const promises = [];\n`;
   for (const col of columns) {
     if (col.columnCategory === "business" && isSelectType(col.componentType)) {
-      sb += `  metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId).then(data => {\n`;
+      sb += `  promises.push(metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId).then(data => {\n`;
       sb += `    ${col.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);\n`;
-      sb += `  });\n`;
+      sb += `  }));\n`;
     }
   }
+  sb += `  await Promise.all(promises);\n`;
+  sb += `};\n\n`;
+
+  sb += `const onRefresh = async () => {\n`;
+  sb += `  Object.keys(ticketMap).forEach(key => delete ticketMap[key]);\n`;
+  sb += `  await loadOptions();\n`;
+  sb += `  if (currentId.value && currentMode.value !== 'add') {\n`;
+  sb += `    await loadDetail();\n`;
+  sb += `  }\n`;
+  sb += `  refreshing.value = false;\n`;
+  sb += `  showToast('刷新成功');\n`;
+  sb += `};\n\n`;
+
+
+
+  sb += `const parseFiles = (val) => {\n`;
+  sb += `  if (!val) return [];\n`;
+  sb += `  let list = [];\n`;
+  sb += `  if (typeof val === 'string') {\n`;
+  sb += `    if (val.startsWith('[')) {\n`;
+  sb += `      try { list = JSON.parse(val); } catch (e) { list = []; }\n`;
+  sb += `    } else {\n`;
+  sb += `      list = val.split(',').filter(Boolean).map(i => ({ id: i }));\n`;
+  sb += `    }\n`;
+  sb += `  } else {\n`;
+  sb += `    list = Array.isArray(val) ? val : [val];\n`;
+  sb += `  }\n`;
+  sb += `  return list.map(i => {\n`;
+  sb += `    const obj = typeof i === 'object' ? { ...i } : { id: i };\n`;
+  sb += `    if (obj.url && obj.url.includes('ticket=')) delete obj.url;\n`;
+  sb += `    return obj;\n`;
+  sb += `  });\n`;
+
   sb += `};\n\n`;
 
   sb += `const loadDetail = async () => {\n`;
   sb += `  const res = await request({ url: \`/lowCode/data/\${tableName}/\${currentId.value}\`, method: 'get' });\n`;
-  sb += `  if (res.code === 200) Object.assign(form, res.data);\n`;
+  sb += `  if (res.code === 200 && res.data) {\n`;
+  sb += `    const row = res.data;\n`;
+  
+  for (const col of columns) {
+    if (UPLOAD_COMPONENTS.includes(col.componentType)) {
+      sb += `    const ${col.columnName}Files = parseFiles(row.${col.columnName});\n`;
+      sb += `    for (const f of ${col.columnName}Files) {\n`;
+      sb += `      if (f.id) {\n`;
+      sb += `        const ticketRes = await getLcFileTicket(f.id);\n`;
+      sb += `        if (ticketRes.code === 200) {\n`;
+      sb += `          f.url = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?ticket=' + ticketRes.data;\n`;
+      sb += `          ticketMap[f.id] = f.url;\n`;
+      sb += `        }\n`;
+      sb += `      }\n`;
+      if (['image-upload'].includes(col.componentType)) {
+        sb += `      f.isImage = true;\n`;
+      }
+      sb += `      f.status = 'done';\n`;
+      sb += `    }\n`;
+      sb += `    row.${col.columnName} = ${col.columnName}Files;\n`;
+
+    }
+  }
+
+  sb += `    Object.assign(form, row);\n`;
+  sb += `  }\n`;
   sb += `};\n\n`;
+
+
+
+
 
   sb += `const onSubmit = async () => {\n`;
   sb += `  submitLoading.value = true;\n`;
   sb += `  try {\n`;
   sb += `    const isEdit = currentMode.value === 'edit';\n`;
+  sb += `    const postData = reactive({ ...form });\n`;
+
+  for (const col of columns) {
+    if (UPLOAD_COMPONENTS.includes(col.componentType)) {
+      sb += `    if (Array.isArray(postData.${col.columnName})) {\n`;
+      sb += `      postData.${col.columnName} = postData.${col.columnName}.map(f => f.id || f).filter(Boolean).join(',');\n`;
+      sb += `    }\n`;
+    }
+  }
+
+
   sb += `    const res = await request({\n`;
   sb += `      url: isEdit ? \`/lowCode/data/\${tableName}/\${currentId.value}\` : \`/lowCode/data/\${tableName}\`,\n`;
   sb += `      method: isEdit ? 'put' : 'post',\n`;
-  sb += `      data: form\n`;
+  sb += `      data: postData\n`;
   sb += `    });\n`;
   sb += `    if (res.code === 200) {\n`;
-  sb += `      showSuccessToast('保存成功');\n`;
+  sb += `      const success = vant.showSuccessToast || vant.showToast || (vant.Toast ? vant.Toast.success : null);\n`;
+  sb += `      if (success) success('保存成功');\n`;
   sb += `      emit('success');\n`;
+
   sb += `      if (!props.mode) router.back();\n`;
   sb += `    }\n`;
+  sb += `  } catch (error) {\n`;
+  sb += `    console.error(error);\n`;
+  sb += `    errorMsg.value = error.message || '保存失败';\n`;
+  sb += `    errorVisible.value = true;\n`;
   sb += `  } finally {\n`;
+
+
+
+
   sb += `    submitLoading.value = false;\n`;
   sb += `  }\n`;
   sb += `};\n\n`;
+
+
+
 
   sb += `const onBack = () => {\n`;
   sb += `  if (props.mode) emit('cancel');\n`;
@@ -1044,9 +1173,109 @@ export function buildMobileSfcTemplate(table, columns) {
   sb += `};\n\n`;
 
   sb += `const getLabel = (options, value) => {\n`;
+  sb += `  if (!options || !Array.isArray(options)) return value;\n`;
   sb += `  const item = options.find(o => String(o.id) === String(value));\n`;
   sb += `  return item ? item.name : value;\n`;
   sb += `};\n\n`;
+
+  sb += `const ticketMap = reactive({});\n`;
+  sb += `const getLcFileTicket = (id) => request({ url: '/lowCode/file/ticket/' + id, method: 'get' });\n\n`;
+
+  sb += `watch(ticketMap, (newMap) => {\n`;
+  for (const col of columns) {
+    if (['upload', 'image-upload'].includes(col.componentType)) {
+      sb += `  if (Array.isArray(form.${col.columnName})) {\n`;
+      sb += `    form.${col.columnName}.forEach(f => {\n`;
+      sb += `      const id = f.id || (typeof f === 'string' ? f : null);\n`;
+      sb += `      if (id && newMap[id] && newMap[id].includes('ticket=') && f.url !== newMap[id]) {\n`;
+      sb += `        f.url = newMap[id];\n`;
+      sb += `      }\n`;
+      sb += `    });\n`;
+      sb += `  }\n`;
+    }
+  }
+  sb += `}, { deep: true });\n\n`;
+
+  sb += `const onClickPreview = async (file) => {\n`;
+  sb += `  let url = file.url || getPreviewUrl(file);\n`;
+  sb += `  if (file.id) {\n`;
+  sb += `    const res = await getLcFileTicket(file.id);\n`;
+  sb += `    if (res.code === 200) {\n`;
+  sb += `      url = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?ticket=' + res.data;\n`;
+  sb += `      file.url = url;\n`;
+  sb += `      ticketMap[file.id] = url;\n`;
+  sb += `    }\n`;
+  sb += `  }\n`;
+  sb += `  previewImages.value = [url];\n`;
+  sb += `  showPreview.value = true;\n`;
+  sb += `};\n\n`;
+
+
+  sb += `const getPreviewUrl = (file) => {\n`;
+
+
+  sb += `  if (!file) return '';\n`;
+  sb += `  const id = file.id || (typeof file === 'string' ? file : null);\n`;
+  sb += `  if (id && ticketMap[id] && ticketMap[id].includes('ticket=')) return ticketMap[id];\n\n`;
+  sb += `  if (file.url && file.url.startsWith('http')) return file.url;\n`;
+  sb += `  let url = file.url || (id ? \`/lowCode/file/preview/\${id}\` : '');\n`;
+  sb += `  if (url.startsWith('/')) {\n`;
+  sb += `    url = (import.meta.env.VITE_APP_BASE_API || '') + url;\n`;
+  sb += `  }\n\n`;
+  sb += `  if (id && !ticketMap[id]) {\n`;
+  sb += `    ticketMap[id] = url;\n`;
+  sb += `    getLcFileTicket(id).then(res => {\n`;
+  sb += `      if (res.code === 200 && res.data) {\n`;
+  sb += `        ticketMap[id] = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?ticket=' + res.data;\n`;
+  sb += `      }\n`;
+  sb += `    }).catch(() => {});\n`;
+  sb += `  }\n`;
+  sb += `  return url;\n`;
+  sb += `};\n\n`;
+
+  sb += `const onAfterRead = async (file, columnName, isImageField) => {\n`;
+  sb += `  const files = Array.isArray(file) ? file : [file];\n`;
+  sb += `  for (const f of files) {\n`;
+  sb += `    f.status = 'uploading';\n`;
+  sb += `    f.message = '上传中...';\n`;
+  sb += `    const formData = new FormData();\n`;
+  sb += `    formData.append('file', f.file);\n`;
+  sb += `    try {\n`;
+  sb += `      const res = await request({\n`;
+  sb += `        url: \`/lowCode/file/upload/\${tableName}\`,\n`;
+  sb += `        method: 'post',\n`;
+  sb += `        data: formData,\n`;
+  sb += `        headers: { 'Content-Type': 'multipart/form-data' }\n`;
+  sb += `      });\n`;
+  sb += `      if (res.code === 200) {\n`;
+  sb += `        const serverFile = res.data;\n`;
+  sb += `        if (serverFile.id) {\n`;
+  sb += `          const ticketRes = await getLcFileTicket(serverFile.id);\n`;
+  sb += `          if (ticketRes.code === 200) {\n`;
+  sb += `            serverFile.url = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?ticket=' + ticketRes.data;\n`;
+  sb += `            ticketMap[serverFile.id] = serverFile.url;\n`;
+  sb += `          }\n`;
+  sb += `        }\n`;
+  sb += `        Object.assign(f, serverFile);\n`;
+  sb += `        if (isImageField) {\n`;
+  sb += `          f.isImage = true;\n`;
+  sb += `        }\n`;
+
+
+  sb += `        f.status = 'done';\n`;
+
+  sb += `      } else {\n`;
+
+  sb += `        f.status = 'failed';\n`;
+  sb += `        f.message = res.msg || '上传失败';\n`;
+  sb += `      }\n`;
+  sb += `    } catch (error) {\n`;
+  sb += `      f.status = 'failed';\n`;
+  sb += `      f.message = '上传出错';\n`;
+  sb += `    }\n`;
+  sb += `  }\n`;
+  sb += `};\n\n`;
+
 
   sb += `</script>\n\n`;
   sb += `<style scoped>\n`;
@@ -1057,7 +1286,37 @@ export function buildMobileSfcTemplate(table, columns) {
   sb += `.form-group {\n`;
   sb += `  margin-top: 12px !important;\n`;
   sb += `}\n`;
+  sb += `.mobile-file-list {\n`;
+  sb += `  margin-top: 10px;\n`;
+  sb += `}\n`;
+  sb += `.mobile-file-item {\n`;
+  sb += `  display: flex;\n`;
+  sb += `  align-items: center;\n`;
+  sb += `  padding: 8px 12px;\n`;
+  sb += `  background: #f7f8fa;\n`;
+  sb += `  border-radius: 4px;\n`;
+  sb += `  margin-bottom: 6px;\n`;
+  sb += `}\n`;
+  sb += `.file-icon {\n`;
+  sb += `  font-size: 18px;\n`;
+  sb += `  color: #1989fa;\n`;
+  sb += `  margin-right: 8px;\n`;
+  sb += `}\n`;
+  sb += `.file-name {\n`;
+  sb += `  flex: 1;\n`;
+  sb += `  font-size: 14px;\n`;
+  sb += `  color: #323233;\n`;
+  sb += `  overflow: hidden;\n`;
+  sb += `  text-overflow: ellipsis;\n`;
+  sb += `  white-space: nowrap;\n`;
+  sb += `}\n`;
+  sb += `.file-delete {\n`;
+  sb += `  font-size: 16px;\n`;
+  sb += `  color: #969799;\n`;
+  sb += `  margin-left: 8px;\n`;
+  sb += `}\n`;
   sb += `</style>`;
+
 
   return sb;
 }
@@ -1092,7 +1351,7 @@ export function buildMobileListSfcTemplate(table, columns) {
       sb += `                <span v-else>无</span>\n`;
       sb += `              </div>\n`;
       sb += `            </div>\n`;
-    } else if (col.componentType === 'file-upload') {
+    } else if (col.componentType === 'upload') {
       sb += `            <div class="custom-label">\n`;
       sb += `              ${col.columnComment}: \n`;
       sb += `              <template v-if="item.${col.columnName}">\n`;
@@ -1131,12 +1390,20 @@ export function buildMobileListSfcTemplate(table, columns) {
   sb += `    <van-popup v-model:show="showDetail" position="right" closeable :style="{ width: '100%', height: '100%' }">\n`;
   sb += `      <dynamic-renderer v-if="showDetail" :path="getFormPath()" :id="currentId" :mode="formMode" @success="handleSuccess" @cancel="showDetail = false" />\n`;
   sb += `    </van-popup>\n`;
+  sb += `    <!-- 确认弹窗 -->\n`;
+  sb += `    <van-dialog \n`;
+  sb += `      v-model:show="confirmVisible" \n`;
+  sb += `      title="提示" \n`;
+  sb += `      :message="confirmMsg" \n`;
+  sb += `      show-cancel-button \n`;
+  sb += `      @confirm="onConfirmAction" \n`;
+  sb += `    />\n`;
   sb += `  </div>\n`;
   sb += `</template>\n\n`;
 
   sb += `<script setup>\n`;
-  sb += `import { ref, reactive, onMounted } from 'vue';\n`;
-  sb += `import { showConfirmDialog, showSuccessToast } from 'vant';\n`;
+  sb += `import { ref, reactive, onMounted, watch } from 'vue';\n`;
+  sb += `import * as vant from 'vant';\n`;
   sb += `import request from '@/utils/request';\n`;
   sb += `import useMetadataStore from '@/store/modules/metadata';\n`;
   sb += `import { getToken } from '@/utils/auth';\n`;
@@ -1161,6 +1428,10 @@ export function buildMobileListSfcTemplate(table, columns) {
   sb += `const formMode = ref('view');\n\n`;
 
   sb += `const tableName = '${table.tableName}';\n\n`;
+  sb += `const confirmVisible = ref(false);\n`;
+  sb += `const confirmMsg = ref('');\n`;
+  sb += `const confirmAction = ref(null);\n\n`;
+
 
   sb += `onMounted(() => {\n`;
   sb += `  const appId = sessionStorage.getItem('App-Id');\n`;
@@ -1179,33 +1450,47 @@ export function buildMobileListSfcTemplate(table, columns) {
   sb += `});\n\n`;
 
   sb += `const onLoad = async () => {\n`;
-  sb += `  if (refreshing.value) {\n`;
+  sb += `  if (loading.value && queryParams.pageNum !== 1) return;\n`;
+  sb += `  loading.value = true;\n`;
+  sb += `  if (queryParams.pageNum === 1) {\n`;
   sb += `    dataList.value = [];\n`;
   sb += `    refreshing.value = false;\n`;
   sb += `  }\n`;
-  sb += `  const res = await request({ url: \`/lowCode/data/\${tableName}/list\`, method: 'get', params: queryParams });\n`;
-  sb += `  if (res.code === 200) {\n`;
-  sb += `    dataList.value.push(...res.rows);\n`;
-  sb += `    loading.value = false;\n`;
+  sb += `  try {\n`;
+  sb += `    const res = await request({ url: \`/lowCode/data/\${tableName}/list\`, method: 'get', params: queryParams });\n`;
+
+
+  sb += `    if (res.code === 200) {\n`;
+  sb += `      dataList.value.push(...res.rows);\n`;
   if (table.isWorkflowEnabled === '1') {
-    sb += `    if (dataList.value.length >= res.total) finished.value = true;\n`;
+    sb += `      if (dataList.value.length >= res.total) finished.value = true;\n`;
   } else {
-    sb += `    if (dataList.value.length >= (res.total || 0)) finished.value = true;\n`;
+    sb += `      if (dataList.value.length >= (res.total || 0)) finished.value = true;\n`;
   }
-  sb += `    queryParams.pageNum++;\n`;
+  sb += `      queryParams.pageNum++;\n`;
+  sb += `    }\n`;
+
+  sb += `  } finally {\n`;
+  sb += `    loading.value = false;\n`;
   sb += `  }\n`;
   sb += `};\n\n`;
+
 
   sb += `const onSearch = () => {\n`;
   sb += `  onRefresh();\n`;
   sb += `};\n\n`;
 
   sb += `const onRefresh = () => {\n`;
-  sb += `  finished.value = false;\n`;
+  sb += `  Object.keys(ticketMap).forEach(key => delete ticketMap[key]);\n`;
   sb += `  queryParams.pageNum = 1;\n`;
+  sb += `  finished.value = false;\n`;
   sb += `  loading.value = true;\n`;
   sb += `  onLoad();\n`;
   sb += `};\n\n`;
+
+
+
+
 
   sb += `const handleAdd = () => {\n`;
   sb += `  currentId.value = null;\n`;
@@ -1226,32 +1511,40 @@ export function buildMobileListSfcTemplate(table, columns) {
   sb += `};\n\n`;
 
   sb += `const handleDelete = (item) => {\n`;
-  sb += `  showConfirmDialog({\n`;
-  sb += `    title: '提示',\n`;
-  sb += `    message: '确定要删除该数据吗？',\n`;
-  sb += `  }).then(async () => {\n`;
+  sb += `  confirmMsg.value = '确定要删除该数据吗？';\n`;
+  sb += `  confirmAction.value = async () => {\n`;
   sb += `    const res = await request({ url: \`/lowCode/data/\${tableName}/\${item.id}\`, method: 'delete' });\n`;
   sb += `    if (res.code === 200) {\n`;
-  sb += `      showSuccessToast('删除成功');\n`;
+  sb += `      const success = vant.showSuccessToast || vant.showToast || (vant.Toast ? vant.Toast.success : null);\n`;
+  sb += `      if (success) success('删除成功');\n`;
   sb += `      onRefresh();\n`;
   sb += `    }\n`;
-  sb += `  }).catch(() => {});\n`;
+  sb += `  };\n`;
+  sb += `  confirmVisible.value = true;\n`;
   sb += `};\n\n`;
+
+
 
   if (table.isWorkflowEnabled === '1') {
     sb += `const handleSubmit = (item) => {\n`;
-    sb += `  showConfirmDialog({\n`;
-    sb += `    title: '提示',\n`;
-    sb += `    message: '确认提交审核吗？',\n`;
-    sb += `  }).then(async () => {\n`;
+    sb += `  confirmMsg.value = '确认提交审核吗？';\n`;
+    sb += `  confirmAction.value = async () => {\n`;
     sb += `    const res = await request({ url: '/api/lc/flow/submit', method: 'post', data: { modelId: ${table.id}, recordId: item.id } });\n`;
     sb += `    if (res.code === 200) {\n`;
-    sb += `      showSuccessToast('提交成功');\n`;
+    sb += `      const success = vant.showSuccessToast || vant.showToast || (vant.Toast ? vant.Toast.success : null);\n`;
+    sb += `      if (success) success('提交成功');\n`;
     sb += `      onRefresh();\n`;
     sb += `    }\n`;
-    sb += `  }).catch(() => {});\n`;
+    sb += `  };\n`;
+    sb += `  confirmVisible.value = true;\n`;
     sb += `};\n\n`;
   }
+
+  sb += `const onConfirmAction = () => {\n`;
+  sb += `  if (confirmAction.value) confirmAction.value();\n`;
+  sb += `};\n\n`;
+
+
 
   sb += `const handleSuccess = () => {\n`;
   sb += `  showDetail.value = false;\n`;
@@ -1263,7 +1556,8 @@ export function buildMobileListSfcTemplate(table, columns) {
   sb += `  const appId = sessionStorage.getItem('App-Id');\n`;
   sb += `  const base = appId ? \`/app/\${appId}\` : '/main';\n`;
   sb += `  return \`\${base}/mobile\${path}\`;\n`;
-  sb += `};\n\n`;  sb += `const getLabel = (options, value) => {\n`;
+  sb += `};\n\n`;
+  sb += `const getLabel = (options, value) => {\n`;
   sb += `  if (!options || !Array.isArray(options)) return value;\n`;
   sb += `  const item = options.find(o => String(o.id) === String(value));\n`;
   sb += `  return item ? item.name : value;\n`;
@@ -1340,7 +1634,8 @@ export function buildMobileListSfcTemplate(table, columns) {
   sb += `.add-btn {\n`;
   sb += `  position: fixed !important;\n`;
   sb += `  right: 20px !important;\n`;
-  sb += `  bottom: 40px !important;\n`;
+  sb += `  left: auto !important;\n`;
+  sb += `  bottom: 100px !important;\n`;
   sb += `  width: 56px !important;\n`;
   sb += `  height: 56px !important;\n`;
   sb += `  border-radius: 50% !important;\n`;

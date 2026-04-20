@@ -6,6 +6,7 @@ import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.domain.SysLcPageVersion;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageRegistry;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
@@ -157,10 +158,12 @@ public class SysLcDynamicPageController extends BaseController {
      */
     @GetMapping({ "/listVersions", "/{appKey}/listVersions" })
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:query')")
-    public AjaxResult listVersions(@PathVariable(value = "appKey", required = false) String appKey,
+    public TableDataInfo listVersions(@PathVariable(value = "appKey", required = false) String appKey,
             @RequestParam String pageCode, @RequestParam String terminalType,
             @RequestParam(required = false) Long modelId) {
-        return AjaxResult.success(dynamicPageService.selectVersionList(pageCode, terminalType, modelId));
+        startPage();
+        List<SysLcPageVersion> list = dynamicPageService.selectVersionList(pageCode, terminalType, modelId);
+        return getDataTable(list);
     }
 
     /**

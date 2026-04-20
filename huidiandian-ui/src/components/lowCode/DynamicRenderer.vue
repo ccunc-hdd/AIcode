@@ -51,28 +51,40 @@ const loadDynamicComponent = async () => {
   try {
     const res = await getPageRegistry(cleanPath)
     if (res.code === 200 && res.data) {
-      // 修复路径中的双斜杠问题，防止在移动端环境下解析失败
-      const entryUrl = res.data.remoteUrl.replace(/\/+/g, '/')
-      const baseUrl = entryUrl.substring(0, entryUrl.lastIndexOf('/') + 1)
-      const remoteUrl = window.location.origin + entryUrl + '?t=' + Date.now()
+      // 修复路径中的双斜杠问题，同时保护协议头不被破坏
+      let entryUrl = res.data.remoteUrl;
+      const protocolMatch = entryUrl.match(/^https?:\/\//);
+      if (protocolMatch) {
+        const protocol = protocolMatch[0];
+        const rest = entryUrl.substring(protocol.length).replace(/\/+/g, '/');
+        entryUrl = protocol + rest;
+      } else {
+        entryUrl = entryUrl.replace(/\/+/g, '/');
+      }
 
-      const remoteModule = await import(/* @vite-ignore */ remoteUrl)
+      const remoteUrl = entryUrl.startsWith('http') ? entryUrl : window.location.origin + entryUrl;
+      const baseUrl = remoteUrl.substring(0, remoteUrl.lastIndexOf('/') + 1);
+      const finalRemoteUrl = remoteUrl + '?t=' + Date.now();
+      const cssUrl = baseUrl + 'page.css?t=' + Date.now();
+      const remoteModule = await import(/* @vite-ignore */ finalRemoteUrl)
       if (!remoteModule || !remoteModule.get) {
         errorMsg.value = '无效的远程模块入口'
         return
       }
 
-      const cssUrl = window.location.origin + baseUrl + 'page.css?t=' + Date.now()
+      // 处理 CSS 加载，增加更健壮的重复项检查（忽略查询参数）
       const links = document.getElementsByTagName('link')
       let cssLoaded = false
+      const targetCssPath = cssUrl.split('?')[0];
+
       for (let i = 0; i < links.length; i++) {
-        // 使用完整路径匹配，并处理可能的重复斜杠
-        const normalizedHref = links[i].href.replace(/\/+/g, '/')
-        if (normalizedHref.includes(baseUrl + 'page.css')) {
+        const existingHref = links[i].href.split('?')[0];
+        if (existingHref === targetCssPath) {
           cssLoaded = true
           break
         }
       }
+
       if (!cssLoaded) {
         const link = document.createElement('link')
         link.rel = 'stylesheet'

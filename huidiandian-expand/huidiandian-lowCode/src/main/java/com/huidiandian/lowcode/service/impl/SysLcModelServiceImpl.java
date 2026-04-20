@@ -433,6 +433,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = "lcModelColumn", allEntries = true)
     public void batchSaveModelColumn(List<SysLcModelColumn> columns) {
         if (columns == null || columns.isEmpty()) {
             return;
@@ -457,6 +458,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = "lcModelColumn", allEntries = true)
     public void updateModelColumnSort(List<SysLcModelColumn> columns) {
         if (columns == null || columns.isEmpty()) {
             return;

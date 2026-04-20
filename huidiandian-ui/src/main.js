@@ -22,6 +22,13 @@ import '@/assets/styles/index.scss' // global css
 import Vant from 'vant';
 import 'vant/lib/index.css';
 
+import NProgress from 'nprogress'
+import 'nprogress/nprogress.css'
+
+// Vue-ECharts
+import VChart from 'vue-echarts';
+window.__HC_VUE_ECHARTS__ = VChart;
+
 import App from './App'
 import store from './store'
 import router from './router'
@@ -45,6 +52,14 @@ import useUserStore from '@/store/modules/user'
 import useMetadataStore from '@/store/modules/metadata'
 import { getConfigKey } from "@/api/system/config"
 import { parseTime, resetForm, addDateRange, handleTree, selectDictLabel, selectDictLabels } from '@/utils/huidiandian'
+
+import * as VueUse from '@vueuse/core'
+import IconSelect from '@/components/IconSelect'
+import iFrame from '@/components/iFrame'
+import { defineAsyncComponent } from 'vue'
+
+const DataServiceDialog = defineAsyncComponent(() => import('@/components/lowCode/DataServiceDialog.vue'))
+const ApiTestDialog = defineAsyncComponent(() => import('@/components/lowCode/ApiTestDialog.vue'))
 
 // 分页组件
 import Pagination from '@/components/Pagination'
@@ -133,6 +148,10 @@ app.component('Screenfull', Screenfull)
 app.component('SizeSelect', SizeSelect)
 app.component('svg-icon', SvgIcon)
 app.component('SvgIcon', SvgIcon) // 同时支持大写形式
+app.component('IconSelect', IconSelect)
+app.component('iFrame', iFrame)
+app.component('DataServiceDialog', DataServiceDialog)
+app.component('ApiTestDialog', ApiTestDialog)
 
 app.use(DictData) // 字典数据通常是一个插件形式导入
 
@@ -144,6 +163,7 @@ app.use(VueAMap)
 
 directive(app)
 app.use(Vant)
+app.component('VChart', VChart)
 
 // 使用element-plus 并且设置全局的大小
 app.use(ElementPlus, {
@@ -166,6 +186,11 @@ window.__HC_VUE_ROUTER__ = VueRouter
 window.__HC_ROUTER__ = router
 import * as echarts from 'echarts'
 window.__HC_ECHART__ = echarts
+window.echarts = echarts
+window.axios = request
+window.Cookies = Cookies
+window.NProgress = NProgress
+window.VueUse = VueUse
 // 高德地图全局配置（MapSelect 等组件会自动读取）
 window.__AMAP_KEY__ = '811e59b6adbe2cfa9b3af00c2063b3fe'
 window.__AMAP_SECURITY_JS_CODE__ = '2cf8a89abd391bd4d9640f89eaf14919'
@@ -214,6 +239,11 @@ window.TopNav = TopNav;
 window.Screenfull = Screenfull;
 window.SizeSelect = SizeSelect;
 window.SvgIcon = SvgIcon;
+window.IconSelect = IconSelect;
+window.iFrame = iFrame;
+// 异步组件在 window 上也通过异步导出
+window.DataServiceDialog = DataServiceDialog;
+window.ApiTestDialog = ApiTestDialog;
 
 import * as ElementPlusAll from 'element-plus'
 window.ElementPlus = ElementPlusAll
@@ -225,3 +255,4 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 window.ElementPlusIconsVue = ElementPlusIconsVue
 
 window.vant = Vant
+window.VChart = VChart

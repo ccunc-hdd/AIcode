@@ -47,19 +47,16 @@
         <where>
             page_code = #{pageCode} and terminal_type = #{terminalType}
             <choose>
-                <when test="modelId != null and (pageCategory != null and pageCategory != '')">
-                    and (model_id = #{modelId} or page_category = #{pageCategory})
-                </when>
                 <when test="modelId != null">
                     and model_id = #{modelId}
                 </when>
-                <when test="pageCategory != null and pageCategory != ''">
-                    and page_category = #{pageCategory}
-                </when>
                 <otherwise>
-                    and model_id is null and (page_category is null or page_category = '')
+                    and model_id is null
                 </otherwise>
             </choose>
+            <if test="pageCategory != null and pageCategory != ''">
+                and page_category = #{pageCategory}
+            </if>
         </where>
     </select>
 

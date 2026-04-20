@@ -668,7 +668,7 @@ async function handlePreview(row) {
         });
         proxy.$modal.closeLoading();
 
-        const versions = res.data || [];
+        const versions = res.rows || [];
         if (versions.length === 0) {
             proxy.$modal.msgWarning("该页面尚未发布，请先执行“编译发布”操作后再进行预览");
             return;
@@ -796,8 +796,8 @@ function handleVersionHistory(row) {
 function getVersionList() {
     versionLoading.value = true;
     listPageVersions(versionQueryParams.value).then(response => {
-        versionList.value = response.data || [];
-        versionTotal.value = response.total || (response.data ? response.data.length : 0);
+        versionList.value = response.rows || [];
+        versionTotal.value = response.total || 0;
     }).finally(() => {
         versionLoading.value = false;
     });
