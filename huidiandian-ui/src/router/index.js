@@ -42,11 +42,21 @@ const baseConstantRoutes = [
   },
   {
     path: '/login',
-    component: () => import('@/views/pc/login'),
+    component: () => isMobile() ? import('@/views/mobile/login.vue') : import('@/views/pc/login'),
+    hidden: true
+  },
+  {
+    path: '/app/:appKey/login',
+    component: () => isMobile() ? import('@/views/mobile/login.vue') : import('@/views/pc/login'),
     hidden: true
   },
   {
     path: '/register',
+    component: () => import('@/views/pc/register'),
+    hidden: true
+  },
+  {
+    path: '/app/:appKey/register',
     component: () => import('@/views/pc/register'),
     hidden: true
   },
@@ -65,13 +75,14 @@ const baseConstantRoutes = [
   },
   {
     path: '/',
-    component: Layout,
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : import('@/layout/index.vue'),
+    name: 'Root',
     hidden: true,
     redirect: '/index',
     children: [
       {
         path: 'index',
-        component: () => import('@/views/pc/index'),
+        component: () => isMobile() ? import('@/views/mobile/index.vue') : import('@/views/pc/index'),
         name: 'Index',
         meta: { title: '首页', icon: 'dashboard', affix: true }
       }
@@ -93,10 +104,24 @@ const baseConstantRoutes = [
   },
   {
     path: '/portal',
-    component: () => import('@/views/pc/portal'),
+    component: () => isMobile() ? import('@/layout/MobileLayout.vue') : import('@/views/pc/portal'),
     name: 'PortalLayout',
     hidden: true,
     children: []
+  },
+  {
+    path: '/dev',
+    component: Layout,
+    hidden: true,
+    redirect: '/dev/index',
+    children: [
+      {
+        path: 'index',
+        component: () => import('@/views/pc/dev'),
+        name: 'StaticDevIndex',
+        meta: { title: '开发中心', icon: 'dashboard', affix: true }
+      }
+    ]
   },
   {
     path: '/system/library/preview',
@@ -288,131 +313,12 @@ const baseDynamicRoutes = [
   }
 ]
 
-/**
- * 为一组路由自动生成 /app/:appKey 前缀别名（alias）
- * appId: 如果传入了具体的 appId，则生成字面量别名，否则生成通配符别名
- */
-export function addAppKeyAlias(routes, parentPath = '', appId = null) {
-  const noPrefixPaths = new Set(['/401', '/:pathMatch(.*)*'])
-
-  return routes.map(route => {
-    if (noPrefixPaths.has(route.path)) return route
-
-    const aliased = { ...route }
-
-    // 计算当前路由的正规化绝对路径（不含 App 前缀）
-    let fullPath = route.path
-    if (!fullPath.startsWith('/')) {
-      fullPath = (parentPath + '/' + fullPath).replace(/\/+/g, '/')
-    }
-
-    // 针对根路由、绝对路由或合并后的全路径，添加子应用前缀作为别名
-    // 优先级优化：如果有具体的 appId，使用字面量别名以提高匹配权重
-    const appPrefix = appId ? `/app/${appId}` : '/app/:appKey'
-    
-    // 特殊处理根路径：/app/:appKey (不带后缀斜杠)
-    const normalizedFullPath = fullPath === '/' ? '' : fullPath
-    const aliasPath = appPrefix + normalizedFullPath
-
-    // alias 可以是数组，与原有 alias 合并
-    const existingAlias = Array.isArray(aliased.alias)
-      ? aliased.alias
-      : aliased.alias
-        ? [aliased.alias]
-        : []
-    
-    // 避免重复添加相同的别名
-    if (!existingAlias.includes(aliasPath)) {
-      aliased.alias = [...existingAlias, aliasPath]
-    }
-
-    // 递归处理子路由，将当前全路径作为父路径传递
-    if (aliased.children && aliased.children.length) {
-      aliased.children = addAppKeyAlias(aliased.children, fullPath, appId)
-    }
-
-    // 处理重定向路径：如果是内部路径且带有 appId 上下文，则自动补全前缀
-    if (aliased.redirect && typeof aliased.redirect === 'string' && aliased.redirect.startsWith('/') && appId) {
-      if (!aliased.redirect.startsWith('/app/')) {
-        aliased.redirect = `/app/${appId}${aliased.redirect}`
-      }
-    }
-
-    return aliased
-  })
-}
-
-// 移动端视图映射表 (路径 -> 移动端组件)
-const mobileViewMap = {
-  '/login': () => import('@/views/mobile/login.vue'),
-  '/index': () => import('@/views/mobile/index.vue'),
-  // 可以在此处继续添加移动端视图映射
-}
-
-/**
- * 根据设备类型调整路由配置
- */
-export function adjustRoutesForDevice(routes) {
-  if (!isMobile()) return routes;
-
-  const result = [];
-  routes.forEach(route => {
-    // 基础变更：如果使用了 Layout 且在移动端，切换为 MobileLayout (包含底部导航栏)
-    const newRoute = { ...route };
-    if (newRoute.component === Layout) {
-      newRoute.component = () => import('@/layout/MobileLayout.vue');
-    }
-
-    // 移动端全屏处理：如果访问 / 或 /index，确保它们在 MobileLayout 下渲染
-    if (newRoute.path === '/' && newRoute.children && newRoute.children.some(c => c.path === 'index')) {
-      const indexMobile = mobileViewMap['/index'];
-      if (indexMobile) {
-        result.push({
-          path: '/',
-          component: () => import('@/layout/MobileLayout.vue'),
-          name: 'MobileRoot',
-          redirect: '/index',
-          children: [
-            {
-              path: 'index',
-              component: indexMobile,
-              name: 'MobileIndex',
-              meta: { title: '首页' }
-            }
-          ]
-        });
-        return; // 跳过原本的 / 路由处理
-      }
-    }
-
-    const mobileComponent = mobileViewMap[newRoute.path];
-    if (mobileComponent) {
-      newRoute.component = mobileComponent;
-    }
-
-    if (newRoute.children && newRoute.children.length) {
-      newRoute.children = newRoute.children.map(child => {
-        const fullPath = (newRoute.path + '/' + child.path).replace(/\/+/g, '/');
-        const childMobileComponent = mobileViewMap[fullPath];
-        if (childMobileComponent) {
-          return { ...child, component: childMobileComponent };
-        }
-        return child;
-      });
-    }
-    result.push(newRoute);
-  });
-  return result;
-}
-
-// 最终导出的路由（已根据设备调整）
-export const constantRoutes = adjustRoutesForDevice(baseConstantRoutes);
-export const dynamicRoutes = adjustRoutesForDevice(baseDynamicRoutes);
+// 常量抽取
+export const constantRoutes = baseConstantRoutes;
+export const dynamicRoutes = baseDynamicRoutes;
 
 const router = createRouter({
   history: createWebHistory(),
-  // 移除初始化时的通配符别名，避免 Vue Router 4 参数不匹配警告。
-  // 刷新时的匹配将由 permission.js 拦截 404 后动态生成字面量别名来处理。
   routes: constantRoutes,
   scrollBehavior(to, from, savedPosition) {
     if (savedPosition) {
@@ -422,14 +328,5 @@ const router = createRouter({
   },
 })
 
-// 路由动态分发逻辑
-router.beforeEach((to, from, next) => {
-  if (isMobile()) {
-    // 如果是移动端且访问的是 PC 的特定布局可能需要重定向
-    // 这里可以根据业务需求进一步扩展
-    console.log('Mobile device detected, routing to:', to.path);
-  }
-  next();
-});
-
 export default router
+

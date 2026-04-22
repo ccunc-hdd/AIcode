@@ -43,6 +43,7 @@ import { getNormalPath } from '@/utils/huidiandian'
 import useTagsViewStore from '@/store/modules/tagsView'
 import useSettingsStore from '@/store/modules/settings'
 import usePermissionStore from '@/store/modules/permission'
+import useAppStore from '@/store/modules/app'
 
 const visible = ref(false)
 const top = ref(0)
@@ -63,6 +64,18 @@ const tagsIcon = computed(() => useSettingsStore().tagsIcon)
 watch(route, () => {
   addTags()
   moveToCurrentTag()
+})
+
+watch(() => routes.value, () => {
+  // terminal 切换导致 routes 重新生成时，重新初始化 affixTags
+  const res = filterAffixTags(routes.value)
+  affixTags.value = res
+  // 将不属于当前终端的 affix tags 从 visitedViews 中剔除
+  const tagsViewStore = useTagsViewStore()
+  tagsViewStore.visitedViews = tagsViewStore.visitedViews.filter(v => {
+    return !v.meta.affix || res.some(t => t.path === v.path)
+  })
+  initTags()
 })
 
 watch(visible, (value) => {
@@ -115,9 +128,18 @@ function filterAffixTags(routes, basePath = '') {
   let tags = []
   // 识别当前是否处于子应用模式
   const storageAppId = sessionStorage.getItem('App-Id')
+  const appStore = useAppStore()
 
   routes.forEach(route => {
     if (route.meta && route.meta.affix) {
+      // 防止不同终端的首页在 TagsView 中相互串门
+      if ((route.name === 'Index' || route.path === '/index') && appStore.terminal !== 'admin') {
+        return
+      }
+      if ((route.name === 'StaticDevIndex' || route.name === 'DynDevIndex') && appStore.terminal !== 'dev') {
+        return
+      }
+
       let tagPath = getNormalPath(basePath + '/' + route.path)
       
       // 如果处于子应用模式，且该路径属于需要同步前缀的范围（非首页或已含前缀的不处理）

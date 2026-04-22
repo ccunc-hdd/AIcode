@@ -1,0 +1,63 @@
+import { parseRouteContext } from '@/utils/routeContext'
+import useAppStore from '@/store/modules/app'
+import usePermissionStore from '@/store/modules/permission'
+import useUserStore from '@/store/modules/user'
+import { isPathMatch } from '@/utils/validate'
+
+const WHITE_LIST = ['/login', '/register', '/lowCode/preview/viewer', '/system/library/preview', '/lowCode/file/preview/**']
+
+function isWhiteList(path) {
+  if (WHITE_LIST.some(p => isPathMatch(p, path))) return true
+  const match = path.match(/^\/app\/[^/]+(\/.*)$/)
+  if (match) return WHITE_LIST.some(p => isPathMatch(p, match[1]))
+  return false
+}
+
+function isPortalPath(path) {
+  return path === '/portal' || path.startsWith('/portal/') || path.match(/^\/app\/[^/]+\/portal(\/.*)?$/)
+}
+
+export async function runContextGuard(to, from) {
+  const parsed = parseRouteContext(to)
+  const appKey = parsed.appKey
+  const inferredTerminal = parsed.terminal
+
+  const appStore = useAppStore()
+
+  // 1. 静默前缀修补：如果原本在子应用，但访问的主应用路径没带前缀（可能是由于老系统绝对跳转缺陷），则贴心补齐它
+  const isEscape = !to.path.startsWith('/app/') && !isWhiteList(to.path) && !isPortalPath(to.path)
+  const fromSubApp = from.path.startsWith('/app/')
+  if (appStore.appKey && isEscape && fromSubApp) {
+     return { path: `/app/${appStore.appKey}${to.path}`, query: to.query, hash: to.hash, replace: true }
+  }
+
+  // 2. 上下文切换执行
+  // 如果路径明确推断出了终端（如 /portal/*），则使用之；
+  // 否则，如果当前处于隔离模式（portal/user/dev），则应当回归 admin，除非它是白名单路径。
+  let terminal = inferredTerminal
+  if (!terminal) {
+    const isIsolated = ['portal', 'user', 'dev'].includes(appStore.terminal)
+    terminal = isIsolated ? 'admin' : (appStore.terminal || 'admin')
+  }
+
+  const appKeyChanged = appStore.appKey !== appKey
+  const terminalChanged = appStore.terminal !== terminal
+  
+  // 兜底校验：页面刷新后 Pinia 被重置为 null，此时可能无法察觉 SessionStorage 中仍遗留上个路由的脏数据
+  const sessionAppId = sessionStorage.getItem('App-Id') || null
+  const expectedAppKey = appKey || null
+  const sessionDirty = sessionAppId !== expectedAppKey
+
+  if (appKeyChanged || terminalChanged || sessionDirty) {
+    // 只有 appKey 切换或 session 脏数据时才立即 reset 路由表。
+    // terminal 切换不在此处 reset：Navbar.handleRoleSwitch 会提前调用 generateRoutes 完成路由注册，
+    // 此处 reset 会清空已注册路由导致跳转后 404；routeGuard 的 generateRoutes 内置了 terminalId
+    // 缓存，会自动在 terminal 不匹配时重新生成路由，无须在这里强制清除。
+    if (appKeyChanged || sessionDirty) {
+      usePermissionStore().resetState() // reset permissions cleanly
+    }
+    appStore.setContext({ appKey, terminal })
+  }
+
+  return true
+}

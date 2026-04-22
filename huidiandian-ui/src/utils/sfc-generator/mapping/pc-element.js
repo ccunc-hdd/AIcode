@@ -1,0 +1,83 @@
+export const EL_COMPONENTS_STRATEGY = {
+  "input": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-input v-else ${prop} placeholder="请输入${col.columnComment}" />`,
+  "textarea": (col, prop, value) => `
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ ${value} }}</div>
+              <el-input v-else type="textarea" ${prop} :rows="3" placeholder="请输入${col.columnComment}" />`,
+  "input-number": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-input-number v-else ${prop} placeholder="请输入${col.columnComment}" />`,
+  "select": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
+              <el-select v-else ${prop} placeholder="请选择${col.columnComment}" style="width: 100%">
+                <el-option v-for="item in ${col.columnName}Options" :key="item.id" :label="item.name" :value="item.id" />
+              </el-select>`,
+  "cascader": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
+              <el-cascader v-else ${prop} :options="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${col.columnComment}" style="width: 100%" />`,
+  "tree-select": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
+              <el-tree-select v-else ${prop} :data="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${col.columnComment}" style="width: 100%" />`,
+  "radio": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
+              <el-radio-group v-else ${prop}>
+                <el-radio v-for="item in ${col.columnName}Options" :key="item.id" :label="item.id">{{ item.name }}</el-radio>
+              </el-radio-group>`,
+  "checkbox": (col, prop, value) => `
+              <el-checkbox ${prop} label="${col.columnComment}" :disabled="isReadOnly" />`,
+  "checkbox-group": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
+              <el-checkbox-group v-else ${prop}>
+                <el-checkbox v-for="item in ${col.columnName}Options" :key="item.id" :label="item.id">{{ item.name }}</el-checkbox>
+              </el-checkbox-group>`,
+  "switch": (col, prop, value) => `
+              <el-switch ${prop} :disabled="isReadOnly" />`,
+  "date-picker": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-date-picker v-else ${prop} type="date" placeholder="选择日期" style="width: 100%" />`,
+  "time-picker": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-time-picker v-else ${prop} placeholder="选择时间" style="width: 100%" />`,
+  "time-select": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-time-select v-else ${prop} placeholder="选择时间" style="width: 100%" />`,
+  "rate": (col, prop, value) => `
+              <el-rate ${prop} :disabled="isReadOnly" />`,
+  "slider": (col, prop, value) => `
+              <el-slider ${prop} :disabled="isReadOnly" />`,
+  "color-picker": (col, prop, value) => `
+              <el-color-picker ${prop} :disabled="isReadOnly" />`,
+  "transfer": (col, prop, value) => `
+              <div v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</div>
+              <el-transfer v-else ${prop} :data="${col.columnName}Options" :props="{ label: 'name', key: 'id' }" />`,
+  "editor": (col, prop, value) => `
+              <div v-if="isReadOnly" v-html="${value}" class="editor-content-view"></div>
+              <Editor v-else ${prop} :min-height="500" />`,
+  "code-editor": (col, prop, value) => `
+              <MonacoEditor ${prop} language="javascript" height="500px" :read-only="isReadOnly" />`,
+  "input-relate": (col, prop, value, tableName) => {
+      const dialogType = col.relateType || 'select';
+      const showType = dialogType === 'select' ? 'title' : 'table';
+      return `<RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" dialog-type="${dialogType}" show-type="${showType}" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`;
+  },
+  "image-upload": (col, prop, value, tableName) => `
+              <image-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,
+  "upload": (col, prop, value, tableName) => `
+              <file-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,
+  "city-select": (col, prop, value) => `
+              <city-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`,
+  "map": (col, prop, value) => `
+              <map-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`,
+  "default": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ ${value} }}</span>
+              <el-input v-else ${prop} placeholder="请输入${col.columnComment}" />`
+};
+
+export const mapToElementTag = (col, tableName, modelId) => {
+  const component = col.componentType || "default";
+  const prop = `v-model="form.${col.columnName}"`;
+  const value = `form.${col.columnName}`;
+  const strategy = EL_COMPONENTS_STRATEGY[component] || EL_COMPONENTS_STRATEGY["default"];
+  return strategy(col, prop, value, tableName, modelId).trim();
+};

@@ -1,0 +1,68 @@
+import usePermissionStore from '@/store/modules/permission'
+import useAppStore from '@/store/modules/app'
+import useUserStore from '@/store/modules/user'
+import useSettingsStore from '@/store/modules/settings'
+import { isRouteNotFound } from '@/utils/routeContext'
+import router, { NotFoundRoute } from '../index'
+
+import { getToken } from '@/utils/auth'
+
+export async function runRouteGuard(to, from) {
+  const permissionStore = usePermissionStore()
+  const appStore = useAppStore()
+  const userStore = useUserStore()
+
+  const hasToken = !!getToken()
+  const isPortal = appStore.terminal === 'portal'
+
+  // 若无Token，且非 Portal 终端（非游客访问），则直接放行（由于已通过 authGuard，说明是白名单路径）
+  if (!hasToken && !isPortal) {
+    return true
+  }
+
+  // 1. 若已经成功拉取并渲染路由，切路径能够正常命中匹配，直接放行
+  if (permissionStore.isInitialized && !isRouteNotFound(to)) {
+    return true
+  }
+
+  // 2. 核心补偿逻辑：处理 Matcher 更新滞后产生的 404
+  if (isRouteNotFound(to)) {
+    const resolved = router.resolve(to.fullPath)
+    if (resolved.matched.length > 0 && !isRouteNotFound(resolved)) {
+      const rd = parseInt(to.query._rd || '0') + 1
+      return { ...to, query: { ...to.query, _rd: rd }, replace: true }
+    }
+
+    // 若彻底找不到路由且终端上下文不匹配，则触发初始化/重置
+    const currentTerminalId = `${appStore.terminal}@${appStore.appKey || 'main'}`
+    if (permissionStore.isInitialized && permissionStore.lastTerminalId !== currentTerminalId) {
+      permissionStore.resetState()
+    } else if (permissionStore.isInitialized) {
+      // 已经隔离初始化过了，仍然找不着，那就是真的找不着（可能是低代码页面，交给 dynamicPageGuard）
+      return true
+    }
+  }
+
+  try {
+    if (hasToken && userStore.roles.length === 0) {
+      await userStore.getInfo()
+      await useSettingsStore().getLayoutSettings()
+    }
+
+    await permissionStore.generateRoutes(appStore.terminal)
+    router.addRoute(NotFoundRoute)
+
+    // 二次补偿：刚生成完动态路由，可能当前的 'to' Matcher 仍未更新
+    if (isRouteNotFound(to)) {
+      const resolved = router.resolve(to.fullPath)
+      if (resolved.matched.length > 0 && !isRouteNotFound(resolved)) {
+         return { ...to, replace: true }
+      }
+    }
+    return true
+  } catch (e) {
+    console.error('[RouteGuard] generate routes fail:', e)
+    const loginPath = appStore.appKey ? `/app/${appStore.appKey}/login` : '/login'
+    return { path: loginPath, query: { redirect: to.fullPath }, replace: true }
+  }
+}

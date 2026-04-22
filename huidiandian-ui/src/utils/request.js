@@ -173,6 +173,10 @@ service.interceptors.response.use(res => {
         return handleLogOut(userStore)
       }
     } else {
+      // 防止刷新令牌本身的 401 被加入队列导致死锁
+      if (res.config.url.includes('/auth/refresh')) {
+        return Promise.reject('刷新令牌失效，请重新登录。')
+      }
       // 正在刷新中，将请求存入队列
       return new Promise((resolve, reject) => {
         requests.push((token, err) => {
@@ -217,6 +221,14 @@ service.interceptors.response.use(res => {
 
 function handleLogOut(userStore) {
   const permissionStore = usePermissionStore()
+  
+  // 立即清除本地 Token，防止因 Token 残留导致路由守卫无限死循环跳转
+  removeToken()
+  removeRefreshToken()
+  if (userStore) {
+    userStore.token = ''
+  }
+
   if (!isRelogin.show) {
     isRelogin.show = true
     ElMessageBox.confirm('登录状态已过期，您可以继续留在该页面，或者重新登录', '系统提示', {

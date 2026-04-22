@@ -69,6 +69,6 @@ export function refreshToken(token) {
     url: '/auth/refresh',
     method: 'post',
     params: { refreshToken: token },
-    headers: { isToken: false }
+    headers: { isToken: false, repeatSubmit: false }
   })
 }

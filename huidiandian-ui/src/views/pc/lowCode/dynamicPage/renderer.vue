@@ -1,12 +1,7 @@
 <template>
   <div class="dynamic-page-renderer">
-    <dynamic-renderer 
-      :path="routePath" 
-      :mode="route.query.mode" 
-      :id="route.query.id"
-      :key="routePath"
-      @switch-mode="handleSwitchMode"
-    />
+    <dynamic-renderer :path="routePath" :mode="route.query.mode" :id="route.query.id" :key="routePath"
+      @switch-mode="handleSwitchMode" />
   </div>
 </template>
 
@@ -17,11 +12,14 @@ import { useRoute, useRouter } from 'vue-router'
 const route = useRoute()
 const router = useRouter()
 
-// 自动剥离门户模式注入的 /portal 前缀，保证后端能找到页面注册信息
+// 自动剥离终端工作模式前缀（如 /dev, /user-mode, /portal），但保留子应用前缀和 /mobile 前缀
+// 这样才能匹配 index.vue 发布时生成的完整路径
 const routePath = computed(() => {
-  const raw = route.path.replace(/\/$/, '')
-  // 若经由门户导航，路径形如 /portal/dynamic/xxx，需还原为 /dynamic/xxx
-  return raw.startsWith('/portal/') ? raw.slice('/portal'.length) : raw
+  let raw = route.path.replace(/\/$/, '')
+  // 剥离工作模式前缀 (dev, user-mode, portal)
+  raw = raw.replace(/\/(dev|user-mode|portal)(\/|$)/, '$2')
+  if (!raw.startsWith('/')) raw = '/' + raw
+  return raw
 })
 
 const handleSwitchMode = (newMode, newId) => {
@@ -42,14 +40,14 @@ const handleSwitchMode = (newMode, newId) => {
 }
 </style>
 
-
 <style scoped>
 .dynamic-renderer-container {
   width: 100%;
   height: 100%;
   min-height: calc(100vh - 84px);
 }
-.app-container{
-  padding:0;
+
+.app-container {
+  padding: 0;
 }
 </style>

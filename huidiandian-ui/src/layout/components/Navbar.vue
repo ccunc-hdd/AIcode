@@ -17,7 +17,7 @@
 
         <screenfull id="screenfull" class="right-menu-item hover-effect" />
 
-        <el-tooltip content="返回主控制台" effect="dark" placement="bottom" v-if="currentAppId">
+        <el-tooltip content="返回主控制台" effect="dark" placement="bottom" v-if="currentAppId && !userStore.loginAppId">
           <div class="right-menu-item hover-effect theme-switch-wrapper" @click="handleExitApp">
             <el-icon><Back /></el-icon>
           </div>
@@ -38,17 +38,17 @@
           <header-notice id="header-notice" class="right-menu-item hover-effect" />
         </el-tooltip>
 
-        <el-tooltip content="工作模式切换" effect="dark" placement="bottom">
+        <el-tooltip content="工作模式切换" effect="dark" placement="bottom" v-if="!userStore.loginAppId">
           <el-dropdown @command="handleRoleSwitch" class="right-menu-item hover-effect" trigger="click">
             <div class="role-switch-wrapper">
               <svg-icon icon-class="monitor" />
             </div>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item v-if="permissionStore.terminalType !== 'admin'" command="admin">管理端</el-dropdown-item>
-                <el-dropdown-item v-if="permissionStore.terminalType !== 'dev'" command="dev">开发端</el-dropdown-item>
-                <el-dropdown-item v-if="permissionStore.terminalType !== 'user'" command="user">用户端</el-dropdown-item>
-                <el-dropdown-item v-if="permissionStore.terminalType !== 'portal'" command="portal">首页</el-dropdown-item>
+                <el-dropdown-item v-if="appStore.terminal !== 'admin'" command="admin">管理端</el-dropdown-item>
+                <el-dropdown-item v-if="appStore.terminal !== 'dev'" command="dev">开发端</el-dropdown-item>
+                <el-dropdown-item v-if="appStore.terminal !== 'user'" command="user">用户端</el-dropdown-item>
+                <el-dropdown-item v-if="appStore.terminal !== 'portal'" command="portal">首页</el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -133,9 +133,12 @@ function handleExitApp() {
 }
 
 function handleRoleSwitch(role) {
+  // Set context BEFORE pushing so contextGuard doesn't override or wipe state based on old state
+  appStore.setContext({ appKey: currentAppId.value || appStore.appKey, terminal: role })
+
   permissionStore.generateRoutes(role).then(() => {
     useTagsViewStore().delAllViews()
-    const targetPath = role === 'user' ? '/user-mode' : (role === 'portal' ? '/portal' : '/index')
+    const targetPath = role === 'user' ? '/user-mode' : (role === 'portal' ? '/portal' : (role === 'dev' ? '/dev' : '/index'))
     const finalUrl = getAppPath(targetPath)
     
     if (import.meta.env.PROD) {

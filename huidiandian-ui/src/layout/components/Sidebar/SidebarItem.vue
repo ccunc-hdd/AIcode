@@ -11,7 +11,7 @@
       </app-link>
     </template>
 
-    <el-sub-menu v-else ref="subMenu" :index="resolvePath(item.path)" teleported>
+    <el-sub-menu v-else-if="item.meta && item.meta.title" ref="subMenu" :index="resolvePath(item.path)" teleported>
       <template v-if="item.meta" #title>
         <svg-icon :icon-class="item.meta && item.meta.icon" />
         <span class="menu-title" :title="hasTitle(item.meta.title)">{{ item.meta.title }}</span>
@@ -20,6 +20,10 @@
       <sidebar-item v-for="(child, index) in item.children" :key="child.path + index" :is-nest="true" :item="child"
         :base-path="resolvePath(child.path)" class="nest-menu" />
     </el-sub-menu>
+    <template v-else>
+      <sidebar-item v-for="(child, index) in item.children" :key="child.path + index" :is-nest="isNest" :item="child"
+        :base-path="resolvePath(child.path)" class="nest-menu" />
+    </template>
   </div>
 </template>
 

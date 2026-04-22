@@ -104,11 +104,6 @@ public interface ISysLcModelService {
      * 
      * @param columns 模型列列表
      */
-    /**
-     * 批量保存模型列（新增或修改）
-     * 
-     * @param columns 模型列列表
-     */
     void batchSaveModelColumn(List<SysLcModelColumn> columns);
 
     /**

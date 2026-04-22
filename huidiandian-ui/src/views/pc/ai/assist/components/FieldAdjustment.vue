@@ -8,7 +8,7 @@
 
             <!-- 全局操作区 -->
             <div class="global-actions">
-                <el-button plain   @click="$emit('back')">  
+                <el-button plain @click="$emit('back')">
                     <el-icon class="mr4">
                         <Back />
                     </el-icon>
@@ -22,7 +22,8 @@
                     </el-button>
                     <template #dropdown>
                         <el-dropdown-menu>
-                            <el-dropdown-item @click="handleGenerateSubsystemFields">请生成“{{ subsystemName }}”各模块字段</el-dropdown-item>
+                            <el-dropdown-item @click="handleGenerateSubsystemFields">请生成“{{ subsystemName
+                                }}”各模块字段</el-dropdown-item>
                         </el-dropdown-menu>
                     </template>
                 </el-dropdown>
@@ -53,8 +54,10 @@
                                     </el-button>
                                     <template #dropdown>
                                         <el-dropdown-menu>
-                                           <el-dropdown-item @click="handleGenerateRelatedFields(mod)">请生成“{{ mod.name }}”的相关字段</el-dropdown-item>
-                                           <el-dropdown-item @click="handleGenerateSelectFields(mod)">请生成“{{ mod.name }}”的选择类字段</el-dropdown-item>
+                                            <el-dropdown-item @click="handleGenerateRelatedFields(mod)">请生成“{{ mod.name
+                                                }}”的相关字段</el-dropdown-item>
+                                            <el-dropdown-item @click="handleGenerateSelectFields(mod)">请生成“{{ mod.name
+                                                }}”的选择类字段</el-dropdown-item>
                                         </el-dropdown-menu>
                                     </template>
                                 </el-dropdown>
@@ -70,15 +73,16 @@
                             </el-table-column>
                             <el-table-column label="字段英文名称" min-width="100">
                                 <template #default="scope">
-                                    <el-input v-model="scope.row.columnName" placeholder="请输入英文名称" class="field-input" :disabled="!scope.row.isNew" />
+                                    <el-input v-model="scope.row.columnName" placeholder="请输入英文名称" class="field-input"
+                                        :disabled="!scope.row.isNew" />
                                 </template>
                             </el-table-column>
                             <el-table-column label="字段类别" min-width="140">
                                 <template #default="scope">
                                     <el-select v-model="scope.row.fieldType" placeholder="类别" class="field-select"
                                         :disabled="!scope.row.isNew || scope.row.columnName === 'category_id'">
-                                        <el-option v-for="dict in fieldTypeOptions" :key="dict.value" :label="dict.remark"
-                                            :value="dict.label" />
+                                        <el-option v-for="dict in fieldTypeOptions" :key="dict.value"
+                                            :label="dict.remark" :value="dict.label" />
                                     </el-select>
                                 </template>
                             </el-table-column>
@@ -88,10 +92,11 @@
                                         <span v-if="!scope.row.isNew" class="field-status-badge">已添加</span>
                                         <el-button v-if="!scope.row.isNew" size="small" type="danger" plain
                                             class="delete-btn" @click="handleDelete(mod, scope.$index)">删除</el-button>
-                                        <el-button v-else size="small" type="danger" plain
-                                            class="remove-btn" @click="handleRemove(mod, scope.$index)">移除</el-button>
-                                        <el-button v-if="isSelectField(scope.row.fieldType)&&!scope.row.isNew" size="small" type="primary"
-                                            class="dict-btn" @click="goDictPage(mod, scope.row)">数据字典</el-button>
+                                        <el-button v-else size="small" type="danger" plain class="remove-btn"
+                                            @click="handleRemove(mod, scope.$index)">移除</el-button>
+                                        <el-button v-if="isSelectField(scope.row.fieldType) && !scope.row.isNew"
+                                            size="small" type="primary" class="dict-btn"
+                                            @click="goDictPage(mod, scope.row)">数据字典</el-button>
                                     </div>
                                 </template>
                             </el-table-column>
@@ -103,18 +108,14 @@
             <!-- 底部全局提交 -->
             <div class="bottom-bar">
                 <el-button plain size="small" @click="$emit('back')">返回</el-button>
-                <el-button type="primary" size="small" :loading="submitLoading" @click="handleConfirmSubmit">保存</el-button>
+                <el-button type="primary" size="small" :loading="submitLoading"
+                    @click="handleConfirmSubmit">保存</el-button>
             </div>
         </template>
 
-        <DictFieldAdjustment v-else 
-            :subsystem-name="subsystemName"
-            :subsystem-id="props.subsystem.id"
-            :module="currentDictMod"
-            :field="currentDictField"
-            @confirm="handleDictConfirm"
-            @back="isDictAdjusting = false"
-        />
+        <DictFieldAdjustment v-else :subsystem-name="subsystemName" :subsystem-id="props.subsystem.id"
+            :module="currentDictMod" :field="currentDictField" @confirm="handleDictConfirm"
+            @back="isDictAdjusting = false" />
     </div>
 </template>
 
@@ -155,7 +156,7 @@ const currentDictField = ref({});
 
 /** 判断是否为选择类字段（需要配置数据字典的类型） */
 function isSelectField(type) {
-    return ['cascader','select', 'radios', 'checkboxes'].includes(type);
+    return ['cascader', 'select', 'radios', 'checkboxes'].includes(type);
 }
 
 // 初始化子系统和模块列表
@@ -194,7 +195,7 @@ async function loadModuleFields(mod) {
                     columnName: col.columnName, // 物理列名
                     fieldType: col.componentType || 'input',
                     relate: col.relate || '',
-                    relateType: col.relateType || '',
+                    relateType: normalizeRelateType(col.relateType),
                     added: true,
                     isNew: false // 既有字段
                 }));
@@ -273,7 +274,7 @@ async function handleGenerateSubsystemFields() {
                         throw e;
                     }
                 }
-                
+
                 if (Array.isArray(parsed)) {
                     parsed.forEach(item => {
                         const moduleName = item.name || item.module;
@@ -363,7 +364,7 @@ async function handleGenerateFields(mod) {
                         throw e;
                     }
                 }
-               
+
                 if (Array.isArray(parsed)) {
                     distributeFields(mod, parsed);
                     proxy.$modal.msgSuccess(`已生成 ${parsed.length} 个字段建议`);
@@ -402,7 +403,7 @@ async function handleGenerateRelatedFields(mod) {
                         throw e;
                     }
                 }
-               
+
                 let columnsArray = [];
                 if (Array.isArray(parsed)) {
                     columnsArray = parsed;
@@ -422,6 +423,12 @@ async function handleGenerateRelatedFields(mod) {
         console.error('handleGenerateRelatedFields error:', e);
         proxy.$modal.msgError("获取提示词失败");
     }
+}
+
+
+/** 格式化关联类型 */
+function normalizeRelateType(type) {
+    return ['insert', 'select'].includes(type) ? type : 'select';
 }
 
 /** 为单个模块生成选择类字段 (Prompt: 156) */
@@ -448,7 +455,7 @@ async function handleGenerateSelectFields(mod) {
                         throw e;
                     }
                 }
-               
+
                 let columnsArray = [];
                 if (Array.isArray(parsed)) {
                     columnsArray = parsed;
@@ -478,7 +485,7 @@ function distributeFields(targetMod, columns) {
         const fieldRelate = f.relate || '';
         const columnName = f.name || '';
         const fieldName = typeof f === 'string' ? f : (f.desc || '');
-        
+
         // 过滤系统内置字段及通用基础字段
         const excludeFields = ['id', 'title', 'summary', 'category_id', 'attachment', 'user_id', 'dept_id', 'unit_id', 'create_time', 'update_time', 'audit_status', 'del_flag'];
         if (excludeFields.includes(columnName.toLowerCase()) || excludeFields.includes(fieldName.toLowerCase())) return;
@@ -492,12 +499,12 @@ function distributeFields(targetMod, columns) {
             'upload': 'attachment'
         };
         let defaultColName = typeToDefaultCol[fieldType];
-        
+
         // 选择类字段统一映射到 category_id
         if (isSelectField(fieldType)) {
             defaultColName = 'category_id';
         }
-        
+
         if (initialFieldsLength === 4 && defaultColName && !replacedTypes.has(defaultColName)) {
             const defaultField = targetMod.fields.find(ex => ex.columnName === defaultColName);
             if (defaultField && !defaultField.isNew) {
@@ -515,7 +522,7 @@ function distributeFields(targetMod, columns) {
         }
 
         const isExist = targetMod.fields.some(ex =>
-            (fieldRelate && ex.relate === fieldRelate) || 
+            (fieldRelate && ex.relate === fieldRelate) ||
             (fieldName && ex.name === fieldName) ||
             (columnName && ex.columnName === columnName)
         );
@@ -526,7 +533,7 @@ function distributeFields(targetMod, columns) {
                 fieldType: fieldType,
                 columnName: columnName,
                 relate: fieldRelate,
-                relateType: f.relateType || f.type || '',
+                relateType: normalizeRelateType(f.relateType),
                 options: Array.isArray(f.options) ? f.options.join(',') : (f.options || ''),
                 added: false,
                 isNew: true
@@ -594,9 +601,9 @@ async function handleConfirmSubmit() {
                     componentType: f.fieldType,
                     columnCategory: 'business',
                     relate: f.relate || '',
-                    relateType: f.relateType || '',
+                    relateType: normalizeRelateType(f.relateType),
                     options: f.options || '',
-                    isList: 1, isInsert: 1, isEdit: 1, isDetail: 1, isQuery: 1, isExport: 1, isImport: 1
+                    isList: 0, isInsert: 1, isEdit: 1, isDetail: 1, isQuery: 0, isExport: 0, isImport: 0
                 });
             });
         });
@@ -896,12 +903,15 @@ function handleDictConfirm(options) {
     justify-content: flex-end;
     gap: 12px;
 }
+
 .action-cell {
     display: flex;
     align-items: center;
 }
 
-.delete-btn, .remove-btn, .dict-btn {
+.delete-btn,
+.remove-btn,
+.dict-btn {
     padding: 4px 12px !important;
     height: 28px !important;
     border-radius: 6px !important;

@@ -114,6 +114,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import useUserStore from '@/store/modules/user'
+import useAppStore from '@/store/modules/app'
 import usePermissionStore from '@/store/modules/permission'
 import { useRouter, useRoute } from 'vue-router'
 import { constantRoutes } from '@/router'
@@ -165,13 +166,19 @@ const handleWorkspaceCommand = (command) => {
     if (command === 'user') return
 
     useTagsViewStore().delAllViews()
-    let role = command
-    let targetPath = '/' + command
-    
-    if (command === 'index' || command === 'dev') {
-        role = command
-        targetPath = '/index'
+
+    // 各终端对应的 role 和跳转目标路径
+    const terminalMap = {
+        index: { role: 'admin', targetPath: '/index' },
+        admin: { role: 'admin', targetPath: '/index' },
+        dev:   { role: 'dev',   targetPath: '/dev' },
+        portal: { role: 'portal', targetPath: '/portal' },
     }
+    const { role, targetPath } = terminalMap[command] || { role: command, targetPath: '/' + command }
+
+    // 与 Navbar.handleRoleSwitch 保持一致：先同步更新 context，再生成路由，再跳转
+    const appKey = sessionStorage.getItem('App-Id') || null
+    useAppStore().setContext({ appKey, terminal: role })
 
     permissionStore.generateRoutes(role).then(() => {
         const finalUrl = getAppPath(targetPath)
