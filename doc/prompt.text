@@ -1,4 +1,4 @@
-1、基于低代码开发平台的{web_info}，目前完成了表结构设计、页面需求分析和静态页面代码编写。
+1、基于低代码开发平台的问卷调查系统，目前完成了表结构设计、页面需求分析和静态页面代码编写。
 任务目标：将提供的静态 Vue 页面文件转换为“动态数据驱动”页面。具体包括：
 - 将 VUE 中静态的固定数字、列表、图表数据替换为平台低代码组件/接口调用。
 - 编写与页面数据需求匹配的“数据服务（Data Service）”配置（JSON 格式，含 SQL）。
@@ -6,13 +6,13 @@
 6: **【强制要求：代码与配置必须成对出现】**：若你在 VUE 代码中通过 `/api/lc/data-service/` 调用了某个 code，则你**必须**在返回的 JSON 数组中提供该 code 对应的完整 SQL 配置。漏掉任何一个 Data Service 配置都将导致页面加载报错。
 7: 由于页面代码篇幅较长，请严格按照以下“修改需求”进行转换，并返回完整的 VUE 代码和完整的 JSON 数据服务配置文件。
 1.1页面的详细设计说明。
-{target_template_summary}
+页面采用左右两栏整体布局。左侧为问卷分页列表，宽度占比25%；上方设置查询区域，包含问卷名称、问卷状态（草稿/已发布/已关闭）、创建日期范围三个查询条件，以及搜索和重置按钮。左侧列表展示问卷名称、问卷状态、更新日期，支持分页加载；点击任意问卷，右侧加载该问卷的设计制作内容。右侧为主操作区，采用三个页签切换。第一个页签“基本信息”：采用表单布局，展示字段包括问卷名称、备注说明、问卷类型（下拉选择）、问卷编码（只读）、问卷描述、封面图片上传、图标上传、浏览次数（只读）、回答份数（只读）、创建日期（只读）、更新日期（只读）、排序号、是否置顶（开关）、标签（多选或输入）、问卷状态（只读展示）、是否匿名（开关）、版本号（只读）、问卷来源（只读）、是否公开（开关）、题目分类（树形选择）、跳转逻辑（只读列表快捷入口）、附件资料上传。顶部工具栏提供提交、修改、复制、删除、预览、发布、统计七个按钮。提交保存当前修改；修改切换字段可编辑状态；复制生成新问卷并跳转；删除需二次确认；预览在新窗口展示问卷前端样式；发布将状态改为已发布；统计跳转至答卷回收与统计子系统的分析页面。第二个页签“试题管理”：左侧为“大题列表”区域，支持新增大题、编辑大题名称/描述/排序号、删除大题、拖动排序；右侧为“试题列表”区域，展示当前选中大题下的所有试题，支持新增试题、编辑试题（弹窗表单包含题目编码、题目名称、题型、选项列表、正确答案、分值、排序号、是否必答、提示文本、最小长度、最大长度、配图链接、备注说明、附件）、删除试题、复制试题、拖动排序。大题与试题均需实时保存。第三个页签“跳题逻辑”：以表格形式展示当前问卷的所有跳转逻辑，列包括规则名称、源题目、条件类型、条件值、逻辑类型、排序号、备注；表格上方提供新增、批量删除按钮；每行支持编辑、删除、复制。新增或编辑时弹出表单，选择源题目（从当前问卷题目管理字段读取）、条件类型（等于/不等于/包含/不包含/选中/未选中/大于/小于/大于等于/小于等于）、条件值、逻辑类型（跳转/显示/隐藏/结束），若逻辑类型为跳转则需选择目标题目。所有页签操作均需校验，并提供操作成功或失败的提示。页面底部固定保存按钮，全局提交所有未保存修改。
 1.2表结构。
-{target_node}子系统有以下业务模块：{target_node_modules_tableNames}。
-{target_node_modules_columns_columnNames}。
-{target_node}子系统的业务模块有以下相关字段关联表：
-{target_nodes_modules_columns_relate}。
-{web_info}的基础模块有：用户表（sys_user）、部门表（sys_dept）、数据字典（sys_dict_type，sys_dict_data）、附件表（sys_file）、日志表（sys_logininfor）、消息通知（sys_notice）。
+问卷设计子系统有以下业务模块：问卷管理(lc_wjgl)、题目分类(lc_tmfl)、题目管理(lc_tmgl)、题目跳转逻辑(lc_tmtzlj)。
+问卷管理的字段：问卷名称[title,文本]、备注说明[summary,多行文本]、问卷类型[category_id,级联选择器（数据字典项：满意度调查、意见征集、考试测评、信息采集、专项调查、内部控制评价、风险评估问卷、审计整改情况跟踪、其他类别）]、附件资料[attachment,文件上传]、问卷编码[question_name,文本]、问卷描述[description,富文本]、封面图片[cover_img,图片上传]、问卷图标[icon,图片上传]、浏览次数[view_cnt,数字]、回答份数[response_cnt,数字]、创建日期[create_date,日期（格式为“yyyy-MM-dd”）]、更新日期[update_date,日期（格式为“yyyy-MM-dd”）]、排序号[sort_order,数字]、是否置顶[is_sticky,开关]、标签[tags,文本]、问卷状态[status,选项（数据字典项：草稿:draft、已发布:published、已关闭:closed）]、是否匿名[is_anonymous,开关]、版本号[version,文本]、问卷来源[source,选项（数据字典项：新建:new、导入:import、复制:copy）]、是否公开[is_public,开关]、题目分类[tmfl_ids,相关字段（关联到题目分类:lc_tmfl）]、跳转逻辑[tmtzlj_ids,相关字段（关联到题目跳转逻辑:lc_tmtzlj）]；题目分类的字段：分类名称[title,文本]、分类描述[summary,多行文本]、类别[category_id,级联选择器（数据字典项：题型分类、主题分类、其他分类）]、附件[attachment,文件上传]、分类编码[category_code,文本]、父级分类[parent_id,相关字段（关联到题目分类:lc_tmfl）]、所属问卷[questionnaire_id,相关字段（关联到问卷管理:lc_wjgl）]、排序号[sort_order,数字]、题目管理[tmgl_ids,相关字段（关联到题目管理:lc_tmgl）]；题目管理的字段：题目编码[title,文本]、选项列表[summary,多行文本]、题型[category_id,级联选择器（数据字典项：单选题、多选题、判断题、填空题、问答题）]、附件[attachment,文件上传]、题目名称[question_text,富文本]、正确答案[correct_answer,富文本]、分值[score,数字]、排序号[sort_order,数字]、是否必答[is_required,开关]、提示文本[placeholder,文本]、最小长度[min_length,数字]、最大长度[max_length,数字]、配图链接[image_url,图片上传]、备注说明[remark,多行文本]；题目跳转逻辑的字段：规则名称[title,文本]、备注[summary,多行文本]、条件类型[category_id,级联选择器（数据字典项：等于、不等于、包含、不包含、选中、未选中、大于、小于、大于等于、小于等于）]、附件[attachment,文件上传]、规则编码[rule_code,文本]、源题目[source_question_id,相关字段（关联到题目管理:lc_tmgl）]、所属问卷[questionnaire_id,相关字段（关联到问卷管理:lc_wjgl）]、条件值[condition_value,文本]、逻辑类型[logic_type,选项（数据字典项：跳转:jump、显示:show、隐藏:hide、结束:end）]、排序号[sort_order,数字]；。
+问卷设计子系统的业务模块有以下相关字段关联表：
+。
+问卷调查系统的基础模块有：用户表（sys_user）、部门表（sys_dept）、数据字典（sys_dict_type，sys_dict_data）、附件表（sys_file）、日志表（sys_logininfor）、消息通知（sys_notice）。
 - **sys_user (用户表)**：id(用户ID), dept_id(部门ID), unit_id(单位ID), user_name(用户账号), nick_name(用户昵称), email(用户邮箱), phonenumber(手机号码), status(状态:0正常,1停用), del_flag(删除标志:0存在,2删除)
   - **调用方式**：获取当前登录人信息使用 `useUserStore()`；反查用户名称接口通常返回 `name` 字段（对应 `nick_name`）。
 - **sys_dept (部门表)**：id(部门ID), parent_id(父部门ID), ancestors(祖级列表), dept_name(部门名称), order_num(显示顺序), status(部门状态:0正常,1停用), del_flag(删除标志:0存在,2删除)
@@ -24,7 +24,7 @@
   - **调用方式**：主要用于统计图表（如登录分布），建议通过 `Data Service` 编写 `GROUP BY` SQL 获取统计数据。
 - **sys_notice (通知公告表)**：id(公告ID), noticeTitle(公告标题), noticeType(公告类型:1通知,2公告), noticeContent(公告内容), status(状态:0正常,1关闭), createBy(创建者), createTime(创建时间), updateBy(更新者), updateTime(更新时间), remark(备注)
   - **调用方式**：普通列表查询调用 `/system/notice/list`；详情查询调用 `/system/notice/${id}`。
-角色数据详情如下：{roles}。
+角色数据详情如下：超级管理员(admin)；普通角色(common)；领导(leader)；员工(yuangong)；游客(guest)。
 2、数据服务说明
 在为页面配置 `SysLcDataService`（数据服务）时，请务必遵守：
 - **严禁虚构字段**：SQL 中使用的所有字段必须真实存在于“1.2 表结构”中。严禁根据业务场景臆造表中未定义的字段，否则将导致系统致命错误。
@@ -158,7 +158,11 @@
     *   **可选参数处理**：对于非必填的查询项，必须使用 `( :paramName IS NULL OR :paramName = '' OR field = :paramName )` 这种标准 SQL 判断逻辑。
     *   **分页占位符**：系统内置分页占位符为 **`:_offset`** 和 **`:_limit`**。LIMIT 子句必须写为 `LIMIT :_offset, :_limit`。
 - **表名存在性（硬约束，解决报错核心）**：
-    *   **来源限定**：**严禁自行猜测或臆造表名。** 所有的表名必须来源于提示词占位符（如 `{child_nodes_modules_tableNames}` 或 `{target_node_modules_tableNames}`）中明确列出的 `(tableName)` 括号内容。
+    *   **来源限定**：**严禁自行猜测或臆造表名。** 所有的表名必须来源于提示词占位符（如 `问卷设计：问卷管理(lc_wjgl)、题目分类(lc_tmfl)、题目管理(lc_tmgl)、题目跳转逻辑(lc_tmtzlj)；
+问卷分发与填报：问卷填报记录(lc_wjtbjl)、问卷分发(lc_wjff)、答卷明细记录(lc_djmxjl)、附件上传记录(lc_fjscjl)；
+答卷回收与统计：答卷汇总(lc_djhz)、题目答题统计明细(lc_tmdttjmx)；
+问卷调查分析报告：分析报告(lc_fxbg)、报告图表(lc_bgtb)、报告分享(lc_bgfx)；
+` 或 `问卷管理(lc_wjgl)、题目分类(lc_tmfl)、题目管理(lc_tmgl)、题目跳转逻辑(lc_tmtzlj)`）中明确列出的 `(tableName)` 括号内容。
     *   **禁止臆造**：如果需求中提到的模块名未在提示词的模块列表中找到对应的表名，必须显式回答“未找到相关模型表”，而不是生成一个类似 `lc_xxx` 的假表名。
 - **排序规范（极严约束）**：
     *   **默认原则**：如果业务需求未明确指定排序字段，**必须默认使用 `ORDER BY id DESC`**。
@@ -383,6 +387,1334 @@
 返回修改后的完整 VUE 代码和完整的 JSON 数据服务配置数组（包含所有新增的接口 SQL）。
 
 5、VUE文件。
-———————{target_template}页面VUE文件代码开始—————————
-{target_template_html}
-———————{target_template}页面的VUE文件代码结束—————————
+———————问卷设计制作页面页面VUE文件代码开始—————————
+<template>
+  <div class="questionnaire-design-page">
+    <div class="design-layout">
+      <div class="left-panel">
+        <div class="search-area">
+          <el-form :model="queryParams" label-width="80px" size="small">
+            <el-form-item label="问卷名称">
+              <el-input v-model="queryParams.name" placeholder="请输入问卷名称" clearable />
+            </el-form-item>
+            <el-form-item label="问卷状态">
+              <el-select v-model="queryParams.status" placeholder="请选择" clearable>
+                <el-option label="草稿" value="draft" />
+                <el-option label="已发布" value="published" />
+                <el-option label="已关闭" value="closed" />
+              </el-select>
+            </el-form-item>
+            <el-form-item label="创建日期">
+              <el-date-picker v-model="queryParams.dateRange" type="daterange" range-separator="至" start-placeholder="开始日期" end-placeholder="结束日期" value-format="YYYY-MM-DD" />
+            </el-form-item>
+            <el-form-item>
+              <el-button type="primary" size="small" @click="handleSearch">搜索</el-button>
+              <el-button size="small" @click="handleReset">重置</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+        <div class="questionnaire-list-header">
+          <el-button type="primary" size="small" @click="addQuestionnaire">新增问卷</el-button>
+        </div>
+        <div class="questionnaire-list" v-loading="loadingList">
+          <div v-for="item in questionnaireList" :key="item.id" class="list-item" :class="{ active: currentQuestionnaire && currentQuestionnaire.id === item.id }" @click="selectQuestionnaire(item)">
+            <div class="item-name">{{ item.name }}</div>
+            <div class="item-info">
+              <DictTag :value="item.status" :options="statusOptions" />
+              <span class="update-date">{{ item.updateDate }}</span>
+            </div>
+            <div class="item-actions">
+              <el-button link type="primary" size="small" @click.stop="editQuestionnaire(item)">编辑</el-button>
+              <el-button link type="danger" size="small" @click.stop="deleteQuestionnaire(item)">删除</el-button>
+            </div>
+          </div>
+          <Pagination :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
+        </div>
+      </div>
+
+      <div class="right-panel" v-if="currentQuestionnaire">
+        <div class="toolbar">
+          <el-button type="primary" size="small" @click="handleSave">保存</el-button>
+          <el-button size="small" @click="handleEdit">修改</el-button>
+          <el-button size="small" @click="handleCopy">复制</el-button>
+          <el-button size="small" @click="handleDelete">删除</el-button>
+          <el-button size="small" @click="handlePreview">预览</el-button>
+          <el-button size="small" @click="handlePublish">发布</el-button>
+          <el-button size="small" @click="handleStatistics">统计</el-button>
+        </div>
+
+        <el-tabs v-model="activeTab" @tab-click="handleTabClick">
+          <el-tab-pane label="基本信息" name="basic">
+            <div class="basic-form">
+              <el-form :model="formData" label-width="120px" size="small" :disabled="!isEditMode">
+                <el-row :gutter="20">
+                  <el-col :span="12">
+                    <el-form-item label="问卷名称" required>
+                      <el-input v-model="formData.name" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="12">
+                    <el-form-item label="问卷编码">
+                      <el-input v-model="formData.code" readonly />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="12">
+                    <el-form-item label="问卷类型">
+                      <el-select v-model="formData.type" placeholder="请选择">
+                        <el-option label="满意度调查" value="satisfaction" />
+                        <el-option label="意见征集" value="opinion" />
+                        <el-option label="考试测评" value="exam" />
+                        <el-option label="信息采集" value="info" />
+                        <el-option label="专项调查" value="special" />
+                        <el-option label="内部控制评价" value="control" />
+                        <el-option label="风险评估问卷" value="risk" />
+                        <el-option label="审计整改情况跟踪" value="audit" />
+                        <el-option label="其他类别" value="other" />
+                      </el-select>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="12">
+                    <el-form-item label="问卷状态">
+                      <DictTag :value="formData.status" :options="statusOptions" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item label="问卷描述">
+                      <Editor v-model="formData.description" :disabled="!isEditMode" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="12">
+                    <el-form-item label="封面图片">
+                      <ImageUpload v-model="formData.coverImage" :disabled="!isEditMode" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="12">
+                    <el-form-item label="图标">
+                      <ImageUpload v-model="formData.icon" :disabled="!isEditMode" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="浏览次数">
+                      <el-input v-model="formData.viewCount" readonly />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="回答份数">
+                      <el-input v-model="formData.answerCount" readonly />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="版本号">
+                      <el-input v-model="formData.version" readonly />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="创建日期">
+                      <el-input v-model="formData.createDate" readonly />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="更新日期">
+                      <el-input v-model="formData.updateDate" readonly />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="8">
+                    <el-form-item label="问卷来源">
+                      <el-input v-model="formData.source" readonly />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="6">
+                    <el-form-item label="排序号">
+                      <el-input-number v-model="formData.sortOrder" :disabled="!isEditMode" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="6">
+                    <el-form-item label="是否置顶">
+                      <el-switch v-model="formData.isTop" :disabled="!isEditMode" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="6">
+                    <el-form-item label="是否匿名">
+                      <el-switch v-model="formData.isAnonymous" :disabled="!isEditMode" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="6">
+                    <el-form-item label="是否公开">
+                      <el-switch v-model="formData.isPublic" :disabled="!isEditMode" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item label="标签">
+                      <el-select v-model="formData.tags" multiple filterable allow-create default-first-option placeholder="请选择或输入标签" :disabled="!isEditMode">
+                        <el-option v-for="tag in tagOptions" :key="tag" :label="tag" :value="tag" />
+                      </el-select>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item label="题目分类">
+                      <el-tree-select v-model="formData.categoryId" :data="categoryTree" check-strictly :props="{ label: 'name', value: 'id' }" placeholder="请选择题目分类" :disabled="!isEditMode" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item label="跳转逻辑">
+                      <el-button type="text" @click="activeTab = 'logic'">查看跳转逻辑列表</el-button>
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item label="备注说明">
+                      <el-input v-model="formData.remark" type="textarea" :rows="3" :disabled="!isEditMode" />
+                    </el-form-item>
+                  </el-col>
+                  <el-col :span="24">
+                    <el-form-item label="附件资料">
+                      <FileUpload v-model="formData.attachments" :disabled="!isEditMode" />
+                    </el-form-item>
+                  </el-col>
+                </el-row>
+              </el-form>
+            </div>
+          </el-tab-pane>
+
+          <el-tab-pane label="试题管理" name="question">
+            <div class="question-manage">
+              <div class="big-question-area" v-loading="loadingBigQuestions">
+                <div class="area-header">
+                  <span><el-icon><List /></el-icon> 大题列表</span>
+                  <el-button type="primary" size="small" @click="addBigQuestion">新增大题</el-button>
+                </div>
+                <draggable v-model="bigQuestions" item-key="id" @end="handleBigQuestionDrag" class="big-question-list">
+                  <template #item="{ element, index }">
+                    <div class="big-question-item" :class="{ active: currentBigQuestion && currentBigQuestion.id === element.id }" @click="selectBigQuestion(element)">
+                      <div class="item-header">
+                        <el-icon><Rank /></el-icon>
+                        <span class="name">{{ element.name }}</span>
+                        <div class="actions">
+                          <el-button link type="primary" size="small" @click.stop="editBigQuestion(element)">编辑</el-button>
+                          <el-button link type="danger" size="small" @click.stop="deleteBigQuestion(element)">删除</el-button>
+                        </div>
+                      </div>
+                      <div class="description">{{ element.description }}</div>
+                    </div>
+                  </template>
+                </draggable>
+              </div>
+              <div class="question-area" v-loading="loadingQuestions">
+                <div class="area-header">
+                  <span><el-icon><EditPen /></el-icon> 试题列表 (选中大题: {{ currentBigQuestion ? currentBigQuestion.name : '未选择' }})</span>
+                  <el-button type="primary" size="small" @click="addQuestion" :disabled="!currentBigQuestion">新增试题</el-button>
+                </div>
+                <draggable v-model="currentQuestions" item-key="id" @end="handleQuestionDrag" class="question-list">
+                  <template #item="{ element, index }">
+                    <div class="question-item">
+                      <div class="question-header">
+                        <el-icon><Rank /></el-icon>
+                        <span class="name">{{ element.name }}</span>
+                        <div class="actions">
+                          <el-button link type="primary" size="small" @click="editQuestion(element)">编辑</el-button>
+                          <el-button link type="success" size="small" @click="copyQuestion(element)">复制</el-button>
+                          <el-button link type="danger" size="small" @click="deleteQuestion(element)">删除</el-button>
+                        </div>
+                      </div>
+                      <div class="question-info">
+                        <DictTag :value="element.type" :options="questionTypeOptions" />
+                        <span>分值: {{ element.score }}</span>
+                        <span>排序: {{ element.sortOrder }}</span>
+                        <el-tag v-if="element.isRequired === '1' || element.isRequired === true" type="danger" size="small">必答</el-tag>
+                      </div>
+                    </div>
+                  </template>
+                </draggable>
+              </div>
+            </div>
+          </el-tab-pane>
+
+          <el-tab-pane label="跳题逻辑" name="logic">
+            <div class="logic-manage" v-loading="loadingLogic">
+              <div class="logic-toolbar">
+                <el-button type="primary" size="small" @click="addLogic">新增</el-button>
+                <el-button type="danger" size="small" @click="batchDeleteLogic">批量删除</el-button>
+              </div>
+              <el-table :data="logicList" border stripe @selection-change="handleLogicSelectionChange">
+                <el-table-column type="selection" width="55" />
+                <el-table-column prop="name" label="规则名称" />
+                <el-table-column prop="sourceQuestion" label="源题目" />
+                <el-table-column prop="conditionType" label="条件类型">
+                  <template #default="{ row }">
+                    <DictTag :value="row.conditionType" :options="conditionTypeOptions" />
+                  </template>
+                </el-table-column>
+                <el-table-column prop="conditionValue" label="条件值" />
+                <el-table-column prop="logicType" label="逻辑类型">
+                  <template #default="{ row }">
+                    <DictTag :value="row.logicType" :options="logicTypeOptions" />
+                  </template>
+                </el-table-column>
+                <el-table-column prop="targetQuestion" label="目标题目" />
+                <el-table-column prop="remark" label="备注" />
+                <el-table-column label="操作" width="150">
+                  <template #default="{ row }">
+                    <el-button link type="primary" size="small" @click="editLogic(row)">编辑</el-button>
+                    <el-button link type="danger" size="small" @click="deleteLogic(row)">删除</el-button>
+                    <el-button link type="success" size="small" @click="copyLogic(row)">复制</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </el-tab-pane>
+        </el-tabs>
+      </div>
+    </div>
+
+    <el-dialog v-model="questionnaireDialogVisible" :title="questionnaireDialogTitle" width="40%">
+      <el-form :model="currentQuestionnaireForm" label-width="100px">
+        <el-form-item label="问卷名称" required>
+          <el-input v-model="currentQuestionnaireForm.name" />
+        </el-form-item>
+        <el-form-item label="问卷类型" required>
+          <el-select v-model="currentQuestionnaireForm.type" placeholder="请选择">
+            <el-option label="满意度调查" value="satisfaction" />
+            <el-option label="意见征集" value="opinion" />
+            <el-option label="考试测评" value="exam" />
+            <el-option label="信息采集" value="info" />
+            <el-option label="专项调查" value="special" />
+            <el-option label="内部控制评价" value="control" />
+            <el-option label="风险评估问卷" value="risk" />
+            <el-option label="审计整改情况跟踪" value="audit" />
+            <el-option label="其他类别" value="other" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="问卷状态" required>
+          <el-select v-model="currentQuestionnaireForm.status">
+            <el-option label="草稿" value="draft" />
+            <el-option label="已发布" value="published" />
+            <el-option label="已关闭" value="closed" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注说明">
+          <el-input v-model="currentQuestionnaireForm.remark" type="textarea" :rows="3" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="questionnaireDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveQuestionnaire" :loading="submitLoading">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="questionDialogVisible" :title="questionDialogTitle" width="60%">
+      <el-form :model="currentQuestion" label-width="120px" size="small">
+        <el-row :gutter="20">
+          <el-col :span="12">
+            <el-form-item label="题目编码" required>
+              <el-input v-model="currentQuestion.code" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="题型" required>
+              <el-select v-model="currentQuestion.type" @change="handleQuestionTypeChange">
+                <el-option label="单选题" value="single" />
+                <el-option label="多选题" value="multiple" />
+                <el-option label="判断题" value="judge" />
+                <el-option label="填空题" value="fill" />
+                <el-option label="问答题" value="essay" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="题目名称" required>
+              <Editor v-model="currentQuestion.name" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24" v-if="currentQuestion.type === 'single' || currentQuestion.type === 'multiple'">
+            <el-form-item label="选项列表">
+              <div v-for="(option, idx) in currentQuestion.options" :key="idx" class="option-item">
+                <el-input v-model="option.label" placeholder="选项内容" style="width: 80%" />
+                <el-button type="danger" link @click="removeOption(idx)">删除</el-button>
+              </div>
+              <el-button type="primary" link @click="addOption">增加选项</el-button>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="正确答案">
+              <el-input v-model="currentQuestion.answer" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="分值">
+              <el-input-number v-model="currentQuestion.score" :min="0" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="排序号">
+              <el-input-number v-model="currentQuestion.sortOrder" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="是否必答">
+              <el-switch v-model="currentQuestion.isRequired" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="最小长度">
+              <el-input-number v-model="currentQuestion.minLength" :min="0" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="最大长度">
+              <el-input-number v-model="currentQuestion.maxLength" :min="0" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="提示文本">
+              <el-input v-model="currentQuestion.placeholder" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="配图链接">
+              <ImageUpload v-model="currentQuestion.imageUrl" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="备注说明">
+              <el-input v-model="currentQuestion.remark" type="textarea" :rows="2" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="附件">
+              <FileUpload v-model="currentQuestion.attachments" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+      <template #footer>
+        <el-button @click="questionDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveQuestion" :loading="submitLoading">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="bigQuestionDialogVisible" :title="bigQuestionDialogTitle" width="40%">
+      <el-form :model="currentBigQuestionForm" label-width="100px">
+        <el-form-item label="大题名称" required>
+          <el-input v-model="currentBigQuestionForm.name" />
+        </el-form-item>
+        <el-form-item label="描述">
+          <el-input v-model="currentBigQuestionForm.description" type="textarea" :rows="3" />
+        </el-form-item>
+        <el-form-item label="排序号">
+          <el-input-number v-model="currentBigQuestionForm.sortOrder" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="bigQuestionDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveBigQuestion" :loading="submitLoading">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="logicDialogVisible" :title="logicDialogTitle" width="40%">
+      <el-form :model="currentLogic" label-width="100px">
+        <el-form-item label="规则名称" required>
+          <el-input v-model="currentLogic.name" />
+        </el-form-item>
+        <el-form-item label="源题目" required>
+          <el-select v-model="currentLogic.sourceQuestionId" placeholder="请选择">
+            <el-option v-for="q in allQuestions" :key="q.id" :label="q.name" :value="q.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="条件类型" required>
+          <el-select v-model="currentLogic.conditionType">
+            <el-option label="等于" value="equal" />
+            <el-option label="不等于" value="notEqual" />
+            <el-option label="包含" value="contains" />
+            <el-option label="不包含" value="notContains" />
+            <el-option label="选中" value="selected" />
+            <el-option label="未选中" value="notSelected" />
+            <el-option label="大于" value="greater" />
+            <el-option label="小于" value="less" />
+            <el-option label="大于等于" value="greaterEqual" />
+            <el-option label="小于等于" value="lessEqual" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="条件值" required>
+          <el-input v-model="currentLogic.conditionValue" />
+        </el-form-item>
+        <el-form-item label="逻辑类型" required>
+          <el-select v-model="currentLogic.logicType" @change="handleLogicTypeChange">
+            <el-option label="跳转" value="jump" />
+            <el-option label="显示" value="show" />
+            <el-option label="隐藏" value="hide" />
+            <el-option label="结束" value="end" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="目标题目" v-if="currentLogic.logicType === 'jump'">
+          <el-select v-model="currentLogic.targetQuestionId" placeholder="请选择">
+            <el-option v-for="q in allQuestions" :key="q.id" :label="q.name" :value="q.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="currentLogic.remark" type="textarea" :rows="2" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="logicDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveLogic" :loading="submitLoading">确定</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, computed, onMounted, getCurrentInstance } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { List, EditPen, Rank } from '@element-plus/icons-vue'
+import draggable from 'vuedraggable'
+import request from '@/utils/request'
+import Pagination from "@/components/Pagination"
+import DictTag from "@/components/DictTag"
+import FileUpload from "@/components/FileUpload"
+import ImageUpload from "@/components/ImageUpload"
+import Editor from "@/components/Editor"
+import useUserStore from '@/store/modules/user'
+
+const { proxy } = getCurrentInstance()
+const userStore = useUserStore()
+
+// 查询参数
+const queryParams = reactive({
+  name: '',
+  status: '',
+  dateRange: [],
+  pageNum: 1,
+  pageSize: 10
+})
+
+const loadingList = ref(false)
+const loadingBigQuestions = ref(false)
+const loadingQuestions = ref(false)
+const loadingLogic = ref(false)
+const submitLoading = ref(false)
+
+const total = ref(0)
+const questionnaireList = ref([])
+const currentQuestionnaire = ref(null)
+const activeTab = ref('basic')
+const isEditMode = ref(false)
+
+// 字典数据
+const statusOptions = ref([
+  { label: '草稿', value: 'draft' },
+  { label: '已发布', value: 'published' },
+  { label: '已关闭', value: 'closed' }
+])
+
+const questionTypeOptions = ref([
+  { label: '单选题', value: 'single' },
+  { label: '多选题', value: 'multiple' },
+  { label: '判断题', value: 'judge' },
+  { label: '填空题', value: 'fill' },
+  { label: '问答题', value: 'essay' }
+])
+
+const conditionTypeOptions = ref([
+  { label: '等于', value: 'equal' },
+  { label: '不等于', value: 'notEqual' },
+  { label: '包含', value: 'contains' },
+  { label: '不包含', value: 'notContains' },
+  { label: '选中', value: 'selected' },
+  { label: '未选中', value: 'notSelected' },
+  { label: '大于', value: 'greater' },
+  { label: '小于', value: 'less' },
+  { label: '大于等于', value: 'greaterEqual' },
+  { label: '小于等于', value: 'lessEqual' }
+])
+
+const logicTypeOptions = ref([
+  { label: '跳转', value: 'jump' },
+  { label: '显示', value: 'show' },
+  { label: '隐藏', value: 'hide' },
+  { label: '结束', value: 'end' }
+])
+
+// 表单数据
+const formData = reactive({
+  name: '',
+  code: '',
+  type: '',
+  status: 'draft',
+  description: '',
+  coverImage: '',
+  icon: '',
+  viewCount: 0,
+  answerCount: 0,
+  version: '',
+  createDate: '',
+  updateDate: '',
+  source: 'new',
+  sortOrder: 0,
+  isTop: false,
+  isAnonymous: false,
+  isPublic: true,
+  tags: [],
+  categoryId: null,
+  remark: '',
+  attachments: []
+})
+
+const tagOptions = ref(['教育', '科技', '娱乐', '生活', '其他'])
+const categoryTree = ref([])
+
+// 试题管理数据
+const bigQuestions = ref([])
+const currentBigQuestion = ref(null)
+const currentQuestions = ref([])
+// 由于可能需要供跳转逻辑选择全部题目，这里假设大题内的 currentQuestions 暂时替代全集，
+// 或单独加载所属问卷的全部题目（为简单起见复用 currentQuestions 或做相应拓展）。
+const allQuestions = computed(() => currentQuestions.value) 
+
+// 跳转逻辑数据
+const logicList = ref([])
+const logicSelection = ref([])
+
+// 弹窗控制
+const questionnaireDialogVisible = ref(false)
+const questionnaireDialogTitle = ref('')
+const currentQuestionnaireForm = ref({})
+const questionDialogVisible = ref(false)
+const questionDialogTitle = ref('')
+const currentQuestion = ref({})
+const bigQuestionDialogVisible = ref(false)
+const bigQuestionDialogTitle = ref('')
+const currentBigQuestionForm = ref({})
+const logicDialogVisible = ref(false)
+const logicDialogTitle = ref('')
+const currentLogic = ref({})
+
+// 获取题目分类树（用于基本信息分类选择）
+const getCategoryTree = async () => {
+  try {
+    const res = await request({ url: '/system/categoryTree/tree', method: 'get', params: { categoryType: 'lc_wjgl_tmfl_ids' } })
+    categoryTree.value = (res.data && res.data.length > 0 && res.data[0].children) ? res.data[0].children : (res.data || [])
+  } catch (err) {
+    console.error(err)
+  }
+}
+
+// 获取列表数据
+const getList = async () => {
+  loadingList.value = true
+  try {
+    const params = {
+      name: queryParams.name || '',
+      status: queryParams.status || '',
+      startDate: queryParams.dateRange?.[0] || '',
+      endDate: queryParams.dateRange?.[1] || '',
+      _offset: (queryParams.pageNum - 1) * queryParams.pageSize,
+      _limit: queryParams.pageSize
+    }
+    const res = await request({ url: `/api/lc/data-service/api_lc_wjgl_list_search`, method: 'post', data: params })
+    questionnaireList.value = res.data || []
+    
+    const countRes = await request({ url: `/api/lc/data-service/api_lc_wjgl_count_search`, method: 'post', data: params })
+    total.value = countRes.data?.[0]?.total || 0
+  } finally {
+    loadingList.value = false
+  }
+}
+
+// 获取大题数据
+const getBigQuestions = async (questionnaireId) => {
+  loadingBigQuestions.value = true
+  try {
+    const res = await request({ url: `/api/lc/data-service/api_lc_tmfl_list_by_wj`, method: 'post', data: { questionnaireId } })
+    bigQuestions.value = res.data || []
+    if (bigQuestions.value.length > 0) {
+      selectBigQuestion(bigQuestions.value[0])
+    } else {
+      currentBigQuestion.value = null
+      currentQuestions.value = []
+    }
+  } finally {
+    loadingBigQuestions.value = false
+  }
+}
+
+// 获取大题下的题目
+const getQuestions = async () => {
+  if (!currentBigQuestion.value || !currentBigQuestion.value.questionIds) {
+    currentQuestions.value = []
+    return
+  }
+  loadingQuestions.value = true
+  try {
+    const res = await request({ 
+      url: `/api/lc/data-service/api_lc_tmgl_list_by_ids`, 
+      method: 'post', 
+      data: { ids: currentBigQuestion.value.questionIds } 
+    })
+    currentQuestions.value = (res.data || []).map(item => ({
+      ...item,
+      options: item.options ? JSON.parse(item.options) : [],
+      isRequired: item.isRequired === '1' || item.isRequired === true,
+      attachments: item.attachments ? item.attachments.split(',') : []
+    }))
+  } finally {
+    loadingQuestions.value = false
+  }
+}
+
+// 获取跳转逻辑列表
+const getLogicList = async (questionnaireId) => {
+  loadingLogic.value = true
+  try {
+    const res = await request({ url: `/api/lc/data-service/api_lc_tmtzlj_list_by_wj`, method: 'post', data: { questionnaireId } })
+    logicList.value = res.data || []
+  } finally {
+    loadingLogic.value = false
+  }
+}
+
+// 选择问卷加载详情
+const selectQuestionnaire = async (item) => {
+  currentQuestionnaire.value = item
+  isEditMode.value = false
+  
+  // 查询详情补充 formData
+  try {
+    const res = await request({ url: `/lowCode/data/lc_wjgl/${item.id}`, method: 'get' })
+    if (res.code === 200 && res.data) {
+      Object.assign(formData, {
+        name: res.data.title || '',
+        code: res.data.question_name || '',
+        type: res.data.category_id || '',
+        status: res.data.audit_status || 'draft',
+        description: res.data.description || '',
+        coverImage: res.data.cover_img || '',
+        icon: res.data.icon || '',
+        viewCount: res.data.view_cnt || 0,
+        answerCount: res.data.response_cnt || 0,
+        version: res.data.version || '',
+        createDate: res.data.create_date || '',
+        updateDate: res.data.update_date || '',
+        source: res.data.source || 'new',
+        sortOrder: res.data.sort_order || 0,
+        isTop: res.data.is_sticky === '1',
+        isAnonymous: res.data.is_anonymous === '1',
+        isPublic: res.data.is_public === '1',
+        tags: res.data.tags ? res.data.tags.split(',') : [],
+        categoryId: res.data.tmfl_ids || null,
+        remark: res.data.summary || '',
+        attachments: res.data.attachment ? res.data.attachment.split(',') : []
+      })
+    }
+  } catch(e) {
+    console.error("加载问卷明细失败", e)
+  }
+
+  getBigQuestions(item.id)
+  getLogicList(item.id)
+}
+
+const handleSearch = () => {
+  queryParams.pageNum = 1
+  getList()
+}
+
+const handleReset = () => {
+  queryParams.name = ''
+  queryParams.status = ''
+  queryParams.dateRange = []
+  handleSearch()
+}
+
+// 问卷新增、编辑、删除
+const addQuestionnaire = () => {
+  currentQuestionnaireForm.value = { id: null, name: '', type: 'satisfaction', status: 'draft', remark: '' }
+  questionnaireDialogTitle.value = '新增问卷'
+  questionnaireDialogVisible.value = true
+}
+
+const editQuestionnaire = (item) => {
+  currentQuestionnaireForm.value = { ...item }
+  questionnaireDialogTitle.value = '编辑问卷'
+  questionnaireDialogVisible.value = true
+}
+
+const deleteQuestionnaire = (item) => {
+  ElMessageBox.confirm(`确定删除问卷"${item.name}"吗？`, '提示', { type: 'warning' }).then(async () => {
+    await request({ url: `/lowCode/data/lc_wjgl/${item.id}`, method: 'delete' })
+    ElMessage.success('删除成功')
+    if (currentQuestionnaire.value?.id === item.id) {
+      currentQuestionnaire.value = null
+    }
+    getList()
+  })
+}
+
+const saveQuestionnaire = async () => {
+  submitLoading.value = true
+  try {
+    const payload = {
+      title: currentQuestionnaireForm.value.name,
+      category_id: currentQuestionnaireForm.value.type,
+      audit_status: currentQuestionnaireForm.value.status,
+      summary: currentQuestionnaireForm.value.remark
+    }
+    if (currentQuestionnaireForm.value.id) {
+      await request({ url: `/lowCode/data/lc_wjgl/${currentQuestionnaireForm.value.id}`, method: 'put', data: payload })
+      ElMessage.success('编辑成功')
+    } else {
+      await request({ url: `/lowCode/data/lc_wjgl`, method: 'post', data: payload })
+      ElMessage.success('新增成功')
+    }
+    questionnaireDialogVisible.value = false
+    getList()
+  } finally {
+    submitLoading.value = false
+  }
+}
+
+const handleSave = async () => {
+  if (!currentQuestionnaire.value) return
+  try {
+    const payload = {
+      title: formData.name,
+      category_id: formData.type,
+      audit_status: formData.status,
+      description: formData.description,
+      cover_img: formData.coverImage,
+      icon: formData.icon,
+      sort_order: formData.sortOrder,
+      is_sticky: formData.isTop ? '1' : '0',
+      is_anonymous: formData.isAnonymous ? '1' : '0',
+      is_public: formData.isPublic ? '1' : '0',
+      tags: formData.tags.join(','),
+      tmfl_ids: formData.categoryId,
+      summary: formData.remark,
+      attachment: Array.isArray(formData.attachments) ? formData.attachments.join(',') : formData.attachments
+    }
+    await request({ url: `/lowCode/data/lc_wjgl/${currentQuestionnaire.value.id}`, method: 'put', data: payload })
+    ElMessage.success('保存成功')
+    isEditMode.value = false
+    getList()
+  } catch (err) {
+    console.error(err)
+  }
+}
+
+const handleEdit = () => {
+  isEditMode.value = true
+  ElMessage.success('已进入编辑模式')
+}
+
+const handleCopy = async () => {
+  try {
+    const payload = {
+      title: `${formData.name}(复制)`,
+      category_id: formData.type,
+      audit_status: 'draft',
+      summary: formData.remark,
+      source: 'copy'
+    }
+    await request({ url: `/lowCode/data/lc_wjgl`, method: 'post', data: payload })
+    ElMessage.success('复制成功')
+    getList()
+  } catch (err) {
+    console.error(err)
+  }
+}
+
+const handleDelete = () => {
+  if (currentQuestionnaire.value) {
+    deleteQuestionnaire(currentQuestionnaire.value)
+  }
+}
+
+const handlePreview = () => {
+  window.open(`/preview/${currentQuestionnaire.value.id}`, '_blank')
+}
+
+const handlePublish = async () => {
+  if (currentQuestionnaire.value) {
+    try {
+      await request({ url: `/lowCode/data/lc_wjgl/${currentQuestionnaire.value.id}`, method: 'put', data: { audit_status: 'published' } })
+      formData.status = 'published'
+      currentQuestionnaire.value.status = 'published'
+      ElMessage.success('发布成功')
+    } catch (err) {
+      console.error(err)
+    }
+  }
+}
+
+const handleStatistics = () => {
+  // 假设统跳路由
+  ElMessage.success('跳转至统计页面')
+}
+
+const handleTabClick = (tab) => {
+  // 标签页切换逻辑
+}
+
+// ---------------- 大题管理 ----------------
+const selectBigQuestion = (item) => {
+  currentBigQuestion.value = item
+  getQuestions()
+}
+
+const addBigQuestion = () => {
+  currentBigQuestionForm.value = { id: null, name: '', description: '', sortOrder: bigQuestions.value.length + 1 }
+  bigQuestionDialogTitle.value = '新增大题'
+  bigQuestionDialogVisible.value = true
+}
+
+const editBigQuestion = (item) => {
+  currentBigQuestionForm.value = { ...item }
+  bigQuestionDialogTitle.value = '编辑大题'
+  bigQuestionDialogVisible.value = true
+}
+
+const saveBigQuestion = async () => {
+  submitLoading.value = true
+  try {
+    const payload = {
+      title: currentBigQuestionForm.value.name,
+      summary: currentBigQuestionForm.value.description,
+      sort_order: currentBigQuestionForm.value.sortOrder,
+      questionnaire_id: currentQuestionnaire.value.id
+    }
+    if (currentBigQuestionForm.value.id) {
+      await request({ url: `/lowCode/data/lc_tmfl/${currentBigQuestionForm.value.id}`, method: 'put', data: payload })
+      ElMessage.success('编辑大题成功')
+    } else {
+      await request({ url: `/lowCode/data/lc_tmfl`, method: 'post', data: payload })
+      ElMessage.success('新增大题成功')
+    }
+    bigQuestionDialogVisible.value = false
+    getBigQuestions(currentQuestionnaire.value.id)
+  } finally {
+    submitLoading.value = false
+  }
+}
+
+const deleteBigQuestion = (item) => {
+  ElMessageBox.confirm('确定删除该大题吗？', '提示', { type: 'warning' }).then(async () => {
+    await request({ url: `/lowCode/data/lc_tmfl/${item.id}`, method: 'delete' })
+    ElMessage.success('删除成功')
+    getBigQuestions(currentQuestionnaire.value.id)
+  })
+}
+
+const handleBigQuestionDrag = () => {
+  // 遍历 bigQuestions 并依次调接口更新排序（实际应有批量排序接口）
+  ElMessage.success('大题排序已更新（需实现批量更新逻辑）')
+}
+
+// ---------------- 试题管理 ----------------
+const addQuestion = () => {
+  currentQuestion.value = { id: null, code: '', name: '', type: 'single', score: 0, sortOrder: currentQuestions.value.length + 1, isRequired: false, options: [], answer: '', minLength: 0, maxLength: 0, placeholder: '', imageUrl: '', remark: '', attachments: [] }
+  questionDialogTitle.value = '新增试题'
+  questionDialogVisible.value = true
+}
+
+const editQuestion = (item) => {
+  currentQuestion.value = { ...item, options: item.options ? [...item.options] : [] }
+  questionDialogTitle.value = '编辑试题'
+  questionDialogVisible.value = true
+}
+
+const copyQuestion = async (item) => {
+  const payload = {
+    title: `${item.code}_copy`,
+    category_id: item.type,
+    question_text: `${item.name}(复制)`,
+    summary: JSON.stringify(item.options || []),
+    score: item.score,
+    sort_order: currentQuestions.value.length + 1
+  }
+  const res = await request({ url: `/lowCode/data/lc_tmgl`, method: 'post', data: payload })
+  const newId = res.data.id || res.data
+  // 追加至大题
+  const newIds = currentBigQuestion.value.questionIds ? `${currentBigQuestion.value.questionIds},${newId}` : `${newId}`
+  await request({ url: `/lowCode/data/lc_tmfl/${currentBigQuestion.value.id}`, method: 'put', data: { tmgl_ids: newIds } })
+  ElMessage.success('复制成功')
+  getQuestions()
+}
+
+const deleteQuestion = (item) => {
+  ElMessageBox.confirm('确定删除该试题吗？', '提示', { type: 'warning' }).then(async () => {
+    await request({ url: `/lowCode/data/lc_tmgl/${item.id}`, method: 'delete' })
+    
+    // 从大题的列表中剥离该ID
+    let qIds = currentBigQuestion.value.questionIds.split(',')
+    qIds = qIds.filter(id => String(id) !== String(item.id))
+    await request({ url: `/lowCode/data/lc_tmfl/${currentBigQuestion.value.id}`, method: 'put', data: { tmgl_ids: qIds.join(',') } })
+    
+    ElMessage.success('删除成功')
+    getQuestions()
+  })
+}
+
+const saveQuestion = async () => {
+  submitLoading.value = true
+  try {
+    const payload = {
+      title: currentQuestion.value.code,
+      category_id: currentQuestion.value.type,
+      question_text: currentQuestion.value.name,
+      summary: JSON.stringify(currentQuestion.value.options || []),
+      correct_answer: currentQuestion.value.answer,
+      score: currentQuestion.value.score,
+      sort_order: currentQuestion.value.sortOrder,
+      is_required: currentQuestion.value.isRequired ? '1' : '0',
+      placeholder: currentQuestion.value.placeholder,
+      min_length: currentQuestion.value.minLength,
+      max_length: currentQuestion.value.maxLength,
+      image_url: currentQuestion.value.imageUrl,
+      remark: currentQuestion.value.remark,
+      attachment: Array.isArray(currentQuestion.value.attachments) ? currentQuestion.value.attachments.join(',') : currentQuestion.value.attachments
+    }
+    
+    if (currentQuestion.value.id) {
+      await request({ url: `/lowCode/data/lc_tmgl/${currentQuestion.value.id}`, method: 'put', data: payload })
+      ElMessage.success('编辑成功')
+    } else {
+      const res = await request({ url: `/lowCode/data/lc_tmgl`, method: 'post', data: payload })
+      const newId = res.data.id || res.data // 视实际返回结构而定
+      const newIds = currentBigQuestion.value.questionIds ? `${currentBigQuestion.value.questionIds},${newId}` : `${newId}`
+      await request({ url: `/lowCode/data/lc_tmfl/${currentBigQuestion.value.id}`, method: 'put', data: { tmgl_ids: newIds } })
+      ElMessage.success('新增成功')
+    }
+    questionDialogVisible.value = false
+    getQuestions()
+  } finally {
+    submitLoading.value = false
+  }
+}
+
+const handleQuestionDrag = () => {
+  ElMessage.success('题目排序更新（仅前端拖拽，后台请调用批量更新逻辑）')
+}
+
+const handleQuestionTypeChange = () => {
+  if (currentQuestion.value.type === 'single' || currentQuestion.value.type === 'multiple') {
+    if (!currentQuestion.value.options || currentQuestion.value.options.length === 0) {
+      currentQuestion.value.options = [{ label: '' }]
+    }
+  } else {
+    currentQuestion.value.options = []
+  }
+}
+
+const addOption = () => {
+  currentQuestion.value.options.push({ label: '' })
+}
+
+const removeOption = (index) => {
+  currentQuestion.value.options.splice(index, 1)
+}
+
+// ---------------- 跳转逻辑管理 ----------------
+const addLogic = () => {
+  currentLogic.value = { id: null, name: '', sourceQuestionId: null, conditionType: 'equal', conditionValue: '', logicType: 'jump', targetQuestionId: null, remark: '' }
+  logicDialogTitle.value = '新增跳转逻辑'
+  logicDialogVisible.value = true
+}
+
+const editLogic = (item) => {
+  currentLogic.value = { ...item }
+  logicDialogTitle.value = '编辑跳转逻辑'
+  logicDialogVisible.value = true
+}
+
+const copyLogic = async (item) => {
+  const payload = {
+    title: `${item.name}(复制)`,
+    category_id: item.conditionType,
+    condition_value: item.conditionValue,
+    logic_type: item.logicType,
+    source_question_id: item.sourceQuestionId,
+    target_question_id: item.targetQuestionId,
+    summary: item.remark,
+    questionnaire_id: currentQuestionnaire.value.id
+  }
+  await request({ url: `/lowCode/data/lc_tmtzlj`, method: 'post', data: payload })
+  ElMessage.success('复制成功')
+  getLogicList(currentQuestionnaire.value.id)
+}
+
+const deleteLogic = (item) => {
+  ElMessageBox.confirm('确定删除该跳转逻辑吗？', '提示', { type: 'warning' }).then(async () => {
+    await request({ url: `/lowCode/data/lc_tmtzlj/${item.id}`, method: 'delete' })
+    ElMessage.success('删除成功')
+    getLogicList(currentQuestionnaire.value.id)
+  })
+}
+
+const handleLogicSelectionChange = (selection) => {
+  logicSelection.value = selection
+}
+
+const batchDeleteLogic = () => {
+  if (logicSelection.value.length === 0) {
+    ElMessage.warning('请先选择要删除的数据')
+    return
+  }
+  const ids = logicSelection.value.map(item => item.id).join(',')
+  ElMessageBox.confirm('确定批量删除所选逻辑吗？', '提示', { type: 'warning' }).then(async () => {
+    await request({ url: `/lowCode/data/lc_tmtzlj/${ids}`, method: 'delete' })
+    ElMessage.success('批量删除成功')
+    getLogicList(currentQuestionnaire.value.id)
+  })
+}
+
+const saveLogic = async () => {
+  submitLoading.value = true
+  try {
+    const payload = {
+      title: currentLogic.value.name,
+      category_id: currentLogic.value.conditionType,
+      condition_value: currentLogic.value.conditionValue,
+      logic_type: currentLogic.value.logicType,
+      source_question_id: currentLogic.value.sourceQuestionId,
+      target_question_id: currentLogic.value.targetQuestionId,
+      summary: currentLogic.value.remark,
+      questionnaire_id: currentQuestionnaire.value.id
+    }
+    
+    if (currentLogic.value.id) {
+      await request({ url: `/lowCode/data/lc_tmtzlj/${currentLogic.value.id}`, method: 'put', data: payload })
+      ElMessage.success('编辑成功')
+    } else {
+      await request({ url: `/lowCode/data/lc_tmtzlj`, method: 'post', data: payload })
+      ElMessage.success('新增成功')
+    }
+    logicDialogVisible.value = false
+    getLogicList(currentQuestionnaire.value.id)
+  } finally {
+    submitLoading.value = false
+  }
+}
+
+const handleLogicTypeChange = () => {
+  if (currentLogic.value.logicType !== 'jump') {
+    currentLogic.value.targetQuestionId = null
+  }
+}
+
+onMounted(() => {
+  getCategoryTree()
+  getList().then(() => {
+    if (questionnaireList.value.length > 0) {
+      selectQuestionnaire(questionnaireList.value[0])
+    }
+  })
+})
+</script>
+
+<style scoped>
+.questionnaire-design-page {
+  height: 100%;
+  overflow: hidden;
+}
+
+.design-layout {
+  display: flex;
+  height: 100%;
+  gap: 20px;
+}
+
+.left-panel {
+  width: 25%;
+  background: #fff;
+  border-radius: 8px;
+  padding: 15px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.search-area {
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #eee;
+}
+
+.questionnaire-list-header {
+  margin-bottom: 15px;
+  text-align: right;
+}
+
+.questionnaire-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.list-item {
+  padding: 12px;
+  border-radius: 6px;
+  background: #f5f7fa;
+  cursor: pointer;
+  transition: all 0.3s;
+  position: relative;
+}
+
+.list-item:hover,
+.list-item.active {
+  background: #ecf5ff;
+  border-left: 3px solid #409eff;
+}
+
+.item-name {
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 8px;
+  padding-right: 60px;
+}
+
+.item-info {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+  color: #909399;
+}
+
+.item-actions {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: none;
+  gap: 5px;
+}
+
+.list-item:hover .item-actions {
+  display: flex;
+}
+
+.right-panel {
+  flex: 1;
+  background: #fff;
+  border-radius: 8px;
+  padding: 15px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 20px;
+  padding-bottom: 15px;
+  border-bottom: 1px solid #eee;
+}
+
+.basic-form {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  max-height: calc(100vh - 200px);
+}
+
+.question-manage {
+  display: flex;
+  gap: 20px;
+  height: 100%;
+}
+
+.big-question-area {
+  width: 30%;
+  border-right: 1px solid #eee;
+  padding-right: 15px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.question-area {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.area-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 15px;
+  padding: 10px;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e9ecef 100%);
+  border-radius: 6px;
+}
+
+.big-question-list,
+.question-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.big-question-item,
+.question-item {
+  padding: 12px;
+  border: 1px solid #e4e7ed;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.big-question-item:hover,
+.question-item:hover {
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+}
+
+.big-question-item.active {
+  border-color: #409eff;
+  background: #ecf5ff;
+}
+
+.item-header,
+.question-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.name {
+  flex: 1;
+  font-weight: 500;
+}
+
+.actions {
+  display: flex;
+  gap: 5px;
+}
+
+.description {
+  font-size: 12px;
+  color: #909399;
+  margin-left: 26px;
+}
+
+.question-info {
+  display: flex;
+  gap: 15px;
+  font-size: 12px;
+  color: #606266;
+  margin-left: 26px;
+}
+
+.logic-manage {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  max-height: calc(100vh - 200px);
+}
+
+.logic-toolbar {
+  margin-bottom: 15px;
+}
+
+.option-item {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 10px;
+  align-items: center;
+}
+</style>
+———————问卷设计制作页面页面的VUE文件代码结束—————————
