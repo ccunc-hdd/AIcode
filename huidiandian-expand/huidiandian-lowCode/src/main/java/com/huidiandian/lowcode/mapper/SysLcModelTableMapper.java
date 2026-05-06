@@ -1,9 +1,11 @@
 package com.huidiandian.lowcode.mapper;
 
 import com.huidiandian.lowcode.domain.SysLcModelTable;
-import org.apache.ibatis.annotations.Mapper;
 
 import java.util.List;
+
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 
 /**
  * 低代码模型表元数据 Mapper接口
@@ -72,8 +74,8 @@ public interface SysLcModelTableMapper {
      * @param tableName    表名称
      * @param tableComment 表描述
      */
-    void createPhysicalTable(@org.apache.ibatis.annotations.Param("tableName") String tableName,
-            @org.apache.ibatis.annotations.Param("tableComment") String tableComment);
+    void createPhysicalTable(@Param("tableName") String tableName,
+            @Param("tableComment") String tableComment);
 
     /**
      * 检查物理表是否已存在
@@ -81,7 +83,22 @@ public interface SysLcModelTableMapper {
      * @param tableName 表名称
      * @return 大于0则存在
      */
-    int checkPhysicalTableExists(@org.apache.ibatis.annotations.Param("tableName") String tableName);
+    int checkPhysicalTableExists(@Param("tableName") String tableName);
 
-    int countByCategoryId(@org.apache.ibatis.annotations.Param("categoryId") Long categoryId);
+    int countByCategoryId(@Param("categoryId") Long categoryId);
+
+    /**
+     * 统计物理表中的数据量
+     *
+     * @param tableName 表名
+     * @return 数据条数
+     */
+    int countPhysicalTableData(@Param("tableName") String tableName);
+
+    /**
+     * 物理删除表
+     *
+     * @param tableName 表名
+     */
+    void dropPhysicalTable(@Param("tableName") String tableName);
 }

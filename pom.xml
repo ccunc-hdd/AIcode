@@ -23,7 +23,7 @@
         <yauaa.version>7.32.0</yauaa.version>
         <swagger.version>3.0.0</swagger.version>
         <kaptcha.version>2.3.3</kaptcha.version>
-        <pagehelper.boot.version>2.1.1</pagehelper.boot.version>
+        <pagehelper.boot.version>2.1.0</pagehelper.boot.version>
         <fastjson.version>2.0.60</fastjson.version>
         <oshi.version>6.9.1</oshi.version>
         <commons.io.version>2.21.0</commons.io.version>
@@ -247,6 +247,13 @@
                 <groupId>org.dromara.warm</groupId>
                 <artifactId>warm-flow-plugin-ui-sb-web</artifactId>
                 <version>${warm-flow.version}</version>
+            </dependency>
+
+            <!-- 第三方模块 -->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-thirdparty</artifactId>
+                <version>${huidiandian.version}</version>
             </dependency>
 
             <!-- RocketMQ -->

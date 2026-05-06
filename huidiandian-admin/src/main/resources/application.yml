@@ -150,8 +150,12 @@ springdoc:
     path: /swagger-ui.html
     tags-sorter: alpha
   group-configs:
+    - group: 'thirdparty'
+      display-name: '第三方厂商对接模块'
+      paths-to-match: '/ai/**'
+      packages-to-scan: com.huidiandian.thirdparty.controller
     - group: 'default'
-      display-name: '测试模块'
+      display-name: '系统默认测试模块'
       paths-to-match: '/**'
       packages-to-scan: com.huidiandian.web.controller.tool
 
@@ -192,3 +196,32 @@ warm-flow:
   token-name: Authorization
   # 是否显示流程图顶部文字，默认为true：显示
   top-text-show: true
+
+# 阿里云 AI 服务配置
+aliyun:
+  ai:
+    # 灵积模型 API Key (支持问答、教案生成、出题)
+    apiKey: sk-2b66ee1bb25f49e68a6978238965a8b5
+    # 访问密钥 ID (支持内容安全、数字人、语音转写)
+    accessKeyId: LTAI5t8vV9QohLMyYHCtfGaB
+    # 访问密钥 Secret (支持内容安全、数字人、语音转写)
+    accessKeySecret: wQ5zSPt5DpQpr35m7dLPysrm23VpPP
+    # 智能语音交互 AppKey (仅在需要视频转写时必填)
+    nlsAppKey: aXq1uZKlMNdqI2aP
+    # --- 私有化内网适配项 (默认指向公网，内网部署时请修改以下地址) ---
+    # 大模型服务地址 (DashScope)
+    dashscopeEndpoint: https://dashscope.aliyuncs.com/api/v1
+    # API 网关域名 (数字人/内容安全)
+    endpoint: ice.cn-shanghai.aliyuncs.com
+    # 智能语音服务域名
+    nlsEndpoint: nls-meta.cn-shanghai.aliyuncs.com
+    # 数字人应用 ID
+    avatarAppId: 3d71xe4472
+    # 数字人租户 ID
+    avatarTenantId: 32194
+    # 数字人服务域名
+    avatarEndpoint: avatar.cn-zhangjiakou.aliyuncs.com
+    # 图片抠像服务域名
+    imagesegEndpoint: imageseg.cn-shanghai.aliyuncs.com
+    # 视频抠像服务域名
+    videorecogEndpoint: videorecog.cn-shanghai.aliyuncs.com

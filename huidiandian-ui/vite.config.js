@@ -67,6 +67,11 @@ export default defineConfig(({ mode, command }) => {
           changeOrigin: true,
           rewrite: (p) => p.replace(new RegExp('^' + env.VITE_APP_BASE_API), '')
         },
+        '/api': {
+          target: baseUrl,
+          changeOrigin: true,
+          rewrite: (p) => p.replace(/^\/api/, '')
+        },
         // 增加低代码资源文件的直接代理规则 (支持预览、上传等)
         '/lowCode/file': {
           target: baseUrl,

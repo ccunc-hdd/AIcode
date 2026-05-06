@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.thirdparty.mapper.KgNodeMapper">
+    
+    <resultMap type="com.huidiandian.thirdparty.domain.KgNode" id="KgNodeResult">
+        <result property="id"    column="id"    />
+        <result property="graphId"    column="graph_id"    />
+        <result property="nodeName"    column="node_name"    />
+        <result property="description"    column="description"    />
+        <result property="cognitiveDimension"    column="cognitive_dimension"    />
+        <result property="teachingGoal"    column="teaching_goal"    />
+        <result property="parentId"    column="parent_id"    />
+        <result property="orderNum"    column="order_num"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="delFlag"    column="del_flag"    />
+        <result property="nodeType"    column="node_type"    />
+        <result property="resourceCount" column="resource_count" />
+    </resultMap>
+
+    <sql id="selectKgNodeVo">
+        select id, graph_id, node_name, description, cognitive_dimension, teaching_goal, parent_id, order_num, create_by, create_time, update_by, update_time, node_type, del_flag,
+        (select count(*) from kg_node_resource where node_id = kg_node.id) as resource_count
+        from kg_node
+    </sql>
+
+    <select id="selectKgNodeList" parameterType="com.huidiandian.thirdparty.domain.KgNode" resultMap="KgNodeResult">
+        <include refid="selectKgNodeVo"/>
+        <where>  
+            <if test="graphId != null "> and graph_id = #{graphId}</if>
+            <if test="nodeName != null  and nodeName != ''"> and node_name like concat('%', #{nodeName}, '%')</if>
+            <if test="parentId != null "> and parent_id = #{parentId}</if>
+            <if test="params.hasResource != null and params.hasResource == 'true'">
+                and exists (select 1 from kg_node_resource nr where nr.node_id = kg_node.id)
+            </if>
+            <if test="params.hasResource != null and params.hasResource == 'false'">
+                and not exists (select 1 from kg_node_resource nr where nr.node_id = kg_node.id)
+            </if>
+            <if test="params.hasRelation != null and params.hasRelation == 'true'">
+                and (exists (select 1 from kg_relation r where r.source_node_id = kg_node.id) 
+                     or exists (select 1 from kg_relation r where r.target_node_id = kg_node.id))
+            </if>
+            and del_flag = '0'
+        </where>
+        order by order_num asc
+    </select>
+    
+    <select id="selectKgNodeById" parameterType="Long" resultMap="KgNodeResult">
+        <include refid="selectKgNodeVo"/>
+        where id = #{id} and del_flag = '0'
+    </select>
+        
+    <insert id="insertKgNode" parameterType="com.huidiandian.thirdparty.domain.KgNode">
+        insert into kg_node
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="graphId != null">graph_id,</if>
+            <if test="nodeName != null and nodeName != ''">node_name,</if>
+            <if test="description != null">description,</if>
+            <if test="cognitiveDimension != null">cognitive_dimension,</if>
+            <if test="teachingGoal != null">teaching_goal,</if>
+            <if test="parentId != null">parent_id,</if>
+            <if test="orderNum != null">order_num,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="nodeType != null">node_type,</if>
+            <if test="delFlag != null">del_flag,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="graphId != null">#{graphId},</if>
+            <if test="nodeName != null and nodeName != ''">#{nodeName},</if>
+            <if test="description != null">#{description},</if>
+            <if test="cognitiveDimension != null">#{cognitiveDimension},</if>
+            <if test="teachingGoal != null">#{teachingGoal},</if>
+            <if test="parentId != null">#{parentId},</if>
+            <if test="orderNum != null">#{orderNum},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="nodeType != null">#{nodeType},</if>
+            <if test="delFlag != null">#{delFlag},</if>
+         </trim>
+    </insert>
+
+    <update id="updateKgNode" parameterType="com.huidiandian.thirdparty.domain.KgNode">
+        update kg_node
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="graphId != null">graph_id = #{graphId},</if>
+            <if test="nodeName != null and nodeName != ''">node_name = #{nodeName},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="cognitiveDimension != null">cognitive_dimension = #{cognitiveDimension},</if>
+            <if test="teachingGoal != null">teaching_goal = #{teachingGoal},</if>
+            <if test="parentId != null">parent_id = #{parentId},</if>
+            <if test="orderNum != null">order_num = #{orderNum},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="nodeType != null">node_type = #{nodeType},</if>
+            <if test="delFlag != null">del_flag = #{delFlag},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteKgNodeById" parameterType="Long">
+        update kg_node set del_flag = '2' where id = #{id}
+    </delete>
+
+    <delete id="deleteKgNodeByIds" parameterType="String">
+        update kg_node set del_flag = '2' where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

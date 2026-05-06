@@ -223,19 +223,33 @@ function rowDrop() {
                         };
                         flatten(localSubsystemList.value);
 
-                        const currRow = allNodes.splice(oldIndex, 1)[0];
-                        allNodes.splice(newIndex, 0, currRow);
-
-                        if (newIndex === 0) {
-                            currRow.parentId = 1;
-                        } else {
-                            const prevNode = allNodes[newIndex - 1];
-                            currRow.parentId = prevNode.nodeType === '1' ? (prevNode.id || prevNode.tempId) : prevNode.parentId;
+                        // 识别移动单元 (Block Move)
+                        const movedNode = allNodes[oldIndex];
+                        let moveCount = 1;
+                        if (movedNode.nodeType === '1') {
+                            // 如果是1级节点，将该子系统及其下方的所有模块作为一个块整体移动
+                            for (let i = oldIndex + 1; i < allNodes.length; i++) {
+                                if (allNodes[i].nodeType === '2') {
+                                    moveCount++;
+                                } else {
+                                    break;
+                                }
+                            }
                         }
+                        const movedItems = allNodes.splice(oldIndex, moveCount);
+                        allNodes.splice(newIndex, 0, ...movedItems);
 
+                        // 智能重新归类
+                        let currentParentId = 1;
                         const idMap = new Map();
                         const newTree = [];
                         allNodes.forEach((node, index) => {
+                            if (node.nodeType === '1') {
+                                node.parentId = 1;
+                                currentParentId = node.id || node.tempId;
+                            } else {
+                                node.parentId = currentParentId;
+                            }
                             node.sort = index + 1;
                             node.children = [];
                             const key = node.id ? ('id_' + node.id) : ('temp_' + node.tempId);
@@ -243,10 +257,13 @@ function rowDrop() {
                         });
 
                         allNodes.forEach(node => {
-                            if (node.parentId && node.parentId !== 0) {
+                            if (node.parentId && node.parentId !== 1) {
                                 const parent = idMap.get('id_' + node.parentId) || idMap.get('temp_' + node.parentId);
-                                if (parent) parent.children.push(node);
-                                else newTree.push(node);
+                                if (parent) {
+                                    parent.children.push(node);
+                                } else {
+                                    newTree.push(node);
+                                }
                             } else {
                                 newTree.push(node);
                             }

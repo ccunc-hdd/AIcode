@@ -37,7 +37,7 @@
                     </template>
                 </el-table-column>
 
-                <el-table-column label="操作" min-width="420">
+                <el-table-column label="操作" min-width="300">
                     <template #default="scope">
                         <div class="op-actions">
                             <!-- 子系统级别操作 -->
@@ -45,22 +45,22 @@
                                 <div class="action-group">
                                     <el-tooltip content="根据业务需求推荐详情操作页面方案" placement="top">
                                         <div class="action-pill primary" @click="handleRecommendOp(scope.row)">
-                                            <span class="pill-num">1</span> 详情操作
+                                            详情操作
                                         </div>
                                     </el-tooltip>
-                                    <el-tooltip content="根据业务需求推荐重点页面方案" placement="top">
+                                    <!-- <el-tooltip content="根据业务需求推荐重点页面方案" placement="top">
                                         <div class="action-pill success" @click="handleRecommendKey(scope.row)">
-                                            <span class="pill-num">2</span> 重点页面
+                                             重点页面
                                         </div>
                                     </el-tooltip>
                                     <el-tooltip content="提交给智能体进行批量代码编写" placement="top">
                                         <div class="action-pill warning" @click="handleBatchWrite(scope.row)">
-                                            <span class="pill-num">3</span> 批量编写
+                                             批量编写
                                         </div>
-                                    </el-tooltip>
-                                    <el-tooltip content="推荐工作门户或外部门户网站" placement="top">
+                                    </el-tooltip> -->
+                                    <el-tooltip content="推荐工作门户或外部门户网站" placement="top" v-if="scope.row.nodeValue === '门户网站'" >
                                         <div class="action-pill info" @click="handleRecommendPortal(scope.row)">
-                                            <span class="pill-num">4</span> 门户网站
+                                            门户网站
                                         </div>
                                     </el-tooltip>
                                 </div>
@@ -71,9 +71,14 @@
                                 <div class="action-group">
                                     <el-button link type="primary" size="small" @click="handleRecommendSingle(scope.row)">推荐详情页</el-button>
                                     <el-divider direction="vertical" />
-                                    <el-button link type="success" size="small" @click="handleRecommendModuleKey(scope.row)">推荐重点页</el-button>
+                                    <!-- <el-button link type="success" size="small" @click="handleRecommendModuleKey(scope.row)">推荐重点页</el-button> -->
+                                    <template v-if="scope.row.parentValue === '门户网站'">
+                                    <el-button  link type="success" size="small" @click="handleRecommendFront(scope.row)">推荐前台页面</el-button>
                                     <el-divider direction="vertical" />
-                                    <el-button link type="info" size="small" @click="toDynamicPage(scope.row)">基础页面</el-button>
+                                    </template>
+                                    <el-button link type="danger" size="small" @click="handleRecommendDynamic(scope.row)">推荐基础页面</el-button>
+                                   <el-divider direction="vertical" />
+                                    <el-button link type="info" size="small" @click="toDynamicPage(scope.row)">自带基础页面</el-button>
                                 </div>
                             </template>
                             
@@ -178,7 +183,11 @@ async function loadChildren(row, treeNode, resolve) {
             }
         });
         // 转换数据
-        const children = (res.data || []).map(node => transformNode(node));
+        const children = (res.data || []).map(node => {
+            const transformed = transformNode(node);
+            transformed.parentValue = row.nodeValue;
+            return transformed;
+        });
         // 安全过滤：防止回传父节点导致死循环
         const filteredChildren = children.filter(c => c.rowKey !== row.rowKey);
         resolve(filteredChildren);
@@ -210,7 +219,11 @@ async function refreshNode(nodeId) {
                     isLoadPage: true
                 }
             });
-            const children = (res.data || []).map(node => transformNode(node));
+            const children = (res.data || []).map(node => {
+                const transformed = transformNode(node);
+                transformed.parentValue = row.nodeValue;
+                return transformed;
+            });
             const filteredChildren = children.filter(c => c.rowKey !== row.rowKey);
             
             // 访问表格实例背后的 store 并直接更新该节点的子数据
@@ -252,7 +265,13 @@ function handleReRecommendPage() {
 function handleRecommendOp(row) {
     if (!openAiDialog) return;
     // 提示词：推荐详情页面
-    const promptId = "127";
+    let promptId = "127";
+    if(row.nodeValue === '数据分析') {
+        promptId = "305149983517184000";
+    }
+    if(row.nodeValue === '用户端') {
+        promptId = "305151470142099456";
+    }
     openAiDialog('推荐详情操作页面', {
         id: promptId,
         nodeId: row.id,
@@ -264,6 +283,46 @@ function handleRecommendOp(row) {
         proxy.$modal.msgSuccess(`正在为子系统"${row.name}"生成详情操作页面方案...`);
         const pageList = parseAiResult(resultText);
         await commitPages(pageList, row.id, 'sys');
+    });
+}
+
+function handleRecommendFront(row) {
+    if (!openAiDialog) return;
+    // 提示词：推荐前台网站页面
+    const promptId = "162";
+    openAiDialog('推荐前台页面', {
+        id: promptId,
+        nodeId: row.parentId,
+        moduleId: row.id,
+        templateId: '',
+        columnId: '',
+        dataServiceId: '',
+        selectedModelIds: '',
+        dataId: ''
+    }, async (resultText) => {
+        proxy.$modal.msgSuccess(`正在为子系统"${row.name}"生成前台页面方案...`);
+        const pageList = parseAiResult(resultText);
+        await commitPages(pageList, row.id, 'module');
+    });
+}
+
+function handleRecommendDynamic(row) {
+    if (!openAiDialog) return;
+    // 提示词：推荐模块基础页面
+    const promptId = "305159229076017152";
+    openAiDialog('推荐基础页面', {
+        id: promptId,
+        nodeId: row.parentId,
+        moduleId: row.id,
+        templateId: '',
+        columnId: '',
+        dataServiceId: '',
+        selectedModelIds: '',
+        dataId: ''
+    }, async (resultText) => {
+        proxy.$modal.msgSuccess(`正在为模块"${row.name}"生成基础页面方案...`);
+        const pageList = parseAiResult(resultText);
+        await commitPages(pageList, row.id, 'module');
     });
 }
 

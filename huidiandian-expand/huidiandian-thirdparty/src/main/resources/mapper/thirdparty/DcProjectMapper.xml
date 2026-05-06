@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.thirdparty.mapper.DcProjectMapper">
+    
+    <resultMap type="DcProject" id="DcProjectResult">
+        <result property="id"    column="id"    />
+        <result property="projectName"    column="project_name"    />
+        <result property="nodeId"    column="node_id"    />
+        <result property="modelId"    column="model_id"    />
+        <result property="videoConfig"    column="video_config"    />
+        <result property="status"    column="status"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="delFlag"    column="del_flag"    />
+    </resultMap>
+
+    <resultMap type="DcScene" id="DcSceneResult">
+        <result property="id"    column="id"    />
+        <result property="projectId"    column="project_id"    />
+        <result property="sceneName"    column="scene_name"    />
+        <result property="contentText"    column="content_text"    />
+        <result property="backgroundUrl"    column="background_url"    />
+        <result property="audioUrl"    column="audio_url"    />
+        <result property="orderNum"    column="order_num"    />
+        <result property="styleConfig"    column="style_config"    />
+    </resultMap>
+
+    <sql id="selectDcProjectVo">
+        select id, project_name, node_id, model_id, video_config, status, create_by, create_time, update_by, update_time, del_flag from dc_project
+    </sql>
+
+    <select id="selectDcProjectList" parameterType="DcProject" resultMap="DcProjectResult">
+        <include refid="selectDcProjectVo"/>
+        <where>  
+            <if test="projectName != null  and projectName != ''"> and project_name like concat('%', #{projectName}, '%')</if>
+            <if test="nodeId != null "> and node_id = #{nodeId}</if>
+            <if test="status != null "> and status = #{status}</if>
+            and del_flag = '0'
+        </where>
+        order by create_time desc
+    </select>
+    
+    <select id="selectDcProjectById" parameterType="Long" resultMap="DcProjectResult">
+        <include refid="selectDcProjectVo"/>
+        where id = #{id} and del_flag = '0'
+    </select>
+
+    <insert id="insertDcProject" parameterType="DcProject">
+        insert into dc_project
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="projectName != null and projectName != ''">project_name,</if>
+            <if test="nodeId != null">node_id,</if>
+            <if test="modelId != null">model_id,</if>
+            <if test="videoConfig != null">video_config,</if>
+            <if test="status != null">status,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="delFlag != null">del_flag,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="projectName != null and projectName != ''">#{projectName},</if>
+            <if test="nodeId != null">#{nodeId},</if>
+            <if test="modelId != null">#{modelId},</if>
+            <if test="videoConfig != null">#{videoConfig},</if>
+            <if test="status != null">#{status},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="delFlag != null">#{delFlag},</if>
+         </trim>
+    </insert>
+
+    <update id="updateDcProject" parameterType="DcProject">
+        update dc_project
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="projectName != null and projectName != ''">project_name = #{projectName},</if>
+            <if test="nodeId != null">node_id = #{nodeId},</if>
+            <if test="modelId != null">model_id = #{modelId},</if>
+            <if test="videoConfig != null">video_config = #{videoConfig},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="delFlag != null">del_flag = #{delFlag},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteDcProjectById" parameterType="Long">
+        update dc_project set del_flag = '2' where id = #{id}
+    </delete>
+
+    <delete id="deleteDcProjectByIds" parameterType="String">
+        update dc_project set del_flag = '2' where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <!-- 场景片段相关 -->
+    <select id="selectSceneListByProjectId" parameterType="Long" resultMap="DcSceneResult">
+        select id, project_id, scene_name, content_text, background_url, audio_url, order_num, style_config
+        from dc_scene
+        where project_id = #{projectId}
+        order by order_num asc
+    </select>
+
+    <insert id="insertDcScene" parameterType="DcScene">
+        insert into dc_scene
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="projectId != null">project_id,</if>
+            <if test="sceneName != null">scene_name,</if>
+            <if test="contentText != null">content_text,</if>
+            <if test="backgroundUrl != null">background_url,</if>
+            <if test="audioUrl != null">audio_url,</if>
+            <if test="orderNum != null">order_num,</if>
+            <if test="styleConfig != null">style_config,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="projectId != null">#{projectId},</if>
+            <if test="sceneName != null">#{sceneName},</if>
+            <if test="contentText != null">#{contentText},</if>
+            <if test="backgroundUrl != null">#{backgroundUrl},</if>
+            <if test="audioUrl != null">#{audioUrl},</if>
+            <if test="orderNum != null">#{orderNum},</if>
+            <if test="styleConfig != null">#{styleConfig},</if>
+         </trim>
+    </insert>
+
+    <delete id="deleteSceneByProjectId" parameterType="Long">
+        delete from dc_scene where project_id = #{projectId}
+    </delete>
+
+</mapper>

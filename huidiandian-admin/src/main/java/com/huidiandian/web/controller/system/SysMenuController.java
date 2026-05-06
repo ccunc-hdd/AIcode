@@ -128,4 +128,18 @@ public class SysMenuController extends BaseController {
         }
         return toAjax(menuService.deleteMenuById(id));
     }
+
+    /**
+     * 批量修改菜单排序
+     */
+    @PreAuthorize("@ss.hasPermi('system:menu:edit')")
+    @Log(title = "菜单管理", businessType = BusinessType.UPDATE)
+    @PutMapping("/batchUpdate")
+    public AjaxResult batchUpdate(@RequestBody List<SysMenu> menus) {
+        for (SysMenu menu : menus) {
+            menu.setUpdateBy(getUsername());
+            menuService.updateMenu(menu);
+        }
+        return success();
+    }
 }

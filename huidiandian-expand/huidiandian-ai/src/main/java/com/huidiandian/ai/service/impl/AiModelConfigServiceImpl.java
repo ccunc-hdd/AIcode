@@ -2,15 +2,12 @@ package com.huidiandian.ai.service.impl;
 
 import java.util.List;
 import com.huidiandian.common.utils.DateUtils;
-import com.huidiandian.common.utils.StringUtils;
-import com.huidiandian.common.utils.uuid.IdUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import com.huidiandian.ai.mapper.AiModelConfigMapper;
 import com.huidiandian.ai.domain.AiModelConfig;
 import com.huidiandian.ai.service.IAiModelConfigService;
-import com.huidiandian.common.constant.CacheConstants;
-import com.huidiandian.common.core.redis.RedisCache;
 
 /**
  * 大模型配置Service业务层处理
@@ -22,9 +19,6 @@ public class AiModelConfigServiceImpl implements IAiModelConfigService
 {
     @Autowired
     private AiModelConfigMapper aiModelConfigMapper;
-
-    @Autowired
-    private RedisCache redisCache;
 
     /**
      * 查询大模型配置
@@ -57,18 +51,14 @@ public class AiModelConfigServiceImpl implements IAiModelConfigService
      * @return 结果
      */
     @Override
+    @Transactional
     public int insertAiModelConfig(AiModelConfig aiModelConfig)
     {
-        aiModelConfig.setId(IdUtils.getSnowflakeId());
         aiModelConfig.setCreateTime(DateUtils.getNowDate());
-        int rows = aiModelConfigMapper.insertAiModelConfig(aiModelConfig);
-        // 如果设置为默认模型，则取消其他默认标识
-        if ("0".equals(aiModelConfig.getIsDefault())) {
-            aiModelConfigMapper.updateOtherDefaultToNonDefault(aiModelConfig.getId());
-            // 清除缓存
-            redisCache.deleteObject(getCacheKey("default"));
+        if ("1".equals(aiModelConfig.getIsDefault())) {
+            aiModelConfigMapper.updateOtherDefaultToNonDefault(null);
         }
-        return rows;
+        return aiModelConfigMapper.insertAiModelConfig(aiModelConfig);
     }
 
     /**
@@ -78,17 +68,14 @@ public class AiModelConfigServiceImpl implements IAiModelConfigService
      * @return 结果
      */
     @Override
+    @Transactional
     public int updateAiModelConfig(AiModelConfig aiModelConfig)
     {
         aiModelConfig.setUpdateTime(DateUtils.getNowDate());
-        int rows = aiModelConfigMapper.updateAiModelConfig(aiModelConfig);
-        // 如果设置为默认模型，则取消其他默认标识
-        if ("0".equals(aiModelConfig.getIsDefault())) {
+        if ("1".equals(aiModelConfig.getIsDefault())) {
             aiModelConfigMapper.updateOtherDefaultToNonDefault(aiModelConfig.getId());
         }
-        // 无论是否默认，统一清除默认配置缓存，防止脏数据
-        redisCache.deleteObject(getCacheKey("default"));
-        return rows;
+        return aiModelConfigMapper.updateAiModelConfig(aiModelConfig);
     }
 
     /**
@@ -100,11 +87,7 @@ public class AiModelConfigServiceImpl implements IAiModelConfigService
     @Override
     public int deleteAiModelConfigByIds(Long[] ids)
     {
-        int rows = aiModelConfigMapper.deleteAiModelConfigByIds(ids);
-        if (rows > 0) {
-            redisCache.deleteObject(getCacheKey("default"));
-        }
-        return rows;
+        return aiModelConfigMapper.deleteAiModelConfigByIds(ids);
     }
 
     /**
@@ -116,34 +99,6 @@ public class AiModelConfigServiceImpl implements IAiModelConfigService
     @Override
     public int deleteAiModelConfigById(Long id)
     {
-        int rows = aiModelConfigMapper.deleteAiModelConfigById(id);
-        if (rows > 0) {
-            redisCache.deleteObject(getCacheKey("default"));
-        }
-        return rows;
-    }
-
-    @Override
-    public AiModelConfig getDefaultConfig() {
-        String cacheKey = getCacheKey("default");
-        AiModelConfig config = redisCache.getCacheObject(cacheKey);
-        if (config == null) {
-            config = aiModelConfigMapper.selectDefaultConfig();
-            if (config != null) {
-                redisCache.setCacheObject(cacheKey, config);
-            }
-        }
-        return config;
-    }
-
-    /**
-     * 获取缓存key
-     * 
-     * @param configKey 参数键
-     * @return 缓存键key
-     */
-    private String getCacheKey(String configKey)
-    {
-        return CacheConstants.AI_CONFIG_KEY + configKey;
+        return aiModelConfigMapper.deleteAiModelConfigById(id);
     }
 }

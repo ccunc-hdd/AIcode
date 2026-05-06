@@ -87,6 +87,14 @@ public interface SysLcModelColumnMapper {
          * @param columnComment 字段描述
          */
         void addPhysicalColumn(@Param("tableName") String tableName, @Param("columnName") String columnName,
-                        @Param("columnType") String columnType, @Param("columnComment") String columnComment);
+                    @Param("columnType") String columnType, @Param("columnComment") String columnComment);
+
+    /**
+     * 查询关联了指定表的所有表名
+     * 
+     * @param tableName 被关联的表名
+     * @return 关联该表的模型名称列表
+     */
+    List<String> selectRelatedTableNames(@Param("tableName") String tableName);
 
 }

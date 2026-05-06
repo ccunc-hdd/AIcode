@@ -23,6 +23,7 @@
         <module>huidiandian-flow</module>
         <module>huidiandian-sync</module>
         <module>huidiandian-business</module>
+        <module>huidiandian-thirdparty</module>
     </modules>
 
 </project>

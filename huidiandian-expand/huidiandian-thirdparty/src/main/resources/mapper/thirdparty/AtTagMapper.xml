@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.thirdparty.mapper.AtTagMapper">
+
+    <resultMap type="AtTag" id="AtTagResult">
+        <result property="id"    column="id"    />
+        <result property="mediaUrl"    column="media_url"    />
+        <result property="tagName"    column="tag_name"    />
+        <result property="tagType"    column="tag_type"    />
+        <result property="weight"    column="weight"    />
+        <result property="startMs"    column="start_ms"    />
+        <result property="createTime"    column="create_time"    />
+    </resultMap>
+
+    <sql id="selectAtTagVo">
+        select id, media_url, tag_name, tag_type, weight, start_ms, create_time from at_tag
+    </sql>
+
+    <select id="selectAtTagList" parameterType="AtTag" resultMap="AtTagResult">
+        <include refid="selectAtTagVo"/>
+        <where>  
+            <if test="mediaUrl != null  and mediaUrl != ''"> and media_url = #{mediaUrl}</if>
+            <if test="tagName != null  and tagName != ''"> and tag_name like concat('%', #{tagName}, '%')</if>
+        </where>
+        order by weight desc, create_time desc
+    </select>
+
+    <insert id="insertAtTag" parameterType="AtTag">
+        insert into at_tag
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="mediaUrl != null">media_url,</if>
+            <if test="tagName != null">tag_name,</if>
+            <if test="tagType != null">tag_type,</if>
+            <if test="weight != null">weight,</if>
+            <if test="startMs != null">start_ms,</if>
+            <if test="createTime != null">create_time,</if>
+        </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="mediaUrl != null">#{mediaUrl},</if>
+            <if test="tagName != null">#{tagName},</if>
+            <if test="tagType != null">#{tagType},</if>
+            <if test="weight != null">#{weight},</if>
+            <if test="startMs != null">#{startMs},</if>
+            <if test="createTime != null">#{createTime},</if>
+        </trim>
+    </insert>
+
+    <delete id="deleteAtTagById" parameterType="Long">
+        delete from at_tag where id = #{id}
+    </delete>
+
+</mapper>

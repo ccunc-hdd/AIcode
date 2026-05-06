@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.thirdparty.mapper.DhModelMapper">
+    
+    <resultMap type="com.huidiandian.thirdparty.domain.DhModel" id="DhModelResult">
+        <result property="id"    column="id"    />
+        <result property="modelName"    column="model_name"    />
+        <result property="modelCode"    column="model_code"    />
+        <result property="modelType"    column="model_type"    />
+        <result property="previewUrl"    column="preview_url"    />
+        <result property="provider"    column="provider"    />
+        <result property="status"    column="status"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="delFlag"    column="del_flag"    />
+    </resultMap>
+
+    <sql id="selectDhModelVo">
+        select id, model_name, model_code, model_type, preview_url, provider, status, create_by, create_time, update_by, update_time, del_flag from dh_model
+    </sql>
+
+    <select id="selectDhModelList" parameterType="com.huidiandian.thirdparty.domain.DhModel" resultMap="DhModelResult">
+        <include refid="selectDhModelVo"/>
+        <where>  
+            <if test="modelName != null  and modelName != ''"> and model_name like concat('%', #{modelName}, '%')</if>
+            <if test="modelType != null "> and model_type = #{modelType}</if>
+            <if test="params.types != null">
+                and model_type in
+                <foreach item="type" collection="params.types" open="(" separator="," close=")">
+                    #{type}
+                </foreach>
+            </if>
+            <if test="provider != null  and provider != ''"> and provider = #{provider}</if>
+            <if test="status != null "> and status = #{status}</if>
+            and del_flag = '0'
+        </where>
+    </select>
+    
+    <select id="selectDhModelById" parameterType="Long" resultMap="DhModelResult">
+        <include refid="selectDhModelVo"/>
+        where id = #{id} and del_flag = '0'
+    </select>
+        
+    <insert id="insertDhModel" parameterType="com.huidiandian.thirdparty.domain.DhModel">
+        insert into dh_model
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="modelName != null and modelName != ''">model_name,</if>
+            <if test="modelCode != null and modelCode != ''">model_code,</if>
+            <if test="modelType != null">model_type,</if>
+            <if test="previewUrl != null">preview_url,</if>
+            <if test="provider != null">provider,</if>
+            <if test="status != null">status,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+            <if test="delFlag != null">del_flag,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="modelName != null and modelName != ''">#{modelName},</if>
+            <if test="modelCode != null and modelCode != ''">#{modelCode},</if>
+            <if test="modelType != null">#{modelType},</if>
+            <if test="previewUrl != null">#{previewUrl},</if>
+            <if test="provider != null">#{provider},</if>
+            <if test="status != null">#{status},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+            <if test="delFlag != null">#{delFlag},</if>
+         </trim>
+    </insert>
+
+    <update id="updateDhModel" parameterType="com.huidiandian.thirdparty.domain.DhModel">
+        update dh_model
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="modelName != null and modelName != ''">model_name = #{modelName},</if>
+            <if test="modelCode != null and modelCode != ''">model_code = #{modelCode},</if>
+            <if test="modelType != null">model_type = #{modelType},</if>
+            <if test="previewUrl != null">preview_url = #{previewUrl},</if>
+            <if test="provider != null">provider = #{provider},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+            <if test="delFlag != null">del_flag = #{delFlag},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteDhModelById" parameterType="Long">
+        update dh_model set del_flag = '2' where id = #{id}
+    </delete>
+
+    <delete id="deleteDhModelByIds" parameterType="String">
+        update dh_model set del_flag = '2' where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+</mapper>

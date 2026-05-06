@@ -25,12 +25,22 @@
          <el-col :span="1.5">
             <el-button type="info" plain icon="Sort" @click="toggleExpandAll">展开/折叠</el-button>
          </el-col>
+         <el-col :span="1.5">
+            <el-button type="success" plain icon="Check" @click="handleSaveOrder">保存排序</el-button>
+         </el-col>
          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
       </el-row>
 
-      <el-table v-if="refreshTable" v-loading="loading" :data="menuList" row-key="id"
+      <el-table v-if="refreshTable" v-loading="loading" :data="menuList" row-key="id" :key="tableKey" id="menuDragTable"
+         :row-class-name="getRowClassName"
          :default-expand-all="isExpandAll" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">
-         <el-table-column prop="menuName" label="菜单名称" :show-overflow-tooltip="true" width="160"></el-table-column>
+         <el-table-column prop="menuName" label="菜单名称" :show-overflow-tooltip="true" width="220">
+            <template #default="scope">
+               <el-icon v-if="scope.row.menuType !== 'F'" class="drag-handle"
+                  style="margin-right: 5px; cursor: move; vertical-align: middle;"><Rank /></el-icon>
+               <span style="vertical-align: middle;">{{ scope.row.menuName }}</span>
+            </template>
+         </el-table-column>
          <el-table-column prop="icon" label="图标" align="left" width="100">
             <template #default="scope">
                <svg-icon :icon-class="scope.row.icon" />
@@ -276,9 +286,11 @@
 </template>
 
 <script setup name="Menu">
-import { addMenu, delMenu, getMenu, listMenu, updateMenu } from "@/api/system/menu"
+import { addMenu, delMenu, getMenu, listMenu, updateMenu, batchUpdateMenu } from "@/api/system/menu"
 import SvgIcon from "@/components/SvgIcon"
 import IconSelect from "@/components/IconSelect"
+import Sortable from 'sortablejs'
+import { Rank } from '@element-plus/icons-vue'
 
 const { proxy } = getCurrentInstance()
 const { sys_show_hide, sys_normal_disable, sys_menu_display_range } = proxy.useDict("sys_show_hide", "sys_normal_disable", "sys_menu_display_range")
@@ -291,6 +303,7 @@ const title = ref("")
 const menuOptions = ref([])
 const isExpandAll = ref(false)
 const refreshTable = ref(true)
+const tableKey = ref(0)
 const iconSelectRef = ref(null)
 
 const data = reactive({
@@ -446,6 +459,188 @@ function handleDelete(row) {
       proxy.$modal.msgSuccess("删除成功")
    }).catch(() => { })
 }
+
+/** 保存排序 */
+async function handleSaveOrder() {
+   const flatNodes = [];
+   const flatten = (list) => {
+      list.forEach(node => {
+         const { children, ...nodeData } = node;
+         flatNodes.push({
+            id: nodeData.id,
+            parentId: nodeData.parentId,
+            orderNum: nodeData.orderNum
+         });
+         if (children && children.length > 0) flatten(children);
+      });
+   };
+   flatten(menuList.value);
+
+   proxy.$modal.loading("正在保存排序...");
+   try {
+      await batchUpdateMenu(flatNodes);
+      proxy.$modal.msgSuccess("保存排序成功");
+      getList();
+   } catch (err) {
+      console.error("保存排序失败", err);
+   } finally {
+      proxy.$modal.closeLoading();
+   }
+}
+
+/** 行拖拽排序 */
+function rowDrop() {
+   nextTick(() => {
+      const tbody = document.querySelector('#menuDragTable .el-table__body-wrapper tbody');
+      if (!tbody) return;
+
+      Sortable.create(tbody, {
+         handle: '.drag-handle',
+         animation: 150,
+         onEnd: (evt) => {
+            const { oldIndex, newIndex, item } = evt;
+            if (oldIndex === newIndex) return;
+
+            try {
+               // 1. 获取完整的扁平化数据（包含所有隐藏的子节点）
+               const allNodes = [];
+               const flatten = (list, depth = 0) => {
+                  list.forEach(node => {
+                     const { children, ...nodeData } = node;
+                     allNodes.push({ ...nodeData, depth });
+                     if (children && children.length > 0) flatten(children, depth + 1);
+                  });
+               };
+               flatten(menuList.value);
+
+               // 2. 通过 Row ID 映射到全量数据的真实索引
+               // 注意：oldIndex/newIndex 是视觉索引，在有折叠节点时会与真实索引错位
+               const getRowId = (el) => {
+                  if (!el) return null;
+                  const cls = Array.from(el.classList).find(c => c.startsWith('row-id-'));
+                  return cls ? cls.replace('row-id-', '') : null;
+               };
+
+               const movedId = getRowId(item);
+               if (!movedId) return;
+
+               const trueOldIndex = allNodes.findIndex(n => String(n.id) === String(movedId));
+               if (trueOldIndex === -1) return;
+
+               // 寻找落点后紧随其后的节点真实索引
+               let trueNewIndex;
+               const nextEl = item.nextElementSibling;
+               if (nextEl) {
+                  const nextId = getRowId(nextEl);
+                  trueNewIndex = allNodes.findIndex(n => String(n.id) === String(nextId));
+               } else {
+                  // 移动到了最后
+                  trueNewIndex = allNodes.length;
+               }
+               
+               // 如果 newIndex 就在 oldIndex 后面，且 trueNewIndex 也在 trueOldIndex 的 block 之后，
+               // 需要调整 splice 逻辑
+               const movedNode = allNodes[trueOldIndex];
+               let moveCount = 1;
+               for (let i = trueOldIndex + 1; i < allNodes.length; i++) {
+                  if (allNodes[i].depth > movedNode.depth) moveCount++;
+                  else break;
+               }
+
+               // 执行真实的数组操作
+               const movedItems = allNodes.splice(trueOldIndex, moveCount);
+               // 注意：如果 trueNewIndex 在 trueOldIndex 之后，splice 会导致 trueNewIndex 偏移
+               let insertIndex = trueNewIndex;
+               if (trueNewIndex > trueOldIndex) {
+                  insertIndex = trueNewIndex - moveCount;
+               }
+               allNodes.splice(insertIndex, 0, ...movedItems);
+
+               // 3. 严格同级校验
+               // 核心逻辑：仅允许在同一个父节点下调整顺序，禁止跨级移动
+               const movedHead = movedItems[0];
+               const originalParentId = String(movedHead.parentId || 0);
+
+               let isCrossLevel = false;
+               if (insertIndex === 0) {
+                  // 如果移动到最顶部，要求原父级必须是根(0)
+                  if (originalParentId !== '0') isCrossLevel = true;
+               } else {
+                  const prevNode = allNodes[insertIndex - 1];
+                  // 校验落点上方的节点：必须是【同级兄弟】或者【直接父级】
+                  const isSibling = String(prevNode.parentId || 0) === originalParentId;
+                  const isParent = String(prevNode.id) === originalParentId;
+                  
+                  if (!isSibling && !isParent) {
+                     isCrossLevel = true;
+                  }
+               }
+
+               if (isCrossLevel) {
+                  proxy.$modal.msgWarning('仅支持同级排序，不支持跨级调整层级');
+                  getList(); // 刷新列表以恢复原始顺序
+                  return;
+               }
+
+               // 4. 同级排序更新 orderNum
+               // 由于是物理移动，我们直接按 allNodes 的新顺序重编 orderNum 即可
+               allNodes.forEach((node, index) => {
+                  node.orderNum = index + 1;
+               });
+
+               // 4. 使用更健壮的 ID 映射法重组树结构
+               const idMap = new Map();
+               allNodes.forEach(node => {
+                  idMap.set(String(node.id), { ...node, children: [] });
+               });
+
+               const newTree = [];
+               allNodes.forEach(node => {
+                  const mappedNode = idMap.get(String(node.id));
+                  const parentId = String(node.parentId || 0);
+                  if (parentId !== '0' && idMap.has(parentId)) {
+                     idMap.get(parentId).children.push(mappedNode);
+                  } else {
+                     newTree.push(mappedNode);
+                  }
+               });
+
+               // 移除空的 children 属性，匹配 RuoYi 原始数据结构
+               const cleanTree = (tree) => {
+                  tree.forEach(node => {
+                     if (node.children && node.children.length === 0) {
+                        delete node.children;
+                     } else if (node.children) {
+                        cleanTree(node.children);
+                     }
+                  });
+               };
+               cleanTree(newTree);
+
+               menuList.value = newTree;
+               tableKey.value++;
+               proxy.$modal.msgSuccess('排序调整成功');
+            } catch (err) {
+               console.error('拖拽失败', err);
+               getList();
+            }
+         }
+      });
+   });
+}
+
+/** 为表格行添加 ID 类名，辅助拖拽定位 */
+function getRowClassName({ row }) {
+   return `row-id-${row.id}`;
+}
+
+watch(menuList, () => {
+   rowDrop();
+}, { deep: true });
+
+onMounted(() => {
+   rowDrop();
+});
 
 getList()
 </script>

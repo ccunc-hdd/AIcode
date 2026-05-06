@@ -232,6 +232,38 @@ const baseDynamicRoutes = [
     ]
   },
   {
+    path: '/thirdParty',
+    component: Layout,
+    hidden: true,
+    permissions: ['ai:assist:query'],
+    children: [
+      {
+        path: 'assist',
+        component: () => import('@/views/pc/thirdParty/assist/index'),
+        name: 'ThirdPartyAssist',
+        meta: { title: 'AI辅助', icon: 'chat' }
+      },
+      {
+        path: 'kg',
+        component: () => import('@/views/pc/thirdParty/kg/index'),
+        name: 'ThirdPartyKg',
+        meta: { title: '知识图谱', icon: 'share' }
+      },
+      {
+        path: 'dh',
+        component: () => import('@/views/pc/thirdParty/dh/index'),
+        name: 'ThirdPartyDh',
+        meta: { title: '数字教员', icon: 'avatar' }
+      },
+      {
+        path: 'task',
+        component: () => import('@/views/pc/thirdParty/task/index'),
+        name: 'ThirdPartyTask',
+        meta: { title: '任务中心', icon: 'list' }
+      }
+    ]
+  },
+  {
     path: '/ai',
     component: Layout,
     hidden: true,

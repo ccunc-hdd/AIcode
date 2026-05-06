@@ -406,12 +406,50 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             throw new ServiceException("该模块下方有页面，不能直接删除，请先删除下方的页面");
         }
 
+        // 1、模型表中有数据不能删除
+        if (table != null) {
+            int physicalExists = sysLcModelTableMapper.checkPhysicalTableExists(table.getTableName());
+            if (physicalExists > 0) {
+                int dataCount = sysLcModelTableMapper.countPhysicalTableData(table.getTableName());
+                if (dataCount > 0) {
+                    throw new ServiceException("该模型表中有数据，不能删除");
+                }
+            }
+
+            // 2、当前模型表被其他表关联了，不能删除，并提示哪些表关联了当前表
+            List<String> relatedTableNames = sysLcModelColumnMapper.selectRelatedTableNames(table.getTableName());
+            if (relatedTableNames != null && !relatedTableNames.isEmpty()) {
+                throw new ServiceException("该模型表被以下模型关联，不能删除：" + String.join("、", relatedTableNames));
+            }
+        }
+
         List<SysLcModelColumn> columns = sysLcModelColumnMapper.selectByTableId(id);
         if (columns != null) {
             for (SysLcModelColumn col : columns) {
                 sysLcModelColumnMapper.deleteById(col.getId());
             }
         }
+        if (table != null) {
+            String tableName = table.getTableName();
+            if (mqEnabled && rocketMQTemplate != null) {
+                ModelDdlDTO dto = new ModelDdlDTO();
+                dto.setDataSource(DynamicDataSourceContextHolder.getDataSourceType());
+                try {
+                    dto.setUserId(SecurityUtils.getUserId());
+                    dto.setUsername(SecurityUtils.getUsername());
+                } catch (Exception ignored) {}
+                dto.setActionType("DROP_TABLE");
+                dto.setTableName(tableName);
+                try {
+                    rocketMQTemplate.convertAndSend(modelDdlTopic, dto);
+                } catch (Exception e) {
+                    sysLcModelTableMapper.dropPhysicalTable(tableName);
+                }
+            } else {
+                sysLcModelTableMapper.dropPhysicalTable(tableName);
+            }
+        }
+
         return sysLcModelTableMapper.deleteById(id);
     }
 

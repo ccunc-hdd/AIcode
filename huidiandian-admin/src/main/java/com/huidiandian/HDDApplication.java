@@ -3,12 +3,14 @@ package com.huidiandian;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration;
+import org.springframework.scheduling.annotation.EnableScheduling;
 
 /**
  * 启动程序
  * 
  * @author huidiandian
  */
+@EnableScheduling
 @SpringBootApplication(exclude = { DataSourceAutoConfiguration.class,
         org.dromara.warm.flow.spring.boot.config.FlowAutoConfig.class }, scanBasePackages = { "org.jeecg",
         "com.huidiandian" })

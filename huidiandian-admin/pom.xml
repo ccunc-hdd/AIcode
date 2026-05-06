@@ -78,6 +78,12 @@
             <artifactId>huidiandian-business</artifactId>
         </dependency>
 
+        <!-- 第三方模块 -->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-thirdparty</artifactId>
+        </dependency>
+
         <!-- 数据同步模块-->
         <dependency>
             <groupId>com.huidiandian</groupId>

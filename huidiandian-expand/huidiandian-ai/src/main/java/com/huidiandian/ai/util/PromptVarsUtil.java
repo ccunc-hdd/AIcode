@@ -30,7 +30,10 @@ import com.huidiandian.common.utils.StringUtils;
 
 import org.dromara.warm.flow.core.service.InsService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 import java.util.HashMap;
 import java.util.List;
@@ -100,6 +103,12 @@ public class PromptVarsUtil {
     @Autowired(required = false)
     private InsService insService;
 
+    @Value("${server.port:8080}")
+    private String serverPort;
+
+    @Value("${server.servlet.context-path:}")
+    private String contextPath;
+
     // ==================== 批量替换入口 ====================
 
     /**
@@ -133,6 +142,7 @@ public class PromptVarsUtil {
             content = replaceRoles(content);
             content = replaceMenus(content);
             content = replaceRecommendRelate(content);
+            content = replaceThirdpartyApiDocs(content);
 
             // nodeId 相关
             Long nid = StringUtils.isNotEmpty(nodeId) ? Long.valueOf(nodeId) : null;
@@ -200,6 +210,40 @@ public class PromptVarsUtil {
     }
 
     // ==================== 无需参数 ====================
+
+    /** {thirdparty_api_docs} 动态获取本地第三方厂商接口文档 (OpenAPI 3.0 JSON) */
+    public String replaceThirdpartyApiDocs(String content) {
+        String url = getApiDocsUrl();
+        String value = "";
+        try {
+            java.net.http.HttpClient client = java.net.http.HttpClient.newHttpClient();
+            java.net.http.HttpRequest request = java.net.http.HttpRequest.newBuilder()
+                    .uri(java.net.URI.create(url))
+                    .timeout(java.time.Duration.ofSeconds(5))
+                    .build();
+            java.net.http.HttpResponse<String> response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 200) {
+                value = response.body();
+            } else {
+                value = "获取接口文档失败，HTTP状态码: " + response.statusCode();
+            }
+        } catch (Exception e) {
+            value = "无法连接本地接口文档服务，地址: " + url + "，原因: " + e.getMessage();
+        }
+        return replaceVal(content, "{thirdparty_api_docs}", value);
+    }
+
+    /** 动态获取并组装本地接口文档访问地址 */
+    private String getApiDocsUrl() {
+        String cleanedCtx = contextPath == null ? "" : contextPath.trim();
+        if (cleanedCtx.endsWith("/")) {
+            cleanedCtx = cleanedCtx.substring(0, cleanedCtx.length() - 1);
+        }
+        // 部署到外网或生产环境时，由于后端 HttpClient 是在其内部访问自身接口，
+        // 100% 的最佳实践是直接使用本地环回地址 (127.0.0.1) 和启动端口访问。
+        // 这能完美避开：外网域名 DNS 解析失败、Nginx 代理转发限制、防火墙拦截以及 HTTPS 证书 local 不信任问题。
+        return "http://127.0.0.1:" + serverPort + cleanedCtx + "/v3/api-docs/thirdparty";
+    }
 
     /** {web_info} 系统名称（从参数配置 sys.index.title 读取） */
     public String replaceWebInfo(String content) {
@@ -365,6 +409,10 @@ public class PromptVarsUtil {
         query.setCategoryId(nodeId);
         List<SysLcSubsystem> list = subsystemService.selectSysLcSubsystemList(query);
         String value = (list != null && !list.isEmpty()) ? list.get(0).getProjectRequirement() : "";
+        // 过滤 HTML 标签，确保输出纯文本
+        if (StringUtils.isNotEmpty(value)) {
+            value = value.replaceAll("<[^>]*>", "");
+        }
         return replaceVal(content, "{target_node_summary}", value != null ? value : "");
     }
 
@@ -379,6 +427,10 @@ public class PromptVarsUtil {
         query.setCategoryId(nodeId);
         List<SysLcSubsystem> list = subsystemService.selectSysLcSubsystemList(query);
         String value = (list != null && !list.isEmpty()) ? list.get(0).getRequirementResponse() : "";
+        // 过滤 HTML 标签，确保输出纯文本
+        if (StringUtils.isNotEmpty(value)) {
+            value = value.replaceAll("<[^>]*>", "");
+        }
         return replaceVal(content, "{target_node_requirement_response}", value != null ? value : "");
     }
 

@@ -10,8 +10,12 @@
         <div class="recommend-panel">
             <div class="panel-title">
                 相关子系统名称推荐
-                <el-button type="primary" size="small" icon="Document" @click="handleGoToRequirementAnalysis"
-                    class="header-analysis-btn">需求分析</el-button>
+                <div class="header-btns">
+                    <el-button type="success" size="small" icon="Memo" @click="handleRecommendCategory"
+                        class="header-analysis-btn">子系统分类</el-button>
+                    <el-button type="primary" size="small" icon="Document" @click="handleGoToRequirementAnalysis"
+                        class="header-analysis-btn">需求分析</el-button>
+                </div>
             </div>
             <div class="panel-actions">
                 <el-button type="primary" @click="handleAddSubsystem()">添加</el-button>
@@ -124,73 +128,156 @@ onMounted(() => {
 // ==================== 业务方法 ====================
 
 
+/** 处理 AI 推荐结果并合并到列表 */
+function processRecommendResult(resultText) {
+    try {
+        const parsed = safeParseJson(resultText);
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+            proxy.$modal.msgWarning('未能从结果中解析出有效内容，请检查 AI 返回格式');
+            return;
+        }
+
+        let addSubsystemCount = 0;
+        let addModuleCount = 0;
+
+        parsed.forEach(item => {
+            if (!item.name) return;
+
+            let subsystemNode = subsystemList.value.find(s => s.name === item.name);
+            if (!subsystemNode) {
+                const parentTempId = Math.floor(Date.now() + Math.random() * 1000);
+                subsystemNode = {
+                    id: null,
+                    tempId: parentTempId,
+                    name: item.name,
+                    parentId: 1,
+                    nodeType: '1',
+                    children: []
+                };
+                subsystemList.value.push(subsystemNode);
+                addSubsystemCount++;
+            }
+
+            if (Array.isArray(item.tables)) {
+                item.tables.forEach(tableName => {
+                    if (!tableName) return;
+                    const childExists = (subsystemNode.children || []).some(c => c.name === tableName);
+                    if (!childExists) {
+                        if (!subsystemNode.children) subsystemNode.children = [];
+                        subsystemNode.children.push({
+                            id: null,
+                            tempId: Math.floor(Date.now() + Math.random() * 1000),
+                            name: tableName,
+                            parentId: subsystemNode.id || subsystemNode.tempId,
+                            nodeType: '2',
+                            children: []
+                        });
+                        addModuleCount++;
+                    }
+                });
+            }
+        });
+
+        if (addSubsystemCount + addModuleCount > 0) {
+            proxy.$modal.msgSuccess(`成功添加 ${addSubsystemCount} 个子系统、${addModuleCount} 个模块`);
+            tableKey.value++;
+        } else {
+            proxy.$modal.msgInfo('推荐项已在列表中存在，无需重复添加');
+        }
+    } catch (e) {
+        console.error('解析推荐结果失败', e);
+        proxy.$modal.msgError('解析失败，请检查返回结果格式');
+    }
+}
+
+/** 安全解析 AI 返回的 JSON 数组 */
+function safeParseJson(resultText) {
+    try {
+        // 尝试匹配数组部分
+        const jsonMatch = resultText.match(/\[\s*\{[\s\S]*\}\s*\]/);
+        const jsonStr = jsonMatch ? jsonMatch[0] : resultText;
+        
+        try {
+            // 优先尝试标准解析
+            return JSON.parse(jsonStr);
+        } catch (jsonErr) {
+            // 针对非标 JSON（如单引号、键名无引号），尝试作为 JS 字面量解析
+            try {
+                return new Function(`return ${jsonStr}`)();
+            } catch (evalErr) {
+                console.error("JSON 标准解析与宽松解析均失败:", evalErr);
+                return null;
+            }
+        }
+    } catch (e) {
+        console.error("提取 JSON 失败:", e);
+        return null;
+    }
+}
+
+/** 处理 AI 子系统分类结果 */
+function processCategoryResult(resultText) {
+    try {
+        const parsed = safeParseJson(resultText);
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+            proxy.$modal.msgWarning('未能从分类结果中解析出有效内容，请检查 AI 返回格式');
+            return;
+        }
+
+        // 构建分类映射表
+        const categoryMap = new Map();
+        parsed.forEach(item => {
+            if (item.name && item.type) {
+                categoryMap.set(item.name, item.type);
+            }
+        });
+
+        // 递归匹配并更新子系统列表
+        const updateNodeValue = (nodes) => {
+            nodes.forEach(node => {
+                if (categoryMap.has(node.name)) {
+                    const categoryType = categoryMap.get(node.name);
+                    node.nodeValue = categoryType;
+                }
+                if (node.children && node.children.length > 0) {
+                    updateNodeValue(node.children);
+                }
+            });
+        };
+
+        updateNodeValue(subsystemList.value);
+        proxy.$modal.msgSuccess('子系统分类已更新');
+        tableKey.value++; // 强制表格重绘以显示变化
+    } catch (e) {
+        console.error('处理子系统分类失败', e);
+        proxy.$modal.msgError('分类解析失败，请检查 AI 返回格式');
+    }
+}
+
+/** 子系统分类 (AI) */
+function handleRecommendCategory() {
+    if (!openAiDialog) return;
+    // 提示词：子系统分类
+    const promptId = "121";
+    openAiDialog('子系统分类', {
+        id: promptId,
+        nodeId: '',
+        moduleId: '',
+        templateId: '',
+        columnId: '',
+        dataServiceId: '',
+        selectedModelIds: '',
+        dataId: ''
+    }, (resultText) => {
+        processCategoryResult(resultText);
+    });
+}
+
 /** 重新推荐子系统 (AI) */
 function handleReRecommend() {
     if (!openAiDialog) return;
     openAiDialog('重新推荐子系统', { id: '112' }, (resultText) => {
-        try {
-            const jsonMatch = resultText.match(/\[[\s\S]*\]/);
-            if (!jsonMatch) {
-                proxy.$modal.msgWarning('未能从结果中解析出有效内容');
-                return;
-            }
-            const parsed = JSON.parse(jsonMatch[0]);
-            if (!Array.isArray(parsed) || parsed.length === 0) {
-                proxy.$modal.msgWarning('解析结果为空，请检查返回格式');
-                return;
-            }
-
-            let addSubsystemCount = 0;
-            let addModuleCount = 0;
-
-            parsed.forEach(item => {
-                if (!item.name) return;
-
-                let subsystemNode = subsystemList.value.find(s => s.name === item.name);
-                if (!subsystemNode) {
-                    const parentTempId = Math.floor(Date.now() + Math.random() * 1000);
-                    subsystemNode = {
-                        id: null,
-                        tempId: parentTempId,
-                        name: item.name,
-                        parentId: 1,
-                        nodeType: '1',
-                        children: []
-                    };
-                    subsystemList.value.push(subsystemNode);
-                    addSubsystemCount++;
-                }
-
-                if (Array.isArray(item.tables)) {
-                    item.tables.forEach(tableName => {
-                        if (!tableName) return;
-                        const childExists = (subsystemNode.children || []).some(c => c.name === tableName);
-                        if (!childExists) {
-                            if (!subsystemNode.children) subsystemNode.children = [];
-                            subsystemNode.children.push({
-                                id: null,
-                                tempId: Math.floor(Date.now() + Math.random() * 1000),
-                                name: tableName,
-                                parentId: subsystemNode.id || subsystemNode.tempId,
-                                nodeType: '2',
-                                children: []
-                            });
-                            addModuleCount++;
-                        }
-                    });
-                }
-            });
-
-            if (addSubsystemCount + addModuleCount > 0) {
-                proxy.$modal.msgSuccess(`成功添加 ${addSubsystemCount} 个子系统、${addModuleCount} 个模块`);
-                tableKey.value++;
-            } else {
-                proxy.$modal.msgInfo('推荐项已在列表中存在，无需重复添加');
-            }
-        } catch (e) {
-            console.error('解析推荐结果失败', e);
-            proxy.$modal.msgError('解析失败，请检查返回结果格式');
-        }
+        processRecommendResult(resultText);
     });
 }
 
@@ -267,6 +354,7 @@ async function handleConfirmSubmit() {
                     nodeType: item.nodeType,
                     modelId: item.modelId,
                     parentId: item.parentId,
+                    nodeValue: item.nodeValue,
                     sort: item.sort
                 });
                 if (item.children && item.children.length > 0) {
@@ -327,20 +415,32 @@ function rowDrop() {
                         };
                         flatten(subsystemList.value);
 
-                        const currRow = allNodes.splice(oldIndex, 1)[0];
-                        allNodes.splice(newIndex, 0, currRow);
-
-                        // 简单的父节点逻辑推断
-                        if (newIndex === 0) {
-                            currRow.parentId = 1;
-                        } else {
-                            const prevNode = allNodes[newIndex - 1];
-                            currRow.parentId = prevNode.nodeType === '1' ? (prevNode.id || prevNode.tempId) : prevNode.parentId;
+                        const movedNode = allNodes[oldIndex];
+                        let moveCount = 1;
+                        if (movedNode.nodeType === '1') {
+                            // 如果是1级节点，将该子系统及其下方的所有模块作为一个块整体移动
+                            for (let i = oldIndex + 1; i < allNodes.length; i++) {
+                                if (allNodes[i].nodeType === '2') {
+                                    moveCount++;
+                                } else {
+                                    break;
+                                }
+                            }
                         }
+                        const movedItems = allNodes.splice(oldIndex, moveCount);
+                        allNodes.splice(newIndex, 0, ...movedItems);
 
+                        // 智能重新归类
+                        let currentParentId = 1;
                         const idMap = new Map();
                         const newTree = [];
                         allNodes.forEach((node, index) => {
+                            if (node.nodeType === '1') {
+                                node.parentId = 1;
+                                currentParentId = node.id || node.tempId;
+                            } else {
+                                node.parentId = currentParentId;
+                            }
                             node.sort = index + 1;
                             node.children = [];
                             const key = node.id ? ('id_' + node.id) : ('temp_' + node.tempId);
@@ -348,10 +448,13 @@ function rowDrop() {
                         });
 
                         allNodes.forEach(node => {
-                            if (node.parentId && node.parentId !== 0) {
+                            if (node.parentId && node.parentId !== 1) {
                                 const parent = idMap.get('id_' + node.parentId) || idMap.get('temp_' + node.parentId);
-                                if (parent) parent.children.push(node);
-                                else newTree.push(node);
+                                if (parent) {
+                                    parent.children.push(node);
+                                } else {
+                                    newTree.push(node);
+                                }
                             } else {
                                 newTree.push(node);
                             }
@@ -543,6 +646,12 @@ function rowDrop() {
     transform: translateY(-1px);
 }
 
+.header-btns {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+}
+
 .header-analysis-btn {
     background: rgba(58, 123, 213, 0.08) !important;
     color: #3a7bd5 !important;
@@ -552,7 +661,6 @@ function rowDrop() {
     font-size: 13px !important;
     height: 30px !important;
     transition: all 0.25s ease !important;
-    margin-right: 4px;
 }
 
 .header-analysis-btn:hover {

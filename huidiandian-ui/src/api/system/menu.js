@@ -58,3 +58,12 @@ export function delMenu(id) {
     method: 'delete'
   })
 }
+
+// 批量修改菜单
+export function batchUpdateMenu(data) {
+  return request({
+    url: '/system/menu/batchUpdate',
+    method: 'put',
+    data: data
+  })
+}

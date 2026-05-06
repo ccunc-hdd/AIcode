@@ -57,11 +57,4 @@ public interface IAiModelConfigService
      * @return 结果
      */
     public int deleteAiModelConfigById(Long id);
-
-    /**
-     * 获取默认配置
-     * 
-     * @return 配置
-     */
-    public AiModelConfig getDefaultConfig();
 }

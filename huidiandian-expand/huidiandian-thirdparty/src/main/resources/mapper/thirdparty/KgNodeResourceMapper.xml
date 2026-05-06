@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.thirdparty.mapper.KgNodeResourceMapper">
+    
+    <resultMap type="KgNodeResource" id="KgNodeResourceResult">
+        <result property="id"    column="id"    />
+        <result property="nodeId"    column="node_id"    />
+        <result property="resourceType"    column="resource_type"    />
+        <result property="resourceName"    column="resource_name"    />
+        <result property="resourceUrl"    column="resource_url"    />
+        <result property="createTime"    column="create_time"    />
+    </resultMap>
+
+    <sql id="selectKgNodeResourceVo">
+        select id, node_id, resource_type, resource_name, resource_url, create_time from kg_node_resource
+    </sql>
+
+    <select id="selectKgNodeResourceList" parameterType="KgNodeResource" resultMap="KgNodeResourceResult">
+        <include refid="selectKgNodeResourceVo"/>
+        <where>  
+            <if test="nodeId != null "> and node_id = #{nodeId}</if>
+            <if test="resourceType != null  and resourceType != ''"> and resource_type = #{resourceType}</if>
+            <if test="resourceName != null  and resourceName != ''"> and resource_name like concat('%', #{resourceName}, '%')</if>
+        </where>
+    </select>
+    
+    <insert id="insertKgNodeResource" parameterType="KgNodeResource">
+        insert into kg_node_resource
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="nodeId != null">node_id,</if>
+            <if test="resourceType != null and resourceType != ''">resource_type,</if>
+            <if test="resourceName != null and resourceName != ''">resource_name,</if>
+            <if test="resourceUrl != null and resourceUrl != ''">resource_url,</if>
+            <if test="createTime != null">create_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="nodeId != null">#{nodeId},</if>
+            <if test="resourceType != null and resourceType != ''">#{resourceType},</if>
+            <if test="resourceName != null and resourceName != ''">#{resourceName},</if>
+            <if test="resourceUrl != null and resourceUrl != ''">#{resourceUrl},</if>
+            <if test="createTime != null">#{createTime},</if>
+         </trim>
+    </insert>
+
+    <delete id="deleteKgNodeResourceByNodeId" parameterType="Long">
+        delete from kg_node_resource where node_id = #{nodeId}
+    </delete>
+
+    <delete id="deleteKgNodeResourceByIds" parameterType="String">
+        delete from kg_node_resource where id in 
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <update id="updateKgNodeResource" parameterType="KgNodeResource">
+        update kg_node_resource
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="nodeId != null">node_id = #{nodeId},</if>
+            <if test="resourceType != null and resourceType != ''">resource_type = #{resourceType},</if>
+            <if test="resourceName != null and resourceName != ''">resource_name = #{resourceName},</if>
+            <if test="resourceUrl != null and resourceUrl != ''">resource_url = #{resourceUrl},</if>
+        </trim>
+        where id = #{id}
+    </update>
+</mapper>

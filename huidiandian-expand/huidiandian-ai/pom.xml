@@ -46,6 +46,12 @@
             <version>${okhttp3.version}</version>
         </dependency>
 
+        <!-- 第三方模块 -->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-thirdparty</artifactId>
+        </dependency>
+
     </dependencies>
 
 </project>

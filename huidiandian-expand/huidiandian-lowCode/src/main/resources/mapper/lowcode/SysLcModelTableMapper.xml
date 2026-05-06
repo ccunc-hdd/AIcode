@@ -103,9 +103,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where id = #{id}
     </update>
 
-    <update id="deleteById" parameterType="Long">
-        update sys_lc_model_table set del_flag = '2' where id = #{id}
-    </update>
+    <delete id="deleteById" parameterType="Long">
+        delete from sys_lc_model_table where id = #{id}
+    </delete>
 
     <!-- 动态创建包含默认字段的物理数据表 -->
     <update id="createPhysicalTable">
@@ -136,4 +136,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <select id="countByCategoryId" resultType="int">
         select count(1) from sys_lc_model_table where category_id = #{categoryId} and del_flag = '0'
     </select>
+
+    <select id="countPhysicalTableData" resultType="int">
+        SELECT count(1) FROM `${tableName}` WHERE del_flag = '0'
+    </select>
+
+    <update id="dropPhysicalTable">
+        DROP TABLE IF EXISTS `${tableName}`
+    </update>
 </mapper>
