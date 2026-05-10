@@ -45,6 +45,12 @@
                                     #{id}
                                 </foreach>
                             </when>
+                            <when test="value instanceof java.util.Collection">
+                                AND `${key}` IN
+                                <foreach collection="value" item="item" open="(" separator="," close=")">
+                                    #{item}
+                                </foreach>
+                            </when>
                             <when test="isFuzzyMap != null and isFuzzyMap[key] != null and isFuzzyMap[key] == true">
                                 AND `${key}` LIKE CONCAT('%', #{value}, '%')
                             </when>
@@ -98,6 +104,12 @@
                                 AND `id` IN
                                 <foreach collection="value.toString().split(',')" item="id" open="(" separator="," close=")">
                                     #{id}
+                                </foreach>
+                            </when>
+                            <when test="value instanceof java.util.Collection">
+                                AND `${key}` IN
+                                <foreach collection="value" item="item" open="(" separator="," close=")">
+                                    #{item}
                                 </foreach>
                             </when>
                             <when test="isFuzzyMap != null and isFuzzyMap[key] != null and isFuzzyMap[key] == true">

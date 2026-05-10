@@ -256,6 +256,21 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             throw new ServiceException("新增字段失败，关联的模型表不存在");
         }
 
+        // 如果是相关字段，且关联的模型表在系统中不存在，则自动创建该模型表
+        if ("input-relate".equals(modelColumn.getComponentType()) && StringUtils.isNotEmpty(modelColumn.getRelate())) {
+            String relateTableName = modelColumn.getRelate();
+            SysLcModelTable relateTable = sysLcModelTableMapper.selectByTableName(relateTableName);
+            if (relateTable == null) {
+                SysLcModelTable newTable = new SysLcModelTable();
+                newTable.setTableName(relateTableName);
+                newTable.setModuleName(modelColumn.getColumnComment());
+                newTable.setTableComment(modelColumn.getColumnComment());
+                newTable.setCategoryId(table.getCategoryId());
+                newTable.setCategoryType(table.getCategoryType());
+                insertModelTable(newTable);
+            }
+        }
+
         SysLcModelColumn existCol = sysLcModelColumnMapper.selectByTableIdAndColumnName(modelColumn.getTableId(),
                 modelColumn.getColumnName());
         if (existCol != null) {

@@ -155,7 +155,7 @@
     </div>
 </template>
 
-<script setup name="ModelTable">
+<script setup name="ModelList">
 import { listModelTable, getModelTable, delModelTable, updateModelTable, addModelTable } from "@/api/lowCode/model";
 import { listPage, addPage } from "@/api/lowCode/page";
 import { listCategoryTree } from "@/api/system/categoryTree";

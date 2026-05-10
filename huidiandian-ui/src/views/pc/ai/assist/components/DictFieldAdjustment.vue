@@ -22,11 +22,11 @@
 
         <!-- 选项列表 -->
         <div class="module-tabs-wrapper" style="padding: 24px; background: #fff;">
-            <el-table :data="entries" class="field-table" header-row-class-name="field-tab-header"
-                row-key="id" default-expand-all :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">  
+            <el-table :key="tableKey" :data="entries" class="field-table" header-row-class-name="field-tab-header"
+                row-key="id" default-expand-all :indent="32" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">  
                 <el-table-column label="分选项名称" prop="name">
                     <template #default="scope">
-                        <div class="field-item-content">
+                        <div class="field-item-content" :data-id="scope.row.id" :data-pid="scope.row.parentId">
                             <el-icon class="drag-handle" style="cursor: move; color: #909399;"><Rank /></el-icon>
                             <el-input v-model="scope.row.name" placeholder="请输入分选项名称" class="field-input" />
                         </div>
@@ -79,6 +79,7 @@ const { proxy } = getCurrentInstance();
 const openAiDialog = inject('openAiDialog');
 
 const entries = ref([]);
+const tableKey = ref(1);
 let sortableInstance = null;
 
 const categoryType = computed(() => {
@@ -144,6 +145,39 @@ onUnmounted(() => {
     }
 });
 
+/** 深度优先 DFS 递归把树结构拍平为当前视图顺序的一维数组 */
+function getFlattenView(list) {
+    const res = [];
+    const traverse = (arr) => {
+        arr.forEach(node => {
+            res.push(node);
+            if (node.children && node.children.length > 0) {
+                traverse(node.children);
+            }
+        });
+    };
+    traverse(list);
+    return res;
+}
+
+/** 在树结构中递归寻找指定 ID 节点的兄弟列表（包含其自身） */
+function findSiblings(list, nodeId) {
+    if (list.some(item => item.id === nodeId)) {
+        return list;
+    }
+    for (let i = 0; i < list.length; i++) {
+        const item = list[i];
+        if (item.children && item.children.length > 0) {
+            if (item.children.some(child => child.id === nodeId)) {
+                return item.children;
+            }
+            const result = findSiblings(item.children, nodeId);
+            if (result) return result;
+        }
+    }
+    return null;
+}
+
 /** 初始化拖拽 */
 function rowDrop() {
     nextTick(() => {
@@ -157,17 +191,48 @@ function rowDrop() {
         sortableInstance = Sortable.create(tbody, {
             handle: '.drag-handle',
             animation: 150,
+            onMove: (evt) => {
+                // 1. 获取当前拖动行和目标行上绑定的 parentId (data-pid)
+                const draggedPid = evt.dragged.querySelector('.field-item-content')?.getAttribute('data-pid');
+                const relatedPid = evt.related.querySelector('.field-item-content')?.getAttribute('data-pid');
+                
+                // 2. 如果 parentId 不相等，说明属于不同层级或不同父节点，返回 false 阻止拖拽落脚
+                if (draggedPid !== relatedPid) {
+                    return false;
+                }
+            },
             onEnd: ({ oldIndex, newIndex }) => {
                 if (oldIndex === newIndex) return;
                 
-                // 更新数组顺序
-                const targetRow = entries.value.splice(oldIndex, 1)[0];
-                entries.value.splice(newIndex, 0, targetRow);
+                // 1. 根据原本 DOM 的相对索引找到被拖拽的数据节点
+                const flattenRows = getFlattenView(entries.value);
+                const dragNode = flattenRows[oldIndex];
+                if (!dragNode) return;
                 
-                // 重新分配排序值
-                entries.value.forEach((item, index) => {
+                // 2. 找到该节点在树中的同级兄弟数组（siblings）
+                const siblings = findSiblings(entries.value, dragNode.id);
+                if (!siblings || siblings.length <= 1) return;
+                
+                // 3. 获取拖拽完成后，页面上所有行的真实 DOM 元素对应的最新 ID 数组
+                const itemElms = Array.from(tbody.querySelectorAll('.field-item-content'));
+                const curOrderIds = itemElms.map(el => String(el.getAttribute('data-id')));
+                
+                // 4. 根据当前 DOM 里的实际上下先后顺序，对树中对应的兄弟列表进行高精度排序
+                siblings.sort((a, b) => {
+                    const idxA = curOrderIds.indexOf(String(a.id));
+                    const idxB = curOrderIds.indexOf(String(b.id));
+                    if (idxA === -1 || idxB === -1) return 0;
+                    return idxA - idxB;
+                });
+                
+                // 5. 排序后，重新为这一组同级兄弟节点全员分配递增的 orderNum 序号（10, 20, 30...）
+                siblings.forEach((item, index) => {
                     item.orderNum = (index + 1) * 10;
                 });
+                
+                // 6. 强制更新 key 重新实例化表格，彻底防止树状 DOM 变形并更新序号展示
+                tableKey.value++;
+                rowDrop();
             }
         });
     });
@@ -175,18 +240,31 @@ function rowDrop() {
 
 /** 添加一行 */
 function handleAddEntry() {
-    const nextSort = entries.value.length > 0 
-        ? Math.max(...entries.value.map(e => e.orderNum || 0)) + 10 
+    if (entries.value.length === 0) {
+        proxy.$modal.msgWarning("暂无根节点数据，无法添加");
+        return;
+    }
+    
+    // 根节点是 entries.value 的第一条数据
+    const rootNode = entries.value[0];
+    if (!rootNode.children) {
+        rootNode.children = [];
+    }
+
+    const nextSort = rootNode.children.length > 0 
+        ? Math.max(...rootNode.children.map(e => e.orderNum || 0)) + 10 
         : 10;
 
-    entries.value.push({ 
+    rootNode.children.push({ 
         name: '', 
         id:  Date.now(),
-        parentId: entries.value.length > 0?entries.value[0].parentId:0, 
+        parentId: rootNode.id, 
         orderNum: nextSort, 
         type: categoryType.value, 
         isSaved: false 
     });
+    tableKey.value++;
+    rowDrop();
 }
 
 /** 添加子项 */
@@ -206,6 +284,8 @@ function handleAddSubEntry(row) {
         type: categoryType.value,
         isSaved: false
     });
+    tableKey.value++;
+    rowDrop();
 }
 
 /** 移除一行 */
@@ -224,6 +304,8 @@ function handleRemoveEntry(row, index) {
         return false;
     };
     removeFromTree(entries.value, row.id);
+    tableKey.value++;
+    rowDrop();
 }
 
 /** 删除一行 */
@@ -240,7 +322,7 @@ function handleAiGenerate() {
     const promptId = "149";
     const dialogParams = {
         id: promptId,
-        id: props.subsystemId || '',
+        nodeId: props.subsystemId || '',
         columnId: props.field.id || '',
         moduleId: props.module.id || props.module.tempId || '',
     };
@@ -276,19 +358,27 @@ function handleAiGenerate() {
                 }
 
                 if (list && list.length > 0) {
-                    const commonPid = entries.value.length > 0 ? entries.value[0].parentId : 0;
+                    if (entries.value.length === 0) {
+                        proxy.$modal.msgWarning("暂无根节点数据，无法生成");
+                        return;
+                    }
+                    
+                    const rootNode = entries.value[0];
+                    if (!rootNode.children) {
+                        rootNode.children = [];
+                    }
                     
                     // 记录下一个可以被替换的初始占位符索引
                     let placeholderIndex = 0;
                     
                     list.forEach(item => {
                         const name = (typeof item === 'string' ? item : (item.desc || item.name || '')).trim();
-                        // 过滤掉无意义字符，并排重
-                        if (name && name !== '...' && !entries.value.some(e => e.name === name)) {
-                            // 查找下一个匹配“分类一/二/三”或“选项一/二/三”或“分类1/2/3”的占位符
+                        // 过滤掉无意义字符，并排重（在根节点的子项中查重）
+                        if (name && name !== '...' && !rootNode.children.some(e => e.name === name)) {
+                            // 查找下一个匹配“分类一/二/三”或“选项一/二/三”或“分类1/2/3”的占位符（在根节点的子项中查找）
                             let replaced = false;
-                            while (placeholderIndex < entries.value.length) {
-                                const entry = entries.value[placeholderIndex];
+                            while (placeholderIndex < rootNode.children.length) {
+                                const entry = rootNode.children[placeholderIndex];
                                 const isPlaceholder = /^(分类|选项)([一二三四五六七八九十]+|[0-9]+)$/.test(entry.name);
                                 
                                 if (isPlaceholder) {
@@ -301,14 +391,14 @@ function handleAiGenerate() {
                                 placeholderIndex++;
                             }
 
-                            // 如果没有找到可替换的占位符，则追加
+                            // 如果没有找到可替换的占位符，则追加到根节点的 children 中
                             if (!replaced) {
-                                const nextSort = entries.value.length > 0 
-                                    ? Math.max(...entries.value.map(e => e.orderNum || 0)) + 10 
+                                const nextSort = rootNode.children.length > 0 
+                                    ? Math.max(...rootNode.children.map(e => e.orderNum || 0)) + 10 
                                     : 10;
-                                entries.value.push({ 
+                                rootNode.children.push({ 
                                     name, 
-                                    parentId: commonPid,
+                                    parentId: rootNode.id,
                                     orderNum: nextSort,
                                     type: categoryType.value,
                                     isSaved: false 
@@ -316,6 +406,7 @@ function handleAiGenerate() {
                             }
                         }
                     });
+                    tableKey.value++;
                     rowDrop();
                     proxy.$modal.msgSuccess(`已解析出建议项，请保存`);
                 }
@@ -330,16 +421,20 @@ function handleAiGenerate() {
 async function handleConfirm() {
     // 拍平树形结构进行保存
     const allNodes = [];
+    let globalOrder = 10; // 全局自增序号计数器，确保提交给后端的一维列表中绝无重复的 orderNum
+    
     const flatten = (list, pid) => {
-        list.forEach((node, index) => {
+        list.forEach((node) => {
             allNodes.push({
                 id: typeof node.id === 'string' ? node.id : null,
-                parentId: node.parentId||pid || 0,
+                parentId: node.parentId || pid || 0,
                 nodeName: node.name,
                 categoryType: categoryType.value,
-                orderNum: (index + 1) * 10,
+                orderNum: globalOrder, // 使用全局唯一、绝对不重复的自增序号
                 status: '0'
             });
+            globalOrder += 10; // 依次自增 10，保持完美间隔
+            
             if (node.children && node.children.length > 0) {
                 flatten(node.children, typeof node.id === 'string' ? node.id : null);
             }
@@ -435,13 +530,54 @@ async function handleConfirm() {
     border-bottom: 1px solid #e4ecfb !important;
 }
 
-/* 确保自定义内容在展开图标右侧 */
-:deep(.el-table__row--level-0), 
-:deep(.el-table__row--level-1),
-:deep(.el-table__row--level-2) {
+/* 隐藏在Flex容器下由于多个span堆叠容易被压缩或重叠的框架自带缩进标签 */
+:deep(.el-table__indent) {
+    display: none !important;
+}
+
+/* 确保首列单元格内容在弹性盒内水平对齐，适用于所有层级 */
+:deep(.el-table__row) {
     .el-table__cell:first-child .cell {
         display: flex;
         align-items: center;
+        box-sizing: border-box;
+    }
+}
+
+/* 精准、稳定控制各深度层级的纯 CSS 累加缩进宽度（每层递增 32px） */
+:deep(.el-table__row--level-0) {
+    .el-table__cell:first-child .cell {
+        padding-left: 0px !important;
+    }
+}
+
+:deep(.el-table__row--level-1) {
+    .el-table__cell:first-child .cell {
+        padding-left: 32px !important;
+    }
+}
+
+:deep(.el-table__row--level-2) {
+    .el-table__cell:first-child .cell {
+        padding-left: 64px !important;
+    }
+}
+
+:deep(.el-table__row--level-3) {
+    .el-table__cell:first-child .cell {
+        padding-left: 96px !important;
+    }
+}
+
+:deep(.el-table__row--level-4) {
+    .el-table__cell:first-child .cell {
+        padding-left: 128px !important;
+    }
+}
+
+:deep(.el-table__row--level-5) {
+    .el-table__cell:first-child .cell {
+        padding-left: 160px !important;
     }
 }
 
@@ -450,6 +586,7 @@ async function handleConfirm() {
     align-items: center;
     gap: 8px;
     flex: 1; /* 占据剩余空间 */
+    min-width: 0; /* 确保弹性盒可正常收缩，不撑爆父级 */
 }
 
 .drag-handle {
@@ -467,15 +604,15 @@ async function handleConfirm() {
 :deep(.el-table__expand-icon) {
     color: #3a7bd5 !important;
     font-size: 14px;
+    flex-shrink: 0 !important;
 }
 
 :deep(.el-table__placeholder) {
     width: 20px;
+    flex-shrink: 0 !important;
 }
 
-:deep(.el-table__indent) {
-    padding-left: 16px !important;
-}
+
 
 .field-input :deep(.el-input__wrapper) {
     box-shadow: none !important;

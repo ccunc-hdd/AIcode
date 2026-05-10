@@ -12,17 +12,9 @@
             </div>
 
             <!-- 树形展示列表 (业务逻辑列) -->
-            <el-table 
-                ref="treeTable"
-                :data="pageRecommendList" 
-                v-loading="pageLoading" 
-                row-key="rowKey"
-                lazy
-                :load="loadChildren"
-                :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
-                header-row-class-name="table-header"
-                class="ai-tree-table"
-            >
+            <el-table ref="treeTable" :data="pageRecommendList" v-loading="pageLoading" row-key="rowKey" lazy
+                :load="loadChildren" :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
+                header-row-class-name="table-header" class="ai-tree-table">
                 <el-table-column label="子系统、模块和页面" prop="name" min-width="280">
                     <template #default="scope">
                         <span class="row-name">{{ scope.row.name }}</span>
@@ -58,34 +50,42 @@
                                              批量编写
                                         </div>
                                     </el-tooltip> -->
-                                    <el-tooltip content="推荐工作门户或外部门户网站" placement="top" v-if="scope.row.nodeValue === '门户网站'" >
+                                    <el-tooltip content="推荐工作门户或外部门户网站" placement="top"
+                                        v-if="scope.row.nodeValue === '门户网站'">
                                         <div class="action-pill info" @click="handleRecommendPortal(scope.row)">
                                             门户网站
                                         </div>
                                     </el-tooltip>
                                 </div>
                             </template>
-                            
+
                             <!-- 模块级别操作 -->
                             <template v-else-if="scope.row.category === '2'">
                                 <div class="action-group">
-                                    <el-button link type="primary" size="small" @click="handleRecommendSingle(scope.row)">推荐详情页</el-button>
+                                    <el-button link type="primary" size="small"
+                                        @click="handleRecommendSingle(scope.row)">推荐详情页</el-button>
                                     <el-divider direction="vertical" />
                                     <!-- <el-button link type="success" size="small" @click="handleRecommendModuleKey(scope.row)">推荐重点页</el-button> -->
                                     <template v-if="scope.row.parentValue === '门户网站'">
-                                    <el-button  link type="success" size="small" @click="handleRecommendFront(scope.row)">推荐前台页面</el-button>
-                                    <el-divider direction="vertical" />
+                                        <el-button link type="success" size="small"
+                                            @click="handleRecommendFront(scope.row)">推荐前台页面</el-button>
+                                        <el-divider direction="vertical" />
                                     </template>
-                                    <el-button link type="danger" size="small" @click="handleRecommendDynamic(scope.row)">推荐基础页面</el-button>
-                                   <el-divider direction="vertical" />
-                                    <el-button link type="info" size="small" @click="toDynamicPage(scope.row)">自带基础页面</el-button>
+                                    <el-button link type="danger" size="small"
+                                        @click="handleRecommendDynamic(scope.row)">推荐基础页面</el-button>
+                                    <el-divider direction="vertical" />
+                                    <el-button link type="info" size="small"
+                                        @click="toDynamicPage(scope.row)">自带基础页面</el-button>
                                 </div>
                             </template>
-                            
+
                             <!-- 页面级别操作 -->
                             <template v-else-if="scope.row.category === '3'">
-                                <el-button type="primary" size="small" class="action-btn-mini" @click="handleGoWrite(scope.row)">
-                                    <el-icon><EditPen /></el-icon> 编写代码
+                                <el-button type="primary" size="small" class="action-btn-mini"
+                                    @click="handleGoWrite(scope.row)">
+                                    <el-icon>
+                                        <EditPen />
+                                    </el-icon> 编写代码
                                 </el-button>
                             </template>
                         </div>
@@ -112,7 +112,8 @@
 
                 <el-table-column label="" width="100" align="center">
                     <template #default="scope">
-                        <el-button v-if="scope.row.category === '3'" type="danger" size="small" icon="Delete" class="delete-btn" @click="handleDeletePage(scope.row)">
+                        <el-button v-if="scope.row.category === '3'" type="danger" size="small" icon="Delete"
+                            class="delete-btn" @click="handleDeletePage(scope.row)">
                             删除
                         </el-button>
                     </template>
@@ -159,7 +160,7 @@ async function getPageTree() {
             params: { isLoadPage: true }
         });
         pageRecommendList.value = (res.data || []).map(node => transformNode(node));
-        
+
         // 页面初始化时就获取 work_portal 的 ID，避免反复查找
         workPortalNodeId.value = findInternalNodeId(pageRecommendList.value, 'work_portal');
     } finally {
@@ -171,7 +172,7 @@ async function getPageTree() {
 async function loadChildren(row, treeNode, resolve) {
     // 关键：将当前节点的加载参数和 resolve 回调存入 Map
     lazyLoadMap.set(row.id, { row, treeNode, resolve });
-    
+
     try {
         const res = await request({
             url: '/subsystem/tree',
@@ -197,47 +198,62 @@ async function loadChildren(row, treeNode, resolve) {
 }
 
 /** 刷新特定节点数据 */
-async function refreshNode(nodeId) {
-    // console.log(nodeId)
-    if (!nodeId) {
+async function refreshNode(nodeOrId) {
+    if (!nodeOrId) {
         getPageTree();
         return;
     }
 
-    // 如果该节点在 lazyLoadMap 中存在，说明它被展开过，需要局部刷新
+    let nodeId = nodeOrId;
+    let parentId = null;
+
+    if (nodeOrId && typeof nodeOrId === 'object') {
+        nodeId = nodeOrId.id;
+        parentId = nodeOrId.parentId;
+    }
+
+    // 情况 1: 如果当前节点在 lazyLoadMap 中存在，说明被展开过，需要局部刷新该节点
     if (lazyLoadMap.has(nodeId)) {
-        const { row, treeNode, resolve } = lazyLoadMap.get(nodeId);
-        // Element Plus 局部刷新的技巧：直接操作内部存储或者重新执行逻辑
-        // 由于 element-plus lazy 模式下 resolve 只能调一次，我们需要手动处理内部 states
-        try {
-            const res = await request({
-                url: '/subsystem/tree',
-                method: 'get',
-                params: {
-                    parentId: row.id,
-                    nodeType: row.nodeType,
-                    isLoadPage: true
-                }
-            });
-            const children = (res.data || []).map(node => {
-                const transformed = transformNode(node);
-                transformed.parentValue = row.nodeValue;
-                return transformed;
-            });
-            const filteredChildren = children.filter(c => c.rowKey !== row.rowKey);
-            
-            // 访问表格实例背后的 store 并直接更新该节点的子数据
-            // 关键：这里的 Key 必须是 row-key 定义的 rowKey (如 "2_123")，而不是单纯的数字 nodeId
-            const key = row.rowKey;
-            if (proxy.$refs.treeTable && proxy.$refs.treeTable.store) {
-                proxy.$refs.treeTable.store.states.lazyTreeNodeMap.value[key] = filteredChildren;
-            }
-        } catch (error) {
-            console.error("刷新节点失败:", error);
-        }
-    } else {
-        // 如果没展开过，直接刷全局
+        await executeRefresh(nodeId);
+    } 
+    // 情况 2: 如果当前节点没有展开过，但其父节点被展开过，说明我们可以刷新父节点使该节点更新，从而获得最新的 hasChildren 状态
+    else if (parentId && lazyLoadMap.has(parentId)) {
+        await executeRefresh(parentId);
+    } 
+    // 情况 3: 都不满足，直接刷全局
+    else {
         getPageTree();
+    }
+}
+
+/** 执行局部刷新的封装方法 */
+async function executeRefresh(nodeId) {
+    if (!lazyLoadMap.has(nodeId)) return;
+    const { row, treeNode, resolve } = lazyLoadMap.get(nodeId);
+    try {
+        const res = await request({
+            url: '/subsystem/tree',
+            method: 'get',
+            params: {
+                parentId: row.id,
+                nodeType: row.nodeType,
+                isLoadPage: true
+            }
+        });
+        const children = (res.data || []).map(node => {
+            const transformed = transformNode(node);
+            transformed.parentValue = row.nodeValue;
+            return transformed;
+        });
+        const filteredChildren = children.filter(c => c.rowKey !== row.rowKey);
+
+        // 访问表格实例背后的 store 并直接更新该节点的子数据
+        const key = row.rowKey;
+        if (proxy.$refs.treeTable && proxy.$refs.treeTable.store) {
+            proxy.$refs.treeTable.store.states.lazyTreeNodeMap.value[key] = filteredChildren;
+        }
+    } catch (error) {
+        console.error("局部刷新节点失败:", error);
     }
 }
 
@@ -266,10 +282,10 @@ function handleRecommendOp(row) {
     if (!openAiDialog) return;
     // 提示词：推荐详情页面
     let promptId = "127";
-    if(row.nodeValue === '数据分析') {
+    if (row.nodeValue === '数据分析') {
         promptId = "305149983517184000";
     }
-    if(row.nodeValue === '用户端') {
+    if (row.nodeValue === '用户端') {
         promptId = "305151470142099456";
     }
     openAiDialog('推荐详情操作页面', {
@@ -282,7 +298,7 @@ function handleRecommendOp(row) {
     }, async (resultText) => {
         proxy.$modal.msgSuccess(`正在为子系统"${row.name}"生成详情操作页面方案...`);
         const pageList = parseAiResult(resultText);
-        await commitPages(pageList, row.id, 'sys');
+        await commitPages(pageList, row, 'sys');
     });
 }
 
@@ -302,7 +318,7 @@ function handleRecommendFront(row) {
     }, async (resultText) => {
         proxy.$modal.msgSuccess(`正在为子系统"${row.name}"生成前台页面方案...`);
         const pageList = parseAiResult(resultText);
-        await commitPages(pageList, row.id, 'module');
+        await commitPages(pageList, row, 'module');
     });
 }
 
@@ -322,7 +338,7 @@ function handleRecommendDynamic(row) {
     }, async (resultText) => {
         proxy.$modal.msgSuccess(`正在为模块"${row.name}"生成基础页面方案...`);
         const pageList = parseAiResult(resultText);
-        await commitPages(pageList, row.id, 'module');
+        await commitPages(pageList, row, 'module');
     });
 }
 
@@ -340,7 +356,7 @@ function handleRecommendKey(row) {
     }, async (resultText) => {
         proxy.$modal.msgSuccess(`正在为子系统"${row.name}"生成重点页面方案...`);
         const pageList = parseAiResult(resultText);
-        await commitPages(pageList, row.id, 'sys');
+        await commitPages(pageList, row, 'sys');
     });
 }
 
@@ -356,7 +372,7 @@ function handleBatchWrite(row) {
         columnId: '',
         dataId: ''
     }, async (resultText) => {
-        
+
     }, {
         showResult: false,
         alertConfig: {
@@ -411,7 +427,7 @@ function parseAiResult(resultText) {
         // 尝试通过正则表达式提取 JSON 数组部分
         const jsonMatch = resultText.match(/\[\s*\{.*\}\s*\]/s);
         const jsonStr = jsonMatch ? jsonMatch[0] : resultText;
-        
+
         try {
             // 优先尝试标准解析
             pageList = JSON.parse(jsonStr);
@@ -438,7 +454,7 @@ function parseAiResult(resultText) {
             }
         });
     }
-    
+
     // 统一清洗数据，确保符合业务模型
     if (Array.isArray(pageList)) {
         return pageList.map(item => ({
@@ -447,13 +463,14 @@ function parseAiResult(resultText) {
             content: item.content || item.description || item.desc || ''
         }));
     }
-    
+
     return [];
 }
 
 /** 提交解析后的页面列表并刷新树 */
-async function commitPages(pageList, nodeId, type) {
+async function commitPages(pageList, rowOrId, type) {
     if (!pageList || pageList.length === 0) return;
+    const nodeId = rowOrId && typeof rowOrId === 'object' ? rowOrId.id : rowOrId;
     try {
         const res = await request({
             url: '/subsystem/createPage',
@@ -465,8 +482,8 @@ async function commitPages(pageList, nodeId, type) {
             data: pageList
         });
         proxy.$modal.msgSuccess(res.msg || `成功创建 ${res.data || pageList.length} 个页面`);
-        // 刷新特定节点
-        refreshNode(nodeId);
+        // 刷新特定节点或其父级
+        refreshNode(rowOrId);
     } catch (error) {
         console.error("创建页面失败:", error);
     }
@@ -499,7 +516,7 @@ function handleRecommendSingle(row) {
         proxy.$modal.msgSuccess(`正在为系统推荐单个详情页方案...`);
         const pageList = parseAiResult(resultText);
         // 2. 如果解析到了页面对象，调用后端接口提交
-        await commitPages(pageList, row.id, 'module');
+        await commitPages(pageList, row, 'module');
     });
 }
 
@@ -522,7 +539,7 @@ function handleRecommendModuleKey(row) {
         proxy.$modal.msgSuccess(`正在为系统推荐重点页面方案...`);
         const pageList = parseAiResult(resultText);
         // 2. 如果解析到了页面对象，调用后端接口提交
-        await commitPages(pageList, row.id, 'module');
+        await commitPages(pageList, row, 'module');
     });
 }
 
@@ -697,17 +714,57 @@ const getCategoryTagType = (cat) => {
     font-weight: 700;
 }
 
-.action-pill.primary { background: #e6f7ff; color: #1890ff; border-color: #91d5ff; }
-.action-pill.primary:hover { background: #1890ff; color: #fff; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(24, 144, 255, 0.2); }
+.action-pill.primary {
+    background: #e6f7ff;
+    color: #1890ff;
+    border-color: #91d5ff;
+}
 
-.action-pill.success { background: #f6ffed; color: #52c41a; border-color: #b7eb8f; }
-.action-pill.success:hover { background: #52c41a; color: #fff; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(82, 196, 26, 0.2); }
+.action-pill.primary:hover {
+    background: #1890ff;
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(24, 144, 255, 0.2);
+}
 
-.action-pill.warning { background: #fff7e6; color: #fa8c16; border-color: #ffd591; }
-.action-pill.warning:hover { background: #fa8c16; color: #fff; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(250, 140, 22, 0.2); }
+.action-pill.success {
+    background: #f6ffed;
+    color: #52c41a;
+    border-color: #b7eb8f;
+}
 
-.action-pill.info { background: #f5f5f5; color: #595959; border-color: #d9d9d9; }
-.action-pill.info:hover { background: #595959; color: #fff; transform: translateY(-1px); box-shadow: 0 4px 12px rgba(89, 89, 89, 0.2); }
+.action-pill.success:hover {
+    background: #52c41a;
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(82, 196, 26, 0.2);
+}
+
+.action-pill.warning {
+    background: #fff7e6;
+    color: #fa8c16;
+    border-color: #ffd591;
+}
+
+.action-pill.warning:hover {
+    background: #fa8c16;
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(250, 140, 22, 0.2);
+}
+
+.action-pill.info {
+    background: #f5f5f5;
+    color: #595959;
+    border-color: #d9d9d9;
+}
+
+.action-pill.info:hover {
+    background: #595959;
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(89, 89, 89, 0.2);
+}
 
 .action-btn-mini {
     border-radius: 4px !important;

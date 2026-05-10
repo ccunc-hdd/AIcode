@@ -351,6 +351,9 @@ async function fetchDataByIds(ids) {
 }
 
 async function fetchColumnConfig() {
+  if (!props.tableName || !props.columnName) {
+     return;
+  }
   try {
      const config = await metadataStore.getFieldConfig(props.tableName, props.columnName, appId.value);
      if (config) {

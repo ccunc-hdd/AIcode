@@ -1,9 +1,9 @@
 <template>
   <div class="mobile-layout">
-    <div class="mobile-main">
+    <div class="mobile-main" :class="{ 'no-tabbar': !isTabbarVisible }">
       <router-view v-slot="{ Component, route }">
         <transition name="fade-transform" mode="out-in">
-          <keep-alive :include="tagsViewStore.cachedViews">
+          <keep-alive :include="filterCachedViews">
             <component :is="Component" :key="route.fullPath" />
           </keep-alive>
         </transition>
@@ -31,6 +31,7 @@ import { ref, watch, computed } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import useTagsViewStore from '@/store/modules/tagsView'
 import useUserStore from '@/store/modules/user'
+import useAppStore from '@/store/modules/app'
 import { getAppPath } from '@/utils/huidiandian'
 import { showConfirmDialog } from 'vant'
 
@@ -38,12 +39,46 @@ const route = useRoute()
 const router = useRouter()
 const tagsViewStore = useTagsViewStore()
 const userStore = useUserStore()
+const appStore = useAppStore()
+
+// 过滤和处理子应用的缓存组件名称。由于子应用的路由 name 在 permission.js 中会被增加前缀：`app_${appKey}_${route.name}`
+// 而 Vue 组件定义（如 .vue SFC）的组件 `name` 仍为原本的原始名，导致 keep-alive 因不匹配无法进行缓存。
+// 这里通过计算属性，动态把子应用路由包含的原始组件名也推入到 keep-alive 的 include 列表中，以支持组件的缓存。
+const filterCachedViews = computed(() => {
+  const views = tagsViewStore.cachedViews
+  const result = [...views]
+  views.forEach(name => {
+    if (name && name.startsWith('app_')) {
+      let originalName = null
+      if (appStore.appKey) {
+        const prefix = `app_${appStore.appKey}_`
+        if (name.startsWith(prefix)) {
+          originalName = name.substring(prefix.length)
+        }
+      }
+      // 兜底正则提取：/app_${appKey}_${originalName}/
+      if (!originalName) {
+        const match = name.match(/^app_[^_]+_(.*)$/)
+        if (match && match[1]) {
+          originalName = match[1]
+        }
+      }
+      if (originalName && !result.includes(originalName)) {
+        result.push(originalName)
+      }
+    }
+  })
+  return result
+})
 
 const activeTab = ref('/index')
 
 // 只有特定的主页面才显示 Tabbar，或者根据用户要求“一直都有”
 // 如果是“一直都有”，则保留下面这个一直返回 true 的计算属性
 const isTabbarVisible = computed(() => {
+  const inIframe = typeof window !== 'undefined' && window.self !== window.top
+  if (route.query.noLayout === '1' || inIframe) return false
+
   // 排除登录注册等基础页面
   const excludePaths = ['/login', '/register', '/404', '/401']
   return !excludePaths.some(p => route.path.includes(p))
@@ -109,6 +144,11 @@ const handleLogout = () => {
   width: 100%;
   min-height: calc(100vh - 70px);
   padding-bottom: 70px; // 为 Tabbar 留出空间
+}
+
+.mobile-main.no-tabbar {
+  min-height: 100vh;
+  padding-bottom: 0;
 }
 
 /* Tabbar Styling */

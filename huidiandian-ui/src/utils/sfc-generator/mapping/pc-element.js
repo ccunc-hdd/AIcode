@@ -63,6 +63,10 @@ export const EL_COMPONENTS_STRATEGY = {
   },
   "image-upload": (col, prop, value, tableName) => `
               <image-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,
+  "audio": (col, prop, value, tableName) => `
+              <audio-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,
+  "video": (col, prop, value, tableName) => `
+              <video-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,
   "upload": (col, prop, value, tableName) => `
               <file-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,
   "city-select": (col, prop, value) => `

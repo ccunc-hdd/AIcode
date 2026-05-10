@@ -44,11 +44,18 @@ public class AiJobSyncTask {
         try {
             syncAppJobs("MASTER");
         } catch (Exception e) {
-            log.error("同步主库 AI 任务状态失败", e);
+            handleSyncException("MASTER", e);
         }
 
         // 2. 同步各子应用库的任务
-        List<SysApp> apps = sysAppService.selectActiveAppList();
+        List<SysApp> apps = null;
+        try {
+            apps = sysAppService.selectActiveAppList();
+        } catch (Exception e) {
+            handleSyncException("FETCH_APPS", e);
+            return;
+        }
+
         if (apps == null || apps.isEmpty()) {
             log.debug("未发现活跃应用，跳过同步");
             return;
@@ -60,7 +67,7 @@ public class AiJobSyncTask {
                 DynamicDataSourceContextHolder.push(appKey);
                 syncAppJobs(appKey);
             } catch (Exception e) {
-                log.error("同步应用 [{}] 的 AI 任务状态失败", appKey, e);
+                handleSyncException(appKey, e);
             } finally {
                 DynamicDataSourceContextHolder.poll();
             }
@@ -89,5 +96,38 @@ public class AiJobSyncTask {
                 log.error("应用 [{}], 同步任务 ID: {} 状态失败", appKey, task.getId(), e);
             }
         }
+    }
+
+    /**
+     * 统一处理同步任务时的异常，智能识别并过滤由于“表不存在”产生的 SQL 异常，将其降级为高可读性 WARN 警告，避免日志泛滥。
+     */
+    private void handleSyncException(String appKey, Exception e) {
+        if (isTableNotExistsException(e)) {
+            log.warn("应用 [{}]: AI 任务相关表 'kg_task' 不存在，跳过状态同步（可能该应用库未启用 AI 模块或表尚未初始化）", appKey);
+        } else {
+            log.error("应用 [{}]: 同步 AI 任务状态时发生异常", appKey, e);
+        }
+    }
+
+    /**
+     * 递归判断异常原因中是否包含“表不存在”的 SQL 特征
+     */
+    private boolean isTableNotExistsException(Throwable t) {
+        if (t == null) {
+            return false;
+        }
+        String msg = t.getMessage();
+        if (msg != null) {
+            msg = msg.toLowerCase();
+            if (msg.contains("doesn't exist") 
+                    || msg.contains("not exist") 
+                    || msg.contains("bad sql grammar") 
+                    || (msg.contains("table") && msg.contains("not found"))
+                    || (msg.contains("relation") && msg.contains("not exist"))
+                    || msg.contains("不存在")) {
+                return true;
+            }
+        }
+        return isTableNotExistsException(t.getCause());
     }
 }

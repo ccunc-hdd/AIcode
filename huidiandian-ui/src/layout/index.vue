@@ -43,7 +43,10 @@ const classObj = computed(() => ({
 }))
 
 const route = useRoute()
-const isNoLayout = computed(() => route.query.noLayout === '1')
+const isNoLayout = computed(() => {
+  const inIframe = typeof window !== 'undefined' && window.self !== window.top
+  return route.query.noLayout === '1' || inIframe
+})
 
 const { width, height } = useWindowSize()
 const WIDTH = 992 // refer to Bootstrap's responsive design
@@ -129,5 +132,14 @@ function setLayout() {
   margin-left: 0 !important;
   width: 100% !important;
   min-height: 100vh;
+
+  .app-main {
+    min-height: 100vh !important;
+    padding-bottom: 0 !important;
+  }
+
+  .copyright {
+    display: none !important;
+  }
 }
 </style>

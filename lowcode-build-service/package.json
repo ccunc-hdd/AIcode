@@ -42,7 +42,7 @@
         "nprogress": "0.2.0",
         "pinia": "3.0.4",
         "pinyin-pro": "^3.28.0",
-        "sass-embedded": "^1.98.0",
+        "sass": "^1.83.4",
         "sortablejs": "^1.15.7",
         "splitpanes": "4.0.4",
         "vant": "^4.9.24",

@@ -17,9 +17,9 @@
     </el-form>
     <template #footer>
       <div class="dialog-footer">
-        <el-button type="warning" v-if="showResult && !dialogState.loading && dialogState.result" @click="handleContinueGenerate">继续生成</el-button>
-        <el-button type="primary" v-if="showResult" :loading="dialogState.loading" @click="handleExecuteRecommend">执行推荐</el-button>
-        <el-button type="success" :disabled="dialogState.loading" @click="handleConfirm">确 定</el-button>
+        <el-button type="warning" v-if="showResult && !dialogState.loading && dialogState.result" @click="handleContinueGenerate">继续编写</el-button>
+        <el-button type="primary" v-if="showResult" :loading="dialogState.loading" @click="handleExecuteRecommend">开始编写</el-button>
+        <el-button type="success" :disabled="dialogState.loading" @click="handleConfirm">确定应用</el-button>
         <el-button @click="handleCancel">取 消</el-button>
       </div>
     </template>

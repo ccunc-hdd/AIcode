@@ -17,6 +17,10 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         values (#{noticeId}, #{userId}, sysdate())
     </insert>
 
+    <resultMap type="SysNotice" id="SysNoticeWithReadResult" extends="com.huidiandian.system.mapper.SysNoticeMapper.SysNoticeResult">
+        <result property="isRead" column="is_read" />
+    </resultMap>
+
     <!-- 查询未读数量：正常状态公告 减去 当前用户已读数 -->
     <select id="selectUnreadCount" resultType="int">
         select count(*) from sys_notice n
@@ -29,15 +33,19 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </select>
 
     <!-- 查询带已读状态的公告列表（直接在SQL中限制条数） -->
-    <select id="selectNoticeListWithReadStatus" resultType="SysNotice">
+    <select id="selectNoticeListWithReadStatus" resultMap="SysNoticeWithReadResult">
         select
-            n.id    as id,
-            n.notice_title as noticeTitle,
-            n.notice_type  as noticeType,
+            n.id,
+            n.notice_title,
+            n.notice_type,
+            n.notice_content,
             n.status,
-            n.create_by    as createBy,
-            n.create_time  as createTime,
-            case when r.notice_id is not null then true else false end as isRead
+            n.create_by,
+            n.create_time,
+            n.update_by,
+            n.update_time,
+            n.remark,
+            case when r.notice_id is not null then 1 else 0 end as is_read
         from sys_notice n
         left join sys_notice_read r
             on r.notice_id = n.id and r.user_id = #{userId}

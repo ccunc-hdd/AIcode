@@ -135,6 +135,12 @@ public class AiJobServiceImpl implements IAiJobService {
             return;
         }
 
+        // 防御性拦截：若尚未成功调用第三方接口（第三方任务标识 ID 为空），直接跳过同步，避免接口和 SDK 报错
+        if (StringUtils.isEmpty(task.getProviderTaskId())) {
+            log.warn("任务 ID: {} 的第三方任务标识 (providerTaskId) 为空，跳过云端状态同步", taskId);
+            return;
+        }
+
         try {
             if ("ASR".equals(task.getTaskType())) {
                 syncAsrStatus(task);

@@ -146,22 +146,84 @@ export const VANT_COMPONENTS_STRATEGY = {
           />
         </van-popup>`,
   "image-upload": (col, prop, value, label) => `
-        <van-field label="${label}">
-          <template #input>
-            <van-uploader 
-              ${prop} 
-              accept="image/*"
-              upload-icon="photograph"
-              :disabled="isReadOnly"
-              :deletable="!isReadOnly"
-              ${col.isMultiple !== 0 ? 'multiple' : ''} 
-              :max-count="${col.fileLimit || 9}" 
-              :after-read="(file) => onAfterRead(file, '${col.columnName}', true)"
-              @click-preview="(file) => onClickPreview(file, '${col.columnName}')"
-              :preview-full-image="false"
-            />
-          </template>
-        </van-field>`,
+         <van-field label="${label}">
+           <template #input>
+             <van-uploader 
+               ${prop} 
+               accept="image/*"
+               upload-icon="photograph"
+               :disabled="isReadOnly"
+               :deletable="!isReadOnly"
+               ${col.isMultiple !== 0 ? 'multiple' : ''} 
+               :max-count="${col.fileLimit || 9}" 
+               :after-read="(file) => onAfterRead(file, '${col.columnName}', true)"
+               @click-preview="(file) => onClickPreview(file, '${col.columnName}')"
+               :preview-full-image="false"
+             />
+           </template>
+         </van-field>`,
+  "audio": (col, prop, value, label) => `
+         <van-field label="${label}">
+           <template #input>
+             <div style="width: 100%">
+               <van-uploader 
+                 ${prop} 
+                 accept="audio/*"
+                 :disabled="isReadOnly"
+                 :deletable="!isReadOnly"
+                 ${col.isMultiple !== 0 ? 'multiple' : ''} 
+                 :max-count="${col.fileLimit || 9}" 
+                 :after-read="(file) => onAfterRead(file, '${col.columnName}', false)"
+                 :preview-image="false"
+               >
+                 <van-button v-if="!isReadOnly" icon="music-o" type="primary" size="small" plain>上传音频</van-button>
+               </van-uploader>
+               <div v-if="${value} && ${value}.length > 0" class="mobile-file-list" style="margin-top: 8px;">
+                 <div v-for="(f, idx) in ${value}" :key="idx" class="mobile-file-item" style="display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #f2f3f5;">
+                   <div style="display: flex; align-items: center; flex: 1; overflow: hidden; margin-right: 8px;">
+                     <van-icon name="music-o" style="font-size: 16px; color: #1989fa; margin-right: 6px;" />
+                     <span style="font-size: 13px; color: #323233; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ f.name || '音频附件' }}</span>
+                   </div>
+                   <div style="display: flex; align-items: center; gap: 6px;">
+                     <audio v-if="f.url" :src="f.url" controls style="height: 30px; width: 140px;" />
+                     <van-icon v-if="!isReadOnly" name="clear" style="font-size: 16px; color: #969799;" @click="${value}.splice(idx, 1)" />
+                   </div>
+                 </div>
+               </div>
+             </div>
+           </template>
+         </van-field>`,
+  "video": (col, prop, value, label) => `
+         <van-field label="${label}">
+           <template #input>
+             <div style="width: 100%">
+               <van-uploader 
+                 ${prop} 
+                 accept="video/*"
+                 :disabled="isReadOnly"
+                 :deletable="!isReadOnly"
+                 ${col.isMultiple !== 0 ? 'multiple' : ''} 
+                 :max-count="${col.fileLimit || 9}" 
+                 :after-read="(file) => onAfterRead(file, '${col.columnName}', false)"
+                 :preview-image="false"
+               >
+                 <van-button v-if="!isReadOnly" icon="video-o" type="primary" size="small" plain>上传视频</van-button>
+               </van-uploader>
+               <div v-if="${value} && ${value}.length > 0" class="mobile-file-list" style="margin-top: 8px;">
+                 <div v-for="(f, idx) in ${value}" :key="idx" class="mobile-file-item" style="display: flex; flex-direction: column; gap: 8px; padding: 10px 0; border-bottom: 1px solid #f2f3f5;">
+                   <div style="display: flex; align-items: center; justify-content: space-between;">
+                     <div style="display: flex; align-items: center; overflow: hidden; flex: 1; margin-right: 8px;">
+                       <van-icon name="video-o" style="font-size: 16px; color: #1989fa; margin-right: 6px;" />
+                       <span style="font-size: 13px; color: #323233; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ f.name || '视频附件' }}</span>
+                     </div>
+                     <van-icon v-if="!isReadOnly" name="clear" style="font-size: 16px; color: #969799;" @click="${value}.splice(idx, 1)" />
+                   </div>
+                   <video v-if="f.url" :src="f.url" controls style="width: 100%; max-height: 140px; border-radius: 4px; background: #000;" />
+                 </div>
+               </div>
+             </div>
+           </template>
+         </van-field>`,
   "upload": (col, prop, value, label) => `
         <van-field label="${label}">
           <template #input>

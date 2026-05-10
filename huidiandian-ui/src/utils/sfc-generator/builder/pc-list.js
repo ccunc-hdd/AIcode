@@ -476,7 +476,8 @@ function genStyle() {
 }
 
 export function buildListSfcTemplate(table, columns) {
-  const treeCol = columns.find(c => c.isQuery === 1 && c.componentType === 'cascader');
+  const treeCol = columns.find(c => c.isQuery === 1 && ['cascader', 'select', 'radio'].includes(c.componentType));
+  console.log(treeCol, 'treeCol');
   const queryCols = columns.filter(c => c.isQuery === 1 && c !== treeCol);
   const isFlow = table.isWorkflowEnabled === '1';
   const listCols = columns.filter(c => c.isList === 1);

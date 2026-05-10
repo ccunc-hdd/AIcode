@@ -523,15 +523,20 @@ async function handlePreview(row) {
 
 /** 编译发布 */
 function submitPublish() {
-    proxy.$refs["publishRef"].validate(valid => {
-        if (valid) {
-            publishing.value = true;
-            publishPageVersion(publishForm.value).then(response => {
-                proxy.$modal.msgSuccess("编译并发布成功！");
-                publishOpen.value = false;
-            }).finally(() => {
-                publishing.value = false;
-            });
+    proxy.$refs["publishRef"].validate(async valid => {
+        if (!valid) return;
+
+        publishing.value = true;
+        proxy.$modal.loading("正在编译并发布，大约需要 10-30 秒，请耐心等待...");
+        
+        try {
+            await publishPageVersion(publishForm.value);
+            publishOpen.value = false;
+            proxy.$modal.msgSuccess("编译并发布成功！");
+            getList();
+        } finally {
+            proxy.$modal.closeLoading();
+            publishing.value = false;
         }
     });
 }

@@ -1,15 +1,24 @@
 import request from '@/utils/request'
 import { loadRemoteModule } from '@/utils/remoteLoader'
-import { markRaw } from 'vue'
+import { markRaw, h, defineComponent } from 'vue'
 import router from '../index'
 import { isRouteNotFound } from '@/utils/routeContext'
 import useAppStore from '@/store/modules/app'
 import Layout from '@/layout'
 import MobileLayout from '@/layout/MobileLayout.vue'
+import { isMobile } from '@/utils/device'
 
 const loadedDynamicPages = new Set()
 
 export async function runDynamicPageGuard(to, from) {
+  // 移动端设备访问电脑端动态页面，自动跳转到移动端页面
+  if (isMobile()) {
+    if (to.path.includes('/dynamic/') && !to.path.includes('/mobile/dynamic/')) {
+      const targetPath = to.path.replace('/dynamic/', '/mobile/dynamic/')
+      return { path: targetPath, query: to.query, hash: to.hash, replace: true }
+    }
+  }
+
   if (!isRouteNotFound(to)) return true
   
   // 固定页面无需校验动态注册，防止误触后端请求
@@ -48,13 +57,22 @@ export async function runDynamicPageGuard(to, from) {
     // 摒弃路径的 Hack，直接依托设备类型进行挂载层切换
     const LayoutComponent = appStore.isMobileDevice ? MobileLayout : Layout
 
+    // 使用包装组件（Wrapper Component）动态声明名字，使其与路由的 name (routeName) 完全一致，
+    // 这样能完美解决 Webpack/Vite 编译 SFC 后 options.name 或 __vccOpts 造成的缓存不一致问题
+    const ComponentToRegister = markRaw(defineComponent({
+      name: routeName,
+      render() {
+        return h(RemoteComponent)
+      }
+    }))
+
     router.addRoute({
       path: to.path,
       name: routeName,
       component: LayoutComponent,
       children: [{
         path: '',
-        component: markRaw(RemoteComponent),
+        component: ComponentToRegister,
         meta: { title: pageInfo.title || '动态页面', noCache: false }
       }]
     })

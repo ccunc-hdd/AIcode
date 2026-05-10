@@ -71,6 +71,10 @@ import Editor from "@/components/Editor"
 import FileUpload from "@/components/FileUpload"
 // 图片上传组件
 import ImageUpload from "@/components/ImageUpload"
+// 音频上传组件
+import AudioUpload from "@/components/AudioUpload"
+// 视频上传组件
+import VideoUpload from "@/components/VideoUpload"
 // 图片预览组件
 import ImagePreview from "@/components/ImagePreview"
 // 字典标签组件
@@ -129,6 +133,8 @@ app.component('DictTag', DictTag)
 app.component('Pagination', Pagination)
 app.component('FileUpload', FileUpload)
 app.component('ImageUpload', ImageUpload)
+app.component('AudioUpload', AudioUpload)
+app.component('VideoUpload', VideoUpload)
 app.component('ImagePreview', ImagePreview)
 app.component('RightToolbar', RightToolbar)
 app.component('Editor', Editor)
@@ -219,6 +225,8 @@ window.Pagination = Pagination;
 window.DictTag = DictTag;
 window.FileUpload = FileUpload;
 window.ImageUpload = ImageUpload;
+window.AudioUpload = AudioUpload;
+window.VideoUpload = VideoUpload;
 window.ImagePreview = ImagePreview;
 window.RightToolbar = RightToolbar;
 window.Editor = Editor;

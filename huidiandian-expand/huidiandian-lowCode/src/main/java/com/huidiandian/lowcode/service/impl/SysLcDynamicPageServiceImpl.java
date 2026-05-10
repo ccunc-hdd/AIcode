@@ -19,14 +19,20 @@ import com.huidiandian.common.core.domain.entity.SysMenu;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysMenuService;
 import com.huidiandian.system.service.ISysCategoryTreeService;
+import com.huidiandian.system.service.ISysNoticeService;
+import com.huidiandian.system.domain.SysNotice;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.dto.MenuSyncDTO;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.PageRollbackDTO;
+import com.huidiandian.common.core.domain.entity.SysUser;
+import com.huidiandian.common.core.domain.model.LoginUser;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import java.util.Objects;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -80,6 +86,12 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     @Value("${huidiandian.mq.menuSyncTopic:lc_menu_sync}")
     private String menuSyncTopic;
 
+    @Autowired
+    private ThreadPoolTaskExecutor threadPoolTaskExecutor;
+
+    @Autowired
+    private ISysNoticeService noticeService;
+
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int saveSource(SysLcPageSource source) {
@@ -118,7 +130,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     }
 
     @Override
-    @Transactional
+    @Transactional(rollbackFor = Exception.class)
     public boolean publishVersion(PagePublishDTO publishDTO)
             throws Exception {
         // 1. 基础校验 (这部分必须在同步流程中完成，以便立即反馈错误给用户)
@@ -129,19 +141,10 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         publishDTO.setUsername(SecurityUtils.getUsername());
         publishDTO.setDataSource(DynamicDataSourceContextHolder.getDataSourceType());
 
-        // 3. 判断是否走异步 MQ
-        if (mqEnabled && rocketMQTemplate != null) {
-            try {
-                rocketMQTemplate.convertAndSend(pagePublishTopic, publishDTO);
-                log.info("已发送页面发布异步消息: pageCode={}, version={}", publishDTO.getPageCode(), publishDTO.getVersionNum());
-                return true; // 异步流程直接返回，前端可通过通知或轮询获取结果
-            } catch (Exception e) {
-                log.error("发送页面发布消息失败，切换至同步发布模式: {}", e.getMessage());
-            }
-        }
-
-        // 4. 同步发布 (MQ 未启用或发送失败时的兜底)
+        // 3. 同步调用发布逻辑
         executePublish(publishDTO);
+
+        // 4. 返回 false，表示同步发布完成
         return false;
     }
 
@@ -252,19 +255,56 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         final String requestBody = requestBodyJson.toJSONString();
 
         try {
-            Map<String, String> headers = new HashMap<>();
-            headers.put("x-build-token", buildServiceToken);
-            String response = HttpUtils.sendPost(buildServiceUrl, requestBody, "application/json", headers);
-            if (response == null || !response.contains("\"success\":true")) {
+            java.net.URL urlObj = new java.net.URL(buildServiceUrl);
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) urlObj.openConnection();
+            conn.setDoOutput(true);
+            conn.setDoInput(true);
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type", "application/json;charset=utf-8");
+            conn.setRequestProperty("x-build-token", buildServiceToken);
+            // 核心优化：设置超时时间，防止线上 Docker/防火墙 导致连接无声无息地永久挂起
+            conn.setConnectTimeout(5000); // 5秒连接超时
+            conn.setReadTimeout(120000); // 120秒读取超时 (留足 Vite 构建时间)
+
+            try (java.io.OutputStream os = conn.getOutputStream()) {
+                os.write(requestBody.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                os.flush();
+            }
+
+            int responseCode = conn.getResponseCode();
+            StringBuilder result = new StringBuilder();
+            try (java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(
+                            responseCode >= 200 && responseCode < 300 ? conn.getInputStream() : conn.getErrorStream(),
+                            java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    result.append(line);
+                }
+            }
+            String response = result.toString();
+
+            if (responseCode < 200 || responseCode >= 300 || response == null || !response.contains("\"success\":true")) {
                 log.error("低代码页面 [{}] 编译服务调用失败: {}", pageCode, response);
-                throw new ServiceException("远程构建组件失败，产物未生成，请检查源码是否有语法错误或查看日志");
+                String errorDetail = "远程构建组件失败，产物未生成";
+                if (StringUtils.isNotEmpty(response)) {
+                    try {
+                        JSONObject resObj = JSONObject.parseObject(response);
+                        if (resObj != null && resObj.containsKey("error")) {
+                            errorDetail += "：" + resObj.getString("error");
+                        }
+                    } catch (Exception parseEx) {
+                        log.warn("解析低代码编译服务返回的异常 JSON 失败", parseEx);
+                    }
+                }
+                throw new ServiceException(errorDetail);
             }
             log.info("低代码页面 [{}] 编译与构建成功!", pageCode);
         } catch (ServiceException se) {
             throw se;
         } catch (Exception e) {
-            log.error("调用大前端编译服务发生系统级异常", e);
-            throw new ServiceException("编译服务网络调用异常: " + e.getMessage());
+            log.error("调用大前端编译服务发生系统级网络异常，URL: {}", buildServiceUrl, e);
+            throw new ServiceException("编译服务网络调用异常，请检查配置和网络状态 (" + e.getMessage() + ")");
         }
 
         // 1. 记录版本信息
@@ -517,37 +557,39 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
      */
     @Transactional(rollbackFor = Exception.class)
     public void autoCreateMenu(SysLcPageSource source, String routePath, String oldRoutePath) {
-        // 1. 仅 PC 端自动创建菜单
-        if (source == null || !LowCodeConstants.TERMINAL_PC.equals(source.getTerminalType())) {
-            return;
-        }
-
-        // 2. 检查页面类别，如果是 form 则不创建
-        if (source.getPageCategory() != null) {
-            SysCategoryTree catNode = categoryTreeService
-                    .selectSysCategoryTreeById(source.getPageCategory());
-            if (catNode != null && "form".equalsIgnoreCase(source.getPageType())) {
+        synchronized (SysLcDynamicPageServiceImpl.class) {
+            // 1. 仅 PC 端自动创建菜单
+            if (source == null || !LowCodeConstants.TERMINAL_PC.equals(source.getTerminalType())) {
                 return;
             }
-        }
 
-        Long parentMenuId = 0L;
-
-        // 3. 递归同步/创建目录 (优先判断模型绑定)
-        if (source.getModelId() != null) {
-            // A. 模型模式：绑定模型后不再生成中间模型目录，直接挂载到分类下
-            SysLcModelTable modelTable = modelService.getModelTableById(source.getModelId());
-            if (modelTable != null) {
-                // 递归创建模型所在的分类层级目录
-                parentMenuId = getOrCreateMenuFromCategory(modelTable.getCategoryId());
+            // 2. 检查页面类别，如果是 form 则不创建
+            if (source.getPageCategory() != null) {
+                SysCategoryTree catNode = categoryTreeService
+                        .selectSysCategoryTreeById(source.getPageCategory());
+                if (catNode != null && "form".equalsIgnoreCase(source.getPageType())) {
+                    return;
+                }
             }
-        } else if (source.getPageCategory() != null) {
-            // B. 树节点模式 (未绑定模型时)：保持 [分类节点] -> [子节点] -> [页面] 结构
-            parentMenuId = getOrCreateMenuFromCategory(source.getPageCategory());
-        }
 
-        // 4. 创建/更新最终页面菜单
-        createOrUpdatePageMenu(source, routePath, parentMenuId, oldRoutePath);
+            Long parentMenuId = 0L;
+
+            // 3. 递归同步/创建目录 (优先判断模型绑定)
+            if (source.getModelId() != null) {
+                // A. 模型模式：绑定模型后不再生成中间模型目录，直接挂载到分类下
+                SysLcModelTable modelTable = modelService.getModelTableById(source.getModelId());
+                if (modelTable != null) {
+                    // 递归创建模型所在的分类层级目录
+                    parentMenuId = getOrCreateMenuFromCategory(modelTable.getCategoryId());
+                }
+            } else if (source.getPageCategory() != null) {
+                // B. 树节点模式 (未绑定模型时)：保持 [分类节点] -> [子节点] -> [页面] 结构
+                parentMenuId = getOrCreateMenuFromCategory(source.getPageCategory());
+            }
+
+            // 4. 创建/更新最终页面菜单
+            createOrUpdatePageMenu(source, routePath, parentMenuId, oldRoutePath);
+        }
     }
 
     /**
@@ -581,8 +623,8 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     private Long getOrCreateDirectoryMenu(String menuName, Long parentId, String perms, int orderNum, String icon) {
         SysMenu query = new SysMenu();
         query.setPerms(perms);
-
-        List<SysMenu> list = menuService.selectMenuList(query, SecurityUtils.getUserId());
+        // 使用 1L (超管身份) 查询，确保不会因为异步线程丢失权限状态导致误判菜单不存在而重复创建
+        List<SysMenu> list = menuService.selectMenuList(query, 1L);
         if (list != null && !list.isEmpty()) {
             for (SysMenu m : list) {
                 if (perms.equals(m.getPerms())) {
@@ -629,7 +671,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         if (menu.getId() == null) {
             SysMenu insertedQuery = new SysMenu();
             insertedQuery.setPerms(perms);
-            List<SysMenu> insertedList = menuService.selectMenuList(insertedQuery, SecurityUtils.getUserId());
+            List<SysMenu> insertedList = menuService.selectMenuList(insertedQuery, 1L);
             if (insertedList != null && !insertedList.isEmpty()) {
                 menu.setId(insertedList.get(0).getId());
             }
@@ -648,7 +690,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         SysMenu query = new SysMenu();
         query.setPerms(perms);
 
-        List<SysMenu> list = menuService.selectMenuList(query, SecurityUtils.getUserId());
+        List<SysMenu> list = menuService.selectMenuList(query, 1L);
         SysMenu menu = null;
 
         if (list != null && !list.isEmpty()) {
@@ -663,7 +705,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         // 如果按标识未找到，可能存在未加 perms 标识的历史遗留菜单，尝试通过路由路径进行关联。
         if (menu == null) {
             SysMenu pathQuery = new SysMenu();
-            List<SysMenu> allMenus = menuService.selectMenuList(pathQuery, SecurityUtils.getUserId());
+            List<SysMenu> allMenus = menuService.selectMenuList(pathQuery, 1L);
             if (allMenus != null) {
                 // 先根据旧路径匹配
                 if (StringUtils.isNotEmpty(oldRoutePath)) {

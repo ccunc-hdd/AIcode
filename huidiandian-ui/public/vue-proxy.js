@@ -29,7 +29,7 @@ export const {
     vShow, vModelText, vModelCheckbox, vModelRadio, vModelSelect, vModelDynamic,
     withMemo, withModifiers, withKeys,
     shallowReactive, shallowReadonly, triggerRef, toValue, customRef, proxyRefs,
-    render, cloneVNode, createStaticVNode
+    render, cloneVNode, createStaticVNode, createSlots
 } = _vue || {};
 
 // Default export

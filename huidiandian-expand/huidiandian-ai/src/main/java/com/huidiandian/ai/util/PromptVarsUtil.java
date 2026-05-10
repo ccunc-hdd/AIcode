@@ -263,7 +263,10 @@ public class PromptVarsUtil {
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(CATEGORY_TYPE_NODE);
         List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
-        String value = nodes.stream().map(SysCategoryTree::getNodeName).collect(Collectors.joining("、"));
+        String value = nodes.stream()
+                .filter(node -> !"module_type_root".equals(node.getNodeValue()))
+                .map(SysCategoryTree::getNodeName)
+                .collect(Collectors.joining("、"));
         return replaceVal(content, "{child_nodes}", value);
     }
 
@@ -271,9 +274,18 @@ public class PromptVarsUtil {
     public String replaceChildNodes1(String content) {
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(CATEGORY_TYPE_NODE);
-        query.setParentId(0L);
         List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
-        String value = nodes.stream().map(SysCategoryTree::getNodeName).collect(Collectors.joining("、"));
+        
+        SysCategoryTree rootNode = nodes.stream()
+                .filter(n -> "module_type_root".equals(n.getNodeValue()))
+                .findFirst()
+                .orElse(null);
+        Long rootId = rootNode != null ? rootNode.getId() : 1L;
+
+        String value = nodes.stream()
+                .filter(n -> rootId.equals(n.getParentId()))
+                .map(SysCategoryTree::getNodeName)
+                .collect(Collectors.joining("、"));
         return replaceVal(content, "{child_nodes_1}", value);
     }
 
@@ -282,12 +294,20 @@ public class PromptVarsUtil {
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(CATEGORY_TYPE_NODE);
         List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
-        // 取 level <= 2 的节点（一般用 parentId 区分）
+        
+        SysCategoryTree rootNode = nodes.stream()
+                .filter(n -> "module_type_root".equals(n.getNodeValue()))
+                .findFirst()
+                .orElse(null);
+        Long rootId = rootNode != null ? rootNode.getId() : 1L;
+
+        List<Long> level1Ids = nodes.stream()
+                .filter(n -> rootId.equals(n.getParentId()))
+                .map(SysCategoryTree::getId)
+                .collect(Collectors.toList());
+
         String value = nodes.stream()
-                .filter(n -> n.getParentId() == null || n.getParentId() == 0
-                        || queryNodes(null).stream()
-                                .anyMatch(p -> p.getId().equals(n.getParentId())
-                                        && (p.getParentId() == null || p.getParentId() == 0)))
+                .filter(n -> rootId.equals(n.getParentId()) || (n.getParentId() != null && level1Ids.contains(n.getParentId())))
                 .map(SysCategoryTree::getNodeName)
                 .collect(Collectors.joining("、"));
         return replaceVal(content, "{child_nodes_12}", value);

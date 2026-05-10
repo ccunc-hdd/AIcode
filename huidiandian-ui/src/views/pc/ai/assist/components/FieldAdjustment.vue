@@ -156,7 +156,7 @@ const currentDictField = ref({});
 
 /** 判断是否为选择类字段（需要配置数据字典的类型） */
 function isSelectField(type) {
-    return ['cascader', 'select', 'radios', 'checkboxes'].includes(type);
+    return ['cascader', 'select', 'radio', 'checkbox'].includes(type);
 }
 
 // 初始化子系统和模块列表
@@ -591,8 +591,17 @@ async function handleConfirmSubmit() {
     submitLoading.value = true;
     try {
         const allFieldsToSave = [];
+        const multimediaTypes = ['textarea', 'editor', 'upload', 'image-upload', 'video', 'audio', 'map'];
+        
         localModules.value.forEach(mod => {
             (mod.fields || []).forEach(f => {
+                const isNewField = !f.id || f.isNew;
+                const isMultimedia = multimediaTypes.includes((f.fieldType || '').toLowerCase());
+                
+                // 新添加的非多媒体字段：设置列表显示(isList: 1)与查询条件(isQuery: 1)，其它情况默认保持 0
+                const isListVal = (isNewField && !isMultimedia) ? 1 : 0;
+                const isQueryVal = (isNewField && !isMultimedia) ? 1 : 0;
+
                 allFieldsToSave.push({
                     id: f.id,
                     tableId: mod.id,
@@ -603,7 +612,13 @@ async function handleConfirmSubmit() {
                     relate: f.relate || '',
                     relateType: normalizeRelateType(f.relateType),
                     options: f.options || '',
-                    isList: 0, isInsert: 1, isEdit: 1, isDetail: 1, isQuery: 0, isExport: 0, isImport: 0
+                    isList: isListVal,
+                    isInsert: 1,
+                    isEdit: 1,
+                    isDetail: 1,
+                    isQuery: isQueryVal,
+                    isExport: 0,
+                    isImport: 0
                 });
             });
         });

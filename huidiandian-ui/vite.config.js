@@ -85,6 +85,11 @@ export default defineConfig(({ mode, command }) => {
       }
     },
     css: {
+      preprocessorOptions: {
+        scss: {
+          api: 'modern'
+        }
+      },
       postcss: {
         plugins: [
           {

@@ -32,6 +32,8 @@ import com.huidiandian.framework.aspectj.DataScopeAspect;
 import com.huidiandian.common.utils.file.FileTypeUtils;
 import com.huidiandian.lowcode.service.ISysLcModelDataScopeService;
 import com.huidiandian.lowcode.service.ISysLcModelRoleService;
+import com.huidiandian.system.service.ISysCategoryTreeService;
+import com.huidiandian.system.domain.SysCategoryTree;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -58,6 +60,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
     @Autowired
     private ISysLcModelService sysLcModelService;
+
+    @Autowired
+    private ISysCategoryTreeService categoryTreeService;
 
     /**
      * 获取安全的物理表名，如果不存在则报错防注入
@@ -242,6 +247,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             safeParams.put("audit_status", queryParams.get("audit_status"));
         }
 
+        // 处理 cascader 类型字段查询参数，获取下级所有 ID
+        handleCascaderParams(tableName, validColumns, safeParams);
+
         // 构建辅助 Map (模糊查询、区间查询)
         Map<String, Boolean> isFuzzyMap = validColumns.stream()
                 .collect(Collectors.toMap(SysLcModelColumn::getColumnName,
@@ -312,7 +320,13 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         for (String field : LowCodeConstants.PAGE_FIELDS) {
             safeParams.remove(field);
         }
+        if (queryParams.containsKey("dataScopeSql")) {
+            safeParams.put("dataScopeSql", queryParams.get("dataScopeSql"));
+        }
         List<SysLcModelColumn> validColumns = getColumnsByPageType(modelId, "list");
+
+        // 处理 cascader 类型字段查询参数，获取下级所有 ID
+        handleCascaderParams(tableName, validColumns, safeParams);
         Map<String, Boolean> isFuzzyMap = validColumns.stream()
                 .collect(Collectors.toMap(SysLcModelColumn::getColumnName,
                         c -> {
@@ -945,5 +959,84 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         rspData.setRows(pagedList);
         rspData.setTotal(total);
         return rspData;
+    }
+
+    /**
+     * 处理 cascader 类型字段的查询参数，获取其下级所有子孙 ID
+     */
+    private void handleCascaderParams(String tableName, List<SysLcModelColumn> validColumns, Map<String, Object> safeParams) {
+        if (safeParams == null || safeParams.isEmpty() || validColumns == null || validColumns.isEmpty()) {
+            return;
+        }
+        for (SysLcModelColumn col : validColumns) {
+            String componentType = col.getComponentType();
+            if ("cascader".equals(componentType)) {
+                String colName = col.getColumnName();
+                Object val = safeParams.get(colName);
+                if (val != null && StringUtils.isNotEmpty(val.toString())) {
+                    String valStr = val.toString().trim();
+                    if (StringUtils.isNumeric(valStr)) {
+                        try {
+                            Long categoryId = Long.parseLong(valStr);
+                            String targetCategoryType = tableName + "_" + colName;
+
+                            SysCategoryTree query = new SysCategoryTree();
+                            query.setCategoryType(targetCategoryType);
+                            query.setStatus("0");
+                            List<SysCategoryTree> allNodes = categoryTreeService.selectSysCategoryTreeList(query);
+
+                            if (allNodes != null && !allNodes.isEmpty()) {
+                                List<Long> resultIds = new java.util.ArrayList<>();
+                                java.util.Set<Long> visited = new java.util.HashSet<>();
+                                collectDescendantIds(categoryId, allNodes, resultIds, visited);
+
+                                if (!resultIds.isEmpty()) {
+                                    if (resultIds.size() == 1) {
+                                        // 优化：只有一个ID时，降级为精确等值匹配，避免 IN 查询
+                                        safeParams.put(colName, resultIds.get(0));
+                                    } else if (resultIds.size() <= 200) {
+                                        // 在合理阈值范围内，直接使用 IN 列表
+                                        safeParams.put(colName, resultIds);
+                                    } else {
+                                        // 优化：如果下级分类过多（> 200），通过 WITH RECURSIVE 子查询在数据库执行，避免生成巨大的 IN 列表
+                                        String cteSql = " AND ( `" + colName + "` IN ( "
+                                                + "WITH RECURSIVE cte AS ( "
+                                                + "SELECT id FROM sys_category_tree WHERE id = " + categoryId + " "
+                                                + "UNION ALL "
+                                                + "SELECT c.id FROM sys_category_tree c JOIN cte ON c.parent_id = cte.id"
+                                                + ") SELECT id FROM cte"
+                                                + " ) )";
+                                        
+                                        String dataScopeSql = safeParams.get("dataScopeSql") != null ? safeParams.get("dataScopeSql").toString() : "";
+                                        dataScopeSql += cteSql;
+                                        safeParams.put("dataScopeSql", dataScopeSql);
+                                        // 移除原条件，防止冲突
+                                        safeParams.remove(colName);
+                                    }
+                                }
+                            }
+                        } catch (Exception e) {
+                            log.error("处理级联组件字段查询下级所有ID失败, 表名: {}, 字段: {}, 值: {}", tableName, colName, val, e);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 递归收集所有的下级分类子孙 ID
+     */
+    private void collectDescendantIds(Long parentId, List<SysCategoryTree> allNodes, List<Long> resultIds, java.util.Set<Long> visited) {
+        if (visited.contains(parentId)) {
+            return;
+        }
+        visited.add(parentId);
+        resultIds.add(parentId);
+        for (SysCategoryTree node : allNodes) {
+            if (node.getParentId() != null && node.getParentId().equals(parentId)) {
+                collectDescendantIds(node.getId(), allNodes, resultIds, visited);
+            }
+        }
     }
 }

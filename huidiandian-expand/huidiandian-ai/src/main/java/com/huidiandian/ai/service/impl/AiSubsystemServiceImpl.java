@@ -64,10 +64,36 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
         }
         List<SysCategoryTree> list = sysCategoryTreeService.selectSysCategoryTreeList(sysCategoryTree);
 
-        List<SysLcModelTable> modelList = new ArrayList<>();
-        if (!Boolean.TRUE.equals(isLoadPage)) {
-            modelList = sysLcModelService.selectModelTableListWithParam(new SysLcModelTable());
+        // 1. 获取所有子分类的父分类ID集合，用于内存中快速判断哪些分类有子分类
+        Set<Long> parentCategoryIds = list.stream()
+                .map(SysCategoryTree::getParentId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        // 2. 一次性获取所有模型的分类ID集合
+        List<SysLcModelTable> allModels = sysLcModelService.selectModelTableListWithParam(new SysLcModelTable());
+        Set<Long> categoryIdsWithModels = allModels.stream()
+                .map(SysLcModelTable::getCategoryId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        // 3. 如果需要加载页面，一次性获取包含直接页面（非模型页面）的分类ID集合
+        Set<Long> categoryIdsWithPages = java.util.Collections.emptySet();
+        if (Boolean.TRUE.equals(isLoadPage)) {
+            SysLcPageSource pageQuery = new SysLcPageSource();
+            pageQuery.setPageType("dynamic");
+            List<SysLcPageSource> allPages = dynamicPageService.selectSourceList(pageQuery);
+            if (allPages != null) {
+                categoryIdsWithPages = allPages.stream()
+                        .filter(p -> p.getModelId() == null)
+                        .map(SysLcPageSource::getPageCategory)
+                        .filter(Objects::nonNull)
+                        .collect(Collectors.toSet());
+            }
         }
+
+        final Set<Long> finalCategoryIdsWithPages = categoryIdsWithPages;
+        List<SysLcModelTable> modelList = Boolean.TRUE.equals(isLoadPage) ? new ArrayList<>() : allModels;
 
         List<AiSubsystemNode> nodeList = new ArrayList<>();
         // 转换分类节点
@@ -75,7 +101,10 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                 .filter(cat -> cat.getParentId() != null && cat.getParentId() != 0)
                 .forEach(cat -> {
                     AiSubsystemNode node = new AiSubsystemNode(cat);
-                    node.setHasChildren(true);
+                    boolean hasChildren = parentCategoryIds.contains(cat.getId())
+                            || categoryIdsWithModels.contains(cat.getId())
+                            || finalCategoryIdsWithPages.contains(cat.getId());
+                    node.setHasChildren(hasChildren);
                     nodeList.add(node);
                 });
 
@@ -99,10 +128,52 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             SysCategoryTree catQuery = new SysCategoryTree();
             catQuery.setParentId(parentId);
             catQuery.setCategoryType(LowCodeConstants.CATEGORY_TYPE_MODULE);
-            List<AiSubsystemNode> catNodes = sysCategoryTreeService.selectSysCategoryTreeList(catQuery).stream()
+            List<SysCategoryTree> subCats = sysCategoryTreeService.selectSysCategoryTreeList(catQuery);
+
+            // 获取子分类的父分类ID集合，用于内存中快速判断哪些子分类还有下一级子分类
+            Set<Long> subCatParentIds = subCats.stream()
+                    .map(SysCategoryTree::getParentId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+
+            // 获取所有模型的分类ID集合
+            List<SysLcModelTable> allModels = sysLcModelService.selectModelTableListWithParam(new SysLcModelTable());
+            Set<Long> categoryIdsWithModels = allModels.stream()
+                    .map(SysLcModelTable::getCategoryId)
+                    .filter(Objects::nonNull)
+                    .collect(Collectors.toSet());
+
+            // 如果需要加载页面，获取分类和模型下是否包含页面关联的分类ID及模型ID集合
+            Set<Long> categoryIdsWithPages = java.util.Collections.emptySet();
+            Set<Long> modelIdsWithPages = java.util.Collections.emptySet();
+            if (Boolean.TRUE.equals(isLoadPage)) {
+                SysLcPageSource pageQuery = new SysLcPageSource();
+                pageQuery.setPageType("dynamic");
+                List<SysLcPageSource> allPages = dynamicPageService.selectSourceList(pageQuery);
+                if (allPages != null) {
+                    categoryIdsWithPages = allPages.stream()
+                            .filter(p -> p.getModelId() == null)
+                            .map(SysLcPageSource::getPageCategory)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet());
+                    modelIdsWithPages = allPages.stream()
+                            .map(SysLcPageSource::getModelId)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet());
+                }
+            }
+
+            final Set<Long> finalCategoryIdsWithPages = categoryIdsWithPages;
+            final Set<Long> finalModelIdsWithPages = modelIdsWithPages;
+
+            List<AiSubsystemNode> catNodes = subCats.stream()
+                    .filter(cat -> !Objects.equals(cat.getId(), parentId))
                     .map(cat -> {
                         AiSubsystemNode node = new AiSubsystemNode(cat);
-                        node.setHasChildren(true);
+                        boolean hasChildren = subCatParentIds.contains(cat.getId())
+                                || categoryIdsWithModels.contains(cat.getId())
+                                || finalCategoryIdsWithPages.contains(cat.getId());
+                        node.setHasChildren(hasChildren);
                         return node;
                     }).collect(Collectors.toList());
             children.addAll(catNodes);
@@ -113,7 +184,8 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             List<AiSubsystemNode> modelNodes = sysLcModelService.selectModelTableListWithParam(modelQuery).stream()
                     .map(model -> {
                         AiSubsystemNode node = new AiSubsystemNode(model);
-                        node.setHasChildren(Boolean.TRUE.equals(isLoadPage));
+                        node.setHasChildren(
+                                Boolean.TRUE.equals(isLoadPage) && finalModelIdsWithPages.contains(model.getId()));
                         return node;
                     }).collect(Collectors.toList());
             children.addAll(modelNodes);
@@ -187,7 +259,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
      */
     private boolean createTemplate(AiPageDTO page, Long nodeId, String type, long timestamp, int index) {
         SysLcPageSource pageSource = new SysLcPageSource();
-        pageSource.setId(IdUtils.getSnowflakeId());
+
         pageSource.setPageName(page.getName());
         pageSource.setPageDescription(page.getContent());
         pageSource.setPageType("dynamic");
@@ -297,6 +369,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             model.setModuleName(name);
             model.setTableComment(name);
             model.setCategoryId(parentId);
+            model.setOrderNum(getModelOrderNum(node.getSort(), parentId));
             sysLcModelService.insertModelTable(model);
             Long savedId = model.getId();
 
@@ -334,7 +407,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             model.setId(node.getId());
             model.setTableComment(name);
             model.setCategoryId(parentId);
-            model.setOrderNum(node.getSort());
+            model.setOrderNum(getModelOrderNum(node.getSort(), parentId));
             sysLcModelService.updateModelTable(model);
         } else {
             SysCategoryTree cat = new SysCategoryTree();
@@ -383,5 +456,31 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             }
         }
         return treeList == null ? new ArrayList<>() : treeList;
+    }
+
+    /**
+     * 获取模型节点的排序号。如果传入的 sort 为空，则取当前分类下已有模型的最大排序号 + 1
+     * 
+     * @param inputSort  传入的排序号
+     * @param categoryId 当前分类ID
+     * @return 最终确定的排序号
+     */
+    private Integer getModelOrderNum(Integer inputSort, Long categoryId) {
+        if (inputSort != null) {
+            return inputSort;
+        }
+
+        SysLcModelTable queryParam = new SysLcModelTable();
+        queryParam.setCategoryId(categoryId);
+        List<SysLcModelTable> existingModels = sysLcModelService.selectModelTableListWithParam(queryParam);
+        int maxSort = 0;
+        if (existingModels != null) {
+            maxSort = existingModels.stream()
+                    .map(SysLcModelTable::getOrderNum)
+                    .filter(Objects::nonNull)
+                    .max(Integer::compareTo)
+                    .orElse(0);
+        }
+        return maxSort + 1;
     }
 }

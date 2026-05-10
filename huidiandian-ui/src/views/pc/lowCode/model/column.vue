@@ -430,6 +430,7 @@ function handleEditCategory(row) {
 
     if (categoryType) {
         proxy.$tab.openPage("分类配置", getAppPath('/system/tree'), { categoryType: categoryType });
+        open.value = false;
     } else {
         proxy.$modal.msgWarning("无法找到类别标识，请先保存该字段配置");
     }

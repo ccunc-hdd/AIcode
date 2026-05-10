@@ -21,6 +21,11 @@ function logToFile(msg) {
     console.log(`[${time}] ${msg}`);
 }
 
+function stripAnsi(str) {
+    if (typeof str !== 'string') return str;
+    return str.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, '');
+}
+
 app.post('/build', async (req, res) => {
     // 1. 接口鉴权校验
     const token = req.headers['x-build-token'];
@@ -58,7 +63,14 @@ app.post('/build', async (req, res) => {
         res.json({ success: true, distFile: resultDist, message: "Build completed successfully" });
     } catch (err) {
         logToFile(`[BUILD ERROR] ${err.stack || err.message}`);
-        res.status(500).json({ error: err.message });
+        let errorMsg = err.message || String(err);
+        if (err.frame) {
+            if (!errorMsg.includes(err.frame)) {
+                errorMsg += `\n\nCode Context:\n${err.frame}`;
+            }
+        }
+        errorMsg = stripAnsi(errorMsg);
+        res.json({ success: false, error: errorMsg });
     }
 });
 

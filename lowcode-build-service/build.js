@@ -1,12 +1,145 @@
 const fs = require('fs');
 const path = require('path');
 const { build } = require('vite');
+const { execSync } = require('child_process');
+
+function extractMissingPackages(vueSource) {
+    const packages = new Set();
+    const allowed = [
+        'vue', 'vue-router', 'echarts', 'vant', 'element-plus', 
+        '@element-plus/icons-vue', 'vuedraggable', 'chart.js/auto', 'chart.js', 'vue-echarts',
+        '@vueuse/core', '@vueuse/head', '@unhead/vue'
+    ];
+
+    const addPackage = (moduleName) => {
+        if (!moduleName) return;
+        if (moduleName.startsWith('.') || moduleName.startsWith('/') || moduleName.startsWith('@/')) {
+            return;
+        }
+        if (allowed.includes(moduleName)) {
+            return;
+        }
+        let pkgName = moduleName.startsWith('@') ? moduleName.split('/').slice(0, 2).join('/') : moduleName.split('/')[0];
+        packages.add(pkgName);
+    };
+
+    // 1. Static imports: import ... from 'pkg' or import 'pkg'
+    const importRegex = /import\s+(?:[\w\s{},*]+\s+from\s+)?['"]([^'"]+)['"]/g;
+    let match;
+    while ((match = importRegex.exec(vueSource)) !== null) {
+        addPackage(match[1]);
+    }
+
+    // 2. Dynamic imports: import('pkg')
+    const dynamicImportRegex = /import\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+    while ((match = dynamicImportRegex.exec(vueSource)) !== null) {
+        addPackage(match[1]);
+    }
+
+    // 3. CommonJS require: require('pkg')
+    const requireRegex = /require\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+    while ((match = requireRegex.exec(vueSource)) !== null) {
+        addPackage(match[1]);
+    }
+
+    return Array.from(packages);
+}
+
 
 /**
  * Transform vue source code to replace host-app imports with global variable references.
  */
-function transformVueSource(vueSource) {
+function transformVueSource(vueSource, installedPkgs = []) {
     let transformed = vueSource;
+
+    // Prepend a console override safeguard to prevent buggy third-party logging tools (like vConsole)
+    // from throwing "Cannot convert object to primitive value" when Vue 3 logs warnings/errors.
+    const consoleSafeguard = `\n// --- Browser Console & Prototype Safeguards ---
+(function() {
+  // Safeguard v-charts Vue 2 properties in Vue 3
+  if (typeof Object !== 'undefined' && !Object.prototype.hasOwnProperty('_watchers')) {
+    try {
+      Object.defineProperty(Object.prototype, '_watchers', {
+        get() { return []; },
+        configurable: true
+      });
+    } catch (e) {}
+  }
+
+  const patchConsole = (method) => {
+    const original = console[method];
+    if (!original) return;
+    console[method] = function(...args) {
+      const safeArgs = args.map(arg => {
+        if (arg && typeof arg === 'object') {
+          try {
+            String(arg);
+            return arg;
+          } catch (e) {
+            return '[Unconvertible Object]';
+          }
+        }
+        return arg;
+      });
+      try {
+        original.apply(console, safeArgs);
+      } catch (err) {}
+    };
+  };
+  patchConsole('warn');
+  patchConsole('error');
+})();\n`;
+
+    const scriptSetupRegex = /(<script\s+setup[^>]*>)/;
+    if (scriptSetupRegex.test(transformed)) {
+        transformed = transformed.replace(scriptSetupRegex, '$1' + consoleSafeguard);
+    }
+
+    // A. Scan for all require(...) calls in the vueSource and shim them with ESM equivalents
+    const requireRegex = /require\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+    const requiredPkgs = new Set();
+    let rMatch;
+    while ((rMatch = requireRegex.exec(vueSource)) !== null) {
+        requiredPkgs.add(rMatch[1]);
+    }
+
+    if (requiredPkgs.size > 0) {
+        let importsCode = '\n// --- Auto-generated require shims by Compiler ---\n';
+        let shimMapEntries = [];
+
+        requiredPkgs.forEach(pkg => {
+            const safeNameAll = '__req_all_' + pkg.replace(/[^a-zA-Z0-9_$]/g, '_');
+
+            if (pkg.endsWith('.css')) {
+                importsCode += `import '${pkg}';\n`;
+                shimMapEntries.push(`'${pkg}': {}`);
+            } else {
+                importsCode += `import * as ${safeNameAll} from '${pkg}';\n`;
+                shimMapEntries.push(`'${pkg}': ${safeNameAll}`);
+            }
+        });
+
+        importsCode += `const require = (name) => {
+            const map = {
+                ${shimMapEntries.join(',\n                ')}
+            };
+            if (name in map) {
+                const mod = map[name];
+                // If it's a fallback mock function, throw to let try-catch identify it as uninstalled
+                if (typeof mod === 'function') {
+                    throw new Error('Module fallback mocked: ' + name);
+                }
+                return mod;
+            }
+            throw new Error('Module not found: ' + name);
+        };\n// ----------------------------------------\n`;
+
+        // Inject shims inside the <script setup> block
+        const scriptSetupRegex = /(<script\s+setup[^>]*>)/;
+        if (scriptSetupRegex.test(transformed)) {
+            transformed = transformed.replace(scriptSetupRegex, `$1${importsCode}`);
+        }
+    }
 
     // 1. Handle Store imports: @/store/modules/xxx, @/store/xxx, @/stores/xxx
     // Supports both default and named imports
@@ -158,6 +291,57 @@ function transformVueSource(vueSource) {
             return `// Unresolved host import: ${match.trim()}\n`;
         }
     );
+
+    // 15. Catch all remaining bare imports and mock them to prevent build errors.
+    transformed = transformed.replace(
+        /import\s+([\w\s{},*]+)\s+from\s+['"]([^'"]+)['"];?\s*/g,
+        (match, importsStr, moduleName) => {
+            if (moduleName.startsWith('.') || moduleName.startsWith('/') || moduleName.startsWith('@/')) {
+                return match;
+            }
+            const allowed = [
+                'vue', 'vue-router', 'echarts', 'vant', 'element-plus', 
+                '@element-plus/icons-vue', 'vuedraggable', 'chart.js/auto', 'chart.js', 'vue-echarts',
+                '@vueuse/core'
+            ];
+            if (allowed.includes(moduleName)) {
+                return match;
+            }
+
+            let pkgName = moduleName.startsWith('@') ? moduleName.split('/').slice(0, 2).join('/') : moduleName.split('/')[0];
+            if (installedPkgs.includes(pkgName)) {
+                return match;
+            }
+
+            let mocks = [];
+            // Clean up the imports string to extract local variable names
+            let cleanedStr = importsStr.replace(/[\w*]+\s+as\s+([\w]+)/g, '$1');
+            const matches = cleanedStr.match(/[a-zA-Z_$][a-zA-Z0-9_$]*/g);
+            if (matches) {
+                matches.forEach(name => {
+                    if (name !== 'as') {
+                        mocks.push(`const ${name} = () => {};`);
+                    }
+                });
+            }
+            return `// Unresolved import mocked: ${moduleName}\n${mocks.join('\n')}\n`;
+        }
+    );
+
+    // 16. Catch side-effect only bare imports: import "missing-lib"
+    transformed = transformed.replace(
+        /import\s+['"]([^'"]+)['"];?\s*/g,
+        (match, moduleName) => {
+            if (moduleName.startsWith('.') || moduleName.startsWith('/') || moduleName.startsWith('@/')) {
+                return match;
+            }
+            let pkgName = moduleName.startsWith('@') ? moduleName.split('/').slice(0, 2).join('/') : moduleName.split('/')[0];
+            if (installedPkgs.includes(pkgName)) {
+                return match;
+            }
+            return `// Unresolved side-effect import mocked: ${moduleName}\n`;
+        }
+    );
     
     return transformed;
 }
@@ -174,10 +358,38 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
     fs.mkdirSync(workDir, { recursive: true });
     fs.mkdirSync(finalDist, { recursive: true });
 
+    // 1.5 Auto-install missing packages
+    const missingPkgs = extractMissingPackages(vueSource);
+    let successfullyInstalled = [];
+    if (missingPkgs.length > 0) {
+        logToFile(`[BUILD] Detected missing packages: ${missingPkgs.join(', ')}. Attempting auto-install...`);
+        fs.writeFileSync(path.join(workDir, 'package.json'), '{"name": "temp-workspace", "private": true}');
+        
+        const pkgVersionMap = {};
+
+        for (const pkg of missingPkgs) {
+            if (pkg === 'v-charts' || pkg === 'vue3-viewerjs') {
+                logToFile(`[BUILD] Skipping npm install for "${pkg}" as it will be fulfilled by high-performance native Vue 3 virtual components.`);
+                successfullyInstalled.push(pkg);
+                continue;
+            }
+            const installPkg = pkgVersionMap[pkg] || pkg;
+            try {
+                logToFile(`[BUILD] Installing package: ${installPkg}...`);
+                execSync(`npm install ${installPkg} --save --legacy-peer-deps`, { cwd: workDir, stdio: 'pipe' });
+                successfullyInstalled.push(pkg);
+                logToFile(`[BUILD] Successfully installed package: ${installPkg}.`);
+            } catch (err) {
+                logToFile(`[BUILD WARNING] Failed to install package "${installPkg}". Error: ${err.message}. It will be fallback mocked.`);
+            }
+        }
+        logToFile(`[BUILD] Auto-install complete. Successfully installed: [${successfullyInstalled.join(', ')}].`);
+    }
+
     const vueFile = path.join(workDir, 'Page.vue');
     const entryFile = path.join(workDir, 'main.js');
 
-    const transformedSource = transformVueSource(vueSource);
+    const transformedSource = transformVueSource(vueSource, successfullyInstalled);
     fs.writeFileSync(vueFile, transformedSource);
     fs.writeFileSync(entryFile, `import Page from './Page.vue';\nexport default Page;\nexport { Page };`);
 
@@ -253,6 +465,367 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
                     const vuePlugin = require('@vitejs/plugin-vue');
                     return (vuePlugin.default || vuePlugin)();
                 })(),
+                {
+                    name: 'resolve-fallback',
+                    async resolveId(source, importer, options) {
+                        if (source.startsWith('.') || source.startsWith('/') || source.startsWith('\0')) {
+                            return null;
+                        }
+                        
+                        const proxies = [
+                            'vue', 'vue-router', 'echarts', 'element-plus', 
+                            '@element-plus/icons-vue', 'vuedraggable', 'chart.js/auto', 
+                            'chart.js', 'vant', 'vue-echarts'
+                        ];
+                        if (proxies.includes(source)) {
+                            return null;
+                        }
+
+                        try {
+                            const resolution = await this.resolve(source, importer, { skipSelf: true, ...options });
+                            if (resolution) return null;
+                        } catch (err) {
+                            // Suppress error
+                        }
+                        
+                        console.log(`[resolve-fallback] Mocking unresolved import: ${source}`);
+                        return '\0virtual-mock-' + source;
+                    },
+                    load(id) {
+                        if (id.startsWith('\0virtual-mock-')) {
+                            if (id.includes('v-charts')) {
+                                return `
+import { h, ref, computed } from 'vue';
+const VeLine = {
+  name: 'VeLine',
+  props: {
+    data: { type: Object, default: () => ({ columns: [], rows: [] }) },
+    settings: Object,
+    extend: Object
+  },
+  setup(props) {
+    const hoverIdx = ref(null);
+    const width = 500;
+    const height = 280;
+    const paddingLeft = 40;
+    const paddingRight = 20;
+    const paddingTop = 20;
+    const paddingBottom = 30;
+
+    const rows = computed(() => Array.isArray(props.data?.rows) ? props.data.rows : []);
+    const columns = computed(() => Array.isArray(props.data?.columns) ? props.data.columns : []);
+    const xKey = computed(() => columns.value[0] || 'date');
+    const yKey = computed(() => columns.value[1] || 'count');
+
+    const maxVal = computed(() => {
+      const vals = rows.value.map(r => Number(r[yKey.value]) || 0);
+      const max = Math.max(...vals, 10);
+      return Math.ceil(max * 1.15 / 10) * 10;
+    });
+
+    const gridLines = computed(() => {
+      const lines = [];
+      const count = 4;
+      for (let i = 0; i <= count; i++) {
+        const value = Math.round(maxVal.value * i / count);
+        const y = height - paddingBottom - (height - paddingTop - paddingBottom) * i / count;
+        lines.push({ value, y });
+      }
+      return lines;
+    });
+
+    const points = computed(() => {
+      const list = rows.value;
+      const count = list.length;
+      if (count === 0) return [];
+      const chartWidth = width - paddingLeft - paddingRight;
+      const chartHeight = height - paddingTop - paddingBottom;
+      return list.map((item, idx) => {
+        const label = item[xKey.value];
+        const val = Number(item[yKey.value]) || 0;
+        const x = paddingLeft + (count > 1 ? (chartWidth * idx / (count - 1)) : chartWidth / 2);
+        const y = height - paddingBottom - (chartHeight * val / maxVal.value);
+        return { x, y, label, val };
+      });
+    });
+
+    const linePath = computed(() => {
+      const pts = points.value;
+      if (pts.length < 2) return '';
+      return pts.map((p, idx) => (idx === 0 ? 'M' : 'L') + ' ' + p.x + ' ' + p.y).join(' ');
+    });
+
+    const areaPath = computed(() => {
+      const pts = points.value;
+      if (pts.length < 2) return '';
+      const first = pts[0];
+      const last = pts[pts.length - 1];
+      return linePath.value + ' L ' + last.x + ' ' + (height - paddingBottom) + ' L ' + first.x + ' ' + (height - paddingBottom) + ' Z';
+    });
+
+    return () => {
+      const children = [];
+      gridLines.value.forEach(line => {
+        children.push(
+          h('line', { x1: paddingLeft, y1: line.y, x2: width - paddingRight, y2: line.y, stroke: '#f0f0f0', 'stroke-width': 1 }),
+          h('text', { x: paddingLeft - 8, y: line.y + 4, 'text-anchor': 'end', 'font-size': 10, fill: '#999' }, line.value)
+        );
+      });
+
+      points.value.forEach(point => {
+        children.push(
+          h('line', { x1: point.x, y1: height - paddingBottom, x2: point.x, y2: height - paddingBottom + 4, stroke: '#ccc', 'stroke-width': 1 }),
+          h('text', { x: point.x, y: height - paddingBottom + 16, 'text-anchor': 'middle', 'font-size': 10, fill: '#999' }, point.label)
+        );
+      });
+
+      if (areaPath.value) {
+        children.push(h('path', { d: areaPath.value, fill: 'url(#chart-area-grad)', opacity: 0.15 }));
+      }
+
+      if (linePath.value) {
+        children.push(h('path', { d: linePath.value, fill: 'none', stroke: 'url(#chart-line-grad)', 'stroke-width': 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }));
+      }
+
+      points.value.forEach((point, idx) => {
+        const isHovered = hoverIdx.value === idx;
+        children.push(
+          h('circle', {
+            cx: point.x,
+            cy: point.y,
+            r: isHovered ? 6 : 4,
+            fill: isHovered ? '#409eff' : '#fff',
+            stroke: '#409eff',
+            'stroke-width': 2,
+            style: { cursor: 'pointer', transition: 'all 0.2s' },
+            onMouseenter: () => { hoverIdx.value = idx; },
+            onMouseleave: () => { hoverIdx.value = null; }
+          })
+        );
+        if (isHovered) {
+          children.push(
+            h('g', {}, [
+              h('rect', { x: point.x - 40, y: point.y - 35, width: 80, height: 25, rx: 4, fill: 'rgba(0,0,0,0.8)' }),
+              h('text', { x: point.x, y: point.y - 18, 'text-anchor': 'middle', 'font-size': 11, fill: '#fff', 'font-weight': 'bold' }, point.val)
+            ])
+          );
+        }
+      });
+
+      children.push(
+        h('defs', {}, [
+          h('linearGradient', { id: 'chart-line-grad', x1: 0, y1: 0, x2: 1, y2: 0 }, [
+            h('stop', { offset: '0%', 'stop-color': '#409eff' }),
+            h('stop', { offset: '100%', 'stop-color': '#36d1dc' })
+          ]),
+          h('linearGradient', { id: 'chart-area-grad', x1: 0, y1: 0, x2: 0, y2: 1 }, [
+            h('stop', { offset: '0%', 'stop-color': '#409eff' }),
+            h('stop', { offset: '100%', 'stop-color': '#fff', 'stop-opacity': 0 })
+          ])
+        ])
+      );
+
+      return h('div', {
+        class: 've-line-chart-container',
+        style: {
+          width: '100%',
+          height: '350px',
+          background: '#fff',
+          padding: '15px',
+          borderRadius: '8px',
+          boxShadow: '0 4px 12px rgba(0,0,0,0.05)',
+          boxSizing: 'border-box',
+          display: 'flex',
+          flexDirection: 'column'
+        }
+      }, [
+        h('div', {
+          style: {
+            fontSize: '14px',
+            fontWeight: 'bold',
+            color: '#333',
+            marginBottom: '10px',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between'
+          }
+        }, [
+          h('span', {}, '数据统计图表'),
+          h('span', {
+            style: {
+              fontSize: '12px',
+              fontWeight: 'normal',
+              color: '#666',
+              background: '#f0f2f5',
+              padding: '2px 8px',
+              borderRadius: '10px'
+            }
+          }, '智能图表组件')
+        ]),
+        h('div', { style: { flex: 1, position: 'relative' } }, [
+          h('svg', {
+            viewBox: '0 0 ' + width + ' ' + height,
+            style: { width: '100%', height: '100%' },
+            xmlns: 'http://www.w3.org/2000/svg'
+          }, children)
+        ])
+      ]);
+    };
+  }
+};
+export default VeLine;
+`;
+                            }
+
+                            if (id.includes('vue3-viewerjs')) {
+                                return `
+import { h, ref } from 'vue';
+const VueViewer = {
+  name: 'VueViewer',
+  props: {
+    images: { type: Array, default: () => [] },
+    trigger: { type: String, default: 'custom' }
+  },
+  setup(props, { expose }) {
+    const visible = ref(false);
+    const activeIndex = ref(0);
+    const scale = ref(1);
+    const rotate = ref(0);
+
+    const show = (index = 0) => {
+      activeIndex.value = typeof index === 'number' ? index : 0;
+      scale.value = 1;
+      rotate.value = 0;
+      visible.value = true;
+    };
+
+    const close = () => { visible.value = false; };
+    const prev = () => {
+      if (props.images.length === 0) return;
+      activeIndex.value = (activeIndex.value - 1 + props.images.length) % props.images.length;
+      scale.value = 1;
+      rotate.value = 0;
+    };
+    const next = () => {
+      if (props.images.length === 0) return;
+      activeIndex.value = (activeIndex.value + 1) % props.images.length;
+      scale.value = 1;
+      rotate.value = 0;
+    };
+
+    const zoomIn = () => { scale.value += 0.2; };
+    const zoomOut = () => { if (scale.value > 0.4) scale.value -= 0.2; };
+    const rotateLeft = () => { rotate.value -= 90; };
+    const rotateRight = () => { rotate.value += 90; };
+
+    expose({ show });
+
+    const btnStyle = {
+      padding: '6px 12px',
+      border: 'none',
+      borderRadius: '4px',
+      backgroundColor: 'rgba(255,255,255,0.2)',
+      color: '#fff',
+      cursor: 'pointer',
+      fontSize: '12px',
+      transition: 'background-color 0.2s',
+      marginLeft: '5px'
+    };
+
+    const arrowStyle = {
+      position: 'absolute',
+      top: '50%',
+      transform: 'translateY(-50%)',
+      width: '50px',
+      height: '50px',
+      borderRadius: '25px',
+      border: 'none',
+      backgroundColor: 'rgba(255,255,255,0.1)',
+      color: '#fff',
+      fontSize: '30px',
+      cursor: 'pointer',
+      display: 'flex',
+      justifyContent: 'center',
+      alignItems: 'center',
+      zIndex: 10000,
+      transition: 'background-color 0.2s'
+    };
+
+    return () => {
+      if (!visible.value || props.images.length === 0) return null;
+      const currentImg = props.images[activeIndex.value];
+
+      return h('div', {
+        style: {
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          width: '100vw',
+          height: '100vh',
+          backgroundColor: 'rgba(0, 0, 0, 0.9)',
+          zIndex: 9999,
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'center',
+          alignItems: 'center',
+          userSelect: 'none'
+        }
+      }, [
+        h('div', {
+          style: { position: 'absolute', top: '20px', right: '20px', display: 'flex', gap: '15px', zIndex: 10000 }
+        }, [
+          h('button', { onClick: zoomIn, style: btnStyle }, '放大'),
+          h('button', { onClick: zoomOut, style: btnStyle }, '缩小'),
+          h('button', { onClick: rotateLeft, style: btnStyle }, '左转'),
+          h('button', { onClick: rotateRight, style: btnStyle }, '右转'),
+          h('button', { onClick: close, style: { ...btnStyle, backgroundColor: '#f56c6c' } }, '关闭')
+        ]),
+
+        props.images.length > 1 && h('button', { onClick: prev, style: { ...arrowStyle, left: '40px' } }, '‹'),
+        props.images.length > 1 && h('button', { onClick: next, style: { ...arrowStyle, right: '40px' } }, '›'),
+
+        h('div', {
+          style: { width: '80%', height: '70%', display: 'flex', justifyContent: 'center', alignItems: 'center', overflow: 'hidden' }
+        }, [
+          h('img', {
+            src: currentImg,
+            style: {
+              maxHeight: '100%',
+              maxWidth: '100%',
+              objectFit: 'contain',
+              transform: 'scale(' + scale.value + ') rotate(' + rotate.value + 'deg)',
+              transition: 'transform 0.2s cubic-bezier(0.25, 0.8, 0.25, 1)'
+            }
+          })
+        ]),
+
+        h('div', {
+          style: {
+            position: 'absolute',
+            bottom: '20px',
+            color: '#fff',
+            fontSize: '14px',
+            backgroundColor: 'rgba(0,0,0,0.5)',
+            padding: '5px 15px',
+            borderRadius: '15px'
+          }
+        }, (activeIndex.value + 1) + ' / ' + props.images.length)
+      ]);
+    };
+  }
+};
+export default VueViewer;
+`;
+                            }
+
+                            if (id.match(/\.(css|scss|sass|less)$/)) {
+                                return '/* mocked style */';
+                            }
+                            return 'export default {};';
+                        }
+                        return null;
+                    }
+                }
             ],
             logLevel: 'info'
         });
@@ -277,6 +850,44 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
     const pageJsPath = path.join(finalDist, 'page.js');
     if (!fs.existsSync(pageJsPath)) {
         throw new Error(`Build failed: page.js not found at ${pageJsPath}`);
+    }
+
+    // 🌟 方案一后置处理器：将 Proxy 物理依赖完全转换为零 HTTP 请求、100% 容错防丢的宿主全局解构绑定
+    try {
+        let jsContent = fs.readFileSync(pageJsPath, 'utf-8');
+        jsContent = jsContent
+            // 1. vue
+            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/vue-proxy\.js['"];?/g, 'const { $1 } = window.__HC_VUE__ || {};')
+            .replace(/import\s+(\w+)\s+from\s+['"]\/vue-proxy\.js['"];?/g, 'const $1 = window.__HC_VUE__;')
+            
+            // 2. vue-router
+            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/vue-router-proxy\.js['"];?/g, 'const { $1 } = window.__HC_VUE_ROUTER__ || {};')
+            .replace(/import\s+(\w+)\s+from\s+['"]\/vue-router-proxy\.js['"];?/g, 'const $1 = window.__HC_VUE_ROUTER__;')
+            
+            // 3. echarts
+            .replace(/import\s+\*\s+as\s+(\w+)\s+from\s+['"]\/echarts-proxy\.js['"];?/g, 'const $1 = window.__HC_ECHART__ || window.echarts;')
+            .replace(/import\s+(\w+)\s+from\s+['"]\/echarts-proxy\.js['"];?/g, 'const $1 = window.__HC_ECHART__ || window.echarts;')
+            
+            // 4. element-plus
+            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/element-plus-proxy\.js['"];?/g, 'const { $1 } = window.ElementPlus || {};')
+            
+            // 5. @element-plus/icons-vue
+            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/element-plus-icons-proxy\.js['"];?/g, 'const { $1 } = window.ElementPlusIconsVue || {};')
+            
+            // 6. vuedraggable
+            .replace(/import\s+(\w+)\s+from\s+['"]\/vuedraggable-proxy\.js['"];?/g, 'const $1 = window.vuedraggable || window.draggable;')
+            
+            // 7. vant
+            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/vant-proxy\.js['"];?/g, 'const { $1 } = window.vant || {};')
+            .replace(/import\s+(\w+)\s+from\s+['"]\/vant-proxy\.js['"];?/g, 'const $1 = window.vant;')
+            
+            // 8. vue-echarts
+            .replace(/import\s+(\w+)\s+from\s+['"]\/vue-echarts-proxy\.js['"];?/g, 'const $1 = window.__HC_VUE_ECHARTS__ || window.VChart;');
+
+        fs.writeFileSync(pageJsPath, jsContent, 'utf-8');
+        logToFile(`[BUILD] Post-build optimization applied successfully to page.js!`);
+    } catch (err) {
+        logToFile(`[BUILD ERROR] Post-build compilation failed: ${err.message}`);
     }
 
     const remoteEntryContent = `// remoteEntry.js for ${pageCode}@${version}

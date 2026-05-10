@@ -102,7 +102,7 @@ public class SysNoticeController extends BaseController {
     public AjaxResult listTop() {
         Long userId = getUserId();
         List<SysNotice> list = noticeReadService.selectNoticeListWithReadStatus(userId, 5);
-        long unreadCount = list.stream().filter(n -> !n.getIsRead()).count();
+        int unreadCount = noticeReadService.selectUnreadCount(userId);
         AjaxResult result = AjaxResult.success(list);
         result.put("unreadCount", unreadCount);
         return result;
