@@ -129,7 +129,7 @@
             <el-input
               v-model="form.remark"
               type="textarea"
-              :rows="20"
+              :rows="18"
               placeholder="请输入需求概要内容..."
               class="content-textarea"
             />
@@ -140,7 +140,7 @@
             <el-input
               v-model="form.pageDescription"
               type="textarea"
-              :rows="20"
+              :rows="18"
               placeholder="请输入需求分析结果..."
               class="content-textarea"
             />
@@ -151,7 +151,7 @@
             <el-input
               v-model="form.vueSource"
               type="textarea"
-              :rows="20"
+              :rows="18"
               placeholder="这里是代码编写区域..."
               class="content-textarea"
             />
@@ -1041,7 +1041,7 @@ function handleGetPrompt() {
 
 <style scoped lang="scss">
 .workbench-container {
-  height: 100vh;
+  height: calc(100vh - 84px);
   display: flex;
   flex-direction: column;
   background-color: #f5f7fa;

@@ -32,6 +32,15 @@ public class SysApp extends BaseEntity {
     /** 数据库密码 */
     private String dbPassword;
 
+    /** 从数据库(读库) JDBC URL */
+    private String dbSlaveUrl;
+
+    /** 从数据库用户名 */
+    private String dbSlaveUsername;
+
+    /** 从数据库密码 */
+    private String dbSlavePassword;
+
     /** 前端访问地址 */
     private String frontendUrl;
 
@@ -61,6 +70,13 @@ public class SysApp extends BaseEntity {
     @JsonIgnore
     public String getDbPassword() { return dbPassword; }
     public void setDbPassword(String dbPassword) { this.dbPassword = dbPassword; }
+    public String getDbSlaveUrl() { return dbSlaveUrl; }
+    public void setDbSlaveUrl(String dbSlaveUrl) { this.dbSlaveUrl = dbSlaveUrl; }
+    public String getDbSlaveUsername() { return dbSlaveUsername; }
+    public void setDbSlaveUsername(String dbSlaveUsername) { this.dbSlaveUsername = dbSlaveUsername; }
+    @JsonIgnore
+    public String getDbSlavePassword() { return dbSlavePassword; }
+    public void setDbSlavePassword(String dbSlavePassword) { this.dbSlavePassword = dbSlavePassword; }
     public String getFrontendUrl() { return frontendUrl; }
     public void setFrontendUrl(String frontendUrl) { this.frontendUrl = frontendUrl; }
     public String getStatus() { return status; }

@@ -37,6 +37,8 @@
         <jimureport.version>2.3.0</jimureport.version>
         <warm-flow.version>1.8.4</warm-flow.version>
         <rocketmq.version>2.3.5</rocketmq.version>
+        <!-- Maven 私服默认配置地址 (可在命令行通过 -Dnexus.url=http://your-ip:port 动态覆盖) -->
+        <nexus.url>http://43.143.231.142:8081</nexus.url>
     </properties>
 
     <!-- 依赖声明 -->
@@ -272,6 +274,7 @@
         <module>huidiandian-quartz</module>
         <module>huidiandian-common</module>
         <module>huidiandian-expand</module>
+        <module>huidiandian-starter</module>
     </modules>
     <packaging>pom</packaging>
 
@@ -320,5 +323,19 @@
             </snapshots>
         </pluginRepository>
     </pluginRepositories>
+
+    <!-- 统一底座发布到私服的仓库目标 -->
+    <distributionManagement>
+        <repository>
+            <id>nexus-releases</id>
+            <name>Nexus Release Repository</name>
+            <url>${nexus.url}/repository/maven-releases/</url>
+        </repository>
+        <snapshotRepository>
+            <id>nexus-snapshots</id>
+            <name>Nexus Snapshot Repository</name>
+            <url>${nexus.url}/repository/maven-snapshots/</url>
+        </snapshotRepository>
+    </distributionManagement>
 
 </project>

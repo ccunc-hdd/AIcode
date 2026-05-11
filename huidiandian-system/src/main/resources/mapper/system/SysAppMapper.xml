@@ -21,10 +21,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="remark"    column="remark"    />
         <result property="ownerName"    column="owner_name"    />
         <result property="delFlag"      column="del_flag"      />
+        <result property="dbSlaveUrl"      column="db_slave_url"      />
+        <result property="dbSlaveUsername" column="db_slave_username" />
+        <result property="dbSlavePassword" column="db_slave_password" />
     </resultMap>
 
     <sql id="selectSysAppVo">
         select a.app_id, a.app_key, a.app_name, a.db_url, a.db_username, a.db_password, a.frontend_url, a.status, a.owner_id, a.create_by, a.create_time, a.update_by, a.update_time, a.remark, a.del_flag,
+               a.db_slave_url, a.db_slave_username, a.db_slave_password,
                u.nick_name as owner_name
         from sys_app a
         left join sys_user u on a.owner_id = u.id
@@ -66,6 +70,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="createTime != null">create_time,</if>
             <if test="remark != null">remark,</if>
             <if test="delFlag != null">del_flag,</if>
+            <if test="dbSlaveUrl != null and dbSlaveUrl != ''">db_slave_url,</if>
+            <if test="dbSlaveUsername != null and dbSlaveUsername != ''">db_slave_username,</if>
+            <if test="dbSlavePassword != null">db_slave_password,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="appId != null">#{appId},</if>
@@ -81,6 +88,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="createTime != null">sysdate(),</if>
             <if test="remark != null">#{remark},</if>
             <if test="delFlag != null">#{delFlag},</if>
+            <if test="dbSlaveUrl != null and dbSlaveUrl != ''">#{dbSlaveUrl},</if>
+            <if test="dbSlaveUsername != null and dbSlaveUsername != ''">#{dbSlaveUsername},</if>
+            <if test="dbSlavePassword != null">#{dbSlavePassword},</if>
          </trim>
     </insert>
 
@@ -91,6 +101,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="status != null">status = #{status},</if>
             <if test="updateBy != null">update_by = #{updateBy},</if>
             <if test="updateTime != null">update_time = sysdate(),</if>
+            <if test="dbSlaveUrl != null">db_slave_url = #{dbSlaveUrl},</if>
+            <if test="dbSlaveUsername != null">db_slave_username = #{dbSlaveUsername},</if>
+            <if test="dbSlavePassword != null">db_slave_password = #{dbSlavePassword},</if>
         </trim>
         where app_id = #{appId}
     </update>

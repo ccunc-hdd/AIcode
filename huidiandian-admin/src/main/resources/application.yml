@@ -29,6 +29,18 @@ huidiandian:
   # 动态页面构建服务鉴权 Token
   buildServiceToken: HC_LOWCODE_SECURE_TOKEN_2026
 
+  # ============================================================
+  # 集群模式开关（默认 false 单机运行，生产多节点部署时改为 true）
+  # 影响范围：
+  #   true  → Quartz 使用 JDBC JobStore 数据库分布式锁（需 QRTZ_* 表存在）
+  #            PromptSyncConsumer 切换为 MQ BROADCASTING 广播模式
+  #            server.shutdown 优雅停机已默认开启（集群/单机均生效）
+  #   false → Quartz 使用内存模式（RAM JobStore），性能最优，无需 QRTZ_* 表
+  #            PromptSyncConsumer 使用 CLUSTERING 模式（单节点消费）
+  # ============================================================
+  cluster:
+    enabled: false
+
 # RocketMQ 配置
 rocketmq:
   enabled: false # 是否启用 RocketMQ，若设为 false 则子应用创建等流程会回退为同步处理
@@ -43,6 +55,8 @@ server:
   servlet:
     # 应用的访问路径
     context-path: /
+  # 集群优雅停机：收到 SIGTERM 后等待当前请求处理完毕再退出，超时时间由 spring.lifecycle.timeout-per-shutdown-phase 控制
+  shutdown: graceful
   tomcat:
     # tomcat的URI编码
     uri-encoding: UTF-8
@@ -59,6 +73,10 @@ logging:
   level:
     com.huidiandian: debug
     org.springframework: warn
+  pattern:
+    # 集群日志格式：含 traceId 占位符，便于跨节点追踪请求链路（需配合 Loki/ELK 日志聚合）
+    # 注意：traceId 绑定在 ThreadLocal（MDC），@Async 方法须实现 TaskDecorator 才能透传
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level [%X{traceId}] %logger{36} - %msg%n"
 
 # 用户配置
 user:
@@ -90,8 +108,31 @@ spring:
     restart:
       # 热部署开关（关闭以防止与 warm-flow 的 applicationContext 静态变量冲突）
       enabled: false
+  # 集群优雅停机：等待正在处理的请求完成的最长时间
+  lifecycle:
+    timeout-per-shutdown-phase: 60s
   data:
     # redis 配置
+    # ============================================================
+    # 【生产集群】Redis 哨兵模式（启用时请注释下方单机配置）
+    # Lettuce 客户端会自动向哨兵询问主节点地址，主节点故障时自动重连新主节点
+    # redis:
+    #   sentinel:
+    #     master: mymaster
+    #     nodes:
+    #       - 192.168.1.50:26379
+    #       - 192.168.1.51:26379
+    #       - 192.168.1.52:26379
+    #   password: ${REDIS_PASSWORD:}
+    #   timeout: 10s
+    #   lettuce:
+    #     pool:
+    #       min-idle: 0
+    #       max-idle: 16
+    #       max-active: 32
+    #       max-wait: -1ms
+    # ============================================================
+    # 【本地开发】Redis 单机模式（生产集群部署时注释此块，启用上方哨兵配置）
     redis:
       # 地址
       host: localhost
@@ -100,7 +141,7 @@ spring:
       # 数据库索引
       database: 0
       # 密码
-      password: 
+      password:
       # password: 123456
       # 连接超时时间
       timeout: 10s
@@ -112,7 +153,7 @@ spring:
           max-idle: 8
           # 连接池的最大数据库连接数
           max-active: 8
-          # #连接池最大阻塞等待时间（使用负值表示没有限制）
+          # 连接池最大阻塞等待时间（使用负值表示没有限制）
           max-wait: -1ms
 
 # token配置

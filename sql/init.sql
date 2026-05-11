@@ -11,7 +11,7 @@
  Target Server Version : 80200 (8.2.0)
  File Encoding         : 65001
 
- Date: 11/05/2026 14:14:38
+ Date: 12/05/2026 13:58:39
 */
 
 SET NAMES utf8mb4;
@@ -5586,7 +5586,7 @@ CREATE TABLE `sys_lc_page_source` (
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   `update_by` varchar(64) DEFAULT '' COMMENT '更新者',
   `update_time` datetime DEFAULT NULL COMMENT '更新时间',
-  `remark` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '备注',
+  `remark` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '备注',
   `page_function_type` bigint DEFAULT NULL COMMENT '页面功能类型',
   `page_type` varchar(20) DEFAULT 'dynamic' COMMENT '页面类别',
   PRIMARY KEY (`id`),

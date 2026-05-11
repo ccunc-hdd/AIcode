@@ -1,4 +1,4 @@
-package com.huidiandian.web.mq;
+package com.huidiandian.file.mq;
 
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.core.domain.dto.FileProcessDTO;

@@ -50,6 +50,7 @@
             :disabled="scope.row.status !== '1'"
           >进入应用</el-button>
           <el-button link type="primary" icon="Setting" @click="handleQuota(scope.row)" v-hasPermi="['system:app:edit']">配额</el-button>
+          <el-button link type="primary" icon="Connection" @click="handleSlave(scope.row)" v-hasPermi="['system:app:edit']" :disabled="scope.row.status !== '1'">从库配置</el-button>
           <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['system:app:edit']">修改</el-button>
           <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['system:app:remove']">删除</el-button>
         </template>
@@ -100,6 +101,28 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 微应用从库配置对话框 -->
+    <el-dialog title="只读从库配置 (读写分离)" v-model="openSlave" width="550px" append-to-body>
+      <el-form ref="slaveRef" :model="slaveForm" label-width="120px">
+        <el-alert title="配置只读从库后，低代码模块的纯查询请求将自动切流到从库运行。如果不启用，请清空 URL 后保存。" type="info" :closable="false" style="margin-bottom: 20px;" />
+        <el-form-item label="从库 JDBC URL" prop="dbSlaveUrl">
+          <el-input v-model="slaveForm.dbSlaveUrl" placeholder="请输入从库 JDBC URL，例如 jdbc:mysql://192.168.1.51:3306/db_xxx?..." clearable />
+        </el-form-item>
+        <el-form-item label="从库用户名" prop="dbSlaveUsername">
+          <el-input v-model="slaveForm.dbSlaveUsername" placeholder="为空则默认复用主库" clearable />
+        </el-form-item>
+        <el-form-item label="从库密码" prop="dbSlavePassword">
+          <el-input v-model="slaveForm.dbSlavePassword" type="password" show-password placeholder="留空默认不修改密码，首次配置为空则复用主库" clearable />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button type="primary" @click="submitSlave">确 定</el-button>
+          <el-button @click="openSlave = false">取 消</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -112,6 +135,7 @@ const { proxy } = getCurrentInstance();
 const appList = ref([]);
 const open = ref(false);
 const openQuota = ref(false);
+const openSlave = ref(false);
 const loading = ref(true);
 const showSearch = ref(true);
 const ids = ref([]);
@@ -124,6 +148,7 @@ const title = ref("");
 const data = reactive({
   form: {},
   quotaForm: {},
+  slaveForm: {},
   queryParams: {
     pageNum: 1,
     pageSize: 10,
@@ -135,7 +160,7 @@ const data = reactive({
   }
 });
 
-const { queryParams, form, rules, quotaForm } = toRefs(data);
+const { queryParams, form, rules, quotaForm, slaveForm } = toRefs(data);
 let intervalId = null;
 
 function getList() {
@@ -227,6 +252,34 @@ function submitQuota() {
         proxy.$modal.msgSuccess("配额修改成功");
         openQuota.value = false;
     });
+}
+
+/** 只读从库配置操作 */
+function handleSlave(row) {
+  const appId = row.appId;
+  getApp(appId).then(response => {
+    slaveForm.value = {
+      appId: response.data.appId,
+      dbSlaveUrl: response.data.dbSlaveUrl,
+      dbSlaveUsername: response.data.dbSlaveUsername,
+      dbSlavePassword: "" // 密码默认隐藏以防泄露，留空表示不修改密码
+    };
+    openSlave.value = true;
+  });
+}
+
+/** 提交从库只读配置 */
+function submitSlave() {
+  const submitData = { ...slaveForm.value };
+  if (!submitData.dbSlavePassword) {
+    // 密码留空则不传递该字段，避免后端将原密码覆盖
+    delete submitData.dbSlavePassword;
+  }
+  updateApp(submitData).then(response => {
+    proxy.$modal.msgSuccess("只读从库配置更新成功，连接池已无缝热重载");
+    openSlave.value = false;
+    getList();
+  });
 }
 
 function handleAdd() {

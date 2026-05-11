@@ -217,6 +217,16 @@ public class SysAppServiceImpl implements ISysAppService {
         int rows = sysAppMapper.updateSysApp(sysApp);
         if (rows > 0) {
             resetAppCache();
+            // 事务提交前或提交中热重载，避免多进程读取未提交数据。
+            // 在当前持久化上下文中查出包含所有必要属性（dbUrl, appKey等）的最完整应用数据
+            SysApp currentApp = sysAppMapper.selectSysAppByAppId(sysApp.getAppId());
+            if (currentApp != null) {
+                try {
+                    appDatabaseService.loadAppDatasource(currentApp);
+                } catch (Exception e) {
+                    log.error("应用 [{}] 动态热重载数据源失败: {}", currentApp.getAppKey(), e.getMessage());
+                }
+            }
         }
         return rows;
     }

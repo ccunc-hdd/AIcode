@@ -183,7 +183,14 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
     public void dropAppDatabase(String appKey) throws Exception {
         log.info("准备清理微应用 {} 的物理环境...", appKey);
 
-        // 1. 从系统动态数据源中卸载该子系统的数据源
+        // 1. 先卸载从库数据源（若存在），再卸载主库
+        String slaveKey = appKey + "_slave";
+        if (dynamicDataSource.containsDataSource(slaveKey)) {
+            dynamicDataSource.removeDataSource(slaveKey);
+            log.info("已从系统上下文动态卸载微应用 [{}] 从库数据源", appKey);
+        }
+
+        // 2. 从系统动态数据源中卸载该子系统的主数据源
         if (dynamicDataSource.containsDataSource(appKey)) {
             dynamicDataSource.removeDataSource(appKey);
             log.info("已从系统上下文动态卸载微应用 {} 数据源", appKey);
@@ -233,6 +240,20 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
                     // 挂载到动态数据源
                     dynamicDataSource.addDataSource(app.getAppKey(), dataSource);
                     count++;
+
+                    // 若配置了从库，同步注册从库连接池
+                    if (StringUtils.isNotEmpty(app.getDbSlaveUrl())) {
+                        String slaveKey = app.getAppKey() + "_slave";
+                        if (!dynamicDataSource.containsDataSource(slaveKey)) {
+                            try {
+                                DruidDataSource slaveDs = buildSlaveDataSource(app);
+                                dynamicDataSource.addDataSource(slaveKey, slaveDs);
+                                log.info("预加载应用 [{}] 从库数据源成功", app.getAppKey());
+                            } catch (Exception slaveEx) {
+                                log.error("预加载应用 [{}] 从库数据源失败: {}", app.getAppKey(), slaveEx.getMessage());
+                            }
+                        }
+                    }
                 } catch (Exception e) {
                     log.error("预加载应用 [{}] 数据源失败: {}", app.getAppKey(), e.getMessage());
                 }
@@ -247,27 +268,63 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
             return;
         }
 
+        String appKey = app.getAppKey();
         try {
-            // 如果已经手动挂载过，则尝试更新或忽略
-            if (dynamicDataSource.containsDataSource(app.getAppKey())) {
-                log.info("应用 [{}] 数据源已存在，跳过重复加载", app.getAppKey());
-                return;
+            // 1. 加载或挂载主库连接池（若已存在，跳过，保证核心业务不中断）
+            if (!dynamicDataSource.containsDataSource(appKey)) {
+                DruidDataSource dataSource = new DruidDataSource();
+                dataSource.setUrl(app.getDbUrl());
+                dataSource.setUsername(masterDbUsername); 
+                dataSource.setPassword(masterDbPassword);
+                dataSource.setInitialSize(1);
+                dataSource.setMaxActive(20);
+                dataSource.setMinIdle(1);
+                dataSource.setMaxWait(10000);
+
+                dynamicDataSource.addDataSource(appKey, dataSource);
+                log.info("手动加载应用 [{}] 主库数据源成功", appKey);
             }
 
-            DruidDataSource dataSource = new DruidDataSource();
-            dataSource.setUrl(app.getDbUrl());
-            dataSource.setUsername(masterDbUsername); 
-            dataSource.setPassword(masterDbPassword);
-            dataSource.setInitialSize(1);
-            dataSource.setMaxActive(20);
-            dataSource.setMinIdle(1);
-            dataSource.setMaxWait(10000);
+            // 2. 动态热重载从库连接池
+            String slaveKey = appKey + "_slave";
+            // 不管之前有没有，只要配置了新从库，我们就先安全释放旧连接池并热重载
+            if (dynamicDataSource.containsDataSource(slaveKey)) {
+                log.info("检测到应用 [{}] 的从库连接池已存在，正在安全注销以准备热重载...", appKey);
+                dynamicDataSource.removeDataSource(slaveKey); // 内部会自动关闭 DruidDataSource 物理连接
+            }
 
-            // 挂载到动态数据源
-            dynamicDataSource.addDataSource(app.getAppKey(), dataSource);
-            log.info("手动加载应用 [{}] 数据源成功", app.getAppKey());
+            // 若配置了新的从库，重新初始化并挂载
+            if (StringUtils.isNotEmpty(app.getDbSlaveUrl())) {
+                try {
+                    log.info("正在为应用 [{}] 初始化并热挂载全新的只读从库连接池...", appKey);
+                    DruidDataSource slaveDs = buildSlaveDataSource(app);
+                    dynamicDataSource.addDataSource(slaveKey, slaveDs);
+                    log.info("应用 [{}] 从库数据源热挂载成功", appKey);
+                } catch (Exception slaveEx) {
+                    log.error("应用 [{}] 从库数据源挂载失败: {}", appKey, slaveEx.getMessage());
+                }
+            }
         } catch (Exception e) {
-            log.error("手动加载应用 [{}] 数据源失败: {}", app.getAppKey(), e.getMessage());
+            log.error("手动加载应用 [{}] 数据源失败: {}", appKey, e.getMessage());
         }
+    }
+
+    /**
+     * 构建从库 DruidDataSource
+     * 从库用户名/密码若为空则复用主库账号
+     */
+    private DruidDataSource buildSlaveDataSource(SysApp app) throws Exception {
+        DruidDataSource ds = new DruidDataSource();
+        ds.setUrl(app.getDbSlaveUrl());
+        ds.setUsername(StringUtils.isNotEmpty(app.getDbSlaveUsername())
+                ? app.getDbSlaveUsername() : masterDbUsername);
+        ds.setPassword(StringUtils.isNotEmpty(app.getDbSlavePassword())
+                ? app.getDbSlavePassword() : masterDbPassword);
+        ds.setInitialSize(1);
+        ds.setMaxActive(15);
+        ds.setMinIdle(1);
+        ds.setMaxWait(10000);
+        ds.init();
+        return ds;
     }
 }
