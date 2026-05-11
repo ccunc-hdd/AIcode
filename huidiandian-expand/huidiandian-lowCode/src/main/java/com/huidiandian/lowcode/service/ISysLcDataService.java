@@ -92,4 +92,22 @@ public interface ISysLcDataService {
      * @return 影响行数
      */
     int updateAuditStatus(Long modelId, Long id, String status);
+
+    /**
+     * 批量插入动态表记录
+     *
+     * @param tableName 表名
+     * @param dataList  插入的数据列表（键值对）
+     * @return 产生的主键 ID 集合
+     */
+    List<Long> insertDataBatch(String tableName, List<Map<String, Object>> dataList);
+
+    /**
+     * 批量更新动态表记录
+     *
+     * @param tableName 表名
+     * @param dataList  更新的数据列表（每条数据需包含 id 键）
+     * @return 影响行数
+     */
+    int updateDataBatch(String tableName, List<Map<String, Object>> dataList);
 }

@@ -64,65 +64,61 @@ public class SysLcFlowApiController extends BaseController {
         try {
             Long modelId = Long.valueOf(params.get("modelId").toString());
             Long recordId = Long.valueOf(params.get("recordId").toString());
-
-            if (insService == null || sysLcModelService == null) {
-                return AjaxResult.error("工作流服务未注入或未开启");
-            }
-
-            // 1. 查询模型获取绑定的流程编码
-            SysLcModelTable table = sysLcModelService.getModelTableById(modelId);
-            if (table == null || StringUtils.isEmpty(table.getFlowCode())) {
-                return AjaxResult.error("当前模型未绑定工作流，无法发起");
-            }
-
-            Map<String, Object> businessData = sysLcDataService.selectById(table.getTableName(), recordId);
-            Object status = businessData.get("audit_status");
-            if ("1".equals(status) || "2".equals(status)) {
-                throw new ServiceException("当前数据审核中或已通过");
-            }
-            // 2. 更新业务表单状态为审核中 (1)
-            sysLcDataService.updateAuditStatus(modelId, recordId, "1");
-
             LoginUser user = SecurityUtils.getLoginUser();
 
-            // 过滤业务数据，仅保留基础类型，防止复杂对象导致流程引擎序列化/转换 Map 失败
-            Map<String, Object> variables = new HashMap<>();
-            if (businessData != null) {
-                businessData.forEach((k, v) -> {
-                    if (v instanceof String || v instanceof Number || v instanceof Boolean || v instanceof Date) {
-                        variables.put(k, v);
-                    } else if (v != null) {
-                        // 对于复杂对象（如文件列表），转为字符串处理
-                        variables.put(k, v.toString());
-                    }
-                });
-            }
-
-            FlowParams flowParams = FlowParams.build()
-                    .flowCode(table.getFlowCode())
-                    .handler(user.getUser().getId().toString())
-                    .variable(variables);
-
-            // 启动流程
-            Instance instance = insService.start(table.getFlowCode(), flowParams);
-
+            Instance instance = doSubmit(modelId, recordId, user);
             if (instance != null) {
-                // 绑定业务 ID
-                String businessId = modelId + ":" + recordId;
-                instance.setBusinessId(businessId);
-                insService.updateById(instance);
-
-                // 发送消息通知
-                sendFlowNotice(instance, table.getTableComment());
-
                 return AjaxResult.success("提交审核成功", instance.getId());
             } else {
                 return AjaxResult.error("流程发起失败，未返回实例ID");
             }
-
         } catch (Exception e) {
             logger.error("低代码工作流提交异常", e);
             return AjaxResult.error("提交失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 批量提交审核 (开始流程并更新业务数据状态)
+     */
+    @Log(title = "低代码工作流批量提交", businessType = BusinessType.UPDATE)
+    @PostMapping("/batchSubmit")
+    public AjaxResult batchSubmit(@RequestBody Map<String, Object> params) {
+        try {
+            Long modelId = Long.valueOf(params.get("modelId").toString());
+            List<?> recordIdList = (List<?>) params.get("recordIds");
+            if (recordIdList == null || recordIdList.isEmpty()) {
+                return AjaxResult.error("记录ID列表不能为空");
+            }
+
+            LoginUser user = SecurityUtils.getLoginUser();
+            int successCount = 0;
+            List<String> failMsgs = new java.util.ArrayList<>(recordIdList.size());
+
+            for (Object recIdObj : recordIdList) {
+                Long recordId = Long.valueOf(recIdObj.toString());
+                try {
+                    Instance instance = doSubmit(modelId, recordId, user);
+                    if (instance != null) {
+                        successCount++;
+                    } else {
+                        failMsgs.add("记录" + recordId + "提交失败：流程发起失败，未返回实例ID");
+                    }
+                } catch (Exception e) {
+                    logger.error("低代码工作流批量提交部分记录异常，recordId: " + recordId, e);
+                    failMsgs.add("记录" + recordId + "提交异常：" + e.getMessage());
+                }
+            }
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("successCount", successCount);
+            result.put("failCount", recordIdList.size() - successCount);
+            result.put("failMsgs", failMsgs);
+
+            return AjaxResult.success("批量提交审核处理完成", result);
+        } catch (Exception e) {
+            logger.error("低代码工作流批量提交总体异常", e);
+            return AjaxResult.error("批量提交失败：" + e.getMessage());
         }
     }
 
@@ -149,6 +145,7 @@ public class SysLcFlowApiController extends BaseController {
      */
     @Log(title = "低代码工作流审批", businessType = BusinessType.UPDATE)
     @PostMapping("/approve")
+    @SuppressWarnings("unchecked")
     public AjaxResult approve(@RequestBody Map<String, Object> params) {
         try {
             Long modelId = Long.valueOf(params.get("modelId").toString());
@@ -157,33 +154,7 @@ public class SysLcFlowApiController extends BaseController {
             String message = (String) params.get("message");
             Map<String, Object> data = (Map<String, Object>) params.get("data");
 
-            // 1. 如果有数据，先更新业务表单
-            if (data != null && !data.isEmpty()) {
-                SysLcModelTable table = sysLcModelService.getModelTableById(modelId);
-                if (table != null) {
-                    sysLcDataService.updateData(table.getTableName(), recordId, data);
-                }
-            }
-
-            // 2. 发起流程同意
-            if (taskService != null) {
-                LoginUser user = SecurityUtils.getLoginUser();
-                String handler = user != null ? String.valueOf(user.getId()) : "system";
-                FlowParams flowParams = new FlowParams()
-                        .handler(handler)
-                        .skipType("PASS")
-                        .message(StringUtils.isNotEmpty(message) ? message : "同意");
-                Instance instance = taskService.skip(taskId, flowParams);
-
-                // 3. 如果流程已完成，更新业务状态为已通过 (2)
-                if (instance != null && FlowStatus.isFinished(instance.getFlowStatus())) {
-                    sysLcDataService.updateAuditStatus(modelId, recordId, "2");
-                }
-
-                // 4. 发送消息通知给下一步办理人
-                sendFlowNotice(instance, "业务审批");
-            }
-
+            doApprove(modelId, recordId, taskId, message, data);
             return AjaxResult.success("审批成功");
         } catch (Exception e) {
             logger.error("低代码工作流审批异常", e);
@@ -192,10 +163,54 @@ public class SysLcFlowApiController extends BaseController {
     }
 
     /**
+     * 批量审批同意并更新业务表单数据
+     */
+    @Log(title = "低代码工作流批量审批", businessType = BusinessType.UPDATE)
+    @PostMapping("/batchApprove")
+    @SuppressWarnings("unchecked")
+    public AjaxResult batchApprove(@RequestBody List<Map<String, Object>> paramsList) {
+        if (paramsList == null || paramsList.isEmpty()) {
+            return AjaxResult.error("审批参数列表不能为空");
+        }
+        try {
+            int successCount = 0;
+            List<String> failMsgs = new java.util.ArrayList<>(paramsList.size());
+
+            for (Map<String, Object> params : paramsList) {
+                Long recordId = null;
+                try {
+                    Long modelId = Long.valueOf(params.get("modelId").toString());
+                    recordId = Long.valueOf(params.get("recordId").toString());
+                    Long taskId = Long.valueOf(params.get("taskId").toString());
+                    String message = (String) params.get("message");
+                    Map<String, Object> data = (Map<String, Object>) params.get("data");
+
+                    doApprove(modelId, recordId, taskId, message, data);
+                    successCount++;
+                } catch (Exception e) {
+                    logger.error("低代码工作流批量审批异常，recordId: " + recordId, e);
+                    failMsgs.add("记录ID " + (recordId != null ? recordId : "未知") + " 审批异常：" + e.getMessage());
+                }
+            }
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("successCount", successCount);
+            result.put("failCount", paramsList.size() - successCount);
+            result.put("failMsgs", failMsgs);
+
+            return AjaxResult.success("批量审批处理完成", result);
+        } catch (Exception e) {
+            logger.error("低代码工作流批量审批总体异常", e);
+            return AjaxResult.error("批量审批失败：" + e.getMessage());
+        }
+    }
+
+    /**
      * 审批驳回并更新业务表单数据
      */
     @Log(title = "低代码工作流驳回", businessType = BusinessType.UPDATE)
     @PostMapping("/reject")
+    @SuppressWarnings("unchecked")
     public AjaxResult reject(@RequestBody Map<String, Object> params) {
         try {
             Long modelId = Long.valueOf(params.get("modelId").toString());
@@ -204,37 +219,184 @@ public class SysLcFlowApiController extends BaseController {
             String message = (String) params.get("message");
             Map<String, Object> data = (Map<String, Object>) params.get("data");
 
-            // 1. 如果有数据，先更新业务表单
-            if (data != null && !data.isEmpty()) {
-                SysLcModelTable table = sysLcModelService.getModelTableById(modelId);
-                if (table != null) {
-                    sysLcDataService.updateData(table.getTableName(), recordId, data);
-                }
-            }
-
-            // 2. 发起流程驳回
-            if (taskService != null) {
-                LoginUser user = SecurityUtils.getLoginUser();
-                String handler = user != null ? String.valueOf(user.getId()) : "system";
-                FlowParams flowParams = new FlowParams()
-                        .handler(handler)
-                        .skipType("REJECT")
-                        .message(StringUtils.isNotEmpty(message) ? message : "驳回");
-                Instance instance = taskService.taskBack(taskId, flowParams);
-
-                // 3. 如果流程退回到初始状态（已退回），更新业务状态为已驳回 (3)
-                if (instance != null && FlowStatus.REJECT.getKey().equals(instance.getFlowStatus())) {
-                    sysLcDataService.updateAuditStatus(modelId, recordId, "3");
-                }
-
-                // 4. 发送消息通知给下一步办理人
-                sendFlowNotice(instance, "业务驳回");
-            }
-
+            doReject(modelId, recordId, taskId, message, data);
             return AjaxResult.success("驳回成功");
         } catch (Exception e) {
             logger.error("低代码工作流驳回异常", e);
             return AjaxResult.error("驳回失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 批量审批驳回并更新业务表单数据
+     */
+    @Log(title = "低代码工作流批量驳回", businessType = BusinessType.UPDATE)
+    @PostMapping("/batchReject")
+    @SuppressWarnings("unchecked")
+    public AjaxResult batchReject(@RequestBody List<Map<String, Object>> paramsList) {
+        if (paramsList == null || paramsList.isEmpty()) {
+            return AjaxResult.error("驳回参数列表不能为空");
+        }
+        try {
+            int successCount = 0;
+            List<String> failMsgs = new java.util.ArrayList<>(paramsList.size());
+
+            for (Map<String, Object> params : paramsList) {
+                Long recordId = null;
+                try {
+                    Long modelId = Long.valueOf(params.get("modelId").toString());
+                    recordId = Long.valueOf(params.get("recordId").toString());
+                    Long taskId = Long.valueOf(params.get("taskId").toString());
+                    String message = (String) params.get("message");
+                    Map<String, Object> data = (Map<String, Object>) params.get("data");
+
+                    doReject(modelId, recordId, taskId, message, data);
+                    successCount++;
+                } catch (Exception e) {
+                    logger.error("低代码工作流批量驳回异常，recordId: " + recordId, e);
+                    failMsgs.add("记录ID " + (recordId != null ? recordId : "未知") + " 驳回异常：" + e.getMessage());
+                }
+            }
+
+            Map<String, Object> result = new HashMap<>();
+            result.put("successCount", successCount);
+            result.put("failCount", paramsList.size() - successCount);
+            result.put("failMsgs", failMsgs);
+
+            return AjaxResult.success("批量驳回处理完成", result);
+        } catch (Exception e) {
+            logger.error("低代码工作流批量驳回总体异常", e);
+            return AjaxResult.error("批量驳回失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 提交审核的核心实现 (供单条和批量提交复用)
+     */
+    private Instance doSubmit(Long modelId, Long recordId, LoginUser user) {
+        if (insService == null || sysLcModelService == null) {
+            throw new ServiceException("工作流服务未注入或未开启");
+        }
+
+        // 1. 查询模型获取绑定的流程编码
+        SysLcModelTable table = sysLcModelService.getModelTableById(modelId);
+        if (table == null || StringUtils.isEmpty(table.getFlowCode())) {
+            throw new ServiceException("当前模型未绑定工作流，无法发起");
+        }
+
+        Map<String, Object> businessData = sysLcDataService.selectById(table.getTableName(), recordId);
+        Object status = businessData.get("audit_status");
+        if ("1".equals(status) || "2".equals(status)) {
+            throw new ServiceException("当前数据审核中或已通过");
+        }
+
+        // 2. 更新业务表单状态为审核中 (1)
+        sysLcDataService.updateAuditStatus(modelId, recordId, "1");
+
+        // 过滤业务数据，仅保留基础类型
+        Map<String, Object> variables = filterFlowVariables(businessData);
+
+        FlowParams flowParams = FlowParams.build()
+                .flowCode(table.getFlowCode())
+                .handler(user.getUser().getId().toString())
+                .variable(variables);
+
+        // 启动流程
+        Instance instance = insService.start(table.getFlowCode(), flowParams);
+
+        if (instance != null) {
+            // 绑定业务 ID
+            String businessId = modelId + ":" + recordId;
+            instance.setBusinessId(businessId);
+            insService.updateById(instance);
+
+            // 发送消息通知
+            sendFlowNotice(instance, table.getTableComment());
+        }
+        return instance;
+    }
+
+    /**
+     * 执行单条审批同意的核心逻辑 (供单条和批量审批同意复用)
+     */
+    private void doApprove(Long modelId, Long recordId, Long taskId, String message, Map<String, Object> data) {
+        // 1. 如果有数据，先更新业务表单
+        updateBusinessDataIfPresent(modelId, recordId, data);
+
+        // 2. 发起流程同意
+        if (taskService != null) {
+            LoginUser user = SecurityUtils.getLoginUser();
+            String handler = user != null ? String.valueOf(user.getId()) : "system";
+            FlowParams flowParams = new FlowParams()
+                    .handler(handler)
+                    .skipType("PASS")
+                    .message(StringUtils.isNotEmpty(message) ? message : "同意");
+            Instance instance = taskService.skip(taskId, flowParams);
+
+            // 3. 如果流程已完成，更新业务状态为已通过 (2)
+            if (instance != null && FlowStatus.isFinished(instance.getFlowStatus())) {
+                sysLcDataService.updateAuditStatus(modelId, recordId, "2");
+            }
+
+            // 4. 发送消息通知给下一步办理人
+            sendFlowNotice(instance, "业务审批");
+        }
+    }
+
+    /**
+     * 执行单条审批驳回的核心逻辑 (供单条和批量审批驳回复用)
+     */
+    private void doReject(Long modelId, Long recordId, Long taskId, String message, Map<String, Object> data) {
+        // 1. 如果有数据，先更新业务表单
+        updateBusinessDataIfPresent(modelId, recordId, data);
+
+        // 2. 发起流程驳回
+        if (taskService != null) {
+            LoginUser user = SecurityUtils.getLoginUser();
+            String handler = user != null ? String.valueOf(user.getId()) : "system";
+            FlowParams flowParams = new FlowParams()
+                    .handler(handler)
+                    .skipType("REJECT")
+                    .message(StringUtils.isNotEmpty(message) ? message : "驳回");
+            Instance instance = taskService.taskBack(taskId, flowParams);
+
+            // 3. 如果流程退回到初始状态（已退回），更新业务状态为已驳回 (3)
+            if (instance != null && FlowStatus.REJECT.getKey().equals(instance.getFlowStatus())) {
+                sysLcDataService.updateAuditStatus(modelId, recordId, "3");
+            }
+
+            // 4. 发送消息通知给下一步办理人
+            sendFlowNotice(instance, "业务驳回");
+        }
+    }
+
+    /**
+     * 过滤业务数据，仅保留基础类型，防止复杂对象导致流程引擎序列化/转换 Map 失败
+     */
+    private Map<String, Object> filterFlowVariables(Map<String, Object> businessData) {
+        Map<String, Object> variables = new HashMap<>();
+        if (businessData != null) {
+            businessData.forEach((k, v) -> {
+                if (v instanceof String || v instanceof Number || v instanceof Boolean || v instanceof Date) {
+                    variables.put(k, v);
+                } else if (v != null) {
+                    // 对于复杂对象（如文件列表），转为字符串处理
+                    variables.put(k, v.toString());
+                }
+            });
+        }
+        return variables;
+    }
+
+    /**
+     * 如果包含业务更新数据，更新业务表单
+     */
+    private void updateBusinessDataIfPresent(Long modelId, Long recordId, Map<String, Object> data) {
+        if (data != null && !data.isEmpty()) {
+            SysLcModelTable table = sysLcModelService.getModelTableById(modelId);
+            if (table != null) {
+                sysLcDataService.updateData(table.getTableName(), recordId, data);
+            }
         }
     }
 
@@ -285,7 +447,7 @@ public class SysLcFlowApiController extends BaseController {
             notice.setStatus("0");
             notice.setCreateBy("system");
 
-            // 在 Row-based 提醒中，接收人放在 remark，前端根据当前用户权限过滤展示
+            // 在 Row-based 提醒中，接收人放在 remark，前端根据当前 user 权限过滤展示
             notice.setRemark(permissionGroup); 
 
             // noticeService.insertNotice(notice);

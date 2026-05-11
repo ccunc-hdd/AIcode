@@ -1,579 +1,647 @@
 <template>
-  <div class="pm-overview-mobile">
-    <!-- SEO 信息 -->
+  <div class="knowledge-detail-container">
+    <!-- 页面元信息 -->
     <Helmet>
-      <title>项目经理项目全景视图 - 惠点点智能开发平台</title>
-      <meta name="keywords" content="项目协同,任务看板,资源负荷,风险管理,项目全景" />
-      <meta name="description" content="项目经理一站式项目管控中心，支持项目概览、任务看板、资源负荷分析及风险雷达监控。" />
+      <title>通用知识库详情 - 知识库管理系统</title>
+      <meta name="keywords" content="通用知识库,知识库详情,知识管理,招商引资">
+      <meta name="description" content="通用知识库详情操作页面，支持知识维护、关联模块管理、知识使用效果分析等功能">
     </Helmet>
 
-    <!-- 左中右三栏整体布局 -->
-    <div class="three-column-layout">
-      <!-- 左栏：项目导航与筛选区 -->
-      <div class="left-nav" :class="{ collapsed: leftCollapsed }">
-        <div class="nav-header">
-          <span>我的项目</span>
-          <van-icon :name="leftCollapsed ? 'arrow-right' : 'arrow-left'" @click="toggleLeftNav" />
-        </div>
-        <div class="filter-section">
-          <van-dropdown-menu>
-            <van-dropdown-item v-model="projectStatus" :options="statusOptions" title="状态" />
-          </van-dropdown-menu>
-        </div>
-        <van-scroll-view scroll-y class="project-tree">
-          <div v-for="proj in filteredProjects" :key="proj.id" 
-               class="project-node" 
-               :class="{ active: currentProject?.id === proj.id }"
-               @click="selectProject(proj)">
-            <van-icon :name="proj.status === '进行中' ? 'play-circle-o' : (proj.status === '已立项' ? 'clock-o' : 'checked')" />
-            <span>{{ proj.name }}</span>
-            <van-badge :content="proj.taskCount" />
+    <!-- 主体内容 - 左右两栏布局 -->
+    <el-row :gutter="20" class="main-content">
+      <!-- 左侧区域：数据维护表单 -->
+      <el-col :span="12" class="left-section">
+        <el-tabs v-model="activeTab" class="form-tabs">
+          <!-- 基本信息页签 -->
+          <el-tab-pane label="基本信息" name="basic">
+            <el-form :model="formData" label-width="100px" class="basic-form">
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <el-form-item label="知识标题">
+                    <el-input v-model="formData.knowledgeTitle" placeholder="请输入知识标题" />
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="知识类型">
+                    <el-select v-model="formData.knowledgeType" placeholder="请选择知识类型" style="width: 100%">
+                      <el-option label="政策法规" value="政策法规" />
+                      <el-option label="通知公告" value="通知公告" />
+                      <el-option label="使用帮助" value="使用帮助" />
+                      <el-option label="材料指南" value="材料指南" />
+                      <el-option label="常见问题" value="常见问题" />
+                      <el-option label="通用知识" value="通用知识" />
+                    </el-select>
+                  </el-form-item>
+                </el-col>
+              </el-row>
+              <el-row :gutter="20">
+                <el-col :span="24">
+                  <el-form-item label="摘要">
+                    <el-input v-model="formData.summary" placeholder="请输入摘要" />
+                  </el-form-item>
+                </el-col>
+              </el-row>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <el-form-item label="附件">
+                    <FileUpload v-model="formData.attachment" />
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="知识编码">
+                    <el-input v-model="formData.knowledgeCode" placeholder="请输入知识编码" />
+                  </el-form-item>
+                </el-col>
+              </el-row>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <el-form-item label="来源出处">
+                    <el-input v-model="formData.source" placeholder="请输入来源出处" />
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="标签">
+                    <el-select v-model="formData.tags" multiple placeholder="请选择标签" style="width: 100%">
+                      <el-option label="政策解读" value="政策解读" />
+                      <el-option label="项目申报" value="项目申报" />
+                      <el-option label="投资指南" value="投资指南" />
+                      <el-option label="法律法规" value="法律法规" />
+                      <el-option label="通知公告" value="通知公告" />
+                      <el-option label="常见问题" value="常见问题" />
+                      <el-option label="材料模板" value="材料模板" />
+                      <el-option label="使用帮助" value="使用帮助" />
+                    </el-select>
+                  </el-form-item>
+                </el-col>
+              </el-row>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <el-form-item label="使用次数">
+                    <el-input-number v-model="formData.useCount" :min="0" style="width: 100%" />
+                  </el-form-item>
+                </el-col>
+                <el-col :span="12">
+                  <el-form-item label="最后使用">
+                    <el-date-picker v-model="formData.lastUse" type="date" placeholder="请选择日期" format="yyyy-MM-dd" value-format="yyyy-MM-dd" style="width: 100%" />
+                  </el-form-item>
+                </el-col>
+              </el-row>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <el-form-item label="启用状态">
+                    <el-switch v-model="formData.enableStatus" active-text="启用" inactive-text="禁用" />
+                  </el-form-item>
+                </el-col>
+              </el-row>
+            </el-form>
+          </el-tab-pane>
+
+          <!-- 正文内容页签 -->
+          <el-tab-pane label="正文内容" name="content">
+            <Editor v-model="formData.content" height="400px" />
+          </el-tab-pane>
+        </el-tabs>
+      </el-col>
+
+      <!-- 右侧区域：关联功能与业务可视化 -->
+      <el-col :span="12" class="right-section">
+        <!-- 关联模块数据维护区块 -->
+        <div class="block-section">
+          <div class="block-header">
+            <i class="el-icon-link"></i>
+            <span class="block-title">关联模块数据维护</span>
+            <span class="block-more"></span>
           </div>
-        </van-scroll-view>
-      </div>
-
-      <!-- 中栏：核心工作区 -->
-      <div class="center-workzone">
-        <van-tabs v-model:active="activeTab" swipeable animated @click="onTabChange">
-          <!-- 项目概览页签 -->
-          <van-tab title="项目概览">
-            <div class="tab-content">
-              <!-- 指标卡片区（不超过5个） -->
-              <div class="metrics-grid">
-                <div class="metric-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
-                  <div class="metric-info">
-                    <div class="metric-value">{{ metrics.projectTotal }}</div>
-                    <div class="metric-label">项目总数</div>
-                  </div>
-                  <van-icon name="folder-o" class="metric-icon" />
-                </div>
-                <div class="metric-card" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
-                  <div class="metric-info">
-                    <div class="metric-value">{{ metrics.delayedTasks }}</div>
-                    <div class="metric-label">延期任务数</div>
-                  </div>
-                  <van-icon name="warning-o" class="metric-icon" />
-                </div>
-                <div class="metric-card" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
-                  <div class="metric-info">
-                    <div class="metric-value">{{ metrics.budgetConsumption }}%</div>
-                    <div class="metric-label">总预算消耗率</div>
-                  </div>
-                  <van-icon name="gold-coin-o" class="metric-icon" />
-                </div>
-                <div class="metric-card" style="background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);">
-                  <div class="metric-info">
-                    <div class="metric-value">{{ metrics.healthScore }}</div>
-                    <div class="metric-label">整体健康度</div>
-                  </div>
-                  <van-icon name="smile-o" class="metric-icon" />
-                </div>
+          <div class="block-content">
+            <!-- 常见问题列表 -->
+            <div class="sub-block">
+              <div class="sub-header">
+                <span>引用此知识的常见问题</span>
+                <el-button type="primary" size="small" @click="openQuestionDialog">添加常见问题</el-button>
               </div>
-              <!-- 概览图表 -->
-              <div class="chart-container">
-                <div class="section-title">项目进度分布</div>
-                <div ref="projectChartRef" class="chart-box"></div>
-              </div>
-              <div class="recent-activities">
-                <div class="section-title">近期里程碑</div>
-                <div v-for="ms in milestones" :key="ms.id" class="activity-item">
-                  <van-icon name="flag-o" />
-                  <span>{{ ms.name }} - {{ ms.date }}</span>
-                </div>
-              </div>
+              <el-table :data="relatedQuestions" border stripe size="small">
+                <el-table-column prop="questionName" label="问题名称" />
+                <el-table-column prop="useCount" label="使用次数" width="100" />
+              </el-table>
             </div>
-          </van-tab>
-
-          <!-- 任务看板页签 -->
-          <van-tab title="任务看板">
-            <div class="tab-content">
-              <div class="kanban-filters">
-                <van-field v-model="kanbanFilters.project" readonly is-link placeholder="按项目筛选" @click="showProjectPicker=true" />
-                <van-field v-model="kanbanFilters.assignee" readonly is-link placeholder="按执行人" @click="showMemberPicker=true" />
-                <van-field v-model="kanbanFilters.priority" readonly is-link placeholder="优先级" @click="showPriorityPicker=true" />
+            <!-- 关联政策列表 -->
+            <div class="sub-block">
+              <div class="sub-header">
+                <span>关联的政策知识库</span>
+                <el-button type="primary" size="small" @click="openPolicyDialog">选择政策</el-button>
               </div>
-              <div class="kanban-board">
-                <div v-for="status in taskStatuses" :key="status" class="kanban-column">
-                  <div class="column-header">{{ status }}</div>
-                  <draggable :list="getTasksByStatus(status)" group="tasks" item-key="id" class="task-list" @end="onTaskDragEnd">
-                    <template #item="{ element }">
-                      <div class="task-card" @click="viewTaskDetail(element)">
-                        <div class="task-title">{{ element.name }}</div>
-                        <div class="task-meta">
-                          <van-tag :type="getPriorityType(element.priority)" size="small">{{ element.priority }}</van-tag>
-                          <span>{{ element.assignee }}</span>
-                        </div>
-                      </div>
-                    </template>
-                  </draggable>
-                </div>
-              </div>
-            </div>
-          </van-tab>
-
-          <!-- 资源负荷页签 -->
-          <van-tab title="资源负荷">
-            <div class="tab-content resource-load">
-              <div class="section-title">成员负荷甘特图</div>
-              <div ref="ganttChartRef" class="gantt-container"></div>
-              <div class="resource-calendar">
-                <div class="section-title">资源日历</div>
-                <div v-for="member in resourceMembers" :key="member.id" class="member-load">
-                  <div class="member-name">{{ member.name }}</div>
-                  <div class="load-bar">
-                    <div class="load-fill" :style="{ width: member.loadPercent + '%', background: member.loadPercent > 80 ? '#ee0a24' : '#07c160' }"></div>
-                    <span class="load-value">{{ member.loadPercent }}%</span>
-                  </div>
-                  <div class="project-tags">
-                    <van-tag v-for="p in member.projects" :key="p" size="small">{{ p }}</van-tag>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </van-tab>
-
-          <!-- 风险雷达页签 -->
-          <van-tab title="风险雷达">
-            <div class="tab-content risk-radar">
-              <div class="section-title">高风险趋势</div>
-              <div ref="riskTrendChartRef" class="chart-box-small"></div>
-              <div class="risk-list">
-                <div class="section-title">高优先级风险/问题</div>
-                <div v-for="risk in highRisks" :key="risk.id" class="risk-item">
-                  <van-icon name="warning" :color="risk.level === '高' ? '#ee0a24' : '#ff976a'" />
-                  <div class="risk-content">
-                    <div class="risk-title">{{ risk.title }}</div>
-                    <div class="risk-desc">{{ risk.desc }}</div>
-                  </div>
-                  <van-button size="mini" plain @click="viewRiskDetail(risk)">详情</van-button>
-                </div>
-              </div>
-            </div>
-          </van-tab>
-        </van-tabs>
-      </div>
-
-      <!-- 右栏：即时通讯与动态区 -->
-      <div class="right-communication" :class="{ collapsed: rightCollapsed }">
-        <div class="comm-header">
-          <span>团队动态</span>
-          <van-icon :name="rightCollapsed ? 'arrow-left' : 'arrow-right'" @click="toggleRightNav" />
-        </div>
-        <div class="comm-tools">
-          <van-button icon="chat-o" size="small" type="primary" block @click="openChat">即时通讯</van-button>
-        </div>
-        <van-scroll-view scroll-y class="timeline">
-          <div v-for="event in dynamicEvents" :key="event.id" class="timeline-item">
-            <div class="time">{{ event.time }}</div>
-            <div class="event-content">
-              <van-icon :name="event.icon" />
-              <span v-html="event.content"></span>
+              <el-table :data="relatedPolicies" border stripe size="small">
+                <el-table-column prop="policyName" label="政策名称" />
+                <el-table-column prop="policyLevel" label="政策级别" width="120" />
+              </el-table>
             </div>
           </div>
-        </van-scroll-view>
-      </div>
-    </div>
+        </div>
 
-    <!-- 弹出层组件 -->
-    <van-popup v-model:show="projectPickerShow" position="bottom">
-      <van-picker :columns="projectNames" @confirm="onProjectConfirm" @cancel="projectPickerShow=false" />
-    </van-popup>
-    <van-popup v-model:show="memberPickerShow" position="bottom">
-      <van-picker :columns="memberNames" @confirm="onMemberConfirm" @cancel="memberPickerShow=false" />
-    </van-popup>
-    <van-popup v-model:show="priorityPickerShow" position="bottom">
-      <van-picker :columns="priorityOptions" @confirm="onPriorityConfirm" @cancel="priorityPickerShow=false" />
-    </van-popup>
+        <!-- 知识使用效果分析区块 -->
+        <div class="block-section">
+          <div class="block-header">
+            <i class="el-icon-data-analysis"></i>
+            <span class="block-title">知识使用效果分析</span>
+            <span class="block-more"></span>
+          </div>
+          <div class="block-content">
+            <el-button type="primary" @click="startAnalysis" :loading="analysisRunning">
+              {{ analysisRunning ? '分析中...' : '开始分析' }}
+            </el-button>
+            <el-button v-if="analysisRunning" @click="stopAnalysis" type="warning">手动停止</el-button>
+            <el-button v-if="analysisCompleted" @click="resetAnalysis" type="info">重新执行</el-button>
 
-    <!-- 任务详情弹窗模拟 -->
-    <van-dialog v-model:show="taskDetailShow" title="任务详情" show-cancel-button>
-      <div class="task-detail-content">
-        <p><strong>任务名称：</strong>{{ currentTask?.name }}</p>
-        <p><strong>执行人：</strong>{{ currentTask?.assignee }}</p>
-        <p><strong>优先级：</strong>{{ currentTask?.priority }}</p>
-        <p><strong>状态：</strong>{{ currentTask?.status }}</p>
-      </div>
-    </van-dialog>
+            <!-- 进度条 -->
+            <div v-if="analysisRunning" class="analysis-progress">
+              <el-progress :percentage="analysisProgress" :color="progressColor" />
+              <div class="progress-status">{{ progressStatus }}</div>
+            </div>
+
+            <!-- 分析结果图表 -->
+            <div v-if="analysisCompleted" class="chart-container">
+              <div ref="lineChart" class="chart-item"></div>
+              <div ref="pieChart" class="chart-item"></div>
+              <div ref="barChart" class="chart-item"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 详细使用日志区块 -->
+        <div class="block-section">
+          <div class="block-header">
+            <i class="el-icon-document"></i>
+            <span class="block-title">详细使用日志（最近10条）</span>
+            <span class="block-more">
+              <el-button type="text" @click="exportLogs">导出日志</el-button>
+            </span>
+          </div>
+          <div class="block-content">
+            <el-table :data="usageLogs" border stripe size="small">
+              <el-table-column prop="user" label="用户" />
+              <el-table-column prop="useTime" label="使用时间" width="160" />
+              <el-table-column prop="source" label="来源问答" />
+            </el-table>
+          </div>
+        </div>
+      </el-col>
+    </el-row>
+
+    <!-- 常见问题添加对话框 -->
+    <el-dialog title="添加常见问题" v-model="questionDialogVisible" width="600px">
+      <el-form :model="newQuestion" label-width="100px">
+        <el-form-item label="问题名称">
+          <el-input v-model="newQuestion.questionName" />
+        </el-form-item>
+        <el-form-item label="问题分类">
+          <el-select v-model="newQuestion.category" placeholder="请选择问题分类">
+            <el-option label="政策咨询" value="政策咨询" />
+            <el-option label="项目申报" value="项目申报" />
+            <el-option label="投资环境" value="投资环境" />
+            <el-option label="法律法规" value="法律法规" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="答案">
+          <el-input type="textarea" v-model="newQuestion.answer" :rows="4" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="questionDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="addQuestion">确认</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 政策选择对话框 -->
+    <el-dialog title="选择政策知识库" v-model="policyDialogVisible" width="800px">
+      <el-table :data="availablePolicies" @selection-change="handlePolicySelectionChange" row-key="id">
+        <el-table-column type="selection" width="55" />
+        <el-table-column prop="policyName" label="政策名称" />
+        <el-table-column prop="policyLevel" label="政策级别" width="120" />
+        <el-table-column prop="issueDate" label="发布日期" width="120" />
+      </el-table>
+      <template #footer>
+        <el-button @click="policyDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="confirmPolicySelection">确认</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, watch, nextTick, computed } from 'vue'
-import { showToast, showDialog } from 'vant'
+import { ref, reactive, onMounted, computed, watch, nextTick } from 'vue'
+import { useRoute } from 'vue-router'
 import * as echarts from 'echarts'
-import draggable from 'vuedraggable'
-import Helmet from '@/components/Helmet'
+import FileUpload from '@/components/FileUpload'
+import Editor from '@/components/Editor'
 
-// ---------- 模拟数据 ----------
-// 项目列表
-const projects = ref([
-  { id: 1, name: '智慧园区平台', status: '进行中', taskCount: 23, healthScore: 85, budgetConsumption: 42 },
-  { id: 2, name: '招商引资系统', status: '已立项', taskCount: 12, healthScore: 92, budgetConsumption: 18 },
-  { id: 3, name: '数据中台建设', status: '进行中', taskCount: 31, healthScore: 68, budgetConsumption: 75 },
-  { id: 4, name: '移动办公APP', status: '已结项', taskCount: 5, healthScore: 100, budgetConsumption: 100 }
-])
+const route = useRoute()
 
-const projectStatus = ref('全部')
-const statusOptions = [
-  { text: '全部', value: '全部' },
-  { text: '进行中', value: '进行中' },
-  { text: '已立项', value: '已立项' },
-  { text: '已结项', value: '已结项' }
-]
-
-const currentProject = ref(projects.value[0])
-const leftCollapsed = ref(false)
-const rightCollapsed = ref(false)
-const activeTab = ref(0)
-
-// 指标数据
-const metrics = reactive({
-  projectTotal: 4,
-  delayedTasks: 7,
-  budgetConsumption: 48,
-  healthScore: 86
+// 表单数据
+const formData = reactive({
+  knowledgeTitle: '招商引资政策解读示例',
+  summary: '本知识库详细解读了最新的招商引资优惠政策，涵盖产业扶持、税收优惠等多个方面',
+  knowledgeType: '政策法规',
+  attachment: [],
+  knowledgeCode: 'KNOW-2024-001',
+  source: '政府官网',
+  tags: ['政策解读'],
+  useCount: 1258,
+  lastUse: '2024-12-10',
+  enableStatus: true,
+  content: '<p>招商引资政策详细解读内容：为促进区域经济发展，优化营商环境，特制定以下优惠政策...</p>'
 })
 
-// 里程碑
-const milestones = ref([
-  { id: 1, name: '需求评审完成', date: '2026-05-15' },
-  { id: 2, name: '原型设计交付', date: '2026-05-20' }
+// 页签控制
+const activeTab = ref('basic')
+
+// 关联数据
+const relatedQuestions = ref([
+  { questionName: '如何申请产业扶持资金？', useCount: 45 },
+  { questionName: '招商引资有哪些税收优惠？', useCount: 38 },
+  { questionName: '项目申报需要哪些材料？', useCount: 42 }
 ])
 
-// 任务看板数据
-const taskStatuses = ref(['待处理', '进行中', '已完成', '已延期'])
-const allTasks = ref([
-  { id: 1, name: '数据库设计', status: '进行中', assignee: '张三', priority: '高', projectId: 1 },
-  { id: 2, name: 'API接口开发', status: '待处理', assignee: '李四', priority: '中', projectId: 1 },
-  { id: 3, name: 'UI改版', status: '已完成', assignee: '王五', priority: '低', projectId: 2 },
-  { id: 4, name: '测试用例编写', status: '已延期', assignee: '赵六', priority: '高', projectId: 3 },
-  { id: 5, name: '部署文档', status: '待处理', assignee: '张三', priority: '中', projectId: 1 },
+const relatedPolicies = ref([
+  { policyName: 'XX市产业扶持资金管理办法', policyLevel: '市级' },
+  { policyName: '高新技术企业税收优惠政策', policyLevel: '国家级' }
 ])
 
-const kanbanFilters = reactive({ project: '', assignee: '', priority: '' })
-const projectPickerShow = ref(false)
-const memberPickerShow = ref(false)
-const priorityPickerShow = ref(false)
-const projectNames = ref(projects.value.map(p => p.name))
-const memberNames = ref(['张三', '李四', '王五', '赵六'])
-const priorityOptions = ref(['高', '中', '低'])
-
-const getTasksByStatus = (status) => {
-  let tasks = allTasks.value.filter(t => t.status === status)
-  if (kanbanFilters.project) tasks = tasks.filter(t => t.projectId === projects.value.find(p => p.name === kanbanFilters.project)?.id)
-  if (kanbanFilters.assignee) tasks = tasks.filter(t => t.assignee === kanbanFilters.assignee)
-  if (kanbanFilters.priority) tasks = tasks.filter(t => t.priority === kanbanFilters.priority)
-  return tasks
-}
-
-const getPriorityType = (priority) => {
-  if (priority === '高') return 'danger'
-  if (priority === '中') return 'warning'
-  return 'primary'
-}
-
-const onTaskDragEnd = () => {
-  showToast('任务状态已更新（模拟）')
-}
-
-// 资源负荷数据
-const resourceMembers = ref([
-  { id: 1, name: '张三', loadPercent: 85, projects: ['智慧园区', '数据中台'] },
-  { id: 2, name: '李四', loadPercent: 60, projects: ['招商引资系统'] },
-  { id: 3, name: '王五', loadPercent: 95, projects: ['智慧园区', '移动办公'] },
-  { id: 4, name: '赵六', loadPercent: 40, projects: ['数据中台'] }
+// 使用日志
+const usageLogs = ref([
+  { user: 'admin', useTime: '2024-12-10 14:23:15', source: '政策咨询' },
+  { user: 'zhangsan', useTime: '2024-12-10 11:05:32', source: '项目申报' },
+  { user: 'lisi', useTime: '2024-12-09 16:48:21', source: '投资环境' },
+  { user: 'wangwu', useTime: '2024-12-09 09:12:04', source: '法律法规' },
+  { user: 'zhaoliu', useTime: '2024-12-08 15:33:47', source: '政策咨询' },
+  { user: 'sunqi', useTime: '2024-12-08 10:22:19', source: '材料要求' },
+  { user: 'zhouba', useTime: '2024-12-07 14:56:33', source: '操作指南' },
+  { user: 'wujiu', useTime: '2024-12-07 09:45:22', source: '政策咨询' },
+  { user: 'zhengshi', useTime: '2024-12-06 17:30:15', source: '项目申报' },
+  { user: 'chengshi', useTime: '2024-12-06 11:18:42', source: '投资环境' }
 ])
 
-// 风险数据
-const highRisks = ref([
-  { id: 1, title: '数据中台延迟交付', desc: '核心开发人员请假可能导致里程碑延期', level: '高' },
-  { id: 2, title: '预算超支风险', desc: '当前预算消耗已达75%，剩余任务较多', level: '高' },
-  { id: 3, title: 'API兼容性问题', desc: '第三方接口变更可能影响集成', level: '中' }
+// 分析相关
+const analysisRunning = ref(false)
+const analysisCompleted = ref(false)
+const analysisProgress = ref(0)
+const progressStatus = ref('')
+const analysisTimer = ref(null)
+
+// 图表实例
+const lineChart = ref(null)
+const pieChart = ref(null)
+const barChart = ref(null)
+
+// 对话框控制
+const questionDialogVisible = ref(false)
+const policyDialogVisible = ref(false)
+const newQuestion = reactive({ questionName: '', category: '', answer: '' })
+const selectedPolicies = ref([])
+
+const availablePolicies = ref([
+  { id: 1, policyName: '国家级产业园区招商引资政策', policyLevel: '国家级', issueDate: '2024-01-15' },
+  { id: 2, policyName: '省级高新技术产业发展专项资金管理办法', policyLevel: '省级', issueDate: '2024-03-20' },
+  { id: 3, policyName: '市级人才引进激励政策实施细则', policyLevel: '市级', issueDate: '2024-06-10' }
 ])
 
-// 动态流数据
-const dynamicEvents = ref([
-  { id: 1, time: '10:30', icon: 'task', content: '张三 完成了 <strong>数据库设计</strong> 任务' },
-  { id: 2, time: '09:15', icon: 'edit', content: '李四 更新了 <strong>需求文档</strong>' },
-  { id: 3, time: '昨天', icon: 'warning', content: '新增高风险: 数据中台延迟交付' }
-])
-
-// 图表refs
-const projectChartRef = ref(null)
-const ganttChartRef = ref(null)
-const riskTrendChartRef = ref(null)
-let projectChart, ganttChart, riskChart
-
-// 筛选后的项目
-const filteredProjects = computed(() => {
-  if (projectStatus.value === '全部') return projects.value
-  return projects.value.filter(p => p.status === projectStatus.value)
+// 进度条颜色
+const progressColor = computed(() => {
+  if (analysisProgress.value < 30) return '#409EFF'
+  if (analysisProgress.value < 70) return '#E6A23C'
+  return '#67C23A'
 })
 
-const selectProject = (proj) => {
-  currentProject.value = proj
-  showToast(`切换到项目: ${proj.name}`)
-}
-
-// 页签切换时重新渲染图表
-const onTabChange = (tabIndex) => {
-  nextTick(() => {
-    if (tabIndex === 0) initProjectChart()
-    if (tabIndex === 2) initGanttChart()
-    if (tabIndex === 3) initRiskChart()
-  })
-}
-
-// 项目概览图表：项目进度分布饼图
-const initProjectChart = () => {
-  if (!projectChartRef.value) return
-  if (projectChart) projectChart.dispose()
-  projectChart = echarts.init(projectChartRef.value)
-  projectChart.setOption({
-    tooltip: { trigger: 'item' },
-    series: [{
-      type: 'pie',
-      radius: '55%',
-      data: projects.value.map(p => ({ name: p.name, value: p.budgetConsumption })),
-      label: { show: true, formatter: '{b}' }
-    }]
-  })
-  projectChart.resize()
-}
-
-// 甘特图模拟（使用echarts模拟简易甘特图）
-const initGanttChart = () => {
-  if (!ganttChartRef.value) return
-  if (ganttChart) ganttChart.dispose()
-  ganttChart = echarts.init(ganttChartRef.value)
-  const tasks = [
-    { name: '张三', start: 0, end: 5, project: '智慧园区' },
-    { name: '李四', start: 2, end: 7, project: '招商引资' },
-    { name: '王五', start: 1, end: 6, project: '数据中台' },
-    { name: '赵六', start: 3, end: 8, project: '移动办公' }
+// 开始分析
+const startAnalysis = () => {
+  analysisRunning.value = true
+  analysisCompleted.value = false
+  analysisProgress.value = 0
+  
+  // 模拟分析步骤
+  const steps = [
+    { progress: 20, status: '统计使用次数...', tab: 'basic', highlight: 'useCount' },
+    { progress: 40, status: '分析最后使用时间趋势...', tab: 'basic', highlight: 'lastUse' },
+    { progress: 60, status: '计算启用状态占比...', tab: 'content' },
+    { progress: 80, status: '生成建议报告...', tab: 'content' },
+    { progress: 100, status: '分析完成！', tab: '', highlight: '' }
   ]
-  const yAxisData = tasks.map(t => t.name)
-  const seriesData = tasks.map(t => ({ name: t.name, value: [t.start, t.end], itemStyle: { color: '#3f8cff' } }))
-  ganttChart.setOption({
-    tooltip: { formatter: (params) => `${params.name}: ${params.value[0]} - ${params.value[1]} 天` },
-    xAxis: { type: 'value', name: '天数' },
-    yAxis: { type: 'category', data: yAxisData },
-    series: [{ type: 'custom', renderItem: (params, api) => {
-      const categoryIndex = api.value(0)
-      const start = api.coord([api.value(1), categoryIndex])
-      const end = api.coord([api.value(2), categoryIndex])
-      const width = end[0] - start[0]
-      return {
-        type: 'rect',
-        shape: { x: start[0], y: start[1] - 12, width: width, height: 24 },
-        style: { fill: '#3f8cff' }
+  
+  let stepIndex = 0
+  
+  const runStep = () => {
+    if (stepIndex >= steps.length) {
+      analysisRunning.value = false
+      analysisCompleted.value = true
+      // 激活图表页签前先加载图表
+      nextTick(() => {
+        renderCharts()
+      })
+      return
+    }
+    
+    const step = steps[stepIndex]
+    analysisProgress.value = step.progress
+    progressStatus.value = step.status
+    
+    // 切换页签
+    if (step.tab) {
+      activeTab.value = step.tab
+      if (step.highlight) {
+        // 高亮对应字段
+        const element = document.querySelector(`.el-form-item__label[for="${step.highlight}"]`)
+        if (element) {
+          element.style.backgroundColor = '#f0f9ff'
+          element.style.border = '1px solid #409EFF'
+        }
       }
-    }, data: seriesData }]
+    }
+    
+    stepIndex++
+    if (stepIndex < steps.length) {
+      analysisTimer.value = setTimeout(runStep, 1000)
+    } else {
+      setTimeout(runStep, 500)
+    }
+  }
+  
+  runStep()
+}
+
+// 停止分析
+const stopAnalysis = () => {
+  if (analysisTimer.value) {
+    clearTimeout(analysisTimer.value)
+  }
+  analysisRunning.value = false
+  progressStatus.value = '分析已停止'
+}
+
+// 重置分析
+const resetAnalysis = () => {
+  analysisCompleted.value = false
+  analysisProgress.value = 0
+  progressStatus.value = ''
+}
+
+// 渲染图表
+const renderCharts = () => {
+  // 折线图 - 使用次数趋势
+  if (lineChart.value) {
+    const chart = echarts.init(lineChart.value)
+    chart.setOption({
+      title: { text: '使用次数趋势', left: 'center', textStyle: { fontSize: 12 } },
+      tooltip: { trigger: 'axis' },
+      xAxis: { type: 'category', data: ['1月', '2月', '3月', '4月', '5月', '6月', '7月', '8月', '9月', '10月', '11月', '12月'] },
+      yAxis: { type: 'value', name: '使用次数' },
+      series: [{ data: [85, 92, 108, 125, 142, 168, 195, 210, 228, 245, 268, 290], type: 'line', smooth: true, areaStyle: { opacity: 0.3 } }]
+    })
+  }
+  
+  // 饼图 - 知识类型分布
+  if (pieChart.value) {
+    const chart = echarts.init(pieChart.value)
+    chart.setOption({
+      title: { text: '知识类型分布', left: 'center', textStyle: { fontSize: 12 } },
+      tooltip: { trigger: 'item' },
+      series: [{
+        type: 'pie',
+        radius: '55%',
+        data: [
+          { name: '政策法规', value: 35 },
+          { name: '通知公告', value: 20 },
+          { name: '使用帮助', value: 25 },
+          { name: '材料指南', value: 15 },
+          { name: '常见问题', value: 5 }
+        ],
+        emphasis: { scale: true }
+      }]
+    })
+  }
+  
+  // 柱状图 - 启用状态比例
+  if (barChart.value) {
+    const chart = echarts.init(barChart.value)
+    chart.setOption({
+      title: { text: '启用状态比例', left: 'center', textStyle: { fontSize: 12 } },
+      tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' } },
+      xAxis: { type: 'category', data: ['启用', '禁用'] },
+      yAxis: { type: 'value', name: '知识数量' },
+      series: [{
+        type: 'bar',
+        data: [245, 55],
+        itemStyle: {
+          borderRadius: [5, 5, 0, 0],
+          color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+            { offset: 0, color: '#83bff6' },
+            { offset: 1, color: '#188df0' }
+          ])
+        }
+      }]
+    })
+  }
+}
+
+// 打开常见问题对话框
+const openQuestionDialog = () => {
+  newQuestion.questionName = ''
+  newQuestion.category = ''
+  newQuestion.answer = ''
+  questionDialogVisible.value = true
+}
+
+// 添加常见问题
+const addQuestion = () => {
+  if (newQuestion.questionName) {
+    relatedQuestions.value.push({
+      questionName: newQuestion.questionName,
+      useCount: 0
+    })
+    questionDialogVisible.value = false
+  }
+}
+
+// 打开政策对话框
+const openPolicyDialog = () => {
+  policyDialogVisible.value = true
+}
+
+// 处理政策选择
+const handlePolicySelectionChange = (val) => {
+  selectedPolicies.value = val
+}
+
+// 确认政策选择
+const confirmPolicySelection = () => {
+  selectedPolicies.value.forEach(policy => {
+    if (!relatedPolicies.value.find(p => p.policyName === policy.policyName)) {
+      relatedPolicies.value.push({
+        policyName: policy.policyName,
+        policyLevel: policy.policyLevel
+      })
+    }
   })
-  ganttChart.resize()
+  policyDialogVisible.value = false
 }
 
-// 风险趋势图
-const initRiskChart = () => {
-  if (!riskTrendChartRef.value) return
-  if (riskChart) riskChart.dispose()
-  riskChart = echarts.init(riskTrendChartRef.value)
-  riskChart.setOption({
-    tooltip: { trigger: 'axis' },
-    xAxis: { type: 'category', data: ['W1', 'W2', 'W3', 'W4'] },
-    yAxis: { type: 'value', name: '风险数量' },
-    series: [{ type: 'line', data: [5, 7, 6, 8], smooth: true, lineStyle: { color: '#ee0a24' }, areaStyle: { opacity: 0.2 } }]
-  })
-  riskChart.resize()
+// 导出日志
+const exportLogs = () => {
+  const content = usageLogs.value.map(log => `${log.user},${log.useTime},${log.source}`).join('\n')
+  const blob = new Blob(['用户,使用时间,来源问答\n' + content], { type: 'text/csv' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = 'usage_logs.csv'
+  a.click()
+  URL.revokeObjectURL(url)
 }
 
-// 筛选回调
-const onProjectConfirm = ({ selectedOptions }) => {
-  kanbanFilters.project = selectedOptions[0].text
-  projectPickerShow.value = false
-}
-const onMemberConfirm = ({ selectedOptions }) => {
-  kanbanFilters.assignee = selectedOptions[0].text
-  memberPickerShow.value = false
-}
-const onPriorityConfirm = ({ selectedOptions }) => {
-  kanbanFilters.priority = selectedOptions[0].text
-  priorityPickerShow.value = false
+// 获取表单路径
+const getFormPath = () => {
+  const path = `/dynamic/${tableName.value}/form`
+  const appId = sessionStorage.getItem('App-Id')
+  if (appId) {
+    const routePrefix = route.path.split('/')[1] || 'main'
+    return `/${routePrefix}/${appId}${path}`
+  }
+  return `/main${path}`
 }
 
-// 任务详情
-const taskDetailShow = ref(false)
-const currentTask = ref(null)
-const viewTaskDetail = (task) => {
-  currentTask.value = task
-  taskDetailShow.value = true
-}
-const viewRiskDetail = (risk) => {
-  showDialog({ title: '风险详情', message: `风险: ${risk.title}\n描述: ${risk.desc}\n等级: ${risk.level}`, showCancelButton: false })
-}
-const openChat = () => {
-  showToast('权限不足，请联系管理员')
-}
-const toggleLeftNav = () => { leftCollapsed.value = !leftCollapsed.value }
-const toggleRightNav = () => { rightCollapsed.value = !rightCollapsed.value }
-
-onMounted(() => {
-  initProjectChart()
-  initGanttChart()
-  initRiskChart()
+// 清理定时器
+onUnmounted(() => {
+  if (analysisTimer.value) {
+    clearTimeout(analysisTimer.value)
+  }
 })
 </script>
 
-<style scoped lang="scss">
-.pm-overview-mobile {
-  width: 100%;
-  height: 100vh;
+<style scoped>
+.knowledge-detail-container {
+  padding: 20px;
   background: #f5f7fa;
-  overflow: hidden;
+  min-height: 100vh;
+  scrollbar-width: thin;
 }
-.three-column-layout {
-  display: flex;
+
+.main-content {
+  margin: 0;
+}
+
+.left-section,
+.right-section {
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+
+.form-tabs {
   height: 100%;
-  width: 100%;
 }
-// 左栏样式
-.left-nav {
-  width: 140px;
-  background: white;
-  border-right: 1px solid #ebedf0;
-  display: flex;
-  flex-direction: column;
-  transition: width 0.3s;
-  &.collapsed { width: 50px; overflow: hidden; }
-  .nav-header { padding: 12px; display: flex; justify-content: space-between; font-weight: bold; }
-  .filter-section { padding: 8px; }
-  .project-tree { flex: 1; overflow-y: auto; }
-  .project-node {
-    display: flex;
-    align-items: center;
-    padding: 12px;
-    gap: 8px;
-    cursor: pointer;
-    border-bottom: 1px solid #f0f0f0;
-    &.active { background: #e6f7ff; color: #1677ff; }
-    span { flex: 1; font-size: 13px; }
-  }
+
+.basic-form {
+  max-height: 600px;
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
-// 中栏核心区
-.center-workzone {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
+
+.block-section {
+  margin-bottom: 20px;
+  border: 1px solid #e8eef4;
+  border-radius: 8px;
   overflow: hidden;
-  background: #f5f7fa;
-  :deep(.van-tabs__content) { height: calc(100% - 44px); overflow-y: auto; }
-  .tab-content { padding: 12px; }
-  .metrics-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
-    margin-bottom: 20px;
-    .metric-card {
-      background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-      border-radius: 16px;
-      padding: 16px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      color: white;
-      .metric-value { font-size: 28px; font-weight: bold; }
-      .metric-label { font-size: 12px; opacity: 0.9; }
-      .metric-icon { font-size: 32px; opacity: 0.8; }
-    }
-  }
-  .chart-container, .gantt-container, .chart-box-small {
-    background: white;
-    border-radius: 16px;
-    padding: 12px;
-    margin-bottom: 16px;
-    .chart-box { height: 200px; width: 100%; }
-  }
-  .gantt-container { height: 250px; width: 100%; }
-  .chart-box-small { height: 180px; }
-  .section-title {
-    font-weight: bold;
-    margin: 12px 0 8px;
-    padding-left: 8px;
-    border-left: 4px solid #1677ff;
-  }
-  // 看板样式
-  .kanban-board {
-    display: flex;
-    overflow-x: auto;
-    gap: 12px;
-    padding-bottom: 12px;
-    .kanban-column {
-      min-width: 140px;
-      background: #f0f2f6;
-      border-radius: 12px;
-      padding: 8px;
-      .column-header { font-weight: bold; text-align: center; margin-bottom: 8px; }
-      .task-list { min-height: 300px; }
-      .task-card {
-        background: white;
-        padding: 8px;
-        margin-bottom: 8px;
-        border-radius: 8px;
-        box-shadow: 0 1px 2px rgba(0,0,0,0.05);
-        cursor: pointer;
-        .task-title { font-size: 13px; font-weight: 500; }
-        .task-meta { display: flex; justify-content: space-between; margin-top: 6px; font-size: 11px; }
-      }
-    }
-  }
-  .resource-load {
-    .member-load {
-      background: white;
-      border-radius: 12px;
-      padding: 12px;
-      margin-bottom: 10px;
-      .member-name { font-weight: bold; margin-bottom: 6px; }
-      .load-bar {
-        background: #e9ecef;
-        border-radius: 20px;
-        height: 10px;
-        position: relative;
-        .load-fill { height: 100%; border-radius: 20px; width: 0%; }
-        .load-value { position: absolute; right: 0; top: -18px; font-size: 11px; }
-      }
-      .project-tags { margin-top: 8px; display: flex; gap: 6px; flex-wrap: wrap; }
-    }
-  }
-  .risk-item {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    background: white;
-    padding: 12px;
-    border-radius: 12px;
-    margin-bottom: 8px;
-    .risk-content { flex: 1; }
-    .risk-title { font-weight: bold; font-size: 14px; }
-    .risk-desc { font-size: 12px; color: #666; }
-  }
 }
-// 右栏动态区
-.right-communication {
-  width: 140px;
-  background: white;
-  border-left: 1px solid #ebedf0;
+
+.block-section:last-child {
+  margin-bottom: 0;
+}
+
+.block-header {
+  background: linear-gradient(135deg, #f0f5fa 0%, #e8edf3 100%);
+  padding: 12px 16px;
+  border-bottom: 1px solid #e4e7ed;
   display: flex;
-  flex-direction: column;
-  transition: width 0.3s;
-  &.collapsed { width: 50px; overflow: hidden; }
-  .comm-header { padding: 12px; display: flex; justify-content: space-between; font-weight: bold; }
-  .comm-tools { padding: 8px; }
-  .timeline { flex: 1; overflow-y: auto; padding: 8px; }
-  .timeline-item {
-    margin-bottom: 16px;
-    .time { font-size: 10px; color: #999; margin-bottom: 4px; }
-    .event-content { display: flex; gap: 6px; font-size: 12px; background: #f8f9fa; padding: 6px; border-radius: 8px; }
-  }
+  align-items: center;
+  font-weight: 500;
 }
-.task-detail-content { padding: 16px; }
+
+.block-header i {
+  font-size: 18px;
+  color: #409eff;
+  margin-right: 8px;
+}
+
+.block-title {
+  flex: 1;
+  font-size: 15px;
+  color: #303133;
+}
+
+.block-more {
+  color: #909399;
+  font-size: 12px;
+}
+
+.block-content {
+  padding: 16px;
+}
+
+.sub-block {
+  margin-bottom: 20px;
+}
+
+.sub-block:last-child {
+  margin-bottom: 0;
+}
+
+.sub-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  font-weight: 500;
+  font-size: 14px;
+  color: #606266;
+}
+
+.analysis-progress {
+  margin-top: 20px;
+}
+
+.progress-status {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 14px;
+  color: #606266;
+}
+
+.chart-container {
+  margin-top: 20px;
+}
+
+.chart-item {
+  height: 200px;
+  margin-bottom: 20px;
+}
+
+.chart-item:last-child {
+  margin-bottom: 0;
+}
+
+:deep(.el-tabs__header) {
+  margin-bottom: 20px;
+}
+
+:deep(.el-form-item) {
+  margin-bottom: 18px;
+}
+
+:deep(.el-table) {
+  font-size: 12px;
+}
+
+:deep(.el-table th) {
+  background-color: #f5f7fa;
+}
 </style>

@@ -33,6 +33,7 @@
                         <div class="subsystem-row">
                             <el-icon class="drag-handle"><Rank /></el-icon>
                             <el-input v-model="scope.row.name" size="small" placeholder="请输入名称" class="name-input" />
+                            <span v-if="scope.row.nodeType === '1' && scope.row.value" class="subsystem-remark">({{ scope.row.value }})</span>
                         </div>
                     </template>
                 </el-table-column>
@@ -231,13 +232,12 @@ function processCategoryResult(resultText) {
                 categoryMap.set(item.name, item.type);
             }
         });
-
         // 递归匹配并更新子系统列表
         const updateNodeValue = (nodes) => {
             nodes.forEach(node => {
                 if (categoryMap.has(node.name)) {
                     const categoryType = categoryMap.get(node.name);
-                    node.nodeValue = categoryType;
+                    node.value = categoryType;
                 }
                 if (node.children && node.children.length > 0) {
                     updateNodeValue(node.children);
@@ -354,7 +354,7 @@ async function handleConfirmSubmit() {
                     nodeType: item.nodeType,
                     modelId: item.modelId,
                     parentId: item.parentId,
-                    nodeValue: item.nodeValue,
+                    value: item.value,
                     sort: item.sort
                 });
                 if (item.children && item.children.length > 0) {
@@ -694,6 +694,22 @@ function rowDrop() {
 
 .name-input {
     flex: 1;
+}
+
+.subsystem-remark {
+    font-size: 11px;
+    color: #7a8ba6;
+    background: #f0f4fc;
+    padding: 1px 7px;
+    border-radius: 4px;
+    margin-left: 6px;
+    font-weight: 500;
+    border: 1px solid #dbe3f1;
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    letter-spacing: 0.3px;
+    user-select: none;
 }
 
 :deep(.name-input .el-input__wrapper) {

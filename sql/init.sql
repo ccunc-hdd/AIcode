@@ -11,7 +11,7 @@
  Target Server Version : 80200 (8.2.0)
  File Encoding         : 65001
 
- Date: 16/04/2026 10:50:17
+ Date: 11/05/2026 14:14:38
 */
 
 SET NAMES utf8mb4;
@@ -120,6 +120,109 @@ CREATE TABLE `ai_requirement_analysis` (
 -- ----------------------------
 BEGIN;
 INSERT INTO `ai_requirement_analysis` (`id`, `project_name`, `summary`, `requirement_content`, `response_content`, `category_id`, `remark`, `create_by`, `create_time`, `update_by`, `update_time`) VALUES (1, '惠点点管理系统', NULL, NULL, NULL, NULL, NULL, '', '2026-03-11 14:21:22', 'admin', '2026-03-12 03:10:43');
+COMMIT;
+
+-- ----------------------------
+-- Table structure for dc_project
+-- ----------------------------
+DROP TABLE IF EXISTS `dc_project`;
+CREATE TABLE `dc_project` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `project_name` varchar(100) NOT NULL COMMENT '工程名称',
+  `node_id` bigint DEFAULT NULL COMMENT '关联知识点',
+  `model_id` bigint DEFAULT NULL COMMENT '关联数字人形象',
+  `video_config` json DEFAULT NULL COMMENT '全局配置(字幕、背景、分辨率)',
+  `status` tinyint DEFAULT '0' COMMENT '状态(0-草稿, 1-合成中, 2-已完成, 3-失败)',
+  `create_by` varchar(64) DEFAULT NULL,
+  `create_time` datetime DEFAULT NULL,
+  `update_by` varchar(64) DEFAULT NULL,
+  `update_time` datetime DEFAULT NULL,
+  `del_flag` char(1) DEFAULT '0',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='数字人创课工程表';
+
+-- ----------------------------
+-- Records of dc_project
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for dc_scene
+-- ----------------------------
+DROP TABLE IF EXISTS `dc_scene`;
+CREATE TABLE `dc_scene` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `project_id` bigint NOT NULL COMMENT '工程ID',
+  `scene_name` varchar(100) DEFAULT NULL COMMENT '场景名称',
+  `content_text` text COMMENT '播报文本/脚本',
+  `background_url` varchar(500) DEFAULT NULL COMMENT '背景图/视频地址',
+  `audio_url` varchar(500) DEFAULT NULL COMMENT '驱动音频',
+  `order_num` int DEFAULT '0' COMMENT '顺序',
+  `style_config` json DEFAULT NULL COMMENT '单场景样式',
+  PRIMARY KEY (`id`),
+  KEY `idx_project_id` (`project_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='创课场景片段表';
+
+-- ----------------------------
+-- Records of dc_scene
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for dh_model
+-- ----------------------------
+DROP TABLE IF EXISTS `dh_model`;
+CREATE TABLE `dh_model` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `model_name` varchar(200) NOT NULL COMMENT '模型名称',
+  `model_code` varchar(100) DEFAULT NULL COMMENT '厂商侧模型唯一ID',
+  `avatar_url` varchar(500) DEFAULT NULL COMMENT '预览图/头像地址',
+  `model_type` tinyint DEFAULT '1' COMMENT '模型类型(1-2D真人, 2-3D卡通)',
+  `preview_url` varchar(500) DEFAULT NULL COMMENT '预览图/头像地址',
+  `gender` tinyint DEFAULT '0' COMMENT '性别(0-未知, 1-男, 2-女)',
+  `voice_id` varchar(100) DEFAULT NULL COMMENT '默认关联音色ID',
+  `status` tinyint DEFAULT '1' COMMENT '状态(0-禁用, 1-启用, 2-训练中)',
+  `provider` varchar(50) DEFAULT 'aliyun' COMMENT '厂商标识',
+  `provider_model_id` varchar(100) DEFAULT NULL COMMENT '厂商侧模型唯一ID',
+  `create_by` varchar(64) DEFAULT NULL COMMENT '创建者',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) DEFAULT NULL COMMENT '更新者',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  `del_flag` char(1) DEFAULT '0' COMMENT '删除标志',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='数字形象模型表';
+
+-- ----------------------------
+-- Records of dh_model
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for dh_template
+-- ----------------------------
+DROP TABLE IF EXISTS `dh_template`;
+CREATE TABLE `dh_template` (
+  `id` bigint NOT NULL COMMENT '模板ID',
+  `template_name` varchar(100) NOT NULL COMMENT '模板名称',
+  `template_type` varchar(20) NOT NULL COMMENT '模板类型 (background=背景, intro_outro=片头片尾)',
+  `url` varchar(500) NOT NULL COMMENT '资源URL',
+  `preview_url` varchar(500) DEFAULT NULL COMMENT '预览图URL',
+  `status` tinyint(1) DEFAULT '1' COMMENT '状态 (0=禁用, 1=启用)',
+  `del_flag` char(1) DEFAULT '0' COMMENT '删除标志 (0=代表存在 2=代表删除)',
+  `create_by` varchar(64) DEFAULT '' COMMENT '创建者',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) DEFAULT '' COMMENT '更新者',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='数字人背景及片头片尾模板表';
+
+-- ----------------------------
+-- Records of dh_template
+-- ----------------------------
+BEGIN;
 COMMIT;
 
 -- ----------------------------
@@ -2467,6 +2570,195 @@ INSERT INTO `jimu_report_sheet` (`id`, `report_id`, `sheet_name`, `sheet_order`,
 COMMIT;
 
 -- ----------------------------
+-- Table structure for kg_graph
+-- ----------------------------
+DROP TABLE IF EXISTS `kg_graph`;
+CREATE TABLE `kg_graph` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `course_id` bigint DEFAULT NULL COMMENT '关联课程ID',
+  `graph_name` varchar(200) NOT NULL COMMENT '图谱名称',
+  `subject_code` varchar(50) DEFAULT NULL COMMENT '学科代码',
+  `description` text COMMENT '图谱描述',
+  `publish_status` tinyint DEFAULT '0' COMMENT '发布状态(0-未发布, 1-已发布)',
+  `source_graph_id` bigint DEFAULT NULL COMMENT '复制来源图谱ID',
+  `visibility` tinyint DEFAULT '1' COMMENT '可见范围(1-私有, 2-单位内, 3-公开)',
+  `create_by` varchar(64) DEFAULT NULL COMMENT '创建者',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) DEFAULT NULL COMMENT '更新者',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  `del_flag` char(1) DEFAULT '0' COMMENT '删除标志',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识图谱主表';
+
+-- ----------------------------
+-- Records of kg_graph
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for kg_graph_course
+-- ----------------------------
+DROP TABLE IF EXISTS `kg_graph_course`;
+CREATE TABLE `kg_graph_course` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `graph_id` bigint NOT NULL COMMENT '图谱ID',
+  `course_id` bigint NOT NULL COMMENT '课程ID',
+  `create_time` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_graph_id` (`graph_id`),
+  KEY `idx_course_id` (`course_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识图谱课程关联表';
+
+-- ----------------------------
+-- Records of kg_graph_course
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for kg_graph_member
+-- ----------------------------
+DROP TABLE IF EXISTS `kg_graph_member`;
+CREATE TABLE `kg_graph_member` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `graph_id` bigint NOT NULL COMMENT '图谱ID',
+  `user_id` bigint NOT NULL COMMENT '用户ID',
+  `user_name` varchar(64) DEFAULT NULL COMMENT '用户名',
+  `role` varchar(20) DEFAULT 'EDITOR' COMMENT '角色(ADMIN=管理员, EDITOR=编辑者, VIEWER=观察者)',
+  `create_by` varchar(64) DEFAULT NULL,
+  `create_time` datetime DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_graph_id` (`graph_id`),
+  KEY `idx_user_id` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识图谱共建成员表';
+
+-- ----------------------------
+-- Records of kg_graph_member
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for kg_node
+-- ----------------------------
+DROP TABLE IF EXISTS `kg_node`;
+CREATE TABLE `kg_node` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `graph_id` bigint NOT NULL COMMENT '所属图谱ID',
+  `node_name` varchar(200) NOT NULL COMMENT '知识点名称',
+  `description` text COMMENT '知识点描述(支持富文本)',
+  `cognitive_dimension` varchar(50) DEFAULT NULL COMMENT '认知维度(记忆, 理解, 应用, 分析, 评价, 创造)',
+  `teaching_goal` text COMMENT '教学目标',
+  `parent_id` bigint DEFAULT '0' COMMENT '父节点ID(树形展示用)',
+  `order_num` int DEFAULT '0' COMMENT '排序',
+  `resource_count` int DEFAULT '0' COMMENT '挂载资源数量',
+  `create_by` varchar(64) DEFAULT NULL COMMENT '创建者',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) DEFAULT NULL COMMENT '更新者',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  `node_type` varchar(50) DEFAULT NULL COMMENT '节点类型',
+  `del_flag` char(1) DEFAULT '0' COMMENT '删除标志',
+  PRIMARY KEY (`id`),
+  KEY `idx_graph_id` (`graph_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识点节点表';
+
+-- ----------------------------
+-- Records of kg_node
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for kg_node_resource
+-- ----------------------------
+DROP TABLE IF EXISTS `kg_node_resource`;
+CREATE TABLE `kg_node_resource` (
+  `id` bigint NOT NULL COMMENT 'ID',
+  `node_id` bigint NOT NULL COMMENT '知识节点ID',
+  `resource_type` varchar(20) DEFAULT 'VIDEO' COMMENT '资源类型(VIDEO/IMAGE/PDF)',
+  `resource_name` varchar(255) DEFAULT NULL COMMENT '资源名称',
+  `resource_url` varchar(1000) DEFAULT NULL COMMENT '资源路径',
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_node_id` (`node_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识点资源关联表';
+
+-- ----------------------------
+-- Records of kg_node_resource
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for kg_node_resource_ref
+-- ----------------------------
+DROP TABLE IF EXISTS `kg_node_resource_ref`;
+CREATE TABLE `kg_node_resource_ref` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `node_id` bigint NOT NULL COMMENT '知识点ID',
+  `resource_id` bigint NOT NULL COMMENT '资源ID(视频/课件/试题ID)',
+  `resource_type` varchar(50) NOT NULL COMMENT '资源类型(video, ppt, question, activity)',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_node_resource` (`node_id`,`resource_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识点资源关联表';
+
+-- ----------------------------
+-- Records of kg_node_resource_ref
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for kg_relation
+-- ----------------------------
+DROP TABLE IF EXISTS `kg_relation`;
+CREATE TABLE `kg_relation` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `graph_id` bigint NOT NULL COMMENT '所属图谱ID',
+  `source_node_id` bigint NOT NULL COMMENT '起始节点ID',
+  `target_node_id` bigint NOT NULL COMMENT '目标节点ID',
+  `relation_type` varchar(50) NOT NULL COMMENT '关系类型(pre-前置, contain-包含, depend-依赖, parallel-并列)',
+  `description` varchar(500) DEFAULT NULL COMMENT '关系描述',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_source_target` (`source_node_id`,`target_node_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='知识点关系表';
+
+-- ----------------------------
+-- Records of kg_relation
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for kg_task
+-- ----------------------------
+DROP TABLE IF EXISTS `kg_task`;
+CREATE TABLE `kg_task` (
+  `id` bigint NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `task_type` varchar(50) NOT NULL COMMENT '任务类型(import, extract, render, asr)',
+  `task_name` varchar(200) DEFAULT NULL COMMENT '任务名称/工程名称',
+  `biz_id` varchar(100) DEFAULT NULL COMMENT '业务ID(如图谱ID或工程ID)',
+  `status` varchar(20) NOT NULL DEFAULT 'PENDING' COMMENT '任务状态(PENDING, RUNNING, SUCCESS, FAILED)',
+  `progress` int DEFAULT '0' COMMENT '进度(0-100)',
+  `input_params` text COMMENT '输入参数',
+  `output_result` text COMMENT '输出结果/产物地址',
+  `error_msg` text COMMENT '错误信息',
+  `provider_task_id` varchar(100) DEFAULT NULL COMMENT '第三方厂商任务ID',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='异步任务管理表';
+
+-- ----------------------------
+-- Records of kg_task
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
 -- Table structure for onl_drag_comp
 -- ----------------------------
 DROP TABLE IF EXISTS `onl_drag_comp`;
@@ -4725,6 +5017,10 @@ INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dic
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (302722474548793344, 1, '已选模块名称和表名', '{selected_modules_tableNames}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-04-15 08:31:02', 'admin', '2026-04-15 08:45:49', '需要传递selectedModelIds，逗号分隔');
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (302722729096908800, 1, '已选择模块表结构', '{selected_modules_columns_columnNames}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-04-15 08:32:02', 'admin', '2026-04-15 08:45:38', '需要传递selectedModelIds，逗号分隔');
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (302726834431332352, 1, '页面绑定的数据服务列表', '{target_template_date_service}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-04-15 08:48:21', '', NULL, '需要传递templateId');
+INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (310318181082337280, 0, '第三方厂商接口', '{thirdparty_api_docs}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-05-06 07:33:39', 'admin', '2026-05-06 07:33:46', NULL);
+INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (312066295065612288, 0, 'audio', 'TEXT', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-11 03:20:02', 'admin', '2026-05-11 03:20:14', '视频');
+INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (312066408785776640, 0, 'video', 'TEXT', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-11 03:20:29', '', NULL, '音频');
+INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (312108975011270656, 0, '当前子系统类别', '{target_node_type}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-05-11 06:09:38', 'admin', '2026-05-11 06:10:43', '需要传递nodeId');
 COMMIT;
 
 -- ----------------------------
@@ -5637,6 +5933,16 @@ INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `co
 INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (2106, '培训计划导出', 2101, 5, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'business:lcPxjhh:export', '#', 'admin', '2026-03-30 11:40:59', '', NULL, '', '0');
 INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (2114, '日志查询', 2065, 5, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'lowcode:dataService:log:list', '#', 'admin', '2026-03-23 06:28:21', '', NULL, '', '0');
 INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (2115, '日志删除', 2065, 6, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'lowcode:dataService:log:remove', '#', 'admin', '2026-03-23 06:28:21', '', NULL, '', '0');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000001, '智慧教学', 0, 10, 'thirdParty', NULL, NULL, '', 1, 0, 'M', '0', '0', '', 'education', 'admin', '2026-05-11 03:22:45', '', NULL, '智慧教学平台主目录', '0');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000002, '知识图谱', 1800000000000000001, 1, 'kg', 'thirdParty/kg/index', NULL, '', 1, 0, 'C', '0', '0', 'ai:kg:list', 'tree-table', 'admin', '2026-05-11 03:22:45', '', NULL, '知识图谱管理', '0');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000003, '数字教员', 1800000000000000001, 2, 'dh', 'thirdParty/dh/index', NULL, '', 1, 0, 'C', '0', '0', 'ai:dh:list', 'peoples', 'admin', '2026-05-11 03:22:45', '', NULL, '数字教员', '0');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000004, '智能助手', 1800000000000000001, 3, 'assist', 'thirdParty/assist/index', NULL, '', 1, 0, 'C', '0', '0', 'ai:assist:list', 'chat', 'admin', '2026-05-11 03:22:45', '', NULL, '智能助手', '0');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000005, '图谱新增', 1800000000000000002, 1, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'ai:kg:add', '#', 'admin', '2026-05-11 03:22:45', '', NULL, '新增', '0');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000020, '图谱导入', 1800000000000000002, 5, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'ai:kg:import', '#', 'admin', '2026-05-11 03:22:45', '', NULL, '导入', '0');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000021, '图谱导出', 1800000000000000002, 6, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'ai:kg:export', '#', 'admin', '2026-05-11 03:22:45', '', NULL, '导出', '0');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000022, '共建管理', 1800000000000000002, 7, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'ai:kg:member', '#', 'admin', '2026-05-11 03:22:45', '', NULL, '成员管理', '0');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000023, '发布设置', 1800000000000000002, 8, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'ai:kg:publish', '#', 'admin', '2026-05-11 03:22:45', '', NULL, '状态设置', '0');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000031, '知识图谱广场', 1800000000000000001, 6, 'kgSquare', 'thirdParty/kg/Square', NULL, '', 1, 0, 'C', '0', '0', 'ai:kg:square', 'collection', 'admin', '2026-05-11 03:22:45', '', NULL, '图谱展示广场', '0');
 COMMIT;
 
 -- ----------------------------
@@ -6151,6 +6457,7 @@ COMMIT;
 -- Procedure structure for proc_jmdemo
 -- ----------------------------
 DROP PROCEDURE IF EXISTS `proc_jmdemo`;
+delimiter ;;
 CREATE PROCEDURE `proc_jmdemo`(IN pageNo INT,IN pageSize INT)
 BEGIN
     DECLARE begin_no INT;
@@ -6166,6 +6473,8 @@ BEGIN
     ORDER BY id ASC
     LIMIT pageSize;
  
-END;
+END
+;;
+delimiter ;
 
 SET FOREIGN_KEY_CHECKS = 1;

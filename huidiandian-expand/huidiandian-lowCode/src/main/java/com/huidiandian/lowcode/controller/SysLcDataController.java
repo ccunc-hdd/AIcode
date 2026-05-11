@@ -116,6 +116,16 @@ public class SysLcDataController extends BaseController {
     }
 
     /**
+     * 批量新增动态数据
+     */
+    @Log(title = "动态数据批量录入", businessType = BusinessType.INSERT)
+    @PostMapping("/{tableName}/batch")
+    public AjaxResult addBatch(@PathVariable("tableName") String tableName, @RequestBody List<Map<String, Object>> dataList) {
+        checkModel(tableName);
+        return AjaxResult.success(sysLcDataService.insertDataBatch(tableName, dataList));
+    }
+
+    /**
      * 修改动态数据
      */
     @Log(title = "动态数据修改", businessType = BusinessType.UPDATE)
@@ -127,11 +137,31 @@ public class SysLcDataController extends BaseController {
     }
 
     /**
+     * 批量修改动态数据
+     */
+    @Log(title = "动态数据批量修改", businessType = BusinessType.UPDATE)
+    @PutMapping("/{tableName}/batch")
+    public AjaxResult editBatch(@PathVariable("tableName") String tableName, @RequestBody List<Map<String, Object>> dataList) {
+        checkModel(tableName);
+        return AjaxResult.success(sysLcDataService.updateDataBatch(tableName, dataList));
+    }
+
+    /**
      * 删除动态数据 (逻辑删除)
      */
     @Log(title = "动态数据删除", businessType = BusinessType.DELETE)
     @DeleteMapping("/{tableName}/{ids}")
     public AjaxResult remove(@PathVariable("tableName") String tableName, @PathVariable List<Long> ids) {
+        checkModel(tableName);
+        return AjaxResult.success(sysLcDataService.deleteDataByIds(tableName, ids));
+    }
+
+    /**
+     * 批量删除动态数据
+     */
+    @Log(title = "动态数据批量删除", businessType = BusinessType.DELETE)
+    @PostMapping("/{tableName}/batchDelete")
+    public AjaxResult removeBatch(@PathVariable("tableName") String tableName, @RequestBody List<Long> ids) {
         checkModel(tableName);
         return AjaxResult.success(sysLcDataService.deleteDataByIds(tableName, ids));
     }

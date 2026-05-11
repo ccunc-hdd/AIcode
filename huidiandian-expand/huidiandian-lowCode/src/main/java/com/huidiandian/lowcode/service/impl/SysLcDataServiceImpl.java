@@ -27,6 +27,7 @@ import com.huidiandian.lowcode.service.ISysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.annotation.Transactional;
 import com.huidiandian.file.service.ISysFileService;
 import com.huidiandian.framework.aspectj.DataScopeAspect;
 import com.huidiandian.common.utils.file.FileTypeUtils;
@@ -1038,5 +1039,41 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                 collectDescendantIds(node.getId(), allNodes, resultIds, visited);
             }
         }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public List<Long> insertDataBatch(String tableName, List<Map<String, Object>> dataList) {
+        if (dataList == null || dataList.isEmpty()) {
+            return Collections.emptyList();
+        }
+        List<Long> ids = new java.util.ArrayList<>(dataList.size());
+        for (Map<String, Object> data : dataList) {
+            ids.add(insertData(tableName, data));
+        }
+        return ids;
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int updateDataBatch(String tableName, List<Map<String, Object>> dataList) {
+        if (dataList == null || dataList.isEmpty()) {
+            return 0;
+        }
+        int totalRows = 0;
+        for (Map<String, Object> data : dataList) {
+            Object idVal = data.get("id");
+            if (idVal == null || StringUtils.isEmpty(idVal.toString())) {
+                throw new ServiceException("批量修改失败，部分数据缺少主键id");
+            }
+            Long id;
+            try {
+                id = Long.parseLong(idVal.toString());
+            } catch (Exception e) {
+                throw new ServiceException("批量修改失败，主键id格式不正确");
+            }
+            totalRows += updateData(tableName, id, data);
+        }
+        return totalRows;
     }
 }

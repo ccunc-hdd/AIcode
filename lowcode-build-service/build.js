@@ -52,6 +52,42 @@ function extractMissingPackages(vueSource) {
 function transformVueSource(vueSource, installedPkgs = []) {
     let transformed = vueSource;
 
+    // 🌟 核心鲁棒性增强：自动合并并去重 Vue 核心依赖的重复 import 语句，防止 Vite 在编译 SFC 时抛出 "already been declared" 语法错误
+    transformed = (function(source) {
+        const vueImportRegex = /import\s*\{\s*([^}]+)\s*\}\s*from\s*['"]vue['"];?/g;
+        const importedNames = new Set();
+        const importSpecs = [];
+        let match;
+        let matchesCount = 0;
+        while ((match = vueImportRegex.exec(source)) !== null) {
+            matchesCount++;
+            const content = match[1];
+            const parts = content.split(',');
+            parts.forEach(part => {
+                const trimmed = part.trim();
+                if (trimmed) {
+                    let key = trimmed;
+                    if (trimmed.includes(' as ')) {
+                        key = trimmed.split(' as ')[1].trim();
+                    }
+                    if (!importedNames.has(key)) {
+                        importedNames.add(key);
+                        importSpecs.push(trimmed);
+                    }
+                }
+            });
+        }
+        if (matchesCount > 1 && importSpecs.length > 0) {
+            source = source.replace(vueImportRegex, '');
+            const scriptSetupRegex = /(<script\s+setup[^>]*>)/;
+            if (scriptSetupRegex.test(source)) {
+                const mergedImport = `\nimport { ${importSpecs.join(', ')} } from 'vue';\n`;
+                source = source.replace(scriptSetupRegex, '$1' + mergedImport);
+            }
+        }
+        return source;
+    })(transformed);
+
     // Prepend a console override safeguard to prevent buggy third-party logging tools (like vConsole)
     // from throwing "Cannot convert object to primitive value" when Vue 3 logs warnings/errors.
     const consoleSafeguard = `\n// --- Browser Console & Prototype Safeguards ---
@@ -285,10 +321,11 @@ function transformVueSource(vueSource, installedPkgs = []) {
 
     // 14. FINAL FALLBACK: For any remaining @/ imports that weren't caught by the rules above,
     // we comment them out so Vite doesn't fail the build, but we leave a comment for debugging.
+    // Handles both single-line and multi-line host imports gracefully.
     transformed = transformed.replace(
-        /import\s+(?:[\w\s{},*]+\s+from\s+)?['"]@\/[^'"]+['"];?\s*/g,
+        /import\s+(?:(?!import)[\s\S])*?\s+from\s+['"]@\/[^'"]+['"];?\s*/g,
         (match) => {
-            return `// Unresolved host import: ${match.trim()}\n`;
+            return '\n' + match.split('\n').map(line => `// ${line}`).join('\n') + '\n';
         }
     );
 
@@ -857,11 +894,17 @@ export default VueViewer;
         let jsContent = fs.readFileSync(pageJsPath, 'utf-8');
         jsContent = jsContent
             // 1. vue
-            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/vue-proxy\.js['"];?/g, 'const { $1 } = window.__HC_VUE__ || {};')
+            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/vue-proxy\.js['"];?/g, (match, imports) => {
+                const safeImports = imports.replace(/\b(\w+)\s+as\s+(\w+)\b/g, '$1: $2');
+                return `const { ${safeImports} } = window.__HC_VUE__ || {};`;
+            })
             .replace(/import\s+(\w+)\s+from\s+['"]\/vue-proxy\.js['"];?/g, 'const $1 = window.__HC_VUE__;')
             
             // 2. vue-router
-            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/vue-router-proxy\.js['"];?/g, 'const { $1 } = window.__HC_VUE_ROUTER__ || {};')
+            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/vue-router-proxy\.js['"];?/g, (match, imports) => {
+                const safeImports = imports.replace(/\b(\w+)\s+as\s+(\w+)\b/g, '$1: $2');
+                return `const { ${safeImports} } = window.__HC_VUE_ROUTER__ || {};`;
+            })
             .replace(/import\s+(\w+)\s+from\s+['"]\/vue-router-proxy\.js['"];?/g, 'const $1 = window.__HC_VUE_ROUTER__;')
             
             // 3. echarts
@@ -869,16 +912,25 @@ export default VueViewer;
             .replace(/import\s+(\w+)\s+from\s+['"]\/echarts-proxy\.js['"];?/g, 'const $1 = window.__HC_ECHART__ || window.echarts;')
             
             // 4. element-plus
-            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/element-plus-proxy\.js['"];?/g, 'const { $1 } = window.ElementPlus || {};')
+            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/element-plus-proxy\.js['"];?/g, (match, imports) => {
+                const safeImports = imports.replace(/\b(\w+)\s+as\s+(\w+)\b/g, '$1: $2');
+                return `const { ${safeImports} } = window.ElementPlus || {};`;
+            })
             
             // 5. @element-plus/icons-vue
-            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/element-plus-icons-proxy\.js['"];?/g, 'const { $1 } = window.ElementPlusIconsVue || {};')
+            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/element-plus-icons-proxy\.js['"];?/g, (match, imports) => {
+                const safeImports = imports.replace(/\b(\w+)\s+as\s+(\w+)\b/g, '$1: $2');
+                return `const { ${safeImports} } = window.ElementPlusIconsVue || {};`;
+            })
             
             // 6. vuedraggable
             .replace(/import\s+(\w+)\s+from\s+['"]\/vuedraggable-proxy\.js['"];?/g, 'const $1 = window.vuedraggable || window.draggable;')
             
             // 7. vant
-            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/vant-proxy\.js['"];?/g, 'const { $1 } = window.vant || {};')
+            .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/vant-proxy\.js['"];?/g, (match, imports) => {
+                const safeImports = imports.replace(/\b(\w+)\s+as\s+(\w+)\b/g, '$1: $2');
+                return `const { ${safeImports} } = window.vant || {};`;
+            })
             .replace(/import\s+(\w+)\s+from\s+['"]\/vant-proxy\.js['"];?/g, 'const $1 = window.vant;')
             
             // 8. vue-echarts

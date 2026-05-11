@@ -96,7 +96,6 @@ public class AiSubsystemNode extends CategoryNode {
         this.setId(sysCategoryTree.getId());
         this.setName(sysCategoryTree.getNodeName());
         this.setValue(sysCategoryTree.getNodeValue());
-        this.setNodeValue(sysCategoryTree.getNodeValue());
         this.setParentId(sysCategoryTree.getParentId());
         this.setType(sysCategoryTree.getCategoryType());
         this.setSort(sysCategoryTree.getOrderNum());
@@ -169,17 +168,6 @@ public class AiSubsystemNode extends CategoryNode {
 
     public void setPageType(Long pageType) {
         this.pageType = pageType;
-    }
-
-    /** 扩展属性：节点值/分类标签 (对应前端 node_value) */
-    private String nodeValue;
-
-    public String getNodeValue() {
-        return nodeValue;
-    }
-
-    public void setNodeValue(String nodeValue) {
-        this.nodeValue = nodeValue;
     }
 
 }

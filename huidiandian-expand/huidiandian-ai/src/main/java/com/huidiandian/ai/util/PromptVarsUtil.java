@@ -153,6 +153,7 @@ public class PromptVarsUtil {
                 }
             }
             content = replaceTargetNode(content, nid);
+            content = replaceTargetNodeType(content, nid);
             content = replaceTargetNodeSummary(content, nid);
             content = replaceTargetNodeRequirementResponse(content, nid);
             content = replaceTargetNodeModules(content, nid);
@@ -416,6 +417,14 @@ public class PromptVarsUtil {
             return replaceVal(content, "{target_node}", "");
         SysCategoryTree node = categoryTreeService.selectSysCategoryTreeById(nodeId);
         return replaceVal(content, "{target_node}", node != null ? node.getNodeName() : "");
+    }
+
+    /** {target_node_type} 当前子系统节点类别 */
+    public String replaceTargetNodeType(String content, Long nodeId) {
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_type}", "");
+        SysCategoryTree node = categoryTreeService.selectSysCategoryTreeById(nodeId);
+        return replaceVal(content, "{target_node_type}", node != null ? node.getNodeValue() : "");
     }
 
     /** {target_node_summary} 当前子系统节点简介（extData 字段中存储） */

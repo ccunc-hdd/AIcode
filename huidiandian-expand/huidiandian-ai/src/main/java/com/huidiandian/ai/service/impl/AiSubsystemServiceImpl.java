@@ -415,6 +415,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             cat.setNodeName(name);
             cat.setParentId(parentId);
             cat.setOrderNum(node.getSort());
+            cat.setNodeValue(node.getValue());
             sysCategoryTreeService.updateSysCategoryTree(cat);
         }
         return node.getId();
