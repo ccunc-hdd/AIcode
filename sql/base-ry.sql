@@ -4522,7 +4522,9 @@ CREATE TABLE `sys_app` (
   `db_password` varchar(100) NOT NULL COMMENT '数据库密码',
   `frontend_url` varchar(255) DEFAULT '' COMMENT '专属前端地址(为空则使用默认)',
   `status` char(1) DEFAULT '0' COMMENT '状态（0正常 1停用）',
+  `is_independent_prompt` char(1) DEFAULT '0' COMMENT '是否开启独立提示词（0禁用 1启用）',
   `owner_id` bigint NOT NULL COMMENT '归属人(实施人员/超管)的ID',
+
   `create_by` varchar(64) DEFAULT '' COMMENT '创建者',
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',
   `update_by` varchar(64) DEFAULT '' COMMENT '更新者',

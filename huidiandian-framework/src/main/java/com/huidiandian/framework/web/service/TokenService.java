@@ -134,6 +134,9 @@ public class TokenService {
         String token = IdUtils.fastUUID();
         loginUser.setToken(token);
         setUserAgent(loginUser);
+        
+        // 绑定刷新令牌至 loginUser 并创建，以便在之后 refreshToken 时可一并对其更新有效期
+        String refreshToken = createRefreshToken(loginUser);
         refreshToken(loginUser);
 
         Map<String, Object> claims = new HashMap<>();
@@ -141,7 +144,6 @@ public class TokenService {
         claims.put(Constants.JWT_USERNAME, loginUser.getUsername());
 
         String accessToken = createToken(claims);
-        String refreshToken = createRefreshToken(loginUser);
 
         Map<String, Object> rspMap = new HashMap<>();
         rspMap.put(Constants.ACCESS_TOKEN, accessToken);
@@ -157,6 +159,7 @@ public class TokenService {
      */
     public String createRefreshToken(LoginUser loginUser) {
         String refreshToken = IdUtils.fastUUID();
+        loginUser.setRefreshToken(refreshToken);
         String refreshKey = getRefreshKey(refreshToken);
         redisCache.setCacheObject(refreshKey, loginUser.getToken(), refreshTokenExpireTime, TimeUnit.MINUTES);
         return refreshToken;
@@ -172,6 +175,12 @@ public class TokenService {
         String refreshKey = getRefreshKey(refreshToken);
         String uuid = redisCache.getCacheObject(refreshKey);
         if (StringUtils.isEmpty(uuid)) {
+            // 并发刷新宽限期容错逻辑：在 30 秒内如果收到并发刷新的旧 refreshToken，直接返回上一次生成的新 token 响应
+            Map<String, Object> cachedRsp = redisCache.getCacheObject("used_refresh_token:" + refreshToken);
+            if (cachedRsp != null) {
+                log.info("触发并发刷新令牌宽限期保护，直接返回上一次生成的令牌: {}", refreshToken);
+                return cachedRsp;
+            }
             return null;
         }
 
@@ -181,7 +190,7 @@ public class TokenService {
         
         // 轮换机制 (Rotate): 使得旧的 refresh_token 失效
         redisCache.deleteObject(refreshKey);
-        // 清理旧的 access token 关联的会话信息，防止在线用户列表中由于频繁刷新产生多条重复记录
+        // 清理旧的 access token 关联 of 会话信息，防止在线用户列表中由于频繁刷新产生多条重复记录
         redisCache.deleteObject(userKey);
 
         if (StringUtils.isNull(loginUser)) {
@@ -190,7 +199,12 @@ public class TokenService {
         }
 
         // 生成新的 token 对
-        return createToken(loginUser);
+        Map<String, Object> rspMap = createToken(loginUser);
+        
+        // 将旧的 refreshToken 标记为已消费，并在 Redis 缓存 30 秒，保存对应的新 Token 信息，用于支持并发请求时的宽限期容错
+        redisCache.setCacheObject("used_refresh_token:" + refreshToken, rspMap, 30, TimeUnit.SECONDS);
+        
+        return rspMap;
     }
 
     /**
@@ -222,6 +236,14 @@ public class TokenService {
         String userKey = getTokenKey(loginUser.getToken());
         // 缓存 LoginUser 的有效期应为刷新令牌的有效期，以防止令牌过期后续不到信息
         redisCache.setCacheObject(userKey, loginUser, refreshTokenExpireTime, TimeUnit.MINUTES);
+        
+        // 刷新 refreshToken 的有效期，防止持续活跃导致 refresh_token 在 7 天绝对过期后无法刷新
+        if (StringUtils.isNotEmpty(loginUser.getRefreshToken())) {
+            String refreshKey = getRefreshKey(loginUser.getRefreshToken());
+            if (redisCache.hasKey(refreshKey)) {
+                redisCache.expire(refreshKey, refreshTokenExpireTime, TimeUnit.MINUTES);
+            }
+        }
     }
 
     /**

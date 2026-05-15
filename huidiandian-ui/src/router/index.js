@@ -134,6 +134,25 @@ const baseConstantRoutes = [
     component: () => import('@/views/pc/lowCode/preview/index'),
     hidden: true,
     meta: { title: '文件预览界面' }
+  },
+  {
+    path: '/lowCode/model',
+    component: Layout,
+    hidden: true,
+    children: [
+      {
+        path: 'edit/:id',
+        component: () => import('@/views/pc/lowCode/model/edit.vue'),
+        name: 'ModelTableEdit',
+        meta: { title: '修改模型', activeMenu: '/lowCode/model' }
+      },
+      {
+        path: 'edit',
+        component: () => import('@/views/pc/lowCode/model/edit.vue'),
+        name: 'ModelTableAdd',
+        meta: { title: '新增模型', activeMenu: '/lowCode/model' }
+      }
+    ]
   }
 ]
 
@@ -282,7 +301,7 @@ const baseDynamicRoutes = [
         meta: { title: '代码编写', activeMenu: '/ai/assist' }
       },
       {
-        path: 'requirementAnalysis/:id',
+        path: 'requirementAnalysis',
         component: () => import('@/views/pc/ai/requirementAnalysis/index'),
         name: 'RequirementAnalysis',
         meta: { title: '需求分析', activeMenu: '/ai/assist' }
@@ -304,7 +323,7 @@ const baseDynamicRoutes = [
       {
         path: 'edit',
         component: () => import('@/views/pc/system/categoryTree/edit.vue'),
-        name: 'CategoryTreeEdit',
+        name: 'CategoryTreeAdd',
         meta: { title: '新增分类树', activeMenu: '/system/categoryTree' }
       }
     ]
@@ -320,26 +339,6 @@ const baseDynamicRoutes = [
         component: () => import('@/views/pc/lowCode/subsystem/detail.vue'),
         name: 'SubsystemDetail',
         meta: { title: '子系统详情', activeMenu: '/ai/assist' }
-      }
-    ]
-  },
-  {
-    path: '/lowCode/model',
-    component: Layout,
-    hidden: true,
-    permissions: ['lowCode:model:edit'],
-    children: [
-      {
-        path: 'edit/:id',
-        component: () => import('@/views/pc/lowCode/model/edit.vue'),
-        name: 'ModelTableEdit',
-        meta: { title: '修改模型', activeMenu: '/lowCode/model' }
-      },
-      {
-        path: 'edit',
-        component: () => import('@/views/pc/lowCode/model/edit.vue'),
-        name: 'ModelTableEdit',
-        meta: { title: '新增模型', activeMenu: '/lowCode/model' }
       }
     ]
   }

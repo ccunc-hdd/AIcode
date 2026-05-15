@@ -5,8 +5,10 @@
         <div class="card-header">
           <span class="title">需求分析详情</span>
           <div class="actions">
+            <el-button type="warning" plain icon="MagicStick" @click="handleAutoWrite">自动编写</el-button>
             <el-button type="primary" :loading="loading" @click="handleSave">保存修改</el-button>
           </div>
+
         </div>
       </template>
 
@@ -41,25 +43,40 @@
           </el-col>
 
           <el-col :span="24">
-            <el-form-item label="需求响应说明" prop="responseContent">
+            <el-form-item label="系统需求分析" prop="responseContent">
               <el-input 
                 v-model="form.responseContent" 
                 type="textarea" 
                 :rows="12" 
-                placeholder="对应 {target_node_xqxy} 占位符" 
+                placeholder="请输入系统需求分析" 
               />
             </el-form-item>
           </el-col>
         </el-row>
       </el-form>
     </el-card>
+
+    <!-- 通用 AI 推荐对话框 -->
+    <AiRecommendDialog 
+        v-model="aiDialog.open" 
+        :title="aiDialog.title" 
+        :prompt-params="aiDialog.promptParams"
+        :show-result="aiDialog.showResult" 
+        :alert-config="aiDialog.alertConfig"
+        @confirm="aiDialog.onConfirm" 
+    />
   </div>
 </template>
 
+
 <script setup name="RequirementAnalysis">
 import { getDetail, updateRecord } from "@/api/ai/requirementAnalysis";
-import { ref, onMounted, getCurrentInstance } from 'vue';
+import { listRole } from "@/api/system/role";
+import { ref, reactive, onMounted, getCurrentInstance } from 'vue';
+
 import { useRoute } from 'vue-router';
+import { MagicStick } from '@element-plus/icons-vue';
+
 
 const { proxy } = getCurrentInstance();
 const route = useRoute();
@@ -81,17 +98,90 @@ const rules = {
   ]
 };
 
+// ==================== 通用 AI 推荐对话框逻辑 ====================
+const aiDialog = reactive({
+    open: false,
+    title: '',
+    promptParams: {},
+    showResult: true,
+    alertConfig: null,
+    onConfirm: null
+});
+
+function openAiDialog(title, promptParams, onConfirm, config = {}) {
+    aiDialog.title = title;
+    aiDialog.promptParams = promptParams;
+    aiDialog.onConfirm = onConfirm;
+    aiDialog.showResult = config.showResult !== false;
+    aiDialog.alertConfig = config.alertConfig || null;
+    aiDialog.open = true;
+}
+
+/** 自动编写 */
+function handleAutoWrite() {
+    // 自动编写前先保存数据，确保 AI 变量替换时能拿到最新内容
+    proxy.$refs.formRef.validate(valid => {
+        if (valid) {
+            loading.value = true;
+            updateRecord(form.value).then(() => {
+                const promptId = "313256934906138624";
+                openAiDialog('自动生成需求分析', {
+                    id: promptId,
+                    nodeId: '',
+                    moduleId: '',
+                    templateId: '',
+                    columnId: '',
+                    dataServiceId: '',
+                    selectedModelIds: '',
+                    dataId: ''
+                }, (resultText) => {
+                    if (resultText) {
+                        try {
+                            // 尝试解析 JSON 格式
+                            const content = resultText.replace(/```json/g, '').replace(/```/g, '').trim();
+                            const data = JSON.parse(content);
+                            if (data.summary) form.value.summary = data.summary;
+                            if (data.responseContent) form.value.responseContent = data.responseContent;
+                            proxy.$modal.msgSuccess("需求分析已生成并填入");
+                        } catch (e) {
+                            // 解析失败则直接填入主内容字段
+                            form.value.responseContent = resultText;
+                            proxy.$modal.msgSuccess("需求分析已生成并填入");
+                        }
+                    }
+                });
+            }).finally(() => {
+                loading.value = false;
+            });
+        }
+    });
+}
+
+
 /** 查询详情 */
+
 function getData() {
   loading.value = true;
   getDetail().then(response => {
     if (response.data) {
       form.value = response.data;
+      
+      // 如果 summary 为空，则设置默认值
+      if (!form.value.summary) {
+        listRole().then(roleRes => {
+          const roles = roleRes.rows || [];
+          const roleNames = roles.map(r => r.roleName).join('、');
+          if (roleNames) {
+            form.value.summary = `系统有以下几个角色：${roleNames}`;
+          }
+        });
+      }
     }
   }).finally(() => {
     loading.value = false;
   });
 }
+
 
 /** 保存提交 */
 function handleSave() {

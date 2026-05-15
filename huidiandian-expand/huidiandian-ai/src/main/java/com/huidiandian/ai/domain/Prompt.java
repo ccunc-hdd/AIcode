@@ -39,6 +39,10 @@ public class Prompt extends BaseEntity
     /** 删除标志（0代表存在 2代表删除） */
     private String delFlag;
 
+    /** 提示词模式（0标准 1精简） */
+    private String promptMode;
+
+
     public void setId(Long id) 
     {
         this.id = id;
@@ -111,6 +115,15 @@ public class Prompt extends BaseEntity
         this.delFlag = delFlag;
     }
 
+    public String getPromptMode() {
+        return promptMode;
+    }
+
+    public void setPromptMode(String promptMode) {
+        this.promptMode = promptMode;
+    }
+
+
     @Override
     public String toString() {
         return new ToStringBuilder(this,ToStringStyle.MULTI_LINE_STYLE)
@@ -122,7 +135,9 @@ public class Prompt extends BaseEntity
             .append("content", getContent())
             .append("status", getStatus())
             .append("delFlag", getDelFlag())
+            .append("promptMode", getPromptMode())
             .append("remark", getRemark())
+
             .toString();
     }
 }

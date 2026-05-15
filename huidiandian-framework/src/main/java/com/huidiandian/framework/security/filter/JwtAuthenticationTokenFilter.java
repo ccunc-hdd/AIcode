@@ -47,8 +47,10 @@ public class JwtAuthenticationTokenFilter extends OncePerRequestFilter
             }
             chain.doFilter(request, response);
         } finally {
-            // 【核心修复】在请求返回被线程池回收前也是绝对的强制清空
+            // 【核心修复】在请求返回被线程池回收前也是绝对的强制清空，完美防御并发复用污染
             DynamicDataSourceContextHolder.clearDataSourceType();
+            SecurityContextHolder.clearContext();
+            org.slf4j.MDC.clear();
         }
     }
 }

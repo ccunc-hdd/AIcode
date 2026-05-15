@@ -29,6 +29,10 @@ public class SysApp extends BaseEntity {
     /** 数据库用户名 */
     private String dbUsername;
 
+    /** 是否开启独立提示词（0禁用 1启用） */
+    private String isIndependentPrompt;
+
+
     /** 数据库密码 */
     private String dbPassword;
 
@@ -67,6 +71,8 @@ public class SysApp extends BaseEntity {
     public void setDbUrl(String dbUrl) { this.dbUrl = dbUrl; }
     public String getDbUsername() { return dbUsername; }
     public void setDbUsername(String dbUsername) { this.dbUsername = dbUsername; }
+    public String getIsIndependentPrompt() { return isIndependentPrompt; }
+    public void setIsIndependentPrompt(String isIndependentPrompt) { this.isIndependentPrompt = isIndependentPrompt; }
     @JsonIgnore
     public String getDbPassword() { return dbPassword; }
     public void setDbPassword(String dbPassword) { this.dbPassword = dbPassword; }

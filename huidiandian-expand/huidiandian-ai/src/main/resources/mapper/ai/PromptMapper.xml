@@ -14,11 +14,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="status"    column="status"    />
         <result property="delFlag"    column="del_flag"    />
         <result property="remark"    column="remark"    />
+        <result property="promptMode"    column="prompt_mode"    />
     </resultMap>
 
+
     <sql id="selectPromptVo">
-        select id, title, category, output_type, description, content, status, del_flag, remark from ai_prompt
+        select id, title, category, output_type, description, content, status, del_flag, remark, prompt_mode from ai_prompt
     </sql>
+
 
     <select id="selectPromptList" parameterType="Prompt" resultMap="PromptResult">
         <include refid="selectPromptVo"/>
@@ -28,7 +31,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="category != null  and category != ''"> and category = #{category}</if>
             <if test="outputType != null  and outputType != ''"> and output_type = #{outputType}</if>
             <if test="status != null  and status != ''"> and status = #{status}</if>
+            <if test="promptMode != null  and promptMode != ''"> and prompt_mode = #{promptMode}</if>
         </where>
+
     </select>
     
     <select id="selectPromptById" parameterType="Long" resultMap="PromptResult">
@@ -48,7 +53,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="status != null">status,</if>
             <if test="delFlag != null">del_flag,</if>
             <if test="remark != null">remark,</if>
+            <if test="promptMode != null">prompt_mode,</if>
          </trim>
+
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="id != null">#{id},</if>
             <if test="title != null and title != ''">#{title},</if>
@@ -59,7 +66,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="status != null">#{status},</if>
             <if test="delFlag != null">#{delFlag},</if>
             <if test="remark != null">#{remark},</if>
+            <if test="promptMode != null">#{promptMode},</if>
          </trim>
+
     </insert>
 
     <update id="updatePrompt" parameterType="Prompt">
@@ -73,7 +82,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="status != null">status = #{status},</if>
             <if test="delFlag != null">del_flag = #{delFlag},</if>
             <if test="remark != null">remark = #{remark},</if>
+            <if test="promptMode != null">prompt_mode = #{promptMode},</if>
         </trim>
+
         where id = #{id}
     </update>
 

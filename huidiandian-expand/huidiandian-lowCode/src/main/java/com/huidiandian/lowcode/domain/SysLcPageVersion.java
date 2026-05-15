@@ -12,6 +12,8 @@ public class SysLcPageVersion extends BaseEntity {
     private String status;
     private String terminalType;
     private Long modelId;
+    private String vueSource;
+
 
     public Long getId() {
         return id;
@@ -69,6 +71,15 @@ public class SysLcPageVersion extends BaseEntity {
         this.terminalType = terminalType;
     }
 
+    public String getVueSource() {
+        return vueSource;
+    }
+
+    public void setVueSource(String vueSource) {
+        this.vueSource = vueSource;
+    }
+
+
     @Override
     public String toString() {
         return "SysLcPageVersion{" +
@@ -79,6 +90,8 @@ public class SysLcPageVersion extends BaseEntity {
                 ", status='" + status + '\'' +
                 ", terminalType='" + terminalType + '\'' +
                 ", modelId=" + modelId +
+                ", vueSource='" + vueSource + '\'' +
                 '}';
     }
+
 }

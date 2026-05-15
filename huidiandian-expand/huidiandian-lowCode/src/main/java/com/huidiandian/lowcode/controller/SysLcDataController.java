@@ -1,7 +1,6 @@
 package com.huidiandian.lowcode.controller;
 
 import com.huidiandian.common.core.controller.BaseController;
-
 import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.core.domain.AjaxResult;
@@ -9,16 +8,15 @@ import com.huidiandian.lowcode.service.ISysLcDataService;
 import com.huidiandian.common.annotation.Anonymous;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.beans.factory.annotation.Autowired;
-
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.mapper.SysLcModelTableMapper;
 import com.huidiandian.common.utils.StringUtils;
-import java.util.List;
-import java.util.Map;
-
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 import com.huidiandian.common.core.page.TableDataInfo;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.multipart.MultipartFile;
+import java.util.*;
 
 /**
  * 低代码动态数据表通用 API 控制器
@@ -164,5 +162,23 @@ public class SysLcDataController extends BaseController {
     public AjaxResult removeBatch(@PathVariable("tableName") String tableName, @RequestBody List<Long> ids) {
         checkModel(tableName);
         return AjaxResult.success(sysLcDataService.deleteDataByIds(tableName, ids));
+    }
+
+    /**
+     * 导出动态数据
+     */
+    @Anonymous
+    @GetMapping("/{tableName}/export")
+    public void export(@PathVariable("tableName") String tableName, @RequestParam Map<String, Object> queryParams, HttpServletResponse response) {
+        sysLcDataService.exportData(tableName, queryParams, response);
+    }
+
+    /**
+     * 导入动态数据
+     */
+    @Log(title = "动态数据导入", businessType = BusinessType.IMPORT)
+    @PostMapping("/{tableName}/import")
+    public AjaxResult importData(@PathVariable("tableName") String tableName, MultipartFile file) {
+        return sysLcDataService.importData(tableName, file);
     }
 }

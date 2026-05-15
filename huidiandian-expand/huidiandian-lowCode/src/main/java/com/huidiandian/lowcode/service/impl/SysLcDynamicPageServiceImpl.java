@@ -318,7 +318,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         version.setCreateTime(new Date());
         version.setId(IdUtils.getSnowflakeId());
         version.setModelId(modelId);
+        version.setVueSource(source.getVueSource());
         versionMapper.insert(version);
+
 
         // 2. 更新路由注册表
         SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId, pageCategory);
@@ -437,7 +439,18 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             registry.setCurrentVersion(versionNum);
             registry.setUpdateTime(new Date());
             registryMapper.update(registry);
+
+            // 还原源码到 SysLcPageSource
+            if (StringUtils.isNotEmpty(version.getVueSource())) {
+                SysLcPageSource source = sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType, modelId);
+                if (source != null) {
+                    source.setVueSource(version.getVueSource());
+                    source.setUpdateTime(new Date());
+                    sourceMapper.update(source);
+                }
+            }
         }
+
     }
 
     @Override

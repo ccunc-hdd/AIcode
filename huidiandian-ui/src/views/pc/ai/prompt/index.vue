@@ -112,6 +112,12 @@
                         <el-radio value="1">链接</el-radio>
                     </el-radio-group>
                 </el-form-item>
+                <el-form-item label="模式" prop="promptMode">
+                    <el-radio-group v-model="form.promptMode">
+                        <el-radio value="0">标准版</el-radio>
+                        <el-radio value="1">精简版</el-radio>
+                    </el-radio-group>
+                </el-form-item>
                 <el-form-item label="功能描述" prop="description">
                     <el-input v-model="form.description" type="textarea" placeholder="请输入内容" />
                 </el-form-item>
@@ -149,7 +155,7 @@
 </template>
 
 <script setup name="AiPrompt">
-import { listPrompt, getPrompt, delPrompt, addPrompt, updatePrompt } from "@/api/ai/prompt";
+import { listPrompt, getPrompt, delPrompt, addPrompt, updatePrompt, syncFromMaster } from "@/api/ai/prompt";
 import { Link } from '@element-plus/icons-vue';
 import { copyText } from '@/utils/huidiandian';
 
@@ -178,8 +184,10 @@ const data = reactive({
         title: undefined,
         category: undefined,
         outputType: undefined,
-        status: undefined
+        status: undefined,
+        promptMode: "0"
     },
+
     rules: {
         title: [
             { required: true, message: "标题不能为空", trigger: "blur" }
@@ -249,6 +257,25 @@ function cancel() {
     reset();
 }
 
+/** 处理模式切换 */
+function handleModeChange(val) {
+    if (val === '0') {
+        // 切换到标准版，强制同步主库数据
+        proxy.$modal.loading("正在从主库同步提示词模板...");
+        syncFromMaster().then(() => {
+            proxy.$modal.closeLoading();
+            proxy.$modal.msgSuccess("同步成功");
+            handleQuery();
+        }).catch(() => {
+            proxy.$modal.closeLoading();
+            handleQuery();
+        });
+    } else {
+        // 精简版直接查询
+        handleQuery();
+    }
+}
+
 // 表单重置
 function reset() {
     form.value = {
@@ -259,6 +286,7 @@ function reset() {
         description: undefined,
         content: undefined,
         status: "0",
+        promptMode: queryParams.value.promptMode || "0",
         remark: undefined
     };
     proxy.resetForm("promptRef");
@@ -274,6 +302,7 @@ function handleQuery() {
 function resetQuery() {
     proxy.resetForm("queryRef");
     queryParams.value.category = undefined;
+    queryParams.value.promptMode = "0";
     proxy.$refs.categoryTreeRef.setCurrentKey(null);
     handleQuery();
 }

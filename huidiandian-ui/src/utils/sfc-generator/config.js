@@ -1,6 +1,6 @@
 export const UPLOAD_COMPONENTS = ["upload", "image-upload"];
 export const REMOTE_DATA_COMPONENTS = [
-  "select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"
+  "select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group", "dept"
 ];
 export const DATE_FORMAT_COMPONENTS = ["date-picker", "time-picker", "time-select"];
 export const FULL_ROW_COMPONENTS = [

@@ -14,6 +14,12 @@ public interface RequirementAnalysisMapper {
     public RequirementAnalysis selectRecord();
 
     /**
+     * 按 id 查询记录
+     */
+    public RequirementAnalysis selectById(Long id);
+
+
+    /**
      * 按 categoryId 查询记录
      */
     public RequirementAnalysis selectByCategoryId(Long categoryId);

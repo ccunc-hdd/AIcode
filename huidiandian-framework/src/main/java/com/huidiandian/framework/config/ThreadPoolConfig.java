@@ -39,6 +39,8 @@ public class ThreadPoolConfig
         executor.setKeepAliveSeconds(keepAliveSeconds);
         // 线程池对拒绝任务(无线程可用)的处理策略
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.CallerRunsPolicy());
+        // 绑定上下文装饰器，完美复制主线程动态数据源/安全框架上下文，高并发下强制隔离与清空
+        executor.setTaskDecorator(new MultiAppTaskDecorator());
         return executor;
     }
 

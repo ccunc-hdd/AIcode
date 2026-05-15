@@ -65,13 +65,20 @@
         <el-form-item label="应用名称" prop="appName">
           <el-input v-model="form.appName" placeholder="请输入应用名称" />
         </el-form-item>
-        <el-form-item label="前端地址" prop="frontendUrl">
+        <!-- <el-form-item label="前端地址" prop="frontendUrl">
           <el-input v-model="form.frontendUrl" placeholder="请输入应用前端访问地址" />
+        </el-form-item> -->
+        <el-form-item label="独立提示词">
+          <el-radio-group v-model="form.isIndependentPrompt">
+            <el-radio label="1">启用</el-radio>
+            <el-radio label="0">禁用</el-radio>
+          </el-radio-group>
         </el-form-item>
         <el-form-item label="备注" prop="remark">
           <el-input v-model="form.remark" type="textarea" placeholder="请输入内容" />
         </el-form-item>
       </el-form>
+
       <template #footer>
         <div class="dialog-footer">
           <el-button type="primary" @click="submitForm">确 定</el-button>
@@ -211,7 +218,9 @@ function reset() {
     appName: undefined,
     dbUrl: undefined,
     frontendUrl: undefined,
-    status: "0"
+    status: "0",
+    isIndependentPrompt: "0"
+
   };
   proxy.resetForm("appRef");
 }

@@ -26,7 +26,7 @@ public class RequirementAnalysis extends BaseEntity {
     /** 需求内容（富文本） */
     private String requirementContent;
 
-    /** 需求响应说明（对应占位符 {target_node_xqxy}） */
+    /** 系统需求分析（对应占位符 {target_node_xqxy}和{web_content}） */
     private String responseContent;
 
     public Long getId() {

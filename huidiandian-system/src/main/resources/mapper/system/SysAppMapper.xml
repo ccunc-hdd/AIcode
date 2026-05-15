@@ -24,11 +24,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="dbSlaveUrl"      column="db_slave_url"      />
         <result property="dbSlaveUsername" column="db_slave_username" />
         <result property="dbSlavePassword" column="db_slave_password" />
+        <result property="isIndependentPrompt" column="is_independent_prompt" />
     </resultMap>
+
 
     <sql id="selectSysAppVo">
         select a.app_id, a.app_key, a.app_name, a.db_url, a.db_username, a.db_password, a.frontend_url, a.status, a.owner_id, a.create_by, a.create_time, a.update_by, a.update_time, a.remark, a.del_flag,
-               a.db_slave_url, a.db_slave_username, a.db_slave_password,
+               a.db_slave_url, a.db_slave_username, a.db_slave_password, a.is_independent_prompt,
+
                u.nick_name as owner_name
         from sys_app a
         left join sys_user u on a.owner_id = u.id
@@ -73,6 +76,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="dbSlaveUrl != null and dbSlaveUrl != ''">db_slave_url,</if>
             <if test="dbSlaveUsername != null and dbSlaveUsername != ''">db_slave_username,</if>
             <if test="dbSlavePassword != null">db_slave_password,</if>
+            <if test="isIndependentPrompt != null">is_independent_prompt,</if>
+
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="appId != null">#{appId},</if>
@@ -91,6 +96,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="dbSlaveUrl != null and dbSlaveUrl != ''">#{dbSlaveUrl},</if>
             <if test="dbSlaveUsername != null and dbSlaveUsername != ''">#{dbSlaveUsername},</if>
             <if test="dbSlavePassword != null">#{dbSlavePassword},</if>
+            <if test="isIndependentPrompt != null">#{isIndependentPrompt},</if>
+
          </trim>
     </insert>
 
@@ -104,6 +111,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="dbSlaveUrl != null">db_slave_url = #{dbSlaveUrl},</if>
             <if test="dbSlaveUsername != null">db_slave_username = #{dbSlaveUsername},</if>
             <if test="dbSlavePassword != null">db_slave_password = #{dbSlavePassword},</if>
+            <if test="isIndependentPrompt != null">is_independent_prompt = #{isIndependentPrompt},</if>
+
         </trim>
         where app_id = #{appId}
     </update>

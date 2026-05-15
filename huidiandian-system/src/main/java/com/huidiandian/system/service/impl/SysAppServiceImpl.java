@@ -408,8 +408,9 @@ public class SysAppServiceImpl implements ISysAppService {
             }
             
             // 同时也发布一个本地 Spring 事件，供同进程内的模块（如 ai 模块）监听
-            AppInitEvent event = new AppInitEvent("init", appKey, "master");
+            AppInitEvent event = new AppInitEvent("init", appKey, "master", appName);
             applicationContext.publishEvent(event);
+
             log.info("已成功发布子应用 [{}] 的初始化 Spring 事件: {}", appKey, event);
 
             // 5. 更新应用状态为正常

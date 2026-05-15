@@ -27,6 +27,8 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.context.event.EventListener;
 import com.huidiandian.common.core.domain.event.AppInitEvent;
 import java.util.Map;
+import com.huidiandian.common.exception.ServiceException;
+
 
 /**
  * AI提示词Service业务层处理
@@ -228,6 +230,12 @@ public class PromptServiceImpl implements IPromptService {
                 log.debug("正在同步提示词到子应用: {}", appKey);
                 
                 String type = syncDTO.getType();
+                // 需求：修改提示词时，配置了独立提示词的子应用不做修改；增加提示词时，子应用也要增加
+                if ("update".equals(type) && "1".equals(app.getIsIndependentPrompt())) {
+                    log.info("子应用 [{}] 已开启独立提示词，跳过修改同步", appKey);
+                    continue;
+                }
+
                 if ("add".equals(type) || "update".equals(type)) {
                     Prompt prompt = syncDTO.getPrompt();
                     if (prompt != null) {
@@ -292,35 +300,58 @@ public class PromptServiceImpl implements IPromptService {
                 vo.getColumnId(), vo.getDataId(), vo.getDataServiceId(), vo.getSelectedModelIds());
     }
     @Override
+    public void syncFromMaster() {
+        String currentAppKey = DynamicDataSourceContextHolder.getDataSourceType();
+        if (StringUtils.isEmpty(currentAppKey) || "master".equals(currentAppKey)) {
+            log.info("当前环境为主库，无需同步");
+            return;
+        }
+
+        // 需求：如果配置了独立提示词，不允许同步覆盖
+        SysApp app = sysAppService.selectSysAppByAppKey(currentAppKey);
+        if (app != null && "1".equals(app.getIsIndependentPrompt())) {
+            log.info("应用 [{}] 已开启独立提示词，跳过主库全量同步", currentAppKey);
+            throw new ServiceException("当前应用已开启独立提示词，禁止同步主库数据");
+        }
+
+        syncPromptToApp(currentAppKey);
+
+    }
+
+    @Override
     public void syncPromptToApp(String appKey) {
         if (StringUtils.isEmpty(appKey) || "master".equals(appKey)) {
             return;
         }
-        log.info("开始为应用 [{}] 初始化提示词全量数据...", appKey);
+        log.info("开始为应用 [{}] 同步主库提示词数据...", appKey);
 
-        // 1. 获取主库所有可用提示词
-        Prompt query = new Prompt();
-        query.setDelFlag("0");
-        List<Prompt> masterPrompts = aiPromptMapper.selectPromptList(query);
+        // 1. 显式切换到主库获取全量提示词
+        List<Prompt> masterPrompts;
+        DynamicDataSourceContextHolder.push("master");
+        try {
+            Prompt query = new Prompt();
+            query.setDelFlag("0");
+            masterPrompts = aiPromptMapper.selectPromptList(query);
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
+
         log.info("从主库查询到 {} 条提示词数据", masterPrompts == null ? 0 : masterPrompts.size());
-
         if (masterPrompts == null || masterPrompts.isEmpty()) {
-            log.info("主库无可用提示词，跳过同步");
             return;
         }
 
-        // 2. 切换数据源并同步
+        // 2. 切换到目标应用数据源进行更新
         DynamicDataSourceContextHolder.push(appKey);
         try {
-            log.info("已切换至应用 [{}] 数据源，准备写入数据...", appKey);
+            log.info("正在将提示词写入子库 [{}]...", appKey);
             int count = 0;
             for (Prompt p : masterPrompts) {
-                // 物理删除旧数据（防止主键冲突），插入新数据
                 aiPromptMapper.realDeletePromptByIds(new Long[]{p.getId()});
                 aiPromptMapper.insertPrompt(p);
                 count++;
             }
-            log.info("子应用 [{}] 提示词初始化完成，同步 {} 条数据", appKey, count);
+            log.info("子应用 [{}] 提示词同步完成，共同步 {} 条数据", appKey, count);
         } finally {
             DynamicDataSourceContextHolder.poll();
         }

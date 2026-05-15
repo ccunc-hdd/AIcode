@@ -24,11 +24,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         from ai_requirement_analysis
     </sql>
 
-    <!-- 查询唯一记录（取 limit 1 以防万一） -->
     <select id="selectRecord" resultMap="RequirementAnalysisResult">
         <include refid="selectVo"/>
         order by id asc limit 1
     </select>
+
+    <!-- 按 id 查询记录 -->
+    <select id="selectById" parameterType="Long" resultMap="RequirementAnalysisResult">
+        <include refid="selectVo"/>
+        where id = #{id}
+    </select>
+
 
     <!-- 按 categoryId 查询记录 -->
     <select id="selectByCategoryId" parameterType="Long" resultMap="RequirementAnalysisResult">

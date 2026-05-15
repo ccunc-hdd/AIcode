@@ -1,12 +1,15 @@
 <template>
-  <el-dialog :title="title" :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)" width="600px" append-to-body @open="handleOpen">
-    <el-alert v-if="alertConfig" :title="alertConfig.title" :type="alertConfig.type || 'info'" :description="alertConfig.description" :closable="false" show-icon style="margin-bottom: 15px" />
+  <el-dialog :title="title" :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)"
+    width="600px" append-to-body @open="handleOpen">
+    <el-alert v-if="alertConfig" :title="alertConfig.title" :type="alertConfig.type || 'info'"
+      :description="alertConfig.description" :closable="false" show-icon style="margin-bottom: 15px" />
     <el-form label-position="top">
       <el-form-item>
         <template #label>
           <div style="display:flex;align-items:center;justify-content:space-between;width:100%">
             <span>提问内容</span>
-            <el-button link type="primary" :icon="CopyDocument" @click="copyToClipboard(dialogState.question)">复制</el-button>
+            <el-button link type="primary" :icon="CopyDocument"
+              @click="copyToClipboard(dialogState.question)">复制</el-button>
           </div>
         </template>
         <el-input v-model="dialogState.question" type="textarea" :rows="8" placeholder="正在加载提问内容..." readonly />
@@ -17,8 +20,10 @@
     </el-form>
     <template #footer>
       <div class="dialog-footer">
-        <el-button type="warning" v-if="showResult && !dialogState.loading && dialogState.result" @click="handleContinueGenerate">继续编写</el-button>
-        <el-button type="primary" v-if="showResult" :loading="dialogState.loading" @click="handleExecuteRecommend">开始编写</el-button>
+        <el-button type="warning" v-if="showResult && !dialogState.loading && dialogState.result"
+          @click="handleContinueGenerate">继续编写</el-button>
+        <el-button type="primary" v-if="showResult" :loading="dialogState.loading"
+          @click="handleExecuteRecommend">开始编写</el-button>
         <el-button type="success" :disabled="dialogState.loading" @click="handleConfirm">确定应用</el-button>
         <el-button @click="handleCancel">取 消</el-button>
       </div>
@@ -95,7 +100,7 @@ function handleOpen() {
   dialogState.result = '';
   dialogState.loading = false;
   dialogState.taskId = ''; // 重置任务ID
-  
+
   if (props.promptParams && props.promptParams.id) {
     request({
       url: '/ai/prompt/detail',
@@ -121,21 +126,21 @@ async function handleExecuteRecommend() {
     dialogState.taskId = 'task_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
     dialogState.result = '';
   }
-  
+
   await performStreamRequest(dialogState.question, dialogState.taskId);
 }
 
 /** 继续生成逻辑 */
 async function handleContinueGenerate() {
   if (!dialogState.result) return;
-  
+
   // 生成新的 taskId
   const newTaskId = 'task_cont_' + Date.now() + '_' + Math.random().toString(36).substring(2, 9);
-  
+
   // 提取末尾 500 字符作为上下文
   const lastPart = dialogState.result.slice(-500);
   const continuationPrompt = `请接着下面的内容继续写，不要重复已有的内容：\n\n[...省略前面内容...]\n${lastPart}`;
-  
+
   proxy.$modal.msgSuccess('正在请求继续生成...');
   await performStreamRequest(continuationPrompt, newTaskId, true);
 }
@@ -157,14 +162,14 @@ async function performStreamRequest(content, taskId, isAppend = false) {
         'Content-Type': 'application/json'
       },
       signal: abortController.signal,
-      body: JSON.stringify({ 
+      body: JSON.stringify({
         content: content,
         taskId: taskId
       })
     });
 
     if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
+      throw new Error(`HTTP error! status: ${response.status}`);
     }
 
     const contentType = response.headers.get('content-type') || '';
@@ -177,7 +182,7 @@ async function performStreamRequest(content, taskId, isAppend = false) {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    let fullText = ''; 
+    let fullText = '';
 
     try {
       while (true) {
@@ -225,11 +230,11 @@ async function performStreamRequest(content, taskId, isAppend = false) {
     }
     console.error('流式对话失败', err);
     if (!isAppend) {
-        proxy.$modal.msgWarning('连接中断，正在尝试自动恢复...');
-        setTimeout(() => performStreamRequest(content, taskId, isAppend), 1000);
+      proxy.$modal.msgWarning('连接中断，正在尝试自动恢复...');
+      setTimeout(() => performStreamRequest(content, taskId, isAppend), 1000);
     } else {
-        proxy.$modal.msgError('继续生成失败');
-        dialogState.loading = false;
+      proxy.$modal.msgError('继续生成失败');
+      dialogState.loading = false;
     }
   }
 }

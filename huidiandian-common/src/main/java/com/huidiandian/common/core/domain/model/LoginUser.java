@@ -82,6 +82,11 @@ public class LoginUser implements UserDetails {
      */
     private SysUser user;
 
+    /**
+     * 刷新令牌
+     */
+    private String refreshToken;
+
     public LoginUser() {
     }
 
@@ -264,6 +269,14 @@ public class LoginUser implements UserDetails {
 
     public void setUser(SysUser user) {
         this.user = user;
+    }
+
+    public String getRefreshToken() {
+        return refreshToken;
+    }
+
+    public void setRefreshToken(String refreshToken) {
+        this.refreshToken = refreshToken;
     }
 
     @Override

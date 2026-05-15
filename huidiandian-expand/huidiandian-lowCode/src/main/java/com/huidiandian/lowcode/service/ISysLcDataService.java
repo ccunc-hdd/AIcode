@@ -1,5 +1,6 @@
 package com.huidiandian.lowcode.service;
 
+import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.core.page.TableDataInfo;
 import java.util.List;
 import java.util.Map;
@@ -110,4 +111,22 @@ public interface ISysLcDataService {
      * @return 影响行数
      */
     int updateDataBatch(String tableName, List<Map<String, Object>> dataList);
+
+    /**
+     * 导出动态数据到 Excel
+     *
+     * @param tableName   表名
+     * @param queryParams 查询参数
+     * @param response    响应对象
+     */
+    void exportData(String tableName, Map<String, Object> queryParams, jakarta.servlet.http.HttpServletResponse response);
+
+    /**
+     * 从 Excel 导入动态数据
+     *
+     * @param tableName 表名
+     * @param file      导入的文件
+     * @return 导入结果
+     */
+    AjaxResult importData(String tableName, org.springframework.web.multipart.MultipartFile file);
 }

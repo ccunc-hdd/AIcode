@@ -6,7 +6,26 @@
                 <el-card shadow="never" class="column-card">
                     <template #header>
                         <div class="card-header">
-                            <span>提示词列表</span>
+                            <div class="header-left">
+                                <span>提示词列表</span>
+                                <el-radio-group v-model="queryParams.promptMode" size="small" @change="handleModeChange"
+                                    style="margin-left: 10px">
+                                    <el-radio-button value="0">标准版</el-radio-button>
+                                    <el-radio-button value="1">精简版</el-radio-button>
+                                </el-radio-group>
+                                <el-popover placement="top-start" title="模式说明" :width="240" trigger="hover">
+                                    <template #reference>
+                                        <el-icon
+                                            style="margin-left: 5px; color: #909399; cursor: pointer; vertical-align: middle;">
+                                            <QuestionFilled />
+                                        </el-icon>
+                                    </template>
+                                    <div style="font-size: 13px; line-height: 1.6;">
+                                        <p><strong>精简版</strong>：精简了智能化和自动化的功能，生成结果更直接、轻量。</p>
+                                        <p><strong>标准版</strong>：完整版提示词，拥有完整的智能化和自动化功能设计。</p>
+                                    </div>
+                                </el-popover>
+                            </div>
                             <el-button type="primary" link icon="Plus" @click="handleAdd">新建</el-button>
                         </div>
                     </template>
@@ -84,6 +103,14 @@
                                     </el-radio-group>
                                 </el-form-item>
                             </el-col>
+                            <el-col :span="12">
+                                <el-form-item label="模式" prop="promptMode">
+                                    <el-radio-group v-model="form.promptMode">
+                                        <el-radio value="0">标准</el-radio>
+                                        <el-radio value="1">精简</el-radio>
+                                    </el-radio-group>
+                                </el-form-item>
+                            </el-col>
                         </el-row>
                         <el-form-item label="备注" prop="remark">
                             <el-input v-model="form.remark" type="textarea" :rows="2" placeholder="请输入备注" />
@@ -123,7 +150,7 @@
 </template>
 
 <script setup name="AiPromptManage">
-import { listPrompt, getPrompt, delPrompt, addPrompt, updatePrompt } from "@/api/ai/prompt";
+import { listPrompt, getPrompt, delPrompt, addPrompt, updatePrompt, syncFromMaster } from "@/api/ai/prompt";
 import { ref, reactive, toRefs, onMounted, computed, nextTick, getCurrentInstance } from "vue";
 
 const { proxy } = getCurrentInstance();
@@ -144,13 +171,17 @@ const data = reactive({
         description: undefined,
         content: undefined,
         status: "0",
+        promptMode: "0",
         remark: undefined
     },
+
     queryParams: {
         pageNum: 1,
         pageSize: 20,
-        title: undefined
+        title: undefined,
+        promptMode: "0"
     },
+
     rules: {
         title: [{ required: true, message: "标题不能为空", trigger: "blur" }],
         content: [{ required: true, message: "内容不能为空", trigger: "blur" }]
@@ -183,6 +214,25 @@ function handleQuery() {
     getList();
 }
 
+/** 处理模式切换 */
+function handleModeChange(val) {
+    if (val === '0') {
+        // 切换到标准版，强制同步主库数据
+        proxy.$modal.loading("正在从主库同步提示词模板...");
+        syncFromMaster().then(() => {
+            proxy.$modal.closeLoading();
+            proxy.$modal.msgSuccess("同步成功");
+            handleQuery();
+        }).catch(() => {
+            proxy.$modal.closeLoading();
+            handleQuery();
+        });
+    } else {
+        // 精简版直接查询
+        handleQuery();
+    }
+}
+
 /** 重置表单 */
 function reset() {
     form.value = {
@@ -193,8 +243,10 @@ function reset() {
         description: undefined,
         content: undefined,
         status: "0",
+        promptMode: queryParams.value.promptMode || "0",
         remark: undefined
     };
+
     proxy.resetForm("promptRef");
 }
 
@@ -294,6 +346,12 @@ onMounted(() => {
     align-items: center;
     font-weight: bold;
 }
+
+.header-left {
+    display: flex;
+    align-items: center;
+}
+
 
 .pagination-container {
     margin-top: 10px;

@@ -196,6 +196,8 @@ async function loadModuleFields(mod) {
                     fieldType: col.componentType || 'input',
                     relate: col.relate || '',
                     relateType: normalizeRelateType(col.relateType),
+                    isList: col.isList,
+                    isQuery: col.isQuery,
                     added: true,
                     isNew: false // 既有字段
                 }));
@@ -591,16 +593,32 @@ async function handleConfirmSubmit() {
     submitLoading.value = true;
     try {
         const allFieldsToSave = [];
-        const multimediaTypes = ['textarea', 'editor', 'upload', 'image-upload', 'video', 'audio', 'map'];
-        
+        const targetTypes = ['input', 'date', 'datetime', 'time', 'cascader', 'number', 'slider', 'switch', 'rate'];
         localModules.value.forEach(mod => {
+            let targetNewFieldCount = 0;
             (mod.fields || []).forEach(f => {
                 const isNewField = !f.id || f.isNew;
-                const isMultimedia = multimediaTypes.includes((f.fieldType || '').toLowerCase());
+                const type = (f.fieldType || '').toLowerCase();
+                const isTargetType = targetTypes.includes(type);
                 
-                // 新添加的非多媒体字段：设置列表显示(isList: 1)与查询条件(isQuery: 1)，其它情况默认保持 0
-                const isListVal = (isNewField && !isMultimedia) ? 1 : 0;
-                const isQueryVal = (isNewField && !isMultimedia) ? 1 : 0;
+                let isListVal = f.isList || 0;
+                let isQueryVal = f.isQuery || 0;
+
+                // 新增字段的特殊处理逻辑
+                if (isNewField) {
+                    if (isTargetType) {
+                        isQueryVal = 1; // 所有满足类别的字段设置为 isQuery=1
+                        if (targetNewFieldCount < 5) {
+                            isListVal = 1; // 前五个满足类别的字段设置为 isList=1
+                            targetNewFieldCount++;
+                        } else {
+                            isListVal = 0;
+                        }
+                    } else {
+                        isListVal = 0;
+                        isQueryVal = 0;
+                    }
+                }
 
                 allFieldsToSave.push({
                     id: f.id,

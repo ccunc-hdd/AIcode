@@ -11,7 +11,7 @@
  Target Server Version : 80200 (8.2.0)
  File Encoding         : 65001
 
- Date: 12/05/2026 13:58:39
+ Date: 15/05/2026 16:24:01
 */
 
 SET NAMES utf8mb4;
@@ -87,6 +87,7 @@ CREATE TABLE `ai_prompt` (
   `status` char(1) DEFAULT '0' COMMENT '状态（0正常 1停用）',
   `remark` varchar(500) DEFAULT NULL COMMENT '备注',
   `del_flag` char(1) DEFAULT '0' COMMENT '删除标志（0代表存在 2代表删除）',
+  `prompt_mode` char(1) DEFAULT '0' COMMENT '提示词模式（0标准 1精简）',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB AUTO_INCREMENT=302723902197600257 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='AI提示词表';
 
@@ -5021,6 +5022,9 @@ INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dic
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (312066295065612288, 0, 'audio', 'TEXT', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-11 03:20:02', 'admin', '2026-05-11 03:20:14', '视频');
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (312066408785776640, 0, 'video', 'TEXT', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-11 03:20:29', '', NULL, '音频');
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (312108975011270656, 0, '当前子系统类别', '{target_node_type}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-05-11 06:09:38', 'admin', '2026-05-11 06:10:43', '需要传递nodeId');
+INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (313504986359271424, 0, '系统需求分析', '{web_content}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-05-15 02:36:53', '', NULL, NULL);
+INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (313553800612941824, 0, 'relate-dept', 'BIGINT', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-15 05:50:51', '', NULL, '所属部门');
+INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (313553915834667008, 0, 'relate-user', 'TEXT', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-15 05:51:19', 'admin', '2026-05-15 05:51:24', '相关用户');
 COMMIT;
 
 -- ----------------------------
@@ -5431,12 +5435,19 @@ CREATE TABLE `sys_lc_model_column` (
   `relate_search` text COMMENT '相关字段搜索条件',
   PRIMARY KEY (`id`),
   KEY `idx_table_id` (`table_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='低代码模型字段元数据';
+) ENGINE=InnoDB AUTO_INCREMENT=1905151443000000109 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='低代码模型字段元数据';
 
 -- ----------------------------
 -- Records of sys_lc_model_column
 -- ----------------------------
 BEGIN;
+INSERT INTO `sys_lc_model_column` (`id`, `table_id`, `column_name`, `column_comment`, `column_type`, `component_type`, `is_required`, `is_list`, `create_time`, `update_time`, `column_category`, `del_flag`, `min_length`, `max_length`, `min_value`, `max_value`, `match_reg_exp`, `sort_order`, `is_query`, `is_insert`, `is_edit`, `is_detail`, `is_export`, `is_import`, `date_format`, `is_unique`, `relate`, `relate_type`, `select_limit`, `relate_search`) VALUES (1905151443000000101, 19051514430000001, 'id', '用户ID', 'bigint', 'input-number', 0, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
+INSERT INTO `sys_lc_model_column` (`id`, `table_id`, `column_name`, `column_comment`, `column_type`, `component_type`, `is_required`, `is_list`, `create_time`, `update_time`, `column_category`, `del_flag`, `min_length`, `max_length`, `min_value`, `max_value`, `match_reg_exp`, `sort_order`, `is_query`, `is_insert`, `is_edit`, `is_detail`, `is_export`, `is_import`, `date_format`, `is_unique`, `relate`, `relate_type`, `select_limit`, `relate_search`) VALUES (1905151443000000102, 1905151443000000001, 'user_name', '用户账号', 'varchar(30)', 'input', 1, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 0, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
+INSERT INTO `sys_lc_model_column` (`id`, `table_id`, `column_name`, `column_comment`, `column_type`, `component_type`, `is_required`, `is_list`, `create_time`, `update_time`, `column_category`, `del_flag`, `min_length`, `max_length`, `min_value`, `max_value`, `match_reg_exp`, `sort_order`, `is_query`, `is_insert`, `is_edit`, `is_detail`, `is_export`, `is_import`, `date_format`, `is_unique`, `relate`, `relate_type`, `select_limit`, `relate_search`) VALUES (1905151443000000103, 1905151443000000001, 'nick_name', '用户昵称', 'varchar(30)', 'input', 1, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
+INSERT INTO `sys_lc_model_column` (`id`, `table_id`, `column_name`, `column_comment`, `column_type`, `component_type`, `is_required`, `is_list`, `create_time`, `update_time`, `column_category`, `del_flag`, `min_length`, `max_length`, `min_value`, `max_value`, `match_reg_exp`, `sort_order`, `is_query`, `is_insert`, `is_edit`, `is_detail`, `is_export`, `is_import`, `date_format`, `is_unique`, `relate`, `relate_type`, `select_limit`, `relate_search`) VALUES (1905151443000000104, 1905151443000000001, 'dept_id', '所属部门', 'BIGINT', 'relate-dept', 1, 1, '2026-05-15 06:49:47', '2026-05-15 06:49:47', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL);
+INSERT INTO `sys_lc_model_column` (`id`, `table_id`, `column_name`, `column_comment`, `column_type`, `component_type`, `is_required`, `is_list`, `create_time`, `update_time`, `column_category`, `del_flag`, `min_length`, `max_length`, `min_value`, `max_value`, `match_reg_exp`, `sort_order`, `is_query`, `is_insert`, `is_edit`, `is_detail`, `is_export`, `is_import`, `date_format`, `is_unique`, `relate`, `relate_type`, `select_limit`, `relate_search`) VALUES (1905151443000000105, 1905151443000000001, 'email', '用户邮箱', 'varchar(50)', 'input', 0, 0, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 0, 1, 1, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
+INSERT INTO `sys_lc_model_column` (`id`, `table_id`, `column_name`, `column_comment`, `column_type`, `component_type`, `is_required`, `is_list`, `create_time`, `update_time`, `column_category`, `del_flag`, `min_length`, `max_length`, `min_value`, `max_value`, `match_reg_exp`, `sort_order`, `is_query`, `is_insert`, `is_edit`, `is_detail`, `is_export`, `is_import`, `date_format`, `is_unique`, `relate`, `relate_type`, `select_limit`, `relate_search`) VALUES (1905151443000000106, 1905151443000000001, 'phonenumber', '手机号码', 'varchar(11)', 'input', 0, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
+INSERT INTO `sys_lc_model_column` (`id`, `table_id`, `column_name`, `column_comment`, `column_type`, `component_type`, `is_required`, `is_list`, `create_time`, `update_time`, `column_category`, `del_flag`, `min_length`, `max_length`, `min_value`, `max_value`, `match_reg_exp`, `sort_order`, `is_query`, `is_insert`, `is_edit`, `is_detail`, `is_export`, `is_import`, `date_format`, `is_unique`, `relate`, `relate_type`, `select_limit`, `relate_search`) VALUES (1905151443000000108, 1905151443000000001, 'remark', '备注', 'varchar(500)', 'textarea', 0, 0, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 1, 1, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
 COMMIT;
 
 -- ----------------------------
@@ -5505,12 +5516,13 @@ CREATE TABLE `sys_lc_model_table` (
   `order_num` int DEFAULT NULL COMMENT '排序号',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_table_name` (`table_name`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='低代码模型表元数据';
+) ENGINE=InnoDB AUTO_INCREMENT=1905151443000000002 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='低代码模型表元数据';
 
 -- ----------------------------
 -- Records of sys_lc_model_table
 -- ----------------------------
 BEGIN;
+INSERT INTO `sys_lc_model_table` (`id`, `category_id`, `table_name`, `module_name`, `table_comment`, `create_by`, `create_time`, `update_by`, `update_time`, `del_flag`, `flow_code`, `is_workflow_enabled`, `table_category`, `order_num`) VALUES (1905151443000000001, 301760433780559872, 'sys_user', '用户信息', '用户信息表', 'admin', '2026-05-15 06:49:47', 'admin', '2026-05-15 06:49:47', '0', NULL, '0', 'system', NULL);
 COMMIT;
 
 -- ----------------------------
@@ -5617,6 +5629,7 @@ CREATE TABLE `sys_lc_page_version` (
   `update_by` varchar(64) DEFAULT '' COMMENT '更新者',
   `update_time` datetime DEFAULT NULL COMMENT '更新时间',
   `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `vue_source` longtext COMMENT 'Vue源码备份',
   PRIMARY KEY (`id`),
   UNIQUE KEY `idx_version_unique_key` (`page_code`,`terminal_type`,`version_num`,`model_id`),
   UNIQUE KEY `idx_code_version_terminal_model` (`page_code`,`version_num`,`terminal_type`,`model_id`)
@@ -6452,29 +6465,5 @@ INSERT INTO `tmp_report_data_income` (`biz_income`, `bx_jj_yongjin`, `bx_zx_mone
 INSERT INTO `tmp_report_data_income` (`biz_income`, `bx_jj_yongjin`, `bx_zx_money`, `chengbao_gz_money`, `bx_gg_moeny`, `tb_zx_money`, `neikong_zx_money`, `total`) VALUES ('中石油参股', 72062.45, 0.00, 0.00, 0.00, 0.00, 0.00, 72062.75);
 INSERT INTO `tmp_report_data_income` (`biz_income`, `bx_jj_yongjin`, `bx_zx_money`, `chengbao_gz_money`, `bx_gg_moeny`, `tb_zx_money`, `neikong_zx_money`, `total`) VALUES ('非中石油', 1486526.90, 212070.72, 0.00, 0.00, 0.00, 226415.09, 1698597.62);
 COMMIT;
-
--- ----------------------------
--- Procedure structure for proc_jmdemo
--- ----------------------------
-DROP PROCEDURE IF EXISTS `proc_jmdemo`;
-delimiter ;;
-CREATE PROCEDURE `proc_jmdemo`(IN pageNo INT,IN pageSize INT)
-BEGIN
-    DECLARE begin_no INT;
-    SET begin_no = (pageNo-1)*pageSize;
- 
-    
-    SELECT * FROM rep_demo_dxtj
-    WHERE id >= (
-      SELECT id FROM rep_demo_dxtj
-      ORDER BY id ASC
-      LIMIT begin_no,1
-    )
-    ORDER BY id ASC
-    LIMIT pageSize;
- 
-END
-;;
-delimiter ;
 
 SET FOREIGN_KEY_CHECKS = 1;

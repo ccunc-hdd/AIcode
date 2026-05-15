@@ -53,6 +53,11 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
     @Override
     public List<AiSubsystemNode> selectSubsystemTree(SysCategoryTree sysCategoryTree, Long parentId, String nodeType,
             Boolean isLoadPage) {
+        // 当 isLoadPage 为 true 且是根节点查询时，检查并自动创建工作门户节点
+        if (Boolean.TRUE.equals(isLoadPage) && parentId == null) {
+            checkAndCreateWorkPortal();
+        }
+
         // 方案 A: 懒加载模式
         if (parentId != null && nodeType != null) {
             return handleLazyLoad(parentId, nodeType, isLoadPage);
@@ -405,7 +410,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
         if (LowCodeConstants.NODE_TYPE_MODULE.equals(node.getNodeType())) {
             SysLcModelTable model = new SysLcModelTable();
             model.setId(node.getId());
-            model.setTableComment(name);
+            model.setModuleName(name);
             model.setCategoryId(parentId);
             model.setOrderNum(getModelOrderNum(node.getSort(), parentId));
             sysLcModelService.updateModelTable(model);
@@ -483,5 +488,40 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                     .orElse(0);
         }
         return maxSort + 1;
+    }
+
+    /**
+     * 检查并自动创建工作门户节点
+     */
+    private void checkAndCreateWorkPortal() {
+        SysCategoryTree query = new SysCategoryTree();
+        query.setCategoryType(LowCodeConstants.CATEGORY_TYPE_MODULE);
+        List<SysCategoryTree> list = sysCategoryTreeService.selectSysCategoryTreeList(query);
+        boolean workPortalExists = false;
+        if (list != null) {
+            workPortalExists = list.stream()
+                    .anyMatch(cat -> "work_portal".equals(cat.getNodeValue()));
+        }
+
+        if (workPortalExists) {
+            return; // 工作门户已存在，无需创建
+        } else {
+            // 获取 module_type_root 节点的 ID 作为父节点
+            Long parentId = 0L;
+            SysCategoryTree rootQuery = new SysCategoryTree();
+            rootQuery.setNodeValue("module_type_root");
+            List<SysCategoryTree> roots = sysCategoryTreeService.selectSysCategoryTreeList(rootQuery);
+            if (roots != null && !roots.isEmpty()) {
+                parentId = roots.get(0).getId();
+            }
+
+            SysCategoryTree workPortal = new SysCategoryTree();
+            workPortal.setNodeName("工作门户");
+            workPortal.setNodeValue("work_portal");
+            workPortal.setCategoryType(LowCodeConstants.CATEGORY_TYPE_MODULE);
+            workPortal.setParentId(parentId);
+            workPortal.setOrderNum(0);
+            sysCategoryTreeService.insertSysCategoryTree(workPortal);
+        }
     }
 }

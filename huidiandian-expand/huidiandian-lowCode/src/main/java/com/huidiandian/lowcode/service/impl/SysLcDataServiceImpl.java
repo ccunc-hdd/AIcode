@@ -36,6 +36,16 @@ import com.huidiandian.lowcode.service.ISysLcModelRoleService;
 import com.huidiandian.system.service.ISysCategoryTreeService;
 import com.huidiandian.system.domain.SysCategoryTree;
 
+import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.lowcode.mapper.SysLcModelTableMapper;
+import cn.idev.excel.FastExcel;
+import cn.idev.excel.context.AnalysisContext;
+import cn.idev.excel.event.AnalysisEventListener;
+import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.web.multipart.MultipartFile;
+import java.net.URLEncoder;
+import java.util.*;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -61,6 +71,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
     @Autowired
     private ISysLcModelService sysLcModelService;
+
+    @Autowired
+    private SysLcModelTableMapper sysLcModelTableMapper;
 
     @Autowired
     private ISysCategoryTreeService categoryTreeService;
@@ -1075,5 +1088,183 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             totalRows += updateData(tableName, id, data);
         }
         return totalRows;
+    }
+
+    @Override
+    public void exportData(String tableName, Map<String, Object> queryParams, HttpServletResponse response) {
+        try {
+            SysLcModelTable table = sysLcModelService.getModelTableByTableName(tableName);
+            if (table == null) {
+                throw new ServiceException("模型不存在");
+            }
+            List<SysLcModelColumn> columns = sysLcModelService.selectModelColumnList(table.getId())
+                    .stream()
+                    .filter(c -> Integer.valueOf(1).equals(c.getIsList()))
+                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder, Comparator.nullsLast(Integer::compareTo)))
+                    .collect(Collectors.toList());
+
+            queryParams.put("pageNum", 1);
+            queryParams.put("pageSize", 100000);
+            TableDataInfo dataInfo = selectList(tableName, queryParams);
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> list = (List<Map<String, Object>>) dataInfo.getRows();
+
+            Map<String, Map<String, String>> transMap = buildTranslationMaps(tableName, columns, false);
+
+            List<List<String>> head = columns.stream()
+                    .map(c -> Collections.singletonList(c.getColumnName()))
+                    .collect(Collectors.toList());
+
+            List<List<Object>> dataRows = new ArrayList<>();
+            for (Map<String, Object> row : list) {
+                List<Object> rowData = new ArrayList<>();
+                for (SysLcModelColumn col : columns) {
+                    Object val = row.get(col.getColumnName());
+                    if (transMap.containsKey(col.getColumnName()) && val != null) {
+                        Map<String, String> m = transMap.get(col.getColumnName());
+                        String strVal = String.valueOf(val);
+                        if (strVal.contains(",")) {
+                            rowData.add(Arrays.stream(strVal.split(","))
+                                    .map(s -> m.getOrDefault(s.trim(), s))
+                                    .collect(Collectors.joining(",")));
+                        } else {
+                            rowData.add(m.getOrDefault(strVal, strVal));
+                        }
+                    } else {
+                        rowData.add(val);
+                    }
+                }
+                dataRows.add(rowData);
+            }
+
+            response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            response.setCharacterEncoding("utf-8");
+            String fileName = URLEncoder.encode(table.getModuleName() != null ? table.getModuleName() : tableName, "UTF-8").replaceAll("\\+", "%20");
+            response.setHeader("Content-disposition", "attachment;filename*=utf-8''" + fileName + ".xlsx");
+            FastExcel.write(response.getOutputStream()).head(head).sheet("数据").doWrite(dataRows);
+        } catch (Exception e) {
+            log.error("导出低代码数据失败", e);
+            throw new ServiceException("导出失败: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public AjaxResult importData(String tableName, MultipartFile file) {
+        try {
+            SysLcModelTable table = sysLcModelService.getModelTableByTableName(tableName);
+            if (table == null) {
+                throw new ServiceException("模型不存在");
+            }
+            List<SysLcModelColumn> columns = sysLcModelService.selectModelColumnList(table.getId())
+                    .stream()
+                    .filter(c -> Integer.valueOf(1).equals(c.getIsList()))
+                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder, Comparator.nullsLast(Integer::compareTo)))
+                    .collect(Collectors.toList());
+
+            Map<String, Map<String, String>> reverseTransMap = buildTranslationMaps(tableName, columns, true);
+            List<Map<String, Object>> importList = new ArrayList<>();
+            List<String> errorMessages = new ArrayList<>();
+            Map<String, Set<String>> excelUniqueValues = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
+
+            FastExcel.read(file.getInputStream(), new AnalysisEventListener<Map<Integer, String>>() {
+                @Override
+                public void invoke(Map<Integer, String> data, AnalysisContext context) {
+                    int rowIndex = context.readRowHolder().getRowIndex() + 1;
+                    if (rowIndex == 1) return;
+
+                    Map<String, Object> row = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
+                    StringBuilder rowError = new StringBuilder();
+
+                    for (int i = 0; i < columns.size(); i++) {
+                        SysLcModelColumn col = columns.get(i);
+                        String cellVal = data.get(i);
+                        String columnName = col.getColumnName();
+                        String columnLabel = col.getColumnComment();
+
+                        if (Integer.valueOf(1).equals(col.getIsRequired()) && StringUtils.isEmpty(cellVal)) {
+                            rowError.append("字段 [").append(columnLabel).append("] 不能为空; ");
+                        }
+
+                        if (StringUtils.isEmpty(cellVal)) continue;
+
+                        if (Integer.valueOf(1).equals(col.getIsUnique())) {
+                            Set<String> values = excelUniqueValues.computeIfAbsent(columnName, k -> new HashSet<>());
+                            if (values.contains(cellVal)) {
+                                rowError.append("字段 [").append(columnLabel).append("] 在 Excel 中重复; ");
+                            } else {
+                                values.add(cellVal);
+                                String checkSql = " AND `" + columnName + "` = '" + cellVal + "' AND del_flag = '0'";
+                                Integer count = sysLcModelTableMapper.checkPhysicalTableExists(tableName) > 0 ?
+                                        sysLcDataMapper.checkDataScopeCount(tableName, null, checkSql) : 0;
+                                if (count != null && count > 0) {
+                                    rowError.append("字段 [").append(columnLabel).append("] 的值 [").append(cellVal).append("] 在系统中已存在; ");
+                                }
+                            }
+                        }
+
+                        if (reverseTransMap.containsKey(columnName)) {
+                            Map<String, String> m = reverseTransMap.get(columnName);
+                            if (cellVal.contains(",")) {
+                                row.put(columnName, Arrays.stream(cellVal.split(","))
+                                        .map(s -> m.getOrDefault(s.trim(), s))
+                                        .collect(Collectors.toList()));
+                            } else {
+                                row.put(columnName, m.getOrDefault(cellVal, cellVal));
+                            }
+                        } else {
+                            row.put(columnName, cellVal);
+                        }
+                    }
+
+                    if (rowError.length() > 0) {
+                        errorMessages.add("第 " + rowIndex + " 行: " + rowError.toString());
+                    } else if (!row.isEmpty()) {
+                        importList.add(row);
+                    }
+                }
+                @Override
+                public void doAfterAllAnalysed(AnalysisContext context) {}
+            }).sheet().doRead();
+
+            if (!errorMessages.isEmpty()) {
+                return AjaxResult.error("导入校验失败，共 " + errorMessages.size() + " 处错误", errorMessages);
+            }
+            if (importList.isEmpty()) {
+                return AjaxResult.error("导入数据为空");
+            }
+
+            insertDataBatch(tableName, importList);
+            return AjaxResult.success("导入成功，共 " + importList.size() + " 条记录");
+        } catch (Exception e) {
+            log.error("导入低代码数据失败", e);
+            return AjaxResult.error("导入异常: " + e.getMessage());
+        }
+    }
+
+    private Map<String, Map<String, String>> buildTranslationMaps(String tableName, List<SysLcModelColumn> columns, boolean reverse) {
+        Map<String, Map<String, String>> fieldMaps = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
+        for (SysLcModelColumn col : columns) {
+            if (LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(col.getComponentType())) {
+                String categoryType = tableName + "_" + col.getColumnName();
+                SysCategoryTree query = new SysCategoryTree();
+                query.setCategoryType(categoryType);
+                query.setStatus("0");
+                List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
+                if (nodes != null && !nodes.isEmpty()) {
+                    Map<String, String> map = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
+                    for (SysCategoryTree node : nodes) {
+                        String idStr = String.valueOf(node.getId());
+                        String name = node.getNodeName();
+                        if (reverse) {
+                            map.put(name, idStr);
+                        } else {
+                            map.put(idStr, name);
+                        }
+                    }
+                    fieldMaps.put(col.getColumnName(), map);
+                }
+            }
+        }
+        return fieldMaps;
     }
 }

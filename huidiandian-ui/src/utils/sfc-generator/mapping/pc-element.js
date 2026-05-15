@@ -71,6 +71,11 @@ export const EL_COMPONENTS_STRATEGY = {
               <file-upload ${prop} :action="getUploadAction('${tableName}')" :disabled="isReadOnly" />`,
   "city-select": (col, prop, value) => `
               <city-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`,
+  "relate-dept": (col, prop, value) => `
+              <span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
+              <el-cascader v-else ${prop} :options="${col.columnName}Options" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${col.columnComment}" style="width: 100%" />`,
+  "relate-user": (col, prop) => `
+              <RelatedField ${prop} table-name="sys_user" column-name="${col.columnName}" dialog-type="select" show-type="title" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`,
   "map": (col, prop, value) => `
               <map-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`,
   "default": (col, prop, value) => `

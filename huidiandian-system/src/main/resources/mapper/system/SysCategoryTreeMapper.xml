@@ -36,6 +36,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 <where>
                     <if test="categoryType != null and categoryType != ''"> and category_type = #{categoryType}</if>
                     <if test="nodeName != null and nodeName != ''"> and node_name like concat('%', #{nodeName}, '%')</if>
+                    <if test="nodeValue != null and nodeValue != ''"> and node_value = #{nodeValue}</if>
                     <if test="status != null and status != ''"> and status = #{status}</if>
                 </where>
             </when>
@@ -44,6 +45,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
                 <where>
                     <if test="categoryType != null and categoryType != ''"> and category_type = #{categoryType}</if>
                     <if test="nodeName != null and nodeName != ''"> and node_name like concat('%', #{nodeName}, '%')</if>
+                    <if test="nodeValue != null and nodeValue != ''"> and node_value = #{nodeValue}</if>
                     <if test="status != null and status != ''"> and status = #{status}</if>
                 </where>
             </otherwise>

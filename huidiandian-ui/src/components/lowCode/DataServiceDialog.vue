@@ -212,14 +212,9 @@
                         <span class="meta-label">模块名称：</span>
                         <div class="module-select-wrap">
                             <div class="module-tags-box">
-                                <el-tag
-                                    v-for="item in selectedModulesForDisplay"
-                                    :key="item.id"
-                                    closable
-                                    type="info"
-                                    @close="removeSelectedModule(item.id)"
-                                >
-                                    {{ item.moduleName}} ({{ item.tableName }})
+                                <el-tag v-for="item in selectedModulesForDisplay" :key="item.id" closable type="info"
+                                    @close="removeSelectedModule(item.id)">
+                                    {{ item.moduleName }} ({{ item.tableName }})
                                 </el-tag>
                                 <span v-if="!selectedModulesForDisplay.length" class="module-placeholder">尚未选择模块</span>
                             </div>
@@ -241,7 +236,8 @@
                 </div>
 
                 <div class="ai-sql-content-box">
-                    <el-input ref="aiSqlInputRef" v-model="aiSqlDialog.aiSql" type="textarea" :rows="6" placeholder="AI生成的SQL将显示在这里..." />
+                    <el-input ref="aiSqlInputRef" v-model="aiSqlDialog.aiSql" type="textarea" :rows="6"
+                        placeholder="AI生成的SQL将显示在这里..." />
                 </div>
                 <div>
                     <el-button type="primary" plain @click="openSqlTestPage">测试</el-button>
@@ -257,21 +253,12 @@
             </template>
         </el-dialog>
 
-        <el-dialog
-            v-model="modulePicker.open"
-            title="选择模块（可多选）"
-            width="820px"
-            append-to-body
-            @open="onModulePickerOpen"
-        >
+        <el-dialog v-model="modulePicker.open" title="选择模块（可多选）" width="820px" append-to-body
+            @open="onModulePickerOpen">
             <el-row :gutter="12" style="margin-bottom: 12px;">
                 <el-col :span="16">
-                    <el-input
-                        v-model="modulePicker.keyword"
-                        clearable
-                        placeholder="输入模型名称"
-                        @keyup.enter="handleModulePickerQuery"
-                    />
+                    <el-input v-model="modulePicker.keyword" clearable placeholder="输入模型名称"
+                        @keyup.enter="handleModulePickerQuery" />
                 </el-col>
                 <el-col :span="8" style="display: flex; justify-content: flex-end;">
                     <el-button type="primary" @click="handleModulePickerQuery">搜索</el-button>
@@ -279,28 +266,17 @@
                 </el-col>
             </el-row>
 
-            <el-table
-                ref="moduleTableRef"
-                v-loading="modulePicker.loading"
-                :data="aiSqlDialog.moduleOptions"
-                row-key="id"
-                height="360px"
-                @selection-change="onModuleTableSelectionChange"
-            >
+            <el-table ref="moduleTableRef" v-loading="modulePicker.loading" :data="aiSqlDialog.moduleOptions"
+                row-key="id" height="360px" @selection-change="onModuleTableSelectionChange">
                 <el-table-column type="selection" width="55" />
                 <el-table-column label="模型名称" prop="moduleName" />
                 <el-table-column label="表名称" prop="tableName" />
             </el-table>
             <div style="margin-top: 12px; display: flex; justify-content: flex-end;">
-                <el-pagination
-                    v-show="modulePicker.total > 0"
-                    :total="modulePicker.total"
-                    v-model:current-page="modulePicker.pageNum"
-                    v-model:page-size="modulePicker.pageSize"
-                    layout="total, sizes, prev, pager, next"
-                    @current-change="getModulePickerPage"
-                    @size-change="getModulePickerPage"
-                />
+                <el-pagination v-show="modulePicker.total > 0" :total="modulePicker.total"
+                    v-model:current-page="modulePicker.pageNum" v-model:page-size="modulePicker.pageSize"
+                    layout="total, sizes, prev, pager, next" @current-change="getModulePickerPage"
+                    @size-change="getModulePickerPage" />
             </div>
 
             <template #footer>
@@ -332,27 +308,19 @@
                     </div>
                 </el-form-item>
                 <el-form-item label="请求参数">
-                    <el-input 
-                        v-model="sqlTestDialog.params" 
-                        type="textarea" 
-                        :rows="5" 
-                        placeholder='请输入 JSON 格式参数，例如: {"userId": 1, "page": 1, "perPage": 10}' 
-                    />
+                    <el-input v-model="sqlTestDialog.params" type="textarea" :rows="5"
+                        placeholder='请输入 JSON 格式参数，例如: {"userId": 1, "page": 1, "perPage": 10}' />
                 </el-form-item>
                 <el-form-item label="返回结果">
-                    <el-input 
-                        v-model="sqlTestDialog.result" 
-                        type="textarea" 
-                        :rows="10" 
-                        disabled 
-                        placeholder="点击执行后查看结果..." 
-                    />
+                    <el-input v-model="sqlTestDialog.result" type="textarea" :rows="10" disabled
+                        placeholder="点击执行后查看结果..." />
                 </el-form-item>
             </el-form>
             <template #footer>
                 <div class="dialog-footer">
                     <el-button @click="sqlTestDialog.open = false">关 闭</el-button>
-                    <el-button type="primary" :loading="sqlTestDialog.loading" @click="handleExecuteSqlTest">执 行</el-button>
+                    <el-button type="primary" :loading="sqlTestDialog.loading" @click="handleExecuteSqlTest">执
+                        行</el-button>
                 </div>
             </template>
         </el-dialog>
@@ -733,16 +701,16 @@ async function handleAiRewriteSql() {
                             } catch (e) {
                                 chunkText = content;
                             }
-                            
+
                             // 追加内容
                             aiSqlDialog.aiSql += chunkText;
-                            
+
                             // 实时过滤包裹的 ```sql 和 ```
                             // 特别是针对大模型常见的输出模式进行清理
                             aiSqlDialog.aiSql = aiSqlDialog.aiSql
                                 .replace(/```sql\n?/gi, '')
                                 .replace(/```/g, '');
-                            
+
                             // 额外处理：如果开头残留了独立且大小写不敏感的 "sql" 单词（通常是 Markdown 标签残留）
                             // 匹配开头是 sql 后面跟着换行或空格的情况
                             if (/^sql\s+/i.test(aiSqlDialog.aiSql)) {

@@ -42,3 +42,11 @@ export function delPrompt(id) {
         method: 'delete'
     })
 }
+
+// 从主库同步全量提示词
+export function syncFromMaster() {
+    return request({
+        url: '/ai/prompt/syncFromMaster',
+        method: 'post'
+    })
+}

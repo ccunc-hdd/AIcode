@@ -183,15 +183,13 @@
                         <el-option label="快速添加" value="quick_add" />
                     </el-select>
                 </el-form-item>
-                <el-form-item v-if="form.componentType === 'input-relate'" label="搜索条件" prop="relateSearch">
-                    <el-input 
-                      v-model="form.relateSearch" 
-                      type="textarea"
-                      :rows="3"
-                      placeholder="请输入搜索条件，例如：status=1,type=normal" 
-                    />
+                <el-form-item v-if="form.componentType === 'input-relate' || 'relate-user'" label="搜索条件"
+                    prop="relateSearch">
+                    <el-input v-model="form.relateSearch" type="textarea" :rows="3"
+                        placeholder="请输入搜索条件，例如：status=1,type=normal" />
                 </el-form-item>
-                <el-form-item label="数量限制" v-if="UPLOAD_COMPONENTS.includes(form.componentType)||form.componentType === 'input-relate'">
+                <el-form-item label="数量限制"
+                    v-if="UPLOAD_COMPONENTS.includes(form.componentType) || form.componentType === 'input-relate'">
                     <el-input-number v-model="form.selectLimit" :min="1" placeholder="限制数量" style="width: 100%" />
                 </el-form-item>
                 <el-form-item label="显示排序" prop="sortOrder">
@@ -232,9 +230,11 @@
                 <el-table-column type="selection" width="55" align="center" v-if="form.relateType === 'multi_module'" />
                 <el-table-column label="模块名称" align="center" prop="moduleName" />
                 <el-table-column label="物理名称" align="center" prop="tableName" />
-                <el-table-column label="操作" align="center" class-name="small-padding fixed-width" v-if="form.relateType !== 'multi_module'">
+                <el-table-column label="操作" align="center" class-name="small-padding fixed-width"
+                    v-if="form.relateType !== 'multi_module'">
                     <template #default="scope">
-                        <el-button link type="primary" icon="Check" @click="handleTableSelected(scope.row)">选择</el-button>
+                        <el-button link type="primary" icon="Check"
+                            @click="handleTableSelected(scope.row)">选择</el-button>
                     </template>
                 </el-table-column>
             </el-table>

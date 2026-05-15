@@ -40,6 +40,9 @@ huidiandian:
   # ============================================================
   cluster:
     enabled: false
+  # 限流开关（默认开启，压测时可以设为 false 关闭限流拦截）
+  limiter:
+    enabled: true
 
 # RocketMQ 配置
 rocketmq:

@@ -7,13 +7,12 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
  * 
  * @author huidiandian
  */
-public interface IAiChatService 
-{
+public interface IAiChatService {
     /**
      * 流式对话
      * 
      * @param content 对话内容
-     * @param taskId 任务ID
+     * @param taskId  任务ID
      * @param emitter SseEmitter
      * @return SseEmitter
      */

@@ -63,7 +63,10 @@ public class PromptSyncConsumer implements RocketMQListener<PromptSyncDTO> {
     protected void doDispatch(PromptSyncDTO syncDTO) {
         // 1. 如果指定了特定目标应用，则只同步该应用 (如：应用创建时的全量同步)
         if (StringUtils.isNotEmpty(syncDTO.getTargetAppKey())) {
-            doSyncToApp(syncDTO.getTargetAppKey(), syncDTO);
+            SysApp targetApp = sysAppService.selectSysAppByAppKey(syncDTO.getTargetAppKey());
+            if (targetApp != null) {
+                doSyncToApp(targetApp, syncDTO);
+            }
             return;
         }
 
@@ -79,19 +82,26 @@ public class PromptSyncConsumer implements RocketMQListener<PromptSyncDTO> {
             if (StringUtils.isEmpty(appKey) || "master".equals(appKey)) {
                 continue;
             }
-            doSyncToApp(appKey, syncDTO);
+            doSyncToApp(app, syncDTO);
         }
     }
 
     /**
      * 对特定应用执行同步
      */
-    protected void doSyncToApp(String appKey, PromptSyncDTO dto) {
+    protected void doSyncToApp(SysApp app, PromptSyncDTO dto) {
+        String appKey = app.getAppKey();
         try {
             if ("init".equals(dto.getType())) {
                 // 特殊逻辑：初始化同步（全量拷贝），复用 Service 层逻辑
                 promptService.syncPromptToApp(appKey);
             } else {
+                // 需求：修改提示词时，配置了独立提示词的子应用不做修改；增加提示词时，子应用也要增加
+                if ("update".equals(dto.getType()) && "1".equals(app.getIsIndependentPrompt())) {
+                    log.info("子应用 [{}] 已开启独立提示词，跳过修改同步", appKey);
+                    return;
+                }
+
                 // 普通增量同步
                 DynamicDataSourceContextHolder.push(appKey);
                 try {

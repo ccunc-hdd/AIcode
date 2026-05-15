@@ -15,8 +15,7 @@ import java.util.concurrent.Executors;
  * @author huidiandian
  */
 @Service("aiChatService")
-public class AiChatServiceImpl implements IAiChatService 
-{
+public class AiChatServiceImpl implements IAiChatService {
     @Autowired
     private DashScopeAdapter dashScopeAdapter;
 
@@ -26,14 +25,13 @@ public class AiChatServiceImpl implements IAiChatService
      * 流式对话实现 (模拟流式，实际调用同步接口或根据具体SDK实现流式)
      */
     @Override
-    public SseEmitter streamChat(String content, String taskId, SseEmitter emitter)
-    {
+    public SseEmitter streamChat(String content, String taskId, SseEmitter emitter) {
         executor.execute(() -> {
             try {
                 // 这里可以根据实际 DashScope SDK 的流式 API 进行调整
                 // 目前先调用同步接口并一次性返回，或分段模拟
                 String response = dashScopeAdapter.generateText("你是一个得力的助手。", content);
-                
+
                 // 分段发送模拟流式效果
                 if (response != null) {
                     String[] chunks = response.split("(?<=\\G.{10})"); // 每10个字符一段

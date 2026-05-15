@@ -12,6 +12,8 @@
         <result property="status" column="status"/>
         <result property="terminalType" column="terminal_type"/>
         <result property="modelId" column="model_id"/>
+        <result property="vueSource" column="vue_source"/>
+
         <result property="createBy" column="create_by"/>
         <result property="createTime" column="create_time"/>
         <result property="updateBy" column="update_by"/>
@@ -20,9 +22,10 @@
     </resultMap>
 
     <sql id="selectSysLcPageVersionVo">
-        select id, page_code, version_num, module_path, status, terminal_type, model_id, create_by, create_time, update_by, update_time, remark
+        select id, page_code, version_num, module_path, status, terminal_type, model_id, vue_source, create_by, create_time, update_by, update_time, remark
         from sys_lc_page_version
     </sql>
+
 
     <select id="selectList" parameterType="SysLcPageVersion" resultMap="SysLcPageVersionResult">
         <include refid="selectSysLcPageVersionVo"/>
@@ -61,6 +64,8 @@
             <if test="status != null and status != ''">status,</if>
             <if test="terminalType != null and terminalType != ''">terminal_type,</if>
             <if test="modelId != null">model_id,</if>
+            <if test="vueSource != null and vueSource != ''">vue_source,</if>
+
             <if test="createBy != null">create_by,</if>
             <if test="createTime != null">create_time,</if>
             <if test="updateBy != null">update_by,</if>
@@ -75,6 +80,8 @@
             <if test="status != null and status != ''">#{status},</if>
             <if test="terminalType != null and terminalType != ''">#{terminalType},</if>
             <if test="modelId != null">#{modelId},</if>
+            <if test="vueSource != null and vueSource != ''">#{vueSource},</if>
+
             <if test="createBy != null">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>
             <if test="updateBy != null">#{updateBy},</if>

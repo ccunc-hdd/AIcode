@@ -19,8 +19,7 @@ import com.huidiandian.common.core.controller.BaseController;
  */
 @RestController
 @RequestMapping("/ai/chat")
-public class AiChatController extends BaseController
-{
+public class AiChatController extends BaseController {
     @Autowired
     private IAiChatService chatService;
 
@@ -31,8 +30,7 @@ public class AiChatController extends BaseController
      * @return SseEmitter
      */
     @PostMapping(value = "/stream", produces = "text/event-stream")
-    public SseEmitter streamChat(@RequestBody AiChatVo vo)
-    {
+    public SseEmitter streamChat(@RequestBody AiChatVo vo) {
         // 设置超时时间为 5 分钟，防止长文本生成时提前超时
         SseEmitter emitter = new SseEmitter(300000L);
         return chatService.streamChat(vo.getContent(), vo.getTaskId(), emitter);

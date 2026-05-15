@@ -8,7 +8,8 @@
         <!-- 推荐结果面板 -->
         <div class="recommend-panel">
             <div class="panel-actions">
-                <el-button type="primary" @click="handleAddWorkPortal(null)">添加工作门户</el-button>
+                <el-button type="primary" @click="handleAddWorkPortal(null)">设计工作门户</el-button>
+                <el-button type="success" @click="handleDesignWorkBench">设计工作台</el-button>
             </div>
 
             <!-- 树形展示列表 (业务逻辑列) -->
@@ -416,6 +417,28 @@ async function handleAddWorkPortal() {
         proxy.$modal.msgSuccess(`正在为系统推荐工作门户方案...`);
         const pageList = parseAiResult(resultText);
         // 2. 如果解析到了页面对象，调用后端接口提交
+        await commitPages(pageList, workPortalNodeId.value, 'sys');
+    });
+}
+
+/** 触发推荐工作台 */
+async function handleDesignWorkBench() {
+    if (!openAiDialog) return;
+    // 提示词：推荐工作台
+    const promptId = "313508337834659840";
+    openAiDialog('设计工作台', {
+        id: promptId,
+        nodeId: '',
+        moduleId: '',
+        templateId: '',
+        columnId: '',
+        dataServiceId: '',
+        selectedModelIds: '',
+        dataId: ''
+    }, async (resultText) => {
+        proxy.$modal.msgSuccess(`正在为系统推荐工作台方案...`);
+        const pageList = parseAiResult(resultText);
+        // 确认应用后调用方法和handleAddWorkPortal一致
         await commitPages(pageList, workPortalNodeId.value, 'sys');
     });
 }

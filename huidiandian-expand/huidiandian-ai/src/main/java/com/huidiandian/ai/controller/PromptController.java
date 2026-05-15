@@ -105,4 +105,15 @@ public class PromptController extends BaseController {
         String result = promptService.prompt(vo);
         return result;
     }
+
+    /**
+     * 从主库同步全量提示词
+     */
+    @PreAuthorize("@ss.hasPermi('ai:prompt:edit')")
+    @Log(title = "AI提示词同步", businessType = BusinessType.UPDATE)
+    @PostMapping("/syncFromMaster")
+    public AjaxResult syncFromMaster() {
+        promptService.syncFromMaster();
+        return success();
+    }
 }

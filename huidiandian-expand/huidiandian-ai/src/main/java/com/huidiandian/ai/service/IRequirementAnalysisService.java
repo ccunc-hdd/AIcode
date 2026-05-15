@@ -12,6 +12,12 @@ public interface IRequirementAnalysisService {
     public RequirementAnalysis getOrCreate();
 
     /**
+     * 按 id 获取记录
+     */
+    public RequirementAnalysis getById(Long id);
+
+
+    /**
      * 保存记录（新增或更新）
      */
     public int save(RequirementAnalysis requirementAnalysis);

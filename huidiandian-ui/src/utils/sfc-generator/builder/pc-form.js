@@ -57,13 +57,20 @@ function genScript(table, columns) {
 
   const loadOptionsLogic = businessCols
     .filter(col => isSelectType(col.componentType))
-    .map(col => `  metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId.value).then(data => {
+    .map(col => {
+      if (col.componentType === 'relate-dept') {
+        return `  request({ url: '/system/user/deptTree', method: 'get' }).then(res => {
+    ${col.columnName}Options.value = res.data;
+  });`;
+      }
+      return `  metadataStore.getCategoryTree('${table.tableName}_${col.columnName}', appId.value).then(data => {
     if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('${col.componentType}')) {
       ${col.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
     } else {
       ${col.columnName}Options.value = data || [];
     }
-  });`)
+  });`;
+    })
     .join('\n');
 
   const uploadDetailLogic = columns

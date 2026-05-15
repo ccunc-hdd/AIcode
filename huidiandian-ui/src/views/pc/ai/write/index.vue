@@ -376,7 +376,11 @@
                         </template>
                     </el-table-column>
                     <el-table-column label="服务名称" prop="name"  />
-                    <el-table-column label="服务编码" prop="code"  />
+                    <el-table-column label="服务编码" prop="code">
+                        <template #default="scope">
+                            <el-input v-model="scope.row.code" placeholder="请输入服务编码" />
+                        </template>
+                    </el-table-column>
                 </el-table>
             </div>
         </div>
@@ -817,9 +821,14 @@ function handleRollback(row) {
             modelId: row.modelId
         });
     }).then(() => {
-        proxy.$modal.msgSuccess("回退成功，预览已生效");
+        proxy.$modal.msgSuccess("回退成功，源码已还原，预览已生效");
         versionOpen.value = false;
+        // 重新加载当前页面数据以更新编辑器代码
+        if (form.value.id) {
+            loadData(form.value.id);
+        }
     });
+
 }
 
 /** 下一步 */

@@ -10,6 +10,7 @@ import org.aspectj.lang.reflect.MethodSignature;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
@@ -30,6 +31,9 @@ import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 public class RateLimiterAspect {
     private static final Logger log = LoggerFactory.getLogger(RateLimiterAspect.class);
 
+    @Value("${huidiandian.limiter.enabled:true}")
+    private boolean enabled;
+
     private RedisTemplate<Object, Object> redisTemplate;
 
     private RedisScript<Long> limitScript;
@@ -46,6 +50,9 @@ public class RateLimiterAspect {
 
     @Before("@within(com.huidiandian.common.annotation.RateLimiter) || @annotation(com.huidiandian.common.annotation.RateLimiter)")
     public void doBefore(JoinPoint point) throws Throwable {
+        if (!enabled) {
+            return;
+        }
         RateLimiter rateLimiter = getAnnotationRateLimiter(point);
         if (rateLimiter == null) {
             return;
