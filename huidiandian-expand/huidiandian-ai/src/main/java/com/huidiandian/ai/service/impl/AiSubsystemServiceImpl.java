@@ -123,7 +123,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                 });
 
         List<AiSubsystemNode> treeList = buildAiSubsystemTree(nodeList, isLoadPage);
-        return optimizeTreeResult(treeList);
+        return treeList;
     }
 
     private List<AiSubsystemNode> handleLazyLoad(Long parentId, String nodeType, Boolean isLoadPage) {
@@ -454,15 +454,6 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                 .collect(Collectors.toList());
     }
 
-    private List<AiSubsystemNode> optimizeTreeResult(List<AiSubsystemNode> treeList) {
-        if (treeList != null && treeList.size() == 1) {
-            AiSubsystemNode node = treeList.get(0);
-            if (node.getChildren() != null && !node.getChildren().isEmpty()) {
-                return node.getChildren().stream().map(n -> (AiSubsystemNode) n).collect(Collectors.toList());
-            }
-        }
-        return treeList == null ? new ArrayList<>() : treeList;
-    }
 
     /**
      * 获取模型节点的排序号。如果传入的 sort 为空，则取当前分类下已有模型的最大排序号 + 1
@@ -520,7 +511,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             workPortal.setNodeValue("work_portal");
             workPortal.setCategoryType(LowCodeConstants.CATEGORY_TYPE_MODULE);
             workPortal.setParentId(parentId);
-            workPortal.setOrderNum(0);
+            workPortal.setOrderNum(-1);
             sysCategoryTreeService.insertSysCategoryTree(workPortal);
         }
     }

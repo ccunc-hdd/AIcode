@@ -89,7 +89,7 @@ public class SysLcDataController extends BaseController {
             return sysLcDataService.selectMultiList(tableName, queryParams);
         }
         checkModel(tableName);
-        
+
         return sysLcDataService.selectList(tableName, queryParams);
     }
 
@@ -101,6 +101,17 @@ public class SysLcDataController extends BaseController {
     public AjaxResult getInfo(@PathVariable("tableName") String tableName, @PathVariable("id") Long id) {
         checkModel(tableName);
         return AjaxResult.success(sysLcDataService.selectById(tableName, id));
+    }
+
+    /**
+     * 根据 params 条件获取详细信息
+     */
+    @Anonymous
+    @GetMapping(value = "/{tableName}/getInfoByParams")
+    public AjaxResult getInfoByParams(@PathVariable("tableName") String tableName,
+            @RequestParam Map<String, Object> queryParams) {
+        checkModel(tableName);
+        return AjaxResult.success(sysLcDataService.selectOne(tableName, queryParams));
     }
 
     /**
@@ -118,7 +129,8 @@ public class SysLcDataController extends BaseController {
      */
     @Log(title = "动态数据批量录入", businessType = BusinessType.INSERT)
     @PostMapping("/{tableName}/batch")
-    public AjaxResult addBatch(@PathVariable("tableName") String tableName, @RequestBody List<Map<String, Object>> dataList) {
+    public AjaxResult addBatch(@PathVariable("tableName") String tableName,
+            @RequestBody List<Map<String, Object>> dataList) {
         checkModel(tableName);
         return AjaxResult.success(sysLcDataService.insertDataBatch(tableName, dataList));
     }
@@ -139,7 +151,8 @@ public class SysLcDataController extends BaseController {
      */
     @Log(title = "动态数据批量修改", businessType = BusinessType.UPDATE)
     @PutMapping("/{tableName}/batch")
-    public AjaxResult editBatch(@PathVariable("tableName") String tableName, @RequestBody List<Map<String, Object>> dataList) {
+    public AjaxResult editBatch(@PathVariable("tableName") String tableName,
+            @RequestBody List<Map<String, Object>> dataList) {
         checkModel(tableName);
         return AjaxResult.success(sysLcDataService.updateDataBatch(tableName, dataList));
     }
@@ -169,7 +182,8 @@ public class SysLcDataController extends BaseController {
      */
     @Anonymous
     @GetMapping("/{tableName}/export")
-    public void export(@PathVariable("tableName") String tableName, @RequestParam Map<String, Object> queryParams, HttpServletResponse response) {
+    public void export(@PathVariable("tableName") String tableName, @RequestParam Map<String, Object> queryParams,
+            HttpServletResponse response) {
         sysLcDataService.exportData(tableName, queryParams, response);
     }
 

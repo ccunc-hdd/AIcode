@@ -1,0 +1,61 @@
+
+.tree-column[data-v-90cb6757] {
+  border-right: 1px solid #ebeef5;
+  transition: width 0.3s;
+}
+.head-container[data-v-90cb6757] {
+  margin-bottom: 20px;
+}
+.toggle-tree[data-v-90cb6757] {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 60px;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  border-radius: 15px;
+  border: 1px solid #409eff;
+  z-index: 100;
+  box-shadow: 0 0 4px rgba(0,0,0,0.1);
+  color: #409eff;
+  opacity: 0.6;
+  transition: all 0.3s;
+}
+.toggle-tree[data-v-90cb6757]:hover {
+  opacity: 1;
+  width: 18px;
+  background: #f0f7ff;
+}
+.query-form[data-v-90cb6757] {
+  margin-bottom: 15px;
+  background: #fff;
+  padding: 15px 15px 0 15px;
+  border-radius: 4px;
+}
+.form-dialog[data-v-90cb6757] .el-dialog__header {
+  padding: 0 !important;
+  margin: 0 !important;
+  display: none;
+}
+.form-dialog[data-v-90cb6757] .el-dialog__body {
+  padding: 0 !important;
+}
+.form-dialog[data-v-90cb6757] .app-container {
+  padding: 0 !important;
+}
+.form-dialog[data-v-90cb6757] .el-card {
+  border: none;
+}
+.preview-dialog[data-v-90cb6757] .el-dialog__body {
+  padding: 0 !important;
+  overflow: hidden;
+}
+.preview-dialog[data-v-90cb6757] .el-dialog__header {
+  margin: 0;
+  padding: 15px 20px;
+  border-bottom: 1px solid #f2f2f2;
+}

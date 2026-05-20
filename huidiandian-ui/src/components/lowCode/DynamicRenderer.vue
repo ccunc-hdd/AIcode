@@ -40,6 +40,10 @@ const loading = ref(true)
 const remoteComponent = shallowRef(null)
 const errorMsg = ref('')
 
+import { useRoute } from 'vue-router'
+
+const route = useRoute()
+
 const loadDynamicComponent = async () => {
   if (!props.path) return
   loading.value = true
@@ -49,7 +53,8 @@ const loadDynamicComponent = async () => {
   const cleanPath = props.path.replace(/\/$/, '')
 
   try {
-    const res = await getPageRegistry(cleanPath)
+    const version = route.query._version
+    const res = await getPageRegistry(cleanPath, version)
     if (res.code === 200 && res.data) {
       // 修复路径中的双斜杠问题，同时保护协议头不被破坏
       let entryUrl = res.data.remoteUrl;

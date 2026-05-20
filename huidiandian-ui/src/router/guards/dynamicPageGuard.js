@@ -41,7 +41,7 @@ export async function runDynamicPageGuard(to, from) {
     const res = await request({
       url: '/api/lowcode/page/registry',
       method: 'get',
-      params: { route: requestRoute },
+      params: { route: requestRoute, version: to.query._version },
       headers: { ignoreGlobalError: true }
     })
 

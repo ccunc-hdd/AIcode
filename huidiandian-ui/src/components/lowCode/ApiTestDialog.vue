@@ -111,7 +111,13 @@ function handleExecuteTest() {
 
 /** 复制调用示例 */
 function handleCopyUsage() {
-    const codeSnippet = `executeDataService('${testForm.code}', '${testForm.method}', ${testForm.paramsStr}).then(res => {
+    const method = (testForm.method || 'GET').toLowerCase();
+    const paramField = method === 'get' ? 'params' : 'data';
+    const codeSnippet = `request({
+    url: '/lowcode/api/execute/${testForm.code}',
+    method: '${method}',
+    ${paramField}: ${testForm.paramsStr}
+}).then(res => {
     // console.log('请求结果:', res);
 });`;
     

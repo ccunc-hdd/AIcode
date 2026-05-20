@@ -13,7 +13,7 @@ huidiandian:
   # 验证码类型 math 数字计算 char 字符验证
   captchaType: char
   # 初始化数据库的 SQL 脚本路径
-  initSqlPath: /Volumes/XU/projects/base-ry/sql/init.sql
+  initSqlPath: /Volumes/MacData/projects/base-ry/sql/init.sql
 
   mq:
     topic: huidiandian_app_topic

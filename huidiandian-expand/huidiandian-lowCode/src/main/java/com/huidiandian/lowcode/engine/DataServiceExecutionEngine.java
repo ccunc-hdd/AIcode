@@ -195,7 +195,8 @@ public class DataServiceExecutionEngine {
      */
     private String buildCacheKey(String code, Map<String, Object> params) {
         String appKey = DynamicDataSourceContextHolder.getDataSourceType();
-        StringBuilder sb = new StringBuilder(StringUtils.isNotEmpty(appKey) && !"master".equals(appKey) ? appKey + ":" : "");
+        StringBuilder sb = new StringBuilder(
+                StringUtils.isNotEmpty(appKey) && !"master".equals(appKey) ? appKey + ":" : "");
         sb.append(CACHE_KEY_PREFIX).append(code).append(":");
         if (params == null || params.isEmpty()) {
             sb.append("no_params");
@@ -213,15 +214,15 @@ public class DataServiceExecutionEngine {
     private Object doExecuteInternal(SysLcDataService serviceConfig, Map<String, Object> params) {
         String code = serviceConfig.getCode();
 
-            // 类型 1: 基于模型配置
-            if ("1".equals(serviceConfig.getType())) {
-                Long modelId = serviceConfig.getModelId();
-                if (modelId == null) {
-                    throw new ServiceException("基于模型配置的数据服务[" + code + "]未指定模型ID！");
-                }
-                String tableName = sysLcDataService.getTableName(modelId);
-                return sysLcDataService.selectList(tableName, params);
+        // 类型 1: 基于模型配置
+        if ("1".equals(serviceConfig.getType())) {
+            Long modelId = serviceConfig.getModelId();
+            if (modelId == null) {
+                throw new ServiceException("基于模型配置的数据服务[" + code + "]未指定模型ID！");
             }
+            String tableName = sysLcDataService.getTableName(modelId);
+            return sysLcDataService.selectList(tableName, params);
+        }
         // 类型 2: 自定义 SQL
         else if ("2".equals(serviceConfig.getType())) {
             String sql = serviceConfig.getCustomSql();

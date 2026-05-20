@@ -22,7 +22,7 @@ public interface ISysLcDataService {
     /**
      * 多表联合查询数据列表 (带分页)
      *
-     * @param tableNames   多个表名逗号分隔
+     * @param tableNames  多个表名逗号分隔
      * @param queryParams 过滤参数
      * @return 分页结果对象
      */
@@ -45,6 +45,15 @@ public interface ISysLcDataService {
      * @return 记录详情
      */
     Map<String, Object> selectById(String tableName, Long id);
+
+    /**
+     * 根据 params 条件获取单条详细信息
+     *
+     * @param tableName   表名
+     * @param queryParams 过滤参数
+     * @return 记录详情
+     */
+    Map<String, Object> selectOne(String tableName, Map<String, Object> queryParams);
 
     /**
      * 动态插入一条记录
@@ -119,7 +128,8 @@ public interface ISysLcDataService {
      * @param queryParams 查询参数
      * @param response    响应对象
      */
-    void exportData(String tableName, Map<String, Object> queryParams, jakarta.servlet.http.HttpServletResponse response);
+    void exportData(String tableName, Map<String, Object> queryParams,
+            jakarta.servlet.http.HttpServletResponse response);
 
     /**
      * 从 Excel 导入动态数据

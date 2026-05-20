@@ -37,7 +37,7 @@
             <if test="modelId != null"> and model_id = #{modelId}</if>
             <if test="params.modelIdIsNull != null"> and model_id is null</if>
         </where>
-        order by update_time desc
+        order by id desc
     </select>
 
     <select id="selectById" parameterType="Long" resultMap="SysLcPageVersionResult">

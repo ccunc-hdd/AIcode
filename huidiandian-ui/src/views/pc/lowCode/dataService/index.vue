@@ -46,7 +46,6 @@
         <!-- 列表展示 -->
         <el-table v-loading="loading" :data="dataServiceList" @selection-change="handleSelectionChange">
             <el-table-column type="selection" width="55" align="center" />
-            <el-table-column label="主键ID" align="center" prop="id" width="80" />
             <el-table-column label="服务名称" align="center" prop="name" :show-overflow-tooltip="true" />
             <el-table-column label="服务编码" align="center" prop="code" :show-overflow-tooltip="true" />
             <el-table-column label="服务类型" align="center" prop="type">
@@ -79,9 +78,10 @@
                     <span>{{ parseTime(scope.row.createTime) }}</span>
                 </template>
             </el-table-column>
-            <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="180">
+            <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="260">
                 <template #default="scope">
                     <el-button link type="primary" icon="VideoPlay" @click="handleTest(scope.row)">测试</el-button>
+                    <el-button link type="primary" icon="DocumentCopy" @click="handleCopyServiceUsage(scope.row)">复制调用</el-button>
                     <el-button link type="primary" icon="Tickets" @click="handleLog(scope.row)">日志</el-button>
                     <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)"
                         v-hasPermi="['lowcode:dataService:edit']">修改</el-button>
@@ -135,7 +135,7 @@
 
 <script setup name="DataService">
 import { listDataService, getDataService, delDataService, listDataServiceLog, updateDataService } from "@/api/lowCode/dataService";
-import { parseTime } from '@/utils/huidiandian';
+import { parseTime, copyText } from '@/utils/huidiandian';
 import { getCurrentInstance, ref, reactive } from 'vue';
 import ApiTestDialog from '@/components/lowCode/ApiTestDialog';
 import DataServiceDialog from '@/components/lowCode/DataServiceDialog';
@@ -243,6 +243,27 @@ function handleDelete(row) {
         getList();
         proxy.$modal.msgSuccess("删除成功");
     }).catch(() => { });
+}
+
+/** 复制数据服务接口调用 */
+function handleCopyServiceUsage(row) {
+    const method = (row.method || 'GET').toLowerCase();
+    const paramField = method === 'get' ? 'params' : 'data';
+    const codeSnippet = `request({
+    url: '/lowcode/api/execute/${row.code}',
+    method: '${method}',
+    ${paramField}: {}
+}).then(res => {
+    console.log('数据服务[${row.name}]返回结果:', res);
+}).catch(err => {
+    console.error(err);
+});`;
+
+    copyText(codeSnippet).then(() => {
+        proxy.$modal.msgSuccess("接口调用代码已复制至剪贴板");
+    }).catch(err => {
+        proxy.$modal.msgError("复制失败");
+    });
 }
 
 /** 测试按钮操作 */

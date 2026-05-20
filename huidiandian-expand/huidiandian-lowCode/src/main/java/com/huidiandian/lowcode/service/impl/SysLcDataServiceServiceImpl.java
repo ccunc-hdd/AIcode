@@ -234,7 +234,7 @@ public class SysLcDataServiceServiceImpl implements ISysLcDataServiceService {
         // 我们需要确保这条语句不是变更型语句
         String[] dangerousKeywords = {
                 "delete", "drop", "alter",
-                "truncate", "create", "replace", "rename", "comment",
+                "truncate", "create", "rename", "comment",
                 "grant", "revoke", "commit", "rollback"
         };
 

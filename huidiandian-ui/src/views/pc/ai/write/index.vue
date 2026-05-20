@@ -3,7 +3,9 @@
     <!-- 顶部导航栏 -->
     <div class="workbench-header">
       <div class="header-left">
-        <el-icon class="back-icon" @click="handleBack"><ArrowLeft /></el-icon>
+        <el-icon class="back-icon" @click="handleBack">
+          <ArrowLeft />
+        </el-icon>
         <span class="workbench-title">页面模板设计工作台</span>
       </div>
       <div class="header-actions">
@@ -14,19 +16,15 @@
           </el-button>
           <template #dropdown>
             <el-dropdown-menu>
-              <el-dropdown-item icon="Position" @click="handlePublish(form)">编译发布</el-dropdown-item>
+              <el-dropdown-item icon="MagicStick" @click="handlePublishTest(form)">编译测试版</el-dropdown-item>
+              <el-dropdown-item icon="Position" @click="handlePublish(form)">正式编译发布</el-dropdown-item>
               <el-dropdown-item icon="Document" @click="handleVersionHistory(form)">历史版本</el-dropdown-item>
             </el-dropdown-menu>
           </template>
         </el-dropdown>
-        <el-button 
-            type="primary" 
-            bg 
-            class="action-btn" 
-            :icon="form.terminalType === 'pc' ? 'Cellphone' : 'Monitor'"
-            @click="handleTerminalSwitch"
-        >
-            {{ form.terminalType === 'pc' ? '移动端' : '电脑端' }}
+        <el-button type="primary" bg class="action-btn" :icon="form.terminalType === 'pc' ? 'Cellphone' : 'Monitor'"
+          @click="handleTerminalSwitch">
+          {{ form.terminalType === 'pc' ? '移动端' : '电脑端' }}
         </el-button>
       </div>
     </div>
@@ -35,7 +33,9 @@
       <!-- 左侧基础配置 -->
       <div class="workbench-aside">
         <div class="aside-header">
-          <el-icon><Setting /></el-icon>
+          <el-icon>
+            <Setting />
+          </el-icon>
           <span>基础信息配置</span>
         </div>
         <div class="aside-content">
@@ -47,16 +47,9 @@
               <el-input v-model="form.pageCode" readonly class="readonly-input" />
             </el-form-item>
             <el-form-item label="模板类型">
-              <el-tree-select 
-                v-model="form.pageCategory" 
-                :data="categoryOptions"
-                :props="{ label: 'name', children: 'children' }" 
-                value-key="id" 
-                placeholder="请选择类型"
-                check-strictly 
-                clearable 
-                style="width: 100%" 
-              />
+              <el-tree-select v-model="form.pageCategory" :data="categoryOptions"
+                :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择类型" check-strictly
+                clearable style="width: 100%" />
             </el-form-item>
             <el-form-item label="适配终端">
               <el-select v-model="form.terminalType" disabled style="width: 100%">
@@ -65,16 +58,9 @@
               </el-select>
             </el-form-item>
             <el-form-item label="功能类型">
-                <el-tree-select 
-                    v-model="form.pageFunctionType" 
-                    :data="pageFuncOptions"
-                    :props="{ label: 'name', children: 'children' }" 
-                    value-key="id" 
-                    placeholder="请选择功能" 
-                    check-strictly
-                    clearable 
-                    style="width: 100%" 
-                />
+              <el-tree-select v-model="form.pageFunctionType" :data="pageFuncOptions"
+                :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择功能" check-strictly
+                clearable style="width: 100%" />
             </el-form-item>
           </el-form>
         </div>
@@ -83,357 +69,309 @@
       <!-- 右侧主内容区 -->
       <div class="workbench-main">
         <div class="main-tabs">
-          <div 
-            v-for="(tab, index) in steps" 
-            :key="index" 
-            class="tab-item" 
-            :class="{ active: currentStep === index }"
-            @click="currentStep = index"
-          >
+          <div v-for="(tab, index) in steps" :key="index" class="tab-item" :class="{ active: currentStep === index }"
+            @click="currentStep = index">
             {{ index + 1 }}、{{ tab }}
           </div>
           <div class="tab-extra">
-            <el-icon class="full-screen"><FullScreen /></el-icon>
+            <el-icon class="full-screen">
+              <FullScreen />
+            </el-icon>
           </div>
         </div>
 
         <div class="main-actions">
           <el-button v-if="currentStep > 0" icon="ArrowLeft" @click="handlePrev">上一步</el-button>
           <el-button type="primary" icon="DocumentChecked" @click="handleSave">保存</el-button>
-          <el-button 
-            v-if="currentStep === 1" 
-            type="warning" 
-            plain 
-            icon="MagicStick" 
-            @click="handleOptimizeRequirement"
-          >
+          <el-button v-if="currentStep === 1" type="warning" plain icon="MagicStick" @click="handleOptimizeRequirement">
             优化需求
           </el-button>
-          <el-button 
-            v-if="currentStep === 2" 
-            type="primary" 
-            plain 
-            icon="EditPen" 
-            @click="handleWriteCode"
-          >
+          <el-button v-if="currentStep === 2" type="primary" plain icon="EditPen" @click="handleWriteCode">
             编写代码
           </el-button>
           <el-button v-if="currentStep < steps.length - 1" type="primary" class="next-btn" @click="handleNext">
-            下一步 <el-icon><ArrowRight /></el-icon>
+            下一步 <el-icon>
+              <ArrowRight />
+            </el-icon>
           </el-button>
         </div>
 
         <div class="main-editor">
           <!-- 步骤 0: 需求概要 -->
           <div v-if="currentStep === 0" class="step-content">
-            <el-input
-              v-model="form.remark"
-              type="textarea"
-              :rows="18"
-              placeholder="请输入需求概要内容..."
-              class="content-textarea"
-            />
+            <el-input v-model="form.remark" type="textarea" :rows="18" placeholder="请输入需求概要内容..."
+              class="content-textarea" />
           </div>
 
           <!-- 步骤 1: 需求分析 -->
           <div v-if="currentStep === 1" class="step-content">
-            <el-input
-              v-model="form.pageDescription"
-              type="textarea"
-              :rows="18"
-              placeholder="请输入需求分析结果..."
-              class="content-textarea"
-            />
+            <el-input v-model="form.pageDescription" type="textarea" :rows="18" placeholder="请输入需求分析结果..."
+              class="content-textarea" />
           </div>
 
           <!-- 步骤 2: 代码编写 -->
           <div v-if="currentStep === 2" class="step-content">
-            <el-input
-              v-model="form.vueSource"
-              type="textarea"
-              :rows="18"
-              placeholder="这里是代码编写区域..."
-              class="content-textarea"
-            />
+            <el-input v-model="form.vueSource" type="textarea" :rows="18" placeholder="这里是代码编写区域..."
+              class="content-textarea" />
           </div>
 
           <!-- 步骤 3: 组件开发 -->
           <div v-if="currentStep === 3" class="step-content">
-             <div class="service-list-container">
-                <div class="section-title">
-                  <div class="title-left">
-                    <el-icon><Connection /></el-icon>
-                    <span>关联本页面的数据接口 (自定义SQL)</span>
-                  </div>
-                  <div class="title-right" style="display: flex; gap: 10px;">
-                    <el-button type="primary" plain icon="MagicStick" @click="handleOpenDevWizard">动态接口开发</el-button>
-                    <el-input
-                      v-model="serviceQueryParams.code"
-                      placeholder="搜索服务编码"
-                      clearable
-                      prefix-icon="Search"
-                      style="width: 240px"
-                      @clear="handleServiceQuery"
-                      @keyup.enter="handleServiceQuery"
-                    >
-                      <template #append>
-                        <el-button icon="Search" @click="handleServiceQuery" />
-                      </template>
-                    </el-input>
-                  </div>
+            <div class="service-list-container">
+              <div class="section-title">
+                <div class="title-left">
+                  <el-icon>
+                    <Connection />
+                  </el-icon>
+                  <span>关联本页面的数据接口 (自定义SQL)</span>
                 </div>
-               
-               <el-table v-loading="serviceLoading" :data="associatedServices" border stripe style="width: 100%">
-                 <el-table-column label="服务名称" prop="name" show-overflow-tooltip />
-                 <el-table-column label="服务编码" prop="code" width="180" />
-                 <el-table-column label="状态" width="100" align="center">
-                   <template #default="scope">
-                     <el-tag :type="scope.row.status === '0' ? 'success' : 'danger'">
-                       {{ scope.row.status === '0' ? '正常' : '停用' }}
-                     </el-tag>
-                   </template>
-                 </el-table-column>
-                 <el-table-column label="缓存" width="80" align="center">
-                   <template #default="scope">
-                     <el-icon :color="scope.row.isCache === '1' ? '#67C23A' : '#909399'">
-                       <CircleCheckFilled v-if="scope.row.isCache === '1'" />
-                       <CircleCloseFilled v-else />
-                     </el-icon>
-                   </template>
-                 </el-table-column>
-                 <el-table-column label="限流" width="80" align="center">
-                   <template #default="scope">
-                     <el-icon :color="scope.row.isLimit === '1' ? '#E6A23C' : '#909399'">
-                       <WarningFilled v-if="scope.row.isLimit === '1'" />
-                       <CircleCloseFilled v-else />
-                     </el-icon>
-                   </template>
-                 </el-table-column>
-                 <el-table-column label="创建时间" prop="createTime" width="160">
-                    <template #default="scope">
-                      <span>{{ parseTime(scope.row.createTime, '{y}-{m}-{d}') }}</span>
+                <div class="title-right" style="display: flex; gap: 10px;">
+                  <el-button type="primary" icon="Plus" @click="handleAddService">新增数据服务</el-button>
+                  <el-button type="primary" plain icon="MagicStick" @click="handleOpenDevWizard">动态接口开发</el-button>
+                  <el-input v-model="serviceQueryParams.code" placeholder="搜索服务编码" clearable prefix-icon="Search"
+                    style="width: 240px" @clear="handleServiceQuery" @keyup.enter="handleServiceQuery">
+                    <template #append>
+                      <el-button icon="Search" @click="handleServiceQuery" />
                     </template>
-                 </el-table-column>
-                  <el-table-column label="操作" width="200" align="center" class-name="small-padding fixed-width">
-                    <template #default="scope">
-                      <el-button link type="primary" icon="VideoPlay" @click="handleTestService(scope.row)">测试</el-button>
-                      <el-button link type="primary" icon="Edit" @click="handleEditService(scope.row)">修改</el-button>
-                    </template>
-                  </el-table-column>
-               </el-table>
+                  </el-input>
+                </div>
+              </div>
 
-               <pagination
-                 v-show="serviceTotal > 0"
-                 :total="serviceTotal"
-                 v-model:page="serviceQueryParams.pageNum"
-                 v-model:limit="serviceQueryParams.pageSize"
-                 @pagination="getAssociatedServices"
-                 class="service-pagination"
-               />
-               
-               <div v-if="!associatedServices.length && !serviceLoading" class="empty-service">
-                 <el-empty description="暂无关联的自定义SQL数据接口" :image-size="100" />
-               </div>
-             </div>
+              <el-table v-loading="serviceLoading" :data="associatedServices" border stripe style="width: 100%">
+                <el-table-column label="服务名称" prop="name" show-overflow-tooltip />
+                <el-table-column label="服务编码" prop="code" width="180" />
+                <el-table-column label="状态" width="100" align="center">
+                  <template #default="scope">
+                    <el-tag :type="scope.row.status === '0' ? 'success' : 'danger'">
+                      {{ scope.row.status === '0' ? '正常' : '停用' }}
+                    </el-tag>
+                  </template>
+                </el-table-column>
+                <el-table-column label="缓存" width="80" align="center">
+                  <template #default="scope">
+                    <el-icon :color="scope.row.isCache === '1' ? '#67C23A' : '#909399'">
+                      <CircleCheckFilled v-if="scope.row.isCache === '1'" />
+                      <CircleCloseFilled v-else />
+                    </el-icon>
+                  </template>
+                </el-table-column>
+                <el-table-column label="限流" width="80" align="center">
+                  <template #default="scope">
+                    <el-icon :color="scope.row.isLimit === '1' ? '#E6A23C' : '#909399'">
+                      <WarningFilled v-if="scope.row.isLimit === '1'" />
+                      <CircleCloseFilled v-else />
+                    </el-icon>
+                  </template>
+                </el-table-column>
+                <el-table-column label="创建时间" prop="createTime" width="160">
+                  <template #default="scope">
+                    <span>{{ parseTime(scope.row.createTime, '{y}-{m}-{d}') }}</span>
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="260" align="center" class-name="small-padding fixed-width">
+                  <template #default="scope">
+                    <el-button link type="primary" icon="VideoPlay" @click="handleTestService(scope.row)">测试</el-button>
+                    <el-button link type="primary" icon="DocumentCopy" @click="handleCopyServiceUsage(scope.row)">复制调用</el-button>
+                    <el-button link type="primary" icon="Edit" @click="handleEditService(scope.row)">修改</el-button>
+                    <el-button link type="danger" icon="Delete" @click="handleDeleteService(scope.row)">删除</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+
+              <pagination v-show="serviceTotal > 0" :total="serviceTotal" v-model:page="serviceQueryParams.pageNum"
+                v-model:limit="serviceQueryParams.pageSize" @pagination="getAssociatedServices"
+                class="service-pagination" />
+
+              <div v-if="!associatedServices.length && !serviceLoading" class="empty-service">
+                <el-empty description="暂无关联的自定义SQL数据接口" :image-size="100" />
+              </div>
+            </div>
           </div>
 
           <!-- 步骤 4: 前后端开发 -->
           <div v-if="currentStep === 4" class="step-content">
-             <div class="placeholder-box" style="flex-direction: column; gap: 20px;">
-                <el-icon :size="60" color="#e6e9f0"><MagicStick /></el-icon>
-                <div style="text-align: center;">
-                  <p style="margin-bottom: 10px; color: #606266;">点击下方按钮获取“前后端开发”提示词，将提示词复制到AI开发工具中实现前后端开发</p>
-                  <el-button type="primary" size="large" icon="MagicStick" @click="handleGetPrompt">获取提示词</el-button>
-                </div>
-             </div>
+            <div class="placeholder-box" style="flex-direction: column; gap: 20px;">
+              <el-icon :size="60" color="#e6e9f0">
+                <MagicStick />
+              </el-icon>
+              <div style="text-align: center;">
+                <p style="margin-bottom: 10px; color: #606266;">点击下方按钮获取“前后端开发”提示词，将提示词复制到AI开发工具中实现前后端开发</p>
+                <el-button type="primary" size="large" icon="MagicStick" @click="handleGetPrompt">获取提示词</el-button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
     </div>
 
     <!-- 通用 AI 推荐对话框 -->
-    <AiRecommendDialog 
-        v-model="aiDialog.open" 
-        :title="aiDialog.title" 
-        :prompt-params="aiDialog.promptParams"
-        :show-result="aiDialog.showResult" 
-        :alert-config="aiDialog.alertConfig"
-        @confirm="aiDialog.onConfirm" 
-    />
+    <AiRecommendDialog v-model="aiDialog.open" :title="aiDialog.title" :prompt-params="aiDialog.promptParams"
+      :show-result="aiDialog.showResult" :alert-config="aiDialog.alertConfig" @confirm="aiDialog.onConfirm" />
 
     <!-- 发布对话框 -->
     <el-dialog title="发布新版本" v-model="publishOpen" width="500px" append-to-body>
-        <el-form ref="publishRef" :model="publishForm" :rules="publishRules" label-width="120px">
-            <el-form-item label="目标页面" prop="pageCode">
-                <el-input v-model="publishForm.pageCode" disabled />
-            </el-form-item>
-            <el-form-item label="发布版本号" prop="versionNum">
-                <el-input v-model="publishForm.versionNum" placeholder="如: v1.0.0" />
-            </el-form-item>
-            <el-form-item label="绑定路由路径" prop="routePath">
-                <el-input v-model="publishForm.routePath" placeholder="系统自动生成" disabled />
-            </el-form-item>
-        </el-form>
-        <template #footer>
-            <div class="dialog-footer">
-                <el-button type="primary" @click="submitPublish" :loading="publishing">发 布</el-button>
-                <el-button @click="publishOpen = false">取 消</el-button>
-            </div>
-        </template>
+      <el-form ref="publishRef" :model="publishForm" :rules="publishRules" label-width="120px">
+        <el-form-item label="目标页面" prop="pageCode">
+          <el-input v-model="publishForm.pageCode" disabled />
+        </el-form-item>
+        <el-form-item label="发布版本号" prop="versionNum">
+          <el-input v-model="publishForm.versionNum" placeholder="如: v1.0.0" />
+        </el-form-item>
+        <el-form-item label="绑定路由路径" prop="routePath">
+          <el-input v-model="publishForm.routePath" placeholder="系统自动生成" disabled />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button type="primary" @click="submitPublish" :loading="publishing">发 布</el-button>
+          <el-button @click="publishOpen = false">取 消</el-button>
+        </div>
+      </template>
     </el-dialog>
 
     <!-- 历史版本对话框 -->
     <el-dialog title="历史版本管理" v-model="versionOpen" width="800px" append-to-body>
-        <el-table v-loading="versionLoading" :data="versionList">
-            <el-table-column label="版本号" align="center" prop="versionNum" />
-            <el-table-column label="产物路径" align="center" prop="modulePath" show-overflow-tooltip />
-            <el-table-column label="发布时间" align="center" prop="createTime" width="180">
-                <template #default="scope">
-                    <span>{{ parseTime(scope.row.createTime) }}</span>
-                </template>
-            </el-table-column>
-            <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
-                <template #default="scope">
-                    <el-button link type="warning" icon="RefreshLeft"
-                        @click="handleRollback(scope.row)">回退到此版本</el-button>
-                </template>
-            </el-table-column>
-        </el-table>
-        <pagination v-show="versionTotal > 0" :total="versionTotal" v-model:page="versionQueryParams.pageNum"
-            v-model:limit="versionQueryParams.pageSize" @pagination="getVersionList" />
+      <el-table v-loading="versionLoading" :data="versionList">
+        <el-table-column label="版本号" align="center" prop="versionNum" />
+        <el-table-column label="产物路径" align="center" prop="modulePath" show-overflow-tooltip />
+        <el-table-column label="发布时间" align="center" prop="createTime" width="180">
+          <template #default="scope">
+            <span>{{ parseTime(scope.row.createTime) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
+          <template #default="scope">
+            <el-button link type="warning" icon="RefreshLeft" @click="handleRollback(scope.row)">回退到此版本</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+      <pagination v-show="versionTotal > 0" :total="versionTotal" v-model:page="versionQueryParams.pageNum"
+        v-model:limit="versionQueryParams.pageSize" @pagination="getVersionList" />
     </el-dialog>
 
     <!-- 静态转动态 向导对话框 -->
     <el-dialog title="静态转动态" v-model="wizardOpen" width="900px" append-to-body custom-class="wizard-dialog">
-        <div class="wizard-header">
-            <div class="wizard-steps">
-                <div v-for="(s, i) in wizardSteps" :key="i" class="wizard-step-item" :class="{ active: currentWizardStep >= i, current: currentWizardStep === i }">
-                    <div class="step-num">{{ i + 1 }}</div>
-                    <div class="step-text">{{ s }}</div>
-                    <div v-if="i < wizardSteps.length - 1" class="step-line"></div>
-                </div>
-            </div>
+      <div class="wizard-header">
+        <div class="wizard-steps">
+          <div v-for="(s, i) in wizardSteps" :key="i" class="wizard-step-item"
+            :class="{ active: currentWizardStep >= i, current: currentWizardStep === i }">
+            <div class="step-num">{{ i + 1 }}</div>
+            <div class="step-text">{{ s }}</div>
+            <div v-if="i < wizardSteps.length - 1" class="step-line"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="wizard-body">
+        <div class="step-indicator">
+          <el-icon>
+            <Document />
+          </el-icon>
+          <span>第 {{ currentWizardStep + 1 }} 步：{{ wizardSteps[currentWizardStep] }}</span>
+          <el-tag v-if="currentWizardStep < 2" type="warning" effect="light" round style="margin-left: 10px;">
+            请在同一轮对话中使用
+          </el-tag>
         </div>
 
-        <div class="wizard-body">
-            <div class="step-indicator">
-                <el-icon><Document /></el-icon>
-                <span>第 {{ currentWizardStep + 1 }} 步：{{ wizardSteps[currentWizardStep] }}</span>
+        <!-- 第一步：生成 JSON 配置 -->
+        <div v-if="currentWizardStep === 0" class="step-one-container">
+          <div class="question-box">
+            <div class="box-label">
+              <span>提问内容 (第一步：生成 JSON 配置):</span>
+              <el-button link type="primary" :icon="CopyDocument" @click="handleCopy(wizardContent)">复制提示词</el-button>
             </div>
-            
-            <div v-if="currentWizardStep === 0" class="step-one-container">
-                <div class="question-box">
-                    <div class="box-label">
-                        <span>提问内容:</span>
-                        <el-button link type="primary" :icon="CopyDocument" @click="handleCopy(wizardContent)">复制</el-button>
-                    </div>
-                    <el-input
-                        v-model="wizardContent"
-                        type="textarea"
-                        :rows="6"
-                        placeholder="请输入相关说明..."
-                        class="wizard-textarea"
-                    />
-                </div>
-                <div style="display: flex; gap: 15px; margin-top: 15px;">
-                    <div class="code-box" style="flex: 1;">
-                        <div class="box-label">Vue 代码:</div>
-                        <el-input
-                            v-model="wizardVueCode"
-                            type="textarea"
-                            :rows="10"
-                            placeholder="请粘贴 AI 返回的 Vue 代码..."
-                            class="wizard-textarea"
-                        />
-                    </div>
-                    <div class="code-box" style="flex: 1;">
-                        <div class="box-label">JSON 配置:</div>
-                        <el-input
-                            v-model="wizardJsonConfig"
-                            type="textarea"
-                            :rows="10"
-                            placeholder="请粘贴 AI 返回的 JSON 配置..."
-                            class="wizard-textarea"
-                        />
-                    </div>
-                </div>
-            </div>
-
-            <div v-else-if="currentWizardStep === 1" class="step-two-container">
-                <div class="box-label">解析后的 SQL 列表:</div>
-                <el-table :data="wizardSqlList" border stripe row-key="code" preserve-expanded-content style="width: 100%; margin-top: 10px;">
-                    <el-table-column type="expand">
-                        <template #default="props">
-                            <div style="padding: 15px; background-color: #f8f9fc; border-radius: 4px;">
-                                <div class="box-label">SQL 语句修改:</div>
-                                <el-input
-                                    v-model="props.row.customSql"
-                                    type="textarea"
-                                    :rows="8"
-                                    placeholder="请输入 SQL 语句..."
-                                />
-                            </div>
-                        </template>
-                    </el-table-column>
-                    <el-table-column label="服务名称" prop="name"  />
-                    <el-table-column label="服务编码" prop="code">
-                        <template #default="scope">
-                            <el-input v-model="scope.row.code" placeholder="请输入服务编码" />
-                        </template>
-                    </el-table-column>
-                </el-table>
-            </div>
+            <el-input v-model="wizardContent" type="textarea" :rows="8" placeholder="正在加载提示词内容..."
+              class="wizard-textarea" />
+          </div>
+          <div class="code-box" style="margin-top: 15px;">
+            <div class="box-label">JSON 配置 (请粘贴 AI 返回的 JSON 数据服务配置):</div>
+            <el-input v-model="wizardJsonConfig" type="textarea" :rows="12" placeholder="请粘贴 AI 返回的 JSON 配置..."
+              class="wizard-textarea" />
+          </div>
         </div>
 
-        <template #footer>
-            <div class="wizard-footer">
-                <div class="footer-left">
-                    当前步骤: <span class="highlight">第 {{ currentWizardStep + 1 }} 步 / 共 {{ wizardSteps.length }} 步</span>
-                </div>
-                <div class="footer-right">
-                    <el-button v-if="currentWizardStep > 0" @click="currentWizardStep--">上一步</el-button>
-                    <el-button type="primary" @click="handleWizardNext">
-                        <el-icon v-if="currentWizardStep < wizardSteps.length - 1"><ArrowRight /></el-icon>
-                        {{ currentWizardStep === wizardSteps.length - 1 ? '确 定' : '下一步' }}
-                    </el-button>
-                    <el-button @click="wizardOpen = false">关 闭</el-button>
-                </div>
+        <!-- 第二步：生成 Vue 代码 -->
+        <div v-else-if="currentWizardStep === 1" class="step-two-container">
+          <div class="question-box">
+            <div class="box-label">
+              <span>提问内容 (第二步：生成 Vue 代码):</span>
+              <el-button link type="primary" :icon="CopyDocument" @click="handleCopy(wizardContent)">复制提示词</el-button>
             </div>
-        </template>
+            <el-input v-model="wizardContent" type="textarea" :rows="8" placeholder="正在加载提示词内容..."
+              class="wizard-textarea" />
+          </div>
+          <div class="code-box" style="margin-top: 15px;">
+            <div class="box-label">Vue 代码 (请粘贴 AI 返回的 Vue 页面完整代码):</div>
+            <el-input v-model="wizardVueCode" type="textarea" :rows="12" placeholder="请粘贴 AI 返回的 Vue 代码..."
+              class="wizard-textarea" />
+          </div>
+        </div>
+
+        <!-- 第三步：SQL 确认与集成 -->
+        <div v-else-if="currentWizardStep === 2" class="step-three-container">
+          <div class="box-label">解析后的 SQL 列表 (请确认并修改 SQL/服务编码):</div>
+          <el-table :data="wizardSqlList" border stripe row-key="code" preserve-expanded-content
+            style="width: 100%; margin-top: 10px;">
+            <el-table-column type="expand">
+              <template #default="props">
+                <div style="padding: 15px; background-color: #f8f9fc; border-radius: 4px;">
+                  <div class="box-label">SQL 语句修改:</div>
+                  <el-input v-model="props.row.customSql" type="textarea" :rows="8" placeholder="请输入 SQL 语句..." />
+                </div>
+              </template>
+            </el-table-column>
+            <el-table-column label="服务名称" prop="name" />
+            <el-table-column label="服务编码" prop="code">
+              <template #default="scope">
+                <el-input v-model="scope.row.code" placeholder="请输入服务编码" />
+              </template>
+            </el-table-column>
+            <el-table-column label="操作" width="100" align="center">
+              <template #default="scope">
+                <el-button link type="danger" :icon="Delete" @click="handleRemoveWizardSql(scope.$index)">移除</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
+        </div>
+      </div>
+
+      <template #footer>
+        <div class="wizard-footer">
+          <div class="footer-left">
+            当前步骤: <span class="highlight">第 {{ currentWizardStep + 1 }} 步 / 共 {{ wizardSteps.length }} 步</span>
+          </div>
+          <div class="footer-right">
+            <el-button v-if="currentWizardStep > 0" @click="currentWizardStep--">上一步</el-button>
+            <el-button type="primary" @click="handleWizardNext">
+              <el-icon v-if="currentWizardStep < wizardSteps.length - 1">
+                <ArrowRight />
+              </el-icon>
+              {{ currentWizardStep === wizardSteps.length - 1 ? '确 定' : '下一步' }}
+            </el-button>
+            <el-button @click="wizardOpen = false">关 闭</el-button>
+          </div>
+        </div>
+      </template>
     </el-dialog>
-    
+
     <!-- 数据服务编辑/详情对话框 -->
-    <DataServiceDialog 
-        v-model="dataServiceOpen" 
-        :title="dataServiceTitle" 
-        :data="serviceData" 
-        :readonly="isView" 
-        :nodeId="form.pageCategory"
-        :moduleId="form.modelId"
-        :templateId="form.id"
-        @success="getAssociatedServices" 
-    />
+    <DataServiceDialog v-model="dataServiceOpen" :title="dataServiceTitle" :data="serviceData" :readonly="isView"
+      :nodeId="form.pageCategory" :moduleId="form.modelId" :templateId="form.id" @success="getAssociatedServices" />
 
     <ApiTestDialog v-model="testOpen" :data="testData" />
 
     <!-- 提示词查看对话框 -->
     <el-dialog v-model="promptDialog.open" :title="promptDialog.title" width="800px" append-to-body>
-        <div style="background-color: #f8f9fc; padding: 20px; border-radius: 8px;">
-            <el-input
-                v-model="promptDialog.content"
-                type="textarea"
-                :rows="20"
-                readonly
-                placeholder="正在获取提示词内容..."
-                class="prompt-textarea"
-            />
+      <div style="background-color: #f8f9fc; padding: 20px; border-radius: 8px;">
+        <el-input v-model="promptDialog.content" type="textarea" :rows="20" readonly placeholder="正在获取提示词内容..."
+          class="prompt-textarea" />
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button type="primary" icon="CopyDocument" @click="handleCopy(promptDialog.content)">复 制</el-button>
+          <el-button @click="promptDialog.open = false">关 闭</el-button>
         </div>
-        <template #footer>
-            <div class="dialog-footer">
-                <el-button type="primary" icon="CopyDocument" @click="handleCopy(promptDialog.content)">复 制</el-button>
-                <el-button @click="promptDialog.open = false">关 闭</el-button>
-            </div>
-        </template>
+      </template>
     </el-dialog>
   </div>
 </template>
@@ -443,19 +381,19 @@ import { ref, onMounted, getCurrentInstance, watch, reactive } from 'vue';
 import ApiTestDialog from '@/components/lowCode/ApiTestDialog';
 import DataServiceDialog from '@/components/lowCode/DataServiceDialog';
 import { useRoute, useRouter } from 'vue-router';
-import { 
+import {
   ArrowLeft, Setting, View, FolderChecked, Cellphone, Monitor,
   DocumentChecked, ArrowRight, FullScreen, Position, Document,
-  ArrowDown, MagicStick, EditPen, Connection, CircleCheckFilled, 
-  CircleCloseFilled, WarningFilled, CopyDocument
+  ArrowDown, MagicStick, EditPen, Connection, CircleCheckFilled,
+  CircleCloseFilled, WarningFilled, CopyDocument, Delete
 } from '@element-plus/icons-vue';
-import { 
-    getPageSource, savePageSource, listPageSource, 
-    publishPageVersion, listPageVersions, rollbackPageVersion, 
-    getNextVersion 
+import {
+  getPageSource, savePageSource, listPageSource,
+  publishPageVersion, listPageVersions, rollbackPageVersion,
+  getNextVersion
 } from "@/api/lowCode/dynamicPage";
 import { listModelTable } from "@/api/lowCode/model";
-import { listDataService, batchAddDataService, getDataService, updateDataService } from "@/api/lowCode/dataService";
+import { listDataService, batchAddDataService, getDataService, updateDataService, delDataService } from "@/api/lowCode/dataService";
 import { parseTime, getAppPath, copyText } from '@/utils/huidiandian';
 import request from '@/utils/request';
 
@@ -480,7 +418,7 @@ const serviceQueryParams = reactive({
 // 静态转动态向导
 const wizardOpen = ref(false);
 const currentWizardStep = ref(0);
-const wizardSteps = ['静态数据转换', 'sql编写'];
+const wizardSteps = ['生成JSON配置', '生成Vue代码', 'SQL确认与集成'];
 const wizardContent = ref('');
 const wizardVueCode = ref('');
 const wizardJsonConfig = ref('');
@@ -496,8 +434,9 @@ const testOpen = ref(false);
 const testData = ref({});
 
 const wizardDefaultContent = [
-    `1、静态数据转换说明：将页面中的 Hardcode 静态数据，转换为调用数据接口的动态绑定...`,
-    `2、SQL 编写说明：根据页面需求，编写对应的后端查询 SQL 语句...`
+  `1、第一步：生成 JSON 配置。请复制提问内容并发送给 AI，获取生成的 JSON 数据服务配置，并将其粘贴在下方输入框内。`,
+  `2、第二步：生成 Vue 页面代码。请复制提问内容并发送给 AI，获取生成的 Vue 代码，并将其粘贴在下方输入框内。`,
+  `3、第三步：SQL 确认与集成。请确认解析出来的 SQL 与服务编码无误后，点击“确定”进行集成。`
 ];
 
 watch(currentStep, (val) => {
@@ -516,7 +455,8 @@ const form = ref({
   modelId: undefined,
   pageDescription: '',
   requirementAnalysis: '',
-  vueSource: ''
+  vueSource: '',
+  testVersion: ''
 });
 
 const categoryOptions = ref([]);
@@ -533,53 +473,53 @@ const versionTotal = ref(0);
 const currentPageCode = ref("");
 const publishForm = ref({});
 const versionQueryParams = ref({
-    pageNum: 1,
-    pageSize: 10
+  pageNum: 1,
+  pageSize: 10
 });
 
 const publishRules = {
-    versionNum: [{ required: true, message: "版本号不能为空", trigger: "blur" }],
-    routePath: [{ required: true, message: "绑定路由不能为空", trigger: "blur" }]
+  versionNum: [{ required: true, message: "版本号不能为空", trigger: "blur" }],
+  routePath: [{ required: true, message: "绑定路由不能为空", trigger: "blur" }]
 };
 
 // ==================== 通用 AI 推荐对话框逻辑 ====================
 const aiDialog = reactive({
-    open: false,
-    title: '',
-    promptParams: {},
-    showResult: true,
-    alertConfig: null,
-    onConfirm: null
+  open: false,
+  title: '',
+  promptParams: {},
+  showResult: true,
+  alertConfig: null,
+  onConfirm: null
 });
 
 /** 提示词对话框逻辑 */
 const promptDialog = reactive({
-    open: false,
-    title: '前后端开发提示词',
-    content: ''
+  open: false,
+  title: '前后端开发提示词',
+  content: ''
 });
 
 function openAiDialog(title, promptParams, onConfirm, config = {}) {
-    aiDialog.title = title;
-    aiDialog.promptParams = promptParams;
-    aiDialog.onConfirm = onConfirm;
-    aiDialog.showResult = config.showResult !== false;
-    aiDialog.alertConfig = config.alertConfig || null;
-    aiDialog.open = true;
+  aiDialog.title = title;
+  aiDialog.promptParams = promptParams;
+  aiDialog.onConfirm = onConfirm;
+  aiDialog.showResult = config.showResult !== false;
+  aiDialog.alertConfig = config.alertConfig || null;
+  aiDialog.open = true;
 }
 
 /** 复制代码内容 */
 async function handleCopy(text) {
-    if (!text) {
-        proxy.$modal.msgWarning("暂无内容可复制");
-        return;
-    }
-    try {
-        await copyText(text);
-        proxy.$modal.msgSuccess("复制成功");
-    } catch (e) {
-        proxy.$modal.msgError("复制失败，请手动选中内容");
-    }
+  if (!text) {
+    proxy.$modal.msgWarning("暂无内容可复制");
+    return;
+  }
+  try {
+    await copyText(text);
+    proxy.$modal.msgSuccess("复制成功");
+  } catch (e) {
+    proxy.$modal.msgError("复制失败，请手动选中内容");
+  }
 }
 
 onMounted(() => {
@@ -647,11 +587,11 @@ async function handleSave() {
   try {
     const res = await savePageSource(form.value);
     if (res.code === 200) {
-        proxy.$modal.msgSuccess("保存成功");
-        // 更新表单，获取可能产生的 ID
-        if (res.data && res.data.id) {
-            form.value.id = res.data.id;
-        }
+      proxy.$modal.msgSuccess("保存成功");
+      // 更新表单，获取可能产生的 ID
+      if (res.data && res.data.id) {
+        form.value.id = res.data.id;
+      }
     }
   } catch (e) {
     console.error(e);
@@ -660,174 +600,233 @@ async function handleSave() {
 
 /** 预览操作 */
 async function handlePreview(row) {
-    // 必须已经发布（存在版本记录）才可以预览
-    proxy.$modal.loading("正在校验发布状态...");
-    try {
-        const res = await listPageVersions({
-            pageCode: row.pageCode,
-            terminalType: row.terminalType,
-            modelId: row.modelId,
-            pageNum: 1,
-            pageSize: 1
-        });
-        proxy.$modal.closeLoading();
+  // 校验发布状态，获取最近的 20 个版本记录来分辨是否有正式版或测试版
+  proxy.$modal.loading("正在校验发布状态...");
+  try {
+    const res = await listPageVersions({
+      pageCode: row.pageCode,
+      terminalType: row.terminalType,
+      modelId: row.modelId,
+      pageNum: 1,
+      pageSize: 20
+    });
+    proxy.$modal.closeLoading();
 
-        const versions = res.rows || [];
-        if (versions.length === 0) {
-            proxy.$modal.msgWarning("该页面尚未发布，请先执行“编译发布”操作后再进行预览");
-            return;
-        }
+    const versions = res.rows || [];
+    const testVersions = versions.filter(v => v.versionNum.startsWith('test'));
+    const officialVersions = versions.filter(v => !v.versionNum.startsWith('test'));
 
-        const moduleName = row.modelTableName || row.pageCategory || 'common';
-        let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
-        if (row.terminalType === 'mobile') {
-            routePath = `/mobile${routePath}`;
-        }
-        const appId = sessionStorage.getItem('App-Id');
-        if (appId) {
-            routePath = `/app/${appId}${routePath}`;
-        } else {
-            routePath = `/main${routePath}`;
-        }
-        window.open(window.location.origin + routePath, "_blank");
-    } catch (e) {
-        proxy.$modal.closeLoading();
-        console.error("查询校验版本失败", e);
-        proxy.$modal.msgError("预览失败，请稍后重试");
+    if (officialVersions.length === 0 && testVersions.length === 0) {
+      proxy.$modal.msgWarning("该页面尚未发布，请先执行“正式编译发布”或“编译测试版”操作后再进行预览");
+      return;
     }
+
+    const previewAction = (versionNum) => {
+      const moduleName = row.modelTableName || row.pageCategory || 'common';
+      let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+      if (row.terminalType === 'mobile') {
+        routePath = `/mobile${routePath}`;
+      }
+      const appId = sessionStorage.getItem('App-Id');
+      if (appId) {
+        routePath = `/app/${appId}${routePath}`;
+      } else {
+        routePath = `/main${routePath}`;
+      }
+      if (versionNum && versionNum.startsWith('test')) {
+        routePath += `?_version=${versionNum}`;
+      }
+      window.open(window.location.origin + routePath, "_blank");
+    };
+
+    if (form.value.testVersion || testVersions.length > 0) {
+      const latestTest = form.value.testVersion || testVersions[0].versionNum;
+      proxy.$modal.confirm("检测到最近有编译过测试版，是否预览测试版本？（选“取消”则预览正式版）").then(() => {
+        previewAction(latestTest);
+      }).catch(() => {
+        if (officialVersions.length === 0) {
+          proxy.$modal.msgWarning("尚未发布正式版本，无法预览正式版");
+          return;
+        }
+        previewAction();
+      });
+      return;
+    }
+
+    if (officialVersions.length === 0) {
+      proxy.$modal.msgWarning("该页面尚未发布，请先执行“正式编译发布”操作后再进行预览");
+      return;
+    }
+    previewAction();
+  } catch (e) {
+    proxy.$modal.closeLoading();
+    console.error("查询校验版本失败", e);
+    proxy.$modal.msgError("预览失败，请稍后重试");
+  }
+}
+
+/** 编译测试版操作 */
+async function handlePublishTest(row) {
+  // 编译发布前先自动保存
+  await handleSave();
+  proxy.$modal.loading("正在编译测试版本，请耐心等待...");
+  try {
+    const moduleName = row.modelTableName || row.pageCategory;
+    let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+    if (row.terminalType === 'mobile') {
+      routePath = `/mobile${routePath}`;
+    }
+    const res = await publishPageVersion({
+      pageCode: row.pageCode,
+      terminalType: row.terminalType,
+      modelId: row.modelId,
+      pageCategory: row.pageCategory,
+      routePath: routePath,
+      isTest: true
+    });
+    proxy.$modal.closeLoading();
+    if (res.code === 200) {
+      proxy.$modal.msgSuccess("编译测试版成功！");
+      form.value.testVersion = res.data;
+    }
+  } catch (e) {
+    proxy.$modal.closeLoading();
+    console.error(e);
+  }
 }
 
 /** 发布操作 */
 async function handlePublish(row) {
-    // 编译发布前先自动保存
-    await handleSave();
+  // 编译发布前先自动保存
+  await handleSave();
 
 
-    const moduleName = row.modelTableName || row.pageCategory;
-    // 格式为 /dynamic/模块表名/页面名称 (对应低代码动态页规范)
-    let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
-    if (row.terminalType === 'mobile') {
-        routePath = `/mobile${routePath}`;
-    }
-    const appId = sessionStorage.getItem('App-Id');
-    if (appId) {
-        routePath = `/app/${appId}${routePath}`;
-    } else {
-        routePath = `/main${routePath}`;
-    }
+  const moduleName = row.modelTableName || row.pageCategory;
+  // 格式为 /dynamic/模块表名/页面名称 (对应低代码动态页规范)
+  let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
+  if (row.terminalType === 'mobile') {
+    routePath = `/mobile${routePath}`;
+  }
+  const appId = sessionStorage.getItem('App-Id');
+  if (appId) {
+    routePath = `/app/${appId}${routePath}`;
+  } else {
+    routePath = `/main${routePath}`;
+  }
 
-    publishForm.value = {
-        pageCode: row.pageCode,
-        versionNum: "", 
-        modelId:row.modelId,
-        routePath: routePath,
-        pageCategory: row.pageCategory,
-        terminalType: row.terminalType
-    };
-    publishOpen.value = true;
-    getNextVersion({ pageCode: row.pageCode, terminalType: row.terminalType,modelId:row.modelId }).then(response => {
-        publishForm.value.versionNum = response.data;
-    });
+  publishForm.value = {
+    pageCode: row.pageCode,
+    versionNum: "",
+    modelId: row.modelId,
+    routePath: routePath,
+    pageCategory: row.pageCategory,
+    terminalType: row.terminalType
+  };
+  publishOpen.value = true;
+  getNextVersion({ pageCode: row.pageCode, terminalType: row.terminalType, modelId: row.modelId }).then(response => {
+    publishForm.value.versionNum = response.data;
+  });
 }
 
 /** 优化需求 */
 function handleOptimizeRequirement() {
-    if (!openAiDialog) return;
-    const promptId = form.value.terminalType === 'pc' ? '148' : '125';
-    openAiDialog('优化需求方案', {
-        id: promptId,
-        nodeId: form.value.pageCategory,
-        moduleId: form.value.modelId,
-        templateId: form.value.id,
-        columnId: '',
-        dataId: '',
-    }, (resultText) => {
-        if (resultText) {
-            form.value.pageDescription = resultText;
-            proxy.$modal.msgSuccess("需求方案已优化");
-        }
-    });
+  if (!openAiDialog) return;
+  const promptId = form.value.terminalType === 'pc' ? '148' : '125';
+  openAiDialog('优化需求方案', {
+    id: promptId,
+    nodeId: form.value.pageCategory,
+    moduleId: form.value.modelId,
+    templateId: form.value.id,
+    columnId: '',
+    dataId: '',
+  }, (resultText) => {
+    if (resultText) {
+      form.value.pageDescription = resultText;
+      proxy.$modal.msgSuccess("需求方案已优化");
+    }
+  });
 }
 
 /** 编写代码 */
 function handleWriteCode() {
-    if (!openAiDialog) return;
-    const promptId = form.value.terminalType === 'pc' ? '129' : '115';
+  if (!openAiDialog) return;
+  const promptId = form.value.terminalType === 'pc' ? '129' : '115';
 
-    openAiDialog(form.value.terminalType === 'pc' ? '自动编写电脑端' : '自动编写移动端', {
-        id: promptId,
-        nodeId: form.value.pageCategory,
-        moduleId: form.value.modelId,
-        templateId: form.value.id,
-        columnId: '',
-        dataId: '',
-    }, (resultText) => {
-        if (resultText) {
-            // 过滤 ```vue 等 markdown 标识
-            const cleanedCode = resultText.replace(/```vue\n?|```\n?/g, '').trim();
-            form.value.vueSource = cleanedCode;
-            proxy.$modal.msgSuccess("代码已编写");
-        }
-    });
+  openAiDialog(form.value.terminalType === 'pc' ? '自动编写电脑端' : '自动编写移动端', {
+    id: promptId,
+    nodeId: form.value.pageCategory,
+    moduleId: form.value.modelId,
+    templateId: form.value.id,
+    columnId: '',
+    dataId: '',
+  }, (resultText) => {
+    if (resultText) {
+      // 过滤 ```vue 等 markdown 标识
+      const cleanedCode = resultText.replace(/```vue\n?|```\n?/g, '').trim();
+      form.value.vueSource = cleanedCode;
+      proxy.$modal.msgSuccess("代码已编写");
+    }
+  });
 }
 
 /** 提交发布 */
 function submitPublish() {
-    proxy.$refs["publishRef"].validate(async valid => {
-        if (!valid) return;
+  proxy.$refs["publishRef"].validate(async valid => {
+    if (!valid) return;
 
-        publishing.value = true;
-        proxy.$modal.loading("正在编译并发布，大约需要 10-30 秒，请耐心等待...");
-        
-        try {
-            await publishPageVersion(publishForm.value);
-            publishOpen.value = false;
-            proxy.$modal.msgSuccess("编译并发布成功！");
-        } finally {
-            proxy.$modal.closeLoading();
-            publishing.value = false;
-        }
-    });
+    publishing.value = true;
+    proxy.$modal.loading("正在编译并发布，大约需要 10-30 秒，请耐心等待...");
+
+    try {
+      await publishPageVersion(publishForm.value);
+      publishOpen.value = false;
+      proxy.$modal.msgSuccess("编译并发布成功！");
+    } finally {
+      proxy.$modal.closeLoading();
+      publishing.value = false;
+    }
+  });
 }
 
 /** 历史版本查看 */
 function handleVersionHistory(row) {
-    versionQueryParams.value.pageCode = row.pageCode;
-    versionQueryParams.value.terminalType = row.terminalType;
-    versionQueryParams.value.modelId = row.modelId;
-    versionQueryParams.value.pageNum = 1;
-    versionOpen.value = true;
-    getVersionList();
+  versionQueryParams.value.pageCode = row.pageCode;
+  versionQueryParams.value.terminalType = row.terminalType;
+  versionQueryParams.value.modelId = row.modelId;
+  versionQueryParams.value.pageNum = 1;
+  versionOpen.value = true;
+  getVersionList();
 }
 
 /** 查询版本列表 */
 function getVersionList() {
-    versionLoading.value = true;
-    listPageVersions(versionQueryParams.value).then(response => {
-        versionList.value = response.rows || [];
-        versionTotal.value = response.total || 0;
-    }).finally(() => {
-        versionLoading.value = false;
-    });
+  versionLoading.value = true;
+  listPageVersions(versionQueryParams.value).then(response => {
+    const list = response.rows || [];
+    versionList.value = list.filter(item => !item.versionNum.startsWith('test-'));
+    versionTotal.value = versionList.value.length;
+  }).finally(() => {
+    versionLoading.value = false;
+  });
 }
 
 /** 回退版本 */
 function handleRollback(row) {
-    proxy.$modal.confirm(`确认要将页面回滚到版本 ${row.versionNum} 吗？`).then(function () {
-        return rollbackPageVersion({
-            pageCode: row.pageCode,
-            versionNum: row.versionNum,
-            terminalType: row.terminalType,
-            modelId: row.modelId
-        });
-    }).then(() => {
-        proxy.$modal.msgSuccess("回退成功，源码已还原，预览已生效");
-        versionOpen.value = false;
-        // 重新加载当前页面数据以更新编辑器代码
-        if (form.value.id) {
-            loadData(form.value.id);
-        }
+  proxy.$modal.confirm(`确认要将页面回滚到版本 ${row.versionNum} 吗？`).then(function () {
+    return rollbackPageVersion({
+      pageCode: row.pageCode,
+      versionNum: row.versionNum,
+      terminalType: row.terminalType,
+      modelId: row.modelId
     });
+  }).then(() => {
+    proxy.$modal.msgSuccess("回退成功，源码已还原，预览已生效");
+    versionOpen.value = false;
+    // 重新加载当前页面数据以更新编辑器代码
+    if (form.value.id) {
+      loadData(form.value.id);
+    }
+  });
 
 }
 
@@ -842,28 +841,28 @@ function handleNext() {
 async function handleTerminalSwitch() {
   const targetTerminal = form.value.terminalType === 'pc' ? 'mobile' : 'pc';
   const targetLabel = targetTerminal === 'mobile' ? '手机版' : '电脑端';
-  
+
   proxy.$modal.loading(`正在切换到${targetLabel}...`);
-  
+
   try {
     // 1. 检查是否存在对应终端的页面
-    const res = await listPageSource({ 
-        pageCode: form.value.pageCode, 
-        terminalType: targetTerminal 
+    const res = await listPageSource({
+      pageCode: form.value.pageCode,
+      terminalType: targetTerminal
     });
-    
+
     let targetId;
     const list = res.rows || res.data?.records || res.data || [];
-    
+
     if (list.length > 0) {
       targetId = list[0].id;
     } else {
       // 2. 如果不存在，则以当前页面为模板创建一个
-      const newData = { 
-          ...form.value, 
-          id: undefined, 
-          terminalType: targetTerminal,
-          pageName: form.value.pageName
+      const newData = {
+        ...form.value,
+        id: undefined,
+        terminalType: targetTerminal,
+        pageName: form.value.pageName
       };
       const saveRes = await savePageSource(newData);
       // 利用后端返回的 ID (AjaxResult.data)
@@ -871,17 +870,17 @@ async function handleTerminalSwitch() {
 
       // 如果后端没返回 ID，降级从列表重新查询
       if (!targetId) {
-          const resCheck = await listPageSource({ 
-              pageCode: form.value.pageCode, 
-              terminalType: targetTerminal 
-          });
-          const listCheck = resCheck.rows || resCheck.data?.records || resCheck.data || [];
-          if (listCheck.length > 0) {
-              targetId = listCheck[0].id;
-          }
+        const resCheck = await listPageSource({
+          pageCode: form.value.pageCode,
+          terminalType: targetTerminal
+        });
+        const listCheck = resCheck.rows || resCheck.data?.records || resCheck.data || [];
+        if (listCheck.length > 0) {
+          targetId = listCheck[0].id;
+        }
       }
     }
-    
+
     if (targetId) {
       router.push(getAppPath(`/ai/write/${targetId}`));
     } else {
@@ -930,121 +929,213 @@ function getAssociatedServices() {
   });
 }
 
+/** 新增数据服务 */
+function handleAddService() {
+  if (!form.value.id) {
+    proxy.$modal.msgWarning("请先保存当前页面数据，再添加数据服务");
+    return;
+  }
+  isView.value = false;
+  dataServiceTitle.value = "新增数据服务";
+  serviceData.value = {
+    pageId: form.value.id, // 默认绑定当前页面 ID
+    type: '2' // 默认设为自定义SQL类型
+  };
+  dataServiceOpen.value = true;
+}
+
 /** 修改数据服务 */
 function handleEditService(row) {
-    isView.value = false;
-    dataServiceTitle.value = "修改数据服务";
-    serviceData.value = { ...row };
-    dataServiceOpen.value = true;
+  isView.value = false;
+  dataServiceTitle.value = "修改数据服务";
+  serviceData.value = { ...row };
+  dataServiceOpen.value = true;
+}
+
+/** 复制数据服务接口调用 */
+function handleCopyServiceUsage(row) {
+  const method = (row.method || 'GET').toLowerCase();
+  const paramField = method === 'get' ? 'params' : 'data';
+  const codeSnippet = `request({
+  url: '/lowcode/api/execute/${row.code}',
+  method: '${method}',
+  ${paramField}: {}
+}).then(res => {
+  console.log('数据服务[${row.name}]返回结果:', res);
+}).catch(err => {
+  console.error(err);
+});`;
+
+  copyText(codeSnippet).then(() => {
+    proxy.$modal.msgSuccess("接口调用代码已复制至剪贴板");
+  }).catch(err => {
+    proxy.$modal.msgError("复制失败");
+  });
+}
+
+/** 删除数据服务 */
+function handleDeleteService(row) {
+  const id = row.id;
+  proxy.$modal.confirm('是否确认删除数据服务名称为 "' + row.name + '" 的数据项？').then(function() {
+    return delDataService(id);
+  }).then(() => {
+    handleServiceQuery();
+    proxy.$modal.msgSuccess("删除成功");
+  }).catch(() => {});
 }
 
 /** 测试数据服务 */
 function handleTestService(row) {
-    testData.value = { ...row };
-    testOpen.value = true;
+  testData.value = { ...row };
+  testOpen.value = true;
 }
 
 /** 打开开发向导 */
 function handleOpenDevWizard() {
-    currentWizardStep.value = 0;
-    wizardVueCode.value = '';
-    wizardJsonConfig.value = '';
-    wizardSqlList.value = [];
-    wizardOpen.value = true;
+  currentWizardStep.value = 0;
+  wizardVueCode.value = '';
+  wizardJsonConfig.value = '';
+  wizardSqlList.value = [];
+  wizardOpen.value = true;
 
-    // 提示词：页面静态数据转动态
-    request({
-        url: '/ai/prompt/detail',
-        method: 'get',
-        params: { 
-            id: '113', 
-            nodeId: form.value.pageCategory || '', 
-            moduleId: form.value.modelId || '', 
-            templateId: form.value.id || '', 
-            columnId: '', 
-            dataId: '' 
-        }
-    }).then(res => {
-        // 将获取到的提示词内容填充到向导第一步的文本框
-        wizardContent.value = res.content;
-    }).catch(e => {
-        console.error("加载提示词失败", e);
-        // 回退到默认说明
-        wizardContent.value = wizardDefaultContent[0];
-    });
+  // 提示词：页面静态数据转动态_生成json (Prompt 114)
+  proxy.$modal.loading("正在生成第一步提示词...");
+  request({
+    url: '/ai/prompt/detail',
+    method: 'get',
+    params: {
+      id: '114',
+      nodeId: form.value.pageCategory || '',
+      moduleId: form.value.modelId || '',
+      templateId: form.value.id || '',
+      columnId: '',
+      dataId: ''
+    }
+  }).then(res => {
+    // 将获取到的提示词内容填充到向导第一步的文本框
+    wizardContent.value = res.data || res.content || '';
+  }).catch(e => {
+    console.error("加载第一步提示词失败", e);
+    // 回退到默认说明
+    wizardContent.value = wizardDefaultContent[0];
+  }).finally(() => {
+    proxy.$modal.closeLoading();
+  });
 }
 
 /** 向导下一步 */
 function handleWizardNext() {
-    if (currentWizardStep.value === 0) {
-        if (!wizardJsonConfig.value) {
-            proxy.$modal.msgWarning("请粘贴 JSON 配置以便解析");
-            return;
-        }
-        try {
-            const list = JSON.parse(wizardJsonConfig.value);
-            if (!Array.isArray(list)) {
-                throw new Error("格式必须为 JSON 数组");
-            }
-            wizardSqlList.value = list;
-            currentWizardStep.value++;
-            wizardContent.value = wizardDefaultContent[currentWizardStep.value] || '';
-        } catch (e) {
-            proxy.$modal.msgError("JSON 解析失败: " + e.message);
-        }
-    } else if (currentWizardStep.value < wizardSteps.length - 1) {
-        currentWizardStep.value++;
-        wizardContent.value = wizardDefaultContent[currentWizardStep.value] || '';
-    } else {
-        // 完成向导，将更新后的 Vue 代码回填
-        if (wizardVueCode.value) {
-            form.value.vueSource = wizardVueCode.value;
-        }
-        
-        // 补全属性并批量提交数据服务
-        if (wizardSqlList.value && wizardSqlList.value.length > 0) {
-            const finalData = wizardSqlList.value.map(item => ({
-                ...item,
-                status:0,
-                type: '2', // 默认类型为 2 (自定义 SQL)
-                pageId: form.value.id // 当前页面 ID
-            }));
-
-            batchAddDataService(finalData).then(response => {
-                proxy.$modal.msgSuccess("配置已生成，并成功批量新增数据服务");
-                wizardOpen.value = false;
-                handleServiceQuery(); // 刷新数据服务列表
-            }).catch(e => {
-                proxy.$modal.msgError("批量新增失败: " + e.message);
-            });
-        } else {
-            wizardOpen.value = false;
-            proxy.$modal.msgWarning("由于没有解析到 SQL 配置，仅关闭向导");
-        }
+  if (currentWizardStep.value === 0) {
+    if (!wizardJsonConfig.value) {
+      proxy.$modal.msgWarning("请粘贴 JSON 配置以便解析");
+      return;
     }
+    try {
+      const list = JSON.parse(wizardJsonConfig.value);
+      if (!Array.isArray(list)) {
+        throw new Error("格式必须为 JSON 数组");
+      }
+      wizardSqlList.value = list;
+
+      // 开始第二步，获取提示词 154
+      proxy.$modal.loading("正在生成第二步提示词...");
+      request({
+        url: '/ai/prompt/detail',
+        method: 'get',
+        params: {
+          id: '154',
+          nodeId: form.value.pageCategory || '',
+          moduleId: form.value.modelId || '',
+          templateId: form.value.id || '',
+          columnId: '',
+          dataId: ''
+        }
+      }).then(res => {
+        let promptContent = res.data || res.content || '';
+        // 替换 JSON 占位符
+        if (promptContent.includes('[请在此处粘贴阶段一生成的 JSON 配置数组]')) {
+          promptContent = promptContent.replace('[请在此处粘贴阶段一生成的 JSON 配置数组]', wizardJsonConfig.value);
+        } else if (promptContent.includes('[此处粘贴阶段一生成的 JSON 配置数组]')) {
+          promptContent = promptContent.replace('[此处粘贴阶段一生成的 JSON 配置数组]', wizardJsonConfig.value);
+        } else {
+          promptContent = promptContent.replace('<generated_json_config>\n# 9. 数据服务接口 (JSON 配置)\n[请在此处粘贴阶段一生成的 JSON 配置数组]\n</generated_json_config>', 
+            `<generated_json_config>\n# 9. 数据服务接口 (JSON 配置)\n${wizardJsonConfig.value}\n</generated_json_config>`);
+        }
+        wizardContent.value = promptContent;
+        currentWizardStep.value++;
+      }).catch(e => {
+        console.error("加载第二步提示词失败", e);
+        proxy.$modal.msgError("加载第二步提示词失败: " + e.message);
+        wizardContent.value = wizardDefaultContent[1];
+        currentWizardStep.value++;
+      }).finally(() => {
+        proxy.$modal.closeLoading();
+      });
+    } catch (e) {
+      proxy.$modal.msgError("JSON 解析失败: " + e.message);
+    }
+  } else if (currentWizardStep.value === 1) {
+    if (!wizardVueCode.value) {
+      proxy.$modal.msgWarning("请粘贴 Vue 代码以继续");
+      return;
+    }
+    currentWizardStep.value++;
+    wizardContent.value = wizardDefaultContent[currentWizardStep.value] || '';
+  } else {
+    // 完成向导，将更新后的 Vue 代码回填
+    if (wizardVueCode.value) {
+      form.value.vueSource = wizardVueCode.value;
+    }
+
+    // 补全属性并批量提交数据服务
+    if (wizardSqlList.value && wizardSqlList.value.length > 0) {
+      const finalData = wizardSqlList.value.map(item => ({
+        ...item,
+        status: 0,
+        type: '2', // 默认类型为 2 (自定义 SQL)
+        pageId: form.value.id // 当前页面 ID
+      }));
+
+      batchAddDataService(finalData).then(response => {
+        proxy.$modal.msgSuccess("配置已生成，并成功批量新增数据服务");
+        wizardOpen.value = false;
+        handleServiceQuery(); // 刷新数据服务列表
+      }).catch(e => {
+        proxy.$modal.msgError("批量新增失败: " + e.message);
+      });
+    } else {
+      wizardOpen.value = false;
+      proxy.$modal.msgWarning("由于没有解析到 SQL 配置，仅关闭向导");
+    }
+  }
+}
+
+/** 移除向导解析出来的 SQL */
+function handleRemoveWizardSql(index) {
+  wizardSqlList.value.splice(index, 1);
 }
 
 /** 获取特定提示词 */
 function handleGetPrompt() {
-    const promptId = "165";
-    proxy.$modal.loading("正在获取提示词...");
-    request({
-        url: '/ai/prompt/detail',
-        method: 'get',
-        params: { 
-            id: promptId, 
-            nodeId: form.value.pageCategory || '', 
-            moduleId: form.value.modelId || '', 
-            templateId: form.value.id || '', 
-            columnId: ''
-        }
-    }).then(res => {
-        // res.data 即为替换变量后的提示词内容
-        promptDialog.content = res.data || res.content || "";
-        promptDialog.open = true;
-    }).finally(() => {
-        proxy.$modal.closeLoading();
-    });
+  const promptId = "165";
+  proxy.$modal.loading("正在获取提示词...");
+  request({
+    url: '/ai/prompt/detail',
+    method: 'get',
+    params: {
+      id: promptId,
+      nodeId: form.value.pageCategory || '',
+      moduleId: form.value.modelId || '',
+      templateId: form.value.id || '',
+      columnId: ''
+    }
+  }).then(res => {
+    // res.data 即为替换变量后的提示词内容
+    promptDialog.content = res.data || res.content || "";
+    promptDialog.open = true;
+  }).finally(() => {
+    proxy.$modal.closeLoading();
+  });
 }
 </script>
 
@@ -1072,7 +1163,7 @@ function handleGetPrompt() {
   .header-left {
     display: flex;
     align-items: center;
-    
+
     .back-icon {
       font-size: 20px;
       cursor: pointer;
@@ -1080,12 +1171,12 @@ function handleGetPrompt() {
       padding: 5px;
       border-radius: 50%;
       transition: background 0.3s;
-      
+
       &:hover {
         background: rgba(255, 255, 255, 0.2);
       }
     }
-    
+
     .workbench-title {
       font-size: 20px;
       font-weight: 600;
@@ -1096,12 +1187,12 @@ function handleGetPrompt() {
   .header-actions {
     display: flex;
     gap: 12px;
-    
+
     .action-btn {
       background: rgba(255, 255, 255, 0.15);
       border: 1px solid rgba(255, 255, 255, 0.3);
       color: white;
-      
+
       &:hover {
         background: rgba(255, 255, 255, 0.25);
         border-color: white;
@@ -1124,7 +1215,7 @@ function handleGetPrompt() {
   border-right: 1px solid #e6e9f0;
   display: flex;
   flex-direction: column;
-  box-shadow: 2px 0 8px rgba(0,0,0,0.03);
+  box-shadow: 2px 0 8px rgba(0, 0, 0, 0.03);
 
   .aside-header {
     padding: 18px 20px;
@@ -1135,7 +1226,7 @@ function handleGetPrompt() {
     align-items: center;
     gap: 10px;
     border-bottom: 1px solid #dcdfe6;
-    
+
     .el-icon {
       font-size: 18px;
       color: #1d6edc;
@@ -1211,12 +1302,12 @@ function handleGetPrompt() {
       margin-left: auto;
       padding-right: 15px;
       color: #909399;
-      
+
       .full-screen {
         cursor: pointer;
         padding: 5px;
         border-radius: 4px;
-        
+
         &:hover {
           background: #f0f2f5;
           color: #303133;
@@ -1231,11 +1322,11 @@ function handleGetPrompt() {
     display: flex;
     gap: 15px;
     background: white;
-    
+
     .next-btn {
       background: #1d6edc;
       border-color: #1d6edc;
-      
+
       .el-icon {
         margin-left: 5px;
       }
@@ -1256,9 +1347,9 @@ function handleGetPrompt() {
         line-height: 1.8;
         color: #333;
         border: 1px solid #e6e9f0;
-        box-shadow: 0 2px 12px rgba(0,0,0,0.02);
+        box-shadow: 0 2px 12px rgba(0, 0, 0, 0.02);
         background-color: white;
-        
+
         &:focus {
           border-color: #1d6edc;
           box-shadow: 0 0 0 3px rgba(29, 110, 220, 0.1);
@@ -1295,25 +1386,26 @@ function handleGetPrompt() {
         border-bottom: 1px solid #f0f2f5;
 
         .title-left {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            font-size: 16px;
-            font-weight: 700;
-            color: #303133;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          font-size: 16px;
+          font-weight: 700;
+          color: #303133;
 
-            .el-icon {
-                color: #1d6edc;
-                font-size: 18px;
-            }
+          .el-icon {
+            color: #1d6edc;
+            font-size: 18px;
+          }
         }
       }
 
       .service-pagination {
         margin-top: 20px;
         padding: 0;
+
         :deep(.el-pagination) {
-            justify-content: flex-end;
+          justify-content: flex-end;
         }
       }
 
@@ -1323,181 +1415,184 @@ function handleGetPrompt() {
     }
 
     .placeholder-box {
-        height: 400px;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        border: 2px dashed #e6e9f0;
-        border-radius: 8px;
-        color: #909399;
-        font-size: 16px;
-        background: #fcfcfc;
+      height: 400px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: 2px dashed #e6e9f0;
+      border-radius: 8px;
+      color: #909399;
+      font-size: 16px;
+      background: #fcfcfc;
     }
   }
 }
 
 /* 向导对话框样式 */
 .wizard-dialog {
-    :deep(.el-dialog__body) {
-        padding: 0;
-    }
+  :deep(.el-dialog__body) {
+    padding: 0;
+  }
 }
 
 .wizard-header {
-    background-color: #f8f9fb;
-    padding: 30px 40px;
-    border-bottom: 1px solid #eef0f4;
+  background-color: #f8f9fb;
+  padding: 30px 40px;
+  border-bottom: 1px solid #eef0f4;
 
-    .wizard-steps {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        max-width: 800px;
-        margin: 0 auto;
-
-        .wizard-step-item {
-            position: relative;
-            display: flex;
-            flex-direction: column;
-            align-items: center;
-            flex: 1;
-            gap: 10px;
-
-            .step-num {
-                width: 32px;
-                height: 32px;
-                border-radius: 50%;
-                background: white;
-                border: 2px solid #dcdfe6;
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                font-weight: bold;
-                color: #909399;
-                z-index: 2;
-                transition: all 0.3s;
-            }
-
-            .step-text {
-                font-size: 14px;
-                color: #909399;
-                transition: all 0.3s;
-            }
-
-            .step-line {
-                position: absolute;
-                top: 16px;
-                left: calc(50% + 20px);
-                right: calc(-50% + 20px);
-                height: 2px;
-                background: #ebedf0;
-                z-index: 1;
-            }
-
-            &.active {
-                .step-num {
-                    border-color: #1d6edc;
-                    color: #1d6edc;
-                }
-                .step-text {
-                    color: #303133;
-                }
-                .step-line {
-                    background: #1d6edc;
-                }
-            }
-
-            &.current {
-                .step-num {
-                    background: #1d6edc;
-                    color: white;
-                }
-                .step-text {
-                    color: #1d6edc;
-                    font-weight: bold;
-                }
-            }
-        }
-    }
-}
-
-.wizard-body {
-    padding: 24px 40px;
-
-    .step-indicator {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        color: #1d6edc;
-        font-weight: bold;
-        font-size: 16px;
-        margin-bottom: 20px;
-
-        .el-icon {
-            font-size: 18px;
-        }
-    }
-
-    .box-label {
-        font-size: 14px;
-        color: #606266;
-        margin-bottom: 12px;
-        font-weight: 500;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
-
-    .code-box {
-        background-color: #f7f9ff;
-        border: 1px solid #e1e8ff;
-        border-radius: 8px;
-        padding: 20px;
-    }
-
-    .question-box {
-        background-color: #f7f9ff;
-        border: 1px solid #e1e8ff;
-        border-radius: 8px;
-        padding: 20px;
-
-        .wizard-textarea {
-            :deep(.el-textarea__inner) {
-                background-color: white;
-                border-color: #dcdfe6;
-                color: #333;
-                font-size: 14px;
-                line-height: 1.6;
-                padding: 15px;
-
-                &:focus {
-                    border-color: #1d6edc;
-                }
-            }
-        }
-    }
-}
-
-.wizard-footer {
+  .wizard-steps {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    padding: 20px 0;
+    max-width: 800px;
+    margin: 0 auto;
 
-    .footer-left {
+    .wizard-step-item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      flex: 1;
+      gap: 10px;
+
+      .step-num {
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        background: white;
+        border: 2px solid #dcdfe6;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-weight: bold;
+        color: #909399;
+        z-index: 2;
+        transition: all 0.3s;
+      }
+
+      .step-text {
         font-size: 14px;
         color: #909399;
+        transition: all 0.3s;
+      }
 
-        .highlight {
-            color: #1d6edc;
-            font-weight: bold;
+      .step-line {
+        position: absolute;
+        top: 16px;
+        left: calc(50% + 20px);
+        right: calc(-50% + 20px);
+        height: 2px;
+        background: #ebedf0;
+        z-index: 1;
+      }
+
+      &.active {
+        .step-num {
+          border-color: #1d6edc;
+          color: #1d6edc;
         }
-    }
 
-    .footer-right {
-        display: flex;
-        gap: 12px;
+        .step-text {
+          color: #303133;
+        }
+
+        .step-line {
+          background: #1d6edc;
+        }
+      }
+
+      &.current {
+        .step-num {
+          background: #1d6edc;
+          color: white;
+        }
+
+        .step-text {
+          color: #1d6edc;
+          font-weight: bold;
+        }
+      }
     }
+  }
+}
+
+.wizard-body {
+  padding: 24px 40px;
+
+  .step-indicator {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #1d6edc;
+    font-weight: bold;
+    font-size: 16px;
+    margin-bottom: 20px;
+
+    .el-icon {
+      font-size: 18px;
+    }
+  }
+
+  .box-label {
+    font-size: 14px;
+    color: #606266;
+    margin-bottom: 12px;
+    font-weight: 500;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+
+  .code-box {
+    background-color: #f7f9ff;
+    border: 1px solid #e1e8ff;
+    border-radius: 8px;
+    padding: 20px;
+  }
+
+  .question-box {
+    background-color: #f7f9ff;
+    border: 1px solid #e1e8ff;
+    border-radius: 8px;
+    padding: 20px;
+
+    .wizard-textarea {
+      :deep(.el-textarea__inner) {
+        background-color: white;
+        border-color: #dcdfe6;
+        color: #333;
+        font-size: 14px;
+        line-height: 1.6;
+        padding: 15px;
+
+        &:focus {
+          border-color: #1d6edc;
+        }
+      }
+    }
+  }
+}
+
+.wizard-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 20px 0;
+
+  .footer-left {
+    font-size: 14px;
+    color: #909399;
+
+    .highlight {
+      color: #1d6edc;
+      font-weight: bold;
+    }
+  }
+
+  .footer-right {
+    display: flex;
+    gap: 12px;
+  }
 }
 
 /* 响应式调整 */

@@ -191,14 +191,16 @@
         <el-dialog v-model="aiSqlDialog.open" title="AI编写SQL语句" width="960px" append-to-body class="ai-sql-dialog"
             @open="onAiSqlDialogOpen" @close="onAiSqlDialogClose">
             <div class="ai-sql-panel">
-                <div class="ai-sql-toolbar">
+                <div class="ai-sql-toolbar" style="display: flex; justify-content: space-between; align-items: center;">
                     <div class="ai-sql-toolbar-left">
                         <el-button class="btn-gen-prompt" @click="handleGeneratePrompt">生成提示词</el-button>
                         <el-button class="btn-ai-rewrite" :loading="aiSqlDialog.rewriting"
                             @click="handleAiRewriteSql">AI重新编写</el-button>
                     </div>
-                    <div class="ai-sql-toolbar-right">
-                        {{ aiSqlDialogStatusText }}
+                    <div class="ai-sql-toolbar-right" style="display: flex; align-items: center; gap: 12px;">
+                        <span style="font-size: 13px; color: #f56c6c; margin-right: 8px;">{{ aiSqlDialogStatusText }}</span>
+                        <el-button @click="aiSqlDialog.open = false">取消</el-button>
+                        <el-button type="danger" @click="applyAiSql">确认应用</el-button>
                     </div>
                 </div>
 
@@ -223,6 +225,43 @@
                     </div>
                 </div>
 
+                <!-- AI 生成配置参数项 -->
+                <div class="ai-sql-card" style="margin-top: 12px; padding: 15px;">
+                    <div style="font-weight: bold; font-size: 14px; margin-bottom: 15px; color: #303133;">AI 生成配置参数</div>
+                    <el-form label-width="110px" size="default">
+                        <el-row :gutter="20">
+                            <el-col :span="12">
+                                <el-form-item label="功能类型">
+                                    <el-radio-group v-model="aiSqlDialog.functionType">
+                                        <el-radio value="insert">写入</el-radio>
+                                        <el-radio value="delete">删除</el-radio>
+                                        <el-radio value="update">更新</el-radio>
+                                        <el-radio value="select">查询</el-radio>
+                                        <el-radio value="other">其他</el-radio>
+                                    </el-radio-group>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="12" v-if="aiSqlDialog.functionType === 'select'">
+                                <el-form-item label="查询输出">
+                                    <el-radio-group v-model="aiSqlDialog.queryOutput">
+                                        <el-radio value="pagingWithSearch">有查询功能的分页</el-radio>
+                                        <el-radio value="pagingNoSearch">无查询功能的分页</el-radio>
+                                        <el-radio value="list">数据列表</el-radio>
+                                    </el-radio-group>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+                        <el-row :gutter="20" v-if="aiSqlDialog.functionType === 'select'">
+                            <el-col :span="12">
+                                <el-form-item label="列表数据条数">
+                                    <el-input-number v-model="aiSqlDialog.listSize" :min="0" placeholder="0表示不限制" style="width: 150px; margin-right: 10px;" />
+                                    <span style="font-size: 12px; color: #909399;">条（0表示不限制，查出多少显示多少）</span>
+                                </el-form-item>
+                            </el-col>
+                        </el-row>
+                    </el-form>
+                </div>
+
                 <div class="ai-sql-prompt-box">
                     <div class="prompt-title">
                         <span>提示词</span>
@@ -245,12 +284,7 @@
                 </div>
             </div>
 
-            <template #footer>
-                <div class="dialog-footer ai-sql-footer">
-                    <el-button @click="aiSqlDialog.open = false">取消</el-button>
-                    <el-button type="danger" @click="applyAiSql">确认应用</el-button>
-                </div>
-            </template>
+
         </el-dialog>
 
         <el-dialog v-model="modulePicker.open" title="选择模块（可多选）" width="820px" append-to-body
@@ -422,9 +456,13 @@ const aiSqlDialog = reactive({
     selectedModuleIds: [],
     promptText: '',
     aiSql: '',
-    rewriting: false
+    rewriting: false,
+    functionType: 'select',
+    queryOutput: 'list',
+    listSize: 10
 });
 
+const aiSqlDialogOpened = ref(false);
 const aiSqlInputRef = ref(null);
 
 /** 自动滚动到底部 */
@@ -459,6 +497,49 @@ const modulePicker = reactive({
 });
 const selectedModuleCache = reactive({});
 
+/** 序列化并保存 AI 配置参数到 configJson */
+function saveAiConfig() {
+    const selectedModules = aiSqlDialog.selectedModuleIds.map(id => {
+        return selectedModuleCache[id] || { id, tableName: `ID:${id}`, moduleName: '' };
+    });
+    const aiConfig = {
+        selectedModules,
+        functionType: aiSqlDialog.functionType,
+        queryOutput: aiSqlDialog.queryOutput,
+        listSize: aiSqlDialog.listSize,
+        promptText: aiSqlDialog.promptText,
+        aiSql: aiSqlDialog.aiSql
+    };
+    form.value.configJson = JSON.stringify({ aiConfig });
+}
+
+/** 反序列化并回显 AI 配置参数 */
+function restoreAiConfig() {
+    if (form.value.configJson && form.value.type === '2') {
+        try {
+            const config = JSON.parse(form.value.configJson);
+            if (config && config.aiConfig) {
+                const aiConfig = config.aiConfig;
+                const modules = aiConfig.selectedModules || [];
+                aiSqlDialog.selectedModuleIds = modules.map(m => m.id);
+                
+                // 回填到所选模块的缓存中，保证前端标签能正常显示名称和表名
+                modules.forEach(m => {
+                    selectedModuleCache[m.id] = m;
+                });
+                
+                aiSqlDialog.functionType = aiConfig.functionType || 'select';
+                aiSqlDialog.queryOutput = aiConfig.queryOutput || 'list';
+                aiSqlDialog.listSize = aiConfig.listSize !== undefined ? aiConfig.listSize : 10;
+                aiSqlDialog.promptText = aiConfig.promptText || '';
+                aiSqlDialog.aiSql = aiConfig.aiSql || '';
+            }
+        } catch (e) {
+            console.error("解析 AI 配置 JSON 失败:", e);
+        }
+    }
+}
+
 let aiAbortController = null;
 
 const aiSqlDialogStatusText = computed(() => {
@@ -489,9 +570,18 @@ function onOpen() {
         // 如果没有完整数据，可以异步加载
         if (form.value.id && !form.value.customSql && form.value.type === '2') {
             loadDetail(form.value.id);
+        } else {
+            restoreAiConfig();
         }
     } else {
         reset();
+        if (props.data) {
+            form.value = {
+                ...form.value,
+                ...props.data
+            };
+            restoreAiConfig();
+        }
     }
 }
 
@@ -500,8 +590,7 @@ function openAiSqlDialog() {
 }
 
 function onAiSqlDialogOpen() {
-    aiSqlDialog.promptText = '';
-    aiSqlDialog.aiSql = '';
+    aiSqlDialogOpened.value = true;
     if (!aiSqlDialog.moduleOptions.length) {
         loadAiModuleOptions();
     }
@@ -619,7 +708,58 @@ function handleGeneratePrompt() {
         }
     }).then(res => {
         // res.data 即为替换变量后的提示词内容
-        aiSqlDialog.promptText = res.content || res.data;
+        let basePrompt = res.content || res.data || '';
+        
+        // 映射功能类型
+        const funcTypeMap = {
+            'insert': '写入 (INSERT)',
+            'delete': '删除 (DELETE)',
+            'update': '更新 (UPDATE)',
+            'select': '查询 (SELECT)',
+            'other': '其他 (CUSTOM)'
+        };
+        const displayFuncType = funcTypeMap[aiSqlDialog.functionType] || '查询 (SELECT)';
+        
+        // 映射查询输出
+        const queryOutputMap = {
+            'pagingWithSearch': '有查询功能的分页',
+            'pagingNoSearch': '无查询功能的分页',
+            'list': '数据列表'
+        };
+        const displayQueryOutput = queryOutputMap[aiSqlDialog.queryOutput] || '数据列表';
+        
+        // 动态追加三个配置项的指示
+        let configRequirement = `\n\n=======================[ 核心设计参数强约束 ]=======================\n`;
+        configRequirement += `1. 功能类型：当前要求为【${displayFuncType}】。\n`;
+        if (aiSqlDialog.functionType === 'insert') {
+            configRequirement += `   - 请编写 INSERT 插入语句，向对应的业务表中写入数据。`;
+        } else if (aiSqlDialog.functionType === 'delete') {
+            configRequirement += `   - 请编写 DELETE 删除语句（或软删除 UPDATE 语句，取决于模型定义）。`;
+        } else if (aiSqlDialog.functionType === 'update') {
+            configRequirement += `   - 请编写 UPDATE 更新语句，用于修改表中的记录。`;
+        } else if (aiSqlDialog.functionType === 'select') {
+            configRequirement += `   - 请编写 SELECT 查询语句。\n`;
+            configRequirement += `2. 查询输出形式：当前要求为【${displayQueryOutput}】。\n`;
+            if (aiSqlDialog.queryOutput === 'pagingWithSearch') {
+                configRequirement += `   - 必须提供用于支持二次查询的可选参数过滤逻辑 (如 :paramName IS NULL OR :paramName = '' OR field = :paramName)。\n`;
+                configRequirement += `   - 必须使用内置的分页占位符：LIMIT :_offset, :_limit。`;
+            } else if (aiSqlDialog.queryOutput === 'pagingNoSearch') {
+                configRequirement += `   - 必须使用内置的分页占位符：LIMIT :_offset, :_limit。`;
+            } else if (aiSqlDialog.queryOutput === 'list') {
+                configRequirement += `   - 仅输出符合条件的数据列表，不需要分页占位符。`;
+            }
+            
+            const limitVal = aiSqlDialog.listSize === 0 ? '不限制数据条数（查出多少显示多少）' : `限制为最多【${aiSqlDialog.listSize}】条记录`;
+            configRequirement += `\n3. 列表数据条数上限：当前要求为【${limitVal}】。`;
+            if (aiSqlDialog.listSize > 0 && aiSqlDialog.queryOutput === 'list') {
+                configRequirement += `\n   - 请在 SQL 末尾添加 LIMIT ${aiSqlDialog.listSize}。`;
+            }
+        } else {
+            configRequirement += `   - 请根据具体的业务描述编写适合的自定义 SQL 语句。`;
+        }
+        configRequirement += `\n===================================================================\n`;
+        
+        aiSqlDialog.promptText = basePrompt + configRequirement;
     });
 }
 
@@ -793,6 +933,10 @@ function applyAiSql() {
         return;
     }
     form.value.customSql = aiSqlDialog.aiSql;
+    
+    // 保存 AI 相关的配置参数到主表单 configJson 字段
+    saveAiConfig();
+    
     aiSqlDialog.open = false;
     proxy.$modal.msgSuccess("已应用 AI SQL，原 SQL 已替换");
 }
@@ -800,6 +944,7 @@ function applyAiSql() {
 function loadDetail(id) {
     getDataService(id).then(res => {
         form.value = res.data;
+        restoreAiConfig();
     });
 }
 
@@ -824,6 +969,16 @@ function reset() {
     };
     columnList.value = [];
     helperModelName.value = null;
+    
+    // 重置 AI 配置与标记
+    aiSqlDialogOpened.value = false;
+    aiSqlDialog.selectedModuleIds = [];
+    aiSqlDialog.promptText = '';
+    aiSqlDialog.aiSql = '';
+    aiSqlDialog.functionType = 'select';
+    aiSqlDialog.queryOutput = 'list';
+    aiSqlDialog.listSize = 10;
+    
     if (proxy.$refs.dataServiceRef) {
         proxy.$refs.dataServiceRef.resetFields();
     }
@@ -896,6 +1051,10 @@ function insertColumn(columnName) {
 function submitForm() {
     proxy.$refs.dataServiceRef.validate(valid => {
         if (valid) {
+            // 如果曾打开编辑过 AI 弹窗，提交前同步最新的配置
+            if (aiSqlDialogOpened.value) {
+                saveAiConfig();
+            }
             const action = form.value.id ? updateDataService : addDataService;
             action(form.value).then(res => {
                 proxy.$modal.msgSuccess(form.value.id ? "修改成功" : "新增成功");

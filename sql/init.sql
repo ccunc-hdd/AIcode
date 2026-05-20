@@ -4842,7 +4842,7 @@ CREATE TABLE `sys_dict_data` (
   `update_time` datetime DEFAULT NULL COMMENT '更新时间',
   `remark` varchar(500) DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='字典数据表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='数据项表';
 
 -- ----------------------------
 -- Records of sys_dict_data
@@ -4955,7 +4955,7 @@ INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dic
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (363, 14, '当前子系统节点下所有的模块名称和表名', '{target_node_modules_tableNames}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-03-02 12:41:39', '', NULL, '需传递参数nodeId');
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (364, 15, '当前子系统节点下所有的模块下包含的业务字段名称', '{target_node_modules_columns}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-03-02 12:41:39', '', NULL, '需传递参数nodeId');
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (365, 16, '当前子系统节点下所有的模块下包含的业务字段名称和字段英文名', '{target_node_modules_columns_columnNames}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-03-02 12:41:39', '', NULL, '需传递参数nodeId');
-INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (366, 17, '当前子系统节点下每个模块对应的数据字典字段名称', '{target_node_modules_selectlevel}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-03-02 12:41:39', '', NULL, '需传递参数nodeId');
+INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (366, 17, '当前子系统节点下每个模块对应的数据类别字段名称', '{target_node_modules_selectlevel}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-03-02 12:41:39', '', NULL, '需传递参数nodeId');
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (367, 18, '当前子系统节点下每个模块对应的相关字段名称', '{target_node_modules_relate}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-03-02 12:41:39', '', NULL, '需传递参数nodeId');
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (368, 19, '当前子系统节点下页面和节点下模块下页面名称', '{target_node_modules_templates}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-03-02 12:41:39', '', NULL, '需传递参数nodeId');
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (369, 20, '当前子系统节点下所有的模块下包含的业务字段名称和字段英文名', '{target_nodes_modules_columns_relate}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-03-02 12:41:39', '', NULL, NULL);
@@ -5043,7 +5043,7 @@ CREATE TABLE `sys_dict_type` (
   `remark` varchar(500) DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE KEY `dict_type` (`dict_type`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='字典类型表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='数据类别表';
 
 -- ----------------------------
 -- Records of sys_dict_type
@@ -5207,7 +5207,7 @@ CREATE TABLE `sys_lc_data_service` (
   `remark` varchar(500) DEFAULT NULL COMMENT '备注',
   `page_id` bigint DEFAULT NULL COMMENT '关联页面ID',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_code` (`code`)
+  KEY `idx_code` (`code`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='低代码数据服务配置表';
 
 -- ----------------------------

@@ -22,6 +22,11 @@ import com.huidiandian.ai.service.IPromptService;
 import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
+import com.github.pagehelper.PageHelper;
+import com.huidiandian.common.core.page.PageDomain;
+import com.huidiandian.common.core.page.TableSupport;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.sql.SqlUtil;
 
 /**
  * AI提示词Controller
@@ -41,7 +46,12 @@ public class PromptController extends BaseController {
     @PreAuthorize("@ss.hasPermi('ai:prompt:list')")
     @GetMapping("/list")
     public TableDataInfo list(Prompt aiPrompt) {
-        startPage();
+        PageDomain pageDomain = TableSupport.buildPageRequest();
+        if (StringUtils.isEmpty(pageDomain.getOrderByColumn())) {
+            pageDomain.setOrderByColumn("id");
+            pageDomain.setIsAsc("descending");
+        }
+        PageHelper.startPage(pageDomain.getPageNum(), pageDomain.getPageSize(), SqlUtil.escapeOrderBySql(pageDomain.getOrderBy())).setReasonable(pageDomain.getReasonable());
         List<Prompt> list = promptService.selectPromptList(aiPrompt);
         return getDataTable(list);
     }

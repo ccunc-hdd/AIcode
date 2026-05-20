@@ -49,7 +49,14 @@ public class SysLcDynamicPageController extends BaseController {
     @Anonymous
     @GetMapping({ "/registry", "/{appKey}/registry" })
     public AjaxResult getRegistry(@PathVariable(value = "appKey", required = false) String appKey,
-            @RequestParam("route") String route) {
+            @RequestParam("route") String route,
+            @RequestParam(value = "version", required = false) String version,
+            @RequestParam(value = "_version", required = false) String _version) {
+        
+        // 兼容前端可能直接透传了地址栏上的 _version 参数的情况
+        if (StringUtils.isNotEmpty(_version) && StringUtils.isEmpty(version)) {
+            version = _version;
+        }
         SysLcPageRegistry registry = dynamicPageService.getPageRegistry(route);
         if (registry == null) {
             return AjaxResult.error("未找到路由注册信息");
@@ -79,11 +86,34 @@ public class SysLcDynamicPageController extends BaseController {
         }
 
         String category = appBase + termPart + "/" + subCat;
+        String currentVersion = registry.getCurrentVersion();
+        if (StringUtils.isNotEmpty(version)) {
+            currentVersion = version;
+        }
+
+        // 当既没有正式版本又没有传入指定版本参数时，自动尝试 fallback 到 test 版本
+        if (StringUtils.isEmpty(currentVersion)) {
+            List<SysLcPageVersion> versionsList = dynamicPageService.selectVersionList(registry.getPageCode(), registry.getTerminalType(), registry.getModelId());
+            if (versionsList != null) {
+                for (SysLcPageVersion v : versionsList) {
+                    if ("test".equals(v.getVersionNum())) {
+                        currentVersion = "test";
+                        break;
+                    }
+                }
+            }
+        }
+
+        // 重要：将最终使用的版本号返回给前端，防止大屏组件内部误读为旧版本导致加载不匹配或报错
+        pageInfo.put("currentVersion", currentVersion);
 
         // 计算远程加载地址 (包含分类层级)
-        pageInfo.put("remoteUrl",
-                "/modules/" + category + "/" + registry.getPageCode() + "/" + registry.getCurrentVersion()
-                        + "/remoteEntry.js");
+        String remoteUrl = "/modules/" + category + "/" + registry.getPageCode() + "/" + currentVersion
+                + "/remoteEntry.js";
+        if ("test".equals(currentVersion)) {
+            remoteUrl += "?t=" + System.currentTimeMillis();
+        }
+        pageInfo.put("remoteUrl", remoteUrl);
 
         return AjaxResult.success(pageInfo);
     }
@@ -130,9 +160,9 @@ public class SysLcDynamicPageController extends BaseController {
         try {
             boolean isAsync = dynamicPageService.publishVersion(publishDTO);
             if (isAsync) {
-                return AjaxResult.success("已提交发布任务，编译完成后将通过系统消息通知您");
+                return AjaxResult.success("已提交发布任务，编译完成后将通过系统消息通知您", publishDTO.getVersionNum());
             }
-            return AjaxResult.success("发布成功");
+            return AjaxResult.success("发布成功", publishDTO.getVersionNum());
         } catch (Exception e) {
             return AjaxResult.error("发布失败: " + e.getMessage());
         }

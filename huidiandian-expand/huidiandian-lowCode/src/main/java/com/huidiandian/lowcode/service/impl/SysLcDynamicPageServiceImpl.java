@@ -133,6 +133,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     @Transactional(rollbackFor = Exception.class)
     public boolean publishVersion(PagePublishDTO publishDTO)
             throws Exception {
+        if (Boolean.TRUE.equals(publishDTO.getIsTest())) {
+            publishDTO.setVersionNum("test");
+        }
         // 1. 基础校验 (这部分必须在同步流程中完成，以便立即反馈错误给用户)
         validatePublishParams(publishDTO);
 
@@ -163,7 +166,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         if (StringUtils.isAnyBlank(pageCode, versionNum, terminalType)) {
             throw new ServiceException("参数缺少必填项（页面编码、版本号、终端类型）");
         }
-        if (!versionNum.matches("v\\d+\\.\\d+\\.\\d+")) {
+        if (!Boolean.TRUE.equals(publishDTO.getIsTest()) && !versionNum.matches("v\\d+\\.\\d+\\.\\d+")) {
             throw new ServiceException("版本号格式错误，请使用如 v1.0.0 格式");
         }
 
@@ -200,10 +203,12 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         }
 
         // 重复发布检查
-        SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType,
-                modelId);
-        if (existingVersion != null) {
-            throw new ServiceException("版本号 '" + versionNum + "' 已被占用，请递增版本号后再尝试发布");
+        if (!Boolean.TRUE.equals(publishDTO.getIsTest())) {
+            SysLcPageVersion existingVersion = versionMapper.selectByCodeAndVersion(pageCode, versionNum, terminalType,
+                    modelId);
+            if (existingVersion != null) {
+                throw new ServiceException("版本号 '" + versionNum + "' 已被占用，请递增版本号后再尝试发布");
+            }
         }
     }
 
@@ -313,14 +318,28 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         version.setPageCode(pageCode);
         version.setVersionNum(versionNum);
         version.setModulePath(modulePath);
-        version.setStatus("0");
+        version.setStatus(Boolean.TRUE.equals(publishDTO.getIsTest()) ? "9" : "0");
         version.setTerminalType(terminalType);
         version.setCreateTime(new Date());
         version.setId(IdUtils.getSnowflakeId());
         version.setModelId(modelId);
         version.setVueSource(source.getVueSource());
-        versionMapper.insert(version);
+        if (Boolean.TRUE.equals(publishDTO.getIsTest())) {
+            // 清理掉以往的测试版数据库记录，使每个页面的测试版在库里永远只有最新的一条
+            SysLcPageVersion queryTest = new SysLcPageVersion();
+            queryTest.setPageCode(pageCode);
+            queryTest.setTerminalType(terminalType);
+            queryTest.setModelId(modelId);
+            queryTest.setVersionNum("test");
+            List<SysLcPageVersion> oldTests = versionMapper.selectList(queryTest);
+            if (oldTests != null && !oldTests.isEmpty()) {
+                for (SysLcPageVersion old : oldTests) {
+                    versionMapper.deleteById(old.getId());
+                }
+            }
+        }
 
+        versionMapper.insert(version);
 
         // 2. 更新路由注册表
         SysLcPageRegistry registry = registryMapper.selectByPageCode(pageCode, terminalType, modelId, pageCategory);
@@ -329,7 +348,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             registry = new SysLcPageRegistry();
             registry.setPageCode(pageCode);
             registry.setRoutePath(routePath);
-            registry.setCurrentVersion(versionNum);
+            registry.setCurrentVersion(Boolean.TRUE.equals(publishDTO.getIsTest()) ? "" : versionNum);
             registry.setTerminalType(terminalType);
             registry.setId(IdUtils.getSnowflakeId());
             registry.setModelId(modelId);
@@ -338,14 +357,21 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             registry.setCreateTime(new Date());
             registryMapper.insert(registry);
         } else {
-            oldRoutePath = registry.getRoutePath();
-            registry.setRoutePath(routePath);
-            registry.setCurrentVersion(versionNum);
-            if (StringUtils.isNotEmpty(pageCategory)) {
-                registry.setPageCategory(pageCategory);
+            if (!Boolean.TRUE.equals(publishDTO.getIsTest())) {
+                oldRoutePath = registry.getRoutePath();
+                registry.setRoutePath(routePath);
+                registry.setCurrentVersion(versionNum);
+                if (StringUtils.isNotEmpty(pageCategory)) {
+                    registry.setPageCategory(pageCategory);
+                }
+                registry.setUpdateTime(new Date());
+                registryMapper.update(registry);
             }
-            registry.setUpdateTime(new Date());
-            registryMapper.update(registry);
+        }
+
+        if (Boolean.TRUE.equals(publishDTO.getIsTest())) {
+            // 测试版本不更新菜单
+            return;
         }
 
         // 3. 自动同步菜单逻辑

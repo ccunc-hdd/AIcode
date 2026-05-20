@@ -175,7 +175,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     /**
      * 使用已加载的字段列表过滤数据（避免重复查询缓存）
      */
-    private Map<String, Object> filterValidColumnsByList(List<SysLcModelColumn> validColumns, Map<String, Object> data) {
+    private Map<String, Object> filterValidColumnsByList(List<SysLcModelColumn> validColumns,
+            Map<String, Object> data) {
         Map<String, Object> safeData = new HashMap<>();
 
         for (SysLcModelColumn column : validColumns) {
@@ -383,6 +384,87 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         return result;
     }
 
+    @Override
+    public Map<String, Object> selectOne(String tableName, Map<String, Object> queryParams) {
+        SysLcModelTable table = sysLcModelService.getModelTableByTableName(tableName);
+        Long modelId = table.getId();
+        sysLcModelRoleService.checkModelPermission(modelId, "view");
+
+        String dataScopeSql = buildDataScopeSql(modelId);
+        if (StringUtils.isNotEmpty(dataScopeSql)) {
+            queryParams.put("dataScopeSql", dataScopeSql);
+        }
+
+        // 1. 获取所有字段定义，用于过滤和格式化安全查询参数，确保防 SQL 注入
+        List<SysLcModelColumn> allColumns = getColumnsByPageType(modelId, null);
+        Map<String, Object> safeParams = filterValidColumnsByList(allColumns, queryParams);
+
+        // 排除框架自带的分页参数
+        for (String field : LowCodeConstants.PAGE_FIELDS) {
+            safeParams.remove(field);
+        }
+
+        if (queryParams.containsKey("dataScopeSql")) {
+            safeParams.put("dataScopeSql", queryParams.get("dataScopeSql"));
+        }
+
+        // 处理 cascader 类型字段查询参数
+        handleCascaderParams(tableName, allColumns, safeParams);
+
+        // 构建辅助 Map (模糊查询、区间查询)
+        Map<String, Boolean> isFuzzyMap = allColumns.stream()
+                .filter(c -> StringUtils.isNotEmpty(c.getColumnName()))
+                .collect(Collectors.toMap(SysLcModelColumn::getColumnName,
+                        c -> {
+                            String type = c.getComponentType();
+                            return type == null || !LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(type);
+                        }, (k1, k2) -> k1));
+
+        Map<String, Boolean> isRangeMap = allColumns.stream()
+                .filter(c -> StringUtils.isNotEmpty(c.getColumnName()))
+                .collect(Collectors.toMap(SysLcModelColumn::getColumnName,
+                        c -> {
+                            String type = c.getComponentType();
+                            return type != null && type.contains("-range");
+                        }, (k1, k2) -> k1));
+
+        // 2. 获取详情字段定义，作为 SELECT 字段
+        List<SysLcModelColumn> detailColumns = getColumnsByPageType(modelId, "detail");
+        List<String> columnNames = detailColumns.stream()
+                .map(SysLcModelColumn::getColumnName)
+                .filter(StringUtils::isNotEmpty)
+                .collect(Collectors.toList());
+
+        if (!"system".equals(table.getTableCategory())) {
+            for (String field : LowCodeConstants.SYSTEM_FIELDS) {
+                if (!columnNames.contains(field)) {
+                    columnNames.add(field);
+                }
+            }
+        } else {
+            if (!columnNames.contains("id")) {
+                columnNames.add("id");
+            }
+        }
+
+        // 限制只查一条
+        Map<String, Object> pageParams = new HashMap<>(safeParams);
+        pageParams.put("offset", 0);
+        pageParams.put("limit", 1);
+
+        List<Map<String, Object>> resultList = sysLcDataMapper.selectList(table.getTableName(), columnNames, pageParams,
+                isFuzzyMap, isRangeMap);
+
+        if (resultList != null && !resultList.isEmpty()) {
+            Map<String, Object> result = resultList.get(0);
+            processFileFields(modelId, result, detailColumns);
+            formatDataForFrontend(modelId, result, detailColumns);
+            return result;
+        }
+
+        return null;
+    }
+
     /**
      * 处理文件相关字段
      */
@@ -416,7 +498,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                             fileObj.put("name", file.getOriginalName());
                             fileObj.put("state", "uploaded");
                             String previewType = FileTypeUtils.getPreviewType(file.getFileExt());
-                            String previewUrl = "/lowCode/preview/viewer?id=" + fileId + "&type=" + previewType + "&name="
+                            String previewUrl = "/lowCode/preview/viewer?id=" + fileId + "&type=" + previewType
+                                    + "&name="
                                     + file.getOriginalName();
                             fileObj.put("url", previewUrl);
                             fileList.add(fileObj);
@@ -474,7 +557,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         safeData.put("create_time", DateUtils.getTime());
         safeData.putIfAbsent("del_flag", "0");
         safeData.putIfAbsent("audit_status", "0");
-        
+
         Long generatedId = IdUtils.getSnowflakeId();
         safeData.put("id", generatedId);
 
@@ -574,10 +657,10 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                                         newList.add(newId);
                                     } catch (Exception e) {
                                         log.error("自动创建相关字段子记录失败，表名: {}, 数据: {}", relateTable, mapItem, e);
-                                        throw new ServiceException("关联数据 [" + col.getColumnComment() + "] 录入失败：" + e.getMessage());
+                                        throw new ServiceException(
+                                                "关联数据 [" + col.getColumnComment() + "] 录入失败：" + e.getMessage());
                                     }
-                                } 
-                                else {
+                                } else {
                                     // 有 ID: 仅提取 ID 用于主表属性绑定，不再执行子表原有数据的自动更新
                                     try {
                                         newList.add(Long.valueOf(mapId.toString()));
@@ -599,7 +682,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                                 data.put(columnName, newId);
                             } catch (Exception e) {
                                 log.error("自动创建相关字段单记录失败，表名: {}, 数据: {}", relateTable, mapItem, e);
-                                throw new ServiceException("关联数据 [" + col.getColumnComment() + "] 录入失败：" + e.getMessage());
+                                throw new ServiceException(
+                                        "关联数据 [" + col.getColumnComment() + "] 录入失败：" + e.getMessage());
                             }
                         } else {
                             // 有 ID: 仅提取 ID 绑定，不执行更新
@@ -802,14 +886,18 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         } else if ("UNIT".equals(dataScope)) {
             Long unitId = loginUser.getUnitId();
             if (unitId != null) {
-                return " AND (unit_id = " + unitId + " OR unit_id IN ( WITH RECURSIVE dTree AS (SELECT id FROM sys_dept WHERE id = " + unitId + " UNION ALL SELECT d.id FROM sys_dept d JOIN dTree dt ON d.parent_id = dt.id) SELECT id FROM dTree ))";
+                return " AND (unit_id = " + unitId
+                        + " OR unit_id IN ( WITH RECURSIVE dTree AS (SELECT id FROM sys_dept WHERE id = " + unitId
+                        + " UNION ALL SELECT d.id FROM sys_dept d JOIN dTree dt ON d.parent_id = dt.id) SELECT id FROM dTree ))";
             } else {
                 return " AND user_id = " + userId;
             }
         } else if ("DEPT".equals(dataScope)) {
             Long deptId = loginUser.getDeptId();
             if (deptId != null) {
-                return " AND (dept_id = " + deptId + " OR dept_id IN ( WITH RECURSIVE dTree AS (SELECT id FROM sys_dept WHERE id = " + deptId + " UNION ALL SELECT d.id FROM sys_dept d JOIN dTree dt ON d.parent_id = dt.id) SELECT id FROM dTree ))";
+                return " AND (dept_id = " + deptId
+                        + " OR dept_id IN ( WITH RECURSIVE dTree AS (SELECT id FROM sys_dept WHERE id = " + deptId
+                        + " UNION ALL SELECT d.id FROM sys_dept d JOIN dTree dt ON d.parent_id = dt.id) SELECT id FROM dTree ))";
             } else {
                 return " AND user_id = " + userId;
             }
@@ -978,7 +1066,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     /**
      * 处理 cascader 类型字段的查询参数，获取其下级所有子孙 ID
      */
-    private void handleCascaderParams(String tableName, List<SysLcModelColumn> validColumns, Map<String, Object> safeParams) {
+    private void handleCascaderParams(String tableName, List<SysLcModelColumn> validColumns,
+            Map<String, Object> safeParams) {
         if (safeParams == null || safeParams.isEmpty() || validColumns == null || validColumns.isEmpty()) {
             return;
         }
@@ -1020,8 +1109,10 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                                                 + "SELECT c.id FROM sys_category_tree c JOIN cte ON c.parent_id = cte.id"
                                                 + ") SELECT id FROM cte"
                                                 + " ) )";
-                                        
-                                        String dataScopeSql = safeParams.get("dataScopeSql") != null ? safeParams.get("dataScopeSql").toString() : "";
+
+                                        String dataScopeSql = safeParams.get("dataScopeSql") != null
+                                                ? safeParams.get("dataScopeSql").toString()
+                                                : "";
                                         dataScopeSql += cteSql;
                                         safeParams.put("dataScopeSql", dataScopeSql);
                                         // 移除原条件，防止冲突
@@ -1041,7 +1132,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     /**
      * 递归收集所有的下级分类子孙 ID
      */
-    private void collectDescendantIds(Long parentId, List<SysCategoryTree> allNodes, List<Long> resultIds, java.util.Set<Long> visited) {
+    private void collectDescendantIds(Long parentId, List<SysCategoryTree> allNodes, List<Long> resultIds,
+            java.util.Set<Long> visited) {
         if (visited.contains(parentId)) {
             return;
         }
@@ -1100,7 +1192,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             List<SysLcModelColumn> columns = sysLcModelService.selectModelColumnList(table.getId())
                     .stream()
                     .filter(c -> Integer.valueOf(1).equals(c.getIsList()))
-                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder, Comparator.nullsLast(Integer::compareTo)))
+                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder,
+                            Comparator.nullsLast(Integer::compareTo)))
                     .collect(Collectors.toList());
 
             queryParams.put("pageNum", 1);
@@ -1139,7 +1232,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
             response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             response.setCharacterEncoding("utf-8");
-            String fileName = URLEncoder.encode(table.getModuleName() != null ? table.getModuleName() : tableName, "UTF-8").replaceAll("\\+", "%20");
+            String fileName = URLEncoder
+                    .encode(table.getModuleName() != null ? table.getModuleName() : tableName, "UTF-8")
+                    .replaceAll("\\+", "%20");
             response.setHeader("Content-disposition", "attachment;filename*=utf-8''" + fileName + ".xlsx");
             FastExcel.write(response.getOutputStream()).head(head).sheet("数据").doWrite(dataRows);
         } catch (Exception e) {
@@ -1158,7 +1253,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             List<SysLcModelColumn> columns = sysLcModelService.selectModelColumnList(table.getId())
                     .stream()
                     .filter(c -> Integer.valueOf(1).equals(c.getIsList()))
-                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder, Comparator.nullsLast(Integer::compareTo)))
+                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder,
+                            Comparator.nullsLast(Integer::compareTo)))
                     .collect(Collectors.toList());
 
             Map<String, Map<String, String>> reverseTransMap = buildTranslationMaps(tableName, columns, true);
@@ -1170,7 +1266,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                 @Override
                 public void invoke(Map<Integer, String> data, AnalysisContext context) {
                     int rowIndex = context.readRowHolder().getRowIndex() + 1;
-                    if (rowIndex == 1) return;
+                    if (rowIndex == 1)
+                        return;
 
                     Map<String, Object> row = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
                     StringBuilder rowError = new StringBuilder();
@@ -1185,7 +1282,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                             rowError.append("字段 [").append(columnLabel).append("] 不能为空; ");
                         }
 
-                        if (StringUtils.isEmpty(cellVal)) continue;
+                        if (StringUtils.isEmpty(cellVal))
+                            continue;
 
                         if (Integer.valueOf(1).equals(col.getIsUnique())) {
                             Set<String> values = excelUniqueValues.computeIfAbsent(columnName, k -> new HashSet<>());
@@ -1194,10 +1292,12 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                             } else {
                                 values.add(cellVal);
                                 String checkSql = " AND `" + columnName + "` = '" + cellVal + "' AND del_flag = '0'";
-                                Integer count = sysLcModelTableMapper.checkPhysicalTableExists(tableName) > 0 ?
-                                        sysLcDataMapper.checkDataScopeCount(tableName, null, checkSql) : 0;
+                                Integer count = sysLcModelTableMapper.checkPhysicalTableExists(tableName) > 0
+                                        ? sysLcDataMapper.checkDataScopeCount(tableName, null, checkSql)
+                                        : 0;
                                 if (count != null && count > 0) {
-                                    rowError.append("字段 [").append(columnLabel).append("] 的值 [").append(cellVal).append("] 在系统中已存在; ");
+                                    rowError.append("字段 [").append(columnLabel).append("] 的值 [").append(cellVal)
+                                            .append("] 在系统中已存在; ");
                                 }
                             }
                         }
@@ -1222,8 +1322,10 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                         importList.add(row);
                     }
                 }
+
                 @Override
-                public void doAfterAllAnalysed(AnalysisContext context) {}
+                public void doAfterAllAnalysed(AnalysisContext context) {
+                }
             }).sheet().doRead();
 
             if (!errorMessages.isEmpty()) {
@@ -1241,7 +1343,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         }
     }
 
-    private Map<String, Map<String, String>> buildTranslationMaps(String tableName, List<SysLcModelColumn> columns, boolean reverse) {
+    private Map<String, Map<String, String>> buildTranslationMaps(String tableName, List<SysLcModelColumn> columns,
+            boolean reverse) {
         Map<String, Map<String, String>> fieldMaps = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
         for (SysLcModelColumn col : columns) {
             if (LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(col.getComponentType())) {

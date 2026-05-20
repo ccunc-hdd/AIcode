@@ -131,21 +131,36 @@ public class PromptVarsUtil {
         }
         try {
             // 无需参数的占位符
-            if (content.contains("{web_info}")) content = replaceWebInfo(content);
-            if (content.contains("{web_summary}")) content = replaceWebSummary(content);
-            if (content.contains("{web_content}")) content = replaceWebContent(content);
-            if (content.contains("{child_nodes}")) content = replaceChildNodes(content);
-            if (content.contains("{child_nodes_1}")) content = replaceChildNodes1(content);
-            if (content.contains("{child_nodes_12}")) content = replaceChildNodes12(content);
-            if (content.contains("{child_nodes_modules}")) content = replaceChildNodesModules(content);
-            if (content.contains("{child_nodes_modules_tableNames}")) content = replaceChildNodesModulesTableNames(content);
-            if (content.contains("{child_nodes_modules_columns_columnNames}")) content = replaceChildNodesModulesColumnsColumnNames(content);
-            if (content.contains("{child_nodes_modules_columns_relate}")) content = replaceChildNodesModulesColumnsRelate(content);
-            if (content.contains("{rules}")) content = replaceRules(content);
-            if (content.contains("{roles}")) content = replaceRoles(content);
-            if (content.contains("{menus}")) content = replaceMenus(content);
-            if (content.contains("{recommend_relate}")) content = replaceRecommendRelate(content);
-            if (content.contains("{thirdparty_api_docs}")) content = replaceThirdpartyApiDocs(content);
+            if (content.contains("{web_info}"))
+                content = replaceWebInfo(content);
+            if (content.contains("{web_summary}"))
+                content = replaceWebSummary(content);
+            if (content.contains("{web_content}"))
+                content = replaceWebContent(content);
+            if (content.contains("{child_nodes}"))
+                content = replaceChildNodes(content);
+            if (content.contains("{child_nodes_1}"))
+                content = replaceChildNodes1(content);
+            if (content.contains("{child_nodes_12}"))
+                content = replaceChildNodes12(content);
+            if (content.contains("{child_nodes_modules}"))
+                content = replaceChildNodesModules(content);
+            if (content.contains("{child_nodes_modules_tableNames}"))
+                content = replaceChildNodesModulesTableNames(content);
+            if (content.contains("{child_nodes_modules_columns_columnNames}"))
+                content = replaceChildNodesModulesColumnsColumnNames(content);
+            if (content.contains("{child_nodes_modules_columns_relate}"))
+                content = replaceChildNodesModulesColumnsRelate(content);
+            if (content.contains("{rules}"))
+                content = replaceRules(content);
+            if (content.contains("{roles}"))
+                content = replaceRoles(content);
+            if (content.contains("{menus}"))
+                content = replaceMenus(content);
+            if (content.contains("{recommend_relate}"))
+                content = replaceRecommendRelate(content);
+            if (content.contains("{thirdparty_api_docs}"))
+                content = replaceThirdpartyApiDocs(content);
 
             // nodeId 相关
             Long nid = StringUtils.isNotEmpty(nodeId) ? Long.valueOf(nodeId) : null;
@@ -155,56 +170,91 @@ public class PromptVarsUtil {
                     nid = table.getCategoryId();
                 }
             }
-            if (content.contains("{target_node}")) content = replaceTargetNode(content, nid);
-            if (content.contains("{target_node_type}")) content = replaceTargetNodeType(content, nid);
-            if (content.contains("{target_node_summary}")) content = replaceTargetNodeSummary(content, nid);
-            if (content.contains("{target_node_requirement_response}")) content = replaceTargetNodeRequirementResponse(content, nid);
-            if (content.contains("{target_node_modules}")) content = replaceTargetNodeModules(content, nid);
-            if (content.contains("{target_node_modules_tableNames}")) content = replaceTargetNodeModulesTableNames(content, nid);
-            if (content.contains("{target_node_modules_columns}")) content = replaceTargetNodeModulesColumns(content, nid);
-            if (content.contains("{target_node_modules_columns_columnNames}")) content = replaceTargetNodeModulesColumnsColumnNames(content, nid);
-            if (content.contains("{target_node_modules_selectlevel}")) content = replaceTargetNodeModulesSelectlevel(content, nid);
-            if (content.contains("{target_node_modules_relate}")) content = replaceTargetNodeModulesRelate(content, nid);
-            if (content.contains("{target_node_modules_templates}")) content = replaceTargetNodeModulesTemplates(content, nid);
-            if (content.contains("{target_node_template_summary}")) content = replaceTargetNodeTemplateSummary(content, nid);
-            if (content.contains("{target_nodes_modules_columns_relate}")) content = replaceTargetNodesModulesColumnsRelate(content, nid);
+            if (content.contains("{target_node}"))
+                content = replaceTargetNode(content, nid);
+            if (content.contains("{target_node_type}"))
+                content = replaceTargetNodeType(content, nid);
+            if (content.contains("{target_node_summary}"))
+                content = replaceTargetNodeSummary(content, nid);
+            if (content.contains("{target_node_requirement_response}"))
+                content = replaceTargetNodeRequirementResponse(content, nid);
+            if (content.contains("{target_node_modules}"))
+                content = replaceTargetNodeModules(content, nid);
+            if (content.contains("{target_node_modules_tableNames}"))
+                content = replaceTargetNodeModulesTableNames(content, nid);
+            if (content.contains("{target_node_modules_columns}"))
+                content = replaceTargetNodeModulesColumns(content, nid);
+            if (content.contains("{target_node_modules_columns_columnNames}"))
+                content = replaceTargetNodeModulesColumnsColumnNames(content, nid);
+            if (content.contains("{target_node_modules_selectlevel}"))
+                content = replaceTargetNodeModulesSelectlevel(content, nid);
+            if (content.contains("{target_node_modules_relate}"))
+                content = replaceTargetNodeModulesRelate(content, nid);
+            if (content.contains("{target_node_modules_templates}"))
+                content = replaceTargetNodeModulesTemplates(content, nid);
+            if (content.contains("{target_node_template_summary}"))
+                content = replaceTargetNodeTemplateSummary(content, nid);
+            if (content.contains("{target_nodes_modules_columns_relate}"))
+                content = replaceTargetNodesModulesColumnsRelate(content, nid);
 
             // moduleId 相关
             Long mid = StringUtils.isNotEmpty(moduleId) ? Long.valueOf(moduleId) : null;
-            if (content.contains("{target_module}")) content = replaceTargetModule(content, mid);
-            if (content.contains("{target_module_tableName}")) content = replaceTargetModuleTableName(content, mid);
-            if (content.contains("{target_module_columns}")) content = replaceTargetModuleColumns(content, mid);
-            if (content.contains("{target_module_statistics}")) content = replaceTargetModuleStatistics(content, mid);
-            if (content.contains("{target_module_add_json}")) content = replaceTargetModuleAddJson(content, mid);
-            if (content.contains("{target_module_update_json}")) content = replaceTargetModuleUpdateJson(content, mid);
-            if (content.contains("{target_module_templates}")) content = replaceTargetModuleTemplates(content, mid);
+            if (content.contains("{target_module}"))
+                content = replaceTargetModule(content, mid);
+            if (content.contains("{target_module_tableName}"))
+                content = replaceTargetModuleTableName(content, mid);
+            if (content.contains("{target_module_columns}"))
+                content = replaceTargetModuleColumns(content, mid);
+            if (content.contains("{target_module_statistics}"))
+                content = replaceTargetModuleStatistics(content, mid);
+            if (content.contains("{target_module_add_json}"))
+                content = replaceTargetModuleAddJson(content, mid);
+            if (content.contains("{target_module_update_json}"))
+                content = replaceTargetModuleUpdateJson(content, mid);
+            if (content.contains("{target_module_templates}"))
+                content = replaceTargetModuleTemplates(content, mid);
 
             // templateId 特有逻辑
             Long tid = StringUtils.isNotEmpty(templateId) ? Long.valueOf(templateId) : null;
-            if (content.contains("{target_template}")) content = replaceTargetTemplate(content, tid);
-            if (content.contains("{target_template_summary}")) content = replaceTargetTemplateSummary(content, tid);
-            if (content.contains("{target_template_description}")) content = replaceTargetTemplateDescription(content, tid);
-            if (content.contains("{target_template_resourceFile}")) content = replaceTargetTemplateResourceFile(content, tid);
-            if (content.contains("{target_template_pageType}")) content = replaceTargetTemplatePageType(content, tid);
-            if (content.contains("{target_template_html}")) content = replaceTargetTemplateHtml(content, tid);
-            if (content.contains("{target_template_date_service}")) content = replaceTargetTemplateDateService(content, tid);
+            if (content.contains("{target_template}"))
+                content = replaceTargetTemplate(content, tid);
+            if (content.contains("{target_template_summary}"))
+                content = replaceTargetTemplateSummary(content, tid);
+            if (content.contains("{target_template_description}"))
+                content = replaceTargetTemplateDescription(content, tid);
+            if (content.contains("{target_template_resourceFile}"))
+                content = replaceTargetTemplateResourceFile(content, tid);
+            if (content.contains("{target_template_pageType}"))
+                content = replaceTargetTemplatePageType(content, tid);
+            if (content.contains("{target_template_html}"))
+                content = replaceTargetTemplateHtml(content, tid);
+            if (content.contains("{target_template_date_service}"))
+                content = replaceTargetTemplateDateService(content, tid);
 
             // columnId 相关
             Long cid = StringUtils.isNotEmpty(columnId) ? Long.valueOf(columnId) : null;
-            if (content.contains("{target_column}")) content = replaceTargetColumn(content, cid);
+            if (content.contains("{target_column}"))
+                content = replaceTargetColumn(content, cid);
 
             // dataId 相关
-            if (content.contains("{dataId}")) content = replaceVal(content, "{dataId}", dataId != null ? dataId : "");
-            if (content.contains("{target_data_info}")) content = replaceTargetDataInfo(content, mid, dataId);
-            if (content.contains("{target_data_workflow}")) content = replaceTargetDataWorkflow(content, mid, dataId);
+            if (content.contains("{dataId}"))
+                content = replaceVal(content, "{dataId}", dataId != null ? dataId : "");
+            if (content.contains("{target_data_info}"))
+                content = replaceTargetDataInfo(content, mid, dataId);
+            if (content.contains("{target_data_workflow}"))
+                content = replaceTargetDataWorkflow(content, mid, dataId);
 
             // dataServiceId 相关
-            if (content.contains("{data_service_name}")) content = replaceDataServiceName(content, dataServiceId);
-            if (content.contains("{date_service_requirement}")) content = replaceDataServiceRequirement(content, dataServiceId);
+            if (content.contains("{data_service_name}"))
+                content = replaceDataServiceName(content, dataServiceId);
+            if (content.contains("{date_service_requirement}"))
+                content = replaceDataServiceRequirement(content, dataServiceId);
 
             // selectedModelIds 相关
-            if (content.contains("{selected_modules_tableNames}")) content = replaceSelectedModulesTableNames(content, selectedModelIds);
-            if (content.contains("{selected_modules_columns_columnNames}")) content = replaceSelectedModulesColumnsColumnNames(content, selectedModelIds);
+            if (content.contains("{selected_modules_tableNames}"))
+                content = replaceSelectedModulesTableNames(content, selectedModelIds);
+            if (content.contains("{selected_modules_columns_columnNames}"))
+                content = replaceSelectedModulesColumnsColumnNames(content, selectedModelIds);
         } catch (Exception e) {
             // 捕获所有异常（尤其是 SecurityUtils 抛出的 401），保证匿名访问时不崩溃
             System.err.println("PromptVarsUtil 替换变量异常: " + e.getMessage());
@@ -225,7 +275,8 @@ public class PromptVarsUtil {
                     .uri(java.net.URI.create(url))
                     .timeout(java.time.Duration.ofSeconds(5))
                     .build();
-            java.net.http.HttpResponse<String> response = client.send(request, java.net.http.HttpResponse.BodyHandlers.ofString());
+            java.net.http.HttpResponse<String> response = client.send(request,
+                    java.net.http.HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() == 200) {
                 String jsonStr = response.body();
                 try {
@@ -240,7 +291,8 @@ public class PromptVarsUtil {
                                 String method = methodEntry.getKey().toUpperCase();
                                 JSONObject op = (JSONObject) methodEntry.getValue();
                                 String summary = op.getString("summary");
-                                if (summary == null) summary = op.getString("operationId");
+                                if (summary == null)
+                                    summary = op.getString("operationId");
                                 md.append("- 接口路径: `").append(path).append("` (").append(method).append(")\n");
                                 if (summary != null) {
                                     md.append("  描述: ").append(summary).append("\n");
@@ -289,10 +341,10 @@ public class PromptVarsUtil {
     /** {web_content} 系统需求分析（从需求分析模块读取 responseContent 字段） */
     public String replaceWebContent(String content) {
         RequirementAnalysis analysis = requirementAnalysisService.getById(1L);
-        String value = analysis != null && analysis.getResponseContent() != null ? analysis.getResponseContent() : "暂未填写";
+        String value = analysis != null && analysis.getResponseContent() != null ? analysis.getResponseContent()
+                : "暂未填写";
         return replaceVal(content, "{web_content}", value);
     }
-
 
     /** {child_nodes} 所有子系统名称，逗号分隔 */
     public String replaceChildNodes(String content) {
@@ -311,7 +363,7 @@ public class PromptVarsUtil {
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(CATEGORY_TYPE_NODE);
         List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
-        
+
         SysCategoryTree rootNode = nodes.stream()
                 .filter(n -> "module_type_root".equals(n.getNodeValue()))
                 .findFirst()
@@ -330,7 +382,7 @@ public class PromptVarsUtil {
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(CATEGORY_TYPE_NODE);
         List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
-        
+
         SysCategoryTree rootNode = nodes.stream()
                 .filter(n -> "module_type_root".equals(n.getNodeValue()))
                 .findFirst()
@@ -343,7 +395,8 @@ public class PromptVarsUtil {
                 .collect(Collectors.toList());
 
         String value = nodes.stream()
-                .filter(n -> rootId.equals(n.getParentId()) || (n.getParentId() != null && level1Ids.contains(n.getParentId())))
+                .filter(n -> rootId.equals(n.getParentId())
+                        || (n.getParentId() != null && level1Ids.contains(n.getParentId())))
                 .map(SysCategoryTree::getNodeName)
                 .collect(Collectors.joining("、"));
         return replaceVal(content, "{child_nodes_12}", value);
@@ -581,7 +634,7 @@ public class PromptVarsUtil {
             return replaceVal(content, "{target_node_modules_templates}", "");
         List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         StringBuilder sb = new StringBuilder();
-        
+
         // 1. 按模型分类展示页面
         for (SysLcModelTable table : tables) {
             SysLcPageSource query = new SysLcPageSource();
@@ -606,10 +659,10 @@ public class PromptVarsUtil {
             // 过滤掉已经在上面模型循环中出现过的页面（如果有重复）
             List<Long> existingModelIds = tables.stream().map(SysLcModelTable::getId).collect(Collectors.toList());
             String independentPages = nodePages.stream()
-                .filter(p -> p.getModelId() == null || !existingModelIds.contains(p.getModelId()))
-                .map(SysLcPageSource::getPageName)
-                .collect(Collectors.joining("、"));
-            
+                    .filter(p -> p.getModelId() == null || !existingModelIds.contains(p.getModelId()))
+                    .map(SysLcPageSource::getPageName)
+                    .collect(Collectors.joining("、"));
+
             if (!independentPages.isEmpty()) {
                 sb.append("其他独立页面：").append(independentPages).append("；\n");
             }
@@ -640,7 +693,8 @@ public class PromptVarsUtil {
                     .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
                     .collect(Collectors.joining("、"));
             if (!relateCols.isEmpty()) {
-                sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName()).append(")**的相关字段：")
+                sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName())
+                        .append(")**的相关字段：")
                         .append(relateCols).append("\n");
             }
         }
@@ -878,7 +932,8 @@ public class PromptVarsUtil {
                         .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
                         .collect(Collectors.joining("、"));
                 if (!cols.isEmpty()) {
-                    sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName()).append(")**的字段：")
+                    sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName())
+                            .append(")**的字段：")
                             .append(cols).append("\n");
                 }
             }
@@ -954,7 +1009,8 @@ public class PromptVarsUtil {
                     })
                     .collect(Collectors.joining("、"));
             if (!cols.isEmpty()) {
-                sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName()).append(")**：").append(cols).append("\n");
+                sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName()).append(")**：")
+                        .append(cols).append("\n");
             }
         }
         return sb.toString();
@@ -972,7 +1028,8 @@ public class PromptVarsUtil {
                     .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
                     .collect(Collectors.joining("、"));
             if (!relateCols.isEmpty()) {
-                sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName()).append(")**的相关字段：").append(relateCols).append("\n");
+                sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName())
+                        .append(")**的相关字段：").append(relateCols).append("\n");
             }
         }
         return sb.toString();
@@ -1049,17 +1106,18 @@ public class PromptVarsUtil {
                     })
                     .collect(Collectors.joining("、"));
             if (!cols.isEmpty()) {
-                sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName()).append(")**：").append(cols).append("\n");
+                sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName()).append(")**：")
+                        .append(cols).append("\n");
             }
         }
         return sb.toString();
     }
 
-    /** 通用占位符替换（value 为 null 时跳过） */
+    /** 通用占位符替换（value 为 null 时替换为空字符串） */
     private String replaceVal(String content, String placeholder, String value) {
-        if (content == null || value == null) {
-            return content;
+        if (content == null) {
+            return null;
         }
-        return content.replace(placeholder, value);
+        return content.replace(placeholder, value != null ? value : "");
     }
 }

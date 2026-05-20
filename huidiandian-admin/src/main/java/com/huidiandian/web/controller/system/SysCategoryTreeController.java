@@ -64,7 +64,14 @@ public class SysCategoryTreeController extends BaseController {
     public AjaxResult tree(SysCategoryTree sysCategoryTree) {
         List<SysCategoryTree> list = sysCategoryTreeService.selectSysCategoryTreeList(sysCategoryTree);
         List<SysCategoryTree> treeList = sysCategoryTreeService.buildCategoryTree(list);
-        
+        if (treeList != null && treeList.size() == 1) {
+            List<?> children = treeList.get(0).getChildren();
+            if (children != null) {
+                return success(children.stream()
+                        .map(child -> new CategoryNode((SysCategoryTree) child))
+                        .collect(Collectors.toList()));
+            }
+        }
         return success(treeList.stream().map(CategoryNode::new).collect(Collectors.toList()));
     }
 

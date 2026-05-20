@@ -26,6 +26,9 @@ public class PagePublishDTO implements Serializable {
     /** 页面分类 */
     private String pageCategory;
 
+    /** 是否为测试版 */
+    private Boolean isTest;
+
     /** 发布用户ID (异步使用) */
     private Long userId;
 
@@ -81,6 +84,14 @@ public class PagePublishDTO implements Serializable {
 
     public void setPageCategory(String pageCategory) {
         this.pageCategory = pageCategory;
+    }
+
+    public Boolean getIsTest() {
+        return isTest;
+    }
+
+    public void setIsTest(Boolean isTest) {
+        this.isTest = isTest;
     }
 
     public Long getUserId() {
