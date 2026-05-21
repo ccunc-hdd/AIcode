@@ -1,0 +1,1761 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>慧点点微前端与单点登录（SSO）实施部署指南</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-color: #080c14;
+            --sidebar-bg: rgba(13, 20, 38, 0.85);
+            --card-bg: rgba(17, 25, 48, 0.55);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --primary: #3b82f6;
+            --primary-glow: rgba(59, 130, 246, 0.25);
+            --secondary: #8b5cf6;
+            --secondary-glow: rgba(139, 92, 246, 0.25);
+            --accent: #14b8a6;
+            --accent-glow: rgba(20, 184, 166, 0.25);
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --sidebar-width: 280px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', 'Outfit', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(circle at 10% 10%, rgba(59, 130, 246, 0.08) 0%, transparent 40%),
+                radial-gradient(circle at 90% 80%, rgba(139, 92, 246, 0.06) 0%, transparent 40%),
+                radial-gradient(circle at 50% 50%, rgba(20, 184, 166, 0.02) 0%, transparent 50%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            line-height: 1.7;
+            display: flex;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-color);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--primary);
+            border-radius: 3px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: var(--secondary);
+        }
+
+        /* Sidebar Navigation */
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--sidebar-bg);
+            border-right: 1px solid var(--card-border);
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            padding: 2.5rem 1.75rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 100;
+            backdrop-filter: blur(20px);
+            box-shadow: 10px 0 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .logo-container {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 2.5rem;
+        }
+
+        .logo-icon {
+            width: 38px;
+            height: 38px;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            color: white;
+            font-size: 1.3rem;
+            box-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .logo-text {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.25rem;
+            font-weight: 700;
+            background: linear-gradient(to right, #ffffff, #cbd5e1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .nav-links {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            flex-grow: 1;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+
+        .nav-links a {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            color: var(--text-muted);
+            text-decoration: none;
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            transition: all 0.25s ease;
+            font-weight: 500;
+            border-left: 3px solid transparent;
+        }
+
+        .nav-links a:hover, .nav-links a.active {
+            color: white;
+            background: var(--primary-glow);
+            border-left-color: var(--primary);
+        }
+
+        .sidebar-footer {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            border-top: 1px solid var(--card-border);
+            padding-top: 1.25rem;
+            text-align: center;
+        }
+
+        /* Main Content Container */
+        .main-content {
+            margin-left: var(--sidebar-width);
+            padding: 3.5rem 4.5rem;
+            flex-grow: 1;
+            max-width: 1280px;
+            width: calc(100% - var(--sidebar-width));
+        }
+
+        /* Page load animation with staggered reveals */
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .main-content > * {
+            animation: fadeInUp 0.8s cubic-bezier(0.16, 1, 0.3, 1) both;
+        }
+        .main-content > *:nth-child(1) { animation-delay: 0.05s; }
+        .main-content > *:nth-child(2) { animation-delay: 0.1s; }
+        .main-content > *:nth-child(3) { animation-delay: 0.15s; }
+        .main-content > *:nth-child(4) { animation-delay: 0.2s; }
+        .main-content > *:nth-child(5) { animation-delay: 0.25s; }
+        .main-content > *:nth-child(6) { animation-delay: 0.3s; }
+        .main-content > *:nth-child(7) { animation-delay: 0.35s; }
+
+        /* Hero Header */
+        .hero {
+            position: relative;
+            background: radial-gradient(circle at 90% 10%, rgba(59, 130, 246, 0.1), transparent 45%),
+                        radial-gradient(circle at 10% 90%, rgba(139, 92, 246, 0.08), transparent 35%);
+            padding: 3.5rem;
+            border-radius: 24px;
+            border: 1px solid var(--card-border);
+            margin-bottom: 3.5rem;
+            overflow: hidden;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(15px);
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            background: var(--accent-glow);
+            color: #2dd4bf;
+            border: 1px solid rgba(20, 184, 166, 0.3);
+            padding: 0.35rem 0.9rem;
+            border-radius: 50px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+        }
+
+        .hero h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2.75rem;
+            font-weight: 700;
+            line-height: 1.25;
+            margin-bottom: 1.25rem;
+            background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 60%, #94a3b8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hero p {
+            color: var(--text-muted);
+            font-size: 1.15rem;
+            max-width: 850px;
+            line-height: 1.75;
+        }
+
+        /* Sections */
+        section {
+            margin-bottom: 5rem;
+            scroll-margin-top: 2rem;
+        }
+
+        h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.85rem;
+            font-weight: 600;
+            margin-bottom: 1.75rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            color: white;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 0.75rem;
+        }
+
+        h2::before {
+            content: '';
+            width: 4px;
+            height: 1.85rem;
+            background: linear-gradient(to bottom, var(--primary), var(--secondary));
+            border-radius: 2px;
+        }
+
+        h3 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.25rem;
+            margin: 2rem 0 1rem 0;
+            color: #f1f5f9;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        p {
+            margin-bottom: 1.25rem;
+            color: var(--text-muted);
+            font-size: 1rem;
+            line-height: 1.75;
+        }
+
+        /* Glassmorphism Cards */
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 2rem;
+            margin-bottom: 2rem;
+            backdrop-filter: blur(16px);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+        }
+
+        .card:hover {
+            border-color: rgba(59, 130, 246, 0.25);
+            box-shadow: 0 10px 25px rgba(59, 130, 246, 0.05);
+            transform: translateY(-3px);
+        }
+
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+            gap: 1.75rem;
+            margin-bottom: 1.5rem;
+        }
+
+        /* Interactive Tabs */
+        .tabs-container {
+            margin: 2rem 0;
+        }
+
+        .tabs {
+            display: flex;
+            gap: 0.5rem;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 2px;
+            margin-bottom: 1.75rem;
+        }
+
+        .tab-btn {
+            background: none;
+            border: none;
+            color: var(--text-muted);
+            padding: 0.75rem 1.5rem;
+            font-family: inherit;
+            font-size: 0.95rem;
+            font-weight: 600;
+            cursor: pointer;
+            border-radius: 8px 8px 0 0;
+            transition: all 0.25s ease;
+            position: relative;
+        }
+
+        .tab-btn:hover {
+            color: white;
+            background: rgba(255, 255, 255, 0.03);
+        }
+
+        .tab-btn.active {
+            color: var(--primary);
+        }
+
+        .tab-btn.active::after {
+            content: '';
+            position: absolute;
+            bottom: -2px;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: var(--primary);
+            box-shadow: 0 0 10px var(--primary);
+        }
+
+        .tab-content, .deploy-tab-content {
+            display: none;
+            animation: fadeIn 0.4s ease both;
+        }
+
+        .tab-content.active, .deploy-tab-content.active {
+            display: block;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(8px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Interactive Checklist */
+        .checklist {
+            list-style: none;
+        }
+
+        .checklist-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 1.25rem;
+            padding: 1.25rem;
+            border-bottom: 1px solid var(--card-border);
+            cursor: pointer;
+            transition: all 0.25s ease;
+            border-radius: 10px;
+            margin-bottom: 0.5rem;
+        }
+
+        .checklist-item:hover {
+            background: rgba(255, 255, 255, 0.02);
+            border-bottom-color: rgba(59, 130, 246, 0.15);
+        }
+
+        .checklist-item.checked {
+            opacity: 0.6;
+        }
+
+        .checkbox {
+            width: 22px;
+            height: 22px;
+            border: 2px solid var(--text-muted);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            margin-top: 3px;
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        .checklist-item.checked .checkbox {
+            background: var(--success);
+            border-color: var(--success);
+            color: white;
+            box-shadow: 0 0 10px rgba(16, 185, 129, 0.4);
+        }
+
+        .checklist-item.checked .checkbox::after {
+            content: '✓';
+            font-size: 0.9rem;
+            font-weight: bold;
+        }
+
+        .checklist-item.checked .checklist-text .checklist-title {
+            text-decoration: line-through;
+            color: var(--text-muted);
+        }
+
+        .checklist-title {
+            font-size: 1.05rem;
+            font-weight: 600;
+            color: white;
+            margin-bottom: 0.35rem;
+            transition: all 0.2s;
+        }
+
+        /* Code Block & Copy Button */
+        .code-wrapper {
+            position: relative;
+            margin: 2rem 0;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--card-border);
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.3);
+        }
+
+        .code-header {
+            background: rgba(17, 24, 39, 0.95);
+            padding: 0.75rem 1.25rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--card-border);
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            font-family: 'Fira Code', monospace;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        .copy-btn {
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid var(--card-border);
+            color: var(--text-muted);
+            padding: 0.3rem 0.75rem;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            transition: all 0.25s ease;
+            font-weight: 500;
+        }
+
+        .copy-btn:hover {
+            color: white;
+            background: var(--primary);
+            border-color: var(--primary);
+            box-shadow: 0 0 10px var(--primary-glow);
+        }
+
+        pre {
+            background: #030712;
+            padding: 1.5rem;
+            overflow-x: auto;
+            margin: 0;
+        }
+
+        code {
+            font-family: 'Fira Code', 'Courier New', Courier, monospace;
+            font-size: 0.9rem;
+            line-height: 1.6;
+            color: #38bdf8;
+        }
+
+        /* Alert / Callout Boxes */
+        .callout {
+            padding: 1.5rem 1.75rem;
+            border-left: 4px solid;
+            border-radius: 0 16px 16px 0;
+            margin: 2rem 0;
+            backdrop-filter: blur(15px);
+            background: rgba(17, 25, 48, 0.4);
+            border-color: var(--primary);
+        }
+
+        .callout.info {
+            border-color: var(--primary);
+            background: var(--primary-glow);
+        }
+
+        .callout.warning {
+            border-color: var(--warning);
+            background: rgba(245, 158, 11, 0.04);
+        }
+
+        .callout.success {
+            border-color: var(--success);
+            background: rgba(16, 185, 129, 0.04);
+        }
+
+        .callout-title {
+            font-weight: 600;
+            margin-bottom: 0.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: white;
+            font-size: 1.05rem;
+        }
+
+        /* Steps list */
+        .steps {
+            list-style: none;
+            counter-reset: step-counter;
+        }
+
+        .step-li {
+            position: relative;
+            padding-left: 3.5rem;
+            margin-bottom: 3.5rem;
+        }
+
+        .step-li::before {
+            content: counter(step-counter);
+            counter-increment: step-counter;
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 2.25rem;
+            height: 2.25rem;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            font-size: 0.95rem;
+            color: white;
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.4);
+        }
+
+        /* Tables */
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 2rem 0;
+            background: var(--card-bg);
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--card-border);
+            box-shadow: 0 10px 25px rgba(0, 0, 0, 0.15);
+        }
+
+        th, td {
+            padding: 1.15rem 1.25rem;
+            text-align: left;
+            border-bottom: 1px solid var(--card-border);
+        }
+
+        th {
+            background: rgba(255, 255, 255, 0.03);
+            font-family: 'Outfit', sans-serif;
+            font-weight: 600;
+            color: white;
+            font-size: 0.95rem;
+            letter-spacing: 0.02em;
+        }
+
+        td {
+            font-size: 0.9rem;
+            color: var(--text-muted);
+            line-height: 1.6;
+        }
+
+        tr {
+            transition: all 0.2s;
+        }
+
+        tr:hover td {
+            color: white;
+            background: rgba(255, 255, 255, 0.015);
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        .table-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            padding: 0.25rem 0.65rem;
+            border-radius: 6px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+
+        .table-badge.err {
+            background: rgba(239, 68, 68, 0.15);
+            color: #ef4444;
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+
+        .table-badge.sol {
+            background: rgba(16, 185, 129, 0.15);
+            color: #10b981;
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        /* Nginx Calculator Custom CSS */
+        .calc-panel {
+            border-left: 4px solid var(--accent);
+            background: rgba(20, 184, 166, 0.03) !important;
+            margin-top: 2.5rem;
+        }
+
+        .calc-input-wrapper {
+            background: #030712;
+            border: 1px solid var(--card-border);
+            border-radius: 8px;
+            padding: 0.75rem 1rem;
+            display: flex;
+            align-items: center;
+            transition: all 0.25s;
+        }
+
+        .calc-input-wrapper:focus-within {
+            border-color: var(--accent);
+            box-shadow: 0 0 10px var(--accent-glow);
+        }
+
+        .calc-input-wrapper input {
+            width: 100%;
+            background: transparent;
+            border: none;
+            color: #38bdf8;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.95rem;
+            outline: none;
+        }
+
+        .calc-btn-group {
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+        }
+
+        .calc-btn {
+            background: rgba(255, 255, 255, 0.03);
+            border: 1px solid var(--card-border);
+            color: var(--text-muted);
+            text-align: left;
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.85rem;
+            cursor: pointer;
+            transition: all 0.25s;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .calc-btn:hover {
+            color: white;
+            background: rgba(255, 255, 255, 0.06);
+            border-color: rgba(255, 255, 255, 0.15);
+        }
+
+        .calc-btn.active {
+            color: white;
+            background: rgba(20, 184, 166, 0.1);
+            border-color: var(--accent);
+            box-shadow: 0 0 15px rgba(20, 184, 166, 0.15);
+        }
+
+        .calc-terminal {
+            background: #030712;
+            border: 1px solid var(--card-border);
+            border-radius: 12px;
+            padding: 1.5rem;
+            box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.5);
+        }
+
+        .calc-terminal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 0.75rem;
+            margin-bottom: 1rem;
+            font-size: 0.8rem;
+        }
+
+        .calc-terminal-line {
+            display: flex;
+            align-items: flex-start;
+            margin-bottom: 0.75rem;
+            font-size: 0.9rem;
+            font-family: 'Fira Code', monospace;
+            line-height: 1.6;
+        }
+
+        .calc-terminal-label {
+            width: 150px;
+            color: var(--text-muted);
+            flex-shrink: 0;
+        }
+
+        .calc-terminal-value {
+            color: white;
+            word-break: break-all;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 1024px) {
+            body {
+                flex-direction: column;
+            }
+            .sidebar {
+                width: 100%;
+                height: auto;
+                position: relative;
+                padding: 1.5rem;
+                border-right: none;
+                border-bottom: 1px solid var(--card-border);
+            }
+            .main-content {
+                margin-left: 0;
+                width: 100%;
+                padding: 2rem 1.5rem;
+            }
+            .logo-container {
+                margin-bottom: 1.5rem;
+            }
+            .nav-links {
+                flex-direction: row;
+                flex-wrap: wrap;
+                gap: 0.5rem;
+            }
+            .nav-links a {
+                padding: 0.5rem 0.75rem;
+                font-size: 0.85rem;
+            }
+            .sidebar-footer {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar Navigation -->
+    <div class="sidebar">
+        <div>
+            <div class="logo-container">
+                <div class="logo-icon">H</div>
+                <div class="logo-text">慧点点云基座</div>
+            </div>
+            <ul class="nav-links">
+                <li><a href="#intro" class="active">❖ 部署简介</a></li>
+                <li><a href="#pre-check">❖ 环境预检</a></li>
+                <li><a href="#sso-options">❖ SSO与网络规划</a></li>
+                <li><a href="#step-by-step">❖ 部署实施步骤</a></li>
+                <li><a href="#fallback">❖ 前端容灾降级</a></li>
+                <li><a href="#testing">❖ 系统现场验证</a></li>
+                <li><a href="#trouble">❖ 常见故障排错</a></li>
+            </ul>
+        </div>
+        <div class="sidebar-footer">
+            <p>慧点点云基座项目组</p>
+            <p style="font-size: 0.75rem; color: #6b7280; margin-top: 0.25rem;">文档版本: v1.1.0-RELEASE</p>
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        
+        <!-- Hero Section -->
+        <div class="hero" id="intro">
+            <span class="badge">
+                <svg width="12" height="12" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" /></svg>
+                生产部署标准规范
+            </span>
+            <h1>微前端子应用与 SSO 单点登录实施手册</h1>
+            <p>本指南专门提供给<strong>现场实施部署工程师</strong>。它详细描述了如何在 <strong>1Panel 控制面板</strong> 中，通过 <strong>Nginx (OpenResty)</strong> 部署微前端架构（Module Federation），并打通主、子应用之间的单点免登跳转（SSO）。请按步骤仔细执行。</p>
+        </div>
+
+        <!-- Section 1: Pre-check -->
+        <section id="pre-check">
+            <h2>一、环境准备与网络要求</h2>
+            <p>在开始配置前，请确保服务器具备以下基础软件与服务，并完成联通性测试：</p>
+            
+            <div class="grid-2">
+                <div class="card">
+                    <h3 style="margin-top:0; color:var(--primary);">🛡️ 基础运行环境</h3>
+                    <p style="font-size:0.95rem;">1. <b>1Panel 面板</b>：要求已安装且能正常访问。<br>
+                    2. <b>OpenResty (Nginx)</b>：要求在 1Panel 的应用商店中已安装并处于运行状态。<br>
+                    3. <b>Redis 服务</b>：主子应用必须<b>连接同一个 Redis 实例</b>（用于共享 Token 和 Session 缓存）。</p>
+                </div>
+                <div class="card">
+                    <h3 style="margin-top:0; color:var(--secondary);">🌐 网络与域名规划</h3>
+                    <p style="font-size:0.95rem;">根据项目组决策，确认你的部署网络模型：<br>
+                    • <b>方案 A（同域部署）</b>：对外只暴露一个顶级域名（如 <code>*.huidiandian.com</code>）。<br>
+                    • <b>方案 B（跨域多域名）</b>：主、子应用使用完全不同域名（如 <code>main.com</code> 与 <code>sub-crm.com</code>）。</p>
+                </div>
+            </div>
+
+            <div class="callout warning">
+                <div class="callout-title">⚠️ 实施前置确认</div>
+                请在实施前，向<b>研发经理</b>获取打包好的主前端项目 (<code>dist</code> 目录) 和子前端项目 (如 <code>sub-crm</code> 的 <code>dist</code> 目录)。如果是方案 A（同域），需确保子前端在打包时 Vite 的 <code>base</code> 属性已被正确配置为对应子路径（如 <code>/sub-crm/</code>）。
+            </div>
+        </section>
+
+        <!-- Section 2: SSO Options -->
+        <section id="sso-options">
+            <h2>二、域名规划与 SSO 选型</h2>
+            <p>点击下方选项，查看您当前实施网络环境对应的架构模式：</p>
+
+            <div class="tabs-container">
+                <div class="tabs">
+                    <button class="tab-btn active" onclick="switchTab(event, 'tab-same-domain')">选项一：同域子路径模式 (最推荐⭐)</button>
+                    <button class="tab-btn" onclick="switchTab(event, 'tab-cross-domain')">选项二：跨域多域名模式</button>
+                </div>
+
+                <!-- Tab 1 -->
+                <div id="tab-same-domain" class="tab-content active">
+                    <div class="card">
+                        <h3 style="margin-top:0; color:var(--accent);">🔗 架构特点</h3>
+                        <p>主应用和子应用统一部署在同一个域名下，通过 URL 的子路径（Sub-path）区分。主应用在 <code>/</code>，CRM 子应用在 <code>/sub-crm/</code>。</p>
+                        <p><b>SSO 实现原理</b>：浏览器 Cookie 域天生共享。主应用写入 Cookie 后，子应用自动携带相同的 <code>Admin-Token</code> 访问其后端。子应用后端连接同一个 Redis 自动校验通过，实现免登。</p>
+                        
+                        <h3 style="color:var(--success);">📂 目录存放规范</h3>
+                        <p>在服务器存储中，主应用和子应用被保存在同一个 1Panel 静态站点目录中：</p>
+                        <div class="code-wrapper">
+                            <div class="code-header">
+                                <span>目录树结构</span>
+                            </div>
+                            <pre><code>/opt/1panel/apps/openresty/openresty/www/sites/app.huidiandian.com/index/
+├── assets/                  # 主应用的静态 JS/CSS 资源
+├── index.html               # 主应用入口 HTML
+├── favicon.ico
+└── sub-crm/                 # 实施人员手动创建的子应用文件夹
+    ├── assets/              # 子应用 CRM 的静态资源 (包含 remoteEntry.js)
+    └── index.html           # 子应用入口 HTML</code></pre>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab 2 -->
+                <div id="tab-cross-domain" class="tab-content">
+                    <div class="card">
+                        <h3 style="margin-top:0; color:var(--warning);">🔗 架构特点</h3>
+                        <p>主应用在 <code>http://huidiandian.com</code>，而 CRM 子应用在 <code>http://huidiandian-crm.com</code>。由于跨域，浏览器无法共享 Cookie。</p>
+                        <p><b>SSO 实现原理</b>：主应用在跳转时，向后端申请一个 30 秒有效的临时的唯一票据（SSO Ticket），携带在跳转 of URL 中（如 <code>?ticket=SSO_TKT_XXXX</code>），落地后子应用静默拿 Ticket 调自己后端，后端消费 Ticket 并返回独立 Token，实现免登。</p>
+                        
+                        <h3 style="color:var(--success);">📂 目录存放规范</h3>
+                        <p>在 1Panel 中分别创建两个网站，文件独立存放于各自站点根目录下：</p>
+                        <p>• 站点 A (主应用)：<code>/www/sites/huidiandian.com/index/</code><br>
+                           • 站点 B (子应用)：<code>/www/sites/huidiandian-crm.com/index/</code></p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 3: Step-by-step -->
+        <section id="step-by-step">
+            <h2>三、系统部署实施步骤</h2>
+            <p>本系统提供 1Panel 图形面板与 Docker Compose 原生容器化两套部署方案，请根据现场运维架构进行选择：</p>
+            
+            <div class="tabs-container" style="margin-top: 1.5rem;">
+                <div class="tabs" style="border-bottom: 2px solid var(--card-border);">
+                    <button class="tab-btn active" onclick="switchMainDeployTab(event, 'deploy-1panel')">方案一：1Panel 图形面板托管部署</button>
+                    <button class="tab-btn" onclick="switchMainDeployTab(event, 'deploy-docker')">方案二：Docker Compose 原生容器化部署</button>
+                </div>
+
+                <!-- 1Panel Deployment Content -->
+                <div id="deploy-1panel" class="deploy-tab-content active">
+                    <ul class="steps">
+                        <li class="step-li">
+                            <h3>创建 1Panel 静态网站</h3>
+                            <p>登录 1Panel 后台，进入 <b>网站 -> 网站 -> 创建网站</b>：<br>
+                            1. <b>网站类型</b>：选择 <b>"静态网站"</b>。<br>
+                            2. <b>主域名</b>：填写你的外部域名（例如 <code>app.huidiandian.com</code>）。<br>
+                            3. <b>部署方式</b>：保持默认设置，并点击确认创建。</p>
+                        </li>
+                        
+                        <li class="step-li">
+                            <h3>上传并放置前端静态资源</h3>
+                            <p>在 1Panel 的 <b>主机 -> 文件</b> 中，找到新创建网站的根目录（一般在 <code>/opt/1panel/apps/openresty/openresty/www/sites/你的域名/index</code>）：</p>
+                            
+                            <div class="tabs-container">
+                                <div class="tabs">
+                                    <button class="tab-btn active" onclick="switchSubStep(event, 'step-same')">针对方案一（同域子路径）</button>
+                                    <button class="tab-btn" onclick="switchSubStep(event, 'step-cross')">针对方案二（跨域多域名）</button>
+                                </div>
+                                
+                                <div id="step-same" class="step-sub-content active">
+                                    <p>1. 将<b>主应用打包出来的 <code>dist</code> 文件夹下的所有内容</b>上传并解压到 <code>index</code> 根目录下。<br>
+                                    2. 在 <code>index</code> 目录下，<b>手动新建一个文件夹</b>，名称必须与子应用 base 路径完全一致（如：<code>sub-crm</code>）。<br>
+                                    3. 将<b>子应用的 <code>dist</code> 文件夹下的所有内容</b>上传并解压到刚才新建的 <code>sub-crm</code> 文件夹内。</p>
+                                </div>
+                                
+                                <div id="step-cross" class="step-sub-content" style="display:none;">
+                                    <p>1. 按照步骤 1 分别在 1Panel 中创建两个网站（主应用站点、子应用站点）。<br>
+                                    2. 登录主应用站点的文件管理器，上传并解压主应用的 <code>dist</code>内容。<br>
+                                    3. 登录子应用站点的文件管理器，上传并解压子应用的 <code>dist</code> 内容。</p>
+                                </div>
+                            </div>
+                        </li>
+
+                        <li class="step-li">
+                            <h3>配置 1Panel Nginx 伪静态与路由</h3>
+                            <p>这是实施的核心部分。进入 1Panel 中的 <b>网站 -> 网站列表 -> 找到对应网站 -> 点击"设置" -> "配置文件"</b>：</p>
+                            
+                            <div class="tabs-container">
+                                <div class="tabs">
+                                    <button class="tab-btn active" onclick="switchNginxConfig(event, 'nginx-same')">同域部署 Nginx 配置</button>
+                                    <button class="tab-btn" onclick="switchNginxConfig(event, 'nginx-cross')">跨域部署 Nginx 配置 (子应用站点配置)</button>
+                                </div>
+
+                                <!-- Same Domain Nginx -->
+                                <div id="nginx-same" class="nginx-content active">
+                                    <p>在配置文件大框中，找到默认的 <code>location /</code> 拦截块，并使用以下模板进行替换/追加：</p>
+                                    <div class="code-wrapper">
+                                        <div class="code-header">
+                                            <span>Nginx (同域多子路径配置)</span>
+                                            <button class="copy-btn" onclick="copyCode('nginx-same-code')">复制代码</button>
+                                        </div>
+                                        <pre><code id="nginx-same-code"># =========================================================
+# 1. 主应用静态资源及路由 (History 模式防404)
+# =========================================================
+location / {
+    root   /www/sites/app.huidiandian.com/index;
+    index  index.html index.htm;
+    try_files $uri $uri/ /index.html;
+}
+
+# =========================================================
+# 2. 子应用 CRM 前端路由与静态资源
+# =========================================================
+location /sub-crm/ {
+    alias  /www/sites/app.huidiandian.com/index/sub-crm/;
+    index  index.html index.htm;
+    try_files $uri $uri/ /sub-crm/index.html;
+}
+
+# =========================================================
+# 3. 后端主应用 API 服务反向代理 (端口 8080)
+# =========================================================
+location /prod-api/ {
+    proxy_pass http://127.0.0.1:8080/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+# =========================================================
+# 4. 子应用 CRM 独立后端 API 反向代理 (端口 8081)
+# =========================================================
+# 根据 Nginx 最长前缀匹配原则，访问 /prod-api/crm/... 的请求会优先命中这里。
+# 代理到独立运行在 8081 端口的 CRM 后端服务。
+location /prod-api/crm/ {
+    # 关键点：末尾的 "/" 极为重要！它会指示 Nginx 自动在转发时剥离掉前缀 "/prod-api/crm/"，
+    # 比如请求 "/prod-api/crm/system/user/list" 会被转发为 "http://127.0.0.1:8081/system/user/list"
+    proxy_pass http://127.0.0.1:8081/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+# =========================================================
+# 5. 其他独立子应用后端 API 代理 (如 OA 系统 端口 8082)
+# =========================================================
+location /prod-api/oa/ {
+    proxy_pass http://127.0.0.1:8082/;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
+
+# =========================================================
+# 6. 微前端 remoteEntry.js 协商缓存规则与强缓存优化
+# =========================================================
+location ~ .*\.js$ {
+    # remoteEntry.js 使用协商缓存，以防新版发布不能及时感知
+    if ($request_filename ~* "remoteEntry.js") {
+        add_header Cache-Control "no-cache, must-revalidate";
+    }
+    # 其他带 Hash 的普通静态 JS 开启强缓存 (365天)
+    if ($request_filename !~* "remoteEntry.js") {
+        expires 365d;
+    }
+}</code></pre>
+                                    </div>
+                                </div>
+
+                                <!-- Cross Domain Nginx -->
+                                <div id="nginx-cross" class="nginx-content" style="display:none;">
+                                    <p>在<b>子应用站点 (如 crm.com)</b> 的 1Panel 配置文件中，找到 <code>location /</code> 块并修改如下，以允许主应用拉取微前端 JS 文件：</p>
+                                    <div class="code-wrapper">
+                                        <div class="code-header">
+                                            <span>Nginx (子应用允许跨域CORS配置)</span>
+                                            <button class="copy-btn" onclick="copyCode('nginx-cross-code')">复制代码</button>
+                                        </div>
+                                        <pre><code id="nginx-cross-code">location / {
+    root   /www/sites/crm.huidiandian.com/index;
+    index  index.html index.htm;
+    
+    # ---- 开启 CORS 跨域头支持，允许主应用获取微前端组件 ----
+    add_header Access-Control-Allow-Origin *;
+    add_header Access-Control-Allow-Methods 'GET, POST, OPTIONS';
+    add_header Access-Control-Allow-Headers 'DNT,X-Mx-ReqToken,Keep-Alive,User-Agent,X-Requested-With,If-Modified-Since,Cache-Control,Content-Type,Authorization';
+    
+    # 响应 OPTIONS 预检请求并快速返回
+    if ($request_method = 'OPTIONS') {
+        return 204;
+    }
+    
+    try_files $uri $uri/ /index.html;
+}
+
+# 如果 Nginx 对静态文件有单独拦截规则，如 location ~ .*\.(gif|jpg|jpeg|png|js|css)$
+# 必须在此拦截块内同样加上 add_header Access-Control-Allow-Origin *; 否则 remoteEntry.js 依然会被浏览器拦截！</code></pre>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <p style="margin-top: 1rem; color: var(--text-muted);">配置修改完成后，在 1Panel 中点击<b>"保存并重载"</b>以应用配置。</p>
+
+                            <!-- =========================================================
+                                 ⚡ 实时交互工具：Nginx proxy_pass 路由转发路径计算器
+                                 ========================================================= -->
+                            <div class="card calc-panel">
+                                <h3 style="margin-top:0; color:var(--accent); display:flex; align-items:center; gap:0.5rem;">
+                                    ⚡ 实时交互工具：Nginx proxy_pass 路由转发路径计算器
+                                </h3>
+                                <p style="font-size:0.95rem; color:var(--text-muted); margin-bottom:1.5rem;">
+                                    对实施人员来说，Nginx <code>proxy_pass</code> 最后的斜杠（<code>/</code>）经常让人困惑。使用此交互式计算器，输入前端请求路径，选择 Nginx 的配置，即可直观展示前缀剥离逻辑及最终发往后端的真实 URL！
+                                </p>
+                                
+                                <div style="display:grid; grid-template-columns: 1fr 1fr; gap:1.5rem; margin-bottom:1.5rem;">
+                                    <div>
+                                        <label style="display:block; font-size:0.85rem; color:var(--text-main); margin-bottom:0.5rem; font-weight:600;">
+                                            1. 模拟前端请求路径 (Frontend Request URL)
+                                        </label>
+                                        <div class="calc-input-wrapper">
+                                            <input type="text" id="calc-req-path" value="/prod-api/crm/system/user/list" oninput="runNginxCalculator()">
+                                        </div>
+                                        
+                                        <div style="margin-top:1.25rem;">
+                                            <label style="display:block; font-size:0.85rem; color:var(--text-main); margin-bottom:0.5rem; font-weight:600;">
+                                                2. 匹配的 Location 规则
+                                            </label>
+                                            <div style="display:flex; gap:0.5rem;">
+                                                <button class="tab-btn active" style="padding:0.5rem 1rem; font-size:0.8rem; border-radius:6px;" id="calc-loc-crm" onclick="setCalcLoc('/prod-api/crm/')">
+                                                    location /prod-api/crm/
+                                                </button>
+                                                <button class="tab-btn" style="padding:0.5rem 1rem; font-size:0.8rem; border-radius:6px;" id="calc-loc-api" onclick="setCalcLoc('/prod-api/')">
+                                                    location /prod-api/
+                                                </button>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    
+                                    <div>
+                                        <label style="display:block; font-size:0.85rem; color:var(--text-main); margin-bottom:0.5rem; font-weight:600;">
+                                            3. 后端代理地址 (proxy_pass) 声明
+                                        </label>
+                                        <div class="calc-btn-group">
+                                            <button class="calc-btn active" id="calc-pass-slash" onclick="setCalcPass('http://127.0.0.1:8081/', true)">
+                                                <span>proxy_pass http://127.0.0.1:8081/;</span>
+                                                <span style="color:var(--success); font-size:0.75rem; font-weight:bold;">(带斜杠)</span>
+                                            </button>
+                                            <button class="calc-btn" id="calc-pass-noslash" onclick="setCalcPass('http://127.0.0.1:8081', false)">
+                                                <span>proxy_pass http://127.0.0.1:8081;</span>
+                                                <span style="color:var(--warning); font-size:0.75rem; font-weight:bold;">(无斜杠)</span>
+                                            </button>
+                                        </div>
+                                    </div>
+                                </div>
+                                
+                                <div class="calc-terminal">
+                                    <div class="calc-terminal-header">
+                                        <span style="color:var(--accent); font-weight:600;">📊 计算分析结果</span>
+                                        <span id="calc-mode-status" style="color:var(--success); font-weight:500;">✅ 规则匹配：末尾包含斜杠，自动剥离前缀转发</span>
+                                    </div>
+                                    
+                                    <div class="calc-terminal-line">
+                                        <span class="calc-terminal-label">原始前端请求:</span>
+                                        <span id="calc-vis-req" class="calc-terminal-value">/prod-api/crm/system/user/list</span>
+                                    </div>
+                                    <div class="calc-terminal-line">
+                                        <span class="calc-terminal-label">1. 匹配与剥离:</span>
+                                        <span id="calc-vis-stripped" class="calc-terminal-value" style="color:var(--danger); text-decoration:line-through;">/prod-api/crm/</span>
+                                    </div>
+                                    <div class="calc-terminal-line">
+                                        <span class="calc-terminal-label">2. 提取剩余路径:</span>
+                                        <span id="calc-vis-remain" class="calc-terminal-value" style="color:var(--success);">system/user/list</span>
+                                    </div>
+                                    <div class="calc-terminal-line" style="border-top:1px dashed var(--card-border); padding-top:0.75rem; margin-top:0.25rem;">
+                                        <span class="calc-terminal-label" style="color:white; font-weight:bold;">3. 最终转发 URL:</span>
+                                        <span id="calc-vis-final" class="calc-terminal-value" style="color:#f59e0b; font-weight:bold; font-size:1rem;">http://127.0.0.1:8081/system/user/list</span>
+                                    </div>
+                                </div>
+                            </div>
+                        </li>
+
+                        <li class="step-li">
+                            <h3>配置并管理多应用 JAR 后端守护进程（Supervisor）</h3>
+                            <p>微前端架构下有多个独立的子应用后端，在 1Panel 的 <b>“Supervisor 进程管理器”</b> 中，我们可以为主后端和所有子后端<b>分别创建独立的守护进程</b>，从而在同一个面板中实现可视化、并排监控与一键启停：</p>
+                            <p>1. <b>规划目录结构</b>：在物理机中创建独立的包管理路径：</p>
+                            <pre style="background:#030712; padding:1rem; border-radius:10px; color:#a855f7; font-size:0.85rem; font-family:'Fira Code', monospace; border: 1px solid var(--card-border); margin-bottom:1.5rem;">
+/opt/huidiandian/
+├── main-admin/               # 部署主系统 Jar 与配置
+│   ├── huidiandian-admin.jar
+│   └── application.yml
+├── sub-crm/                  # 部署 CRM 子系统 Jar 与配置
+│   ├── huidiandian-crm.jar
+│   └── application.yml
+└── sub-oa/                   # 部署 OA 子系统 Jar 与配置
+    ├── huidiandian-oa.jar
+    └── application.yml</pre>
+                            <p>2. <b>逐个添加进程守护</b>：登录 1Panel -> <b>应用商店 -> 已安装 -> 打开 Supervisor -> 点击“添加进程”</b>，依次将三个 Jar 录入托管：</p>
+                            
+                            <table>
+                                <thead>
+                                    <tr>
+                                        <th>程序名称</th>
+                                        <th>运行目录</th>
+                                        <th>启动命令 (端口需与Nginx反代对应)</th>
+                                        <th>运行内存 (JVM 参数限制)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><b style="color:white;">huidiandian-admin</b></td>
+                                        <td><code>/opt/huidiandian/main-admin/</code></td>
+                                        <td><code>java -jar ...app.jar --server.port=8080</code></td>
+                                        <td><code>-Xms512m -Xmx1024m</code></td>
+                                    </tr>
+                                    <tr>
+                                        <td><b style="color:white;">huidiandian-crm</b></td>
+                                        <td><code>/opt/huidiandian/sub-crm/</code></td>
+                                        <td><code>java -jar ...app.jar --server.port=8081</code></td>
+                                        <td><code>-Xms256m -Xmx512m</code></td>
+                                    </tr>
+                                    <tr>
+                                        <td><b style="color:white;">huidiandian-oa</b></td>
+                                        <td><code>/opt/huidiandian/sub-oa/</code></td>
+                                        <td><code>java -jar ...app.jar --server.port=8082</code></td>
+                                        <td><code>-Xms256m -Xmx512m</code></td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                            <p>3. <b>共同安全选项</b>：每个进程的<b>运行用户</b>选择 <code>root</code> 或 <code>www</code>，必须勾选 <b>“自启动”</b>、<b>“自动重启”</b> 和 <b>“重定向错误日志”</b>。保存启动后，即可在 Supervisor 列表中并排监控各个后端状态，互不干扰。</p>
+                            
+                            <div style="margin-top: 2rem; border-top: 1px dashed var(--card-border); padding-top: 1.5rem;">
+                                <h4 style="color:#e2e8f0; margin-bottom:0.75rem; display:flex; align-items:center; gap:0.4rem; font-family:'Outfit';">
+                                    📂 进阶运维：原生 Supervisor 配置文件与应用组管理 (CLI 模式)
+                                </h4>
+                                <p style="font-size:0.95rem; margin-bottom:1rem;">在物理服务器上，如果不依赖 1Panel GUI，可编写独立的 Supervisor 配置文件。通过 <code>[group:hdd-group]</code> 机制，实施人员可实现主、子应用的一键统一启停，极大简化了维护成本：</p>
+                                
+                                <div class="code-wrapper">
+                                    <div class="code-header">
+                                        <span>/etc/supervisor/conf.d/huidiandian.conf</span>
+                                        <button class="copy-btn" onclick="copyCode('supervisor-conf-code')">复制代码</button>
+                                    </div>
+                                    <pre><code id="supervisor-conf-code"># ========================================================
+# 1. 主系统后端进程配置
+# ========================================================
+[program:huidiandian-admin]
+directory=/opt/huidiandian/main-admin/
+command=java -jar -Xms512m -Xmx1024m -XX:+UseG1GC -Dfile.encoding=UTF-8 huidiandian-admin.jar --server.port=8080
+user=root
+autostart=true
+autorestart=true
+stderr_logfile=/var/log/huidiandian-admin.err.log
+stdout_logfile=/var/log/huidiandian-admin.out.log
+
+# ========================================================
+# 2. CRM子系统后端进程配置
+# ========================================================
+[program:huidiandian-crm]
+directory=/opt/huidiandian/sub-crm/
+command=java -jar -Xms256m -Xmx512m -XX:+UseG1GC -Dfile.encoding=UTF-8 huidiandian-crm.jar --server.port=8081
+user=root
+autostart=true
+autorestart=true
+stderr_logfile=/var/log/huidiandian-crm.err.log
+stdout_logfile=/var/log/huidiandian-crm.out.log
+
+# ========================================================
+# 3. OA子系统后端进程配置
+# ========================================================
+[program:huidiandian-oa]
+directory=/opt/huidiandian/sub-oa/
+command=java -jar -Xms256m -Xmx512m -XX:+UseG1GC -Dfile.encoding=UTF-8 huidiandian-oa.jar --server.port=8082
+user=root
+autostart=true
+autorestart=true
+stderr_logfile=/var/log/huidiandian-oa.err.log
+stdout_logfile=/var/log/huidiandian-oa.out.log
+
+# ========================================================
+# 4. 将主子应用聚合为一个应用组 (Group)
+# ========================================================
+[group:hdd-group]
+programs=huidiandian-admin,huidiandian-crm,huidiandian-oa</code></pre>
+                                </div>
+
+                                <p style="font-size:0.95rem; margin: 1.5rem 0 1rem 0;">保存配置后，执行 <code>supervisorctl update</code> 激活。然后即可使用以下便捷的管理指令：</p>
+                                <div class="code-wrapper">
+                                    <div class="code-header">
+                                        <span>Supervisor 常用维护命令行</span>
+                                        <button class="copy-btn" onclick="copyCode('supervisor-cli-code')">复制代码</button>
+                                    </div>
+                                    <pre><code id="supervisor-cli-code"># 1. 一键重新启动整个应用组 (主应用与所有子后端同步重启)
+supervisorctl restart hdd-group:*
+
+# 2. 一键停止整个组的所有应用
+supervisorctl stop hdd-group:*
+
+# 3. 查看组内所有进程的运行状态
+supervisorctl status hdd-group:*
+
+# 4. 独立控制组内的特定子应用 (例如单独重启 CRM)
+supervisorctl restart hdd-group:huidiandian-crm</code></pre>
+                                </div>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+
+                <!-- Docker Compose Deployment Content -->
+                <div id="deploy-docker" class="deploy-tab-content">
+                    <p style="margin-bottom: 1.5rem;">如果不使用 1Panel 等图形化面板，在原生 Linux 服务器下，通过 <b>Docker & Docker Compose</b> 一键编排 Redis、多后端 JAR 镜像和 Nginx 容器，是云原生的最佳实践：</p>
+                    
+                    <ul class="steps">
+                        <li class="step-li">
+                            <h3>规划宿主机部署目录</h3>
+                            <p>在 Linux 物理机根目录下，创建规范的部署工作空间：</p>
+                            <pre style="background:#030712; padding:1rem; border-radius:10px; color:#14b8a6; font-size:0.85rem; font-family:'Fira Code', monospace; border: 1px solid var(--card-border); margin-bottom:1.5rem;">
+/opt/huidiandian-deploy/
+├── docker-compose.yml             # 多容器统筹编排文件
+├── nginx/
+│   ├── conf.d/default.conf        # Nginx 路由配置文件
+│   └── html/                      # 前端静态包 (主应用与 sub-crm 子文件夹)
+├── main-backend/                  # 主系统后端服务 (包含 Jar、Dockerfile、yml)
+└── crm-backend/                   # CRM子系统后端服务 (包含 Jar、Dockerfile、yml)</pre>
+                        </li>
+
+                        <li class="step-li">
+                            <h3>编写 Dockerfile 镜像文件</h3>
+                            <p>在 <code>main-backend/</code> 和 <code>crm-backend/</code> 文件夹中分别新建 <code>Dockerfile</code>，写入轻量级运行时声明：</p>
+                            <div class="code-wrapper">
+                                <div class="code-header">
+                                    <span>Dockerfile (主/子应用通用后端镜像描述)</span>
+                                </div>
+                                <pre><code>FROM eclipse-temurin:17-jre-alpine
+WORKDIR /app
+RUN apk add --no-cache tzdata && cp /usr/share/zoneinfo/Asia/Shanghai /etc/localtime
+COPY *.jar /app/app.jar
+COPY application.yml /app/application.yml
+ENV JAVA_OPTS="-Xms512m -Xmx1024m -XX:+UseG1GC -Dfile.encoding=UTF-8"
+EXPOSE 8080
+ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar /app/app.jar"]</code></pre>
+                            </div>
+                        </li>
+
+                        <li class="step-li">
+                            <h3>配置 Docker Compose 统一编排</h3>
+                            <p>在 <code>/opt/huidiandian-deploy/docker-compose.yml</code> 中写入以下配置，实现一键联动：</p>
+                            <div class="code-wrapper">
+                                <div class="code-header">
+                                    <span>docker-compose.yml</span>
+                                    <button class="copy-btn" onclick="copyCode('docker-compose-code')">复制代码</button>
+                                </div>
+                                <pre><code id="docker-compose-code">version: '3.8'
+services:
+  shared-redis:
+    image: redis:7.0-alpine
+    container_name: shared-redis
+    restart: always
+    command: redis-server --requirepass huidiandian123
+    ports:
+      - "6379:6379"
+    networks:
+      - hdd-network
+
+  main-backend:
+    build: ./main-backend
+    container_name: main-backend
+    restart: always
+    depends_on:
+      - shared-redis
+    volumes:
+      - ./main-backend/logs:/app/logs
+    networks:
+      - hdd-network
+
+  crm-backend:
+    build: ./crm-backend
+    container_name: crm-backend
+    restart: always
+    depends_on:
+      - shared-redis
+    volumes:
+      - ./crm-backend/logs:/app/logs
+    networks:
+      - hdd-network
+
+  nginx-gateway:
+    image: nginx:1.24-alpine
+    container_name: nginx-gateway
+    restart: always
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./nginx/html:/usr/share/nginx/html:ro
+    networks:
+      - hdd-network
+
+networks:
+  hdd-network:
+    driver: bridge</code></pre>
+                            </div>
+                        </li>
+
+                        <li class="step-li">
+                            <h3>一键打包编译并启动服务</h3>
+                            <p>在终端根目录下执行标准构建与运行命令，并在列表中确认所有服务全部运行正常：</p>
+                            <div class="code-wrapper">
+                                <div class="code-header">
+                                    <span>Shell 运行指令集</span>
+                                    <button class="copy-btn" onclick="copyCode('shell-cmd-code')">复制代码</button>
+                                </div>
+                                <pre><code id="shell-cmd-code"># 1. 导航至部署根目录
+cd /opt/huidiandian-deploy/
+
+# 2. 一键编译所有后端自定义 Docker 镜像
+docker compose build
+
+# 3. 以后台驻留进程模式启动整个集群
+docker compose up -d
+
+# 4. 实时追踪查看后端合并日志流
+docker compose logs -f --tail=100</code></pre>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 4: Fallback -->
+        <section id="fallback">
+            <h2>四、前端高可用与容灾降级方案</h2>
+            <p>在分布式多子应用的微前端架构中，某个子系统（如 CRM、OA）可能由于维护升级、崩溃等暂时不可用。实施以下两个维度的<b>前端容灾与自愈策略</b>，可避免整个主应用遭遇崩溃或白屏（防系统雪崩）：</p>
+            
+            <div class="grid-2">
+                <div class="card">
+                    <h3 style="margin-top:0; color:var(--primary); display:flex; align-items:center; gap:0.4rem;">
+                        🔄 策略一：Axios 502/504 自动静默重试机制
+                    </h3>
+                    <p style="font-size:0.95rem;">
+                        <b>原理说明</b>：JVM 崩溃后，Supervisor / Docker 可在 100ms 内自动拉起 Jar。但 Spring Boot 启动初始化需要 10秒。在这期间，Nginx 会返回 502/504。
+                    </p>
+                    <p style="font-size:0.95rem; color:var(--text-muted);">
+                        配置 Axios 拦截器，捕获到 502/504 自动重试 3 次，每次间隔 3 秒。这 10 秒空窗期在用户侧表现为“短暂加载等待”，随后自动连通，隐藏服务器抖动！
+                    </p>
+                    
+                    <div class="code-wrapper">
+                        <div class="code-header">
+                            <span>request.js (Axios 容灾拦截器)</span>
+                            <button class="copy-btn" onclick="copyCode('axios-retry-code')">复制代码</button>
+                        </div>
+                        <pre><code id="axios-retry-code">// 在 Axios 响应拦截器中拦截并重试 502/504 错误
+service.interceptors.response.use(
+  response => response.data,
+  async error => {
+    const { config, response } = error;
+    if (!config || !response || (response.status !== 502 && response.status !== 504)) {
+      return Promise.reject(error);
+    }
+    
+    config.__retryCount = config.__retryCount || 0;
+    const MAX_RETRY = 3;      // 最大重试 3 次
+    const RETRY_DELAY = 3000; // 每次间隔 3 秒
+    
+    if (config.__retryCount >= MAX_RETRY) {
+      alert("子系统正在维护，请稍后再试！");
+      return Promise.reject(error);
+    }
+    
+    config.__retryCount += 1;
+    console.warn(`检测到后端正在重启，第 ${config.__retryCount} 次重连中...`);
+    
+    // 延迟重试
+    const backoff = new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
+    await backoff;
+    return service(config); // 重新发起请求
+  }
+);</code></pre>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <h3 style="margin-top:0; color:var(--secondary); display:flex; align-items:center; gap:0.4rem;">
+                        🛡️ 策略二：微前端模块防雪崩熔断兜底
+                    </h3>
+                    <p style="font-size:0.95rem;">
+                        <b>原理说明</b>：子应用前端静态文件因服务器彻底宕机无法拉取时，主应用如果直接加载，会导致整个站点“白屏死机”。
+                    </p>
+                    <p style="font-size:0.95rem; color:var(--text-muted);">
+                        使用 Vue 异步组件 <code>defineAsyncComponent</code> 拦截远程加载错误，渲染一个友好的“模块维护中”占位卡，保证主应用和其他子模块照常运行！
+                    </p>
+                    
+                    <div class="code-wrapper">
+                        <div class="code-header">
+                            <span>HostAppLoader.vue (异步熔断器)</span>
+                            <button class="copy-btn" onclick="copyCode('fallback-component-code')">复制代码</button>
+                        </div>
+                        <pre><code id="fallback-component-code">import { defineAsyncComponent, h } from 'vue';
+
+// 1. 定义降级兜底提示组件
+const FallbackComponent = {
+  render() {
+    return h('div', { style: 'padding: 40px; text-align: center; color: #94a3b8; background: #1e293b; border-radius: 8px;' }, [
+      h('h3', { style: 'color: white; margin-bottom: 10px;' }, '🛠️ 模块临时维护中'),
+      h('p', '该业务模块正在进行系统升级或临时维护，主系统及其他模块不受影响。请稍后再试。')
+    ]);
+  }
+};
+
+// 2. 动态载入 CRM 组件，并捕获加载失败异常
+const CrmDashboardComponent = defineAsyncComponent({
+  loader: () => import('sub_app_crm/CrmDashboard').catch(err => {
+    console.error("加载子系统模块失败，已自动开启熔断降级:", err);
+    return FallbackComponent; // 加载失败时渲染兜底组件，防止主程序白屏
+  }),
+  timeout: 8000 // 8秒加载超时则熔断
+});</code></pre>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 5: Testing -->
+        <section id="testing">
+            <h2>五、实施完成现场验证 Checklist</h2>
+            <p>请逐一验证以下测试用例，并在页面中勾选记录，以保证现场实施交付质量：</p>
+            
+            <div class="card">
+                <ul class="checklist">
+                    <li class="checklist-item" onclick="toggleChecklist(this)">
+                        <div class="checkbox"></div>
+                        <div class="checklist-text">
+                            <div class="checklist-title">主应用前端静态网页加载正常</div>
+                            <p style="margin-bottom:0; font-size:0.85rem;">直接在浏览器打开主域名，主登录页面正常渲染，验证码显示正常，控制台（F12）无 404/502 报错。</p>
+                        </div>
+                    </li>
+                    <li class="checklist-item" onclick="toggleChecklist(this)">
+                        <div class="checkbox"></div>
+                        <div class="checklist-text">
+                            <div class="checklist-title">主应用业务系统登录与 API 连通性</div>
+                            <p style="margin-bottom:0; font-size:0.85rem;">使用实施分配的系统管理员账号登录主应用，登录成功并能正常拉取后台菜单和用户信息。</p>
+                        </div>
+                    </li>
+                    <li class="checklist-item" onclick="toggleChecklist(this)">
+                        <div class="checkbox"></div>
+                        <div class="checklist-text">
+                            <div class="checklist-title">主应用跳转子应用 SSO 免登录验证</div>
+                            <p style="margin-bottom:0; font-size:0.85rem;">在主应用页面点击“跳转子系统（CRM）”链接。子应用独立标签页打开，<b>不需要弹登录框</b>，直接进入了 CRM 的系统后台，且用户个人信息完全同步。</p>
+                        </div>
+                    </li>
+                    <li class="checklist-item" onclick="toggleChecklist(this)">
+                        <div class="checkbox"></div>
+                        <div class="checklist-text">
+                            <div class="checklist-title">微前端远程资源引用验证</div>
+                            <p style="margin-bottom:0; font-size:0.85rem;">如果是微前端模式，在主应用控制台查看 Network 中是否成功加载了来自子应用目录的 <code>/sub-crm/assets/remoteEntry.js</code> 并且状态码为 200。</p>
+                        </div>
+                    </li>
+                    <li class="checklist-item" onclick="toggleChecklist(this)">
+                        <div class="checkbox"></div>
+                        <div class="checklist-text">
+                            <div class="checklist-title">单点退出（Single Sign-Out）同步验证</div>
+                            <p style="margin-bottom:0; font-size:0.85rem;">在主应用点击“退出登录”。在新标签页中手动刷新子应用系统，子系统判定 Token 已失效，自动被踢回到主系统登录页。</p>
+                        </div>
+                    </li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- Section 6: Troubleshooting -->
+        <section id="trouble">
+            <h2>六、常见实施排错字典</h2>
+            <p>如果在验证过程中出现异常，请对照下表进行快速定位排查：</p>
+            
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width: 25%;">故障表现</th>
+                        <th style="width: 35%;">可能原因</th>
+                        <th style="width: 40%;">现场实施解决方案</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><span class="table-badge err">页面白屏 / 404 Not Found</span></td>
+                        <td>Vue History 路由刷新时，Nginx 没有配置路由兜底机制。</td>
+                        <td>检查 Nginx 对应站点的配置文件，确保存在 <code>try_files $uri $uri/ /index.html;</code>。若是子应用，必须配置成对应的 <code>/sub-crm/index.html</code>。</td>
+                    </tr>
+                    <tr>
+                        <td><span class="table-badge err">跨域阻拦 (CORS Error)</span></td>
+                        <td>微前端加载 <code>remoteEntry.js</code> 时，子应用站点 Nginx 没有成功返回允许跨域的 HTTP 头。</td>
+                        <td>登录子应用 1Panel 的 Nginx 配置文件，检查是否为 js 静态文件配置了专门的 <code>location</code> 拦截块。若有，需要将 <code>add_header Access-Control-Allow-Origin *;</code> 追加进该静态块内。</td>
+                    </tr>
+                    <tr>
+                        <td><span class="table-badge err">跳转子应用依然弹出登录框</span></td>
+                        <td>1. 同域情况下，后端 Redis 没配成同一个实例。<br>2. 跨域情况下，主/子应用系统接口地址不对，或 SSO 票据生成接口失败。</td>
+                        <td>1. 检查主应用和子应用后端的 <code>application.yml</code>，确保它们的 Redis 主机、端口、密码和 Database 编号配置<b>完全相同</b>。<br>2. 打开控制台，看 SSO 落地跳转时接口是否报 500。</td>
+                    </tr>
+                    <tr>
+                        <td><span class="table-badge err">网关 / 502 Bad Gateway</span></td>
+                        <td>1Panel 代理配置的后端 API 端口不正确，或者后端 SpringBoot Jar 包未成功启动。</td>
+                        <td>1. 运行命令 <code>ps -ef | grep java</code> 查看后端进程是否在运行。<br>2. 检查 1Panel 反向代理配置中的 <code>proxy_pass http://127.0.0.1:端口/</code> 端口号是否正确。</td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <div class="callout info">
+                <div class="callout-title">💡 紧急技术支持</div>
+                如果排错表中未能解决您现场的问题，请保留 1Panel 里的 <b>Nginx 错误日志 (网站设置 -> 日志)</b> 以及浏览器控制台 (F12) 报错截图，及时联系后端研发人员。
+            </div>
+        </section>
+
+    </div>
+
+    <!-- JavaScript logic -->
+    <script>
+        // Main deployment tab switching (1Panel vs Docker)
+        function switchMainDeployTab(evt, tabId) {
+            var i, tabcontent, tablinks;
+            tabcontent = document.getElementsByClassName("deploy-tab-content");
+            for (i = 0; i < tabcontent.length; i++) {
+                tabcontent[i].classList.remove("active");
+            }
+            var parent = evt.currentTarget.parentNode;
+            tablinks = parent.getElementsByClassName("tab-btn");
+            for (i = 0; i < tablinks.length; i++) {
+                tablinks[i].classList.remove("active");
+            }
+            document.getElementById(tabId).classList.add("active");
+            evt.currentTarget.classList.add("active");
+        }
+
+        // Tab switching logic for SSO selections
+        function switchTab(evt, tabId) {
+            var i, tabcontent, tablinks;
+            tabcontent = document.getElementsByClassName("tab-content");
+            for (i = 0; i < tabcontent.length; i++) {
+                tabcontent[i].classList.remove("active");
+            }
+            tablinks = evt.currentTarget.parentNode.getElementsByClassName("tab-btn");
+            for (i = 0; i < tablinks.length; i++) {
+                tablinks[i].classList.remove("active");
+            }
+            document.getElementById(tabId).classList.add("active");
+            evt.currentTarget.classList.add("active");
+        }
+
+        // Sub step switching in installation steps
+        function switchSubStep(evt, stepId) {
+            var i, subcontent, tablinks;
+            subcontent = document.getElementById(stepId).parentNode.getElementsByClassName("step-sub-content");
+            for (i = 0; i < subcontent.length; i++) {
+                subcontent[i].style.display = "none";
+            }
+            // Reset tab button states in the local steps card
+            var parent = evt.currentTarget.parentNode;
+            tablinks = parent.getElementsByClassName("tab-btn");
+            for (i = 0; i < tablinks.length; i++) {
+                tablinks[i].classList.remove("active");
+            }
+            document.getElementById(stepId).style.display = "block";
+            evt.currentTarget.classList.add("active");
+        }
+
+        // Nginx code tabs switching
+        function switchNginxConfig(evt, blockId) {
+            var i, nginxcontent, tablinks;
+            nginxcontent = document.getElementById(blockId).parentNode.getElementsByClassName("nginx-content");
+            for (i = 0; i < nginxcontent.length; i++) {
+                nginxcontent[i].style.display = "none";
+            }
+            var parent = evt.currentTarget.parentNode;
+            tablinks = parent.getElementsByClassName("tab-btn");
+            for (i = 0; i < tablinks.length; i++) {
+                tablinks[i].classList.remove("active");
+            }
+            document.getElementById(blockId).style.display = "block";
+            evt.currentTarget.classList.add("active");
+        }
+
+        // Checklist toggle
+        function toggleChecklist(element) {
+            element.classList.toggle("checked");
+        }
+
+        // Code Copy functionality
+        function copyCode(elementId) {
+            const codeText = document.getElementById(elementId).innerText;
+            navigator.clipboard.writeText(codeText).then(() => {
+                const btn = document.querySelector(`button[onclick="copyCode('${elementId}')"]`);
+                const originalText = btn.innerHTML;
+                btn.innerHTML = '✓ 已复制';
+                btn.style.background = 'var(--success)';
+                btn.style.borderColor = 'var(--success)';
+                btn.style.color = '#white';
+                setTimeout(() => {
+                    btn.innerHTML = originalText;
+                    btn.style.background = '';
+                    btn.style.borderColor = '';
+                    btn.style.color = '';
+                }, 2000);
+            }).catch(err => {
+                console.error("复制失败: ", err);
+            });
+        }
+
+        // =========================================================
+        // ⚡ Nginx proxy_pass Calculator Interactive Logic
+        // =========================================================
+        let calcLoc = '/prod-api/crm/';
+        let calcPass = 'http://127.0.0.1:8081/';
+        let calcHasSlash = true;
+
+        function setCalcLoc(loc) {
+            calcLoc = loc;
+            document.getElementById('calc-loc-crm').classList.toggle('active', loc === '/prod-api/crm/');
+            document.getElementById('calc-loc-api').classList.toggle('active', loc === '/prod-api/');
+            
+            // Auto-update port based on location
+            const port = loc === '/prod-api/crm/' ? '8081' : '8080';
+            calcPass = calcHasSlash ? `http://127.0.0.1:${port}/` : `http://127.0.0.1:${port}`;
+            
+            document.getElementById('calc-pass-slash').innerHTML = `<span>proxy_pass http://127.0.0.1:${port}/;</span><span style="color:var(--success); font-size:0.75rem; font-weight:bold;">(带斜杠)</span>`;
+            document.getElementById('calc-pass-noslash').innerHTML = `<span>proxy_pass http://127.0.0.1:${port};</span><span style="color:var(--warning); font-size:0.75rem; font-weight:bold;">(无斜杠)</span>`;
+            
+            runNginxCalculator();
+        }
+
+        function setCalcPass(passPrefix, hasSlash) {
+            calcHasSlash = hasSlash;
+            const port = calcLoc === '/prod-api/crm/' ? '8081' : '8080';
+            calcPass = hasSlash ? `http://127.0.0.1:${port}/` : `http://127.0.0.1:${port}`;
+            
+            document.getElementById('calc-pass-slash').classList.toggle('active', hasSlash);
+            document.getElementById('calc-pass-noslash').classList.toggle('active', !hasSlash);
+            
+            runNginxCalculator();
+        }
+
+        function runNginxCalculator() {
+            const inputPath = document.getElementById('calc-req-path').value.trim();
+            const visReq = document.getElementById('calc-vis-req');
+            const visStripped = document.getElementById('calc-vis-stripped');
+            const visRemain = document.getElementById('calc-vis-remain');
+            const visFinal = document.getElementById('calc-vis-final');
+            const modeStatus = document.getElementById('calc-mode-status');
+            
+            visReq.innerText = inputPath;
+            
+            if (inputPath.startsWith(calcLoc)) {
+                if (calcHasSlash) {
+                    const stripped = calcLoc;
+                    const remain = inputPath.substring(calcLoc.length);
+                    
+                    visStripped.innerHTML = `<span style="color:var(--danger); text-decoration:line-through;">${stripped}</span>`;
+                    visRemain.innerText = remain;
+                    
+                    let finalUrl = calcPass;
+                    if (finalUrl.endsWith('/') && remain.startsWith('/')) {
+                        finalUrl += remain.substring(1);
+                    } else {
+                        finalUrl += remain;
+                    }
+                    visFinal.innerText = finalUrl;
+                    modeStatus.innerHTML = '<span>✅ 规则匹配：末尾包含斜杠，自动剥离前缀并追加剩余路径转发</span>';
+                    modeStatus.style.color = 'var(--success)';
+                } else {
+                    visStripped.innerHTML = `<span style="color:var(--warning);">[不剥离匹配前缀]</span>`;
+                    visRemain.innerText = inputPath;
+                    
+                    let finalUrl = calcPass;
+                    if (finalUrl.endsWith('/') && inputPath.startsWith('/')) {
+                        finalUrl += inputPath.substring(1);
+                    } else {
+                        finalUrl += inputPath;
+                    }
+                    visFinal.innerText = finalUrl;
+                    modeStatus.innerHTML = '<span>⚠️ 规则匹配：末尾无斜杠，整条原始请求路径原封不动追加转发</span>';
+                    modeStatus.style.color = 'var(--warning)';
+                }
+            } else {
+                visStripped.innerHTML = `<span style="color:var(--danger);">[无法匹配 location 规则]</span>`;
+                visRemain.innerText = '请检查输入路径是否以 location 声明的前缀开头';
+                visFinal.innerText = 'Nginx 将返回 404 或命中其他默认静态路由';
+                modeStatus.innerHTML = '<span>❌ 路径与选择的 Location 规则不匹配</span>';
+                modeStatus.style.color = 'var(--danger)';
+            }
+        }
+
+        // Initialize Nginx Calculator on load
+        window.addEventListener('DOMContentLoaded', () => {
+            runNginxCalculator();
+        });
+
+        // Scroll highlight sidebar links
+        window.addEventListener('scroll', () => {
+            let scrollPosition = window.scrollY + 120;
+            const sections = document.querySelectorAll('section, .hero');
+            const navLinks = document.querySelectorAll('.nav-links a');
+            
+            sections.forEach(section => {
+                if (scrollPosition >= section.offsetTop && scrollPosition < (section.offsetTop + section.offsetHeight)) {
+                    let currentId = section.getAttribute('id');
+                    navLinks.forEach(link => {
+                        link.classList.remove('active');
+                        if (link.getAttribute('href') === `#${currentId}`) {
+                            link.classList.add('active');
+                        }
+                    });
+                }
+            });
+        });
+    </script>
+</body>
+</html>

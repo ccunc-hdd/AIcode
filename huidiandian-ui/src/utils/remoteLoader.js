@@ -33,7 +33,11 @@ export async function loadRemoteModule(url, scope, module) {
     
     // Use dynamic import() directly - works with our custom remoteEntry.js (plain ESM module)
     if (!remoteCache[fullUrl]) {
-        remoteCache[fullUrl] = import(/* @vite-ignore */ fullUrl);
+        remoteCache[fullUrl] = import(/* @vite-ignore */ fullUrl).catch(err => {
+            // 清理缓存中的失败 Promise，以便在重新编译后能够再次尝试加载
+            delete remoteCache[fullUrl];
+            throw err;
+        });
     }
 
     const remoteContainer = await remoteCache[fullUrl];

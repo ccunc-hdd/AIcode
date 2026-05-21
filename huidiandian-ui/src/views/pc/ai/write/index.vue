@@ -676,6 +676,12 @@ async function handlePublishTest(row) {
     if (row.terminalType === 'mobile') {
       routePath = `/mobile${routePath}`;
     }
+    const appId = sessionStorage.getItem('App-Id');
+    if (appId) {
+      routePath = `/app/${appId}${routePath}`;
+    } else {
+      routePath = `/main${routePath}`;
+    }
     const res = await publishPageVersion({
       pageCode: row.pageCode,
       terminalType: row.terminalType,

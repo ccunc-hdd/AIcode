@@ -7,6 +7,7 @@ import useAppStore from '@/store/modules/app'
 import Layout from '@/layout'
 import MobileLayout from '@/layout/MobileLayout.vue'
 import { isMobile } from '@/utils/device'
+import { ElMessage } from 'element-plus'
 
 const loadedDynamicPages = new Set()
 
@@ -48,6 +49,9 @@ export async function runDynamicPageGuard(to, from) {
     const pageInfo = res.data || res
     // 如果也没有低代码注册页面，那就让它堂堂正正的404
     if (!pageInfo || !pageInfo.remoteUrl) {
+      if (to.path.includes('/dynamic/')) {
+        ElMessage.error('页面不存在')
+      }
       return true
     }
 
@@ -83,6 +87,9 @@ export async function runDynamicPageGuard(to, from) {
     return { path: to.path, query: { ...to.query, _rd: rd }, hash: to.hash, replace: true }
   } catch (e) {
     // 报错异常情况也统统给放走去404提示
+    if (to.path.includes('/dynamic/')) {
+      ElMessage.error('页面加载失败，请检查编译状态')
+    }
     return true
   }
 }

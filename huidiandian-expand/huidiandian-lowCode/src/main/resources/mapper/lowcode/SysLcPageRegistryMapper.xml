@@ -71,7 +71,7 @@
             <if test="id != null">id,</if>
             <if test="pageCode != null and pageCode != ''">page_code,</if>
             <if test="routePath != null and routePath != ''">route_path,</if>
-            <if test="currentVersion != null and currentVersion != ''">current_version,</if>
+            <if test="currentVersion != null">current_version,</if>
             <if test="status != null and status != ''">status,</if>
             <if test="createBy != null">create_by,</if>
             <if test="createTime != null">create_time,</if>
@@ -86,7 +86,7 @@
             <if test="id != null">#{id},</if>
             <if test="pageCode != null and pageCode != ''">#{pageCode},</if>
             <if test="routePath != null and routePath != ''">#{routePath},</if>
-            <if test="currentVersion != null and currentVersion != ''">#{currentVersion},</if>
+            <if test="currentVersion != null">#{currentVersion},</if>
             <if test="status != null and status != ''">#{status},</if>
             <if test="createBy != null">#{createBy},</if>
             <if test="createTime != null">#{createTime},</if>
@@ -104,7 +104,7 @@
         <trim prefix="SET" suffixOverrides=",">
             <if test="pageCode != null and pageCode != ''">page_code = #{pageCode},</if>
             <if test="routePath != null and routePath != ''">route_path = #{routePath},</if>
-            <if test="currentVersion != null and currentVersion != ''">current_version = #{currentVersion},</if>
+            <if test="currentVersion != null">current_version = #{currentVersion},</if>
             <if test="status != null and status != ''">status = #{status},</if>
             <if test="updateBy != null">update_by = #{updateBy},</if>
             <if test="updateTime != null">update_time = #{updateTime},</if>

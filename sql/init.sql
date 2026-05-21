@@ -5557,7 +5557,7 @@ CREATE TABLE `sys_lc_page_registry` (
   `id` bigint NOT NULL COMMENT '主键ID',
   `page_code` varchar(64) NOT NULL COMMENT '页面编码',
   `route_path` varchar(255) NOT NULL COMMENT '路由访问路径',
-  `current_version` varchar(32) NOT NULL COMMENT '当前版本',
+  `current_version` varchar(32) NOT NULL DEFAULT '' COMMENT '当前版本',
   `status` char(1) DEFAULT '0' COMMENT '状态（0正常 1停用）',
   `create_by` varchar(64) DEFAULT '' COMMENT '创建者',
   `create_time` datetime DEFAULT NULL COMMENT '创建时间',

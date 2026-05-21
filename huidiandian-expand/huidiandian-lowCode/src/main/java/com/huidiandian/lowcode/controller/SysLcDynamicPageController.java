@@ -59,6 +59,22 @@ public class SysLcDynamicPageController extends BaseController {
         }
         SysLcPageRegistry registry = dynamicPageService.getPageRegistry(route);
         if (registry == null) {
+            // 容错处理：支持从带 /main 或 /app/{appKey} 前缀的路由中剥离前缀再查询一次，防止由于旧版本发布测试版时未带前缀导致的注册查找失败
+            String fallbackRoute = route;
+            if (fallbackRoute.startsWith("/main/")) {
+                fallbackRoute = fallbackRoute.substring(5);
+            } else if (fallbackRoute.startsWith("/app/")) {
+                // 剥离 /app/{appKey}，如 /app/abc/dynamic/... -> /dynamic/...
+                String[] parts = fallbackRoute.split("/", 4);
+                if (parts.length >= 4) {
+                    fallbackRoute = "/" + parts[3];
+                }
+            }
+            if (!fallbackRoute.equals(route)) {
+                registry = dynamicPageService.getPageRegistry(fallbackRoute);
+            }
+        }
+        if (registry == null) {
             return AjaxResult.error("未找到路由注册信息");
         }
 
