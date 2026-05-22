@@ -100,6 +100,12 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
         final Set<Long> finalCategoryIdsWithPages = categoryIdsWithPages;
         List<SysLcModelTable> modelList = Boolean.TRUE.equals(isLoadPage) ? new ArrayList<>() : allModels;
 
+        // 1.5 获取所有子系统的项目需求并建立映射
+        List<SysLcSubsystem> allSubsystems = subsystemService.selectSysLcSubsystemList(new SysLcSubsystem());
+        Map<Long, String> requirementsMap = allSubsystems.stream()
+                .filter(sub -> sub.getCategoryId() != null && sub.getProjectRequirement() != null)
+                .collect(Collectors.toMap(SysLcSubsystem::getCategoryId, SysLcSubsystem::getProjectRequirement, (v1, v2) -> v1));
+
         List<AiSubsystemNode> nodeList = new ArrayList<>();
         // 转换分类节点
         list.stream()
@@ -110,6 +116,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                             || categoryIdsWithModels.contains(cat.getId())
                             || finalCategoryIdsWithPages.contains(cat.getId());
                     node.setHasChildren(hasChildren);
+                    node.setRequirements(requirementsMap.get(cat.getId()));
                     nodeList.add(node);
                 });
 
@@ -171,6 +178,11 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             final Set<Long> finalCategoryIdsWithPages = categoryIdsWithPages;
             final Set<Long> finalModelIdsWithPages = modelIdsWithPages;
 
+            List<SysLcSubsystem> allSubsystems = subsystemService.selectSysLcSubsystemList(new SysLcSubsystem());
+            Map<Long, String> requirementsMap = allSubsystems.stream()
+                    .filter(sub -> sub.getCategoryId() != null && sub.getProjectRequirement() != null)
+                    .collect(Collectors.toMap(SysLcSubsystem::getCategoryId, SysLcSubsystem::getProjectRequirement, (v1, v2) -> v1));
+
             List<AiSubsystemNode> catNodes = subCats.stream()
                     .filter(cat -> !Objects.equals(cat.getId(), parentId))
                     .map(cat -> {
@@ -179,6 +191,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                                 || categoryIdsWithModels.contains(cat.getId())
                                 || finalCategoryIdsWithPages.contains(cat.getId());
                         node.setHasChildren(hasChildren);
+                        node.setRequirements(requirementsMap.get(cat.getId()));
                         return node;
                     }).collect(Collectors.toList());
             children.addAll(catNodes);
@@ -324,6 +337,8 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             typeValue = "flow_audit";
         } else if (type.contains("详情")) {
             typeValue = "data_detail";
+        } else {
+            typeValue = "manage";
         }
 
         if (typeValue != null) {
@@ -400,6 +415,9 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             SysLcSubsystem sub = new SysLcSubsystem();
             sub.setSubsystemName(name);
             sub.setCategoryId(savedId);
+            if (StringUtils.isNotEmpty(node.getRequirements())) {
+                sub.setProjectRequirement(node.getRequirements());
+            }
             sub.setStatus(LowCodeConstants.STATUS_NORMAL);
             subsystemService.insertSysLcSubsystem(sub);
             return savedId;
@@ -422,6 +440,18 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             cat.setOrderNum(node.getSort());
             cat.setNodeValue(node.getValue());
             sysCategoryTreeService.updateSysCategoryTree(cat);
+
+            SysLcSubsystem query = new SysLcSubsystem();
+            query.setCategoryId(node.getId());
+            List<SysLcSubsystem> subs = subsystemService.selectSysLcSubsystemList(query);
+            if (subs != null && !subs.isEmpty()) {
+                SysLcSubsystem sub = subs.get(0);
+                sub.setSubsystemName(name);
+                if (StringUtils.isNotEmpty(node.getRequirements())) {
+                    sub.setProjectRequirement(node.getRequirements());
+                }
+                subsystemService.updateSysLcSubsystem(sub);
+            }
         }
         return node.getId();
     }
@@ -453,7 +483,6 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                 .filter(n -> Objects.equals(n.getParentId(), t.getId()))
                 .collect(Collectors.toList());
     }
-
 
     /**
      * 获取模型节点的排序号。如果传入的 sort 为空，则取当前分类下已有模型的最大排序号 + 1

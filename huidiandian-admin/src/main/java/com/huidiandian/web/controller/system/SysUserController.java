@@ -99,15 +99,15 @@ public class SysUserController extends BaseController {
     @GetMapping(value = { "/", "/{id}" })
     public AjaxResult getInfo(@PathVariable(value = "id", required = false) Long id) {
         AjaxResult ajax = AjaxResult.success();
+        List<SysRole> roles = roleService.selectRoleAll();
+        ajax.put("roles", SecurityUtils.isAdmin(id) ? roles
+                : roles.stream().filter(r -> !r.isAdmin()).collect(Collectors.toList()));
         if (StringUtils.isNotNull(id)) {
             userService.checkUserDataScope(id);
             SysUser sysUser = userService.selectUserById(id);
             ajax.put(AjaxResult.DATA_TAG, sysUser);
             ajax.put("postIds", postService.selectPostListByUserId(id));
             ajax.put("roleIds", sysUser.getRoles().stream().map(SysRole::getId).collect(Collectors.toList()));
-            List<SysRole> roles = roleService.selectRoleAll();
-            ajax.put("roles", SecurityUtils.isAdmin(id) ? roles
-                    : roles.stream().filter(r -> !r.isAdmin()).collect(Collectors.toList()));
         }
         ajax.put("posts", postService.selectPostAll());
         return ajax;

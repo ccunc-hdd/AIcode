@@ -170,4 +170,15 @@ public class AiSubsystemNode extends CategoryNode {
         this.pageType = pageType;
     }
 
+    /** 子系统功能描述/需求 */
+    private String requirements;
+
+    public String getRequirements() {
+        return requirements;
+    }
+
+    public void setRequirements(String requirements) {
+        this.requirements = requirements;
+    }
+
 }

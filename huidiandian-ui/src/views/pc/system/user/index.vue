@@ -538,16 +538,20 @@ function cancel() {
   reset()
 }
 
-/** 新增按钮操作 */
-function handleAdd() {
-  reset()
+/** 查询角色和岗位列表 */
+function getRoleAndPost() {
   getUser().then(response => {
     postOptions.value = response.posts
     roleOptions.value = response.roles
-    open.value = true
-    title.value = "添加用户"
-    form.value.password = initPassword.value
   })
+}
+
+/** 新增按钮操作 */
+function handleAdd() {
+  reset()
+  open.value = true
+  title.value = "添加用户"
+  form.value.password = initPassword.value
 }
 
 /** 修改按钮操作 */
@@ -590,6 +594,7 @@ function submitForm() {
 onMounted(() => {
   getDeptTree()
   getList()
+  getRoleAndPost()
   proxy.getConfigKey("sys.user.initPassword").then(response => {
     initPassword.value = response.msg
   })

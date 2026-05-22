@@ -359,5 +359,17 @@ const router = createRouter({
   },
 })
 
+// 捕获异步组件加载失败（如 ChunkLoadError / Failed to fetch dynamically imported module）
+router.onError((error, to) => {
+  console.error('[Router Error]', error)
+  const pattern = /Failed to fetch dynamically imported module|Loading chunk \d+ failed|error loading/i
+  const isChunkLoadFailed = pattern.test(error.message || error.stack || '')
+  if (isChunkLoadFailed) {
+    console.warn('[Router Error] 检测到页面资源加载失败（通常由于前端部署更新或网络波动导致）。正在为您自动刷新页面以加载最新版本...')
+    window.location.reload()
+  }
+})
+
 export default router
+
 

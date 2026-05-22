@@ -753,26 +753,67 @@ function handleOptimizeRequirement() {
   });
 }
 
+// 查找分类节点
+function findNodeById(list, id) {
+  if (!list || !id) return null;
+  for (const node of list) {
+    if (node.id === id) {
+      return node;
+    }
+    if (node.children && node.children.length > 0) {
+      const found = findNodeById(node.children, id);
+      if (found) return found;
+    }
+  }
+  return null;
+}
+
 /** 编写代码 */
 function handleWriteCode() {
   if (!openAiDialog) return;
-  const promptId = form.value.terminalType === 'pc' ? '129' : '115';
 
-  openAiDialog(form.value.terminalType === 'pc' ? '自动编写电脑端' : '自动编写移动端', {
-    id: promptId,
-    nodeId: form.value.pageCategory,
-    moduleId: form.value.modelId,
-    templateId: form.value.id,
-    columnId: '',
-    dataId: '',
-  }, (resultText) => {
-    if (resultText) {
-      // 过滤 ```vue 等 markdown 标识
-      const cleanedCode = resultText.replace(/```vue\n?|```\n?/g, '').trim();
-      form.value.vueSource = cleanedCode;
-      proxy.$modal.msgSuccess("代码已编写");
-    }
-  });
+  const currentNode = findNodeById(categoryOptions.value, form.value.pageCategory);
+  const isWorkPortal = currentNode && currentNode.value === 'work_portal';
+
+  if (isWorkPortal) {
+    // 提示词：推荐工作门户
+    const promptId = "314685957855121408";
+       
+      openAiDialog(form.value.terminalType === 'pc' ? '自动编写电脑端' : '自动编写移动端', {
+        id: promptId,
+        nodeId: form.value.pageCategory,
+        moduleId: form.value.modelId,
+        templateId: form.value.id,
+        columnId: '',
+        dataId: '',
+   
+      }, (resultText) => {
+        if (resultText) {
+          // 过滤 ```vue 等 markdown 标识
+          const cleanedCode = resultText.replace(/```vue\n?|```\n?/g, '').trim();
+          form.value.vueSource = cleanedCode;
+          proxy.$modal.msgSuccess("代码已编写");
+        }
+      });
+  } else {
+    const promptId = form.value.terminalType === 'pc' ? '129' : '115';
+
+    openAiDialog(form.value.terminalType === 'pc' ? '自动编写电脑端' : '自动编写移动端', {
+      id: promptId,
+      nodeId: form.value.pageCategory,
+      moduleId: form.value.modelId,
+      templateId: form.value.id,
+      columnId: '',
+      dataId: '',
+    }, (resultText) => {
+      if (resultText) {
+        // 过滤 ```vue 等 markdown 标识
+        const cleanedCode = resultText.replace(/```vue\n?|```\n?/g, '').trim();
+        form.value.vueSource = cleanedCode;
+        proxy.$modal.msgSuccess("代码已编写");
+      }
+    });
+  }
 }
 
 /** 提交发布 */
@@ -1019,7 +1060,32 @@ function handleOpenDevWizard() {
     }
   }).then(res => {
     // 将获取到的提示词内容填充到向导第一步的文本框
-    wizardContent.value = res.data || res.content || '';
+    let promptContent = res.data || res.content || '';
+    
+    // 追加 5 个附加属性的格式要求指示
+    const extraInstructions = `\n\n=======================[ 核心设计参数强约束 (重要) ]=======================\n` +
+      `在为你识别并生成的每一个数据接口的 JSON 对象中，除了原本的 "name"、"code"、"customSql" 字段外，你必须同时推断并包含以下五个关键的 AI 配置属性，并严格保证它们的字段名和值格式正确：\n` +
+      `1. "functionType"：功能类型。可选值包括："insert"（写入）、"delete"（删除）、"update"（更新）、"select"（查询）、"other"（其他）。\n` +
+      `2. "associatedTables"：关联哪些表。类型为字符串数组，必须列出该 SQL 接口中关联或操作的所有数据库表名。例如：["sys_user", "sys_role"]。\n` +
+      `3. "queryOutput"：查询输出形式。仅在 functionType 为 "select" 时有意义，可选值包括："pagingWithSearch"（有查询功能的分页，此时 SQL 必须包含分页占位符 LIMIT :_offset, :_limit 且带可选搜索参数过滤）、"pagingNoSearch"（无查询功能的分页，此时 SQL 必须包含分页占位符 LIMIT :_offset, :_limit）、"list"（直接数据列表，不需要分页占位）。如果不是 select 功能，该值设为空字符串 ""。\n` +
+      `4. "pageSize"：单页显示条数。整数类型，默认值为 10。如果输出是分页的，请根据页面 UI 需求设置一个合理的数值（例如 10）。\n` +
+      `5. "listSize"：列表数据条数限制。整数类型，默认值为 10（0 表示不限制）。当且仅当 queryOutput 为 "list" 时，用于限制最多返回的条数（如果限制，请在 SQL 末尾也加上对应的 LIMIT 限制数）。\n\n` +
+      `请确保最终输出的 JSON 数组中，每个接口对象均完整包含以上 5 个属性字段，例如：\n` +
+      `[\n` +
+      `  {\n` +
+      `    "name": "查询用户列表",\n` +
+      `    "code": "getUserList",\n` +
+      `    "customSql": "SELECT * FROM sys_user WHERE (:userName IS NULL OR :userName = '' OR user_name = :userName) LIMIT :_offset, :_limit",\n` +
+      `    "functionType": "select",\n` +
+      `    "associatedTables": ["sys_user"],\n` +
+      `    "queryOutput": "pagingWithSearch",\n` +
+      `    "pageSize": 10,\n` +
+      `    "listSize": 10\n` +
+      `  }\n` +
+      `]\n` +
+      `===================================================================\n`;
+      
+    wizardContent.value = promptContent + extraInstructions;
   }).catch(e => {
     console.error("加载第一步提示词失败", e);
     // 回退到默认说明
@@ -1095,12 +1161,36 @@ function handleWizardNext() {
 
     // 补全属性并批量提交数据服务
     if (wizardSqlList.value && wizardSqlList.value.length > 0) {
-      const finalData = wizardSqlList.value.map(item => ({
-        ...item,
-        status: 0,
-        type: '2', // 默认类型为 2 (自定义 SQL)
-        pageId: form.value.id // 当前页面 ID
-      }));
+      const finalData = wizardSqlList.value.map(item => {
+        const associatedTables = Array.isArray(item.associatedTables) ? item.associatedTables : [];
+        const selectedModules = [];
+        associatedTables.forEach(tName => {
+          const matched = modelOptions.value.find(m => m.tableName === tName || m.moduleName === tName);
+          if (matched) {
+            selectedModules.push({
+              id: matched.id,
+              tableName: matched.tableName,
+              moduleName: matched.moduleName
+            });
+          }
+        });
+        const aiConfig = {
+          selectedModules,
+          functionType: item.functionType || 'select',
+          queryOutput: item.queryOutput || 'list',
+          pageSize: item.pageSize !== undefined ? Number(item.pageSize) : 10,
+          listSize: item.listSize !== undefined ? Number(item.listSize) : 10,
+          promptText: '',
+          aiSql: item.customSql || ''
+        };
+        return {
+          ...item,
+          configJson: JSON.stringify({ aiConfig }),
+          status: 0,
+          type: '2', // 默认类型为 2 (自定义 SQL)
+          pageId: form.value.id // 当前页面 ID
+        };
+      });
 
       batchAddDataService(finalData).then(response => {
         proxy.$modal.msgSuccess("配置已生成，并成功批量新增数据服务");

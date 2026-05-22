@@ -78,12 +78,55 @@ const testForm = reactive({
     response: ''
 });
 
+/** 解析传递过来的请求/响应参数配置以生成默认参数字符串 */
+function getParsedParamsStr(data) {
+    if (!data) return '{\n  "page": 1,\n  "perPage": 10\n}';
+    
+    // 支持 reqParamsJson (请求参数定义) 和 resParamsJson (响应参数定义/用户拼写)
+    const jsonStr = data.reqParamsJson || data.resParamsJson;
+    if (jsonStr) {
+        try {
+            const list = typeof jsonStr === 'string' ? JSON.parse(jsonStr) : jsonStr;
+            if (Array.isArray(list) && list.length > 0) {
+                const paramsObj = {};
+                list.forEach(item => {
+                    let field = '';
+                    let type = 'String';
+                    if (typeof item === 'object' && item !== null) {
+                        field = item.field || item.name || '';
+                        type = item.type || 'String';
+                    } else if (typeof item === 'string') {
+                        field = item;
+                    }
+                    
+                    if (field) {
+                        if (field === 'page') {
+                            paramsObj[field] = 1;
+                        } else if (field === 'perPage' || field === 'pageSize') {
+                            paramsObj[field] = 10;
+                        } else {
+                            paramsObj[field] = null;
+                        }
+                    }
+                });
+                if (Object.keys(paramsObj).length > 0) {
+                    return JSON.stringify(paramsObj, null, 2);
+                }
+            }
+        } catch (e) {
+            console.error("解析请求参数 JSON 失败:", e);
+        }
+    }
+    
+    return '{\n  "page": 1,\n  "perPage": 10\n}';
+}
+
 watch(() => props.data, (newVal) => {
     if (newVal && newVal.code) {
         testForm.name = newVal.name || '';
         testForm.code = newVal.code || '';
         testForm.method = newVal.method || 'GET';
-        testForm.paramsStr = newVal.paramsStr || '{\n  "page": 1,\n  "perPage": 10\n}';
+        testForm.paramsStr = newVal.paramsStr || getParsedParamsStr(newVal);
         testForm.response = '';
     }
 }, { immediate: true });

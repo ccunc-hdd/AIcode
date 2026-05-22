@@ -22,6 +22,12 @@
                 <el-button type="primary" size="small" class="add-btn" @click="handleAddModule">
                     添加
                 </el-button>
+                <el-button type="success" plain size="small" @click="handleSubsystemRequirementAnalysis">
+                    <el-icon class="mr4">
+                        <Opportunity />
+                    </el-icon>
+                    需求分析
+                </el-button>
             </div>
 
             <!-- 列表区 -->
@@ -36,7 +42,10 @@
                         <el-input v-model="module.name" placeholder="请输入模块名称" />
                     </div>
                     <div class="op-wrapper">
-                        <span v-if="module.added" class="added-text">已添加</span>
+                        <template v-if="module.added">
+                            <el-button size="small" type="primary" class="analysis-btn" @click="handleEditModule(module)">需求分析</el-button>
+                            <span class="added-text">已添加</span>
+                        </template>
                         <template v-else>
                             <el-button v-if="!module.id" size="small" type="danger" @click="handleDelete(index)">删除</el-button>
                         </template>
@@ -56,10 +65,13 @@
 
 <script setup>
 import { ref, watch, inject, getCurrentInstance } from 'vue';
-import { Back } from '@element-plus/icons-vue';
+import { useRouter } from 'vue-router';
+import { Back, Opportunity } from '@element-plus/icons-vue';
+import { getAppPath } from '@/utils/huidiandian';
 import request from '@/utils/request';
 
 const { proxy } = getCurrentInstance();
+const router = useRouter();
 const openAiDialog = inject('openAiDialog');
 const submitLoading = ref(false);
 
@@ -98,6 +110,74 @@ function handleDelete(index) {
     localModules.value.splice(index, 1);
 }
 
+/** 需求分析 - 链接到模型修改页 */
+function handleEditModule(module) {
+    if (!module.name || !module.name.trim()) {
+        proxy.$modal.msgWarning('请先输入模块名称');
+        return;
+    }
+    const path = module.id ? `/lowCode/model/edit/${module.id}` : '/lowCode/model/edit';
+    const query = module.id ? {} : { moduleName: module.name.trim(), tableComment: module.name.trim() };
+    router.push({ path: getAppPath(path), query });
+}
+
+/** 已有模块需求分析 */
+function handleSubsystemRequirementAnalysis() {
+    if (!openAiDialog) {
+        proxy.$modal.msgWarning("AI 对话框加载失败");
+        return;
+    }
+    const promptId = "315334873248305152";
+    const nodeId = props.subsystem.id || '';
+
+    openAiDialog('已有模块需求分析', {
+        id: promptId,
+        nodeId: nodeId,
+        moduleId: '',
+        templateId: '',
+        columnId: '',
+        dataServiceId: '',
+        selectedModelIds: '',
+        dataId: ''
+    }, (resultText) => {
+        try {
+            const jsonMatch = resultText.match(/\[[\s\S]*\]/);
+            if (!jsonMatch) {
+                proxy.$modal.msgWarning('未能解析出需求分析结果，请确保返回格式正确');
+                return;
+            }
+
+            const parsed = JSON.parse(jsonMatch[0]);
+            if (!Array.isArray(parsed) || parsed.length === 0) {
+                proxy.$modal.msgWarning('分析结果为空');
+                return;
+            }
+
+            let updateCount = 0;
+            parsed.forEach(item => {
+                const name = item.name;
+                const content = item.content;
+                if (name && content) {
+                    const targetModule = localModules.value.find(m => m.name && m.name.trim() === name.trim());
+                    if (targetModule) {
+                        targetModule.tableComment = content.trim();
+                        updateCount++;
+                    }
+                }
+            });
+
+            if (updateCount > 0) {
+                proxy.$modal.msgSuccess(`已成功为 ${updateCount} 个已有模块补充了需求分析描述`);
+            } else {
+                proxy.$modal.msgInfo('未匹配到相对应的已有模块');
+            }
+        } catch (e) {
+            console.error('解析模块需求分析失败', e);
+            proxy.$modal.msgError('需求分析解析失败');
+        }
+    });
+}
+
 /** 重新推荐模块 */
 function handleReRecommend() {
     const promptId = "150";
@@ -122,10 +202,12 @@ function handleReRecommend() {
             let addCount = 0;
             parsed.forEach(item => {
                 const name = typeof item === 'string' ? item : item.name;
+                const content = typeof item === 'string' ? '' : item.content;
                 // 去重逻辑：名称不为空且当前列表不存在同名模块（忽略首尾空格）
                 if (name && !localModules.value.some(m => m.name.trim() === name.trim())) {
                     localModules.value.push({
                         name: name.trim(),
+                        tableComment: content ? content.trim() : '',
                         categoryId: props.subsystem.id, // 绑定当前子系统 ID
                         added: false // AI 新推荐的属于“待添加”状态
                     });
@@ -166,6 +248,7 @@ function handleConfirmSubmit() {
         id: m.id || null,
         moduleName: m.name.trim(),
         tableName: m.tableName,
+        tableComment: m.tableComment || null,
         categoryId: m.categoryId || subsystemId
     }));
     request({
@@ -319,7 +402,7 @@ function handleConfirmSubmit() {
 }
 
 .col-op {
-    width: 100px;
+    width: 180px;
     text-align: center;
 }
 
@@ -340,8 +423,11 @@ function handleConfirmSubmit() {
 }
 
 .op-wrapper {
-    width: 100px;
-    text-align: center;
+    width: 180px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
 }
 
 .added-text {

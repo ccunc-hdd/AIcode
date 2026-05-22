@@ -55,6 +55,24 @@ export default defineConfig(({ mode, command }) => {
         }
       }
     },
+    // 依赖预构建优化，避免开发端首次访问动态页面时由于 Vite 自动预构建导致动态导入挂起/卡死
+    optimizeDeps: {
+      include: [
+        'vue',
+        'vue-router',
+        'pinia',
+        'axios',
+        'element-plus',
+        '@element-plus/icons-vue',
+        '@vueuse/core',
+        'nprogress',
+        'js-cookie',
+        'echarts',
+        'vue-echarts',
+        'splitpanes',
+        'vuedraggable'
+      ]
+    },
     // vite 相关配置
     server: {
       port: 80,

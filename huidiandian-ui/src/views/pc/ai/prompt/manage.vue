@@ -149,7 +149,7 @@
     </div>
 </template>
 
-<script setup name="AiPromptManage">
+<script setup name="Manage">
 import { listPrompt, getPrompt, delPrompt, addPrompt, updatePrompt, syncFromMaster } from "@/api/ai/prompt";
 import { ref, reactive, toRefs, onMounted, computed, nextTick, getCurrentInstance } from "vue";
 

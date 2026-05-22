@@ -1,9 +1,9 @@
 <template>
   <section class="app-main">
     <router-view v-slot="{ Component, route }">
-      <transition name="fade-transform" mode="out-in">
+      <transition v-if="!route.meta.link" name="fade-transform" mode="out-in">
         <keep-alive :include="filterCachedViews">
-          <component v-if="!route.meta.link" :is="Component" :key="route.path"/>
+          <component :is="Component" :key="route.path"/>
         </keep-alive>
       </transition>
     </router-view>

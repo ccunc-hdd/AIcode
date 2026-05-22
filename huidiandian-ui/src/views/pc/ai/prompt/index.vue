@@ -154,7 +154,7 @@
     </div>
 </template>
 
-<script setup name="AiPrompt">
+<script setup name="Prompt">
 import { listPrompt, getPrompt, delPrompt, addPrompt, updatePrompt, syncFromMaster } from "@/api/ai/prompt";
 import { Link } from '@element-plus/icons-vue';
 import { copyText } from '@/utils/huidiandian';

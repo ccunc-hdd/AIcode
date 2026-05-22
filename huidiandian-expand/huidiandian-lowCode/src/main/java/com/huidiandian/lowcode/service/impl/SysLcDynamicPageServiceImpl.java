@@ -611,6 +611,15 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 }
             }
 
+            // 3. 检查页面功能类型，如果是 data_detail 则不创建菜单
+            if (source.getPageFunctionType() != null) {
+                SysCategoryTree funcNode = categoryTreeService
+                        .selectSysCategoryTreeById(source.getPageFunctionType());
+                if (funcNode != null && "data_detail".equalsIgnoreCase(funcNode.getNodeValue())) {
+                    return;
+                }
+            }
+
             Long parentMenuId = 0L;
 
             // 3. 递归同步/创建目录 (优先判断模型绑定)

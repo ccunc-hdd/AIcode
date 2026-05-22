@@ -37,6 +37,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -196,11 +197,15 @@ public class PromptVarsUtil {
                 content = replaceTargetNodeTemplateSummary(content, nid);
             if (content.contains("{target_nodes_modules_columns_relate}"))
                 content = replaceTargetNodesModulesColumnsRelate(content, nid);
+            if (content.contains("{target_node_detail_templates}"))
+                content = replaceTargetNodeDetailTemplates(content, nid);
 
             // moduleId 相关
             Long mid = StringUtils.isNotEmpty(moduleId) ? Long.valueOf(moduleId) : null;
             if (content.contains("{target_module}"))
                 content = replaceTargetModule(content, mid);
+            if (content.contains("{module_comment}"))
+                content = replaceModuleComment(content, mid);
             if (content.contains("{target_module_tableName}"))
                 content = replaceTargetModuleTableName(content, mid);
             if (content.contains("{target_module_columns}"))
@@ -712,6 +717,64 @@ public class PromptVarsUtil {
         return replaceVal(content, "{target_nodes_modules_columns_relate}", prefix + value);
     }
 
+    /** {target_node_detail_templates} 当前子系统下的详情页 */
+    public String replaceTargetNodeDetailTemplates(String content, Long nodeId) {
+        if (nodeId == null)
+            return replaceVal(content, "{target_node_detail_templates}", "");
+
+        // 1. 获取 "数据详情" pageFunctionType 的 ID
+        SysCategoryTree typeQuery = new SysCategoryTree();
+        typeQuery.setNodeValue("data_detail");
+        typeQuery.setCategoryType("page_func_type");
+        List<SysCategoryTree> types = categoryTreeService.selectSysCategoryTreeList(typeQuery);
+        Long detailTypeId = 2243L; // 默认 fallback
+        if (types != null && !types.isEmpty()) {
+            detailTypeId = types.stream()
+                    .filter(t -> t.getParentId() != null && t.getParentId() != 0L)
+                    .findFirst()
+                    .map(SysCategoryTree::getId)
+                    .orElse(2243L);
+        }
+
+        // 2. 获取该子系统下的所有模块
+        List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
+        List<SysLcPageSource> detailPages = new ArrayList<>();
+
+        // 3. 查询各模块下的详情页面
+        for (SysLcModelTable table : tables) {
+            SysLcPageSource query = new SysLcPageSource();
+            query.setModelId(table.getId());
+            query.setPageType("dynamic");
+            query.setPageFunctionType(detailTypeId);
+            List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
+            if (pages != null) {
+                detailPages.addAll(pages);
+            }
+        }
+
+        // 4. 查询直接挂载在子系统（分类）下不属于具体模型的详情页面
+        SysLcPageSource nodeQuery = new SysLcPageSource();
+        nodeQuery.setPageCategory(nodeId);
+        nodeQuery.setPageType("dynamic");
+        nodeQuery.setPageFunctionType(detailTypeId);
+        List<SysLcPageSource> nodePages = dynamicPageService.selectSourceList(nodeQuery);
+        if (nodePages != null) {
+            List<Long> existingModelIds = tables.stream().map(SysLcModelTable::getId).collect(Collectors.toList());
+            List<SysLcPageSource> independentPages = nodePages.stream()
+                    .filter(p -> p.getModelId() == null || !existingModelIds.contains(p.getModelId()))
+                    .collect(Collectors.toList());
+            detailPages.addAll(independentPages);
+        }
+
+        // 5. 格式化拼接详情页面名称（去重）
+        String value = detailPages.stream()
+                .map(SysLcPageSource::getPageName)
+                .distinct()
+                .collect(Collectors.joining("、"));
+
+        return replaceVal(content, "{target_node_detail_templates}", value);
+    }
+
     // ==================== 需要 moduleId ====================
 
     /** {target_module} 当前模块名称 */
@@ -720,6 +783,14 @@ public class PromptVarsUtil {
             return replaceVal(content, "{target_module}", "");
         SysLcModelTable table = modelService.getModelTableById(moduleId);
         return replaceVal(content, "{target_module}", table != null ? table.getModuleName() : "");
+    }
+
+    /** {module_comment} 模型描述 */
+    public String replaceModuleComment(String content, Long moduleId) {
+        if (moduleId == null)
+            return replaceVal(content, "{module_comment}", "");
+        SysLcModelTable table = modelService.getModelTableById(moduleId);
+        return replaceVal(content, "{module_comment}", table != null ? table.getTableComment() : "");
     }
 
     /** {target_module_tableName} 当前模块表名 */

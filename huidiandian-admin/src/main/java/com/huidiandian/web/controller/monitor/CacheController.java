@@ -23,6 +23,7 @@ import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.system.domain.SysCache;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
 /**
  * 缓存监控
@@ -81,7 +82,9 @@ public class CacheController {
     @PreAuthorize("@ss.hasPermi('monitor:cache:list')")
     @GetMapping("/getKeys/{cacheName}")
     public AjaxResult getCacheKeys(@PathVariable String cacheName) {
-        Set<String> cacheKeys = redisTemplate.keys(cacheName + "*");
+        String appKey = DynamicDataSourceContextHolder.getDataSourceType();
+        String prefix = (StringUtils.isNotEmpty(appKey) && !"master".equals(appKey)) ? appKey + ":" : "";
+        Set<String> cacheKeys = redisTemplate.keys(prefix + cacheName + "*");
         return AjaxResult.success(new TreeSet<>(cacheKeys));
     }
 
@@ -96,7 +99,9 @@ public class CacheController {
     @PreAuthorize("@ss.hasPermi('monitor:cache:list')")
     @DeleteMapping("/clearCacheName/{cacheName}")
     public AjaxResult clearCacheName(@PathVariable String cacheName) {
-        Collection<String> cacheKeys = redisTemplate.keys(cacheName + "*");
+        String appKey = DynamicDataSourceContextHolder.getDataSourceType();
+        String prefix = (StringUtils.isNotEmpty(appKey) && !"master".equals(appKey)) ? appKey + ":" : "";
+        Collection<String> cacheKeys = redisTemplate.keys(prefix + cacheName + "*");
         redisTemplate.delete(cacheKeys);
         return AjaxResult.success();
     }
@@ -111,7 +116,9 @@ public class CacheController {
     @PreAuthorize("@ss.hasPermi('monitor:cache:list')")
     @DeleteMapping("/clearCacheAll")
     public AjaxResult clearCacheAll() {
-        Collection<String> cacheKeys = redisTemplate.keys("*");
+        String appKey = DynamicDataSourceContextHolder.getDataSourceType();
+        String prefix = (StringUtils.isNotEmpty(appKey) && !"master".equals(appKey)) ? appKey + ":" : "";
+        Collection<String> cacheKeys = redisTemplate.keys(prefix + "*");
         redisTemplate.delete(cacheKeys);
         return AjaxResult.success();
     }

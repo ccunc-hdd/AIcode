@@ -252,7 +252,13 @@
                             </el-col>
                         </el-row>
                         <el-row :gutter="20" v-if="aiSqlDialog.functionType === 'select'">
-                            <el-col :span="12">
+                            <el-col :span="12" v-if="aiSqlDialog.queryOutput === 'pagingWithSearch' || aiSqlDialog.queryOutput === 'pagingNoSearch'">
+                                <el-form-item label="单页显示条数">
+                                    <el-input-number v-model="aiSqlDialog.pageSize" :min="1" placeholder="默认10条" style="width: 150px; margin-right: 10px;" />
+                                    <span style="font-size: 12px; color: #909399;">条/页</span>
+                                </el-form-item>
+                            </el-col>
+                            <el-col :span="12" v-if="aiSqlDialog.queryOutput === 'list'">
                                 <el-form-item label="列表数据条数">
                                     <el-input-number v-model="aiSqlDialog.listSize" :min="0" placeholder="0表示不限制" style="width: 150px; margin-right: 10px;" />
                                     <span style="font-size: 12px; color: #909399;">条（0表示不限制，查出多少显示多少）</span>
@@ -459,8 +465,16 @@ const aiSqlDialog = reactive({
     rewriting: false,
     functionType: 'select',
     queryOutput: 'list',
-    listSize: 10
+    listSize: 10,
+    pageSize: 10
 });
+
+const allModuleOptions = ref([]);
+function loadAllModules() {
+    listModelTable({ page: 1, size: 1000 }).then(res => {
+        allModuleOptions.value = res.data?.records || res.rows || [];
+    });
+}
 
 const aiSqlDialogOpened = ref(false);
 const aiSqlInputRef = ref(null);
@@ -497,7 +511,6 @@ const modulePicker = reactive({
 });
 const selectedModuleCache = reactive({});
 
-/** 序列化并保存 AI 配置参数到 configJson */
 function saveAiConfig() {
     const selectedModules = aiSqlDialog.selectedModuleIds.map(id => {
         return selectedModuleCache[id] || { id, tableName: `ID:${id}`, moduleName: '' };
@@ -506,6 +519,7 @@ function saveAiConfig() {
         selectedModules,
         functionType: aiSqlDialog.functionType,
         queryOutput: aiSqlDialog.queryOutput,
+        pageSize: aiSqlDialog.pageSize,
         listSize: aiSqlDialog.listSize,
         promptText: aiSqlDialog.promptText,
         aiSql: aiSqlDialog.aiSql
@@ -513,7 +527,6 @@ function saveAiConfig() {
     form.value.configJson = JSON.stringify({ aiConfig });
 }
 
-/** 反序列化并回显 AI 配置参数 */
 function restoreAiConfig() {
     if (form.value.configJson && form.value.type === '2') {
         try {
@@ -530,6 +543,7 @@ function restoreAiConfig() {
                 
                 aiSqlDialog.functionType = aiConfig.functionType || 'select';
                 aiSqlDialog.queryOutput = aiConfig.queryOutput || 'list';
+                aiSqlDialog.pageSize = aiConfig.pageSize !== undefined ? aiConfig.pageSize : 10;
                 aiSqlDialog.listSize = aiConfig.listSize !== undefined ? aiConfig.listSize : 10;
                 aiSqlDialog.promptText = aiConfig.promptText || '';
                 aiSqlDialog.aiSql = aiConfig.aiSql || '';
@@ -594,6 +608,7 @@ function onAiSqlDialogOpen() {
     if (!aiSqlDialog.moduleOptions.length) {
         loadAiModuleOptions();
     }
+    loadAllModules();
 }
 
 function onAiSqlDialogClose() {
@@ -754,10 +769,37 @@ function handleGeneratePrompt() {
             if (aiSqlDialog.listSize > 0 && aiSqlDialog.queryOutput === 'list') {
                 configRequirement += `\n   - 请在 SQL 末尾添加 LIMIT ${aiSqlDialog.listSize}。`;
             }
+            if (aiSqlDialog.queryOutput === 'pagingWithSearch' || aiSqlDialog.queryOutput === 'pagingNoSearch') {
+                configRequirement += `\n4. 单页显示条数：当前要求为【${aiSqlDialog.pageSize}】条。`;
+            }
         } else {
             configRequirement += `   - 请根据具体的业务描述编写适合的自定义 SQL 语句。`;
         }
-        configRequirement += `\n===================================================================\n`;
+        
+        // 核心参数自动回传与绑定指令
+        const matchedTables = aiSqlDialog.selectedModuleIds.map(id => {
+            const m = selectedModuleCache[id];
+            return m ? m.tableName : '';
+        }).filter(Boolean);
+        
+        configRequirement += `\n\n5. 属性输出格式要求（非常重要）：请在 SQL 语句的最底部，务必附带以下 XML 标签包裹的 JSON 属性配置（必须使用 SQL 注释 '-- ' 包裹每一行）：\n`;
+        configRequirement += `-- <ai_properties>\n`;
+        configRequirement += `-- {\n`;
+        configRequirement += `--   "functionType": "${aiSqlDialog.functionType}",\n`;
+        configRequirement += `--   "associatedTables": ${JSON.stringify(matchedTables)},\n`;
+        configRequirement += `--   "queryOutput": "${aiSqlDialog.queryOutput}",\n`;
+        if (aiSqlDialog.functionType === 'select') {
+            if (aiSqlDialog.queryOutput === 'pagingWithSearch' || aiSqlDialog.queryOutput === 'pagingNoSearch') {
+                configRequirement += `--   "pageSize": ${aiSqlDialog.pageSize},\n`;
+            }
+            configRequirement += `--   "listSize": ${aiSqlDialog.listSize}\n`;
+        } else {
+            configRequirement += `--   "pageSize": 10,\n`;
+            configRequirement += `--   "listSize": 0\n`;
+        }
+        configRequirement += `-- }\n`;
+        configRequirement += `-- </ai_properties>\n`;
+        configRequirement += `===================================================================\n`;
         
         aiSqlDialog.promptText = basePrompt + configRequirement;
     });
@@ -830,6 +872,55 @@ async function handleAiRewriteSql() {
                         if (content === '[DONE]') {
                             proxy.$modal.msgSuccess("AI 编写完成");
                             aiSqlDialog.aiSql = aiSqlDialog.aiSql.trim();
+                            
+                            // 解析 <ai_properties> 中的属性并自动填入
+                            const propRegex = /<ai_properties>([\s\S]*?)<\/ai_properties>/i;
+                            const match = aiSqlDialog.aiSql.match(propRegex);
+                            if (match && match[1]) {
+                                try {
+                                    // 过滤掉每一行开头的 SQL 注释 "--" 或 "-- "
+                                    const jsonStr = match[1].replace(/^\s*--\s*/gm, '').trim();
+                                    const parsedProps = JSON.parse(jsonStr);
+                                    if (parsedProps) {
+                                        if (parsedProps.functionType) {
+                                            aiSqlDialog.functionType = parsedProps.functionType;
+                                        }
+                                        if (parsedProps.queryOutput) {
+                                            aiSqlDialog.queryOutput = parsedProps.queryOutput;
+                                        }
+                                        if (parsedProps.pageSize !== undefined) {
+                                            aiSqlDialog.pageSize = Number(parsedProps.pageSize) || 10;
+                                        }
+                                        if (parsedProps.listSize !== undefined) {
+                                            aiSqlDialog.listSize = Number(parsedProps.listSize) || 0;
+                                        }
+                                        if (Array.isArray(parsedProps.associatedTables)) {
+                                            const newIds = [...aiSqlDialog.selectedModuleIds];
+                                            parsedProps.associatedTables.forEach(tName => {
+                                                const matched = allModuleOptions.value.find(m => m.tableName === tName || m.moduleName === tName);
+                                                if (matched && !newIds.includes(matched.id)) {
+                                                    newIds.push(matched.id);
+                                                    selectedModuleCache[matched.id] = matched;
+                                                }
+                                            });
+                                            if (newIds.length > 0) {
+                                                aiSqlDialog.selectedModuleIds = newIds;
+                                            }
+                                        }
+                                    }
+                                } catch (e) {
+                                    console.error("自动解析 AI 属性失败:", e);
+                                }
+                            }
+                            
+                            // 移除 <ai_properties> 标签块和 Markdown 包裹标记，保留纯 SQL
+                            aiSqlDialog.aiSql = aiSqlDialog.aiSql
+                                .replace(/--\s*<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
+                                .replace(/<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
+                                .replace(/```sql\n?/gi, '')
+                                .replace(/```/g, '')
+                                .trim();
+                            
                             aiSqlDialog.rewriting = false;
                             return;
                         }
@@ -977,6 +1068,7 @@ function reset() {
     aiSqlDialog.aiSql = '';
     aiSqlDialog.functionType = 'select';
     aiSqlDialog.queryOutput = 'list';
+    aiSqlDialog.pageSize = 10;
     aiSqlDialog.listSize = 10;
     
     if (proxy.$refs.dataServiceRef) {

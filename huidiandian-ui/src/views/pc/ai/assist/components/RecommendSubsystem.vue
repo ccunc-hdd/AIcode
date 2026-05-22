@@ -151,12 +151,17 @@ function processRecommendResult(resultText) {
                     id: null,
                     tempId: parentTempId,
                     name: item.name,
+                    requirements: item.requirements,
                     parentId: 1,
                     nodeType: '1',
                     children: []
                 };
                 subsystemList.value.push(subsystemNode);
                 addSubsystemCount++;
+            } else {
+                if (item.requirements) {
+                    subsystemNode.requirements = item.requirements;
+                }
             }
 
             if (Array.isArray(item.tables)) {
@@ -294,6 +299,7 @@ function handleAddSubsystem() {
     const newNode = {
         id: null,
         name: '',
+        requirements: '',
         parentId: 1,
         nodeType: '1',
         children: []
@@ -355,7 +361,8 @@ async function handleConfirmSubmit() {
                     modelId: item.modelId,
                     parentId: item.parentId,
                     value: item.value,
-                    sort: item.sort
+                    sort: item.sort,
+                    requirements: item.requirements
                 });
                 if (item.children && item.children.length > 0) {
                     collectNodesDfs(item.children);
