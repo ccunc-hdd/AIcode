@@ -1,1295 +1,1200 @@
 <template>
-  <div class="app-container training-detail-page">
-    <!-- 页面Title -->
-    <title>{{ pageTitle }}</title>
-    <meta name="keywords" :content="pageKeywords" />
-    <meta name="description" :content="pageDescription" />
-
-    <!-- 主布局：左右两栏 -->
-    <el-row :gutter="24" class="main-row">
-      <!-- 左侧区域 (40%) -->
-      <el-col :span="9" class="left-panel">
-        <el-tabs v-model="leftActiveTab" type="card" class="panel-tabs">
-          <!-- 页签一：培训班基本信息 -->
-          <el-tab-pane label="基本信息" name="basicInfo">
-            <div class="tab-content-wrapper">
-              <el-form ref="basicInfoFormRef" :disabled="isView" :model="trainingClassForm" label-width="100px" class="basic-info-form">
-                <el-form-item label="培训班名称" prop="className">
-                  <el-input v-model="trainingClassForm.className" placeholder="请输入培训班名称" />
-                </el-form-item>
-                <el-form-item label="对象描述" prop="objectDesc">
-                  <el-input v-model="trainingClassForm.objectDesc" type="textarea" :rows="2" placeholder="请输入对象描述" />
-                </el-form-item>
-                <el-form-item label="培训类型" prop="trainingType">
-                  <el-select v-model="trainingClassForm.trainingType" placeholder="请选择培训类型" style="width: 100%">
-                    <el-option v-for="item in trainingTypeOptions" :key="item.id" :label="item.name"
-                      :value="String(item.id)" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="附件" prop="attachments">
-                  <FileUpload v-model="trainingClassForm.attachments" />
-                </el-form-item>
-                <el-form-item label="培训班编号" prop="classCode">
-                  <el-input v-model="trainingClassForm.classCode" readonly placeholder="自动生成" />
-                </el-form-item>
-                <el-form-item label="所属计划" prop="planId">
-                  <el-select v-model="trainingClassForm.planId" placeholder="请选择所属计划" style="width: 100%" clearable>
-                    <el-option v-for="item in planOptions" :key="item.id" :label="item.title || item.name"
-                      :value="item.id" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="负责人" prop="personInCharge">
-                  <el-input v-model="trainingClassForm.personInCharge" placeholder="请输入负责人" />
-                </el-form-item>
-                <el-form-item label="培训地点" prop="location">
-                  <el-input v-model="trainingClassForm.location" placeholder="请输入培训地点" />
-                </el-form-item>
-                <el-form-item label="培训年度" prop="year">
-                  <el-select v-model="trainingClassForm.year" placeholder="请选择培训年度" style="width: 100%">
-                    <el-option v-for="item in yearOptions" :key="item.id" :label="item.name" :value="String(item.id)" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="审核状态" prop="auditStatus">
-                  <el-select v-model="trainingClassForm.auditStatus" placeholder="请选择审核状态" style="width: 100%">
-                    <el-option v-for="item in auditStatusOptions" :key="item.dictValue" :label="item.dictLabel"
-                      :value="item.dictValue" />
-                  </el-select>
-                </el-form-item>
-                <el-form-item label="开始日期" prop="startDate">
-                  <el-date-picker v-model="trainingClassForm.startDate" type="date" placeholder="请选择开始日期"
-                    format="YYYY-MM-DD" value-format="YYYY-MM-DD" style="width: 100%" />
-                </el-form-item>
-                <el-form-item label="结束日期" prop="endDate">
-                  <el-date-picker v-model="trainingClassForm.endDate" type="date" placeholder="请选择结束日期"
-                    format="YYYY-MM-DD" value-format="YYYY-MM-DD" style="width: 100%" />
-                </el-form-item>
-                <el-form-item label="名额" prop="quota">
-                  <el-input-number v-model="trainingClassForm.quota" :min="0" style="width: 100%" />
-                </el-form-item>
-                <el-form-item label="已报名数" prop="registeredCount">
-                  <el-input v-model="trainingClassForm.registeredCount" readonly />
-                </el-form-item>
-                <el-form-item label="已签到数" prop="checkedInCount">
-                  <el-input v-model="trainingClassForm.checkedInCount" readonly />
-                </el-form-item>
-                <el-form-item label="内容简介" prop="contentIntro">
-                  <Editor v-model="trainingClassForm.contentIntro" />
-                </el-form-item>
-                <el-form-item class="form-buttons">
-                  <el-button v-if="!isView" type="primary" @click="handleSubmit">提交</el-button>
-                  <el-button v-if="!isView" @click="handleSaveDraft">保存草稿</el-button>
-                  <el-button @click="handleCancel">{{ isView ? '返回' : '取消' }}</el-button>
-                </el-form-item>
-              </el-form>
+  <div class="employee-workspace">
+    <div class="workspace-container">
+      <!-- 左侧栏 -->
+      <div class="left-panel">
+        <el-tabs v-model="leftActiveTab" class="left-tabs">
+          <el-tab-pane label="我的任务" name="tasks">
+            <div class="tab-content">
+              <div class="section-header">
+                <i class="fa fa-tasks"></i>
+                <span class="section-title">我的任务</span>
+                <el-button type="primary" size="small" @click="handleNewTask">
+                  <i class="fa fa-plus"></i> 新建任务
+                </el-button>
+              </div>
+              <div class="filter-bar">
+                <el-select v-model="taskFilter.priority" placeholder="优先级" clearable size="small" style="width: 100px;">
+                  <el-option v-for="item in priorityOptions" :key="item.id" :label="item.name" :value="item.id" />
+                </el-select>
+                <el-select v-model="taskFilter.type" placeholder="任务类型" clearable size="small" style="width: 120px; margin-left: 10px;">
+                  <el-option v-for="item in taskTypeOptions" :key="item.id" :label="item.name" :value="item.id" />
+                </el-select>
+              </div>
+              <div class="task-list" style="overflow-y: auto; max-height: 450px; scrollbar-width: thin;">
+                <div v-for="task in taskList" :key="task.id" class="task-item">
+                  <div class="task-name" @click="openTaskDetail(task)">
+                    <i class="fa fa-link"></i> {{ task.title }}
+                  </div>
+                  <div class="task-info">
+                    <el-tag :type="getPriorityType(task.priorityName)" size="small">{{ task.priorityName }}</el-tag>
+                    <span class="task-date">{{ task.planEndDate }}</span>
+                    <el-progress :percentage="task.progress" size="small" style="width: 80px;"></el-progress>
+                  </div>
+                </div>
+              </div>
             </div>
           </el-tab-pane>
-
-          <!-- 页签二：关联培训资料 -->
-          <el-tab-pane label="培训资料" name="trainingMaterials">
-            <div class="tab-content-wrapper">
-              <div v-if="!isView" class="toolbar">
-                <el-button type="primary" :icon="Plus" @click="openMaterialSelectDialog">添加资料</el-button>
+          <el-tab-pane label="我的日程" name="schedule">
+            <div class="tab-content">
+              <div class="section-header">
+                <i class="fa fa-calendar"></i>
+                <span class="section-title">我的日程</span>
+                <el-button type="primary" size="small" @click="handleNewSchedule">
+                  <i class="fa fa-plus"></i> 新建日程
+                </el-button>
               </div>
-              <el-table :data="materialsList" height="calc(100% - 50px)" style="width: 100%">
-                <el-table-column prop="materialName" label="资料名称" show-overflow-tooltip />
-                <el-table-column prop="materialType" label="资料类型" width="120">
-                  <template #default="{ row }">
-                    <DictTag :options="materialTypeOptions" :value="row.materialType" />
-                  </template>
-                </el-table-column>
-                <el-table-column prop="author" label="作者" width="120" />
-                <el-table-column prop="uploadDate" label="上传日期" width="120" />
-                <el-table-column label="操作" :width="isView ? 100 : 180" fixed="right">
-                  <template #default="{ row }">
-                    <el-button link type="primary" size="small" @click="viewMaterialDetail(row)">查看详情</el-button>
-                    <el-button v-if="!isView" link type="danger" size="small" @click="removeMaterial(row)">移除关联</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
+              <div class="schedule-list" style="overflow-y: auto; max-height: 450px; scrollbar-width: thin;">
+                <div v-for="schedule in filteredScheduleList" :key="schedule.id" class="schedule-item">
+                  <div class="schedule-name" @click="openScheduleDetail(schedule)">
+                    <i class="fa fa-link"></i> {{ schedule.title }}
+                  </div>
+                  <div class="schedule-info">
+                    <el-tag size="small">{{ schedule.scheduleTypeName }}</el-tag>
+                    <span class="schedule-time">{{ schedule.startTime }}</span>
+                    <span class="schedule-location"><i class="fa fa-map-marker"></i> {{ schedule.location }}</span>
+                  </div>
+                </div>
+              </div>
             </div>
           </el-tab-pane>
-
-          <!-- 页签三：关联开班通知 -->
-          <el-tab-pane label="开班通知" name="openingNotice">
-            <div class="tab-content-wrapper">
-              <div v-if="!isView" class="toolbar">
-                <el-button type="primary" :icon="Plus" @click="openNoticeSelectDialog">添加通知</el-button>
+          <el-tab-pane label="我的信息" name="info">
+            <div class="tab-content">
+              <div class="section-header">
+                <i class="fa fa-user"></i>
+                <span class="section-title">我的信息</span>
               </div>
-              <el-table :data="noticeList" height="calc(100% - 50px)" style="width: 100%">
-                <el-table-column prop="noticeTitle" label="标题" show-overflow-tooltip />
-                <el-table-column prop="category" label="类别" width="120">
-                  <template #default="{ row }">
-                    <DictTag :options="noticeCategoryOptions" :value="row.category" />
-                  </template>
-                </el-table-column>
-                <el-table-column prop="summary" label="摘要" show-overflow-tooltip />
-                <el-table-column label="操作" :width="isView ? 100 : 180" fixed="right">
-                  <template #default="{ row }">
-                    <el-button link type="primary" size="small" @click="viewNoticeDetail(row)">查看详情</el-button>
-                    <el-button v-if="!isView" link type="danger" size="small" @click="removeNotice(row)">移除关联</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
+              <div class="info-card" v-if="employeeInfo.name">
+                <div class="info-row">
+                  <span class="info-label">人员姓名：</span>
+                  <span class="info-value">{{ employeeInfo.name }}</span>
+                  <i class="fa fa-edit info-edit" @click="editField('title')"></i>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">工号编码：</span>
+                  <span class="info-value">{{ employeeInfo.code }}</span>
+                  <i class="fa fa-edit info-edit" @click="editField('ry_code')"></i>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">职位岗位：</span>
+                  <span class="info-value">{{ employeeInfo.position }}</span>
+                  <i class="fa fa-edit info-edit" @click="editField('position')"></i>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">职级等级：</span>
+                  <span class="info-value">{{ employeeInfo.level }}</span>
+                  <i class="fa fa-edit info-edit" @click="editField('job_level')"></i>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">手机号码：</span>
+                  <span class="info-value">{{ employeeInfo.phone }}</span>
+                  <i class="fa fa-edit info-edit" @click="editField('phone')"></i>
+                </div>
+                <div class="info-row">
+                  <span class="info-label">电子邮箱：</span>
+                  <span class="info-value">{{ employeeInfo.email }}</span>
+                  <i class="fa fa-edit info-edit" @click="editField('email')"></i>
+                </div>
+              </div>
+              <div v-else class="info-card" style="color: red; text-align: center;">
+                【系统提示：无法获取当前员工信息，请检查人员信息表是否含有对应的工号记录】
+              </div>
+              <div class="duty-link" @click="openDutyDetail">
+                <i class="fa fa-briefcase"></i>
+                <span>查看岗位职责详情</span>
+                <i class="fa fa-angle-right"></i>
+              </div>
             </div>
           </el-tab-pane>
         </el-tabs>
-      </el-col>
+      </div>
 
-      <!-- 右侧区域 (60%) -->
-      <el-col :span="15" class="right-panel">
-        <el-tabs v-model="rightActiveTab" type="card" class="panel-tabs">
-          <!-- 页签一：培训班报名学员 -->
-          <el-tab-pane label="报名学员" name="enrolledStudents">
-            <div class="tab-content-wrapper">
-              <div v-if="!isView" class="toolbar">
-                <el-button type="primary" :icon="Plus" @click="openStudentAddDialog">添加学员</el-button>
-                <el-button type="success" :icon="Upload" @click="handleBatchImport">批量导入</el-button>
+      <!-- 右侧栏 -->
+      <div class="right-panel">
+        <el-tabs v-model="rightActiveTab" class="right-tabs">
+          <el-tab-pane label="今日待办" name="today">
+            <div class="tab-content">
+              <div class="todo-section">
+                <h4 class="todo-title"><i class="fa fa-clock-o"></i> 今日任务</h4>
+                <div class="todo-list" style="overflow-y: auto; max-height: 200px; scrollbar-width: thin;">
+                  <div v-for="task in todayTasks" :key="task.id" class="todo-item">
+                    <div class="todo-name" @click="openTaskDetail(task)">
+                      <i class="fa fa-link"></i> {{ task.title }}
+                    </div>
+                    <el-button type="primary" size="small" @click="startTask(task)">
+                      <i class="fa fa-play"></i> 开始
+                    </el-button>
+                  </div>
+                </div>
               </div>
-              <el-table :data="studentList" height="calc(100% - 50px)" style="width: 100%">
-                <el-table-column prop="studentName" label="学员姓名" width="100" />
-                <el-table-column prop="gender" label="性别" width="80">
-                  <template #default="{ row }">
-                    <DictTag :options="genderOptions" :value="row.gender" />
-                  </template>
-                </el-table-column>
-                <el-table-column prop="workUnit" label="工作单位" show-overflow-tooltip />
-                <el-table-column prop="registrationMethod" label="报名方式" width="100">
-                  <template #default="{ row }">
-                    <DictTag :options="registrationMethodOptions" :value="row.registrationMethod" />
-                  </template>
-                </el-table-column>
-                <el-table-column prop="auditStatus" label="审核状态" width="100">
-                  <template #default="{ row }">
-                    <DictTag :options="auditStatusOptions" :value="row.auditStatus" />
-                  </template>
-                </el-table-column>
-                <el-table-column prop="registrationTime" label="报名时间" width="120" />
-                <el-table-column label="操作" :width="isView ? 80 : 120" fixed="right">
-                  <template #default="{ row }">
-                    <el-button link type="primary" size="small" @click="viewStudentDetail(row)">查看</el-button>
-                    <el-button v-if="!isView" link type="danger" size="small" @click="deleteStudent(row)">删除</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
+              <div class="todo-section">
+                <h4 class="todo-title"><i class="fa fa-calendar-check-o"></i> 今日日程</h4>
+                <div class="todo-list" style="overflow-y: auto; max-height: 200px; scrollbar-width: thin;">
+                  <div v-for="schedule in todaySchedules" :key="schedule.id" class="todo-item">
+                    <div class="todo-name" @click="openScheduleDetail(schedule)">
+                      <i class="fa fa-link"></i> {{ schedule.title }}
+                    </div>
+                    <el-button type="success" size="small" @click="signIn(schedule)">
+                      <i class="fa fa-check"></i> 签到
+                    </el-button>
+                  </div>
+                </div>
+              </div>
+              <div class="todo-section">
+                <h4 class="todo-title"><i class="fa fa-file-text-o"></i> 待处理审批</h4>
+                <div style="color: red; padding: 10px; text-align: center;">
+                  【系统提示：相关的表 lc_approval（审批流程表）不存在，待处理审批功能暂不可用】
+                </div>
+              </div>
             </div>
           </el-tab-pane>
 
-          <!-- 页签二：签到记录 -->
-          <el-tab-pane label="签到记录" name="checkInRecords">
-            <div class="tab-content-wrapper">
-              <div v-if="!isView" class="toolbar">
-                <el-button type="primary" :icon="Edit" @click="openPaperCheckInDialog">纸质签到补录</el-button>
+          <el-tab-pane label="工作进度总览" name="progress">
+            <div class="tab-content">
+              <div class="progress-stats" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 15px; margin-bottom: 20px; overflow-x: auto; scrollbar-width: thin;">
+                <div class="stat-card" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);">
+                  <div class="stat-info">
+                    <div class="stat-label">已完成任务</div>
+                    <div class="stat-value">{{ progressStats.completed }}/{{ progressStats.total }}</div>
+                  </div>
+                  <i class="fa fa-check-circle stat-icon"></i>
+                </div>
+                <div class="stat-card" style="background: linear-gradient(135deg, #f093fb 0%, #f5576c 100%);">
+                  <div class="stat-info">
+                    <div class="stat-label">预估工时</div>
+                    <div class="stat-value">{{ progressStats.estimatedHours }}h</div>
+                  </div>
+                  <i class="fa fa-hourglass-half stat-icon"></i>
+                </div>
+                <div class="stat-card" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%);">
+                  <div class="stat-info">
+                    <div class="stat-label">实际工时</div>
+                    <div class="stat-value">{{ progressStats.actualHours }}h</div>
+                  </div>
+                  <i class="fa fa-clock-o stat-icon"></i>
+                </div>
+                <div class="stat-card" style="background: linear-gradient(135deg, #43e97b 0%, #38f9d7 100%);">
+                  <div class="stat-info">
+                    <div class="stat-label">完成率</div>
+                    <div class="stat-value">{{ progressStats.completionRate }}%</div>
+                  </div>
+                  <i class="fa fa-chart-pie stat-icon"></i>
+                </div>
               </div>
-              <el-table :data="checkInList" height="calc(100% - 50px)" style="width: 100%">
-                <el-table-column prop="studentName" label="学员姓名" width="100" />
-                <el-table-column prop="checkInMethod" label="签到方式" width="120">
-                  <template #default="{ row }">
-                    <DictTag :options="checkInMethodOptions" :value="row.checkInMethod" />
-                  </template>
-                </el-table-column>
-                <el-table-column prop="checkInTime" label="签到时间" width="160" />
-                <el-table-column prop="checkInLocation" label="签到地点" show-overflow-tooltip />
-                <el-table-column prop="checkInStatus" label="签到状态" width="100">
-                  <template #default="{ row }">
-                    <DictTag :options="checkInStatusOptions" :value="row.checkInStatus" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="操作" width="100" fixed="right">
-                  <template #default="{ row }">
-                    <el-button link type="primary" size="small" @click="viewCheckInDetail(row)">查看</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
+              <div class="trend-section">
+                <h4 class="trend-title"><i class="fa fa-line-chart"></i> 最近一周任务完成趋势</h4>
+                <div v-if="rightActiveTab === 'progress'" ref="trendChartRef" class="chart-container"></div>
+              </div>
+              <div class="export-section">
+                <el-button type="primary" @click="exportWeeklyReport">
+                  <i class="fa fa-download"></i> 导出我的工作周报
+                </el-button>
+              </div>
             </div>
           </el-tab-pane>
 
-          <!-- 页签三：培训班评价 -->
-          <el-tab-pane label="培训班评价" name="classEvaluation">
-            <div class="tab-content-wrapper">
-              <div class="toolbar">
-                <el-button type="primary" :icon="Download" @click="exportEvaluationData">导出评价</el-button>
+          <el-tab-pane label="提醒通知" name="notifications">
+            <div class="tab-content">
+              <div style="color: red; padding: 20px; text-align: center;">
+                【系统提示：相关的表 sys_notification（提醒通知表）不存在，提醒通知功能暂不可用】
               </div>
-              <el-table :data="evaluationList" height="calc(100% - 50px)" style="width: 100%">
-                <el-table-column prop="studentName" label="学员姓名" width="100" />
-                <el-table-column prop="overallEvaluation" label="总体评价" width="120">
-                  <template #default="{ row }">
-                    <DictTag :options="evaluationLevelOptions" :value="row.overallEvaluation" />
-                  </template>
-                </el-table-column>
-                <el-table-column prop="evaluationTime" label="评价时间" width="120" />
-                <el-table-column label="操作" width="100" fixed="right">
-                  <template #default="{ row }">
-                    <el-button link type="primary" size="small" @click="viewEvaluationDetail(row)">查看</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
-            </div>
-          </el-tab-pane>
-
-          <!-- 页签四：培训记录汇总 -->
-          <el-tab-pane label="记录汇总" name="recordSummary">
-            <div class="tab-content-wrapper">
-              <div class="toolbar">
-                <el-button type="primary" :icon="Refresh" @click="refreshRecordSummary">刷新同步</el-button>
-              </div>
-              <el-table :data="recordSummaryList" height="calc(100% - 50px)" style="width: 100%">
-                <el-table-column prop="studentName" label="学员姓名" width="100" />
-                <el-table-column prop="trainingYear" label="培训年度" width="100" />
-                <el-table-column prop="checkInStatus" label="签到状态" width="100">
-                  <template #default="{ row }">
-                    <DictTag :options="checkInStatusOptions" :value="row.checkInStatus" />
-                  </template>
-                </el-table-column>
-                <el-table-column prop="score" label="评分" width="80" />
-                <el-table-column prop="certificateStatus" label="证书状态" width="120">
-                  <template #default="{ row }">
-                    <DictTag :options="certificateStatusOptions" :value="row.certificateStatus" />
-                  </template>
-                </el-table-column>
-                <el-table-column label="操作" width="100" fixed="right">
-                  <template #default="{ row }">
-                    <el-button link type="primary" size="small" @click="viewRecordSummaryDetail(row)">查看</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
-            </div>
-          </el-tab-pane>
-
-          <!-- 页签五：培训证书 -->
-          <el-tab-pane label="培训证书" name="trainingCertificates">
-            <div class="tab-content-wrapper">
-              <div v-if="!isView" class="toolbar">
-                <el-button type="primary" :icon="Plus" @click="openIssueCertificateDialog">发放证书</el-button>
-              </div>
-              <el-table :data="certificateList" height="calc(100% - 50px)" style="width: 100%">
-                <el-table-column prop="certificateName" label="证书名称" show-overflow-tooltip />
-                <el-table-column prop="studentName" label="学员姓名" width="100" />
-                <el-table-column prop="certificateCode" label="证书编号" width="150" />
-                <el-table-column prop="issueTime" label="发放时间" width="120" />
-                <el-table-column prop="validityPeriod" label="有效期至" width="120" />
-                <el-table-column label="操作" :width="isView ? 120 : 180" fixed="right">
-                  <template #default="{ row }">
-                    <el-button link type="primary" size="small" @click="downloadCertificate(row)">下载</el-button>
-                    <el-button link type="primary" size="small" @click="viewCertificateDetail(row)">查看</el-button>
-                    <el-button v-if="!isView" link type="danger" size="small" @click="voidCertificate(row)">作废</el-button>
-                  </template>
-                </el-table-column>
-              </el-table>
             </div>
           </el-tab-pane>
         </el-tabs>
-      </el-col>
-    </el-row>
+      </div>
+    </div>
 
-    <!-- 模态窗口：资料选择 -->
-    <el-dialog v-model="materialSelectDialogVisible" title="选择培训资料" width="90%" top="5vh" draggable>
-      <i-frame v-if="materialSelectDialogVisible"
-        :src="getFormPath() + '?noLayout=1&tableName=lc_pxzl&multiSelect=1'" />
+    <!-- 任务详情模态框 -->
+    <el-dialog v-model="taskDialogVisible" title="任务详情" width="70%" :close-on-click-modal="false">
+      <div class="iframe-container">
+        <dynamic-renderer v-if="taskDialogVisible" :path="getRoutePath(taskFormPath)" :mode="taskFormMode" :id="currentTaskId" @success="handleTaskFormSuccess" />
+      </div>
+    </el-dialog>
+
+    <!-- 日程详情模态框 -->
+    <el-dialog v-model="scheduleDialogVisible" title="日程详情" width="60%" :close-on-click-modal="false">
+      <div class="iframe-container">
+        <dynamic-renderer v-if="scheduleDialogVisible" :path="getRoutePath(scheduleFormPath)" :mode="scheduleFormMode" :id="currentScheduleId" @success="handleScheduleFormSuccess" />
+      </div>
+    </el-dialog>
+
+    <!-- 岗位职责详情模态框（缺详情页模板，降级为提示） -->
+    <el-dialog v-model="dutyDialogVisible" title="岗位职责详情" width="60%" :close-on-click-modal="false">
+      <div style="text-align: center; padding: 40px; color: #909399;">
+        <i class="fa fa-exclamation-circle" style="font-size: 48px;"></i>
+        <p style="margin-top: 20px;">岗位职责详情页模板未配置，请联系管理员</p>
+      </div>
+    </el-dialog>
+
+    <!-- 编辑信息模态框 -->
+    <el-dialog v-model="editDialogVisible" :title="editTitle" width="40%" :close-on-click-modal="false">
+      <el-form :model="editForm" label-width="100px">
+        <el-form-item :label="editLabel">
+          <el-input v-model="editForm.value" />
+        </el-form-item>
+      </el-form>
       <template #footer>
-        <el-button @click="materialSelectDialogVisible = false">取消</el-button>
+        <el-button @click="editDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="saveEdit">保存</el-button>
       </template>
     </el-dialog>
 
-    <!-- 模态窗口：通知选择 -->
-    <el-dialog v-model="noticeSelectDialogVisible" title="选择开班通知" width="90%" top="5vh" draggable>
-      <i-frame v-if="noticeSelectDialogVisible" :src="getFormPath() + '?noLayout=1&tableName=lc_kbtz&multiSelect=1'" />
-      <template #footer>
-        <el-button @click="noticeSelectDialogVisible = false">取消</el-button>
-      </template>
+    <!-- 审批处理模态框（无数据，不再使用） -->
+    <el-dialog v-model="approvalDialogVisible" title="审批处理" width="50%" :close-on-click-modal="false">
+      <div style="color: red; text-align: center; padding: 20px;">审批功能暂不可用</div>
     </el-dialog>
 
-    <!-- 模态窗口：学员报名表单 -->
-    <el-dialog v-model="studentAddDialogVisible" title="添加学员报名" width="90%" top="5vh" draggable>
-      <DynamicRenderer 
-        v-if="studentAddDialogVisible"
-        :path="getAppPath('/dynamic/lc_xybm/pxbbmxqy_6077_1')" 
-        mode="add"
-        :projectId="currentClassId"
-        @success="confirmStudentAdd"
-      />
-      <template #footer>
-        <el-button @click="studentAddDialogVisible = false">取消</el-button>
-      </template>
+    <!-- 新建任务模态框 -->
+    <el-dialog v-model="newTaskDialogVisible" title="新建任务" width="60%" :close-on-click-modal="false">
+      <div class="iframe-container">
+        <dynamic-renderer v-if="newTaskDialogVisible" :path="getRoutePath(taskFormPath)" mode="add" @success="handleTaskFormSuccess" />
+      </div>
     </el-dialog>
 
-    <!-- 模态窗口：纸质签到补录 -->
-    <el-dialog v-model="paperCheckInDialogVisible" title="纸质签到补录" width="90%" top="5vh" draggable>
-      <DynamicRenderer 
-        v-if="paperCheckInDialogVisible"
-        :path="getAppPath('/dynamic/lc_zzqdbl/zzqdblxqy_4411_1')" 
-        mode="add"
-        :projectId="currentClassId"
-        @success="confirmPaperCheckIn"
-      />
-      <template #footer>
-        <el-button @click="paperCheckInDialogVisible = false">取消</el-button>
-      </template>
+    <!-- 新建日程模态框 -->
+    <el-dialog v-model="newScheduleDialogVisible" title="新建日程" width="50%" :close-on-click-modal="false">
+      <div class="iframe-container">
+        <dynamic-renderer v-if="newScheduleDialogVisible" :path="getRoutePath(scheduleFormPath)" mode="add" @success="handleScheduleFormSuccess" />
+      </div>
     </el-dialog>
 
-    <!-- 模态窗口：证书发放 -->
-    <el-dialog v-model="issueCertificateDialogVisible" title="发放培训证书" width="90%" top="5vh" draggable>
-      <i-frame v-if="issueCertificateDialogVisible"
-        :src="getFormPath() + '?noLayout=1&tableName=lc_pxzs&projectId=' + currentClassId" />
-      <template #footer>
-        <el-button @click="issueCertificateDialogVisible = false">取消</el-button>
-      </template>
-    </el-dialog>
-
-
-    <!-- 模态窗口：使用低代码动态渲染组件加载详情 -->
-    <el-dialog v-model="detailDialogVisible" :title="currentDetailTitle" width="85%" top="5vh" draggable>
-      <DynamicRenderer 
-        v-if="detailDialogVisible && currentDetailPath" 
-        :path="currentDetailPath" 
-        mode="view" 
-        :id="currentDetailId" 
-        :key="currentDetailPath + '_' + currentDetailId"
-      />
+    <!-- 处理中加载模态框 -->
+    <el-dialog v-model="loadingDialogVisible" title="处理中" width="30%" :close-on-click-modal="false" :show-close="false">
+      <div style="text-align: center; padding: 20px;">
+        <el-progress type="circle" :percentage="loadingProgress" :color="loadingColor"></el-progress>
+        <div style="margin-top: 20px;">{{ loadingText }}</div>
+      </div>
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted, nextTick, getCurrentInstance } from 'vue';
+import { ref, reactive, computed, onMounted, watch, nextTick, getCurrentInstance } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import {
-  Plus, Upload, Edit, Download, Refresh, View,
-  User, Document, Bell, Check, Medal, Files
-} from '@element-plus/icons-vue';
-import request from '@/utils/request';
 import useUserStore from '@/store/modules/user';
-import Pagination from "@/components/Pagination";
-import DictTag from "@/components/DictTag";
-import FileUpload from "@/components/FileUpload";
-import ImageUpload from "@/components/ImageUpload";
-import ImagePreview from "@/components/ImagePreview";
-import AudioUpload from "@/components/AudioUpload";
-import VideoUpload from "@/components/VideoUpload";
-import Editor from "@/components/Editor";
-import RelatedField from "@/components/RelatedField";
-import RightToolbar from "@/components/RightToolbar";
-import Breadcrumb from "@/components/Breadcrumb";
-import Hamburger from "@/components/Hamburger";
-import TopNav from "@/components/TopNav";
-import HeaderSearch from "@/components/HeaderSearch";
-import Screenfull from "@/components/Screenfull";
-import SizeSelect from "@/components/SizeSelect";
-import SvgIcon from "@/components/SvgIcon";
-import ThemePicker from "@/components/ThemePicker";
-import DictData from "@/components/DictData";
-import IconSelect from "@/components/IconSelect";
-import Crontab from "@/components/Crontab";
-import ParentView from "@/components/ParentView";
-import iFrame from "@/components/iFrame";
-const props = defineProps({
-  mode: {
-    type: String,
-    default: ''
-  },
-  id: {
-    type: [String, Number],
-    default: ''
-  }
-});
+import request from '@/utils/request';
+import { ElMessage } from 'element-plus';
+import * as echarts from 'echarts';
 
 const { proxy } = getCurrentInstance();
 const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
 
-// 页面SEO信息
-const pageTitle = ref('培训班详情 - XX省审计厅培训管理系统');
-const pageKeywords = ref('培训班,培训管理,审计厅,培训详情,报名,签到,评价');
-const pageDescription = ref('XX省审计厅培训管理系统培训班详情页面，用于集中处理和展示单个培训班的详细信息、报名学员、签到记录、评价反馈及证书发放情况。');
+const leftActiveTab = ref('tasks');
+const rightActiveTab = ref('today');
 
-// 左侧页签激活状态
-const leftActiveTab = ref('basicInfo');
-// 右侧页签激活状态
-const rightActiveTab = ref('enrolledStudents');
-// Retrieve helper functions for parameters
-const getClassIdFromAllSources = () => {
-  let id = props.id || route.params.id || route.query.id;
-  if (!id) {
-    const urlParams = new URLSearchParams(window.location.search);
-    id = urlParams.get('id');
-  }
-  if (!id) {
-    const hash = window.location.hash;
-    const hashIndex = hash.indexOf('?');
-    if (hashIndex !== -1) {
-      const hashParams = new URLSearchParams(hash.substring(hashIndex));
-      id = hashParams.get('id');
-    }
-  }
-  return id || '';
-};
+// 分类选项
+const priorityOptions = ref([]);
+const taskTypeOptions = ref([]);
+const scheduleTypeOptions = ref([]);
 
-const getModeFromAllSources = (classId) => {
-  let mode = props.mode || route.query.mode || route.params.mode;
-  if (!mode) {
-    const urlParams = new URLSearchParams(window.location.search);
-    mode = urlParams.get('mode');
-  }
-  if (!mode) {
-    const hash = window.location.hash;
-    const hashIndex = hash.indexOf('?');
-    if (hashIndex !== -1) {
-      const hashParams = new URLSearchParams(hash.substring(hashIndex));
-      mode = hashParams.get('mode');
-    }
-  }
-  return mode || (classId ? 'edit' : 'add');
-};
-
-// Retrieve parameters with fallback to all sources
-const currentClassId = ref(getClassIdFromAllSources());
-const currentMode = ref(getModeFromAllSources(currentClassId.value));
-
-// Mode computes
-const isView = computed(() => currentMode.value === 'view');
-
-// 培训班基本信息表单
-const basicInfoFormRef = ref(null);
-const trainingClassForm = reactive({
-  id: '',
-  className: '',
-  objectDesc: '',
-  trainingType: '',
-  attachments: [],
-  classCode: '',
-  planId: '',
-  planName: '',
-  personInCharge: '',
-  location: '',
-  year: '',
-  auditStatus: 'pending',
-  startDate: '',
-  endDate: '',
-  quota: 0,
-  registeredCount: 0,
-  checkedInCount: 0,
-  contentIntro: ''
+// 筛选
+const taskFilter = reactive({
+  priority: '',
+  type: ''
 });
 
-// 分类选项数据
-const trainingTypeOptions = ref([]);
-const yearOptions = ref([]);
-const planOptions = ref([]);
-const materialTypeOptions = ref([]);
-const noticeCategoryOptions = ref([]);
-const genderOptions = ref([]);
-const registrationMethodOptions = ref([]);
-const auditStatusOptions = ref([]);
-const checkInMethodOptions = ref([]);
-const checkInStatusOptions = ref([]);
-const evaluationLevelOptions = ref([]);
-const certificateStatusOptions = ref([]);
-
-// 左侧面板数据
-const materialsList = ref([]);
-const noticeList = ref([]);
-
-// 右侧面板数据
-const studentList = ref([]);
-const checkInList = ref([]);
-const evaluationList = ref([]);
-const recordSummaryList = ref([]);
-const certificateList = ref([]);
-
-// 模态窗口控制
-const materialSelectDialogVisible = ref(false);
-const noticeSelectDialogVisible = ref(false);
-const studentAddDialogVisible = ref(false);
-const paperCheckInDialogVisible = ref(false);
-const issueCertificateDialogVisible = ref(false);
-const detailDialogVisible = ref(false);
-const currentDetailTitle = ref('');
-const currentDetailUrl = ref('');
-const currentDetailPath = ref('');
-const currentDetailId = ref('');
-
-// 分页参数
-const studentPagination = reactive({
-  page: 1,
-  perPage: 10,
-  total: 0
+// 当前员工ID
+const currentRyId = ref(null);
+const employeeInfo = reactive({
+  name: '',
+  code: '',
+  position: '',
+  level: '',
+  phone: '',
+  email: '',
+  gwzzIds: ''
 });
 
-// 获取表单路径的方法
-const getFormPath = () => {
-  const tableName = ref('');
-  const path = `/dynamic/${tableName.value}/form`;
+// 任务列表
+const taskList = ref([]);
+const scheduleList = ref([]);
+
+// 今日待办数据
+const todayTasks = ref([]);
+const todaySchedules = ref([]);
+
+// 进度统计
+const progressStats = reactive({
+  completed: 0,
+  total: 0,
+  estimatedHours: 0,
+  actualHours: 0,
+  completionRate: 0
+});
+
+// 弹窗控制
+const taskDialogVisible = ref(false);
+const scheduleDialogVisible = ref(false);
+const dutyDialogVisible = ref(false);
+const editDialogVisible = ref(false);
+const approvalDialogVisible = ref(false);
+const newTaskDialogVisible = ref(false);
+const newScheduleDialogVisible = ref(false);
+const loadingDialogVisible = ref(false);
+
+const currentTaskId = ref('');
+const currentScheduleId = ref('');
+const taskFormMode = ref('view');
+const scheduleFormMode = ref('view');
+const taskFormPath = '/dynamic/lc_rwgl/rwglxqy_386_1';
+const scheduleFormPath = '/dynamic/lc_gzrc/gzrcxqy_105_1';
+
+const editTitle = ref('');
+const editLabel = ref('');
+const editForm = reactive({ value: '' });
+const editFieldName = ref('');
+
+const trendChartRef = ref(null);
+let trendChart = null;
+
+const loadingProgress = ref(0);
+const loadingColor = ref('#67c23a');
+const loadingText = ref('处理中...');
+
+const getRoutePath = (path) => {
   const appId = sessionStorage.getItem('App-Id');
-  if (appId) {
-    const routePrefix = route.path.split('/')[1] || 'main';
-    return `/${routePrefix}/${appId}${path}`;
-  }
-  return `/main${path}`;
+  return appId ? `/app/${appId}${path}` : path;
 };
 
-// 获取包含多应用前缀的路径
-const getAppPath = (path) => {
-  if (!path || typeof path !== 'string') return path;
-  if (path.startsWith('http') || path.startsWith('//')) {
-    return path;
-  }
-  const appId = sessionStorage.getItem('App-Id');
-  if (appId && !path.startsWith('/app/')) {
-    const normalizedPath = path.startsWith('/') ? path : '/' + path;
-    return `/app/${appId}${normalizedPath}`;
-  }
-  return path;
-};
-
-// 加载分类数据
-const loadCategoryOptions = async (categoryType, optionsRef) => {
+// 获取分类树选项
+const fetchCategoryOptions = async () => {
   try {
+    const res1 = await request({ url: '/system/categoryTree/tree', method: 'get', params: { categoryType: 'lc_rwgl_priority' } });
+    priorityOptions.value = res1.data?.[0]?.children || [];
+    const res2 = await request({ url: '/system/categoryTree/tree', method: 'get', params: { categoryType: 'lc_rwgl_rw_type' } });
+    taskTypeOptions.value = res2.data?.[0]?.children || [];
+    const res3 = await request({ url: '/system/categoryTree/tree', method: 'get', params: { categoryType: 'lc_gzrc_category_id' } });
+    scheduleTypeOptions.value = res3.data?.[0]?.children || [];
+  } catch (e) {
+    console.error('获取分类选项失败', e);
+  }
+};
+
+// 获取当前员工信息
+const fetchCurrentEmployee = async () => {
+  try {
+    const userName = userStore.name;
+    if (!userName) {
+      ElMessage.warning('未获取到登录用户信息');
+      return;
+    }
     const res = await request({
-      url: '/system/categoryTree/tree',
+      url: '/lowCode/data/lc_ryxx/list',
       method: 'get',
-      params: { categoryType }
+      params: { ry_code: userName }
     });
-    if (res.code === 200) {
-      optionsRef.value = res.data?.[0]?.children || res.data || [];
-    }
-  } catch (error) {
-    console.error(`加载分类数据失败 ${categoryType}:`, error);
-  }
-};
-
-// 加载培训计划列表
-const loadPlanOptions = async () => {
-  try {
-    const res = await request({
-      url: '/api/lc/data-service/get_training_plan_list_0001',
-      method: 'get'
-    });
-    if (res.code === 200) {
-      planOptions.value = res.data || [];
-    }
-  } catch (error) {
-    console.error('加载培训计划列表失败:', error);
-  }
-};
-
-// 加载培训班基本信息
-const loadTrainingClassInfo = async (classId) => {
-  if (!classId) return;
-  try {
-    const res = await request({
-      url: '/api/lc/data-service/get_training_class_info_8372',
-      method: 'get',
-      params: { id: classId }
-    });
-    if (res.code === 200 && res.data?.[0]) {
-      const data = res.data[0];
-      trainingClassForm.id = data.id || classId;
-      trainingClassForm.className = data.className || '';
-      trainingClassForm.objectDesc = data.objectDesc || '';
-      trainingClassForm.trainingType = String(data.trainingType || '');
-      trainingClassForm.attachments = data.attachments ? (typeof data.attachments === 'string' ? JSON.parse(data.attachments) : data.attachments) : [];
-      trainingClassForm.classCode = data.classCode || '';
-      trainingClassForm.planId = data.planId || '';
-      trainingClassForm.planName = data.planName || '';
-      trainingClassForm.personInCharge = data.personInCharge || '';
-      trainingClassForm.location = data.location || '';
-      trainingClassForm.year = String(data.year || '');
-      trainingClassForm.auditStatus = data.auditStatus || 'pending';
-      trainingClassForm.startDate = data.startDate || '';
-      trainingClassForm.endDate = data.endDate || '';
-      trainingClassForm.quota = data.quota || 0;
-      trainingClassForm.registeredCount = data.registeredCount || 0;
-      trainingClassForm.contentIntro = data.contentIntro || '';
-    }
-  } catch (error) {
-    console.error('加载培训班信息失败:', error);
-    ElMessage.error('加载培训班信息失败');
-  }
-};
-
-// 加载已签到数
-const loadCheckedInCount = async (classId) => {
-  if (!classId) return;
-  try {
-    const res = await request({
-      url: '/api/lc/data-service/get_checkedin_count_4821',
-      method: 'get',
-      params: { pxbid: classId }
-    });
-    if (res.code === 200 && res.data?.[0]) {
-      trainingClassForm.checkedInCount = res.data[0].checkedInCount || 0;
-    }
-  } catch (error) {
-    console.error('加载已签到数失败:', error);
-  }
-};
-
-// 加载培训资料列表
-const loadMaterialsList = async (classId) => {
-  if (!classId) return;
-  try {
-    const res = await request({
-      url: '/api/lc/data-service/get_training_materials_7394',
-      method: 'get',
-      params: { classId }
-    });
-    if (res.code === 200) {
-      materialsList.value = res.data || [];
-    }
-  } catch (error) {
-    console.error('加载培训资料列表失败:', error);
-  }
-};
-
-// 加载开班通知列表
-const loadNoticeList = async (classId) => {
-  if (!classId) return;
-  try {
-    const res = await request({
-      url: '/api/lc/data-service/get_opening_notices_2156',
-      method: 'get',
-      params: { classId }
-    });
-    if (res.code === 200) {
-      noticeList.value = res.data || [];
-    }
-  } catch (error) {
-    console.error('加载开班通知列表失败:', error);
-  }
-};
-
-// 加载报名学员列表
-const loadStudentList = async (classId) => {
-  if (!classId) return;
-  try {
-    const res = await request({
-      url: '/api/lc/data-service/get_enrolled_students_5683',
-      method: 'get',
-      params: {
-        projectId: classId,
-        page: studentPagination.page,
-        perPage: studentPagination.perPage
-      }
-    });
-    if (res.code === 200) {
-      studentList.value = res.rows || res.data || [];
-      studentPagination.total = res.total || (res.rows ? res.rows.length : 0);
-    }
-  } catch (error) {
-    console.error('加载报名学员列表失败:', error);
-  }
-};
-
-// 加载签到记录列表
-const loadCheckInList = async (classId) => {
-  if (!classId) return;
-  try {
-    const res = await request({
-      url: '/api/lc/data-service/get_checkin_records_3947',
-      method: 'get',
-      params: { pxbid: classId }
-    });
-    if (res.code === 200) {
-      checkInList.value = res.data || [];
-    }
-  } catch (error) {
-    console.error('加载签到记录列表失败:', error);
-  }
-};
-
-// 加载评价列表
-const loadEvaluationList = async (classId) => {
-  if (!classId) return;
-  try {
-    const res = await request({
-      url: '/api/lc/data-service/get_class_evaluations_1829',
-      method: 'get',
-      params: { projectId: classId }
-    });
-    if (res.code === 200) {
-      evaluationList.value = res.data || [];
-    }
-  } catch (error) {
-    console.error('加载评价列表失败:', error);
-  }
-};
-
-// 加载记录汇总列表
-const loadRecordSummaryList = async (classId) => {
-  if (!classId) return;
-  try {
-    const res = await request({
-      url: '/api/lc/data-service/get_record_summary_7265',
-      method: 'get',
-      params: { projectId: classId }
-    });
-    if (res.code === 200) {
-      recordSummaryList.value = res.data || [];
-    }
-  } catch (error) {
-    console.error('加载记录汇总列表失败:', error);
-  }
-};
-
-// 加载证书列表
-const loadCertificateList = async (classId) => {
-  if (!classId) return;
-  try {
-    const res = await request({
-      url: '/api/lc/data-service/get_training_certificates_4501',
-      method: 'get',
-      params: { projectId: classId }
-    });
-    if (res.code === 200) {
-      certificateList.value = res.data || [];
-    }
-  } catch (error) {
-    console.error('加载证书列表失败:', error);
-  }
-};
-
-// 加载所有数据
-const loadAllData = async (classId) => {
-  await Promise.all([
-    loadTrainingClassInfo(classId),
-    loadCheckedInCount(classId),
-    loadMaterialsList(classId),
-    loadNoticeList(classId),
-    loadStudentList(classId),
-    loadCheckInList(classId),
-    loadEvaluationList(classId),
-    loadRecordSummaryList(classId),
-    loadCertificateList(classId)
-  ]);
-};
-
-// 左侧基本信息操作
-const handleSubmit = async () => {
-  try {
-    const id = trainingClassForm.id || currentClassId.value;
-    const res = await request({
-      url: id ? `/lowCode/data/lc_pxxm/${id}` : '/lowCode/data/lc_pxxm',
-      method: id ? 'put' : 'post',
-      data: {
-        title: trainingClassForm.className,
-        summary: trainingClassForm.objectDesc,
-        category_id: trainingClassForm.trainingType,
-        attachment: typeof trainingClassForm.attachments === 'object' ? JSON.stringify(trainingClassForm.attachments) : trainingClassForm.attachments,
-        plan_id: trainingClassForm.planId,
-        fzr: trainingClassForm.personInCharge,
-        pxdd: trainingClassForm.location,
-        pxnd: trainingClassForm.year,
-        shzt: trainingClassForm.auditStatus,
-        ksrq: trainingClassForm.startDate,
-        jsrq: trainingClassForm.endDate,
-        me: trainingClassForm.quota,
-        pxnrjj: trainingClassForm.contentIntro
-      }
-    });
-    if (res.code === 200) {
-      ElMessage.success('提交成功');
-      let newId = null;
-      if (res.data) {
-        if (typeof res.data === 'object') {
-          newId = res.data.id;
-        } else {
-          newId = res.data;
-        }
-      }
-      if (newId) {
-        trainingClassForm.id = newId;
-        currentClassId.value = newId;
-      }
-      await loadAllData(currentClassId.value);
+    if (res.rows && res.rows.length > 0) {
+      const emp = res.rows[0];
+      currentRyId.value = emp.id;
+      Object.assign(employeeInfo, {
+        name: emp.title || '',
+        code: emp.ry_code || '',
+        position: emp.position || '',
+        level: emp.job_level || '',
+        phone: emp.phone || '',
+        email: emp.email || '',
+        gwzzIds: emp.gwzz_ids || ''
+      });
     } else {
-      ElMessage.error(res.msg || '提交失败');
+      ElMessage.warning('未找到对应当前用户的人员信息记录');
     }
-  } catch (error) {
-    console.error('提交失败:', error);
-    ElMessage.error('提交失败，请重试');
+  } catch (e) {
+    console.error('获取员工信息失败', e);
   }
 };
 
-const handleSaveDraft = async () => {
+// 加载我的任务
+const loadTaskList = async () => {
+  if (!currentRyId.value) return;
   try {
-    const id = trainingClassForm.id || currentClassId.value;
+    const params = { fzr_ry_id: currentRyId.value };
+    if (taskFilter.priority) params['category_id'] = taskFilter.priority;
+    if (taskFilter.type) params['rw_type'] = taskFilter.type;
     const res = await request({
-      url: id ? `/lowCode/data/lc_pxxm/${id}` : '/lowCode/data/lc_pxxm',
-      method: id ? 'put' : 'post',
-      data: {
-        title: trainingClassForm.className,
-        summary: trainingClassForm.objectDesc,
-        category_id: trainingClassForm.trainingType,
-        attachment: typeof trainingClassForm.attachments === 'object' ? JSON.stringify(trainingClassForm.attachments) : trainingClassForm.attachments,
-        plan_id: trainingClassForm.planId,
-        fzr: trainingClassForm.personInCharge,
-        pxdd: trainingClassForm.location,
-        pxnd: trainingClassForm.year,
-        shzt: trainingClassForm.auditStatus,
-        ksrq: trainingClassForm.startDate,
-        jsrq: trainingClassForm.endDate,
-        me: trainingClassForm.quota,
-        pxnrjj: trainingClassForm.contentIntro
-      }
+      url: '/lowCode/data/lc_rwgl/list',
+      method: 'get',
+      params
     });
-    if (res.code === 200) {
-      ElMessage.success('草稿保存成功');
-      let newId = null;
-      if (res.data) {
-        if (typeof res.data === 'object') {
-          newId = res.data.id;
-        } else {
-          newId = res.data;
-        }
-      }
-      if (newId) {
-        trainingClassForm.id = newId;
-        currentClassId.value = newId;
-      }
-      await loadAllData(currentClassId.value);
-    } else {
-      ElMessage.error(res.msg || '保存失败');
-    }
-  } catch (error) {
-    console.error('保存草稿失败:', error);
-    ElMessage.error('保存草稿失败，请重试');
+    const rows = res.rows || [];
+    // 添加优先级显示名称
+    rows.forEach(task => {
+      const priOpt = priorityOptions.value.find(o => o.id == task.category_id);
+      task.priorityName = priOpt ? priOpt.name : task.category_id;
+      task.planEndDate = task.plan_end_date || '';
+    });
+    taskList.value = rows;
+  } catch (e) {
+    console.error('加载任务列表失败', e);
   }
 };
 
-const handleCancel = () => {
-  router.back();
-};
-
-// 左侧培训资料操作
-const openMaterialSelectDialog = () => {
-  materialSelectDialogVisible.value = true;
-};
-
-const confirmMaterialSelection = async () => {
-  materialSelectDialogVisible.value = false;
-  ElMessage.success('资料关联成功');
-  await loadMaterialsList(currentClassId.value);
-};
-
-const viewMaterialDetail = (row) => {
-  currentDetailTitle.value = '培训资料详情';
-  currentDetailPath.value = getAppPath('/dynamic/lc_pxzl/pxzlxqy_9502_1');
-  currentDetailId.value = row.id;
-  detailDialogVisible.value = true;
-};
-
-const removeMaterial = async (row) => {
+// 加载我的日程（全部，前端过滤未来7天）
+const loadScheduleList = async () => {
+  if (!currentRyId.value) return;
   try {
-    await ElMessageBox.confirm(`确定要移除资料 "${row.materialName}" 的关联吗？`, '提示', { type: 'warning' });
     const res = await request({
-      url: `/lowCode/data/lc_pxzm/${currentClassId.value}`,
-      method: 'put',
-      data: {
-        id: currentClassId.value,
-        materialRemoveId: row.id
-      }
+      url: '/lowCode/data/lc_gzrc/list',
+      method: 'get',
+      params: { ry_id: currentRyId.value }
     });
-    ElMessage.success('移除成功');
-    await loadMaterialsList(currentClassId.value);
-  } catch (error) {
-    if (error !== 'cancel') {
-      console.error('移除关联失败:', error);
-      ElMessage.error('移除关联失败');
-    }
-  }
-};
-
-// 左侧开班通知操作
-const openNoticeSelectDialog = () => {
-  noticeSelectDialogVisible.value = true;
-};
-
-const confirmNoticeSelection = async () => {
-  noticeSelectDialogVisible.value = false;
-  ElMessage.success('通知关联成功');
-  await loadNoticeList(currentClassId.value);
-};
-
-const viewNoticeDetail = (row) => {
-  currentDetailTitle.value = '开班通知详情';
-  currentDetailPath.value = getAppPath('/dynamic/lc_kbtz/kbtzxqy_865_1');
-  currentDetailId.value = row.id;
-  detailDialogVisible.value = true;
-};
-
-const removeNotice = async (row) => {
-  try {
-    await ElMessageBox.confirm(`确定要移除通知 "${row.noticeTitle}" 的关联吗？`, '提示', { type: 'warning' });
-    const res = await request({
-      url: `/lowCode/data/lc_pxxm/${currentClassId.value}`,
-      method: 'put',
-      data: {
-        id: currentClassId.value,
-        noticeRemoveId: row.id
-      }
+    const rows = res.rows || [];
+    rows.forEach(s => {
+      const typeOpt = scheduleTypeOptions.value.find(o => o.id == s.category_id);
+      s.scheduleTypeName = typeOpt ? typeOpt.name : s.category_id;
+      s.startTime = s.start_time || '';
     });
-    ElMessage.success('移除成功');
-    await loadNoticeList(currentClassId.value);
-  } catch (error) {
-    if (error !== 'cancel') {
-      console.error('移除关联失败:', error);
-      ElMessage.error('移除关联失败');
-    }
+    scheduleList.value = rows;
+  } catch (e) {
+    console.error('加载日程列表失败', e);
   }
 };
 
-// 右侧报名学员操作
-const openStudentAddDialog = () => {
-  studentAddDialogVisible.value = true;
-};
-
-const confirmStudentAdd = async () => {
-  studentAddDialogVisible.value = false;
-  ElMessage.success('学员添加成功');
-  await loadStudentList(currentClassId.value);
-};
-
-const handleBatchImport = () => {
-  if (proxy) {
-    proxy.download('/lowCode/data/lc_xybm/import', {}, '培训班报名导入模板.xlsx');
-  }
-  ElMessage.info('请下载导入模板，按格式填写后上传');
-};
-
-const viewStudentDetail = (row) => {
-  currentDetailTitle.value = '学员报名详情';
-  currentDetailPath.value = getAppPath('/dynamic/lc_xybm/pxbbmxqy_6077_1');
-  currentDetailId.value = row.id;
-  detailDialogVisible.value = true;
-};
-
-const deleteStudent = async (row) => {
-  try {
-    await ElMessageBox.confirm(`确定要删除学员 "${row.studentName}" 的报名记录吗？`, '提示', { type: 'warning' });
-    const res = await request({
-      url: `/lowCode/data/lc_xybm/${row.id}`,
-      method: 'delete'
-    });
-    if (res.code === 200) {
-      ElMessage.success('删除成功');
-      await loadStudentList(currentClassId.value);
-    } else {
-      ElMessage.error(res.msg || '删除失败');
-    }
-  } catch (error) {
-    if (error !== 'cancel') {
-      console.error('删除学员失败:', error);
-      ElMessage.error('删除失败，请重试');
-    }
-  }
-};
-
-// 右侧签到记录操作
-const openPaperCheckInDialog = () => {
-  paperCheckInDialogVisible.value = true;
-};
-
-const confirmPaperCheckIn = async () => {
-  paperCheckInDialogVisible.value = false;
-  ElMessage.success('纸质签到补录成功');
-  await loadCheckInList(currentClassId.value);
-  await loadCheckedInCount(currentClassId.value);
-};
-
-const viewCheckInDetail = (row) => {
-  currentDetailTitle.value = '签到记录详情';
-  currentDetailPath.value = getAppPath('/dynamic/lc_xsqd/xsqdxqy_0001');
-  currentDetailId.value = row.id;
-  detailDialogVisible.value = true;
-};
-
-// 右侧评价操作
-const exportEvaluationData = () => {
-  if (proxy) {
-    proxy.download('/lowCode/data/lc_pxxmpj/export', { projectId: currentClassId.value }, '培训班评价数据.xlsx');
-  }
-  ElMessage.success('评价数据导出任务已启动，请前往下载中心查看');
-};
-
-const viewEvaluationDetail = (row) => {
-  currentDetailTitle.value = '培训班评价详情';
-  currentDetailPath.value = getAppPath('/dynamic/lc_pxxmpj/pxbpjxqy_4378_1');
-  currentDetailId.value = row.id;
-  detailDialogVisible.value = true;
-};
-
-// 右侧记录汇总操作
-const refreshRecordSummary = async () => {
-  ElMessage.info('正在从培训记录汇总模块同步最新数据...');
-  await loadRecordSummaryList(currentClassId.value);
-  ElMessage.success('数据同步完成');
-};
-
-const viewRecordSummaryDetail = (row) => {
-  currentDetailTitle.value = '培训记录汇总详情';
-  currentDetailPath.value = getAppPath('/dynamic/lc_pxjlhz/pxjlhzxqy_1206_1');
-  currentDetailId.value = row.id;
-  detailDialogVisible.value = true;
-};
-
-// 右侧证书操作
-const openIssueCertificateDialog = () => {
-  issueCertificateDialogVisible.value = true;
-};
-
-const confirmIssueCertificate = async () => {
-  issueCertificateDialogVisible.value = false;
-  ElMessage.success('证书发放成功');
-  await loadCertificateList(currentClassId.value);
-};
-
-const downloadCertificate = (row) => {
-  if (row.attachment) {
-    window.open(row.attachment, '_blank');
-  } else {
-    ElMessage.warning('暂无可下载的证书文件');
-  }
-};
-
-const viewCertificateDetail = (row) => {
-  currentDetailTitle.value = '培训证书详情';
-  currentDetailPath.value = getAppPath('/dynamic/lc_pxzs/pxzsxqy_4306_1');
-  currentDetailId.value = row.id;
-  detailDialogVisible.value = true;
-};
-
-const voidCertificate = async (row) => {
-  try {
-    await ElMessageBox.confirm(`确定要将证书 "${row.certificateName}" (${row.certificateCode}) 作废吗？此操作不可恢复。`, '警告', { type: 'error' });
-    const res = await request({
-      url: `/lowCode/data/lc_pxzs/${row.id}`,
-      method: 'put',
-      data: {
-        category_id: 'voided'
-      }
-    });
-    if (res.code === 200) {
-      ElMessage.success('证书已作废');
-      await loadCertificateList(currentClassId.value);
-    } else {
-      ElMessage.error(res.msg || '作废失败');
-    }
-  } catch (error) {
-    if (error !== 'cancel') {
-      console.error('作废证书失败:', error);
-      ElMessage.error('作废失败，请重试');
-    }
-  }
-};
-
-// Watch for props changes to support dynamic data loading
-watch(() => props.id, (newVal) => {
-  currentClassId.value = newVal || getClassIdFromAllSources();
-  if (currentClassId.value) {
-    loadAllData(currentClassId.value);
-  } else {
-    resetFormData();
-  }
-});
-
-watch(() => props.mode, (newVal) => {
-  currentMode.value = newVal || getModeFromAllSources(currentClassId.value);
-});
-
-// Reset form data helper
-const resetFormData = () => {
-  Object.assign(trainingClassForm, {
-    id: '',
-    className: '',
-    objectDesc: '',
-    trainingType: '',
-    attachments: [],
-    classCode: '',
-    planId: '',
-    planName: '',
-    personInCharge: '',
-    location: '',
-    year: '',
-    auditStatus: 'pending',
-    startDate: '',
-    endDate: '',
-    quota: 0,
-    registeredCount: 0,
-    checkedInCount: 0,
-    contentIntro: ''
+// 未来7天日程
+const filteredScheduleList = computed(() => {
+  const now = new Date();
+  const sevenDaysLater = new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000);
+  return scheduleList.value.filter(s => {
+    if (!s.startTime) return false;
+    const startDate = new Date(s.startTime);
+    return startDate >= now && startDate <= sevenDaysLater;
   });
-  materialsList.value = [];
-  noticeList.value = [];
-  studentList.value = [];
-  checkInList.value = [];
-  evaluationList.value = [];
-  recordSummaryList.value = [];
-  certificateList.value = [];
+});
+
+// 今日任务（计划结束日期为今天）
+const loadTodayTasks = async () => {
+  if (!currentRyId.value) return;
+  const todayStr = new Date().toISOString().slice(0, 10);
+  try {
+    const res = await request({
+      url: '/lowCode/data/lc_rwgl/list',
+      method: 'get',
+      params: { fzr_ry_id: currentRyId.value, plan_end_date: todayStr }
+    });
+    todayTasks.value = (res.rows || []).map(t => ({
+      ...t,
+      title: t.title
+    }));
+  } catch (e) {
+    console.error('加载今日任务失败', e);
+  }
 };
 
-// 页面加载初始化
-onMounted(async () => {
-  console.log('加载数据的 classId:', currentClassId.value);
-  
-  // 无条件加载所有下拉选项，避免新增模式下基础表单下拉框为空
-  await Promise.all([
-    loadCategoryOptions('lc_pxxm_category_id', trainingTypeOptions),
-    loadCategoryOptions('lc_pxxm_pxnd', yearOptions),
-    loadCategoryOptions('lc_pxzl_category_id', materialTypeOptions),
-    loadCategoryOptions('lc_kbtz_category_id', noticeCategoryOptions),
-    loadCategoryOptions('lc_xybm_category_id', genderOptions),
-    loadCategoryOptions('lc_xybm_baoming_fangshi', registrationMethodOptions),
-    loadCategoryOptions('lc_xybm_shenhe_zhuangtai', auditStatusOptions),
-    loadCategoryOptions('lc_xsqd_category_id', checkInMethodOptions),
-    loadCategoryOptions('lc_pxjlhz_qdzt', checkInStatusOptions),
-    loadCategoryOptions('lc_pxxmpj_category_id', evaluationLevelOptions),
-    loadCategoryOptions('lc_pxzs_category_id', certificateStatusOptions),
-    loadPlanOptions()
-  ]);
+// 今日日程（开始时间为今天）
+const loadTodaySchedules = async () => {
+  if (!currentRyId.value) return;
+  try {
+    const res = await request({
+      url: '/lowCode/data/lc_gzrc/list',
+      method: 'get',
+      params: { ry_id: currentRyId.value }
+    });
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const rows = (res.rows || []).filter(s => s.start_time && s.start_time.startsWith(todayStr));
+    todaySchedules.value = rows.map(s => ({ ...s, title: s.title }));
+  } catch (e) {
+    console.error('加载今日日程失败', e);
+  }
+};
 
-  // 如果有 id 才去加载关联的子业务列表数据
-  if (currentClassId.value) {
-    await loadAllData(currentClassId.value);
+// 加载进度统计
+const loadProgressStats = async () => {
+  if (!currentRyId.value) return;
+  try {
+    const res = await request({
+      url: '/api/lc/data-service/getTaskProgressStats_5732',
+      method: 'get',
+      params: { ryId: currentRyId.value }
+    });
+    if (res.data && res.data.length > 0) {
+      const stat = res.data[0];
+      Object.assign(progressStats, {
+        completed: stat.completed || 0,
+        total: stat.total || 0,
+        estimatedHours: stat.estimatedHours || 0,
+        actualHours: stat.actualHours || 0,
+        completionRate: stat.completionRate || 0
+      });
+    }
+  } catch (e) {
+    console.error('加载进度统计失败', e);
+  }
+};
+
+// 加载趋势数据并绘图表
+const loadTrendChart = async () => {
+  if (!currentRyId.value || !trendChartRef.value) return;
+  try {
+    const res = await request({
+      url: '/api/lc/data-service/getWeeklyTaskTrend_6419',
+      method: 'get',
+      params: { ryId: currentRyId.value }
+    });
+    const data = res.data || [];
+    const dayMap = { '0': '周日', '1': '周一', '2': '周二', '3': '周三', '4': '周四', '5': '周五', '6': '周六' };
+    const weekDays = [];
+    const counts = [];
+    const today = new Date();
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(today.getTime() - i * 24 * 60 * 60 * 1000);
+      const dateStr = d.toISOString().slice(0, 10);
+      weekDays.push(dayMap[d.getDay()] || dateStr);
+      const found = data.find(item => item.date === dateStr);
+      counts.push(found ? found.count : 0);
+    }
+
+    nextTick(() => {
+      if (trendChart) trendChart.dispose();
+      trendChart = echarts.init(trendChartRef.value);
+      trendChart.setOption({
+        tooltip: { trigger: 'axis' },
+        grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+        xAxis: {
+          type: 'category',
+          data: weekDays,
+          axisLine: { lineStyle: { color: '#999' } },
+          axisLabel: { color: '#666' }
+        },
+        yAxis: {
+          type: 'value',
+          axisLine: { lineStyle: { color: '#999' } },
+          axisLabel: { color: '#666' }
+        },
+        series: [{
+          name: '完成任务数',
+          type: 'line',
+          smooth: true,
+          data: counts,
+          lineStyle: { color: '#667eea', width: 3 },
+          itemStyle: { color: '#667eea' },
+          areaStyle: {
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: 'rgba(102, 126, 234, 0.5)' },
+              { offset: 1, color: 'rgba(102, 126, 234, 0.1)' }
+            ])
+          }
+        }]
+      });
+    });
+  } catch (e) {
+    console.error('加载趋势图失败', e);
+  }
+};
+
+// 监听筛选变化重新加载任务
+watch([() => taskFilter.priority, () => taskFilter.type], () => {
+  loadTaskList();
+});
+
+// 监听右侧页签切换到进度时加载统计和图表
+watch(rightActiveTab, (newVal) => {
+  if (newVal === 'progress') {
+    loadProgressStats();
+    nextTick(() => {
+      loadTrendChart();
+    });
   }
 });
+
+// 监听currentRyId准备就绪后加载数据
+watch(currentRyId, (newVal) => {
+  if (newVal) {
+    loadTaskList();
+    loadScheduleList();
+    loadTodayTasks();
+    loadTodaySchedules();
+  }
+});
+
+// 页面初始化
+onMounted(async () => {
+  await fetchCategoryOptions();
+  await fetchCurrentEmployee();
+  window.addEventListener('resize', () => {
+    if (trendChart) trendChart.resize();
+  });
+});
+
+const getPriorityType = (priorityName) => {
+  const map = { '紧急': 'danger', '高': 'warning', '中': 'info', '低': 'success' };
+  return map[priorityName] || 'info';
+};
+
+// 任务操作
+const openTaskDetail = (task) => {
+  currentTaskId.value = task.id;
+  taskFormMode.value = 'view';
+  taskDialogVisible.value = true;
+};
+
+const handleNewTask = () => {
+  currentTaskId.value = '';
+  taskFormMode.value = 'add';
+  newTaskDialogVisible.value = true;
+};
+
+const handleTaskFormSuccess = () => {
+  taskDialogVisible.value = false;
+  newTaskDialogVisible.value = false;
+  loadTaskList();
+  loadTodayTasks();
+  loadProgressStats();
+};
+
+const startTask = async (task) => {
+  loadingProgress.value = 0;
+  loadingText.value = '正在更新任务实际开始时间...';
+  loadingDialogVisible.value = true;
+  try {
+    await request({
+      url: `/lowCode/data/lc_rwgl/${task.id}`,
+      method: 'put',
+      data: { actual_start_date: new Date().toISOString().slice(0, 10) }
+    });
+    ElMessage.success('任务已开始');
+    loadTaskList();
+    loadTodayTasks();
+  } catch (e) {
+    ElMessage.error('操作失败');
+  } finally {
+    loadingDialogVisible.value = false;
+  }
+};
+
+// 日程操作
+const openScheduleDetail = (schedule) => {
+  currentScheduleId.value = schedule.id;
+  scheduleFormMode.value = 'view';
+  scheduleDialogVisible.value = true;
+};
+
+const handleNewSchedule = () => {
+  currentScheduleId.value = '';
+  scheduleFormMode.value = 'add';
+  newScheduleDialogVisible.value = true;
+};
+
+const handleScheduleFormSuccess = () => {
+  scheduleDialogVisible.value = false;
+  newScheduleDialogVisible.value = false;
+  loadScheduleList();
+  loadTodaySchedules();
+};
+
+const signIn = (schedule) => {
+  loadingText.value = '正在签到...';
+  loadingProgress.value = 0;
+  loadingDialogVisible.value = true;
+  const interval = setInterval(() => {
+    loadingProgress.value += 20;
+    if (loadingProgress.value >= 100) {
+      clearInterval(interval);
+      setTimeout(() => {
+        loadingDialogVisible.value = false;
+        ElMessage.success('签到成功（模拟）');
+      }, 500);
+    }
+  }, 200);
+};
+
+// 岗位职责
+const openDutyDetail = () => {
+  if (!employeeInfo.gwzzIds) {
+    ElMessage.info('暂无关联岗位职责');
+    return;
+  }
+  dutyDialogVisible.value = true;
+};
+
+// 编辑信息
+const editField = (fieldName) => {
+  editFieldName.value = fieldName;
+  const labels = {
+    title: '人员姓名',
+    ry_code: '工号编码',
+    position: '职位岗位',
+    job_level: '职级等级',
+    phone: '手机号码',
+    email: '电子邮箱'
+  };
+  editTitle.value = '编辑信息';
+  editLabel.value = labels[fieldName] || fieldName;
+  editForm.value = employeeInfo[fieldName === 'title' ? 'name' : fieldName === 'ry_code' ? 'code' : fieldName === 'job_level' ? 'level' : fieldName] || '';
+  editDialogVisible.value = true;
+};
+
+const saveEdit = async () => {
+  try {
+    const updateData = {};
+    updateData[editFieldName.value] = editForm.value;
+    await request({
+      url: `/lowCode/data/lc_ryxx/${currentRyId.value}`,
+      method: 'put',
+      data: updateData
+    });
+    ElMessage.success('保存成功');
+    // 更新本地显示
+    if (editFieldName.value === 'title') employeeInfo.name = editForm.value;
+    else if (editFieldName.value === 'ry_code') employeeInfo.code = editForm.value;
+    else if (editFieldName.value === 'position') employeeInfo.position = editForm.value;
+    else if (editFieldName.value === 'job_level') employeeInfo.level = editForm.value;
+    else if (editFieldName.value === 'phone') employeeInfo.phone = editForm.value;
+    else if (editFieldName.value === 'email') employeeInfo.email = editForm.value;
+    editDialogVisible.value = false;
+  } catch (e) {
+    ElMessage.error('保存失败');
+  }
+};
+
+const exportWeeklyReport = () => {
+  ElMessage.info('工作周报导出功能开发中，敬请期待');
+};
 </script>
 
-<style lang="scss" scoped>
-.training-detail-page {
+<style scoped>
+.employee-workspace {
+  display: flex;
   height: 100%;
-  background-color: #f0f2f5;
-  padding: 16px;
-  box-sizing: border-box;
-
-  .main-row {
-    height: calc(100% - 32px);
-    margin: 0 !important;
-
-    .el-col {
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-    }
-  }
-
-  .left-panel,
-  .right-panel {
-    background-color: #fff;
-    border-radius: 4px;
-    box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
-    overflow: hidden;
-  }
-
-  .panel-tabs {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-
-    :deep(.el-tabs__header) {
-      margin-bottom: 0;
-      padding: 0 16px;
-      background-color: #fafafa;
-      border-bottom: 1px solid #e4e7ed;
-    }
-
-    :deep(.el-tabs__nav-wrap) {
-      &::after {
-        height: 0;
-      }
-    }
-
-    :deep(.el-tabs__item) {
-      height: 40px;
-      line-height: 40px;
-      font-size: 14px;
-
-      &.is-active {
-        font-weight: bold;
-      }
-    }
-
-    :deep(.el-tabs__content) {
-      flex: 1;
-      overflow: hidden;
-      padding: 0;
-    }
-
-    .tab-content-wrapper {
-      height: 100%;
-      display: flex;
-      flex-direction: column;
-      padding: 16px;
-      box-sizing: border-box;
-
-      .toolbar {
-        margin-bottom: 12px;
-        flex-shrink: 0;
-      }
-
-      .el-form.basic-info-form {
-        height: 100%;
-        overflow-y: auto;
-        padding-right: 10px;
-        scrollbar-width: thin;
-
-        &::-webkit-scrollbar {
-          width: 6px;
-        }
-
-        &::-webkit-scrollbar-thumb {
-          background-color: #dcdfe6;
-          border-radius: 3px;
-        }
-
-        .form-buttons {
-          position: sticky;
-          bottom: 0;
-          background-color: #fff;
-          padding-top: 10px;
-          border-top: 1px solid #eee;
-        }
-      }
-
-      .el-table {
-        flex: 1;
-        overflow: hidden;
-        scrollbar-width: thin;
-
-        &::-webkit-scrollbar {
-          width: 6px;
-          height: 6px;
-        }
-
-        &::-webkit-scrollbar-thumb {
-          background-color: #dcdfe6;
-          border-radius: 3px;
-        }
-      }
-    }
-  }
-
-  :deep(.el-icon) {
-    vertical-align: middle;
-  }
+  width: 100%;
+  background: #f5f7fa;
+  overflow: hidden;
 }
 
-:global(html),
-:global(body) {
+.workspace-container {
+  display: flex;
+  width: 100%;
+  height: 100%;
+}
+
+.left-panel {
+  width: 35%;
+  background: #fff;
+  border-right: 1px solid #e4e7ed;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.right-panel {
+  width: 65%;
+  background: #fff;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.left-tabs,
+.right-tabs {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.left-tabs :deep(.el-tabs__header),
+.right-tabs :deep(.el-tabs__header) {
+  margin: 0;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e8edf2 100%);
+  border-bottom: 1px solid #e4e7ed;
+}
+
+.left-tabs :deep(.el-tabs__nav-wrap)::after,
+.right-tabs :deep(.el-tabs__nav-wrap)::after {
+  display: none;
+}
+
+.left-tabs :deep(.el-tabs__content),
+.right-tabs :deep(.el-tabs__content) {
+  flex: 1;
+  overflow: hidden;
+}
+
+.left-tabs :deep(.el-tab-pane),
+.right-tabs :deep(.el-tab-pane) {
+  height: 100%;
+  overflow: hidden;
+}
+
+.tab-content {
+  padding: 15px;
+  height: 100%;
+  overflow-y: auto;
   scrollbar-width: thin;
 }
 
-:global(::-webkit-scrollbar) {
-  width: 8px;
-  height: 8px;
+.section-header {
+  display: flex;
+  align-items: center;
+  padding: 12px 15px;
+  background: linear-gradient(135deg, #f0f4ff 0%, #e8f0ff 100%);
+  border-radius: 8px;
+  margin-bottom: 15px;
 }
 
-:global(::-webkit-scrollbar-thumb) {
-  background-color: #c0c4cc;
-  border-radius: 4px;
+.section-header i {
+  color: #667eea;
+  font-size: 18px;
+  margin-right: 10px;
 }
 
-:global(::-webkit-scrollbar-track) {
-  background-color: #f5f7fa;
+.section-title {
+  flex: 1;
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+}
+
+.filter-bar {
+  display: flex;
+  margin-bottom: 15px;
+}
+
+.task-list,
+.schedule-list,
+.notification-list {
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+
+.task-item,
+.schedule-item {
+  padding: 12px 15px;
+  border-bottom: 1px solid #f0f0f0;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.task-item:hover,
+.schedule-item:hover {
+  background: #f5f7fa;
+}
+
+.task-name,
+.schedule-name {
+  font-size: 14px;
+  color: #409eff;
+  margin-bottom: 8px;
+}
+
+.task-name i,
+.schedule-name i {
+  margin-right: 5px;
+}
+
+.task-info,
+.schedule-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #666;
+}
+
+.task-date,
+.schedule-time {
+  color: #999;
+}
+
+.schedule-location {
+  color: #67c23a;
+}
+
+.info-card {
+  padding: 15px;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e8f4ff 100%);
+  border-radius: 8px;
+  margin-bottom: 15px;
+}
+
+.info-row {
+  display: flex;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid #e8f0ff;
+}
+
+.info-row:last-child {
+  border-bottom: none;
+}
+
+.info-label {
+  width: 100px;
+  color: #666;
+  font-size: 14px;
+}
+
+.info-value {
+  flex: 1;
+  color: #333;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.info-edit {
+  color: #409eff;
+  cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 0.3s;
+}
+
+.info-edit:hover {
+  opacity: 1;
+}
+
+.duty-link {
+  display: flex;
+  align-items: center;
+  padding: 15px;
+  background: linear-gradient(135deg, #fff7e6 0%, #fff3d9 100%);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.duty-link:hover {
+  background: linear-gradient(135deg, #ffe6cc 0%, #ffd9b3 100%);
+}
+
+.duty-link i {
+  color: #fa8c16;
+  margin-right: 10px;
+}
+
+.duty-link span {
+  flex: 1;
+  color: #fa8c16;
+  font-weight: 500;
+}
+
+.duty-link .fa-angle-right {
+  color: #fa8c16;
+}
+
+.todo-section {
+  margin-bottom: 20px;
+}
+
+.todo-title {
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  color: #333;
+  margin-bottom: 10px;
+  padding: 10px 15px;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e8edf2 100%);
+  border-radius: 6px;
+}
+
+.todo-title i {
+  color: #667eea;
+  margin-right: 8px;
+}
+
+.todo-list {
+  overflow-y: auto;
+  max-height: 200px;
+  scrollbar-width: thin;
+}
+
+.todo-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 15px;
+  border-bottom: 1px solid #f0f0f0;
+}
+
+.todo-name {
+  color: #409eff;
+  cursor: pointer;
+  flex: 1;
+}
+
+.todo-name i {
+  margin-right: 5px;
+}
+
+.progress-stats {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 15px;
+  margin-bottom: 20px;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.stat-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 15px;
+  border-radius: 10px;
+  color: #fff;
+  min-width: 0;
+}
+
+.stat-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.stat-label {
+  font-size: 12px;
+  opacity: 0.9;
+  margin-bottom: 5px;
+}
+
+.stat-value {
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.stat-icon {
+  font-size: 32px;
+  opacity: 0.5;
+}
+
+.trend-section {
+  margin-bottom: 20px;
+}
+
+.trend-title {
+  display: flex;
+  align-items: center;
+  font-size: 14px;
+  color: #333;
+  margin-bottom: 15px;
+  padding: 10px 15px;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e8edf2 100%);
+  border-radius: 6px;
+}
+
+.trend-title i {
+  color: #667eea;
+  margin-right: 8px;
+}
+
+.chart-container {
+  width: 100%;
+  height: 250px;
+  background: linear-gradient(135deg, #fafafa 0%, #f5f5f5 100%);
+  border-radius: 8px;
+  padding: 15px;
+}
+
+.export-section {
+  text-align: center;
+  padding: 20px;
+}
+
+.notification-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 15px;
+  background: linear-gradient(135deg, #f5f7fa 0%, #e8edf2 100%);
+  border-radius: 8px;
+  margin-bottom: 15px;
+}
+
+.notification-title {
+  display: flex;
+  align-items: center;
+  font-size: 16px;
+  font-weight: 600;
+  color: #333;
+}
+
+.notification-title i {
+  color: #667eea;
+  margin-right: 8px;
+}
+
+.notification-item {
+  display: flex;
+  align-items: flex-start;
+  padding: 15px;
+  border-bottom: 1px solid #f0f0f0;
+  transition: background 0.3s;
+}
+
+.notification-item:hover {
+  background: #f5f7fa;
+}
+
+.notification-item.unread {
+  background: #f0f9ff;
+}
+
+.notification-icon {
+  width: 40px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border-radius: 50%;
+  margin-right: 12px;
+  flex-shrink: 0;
+}
+
+.notification-icon i {
+  color: #fff;
+  font-size: 16px;
+}
+
+.notification-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.notification-time {
+  font-size: 12px;
+  color: #999;
+  margin-bottom: 5px;
+}
+
+.notification-text {
+  font-size: 14px;
+  color: #333;
+  margin-bottom: 5px;
+  word-break: break-all;
+}
+
+.notification-source {
+  font-size: 12px;
+  color: #666;
+}
+
+:deep(.el-tabs__item) {
+  padding: 0 20px;
+  height: 50px;
+  line-height: 50px;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+:deep(.el-tabs__item.is-active) {
+  color: #667eea;
+}
+
+:deep(.el-tabs__active-bar) {
+  background-color: #667eea;
+}
+
+:deep(.el-progress) {
+  display: inline-flex;
+  align-items: center;
+}
+
+:deep(.el-progress__text) {
+  font-size: 12px !important;
+}
+
+.iframe-container {
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  overflow-y: auto;
 }
 </style>

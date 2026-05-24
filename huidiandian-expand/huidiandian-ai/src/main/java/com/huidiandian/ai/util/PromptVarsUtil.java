@@ -12,7 +12,6 @@ import com.huidiandian.lowcode.domain.SysLcSubsystem;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysCategoryTreeService;
 import com.huidiandian.system.service.ISysConfigService;
-import com.huidiandian.system.service.ISysDictDataService;
 import com.huidiandian.system.service.ISysRoleService;
 import com.huidiandian.common.core.domain.entity.SysRole;
 import com.huidiandian.common.core.page.TableDataInfo;
@@ -34,9 +33,6 @@ import org.dromara.warm.flow.core.service.InsService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -138,6 +134,8 @@ public class PromptVarsUtil {
                 content = replaceWebSummary(content);
             if (content.contains("{web_content}"))
                 content = replaceWebContent(content);
+            if (content.contains("{web_requirement}"))
+                content = replaceWebRequirement(content);
             if (content.contains("{child_nodes}"))
                 content = replaceChildNodes(content);
             if (content.contains("{child_nodes_1}"))
@@ -351,6 +349,18 @@ public class PromptVarsUtil {
         return replaceVal(content, "{web_content}", value);
     }
 
+    /** {web_requirement} 系统需求说明（从需求分析模块读取 requirementContent 字段） */
+    public String replaceWebRequirement(String content) {
+        RequirementAnalysis analysis = requirementAnalysisService.getById(1L);
+        String value = analysis != null && analysis.getRequirementContent() != null ? analysis.getRequirementContent()
+                : "暂未填写";
+        // 过滤 HTML 标签，确保输出纯文本
+        if (StringUtils.isNotEmpty(value)) {
+            value = value.replaceAll("<[^>]*>", "");
+        }
+        return replaceVal(content, "{web_requirement}", value);
+    }
+
     /** {child_nodes} 所有子系统名称，逗号分隔 */
     public String replaceChildNodes(String content) {
         SysCategoryTree query = new SysCategoryTree();
@@ -559,6 +569,8 @@ public class PromptVarsUtil {
         return replaceVal(content, "{target_node_requirement_response}", value != null ? value : "");
     }
 
+
+
     /** {target_node_modules} 当前子系统节点下所有模块名称 */
     public String replaceTargetNodeModules(String content, Long nodeId) {
         if (nodeId == null)
@@ -724,13 +736,13 @@ public class PromptVarsUtil {
 
         // 1. 获取 "数据详情" pageFunctionType 的 ID
         SysCategoryTree typeQuery = new SysCategoryTree();
-        typeQuery.setNodeValue("data_detail");
         typeQuery.setCategoryType("page_func_type");
         List<SysCategoryTree> types = categoryTreeService.selectSysCategoryTreeList(typeQuery);
         Long detailTypeId = 2243L; // 默认 fallback
         if (types != null && !types.isEmpty()) {
             detailTypeId = types.stream()
                     .filter(t -> t.getParentId() != null && t.getParentId() != 0L)
+                    .filter(t -> "data_detail".equals(t.getNodeValue()))
                     .findFirst()
                     .map(SysCategoryTree::getId)
                     .orElse(2243L);
@@ -748,6 +760,13 @@ public class PromptVarsUtil {
             query.setPageFunctionType(detailTypeId);
             List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
             if (pages != null) {
+                for (SysLcPageSource p : pages) {
+                    p.setModelTableName(table.getTableName());
+                    if (p.getParams() == null) {
+                        p.setParams(new HashMap<>());
+                    }
+                    p.getParams().put("modelName", table.getModuleName());
+                }
                 detailPages.addAll(pages);
             }
         }
@@ -766,11 +785,22 @@ public class PromptVarsUtil {
             detailPages.addAll(independentPages);
         }
 
-        // 5. 格式化拼接详情页面名称（去重）
+        // 5. 格式化拼接详情页面名称和对应的路由地址（去重）
         String value = detailPages.stream()
-                .map(SysLcPageSource::getPageName)
+                .map(p -> {
+                    String subCat = "common";
+                    if (StringUtils.isNotEmpty(p.getModelTableName())) {
+                        subCat = p.getModelTableName();
+                    } else if (p.getPageCategory() != null) {
+                        subCat = String.valueOf(p.getPageCategory());
+                    } else {
+                        subCat = String.valueOf(nodeId);
+                    }
+                    String route = "/dynamic/" + subCat + "/" + p.getPageCode();
+                    return p.getPageName() + "(" + route + ")";
+                })
                 .distinct()
-                .collect(Collectors.joining("、"));
+                .collect(Collectors.joining("\n"));
 
         return replaceVal(content, "{target_node_detail_templates}", value);
     }

@@ -370,14 +370,16 @@ function insertTag(tagValue) {
     const textarea = proxy.$refs.contentRef.$el.querySelector('textarea');
     const startPos = textarea.selectionStart;
     const endPos = textarea.selectionEnd;
+    const scrollTop = textarea.scrollTop; // 记录插入前的滚动高度
     const content = form.value.content || "";
     form.value.content = content.substring(0, startPos) + tagValue + content.substring(endPos);
 
-    // 异步聚焦并恢复光标位置
+    // 异步聚焦并恢复光标位置和滚动位置
     nextTick(() => {
         textarea.focus();
         const newPos = startPos + tagValue.length;
         textarea.setSelectionRange(newPos, newPos);
+        textarea.scrollTop = scrollTop; // 恢复滚动高度
     });
 }
 

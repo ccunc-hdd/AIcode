@@ -102,6 +102,7 @@ function handleAddModule() {
     localModules.value.push({
         name: '',
         categoryId: props.subsystem.id, // 绑定当前子系统 ID
+        orderNum: localModules.value.length + 1,
         added: false
     });
 }
@@ -209,6 +210,7 @@ function handleReRecommend() {
                         name: name.trim(),
                         tableComment: content ? content.trim() : '',
                         categoryId: props.subsystem.id, // 绑定当前子系统 ID
+                        orderNum: localModules.value.length + 1,
                         added: false // AI 新推荐的属于“待添加”状态
                     });
                     addCount++;
@@ -244,12 +246,13 @@ function handleConfirmSubmit() {
 
     // 构造提交数据 (对应低代码 SysLcModelTable 实体)
     const subsystemId = props.subsystem.id;
-    const submitData = localModules.value.map((m) => ({
+    const submitData = localModules.value.map((m, idx) => ({
         id: m.id || null,
         moduleName: m.name.trim(),
         tableName: m.tableName,
         tableComment: m.tableComment || null,
-        categoryId: m.categoryId || subsystemId
+        categoryId: m.categoryId || subsystemId,
+        orderNum: m.orderNum || (idx + 1)
     }));
     request({
         url: '/api/lc/model/table/batchUpdate',

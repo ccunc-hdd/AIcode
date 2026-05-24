@@ -1,776 +1,1016 @@
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1, '系统管理', 0, 1, 'system', NULL, '', '', 1, 0, 'M', '0',
-'0', '', 'system', 'admin', '2026-02-02 10:07:38', '', NULL, '系统管理目录', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2, '系统监控', 0, 2, 'monitor', NULL, '', '', 1, 0, 'M', '0',
-'0', '', 'monitor', 'admin', '2026-02-02 10:07:38', '', NULL, '系统监控目录', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (3, '报表管理', 0, 3, 'jimu', NULL, '', '', 1, 0, 'M', '0',
-'0', '', 'chart', 'admin', '2026-02-02 10:07:38', 'admin', '2026-02-04 09:57:45', '系统工具目录', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (5, '低代码', 0, 4, 'lowCode', NULL, NULL, 'lc_test_list', 1, 0, 'M',
-'0', '0', '', 'code', 'admin', '2026-02-04 17:23:51', 'admin', '2026-02-12 14:53:21', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (100, '用户管理', 1, 1, 'user', 'system/user/index', '', '',
-1, 0, 'C', '0', '0', 'system:user:list', 'user', 'admin', '2026-02-02 10:07:38', '', NULL, '用户管理菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (101, '角色管理', 1, 2, 'role', 'system/role/index', '', '',
-1, 0, 'C', '0', '0', 'system:role:list', 'peoples', 'admin', '2026-02-02 10:07:38', '', NULL, '角色管理菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (102, '菜单管理', 1, 3, 'menu', 'system/menu/index', '', '',
-1, 0, 'C', '0', '0', 'system:menu:list', 'tree-table', 'admin', '2026-02-02 10:07:38', '', NULL, '菜单管理菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (103, '部门管理', 1, 4, 'dept', 'system/dept/index', '', '',
-1, 0, 'C', '0', '0', 'system:dept:list', 'tree', 'admin', '2026-02-02 10:07:38', '', NULL, '部门管理菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (104, '岗位管理', 1, 5, 'post', 'system/post/index', '', '',
-1, 0, 'C', '0', '0', 'system:post:list', 'post', 'admin', '2026-02-02 10:07:38', '', NULL, '岗位管理菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (105, '字典管理', 1, 6, 'dict', 'system/dict/index', '', '',
-1, 0, 'C', '0', '0', 'system:dict:list', 'dict', 'admin', '2026-02-02 10:07:38', 'admin', '2026-02-26 00:44:11',
-'字典管理菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (106, '参数设置', 1, 7, 'config', 'system/config/index', '',
-'', 1, 0, 'C', '0', '0', 'system:config:list', 'edit', 'admin', '2026-02-02 10:07:38', '', NULL, '参数设置菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (107, '通知公告', 1, 8, 'noticeList', 'system/notice/index',
-'', '', 1, 0, 'C', '0', '0', 'system:notice:list', 'message', 'admin', '2026-02-02 10:07:38', 'admin', '2026-02-26
-00:46:06', '通知公告菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (108, '日志管理', 1, 9, 'log', '', '', '', 1, 0, 'M', '0',
-'0', '', 'log', 'admin', '2026-02-02 10:07:38', '', NULL, '日志管理菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (109, '在线用户', 2, 1, 'online', 'monitor/online/index', '',
-'', 1, 0, 'C', '0', '0', 'monitor:online:list', 'online', 'admin', '2026-02-02 10:07:38', '', NULL, '在线用户菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (110, '定时任务', 2, 2, 'job', 'monitor/job/index', '', '', 1,
-0, 'C', '0', '0', 'monitor:job:list', 'job', 'admin', '2026-02-02 10:07:38', '', NULL, '定时任务菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (111, '数据监控', 2, 3, 'druid', 'monitor/druid/index', '',
-'', 1, 0, 'C', '0', '0', 'monitor:druid:list', 'druid', 'admin', '2026-02-02 10:07:38', '', NULL, '数据监控菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (112, '服务监控', 2, 4, 'server', 'monitor/server/index', '',
-'', 1, 0, 'C', '0', '0', 'monitor:server:list', 'server', 'admin', '2026-02-02 10:07:38', '', NULL, '服务监控菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (113, '缓存监控', 2, 5, 'cache', 'monitor/cache/index', '',
-'', 1, 0, 'C', '0', '0', 'monitor:cache:list', 'redis', 'admin', '2026-02-02 10:07:38', '', NULL, '缓存监控菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (114, '缓存列表', 2, 6, 'cacheList', 'monitor/cache/list', '',
-'', 1, 0, 'C', '0', '0', 'monitor:cache:list', 'redis-list', 'admin', '2026-02-02 10:07:38', '', NULL, '缓存列表菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (500, '操作日志', 108, 1, 'operlog', 'monitor/operlog/index',
-'', '', 1, 0, 'C', '0', '0', 'monitor:operlog:list', 'form', 'admin', '2026-02-02 10:07:38', '', NULL, '操作日志菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (501, '登录日志', 108, 2, 'logininfor',
-'monitor/logininfor/index', '', '', 1, 0, 'C', '0', '0', 'monitor:logininfor:list', 'logininfor', 'admin', '2026-02-02
-10:07:38', '', NULL, '登录日志菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1000, '用户查询', 100, 1, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:user:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1001, '用户新增', 100, 2, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:user:add', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1002, '用户修改', 100, 3, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:user:edit', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1003, '用户删除', 100, 4, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:user:remove', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1004, '用户导出', 100, 5, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:user:export', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1005, '用户导入', 100, 6, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:user:import', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1006, '重置密码', 100, 7, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:user:resetPwd', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1007, '角色查询', 101, 1, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:role:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1008, '角色新增', 101, 2, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:role:add', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1009, '角色修改', 101, 3, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:role:edit', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1010, '角色删除', 101, 4, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:role:remove', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1011, '角色导出', 101, 5, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:role:export', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1012, '菜单查询', 102, 1, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:menu:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1013, '菜单新增', 102, 2, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:menu:add', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1014, '菜单修改', 102, 3, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:menu:edit', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1015, '菜单删除', 102, 4, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:menu:remove', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1016, '部门查询', 103, 1, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:dept:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1017, '部门新增', 103, 2, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:dept:add', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1018, '部门修改', 103, 3, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:dept:edit', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1019, '部门删除', 103, 4, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:dept:remove', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1020, '岗位查询', 104, 1, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:post:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1021, '岗位新增', 104, 2, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:post:add', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1022, '岗位修改', 104, 3, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:post:edit', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1023, '岗位删除', 104, 4, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:post:remove', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1024, '岗位导出', 104, 5, '', '', '', '', 1, 0, 'F', '0',
-'0', 'system:post:export', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1025, '字典查询', 105, 1, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:dict:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1026, '字典新增', 105, 2, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:dict:add', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1027, '字典修改', 105, 3, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:dict:edit', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1028, '字典删除', 105, 4, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:dict:remove', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1029, '字典导出', 105, 5, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:dict:export', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1030, '参数查询', 106, 1, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:config:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1031, '参数新增', 106, 2, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:config:add', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1032, '参数修改', 106, 3, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:config:edit', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1033, '参数删除', 106, 4, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:config:remove', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1034, '参数导出', 106, 5, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:config:export', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1035, '公告查询', 107, 1, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:notice:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1036, '公告新增', 107, 2, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:notice:add', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1037, '公告修改', 107, 3, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:notice:edit', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1038, '公告删除', 107, 4, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'system:notice:remove', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1039, '操作查询', 500, 1, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:operlog:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1040, '操作删除', 500, 2, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:operlog:remove', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1041, '日志导出', 500, 3, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:operlog:export', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1042, '登录查询', 501, 1, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:logininfor:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1043, '登录删除', 501, 2, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:logininfor:remove', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1044, '日志导出', 501, 3, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:logininfor:export', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1045, '账户解锁', 501, 4, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:logininfor:unlock', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1046, '在线查询', 109, 1, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:online:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1047, '批量强退', 109, 2, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:online:batchLogout', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1048, '单条强退', 109, 3, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:online:forceLogout', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1049, '任务查询', 110, 1, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:job:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1050, '任务新增', 110, 2, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:job:add', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1051, '任务修改', 110, 3, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:job:edit', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1052, '任务删除', 110, 4, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:job:remove', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1053, '状态修改', 110, 5, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:job:changeStatus', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1054, '任务导出', 110, 6, '#', '', '', '', 1, 0, 'F', '0',
-'0', 'monitor:job:export', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1106, '流程管理', 0, 50, 'flow', NULL, NULL, 'lc_test_list', 1, 0, 'M',
-'0', '0', '', 'cascader', 'admin', '2023-04-11 11:02:28', 'admin', '2026-03-02 16:34:47', '', '0,2');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1107, '流程定义', 1106, 1, 'definition',
-'flow/definition/index', NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'flow:definition:list', 'online', 'admin', '2023-04-11
-13:06:38', 'admin', '2023-04-13 13:00:05', '流程定义菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1108, '流程定义查询', 1107, 1, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'flow:definition:query', '#', 'admin', '2023-04-11 13:06:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1109, '流程定义新增', 1107, 2, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'flow:definition:add', '#', 'admin', '2023-04-11 13:06:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1110, '流程设计', 1107, 3, '#', '', NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'flow:definition:design', '#', 'admin', '2023-04-11 13:06:38', 'admin', '2023-04-14 12:01:20', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1111, '流程定义修改', 1107, 4, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'flow:definition:edit', '#', 'admin', '2023-04-11 13:06:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1112, '流程定义删除', 1107, 5, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'flow:definition:remove', '#', 'admin', '2023-04-11 13:06:38', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1114, '跳转规则配置', 1107, 7, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'flow:definition:skip', '#', 'admin', '2023-04-13 01:11:24', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1115, '查看流程设计', 1107, 8, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'flow:definition:queryDesign', '#', 'admin', '2023-04-14 12:02:37', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1116, '发布', 1107, 9, '', NULL, NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'flow:definition:publish', '#', 'admin', '2023-04-14 17:03:57', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1117, '取消发布', 1107, 10, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'flow:definition:unPublish', '#', 'admin', '2023-04-14 23:05:27', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1118, '待办任务', 1106, 2, 'todo', 'flow/task/todo/index',
-NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'flow:execute:toDoPage', 'guide', 'admin', '2023-04-17 17:21:21', 'admin', '2023-06-11
-00:33:39', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1119, '办理', 1118, 2, '', NULL, NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'flow:execute:handle', '#', 'admin', '2023-04-22 16:03:38', 'admin', '2023-06-02 08:59:46', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1122, '已办任务', 1106, 3, '1', 'flow/task/done/index', NULL,
-'', 1, 0, 'C', '0', '0', 'flow:execute:donePage', 'druid', 'admin', '2023-05-06 13:01:37', 'admin', '2023-06-02
-08:59:50', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1123, '已办任务历史记录', 1122, 1, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'flow:execute:doneList', '#', 'admin', '2023-06-02 13:12:11', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (1124, '导入流程定义', 1107, 11, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'flow:definition:importDefinition', '#', 'admin', '2023-06-04 23:52:33', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2000, '设计', 2001, 1, 'design', 'jimu/report/design',
-NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'jimu:report:list', 'edit', 'admin', '2026-02-03 16:38:48', 'admin', '2026-02-12
-15:13:18', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2001, '报表设计', 3, 1, 'report', NULL, NULL, 'lc_test_list', 1, 0, 'M',
-'0', '0', NULL, 'build', 'admin', '2026-02-04 10:02:22', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2002, '预览报表', 2001, 2, 'view', 'jimu/report/view',
-'{\"id\":\"864668240323870720\"}', '', 1, 0, 'C', '0', '0', '', 'server', 'admin', '2026-02-04 10:03:57', 'admin',
-'2026-02-04 10:16:58', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2003, 'BI设计', 3, 2, 'bi', NULL, NULL, 'lc_test_list', 1, 0, 'M', '0',
-'0', NULL, 'druid', 'admin', '2026-02-04 10:20:49', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2004, '大屏设计', 2003, 1, 'bidesign', 'jimu/bi/design',
-NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'jimu:bi:list', 'edit', 'admin', '2026-02-04 10:22:54', 'admin', '2026-02-12 15:12:59',
-'', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2005, '预览大屏', 2003, 2, 'viewbi', 'jimu/bi/view',
-'{\"id\":\"1050259677357637632\"}', '', 1, 0, 'C', '0', '0', '', 'eye-open', 'admin', '2026-02-04 10:23:53', 'admin',
-'2026-02-04 10:24:28', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2006, '抄送任务', 1106, 4, 'notice', 'flow/notice/index',
-NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'flow:execute:copyPage', 'email', 'admin', '2024-06-27 09:18:06', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2007, '数据库测试链接', 2003, 1, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'drag:datasource:testConnection', '#', 'admin', '2026-02-04 11:22:51', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2008, '清空回收站', 2003, 2, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'drag:clear:recovery', '#', 'admin', '2026-02-04 11:25:11', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2009, 'sql解析', 2003, 3, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'drag:analysis:sql', '#', 'admin', '2026-02-04 11:25:57', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2010, '获取所有数据', 2003, 4, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'drag:design:getTotalData', '#', 'admin', '2026-02-04 11:26:36', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2012, '页面设计管理', 5, 1, 'lowCodeList', 'lowCode/list',
-NULL, 'lc_test_list', 1, 0, 'C', '1', '0', 'lowcode:design:list', 'druid', 'admin', '2026-02-04 17:26:43', 'admin', '2026-03-05
-15:28:27', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2039, '新增页面', 2012, 1, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:design:add', '#', 'admin', '2026-02-12 17:30:16', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2040, '修改页面', 2012, 2, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:design:edit', '#', 'admin', '2026-02-12 17:30:27', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2041, '删除页面', 2012, 3, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:design:remove', '#', 'admin', '2026-02-12 17:30:50', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2042, '设计页面', 2012, 4, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:design:design', '#', 'admin', '2026-02-12 17:31:13', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2043, '表单管理', 5, 2, 'modelList', 'lowCode/model/index',
-NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'lowcode:model:list', 'excel', 'admin', '2026-02-23 00:05:43', 'admin', '2026-03-12
-05:32:42', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2044, '数据类别管理', 1, 10, 'tree',
-'system/categoryTree/index', NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'system:categoryTree:list', 'cascader', 'admin', '2026-02-25
-21:26:38', 'admin', '2026-03-03 10:54:13', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2045, '节点查询', 2044, 1, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'system:categoryTree:query', '#', 'admin', '2026-02-25 21:27:19', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2046, '节点新增', 2044, 2, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'system:categoryTree:add', '#', 'admin', '2026-02-25 21:28:03', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2047, '节点修改', 2044, 3, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'system:categoryTree:edit', '#', 'admin', '2026-02-25 21:36:22', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2048, '节点删除', 2044, 4, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'system:categoryTree:remove', '#', 'admin', '2026-02-25 21:36:48', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2049, '文件管理', 1, 10, 'file', 'system/library/index',
-NULL, 'lc_test_list', 1, 0, 'C', '0', '0', NULL, 'documentation', 'admin', '2026-02-26 15:22:35', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2050, '表单查询', 2043, 1, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:model:query', '#', 'admin', '2026-02-27 11:53:13', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2051, '表单新增', 2043, 2, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:model:add', '#', 'admin', '2026-02-27 11:53:34', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2052, '表单修改', 2043, 3, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:model:edit', '#', 'admin', '2026-02-27 11:53:50', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2053, '表单删除', 2043, 4, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:model:remove', '#', 'admin', '2026-02-27 11:54:05', 'admin', '2026-02-27 11:54:39', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2054, '字段查询', 2043, 5, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:column:query', '#', 'admin', '2026-02-27 11:54:28', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2055, '字段新增', 2043, 6, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:column:add', '#', 'admin', '2026-02-27 11:55:02', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2056, '字段编辑', 2043, 7, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:column:edit', '#', 'admin', '2026-02-27 11:55:24', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2057, '字段删除', 2043, 8, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:column:remove', '#', 'admin', '2026-02-27 11:55:43', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2058, 'AI辅助', 0, 5, 'ai', NULL, NULL, 'lc_test_list', 1, 0, 'M', '0',
-'0', '', 'international', 'admin', '2026-03-02 13:07:06', 'admin', '2026-03-03 14:12:36', '', '0,1,2');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2059, '提示词管理', 2058, 1, 'prompt', 'ai/prompt/index',
-NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'ai:prompt:list', 'dict', 'admin', '2026-03-02 13:10:12', 'admin', '2026-03-02 16:27:55',
-'', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2060, '新增提示词', 2059, 1, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'ai:prompt:add', '#', 'admin', '2026-03-02 13:11:51', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2061, '修改提示词', 2059, 2, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'ai:prompt:edit', '#', 'admin', '2026-03-02 13:12:17', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2062, '删除提示词', 2059, 3, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'ai:prompt:remove', '#', 'admin', '2026-03-02 13:12:33', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2063, '提示词查询', 2059, 4, '', NULL, NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'ai:prompt:query', '#', 'admin', '2026-03-02 13:14:32', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2064, '提示词综合管理', 2058, 2, 'manage', 'ai/prompt/manage',
-NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'ai:prompt:list', 'documentation', 'admin', '2026-03-02 14:44:58', 'admin', '2026-03-02
-16:28:10', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2065, '数据服务', 5, 1, 'dataService',
-'lowCode/dataService/index', NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'lowcode:dataService:list', 'code', 'admin', '2026-03-07
-06:22:48', 'admin', '2026-03-07 07:41:58', '数据服务菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2066, '数据服务查询', 2065, 1, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:dataService:query', '#', 'admin', '2026-03-07 06:22:48', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2067, '数据服务新增', 2065, 2, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:dataService:add', '#', 'admin', '2026-03-07 06:22:48', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2068, '数据服务修改', 2065, 3, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:dataService:edit', '#', 'admin', '2026-03-07 06:22:48', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2069, '数据服务删除', 2065, 4, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:dataService:remove', '#', 'admin', '2026-03-07 06:22:48', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2070, '自定义页面管理', 5, 4, 'dynamicPage',
-'lowCode/dynamicPage/index', NULL, 'lc_test_list', 1, 0, 'C', '1', '0', 'system:dynamicPage:list', 'clipboard', 'admin', '2026-03-08
-14:50:25', 'admin', '2026-03-09 10:02:47', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2071, '动态页面查询', 2070, 1, '', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:dynamicPage:query', '#', 'admin', '2026-03-09 10:06:32', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2072, '动态页面新增', 2070, 2, '', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:dynamicPage:add', '#', 'admin', '2026-03-09 10:06:32', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2073, '动态页面发布', 2070, 3, '', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:dynamicPage:publish', '#', 'admin', '2026-03-09 10:06:32', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2074, '动态页面回滚', 2070, 4, '', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'lowcode:dynamicPage:rollback', '#', 'admin', '2026-03-09 10:06:32', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2075, '开发助手', 2058, 1, 'assist', 'ai/assist/index', NULL,
-'', 1, 0, 'C', '0', '0', 'ai:assist:list', 'people', 'admin', '2026-03-10 02:01:52', 'admin', '2026-03-10 02:02:10', '',
-'0,1');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2076, '大模型配置', 2058, 2, 'modelConfig',
-'ai/modelConfig/index', NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'ai:modelConfig:list', 'textarea', 'admin', '2026-03-11
-08:16:28', 'admin', '2026-03-11 15:33:36', '模型配置菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2077, '模型配置查询', 2076, 1, '', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'ai:modelConfig:query', '#', 'admin', '2026-03-11 08:16:28', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2078, '模型配置新增', 2076, 2, '', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'ai:modelConfig:add', '#', 'admin', '2026-03-11 08:16:28', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2079, '模型配置修改', 2076, 3, '', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'ai:modelConfig:edit', '#', 'admin', '2026-03-11 08:16:28', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2080, '模型配置删除', 2076, 4, '', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'ai:modelConfig:remove', '#', 'admin', '2026-03-11 08:16:28', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2081, '模型配置导出', 2076, 5, '', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'ai:modelConfig:export', '#', 'admin', '2026-03-11 08:16:28', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2082, '子系统模块', 2058, 10, 'subsystem',
-'lowCode/subsystem/index', NULL, 'lc_test_list', 1, 0, 'C', '1', '0', 'lowcode:subsystem:list', 'component', 'admin', '2026-03-11
-15:23:01', 'admin', '2026-03-12 03:05:40', '子系统模块管理页面', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2083, '需求分析', 2058, 20, 'requirementAnalysis',
-'ai/requirementAnalysis/index', NULL, 'lc_test_list', 1, 0, 'C', '1', '0', 'ai:requirementAnalysis:list', 'document', 'admin',
-'2026-03-11 15:23:01', 'admin', '2026-03-11 15:25:11', '需求分析详情页', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2084, '修改需求分析', 2083, 1, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'1', '0', 'ai:requirementAnalysis:edit', '#', 'admin', '2026-03-11 15:23:01', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2085, '修改子系统模块', 2082, 1, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'1', '0', 'lowcode:subsystem:edit', '#', 'admin', '2026-03-11 15:24:21', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2086, '数据同步', 1, 100, 'sync', 'lowCode/sync/index', NULL,
-'', 1, 0, 'C', '0', '0', 'lowCode:sync:list', 'enter', 'admin', '2026-03-20 07:43:34', 'admin', '2026-03-20 08:11:38',
-'数据同步管理菜单', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2087, '同步查询', 2086, 1, '#', '', NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'lowCode:sync:query', '#', 'admin', '2026-03-20 07:43:34', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2088, '同步新增', 2086, 2, '#', '', NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'lowCode:sync:add', '#', 'admin', '2026-03-20 07:43:34', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2089, '同步修改', 2086, 3, '#', '', NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'lowCode:sync:edit', '#', 'admin', '2026-03-20 07:43:34', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2090, '同步删除', 2086, 4, '#', '', NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'lowCode:sync:remove', '#', 'admin', '2026-03-20 07:43:34', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2091, '执行同步', 2086, 5, '#', '', NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'lowCode:sync:execute', '#', 'admin', '2026-03-20 07:43:34', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2092, '日志列表', 2086, 6, '#', '', NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'lowCode:sync:log:list', '#', 'admin', '2026-03-20 07:43:34', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2093, '日志删除', 2086, 7, '#', '', NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'lowCode:sync:log:remove', '#', 'admin', '2026-03-20 07:43:34', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2100, '培训管理', 0, 10, 'training', NULL, NULL, 'lc_test_list', 1, 0,
-'M', '0', '0', '', 'education', 'admin', '2026-03-30 11:40:59', 'admin', '2026-03-31 03:20:19', '', '0,3');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2101, '培训计划综合看板', 2100, 1, 'trainingDashboard',
-'business/training/dashboard', NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'business:lcPxjhh:list', 'dashboard', 'admin', '2026-03-30
-11:40:59', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2102, '培训计划查询', 2101, 1, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'business:lcPxjhh:list', '#', 'admin', '2026-03-30 11:40:59', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2103, '培训计划新增', 2101, 2, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'business:lcPxjhh:add', '#', 'admin', '2026-03-30 11:40:59', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2104, '培训计划修改', 2101, 3, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'business:lcPxjhh:edit', '#', 'admin', '2026-03-30 11:40:59', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2105, '培训计划删除', 2101, 4, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'business:lcPxjhh:remove', '#', 'admin', '2026-03-30 11:40:59', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2106, '培训计划导出', 2101, 5, '#', '', NULL, 'lc_test_list', 1, 0, 'F',
-'0', '0', 'business:lcPxjhh:export', '#', 'admin', '2026-03-30 11:40:59', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2114, '日志查询', 2065, 5, '#', '', NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'lowcode:dataService:log:list', '#', 'admin', '2026-03-23 06:28:21', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (2115, '日志删除', 2065, 6, '#', '', NULL, 'lc_test_list', 1, 0, 'F', '0',
-'0', 'lowcode:dataService:log:remove', '#', 'admin', '2026-03-23 06:28:21', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (297271186709159162, '应用管理', 0, 10, 'app_manage', NULL,
-NULL, 'lc_test_list', 1, 0, 'M', '0', '0', '', 'fas fa-globe', 'admin', '2026-03-31 07:29:33', 'admin', '2026-03-31 07:33:57',
-'多应用管理总目录', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (297271186767880131, '我的应用', 297271186709159162, 1,
-'my_app', 'system/app/index', NULL, 'lc_test_list', 1, 0, 'C', '0', '0', 'system:app:list', 'list', 'admin', '2026-03-31 07:29:33',
-'', NULL, '用户拥有的微应用列表', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (297271186780461027, '应用查询', 297271186767880131, 1, '#',
-'', NULL, 'lc_test_list', 1, 0, 'F', '0', '0', 'system:app:query', '#', 'admin', '2026-03-31 07:29:33', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (297271186784655397, '应用新增', 297271186767880131, 2, '#',
-'', NULL, 'lc_test_list', 1, 0, 'F', '0', '0', 'system:app:add', '#', 'admin', '2026-03-31 07:29:33', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (297271186788847891, '应用修改', 297271186767880131, 3, '#',
-'', NULL, 'lc_test_list', 1, 0, 'F', '0', '0', 'system:app:edit', '#', 'admin', '2026-03-31 07:29:33', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (297271186797239535, '应用删除', 297271186767880131, 4, '#',
-'', NULL, 'lc_test_list', 1, 0, 'F', '0', '0', 'system:app:remove', '#', 'admin', '2026-03-31 07:29:33', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (297271186801433973, '进入应用', 297271186767880131, 5, '#',
-'', NULL, 'lc_test_list', 1, 0, 'F', '0', '0', 'system:app:enter', '#', 'admin', '2026-03-31 07:29:33', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (300865694499737600, '客户信息管理', 0, 1,
-'lowcode_cat_297218501964337152', NULL, NULL, '', 1, 1, 'M', '0', '0', 'lowcode:cat:297218501964337152', 'tree-table',
-'', '2026-04-10 05:32:51', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (300865694600400896, 'test', 300865694499737600, 1,
-'lowcode_model_300865563570343936', NULL, NULL, '', 1, 1, 'M', '0', '0', 'lowcode:model:300865563570343936',
-'component', '', '2026-04-10 05:32:51', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (300865694784950272, 'test - 列表页面', 300865694600400896, 1,
-'/main/dynamic/lc_test/list', 'lowCode/dynamicPage/lc_test_list', NULL, 'lc_test_list', 1, 0, 'C', '0', '0',
-'lowcode:page:300865563570343936:list', 'form', '', '2026-04-10 05:32:51', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (302326090297380864, '项目与任务协同', 0, 7,
-'lowcode_cat_297218588773847040', NULL, NULL, '', 1, 1, 'M', '0', '0', 'lowcode:cat:297218588773847040', 'tree-table',
-'', '2026-04-14 06:15:56', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (302326090360295424, '项目结算', 302326090297380864, 8,
-'lowcode_model_301760433042362368', NULL, NULL, '', 1, 1, 'M', '0', '0', 'lowcode:model:301760433042362368',
-'component', '', '2026-04-14 06:15:56', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (302326090444181504, '项目结算工作台', 302326090360295424, 1,
-'/main/dynamic/lc_xmjs/xmjsgzt_1467_0', 'lowCode/dynamicPage/lc_xmjs_xmjsgzt_1467_0', NULL, 'lc_xmjs_xmjsgzt_1467_0', 1, 0, 'C', '0', '0',
-'lowcode:page:301760433042362368:xmjsgzt_1467_0', 'form', '', '2026-04-14 06:15:56', '', '2026-04-14 08:08:02', '',
-'0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (302996431260749824, '任务分配工作台', 302326090297380864, 1,
-'/main/dynamic/lc_rwfp/rwfpgzt_938_0', 'lowCode/dynamicPage/lc_rwfp_rwfpgzt_938_0', NULL, 'lc_rwfp_rwfpgzt_938_0', 1, 0, 'C', '0', '0',
-'lowcode:page:302789635543797760:rwfpgzt_938_0', 'form', '', '2026-04-16 02:39:38', '', '2026-04-17 03:27:38', '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (302997723660029952, '知识库与文档', 0, 1,
-'lowcode_cat_301739880390725632', NULL, NULL, '', 1, 1, 'M', '0', '0', 'lowcode:cat:301739880390725632', 'tree-table',
-'', '2026-04-16 02:44:46', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (302997724125597696, '管理员_知识库总览与配置', 302997723660029952,
-1, '/main/dynamic/301739880390725632/gly_zskzlypz_6206_0', 'lowCode/dynamicPage/301739880390725632_gly_zskzlypz_6206_0', NULL, 'gly_zskzlypz_6206_0', 1, 0, 'C', '0',
-'0', 'lowcode:page:gly_zskzlypz_6206_0', 'form', '', '2026-04-16 02:44:46', '', NULL, '', '0');
-INSERT INTO `base-ry`.`sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`,
-`route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`,
-`update_by`, `update_time`, `remark`, `display_range`) VALUES (303172001726599168, '任务分配管理', 302326090297380864, 1,
-'/main/dynamic/lc_rwfp/list', 'lowCode/dynamicPage/lc_rwfp_list', NULL, 'lc_rwfp_list', 1, 0, 'C', '0', '0',
-'lowcode:page:302789635543797760:list', 'form', '', '2026-04-16 14:17:17', '', '2026-04-19 14:28:28', '', '0');
+<template>
+  <div class="person-detail-container">
+    <el-tabs v-model="activeTab" class="detail-tabs" @tab-change="handleTabChange">
+      <!-- 人员基本信息页签 -->
+      <el-tab-pane label="人员基本信息" name="basic">
+        <div class="tab-content">
+          <!-- 基础信息分组 -->
+          <div class="section-block">
+            <div class="section-header">
+              <i class="fas fa-user section-icon"></i>
+              <span class="section-title">基础信息</span>
+            </div>
+            <div class="section-body">
+              <div class="basic-info-grid">
+                <div class="basic-info-left">
+                  <el-form-item label="人员姓名">
+                    <el-input v-model="formData.name" placeholder="请输入人员姓名" />
+                  </el-form-item>
+                  <el-form-item label="工号编码">
+                    <el-input v-model="formData.employeeCode" placeholder="请输入工号编码" />
+                  </el-form-item>
+                  <el-form-item label="性别">
+                    <el-select v-model="formData.gender" placeholder="请选择性别" clearable>
+                      <el-option
+                        v-for="item in genderOptions"
+                        :key="item.id"
+                        :label="item.name"
+                        :value="item.id"
+                      />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item label="出生日期">
+                    <el-date-picker
+                      v-model="formData.birthDate"
+                      type="date"
+                      placeholder="选择日期"
+                      format="YYYY-MM-DD"
+                      value-format="YYYY-MM-DD"
+                    />
+                  </el-form-item>
+                  <el-form-item label="所属部门">
+                    <el-tree-select
+                      v-model="formData.department"
+                      :data="departmentOptions"
+                      placeholder="请选择所属部门"
+                      check-strictly
+                      :props="{ label: 'label', value: 'id', children: 'children' }"
+                    />
+                  </el-form-item>
+                </div>
+                <div class="basic-info-right">
+                  <el-form-item label="人员照片">
+                    <div class="photo-upload-area">
+                      <ImageUpload
+                        v-model="formData.photo"
+                        :limit="1"
+                        :fileSize="5"
+                        accept=".jpg,.jpeg,.png"
+                      />
+                    </div>
+                  </el-form-item>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 职业信息分组 -->
+          <div class="section-block">
+            <div class="section-header">
+              <i class="fas fa-briefcase section-icon"></i>
+              <span class="section-title">职业信息</span>
+            </div>
+            <div class="section-body">
+              <div class="career-info-grid">
+                <div class="career-field-row">
+                  <el-form-item label="入职日期">
+                    <el-date-picker
+                      v-model="formData.entryDate"
+                      type="date"
+                      placeholder="选择日期"
+                      format="YYYY-MM-DD"
+                      value-format="YYYY-MM-DD"
+                    />
+                  </el-form-item>
+                  <el-form-item label="职位岗位">
+                    <el-input v-model="formData.position" placeholder="请输入职位岗位" />
+                  </el-form-item>
+                  <el-form-item label="职级等级">
+                    <el-select v-model="formData.rankLevel" placeholder="请选择职级" clearable>
+                      <el-option
+                        v-for="item in rankLevelOptions"
+                        :key="item.id"
+                        :label="item.name"
+                        :value="item.id"
+                      />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item label="工作城市">
+                    <el-input v-model="formData.workCity" placeholder="请输入工作城市" />
+                  </el-form-item>
+                </div>
+                <div class="career-field-row">
+                  <el-form-item label="学历">
+                    <el-select v-model="formData.education" placeholder="请选择学历" clearable>
+                      <el-option
+                        v-for="item in educationOptions"
+                        :key="item.id"
+                        :label="item.name"
+                        :value="item.id"
+                      />
+                    </el-select>
+                  </el-form-item>
+                  <el-form-item label="毕业院校">
+                    <el-input v-model="formData.school" placeholder="请输入毕业院校" />
+                  </el-form-item>
+                  <el-form-item label="专业">
+                    <el-input v-model="formData.major" placeholder="请输入专业" />
+                  </el-form-item>
+                </div>
+                <el-form-item label="岗位职责" class="full-width">
+                  <RelatedField
+                    v-model="formData.jobResponsibilities"
+                    placeholder="请选择岗位职责"
+                    :table-name="'lc_gwzz'"
+                    :multiple="true"
+                    @callback="handleJobResponsibilityCallback"
+                  />
+                </el-form-item>
+              </div>
+            </div>
+          </div>
+
+          <!-- 联系信息分组 -->
+          <div class="section-block">
+            <div class="section-header">
+              <i class="fas fa-address-book section-icon"></i>
+              <span class="section-title">联系信息</span>
+            </div>
+            <div class="section-body">
+              <div class="contact-info-grid">
+                <el-form-item label="手机号码">
+                  <el-input v-model="formData.phone" placeholder="请输入手机号码" />
+                </el-form-item>
+                <el-form-item label="电子邮箱">
+                  <el-input v-model="formData.email" placeholder="请输入电子邮箱" />
+                </el-form-item>
+                <el-form-item label="紧急联系人">
+                  <el-input v-model="formData.emergencyContact" placeholder="请输入紧急联系人" />
+                </el-form-item>
+                <el-form-item label="紧急电话">
+                  <el-input v-model="formData.emergencyPhone" placeholder="请输入紧急电话" />
+                </el-form-item>
+                <el-form-item label="备注" class="full-width">
+                  <el-input
+                    v-model="formData.remark"
+                    type="textarea"
+                    :rows="3"
+                    placeholder="请输入备注信息"
+                  />
+                </el-form-item>
+                <el-form-item label="附件" class="full-width">
+                  <FileUpload v-model="formData.attachments" :limit="10" />
+                </el-form-item>
+              </div>
+            </div>
+          </div>
+
+          <!-- 底部按钮 -->
+          <div class="form-footer" v-if="props.mode !== 'view'">
+            <el-button type="primary" @click="handleSubmit" :loading="submitLoading">
+              <i class="fas fa-save"></i> 提交
+            </el-button>
+            <el-button @click="handleReset">
+              <i class="fas fa-undo"></i> 重置
+            </el-button>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- 岗位职责页签 -->
+      <el-tab-pane label="岗位职责" name="responsibility">
+        <div class="tab-content">
+          <div class="section-block">
+            <div class="section-header">
+              <i class="fas fa-tasks section-icon"></i>
+              <span class="section-title">岗位职责列表</span>
+              <el-button type="primary" size="small" class="header-action" @click="handleAddResponsibility">
+                <i class="fas fa-plus"></i> 添加
+              </el-button>
+            </div>
+            <div class="section-body">
+              <el-table :data="responsibilityList" style="width: 100%" v-loading="responsibilityLoading">
+                <el-table-column prop="jobName" label="岗位名称" />
+                <el-table-column prop="jobCode" label="岗位编码" />
+                <el-table-column prop="jobLevel" label="岗位层级">
+                  <template #default="{ row }">
+                    <DictTag :value="row.jobLevel" :options="jobLevelOptions" />
+                  </template>
+                </el-table-column>
+                <el-table-column prop="jobCategory" label="岗位类别">
+                  <template #default="{ row }">
+                    <DictTag :value="row.jobCategory" :options="jobCategoryOptions" />
+                  </template>
+                </el-table-column>
+                <el-table-column prop="department" label="所属部门" />
+                <el-table-column label="操作" width="200" fixed="right">
+                  <template #default="{ row }">
+                    <el-button link type="primary" @click="handleViewResponsibility(row)">查看详情</el-button>
+                    <el-button link type="primary" @click="handleEditResponsibility(row)">编辑</el-button>
+                    <el-button link type="danger" @click="handleDeleteResponsibility(row)">删除</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- 任务管理页签 -->
+      <el-tab-pane label="任务管理" name="task">
+        <div class="tab-content">
+          <div class="section-block">
+            <div class="section-header">
+              <i class="fas fa-list-check section-icon"></i>
+              <span class="section-title">任务列表</span>
+              <el-button type="primary" size="small" class="header-action" @click="handleAddTask">
+                <i class="fas fa-plus"></i> 添加任务
+              </el-button>
+            </div>
+            <div class="section-body">
+              <el-table :data="taskList" style="width: 100%" v-loading="taskLoading">
+                <el-table-column prop="taskName" label="任务名称" />
+                <el-table-column prop="priority" label="优先级">
+                  <template #default="{ row }">
+                    <DictTag :value="row.priority" :options="priorityOptions" />
+                  </template>
+                </el-table-column>
+                <el-table-column prop="taskType" label="任务类型">
+                  <template #default="{ row }">
+                    <DictTag :value="row.taskType" :options="taskTypeOptions" />
+                  </template>
+                </el-table-column>
+                <el-table-column prop="planStart" label="计划开始" />
+                <el-table-column prop="planEnd" label="计划结束" />
+                <el-table-column prop="progress" label="完成进度">
+                  <template #default="{ row }">
+                    <el-progress :percentage="row.progress || 0" />
+                  </template>
+                </el-table-column>
+                <el-table-column label="操作" width="200" fixed="right">
+                  <template #default="{ row }">
+                    <el-button link type="primary" @click="handleViewTask(row)">查看详情</el-button>
+                    <el-button link type="primary" @click="handleEditTask(row)">编辑</el-button>
+                    <el-button link type="danger" @click="handleDeleteTask(row)">删除</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+
+      <!-- 工作日程页签 -->
+      <el-tab-pane label="工作日程" name="schedule">
+        <div class="tab-content">
+          <div class="section-block">
+            <div class="section-header">
+              <i class="fas fa-calendar-alt section-icon"></i>
+              <span class="section-title">日程列表</span>
+              <el-button type="primary" size="small" class="header-action" @click="handleAddSchedule">
+                <i class="fas fa-plus"></i> 添加日程
+              </el-button>
+            </div>
+            <div class="section-body">
+              <el-table :data="scheduleList" style="width: 100%" v-loading="scheduleLoading">
+                <el-table-column prop="title" label="日程标题" />
+                <el-table-column prop="scheduleType" label="日程类型">
+                  <template #default="{ row }">
+                    <DictTag :value="row.scheduleType" :options="scheduleTypeOptions" />
+                  </template>
+                </el-table-column>
+                <el-table-column prop="startTime" label="开始时间" />
+                <el-table-column prop="endTime" label="结束时间" />
+                <el-table-column prop="location" label="地点位置" />
+                <el-table-column label="操作" width="200" fixed="right">
+                  <template #default="{ row }">
+                    <el-button link type="primary" @click="handleViewSchedule(row)">查看详情</el-button>
+                    <el-button link type="primary" @click="handleEditSchedule(row)">编辑</el-button>
+                    <el-button link type="danger" @click="handleDeleteSchedule(row)">删除</el-button>
+                  </template>
+                </el-table-column>
+              </el-table>
+            </div>
+          </div>
+        </div>
+      </el-tab-pane>
+    </el-tabs>
+
+    <!-- 模态窗口 - 使用 dynamic-renderer -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="90%"
+      top="5vh"
+      :close-on-click-modal="false"
+      class="detail-dialog"
+      @closed="handleDialogClosed"
+    >
+      <dynamic-renderer
+        v-if="dialogVisible && formPath"
+        :path="formPath"
+        :mode="formMode"
+        :id="formId"
+        @success="handleFormSuccess"
+      />
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted, computed, getCurrentInstance } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import request from '@/utils/request';
+import Pagination from '@/components/Pagination';
+import DictTag from '@/components/DictTag';
+import FileUpload from '@/components/FileUpload';
+import ImageUpload from '@/components/ImageUpload';
+import ImagePreview from '@/components/ImagePreview';
+import RelatedField from '@/components/RelatedField';
+
+const { proxy } = getCurrentInstance();
+const route = useRoute();
+const router = useRouter();
+
+const props = defineProps({
+  id: {
+    type: [String, Number],
+    default: ''
+  },
+  mode: {
+    type: String,
+    default: 'view'
+  }
+});
+
+const activeTab = ref('basic');
+const submitLoading = ref(false);
+const dialogVisible = ref(false);
+const dialogTitle = ref('');
+const formPath = ref('');
+const formMode = ref('view');
+const formId = ref('');
+
+const formData = reactive({
+  name: '',
+  employeeCode: '',
+  gender: '',
+  birthDate: '',
+  department: '',
+  photo: '',
+  entryDate: '',
+  position: '',
+  rankLevel: '',
+  workCity: '',
+  education: '',
+  school: '',
+  major: '',
+  jobResponsibilities: '',
+  phone: '',
+  email: '',
+  emergencyContact: '',
+  emergencyPhone: '',
+  remark: '',
+  attachments: ''
+});
+
+const originalFormData = ref({});
+
+const departmentOptions = ref([]);
+
+const genderOptions = ref([]);
+const rankLevelOptions = ref([]);
+const educationOptions = ref([]);
+const jobLevelOptions = ref([]);
+const jobCategoryOptions = ref([]);
+const priorityOptions = ref([]);
+const taskTypeOptions = ref([]);
+const scheduleTypeOptions = ref([]);
+
+const responsibilityLoading = ref(false);
+const taskLoading = ref(false);
+const scheduleLoading = ref(false);
+
+const responsibilityList = ref([]);
+const taskList = ref([]);
+const scheduleList = ref([]);
+
+const personId = computed(() => props.id || route.query.id || '');
+
+const getRoutePath = (path) => {
+  const appId = sessionStorage.getItem('App-Id');
+  if (appId) {
+    const routePrefix = route.path.split('/')[1] || 'main';
+    return `/${routePrefix}/${appId}${path}`;
+  }
+  return `/main${path}`;
+};
+
+const getFormPath = (tableName) => {
+  return getRoutePath(`/dynamic/${tableName}/form`);
+};
+
+const fetchCategoryOptions = async (categoryType) => {
+  try {
+    const res = await request({
+      url: '/system/categoryTree/tree',
+      method: 'get',
+      params: { categoryType }
+    });
+    if (res.code === 200 && res.data) {
+      const children = res.data?.[0]?.children || res.data || [];
+      return children.map(item => ({
+        id: item.id,
+        name: item.name
+      }));
+    }
+    return [];
+  } catch (error) {
+    console.error(`获取分类选项失败 [${categoryType}]:`, error);
+    return [];
+  }
+};
+
+const fetchDepartmentTree = async () => {
+  try {
+    const res = await request({
+      url: '/system/dept/list',
+      method: 'get'
+    });
+    if (res.code === 200 && res.data) {
+      departmentOptions.value = res.data || [];
+    }
+  } catch (error) {
+    console.error('获取部门树失败:', error);
+  }
+};
+
+const initCategoryOptions = async () => {
+  const [
+    genderData,
+    rankLevelData,
+    educationData,
+    jobLevelData,
+    jobCategoryData,
+    priorityData,
+    taskTypeData,
+    scheduleTypeData
+  ] = await Promise.all([
+    fetchCategoryOptions('lc_ryxx_category_id'),
+    fetchCategoryOptions('lc_ryxx_job_level'),
+    fetchCategoryOptions('lc_ryxx_education'),
+    fetchCategoryOptions('lc_gwzz_category_id'),
+    fetchCategoryOptions('lc_gwzz_gw_type'),
+    fetchCategoryOptions('lc_rwgl_category_id'),
+    fetchCategoryOptions('lc_rwgl_rw_type'),
+    fetchCategoryOptions('lc_gzrc_category_id')
+  ]);
+
+  genderOptions.value = genderData;
+  rankLevelOptions.value = rankLevelData;
+  educationOptions.value = educationData;
+  jobLevelOptions.value = jobLevelData;
+  jobCategoryOptions.value = jobCategoryData;
+  priorityOptions.value = priorityData;
+  taskTypeOptions.value = taskTypeData;
+  scheduleTypeOptions.value = scheduleTypeData;
+};
+
+const handleTabChange = (tabName) => {
+  activeTab.value = tabName;
+  switch (tabName) {
+    case 'responsibility':
+      loadResponsibilityList();
+      break;
+    case 'task':
+      loadTaskList();
+      break;
+    case 'schedule':
+      loadScheduleList();
+      break;
+  }
+};
+
+const loadPersonInfo = async () => {
+  if (!personId.value) return;
+  try {
+    const res = await request({
+      url: '/api/lc/data-service/get_person_detail_2841',
+      method: 'get',
+      params: { id: personId.value }
+    });
+    if (res.code === 200 && res.data) {
+      const data = res.data;
+      Object.assign(formData, {
+        name: data.name || '',
+        employeeCode: data.employeeCode || '',
+        gender: data.gender || '',
+        birthDate: data.birthDate || '',
+        department: data.department || '',
+        photo: data.photo || '',
+        entryDate: data.entryDate || '',
+        position: data.position || '',
+        rankLevel: data.rankLevel || '',
+        workCity: data.workCity || '',
+        education: data.education || '',
+        school: data.school || '',
+        major: data.major || '',
+        jobResponsibilities: data.jobResponsibilities || '',
+        phone: data.phone || '',
+        email: data.email || '',
+        emergencyContact: data.emergencyContact || '',
+        emergencyPhone: data.emergencyPhone || '',
+        remark: data.remark || '',
+        attachments: data.attachments || ''
+      });
+      Object.assign(originalFormData.value, JSON.parse(JSON.stringify(formData)));
+    }
+  } catch (error) {
+    console.error('加载人员信息失败:', error);
+    ElMessage.error('加载人员信息失败');
+  }
+};
+
+const loadResponsibilityList = async () => {
+  if (!personId.value) return;
+  responsibilityLoading.value = true;
+  try {
+    const res = await request({
+      url: '/api/lc/data-service/get_person_gwzz_list_6732',
+      method: 'get',
+      params: { personId: personId.value }
+    });
+    if (res.code === 200) {
+      responsibilityList.value = res.data || [];
+    }
+  } catch (error) {
+    console.error('加载岗位职责列表失败:', error);
+    ElMessage.error('加载岗位职责列表失败');
+  } finally {
+    responsibilityLoading.value = false;
+  }
+};
+
+const loadTaskList = async () => {
+  if (!personId.value) return;
+  taskLoading.value = true;
+  try {
+    const res = await request({
+      url: '/api/lc/data-service/get_person_rwgl_list_4591',
+      method: 'get',
+      params: { personId: personId.value }
+    });
+    if (res.code === 200) {
+      taskList.value = res.data || [];
+    }
+  } catch (error) {
+    console.error('加载任务列表失败:', error);
+    ElMessage.error('加载任务列表失败');
+  } finally {
+    taskLoading.value = false;
+  }
+};
+
+const loadScheduleList = async () => {
+  if (!personId.value) return;
+  scheduleLoading.value = true;
+  try {
+    const res = await request({
+      url: '/api/lc/data-service/get_person_gzrc_list_8912',
+      method: 'get',
+      params: { personId: personId.value }
+    });
+    if (res.code === 200) {
+      scheduleList.value = res.data || [];
+    }
+  } catch (error) {
+    console.error('加载工作日程列表失败:', error);
+    ElMessage.error('加载工作日程列表失败');
+  } finally {
+    scheduleLoading.value = false;
+  }
+};
+
+const handleSubmit = async () => {
+  submitLoading.value = true;
+  try {
+    const res = await request({
+      url: `/lowCode/data/lc_ryxx/${personId.value}`,
+      method: 'put',
+      data: {
+        title: formData.name,
+        ry_code: formData.employeeCode,
+        category_id: formData.gender,
+        birth_date: formData.birthDate,
+        ssbm: formData.department,
+        ry_photo: formData.photo,
+        entry_date: formData.entryDate,
+        position: formData.position,
+        job_level: formData.rankLevel,
+        work_city: formData.workCity,
+        education: formData.education,
+        graduate_school: formData.school,
+        major: formData.major,
+        gwzz_ids: formData.jobResponsibilities,
+        phone: formData.phone,
+        email: formData.email,
+        emergency_contact: formData.emergencyContact,
+        emergency_phone: formData.emergencyPhone,
+        summary: formData.remark,
+        attachment: formData.attachments
+      }
+    });
+    if (res.code === 200) {
+      ElMessage.success('保存成功');
+      Object.assign(originalFormData.value, JSON.parse(JSON.stringify(formData)));
+      await loadPersonInfo();
+    } else {
+      ElMessage.error(res.msg || '保存失败');
+    }
+  } catch (error) {
+    console.error('保存失败:', error);
+    ElMessage.error('保存失败');
+  } finally {
+    submitLoading.value = false;
+  }
+};
+
+const handleReset = () => {
+  Object.assign(formData, JSON.parse(JSON.stringify(originalFormData.value)));
+  ElMessage.info('已恢复未保存状态');
+};
+
+const handleJobResponsibilityCallback = (data) => {
+  console.log('Job responsibility selected:', data);
+};
+
+const openDialog = (tableName, mode, id = '') => {
+  formPath.value = getFormPath(tableName);
+  formMode.value = mode;
+  formId.value = id;
+  dialogVisible.value = true;
+  switch (mode) {
+    case 'add':
+      dialogTitle.value = `添加${getTableLabel(tableName)}`;
+      break;
+    case 'update':
+      dialogTitle.value = `编辑${getTableLabel(tableName)}`;
+      break;
+    case 'view':
+      dialogTitle.value = `查看${getTableLabel(tableName)}详情`;
+      break;
+  }
+};
+
+const getTableLabel = (tableName) => {
+  const labels = {
+    lc_gwzz: '岗位职责',
+    lc_rwgl: '任务',
+    lc_gzrc: '日程'
+  };
+  return labels[tableName] || '';
+};
+
+const handleDialogClosed = () => {
+  formPath.value = '';
+  formId.value = '';
+  switch (activeTab.value) {
+    case 'responsibility':
+      loadResponsibilityList();
+      break;
+    case 'task':
+      loadTaskList();
+      break;
+    case 'schedule':
+      loadScheduleList();
+      break;
+  }
+};
+
+const handleFormSuccess = () => {
+  dialogVisible.value = false;
+  ElMessage.success('操作成功');
+};
+
+const handleAddResponsibility = () => {
+  openDialog('lc_gwzz', 'add');
+};
+
+const handleViewResponsibility = (row) => {
+  openDialog('lc_gwzz', 'view', row.id);
+};
+
+const handleEditResponsibility = (row) => {
+  openDialog('lc_gwzz', 'update', row.id);
+};
+
+const handleDeleteResponsibility = async (row) => {
+  try {
+    await ElMessageBox.confirm('确认删除该岗位职责吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    });
+    const res = await request({
+      url: `/lowCode/data/lc_gwzz/${row.id}`,
+      method: 'delete'
+    });
+    if (res.code === 200) {
+      ElMessage.success('删除成功');
+      loadResponsibilityList();
+    } else {
+      ElMessage.error(res.msg || '删除失败');
+    }
+  } catch (error) {
+    if (error !== 'cancel' && error?.message !== 'cancel') {
+      console.error('删除失败:', error);
+      ElMessage.error('删除失败');
+    }
+  }
+};
+
+const handleAddTask = () => {
+  openDialog('lc_rwgl', 'add');
+};
+
+const handleViewTask = (row) => {
+  openDialog('lc_rwgl', 'view', row.id);
+};
+
+const handleEditTask = (row) => {
+  openDialog('lc_rwgl', 'update', row.id);
+};
+
+const handleDeleteTask = async (row) => {
+  try {
+    await ElMessageBox.confirm('确认删除该任务吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    });
+    const res = await request({
+      url: `/lowCode/data/lc_rwgl/${row.id}`,
+      method: 'delete'
+    });
+    if (res.code === 200) {
+      ElMessage.success('删除成功');
+      loadTaskList();
+    } else {
+      ElMessage.error(res.msg || '删除失败');
+    }
+  } catch (error) {
+    if (error !== 'cancel' && error?.message !== 'cancel') {
+      console.error('删除失败:', error);
+      ElMessage.error('删除失败');
+    }
+  }
+};
+
+const handleAddSchedule = () => {
+  openDialog('lc_gzrc', 'add');
+};
+
+const handleViewSchedule = (row) => {
+  openDialog('lc_gzrc', 'view', row.id);
+};
+
+const handleEditSchedule = (row) => {
+  openDialog('lc_gzrc', 'update', row.id);
+};
+
+const handleDeleteSchedule = async (row) => {
+  try {
+    await ElMessageBox.confirm('确认删除该日程吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    });
+    const res = await request({
+      url: `/lowCode/data/lc_gzrc/${row.id}`,
+      method: 'delete'
+    });
+    if (res.code === 200) {
+      ElMessage.success('删除成功');
+      loadScheduleList();
+    } else {
+      ElMessage.error(res.msg || '删除失败');
+    }
+  } catch (error) {
+    if (error !== 'cancel' && error?.message !== 'cancel') {
+      console.error('删除失败:', error);
+      ElMessage.error('删除失败');
+    }
+  }
+};
+
+onMounted(async () => {
+  await Promise.all([
+    fetchDepartmentTree(),
+    initCategoryOptions()
+  ]);
+  if (personId.value) {
+    await loadPersonInfo();
+  }
+});
+</script>
+
+<style scoped>
+.person-detail-container {
+  padding: 20px;
+  background-color: #f5f7fa;
+  min-height: calc(100vh - 120px);
+}
+
+.detail-tabs {
+  background: #fff;
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.1);
+}
+
+:deep(.el-tabs__header) {
+  margin-bottom: 20px;
+}
+
+:deep(.el-tabs__item) {
+  font-size: 15px;
+  font-weight: 500;
+  height: 45px;
+  line-height: 45px;
+}
+
+:deep(.el-tabs__item.is-active) {
+  color: #409eff;
+}
+
+:deep(.el-tabs__nav-wrap::after) {
+  height: 1px;
+}
+
+:deep(.el-tabs__active-bar) {
+  height: 3px;
+}
+
+.tab-content {
+  padding: 0;
+}
+
+.section-block {
+  margin-bottom: 20px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.section-header {
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  background: linear-gradient(135deg, #f0f9ff 0%, #e8f4ff 100%);
+  border-bottom: 1px solid #ebeef5;
+}
+
+.section-icon {
+  font-size: 16px;
+  color: #409eff;
+  margin-right: 8px;
+}
+
+.section-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
+  flex: 1;
+}
+
+.header-action {
+  margin-left: auto;
+}
+
+.section-body {
+  padding: 20px;
+  background: #fff;
+}
+
+.basic-info-grid {
+  display: grid;
+  grid-template-columns: 1fr 300px;
+  gap: 20px;
+}
+
+.basic-info-left :deep(.el-form-item) {
+  margin-bottom: 18px;
+}
+
+.basic-info-right :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+
+.photo-upload-area {
+  width: 100%;
+  height: 200px;
+  border: 1px dashed #dcdfe6;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #fafafa;
+}
+
+.career-info-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.career-field-row {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+}
+
+.career-field-row :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+
+.full-width {
+  width: 100%;
+}
+
+.full-width :deep(.el-form-item__content) {
+  width: 100%;
+}
+
+.contact-info-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 15px;
+}
+
+.contact-info-grid :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+
+.form-footer {
+  display: flex;
+  justify-content: center;
+  gap: 15px;
+  padding: 20px;
+  border-top: 1px solid #ebeef5;
+  background: #fafafa;
+  margin-top: 20px;
+}
+
+.form-footer .el-button {
+  min-width: 100px;
+}
+
+.form-footer .el-button i {
+  margin-right: 5px;
+}
+
+.detail-dialog :deep(.el-dialog__body) {
+  padding: 0;
+  height: calc(90vh - 120px);
+  overflow: auto;
+}
+
+:deep(.el-table) {
+  font-size: 14px;
+}
+
+:deep(.el-table th) {
+  background-color: #fafafa;
+  color: #606266;
+  font-weight: 600;
+}
+
+:deep(.el-progress) {
+  width: 90%;
+}
+
+:deep(.el-progress__text) {
+  font-size: 12px !important;
+}
+
+@media (max-width: 1200px) {
+  .basic-info-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .career-field-row {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 768px) {
+  .career-field-row {
+    grid-template-columns: 1fr;
+  }
+
+  .contact-info-grid {
+    grid-template-columns: 1fr;
+  }
+}
+</style>

@@ -25,11 +25,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
-import lombok.extern.slf4j.Slf4j;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-@Slf4j
 @Service
 public class DcProjectServiceImpl implements IDcProjectService {
+
+    private static final Logger log = LoggerFactory.getLogger(DcProjectServiceImpl.class);
 
     @Autowired
     private DcProjectMapper dcProjectMapper;

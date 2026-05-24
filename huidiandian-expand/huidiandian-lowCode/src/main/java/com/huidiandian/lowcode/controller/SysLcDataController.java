@@ -115,13 +115,32 @@ public class SysLcDataController extends BaseController {
     }
 
     /**
-     * 新增动态数据
+     * 保存或修改动态数据 (通用 POST/PUT 接口，不强制使用 PutMapping)
      */
-    @Log(title = "动态数据录入", businessType = BusinessType.INSERT)
-    @PostMapping("/{tableName}")
-    public AjaxResult add(@PathVariable("tableName") String tableName, @RequestBody Map<String, Object> data) {
+    @Log(title = "动态数据保存", businessType = BusinessType.INSERT)
+    @RequestMapping(value = "/{tableName}", method = {RequestMethod.POST, RequestMethod.PUT})
+    public AjaxResult saveOrUpdate(@PathVariable("tableName") String tableName,
+            @RequestBody Map<String, Object> data) {
         checkModel(tableName);
-        return AjaxResult.success(sysLcDataService.insertData(tableName, data));
+        
+        // 尝试从 RequestBody 中提取主键 ID
+        Object idObj = data.get("id");
+        if (idObj == null) {
+            idObj = data.get("Id"); // 兼容大驼峰
+        }
+        
+        if (idObj == null || StringUtils.isEmpty(String.valueOf(idObj)) || "null".equalsIgnoreCase(String.valueOf(idObj).trim())) {
+            return AjaxResult.success(sysLcDataService.insertData(tableName, data));
+        }
+        
+        Long id;
+        try {
+            id = Long.valueOf(String.valueOf(idObj));
+        } catch (Exception e) {
+            return AjaxResult.error("主键 id 格式非法");
+        }
+        
+        return AjaxResult.success(sysLcDataService.updateData(tableName, id, data));
     }
 
     /**
@@ -145,6 +164,7 @@ public class SysLcDataController extends BaseController {
         checkModel(tableName);
         return AjaxResult.success(sysLcDataService.updateData(tableName, id, data));
     }
+
 
     /**
      * 批量修改动态数据

@@ -8,12 +8,12 @@
                         <div class="card-header">
                             <div class="header-left">
                                 <span>提示词列表</span>
-                                <el-radio-group v-model="queryParams.promptMode" size="small" @change="handleModeChange"
+                                <el-radio-group v-if="!isMainApp" v-model="queryParams.promptMode" size="small" @change="handleModeChange"
                                     style="margin-left: 10px">
                                     <el-radio-button value="0">标准版</el-radio-button>
                                     <el-radio-button value="1">精简版</el-radio-button>
                                 </el-radio-group>
-                                <el-popover placement="top-start" title="模式说明" :width="240" trigger="hover">
+                                <el-popover v-if="!isMainApp" placement="top-start" title="模式说明" :width="240" trigger="hover">
                                     <template #reference>
                                         <el-icon
                                             style="margin-left: 5px; color: #909399; cursor: pointer; vertical-align: middle;">
@@ -161,6 +161,9 @@ const promptTableRef = ref(null);
 const loading = ref(true);
 const total = ref(0);
 const tagFilter = ref("");
+
+const isMainApp = computed(() => !sessionStorage.getItem('App-Id'));
+
 
 const data = reactive({
     form: {

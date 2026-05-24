@@ -57,6 +57,12 @@ public class SysLcDynamicPageController extends BaseController {
         if (StringUtils.isNotEmpty(_version) && StringUtils.isEmpty(version)) {
             version = _version;
         }
+        
+        // 过滤掉路由中可能携带的查询参数（如 ?noLayout=1），防止由于参数导致数据库精确路由匹配失败
+        if (StringUtils.isNotEmpty(route) && route.contains("?")) {
+            route = route.split("\\?")[0];
+        }
+        
         SysLcPageRegistry registry = dynamicPageService.getPageRegistry(route);
         if (registry == null) {
             // 容错处理：支持从带 /main 或 /app/{appKey} 前缀的路由中剥离前缀再查询一次，防止由于旧版本发布测试版时未带前缀导致的注册查找失败
