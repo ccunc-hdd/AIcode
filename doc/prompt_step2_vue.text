@@ -142,11 +142,14 @@
     }
   });
   ```
-  在读取页面所需的记录主键 ID 时，**必须使用计算属性进行双重兼容处理**（优先读取属性 `props.id`，若没有则兜底获取路由参数）：
+  **[CRITICAL] 添加、修改、查看功能跳转或弹窗渲染的目标页面默认为同一个页面**。为了让同一个页面组件自适应不同的功能模式，读取页面所需的记录主键 ID 和功能模式（mode）时，**必须使用计算属性进行双重兼容处理**（优先读取 props 属性，若没有则兜底获取路由的 query 或 params 参数）：
   ```javascript
+  // 兼容获取业务记录ID
   const recordId = computed(() => props.id || route.query.id || route.params.id || '');
+  // 兼容获取功能模式，默认值为 'view'
+  const formMode = computed(() => props.mode || route.query.mode || route.params.mode || 'view');
   ```
-  后续所有初始化加载（如加载详情接口）和保存交互中，必须统一使用该计算属性 `recordId` 作为唯一主键 ID。
+  后续所有初始化加载（如加载详情接口）、表单控件禁用状态（在 view 模式下必须将页面上所有输入和选择控件设为只读或禁用）、页面所有点击与保存/提交按钮的显示隐藏（在 view 模式下必须隐藏所有保存/提交类按钮且禁用所有点击交互功能）、以及保存交互中，必须统一使用计算属性 `recordId` 作为唯一主键 ID，使用 `formMode` 作为唯一的功能模式标识。
 - **数据服务列表与分页加载示例**：
   ```javascript
   const queryParams = reactive({ pageNum: 1, pageSize: 10 });
@@ -160,23 +163,23 @@
   };
   ```
 - **CRUD 示例**：
-  - **加载详情与初始化触发（极重要）**：当用于编辑表单或查看详情页（即 `recordId.value` 有值）时，**必须在 `onMounted` 钩子中，以及通过 `watch` 监听 `recordId` 的变化**，以自动触发详情接口请求加载数据，并将获取的数据完整回填到表单中。如果是新增模式（`recordId.value` 为空），则不请求详情接口，仅重置或保持空表单。
+  - **加载详情与初始化触发（极重要）**：当用于编辑表单或查看详情页（即 `formMode.value !== 'add'` 且 `recordId.value` 有值）时，**必须在 `onMounted` 钩子中，以及通过 `watch` 监听 `recordId` 的变化**，以自动触发详情接口请求加载数据，并将获取的数据完整回填到表单中。如果是新增模式（`formMode.value === 'add'` 或 `recordId.value` 为空），则不请求详情接口，仅重置或保持空表单。
     - 统一编写如下格式：
       ```javascript
-      // 初始化触发：组件挂载后，若主键存在则自动调取详情
+      // 初始化触发：组件挂载后，若不是新增模式且主键存在则自动调取详情
       onMounted(async () => {
         // 先加载其他选项数据...
-        if (recordId.value) {
+        if (formMode.value !== 'add' && recordId.value) {
           await loadDetailData();
         }
       });
 
-      // 监听主键变化：防止组件被复用（如弹窗多次重复打开）时数据不更新的问题
+      // 监听主键变化：防止组件被复用（如弹窗或同一个页面多次重复打开）时数据不更新的问题
       watch(() => recordId.value, (newId) => {
-        if (newId) {
+        if (newId && formMode.value !== 'add') {
           loadDetailData();
         } else {
-          resetFormData(); // 若为空则是新增，执行表单重置
+          resetFormData(); // 若为空或为新增模式，执行表单重置
         }
       });
 
@@ -276,7 +279,10 @@
 - **ECharts 与路由**：
   - 若返回的图表数据为 JSON 字符串，必须 `JSON.parse`。
   - 路由跳转使用 `getRoutePath` 函数处理多应用前缀：`const getRoutePath = (path) => sessionStorage.getItem('App-Id') ? '/app/' + sessionStorage.getItem('App-Id') + path : path;`
-  - **跳转详情页**：必须使用 `router.push(getRoutePath(详情页路由))`。**详情页路由必须精确匹配 `<detail_page_templates>` 中提供的路由地址**（例如：`router.push(getRoutePath('/dynamic/模块/详情页编码?id=' + id))`），且禁止用此方式打开新增/编辑弹窗。
+  - **添加、修改、查看的页面跳转**：当通过页面跳转（`router.push`）实现添加、修改或查看功能时，**跳转的目标页面默认为同一个页面**（即统一指向 `<detail_page_templates>` 中最匹配的那个专属路由，且该路由地址不区分新增/编辑/查看，均使用同一个专属路由）。在跳转时，必须通过 URL query 参数透传 `mode`（如 `mode=add/update/view`）和 `id`：
+    - 跳转添加（新增）：`router.push(getRoutePath('/dynamic/模块/详情页编码?mode=add'))`
+    - 跳转修改（编辑）：`router.push(getRoutePath('/dynamic/模块/详情页编码?mode=update&id=' + id))`
+    - 跳转查看（详情）：`router.push(getRoutePath('/dynamic/模块/详情页编码?mode=view&id=' + id))`
 - **所有 `@click` 事件必须实现完整逻辑**。
 
 #### B. Template 部分强制规范
@@ -284,16 +290,16 @@
   - 用于新增/编辑/查看的弹窗内**只能**放置 `<dynamic-renderer>`，**禁止**在弹窗中额外添加“确定”、“取消”等按钮，因为 `dynamic-renderer` 渲染的目标页面自身已包含这些按钮。
   - **[CRITICAL] 表单与详情选取最合适路由原则（极重要）**：
     无论是在弹窗渲染还是页面跳转中，对于同一个业务表单/详情模块，**绝对禁止**直接写死使用系统默认的通用表单路由路径（如 `/dynamic/${tableName}/form`）！
-    1. **选取最合适路由**：所有的新增/修改录入表单（`add` 或 `update` 模式）以及只读查看详情页（`view` 模式），**其绑定的页面渲染路由地址均必须强制从 `<detail_page_templates>` (模块详情页路由) 中，通过当前业务表/子系统名称进行精准匹配，选取最合适、最匹配的那个专属路由地址**。
+    1. **添加、修改、查看功能页面统一性（最合适路由）**：所有的新增/修改录入表单（`add` 或 `update` 模式）以及只读查看详情页（`view` 模式），**其绑定的页面渲染/跳转路由地址均默认为同一个页面**。必须强制从 `<detail_page_templates>` (模块详情页路由) 中，通过当前业务表/子系统名称进行精准匹配，选取最合适、最匹配的那个专属高定路由地址，无论什么操作模式均统一使用该路由路径。
     2. **示例匹配说明**：如果在 `<detail_page_templates>` 中为人员管理配置了专属路由 `/dynamic/人员管理/人员信息详情_5937`，那么无论是新增、编辑还是查看该物理表数据，弹窗内 `dynamic-renderer` 的 `:path` 属性或者跳转的 `router.push` 路径均**必须统一指向该高定专属路由**，绝不允许直接使用默认表单路由。
-    3. **模式变量透传**：具体的录入、修改还是查看动作，一律仅通过传递 `:mode="formMode"` 变量（`add` / `update` / `view`），由该专属页面内部通过 `props.mode` 的只读属性去自适应适配只读或可写状态。
+    3. **模式变量透传**：具体的录入、修改还是查看动作，一律仅通过传递 `:mode="formMode"` 变量（`add` / `update` / `view`），由该专属页面内部通过 `formMode` 的只读属性去自适应适配只读或可写状态。
   - **动态渲染组件调用方式**：`<dynamic-renderer v-if="formOpen" :path="getRoutePath(formPagePath)" :mode="formMode" :id="formId" @success="handleFormSuccess" />`。
     - 前端在打开弹窗的 JS 逻辑（如 `openDialog(mode, row)`）中，**必须且强制**将匹配出的那个最合适专属路由赋值给响应式变量 `formPagePath`：
       ```javascript
       const openDialog = (mode, row) => {
         formMode.value = mode;
         formId.value = row ? row.id : '';
-        // 🌟 无论新增、修改还是只读查看，均强制从提供的 <detail_page_templates> 中匹配选取最匹配的专属高定路由 🌟
+        // 🌟 无论新增（add）、修改（update）还是只读查看（view），均强制指向同一个从 <detail_page_templates> 中匹配出的专属高定路由 🌟
         formPagePath.value = '/dynamic/业务模块/最匹配的详情页编码';
         formOpen.value = true;
         dialogVisible.value = true;
@@ -315,6 +321,10 @@
   ```html
   <div style="color: red; padding: 20px; text-align: center;">【系统提示：相关的表 [实际表名] 不存在，请及时添加后再进行转换】</div>
   ```
+- **[CRITICAL] 查看只读模式（`formMode.value === 'view'`）的全覆盖禁用与只读规则**：
+  在编写生成的 Vue 页面模板时，**必须无条件对 `view` 模式进行全局禁用和只读控制**：
+  1. **所有输入/选择控件设为只读或禁用**：表单内的所有 `el-input`、`el-select`、`el-tree-select`、`el-radio`、`el-checkbox`、`el-date-picker`、`el-cascader`、`el-switch` 等输入与选择组件，**必须**统一绑定 `:disabled="formMode === 'view'"`（对于 `el-input` 也可以使用 `:readonly="formMode === 'view'"`），确保用户无法修改任何数据。
+  2. **禁用或隐藏所有交互与点击功能**：对于页面上的“保存”、“提交”、“重置”、“上传文件”、“删除”、“新增行”等任何具备修改、写入、操作属性的按钮或可点击元素，当 `formMode === 'view'` 时，**必须通过 `v-if="formMode !== 'view'"` 予以彻底隐藏，或绑定 `:disabled="formMode === 'view'"` 予以禁用置灰**。绝不允许在查看模式下暴露任何可执行保存/修改的操作按钮或允许点击交互。
 - **UI 结构保持**：**绝对禁止修改**页面的 HTML 结构、CSS 类名或内联样式，必须完整保留 `el-tabs`、`el-collapse` 等容器。
 
 ## 3. 严重禁止事项
@@ -367,8 +377,8 @@
 - 分类选项是否通过 `/system/categoryTree/tree` 获取？
 - 部门树数据组件绑定是否显式且正确指定了 `:props="{ value: 'id', label: 'deptName', children: 'children' }"`？（防止误用 `label` 或 `name` 导致展示时仅显示 ID 或显示空白）
 - 是否在 `script setup` 头部定义并显式使用了 `defineProps` 接收 `id` 和 `mode`？
-- 页面获取业务主键的计算属性（如 `recordId`）是否使用了兼容 `props.id` 和路由 query/params 的双重兼容写法？
-- 是否在只读查看模式（`props.mode === 'view'`）下隐藏了保存提交类按钮，并对表单控件绑定了禁用只读逻辑（如 `:disabled="props.mode === 'view'"`）？
+- 页面获取业务主键的计算属性（如 `recordId`）和模式标识（如 `formMode`）是否使用了兼容 props 和路由 query/params 的双重兼容写法？
+- 是否在只读查看模式（`formMode.value === 'view'`）下隐藏了保存提交类按钮，并对表单控件绑定了禁用只读逻辑（如 `:disabled="formMode === 'view'"`）？
 - 任何获取详情页、表单页数据的请求，是否已【强制使用通用 CRUD 接口 `/lowCode/data/${tableName}/${id}`】获取（直接返回单一对象，严禁为了详情拉取而去使用 `/api/lc/data-service` 数据服务接口）?
 </output_constraints>
 

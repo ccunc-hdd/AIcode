@@ -14,6 +14,8 @@ import com.huidiandian.lowcode.dto.PageRollbackDTO;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.common.annotation.Anonymous;
+import com.huidiandian.common.utils.ServletUtils;
+import jakarta.servlet.http.HttpServletRequest;
 
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -52,18 +54,64 @@ public class SysLcDynamicPageController extends BaseController {
             @RequestParam("route") String route,
             @RequestParam(value = "version", required = false) String version,
             @RequestParam(value = "_version", required = false) String _version) {
-        
+
         // 兼容前端可能直接透传了地址栏上的 _version 参数的情况
         if (StringUtils.isNotEmpty(_version) && StringUtils.isEmpty(version)) {
             version = _version;
         }
-        
+
         // 过滤掉路由中可能携带的查询参数（如 ?noLayout=1），防止由于参数导致数据库精确路由匹配失败
         if (StringUtils.isNotEmpty(route) && route.contains("?")) {
             route = route.split("\\?")[0];
         }
-        
+
         SysLcPageRegistry registry = dynamicPageService.getPageRegistry(route);
+        if (registry == null) {
+            // 校验是否是子应用发送的请求。如果 AI 推荐的页面忘记添加多应用前缀，此处会再次自动补齐并重试查询
+            String reqAppId = appKey;
+            if (StringUtils.isBlank(reqAppId)) {
+                HttpServletRequest request = ServletUtils.getRequest();
+                if (request != null) {
+                    reqAppId = request.getHeader("X-App-Id");
+                    if (StringUtils.isEmpty(reqAppId)) {
+                        reqAppId = request.getParameter("X-App-Id");
+                    }
+                    if (StringUtils.isEmpty(reqAppId)) {
+                        reqAppId = request.getParameter("appId");
+                    }
+                    if (StringUtils.isEmpty(reqAppId)) {
+                        String referer = request.getHeader("Referer");
+                        if (StringUtils.isNotEmpty(referer)) {
+                            int start = referer.indexOf("appId=");
+                            if (start != -1) {
+                                String sub = referer.substring(start + 6);
+                                int end = sub.indexOf("&");
+                                reqAppId = end == -1 ? sub : sub.substring(0, end);
+                            } else if (referer.contains("/app/")) {
+                                String[] segments = referer.split("/");
+                                for (int i = 0; i < segments.length - 1; i++) {
+                                    if ("app".equals(segments[i])) {
+                                        reqAppId = segments[i + 1];
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (StringUtils.isBlank(reqAppId)) {
+                reqAppId = DynamicDataSourceContextHolder.getDataSourceType();
+            }
+
+            if (StringUtils.isNotEmpty(reqAppId) && !"master".equals(reqAppId) && !"main".equals(reqAppId)) {
+                // 如果是子应用发送的请求，且路由参数中缺少多应用前缀，则自动补全前缀再查询
+                if (StringUtils.isNotEmpty(route) && !route.startsWith("/app/")) {
+                    String correctedRoute = "/app/" + reqAppId + (route.startsWith("/") ? route : "/" + route);
+                    registry = dynamicPageService.getPageRegistry(correctedRoute);
+                }
+            }
+        }
         if (registry == null) {
             // 容错处理：支持从带 /main 或 /app/{appKey} 前缀的路由中剥离前缀再查询一次，防止由于旧版本发布测试版时未带前缀导致的注册查找失败
             String fallbackRoute = route;
@@ -115,7 +163,8 @@ public class SysLcDynamicPageController extends BaseController {
 
         // 当既没有正式版本又没有传入指定版本参数时，自动尝试 fallback 到 test 版本
         if (StringUtils.isEmpty(currentVersion)) {
-            List<SysLcPageVersion> versionsList = dynamicPageService.selectVersionList(registry.getPageCode(), registry.getTerminalType(), registry.getModelId());
+            List<SysLcPageVersion> versionsList = dynamicPageService.selectVersionList(registry.getPageCode(),
+                    registry.getTerminalType(), registry.getModelId());
             if (versionsList != null) {
                 for (SysLcPageVersion v : versionsList) {
                     if ("test".equals(v.getVersionNum())) {
