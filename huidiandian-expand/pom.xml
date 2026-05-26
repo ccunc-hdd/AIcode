@@ -24,6 +24,7 @@
         <module>huidiandian-sync</module>
         <module>huidiandian-business</module>
         <module>huidiandian-thirdparty</module>
+        <module>huidiandian-sysIntro</module>
     </modules>
 
 </project>

@@ -226,6 +226,13 @@
                 <version>${huidiandian.version}</version>
             </dependency>
 
+            <!-- 系统介绍模块-->
+            <dependency>
+                <groupId>com.huidiandian</groupId>
+                <artifactId>huidiandian-sysIntro</artifactId>
+                <version>${huidiandian.version}</version>
+            </dependency>
+
             <!--积木报表-->
             <dependency>
                 <groupId>org.jeecgframework.jimureport</groupId>
