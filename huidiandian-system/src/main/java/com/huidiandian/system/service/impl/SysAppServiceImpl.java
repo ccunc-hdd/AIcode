@@ -39,6 +39,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import com.alibaba.fastjson2.JSON;
 import java.util.ArrayList;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @Service
 public class SysAppServiceImpl implements ISysAppService {
@@ -67,6 +68,9 @@ public class SysAppServiceImpl implements ISysAppService {
     @Autowired
     private SysUserRoleMapper sysUserRoleMapper;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @Value("${rocketmq.enabled:false}")
     private boolean mqEnabled;
 
@@ -91,19 +95,37 @@ public class SysAppServiceImpl implements ISysAppService {
     @Value("${huidiandian.mq.tag}")
     private String appTag;
 
+    private boolean sysAppTableExists = false;
+
     @PostConstruct
     public void init() {
-        loadingAppCache();
-        appDatabaseService.loadAllAppDatasources();
+        try {
+            jdbcTemplate.queryForList("SELECT 1 FROM sys_app LIMIT 1");
+            sysAppTableExists = true;
+        } catch (Exception e) {
+            sysAppTableExists = false;
+            log.warn("========== [多应用] 检测到当前数据库中不存在 sys_app 表，跳过系统缓存与多应用数据源加载 ==========");
+        }
+
+        if (sysAppTableExists) {
+            loadingAppCache();
+            appDatabaseService.loadAllAppDatasources();
+        }
     }
 
     @Override
     public SysApp selectSysAppByAppId(Long appId) {
+        if (!sysAppTableExists) {
+            return null;
+        }
         return sysAppMapper.selectSysAppByAppId(appId);
     }
 
     @Override
     public List<SysApp> selectSysAppList(SysApp sysApp) {
+        if (!sysAppTableExists) {
+            return new ArrayList<>();
+        }
         // 实施人员只能看自己创建的应用；超管可以看全部
         if (!SecurityUtils.isAdmin() && SecurityUtils.hasRole("implementer")) {
             sysApp.setOwnerId(SecurityUtils.getUserId());
@@ -262,6 +284,9 @@ public class SysAppServiceImpl implements ISysAppService {
 
     @Override
     public void loadingAppCache() {
+        if (!sysAppTableExists) {
+            return;
+        }
         SysApp query = new SysApp();
         query.setDelFlag("0");
         List<SysApp> list = sysAppMapper.selectSysAppList(query);
@@ -301,6 +326,9 @@ public class SysAppServiceImpl implements ISysAppService {
         if (StringUtils.isEmpty(appKey)) {
             return null;
         }
+        if (!sysAppTableExists) {
+            return null;
+        }
         // 1. 优先从 Redis 缓存获取
         SysApp app = redisCache.getCacheObject(getCacheKey(appKey));
         if (app != null) {
@@ -317,6 +345,9 @@ public class SysAppServiceImpl implements ISysAppService {
 
     @Override
     public List<SysApp> selectActiveAppList() {
+        if (!sysAppTableExists) {
+            return new ArrayList<>();
+        }
         List<SysApp> list = redisCache.getCacheObject(SYS_APP_LIST_KEY);
         if (list == null) {
             SysApp sysApp = new SysApp();

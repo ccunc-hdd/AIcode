@@ -216,6 +216,16 @@ public class AppDatabaseServiceImpl implements IAppDatabaseService {
     @Override
     public void loadAllAppDatasources() {
         log.info("开始预加载子应用动态数据源...");
+        
+        // 探测 sys_app 表是否存在，若不存在则跳过加载，防止子应用数据库环境报错导致启动失败
+        try (Connection conn = DriverManager.getConnection(masterDbUrl, masterDbUsername, masterDbPassword);
+             Statement stmt = conn.createStatement()) {
+            stmt.executeQuery("SELECT 1 FROM sys_app LIMIT 1");
+        } catch (Exception e) {
+            log.warn("[多应用] 监测到当前数据库中不存在 sys_app 表，跳过预加载子应用数据源");
+            return;
+        }
+
         List<SysApp> apps = sysAppMapper.selectSysAppList(new SysApp());
         int count = 0;
         for (SysApp app : apps) {

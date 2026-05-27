@@ -194,9 +194,20 @@
               <el-icon :size="60" color="#e6e9f0">
                 <MagicStick />
               </el-icon>
-              <div style="text-align: center;">
-                <p style="margin-bottom: 10px; color: #606266;">点击下方按钮获取“前后端开发”提示词，将提示词复制到AI开发工具中实现前后端开发</p>
-                <el-button type="primary" size="large" icon="MagicStick" @click="handleGetPrompt">获取提示词</el-button>
+              <div style="text-align: center; max-width: 650px;">
+                <p style="margin-bottom: 15px; color: #606266;">点击下方按钮获取“前后端开发”提示词，将提示词复制到AI开发工具中实现前后端开发</p>
+                <el-alert
+                  title="导出说明"
+                  type="info"
+                  :description="exportDescription"
+                  show-icon
+                  :closable="false"
+                  style="margin-bottom: 25px; text-align: left; line-height: 1.6;"
+                />
+                <div style="display: flex; justify-content: center; gap: 15px;">
+                  <el-button type="primary" size="large" icon="MagicStick" @click="handleGetPrompt">获取提示词</el-button>
+                  <el-button type="success" size="large" icon="Download" @click="handleExportVue">导出Vue页面</el-button>
+                </div>
               </div>
             </div>
           </div>
@@ -377,7 +388,8 @@
 </template>
 
 <script setup name="Write">
-import { ref, onMounted, getCurrentInstance, watch, reactive } from 'vue';
+import { ref, onMounted, getCurrentInstance, watch, reactive, computed } from 'vue';
+import JSZip from 'jszip';
 import ApiTestDialog from '@/components/lowCode/ApiTestDialog';
 import DataServiceDialog from '@/components/lowCode/DataServiceDialog';
 import { useRoute, useRouter } from 'vue-router';
@@ -385,7 +397,7 @@ import {
   ArrowLeft, Setting, View, FolderChecked, Cellphone, Monitor,
   DocumentChecked, ArrowRight, FullScreen, Position, Document,
   ArrowDown, MagicStick, EditPen, Connection, CircleCheckFilled,
-  CircleCloseFilled, WarningFilled, CopyDocument, Delete
+  CircleCloseFilled, WarningFilled, CopyDocument, Delete, Download
 } from '@element-plus/icons-vue';
 import {
   getPageSource, savePageSource, listPageSource,
@@ -457,6 +469,13 @@ const form = ref({
   requirementAnalysis: '',
   vueSource: '',
   testVersion: ''
+});
+
+const exportDescription = computed(() => {
+  const isMobile = form.value.terminalType === 'mobile';
+  const targetPath = isMobile ? 'src/views/mobile/dynamic/' : 'src/views/pc/dynamic/';
+  const folderName = form.value.modelTableName || form.value.pageCategory || 'default';
+  return `解压下载得到的 ZIP 压缩包，然后将解压出的整个文件夹（如 ${folderName}）直接复制到前端项目的 ${targetPath} 目录下。放入该目录后，系统将自动高优先级直接加载该本地 Vue 页面，支持本地实时热重载开发调试。`;
 });
 
 const categoryOptions = ref([]);
@@ -1209,6 +1228,48 @@ function handleGetPrompt() {
   }).finally(() => {
     proxy.$modal.closeLoading();
   });
+}
+
+/** 导出Vue页面 */
+async function handleExportVue() {
+  if (!form.value.vueSource) {
+    proxy.$modal.msgWarning("暂无页面代码内容，无法导出");
+    return;
+  }
+  // 提取模块结构：有物理表模型则使用表名（modelTableName），无物理表则是子系统分类（pageCategory）
+  const moduleName = form.value.modelTableName || form.value.pageCategory || 'default';
+  const pageName = form.value.pageCode || form.value.pageName || 'template';
+
+  const isMobile = form.value.terminalType === 'mobile';
+  const targetPath = isMobile ? 'huidiandian-ui/src/views/mobile/dynamic/' : 'huidiandian-ui/src/views/pc/dynamic/';
+
+  proxy.$modal.loading("正在压缩并生成导出文件夹...");
+  try {
+    const zip = new JSZip();
+    // 在 ZIP 压缩包中创建对应文件夹结构，并放入 .vue 文件
+    zip.folder(moduleName).file(`${pageName}.vue`, form.value.vueSource);
+
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `${moduleName}.zip`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    
+    // 弹窗提示用户将解压后的文件夹放入 views 目录下
+    proxy.$modal.alert(
+      `导出成功！压缩包中已打包好对应的文件夹结构。\n\n请解压该压缩包，并将解压得到的整个文件夹（如 ${moduleName}）直接放入前端项目 ${targetPath} 目录下。\n\n放入该目录后，系统会自动优先读取该本地页面文件，支持本地实时热重载开发！`,
+      "导出成功与配置指南"
+    );
+  } catch (error) {
+    console.error("生成压缩包失败:", error);
+    proxy.$modal.msgError("导出失败，请重试");
+  } finally {
+    proxy.$modal.closeLoading();
+  }
 }
 </script>
 

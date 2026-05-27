@@ -41,6 +41,10 @@ public class AppDataSourceInitRunner implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         log.info("========== [多应用] 开始加载子应用数据源 ==========");
         try {
+            if (!checkTableExists("sys_app")) {
+                log.warn("[多应用] 监测到当前数据库中不存在 sys_app 表，跳过加载子应用数据源");
+                return;
+            }
             List<Map<String, Object>> apps = jdbcTemplate.queryForList(
                 "select app_key, db_url, db_username, db_password from sys_app where status = '0'"
             );
@@ -82,7 +86,16 @@ public class AppDataSourceInitRunner implements ApplicationRunner {
             }
             log.info("========== [多应用] 数据源加载完成，成功: {}，失败/跳过: {} ==========", success, fail);
         } catch (Exception e) {
-            log.error("[多应用] 启动时加载子应用数据源发生异常，请检查 sys_app 表是否存在", e);
+            log.error("[多应用] 启动时加载子应用数据源发生异常", e);
+        }
+    }
+
+    private boolean checkTableExists(String tableName) {
+        try {
+            jdbcTemplate.queryForList("SELECT 1 FROM " + tableName + " LIMIT 1");
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 }
