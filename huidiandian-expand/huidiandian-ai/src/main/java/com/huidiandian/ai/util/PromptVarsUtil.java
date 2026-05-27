@@ -208,6 +208,8 @@ public class PromptVarsUtil {
                 content = replaceTargetModuleTableName(content, mid);
             if (content.contains("{target_module_columns}"))
                 content = replaceTargetModuleColumns(content, mid);
+            if (content.contains("{target_module_fields_json}"))
+                content = replaceTargetModuleFieldsJson(content, mid);
             if (content.contains("{target_module_statistics}"))
                 content = replaceTargetModuleStatistics(content, mid);
             if (content.contains("{target_module_add_json}"))
@@ -841,6 +843,42 @@ public class PromptVarsUtil {
                 .map(SysLcModelColumn::getColumnComment)
                 .collect(Collectors.joining("、"));
         return replaceVal(content, "{target_module_columns}", value);
+    }
+
+    /** {target_module_fields_json} 当前模块文本字段映射（JSON格式） */
+    public String replaceTargetModuleFieldsJson(String content, Long moduleId) {
+        if (moduleId == null)
+            return replaceVal(content, "{target_module_fields_json}", "{}");
+
+        try {
+            List<SysLcModelColumn> columns = modelService.selectModelColumnList(moduleId);
+
+            // 构建 JSON 对象：key=columnName, value=columnComment
+            JSONObject json = new JSONObject();
+            for (SysLcModelColumn column : columns) {
+                // 只处理业务字段中的文本和大文本字段
+                if ("business".equals(column.getColumnCategory())) {
+                    String componentType = column.getComponentType();
+
+                    // 过滤出文本字段：input-text, textarea, editor, rich-text
+                    if ("input".equals(componentType) || "textarea".equals(componentType)) {
+                        String columnName = column.getColumnName();
+                        String columnComment = column.getColumnComment();
+
+                        // 确保 key 和 value 不为 null
+                        if (StringUtils.isNotEmpty(columnName)) {
+                            json.put(columnName, columnComment != null ? columnComment : "");
+                        }
+                    }
+                }
+            }
+
+            return replaceVal(content, "{target_module_fields_json}", json.toJSONString());
+        } catch (Exception e) {
+            // 异常时返回空 JSON 对象
+            System.err.println("获取模块文本字段信息失败: " + e.getMessage());
+            return replaceVal(content, "{target_module_fields_json}", "{}");
+        }
     }
 
     /** {target_module_statistics} 当前模块数据统计信息 */
