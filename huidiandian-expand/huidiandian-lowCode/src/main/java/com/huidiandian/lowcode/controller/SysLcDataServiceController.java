@@ -20,6 +20,7 @@ import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.enums.LimitType;
 import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.engine.DataServiceExecutionEngine;
 import com.huidiandian.lowcode.service.ISysLcDataServiceService;
 import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.constant.UserConstants;
@@ -35,7 +36,7 @@ public class SysLcDataServiceController extends BaseController {
     private ISysLcDataServiceService sysLcDataServiceService;
 
     @Autowired
-    private com.huidiandian.lowcode.engine.DataServiceExecutionEngine dataServiceExecutionEngine;
+    private DataServiceExecutionEngine dataServiceExecutionEngine;
 
     /**
      * 查询数据服务列表
