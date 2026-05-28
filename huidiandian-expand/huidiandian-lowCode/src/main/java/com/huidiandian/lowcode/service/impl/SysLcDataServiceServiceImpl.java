@@ -69,7 +69,7 @@ public class SysLcDataServiceServiceImpl implements ISysLcDataServiceService {
      * @return 数据服务
      */
     @Override
-    @Cacheable(value = "lcDataServiceCode", key = "#code")
+    @Cacheable(value = "lcDataServiceCode", key = "#code", unless = "#result == null")
     public SysLcDataService selectSysLcDataServiceByCode(String code) {
         return sysLcDataServiceMapper.selectSysLcDataServiceByCode(code);
     }
@@ -204,7 +204,23 @@ public class SysLcDataServiceServiceImpl implements ISysLcDataServiceService {
         ISysLcDataServiceService proxy = SpringUtils.getBean(ISysLcDataServiceService.class);
         SysLcDataService serviceConfig = proxy.selectSysLcDataServiceByCode(code);
         if (serviceConfig == null) {
-            throw new ServiceException("未找到编码为[" + code + "]的数据服务配置！");
+            // 如果缓存未命中或缓存了 null（如通过 SQL 直接插入导致缓存未同步），则尝试从数据库直接读取作为兜底
+            serviceConfig = sysLcDataServiceMapper.selectSysLcDataServiceByCode(code);
+            if (serviceConfig == null) {
+                throw new ServiceException("未找到编码为[" + code + "]的数据服务配置！");
+            }
+            // 兜底成功，主动清除可能存在的无效缓存（例如之前缓存的 null 垃圾数据），以便后续调用正常走缓存
+            try {
+                org.springframework.cache.CacheManager cacheManager = SpringUtils.getBean(org.springframework.cache.CacheManager.class);
+                if (cacheManager != null) {
+                    org.springframework.cache.Cache cache = cacheManager.getCache("lcDataServiceCode");
+                    if (cache != null) {
+                        cache.evict(code);
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("清除无效数据服务缓存[{}]异常", code, e);
+            }
         }
         if ("1".equals(serviceConfig.getStatus())) {
             throw new ServiceException("数据服务[" + code + "]已停用！");

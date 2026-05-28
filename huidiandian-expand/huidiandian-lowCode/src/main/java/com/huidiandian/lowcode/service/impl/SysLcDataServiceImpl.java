@@ -48,6 +48,8 @@ import java.util.*;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import com.huidiandian.lowcode.listener.ISysLcDataListener;
+import jakarta.annotation.PostConstruct;
 
 /**
  * 低代码动态数据表服务实现类
@@ -56,6 +58,96 @@ import org.slf4j.LoggerFactory;
 public class SysLcDataServiceImpl implements ISysLcDataService {
 
     private static final Logger log = LoggerFactory.getLogger(SysLcDataServiceImpl.class);
+
+    @Autowired(required = false)
+    private List<ISysLcDataListener> listeners;
+
+    private final Map<String, List<ISysLcDataListener>> listenerMap = new java.util.concurrent.ConcurrentHashMap<>();
+
+    @PostConstruct
+    public void initListeners() {
+        if (listeners != null) {
+            for (ISysLcDataListener listener : listeners) {
+                String tableName = listener.getTargetTableName();
+                if (StringUtils.isNotEmpty(tableName)) {
+                    listenerMap.computeIfAbsent(tableName.trim().toLowerCase(), k -> new ArrayList<>()).add(listener);
+                }
+            }
+            log.info("已成功加载并初始化低代码动态数据生命周期监听器，共计 {} 个", listeners.size());
+        }
+    }
+
+    private void triggerBeforeInsert(String tableName, Map<String, Object> data) {
+        List<ISysLcDataListener> tableListeners = listenerMap.get(tableName.trim().toLowerCase());
+        if (tableListeners != null) {
+            for (ISysLcDataListener listener : tableListeners) {
+                listener.onBeforeInsert(data);
+            }
+        }
+    }
+
+    private void triggerAfterInsert(String tableName, Long id, Map<String, Object> data) {
+        List<ISysLcDataListener> tableListeners = listenerMap.get(tableName.trim().toLowerCase());
+        if (tableListeners != null) {
+            for (ISysLcDataListener listener : tableListeners) {
+                listener.onAfterInsert(id, data);
+            }
+        }
+    }
+
+    private void triggerBeforeUpdate(String tableName, Long id, Map<String, Object> data) {
+        List<ISysLcDataListener> tableListeners = listenerMap.get(tableName.trim().toLowerCase());
+        if (tableListeners != null) {
+            for (ISysLcDataListener listener : tableListeners) {
+                listener.onBeforeUpdate(id, data);
+            }
+        }
+    }
+
+    private void triggerAfterUpdate(String tableName, Long id, Map<String, Object> data) {
+        List<ISysLcDataListener> tableListeners = listenerMap.get(tableName.trim().toLowerCase());
+        if (tableListeners != null) {
+            for (ISysLcDataListener listener : tableListeners) {
+                listener.onAfterUpdate(id, data);
+            }
+        }
+    }
+
+    private void triggerBeforeDelete(String tableName, List<Long> ids) {
+        List<ISysLcDataListener> tableListeners = listenerMap.get(tableName.trim().toLowerCase());
+        if (tableListeners != null) {
+            for (ISysLcDataListener listener : tableListeners) {
+                listener.onBeforeDelete(ids);
+            }
+        }
+    }
+
+    private void triggerAfterDelete(String tableName, List<Long> ids) {
+        List<ISysLcDataListener> tableListeners = listenerMap.get(tableName.trim().toLowerCase());
+        if (tableListeners != null) {
+            for (ISysLcDataListener listener : tableListeners) {
+                listener.onAfterDelete(ids);
+            }
+        }
+    }
+
+    private void triggerAfterQueryList(String tableName, List<Map<String, Object>> dataList) {
+        List<ISysLcDataListener> tableListeners = listenerMap.get(tableName.trim().toLowerCase());
+        if (tableListeners != null) {
+            for (ISysLcDataListener listener : tableListeners) {
+                listener.onAfterQueryList(dataList);
+            }
+        }
+    }
+
+    private void triggerAfterQueryById(String tableName, Map<String, Object> data) {
+        List<ISysLcDataListener> tableListeners = listenerMap.get(tableName.trim().toLowerCase());
+        if (tableListeners != null) {
+            for (ISysLcDataListener listener : tableListeners) {
+                listener.onAfterQueryById(data);
+            }
+        }
+    }
 
     @Autowired
     private SysLcDataMapper sysLcDataMapper;
@@ -314,6 +406,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                 processFileFields(modelId, map, validColumns);
                 formatDataForFrontend(modelId, map, validColumns);
             }
+            triggerAfterQueryList(tableName, pagedList);
         }
 
         TableDataInfo rspData = new TableDataInfo();
@@ -380,6 +473,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         if (result != null) {
             processFileFields(modelId, result, validColumns);
             formatDataForFrontend(modelId, result, validColumns);
+            triggerAfterQueryById(tableName, result);
         }
         return result;
     }
@@ -459,6 +553,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             Map<String, Object> result = resultList.get(0);
             processFileFields(modelId, result, detailColumns);
             formatDataForFrontend(modelId, result, detailColumns);
+            triggerAfterQueryById(tableName, result);
             return result;
         }
 
@@ -528,6 +623,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         // 修正：添加数据仅获取勾选了 isInsert 的字段
         List<SysLcModelColumn> columns = getColumnsByPageType(modelId, "insert");
 
+        // 触发新增前置监听器
+        triggerBeforeInsert(tableName, data);
+
         // 0. 处理相关字段的部分填写对象 (自动新增关联子记录)
         processRelatedFieldObjects(modelId, data, columns);
 
@@ -566,6 +664,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         if (rows > 0) {
             String recordId = String.valueOf(generatedId);
             sysFileService.autoBindAttachments(modelId, recordId, data);
+            
+            // 触发新增后置监听器
+            triggerAfterInsert(tableName, generatedId, safeData);
         }
 
         return generatedId;
@@ -584,6 +685,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
         // 修正：修改数据仅获取勾选了 isEdit 的字段
         List<SysLcModelColumn> columns = getColumnsByPageType(modelId, "edit");
+
+        // 触发修改前置监听器
+        triggerBeforeUpdate(tableName, id, data);
 
         // 0. 处理相关字段的部分填写对象 (自动新增关联子记录)
         processRelatedFieldObjects(modelId, data, columns);
@@ -626,6 +730,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         // 自动扫描并绑定附件
         if (rows > 0) {
             sysFileService.autoBindAttachments(modelId, String.valueOf(id), transformedData);
+            
+            // 触发修改后置监听器
+            triggerAfterUpdate(tableName, id, safeData);
         }
 
         return rows;
@@ -857,6 +964,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             }
         }
 
+        // 触发删除前置监听器
+        triggerBeforeDelete(tableName, ids);
+
         String updateBy = SecurityUtils.getUsername();
         int rows = sysLcDataMapper.logicalDeleteDataByIds(table.getTableName(), ids, updateBy);
 
@@ -865,6 +975,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             for (Long id : ids) {
                 sysFileService.unbindByRecord(modelId, String.valueOf(id));
             }
+            // 触发删除后置监听器
+            triggerAfterDelete(tableName, ids);
         }
 
         return rows;
