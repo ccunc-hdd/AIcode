@@ -242,6 +242,13 @@ warm-flow:
   top-text-show: true
 
 # 阿里云 AI 服务配置
+# MiniMax AI 服务配置（固定调用 MiniMax-M2.5-highspeed 生成页面）
+ai:
+  minimax:
+    apiKey: sk-api-sLyrrGzPKk9sijrVP4TO-bG9sajcsca0SpaUuGFWF83QuatCCnGvCaCWTToF-Jm1sZYcc8sub-DjhhWO5A9KU7N9dShELdJHqaGbzcaUlhNJiux8SJT7dK0
+    baseUrl: https://api.minimaxi.com
+
+# 阿里云 AI 服务配置
 aliyun:
   ai:
     # 灵积模型 API Key (支持问答、教案生成、出题)

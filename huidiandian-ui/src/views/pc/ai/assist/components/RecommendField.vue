@@ -2,6 +2,9 @@
     <div class="recommend-container">
         <div class="content-search-bar">
             <span class="system-name-label">系统名称：{{ moduleKeyword || '智能低代码平台' }}</span>
+            <el-button type="primary" size="small" class="batch-exec-btn" @click="handleBatchDesignFields">
+                批量设计字段
+            </el-button>
         </div>
         <div class="recommend-panel">
             <!-- 推荐列表视图 -->
@@ -40,19 +43,48 @@
             <FieldAdjustment v-else :subsystem="currentSubsystem" @back="isAdjusting = false"
                 @confirm="isAdjusting = false" />
         </div>
+
+        <!-- 批量执行组件 -->
+        <BatchAutoExecute ref="batchExecRef" />
     </div>
 </template>
 
 <script setup>
-import { ref, getCurrentInstance } from 'vue';
+import { ref, getCurrentInstance, inject } from 'vue';
 import { useRouter } from 'vue-router';
 import { listPage } from "@/api/lowCode/page";
 import { getAppPath } from '@/utils/huidiandian';
 import FieldAdjustment from './FieldAdjustment.vue';
+import BatchAutoExecute from './BatchAutoExecute.vue';
+import request from '@/utils/request';
+import { batchSaveModelColumn, listModelColumnWithParam } from "@/api/lowCode/model";
 
 const { proxy } = getCurrentInstance();
 const router = useRouter();
 const openAiDialog = inject('openAiDialog');
+
+// 中文类型 → 标准组件类型映射
+const chineseTypeMap = {
+    '文本': 'input',
+    '输入': 'input',
+    '多行文本': 'textarea',
+    '日期': 'date',
+    '日期时间': 'datetime',
+    '时间': 'time',
+    '选项': 'select',
+    '单选': 'radio',
+    '多选': 'checkbox',
+    '级联': 'cascader',
+    '数字': 'number',
+    '评分': 'rate',
+    '开关': 'switch',
+    '滑块': 'slider',
+    '文件上传': 'upload',
+    '图片上传': 'upload-image',
+    '富文本': 'editor',
+    '相关字段': 'input-relate',
+    '关联选择': 'input-relate',
+};
 
 const props = defineProps({
     moduleKeyword: String,
@@ -62,6 +94,7 @@ const props = defineProps({
 
 const isAdjusting = ref(false);
 const currentSubsystem = ref(null);
+const batchExecRef = ref(null);
 
 function handleEnterAdjustment(row) {
     currentSubsystem.value = row;
@@ -70,6 +103,592 @@ function handleEnterAdjustment(row) {
 
 async function handleDesignForm(row) {
     router.push(getAppPath("/columns/model/column/" + row.id));
+}
+
+/** 批量设计字段 */
+async function handleBatchDesignFields() {
+    if (!props.subsystemList || props.subsystemList.length === 0) {
+        proxy.$modal.msgWarning('暂无可处理的子系统');
+        return;
+    }
+
+    // 打开批量执行弹窗
+    if (batchExecRef.value) {
+        batchExecRef.value.batchDialogVisible = true;
+        batchExecRef.value.addExecuteStep('开始执行推荐子系统模块字段自动操作！', 'running');
+    }
+
+    try {
+        await batchAutoExecute_3();
+    } catch (error) {
+        if (!error.message.includes('任务已终止')) {
+            const errMsg = error.message || '未知异常';
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('批量推荐子系统模块字段执行失败：' + errMsg, 'error');
+                batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+            }
+            proxy.$modal.msgError('批量执行失败：' + errMsg);
+            console.error('批量执行异常：', error);
+        }
+    }
+}
+
+/** 批量自动执行_字段 */
+async function batchAutoExecute_3() {
+    if (batchExecRef.value) {
+        batchExecRef.value.batchTaskStatus = 'running';
+        batchExecRef.value.batchCurrentIndex = 0;
+    }
+
+    try {
+        // 校验subsystemList有效性
+        if (!props.subsystemList || props.subsystemList.length === 0) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('subsystemList为空，无模块可处理', 'error');
+            }
+            return;
+        }
+
+        // 遍历subsystemList执行智能调整+字段生成
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('开始遍历subsystemList，执行智能调整模块字段', 'running');
+        }
+
+        for (let i = 0; i < props.subsystemList.length; i++) {
+            if (batchExecRef.value) {
+                batchExecRef.value.batchCurrentIndex = i;
+                await batchExecRef.value.waitIfPaused();
+            }
+
+            const treeItem = props.subsystemList[i];
+
+            // 仅处理包含子模块的子系统（有children属性）
+            if (treeItem.children && treeItem.children.length > 0) {
+                // 子系统级日志
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('开始处理子系统【' + treeItem.name + '】 - 执行智能调整模块字段', 'running');
+                }
+
+                // 获取当前子系统的所有模块
+                const modules = treeItem.children.filter(m => m.nodeType === '2');
+
+                if (modules.length === 0) {
+                    if (batchExecRef.value) {
+                        batchExecRef.value.addExecuteStep('处理子系统【' + treeItem.name + '】时，无模块列表可处理', 'error');
+                    }
+                    continue;
+                }
+
+                // 遍历当前子系统的模块列表，生成模块字段
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('开始遍历【' + treeItem.name + '】的模块列表，生成各模块字段', 'running');
+                }
+
+                for (let index = 0; index < modules.length; index++) {
+                    if (batchExecRef.value) {
+                        await batchExecRef.value.waitIfPaused();
+                    }
+
+                    const moduleItem = modules[index];
+
+                    // 模块级日志补充状态
+                    if (batchExecRef.value) {
+                        batchExecRef.value.addExecuteStep('处理模块【' + moduleItem.name + '】 - 准备生成字段', 'running');
+                    }
+
+                    // 检查模块是否需要生成字段（仅当只有title,summary,category_id,attachment时才需要）
+                    const needFields = await checkModuleNeedsFields(moduleItem);
+                    if (!needFields) {
+                        if (batchExecRef.value) {
+                            batchExecRef.value.addExecuteStep('模块【' + moduleItem.name + '】 - 已有自定义字段，跳过', 'warning');
+                        }
+                        continue;
+                    }
+
+                    // 为模块生成字段（Prompt: 141）
+                    await generateModuleFields(moduleItem);
+
+                    // 等待接口响应
+                    await new Promise(resolve => setTimeout(resolve, 200));
+
+                    if (batchExecRef.value) {
+                        batchExecRef.value.addExecuteStep('模块【' + moduleItem.name + '】 - 字段生成完成', 'success');
+                    }
+                }
+
+                // 生成当前子系统的模块相关字段（Prompt: 166）
+                // if (batchExecRef.value) {
+                //     batchExecRef.value.addExecuteStep('开始生成子系统【' + treeItem.name + '】 - 各模块的相关字段', 'running');
+                // }
+
+                // await generateSubsystemRelatedFields(treeItem);
+
+                // 等待提交完成
+                await new Promise(resolve => setTimeout(resolve, 300));
+
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('处理子系统【' + treeItem.name + '】 - 智能调整+字段生成+相关字段全部完成', 'success');
+                }
+            }
+        }
+
+        // 全量执行完成
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('推荐子系统模块字段自动操作全部执行完成！', 'success');
+            proxy.$modal.msgSuccess('批量执行完成');
+        }
+    } catch (error) {
+        if (batchExecRef.value && error.message.includes('任务已终止')) return;
+
+        const errMsg = error.message || '未知异常';
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('批量推荐子系统模块字段执行失败：' + errMsg, 'error');
+            batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+        }
+        throw error;
+    }
+}
+
+/** 检查模块是否需要生成字段（仅当只有title,summary,category_id,attachment时才需要推荐字段） */
+async function checkModuleNeedsFields(mod) {
+    try {
+        const res = await listModelColumnWithParam({ tableId: mod.id, columnCategory: "business" });
+        if (res.code === 200 && res.data && res.data.records) {
+            const fields = res.data.records;
+            // 系统内置字段名
+            const basicFields = ['title', 'summary', 'category_id', 'attachment'];
+
+            // 检查是否有非内置业务字段
+            const hasCustomFields = fields.some(f => {
+                const colName = (f.columnName || '').toLowerCase();
+                const colComment = (f.columnComment || '').toLowerCase();
+                return !basicFields.includes(colName) && !basicFields.includes(colComment);
+            });
+
+            return !hasCustomFields;
+        }
+        // 没有数据则说明需要生成
+        return true;
+    } catch (e) {
+        console.warn('检查模块字段失败，默认执行生成:', e);
+        return true;
+    }
+}
+
+/** 为模块生成字段 */
+async function generateModuleFields(mod) {
+    try {
+        const promptId = "141";
+
+        // 第一步：获取提示词
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 获取提示词', 'running');
+        }
+
+        const promptRes = await request({
+            url: '/ai/prompt/detail',
+            method: 'get',
+            params: {
+                id: promptId,
+                moduleId: mod.id || '',
+            }
+        });
+
+        if (!promptRes.content) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 获取提示词失败', 'error');
+            }
+            return;
+        }
+
+        const promptContent = promptRes.content;
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 提示词获取成功', 'success');
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 调用AI接口生成字段', 'running');
+        }
+
+        // 第二步：调用AI接口
+        const resultText = await callAiApi(promptContent);
+
+        if (!resultText || resultText.trim() === "") {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - AI返回内容为空', 'error');
+            }
+            return;
+        }
+
+        // 第三步：解析并应用字段
+        const fields = parseAndApplyFields(mod, resultText);
+
+        if (fields && fields.length > 0) {
+            // 第四步：执行提交保存
+            await saveModuleFields(mod, fields);
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addOrUpdateDynamicContent('处理后提交内容（' + mod.name + '）', resultText, 'normal');
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - AI返回内容处理完成', 'success');
+        }
+    } catch (e) {
+        console.error('generateModuleFields error:', e);
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 生成字段失败: ' + e.message, 'error');
+        }
+    }
+}
+
+/**
+ * 保存模块字段到数据库
+ * 参考 FieldAdjustment.vue 的 handleConfirmSubmit 提交逻辑
+ */
+async function saveModuleFields(mod, parsedFields) {
+    if (!mod.id || !parsedFields || parsedFields.length === 0) {
+        return;
+    }
+
+    if (batchExecRef.value) {
+        batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 正在提交保存字段...', 'running');
+    }
+
+    try {
+        // 获取该模块已有的业务字段（排除系统内置字段）
+        let existingFields = [];
+        try {
+            const res = await listModelColumnWithParam({ tableId: mod.id, columnCategory: "business" });
+            if (res.code === 200 && res.data && res.data.records) {
+                existingFields = res.data.records;
+            }
+        } catch (e) {
+            console.warn('获取已有字段失败，仅保存新增字段:', e);
+        }
+
+        // 构建提交数据
+        const targetTypes = ['input', 'date', 'datetime', 'time', 'cascader', 'number', 'slider', 'switch', 'rate'];
+        const allFieldsToSave = [];
+
+        // 先将已有字段加入提交列表（保持不修改）
+        existingFields.forEach(f => {
+            allFieldsToSave.push({
+                id: f.id,
+                tableId: mod.id,
+                columnComment: f.columnComment || f.columnName,
+                columnName: f.columnName,
+                componentType: f.componentType || 'input',
+                columnCategory: 'business',
+                relate: f.relate || '',
+                relateType: normalizeRelateType(f.relateType),
+                options: f.options || '',
+                isList: f.isList || 0,
+                isInsert: 1,
+                isEdit: 1,
+                isDetail: 1,
+                isQuery: f.isQuery || 0,
+                isExport: 0,
+                isImport: 0
+            });
+        });
+
+        // 将AI生成的新字段加入
+        let targetNewFieldCount = existingFields.filter(f => targetTypes.includes((f.componentType || '').toLowerCase())).length;
+
+        parsedFields.forEach(f => {
+            // AI返回字段格式:
+            //   f.name = "resource_name"  → 英文字段名，用作 columnName
+            //   f.desc = "资源名称"       → 中文描述，用作 columnComment
+            //   f.type = "文本"           → 中文类型，需映射为标准组件类型
+            const fieldDesc = f.desc || f.columnComment || '';
+            const fieldName = f.name || f.columnName || '';
+
+            // 过滤系统内置字段
+            const excludeFields = ['id', 'title', 'summary', 'category_id', 'attachment', 'user_id', 'dept_id', 'unit_id', 'create_time', 'update_time', 'audit_status', 'del_flag'];
+            if (excludeFields.includes(fieldName.toLowerCase()) || excludeFields.includes(fieldDesc.toLowerCase())) {
+                return;
+            }
+
+            // 检查是否已存在（避免重复）
+            const isExist = existingFields.some(ex =>
+                (f.relate && ex.relate === f.relate) ||
+                (fieldDesc && ex.columnComment === fieldDesc) ||
+                (fieldName && ex.columnName === fieldName)
+            );
+            if (isExist) return;
+
+            // 类型映射：中文 → 标准组件类型
+            const rawType = f.type || f.fieldType || 'input';
+            const fieldType = mapChineseType(rawType);
+            const type = (fieldType || '').toLowerCase();
+            const isTargetType = targetTypes.includes(type);
+
+            let isListVal = 0;
+            let isQueryVal = 0;
+
+            if (isTargetType) {
+                isQueryVal = 1;
+                if (targetNewFieldCount < 5) {
+                    isListVal = 1;
+                    targetNewFieldCount++;
+                }
+            }
+
+            allFieldsToSave.push({
+                id: null,
+                tableId: mod.id,
+                columnComment: fieldDesc,
+                columnName: fieldName,
+                componentType: fieldType,
+                columnCategory: 'business',
+                relate: f.relate || '',
+                relateType: normalizeRelateType(f.relateType),
+                options: Array.isArray(f.options) ? f.options.join(',') : (f.options || ''),
+                isList: isListVal,
+                isInsert: 1,
+                isEdit: 1,
+                isDetail: 1,
+                isQuery: isQueryVal,
+                isExport: 0,
+                isImport: 0
+            });
+        });
+
+        if (allFieldsToSave.length === 0) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 无待保存字段', 'warning');
+            }
+            return;
+        }
+
+        // 执行批量保存
+        const res = await batchSaveModelColumn(allFieldsToSave);
+        if (res.code === 200) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 字段保存成功', 'success');
+            }
+        } else {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 字段保存失败: ' + (res.msg || '未知错误'), 'error');
+            }
+        }
+    } catch (e) {
+        console.error('保存字段失败:', e);
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 保存字段异常: ' + e.message, 'error');
+        }
+    }
+}
+
+/** 将中文类型转换为标准组件类型 */
+function mapChineseType(chineseType) {
+    if (!chineseType) return 'input';
+    return chineseTypeMap[chineseType] || chineseType;
+}
+
+/** 格式化关联类型 */
+function normalizeRelateType(type) {
+    return ['insert', 'select'].includes(type) ? type : 'select';
+}
+
+/** 生成子系统相关字段 */
+async function generateSubsystemRelatedFields(subsystem) {
+    try {
+        const promptId = "166";
+
+        // 第一步：获取提示词
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 获取提示词', 'running');
+        }
+
+        const promptRes = await request({
+            url: '/ai/prompt/detail',
+            method: 'get',
+            params: {
+                id: promptId,
+                nodeId: subsystem.id || '',
+            }
+        });
+
+        if (!promptRes.content) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 获取提示词失败', 'error');
+            }
+            return;
+        }
+
+        const promptContent = promptRes.content;
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 提示词获取成功', 'success');
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 调用AI接口生成相关字段', 'running');
+        }
+
+        // 第二步：调用AI接口
+        const resultText = await callAiApi(promptContent);
+
+        if (!resultText || resultText.trim() === "") {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - AI返回相关字段内容为空', 'error');
+            }
+            return;
+        }
+
+        // 第三步：解析并应用相关字段
+        parseAndApplyRelatedFields(subsystem, resultText);
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addOrUpdateDynamicContent('处理后提交内容（' + subsystem.name + '相关字段）', resultText, 'normal');
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - AI返回相关字段内容处理完成', 'success');
+        }
+    } catch (e) {
+        console.error('generateSubsystemRelatedFields error:', e);
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 生成相关字段失败: ' + e.message, 'error');
+        }
+    }
+}
+
+/** 调用AI接口 */
+async function callAiApi(promptContent) {
+    if (!batchExecRef.value) {
+        return '';
+    }
+
+    // 直接调用chatgptMsg，传入提示词内容
+    return await batchExecRef.value.chatgptMsg(promptContent);
+}
+
+/**
+ * 解析并应用字段（返回解析后的字段数组用于提交）
+ * AI可能返回两种格式：
+ *   1. 直接数组: [{...}, {...}]
+ *   2. 对象包含columns: {name: "xxx", columns: [{...}, {...}]}
+ */
+function parseAndApplyFields(mod, resultText) {
+    try {
+        // 先尝试整个解析为对象（含columns格式）
+        try {
+            const fullObj = JSON.parse(resultText);
+            if (fullObj && fullObj.columns && Array.isArray(fullObj.columns)) {
+                const columns = fullObj.columns;
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep(`已为模块【${mod.name}】解析到 ${columns.length} 个字段建议`, 'success');
+                }
+                return columns;
+            }
+        } catch (e) {
+            // 不是完整对象格式，继续尝试数组
+        }
+
+        // 尝试直接解析为数组
+        const jsonMatch = resultText.match(/\[[\s\S]*\]/);
+        if (!jsonMatch) return [];
+
+        let parsed;
+        try {
+            parsed = JSON.parse(jsonMatch[0]);
+        } catch (e) {
+            try {
+                parsed = (new Function(`return ${jsonMatch[0]}`))();
+            } catch (jsError) {
+                throw e;
+            }
+        }
+
+        if (Array.isArray(parsed)) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep(`已为模块【${mod.name}】解析到 ${parsed.length} 个字段建议`, 'success');
+            }
+            return parsed;
+        }
+
+        // 对象包含columns格式的fallback
+        if (parsed && parsed.columns && Array.isArray(parsed.columns)) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep(`已为模块【${mod.name}】解析到 ${parsed.columns.length} 个字段建议`, 'success');
+            }
+            return parsed.columns;
+        }
+
+        return [];
+    } catch (e) {
+        console.error('解析字段失败:', e, resultText);
+        return [];
+    }
+}
+
+/**
+ * 为子系统下所有模块生成相关字段并提交保存
+ */
+async function parseAndApplyRelatedFields(subsystem, resultText) {
+    try {
+        const jsonMatch = resultText.match(/\{[\s\S]*\}|\[[\s\S]*\]/);
+        if (!jsonMatch) return;
+
+        let parsed;
+        try {
+            parsed = JSON.parse(jsonMatch[0]);
+        } catch (e) {
+            try {
+                parsed = (new Function(`return ${jsonMatch[0]}`))();
+            } catch (jsError) {
+                throw e;
+            }
+        }
+
+        let items = [];
+        if (Array.isArray(parsed)) {
+            items = parsed;
+        } else if (parsed && Array.isArray(parsed.columns)) {
+            items = parsed.columns;
+        }
+
+        if (items.length === 0) return;
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep(`解析到 ${items.length} 条相关字段数据`, 'success');
+        }
+
+        // 按模块分组提交
+        const moduleFieldsMap = {};
+        items.forEach(item => {
+            const moduleName = item.module || '';
+            if (!moduleName) return;
+
+            if (!moduleFieldsMap[moduleName]) {
+                moduleFieldsMap[moduleName] = [];
+            }
+            moduleFieldsMap[moduleName].push(item);
+        });
+
+        // 遍历每个模块，找到目标模块并提交
+        for (const [moduleName, fields] of Object.entries(moduleFieldsMap)) {
+            const targetMod = subsystem.children?.find(m => m.name === moduleName || m.tableName === moduleName);
+            if (targetMod) {
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep(`为模块【${moduleName}】提交 ${fields.length} 个相关字段`, 'running');
+                }
+
+                // 提取字段列数据并提交
+                const columnFields = fields.map(f => ({
+                    name: f.name || '',
+                    desc: f.desc || '',
+                    columnName: f.columnName || f.name || '',
+                    type: f.type || 'input',
+                    relate: f.relate || '',
+                    relateType: f.relateType || '',
+                    options: f.options || []
+                }));
+
+                await saveModuleFields(targetMod, columnFields);
+                await new Promise(resolve => setTimeout(resolve, 200));
+            } else {
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep(`未找到模块【${moduleName}】，跳过`, 'warning');
+                }
+            }
+        }
+    } catch (e) {
+        console.error('解析相关字段失败:', e, resultText);
+    }
 }
 
 // ==================== 迁移自 index.vue 的方法 ====================
@@ -123,6 +742,15 @@ function handleEditField(row) {
     font-size: 14px;
     font-weight: 700;
     color: #2c3e6b;
+}
+
+.batch-exec-btn {
+    margin-left: auto;
+    background-color: #0076fe !important;
+    border: none !important;
+    border-radius: 4px !important;
+    font-size: 13px !important;
+    padding: 6px 12px !important;
 }
 
 .re-recommend-link {

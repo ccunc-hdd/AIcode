@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import com.huidiandian.ai.service.IAiChatService;
 import com.huidiandian.thirdparty.aliyun.DashScopeAdapter;
+import com.huidiandian.thirdparty.aliyun.MiniMaxAiAdapter;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -18,6 +19,9 @@ import java.util.concurrent.Executors;
 public class AiChatServiceImpl implements IAiChatService {
     @Autowired
     private DashScopeAdapter dashScopeAdapter;
+
+    @Autowired
+    private MiniMaxAiAdapter miniMaxAiAdapter;
 
     private static final ExecutorService executor = Executors.newCachedThreadPool();
 
@@ -51,6 +55,17 @@ public class AiChatServiceImpl implements IAiChatService {
                 emitter.completeWithError(e);
             }
         });
+        return emitter;
+    }
+
+    /**
+     * 固定调用 MiniMax 的流式对话实现（用于页面生成等高 Token 消耗场景）
+     */
+    @Override
+    public SseEmitter streamChatMiniMax(String content, String taskId, SseEmitter emitter) {
+        String systemPrompt = "【系统角色】你是一个专业、高效的 AI 助手。" +
+                "请直接回答用户的问题，提供准确、简洁的答案。\n";
+        miniMaxAiAdapter.streamChat(systemPrompt, content, taskId, emitter);
         return emitter;
     }
 }
