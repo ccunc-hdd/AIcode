@@ -93,11 +93,44 @@
 
 ## 📂 项目结构概览
 
-*   `huidiandian-admin`: 后端入口与主服务
-*   `huidiandian-system`: 系统权限管理核心模块
-*   `huidiandian-expand`: 业务拓展（AI、低代码、工作流、文件中心）
-*   `huidiandian-ui`: 前端管理系统
-*   `lowcode-build-service`: 低代码远程构建后端服务
+```text
+base-ry (慧点点智能开发平台)
+├── huidiandian-admin           # 后端主服务入口 (Spring Boot 启动器)
+├── huidiandian-framework       # 框架核心配置与底座 (数据源、安全过滤、AOP、拦截器等)
+├── huidiandian-system          # 系统核心管理 (用户、角色、部门、菜单、日志等权限管理)
+├── huidiandian-common          # 通用核心工具包 (常量、异常、核心工具类、基类)
+├── huidiandian-quartz          # 定时任务调度管理 (Quartz 定时任务配置与执行)
+├── huidiandian-starter         # 统一聚合起步依赖 (All-in-One Aggregator Starter)
+├── huidiandian-expand          # 业务拓展模块组件包
+│   ├── huidiandian-lowCode     # 低代码动态页面与数据建模核心服务
+│   ├── huidiandian-ai          # AI 智能体赋能服务 (AI 聊天、AI 写作等)
+│   ├── huidiandian-flow        # 工作流引擎与业务流程管理 (Flowable)
+│   ├── huidiandian-file        # 统一文件中心与文件存储服务
+│   ├── huidiandian-business    # 核心业务拓展服务
+│   ├── huidiandian-sync        # 异构系统与多数据库数据同步服务
+│   ├── huidiandian-sysIntro    # 系统引导介绍与新手欢迎模块
+│   └── huidiandian-thirdparty  # 第三方开放接口对接服务
+├── huidiandian-ui              # 前端管理系统 (Vue 3 + Vite + Pinia + Element Plus)
+└── lowcode-build-service       # 低代码远程构建服务 (Node.js/Vite 实时编译打包服务)
+```
+
+### 📦 模块职责详解
+
+*   **`huidiandian-admin`** (后端入口): 包含 Spring Boot 启动类 `HuiDianDianApplication`、接口路由及全局配置文件。
+*   **`huidiandian-framework`** (底座支撑): 负责核心框架配置，包括 Druid 多数据源切换、Spring Security 安全认证、MyBatis-Plus、Redis 缓存与全局异常捕获等。
+*   **`huidiandian-system`** (权限核心): 系统的骨架部分，管理组织架构、菜单权限、字典数据、系统参数、操作日志等。
+*   **`huidiandian-common`** (公共包): 不依赖其他业务模块，包含纯工具类、全局通用异常定义、常量类以及基础核心类。
+*   **`huidiandian-quartz`** (定时任务): 集成 Quartz 调度器，支持通过管理后台动态添加、修改、暂停、恢复或立即执行定时任务。
+*   **`huidiandian-starter`** (起步依赖): 统一聚合模块，自动装配引入各拓展模块依赖，实现敏捷的一键式全功能引入。
+*   **`huidiandian-expand`** (业务拓展): 核心功能包，承载平台最核心的差异化竞争力：
+    *   `huidiandian-lowCode`: 支撑低代码拖拽式设计及动态渲染。
+    *   `huidiandian-ai`: 提供多大模型接入及写作/聊天引擎。
+    *   `huidiandian-flow`: 工作流组件，支持审批流及流程定制。
+    *   `huidiandian-file`: 存储抽象层，支持本地/本地OSS/阿里云/腾讯云等多存储源。
+*   **`huidiandian-ui`** (管理后台前端): 极速的单页面应用前端，配套低代码页面可视化编辑器、工作流设计器与 AI 交互窗口。
+*   **`lowcode-build-service`** (远程构建服务): 独立轻量级 Node 服务，负责低代码页面生成后的实时打包与构建，实现前后端低代码闭环。
+
+
 
 ---
 
