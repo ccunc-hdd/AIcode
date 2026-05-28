@@ -61,6 +61,16 @@ description: Guides the AI to systematically implement all frontend and backend 
   - **[CRITICAL] Ref 属性访问强约束**：在 JavaScript 逻辑中读取或操作 ref 响应式变量时，**必须显式附带 `.value` 后缀**（严禁误写为 `.ref` 或遗漏导致前端取值失效）。
   - **[强约束] 远程数据源具体 ID 绑定**：当组件中集成了级联选择器 (`el-cascader`)、下拉选择 (`el-select`) 或树形下拉 (`el-tree-select`) 且关联了外部数据源或字典树时，其 `v-model` 绑定的表单字段值**必须强制设为具体 ID（如 Long 或 String 标识），绝对禁止直接绑定汉字显示名称**。
 
+### 3.3 前端 API 调用与代理前缀约束 (Vite & Axios Proxy Base-URL)
+- **Axios `request` 自动拼接基准路径**：由于项目的 `@/utils/request` 工具在初始化时已经通过 `baseURL` 自动拼接了环境变量中的 API 公共前缀（通常在开发环境由 Vite 代理配置为 `/dev-api`，即 `import.meta.env.VITE_APP_BASE_API`），所以在编写业务 API 模块时，**请求路径必须直接写具体的后端 Controller 路由（例如 `/business/lc-cg/list`），绝对禁止手动加上前缀（如 `/dev-api/business/lc-cg/list`）**，否则会造成双重拼接而导致 404 错误。
+- **非 Axios 原生交互（如 `fetch`、`WebSocket`、原生下载/预览链接）处理规范**：对于跳过标准 `request` 拦截器的原生异步请求或静态资源/上传地址，**必须手动读取环境变量并拼接代理前缀**：
+  ```javascript
+  const baseURL = import.meta.env.VITE_APP_BASE_API || '';
+  // 必须手动拼接公共前缀
+  const response = await fetch(baseURL + '/business/lc-cg/stream-logs');
+  ```
+- **[CRITICAL] 绝对禁止硬编码主机域名**：代码中任何地方**绝对禁止**硬编码类似 `http://localhost:8080` 或特定服务器 IP 等主机名。所有请求必须一律使用相对路径，依托本地 Vite 开发服务器代理转发，确保生产环境无缝部署并防范 CORS 跨域错误。
+
 ---
 
 ## 4. 系统集成与菜单菜单持久化规范 (SQL)
