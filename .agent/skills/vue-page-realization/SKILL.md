@@ -31,11 +31,20 @@ description: Guides the AI to systematically implement all frontend and backend 
 - **[强约束] 命名空间适配**：由于采用 Spring Boot 3.x 架构，所有涉及 Servlet 或 Servlet 拦截的包引用**必须统一使用 `jakarta.servlet`**（绝对禁止使用 `javax.servlet`）。
 
 ### 2.2 模型定义 (Entity / POJO)
-- **前提条件**：**默认 MySQL 数据库物理表已存在，AI 不得重复生成 `CREATE TABLE` 建表脚本**。
+- **表结构存在性验证与 DDL 提供**：若所需的 MySQL 数据库物理表已存在，AI 无需重复生成 `CREATE TABLE` 脚本；**若表结构不存在或需要新建/修改，AI 必须显式提供完整的、可直接执行的 `CREATE TABLE` SQL DDL 脚本**，并说明各字段对应的含义与主键设计，确保数据库端有相应的物理表支持，严禁在表结构不存在或不明确的情况下凭空捏造不存在的表或字段生成后端 XML。
 - **强类型映射**：字段命名全面遵守驼峰风格（例如 `rwmc` 映射数据库列 `rwmc`；`task_name` 映射 `taskName`）。若环境对 Lombok 的支持未知，**优先手动编写完整的 Getter/Setter**，以确保编译一次性通过。
 
 ### 2.3 持久层映射 (MyBatis Mapper Interface & XML)
 - XML 映射文件存放于 `huidiandian-business/src/main/resources/mapper/` 目录下。
+- **[强约束] XML 符号转义 (防语法不兼容报错)**：
+  - 在 XML 映射文件的 SQL 语句中，`<`、`>`、`<=`、`>=`、`&` 等比较或逻辑运算符**绝对禁止直接使用原生符号**，必须进行 XML 转义。
+  - 特殊符号转义规则：
+    - `<` 必须转义为 `&lt;`
+    - `>` 必须转义为 `&gt;`
+    - `<=` 必须转义为 `&lt;=`
+    - `>=` 必须转义为 `&gt;=`
+    - `&` 必须转义为 `&amp;`
+    - 或者使用 `<![CDATA[ ... ]]>` 语法块将包含比较符的 SQL 条件包裹起来。
 - **[强约束] 严格字段精简准则 (防 Unknown Column 报错)**：
   - XML 中的字段映射与 SQL 插入/更新列表，**必须严格限定在数据库实际存在的物理字段内**！
   - **严禁盲目臆测审计字段**：如果用户提供的字段明细或模型列表中不包含 `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `del_flag` 等常见审计字段，**在编写 XML resultMap、SELECT 列、INSERT、UPDATE 语句时，绝对禁止将这些审计列塞入其中**。这能防止因数据库字段不存在导致运行时崩溃。
