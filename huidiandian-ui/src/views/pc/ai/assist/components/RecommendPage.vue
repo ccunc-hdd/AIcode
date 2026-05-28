@@ -3,6 +3,23 @@
         <!-- 顶部状态栏 -->
         <div class="content-search-bar">
             <span class="system-name-label">系统名称：{{ systemName || '智能低代码平台' }}</span>
+            <div class="batch-btn-group">
+                <el-button type="primary" size="small" @click="handleBatchDesignPages">
+                    设计模块基础页面
+                </el-button>
+                <el-button type="primary" size="small" @click="handleBatchDetailPages">
+                    设计模块详情页面
+                </el-button>
+                <el-button type="primary" size="small" @click="handleBatchSubsystemPages">
+                    设计子系统页面
+                </el-button>
+                <el-button type="primary" size="small" @click="handleBatchWriteFirstHalf">
+                    批量编写前一半
+                </el-button>
+                <el-button type="primary" size="small" @click="handleBatchWriteSecondHalf">
+                    批量编写后一半
+                </el-button>
+            </div>
         </div>
 
         <!-- 推荐结果面板 -->
@@ -41,16 +58,11 @@
                                             详情操作
                                         </div>
                                     </el-tooltip>
-                                    <!-- <el-tooltip content="根据业务需求推荐重点页面方案" placement="top">
-                                        <div class="action-pill success" @click="handleRecommendKey(scope.row)">
-                                             重点页面
+                                    <el-tooltip content="批量编写当前子系统下所有待编写手机版页面" placement="top">
+                                        <div class="action-pill success" @click="handleBatchWriteMobile(scope.row)">
+                                            批量编写手机版
                                         </div>
                                     </el-tooltip>
-                                    <el-tooltip content="提交给智能体进行批量代码编写" placement="top">
-                                        <div class="action-pill warning" @click="handleBatchWrite(scope.row)">
-                                             批量编写
-                                        </div>
-                                    </el-tooltip> -->
                                     <el-tooltip content="推荐工作门户或外部门户网站" placement="top"
                                         v-if="scope.row.nodeValue === '门户网站'">
                                         <div class="action-pill info" @click="handleRecommendPortal(scope.row)">
@@ -121,6 +133,9 @@
                 </el-table-column>
             </el-table>
         </div>
+
+        <!-- 批量执行组件 -->
+        <BatchAutoExecute ref="batchExecRef" />
     </div>
 </template>
 
@@ -129,12 +144,15 @@ import { ref, getCurrentInstance, inject, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
 import { Delete, EditPen } from '@element-plus/icons-vue'
 import request from '@/utils/request';
-import { delPageSourceByCode } from "@/api/lowCode/dynamicPage";
+import { delPageSourceByCode, getPageSource, savePageSource, publishPageVersion, getNextVersion, listPageSource } from "@/api/lowCode/dynamicPage";
 import { getAppPath } from '@/utils/huidiandian';
+import { getToken } from '@/utils/auth';
+import BatchAutoExecute from './BatchAutoExecute.vue';
 
 const { proxy } = getCurrentInstance();
 const router = useRouter();
 const openAiDialog = inject('openAiDialog');
+const batchExecRef = ref(null);
 
 const props = defineProps({
     systemName: String
@@ -216,11 +234,11 @@ async function refreshNode(nodeOrId) {
     // 情况 1: 如果当前节点在 lazyLoadMap 中存在，说明被展开过，需要局部刷新该节点
     if (lazyLoadMap.has(nodeId)) {
         await executeRefresh(nodeId);
-    } 
+    }
     // 情况 2: 如果当前节点没有展开过，但其父节点被展开过，说明我们可以刷新父节点使该节点更新，从而获得最新的 hasChildren 状态
     else if (parentId && lazyLoadMap.has(parentId)) {
         await executeRefresh(parentId);
-    } 
+    }
     // 情况 3: 都不满足，直接刷全局
     else {
         getPageTree();
@@ -443,6 +461,1208 @@ async function handleDesignWorkBench() {
     });
 }
 
+/** 设计模块基础页面 */
+async function handleBatchDesignPages() {
+    if (!pageRecommendList || pageRecommendList.length === 0) {
+        proxy.$modal.msgWarning('暂无可处理的系统');
+        return;
+    }
+
+    if (batchExecRef.value) {
+        batchExecRef.value.batchDialogVisible = true;
+        batchExecRef.value.addExecuteStep('开始执行设计模块基础页面操作！', 'running');
+    }
+
+    try {
+        await batchAutoExecute_4();
+    } catch (error) {
+        if (!error.message.includes('任务已终止')) {
+            const errMsg = error.message || '未知异常';
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('设计模块基础页面执行失败：' + errMsg, 'error');
+                batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+            }
+            proxy.$modal.msgError('批量执行失败：' + errMsg);
+            console.error('批量执行异常：', error);
+        }
+    }
+}
+
+/** 设计模块详情页面 */
+async function handleBatchDetailPages() {
+    if (!pageRecommendList || pageRecommendList.length === 0) {
+        proxy.$modal.msgWarning('暂无可处理的系统');
+        return;
+    }
+
+    if (batchExecRef.value) {
+        batchExecRef.value.batchDialogVisible = true;
+        batchExecRef.value.addExecuteStep('开始执行设计模块详情页面操作！', 'running');
+    }
+
+    try {
+        await batchAutoExecute_5();
+    } catch (error) {
+        if (!error.message.includes('任务已终止')) {
+            const errMsg = error.message || '未知异常';
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('设计模块详情页面执行失败：' + errMsg, 'error');
+                batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+            }
+            proxy.$modal.msgError('批量执行失败：' + errMsg);
+            console.error('批量执行异常：', error);
+        }
+    }
+}
+
+/** 设计子系统页面 */
+async function handleBatchSubsystemPages() {
+    if (!pageRecommendList || pageRecommendList.length === 0) {
+        proxy.$modal.msgWarning('暂无可处理的系统');
+        return;
+    }
+
+    if (batchExecRef.value) {
+        batchExecRef.value.batchDialogVisible = true;
+        batchExecRef.value.addExecuteStep('开始执行设计子系统页面操作！', 'running');
+    }
+
+    try {
+        await batchAutoExecute_6();
+    } catch (error) {
+        if (!error.message.includes('任务已终止')) {
+            const errMsg = error.message || '未知异常';
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('设计子系统页面执行失败：' + errMsg, 'error');
+                batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+            }
+            proxy.$modal.msgError('批量执行失败：' + errMsg);
+            console.error('批量执行异常：', error);
+        }
+    }
+}
+
+/** 批量编写前一半 */
+async function handleBatchWriteFirstHalf() {
+    if (!pageRecommendList || pageRecommendList.length === 0) {
+        proxy.$modal.msgWarning('暂无可处理的系统');
+        return;
+    }
+
+    if (batchExecRef.value) {
+        batchExecRef.value.batchDialogVisible = true;
+        batchExecRef.value.addExecuteStep('开始获取所有待编写页面...', 'running');
+    }
+
+    try {
+        const allPages = await getAllPageNodes();
+        if (allPages.length === 0) {
+            proxy.$modal.msgWarning('未找到任何页面');
+            return;
+        }
+
+        const total = allPages.length;
+        const firstHalfCount = Math.ceil(total / 2);
+        const firstHalfPages = allPages.slice(0, firstHalfCount);
+
+        await batchAutoExecute_7(firstHalfPages, '前一半');
+    } catch (error) {
+        if (!error.message.includes('任务已终止')) {
+            const errMsg = error.message || '未知异常';
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('批量编写前一半执行失败：' + errMsg, 'error');
+                batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+            }
+            proxy.$modal.msgError('批量执行失败：' + errMsg);
+            console.error('批量执行异常：', error);
+        }
+    }
+}
+
+/** 批量编写后一半 */
+async function handleBatchWriteSecondHalf() {
+    if (!pageRecommendList || pageRecommendList.length === 0) {
+        proxy.$modal.msgWarning('暂无可处理的系统');
+        return;
+    }
+
+    if (batchExecRef.value) {
+        batchExecRef.value.batchDialogVisible = true;
+        batchExecRef.value.addExecuteStep('开始获取所有待编写页面...', 'running');
+    }
+
+    try {
+        const allPages = await getAllPageNodes();
+        if (allPages.length === 0) {
+            proxy.$modal.msgWarning('未找到任何页面');
+            return;
+        }
+
+        const total = allPages.length;
+        const firstHalfCount = Math.ceil(total / 2);
+        const secondHalfPages = allPages.slice(firstHalfCount);
+
+        await batchAutoExecute_7(secondHalfPages, '后一半');
+    } catch (error) {
+        if (!error.message.includes('任务已终止')) {
+            const errMsg = error.message || '未知异常';
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('批量编写后一半执行失败：' + errMsg, 'error');
+                batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+            }
+            proxy.$modal.msgError('批量执行失败：' + errMsg);
+            console.error('批量执行异常：', error);
+        }
+    }
+}
+
+/**
+ * 获取指定子系统下所有PC已编码但手机端未编码的页面节点
+ * 注意：仅收集树节点，不执行页面源创建（创建逻辑在 handleBatchWriteMobile 循环中）
+ */
+async function getMobilePageNodes(subsystem) {
+    const pages = [];
+
+    async function collectPages(nodes) {
+        for (const node of nodes) {
+            if (node.category === '3' && node.edit && !node.mobileEdit) {
+                pages.push(node);
+            }
+            if (node.children && node.children.length > 0) {
+                await collectPages(node.children);
+            } else if (node.hasChildren && (node.category === '1' || node.category === '2')) {
+                try {
+                    const res = await request({
+                        url: '/subsystem/tree',
+                        method: 'get',
+                        params: {
+                            parentId: node.id,
+                            nodeType: node.nodeType,
+                            isLoadPage: true
+                        }
+                    });
+                    const children = (res.data || []).map(child => transformNode(child));
+                    if (children.length > 0) {
+                        node.children = children;
+                        await collectPages(children);
+                    }
+                } catch (e) {
+                    console.warn('加载节点[' + node.name + ']子节点失败:', e);
+                }
+            }
+        }
+    }
+
+    await collectPages([subsystem]);
+    return pages;
+}
+
+/**
+ * 批量编写手机版页面
+ * 流程：获取PC树节点 → 循环中创建手机端页面源 → AI生成代码 → 编译发布
+ */
+async function handleBatchWriteMobile(subsystem) {
+    if (!subsystem) {
+        proxy.$modal.msgWarning('请选择子系统');
+        return;
+    }
+
+    if (batchExecRef.value) {
+        batchExecRef.value.batchDialogVisible = true;
+        batchExecRef.value.addExecuteStep('开始获取子系统【' + subsystem.name + '】下PC已编码页面...', 'running');
+    }
+
+    try {
+        const pcPages = await getMobilePageNodes(subsystem);
+        if (pcPages.length === 0) {
+            proxy.$modal.msgWarning('未找到待编写的手机版页面');
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('未找到待编写的手机版页面', 'warning');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('共找到 ' + pcPages.length + ' 个PC页面需要生成手机版，开始依次处理', 'running');
+        }
+
+        for (let index = 0; index < pcPages.length; index++) {
+            if (batchExecRef.value) {
+                await batchExecRef.value.waitIfPaused();
+                batchExecRef.value.batchCurrentIndex = index;
+            }
+
+            const pageItem = pcPages[index];
+            let mobilePageId;
+
+            try {
+                // 1. 加载PC页面源数据
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 加载PC页面数据', 'running');
+                }
+                const pcRes = await getPageSource(pageItem.id);
+                const pcPageData = pcRes.data;
+                if (!pcPageData) {
+                    if (batchExecRef.value) {
+                        batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 加载PC页面数据失败', 'error');
+                    }
+                    continue;
+                }
+
+                // 2. 检查/创建手机端页面源
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 查询手机版页面源', 'running');
+                }
+                const listRes = await listPageSource({
+                    pageCode: pcPageData.pageCode,
+                    terminalType: 'mobile'
+                });
+                const list = listRes.rows || listRes.data?.records || listRes.data || [];
+
+                if (list.length > 0) {
+                    mobilePageId = list[0].id;
+                    if (batchExecRef.value) {
+                        batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 已有手机版页面源', 'success');
+                    }
+                } else {
+                    if (batchExecRef.value) {
+                        batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 创建手机版页面源...', 'running');
+                    }
+                    const newData = {
+                        ...pcPageData,
+                        id: undefined,
+                        terminalType: 'mobile',
+                        pageName: pcPageData.pageName
+                    };
+                    const saveRes = await savePageSource(newData);
+                    mobilePageId = saveRes.data?.id;
+
+                    if (!mobilePageId) {
+                        const retryRes = await listPageSource({
+                            pageCode: pcPageData.pageCode,
+                            terminalType: 'mobile'
+                        });
+                        const retryList = retryRes.rows || retryRes.data?.records || retryRes.data || [];
+                        if (retryList.length > 0) {
+                            mobilePageId = retryList[0].id;
+                        }
+                    }
+
+                    if (!mobilePageId) {
+                        if (batchExecRef.value) {
+                            batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 创建手机版页面源失败', 'error');
+                        }
+                        continue;
+                    }
+                    if (batchExecRef.value) {
+                        batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 手机版页面源创建成功', 'success');
+                    }
+                }
+
+                // 3. 构建手机版节点对象
+                const mobileNode = { ...pageItem, id: mobilePageId };
+
+                // 4. AI生成代码
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 开始编写代码', 'running');
+                }
+                await generatePageCode(mobileNode, false);
+
+                // 5. 编译发布
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 开始正式编译发布', 'running');
+                }
+                const publishRes = await getPageSource(mobilePageId);
+                const publishData = publishRes.data;
+
+                if (publishData) {
+                    const moduleName = publishData.modelTableName || publishData.pageCategory;
+                    let routePath = `/dynamic/${moduleName}/${publishData.pageCode}`;
+                    if (publishData.terminalType === 'mobile') {
+                        routePath = `/mobile${routePath}`;
+                    }
+                    const appId = sessionStorage.getItem('App-Id');
+                    if (appId) {
+                        routePath = `/app/${appId}${routePath}`;
+                    } else {
+                        routePath = `/main${routePath}`;
+                    }
+
+                    const versionRes = await getNextVersion({
+                        pageCode: publishData.pageCode,
+                        terminalType: publishData.terminalType,
+                        modelId: publishData.modelId
+                    });
+
+                    const publishForm = {
+                        pageCode: publishData.pageCode,
+                        versionNum: versionRes.data,
+                        modelId: publishData.modelId,
+                        routePath: routePath,
+                        pageCategory: publishData.pageCategory,
+                        terminalType: publishData.terminalType
+                    };
+
+                    await publishPageVersion(publishForm);
+
+                    if (batchExecRef.value) {
+                        batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 正式编译发布成功', 'success');
+                    }
+                }
+            } catch (pageError) {
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 处理失败: ' + pageError.message, 'error');
+                }
+                console.warn('页面【' + pageItem.name + '】处理失败:', pageError);
+            }
+
+            await new Promise(resolve => setTimeout(resolve, 200));
+
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 处理完成', 'success');
+            }
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】手机版页面批量编写完成！', 'success');
+            proxy.$modal.msgSuccess('批量执行完成');
+        }
+    } catch (error) {
+        if (batchExecRef.value && error.message.includes('任务已终止')) return;
+        const errMsg = error.message || '未知异常';
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('批量编写手机版页面执行失败：' + errMsg, 'error');
+            batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+        }
+        proxy.$modal.msgError('批量执行失败：' + errMsg);
+        console.error('批量执行异常：', error);
+    }
+}
+
+/**
+ * 递归获取树中所有模块节点（category === '2'）
+ */
+async function getAllModuleNodes() {
+    const modules = [];
+
+    async function collectModules(nodes, parentId) {
+        for (const node of nodes) {
+            if (node.category === '2') {
+                modules.push({ ...node, parentId: parentId });
+            }
+            // 递归处理子节点（懒加载时需要手动加载子节点）
+            if (node.children && node.children.length > 0) {
+                await collectModules(node.children, node.id);
+            } else if (node.hasChildren && node.category === '1') {
+                // 子系统节点有懒加载子节点，需要手动加载
+                try {
+                    const res = await request({
+                        url: '/subsystem/tree',
+                        method: 'get',
+                        params: {
+                            parentId: node.id,
+                            nodeType: node.nodeType,
+                            isLoadPage: true
+                        }
+                    });
+                    const children = (res.data || []).map(child => transformNode(child));
+                    if (children.length > 0) {
+                        node.children = children;
+                        await collectModules(children, node.id);
+                    }
+                } catch (e) {
+                    console.warn('加载子系统[' + node.name + ']子节点失败:', e);
+                }
+            }
+        }
+    }
+
+    await collectModules(pageRecommendList.value, null);
+    return modules;
+}
+
+/** 设计模块基础页面：为每个模块生成基础页面 */
+async function batchAutoExecute_4() {
+    if (batchExecRef.value) {
+        batchExecRef.value.batchTaskStatus = 'running';
+        batchExecRef.value.batchCurrentIndex = 0;
+    }
+
+    try {
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('开始获取所有模块列表...', 'running');
+        }
+
+        // 获取所有模块节点
+        const allModules = await getAllModuleNodes();
+
+        if (allModules.length === 0) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('未找到任何模块', 'error');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('共找到 ' + allModules.length + ' 个模块，开始依次设计基础页面', 'running');
+        }
+
+        for (let index = 0; index < allModules.length; index++) {
+            if (batchExecRef.value) {
+                await batchExecRef.value.waitIfPaused();
+                batchExecRef.value.batchCurrentIndex = index;
+            }
+
+            const moduleItem = allModules[index];
+
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('处理模块【' + moduleItem.name + '】 - 开始设计基础页面', 'running');
+            }
+            // 为模块生成基础页面
+            await generateModulePages(moduleItem);
+
+            await new Promise(resolve => setTimeout(resolve, 200));
+
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + moduleItem.name + '】 - 基础页面设计完成', 'success');
+            }
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('设计模块基础页面操作全部执行完成！', 'success');
+            proxy.$modal.msgSuccess('批量执行完成');
+        }
+    } catch (error) {
+        if (batchExecRef.value && error.message.includes('任务已终止')) return;
+
+        const errMsg = error.message || '未知异常';
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('设计模块基础页面执行失败：' + errMsg, 'error');
+            batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+        }
+        throw error;
+    }
+}
+
+/** 为单个模块生成基础页面：获取提示词 → 调用AI → 解析结果 → 提交保存 */
+async function generateModulePages(mod) {
+    try {
+        const promptId = '305159229076017152';
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 获取提示词', 'running');
+        }
+
+        const promptRes = await request({
+            url: '/ai/prompt/detail',
+            method: 'get',
+            params: {
+                id: promptId,
+                nodeId: mod.parentId || '',
+                moduleId: mod.id || '',
+            }
+        });
+
+        if (!promptRes.content) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 获取提示词失败', 'error');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 提示词获取成功', 'success');
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 调用AI接口生成基础页面', 'running');
+        }
+
+        // 调用AI接口
+        const resultText = await batchExecRef.value.chatgptMsg(promptRes.content);
+
+        if (!resultText || resultText.trim() === '') {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - AI返回内容为空', 'error');
+            }
+            return;
+        }
+
+        // 解析AI结果
+        const pageList = parseAiResult(resultText);
+
+        if (!pageList || pageList.length === 0) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 未解析到页面数据', 'warning');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 解析到 ' + pageList.length + ' 个页面', 'success');
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 正在提交页面...', 'running');
+        }
+
+        // 提交保存
+        await request({
+            url: '/subsystem/createPage',
+            method: 'post',
+            params: {
+                nodeId: mod.id,
+                type: 'module'
+            },
+            data: pageList
+        });
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 基础页面提交成功', 'success');
+            batchExecRef.value.addOrUpdateDynamicContent(mod.name + '基础页面', resultText, 'normal');
+        }
+    } catch (e) {
+        console.error('generateModulePages error:', e);
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 设计基础页面失败: ' + e.message, 'error');
+        }
+    }
+}
+
+/** 设计模块详情页面：为每个模块生成详情页面 */
+async function batchAutoExecute_5() {
+    if (batchExecRef.value) {
+        batchExecRef.value.batchTaskStatus = 'running';
+        batchExecRef.value.batchCurrentIndex = 0;
+    }
+
+    try {
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('开始获取所有模块列表...', 'running');
+        }
+
+        const allModules = await getAllModuleNodes();
+
+        if (allModules.length === 0) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('未找到任何模块', 'error');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('共找到 ' + allModules.length + ' 个模块，开始依次设计详情页面', 'running');
+        }
+
+        for (let index = 0; index < allModules.length; index++) {
+            if (batchExecRef.value) {
+                await batchExecRef.value.waitIfPaused();
+                batchExecRef.value.batchCurrentIndex = index;
+            }
+
+            const moduleItem = allModules[index];
+
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('处理模块【' + moduleItem.name + '】 - 开始设计详情页面', 'running');
+            }
+            await generateModuleDetailPages(moduleItem);
+
+            await new Promise(resolve => setTimeout(resolve, 200));
+
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + moduleItem.name + '】 - 详情页面设计完成', 'success');
+            }
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('设计模块详情页面操作全部执行完成！', 'success');
+            proxy.$modal.msgSuccess('批量执行完成');
+        }
+    } catch (error) {
+        if (batchExecRef.value && error.message.includes('任务已终止')) return;
+
+        const errMsg = error.message || '未知异常';
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('设计模块详情页面执行失败：' + errMsg, 'error');
+            batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+        }
+        throw error;
+    }
+}
+
+/** 为单个模块生成详情页面：获取提示词 → 调用AI → 解析结果 → 提交保存 */
+async function generateModuleDetailPages(mod) {
+    try {
+        // 提示词ID：推荐详情页
+        const promptId = '132';
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 获取提示词', 'running');
+        }
+
+        const promptRes = await request({
+            url: '/ai/prompt/detail',
+            method: 'get',
+            params: {
+                id: promptId,
+                nodeId: mod.parentId || '',
+                moduleId: mod.id || '',
+            }
+        });
+
+        if (!promptRes.content) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 获取提示词失败', 'error');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 提示词获取成功', 'success');
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 调用AI接口生成详情页面', 'running');
+        }
+
+        const resultText = await batchExecRef.value.chatgptMsg(promptRes.content);
+
+        if (!resultText || resultText.trim() === '') {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - AI返回内容为空', 'error');
+            }
+            return;
+        }
+
+        const pageList = parseAiResult(resultText);
+
+        if (!pageList || pageList.length === 0) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 未解析到页面数据', 'warning');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 解析到 ' + pageList.length + ' 个页面', 'success');
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 正在提交页面...', 'running');
+        }
+
+        await request({
+            url: '/subsystem/createPage',
+            method: 'post',
+            params: {
+                nodeId: mod.id,
+                type: 'module'
+            },
+            data: pageList
+        });
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 详情页面提交成功', 'success');
+            batchExecRef.value.addOrUpdateDynamicContent(mod.name + '详情页面', resultText, 'normal');
+        }
+    } catch (e) {
+        console.error('generateModuleDetailPages error:', e);
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 设计详情页面失败: ' + e.message, 'error');
+        }
+    }
+}
+
+/**
+ * 获取树中所有子系统节点（category === '1'）
+ */
+async function getAllSubsystemNodes() {
+    const subsystems = [];
+
+    async function collectNodes(nodes) {
+        for (const node of nodes) {
+            if (node.category === '1') {
+                subsystems.push(node);
+            }
+            if (node.children && node.children.length > 0) {
+                await collectNodes(node.children);
+            }
+        }
+    }
+
+    await collectNodes(pageRecommendList.value);
+    return subsystems;
+}
+
+/**
+ * 递归获取树中所有 PC 端待编写页面节点（category === '3' 且 edit 为 false）
+ */
+async function getAllPageNodes() {
+    const pages = [];
+
+    async function collectPages(nodes) {
+        for (const node of nodes) {
+            //PC 端待编写的页面
+            if (node.category === '3' && !node.edit) {
+                pages.push(node);
+            }
+            if (node.children && node.children.length > 0) {
+                await collectPages(node.children);
+            } else if (node.hasChildren && (node.category === '1' || node.category === '2')) {
+                // 懒加载节点，手动加载子节点
+                try {
+                    const res = await request({
+                        url: '/subsystem/tree',
+                        method: 'get',
+                        params: {
+                            parentId: node.id,
+                            nodeType: node.nodeType,
+                            isLoadPage: true
+                        }
+                    });
+                    const children = (res.data || []).map(child => transformNode(child));
+                    if (children.length > 0) {
+                        node.children = children;
+                        await collectPages(children);
+                    }
+                } catch (e) {
+                    console.warn('加载节点[' + node.name + ']子节点失败:', e);
+                }
+            }
+        }
+    }
+
+    await collectPages(pageRecommendList.value);
+    return pages;
+}
+
+/** 设计子系统页面：为每个子系统生成详情操作页面 */
+async function batchAutoExecute_6() {
+    if (batchExecRef.value) {
+        batchExecRef.value.batchTaskStatus = 'running';
+        batchExecRef.value.batchCurrentIndex = 0;
+    }
+
+    try {
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('开始获取所有子系统列表...', 'running');
+        }
+
+        const allSubsystems = await getAllSubsystemNodes();
+
+        if (allSubsystems.length === 0) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('未找到任何子系统', 'error');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('共找到 ' + allSubsystems.length + ' 个子系统，开始依次设计页面', 'running');
+        }
+
+        for (let index = 0; index < allSubsystems.length; index++) {
+            if (batchExecRef.value) {
+                await batchExecRef.value.waitIfPaused();
+                batchExecRef.value.batchCurrentIndex = index;
+            }
+
+            const subsystemItem = allSubsystems[index];
+
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('处理子系统【' + subsystemItem.name + '】 - 开始设计页面', 'running');
+            }
+            await generateSubsystemPages(subsystemItem);
+
+            await new Promise(resolve => setTimeout(resolve, 200));
+
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('子系统【' + subsystemItem.name + '】 - 页面设计完成', 'success');
+            }
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('设计子系统页面操作全部执行完成！', 'success');
+            proxy.$modal.msgSuccess('批量执行完成');
+        }
+    } catch (error) {
+        if (batchExecRef.value && error.message.includes('任务已终止')) return;
+
+        const errMsg = error.message || '未知异常';
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('设计子系统页面执行失败：' + errMsg, 'error');
+            batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+        }
+        throw error;
+    }
+}
+
+/** 获取子系统对应的提示词ID（参考handleRecommendOp） */
+function getSubsystemPromptId(subsystem) {
+    if (subsystem.nodeValue === '数据分析') return '305149983517184000';
+    if (subsystem.nodeValue === '用户端') return '305151470142099456';
+    return '127';
+}
+
+/** 为单个子系统生成页面：获取提示词 → 调用AI → 解析结果 → 提交保存 */
+async function generateSubsystemPages(subsystem) {
+    try {
+        const promptId = getSubsystemPromptId(subsystem);
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 获取提示词', 'running');
+        }
+
+        const promptRes = await request({
+            url: '/ai/prompt/detail',
+            method: 'get',
+            params: {
+                id: promptId,
+                nodeId: subsystem.id || '',
+                moduleId: '',
+            }
+        });
+
+        if (!promptRes.content) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 获取提示词失败', 'error');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 提示词获取成功', 'success');
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 调用AI接口生成页面', 'running');
+        }
+
+        const resultText = await batchExecRef.value.chatgptMsg(promptRes.content);
+
+        if (!resultText || resultText.trim() === '') {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - AI返回内容为空', 'error');
+            }
+            return;
+        }
+
+        const pageList = parseAiResult(resultText);
+
+        if (!pageList || pageList.length === 0) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 未解析到页面数据', 'warning');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 解析到 ' + pageList.length + ' 个页面', 'success');
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 正在提交页面...', 'running');
+        }
+
+        await request({
+            url: '/subsystem/createPage',
+            method: 'post',
+            params: {
+                nodeId: subsystem.id,
+                type: 'sys'
+            },
+            data: pageList
+        });
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 页面提交成功', 'success');
+            batchExecRef.value.addOrUpdateDynamicContent(subsystem.name + '页面', resultText, 'normal');
+        }
+    } catch (e) {
+        console.error('generateSubsystemPages error:', e);
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('子系统【' + subsystem.name + '】 - 设计页面失败: ' + e.message, 'error');
+        }
+    }
+}
+
+/** 批量编写代码页面 */
+async function batchAutoExecute_7(pages, halfName) {
+    if (batchExecRef.value) {
+        batchExecRef.value.batchTaskStatus = 'running';
+        batchExecRef.value.batchCurrentIndex = 0;
+    }
+
+    try {
+        if (pages.length === 0) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('未找到任何页面', 'error');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('共处理 ' + pages.length + ' 个页面（' + halfName + '），开始依次编写代码', 'running');
+        }
+
+        for (let index = 0; index < pages.length; index++) {
+            if (batchExecRef.value) {
+                await batchExecRef.value.waitIfPaused();
+                batchExecRef.value.batchCurrentIndex = index;
+            }
+
+            const pageItem = pages[index];
+
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('处理页面【' + pageItem.name + '】 - 开始编写代码', 'running');
+            }
+
+            await generatePageCode(pageItem);
+
+            // 执行正式编译发布
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 开始正式编译发布', 'running');
+            }
+            try {
+                // 获取页面完整数据以获取必要字段
+                const pageRes = await getPageSource(pageItem.id);
+                const pageData = pageRes.data;
+
+                if (pageData) {
+                    // 生成路由路径
+                    const moduleName = pageData.modelTableName || pageData.pageCategory;
+                    let routePath = `/dynamic/${moduleName}/${pageData.pageCode}`;
+                    if (pageData.terminalType === 'mobile') {
+                        routePath = `/mobile${routePath}`;
+                    }
+                    const appId = sessionStorage.getItem('App-Id');
+                    if (appId) {
+                        routePath = `/app/${appId}${routePath}`;
+                    } else {
+                        routePath = `/main${routePath}`;
+                    }
+
+                    // 获取下一个版本号
+                    const versionRes = await getNextVersion({
+                        pageCode: pageData.pageCode,
+                        terminalType: pageData.terminalType,
+                        modelId: pageData.modelId
+                    });
+
+                    // 构建发布表单
+                    const publishForm = {
+                        pageCode: pageData.pageCode,
+                        versionNum: versionRes.data,
+                        modelId: pageData.modelId,
+                        routePath: routePath,
+                        pageCategory: pageData.pageCategory,
+                        terminalType: pageData.terminalType
+                    };
+
+                    // 执行发布
+                    await publishPageVersion(publishForm);
+
+                    if (batchExecRef.value) {
+                        batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 正式编译发布成功', 'success');
+                    }
+                }
+            } catch (publishError) {
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 正式编译发布失败: ' + publishError.message, 'warning');
+                }
+                console.warn('页面【' + pageItem.name + '】发布失败:', publishError);
+            }
+
+            await new Promise(resolve => setTimeout(resolve, 200));
+
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('页面【' + pageItem.name + '】 - 代码编写完成', 'success');
+            }
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('批量编写代码全部执行完成！（' + halfName + '）', 'success');
+            proxy.$modal.msgSuccess('批量执行完成');
+        }
+    } catch (error) {
+        if (batchExecRef.value && error.message.includes('任务已终止')) return;
+        const errMsg = error.message || '未知异常';
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('批量编写代码执行失败：' + errMsg, 'error');
+            batchExecRef.value.addOrUpdateDynamicContent('执行异常信息', errMsg, 'error');
+        }
+        throw error;
+    }
+}
+
+/** 为单个页面编写代码：加载页面 → 获取提示词 → 调用AI → 清理代码 → 提交保存 */
+async function generatePageCode(pageNode, pc = true) {
+    try {
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('页面【' + pageNode.name + '】 - 加载页面数据', 'running');
+        }
+
+        // 1. 加载页面完整数据
+        const res = await getPageSource(pageNode.id);
+        const pageData = res.data;
+
+        if (!pageData) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('页面【' + pageNode.name + '】 - 加载数据失败', 'error');
+            }
+            return;
+        }
+
+        // 2. 确定提示词ID（PC版129，移动端115）
+        const promptId = pc ? '129' : '115';
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('页面【' + pageNode.name + '】 - 获取提示词', 'running');
+        }
+
+        const promptRes = await request({
+            url: '/ai/prompt/detail',
+            method: 'get',
+            params: {
+                id: promptId,
+                nodeId: pageData.pageCategory || '',
+                moduleId: pageData.modelId || '',
+                templateId: pageData.id || '',
+                columnId: '',
+                dataId: ''
+            }
+        });
+
+        const promptContent = promptRes.data || promptRes.content;
+
+        if (!promptContent) {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('页面【' + pageNode.name + '】 - 获取提示词失败', 'error');
+            }
+            return;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('页面【' + pageNode.name + '】 - 提示词获取成功', 'success');
+            batchExecRef.value.addExecuteStep('页面【' + pageNode.name + '】 - 调用AI接口编写代码', 'running');
+        }
+
+        // 3. 调用 minimax 接口生成页面代码
+        const resultText = await callMinimaxApi(promptContent);
+
+        if (!resultText || resultText.trim() === '') {
+            if (batchExecRef.value) {
+                batchExecRef.value.addExecuteStep('页面【' + pageNode.name + '】 - AI返回内容为空', 'error');
+            }
+            return;
+        }
+
+        // 4. 清理代码（过滤 ```vue 等 markdown 标识）
+        const cleanedCode = resultText.replace(/```vue\n?|```\n?/g, '').trim();
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('页面【' + pageNode.name + '】 - AI代码生成成功', 'success');
+            batchExecRef.value.addExecuteStep('页面【' + pageNode.name + '】 - 保存代码', 'running');
+        }
+
+        // 5. 保存页面代码
+        pageData.vueSource = cleanedCode;
+        await savePageSource(pageData);
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('页面【' + pageNode.name + '】 - 代码保存成功', 'success');
+            batchExecRef.value.addOrUpdateDynamicContent(pageNode.name + '代码', cleanedCode, 'normal');
+        }
+    } catch (e) {
+        console.error('generatePageCode error:', e);
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('页面【' + pageNode.name + '】 - 编写代码失败: ' + e.message, 'error');
+        }
+    }
+}
+
+/** 调用 minimax 接口生成页面代码 */
+async function callMinimaxApi(content) {
+    if (batchExecRef.value) {
+        batchExecRef.value.addExecuteStep('开始调用 minimax 接口', 'running');
+    }
+
+    const taskId = "task-minimax-" + Date.now() + "_" + Math.random().toString(36).substr(2, 8);
+
+    try {
+        const baseURL = import.meta.env.VITE_APP_BASE_API || '';
+        const response = await fetch(baseURL + '/ai/chat/stream/minimax', {
+            method: 'POST',
+            headers: {
+                'Authorization': 'Bearer ' + getToken(),
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                content: content,
+                taskId: taskId
+            })
+        });
+
+        if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+        }
+
+        const cType = response.headers.get('content-type') || '';
+        if (cType.includes('application/json')) {
+            const errJson = await response.json().catch(() => ({}));
+            throw new Error(errJson.msg || 'minimax接口调用失败');
+        }
+
+        const reader = response.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = '';
+        let fullText = '';
+
+        while (true) {
+            const { value, done } = await reader.read();
+            if (value) {
+                buffer += decoder.decode(value, { stream: true });
+            }
+
+            let eventEndIdx;
+            while ((eventEndIdx = buffer.indexOf('\n\n')) >= 0) {
+                const eventBlock = buffer.slice(0, eventEndIdx);
+                buffer = buffer.slice(eventEndIdx + 2);
+
+                const dataParts = [];
+                const lines = eventBlock.split('\n');
+                for (const line of lines) {
+                    const trimmed = line.replace(/\r$/, '');
+                    if (trimmed.startsWith('data:')) {
+                        dataParts.push(trimmed.slice(5));
+                    }
+                }
+                const eventData = dataParts.join('\n');
+
+                if (eventData === '[DONE]') {
+                    if (batchExecRef.value) {
+                        batchExecRef.value.addExecuteStep('minimax接口调用完成', 'success');
+                    }
+                    const cleanedText = fullText.replace(/```[\w]*\n?/g, '').trim();
+                    return cleanedText;
+                }
+
+                if (eventData !== '') {
+                    try {
+                        const jsonObj = JSON.parse(eventData);
+                        fullText += jsonObj.content || eventData;
+                    } catch (e) {
+                        try {
+                            const decoded = decodeURIComponent(escape(atob(eventData)));
+                            fullText += decoded.replace(/```/g, '');
+                        } catch (e2) {
+                            fullText += eventData;
+                        }
+                    }
+                }
+            }
+
+            if (done) break;
+        }
+
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep('minimax接口调用完成', 'success');
+        }
+        const cleanedText = fullText.replace(/```[\w]*\n?/g, '').trim();
+        return cleanedText;
+
+    } catch (error) {
+        if (batchExecRef.value) {
+            batchExecRef.value.addExecuteStep(`minimax接口调用失败: ${error.message}`, 'error');
+            batchExecRef.value.addOrUpdateDynamicContent('接口错误信息', error.message, 'error');
+        }
+        console.error('minimax接口调用失败:', error);
+        return '';
+    }
+}
+
 /** 解析 AI 返回的结果列表 */
 function parseAiResult(resultText) {
     let pageList = [];
@@ -632,6 +1852,13 @@ const getCategoryTagType = (cat) => {
     font-size: 14px;
     font-weight: 700;
     color: #2c3e6b;
+}
+
+.batch-btn-group {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 8px;
 }
 
 .re-recommend-link {

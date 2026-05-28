@@ -90,6 +90,12 @@
             <artifactId>huidiandian-sync</artifactId>
         </dependency>
 
+        <!-- 系统介绍模块-->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-sysIntro</artifactId>
+        </dependency>
+
         <!-- 系统模块-->
         <dependency>
             <groupId>com.huidiandian</groupId>

@@ -35,4 +35,17 @@ public class AiChatController extends BaseController {
         SseEmitter emitter = new SseEmitter(300000L);
         return chatService.streamChat(vo.getContent(), vo.getTaskId(), emitter);
     }
+
+    /**
+     * 固定调用 MiniMax 的流式对话（用于页面生成等高 Token 消耗场景）
+     *
+     * @param vo 对话参数
+     * @return SseEmitter
+     */
+    @PostMapping(value = "/stream/minimax", produces = "text/event-stream")
+    public SseEmitter streamChatMiniMax(@RequestBody AiChatVo vo) {
+        // 设置超时时间为 10 分钟，适配大内容生成场景
+        SseEmitter emitter = new SseEmitter(600000L);
+        return chatService.streamChatMiniMax(vo.getContent(), vo.getTaskId(), emitter);
+    }
 }
