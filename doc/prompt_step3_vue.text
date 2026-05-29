@@ -1,0 +1,105 @@
+<task_context>
+# 任务目标 (步骤三：Vue 页面模板与 UI 交互完美组装)
+在前面的轮次中，你已经完成了表结构设计、数据服务 JSON 定义，并且重构出了动态化的 `<script setup>` 逻辑代码。
+
+现在，我们进入最终的**步骤三：Vue 页面模板与 UI 交互完美组装**。
+请利用你在本轮对话上下文中已掌握的**静态 Vue 源代码**，以及上一轮生成的**动态 `<script setup>` 代码**（或者参考下方由平台传入的最终脚本代码），对 Vue 模板（Template）进行动态映射和重构，并与逻辑及样式进行完美合并，输出最终完整的 Vue 单文件组件代码。
+
+> [!CRITICAL]
+> **本步骤必须且只能输出包含完整的 `<template>`、`<script setup>` 及 `<style scoped>` 的完整 Vue 单文件代码，绝对不允许任何逻辑或样式的省略号简写。**
+</task_context>
+
+<input_data>
+<generated_script_setup>
+# 1. 平台确认生效的动态 `<script setup>` 逻辑代码
+```javascript
+{generated_script_setup}
+```
+</generated_script_setup>
+</input_data>
+
+<rules>
+# 2. Vue UI Template 组装与转换强制规范
+
+## 2.1 弹窗 Dialog 与 `<dynamic-renderer>` 转换规范 [CRITICAL]
+必须将原静态页面中的所有 `el-dialog` 弹窗实现彻底重构：
+1. **零 Iframe 政策**：**绝对禁止在弹窗中使用 `<iframe>` 加载页面**！必须全部替换为 `<dynamic-renderer>`。
+2. **弹窗结构模板**：弹窗内只能放置包裹着 `<dynamic-renderer>` 的垂直滚动容器。外部的弹窗 Footer 中**绝对禁止**添加重复的提交/取消按钮（因为 dynamic-renderer 加载的专属页面内部已自带所有保存提交逻辑）。
+3. **完美重构模板代码**：
+   ```html
+   <el-dialog v-model="dialogVisible" :title="dialogTitle" width="80%" top="5vh" destroy-on-close>
+     <div class="iframe-container">
+       <dynamic-renderer
+         v-if="dialogVisible"
+         :path="getRoutePath(formPagePath)"
+         :mode="formMode"
+         :id="formId"
+         @success="handleFormSuccess"
+       />
+     </div>
+   </el-dialog>
+   ```
+4. **弹窗滚动与自适应高度 CSS 规范**：
+   * 包裹 `dynamic-renderer` 的容器（如 `.iframe-container`）**绝对禁止**使用 `v-loading` 遮罩（防止体验冲突）。
+   * 必须在 `<style scoped>` 中为该包裹类配置自适应高度和超高垂直滚动，防止溢出视口：
+     ```css
+     .iframe-container {
+       width: 100%;
+       height: auto;
+       max-height: 70vh;
+       overflow-y: auto;
+     }
+     ```
+
+## 2.2 查看只读模式（`formMode === 'view'`）全覆盖置灰与隐藏规范 [CRITICAL]
+必须在 UI 模板中，无条件配置查看（view）模式下的只读安全控制：
+1. **输入选择组件全局禁用**：表单内的所有输入与选择控件（如 `el-input`、`el-select`、`el-tree-select`、`el-radio`、`el-checkbox`、`el-date-picker`、`el-cascader`、`el-switch` 等），**必须且无条件**绑定置灰禁用属性：
+   `:disabled="formMode === 'view'"`（对于 `el-input` 也可以使用 `:readonly="formMode === 'view'"`）。
+2. **提交保存按钮全局隐藏**：页面或表单中所有涉及保存、提交、重置、上传文件、删除、新增行等具备修改属性的按钮，**必须绑定 `v-if="formMode !== 'view'"` 予以彻底隐藏**，或绑定 `:disabled="formMode === 'view'"` 予以置灰置忙。
+
+## 2.3 部门树组件与字典选项绑定规范 [REQUIRED]
+* **组织部门树选择 props 映射**：在绑定部门数据的 `el-tree-select`、`el-cascader` 等组件上，**必须显式指定 props 属性映射**：
+  `:props="{ value: 'id', label: 'deptName', children: 'children' }"`
+  （**[CRITICAL WARNING] 绝对禁止**误写为 `label` 或 `name`，否则界面在回显部门值时将仅显示 ID 编码或显示为空白）。
+* **选择框下拉选项动态渲染**：静态 Mock 选项必须替换为使用 `v-for` 渲染，例如循环 `v-for="item in categoryOptions"` 并指定 `:label="item.name"`、`:value="item.id"`。
+
+## 2.4 保持精美样式与动态渲染替换 [REQUIRED]
+* **精美样式 100% 继承**：绝对禁止修改原静态页面的 HTML 结构、CSS 类名或内联样式。必须完整保留选项卡 `el-tabs`、折叠面板 `el-collapse`、各种图表渲染容器。
+* **物理表缺失友情提示**：如果页面上某个业务卡片或表格模块因为对应的物理表在数据库中完全不存在而无法进行动态化，**绝对禁止保留原始静态 Mock 数据**。必须将该区域内部替换为以下系统提示信息，以便实施人员及时建表：
+  ```html
+  <div style="color: #f56c6c; padding: 24px; text-align: center; border: 1px dashed #f56c6c; border-radius: 4px; background-color: #fef0f0;">【系统提示：相关的表 [实际物理表名] 不存在，请及时建表后再进行转换】</div>
+  ```
+</rules>
+
+<output_constraints>
+# 输出控制与格式要求
+你必须严格遵循以下输出规范，绝不允许产生非纯净输出或格式混乱。
+
+## 1. 强制思维链分析 (Chain of Thought)
+你必须首先使用 `<analysis>` 标签输出你对当前页面组件组装细节的分析，依次列出：
+- **弹窗 iframe 与 Footer 按钮清理校验**：确认弹窗已全部替换为 dynamic-renderer 且清除了重复的 Footer 确定按钮。
+- **组件禁用与部门 label 映射自检**：列出表单组件，承诺已全量绑定 `:disabled="formMode === 'view'"` 置灰，且部门树显式映射了 `deptName`。
+- **完整性终极承诺**：郑重做出如 Step 1 同样严苛的完整 Vue 代码输出（template + script setup + style scoped）且绝不含有省略号的终极承诺。
+
+## 2. 强约束响应格式
+必须且只能以下述结构返回，最外围不包含任何 Markdown 外围文字或多余解释：
+
+<analysis>
+1. 弹窗 iframe 与 Footer 按钮清理校验：...
+2. 组件禁用与部门 label 映射自检：...
+3. 完整性终极承诺：...
+</analysis>
+```vue
+<template>
+  <!-- 你的完整组装后的 HTML 模板 -->
+</template>
+
+<script setup>
+// 阶段二生成的完整的 script setup 逻辑代码
+</script>
+
+<style scoped>
+/* 你的完整样式代码，必须包含 .iframe-container 等自适应滚动样式 */
+</style>
+```
+</output_constraints>

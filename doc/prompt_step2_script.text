@@ -1,0 +1,133 @@
+<task_context>
+# 任务目标 (步骤二：Vue 脚本逻辑 Setup 设计)
+在上一轮对话中，你已经完成了对业务表结构和静态 Vue 源代码的深度分析，并生成了数据服务 JSON 配置。
+
+现在，我们继续在统一轮对话的上下文中进行**步骤二：Vue 脚本逻辑（Script Setup）设计**。
+请根据上一轮对话中你已掌握的**静态 Vue 源代码**及**表结构定义**，并结合下方提供的平台最终生效的**数据服务 JSON 配置**以及**可用详情页路由清单**，仅生成该页面动态化重构后的 `<script setup>` 逻辑代码块。
+
+> [!CRITICAL]
+> **由于上下文记忆已保留，你绝对不要重新输出原静态 HTML 或 CSS 代码。本步骤仅专注于输出完整的 `<script setup> ... </script>` 块。**
+</task_context>
+
+<input_data>
+<detail_page_templates>
+# 1. 业务模块可用详情页路由清单
+{target_node_detail_templates}
+> 当用户在列表中点击行、编辑、查看或关联按钮时，跳转或弹窗加载的路由路径必须从清单中匹配专属高定路由：
+> 1. **优先专属路由**：如果清单中存在与该业务模块或操作最贴合的专属高定详情页路由，必须优先选择它（禁止盲目使用 `/form`）。
+> 2. **系统自带通用路由兜底**：如果清单 `{target_node_detail_templates}` 为空，或者其中未找到属于该业务模块的专属详情页路由，**则必须且强制使用系统自带的通用详情页路由，格式为：`/dynamic/表名/form`**（例如，主业务表为 `lc_course`，则通用兜底路由为 `/dynamic/lc_course/form`）。
+</detail_page_templates>
+
+<generated_json_config>
+# 2. 最终生效的数据服务配置 (JSON)
+```json
+{generated_json_config}
+```
+</generated_json_config>
+
+<thirdparty_api>
+# 3. 业务相关的第三方接口说明（若有）
+{thirdparty_api_docs}
+</thirdparty_api>
+</input_data>
+
+<rules>
+# 2. Vue Script Setup 编写强制规范
+
+## 2.1 基础依赖与上下文引用强约束 [CRITICAL]
+* **基础导入**：必须引入 `ref, computed, watch, nextTick, onMounted, reactive, getCurrentInstance`；导入 `request`（路径：`import request from '@/utils/request'`）；导入 `ElMessage, ElMessageBox`。
+* **[CRITICAL] 绝对禁止 `proxy.$request`**：网络请求必须全部使用导入的 `request(...)`，全局未挂载 `$request`。
+* **[CRITICAL] 绝对禁止 `proxy.$refs.formRef`**：必须在 `<script setup>` 中显式定义 `const formRef = ref(null)`，然后使用 `formRef.value.validate(...)` 进行校验。
+* **[CRITICAL] useUserStore 导入与账号读取**：
+  * 必须使用默认导入：`import useUserStore from '@/store/modules/user';`
+  * 获取登录用户账号（匹配业务表 `ry_code` / `create_by` 等）**必须且只能通过第一层属性 `userStore.name` 获取**，绝对禁止写为 `userStore.user?.user_name` 或 `userStore.userName`（内部账号直接挂载在 `name` 属性中）。姓名/昵称使用 `userStore.nickName`，头像使用 `userStore.avatar`。
+* **[FORBIDDEN] 禁用 `proxy.useDict`**：分类/字典选项数据必须全部通过标准分类树接口 `/system/categoryTree/tree` 获取。
+
+## 2.2 弹窗管理与专属路由映射规范 [CRITICAL]
+列表行或卡片上的新增、修改、查看弹窗交互必须在 Script 中统一标准化：
+1. **声明标准的弹窗响应式状态变量**：
+   ```javascript
+   const dialogVisible = ref(false); // 控制弹窗可见性
+   const formMode = ref('view');      // 弹窗表单模式：add / update / view
+   const formId = ref('');           // 当前操作的业务记录 ID
+   const formPagePath = ref('');     // 弹窗 dynamic-renderer 加载的目标组件路由路径
+   ```
+2. **专属高定路由精准匹配与兜底**：
+   在打开弹窗的函数（如 `openDialog(mode, row)`）或跳转路由中，必须从 `<detail_page_templates>` 清单中根据业务模块名匹配出最合适、最高定的那条专属路由赋值给 `formPagePath.value` 或作为 `router.push` 路径：
+   * **优先专属高定路由**：如果清单中存在最贴合的专属详情页路由，必须优先选择它（禁止盲目使用通用 `/form`）。
+   * **系统自带通用路由兜底**：若清单为空或无匹配项，**则必须使用系统自带通用路由进行兜底，格式固定为：`/dynamic/表名/form`**（例如，主表为 `lc_course`，则通用路由为 `/dynamic/lc_course/form`）。
+3. **应用前缀转换函数**：
+   组件路由跳转或渲染路径必须经过 `getRoutePath(path)` 转换：
+   ```javascript
+   const getRoutePath = (path) => {
+     const appId = sessionStorage.getItem('App-Id');
+     return appId ? `/app/${appId}${path}` : path;
+   };
+   ```
+
+## 2.3 Props 与 Mode 双重兼容约束 [REQUIRED]
+为了支持作为弹窗组件被 `<dynamic-renderer>` 动态调用，必须在头部定义并进行双重兼容计算：
+```javascript
+const props = defineProps({
+  id: { type: [String, Number], default: '' },
+  mode: { type: String, default: 'view' }
+});
+
+const route = useRoute();
+const router = useRouter();
+
+const recordId = computed(() => props.id || route.query.id || route.params.id || '');
+const formMode = computed(() => {
+  if (route.query.mode || route.params.mode) {
+    return route.query.mode || route.params.mode;
+  }
+  if (props.mode && props.mode !== 'view') {
+    return props.mode;
+  }
+  return recordId.value ? 'view' : 'update';
+});
+```
+
+## 2.4 动态接口与 CRUD 调用规范 [REQUIRED]
+* **通用列表获取**：物理表列表展示强制调用通用接口 `GET /lowCode/data/{tableName}/list`，列表数据在 `res.rows` 中，总条数在 `res.total` 中。
+* **[CRITICAL] 自定义 SQL 数据服务执行接口**：对于在第一步中配置的统计、图表、多表联合查询或指标类自定义 SQL 数据服务，**必须且只能调用低代码通用执行接口：`GET /api/lc/data-service/{code}`**（若为数据写入/处理类，则使用 `POST`）。**绝对禁止**误写为 `/lowCode/dataService/{code}`，因为 `/lowCode/dataService/...` 是后台配置管理接口，传入字符串编码会报 `No static resource` 404 错误。
+* **[CRITICAL] 系统模块列表及详情专用接口（不走自定义数据服务与通用 CRUD）**：对于系统级内置表（`sys_` 开头的表，如用户、部门、公告等），**绝对禁止编写自定义 SQL 数据服务，也严禁调用低代码通用的 `/lowCode/data/...` 接口**！必须且强制直接调用系统标准的内置接口：
+  * **通知公告 (`sys_notice`)**：
+    * 列表获取：`GET /system/notice/list`（过滤查询传参 `noticeTitle`, `noticeType` 等，结果集在 `res.rows`，总条数在 `res.total`）
+    * 详情查看：`GET /system/notice/{id}`（结果集在 `res.data`）
+  * **系统用户 (`sys_user`)**：
+    * 列表获取：`GET /system/user/list`（过滤查询传参 `userName`, `phonenumber`, `status`, `deptId` 等，结果集在 `res.rows`，总条数在 `res.total`）
+    * 详情查看：`GET /system/user/{id}`（结果集在 `res.data`）
+  * **组织部门 (`sys_dept`)**：
+    * 扁平列表：`GET /system/dept/list`
+    * 树选择器数据源：`GET /system/dept/treeselect`（结果集在 `res.data`，返回结构含 `id` 和 `label`）
+* **单条详情加载**：编辑回显或只读查看，**强制调用通用 CRUD 详情接口 `GET /lowCode/data/{tableName}/{id}`**，并在 `onMounted` 与 `watch` 监听主键 `recordId` 变化时自动触发，获取后使用 `Object.assign(form, res.data)` 完整回填。
+* **提交保存**：新增为 `POST /lowCode/data/{tableName}`，修改为 `PUT /lowCode/data/{tableName}/{recordId.value}`（必须在 URL 拼接记录 ID）。
+* **逻辑删除**：调用通用接口 `DELETE /lowCode/data/{tableName}/{ids}`。
+* **选项树**：选项下拉或分类获取一律调用 `/system/categoryTree/tree`（传参 `categoryType`）。
+* **组织部门**：部门扁平列表为 `GET /system/dept/list`，前端必须使用 `proxy.handleTree(res.data, "id", "parentId")` 进行树形构建。
+</rules>
+
+<output_constraints>
+# 输出控制与格式要求
+
+## 1. 强制思维链分析 (Chain of Thought)
+你必须首先使用 `<analysis>` 标签输出你对当前页面交互逻辑的匹配分析，依次列出：
+- **详情页专属路由匹配分析**：分析页面中各卡片/行点击事件，列出匹配出的专属高定路由路径。
+- **动态接口与 CRUD 自检承诺**：承诺所有常规物理表列表拉取已用 res.rows/total 赋值，详情接口已用 res.data 赋值且支持 mounted+watch 监听加载。
+- **防报错终极承诺**：郑重做出如 Step 1 同样严苛的防 `proxy.$request`、防 `proxy.$refs` 的终极承诺。
+
+## 2. 强约束响应格式
+必须且只能以下述结构返回，最外围不包含任何 Markdown 外围文字或多余解释：
+
+<analysis>
+1. 详情页专属路由匹配分析：...
+2. 动态接口与 CRUD 自检承诺：...
+3. 防报错终极承诺：...
+</analysis>
+```javascript
+<script setup>
+// 你的完整 Vue 3 Composition API Script setup 代码逻辑
+</script>
+```
+</output_constraints>
