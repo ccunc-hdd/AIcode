@@ -23,6 +23,9 @@ function isGuestAccess(to) {
 }
 
 export async function runAuthGuard(to, from) {
+  if (to.path.startsWith('/redirect/') || to.path === '/redirect') {
+    return true
+  }
   const hasToken = getToken()
   const userStore = useUserStore()
   const isLoginPage = to.path === '/login' || /^\/app\/[^/]+\/login$/.test(to.path)

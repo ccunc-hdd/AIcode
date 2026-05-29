@@ -339,7 +339,7 @@ const getFormPath = () => {
   const path = \`/dynamic/\${tableName.value}/form\`;
   const appId = sessionStorage.getItem('App-Id');
   if (appId) return \`/app/\${appId}\${path}\`;
-  return \`/main\${path}\`;
+  return path;
 };
 
 const getLabel = (options, value) => {

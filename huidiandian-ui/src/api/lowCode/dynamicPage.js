@@ -54,11 +54,12 @@ export function rollbackPageVersion(data) {
 }
 
 // 获取页面注册信息
-export function getPageRegistry(route, version) {
+export function getPageRegistry(route, version, headers = {}) {
     return request({
         url: '/api/lowcode/page/registry',
         method: 'get',
-        params: { route: route, version: version }
+        params: { route: route, version: version },
+        headers: headers
     })
 }
 

@@ -45,20 +45,16 @@ export async function runDynamicPageGuard(to, from) {
     const lastSegment = segments[segments.length - 1]
     
     const localKeys = Object.keys(localPages)
-    console.log('[DynamicPageGuard] Checking local file for path:', pageSubPath)
     const targetKey = localKeys.find(key => 
       key.endsWith('/' + pageSubPath + '.vue') || 
       key.endsWith('/' + lastSegment + '.vue')
     )
-    console.log('[DynamicPageGuard] Local targetKey match result:', targetKey)
     
     if (targetKey) {
       if (loadedDynamicPages.has(to.path)) {
-        console.log('[DynamicPageGuard] Local route is already registered and loaded. Render immediately.')
         return true
       }
       
-      console.log('[DynamicPageGuard] Local component matched! Loading component:', targetKey)
       pageTitle = lastSegment
       try {
         const module = await localPages[targetKey]()
@@ -73,12 +69,9 @@ export async function runDynamicPageGuard(to, from) {
   const LayoutComponent = appStore.isMobileDevice ? MobileLayout : Layout
 
   if (LocalComponent) {
-    console.log('[DynamicPageGuard] Registering local route:', to.path, 'with name:', routeName)
-    
     // 强制卸载已有的同路径路由，避免 Vue Router 优先匹配原有菜单路由导致本地文件无法渲染
     const resolved = router.resolve(to.path)
     if (resolved && resolved.name && resolved.name !== routeName && !isRouteNotFound(resolved)) {
-      console.log('[DynamicPageGuard] Removing existing route to override:', resolved.name)
       router.removeRoute(resolved.name)
     }
 
@@ -91,10 +84,10 @@ export async function runDynamicPageGuard(to, from) {
 
     router.addRoute({
       path: to.path,
-      name: routeName,
       component: LayoutComponent,
       children: [{
         path: '',
+        name: routeName,
         component: ComponentToRegister,
         meta: { title: pageTitle || '动态页面', noCache: false }
       }]
@@ -107,24 +100,22 @@ export async function runDynamicPageGuard(to, from) {
 
   // 2. 本地没有，且路由已经被找到（已经由其它菜单/静态路径匹配），放行
   if (!isRouteNotFound(to)) {
-    console.log('[DynamicPageGuard] Local page not found, but route is already registered in router. Let it proceed.')
     return true
   }
 
   if (loadedDynamicPages.has(to.path) || router.hasRoute(routeName)) {
-    console.log('[DynamicPageGuard] Early return because loadedDynamicPages or router.hasRoute is true')
     return true
   }
 
-  // 剥离终端工作模式前缀（如 /dev, /user-mode, /portal），但保留子应用前缀和 /mobile 前缀
-  // 这样才能匹配 index.vue 发布时生成的路径：/app/:appKey/dynamic/... 或 /app/:appKey/mobile/dynamic/...
+  // 剥离终端工作模式前缀（如 /dev, /user-mode, /portal）以及子应用前缀（如 /app/:appKey）
+  // 这样才能匹配发布时生成的无前缀干净路径：/dynamic/... 或 /mobile/dynamic/...
   let requestRoute = to.path.replace(/\/$/, '')
   requestRoute = requestRoute.replace(/\/(dev|user-mode|portal)(\/|$)/, '$2')
+  requestRoute = requestRoute.replace(/^\/app\/[^/]+/, '')
   if (!requestRoute.startsWith('/')) requestRoute = '/' + requestRoute
 
   // 3. 本地没有，且是 404 路由，则去后台查询注册信息，并从 public/modules 动态加载
   try {
-    console.log('[DynamicPageGuard] Falling back to remote database registry query for route:', requestRoute)
     const res = await request({
       url: '/api/lowcode/page/registry',
       method: 'get',
@@ -154,10 +145,10 @@ export async function runDynamicPageGuard(to, from) {
 
     router.addRoute({
       path: to.path,
-      name: routeName,
       component: LayoutComponent,
       children: [{
         path: '',
+        name: routeName,
         component: ComponentToRegister,
         meta: { title: pageInfo.title || '动态页面', noCache: false }
       }]

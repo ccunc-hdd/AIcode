@@ -178,6 +178,13 @@ public class SysLcDynamicPageController extends BaseController {
         // 重要：将最终使用的版本号返回给前端，防止大屏组件内部误读为旧版本导致加载不匹配或报错
         pageInfo.put("currentVersion", currentVersion);
 
+        // 返回页面标题以支持 TagsView 显示正确的标签名
+        SysLcPageSource source = dynamicPageService.selectByPageCodeAndTerminal(
+                registry.getPageCode(), registry.getTerminalType(), registry.getModelId());
+        if (source != null && StringUtils.isNotEmpty(source.getPageName())) {
+            pageInfo.put("title", source.getPageName());
+        }
+
         // 计算远程加载地址 (包含分类层级)
         String remoteUrl = "/modules/" + category + "/" + registry.getPageCode() + "/" + currentVersion
                 + "/remoteEntry.js";

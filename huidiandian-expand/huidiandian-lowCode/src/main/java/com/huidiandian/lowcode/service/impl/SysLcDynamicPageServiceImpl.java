@@ -246,6 +246,10 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 subCat = parts[parts.length - 2];
             } else if (parts.length >= 3 && "main".equals(parts[0])) {
                 subCat = parts[parts.length - 2];
+            } else if (parts.length >= 3 && "dynamic".equals(parts[0])) {
+                subCat = parts[parts.length - 2];
+            } else if (parts.length >= 4 && "mobile".equals(parts[0]) && "dynamic".equals(parts[1])) {
+                subCat = parts[parts.length - 2];
             }
         }
 

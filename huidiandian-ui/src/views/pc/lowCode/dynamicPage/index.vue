@@ -409,16 +409,10 @@ function submitForm() {
 /** 发布操作 */
 function handlePublish(row) {
     const moduleName = row.modelTableName || 'default';
-    // 格式为 /dynamic/模块表名/页面名称 (补齐应用前缀)
+    // 格式为 /dynamic/模块表名/页面名称
     let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
     if (row.terminalType === 'mobile') {
         routePath = `/mobile${routePath}`;
-    }
-    const appId = sessionStorage.getItem('App-Id');
-    if (appId) {
-        routePath = `/app/${appId}${routePath}`;
-    } else {
-        routePath = `/main${routePath}`;
     }
 
     publishForm.value = {
@@ -501,7 +495,7 @@ async function handlePreview(row) {
             return;
         }
 
-        // 根据发布时约定的路由规则进行跳转 (需要匹配 appId / main 前缀)
+        // 根据发布时约定的路由规则进行跳转
         const moduleName = row.modelTableName || 'module';
         let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
         if (row.terminalType === 'mobile') {
@@ -510,8 +504,6 @@ async function handlePreview(row) {
         const appId = sessionStorage.getItem('App-Id');
         if (appId) {
             routePath = `/app/${appId}${routePath}`;
-        } else {
-            routePath = `/main${routePath}`;
         }
         window.open(window.location.origin + routePath, "_blank");
     } catch (e) {

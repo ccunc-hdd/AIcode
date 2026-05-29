@@ -118,6 +118,7 @@ import { buildSfcTemplate, buildListSfcTemplate } from "@/utils/sfcGenerator"
 import { getModelTable, listModelColumnWithParam } from "@/api/lowCode/model"
 import { listPageSource, publishPageVersion, getNextVersion } from "@/api/lowCode/dynamicPage"
 import { listModelData, updateModelData } from "@/api/lowCode/data"
+import { getAppPath } from '@/utils/huidiandian'
 
 // 图标别名
 const Settings = Setting
@@ -402,8 +403,7 @@ async function handleAiConfirm(result) {
  */
 async function publishAutoPage(pageCode, modelId, row) {
   const moduleName = row.tableName || 'module'
-  let routePath = `/dynamic/${moduleName}/${pageCode}`
-  routePath = `/main${routePath}`
+  const routePath = `/dynamic/${moduleName}/${pageCode}`
 
   // 获取下一个版本号
   const versionRes = await getNextVersion({ pageCode, terminalType: 'pc', modelId })
@@ -595,7 +595,7 @@ async function generatePagesAndMenu(moduleRow) {
 
 // 打开模块页面（在当前tab页中打开）
 function showModulePage(row) {
-  router.push('/main/dynamic/' + row.tableName + '/list')
+  router.push(getAppPath('/dynamic/' + row.tableName + '/list'))
 }
 
 // 清空单个模块测试数据

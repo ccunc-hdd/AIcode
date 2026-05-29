@@ -225,7 +225,7 @@ const handleSuccess = () => {
 const getFormPath = () => {
   const path = \`/dynamic/\${tableName}/form\`;
   const appId = sessionStorage.getItem('App-Id');
-  const base = appId ? \`/app/\${appId}\` : '/main';
+  const base = appId ? \`/app/\${appId}\` : '';
   return \`\${base}/mobile\${path}\`;
 };
 

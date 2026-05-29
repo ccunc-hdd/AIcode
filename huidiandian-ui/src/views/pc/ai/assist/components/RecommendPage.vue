@@ -27,6 +27,7 @@
             <div class="panel-actions">
                 <el-button type="primary" @click="handleAddWorkPortal(null)">设计工作门户</el-button>
                 <el-button type="success" @click="handleDesignWorkBench">设计工作台</el-button>
+                <el-button type="warning" icon="Download" @click="handleBatchExportVue">批量导出页面</el-button>
             </div>
 
             <!-- 树形展示列表 (业务逻辑列) -->
@@ -142,11 +143,12 @@
 <script setup>
 import { ref, getCurrentInstance, inject, onMounted } from 'vue';
 import { useRouter } from 'vue-router';
-import { Delete, EditPen } from '@element-plus/icons-vue'
+import { Delete, EditPen, Download } from '@element-plus/icons-vue'
 import request from '@/utils/request';
 import { delPageSourceByCode, getPageSource, savePageSource, publishPageVersion, getNextVersion, listPageSource } from "@/api/lowCode/dynamicPage";
 import { getAppPath } from '@/utils/huidiandian';
 import { getToken } from '@/utils/auth';
+import JSZip from 'jszip';
 import BatchAutoExecute from './BatchAutoExecute.vue';
 
 const { proxy } = getCurrentInstance();
@@ -781,12 +783,6 @@ async function handleBatchWriteMobile(subsystem) {
                     if (publishData.terminalType === 'mobile') {
                         routePath = `/mobile${routePath}`;
                     }
-                    const appId = sessionStorage.getItem('App-Id');
-                    if (appId) {
-                        routePath = `/app/${appId}${routePath}`;
-                    } else {
-                        routePath = `/main${routePath}`;
-                    }
 
                     const versionRes = await getNextVersion({
                         pageCode: publishData.pageCode,
@@ -1417,12 +1413,6 @@ async function batchAutoExecute_7(pages, halfName) {
                     if (pageData.terminalType === 'mobile') {
                         routePath = `/mobile${routePath}`;
                     }
-                    const appId = sessionStorage.getItem('App-Id');
-                    if (appId) {
-                        routePath = `/app/${appId}${routePath}`;
-                    } else {
-                        routePath = `/main${routePath}`;
-                    }
 
                     // 获取下一个版本号
                     const versionRes = await getNextVersion({
@@ -1805,6 +1795,66 @@ function handleDeletePage(row) {
             console.error(e);
         }
     });
+}
+
+/** 批量导出Vue页面 */
+async function handleBatchExportVue() {
+    proxy.$modal.loading("正在获取所有页面源码...");
+    try {
+        // 1. 获取所有页面源码 (不分页，设置一个较大的 pageSize)
+        const res = await listPageSource({
+            pageNum: 1,
+            pageSize: 10000
+        });
+        const list = res.rows || res.data?.records || res.data || [];
+        
+        // 2. 过滤出有页面代码 (vueSource) 的记录
+        const pagesWithSource = list.filter(item => item.vueSource && item.vueSource.trim() !== '');
+        
+        if (pagesWithSource.length === 0) {
+            proxy.$modal.closeLoading();
+            proxy.$modal.msgWarning("暂无已编写代码的页面，无法导出");
+            return;
+        }
+        
+        proxy.$modal.closeLoading();
+        proxy.$modal.loading(`正在压缩 ${pagesWithSource.length} 个页面...`);
+        
+        const zip = new JSZip();
+        
+        // 3. 将每个页面分类放入压缩包
+        pagesWithSource.forEach(item => {
+            const moduleName = item.modelTableName || item.pageCategory || 'default';
+            const pageName = item.pageCode || item.pageName || 'template';
+            const isMobile = item.terminalType === 'mobile';
+            
+            // 区分 PC 端 and 移动端路径
+            const folderPath = isMobile ? `mobile/${moduleName}` : `pc/${moduleName}`;
+            zip.folder(folderPath).file(`${pageName}.vue`, item.vueSource);
+        });
+        
+        const blob = await zip.generateAsync({ type: 'blob' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `batch_export_pages.zip`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        
+        proxy.$modal.closeLoading();
+        
+        // 弹窗提示用户配置指南
+        proxy.$modal.alert(
+            `批量导出成功！共导出 ${pagesWithSource.length} 个页面。\n\n请解压该压缩包：\n1. 将 pc 目录下的文件夹直接放入前端项目的 huidiandian-ui/src/views/pc/dynamic/ 目录下。\n2. 将 mobile 目录下的文件夹直接放入前端项目的 huidiandian-ui/src/views/mobile/dynamic/ 目录下。\n\n放入对应目录后，系统会自动优先加载这些本地 Vue 页面文件，支持本地实时热重载开发调试！`,
+            "批量导出成功与配置指南"
+        );
+    } catch (error) {
+        proxy.$modal.closeLoading();
+        console.error("批量生成压缩包失败:", error);
+        proxy.$modal.msgError("批量导出失败，请重试");
+    }
 }
 
 const getCategoryLabel = (cat) => {

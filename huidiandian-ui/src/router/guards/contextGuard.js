@@ -18,6 +18,9 @@ function isPortalPath(path) {
 }
 
 export async function runContextGuard(to, from) {
+  if (to.path.startsWith('/redirect/') || to.path === '/redirect') {
+    return true
+  }
   const parsed = parseRouteContext(to)
   const appKey = parsed.appKey
   const inferredTerminal = parsed.terminal

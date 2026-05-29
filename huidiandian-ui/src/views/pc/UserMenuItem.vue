@@ -25,7 +25,7 @@
 <script setup>
 import { ref } from 'vue'
 import { isExternal } from '@/utils/validate'
-import { getNormalPath } from '@/utils/huidiandian'
+import { getNormalPath, getAppPath } from '@/utils/huidiandian'
 
 const props = defineProps({
     // route object
@@ -82,9 +82,9 @@ function resolvePath(routePath, routeQuery) {
     }
     if (routeQuery) {
         let query = JSON.parse(routeQuery)
-        return { path: getNormalPath(props.basePath + '/' + routePath), query: query }
+        return { path: getAppPath(getNormalPath(props.basePath + '/' + routePath)), query: query }
     }
-    return getNormalPath(props.basePath + '/' + routePath)
+    return getAppPath(getNormalPath(props.basePath + '/' + routePath))
 }
 
 function hasTitle(title) {

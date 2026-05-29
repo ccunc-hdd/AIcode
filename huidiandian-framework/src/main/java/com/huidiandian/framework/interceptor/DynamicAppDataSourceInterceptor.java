@@ -257,7 +257,7 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         // 直接调用已具备 Redis 缓存能力的 Service 方法
         try {
             SysApp app = sysAppService.selectSysAppByAppKey(targetAppId);
-            if (app != null && "0".equals(app.getStatus())) {
+            if (app != null) {
                 Long ownerId = app.getOwnerId();
                 if (ownerId != null) {
                     ownerCache.put(targetAppId, new long[] { ownerId, now + 60_000L });

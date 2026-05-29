@@ -8,6 +8,9 @@ import router, { NotFoundRoute } from '../index'
 import { getToken } from '@/utils/auth'
 
 export async function runRouteGuard(to, from) {
+  if (to.path.startsWith('/redirect/') || to.path === '/redirect') {
+    return true
+  }
   const permissionStore = usePermissionStore()
   const appStore = useAppStore()
   const userStore = useUserStore()
@@ -30,7 +33,7 @@ export async function runRouteGuard(to, from) {
     const resolved = router.resolve(to.fullPath)
     if (resolved.matched.length > 0 && !isRouteNotFound(resolved)) {
       const rd = parseInt(to.query._rd || '0') + 1
-      return { ...to, query: { ...to.query, _rd: rd }, replace: true }
+      return { path: to.path, query: { ...to.query, _rd: rd }, hash: to.hash, replace: true }
     }
 
     // 若彻底找不到路由且终端上下文不匹配，则触发初始化/重置
@@ -56,7 +59,7 @@ export async function runRouteGuard(to, from) {
     if (isRouteNotFound(to)) {
       const resolved = router.resolve(to.fullPath)
       if (resolved.matched.length > 0 && !isRouteNotFound(resolved)) {
-         return { ...to, replace: true }
+         return { path: to.path, query: to.query, hash: to.hash, replace: true }
       }
     }
     return true

@@ -7,6 +7,9 @@
           <ArrowLeft />
         </el-icon>
         <span class="workbench-title">页面模板设计工作台</span>
+        <el-tag v-if="currentVersion" class="version-tag" style="margin-left: 12px; background: rgba(255,255,255,0.15); border: 1px solid rgba(255,255,255,0.25); color: white;">
+          当前版本: {{ currentVersion }}
+        </el-tag>
       </div>
       <div class="header-actions">
         <el-button type="primary" bg class="action-btn" icon="View" @click="handlePreview(form)">预览</el-button>
@@ -61,6 +64,13 @@
               <el-tree-select v-model="form.pageFunctionType" :data="pageFuncOptions"
                 :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择功能" check-strictly
                 clearable style="width: 100%" />
+            </el-form-item>
+            <el-form-item label="当前版本">
+              <el-input :model-value="currentVersion || '未发布'" readonly class="readonly-input">
+                <template #prefix>
+                  <el-icon><Document /></el-icon>
+                </template>
+              </el-input>
             </el-form-item>
           </el-form>
         </div>
@@ -402,7 +412,7 @@ import {
 import {
   getPageSource, savePageSource, listPageSource,
   publishPageVersion, listPageVersions, rollbackPageVersion,
-  getNextVersion
+  getNextVersion, getPageRegistry
 } from "@/api/lowCode/dynamicPage";
 import { listModelTable } from "@/api/lowCode/model";
 import { listDataService, batchAddDataService, getDataService, updateDataService, delDataService } from "@/api/lowCode/dataService";
@@ -416,6 +426,7 @@ const router = useRouter();
 const loading = ref(false);
 const currentStep = ref(0);
 const steps = ['需求概要', '需求分析', '代码编写', '组件开发', '前后端开发'];
+const currentVersion = ref('');
 
 // 关联数据服务
 const associatedServices = ref([]);
@@ -566,9 +577,30 @@ async function loadData(id) {
     if (res.data) {
       form.value = { ...res.data };
       form.value.remark = res.data.remark || res.data.pageDescription;
+      loadCurrentVersion(res.data.pageCode, res.data.terminalType, res.data.modelId, res.data.pageCategory, res.data.modelTableName);
     }
   } finally {
     loading.value = false;
+  }
+}
+
+/** 加载当前页面版本 */
+async function loadCurrentVersion(pageCode, terminalType, modelId, pageCategory, modelTableName) {
+  try {
+    const moduleName = modelTableName || pageCategory || 'default';
+    let routePath = `/dynamic/${moduleName}/${pageCode}`;
+    if (terminalType === 'mobile') {
+      routePath = `/mobile${routePath}`;
+    }
+    const res = await getPageRegistry(routePath, undefined, { ignoreGlobalError: true });
+    if (res.data && res.data.currentVersion) {
+      currentVersion.value = res.data.currentVersion;
+    } else {
+      currentVersion.value = '未发布';
+    }
+  } catch (e) {
+    console.error("获取当前版本失败:", e);
+    currentVersion.value = '未发布';
   }
 }
 
@@ -649,8 +681,6 @@ async function handlePreview(row) {
       const appId = sessionStorage.getItem('App-Id');
       if (appId) {
         routePath = `/app/${appId}${routePath}`;
-      } else {
-        routePath = `/main${routePath}`;
       }
       if (versionNum && versionNum.startsWith('test')) {
         routePath += `?_version=${versionNum}`;
@@ -695,12 +725,6 @@ async function handlePublishTest(row) {
     if (row.terminalType === 'mobile') {
       routePath = `/mobile${routePath}`;
     }
-    const appId = sessionStorage.getItem('App-Id');
-    if (appId) {
-      routePath = `/app/${appId}${routePath}`;
-    } else {
-      routePath = `/main${routePath}`;
-    }
     const res = await publishPageVersion({
       pageCode: row.pageCode,
       terminalType: row.terminalType,
@@ -713,6 +737,7 @@ async function handlePublishTest(row) {
     if (res.code === 200) {
       proxy.$modal.msgSuccess("编译测试版成功！");
       form.value.testVersion = res.data;
+      currentVersion.value = res.data;
     }
   } catch (e) {
     proxy.$modal.closeLoading();
@@ -731,12 +756,6 @@ async function handlePublish(row) {
   let routePath = `/dynamic/${moduleName}/${row.pageCode}`;
   if (row.terminalType === 'mobile') {
     routePath = `/mobile${routePath}`;
-  }
-  const appId = sessionStorage.getItem('App-Id');
-  if (appId) {
-    routePath = `/app/${appId}${routePath}`;
-  } else {
-    routePath = `/main${routePath}`;
   }
 
   publishForm.value = {
@@ -847,6 +866,7 @@ function submitPublish() {
       await publishPageVersion(publishForm.value);
       publishOpen.value = false;
       proxy.$modal.msgSuccess("编译并发布成功！");
+      currentVersion.value = publishForm.value.versionNum;
     } finally {
       proxy.$modal.closeLoading();
       publishing.value = false;

@@ -160,19 +160,45 @@ const usePermissionStore = defineStore(
             }
 
             // 注册常规节点及子应用前缀副本，完全抛弃 alias
-            const batchRegister = (routesMap) => {
+            const batchRegister = (routesMap, isDynamicMenu = false) => {
+              const handleNoRedirect = (r) => {
+                if (r.redirect === 'noRedirect' || r.redirect === 'noredirect') {
+                  if (!r.meta) r.meta = {}
+                  r.meta.noRedirect = true
+                  delete r.redirect
+                }
+                if (r.children && r.children.length) {
+                  r.children.forEach(handleNoRedirect)
+                }
+              }
+
               routesMap.forEach(route => {
+                if (isDynamicMenu && route.path) {
+                  const norm = route.path.replace(/\/+/g, '/').toLowerCase()
+                  if (norm === '/index' || norm === 'index' || norm === '/' || norm === '') {
+                   return
+                  }
+                }
+
+                handleNoRedirect(route)
+                if (route.path && !route.path.startsWith('http')) {
+                  route.path = route.path.replace(/\/+/g, '/')
+                }
                 const removeFn = router.addRoute(route)
                 this.dynamicRouteRemovers.push(removeFn)
                 if (route.name) this.dynamicRouteNames.push(route.name)
 
                 if (appKey && route.path && !['/401', '/:pathMatch(.*)*'].includes(route.path)) {
                    const appRoute = JSON.parse(JSON.stringify(route))
+                   handleNoRedirect(appRoute)
                    let originPath = appRoute.path;
                    if (originPath === '/') { originPath = ''; }
                    appRoute.path = `/app/${appKey}${originPath.startsWith('/') ? '' : '/'}${originPath}`
                    if (appRoute.path.endsWith('/')) { appRoute.path = appRoute.path.slice(0, -1); }
-                   if (appRoute.name) appRoute.name = `app_${appKey}_${appRoute.name}`
+                   if (appRoute.path && !appRoute.path.startsWith('http')) {
+                     appRoute.path = appRoute.path.replace(/\/+/g, '/')
+                   }
+                   if (appRoute.name) appRoute.name = `app_${appKey}_${appRoute.name}`.replace(/\//g, '_')
                    
                    // 深度补全重定向
                    if (appRoute.redirect) {
@@ -190,7 +216,7 @@ const usePermissionStore = defineStore(
                    const restoreComponentRef = (original, cloned) => {
                       if (original.component) cloned.component = original.component
                       if (cloned.name && !cloned.name.startsWith(`app_${appKey}_`)) {
-                        cloned.name = `app_${appKey}_${cloned.name}`
+                        cloned.name = `app_${appKey}_${cloned.name}`.replace(/\//g, '_')
                       }
                       if (original.children && cloned.children) {
                         original.children.forEach((oChild, i) => restoreComponentRef(oChild, cloned.children[i]))
@@ -204,7 +230,7 @@ const usePermissionStore = defineStore(
               })
             }
 
-            batchRegister(rewriteRoutes)
+            batchRegister(rewriteRoutes, true)
             
             const clonedConstants = JSON.parse(JSON.stringify(constantRoutes))
             clonedConstants.forEach((cRouter, i) => {
