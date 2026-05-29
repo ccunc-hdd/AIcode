@@ -46,8 +46,7 @@ export async function runDynamicPageGuard(to, from) {
     
     const localKeys = Object.keys(localPages)
     const targetKey = localKeys.find(key => 
-      key.endsWith('/' + pageSubPath + '.vue') || 
-      key.endsWith('/' + lastSegment + '.vue')
+      key.endsWith('/' + pageSubPath + '.vue')
     )
     
     if (targetKey) {
