@@ -69,6 +69,16 @@
   ```html
   <div style="color: #f56c6c; padding: 24px; text-align: center; border: 1px dashed #f56c6c; border-radius: 4px; background-color: #fef0f0;">【系统提示：相关的表 [实际物理表名] 不存在，请及时建表后再进行转换】</div>
   ```
+
+## 2.5 el-date-picker 日期组件格式化规范 [CRITICAL]
+* **绝对使用大写形式**：在重构和合并 UI 模板中的 `el-date-picker` 日期时间组件时，属性 `format` 和 `value-format` 的年份必须大写 **`YYYY`**，日期必须大写 **`DD`**。**绝对禁止**写为小写的 `yyyy` 或 `dd`（如 `format="yyyy-MM-dd"`），否则 Element Plus 底层 dayjs 会解析错乱，导致年份变成字面量、日期变成星期简称（例如渲染结果为 `yyyy-03-Su` 这样的错误页面样式）。必须统一配置为 `format="YYYY-MM-DD" value-format="YYYY-MM-DD"` 或大写的 `YYYY-MM-DD HH:mm:ss`。
+
+## 2.6 全动态渲染替换强规范 [CRITICAL]
+* **坚决清除所有静态 Mock 文本与值**：你必须彻底清除 `<template>` 中所有硬编码的模拟指标值（如数字、金额、百分比、日期等）和模拟表格行/卡片内容。
+* **卡片及重复结构动态化绑定**：
+  * 若原静态 HTML 中存在多份格式相同的卡片结构（例如多个卡片分别显示不同数据），必须使用 `v-for="item in xxxxList" :key="item.id"` 进行循环渲染，子属性使用 `{{ item.title }}` 等进行绑定。
+  * 仪表盘或统计看板的单值指标，必须绑定在 Step 2 声明的指标 ref 属性上，例如：`<span>{{ xxxxStats.val }}</span>` 或 `<span>{{ xxxxStats.value }}</span>`（确保与 JS 中的定义完全契合）。
+* **图表与列表的零 Mock 承诺**：所有的 `v-for` 结构数据源必须直接绑定在 Step 2 中异步拉取数据的 reactive 数组上，绝不遗留任何前端写死的 HTML 静态结构。
 </rules>
 
 <output_constraints>
@@ -78,6 +88,7 @@
 ## 1. 强制思维链分析 (Chain of Thought)
 你必须首先使用 `<analysis>` 标签输出你对当前页面组件组装细节的分析，依次列出：
 - **弹窗 iframe 与 Footer 按钮清理校验**：确认弹窗已全部替换为 dynamic-renderer 且清除了重复的 Footer 确定按钮。
+- **全量 Mock 数据清空与动态绑定自检 (Zero Static Mock Data Policy)**：再次对照原始静态 Vue 代码中的静态 HTML 区域，列出你所重构并替换的所有动态绑定点（如把静态的 `12` 替换为 `{{ activeCount }}`，把写死的三行静态卡片替换为 `v-for="item in cardList"`）。在分析中列出一个对照清单，承诺：‘HTML 模版中的所有静态 Mock 数字、文字列表、图表 Mock 数据均已完成动态变量绑定，绝对没有遗留任何未绑定的 Mock 死角。’
 - **组件禁用与部门 label 映射自检**：列出表单组件，承诺已全量绑定 `:disabled="formMode === 'view'"` 置灰，且部门树显式映射了 `deptName`。
 - **完整性终极承诺**：郑重做出如 Step 1 同样严苛的完整 Vue 代码输出（template + script setup + style scoped）且绝不含有省略号的终极承诺。
 
@@ -86,8 +97,9 @@
 
 <analysis>
 1. 弹窗 iframe 与 Footer 按钮清理校验：...
-2. 组件禁用与部门 label 映射自检：...
-3. 完整性终极承诺：...
+2. 全量 Mock 数据清空与动态绑定自检：...
+3. 组件禁用与部门 label 映射自检：...
+4. 完整性终极承诺：...
 </analysis>
 ```vue
 <template>

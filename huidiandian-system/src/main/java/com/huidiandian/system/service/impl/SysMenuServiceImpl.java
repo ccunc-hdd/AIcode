@@ -568,6 +568,12 @@ public class SysMenuServiceImpl implements ISysMenuService {
      * 递归检查菜单是否在显示范围内（上级选中自动包含下级）
      */
     private boolean checkMenuDisplayRange(SysMenu m, Map<Long, SysMenu> menuMap, String displayRange) {
+        // 游客端 "3" 必须自己显式配置才显示，不能继承上级目录的配置
+        if ("3".equals(displayRange)) {
+            return StringUtils.isNotEmpty(m.getDisplayRange()) &&
+                    Arrays.asList(m.getDisplayRange().split(",")).contains("3");
+        }
+
         // 1. 检查自身是否匹配
         if (StringUtils.isNotEmpty(m.getDisplayRange()) &&
                 Arrays.asList(m.getDisplayRange().split(",")).contains(displayRange)) {

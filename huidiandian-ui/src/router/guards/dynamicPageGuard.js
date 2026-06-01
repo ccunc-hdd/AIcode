@@ -2,7 +2,7 @@ import request from '@/utils/request'
 import { loadRemoteModule } from '@/utils/remoteLoader'
 import { markRaw, h, defineComponent } from 'vue'
 import router from '../index'
-import { isRouteNotFound } from '@/utils/routeContext'
+import { isRouteNotFound, parseRouteContext } from '@/utils/routeContext'
 import useAppStore from '@/store/modules/app'
 import Layout from '@/layout'
 import MobileLayout from '@/layout/MobileLayout.vue'
@@ -65,7 +65,15 @@ export async function runDynamicPageGuard(to, from) {
   }
 
   const appStore = useAppStore()
-  const LayoutComponent = appStore.isMobileDevice ? MobileLayout : Layout
+  const { terminal } = parseRouteContext(to)
+  let LayoutComponent = appStore.isMobileDevice ? MobileLayout : Layout
+  if (!appStore.isMobileDevice) {
+    if (terminal === 'portal') {
+      LayoutComponent = () => import('@/views/pc/portal.vue')
+    } else if (terminal === 'user') {
+      LayoutComponent = () => import('@/views/pc/user.vue')
+    }
+  }
 
   if (LocalComponent) {
     // 强制卸载已有的同路径路由，避免 Vue Router 优先匹配原有菜单路由导致本地文件无法渲染

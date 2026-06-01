@@ -27,7 +27,7 @@
 > 仔细观察静态 Vue 代码中 `<script setup>` 里的 mock 数据结构（如变量名、属性名），确保你在 SQL 中使用 `AS` 映射出来的别名（小驼峰）与 Vue 页面中使用的变量属性名 **100% 保持一致**。
 
 > [!CRITICAL]
-> **本步骤仅需要你输出 JSON 配置，绝对不要编写或输出任何 Vue 代码。**
+> **本步骤仅需要你输出 JSON 配置，绝对不要编写或输出 any Vue 代码。**
 </task_context>
 
 <input_data>
@@ -79,7 +79,7 @@
   * 精确匹配：`( CAST(:paramName AS CHAR) IS NULL OR :paramName = '' OR t.field = :paramName )`
   * 模糊匹配：`( CAST(:paramName AS CHAR) IS NULL OR :paramName = '' OR t.field LIKE CONCAT('%', :paramName, '%') )`
   *(注意：必须使用 `CAST(:paramName AS CHAR) IS NULL`，防止 Spring NamedParameterJdbcTemplate 报 "Junction table or column type cannot be determined" JDBC 报错。`t.field` 必须是数据库真实存在的下划线字段名)*
-* **占位符与请求参数一对一**：`customSql` 中的每一个 `:paramName` 都必须在 `reqParamsJson` 中有对应的参数项定义，不得多写或少写。
+* **占位符与请求参数一对一**：`customSql` 中的每一个 `:paramName` 都 must 在 `reqParamsJson` 中有对应的参数项定义，不得多写或少写。
 
 ## 3.4 格式化与 MySQL 兼容规范 [REQUIRED]
 * **无 LIMIT 分页**：**绝对禁止在 SQL 中手写 LIMIT 分页子句**！系统引擎会自动在 SQL 尾部追加 `LIMIT` / `OFFSET`。SQL 中只需默认使用 `ORDER BY t.id DESC` 或业务排序字段。
@@ -88,6 +88,7 @@
 * **保留字与日期转义**：
   * 遇到 MySQL 保留字（如 `` `order` ``, `` `desc` ``, `` `status` ``）必须用反引号包裹。
   * 对日期时间字段进行格式化输出时，统一使用 `DATE_FORMAT(t.field, '%Y-%m-%d %H:%i:%s')` 或 `DATE_FORMAT(t.field, '%Y-%m-%d')`。
+    *(注意区分：MySQL 的 `DATE_FORMAT` 格式使用 `%Y-%m-%d` 占位符；而前端 Vue 3 的日期选择器使用的是 `YYYY-MM-DD`。切勿将前端的 `YYYY-MM-DD` 误入 MySQL SQL 语句中)*
 * **参数与表名真实性**：绝对禁止猜测或编造任何未在 `<database_schema>` 中提供的表名和字段列名。
 
 ## 3.5 数据服务配置结构 (JSON)
@@ -97,6 +98,11 @@
 - `customSql`：符合上述严苛标准的原生 SQL。
 - `reqParamsJson`：请求参数定义数组，每一个元素包含 `name` (参数键名) 和 `type` ("string", "number" 等)。
 - `resParamsJson`：响应字段映射数组，每一个元素对应 SQL SELECT 出来的 AS 别名，包含 `name` 和 `type`。
+
+## 3.6 页面静态指标与统计数据源强制提取规则 [CRITICAL]
+* **看板/卡片指标/数值强制服务化**：当页面包含诸如“待办任务数”、“本月销售额”、“今日新增用户”等各类数字指标卡片时，**绝对禁止**保留静态数值，必须为其设计自定义 SQL 数据服务。若表结构说明中包含相关业务表，可以使用 `SELECT COUNT(1) AS val FROM lc_xxx ...` 或 `SELECT COALESCE(SUM(field), 0) AS val FROM lc_xxx ...` 进行统计。
+* **模拟列表/卡片/图表数据强制服务化**：任何静态 Mock 的图表（如折线图、柱状图数据 `chartData`）、模拟的卡片列表（如待办事项列表、热门课程列表等），哪怕表结构非常简单，如果它在 Vue 中表现为一组模拟对象的数组，也必须为其生成对应的自定义 SQL 数据服务或指示使用通用 CRUD 列表接口。
+* **严防静态死角**：你设计的 JSON 配置列表，必须全面覆盖页面中**所有**被识别为 Mock 数据的 UI 区域，不得只转换大表格而漏掉页面顶部的小卡片、侧边的推荐栏或下拉框的备选项。
 </development_rules>
 
 <output_constraints>
@@ -106,6 +112,7 @@
 ## 1. 强制思维链分析 (Chain of Thought)
 你必须首先使用 `<analysis>` 标签输出你对当前页面需求和数据库表结构的详细分析，绝对不能一上来就直接输出 JSON。在 `<analysis>` 中必须依次列出：
 - **页面数据需求分析**：列出 Vue 页面中所有需要动态数据加载的模块及其 Mock 数据字段。
+- **全量静态 Mock 数据扫描与识别 (Static Mock Data Scanning)**：你必须逐行/逐模块扫描静态 Vue 文件 `<template>`，把所有“写死了静态文本数值的区域”（包括但不限于：仪表盘指标卡片、图表模拟数据源、静态表格模拟行数据、写死在 Select 下拉选项中的 mock 数据、各类数字、金额、百分比等）进行逐个提取。列出这些区域在 Vue 中的变量或标签位置，并说明该区域在后续步骤中将“通过哪一个服务/通用CRUD/系统内置接口”来获取，绝对不漏掉任何一个有数据的角落。
 - **SQL 表名与字段名二次校验分析**：请列出所有计划使用的表及字段的清单，并逐项标明“✓存在”或“✗不存在，舍弃”。
 - **防 ambiguous 歧义 & 安全规避自查**：分析并说明如何为每个字段增加前缀，以及是否有 delete 等高危敏感词被规避为 del。
 - **防报错终极承诺**：在分析末尾，你必须郑重做出如下承诺：
@@ -116,9 +123,10 @@
 
 <analysis>
 1. 页面数据需求分析：...
-2. SQL 表名与字段名二次校验分析：...
-3. 防 ambiguous 歧义 & 安全规避自查：...
-4. 防报错终极承诺：...
+2. 全量静态 Mock 数据扫描与识别：...
+3. SQL 表名与字段名二次校验分析：...
+4. 防 ambiguous 歧义 & 安全规避自查：...
+5. 防报错终极承诺：...
 </analysis>
 ```json
 [

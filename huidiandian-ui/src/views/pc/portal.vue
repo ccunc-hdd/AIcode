@@ -468,8 +468,8 @@ function goHome() {
 }
 
 function handleExplore() {
-  if (guestMenus.value.length > 0) {
-    handleNavigate(guestMenus.value[0])
+  if (portalMenus.value.length > 0) {
+    handleNavigate(portalMenus.value[0])
   } else {
     showLogin.value = true
   }

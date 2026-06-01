@@ -1216,23 +1216,56 @@ function handleWizardPrev() {
 }
 
 /** 向导下一步 */
-function handleWizardNext() {
+async function handleWizardNext() {
   if (currentWizardStep.value === 0) {
     if (!wizardJsonConfig.value || !wizardJsonConfig.value.trim()) {
-      wizardJsonConfig.value = '[]';
+      proxy.$modal.msgError("请先粘贴 AI 返回的 JSON 配置");
+      return;
     }
     try {
       const list = JSON.parse(wizardJsonConfig.value);
       if (!Array.isArray(list)) {
         throw new Error("格式必须为 JSON 数组");
       }
+      
+      // 规范化字段与类型
+      list.forEach(item => {
+        if (!item.customSql && item.sql) {
+          item.customSql = item.sql;
+        }
+        if (!item.type) {
+          item.type = '2'; // 强行设为自定义 SQL
+        }
+      });
+
+      proxy.$modal.loading("正在校验接口配置及 SQL 语句...");
+      let res;
+      try {
+        res = await request({
+          url: '/lowcode/dataService/validate',
+          method: 'post',
+          data: list
+        });
+      } finally {
+        proxy.$modal.closeLoading();
+      }
+
+      if (res && res.code !== 200) {
+        proxy.$modal.msgError(res.msg || "接口配置校验失败");
+        return;
+      }
+
+      proxy.$modal.msgSuccess("配置校验通过！");
       wizardSqlList.value = list;
+      
+      // 将校验通过并规范化的 JSON 重新写回输入框，使第二步提示词自动使用格式化且正确的 JSON
+      wizardJsonConfig.value = JSON.stringify(list, null, 2);
 
       // 前往第二步Vue脚本生成，加载提示词 154
       currentWizardStep.value++;
       loadWizardPrompt(currentWizardStep.value);
     } catch (e) {
-      proxy.$modal.msgError("JSON 解析失败: " + e.message);
+      proxy.$modal.msgError("JSON 解析或校验失败: " + e.message);
     }
   } else if (currentWizardStep.value === 1) {
     // 前往第三步Vue完整代码生成，加载提示词 155

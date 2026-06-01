@@ -121,6 +121,38 @@ public class SysLcDataServiceController extends BaseController {
     }
 
     /**
+     * 校验数据服务（先验证编码是否存在，再验证 SQL 是否能正常执行）
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:dataService:query')")
+    @PostMapping("/validate")
+    public AjaxResult validate(@RequestBody List<SysLcDataService> sysLcDataServiceList) {
+        if (sysLcDataServiceList == null || sysLcDataServiceList.isEmpty()) {
+            return AjaxResult.success();
+        }
+        for (SysLcDataService service : sysLcDataServiceList) {
+            if (service.getCode() == null || service.getCode().trim().isEmpty()) {
+                return AjaxResult.error("服务编码不能为空");
+            }
+            // 1. 验证编码唯一性
+            if (UserConstants.NOT_UNIQUE == sysLcDataServiceService.checkCodeUnique(service)) {
+                return AjaxResult.error("服务编码 '" + service.getCode() + "' 已存在，请重新生成或修改");
+            }
+            
+            // 2. 验证 SQL 是否能正常执行
+            if ("2".equals(service.getType()) && service.getCustomSql() != null && !service.getCustomSql().trim().isEmpty()) {
+                try {
+                    // 模拟参数执行，fillMissingParams 会自动填充 SQL 中的占位符为 null
+                    java.util.Map<String, Object> params = new java.util.HashMap<>();
+                    dataServiceExecutionEngine.execute(service, params);
+                } catch (Exception e) {
+                    return AjaxResult.error("服务 '" + service.getCode() + "' SQL 执行错误: " + e.getMessage());
+                }
+            }
+        }
+        return AjaxResult.success("校验通过");
+    }
+
+    /**
      * 修改数据服务
      */
     @PreAuthorize("@ss.hasPermi('lowcode:dataService:edit')")

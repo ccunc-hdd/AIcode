@@ -38,7 +38,7 @@
           <header-notice id="header-notice" class="right-menu-item hover-effect" />
         </el-tooltip>
 
-        <el-tooltip content="工作模式切换" effect="dark" placement="bottom" v-if="!userStore.loginAppId">
+        <el-tooltip content="工作模式切换" effect="dark" placement="bottom">
           <el-dropdown @command="handleRoleSwitch" class="right-menu-item hover-effect" trigger="click">
             <div class="role-switch-wrapper">
               <svg-icon icon-class="monitor" />

@@ -2,7 +2,7 @@
 # 任务目标 (步骤二：Vue 脚本逻辑 Setup 设计)
 在上一轮对话中，你已经完成了对业务表结构和静态 Vue 源代码的深度分析，并生成了数据服务 JSON 配置。
 
-现在，我们继续在统一轮对话的上下文中进行**步骤二：Vue 脚本逻辑（Script Setup）设计**。
+Now，我们继续在同一轮对话的上下文中进行**步骤二：Vue 脚本逻辑（Script Setup）设计**。
 请根据上一轮对话中你已掌握的**静态 Vue 源代码**及**表结构定义**，并结合下方提供的平台最终生效的**数据服务 JSON 配置**以及**可用详情页路由清单**，仅生成该页面动态化重构后的 `<script setup>` 逻辑代码块。
 
 > [!CRITICAL]
@@ -106,6 +106,38 @@ const formMode = computed(() => {
 * **逻辑删除**：调用通用接口 `DELETE /lowCode/data/{tableName}/{ids}`。
 * **选项树**：选项下拉或分类获取一律调用 `/system/categoryTree/tree`（传参 `categoryType`）。
 * **组织部门**：部门扁平列表为 `GET /system/dept/list`，前端必须使用 `proxy.handleTree(res.data, "id", "parentId")` 进行树形构建。
+* **[CRITICAL] el-date-picker 格式化规范**：在 Element Plus (Vue 3) 中，日期时间组件底层使用 `dayjs` 库，格式化属性 `format` 和 `value-format` 的年份必须大写 **`YYYY`**，日期必须大写 **`DD`**，小时为 `HH`，分钟为 `mm`，秒为 `ss`。**绝对禁止**写为小写的 `yyyy-MM-dd`，否则会导致日期选择器渲染出像 `yyyy-03-Su` 这样的错误页面样式（小写 `yyyy` 被解析为字面量，`dd` 被解析为星期简称如 `Su`）。
+
+## 2.5 接口与响应式数据闭环绑定规范 [CRITICAL]
+* **全量绑定，无一遗漏**：第一步 JSON 中设计的每一个自定义 SQL 数据服务接口，在 `<script setup>` 中必须有且仅有一个与之对应的 `ref` 或 `reactive` 变量作为数据载体。
+* **绝对禁用 hardcode 的 Mock 列表变量**：在 `<script setup>` 中绝对禁止保留硬编码的 mock 数据列表（如 `const mockData = [{...}]`），所有列表、指标项在初始化时必须为 `ref([])`、`ref({ val: 0 })` 或 `ref('')`，且必须通过接口异步拉取。
+* **数据服务调用与填充模版**：
+  * **列表或图表型服务**（返回数组）：
+    ```javascript
+    const xxxxList = ref([]);
+    const getXxxxList = () => {
+      request({
+        url: '/api/lc/data-service/服务编码',
+        method: 'get',
+        params: 查询参数对象 // 必须与 reqParamsJson 保持一致
+      }).then(res => {
+        xxxxList.value = res.rows || res.data || [];
+      });
+    };
+    ```
+  * **单值/卡片指标型服务**（返回单个统计对象或数值）：
+    ```javascript
+    const xxxxStats = ref({ val: 0 }); // 别名应与第一步的 select AS 一致
+    const getXxxxStats = () => {
+      request({
+        url: '/api/lc/data-service/服务编码',
+        method: 'get'
+      }).then(res => {
+        xxxxStats.value = res.data || { val: 0 };
+      });
+    };
+    ```
+  * **必须在生命周期中触发**：所有定义的 `getXxxxList` 或 `getXxxxStats` 必须且只能在 `onMounted` 钩子中被显式执行（对于分页列表或受 tab/查询条件影响的数据，则需要配合 `watch` 来触发）。
 </rules>
 
 <output_constraints>
@@ -114,6 +146,7 @@ const formMode = computed(() => {
 ## 1. 强制思维链分析 (Chain of Thought)
 你必须首先使用 `<analysis>` 标签输出你对当前页面交互逻辑的匹配分析，依次列出：
 - **详情页专属路由匹配分析**：分析页面中各卡片/行点击事件，列出匹配出的专属高定路由路径。
+- **全量接口调用与状态绑定自检 (Data Fetching Alignment)**：列出第一步 JSON 配置中生成的所有数据服务编码（code），并在分析中详细写出：每一个服务在 `<script setup>` 中被绑定到了哪一个 reactive/ref 响应式变量上，以及它是如何通过 `request` API 加载并赋值给该变量的。必须承诺 100% 的数据服务都在 Setup 中完成了“声明变量 -> 编写请求函数 -> 在 onMounted 或 Watch 中调用”这三个闭环步骤，无一遗漏。
 - **动态接口与 CRUD 自检承诺**：承诺所有常规物理表列表拉取已用 res.rows/total 赋值，详情接口已用 res.data 赋值且支持 mounted+watch 监听加载。
 - **防报错终极承诺**：郑重做出如 Step 1 同样严苛的防 `proxy.$request`、防 `proxy.$refs` 的终极承诺。
 
@@ -122,8 +155,9 @@ const formMode = computed(() => {
 
 <analysis>
 1. 详情页专属路由匹配分析：...
-2. 动态接口与 CRUD 自检承诺：...
-3. 防报错终极承诺：...
+2. 全量接口调用与状态绑定自检：...
+3. 动态接口与 CRUD 自检承诺：...
+4. 防报错终极承诺：...
 </analysis>
 ```javascript
 <script setup>

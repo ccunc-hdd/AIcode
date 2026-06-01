@@ -5,7 +5,10 @@
       <div class="login-background"></div>
       <div class="welcome-content">
         <div class="glass-card animate__animated animate__fadeInUp">
-          <div class="welcome-badge">Official Version</div>
+          <div class="welcome-badge">
+            <a v-if="websiteUrl" :href="websiteUrl" target="_blank" class="badge-link">{{ websiteTitle }}</a>
+            <span v-else>{{ websiteTitle }}</span>
+          </div>
           <h2 class="animate__animated animate__fadeInUp animate__delay-1s">欢迎使用</h2>
           <p class="animate__animated animate__fadeInUp animate__delay-2s">{{ title }}</p>
           <div class="welcome-features animate__animated animate__fadeInUp animate__delay-3s">
@@ -258,10 +261,27 @@ function getCookie() {
   }
 }
 
+const websiteTitle = ref("Official Version")
+const websiteUrl = ref("")
+
+function getWebsiteConfig() {
+  getConfigKey("sys.website.title").then(res => {
+    if (res.msg) {
+      websiteTitle.value = res.msg
+    }
+  })
+  getConfigKey("sys.website.url").then(res => {
+    if (res.msg) {
+      websiteUrl.value = res.msg
+    }
+  })
+}
+
 getCode()
 getCookie()
 getSystemName()
 getAppList()
+getWebsiteConfig()
 </script>
 
 <style lang='scss' scoped>
@@ -345,6 +365,14 @@ $primary-gradient: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
       letter-spacing: 0.5px;
       text-transform: uppercase;
       margin-bottom: 24px;
+
+      .badge-link {
+        color: inherit;
+        text-decoration: none;
+        &:hover {
+          text-decoration: underline;
+        }
+      }
     }
 
     h2 {
