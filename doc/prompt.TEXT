@@ -1,67 +1,97 @@
-# 请根据以下背景情况、需求和规范编写一个VUE文件。
+# 任务：生成一个可直接编译运行的 Vue 3 单文件组件
 
-## 一、相关表结构说明。
+## 0. 任务定义
 
-{web_info}的{target_node}有以下模块：{target_node_modules}。
-各模块的表结构说明如下。
-{target_node_modules_columns}。
+- **你的角色**：一名 Vue 3 + Element Plus 全栈开发，负责根据下方输入参数渲染出一个**像素级还原设计稿、可演示、可后续低代码化的**单文件组件（`.vue`）。
+- **交付物**：**一个完整、单一、可独立编译的 `.vue` 文件**，开头是 `<template>`，结尾是 `</style>`。
+- **成功标准**（交付前请自检）：
+  1. 直接复制到项目中能跑，零报错。
+  2. 所有数据展示区都被 `LC_DYNAMIC_START / END` 注释和 `data-lc-*` 属性包裹。
+  3. 表单/表格的字段名是物理表真实列名（非 Mock 英文）。
+  4. 任何点击按钮都有响应（弹窗、跳转、执行均可）。
 
-## 二、页面详细设计说明。
-页面名称：{target_template}。
---------------页面详细设计说明开始--------------
-{target_template_description}
---------------页面详细设计说明结束--------------
-模块详情操作页面的完整路由地址（带协议和域名的绝对路径，或相对路径）为：{template_detail_page}。
+---
 
-## 三、技术栈与依赖
+## 1. 输入参数（运行时由调用方注入）
 
-- **框架**：Vue 3（`<script setup>` 语法）
-- **UI 库**：Element Plus
+| 占位符 | 含义 | 类型 | 缺省处理 |
+|---|---|---|---|
+| `{web_info}` | 业务域/系统名，用于标题与导航 | 字符串 | 取页面名兜底 |
+| `{target_node}` | 菜单/业务节点名 | 字符串 | 必填 |
+| `{target_node_modules}` | 该节点下所有模块名 | 字符串数组 | 必填 |
+| `{target_node_modules_columns}` | 每个模块的物理表结构说明（字段、类型、注释） | Markdown/JSON | **必填**，表单/表格的列名必须从这里取 |
+| `{target_template}` | 当前要生成的页面名 | 字符串 | 必填 |
+| `{target_template_description}` | 页面详细设计说明（布局、字段、交互、配色） | Markdown | 必填 |
+| `{template_detail_page}` | 模块详情操作页的路由（绝对或相对路径） | 字符串 | 必填，作为 iframe 跳转目标 |
+
+>  如果 `{target_node_modules_columns}` 给出的物理列名是下划线格式（如 `customer_name`），**严格使用下划线版本**，不要转成驼峰。
+
+---
+
+## 2. 技术栈（只允许使用以下依赖，禁止引入未列出的库）
+
+- **框架**：Vue 3 `<script setup>` 组合式 API
+- **UI**：Element Plus
 - **图表**：ECharts
-- **日历**：FullCalendar（`@fullcalendar/vue3`）
-- **甘特图**：dhtmlx-gantt
-- **地图**：vue-amap（`@vuemap/vue-amap`）
-- **流程图**：Vue Flow（`@vue-flow/core` + 插件）
-- **图标**：Font Awesome（用于标题行小图标）、Element Plus 内置图标类名（用于指标卡片右侧图标）
+- **日历**：`@fullcalendar/vue3`
+- **甘特图**：`dhtmlx-gantt`
+- **地图**：`@vuemap/vue-amap`
+- **流程图**：`@vue-flow/core` + `@vue-flow/background` / `controls` / `minimap`
+- **图标**：Font Awesome（区块标题）、Element Plus 图标类名 `el-icon-xxx`（指标卡右侧）
 
-## 四、样式规范（像素级还原）
+---
 
-### 3.1 数据指标卡片
-- **数量**：从需求中提取，**最多 6 个**。需求没提指标则**不生成**。
-- **颜色**：每个卡片不同渐变色背景。
-- **图标**：卡片右侧用小图标，**必须通过 Element Plus 图标类名实现**（如 `<i class="el-icon-xxx"></i>`），**禁止**直接写 Unicode 字符。
-- **布局**：一行内显示，不换行不滚动；通栏则一行多个，非通栏则一行两个。紧凑高度。超出隐藏。
+## 3. 布局与样式规范
+
+### 3.1 数据指标卡
+| 项 | 规则 |
+|---|---|
+| 数量 | 最多 6 个；需求未提则**不生成** |
+| 颜色 | 每张卡不同渐变背景 |
+| 右侧图标 |  **必须用 `<i class="el-icon-xxx">`**；**禁止**直接写 Unicode 字符 |
+| 布局 | 一行展示不换行；通栏一行多个，非通栏一行两个；紧凑高度；超出隐藏 |
+| 包裹 | 外层用  `<!-- LC_DYNAMIC_START: stats_xxx -->` 包裹（见第 6 节） |
 
 ### 3.2 区块标题行
-- **结构**：`[Font Awesome 图标] [标题文字] [更多]`，图标左对齐，标题紧随图标右侧，"更多"右对齐。
-- **背景**：浅渐变背景色，确保灰色文字可读。
-- **滚动条**：若区域有滚动，加 `scrollbar-width: thin`。
-- **例外**：指标区域、导航按钮区域、步骤引导区域**不需要标题行和外部区块包裹**，且不出现滚动条。
+- 结构：`[FA 图标] [标题] [更多]`，左对齐图标、右对齐"更多"。
+- 背景：浅渐变 + 保证灰色文字可读。
+- 滚动：内部有滚动时加 `scrollbar-width: thin`。
+-  **以下三类不加标题行、不加外部区块包裹、不出滚动条**：指标区 / 导航按钮区 / 步骤引导区。
 
-### 3.3 查询条件区和操作按钮区
-- **不需要标题行**。
+### 3.3 查询条件区 & 操作按钮区
+-  **不加标题行**。
 
-## 五、交互逻辑
+---
 
-### 5.1 按钮
-- 所有操作按钮必须实现点击功能（弹窗或执行交互）。
+## 4. 交互逻辑
 
-### 5.2 新增/修改/查看
-- 点击后弹出模态窗口（`el-dialog`）。
-- 窗口内用 `<iframe>` 加载 `{template_detail_page}`，**必须在 URL 后强制追加 `?noLayout=1`**。
-- 若通过 `router.push` 跳转，同样必须追加 `?noLayout=1`。
+### 4.1 按钮
+所有操作按钮**必须**有响应：弹窗、跳转路由、调用方法，三选一。
 
-### 5.3 多媒体
-- 图片、视频、音频等引用**真实可访问的模拟文件 URL**，确保功能可演示。
+### 4.2 新增 / 修改 / 查看 / 复制（同页面路由契约与表单内容页定位）
+- **表单内容页定位**：虽然平台或菜单清单中可能将其命名为“详情页”（如 `{template_detail_page}`），但它在物理实现上**本质是承载增、删、改、查、复制全套功能的“表单内容页”（Form Content Page）**！它绝非普通的只读展示页，必须编写完整的 Element Plus 输入控件、校验 Rules、以及保存提交等交互逻辑。
+- **同页面路由契约**：新增、修改、查看、复制操作**全部且必须统一使用这同一个表单内容页路由**（该页面内部会根据当前传入的 `formMode` / `mode` 状态，自动切换输入控件的只读/置灰置灰以及保存按钮的隐藏/显示，绝对禁止分裂为不同路由页面）。
+- 弹窗加载详情/表单页面时，均应当使用 `el-dialog` 并内置 `<dynamic-renderer>`。
+- 路由匹配或参数拼接时，必须在 URL 末尾追加 `?noLayout=1` 参数（保证页面只渲染表单本身而无需携带多余的导航外框框架）。
 
-### 5.4 耗时操作
-- 实现进度展示和结果展示。
+### 4.3 多媒体
+- 图片/视频/音频**必须**用真实可访问的模拟 URL（如 Unsplash、placehold.co、sample-videos）。
 
-### 5.5 路由路径规范
+### 4.4 耗时操作
+- 必须展示进度 + 结果（loading + 成功/失败提示）。
+
+### 4.6 复制、批量、审批、导入、导出交互与调用说明
+- **复制操作 (Copy)**：对表格行数据复制时，应当克隆原始对象并清空主键 `id` 与业务编码，调用 `POST /lowCode/data/{tableName}` 接口新建记录；或者通过跳转至表单页追加 `copyFrom` 参数在 `onMounted` 时加载旧纪录并重置主键。
+- **批量操作 (Batch)**：监听表格组件的 `selection-change` 事件收集所选行的 `id` 列表。批量删除应当调用 `DELETE /lowCode/data/{tableName}/{ids}` (ids 为逗号拼接字符串)；批量字段更新则将 ids 数组与修改参数一同发送至后端。
+- **审批流程 (Approval)**：提交送审需要在页面级将状态字段如 `form.shzt` 设为 "审核中" 并进行 standard 保存以触发工作流；审批处理按钮则利用路由跳转至审批处理中心，如 `router.push('/approval/process?id=' + id + '&noLayout=1')`。
+- **数据导入 (Import)**：采用 `el-dialog` 内置 `el-upload` 组件进行实现。在导入弹窗中**必须**提供一个“下载模板”的按钮或超链接，通过调用系统全局注入的下载方法 `proxy.download(`/lowCode/data/${tableName}/importTemplate`, {}, filename)` 导出一个空数据的 Excel 模板文档。点击确认后，使用 `FormData` 形式把 `file` 附带并发送至数据导入服务 `/lowCode/data/{tableName}/importData`。
+- **数据导出 (Export)**：通过系统全局注入的下载框架方法 `proxy.download(url, params, filename)` 批量下载 Excel 文件，导出地址通常为 `/lowCode/data/{tableName}/export` 并携带当前过滤条件 `queryParams`。
+
+### 4.7 路由路径（用于跳转 `{template_detail_page}` 时拼接）
 - 默认列表页：`/${routePrefix}/${appId}/dynamic/${tableName}/list`
 - 默认表单页：`/${routePrefix}/${appId}/dynamic/${tableName}/form`
-- 动态获取函数：
-  ```javascript
+- 动态拼接函数（保持原样使用）：
+  ```js
   const getFormPath = () => {
     const path = `/dynamic/${tableName.value}/form`;
     const appId = sessionStorage.getItem('App-Id');
@@ -73,13 +103,130 @@
   };
   ```
 
-## 六、SEO 信息
+---
 
-- 根据需求编写 `<title>`、`<meta keywords>`、`<meta description>`。
+## 5. 命名与导入规范（红线）
 
-## 七、可用组件白名单（仅限以下）
+### 5.1  字段名必须用物理表真实列名（最常踩的坑）
 
-```javascript
+| 位置 | 规则 | 反例 | 正例 |
+|---|---|---|---|
+| `reactive({...})` 表单对象 | 键名用物理列名 | `name, tel, category` | `customer_name, phonenumber, category_id` |
+| `el-form-item` 的 `prop` | 与物理列名一致 | `prop="name"` | `prop="customer_name"` |
+| `v-model` 绑定 | 与物理列名一致 | `v-model="form.name"` | `v-model="form.customer_name"` |
+| `rules` 校验键 | 与物理列名一致 | `name: [...]` | `customer_name: [...]` |
+| `el-table` 列 `prop` | 与物理列名一致 | `prop="name"` | `prop="customer_name"` |
+| 下拉 options 变量 | `[物理列名小驼峰]Options` | `categoryOptions` | `categoryIdOptions` |
+
+>  取名依据是第 1 节 `{target_node_modules_columns}` 提供的物理表结构。
+
+#### 通用树（categoryTree）下拉选项 `<el-option>` 绑定规范 (CRITICAL)
+下拉选项来源于任何数据源，包括通用树分类接口（`/system/categoryTree/tree`）拉取的数据、状态字典或系统表，在 `<el-option>` 元素中**必须且只能强制绑定物理主键 ID（即 `item.id`）**，绝对不能使用字符串代码或 `item.value`：
+1. **统一且强制使用 `item.id`**：无论下拉绑定的表单字段是外键（如 `category_id`）还是非外键（如 `jxjb`, `shzt`, `cclx`, `wplx` 等），其 `:key` 和 `:value` **必须全部绑定为 `item.id`**，绝对禁止使用 `:value="item.value"`、`item.nodeValue` 或 `item.dictValue`。
+2. **回显与数据对齐**：为了保证回显的一致性，前端及接口存储一律采用主键 `id` 方案，表单字段全部存储其分类树/字典节点的 Snowflake 物理主键数字 ID（即 `item.id`）。
+3. **标签与名称属性统一使用 `name`**：所有通用分类树接口及字典状态拉取的数据在组件中进行名称显示时，`<el-tree>`、`<el-tree-select>` 的 `:props` 映射以及 `<el-option>` 的 `:label`，其显示属性**必须且只能强制绑定 `.name`** (例如，设置 `:props="{ label: 'name', children: 'children' }"`；`el-option` 设置 `:label="item.name"`)，绝对禁止使用 `'label'` 或 `'nodeName'` (部门树除外，其 label 使用 `deptName`)。
+4. **禁止为选项组件设计自定义数据服务/SQL 接口**：对于所有的下拉选择(`el-select`)、树形选择(`el-tree`/`el-tree-select`)、单选框(`el-radio`)、多选框(`el-checkbox`)，在前端直接且唯一调用系统通用分类树接口(`/system/categoryTree/tree`)或字典接口(`/system/dict/data/type/{type}`)。绝对禁止单独为这四种表单项编写或调用自定义 SQL 数据服务接口。
+
+
+
+### 5.2  导入规范
+
+- **Vue API**（`ref, reactive, computed, watch, nextTick, onMounted, onUnmounted` 等）**全部从 `vue` 解构，且只写一行**：
+  ```js
+  import { ref, reactive, computed, onMounted } from 'vue';
+  ```
+   **禁止**出现多行 `import ... from 'vue'`。
+
+- **Vue Router** 必须整行写：
+  ```js
+  import { useRoute, useRouter } from 'vue-router';
+  ```
+
+- **组件只能从白名单选**（见第 7 节）， **禁止**凭空捏造未声明的组件。
+
+---
+
+## 6.  低代码数据边界预标记（CRITICAL）
+
+> 这是**最常被遗漏**的部分。漏一个后续低代码平台就转不了，**必须严格执行**。
+
+### 6.1 总规则
+
+对**所有数据展示区、指标卡、图表、模拟列表/表格、下拉选项、查询过滤区、业务表单、关联表外键、分类树**——
+
+1. **HTML 注释**首尾包裹：`<!-- LC_DYNAMIC_START: <type>_<key> -->` … `<!-- LC_DYNAMIC_END -->`。
+2. **DOM 自定义属性**标记：
+   - `data-lc-type`：必填，值在 `metrics | list | chart | table | options | query | form | relate | tree` 中选一。
+   - `data-lc-table`：`form / table / relate` 三类必填，写物理表名（如 `data-lc-table="lc_order"`）。
+   - `data-lc-category-type`：`tree` 类必填，写分类大类编码（如 `data-lc-category-type="course_type"`）。
+   - `data-lc-desc`：中文业务描述（必填）。
+
+### 6.2 九类包裹模板
+
+| 类型 | `data-lc-type` | 注释 key 示例 | 必填属性 |
+|---|---|---|---|
+| 指标卡 | `metrics` | `stats_orderCount` | — |
+| 模拟列表 | `list` | `list_notice` | — |
+| ECharts 容器 | `chart` | `chart_salesTrend` | — |
+| 业务表格 | `table` | `table_lc_order` | `data-lc-table` |
+| 下拉 options | `options` | `options_status` | — |
+| 查询过滤区 | `query` | `query_course` | — |
+| 业务表单 | `form` | `form_lc_course` | `data-lc-table` |
+| 外键选择 | `relate` | `relate_teacherId` | `data-lc-table` |
+| 分类树 | `tree` | `tree_courseCategory` | `data-lc-category-type` |
+
+### 6.3 完整示例（直接抄这个结构）
+
+```html
+<!-- 查询过滤区 -->
+<!-- LC_DYNAMIC_START: query_course -->
+<el-form :inline="true" :model="queryParams"
+         data-lc-type="query" data-lc-desc="课程查询过滤">
+  <el-form-item label="课程名称">
+    <el-input v-model="queryParams.course_name" placeholder="请输入课程名称" />
+  </el-form-item>
+</el-form>
+<!-- LC_DYNAMIC_END -->
+
+<!-- 业务表单（含外键 + 分类树） -->
+<!-- LC_DYNAMIC_START: form_lc_course -->
+<el-form ref="formRef" :model="form" :rules="rules"
+         data-lc-type="form" data-lc-table="lc_course" data-lc-desc="课程保存表单">
+  <el-form-item label="课程名称" prop="course_name">
+    <el-input v-model="form.course_name" />
+  </el-form-item>
+
+  <!-- 外键选择 -->
+  <!-- LC_DYNAMIC_START: relate_teacher_id -->
+  <el-form-item label="任课教师"
+                 data-lc-type="relate" data-lc-table="sys_user" data-lc-desc="任课教师选择器">
+    <el-select v-model="form.teacher_id" placeholder="请选择教师">
+      <el-option label="张老师" value="1" />
+    </el-select>
+  </el-form-item>
+  <!-- LC_DYNAMIC_END -->
+
+  <!-- 分类树 -->
+  <!-- LC_DYNAMIC_START: tree_course_category -->
+  <el-form-item label="课程分类"
+                 data-lc-type="tree" data-lc-category-type="course_category" data-lc-desc="课程分类下拉树">
+    <el-tree-select v-model="form.course_category" placeholder="请选择课程分类">
+      <el-option label="理工类" value="1" />
+      <el-option label="人文类" value="2" />
+    </el-tree-select>
+  </el-form-item>
+  <!-- LC_DYNAMIC_END -->
+</el-form>
+<!-- LC_DYNAMIC_END -->
+```
+
+>  **自检**：交付前数一遍页面里 9 类区域，**每一类至少有一处**被正确包裹 + 属性标注，否则视为未完成。
+
+---
+
+## 7. 组件白名单（只能从下面这些 import，禁止自造）
+
+```js
 import Pagination from "@/components/Pagination";
 import DictTag from "@/components/DictTag";
 import FileUpload from "@/components/FileUpload";
@@ -113,152 +260,29 @@ import { Controls } from "@vue-flow/controls";
 import { MiniMap } from "@vue-flow/minimap";
 ```
 
-## 八、导入规范（零容忍红线）
+---
 
-### 8.1 Vue API 导入
-- 用到的 `computed`, `watch`, `ref`, `reactive`, `nextTick`, `onMounted`, `onUnmounted` 等**全部从 `vue` 解构导入**。
-- **全部合并为一行**，**禁止**出现多行 `import ... from 'vue'`。
+## 8. 图表加载策略
 
-### 8.2 Vue Router 导入
-- 用到 `useRoute()` 或 `useRouter()` 必须写：`import { useRoute, useRouter } from 'vue-router';`
-
-### 8.3 组件导入
-- **只能**使用第六章列出的组件，**禁止**凭空捏造未声明的组件。
-
-## 九、图表加载策略
-
-- 页签内的统计图表**必须在页签激活后才初始化**（监听 `activeTab` 或使用 `v-if` + `nextTick`），确保宽度 100%。
-
-## 十、数据填充策略
-
-- 每个布局区块**必须填充丰富的模拟数据**，保证演示效果。
-
-## 十一、低代码数据边界预标记规范（极其重要） [CRITICAL]
-
-为了支持后续的低代码平台自动将本静态 Mock 页面无损转化为动态页面，你**必须**在输出的 `<template>` 中，对所有**数据展示区域、指标卡片、图表容器、模拟列表/表格、下拉选择框、查询过滤区、业务表单区、关联表外键查询区域以及通用树形分类选择区**进行显式的“动态化边界预标记”。
-
-### 11.1 动态边界注释标记规范
-在生成以下 9 类静态 Mock 数据与交互区域时，你**必须**在 HTML 结构中用特定的 HTML 注释将其首尾包裹起来：
-
-1. **单值统计指标卡片 (Metrics)**：
-   包裹在指标数字/文字卡片的外部：
-   ```html
-   <!-- LC_DYNAMIC_START: stats_[指标英文简称] -->
-   <div class="card-num">128</div>
-   <!-- LC_DYNAMIC_END -->
-   ```
-2. **模拟数据列表/循环区域 (Lists)**：
-   包裹在渲染多行模拟卡片或通知公告列表的父容器或 `v-for` 的静态模拟循环外层：
-   ```html
-   <!-- LC_DYNAMIC_START: list_[列表内容英文简称] -->
-   <div class="list-item" v-for="item in 3" :key="item">...</div>
-   <!-- LC_DYNAMIC_END -->
-   ```
-3. **图表渲染容器 (Charts)**：
-   包裹在 Echarts 统计图表的渲染容器（如 `div`）外部：
-   ```html
-   <!-- LC_DYNAMIC_START: chart_[图表内容英文简称] -->
-   <div ref="chartRef" style="width: 100%; height: 300px;"></div>
-   <!-- LC_DYNAMIC_END -->
-   ```
-4. **数据表格区域 (Tables)**：
-   包裹在业务物理表对应的数据表格展示组件（如 `el-table`）外部：
-   ```html
-   <!-- LC_DYNAMIC_START: table_[关联业务表名或内容简称] -->
-   <el-table :data="mockTableData">...</el-table>
-   <!-- LC_DYNAMIC_END -->
-   ```
-5. **Select/Cascader 等静态 Mock 下拉选项 (Options)**：
-   包裹在 `el-option` 等硬编码的 Mock 下拉选项的 `v-for` 循环或多个选项容器外部：
-   ```html
-   <el-select v-model="form.status">
-     <!-- LC_DYNAMIC_START: options_status -->
-     <el-option label="正常" value="0" />
-     <el-option label="禁用" value="1" />
-     <!-- LC_DYNAMIC_END -->
-   </el-select>
-   ```
-6. **表格查询条件区 (Query Filters)**：
-   包裹在表格上方用于过滤查询的 inline 表单（如包含查询输入框、筛选下拉框的表单）外部：
-   ```html
-   <!-- LC_DYNAMIC_START: query_[关联业务列表标识] -->
-   <el-form :inline="true" :model="queryParams">...</el-form>
-   <!-- LC_DYNAMIC_END -->
-   ```
-7. **业务数据提交/编辑表单区 (Form Forms)**：
-   包裹在新增、修改、保存业务数据的弹窗表单或独立表单组件外部：
-   ```html
-   <!-- LC_DYNAMIC_START: form_[关联主业务物理表名] -->
-   <el-form ref="formRef" :model="form" :rules="rules">...</el-form>
-   <!-- LC_DYNAMIC_END -->
-   ```
-8. **关联表外键查询选择区 (Related Fields)**：
-   包裹在涉及跨表外键选择的下拉框、输入弹窗选择器（如选择所属用户、选择关联客户等）的组件外部：
-   ```html
-   <!-- LC_DYNAMIC_START: relate_[关联字段英文名] -->
-   <el-select v-model="form.customerId">...</el-select>
-   <!-- LC_DYNAMIC_END -->
-   ```
-9. **通用分类类别树选择区 (Category Trees / Dropdowns)**：
-   包裹在用于选择系统标准分类分类树数据（如课程分类、工单类别、物料类型等，后续通过统一类别树接口 `/system/categoryTree/tree` 获取选项数据）的树形下拉组件外部：
-   ```html
-   <!-- LC_DYNAMIC_START: tree_[分类类别编码categoryType] -->
-   <el-tree-select v-model="form.categoryType">...</el-tree-select>
-   <!-- LC_DYNAMIC_END -->
-   ```
-
-### 11.2 动态边界属性标记规范 (结合使用)
-除注释标记外，你**必须**在被包裹的容器 DOM 元素上，强制添加以下自定义 HTML 属性以增强边界的可读性与辅助编译：
-- `data-lc-type`：指定类型，值必须为 `"metrics"`、`"list"`、`"chart"`、`"table"`、`"options"`、`"query"`、`"form"`、`"relate"` 或 `"tree"` 之一。
-- `data-lc-table`：当类型为 `"form"`、`"table"` 或 `"relate"` 时，**必须**填写该数据所属/关联的**数据库真实物理表名**（如 `data-lc-table="lc_order"` 或 `data-lc-table="sys_user"`）。
-- `data-lc-category-type`：当类型为 `"tree"` 时，**必须**填写低代码后台对应的**通用分类大类编码 (categoryType)**（如 `data-lc-category-type="course_type"` 或 `data-lc-category-type="work_order_status"`）。
-- `data-lc-desc`：用中文简短描述该数据区域的业务含义（如 `data-lc-desc="课程分类树"` 或 `data-lc-desc="业务编辑表单区"`）。
-
-### 示例效果参考：
-```html
-<!-- 表格查询条件区示例 -->
-<!-- LC_DYNAMIC_START: query_course -->
-<el-form :inline="true" :model="queryParams" data-lc-type="query" data-lc-desc="课程查询过滤">
-  <el-form-item label="课程名称">
-    <el-input v-model="queryParams.courseName" placeholder="请输入课程名称" />
-  </el-form-item>
-</el-form>
-<!-- LC_DYNAMIC_END -->
-
-<!-- 业务数据表单区、外键选择及通用分类分类树组件示例 -->
-<!-- LC_DYNAMIC_START: form_lc_course -->
-<el-form ref="formRef" :model="form" data-lc-type="form" data-lc-table="lc_course" data-lc-desc="课程保存表单">
-  <el-form-item label="课程名称">
-    <el-input v-model="form.courseName" />
-  </el-form-item>
-  
-  <!-- LC_DYNAMIC_START: relate_teacherId -->
-  <el-form-item label="任课教师" data-lc-type="relate" data-lc-table="sys_user" data-lc-desc="任课教师选择器">
-    <el-select v-model="form.teacherId" placeholder="请选择教师">
-      <el-option label="张老师" value="1" />
-    </el-select>
-  </el-form-item>
-  <!-- LC_DYNAMIC_END -->
-
-  <!-- LC_DYNAMIC_START: tree_course_category -->
-  <el-form-item label="课程分类" data-lc-type="tree" data-lc-category-type="course_category" data-lc-desc="课程分类下拉树">
-    <el-tree-select v-model="form.courseCategory" placeholder="请选择课程分类">
-      <el-option label="理工类" value="1" />
-      <el-option label="人文类" value="2" />
-    </el-tree-select>
-  </el-form-item>
-  <!-- LC_DYNAMIC_END -->
-</el-form>
-<!-- LC_DYNAMIC_END -->
-```
-
-你**必须严格执行此预标记要求**。你的输出必须在每个数据相关的区块中饱满、清晰、无遗漏地包裹上上述首尾注释标记与属性标记，严防出现未标记的数据死角，以便后续低代码平台自动转化为异步动态数据服务调用、分类树 API 获取、外键实体关联及单表 CRUD。
-
-## 十二、输出格式（硬性要求）
-
-- **只输出代码**，不输出任何解释、寒暄、补充说明。
-- 输出**必须是完整的单文件 Vue 组件**。
-- 开头第一个字符是 `<template>`，结尾是 `</style>`。
-- 代码可直接在低代码项目中编译运行。
+- 页签内的统计图表**必须在页签激活后才初始化**。
+- 推荐做法：`v-if="activeTab === 'xxx'"` + `nextTick` 后再 `echarts.init`。
+- 容器宽度 100%，并 `window.addEventListener('resize', ...)` 自适应。
 
 ---
+
+## 9. SEO
+
+在 `<template>` 顶层或组件 `meta` 字段输出：
+- `<title>`：取自 `{target_template}` + `{web_info}`。
+- `<meta name="keywords" content="...">`：3~6 个关键词。
+- `<meta name="description" content="...">`：80~120 字中文描述。
+
+---
+
+## 10. 输出契约（硬性要求）
+
+1. **只输出代码**，不输出任何解释、寒暄、Markdown 说明。
+2. 输出**必须是完整的单文件 Vue 组件**——开头第一个字符是 `<template>`，结尾是 `</style>`。
+3. 不出现 `// TODO`、`// 这里写逻辑` 之类的占位符，所有交互都要有最小实现。
+4. 每个布局区块**必须填充丰富模拟数据**，保证演示效果。
+5. 交付前用第 0 节"成功标准"自检一遍。

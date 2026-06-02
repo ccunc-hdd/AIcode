@@ -46,13 +46,13 @@ const useAppStore = defineStore(
         this.sidebar.opened = !this.sidebar.opened
         this.sidebar.withoutAnimation = withoutAnimation
         if (this.sidebar.opened) {
-          Cookies.set('sidebarStatus', 1)
+          Cookies.set('sidebarStatus', 1, { path: '/' })
         } else {
-          Cookies.set('sidebarStatus', 0)
+          Cookies.set('sidebarStatus', 0, { path: '/' })
         }
       },
       closeSideBar({ withoutAnimation }) {
-        Cookies.set('sidebarStatus', 0)
+        Cookies.set('sidebarStatus', 0, { path: '/' })
         this.sidebar.opened = false
         this.sidebar.withoutAnimation = withoutAnimation
       },
@@ -61,7 +61,7 @@ const useAppStore = defineStore(
       },
       setSize(size) {
         this.size = size
-        Cookies.set('size', size)
+        Cookies.set('size', size, { path: '/' })
       },
       toggleSideBarHide(status) {
         this.sidebar.hide = status

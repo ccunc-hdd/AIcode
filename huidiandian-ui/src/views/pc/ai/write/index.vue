@@ -305,8 +305,8 @@
               class="wizard-textarea" />
           </div>
           <div class="code-box" style="margin-top: 15px;">
-            <div class="box-label">JSON 配置 (请粘贴 AI 返回的 JSON 数据服务配置):</div>
-            <el-input v-model="wizardJsonConfig" type="textarea" :rows="12" placeholder="请粘贴 AI 返回的 JSON 配置..."
+            <div class="box-label">JSON 配置 (请粘贴 AI 返回的 JSON 数据服务配置，或直接点击下一步跳过):</div>
+            <el-input v-model="wizardJsonConfig" type="textarea" :rows="12" placeholder="请粘贴 AI 返回的 JSON 配置，第一步可为空..."
               class="wizard-textarea" />
           </div>
         </div>
@@ -1219,7 +1219,10 @@ function handleWizardPrev() {
 async function handleWizardNext() {
   if (currentWizardStep.value === 0) {
     if (!wizardJsonConfig.value || !wizardJsonConfig.value.trim()) {
-      proxy.$modal.msgError("请先粘贴 AI 返回的 JSON 配置");
+      // 第一步可以为空：直接进入第二步，并将 SQL 列表置空
+      wizardSqlList.value = [];
+      currentWizardStep.value++;
+      loadWizardPrompt(currentWizardStep.value);
       return;
     }
     try {

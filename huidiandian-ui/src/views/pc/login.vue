@@ -149,13 +149,13 @@ function handleLogin() {
     if (valid) {
       loading.value = true
       if (loginForm.value.rememberMe) {
-        Cookies.set("username", loginForm.value.username, { expires: 30 })
-        Cookies.set("password", encrypt(loginForm.value.password), { expires: 30 })
-        Cookies.set("rememberMe", loginForm.value.rememberMe, { expires: 30 })
+        Cookies.set("username", loginForm.value.username, { expires: 30, path: '/' })
+        Cookies.set("password", encrypt(loginForm.value.password), { expires: 30, path: '/' })
+        Cookies.set("rememberMe", loginForm.value.rememberMe, { expires: 30, path: '/' })
       } else {
-        Cookies.remove("username")
-        Cookies.remove("password")
-        Cookies.remove("rememberMe")
+        Cookies.remove("username", { path: '/' })
+        Cookies.remove("password", { path: '/' })
+        Cookies.remove("rememberMe", { path: '/' })
       }
 
       // 如果选择了子应用，在 sessionStorage 中设置 App-Id 以便 request 拦截器注入 X-App-Id

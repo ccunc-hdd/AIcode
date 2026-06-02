@@ -8,11 +8,11 @@ export function getToken() {
 }
 
 export function setToken(token) {
-  return Cookies.set(TokenKey, token)
+  return Cookies.set(TokenKey, token, { path: '/' })
 }
 
 export function removeToken() {
-  return Cookies.remove(TokenKey)
+  return Cookies.remove(TokenKey, { path: '/' })
 }
 
 export function getRefreshToken() {
@@ -20,9 +20,9 @@ export function getRefreshToken() {
 }
 
 export function setRefreshToken(token) {
-  return Cookies.set(RefreshTokenKey, token)
+  return Cookies.set(RefreshTokenKey, token, { path: '/' })
 }
 
 export function removeRefreshToken() {
-  return Cookies.remove(RefreshTokenKey)
+  return Cookies.remove(RefreshTokenKey, { path: '/' })
 }

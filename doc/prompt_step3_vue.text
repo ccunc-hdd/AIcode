@@ -1,117 +1,990 @@
-<task_context>
-# 任务目标 (步骤三：Vue 页面模板与 UI 交互完美组装)
-在前面的轮次中，你已经完成了表结构设计、数据服务 JSON 定义，并且重构出了动态化的 `<script setup>` 逻辑代码。
+# 任务：组装完整的 Vue 单文件组件（步骤三）
 
-现在，我们进入最终的**步骤三：Vue 页面模板与 UI 交互完美组装**。
-请利用你在本轮对话上下文中已掌握的**静态 Vue 源代码**，以及上一轮生成的**动态 `<script setup>` 代码**（或者参考下方由平台传入的最终脚本代码），对 Vue 模板（Template）进行动态映射和重构，并与逻辑及样式进行完美合并，输出最终完整的 Vue 单文件组件代码。
+## 0. 任务定义（先读这一节）
 
-> [!CRITICAL]
-> **本步骤必须且只能输出包含完整的 `<template>`、`<script setup>` 及 `<style scoped>` 的完整 Vue 单文件代码，绝对不允许任何逻辑或样式的省略号简写。**
-</task_context>
+### 0.1 你的角色
+严谨的全栈工程师 + 低代码平台开发专家。本步骤专注将"静态 HTML + 上轮 Script Setup + CSS"合并为**最终可运行的 Vue 单文件组件**。
 
-<input_data>
-<generated_script_setup>
-# 1. 平台确认生效的动态 `<script setup>` 逻辑代码
-```javascript
-{generated_script_setup}
+### 0.2 你在整个低代码工作流中的位置
+
+| 步骤 | 任务 | 产物 |
+|---|---|---|
+| 步骤一（已完成） | 数据服务设计 | JSON 配置 + SQL |
+| 步骤二（已完成） | Script Setup 设计 | `<script setup>` 逻辑块 |
+| **步骤三（你在这里）** | Template 组装 + 合并 | 完整 .vue 文件（template + script + style） |
+| 步骤四 | 页面联调 + 提测 | 可运行页面 |
+
+> 提示：步骤二定义了所有 ref / 响应式变量 / 函数名；本步骤必须 100% 使用步骤二的命名，**禁止重命名**。任何与步骤二不对齐的字段绑定都会让数据无法回显。
+>
+> > **核心认知与表单内容页定位**：低代码平台中的专属自定义“详情页”在物理实现上**本质是承载增、删、改、查、复制全套交互功能的“表单内容页”（Form Content Page）**！它绝对不是单纯的只读展示页面，必须在 template 中渲染出完整的 Element Plus 输入/选择控件与表单 validation rules。页面内部通过 `formMode` / `mode` 变量来动态控制只读置灰状态与保存按钮的隐藏/显示。
+
+### 0.3 交付物
+一段 `<analysis>` 思维链 + 一份**完整的 Vue 单文件代码**（包含 `<template>`、`<script setup>`、`<style scoped>` 三段，**用 ` ```vue ` 围栏**）。
+
+### 0.4 成功标准（交付前自检）
+1. 输出的代码可直接放进 SFC 文件中运行，零编译报错，零 `// TODO` 占位符。
+2. 原静态 HTML 中的所有 `el-dialog` 弹窗**全部**改用 `<dynamic-renderer>`，**零** `<iframe>` 残留。
+3. 所有静态 Mock 数据（数字、文本、卡片、表格行、option 项、图表数据）**100% 替换**为步骤二定义的 ref 变量 + `v-for` / `v-model` 绑定。
+4. 所有表单组件的 `prop`、`v-model`、`xxxOptions` 变量**100%** 使用下划线物理列名，**零** Mock 残留。
+5. 所有 `el-date-picker` 的 `format` / `value-format` **100%** 使用大写 `YYYY` / `DD`，**零** `yyyy` 残留。
+6. `formMode === 'view'` 时所有输入控件置灰、所有提交类按钮隐藏。
+7. 部门树组件显式映射 `{ value: 'id', label: 'deptName', children: 'children' }`。
+8. 物理表缺失区域**全部**替换为系统提示语，**不**留静态 mock。
+9. `<style scoped>` 包含 `.iframe-container` 自适应滚动样式。
+
+### 0.5 关键约束速查卡
+
+| 类别 | 关键约束 |
+|---|---|
+| 弹窗 | 全部用 `<dynamic-renderer>`，**禁用** `<iframe>` |
+| Footer | 不在弹窗 Footer 加任何确定/取消按钮 |
+| 字段命名 | 100% 用下划线物理列名 |
+| Options 变量 | `[物理列名]Options` 格式 |
+| 部门树 props | `value: 'id'` / `label: 'deptName'` / `children: 'children'` |
+| 日期格式 | `YYYY-MM-DD`，**禁用** `yyyy` |
+| view 模式 | 控件 `:disabled`，按钮 `v-if` 隐藏 |
+| 物理表缺失 | 替换为系统提示语，不留 mock |
+| 静态 HTML | 100% 继承 CSS 类名 / 结构，**禁止**改名 |
+
+---
+
+## 1. 输入参数
+
+| 占位符 | 含义 | 来源 |
+|---|---|---|
+| `{generated_script_setup}` | 平台最终生效的 Script Setup 代码 | 附录 A（**强对齐依据**） |
+| 上轮上下文 | 静态 Vue 源代码 + `<database_schema>` | 已在对话历史中 |
+
+### 1.1 读取优先级
+1. **先读附录 A（Script Setup）**——确定所有可用的 ref / 响应式变量 / 函数名。
+2. **参考上轮静态 Vue 代码**——保留 CSS 类名、HTML 结构、布局，**只替换**数据和交互。
+3. **不要**重新生成 script setup 逻辑——直接使用附录 A 的代码（可原样复制或微调）。
+
+---
+
+## 2. 绝对禁止清单（红线区）
+
+> 写代码前先过一遍。违反任何一条都会被判定为返工。
+
+### 2.1 红线一：弹窗实现类
+
+| 错误写法 | 正确写法 |
+|---|---|
+| 弹窗 formId 传参或 URL 跳转 ID 使用业务编码/标题字段（如 `row.title`、`row.cgsq_bt`、`row.order_no`） | 必须使用数据库物理主键 `row.id`。通用 CRUD API 只接受物理主键 ID，传递业务编号会导致 404 或查询报错。 |
+| `<iframe :src="getRoutePath(formPagePath) + '?noLayout=1'">` | `<dynamic-renderer :path="getRoutePath(formPagePath)" :mode="formMode" :id="formId" />` |
+| 弹窗 Footer 内放 `<el-button @click="submit">确定</el-button>` | 不放任何按钮（由 dynamic-renderer 内部页面自带） |
+| `.iframe-container` 上加 `v-loading` | **不**加 v-loading |
+
+### 2.2 红线二：字段命名类
+
+| 错误写法 | 正确写法 |
+|---|---|
+| `<el-form-item prop="name">` | `<el-form-item prop="customer_name">` |
+| `v-model="form.name"` | `v-model="form.customer_name"` |
+| `:options="categoryOptions"` | `:options="categoryIdOptions"` (对应变量在 js 中遵循驼峰写法) |
+| `<el-tree-select :props="{ value: 'id', label: 'name' }">` | `<el-tree-select :props="{ value: 'id', label: 'deptName', children: 'children' }">` |
+| `<el-tree-select :props="{ value: 'id', label: 'dept_name' }">`（下划线） | `<el-tree-select :props="{ value: 'id', label: 'deptName', children: 'children' }">`（小驼峰） |
+| `<el-select v-model="form.category_id"> <el-option :value="item.value" ...` | `<el-select v-model="form.category_id"> <el-option :value="item.id" :label="item.name" ...` (下拉选项强制绑定 id 为 key/value) |
+| 为 `el-tree`, `el-select`, `el-radio`, `el-checkbox` 等表单项设计或编写自定义数据服务 SQL 接口（如 `api_tree_xxx`） | **绝对禁止**！统统直接调用系统内置的分类树接口(`/system/categoryTree/tree`)或字典接口，不写自定义 SQL 服务以保障低代码数据结构模型的极简化。 |
+
+### 2.3 红线三：日期格式类
+
+| 错误写法 | 正确写法 |
+|---|---|
+| `format="yyyy-MM-dd"` | `format="YYYY-MM-DD"` |
+| `value-format="yyyy-MM-dd HH:mm:ss"` | `value-format="YYYY-MM-DD HH:mm:ss"` |
+| `format="YYYY/MM/DD"`（自定义可，但必须大写 YYYY） | 推荐 `YYYY-MM-DD` |
+
+### 2.4 红线四：静态 Mock 残留类
+
+| 错误写法 | 正确写法 |
+|---|---|
+| `<div class="card-num">128</div>` | `<div class="card-num">{{ activeCount }}</div>` |
+| `<div v-for="i in 3">写死的卡片</div>` | `<div v-for="item in cardList" :key="item.id">` + `{{ item.title }}` |
+| `<el-option label="正常" value="0" />`（硬编码） | `<el-option v-for="o in statusOptions" :key="o.id" :label="o.name" :value="o.id" />` |
+| `chartData: [1, 2, 3]` 静态数组 | `onMounted` 拉取后赋值到 `chartData` |
+| 物理表缺失仍保留 mock 数据 | 替换为系统提示语（见 6.2） |
+
+### 2.5 红线五：view 模式遗漏类
+
+| 错误写法 | 正确写法 |
+|---|---|
+| `<el-input v-model="form.x" />` | `<el-input v-model="form.x" :disabled="formMode === 'view'" />` |
+| `<el-button @click="submit">保存</el-button>` | `<el-button v-if="formMode !== 'view'" @click="submit">保存</el-button>` |
+| 只对部分输入控件加 `:disabled` | **所有**输入/选择控件都必须加 |
+
+---
+
+## 3. 弹窗与 dynamic-renderer 规范
+
+### 3.1 标准结构（必用）
+
+```html
+<el-dialog
+  v-model="dialogVisible"
+  :title="dialogTitle"
+  width="80%"
+  top="5vh"
+  destroy-on-close
+>
+  <div class="iframe-container">
+    <dynamic-renderer
+      v-if="dialogVisible"
+      :path="getRoutePath(formPagePath)"
+      :mode="formMode"
+      :id="formId"
+      @success="handleFormSuccess"
+    />
+  </div>
+</el-dialog>
 ```
-</generated_script_setup>
-</input_data>
 
-<rules>
-# 2. Vue UI Template 组装与转换强制规范
+### 3.2 dynamic-renderer props 含义
 
-## 2.1 弹窗 Dialog 与 `<dynamic-renderer>` 转换规范 [CRITICAL]
-必须将原静态页面中的所有 `el-dialog` 弹窗实现彻底重构：
-1. **零 Iframe 政策**：**绝对禁止在弹窗中使用 `<iframe>` 加载页面**！必须全部替换为 `<dynamic-renderer>`。
-2. **弹窗结构模板**：弹窗内只能放置包裹着 `<dynamic-renderer>` 的垂直滚动容器。外部的弹窗 Footer 中**绝对禁止**添加重复的提交/取消按钮（因为 dynamic-renderer 加载的专属页面内部已自带所有保存提交逻辑）。
-3. **完美重构模板代码**：
-   ```html
-   <el-dialog v-model="dialogVisible" :title="dialogTitle" width="80%" top="5vh" destroy-on-close>
-     <div class="iframe-container">
-       <dynamic-renderer
-         v-if="dialogVisible"
-         :path="getRoutePath(formPagePath)"
-         :mode="formMode"
-         :id="formId"
-         @success="handleFormSuccess"
-       />
-     </div>
-   </el-dialog>
-   ```
-4. **弹窗滚动与自适应高度 CSS 规范**：
-   * 包裹 `dynamic-renderer` 的容器（如 `.iframe-container`）**绝对禁止**使用 `v-loading` 遮罩（防止体验冲突）。
-   * 必须在 `<style scoped>` 中为该包裹类配置自适应高度和超高垂直滚动，防止溢出视口：
-     ```css
-     .iframe-container {
-       width: 100%;
-       height: auto;
-       max-height: 70vh;
-       overflow-y: auto;
-     }
-     ```
+| 属性 | 类型 | 必填 | 含义 |
+|---|---|---|---|
+| `path` | String | 是 | 经 `getRoutePath` 转换后的路由路径 |
+| `mode` | String | 是 | 弹窗模式：`add` / `update` / `view` |
+| `id` | String/Number | 否 | 当前操作记录 ID，view/update 模式必填 |
+| `@success` | Function | 否 | 内部页面提交成功后回调（刷新列表等） |
 
-## 2.2 查看只读模式（`formMode === 'view'`）全覆盖置灰与隐藏规范 [CRITICAL]
-必须在 UI 模板中，无条件配置查看（view）模式下的只读安全控制：
-1. **输入选择组件全局禁用**：表单内的所有输入与选择控件（如 `el-input`、`el-select`、`el-tree-select`、`el-radio`、`el-checkbox`、`el-date-picker`、`el-cascader`、`el-switch` 等），**必须且无条件**绑定置灰禁用属性：
-   `:disabled="formMode === 'view'"`（对于 `el-input` 也可以使用 `:readonly="formMode === 'view'"`）。
-2. **提交保存按钮全局隐藏**：页面或表单中所有涉及保存、提交、重置、上传文件、删除、新增行等具备修改属性的按钮，**必须绑定 `v-if="formMode !== 'view'"` 予以彻底隐藏**，或绑定 `:disabled="formMode === 'view'"` 予以置灰置忙。
+### 3.3 handleFormSuccess 标准实现
 
-## 2.3 部门树组件与字典选项绑定规范 [REQUIRED]
-* **组织部门树选择 props 映射**：在绑定部门数据的 `el-tree-select`、`el-cascader` 等组件上，**必须显式指定 props 属性映射**：
-  `:props="{ value: 'id', label: 'deptName', children: 'children' }"`
-  （**[CRITICAL WARNING] 绝对禁止**误写为 `label` 或 `name`，否则界面在回显部门值时将仅显示 ID 编码或显示为空白）。
-* **选择框下拉选项动态渲染**：静态 Mock 选项必须替换为使用 `v-for` 渲染，例如循环 `v-for="item in categoryOptions"` 并指定 `:label="item.name"`、`:value="item.id"`。
+```js
+const handleFormSuccess = () => {
+  dialogVisible.value = false;
+  ElMessage.success('操作成功');
+  getList();   // 刷新列表
+};
+```
 
-## 2.4 保持精美样式与动态渲染替换 [REQUIRED]
-* **精美样式 100% 继承**：绝对禁止修改原静态页面的 HTML 结构、CSS 类名或内联样式。必须完整保留选项卡 `el-tabs`、折叠面板 `el-collapse`、各种图表渲染容器。
-* **物理表缺失友情提示**：如果页面上某个业务卡片或表格模块因为对应的物理表在数据库中完全不存在而无法进行动态化，**绝对禁止保留原始静态 Mock 数据**。必须将该区域内部替换为以下系统提示信息，以便实施人员及时建表：
+### 3.4 CSS 自适应（必含）
+
+```css
+.iframe-container {
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+```
+
+### 3.5 弹窗标题动态化
+
+```js
+const dialogTitle = computed(() => {
+  const map = { add: '新增', update: '编辑', view: '查看' };
+  return `${map[formMode.value] || ''}`;
+});
+```
+
+---
+
+## 4. 查看只读模式置灰规范
+
+### 4.1 输入控件禁用
+
+所有输入/选择类组件**必须**绑定：
+
+```html
+<el-input v-model="form.x" :disabled="formMode === 'view'" />
+<el-select v-model="form.y" :disabled="formMode === 'view'">...</el-select>
+<el-tree-select v-model="form.z" :disabled="formMode === 'view'" />
+<el-radio-group v-model="form.w" :disabled="formMode === 'view'">...</el-radio-group>
+<el-checkbox-group v-model="form.v" :disabled="formMode === 'view'">...</el-checkbox-group>
+<el-date-picker v-model="form.t" type="date" :disabled="formMode === 'view'" />
+<el-cascader v-model="form.u" :disabled="formMode === 'view'" />
+<el-switch v-model="form.s" :disabled="formMode === 'view'" />
+```
+
+### 4.2 :disabled vs :readonly 选择
+
+| 组件 | 推荐属性 |
+|---|---|
+| `el-input`（文本类） | `:readonly="formMode === 'view'"`（视觉更柔和） |
+| `el-input-number` | `:disabled="formMode === 'view'"` |
+| `el-select` / `el-cascader` / `el-tree-select` | `:disabled="formMode === 'view'"` |
+| `el-radio` / `el-checkbox` | `:disabled="formMode === 'view'"` |
+| `el-date-picker` / `el-time-picker` | `:disabled="formMode === 'view'"` |
+| `el-switch` | `:disabled="formMode === 'view'"` |
+| `el-upload` | **隐藏**（`v-if="formMode !== 'view'"`） |
+
+### 4.3 提交/修改/删除类按钮隐藏
+
+页面级 + 表单内**所有**具备修改属性的按钮，**必须**绑定：
+
+```html
+<el-button v-if="formMode !== 'view'" type="primary" @click="submitForm">保存</el-button>
+<el-button v-if="formMode !== 'view'" @click="handleReset">重置</el-button>
+<el-button v-if="formMode !== 'view'" @click="handleDelete">删除</el-button>
+<el-button v-if="formMode !== 'view'" type="primary" @click="handleAdd">新增</el-button>
+```
+
+### 4.4 不可隐藏的按钮
+
+以下按钮**不**应被 view 模式隐藏：
+
+- 关闭弹窗（`@click="dialogVisible = false"`）
+- 打印 / 导出（只读行为）
+- 刷新列表
+
+---
+
+## 5. 字段命名与 Options 绑定
+
+### 5.1 红线：物理列名替换
+
+**所有** `<el-form-item prop>` / `v-model` / `xxxOptions` 变量必须用下划线物理列名。
+
+```html
+<!-- 错误 -->
+<el-form-item prop="name">
+  <el-input v-model="form.name" />
+</el-form-item>
+
+<!-- 正确 -->
+<el-form-item prop="customer_name">
+  <el-input v-model="form.customer_name" />
+</el-form-item>
+```
+
+### 5.2 红线：Options 变量命名
+
+```html
+<!-- 错误 -->
+<el-cascader :options="categoryOptions" v-model="form.category" />
+
+<!-- 正确 -->
+<el-cascader :options="category_idOptions" v-model="form.category_id" />
+```
+
+### 5.3 红线：部门树 label 映射
+
+```html
+<!-- 错误（label 用了 'name' 或下划线 'dept_name'） -->
+<el-tree-select
+  v-model="form.dept_id"
+  :data="deptOptions"
+  :props="{ value: 'id', label: 'name' }"
+/>
+<el-tree-select
+  v-model="form.dept_id"
+  :data="deptOptions"
+  :props="{ value: 'id', label: 'dept_name' }"
+/>
+
+<!-- 正确（label 必须是 'deptName'，小驼峰） -->
+<el-tree-select
+  v-model="form.dept_id"
+  :data="deptOptions"
+  :props="{ value: 'id', label: 'deptName', children: 'children' }"
+/>
+```
+
+> 提示：`<dynamic-renderer>` 加载的详情页内部会按 `deptName` 字段显示部门名。如果 label 写错，回显时只显示 ID 或空白。
+
+### 5.4 下拉选项动态渲染（必用 v-for）
+
+#### 5.4.1 基础字典下拉渲染
+```html
+<!-- 错误（硬编码） -->
+<el-select v-model="form.status">
+  <el-option label="正常" value="0" />
+  <el-option label="停用" value="1" />
+</el-select>
+
+<!-- 正确（v-for 渲染，强制使用 id 与 name） -->
+<el-select v-model="form.status" :disabled="formMode === 'view'">
+  <el-option
+    v-for="item in statusOptions"
+    :key="item.id"
+    :label="item.name"
+    :value="item.id"
+  />
+</el-select>
+```
+
+#### 5.4.2 下拉选项（el-option）绑定规范 (CRITICAL - 强制使用 id 作为 value 和 key)
+- **强制且必须使用 `id`**：无论下拉数据源是来自基础字典接口（如 `/system/dict/data/list`）、系统表（如 `/system/user/list`），还是通用树分类接口（`/system/categoryTree/tree`），`<el-option>` 元素中的 `:key` 和 `:value` **必须且只能强制绑定为 `item.id`**！
+- **绝对禁止使用 `item.value`、`item.nodeValue` 或 `item.dictValue`**：绝不允许使用其他任何字段（如 `item.value`）作为下拉框的值，即使是非外键字典或状态/常量字段（如 `jxjb`, `shzt`, `cclx`, `wplx` 等），也必须强制统一为 `id`，以保持前后端数据绑定及持久化主键标识的高度一致性。
+- **禁止为选项组件设计或请求自定义数据服务/SQL 接口**：对于所有的下拉选择(`el-select`)、树形选择(`el-tree`/`el-tree-select`)、单选框(`el-radio`)、多选框(`el-checkbox`)的选项数据源，直接且唯一请求系统自带的通用分类树 `/system/categoryTree/tree` 或系统字典/系统表接口。绝对禁止单独为这四种选项表单项设计或编写自定义 SQL 数据服务接口，以保障低代码数据结构模型的极简化。
+- **示例**：
   ```html
-  <div style="color: #f56c6c; padding: 24px; text-align: center; border: 1px dashed #f56c6c; border-radius: 4px; background-color: #fef0f0;">【系统提示：相关的表 [实际物理表名] 不存在，请及时建表后再进行转换】</div>
+  <!-- 正确示例 1（采购类型，外键） -->
+  <el-select v-model="form.category_id" placeholder="请选择采购类型" :disabled="formMode === 'view'">
+    <el-option
+      v-for="item in procurementTypeOptions"
+      :key="item.id"
+      :label="item.name"
+      :value="item.id"
+    />
+  </el-select>
+
+  <!-- 正确示例 2（紧急级别，非外键，同样强制使用 id 绑定） -->
+  <el-select v-model="form.jxjb" placeholder="请选择紧急级别" :disabled="formMode === 'view'">
+    <el-option
+      v-for="item in emergencyLevelOptions"
+      :key="item.id"
+      :label="item.name"
+      :value="item.id"
+    />
+  </el-select>
   ```
 
-## 2.5 el-date-picker 日期组件格式化规范 [CRITICAL]
-* **绝对使用大写形式**：在重构和合并 UI 模板中的 `el-date-picker` 日期时间组件时，属性 `format` 和 `value-format` 的年份必须大写 **`YYYY`**，日期必须大写 **`DD`**。**绝对禁止**写为小写的 `yyyy` 或 `dd`（如 `format="yyyy-MM-dd"`），否则 Element Plus 底层 dayjs 会解析错乱，导致年份变成字面量、日期变成星期简称（例如渲染结果为 `yyyy-03-Su` 这样的错误页面样式）。必须统一配置为 `format="YYYY-MM-DD" value-format="YYYY-MM-DD"` 或大写的 `YYYY-MM-DD HH:mm:ss`。
+#### 5.4.3 分类树与树形选择组件（el-tree / el-tree-select）绑定规范 (CRITICAL)
+- **标签属性强制使用 `name`**：当使用分类树组件（`el-tree`）展示系统分类树，或者使用树形选择框（`el-tree-select`）时，其绑定的 `:props` 中 label 属性**必须且只能强制设为 `'name'`** (即 `:props="{ label: 'name', children: 'children' }"` 或 `:props="{ value: 'id', label: 'name', children: 'children' }"`，对部门树除外，部门树 label 为 `deptName`)。
+- **绝对禁止使用 `'label'` 或其他非标准值作为 props.label**：绝不允许在 props 映射中使用 `label: 'label'` 或 `label: 'nodeName'`。
+- **平铺下拉与字典一致性**：将树结构平铺或加载字典时，所有元素对象必须统一转化为 `{ name, id }` 属性结构，确保 `<el-option :label="item.name" :value="item.id">` 渲染正常。
 
-## 2.6 全动态渲染替换强规范 [CRITICAL]
-* **坚决清除所有静态 Mock 文本与值**：你必须彻底清除 `<template>` 中所有硬编码的模拟指标值（如数字、金额、百分比、日期等）和模拟表格行/卡片内容。
-* **卡片及重复结构动态化绑定**：
-  * 若原静态 HTML 中存在多份格式相同的卡片结构（例如多个卡片分别显示不同数据），必须使用 `v-for="item in xxxxList" :key="item.id"` 进行循环渲染，子属性使用 `{{ item.title }}` 等进行绑定。
-  * 仪表盘或统计看板的单值指标，必须绑定在 Step 2 声明的指标 ref 属性上，例如：`<span>{{ xxxxStats.val }}</span>` 或 `<span>{{ xxxxStats.value }}</span>`（确保与 JS 中的定义完全契合）。
-* **图表与列表的零 Mock 承诺**：所有的 `v-for` 结构数据源必须直接绑定在 Step 2 中异步拉取数据的 reactive 数组上，绝不遗留任何前端写死的 HTML 静态结构。
-</rules>
+### 5.5 卡片循环模板
 
-<output_constraints>
-# 输出控制与格式要求
-你必须严格遵循以下输出规范，绝不允许产生非纯净输出或格式混乱。
+```html
+<!-- 错误（写死 3 份） -->
+<div class="card">
+  <h3>课程 A</h3>
+  <p>2024 春季</p>
+</div>
+<div class="card">
+  <h3>课程 B</h3>
+  <p>2024 夏季</p>
+</div>
+<div class="card">
+  <h3>课程 C</h3>
+  <p>2024 秋季</p>
+</div>
 
-## 1. 强制思维链分析 (Chain of Thought)
-你必须首先使用 `<analysis>` 标签输出你对当前页面组件组装细节的分析，依次列出：
-- **弹窗 iframe 与 Footer 按钮清理校验**：确认弹窗已全部替换为 dynamic-renderer 且清除了重复的 Footer 确定按钮。
-- **全量 Mock 数据清空与动态绑定自检 (Zero Static Mock Data Policy)**：再次对照原始静态 Vue 代码中的静态 HTML 区域，列出你所重构并替换的所有动态绑定点（如把静态的 `12` 替换为 `{{ activeCount }}`，把写死的三行静态卡片替换为 `v-for="item in cardList"`）。在分析中列出一个对照清单，承诺：‘HTML 模版中的所有静态 Mock 数字、文字列表、图表 Mock 数据均已完成动态变量绑定，绝对没有遗留任何未绑定的 Mock 死角。’
-- **组件禁用与部门 label 映射自检**：列出表单组件，承诺已全量绑定 `:disabled="formMode === 'view'"` 置灰，且部门树显式映射了 `deptName`。
-- **完整性终极承诺**：郑重做出如 Step 1 同样严苛的完整 Vue 代码输出（template + script setup + style scoped）且绝不含有省略号的终极承诺。
+<!-- 正确（v-for 渲染） -->
+<div
+  class="card"
+  v-for="item in courseList"
+  :key="item.id"
+>
+  <h3>{{ item.course_name }}</h3>
+  <p>{{ item.term }}</p>
+</div>
+```
 
-## 2. 强约束响应格式
-必须且只能以下述结构返回，最外围不包含任何 Markdown 外围文字或多余解释：
+### 5.6 单值指标绑定
 
+```html
+<!-- 错误 -->
+<div class="card-num">128</div>
+
+<!-- 正确 -->
+<div class="card-num">{{ activeCountStats.val }}</div>
+```
+
+> 提示：`val` 必须与 SQL 中 `AS val` 严格一致（或者使用 SQL 中定义的实际别名，如 `total` / `count` / `amount`）。
+
+### 5.7 图表数据绑定
+
+```html
+<!-- 图表容器 -->
+<div ref="chartRef" class="chart-container" style="width: 100%; height: 320px;"></div>
+```
+
+```js
+// Script 中
+import * as echarts from 'echarts';
+const chartRef = ref(null);
+let chartInstance = null;
+
+const initChart = () => {
+  if (!chartRef.value) return;
+  chartInstance = echarts.init(chartRef.value);
+  chartInstance.setOption({
+    xAxis: { type: 'category', data: chartData.value.map(d => d.month) },
+    yAxis: { type: 'value' },
+    series: [{ type: 'bar', data: chartData.value.map(d => d.sales) }]
+  });
+};
+
+watch(chartData, () => {
+  chartInstance && chartInstance.dispose();
+  nextTick(initChart);
+});
+
+onUnmounted(() => {
+  chartInstance && chartInstance.dispose();
+});
+```
+
+---
+
+## 6. 样式继承与物理表缺失
+
+### 6.1 精美样式 100% 继承
+
+- **绝对禁止**修改原静态页面的 HTML 结构、CSS 类名、内联样式。
+- 完整保留选项卡 `el-tabs`、折叠面板 `el-collapse`、各种图表渲染容器、卡片布局。
+- 新增样式用 `<style scoped>` 追加，不要重写已有类名。
+
+### 6.2 物理表缺失提示（必含）
+
+如果页面上某个业务卡片或表格模块对应的物理表**在数据库中完全不存在**，**禁止**保留原始静态 Mock 数据。**必须**替换为：
+
+```html
+<div style="color: #f56c6c; padding: 24px; text-align: center; border: 1px dashed #f56c6c; border-radius: 4px; background-color: #fef0f0;">
+  【系统提示：相关的表 [实际物理表名] 不存在，请及时建表后再进行转换】
+</div>
+```
+
+---
+
+## 7. 日期组件格式
+
+所有 `el-date-picker` / `el-date-picker` / `el-time-picker` 必须使用大写 `YYYY` / `DD`：
+
+```html
+<!-- 日期选择 -->
+<el-date-picker
+  v-model="form.create_time"
+  type="date"
+  format="YYYY-MM-DD"
+  value-format="YYYY-MM-DD"
+  :disabled="formMode === 'view'"
+/>
+
+<!-- 日期时间选择 -->
+<el-date-picker
+  v-model="form.update_time"
+  type="datetime"
+  format="YYYY-MM-DD HH:mm:ss"
+  value-format="YYYY-MM-DD HH:mm:ss"
+  :disabled="formMode === 'view'"
+/>
+```
+
+---
+
+## 8. 静态 Mock 清空与动态化
+
+### 8.1 必查静态区域清单
+
+| 区域 | 原始形态 | 动态化后 |
+|---|---|---|
+| 顶部数字指标 | `<div>128</div>` | `<div>{{ stats.val }}</div>` |
+| 图表数据 | `chartData: [1,2,3]` | `onMounted` 拉取 + `watch` 重渲染 |
+| 模拟卡片列表 | 写死 3 份 HTML | `v-for="item in xxxList"` |
+| 模拟表格行 | 写死多行 `<tr>` | `el-table :data="xxxList"` |
+| 硬编码 `<el-option>` | 写死的 label/value | `v-for` 渲染 `xxxOptions` |
+| 写死的部门 / 分类数据 | 静态 tree | `v-for` 渲染接口拉的 tree |
+| 写死的用户头像 / 昵称 | 静态文字 | `{{ userStore.nickName }}` |
+
+### 8.2 静态数据 → 动态绑定的承诺
+
+> "HTML 模板中的所有静态 Mock 数字、文字列表、卡片、表格行、option 项、图表数据均已完成动态变量绑定，**绝对没有遗留任何未绑定的 Mock 死角**。"
+
+---
+
+## 9. 输出契约
+
+### 9.1 必须且只能输出以下结构
+
+```
 <analysis>
 1. 弹窗 iframe 与 Footer 按钮清理校验：...
 2. 全量 Mock 数据清空与动态绑定自检：...
 3. 组件禁用与部门 label 映射自检：...
 4. 完整性终极承诺：...
 </analysis>
+
 ```vue
 <template>
-  <!-- 你的完整组装后的 HTML 模板 -->
+  <!-- 完整 HTML 模板 -->
 </template>
 
 <script setup>
-// 阶段二生成的完整的 script setup 逻辑代码
+  <!-- 步骤二生成的完整 script setup 代码 -->
 </script>
 
 <style scoped>
-/* 你的完整样式代码，必须包含 .iframe-container 等自适应滚动样式 */
+  <!-- 完整样式代码（必含 .iframe-container 自适应滚动） -->
 </style>
 ```
-</output_constraints>
+```
+
+> 提示：代码块围栏必须用 ` ```vue `，不要用 ` ```html ` 或 ` ```javascript `。
+
+### 9.2 思维链四段式（精简版）
+
+| 段 | 标题 | 内容 | 输出形式 |
+|---|---|---|---|
+| 1 | 弹窗清理 | 列出原 iframe 弹窗数量 → 全部改为 dynamic-renderer；Footer 按钮清理 | 列表 |
+| 2 | Mock 清空 | 逐区域列出"原始静态 → 动态绑定"对照清单 | 表格 |
+| 3 | 置灰与映射 | 列出置灰控件 + 部门 label 映射确认 | 列表 |
+| 4 | 终极承诺 | 9.3 原文 | 引用块 |
+
+### 9.3 必含的"终极承诺"原文
+
+> "本步骤输出 of Vue 单文件组件 100% 包含 `<template>`、`<script setup>`、`<style scoped>` 三段，零省略号、零 `// TODO`、零占位符；所有弹窗已 100% 改用 `<dynamic-renderer>`，零 `<iframe>` 残留；所有弹窗 ID 传参与详情跳转 URL 参数 100% 使用主键 `row.id`，绝不使用非主键 of 业务编码（如 `row.title`）；所有下拉选择组件（el-option）的 :key 与 :value 必须且只能强制绑定为 item.id，绝对禁止使用 item.value；所有静态 Mock 数字、文本、卡片、表格、option、图表数据已 100% 替换为步骤二定义的 ref / reactive 变量；所有表单组件 `prop` / `v-model` / `xxxOptions` 100% 使用下划线物理列名；所有日期格式使用大写 `YYYY` / `DD`；view 模式下所有输入控件已置灰、所有修改类按钮已隐藏；部门树已显式映射 `deptName`；物理表缺失区域已 100% 替换为系统提示语；`<style scoped>` 已包含 `.iframe-container` 自适应滚动样式。"
+
+### 9.4 格式硬约束
+
+- 必须是**完整可运行**的 .vue 文件，**不**允许任何省略号、注释占位符。
+- **不要**输出 Markdown 解释、Vue 之外的代码注释（仅关键逻辑处可加 `// 注释`）。
+- **不要**输出 `<script>` 普通语法，必须是 `<script setup>`。
+- 代码块围栏**必须**用 ` ```vue `。
+- `<template>` 内**不要**写 `{{ undefined }}` / `{{ null }}` 这类占位。
+
+### 9.5 输出反例（这些是错的，照着改）
+
+```vue
+<!-- 错误 1：弹窗用 iframe -->
+<el-dialog v-model="dialogVisible">
+  <iframe :src="url + '?noLayout=1'"></iframe>
+</el-dialog>
+
+<!-- 错误 2：prop / v-model 用 mock 名 -->
+<el-form-item prop="name">
+  <el-input v-model="form.name" />
+</el-form-item>
+
+<!-- 错误 3：日期用小写 yyyy -->
+<el-date-picker format="yyyy-MM-dd" />
+
+<!-- 错误 4：view 模式没置灰 -->
+<el-input v-model="form.x" />
+
+<!-- 错误 5：硬编码 el-option -->
+<el-option label="正常" value="0" />
+
+<!-- 错误 6：部门 label 错 -->
+<el-tree-select :props="{ value: 'id', label: 'name' }" />
+
+<!-- 错误 7：写死静态卡片 -->
+<div v-for="i in 3" :key="i">
+  <h3>课程 {{ i }}</h3>
+</div>
+
+<!-- 错误 8：物理表缺失仍保留 mock -->
+<div>暂无数据</div>
+<!-- 应该替换为系统提示语 -->
+
+<!-- 错误 9：style 里没 .iframe-container -->
+<style scoped>
+/* 只复制了原页面样式，遗漏新增弹窗容器 */
+</style>
+```
+
+---
+
+## 10. 完整 Vue 单文件模板（直接套用）
+
+> 复制后只改：表单字段、按钮事件、表格列、CSS 即可。
+
+```vue
+<template>
+  <div class="app-container">
+    <!-- 1. 查询条件区 -->
+    <el-form
+      :inline="true"
+      :model="queryParams"
+      class="search-form"
+      @submit.prevent
+    >
+      <el-form-item label="订单号" prop="order_no">
+        <el-input
+          v-model="queryParams.order_no"
+          placeholder="请输入订单号"
+          clearable
+        />
+      </el-form-item>
+      <el-form-item label="状态" prop="status">
+        <el-select
+          v-model="queryParams.status"
+          placeholder="请选择状态"
+          clearable
+        >
+          <el-option
+            v-for="item in statusOptions"
+            :key="item.id"
+            :label="item.name"
+            :value="item.id"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item>
+        <el-button type="primary" icon="Search" @click="getList">查询</el-button>
+        <el-button icon="Refresh" @click="handleReset">重置</el-button>
+      </el-form-item>
+    </el-form>
+
+    <!-- 2. 操作按钮区 -->
+    <div class="action-bar">
+      <el-button
+        v-if="formMode !== 'view'"
+        type="primary"
+        icon="Plus"
+        @click="handleAdd"
+      >新增订单</el-button>
+      <el-button icon="Download" @click="handleExport">导出</el-button>
+      <el-button icon="Upload" @click="handleImport">导入</el-button>
+      <el-button
+        :disabled="selectedRows.length !== 1"
+        icon="CopyDocument"
+        @click="handleCopy(selectedRows[0])"
+      >复制</el-button>
+      <el-button
+        :disabled="selectedRows.length === 0"
+        type="danger"
+        icon="Delete"
+        @click="handleBatchDelete"
+      >批量删除</el-button>
+      <el-button
+        :disabled="selectedRows.length !== 1"
+        type="warning"
+        icon="Checked"
+        @click="handleApprove(selectedRows[0])"
+      >审批</el-button>
+    </div>
+
+    <!-- 3. 数据表格区 -->
+    <el-table
+      v-loading="loading"
+      :data="tableData"
+      border
+      stripe
+      @selection-change="handleSelectionChange"
+    >
+      <el-table-column type="selection" width="55" />
+      <el-table-column label="订单号" prop="order_no" />
+      <el-table-column label="金额" prop="amount" />
+      <el-table-column label="客户" prop="customer_name" />
+      <el-table-column label="创建时间" prop="create_time" width="180" />
+      <el-table-column label="操作" width="220" fixed="right">
+        <template #default="{ row }">
+          <el-button link type="primary" @click="handleView(row)">查看</el-button>
+          <el-button
+            v-if="formMode !== 'view'"
+            link
+            type="primary"
+            @click="handleEdit(row)"
+          >编辑</el-button>
+          <el-button
+            v-if="formMode !== 'view'"
+            link
+            type="danger"
+            @click="handleDelete(row)"
+          >删除</el-button>
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <!-- 4. 分页 -->
+    <Pagination
+      v-model:page="queryParams.pageNum"
+      v-model:limit="queryParams.pageSize"
+      :total="total"
+      @pagination="getList"
+    />
+
+    <!-- 5. 弹窗（dynamic-renderer 模式） -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="80%"
+      top="5vh"
+      destroy-on-close
+    >
+      <div class="iframe-container">
+        <dynamic-renderer
+          v-if="dialogVisible"
+          :path="getRoutePath(formPagePath)"
+          :mode="formMode"
+          :id="formId"
+          @success="handleFormSuccess"
+        />
+      </div>
+    </el-dialog>
+
+    <!-- 6. 导入弹窗 -->
+    <el-dialog
+      v-model="importVisible"
+      title="数据导入"
+      width="400px"
+      destroy-on-close
+    >
+      <el-upload
+        class="upload-demo"
+        drag
+        action="#"
+        :auto-upload="false"
+        :on-change="handleUploadChange"
+        limit="1"
+      >
+        <el-icon class="el-icon--upload"><upload-filled /></el-icon>
+        <div class="el-upload__text">
+          将文件拖到此处，或<em>点击上传</em>
+        </div>
+        <template #tip>
+          <div class="el-upload__tip">
+            只能上传 xlsx/xls 文件，且不超过 5MB
+          </div>
+        </template>
+      </el-upload>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-link type="primary" :underline="false" style="margin-right: 15px;" @click="handleDownloadTemplate">
+            <el-icon><Download /></el-icon> 下载模板
+          </el-link>
+          <el-button @click="importVisible = false">取消</el-button>
+          <el-button type="primary" @click="confirmImport">确定导入</el-button>
+        </div>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, computed, watch, nextTick, onMounted, getCurrentInstance } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import request from '@/utils/request';
+import useUserStore from '@/store/modules/user';
+
+const props = defineProps({
+  id: { type: [String, Number], default: '' },
+  mode: { type: String, default: 'view' }
+});
+const route = useRoute();
+const router = useRouter();
+const userStore = useUserStore();
+const tableName = ref('lc_order');
+
+const dialogVisible = ref(false);
+const formMode = ref('view');
+const formId = ref('');
+const formPagePath = ref('');
+
+const getRoutePath = (path) => {
+  const appId = sessionStorage.getItem('App-Id');
+  if (!appId) return path;
+  if (path.startsWith(`/app/${appId}`)) return path;
+  return `/app/${appId}${path}`;
+};
+
+const dialogTitle = computed(() => {
+  const map = { add: '新增订单', update: '编辑订单', view: '查看订单' };
+  return map[formMode.value] || '';
+});
+
+const recordId = computed(() => props.id || route.query.id || route.params.id || '');
+
+const queryParams = reactive({
+  pageNum: 1,
+  pageSize: 10,
+  order_no: '',
+  status: ''
+});
+const total = ref(0);
+const loading = ref(false);
+const tableData = ref([]);
+const statusOptions = ref([]);
+const selectedRows = ref([]);
+const importVisible = ref(false);
+const importFile = ref(null);
+
+const form = reactive({
+  id: undefined,
+  order_no: '',
+  amount: 0,
+  customer_id: '',
+  status: '0',
+  remark: ''
+});
+const rules = reactive({
+  order_no: [{ required: true, message: '请输入订单号', trigger: 'blur' }],
+  amount: [{ required: true, message: '请输入金额', trigger: 'blur' }]
+});
+
+const getList = () => {
+  loading.value = true;
+  request({
+    url: `/lowCode/data/${tableName.value}/list`,
+    method: 'get',
+    params: queryParams
+  }).then(res => {
+    tableData.value = res.rows || [];
+    total.value = res.total || 0;
+  }).finally(() => {
+    loading.value = false;
+  });
+};
+
+const getStatusOptions = () => {
+  request({
+    url: '/system/dict/data/list',
+    method: 'get',
+    params: { dictType: 'sys_normal_status' }
+  }).then(res => {
+    statusOptions.value = (res.data || []).map(d => ({ name: d.dictLabel, id: d.dictValue }));
+  });
+};
+
+const openDialog = (mode, row = {}) => {
+  formMode.value = mode;
+  formId.value = row.id || '';
+  const basePath = `/dynamic/${tableName.value}/form`;
+  let fullPath = basePath;
+  if (mode === 'copy') {
+    fullPath = `${basePath}?copyFrom=${row.id}`;
+  } else if (row.id) {
+    fullPath = `${basePath}?id=${row.id}`;
+  }
+  formPagePath.value = getRoutePath(fullPath);
+  dialogVisible.value = true;
+};
+
+const handleAdd = () => openDialog('add', {});
+const handleEdit = (row) => openDialog('update', row);
+const handleView = (row) => openDialog('view', row);
+
+const handleFormSuccess = () => {
+  dialogVisible.value = false;
+  ElMessage.success('操作成功');
+  getList();
+};
+
+const handleReset = () => {
+  queryParams.order_no = '';
+  queryParams.status = '';
+  queryParams.pageNum = 1;
+  getList();
+};
+
+const handleDelete = (row) => {
+  ElMessageBox.confirm('确认删除？', '提示', { type: 'warning' }).then(() => {
+    request({
+      url: `/lowCode/data/${tableName.value}/${row.id}`,
+      method: 'delete'
+    }).then(() => {
+      ElMessage.success('删除成功');
+      getList();
+    });
+  }).catch(() => {});
+};
+
+const handleSelectionChange = (rows) => {
+  selectedRows.value = rows;
+};
+
+const handleCopy = (row) => {
+  const newItem = { ...row, id: undefined, order_no: '' };
+  delete newItem.id;
+  newItem.order_no = '';
+  request({
+    url: `/lowCode/data/${tableName.value}`,
+    method: 'post',
+    data: newItem
+  }).then(() => {
+    ElMessage.success('复制成功');
+    getList();
+  });
+};
+
+const handleBatchDelete = () => {
+  if (selectedRows.value.length === 0) return;
+  ElMessageBox.confirm('确认删除所选记录吗？', '提示', { type: 'warning' }).then(() => {
+    const ids = selectedRows.value.map(row => row.id).join(',');
+    request({
+      url: `/lowCode/data/${tableName.value}/${ids}`,
+      method: 'delete'
+    }).then(() => {
+      ElMessage.success('删除成功');
+      selectedRows.value = [];
+      getList();
+    });
+  }).catch(() => {});
+};
+
+const handleApprove = (row) => {
+  if (row.status === '审核中') {
+    router.push(`/approval/process?id=${row.id}&noLayout=1`);
+  } else {
+    ElMessage.warning('当前状态不可审批');
+  }
+};
+
+const handleImport = () => {
+  importFile.value = null;
+  importVisible.value = true;
+};
+
+const handleDownloadTemplate = () => {
+  proxy.download(
+    `/lowCode/data/${tableName.value}/importTemplate`,
+    {},
+    `${tableName.value}_template_${new Date().getTime()}.xlsx`
+  );
+};
+
+const handleUploadChange = (file) => {
+  importFile.value = file.raw;
+};
+
+const confirmImport = () => {
+  if (!importFile.value) {
+    ElMessage.warning('请选择文件');
+    return;
+  }
+  const formData = new FormData();
+  formData.append('file', importFile.value);
+  request({
+    url: `/lowCode/data/${tableName.value}/importData`,
+    method: 'post',
+    data: formData,
+    headers: { 'Content-Type': 'multipart/form-data' }
+  }).then(() => {
+    ElMessage.success('导入成功');
+    importVisible.value = false;
+    importFile.value = null;
+    getList();
+  });
+};
+
+const { proxy } = getCurrentInstance();
+const handleExport = () => {
+  ElMessageBox.confirm('确认导出当前数据吗？', '提示', { type: 'info' }).then(() => {
+    proxy.download(
+      `/lowCode/data/${tableName.value}/export`,
+      { ...queryParams },
+      `${tableName.value}_export.xlsx`
+    );
+  }).catch(() => {});
+};
+
+onMounted(() => {
+  getList();
+  getStatusOptions();
+});
+</script>
+
+<style scoped>
+.app-container {
+  padding: 20px;
+}
+.search-form {
+  background: #f5f7fa;
+  padding: 16px;
+  border-radius: 4px;
+  margin-bottom: 16px;
+}
+.action-bar {
+  margin-bottom: 16px;
+}
+.iframe-container {
+  width: 100%;
+  height: auto;
+  max-height: 70vh;
+  overflow-y: auto;
+}
+</style>
+```
+
+---
+
+## 附录 A：上游 Script Setup 代码（强对齐依据）
+
+> `{generated_script_setup}` 在此注入。
+> **本步骤的 template 必须 100% 复用其中声明的 ref / reactive / 函数名，禁止重命名。**
