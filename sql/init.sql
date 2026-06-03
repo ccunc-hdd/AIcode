@@ -6278,3 +6278,31 @@ INSERT INTO `tmp_report_data_income` VALUES ('中石油参股', 72062.45, 0.00, 
 INSERT INTO `tmp_report_data_income` VALUES ('非中石油', 1486526.90, 212070.72, 0.00, 0.00, 0.00, 226415.09, 1698597.62);
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+INSERT INTO `ai_prompt` (
+  `id`,
+  `title`,
+  `category`,
+  `output_type`,
+  `description`,
+  `content`,
+  `status`,
+  `remark`,
+  `del_flag`,
+  `prompt_mode`
+)
+VALUES
+  (
+    317189421122326528,
+    '模块配置_测试数据生成',
+    'general',
+    '0',
+    '模块生成测试数据提示词，根据模块信息获取提问ai 的提示词',
+    '背景情况：\n{web_info}的{child_nodes}的{target_module}模块有{target_module_columns}等字段，\n请为{target_module}模块编写10条测试内容。\n格式要求：\n返回一个标准的JSON数组对象：[{target_module_fields_json}]。\n仅生成JSON格式的数据，不能有其它文本或附加信息。\n返回json对象数组，对象名称key用字段名。',
+    '0',
+    '',
+    '0',
+    '0'
+  );
+INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (317186415911899136, 49, '当前模块文本字段名称JSON展示', '{target_module_fields_json}', 'ai_prompt_tag', NULL, 'default', 'N', '0', 'admin', '2026-05-25 14:25:34', 'admin', '2026-05-25 14:57:35', '需传递参数moduleId');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (315695552887132160, '测试助手', 2058, 141, 'testAssistant', 'ai/testAssistant/index', NULL, '', 1, 0, 'C', '0', '0', 'ai:testAssistant:list', 'form', 'admin', '2026-05-21 11:41:25', '', NULL, '', '0');
