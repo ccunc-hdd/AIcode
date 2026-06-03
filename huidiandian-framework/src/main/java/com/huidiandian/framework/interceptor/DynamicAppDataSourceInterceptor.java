@@ -1,6 +1,7 @@
 package com.huidiandian.framework.interceptor;
 
 import com.huidiandian.common.constant.AppMessageConstants;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 
@@ -72,6 +73,12 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
+        // 放行 Tomcat 内部的 ERROR dispatch（异步线程抛异常时 Tomcat 会将请求重新分发到 /error），
+        // 避免二次拦截时因缺少 X-App-Id header 误判为越权访问，从而掩盖真实异常信息
+        if (DispatcherType.ERROR.equals(request.getDispatcherType())) {
+            return true;
+        }
+
         // 1. 获取目标切库的 App-Id (优先取 header，兜底取 parameter 适配上传场景)
         String targetAppId = request.getHeader("X-App-Id");
         if (StringUtils.isEmpty(targetAppId)) {

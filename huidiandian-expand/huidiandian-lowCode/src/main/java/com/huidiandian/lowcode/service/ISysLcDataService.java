@@ -139,4 +139,12 @@ public interface ISysLcDataService {
      * @return 导入结果
      */
     AjaxResult importData(String tableName, org.springframework.web.multipart.MultipartFile file);
+
+    /**
+     * 导出动态数据导入模板
+     *
+     * @param tableName 表名
+     * @param response  响应对象
+     */
+    void importTemplate(String tableName, jakarta.servlet.http.HttpServletResponse response);
 }

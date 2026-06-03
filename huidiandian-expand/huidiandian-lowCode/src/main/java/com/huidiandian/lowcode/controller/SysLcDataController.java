@@ -215,4 +215,14 @@ public class SysLcDataController extends BaseController {
     public AjaxResult importData(@PathVariable("tableName") String tableName, MultipartFile file) {
         return sysLcDataService.importData(tableName, file);
     }
+
+    /**
+     * 导出动态数据导入模板
+     */
+    @Anonymous
+    @GetMapping("/{tableName}/importTemplate")
+    public void importTemplate(@PathVariable("tableName") String tableName, HttpServletResponse response) {
+        checkModel(tableName);
+        sysLcDataService.importTemplate(tableName, response);
+    }
 }

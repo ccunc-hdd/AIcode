@@ -27,4 +27,14 @@ public interface IAiChatService {
      * @return SseEmitter
      */
     public SseEmitter streamChatMiniMax(String content, String taskId, SseEmitter emitter);
+
+    /**
+     * 低代码专属步骤流式对话接口 (自带自动反思校验循环)
+     *
+     * @param content 对话内容
+     * @param taskId  任务ID
+     * @param emitter SseEmitter
+     * @return SseEmitter
+     */
+    public SseEmitter streamChatLowCode(String content, String taskId, SseEmitter emitter);
 }

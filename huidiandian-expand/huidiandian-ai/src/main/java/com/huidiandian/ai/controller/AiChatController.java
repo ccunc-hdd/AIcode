@@ -48,4 +48,17 @@ public class AiChatController extends BaseController {
         SseEmitter emitter = new SseEmitter(600000L);
         return chatService.streamChatMiniMax(vo.getContent(), vo.getTaskId(), emitter);
     }
+
+    /**
+     * 低代码开发步骤的单独流式对话接口 (内置 MCP 自反思修正循环)
+     *
+     * @param vo 对话参数
+     * @return SseEmitter
+     */
+    @PostMapping(value = "/stream/lowcode", produces = "text/event-stream")
+    public SseEmitter streamChatLowCode(@RequestBody AiChatVo vo) {
+        // 设置超时时间为 10 分钟，适配大内容生成场景并执行校验重试
+        SseEmitter emitter = new SseEmitter(600000L);
+        return chatService.streamChatLowCode(vo.getContent(), vo.getTaskId(), emitter);
+    }
 }

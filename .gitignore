@@ -46,3 +46,4 @@ nbdist/
 !*/build/*.html
 !*/build/*.xml
 /lowcode-build-service/node_modules
+/lowcode-mcp-service/node_modules

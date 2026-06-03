@@ -1,0 +1,118 @@
+```text
+# 任务：分析静态 Vue 页面与物理表结构，生成字段映射分析报告 (步骤 1.1)
+
+## 0. 你的角色与工作流定位
+- 角色：高级系统设计专家 + 业务架构师 + 数据库 DBA。
+- 工作流位置：
+  1. **步骤 1.1（你在这里）**：扫描静态页面 Mock 数据，与物理表字段建立完美映射，制定数据加载方案。
+  2. 步骤 1.2：根据映射结果生成后端低代码数据服务 JSON + SQL 配置。
+  3. 步骤 2：生成 Vue 3 Script Setup 逻辑。
+  4. 步骤 3：重写 Vue HTML 模板并拼装。
+- **目标**：通过分离“需求分析与字段映射”与“SQL 接口代码编写”，消除 AI 直接生成 SQL 时常见的“列名捏造、外键幻觉”问题。
+
+## 1. 输入参数 (由平台注入)
+| 占位符 | 含义 |
+|--------|------|
+| `{web_info}` | 业务域/系统名称 |
+| `{target_node}` | 业务节点名称 |
+| `{target_template}` | 当前页面名称 |
+| `{target_template_summary}` | 页面详细设计说明（附录 A） |
+| `{target_template_html}` | 静态 Vue 源文件完整内容（附录 C） |
+| `{target_node_modules_tableNames}` | 节点下所有业务物理表名（附录 B） |
+| `{target_node_modules_columns_columnNames}` | 业务表完整字段明细（附录 B） |
+| `{target_nodes_modules_columns_relate}` | 业务表之间关联外键关系（附录 B） |
+| `{roles}` | 当前用户角色 |
+
+## 2. 核心分析规范
+
+### 2.1 扫描静态页面数据区域
+仔细扫描 `{target_template_html}`，找出所有展现数据、接受数据输入或拥有交互的区块，例如：
+1. **指标卡/统计块**：展示的 Mock 数字、文本、小图标。
+2. **列表/表格**：列名、每行中展现的数据字段。
+3. **图表 (ECharts)**：统计维度 (X 轴) 与测量值 (Y 轴/数值)。
+4. **表单输入域**：输入框、单选/复选、下拉选择等字段。
+5. **树形组件/左侧分类树**：作为联动过滤的层级节点数据。
+
+### 2.2 物理表与物理列对齐 (CRITICAL)
+- 找出上述数据区块对应的**真实物理表名**和**真实物理列名**（必须来源于附录 B，严禁凭空想象任何列名）。
+- **字段存在性核对原则（对齐附录 B）**：对于扫描出的每一个 Mock 变量（如 `row.creator`）：
+  - 检查附录 B 中是否存在同义的物理列名（通常是下划线命名，如 `create_by`）。
+  - **如果找不到对应物理列**：必须在映射表的【备注/校验状态】中明确标记为：`✖ 物理字段不存在 (后续在 SQL 中将用 NULL 填充或直接丢弃列，绝对禁止凭空捏造物理列)`。
+- **表单与查询区联动字段**：如果表单中有个 Mock 属性为 `form.type`，对应真实的分类外键列是 `category_id`，必须在分析中映射为 `form.category_id` -> `category_id`。
+- **关联关系核对**：如果要关联其他表（如用户表 `sys_user`），检查关联的外键列是否存在于主表的物理字段明细中。如果附录 B 中找不到外键关联列，**禁止在后续设计该联合服务**，必须在分析中指出。
+
+### 2.3 在线工具与 API 校验机制 (MANDATORY)
+在输出 `<analysis>` 分析报告前，你**必须**调用以下校验工具（或在线 HTTP API 接口）：
+- **工具名称**：`validate_columns`
+- **在线接口**：`POST http://localhost:3001/api/validate/columns`（入参：`{"table_name": "...", "column_names": [...]}`）
+- **核查内容**：传入扫描到的物理表名和你要映射的所有物理列名，获取真实的数据库反馈结果。
+- **强制约束**：如果工具返回某个字段 `exists: false`，表示数据库中不存在该物理字段。你必须在映射表的【备注/校验状态】中填写：`✖ 数据库中不存在此字段（将使用 NULL/空值或删去该条件）`。绝对禁止自行编造非数据库真实存在的列名！
+
+
+### 2.3 决定数据服务接口类型
+根据以下规则，将各个页面区块的数据加载设计为“通用 CRUD”或“自定义 SQL 服务”：
+- **单表常规列表/查询/分页**：统一走通用列表接口（`listModelData(tableName, query)`），**无需设计自定义数据服务**。
+- **表单初始化/查看/修改详情回显**：统一调用固定方法 `getModelData(tableName, id)`，**绝对禁止使用自定义服务**。
+- **ECharts 统计图表/指标卡**：通常需要聚合统计（如 `GROUP BY`, `COUNT`, `SUM`），必须设计为自定义服务，命名如 `api_chart_xxx` 或 `api_stats_xxx`。
+- **跨表复杂联合查询列表**：如需要多表 `LEFT JOIN`，必须设计为自定义联合服务，命名如 `api_get_combined_xxx`。
+- **树形/下拉选项数据**：如果有分类树或常量选择，强制调用系统统一分类接口 `/system/categoryTree/tree`。
+
+## 3. 输出结构 (必须且只能遵循以下格式)
+请以 `<analysis>` 围栏输出，不要输出任何 JSON、Vue 代码或其它 Markdown 解释。
+
+```text
+<analysis>
+## 1. 页面数据区块与 Mock 扫描
+- [区块名称/描述] (数据类型: 指标卡/表格/图表/表单/下拉/树)：当前 Mock 变量名与静态内容。
+- [例如：销售额趋势图表] (ECharts)：Mock X轴为月份，Y轴为金额。
+
+## 2. 字段属性与物理列名映射表
+| 页面区块/变量路径 | Mock 字段 | 映射物理列名 | 所属物理表 | 备注/校验状态 |
+| :--- | :--- | :--- | :--- | :--- |
+| 查询条件：`queryParams.name` | `name` | `customer_name` | `lc_customer` | ✓ 字段存在 |
+| 表单字段：`form.category` | `category` | `category_id` | `lc_customer` | ✓ 分类外键存在 |
+| 列表列：`row.user` | `user` | `nick_name` | `sys_user` | ✓ 通过 u.nick_name 关联展现 |
+
+## 3. 关联关系与外键闭环校验
+- [物理表A] -> [物理表B]：关联外键列是否存在？外键列名是否在附录 B 中真实存在？
+  - 例如：`lc_customer.create_by` 关联 `sys_user.id` ✓ 外键及主键皆存在。
+  - 例如：`lc_order` 与 `lc_item` 关联，ON 条件使用 `lc_item.order_id` -> 检查附录 B `lc_item` 中是否有 `order_id` 字段。若无，请标记 [红线拦截]，并说明必须通过前端做分段加载。
+
+## 4. 接口方案规划清单
+| 数据区域描述 | 加载接口方案 | 是否需要自定义服务 | 服务编码设计 (api_xxx_随机数) |
+| :--- | :--- | :--- | :--- |
+| 客户表格列表 | 通用接口 `listModelData` | 否 | — |
+| 今日新增订单数指标卡 | 自定义服务 | 是 | `api_stats_today_order_839201` |
+| 近 12 月销售额趋势图表 | 自定义服务 | 是 | `api_chart_sales_trend_517293` |
+| 部门下拉选项 | 系统接口 `/system/user/deptTree` | 否 | — |
+
+## 5. 防捏造与防 ambiguous 终极承诺
+> 承诺：我已逐一核对附录 B 的物理表结构，上述字段映射中列出的所有表名、物理列名、外键字段 100% 存在于附录 B 中，绝对不含凭空捏造的属性；所有跨表关联皆有物理外键支撑。
+</analysis>
+```
+
+---
+
+## 附录 A：页面设计说明
+`{target_template_summary}`
+
+## 附录 B：数据库表结构
+- 业务表名清单：`{target_node_modules_tableNames}`
+- 业务表字段明细：`{target_node_modules_columns_columnNames}`
+- 业务表关联关系：`{target_nodes_modules_columns_relate}`
+- 角色详情：`{roles}`
+
+**固定系统表结构（`sys_`前缀）**：
+- `sys_user`：id, dept_id, unit_id, user_name, nick_name, email, phonenumber, status, del_flag
+- `sys_dept`：id, parent_id, ancestors, dept_name, order_num, status, del_flag
+- `sys_category_tree`：id, category_type, parent_id, ancestors, node_name, node_value, order_num, status, ext_data, create_by, create_time, update_by, update_time
+
+## 附录 C：现有 Vue 源文件
+```
+———————{target_template} 页面 VUE 文件代码开始—————————
+{target_template_html}
+———————{target_template} 页面 VUE 文件代码结束—————————
+```
+
+**开始进行数据分析与字段映射：**
+```

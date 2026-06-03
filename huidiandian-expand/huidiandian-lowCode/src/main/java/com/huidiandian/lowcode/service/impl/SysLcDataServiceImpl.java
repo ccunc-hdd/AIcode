@@ -1482,4 +1482,35 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         }
         return fieldMaps;
     }
+
+    @Override
+    public void importTemplate(String tableName, HttpServletResponse response) {
+        try {
+            SysLcModelTable table = sysLcModelService.getModelTableByTableName(tableName);
+            if (table == null) {
+                throw new ServiceException("模型不存在");
+            }
+            List<SysLcModelColumn> columns = sysLcModelService.selectModelColumnList(table.getId())
+                    .stream()
+                    .filter(c -> Integer.valueOf(1).equals(c.getIsList()))
+                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder,
+                            Comparator.nullsLast(Integer::compareTo)))
+                    .collect(Collectors.toList());
+
+            List<List<String>> head = columns.stream()
+                    .map(c -> Collections.singletonList(c.getColumnName()))
+                    .collect(Collectors.toList());
+
+            response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            response.setCharacterEncoding("utf-8");
+            String fileName = URLEncoder
+                    .encode((table.getModuleName() != null ? table.getModuleName() : tableName) + "_导入模板", "UTF-8")
+                    .replaceAll("\\+", "%20");
+            response.setHeader("Content-disposition", "attachment;filename*=utf-8''" + fileName + ".xlsx");
+            FastExcel.write(response.getOutputStream()).head(head).sheet("模板").doWrite(new ArrayList<>());
+        } catch (Exception e) {
+            log.error("导出低代码导入模板失败", e);
+            throw new ServiceException("导出模板失败: " + e.getMessage());
+        }
+    }
 }

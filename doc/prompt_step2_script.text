@@ -1,155 +1,65 @@
+
+```text
 # 任务：生成 Vue 3 Script Setup 逻辑代码块（步骤二）
 
-## 0. 任务定义（先读这一节）
+## 0. 你的角色与交付物
+- 角色：全栈工程师 + 低代码平台开发专家。
+- 交付物：**仅一个完整的 `<script setup> ... </script>` 代码块**（用 ```vue 围栏）。
+- **不输出任何分析、解释、Markdown 说明**。
 
-### 0.1 你的角色
-严谨的全栈工程师 + 低代码平台开发专家。本步骤专注 Vue 3 `<script setup>` 逻辑，**不写 template、不写 style**。
+## 1. 成功标准（代码生成前自检）
+- [ ] 代码可直接放入 Vue SFC 运行，零编译报错。
+- [ ] **强对齐校验配置**：步骤 1.2 注入的 `{generated_json_config}` 已经是通过 MCP/在线校验接口核实无误的配置。你**必须**以该配置为唯一基准，每个 `code` 调用的 API、传入的 parameters（完全对应 `reqParamsJson`）及接收的结果别名都必须与该 JSON 配置 100% 绝对一致，严禁私自更改或添加未被校验的 code。
+- [ ] 表单 `form`、查询 `queryParams`/`advancedParams`、表格列、校验 `rules`、树形过滤赋值、所有 `v-model` 和 `xxxOptions` 必须全部且 100% 使用**物理下划线列名**（除 options 用小驼峰外），无 mock 残留。
+- [ ] 弹窗跳转统一走 `formPagePath`，符合“专属路由优先 + 通用兜底”。
+- [ ] 全文无 `proxy.$request`、`proxy.$refs`、`proxy.useDict`、`userStore.user?.`。
+- [ ] 所有 `categoryType` 拼接都用 `` `${tableName.value}_物理列名` ``，无单引号硬编码。
+- [ ] 所有 id 传参都用 `row.id`，**绝不使用业务编码**。
 
-### 0.2  你在整个低代码工作流中的位置
-
-| 步骤 | 任务 | 产物 |
-|---|---|---|
-| 步骤一（已完成） | 数据服务设计 | JSON 配置 + SQL |
-| **步骤二（你在这里）** | Script Setup 设计 | 完整的 `<script setup> ... </script>` 块 |
-| 步骤三 | 重构 template（用物理列名替换 mock 字段） | 改写后的 .vue |
-| 步骤四 | 页面联调 + 提测 | 可运行页面 |
-
->  步骤一决定了"哪些接口、什么字段名"；本步骤二负责"如何调用、如何响应式绑定"；步骤三再用这些 ref/reactive 改造 template。三步必须**字段名 / 别名 / code / categoryType 拼写 100% 对齐**，任何一步错位都全盘返工。
-
-### 0.3 交付物
-一段 `<analysis>` 思维链 + 一个完整的 `<script setup> ... </script>` 代码块（**用 ` ```vue ` 围栏**）。
-
-### 0.4  成功标准（交付前自检）
-1. 代码可直接放进 Vue SFC 的 `<script setup>` 位置运行，零编译报错。
-2. 步骤一 JSON 里**每一个** `code` 都在本步骤有对应的 ref + `getXxx` 函数 + `onMounted`/`watch` 触发，零遗漏。
-3. `form`、`rules`、所有 `<el-form-item prop="x">`、所有 `v-model`、所有 `xxxOptions` 变量名，**全部**使用下划线物理列名，零 Mock 残留。
-4. 弹窗、详情回显、新增/修改/查看三种模式的路由**全部**走 `formPagePath` 统一管理，符合专属路由优先 + 通用路由兜底规则。
-5. 全文搜索 `proxy.$request`、`proxy.$refs`、`proxy.useDict`、`userStore.user?.`、`userStore.userName` —— **零命中**。
-6. 所有 `categoryType` 拼接**全部**用 `` `${tableName.value}_[物理列名]` `` 模板字符串，**零**单引号硬编码。
-
-### 0.5  关键约束一览（速查卡）
-
-| 类别 | 关键约束 |
-|---|---|
-| 导入 | `request` 走 `@/utils/request`；`useUserStore` 用默认导入；Vue API 合并一行 |
-| 代理 |  `proxy.$request`、 `proxy.$refs`、 `proxy.useDict` |
-| 用户信息 | `userStore.name`（账号）、`userStore.nickName`、`userStore.avatar` |
-| 自定义 SQL | `GET /api/lc/data-service/{code}`（**不是** `/lowCode/dataService/`） |
-| 系统表 | `sys_notice / sys_user / sys_dept` 走 `/system/xxx/list`，**不**走 `/lowCode/data/...` |
-| 通用 CRUD | 列表 `GET /lowCode/data/{table}/list`；详情 `GET /lowCode/data/{table}/{id}`；新增 `POST`；修改 `PUT /lowCode/data/{table}/{id}`；删除 `DELETE /lowCode/data/{table}/{ids}` |
-| 日期格式 | Element Plus 用 `YYYY-MM-DD HH:mm:ss`（**大写 YYYY/DD**）， `yyyy` |
-| 字段命名 | 物理下划线列名；`xxxOptions` 格式；`categoryType` 用反引号模板字符串 |
-
----
-
-## 1. 输入参数（运行时由调用方注入）
-
+## 2. 输入参数
 | 占位符 | 含义 | 来源 |
-|---|---|---|
-| `{target_node_detail_templates}` | 业务模块可用详情页路由清单（可能为空） | 附录 A |
-| `{generated_json_config}` | 步骤一产出的数据服务 JSON 数组 | 附录 B（**强对齐依据**） |
-| `{thirdparty_api_docs}` | 业务相关第三方接口说明 | 附录 C（可选） |
-| 上轮上下文 | 静态 Vue 源代码 + `<database_schema>` 表结构 | **已在对话历史中**，不要重复读 |
+|--------|------|------|
+| `{target_node_detail_templates}` | 详情页路由清单（可能为空） | 附录A |
+| `{generated_json_config}` | 步骤 1.2 的数据服务 JSON | 附录B（强对齐依据） |
+| `{thirdparty_api_docs}` | 第三方接口说明 | 附录C（可选） |
+| 上轮上下文 | 静态Vue源码 + 表结构 | 已在对话历史 |
 
-### 1.1  读取优先级
-1. **先读附录 B（JSON 配置）**——确定本步骤要实现哪些数据服务。
-2. **再读附录 A（路由清单）**——确定弹窗跳转的专属/兜底路由。
-3. **按需读附录 C（第三方接口）**——只有关键字命中才读。
-4. **上轮静态 Vue 代码**——只参考"哪些按钮触发弹窗、哪些字段是 mock"，**不重写 HTML**。
+## 3. 红线速查表（写代码前必看）
 
----
+| 类别 |  禁止 |  正确 |
+|------|---------|----------|
+| 请求 | proxy.$request 或通用 CRUD 的 raw request | 统一从 `@/api/lowCode/data` 导入固定方法调用（如 `listModelData`, `getModelData`, `addModelData`, `updateModelData`, `delModelData`） |
+| 表单初始化 | proxy.$request 或是调用自定义 SQL 数据服务接口获取详情 | 必须且只能调用固定方法 `getModelData(tableName.value, recordId.value)` 进行详情获取与表单数据初始化回显 |
+| ref访问 | `proxy.$refs.formRef` | `formRef.value` |
+| 状态与分类树 | `proxy.useDict` / 自定义SQL | `/system/categoryTree/tree`  |
+| 用户信息 | `userStore.user?.user_name` | `userStore.name`（账号） |
+| 字段名（表单） | `form.name` | `form.customer_name` |
+| 字段名（查询体） | `queryParams.name` | `queryParams.customer_name` |
+| 选项变量 | `categoryOptions` | `categoryIdOptions` |
+| 树联动赋值键名 | `queryParams.type = data.id` | `queryParams.category_id = data.id` |
+| 日期格式（Vue） | `format="yyyy-MM-dd"` | `format="YYYY-MM-DD"` |
+| 日期格式（SQL） | `DATE_FORMAT(..., 'YYYY-MM-DD')` | `DATE_FORMAT(..., '%Y-%m-%d')` |
+| 自定义SQL接口 | `/lowCode/dataService/{code}` | `/api/lc/data-service/{code}` |
+| 系统表 | `/lowCode/data/sys_user/list` | `/system/user/list` |
+| categoryType | `'category'` / `${tableName}_category_id` | `` `${tableName.value}_category_id` `` |
+| 弹窗id传参 | `?id=${row.title}` | `?id=${row.id}` |
 
-## 2.  绝对禁止清单（红线区）
+## 4. 路由与弹窗（核心）
 
-> 这一节把分散在各处的 [CRITICAL] 收敛成一份"扫一眼就知道不能写什么"的清单。写代码前先过一遍。
-
-### 2.1  代理 / 上下文访问类
-
-|  绝对禁止 |  正确写法 |
-|---|---|
-| `proxy.$request({...})` | `request({...})`（顶部已 import） |
-| `proxy.$refs.formRef.validate(...)` | `formRef.value.validate(...)`（`const formRef = ref(null)`） |
-| `proxy.useDict(...)` | 调用 `/system/categoryTree/tree` 接口 |
-| `getCurrentInstance().proxy.xxx`（用于以上场景） | 不用 `getCurrentInstance` |
-
-### 2.2  字段命名类
-
-|  错 |  对 |
-|---|---|
-| `form.name` | `form.customer_name` |
-| `form.tel` | `form.phonenumber` |
-| `form.category` | `form.category_id` |
-| `categoryOptions` | `categoryIdOptions` |
-| `prop="name"` | `prop="customer_name"` |
-| `v-model="form.name"` | `v-model="form.customer_name"` |
-| `rules.name = [...]` | `rules.customer_name = [...]` |
-
-### 2.3  接口调用类
-
-|  错 |  对 |
-|---|---|
-| `formId.value = row.title` 或 `path = basePath?id=row.title`（使用非主键的业务编码） | `formId.value = row.id` 或 `path = basePath?id=row.id`（必须且只能使用物理主键 id，任何业务编码会导致接口 404） |
-| `GET /lowCode/dataService/{code}`（后台管理接口，404） | `GET /api/lc/data-service/{code}` |
-| `GET /lowCode/data/sys_user/list` | `GET /system/user/list` |
-| `GET /lowCode/data/sys_notice/list` | `GET /system/notice/list` |
-| `GET /lowCode/data/sys_dept/list` | `GET /system/dept/list` + `handleTree` |
-| 手写 `LIMIT` 参数 | 列表查询用 `pageNum / pageSize` 标准分页字段 |
-| `Date.now()` 拼接在 url 里当参数 | 用 `params: { ... }` 传对象 |
-| 为下拉选择(`el-select`)、树形选择(`el-tree`)、单选(`el-radio`)、多选(`el-checkbox`)等选项/树形组件编写或调用自定义 SQL 接口 | **绝对禁止为这四种表单项设计或调用自定义数据服务接口**。它们直接且唯一调用系统通用分类树接口(`/system/categoryTree/tree`)或字典接口(`/system/dict/data/type/{type}`)，不需要单独写数据服务接口实现。 |
-
-### 2.4  Mock 数据残留类
-
-|  错 |  对 |
-|---|---|
-| `const mockTableData = ref([{id:1, name:'a'}])` | `const tableData = ref([])` + `onMounted` 拉取 |
-| `const stats = ref({ val: 128 })` | `const stats = ref({ val: 0 })` + 拉取后赋值 |
-| `const options = ref([{label:'正常', value:0}])` | 字典 → `DictData` 组件 / 分类 → `/system/categoryTree/tree` |
-| 保留静态数字 `128` 不接服务 | 用 `api_stats_xxx` 服务替换 |
-
-### 2.5  日期格式类
-
-|  错 |  对 |
-|---|---|
-| `format="yyyy-MM-dd"` | `format="YYYY-MM-DD"` |
-| `value-format="yyyy-MM-dd HH:mm:ss"` | `value-format="YYYY-MM-DD HH:mm:ss"` |
-| SQL 里写 `DATE_FORMAT(t.x, 'YYYY-MM-DD')` | SQL 里写 `DATE_FORMAT(t.x, '%Y-%m-%d')` |
-
----
-
-## 3. 弹窗与路由管理
-
-### 3.1 弹窗状态变量（必声明）
+### 4.1 弹窗状态变量（必须声明）
 ```js
-const dialogVisible = ref(false);   // 控制弹窗可见性
-const formMode = ref('view');        // 弹窗模式：add / update / view
-const formId = ref('');              // 当前操作记录 ID
-const formPagePath = ref('');        // dynamic-renderer 加载的目标路由
+const dialogVisible = ref(false);
+const formMode = ref('view');    // 'add' | 'update' | 'view' | 'copy'
+const formId = ref('');
+const formPagePath = ref('');
+const formRef = ref(null);
 ```
 
-### 3.2  专属高定路由精准匹配与兜底
+### 4.2 专属路由匹配（优先级从高到低）
+1. 从 `{target_node_detail_templates}` 中查找匹配当前业务模块的专属路由。
+2. 若找到 → 所有操作模式（add/update/view/copy）**统一使用该专属路由**。
+3. 未找到 → 兜底 `/dynamic/{主表名}/form`。
 
-**匹配流程**（在 `openDialog(mode, row)` 中实现）：
-
-```
-1. 从 <detail_page_templates> 清单中查找"业务模块名 + 操作类型"最匹配的专属路由
-   ↓ 找到
-   赋值给 formPagePath.value
-   ↓ 没找到
-2. 兜底：使用 /dynamic/{主业务表名}/form
-   例：主表 lc_course → /dynamic/lc_course/form
-```
-
-**匹配优先级**（从高到低）：
-
-| 优先级 | 匹配条件 | 路由来源 |
-|---|---|---|
-| P0 | 清单中明确写了"业务模块名 + 操作类型"的专属路由 | 清单 |
-| P1 | 清单中只有"业务模块名"通用专属路由（不区分 add/update/view） | 清单 |
-| P2 | 清单为空 或 全部不匹配 | 兜底 `/dynamic/{table}/form` |
-
->  **禁止盲目用 `/form`**——清单中如有更合适的路由（如 `/course/edit`），必须优先用。
-
-### 3.3 应用前缀转换
 ```js
 const getRoutePath = (path) => {
   const appId = sessionStorage.getItem('App-Id');
@@ -157,205 +67,204 @@ const getRoutePath = (path) => {
   if (path.startsWith(`/app/${appId}`)) return path;
   return `/app/${appId}${path}`;
 };
-```
 
->  **最终赋给 `formPagePath` 的值必须经过 `getRoutePath()` 处理**，否则跨应用跳转会失败。
-
-### 3.4  openDialog 函数标准模板
-
-> [!IMPORTANT]
-> **同页面路由契约与表单内容页定位**：在低代码平台中，新增(add)、修改(update)、查看(view)和复制(copy)**必须全部统一使用同一个专属路由**！
-> 虽然在菜单或清单中常将其称作“详情页”，但它在物理实现上**本质是承载全套交互功能的“表单内容页”（Form Content Page）**！
-> 它并非单纯的只读展示页，必须包含完整的输入/选择组件、校验逻辑、以及保存提交等交互方法。该表单内容页内部会根据当前传入的 `formMode` 自动切换输入框的只读置灰（view 状态）与按钮的显示隐藏，绝对禁止出现查看使用专属高定详情页、新增/修改却退回到通用 `/form` 路由的分裂情况。
-> 因此，只要能在路由清单中找到该业务专属的高定页面，**所有操作模式均应强制统一使用该专属路由**：
-
-```js
 const openDialog = (mode, row = {}) => {
   formMode.value = mode;
   formId.value = row.id || '';
-  // 1. 优先匹配专属高定详情页路由（不区分操作模式，全部使用同一个专属页面）
   const detailTemplates = /* 注入的路由清单 */;
-  const matched = detailTemplates.find(t => t.module === '主业务模块');
-  // 2. 兜底
+  const matched = detailTemplates.find(t => t.module === '主业务模块名');
   const basePath = matched ? matched.path : `/dynamic/${tableName.value}/form`;
   
-  let fullPath = basePath;
-  if (mode === 'copy') {
-    fullPath = `${basePath}?copyFrom=${row.id}`;
-  } else if (row.id) {
-    fullPath = `${basePath}?id=${row.id}`;
-  }
+  // 统一在 URL 中传递 mode 参数，保证内容页能正确解析 mode 种类 ('add' | 'update' | 'view' | 'copy')
+  let fullPath = `${basePath}?mode=${mode}`;
+  if (mode === 'copy') fullPath += `&copyFrom=${row.id}`;
+  else if (row.id) fullPath += `&id=${row.id}`;
+  
   formPagePath.value = getRoutePath(fullPath);
   dialogVisible.value = true;
 };
 ```
 
----
-
-## 4. Props & Mode 双重兼容
-
-> 这一段原样使用，不要改动，**只**根据实际情况调整 `tableName`。
-
+### 4.3 Props & Route 双兼容（直接复制，只改 tableName）
 ```js
-const props = defineProps({
-  id: { type: [String, Number], default: '' },
-  mode: { type: String, default: 'view' }
-});
-
+const props = defineProps({ id: [String, Number], mode: { type: String } });
 const route = useRoute();
-const router = useRouter();
-
-const recordId = computed(() =>
-  props.id || route.query.id || route.params.id || ''
-);
-
+const recordId = computed(() => props.id || route.query.id || route.params.id || '');
+// 统一使用 formMode 作为计算属性名，并将各种传入的 mode 统一标准化为 'add' | 'update' | 'view' | 'copy' 四种固定类型，防止传参不一致导致添加/修改/保存按钮不显示。
 const formMode = computed(() => {
-  if (route.query.mode || route.params.mode) {
-    return route.query.mode || route.params.mode;
-  }
-  if (props.mode && props.mode !== 'view') {
-    return props.mode;
-  }
-  return recordId.value ? 'view' : 'update';
+  let m = (props.mode || route.query.mode || route.params.mode || '').toString().toLowerCase().trim();
+  if (['edit', 'update', 'modify'].includes(m)) return 'update';
+  if (['add', 'create', 'new'].includes(m)) return 'add';
+  if (['copy', 'clone'].includes(m)) return 'copy';
+  if (['view', 'detail', 'read'].includes(m)) return 'view';
+  return recordId.value ? 'view' : 'add';
 });
-
-const tableName = ref('lc_xxx'); //  改为实际主业务表名
+const tableName = ref('lc_xxx'); // 改为实际主表名
 ```
 
->  `tableName` **必须**是 `ref('lc_xxx')`，因为 `categoryType` 拼接需要 `.value`。
+## 5. 接口调用速查表
 
----
+| 场景 | URL | 响应字段 |
+|------|-----|----------|
+| 通用列表 | `listModelData(table, query)` | `res.rows`, `res.total` |
+| 通用详情 | `getModelData(table, id)` | `res.data` |
+| 通用新增 | `addModelData(table, data)` | `res.data` |
+| 通用修改 | `updateModelData(table, id, data)` | `res.data` |
+| 通用删除 | `delModelData(table, ids)` | – |
+| 自定义服务 | `GET /api/lc/data-service/${code}` | `res.data` 或 `res.rows` |
+| 系统用户 | `GET /system/user/list` | `res.rows` |
+| 部门树 | `GET /system/user/deptTree` (返回树形结构，包含 `{ id, label, children }` 属性) | `res.data` |
+| 分类树 | `GET /system/categoryTree/tree?categoryType=xxx` | `res.data` |
 
-## 5. 动态接口调用规范
-
-### 5.1  接口对照表（一表查清）
-
-| 场景 | HTTP | URL | 响应字段 |
-|---|---|---|---|
-| 通用列表 | `GET` | `/lowCode/data/{table}/list?pageNum=&pageSize=&...` | `res.rows` / `res.total` |
-| 通用详情 | `GET` | `/lowCode/data/{table}/{id}` | `res.data` |
-| 通用新增 | `POST` | `/lowCode/data/{table}` | `res.data` |
-| 通用修改 | `PUT` | `/lowCode/data/{table}/{id}` | `res.data` |
-| 通用删除 | `DELETE` | `/lowCode/data/{table}/{ids}` | `res.data` |
-| 自定义 SQL 服务 | `GET` | `/api/lc/data-service/{code}` | `res.data` 或 `res.rows` |
-| 通知公告列表 | `GET` | `/system/notice/list` | `res.rows` / `res.total` |
-| 通知公告详情 | `GET` | `/system/notice/{id}` | `res.data` |
-| 系统用户列表 | `GET` | `/system/user/list` | `res.rows` / `res.total` |
-| 系统用户详情 | `GET` | `/system/user/{id}` | `res.data` |
-| 部门扁平列表 | `GET` | `/system/dept/list` | `res.data` |
-| 部门树选择器 | `GET` | `/system/dept/treeselect` | `res.data` |
-| 通用分类树 | `GET` | `/system/categoryTree/tree?categoryType=xxx` | `res.data` |
-
-### 5.2 自定义数据服务调用模板
-
-#### 5.2.1 列表 / 图表型（返回数组）
+### 5.1 自定义服务调用模板
 ```js
+// 数组型
 const xxxList = ref([]);
-
 const getXxxList = () => {
-  request({
-    url: '/api/lc/data-service/服务编码',
-    method: 'get',
-    params: { /* 必须与 reqParamsJson 一一对应 */ }
-  }).then(res => {
-    xxxList.value = res.rows || res.data || [];
-  });
+  request({ url: '/api/lc/data-service/服务编码', method: 'get', params: {...} })
+    .then(res => { xxxList.value = res.rows || res.data || []; });
 };
-```
-
-#### 5.2.2 单值 / 指标型（返回单个对象或数值）
-```js
-const xxxStats = ref({ val: 0 }); // alias 应与 SQL AS 一致
-
+// 单值型
+const xxxStats = ref({ val: 0 });
 const getXxxStats = () => {
-  request({
-    url: '/api/lc/data-service/服务编码',
-    method: 'get'
-  }).then(res => {
-    xxxStats.value = res.data || { val: 0 };
-  });
+  request({ url: '/api/lc/data-service/服务编码', method: 'get' })
+    .then(res => { xxxStats.value = res.data || { val: 0 }; });
 };
 ```
 
-#### 5.2.3 触发时机
-| 触发器 | 适用场景 |
-|---|---|
-| `onMounted(() => { getXxxList(); ... })` | 页面加载即拉取的数据 |
-| `watch(() => queryParams.xxx, () => { getXxxList(); })` | 受查询条件影响的数据 |
-| `watch(() => activeTab.value, (v) => { v === 'xxx' && getXxxChart(); })` | 受 Tab 切换影响的数据 |
-| `watch(recordId, (v) => { v && getDetail(); })` | 详情回显（与 onMounted 配合） |
-
-### 5.3 详情回显标准模式
-```js
-const getDetail = () => {
-  if (!recordId.value) return;
-  request({
-    url: `/lowCode/data/${tableName.value}/${recordId.value}`,
-    method: 'get'
-  }).then(res => {
-    Object.assign(form, res.data); //  form 的 key 必须用物理下划线列名
-  });
-};
-
-onMounted(() => {
-  getDetail();
-});
-watch(recordId, (v) => { v && getDetail(); });
-```
-
-### 5.4 提交保存
-```js
-const submitForm = () => {
-  formRef.value.validate(valid => {
-    if (!valid) return;
-    const url = formMode.value === 'add'
-      ? `/lowCode/data/${tableName.value}`
-      : `/lowCode/data/${tableName.value}/${recordId.value}`;
-    const method = formMode.value === 'add' ? 'post' : 'put';
-    request({ url, method, data: form }).then(res => {
-      ElMessage.success('保存成功');
-      dialogVisible.value = false;
-      getXxxList(); // 刷新列表
-    });
-  });
-};
-```
-
-### 5.5  分类树 / 选项树加载
-
+### 5.2 分类树加载（必须用反引号模板字符串）
 ```js
 const loadXxxOptions = async () => {
   const res = await request({
     url: '/system/categoryTree/tree',
-    method: 'get',
-    params: {
-      //  必须用反引号模板字符串 + tableName.value + 物理列名
-      categoryType: `${tableName.value}_category_id`
-    }
+    params: { categoryType: `${tableName.value}_category_id` }  // 注意反引号 + .value
   });
   xxxOptions.value = res.data || [];
 };
 ```
 
-### 5.6 复制操作 (Copy)
-支持表格单项复制或基于克隆对象的表单复制：
+### 5.3 部门树加载
 ```js
-// 方案 1：表格行数据直接在列表端复制（后台创建新纪录）
-const handleCopy = (row) => {
-  const newItem = { ...row, id: undefined, title: '' }; // 克隆并清空主键及业务单号等唯一列
-  delete newItem.id;
-  newItem.title = '';
-  request({
-    url: `/lowCode/data/${tableName.value}`,
-    method: 'post',
-    data: newItem
-  }).then(() => {
-    ElMessage.success('复制成功');
-    getList();
-  });
+const deptOptions = ref([]);
+const loadDeptOptions = async () => {
+  const res = await request({ url: '/system/user/deptTree' });
+  deptOptions.value = res.data || [];
+};
+```
+*提示：在 Vue 模板中渲染部门下拉树时，必须将 props 属性映射为 `{ value: 'id', label: 'label', children: 'children' }`，例如：*
+```html
+<el-tree-select v-model="form.dept_id" :data="deptOptions" :props="{ value: 'id', label: 'label', children: 'children' }" value-key="id" clearable check-strictly />
+```
+
+## 6. 物理字段与选项变量命名规范（CRITICAL）
+
+### 6.1 表单与查询过滤对象的物理列名映射（强制）
+```js
+//  错误 mock 写法
+const form = reactive({ name: '', tel: '', category: '' });
+const queryParams = reactive({ pageNum: 1, pageSize: 20, name: '', type: '' });
+
+//  正确物理列名
+const form = reactive({ customer_name: '', phonenumber: '', category_id: '' });
+const queryParams = reactive({ pageNum: 1, pageSize: 20, customer_name: '', category_id: '' });
+
+//  错误选项名
+const categoryOptions = ref([]);
+//  正确选项名
+const categoryIdOptions = ref([]);
+```
+
+### 6.2 树形查询联动过滤与赋值规范（CRITICAL）
+- 当页面左侧或过滤区存在 `<el-tree>` 树形组件作为过滤条件时，点击树形节点（如 `handleTreeNodeClick(data)`）必须将节点的物理主键或值赋给 `queryParams` 的**物理列名属性**（如 `category_id`），绝不能写成 Mock 英文（如 `type`）。
+```js
+//  错误 mock 写法
+const handleTreeNodeClick = (data) => {
+  queryParams.type = data.value || ''; // type 是 mock 字段
+  getList();
 };
 
-// 方案 2：基于复制来源的弹窗/新页面复制（常与 getRoutePath/dynamic-renderer 连用）
+//  正确物理字段写法
+const handleTreeNodeClick = (data) => {
+  queryParams.category_id = data.id || ''; // category_id 是真实的物理字段名
+  getList();
+};
+```
+
+### 6.3 选项数据统一映射为 `{ name, id }`
+```js
+// 分类树平铺时转为
+urgencyOptions.value = (res.data || []).map(item => ({
+  name: item.name,
+  id: item.id
+}));
+```
+
+## 7. 常用函数片段（直接复制）
+
+### 表单数据初始化与详情回显
+```js
+import { getModelData, addModelData, updateModelData, delModelData } from '@/api/lowCode/data';
+
+// 获取路由中的 copyFrom 参数（用于复制新增初始化）
+const copyFromId = computed(() => route.query.copyFrom || '');
+
+// 表单数据初始化：编辑、查看、复制详情都必须使用 getModelData 固定方法获取数据
+const getDetail = () => {
+  const targetId = recordId.value || copyFromId.value;
+  if (!targetId) return;
+  
+  getModelData(tableName.value, targetId)
+    .then(res => {
+      Object.assign(form, res.data);
+      // 如果是复制模式，需要清除主键 id
+      if (copyFromId.value) {
+        form.id = undefined;
+      }
+    });
+};
+
+watch(() => recordId.value || copyFromId.value, (newId) => {
+  if (newId) {
+    getDetail();
+  }
+}, { immediate: true });
+```
+
+### 提交保存
+```js
+const submitForm = () => {
+  formRef.value.validate(valid => {
+    if (!valid) return;
+    const isAdd = ['add', 'copy'].includes(formMode.value);
+    const apiCall = isAdd ? addModelData(tableName.value, form) : updateModelData(tableName.value, recordId.value, form);
+    apiCall.then(() => { ElMessage.success('保存成功'); dialogVisible.value = false; getList(); });
+  });
+};
+```
+
+### 批量删除
+```js
+const selectedRows = ref([]);
+const handleSelectionChange = (rows) => { selectedRows.value = rows; };
+const handleBatchDelete = () => {
+  if (!selectedRows.value.length) return;
+  ElMessageBox.confirm('确认删除？', '提示', { type: 'warning' }).then(() => {
+    const ids = selectedRows.value.map(row => row.id).join(',');
+    delModelData(tableName.value, ids)
+      .then(() => { ElMessage.success('删除成功'); selectedRows.value = []; getList(); });
+  });
+};
+```
+
+### 复制（两种方式）
+```js
+// 方式1：前端克隆直接新增
+const handleCopy = (row) => {
+  const newItem = { ...row, id: undefined, order_no: '' };
+  addModelData(tableName.value, newItem)
+    .then(() => { ElMessage.success('复制成功'); getList(); });
+};
+// 方式2：弹窗携带 copyFrom 参数
 const handleCopyDialog = (row) => {
   formMode.value = 'copy';
   formId.value = row.id;
@@ -364,489 +273,56 @@ const handleCopyDialog = (row) => {
 };
 ```
 
-### 5.7 批量操作 (Batch Operations)
-用于多选状态下的批量删除或批量状态更新：
-```js
-const selectedRows = ref([]);
-const handleSelectionChange = (rows) => {
-  selectedRows.value = rows;
-};
-
-// 批量删除（低代码平台通用接口，ids 逗号分隔）
-const handleBatchDelete = () => {
-  if (selectedRows.value.length === 0) return;
-  ElMessageBox.confirm('确认删除所选记录吗？', '提示', { type: 'warning' }).then(() => {
-    const ids = selectedRows.value.map(row => row.id).join(',');
-    request({
-      url: `/lowCode/data/${tableName.value}/${ids}`,
-      method: 'delete'
-    }).then(() => {
-      ElMessage.success('删除成功');
-      selectedRows.value = [];
-      getList();
-    });
-  }).catch(() => {});
-};
-
-// 批量状态更新/业务批量更新
-const handleBatchUpdate = (field, value) => {
-  if (selectedRows.value.length === 0) return;
-  const ids = selectedRows.value.map(row => row.id);
-  request({
-    url: `/lowCode/data/${tableName.value}/batchUpdate`,
-    method: 'put',
-    data: { ids, field, value }
-  }).then(() => {
-    ElMessage.success('批量更新成功');
-    getList();
+// 导出（由于后端导出接口为 @GetMapping，且为 @Anonymous 匿名访问，需通过 window.open 发起 GET 请求，不能使用默认的 POST proxy.download）
+const handleExport = () => {
+  const params = { ...queryParams.value };
+  Object.keys(params).forEach(key => {
+    if (params[key] === null || params[key] === undefined || params[key] === '') {
+      delete params[key];
+    }
   });
+  const query = new URLSearchParams(params).toString();
+  window.open(`${import.meta.env.VITE_APP_BASE_API || ''}/lowCode/data/${tableName.value}/export?${query}`, '_blank');
 };
-```
-
-### 5.8 审批流提交与跳转 (Approval Workflow)
-包括提交送审逻辑与审批人流程卡片处理跳转：
-```js
-// 1. 表单页面级提交送审（置灰前一步骤保存，并流转状态）
-const handleSubmitAudit = async () => {
-  await formRef.value?.validate();
-  form.shzt = '审核中'; // 修改物理字段值触发工作流
-  request({
-    url: `/lowCode/data/${tableName.value}/${recordId.value}`,
-    method: 'put',
-    data: form
-  }).then(() => {
-    ElMessage.success('已提交审核，流程已触发');
-    router.back();
-  });
-};
-
-// 2. 审批动作跳转至统一待办审批页面
-const handleApprove = (row) => {
-  if (row.shzt === '待审核' || row.shzt === '审核中') {
-    // router 跳转至 Ruyi 流程处理中心，使用 noLayout=1 模式
-    router.push(`/approval/process?id=${row.id}&noLayout=1`);
-  } else {
-    ElMessage.warning('当前数据状态非审核中，不可审批');
-  }
-};
-```
-
-### 5.9 数据导入 (Import)
-通过 Element Plus 弹窗及上传组件拉取本地 Excel 触发导入：
-```js
-const importVisible = ref(false);
-const importFile = ref(null);
-
-const handleImport = () => {
-  importFile.value = null;
-  importVisible.value = true;
-};
-
-// 下载空数据的 Excel 导入模板
+// 导入模板下载（由于后端接口为 @GetMapping，需通过 window.open 发起 GET 请求，不能使用 POST proxy.download）
 const handleDownloadTemplate = () => {
-  proxy.download(
-    `/lowCode/data/${tableName.value}/importTemplate`,
-    {},
-    `${tableName.value}_template_${new Date().getTime()}.xlsx`
-  );
+  window.open(`${import.meta.env.VITE_APP_BASE_API || ''}/lowCode/data/${tableName.value}/importTemplate`, '_blank');
 };
-
-const handleUploadChange = (file) => {
-  importFile.value = file.raw;
-};
-
-const confirmImport = () => {
-  if (!importFile.value) {
-    ElMessage.warning('请先选择要导入的 Excel 文件');
-    return;
-  }
+// 导入文件上传 (使用 FormData 提交文件至 /{tableName}/import 接口)
+const handleImportUpload = (file) => {
   const formData = new FormData();
-  formData.append('file', importFile.value);
+  formData.append('file', file);
   request({
-    url: `/lowCode/data/${tableName.value}/importData`,
+    url: `/lowCode/data/${tableName.value}/import`,
     method: 'post',
     data: formData,
     headers: { 'Content-Type': 'multipart/form-data' }
   }).then(() => {
     ElMessage.success('导入成功');
-    importVisible.value = false;
-    importFile.value = null;
     getList();
   });
 };
 ```
 
-### 5.10 数据导出 (Export)
-利用系统全局注入的 download 工具函数批量下载 Excel：
-```js
-const { proxy } = getCurrentInstance();
-
-const handleExport = () => {
-  ElMessageBox.confirm('确认根据当前过滤条件导出数据吗？', '提示', {
-    type: 'info'
-  }).then(() => {
-    proxy.download(
-      `/lowCode/data/${tableName.value}/export`,
-      { ...queryParams },
-      `${tableName.value}_${new Date().getTime()}.xlsx`
-    );
-  }).catch(() => {});
-};
-```
-
-```
-
----
-
-## 6. 表单字段 & 通用树参数
-
-### 6.1  物理列名替换（CRITICAL）
-
-`reactive({...})`、`rules`、所有 Options 变量、所有 `v-model`、所有 `el-form-item prop` —— 100% 用下划线物理列名。
-
-**错误 vs 正确对照：**
-
-```js
-//  错
-const form = reactive({
-  name: '',
-  tel: '',
-  category: ''
-});
-
-//  对
-const form = reactive({
-  customer_name: '',
-  phonenumber: '',
-  category_id: ''
-});
-```
-
-### 6.2  Options 变量命名规范
-
-在 `<script setup>` 中，下拉选项数组变量应遵循驼峰命名规范 `[columnCamelCase]Options`：
-
-| 字段 |  错 |  对 |
-|---|---|---|
-| 分类字段 `category_id` | `categoryOptions` | `categoryIdOptions` |
-| 状态字段 `status` | `statusList` | `statusOptions` |
-| 测试下拉 `test_select` | `testOpts` | `testSelectOptions` |
-
-### 6.3  `categoryType` 拼接（最常踩的坑）
-
-```js
-//  错（这些都会导致接口返回空数组）
-categoryType: 'category'                              // 单引号硬编码
-categoryType: 'category_id'                           // 缺表名
-categoryType: `${tableName}_category_id`              // 漏 .value
-categoryType: `${tableName.value}_category`           // 用 mock 名
-
-//  对
-categoryType: `${tableName.value}_category_id`        // 反引号 + .value + 物理列名
-```
-
->  后端 `sys_category_tree` 表的 `category_type` 字段是按 `lc_xxx_<物理列名>` 注册的，**任何字符差异都查不到**。
-
-### 6.4 用户账号读取
-
-```js
-import useUserStore from '@/store/modules/user';
-const userStore = useUserStore();
-
-//  正确
-const createBy = userStore.name;          // 登录账号
-const nickName = userStore.nickName;      // 昵称
-const avatar = userStore.avatar;          // 头像
-
-//  错
-const createBy = userStore.user?.user_name;  // 多层访问，不存在
-const createBy = userStore.userName;         // 属性名错
-```
-
-### 6.5 树与字典的 name 与 id 映射规范 (CRITICAL)
-- **数据扁平与字典加载必须映射为 `{ name, id }`**：无论数据是来自字典接口（如 `/system/dict/data/type/{type}`）还是分类树接口，必须在 Javascript 的 `.then(res => { ... })` 中统一且强制使用 `name` 和 `id` 作为属性名进行 map 转换，严禁使用 `label`：
-  ```js
-  // 正确
-  urgencyLevelOptions.value = (res.data || []).map(item => ({
-    name: item.dictLabel,
-    id: item.dictValue
-  }));
-
-  // 错误
-  urgencyLevelOptions.value = (res.data || []).map(item => ({
-    label: item.dictLabel,
-    id: item.dictValue
-  }));
-  ```
-- **分类树平铺选项映射**：在平铺分类树以供 select 下拉选项使用时，其 `flatten` 函数必须将属性转换为 `{ name, id }` 形式。
-- **树形 props 声明**：所有 `el-tree` 或 `el-tree-select` 组件的 `:props`，其 label 属性**必须且只能强制设为 `'name'`** (如 `:props="{ label: 'name', children: 'children' }"`，部门树除外)，严禁使用 `'label'`。
-
----
-
-## 7. 输出契约
-
-### 7.1 必须且只能输出以下结构
-
-```
-<analysis>
-1. 详情页专属路由匹配分析：...
-2. 全量接口调用与状态绑定自检：...
-3. 表单字段与通用树映射自检：...
-4. 动态接口与 CRUD 自检承诺：...
-5. 防报错终极承诺：...
-</analysis>
-
+## 8. 输出契约（唯一）
+**只输出以下内容，不要任何额外文字：**
 ```vue
 <script setup>
-// 你的完整 Vue 3 Composition API Script setup 代码
+// 完整代码
 </script>
 ```
-```
-
->  **代码块围栏必须用 ` ```vue `**，不要用 ` ```javascript `——后者会破坏 SFC 解析。
-
-### 7.2  思维链五段式（精简版）
-
-| 段 | 标题 | 内容 | 输出形式 |
-|---|---|---|---|
-| 1 | 路由匹配 | 业务模块名 + 命中清单的哪条路由 + 兜底路由 | 列表 |
-| 2 | 接口绑定 | 步骤一每个 code → 对应 ref / getXxx / 触发位置 | 表格 |
-| 3 | 字段映射 | Mock → 物理列名 + 所有 categoryType 拼接串 | 表格 |
-| 4 | CRUD 自检 | 列表/详情/新增/修改/删除调用 URL 与参数 | 列表 |
-| 5 | 终极承诺 | 7.3 原文 | 引用块 |
-
->  把原 5 段里的"CRUD 自检"和"防报错承诺"压成一段承诺 + 一段引用块，思维链总长更短。
-
-### 7.3 必含的"终极承诺"原文
-
-> "本步骤所有 `request` 调用均使用顶部 import 的 `request` 函数，绝不出现 `proxy.$request`；所有 ref/refs 引用均使用 `xxxRef.value` 形式，绝不出现 `proxy.$refs.xxx`；所有表单字段、Options 变量、`v-model`、`el-form-item prop` 100% 使用下划线物理列名，零 Mock 残留；所有 `categoryType` 拼接均使用反引号模板字符串 `` `${tableName.value}_[物理列名]` ``，零单引号硬编码；所有日期格式使用大写 `YYYY/DD`；所有弹窗 ID 传参与详情跳转 URL 参数 100% 使用主键 `row.id`，绝不使用非主键的业务编码（如 `row.title`）；自定义 SQL 服务全部走 `/api/lc/data-service/{code}`，绝不误用 `/lowCode/dataService/`；系统表全部走 `/system/xxx/...` 标准接口，绝不调用 `/lowCode/data/sys_xxx/...`；`userStore.name` 直接读取账号字段，绝不嵌套访问。"
-
-### 7.4 格式硬约束
-- **不要**输出 `<template>`、`<style>`、CSS、HTML 标签。
-- **不要**输出 Markdown 解释、Vue 之外的代码注释（仅可在关键逻辑处加 `// 注释`）。
-- **不要**输出 `// TODO` / `// 实现逻辑` 占位符。
-- **不要**把 `request` 包装成 `function`，直接调用。
-- 代码块围栏**必须**用 ` ```vue `。
-
----
-
-## 8.  完整 Script Setup 模板（直接套用）
-
-> 这是一个**可直接套用的脚手架**，覆盖最常见的 80% 场景。复制后只改 `tableName.value`、code、表单字段、接口函数即可。
-
-```vue
-<script setup>
-import { ref, reactive, computed, watch, nextTick, onMounted, getCurrentInstance } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import request from '@/utils/request';
-import useUserStore from '@/store/modules/user';
-
-// ============ 1. Props & Route ============
-const props = defineProps({
-  id: { type: [String, Number], default: '' },
-  mode: { type: String, default: 'view' }
-});
-const route = useRoute();
-const router = useRouter();
-const userStore = useUserStore();
-
-const tableName = ref('lc_order');   //  改为主业务表名
-
-// ============ 2. 弹窗与路由 ============
-const dialogVisible = ref(false);
-const formMode = ref('view');
-const formId = ref('');
-const formPagePath = ref('');
-const formRef = ref(null);
-
-const getRoutePath = (path) => {
-  const appId = sessionStorage.getItem('App-Id');
-  if (!appId) return path;
-  if (path.startsWith(`/app/${appId}`)) return path;
-  return `/app/${appId}${path}`;
-};
-
-const openDialog = (mode, row = {}) => {
-  formMode.value = mode;
-  formId.value = row.id || '';
-  // TODO: 替换为实际专属路由匹配
-  const basePath = `/dynamic/${tableName.value}/form`;
-  formPagePath.value = getRoutePath(basePath);
-  dialogVisible.value = true;
-};
-
-// ============ 3. 响应式 ID & Mode ============
-const recordId = computed(() =>
-  props.id || route.query.id || route.params.id || ''
-);
-const formModeComputed = computed(() => {
-  if (route.query.mode || route.params.mode) return route.query.mode || route.params.mode;
-  if (props.mode && props.mode !== 'view') return props.mode;
-  return recordId.value ? 'view' : 'update';
-});
-
-// ============ 4. 查询参数 & 分页 ============
-const queryParams = reactive({
-  pageNum: 1,
-  pageSize: 10,
-  order_no: '',
-  status: ''
-});
-const total = ref(0);
-
-// ============ 5. 表单 & 校验 ============
-const form = reactive({
-  id: undefined,
-  order_no: '',         //  物理列名
-  amount: 0,
-  customer_id: '',
-  category_id: '',
-  status: '0',
-  remark: ''
-});
-const rules = reactive({
-  order_no: [{ required: true, message: '请输入订单号', trigger: 'blur' }],
-  amount: [{ required: true, message: '请输入金额', trigger: 'blur' }],
-  customer_id: [{ required: true, message: '请选择客户', trigger: 'change' }],
-  category_id: [{ required: true, message: '请选择分类', trigger: 'change' }]
-});
-
-// ============ 6. 数据载体（每个 JSON code 对应一个） ============
-const tableData = ref([]);
-const stats = ref({ val: 0 });
-const chartData = ref([]);
-const customerOptions = ref([]);
-const categoryIdOptions = ref([]);
-
-// ============ 7. 接口函数 ============
-// 7.1 通用列表
-const getList = () => {
-  request({
-    url: `/lowCode/data/${tableName.value}/list`,
-    method: 'get',
-    params: queryParams
-  }).then(res => {
-    tableData.value = res.rows || [];
-    total.value = res.total || 0;
-  });
-};
-
-// 7.2 详情回显
-const getDetail = () => {
-  if (!recordId.value) return;
-  request({
-    url: `/lowCode/data/${tableName.value}/${recordId.value}`,
-    method: 'get'
-  }).then(res => {
-    Object.assign(form, res.data);
-  });
-};
-
-// 7.3 自定义 SQL 服务（每个 code 一个函数）
-const getStats = () => {
-  request({
-    url: '/api/lc/data-service/api_stats_today_order_839201',
-    method: 'get'
-  }).then(res => {
-    stats.value = res.data || { val: 0 };
-  });
-};
-
-const getChartData = () => {
-  request({
-    url: '/api/lc/data-service/api_chart_sales_trend_517293',
-    method: 'get'
-  }).then(res => {
-    chartData.value = res.data || res.rows || [];
-  });
-};
-
-// 7.4 分类树
-const loadCategoryOptions = () => {
-  request({
-    url: '/system/categoryTree/tree',
-    method: 'get',
-    params: {
-      categoryType: `${tableName.value}_category_id`   //  反引号模板字符串
-    }
-  }).then(res => {
-    categoryIdOptions.value = res.data || [];
-  });
-};
-
-// 7.5 系统表（不走 /lowCode/data/...）
-const getCustomerOptions = () => {
-  request({
-    url: '/system/user/list',
-    method: 'get',
-    params: { status: '0' }
-  }).then(res => {
-    customerOptions.value = (res.rows || []).map(u => ({
-      name: u.nickName || u.userName,
-      id: u.userId
-    }));
-  });
-};
-
-// ============ 8. 提交 / 删除 ============
-const submitForm = () => {
-  formRef.value.validate(valid => {
-    if (!valid) return;
-    const isAdd = formModeComputed.value === 'add';
-    const url = isAdd
-      ? `/lowCode/data/${tableName.value}`
-      : `/lowCode/data/${tableName.value}/${recordId.value}`;
-    request({
-      url,
-      method: isAdd ? 'post' : 'put',
-      data: { ...form, create_by: userStore.name }
-    }).then(res => {
-      ElMessage.success(isAdd ? '新增成功' : '修改成功');
-      dialogVisible.value = false;
-      getList();
-    });
-  });
-};
-
-const handleDelete = (row) => {
-  ElMessageBox.confirm('确认删除？', '提示', { type: 'warning' }).then(() => {
-    request({
-      url: `/lowCode/data/${tableName.value}/${row.id}`,
-      method: 'delete'
-    }).then(() => {
-      ElMessage.success('删除成功');
-      getList();
-    });
-  }).catch(() => {});
-};
-
-// ============ 9. 生命周期 ============
-onMounted(() => {
-  getList();
-  getStats();
-  getChartData();
-  loadCategoryOptions();
-  getDetail();
-});
-
-watch(recordId, (v) => { v && getDetail(); });
-watch(() => queryParams.pageNum, () => getList());
-</script>
-```
-
->  模板里**所有**容易踩坑的写法（`request` 导入、`formPagePath` 赋值、`categoryType` 反引号、`Object.assign` 物理列名）都演示了。
-
----
 
 ## 附录 A：详情页路由清单
-> `{target_node_detail_templates}` 在此注入。可能为空数组，**空时全部走通用兜底**。
+`{target_node_detail_templates}`
 
-## 附录 B： 数据服务 JSON 配置（强对齐依据）
-> `{generated_json_config}` 在此注入。
-> **本步骤必须 100% 实现其中每一个 code 的接口调用，零遗漏。**
+## 附录 B：数据服务 JSON 配置（必须100%实现）
+`{generated_json_config}`
 
 ## 附录 C：第三方接口说明
-> `{thirdparty_api_docs}` 在此注入。若无明确业务需求，可不读。
+`{thirdparty_api_docs}`
+
+---
+**开始生成代码。**
+```
 
 ---
