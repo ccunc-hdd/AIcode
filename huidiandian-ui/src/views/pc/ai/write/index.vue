@@ -289,16 +289,33 @@
             <Document />
           </el-icon>
           <span>第 {{ currentWizardStep + 1 }} 步：{{ wizardSteps[currentWizardStep] }}</span>
-          <el-tag v-if="currentWizardStep < 3" type="warning" effect="light" round style="margin-left: 10px;">
+          <el-tag v-if="currentWizardStep < 4" type="warning" effect="light" round style="margin-left: 10px;">
             请在同一轮对话中使用
           </el-tag>
         </div>
 
-        <!-- 第一步：生成 JSON 配置 -->
+        <!-- 第一步：分析页面映射 -->
         <div v-if="currentWizardStep === 0" class="step-one-container">
           <div class="question-box">
             <div class="box-label">
-              <span>提问内容 (第一步：生成 JSON 配置):</span>
+              <span>提问内容 (第一步：分析页面与字段映射):</span>
+              <el-button link type="primary" :icon="CopyDocument" @click="handleCopy(wizardContent)">复制提示词</el-button>
+            </div>
+            <el-input v-model="wizardContent" type="textarea" :rows="8" placeholder="正在加载提示词内容..."
+              class="wizard-textarea" />
+          </div>
+          <div class="code-box" style="margin-top: 15px;">
+            <div class="box-label">映射与分析报告 (请粘贴 AI 返回的分析映射 Markdown 内容):</div>
+            <el-input v-model="wizardAnalysisCode" type="textarea" :rows="12" placeholder="请粘贴 AI 返回的分析与字段映射报告..."
+              class="wizard-textarea" />
+          </div>
+        </div>
+
+        <!-- 第二步：生成 JSON 配置 -->
+        <div v-else-if="currentWizardStep === 1" class="step-two-container">
+          <div class="question-box">
+            <div class="box-label">
+              <span>提问内容 (第二步：生成 JSON 配置):</span>
               <el-button link type="primary" :icon="CopyDocument" @click="handleCopy(wizardContent)">复制提示词</el-button>
             </div>
             <el-input v-model="wizardContent" type="textarea" :rows="8" placeholder="正在加载提示词内容..."
@@ -311,11 +328,11 @@
           </div>
         </div>
 
-        <!-- 第二步：生成 Vue 脚本 -->
-        <div v-else-if="currentWizardStep === 1" class="step-two-container">
+        <!-- 第三步：生成 Vue 脚本 -->
+        <div v-else-if="currentWizardStep === 2" class="step-three-container">
           <div class="question-box">
             <div class="box-label">
-              <span>提问内容 (第二步：生成 Vue 脚本):</span>
+              <span>提问内容 (第三步：生成 Vue 脚本):</span>
               <el-button link type="primary" :icon="CopyDocument" @click="handleCopy(wizardContent)">复制提示词</el-button>
             </div>
             <el-input v-model="wizardContent" type="textarea" :rows="8" placeholder="正在加载提示词内容..."
@@ -328,25 +345,25 @@
           </div>
         </div>
 
-        <!-- 第三步：生成 Vue 完整代码 -->
-        <div v-else-if="currentWizardStep === 2" class="step-three-container">
+        <!-- 第四步：重写 HTML 模板 -->
+        <div v-else-if="currentWizardStep === 3" class="step-four-container">
           <div class="question-box">
             <div class="box-label">
-              <span>提问内容 (第三步：生成 Vue 完整代码):</span>
+              <span>提问内容 (第四步：重写 HTML 模板):</span>
               <el-button link type="primary" :icon="CopyDocument" @click="handleCopy(wizardContent)">复制提示词</el-button>
             </div>
             <el-input v-model="wizardContent" type="textarea" :rows="8" placeholder="正在加载提示词内容..."
               class="wizard-textarea" />
           </div>
           <div class="code-box" style="margin-top: 15px;">
-            <div class="box-label">Vue 页面完整代码 (请粘贴 AI 返回的 Vue 页面完整代码):</div>
-            <el-input v-model="wizardVueCode" type="textarea" :rows="12" placeholder="请粘贴 AI 返回的 Vue 完整代码..."
+            <div class="box-label">Vue 页面 HTML 模板 (请粘贴 AI 返回的 template 代码):</div>
+            <el-input v-model="wizardTemplateCode" type="textarea" :rows="12" placeholder="请粘贴 AI 返回的 Vue 页面 template 代码..."
               class="wizard-textarea" />
           </div>
         </div>
 
-        <!-- 第四步：SQL 确认与集成 -->
-        <div v-else-if="currentWizardStep === 3" class="step-four-container">
+        <!-- 第五步：SQL 确认与集成 -->
+        <div v-else-if="currentWizardStep === 4" class="step-five-container">
           <div class="box-label">解析后的 SQL 列表 (请确认并修改 SQL/服务编码):</div>
           <el-table :data="wizardSqlList" border stripe row-key="code" preserve-expanded-content
             style="width: 100%; margin-top: 10px;">
@@ -420,6 +437,7 @@ import JSZip from 'jszip';
 import ApiTestDialog from '@/components/lowCode/ApiTestDialog';
 import DataServiceDialog from '@/components/lowCode/DataServiceDialog';
 import { useRoute, useRouter } from 'vue-router';
+import { getToken } from "@/utils/auth";
 import {
   ArrowLeft, Setting, View, FolderChecked, Cellphone, Monitor,
   DocumentChecked, ArrowRight, FullScreen, Position, Document,
@@ -458,11 +476,13 @@ const serviceQueryParams = reactive({
 // 静态转动态向导
 const wizardOpen = ref(false);
 const currentWizardStep = ref(0);
-const wizardSteps = ['生成JSON配置', '生成Vue脚本', '生成完整Vue', 'SQL确认与集成'];
+const wizardSteps = ['分析页面映射', '生成JSON配置', '生成Vue脚本', '重写HTML模板', 'SQL确认与集成'];
 const wizardContent = ref('');
-const wizardScriptCode = ref('');
-const wizardVueCode = ref('');
+const wizardAnalysisCode = ref('');
 const wizardJsonConfig = ref('');
+const wizardScriptCode = ref('');
+const wizardTemplateCode = ref('');
+const wizardVueCode = ref('');
 const wizardSqlList = ref([]);
 
 // 数据服务内嵌编辑/测试
@@ -475,10 +495,11 @@ const testOpen = ref(false);
 const testData = ref({});
 
 const wizardDefaultContent = [
-  `1、第一步：生成 JSON 配置。请复制提问内容并发送给 AI，获取生成的 JSON 数据服务配置，并将其粘贴在下方输入框内。`,
-  `2、第二步：生成 Vue 脚本逻辑。请复制提问内容并发送给 AI，获取生成的 Vue Script Setup 代码，并将其粘贴在下方输入框内。`,
-  `3、第三步：生成 Vue 完整代码。请复制提问内容并发送给 AI，获取生成的 Vue 页面完整代码，并将其粘贴在下方输入框内。`,
-  `4、第四步：SQL 确认与集成。请确认解析出来的 SQL 与服务编码无误后，点击“确定”进行集成。`
+  `1、第一步：分析页面与字段映射。请复制提问内容并发送给 AI，获取分析与物理映射报告，并将其粘贴在下方输入框内。`,
+  `2、第二步：生成 JSON 配置。请复制提问内容并发送给 AI，获取生成的 JSON 数据服务配置，并将其粘贴在下方输入框内。`,
+  `3、第三步：生成 Vue 脚本逻辑。请复制提问内容并发送给 AI，获取生成的 Vue Script Setup 代码，并将其粘贴在下方输入框内。`,
+  `4、第四步：重写 HTML 模板。请复制提问内容并发送给 AI，获取重写后的 HTML 模板，并将其粘贴在下方输入框内。`,
+  `5、第五步：SQL 确认与集成。请确认解析出来的 SQL 与服务编码无误后，点击“确定”进行集成。`
 ];
 
 watch(currentStep, (val) => {
@@ -1098,9 +1119,11 @@ function handleTestService(row) {
 /** 打开开发向导 */
 function handleOpenDevWizard() {
   currentWizardStep.value = 0;
-  wizardScriptCode.value = '';
-  wizardVueCode.value = '';
+  wizardAnalysisCode.value = '';
   wizardJsonConfig.value = '';
+  wizardScriptCode.value = '';
+  wizardTemplateCode.value = '';
+  wizardVueCode.value = '';
   wizardSqlList.value = [];
   wizardOpen.value = true;
 
@@ -1115,7 +1138,7 @@ function loadWizardPrompt(step) {
       url: '/ai/prompt/detail',
       method: 'get',
       params: {
-        id: '114',
+        id: '320000000000000001',
         nodeId: form.value.pageCategory || '',
         moduleId: form.value.modelId || '',
         templateId: form.value.id || '',
@@ -1125,7 +1148,6 @@ function loadWizardPrompt(step) {
         dataId: ''
       }
     }).then(res => {
-      // 将获取到的提示词内容填充到向导第一步的文本框
       let promptContent = res.data || res.content || '';
       wizardContent.value = promptContent;
     }).catch(e => {
@@ -1136,6 +1158,37 @@ function loadWizardPrompt(step) {
     });
   } else if (step === 1) {
     proxy.$modal.loading("正在生成第二步提示词...");
+    request({
+      url: '/ai/prompt/detail',
+      method: 'get',
+      params: {
+        id: '114',
+        nodeId: form.value.pageCategory || '',
+        moduleId: form.value.modelId || '',
+        templateId: form.value.id || '',
+        columnId: '',
+        dataServiceId: '',
+        selectedModelIds: '',
+        dataId: ''
+      }
+    }).then(res => {
+      let promptContent = res.data || res.content || '';
+      // 替换第一步生成的分析报告
+      if (promptContent.includes('[此处粘贴阶段1.1生成的分析与映射结果]')) {
+        promptContent = promptContent.replace('[此处粘贴阶段1.1生成的分析与映射结果]', wizardAnalysisCode.value);
+      } else {
+        promptContent = promptContent.replace('[请在此处粘贴阶段1.1生成的分析与映射结果]', wizardAnalysisCode.value);
+      }
+      wizardContent.value = promptContent;
+    }).catch(e => {
+      console.error("加载第二步提示词失败", e);
+      proxy.$modal.msgError("加载第二步提示词失败: " + e.message);
+      wizardContent.value = wizardDefaultContent[1];
+    }).finally(() => {
+      proxy.$modal.closeLoading();
+    });
+  } else if (step === 2) {
+    proxy.$modal.loading("正在生成第三步提示词...");
     request({
       url: '/ai/prompt/detail',
       method: 'get',
@@ -1162,14 +1215,14 @@ function loadWizardPrompt(step) {
       }
       wizardContent.value = promptContent;
     }).catch(e => {
-      console.error("加载第二步提示词失败", e);
-      proxy.$modal.msgError("加载第二步提示词失败: " + e.message);
-      wizardContent.value = wizardDefaultContent[1];
+      console.error("加载第三步提示词失败", e);
+      proxy.$modal.msgError("加载第三步提示词失败: " + e.message);
+      wizardContent.value = wizardDefaultContent[2];
     }).finally(() => {
       proxy.$modal.closeLoading();
     });
-  } else if (step === 2) {
-    proxy.$modal.loading("正在生成第三步提示词...");
+  } else if (step === 3) {
+    proxy.$modal.loading("正在生成第四步提示词...");
     request({
       url: '/ai/prompt/detail',
       method: 'get',
@@ -1185,7 +1238,7 @@ function loadWizardPrompt(step) {
       }
     }).then(res => {
       let promptContent = res.data || res.content || '';
-      // 替换第二步生成的 script setup 占位符
+      // 替换第三步生成的 script setup 占位符
       if (promptContent.includes('[请在此处粘贴第二步生成的 script setup 代码]')) {
         promptContent = promptContent.replace('[请在此处粘贴第二步生成的 script setup 代码]', wizardScriptCode.value);
       } else if (promptContent.includes('[此处粘贴第二步生成的 script setup 代码]')) {
@@ -1196,14 +1249,14 @@ function loadWizardPrompt(step) {
       }
       wizardContent.value = promptContent;
     }).catch(e => {
-      console.error("加载第三步提示词失败", e);
-      proxy.$modal.msgError("加载第三步提示词失败: " + e.message);
-      wizardContent.value = wizardDefaultContent[2];
+      console.error("加载第四步提示词失败", e);
+      proxy.$modal.msgError("加载第四步提示词失败: " + e.message);
+      wizardContent.value = wizardDefaultContent[3];
     }).finally(() => {
       proxy.$modal.closeLoading();
     });
-  } else if (step === 3) {
-    wizardContent.value = wizardDefaultContent[3];
+  } else if (step === 4) {
+    wizardContent.value = wizardDefaultContent[4];
   }
 }
 
@@ -1218,8 +1271,15 @@ function handleWizardPrev() {
 /** 向导下一步 */
 async function handleWizardNext() {
   if (currentWizardStep.value === 0) {
+    if (!wizardAnalysisCode.value || !wizardAnalysisCode.value.trim()) {
+      proxy.$modal.msgWarning("请粘贴分析与映射报告");
+      return;
+    }
+    currentWizardStep.value++;
+    loadWizardPrompt(currentWizardStep.value);
+  } else if (currentWizardStep.value === 1) {
     if (!wizardJsonConfig.value || !wizardJsonConfig.value.trim()) {
-      // 第一步可以为空：直接进入第二步，并将 SQL 列表置空
+      // JSON配置可以为空，直接进入下一步，并将 SQL 列表置空
       wizardSqlList.value = [];
       currentWizardStep.value++;
       loadWizardPrompt(currentWizardStep.value);
@@ -1261,21 +1321,52 @@ async function handleWizardNext() {
       proxy.$modal.msgSuccess("配置校验通过！");
       wizardSqlList.value = list;
       
-      // 将校验通过并规范化的 JSON 重新写回输入框，使第二步提示词自动使用格式化且正确的 JSON
+      // 将校验通过并规范化的 JSON 重新写回输入框
       wizardJsonConfig.value = JSON.stringify(list, null, 2);
 
-      // 前往第二步Vue脚本生成，加载提示词 154
       currentWizardStep.value++;
       loadWizardPrompt(currentWizardStep.value);
     } catch (e) {
       proxy.$modal.msgError("JSON 解析或校验失败: " + e.message);
     }
-  } else if (currentWizardStep.value === 1) {
-    // 前往第三步Vue完整代码生成，加载提示词 155
+  } else if (currentWizardStep.value === 2) {
+    if (!wizardScriptCode.value || !wizardScriptCode.value.trim()) {
+      proxy.$modal.msgWarning("请粘贴 Vue 脚本 setup 代码");
+      return;
+    }
     currentWizardStep.value++;
     loadWizardPrompt(currentWizardStep.value);
-  } else if (currentWizardStep.value === 2) {
-    // 前往第四步 SQL 确认与集成
+  } else if (currentWizardStep.value === 3) {
+    if (!wizardTemplateCode.value || !wizardTemplateCode.value.trim()) {
+      proxy.$modal.msgWarning("请粘贴 Vue 页面 HTML 模板代码");
+      return;
+    }
+    
+    // 组装代码：合并 template + script setup + style scoped
+    const cleanCodeBlock = (code) => {
+      if (!code) return '';
+      return code.replace(/```vue\n?|```html\n?|```javascript\n?|```js\n?|```\n?/gi, '').trim();
+    };
+
+    const extractStyleBlock = (sourceCode) => {
+      if (!sourceCode) return '<style scoped>\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>';
+      const match = sourceCode.match(/<style[^>]*>[\s\S]*<\/style>/i);
+      if (match) {
+        let style = match[0];
+        if (!style.includes('.iframe-container')) {
+          style = style.replace('</style>', '\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>');
+        }
+        return style;
+      }
+      return '<style scoped>\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>';
+    };
+
+    const template = cleanCodeBlock(wizardTemplateCode.value);
+    const script = cleanCodeBlock(wizardScriptCode.value);
+    const style = extractStyleBlock(form.value.vueSource);
+    
+    wizardVueCode.value = `${template}\n\n${script}\n\n${style}`;
+    
     currentWizardStep.value++;
     loadWizardPrompt(currentWizardStep.value);
   } else {
@@ -1335,6 +1426,8 @@ async function handleWizardNext() {
 function handleRemoveWizardSql(index) {
   wizardSqlList.value.splice(index, 1);
 }
+
+
 
 /** 获取特定提示词 */
 function handleGetPrompt() {
