@@ -10,7 +10,10 @@
 - [ ] **引用库扩展**：若需要图表渲染，引入 `* as echarts from 'echarts'`。若需要生命周期钩子，引入 `onUnmounted` 等（从 'vue'）。
 - [ ] **字典/分类选项定义与加载**：
   - 为所有分类树和字典下拉定义 `xxxOptions` ref 变量（命名必须是物理字段小驼峰 + Options，如 `category_id` 对应 `categoryIdOptions`）。
-  - 编写异步加载方法 `loadXxxOptions`，调用标准分类树接口 `/system/categoryTree/tree`（参数为 ``categoryType: `${tableName.value}_物理列名```）。
+  - 编写异步加载方法 `loadXxxOptions`，调用标准分类树接口 `/system/categoryTree/tree`。参数 `categoryType` 必须是严格的 **`表名_物理列名`** 格式，如 `categoryType: \`\${tableName}_category_id\``（绝对禁止出现类似 `purchase_type` 的非标准格式，左侧树也需使用同样格式的 categoryType）。
+  - 异步加载后，映射 options 数据时需注意：
+    - 统一使用 **`item.name`** 作为前端展示的文本属性（不要使用 `item.node_name`，因为通用树接口前端渲染固定使用 `name` 字段）。
+    - 选项的 `id` 属性固定且必须绑定通用树节点的唯一主键 **`item.id`**（即 `id: item.id`，包括外键分类与常量/状态字典分类在内，前端统一使用 `id` 进行选项绑定）。
   - 在 `onMounted` 中按序 `await` 触发这些加载逻辑。
   - 对于部门树，调用 `/system/user/deptTree`。
 - [ ] **自定义数据服务获取**：

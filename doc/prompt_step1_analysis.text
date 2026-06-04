@@ -42,12 +42,10 @@
 - **关联关系核对**：如果要关联其他表（如用户表 `sys_user`），检查关联的外键列是否存在于主表的物理字段明细中。如果附录 B 中找不到外键关联列，**禁止在后续设计该联合服务**，必须在分析中指出。
 
 ### 2.3 决定数据服务接口类型
-根据以下规则，将各个页面区块的数据加载设计为“通用 CRUD”或“自定义 SQL 服务”：
-- **单表常规列表/查询/分页**：统一使用通用列表接口（`GET /lowCode/data/${tableName}/list`），通过 `request` 直接调用，**无需设计自定义数据服务**。
-- **表单初始化/查看/修改详情回显**：统一使用通用详情接口（`GET /lowCode/data/${tableName}/${id}`），通过 `request` 直接调用，**绝对禁止使用自定义服务**。
+- **常规列表/查询/分页（无论是单表还是多表）**：统一且必须通过编写并调用自定义数据服务接口实现（如 `api_get_list_xxx` 或 `api_get_combined_xxx`），绝对不要使用 `/lowCode/data/${tableName}/list` 通用列表接口。
+- **表单初始化/查看/修改详情回显（即模块表单查询）**：统一使用通用详情接口（`GET /lowCode/data/${tableName}/${id}`），通过 `request` 直接调用，**这是唯一允许使用通用接口的查询操作**。
 - **ECharts 统计图表/指标卡**：通常需要聚合统计（如 `GROUP BY`, `COUNT`, `SUM`），必须设计为自定义服务，命名如 `api_chart_xxx` 或 `api_stats_xxx`。
-- **跨表复杂联合查询列表**：如需要多表 `LEFT JOIN`，必须设计为自定义联合服务，命名如 `api_get_combined_xxx`。
-- **树形/下拉选项数据**：如果有分类树或常量选择，强制调用系统统一分类接口 `/system/categoryTree/tree`。
+- **树形/下拉选项数据**：如果有分类树或常量选择，强制调用系统统一分类接口 `/system/categoryTree/tree`。并在分析报告的映射表中，明确备注它是外键主键ID（如 `category_id`），还是常量编码字符串标识（如紧急级别 `jxjb` 对应 `normal`/`urgent`）。这直接决定后续代码生成中，选项 options 的 value 属性是绑定 id 还是绑定 node_value。
 
 ## 3. 输出结构 (必须且只能遵循以下格式)
 请以 `<analysis>` 围栏输出，不要输出 any JSON、Vue 代码或其它 Markdown 解释。

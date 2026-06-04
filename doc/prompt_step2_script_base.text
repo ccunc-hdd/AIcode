@@ -78,14 +78,16 @@ const formMode = computed(() => {
 
 ### 3.3 标准 CRUD 方法（getList / getDetail / submitForm / handleDelete 等）
 请参照低代码规范编写这几个核心方法：
-- `getList()`：发起 `GET /lowCode/data/${tableName.value}/list` 请求。
+- `getList()`：列表查询接口，除了模块表单查询（`getDetail`）使用通用接口外，常规列表查询统一且必须使用自定义数据服务接口。具体使用 `POST /api/lc/data-service/服务编码` 请求该服务。因为是 POST 请求，查询参数**必须直接作为请求体（body）**传入，例如：`request.post('/api/lc/data-service/xxx', queryParams)`。
 - `getDetail()`：发起 `GET /lowCode/data/${tableName.value}/${id}` 请求，回填至 `form`。
 - `submitForm()`：根据 `formMode.value` 进行通用新增（`post`）或修改（`put`）。
 - `handleDelete(row)`：根据主键删除数据。
 - `handleBatchDelete()`：批量删除。
-- `handleExport()` 和 `handleImportUpload()`：按照匿名 GET 和 FormData POST 模板实现。
+- `handleExport()`：发起导出。使用 `window.open(import.meta.env.VITE_APP_BASE_API + \`/lowCode/data/\${tableName.value}/export?ids=\${ids}\`, '_blank')`（必须前置 base API 地址）。
+- `downloadTemplate()`：下载导入模板。通过导出接口带上分页限制实现，使用 `window.open(import.meta.env.VITE_APP_BASE_API + \`/lowCode/data/\${tableName.value}/export?pageNum=1&pageSize=0\`, '_blank')`。
+- `handleImportSubmit()` / `handleImportUpload()`：通过 FormData POST 上传到 `/lowCode/data/\${tableName.value}/import`（需使用 request.post 自动注入 headers 和 token 鉴权）。
 - `getRoutePath(path)`：路由拼接前缀逻辑。
-- `openDialog(mode, row)`：弹出弹窗并跳转路由。
+- `openDialog(mode, row)`：设置弹窗状态打开表单弹窗。具体逻辑为：`formModeVal.value = mode; formId.value = (row && row.id) ? row.id : ''; dialogVisible.value = true;` 绝对不要使用 router.push 离开当前页面。
 - `handleFormSuccess()`：子组件保存成功后的回调。
 
 ## 4. 输出契约（唯一）
