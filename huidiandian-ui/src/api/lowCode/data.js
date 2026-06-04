@@ -51,3 +51,18 @@ export function delModelData(tableName, ids) {
         method: 'delete'
     })
 }
+
+// 批量修改动态数据
+export function batchUpdateModelData(tableName, ids, data) {
+    const idList = typeof ids === 'string' ? ids.split(',') : (Array.isArray(ids) ? ids : [ids]);
+    const dataList = idList.map(id => ({
+        id: id,
+        ...data
+    }));
+    return request({
+        url: '/lowCode/data/' + tableName + '/batch',
+        method: 'put',
+        data: dataList
+    })
+}
+
