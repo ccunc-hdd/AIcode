@@ -1,5 +1,4 @@
-```text
-# 任务：重写 Vue 页面 HTML 模板，实现动态数据绑定 (步骤 3.1)
+# 任务：重写 Vue 页面 HTML 模板，实现动态数据绑定 (步骤 3)
 
 ## 0. 你的角色与交付物
 - 角色：前端开发专家。
@@ -13,11 +12,12 @@
 - [ ] view 模式置灰：所有输入控件（`el-input`, `el-select`, `el-tree-select`, `el-radio-group`, `el-date-picker` 等）都必须添加 `:disabled="formMode === 'view'"` 绑定。
 - [ ] 按钮显隐控制：提交、新增、保存、删除等操作类按钮添加 `v-if="formMode !== 'view'"`。关闭、导出、打印按钮不隐藏。
 - [ ] 弹窗重构：所有原有弹窗的 `el-dialog` 中的内容（如 `<iframe>` 等）统一替换为 `<dynamic-renderer>`。
+- [ ] **物理边界标记完整性**：必须 100% 完整保留静态 HTML 模板中原有的 `<!-- LC_DYNAMIC_START: ... -->` 与 `<!-- LC_DYNAMIC_END -->` 注释以及所有的 `data-lc-*` 自定义属性，绝对禁止删除或修改。
 
 ## 2. 输入参数 (由平台注入)
 | 占位符 | 含义 |
 |--------|------|
-| `{generated_script_setup}` | 步骤二生成的 Script Setup 代码（附录 A） |
+| `{generated_script_setup}` | 步骤 2.2 生成的完整 Script Setup 代码（附录 A） |
 | 上轮上下文 | 静态 Vue 源码与表结构 |
 
 **读取优先级**：先阅读附录 A 确定所有 ref/函数名，再参考静态 HTML，保留原有 CSS 类名和页面布局结构，仅替换数据展示与交互。
@@ -72,6 +72,10 @@
   </div>
   ```
 
+### 3.5 保留低代码数据边界预标记 [CRITICAL]
+- 静态 Vue 源文件中的所有 `<!-- LC_DYNAMIC_START: ... -->` 和 `<!-- LC_DYNAMIC_END -->` 注释，以及所有 DOM 元素上的 `data-lc-*` 属性（如 `data-lc-type`, `data-lc-table` 等），是低代码平台识别和绑定数据的唯一依据。
+- 在重写 HTML 模板时，**必须 100% 完整保留这些注释和 data-lc-* 属性**，绝对禁止以任何形式删除或修改它们！
+
 ## 4. 输出契约（唯一）
 **只输出以下格式的内容，不要任何多余文字：**
 ```vue
@@ -88,4 +92,3 @@
 ```
 
 **开始重写 `<template>` 模板：**
-```vue
