@@ -8,7 +8,7 @@ export function getToken() {
 }
  
 export function setToken(token) {
-  return Cookies.set(TokenKey, token, { expires: 7, path: '/' })
+  return Cookies.set(TokenKey, token, { path: '/' })
 }
  
 export function removeToken() {
@@ -20,7 +20,7 @@ export function getRefreshToken() {
 }
  
 export function setRefreshToken(token) {
-  return Cookies.set(RefreshTokenKey, token, { expires: 7, path: '/' })
+  return Cookies.set(RefreshTokenKey, token, { path: '/' })
 }
  
 export function removeRefreshToken() {

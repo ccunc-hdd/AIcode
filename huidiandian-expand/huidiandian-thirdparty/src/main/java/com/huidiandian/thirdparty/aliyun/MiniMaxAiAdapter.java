@@ -30,7 +30,7 @@ public class MiniMaxAiAdapter {
     private static final MediaType JSON_MEDIA = MediaType.get("application/json; charset=utf-8");
 
     private static final String DEFAULT_MODEL = "MiniMax-M2.5-highspeed";
-    private static final int DEFAULT_MAX_TOKENS = 4096;
+    private static final int DEFAULT_MAX_TOKENS = 128000;
 
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
@@ -67,56 +67,6 @@ public class MiniMaxAiAdapter {
         log.info("MiniMaxAiAdapter 初始化完成，API地址：{}", config.getBaseUrl());
     }
 
-    /**
-     * 同步文本生成 (用于低代码自动修正场景)
-     */
-    public String generateText(String systemPrompt, String userPrompt) {
-        try {
-            String url = config.getBaseUrl() + CHAT_COMPLETION_PATH;
-            Map<String, Object> reqMap = buildRequestParams(systemPrompt, userPrompt);
-            reqMap.put("stream", false); // 设为同步
-            String reqJson = JSON.toJSONString(reqMap);
-
-            RequestBody body = RequestBody.create(JSON_MEDIA, reqJson);
-            Request okRequest = new Request.Builder()
-                    .url(url)
-                    .post(body)
-                    .addHeader("Content-Type", "application/json")
-                    .build();
-
-            try (okhttp3.Response okResponse = client.newCall(okRequest).execute()) {
-                if (!okResponse.isSuccessful()) {
-                    String errorContent = okResponse.body() != null ? okResponse.body().string() : "无错误内容";
-                    throw new RuntimeException("MiniMax 同步请求失败：" + errorContent);
-                }
-                String resStr = okResponse.body().string();
-                JSONObject jsonObject = JSON.parseObject(resStr);
-                
-                // 解析返回内容choices[0].message.content
-                if (jsonObject.containsKey("choices")) {
-                    JSONArray choicesArray = jsonObject.getJSONArray("choices");
-                    if (choicesArray != null && !choicesArray.isEmpty()) {
-                        JSONObject firstChoice = choicesArray.getJSONObject(0);
-                        if (firstChoice != null && firstChoice.containsKey("message")) {
-                            JSONObject msgObj = firstChoice.getJSONObject("message");
-                            if (msgObj != null && msgObj.containsKey("content")) {
-                                return msgObj.getString("content");
-                            }
-                        }
-                    }
-                }
-                
-                if (jsonObject.containsKey("reply")) {
-                    return jsonObject.getString("reply");
-                }
-                return resStr;
-            }
-        } catch (Exception e) {
-            log.error("MiniMax 同步生成异常", e);
-            throw new RuntimeException("MiniMax 同步对话失败: " + e.getMessage());
-        }
-    }
-
     public void streamChat(String systemPrompt, String userPrompt, String taskId, SseEmitter emitter) {
         executor.execute(() -> {
             try {
@@ -142,12 +92,12 @@ public class MiniMaxAiAdapter {
                                 okResponse.code(), errorContent);
                         log.error(errorMsg);
                         emitter.send(SseEmitter.event().data("Error: " + errorMsg));
-                        emitter.complete();
+                        emitter.completeWithError(new RuntimeException(errorMsg));
                         return;
                     }
                     if (okResponse.body() == null) {
                         emitter.send(SseEmitter.event().data("Error: 响应体为空"));
-                        emitter.complete();
+                        emitter.completeWithError(new RuntimeException("响应体为空"));
                         return;
                     }
                     try (BufferedReader reader = new BufferedReader(
@@ -186,7 +136,7 @@ public class MiniMaxAiAdapter {
                 } catch (IOException ex) {
                     log.error("发送错误信息失败", ex);
                 }
-                emitter.complete();
+                emitter.completeWithError(e);
             }
         });
     }
