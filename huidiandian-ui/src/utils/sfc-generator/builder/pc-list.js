@@ -62,7 +62,7 @@ function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols) {
   if (listCols.length > 0) {
     const firstCol = listCols[0];
     const dialogType = firstCol.relateType || 'select';
-    const firstColHtml = firstCol.componentType === 'input-relate' 
+    const firstColHtml = firstCol.componentType === 'input-relate'
       ? `              <div @click="handleView(scope.row)" style="cursor: pointer;">
                 <RelatedField v-model="scope.row.${firstCol.columnName}" table-name="${table.tableName}" column-name="${firstCol.columnName}" dialog-type="${dialogType}" show-type="title" :disabled="true" />
               </div>`
@@ -124,7 +124,7 @@ ${innerHtml}
             </template>
           </el-table-column>` : '';
 
-  const opsButtonsHtml = isFlow 
+  const opsButtonsHtml = isFlow
     ? `              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">修改</el-button>
               <template v-if="true">
                 <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="scope.row.audit_status == '0' || !scope.row.audit_status">提交审核</el-button>
@@ -261,7 +261,7 @@ const previewOpen = ref(false);
 const previewSrc = ref("");
 const previewTitle = ref("");
 
-const modelId = ref(${table.id});
+const modelId = ref('${table.id}');
 const tableName = ref('${table.tableName}');
 const appId = ref(sessionStorage.getItem('App-Id'));
 

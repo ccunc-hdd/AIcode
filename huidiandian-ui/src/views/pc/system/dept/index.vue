@@ -77,7 +77,14 @@
                </el-col>
                <el-col :span="12">
                   <el-form-item label="负责人" prop="leader">
-                     <el-input v-model="form.leader" placeholder="请输入负责人" maxlength="20" />
+                     <el-row :gutter="10">
+                        <el-col :span="16">
+                           <el-input v-model="leaderName" placeholder="请选择负责人" readonly @click="openUserDialog" />
+                        </el-col>
+                        <el-col :span="8">
+                           <el-button type="primary" icon="Search" @click="openUserDialog" style="width: 100%">选择</el-button>
+                        </el-col>
+                     </el-row>
                   </el-form-item>
                </el-col>
                <el-col :span="12">
@@ -107,11 +114,50 @@
             </div>
          </template>
       </el-dialog>
+
+      <!-- 用户选择弹窗 -->
+      <el-dialog title="选择用户" v-model="userDialogOpen" width="800px" append-to-body>
+         <el-form :model="userQueryParams" ref="userQueryRef" :inline="true">
+            <el-form-item label="用户名" prop="userName">
+               <el-input v-model="userQueryParams.userName" placeholder="请输入用户名" clearable style="width: 200px"
+                  @keyup.enter="getUserList" />
+            </el-form-item>
+            <el-form-item label="昵称" prop="nickName">
+               <el-input v-model="userQueryParams.nickName" placeholder="请输入昵称" clearable style="width: 200px"
+                  @keyup.enter="getUserList" />
+            </el-form-item>
+            <el-form-item>
+               <el-button type="primary" icon="Search" @click="getUserList">搜索</el-button>
+               <el-button icon="Refresh" @click="resetUserQuery">重置</el-button>
+            </el-form-item>
+         </el-form>
+         <el-table v-loading="userLoading" :data="userList" row-key="id">
+            <el-table-column prop="userName" label="用户名" width="150"></el-table-column>
+            <el-table-column prop="nickName" label="昵称" width="150"></el-table-column>
+            <el-table-column prop="email" label="邮箱" width="200"></el-table-column>
+            <el-table-column prop="phone" label="手机号" width="150"></el-table-column>
+            <el-table-column label="操作" align="center" width="100">
+               <template #default="scope">
+                  <el-button type="primary" size="small" @click="selectUser(scope.row)">选择</el-button>
+               </template>
+            </el-table-column>
+         </el-table>
+         <el-pagination
+            @size-change="handleUserSizeChange"
+            @current-change="handleUserCurrentChange"
+            :current-page="userQueryParams.pageNum"
+            :page-sizes="[10, 20, 30, 50]"
+            :page-size="userQueryParams.pageSize"
+            :total="userTotal"
+            layout="total, sizes, prev, pager, next, jumper">
+         </el-pagination>
+      </el-dialog>
    </div>
 </template>
 
 <script setup name="Dept">
 import { listDept, getDept, delDept, addDept, updateDept, listDeptExcludeChild } from "@/api/system/dept"
+import { listUser } from "@/api/system/user"
 
 const { proxy } = getCurrentInstance()
 const { sys_normal_disable } = proxy.useDict("sys_normal_disable")
@@ -124,6 +170,18 @@ const title = ref("")
 const deptOptions = ref([])
 const isExpandAll = ref(true)
 const refreshTable = ref(true)
+const leaderName = ref("")
+const userDialogOpen = ref(false)
+const userList = ref([])
+const userLoading = ref(false)
+const userTotal = ref(0)
+
+const userQueryParams = reactive({
+   pageNum: 1,
+   pageSize: 10,
+   userName: undefined,
+   nickName: undefined
+})
 
 const data = reactive({
    form: {},
@@ -169,6 +227,7 @@ function reset() {
       email: undefined,
       status: "0"
    }
+   leaderName.value = ""
    proxy.resetForm("deptRef")
 }
 
@@ -213,6 +272,14 @@ function handleUpdate(row) {
    })
    getDept(row.id).then(response => {
       form.value = response.data
+      if (form.value.leader) {
+         listUser({ pageNum: 1, pageSize: 100 }).then(res => {
+            const user = res.rows.find(u => u.id === form.value.leader)
+            if (user) {
+               leaderName.value = user.nickName
+            }
+         })
+      }
       open.value = true
       title.value = "修改部门"
    })
@@ -237,6 +304,50 @@ function submitForm() {
          }
       }
    })
+}
+
+/** 打开用户选择弹窗 */
+function openUserDialog() {
+   userQueryParams.pageNum = 1
+   getUserList()
+   userDialogOpen.value = true
+}
+
+/** 查询用户列表 */
+function getUserList() {
+   userLoading.value = true
+   listUser(userQueryParams).then(response => {
+      userList.value = response.rows
+      userTotal.value = response.total
+      userLoading.value = false
+   })
+}
+
+/** 重置用户查询条件 */
+function resetUserQuery() {
+   userQueryParams.pageNum = 1
+   userQueryParams.userName = undefined
+   userQueryParams.nickName = undefined
+   getUserList()
+}
+
+/** 选择用户 */
+function selectUser(row) {
+   form.value.leader = row.id
+   leaderName.value = row.nickName
+   userDialogOpen.value = false
+}
+
+/** 用户分页大小改变 */
+function handleUserSizeChange(val) {
+   userQueryParams.pageSize = val
+   getUserList()
+}
+
+/** 用户分页页码改变 */
+function handleUserCurrentChange(val) {
+   userQueryParams.pageNum = val
+   getUserList()
 }
 
 /** 删除按钮操作 */

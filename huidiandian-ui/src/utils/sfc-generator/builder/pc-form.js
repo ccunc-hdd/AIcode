@@ -40,7 +40,7 @@ ${formItems}
 
 function genScript(table, columns) {
   const businessCols = columns.filter(col => col.columnCategory === "business");
-  
+
   const optionsInit = businessCols
     .filter(col => isSelectType(col.componentType))
     .map(col => `const ${col.columnName}Options = ref([]);`)
@@ -117,7 +117,7 @@ const currentId = computed(() => {
 
 const formRef = ref();
 const submitLoading = ref(false);
-const modelId = ref(${table.id});
+const modelId = ref('${table.id}');
 const tableName = ref('${table.tableName}');
 const appId = ref(sessionStorage.getItem('App-Id'));
 
@@ -194,9 +194,9 @@ ${uploadSubmitLogic}
           emit('success', entryId);
           // 如果是作为组件子项（有 props.mode）或者是关联新增，则在此终止，防止对主路由产生副作用
           if (props.mode || currentMode.value === 'relate') return;
-          
+
           emit('switch-mode', 'view', entryId);
-          
+
           if (router && route && route.path && route.path.includes('/dynamic/')) {
             router.push({ path: route.path, query: { ...route.query, mode: 'view', id: entryId } });
           }
