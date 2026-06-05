@@ -1,6 +1,7 @@
 package com.huidiandian.ai.mapper;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.huidiandian.ai.domain.AiModelConfig;
 
 /**
@@ -71,5 +72,13 @@ public interface AiModelConfigMapper
      * @param excludeId 排除的ID
      * @return 结果
      */
-    public int updateOtherDefaultToNonDefault(Long excludeId);
+    public int updateOtherDefaultToNonDefault(@Param("excludeId") Long excludeId);
+
+    /**
+     * 将除指定ID之外的其他大模型状态置为停用 (1)
+     * 
+     * @param excludeId 排除的ID
+     * @return 结果
+     */
+    public int updateOtherStatusToDisabled(@Param("excludeId") Long excludeId);
 }

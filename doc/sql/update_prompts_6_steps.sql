@@ -36,7 +36,8 @@ VALUES (320000000000000001, '页面静态转动态_分析', 'general', '0', '分
 5. **树形组件/左侧分类树**：作为联动过滤的层级节点数据。
 
 ### 2.2 物理表与物理列对齐 (CRITICAL)
-- 找出上述数据区块对应的**真实物理表名**和**真实物理列名**（必须来源于附录 B，严禁凭空想象任何列名）。
+- 找出上述数据区块对应的**真实物理表名**和**真实物理列名**（必须来源于附录 B，严禁凭空想象任何表名与列名）。
+- **概念语义映射原则（表名白名单）**：静态 Vue 页面中可能会包含硬编码的 Mock 表名（如 `lc_cg`, `lc_cglx`, `lc_sssb` 等）。**绝对禁止**直接在分析和 SQL 中使用这些 Mock 表名，除非它们也存在于附录 B 中！你必须根据业务含义，将页面的各个概念板块语义映射到附录 B 中真实存在的物理表。例如，将“场馆类型”映射到“项目类型 [lc_xmlx]”，将“场馆”映射到“项目建设 [lc_xmjs]”，将“设施设备”映射到“阶段进展 [lc_jdgz]”等。
 - **字段存在性核对原则（对齐附录 B）**：对于扫描出的每一个 Mock 变量（如 `row.creator`）：
   - 检查附录 B 中是否存在同义的物理列名（通常是下划线命名，如 `create_by`）。
   - **如果找不到对应物理列**：必须在映射表的【备注/校验状态】中明确标记为：`✖ 物理字段不存在 (后续在 SQL 中将用 NULL 填充或直接丢弃列，绝对禁止凭空捏造物理列)`。
@@ -45,11 +46,12 @@ VALUES (320000000000000001, '页面静态转动态_分析', 'general', '0', '分
 
 ### 2.3 决定数据服务接口类型
 根据以下规则，将各个页面区块的数据加载设计为“通用 CRUD”或“自定义 SQL 服务”：
-- **单表常规列表/查询/分页**：统一使用通用列表接口（`GET /lowCode/data/${tableName}/list`），通过 `request` 直接调用，**无需设计自定义数据服务**。
+- **单表无关联常规列表/查询/分页**：统一使用通用列表接口（`GET /lowCode/data/${tableName}/list`），通过 `request` 直接调用，**无需设计自定义数据服务**。
+- **多表联合/复杂跨表列表/查询/分页**：必须通过编写并调用自定义数据服务接口实现（如 `api_get_combined_xxx`），**绝对不要使用通用列表接口**。
 - **表单初始化/查看/修改详情回显**：统一使用通用详情接口（`GET /lowCode/data/${tableName}/${id}`），通过 `request` 直接调用，**绝对禁止使用自定义服务**。
 - **ECharts 统计图表/指标卡**：通常需要聚合统计（如 `GROUP BY`, `COUNT`, `SUM`），必须设计为自定义服务，命名如 `api_chart_xxx` 或 `api_stats_xxx`。
-- **跨表复杂联合查询列表**：如需要多表 `LEFT JOIN`，必须设计为自定义联合服务，命名如 `api_get_combined_xxx`。
-- **树形/下拉选项数据**：如果有分类树或常量选择，强制调用系统统一分类接口 `/system/categoryTree/tree`。
+- **树形/下拉选项数据**：如果有分类树或常量选择，强制调用系统统一分类接口 `/system/categoryTree/tree`。并在分析报告的映射表中，明确备注其关联的物理列名（如 `category_id` 或 `jxjb`）。后续代码生成中，选项 options 的 value 属性一律绑定通用树节点的 `id`（数字 ID），绝对不需要绑定或引入 any `node_value`。**绝对禁止设计任何自定义 SQL 服务，也绝对禁止调用 `/system/dict/data/type/{type}` 等字典接口。**
+- **数据写入、操作及导入导出操作（新增、修改表单提交、删除、数据导入导出等）**：一律直接由平台的内置通用接口和通用功能直接处理，**绝对禁止为其设计任何自定义 SQL 服务**（例如：新增/修改提交、批量删除、数据导入 `api_import_xxx` 等，均无需设计自定义服务，应在方案规划清单中标记是否需要自定义服务为“否”）。自定义 SQL 服务仅允许用于**只读的多表联合列表查询、图表统计、指标卡计算等复杂查询场景**。
 
 ## 3. 输出结构 (必须且只能遵循以下格式)
 请以 `<analysis>` 围栏输出，不要输出 any JSON、Vue 代码或其它 Markdown 解释。
@@ -91,19 +93,14 @@ VALUES (320000000000000001, '页面静态转动态_分析', 'general', '0', '分
 `{target_template_summary}`
 
 ## 附录 B：数据库表结构
-- 业务表名清单：`{target_node_modules_tableNames}`
-- 业务表字段明细：`{target_node_modules_columns_columnNames}`
-- 业务表关联关系：`{target_nodes_modules_columns_relate}`
-- 角色详情：`{roles}`
-
-**固定系统表结构（`sys_`前缀）**：
-- `sys_user`：id, dept_id, unit_id, user_name, nick_name, email, phonenumber, status, del_flag
-- `sys_dept`：id, parent_id, ancestors, dept_name, order_num, status, del_flag
-- `sys_category_tree`：id, category_type, parent_id, ancestors, node_name, node_value, order_num, status, ext_data, create_by, create_time, update_by, update_time
-
-## 附录 C：现有 Vue 源文件
-```
-———————{target_template} 页面 VUE 文件代码开始—————————
+- 业务�### 3.5 绝对零物理字段与物理表捏造防幻觉红线（最高优先级红线）
+- **绝对物理表白名单原则**：你在 SQL 中作为物理表使用的每一个表名（如 `FROM lc_xxx`），**必须且只能**存在于附录 B 的业务表名清单中！静态 Vue 页面中可能包含硬编码的 Mock 表名（如 `lc_cg`, `lc_cglx`），如果它们不在附录 B 中，你**绝对禁止**在 SQL 中查询它们。你必须使用步骤 1.1 语义映射出来的真实物理表名（如 `lc_xmjs`, `lc_xmlx`, `lc_jdgz` 等）！
+- **物理列白名单原则**：你在 SQL 中作为物理列使用的每一个字段（如 `t.column_name`），**必须且只能**存在于附录 B 的物理列明细表中。
+- **严禁根据 Mock 属性猜测物理字段**：如果前端页面中展示了某项数据（如 `row.creator` 或 `row.phone`），但你在附录 B 对应的表字段明细中**找不到**对应的下划线物理列，你**绝对不能**在 SQL 中编写 `t.creator` 或 `t.phone` 等臆造字段！
+- **对于物理缺失字段的替代方案**：如果前端有数据请求，但物理表结构中确实没有提供该列：
+  - **在 SELECT 中**：你可以直接在 SQL 中选择 `NULL AS creator` 或 `'''' AS phone`，或者**直接在 SELECT 中删掉这列**，绝对允许前端展示为空，也坚决不允许在 SQL 中编造字段。
+  - **在 WHERE/ON/GROUP BY/ORDER BY 中**：如果过滤条件对应的字段在物理表中不存在，**必须彻底删掉该过滤条件**，绝对禁止将其写入 SQL 语句中，否则会导致数据库直接报错崩溃！
+  - **字段大小写规范**：表中的物理列名均为**下划线命名**（如 `create_time`）。任何在 SQL 物理字段位置出现驼峰拼写字段名（如 `WHERE t.createTime = ...`）的行为，或者将别名写到了 WHERE 中的行为，均属严重违规！页面 VUE 文件代码开始—————————
 {target_template_html}
 ———————{target_template} 页面 VUE 文件代码结束—————————
 ```
@@ -185,6 +182,15 @@ VALUES (320000000000000002, '页面静态转动态_编写SQL', 'general', '0', '
   - **在 SELECT 中**：你可以直接在 SQL 中选择 `NULL AS creator` 或 `'''' AS phone`，或者**直接在 SELECT 中删掉这列**，绝对允许前端展示为空，也坚决不允许在 SQL 中编造字段。
   - **在 WHERE/ON/GROUP BY/ORDER BY 中**：如果过滤条件对应的字段在物理表中不存在，**必须彻底删掉该过滤条件**，绝对禁止将其写入 SQL 语句中，否则会导致数据库直接报错崩溃！
   - **字段大小写规范**：表中的物理列名均为**下划线命名**（如 `create_time`）。任何在 SQL 物理字段位置出现驼峰拼写字段名（如 `WHERE t.createTime = ...`）的行为，或者将别名写到了 WHERE 中的行为，均属严重违规！
+
+### 3.6 绝对禁止为常规 CRUD 及导入导出操作编写自定义 SQL（红线六）
+- 绝对禁止为以下常规操作规划或编写自定义 SQL 数据服务：
+  - 新增/添加数据（`INSERT INTO ...`）
+  - 修改/更新数据（`UPDATE ...`，除非是特殊的自定义批量更新场景）
+  - 物理删除或逻辑删除数据（`DELETE ...` 或单个 `UPDATE del_flag = ''''1''''`）
+  - 数据导入操作（`api_import_xxx` 或 `INSERT` 循环插入）
+  - 数据导出操作（`api_export_xxx` 或 `SELECT` 全量导出）
+- 这些常规操作一律直接使用低代码平台内置的通用 CRUD 接口和导入导出功能处理，绝对不需要也不能设计自定义 SQL。自定义 SQL 只允许用于**只读的多表联合列表查询、图表统计、指标卡计算等复杂查询场景**。
 
 ## 4. 输出格式契约 (唯一)
 请以 `<sqls>` 围栏输出，不要输出任何 JSON、Vue 代码或其它 Markdown 解释。
@@ -390,7 +396,7 @@ const formMode = computed(() => {
 - `handleBatchDelete()`：批量删除。
 - `handleExport()` 和 `handleImportUpload()`：按照匿名 GET 和 FormData POST 模板实现。
 - `getRoutePath(path)`：路由拼接前缀逻辑。
-- `openDialog(mode, row)`：弹出弹窗并跳转路由。
+- `openDialog(mode, row)`：设置弹窗状态打开表单弹窗。具体逻辑为：`formModeVal.value = mode; formId.value = (row && row.id) ? row.id : ''''; dialogVisible.value = true;` 绝对不要使用 router.push 离开当前页面。
 - `handleFormSuccess()`：子组件保存成功后的回调。
 
 ## 4. 输出契约（唯一）

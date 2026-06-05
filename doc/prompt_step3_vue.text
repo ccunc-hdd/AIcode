@@ -49,12 +49,14 @@
     <el-input v-model="form.customer_name" :disabled="formMode === 'view'" />
   </el-form-item>
   ```
-- **下拉选择 (el-option)**：`:value` 统一绑定 `item.id`，`:label` 绑定 `item.name`，`:key` 绑定 `item.id`。注：在 JS 脚本中，对应字典常量的 Option 数组中的 `id` 属性已经根据规范映射为了 `node_value || id`，因此在模板层统一绑定 `item.id` 即可。
+- **下拉选择 (el-option)**：`:value` 统一且必须绑定 `item.id`，`:label` 绑定 `item.name`，`:key` 绑定 `item.id`。*(注：在步骤 2.2 生成的 JS 脚本中，已将选项列表的 `id` 属性统一且只能映射为通用树节点的数字 `id`，因此在 HTML 模板层统一且必须绑定 `item.id` 即可，防后端报类型错误)*。
   ```html
   <el-select v-model="form.category_id" :disabled="formMode === 'view'">
     <el-option v-for="item in categoryIdOptions" :key="item.id" :label="item.name" :value="item.id" />
   </el-select>
   ```
+- **树形联动过滤查询 (el-tree)**：
+  在左侧树形筛选等数据区域，统一且必须绑定 `:data="categoryTreeData"` 并确保 `@node-click="handleTreeNodeClick"` 传递节点的物理主键以刷新 `queryParams` 外键字段，实现与异步 JS 的完美对齐。
 - **表格数据列 (el-table-column)**：`prop` 必须使用物理下划线字段名。
   ```html
   <el-table-column prop="customer_name" label="客户名称" />

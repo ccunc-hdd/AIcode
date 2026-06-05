@@ -267,6 +267,7 @@ function handleStatusChange(row) {
     return updateModelConfig(row);
   }).then(() => {
     proxy.$modal.msgSuccess(text + "成功");
+    getList();
   }).catch(function() {
     row.status = row.status === "0" ? "1" : "0";
   });

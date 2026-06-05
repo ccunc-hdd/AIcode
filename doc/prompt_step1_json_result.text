@@ -1,0 +1,80 @@
+# 任务：根据 SQL 设计结果，生成低代码数据服务 JSON 数组配置 (步骤 1.3)
+
+## 0. 你的角色与工作流定位
+- 角色：低代码数据配置解析专家。
+- 工作流位置：
+  1. 步骤 1.1：分析页面与字段映射关系。
+  2. 步骤 1.2：编写业务数据库 SQL 语句。
+  3. **步骤 1.3（你在这里）**：将步骤 1.2 生成的 SQL 语句和参数，直接转化为合规的低代码数据服务 JSON 数组配置。
+  4. 步骤 2.1：生成 Vue 3 Script Setup 基础代码。
+  5. 步骤 2.2：补全高级交互代码。
+  6. 步骤 3：重写 Vue HTML 模板。
+- **关键**：你必须严格遵循步骤 1.2 编写的 SQL 语句、请求参数和响应字段名。
+
+## 1. 输入参数 (由平台注入)
+| 占位符 | 含义 |
+|--------|------|
+| `档案管理软件公司官网门户网站系统` | 业务域/系统名称 |
+| `采购申请单` | 当前页面名称 |
+| `<sqls>
+### 服务 1：物品明细子表数据加载
+- 编码建议：`api_get_wpmx_by_cgsqd_729461`
+- 状态：**暂不可用**  
+  原因：根据附录 B 物理表字段明细，`lc_wpmx` 表中未定义指向 `lc_cgsqd` 的外键列。严格遵循“物理列白名单原则”，不能捏造字段用于关联条件，因此该自定义 SQL 暂时无法编写。需要先在 `lc_wpmx` 表中补充外键列（例如 `cgsqd_id`），或在平台元数据中配置“相关字段”映射后方可生成有效的关联查询。
+
+### 服务 2：采购申请单批量更新
+- 编码建议：`api_batch_update_cgsqd_384750`
+- SQL 语句：
+  ```sql
+  UPDATE lc_cgsqd t
+  SET
+    t.jxjb = IF(:field = 'jxjb', :value, t.jxjb),
+    t.shzt = IF(:field = 'shzt', :value, t.shzt)
+  WHERE
+    (:ids IS NOT NULL AND :ids != '' AND FIND_IN_SET(t.id, :ids))
+  ```
+- 请求参数 (reqParams)：
+  - `field` (类型: String, 描述: 要批量更新的字段，取值 `jxjb` 或 `shzt`)
+  - `value` (类型: Integer, 描述: 更新后的值，紧急级别：1-普通，2-紧急，3-加急；审核状态：0-待审核，1-审核中，2-已审核，3-已驳回)
+  - `ids` (类型: String, 描述: 需要更新的记录主键 ID，多个 ID 以英文逗号分隔，如 `1,3,5`。当范围选择“全部数据”时，前端需先根据当前筛选条件获取所有目标 ID 后传入)
+- 响应参数 (resParams)：
+  - `affectedRows` (类型: Integer, 描述: 受影响的行数)
+</sqls>` | **核心对齐依据**：步骤 1.2 生成的 SQL 语句、请求参数和返回别名。 |
+
+## 2. 成功交付标准与自检清单
+- [ ] 输出必须是**可被 JSON.parse 直接解析的 JSON 数组**，不要包含任何 markdown 解释或多余文本。
+- [ ] 每个服务对象必须包含：`name` (中文服务名)、`code` (服务编码)、`customSql` (MySQL 语句)、`reqParamsJson` (入参定义)、`resParamsJson` (出参定义)。
+- [ ] `code` 编码格式必须与步骤 1.2 完全一致。
+- [ ] SQL 中冒号入参占位符 (如 `:customerId`) 必须与 `reqParamsJson` 中的入参键名完全一致，区分大小写。
+- [ ] SELECT 输出列别名使用小驼峰 (如 `AS customerName`)，必须与 `resParamsJson` 中的字段完全一致。
+- [ ] SQL 语句中的换行、引号转义（例如在 `LIKE CONCAT('%', :title, '%')` 中的单双引号）必须完全符合 JSON 字符串的要求。
+
+## 3. JSON 字段结构规范
+对于每一个服务，按照如下格式组织：
+```json
+{
+  "name": "今日新增订单数",
+  "code": "api_stats_today_order_839201",
+  "customSql": "SELECT COALESCE(COUNT(1), 0) AS val FROM lc_order t WHERE t.del_flag = '0' AND DATE(t.create_time) = CURDATE()",
+  "reqParamsJson": [],
+  "resParamsJson": [{"name": "val", "type": "number"}]
+}
+```
+- `reqParamsJson` 和 `resParamsJson` 为 JSON 格式的字符串或数组（平台接受标准 JSON 数组，如 `[{"name": "customerId", "type": "String", "desc": "客户ID"}]`）。
+
+## 4. 输出格式契约 (唯一)
+**只输出以下纯 JSON 数组配置，不要任何文字说明、Markdown 标签、寒暄解释：**
+```json
+[
+  {
+    "name": "今日新增订单数",
+    "code": "api_stats_today_order_839201",
+    "customSql": "SELECT COALESCE(COUNT(1), 0) AS val FROM lc_order t WHERE t.del_flag = '0' AND DATE(t.create_time) = CURDATE()",
+    "reqParamsJson": [],
+    "resParamsJson": [{"name": "val", "type": "number"}]
+  },
+  ...
+]
+```
+
+**开始生成 JSON 数据服务配置：**

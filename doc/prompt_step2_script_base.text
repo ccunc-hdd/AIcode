@@ -78,7 +78,9 @@ const formMode = computed(() => {
 
 ### 3.3 标准 CRUD 方法（getList / getDetail / submitForm / handleDelete 等）
 请参照低代码规范编写这几个核心方法：
-- `getList()`：列表查询接口，除了模块表单查询（`getDetail`）使用通用接口外，常规列表查询统一且必须使用自定义数据服务接口。具体使用 `POST /api/lc/data-service/服务编码` 请求该服务。因为是 POST 请求，查询参数**必须直接作为请求体（body）**传入，例如：`request.post('/api/lc/data-service/xxx', queryParams)`。
+- `getList()`：列表查询接口。请根据数据加载方案进行分流设计：
+  - 如果属于单表无关联列表加载，使用内置通用列表接口，发起 `GET /lowCode/data/${tableName.value}/list` 请求，查询参数 `queryParams` 必须作为 `params` 传入（即 `request.get(..., { params })`）。
+  - 如果属于多表联合/复杂跨表列表加载，统一且必须调用自定义数据服务接口。发起 `POST /api/lc/data-service/服务编码` 请求，由于是 POST 请求，查询参数 `queryParams` 必须直接作为**请求体（body）**传入（即 `request.post(..., queryParams)`）。
 - `getDetail()`：发起 `GET /lowCode/data/${tableName.value}/${id}` 请求，回填至 `form`。
 - `submitForm()`：根据 `formMode.value` 进行通用新增（`post`）或修改（`put`）。
 - `handleDelete(row)`：根据主键删除数据。

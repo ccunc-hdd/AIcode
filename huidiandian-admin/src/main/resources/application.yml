@@ -14,7 +14,9 @@ huidiandian:
   captchaType: char
   # 初始化数据库的 SQL 脚本路径
   initSqlPath: /Volumes/MacData/projects/base-ry/sql/init.sql
-
+  # 智能 Agent 核心配置
+  ai:
+    modelName: deepseek-v4-pro
   mq:
     topic: huidiandian_app_topic
     tag: app_creation
@@ -276,3 +278,4 @@ aliyun:
     imagesegEndpoint: imageseg.cn-shanghai.aliyuncs.com
     # 视频抠像服务域名
     videorecogEndpoint: videorecog.cn-shanghai.aliyuncs.com
+

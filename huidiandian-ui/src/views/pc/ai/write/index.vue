@@ -284,14 +284,19 @@
       </div>
 
       <div class="wizard-body">
-        <div class="step-indicator">
-          <el-icon>
-            <Document />
-          </el-icon>
-          <span>第 {{ currentWizardStep + 1 }} 步：{{ wizardSteps[currentWizardStep] }}</span>
-          <el-tag v-if="currentWizardStep < 6" type="warning" effect="light" round style="margin-left: 10px;">
-            请在同一轮对话中使用
-          </el-tag>
+        <div class="step-indicator" style="display: flex; align-items: center; justify-content: space-between; width: 100%;">
+          <div style="display: flex; align-items: center;">
+            <el-icon>
+              <Document />
+            </el-icon>
+            <span style="margin-left: 5px;">第 {{ currentWizardStep + 1 }} 步：{{ wizardSteps[currentWizardStep] }}</span>
+            <el-tag v-if="currentWizardStep < 6" type="warning" effect="light" round style="margin-left: 10px;">
+              请在同一轮对话中使用
+            </el-tag>
+          </div>
+          <el-button v-if="currentWizardStep < 6" type="danger" size="small" icon="Cpu" :loading="agentRunning" @click="handleRunAgent">
+            AI一键转换 (Agent)
+          </el-button>
         </div>
 
         <!-- 第一步：分析页面映射 -->
@@ -443,6 +448,26 @@
       </template>
     </el-dialog>
 
+    <!-- Agent 运行进度对话框 -->
+    <el-dialog title="AI 一键转换 Agent" v-model="agentDialogOpen" width="650px" append-to-body :close-on-click-modal="false" :close-on-press-escape="false" :show-close="!agentRunning">
+      <div class="agent-progress-container" style="padding: 10px;">
+        <el-progress :percentage="agentPercentage" :status="agentProgressStatus" :stroke-width="18" striped striped-flow />
+        <div class="agent-status-text" style="margin-top: 15px; font-weight: bold; color: #303133; font-size: 15px;">
+          {{ agentStatusText }}
+        </div>
+        <div class="agent-logs-box" style="margin-top: 15px; background-color: #1e1e1e; color: #f5f7fa; padding: 15px; border-radius: 6px; height: 300px; overflow-y: auto; font-family: 'Consolas', 'Courier New', monospace; font-size: 12px; line-height: 1.6; border: 1px solid #333;">
+          <div v-for="(log, idx) in agentLogs" :key="idx" style="margin-bottom: 4px;" :style="{ color: log.type === 'error' ? '#f56c6c' : (log.type === 'warning' ? '#e6a23c' : (log.type === 'success' ? '#67c23a' : '#abb2bf')) }">
+            [{{ log.time }}] {{ log.text }}
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button :disabled="agentRunning" type="primary" @click="agentDialogOpen = false">确 定</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
     <!-- 数据服务编辑/详情对话框 -->
     <DataServiceDialog v-model="dataServiceOpen" :title="dataServiceTitle" :data="serviceData" :readonly="isView"
       :nodeId="form.pageCategory" :moduleId="form.modelId" :templateId="form.id" @success="getAssociatedServices" />
@@ -520,6 +545,16 @@ const wizardScriptCode = ref('');
 const wizardTemplateCode = ref('');
 const wizardVueCode = ref('');
 const wizardSqlList = ref([]);
+
+// Agent 智能一键转换相关状态
+const agentRunning = ref(false);
+const agentDialogOpen = ref(false);
+const agentPercentage = ref(0);
+const agentProgressStatus = ref('');
+const agentStatusText = ref('');
+const agentLogs = ref([]);
+// Agent 已写库标志：为 true 时向导最终提交无需再调 batchAddDataService
+const agentDataServiceSaved = ref(false);
 
 // 数据服务内嵌编辑/测试
 const dataServiceOpen = ref(false);
@@ -1410,6 +1445,9 @@ async function handleWizardNext() {
         res = await request({
           url: '/lowcode/dataService/validate',
           method: 'post',
+          headers: {
+            ignoreGlobalError: true
+          },
           data: list
         });
       } finally {
@@ -1485,46 +1523,54 @@ async function handleWizardNext() {
       form.value.vueSource = wizardVueCode.value;
     }
 
-    // 补全属性并批量提交数据服务
     if (wizardSqlList.value && wizardSqlList.value.length > 0) {
-      const finalData = wizardSqlList.value.map(item => {
-        const associatedTables = Array.isArray(item.associatedTables) ? item.associatedTables : [];
-        const selectedModules = [];
-        associatedTables.forEach(tName => {
-          const matched = modelOptions.value.find(m => m.tableName === tName || m.moduleName === tName);
-          if (matched) {
-            selectedModules.push({
-              id: matched.id,
-              tableName: matched.tableName,
-              moduleName: matched.moduleName
-            });
-          }
-        });
-        const aiConfig = {
-          selectedModules,
-          functionType: item.functionType || 'select',
-          queryOutput: item.queryOutput || 'list',
-          pageSize: item.pageSize !== undefined ? Number(item.pageSize) : 10,
-          listSize: item.listSize !== undefined ? Number(item.listSize) : 10,
-          promptText: '',
-          aiSql: item.customSql || ''
-        };
-        return {
-          ...item,
-          configJson: JSON.stringify({ aiConfig }),
-          status: 0,
-          type: '2', // 默认类型为 2 (自定义 SQL)
-          pageId: form.value.id // 当前页面 ID
-        };
-      });
-
-      batchAddDataService(finalData).then(response => {
-        proxy.$modal.msgSuccess("配置已生成，并成功批量新增数据服务");
+      // Agent 已经将数据服务写入数据库，无需再次提交，直接刷新列表并关闭向导
+      if (agentDataServiceSaved.value) {
+        proxy.$modal.msgSuccess("AI 转换完成，数据服务已由 Agent 自动写入数据库");
         wizardOpen.value = false;
+        agentDataServiceSaved.value = false; // 重置标志
         handleServiceQuery(); // 刷新数据服务列表
-      }).catch(e => {
-        proxy.$modal.msgError("批量新增失败: " + e.message);
-      });
+      } else {
+        // 手动向导模式：前端收集数据后批量提交
+        const finalData = wizardSqlList.value.map(item => {
+          const associatedTables = Array.isArray(item.associatedTables) ? item.associatedTables : [];
+          const selectedModules = [];
+          associatedTables.forEach(tName => {
+            const matched = modelOptions.value.find(m => m.tableName === tName || m.moduleName === tName);
+            if (matched) {
+              selectedModules.push({
+                id: matched.id,
+                tableName: matched.tableName,
+                moduleName: matched.moduleName
+              });
+            }
+          });
+          const aiConfig = {
+            selectedModules,
+            functionType: item.functionType || 'select',
+            queryOutput: item.queryOutput || 'list',
+            pageSize: item.pageSize !== undefined ? Number(item.pageSize) : 10,
+            listSize: item.listSize !== undefined ? Number(item.listSize) : 10,
+            promptText: '',
+            aiSql: item.customSql || ''
+          };
+          return {
+            ...item,
+            configJson: JSON.stringify({ aiConfig }),
+            status: 0,
+            type: '2', // 默认类型为 2 (自定义 SQL)
+            pageId: form.value.id // 当前页面 ID
+          };
+        });
+
+        batchAddDataService(finalData).then(response => {
+          proxy.$modal.msgSuccess("配置已生成，并成功批量新增数据服务");
+          wizardOpen.value = false;
+          handleServiceQuery(); // 刷新数据服务列表
+        }).catch(e => {
+          proxy.$modal.msgError("批量新增失败: " + e.message);
+        });
+      }
     } else {
       wizardOpen.value = false;
       proxy.$modal.msgWarning("由于没有解析到 SQL 配置，仅关闭向导");
@@ -1535,6 +1581,186 @@ async function handleWizardNext() {
 /** 移除向导解析出来的 SQL */
 function handleRemoveWizardSql(index) {
   wizardSqlList.value.splice(index, 1);
+}
+
+/** 启动 AI 一键转换 Agent */
+async function handleRunAgent() {
+  agentRunning.value = true;
+  agentDialogOpen.value = true;
+  agentPercentage.value = 5;
+  agentProgressStatus.value = '';
+  agentStatusText.value = '正在启动 AI 转换智能 Agent...';
+  agentLogs.value = [];
+  
+  const addLog = (text, type = 'info') => {
+    const time = new Date().toLocaleTimeString();
+    agentLogs.value.push({ time, text, type });
+    nextTick(() => {
+      const el = document.querySelector('.agent-logs-box');
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+  };
+  
+  addLog('Agent 实例已就绪，正在分析元数据与页面上下文...', 'info');
+
+  try {
+    const response = await fetch(import.meta.env.VITE_APP_BASE_API + '/ai/agent/staticToDynamic', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + getToken()
+      },
+      body: JSON.stringify({
+        templateId: form.value.id,
+        modelId: form.value.modelId || '',
+        pageCategory: form.value.pageCategory || ''
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP 异常: ${response.status}`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop(); // 最后一行为未完成的片段，留作下次拼接
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('data:')) {
+          const jsonStr = trimmed.substring(5).trim();
+          try {
+            const data = JSON.parse(jsonStr);
+            processAgentEvent(data, addLog);
+          } catch (e) {
+            console.error('解析 SSE 数据段失败:', e);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    addLog(`连接 Agent 发生异常: ${err.message}`, 'error');
+    agentProgressStatus.value = 'exception';
+    agentRunning.value = false;
+  }
+}
+
+/** 处理 Agent 实时返回的事件日志 */
+function processAgentEvent(data, addLog) {
+  const { type, message } = data;
+  if (type === 'progress') {
+    agentStatusText.value = message;
+    addLog(message, 'info');
+    if (message.includes('[1/6]')) agentPercentage.value = 15;
+    else if (message.includes('[2/6]')) agentPercentage.value = 35;
+    else if (message.includes('[3/6]')) agentPercentage.value = 55;
+    else if (message.includes('[4/6]')) agentPercentage.value = 75;
+    else if (message.includes('[5/6]')) agentPercentage.value = 85;
+    else if (message.includes('[6/6]')) agentPercentage.value = 95;
+  } else if (type === 'info') {
+    addLog(message, 'info');
+  } else if (type === 'warning') {
+    addLog(message, 'warning');
+  } else if (type === 'error') {
+    agentStatusText.value = 'AI 转换失败';
+    addLog(message, 'error');
+    agentProgressStatus.value = 'exception';
+    agentRunning.value = false;
+  } else if (type === 'analysis') {
+    wizardAnalysisCode.value = message;
+    addLog('【步骤 1.1】静态 Vue 数据区块与物理表映射报告分析完成，已回填。', 'success');
+    if (currentWizardStep.value === 0) {
+      currentWizardStep.value = 1;
+      loadWizardPrompt(1);
+    }
+  } else if (type === 'sql') {
+    wizardSqlCode.value = message;
+    addLog('【步骤 1.2】数据库业务 SQL 语句设计完成，已回填。', 'success');
+    if (currentWizardStep.value === 1) {
+      currentWizardStep.value = 2;
+      loadWizardPrompt(2);
+    }
+  } else if (type === 'json') {
+    wizardJsonConfig.value = message;
+    addLog('【步骤 1.3】数据服务 JSON 配置生成成功，已回填。', 'success');
+    try {
+      const list = JSON.parse(message);
+      wizardSqlList.value = list;
+    } catch(e) {}
+    // 标记：Agent 后端已批量写库，向导最终步骤无需重复提交
+    agentDataServiceSaved.value = true;
+    if (currentWizardStep.value === 2) {
+      currentWizardStep.value = 3;
+      loadWizardPrompt(3);
+    }
+  } else if (type === 'baseScript') {
+    wizardScriptBaseCode.value = message;
+    addLog('【步骤 2.1】Vue 基础逻辑 CRUD 代码生成成功，已回填。', 'success');
+    if (currentWizardStep.value === 3) {
+      currentWizardStep.value = 4;
+      loadWizardPrompt(4);
+    }
+  } else if (type === 'script') {
+    wizardScriptCode.value = message;
+    addLog('【步骤 2.2】ECharts 渲染及高级交互脚本合并补全成功，已回填。', 'success');
+    if (currentWizardStep.value === 4) {
+      currentWizardStep.value = 5;
+      loadWizardPrompt(5);
+    }
+  } else if (type === 'template') {
+    wizardTemplateCode.value = message;
+    addLog('【步骤 3】Vue HTML 单文件模版绑定重写成功，已回填。', 'success');
+    if (currentWizardStep.value === 5) {
+      // 组装代码：合并 template + script setup + style scoped
+      const cleanCodeBlockStr = (code) => {
+        if (!code) return '';
+        return code.replace(/```vue\n?|```html\n?|```javascript\n?|```js\n?|```\n?/gi, '').trim();
+      };
+
+      const extractStyleBlockStr = (sourceCode) => {
+        if (!sourceCode) return '<style scoped>\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>';
+        const match = sourceCode.match(/<style[^>]*>[\s\S]*<\/style>/i);
+        if (match) {
+          let style = match[0];
+          if (!style.includes('.iframe-container')) {
+            style = style.replace('</style>', '\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>');
+          }
+          return style;
+        }
+        return '<style scoped>\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>';
+      };
+
+      const template = cleanCodeBlockStr(wizardTemplateCode.value);
+      const script = cleanCodeBlockStr(wizardScriptCode.value);
+      const style = extractStyleBlockStr(form.value.vueSource);
+      
+      wizardVueCode.value = `${template}\n\n${script}\n\n${style}`;
+      
+      currentWizardStep.value = 6;
+      loadWizardPrompt(6);
+    }
+  } else if (type === 'success') {
+    agentPercentage.value = 100;
+    agentStatusText.value = '智能一键转换成功！';
+    addLog(message, 'success');
+    agentProgressStatus.value = 'success';
+    agentRunning.value = false;
+    
+    // 成功后重新加载当前页面数据
+    if (form.value.id) {
+      loadData(form.value.id);
+    }
+  }
 }
 
 

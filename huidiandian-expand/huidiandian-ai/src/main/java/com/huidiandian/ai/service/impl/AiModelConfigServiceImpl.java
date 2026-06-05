@@ -55,8 +55,11 @@ public class AiModelConfigServiceImpl implements IAiModelConfigService
     public int insertAiModelConfig(AiModelConfig aiModelConfig)
     {
         aiModelConfig.setCreateTime(DateUtils.getNowDate());
-        if ("1".equals(aiModelConfig.getIsDefault())) {
+        if ("0".equals(aiModelConfig.getIsDefault())) {
             aiModelConfigMapper.updateOtherDefaultToNonDefault(null);
+        }
+        if ("0".equals(aiModelConfig.getStatus())) {
+            aiModelConfigMapper.updateOtherStatusToDisabled(null);
         }
         return aiModelConfigMapper.insertAiModelConfig(aiModelConfig);
     }
@@ -72,8 +75,11 @@ public class AiModelConfigServiceImpl implements IAiModelConfigService
     public int updateAiModelConfig(AiModelConfig aiModelConfig)
     {
         aiModelConfig.setUpdateTime(DateUtils.getNowDate());
-        if ("1".equals(aiModelConfig.getIsDefault())) {
+        if ("0".equals(aiModelConfig.getIsDefault())) {
             aiModelConfigMapper.updateOtherDefaultToNonDefault(aiModelConfig.getId());
+        }
+        if ("0".equals(aiModelConfig.getStatus())) {
+            aiModelConfigMapper.updateOtherStatusToDisabled(aiModelConfig.getId());
         }
         return aiModelConfigMapper.updateAiModelConfig(aiModelConfig);
     }

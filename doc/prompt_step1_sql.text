@@ -35,7 +35,8 @@
 ### 3.1 敏感词屏蔽（红线一）
 **绝对禁止**在 SQL 中（包括注释）出现以下 11 个独立单词（不区分大小写）：
 `delete`, `drop`, `alter`, `truncate`, `create`, `rollback`, `rename`, `comment`, `grant`, `revoke`, `commit`。
-- *例*：物理字段为 `delete_time`，别名改写为 `AS delTime` 或 `AS delDate`，绝对不允许直接出现 `delete` 单词作为物理列或别名的一部分写入 SQL。
+- *物理列与别名处理*：若物理字段包含 `delete_time` 等，别名必须改写为 `AS delTime` 或 `AS delDate`，绝对不允许直接出现 `delete` 单词作为物理列或别名的一部分写入 SQL。
+- *逻辑删除处理规范*：对于“删除”操作，如果是逻辑删除，必须且只能编写 `UPDATE` 语句（如 `UPDATE t SET t.del_flag = '1' WHERE t.id = :id`），在注释或逻辑中请使用 "logical delete" 或 "del_flag" 等词语描述，绝对禁止在任何地方出现独立的 `delete` 单词。如果是物理删除，则直接引导前端调用通用的 DELETE CRUD 接口，不需要且禁止为其编写自定义 SQL 数据服务。
 
 ### 3.2 表别名与 Ambiguous 防御（红线二）
 - 多表联合查询**仅允许 `LEFT JOIN`**，绝对禁止 `INNER JOIN` / `RIGHT JOIN`。
@@ -62,6 +63,15 @@
   - **在 SELECT 中**：你可以直接在 SQL 中选择 `NULL AS creator` 或 `'' AS phone`，或者**直接在 SELECT 中删掉这列**，绝对允许前端展示为空，也坚决不允许在 SQL 中编造字段。
   - **在 WHERE/ON/GROUP BY/ORDER BY 中**：如果过滤条件对应的字段在物理表中不存在，**必须彻底删掉该过滤条件**，绝对禁止将其写入 SQL 语句中，否则会导致数据库直接报错崩溃！
   - **字段大小写规范**：表中的物理列名均为**下划线命名**（如 `create_time`）。任何在 SQL 物理字段位置出现驼峰拼写字段名（如 `WHERE t.createTime = ...`）的行为，或者将别名写到了 WHERE 中的行为，均属严重违规！
+
+### 3.6 绝对禁止为常规 CRUD 及导入导出操作编写自定义 SQL（红线六）
+- 绝对禁止为以下常规操作规划或编写自定义 SQL 数据服务：
+  - 新增/添加数据（`INSERT INTO ...`）
+  - 修改/更新数据（`UPDATE ...`，除非是特殊的自定义批量更新场景）
+  - 物理删除或逻辑删除数据（`DELETE ...` 或单个 `UPDATE del_flag = '1'`）
+  - 数据导入操作（`api_import_xxx` 或 `INSERT` 循环插入）
+  - 数据导出操作（`api_export_xxx` 或 `SELECT` 全量导出）
+- 这些常规操作一律直接使用低代码平台内置的通用 CRUD 接口和导入导出功能处理，绝对不需要也不能设计自定义 SQL。自定义 SQL 只允许用于**只读的多表联合列表查询、图表统计、指标卡计算等复杂查询场景**。
 
 ## 4. 输出格式契约 (唯一)
 请以 `<sqls>` 围栏输出，不要输出任何 JSON、Vue 代码或其它 Markdown 解释。

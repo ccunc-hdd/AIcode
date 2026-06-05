@@ -72,6 +72,11 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
             throws Exception {
+        // 如果是异步派发请求（例如 SSE/WebSocket 异步请求完成后的 loop-back），直接放行
+        if (jakarta.servlet.DispatcherType.ASYNC.equals(request.getDispatcherType())) {
+            return true;
+        }
+
         // 1. 获取目标切库的 App-Id (优先取 header，兜底取 parameter 适配上传场景)
         String targetAppId = request.getHeader("X-App-Id");
         if (StringUtils.isEmpty(targetAppId)) {

@@ -49,6 +49,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             and id != #{excludeId}
         </if>
     </update>
+
+    <update id="updateOtherStatusToDisabled" parameterType="Long">
+        update ai_model_config set status = '1'
+        where status = '0'
+        <if test="excludeId != null">
+            and id != #{excludeId}
+        </if>
+    </update>
         
     <insert id="insertAiModelConfig" parameterType="AiModelConfig" >
         insert into ai_model_config

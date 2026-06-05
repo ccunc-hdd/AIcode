@@ -68,6 +68,39 @@ public class DashScopeAdapter {
     }
 
     /**
+     * 简单文本生成 (同步，支持自定义模型，例如 deepseek-v3)
+     * @param systemPrompt 系统提示词
+     * @param userPrompt 用户提示词
+     * @param modelName 大模型名称
+     * @return 生成的文本内容
+     */
+    public String generateText(String systemPrompt, String userPrompt, String modelName) {
+        try {
+            Generation gen = new Generation();
+            Message systemMsg = Message.builder()
+                    .role(Role.SYSTEM.getValue())
+                    .content(systemPrompt)
+                    .build();
+            Message userMsg = Message.builder()
+                    .role(Role.USER.getValue())
+                    .content(userPrompt)
+                    .build();
+            
+            GenerationParam param = GenerationParam.builder()
+                    .apiKey(config.getApiKey())
+                    .model(modelName)
+                    .messages(Arrays.asList(systemMsg, userMsg))
+                    .resultFormat(GenerationParam.ResultFormat.MESSAGE)
+                    .build();
+
+            GenerationResult result = gen.call(param);
+            return result.getOutput().getChoices().get(0).getMessage().getContent();
+        } catch (NoApiKeyException | InputRequiredException | ApiException e) {
+            throw new ServiceException("阿里云大模型调用失败 (" + modelName + "): " + e.getMessage());
+        }
+    }
+
+    /**
      * 多轮对话生成
      * @param messages 对话历史
      * @return 响应内容
@@ -86,6 +119,29 @@ public class DashScopeAdapter {
             return result.getOutput().getChoices().get(0).getMessage().getContent();
         } catch (Exception e) {
             throw new ServiceException("阿里云大模型对话失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 多轮对话生成 (支持自定义模型，例如 deepseek-v3)
+     * @param messages 对话历史
+     * @param modelName 大模型名称
+     * @return 响应内容
+     */
+    public String chat(List<Message> messages, String modelName) {
+        try {
+            Generation gen = new Generation();
+            GenerationParam param = GenerationParam.builder()
+                    .apiKey(config.getApiKey())
+                    .model(modelName)
+                    .messages(messages)
+                    .resultFormat(GenerationParam.ResultFormat.MESSAGE)
+                    .build();
+
+            GenerationResult result = gen.call(param);
+            return result.getOutput().getChoices().get(0).getMessage().getContent();
+        } catch (Exception e) {
+            throw new ServiceException("阿里云大模型对话失败 (" + modelName + "): " + e.getMessage());
         }
     }
 }

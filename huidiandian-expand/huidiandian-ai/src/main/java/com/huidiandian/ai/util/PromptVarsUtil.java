@@ -128,141 +128,93 @@ public class PromptVarsUtil {
         }
         try {
             // 无需参数的占位符
-            if (content.contains("{web_info}"))
-                content = replaceWebInfo(content);
-            if (content.contains("{web_summary}"))
-                content = replaceWebSummary(content);
-            if (content.contains("{web_content}"))
-                content = replaceWebContent(content);
-            if (content.contains("{web_requirement}"))
-                content = replaceWebRequirement(content);
-            if (content.contains("{child_nodes}"))
-                content = replaceChildNodes(content);
-            if (content.contains("{child_nodes_1}"))
-                content = replaceChildNodes1(content);
-            if (content.contains("{child_nodes_12}"))
-                content = replaceChildNodes12(content);
-            if (content.contains("{child_nodes_modules}"))
-                content = replaceChildNodesModules(content);
-            if (content.contains("{child_nodes_modules_tableNames}"))
-                content = replaceChildNodesModulesTableNames(content);
-            if (content.contains("{child_nodes_modules_columns_columnNames}"))
-                content = replaceChildNodesModulesColumnsColumnNames(content);
-            if (content.contains("{child_nodes_modules_columns_relate}"))
-                content = replaceChildNodesModulesColumnsRelate(content);
-            if (content.contains("{rules}"))
-                content = replaceRules(content);
-            if (content.contains("{roles}"))
-                content = replaceRoles(content);
-            if (content.contains("{menus}"))
-                content = replaceMenus(content);
-            if (content.contains("{recommend_relate}"))
-                content = replaceRecommendRelate(content);
-            if (content.contains("{thirdparty_api_docs}"))
-                content = replaceThirdpartyApiDocs(content);
+            content = safeReplace("{web_info}", content, this::replaceWebInfo);
+            content = safeReplace("{web_summary}", content, this::replaceWebSummary);
+            content = safeReplace("{web_content}", content, this::replaceWebContent);
+            content = safeReplace("{web_requirement}", content, this::replaceWebRequirement);
+            content = safeReplace("{child_nodes}", content, this::replaceChildNodes);
+            content = safeReplace("{child_nodes_1}", content, this::replaceChildNodes1);
+            content = safeReplace("{child_nodes_12}", content, this::replaceChildNodes12);
+            content = safeReplace("{child_nodes_modules}", content, this::replaceChildNodesModules);
+            content = safeReplace("{child_nodes_modules_tableNames}", content, this::replaceChildNodesModulesTableNames);
+            content = safeReplace("{child_nodes_modules_columns_columnNames}", content, this::replaceChildNodesModulesColumnsColumnNames);
+            content = safeReplace("{child_nodes_modules_columns_relate}", content, this::replaceChildNodesModulesColumnsRelate);
+            content = safeReplace("{rules}", content, this::replaceRules);
+            content = safeReplace("{roles}", content, this::replaceRoles);
+            content = safeReplace("{menus}", content, this::replaceMenus);
+            content = safeReplace("{recommend_relate}", content, this::replaceRecommendRelate);
+            content = safeReplace("{thirdparty_api_docs}", content, this::replaceThirdpartyApiDocs);
 
             // nodeId 相关
-            Long nid = StringUtils.isNotEmpty(nodeId) ? Long.valueOf(nodeId) : null;
-            if (nid == null && StringUtils.isNotEmpty(moduleId)) {
+            Long nid = null;
+            if (StringUtils.isNotEmpty(moduleId)) {
                 SysLcModelTable table = modelService.getModelTableById(Long.valueOf(moduleId));
-                if (table != null && table.getCategoryId() != null) {
+                if (table != null) {
                     nid = table.getCategoryId();
                 }
             }
-            if (content.contains("{target_node}"))
-                content = replaceTargetNode(content, nid);
-            if (content.contains("{target_node_type}"))
-                content = replaceTargetNodeType(content, nid);
-            if (content.contains("{target_node_summary}"))
-                content = replaceTargetNodeSummary(content, nid);
-            if (content.contains("{target_node_requirement_response}"))
-                content = replaceTargetNodeRequirementResponse(content, nid);
-            if (content.contains("{target_node_modules}"))
-                content = replaceTargetNodeModules(content, nid);
-            if (content.contains("{target_node_modules_tableNames}"))
-                content = replaceTargetNodeModulesTableNames(content, nid);
-            if (content.contains("{target_node_modules_columns}"))
-                content = replaceTargetNodeModulesColumns(content, nid);
-            if (content.contains("{target_node_modules_columns_columnNames}"))
-                content = replaceTargetNodeModulesColumnsColumnNames(content, nid);
-            if (content.contains("{target_node_modules_selectlevel}"))
-                content = replaceTargetNodeModulesSelectlevel(content, nid);
-            if (content.contains("{target_node_modules_relate}"))
-                content = replaceTargetNodeModulesRelate(content, nid);
-            if (content.contains("{target_node_modules_templates}"))
-                content = replaceTargetNodeModulesTemplates(content, nid);
-            if (content.contains("{target_node_template_summary}"))
-                content = replaceTargetNodeTemplateSummary(content, nid);
-            if (content.contains("{target_nodes_modules_columns_relate}"))
-                content = replaceTargetNodesModulesColumnsRelate(content, nid);
-            if (content.contains("{target_node_detail_templates}"))
-                content = replaceTargetNodeDetailTemplates(content, nid);
+            if (nid == null && StringUtils.isNotEmpty(nodeId)) {
+                nid = Long.valueOf(nodeId);
+            }
+            final Long finalNid = nid;
+            content = safeReplace("{target_node}", content, c -> replaceTargetNode(c, finalNid));
+            content = safeReplace("{target_node_type}", content, c -> replaceTargetNodeType(c, finalNid));
+            content = safeReplace("{target_node_summary}", content, c -> replaceTargetNodeSummary(c, finalNid));
+            content = safeReplace("{target_node_requirement_response}", content, c -> replaceTargetNodeRequirementResponse(c, finalNid));
+            content = safeReplace("{target_node_modules}", content, c -> replaceTargetNodeModules(c, finalNid));
+            content = safeReplace("{target_node_modules_tableNames}", content, c -> replaceTargetNodeModulesTableNames(c, finalNid));
+            content = safeReplace("{target_node_modules_columns}", content, c -> replaceTargetNodeModulesColumns(c, finalNid));
+            content = safeReplace("{target_node_modules_columns_columnNames}", content, c -> replaceTargetNodeModulesColumnsColumnNames(c, finalNid));
+            content = safeReplace("{target_node_modules_selectlevel}", content, c -> replaceTargetNodeModulesSelectlevel(c, finalNid));
+            content = safeReplace("{target_node_modules_relate}", content, c -> replaceTargetNodeModulesRelate(c, finalNid));
+            content = safeReplace("{target_node_modules_templates}", content, c -> replaceTargetNodeModulesTemplates(c, finalNid));
+            content = safeReplace("{target_node_template_summary}", content, c -> replaceTargetNodeTemplateSummary(c, finalNid));
+            content = safeReplace("{target_nodes_modules_columns_relate}", content, c -> replaceTargetNodesModulesColumnsRelate(c, finalNid));
+            content = safeReplace("{target_node_detail_templates}", content, c -> replaceTargetNodeDetailTemplates(c, finalNid));
 
             // moduleId 相关
             Long mid = StringUtils.isNotEmpty(moduleId) ? Long.valueOf(moduleId) : null;
-            if (content.contains("{target_module}"))
-                content = replaceTargetModule(content, mid);
-            if (content.contains("{module_comment}"))
-                content = replaceModuleComment(content, mid);
-            if (content.contains("{target_module_tableName}"))
-                content = replaceTargetModuleTableName(content, mid);
-            if (content.contains("{target_module_columns}"))
-                content = replaceTargetModuleColumns(content, mid);
-            if (content.contains("{target_module_fields_json}"))
-                content = replaceTargetModuleFieldsJson(content, mid);
-            if (content.contains("{target_module_statistics}"))
-                content = replaceTargetModuleStatistics(content, mid);
-            if (content.contains("{target_module_add_json}"))
-                content = replaceTargetModuleAddJson(content, mid);
-            if (content.contains("{target_module_update_json}"))
-                content = replaceTargetModuleUpdateJson(content, mid);
-            if (content.contains("{target_module_templates}"))
-                content = replaceTargetModuleTemplates(content, mid);
+            final Long finalMid = mid;
+            content = safeReplace("{target_module}", content, c -> replaceTargetModule(c, finalMid));
+            content = safeReplace("{module_comment}", content, c -> replaceModuleComment(c, finalMid));
+            content = safeReplace("{target_module_tableName}", content, c -> replaceTargetModuleTableName(c, finalMid));
+            content = safeReplace("{target_module_columns}", content, c -> replaceTargetModuleColumns(c, finalMid));
+            content = safeReplace("{target_module_fields_json}", content, c -> replaceTargetModuleFieldsJson(c, finalMid));
+            content = safeReplace("{target_module_statistics}", content, c -> replaceTargetModuleStatistics(c, finalMid));
+            content = safeReplace("{target_module_add_json}", content, c -> replaceTargetModuleAddJson(c, finalMid));
+            content = safeReplace("{target_module_update_json}", content, c -> replaceTargetModuleUpdateJson(c, finalMid));
+            content = safeReplace("{target_module_templates}", content, c -> replaceTargetModuleTemplates(c, finalMid));
 
             // templateId 特有逻辑
             Long tid = StringUtils.isNotEmpty(templateId) ? Long.valueOf(templateId) : null;
-            if (content.contains("{target_template}"))
-                content = replaceTargetTemplate(content, tid);
-            if (content.contains("{target_template_summary}"))
-                content = replaceTargetTemplateSummary(content, tid);
-            if (content.contains("{target_template_description}"))
-                content = replaceTargetTemplateDescription(content, tid);
-            if (content.contains("{target_template_resourceFile}"))
-                content = replaceTargetTemplateResourceFile(content, tid);
-            if (content.contains("{target_template_pageType}"))
-                content = replaceTargetTemplatePageType(content, tid);
-            if (content.contains("{target_template_html}"))
-                content = replaceTargetTemplateHtml(content, tid);
-            if (content.contains("{target_template_date_service}"))
-                content = replaceTargetTemplateDateService(content, tid);
+            final Long finalTid = tid;
+            content = safeReplace("{target_template}", content, c -> replaceTargetTemplate(c, finalTid));
+            content = safeReplace("{target_template_summary}", content, c -> replaceTargetTemplateSummary(c, finalTid));
+            content = safeReplace("{target_template_description}", content, c -> replaceTargetTemplateDescription(c, finalTid));
+            content = safeReplace("{target_template_resourceFile}", content, c -> replaceTargetTemplateResourceFile(c, finalTid));
+            content = safeReplace("{target_template_pageType}", content, c -> replaceTargetTemplatePageType(c, finalTid));
+            content = safeReplace("{target_template_html}", content, c -> replaceTargetTemplateHtml(c, finalTid));
+            content = safeReplace("{target_template_date_service}", content, c -> replaceTargetTemplateDateService(c, finalTid));
 
             // columnId 相关
             Long cid = StringUtils.isNotEmpty(columnId) ? Long.valueOf(columnId) : null;
-            if (content.contains("{target_column}"))
-                content = replaceTargetColumn(content, cid);
+            final Long finalCid = cid;
+            content = safeReplace("{target_column}", content, c -> replaceTargetColumn(c, finalCid));
 
             // dataId 相关
-            if (content.contains("{dataId}"))
-                content = replaceVal(content, "{dataId}", dataId != null ? dataId : "");
-            if (content.contains("{target_data_info}"))
-                content = replaceTargetDataInfo(content, mid, dataId);
-            if (content.contains("{target_data_workflow}"))
-                content = replaceTargetDataWorkflow(content, mid, dataId);
+            content = safeReplace("{dataId}", content, c -> replaceVal(c, "{dataId}", dataId != null ? dataId : ""));
+            content = safeReplace("{target_data_info}", content, c -> replaceTargetDataInfo(c, finalMid, dataId));
+            content = safeReplace("{target_data_workflow}", content, c -> replaceTargetDataWorkflow(c, finalMid, dataId));
 
             // dataServiceId 相关
-            if (content.contains("{data_service_name}"))
-                content = replaceDataServiceName(content, dataServiceId);
-            if (content.contains("{date_service_requirement}"))
-                content = replaceDataServiceRequirement(content, dataServiceId);
+            content = safeReplace("{data_service_name}", content, c -> replaceDataServiceName(c, dataServiceId));
+            content = safeReplace("{date_service_requirement}", content, c -> replaceDataServiceRequirement(c, dataServiceId));
 
             // selectedModelIds 相关
-            if (content.contains("{selected_modules_tableNames}"))
-                content = replaceSelectedModulesTableNames(content, selectedModelIds);
-            if (content.contains("{selected_modules_columns_columnNames}"))
-                content = replaceSelectedModulesColumnsColumnNames(content, selectedModelIds);
+            content = safeReplace("{selected_modules_tableNames}", content, c -> replaceSelectedModulesTableNames(c, selectedModelIds));
+            content = safeReplace("{selected_modules_columns_columnNames}", content, c -> replaceSelectedModulesColumnsColumnNames(c, selectedModelIds));
         } catch (Exception e) {
-            // 捕获所有异常（尤其是 SecurityUtils 抛出的 401），保证匿名访问时不崩溃
-            System.err.println("PromptVarsUtil 替换变量异常: " + e.getMessage());
+            System.err.println("PromptVarsUtil 替换变量发生严重异常: " + e.getMessage());
         }
 
         return content;
@@ -1182,7 +1134,6 @@ public class PromptVarsUtil {
         for (SysLcModelTable table : tables) {
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
             String cols = columns.stream()
-                    .filter(c -> "business".equals(c.getColumnCategory()))
                     .map(c -> {
                         String comment = c.getColumnComment();
                         String componentType = c.getComponentType();
@@ -1258,5 +1209,24 @@ public class PromptVarsUtil {
             return null;
         }
         return content.replace(placeholder, value != null ? value : "");
+    }
+
+    @FunctionalInterface
+    public interface ReplaceAction {
+        String run(String input) throws Exception;
+    }
+
+    private String safeReplace(String checkTag, String content, ReplaceAction action) {
+        if (content == null) {
+            return null;
+        }
+        if (content.contains(checkTag)) {
+            try {
+                return action.run(content);
+            } catch (Exception e) {
+                System.err.println("Failed to replace tag " + checkTag + ": " + e.getMessage());
+            }
+        }
+        return content;
     }
 }

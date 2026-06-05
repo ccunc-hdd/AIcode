@@ -1,0 +1,220 @@
+```text
+# 任务：生成一个可直接编译运行的 Vue 3 单文件组件
+
+## 0. 成功标准（交付前必须自检）
+1. 代码复制到项目中**零报错**，可直接运行。
+2. **所有数据展示区**（指标卡/表格/图表/表单/下拉/查询区/树形控件等）必须被 `<!-- LC_DYNAMIC_START: ... -->` 和 `<!-- LC_DYNAMIC_END -->` 包裹，并添加 `data-lc-*` 属性（见第6节）。
+3. **表单/表格的字段名必须使用物理表真实列名**（如 `customer_name`，禁止转驼峰）。
+4. **所有按钮都有响应**：弹窗、路由跳转或执行方法（至少一种）。
+5. **无占位符**（如 `// TODO`）、无多余解释，所有交互都有最小实现。
+6. **每个区块都填充丰富模拟数据**，保证演示效果。
+
+## 1. 输入参数（调用方注入，运行时替换占位符）
+| 占位符 | 含义 | 类型 | 缺省处理 |
+|---|---|---|---|
+| `档案管理软件公司官网门户网站系统` | 业务域/系统名 | 字符串 | 用页面名兜底 |
+| `采购管理` | 菜单/业务节点名 | 字符串 | 必填 |
+| `采购申请单、采购单、采购订单、物品明细` | 该节点下所有模块名 | 字符串数组 | 必填 |
+| `- **新闻资讯(lc_xwzx)**：标题[title,文本]、摘要[summary,多行文本]、类别[category_id,级联选择器]、附件[attachment,文件上传]
+- **用户信息(sys_user)**：用户账号[user_name,文本]、用户昵称[nick_name,文本]、所属部门[dept_id,所属部门]、用户邮箱[email,文本]、手机号码[phonenumber,文本]、备注[remark,多行文本]
+- **内容发布(lc_nrfb)**：标题[title,文本]、副标题[fbt,文本]、来源[category_id,级联选择器]、作者[nrfb_zuozhe,文本]、内容栏目[nrfb_lanmu,选项]、发布日期[nrfb_fabu_riqi,日期]、摘要[summary,多行文本]、关键词[nrfb_guanjianci,文本]、浏览量[nrfb_liulanliang,数字]、是否置顶[nrfb_shifou_zhiding,开关]、是否推荐[nrfb_shifou_tuijian,开关]、审核状态[nrfb_shenhe_zhuangtai,选项]、缩略图[nrfb_suoetu,图片上传]、附件[attachment,文件上传]、视频[nrfb_shipin,视频]、音频[nrfb_yinpin,音频]、内容[nrfb_neirong,富文本]、内容明细[related_nrmx,相关字段]
+- **内容明细(lc_nrmx)**：标题[title,文本]、类别[category_id,级联选择器]、序号[xh,数字]、关键词[gjc,文本]、摘要[summary,多行文本]、附件[attachment,文件上传]、图标[nrmx_tubiao,图片上传]、图片[nrmx_tupian,图片上传]、视频[nrmx_shipin,视频]、音频[nrmx_yinpin,音频]
+- **采购申请单(lc_cgsqd)**：申请单号[title,文本]、采购意见[summary,多行文本]、采购类型[category_id,级联选择器]、使用清单[attachment,文件上传]、申请标题[cgsq_bt,文本]、申请部门[sqbm,所属部门]、申请人[sqr,相关用户]、申请日期[sqrq,日期]、紧急级别[jxjb,选项]、物品明细[wpmx,相关字段]、合计数量[hjsl,数字]、合计金额[hjje,数字]、预计时间[yjsj]、预付款度[yfdd,滑块]、审核状态[shzt,选项]、采购原因[cgyy,富文本]、备注[bz,多行文本]、采购单ID[cgd_id,相关字段]
+- **采购单(lc_cgd)**：采购单号[title,文本]、审核意见[summary,多行文本]、采购方式[category_id,级联选择器]、采购合同[attachment,文件上传]、采购标题[cgd_bt,文本]、申请单[cgsqd,相关字段]、采购状态[cgzt,选项]、采购时间[cgsj]、负责部门[fzbm,所属部门]、责任人[cgzrr,相关用户]、物品明细[wpmx,相关字段]、总数量[hjsl,数字]、总金额[hjje,数字]、已付金额[yfje,数字]、未付金额[wfje,数字]、审核人[shr,相关用户]、审核状态[shzt,选项]、采购备注[cgbz,富文本]
+- **采购订单(lc_cgdd)**：订单号[title,文本]、订单备注[summary,多行文本]、订单状态[category_id,级联选择器]、订单合同[attachment,文件上传]、订单标题[cgdd_bt,文本]、采购单[cgd,相关字段]、供应商[gysmc,文本]、订单日期[ddrq,日期]、交货日期[jhrq,日期]、付款状态[fkzt,选项]、付款比例[fkbj,滑块]、优惠金额[yhje,数字]、应交金额[yjje,数字]、已付金额[yfje,数字]、待付金额[dfje,数字]、物品明细[wpmx,相关字段]、总数量[hjsl,数字]、总金额[hjje,数字]、采购审核[cgshr,相关用户]、财务审批[cwsphr,相关用户]、审核状态[shzt,选项]
+- **物品明细(lc_wpmx)**：物品编码[title,文本]、备注[summary,多行文本]、单位[category_id,级联选择器]、附件[attachment,文件上传]、物品名称[wpmc,文本]、规格型号[ggxh,文本]、数量[sl,数字]、单价[dj,数字]、金额[je,数字]、税率[slv,数字]、含税金额[hsje,数字]、品牌[pp,文本]、型号[xingh,文本]、颜色[ys,颜色]、存储类型[cclx,选项]、物品类型[wplx,选项]、出厂日期[cjrq,日期]、有效期[yxq,日期]
+` | 每个模块的物理表结构（字段、类型、注释） | Markdown/JSON | **必填**，所有字段名必须来源于此 |
+| `采购申请单` | 当前页面名 | 字符串 | 必填 |
+| `1、页面布局：左右结构，左侧区域为树状结构，右侧区域从上往下分别是查询条件区域、操作按钮区域、数据分页列表区域。页面顶部不需要页面名称和位置导航。
+1.1 左侧区域：根据采购类型（数据字典项：物资采购、服务采购、软件采购、硬件采购）生成数据字典节点树，显示名称为“全部采购类型”的根节点，下设物资采购、服务采购、软件采购、硬件采购四个子节点。点击节点时，右侧列表按所选采购类型筛选数据。
+1.2 右侧区域
+1.2.1 查询条件区域：位于操作按钮区域上方，一行内显示三个查询条件，每个查询条件只显示输入框，不显示名称，通过placeholder提示。从左到右依次为：申请标题（placeholder：请输入申请标题）、申请人（placeholder：请输入申请人）、紧急级别（placeholder：请选择紧急级别，选项：普通、紧急、加急）。
+1.2.2 操作按钮区域：位于查询条件区域下方，一行内显示以下按钮：查询、重置、高级查询、添加、修改、查看、复制、导入、导出、审批、批量操作。
+（1）查询：根据查询条件区域和左侧树选中的条件筛选列表数据。
+（2）重置：清空查询条件区域的所有输入内容，并重置左侧树为选中“全部采购类型”。
+（3）高级查询：点击后在右侧侧边弹出抽屉，显示全部查询条件，包括申请单号、采购类型、申请部门、申请人、申请日期范围、紧急级别、审核状态，支持组合查询。
+（4）添加：点击后弹出模态窗口（宽度90%、高度90%，左右居中、上下居中），显示采购申请单详情页的表单，用于新增数据。
+（5）修改：列表勾选一条数据后启用，点击后弹出模态窗口（宽度90%、高度90%，左右居中、上下居中），显示当前数据可修改的表单详情页。
+（6）查看：列表勾选一条数据后启用，点击后弹出模态窗口，以只读方式显示表单详情页。
+（7）复制：列表勾选一条数据后启用，点击后弹出模态窗口，基于当前数据复制生成新表单，保存后新增一条记录。
+（8）导入：点击后弹出上传窗口，支持Excel或CSV格式批量导入采购申请单数据。
+（9）导出：导出当前列表数据（支持导出所选数据或全部数据）为Excel文件。
+（10）审批：列表勾选一条数据后启用，点击后跳转到审批流程页面（如审核状态为待审核或审核中）。
+（11）批量操作：点击后弹出批量操作窗口，支持选择字段（如紧急级别、审核状态）、选择数据范围（所选数据、全部数据、所选字段的字段值）、设置修改后的值，确认后批量更新。
+1.2.3 数据分页列表区域：显示采购申请单数据的分页列表，宽度100%，避免左右滚动条。第一列为复选框，第二列为序号，第三列开始显示以下字段：申请单号（带链接，点击后在模态窗口中打开对应数据的表单详情页）、申请标题、采购类型、紧急级别、合计数量、合计金额。各列宽度：第一列固定40px，第二列固定50px，申请单号列宽度自动，其余各列固定宽度120px。列表每页显示20条，支持跳转到指定页。列表顶部显示分页控件（总条数、每页条数选择器、页码导航）。列表操作按钮均集中在顶部按钮区域，列表内不提供操作按钮。` | 页面详细设计说明 | Markdown | 必填 |
+| `{template_detail_page}` | 详情操作页的路由 | 字符串 | 必填（作为跳转目标） |
+
+> 若 `- **新闻资讯(lc_xwzx)**：标题[title,文本]、摘要[summary,多行文本]、类别[category_id,级联选择器]、附件[attachment,文件上传]
+- **用户信息(sys_user)**：用户账号[user_name,文本]、用户昵称[nick_name,文本]、所属部门[dept_id,所属部门]、用户邮箱[email,文本]、手机号码[phonenumber,文本]、备注[remark,多行文本]
+- **内容发布(lc_nrfb)**：标题[title,文本]、副标题[fbt,文本]、来源[category_id,级联选择器]、作者[nrfb_zuozhe,文本]、内容栏目[nrfb_lanmu,选项]、发布日期[nrfb_fabu_riqi,日期]、摘要[summary,多行文本]、关键词[nrfb_guanjianci,文本]、浏览量[nrfb_liulanliang,数字]、是否置顶[nrfb_shifou_zhiding,开关]、是否推荐[nrfb_shifou_tuijian,开关]、审核状态[nrfb_shenhe_zhuangtai,选项]、缩略图[nrfb_suoetu,图片上传]、附件[attachment,文件上传]、视频[nrfb_shipin,视频]、音频[nrfb_yinpin,音频]、内容[nrfb_neirong,富文本]、内容明细[related_nrmx,相关字段]
+- **内容明细(lc_nrmx)**：标题[title,文本]、类别[category_id,级联选择器]、序号[xh,数字]、关键词[gjc,文本]、摘要[summary,多行文本]、附件[attachment,文件上传]、图标[nrmx_tubiao,图片上传]、图片[nrmx_tupian,图片上传]、视频[nrmx_shipin,视频]、音频[nrmx_yinpin,音频]
+- **采购申请单(lc_cgsqd)**：申请单号[title,文本]、采购意见[summary,多行文本]、采购类型[category_id,级联选择器]、使用清单[attachment,文件上传]、申请标题[cgsq_bt,文本]、申请部门[sqbm,所属部门]、申请人[sqr,相关用户]、申请日期[sqrq,日期]、紧急级别[jxjb,选项]、物品明细[wpmx,相关字段]、合计数量[hjsl,数字]、合计金额[hjje,数字]、预计时间[yjsj]、预付款度[yfdd,滑块]、审核状态[shzt,选项]、采购原因[cgyy,富文本]、备注[bz,多行文本]、采购单ID[cgd_id,相关字段]
+- **采购单(lc_cgd)**：采购单号[title,文本]、审核意见[summary,多行文本]、采购方式[category_id,级联选择器]、采购合同[attachment,文件上传]、采购标题[cgd_bt,文本]、申请单[cgsqd,相关字段]、采购状态[cgzt,选项]、采购时间[cgsj]、负责部门[fzbm,所属部门]、责任人[cgzrr,相关用户]、物品明细[wpmx,相关字段]、总数量[hjsl,数字]、总金额[hjje,数字]、已付金额[yfje,数字]、未付金额[wfje,数字]、审核人[shr,相关用户]、审核状态[shzt,选项]、采购备注[cgbz,富文本]
+- **采购订单(lc_cgdd)**：订单号[title,文本]、订单备注[summary,多行文本]、订单状态[category_id,级联选择器]、订单合同[attachment,文件上传]、订单标题[cgdd_bt,文本]、采购单[cgd,相关字段]、供应商[gysmc,文本]、订单日期[ddrq,日期]、交货日期[jhrq,日期]、付款状态[fkzt,选项]、付款比例[fkbj,滑块]、优惠金额[yhje,数字]、应交金额[yjje,数字]、已付金额[yfje,数字]、待付金额[dfje,数字]、物品明细[wpmx,相关字段]、总数量[hjsl,数字]、总金额[hjje,数字]、采购审核[cgshr,相关用户]、财务审批[cwsphr,相关用户]、审核状态[shzt,选项]
+- **物品明细(lc_wpmx)**：物品编码[title,文本]、备注[summary,多行文本]、单位[category_id,级联选择器]、附件[attachment,文件上传]、物品名称[wpmc,文本]、规格型号[ggxh,文本]、数量[sl,数字]、单价[dj,数字]、金额[je,数字]、税率[slv,数字]、含税金额[hsje,数字]、品牌[pp,文本]、型号[xingh,文本]、颜色[ys,颜色]、存储类型[cclx,选项]、物品类型[wplx,选项]、出厂日期[cjrq,日期]、有效期[yxq,日期]
+` 中的列名为下划线格式（如 `customer_name`），**严格使用下划线，不转驼峰**。
+
+## 2. 技术栈（只允许以下依赖）
+- Vue 3 `<script setup>` 组合式 API
+- Element Plus
+- ECharts
+- `@fullcalendar/vue3`
+- `dhtmlx-gantt`
+- `@vuemap/vue-amap`
+- `@vue-flow/core` + `@vue-flow/background` / `controls` / `minimap`
+- Font Awesome（区块标题）、Element Plus 图标（`el-icon-xxx`）
+
+## 3. 布局规范（速查表）
+
+| 区域 | 标题行 | 滚动条 | 颜色/图标要求 | 包裹标记 |
+|---|---|---|---|---|
+| 指标卡（最多6个） | 不要 | 无 | 每卡不同渐变；右侧必须用 `<i class="el-icon-xxx">` | `stats_xxx` |
+| 查询条件区 / 操作按钮区 | 不要 | 无 | — | `query_xxx` |
+| 其他区块（表格/图表等） | 需要（FA图标+标题+更多） | 内部滚动时 `scrollbar-width: thin` | 标题行背景浅渐变 | 按第6节 |
+
+## 4. 交互逻辑（关键点）
+- **新增/修改/查看/复制**：统一使用同一个表单内容页路由（即 `{template_detail_page}`），页面内根据 `mode` 参数切换只读/编辑。弹窗加载详情用 `el-dialog` + `<dynamic-renderer>`。路由末尾必须加 `?noLayout=1`。
+- **复制操作**：克隆原始对象，清空主键 `id` 和业务编码，调用 `POST /lowCode/data/{tableName}` 或跳转表单页加 `copyFrom` 参数。
+- **批量操作**：监听 `selection-change`，收集 `id` 列表，调用 `DELETE /lowCode/data/{tableName}/{ids}` 或批量更新接口。
+- **审批**：提交送审时将状态字段设为“审核中”并保存；审批处理跳转 `/approval/process?id={id}&noLayout=1`。
+- **导入**：`el-dialog` + `el-upload`，**必须提供“下载模板”按钮**，调用 `window.open` 通过 GET 方法访问 `/lowCode/data/${tableName}/importTemplate` 下载，确认后用 `FormData` 上传至 `/lowCode/data/${tableName}/import`。
+- **导出**：由于后端导出接口为 @GetMapping，需通过 `window.open` 配合 GET 参数调用 `/lowCode/data/${tableName}/export` 导出。
+- **图片/视频/音频**：使用真实可访问的模拟 URL（Unsplash、placehold.co、sample-videos）。
+- **耗时操作**：展示 loading 和成功/失败提示。
+
+## 5. 命名与导入规范（红线）
+
+### 5.1 字段名必须用物理表真实列名（禁止 Mock 英文）
+| 位置 | 规则 | 反例 | 正例 |
+|---|---|---|---|
+| 表单对象 `form` | 键名用物理列名 | `name` | `customer_name` |
+| 查询过滤对象 `queryParams`/`advancedParams` | 键名用物理列名 | `name, status` | `customer_name, audit_status` |
+| `el-form-item` 的 `prop` | 与物理列名一致 | `prop="name"` | `prop="customer_name"` |
+| 表单与查询区 `v-model` | 与物理列名一致 | `v-model="queryParams.name"` | `v-model="queryParams.customer_name"` |
+| `rules` 校验键 | 与物理列名一致 | `name: [...]` | `customer_name: [...]` |
+| `el-table` 列 `prop` | 与物理列名一致 | `prop="name"` | `prop="customer_name"` |
+| 下拉选项变量 | `[物理列名小驼峰]Options` | `categoryOptions` | `categoryIdOptions` |
+| `el-tree` 联动过滤赋值键名 | 必须为外键或分类物理名 | `queryParams.type = data.id` | `queryParams.category_id = data.id` |
+
+### 5.2 通用树/分类树与树形查询体的强制绑定与联动规则（CRITICAL）
+- **`<el-option>` 的 `:key` 和 `:value` 必须绑定 `item.id`**（物理主键数字ID），禁止使用 `item.value` 等。
+- **`<el-option>` 的 `:label` 必须绑定 `item.name`**（或部门树的 `deptName`），禁止使用 `'label'` 或 `'nodeName'`。
+- **`<el-tree>` 作为左侧分类树/查询体**：其 `:props` 的展示标签属性必须且强制绑定为 `name`（若为分类树，如 `:props="{ label: 'name', children: 'children' }"`）或 `deptName`（若为部门树），禁止使用 `'label'` 或 `'nodeName'`。
+- **树形联动过滤赋值**：点击树形节点（如 `@node-click="handleTreeNodeClick"`）更新列表查询条件时，必须将物理主键 `data.id` 或物理节点值 `data.value` 赋值给 `queryParams` 的物理属性名（如 `queryParams.category_id = data.id`），绝对禁止写成 mock 英文（如 `queryParams.type = data.id`）。
+- **数据源**：只能且必须调用 `/system/categoryTree/tree`（分类树）获取类别/状态数据，禁止自定义SQL接口，禁止调用 `/system/dict/data/type/{type}` 等字典接口。
+
+### 5.3 导入规范
+- Vue API 一行解构：`import { ref, reactive, computed, onMounted } from 'vue';`（禁止多行）
+- Router：`import { useRoute, useRouter } from 'vue-router';`
+- 组件只能从第7节白名单中 import，禁止自造。
+
+## 6. 低代码数据边界预标记（最容易遗漏，必须执行）
+
+### 总规则
+对**所有动态数据区域**（指标卡、表格、图表、表单、下拉、查询区、外键、树）：
+1. HTML 注释首尾包裹：`<!-- LC_DYNAMIC_START: <type>_<key> -->` ... `<!-- LC_DYNAMIC_END -->`
+2. 必须添加以下自定义属性：
+   - `data-lc-type`：值从 `metrics | list | chart | table | options | query | form | relate | tree` 中选择。
+   - `data-lc-table`：当 `type` 为 `form/table/relate` 时必填，写物理表名。
+   - `data-lc-category-type`：当 `type` 为 `tree` 时必填，写分类大类编码。
+   - `data-lc-desc`：必填，中文业务描述。
+
+### 九类包裹模板（速查）
+| 类型 | `data-lc-type` | 注释 key 示例 | 额外必填属性 |
+|---|---|---|---|
+| 指标卡 | `metrics` | `stats_orderCount` | — |
+| 模拟列表 | `list` | `list_notice` | — |
+| ECharts 容器 | `chart` | `chart_salesTrend` | — |
+| 表格 | `table` | `table_lc_order` | `data-lc-table` |
+| 下拉 options | `options` | `options_status` | — |
+| 查询过滤区 | `query` | `query_course` | — |
+| 表单 | `form` | `form_lc_course` | `data-lc-table` |
+| 外键选择 | `relate` | `relate_teacherId` | `data-lc-table` |
+| 分类树 | `tree` | `tree_courseCategory` | `data-lc-category-type` |
+
+### 示例（必须参照）
+```html
+<!-- LC_DYNAMIC_START: query_course -->
+<el-form :inline="true" :model="queryParams"
+         data-lc-type="query" data-lc-desc="课程查询过滤">
+  <el-form-item label="课程名称">
+    <el-input v-model="queryParams.course_name" />
+  </el-form-item>
+</el-form>
+<!-- LC_DYNAMIC_END -->
+
+<!-- LC_DYNAMIC_START: form_lc_course -->
+<el-form ref="formRef" :model="form" :rules="rules"
+         data-lc-type="form" data-lc-table="lc_course" data-lc-desc="课程保存表单">
+  <!-- 外键 -->
+  <!-- LC_DYNAMIC_START: relate_teacher_id -->
+  <el-form-item label="任课教师" data-lc-type="relate" data-lc-table="sys_user" data-lc-desc="任课教师">
+    <el-select v-model="form.teacher_id">
+      <el-option label="张老师" value="1" />
+    </el-select>
+  </el-form-item>
+  <!-- LC_DYNAMIC_END -->
+  <!-- 分类树 -->
+  <!-- LC_DYNAMIC_START: tree_course_category -->
+  <el-form-item label="课程分类" data-lc-type="tree" data-lc-category-type="course_category" data-lc-desc="课程分类树">
+    <el-tree-select v-model="form.course_category" />
+  </el-form-item>
+  <!-- LC_DYNAMIC_END -->
+</el-form>
+<!-- LC_DYNAMIC_END -->
+```
+
+## 7. 组件白名单（只能 import 以下组件）
+```js
+import Pagination from "@/components/Pagination";
+import FileUpload from "@/components/FileUpload";
+import ImageUpload from "@/components/ImageUpload";
+import ImagePreview from "@/components/ImagePreview";
+import AudioUpload from "@/components/AudioUpload";
+import VideoUpload from "@/components/VideoUpload";
+import Editor from "@/components/Editor";
+import RelatedField from "@/components/RelatedField";
+import RightToolbar from "@/components/RightToolbar";
+import Breadcrumb from "@/components/Breadcrumb";
+import Hamburger from "@/components/Hamburger";
+import TopNav from "@/components/TopNav";
+import HeaderSearch from "@/components/HeaderSearch";
+import Screenfull from "@/components/Screenfull";
+import SizeSelect from "@/components/SizeSelect";
+import SvgIcon from "@/components/SvgIcon";
+import ThemePicker from "@/components/ThemePicker";
+import IconSelect from "@/components/IconSelect";
+import Crontab from "@/components/Crontab";
+import ParentView from "@/components/ParentView";
+import iFrame from "@/components/iFrame";
+import PanThumb from "@/components/PanThumb";
+import FullCalendar from "@fullcalendar/vue3";
+import { gantt } from "dhtmlx-gantt";
+import VueAMap from "@vuemap/vue-amap";
+import { VueFlow, useVueFlow, MarkerType } from "@vue-flow/core";
+import { Background } from "@vue-flow/background";
+import { Controls } from "@vue-flow/controls";
+import { MiniMap } from "@vue-flow/minimap";
+```
+
+## 8. 图表加载策略
+- 页签内的图表**必须在页签激活后才初始化**，使用 `v-if="activeTab === 'xxx'"` + `nextTick` 后 `echarts.init`。
+- 容器宽度 100%，监听 `window.resize` 事件自适应。
+
+## 9. SEO
+在 `<template>` 顶层或组件内输出：
+```html
+<title>采购申请单 - 档案管理软件公司官网门户网站系统</title>
+<meta name="keywords" content="关键词1,关键词2,关键词3">
+<meta name="description" content="80~120字描述">
+```
+
+## 10. 输出契约（硬性要求）
+1. **只输出代码**，不输出任何解释、寒暄、Markdown 说明。
+2. 输出必须是**完整的单文件 Vue 组件**：以 `<template>` 开头，以 `</style>` 结尾。
+3. 禁止出现 `// TODO`、`// 这里写逻辑` 等占位符。
+4. 交付前用第0节“成功标准”自检。
+
+---
+**开始生成代码。**
+```
