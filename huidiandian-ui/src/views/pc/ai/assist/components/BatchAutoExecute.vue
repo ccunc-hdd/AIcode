@@ -183,7 +183,8 @@ async function chatgptMsg(content) {
             method: 'POST',
             headers: {
                 'Authorization': 'Bearer ' + getToken(),
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'Accept': 'text/event-stream'
             },
             body: JSON.stringify({
                 content: content,

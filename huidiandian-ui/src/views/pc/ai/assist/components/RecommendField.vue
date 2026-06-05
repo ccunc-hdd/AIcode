@@ -217,11 +217,11 @@ async function batchAutoExecute_3() {
                 }
 
                 // 生成当前子系统的模块相关字段（Prompt: 166）
-                // if (batchExecRef.value) {
-                //     batchExecRef.value.addExecuteStep('开始生成子系统【' + treeItem.name + '】 - 各模块的相关字段', 'running');
-                // }
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('开始生成子系统【' + treeItem.name + '】 - 各模块的相关字段', 'running');
+                }
 
-                // await generateSubsystemRelatedFields(treeItem);
+                await generateSubsystemRelatedFields(treeItem);
 
                 // 等待提交完成
                 await new Promise(resolve => setTimeout(resolve, 300));
@@ -352,7 +352,7 @@ async function saveModuleFields(mod, parsedFields) {
     }
 
     try {
-        // 获取该模块已有的业务字段（排除系统内置字段）
+        // 获取该模块已有的业务字段（包含系统内置字段）
         let existingFields = [];
         try {
             const res = await listModelColumnWithParam({ tableId: mod.id, columnCategory: "business" });
@@ -367,18 +367,112 @@ async function saveModuleFields(mod, parsedFields) {
         const targetTypes = ['input', 'date', 'datetime', 'time', 'cascader', 'number', 'slider', 'switch', 'rate'];
         const allFieldsToSave = [];
 
-        // 先将已有字段加入提交列表（保持不修改）
+        // 找出需要替换系统字段的AI字段
+        // 第一个文本字段替换"标题"(title)
+        // 第一个多行文本字段替换"摘要"(summary)
+        // 第一个选择类字段替换"类别"(category_id)
+        // 第一个附件字段替换"附件"(attachment)
+
+        // 类型分类
+        const textType = ['input', '文本', '输入'];
+        const textareaType = ['textarea', '多行文本'];
+        const selectType = ['select', 'radio', 'checkbox', 'cascader', '选项', '单选', '多选', '级联'];
+        const uploadType = ['upload', 'upload-image', '文件上传', '图片上传'];
+
+        // 查找需要替换系统字段的AI字段
+        let firstTextField = null;
+        let firstTextareaField = null;
+        let firstSelectField = null;
+        let firstUploadField = null;
+
+        for (const f of parsedFields) {
+            const rawType = f.type || f.fieldType || 'input';
+            const fieldType = mapChineseType(rawType);
+            const type = (fieldType || '').toLowerCase();
+            const rawTypeLower = String(rawType).toLowerCase();
+
+            if (!firstTextField && (textType.includes(type) || textType.includes(rawTypeLower))) {
+                firstTextField = f;
+            } else if (!firstTextareaField && (textareaType.includes(type) || textareaType.includes(rawTypeLower))) {
+                firstTextareaField = f;
+            } else if (!firstSelectField && (selectType.includes(type) || selectType.includes(rawTypeLower))) {
+                firstSelectField = f;
+            } else if (!firstUploadField && (uploadType.includes(type) || uploadType.includes(rawTypeLower))) {
+                firstUploadField = f;
+            }
+
+            // 全部找到后提前退出
+            if (firstTextField && firstTextareaField && firstSelectField && firstUploadField) {
+                break;
+            }
+        }
+
+        // 先将已有字段加入提交列表，同时检查是否需要替换系统字段
+        let targetNewFieldCount = existingFields.filter(f => targetTypes.includes((f.componentType || '').toLowerCase())).length;
+
         existingFields.forEach(f => {
+            const colName = (f.columnName || '').toLowerCase();
+            let needReplace = false;
+            let replaceField = null;
+
+            // 根据字段名判断是否为系统字段并进行替换
+            if (colName === 'title' && firstTextField) {
+                needReplace = true;
+                replaceField = firstTextField;
+                firstTextField = null; // 已使用，避免重复替换
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 将AI文本字段替换系统"标题"字段', 'running');
+                }
+            } else if (colName === 'summary' && firstTextareaField) {
+                needReplace = true;
+                replaceField = firstTextareaField;
+                firstTextareaField = null;
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 将AI多行文本字段替换系统"摘要"字段', 'running');
+                }
+            } else if (colName === 'category_id' && firstSelectField) {
+                needReplace = true;
+                replaceField = firstSelectField;
+                firstSelectField = null;
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 将AI选择字段替换系统"类别"字段', 'running');
+                }
+            } else if (colName === 'attachment' && firstUploadField) {
+                needReplace = true;
+                replaceField = firstUploadField;
+                firstUploadField = null;
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('模块【' + mod.name + '】 - 将AI附件字段替换系统"附件"字段', 'running');
+                }
+            }
+
+            let fieldDesc = f.columnComment || f.columnName;
+            let fieldName = f.columnName;
+            let componentType = f.componentType || 'input';
+            let options = f.options || '';
+            let relate = f.relate || '';
+            let relateType = normalizeRelateType(f.relateType);
+
+            // 如果需要替换，使用AI字段的数据
+            if (needReplace && replaceField) {
+                fieldDesc = replaceField.desc || replaceField.columnComment || fieldDesc;
+                fieldName = replaceField.name || replaceField.columnName || fieldName;
+                componentType = mapChineseType(replaceField.type || replaceField.fieldType || componentType);
+                options = Array.isArray(replaceField.options) ? replaceField.options.join(',') : (replaceField.options || options);
+                relate = replaceField.relate || relate;
+                relateType = normalizeRelateType(replaceField.relateType || relateType);
+            }
+
             allFieldsToSave.push({
                 id: f.id,
                 tableId: mod.id,
-                columnComment: f.columnComment || f.columnName,
-                columnName: f.columnName,
-                componentType: f.componentType || 'input',
+                columnComment: fieldDesc,
+                columnName: fieldName,
+                componentType: componentType,
                 columnCategory: 'business',
-                relate: f.relate || '',
-                relateType: normalizeRelateType(f.relateType),
-                options: f.options || '',
+                relate: relate,
+                relateType: relateType,
+                options: options,
                 isList: f.isList || 0,
                 isInsert: 1,
                 isEdit: 1,
@@ -389,9 +483,7 @@ async function saveModuleFields(mod, parsedFields) {
             });
         });
 
-        // 将AI生成的新字段加入
-        let targetNewFieldCount = existingFields.filter(f => targetTypes.includes((f.componentType || '').toLowerCase())).length;
-
+        // 将AI生成的新字段加入（排除已用于替换的字段）
         parsedFields.forEach(f => {
             // AI返回字段格式:
             //   f.name = "resource_name"  → 英文字段名，用作 columnName
