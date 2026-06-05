@@ -14,7 +14,6 @@ import org.springframework.context.annotation.Configuration;
  * @author warm
  */
 @Configuration
-@org.springframework.context.annotation.Import(org.dromara.warm.plugin.modes.sb.config.BeanConfig.class)
 public class WarmFlowConfig implements org.springframework.beans.factory.SmartInitializingSingleton {
 
     @Autowired

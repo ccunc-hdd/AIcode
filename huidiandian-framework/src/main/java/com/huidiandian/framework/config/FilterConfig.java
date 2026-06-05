@@ -13,6 +13,8 @@ import com.huidiandian.common.filter.RefererFilter;
 import com.huidiandian.common.filter.RepeatableFilter;
 import com.huidiandian.common.filter.XssFilter;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.framework.filter.CharsetFilter;
+import com.huidiandian.framework.filter.WarmFlowStaticResourceFilter;
 
 /**
  * Filter配置
@@ -73,4 +75,25 @@ public class FilterConfig {
         return registration;
     }
 
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    @Bean
+    public FilterRegistrationBean charsetFilterRegistration() {
+        FilterRegistrationBean registration = new FilterRegistrationBean();
+        registration.setFilter(new CharsetFilter());
+        registration.addUrlPatterns("/warm-flow-ui/*", "/common/warm-flow-ui/*");
+        registration.setName("charsetFilter");
+        registration.setOrder(FilterRegistrationBean.HIGHEST_PRECEDENCE);
+        return registration;
+    }
+
+    @SuppressWarnings({ "rawtypes", "unchecked" })
+    @Bean
+    public FilterRegistrationBean warmFlowStaticResourceFilterRegistration() {
+        FilterRegistrationBean registration = new FilterRegistrationBean();
+        registration.setFilter(new WarmFlowStaticResourceFilter());
+        registration.addUrlPatterns("/warm-flow-ui/*", "/common/warm-flow-ui/*");
+        registration.setName("warmFlowStaticResourceFilter");
+        registration.setOrder(FilterRegistrationBean.HIGHEST_PRECEDENCE + 100);
+        return registration;
+    }
 }

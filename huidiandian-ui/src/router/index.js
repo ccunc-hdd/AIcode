@@ -251,6 +251,20 @@ const baseDynamicRoutes = [
     ]
   },
   {
+    path: '/flow/assign',
+    component: Layout,
+    hidden: true,
+    permissions: ['flow:assign:list'],
+    children: [
+      {
+        path: 'index/:id(\\d+)',
+        component: () => import('@/views/pc/flow/assign/index'),
+        name: 'FlowAssign',
+        meta: { title: '办理人设置', activeMenu: '/flow/definition' }
+      }
+    ]
+  },
+  {
     path: '/thirdParty',
     component: Layout,
     hidden: true,

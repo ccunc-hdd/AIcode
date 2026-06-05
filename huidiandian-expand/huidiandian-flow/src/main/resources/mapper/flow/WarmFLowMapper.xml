@@ -278,12 +278,58 @@
         </foreach>
     </select>
 
-    <select id="queryLeaderByDeptId" parameterType="Long" resultMap="SysUserResult">
-        select u.id, u.dept_id, u.user_name, u.nick_name,
-               r.id as role_id, r.role_name, r.role_key as role_status
-        from sys_user u
-                 left join sys_user_role ur on u.id = ur.user_id
-                 left join sys_role r on r.id = ur.role_id
-        where u.dept_id = #{deptId} and r.role_key = 'leader'
+    <select id="executeCustomSql" parameterType="String" resultType="String">
+        ${sql}
     </select>
+
+    <select id="selectUserIdsByRoleIds" resultType="Long">
+        select distinct ur.user_id
+        from sys_user_role ur
+        where ur.role_id in
+        <foreach collection="roleIds" item="roleId" open="(" separator="," close=")">
+            #{roleId}
+        </foreach>
+    </select>
+
+    <select id="selectUserIdsByDeptIds" resultType="Long">
+        select u.id
+        from sys_user u
+        where u.del_flag = '0' and u.dept_id in
+        <foreach collection="deptIds" item="deptId" open="(" separator="," close=")">
+            #{deptId}
+        </foreach>
+    </select>
+
+    <select id="selectUserById" parameterType="Long" resultMap="SysUserResult">
+        select u.id, u.dept_id, u.unit_id, u.nick_name, u.user_name, u.email, u.avatar,
+               u.phonenumber, u.sex, u.status, u.del_flag, u.login_ip, u.login_date,
+               u.create_by, u.create_time, u.remark, d.dept_name, d.leader
+        from sys_user u
+        left join sys_dept d on u.dept_id = d.id
+        where u.id = #{userId}
+    </select>
+
+    <select id="selectPrevApprover" parameterType="Long" resultMap="FlowHisTaskResult">
+        select t.id, t.instance_id, t.node_code, t.node_name, t.approver, t.create_time,
+               t.flow_status, t.message
+        from flow_his_task t
+        where t.instance_id = #{instanceId}
+        order by t.create_time desc
+    </select>
+
+    <select id="selectPrevAppointedUsers" parameterType="Long" resultType="String">
+        select distinct u.processed_by
+        from flow_user u
+        left join flow_task t on u.associated = t.id
+        where t.instance_id = #{instanceId}
+          and u.type IN (2, 3)  -- 2:转办 3:委派
+    </select>
+
+    <insert id="insertFlowUserList">
+        insert into flow_user (id, type, processed_by, associated, create_time, update_time)
+        values
+        <foreach collection="list" item="item" separator=",">
+            (#{item.id}, #{item.type}, #{item.processedBy}, #{item.associated}, sysdate(), sysdate())
+        </foreach>
+    </insert>
 </mapper>

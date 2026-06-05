@@ -35,7 +35,7 @@
         <jakarta.version>6.0.0</jakarta.version>
         <springdoc.version>2.8.14</springdoc.version>
         <jimureport.version>2.3.0</jimureport.version>
-        <warm-flow.version>1.8.4</warm-flow.version>
+        <warm-flow.version>1.8.5</warm-flow.version>
         <rocketmq.version>2.3.5</rocketmq.version>
         <!-- Maven 私服默认配置地址 (可在命令行通过 -Dnexus.url=http://your-ip:port 动态覆盖) -->
         <nexus.url>http://43.143.231.142:8081</nexus.url>
@@ -252,6 +252,7 @@
                 <artifactId>warm-flow-mybatis-sb3-starter</artifactId>
                 <version>${warm-flow.version}</version>
             </dependency>
+            <!-- 保留 Java API，但本地静态资源优先 -->
             <dependency>
                 <groupId>org.dromara.warm</groupId>
                 <artifactId>warm-flow-plugin-ui-sb-web</artifactId>

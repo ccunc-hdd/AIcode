@@ -58,6 +58,10 @@ server:
   servlet:
     # 应用的访问路径
     context-path: /
+    encoding:
+      enabled: true
+      charset: UTF-8
+      force: true
   # 集群优雅停机：收到 SIGTERM 后等待当前请求处理完毕再退出，超时时间由 spring.lifecycle.timeout-per-shutdown-phase 控制
   shutdown: graceful
   tomcat:
@@ -91,6 +95,9 @@ user:
 
 # Spring配置
 spring:
+  web:
+    resources:
+      static-locations: file:./huidiandian-admin/src/main/resources/static/,classpath:/static/,classpath:/public/,classpath:/resources/,classpath:/META-INF/resources/
   main:
     allow-bean-definition-overriding: true
   # 资源信息
@@ -175,7 +182,7 @@ mybatis:
   # 搜索指定包别名
   typeAliasesPackage: com.huidiandian.**.domain
   # 配置mapper的扫描，找到所有的mapper.xml映射文件
-  mapperLocations: classpath*:mapper/**/*Mapper.xml,classpath*:warm/flow/*.xml
+  mapperLocations: classpath*:mapper/**/*Mapper.xml
   # 加载全局的配置文件
   configLocation: classpath:mybatis/mybatis-config.xml
 
