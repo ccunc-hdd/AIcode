@@ -5709,7 +5709,8 @@ INSERT INTO `sys_menu` VALUES (1114, '跳转规则配置', 1107, 7, '', NULL, NU
 INSERT INTO `sys_menu` VALUES (1115, '查看流程设计', 1107, 8, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'flow:definition:queryDesign', '#', 'admin', '2023-04-14 12:02:37', '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (1116, '发布', 1107, 9, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'flow:definition:publish', '#', 'admin', '2023-04-14 17:03:57', '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (1117, '取消发布', 1107, 10, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'flow:definition:unPublish', '#', 'admin', '2023-04-14 23:05:27', '', NULL, '', '0');
-INSERT INTO `sys_menu` VALUES (1118, '待办任务', 1106, 2, 'todo', 'flow/task/todo/index', NULL, '', 1, 0, 'C', '0', '0', 'flow:execute:toDoPage', 'guide', 'admin', '2023-04-17 17:21:21', 'admin', '2023-06-11 00:33:39', '', '0');
+INSERT INTO `sys_menu` VALUES (1125, '自定义sql配置', 1106, 2, 'assign', 'flow/assign/index', NULL, '', 1, 0, 'C', '0', '0', 'flow:assign:list', 'user', 'admin', '2023-04-14 23:05:28', '', NULL, '', '0');
+INSERT INTO `sys_menu` VALUES (1118, '待办任务', 1106, 3, 'todo', 'flow/task/todo/index', NULL, '', 1, 0, 'C', '0', '0', 'flow:execute:toDoPage', 'guide', 'admin', '2023-04-17 17:21:21', 'admin', '2023-06-11 00:33:39', '', '0');
 INSERT INTO `sys_menu` VALUES (1119, '办理', 1118, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'flow:execute:handle', '#', 'admin', '2023-04-22 16:03:38', 'admin', '2023-06-02 08:59:46', '', '0');
 INSERT INTO `sys_menu` VALUES (1122, '已办任务', 1106, 3, '1', 'flow/task/done/index', NULL, '', 1, 0, 'C', '0', '0', 'flow:execute:donePage', 'druid', 'admin', '2023-05-06 13:01:37', 'admin', '2023-06-02 08:59:50', '', '0');
 INSERT INTO `sys_menu` VALUES (1123, '已办任务历史记录', 1122, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'flow:execute:doneList', '#', 'admin', '2023-06-02 13:12:11', '', NULL, '', '0');
@@ -6306,3 +6307,15 @@ VALUES
   );
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (317186415911899136, 49, '当前模块文本字段名称JSON展示', '{target_module_fields_json}', 'ai_prompt_tag', NULL, 'default', 'N', '0', 'admin', '2026-05-25 14:25:34', 'admin', '2026-05-25 14:57:35', '需传递参数moduleId');
 INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (315695552887132160, '测试助手', 2058, 141, 'testAssistant', 'ai/testAssistant/index', NULL, '', 1, 0, 'C', '0', '0', 'ai:testAssistant:list', 'form', 'admin', '2026-05-21 11:41:25', '', NULL, '', '0');
+
+CREATE TABLE `flow_node_assign` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `name` varchar(200) NOT NULL COMMENT '配置名称',
+  `sql_content` text NOT NULL COMMENT '自定义SQL内容，支持占位符：{startUserId}流程发起者编号, {currentApproverId}当前审核人编号, {businessId}审核数据编号',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+  `create_by` varchar(64) DEFAULT NULL COMMENT '创建者',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) DEFAULT NULL COMMENT '更新者',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='自定义SQL审核人配置表';

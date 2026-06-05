@@ -11,8 +11,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
  * @author huidiandian
  */
 @EnableScheduling
-@SpringBootApplication(exclude = { DataSourceAutoConfiguration.class,
-        org.dromara.warm.flow.spring.boot.config.FlowAutoConfig.class }, scanBasePackages = { "org.jeecg",
+@SpringBootApplication(exclude = { DataSourceAutoConfiguration.class }, scanBasePackages = { "org.jeecg",
         "com.huidiandian" })
 public class HDDApplication {
     public static void main(String[] args) {

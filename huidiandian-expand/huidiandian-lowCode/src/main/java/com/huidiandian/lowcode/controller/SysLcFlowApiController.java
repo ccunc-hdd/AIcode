@@ -8,6 +8,8 @@ import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.flow.assign.handler.CustomSqlAssignHandler;
+import com.huidiandian.flow.mapper.WarmFlowMapper;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.service.ISysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcModelService;
@@ -21,13 +23,12 @@ import org.dromara.warm.flow.core.enums.FlowStatus;
 import org.dromara.warm.flow.core.service.InsService;
 import org.dromara.warm.flow.core.service.TaskService;
 import org.dromara.warm.flow.core.service.UserService;
+import org.dromara.warm.flow.core.utils.CollUtil;
+import org.dromara.warm.flow.core.utils.IdUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Date;
-import java.util.HashMap;
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 /**
@@ -54,6 +55,12 @@ public class SysLcFlowApiController extends BaseController {
 
     @Autowired
     private ISysNoticeService noticeService;
+
+    @Autowired
+    private CustomSqlAssignHandler customSqlAssignHandler;
+
+    @Autowired
+    private WarmFlowMapper warmFlowMapper;
 
     /**
      * 提交审核 (开始流程并更新业务数据状态)
@@ -280,7 +287,10 @@ public class SysLcFlowApiController extends BaseController {
 
         // 1. 查询模型获取绑定的流程编码
         SysLcModelTable table = sysLcModelService.getModelTableById(modelId);
-        if (table == null || StringUtils.isEmpty(table.getFlowCode())) {
+        if (table == null) {
+            throw new ServiceException("当前模型不存在或已被删除，无法发起");
+        }
+        if (StringUtils.isEmpty(table.getFlowCode())) {
             throw new ServiceException("当前模型未绑定工作流，无法发起");
         }
 
@@ -310,6 +320,9 @@ public class SysLcFlowApiController extends BaseController {
             instance.setBusinessId(businessId);
             insService.updateById(instance);
 
+            // 解析自定义SQL的flow_user记录，将custom:xxx分解为实际用户ID插入
+            resolveFlowUserCustomSql(instance, user.getUser().getId().toString());
+
             // 发送消息通知
             sendFlowNotice(instance, table.getTableComment());
         }
@@ -338,7 +351,12 @@ public class SysLcFlowApiController extends BaseController {
                 sysLcDataService.updateAuditStatus(modelId, recordId, "2");
             }
 
-            // 4. 发送消息通知给下一步办理人
+            // 4. 解析下一节点自定义SQL的flow_user记录
+            if (instance != null) {
+                resolveFlowUserCustomSql(instance, handler);
+            }
+
+            // 5. 发送消息通知给下一步办理人
             sendFlowNotice(instance, "业务审批");
         }
     }
@@ -365,7 +383,12 @@ public class SysLcFlowApiController extends BaseController {
                 sysLcDataService.updateAuditStatus(modelId, recordId, "3");
             }
 
-            // 4. 发送消息通知给下一步办理人
+            // 4. 解析下一节点自定义SQL的flow_user记录
+            if (instance != null) {
+                resolveFlowUserCustomSql(instance, handler);
+            }
+
+            // 5. 发送消息通知给下一步办理人
             sendFlowNotice(instance, "业务驳回");
         }
     }
@@ -401,7 +424,7 @@ public class SysLcFlowApiController extends BaseController {
     }
 
     /**
-     * 发送流程通知消息
+     * 发送流程通知消息 - 解析实际审核人并创建通知
      *
      * @param instance 流程实例
      * @param businessName 业务名称
@@ -410,6 +433,10 @@ public class SysLcFlowApiController extends BaseController {
         if (instance == null || taskService == null || flowUserService == null) {
             return;
         }
+
+        // 获取当前用户编号
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        String currentUserId = String.valueOf(loginUser.getUser().getId());
 
         // 获取当前活跃任务
         List<Task> tasks = taskService.getByInsId(instance.getId());
@@ -422,35 +449,150 @@ public class SysLcFlowApiController extends BaseController {
         List<Long> taskIds = tasks.stream().map(Task::getId).collect(Collectors.toList());
         List<User> allFlowUsers = flowUserService.getByAssociateds(taskIds);
         
+        // 只处理审批类型(type=1)的记录
+        List<User> approvalUsers = allFlowUsers.stream()
+                .filter(u -> "1".equals(u.getType()))
+                .collect(Collectors.toList());
+
+        if (CollUtil.isEmpty(approvalUsers)) {
+            return;
+        }
+
         // 按任务 ID 分组
-        Map<Long, List<User>> userMap = allFlowUsers.stream()
+        Map<Long, List<User>> userMap = approvalUsers.stream()
                 .collect(Collectors.groupingBy(User::getAssociated));
 
         for (Task task : tasks) {
             List<User> flowUsers = userMap.get(task.getId());
-            if (StringUtils.isEmpty(flowUsers)) {
+            if (CollUtil.isEmpty(flowUsers)) {
                 continue;
             }
-            
+
             // 提取所有被授权的标识 (用户 ID, role:xxx, dept:xxx)
-            List<String> permissionList = flowUsers.stream()
+            List<String> processedByList = flowUsers.stream()
                     .map(User::getProcessedBy)
                     .collect(Collectors.toList());
-            
-            String permissionGroup = StringUtils.join(permissionList, ",");
 
-            // 构造通知内容
+            // 解析为实际用户 ID
+            List<Long> actualUserIds = resolveToUserIds(processedByList, instance, currentUserId);
+            if (CollUtil.isEmpty(actualUserIds)) {
+                continue;
+            }
+
+            // 构造通知，remark 存实际用户ID，供SQL过滤
             SysNotice notice = new SysNotice();
             notice.setNoticeTitle("待办任务通知: " + businessName);
             notice.setNoticeType("1"); // 1-通知
             notice.setNoticeContent(String.format("您有一笔新的[%s]任务需要处理，当前节点: %s", businessName, task.getNodeName()));
             notice.setStatus("0");
             notice.setCreateBy("system");
+            notice.setRemark(StringUtils.join(actualUserIds, ","));
 
-            // 在 Row-based 提醒中，接收人放在 remark，前端根据当前 user 权限过滤展示
-            notice.setRemark(permissionGroup); 
-
-            // noticeService.insertNotice(notice);
+            noticeService.insertNotice(notice);
         }
+    }
+
+    /**
+     * 解析自定义SQL的flow_user记录
+     * warm-flow在创建flow_user时，custom:xxx未被解析为实际用户ID，
+     * 导致toDoPage查询时processed_by in (用户权限列表)匹配不上。
+     * 此方法将custom:xxx解析为实际用户ID并作为新记录插入flow_user表。
+     *
+     * @param instance 流程实例
+     * @param currentUserId 当前操作人编号
+     */
+    private void resolveFlowUserCustomSql(Instance instance, String currentUserId) {
+        List<Task> tasks = taskService.getByInsId(instance.getId());
+        if (CollUtil.isEmpty(tasks)) {
+            return;
+        }
+
+        List<Long> taskIds = tasks.stream().map(Task::getId).collect(Collectors.toList());
+        List<User> flowUsers = flowUserService.getByAssociateds(taskIds);
+        if (CollUtil.isEmpty(flowUsers)) {
+            return;
+        }
+
+        List<Map<String, Object>> insertList = new ArrayList<>();
+
+        for (User flowUser : flowUsers) {
+            String processedBy = flowUser.getProcessedBy();
+            if (processedBy != null && processedBy.startsWith("custom:")) {
+                Long assignId = Long.valueOf(processedBy.replace("custom:", ""));
+                List<String> resolvedUserIds = customSqlAssignHandler.resolveByAssignId(assignId, instance, currentUserId, null);
+                if (CollUtil.isNotEmpty(resolvedUserIds)) {
+                    for (String userId : resolvedUserIds) {
+                        Map<String, Object> item = new HashMap<>();
+                        item.put("id", IdUtils.nextId());
+                        item.put("type", flowUser.getType());
+                        item.put("processedBy", userId);
+                        item.put("associated", flowUser.getAssociated());
+                        insertList.add(item);
+                    }
+                }
+            }
+        }
+
+        if (CollUtil.isNotEmpty(insertList)) {
+            warmFlowMapper.insertFlowUserList(insertList);
+        }
+    }
+
+    /**
+     * 将 flow_user 的 processed_by 列表解析为实际用户ID集合
+     * 支持格式: 纯数字(用户ID), role:xxx, dept:xxx, custom:xxx
+     */
+    private List<Long> resolveToUserIds(List<String> processedByList, Instance instance, String currentUserId) {
+        if (CollUtil.isEmpty(processedByList)) {
+            return List.of();
+        }
+
+        Set<Long> userIdSet = new HashSet<>();
+        List<Long> directUserIds = new ArrayList<>();
+        List<Long> roleIds = new ArrayList<>();
+        List<Long> deptIds = new ArrayList<>();
+
+        for (String processedBy : processedByList) {
+            if (processedBy == null) continue;
+
+            if (processedBy.matches("\\d+")) {
+                // 类型1: 纯数字 → 直接是用户ID
+                directUserIds.add(Long.valueOf(processedBy));
+            } else if (processedBy.startsWith("role:")) {
+                // 类型2: role:{id} → 角色ID
+                roleIds.add(Long.valueOf(processedBy.replace("role:", "")));
+            } else if (processedBy.startsWith("dept:")) {
+                // 类型3: dept:{id} → 部门ID
+                deptIds.add(Long.valueOf(processedBy.replace("dept:", "")));
+            } else if (processedBy.startsWith("custom:")) {
+                // 类型4: custom:{id} → 执行自定义SQL获取用户（兜底，正常已被AssignmentListener解析）
+                Long assignId = Long.valueOf(processedBy.replace("custom:", ""));
+                List<String> resolved = customSqlAssignHandler.resolveByAssignId(assignId, instance, currentUserId, null);
+                if (CollUtil.isNotEmpty(resolved)) {
+                    resolved.forEach(id -> userIdSet.add(Long.valueOf(id)));
+                }
+            }
+        }
+
+        // 批量查询角色关联用户
+        if (CollUtil.isNotEmpty(roleIds)) {
+            List<Long> roleUserIds = warmFlowMapper.selectUserIdsByRoleIds(roleIds);
+            if (CollUtil.isNotEmpty(roleUserIds)) {
+                userIdSet.addAll(roleUserIds);
+            }
+        }
+
+        // 批量查询部门关联用户
+        if (CollUtil.isNotEmpty(deptIds)) {
+            List<Long> deptUserIds = warmFlowMapper.selectUserIdsByDeptIds(deptIds);
+            if (CollUtil.isNotEmpty(deptUserIds)) {
+                userIdSet.addAll(deptUserIds);
+            }
+        }
+
+        // 直接用户ID也加入
+        userIdSet.addAll(directUserIds);
+
+        return new ArrayList<>(userIdSet);
     }
 }

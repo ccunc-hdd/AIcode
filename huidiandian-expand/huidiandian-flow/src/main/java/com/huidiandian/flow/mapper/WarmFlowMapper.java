@@ -93,10 +93,57 @@ public interface WarmFlowMapper {
     List<SysUser> selectUserByIds(List<Long> userIds);
 
     /**
-     * 通过部门id查询部门领导
+     * 执行自定义SQL查询用户（注意SQL注入风险）
      *
-     * @param deptId 部门id
-     * @return 用户对象信息
+     * @param sql 自定义SQL语句
+     * @return 用户列表
      */
-    List<SysUser> queryLeaderByDeptId(Long deptId);
+    List<String> executeCustomSql(@Param("sql") String sql);
+
+    /**
+     * 通过角色ID集合查询用户ID列表
+     *
+     * @param roleIds 角色ID集合
+     * @return 用户ID列表
+     */
+    List<Long> selectUserIdsByRoleIds(@Param("roleIds") List<Long> roleIds);
+
+    /**
+     * 通过部门ID集合查询用户ID列表
+     *
+     * @param deptIds 部门ID集合
+     * @return 用户ID列表
+     */
+    List<Long> selectUserIdsByDeptIds(@Param("deptIds") List<Long> deptIds);
+
+    /**
+     * 根据用户ID查询单个用户（含部门和角色）
+     *
+     * @param userId 用户ID
+     * @return 用户对象
+     */
+    SysUser selectUserById(@Param("userId") Long userId);
+
+    /**
+     * 查询流程实例前一环节的审核人
+     *
+     * @param instanceId 流程实例ID
+     * @return 历史任务列表
+     */
+    List<FlowHisTask> selectPrevApprover(@Param("instanceId") Long instanceId);
+
+    /**
+     * 查询上一环节被指定的人员ID列表
+     *
+     * @param instanceId 流程实例ID
+     * @return 用户ID列表
+     */
+    List<String> selectPrevAppointedUsers(@Param("instanceId") Long instanceId);
+
+    /**
+     * 批量插入flow_user记录（用于解析custom:xxx后保存实际用户ID）
+     *
+     * @param list 插入参数列表 (type, processedBy, associated)
+     */
+    void insertFlowUserList(@Param("list") List<java.util.Map<String, Object>> list);
 }

@@ -5,6 +5,9 @@ import com.huidiandian.common.core.domain.entity.SysDept;
 import com.huidiandian.common.core.domain.entity.SysRole;
 import com.huidiandian.common.core.domain.entity.SysUser;
 import com.huidiandian.common.utils.DateUtils;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.flow.entity.FlowNodeAssign;
+import com.huidiandian.flow.mapper.FlowNodeAssignMapper;
 import com.huidiandian.flow.mapper.WarmFlowMapper;
 import com.huidiandian.system.mapper.SysDeptMapper;
 import com.huidiandian.system.mapper.SysRoleMapper;
@@ -46,21 +49,19 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
     @Resource
     private WarmFlowMapper warmFlowMapper;
 
+    @Resource
+    private FlowNodeAssignMapper flowNodeAssignMapper;
+
     /**
-     * 获取办理人权限设置列表tabs页签，如：用户、角色和部门等，可以返回其中一种或者多种，按业务需求决定
-     * 
-     * @return tabs页签
+     * 获取办理人权限设置列表tabs页签
      */
     @Override
     public List<String> getHandlerType() {
-        return Arrays.asList("用户", "角色", "部门");
+        return Arrays.asList("用户", "角色", "部门", "自定义(SQL)");
     }
 
     /**
-     * 获取用户列表、角色列表、部门列表等，可以返回其中一种或者多种，按业务需求决定
-     * 
-     * @param query 查询参数
-     * @return 结果
+     * 获取用户列表、角色列表、部门列表等
      */
     @Override
     public HandlerSelectVo getHandlerSelect(HandlerQuery query) {
@@ -77,6 +78,10 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
             return getUser(query);
         }
 
+        if ("自定义(SQL)".equals(query.getHandlerType())) {
+            return getCustomSql(query);
+        }
+
         return new HandlerSelectVo();
     }
 
@@ -87,13 +92,18 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
             List<Long> roleIdList = new ArrayList<>();
             List<Long> deptIdList = new ArrayList<>();
             List<Long> userIdList = new ArrayList<>();
+            Map<String, String> customSqlMap = new LinkedHashMap<>();
 
-            // 分别过滤出用户、角色和部门的id，分别用集合存储
+            // 分别过滤出不同类型id
             for (String storageId : storageIds) {
                 if (storageId.startsWith("role:")) {
                     roleIdList.add(Long.valueOf(storageId.replace("role:", "")));
                 } else if (storageId.startsWith("dept:")) {
                     deptIdList.add(Long.valueOf(storageId.replace("dept:", "")));
+                } else if (storageId.startsWith("custom:")) {
+                    // custom:{assignId} 格式
+                    String assignId = storageId.substring("custom:".length());
+                    customSqlMap.put(storageId, assignId);
                 } else if (MathUtil.isNumeric(storageId)) {
                     userIdList.add(Long.valueOf(storageId));
                 }
@@ -113,6 +123,23 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
                 authMap.putAll(StreamUtils.toMap(deptList, dept -> "dept:" + dept.getId(), SysDept::getDeptName));
             }
 
+            // 自定义SQL反馈 - 从配置表查询名称
+            if (MapUtil.isNotEmpty(customSqlMap)) {
+                for (Map.Entry<String, String> entry : customSqlMap.entrySet()) {
+                    try {
+                        Long assignId = Long.valueOf(entry.getValue());
+                        FlowNodeAssign assign = flowNodeAssignMapper.selectFlowNodeAssignById(assignId);
+                        if (assign != null) {
+                            authMap.put(entry.getKey(), "[SQL] " + assign.getName());
+                        } else {
+                            authMap.put(entry.getKey(), "[SQL] 未找到配置(ID:" + assignId + ")");
+                        }
+                    } catch (NumberFormatException e) {
+                        authMap.put(entry.getKey(), "[SQL] 无效配置");
+                    }
+                }
+            }
+
             // 查询用户id对应的名称
             if (CollUtil.isNotEmpty(userIdList)) {
                 List<SysUser> userList = warmFlowMapper.selectUserByIds(userIdList);
@@ -122,8 +149,11 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
 
             // 遍历storageIds，按照原本的顺序回显名称
             for (String storageId : storageIds) {
-                handlerFeedBackVos
-                        .add(new HandlerFeedBackVo(storageId, MapUtil.isEmpty(authMap) ? "" : authMap.get(storageId)));
+                String displayName = MapUtil.isEmpty(authMap) ? "" : authMap.get(storageId);
+                if (displayName == null) {
+                    displayName = "";
+                }
+                handlerFeedBackVos.add(new HandlerFeedBackVo(storageId, displayName));
             }
         }
 
@@ -132,9 +162,6 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
 
     /**
      * 获取角色列表
-     *
-     * @param query 查询条件
-     * @return HandlerSelectVo
      */
     private HandlerSelectVo getRole(HandlerQuery query) {
         startPage();
@@ -149,20 +176,25 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
 
         // 业务系统数据，转成组件内部能够显示的数据, total是业务数据总数，用于分页显示
         HandlerFunDto<SysRole> handlerFunDto = new HandlerFunDto<>(roleList, total)
-                // 以下设置获取内置变量的Function
-                .setStorageId(role -> "role:" + role.getId()) // 前面拼接role: 是为了防止用户、角色的主键重复
-                .setHandlerCode(SysRole::getRoleKey) // 权限编码
-                .setHandlerName(SysRole::getRoleName) // 权限名称
-                .setCreateTime(role -> DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, role.getCreateTime()));
+                .setStorageId(role -> "role:" + role.getId())
+                .setHandlerCode(SysRole::getRoleKey)
+                .setHandlerName(SysRole::getRoleName)
+                .setGroupName(role -> {
+                    String ds = role.getDataScope();
+                    if ("1".equals(ds)) return "所有数据权限";
+                    if ("2".equals(ds)) return "自定义数据权限";
+                    if ("3".equals(ds)) return "本部门数据权限";
+                    if ("4".equals(ds)) return "本部门及以下数据权限";
+                    if ("5".equals(ds)) return "仅本人数据权限";
+                    return "";
+                })
+                .setCreateTime(role -> role.getCreateTime() != null ? DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, role.getCreateTime()) : "");
 
-        return getHandlerSelectVo(handlerFunDto);
+        return HandlerSelectService.super.getHandlerSelectVo(handlerFunDto);
     }
 
     /**
-     * 获取用户列表
-     *
-     * @param query 查询条件
-     * @return HandlerSelectVo
+     * 获取部门列表
      */
     private HandlerSelectVo getDept(HandlerQuery query) {
         startPage();
@@ -170,57 +202,93 @@ public class HandlerSelectServiceImpl implements HandlerSelectService {
         sysDept.setDeptName(query.getHandlerName());
         sysDept.getParams().put("beginTime", query.getBeginTime());
         sysDept.getParams().put("endTime", query.getEndTime());
-        // 查询部门列表
         List<SysDept> deptList = deptMapper.selectDeptList(sysDept);
         long total = new PageInfo<>(deptList).getTotal();
 
-        // 业务系统数据，转成组件内部能够显示的数据, total是业务数据总数，用于分页显示
+        // 构建上级部门名称映射，用于分组名称显示
+        Map<Long, String> parentNameMap = new HashMap<>();
+        List<Long> parentIds = new ArrayList<>();
+        for (SysDept dept : deptList) {
+            if (dept.getParentId() != null && dept.getParentId() != 0L && !parentIds.contains(dept.getParentId())) {
+                parentIds.add(dept.getParentId());
+            }
+        }
+        if (CollUtil.isNotEmpty(parentIds)) {
+            List<SysDept> parentDepts = warmFlowMapper.selectDeptByIds(parentIds);
+            for (SysDept pd : parentDepts) {
+                parentNameMap.put(pd.getId(), pd.getDeptName());
+            }
+        }
+
         HandlerFunDto<SysDept> handlerFunDto = new HandlerFunDto<>(deptList, total)
-                .setStorageId(dept -> "dept:" + dept.getId()) // 前面拼接dept: 是为了防止用户、部门的主键重复
-                .setHandlerName(SysDept::getDeptName) // 权限名称
-                .setCreateTime(dept -> DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, dept.getCreateTime()));
+                .setStorageId(dept -> "dept:" + dept.getId())
+                .setHandlerCode(dept -> String.valueOf(dept.getId()))
+                .setHandlerName(SysDept::getDeptName)
+                .setGroupName(dept -> parentNameMap.getOrDefault(dept.getParentId(), ""))
+                .setCreateTime(dept -> dept.getCreateTime() != null ? DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, dept.getCreateTime()) : "");
 
-        return getHandlerSelectVo(handlerFunDto);
-
+        return HandlerSelectService.super.getHandlerSelectVo(handlerFunDto);
     }
 
     /**
      * 获取用户列表, 同时构建左侧部门树状结构
-     *
-     * @param query 查询条件
-     * @return HandlerSelectVo
      */
     private HandlerSelectVo getUser(HandlerQuery query) {
         startPage();
         SysUser sysUser = new SysUser();
         sysUser.setUserName(query.getHandlerCode());
         sysUser.setNickName(query.getHandlerName());
-        // 办理人用户选择列表，需要展示左侧树状部门，所以可能会通过部门id
         if (MathUtil.isNumeric(query.getGroupId())) {
             sysUser.setDeptId(Long.valueOf(query.getGroupId()));
         }
         sysUser.getParams().put("beginTime", query.getBeginTime());
         sysUser.getParams().put("endTime", query.getEndTime());
-        // 查询用户列表
         List<SysUser> userList = userMapper.selectUserList(sysUser);
         long total = new PageInfo<>(userList).getTotal();
-        // 查询部门列表，构建树状结构
         List<SysDept> deptList = deptMapper.selectDeptList(new SysDept());
 
-        // 业务系统数据，转成组件内部能够显示的数据, total是业务数据总数，用于分页显示
         HandlerFunDto<SysUser> handlerFunDto = new HandlerFunDto<>(userList, total)
                 .setStorageId(user -> user.getId().toString())
-                .setHandlerCode(SysUser::getUserName) // 权限编码
-                .setHandlerName(SysUser::getNickName) // 权限名称
-                .setCreateTime(user -> DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, user.getCreateTime()))
+                .setHandlerCode(SysUser::getUserName)
+                .setHandlerName(SysUser::getNickName)
+                .setCreateTime(user -> user.getCreateTime() != null ? DateUtils.parseDateToStr(DateUtils.YYYY_MM_DD_HH_MM_SS, user.getCreateTime()) : "")
                 .setGroupName(user -> user.getDept() != null ? user.getDept().getDeptName() : "");
 
-        // 业务系统机构，转成组件内部左侧树列表能够显示的数据
         TreeFunDto<SysDept> treeFunDto = new TreeFunDto<>(deptList)
-                .setId(dept -> dept.getId().toString()) // 左侧树ID
-                .setName(SysDept::getDeptName) // 左侧树名称
-                .setParentId(dept -> dept.getParentId().toString()); // 左侧树父级ID
+                .setId(dept -> dept.getId().toString())
+                .setName(SysDept::getDeptName)
+                .setParentId(dept -> dept.getParentId().toString());
 
-        return getHandlerSelectVo(handlerFunDto, treeFunDto);
+        return HandlerSelectService.super.getHandlerSelectVo(handlerFunDto, treeFunDto);
+    }
+
+    /**
+     * 获取自定义SQL配置列表
+     * 从 flow_node_assign 配置表中查询已配置的SQL模板供选择
+     * 存储ID格式: custom:{assignId}
+     */
+    private HandlerSelectVo getCustomSql(HandlerQuery query) {
+        FlowNodeAssign param = new FlowNodeAssign();
+        if (StringUtils.isNotEmpty(query.getHandlerName())) {
+            param.setName(query.getHandlerName());
+        }
+        List<FlowNodeAssign> configList = flowNodeAssignMapper.selectFlowNodeAssignList(param);
+        long total = new PageInfo<>(configList).getTotal();
+
+        HandlerFunDto<FlowNodeAssign> handlerFunDto = new HandlerFunDto<>(configList, total)
+                .setStorageId(config -> "custom:" + config.getId())
+                .setHandlerCode(config -> String.valueOf(config.getId()))
+                .setHandlerName(FlowNodeAssign::getName)
+                .setCreateTime(config -> config.getCreateTime() != null ? DateUtils.parseDateToStr(
+                        DateUtils.YYYY_MM_DD_HH_MM_SS, config.getCreateTime()) : "")
+                .setGroupName(config -> {
+                    String sql = config.getSqlContent();
+                    if (StringUtils.isNotEmpty(sql)) {
+                        return sql.length() > 50 ? sql.substring(0, 50) + "..." : sql;
+                    }
+                    return "";
+                });
+
+        return HandlerSelectService.super.getHandlerSelectVo(handlerFunDto);
     }
 }
