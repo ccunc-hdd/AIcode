@@ -1205,6 +1205,21 @@ function handleOpenDevWizard() {
   loadWizardPrompt(0);
 }
 
+/** 将步骤 1.1 字段映射分析注入后续步骤提示词 */
+function injectWizardAnalysis(promptContent) {
+  if (!promptContent || !wizardAnalysisCode.value) {
+    return promptContent;
+  }
+  const analysis = wizardAnalysisCode.value;
+  if (promptContent.includes('[此处粘贴阶段1.1生成的分析与映射结果]')) {
+    return promptContent.replace('[此处粘贴阶段1.1生成的分析与映射结果]', analysis);
+  }
+  if (promptContent.includes('[请在此处粘贴阶段1.1生成的分析与映射结果]')) {
+    return promptContent.replace('[请在此处粘贴阶段1.1生成的分析与映射结果]', analysis);
+  }
+  return promptContent;
+}
+
 /** 加载特定向导步骤的提示词 */
 function loadWizardPrompt(step) {
   if (step === 0) {
@@ -1315,6 +1330,7 @@ function loadWizardPrompt(step) {
       } else if (promptContent.includes('{generated_json_config}')) {
         promptContent = promptContent.replace('{generated_json_config}', wizardJsonConfig.value);
       }
+      promptContent = injectWizardAnalysis(promptContent);
       wizardContent.value = promptContent;
     }).catch(e => {
       console.error("加载第四步提示词失败", e);
@@ -1346,6 +1362,7 @@ function loadWizardPrompt(step) {
       if (promptContent.includes('{generated_json_config}')) {
         promptContent = promptContent.replace('{generated_json_config}', wizardJsonConfig.value);
       }
+      promptContent = injectWizardAnalysis(promptContent);
       wizardContent.value = promptContent;
     }).catch(e => {
       console.error("加载第五步提示词失败", e);
@@ -1378,6 +1395,7 @@ function loadWizardPrompt(step) {
       } else if (promptContent.includes('[此处粘贴第二步生成的 script setup 代码]')) {
         promptContent = promptContent.replace('[此处粘贴第二步生成的 script setup 代码]', wizardScriptCode.value);
       }
+      promptContent = injectWizardAnalysis(promptContent);
       wizardContent.value = promptContent;
     }).catch(e => {
       console.error("加载第六步提示词失败", e);
@@ -1610,6 +1628,7 @@ async function handleRunAgent() {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'Accept': 'text/event-stream',
         'Authorization': 'Bearer ' + getToken()
       },
       body: JSON.stringify({
@@ -1695,10 +1714,8 @@ function processAgentEvent(data, addLog) {
     addLog('【步骤 1.3】数据服务 JSON 配置生成成功，已回填。', 'success');
     try {
       const list = JSON.parse(message);
-      wizardSqlList.value = list;
+      wizardSqlList.value = Array.isArray(list) ? list : [];
     } catch(e) {}
-    // 标记：Agent 后端已批量写库，向导最终步骤无需重复提交
-    agentDataServiceSaved.value = true;
     if (currentWizardStep.value === 2) {
       currentWizardStep.value = 3;
       loadWizardPrompt(3);
@@ -1749,6 +1766,9 @@ function processAgentEvent(data, addLog) {
       currentWizardStep.value = 6;
       loadWizardPrompt(6);
     }
+  } else if (type === 'dataServiceSaved') {
+    agentDataServiceSaved.value = true;
+    addLog(`数据服务已写入数据库，共 ${message} 个`, 'success');
   } else if (type === 'success') {
     agentPercentage.value = 100;
     agentStatusText.value = '智能一键转换成功！';

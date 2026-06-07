@@ -1,0 +1,80 @@
+package com.huidiandian.ai.service.lowcode.helper;
+
+import java.util.List;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+
+/**
+ * 低代码页面上下文解析辅助类
+ * @author huidiandian
+ */
+@Component
+public class LowcodePageContextHelper {
+
+    @Autowired
+    private SysLcDynamicPageService sysLcDynamicPageService;
+
+    public String resolveFormPagePath(SysLcPageSource listSource) {
+        if (listSource.getModelId() == null) {
+            return null;
+        }
+        SysLcPageSource query = new SysLcPageSource();
+        query.setModelId(listSource.getModelId());
+        query.setPageType("dynamic");
+        query.setPageFunctionType(LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID);
+        List<SysLcPageSource> detailPages = sysLcDynamicPageService.selectSourceList(query);
+        if (detailPages == null || detailPages.isEmpty()) {
+            return null;
+        }
+        String tableName = listSource.getModelTableName();
+        for (SysLcPageSource detail : detailPages) {
+            if (listSource.getPageCode().equals(detail.getPageCode())) {
+                continue;
+            }
+            String subCat = StringUtils.isNotEmpty(detail.getModelTableName())
+                    ? detail.getModelTableName()
+                    : (StringUtils.isNotEmpty(tableName) ? tableName : "form");
+            return "/dynamic/" + subCat + "/" + detail.getPageCode();
+        }
+        return null;
+    }
+
+    /**
+     * 判断当前页面是否为详情/表单页（非列表页）
+     */
+
+    public boolean isDetailOrFormPage(SysLcPageSource source, String originalSource) {
+        if (source != null && source.getPageFunctionType() != null
+                && LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+            return true;
+        }
+        if (StringUtils.isEmpty(originalSource)) {
+            return false;
+        }
+        boolean hasListTable = originalSource.contains("data-lc-type=\"table\"")
+                || Pattern.compile("<el-table\\b").matcher(originalSource).find();
+        boolean hasForm = originalSource.contains("<el-form") || originalSource.contains("const form = reactive");
+        return hasForm && !hasListTable;
+    }
+
+    /**
+     * 为详情/表单页注入 props.id/mode 双兼容逻辑，确保 dynamic-renderer 弹窗打开时能加载数据
+     */
+
+    public String injectAnalysisResult(String prompt, String step11Result) {
+        if (StringUtils.isEmpty(prompt) || StringUtils.isEmpty(step11Result)) {
+            return prompt;
+        }
+        return prompt.replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_A, step11Result)
+                .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_B, step11Result);
+    }
+
+    /**
+     * 从步骤 1.1 分析报告解析 Mock 字段 → 物理列名映射
+     */
+
+}

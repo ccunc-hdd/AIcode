@@ -1,0 +1,346 @@
+package com.huidiandian.ai.service.lowcode.helper;
+
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+
+import com.huidiandian.common.utils.StringUtils;
+
+/**
+ * 分类树/部门树/选项加载 Script 注入辅助类
+ *
+ * @author huidiandian
+ */
+@Component
+public class LowcodeVueTreeLoaderInjector {
+
+    private static final Logger log = LoggerFactory.getLogger(LowcodeVueTreeLoaderInjector.class);
+
+    /**
+     * 若 AI 未生成分类树/选项加载逻辑，根据原始模板 data-lc-* 标记自动注入
+     */
+    public String injectCategoryTreeLoaders(String script, String originalSource, Map<String, String> fieldMapping) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(originalSource)) {
+            return script;
+        }
+        String tableName = LowcodeVueTextUtil.extractPrimaryTableName(originalSource);
+        if (StringUtils.isEmpty(tableName)) {
+            return script;
+        }
+        Set<String> injectedCategoryTypes = new HashSet<>();
+        Pattern loadedPattern = Pattern.compile("categoryType:\\s*['\"]([^'\"]+)['\"]");
+        Matcher loadedMatcher = loadedPattern.matcher(script);
+        while (loadedMatcher.find()) {
+            injectedCategoryTypes.add(loadedMatcher.group(1));
+        }
+
+        StringBuilder injectBlock = new StringBuilder();
+        StringBuilder mountCalls = new StringBuilder();
+
+        Pattern treePattern = Pattern.compile(
+                "data-lc-type=\"tree\"[^>]*data-lc-category-type=\"([^\"]+)\"|data-lc-category-type=\"([^\"]+)\"[^>]*data-lc-type=\"tree\"",
+                Pattern.CASE_INSENSITIVE);
+        Matcher treeMatcher = treePattern.matcher(originalSource);
+        while (treeMatcher.find()) {
+            String rawType = treeMatcher.group(1) != null ? treeMatcher.group(1) : treeMatcher.group(2);
+            String categoryType = resolveCategoryType(tableName, "category_id", rawType);
+            if (injectedCategoryTypes.contains(categoryType)) {
+                continue;
+            }
+            injectedCategoryTypes.add(categoryType);
+            if (!script.contains("loadCategoryTree") && !script.contains("loadPurchaseTypeTree")) {
+                injectBlock.append("\nconst categoryTreeData = ref([]);\n")
+                        .append("const loadCategoryTree = async () => {\n")
+                        .append("  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: '")
+                        .append(categoryType).append("' } });\n")
+                        .append("  if (res.code === 200) { categoryTreeData.value = res.data || res.rows || []; }\n")
+                        .append("};\n");
+                mountCalls.append("loadCategoryTree(), ");
+            }
+        }
+
+        Pattern optionsBlockPattern = Pattern.compile(
+                "data-lc-type=\"options\"[\\s\\S]{0,400}?v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"",
+                Pattern.CASE_INSENSITIVE);
+        Matcher optionsMatcher = optionsBlockPattern.matcher(originalSource);
+        while (optionsMatcher.find()) {
+            String rawField = optionsMatcher.group(1);
+            String physicalField = fieldMapping.getOrDefault(rawField, rawField);
+            String categoryType = resolveCategoryType(tableName, physicalField, null);
+            if (injectedCategoryTypes.contains(categoryType)) {
+                continue;
+            }
+            String optionsVar = resolveOptionsVarName(originalSource, rawField, physicalField);
+            String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
+            if (hasLoaderFunction(script, loadFn)) {
+                injectedCategoryTypes.add(categoryType);
+                continue;
+            }
+            injectedCategoryTypes.add(categoryType);
+            appendOptionsLoader(injectBlock, optionsVar, loadFn, categoryType);
+            mountCalls.append(loadFn).append("(), ");
+        }
+
+        injectOptionsFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script,
+                "<el-select\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"");
+        injectOptionsFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script,
+                "<el-radio-group\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"");
+        injectOptionsFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script,
+                "<el-checkbox-group\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"");
+        injectTreeSelectFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script);
+
+        if (injectBlock.length() == 0) {
+            return script;
+        }
+        log.info("自动注入分类树/选项加载逻辑，categoryTypes: {}", injectedCategoryTypes);
+        String result = script;
+        if (result.contains("const tableName = ref(")) {
+            result = result.replaceFirst("(const tableName = ref\\([^)]+\\);)", "$1" + injectBlock);
+        } else {
+            result = injectBlock + result;
+        }
+        if (mountCalls.length() > 0 && result.contains("onMounted(")) {
+            String calls = mountCalls.substring(0, mountCalls.length() - 2);
+            result = result.replaceFirst("onMounted\\((async\\s*)?\\(\\)\\s*=>\\s*\\{",
+                    "onMounted($1() => { await Promise.all([" + calls + "]); ");
+        }
+        return result;
+    }
+
+    /**
+     * 若 AI 未生成部门树加载逻辑，根据模板 sys_dept / deptTree 标记自动注入
+     */
+    public String injectDeptTreeLoaders(String script, String originalSource) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(originalSource)) {
+            return script;
+        }
+        boolean needsDept = originalSource.contains("data-lc-table=\"sys_dept\"")
+                || originalSource.contains("/system/user/deptTree")
+                || originalSource.contains("deptTree")
+                || Pattern.compile("prop=\"(?:sqbm|dept_id|fzbm)\"").matcher(originalSource).find();
+        if (!needsDept || script.contains("/system/user/deptTree")) {
+            return script;
+        }
+        String optionsVar = resolveDeptOptionsVarName(originalSource, script);
+        String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
+        if (hasLoaderFunction(script, loadFn)) {
+            return script;
+        }
+        StringBuilder injectBlock = new StringBuilder();
+        injectBlock.append("\nconst ").append(optionsVar).append(" = ref([]);\n")
+                .append("const ").append(loadFn).append(" = async () => {\n")
+                .append("  const res = await request.get('/system/user/deptTree');\n")
+                .append("  if (res.code === 200) {\n")
+                .append("    ").append(optionsVar).append(".value = flattenTreeToOptions(res.data || res.rows || []);\n")
+                .append("  }\n")
+                .append("};\n");
+        String result = ensureFlattenTreeHelper(script);
+        if (result.contains("const tableName = ref(")) {
+            result = result.replaceFirst("(const tableName = ref\\([^)]+\\);)", "$1" + injectBlock);
+        } else {
+            result = injectBlock + result;
+        }
+        if (result.contains("onMounted(")) {
+            result = result.replaceFirst("onMounted\\((async\\s*)?\\(\\)\\s*=>\\s*\\{",
+                    "onMounted($1() => { await " + loadFn + "(); ");
+        }
+        log.info("自动注入部门树加载逻辑，optionsVar: {}", optionsVar);
+        return result;
+    }
+
+    public String ensureFlattenTreeHelper(String script) {
+        if (script.contains("flattenTreeToOptions")) {
+            return script;
+        }
+        String helper = "\nconst resolveTreeNodeLabel = (node) => node?.name || node?.label || node?.deptName || node?.nodeName || '';\n"
+                + "const flattenTreeToOptions = (nodes) => {\n"
+                + "  const flat = [];\n"
+                + "  const traverse = (list) => {\n"
+                + "    (list || []).forEach(node => {\n"
+                + "      flat.push({ id: node.id, name: resolveTreeNodeLabel(node) });\n"
+                + "      if (node.children && node.children.length) traverse(node.children);\n"
+                + "    });\n"
+                + "  };\n"
+                + "  traverse(nodes);\n"
+                + "  return flat;\n"
+                + "};\n";
+        if (script.contains("const tableName = ref(")) {
+            return script.replaceFirst("(const tableName = ref\\([^)]+\\);)", "$1" + helper);
+        }
+        return helper + script;
+    }
+
+    private void injectOptionsFromComponents(String source, String tableName, Map<String, String> fieldMapping,
+            Set<String> injectedCategoryTypes, StringBuilder injectBlock, StringBuilder mountCalls, String script,
+            String componentPattern) {
+        Pattern pattern = Pattern.compile(componentPattern, Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(source);
+        while (matcher.find()) {
+            String rawField = matcher.group(1);
+            String physicalField = fieldMapping != null ? fieldMapping.getOrDefault(rawField, rawField) : rawField;
+            String categoryType = resolveCategoryType(tableName, physicalField, extractCategoryTypeNearField(source, rawField));
+            if (injectedCategoryTypes.contains(categoryType)) {
+                continue;
+            }
+            String optionsVar = resolveOptionsVarName(source, rawField, physicalField);
+            String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
+            if (hasLoaderFunction(script, loadFn)) {
+                injectedCategoryTypes.add(categoryType);
+                continue;
+            }
+            injectedCategoryTypes.add(categoryType);
+            appendOptionsLoader(injectBlock, optionsVar, loadFn, categoryType);
+            mountCalls.append(loadFn).append("(), ");
+        }
+    }
+
+    private void injectTreeSelectFromComponents(String source, String tableName, Map<String, String> fieldMapping,
+            Set<String> injectedCategoryTypes, StringBuilder injectBlock, StringBuilder mountCalls, String script) {
+        Pattern pattern = Pattern.compile(
+                "<el-tree-select\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(source);
+        while (matcher.find()) {
+            String rawField = matcher.group(1);
+            String physicalField = fieldMapping != null ? fieldMapping.getOrDefault(rawField, rawField) : rawField;
+            String categoryType = resolveCategoryType(tableName, physicalField, extractCategoryTypeNearField(source, rawField));
+            if (injectedCategoryTypes.contains(categoryType)) {
+                continue;
+            }
+            String treeVar = resolveTreeSelectDataVarName(source, rawField, physicalField);
+            String loadFn = "load" + Character.toUpperCase(treeVar.charAt(0)) + treeVar.substring(1);
+            if (hasLoaderFunction(script, loadFn) || script.contains("const " + treeVar)) {
+                injectedCategoryTypes.add(categoryType);
+                continue;
+            }
+            injectedCategoryTypes.add(categoryType);
+            appendTreeSelectLoader(injectBlock, treeVar, loadFn, categoryType);
+            mountCalls.append(loadFn).append("(), ");
+        }
+    }
+
+    private void appendOptionsLoader(StringBuilder injectBlock, String optionsVar, String loadFn, String categoryType) {
+        injectBlock.append("\nconst ").append(optionsVar).append(" = ref([]);\n")
+                .append("const ").append(loadFn).append(" = async () => {\n")
+                .append("  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: '")
+                .append(categoryType).append("' } });\n")
+                .append("  if (res.code === 200) {\n")
+                .append("    const raw = res.data || res.rows || [];\n")
+                .append("    const list = Array.isArray(raw) ? raw : (raw[0]?.children || []);\n")
+                .append("    ").append(optionsVar).append(".value = flattenTreeToOptions(list);\n")
+                .append("  }\n")
+                .append("};\n");
+    }
+
+    private void appendTreeSelectLoader(StringBuilder injectBlock, String treeVar, String loadFn, String categoryType) {
+        injectBlock.append("\nconst ").append(treeVar).append(" = ref([]);\n")
+                .append("const ").append(loadFn).append(" = async () => {\n")
+                .append("  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: '")
+                .append(categoryType).append("' } });\n")
+                .append("  if (res.code === 200) {\n")
+                .append("    ").append(treeVar).append(".value = res.data || res.rows || [];\n")
+                .append("  }\n")
+                .append("};\n");
+    }
+
+    private boolean hasLoaderFunction(String script, String loadFn) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(loadFn)) {
+            return false;
+        }
+        return script.contains("const " + loadFn)
+                || script.contains("function " + loadFn)
+                || script.contains("async function " + loadFn)
+                || Pattern.compile(Pattern.quote(loadFn) + "\\s*=\\s*async").matcher(script).find();
+    }
+
+    private String resolveCategoryType(String tableName, String fieldName, String dataLcCategoryType) {
+        if (StringUtils.isNotEmpty(dataLcCategoryType) && dataLcCategoryType.matches("lc_[a-z0-9_]+_[a-z0-9_]+")) {
+            return dataLcCategoryType;
+        }
+        if (StringUtils.isNotEmpty(tableName) && StringUtils.isNotEmpty(fieldName)) {
+            return tableName + "_" + fieldName;
+        }
+        return dataLcCategoryType;
+    }
+
+    private String resolveOptionsVarName(String source, String rawField, String physicalField) {
+        Pattern vforNearField = Pattern.compile(
+                "v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(rawField) + "\"[\\s\\S]{0,600}?v-for=\"\\w+ in ([a-zA-Z0-9_]+)\"",
+                Pattern.CASE_INSENSITIVE);
+        Matcher m = vforNearField.matcher(source);
+        if (m.find()) {
+            return m.group(1);
+        }
+        Pattern vforNearPhysical = Pattern.compile(
+                "v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(physicalField) + "\"[\\s\\S]{0,600}?v-for=\"\\w+ in ([a-zA-Z0-9_]+)\"",
+                Pattern.CASE_INSENSITIVE);
+        m = vforNearPhysical.matcher(source);
+        if (m.find()) {
+            return m.group(1);
+        }
+        return LowcodeVueTextUtil.toCamelCase(physicalField) + "Options";
+    }
+
+    private String extractCategoryTypeNearField(String source, String fieldName) {
+        Pattern nearPattern = Pattern.compile(
+                "v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(fieldName) + "\"[\\s\\S]{0,400}?data-lc-category-type=\"([^\"]+)\"",
+                Pattern.CASE_INSENSITIVE);
+        Matcher m = nearPattern.matcher(source);
+        if (m.find()) {
+            return m.group(1);
+        }
+        Pattern nearPattern2 = Pattern.compile(
+                "data-lc-category-type=\"([^\"]+)\"[\\s\\S]{0,400}?v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(fieldName) + "\"",
+                Pattern.CASE_INSENSITIVE);
+        m = nearPattern2.matcher(source);
+        return m.find() ? m.group(1) : null;
+    }
+
+    private String resolveDeptOptionsVarName(String source, String script) {
+        Pattern vforPattern = Pattern.compile(
+                "v-for=\"\\w+ in ([a-zA-Z0-9_]+)\"[\\s\\S]{0,400}?data-lc-table=\"sys_dept\"",
+                Pattern.CASE_INSENSITIVE);
+        Matcher m = vforPattern.matcher(source);
+        if (m.find()) {
+            return m.group(1);
+        }
+        Pattern vforPattern2 = Pattern.compile(
+                "data-lc-table=\"sys_dept\"[\\s\\S]{0,400}?v-for=\"\\w+ in ([a-zA-Z0-9_]+)\"",
+                Pattern.CASE_INSENSITIVE);
+        m = vforPattern2.matcher(source);
+        if (m.find()) {
+            return m.group(1);
+        }
+        if (script.contains("sqbmOptions")) {
+            return "sqbmOptions";
+        }
+        if (script.contains("deptOptions")) {
+            return "deptOptions";
+        }
+        return "deptTreeOptions";
+    }
+
+    private String resolveTreeSelectDataVarName(String source, String rawField, String physicalField) {
+        Pattern dataNearField = Pattern.compile(
+                "v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(rawField) + "\"[\\s\\S]{0,400}:data=\"([a-zA-Z0-9_]+)\"",
+                Pattern.CASE_INSENSITIVE);
+        Matcher m = dataNearField.matcher(source);
+        if (m.find()) {
+            return m.group(1);
+        }
+        Pattern dataNearPhysical = Pattern.compile(
+                "v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(physicalField) + "\"[\\s\\S]{0,400}:data=\"([a-zA-Z0-9_]+)\"",
+                Pattern.CASE_INSENSITIVE);
+        m = dataNearPhysical.matcher(source);
+        if (m.find()) {
+            return m.group(1);
+        }
+        return "categoryTreeData";
+    }
+}

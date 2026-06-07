@@ -132,6 +132,14 @@ public interface ISysLcDataService {
             jakarta.servlet.http.HttpServletResponse response);
 
     /**
+     * 下载导入模板（仅表头，无数据行）
+     *
+     * @param tableName 表名
+     * @param response  响应对象
+     */
+    void importTemplate(String tableName, jakarta.servlet.http.HttpServletResponse response);
+
+    /**
      * 从 Excel 导入动态数据
      *
      * @param tableName 表名

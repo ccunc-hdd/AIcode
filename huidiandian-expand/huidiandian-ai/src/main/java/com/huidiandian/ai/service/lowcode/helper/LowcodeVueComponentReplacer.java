@@ -1,0 +1,418 @@
+package com.huidiandian.ai.service.lowcode.helper;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import com.huidiandian.common.utils.StringUtils;
+
+/**
+ * Vue 模板特殊组件替换辅助类：将 AI 生成的通用 Element 控件替换为平台封装组件。
+ *
+ * @author huidiandian
+ */
+@Component
+public class LowcodeVueComponentReplacer {
+
+    private static final Logger log = LoggerFactory.getLogger(LowcodeVueComponentReplacer.class);
+
+    private static final Pattern LC_RELATE_BLOCK = Pattern.compile(
+            "<!--\\s*LC_DYNAMIC_START:\\s*relate_(\\w+)\\s*-->([\\s\\S]*?)<!--\\s*LC_DYNAMIC_END\\s*-->",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern RELATE_FORM_ITEM = Pattern.compile(
+            "<el-form-item\\b([^>]*\\bprop=\"([^\"]+)\"[^>]*)>([\\s\\S]*?)</el-form-item>",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern V_MODEL_PATTERN = Pattern.compile(
+            "v-model=\"((?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+))\"");
+
+    private static final Pattern UPLOAD_FIELD_PATTERN = Pattern.compile(
+            "(\\w+)\\[(?:[^,\\]]+,)?(文件上传|图片上传|upload|upload-image)\\]");
+
+    private static final Pattern FORM_ITEM_PATTERN = Pattern.compile(
+            "<el-form-item\\b([^>]*\\bprop=\"([^\"]+)\"[^>]*)>([\\s\\S]*?)</el-form-item>",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern PAGE_TABLE_PATTERN = Pattern.compile(
+            "data-lc-table=\"([a-zA-Z0-9_]+)\"");
+
+    /**
+     * 将模板中的相关字段、附件/图片上传控件替换为平台封装组件。
+     */
+    public String replaceSpecialComponents(String template, String originalSource, String step11Result,
+            String modelTableName, String defaultDisabledExpr) {
+        if (StringUtils.isEmpty(template)) {
+            return template;
+        }
+        String tableName = resolveModelTableName(modelTableName, originalSource, template);
+        Map<String, RelateFieldMeta> relateMetas = buildRelateFieldMetas(originalSource, template, tableName,
+                defaultDisabledExpr);
+        Map<String, UploadFieldMeta> uploadMetas = buildUploadFieldMetas(step11Result, originalSource, tableName);
+
+        String result = replaceRelateBlocks(template, relateMetas, tableName, defaultDisabledExpr);
+        result = replaceRelateFormItems(result, relateMetas, tableName, defaultDisabledExpr);
+        result = replaceUploadFormItems(result, uploadMetas, tableName, defaultDisabledExpr);
+        return result;
+    }
+
+    private String resolveModelTableName(String modelTableName, String originalSource, String template) {
+        if (StringUtils.isNotEmpty(modelTableName)) {
+            return modelTableName;
+        }
+        String fromOriginal = extractFirstPageTableName(originalSource);
+        if (StringUtils.isNotEmpty(fromOriginal)) {
+            return fromOriginal;
+        }
+        return extractFirstPageTableName(template);
+    }
+
+    private String extractFirstPageTableName(String source) {
+        if (StringUtils.isEmpty(source)) {
+            return null;
+        }
+        Matcher matcher = PAGE_TABLE_PATTERN.matcher(source);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        return null;
+    }
+
+    private Map<String, RelateFieldMeta> buildRelateFieldMetas(String originalSource, String template,
+            String tableName, String defaultDisabledExpr) {
+        Map<String, RelateFieldMeta> metas = new LinkedHashMap<>();
+        String source = StringUtils.isNotEmpty(originalSource) ? originalSource : template;
+        if (StringUtils.isEmpty(source)) {
+            return metas;
+        }
+        Matcher blockMatcher = LC_RELATE_BLOCK.matcher(source);
+        while (blockMatcher.find()) {
+            String block = blockMatcher.group(2);
+            RelateFieldMeta meta = parseRelateBlock(block, tableName, defaultDisabledExpr);
+            if (meta != null && StringUtils.isNotEmpty(meta.columnName)) {
+                metas.putIfAbsent(meta.columnName, meta);
+            }
+        }
+        Matcher formMatcher = RELATE_FORM_ITEM.matcher(source);
+        while (formMatcher.find()) {
+            String attrs = formMatcher.group(1);
+            if (!attrs.contains("data-lc-type=\"relate\"")) {
+                continue;
+            }
+            String columnName = formMatcher.group(2);
+            String inner = formMatcher.group(3);
+            RelateFieldMeta meta = parseRelateBlock(attrs + inner, tableName, defaultDisabledExpr);
+            if (meta != null) {
+                meta.columnName = columnName;
+                metas.putIfAbsent(columnName, meta);
+            }
+        }
+        return metas;
+    }
+
+    private RelateFieldMeta parseRelateBlock(String block, String tableName, String defaultDisabledExpr) {
+        if (StringUtils.isEmpty(block)) {
+            return null;
+        }
+        RelateFieldMeta meta = new RelateFieldMeta();
+        meta.modelTableName = tableName;
+
+        Matcher propMatcher = Pattern.compile("\\bprop=\"([^\"]+)\"").matcher(block);
+        if (propMatcher.find()) {
+            meta.columnName = propMatcher.group(1);
+        }
+
+        Matcher vModelMatcher = V_MODEL_PATTERN.matcher(block);
+        if (vModelMatcher.find()) {
+            meta.vModel = vModelMatcher.group(1);
+            if (StringUtils.isEmpty(meta.columnName)) {
+                meta.columnName = vModelMatcher.group(2);
+            }
+        }
+
+        meta.dialogType = inferRelateDialogType(block);
+        meta.showType = "select".equals(meta.dialogType) ? "title" : "table";
+        meta.placeholder = extractPlaceholder(block, meta.columnName);
+        meta.disabledExpr = detectDisabledExpr(block, defaultDisabledExpr);
+        return meta;
+    }
+
+    private String inferRelateDialogType(String block) {
+        if (block.contains("<el-table")) {
+            return "insert";
+        }
+        if (block.contains("<el-select")) {
+            return "select";
+        }
+        return "select";
+    }
+
+    private String extractPlaceholder(String block, String columnName) {
+        Matcher placeholderMatcher = Pattern.compile("placeholder=\"([^\"]+)\"").matcher(block);
+        if (placeholderMatcher.find()) {
+            return placeholderMatcher.group(1);
+        }
+        return "请选择" + (StringUtils.isNotEmpty(columnName) ? columnName : "");
+    }
+
+    private String detectDisabledExpr(String block, String defaultDisabledExpr) {
+        Matcher disabledMatcher = Pattern.compile(":disabled=\"([^\"]+)\"").matcher(block);
+        if (disabledMatcher.find()) {
+            return disabledMatcher.group(1);
+        }
+        return StringUtils.isNotEmpty(defaultDisabledExpr) ? defaultDisabledExpr : "formMode === 'view'";
+    }
+
+    private Map<String, UploadFieldMeta> buildUploadFieldMetas(String step11Result, String originalSource,
+            String tableName) {
+        Map<String, UploadFieldMeta> metas = new LinkedHashMap<>();
+        parseUploadFieldsFromText(step11Result, tableName, metas);
+        parseUploadFieldsFromText(originalSource, tableName, metas);
+        if (metas.isEmpty() && StringUtils.isNotEmpty(originalSource) && originalSource.contains("prop=\"attachment\"")) {
+            UploadFieldMeta attachment = new UploadFieldMeta();
+            attachment.columnName = "attachment";
+            attachment.componentTag = "file-upload";
+            attachment.modelTableName = tableName;
+            metas.put("attachment", attachment);
+        }
+        return metas;
+    }
+
+    private void parseUploadFieldsFromText(String text, String tableName, Map<String, UploadFieldMeta> metas) {
+        if (StringUtils.isEmpty(text)) {
+            return;
+        }
+        Matcher matcher = UPLOAD_FIELD_PATTERN.matcher(text);
+        while (matcher.find()) {
+            String columnName = matcher.group(1);
+            String typeLabel = matcher.group(2);
+            UploadFieldMeta meta = new UploadFieldMeta();
+            meta.columnName = columnName;
+            meta.modelTableName = tableName;
+            meta.componentTag = isImageUpload(typeLabel) ? "image-upload" : "file-upload";
+            metas.putIfAbsent(columnName, meta);
+        }
+    }
+
+    private boolean isImageUpload(String typeLabel) {
+        return "图片上传".equals(typeLabel) || "upload-image".equals(typeLabel);
+    }
+
+    private String replaceRelateBlocks(String template, Map<String, RelateFieldMeta> metas, String tableName,
+            String defaultDisabledExpr) {
+        if (metas.isEmpty()) {
+            return template;
+        }
+        Matcher matcher = LC_RELATE_BLOCK.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String columnHint = matcher.group(1);
+            String block = matcher.group(2);
+            RelateFieldMeta meta = findRelateMeta(metas, columnHint, block);
+            if (meta == null) {
+                meta = parseRelateBlock(block, tableName, defaultDisabledExpr);
+            }
+            if (meta == null || StringUtils.isEmpty(meta.columnName)) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            if (block.contains("<RelatedField")) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            String replacement;
+            if (block.contains("<el-form-item")) {
+                replacement = replaceRelateFormItemInner(block, meta);
+            } else {
+                replacement = buildRelatedFieldTag(meta);
+            }
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(
+                    "<!-- LC_DYNAMIC_START: relate_" + columnHint + " -->\n" + replacement
+                            + "\n<!-- LC_DYNAMIC_END -->"));
+            log.info("已替换相关字段组件: {}", meta.columnName);
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
+    private RelateFieldMeta findRelateMeta(Map<String, RelateFieldMeta> metas, String columnHint, String block) {
+        if (metas.containsKey(columnHint)) {
+            return metas.get(columnHint);
+        }
+        Matcher propMatcher = Pattern.compile("\\bprop=\"([^\"]+)\"").matcher(block);
+        if (propMatcher.find() && metas.containsKey(propMatcher.group(1))) {
+            return metas.get(propMatcher.group(1));
+        }
+        Matcher vModelMatcher = V_MODEL_PATTERN.matcher(block);
+        if (vModelMatcher.find() && metas.containsKey(vModelMatcher.group(2))) {
+            return metas.get(vModelMatcher.group(2));
+        }
+        return null;
+    }
+
+    private String replaceRelateFormItemInner(String block, RelateFieldMeta meta) {
+        Matcher matcher = RELATE_FORM_ITEM.matcher(block);
+        if (!matcher.find()) {
+            return buildRelatedFieldTag(meta);
+        }
+        String attrs = matcher.group(1);
+        String inner = matcher.group(3);
+        if (inner.contains("<RelatedField")) {
+            return block;
+        }
+        String newInner = "\n        " + buildRelatedFieldTag(meta) + "\n      ";
+        return "<el-form-item" + attrs + ">" + newInner + "</el-form-item>";
+    }
+
+    private String replaceRelateFormItems(String template, Map<String, RelateFieldMeta> metas, String tableName,
+            String defaultDisabledExpr) {
+        if (metas.isEmpty()) {
+            return template;
+        }
+        Matcher matcher = RELATE_FORM_ITEM.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String attrs = matcher.group(1);
+            String columnName = matcher.group(2);
+            String inner = matcher.group(3);
+            if (!attrs.contains("data-lc-type=\"relate\"") || inner.contains("<RelatedField")) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            if (template.contains("LC_DYNAMIC_START: relate_" + columnName)) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            RelateFieldMeta meta = metas.getOrDefault(columnName,
+                    parseRelateBlock(attrs + inner, tableName, defaultDisabledExpr));
+            if (meta == null) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            meta.columnName = columnName;
+            String replacement = "<el-form-item" + attrs + ">\n        " + buildRelatedFieldTag(meta)
+                    + "\n      </el-form-item>";
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+            log.info("已替换相关字段表单项: {}", columnName);
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
+    private String replaceUploadFormItems(String template, Map<String, UploadFieldMeta> metas, String tableName,
+            String defaultDisabledExpr) {
+        if (metas.isEmpty()) {
+            return template;
+        }
+        Matcher matcher = FORM_ITEM_PATTERN.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String attrs = matcher.group(1);
+            String columnName = matcher.group(2);
+            String inner = matcher.group(3);
+            UploadFieldMeta meta = metas.get(columnName);
+            if (meta == null) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            if (inner.contains("<file-upload") || inner.contains("<image-upload")
+                    || inner.contains("<FileUpload") || inner.contains("<ImageUpload")) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            if (!containsUploadCandidateControl(inner)) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            String vModel = extractVModel(inner, columnName);
+            String disabledExpr = detectDisabledExpr(inner, defaultDisabledExpr);
+            String uploadTag = buildUploadComponentTag(meta, vModel, disabledExpr, tableName);
+            String replacement = "<el-form-item" + attrs + ">\n        " + uploadTag + "\n      </el-form-item>";
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+            log.info("已替换上传组件: {} -> {}", columnName, meta.componentTag);
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
+    private boolean containsUploadCandidateControl(String inner) {
+        return inner.contains("<el-input") || inner.contains("<el-upload")
+                || inner.contains("<input");
+    }
+
+    private String extractVModel(String inner, String columnName) {
+        Matcher matcher = V_MODEL_PATTERN.matcher(inner);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        return "form." + columnName;
+    }
+
+    private String buildRelatedFieldTag(RelateFieldMeta meta) {
+        String vModel = StringUtils.isNotEmpty(meta.vModel) ? meta.vModel : "form." + meta.columnName;
+        String table = StringUtils.isNotEmpty(meta.modelTableName) ? meta.modelTableName : "";
+        String placeholder = StringUtils.isNotEmpty(meta.placeholder) ? meta.placeholder : "请选择";
+        return "<RelatedField"
+                + " v-model=\"" + vModel + "\""
+                + " table-name=\"" + table + "\""
+                + " column-name=\"" + meta.columnName + "\""
+                + " dialog-type=\"" + meta.dialogType + "\""
+                + " show-type=\"" + meta.showType + "\""
+                + " placeholder=\"" + placeholder + "\""
+                + " :disabled=\"" + meta.disabledExpr + "\" />";
+    }
+
+    private String buildUploadComponentTag(UploadFieldMeta meta, String vModel, String disabledExpr,
+            String tableName) {
+        String table = StringUtils.isNotEmpty(meta.modelTableName) ? meta.modelTableName : tableName;
+        String actionExpr = StringUtils.isNotEmpty(table)
+                ? " :action=\"getUploadAction('" + table + "')\""
+                : "";
+        return "<" + meta.componentTag
+                + " v-model=\"" + vModel + "\""
+                + actionExpr
+                + " :disabled=\"" + disabledExpr + "\" />";
+    }
+
+    /**
+     * 当模板使用了封装上传组件时，确保 Script 中存在 getUploadAction  helper。
+     */
+    public String ensureUploadActionHelper(String script, String template) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template)) {
+            return script;
+        }
+        if (!template.contains("file-upload") && !template.contains("image-upload")) {
+            return script;
+        }
+        if (script.contains("getUploadAction")) {
+            return script;
+        }
+        String helper = "\nconst getUploadAction = (tName) => {\n"
+                + "  return `/lowCode/file/upload/${tName}`;\n"
+                + "};\n";
+        int scriptEnd = script.lastIndexOf("</script>");
+        if (scriptEnd > 0) {
+            return script.substring(0, scriptEnd) + helper + script.substring(scriptEnd);
+        }
+        return script + helper;
+    }
+
+    private static final class RelateFieldMeta {
+        private String columnName;
+        private String modelTableName;
+        private String dialogType = "select";
+        private String showType = "title";
+        private String placeholder;
+        private String disabledExpr = "formMode === 'view'";
+        private String vModel;
+    }
+
+    private static final class UploadFieldMeta {
+        private String columnName;
+        private String modelTableName;
+        private String componentTag = "file-upload";
+    }
+}

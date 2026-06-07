@@ -26,6 +26,7 @@ import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.dto.MenuSyncDTO;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.PageRollbackDTO;
+import com.huidiandian.lowcode.gate.LowcodeBuildGate;
 import com.huidiandian.common.core.domain.entity.SysUser;
 import com.huidiandian.common.core.domain.model.LoginUser;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -91,6 +92,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Autowired
     private ISysNoticeService noticeService;
+
+    @Autowired
+    private LowcodeBuildGate buildGate;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -263,6 +267,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         requestBodyJson.put("category", category);
         final String requestBody = requestBodyJson.toJSONString();
 
+        buildGate.acquire();
         try {
             java.net.URL urlObj = new java.net.URL(buildServiceUrl);
             java.net.HttpURLConnection conn = (java.net.HttpURLConnection) urlObj.openConnection();
@@ -314,6 +319,8 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         } catch (Exception e) {
             log.error("调用大前端编译服务发生系统级网络异常，URL: {}", buildServiceUrl, e);
             throw new ServiceException("编译服务网络调用异常，请检查配置和网络状态 (" + e.getMessage() + ")");
+        } finally {
+            buildGate.release();
         }
 
         // 1. 记录版本信息

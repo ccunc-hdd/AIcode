@@ -1,0 +1,230 @@
+package com.huidiandian.ai.service.lowcode.helper;
+
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import com.alibaba.fastjson2.JSON;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcDataService;
+
+/**
+ * DataServiceHelper 辅助类
+ *
+ * @author huidiandian
+ */
+@Component
+public class LowcodeDataServiceHelper {
+
+    private static final Logger log = LoggerFactory.getLogger(LowcodeDataServiceHelper.class);
+    @Autowired
+    private LowcodeSqlHelper sqlHelper;
+
+    public List<SysLcDataService> parseDataServiceJson(String jsonText) {
+        if (StringUtils.isEmpty(jsonText)) {
+            return new ArrayList<>();
+        }
+        String trimmed = jsonText.trim();
+        if (trimmed.matches("(?i).*\\b(无需|no service|none)\\b.*") && !trimmed.startsWith("[")) {
+            return new ArrayList<>();
+        }
+        try {
+            List<SysLcDataService> list = JSON.parseArray(trimmed, SysLcDataService.class);
+            return list != null ? list : new ArrayList<>();
+        } catch (Exception e) {
+            log.warn("步骤 1.3 数据服务 JSON 解析失败: {}", e.getMessage());
+            return new ArrayList<>();
+        }
+    }
+
+    /**
+     * 从步骤 1.2 的 SQL 设计文档中构建数据服务配置（AI 步骤 1.3 失败时的兜底）
+     */
+
+    public List<SysLcDataService> buildDataServicesFromSqlDesign(String step12Result) {
+        List<SysLcDataService> services = new ArrayList<>();
+        if (StringUtils.isEmpty(step12Result)) {
+            return services;
+        }
+        String content = step12Result;
+        int startIdx = content.indexOf("<sqls>");
+        int endIdx = content.indexOf("</sqls>");
+        if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
+            content = content.substring(startIdx + 6, endIdx);
+        }
+        Pattern servicePattern = Pattern.compile("###\\s*服务\\s*\\d+[：:]([^\\n]+)", Pattern.MULTILINE);
+        Matcher serviceMatcher = servicePattern.matcher(content);
+        List<Integer> serviceStarts = new ArrayList<>();
+        List<String> serviceNames = new ArrayList<>();
+        while (serviceMatcher.find()) {
+            serviceStarts.add(serviceMatcher.start());
+            serviceNames.add(serviceMatcher.group(1).trim());
+        }
+        for (int i = 0; i < serviceStarts.size(); i++) {
+            int blockEnd = (i + 1 < serviceStarts.size()) ? serviceStarts.get(i + 1) : content.length();
+            String block = content.substring(serviceStarts.get(i), blockEnd);
+            String code = extractServiceCodeFromBlock(block);
+            String sql = extractServiceSqlFromBlock(block);
+            if (StringUtils.isEmpty(code) || StringUtils.isEmpty(sql)) {
+                continue;
+            }
+            SysLcDataService service = new SysLcDataService();
+            service.setName(serviceNames.get(i));
+            service.setCode(code);
+            service.setCustomSql(sql);
+            service.setReqParamsJson(sqlHelper.buildReqParamsJsonFromBlock(block, sql));
+            service.setResParamsJson("[]");
+            services.add(service);
+        }
+        return services;
+    }
+
+    public String extractServiceCodeFromBlock(String block) {
+        Pattern codePattern = Pattern.compile("编码建议[：:]\\s*`?(api_[a-zA-Z0-9_]+)`?", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = codePattern.matcher(block);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        matcher = Pattern.compile("`(api_[a-zA-Z0-9_]+)`").matcher(block);
+        return matcher.find() ? matcher.group(1) : null;
+    }
+
+    public String extractServiceSqlFromBlock(String block) {
+        Pattern fencePattern = Pattern.compile("```(?:sql)?\\s*([\\s\\S]+?)\\s*```");
+        Matcher fenceMatcher = fencePattern.matcher(block);
+        if (fenceMatcher.find()) {
+            return fenceMatcher.group(1).trim();
+        }
+        int sqlLabelIdx = block.indexOf("SQL 语句");
+        if (sqlLabelIdx == -1) {
+            return null;
+        }
+        String afterLabel = block.substring(sqlLabelIdx);
+        int firstLineEnd = afterLabel.indexOf('\n');
+        if (firstLineEnd == -1) {
+            return null;
+        }
+        StringBuilder sqlBuilder = new StringBuilder();
+        String[] lines = afterLabel.substring(firstLineEnd + 1).split("\n");
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("### ")
+                    || trimmed.startsWith("- 请求参数")
+                    || trimmed.startsWith("- 响应参数")
+                    || trimmed.startsWith("请求参数")
+                    || trimmed.startsWith("响应参数")) {
+                break;
+            }
+            if (trimmed.startsWith("- 编码") || (trimmed.isEmpty() && sqlBuilder.length() == 0)) {
+                continue;
+            }
+            if (trimmed.startsWith("-") && !trimmed.toUpperCase().startsWith("- SELECT")
+                    && !trimmed.toUpperCase().startsWith("- UPDATE")) {
+                continue;
+            }
+            String sqlLine = trimmed.startsWith("- ") ? trimmed.substring(2) : line;
+            sqlBuilder.append(sqlLine).append("\n");
+            if (trimmed.endsWith(";")) {
+                break;
+            }
+        }
+        return sqlBuilder.toString().trim();
+    }
+
+    /**
+     * 根据最终脚本中引用的数据服务编码，从 SQL 设计结果补全缺失的服务配置
+     */
+
+    public void reconcileServicesFromScript(List<SysLcDataService> services, String script, String step12Result) {
+        if (StringUtils.isEmpty(script)) {
+            return;
+        }
+        Set<String> referencedCodes = extractDataServiceCodesFromScript(script);
+        if (referencedCodes.isEmpty()) {
+            return;
+        }
+        Set<String> existingCodes = new LinkedHashSet<>();
+        if (services != null) {
+            for (SysLcDataService service : services) {
+                if (service != null && StringUtils.isNotEmpty(service.getCode())) {
+                    existingCodes.add(service.getCode());
+                }
+            }
+        } else {
+            services = new ArrayList<>();
+        }
+        Map<String, SysLcDataService> sqlDesignMap = new LinkedHashMap<>();
+        for (SysLcDataService service : buildDataServicesFromSqlDesign(step12Result)) {
+            sqlDesignMap.put(service.getCode(), service);
+        }
+        for (String code : referencedCodes) {
+            if (existingCodes.contains(code)) {
+                continue;
+            }
+            SysLcDataService matched = sqlDesignMap.get(code);
+            if (matched != null) {
+                services.add(matched);
+                existingCodes.add(code);
+                log.info("从 SQL 设计结果补全缺失的数据服务: {}", code);
+            } else {
+                log.warn("脚本引用了数据服务 {}，但在 SQL 设计结果中未找到对应配置", code);
+            }
+        }
+    }
+
+    public Set<String> extractDataServiceCodesFromScript(String script) {
+        Set<String> codes = new LinkedHashSet<>();
+        Pattern pattern = Pattern.compile("/api/lc/data-service/([a-zA-Z0-9_]+)");
+        Matcher matcher = pattern.matcher(script);
+        while (matcher.find()) {
+            codes.add(matcher.group(1));
+        }
+        return codes;
+    }
+
+    public void enrichServicesReqParams(List<SysLcDataService> services) {
+        if (services == null) {
+            return;
+        }
+        for (SysLcDataService service : services) {
+            if (service == null || StringUtils.isEmpty(service.getCustomSql())) {
+                continue;
+            }
+            String normalizedSql = sqlHelper.normalizeDataServiceSql(service.getCustomSql());
+            service.setCustomSql(normalizedSql);
+            Set<String> sqlParams = sqlHelper.extractSqlParams(normalizedSql);
+            if (!sqlParams.isEmpty()) {
+                service.setReqParamsJson(sqlHelper.buildReqParamsJson(sqlParams));
+            }
+        }
+    }
+
+    /**
+     * 将 WHERE 中误用 SELECT 别名（camelCase）的冒号入参，规范为对应物理下划线列名
+     */
+
+    public SysLcDataService findListDataService(List<SysLcDataService> services) {
+        if (services == null || services.isEmpty()) {
+            return null;
+        }
+        for (SysLcDataService service : services) {
+            if (service.getCode() != null && service.getCode().contains("list")) {
+                return service;
+            }
+        }
+        return services.get(0);
+    }
+
+    /**
+     * 修正列表查询请求体参数名，使其与数据服务 SQL 占位符一致
+     */
+
+}

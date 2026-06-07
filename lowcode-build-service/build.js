@@ -210,6 +210,12 @@ function transformVueSource(vueSource, installedPkgs = []) {
     /import\s+(\w+)\s+from\s+['"]@\/utils\/request['"]/g,
     'const $1 = (window.__HC_REQUEST__ || function(){ return Promise.reject(new Error("request not injected")); })'
   );
+
+  // 2.1 Replace import.meta.env.VITE_APP_BASE_API — remote modules cannot access Vite env at build time
+  transformed = transformed.replace(
+    /import\.meta\.env\.VITE_APP_BASE_API/g,
+    '(window.__HC_BASE_API__ || \'\')'
+  );
   // 3. Handle: import { ... } from '@/utils/request'
   transformed = transformed.replace(
     /import\s+\{([^}]+)\}\s+from\s+['"]@\/utils\/request['"]/g,
@@ -893,6 +899,8 @@ export default VueViewer;
   try {
     let jsContent = fs.readFileSync(pageJsPath, 'utf-8');
     jsContent = jsContent
+      // 0. Fix Vite env placeholder that becomes undefined in remote module builds
+      .replace(/\$\{\s*undefined\s*\}/g, '${window.__HC_BASE_API__ || \'\'}')
       // 1. vue
       .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/vue-proxy\.js['"];?/g, (match, imports) => {
         const safeImports = imports.replace(/\b(\w+)\s+as\s+(\w+)\b/g, '$1: $2');

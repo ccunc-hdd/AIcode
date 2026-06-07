@@ -15,7 +15,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch, useAttrs, shallowRef } from 'vue'
+import { ref, onMounted, onActivated, watch, useAttrs, shallowRef } from 'vue'
 import { getPageRegistry } from '@/api/lowCode/dynamicPage'
 
 const props = defineProps({
@@ -122,6 +122,12 @@ const handleSuccess = (data) => {
 
 onMounted(() => {
   loadDynamicComponent()
+})
+
+onActivated(() => {
+  if (!remoteComponent.value && !loading.value) {
+    loadDynamicComponent()
+  }
 })
 
 watch(() => [props.path, props.id, props.mode], () => {

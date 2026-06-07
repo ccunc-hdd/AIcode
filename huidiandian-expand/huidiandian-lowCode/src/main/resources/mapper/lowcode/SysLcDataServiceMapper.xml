@@ -4,7 +4,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="com.huidiandian.lowcode.mapper.SysLcDataServiceMapper">
 
-    <resultMap type="SysLcDataService" id="SysLcDataServiceResult">
+    <resultMap type="com.huidiandian.lowcode.domain.SysLcDataService" id="SysLcDataServiceResult">
         <result property="id"    column="id"    />
         <result property="name"    column="name"    />
         <result property="code"    column="code"    />
@@ -41,7 +41,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         left join sys_lc_page_source p on s.page_id = p.id
     </sql>
 
-    <select id="selectSysLcDataServiceList" parameterType="SysLcDataService" resultMap="SysLcDataServiceResult">
+    <select id="selectSysLcDataServiceList" parameterType="com.huidiandian.lowcode.domain.SysLcDataService" resultMap="SysLcDataServiceResult">
         <include refid="selectSysLcDataServiceVo"/>
         <where>
             s.del_flag = '0'
@@ -64,7 +64,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         where s.code = #{code} and s.del_flag = '0' limit 1
     </select>
 
-    <insert id="insertSysLcDataService" parameterType="SysLcDataService" >
+    <insert id="insertSysLcDataService" parameterType="com.huidiandian.lowcode.domain.SysLcDataService" >
         insert into sys_lc_data_service
         <trim prefix="(" suffix=")" suffixOverrides=",">
             <if test="id != null">id,</if>
@@ -126,7 +126,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         </foreach>
     </insert>
 
-    <update id="updateSysLcDataService" parameterType="SysLcDataService">
+    <update id="updateSysLcDataService" parameterType="com.huidiandian.lowcode.domain.SysLcDataService">
         update sys_lc_data_service
         <trim prefix="SET" suffixOverrides=",">
             <if test="name != null and name != ''">name = #{name},</if>

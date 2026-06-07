@@ -22,9 +22,12 @@
 - [ ] 输出必须是**可被 JSON.parse 直接解析的 JSON 数组**，不要包含任何 markdown 解释或多余文本。
 - [ ] 每个服务对象必须包含：`name` (中文服务名)、`code` (服务编码)、`customSql` (MySQL 语句)、`reqParamsJson` (入参定义)、`resParamsJson` (出参定义)。
 - [ ] `code` 编码格式必须与步骤 1.2 完全一致。
-- [ ] SQL 中冒号入参占位符 (如 `:customerId`) 必须与 `reqParamsJson` 中的入参键名完全一致，区分大小写。
-- [ ] SELECT 输出列别名使用小驼峰 (如 `AS customerName`)，必须与 `resParamsJson` 中的字段完全一致。
+- [ ] SQL 中冒号入参占位符 (如 `:cgsq_bt`) 必须与 `reqParamsJson` 中的入参键名完全一致，区分大小写。
+- [ ] **入参占位符必须使用物理下划线列名**（如 `cgsq_bt`、`category_id`），**绝对禁止**使用 SELECT 输出别名（如 `applicationTitle`、`purchaseType`）作为入参名。
+- [ ] 图表/指标卡等非表格服务：SELECT 输出列别名使用小驼峰 (如 `AS applicationTitle`)，必须与 `resParamsJson` 中的字段完全一致。
+- [ ] **【CRITICAL】列表查询服务**（供 `el-table` 展示）：`customSql` 的 SELECT 别名与 `resParamsJson.name` **必须**与步骤 1.2 及步骤 1.1「2.2 对照表」中的表格 `prop` 逐列一致（如 prop=`title` 则别名和出参均为 `title`，**禁止** `itemCode`/`itemName`/`specification` 等语义化英文名）；下划线 prop 可用其小驼峰形式（如 `cgsq_bt` ↔ `cgsqBt`）。
 - [ ] SQL 语句中的换行、引号转义（例如在 `LIKE CONCAT('%', :title, '%')` 中的单双引号）必须完全符合 JSON 字符串的要求。
+- [ ] 列表服务字段名与步骤 1.1「2.2 对照表」对齐后，步骤 2.1 将在增删改及弹窗关闭时 `getList()` 刷新；本步骤**禁止**产出与表格 `prop` 不一致的列表出参名。
 
 ## 3. JSON 字段结构规范
 对于每一个服务，按照如下格式组织：

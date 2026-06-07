@@ -33,6 +33,17 @@ export async function runDynamicPageGuard(to, from) {
      return true
   }
 
+  // 低代码数据 API 路径（导出/导入/模板下载等），不应走动态页面注册
+  if (/^\/lowCode\/data\/[^/]+\/(export|import|importTemplate)(\/|$)/.test(purePath)) {
+    return true
+  }
+
+  // 路由注册检测仅针对动态页面（/dynamic/ 或 /mobile/dynamic/），系统菜单等固定路由不参与
+  const isDynamicPagePath = /\/(mobile\/)?dynamic\//.test(to.path)
+  if (!isDynamicPagePath) {
+    return true
+  }
+
   // 1. 先检查 huidiandian-ui\src\views\pc\dynamic 文件夹下是否有对应页面
   const match = to.path.match(/\/(mobile\/)?dynamic\/(.+)$/)
   let LocalComponent = null
@@ -102,7 +113,7 @@ export async function runDynamicPageGuard(to, from) {
 
     loadedDynamicPages.add(to.path)
     const rd = parseInt(to.query._rd || '0') + 1
-    return { path: to.path, query: { ...to.query, _rd: rd }, hash: to.hash, replace: true }
+    return { ...to, query: { ...to.query, _rd: rd }, replace: true }
   }
 
   // 2. 本地没有，且路由已经被找到（已经由其它菜单/静态路径匹配），放行
@@ -162,9 +173,9 @@ export async function runDynamicPageGuard(to, from) {
     })
 
     loadedDynamicPages.add(to.path)
-    
+
     const rd = parseInt(to.query._rd || '0') + 1
-    return { path: to.path, query: { ...to.query, _rd: rd }, hash: to.hash, replace: true }
+    return { ...to, query: { ...to.query, _rd: rd }, replace: true }
   } catch (e) {
     // 报错异常情况也统统给放走去404提示
     if (to.path.includes('/dynamic/')) {

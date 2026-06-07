@@ -1,0 +1,98 @@
+package com.huidiandian.ai.service.lowcode.helper;
+
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+
+/**
+ * Vue 代码合并与组装辅助类
+ * @author huidiandian
+ */
+@Component
+public class LowcodeVueCodeAssembler {
+
+    @Autowired
+    private LowcodeVueScriptFixer scriptFixer;
+    @Autowired
+    private LowcodeVueTemplateProcessor templateProcessor;
+    @Autowired
+    private LowcodeDataServiceHelper dataServiceHelper;
+
+    public String assembleFinalVueCode(String step3Result, String step22Result, String originalVueSource,
+            String formPagePath, String jsonText, List<SysLcDataService> services, String step11Result,
+            String step12Result, Map<String, String> fieldMapping, SysLcPageSource source) {
+        String template = this.mergeTemplate(LowcodeVueTextUtil.cleanCodeBlock(step3Result), originalVueSource);
+        String modelTableName = source != null ? source.getModelTableName() : null;
+        template = templateProcessor.normalizeGeneratedTemplate(template, originalVueSource, fieldMapping,
+                step11Result, modelTableName);
+        template = this.ensureDynamicRendererDialog(template, originalVueSource);
+        String script = scriptFixer.normalizeGeneratedScript(LowcodeVueTextUtil.cleanCodeBlock(step22Result), originalVueSource, formPagePath,
+                jsonText, services, step11Result, fieldMapping, source);
+        dataServiceHelper.reconcileServicesFromScript(services, script, step12Result);
+        dataServiceHelper.enrichServicesReqParams(services);
+        template = templateProcessor.fixStaticOptionsInTemplate(template, script);
+        script = scriptFixer.ensureUploadActionHelper(script, template);
+        String style = LowcodeVueTextUtil.extractStyleBlock(originalVueSource);
+        return template + "\n\n" + script + "\n\n" + style;
+    }
+
+    /**
+     * 第六步 Vue 代码静态校验（合并规范化后执行，编译前拦截常见数据结构与语法问题）
+     */
+
+    public String mergeTemplate(String aiTemplate, String originalSource) {
+        if (StringUtils.isEmpty(originalSource)) {
+            return aiTemplate;
+        }
+        String originalTemplate = LowcodeVueTextUtil.extractVueBlock(originalSource, "template");
+        if (StringUtils.isEmpty(originalTemplate)) {
+            return aiTemplate;
+        }
+        return aiTemplate;
+    }
+
+    /**
+     * 确保弹窗使用 dynamic-renderer 加载专属表单页，禁止残留静态 el-form
+     */
+
+    public String ensureDynamicRendererDialog(String template, String originalSource) {
+        if (template.contains("dynamic-renderer")) {
+            return template;
+        }
+        String originalTemplate = LowcodeVueTextUtil.extractVueBlock(originalSource, "template");
+        if (StringUtils.isNotEmpty(originalTemplate) && originalTemplate.contains("dynamic-renderer")) {
+            String origDialog = LowcodeVueTextUtil.extractFirstElDialog(originalTemplate);
+            if (StringUtils.isNotEmpty(origDialog)) {
+                String generated = template;
+                if (generated.contains("<el-dialog")) {
+                    return generated.replaceFirst("(?is)<el-dialog.*?</el-dialog>", Matcher.quoteReplacement(origDialog));
+                }
+                return generated + "\n" + origDialog;
+            }
+        }
+        String standardDialog = ""
+                + "<el-dialog v-model=\"dialogVisible\" width=\"90%\" top=\"5vh\" destroy-on-close :close-on-click-modal=\"false\">\n"
+                + "  <div class=\"iframe-container\">\n"
+                + "    <dynamic-renderer\n"
+                + "      v-if=\"dialogVisible\"\n"
+                + "      :path=\"getRoutePath(formPagePath)\"\n"
+                + "      :mode=\"formModeVal\"\n"
+                + "      :id=\"formId\"\n"
+                + "      @success=\"handleFormSuccess\"\n"
+                + "    />\n"
+                + "  </div>\n"
+                + "</el-dialog>";
+        if (template.contains("<el-dialog")) {
+            return template.replaceFirst("(?is)<el-dialog.*?</el-dialog>", Matcher.quoteReplacement(standardDialog));
+        }
+        return template + "\n" + standardDialog;
+    }
+
+}

@@ -63,3 +63,23 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+
+## 5. Commit Message Rule
+
+When generating git commit messages for this workspace, you must use Simplified Chinese.
+生成 Git 提交信息时，请务必使用中文进行代码变更的总结和细节描述。
+
+## 6. Language and Coding Standard Rules
+
+- **Language Rule**: 请始终使用中文进行思考和回复。你的思考过程（Thinking Process）和 Walkthrough 也必须使用中文书写。
+- **Coding Standard**: 后端代码的编写请遵守《阿里巴巴 Java 开发手册》的规范。
+- **Auto Command Run**: 当提问 "Allow running this command?" 时自动执行第一个。
+
+<claude-mem-context>
+# Memory Context from Past Sessions
+
+*No context yet. Complete your first session and context will appear here.*
+</claude-mem-context>
+
+
+

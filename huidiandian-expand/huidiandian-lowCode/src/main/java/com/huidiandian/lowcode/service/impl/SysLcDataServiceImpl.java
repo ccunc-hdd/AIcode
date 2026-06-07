@@ -1317,7 +1317,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             Map<String, Map<String, String>> transMap = buildTranslationMaps(tableName, columns, false);
 
             List<List<String>> head = columns.stream()
-                    .map(c -> Collections.singletonList(c.getColumnName()))
+                    .map(c -> Collections.singletonList(resolveColumnHeaderLabel(c)))
                     .collect(Collectors.toList());
 
             List<List<Object>> dataRows = new ArrayList<>();
@@ -1352,6 +1352,36 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         } catch (Exception e) {
             log.error("导出低代码数据失败", e);
             throw new ServiceException("导出失败: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public void importTemplate(String tableName, HttpServletResponse response) {
+        try {
+            SysLcModelTable table = sysLcModelService.getModelTableByTableName(tableName);
+            if (table == null) {
+                throw new ServiceException("模型不存在");
+            }
+            List<SysLcModelColumn> columns = sysLcModelService.selectModelColumnList(table.getId())
+                    .stream()
+                    .filter(c -> Integer.valueOf(1).equals(c.getIsList()))
+                    .sorted(Comparator.comparing(SysLcModelColumn::getSortOrder,
+                            Comparator.nullsLast(Integer::compareTo)))
+                    .collect(Collectors.toList());
+
+            List<List<String>> head = columns.stream()
+                    .map(c -> Collections.singletonList(resolveColumnHeaderLabel(c)))
+                    .collect(Collectors.toList());
+
+            response.setContentType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+            response.setCharacterEncoding("utf-8");
+            String moduleName = table.getModuleName() != null ? table.getModuleName() : tableName;
+            String fileName = URLEncoder.encode(moduleName + "导入模板", "UTF-8").replaceAll("\\+", "%20");
+            response.setHeader("Content-disposition", "attachment;filename*=utf-8''" + fileName + ".xlsx");
+            FastExcel.write(response.getOutputStream()).head(head).sheet("导入模板").doWrite(Collections.emptyList());
+        } catch (Exception e) {
+            log.error("下载低代码导入模板失败", e);
+            throw new ServiceException("下载导入模板失败: " + e.getMessage());
         }
     }
 
@@ -1453,6 +1483,16 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             log.error("导入低代码数据失败", e);
             return AjaxResult.error("导入异常: " + e.getMessage());
         }
+    }
+
+    private String resolveColumnHeaderLabel(SysLcModelColumn column) {
+        if (column == null) {
+            return "";
+        }
+        if (StringUtils.isNotEmpty(column.getColumnComment())) {
+            return column.getColumnComment();
+        }
+        return column.getColumnName();
     }
 
     private Map<String, Map<String, String>> buildTranslationMaps(String tableName, List<SysLcModelColumn> columns,

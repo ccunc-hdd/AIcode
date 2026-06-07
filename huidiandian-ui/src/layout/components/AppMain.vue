@@ -1,9 +1,9 @@
 <template>
   <section class="app-main">
     <router-view v-slot="{ Component, route }">
-      <transition v-if="!route.meta.link" name="fade-transform" mode="out-in">
+      <transition v-if="!route.meta.link" name="fade-transform">
         <keep-alive :include="filterCachedViews">
-          <component :is="Component" :key="route.path"/>
+          <component v-if="Component" :is="Component" :key="route.fullPath"/>
         </keep-alive>
       </transition>
     </router-view>
@@ -49,6 +49,10 @@ const filterCachedViews = computed(() => {
       }
     }
   })
+  // 低代码动态页统一走 renderer 组件，其 name 与路由 name 不同，需显式加入 include
+  if (!result.includes('DynamicPageRenderer')) {
+    result.push('DynamicPageRenderer')
+  }
   return result
 })
 

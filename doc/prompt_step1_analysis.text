@@ -43,11 +43,11 @@
 
 ### 2.3 决定数据服务接口类型
 根据以下规则，将各个页面区块的数据加载设计为“通用 CRUD”或“自定义 SQL 服务”：
-- **单表无关联常规列表/查询/分页**：统一使用通用列表接口（`GET /lowCode/data/${tableName}/list`），通过 `request` 直接调用，**无需设计自定义数据服务**。
-- **多表联合/复杂跨表列表/查询/分页**：必须通过编写并调用自定义数据服务接口实现（如 `api_get_combined_xxx`），**绝对不要使用通用列表接口**。
-- **表单初始化/查看/修改详情回显**：统一使用通用详情接口（`GET /lowCode/data/${tableName}/${id}`），通过 `request` 直接调用，**绝对禁止使用自定义服务**。
+- **列表/表格（包括单表列表、多表联合列表）**：必须且只能通过编写并调用自定义数据服务接口实现（如 `api_get_list_xxx`），绝对不要使用通用列表接口。所有列表分页查询统一判定为“是否需要自定义服务 = 是”，并为此设计自定义数据服务 SQL。
+- **表单初始化/查看/修改详情回显**：统一使用通用详情接口（`GET /lowCode/data/${tableName}/${id}`），通过 `request` 直接调用，绝对禁止使用自定义服务。
 - **ECharts 统计图表/指标卡**：通常需要聚合统计（如 `GROUP BY`, `COUNT`, `SUM`），必须设计为自定义服务，命名如 `api_chart_xxx` 或 `api_stats_xxx`。
 - **树形/下拉选项数据**：如果有分类树或常量选择，强制调用系统统一分类接口 `/system/categoryTree/tree`。并在分析报告的映射表中，明确备注其关联的物理列名（如 `category_id` 或 `jxjb`）。后续代码生成中，选项 options 的 value 属性一律绑定通用树节点的 `id`（数字 ID），绝对不需要绑定或引入 any `node_value`。**绝对禁止设计任何自定义 SQL 服务，也绝对禁止调用 `/system/dict/data/type/{type}` 等字典接口。**
+- **【CRITICAL】categoryType 映射**：每个树/下拉控件必须在分析报告中单独给出 `categoryType`，格式**必须且只能**为 `{所属物理表}_{v-model物理列名}`（如 `lc_cgsqd_category_id`、`lc_cgsqd_jxjb`）。**绝对禁止**沿用静态模板中 `data-lc-category-type="purchase_type"` 等 Mock 值；若 Mock 值不符合 `lc_xxx_yyy` 物理列格式，必须在映射表中标注为「Mock 值已废弃，使用 lc_cgsqd_category_id」。
 - **数据写入、操作及导入导出操作（新增、修改表单提交、删除、数据导入导出等）**：一律直接由平台的内置通用接口和通用功能直接处理，**绝对禁止为其设计任何自定义 SQL 服务**（例如：新增/修改提交、批量删除、数据导入 `api_import_xxx` 等，均无需设计自定义服务，应在方案规划清单中标记是否需要自定义服务为“否”）。自定义 SQL 服务仅允许用于**只读的多表联合列表查询、图表统计、指标卡计算等复杂查询场景**。
 
 ## 3. 输出结构 (必须且只能遵循以下格式)
@@ -59,12 +59,52 @@
 - [区块名称/描述] (数据类型: 指标卡/表格/图表/表单/下拉/树)：当前 Mock 变量名与静态内容。
 - [例如：销售额趋势图表] (ECharts)：Mock X轴为月份，Y轴为金额。
 
-## 2. 字段属性与物理列名映射表
+## 2. 字段属性与物理列名映射表（CRITICAL - 后续所有步骤字段配对的唯一权威来源）
 | 页面区块/变量路径 | Mock 字段 | 映射物理列名 | 所属物理表 | 备注/校验状态 |
 | :--- | :--- | :--- | :--- | :--- |
 | 查询条件：`queryParams.name` | `name` | `customer_name` | `lc_customer` | ✓ 字段存在 |
 | 表单字段：`form.category` | `category` | `category_id` | `lc_customer` | ✓ 分类外键存在 |
 | 列表列：`row.user` | `user` | `nick_name` | `sys_user` | ✓ 通过 u.nick_name 关联展现 |
+
+**映射表编写硬性要求**：
+- 每一个 `queryParams` / `advancedParams` / `form` 中出现的 Mock 字段、每一个 `el-table-column prop`、每一个列表 `row.xxx` 展示字段，**必须且只能**在本表有一行，Mock 字段 → 映射物理列名 一一对应。
+- **禁止遗漏**：后续步骤 1.2 SQL 入参、步骤 2.1 getList 请求体键名，必须与「映射物理列名」列完全一致（下划线命名）。
+- Mock 字段列填写静态 Vue 中实际使用的名称（如 `application_title`、`purchase_type`）；映射物理列名列填写附录 B `{target_node_modules_columns_columnNames}` 中真实列名（如 `cgsq_bt`、`category_id`），**禁止映射到白名单以外的字段**。
+
+## 2.1 分类树 categoryType 映射表（CRITICAL - 后续步骤 2.2 唯一权威来源）
+| 控件/区块 | v-model 或筛选字段（物理列名） | 所属物理表 | categoryType（表名_物理列名） | 备注 |
+| :--- | :--- | :--- | :--- | :--- |
+| 左侧采购类型树 | `category_id` | `lc_cgsqd` | `lc_cgsqd_category_id` | 忽略 Mock `purchase_type` |
+| 紧急级别下拉 | `jxjb` | `lc_cgsqd` | `lc_cgsqd_jxjb` | — |
+
+## 2.2 列表数据服务 SELECT 别名与表格 prop 对照表（CRITICAL - 步骤 1.2/1.3/2.1 唯一权威来源）
+针对第 4 节中「是否需要自定义服务 = 是」且用于 `el-table` 展示的列表查询服务，必须为**每一个** `el-table-column prop` 填写一行对照：
+
+| 服务编码 | el-table-column prop | SELECT 输出别名（必填） | 物理列名 | 备注 |
+| :--- | :--- | :--- | :--- | :--- |
+| `api_get_list_wpmx_xxx` | `title` | `title` | `title` | ✓ 禁止 `itemCode` |
+| `api_get_list_wpmx_xxx` | `wpmc` | `wpmc` | `wpmc` | ✓ 禁止 `itemName` |
+| `api_get_list_cgsqd_xxx` | `cgsq_bt` | `cgsq_bt` 或 `cgsqBt` | `cgsq_bt` | 下划线 prop 可用小驼峰别名 |
+
+**硬性规则**：
+- SELECT 输出别名必须与 `el-table-column prop` **逐列一致**（下划线物理列名允许其小驼峰形式互认，如 prop=`cgsq_bt` 可用别名 `cgsq_bt` 或 `cgsqBt`）。
+- **绝对禁止**使用与 prop 无关的语义化英文名（如 prop=`title` 却写 `AS itemCode`，prop=`wpmc` 却写 `AS itemName`，prop=`ggxh` 却写 `AS specification`），否则 Vue 静态校验将报「表格列与数据服务返回字段不匹配（缺少 mapListRowFields 或 rows.map 转换）」。
+- 图表/指标卡/ECharts 等非表格服务不受此限，仍可使用语义化小驼峰（如 `val`、`monthLabel`、`applicationTitle`）。
+
+## 2.3 数据刷新交互规划（CRITICAL - 步骤 2.1/2.2 必须实现）
+扫描静态页中的增删改、弹窗、导入等交互，在分析报告中明确**操作成功后需刷新的数据区域**：
+
+| 页面类型 | 触发场景 | 步骤 2 必须实现 |
+| :--- | :--- | :--- |
+| 列表页 | 新增/修改/复制保存成功 | `handleFormSuccess` → 关闭弹窗 + `getList()` |
+| 列表页 | 单条/批量删除成功 | `handleDelete`/`handleBatchDelete` → `getList()` |
+| 列表页 | **弹窗关闭**（保存/取消/点 X/遮罩） | `el-dialog @close` → `handleDialogClose` → `getList()` |
+| 列表页 | 导入成功 | 关闭导入弹窗 + `getList()` |
+| 表单页 | 提交保存成功 | `submitForm` 成功后 `getDetail()` 回显 |
+| 含子表/内嵌表格 | 子表增删改或子表弹窗关闭 | 重新加载 `detailList` 等子表数据 |
+| 含指标卡/图表 | 上述任一列表刷新后 | 同步刷新统计/图表方法 |
+
+**禁止**：仅 `ElMessage.success` 或仅关闭弹窗而不重新加载数据。
 
 ## 3. 关联关系与外键闭环校验
 - [物理表A] -> [物理表B]：关联外键列是否存在？外键列名是否在附录 B 中真实存在？
@@ -74,7 +114,7 @@
 ## 4. 接口方案规划清单
 | 数据区域描述 | 加载接口方案 | 是否需要自定义服务 | 服务编码设计 (api_xxx_随机数) |
 | :--- | :--- | :--- | :--- |
-| 客户表格列表 | 通用接口 `GET /lowCode/data/lc_customer/list` | 否 | — |
+| 客户表格列表 | 自定义服务 | 是 | `api_get_list_customer_519201` |
 | 今日新增订单数指标卡 | 自定义服务 | 是 | `api_stats_today_order_839201` |
 | 近 12 月销售额趋势图表 | 自定义服务 | 是 | `api_chart_sales_trend_517293` |
 | 部门下拉选项 | 系统接口 `/system/user/deptTree` | 否 | — |

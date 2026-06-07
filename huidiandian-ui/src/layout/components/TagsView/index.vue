@@ -3,7 +3,7 @@
     <scroll-pane ref="scrollPaneRef" class="tags-view-wrapper" @scroll="handleScroll">
       <router-link v-for="tag in visitedViews" :key="tag.path" :data-path="tag.path"
         :class="{ 'active': isActive(tag), 'has-icon': tagsIcon }"
-        :to="{ path: tag.path, query: tag.query, fullPath: tag.fullPath }" class="tags-view-item"
+        :to="{ path: tag.path, query: tag.query }" class="tags-view-item"
         :style="activeStyle(tag)" @click.middle="!isAffix(tag) ? closeSelectedTag(tag) : ''"
         @click="handleTagClick(tag)"
         @contextmenu.prevent="openMenu(tag, $event)">

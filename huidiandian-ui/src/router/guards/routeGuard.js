@@ -55,12 +55,11 @@ export async function runRouteGuard(to, from) {
     await permissionStore.generateRoutes(appStore.terminal)
     router.addRoute(NotFoundRoute)
 
-    // 二次补偿：刚生成完动态路由，可能当前的 'to' Matcher 仍未更新
-    if (isRouteNotFound(to)) {
-      const resolved = router.resolve(to.fullPath)
-      if (resolved.matched.length > 0 && !isRouteNotFound(resolved)) {
-         return { path: to.path, query: to.query, hash: to.hash, replace: true }
-      }
+    // addRoute 后必须重新导航，否则当前 to 仍使用旧的 matched 记录，页面会空白
+    const resolved = router.resolve(to.fullPath)
+    if (resolved.matched.length > 0 && !isRouteNotFound(resolved)) {
+      const rd = parseInt(to.query._rd || '0') + 1
+      return { path: to.path, query: { ...to.query, _rd: rd }, hash: to.hash, replace: true }
     }
     return true
   } catch (e) {

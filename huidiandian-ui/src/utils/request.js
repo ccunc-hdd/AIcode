@@ -198,7 +198,9 @@ service.interceptors.response.use(res => {
     ElMessage({ message: msg, type: 'warning' })
     return Promise.reject(new Error(msg))
   } else if (code !== 200) {
-    ElNotification.error({ title: msg })
+    if (!res.config.headers?.ignoreGlobalError) {
+      ElNotification.error({ title: msg })
+    }
     return Promise.reject('error')
   } else {
     return Promise.resolve(res.data)

@@ -23,6 +23,7 @@ import com.huidiandian.lowcode.dto.DataServiceLogDTO;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -229,6 +230,7 @@ public class DataServiceExecutionEngine {
             if (StringUtils.isEmpty(sql)) {
                 throw new ServiceException("自定义数据服务[" + code + "]未配置SQL！");
             }
+            sql = normalizeDataServiceSql(sql);
 
             // 修正查询判断逻辑：支持括号开头（如 UNION 场景）、SELECT、SHOW、DESC、DESCRIBE、EXPLAIN 等
             String lowSql = sql.trim().toLowerCase();
@@ -240,6 +242,7 @@ public class DataServiceExecutionEngine {
                     || lowSql.startsWith("(");
 
             if (isQuery) {
+                normalizePaginationParams(params);
                 // 如果命中分页参数，自动追加 LIMIT
                 if (params != null && params.containsKey("page") && params.containsKey("perPage")) {
                     int page = Integer.parseInt(params.get("page").toString());
@@ -262,6 +265,67 @@ public class DataServiceExecutionEngine {
             }
         } else {
             throw new ServiceException("未知的数据服务类型！");
+        }
+    }
+
+    /**
+     * 将 WHERE 中误用 SELECT 别名（camelCase）的冒号入参，规范为对应物理下划线列名
+     */
+    private String normalizeDataServiceSql(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return sql;
+        }
+        Map<String, String> paramRename = new LinkedHashMap<>();
+        Pattern wherePattern = Pattern.compile(
+                "t\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b[^:]*:([a-zA-Z_][a-zA-Z0-9_]*)");
+        Matcher matcher = wherePattern.matcher(sql);
+        while (matcher.find()) {
+            String physicalCol = matcher.group(1);
+            String paramName = matcher.group(2);
+            if (paramName.equals(physicalCol)) {
+                continue;
+            }
+            String context = matcher.group(0);
+            String targetParam;
+            if (context.matches("(?i).*(>=|>\\s).*") && isStartDateParam(paramName)) {
+                targetParam = physicalCol + "_start";
+            } else if (context.matches("(?i).*(<=|<\\s).*") && isEndDateParam(paramName)) {
+                targetParam = physicalCol + "_end";
+            } else {
+                targetParam = physicalCol;
+            }
+            paramRename.put(paramName, targetParam);
+        }
+        if (paramRename.isEmpty()) {
+            return sql;
+        }
+        String result = sql;
+        for (Map.Entry<String, String> entry : paramRename.entrySet()) {
+            result = result.replaceAll(":" + Pattern.quote(entry.getKey()) + "\\b", ":" + entry.getValue());
+        }
+        return result;
+    }
+
+    private boolean isStartDateParam(String paramName) {
+        return "startDate".equals(paramName) || paramName.endsWith("Start") || paramName.endsWith("_start");
+    }
+
+    private boolean isEndDateParam(String paramName) {
+        return "endDate".equals(paramName) || paramName.endsWith("End") || paramName.endsWith("_end");
+    }
+
+    /**
+     * 兼容前端 pageNum/pageSize 与引擎 page/perPage 两种分页参数命名
+     */
+    private void normalizePaginationParams(Map<String, Object> params) {
+        if (params == null) {
+            return;
+        }
+        if (params.containsKey("pageNum") && !params.containsKey("page")) {
+            params.put("page", params.get("pageNum"));
+        }
+        if (params.containsKey("pageSize") && !params.containsKey("perPage")) {
+            params.put("perPage", params.get("pageSize"));
         }
     }
 

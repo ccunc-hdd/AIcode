@@ -183,6 +183,12 @@ app.mount('#app')
 // 为动态低代码页面提供全局工具
 window.request = request
 window.__HC_REQUEST__ = request
+window.__HC_BASE_API__ = import.meta.env.VITE_APP_BASE_API || ''
+window.__HC_API_URL__ = (path) => {
+  const base = window.__HC_BASE_API__ || ''
+  const normalized = path.startsWith('/') ? path : `/${path}`
+  return location.origin + base + normalized
+}
 // 暴露主应用的 app 实例，让动态组件可以复用全局注册的组件（如 element-plus）
 window.__HC_APP__ = app
 // 暴露 vue 核心 API，让外部化构建的动态页面使用主应用的同一 vue 实例（共享响应式/组件注册）

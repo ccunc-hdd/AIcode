@@ -1,6 +1,6 @@
--- ID: 320000000000000001 | Title: 页面静态转动态_分析
+-- ID: 320000000000000001 | Title: 步骤1.1_页面静态转动态_分析
 INSERT INTO `ai_prompt` (`id`, `title`, `category`, `output_type`, `description`, `content`, `status`, `del_flag`, `prompt_mode`)
-VALUES (320000000000000001, '页面静态转动态_分析', 'general', '0', '分析静态页面与物理表结构，生成字段映射分析报告', '```text
+VALUES (320000000000000001, '步骤1.1_页面静态转动态_分析', 'general', '0', '分析静态页面与物理表结构，生成字段映射分析报告', '```text
 # 任务：分析静态 Vue 页面与物理表结构，生成字段映射分析报告 (步骤 1.1)
 
 ## 0. 你的角色与工作流定位
@@ -46,8 +46,7 @@ VALUES (320000000000000001, '页面静态转动态_分析', 'general', '0', '分
 
 ### 2.3 决定数据服务接口类型
 根据以下规则，将各个页面区块的数据加载设计为“通用 CRUD”或“自定义 SQL 服务”：
-- **单表无关联常规列表/查询/分页**：统一使用通用列表接口（`GET /lowCode/data/${tableName}/list`），通过 `request` 直接调用，**无需设计自定义数据服务**。
-- **多表联合/复杂跨表列表/查询/分页**：必须通过编写并调用自定义数据服务接口实现（如 `api_get_combined_xxx`），**绝对不要使用通用列表接口**。
+- **列表/表格（包括单表列表、多表联合列表）**：必须且只能通过编写并调用自定义数据服务接口实现（如 `api_get_list_xxx`），绝对不要使用通用列表接口。所有列表分页查询统一判定为“是否需要自定义服务 = 是”，并为此设计自定义数据服务 SQL。
 - **表单初始化/查看/修改详情回显**：统一使用通用详情接口（`GET /lowCode/data/${tableName}/${id}`），通过 `request` 直接调用，**绝对禁止使用自定义服务**。
 - **ECharts 统计图表/指标卡**：通常需要聚合统计（如 `GROUP BY`, `COUNT`, `SUM`），必须设计为自定义服务，命名如 `api_chart_xxx` 或 `api_stats_xxx`。
 - **树形/下拉选项数据**：如果有分类树或常量选择，强制调用系统统一分类接口 `/system/categoryTree/tree`。并在分析报告的映射表中，明确备注其关联的物理列名（如 `category_id` 或 `jxjb`）。后续代码生成中，选项 options 的 value 属性一律绑定通用树节点的 `id`（数字 ID），绝对不需要绑定或引入 any `node_value`。**绝对禁止设计任何自定义 SQL 服务，也绝对禁止调用 `/system/dict/data/type/{type}` 等字典接口。**
@@ -77,7 +76,7 @@ VALUES (320000000000000001, '页面静态转动态_分析', 'general', '0', '分
 ## 4. 接口方案规划清单
 | 数据区域描述 | 加载接口方案 | 是否需要自定义服务 | 服务编码设计 (api_xxx_随机数) |
 | :--- | :--- | :--- | :--- |
-| 客户表格列表 | 通用接口 `GET /lowCode/data/lc_customer/list` | 否 | — |
+| 客户表格列表 | 自定义服务 | 是 | `api_get_list_customer_519201` |
 | 今日新增订单数指标卡 | 自定义服务 | 是 | `api_stats_today_order_839201` |
 | 近 12 月销售额趋势图表 | 自定义服务 | 是 | `api_chart_sales_trend_517293` |
 | 部门下拉选项 | 系统接口 `/system/user/deptTree` | 否 | — |
@@ -93,7 +92,7 @@ VALUES (320000000000000001, '页面静态转动态_分析', 'general', '0', '分
 `{target_template_summary}`
 
 ## 附录 B：数据库表结构
-- 业务�### 3.5 绝对零物理字段与物理表捏造防幻觉红线（最高优先级红线）
+- 业务�### 3.5 绝对零物理字段与物理表捏造防幻觉红线（最高优先级红线）
 - **绝对物理表白名单原则**：你在 SQL 中作为物理表使用的每一个表名（如 `FROM lc_xxx`），**必须且只能**存在于附录 B 的业务表名清单中！静态 Vue 页面中可能包含硬编码的 Mock 表名（如 `lc_cg`, `lc_cglx`），如果它们不在附录 B 中，你**绝对禁止**在 SQL 中查询它们。你必须使用步骤 1.1 语义映射出来的真实物理表名（如 `lc_xmjs`, `lc_xmlx`, `lc_jdgz` 等）！
 - **物理列白名单原则**：你在 SQL 中作为物理列使用的每一个字段（如 `t.column_name`），**必须且只能**存在于附录 B 的物理列明细表中。
 - **严禁根据 Mock 属性猜测物理字段**：如果前端页面中展示了某项数据（如 `row.creator` 或 `row.phone`），但你在附录 B 对应的表字段明细中**找不到**对应的下划线物理列，你**绝对不能**在 SQL 中编写 `t.creator` 或 `t.phone` 等臆造字段！
@@ -116,9 +115,9 @@ ON DUPLICATE KEY UPDATE
   `del_flag` = VALUES(`del_flag`),
   `prompt_mode` = VALUES(`prompt_mode`);
 
--- ID: 320000000000000002 | Title: 页面静态转动态_编写SQL
+-- ID: 320000000000000002 | Title: 步骤1.2_页面静态转动态_编写SQL
 INSERT INTO `ai_prompt` (`id`, `title`, `category`, `output_type`, `description`, `content`, `status`, `del_flag`, `prompt_mode`)
-VALUES (320000000000000002, '页面静态转动态_编写SQL', 'general', '0', '根据字段映射分析结果，编写业务数据库SQL语句', '# 任务：根据字段映射分析结果，编写业务数据库 SQL 语句 (步骤 1.2)
+VALUES (320000000000000002, '步骤1.2_页面静态转动态_编写SQL', 'general', '0', '根据字段映射分析结果，编写业务数据库SQL语句', '# 任务：根据字段映射分析结果，编写业务数据库 SQL 语句 (步骤 1.2)
 
 ## 0. 你的角色与工作流定位
 - 角色：高级 MySQL DBA + 后端数据服务开发专家。
@@ -181,16 +180,181 @@ VALUES (320000000000000002, '页面静态转动态_编写SQL', 'general', '0', '
 - **对于物理缺失字段的替代方案**：如果前端有数据请求，但物理表结构中确实没有提供该列：
   - **在 SELECT 中**：你可以直接在 SQL 中选择 `NULL AS creator` 或 `'''' AS phone`，或者**直接在 SELECT 中删掉这列**，绝对允许前端展示为空，也坚决不允许在 SQL 中编造字段。
   - **在 WHERE/ON/GROUP BY/ORDER BY 中**：如果过滤条件对应的字段在物理表中不存在，**必须彻底删掉该过滤条件**，绝对禁止将其写入 SQL 语句中，否则会导致数据库直接报错崩溃！
-  - **字段大小写规范**：表中的物理列名均为**下划线命名**（如 `create_time`）。任何在 SQL 物理字段位置出现驼峰拼写字段名（如 `WHERE t.createTime = ...`）的行为，或者将别名写到了 WHERE 中的行为，均属严重违规！
+  - **字段大小写规范**：表中的物�### 3.3 标准 CRUD 方法（getList / getDetail / submitForm / handleDelete 等）
+你必须且只能按照以下具体且符合平台规范的完整实现代码进行方法输出，禁止自行编造接口或校验码：
 
-### 3.6 绝对禁止为常规 CRUD 及导入导出操作编写自定义 SQL（红线六）
-- 绝对禁止为以下常规操作规划或编写自定义 SQL 数据服务：
-  - 新增/添加数据（`INSERT INTO ...`）
-  - 修改/更新数据（`UPDATE ...`，除非是特殊的自定义批量更新场景）
-  - 物理删除或逻辑删除数据（`DELETE ...` 或单个 `UPDATE del_flag = ''''1''''`）
-  - 数据导入操作（`api_import_xxx` 或 `INSERT` 循环插入）
-  - 数据导出操作（`api_export_xxx` 或 `SELECT` 全量导出）
-- 这些常规操作一律直接使用低代码平台内置的通用 CRUD 接口和导入导出功能处理，绝对不需要也不能设计自定义 SQL。自定义 SQL 只允许用于**只读的多表联合列表查询、图表统计、指标卡计算等复杂查询场景**。
+1. **列表查询 `getList`**：
+   - 必须使用 `POST /api/lc/data-service/[服务编码]` 请求，参数使用 JSON body。
+   - 必须使用 `res.code === 200` 校验成功状态！
+   - 必须兼容自定义服务与通用服务的数据解析。自定义数据服务 POST 返回时列表数组通常在 `res.data`（可能直接是数组），列表数据解析使用：`dataList.value = Array.isArray(res.data) ? res.data : (res.rows || (res.data && (res.data.records || res.data.list)) || []);`，条数解析使用：`total.value = res.total || (Array.isArray(res.data) ? res.data.length : 0) || (res.data && res.data.total) || 0;`。
+   - 实现模板：
+     ```js
+     const getList = async () => {
+       loading.value = true;
+       try {
+         const params = {
+           ...queryParams,
+           pageNum: pagination.page,
+           pageSize: pagination.pageSize
+         };
+         const res = await request.post(''/api/lc/data-service/[服务编码]'', params);
+         if (res.code === 200) {
+           dataList.value = Array.isArray(res.data) ? res.data : (res.rows || (res.data && (res.data.records || res.data.list)) || []);
+           total.value = res.total || (Array.isArray(res.data) ? res.data.length : 0) || (res.data && res.data.total) || 0;
+         } else {
+           ElMessage.error(res.msg || ''查询失败'');
+         }
+       } catch (err) {
+         ElMessage.error(''网络错误'');
+       } finally {
+         loading.value = false;
+       }
+     };
+     ```
+
+2. **详情获取 `getDetail`**：
+   - 必须使用 `GET /lowCode/data/${tableName.value}/${id}` 请求，回填至 `form`。
+   - 必须使用 `res.code === 200` 校验成功。
+   - 实现模板：
+     ```js
+     const getDetail = async (id) => {
+       try {
+         const res = await request.get(`/lowCode/data/${tableName.value}/${id}`);
+         if (res.code === 200 && res.data) {
+           Object.keys(form).forEach(key => {
+             if (res.data[key] !== undefined) {
+               form[key] = res.data[key];
+             }
+           });
+         } else {
+           ElMessage.error(res.msg || ''获取详情失败'');
+         }
+       } catch (err) {
+         ElMessage.error(''网络错误'');
+       }
+     };
+     ```
+
+3. **提交表单 `submitForm`**：
+   - 必须包含 `formRef` 表单校验。
+   - 根据模式（isAdd = add/copy）决定请求方法和 url（新增 POST `/lowCode/data/${tableName.value}`，更新 PUT `/lowCode/data/${tableName.value}/${form.id}`）。
+   - 必须使用 `res.code === 200` 校验成功。
+   - 实现模板：
+     ```js
+     const submitForm = async () => {
+       if (!formRef.value) return;
+       try {
+         await formRef.value.validate();
+       } catch {
+         return;
+       }
+       const isAdd = formMode.value === ''add'' || formMode.value === ''copy'';
+       if (isAdd) {
+         form.id = undefined;
+       }
+       const url = isAdd ? `/lowCode/data/${tableName.value}` : `/lowCode/data/${tableName.value}/${form.id}`;
+       const method = isAdd ? ''post'' : ''put'';
+       try {
+         const res = await request({ url, method, data: form });
+         if (res.code === 200) {
+           ElMessage.success(isAdd ? ''新增成功'' : ''修改成功'');
+           dialogVisible.value = false;
+           getList();
+         } else {
+           ElMessage.error(res.msg || ''操作失败'');
+         }
+       } catch (err) {
+         ElMessage.error(''网络错误'');
+       }
+     };
+     ```
+
+4. **单条删除 `handleDelete`**：
+   - 使用 `DELETE /lowCode/data/${tableName.value}/${row.id}` 请求。
+   - 必须使用 `res.code === 200` 校验成功。
+   - 实现模板：
+     ```js
+     const handleDelete = (row) => {
+       ElMessageBox.confirm(''确定删除该数据吗？'', ''提示'', { type: ''warning'' })
+         .then(async () => {
+           try {
+             const res = await request.delete(`/lowCode/data/${tableName.value}/${row.id}`);
+             if (res.code === 200) {
+               ElMessage.success(''删除成功'');
+               getList();
+             } else {
+               ElMessage.error(res.msg || ''删除失败'');
+             }
+           } catch (err) {
+             ElMessage.error(''网络错误'');
+           }
+         }).catch(() => {});
+     };
+     ```
+
+5. **批量删除 `handleBatchDelete`**：
+   - 使用 `POST /lowCode/data/${tableName.value}/batch-delete` 传入 `{ ids }`。
+   - 必须使用 `res.code === 200` 校验成功。
+   - 实现模板：
+     ```js
+     const handleBatchDelete = () => {
+       const ids = selectedRows.value.map(item => item.id);
+       if (ids.length === 0) {
+         ElMessage.warning(''请选择至少一条数据'');
+         return;
+       }
+       ElMessageBox.confirm(`确定删除选中的 ${ids.length} 条数据吗？`, ''批量删除'', { type: ''warning'' })
+         .then(async () => {
+           try {
+             const res = await request.post(`/lowCode/data/${tableName.value}/batch-delete`, { ids });
+             if (res.code === 200) {
+               ElMessage.success(''批量删除成功'');
+               getList();
+             } else {
+               ElMessage.error(res.msg || ''批量删除失败'');
+             }
+           } catch (err) {
+             ElMessage.error(''网络错误'');
+           }
+         }).catch(() => {});
+     };
+     ```
+
+6. **导入与导出及其他方法**：
+   - 导出 `handleExport()`：
+     ```js
+     const handleExport = () => {
+       const ids = selectedRows.value.map(r => r.id);
+       let url = `${import.meta.env.VITE_APP_BASE_API || ''''}/lowCode/data/${tableName.value}/export`;
+       if (ids.length > 0) {
+         url += ''?ids='' + ids.join('','');
+       }
+       window.open(url);
+     };
+     ```
+   - 导入模板 `downloadTemplate()`：
+     ```js
+     const downloadTemplate = () => {
+       window.open(`${import.meta.env.VITE_APP_BASE_API || ''''}/lowCode/data/${tableName.value}/export?pageNum=1&pageSize=0`, ''_blank'');
+     };
+     ```
+   - 导入执行 `handleImportSubmit()`：
+     ```js
+     const importUrl = computed(() => `/lowCode/data/${tableName.value}/import`);
+     const handleImportSubmit = () => {
+       if (!uploadRef.value) return;
+       importLoading.value = true;
+       uploadRef.value.submit();
+     };
+     ```
+   - 弹窗控制 `openDialog(mode, row)`：
+     ```js
+     const openDialog = (mode, row) => {
+       formModeVal.value = mode;
+       formId.value = (row && row.id) ? row.id : '''';
+       dialogVisible.value = true;
+     };
+     ```��使用低代码平台内置的通用 CRUD 接口和导入导出功能处理，绝对不需要也不能设计自定义 SQL。自定义 SQL 只允许用于只读的列表查询（包括单表列表和多表联合列表）、图表统计、指标卡计算等复杂查询场景。
 
 ## 4. 输出格式契约 (唯一)
 请以 `<sqls>` 围栏输出，不要输出任何 JSON、Vue 代码或其它 Markdown 解释。
@@ -239,9 +403,9 @@ ON DUPLICATE KEY UPDATE
   `del_flag` = VALUES(`del_flag`),
   `prompt_mode` = VALUES(`prompt_mode`);
 
--- ID: 114 | Title: 页面静态数据转动态_生成json
+-- ID: 114 | Title: 步骤1.3_页面静态数据转动态_生成json
 INSERT INTO `ai_prompt` (`id`, `title`, `category`, `output_type`, `description`, `content`, `status`, `del_flag`, `prompt_mode`)
-VALUES (114, '页面静态数据转动态_生成json', 'general', '0', '根据SQL设计结果，生成数据服务JSON配置', '# 任务：根据 SQL 设计结果，生成低代码数据服务 JSON 数组配置 (步骤 1.3)
+VALUES (114, '步骤1.3_页面静态数据转动态_生成json', 'general', '0', '根据SQL设计结果，生成数据服务JSON配置', '# 任务：根据 SQL 设计结果，生成低代码数据服务 JSON 数组配置 (步骤 1.3)
 
 ## 0. 你的角色与工作流定位
 - 角色：低代码数据配置解析专家。
@@ -307,9 +471,9 @@ ON DUPLICATE KEY UPDATE
   `del_flag` = VALUES(`del_flag`),
   `prompt_mode` = VALUES(`prompt_mode`);
 
--- ID: 320000000000000003 | Title: 页面静态转动态_生成Vue基础脚本
+-- ID: 320000000000000003 | Title: 步骤2.1_页面静态转动态_生成Vue基础脚本
 INSERT INTO `ai_prompt` (`id`, `title`, `category`, `output_type`, `description`, `content`, `status`, `del_flag`, `prompt_mode`)
-VALUES (320000000000000003, '页面静态转动态_生成Vue基础脚本', 'general', '0', '生成Vue 3 Script Setup基础逻辑与标准CRUD代码', '# 任务：生成 Vue 3 Script Setup 基础逻辑与标准 CRUD 代码 (步骤 2.1)
+VALUES (320000000000000003, '步骤2.1_页面静态转动态_生成Vue基础脚本', 'general', '0', '生成Vue 3 Script Setup基础逻辑与标准CRUD代码', '# 任务：生成 Vue 3 Script Setup 基础逻辑与标准 CRUD 代码 (步骤 2.1)
 
 ## 0. 你的角色与交付物
 - 角色：前端全栈逻辑架构师。
@@ -321,7 +485,10 @@ VALUES (320000000000000003, '页面静态转动态_生成Vue基础脚本', 'gene
 - [ ] 代码可直接放入 Vue SFC 运行，定义了所有基础变量与 CRUD 方法，无 mock 字段残留。
 - [ ] 包含标准组件/API 的引入：`ref`, `reactive`, `computed`, `watch`, `onMounted`, `getCurrentInstance` (从 ''vue'')，`useRoute`, `useRouter` (从 ''vue-router'')，`request` (从 ''@/utils/request'')，`ElMessage`, `ElMessageBox` (从 ''element-plus'')。
 - [ ] 表单 `form`、查询 `queryParams`、所有的 `v-model` 必须全部且 100% 使用**物理下划线列名**，无 mock 残留。
-- [ ] 弹窗跳转统一走 `formPagePath`，符合“专属路由优先 + 通用兜底”。
+- [ ] 弹窗跳转统一走 `formPagePath` 变量。该变量必须在代码生成时根据“专属路由优先 + 通用兜底”规则直接计算并拼写为真实的路由路径字符串字面量：
+  - **专属路由优先**：检查“附录 A：详情页路由清单”，如果其中包含与当前业务表名（即 `tableName`，如 `lc_cgsqd`）匹配的专属表单/详情页面路由路径（例如 `/dynamic/lc_cgsqd/cgsqdxqy_5220_1` 里的表单页编码 `cgsqdxqy_5220_1`），则将 `formPagePath` 直接初始化为该完整专属路由路径（例如 `/dynamic/lc_cgsqd/cgsqdxqy_5220_1`）。
+  - **通用兜底**：如果附录 A 为空或没有匹配当前主业务表名的专属路由，则统一且必须使用格式为 `/dynamic/[主业务表名]/form` 的路由路径作为通用兜底（例如 `/dynamic/lc_cgsqd/form`）。
+  - **绝对禁止**将 `formPagePath` 初始化为空字符串 `ref('''')`、或者是模板中未定义的 mock 路径（如 `''/dynamic/lc_xxx/xxx_form_path''`）。必须在代码生成时拼写出上述具体真实的路由路径！
 - [ ] 统一使用 `formMode` 作为计算属性，并将传入的模式（edit/add/view/copy）映射为统一标准。
 
 ## 2. 输入参数
@@ -352,7 +519,8 @@ const dataList = ref([]);
 const dialogVisible = ref(false);
 const formModeVal = ref(''view''); // 内部控制变量
 const formId = ref('''');
-const formPagePath = ref('''');
+// 绝对禁止直接初始化为空 ref('''') 或 ''/dynamic/lc_xxx/xxx_form_path''，必须在代码生成时根据专属路由或通用兜底规则直接拼出真实的路由路径字符串！
+const formPagePath = ref(''/dynamic/lc_实际业务表名/实际表单页编码_或form'');
 const formRef = ref(null);
 
 const tableName = ref(''lc_xxx''); // 替换为主业务表名
@@ -389,7 +557,7 @@ const formMode = computed(() => {
 
 ### 3.3 标准 CRUD 方法（getList / getDetail / submitForm / handleDelete 等）
 请参照低代码规范编写这几个核心方法：
-- `getList()`：发起 `GET /lowCode/data/${tableName.value}/list` 请求。
+- `getList()`：发起 `POST /api/lc/data-service/[服务编码]` 请求。查询参数 `queryParams` 必须直接作为请求体（body）传入（即 `request.post(..., queryParams)`）。请在代码生成时直接将 `[服务编码]` 替换为你在步骤 1.3 中为该列表生成的数据服务编码（如 `api_get_list_xxx`）。
 - `getDetail()`：发起 `GET /lowCode/data/${tableName.value}/${id}` 请求，回填至 `form`。
 - `submitForm()`：根据 `formMode.value` 进行通用新增（`post`）或修改（`put`）。
 - `handleDelete(row)`：根据主键删除数据。
@@ -397,6 +565,7 @@ const formMode = computed(() => {
 - `handleExport()` 和 `handleImportUpload()`：按照匿名 GET 和 FormData POST 模板实现。
 - `getRoutePath(path)`：路由拼接前缀逻辑。
 - `openDialog(mode, row)`：设置弹窗状态打开表单弹窗。具体逻辑为：`formModeVal.value = mode; formId.value = (row && row.id) ? row.id : ''''; dialogVisible.value = true;` 绝对不要使用 router.push 离开当前页面。
+- `handleAdd()`、`handleEdit()`、`handleView()`、`handleCopy()` 必须调用 `openDialog(mode, row)`，禁止 `router.push({ path: formPagePath, ... })`（审批等外部流程页除外）。
 - `handleFormSuccess()`：子组件保存成功后的回调。
 
 ## 4. 输出契约（唯一）
@@ -425,9 +594,9 @@ ON DUPLICATE KEY UPDATE
   `del_flag` = VALUES(`del_flag`),
   `prompt_mode` = VALUES(`prompt_mode`);
 
--- ID: 318622790901174272 | Title: 页面静态数据转动态_script
+-- ID: 318622790901174272 | Title: 步骤2.2_页面静态数据转动态_script
 INSERT INTO `ai_prompt` (`id`, `title`, `category`, `output_type`, `description`, `content`, `status`, `del_flag`, `prompt_mode`)
-VALUES (318622790901174272, '页面静态数据转动态_script', 'general', '0', '补全高级逻辑与ECharts渲染，输出完整Vue 3 Script Setup', '# 任务：补全高级逻辑与 ECharts 渲染，输出完整 Vue 3 Script Setup (步骤 2.2)
+VALUES (318622790901174272, '步骤2.2_页面静态数据转动态_script', 'general', '0', '补全高级逻辑与ECharts渲染，输出完整Vue 3 Script Setup', '# 任务：补全高级逻辑与 ECharts 渲染，输出完整 Vue 3 Script Setup (步骤 2.2)
 
 ## 0. 你的角色与交付物
 - 角色：前端全栈开发与图表可视化专家。
@@ -439,9 +608,14 @@ VALUES (318622790901174272, '页面静态数据转动态_script', 'general', '0'
 - [ ] **引用库扩展**：若需要图表渲染，引入 `* as echarts from ''echarts''`。若需要生命周期钩子，引入 `onUnmounted` 等（从 ''vue''）。
 - [ ] **字典/分类选项定义与加载**：
   - 为所有分类树和字典下拉定义 `xxxOptions` ref 变量（命名必须是物理字段小驼峰 + Options，如 `category_id` 对应 `categoryIdOptions`）。
-  - 编写异步加载方法 `loadXxxOptions`，调用标准分类树接口 `/system/categoryTree/tree`（参数为 ``categoryType: `${tableName.value}_物理列名```）。
+  - 编写异步加载方法 `loadXxxOptions`，调用标准分类树接口 `/system/categoryTree/tree`。参数 `categoryType` 必须是严格的 `表名_物理列名` 格式的纯字符串字面量，例如 `categoryType: ''lc_cgsqd_category_id''`，绝对禁止使用任何变量或模板字符串进行动态拼接。
+    **【特别注意】** 其中的 `表名` 必须是本表真实的物理表名（如 `lc_cgsqd`），`物理列名` 必须使用该下拉框/树控件在附录 A（上游 Base Script）的 `form` 或 `queryParams` 响应式对象中实际绑定的下划线物理列名，**绝对不能**使用静态 HTML（附录 C）中绑定的 Mock 字段名（例如：若 HTML 中绑定的是 `form.category`，但在 Base Script 中已被映射并声明为 `form.category_id`，则必须使用物理列名 `category_id`，即 `categoryType: ''lc_cgsqd_category_id''`，绝对不能写成 `lc_cgsqd_category`）。
+    **【红线警告：接口入参 categoryType 拼写规范】** 获取通用分类树时，传入的 categoryType 属性值格式必须为 ''[当前主业务表名]_[下划线物理列名]''。其中的 `下划线物理列名` 必须来源于上游已完成对齐的真实字段（即 Base Script 中定义的下划线字段名，例如 category_id, type_id 等），绝对禁止直接使用静态模板 HTML 中的 mock 字段名（例如直接使用 category, type 等不带 _id 的 mock 属性），更不得凭空胡乱捏造字段名！
+  - **【扫描范围 - CRITICAL】** 必须扫描附录 C 中**所有位置**的 `el-select`、`el-radio-group`、`el-checkbox-group`、`el-tree`、`el-tree-select`，包括查询区（queryParams）、高级查询抽屉（advancedParams）、工具栏、批量操作弹窗等，**不论是否在 el-form 内**，每个都必须编写 load 方法并在 onMounted 中调用。
+  - **【接口参数红线】** 请求参数键名**必须且只能**是 `categoryType`（如 `{ params: { categoryType: ''lc_cgsqd_jxjb'' } }`），**绝对禁止** `params: { type: ''purchase_type'' }` 等 Mock 写法。
+  - Options 变量名必须与附录 C 模板中 `v-for="item in xxxOptions"` 保持一致。
   - 在 `onMounted` 中按序 `await` 触发这些加载逻辑。
-  - 对于部门树，调用 `/system/user/deptTree`。
+  - 对于部门树，调用 `/system/user/deptTree`；接口返回节点展示字段为 **`label`**（非 `name`/`deptName`），扁平化时必须映射为 `{ id: node.id, name: node.label }` 或 `el-tree-select` 使用 `:props="{ label: ''label'', value: ''id'', children: ''children'' }"`。
 - [ ] **自定义数据服务获取**：
   - 针对附录 B 中的每个服务（`api_chart_xxx`、`api_stats_xxx` 等），声明 reactive/ref 变量（如 `const statsData = ref({ val: 0 })`）。
   - 编写异步请求方法，调用 `/api/lc/data-service/服务编码` 接口并将结果赋给对应变量。
@@ -496,9 +670,9 @@ ON DUPLICATE KEY UPDATE
   `del_flag` = VALUES(`del_flag`),
   `prompt_mode` = VALUES(`prompt_mode`);
 
--- ID: 154 | Title: 页面静态数据转动态_生成vue
+-- ID: 154 | Title: 步骤3_页面静态数据转动态_生成vue
 INSERT INTO `ai_prompt` (`id`, `title`, `category`, `output_type`, `description`, `content`, `status`, `del_flag`, `prompt_mode`)
-VALUES (154, '页面静态数据转动态_生成vue', 'general', '0', '重写Vue页面HTML模板，实现动态数据绑定', '# 任务：重写 Vue 页面 HTML 模板，实现动态数据绑定 (步骤 3)
+VALUES (154, '步骤3_页面静态数据转动态_生成vue', 'general', '0', '重写Vue页面HTML模板，实现动态数据绑定', '# 任务：重写 Vue 页面 HTML 模板，实现动态数据绑定 (步骤 3)
 
 ## 0. 你的角色与交付物
 - 角色：前端开发专家。
@@ -511,16 +685,18 @@ VALUES (154, '页面静态数据转动态_生成vue', 'general', '0', '重写Vue
 - [ ] 日期/时间格式全部使用大写的 **`YYYY`** 与 **`DD`**，如 `YYYY-MM-DD HH:mm:ss`，禁止使用小写的 `yyyy` 或 `dd`。
 - [ ] view 模式置灰：所有输入控件（`el-input`, `el-select`, `el-tree-select`, `el-radio-group`, `el-date-picker` 等）都必须添加 `:disabled="formMode === ''view''"` 绑定。
 - [ ] 按钮显隐控制：提交、新增、保存、删除等操作类按钮添加 `v-if="formMode !== ''view''"`。关闭、导出、打印按钮不隐藏。
-- [ ] 弹窗重构：所有原有弹窗的 `el-dialog` 中的内容（如 `<iframe>` 等）统一替换为 `<dynamic-renderer>`。
+- [ ] 弹窗重构：所有原有弹窗的 `el-dialog` 中的内容（如 `<iframe>` 等）统一替换为 `<dynamic-renderer>`.
 - [ ] **物理边界标记完整性**：必须 100% 完整保留静态 HTML 模板中原有的 `<!-- LC_DYNAMIC_START: ... -->` 与 `<!-- LC_DYNAMIC_END -->` 注释以及所有的 `data-lc-*` 自定义属性，绝对禁止删除或修改。
+- [ ] **样式与布局结构 100% 还原红线**：严禁修改、删除或精简原静态 HTML 模板中原有的任何 class 类名、内联 style 属性、id 等，且严禁删除、重组或简化原有的任何 DOM 节点层级结构。你只能修改数据绑定（如插值、v-bind）、表单 v-model、循环 v-for 及事件绑定，确保生成的动态页面和原静态页面结构及样式完全一致。
+- [ ] **事件内联 return 限制（CRITICAL）**：HTML 模板中的任何内联事件处理器（如 `@click`）中绝对不含 `return` 关键字。涉及的复杂行为需统一提取并绑定到 `<script setup>` 方法中（如 `handleEdit`、`handleView` 等），或在内联中使用 `if-else`，禁止写 `return`。
 
 ## 2. 输入参数 (由平台注入)
 | 占位符 | 含义 |
 |--------|------|
 | `{generated_script_setup}` | 步骤 2.2 生成的完整 Script Setup 代码（附录 A） |
-| 上轮上下文 | 静态 Vue 源码与表结构 |
+| `{target_template_html}` | 原始静态 Vue 页面源码（附录 B） |
 
-**读取优先级**：先阅读附录 A 确定所有 ref/函数名，再参考静态 HTML，保留原有 CSS 类名和页面布局结构，仅替换数据展示与交互。
+**读取优先级**：先阅读附录 A 确定所有 ref/函数名，再参考附录 B 里的静态 HTML，100% 保留原有 CSS 类名和页面布局结构，仅替换数据展示与交互。
 
 ## 3. UI 模板转换核心规范
 
@@ -534,7 +710,7 @@ VALUES (154, '页面静态数据转动态_生成vue', 'general', '0', '重写Vue
     <dynamic-renderer
       v-if="dialogVisible"
       :path="getRoutePath(formPagePath)"
-      :mode="formMode"
+      :mode="formModeVal"
       :id="formId"
       @success="handleFormSuccess"
     />
@@ -549,17 +725,20 @@ VALUES (154, '页面静态数据转动态_生成vue', 'general', '0', '重写Vue
     <el-input v-model="form.customer_name" :disabled="formMode === ''view''" />
   </el-form-item>
   ```
-- **下拉选择 (el-option)**：`:value` 必须绑定物理主键 `item.id`，`:label` 绑定 `item.name`。
+- **下拉选择 (el-option)**：`:value` 必须绑定物理主键 `item.id`，`:label` 绑定 `item.name`。`v-for` 的 Options 变量名必须与附录 A Script 中声明的 ref **完全一致**。
   ```html
   <el-select v-model="form.category_id" :disabled="formMode === ''view''">
     <el-option v-for="item in categoryIdOptions" :key="item.id" :label="item.name" :value="item.id" />
   </el-select>
   ```
+- **查询区/抽屉内的 el-select/el-radio/el-checkbox**：同样必须使用 `v-for="item in xxxOptions"` 动态选项，并在 Script 中调用 `/system/categoryTree/tree` 加载（不论是否在 el-form 内）。
+- **树形组件 (el-tree)**：必须绑定 `:props="{ label: ''name'', children: ''children'' }"`，`:data` 绑定 Script 中的动态树变量。
 - **表格数据列 (el-table-column)**：`prop` 必须使用物理下划线字段名。
   ```html
   <el-table-column prop="customer_name" label="客户名称" />
   ```
-- **部门树绑定 props**：必须显式映射 `{ value: ''id'', label: ''deptName'', children: ''children'' }`。
+- **部门树绑定 props**：`/system/user/deptTree` 返回 TreeSelect 结构，必须显式映射 `{ value: ''id'', label: ''label'', children: ''children'' }`；`el-option` 展示用 `item.label`。
+- **分类树 el-tree-select 绑定 props**：必须显式映射 `{ value: ''id'', label: ''name'', children: ''children'' }`（禁止省略 props，否则下拉空白）。
 
 ### 3.3 ECharts 容器
 - 必须确保 ECharts 的 `div` 容器具有确定的 `id` 或使用 `ref`，宽度 100%，高度符合原样式，其 Mock 渲染逻辑由脚本实现。
@@ -574,7 +753,14 @@ VALUES (154, '页面静态数据转动态_生成vue', 'general', '0', '重写Vue
 
 ### 3.5 保留低代码数据边界预标记 [CRITICAL]
 - 静态 Vue 源文件中的所有 `<!-- LC_DYNAMIC_START: ... -->` 和 `<!-- LC_DYNAMIC_END -->` 注释，以及所有 DOM 元素上的 `data-lc-*` 属性（如 `data-lc-type`, `data-lc-table` 等），是低代码平台识别和绑定数据的唯一依据。
-- 在重写 HTML 模板时，**必须 100% 完整保留这些注释和 data-lc-* 属性**，绝对禁止以任何形式删除或修改它们！
+- 在重写 HTML 模板时，**必须 100% 完整保留这些注释及 data-lc-* 属性**，绝对禁止以任何形式删除或修改它们！
+
+### 3.6 内联事件处理器禁止使用 return 关键字 [CRITICAL]
+- **绝对禁止**在 HTML 模板中的任何内联事件绑定表达式（例如 `@click="..."`、`@change="..."` 等）中使用 `return` 关键字。
+- 直接在内联表达式中使用 `return` 会导致 Vue 模板编译器报错：`Error parsing JavaScript expression: ''return'' outside of function.`，从而导致 Vite 编译失败。
+- 如果需要执行有条件分支的复杂逻辑：
+  - **首选方法**：将这些逻辑转移至 `<script setup>` 内已定义的相关方法（如 `handleEdit`、`handleView`、`handleCopy`、`handleDelete` 等），然后在 HTML 中只绑定方法名，如 `@click="handleEdit"`，绝对不要在 HTML 里内联编写复杂的 `if` 和 `return`。
+  - **次选方法**：如果逻辑极为简单、确需在 HTML 内联处理，必须使用 `if-else` 等分支控制结构，绝不能包含 `return`。例如将原本的 `if (...) { ElMessage.warning(...); return; }` 改为 `if (...) { ElMessage.warning(...); } else { ... }`。
 
 ## 4. 输出契约（唯一）
 **只输出以下格式的内容，不要任何多余文字：**
@@ -590,6 +776,11 @@ VALUES (154, '页面静态数据转动态_生成vue', 'general', '0', '重写Vue
 ```javascript
 {generated_script_setup}
 ```
+
+## 附录 B：原有静态 Vue 页面源码
+———————{target_template} 页面 VUE 文件代码开始—————————
+{target_template_html}
+———————{target_template} 页面 VUE 文件代码结束—————————
 
 **开始重写 `<template>` 模板：**
 ', '0', '0', '0')

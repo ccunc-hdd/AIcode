@@ -8,7 +8,9 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
 import com.huidiandian.ai.service.ILowcodeAgentService;
+import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.core.controller.BaseController;
+import com.huidiandian.common.enums.LimitType;
 
 /**
  * 低代码智能 Agent 控制器
@@ -25,9 +27,10 @@ public class LowcodeAgentController extends BaseController {
     /**
      * 一键智能静态转动态 (Agent)
      */
+    @RateLimiter(time = 60, count = 5, limitType = LimitType.DEFAULT)
     @PostMapping(value = "/staticToDynamic", produces = "text/event-stream")
     public SseEmitter staticToDynamic(@RequestBody AgentConvertReqVo vo) {
-        // 设置 10 分钟超时时间，给多步大语言模型交互及 Vite 编译测试留足时间
+        // 设置 20 分钟超时时间，给多步大语言模型交互及 Vite 编译测试留足时间
         SseEmitter emitter = new SseEmitter(1200000L);
         return lowcodeAgentService.runConversionAgent(vo, emitter);
     }

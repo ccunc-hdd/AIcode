@@ -208,6 +208,16 @@ public class SysLcDataController extends BaseController {
     }
 
     /**
+     * 下载导入模板（仅表头）
+     */
+    @Anonymous
+    @GetMapping("/{tableName}/importTemplate")
+    public void importTemplate(@PathVariable("tableName") String tableName, HttpServletResponse response) {
+        checkModel(tableName);
+        sysLcDataService.importTemplate(tableName, response);
+    }
+
+    /**
      * 导入动态数据
      */
     @Log(title = "动态数据导入", businessType = BusinessType.IMPORT)

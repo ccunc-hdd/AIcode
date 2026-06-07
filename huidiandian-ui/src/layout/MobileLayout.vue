@@ -2,9 +2,9 @@
   <div class="mobile-layout">
     <div class="mobile-main" :class="{ 'no-tabbar': !isTabbarVisible }">
       <router-view v-slot="{ Component, route }">
-        <transition name="fade-transform" mode="out-in">
+        <transition name="fade-transform">
           <keep-alive :include="filterCachedViews">
-            <component :is="Component" :key="route.fullPath" />
+            <component v-if="Component" :is="Component" :key="route.fullPath" />
           </keep-alive>
         </transition>
       </router-view>
@@ -68,6 +68,9 @@ const filterCachedViews = computed(() => {
       }
     }
   })
+  if (!result.includes('DynamicPageRenderer')) {
+    result.push('DynamicPageRenderer')
+  }
   return result
 })
 
