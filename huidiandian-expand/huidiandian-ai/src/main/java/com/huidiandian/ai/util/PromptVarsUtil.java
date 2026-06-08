@@ -18,6 +18,8 @@ import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.core.domain.entity.SysDictData;
 import com.huidiandian.common.core.domain.entity.SysMenu;
 import com.huidiandian.system.mapper.SysMenuMapper;
+import com.huidiandian.system.mapper.SysUserMapper;
+import com.huidiandian.system.mapper.SysDeptMapper;
 import com.huidiandian.system.service.ISysMenuService;
 import com.huidiandian.ai.domain.AuxiliaryRule;
 import com.huidiandian.ai.service.IAuxiliaryRuleService;
@@ -37,6 +39,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.stream.Collectors;
 
 /**
@@ -101,6 +104,12 @@ public class PromptVarsUtil {
 
     @Autowired(required = false)
     private InsService insService;
+
+    @Autowired
+    private SysUserMapper sysUserMapper;
+
+    @Autowired
+    private SysDeptMapper sysDeptMapper;
 
     @Value("${server.port:8080}")
     private String serverPort;
@@ -804,24 +813,46 @@ public class PromptVarsUtil {
 
         try {
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(moduleId);
+            SysLcModelTable table = modelService.getModelTableById(moduleId);
 
-            // 构建 JSON 对象：key=columnName, value=columnComment
+            // 构建 JSON 对象：key=columnName, value=字段注释（含额外提示）
             JSONObject json = new JSONObject();
             for (SysLcModelColumn column : columns) {
-                // 只处理业务字段中的文本和大文本字段
-                if ("business".equals(column.getColumnCategory())) {
-                    String componentType = column.getComponentType();
+                // 只处理业务字段
+                if (!"business".equals(column.getColumnCategory())) {
+                    continue;
+                }
 
-                    // 过滤出文本字段：input-text, textarea, editor, rich-text
-                    if ("input".equals(componentType) || "textarea".equals(componentType)) {
-                        String columnName = column.getColumnName();
-                        String columnComment = column.getColumnComment();
+                String componentType = column.getComponentType();
+                String columnName = column.getColumnName();
+                String columnComment = column.getColumnComment();
 
-                        // 确保 key 和 value 不为 null
-                        if (StringUtils.isNotEmpty(columnName)) {
-                            json.put(columnName, columnComment != null ? columnComment : "");
-                        }
-                    }
+                if (StringUtils.isEmpty(columnName)) {
+                    continue;
+                }
+
+                String value = columnComment != null ? columnComment : "";
+
+                // 1. 文本字段：input, textarea（原逻辑）
+                if ("input".equals(componentType) || "textarea".equals(componentType)) {
+                    json.put(columnName, value);
+                }
+                // 2. 数据字典字段（选择类）：展示数据字典项方便AI提供对应的ID值
+                else if ("select".equals(componentType) || "radio".equals(componentType)
+                        || "checkbox".equals(componentType) || "tree-select".equals(componentType)
+                        || "cascader".equals(componentType) || "transfer".equals(componentType)) {
+                    String extra = getDictOptions(table, column);
+                    json.put(columnName, value + extra);
+                }
+                // 3. 相关字段-用户（input-relate 关联 sys_user）
+                else if ("relate-user".equals(componentType) || ("input-relate".equals(componentType) && "sys_user".equals(column.getRelate()))) {
+                    String randomUserId = getRandomUserId();
+                    json.put(columnName, randomUserId);
+                }
+                // 4. 相关字段-部门（input-relate 关联 sys_dept）
+                else if ("relate-dept".equals(componentType) || ("input-relate".equals(componentType) && "sys_dept".equals(column.getRelate()))) {
+                    String randomDeptId = getRandomDeptId();
+                    json.put(columnName, randomDeptId);
                 }
             }
 
@@ -1209,6 +1240,77 @@ public class PromptVarsUtil {
             return null;
         }
         return content.replace(placeholder, value != null ? value : "");
+    }
+
+    /**
+     * 获取数据字典字段的选项提示（从 category_tree 查询）
+     *
+     * @param table  模块表信息
+     * @param column 字段信息
+     * @return 数据字典项提示，如 "（数据字典项：选项A、选项B）"
+     */
+    private String getDictOptions(SysLcModelTable table, SysLcModelColumn column) {
+        if (table == null || column == null) {
+            return "";
+        }
+        try {
+            SysCategoryTree query = new SysCategoryTree();
+            query.setCategoryType(table.getTableName() + "_" + column.getColumnName());
+            List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
+            if (nodes != null && !nodes.isEmpty()) {
+                List<SysCategoryTree> treeNodes = categoryTreeService.buildCategoryTree(nodes);
+                if (treeNodes != null && !treeNodes.isEmpty()) {
+                    List<SysCategoryTree> dictItems = (List<SysCategoryTree>) treeNodes.get(0).getChildren();
+                    if (dictItems != null && !dictItems.isEmpty()) {
+                        String items = dictItems.stream()
+                                .map(d -> d.getNodeName() + "(id=" + d.getId() + ")")
+                                .collect(Collectors.joining("、"));
+                        return "（数据字典项：" + items + "）";
+                    }
+                }
+            }
+        } catch (Exception e) {
+            System.err.println("获取数据字典选项失败: " + e.getMessage());
+        }
+        return "";
+    }
+
+    /**
+     * 获取一个随机用户ID（COUNT + 随机偏移量 LIMIT 1，避免全表加载）
+     *
+     * @return 随机用户ID的字符串，若无可用的则返回 "1"
+     */
+    private String getRandomUserId() {
+        try {
+            long count = sysUserMapper.countUser();
+            if (count > 0) {
+                int offset = new Random().nextInt((int) count);
+                Long id = sysUserMapper.selectRandomUserId(offset);
+                return id != null ? String.valueOf(id) : "1";
+            }
+        } catch (Exception e) {
+            System.err.println("获取随机用户ID失败: " + e.getMessage());
+        }
+        return "1";
+    }
+
+    /**
+     * 获取一个随机部门ID（COUNT + 随机偏移量 LIMIT 1，避免全表加载）
+     *
+     * @return 随机部门ID的字符串，若无可用的则返回 "1"
+     */
+    private String getRandomDeptId() {
+        try {
+            long count = sysDeptMapper.countDept();
+            if (count > 0) {
+                int offset = new Random().nextInt((int) count);
+                Long id = sysDeptMapper.selectRandomDeptId(offset);
+                return id != null ? String.valueOf(id) : "1";
+            }
+        } catch (Exception e) {
+            System.err.println("获取随机部门ID失败: " + e.getMessage());
+        }
+        return "1";
     }
 
     @FunctionalInterface

@@ -166,4 +166,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
 		update sys_dept set del_flag = '2' where id = #{id}
 	</delete>
 
+	<select id="countDept" resultType="java.lang.Long">
+		SELECT COUNT(1) FROM sys_dept WHERE del_flag = '0'
+	</select>
+
+	<select id="selectRandomDeptId" resultType="java.lang.Long">
+		SELECT d.id FROM sys_dept d WHERE d.del_flag = '0' LIMIT 1 OFFSET #{offset}
+	</select>
+
 </mapper>

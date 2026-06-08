@@ -144,4 +144,19 @@ public interface SysUserMapper
      * @return 结果
      */
     public SysUser checkEmailUnique(String email);
+
+    /**
+     * 查询用户总数（用于随机选取用户ID）
+     *
+     * @return 用户总数
+     */
+    public Long countUser();
+
+    /**
+     * 根据偏移量获取一个用户ID（用于随机选取）
+     *
+     * @param offset 随机偏移量
+     * @return 用户ID
+     */
+    public Long selectRandomUserId(@Param("offset") int offset);
 }

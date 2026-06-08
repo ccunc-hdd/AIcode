@@ -115,4 +115,19 @@ public interface SysDeptMapper
      * @return 结果
      */
     public int deleteDeptById(Long id);
+
+    /**
+     * 查询部门总数（用于随机选取部门ID）
+     *
+     * @return 部门总数
+     */
+    public Long countDept();
+
+    /**
+     * 根据偏移量获取一个部门ID（用于随机选取）
+     *
+     * @param offset 随机偏移量
+     * @return 部门ID
+     */
+    public Long selectRandomDeptId(@Param("offset") int offset);
 }
