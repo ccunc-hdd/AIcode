@@ -125,7 +125,7 @@ const uploadList = ref([])
 const baseUrl = import.meta.env.VITE_APP_BASE_API
 const uploadAudioUrl = computed(() => import.meta.env.VITE_APP_BASE_API + props.action)
 const headers = computed(() => {
-  const h = { Authorization: "Bearer " + getToken() }
+  const h = { Authorization: "Bearer " + getToken(), Accept: "application/json" }
   const appId = sessionStorage.getItem("App-Id")
   if (appId) h["X-App-Id"] = appId
   return h

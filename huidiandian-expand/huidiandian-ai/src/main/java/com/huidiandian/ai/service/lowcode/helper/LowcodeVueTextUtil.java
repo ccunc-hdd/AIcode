@@ -104,6 +104,19 @@ public final class LowcodeVueTextUtil {
         return Character.toUpperCase(s.charAt(0)) + s.substring(1);
     }
 
+    /**
+     * 检测 script 中是否已声明 ref 变量（const/let/var xxx = ref(...)）
+     */
+    public static boolean hasRefDeclaration(String script, String varName) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(varName)) {
+            return false;
+        }
+        Pattern pattern = Pattern.compile(
+                "(?:^|\\n|\\r)\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=\\s*ref\\s*\\(",
+                Pattern.MULTILINE);
+        return pattern.matcher(script).find();
+    }
+
     private static String defaultIframeStyle() {
         return "<style scoped>\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>";
     }

@@ -46,3 +46,8 @@ nbdist/
 !*/build/*.html
 !*/build/*.xml
 /lowcode-build-service/node_modules
+
+# 构建产物（禁止提交大文件）
+/*.jar
+doc/sql/__pycache__/
+huidiandian-ui/public/modules/

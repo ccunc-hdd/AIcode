@@ -55,6 +55,7 @@ public class LowcodeAgentAdmissionService {
     private final AtomicInteger localGlobalActive = new AtomicInteger(0);
     private final Map<String, AtomicInteger> localAppActive = new ConcurrentHashMap<>();
     private final Map<String, String> localTemplateLocks = new ConcurrentHashMap<>();
+    private final Map<String, Boolean> releasedLockTokens = new ConcurrentHashMap<>();
 
     @Autowired
     private LowcodeAgentProperties agentProperties;
@@ -81,12 +82,41 @@ public class LowcodeAgentAdmissionService {
      * 释放任务执行许可
      */
     public void release(AdmissionTicket ticket) {
-        if (ticket == null || !ticket.isAcquired()) {
+        if (ticket == null || !ticket.isAcquired() || StringUtils.isEmpty(ticket.getLockToken())) {
+            return;
+        }
+        if (releasedLockTokens.putIfAbsent(ticket.getLockToken(), Boolean.TRUE) != null) {
             return;
         }
         if (!releaseRedis(ticket)) {
             releaseLocal(ticket);
         }
+    }
+
+    /**
+     * 强制释放模板锁（无活跃会话时清理残留锁，例如用户暂停后重试）
+     */
+    public boolean forceReleaseTemplateLock(String appKey, String templateId) {
+        String normalizedAppKey = normalizeAppKey(appKey);
+        String localLockKey = normalizedAppKey + ":" + templateId;
+        localTemplateLocks.remove(localLockKey);
+
+        if (redisTemplate == null) {
+            return true;
+        }
+        try {
+            String lockKey = KEY_TEMPLATE_LOCK_PREFIX + normalizedAppKey + ":" + templateId;
+            Boolean deleted = redisTemplate.delete(lockKey);
+            log.info("强制释放 Agent 模板锁: key={}, deleted={}", lockKey, deleted);
+            return Boolean.TRUE.equals(deleted) || !Boolean.TRUE.equals(redisTemplate.hasKey(lockKey));
+        } catch (Exception e) {
+            log.warn("强制释放 Agent 模板锁失败: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    public String normalizeAppKeyForLock(String appKey) {
+        return normalizeAppKey(appKey);
     }
 
     private Long tryAcquireRedis(String appKey, String templateId, String lockToken,

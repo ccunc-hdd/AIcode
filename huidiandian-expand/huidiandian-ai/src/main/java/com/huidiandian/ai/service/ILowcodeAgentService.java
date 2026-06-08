@@ -12,10 +12,11 @@ public interface ILowcodeAgentService {
     
     /**
      * 执行静态转动态 Agent 转换流程
-     * 
-     * @param vo 请求参数
-     * @param emitter SSE 发送器
-     * @return SseEmitter
      */
     SseEmitter runConversionAgent(AgentConvertReqVo vo, SseEmitter emitter);
+
+    /**
+     * 取消指定模板的 Agent 转换并释放模板锁
+     */
+    void cancelConversionAgent(AgentConvertReqVo vo);
 }

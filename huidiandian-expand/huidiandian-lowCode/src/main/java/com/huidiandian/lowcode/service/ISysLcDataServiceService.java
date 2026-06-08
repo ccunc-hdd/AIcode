@@ -80,6 +80,16 @@ public interface ISysLcDataServiceService {
     boolean checkCodeUnique(SysLcDataService sysLcDataService);
 
     /**
+     * 物理删除指定页面下的 Agent 数据服务（含软删记录）
+     */
+    int physicalDeleteByPageIdAndType(Long pageId, String type);
+
+    /**
+     * 按编码物理删除数据服务（含软删记录）
+     */
+    int physicalDeleteByCodes(List<String> codes);
+
+    /**
      * 执行数据服务 (对外API调用)
      *
      * @param code   服务编码

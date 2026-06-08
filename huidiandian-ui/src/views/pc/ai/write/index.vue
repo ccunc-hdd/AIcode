@@ -99,6 +99,9 @@
           <el-button v-if="currentStep === 2" type="primary" plain icon="EditPen" @click="handleWriteCode">
             编写代码
           </el-button>
+          <el-button v-if="currentStep === 2" type="danger" plain icon="Cpu" :loading="agentRunning" @click="handleRunAgent">
+            AI一键编写
+          </el-button>
           <el-button v-if="currentStep < steps.length - 1" type="primary" class="next-btn" @click="handleNext">
             下一步 <el-icon>
               <ArrowRight />
@@ -294,9 +297,6 @@
               请在同一轮对话中使用
             </el-tag>
           </div>
-          <el-button v-if="currentWizardStep < 6" type="danger" size="small" icon="Cpu" :loading="agentRunning" @click="handleRunAgent">
-            AI一键转换 (Agent)
-          </el-button>
         </div>
 
         <!-- 第一步：分析页面映射 -->
@@ -449,7 +449,7 @@
     </el-dialog>
 
     <!-- Agent 运行进度对话框 -->
-    <el-dialog title="AI 一键转换 Agent" v-model="agentDialogOpen" width="650px" append-to-body :close-on-click-modal="false" :close-on-press-escape="false" :show-close="!agentRunning">
+    <el-dialog title="AI 一键编写 Agent" v-model="agentDialogOpen" width="650px" append-to-body :close-on-click-modal="false" :close-on-press-escape="false" :show-close="!agentRunning">
       <div class="agent-progress-container" style="padding: 10px;">
         <el-progress :percentage="agentPercentage" :status="agentProgressStatus" :stroke-width="18" striped striped-flow />
         <div class="agent-status-text" style="margin-top: 15px; font-weight: bold; color: #303133; font-size: 15px;">
@@ -463,6 +463,7 @@
       </div>
       <template #footer>
         <div class="dialog-footer">
+          <el-button v-if="agentRunning" type="warning" plain @click="handlePauseAgent">暂 停</el-button>
           <el-button :disabled="agentRunning" type="primary" @click="agentDialogOpen = false">确 定</el-button>
         </div>
       </template>
@@ -553,6 +554,11 @@ const agentPercentage = ref(0);
 const agentProgressStatus = ref('');
 const agentStatusText = ref('');
 const agentLogs = ref([]);
+/** @type {AbortController|null} */
+let agentAbortController = null;
+/** @type {ReadableStreamDefaultReader|null} */
+let agentStreamReader = null;
+let agentUserPaused = false;
 // Agent 已写库标志：为 true 时向导最终提交无需再调 batchAddDataService
 const agentDataServiceSaved = ref(false);
 
@@ -1601,8 +1607,57 @@ function handleRemoveWizardSql(index) {
   wizardSqlList.value.splice(index, 1);
 }
 
+/** 请求后端释放 Agent 模板锁 */
+async function requestCancelAgent() {
+  if (!form.value.id) {
+    return;
+  }
+  try {
+    await fetch(import.meta.env.VITE_APP_BASE_API + '/ai/agent/cancel', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': 'Bearer ' + getToken()
+      },
+      body: JSON.stringify({
+        templateId: form.value.id,
+        modelId: form.value.modelId || '',
+        pageCategory: form.value.pageCategory || ''
+      })
+    });
+  } catch (e) {
+    console.warn('释放 Agent 转换锁失败:', e);
+  }
+}
+
+/** 暂停 AI 一键转换 Agent */
+async function handlePauseAgent() {
+  if (!agentRunning.value) {
+    return;
+  }
+  agentUserPaused = true;
+  await requestCancelAgent();
+  agentAbortController?.abort();
+  agentStreamReader?.cancel().catch(() => {});
+}
+
 /** 启动 AI 一键转换 Agent */
 async function handleRunAgent() {
+  if (!form.value.id) {
+    proxy.$modal.msgWarning('请先保存页面后再执行一键转换');
+    return;
+  }
+
+  try {
+    await savePageSource(form.value);
+  } catch (e) {
+    proxy.$modal.msgError('保存页面失败，无法启动转换');
+    return;
+  }
+
+  agentAbortController = new AbortController();
+  agentStreamReader = null;
+  agentUserPaused = false;
   agentRunning.value = true;
   agentDialogOpen.value = true;
   agentPercentage.value = 5;
@@ -1623,6 +1678,9 @@ async function handleRunAgent() {
   
   addLog('Agent 实例已就绪，正在分析元数据与页面上下文...', 'info');
 
+  // 清理可能残留的模板转换锁（如上次暂停/异常退出未释放）
+  await requestCancelAgent();
+
   try {
     const response = await fetch(import.meta.env.VITE_APP_BASE_API + '/ai/agent/staticToDynamic', {
       method: 'POST',
@@ -1635,19 +1693,20 @@ async function handleRunAgent() {
         templateId: form.value.id,
         modelId: form.value.modelId || '',
         pageCategory: form.value.pageCategory || ''
-      })
+      }),
+      signal: agentAbortController.signal
     });
 
     if (!response.ok) {
       throw new Error(`HTTP 异常: ${response.status}`);
     }
 
-    const reader = response.body.getReader();
+    agentStreamReader = response.body.getReader();
     const decoder = new TextDecoder('utf-8');
     let buffer = '';
 
     while (true) {
-      const { value, done } = await reader.read();
+      const { value, done } = await agentStreamReader.read();
       if (done) break;
       
       buffer += decoder.decode(value, { stream: true });
@@ -1667,25 +1726,45 @@ async function handleRunAgent() {
         }
       }
     }
+
+    if (agentRunning.value) {
+      agentRunning.value = false;
+      agentStatusText.value = 'Agent 连接已结束';
+    }
   } catch (err) {
-    addLog(`连接 Agent 发生异常: ${err.message}`, 'error');
-    agentProgressStatus.value = 'exception';
+    if (err.name === 'AbortError') {
+      if (agentUserPaused) {
+        addLog('用户已暂停一键转换（前端连接已断开，后台任务可能仍在执行片刻）', 'warning');
+        agentStatusText.value = '转换已暂停';
+        agentProgressStatus.value = 'warning';
+      }
+    } else {
+      addLog(`连接 Agent 发生异常: ${err.message}`, 'error');
+      agentProgressStatus.value = 'exception';
+      agentStatusText.value = 'AI 转换失败';
+    }
     agentRunning.value = false;
+  } finally {
+    agentUserPaused = false;
+    agentAbortController = null;
+    agentStreamReader = null;
   }
 }
 
-/** 处理 Agent 实时返回的事件日志 */
+/** 处理 Agent 实时返回的事件日志（仅记录进度，不回填动态接口开发向导） */
 function processAgentEvent(data, addLog) {
   const { type, message } = data;
   if (type === 'progress') {
     agentStatusText.value = message;
     addLog(message, 'info');
-    if (message.includes('[1/6]')) agentPercentage.value = 15;
-    else if (message.includes('[2/6]')) agentPercentage.value = 35;
-    else if (message.includes('[3/6]')) agentPercentage.value = 55;
-    else if (message.includes('[4/6]')) agentPercentage.value = 75;
-    else if (message.includes('[5/6]')) agentPercentage.value = 85;
-    else if (message.includes('[6/6]')) agentPercentage.value = 95;
+    if (message.includes('[0/7]') || message.includes('[0a/7]') || message.includes('[0b/7]') || message.includes('[0c/7]') || message.includes('[0d/7]')) agentPercentage.value = 8;
+    else if (message.includes('[1/7]')) agentPercentage.value = 18;
+    else if (message.includes('[2/7]')) agentPercentage.value = 32;
+    else if (message.includes('[3/7]')) agentPercentage.value = 48;
+    else if (message.includes('[4/7]')) agentPercentage.value = 62;
+    else if (message.includes('[5/7]')) agentPercentage.value = 76;
+    else if (message.includes('[6/7]')) agentPercentage.value = 88;
+    else if (message.includes('[7/7]')) agentPercentage.value = 94;
   } else if (type === 'info') {
     addLog(message, 'info');
   } else if (type === 'warning') {
@@ -1693,79 +1772,33 @@ function processAgentEvent(data, addLog) {
   } else if (type === 'error') {
     agentStatusText.value = 'AI 转换失败';
     addLog(message, 'error');
+    if (message.includes('正在转换中')) {
+      requestCancelAgent().then(() => {
+        addLog('已尝试释放转换锁，请重新点击「AI一键转换」', 'warning');
+      });
+    }
     agentProgressStatus.value = 'exception';
     agentRunning.value = false;
+  } else if (type === 'dynamicPage') {
+    form.value.vueSource = message;
+    addLog('【步骤 0d】API 优先生成页面已保存。', 'success');
+  } else if (type === 'staticPage') {
+    form.value.vueSource = message;
+    addLog('【步骤 0】初始化静态页已生成并保存。', 'success');
+  } else if (type === 'step0Analysis') {
+    addLog('【步骤 0a】字段区块分析完成。', 'success');
   } else if (type === 'analysis') {
-    wizardAnalysisCode.value = message;
-    addLog('【步骤 1.1】静态 Vue 数据区块与物理表映射报告分析完成，已回填。', 'success');
-    if (currentWizardStep.value === 0) {
-      currentWizardStep.value = 1;
-      loadWizardPrompt(1);
-    }
+    addLog('【步骤 1.1】字段映射分析完成。', 'success');
   } else if (type === 'sql') {
-    wizardSqlCode.value = message;
-    addLog('【步骤 1.2】数据库业务 SQL 语句设计完成，已回填。', 'success');
-    if (currentWizardStep.value === 1) {
-      currentWizardStep.value = 2;
-      loadWizardPrompt(2);
-    }
+    addLog('【步骤 1.2】业务 SQL 设计完成。', 'success');
   } else if (type === 'json') {
-    wizardJsonConfig.value = message;
-    addLog('【步骤 1.3】数据服务 JSON 配置生成成功，已回填。', 'success');
-    try {
-      const list = JSON.parse(message);
-      wizardSqlList.value = Array.isArray(list) ? list : [];
-    } catch(e) {}
-    if (currentWizardStep.value === 2) {
-      currentWizardStep.value = 3;
-      loadWizardPrompt(3);
-    }
+    addLog('【步骤 1.3】数据服务 JSON 配置生成完成。', 'success');
   } else if (type === 'baseScript') {
-    wizardScriptBaseCode.value = message;
-    addLog('【步骤 2.1】Vue 基础逻辑 CRUD 代码生成成功，已回填。', 'success');
-    if (currentWizardStep.value === 3) {
-      currentWizardStep.value = 4;
-      loadWizardPrompt(4);
-    }
+    addLog('【步骤 2.1】Vue 基础逻辑 CRUD 代码生成完成。', 'success');
   } else if (type === 'script') {
-    wizardScriptCode.value = message;
-    addLog('【步骤 2.2】ECharts 渲染及高级交互脚本合并补全成功，已回填。', 'success');
-    if (currentWizardStep.value === 4) {
-      currentWizardStep.value = 5;
-      loadWizardPrompt(5);
-    }
+    addLog('【步骤 2.2】高级交互脚本补全完成。', 'success');
   } else if (type === 'template') {
-    wizardTemplateCode.value = message;
-    addLog('【步骤 3】Vue HTML 单文件模版绑定重写成功，已回填。', 'success');
-    if (currentWizardStep.value === 5) {
-      // 组装代码：合并 template + script setup + style scoped
-      const cleanCodeBlockStr = (code) => {
-        if (!code) return '';
-        return code.replace(/```vue\n?|```html\n?|```javascript\n?|```js\n?|```\n?/gi, '').trim();
-      };
-
-      const extractStyleBlockStr = (sourceCode) => {
-        if (!sourceCode) return '<style scoped>\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>';
-        const match = sourceCode.match(/<style[^>]*>[\s\S]*<\/style>/i);
-        if (match) {
-          let style = match[0];
-          if (!style.includes('.iframe-container')) {
-            style = style.replace('</style>', '\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>');
-          }
-          return style;
-        }
-        return '<style scoped>\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>';
-      };
-
-      const template = cleanCodeBlockStr(wizardTemplateCode.value);
-      const script = cleanCodeBlockStr(wizardScriptCode.value);
-      const style = extractStyleBlockStr(form.value.vueSource);
-      
-      wizardVueCode.value = `${template}\n\n${script}\n\n${style}`;
-      
-      currentWizardStep.value = 6;
-      loadWizardPrompt(6);
-    }
+    addLog('【步骤 3】Vue HTML 模板重写完成。', 'success');
   } else if (type === 'dataServiceSaved') {
     agentDataServiceSaved.value = true;
     addLog(`数据服务已写入数据库，共 ${message} 个`, 'success');
@@ -1775,11 +1808,11 @@ function processAgentEvent(data, addLog) {
     addLog(message, 'success');
     agentProgressStatus.value = 'success';
     agentRunning.value = false;
-    
-    // 成功后重新加载当前页面数据
+
     if (form.value.id) {
       loadData(form.value.id);
     }
+    handleServiceQuery();
   }
 }
 

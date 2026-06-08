@@ -54,7 +54,8 @@ public class ResourcesConfig implements WebMvcConfigurer {
 
     @Override
     public void configureContentNegotiation(ContentNegotiationConfigurer configurer) {
-        configurer.defaultContentType(MediaType.TEXT_HTML);
+        // REST API 默认返回 JSON；若设为 TEXT_HTML，el-upload 等未携带 Accept 的上传请求会触发 HttpMediaTypeNotAcceptableException
+        configurer.defaultContentType(MediaType.APPLICATION_JSON);
     }
 
     /**

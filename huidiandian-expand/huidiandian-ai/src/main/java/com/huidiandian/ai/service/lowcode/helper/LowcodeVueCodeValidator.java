@@ -1,7 +1,8 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,13 @@ import com.huidiandian.lowcode.domain.SysLcPageSource;
  */
 @Component
 public class LowcodeVueCodeValidator {
+
+    private static final Set<String> KNOWN_LIST_DATA_VARS = new HashSet<>(Arrays.asList(
+            "dataList", "tableData", "itemList", "detailList", "selectableDetailList"));
+
+    private static final Pattern EL_TABLE_OPEN = Pattern.compile("<el-table\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TABLE_COLUMN_PROP = Pattern.compile("<el-table-column[^>]+prop=\"([^\"]+)\"");
+    private static final Pattern TABLE_DATA_BINDING = Pattern.compile("(?::data|v-bind:data)=\"([^\"]+)\"");
 
     @Autowired
     private LowcodeFieldMappingHelper fieldMappingHelper;
@@ -57,16 +65,16 @@ public class LowcodeVueCodeValidator {
             if (Pattern.compile("(tableData|dataList)\\.value\\s*=\\s*res\\.data\\.records").matcher(vueCode).find()) {
                 return "列表赋值错误：禁止 tableData.value = res.data.records，应兼容 res.data 直接为数组的形态";
             }
-            // 检测臆造的 Mock 字段映射（接口返回 camelCase 别名但表格 prop 为 snake_case 时未做转换）
-            String fieldMismatch = detectDataServiceFieldMismatch(vueCode, services, fieldMapping);
-            if (StringUtils.isNotEmpty(fieldMismatch)) {
-                return fieldMismatch;
-            }
         }
 
         if (vueCode.contains("router.push") && vueCode.contains("formPagePath")
                 && !vueCode.contains("openFormDialog") && !vueCode.contains("openDialog")) {
             return "列表页跳转表单应使用 openDialog/openFormDialog 弹窗，检测到 router.push(formPagePath)";
+        }
+        String duplicateConstError = detectDuplicateConstDeclarations(
+                LowcodeVueTextUtil.extractVueBlock(vueCode, "script"));
+        if (StringUtils.isNotEmpty(duplicateConstError)) {
+            return duplicateConstError;
         }
         if (pageContextHelper.isDetailOrFormPage(source, originalVueSource)) {
             if (!vueCode.contains("recordId")) {
@@ -88,21 +96,42 @@ public class LowcodeVueCodeValidator {
         return LowcodeAgentConstants.VUE_VALIDATE_SUCCESS;
     }
 
-    /**
-     * 检测表格列 prop 与列表数据服务 SELECT 返回字段是否匹配
-     */
-
-    public String detectDataServiceFieldMismatch(String vueCode, List<SysLcDataService> services,
-            Map<String, String> fieldMapping) {
-        Set<String> tableProps = new LinkedHashSet<>();
-        Pattern propPattern = Pattern.compile("<el-table-column[^>]+prop=\"([^\"]+)\"");
-        Matcher propMatcher = propPattern.matcher(vueCode);
-        while (propMatcher.find()) {
-            String prop = propMatcher.group(1);
-            if (!"id".equals(prop) && !prop.endsWith("_action")) {
-                tableProps.add(prop);
+    private String detectDuplicateConstDeclarations(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return null;
+        }
+        Pattern constRefPattern = Pattern.compile(
+                "(?:^|\\n|\\r)\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\(",
+                Pattern.MULTILINE);
+        Matcher matcher = constRefPattern.matcher(script);
+        Set<String> seen = new LinkedHashSet<>();
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            if (!seen.add(name)) {
+                return "Script 存在重复声明 const " + name + "，请删除多余声明";
             }
         }
+        Pattern constAsyncFnPattern = Pattern.compile(
+                "(?:^|\\n|\\r)\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*async\\s*\\(\\)\\s*=>",
+                Pattern.MULTILINE);
+        matcher = constAsyncFnPattern.matcher(script);
+        seen.clear();
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            if (!seen.add(name)) {
+                return "Script 存在重复声明 const " + name + "，请删除多余 async 函数";
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 检测表格列 prop 与列表数据服务 SELECT 返回字段是否匹配（仅作提示，不阻断编译流程）
+     */
+
+    public String detectDataServiceFieldMismatchHint(String vueCode, List<SysLcDataService> services,
+            Map<String, String> fieldMapping) {
+        Set<String> tableProps = extractListBoundTableProps(vueCode);
         if (tableProps.isEmpty()) {
             return null;
         }
@@ -146,11 +175,108 @@ public class LowcodeVueCodeValidator {
             }
         }
         if (!unmatched.isEmpty()) {
-            return "表格列与数据服务返回字段不匹配（缺少 mapListRowFields 或 rows.map 转换）："
+            return "表格列与数据服务返回字段可能不一致（建议检查 mapListRowFields 或 rows.map 转换）："
                     + String.join(", ", unmatched)
                     + "；接口字段为：" + String.join(", ", serviceFields);
         }
         return null;
+    }
+
+    /**
+     * 提取需与列表数据服务对齐的表格列 prop（排除弹窗内 Mock/选择器表格）
+     */
+    public Set<String> extractListBoundTableProps(String vueCode) {
+        Set<String> tableProps = new LinkedHashSet<>();
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        if (StringUtils.isEmpty(template)) {
+            return tableProps;
+        }
+        Matcher tableMatcher = EL_TABLE_OPEN.matcher(template);
+        while (tableMatcher.find()) {
+            int tableStart = tableMatcher.start();
+            String tableAttrs = tableMatcher.group(1);
+            String dataBinding = extractTableDataBinding(tableAttrs);
+            int tableEnd = findElTableEnd(template, tableMatcher.end());
+            String tableBlock = template.substring(tableStart, tableEnd);
+            if (!shouldValidateTable(vueCode, template, tableStart, dataBinding)) {
+                continue;
+            }
+            Matcher propMatcher = TABLE_COLUMN_PROP.matcher(tableBlock);
+            while (propMatcher.find()) {
+                String prop = propMatcher.group(1);
+                if (!"id".equals(prop) && !prop.endsWith("_action")) {
+                    tableProps.add(prop);
+                }
+            }
+        }
+        return tableProps;
+    }
+
+    private boolean shouldValidateTable(String vueCode, String template, int tableStart, String dataBinding) {
+        boolean inDialog = isInsideElDialog(template, tableStart);
+        boolean hasLcTableMarker = hasLcTableMarkerInContext(template, tableStart);
+        if (hasLcTableMarker) {
+            return true;
+        }
+        if (inDialog) {
+            return false;
+        }
+        return isApiBoundListVariable(vueCode, dataBinding);
+    }
+
+    private boolean isApiBoundListVariable(String vueCode, String dataBinding) {
+        if (StringUtils.isEmpty(dataBinding)) {
+            return false;
+        }
+        String varName = dataBinding.replace(".value", "").trim();
+        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        if (StringUtils.isEmpty(script) || !script.contains("/api/lc/data-service/")) {
+            return false;
+        }
+        if (!KNOWN_LIST_DATA_VARS.contains(varName) && !script.contains(varName + ".value")) {
+            return false;
+        }
+        Pattern assignPattern = Pattern.compile(
+                "\\b" + Pattern.quote(varName) + "\\.value\\s*=\\s*[^;]{0,400}(?:mapListRowFields|Array\\.isArray\\(\\s*res\\.data\\s*\\)|res\\.rows|/api/lc/data-service/)",
+                Pattern.DOTALL);
+        if (assignPattern.matcher(script).find()) {
+            return true;
+        }
+        // 兼容多行：先解析 rows 再赋值 itemList.value = rows
+        Pattern fnLoadPattern = Pattern.compile(
+                "(?:async\\s+)?(?:function\\s+\\w+|const\\s+\\w+\\s*=\\s*async\\s*\\([^)]*\\)\\s*=>)\\s*\\{[\\s\\S]*?/api/lc/data-service/[\\s\\S]*?\\b"
+                        + Pattern.quote(varName) + "\\.value\\s*=",
+                Pattern.CASE_INSENSITIVE);
+        return fnLoadPattern.matcher(script).find();
+    }
+
+    private boolean hasLcTableMarkerInContext(String template, int tableStart) {
+        int contextStart = Math.max(0, tableStart - 800);
+        String context = template.substring(contextStart, tableStart);
+        return context.contains("data-lc-type=\"table\"");
+    }
+
+    private boolean isInsideElDialog(String template, int position) {
+        String before = template.substring(0, position);
+        int opens = LowcodeVueTextUtil.countOccurrences(before.toLowerCase(), "<el-dialog");
+        int closes = LowcodeVueTextUtil.countOccurrences(before.toLowerCase(), "</el-dialog>");
+        return opens > closes;
+    }
+
+    private String extractTableDataBinding(String tableAttrs) {
+        if (StringUtils.isEmpty(tableAttrs)) {
+            return "";
+        }
+        Matcher matcher = TABLE_DATA_BINDING.matcher(tableAttrs);
+        return matcher.find() ? matcher.group(1).trim() : "";
+    }
+
+    private int findElTableEnd(String template, int searchFrom) {
+        Matcher closeMatcher = Pattern.compile("</el-table\\s*>", Pattern.CASE_INSENSITIVE).matcher(template);
+        if (closeMatcher.find(searchFrom)) {
+            return closeMatcher.end();
+        }
+        return template.length();
     }
 
     /**

@@ -15,7 +15,7 @@ import com.huidiandian.file.domain.SysFileEntity;
 import com.huidiandian.file.service.ISysFileService;
 import com.huidiandian.lowcode.service.ISysLcModelRoleService;
 import com.huidiandian.lowcode.service.ISysLcDataService;
-import com.huidiandian.common.exception.ServiceException;
+import org.springframework.http.MediaType;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -68,11 +68,11 @@ public class SysLcFileUploadController extends BaseController {
         return AjaxResult.success("获取成功", ticket);
     }
 
-    @PostMapping("/upload/{tableName}")
+    @PostMapping(value = "/upload/{tableName}", produces = MediaType.APPLICATION_JSON_VALUE)
     public AjaxResult upload(@PathVariable("tableName") String tableName, MultipartFile file) {
         Long modelId = sysLcDataService.getModelIdByTableName(tableName);
         if (modelId == null) {
-            throw new ServiceException("模型不存在，表名: " + tableName);
+            return AjaxResult.error("模型不存在，表名: " + tableName);
         }
         try {
             // 获取当前应用ID用于目录隔离（从数据源上下文获取）

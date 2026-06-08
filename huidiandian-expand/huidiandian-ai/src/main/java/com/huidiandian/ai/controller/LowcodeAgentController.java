@@ -10,6 +10,7 @@ import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
 import com.huidiandian.ai.service.ILowcodeAgentService;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.core.controller.BaseController;
+import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.enums.LimitType;
 
 /**
@@ -33,5 +34,14 @@ public class LowcodeAgentController extends BaseController {
         // 设置 20 分钟超时时间，给多步大语言模型交互及 Vite 编译测试留足时间
         SseEmitter emitter = new SseEmitter(1200000L);
         return lowcodeAgentService.runConversionAgent(vo, emitter);
+    }
+
+    /**
+     * 取消一键转换并释放模板锁（用户暂停或残留锁清理）
+     */
+    @PostMapping("/cancel")
+    public AjaxResult cancel(@RequestBody AgentConvertReqVo vo) {
+        lowcodeAgentService.cancelConversionAgent(vo);
+        return success();
     }
 }

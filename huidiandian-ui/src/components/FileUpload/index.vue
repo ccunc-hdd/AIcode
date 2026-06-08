@@ -104,7 +104,10 @@ const uploadList = ref([])
 const baseUrl = import.meta.env.VITE_APP_BASE_API
 const uploadFileUrl = computed(() => import.meta.env.VITE_APP_BASE_API + props.action) // 上传文件服务器地址
 const headers = computed(() => {
-  const h = { Authorization: "Bearer " + getToken() };
+  const h = {
+    Authorization: "Bearer " + getToken(),
+    Accept: "application/json"
+  };
   const appId = sessionStorage.getItem('App-Id');
   if (appId) {
     h['X-App-Id'] = appId;
