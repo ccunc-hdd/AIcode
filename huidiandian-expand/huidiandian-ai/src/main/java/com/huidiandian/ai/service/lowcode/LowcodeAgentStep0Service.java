@@ -13,6 +13,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentStep0Result;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodePromptContextInjector;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeStaticPageQualityChecker;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.common.exception.ServiceException;
@@ -59,6 +60,9 @@ public class LowcodeAgentStep0Service {
     private LowcodePageContextHelper pageContextHelper;
 
     @Autowired
+    private LowcodePromptContextInjector promptContextInjector;
+
+    @Autowired
     private SysLcDynamicPageService sysLcDynamicPageService;
 
     @Autowired
@@ -85,6 +89,9 @@ public class LowcodeAgentStep0Service {
 
         sseHelper.sendProgress(ctx.getEmitter(), "progress", "[0a/7] 基于页面需求分析字段与区块...");
         String step11Result = analysisStepService.runForDescription(ctx);
+        if (step11Result == null) {
+            throw new ServiceException("API 优先生成：字段映射分析失败");
+        }
         abortIfCancelled(ctx);
 
         sseHelper.sendProgress(ctx.getEmitter(), "progress", "[0b/7] 正在设计 SQL 并执行 Dry-run...");
@@ -111,13 +118,15 @@ public class LowcodeAgentStep0Service {
     private String generateDynamicVue(LowcodeConversionContext ctx, String step11Result,
             List<SysLcDataService> services) {
         String jsonText = services.isEmpty() ? "[]" : com.alibaba.fastjson2.JSON.toJSONString(services);
-        PromptReqVo step0dReq = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_STEP0D_API_DYNAMIC, ctx.getVo());
+        PromptReqVo step0dReq = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_0D, ctx.getVo());
         String step0dPrompt = promptService.prompt(step0dReq);
         step0dPrompt = step0dPrompt.replace("{generated_json_config}", jsonText)
                 .replace("[请在此处粘贴阶段1.1生成的分析与映射结果]", step11Result)
                 .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_A, step11Result)
                 .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_B, step11Result);
         step0dPrompt = pageContextHelper.injectAnalysisResult(step0dPrompt, step11Result);
+        step0dPrompt += promptContextInjector.buildScriptStepEnhancement(ctx.getSource(), "", step11Result,
+                pageContextHelper.resolveFormPagePath(ctx.getSource()));
 
         String step0dResult = deepSeekAiAdapter.generateText(
                 "你是一个 Vue 3 前端专家。请生成已接入 /api/lc/data-service 的完整单文件组件，"

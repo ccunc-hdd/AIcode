@@ -8,7 +8,7 @@
 3. **弹窗跳转禁止 router.push**：列表页打开表单/详情页必须用 `openFormDialog`，禁止 `router.push(formPagePath)`。
 4. **数据刷新闭环**：增删改、弹窗关闭、导入成功后必须调用 `getList()` 或 `getDetail()`，禁止仅 `ElMessage.success` 后不刷新。
 5. **多 Tab 全量实现**：含 `el-tabs` 时，每个 `el-tab-pane` 都要有独立的数据加载方法，禁止只实现第一个标签页或保留 Mock 数组。
-6. **列表页/详情页边界**：列表页禁止 `defineProps`/`recordId`/`getDetail`/`watch(recordId)`；详情页必须 `props.id` 双兼容且 `getDetail` 使用 `recordId.value`。
+6. **页面类型三分法**：经典列表页禁止 `defineProps`/`recordId`/`getDetail`/`watch(recordId)`；独立详情/弹窗子页必须 `defineProps`+`recordId`+`getDetail`；**主从布局页**（左列表右表单同页）必须 `getDetail(id)`+`submitForm`，但**禁止** `defineProps`/`recordId`/`watch(recordId)`。
 7. **弹窗主键传递**：`openDialog` 必须 `formId.value = row?.id`；`onMounted` 禁止调用未定义的 `loadXxx()`（如 `loadDeptTreeOptions` 未声明则禁止 `await`）。
 8. **form reactive 独立键 [CRITICAL]**：详情/表单页 `const form = reactive({...})` 中，附录 C 每个 `v-model="form.xxx"` / `prop="xxx"` 必须有**独立键**；禁止多个字段共用同一键，**禁止把表名（如 `lc_gzjh`）当字段名重复书写**。
 9. **查看模式只读 [CRITICAL]**：详情/表单页 `formMode` computed 须将 `view`/`detail`/`read` 映射为 `'view'`，并识别弹窗传入的 `props.mode`；步骤 3 模板须为 `form.xxx` 控件绑定 `:disabled="formMode === 'view'"`（列表 `queryParams` 区域禁止绑定 formMode）。
@@ -20,22 +20,33 @@
 - **不输出任何分析、解释、Markdown 说明**。
 
 ## 1. 页面类型识别与生成规范 (CRITICAL)
-- 请首先仔细阅读附录 C 的原始静态页面 Vue 源码 `{target_template_html}`：
-  - **如果页面是 列表页**（即原始 HTML 中包含表格 `<el-table>` 并且有底部分页器 `<el-pagination>`，包含多条数据的展示）：
-    - 必须生成列表状态变量：`loading`、`total`、`dataList`。
-    - 必须生成查询条件 `queryParams` 以及列表查询方法 `getList()`。
-    - 必须生成标准列表的 CRUD 方法（如：`getList`、`handleDelete`、`handleBatchDelete`、`handleExport`、`handleImportUpload` 等）。
-    - **【列表页绝对禁止】** 生成 `defineProps`、`recordId`、`getDetail()`、`loadDetail()`、`watch(recordId)`（这些仅属于详情/表单页；误生成会导致弹窗详情页冲突或列表页运行时报错）。
-  - **如果页面是 详情页 或 增加/修改表单页**（即原始 HTML 中没有**顶层列表页**那种带分页器的全页表格，而是由表单 `<el-form>`、各种输入框如 `<el-input>`、`<el-select>` 组成，主要是单个记录的展现或提交）：
-    - **【弹窗模式主键 - CRITICAL】** 必须 `defineProps({ id, mode })` + `recordId = computed(() => props.id || route.query.id || route.params.id || '')`；`getDetail()` **必须**使用 `recordId.value` 请求详情；若另有 `xxxId = ref(null)`（如 `gzjhId`），须在 `onMounted` 与 `watch(recordId)` 中同步：`xxxId.value = recordId.value` 后再 `getDetail()`；`onMounted` 取 id 必须写 `props.id || route.params.id || route.query.id`，**禁止**仅读路由（弹窗内路由无 id）。
-    - **【多标签页详情页 - CRITICAL】** 若页面含 `<el-tabs>`，第一个标签通常是主表表单，**其余标签可能含子表、时间线、图表**，仍判定为详情/表单页，但**必须为每个非表单标签页生成对应逻辑**（见 4.4 节），禁止只实现第一个标签页。
-    - **禁止**定义顶层列表页的 `queryParams`（子表查询可用独立 `itemQueryParams` 等命名）。
-    - **禁止**生成顶层列表页的 `getList()`、`handleExport()` 等（子表须生成 `getItemList()` 等独立方法）。
-    - 必须引入并初始化主表 `form` 模型、规则 `rules`。
-    - **【form 模型初始化 - CRITICAL】** 扫描附录 C 全部 `v-model="form.xxx"`、`prop="xxx"`、系统信息只读区字段（`create_by`/`dept_name`/`org_name`/`create_time`/`update_time`），在 `form reactive` 中**逐字段声明独立键**（如 `title`、`category_id`、`zzbm`），**禁止** `lc_gzjh: ''` 重复出现或把 `tableName` 当作字段名。
-    - **【查看只读 - CRITICAL】** `formMode` 须正确映射 `props.mode`（列表 `openDialog('view', row)` 传入 `view` 时表单只读）；步骤 3 须为所有 `form.xxx` 输入控件加 `:disabled="formMode === 'view'"`，提交/保存/删除类按钮加 `v-if="formMode !== 'view'"`（子表操作按钮同理）。
-    - 必须生成 `getDetail()`（`recordId.value` 有值时调用 `GET /lowCode/data/${tableName.value}/${recordId.value}` 回显主表表单）。
-    - 必须生成 `submitForm()`（新增 POST / 修改 PUT 提交 `form`）；**`formMode === 'view'` 时 `submitForm` 须直接 return，禁止提交**。
+- 请首先仔细阅读附录 C 的原始静态页面 Vue 源码 `{target_template_html}`，按以下**三种类型**识别（禁止简单二分为「有表格=列表页」）：
+
+### 1.1 经典列表页
+- **识别特征**：含 `<el-table>` + `<el-pagination>` + `queryParams` 查询区；表单通过 `dynamic-renderer`/`formPagePath` **弹窗**打开，**不是**同页右侧内嵌录入表单。
+- **左树+右列表也算经典列表页**：左侧 `el-tree` 仅用于筛选（`handleTreeNodeClick` 写 `queryParams`），右侧仍是查询+表格+分页+弹窗表单（如 `left-tree-panel` + `right-content-panel` 内是表格而非 form 录入区）。
+- **必须生成**：`loading`、`total`、`dataList`、`queryParams`、`getList()`、标准 CRUD、`openDialog`/`handleFormSuccess`/`handleDialogClose`。
+- **【绝对禁止】**：`defineProps`、`recordId`、`getDetail()`、`loadDetail()`、`watch(recordId)`。
+
+### 1.2 主从布局页（左列表/树 + 右内嵌表单）
+- **识别特征**：同页左侧 `el-table`/`el-tree` 选中记录，**右侧内嵌** `v-model="form.xxx"` 录入表单；**没有** `dynamic-renderer`/`formPagePath` 弹窗表单；常见 `@row-click`/`@node-click`/`handleRowClick`/`selectedRow`。
+- **必须生成**：
+  - 左侧：`getList()`（或 `getTreeList()`）加载列表/树数据；`selectedRow`/`selectedId`/`currentRow` 管理选中项。
+  - 右侧：`const form = reactive({...})`、`submitForm()`、`getDetail(id)`（或 `loadDetail(id)`，参数为选中行主键 `row.id`）。
+  - 选中事件：`handleRowClick(row)` / `handleNodeClick(data)` 内调用 `getDetail(row.id)` 回填表单；`handleAdd()` 清空 form 进入新增模式。
+  - 保存后：`submitForm` 成功 → `getList()` 刷新左侧 + 若有 id 则 `getDetail(form.id)` 回显。
+- **【绝对禁止】**：`defineProps`、`recordId`、`watch(recordId)`（本页非弹窗子页，主键来自选中行而非 props）。
+- **【禁止误判为经典列表页】**：虽有 `getList` 但右侧是内嵌 form 录入区时，仍按主从布局页生成，不得省略 `getDetail`。
+
+### 1.3 独立详情/表单页
+- **识别特征**：无顶层带分页的主列表；或由 `dynamic-renderer` 弹窗/路由打开的**单独**表单页；主要由 `v-model="form.xxx"` 录入控件组成。
+- **必须生成**：`defineProps({ id, mode })` + `recordId = computed(() => props.id || route.query.id || route.params.id || '')` + `watch(recordId)` + `getDetail()`（URL 使用 `recordId.value`）+ `submitForm()`。
+- **【多标签页详情页 - CRITICAL】** 若含 `<el-tabs>`，须为每个标签页补全数据加载逻辑（见 4.4 节）。
+- **禁止**定义顶层列表页的 `queryParams`/`getList()`/`handleExport()`（子表可用 `itemQueryParams`/`getItemList()`）。
+
+- 旧版二分类说明（已废弃，以上三分法为准）：
+  - ~~如果页面是列表页（有表格+分页）~~ → 见 1.1
+  - ~~如果页面是详情页或表单页（无顶层分页表格）~~ → 见 1.3；**有表格不等于列表页**，须先排除 1.2 主从布局
 
 ## 2. 成功标准（代码生成前自检）
 - [ ] 代码可直接放入 Vue SFC 运行，定义了所有基础变量与 CRUD 方法，无 mock 字段残留。

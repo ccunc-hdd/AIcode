@@ -17,6 +17,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeDataServiceHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeFieldMappingHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodePromptContextInjector;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeTabContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeAssembler;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeValidator;
@@ -68,6 +69,9 @@ public class LowcodeAgentVueBuildService {
     private LowcodeAgentScriptStepService scriptStepService;
 
     @Autowired
+    private LowcodePromptContextInjector promptContextInjector;
+
+    @Autowired
     private SysLcDynamicPageService sysLcDynamicPageService;
 
     /**
@@ -76,7 +80,7 @@ public class LowcodeAgentVueBuildService {
     public boolean run(LowcodeConversionContext ctx, String step11Result, String step12Result, String step21Result,
             String jsonText, List<SysLcDataService> services) {
         SysLcPageSource source = ctx.getSource();
-        PromptReqVo step22Req = promptFactory.build("318622790901174272", ctx.getVo());
+        PromptReqVo step22Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_22, ctx.getVo());
         String step22PromptBase = promptService.prompt(step22Req);
         step22PromptBase = step22PromptBase.replace("{generated_base_script}", step21Result)
                 .replace("{generated_json_config}", jsonText);
@@ -87,12 +91,14 @@ public class LowcodeAgentVueBuildService {
             sseHelper.sendProgress(ctx.getEmitter(), "info", "检测到多标签页结构，将逐页转换全部 el-tab-pane...");
         }
         step22PromptBase += tabConversionHint;
+        String formPagePath = pageContextHelper.resolveFormPagePath(source);
+        step22PromptBase += promptContextInjector.buildScriptStepEnhancement(source, originalVueSource,
+                step11Result, formPagePath);
 
-        PromptReqVo step3Req = promptFactory.build("154", ctx.getVo());
+        PromptReqVo step3Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_3, ctx.getVo());
         String step3PromptBase = promptService.prompt(step3Req);
         step3PromptBase = pageContextHelper.injectAnalysisResult(step3PromptBase, step11Result);
         step3PromptBase += tabConversionHint;
-        String formPagePath = pageContextHelper.resolveFormPagePath(source);
         Map<String, String> fieldMapping = fieldMappingHelper.parseFieldMappingFromAnalysis(step11Result);
         PagePublishDTO publishDTO = pageContextHelper.buildPublishDto(source);
 
@@ -111,7 +117,8 @@ public class LowcodeAgentVueBuildService {
             sseHelper.sendProgress(ctx.getEmitter(), "script", step22Result);
 
             sseHelper.sendProgress(ctx.getEmitter(), "progress", "[6/7] 正在重写 HTML 模板，实现动态数据绑定...");
-            String step3Result = scriptStepService.generateTemplate(step3PromptBase, step22Result, vueRetry,
+            String step3Prompt = step3PromptBase + promptContextInjector.buildTemplateStepEnhancement(step22Result);
+            String step3Result = scriptStepService.generateTemplate(step3Prompt, step22Result, vueRetry,
                     vueErrorContext);
             sseHelper.sendProgress(ctx.getEmitter(), "template", step3Result);
 
@@ -145,7 +152,8 @@ public class LowcodeAgentVueBuildService {
                 }
             }
             String finalVueCode = vueCodeAssembler.assembleFinalVueCode(step3Result, step22Result, originalVueSource,
-                    formPagePath, jsonText, services, step11Result, step12Result, fieldMapping, source);
+                    formPagePath, jsonText, services, step11Result, step12Result, fieldMapping, source,
+                    ctx.getPageLayoutResult());
 
             String staticValidation = vueCodeValidator.validateGeneratedVue(finalVueCode, services, fieldMapping,
                     source, originalVueSource);

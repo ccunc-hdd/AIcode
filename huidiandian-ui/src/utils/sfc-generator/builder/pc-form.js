@@ -1,17 +1,44 @@
 import { isSelectType, isFullRow, UPLOAD_COMPONENTS } from '../config';
 import { mapToElementTag } from '../mapping/pc-element';
 
-function genTemplate(table, columns) {
-  const formItems = columns
-    .filter(col => col.columnCategory === "business")
-    .map(col => {
-      const span = isFullRow(col.componentType) ? 24 : 12;
-      return `          <el-col :span="${span}">
+/**
+ * 单字段表单项 HTML（el-col + el-form-item + 组件），与 mapToElementTag 对齐。
+ * @param {object} col 模型列元数据
+ * @param {string} tableName 物理表名
+ * @param {number|string} [modelId] 模型 ID
+ * @param {number} [spanOverride] 列宽，默认按 componentType 推断 12/24
+ */
+export function buildFormItemHtml(col, tableName, modelId, spanOverride) {
+  const span = spanOverride != null
+    ? spanOverride
+    : (isFullRow(col.componentType) ? 24 : 12);
+  return `          <el-col :span="${span}">
             <el-form-item label="${col.columnComment}" prop="${col.columnName}">
-              ${mapToElementTag(col, table.tableName, table.id)}
+              ${mapToElementTag(col, tableName, modelId)}
             </el-form-item>
           </el-col>`;
-    }).join('\n');
+}
+
+/**
+ * 批量生成表单项 HTML 片段（不含外层 el-form / el-row）。
+ */
+export function buildFormItemsHtml(table, columns, fieldBindings) {
+  const businessCols = columns.filter(col => col.columnCategory === 'business');
+  const colMap = new Map(businessCols.map(c => [c.columnName, c]));
+  const ordered = fieldBindings && fieldBindings.length > 0
+    ? fieldBindings
+        .map(f => {
+          const col = colMap.get(f.columnName);
+          if (!col) return null;
+          return buildFormItemHtml(col, table.tableName, table.id, f.span);
+        })
+        .filter(Boolean)
+    : businessCols.map(col => buildFormItemHtml(col, table.tableName, table.id));
+  return ordered.join('\n');
+}
+
+function genTemplate(table, columns) {
+  const formItems = buildFormItemsHtml(table, columns);
 
   return `<template>
   <div>
@@ -100,7 +127,7 @@ const metadataStore = useMetadataStore();
 
 const props = defineProps({
   id: { type: [String, Number], default: undefined },
-  mode: { type: String, default: undefined } // add, edit, view, audit
+  mode: { type: String, default: undefined } // add, edit, view, audit, copy
 });
 
 const route = useRoute();
@@ -134,7 +161,7 @@ ${rulesFields}
 const isReadOnly = computed(() => ['view', 'audit'].includes(currentMode.value));
 const isHideButtons = computed(() => ['view', 'audit'].includes(currentMode.value));
 const modeText = computed(() => {
-  const map = { add: '新增', edit: '修改', view: '查看', audit: '审核', relate: '快速新增' };
+  const map = { add: '新增', edit: '修改', view: '查看', audit: '审核', copy: '复制', relate: '快速新增' };
   return map[currentMode.value] || '未知';
 });
 
@@ -180,6 +207,9 @@ const onSubmit = async () => {
         const postData = reactive({ ...form });
 ${uploadSubmitLogic}
         const isEdit = currentMode.value === 'edit';
+        if (currentMode.value === 'copy') {
+          delete postData.id;
+        }
         const url = isEdit ? \`/lowCode/data/\${tableName.value}/\${currentId.value}\` : \`/lowCode/data/\${tableName.value}\`;
         const method = isEdit ? 'put' : 'post';
         const res = await request({
@@ -189,11 +219,12 @@ ${uploadSubmitLogic}
         });
 
         if (res.code === 200) {
-          ElMessage.success(\`\${isEdit ? '修改' : '提交'}成功\`);
+          const successText = isEdit ? '修改' : (currentMode.value === 'copy' ? '复制' : '提交');
+          ElMessage.success(\`\${successText}成功\`);
           const entryId = isEdit ? currentId.value : (res.data?.id || res.data || res.id);
           emit('success', entryId);
-          // 如果是作为组件子项（有 props.mode）或者是关联新增，则在此终止，防止对主路由产生副作用
-          if (props.mode || currentMode.value === 'relate') return;
+          // 如果是作为组件子项（有 props.mode）或者是关联新增/复制，则在此终止，防止对主路由产生副作用
+          if (props.mode || ['relate', 'copy'].includes(currentMode.value)) return;
 
           emit('switch-mode', 'view', entryId);
 

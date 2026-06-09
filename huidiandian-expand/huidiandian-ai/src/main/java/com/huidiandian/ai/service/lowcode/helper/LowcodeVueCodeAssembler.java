@@ -27,14 +27,27 @@ public class LowcodeVueCodeAssembler {
     @Autowired
     private LowcodeTabContextHelper tabContextHelper;
 
+    @Autowired
+    private LowcodePageLayoutCompiler pageLayoutCompiler;
+
     public String assembleFinalVueCode(String step3Result, String step22Result, String originalVueSource,
             String formPagePath, String jsonText, List<SysLcDataService> services, String step11Result,
             String step12Result, Map<String, String> fieldMapping, SysLcPageSource source) {
+        return assembleFinalVueCode(step3Result, step22Result, originalVueSource, formPagePath, jsonText, services,
+                step11Result, step12Result, fieldMapping, source, null);
+    }
+
+    public String assembleFinalVueCode(String step3Result, String step22Result, String originalVueSource,
+            String formPagePath, String jsonText, List<SysLcDataService> services, String step11Result,
+            String step12Result, Map<String, String> fieldMapping, SysLcPageSource source, String formBindingsResult) {
         String template = this.mergeTemplate(LowcodeVueTextUtil.cleanCodeBlock(step3Result), originalVueSource,
                 fieldMapping);
         String modelTableName = source != null ? source.getModelTableName() : null;
         template = templateProcessor.normalizeGeneratedTemplate(template, originalVueSource, fieldMapping,
                 step11Result, modelTableName);
+        if (StringUtils.isNotEmpty(formBindingsResult)) {
+            template = pageLayoutCompiler.injectGeneratedLayout(template, formBindingsResult, source);
+        }
         template = this.ensureDynamicRendererDialog(template, originalVueSource);
         template = fixDynamicRendererIdProp(template);
         String script = scriptFixer.normalizeGeneratedScript(LowcodeVueTextUtil.cleanCodeBlock(step22Result), originalVueSource, formPagePath,

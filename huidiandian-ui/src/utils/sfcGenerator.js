@@ -1,4 +1,4 @@
-export { buildSfcTemplate } from './sfc-generator/builder/pc-form';
+export { buildSfcTemplate, buildFormItemsHtml, buildFormItemHtml } from './sfc-generator/builder/pc-form';
 export { buildListSfcTemplate } from './sfc-generator/builder/pc-list';
 export { buildMobileSfcTemplate } from './sfc-generator/builder/mobile-form';
 export { buildMobileListSfcTemplate } from './sfc-generator/builder/mobile-list';

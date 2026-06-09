@@ -41,6 +41,9 @@ public class LowcodeConversionPipeline {
     private LowcodeAgentAnalysisStepService analysisStepService;
 
     @Autowired
+    private LowcodeAgentFormBindingStepService formBindingStepService;
+
+    @Autowired
     private LowcodeAgentSqlStepService sqlStepService;
 
     @Autowired
@@ -85,6 +88,11 @@ public class LowcodeConversionPipeline {
                     "API 优先生成已完成分析/SQL/JSON，跳过 [1/7]～[3/7]，直接进入 Script 补全阶段。");
         } else {
             step11Result = analysisStepService.run(ctx);
+            if (step11Result == null) {
+                return;
+            }
+            abortIfCancelled(ctx);
+            formBindingStepService.run(ctx, step11Result);
             abortIfCancelled(ctx);
             step12Result = sqlStepService.run(ctx, step11Result);
             if (step12Result == null) {

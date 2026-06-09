@@ -1,6 +1,50 @@
 import { REMOTE_DATA_COMPONENTS } from '../config';
 
-function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols) {
+function buildAllQueryParams(queryCols, isFlow) {
+  const items = queryCols.map(c => ({
+    type: 'column',
+    label: c.columnComment,
+    prop: c.columnName,
+    comp: c.componentType
+  }));
+  if (isFlow) {
+    items.push({ type: 'flow', label: '审核状态', prop: 'audit_status' });
+  }
+  return items;
+}
+
+function buildQueryControlHtml(item, bindPrefix) {
+  if (item.type === 'flow') {
+    return `            <el-select v-model="${bindPrefix}.audit_status" placeholder="审核状态" clearable style="width:100%">
+              <el-option label="待提交" value="0" />
+              <el-option label="审核中" value="1" />
+              <el-option label="已通过" value="2" />
+              <el-option label="已驳回" value="3" />
+            </el-select>`;
+  }
+  if (item.comp && item.comp.includes('-range')) {
+    return `            <el-date-picker v-model="${bindPrefix}.${item.prop}_begin" type="date" placeholder="开始日期" value-format="YYYY-MM-DD" style="width:48%" />
+            <span style="display:inline-block;width:4%;text-align:center">至</span>
+            <el-date-picker v-model="${bindPrefix}.${item.prop}_end" type="date" placeholder="结束日期" value-format="YYYY-MM-DD" style="width:48%" />`;
+  }
+  if (item.comp === 'date-picker' || (item.comp && item.comp.includes('date'))) {
+    return `            <el-date-picker v-model="${bindPrefix}.${item.prop}" type="date" placeholder="请选择${item.label}" value-format="YYYY-MM-DD" clearable style="width:100%" />`;
+  }
+  if (item.comp === 'cascader') {
+    return `            <el-cascader v-model="${bindPrefix}.${item.prop}" :options="${item.prop}Options" :props="{ label: 'name', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${item.label}" clearable style="width:100%" />`;
+  }
+  if (item.comp === 'tree-select') {
+    return `            <el-tree-select v-model="${bindPrefix}.${item.prop}" :data="${item.prop}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${item.label}" clearable style="width:100%" />`;
+  }
+  if (REMOTE_DATA_COMPONENTS.includes(item.comp)) {
+    return `            <el-select v-model="${bindPrefix}.${item.prop}" placeholder="请选择${item.label}" clearable style="width:100%">
+              <el-option v-for="opt in ${item.prop}Options" :key="opt.id" :label="opt.name" :value="opt.id" />
+            </el-select>`;
+  }
+  return `            <el-input v-model="${bindPrefix}.${item.prop}" placeholder="请输入${item.label}" clearable @keyup.enter="handleQuery" />`;
+}
+
+function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols, batchCols) {
   const treeHtml = treeCol ? `    <el-row :gutter="20">
       <!-- 左侧树 -->
       <el-col :span="showTree ? 4 : 0" :xs="24" v-if="showTree" class="tree-column">
@@ -16,39 +60,15 @@ function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols) {
            <el-icon><component :is="showTree ? 'ArrowLeft' : 'ArrowRight'" /></el-icon>
         </div>` : '';
 
-  const allQueryParams = [...queryCols.map(c => ({
-    type: 'column',
-    label: c.columnComment,
-    prop: c.columnName,
-    comp: c.componentType
-  }))];
-
-  if (isFlow) {
-    allQueryParams.push({ type: 'flow', label: '审核状态', prop: 'audit_status' });
-  }
-
+  const allQueryParams = buildAllQueryParams(queryCols, isFlow);
+  const hasAdvancedQuery = allQueryParams.length > 0;
   const overflow = allQueryParams.length > 4;
 
   const queryItemsHtml = allQueryParams.map((item, i) => {
     const isHidden = overflow && i >= 4;
     let html = '';
     if (isHidden && i === 4) html += `          <template v-if="searchExpanded">\n`;
-    html += `          <el-form-item prop="${item.prop}">\n`;
-    if (item.type === 'flow') {
-      html += `            <el-select v-model="queryParams.audit_status" placeholder="审核状态" clearable>
-              <el-option label="待提交" value="0" />
-              <el-option label="审核中" value="1" />
-              <el-option label="已通过" value="2" />
-              <el-option label="已驳回" value="3" />
-            </el-select>\n`;
-    } else if (REMOTE_DATA_COMPONENTS.includes(item.comp)) {
-      html += `            <el-select v-model="queryParams.${item.prop}" placeholder="${item.label}" clearable>
-              <el-option v-for="opt in ${item.prop}Options" :key="opt.id" :label="opt.name" :value="opt.id" />
-            </el-select>\n`;
-    } else {
-      html += `            <el-input v-model="queryParams.${item.prop}" placeholder="${item.label}" clearable @keyup.enter="handleQuery" />\n`;
-    }
-    html += `          </el-form-item>`;
+    html += `          <el-form-item prop="${item.prop}">\n${buildQueryControlHtml(item, 'queryParams')}\n          </el-form-item>`;
     if (isHidden && i === allQueryParams.length - 1) html += `\n          </template>`;
     return html;
   }).join('\n');
@@ -57,6 +77,26 @@ function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols) {
               {{ searchExpanded ? '收起' : '展开' }}
               <el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon>
             </el-button>` : '';
+
+  const advancedQueryButtonHtml = hasAdvancedQuery ? `            <el-button icon="Operation" @click="showAdvancedQuery = true">高级查询</el-button>` : '';
+
+  const advancedQueryItemsHtml = allQueryParams.map(item =>
+    `        <el-form-item label="${item.label}" prop="${item.prop}">
+${buildQueryControlHtml(item, 'advancedParams')}
+        </el-form-item>`
+  ).join('\n');
+
+  const advancedQueryDrawerHtml = hasAdvancedQuery ? `
+    <!-- 高级查询抽屉 -->
+    <el-drawer v-model="showAdvancedQuery" title="高级查询" direction="rtl" size="420px" destroy-on-close>
+      <el-form :model="advancedParams" label-width="100px">
+${advancedQueryItemsHtml}
+      </el-form>
+      <template #footer>
+        <el-button @click="handleAdvancedReset">重置</el-button>
+        <el-button type="primary" @click="handleAdvancedQuery">查询</el-button>
+      </template>
+    </el-drawer>` : '';
 
   let tableColumnsHtml = '';
   if (listCols.length > 0) {
@@ -124,13 +164,31 @@ ${innerHtml}
             </template>
           </el-table-column>` : '';
 
+  const batchFieldOptionsHtml = batchCols.length > 0
+    ? batchCols.map(c => `            <el-option label="${c.columnComment}" value="${c.columnName}" />`).join('\n')
+    : '            <el-option label="暂无可批量修改字段" value="" disabled />';
+
+  const batchValueSelectHtml = batchCols.map(c =>
+    `          <el-select v-if="batchForm.field === '${c.columnName}'" v-model="batchForm.value" placeholder="请选择" style="width:100%">
+            <el-option v-for="opt in ${c.columnName}Options" :key="opt.id" :label="opt.name" :value="opt.id" />
+          </el-select>`
+  ).join('\n');
+
+  const flowAuditToolbarHtml = isFlow ? `          <el-col :span="1.5">
+            <el-button type="success" plain icon="Promotion" :disabled="multiple" @click="handleBatchSubmitReview">批量提审</el-button>
+          </el-col>
+          <el-col :span="1.5">
+            <el-button type="warning" plain icon="Checked" :disabled="multiple" @click="handleBatchAudit">批量审核</el-button>
+          </el-col>` : '';
+
   const opsButtonsHtml = isFlow
     ? `              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">修改</el-button>
-              <template v-if="true">
-                <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="scope.row.audit_status == '0' || !scope.row.audit_status">提交审核</el-button>
-              </template>
+              <el-button link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
+              <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="scope.row.audit_status == '0' || !scope.row.audit_status">提交审核</el-button>
+              <el-button link type="warning" icon="Checked" @click="handleAudit(scope.row)" v-if="scope.row.audit_status == '1'">审核</el-button>
               <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">删除</el-button>`
     : `              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
+              <el-button link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
               <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>`;
 
   const endTreeHtml = treeCol ? `      </el-col>\n    </el-row>` : '';
@@ -143,6 +201,7 @@ ${queryItemsHtml}
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+${advancedQueryButtonHtml}
 ${expandButtonHtml}
           </el-form-item>
         </el-form>
@@ -152,7 +211,33 @@ ${expandButtonHtml}
             <el-button type="primary" plain icon="Plus" @click="handleAdd">新增</el-button>
           </el-col>
           <el-col :span="1.5">
+            <el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate()">修改</el-button>
+          </el-col>
+          <el-col :span="1.5">
             <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button>
+          </el-col>
+          <el-col :span="1.5">
+            <el-button type="info" plain icon="CopyDocument" :disabled="single" @click="handleCopy()">复制</el-button>
+          </el-col>
+${flowAuditToolbarHtml}
+          <el-col :span="1.5">
+            <el-button type="info" plain icon="Upload" @click="handleImport">导入</el-button>
+          </el-col>
+          <el-col :span="1.5">
+            <el-dropdown @command="handleExport">
+              <el-button type="warning" plain icon="Download">
+                导出<el-icon class="el-icon--right"><ArrowDown /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item command="selected" :disabled="multiple">导出所选</el-dropdown-item>
+                  <el-dropdown-item command="all">导出全部</el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+          </el-col>
+          <el-col :span="1.5">
+            <el-button type="primary" plain icon="Operation" @click="showBatchDialog = true">批量操作</el-button>
           </el-col>
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
         </el-row>
@@ -161,7 +246,7 @@ ${expandButtonHtml}
           <el-table-column type="selection" width="55" align="center" />
 ${tableColumnsHtml}
 ${flowColumnHtml}
-          <el-table-column label="操作" fixed="right" align="center" class-name="small-padding fixed-width" width="200">
+          <el-table-column label="操作" fixed="right" align="center" class-name="small-padding fixed-width" width="280">
             <template #default="scope">
               <el-button link type="primary" icon="View" @click="handleView(scope.row)">查看</el-button>
 ${opsButtonsHtml}
@@ -172,9 +257,61 @@ ${opsButtonsHtml}
         <pagination v-show="total>0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
 
 ${endTreeHtml}
-    <el-dialog v-model="formOpen" width="1120px" append-to-body destroy-on-close class="form-dialog" :show-close="false">
+    <el-dialog v-model="formOpen" width="1120px" append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleDialogClose">
        <dynamic-renderer v-if="formOpen" :path="getFormPath()" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleSwitchMode" />
     </el-dialog>
+
+    <!-- 导入弹窗 -->
+    <el-dialog v-model="importDialogVisible" title="数据导入" width="500px" append-to-body destroy-on-close @close="handleDialogClose">
+      <div class="import-area">
+        <el-button icon="Download" @click="downloadTemplate" style="margin-bottom:15px">下载模板</el-button>
+        <el-upload
+          ref="uploadRef"
+          :action="importUploadUrl"
+          :auto-upload="false"
+          :on-change="handleImportFileChange"
+          :limit="1"
+          accept=".xlsx,.xls,.csv"
+          drag
+        >
+          <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
+          <div class="el-upload__text">拖拽文件到此处，或<em>点击上传</em></div>
+          <template #tip>
+            <div class="el-upload__tip text-center">支持 .xlsx .xls .csv 格式</div>
+          </template>
+        </el-upload>
+      </div>
+      <template #footer>
+        <el-button @click="importDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleImportSubmit" :loading="importLoading">确认导入</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量操作弹窗 -->
+    <el-dialog v-model="showBatchDialog" title="批量操作" width="500px" append-to-body destroy-on-close>
+      <el-form :model="batchForm" label-width="110px">
+        <el-form-item label="选择字段">
+          <el-select v-model="batchForm.field" placeholder="请选择要批量修改的字段" style="width:100%">
+${batchFieldOptionsHtml}
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数据范围">
+          <el-radio-group v-model="batchForm.scope">
+            <el-radio value="selected">所选数据</el-radio>
+            <el-radio value="all">全部数据</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="设置值" v-if="batchForm.field">
+${batchValueSelectHtml}
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showBatchDialog = false">取消</el-button>
+        <el-button type="primary" @click="handleBatchSubmit" :loading="batchSubmitting">确认更新</el-button>
+      </template>
+    </el-dialog>
+
+${advancedQueryDrawerHtml}
 
     <!-- 预览对话框 -->
     <el-dialog v-model="previewOpen" :title="previewTitle" width="90%" top="2vh" class="preview-dialog" append-to-body destroy-on-close>
@@ -186,10 +323,91 @@ ${endTreeHtml}
 </template>`;
 }
 
-function genScript(table, treeCol, queryCols, isFlow, uniqueRemoteCols) {
-  const queryDefaults = queryCols.map(c => `    ${c.columnName}: undefined,`).join('\n');
+function genScript(table, treeCol, queryCols, isFlow, uniqueRemoteCols, batchCols) {
+  const hasAdvancedQuery = queryCols.length > 0 || isFlow;
+  const queryDefaults = queryCols.map(c => {
+    if (c.componentType && c.componentType.includes('-range')) {
+      return `    ${c.columnName}_begin: undefined,\n    ${c.columnName}_end: undefined,`;
+    }
+    return `    ${c.columnName}: undefined,`;
+  }).join('\n');
+  const advancedDefaults = queryCols.map(c => {
+    if (c.componentType && c.componentType.includes('-range')) {
+      return `    ${c.columnName}_begin: undefined,\n    ${c.columnName}_end: undefined,`;
+    }
+    return `    ${c.columnName}: undefined,`;
+  }).join('\n');
+  const advancedFlowDefault = isFlow ? `    audit_status: undefined,` : '';
   const treeDefault = treeCol ? `    ${treeCol.columnName}: undefined,` : '';
-  const flowDefault = isFlow ? `    audit_status: undefined` : '';
+  const flowDefault = isFlow ? `    audit_status: undefined,` : '';
+  const defaultBatchField = batchCols.length > 0 ? batchCols[0].columnName : '';
+
+  const applyAdvancedSearchLines = [
+    ...queryCols.map(c => {
+      if (c.componentType && c.componentType.includes('-range')) {
+        return `  const ${c.columnName}Begin = advancedParams.${c.columnName}_begin;
+  const ${c.columnName}End = advancedParams.${c.columnName}_end;
+  if (${c.columnName}Begin || ${c.columnName}End) {
+    queryParams.value.${c.columnName} = \`\${${c.columnName}Begin || ''},\${${c.columnName}End || ''}\`;
+  } else {
+    queryParams.value.${c.columnName} = undefined;
+  }`;
+      }
+      return `  queryParams.value.${c.columnName} = advancedParams.${c.columnName} || undefined;`;
+    }),
+    isFlow ? `  queryParams.value.audit_status = advancedParams.audit_status || undefined;` : ''
+  ].filter(Boolean).join('\n');
+
+  const resetQueryFieldLines = [
+    ...queryCols.map(c => {
+      if (c.componentType && c.componentType.includes('-range')) {
+        return `  queryParams.value.${c.columnName} = undefined;\n  queryParams.value.${c.columnName}_begin = undefined;\n  queryParams.value.${c.columnName}_end = undefined;`;
+      }
+      return `  queryParams.value.${c.columnName} = undefined;`;
+    }),
+    isFlow ? `  queryParams.value.audit_status = undefined;` : '',
+    treeCol ? `  queryParams.value.${treeCol.columnName} = undefined;` : ''
+  ].filter(Boolean).join('\n');
+
+  const normalizeRangeLines = queryCols
+    .filter(c => c.componentType && c.componentType.includes('-range'))
+    .map(c => `  if (queryParams.value.${c.columnName}_begin || queryParams.value.${c.columnName}_end) {
+    queryParams.value.${c.columnName} = \`\${queryParams.value.${c.columnName}_begin || ''},\${queryParams.value.${c.columnName}_end || ''}\`;
+  }`)
+    .join('\n');
+
+  const resetAdvancedFieldLines = [
+    ...queryCols.map(c => {
+      if (c.componentType && c.componentType.includes('-range')) {
+        return `  advancedParams.${c.columnName}_begin = undefined;\n  advancedParams.${c.columnName}_end = undefined;`;
+      }
+      return `  advancedParams.${c.columnName} = undefined;`;
+    }),
+    isFlow ? `  advancedParams.audit_status = undefined;` : ''
+  ].filter(Boolean).join('\n');
+
+  const advancedQueryScript = hasAdvancedQuery ? `
+const showAdvancedQuery = ref(false);
+const advancedParams = reactive({
+${advancedDefaults}
+${advancedFlowDefault}
+});
+
+const applyAdvancedSearch = () => {
+${applyAdvancedSearchLines}
+};
+
+const handleAdvancedQuery = () => {
+  applyAdvancedSearch();
+  showAdvancedQuery.value = false;
+  queryParams.value.pageNum = 1;
+  normalizeRangeQueryParams();
+  getList();
+};
+
+const handleAdvancedReset = () => {
+${resetAdvancedFieldLines}
+};` : '';
 
   const optionsInit = uniqueRemoteCols.map(c => `const ${c.columnName}Options = ref([]);`).join('\n');
 
@@ -215,21 +433,116 @@ function handleNodeClick(data) {
     }
   });`).join('\n');
 
-  const flowSubmitLogic = isFlow ? `const handleSubmit = (row) => {
+  const flowSubmitLogic = isFlow ? `const showBatchFlowResult = (res, actionLabel) => {
+  if (res.code !== 200) {
+    ElMessage.error(res.msg || \`\${actionLabel}失败\`);
+    return;
+  }
+  const result = res.data || {};
+  const successCount = result.successCount || 0;
+  const failCount = result.failCount || 0;
+  if (failCount > 0) {
+    ElMessage.warning(\`\${actionLabel}完成：成功 \${successCount} 条，失败 \${failCount} 条\`);
+  } else {
+    ElMessage.success(\`\${actionLabel}成功，共 \${successCount} 条\`);
+  }
+  getList();
+};
+
+const handleSubmit = (row) => {
   ElMessageBox.confirm('确认提交审核吗？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
     return request({ url: '/api/lc/flow/submit', method: 'post', data: { modelId: modelId.value, recordId: row.id } });
-  }).then(() => {
-    ElMessage.success('提交成功');
-    getList();
+  }).then((res) => {
+    if (res.code === 200) {
+      ElMessage.success('提交成功');
+      getList();
+    } else {
+      ElMessage.error(res.msg || '提交失败');
+    }
   }).catch(() => {});
 };
 
 const handleAudit = (row) => {
   openForm('audit', row.id, '流程审核');
+};
+
+const handleBatchSubmitReview = () => {
+  const rows = selectedRows.value.filter(row => row.audit_status == '0' || !row.audit_status);
+  if (rows.length === 0) {
+    ElMessage.warning('请勾选待提交状态的数据');
+    return;
+  }
+  ElMessageBox.confirm(\`确认批量提交 \${rows.length} 条数据审核吗？\`, '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
+    return request({
+      url: '/api/lc/flow/batchSubmit',
+      method: 'post',
+      data: { modelId: modelId.value, recordIds: rows.map(row => row.id) }
+    });
+  }).then((res) => {
+    showBatchFlowResult(res, '批量提审');
+  }).catch(() => {});
+};
+
+const handleBatchAudit = async () => {
+  const rows = selectedRows.value.filter(row => row.audit_status == '1');
+  if (rows.length === 0) {
+    ElMessage.warning('请勾选审核中状态的数据');
+    return;
+  }
+  try {
+    const todoRes = await request({
+      url: '/flow/execute/toDoPage',
+      method: 'get',
+      params: { pageNum: 1, pageSize: 999 }
+    });
+    const todoList = todoRes.rows || [];
+    const businessIdSet = new Set(rows.map(row => \`\${modelId.value}:\${row.id}\`));
+    const taskMap = new Map();
+    todoList.forEach(task => {
+      if (task.businessId && businessIdSet.has(task.businessId)) {
+        taskMap.set(task.businessId, task.id);
+      }
+    });
+    const paramsList = [];
+    const missingIds = [];
+    rows.forEach(row => {
+      const businessId = \`\${modelId.value}:\${row.id}\`;
+      const taskId = taskMap.get(businessId);
+      if (taskId) {
+        paramsList.push({
+          modelId: modelId.value,
+          recordId: row.id,
+          taskId,
+          message: '同意',
+          data: {}
+        });
+      } else {
+        missingIds.push(row.id);
+      }
+    });
+    if (paramsList.length === 0) {
+      ElMessage.warning('未找到可办理的待办任务，请确认当前用户有审批权限');
+      return;
+    }
+    const confirmMsg = missingIds.length > 0
+      ? \`共选中 \${rows.length} 条，可办理 \${paramsList.length} 条（\${missingIds.length} 条无待办任务将跳过），确认批量审核通过吗？\`
+      : \`确认批量审核通过 \${paramsList.length} 条数据吗？\`;
+    ElMessageBox.confirm(confirmMsg, '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
+      return request({
+        url: '/api/lc/flow/batchApprove',
+        method: 'post',
+        data: paramsList
+      });
+    }).then((res) => {
+      showBatchFlowResult(res, '批量审核');
+    }).catch(() => {});
+  } catch (e) {
+    ElMessage.error('获取待办任务失败，无法批量审核');
+  }
 };` : '';
 
   return `<script setup>
-import { ref, reactive, toRefs, onMounted, watch } from 'vue';
+import { ref, reactive, toRefs, onMounted, watch, computed } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import { useRouter } from 'vue-router';
 import request from '@/utils/request';
@@ -243,6 +556,7 @@ const showSearch = ref(true);
 const searchExpanded = ref(false);
 const showTree = ref(true);
 const ids = ref([]);
+const selectedRows = ref([]);
 const single = ref(true);
 const multiple = ref(true);
 const total = ref(0);
@@ -256,6 +570,17 @@ const formId = ref(null);
 const formMode = ref('add');
 const formTitle = ref('');
 
+// 导入状态
+const importDialogVisible = ref(false);
+const importLoading = ref(false);
+const uploadRef = ref(null);
+const importFile = ref(null);
+
+// 批量操作状态
+const showBatchDialog = ref(false);
+const batchSubmitting = ref(false);
+const batchForm = reactive({ field: '${defaultBatchField}', scope: 'selected', value: '' });
+
 // 预览状态
 const previewOpen = ref(false);
 const previewSrc = ref("");
@@ -264,6 +589,12 @@ const previewTitle = ref("");
 const modelId = ref('${table.id}');
 const tableName = ref('${table.tableName}');
 const appId = ref(sessionStorage.getItem('App-Id'));
+
+const importUploadUrl = computed(() => {
+  const path = \`/lowCode/data/\${tableName.value}/import\`;
+  if (typeof window.__HC_API_URL__ === 'function') return window.__HC_API_URL__(path);
+  return (import.meta.env.VITE_APP_BASE_API || '') + path;
+});
 
 const data = reactive({
   queryParams: {
@@ -289,7 +620,12 @@ const loadOptions = async () => {
 ${optionsLoad}
 };
 
+const normalizeRangeQueryParams = () => {
+${normalizeRangeLines || '  // no range query fields'}
+};
+
 const getList = () => {
+  normalizeRangeQueryParams();
   loading.value = true;
   request({
     url: \`/lowCode/data/\${tableName.value}/list\`,
@@ -308,11 +644,17 @@ const handleQuery = () => {
 };
 
 const resetQuery = () => {
-  queryParams.value = { pageNum: 1, pageSize: 10 };
+  queryParams.value.pageNum = 1;
+  queryParams.value.pageSize = 10;
+${resetQueryFieldLines}
+${hasAdvancedQuery ? resetAdvancedFieldLines : ''}
+${treeCol ? `  if (treeRef.value) treeRef.value.setCurrentKey(null);` : ''}
   handleQuery();
 };
+${advancedQueryScript}
 
 const handleSelectionChange = (selection) => {
+  selectedRows.value = selection;
   ids.value = selection.map(item => item.id);
   single.value = selection.length !== 1;
   multiple.value = !selection.length;
@@ -327,6 +669,10 @@ const openForm = (mode, id, title) => {
 
 const handleFormSuccess = () => {
   formOpen.value = false;
+  getList();
+};
+
+const handleDialogClose = () => {
   getList();
 };
 
@@ -389,11 +735,139 @@ const handleAdd = () => {
 };
 
 const handleUpdate = (row) => {
-  openForm('edit', row?.id, '修改');
+  const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
+  if (!id) {
+    ElMessage.warning('请选择一条数据');
+    return;
+  }
+  openForm('edit', id, '修改');
+};
+
+const handleCopy = (row) => {
+  const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
+  if (!id) {
+    ElMessage.warning('请选择一条数据');
+    return;
+  }
+  openForm('copy', id, '复制');
 };
 
 const handleView = (row) => {
   openForm('view', row?.id, '查看');
+};
+
+const handleImport = () => {
+  importFile.value = null;
+  uploadRef.value?.clearFiles?.();
+  importDialogVisible.value = true;
+};
+
+const buildExportUrl = (mode) => {
+  const params = new URLSearchParams();
+  if (mode === 'selected') {
+    params.set('ids', ids.value.join(','));
+  }
+  Object.entries(queryParams.value).forEach(([key, val]) => {
+    if (['pageNum', 'pageSize'].includes(key)) return;
+    if (val !== undefined && val !== null && val !== '') {
+      params.set(key, val);
+    }
+  });
+  const qs = params.toString();
+  const path = \`/lowCode/data/\${tableName.value}/export\${qs ? \`?\${qs}\` : ''}\`;
+  return typeof window.__HC_API_URL__ === 'function'
+    ? window.__HC_API_URL__(path)
+    : (import.meta.env.VITE_APP_BASE_API || '') + path;
+};
+
+const handleExport = (mode) => {
+  if (mode === 'selected') {
+    if (ids.value.length === 0) {
+      ElMessage.warning('请先勾选要导出的数据');
+      return;
+    }
+  }
+  window.open(buildExportUrl(mode), '_blank');
+};
+
+const downloadTemplate = () => {
+  const path = \`/lowCode/data/\${tableName.value}/importTemplate\`;
+  const url = typeof window.__HC_API_URL__ === 'function'
+    ? window.__HC_API_URL__(path)
+    : (import.meta.env.VITE_APP_BASE_API || '') + path;
+  window.open(url, '_blank');
+};
+
+const handleImportFileChange = (file) => {
+  importFile.value = file.raw;
+};
+
+const handleImportSubmit = async () => {
+  if (!importFile.value) {
+    ElMessage.warning('请选择文件');
+    return;
+  }
+  importLoading.value = true;
+  try {
+    const formData = new FormData();
+    formData.append('file', importFile.value);
+    const res = await request({
+      url: \`/lowCode/data/\${tableName.value}/import\`,
+      method: 'post',
+      data: formData,
+      headers: { 'Content-Type': 'multipart/form-data' }
+    });
+    if (res.code === 200) {
+      ElMessage.success('导入成功');
+      importDialogVisible.value = false;
+      getList();
+    } else {
+      ElMessage.error(res.msg || '导入失败');
+    }
+  } catch (e) {
+    ElMessage.error('导入失败');
+  } finally {
+    importLoading.value = false;
+  }
+};
+
+const handleBatchSubmit = async () => {
+  if (!batchForm.field || batchForm.value === '' || batchForm.value === undefined) {
+    ElMessage.warning('请选择字段和值');
+    return;
+  }
+  let targetIds = [];
+  if (batchForm.scope === 'selected') {
+    targetIds = [...ids.value];
+    if (targetIds.length === 0) {
+      ElMessage.warning('请选择数据');
+      return;
+    }
+  } else {
+    targetIds = dataList.value.map(item => item.id);
+    if (targetIds.length === 0) {
+      ElMessage.warning('当前列表无数据');
+      return;
+    }
+  }
+  batchSubmitting.value = true;
+  try {
+    const payload = targetIds.map(id => ({ id, [batchForm.field]: batchForm.value }));
+    const res = await request({
+      url: \`/lowCode/data/\${tableName.value}/batch\`,
+      method: 'put',
+      data: payload
+    });
+    if (res.code === 200) {
+      ElMessage.success('批量更新成功');
+      showBatchDialog.value = false;
+      getList();
+    } else {
+      ElMessage.error(res.msg || '批量更新失败');
+    }
+  } finally {
+    batchSubmitting.value = false;
+  }
 };
 
 ${flowSubmitLogic}
@@ -477,16 +951,16 @@ function genStyle() {
 
 export function buildListSfcTemplate(table, columns) {
   const treeCol = columns.find(c => c.isQuery === 1 && ['cascader', 'select', 'radio'].includes(c.componentType));
-  console.log(treeCol, 'treeCol');
   const queryCols = columns.filter(c => c.isQuery === 1 && c !== treeCol);
   const isFlow = table.isWorkflowEnabled === '1';
   const listCols = columns.filter(c => c.isList === 1);
   const remoteCols = columns.filter(c => (c.isQuery === 1 || c.isList === 1) && REMOTE_DATA_COMPONENTS.includes(c.componentType));
-  const uniqueRemoteCols = Array.from(new Map(remoteCols.map(c => [c.columnName, c])).values());
+  const batchCols = columns.filter(c => c.columnCategory === 'business' && REMOTE_DATA_COMPONENTS.includes(c.componentType));
+  const uniqueRemoteCols = Array.from(new Map([...remoteCols, ...batchCols].map(c => [c.columnName, c])).values());
 
   return [
-    genTemplate(table, columns, treeCol, queryCols, isFlow, listCols),
-    genScript(table, treeCol, queryCols, isFlow, uniqueRemoteCols),
+    genTemplate(table, columns, treeCol, queryCols, isFlow, listCols, batchCols),
+    genScript(table, treeCol, queryCols, isFlow, uniqueRemoteCols, batchCols),
     genStyle()
   ].join('\n\n');
 }

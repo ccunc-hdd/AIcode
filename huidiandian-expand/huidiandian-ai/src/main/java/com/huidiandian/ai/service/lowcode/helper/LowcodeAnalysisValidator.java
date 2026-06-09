@@ -1,12 +1,16 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.alibaba.fastjson2.JSON;
@@ -39,8 +43,17 @@ public class LowcodeAnalysisValidator {
     private static final Pattern CATEGORY_TYPE_PATTERN = Pattern.compile(
             "^lc_[a-z0-9_]+_[a-z0-9_]+$");
 
+    private static final Pattern TABLE_COLUMN_PROP = Pattern.compile(
+            "<el-table-column[^>]+prop=\"([^\"]+)\"");
+
+    private static final Set<String> VALID_PAGE_TYPES = Set.of(
+            "classic_list", "master_detail", "standalone_form");
+
     /** ok=false 超过该比例时触发重试 */
     private static final double INVALID_FIELD_RATIO_THRESHOLD = 0.25;
+
+    @Autowired
+    private LowcodePageContextHelper pageContextHelper;
 
     /**
      * 校验步骤 1.1 分析输出，返回错误描述字符串；校验通过返回 {@code null}。
@@ -74,6 +87,15 @@ public class LowcodeAnalysisValidator {
 
         // 4. 校验无效字段比例
         validateFieldMappingOkRatio(mappingJson, errors);
+
+        // 5. 校验 pageType
+        if (source != null) {
+            String vueSource = source.getVueSource();
+            validatePageType(mappingJson, source, vueSource, errors);
+            if (StringUtils.isNotEmpty(vueSource)) {
+                validateListAliasMappings(mappingJson, vueSource, errors);
+            }
+        }
 
         if (errors.isEmpty()) {
             log.info("步骤 1.1 mapping_json 校验通过");
@@ -197,6 +219,101 @@ public class LowcodeAnalysisValidator {
                     + " 个标签页，但原始页面实际有 " + actualTabCount
                     + " 个 el-tab-pane。请重新扫描所有标签页。");
         }
+    }
+
+    private void validatePageType(JSONObject mappingJson, SysLcPageSource source, String vueSource,
+            List<String> errors) {
+        String reported = mappingJson.getString("pageType");
+        if (StringUtils.isEmpty(reported)) {
+            errors.add("- pageType 缺失，必须为 classic_list / master_detail / standalone_form 之一");
+            return;
+        }
+        if (!VALID_PAGE_TYPES.contains(reported)) {
+            errors.add("- pageType 非法值：" + reported + "，必须为 classic_list / master_detail / standalone_form");
+            return;
+        }
+        if (StringUtils.isEmpty(vueSource)) {
+            return;
+        }
+        String expected = pageContextHelper.resolvePageTypeCode(source, vueSource);
+        if (!expected.equals(reported)) {
+            errors.add("- pageType 不一致：平台检测为 `" + expected + "`，分析报告为 `" + reported
+                    + "`。请按页面实际布局重新判定。");
+        }
+    }
+
+    private void validateListAliasMappings(JSONObject mappingJson, String vueSource, List<String> errors) {
+        Set<String> requiredProps = extractListTableProps(vueSource);
+        if (requiredProps.isEmpty()) {
+            return;
+        }
+        JSONArray listAliases = mappingJson.getJSONArray("listAliasMappings");
+        if (listAliases == null || listAliases.isEmpty()) {
+            errors.add("- listAliasMappings 缺失，必须为以下每个 prop 填写一行："
+                    + String.join(", ", requiredProps));
+            return;
+        }
+        Set<String> coveredProps = new LinkedHashSet<>();
+        List<String> badAliases = new ArrayList<>();
+        for (int i = 0; i < listAliases.size(); i++) {
+            JSONObject item = listAliases.getJSONObject(i);
+            if (item == null) {
+                continue;
+            }
+            String prop = item.getString("prop");
+            String selectAlias = item.getString("selectAlias");
+            if (StringUtils.isEmpty(prop)) {
+                continue;
+            }
+            coveredProps.add(prop);
+            if (StringUtils.isNotEmpty(selectAlias) && !matchesAlias(prop, selectAlias)) {
+                badAliases.add(prop + "→" + selectAlias);
+            }
+        }
+        List<String> missing = new ArrayList<>();
+        for (String prop : requiredProps) {
+            if (!coveredProps.contains(prop)) {
+                missing.add(prop);
+            }
+        }
+        if (!missing.isEmpty()) {
+            errors.add("- listAliasMappings 未覆盖主列表 prop：" + String.join(", ", missing)
+                    + "。必须为每个 prop 填写 selectAlias 同名列。");
+        }
+        if (!badAliases.isEmpty()) {
+            errors.add("- listAliasMappings 中 selectAlias 与 prop 不一致（允许小驼峰互认）："
+                    + String.join(", ", badAliases));
+        }
+    }
+
+    private boolean matchesAlias(String prop, String selectAlias) {
+        if (prop.equals(selectAlias)) {
+            return true;
+        }
+        return LowcodeVueTextUtil.toCamelCase(prop).equals(selectAlias)
+                || prop.equals(LowcodeVueTextUtil.toCamelCase(selectAlias));
+    }
+
+    /**
+     * 从静态页 template 提取 el-table-column prop（本地解析，避免与 PageFieldHelper 循环依赖）。
+     */
+    private Set<String> extractListTableProps(String vueSource) {
+        if (StringUtils.isEmpty(vueSource)) {
+            return Collections.emptySet();
+        }
+        String template = LowcodeVueTextUtil.extractVueBlock(vueSource, "template");
+        if (StringUtils.isEmpty(template)) {
+            template = vueSource;
+        }
+        Set<String> props = new LinkedHashSet<>();
+        Matcher matcher = TABLE_COLUMN_PROP.matcher(template);
+        while (matcher.find()) {
+            String prop = matcher.group(1);
+            if (!"id".equals(prop) && !prop.endsWith("_action")) {
+                props.add(prop);
+            }
+        }
+        return props;
     }
 
     private void validateFieldMappingOkRatio(JSONObject mappingJson, List<String> errors) {

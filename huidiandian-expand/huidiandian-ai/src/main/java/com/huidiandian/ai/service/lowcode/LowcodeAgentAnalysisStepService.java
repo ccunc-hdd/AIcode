@@ -15,6 +15,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAnalysisValidator;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageFieldHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodePromptContextInjector;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeTabContextHelper;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
@@ -50,25 +51,60 @@ public class LowcodeAgentAnalysisStepService {
     @Autowired
     private LowcodeAnalysisValidator analysisValidator;
 
+    @Autowired
+    private LowcodePromptContextInjector promptContextInjector;
+
     @Value("${ai.deepseek.model:deepseek-v4-pro}")
     private String modelName;
 
+    /**
+     * @return 分析结果；校验失败且达重试上限时返回 null（流水线应终止）
+     */
     public String run(LowcodeConversionContext ctx) {
         SysLcPageSource source = ctx.getSource();
         sseHelper.sendProgress(ctx.getEmitter(), "progress", "[1/7] 扫描页面，分析数据字段映射中...");
-        PromptReqVo step11Req = promptFactory.build("320000000000000001", ctx.getVo());
+        PromptReqVo step11Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_11, ctx.getVo());
         String step11Prompt = promptService.prompt(step11Req);
         step11Prompt = pageFieldHelper.enhanceAnalysisPromptForPhysicalPage(step11Prompt, source,
                 source != null ? source.getVueSource() : null);
         step11Prompt += tabContextHelper.buildTabConversionHint(source.getVueSource());
+        step11Prompt += promptContextInjector.buildAnalysisEnhancement(source, source.getVueSource());
 
         String systemPrompt = "你是一个高级系统设计专家 + 业务架构师 + 数据库 DBA，请根据规范生成字段映射分析报告。"
                 + "若页面含多个 el-tab-pane 标签页，必须为每个标签页单独分析数据区块与接口方案，禁止只分析第一个标签页。"
-                + "分析完成后必须在 <analysis> 围栏之后紧跟输出 <mapping_json> 结构化 JSON，格式见任务说明第 4 节。";
+                + "分析完成后必须在 <analysis> 围栏之后紧跟输出 <mapping_json> 结构化 JSON，格式见任务说明第 4 节。"
+                + "mapping_json 必须包含 pageType、listAliasMappings、refreshPlan 字段。";
 
+        return executeWithValidation(ctx, source, step11Prompt, systemPrompt, "analysis", null);
+    }
+
+    /**
+     * 无静态页源码时，基于页面需求描述做字段/区块分析（步骤 0a，复用 1.1 prompt）
+     *
+     * @return 分析结果；失败返回 null
+     */
+    public String runForDescription(LowcodeConversionContext ctx) {
+        SysLcPageSource source = ctx.getSource();
+        PromptReqVo step11Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_11, ctx.getVo());
+        String step11Prompt = promptService.prompt(step11Req);
+        step11Prompt = enhanceAnalysisPromptForNoStaticPage(step11Prompt, source);
+        step11Prompt = pageFieldHelper.enhanceAnalysisPromptForPhysicalPage(step11Prompt, source, source.getVueSource());
+        step11Prompt += promptContextInjector.buildAnalysisEnhancement(source, source.getVueSource());
+
+        String systemPrompt = "你是一个高级系统设计专家 + 业务架构师 + 数据库 DBA。"
+                + "当前页面无有效静态 Vue 源码，请仅依据页面设计说明与物理表结构规划字段映射与数据服务方案。"
+                + "分析完成后必须在 <analysis> 围栏之后紧跟输出 <mapping_json> 结构化 JSON。"
+                + "mapping_json 必须包含 pageType、listAliasMappings、refreshPlan 字段。";
+
+        return executeWithValidation(ctx, source, step11Prompt, systemPrompt, "step0Analysis", "API 优先生成：字段区块分析完成。");
+    }
+
+    private String executeWithValidation(LowcodeConversionContext ctx, SysLcPageSource source, String step11Prompt,
+            String systemPrompt, String sseEventKey, String successInfo) {
         int step11Retry = 0;
         String step11Result = "";
         String step11ErrorContext = "";
+        String validationError = null;
 
         while (step11Retry < LowcodeAgentConstants.MAX_RETRY) {
             String userPrompt = step11Prompt;
@@ -77,7 +113,7 @@ public class LowcodeAgentAnalysisStepService {
                         + step11ErrorContext;
             }
             step11Result = deepSeekAiAdapter.generateText(systemPrompt, userPrompt, modelName);
-            String validationError = analysisValidator.validate(step11Result, source);
+            validationError = analysisValidator.validate(step11Result, source);
             if (validationError == null) {
                 break;
             }
@@ -89,32 +125,20 @@ public class LowcodeAgentAnalysisStepService {
                         "字段映射分析校验未通过，正在进行第 " + step11Retry + " 次自动修正...");
             }
         }
-        if (step11Retry >= LowcodeAgentConstants.MAX_RETRY) {
-            sseHelper.sendProgress(ctx.getEmitter(), "warning", "字段映射分析自纠错已达上限，将使用最后一次结果继续，请人工核对分析报告。");
+
+        if (validationError != null) {
+            sseHelper.sendProgress(ctx.getEmitter(), "error",
+                    "字段映射分析失败（已重试 " + LowcodeAgentConstants.MAX_RETRY + " 次）：" + validationError);
+            sseHelper.completeEmitter(ctx.getEmitter());
+            return null;
         }
-        sseHelper.sendProgress(ctx.getEmitter(), "analysis", step11Result);
-        sseHelper.sendProgress(ctx.getEmitter(), "info", "字段映射分析完成！");
-        return step11Result;
-    }
 
-    /**
-     * 无静态页源码时，基于页面需求描述做字段/区块分析（步骤 0a，复用 1.1 prompt）
-     */
-    public String runForDescription(LowcodeConversionContext ctx) {
-        SysLcPageSource source = ctx.getSource();
-        PromptReqVo step11Req = promptFactory.build("320000000000000001", ctx.getVo());
-        String step11Prompt = promptService.prompt(step11Req);
-        step11Prompt = enhanceAnalysisPromptForNoStaticPage(step11Prompt, source);
-        step11Prompt = pageFieldHelper.enhanceAnalysisPromptForPhysicalPage(step11Prompt, source, source.getVueSource());
-
-        String step11Result = deepSeekAiAdapter.generateText(
-                "你是一个高级系统设计专家 + 业务架构师 + 数据库 DBA。"
-                        + "当前页面无有效静态 Vue 源码，请仅依据页面设计说明与物理表结构规划字段映射与数据服务方案。",
-                step11Prompt,
-                modelName);
-        sseHelper.sendProgress(ctx.getEmitter(), "step0Analysis", step11Result);
-        sseHelper.sendProgress(ctx.getEmitter(), "analysis", step11Result);
-        sseHelper.sendProgress(ctx.getEmitter(), "info", "API 优先生成：字段区块分析完成。");
+        sseHelper.sendProgress(ctx.getEmitter(), sseEventKey, step11Result);
+        if ("analysis".equals(sseEventKey)) {
+            sseHelper.sendProgress(ctx.getEmitter(), "analysis", step11Result);
+        }
+        sseHelper.sendProgress(ctx.getEmitter(), "info",
+                StringUtils.isNotEmpty(successInfo) ? successInfo : "字段映射分析完成！");
         return step11Result;
     }
 

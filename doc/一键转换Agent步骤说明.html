@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>低代码 AI 一键转换 Agent — 步骤说明</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+SC:wght@400;500;700&family=Fira+Code:wght@400;500&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #080c14;
+      --sidebar-bg: rgba(13, 20, 38, 0.92);
+      --card: rgba(17, 25, 48, 0.65);
+      --border: rgba(255, 255, 255, 0.08);
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-glow: rgba(59, 130, 246, 0.2);
+      --secondary: #8b5cf6;
+      --accent: #14b8a6;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --sidebar-w: 260px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Noto Sans SC', 'Inter', sans-serif;
+      background: var(--bg);
+      background-image:
+        radial-gradient(circle at 10% 10%, rgba(59,130,246,.08) 0%, transparent 40%),
+        radial-gradient(circle at 90% 80%, rgba(139,92,246,.06) 0%, transparent 40%);
+      background-attachment: fixed;
+      color: var(--text);
+      line-height: 1.75;
+      display: flex;
+      min-height: 100vh;
+    }
+
+    ::-webkit-scrollbar { width: 6px; }
+    ::-webkit-scrollbar-thumb { background: var(--primary); border-radius: 3px; }
+
+    .sidebar {
+      width: var(--sidebar-w);
+      background: var(--sidebar-bg);
+      border-right: 1px solid var(--border);
+      position: fixed;
+      top: 0; bottom: 0; left: 0;
+      padding: 2rem 1.25rem;
+      overflow-y: auto;
+      backdrop-filter: blur(20px);
+      z-index: 100;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+      margin-bottom: 2rem;
+      padding-bottom: 1.25rem;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .logo-icon {
+      width: 36px; height: 36px;
+      background: linear-gradient(135deg, var(--primary), var(--secondary));
+      border-radius: 9px;
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 1.1rem;
+    }
+
+    .logo-text { font-size: .95rem; font-weight: 700; line-height: 1.3; }
+
+    .nav { list-style: none; }
+    .nav li { margin-bottom: .25rem; }
+    .nav a {
+      display: block;
+      color: var(--muted);
+      text-decoration: none;
+      padding: .55rem .75rem;
+      border-radius: 7px;
+      font-size: .85rem;
+      transition: all .2s;
+      border-left: 3px solid transparent;
+    }
+    .nav a:hover, .nav a.active {
+      color: #fff;
+      background: var(--primary-glow);
+      border-left-color: var(--primary);
+    }
+
+    .nav-group {
+      font-size: .7rem;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--muted);
+      padding: .75rem .75rem .35rem;
+      opacity: .7;
+    }
+
+    .main {
+      margin-left: var(--sidebar-w);
+      padding: 2.5rem 3rem 4rem;
+      max-width: 960px;
+      width: calc(100% - var(--sidebar-w));
+    }
+
+    .hero {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 2.5rem;
+      margin-bottom: 2.5rem;
+      backdrop-filter: blur(12px);
+    }
+
+    .hero h1 {
+      font-size: 1.85rem;
+      font-weight: 700;
+      margin-bottom: .75rem;
+      background: linear-gradient(to right, #fff, #cbd5e1);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .hero-meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .75rem;
+      margin-top: 1.25rem;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: .35rem;
+      padding: .3rem .75rem;
+      border-radius: 999px;
+      font-size: .78rem;
+      font-weight: 500;
+      border: 1px solid var(--border);
+      background: rgba(255,255,255,.04);
+    }
+    .badge-blue { border-color: rgba(59,130,246,.4); color: #93c5fd; }
+    .badge-green { border-color: rgba(16,185,129,.4); color: #6ee7b7; }
+    .badge-purple { border-color: rgba(139,92,246,.4); color: #c4b5fd; }
+
+    section {
+      margin-bottom: 2.5rem;
+      scroll-margin-top: 2rem;
+    }
+
+    h2 {
+      font-size: 1.35rem;
+      font-weight: 700;
+      margin-bottom: 1rem;
+      padding-bottom: .5rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      gap: .6rem;
+    }
+
+    h2 .num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px; height: 28px;
+      background: var(--primary-glow);
+      border: 1px solid rgba(59,130,246,.3);
+      border-radius: 7px;
+      font-size: .8rem;
+      color: #93c5fd;
+      flex-shrink: 0;
+    }
+
+    h3 {
+      font-size: 1rem;
+      font-weight: 600;
+      color: #e2e8f0;
+      margin: 1.25rem 0 .6rem;
+    }
+
+    p { color: #cbd5e1; margin-bottom: .75rem; font-size: .93rem; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1rem;
+      backdrop-filter: blur(8px);
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .5rem;
+      margin-bottom: .75rem;
+    }
+
+    .step-label {
+      font-family: 'Fira Code', monospace;
+      font-size: .82rem;
+      font-weight: 500;
+      color: var(--accent);
+      background: rgba(20,184,166,.12);
+      border: 1px solid rgba(20,184,166,.25);
+      padding: .2rem .6rem;
+      border-radius: 6px;
+    }
+
+    .step-label.optional {
+      color: #c4b5fd;
+      background: rgba(139,92,246,.12);
+      border-color: rgba(139,92,246,.25);
+    }
+
+    .prompt-id {
+      font-family: 'Fira Code', monospace;
+      font-size: .78rem;
+      color: var(--muted);
+    }
+
+    ul, ol { padding-left: 1.4rem; margin-bottom: .75rem; }
+    li { color: #cbd5e1; font-size: .9rem; margin-bottom: .35rem; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: .88rem;
+      margin: 1rem 0;
+    }
+
+    th, td {
+      padding: .65rem 1rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+
+    th {
+      background: rgba(255,255,255,.04);
+      color: var(--muted);
+      font-weight: 600;
+      font-size: .8rem;
+      text-transform: uppercase;
+      letter-spacing: .04em;
+    }
+
+    td { color: #cbd5e1; }
+    tr:last-child td { border-bottom: none; }
+
+    code {
+      font-family: 'Fira Code', monospace;
+      font-size: .82rem;
+      background: rgba(255,255,255,.06);
+      border: 1px solid var(--border);
+      padding: .1rem .4rem;
+      border-radius: 4px;
+      color: #93c5fd;
+    }
+
+    .flow {
+      background: rgba(0,0,0,.3);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.5rem;
+      overflow-x: auto;
+      margin: 1rem 0;
+    }
+
+    .flow pre {
+      font-family: 'Fira Code', monospace;
+      font-size: .78rem;
+      line-height: 1.6;
+      color: #94a3b8;
+      white-space: pre;
+    }
+
+    .flow .highlight { color: var(--accent); }
+    .flow .skip { color: var(--warning); }
+    .flow .success { color: var(--success); }
+
+    .tag {
+      display: inline-block;
+      padding: .15rem .5rem;
+      border-radius: 4px;
+      font-size: .75rem;
+      font-weight: 600;
+    }
+    .tag-retry { background: rgba(245,158,11,.15); color: #fcd34d; }
+    .tag-soft { background: rgba(59,130,246,.15); color: #93c5fd; }
+    .tag-hard { background: rgba(239,68,68,.15); color: #fca5a5; }
+    .tag-skip { background: rgba(139,92,246,.15); color: #c4b5fd; }
+
+    .sub-steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: .75rem;
+      margin: .75rem 0;
+    }
+
+    .sub-step {
+      background: rgba(255,255,255,.03);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: .85rem 1rem;
+    }
+
+    .sub-step .label {
+      font-family: 'Fira Code', monospace;
+      font-size: .8rem;
+      color: var(--secondary);
+      margin-bottom: .35rem;
+    }
+
+    .sub-step p { font-size: .85rem; margin: 0; }
+
+    .footer {
+      margin-top: 3rem;
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--border);
+      font-size: .8rem;
+      color: var(--muted);
+      text-align: center;
+    }
+
+    @media (max-width: 768px) {
+      .sidebar { display: none; }
+      .main { margin-left: 0; width: 100%; padding: 1.5rem; }
+    }
+  </style>
+</head>
+<body>
+
+<aside class="sidebar">
+  <div class="logo">
+    <div class="logo-icon">AI</div>
+    <div class="logo-text">一键转换<br>Agent 步骤说明</div>
+  </div>
+  <ul class="nav">
+    <li class="nav-group">概览</li>
+    <li><a href="#overview">背景与目标</a></li>
+    <li><a href="#architecture">总体架构</a></li>
+    <li><a href="#modes">双模式策略</a></li>
+    <li class="nav-group">流水线步骤</li>
+    <li><a href="#precheck">前置预检</a></li>
+    <li><a href="#step0">步骤 0 — 静态页预检</a></li>
+    <li><a href="#step1">步骤 1 — 字段映射</a></li>
+    <li><a href="#step2">步骤 2 — SQL 设计</a></li>
+    <li><a href="#step3">步骤 3 — 数据服务 JSON</a></li>
+    <li><a href="#step4">步骤 4 — 基础 Script</a></li>
+    <li><a href="#step5">步骤 5 — 高级 Script</a></li>
+    <li><a href="#step6">步骤 6 — Template 重写</a></li>
+    <li><a href="#step7">步骤 7 — 合并校验编译</a></li>
+    <li class="nav-group">附录</li>
+    <li><a href="#prompts">Prompt ID 对照</a></li>
+    <li><a href="#code">代码位置</a></li>
+  </ul>
+</aside>
+
+<main class="main">
+
+  <div class="hero" id="overview">
+    <h1>低代码 AI 一键转换 Agent</h1>
+    <p>将页面模板设计工作台中的<strong>静态 Mock 页面</strong>，自动转换为接入 <code>/api/lc/data-service</code> 的<strong>动态页面</strong>，并完成数据服务注册与 Vite 编译构建。</p>
+    <div class="hero-meta">
+      <span class="badge badge-blue">入口：AI一键转换</span>
+      <span class="badge badge-blue">API：/ai/agent/staticToDynamic</span>
+      <span class="badge badge-green">SSE 7 步进度推送</span>
+      <span class="badge badge-purple">更新：2026-06-09</span>
+    </div>
+  </div>
+
+  <section id="architecture">
+    <h2><span class="num">⚡</span>总体架构</h2>
+    <p>一键转换是一条 <strong>7 步 SSE 流水线</strong>，由 <code>LowcodeConversionPipeline</code> 编排，各步骤通过 AI Prompt + 代码注入器协同完成 Mock → 动态的改造。</p>
+    <div class="flow">
+<pre>
+┌─────────────────────────────────────────────────────────────────────────┐
+│ <span class="highlight">前置</span>：准入控制 + 加载 SysLcPageSource + 已转换预检                        │
+└─────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌──────────────┐    预检通过      ┌──────────────────────────────────────┐
+│ <span class="highlight">[0/7]</span> 静态页  │ ──────────────► │ 跳过，使用现有 vueSource               │
+│ 预检/初始化   │                 └──────────────────────────────────────┘
+└──────────────┘    预检未通过                    │
+        │              │                          │
+        │              ▼                          │
+        │     <span class="skip">[0a]→[0b]→[0c]→[0d] API 优先生成</span>          │
+        │     保存动态 Vue，<span class="skip">跳过 [1/7]～[3/7]</span>              │
+        └──────────────┬──────────────────────────┘
+                       ▼
+              <span class="highlight">[1/7]</span> 字段映射分析
+                       ▼
+              <span class="highlight">[2/7]</span> SQL 设计 + Dry-run（最多重试 3 次）
+                       ▼
+              <span class="highlight">[3/7]</span> 数据服务 JSON（SQL 解析兜底）
+                       ▼
+              <span class="highlight">[4/7]</span> Vue 基础 Script
+                       ▼
+              <span class="highlight">[5/7]</span> 高级 Script 补全
+                       ▼
+              <span class="highlight">[6/7]</span> Template 重写
+                       ▼
+              <span class="highlight">[7/7]</span> 合并 + 静态校验 + Vite 编译（最多重试 3 次）
+                       ▼
+              注册数据服务 + <span class="success">success</span>
+</pre>
+    </div>
+  </section>
+
+  <section id="modes">
+    <h2><span class="num">🔀</span>双模式策略</h2>
+    <table>
+      <thead>
+        <tr><th>模式</th><th>触发条件</th><th>执行路径</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><strong>模式 B：静态转动态</strong></td>
+          <td>静态页预检通过（源码合格、有 LC 标记、字段规范）</td>
+          <td>跳过步骤 0 → 完整执行 [1/7]～[7/7]</td>
+        </tr>
+        <tr>
+          <td><strong>模式 A：API 优先</strong></td>
+          <td>静态页预检未通过（空页、过短、缺标记、Mock 英文字段等）</td>
+          <td>[0a]分析 → [0b]SQL → [0c]JSON → [0d]动态 Vue → 跳过 [1/7]～[3/7] → [4/7]～[7/7]</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="precheck">
+    <h2><span class="num">🔒</span>前置预检（不计入 7 步）</h2>
+    <div class="card">
+      <p>在 7 步流水线启动前，<code>LowcodeConversionPrecheckService</code> 会检测页面当前状态，避免重复转换：</p>
+      <table>
+        <thead>
+          <tr><th>检测结果</th><th>处理方式</th></tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>源码为空或未含 <code>/api/lc/data-service/</code></td>
+            <td>继续完整流水线</td>
+          </tr>
+          <tr>
+            <td>已是动态页 + 数据服务已注册 + 无 Mock 残留</td>
+            <td><span class="tag tag-skip">快速跳过</span>，提示还原静态版后重转</td>
+          </tr>
+          <tr>
+            <td>已是动态页但缺 <code>recordId</code>/<code>formMode</code> 声明</td>
+            <td><span class="tag tag-soft">快速注入修复</span>，成功则直接结束</td>
+          </tr>
+          <tr>
+            <td>已有动态接口但仍有 Mock 数据区块</td>
+            <td>继续执行补充转换</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="step0">
+    <h2><span class="num">0</span>步骤 0 — 静态页预检与初始化</h2>
+    <div class="card">
+      <div class="card-header">
+        <span class="step-label">[0/7]</span>
+        <span class="prompt-id">Checker: LowcodeStaticPageQualityChecker</span>
+      </div>
+      <p><strong>作用</strong>：判断现有静态页是否「合格」，决定走静态转动态还是 API 优先生成。</p>
+      <h3>预检检查项</h3>
+      <ul>
+        <li>源码长度（≥ 800 字符）</li>
+        <li>是否包含 <code>&lt;template&gt;</code> 和 <code>&lt;script&gt;</code> 区块</li>
+        <li>是否有低代码动态边界标记（<code>data-lc-type</code> 或 <code>LC_DYNAMIC_START</code>）</li>
+        <li>是否存在 Mock 英文字段等字段规范问题</li>
+      </ul>
+      <h3>预检未通过 → API 优先生成（0a～0d）</h3>
+      <div class="sub-steps">
+        <div class="sub-step">
+          <div class="label">[0a/7]</div>
+          <p>基于页面需求分析字段与区块（字段映射）</p>
+        </div>
+        <div class="sub-step">
+          <div class="label">[0b/7]</div>
+          <p>设计 SQL 并 Dry-run 校验</p>
+        </div>
+        <div class="sub-step">
+          <div class="label">[0c/7]</div>
+          <p>生成数据服务 JSON 配置</p>
+        </div>
+        <div class="sub-step">
+          <div class="label">[0d/7]</div>
+          <p>生成已接 API 的动态 Vue 页面并保存</p>
+        </div>
+      </div>
+      <p>完成后跳过步骤 1～3，直接进入 Script 补全阶段。AI 无有效 Vue 输出则 <span class="tag tag-hard">终止流程</span>。</p>
+    </div>
+  </section>
+
+  <section id="step1">
+    <h2><span class="num">1</span>步骤 1 — 字段映射分析</h2>
+    <div class="card">
+      <div class="card-header">
+        <span class="step-label">[1/7]</span>
+        <span class="prompt-id">Prompt: 320000000000000001</span>
+      </div>
+      <p><strong>作用</strong>：扫描静态页，产出 Mock 字段 → 物理列名的映射关系，为后续所有步骤提供字段基准。</p>
+      <ul>
+        <li>识别 <code>categoryType</code>（列表 / 详情 / 表单等页面类型）</li>
+        <li>生成列表 alias 对照表</li>
+        <li>输出字段映射文档，供 SQL 设计、数据服务、Script 引用</li>
+      </ul>
+      <p><strong>兜底</strong>：无 LLM 重试；下游 <code>fieldMappingHelper</code> 解析；步骤 7 校验暴露问题。</p>
+    </div>
+  </section>
+
+  <section id="step2">
+    <h2><span class="num">2</span>步骤 2 — SQL 设计</h2>
+    <div class="card">
+      <div class="card-header">
+        <span class="step-label">[2/7]</span>
+        <span class="prompt-id">Prompt: 320000000000000002</span>
+      </div>
+      <p><strong>作用</strong>：根据字段映射设计 <code>&lt;sqls&gt;</code> 自定义查询，并在数据库上 Dry-run 试跑校验。</p>
+      <ul>
+        <li>AI 生成 SQL 语句</li>
+        <li>Dry-run 在真实数据库环境验证</li>
+        <li>AI 声明「无需 SQL」→ 直接放行</li>
+        <li>校验失败 → <span class="tag tag-retry">最多重试 3 次</span> LLM 自纠错</li>
+        <li>3 次仍失败 → <span class="tag tag-hard">终止流程</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="step3">
+    <h2><span class="num">3</span>步骤 3 — 数据服务 JSON</h2>
+    <div class="card">
+      <div class="card-header">
+        <span class="step-label">[3/7]</span>
+        <span class="prompt-id">Prompt: 114</span>
+      </div>
+      <p><strong>作用</strong>：将 SQL 设计转换为 <code>SysLcDataService[]</code> JSON 配置，定义页面的数据服务接口。</p>
+      <ul>
+        <li>AI 生成 JSON 配置</li>
+        <li>JSON 解析失败 → 从 SQL 文档 <strong>兜底构建</strong></li>
+        <li>仍为空 → 输出 <code>[]</code>，走通用 CRUD</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="step4">
+    <h2><span class="num">4</span>步骤 4 — Vue 基础 Script</h2>
+    <div class="card">
+      <div class="card-header">
+        <span class="step-label">[4/7]</span>
+        <span class="prompt-id">Prompt: 320000000000000003</span>
+      </div>
+      <p><strong>作用</strong>：生成 <code>&lt;script setup&gt;</code> 中的基础业务逻辑（不含 ECharts、树等高级能力）。</p>
+      <ul>
+        <li>CRUD 增删改查</li>
+        <li><code>getList</code> 列表加载、分页</li>
+        <li>弹窗跳转、表单提交</li>
+        <li>列表页禁止误注入 <code>recordId</code> 等详情页变量</li>
+      </ul>
+      <p><strong>兜底</strong>：步骤 7 中 <code>LowcodeVueScriptFixer</code> 修正列表解析、参数名、recordId 等。</p>
+    </div>
+  </section>
+
+  <section id="step5">
+    <h2><span class="num">5</span>步骤 5 — 高级 Script 补全</h2>
+    <div class="card">
+      <div class="card-header">
+        <span class="step-label">[5/7]</span>
+        <span class="prompt-id">Prompt: 318622790901174272</span>
+      </div>
+      <p><strong>作用</strong>：在基础 Script 上补全高级交互逻辑。</p>
+      <ul>
+        <li>ECharts 图表渲染</li>
+        <li>分类树、部门树加载（<code>getDeptTree</code> 写模板变量）</li>
+        <li>文件上传（<code>getUploadAction</code> + <code>uploadHeaders</code>）</li>
+        <li>高级查询每字段独立 v-model</li>
+      </ul>
+      <p><strong>自动注入</strong>：</p>
+      <ul>
+        <li><code>LowcodeVueTreeLoaderInjector</code> — 树加载逻辑</li>
+        <li><code>LowcodeVueDataMappingInjector</code> — <code>mapListRowFields</code> 字段映射</li>
+      </ul>
+      <p>与步骤 6 一起，校验/编译失败时 <span class="tag tag-retry">最多重试 3 次</span>。</p>
+    </div>
+  </section>
+
+  <section id="step6">
+    <h2><span class="num">6</span>步骤 6 — Template 重写</h2>
+    <div class="card">
+      <div class="card-header">
+        <span class="step-label">[6/7]</span>
+        <span class="prompt-id">Prompt: 154</span>
+      </div>
+      <p><strong>作用</strong>：重写 <code>&lt;template&gt;</code>，实现动态数据绑定，保留低代码标记。</p>
+      <ul>
+        <li>保留 <code>LC_DYNAMIC_*</code> 注释与 <code>data-lc-*</code> 属性</li>
+        <li><code>LowcodeVueTemplateProcessor</code> 规范化模板</li>
+        <li><code>LowcodeVueComponentReplacer</code> 替换 RelatedField、FileUpload 等组件</li>
+        <li><code>ensureDynamicRendererDialog</code> 注入/还原弹窗</li>
+        <li>多标签页时逐页转换全部 <code>el-tab-pane</code></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="step7">
+    <h2><span class="num">7</span>步骤 7 — 合并、校验、编译</h2>
+    <div class="card">
+      <div class="card-header">
+        <span class="step-label">[7/7]</span>
+        <span class="prompt-id">Assembler + Validator + Vite</span>
+      </div>
+      <p><strong>作用</strong>：合并最终 Vue 代码，校验通过后 Vite 编译构建，注册数据服务。</p>
+      <ol>
+        <li><code>LowcodeVueCodeAssembler.assembleFinalVueCode</code> — 合并 template + script</li>
+        <li><code>LowcodeVueCodeValidator.validateGeneratedVue</code> — <span class="tag tag-hard">硬校验</span>（语法、生命周期、上传配置等）</li>
+        <li><code>detectDataServiceFieldMismatchHint</code> — <span class="tag tag-soft">软提示</span>（表格列字段不匹配，不阻断）</li>
+        <li><code>publishVersion(test)</code> — Vite 编译构建 + 前端热重载</li>
+        <li><code>dataServiceStep.persist</code> — 注册数据服务到数据库</li>
+      </ol>
+      <p>步骤 5～7 失败时 <span class="tag tag-retry">最多重试 3 次</span> 自动修复（含标签页数量校验、服务配置缺失等）。</p>
+    </div>
+  </section>
+
+  <section id="prompts">
+    <h2><span class="num">📋</span>Prompt ID 对照表</h2>
+    <table>
+      <thead>
+        <tr><th>步骤</th><th>Prompt ID</th><th>说明</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>0 Mock 初始化</td><td><code>129</code> (PC) / <code>115</code> (mobile)</td><td>编写初始化页面（旧路径，现由 API 优先替代）</td></tr>
+        <tr><td>0d API 优先</td><td><code>320000000000000004</code></td><td>直接接数据服务的 Vue</td></tr>
+        <tr><td>1 字段分析</td><td><code>320000000000000001</code></td><td>Mock → 物理列映射</td></tr>
+        <tr><td>2 SQL 设计</td><td><code>320000000000000002</code></td><td>自定义 SQL + Dry-run</td></tr>
+        <tr><td>3 JSON 配置</td><td><code>114</code></td><td>数据服务 JSON</td></tr>
+        <tr><td>4 基础 Script</td><td><code>320000000000000003</code></td><td>CRUD + 分页 + 跳转</td></tr>
+        <tr><td>5 高级 Script</td><td><code>318622790901174272</code></td><td>ECharts + 树 + 上传</td></tr>
+        <tr><td>6 Template</td><td><code>154</code></td><td>动态模板绑定</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="code">
+    <h2><span class="num">📁</span>核心代码位置</h2>
+    <table>
+      <thead>
+        <tr><th>模块</th><th>文件</th><th>职责</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>流水线编排</td><td><code>LowcodeConversionPipeline.java</code></td><td>7 步流水线总调度</td></tr>
+        <tr><td>已转换预检</td><td><code>LowcodeConversionPrecheckService.java</code></td><td>跳过/快速修复已转换页</td></tr>
+        <tr><td>步骤 0</td><td><code>LowcodeAgentStep0Service.java</code></td><td>静态页预检 + API 优先生成</td></tr>
+        <tr><td>步骤 1</td><td><code>LowcodeAgentAnalysisStepService.java</code></td><td>字段映射分析</td></tr>
+        <tr><td>步骤 2</td><td><code>LowcodeAgentSqlStepService.java</code></td><td>SQL 设计 + Dry-run</td></tr>
+        <tr><td>步骤 3</td><td><code>LowcodeAgentDataServiceStep.java</code></td><td>数据服务 JSON + 持久化</td></tr>
+        <tr><td>步骤 4</td><td><code>LowcodeAgentScriptStepService.java</code></td><td>基础 Script 生成</td></tr>
+        <tr><td>步骤 5～7</td><td><code>LowcodeAgentVueBuildService.java</code></td><td>高级 Script + Template + 合并校验编译</td></tr>
+        <tr><td>质量预检</td><td><code>LowcodeStaticPageQualityChecker.java</code></td><td>静态页质量检查</td></tr>
+        <tr><td>前端入口</td><td><code>huidiandian-ui/.../ai/write/index.vue</code></td><td>AI一键转换按钮 + SSE 进度展示</td></tr>
+        <tr><td>API 入口</td><td><code>LowcodeAgentController.java</code></td><td>/ai/agent/staticToDynamic</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <div class="footer">
+    低代码 AI 一键转换 Agent 步骤说明 · 基于 <code>doc/一键转换Agent实施方案.md</code> 生成 · 2026-06-09
+  </div>
+
+</main>
+
+<script>
+  const links = document.querySelectorAll('.nav a');
+  const sections = document.querySelectorAll('section, .hero');
+
+  function setActive() {
+    let current = '';
+    sections.forEach(s => {
+      if (window.scrollY >= s.offsetTop - 120) current = s.id;
+    });
+    links.forEach(a => {
+      a.classList.toggle('active', a.getAttribute('href') === '#' + current);
+    });
+  }
+
+  window.addEventListener('scroll', setActive);
+  setActive();
+</script>
+
+</body>
+</html>

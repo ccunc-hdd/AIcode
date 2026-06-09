@@ -66,7 +66,7 @@ public class LowcodeAgentSqlStepService {
         SysLcPageSource source = ctx.getSource();
         sseHelper.sendProgress(ctx.getEmitter(), "progress",
                 progressLabel + " 正在设计 SQL，并执行数据库 Dry-run 自纠错验证...");
-        PromptReqVo step12Req = promptFactory.build("320000000000000002", ctx.getVo());
+        PromptReqVo step12Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_12, ctx.getVo());
         String step12Prompt = promptService.prompt(step12Req);
         step12Prompt = step12Prompt.replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_A, step11Result)
                 .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_B, step11Result);
@@ -84,7 +84,8 @@ public class LowcodeAgentSqlStepService {
             }
 
             step12Result = deepSeekAiAdapter.generateText(
-                    "你是一个高级 MySQL DBA，请严格遵守 SQL 敏感词屏蔽（禁止包含 delete 等11个词）及 Ambiguous 表别名规范。",
+                    "你是一个高级 MySQL DBA。硬性约束：① 禁止 delete 等11个敏感词；② 多表仅 LEFT JOIN 且列带表别名；"
+                            + "③ 前端可选入参必须用三件套 ( :col IS NULL OR :col = '' OR t.col = :col )，禁止裸写 t.col = :col。",
                     finalUserPrompt,
                     modelName);
 
@@ -126,6 +127,7 @@ public class LowcodeAgentSqlStepService {
                             "SQL 别名与表格 prop 未对齐，正在进行第 " + sqlRetry + " 次自动修复...");
                     continue;
                 }
+                step12Result = sqlHelper.applyAutoFixToSqlBlock(step12Result);
                 sseHelper.sendProgress(ctx.getEmitter(), "sql", step12Result);
                 sseHelper.sendProgress(ctx.getEmitter(), "info", "SQL 语句自校验全部通过！");
                 return step12Result;

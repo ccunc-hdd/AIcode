@@ -72,14 +72,46 @@ public class LowcodeSqlHelper {
         return sqls;
     }
 
+    /**
+     * 校验前自动修正：将裸写的 {@code t.col = :col} 补全为可选参数模板，
+     * 与提示词 3.3 红线三保持一致。
+     */
+    public String autoFixSql(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return sql;
+        }
+        return wrapBareEqualityFilters(sql);
+    }
+
+    /**
+     * 对 &lt;sqls&gt; 块内每条 SQL 执行 {@link #autoFixSql}，并写回原文。
+     */
+    public String applyAutoFixToSqlBlock(String content) {
+        if (StringUtils.isEmpty(content)) {
+            return content;
+        }
+        List<String> sqls = extractSqls(content);
+        String result = content;
+        for (String sql : sqls) {
+            String fixed = autoFixSql(sql);
+            if (!sql.equals(fixed)) {
+                log.info("已自动补全 SQL 可选参数过滤: {}", fixed);
+                result = result.replace(sql, fixed);
+            }
+        }
+        return result;
+    }
+
     public String validateSql(String sql) {
         if (StringUtils.isEmpty(sql)) {
             return "SQL语句为空";
         }
-        
+
+        sql = autoFixSql(sql);
+
         String lowerSql = sql.toLowerCase();
         String[] bannedKeywords = {
-            "delete", "drop", "alter", "truncate", "create", 
+            "delete", "drop", "alter", "truncate", "create",
             "rollback", "rename", "comment", "grant", "revoke", "commit"
         };
         for (String keyword : bannedKeywords) {
@@ -87,19 +119,62 @@ public class LowcodeSqlHelper {
                 return "安全规则拦截：包含禁止使用的敏感词 [" + keyword + "]";
             }
         }
-        
+
         try {
-            // EXPLAIN 时替换冒号变量为 NULL
-            String explainSql = sql.replaceAll(":[a-zA-Z0-9_]+", "NULL");
-            // 移除可能导致 EXPLAIN 编译报错的 LIMIT 限制
-            explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+\\d+(\\s*,\\s*\\d+)?", "");
-            explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+NULL", "");
-            
+            String explainSql = prepareExplainSql(sql);
             jdbcTemplate.execute("EXPLAIN " + explainSql);
             return LowcodeAgentConstants.SQL_VALIDATE_SUCCESS;
         } catch (Exception e) {
-            return e.getMessage();
+            return buildValidationErrorMessage(e.getMessage(), sql);
         }
+    }
+
+    /**
+     * EXPLAIN Dry-run：占位符替换为空字符串，避免 {@code col = NULL} 语法问题。
+     */
+    private String prepareExplainSql(String sql) {
+        String explainSql = sql.replaceAll(":[a-zA-Z0-9_]+", "''");
+        explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+\\d+(\\s*,\\s*\\d+)?", "");
+        explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+''", "");
+        return explainSql;
+    }
+
+    /**
+     * 将 {@code t.field = :param} 补全为
+     * {@code ( :param IS NULL OR :param = '' OR t.field = :param )}。
+     * 已包含 {@code :param IS NULL} 前缀的片段不再重复包裹。
+     */
+    private String wrapBareEqualityFilters(String sql) {
+        Pattern pattern = Pattern.compile("\\bt\\.([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*:([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+        Matcher matcher = pattern.matcher(sql);
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String col = matcher.group(1);
+            String param = matcher.group(2);
+            int start = matcher.start();
+            String prefix = sql.substring(Math.max(0, start - 80), start);
+            String replacement;
+            if (prefix.contains(":" + param + " IS NULL")) {
+                replacement = matcher.group(0);
+            } else {
+                replacement = "( :" + param + " IS NULL OR :" + param + " = '' OR t." + col + " = :" + param + " )";
+            }
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
+    private String buildValidationErrorMessage(String dbMessage, String sql) {
+        String hint = "";
+        if (dbMessage != null && dbMessage.contains("= NULL")) {
+            hint = "\n【修正提示】Dry-run 将占位符替换后出现了 '= NULL'。"
+                    + "请将所有 WHERE 过滤改为可选参数模板："
+                    + "( :param IS NULL OR :param = '' OR t.field = :param )";
+        } else if (dbMessage != null && dbMessage.contains("doesn't exist")) {
+            hint = "\n【修正提示】表或列不存在，请严格对照附录 B 物理字段白名单，删除不存在的列。";
+        }
+        return dbMessage + hint + "\nDry-run SQL: " + prepareExplainSql(sql);
     }
 
     /**

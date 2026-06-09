@@ -592,8 +592,10 @@ public class LowcodeVueScriptFixer {
         normalized = this.fixTreeOptionFieldMapping(normalized);
         normalized = scriptInjector.injectCategoryTreeLoaders(normalized, originalSource, mapping);
         normalized = scriptInjector.injectDeptTreeLoaders(normalized, originalSource);
-        if (pageContextHelper.isDetailOrFormPage(source, originalSource)) {
+        if (pageContextHelper.isStandaloneDetailPage(source, originalSource)) {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
+            normalized = scriptInjector.injectCurrentUserAutoFill(normalized, originalSource);
+        } else if (pageContextHelper.isSplitMasterDetailPage(originalSource)) {
             normalized = scriptInjector.injectCurrentUserAutoFill(normalized, originalSource);
         }
         normalized = scriptInjector.injectFormPagePathAndDialog(normalized, formPagePath);
@@ -609,8 +611,10 @@ public class LowcodeVueScriptFixer {
         // 兜底：仅详情/表单页（或含 getDetail）才注入 recordId；列表页误注入的 watch 已在上方移除
         boolean needsRecordIdInjection = isRecordIdUsedButNotDeclared(normalized)
                 || isFormModeUsedButNotDeclared(normalized);
-        boolean detailLikePage = pageContextHelper.isDetailOrFormPage(source, originalSource)
-                || normalized.contains("getDetail") || normalized.contains("loadDetail");
+        boolean detailLikePage = pageContextHelper.isStandaloneDetailPage(source, originalSource)
+                || ((normalized.contains("getDetail") || normalized.contains("loadDetail"))
+                        && !pageContextHelper.isSplitMasterDetailPage(originalSource)
+                        && !pageContextHelper.isClassicListPage(source, originalSource));
         if (needsRecordIdInjection && detailLikePage) {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
             log.warn("详情/表单页引用了 recordId/formMode 但缺少 const 声明，已强制注入");

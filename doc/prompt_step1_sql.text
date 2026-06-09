@@ -30,6 +30,7 @@
 - [ ] 图表/指标卡等非表格服务的 SQL 输出别名使用**小驼峰（camelCase）**；**列表查询服务**（供 `el-table` 展示）的输出别名必须与步骤 1.1「2.2 对照表」及附录 C 的 `el-table-column prop` 对齐（见 3.7 红线）。
 - [ ] **若附录 C 为空或静态页已直接使用物理列名**：以步骤 1.1「2.2 对照表」为唯一权威，SELECT 输出别名必须与 prop **逐列同名**（允许 `cgsq_bt` ↔ `cgsqBt` 互认）。
 - [ ] SQL 中 SELECT、WHERE、ON、GROUP BY 所使用的所有列名，必须在步骤 1.1 的映射表以及附录 B 中明确定义。严禁臆造不存在的字段。
+- [ ] WHERE 中每一个**前端可选传入**的 `:paramName`，均已用三件套模板 `( :param IS NULL OR :param = '' OR t.col = :param )` 包裹，**不存在**裸写 `t.col = :col` 的情况（见 3.3）。
 
 ## 3. SQL 编写硬性红线
 
@@ -48,16 +49,31 @@
 - WHERE 过滤字段物理列名必须 100% 对齐，且参数占位符必须命名正确。
 - **【最高优先级】入参占位符与 SELECT 别名严格分离**：
   - SELECT 输出别名（如 `t.cgsq_bt AS applicationTitle`）**仅用于前端展示**，**绝对禁止**将该别名用作 WHERE 中的冒号入参名。
-  - WHERE / ORDER BY 中的冒号入参（`:paramName`）**必须且只能**使用**物理下划线列名**（如 `:cgsq_bt`、`:category_id`、`:sqr`），与前端 `queryParams` 键名、步骤 1.3 的 `reqParamsJson.name` 三者完全一致。
+  - WHERE / ORDER BY 中的冒号入参（`:paramName`）**必须且只能**使用**物理下划线列名**（如 `:cgsq_bt`、`:category_id`、`:nrfb_id`），与前端 `queryParams` 键名、步骤 1.3 的 `reqParamsJson.name` 三者完全一致。
   - **错误示例（严禁）**：`t.cgsq_bt LIKE CONCAT('%', :applicationTitle, '%')` — `:applicationTitle` 是 SELECT 别名，前端传的是 `cgsq_bt`，会导致查询条件失效。
   - **正确示例**：`t.cgsq_bt LIKE CONCAT('%', :cgsq_bt, '%')` 且 `SELECT t.cgsq_bt AS applicationTitle`。
   - 日期区间入参命名：同一物理列的起止过滤使用 `:sqrq_start` / `:sqrq_end`（或 `:create_time_start` / `:create_time_end`），**禁止**使用 `:startDate` / `:endDate` 等 Mock 名。
-- 日期/数字过滤推荐模板：
-  - 精确：`( :cgsq_bt IS NULL OR :cgsq_bt = '' OR t.cgsq_bt = :cgsq_bt )`
-  - 模糊：`( :cgsq_bt IS NULL OR :cgsq_bt = '' OR t.cgsq_bt LIKE CONCAT('%', :cgsq_bt, '%') )`
-  - 日期起：`( :sqrq_start IS NULL OR :sqrq_start = '' OR t.sqrq >= :sqrq_start )`
-  - 日期止：`( :sqrq_end IS NULL OR :sqrq_end = '' OR t.sqrq <= :sqrq_end )`
-- **禁止使用 CAST 函数**：直接使用 `t.col = :paramName` 即可，不需要做 `CAST(:paramName AS ...)` 转换。
+- **【强制】可选查询参数必须包裹「三件套」模板**（平台 EXPLAIN Dry-run 与运行时均依赖此格式，裸写将导致校验失败）：
+  - 凡 `:paramName` 用于**前端可选传入**的过滤（搜索框、下拉、父级 ID、关联外键等），**绝对禁止**裸写：
+    - ❌ `t.nrfb_id = :nrfb_id`
+    - ❌ `t.cgsq_bt LIKE CONCAT('%', :cgsq_bt, '%')`（缺外层三件套）
+  - **必须**按类型选用下列完整模板（冒号入参名必须与物理列名一致）：
+    - 精确：`( :col IS NULL OR :col = '' OR t.col = :col )`
+    - 模糊：`( :col IS NULL OR :col = '' OR t.col LIKE CONCAT('%', :col, '%') )`
+    - 日期起：`( :col_start IS NULL OR :col_start = '' OR t.col >= :col_start )`
+    - 日期止：`( :col_end IS NULL OR :col_end = '' OR t.col <= :col_end )`
+  - **固定业务条件**（永远生效、不由前端传参）可直接写死字面量，**不需要**三件套：
+    - 逻辑删除：`t.del_flag = '0'`
+    - 固定状态枚举：`t.audit_status = '1'`（若业务要求写死）
+  - **完整 WHERE 正确示例**：
+    ```sql
+    WHERE t.del_flag = '0'
+      AND ( :nrfb_id IS NULL OR :nrfb_id = '' OR t.nrfb_id = :nrfb_id )
+      AND ( :category_id IS NULL OR :category_id = '' OR t.category_id = :category_id )
+    ORDER BY t.xh ASC
+    ```
+  - **输出前强制自检**：逐条扫描 WHERE 中每个 `:paramName`，确认其所在条件以 `( :paramName IS NULL OR :paramName = '' OR` 开头；若发现裸写 `t.xxx = :xxx`，必须立即改写为三件套。
+- **禁止使用 CAST 函数**：在三件套模板内直接比较即可，禁止 `CAST(:paramName AS ...)`。
 
 ### 3.4 MySQL 兼容性（红线四）
 - **禁止手写 `LIMIT`**：低代码引擎会自动拼接 LIMIT。

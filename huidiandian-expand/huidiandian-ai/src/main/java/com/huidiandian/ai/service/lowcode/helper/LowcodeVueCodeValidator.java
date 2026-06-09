@@ -110,7 +110,30 @@ public class LowcodeVueCodeValidator {
         if (StringUtils.isNotEmpty(duplicateConstError)) {
             return duplicateConstError;
         }
-        if (pageContextHelper.isDetailOrFormPage(source, originalVueSource)) {
+        if (pageContextHelper.isClassicListPage(source, originalVueSource)
+                || isGeneratedClassicListPage(vueCode)) {
+            String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+            if (StringUtils.isNotEmpty(script)) {
+                boolean hasRecordIdWatch = script.contains("watch(recordId")
+                        || script.contains("watch(() => recordId");
+                boolean hasRecordIdDecl = script.contains("const recordId")
+                        || script.contains("let recordId");
+                if (hasRecordIdWatch && !hasRecordIdDecl) {
+                    return "列表页误注入 watch(recordId)，但缺少 const recordId 声明，会导致运行时 ReferenceError";
+                }
+                if (hasRecordIdWatch && script.contains("getList")) {
+                    return "列表页不应包含 watch(recordId)/getDetail，详情加载逻辑应在详情页 Script 中实现";
+                }
+            }
+        } else if (pageContextHelper.isSplitMasterDetailPage(originalVueSource)
+                || isGeneratedSplitMasterDetailPage(vueCode)) {
+            if (!vueCode.contains("getDetail") && !vueCode.contains("loadDetail")) {
+                return "主从布局页缺少 getDetail() 或 loadDetail() 方法，选中左侧列表项后需加载右侧表单数据";
+            }
+            if (!vueCode.contains("submitForm")) {
+                return "主从布局页缺少 submitForm() 方法用于保存表单";
+            }
+        } else if (pageContextHelper.isStandaloneDetailPage(source, originalVueSource)) {
             if (!vueCode.contains("recordId")) {
                 return "详情/表单页缺少 recordId（需兼容 dynamic-renderer 传入的 props.id 与路由 query.id）";
             }
@@ -136,9 +159,6 @@ public class LowcodeVueCodeValidator {
                 if (hasRecordIdWatch && !hasRecordIdDecl) {
                     return "列表页误注入 watch(recordId)，但缺少 const recordId 声明，会导致运行时 ReferenceError";
                 }
-                if (hasRecordIdWatch && script.contains("getList")) {
-                    return "列表页不应包含 watch(recordId)/getDetail，详情加载逻辑应在详情页 Script 中实现";
-                }
             }
         }
 
@@ -149,6 +169,34 @@ public class LowcodeVueCodeValidator {
         }
 
         return LowcodeAgentConstants.VUE_VALIDATE_SUCCESS;
+    }
+
+    /**
+     * 生成代码具备经典列表页特征（getList + 弹窗表单，无同页内嵌录入表单）
+     */
+    private boolean isGeneratedClassicListPage(String vueCode) {
+        if (StringUtils.isEmpty(vueCode)) {
+            return false;
+        }
+        boolean hasListLoader = Pattern.compile("\\bgetList\\b").matcher(vueCode).find();
+        boolean hasDataEntryForm = vueCode.contains("const form = reactive")
+                || vueCode.contains("submitForm");
+        boolean usesFormDialog = vueCode.contains("dynamic-renderer") || vueCode.contains("formPagePath")
+                || vueCode.contains("openDialog");
+        return hasListLoader && !hasDataEntryForm && usesFormDialog;
+    }
+
+    /**
+     * 生成代码具备主从布局特征：同页含 getList/getDetail + 内嵌 form，且无 dynamic-renderer 弹窗表单
+     */
+    private boolean isGeneratedSplitMasterDetailPage(String vueCode) {
+        if (StringUtils.isEmpty(vueCode)) {
+            return false;
+        }
+        boolean hasInlineForm = vueCode.contains("const form = reactive") || vueCode.contains("submitForm");
+        boolean hasListSide = vueCode.contains("<el-table") || vueCode.contains("<el-tree");
+        boolean usesFormDialog = vueCode.contains("dynamic-renderer") || vueCode.contains("formPagePath");
+        return hasInlineForm && hasListSide && !usesFormDialog;
     }
 
     /**

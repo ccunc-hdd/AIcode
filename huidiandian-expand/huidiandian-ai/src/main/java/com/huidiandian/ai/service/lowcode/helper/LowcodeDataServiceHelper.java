@@ -28,6 +28,9 @@ public class LowcodeDataServiceHelper {
     @Autowired
     private LowcodeSqlHelper sqlHelper;
 
+    @Autowired
+    private LowcodeFieldMappingHelper fieldMappingHelper;
+
     public List<SysLcDataService> parseDataServiceJson(String jsonText) {
         if (StringUtils.isEmpty(jsonText)) {
             return new ArrayList<>();
@@ -81,10 +84,41 @@ public class LowcodeDataServiceHelper {
             service.setCode(code);
             service.setCustomSql(sql);
             service.setReqParamsJson(sqlHelper.buildReqParamsJsonFromBlock(block, sql));
-            service.setResParamsJson("[]");
+            service.setResParamsJson(buildResParamsJsonFromSql(block, sql));
             services.add(service);
         }
         return services;
+    }
+
+    private String buildResParamsJsonFromSql(String block, String sql) {
+        List<Map<String, String>> params = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        int resIdx = block.indexOf("响应参数");
+        if (resIdx != -1) {
+            String section = block.substring(resIdx);
+            Pattern linePattern = Pattern.compile("`([a-zA-Z_][a-zA-Z0-9_]*)`");
+            Matcher matcher = linePattern.matcher(section);
+            while (matcher.find()) {
+                String name = matcher.group(1);
+                if (seen.add(name)) {
+                    Map<String, String> item = new LinkedHashMap<>();
+                    item.put("name", name);
+                    item.put("type", "String");
+                    params.add(item);
+                }
+            }
+        }
+        if (params.isEmpty()) {
+            for (String field : fieldMappingHelper.extractSelectOutputFields(sql)) {
+                if (seen.add(field)) {
+                    Map<String, String> item = new LinkedHashMap<>();
+                    item.put("name", field);
+                    item.put("type", "String");
+                    params.add(item);
+                }
+            }
+        }
+        return params.isEmpty() ? "[]" : JSON.toJSONString(params);
     }
 
     public String extractServiceCodeFromBlock(String block) {

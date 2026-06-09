@@ -16,6 +16,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.ai.adapter.DeepSeekAiAdapter;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentPromptFactory;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
@@ -71,7 +72,7 @@ public class LowcodeAgentDataServiceStep {
         }
 
         sseHelper.sendProgress(ctx.getEmitter(), "info", "规则化解析无结果，降级调用 LLM 生成数据服务 JSON...");
-        PromptReqVo step13Req = promptFactory.build("114", ctx.getVo());
+        PromptReqVo step13Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_13, ctx.getVo());
         String step13Prompt = promptService.prompt(step13Req);
         step13Prompt = step13Prompt.replace("[此处粘贴阶段1.2生成的SQL设计结果]", step12Result)
                 .replace("[请在此处粘贴阶段1.2生成的SQL设计结果]", step12Result);

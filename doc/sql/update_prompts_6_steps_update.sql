@@ -152,8 +152,18 @@ UPDATE `ai_prompt` SET `title` = '步骤1.1_页面静态转动态_分析', `cont
 ```text
 <mapping_json>
 {
+  "pageType": "classic_list",
   "tableName": "lc_xxx",
   "tabCount": 1,
+  "listAliasMappings": [
+    { "serviceCode": "api_get_list_xxx_1234", "prop": "title", "selectAlias": "title", "physical": "title" },
+    { "serviceCode": "api_get_list_xxx_1234", "prop": "wpmc", "selectAlias": "wpmc", "physical": "wpmc" }
+  ],
+  "refreshPlan": [
+    { "trigger": "dialog_close", "methods": ["getList"] },
+    { "trigger": "delete_success", "methods": ["getList"] },
+    { "trigger": "form_save_success", "methods": ["getList", "getDetail"] }
+  ],
   "services": [
     { "code": "api_xxx_list_1234", "type": "list",  "table": "lc_xxx" },
     { "code": "api_xxx_stats_5678", "type": "stats", "table": "lc_xxx" }
@@ -172,8 +182,11 @@ UPDATE `ai_prompt` SET `title` = '步骤1.1_页面静态转动态_分析', `cont
 ```
 
 **字段说明与硬性规则**：
+- `pageType`：页面类型，**必须且只能**为 `classic_list`（经典列表+弹窗）/ `master_detail`（左列表右内嵌表单）/ `standalone_form`（独立详情/表单页）。若平台注入了 pageType 预值，必须原样使用。
 - `tableName`：主业务物理表名（来自附录 B，必须真实存在）。
 - `tabCount`：`<el-tabs>` 中 `el-tab-pane` 的总数量（无 tabs 则为 0）。
+- `listAliasMappings`：**主列表**每个 `el-table-column prop` 必须有一行；`selectAlias` 必须与 `prop` 一致（下划线 prop 可用小驼峰别名）。后续步骤 1.2/2.1 **只读此数组**，禁止语义化英文名。
+- `refreshPlan`：增删改/弹窗关闭后须刷新的方法清单，供步骤 2.1 实现。
 - `services`：全部自定义数据服务，`type` 取值 `list` / `stats` / `chart` / `count`，必须与第 4 节「接口方案规划清单」完全对应。
 - `fieldMappings`：每个 Mock 字段到物理列名的映射；`ok=false` 表示物理列在附录 B 中不存在；**不得遗漏任何 queryParams/form/row/prop 路径**。
 - `categoryTypes`：每个下拉/单选/复选/树控件的 categoryType 字面量，**格式必须且只能为 `物理表名_物理列名`**，禁止 Mock 名（如 `purchase_type`、`task_level`）。
@@ -238,6 +251,7 @@ UPDATE `ai_prompt` SET `title` = '步骤1.2_页面静态转动态_编写SQL', `c
 - [ ] 图表/指标卡等非表格服务的 SQL 输出别名使用**小驼峰（camelCase）**；**列表查询服务**（供 `el-table` 展示）的输出别名必须与步骤 1.1「2.2 对照表」及附录 C 的 `el-table-column prop` 对齐（见 3.7 红线）。
 - [ ] **若附录 C 为空或静态页已直接使用物理列名**：以步骤 1.1「2.2 对照表」为唯一权威，SELECT 输出别名必须与 prop **逐列同名**（允许 `cgsq_bt` ↔ `cgsqBt` 互认）。
 - [ ] SQL 中 SELECT、WHERE、ON、GROUP BY 所使用的所有列名，必须在步骤 1.1 的映射表以及附录 B 中明确定义。严禁臆造不存在的字段。
+- [ ] WHERE 中每一个**前端可选传入**的 `:paramName`，均已用三件套模板 `( :param IS NULL OR :param = '''' OR t.col = :param )` 包裹，**不存在**裸写 `t.col = :col` 的情况（见 3.3）。
 
 ## 3. SQL 编写硬性红线
 
@@ -256,16 +270,31 @@ UPDATE `ai_prompt` SET `title` = '步骤1.2_页面静态转动态_编写SQL', `c
 - WHERE 过滤字段物理列名必须 100% 对齐，且参数占位符必须命名正确。
 - **【最高优先级】入参占位符与 SELECT 别名严格分离**：
   - SELECT 输出别名（如 `t.cgsq_bt AS applicationTitle`）**仅用于前端展示**，**绝对禁止**将该别名用作 WHERE 中的冒号入参名。
-  - WHERE / ORDER BY 中的冒号入参（`:paramName`）**必须且只能**使用**物理下划线列名**（如 `:cgsq_bt`、`:category_id`、`:sqr`），与前端 `queryParams` 键名、步骤 1.3 的 `reqParamsJson.name` 三者完全一致。
+  - WHERE / ORDER BY 中的冒号入参（`:paramName`）**必须且只能**使用**物理下划线列名**（如 `:cgsq_bt`、`:category_id`、`:nrfb_id`），与前端 `queryParams` 键名、步骤 1.3 的 `reqParamsJson.name` 三者完全一致。
   - **错误示例（严禁）**：`t.cgsq_bt LIKE CONCAT(''%'', :applicationTitle, ''%'')` — `:applicationTitle` 是 SELECT 别名，前端传的是 `cgsq_bt`，会导致查询条件失效。
   - **正确示例**：`t.cgsq_bt LIKE CONCAT(''%'', :cgsq_bt, ''%'')` 且 `SELECT t.cgsq_bt AS applicationTitle`。
   - 日期区间入参命名：同一物理列的起止过滤使用 `:sqrq_start` / `:sqrq_end`（或 `:create_time_start` / `:create_time_end`），**禁止**使用 `:startDate` / `:endDate` 等 Mock 名。
-- 日期/数字过滤推荐模板：
-  - 精确：`( :cgsq_bt IS NULL OR :cgsq_bt = '''' OR t.cgsq_bt = :cgsq_bt )`
-  - 模糊：`( :cgsq_bt IS NULL OR :cgsq_bt = '''' OR t.cgsq_bt LIKE CONCAT(''%'', :cgsq_bt, ''%'') )`
-  - 日期起：`( :sqrq_start IS NULL OR :sqrq_start = '''' OR t.sqrq >= :sqrq_start )`
-  - 日期止：`( :sqrq_end IS NULL OR :sqrq_end = '''' OR t.sqrq <= :sqrq_end )`
-- **禁止使用 CAST 函数**：直接使用 `t.col = :paramName` 即可，不需要做 `CAST(:paramName AS ...)` 转换。
+- **【强制】可选查询参数必须包裹「三件套」模板**（平台 EXPLAIN Dry-run 与运行时均依赖此格式，裸写将导致校验失败）：
+  - 凡 `:paramName` 用于**前端可选传入**的过滤（搜索框、下拉、父级 ID、关联外键等），**绝对禁止**裸写：
+    - ❌ `t.nrfb_id = :nrfb_id`
+    - ❌ `t.cgsq_bt LIKE CONCAT(''%'', :cgsq_bt, ''%'')`（缺外层三件套）
+  - **必须**按类型选用下列完整模板（冒号入参名必须与物理列名一致）：
+    - 精确：`( :col IS NULL OR :col = '''' OR t.col = :col )`
+    - 模糊：`( :col IS NULL OR :col = '''' OR t.col LIKE CONCAT(''%'', :col, ''%'') )`
+    - 日期起：`( :col_start IS NULL OR :col_start = '''' OR t.col >= :col_start )`
+    - 日期止：`( :col_end IS NULL OR :col_end = '''' OR t.col <= :col_end )`
+  - **固定业务条件**（永远生效、不由前端传参）可直接写死字面量，**不需要**三件套：
+    - 逻辑删除：`t.del_flag = ''0''`
+    - 固定状态枚举：`t.audit_status = ''1''`（若业务要求写死）
+  - **完整 WHERE 正确示例**：
+    ```sql
+    WHERE t.del_flag = ''0''
+      AND ( :nrfb_id IS NULL OR :nrfb_id = '''' OR t.nrfb_id = :nrfb_id )
+      AND ( :category_id IS NULL OR :category_id = '''' OR t.category_id = :category_id )
+    ORDER BY t.xh ASC
+    ```
+  - **输出前强制自检**：逐条扫描 WHERE 中每个 `:paramName`，确认其所在条件以 `( :paramName IS NULL OR :paramName = '''' OR` 开头；若发现裸写 `t.xxx = :xxx`，必须立即改写为三件套。
+- **禁止使用 CAST 函数**：在三件套模板内直接比较即可，禁止 `CAST(:paramName AS ...)`。
 
 ### 3.4 MySQL 兼容性（红线四）
 - **禁止手写 `LIMIT`**：低代码引擎会自动拼接 LIMIT。
@@ -414,7 +443,7 @@ UPDATE `ai_prompt` SET `title` = '步骤2.1_页面静态转动态_生成Vue基�
 3. **弹窗跳转禁止 router.push**：列表页打开表单/详情页必须用 `openFormDialog`，禁止 `router.push(formPagePath)`。
 4. **数据刷新闭环**：增删改、弹窗关闭、导入成功后必须调用 `getList()` 或 `getDetail()`，禁止仅 `ElMessage.success` 后不刷新。
 5. **多 Tab 全量实现**：含 `el-tabs` 时，每个 `el-tab-pane` 都要有独立的数据加载方法，禁止只实现第一个标签页或保留 Mock 数组。
-6. **列表页/详情页边界**：列表页禁止 `defineProps`/`recordId`/`getDetail`/`watch(recordId)`；详情页必须 `props.id` 双兼容且 `getDetail` 使用 `recordId.value`。
+6. **页面类型三分法**：经典列表页禁止 `defineProps`/`recordId`/`getDetail`/`watch(recordId)`；独立详情/弹窗子页必须 `defineProps`+`recordId`+`getDetail`；**主从布局页**（左列表右表单同页）必须 `getDetail(id)`+`submitForm`，但**禁止** `defineProps`/`recordId`/`watch(recordId)`。
 7. **弹窗主键传递**：`openDialog` 必须 `formId.value = row?.id`；`onMounted` 禁止调用未定义的 `loadXxx()`（如 `loadDeptTreeOptions` 未声明则禁止 `await`）。
 8. **form reactive 独立键 [CRITICAL]**：详情/表单页 `const form = reactive({...})` 中，附录 C 每个 `v-model="form.xxx"` / `prop="xxx"` 必须有**独立键**；禁止多个字段共用同一键，**禁止把表名（如 `lc_gzjh`）当字段名重复书写**。
 9. **查看模式只读 [CRITICAL]**：详情/表单页 `formMode` computed 须将 `view`/`detail`/`read` 映射为 `''view''`，并识别弹窗传入的 `props.mode`；步骤 3 模板须为 `form.xxx` 控件绑定 `:disabled="formMode === ''view''"`（列表 `queryParams` 区域禁止绑定 formMode）。
@@ -426,22 +455,33 @@ UPDATE `ai_prompt` SET `title` = '步骤2.1_页面静态转动态_生成Vue基�
 - **不输出任何分析、解释、Markdown 说明**。
 
 ## 1. 页面类型识别与生成规范 (CRITICAL)
-- 请首先仔细阅读附录 C 的原始静态页面 Vue 源码 `{target_template_html}`：
-  - **如果页面是 列表页**（即原始 HTML 中包含表格 `<el-table>` 并且有底部分页器 `<el-pagination>`，包含多条数据的展示）：
-    - 必须生成列表状态变量：`loading`、`total`、`dataList`。
-    - 必须生成查询条件 `queryParams` 以及列表查询方法 `getList()`。
-    - 必须生成标准列表的 CRUD 方法（如：`getList`、`handleDelete`、`handleBatchDelete`、`handleExport`、`handleImportUpload` 等）。
-    - **【列表页绝对禁止】** 生成 `defineProps`、`recordId`、`getDetail()`、`loadDetail()`、`watch(recordId)`（这些仅属于详情/表单页；误生成会导致弹窗详情页冲突或列表页运行时报错）。
-  - **如果页面是 详情页 或 增加/修改表单页**（即原始 HTML 中没有**顶层列表页**那种带分页器的全页表格，而是由表单 `<el-form>`、各种输入框如 `<el-input>`、`<el-select>` 组成，主要是单个记录的展现或提交）：
-    - **【弹窗模式主键 - CRITICAL】** 必须 `defineProps({ id, mode })` + `recordId = computed(() => props.id || route.query.id || route.params.id || '''')`；`getDetail()` **必须**使用 `recordId.value` 请求详情；若另有 `xxxId = ref(null)`（如 `gzjhId`），须在 `onMounted` 与 `watch(recordId)` 中同步：`xxxId.value = recordId.value` 后再 `getDetail()`；`onMounted` 取 id 必须写 `props.id || route.params.id || route.query.id`，**禁止**仅读路由（弹窗内路由无 id）。
-    - **【多标签页详情页 - CRITICAL】** 若页面含 `<el-tabs>`，第一个标签通常是主表表单，**其余标签可能含子表、时间线、图表**，仍判定为详情/表单页，但**必须为每个非表单标签页生成对应逻辑**（见 4.4 节），禁止只实现第一个标签页。
-    - **禁止**定义顶层列表页的 `queryParams`（子表查询可用独立 `itemQueryParams` 等命名）。
-    - **禁止**生成顶层列表页的 `getList()`、`handleExport()` 等（子表须生成 `getItemList()` 等独立方法）。
-    - 必须引入并初始化主表 `form` 模型、规则 `rules`。
-    - **【form 模型初始化 - CRITICAL】** 扫描附录 C 全部 `v-model="form.xxx"`、`prop="xxx"`、系统信息只读区字段（`create_by`/`dept_name`/`org_name`/`create_time`/`update_time`），在 `form reactive` 中**逐字段声明独立键**（如 `title`、`category_id`、`zzbm`），**禁止** `lc_gzjh: ''''` 重复出现或把 `tableName` 当作字段名。
-    - **【查看只读 - CRITICAL】** `formMode` 须正确映射 `props.mode`（列表 `openDialog(''view'', row)` 传入 `view` 时表单只读）；步骤 3 须为所有 `form.xxx` 输入控件加 `:disabled="formMode === ''view''"`，提交/保存/删除类按钮加 `v-if="formMode !== ''view''"`（子表操作按钮同理）。
-    - 必须生成 `getDetail()`（`recordId.value` 有值时调用 `GET /lowCode/data/${tableName.value}/${recordId.value}` 回显主表表单）。
-    - 必须生成 `submitForm()`（新增 POST / 修改 PUT 提交 `form`）；**`formMode === ''view''` 时 `submitForm` 须直接 return，禁止提交**。
+- 请首先仔细阅读附录 C 的原始静态页面 Vue 源码 `{target_template_html}`，按以下**三种类型**识别（禁止简单二分为「有表格=列表页」）：
+
+### 1.1 经典列表页
+- **识别特征**：含 `<el-table>` + `<el-pagination>` + `queryParams` 查询区；表单通过 `dynamic-renderer`/`formPagePath` **弹窗**打开，**不是**同页右侧内嵌录入表单。
+- **左树+右列表也算经典列表页**：左侧 `el-tree` 仅用于筛选（`handleTreeNodeClick` 写 `queryParams`），右侧仍是查询+表格+分页+弹窗表单（如 `left-tree-panel` + `right-content-panel` 内是表格而非 form 录入区）。
+- **必须生成**：`loading`、`total`、`dataList`、`queryParams`、`getList()`、标准 CRUD、`openDialog`/`handleFormSuccess`/`handleDialogClose`。
+- **【绝对禁止】**：`defineProps`、`recordId`、`getDetail()`、`loadDetail()`、`watch(recordId)`。
+
+### 1.2 主从布局页（左列表/树 + 右内嵌表单）
+- **识别特征**：同页左侧 `el-table`/`el-tree` 选中记录，**右侧内嵌** `v-model="form.xxx"` 录入表单；**没有** `dynamic-renderer`/`formPagePath` 弹窗表单；常见 `@row-click`/`@node-click`/`handleRowClick`/`selectedRow`。
+- **必须生成**：
+  - 左侧：`getList()`（或 `getTreeList()`）加载列表/树数据；`selectedRow`/`selectedId`/`currentRow` 管理选中项。
+  - 右侧：`const form = reactive({...})`、`submitForm()`、`getDetail(id)`（或 `loadDetail(id)`，参数为选中行主键 `row.id`）。
+  - 选中事件：`handleRowClick(row)` / `handleNodeClick(data)` 内调用 `getDetail(row.id)` 回填表单；`handleAdd()` 清空 form 进入新增模式。
+  - 保存后：`submitForm` 成功 → `getList()` 刷新左侧 + 若有 id 则 `getDetail(form.id)` 回显。
+- **【绝对禁止】**：`defineProps`、`recordId`、`watch(recordId)`（本页非弹窗子页，主键来自选中行而非 props）。
+- **【禁止误判为经典列表页】**：虽有 `getList` 但右侧是内嵌 form 录入区时，仍按主从布局页生成，不得省略 `getDetail`。
+
+### 1.3 独立详情/表单页
+- **识别特征**：无顶层带分页的主列表；或由 `dynamic-renderer` 弹窗/路由打开的**单独**表单页；主要由 `v-model="form.xxx"` 录入控件组成。
+- **必须生成**：`defineProps({ id, mode })` + `recordId = computed(() => props.id || route.query.id || route.params.id || '''')` + `watch(recordId)` + `getDetail()`（URL 使用 `recordId.value`）+ `submitForm()`。
+- **【多标签页详情页 - CRITICAL】** 若含 `<el-tabs>`，须为每个标签页补全数据加载逻辑（见 4.4 节）。
+- **禁止**定义顶层列表页的 `queryParams`/`getList()`/`handleExport()`（子表可用 `itemQueryParams`/`getItemList()`）。
+
+- 旧版二分类说明（已废弃，以上三分法为准）：
+  - ~~如果页面是列表页（有表格+分页）~~ → 见 1.1
+  - ~~如果页面是详情页或表单页（无顶层分页表格）~~ → 见 1.3；**有表格不等于列表页**，须先排除 1.2 主从布局
 
 ## 2. 成功标准（代码生成前自检）
 - [ ] 代码可直接放入 Vue SFC 运行，定义了所有基础变量与 CRUD 方法，无 mock 字段残留。
@@ -682,7 +722,7 @@ UPDATE `ai_prompt` SET `title` = '步骤2.2_页面静态数据转动态_script',
 3. **多 Tab 全量**：附录 C 含几个 `el-tab-pane` 就必须补全几个数据加载方法（`getItemList`、`loadAuditLogs`、`initXxxChart` 等），禁止硬编码 Mock 数组。
 4. **RelatedField 排除**：`data-lc-type="relate"` 或 `data-lc-table="sys_dept/sys_user"` 的字段不需要加载 Options，步骤 3 会替换为 RelatedField 组件。
 5. **数据服务解析**：调用 `/api/lc/data-service/` 时，列表赋值必须用 `Array.isArray(res.data) ? res.data : (res.rows || ...)`，总条数用 `res.total || ...`。
-6. **列表/详情边界**：列表页禁止 `defineProps`/`recordId`/`getDetail`/`watch(recordId)`；详情页 `getDetail` 必须用 `recordId.value`，`onMounted` 须 `props.id || route...`。
+6. **页面类型三分法**：经典列表页禁止 `defineProps`/`recordId`/`getDetail`/`watch(recordId)`；独立详情/弹窗子页必须 `recordId.value` 请求详情；**主从布局页**必须 `getDetail(id)`+`submitForm`，禁止 `defineProps`/`recordId`。
 7. **onMounted 安全**：只 `await` 已声明的 load 函数；部门树用 `getDeptTree()` 写 `deptTree`，禁止调用未定义的 `loadDeptTreeOptions()`。
 8. **form 模型保真 [CRITICAL]**：合并 Base Script 时**禁止覆盖** `form reactive` 的字段键名；若 Base Script 的 form 键与附录 C `v-model="form.xxx"` 不一致，按模板修正为独立物理列名，**禁止**全写成表名（如多个 `lc_gzjh: ''''`）。
 9. **查看只读保真 [CRITICAL]**：合并后**禁止删除或覆盖** Base Script 的 `formMode` computed；`submitForm` 在 `formMode === ''view''` 时须直接 return；步骤 3 模板须保留 `:disabled="formMode === ''view''"` 与 `v-if="formMode !== ''view''"`。
@@ -790,9 +830,14 @@ UPDATE `ai_prompt` SET `title` = '步骤2.2_页面静态数据转动态_script',
   - 若 Base Script 已含 `mapListRowFields`，合并时**必须保留**不得删除。
 - `getList` 成功后必须整体替换 `dataList.value = ...`（新数组），禁止只改数组元素不触发响应式。
 
-**列表页/详情页边界强制要求**：
-- **列表页**（含 `getList` + `el-pagination`）：合并后**不得**出现 `defineProps`、`getDetail`、`watch(recordId)`；仅保留 `formId`/`openDialog`/`handleFormSuccess` 供弹窗使用。
-- **详情/表单页**：必须保留 `defineProps` + `recordId` computed + `watch(recordId)`；`getDetail` URL 使用 `recordId.value`；若有 `xxxId = ref(null)` 须在 `watch`/`onMounted` 同步后再 `getDetail()`。
+**页面类型三分法（合并 Base Script 前必判定）**：
+- **经典列表页**（`getList` + 分页 + 弹窗 `dynamic-renderer`）：合并后**不得**出现 `defineProps`、`getDetail`、`watch(recordId)`；保留 `formId`/`openDialog`/`handleFormSuccess`。
+- **主从布局页**（左 `el-table`/`el-tree` 选中 + 右内嵌 `form.xxx`，无弹窗表单）：**必须**保留/补全 `getDetail(id)` + `submitForm()` + `getList()`；**禁止**注入 `defineProps`/`recordId`/`watch(recordId)`；选中行主键用 `row.id`/`selectedRow.id` 传参。
+- **独立详情/表单页**（弹窗子页或纯表单路由页）：必须 `defineProps` + `recordId` computed + `watch(recordId)`；`getDetail` URL 使用 `recordId.value`。
+
+**列表页/详情页边界强制要求**（经典列表 vs 独立详情，主从布局见上）：
+- **经典列表页**（含 `getList` + `el-pagination` + 弹窗表单）：合并后**不得**出现 `defineProps`、`getDetail`、`watch(recordId)`；仅保留 `formId`/`openDialog`/`handleFormSuccess` 供弹窗使用。
+- **独立详情/表单页**：必须保留 `defineProps` + `recordId` computed + `watch(recordId)`；`getDetail` URL 使用 `recordId.value`；若有 `xxxId = ref(null)` 须在 `watch`/`onMounted` 同步后再 `getDetail()`。
 
 **弹窗导航强制要求**：
 - **必须保留并导出** Base Script 中的 `getRoutePath(path)` 函数（模板中 `dynamic-renderer` 的 `:path="getRoutePath(formPagePath)"` 依赖它；缺失会导致添加/修改/查看/复制按钮点击报错无效）：
@@ -843,7 +888,7 @@ UPDATE `ai_prompt` SET `title` = '步骤3_页面静态数据转动态_生成vue'
 5. **禁止 import.meta**：模板属性绑定中禁止出现 `import.meta.env`，上传 `:action` 必须绑定 Script 中的 `getUploadAction` 函数或 `importUploadUrl` 变量。
 6. **弹窗主键**：`dynamic-renderer` 必须 `:id="formId"`，绝对禁止 `data-id`（非 Vue prop，查看/修改不回显）。
 7. **高级查询**：`advancedParams` 每字段唯一 `v-model`，禁止两个 `el-select` 绑定同一物理列名。
-8. **表单唯一绑定**：同一 `el-form` 内每个 `el-form-item` 的 `v-model` 必须与其 `prop`/label 对应独立物理列名，禁止多控件绑同一 `form.xxx`。
+8. **表单唯一绑定**：同一 `el-form` 内每个 `el-form-item` 的 `v-model` 必须与其 `prop`/label 对应独立物理列名，**禁止**「计划名称」与「优先级」均绑 `form.category_id`、或「主责部门」与「审核状态」均绑 `form.shzt`（会导致页面卡死）。
 9. **查看只读 [CRITICAL]**：详情/表单页所有 `v-model="form.xxx"` 的 `el-input`/`el-select`/`el-tree-select`/`el-date-picker`/`el-slider`/`file-upload`/`el-upload` 必须加 `:disabled="formMode === ''view''"`；提交/保存/删除/新增类按钮必须 `v-if="formMode !== ''view''"`（**仅 form 区域**，列表 `queryParams` 禁止绑定）。
 
 ## 0. 你的角色与交付物

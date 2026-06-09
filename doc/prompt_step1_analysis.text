@@ -147,8 +147,18 @@
 ```text
 <mapping_json>
 {
+  "pageType": "classic_list",
   "tableName": "lc_xxx",
   "tabCount": 1,
+  "listAliasMappings": [
+    { "serviceCode": "api_get_list_xxx_1234", "prop": "title", "selectAlias": "title", "physical": "title" },
+    { "serviceCode": "api_get_list_xxx_1234", "prop": "wpmc", "selectAlias": "wpmc", "physical": "wpmc" }
+  ],
+  "refreshPlan": [
+    { "trigger": "dialog_close", "methods": ["getList"] },
+    { "trigger": "delete_success", "methods": ["getList"] },
+    { "trigger": "form_save_success", "methods": ["getList", "getDetail"] }
+  ],
   "services": [
     { "code": "api_xxx_list_1234", "type": "list",  "table": "lc_xxx" },
     { "code": "api_xxx_stats_5678", "type": "stats", "table": "lc_xxx" }
@@ -167,8 +177,11 @@
 ```
 
 **字段说明与硬性规则**：
+- `pageType`：页面类型，**必须且只能**为 `classic_list`（经典列表+弹窗）/ `master_detail`（左列表右内嵌表单）/ `standalone_form`（独立详情/表单页）。若平台注入了 pageType 预值，必须原样使用。
 - `tableName`：主业务物理表名（来自附录 B，必须真实存在）。
 - `tabCount`：`<el-tabs>` 中 `el-tab-pane` 的总数量（无 tabs 则为 0）。
+- `listAliasMappings`：**主列表**每个 `el-table-column prop` 必须有一行；`selectAlias` 必须与 `prop` 一致（下划线 prop 可用小驼峰别名）。后续步骤 1.2/2.1 **只读此数组**，禁止语义化英文名。
+- `refreshPlan`：增删改/弹窗关闭后须刷新的方法清单，供步骤 2.1 实现。
 - `services`：全部自定义数据服务，`type` 取值 `list` / `stats` / `chart` / `count`，必须与第 4 节「接口方案规划清单」完全对应。
 - `fieldMappings`：每个 Mock 字段到物理列名的映射；`ok=false` 表示物理列在附录 B 中不存在；**不得遗漏任何 queryParams/form/row/prop 路径**。
 - `categoryTypes`：每个下拉/单选/复选/树控件的 categoryType 字面量，**格式必须且只能为 `物理表名_物理列名`**，禁止 Mock 名（如 `purchase_type`、`task_level`）。

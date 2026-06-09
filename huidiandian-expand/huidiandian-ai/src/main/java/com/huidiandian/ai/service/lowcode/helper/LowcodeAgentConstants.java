@@ -13,6 +13,9 @@ public final class LowcodeAgentConstants {
     /** 详情页功能类型 ID（data_detail），与 PromptVarsUtil 保持一致 */
     public static final Long DETAIL_PAGE_FUNCTION_TYPE_ID = 2243L;
 
+    /** 列表/数据管理页功能类型 ID（manage） */
+    public static final Long MANAGE_PAGE_FUNCTION_TYPE_ID = 2245L;
+
     public static final String STEP11_PLACEHOLDER_A = "[此处粘贴阶段1.1生成的分析与映射结果]";
     public static final String STEP11_PLACEHOLDER_B = "[请在此处粘贴阶段1.1生成的分析与映射结果]";
 
@@ -30,6 +33,38 @@ public final class LowcodeAgentConstants {
     /** LLM 自纠错最大重试次数 */
     public static final int MAX_RETRY = 3;
 
-    /** 步骤 0d：API 优先生成动态 Vue 页面 Prompt ID */
-    public static final String PROMPT_ID_STEP0D_API_DYNAMIC = "320000000000000004";
+    // ==================== 一键转换 Agent 专用提示词 ID（category=agent_conversion）====================
+    // 与手动分步向导提示词（001～003、114、154、318622790901174272）相互独立，勿混用。
+
+    /** 步骤 0d：API 优先生成动态 Vue */
+    public static final String PROMPT_ID_AGENT_0D = "320000000000000010";
+
+    /** 步骤 1.1：字段映射分析 */
+    public static final String PROMPT_ID_AGENT_11 = "320000000000000011";
+
+    /** 步骤 1.1b：表单字段绑定（sfc-generator 驱动） */
+    public static final String PROMPT_ID_AGENT_11B = "320000000000000012";
+
+    /** 步骤 1.2：SQL 设计与 Dry-run */
+    public static final String PROMPT_ID_AGENT_12 = "320000000000000013";
+
+    /** 步骤 1.3：数据服务 JSON */
+    public static final String PROMPT_ID_AGENT_13 = "320000000000000014";
+
+    /** 步骤 2.1：Vue 基础 Script */
+    public static final String PROMPT_ID_AGENT_21 = "320000000000000015";
+
+    /** 步骤 2.2：高级 Script 补全 */
+    public static final String PROMPT_ID_AGENT_22 = "320000000000000016";
+
+    /** 步骤 3：Template 重写 */
+    public static final String PROMPT_ID_AGENT_3 = "320000000000000017";
+
+    /** @deprecated 请使用 {@link #PROMPT_ID_AGENT_0D} */
+    @Deprecated
+    public static final String PROMPT_ID_STEP0D_API_DYNAMIC = PROMPT_ID_AGENT_0D;
+
+    /** @deprecated 请使用 {@link #PROMPT_ID_AGENT_11B} */
+    @Deprecated
+    public static final String PROMPT_ID_FORM_BINDINGS = PROMPT_ID_AGENT_11B;
 }

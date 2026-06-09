@@ -17,6 +17,12 @@ public class LowcodeConversionContext {
     private final String sessionId;
     private SysLcPageSource source;
 
+    /** 步骤 1.1b 页面布局 JSON（&lt;page-layout&gt;） */
+    private String pageLayoutResult;
+
+    /** @deprecated 使用 {@link #pageLayoutResult} */
+    private String formBindingsResult;
+
     public LowcodeConversionContext(AgentConvertReqVo vo, SseEmitter emitter, String sessionId) {
         this.vo = vo;
         this.emitter = emitter;
@@ -41,5 +47,22 @@ public class LowcodeConversionContext {
 
     public void setSource(SysLcPageSource source) {
         this.source = source;
+    }
+
+    public String getPageLayoutResult() {
+        return pageLayoutResult != null ? pageLayoutResult : formBindingsResult;
+    }
+
+    public void setPageLayoutResult(String pageLayoutResult) {
+        this.pageLayoutResult = pageLayoutResult;
+        this.formBindingsResult = pageLayoutResult;
+    }
+
+    public String getFormBindingsResult() {
+        return getPageLayoutResult();
+    }
+
+    public void setFormBindingsResult(String formBindingsResult) {
+        setPageLayoutResult(formBindingsResult);
     }
 }
