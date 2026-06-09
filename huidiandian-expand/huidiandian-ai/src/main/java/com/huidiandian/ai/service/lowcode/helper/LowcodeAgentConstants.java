@@ -26,4 +26,10 @@ public final class LowcodeAgentConstants {
 
     public static final String SQL_VALIDATE_SUCCESS = "SUCCESS";
     public static final String VUE_VALIDATE_SUCCESS = "SUCCESS";
+
+    /** LLM 自纠错最大重试次数 */
+    public static final int MAX_RETRY = 3;
+
+    /** 步骤 0d：API 优先生成动态 Vue 页面 Prompt ID */
+    public static final String PROMPT_ID_STEP0D_API_DYNAMIC = "320000000000000004";
 }

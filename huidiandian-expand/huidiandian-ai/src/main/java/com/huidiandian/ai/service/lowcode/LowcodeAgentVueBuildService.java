@@ -1,0 +1,193 @@
+package com.huidiandian.ai.service.lowcode;
+
+import java.util.List;
+import java.util.Map;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import com.huidiandian.ai.domain.vo.PromptReqVo;
+import com.huidiandian.ai.service.IPromptService;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentPromptFactory;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeDataServiceHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeFieldMappingHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeTabContextHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeAssembler;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeValidator;
+import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.dto.PagePublishDTO;
+import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+
+/**
+ * 低代码 Agent 步骤 5～7：Vue 合并、校验与 Vite 编译
+ *
+ * @author huidiandian
+ */
+@Service
+public class LowcodeAgentVueBuildService {
+
+    private static final Logger log = LoggerFactory.getLogger(LowcodeAgentVueBuildService.class);
+
+    @Autowired
+    private LowcodeAgentSseHelper sseHelper;
+
+    @Autowired
+    private IPromptService promptService;
+
+    @Autowired
+    private LowcodeAgentPromptFactory promptFactory;
+
+    @Autowired
+    private LowcodePageContextHelper pageContextHelper;
+
+    @Autowired
+    private LowcodeTabContextHelper tabContextHelper;
+
+    @Autowired
+    private LowcodeFieldMappingHelper fieldMappingHelper;
+
+    @Autowired
+    private LowcodeDataServiceHelper dataServiceHelper;
+
+    @Autowired
+    private LowcodeVueCodeAssembler vueCodeAssembler;
+
+    @Autowired
+    private LowcodeVueCodeValidator vueCodeValidator;
+
+    @Autowired
+    private LowcodeAgentScriptStepService scriptStepService;
+
+    @Autowired
+    private SysLcDynamicPageService sysLcDynamicPageService;
+
+    /**
+     * @return true 表示编译成功；false 表示失败且已推送 error
+     */
+    public boolean run(LowcodeConversionContext ctx, String step11Result, String step12Result, String step21Result,
+            String jsonText, List<SysLcDataService> services) {
+        SysLcPageSource source = ctx.getSource();
+        PromptReqVo step22Req = promptFactory.build("318622790901174272", ctx.getVo());
+        String step22PromptBase = promptService.prompt(step22Req);
+        step22PromptBase = step22PromptBase.replace("{generated_base_script}", step21Result)
+                .replace("{generated_json_config}", jsonText);
+        step22PromptBase = pageContextHelper.injectAnalysisResult(step22PromptBase, step11Result);
+        String originalVueSource = source.getVueSource();
+        String tabConversionHint = tabContextHelper.buildTabConversionHint(originalVueSource);
+        if (StringUtils.isNotEmpty(tabConversionHint)) {
+            sseHelper.sendProgress(ctx.getEmitter(), "info", "检测到多标签页结构，将逐页转换全部 el-tab-pane...");
+        }
+        step22PromptBase += tabConversionHint;
+
+        PromptReqVo step3Req = promptFactory.build("154", ctx.getVo());
+        String step3PromptBase = promptService.prompt(step3Req);
+        step3PromptBase = pageContextHelper.injectAnalysisResult(step3PromptBase, step11Result);
+        step3PromptBase += tabConversionHint;
+        String formPagePath = pageContextHelper.resolveFormPagePath(source);
+        Map<String, String> fieldMapping = fieldMappingHelper.parseFieldMappingFromAnalysis(step11Result);
+        PagePublishDTO publishDTO = pageContextHelper.buildPublishDto(source);
+
+        int vueRetry = 0;
+        String vueErrorContext = "";
+
+        while (vueRetry < LowcodeAgentConstants.MAX_RETRY) {
+            if (vueRetry == 0) {
+                sseHelper.sendProgress(ctx.getEmitter(), "progress", "[5/7] 正在合并补全高级逻辑与 ECharts 渲染脚本...");
+            } else {
+                sseHelper.sendProgress(ctx.getEmitter(), "warning",
+                        "Vue 代码校验/编译失败，正在进行第 " + vueRetry + " 次自动修复...");
+            }
+
+            String step22Result = scriptStepService.generateAdvancedScript(step22PromptBase, vueRetry, vueErrorContext);
+            sseHelper.sendProgress(ctx.getEmitter(), "script", step22Result);
+
+            sseHelper.sendProgress(ctx.getEmitter(), "progress", "[6/7] 正在重写 HTML 模板，实现动态数据绑定...");
+            String step3Result = scriptStepService.generateTemplate(step3PromptBase, step22Result, vueRetry,
+                    vueErrorContext);
+            sseHelper.sendProgress(ctx.getEmitter(), "template", step3Result);
+
+            int originalTabCount = LowcodeTabContextHelper.countTabPanes(originalVueSource);
+            if (originalTabCount > 0 && vueRetry < LowcodeAgentConstants.MAX_RETRY - 1) {
+                int generatedTabCount = LowcodeTabContextHelper.countTabPanes(step3Result);
+                if (generatedTabCount < originalTabCount) {
+                    vueErrorContext = "生成的 Template 中只有 " + generatedTabCount + " 个 el-tab-pane，"
+                            + "原始页面有 " + originalTabCount + " 个，部分标签页未转换。"
+                            + "请输出全部 " + originalTabCount + " 个 el-tab-pane 的完整 Template，禁止省略任何标签页。";
+                    vueRetry++;
+                    log.warn("tabCount 跨步骤校验失败，重试次数: {}, 原始: {}, 生成: {}", vueRetry, originalTabCount,
+                            generatedTabCount);
+                    sseHelper.sendProgress(ctx.getEmitter(), "warning",
+                            "检测到部分标签页未转换（" + generatedTabCount + "/" + originalTabCount + "），触发自动修复...");
+                    continue;
+                }
+            }
+
+            sseHelper.sendProgress(ctx.getEmitter(), "progress", "[7/7] 正在合并代码并进行 Vue 静态校验...");
+            List<String> unresolvedCodes = dataServiceHelper.reconcileServicesFromScriptChecked(services, step22Result,
+                    step12Result);
+            if (!unresolvedCodes.isEmpty()) {
+                String missMsg = "Script 引用了以下数据服务但未找到对应配置，请确认服务编码正确：" + unresolvedCodes;
+                sseHelper.sendProgress(ctx.getEmitter(), "warning", missMsg);
+                if (vueRetry == 0) {
+                    vueErrorContext = missMsg;
+                    vueRetry++;
+                    sseHelper.sendProgress(ctx.getEmitter(), "warning", "检测到服务配置缺失，触发自动修复...");
+                    continue;
+                }
+            }
+            String finalVueCode = vueCodeAssembler.assembleFinalVueCode(step3Result, step22Result, originalVueSource,
+                    formPagePath, jsonText, services, step11Result, step12Result, fieldMapping, source);
+
+            String staticValidation = vueCodeValidator.validateGeneratedVue(finalVueCode, services, fieldMapping,
+                    source, originalVueSource);
+            if (!LowcodeAgentConstants.VUE_VALIDATE_SUCCESS.equals(staticValidation)) {
+                vueErrorContext = staticValidation;
+                vueRetry++;
+                log.warn("Vue 静态校验失败，重试次数: {}, 错误: {}", vueRetry, vueErrorContext);
+                sseHelper.sendProgress(ctx.getEmitter(), "warning", "Vue 静态校验未通过：" + staticValidation);
+                continue;
+            }
+
+            String fieldMappingHint = vueCodeValidator.detectDataServiceFieldMismatchHint(finalVueCode, services,
+                    fieldMapping);
+            if (StringUtils.isNotEmpty(fieldMappingHint)) {
+                log.info("表格列字段匹配提示（不触发纠错）: {}", fieldMappingHint);
+                sseHelper.sendProgress(ctx.getEmitter(), "info",
+                        "【提示】表格列与数据服务字段可能不匹配，请人工核对：" + fieldMappingHint);
+            }
+
+            sseHelper.sendProgress(ctx.getEmitter(), "info", "Vue 静态校验通过，正在调用 Vite 编译构建引擎...");
+            source.setVueSource(finalVueCode);
+            sysLcDynamicPageService.saveSource(source);
+            try {
+                sysLcDynamicPageService.publishVersion(publishDTO);
+                sseHelper.sendProgress(ctx.getEmitter(), "info", "Vite 编译构建通过！前端热重载已生效。");
+                return true;
+            } catch (ServiceException se) {
+                vueErrorContext = "Vite 编译构建失败：" + se.getMessage();
+                vueRetry++;
+                log.warn("Vue 编译自纠错失败，重试次数: {}, 错误: {}", vueRetry, vueErrorContext);
+            } catch (Exception ex) {
+                vueErrorContext = "Vite 编译构建失败：" + ex.getMessage();
+                vueRetry++;
+                log.warn("Vue 编译自纠错失败，重试次数: {}, 错误: {}", vueRetry, vueErrorContext);
+            }
+        }
+
+        source.setVueSource(originalVueSource);
+        sysLcDynamicPageService.saveSource(source);
+        sseHelper.sendProgress(ctx.getEmitter(), "error",
+                "Vue 代码自纠错尝试达到上限 (3次)，最后一次报错: " + vueErrorContext);
+        sseHelper.completeEmitter(ctx.getEmitter());
+        return false;
+    }
+}

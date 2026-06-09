@@ -5,7 +5,10 @@ import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcPageRegistry;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.dto.PagePublishDTO;
+import com.huidiandian.lowcode.mapper.SysLcPageRegistryMapper;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 
 /**
@@ -17,6 +20,9 @@ public class LowcodePageContextHelper {
 
     @Autowired
     private SysLcDynamicPageService sysLcDynamicPageService;
+
+    @Autowired
+    private SysLcPageRegistryMapper registryMapper;
 
     public String resolveFormPagePath(SysLcPageSource listSource) {
         if (listSource.getModelId() == null) {
@@ -83,8 +89,19 @@ public class LowcodePageContextHelper {
                 .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_B, step11Result);
     }
 
-    /**
-     * 从步骤 1.1 分析报告解析 Mock 字段 → 物理列名映射
-     */
+    public PagePublishDTO buildPublishDto(SysLcPageSource source) {
+        String pageCategoryStr = source.getPageCategory() != null ? String.valueOf(source.getPageCategory()) : null;
+        SysLcPageRegistry registry = registryMapper.selectByPageCode(source.getPageCode(), source.getTerminalType(),
+                source.getModelId(), pageCategoryStr);
 
+        PagePublishDTO publishDTO = new PagePublishDTO();
+        publishDTO.setPageCode(source.getPageCode());
+        publishDTO.setVersionNum("test");
+        publishDTO.setTerminalType(source.getTerminalType());
+        publishDTO.setModelId(source.getModelId());
+        publishDTO.setPageCategory(pageCategoryStr);
+        publishDTO.setRoutePath(registry != null ? registry.getRoutePath() : null);
+        publishDTO.setIsTest(true);
+        return publishDTO;
+    }
 }

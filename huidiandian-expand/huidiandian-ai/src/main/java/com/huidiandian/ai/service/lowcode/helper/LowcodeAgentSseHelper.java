@@ -30,4 +30,12 @@ public class LowcodeAgentSseHelper {
             log.warn("Failed to send SSE event: {}", e.getMessage());
         }
     }
+
+    public void completeEmitter(SseEmitter emitter) {
+        try {
+            emitter.complete();
+        } catch (Exception ex) {
+            log.warn("Failed to complete SSE emitter: {}", ex.getMessage());
+        }
+    }
 }
