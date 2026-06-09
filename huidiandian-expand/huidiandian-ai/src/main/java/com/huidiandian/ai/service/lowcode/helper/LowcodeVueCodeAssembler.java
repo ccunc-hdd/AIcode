@@ -36,6 +36,7 @@ public class LowcodeVueCodeAssembler {
         template = templateProcessor.normalizeGeneratedTemplate(template, originalVueSource, fieldMapping,
                 step11Result, modelTableName);
         template = this.ensureDynamicRendererDialog(template, originalVueSource);
+        template = fixDynamicRendererIdProp(template);
         String script = scriptFixer.normalizeGeneratedScript(LowcodeVueTextUtil.cleanCodeBlock(step22Result), originalVueSource, formPagePath,
                 jsonText, services, step11Result, fieldMapping, source);
         dataServiceHelper.reconcileServicesFromScript(services, script, step12Result);
@@ -63,7 +64,7 @@ public class LowcodeVueCodeAssembler {
 
     public String ensureDynamicRendererDialog(String template, String originalSource) {
         if (template.contains("dynamic-renderer")) {
-            return template;
+            return fixDynamicRendererIdProp(template);
         }
         String originalTemplate = LowcodeVueTextUtil.extractVueBlock(originalSource, "template");
         if (StringUtils.isNotEmpty(originalTemplate) && originalTemplate.contains("dynamic-renderer")) {
@@ -92,6 +93,15 @@ public class LowcodeVueCodeAssembler {
             return template.replaceFirst("(?is)<el-dialog.*?</el-dialog>", Matcher.quoteReplacement(standardDialog));
         }
         return template + "\n" + standardDialog;
+    }
+
+    /** dynamic-renderer 须使用 :id 传递主键，data-id 无法被识别为 props.id */
+    private String fixDynamicRendererIdProp(String template) {
+        if (StringUtils.isEmpty(template) || !template.contains("dynamic-renderer")) {
+            return template;
+        }
+        return template.replace(":data-id=\"", ":id=\"")
+                .replace(" data-id=\"", " :id=\"");
     }
 
 }

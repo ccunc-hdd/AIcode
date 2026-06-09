@@ -43,6 +43,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlAliasCoverageValidato
 import com.huidiandian.ai.service.lowcode.helper.LowcodeStaticPageQualityChecker;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeAssembler;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeValidator;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueScriptInjector;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
@@ -103,6 +104,9 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
 
     @Autowired
     private LowcodeVueCodeValidator vueCodeValidator;
+
+    @Autowired
+    private LowcodeVueScriptInjector scriptInjector;
 
     @Autowired
     private LowcodeTabContextHelper tabContextHelper;
@@ -207,6 +211,46 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             return;
         }
 
+        // 检测已有转换状态，避免对已正确转换的页面做无意义的全量覆盖
+        String currentVueSource = source.getVueSource();
+        if (StringUtils.isNotEmpty(currentVueSource) && currentVueSource.contains("/api/lc/data-service/")) {
+            SysLcDataService svcQuery = new SysLcDataService();
+            svcQuery.setPageId(source.getId());
+            svcQuery.setType("2");
+            List<SysLcDataService> existingSvcs = sysLcDataServiceService.selectSysLcDataServiceList(svcQuery);
+            if (existingSvcs != null && !existingSvcs.isEmpty()) {
+                if (!hasMockArrayPatterns(currentVueSource)) {
+                    if (hasUndeclaredKeyVars(currentVueSource)) {
+                        // 已转换但存在 recordId/formMode 未声明 → 快速注入修复，无需重跑 LLM 流水线
+                        sseHelper.sendProgress(emitter, "warning",
+                                "检测到页面已完成接口转换，但存在 recordId/formMode 未声明，启动快速注入修复...");
+                        if (applyQuickVarInjectionPatch(source, emitter)) {
+                            sseHelper.sendProgress(emitter, "success", "智能一键转换全部成功！");
+                            completeEmitter(emitter);
+                            return;
+                        }
+                        sseHelper.sendProgress(emitter, "warning", "快速注入修复失败，将重新执行完整转换流程...");
+                        // 快速修复失败则继续走完整流水线
+                    } else {
+                        // 已完整转换：有 API 调用 + 数据服务在库 + 无残留 Mock + 无未声明变量 → 快速跳过
+                        sseHelper.sendProgress(emitter, "info",
+                                "检测到页面已完成动态化转换（含 " + existingSvcs.size()
+                                        + " 个数据服务配置），本次快速跳过。");
+                        sseHelper.sendProgress(emitter, "info",
+                                "如需重新转换，请先将页面源码还原为静态版本后再执行。");
+                        sseHelper.sendProgress(emitter, "success", "智能一键转换全部成功！");
+                        completeEmitter(emitter);
+                        return;
+                    }
+                } else {
+                    // 部分转换：有 API 调用 + 数据服务在库，但仍含 Mock 数组 → 继续补充转换
+                    sseHelper.sendProgress(emitter, "warning",
+                            "检测到页面已包含动态接口（" + existingSvcs.size()
+                                    + " 个数据服务），但仍存在未完成的 Mock 数据区块，将继续执行补充转换...");
+                }
+            }
+        }
+
         LowcodeAgentStep0Result step0Result = runStep0IfNeeded(vo, emitter, source, sessionId);
         source = sysLcDynamicPageService.selectSourceById(source.getId());
         abortIfCancelled(emitter, sessionId);
@@ -240,8 +284,8 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
 
         if (!services.isEmpty()) {
             jsonText = JSON.toJSONString(services);
-            persistDataServices(emitter, source, services);
         }
+        persistDataServices(emitter, source, services);
 
         sseHelper.sendProgress(emitter, "success", "智能一键转换全部成功！");
         completeEmitter(emitter);
@@ -349,8 +393,10 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
                 modelName);
 
         String cleanedVue = LowcodeVueTextUtil.cleanCodeBlock(step0dResult);
-        if (StringUtils.isEmpty(cleanedVue) || !cleanedVue.toLowerCase().contains("<template")) {
-            sseHelper.sendProgress(emitter, "error", "API 优先生成失败：AI 未返回有效 Vue 组件代码");
+        String cleanedVueLower = cleanedVue == null ? "" : cleanedVue.toLowerCase();
+        if (StringUtils.isEmpty(cleanedVue) || !cleanedVueLower.contains("<template")
+                || !cleanedVueLower.contains("<script")) {
+            sseHelper.sendProgress(emitter, "error", "API 优先生成失败：AI 未返回有效 Vue 组件代码（缺少 template 或 script 代码块）");
             completeEmitter(emitter);
             throw new ServiceException("API 优先生成失败");
         }
@@ -390,6 +436,9 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             if (step11Retry < MAX_RETRY) {
                 sseHelper.sendProgress(emitter, "warning", "字段映射分析校验未通过，正在进行第 " + step11Retry + " 次自动修正...");
             }
+        }
+        if (step11Retry >= MAX_RETRY) {
+            sseHelper.sendProgress(emitter, "warning", "字段映射分析自纠错已达上限，将使用最后一次结果继续，请人工核对分析报告。");
         }
         sseHelper.sendProgress(emitter, "analysis", step11Result);
         sseHelper.sendProgress(emitter, "info", "字段映射分析完成！");
@@ -532,14 +581,25 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
 
         String step21Result = deepSeekAiAdapter.generateText(
                 "你是一个前端全栈逻辑架构师。请严格按附录 D 字段映射表使用物理下划线列名；getList 解析数据服务时优先 Array.isArray(res.data)；列表页跳转表单必须用 openDialog 禁止 router.push；"
+                        + "列表页禁止 defineProps/recordId/getDetail/watch(recordId)；详情页必须 defineProps+recordId computed+getDetail 使用 recordId.value；"
+                        + "openDialog 须设置 formId=row.id，模板 dynamic-renderer 用 :id=\"formId\" 禁止 data-id；"
+                        + "advancedParams 每字段独立物理列名，applyAdvancedSearch 逐字段映射 queryParams；"
                         + "若内容页中含有其他关联表的列表区域（如明细列表、附件列表），须为其单独生成对应的 getXxxList() 方法，使用对应数据服务接口而非硬编码默认数据；"
                         + "若页面含多个 el-tab-pane，必须为每个标签页编写独立数据加载/CRUD 逻辑，禁止只实现第一个标签页或保留 Mock 硬编码数组；"
                         + "每个 const xxx = ref(...) 变量全局只能声明一次，禁止重复声明；"
-                        + "模板含上传组件时须定义 const getUploadAction = (tName) => `/lowCode/file/upload/${tName}`；"
+                        + "上传须 getUploadAction（含 window.__HC_BASE_API__）+ uploadHeaders；原生 el-upload 模板须 :headers=\"uploadHeaders\"；"
+                        + "部门树用 getDeptTree 赋值 deptTree，禁止 onMounted 调用未定义的 loadDeptTreeOptions；"
                         + "data-lc-type=relate 或 sys_dept/sys_user 关联字段禁止声明 xxxOptions（步骤3用 RelatedField）；"
                         + "只输出 <script setup> 围栏内代码，不要说明文字。",
                 step21Prompt,
                 modelName);
+        if (StringUtils.isEmpty(step21Result) || step21Result.trim().length() < 100) {
+            sseHelper.sendProgress(emitter, "warning", "[4/7] 步骤4 基础脚本输出异常（内容过短或为空），后续步骤质量可能受影响。");
+        } else if (!step21Result.contains("onMounted") && !step21Result.contains("getList")
+                && !step21Result.contains("getDetail")) {
+            sseHelper.sendProgress(emitter, "warning",
+                    "[4/7] 步骤4 基础脚本缺少核心生命周期/数据加载函数（onMounted/getList/getDetail），请关注步骤5生成质量。");
+        }
         sseHelper.sendProgress(emitter, "baseScript", step21Result);
         return step21Result;
     }
@@ -583,6 +643,22 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             sseHelper.sendProgress(emitter, "progress", "[6/7] 正在重写 HTML 模板，实现动态数据绑定...");
             String step3Result = generateStep3Template(step3PromptBase, step22Result, vueRetry, vueErrorContext);
             sseHelper.sendProgress(emitter, "template", step3Result);
+
+            // 多标签页完整性校验：生成的 Template 标签页数量不得少于原始页面
+            int originalTabCount = LowcodeTabContextHelper.countTabPanes(originalVueSource);
+            if (originalTabCount > 0 && vueRetry < MAX_RETRY - 1) {
+                int generatedTabCount = LowcodeTabContextHelper.countTabPanes(step3Result);
+                if (generatedTabCount < originalTabCount) {
+                    vueErrorContext = "生成的 Template 中只有 " + generatedTabCount + " 个 el-tab-pane，"
+                            + "原始页面有 " + originalTabCount + " 个，部分标签页未转换。"
+                            + "请输出全部 " + originalTabCount + " 个 el-tab-pane 的完整 Template，禁止省略任何标签页。";
+                    vueRetry++;
+                    log.warn("tabCount 跨步骤校验失败，重试次数: {}, 原始: {}, 生成: {}", vueRetry, originalTabCount, generatedTabCount);
+                    sseHelper.sendProgress(emitter, "warning",
+                            "检测到部分标签页未转换（" + generatedTabCount + "/" + originalTabCount + "），触发自动修复...");
+                    continue;
+                }
+            }
 
             sseHelper.sendProgress(emitter, "progress", "[7/7] 正在合并代码并进行 Vue 静态校验...");
             List<String> unresolvedCodes = dataServiceHelper.reconcileServicesFromScriptChecked(services, step22Result, step12Result);
@@ -652,14 +728,19 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
                     + "2. 成功码必须是 res.code === 200\n"
                     + "3. 若含多个 el-tab-pane，必须为每个标签页补全数据加载逻辑，禁止硬编码 Mock 数组\n"
                     + "4. 禁止重复声明同名 const ref 变量（如 zzbmOptions 只能声明一次）\n"
-                    + "5. 只输出 <script setup> 完整代码，不要说明文字";
+                    + "5. 列表页禁止 recordId/getDetail/watch(recordId)；详情页 getDetail 必须用 recordId.value 且 onMounted 兼容 props.id\n"
+                    + "6. 禁止 onMounted 调用未定义函数（如 loadDeptTreeOptions）；部门树结果赋 deptTree\n"
+                    + "7. advancedParams 每字段唯一 v-model；上传须 uploadHeaders\n"
+                    + "8. 只输出 <script setup> 完整代码，不要说明文字";
         }
         return deepSeekAiAdapter.generateText(
-                "你是一个前端全栈开发与图表可视化专家。必须为所有位置的 el-select/el-radio/el-checkbox/el-tree（含查询区）编写 categoryType 参数的 /system/categoryTree/tree 加载；禁止 params.type；选项 value 绑定 item.id；"
+                "你是一个前端全栈开发与图表可视化专家。必须为所有位置的 el-select/el-radio/el-checkbox/el-tree（含查询区/高级查询 advancedParams）编写 categoryType 参数的 /system/categoryTree/tree 加载；禁止 params.type；选项 value 绑定 item.id；"
                         + "data-lc-type=relate 或 sys_dept/sys_user 关联字段禁止声明 xxxOptions 或调 categoryTree（模板用 RelatedField 自行加载）；"
-                        + "合并 Base Script 时禁止重复声明同名 const ref 变量（如 zzbmOptions 只能声明一次）；"
+                        + "合并 Base Script 时禁止重复声明同名 const ref 变量（如 zzbmOptions 只能声明一次）；列表页禁止注入 recordId/getDetail/watch(recordId)；"
+                        + "详情页须 watch(recordId) 同步业务主键 ref 后 getDetail()；onMounted 取 id 须 props.id||route；"
+                        + "部门树 GET /system/user/deptTree 结果赋 deptTree，禁止只写缓存变量或调用未定义 loadDeptTreeOptions；"
                         + "若表单页含创建者/创建部门/创建单位等默认信息展示字段（create_by、dept_name、org_name 等），新增模式须调用 request.get('/getInfo') 填充创建者与 dept_id/unit_id，部门名取 user.dept.deptName，单位名通过 /system/user/deptTree 按 unitId 解析；查看/编辑模式在 getDetail 后根据 dept_id/unit_id 解析展示名，禁止 userStore.deptName（store 无此字段）；"
-                        + "含上传组件时须定义 const getUploadAction = (tName) => `/lowCode/file/upload/${tName}`；"
+                        + "上传须 getUploadAction（含 window.__HC_BASE_API__）+ uploadHeaders；advancedParams 每字段独立物理列名；"
                         + "表单提交成功后调用 handleFormSubmitSuccess(savedId) 代替直接调用 emit('success')，该函数已由平台注入，会同时处理弹窗关闭和独立页面跳转到查看页；"
                         + "若页面含多个 el-tab-pane，必须为每个标签页补全数据加载、子表 CRUD、时间线/图表逻辑，禁止硬编码 Mock 数组，Tab 内图表须在 activeTab 切换后 nextTick 初始化；"
                         + "只输出 <script setup> 完整代码。",
@@ -679,8 +760,9 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
         return deepSeekAiAdapter.generateText(
                 "你是一个前端开发专家。v-model/prop 必须使用附录 C 物理列名；所有下拉/单选/复选必须用 v-for 动态选项且变量名与 Script 一致；"
                         + "data-lc-type=relate 或 sys_dept/sys_user 关联字段必须用 RelatedField 组件，禁止 el-select+xxxOptions；"
-                        + "上传组件用 kebab-case（file-upload/image-upload），必须 :action=\"getUploadAction('物理表名')\"，禁止省略 action；"
-                        + "dynamic-renderer 必须用 getRoutePath(formPagePath)；"
+                        + "上传优先 file-upload；原生 el-upload 须 :headers=\"uploadHeaders\" 且 :action=\"getUploadAction('物理表名')\"；"
+                        + "dynamic-renderer 必须 :path=\"getRoutePath(formPagePath)\" :id=\"formId\" :mode=\"formModeVal\"，绝对禁止 data-id；"
+                        + "高级查询 advancedParams 每控件独立 v-model 物理列名，禁止两个 el-select 绑定同一字段；"
                         + "若页面含 el-tabs，必须输出全部 el-tab-pane 并逐页绑定 Script 变量，禁止只转换第一个标签页；"
                         + "只输出 <template> 代码块，保留 LC_DYNAMIC_START 及 data-lc-* 属性。",
                 step3Prompt,
@@ -766,6 +848,74 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             emitter.complete();
         } catch (Exception ex) {
             log.warn("Failed to complete SSE emitter: {}", ex.getMessage());
+        }
+    }
+
+    /**
+     * 检测页面源码中是否仍含有 Mock 静态对象数组（未完成动态化的标志）。
+     * 典型形式：ref([{...}])，即带有内联对象的非空 ref 初始值。
+     * 已转换的页面通常只有空 ref([]) 或基本类型，不含 ref([{。
+     */
+    private boolean hasMockArrayPatterns(String vueSource) {
+        if (StringUtils.isEmpty(vueSource)) {
+            return false;
+        }
+        return vueSource.contains("ref([{")
+                || vueSource.contains("ref( [{")
+                || vueSource.contains("ref([ {")
+                || vueSource.contains("ref(\n[{")
+                || vueSource.contains("ref(\r\n[{");
+    }
+
+    /**
+     * 检测页面源码中是否存在 recordId 或 formMode 被引用但未声明的情况。
+     * 此类情况通常由 isDetailOrFormPage 误判导致 injectDetailPagePropsAndLoaders 未执行。
+     */
+    private boolean hasUndeclaredKeyVars(String vueSource) {
+        if (StringUtils.isEmpty(vueSource)) {
+            return false;
+        }
+        boolean recordIdUsedNotDeclared = vueSource.contains("recordId") && !vueSource.contains("const recordId");
+        boolean formModeUsedNotDeclared = vueSource.contains("formMode") && !vueSource.contains("const formMode");
+        return recordIdUsedNotDeclared || formModeUsedNotDeclared;
+    }
+
+    /**
+     * 快速注入修复：直接向已转换页面的 script 块注入 props/recordId/formMode 定义，
+     * 无需重跑 LLM 流水线，修复后触发 Vite 重新编译。
+     *
+     * @return true 表示修复并编译成功；false 表示修复失败（调用方应继续走完整转换流程）
+     */
+    private boolean applyQuickVarInjectionPatch(SysLcPageSource source, SseEmitter emitter) {
+        String vueSource = source.getVueSource();
+        try {
+            String scriptContent = LowcodeVueTextUtil.extractVueBlock(vueSource, "script");
+            if (StringUtils.isEmpty(scriptContent)) {
+                log.warn("快速注入修复：未能提取 script 块内容");
+                return false;
+            }
+            String patched = scriptInjector.injectDetailPagePropsAndLoaders(scriptContent);
+            if (patched.equals(scriptContent)) {
+                log.warn("快速注入修复：injectDetailPagePropsAndLoaders 未变更脚本内容");
+                return false;
+            }
+            int idx = vueSource.indexOf(scriptContent);
+            if (idx < 0) {
+                log.warn("快速注入修复：在 vueSource 中找不到 script 块，跳过");
+                return false;
+            }
+            String patchedVue = vueSource.substring(0, idx) + patched
+                    + vueSource.substring(idx + scriptContent.length());
+            source.setVueSource(patchedVue);
+            sysLcDynamicPageService.saveSource(source);
+            sseHelper.sendProgress(emitter, "info", "props/recordId/formMode 定义已注入，正在重新编译...");
+            PagePublishDTO publishDTO = buildPublishDto(source);
+            sysLcDynamicPageService.publishVersion(publishDTO);
+            sseHelper.sendProgress(emitter, "info", "Vite 编译通过，修复完成！");
+            return true;
+        } catch (Exception e) {
+            log.warn("快速注入修复异常，将回退至完整转换流程: {}", e.getMessage());
+            return false;
         }
     }
 }

@@ -131,20 +131,149 @@ function transformVueSource(vueSource, installedPkgs = []) {
     transformed = transformed.replace(scriptSetupRegex, '$1' + consoleSafeguard);
   }
 
-  // 上传组件 action 兜底：模板引用了 getUploadAction 但 Script 未定义时自动注入
-  const needsUploadAction = /getUploadAction\s*\(/.test(transformed);
-  const hasUploadActionDef = /^[ \t]*const\s+getUploadAction\s*=\s*(?:async\s*)?\([^)]*\)\s*=>/m.test(transformed);
-  if (needsUploadAction && !hasUploadActionDef) {
-    const uploadHelper = "\nconst getUploadAction = (tName) => `/lowCode/file/upload/${tName}`;\n";
+  // file-upload 组件内部会拼接 BASE_API，getUploadAction 只返回相对路径；原生 el-upload 模板须自行加 __HC_BASE_API__
+  const uploadActionOnly = "\nconst getUploadAction = (tName) => `/lowCode/file/upload/${tName}`;\n";
+  const uploadHeadersOnly = "\nconst getToken = () => { const m = document.cookie.match(/Admin-Token=([^;]+)/); return m ? decodeURIComponent(m[1]) : ((window.__HC_STORES__ && window.__HC_STORES__.user && window.__HC_STORES__.user.token) || ''); };\nconst uploadHeaders = computed(() => { const h = { Authorization: 'Bearer ' + getToken(), Accept: 'application/json' }; const appId = sessionStorage.getItem('App-Id'); if (appId) h['X-App-Id'] = appId; return h; });\n";
+  const uploadHelperFull = uploadHeadersOnly + uploadActionOnly;
+
+  const injectUploadHelper = (helper) => {
     const routerAnchor = /(const\s+router\s*=\s*useRouter\(\);\s*\n)/;
     if (routerAnchor.test(transformed)) {
-      transformed = transformed.replace(routerAnchor, `$1${uploadHelper}`);
+      transformed = transformed.replace(routerAnchor, `$1${helper}`);
     } else if (scriptSetupRegex.test(transformed)) {
-      transformed = transformed.replace(scriptSetupRegex, `$1${uploadHelper}`);
+      transformed = transformed.replace(scriptSetupRegex, `$1${helper}`);
     } else {
-      transformed += uploadHelper;
+      transformed += helper;
     }
-    console.log('[BUILD] Auto-injected getUploadAction helper');
+  };
+
+  const hasUploadActionDef = /^[ \t]*const\s+getUploadAction\s*=\s*(?:async\s*)?\([^)]*\)\s*=>/m.test(transformed);
+  const hasUploadHeadersDef = /^[ \t]*const\s+uploadHeaders\s*=/m.test(transformed);
+  const hasElUpload = /<el-upload\b/i.test(transformed);
+  const needsUploadAction = /getUploadAction\s*\(/.test(transformed);
+
+  if (needsUploadAction && !hasUploadActionDef && hasElUpload && !hasUploadHeadersDef) {
+    injectUploadHelper(uploadHelperFull);
+    console.log('[BUILD] Auto-injected getUploadAction + uploadHeaders helpers');
+  } else {
+    if (hasElUpload && !hasUploadHeadersDef) {
+      injectUploadHelper(uploadHeadersOnly);
+      console.log('[BUILD] Auto-injected uploadHeaders helper');
+    }
+    if (needsUploadAction && !hasUploadActionDef) {
+      injectUploadHelper(uploadActionOnly);
+      console.log('[BUILD] Auto-injected getUploadAction helper');
+    }
+  }
+  if (hasUploadActionDef) {
+    transformed = transformed.replace(
+      /(const\s+getUploadAction\s*=\s*(?:async\s*)?\([^)]*\)\s*=>\s*)(?:\(window\.__HC_BASE_API__\s*\|\|\s*''\)\s*\+\s*)?`(\/lowCode\/file\/upload\/\$\{tName\})`/g,
+      "$1`$2`"
+    );
+  }
+
+  // 为原生 el-upload 补全 :headers；附件上传的 :action 须含 __HC_BASE_API__（由转换阶段写入模板）
+  if (hasElUpload) {
+    transformed = transformed.replace(
+      /(<el-upload\b)([^>/]*)([^>]*>)/gi,
+      (match, tag, attrs, closing) => {
+        let newAttrs = attrs;
+        if (!newAttrs.includes(':headers') && !newAttrs.includes(' headers=')) {
+          newAttrs += ' :headers="uploadHeaders"';
+        }
+        if (!newAttrs.includes('importUploadUrl') && !newAttrs.includes('handleImport')
+            && newAttrs.includes('getUploadAction(') && !newAttrs.includes('__HC_BASE_API__')) {
+          newAttrs = newAttrs.replace(
+            /:action\s*=\s*"getUploadAction\('([^']+)'\)"/,
+            ':action="(window.__HC_BASE_API__ || \'\') + getUploadAction(\'$1\')"'
+          );
+        }
+        return `${tag}${newAttrs}${closing}`;
+      }
+    );
+  }
+
+  // recordId / formMode 兜底：watch 引用了 recordId 但未声明时避免 ReferenceError
+  const hasRecordIdDef = /^[ \t]*const\s+recordId\s*=/m.test(transformed);
+  const hasFormModeDef = /^[ \t]*const\s+formMode\s*=/m.test(transformed);
+  const usesRecordId = /\brecordId\b/.test(transformed);
+  const usesFormMode = /\bformMode\b/.test(transformed);
+  const injectAfterRouter = (block) => {
+    const routerAnchor = /(const\s+router\s*=\s*useRouter\(\);\s*\n)/;
+    if (routerAnchor.test(transformed)) {
+      transformed = transformed.replace(routerAnchor, `$1${block}`);
+      return true;
+    }
+    const routeAnchor = /(const\s+route\s*=\s*useRoute\(\);\s*\n)/;
+    if (routeAnchor.test(transformed)) {
+      transformed = transformed.replace(routeAnchor, `$1${block}`);
+      return true;
+    }
+    return false;
+  };
+  if (usesRecordId && !hasRecordIdDef) {
+    let recordBlock = '';
+    if (!/^[ \t]*const\s+props\s*=/m.test(transformed)) {
+      recordBlock += "const props = typeof __props !== 'undefined' ? __props : {};\n";
+    }
+    recordBlock += "const recordId = computed(() => props.id || route.query.id || route.params.id || '');\n";
+    if (injectAfterRouter(recordBlock)) {
+      console.log('[BUILD] Auto-injected recordId helper');
+    }
+  }
+  if (usesFormMode && !hasFormModeDef) {
+    const formModeBlock = "const formMode = computed(() => {\n"
+      + "  let m = (props.mode || route.query.mode || route.params.mode || '').toString().toLowerCase().trim();\n"
+      + "  if (['edit', 'update', 'modify'].includes(m)) return 'update';\n"
+      + "  if (['add', 'create', 'new'].includes(m)) return 'add';\n"
+      + "  if (['copy', 'clone'].includes(m)) return 'copy';\n"
+      + "  if (['view', 'detail', 'read'].includes(m)) return 'view';\n"
+      + "  return recordId.value ? 'view' : 'add';\n"
+      + "});\n";
+    if (injectAfterRouter(formModeBlock)) {
+      console.log('[BUILD] Auto-injected formMode helper');
+    }
+  }
+
+  // 移除错误的 loadDeptTreeOptions 调用（函数不存在会导致 onMounted 中断）
+  if (/loadDeptTreeOptions\s*\(/.test(transformed) && !/^[ \t]*const\s+loadDeptTreeOptions\s*=/m.test(transformed)) {
+    transformed = transformed.replace(/await\s+loadDeptTreeOptions\(\)\s*;\s*/g, '');
+    console.log('[BUILD] Removed orphan loadDeptTreeOptions() call');
+  }
+
+  // dynamic-renderer 须传 id 而非 data-id，否则弹窗详情页收不到 props.id
+  if (/<dynamic-renderer\b/i.test(transformed) || /dynamic_renderer/i.test(transformed)) {
+    transformed = transformed.replace(/"data-id":/g, 'id:');
+    transformed = transformed.replace(/:data-id="/g, ':id="');
+  }
+  // 详情页 onMounted 须从 props.id 读取主键（弹窗模式）
+  if (/\bgetDetail\b/.test(transformed)) {
+    transformed = transformed.replace(
+      /const id = route\.params\.id \|\| route\.query\.id \|\| ''/g,
+      "const id = (typeof props !== 'undefined' && props.id) || route.params.id || route.query.id || ''"
+    );
+  }
+
+  // 详情页查看模式：form/itemForm 输入控件注入 disabled（AI 模板常缺失）
+  if (/\bformMode\b/.test(transformed) && /modelValue:\s*(?:form|itemForm)\./.test(transformed)) {
+    transformed = transformed.replace(
+      /(modelValue: (?:form|itemForm)\.[a-zA-Z0-9_]+,)\n(\s+)(?!disabled:)/g,
+      "$1\n$2disabled: formMode.value === 'view',\n$2"
+    );
+    transformed = transformed.replace(
+      /disabled: formMode\.value === 'view',([\s\S]*?\}, null, 8 \/\* PROPS \*\/, \[)([^\]]*)(\]\))/g,
+      (m, mid, props, end) => (props.includes('"disabled"') ? m : m.replace(`[${props}]`, `[${props}, "disabled"]`))
+    );
+    console.log('[BUILD] Injected form view-mode disabled bindings');
+  }
+
+  // 列表页误注入的 recordId watch（无 getDetail/loadDetail）会导致 ReferenceError
+  if (!/\bgetDetail\b/.test(transformed) && !/\bloadDetail\b/.test(transformed)) {
+    const orphanWatch = /\nwatch\(\(\) => \[recordId\.value, formMode\.value\],[\s\S]*?\}, \{ immediate: true \}\);\s*/;
+    if (orphanWatch.test(transformed)) {
+      transformed = transformed.replace(orphanWatch, '\n');
+      console.log('[BUILD] Removed orphan recordId watch from list page');
+    }
   }
 
   // A. Scan for all require(...) calls in the vueSource and shim them with ESM equivalents

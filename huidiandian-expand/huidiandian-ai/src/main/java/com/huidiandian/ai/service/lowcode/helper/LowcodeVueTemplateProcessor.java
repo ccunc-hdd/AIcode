@@ -51,11 +51,8 @@ public class LowcodeVueTemplateProcessor {
         normalized = ensureElTreeProps(normalized);
         normalized = ensureElTreeSelectProps(normalized, originalSource);
         normalized = syncTableColumnProps(normalized, originalSource, fieldMapping);
-        // 列表页查询区/工具栏/表格不应绑定 formMode 禁用（formMode 仅用于表单页/弹窗内控件）
-        normalized = normalized.replace(":disabled=\"formMode === 'view'\"", "");
-        normalized = normalized.replace(":disabled=\"formMode === &quot;view&quot;\"", "");
-        normalized = normalized.replace("v-if=\"formMode !== 'view'\"", "");
-        normalized = normalized.replace("v-if=\"formMode !== &quot;view&quot;\"", "");
+        // 仅剥离列表查询区 queryParams/advancedParams 上的 formMode 禁用，保留 form 字段的查看只读
+        normalized = stripListQueryFormModeDisabled(normalized);
         normalized = normalized.replaceAll(
                 ":path=\"formPagePath(\\.value)?\"",
                 ":path=\"getRoutePath(formPagePath)\"");
@@ -69,7 +66,80 @@ public class LowcodeVueTemplateProcessor {
         normalized = componentReplacer.replaceSpecialComponents(normalized, originalSource, step11Result,
                 modelTableName, detectDisabledExpr(normalized));
         normalized = componentReplacer.ensureUploadComponentAction(normalized, modelTableName, originalSource);
+        normalized = ensureFormViewModeDisabled(normalized);
         return normalized;
+    }
+
+    /**
+     * 列表页查询区不应绑定 formMode 禁用；详情 form 字段须保留/注入查看只读。
+     */
+    private String stripListQueryFormModeDisabled(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return template;
+        }
+        String result = template;
+        String[] tags = {"el-input", "el-select", "el-tree-select", "el-date-picker", "el-slider", "el-input-number"};
+        for (String tag : tags) {
+            Pattern pattern = Pattern.compile(
+                    "<" + tag + "\\b([^>]*v-model=\"(?:queryParams|advancedParams)\\.[^\"]+\"[^>]*)"
+                            + "\\s*:disabled=\"formMode === 'view'\"([^>]*>)",
+                    Pattern.CASE_INSENSITIVE);
+            result = pattern.matcher(result).replaceAll("<" + tag + "$1$2>");
+            Pattern patternQuot = Pattern.compile(
+                    "<" + tag + "\\b([^>]*v-model=\"(?:queryParams|advancedParams)\\.[^\"]+\"[^>]*)"
+                            + "\\s*:disabled=\"formMode === &quot;view&quot;\"([^>]*>)",
+                    Pattern.CASE_INSENSITIVE);
+            result = patternQuot.matcher(result).replaceAll("<" + tag + "$1$2>");
+        }
+        return result;
+    }
+
+    /**
+     * 详情/表单页：为 v-model="form.xxx" 的输入控件注入查看只读。
+     */
+    public String ensureFormViewModeDisabled(String template) {
+        if (StringUtils.isEmpty(template) || !template.contains("v-model=\"form.")) {
+            return template;
+        }
+        String result = template;
+        String[] tags = {"el-input", "el-select", "el-tree-select", "el-date-picker", "el-slider", "el-input-number",
+                "el-switch"};
+        for (String tag : tags) {
+            result = injectFormViewDisabledOnTag(result, tag);
+        }
+        if (!result.contains("v-if=\"formMode !== 'view'\"") && result.contains("handleSubmit")) {
+            result = result.replace(
+                    "<el-button type=\"primary\" @click=\"handleSubmit\"",
+                    "<el-button v-if=\"formMode !== 'view'\" type=\"primary\" @click=\"handleSubmit\"");
+            result = result.replace(
+                    "<el-button type=\"success\" @click=\"handleSaveDraft\"",
+                    "<el-button v-if=\"formMode !== 'view'\" type=\"success\" @click=\"handleSaveDraft\"");
+        }
+        return result;
+    }
+
+    private String injectFormViewDisabledOnTag(String template, String tagName) {
+        Pattern pattern = Pattern.compile(
+                "<" + tagName + "\\b((?:(?!:disabled)[^>])*)(/?>)",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String attrs = matcher.group(1);
+            if (!attrs.contains("v-model=\"form.")) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            if (attrs.contains(":disabled=")) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            String replacement = "<" + tagName + attrs + " :disabled=\"formMode === 'view'\"" + matcher.group(2);
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+            log.info("已为 {} 注入查看只读 disabled", tagName);
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
     }
 
     /**
@@ -99,7 +169,129 @@ public class LowcodeVueTemplateProcessor {
         matcher.appendTail(sb);
         result = sb.toString();
         result = fixFormItemsByOriginalProps(result, originalPropToField);
+        result = fixFormItemsByLabel(result, buildOriginalLabelToFieldMap(originalSource));
+        result = fixAdvancedSelectByLabel(result);
         return result;
+    }
+
+    /**
+     * 按原始模板 label→字段映射修正表单区重复 v-model（如计划名称与优先级均绑 form.category_id）。
+     */
+    private String fixFormItemsByLabel(String template, Map<String, String> labelToField) {
+        if (StringUtils.isEmpty(template) || labelToField.isEmpty()) {
+            return template;
+        }
+        Map<String, Long> formVModelUsage = new HashMap<>();
+        Matcher usageMatcher = Pattern.compile("v-model=\"form\\.([a-zA-Z0-9_]+)\"").matcher(template);
+        while (usageMatcher.find()) {
+            formVModelUsage.merge(usageMatcher.group(1), 1L, Long::sum);
+        }
+        if (formVModelUsage.values().stream().noneMatch(count -> count > 1)) {
+            return template;
+        }
+        Pattern formItemPattern = Pattern.compile(
+                "<el-form-item\\s+label=\"([^\"]+)\"([^>]*)>([\\s\\S]*?)</el-form-item>",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = formItemPattern.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        boolean changed = false;
+        while (matcher.find()) {
+            String label = matcher.group(1).trim();
+            String field = labelToField.get(label);
+            if (StringUtils.isEmpty(field)) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            String attrs = matcher.group(2);
+            if (attrs.contains("prop=\"")) {
+                attrs = attrs.replaceAll("\\bprop=\"[^\"]+\"", "prop=\"" + field + "\"");
+            } else {
+                attrs = attrs + " prop=\"" + field + "\"";
+            }
+            String inner = fixVModelInBlock(matcher.group(3), field);
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(
+                    "<el-form-item label=\"" + label + "\"" + attrs + ">" + inner + "</el-form-item>"));
+            changed = true;
+        }
+        matcher.appendTail(sb);
+        if (changed) {
+            log.info("已按 label 修正表单重复 v-model 绑定");
+        }
+        return changed ? sb.toString() : template;
+    }
+
+    private Map<String, String> buildOriginalLabelToFieldMap(String originalSource) {
+        Map<String, String> map = new LinkedHashMap<>();
+        if (StringUtils.isEmpty(originalSource)) {
+            return map;
+        }
+        Pattern formItemPattern = Pattern.compile(
+                "<el-form-item\\b[^>]*\\blabel=\"([^\"]+)\"[^>]*\\bprop=\"([^\"]+)\"[^>]*>([\\s\\S]*?)</el-form-item>",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = formItemPattern.matcher(originalSource);
+        while (matcher.find()) {
+            String label = matcher.group(1).trim();
+            String prop = matcher.group(2);
+            Matcher vModelMatcher = V_MODEL_PATTERN.matcher(matcher.group(3));
+            if (vModelMatcher.find()) {
+                map.putIfAbsent(label, vModelMatcher.group(2));
+            } else {
+                map.putIfAbsent(label, prop);
+            }
+        }
+        return map;
+    }
+
+    /**
+     * 高级查询等无 prop 的表单项：按 label + 选项变量修正重复 v-model（如优先级/审核状态均绑到 lc_gzjh）。
+     */
+    public String fixAdvancedSelectByLabel(String template) {
+        if (StringUtils.isEmpty(template) || !template.contains("advancedParams.")) {
+            return template;
+        }
+        Pattern formItemPattern = Pattern.compile(
+                "<el-form-item\\s+label=\"([^\"]+)\"([^>]*)>([\\s\\S]*?)</el-form-item>",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = formItemPattern.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        boolean changed = false;
+        while (matcher.find()) {
+            String label = matcher.group(1);
+            String inner = matcher.group(3);
+            String field = resolveAdvancedSelectField(label, inner);
+            if (StringUtils.isEmpty(field)) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            String fixedInner = fixVModelInBlock(inner, field);
+            if (!fixedInner.equals(inner)) {
+                changed = true;
+            }
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(
+                    "<el-form-item label=\"" + label + "\"" + matcher.group(2) + ">" + fixedInner + "</el-form-item>"));
+        }
+        matcher.appendTail(sb);
+        if (changed) {
+            log.info("已按 label 修正高级查询下拉 v-model 重复绑定");
+        }
+        return changed ? sb.toString() : template;
+    }
+
+    private String resolveAdvancedSelectField(String label, String inner) {
+        if (!inner.contains("el-select") || !inner.contains("advancedParams.")) {
+            return null;
+        }
+        if ((label.contains("优先级") || label.contains("优先"))
+                && (inner.contains("priorityOptions") || inner.contains("category_id")
+                        || inner.contains("lc_gzjh_category_id"))) {
+            return "category_id";
+        }
+        if ((label.contains("审核状态") || (label.contains("状态") && inner.contains("statusOptions")))
+                && (inner.contains("statusOptions") || inner.contains("shzt")
+                        || inner.contains("lc_gzjh_shzt"))) {
+            return "shzt";
+        }
+        return null;
     }
 
     /**

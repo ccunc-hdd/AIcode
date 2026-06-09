@@ -14,6 +14,7 @@ import com.huidiandian.common.utils.StringUtils;
 public class LowcodeVueDetailPageInjector {
     private static final Logger log = LoggerFactory.getLogger(LowcodeVueDetailPageInjector.class);
     private static final String SYSTEM_INFO_MARKER = "__LC_SYSTEM_INFO_FILL__";
+    private static final String GETDETAIL_ENRICH_MARKER = "__LC_GETDETAIL_ENRICH_PATCHED__";
 
     private static final String DEFINE_PROPS_LINE =
             "const props = defineProps({ id: [String, Number], mode: { type: String } });";
@@ -59,11 +60,12 @@ public class LowcodeVueDetailPageInjector {
         }
         try {
             String result = removeBrokenUserStoreFill(script);
+            result = removeOrphanSetupEnrichCall(result);
             if (result.contains(SYSTEM_INFO_MARKER)) {
                 return result;
             }
-            result = injectSystemInfoHelperBlock(result);
             result = patchGetDetailForSystemDisplay(result);
+            result = injectSystemInfoHelperBlock(result);
             log.info("已为表单页注入系统默认信息（创建者/部门/单位）填充逻辑");
             return result;
         } catch (Exception e) {
@@ -98,7 +100,7 @@ public class LowcodeVueDetailPageInjector {
     private String injectSystemInfoHelperBlock(String script) {
         String block = "\n// " + SYSTEM_INFO_MARKER + "\n"
                 + "let __lcDeptTreeCache = null;\n"
-                + "const __lcResolveDeptTreeLabel = (tree, id) => {\n"
+                + "function __lcResolveDeptTreeLabel(tree, id) {\n"
                 + "  if (id === undefined || id === null || id === '' || !tree?.length) return '';\n"
                 + "  const stack = [...tree];\n"
                 + "  while (stack.length) {\n"
@@ -107,23 +109,23 @@ public class LowcodeVueDetailPageInjector {
                 + "    if (node.children?.length) stack.push(...node.children);\n"
                 + "  }\n"
                 + "  return '';\n"
-                + "};\n"
-                + "const __lcLoadDeptTreeCache = async () => {\n"
+                + "}\n"
+                + "async function __lcLoadDeptTreeCache() {\n"
                 + "  if (__lcDeptTreeCache) return __lcDeptTreeCache;\n"
                 + "  try {\n"
                 + "    const res = await request.get('/system/user/deptTree');\n"
                 + "    if (res.code === 200) __lcDeptTreeCache = res.data || [];\n"
                 + "  } catch (e) { /* ignore */ }\n"
                 + "  return __lcDeptTreeCache || [];\n"
-                + "};\n"
-                + "const __lcFirstExistingKey = (obj, keys) => {\n"
+                + "}\n"
+                + "function __lcFirstExistingKey(obj, keys) {\n"
                 + "  for (const k of keys) {\n"
                 + "    if (k && Object.prototype.hasOwnProperty.call(obj, k)) return k;\n"
                 + "  }\n"
                 + "  return '';\n"
-                + "};\n"
-                + "const __lcIsEmpty = (v) => v === undefined || v === null || v === '';\n"
-                + "const __lcTryFillDisplayFromId = (tree, idKey, idVal) => {\n"
+                + "}\n"
+                + "function __lcIsEmpty(v) { return v === undefined || v === null || v === ''; }\n"
+                + "function __lcTryFillDisplayFromId(tree, idKey, idVal) {\n"
                 + "  const m = String(idKey).match(/^(.*?)(?:_id|Id)$/);\n"
                 + "  if (!m) return;\n"
                 + "  const prefix = m[1];\n"
@@ -139,8 +141,8 @@ public class LowcodeVueDetailPageInjector {
                 + "  if (!__lcIsEmpty(form[nameKey])) return;\n"
                 + "  const label = __lcResolveDeptTreeLabel(tree, idVal);\n"
                 + "  if (!__lcIsEmpty(label)) form[nameKey] = label;\n"
-                + "};\n"
-                + "const __lcEnrichSystemDisplayFields = async () => {\n"
+                + "}\n"
+                + "async function __lcEnrichSystemDisplayFields() {\n"
                 + "  const tree = await __lcLoadDeptTreeCache();\n"
                 + "  Object.keys(form || {}).forEach((key) => {\n"
                 + "    if (!key || !/(?:_id|Id)$/.test(key)) return;\n"
@@ -148,8 +150,8 @@ public class LowcodeVueDetailPageInjector {
                 + "    if (__lcIsEmpty(idVal)) return;\n"
                 + "    __lcTryFillDisplayFromId(tree, key, idVal);\n"
                 + "  });\n"
-                + "};\n"
-                + "const __lcFillSystemDisplayFieldsForAdd = async () => {\n"
+                + "}\n"
+                + "async function __lcFillSystemDisplayFieldsForAdd() {\n"
                 + "  try {\n"
                 + "    const res = await request.get('/getInfo');\n"
                 + "    if (res.code !== 200 || !res.user) return;\n"
@@ -172,17 +174,34 @@ public class LowcodeVueDetailPageInjector {
                 + "      __lcTryFillDisplayFromId(tree, key, idVal);\n"
                 + "    });\n"
                 + "  } catch (e) { /* ignore */ }\n"
-                + "};\n"
+                + "}\n"
                 + "watch(() => formMode.value, (mode) => {\n"
                 + "  if (mode === 'add' || mode === 'copy') {\n"
                 + "    if (typeof fillSystemDisplayFieldsForAdd === 'function') fillSystemDisplayFieldsForAdd();\n"
                 + "    else __lcFillSystemDisplayFieldsForAdd();\n"
                 + "  }\n"
                 + "}, { immediate: true });\n";
+        if (script.contains("watch(() => [recordId.value")) {
+            return insertBeforeGroup1(script, "(watch\\(\\(\\) => \\[recordId\\.value)", block);
+        }
         if (script.contains("onMounted(")) {
             return insertBeforeGroup1(script, "(onMounted\\()", block);
         }
         return script + block;
+    }
+
+    /** 移除 setup 顶层误注入的 enrich，避免在 helper 声明前执行并触发 TDZ */
+    private String removeOrphanSetupEnrichCall(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String result = script.replaceAll(
+                "(?m)^[ \\t]*await \\(typeof enrichSystemDisplayFields === 'function' \\? enrichSystemDisplayFields\\(\\) : __lcEnrichSystemDisplayFields\\(\\)\\);\\s*\\n?",
+                "");
+        if (!result.equals(script)) {
+            log.info("已移除 setup 顶层误注入的系统信息 enrich 调用");
+        }
+        return result;
     }
 
     /** 在首个捕获组前插入内容（用字符串拼接，避免 replacement 中 $ 被误解析） */
@@ -206,12 +225,11 @@ public class LowcodeVueDetailPageInjector {
     }
 
     private String patchGetDetailForSystemDisplay(String script) {
-        if (script.contains("__lcEnrichSystemDisplayFields(")
-                || script.contains("typeof enrichSystemDisplayFields")
-                || script.contains("await enrichSystemDisplayFields();")) {
+        if (script.contains(GETDETAIL_ENRICH_MARKER)) {
             return script;
         }
-        String enrichCall = "\n      await (typeof enrichSystemDisplayFields === 'function' ? enrichSystemDisplayFields() : __lcEnrichSystemDisplayFields());";
+        String enrichCall = "\n      // " + GETDETAIL_ENRICH_MARKER + "\n"
+                + "      await (typeof enrichSystemDisplayFields === 'function' ? enrichSystemDisplayFields() : __lcEnrichSystemDisplayFields());";
         String patched = appendAfterGroup1(script,
                 "(Object\\.keys\\(form\\)\\.forEach\\(\\s*key\\s*=>\\s*\\{[\\s\\S]*?\\}\\s*\\)\\s*;)",
                 enrichCall);
@@ -241,13 +259,31 @@ public class LowcodeVueDetailPageInjector {
         }
     }
 
+    /**
+     * 列表页误注入的 recordId watch 会导致 ReferenceError，在无 getDetail/loadDetail 时移除。
+     */
+    public String removeOrphanRecordIdWatch(String script) {
+        if (StringUtils.isEmpty(script) || script.contains("getDetail") || script.contains("loadDetail")) {
+            return script;
+        }
+        String result = script.replaceAll(
+                "(?s)\\nwatch\\(\\(\\) => \\[recordId\\.value, formMode\\.value\\],.*?\\}, \\{ immediate: true \\}\\);\\s*",
+                "\n");
+        if (!result.equals(script)) {
+            log.info("已移除列表页误注入的 recordId watch");
+        }
+        return result;
+    }
+
     private String doInjectDetailPagePropsAndLoaders(String script) {
         String result = ensureComputedInScript(script);
         result = ensureRouteSetup(result);
         result = ensureDefineProps(result);
         result = ensureRecordIdAndFormMode(result);
         result = normalizeDetailLoadUrls(result);
+        result = ensureDetailIdFromProps(result);
         result = ensureRecordIdWatch(result);
+        result = ensureDetailIdWatchSync(result);
         result = ensureWatchImport(result);
         result = injectFormSubmitSuccessHandler(result);
         log.info("已为详情/表单页注入 props.id/mode 双兼容及 recordId 数据加载监听");
@@ -284,27 +320,94 @@ public class LowcodeVueDetailPageInjector {
     }
 
     private String ensureRecordIdAndFormMode(String script) {
-        if (!script.contains("recordId")) {
-            String block = RECORD_ID_COMPUTED + "\n" + FORM_MODE_COMPUTED + "\n";
+        if (!hasRecordIdDeclaration(script)) {
+            StringBuilder block = new StringBuilder(RECORD_ID_COMPUTED).append("\n");
+            if (!hasFormModeDeclaration(script)) {
+                block.append(FORM_MODE_COMPUTED).append("\n");
+            }
+            String blockStr = block.toString();
             if (script.contains("const props = defineProps")) {
-                return script.replaceFirst("(const props = defineProps\\([^;]+;\\s*\\n)", "$1" + block);
+                return script.replaceFirst("(const props = defineProps\\([^;]+;\\s*\\n)", "$1" + blockStr);
             }
-            return insertAfterRouteSetup(script, block);
+            if (script.contains("const props = __props")) {
+                return script.replaceFirst("(const props = __props;\\s*\\n)", "$1" + blockStr);
+            }
+            return insertAfterRouteSetup(script, blockStr);
         }
-        if (!script.contains("props.id") && !script.contains("props?.id")) {
-            String block = RECORD_ID_COMPUTED + "\n" + FORM_MODE_COMPUTED + "\n";
-            if (script.contains("const recordId = ref(")) {
-                return script.replaceFirst("const recordId = ref\\([^;]+;\\s*\\n", block);
-            }
-            if (script.contains("const recordId = computed(")) {
-                return script.replaceFirst("const recordId = computed\\([^;]+;\\s*\\n", RECORD_ID_COMPUTED + "\n");
-            }
-            return insertAfterRouteSetup(script, block);
+        if (script.contains("const recordId = ref(")) {
+            script = script.replaceFirst("const recordId = ref\\([^;]+;\\s*\\n", RECORD_ID_COMPUTED + "\n");
         }
-        if (!script.contains("const formMode = computed")) {
+        if (!hasFormModeDeclaration(script)) {
             return insertAfterRouteSetup(script, FORM_MODE_COMPUTED + "\n");
         }
         return script;
+    }
+
+    private boolean hasRecordIdDeclaration(String script) {
+        return Pattern.compile("^[ \\t]*const\\s+recordId\\s*=", Pattern.MULTILINE).matcher(script).find();
+    }
+
+    private boolean hasFormModeDeclaration(String script) {
+        return Pattern.compile("^[ \\t]*const\\s+formMode\\s*=", Pattern.MULTILINE).matcher(script).find();
+    }
+
+    private String ensureDetailIdFromProps(String script) {
+        String result = script;
+        result = result.replaceAll(
+                "const id = route\\.params\\.id \\|\\| route\\.query\\.id \\|\\| ''",
+                "const id = props.id || route.params.id || route.query.id || ''");
+        result = result.replaceAll(
+                "const id = route\\.query\\.id \\|\\| route\\.params\\.id \\|\\| ''",
+                "const id = props.id || route.params.id || route.query.id || ''");
+        return result;
+    }
+
+    /**
+     * 详情页 getDetail 使用独立 *Id 变量时，watch(recordId) 须同步赋值后再加载。
+     */
+    private String ensureDetailIdWatchSync(String script) {
+        if (!script.contains("watch(() => [recordId.value") || !script.contains("getDetail")) {
+            return script;
+        }
+        String detailIdVar = detectDetailIdVar(script);
+        if (StringUtils.isEmpty(detailIdVar) || script.contains(detailIdVar + ".value = newId")) {
+            return script;
+        }
+        String syncBlock = "  if (typeof isReadonly !== 'undefined') isReadonly.value = newMode === 'view';\n"
+                + "  if (newId && !['add', 'relate', 'copy'].includes(newMode)) {\n"
+                + "    " + detailIdVar + ".value = newId;\n"
+                + "    if (typeof isNew !== 'undefined') isNew.value = false;\n";
+        String result = script.replaceAll(
+                "(?s)(watch\\(\\(\\) => \\[recordId\\.value, formMode\\.value\\], \\(\\[newId, newMode\\]\\) => \\{\\s*)"
+                        + "if \\(newId && !\\['add', 'relate'\\]\\.includes\\(newMode\\)\\)",
+                "$1" + syncBlock);
+        if (!result.equals(script)) {
+            result = result.replace(
+                    "if (typeof getDetail === 'function') getDetail();",
+                    "    if (typeof getDetail === 'function') getDetail();\n  }");
+            log.info("已修正 recordId watch：同步 {} 后再 getDetail", detailIdVar);
+        }
+        return result;
+    }
+
+    private static final java.util.Set<String> NON_DETAIL_ID_VARS = new java.util.HashSet<>(
+            java.util.Arrays.asList("draftCategoryId", "pendingCategoryId", "categoryId", "formId"));
+
+    private String detectDetailIdVar(String script) {
+        Pattern p = Pattern.compile("const\\s+([a-zA-Z][a-zA-Z0-9]*Id)\\s*=\\s*ref\\s*\\(");
+        Matcher m = p.matcher(script);
+        while (m.find()) {
+            String name = m.group(1);
+            if (NON_DETAIL_ID_VARS.contains(name) || "recordId".equals(name)) {
+                continue;
+            }
+            if (script.contains(name + ".value") && script.contains("getDetail")) {
+                if (script.contains("/lowCode/data/") && script.contains(name + ".value")) {
+                    return name;
+                }
+            }
+        }
+        return null;
     }
 
     private String normalizeDetailLoadUrls(String script) {
@@ -325,16 +428,28 @@ public class LowcodeVueDetailPageInjector {
         if (script.contains("watch(() => [recordId.value") || script.contains("watch(recordId")) {
             return script;
         }
-        String watchBlock = "\nwatch(() => [recordId.value, formMode.value], ([newId, newMode]) => {\n"
-                + "  if (newId && !['add', 'relate'].includes(newMode)) {\n"
-                + "    if (typeof getDetail === 'function') getDetail();\n"
-                + "    else if (typeof loadDetail === 'function') loadDetail();\n"
-                + "  }\n"
-                + "}, { immediate: true });\n";
-        if (script.contains("onMounted(")) {
-            return script.replaceFirst("(onMounted\\()", watchBlock + "$1");
+        if (!script.contains("getDetail") && !script.contains("loadDetail")) {
+            return script;
         }
-        return script + watchBlock;
+        String detailIdVar = detectDetailIdVar(script);
+        StringBuilder watchBlock = new StringBuilder("\nwatch(() => [recordId.value, formMode.value], ([newId, newMode]) => {\n");
+        watchBlock.append("  if (typeof isReadonly !== 'undefined') isReadonly.value = newMode === 'view';\n");
+        watchBlock.append("  if (newId && !['add', 'relate', 'copy'].includes(newMode)) {\n");
+        if (StringUtils.isNotEmpty(detailIdVar)) {
+            watchBlock.append("    ").append(detailIdVar).append(".value = newId;\n");
+        } else if (script.contains("form.id")) {
+            watchBlock.append("    form.id = newId;\n");
+        }
+        watchBlock.append("    if (typeof isNew !== 'undefined') isNew.value = false;\n");
+        watchBlock.append("    if (typeof getDetail === 'function') getDetail();\n");
+        watchBlock.append("    else if (typeof loadDetail === 'function') loadDetail();\n");
+        watchBlock.append("  }\n");
+        watchBlock.append("}, { immediate: true });\n");
+        String watchBlockStr = watchBlock.toString();
+        if (script.contains("onMounted(")) {
+            return script.replaceFirst("(onMounted\\()", watchBlockStr + "$1");
+        }
+        return script + watchBlockStr;
     }
 
     private String ensureRouteSetup(String script) {

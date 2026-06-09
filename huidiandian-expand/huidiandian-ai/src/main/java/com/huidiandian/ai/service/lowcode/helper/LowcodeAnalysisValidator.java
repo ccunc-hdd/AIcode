@@ -40,7 +40,7 @@ public class LowcodeAnalysisValidator {
             "^lc_[a-z0-9_]+_[a-z0-9_]+$");
 
     /** ok=false 超过该比例时触发重试 */
-    private static final double INVALID_FIELD_RATIO_THRESHOLD = 0.5;
+    private static final double INVALID_FIELD_RATIO_THRESHOLD = 0.25;
 
     /**
      * 校验步骤 1.1 分析输出，返回错误描述字符串；校验通过返回 {@code null}。
@@ -57,9 +57,9 @@ public class LowcodeAnalysisValidator {
         // 1. 提取 mapping_json 块
         JSONObject mappingJson = extractMappingJson(analysisResult);
         if (mappingJson == null) {
-            log.warn("步骤 1.1 未输出 <mapping_json> 结构，降级为 Markdown 解析");
-            // 无 mapping_json 时不视为硬性失败，仍允许流水线继续（Markdown 解析兜底）
-            return null;
+            log.warn("步骤 1.1 未输出 <mapping_json> 结构，触发重试");
+            return "步骤 1.1 未输出 <mapping_json> 结构化块，无法进行字段对齐。"
+                    + "请在 <analysis> 围栏之后紧跟输出 <mapping_json>...</mapping_json> 块，格式见任务说明第 4 节。";
         }
 
         List<String> errors = new ArrayList<>();

@@ -8,6 +8,10 @@
 3. **多 Tab 全量**：附录 C 含几个 `el-tab-pane` 就必须补全几个数据加载方法（`getItemList`、`loadAuditLogs`、`initXxxChart` 等），禁止硬编码 Mock 数组。
 4. **RelatedField 排除**：`data-lc-type="relate"` 或 `data-lc-table="sys_dept/sys_user"` 的字段不需要加载 Options，步骤 3 会替换为 RelatedField 组件。
 5. **数据服务解析**：调用 `/api/lc/data-service/` 时，列表赋值必须用 `Array.isArray(res.data) ? res.data : (res.rows || ...)`，总条数用 `res.total || ...`。
+6. **列表/详情边界**：列表页禁止 `defineProps`/`recordId`/`getDetail`/`watch(recordId)`；详情页 `getDetail` 必须用 `recordId.value`，`onMounted` 须 `props.id || route...`。
+7. **onMounted 安全**：只 `await` 已声明的 load 函数；部门树用 `getDeptTree()` 写 `deptTree`，禁止调用未定义的 `loadDeptTreeOptions()`。
+8. **form 模型保真 [CRITICAL]**：合并 Base Script 时**禁止覆盖** `form reactive` 的字段键名；若 Base Script 的 form 键与附录 C `v-model="form.xxx"` 不一致，按模板修正为独立物理列名，**禁止**全写成表名（如多个 `lc_gzjh: ''`）。
+9. **查看只读保真 [CRITICAL]**：合并后**禁止删除或覆盖** Base Script 的 `formMode` computed；`submitForm` 在 `formMode === 'view'` 时须直接 return；步骤 3 模板须保留 `:disabled="formMode === 'view'"` 与 `v-if="formMode !== 'view'"`。
 
 ## 0. 你的角色与交付物
 - 角色：前端全栈开发与图表可视化专家。
@@ -16,11 +20,14 @@
 - **不输出任何分析、解释、Markdown 说明**。
 
 ## 1. 补全开发任务自检清单
-- [ ] **默认信息区填充 [CRITICAL]**：含 `create_by`/`dept_name`/`org_name` 等只读展示字段时，新增模式用 `/getInfo` + `/system/user/deptTree` 填充；查看/编辑在 `getDetail` 后按 `dept_id`/`unit_id` 解析名称；禁止 `userStore.deptName`。
+- [ ] **form 键与模板一一对应 [CRITICAL]**：合并后 `Object.keys(form)` 须覆盖附录 C 全部 `form.xxx` 绑定字段；`getDetail` 使用 `Object.assign(form, res.data)` 回填，禁止 form 仅含表名键导致查看/修改不回显。
+- [ ] **查看只读 [CRITICAL]**：保留 `formMode` computed 且正确映射 `view`；`submitForm`/`handleSubmit` 在查看模式禁止提交；步骤 3 每个 `form.xxx` 控件须有 `:disabled="formMode === 'view'"`。
+- [ ] **默认信息区填充 [CRITICAL]**：含 `create_by`/`dept_name`/`org_name` 等只读展示字段时，新增模式用 `/getInfo` + `/system/user/deptTree` 填充；查看/编辑在 `getDetail` 后按 `dept_id`/`unit_id` 解析名称；禁止 `userStore.deptName`；**禁止**把 `create_by`/`dept_name` 等误写成 `form.lc_gzjh`。
 - [ ] **多标签页全量补全 [CRITICAL]**：若附录 C 含 `<el-tabs>`，必须扫描**每一个** `el-tab-pane`（参考平台注入的「多标签页转换清单」）：子表标签补全 `getItemList` 及增删改；时间线标签补全 `loadAuditLogs` 等接口加载（**禁止**硬编码 Mock 数组）；图表标签在 `watch(activeTab)` + `nextTick` 后初始化。**禁止只补全第一个标签页。**
 - [ ] **变量唯一声明 [CRITICAL]**：合并 Base Script 时，**禁止重复声明** Base Script 中已有的 `const xxx = ref(...)`（如 `zzbmOptions`、`categoryGzjhOptions` 只能声明一次）；若 Base Script 已声明变量，步骤 2.2 仅补充 load 方法或在已有变量上赋值，**不得再次 `const` 同名变量**。
 - [ ] **关联字段 RelatedField [CRITICAL]**：`data-lc-type="relate"` 或 `data-lc-table="sys_dept"`/`sys_user` 的字段（主责部门、主责人、上级计划等）在模板中使用 `<RelatedField>`，**禁止**为其声明 `xxxOptions` 或调用 `/system/categoryTree/tree`；RelatedField 自行处理弹窗选择。仅系统信息只读区（`create_by`/`dept_name`/`org_name`）才用 `/getInfo` + `/system/user/deptTree`。
-- [ ] **getUploadAction [CRITICAL]**：附录 C 含上传组件时，Script 必须真实定义：`const getUploadAction = (tName) => \`/lowCode/file/upload/\${tName}\`;`
+- [ ] **getUploadAction + uploadHeaders [CRITICAL]**：含 `file-upload` 或原生 `el-upload` 时，Script 必须定义 `getUploadAction`（含 `window.__HC_BASE_API__` 前缀）及 `uploadHeaders`（Bearer Token）；原生 `el-upload` 模板须 `:headers="uploadHeaders"`。
+- [ ] **advancedParams 唯一绑定 [CRITICAL]**：高级查询每个字段独立物理列名 `v-model`（如 `advancedParams.shzt`），`applyAdvancedSearch` 逐字段写入 `queryParams`，禁止多控件共用同一 `advancedParams.xxx`。
 - [ ] **引用库扩展**：若需要图表渲染，引入 `* as echarts from 'echarts'`。若需要生命周期钩子，引入 `onUnmounted`、`nextTick` 等（从 'vue'）。
 - [ ] **字典/分类选项定义与加载**：
   - 为所有分类树和字典下拉定义 `xxxOptions` ref 变量（命名必须是物理字段小驼峰 + Options，如 `category_id` 对应 `categoryIdOptions`）。
@@ -40,7 +47,7 @@
     - 统一使用 **`item.name`** 作为前端展示的文本属性。
     - 选项的 `id` 属性（即传给后端的绑定 value）一律且只能绑定通用树节点的唯一主键 **`item.id`**（数字 ID），绝对不要使用或绑定任何 `node_value` 属性。
   - 在 `onMounted` 中按序 `await` 触发这些加载逻辑。
-  - 对于部门树，调用 `/system/user/deptTree`；接口返回节点展示字段为 **`label`**（非 `name`/`deptName`），扁平化时必须映射为 `{ id: node.id, name: node.label }` 或 `el-tree-select` 使用 `:props="{ label: 'label', value: 'id', children: 'children' }"`。
+  - 对于部门树，调用 `GET /system/user/deptTree`，将结果赋给 `deptTree`（或 `deptTreeOptions`），**禁止**只写入 `__lcDeptTreeCache` 而不绑定模板变量；**禁止**在 `onMounted` 调用未定义的 `loadDeptTreeOptions()`（若需封装则必须先 `const loadDeptTreeOptions = async () => { await getDeptTree(); }`）；接口返回节点展示字段为 **`label`**（非 `name`/`deptName`），`el-tree-select` 使用 `:props="{ label: 'label', value: 'id', children: 'children' }"`。
 - [ ] **自定义数据服务获取**：
   - 针对附录 B 中的每个服务（`api_chart_xxx`、`api_stats_xxx` 等），声明 reactive/ref 变量（如 `const statsData = ref({ val: 0 })`）。
   - 编写异步请求方法，调用 `/api/lc/data-service/服务编码` 接口并将结果赋给对应变量。
@@ -108,6 +115,10 @@
   - **绝对禁止**写 `title: item.applicationNo`、`cgsq_bt: item.applicationTitle` 等臆造映射；字段不匹配时须用 `mapListRowFields` 或修正 SQL 别名，禁止直接 `dataList.value = rows` 导致表格空白。
   - 若 Base Script 已含 `mapListRowFields`，合并时**必须保留**不得删除。
 - `getList` 成功后必须整体替换 `dataList.value = ...`（新数组），禁止只改数组元素不触发响应式。
+
+**列表页/详情页边界强制要求**：
+- **列表页**（含 `getList` + `el-pagination`）：合并后**不得**出现 `defineProps`、`getDetail`、`watch(recordId)`；仅保留 `formId`/`openDialog`/`handleFormSuccess` 供弹窗使用。
+- **详情/表单页**：必须保留 `defineProps` + `recordId` computed + `watch(recordId)`；`getDetail` URL 使用 `recordId.value`；若有 `xxxId = ref(null)` 须在 `watch`/`onMounted` 同步后再 `getDetail()`。
 
 **弹窗导航强制要求**：
 - **必须保留并导出** Base Script 中的 `getRoutePath(path)` 函数（模板中 `dynamic-renderer` 的 `:path="getRoutePath(formPagePath)"` 依赖它；缺失会导致添加/修改/查看/复制按钮点击报错无效）：

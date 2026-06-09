@@ -1,6 +1,7 @@
 package com.huidiandian.ai.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -25,14 +26,16 @@ public class LowcodeAgentController extends BaseController {
     @Autowired
     private ILowcodeAgentService lowcodeAgentService;
 
+    @Value("${ai.agent.sse-timeout-ms:1200000}")
+    private long sseTimeoutMs;
+
     /**
      * 一键智能静态转动态 (Agent)
      */
     @RateLimiter(time = 60, count = 5, limitType = LimitType.DEFAULT)
     @PostMapping(value = "/staticToDynamic", produces = "text/event-stream")
     public SseEmitter staticToDynamic(@RequestBody AgentConvertReqVo vo) {
-        // 设置 20 分钟超时时间，给多步大语言模型交互及 Vite 编译测试留足时间
-        SseEmitter emitter = new SseEmitter(1200000L);
+        SseEmitter emitter = new SseEmitter(sseTimeoutMs);
         return lowcodeAgentService.runConversionAgent(vo, emitter);
     }
 

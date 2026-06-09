@@ -67,6 +67,26 @@ public class LowcodeVueComponentReplacer {
             "^[ \\t]*const\\s+getUploadAction\\s*=\\s*(?:async\\s*)?\\([^)]*\\)\\s*=>",
             Pattern.MULTILINE);
 
+    private static final Pattern UPLOAD_HEADERS_DEF = Pattern.compile(
+            "^[ \\t]*const\\s+uploadHeaders\\s*=",
+            Pattern.MULTILINE);
+
+    /**
+     * file-upload/image-upload 组件内部会再拼接 VITE_APP_BASE_API，getUploadAction 只返回相对路径。
+     * 原生 el-upload 须在模板中用 (window.__HC_BASE_API__ || '') + getUploadAction(...) 拼完整地址。
+     */
+    private static final String UPLOAD_HELPER_BLOCK =
+            "\nconst getToken = () => { const m = document.cookie.match(/Admin-Token=([^;]+)/);"
+                    + " return m ? decodeURIComponent(m[1]) : ((window.__HC_STORES__ && window.__HC_STORES__.user"
+                    + " && window.__HC_STORES__.user.token) || ''); };\n"
+                    + "const getUploadAction = (tName) => `/lowCode/file/upload/${tName}`;\n"
+                    + "const uploadHeaders = computed(() => {"
+                    + " const h = { Authorization: 'Bearer ' + getToken(), Accept: 'application/json' };"
+                    + " const appId = sessionStorage.getItem('App-Id');"
+                    + " if (appId) h['X-App-Id'] = appId;"
+                    + " return h;"
+                    + " });\n";
+
     /**
      * 将模板中的相关字段、附件/图片上传控件替换为平台封装组件。
      */
@@ -78,7 +98,8 @@ public class LowcodeVueComponentReplacer {
         String tableName = resolveModelTableName(modelTableName, originalSource, template);
         Map<String, RelateFieldMeta> relateMetas = buildRelateFieldMetas(originalSource, template, tableName,
                 defaultDisabledExpr);
-        Map<String, UploadFieldMeta> uploadMetas = buildUploadFieldMetas(step11Result, originalSource, tableName);
+        Map<String, UploadFieldMeta> uploadMetas = buildUploadFieldMetas(step11Result, originalSource, template,
+                tableName);
 
         String result = replaceRelateBlocks(template, relateMetas, tableName, defaultDisabledExpr);
         result = replaceRelateFormItems(result, relateMetas, tableName, defaultDisabledExpr);
@@ -284,11 +305,12 @@ public class LowcodeVueComponentReplacer {
     }
 
     private Map<String, UploadFieldMeta> buildUploadFieldMetas(String step11Result, String originalSource,
-            String tableName) {
+            String template, String tableName) {
         Map<String, UploadFieldMeta> metas = new LinkedHashMap<>();
         parseUploadFieldsFromText(step11Result, tableName, metas);
         parseUploadFieldsFromText(originalSource, tableName, metas);
         parseUploadFieldsFromOriginalVue(originalSource, tableName, metas);
+        parseUploadFieldsFromTemplate(template, tableName, metas);
         if (metas.isEmpty() && StringUtils.isNotEmpty(originalSource) && originalSource.contains("prop=\"attachment\"")) {
             UploadFieldMeta attachment = new UploadFieldMeta();
             attachment.columnName = "attachment";
@@ -297,6 +319,35 @@ public class LowcodeVueComponentReplacer {
             metas.put("attachment", attachment);
         }
         return metas;
+    }
+
+    private void parseUploadFieldsFromTemplate(String template, String tableName,
+            Map<String, UploadFieldMeta> metas) {
+        if (StringUtils.isEmpty(template)) {
+            return;
+        }
+        Matcher matcher = FORM_ITEM_PATTERN.matcher(template);
+        while (matcher.find()) {
+            String attrs = matcher.group(1);
+            String columnName = matcher.group(2);
+            String inner = matcher.group(3);
+            if (!inner.contains("<el-upload") || isImportUploadContext(inner, attrs)) {
+                continue;
+            }
+            UploadFieldMeta meta = new UploadFieldMeta();
+            meta.columnName = columnName;
+            meta.modelTableName = tableName;
+            meta.componentTag = isImageUploadComponent(inner) ? "image-upload" : "file-upload";
+            metas.putIfAbsent(columnName, meta);
+        }
+    }
+
+    private boolean isImportUploadContext(String inner, String attrs) {
+        String block = attrs + inner;
+        return block.contains("importUploadUrl")
+                || block.contains("handleImport")
+                || block.contains("importData")
+                || block.contains("导入");
     }
 
     private void parseUploadFieldsFromOriginalVue(String originalSource, String tableName,
@@ -508,6 +559,12 @@ public class LowcodeVueComponentReplacer {
             String columnName = matcher.group(2);
             String inner = matcher.group(3);
             UploadFieldMeta meta = metas.get(columnName);
+            if (meta == null && inner.contains("<el-upload") && !isImportUploadContext(inner, attrs)) {
+                meta = new UploadFieldMeta();
+                meta.columnName = columnName;
+                meta.modelTableName = tableName;
+                meta.componentTag = isImageUploadComponent(inner) ? "image-upload" : "file-upload";
+            }
             if (meta == null) {
                 matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
                 continue;
@@ -621,19 +678,40 @@ public class LowcodeVueComponentReplacer {
         return result;
     }
 
+    private String buildElUploadActionAttr(String tableName) {
+        return " :action=\"(window.__HC_BASE_API__ || '') + getUploadAction('" + tableName + "')\"";
+    }
+
     private String ensureUploadActionOnUploadTags(String template, String tableName) {
         Pattern uploadPattern = Pattern.compile("(<el-upload\\b)([^>/]*)(/?>)", Pattern.CASE_INSENSITIVE);
         Matcher matcher = uploadPattern.matcher(template);
         StringBuffer sb = new StringBuffer();
         while (matcher.find()) {
             String attrs = matcher.group(2);
-            if (attrs.contains(":action") || attrs.contains(" action=")) {
+            if (isImportUploadContext("", attrs)) {
                 matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
                 continue;
             }
-            String actionAttr = " :action=\"getUploadAction('" + tableName + "')\"";
-            matcher.appendReplacement(sb,
-                    Matcher.quoteReplacement(matcher.group(1) + attrs + actionAttr + matcher.group(3)));
+            String newAttrs = attrs;
+            if (!attrs.contains(":action") && !attrs.contains(" action=")) {
+                newAttrs += buildElUploadActionAttr(tableName);
+            } else if (attrs.contains("getUploadAction(") && !attrs.contains("__HC_BASE_API__")) {
+                newAttrs = attrs.replaceAll(
+                        ":action\\s*=\\s*\"getUploadAction\\('([^']+)'\\)\"",
+                        ":action=\"(window.__HC_BASE_API__ || '') + getUploadAction('$1')\"");
+                newAttrs = newAttrs.replaceAll(
+                        ":action\\s*=\\s*\"\\$\\{getUploadAction\\('([^']+)'\\)\\}\"",
+                        ":action=\"(window.__HC_BASE_API__ || '') + getUploadAction('$1')\"");
+            }
+            if (!attrs.contains(":headers") && !attrs.contains(" headers=")) {
+                newAttrs += " :headers=\"uploadHeaders\"";
+            }
+            if (!newAttrs.equals(attrs)) {
+                matcher.appendReplacement(sb,
+                        Matcher.quoteReplacement(matcher.group(1) + newAttrs + matcher.group(3)));
+            } else {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+            }
         }
         matcher.appendTail(sb);
         return sb.toString();
@@ -660,14 +738,27 @@ public class LowcodeVueComponentReplacer {
     }
 
     private String fixWrongUploadActionLiteral(String template, String tableName) {
-        String result = template;
-        result = result.replaceAll(
-                "action=\"/common/lowCode/file/upload/" + Pattern.quote(tableName) + "\"",
-                ":action=\"getUploadAction('" + tableName + "')\"");
-        result = result.replaceAll(
-                "action=\"/lowCode/file/upload/" + Pattern.quote(tableName) + "\"",
-                ":action=\"getUploadAction('" + tableName + "')\"");
-        return result;
+        Pattern componentPattern = Pattern.compile(
+                "(<(?:FileUpload|file-upload|ImageUpload|image-upload|AudioUpload|audio-upload|VideoUpload|video-upload)\\b)([^>/]*)(/?>)",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = componentPattern.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String attrs = matcher.group(2);
+            String fixedAttrs = attrs
+                    .replaceAll("action=\"/common/lowCode/file/upload/" + Pattern.quote(tableName) + "\"",
+                            ":action=\"getUploadAction('" + tableName + "')\"")
+                    .replaceAll("action=\"/lowCode/file/upload/" + Pattern.quote(tableName) + "\"",
+                            ":action=\"getUploadAction('" + tableName + "')\"")
+                    .replaceAll(
+                            ":action=\"\\(window\\.__HC_BASE_API__ \\|\\| ''\\) \\+ getUploadAction\\('"
+                                    + Pattern.quote(tableName) + "'\\)\"",
+                            ":action=\"getUploadAction('" + tableName + "')\"");
+            matcher.appendReplacement(sb,
+                    Matcher.quoteReplacement(matcher.group(1) + fixedAttrs + matcher.group(3)));
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
     }
 
     private String ensureUploadActionOnBlock(String block, String tableName) {
@@ -680,7 +771,7 @@ public class LowcodeVueComponentReplacer {
     }
 
     /**
-     * 当模板使用了封装上传组件时，确保 Script 中存在 getUploadAction  helper。
+     * 当模板使用上传组件或 el-upload 时，确保 Script 中存在 getUploadAction / uploadHeaders helper。
      */
     public String ensureUploadActionHelper(String script, String template) {
         if (StringUtils.isEmpty(script)) {
@@ -688,23 +779,51 @@ public class LowcodeVueComponentReplacer {
         }
         boolean templateNeeds = StringUtils.isNotEmpty(template)
                 && (template.contains("getUploadAction(")
+                        || template.contains("uploadHeaders")
                         || UPLOAD_COMPONENT_TAG.matcher(template).find()
                         || template.contains("file-upload") || template.contains("image-upload")
                         || template.contains("FileUpload") || template.contains("ImageUpload")
                         || template.contains("<el-upload"));
-        if (!templateNeeds && !script.contains("getUploadAction(")) {
+        if (!templateNeeds && !script.contains("getUploadAction(") && !script.contains("uploadHeaders")) {
             return script;
         }
-        if (hasGetUploadActionDefinition(script)) {
-            return script;
+        String result = script;
+        boolean needsAction = !hasGetUploadActionDefinition(result);
+        boolean needsHeaders = !hasUploadHeadersDefinition(result)
+                && StringUtils.isNotEmpty(template) && template.contains("<el-upload");
+        if (needsAction && needsHeaders) {
+            result = injectAtAnchor(result, UPLOAD_HELPER_BLOCK);
+            log.info("已为 Script 注入上传地址与认证 headers helper");
+        } else {
+            if (needsHeaders) {
+                result = injectAtAnchor(result, UPLOAD_HEADERS_ONLY_BLOCK);
+                log.info("已为 Script 注入 uploadHeaders 认证 helper");
+            }
+            if (needsAction) {
+                result = injectAtAnchor(result, UPLOAD_ACTION_ONLY_BLOCK);
+                log.info("已为 Script 注入 getUploadAction helper");
+            } else {
+                result = normalizeGetUploadAction(result);
+            }
         }
-        String injected = injectGetUploadActionHelper(script);
-        log.info("已为 Script 注入 getUploadAction 上传地址 helper");
-        return injected;
+        return result;
     }
 
-    private String injectGetUploadActionHelper(String script) {
-        String helper = "\nconst getUploadAction = (tName) => `/lowCode/file/upload/${tName}`;\n";
+    private static final String UPLOAD_ACTION_ONLY_BLOCK =
+            "\nconst getUploadAction = (tName) => `/lowCode/file/upload/${tName}`;\n";
+
+    private static final String UPLOAD_HEADERS_ONLY_BLOCK =
+            "\nconst getToken = () => { const m = document.cookie.match(/Admin-Token=([^;]+)/);"
+                    + " return m ? decodeURIComponent(m[1]) : ((window.__HC_STORES__ && window.__HC_STORES__.user"
+                    + " && window.__HC_STORES__.user.token) || ''); };\n"
+                    + "const uploadHeaders = computed(() => {"
+                    + " const h = { Authorization: 'Bearer ' + getToken(), Accept: 'application/json' };"
+                    + " const appId = sessionStorage.getItem('App-Id');"
+                    + " if (appId) h['X-App-Id'] = appId;"
+                    + " return h;"
+                    + " });\n";
+
+    private String injectAtAnchor(String script, String helper) {
         String[] anchors = {
                 "(const router = useRouter\\(\\);\\s*\\n)",
                 "(const route = useRoute\\(\\);\\s*\\n)",
@@ -725,8 +844,23 @@ public class LowcodeVueComponentReplacer {
         return script + helper;
     }
 
+    /**
+     * file-upload 组件内部会拼接 BASE_API，getUploadAction 须只返回 /lowCode/file/upload/... 相对路径。
+     * 移除误加的 __HC_BASE_API__ 前缀，避免 /common/common/... 双前缀。
+     */
+    private String normalizeGetUploadAction(String script) {
+        return script.replaceAll(
+                "(const\\s+getUploadAction\\s*=\\s*(?:async\\s*)?\\([^)]*\\)\\s*=>\\s*)"
+                        + "(?:\\(window\\.__HC_BASE_API__\\s*\\|\\|\\s*''\\)\\s*\\+\\s*)?`(/lowCode/file/upload/\\$\\{tName\\})`",
+                "$1`$2`");
+    }
+
     private boolean hasGetUploadActionDefinition(String script) {
         return GET_UPLOAD_ACTION_DEF.matcher(script).find();
+    }
+
+    private boolean hasUploadHeadersDefinition(String script) {
+        return UPLOAD_HEADERS_DEF.matcher(script).find();
     }
 
     private static final class RelateFieldMeta {

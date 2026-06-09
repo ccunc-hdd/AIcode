@@ -59,7 +59,10 @@ public class DeepSeekAiAdapter {
                 .callTimeout(3600, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .build();
-        log.info("DeepSeekAiAdapter 初始化完成，API 地址：{}", config.getBaseUrl());
+        log.info("DeepSeekAiAdapter 初始化完成，API 地址：{}，思考模式：{}，reasoning_effort：{}",
+                config.getBaseUrl(),
+                config.isThinkingEnabled() ? "enabled" : "disabled",
+                config.getReasoningEffort());
     }
 
     /**
@@ -79,8 +82,8 @@ public class DeepSeekAiAdapter {
         String url = config.getBaseUrl() + CHAT_COMPLETION_PATH;
         Map<String, Object> reqMap = buildRequestParams(systemPrompt, userPrompt, modelName);
         String reqJson = JSON.toJSONString(reqMap);
-        log.info("发起 DeepSeek 请求 | 模型：{} | 请求体大小：{}KB",
-                modelName, reqJson.getBytes().length / 1024);
+        log.info("发起 DeepSeek 请求 | 模型：{} | 思考模式：{} | 请求体大小：{}KB",
+                modelName, config.isThinkingEnabled() ? "enabled" : "disabled", reqJson.getBytes().length / 1024);
 
         RequestBody body = RequestBody.create(JSON_MEDIA, reqJson);
         Request request = new Request.Builder()
@@ -171,6 +174,12 @@ public class DeepSeekAiAdapter {
         reqMap.put("messages", messages);
         reqMap.put("stream", false);
         reqMap.put("max_tokens", DEFAULT_MAX_TOKENS);
+        Map<String, String> thinking = new HashMap<>(2);
+        thinking.put("type", config.isThinkingEnabled() ? "enabled" : "disabled");
+        reqMap.put("thinking", thinking);
+        if (config.isThinkingEnabled()) {
+            reqMap.put("reasoning_effort", config.getReasoningEffort());
+        }
         return reqMap;
     }
 
@@ -184,8 +193,12 @@ public class DeepSeekAiAdapter {
         if (message == null) {
             throw new ServiceException("DeepSeek 响应格式异常: " + responseBody);
         }
+        String reasoningContent = message.getString("reasoning_content");
+        if (reasoningContent != null && !reasoningContent.isEmpty()) {
+            log.debug("DeepSeek 思考链长度：{} 字符", reasoningContent.length());
+        }
         String content = message.getString("content");
-        if (content == null) {
+        if (content == null || content.isEmpty()) {
             throw new ServiceException("DeepSeek 响应内容为空: " + responseBody);
         }
         return content;

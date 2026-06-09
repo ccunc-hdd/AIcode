@@ -8,6 +8,10 @@
 3. **弹窗使用 dynamic-renderer**：`el-dialog` 内只放 `<dynamic-renderer>`，禁止在弹窗内保留静态 `el-form`；所有弹窗必须绑定 `@close="handleDialogClose"`。
 4. **多 Tab 完整输出**：`el-tab-pane` 数量与附录 B 原始模板一致，禁止只输出第一个标签页。
 5. **禁止 import.meta**：模板属性绑定中禁止出现 `import.meta.env`，上传 `:action` 必须绑定 Script 中的 `getUploadAction` 函数或 `importUploadUrl` 变量。
+6. **弹窗主键**：`dynamic-renderer` 必须 `:id="formId"`，绝对禁止 `data-id`（非 Vue prop，查看/修改不回显）。
+7. **高级查询**：`advancedParams` 每字段唯一 `v-model`，禁止两个 `el-select` 绑定同一物理列名。
+8. **表单唯一绑定**：同一 `el-form` 内每个 `el-form-item` 的 `v-model` 必须与其 `prop`/label 对应独立物理列名，**禁止**「计划名称」与「优先级」均绑 `form.category_id`、或「主责部门」与「审核状态」均绑 `form.shzt`（会导致页面卡死）。
+9. **查看只读 [CRITICAL]**：详情/表单页所有 `v-model="form.xxx"` 的 `el-input`/`el-select`/`el-tree-select`/`el-date-picker`/`el-slider`/`file-upload`/`el-upload` 必须加 `:disabled="formMode === 'view'"`；提交/保存/删除/新增类按钮必须 `v-if="formMode !== 'view'"`（**仅 form 区域**，列表 `queryParams` 禁止绑定）。
 
 ## 0. 你的角色与交付物
 - 角色：前端开发专家。
@@ -18,12 +22,15 @@
 - [ ] 所有静态 Mock 数据（数字、文本、卡片、表格行、选项、ECharts 图表绑定的容器等）已替换为 ref 变量或表达式绑定。
 - [ ] 所有表单和查询区的 `prop`、`v-model`、表格 `el-table-column prop` 以及树联动筛选全部使用**下划线物理列名**（以附录 C 映射表为准；若附录 B 仍为 Mock 名则必须按附录 C 替换，如 `cgsq_bt`、`category_id`，禁止 `application_no` 等 Mock 名）。
 - [ ] 列表页的查询表单、工具栏、表格等控件**禁止**绑定 `:disabled="formMode === 'view'"` 或 `v-if="formMode !== 'view'"`（`formMode` 仅用于表单页/弹窗内控件）。
+- [ ] **【CRITICAL】详情 form 查看只读**：含 `v-model="form.xxx"` 的每个输入控件必须 `:disabled="formMode === 'view'"`；`handleSubmit`/`handleSaveDraft`/子表增删改按钮必须 `v-if="formMode !== 'view'"`；遗漏会导致点击查看仍可编辑。
 - [ ] **物理边界标记完整性**：必须 100% 完整保留静态 HTML 模板中原有的 `<!-- LC_DYNAMIC_START: ... -->` 与 `<!-- LC_DYNAMIC_END -->` 注释以及所有的 `data-lc-*` 自定义属性，绝对禁止删除或修改。
 - [ ] **弹窗关闭刷新**：所有 `el-dialog` 绑定 `@close="handleDialogClose"`（附录 A 已定义），与 `handleFormSuccess` 配合保证关窗后列表重载。
 - [ ] **【红线：禁止 template 中使用 import.meta】** 模板属性绑定表达式中绝对禁止出现 `import.meta`（如 `:action="\`${import.meta.env.VITE_APP_BASE_API}/...\`"` 会导致 Vite 编译失败）。`el-upload` 的 `:action` 必须绑定上游 Script 中的 `importUploadUrl` 变量。
 - [ ] **多标签页完整性**：`el-tab-pane` 数量与附录 B 原始模板一致，每个标签内 Mock 已替换为 Script 变量绑定，禁止只输出第一个标签页。
 - [ ] **关联字段 RelatedField**：`data-lc-type="relate"` 或 `data-lc-table="sys_dept"`/`sys_user` 的字段必须使用 `<RelatedField>`，**禁止**用 `el-select` + `v-for="item in xxxOptions"` 替代。
-- [ ] **上传组件 action**：含 `file-upload`/`image-upload` 等上传组件时，必须 `:action="getUploadAction('物理表名')"`，且附录 A Script 已定义 `getUploadAction`。
+- [ ] **上传组件 action + headers**：`file-upload` 用 `:action="getUploadAction('物理表名')"`；原生 `el-upload`（含附件上传）还须 `:headers="uploadHeaders"`，且附录 A 已定义 `getUploadAction`/`uploadHeaders`。
+- [ ] **dynamic-renderer 主键**：弹窗内必须 `:id="formId"`，禁止 `data-id`、禁止 `:id="currentId"` 等与 Script 不一致的变量名（须与 `openDialog` 设置的 `formId` 一致）。
+- [ ] **高级查询 v-model**：高级查询抽屉内每个 `el-select`/`el-input` 的 `v-model` 绑定独立物理列名（如 `advancedParams.shzt`、`advancedParams.category_id`），禁止重复绑定。
 
 ## 2. 输入参数 (由平台注入)
 | 占位符 | 含义 |
@@ -98,10 +105,11 @@
   ```
 
 ### 3.5 附件/图片/音视频上传组件绑定 [CRITICAL]
-- 组件标签统一使用 kebab-case：`file-upload`、`image-upload`、`audio-upload`、`video-upload`（禁止 `FileUpload`/`ImageUpload` 等 PascalCase）。
-- 所有上传组件 **必须**绑定 `:action="getUploadAction('物理表名')"`（如 `:action="getUploadAction('lc_gzjh')"`），物理表名取自 `data-lc-table` 或附录 C 所属物理表。
-- **绝对禁止**省略 action（组件默认 `/common/upload` 会与 `VITE_APP_BASE_API=/common` 拼成 `/common/common/upload` 导致 406）。
-- 附录 A Script **必须**真实定义（非注释）：`const getUploadAction = (tName) => \`/lowCode/file/upload/\${tName}\`;`
+- **优先**使用平台封装 `file-upload`/`image-upload`（自带鉴权）。组件标签统一 kebab-case，禁止 PascalCase。
+- 所有上传组件 **必须**绑定 `:action="getUploadAction('物理表名')"`，物理表名取自 `data-lc-table` 或附录 C。
+- 若保留原生 `el-upload`（非导入场景），**必须**同时 `:headers="uploadHeaders"`，否则上传 401。
+- **绝对禁止**省略 action/headers（默认 `/common/upload` 会导致 406/401）。
+- 附录 A Script **必须**定义 `getUploadAction`（含 `window.__HC_BASE_API__`）及 `uploadHeaders`。
 - 正确示例：
   ```html
   <file-upload v-model="form.fj" :action="getUploadAction('lc_gzjh')" :disabled="formMode === 'view'" />
@@ -176,7 +184,8 @@
 - 所有 `v-model`、`prop`、`el-table-column prop` 必须使用附录 C 映射表中的物理下划线列名，禁止保留 Mock 名；
 - 所有 `el-select`/`el-radio`/`el-checkbox` 的选项必须使用 `v-for="item in xxxOptions"` 动态渲染（`:key="item.id"` `:label="item.name"` `:value="item.id"`），**绝对禁止**保留静态 `<el-option label="..." value="..."/>` 或静态 `<el-radio label="...">`；`xxxOptions` 变量名必须与附录 A Script 中声明的 ref **完全一致**；
 - **`data-lc-type="relate"` 或关联 sys_dept/sys_user 的字段**：必须使用 `<RelatedField>`（见 3.5.2 节），**禁止**写成 `el-select` + `xxxOptions`；
-- `dynamic-renderer` 的 `:path` 必须使用 `getRoutePath(formPagePath)`，禁止 `:path="formPagePath"` 或 `:path="formPagePath.value"`；附录 A Script **必须**已定义 `getRoutePath`，否则弹窗按钮会报错无效；
+- `dynamic-renderer` 的 `:path` 必须使用 `getRoutePath(formPagePath)`；`:id` 必须绑定 `formId`（**禁止 `data-id`**）；`:mode` 绑定 `formModeVal`；附录 A Script **必须**已定义 `getRoutePath`/`openDialog`/`formId`；
+- 高级查询区：每个控件 `v-model` 使用独立 `advancedParams.{物理列名}`，交付前检查无重复绑定；
 - 列表页按钮（添加/修改/查看/复制）在 Script 中应绑定 `openDialog`，禁止绑定 `router.push` 跳转表单页；
 - 列表页 `el-table` 的 `:data` 必须绑定 `dataList`（禁止 Mock 静态数组）；分页 `@size-change`/`@current-change` 必须绑定 Script 中的 `handleSizeChange`/`handleCurrentChange`（或等价的 `getList` 刷新方法）；
 - `el-tree` 的 `:data` 必须绑定 Script 中的动态树变量，并保留 `:props="{ label: 'name', children: 'children' }"`；

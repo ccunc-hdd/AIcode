@@ -3,6 +3,7 @@ package com.huidiandian.ai.service.lowcode.helper;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -77,6 +78,33 @@ public class LowcodeVueCodeValidator {
                         Pattern.MULTILINE).matcher(vueCode).find()) {
             return "模板使用了 getUploadAction，但 Script 中未定义 const getUploadAction = (tName) => ...";
         }
+        if (vueCode.contains("<el-upload")
+                && !vueCode.contains("uploadHeaders")
+                && !vueCode.contains(":headers")) {
+            return "模板使用了原生 el-upload，但 Script 中未定义 uploadHeaders（上传将 401 认证失败）";
+        }
+        if (Pattern.compile("<dynamic-renderer[^>]+\\bdata-id\\s*=",
+                Pattern.CASE_INSENSITIVE).matcher(vueCode).find()) {
+            return "dynamic-renderer 使用了 data-id，必须使用 :id=\"formId\" 以接收弹窗传入的主键";
+        }
+        String duplicateAdvancedError = detectDuplicateAdvancedParamsBinding(vueCode);
+        if (StringUtils.isNotEmpty(duplicateAdvancedError)) {
+            return duplicateAdvancedError;
+        }
+        String duplicateFormError = detectDuplicateFormFieldBinding(vueCode);
+        if (StringUtils.isNotEmpty(duplicateFormError)) {
+            return duplicateFormError;
+        }
+        String collapsedFormError = detectCollapsedFormReactive(
+                LowcodeVueTextUtil.extractVueBlock(vueCode, "script"));
+        if (StringUtils.isNotEmpty(collapsedFormError)) {
+            return collapsedFormError;
+        }
+        if (vueCode.contains("loadDeptTreeOptions()")
+                && !Pattern.compile("(?:function\\s+loadDeptTreeOptions|const\\s+loadDeptTreeOptions\\s*=)")
+                        .matcher(vueCode).find()) {
+            return "onMounted 调用了 loadDeptTreeOptions() 但未定义该函数，应改用 getDeptTree() 并将结果赋给 deptTree";
+        }
         String duplicateConstError = detectDuplicateConstDeclarations(
                 LowcodeVueTextUtil.extractVueBlock(vueCode, "script"));
         if (StringUtils.isNotEmpty(duplicateConstError)) {
@@ -97,6 +125,20 @@ public class LowcodeVueCodeValidator {
             }
             if (vueCode.contains("route.query.id") && !vueCode.contains("recordId.value")) {
                 return "详情/表单页 getDetail 仍仅使用 route.query.id，未兼容 props.id（弹窗模式无效）";
+            }
+        } else {
+            String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+            if (StringUtils.isNotEmpty(script)) {
+                boolean hasRecordIdWatch = script.contains("watch(recordId")
+                        || script.contains("watch(() => recordId");
+                boolean hasRecordIdDecl = script.contains("const recordId")
+                        || script.contains("let recordId");
+                if (hasRecordIdWatch && !hasRecordIdDecl) {
+                    return "列表页误注入 watch(recordId)，但缺少 const recordId 声明，会导致运行时 ReferenceError";
+                }
+                if (hasRecordIdWatch && script.contains("getList")) {
+                    return "列表页不应包含 watch(recordId)/getDetail，详情加载逻辑应在详情页 Script 中实现";
+                }
             }
         }
 
@@ -173,6 +215,71 @@ public class LowcodeVueCodeValidator {
             return "Template 中引用了 " + missing.size() + " 个 Script 未声明的变量/方法（超过阈值 5 个）: "
                     + missing.subList(0, Math.min(5, missing.size())) + "...（共 " + missing.size() + " 个）。"
                     + "请确保 Script 中已声明所有 Template 绑定的变量与方法。";
+        }
+        return null;
+    }
+
+    private String detectCollapsedFormReactive(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("const form = reactive")) {
+            return null;
+        }
+        Matcher formMatcher = Pattern.compile("const\\s+form\\s*=\\s*reactive\\(\\{([\\s\\S]*?)\\}\\s*\\)")
+                .matcher(script);
+        if (!formMatcher.find()) {
+            return null;
+        }
+        Map<String, Integer> keyCounts = new LinkedHashMap<>();
+        Matcher keyMatcher = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)\\s*:").matcher(formMatcher.group(1));
+        while (keyMatcher.find()) {
+            keyCounts.merge(keyMatcher.group(1), 1, Integer::sum);
+        }
+        int totalKeys = keyCounts.values().stream().mapToInt(Integer::intValue).sum();
+        if (keyCounts.size() <= 1 && totalKeys > 1) {
+            String badKey = keyCounts.keySet().iterator().next();
+            return "form reactive 初始化错误：所有字段均被映射为同一键 \"" + badKey
+                    + "\"，getDetail 无法回显 title/category_id 等字段，请按模板 v-model 分别声明独立物理列名";
+        }
+        return null;
+    }
+
+    private String detectDuplicateFormFieldBinding(String vueCode) {
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        if (StringUtils.isEmpty(template)) {
+            return null;
+        }
+        Matcher matcher = Pattern.compile("v-model=\"form\\.([a-zA-Z_][a-zA-Z0-9_]*)\"").matcher(template);
+        Map<String, Integer> counts = new LinkedHashMap<>();
+        while (matcher.find()) {
+            String field = matcher.group(1);
+            counts.merge(field, 1, Integer::sum);
+        }
+        List<String> duplicates = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : counts.entrySet()) {
+            if (entry.getValue() > 1) {
+                duplicates.add("form." + entry.getKey() + "(" + entry.getValue() + "次)");
+            }
+        }
+        if (duplicates.isEmpty()) {
+            return null;
+        }
+        return "表单存在重复 v-model 绑定：" + String.join("、", duplicates)
+                + "，多个控件绑定同一字段会导致页面卡死，请按 el-form-item 的 prop/label 分别绑定独立物理列名";
+    }
+
+    private String detectDuplicateAdvancedParamsBinding(String vueCode) {
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        if (StringUtils.isEmpty(template) || !template.contains("advancedParams.")) {
+            return null;
+        }
+        Matcher matcher = Pattern.compile("v-model=\"advancedParams\\.([a-zA-Z_][a-zA-Z0-9_]*)\"")
+                .matcher(template);
+        Set<String> seen = new LinkedHashSet<>();
+        while (matcher.find()) {
+            String field = matcher.group(1);
+            if (!seen.add(field)) {
+                return "高级查询存在重复 v-model=\"advancedParams." + field
+                        + "\"，多个控件绑定了同一物理列，会导致查询条件串绑";
+            }
         }
         return null;
     }

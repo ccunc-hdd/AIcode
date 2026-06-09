@@ -77,6 +77,113 @@ public class LowcodeVueScriptFixer {
     }
 
     /**
+     * 修复 form reactive 初始化时所有字段被错误映射为同一物理列名（如全写成 lc_gzjh）的问题。
+     * 根据模板 v-model 与 rules 声明重建 form 字段列表。
+     */
+    public String fixCollapsedFormReactive(String script, String originalSource) {
+        if (StringUtils.isEmpty(script) || !script.contains("const form = reactive")) {
+            return script;
+        }
+        Matcher formMatcher = Pattern.compile("const\\s+form\\s*=\\s*reactive\\(\\{([\\s\\S]*?)\\}\\s*\\)")
+                .matcher(script);
+        if (!formMatcher.find()) {
+            return script;
+        }
+        String formBody = formMatcher.group(1);
+        Map<String, Integer> keyCounts = new LinkedHashMap<>();
+        Matcher keyMatcher = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)\\s*:").matcher(formBody);
+        while (keyMatcher.find()) {
+            keyCounts.merge(keyMatcher.group(1), 1, Integer::sum);
+        }
+        int totalKeys = keyCounts.values().stream().mapToInt(Integer::intValue).sum();
+        if (!(keyCounts.size() <= 1 && totalKeys > 1)) {
+            return script;
+        }
+        LinkedHashSet<String> fields = extractFormFieldsForReactive(originalSource, script);
+        if (fields.size() < 2) {
+            return script;
+        }
+        String newFormDecl = "const form = reactive({" + buildFormReactiveBody(fields) + "})";
+        String result = script.substring(0, formMatcher.start()) + newFormDecl + script.substring(formMatcher.end());
+        log.warn("检测到 form reactive 字段坍缩为单一键 {}，已按模板重建 {} 个字段",
+                keyCounts.keySet().iterator().next(), fields.size());
+        return result;
+    }
+
+    public String fixGetDetailFormAssignment(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("Object.keys(form).forEach")) {
+            return script;
+        }
+        String result = script.replaceAll(
+                "Object\\.keys\\(form\\)\\.forEach\\(\\s*\\(?\\s*key\\s*\\)?\\s*=>\\s*\\{\\s*"
+                        + "if\\s*\\(\\s*data\\[key\\]\\s*!==\\s*undefined\\s*\\)\\s*\\{\\s*"
+                        + "form\\[key\\]\\s*=\\s*data\\[key\\];\\s*\\}\\s*\\}\\s*\\)",
+                "Object.assign(form, data)");
+        if (!result.equals(script)) {
+            log.info("已将 getDetail 中 Object.keys(form).forEach 替换为 Object.assign(form, data)");
+        }
+        return result;
+    }
+
+    private LinkedHashSet<String> extractFormFieldsForReactive(String originalSource, String script) {
+        LinkedHashSet<String> fields = new LinkedHashSet<>();
+        fields.add("id");
+        String template = StringUtils.isNotEmpty(originalSource)
+                ? LowcodeVueTextUtil.extractVueBlock(originalSource, "template")
+                : "";
+        if (StringUtils.isEmpty(template) && StringUtils.isNotEmpty(originalSource)) {
+            template = originalSource;
+        }
+        collectFormFieldsFromText(template, fields);
+        Matcher rulesMatcher = Pattern.compile("(?:formRules|basicFormRules)\\s*=\\s*\\{([\\s\\S]*?)\\n\\};")
+                .matcher(script);
+        if (rulesMatcher.find()) {
+            Matcher rm = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)\\s*:").matcher(rulesMatcher.group(1));
+            while (rm.find()) {
+                fields.add(rm.group(1));
+            }
+        }
+        Matcher propMatcher = Pattern.compile("prop=\"([a-zA-Z_][a-zA-Z0-9_]*)\"").matcher(template);
+        while (propMatcher.find()) {
+            fields.add(propMatcher.group(1));
+        }
+        return fields;
+    }
+
+    private void collectFormFieldsFromText(String text, Set<String> fields) {
+        if (StringUtils.isEmpty(text)) {
+            return;
+        }
+        Matcher vmodelMatcher = Pattern.compile("v-model=\"form\\.([a-zA-Z_][a-zA-Z0-9_]*)\"").matcher(text);
+        while (vmodelMatcher.find()) {
+            fields.add(vmodelMatcher.group(1));
+        }
+        Matcher modelValueMatcher = Pattern.compile(
+                "(?:model-value|:model-value)=\"form\\.([a-zA-Z_][a-zA-Z0-9_]*)\"").matcher(text);
+        while (modelValueMatcher.find()) {
+            fields.add(modelValueMatcher.group(1));
+        }
+    }
+
+    private String buildFormReactiveBody(Set<String> fields) {
+        StringBuilder sb = new StringBuilder();
+        for (String field : fields) {
+            sb.append("\n  ").append(field).append(": ");
+            if ("wcjd".equals(field) || field.endsWith("_jd")) {
+                sb.append("0");
+            } else {
+                sb.append("''");
+            }
+            sb.append(",");
+        }
+        if (sb.length() > 0) {
+            sb.setLength(sb.length() - 1);
+        }
+        sb.append("\n");
+        return sb.toString();
+    }
+
+    /**
      * 为模板中引用的 Options 变量注入别名（如 urgencyOptions -> jxjbOptions）
      */
 
@@ -455,6 +562,8 @@ public class LowcodeVueScriptFixer {
         // 优先使用 mapping_json 主路径解析字段映射
         Map<String, String> mapping = fieldMapping != null ? fieldMapping : fieldMappingHelper.parseFieldMapping(step11Result);
         String normalized = fieldMappingHelper.applyFieldMapping(script, mapping);
+        normalized = this.fixCollapsedFormReactive(normalized, originalSource);
+        normalized = this.fixGetDetailFormAssignment(normalized);
         normalized = normalized.replaceAll("res\\.code\\s*===\\s*0\\b", "res.code === 200");
         normalized = normalized.replaceAll("res\\.code\\s*==\\s*0\\b", "res.code === 200");
         normalized = normalized.replaceAll(
@@ -495,10 +604,27 @@ public class LowcodeVueScriptFixer {
         normalized = scriptInjector.injectListDataServiceCode(normalized, jsonConfig, services);
         normalized = this.fixSubmitFormUrl(normalized);
         normalized = this.fixListQueryParams(normalized, services, mapping);
+        normalized = this.fixAdvancedSearchMapping(normalized);
+        normalized = scriptInjector.removeOrphanRecordIdWatch(normalized);
+        // 兜底：仅详情/表单页（或含 getDetail）才注入 recordId；列表页误注入的 watch 已在上方移除
+        boolean needsRecordIdInjection = isRecordIdUsedButNotDeclared(normalized)
+                || isFormModeUsedButNotDeclared(normalized);
+        boolean detailLikePage = pageContextHelper.isDetailOrFormPage(source, originalSource)
+                || normalized.contains("getDetail") || normalized.contains("loadDetail");
+        if (needsRecordIdInjection && detailLikePage) {
+            normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
+            log.warn("详情/表单页引用了 recordId/formMode 但缺少 const 声明，已强制注入");
+        }
         if (normalized.contains("generateMockData") || normalized.contains("allMockData")) {
             log.warn("生成脚本仍包含 Mock 数据逻辑，请检查 AI 是否未完全替换静态逻辑");
         }
         normalized = deduplicateConstDeclarations(normalized);
+        normalized = scriptInjector.removeOrphanRecordIdWatch(normalized);
+        if (needsRecordIdInjection && detailLikePage
+                && (isRecordIdUsedButNotDeclared(normalized) || isFormModeUsedButNotDeclared(normalized))) {
+            normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
+            log.warn("去重后 recordId/formMode 声明缺失，已再次注入");
+        }
         return normalized;
     }
 
@@ -629,6 +755,66 @@ public class LowcodeVueScriptFixer {
             }
         }
         return -1;
+    }
+
+    /**
+     * 修正高级查询 applyAdvancedSearch 将优先级/审核状态错误映射到同一 advancedParams 字段的问题。
+     */
+    public String fixAdvancedSearchMapping(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("advancedParams")) {
+            return script;
+        }
+        String result = script;
+        if (result.contains("queryParams._shzt = advancedParams.lc_gzjh")) {
+            result = result.replace("queryParams._shzt = advancedParams.lc_gzjh",
+                    "queryParams._shzt = advancedParams.shzt");
+            log.info("已修正 applyAdvancedSearch：审核状态映射 advancedParams.shzt");
+        }
+        if (result.contains("queryParams.lc_gzjh = advancedParams.lc_gzjh")) {
+            result = result.replace("queryParams.lc_gzjh = advancedParams.lc_gzjh",
+                    "queryParams.lc_gzjh = advancedParams.category_id");
+            log.info("已修正 applyAdvancedSearch：优先级映射 advancedParams.category_id");
+        }
+        Pattern advancedParamsPattern = Pattern.compile(
+                "(const advancedParams = reactive\\(\\{)([\\s\\S]*?)(\\}\\);)");
+        Matcher matcher = advancedParamsPattern.matcher(result);
+        StringBuffer apSb = new StringBuffer();
+        boolean apFixed = false;
+        while (matcher.find()) {
+            String body = matcher.group(2);
+            if (body.split("lc_gzjh", -1).length > 2) {
+                String fixedBody = body.replaceFirst("lc_gzjh\\s*:", "category_id:");
+                int lastIdx = fixedBody.lastIndexOf("lc_gzjh");
+                if (lastIdx >= 0) {
+                    fixedBody = fixedBody.substring(0, lastIdx) + "shzt"
+                            + fixedBody.substring(lastIdx + "lc_gzjh".length());
+                }
+                matcher.appendReplacement(apSb,
+                        Matcher.quoteReplacement(matcher.group(1) + fixedBody + matcher.group(3)));
+                apFixed = true;
+            } else {
+                matcher.appendReplacement(apSb, Matcher.quoteReplacement(matcher.group(0)));
+            }
+        }
+        matcher.appendTail(apSb);
+        if (apFixed) {
+            result = apSb.toString();
+            log.info("已修正 advancedParams 重复 lc_gzjh 字段为 category_id / shzt");
+        }
+        return result;
+    }
+
+    private static final Pattern RECORD_ID_DECL = Pattern.compile(
+            "^[ \\t]*const\\s+recordId\\s*=", Pattern.MULTILINE);
+    private static final Pattern FORM_MODE_DECL = Pattern.compile(
+            "^[ \\t]*const\\s+formMode\\s*=", Pattern.MULTILINE);
+
+    private boolean isRecordIdUsedButNotDeclared(String script) {
+        return script.contains("recordId") && !RECORD_ID_DECL.matcher(script).find();
+    }
+
+    private boolean isFormModeUsedButNotDeclared(String script) {
+        return script.contains("formMode") && !FORM_MODE_DECL.matcher(script).find();
     }
 
     public String ensureUploadActionHelper(String script, String template) {

@@ -32,6 +32,10 @@ public class LowcodeVueScriptInjector {
         return detailPageInjector.injectDetailPagePropsAndLoaders(script);
     }
 
+    public String removeOrphanRecordIdWatch(String script) {
+        return detailPageInjector.removeOrphanRecordIdWatch(script);
+    }
+
     public String injectCurrentUserAutoFill(String script) {
         return detailPageInjector.injectCurrentUserAutoFill(script);
     }

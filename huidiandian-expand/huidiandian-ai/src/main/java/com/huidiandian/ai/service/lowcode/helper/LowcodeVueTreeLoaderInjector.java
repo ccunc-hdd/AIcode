@@ -131,26 +131,32 @@ public class LowcodeVueTreeLoaderInjector {
         boolean needsDept = originalSource.contains("data-lc-table=\"sys_dept\"")
                 || originalSource.contains("/system/user/deptTree")
                 || originalSource.contains("deptTree")
-                || Pattern.compile("prop=\"(?:sqbm|dept_id|fzbm)\"").matcher(originalSource).find();
+                || Pattern.compile("prop=\"(?:sqbm|dept_id|fzbm|zzbm)\"").matcher(originalSource).find();
         if (!needsDept) {
             return script;
+        }
+        if (LowcodeVueTextUtil.hasRefDeclaration(script, "deptTree")
+                || hasLoaderFunction(script, "getDeptTree")
+                || hasLoaderFunction(script, "loadDeptTree")) {
+            return fixDeptTreeMountIntegration(script);
         }
         String optionsVar = resolveDeptOptionsVarName(originalSource, script);
         String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
         if (LowcodeVueTextUtil.hasRefDeclaration(script, optionsVar)
                 || hasLoaderFunction(script, loadFn)
                 || hasLoaderFunction(script, "loadDeptTree")) {
-            return script;
+            return fixDeptTreeMountIntegration(script);
         }
         StringBuilder injectBlock = new StringBuilder();
         injectBlock.append("\nconst ").append(optionsVar).append(" = ref([]);\n")
                 .append("const ").append(loadFn).append(" = async () => {\n")
                 .append("  const res = await request.get('/system/user/deptTree');\n")
                 .append("  if (res.code === 200) {\n")
-                .append("    ").append(optionsVar).append(".value = flattenTreeToOptions(res.data || res.rows || []);\n")
+                .append("    const raw = res.data || res.rows || [];\n")
+                .append("    ").append(optionsVar).append(".value = Array.isArray(raw) ? raw : [raw];\n")
                 .append("  }\n")
                 .append("};\n");
-        String result = ensureFlattenTreeHelper(script);
+        String result = script;
         if (result.contains("const tableName = ref(")) {
             result = result.replaceFirst("(const tableName = ref\\([^)]+\\);)", "$1" + injectBlock);
         } else {
@@ -234,7 +240,15 @@ public class LowcodeVueTreeLoaderInjector {
             String treeVar = resolveTreeSelectDataVarName(source, rawField, physicalField);
             String loadFn = "load" + Character.toUpperCase(treeVar.charAt(0)) + treeVar.substring(1);
             if (hasRefDeclaration(script, treeVar) || hasRefDeclaration(injectBlock.toString(), treeVar)) {
+                if (isDeptTreeDataVar(treeVar, source) && hasLoaderFunction(script, "getDeptTree")) {
+                    mountCalls.append("getDeptTree(), ");
+                }
                 injectedCategoryTypes.add(categoryType);
+                continue;
+            }
+            if (isDeptTreeDataVar(treeVar, source)) {
+                injectedCategoryTypes.add(categoryType);
+                appendDeptTreeSelectLoader(injectBlock, treeVar, resolveDeptTreeLoadFn(treeVar, script), mountCalls);
                 continue;
             }
             if (hasLoaderFunction(script, loadFn)) {
@@ -372,6 +386,10 @@ public class LowcodeVueTreeLoaderInjector {
     }
 
     private String resolveDeptOptionsVarName(String source, String script) {
+        String dataVar = resolveDeptTreeDataVarName(source, script);
+        if (StringUtils.isNotEmpty(dataVar)) {
+            return dataVar;
+        }
         Pattern vforPattern = Pattern.compile(
                 "v-for=\"\\w+ in ([a-zA-Z0-9_]+)\"[\\s\\S]{0,400}?data-lc-table=\"sys_dept\"",
                 Pattern.CASE_INSENSITIVE);
@@ -392,7 +410,70 @@ public class LowcodeVueTreeLoaderInjector {
         if (script.contains("deptOptions")) {
             return "deptOptions";
         }
-        return "deptTreeOptions";
+        return "deptTree";
+    }
+
+    private String resolveDeptTreeDataVarName(String source, String script) {
+        Pattern dataPattern = Pattern.compile(
+                "<el-tree-select\\b[^>]*:data=\"([a-zA-Z0-9_]+)\"",
+                Pattern.CASE_INSENSITIVE);
+        Matcher m = dataPattern.matcher(source);
+        while (m.find()) {
+            String var = m.group(1);
+            if ("deptTree".equals(var) || script.contains("const " + var + " = ref(")) {
+                return var;
+            }
+        }
+        if (LowcodeVueTextUtil.hasRefDeclaration(script, "deptTree") || script.contains("deptTree")) {
+            return "deptTree";
+        }
+        return null;
+    }
+
+    private boolean isDeptTreeDataVar(String treeVar, String source) {
+        return "deptTree".equals(treeVar)
+                || source.contains(":data=\"" + treeVar + "\"")
+                        && (source.contains("/system/user/deptTree") || source.contains("data-lc-table=\"sys_dept\""));
+    }
+
+    private String resolveDeptTreeLoadFn(String treeVar, String script) {
+        if (hasLoaderFunction(script, "getDeptTree")) {
+            return "getDeptTree";
+        }
+        if (hasLoaderFunction(script, "loadDeptTree")) {
+            return "loadDeptTree";
+        }
+        return "load" + Character.toUpperCase(treeVar.charAt(0)) + treeVar.substring(1);
+    }
+
+    private void appendDeptTreeSelectLoader(StringBuilder injectBlock, String treeVar, String loadFn,
+            StringBuilder mountCalls) {
+        if (injectBlock.indexOf("const " + treeVar + " = ref([]);") < 0
+                && !hasLoaderFunction(injectBlock.toString(), loadFn)) {
+            injectBlock.append("\nconst ").append(treeVar).append(" = ref([]);\n")
+                    .append("const ").append(loadFn).append(" = async () => {\n")
+                    .append("  const res = await request.get('/system/user/deptTree');\n")
+                    .append("  if (res.code === 200) {\n")
+                    .append("    const raw = res.data || res.rows || [];\n")
+                    .append("    ").append(treeVar).append(".value = Array.isArray(raw) ? raw : [raw];\n")
+                    .append("  }\n")
+                    .append("};\n");
+        }
+        mountCalls.append(loadFn).append("(), ");
+    }
+
+    /**
+     * 移除错误的 loadDeptTreeOptions 调用，并确保已有 getDeptTree 会在 onMounted 中执行。
+     */
+    private String fixDeptTreeMountIntegration(String script) {
+        String result = script.replaceAll("await\\s+loadDeptTreeOptions\\(\\)\\s*;\\s*", "");
+        if (hasLoaderFunction(result, "getDeptTree") && result.contains("onMounted(")
+                && !result.contains("getDeptTree()")) {
+            result = result.replaceFirst("onMounted\\((async\\s*)?\\(\\)\\s*=>\\s*\\{",
+                    "onMounted($1() => { await getDeptTree(); ");
+            log.info("已修正部门树 onMounted：改为调用 getDeptTree()");
+        }
+        return result;
     }
 
     private String resolveTreeSelectDataVarName(String source, String rawField, String physicalField) {

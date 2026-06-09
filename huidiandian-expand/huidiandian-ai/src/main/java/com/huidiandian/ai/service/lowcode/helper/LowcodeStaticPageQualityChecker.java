@@ -13,7 +13,7 @@ import com.huidiandian.lowcode.domain.SysLcPageSource;
 @Component
 public class LowcodeStaticPageQualityChecker {
 
-    private static final int MIN_VUE_SOURCE_LENGTH = 300;
+    private static final int MIN_VUE_SOURCE_LENGTH = 800;
 
     @Autowired
     private LowcodePageFieldHelper pageFieldHelper;

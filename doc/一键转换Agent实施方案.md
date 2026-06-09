@@ -329,6 +329,23 @@
 
 ---
 
+## 6.1 常见失败模式与提示词/校验防护（2026-06-09）
+
+一键转换后若出现运行时问题，优先通过**重新转换**验证，而非手改 `page.js`。以下模式已写入步骤 4/5/6 提示词、`LowcodeAgentServiceImpl` 系统指令及 `LowcodeVueCodeValidator` 自动重试规则：
+
+| 现象 | 根因 | 防护 |
+|------|------|------|
+| 附件上传 401 | 原生 `el-upload` 缺 `uploadHeaders` | 提示词要求 `getUploadAction`+`uploadHeaders`；校验拦截 |
+| 部门树/多接口全挂 | `onMounted` 调用未定义的 `loadDeptTreeOptions()` | 提示词禁止；校验拦截；注入层清理 |
+| 部门树接口成功但无数据 | 结果只写缓存未赋 `deptTree` | 步骤 5 要求 `getDeptTree` 写模板变量 |
+| 列表页 `recordId is not defined` | 列表页误注入详情页 `watch(recordId)` | 步骤 4 列表禁止 recordId；校验拦截 |
+| 高级查询字段串绑 | 多控件共用 `advancedParams.xxx` | 步骤 3/5 每字段唯一 v-model；校验拦截 |
+| 查看/修改弹窗无数据 | `data-id` 而非 `:id="formId"`；详情页未读 `props.id` | 步骤 3 禁止 data-id；步骤 4 要求 recordId；详情注入 |
+
+**同步数据库提示词**：修改 `doc/prompt_step*.text` 后执行 `python doc/sql/update_prompts.py --export-update` 生成 `doc/sql/update_prompts_6_steps_update.sql`，或在有 DB 环境时 `python doc/sql/update_prompts.py` 直接同步 `ai_prompt` 表。
+
+---
+
 ## 7. 风险与对策
 
 | 风险 | 对策 |
