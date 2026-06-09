@@ -81,7 +81,8 @@ public class LowcodeVueTreeLoaderInjector {
             if (isRelateOrSystemUserDeptField(originalSource, rawField, physicalField)) {
                 continue;
             }
-            if (hasRefDeclaration(script, optionsVar) || hasRefDeclaration(injectBlock.toString(), optionsVar)) {
+            if (LowcodeVueTextUtil.hasRefDeclaration(script, optionsVar)
+                    || LowcodeVueTextUtil.hasRefDeclaration(injectBlock.toString(), optionsVar)) {
                 injectedCategoryTypes.add(categoryType);
                 continue;
             }
@@ -131,15 +132,14 @@ public class LowcodeVueTreeLoaderInjector {
                 || originalSource.contains("/system/user/deptTree")
                 || originalSource.contains("deptTree")
                 || Pattern.compile("prop=\"(?:sqbm|dept_id|fzbm)\"").matcher(originalSource).find();
-        if (!needsDept || script.contains("/system/user/deptTree")) {
+        if (!needsDept) {
             return script;
         }
         String optionsVar = resolveDeptOptionsVarName(originalSource, script);
         String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
-        if (hasRefDeclaration(script, optionsVar)) {
-            return script;
-        }
-        if (hasLoaderFunction(script, loadFn)) {
+        if (LowcodeVueTextUtil.hasRefDeclaration(script, optionsVar)
+                || hasLoaderFunction(script, loadFn)
+                || hasLoaderFunction(script, "loadDeptTree")) {
             return script;
         }
         StringBuilder injectBlock = new StringBuilder();
@@ -203,7 +203,8 @@ public class LowcodeVueTreeLoaderInjector {
             if (isRelateOrSystemUserDeptField(source, rawField, physicalField)) {
                 continue;
             }
-            if (hasRefDeclaration(script, optionsVar) || hasRefDeclaration(injectBlock.toString(), optionsVar)) {
+            if (LowcodeVueTextUtil.hasRefDeclaration(script, optionsVar)
+                    || LowcodeVueTextUtil.hasRefDeclaration(injectBlock.toString(), optionsVar)) {
                 injectedCategoryTypes.add(categoryType);
                 continue;
             }
@@ -247,6 +248,9 @@ public class LowcodeVueTreeLoaderInjector {
     }
 
     private void appendOptionsLoader(StringBuilder injectBlock, String optionsVar, String loadFn, String categoryType) {
+        if (injectBlock.indexOf("const " + optionsVar + " = ref([]);") >= 0) {
+            return;
+        }
         injectBlock.append("\nconst ").append(optionsVar).append(" = ref([]);\n")
                 .append("const ").append(loadFn).append(" = async () => {\n")
                 .append("  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: '")

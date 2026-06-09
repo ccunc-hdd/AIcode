@@ -25,6 +25,12 @@
 
 ## 2. 核心分析规范
 
+### 2.0 静态页已使用物理列名时的专用规则（CRITICAL）
+若附录 C 中 `el-table-column prop`、`form.xxx`、`queryParams.xxx` **已直接使用物理列名**（如 `cgsq_bt`、`title`、`category_id`），且**不存在** itemCode/applicationTitle 等 Mock 英文名：
+- 第 2 节映射表中 **Mock 字段列与映射物理列名列填写相同值**（如均为 `cgsq_bt`），禁止再映射成其他英文名。
+- 第 2.2 节必须**直接从附录 C 扫描所有主列表 `el-table-column prop` 逐列生成**，不得遗漏；SELECT 输出别名必须与 prop 一致（下划线 prop 允许小驼峰别名互认）。
+- 关联展示列（`data-lc-type="relate"`）须在 2.2 备注 JOIN 来源表与物理列，且 SELECT 别名仍与 prop 一致。
+
 ### 2.1 扫描静态页面数据区域
 仔细扫描 `{target_template_html}`，找出所有展现数据、接受数据输入或拥有交互的区块，例如：
 1. **指标卡/统计块**：展示的 Mock 数字、文本、小图标。

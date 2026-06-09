@@ -1,7 +1,10 @@
 package com.huidiandian.ai.service.impl;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import java.util.concurrent.RejectedExecutionException;
 
@@ -25,17 +28,22 @@ import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.ILowcodeAgentService;
 import com.huidiandian.ai.service.IPromptService;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentAdmissionService;
-import com.huidiandian.ai.service.lowcode.LowcodeAgentHeartbeatScheduler;
+import com.huidiandian.ai.service.lowcode.LowcodeAgentSessionManager;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAnalysisValidator;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentStep0Result;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeDataServiceHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeFieldMappingHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeTabContextHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodePageFieldHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlAliasCoverageValidator;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeStaticPageQualityChecker;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeAssembler;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeValidator;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
@@ -58,6 +66,7 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
 
     private static final Logger log = LoggerFactory.getLogger(LowcodeAgentServiceImpl.class);
     private static final int MAX_RETRY = 3;
+    private static final String PROMPT_ID_STEP0D_API_DYNAMIC = "320000000000000004";
 
     @Autowired
     private IPromptService promptService;
@@ -102,10 +111,19 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
     private LowcodeAnalysisValidator analysisValidator;
 
     @Autowired
+    private LowcodeStaticPageQualityChecker staticPageQualityChecker;
+
+    @Autowired
+    private LowcodePageFieldHelper pageFieldHelper;
+
+    @Autowired
+    private LowcodeSqlAliasCoverageValidator sqlAliasCoverageValidator;
+
+    @Autowired
     private LowcodeAgentAdmissionService admissionService;
 
     @Autowired
-    private LowcodeAgentHeartbeatScheduler heartbeatScheduler;
+    private LowcodeAgentSessionManager sessionManager;
 
     @Autowired
     @Qualifier("lowcodeAgentExecutor")
@@ -128,26 +146,34 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             return emitter;
         }
 
-        heartbeatScheduler.register(sessionId, emitter);
+        sessionManager.register(sessionId, emitter, ticket, dataSourceType, vo.getTemplateId());
         try {
-            lowcodeAgentExecutor.execute(() -> runConversionTask(vo, emitter, requestAttributes, ticket, sessionId));
+            lowcodeAgentExecutor.execute(() -> runConversionTask(vo, emitter, requestAttributes, sessionId));
         } catch (RejectedExecutionException ex) {
-            admissionService.release(ticket);
-            heartbeatScheduler.unregister(sessionId);
+            sessionManager.finish(sessionId);
             sseHelper.sendProgress(emitter, "error", "系统线程池繁忙，请稍后重试");
             completeEmitter(emitter);
         }
         return emitter;
     }
 
+    @Override
+    public void cancelConversionAgent(AgentConvertReqVo vo) {
+        String dataSourceType = DynamicDataSourceContextHolder.getDataSourceType();
+        sessionManager.cancelByTemplate(dataSourceType, vo.getTemplateId());
+    }
+
     private void runConversionTask(AgentConvertReqVo vo, SseEmitter emitter, RequestAttributes requestAttributes,
-            LowcodeAgentAdmissionService.AdmissionTicket ticket, String sessionId) {
+            String sessionId) {
         if (requestAttributes != null) {
             RequestContextHolder.setRequestAttributes(requestAttributes);
         }
         try {
-            executeConversionPipeline(vo, emitter);
+            executeConversionPipeline(vo, emitter, sessionId);
         } catch (Exception e) {
+            if (sessionManager.isCancelled(sessionId)) {
+                return;
+            }
             log.error("Conversion Agent error: ", e);
             String errorMessage = e instanceof ServiceException
                     ? e.getMessage()
@@ -155,13 +181,24 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             sseHelper.sendProgress(emitter, "error", errorMessage);
             completeEmitter(emitter);
         } finally {
-            admissionService.release(ticket);
-            heartbeatScheduler.unregister(sessionId);
+            sessionManager.finish(sessionId);
             RequestContextHolder.resetRequestAttributes();
         }
     }
 
-    private void executeConversionPipeline(AgentConvertReqVo vo, SseEmitter emitter) {
+    private boolean isCancelled(String sessionId) {
+        return sessionManager.isCancelled(sessionId);
+    }
+
+    private void abortIfCancelled(SseEmitter emitter, String sessionId) {
+        if (isCancelled(sessionId)) {
+            completeEmitter(emitter);
+            throw new ServiceException("转换已取消");
+        }
+    }
+
+    private void executeConversionPipeline(AgentConvertReqVo vo, SseEmitter emitter, String sessionId) {
+        abortIfCancelled(emitter, sessionId);
         sseHelper.sendProgress(emitter, "progress", "正在加载页面模板上下文...");
         SysLcPageSource source = sysLcDynamicPageService.selectSourceById(Long.valueOf(vo.getTemplateId()));
         if (source == null) {
@@ -170,13 +207,30 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             return;
         }
 
-        String step11Result = runStep11Analysis(vo, emitter, source);
-        String step12Result = runStep12SqlDesign(vo, emitter, step11Result);
-        if (step12Result == null) {
-            return;
-        }
+        LowcodeAgentStep0Result step0Result = runStep0IfNeeded(vo, emitter, source, sessionId);
+        source = sysLcDynamicPageService.selectSourceById(source.getId());
+        abortIfCancelled(emitter, sessionId);
 
-        List<SysLcDataService> services = runStep13DataServices(vo, emitter, step12Result);
+        String step11Result;
+        String step12Result;
+        List<SysLcDataService> services;
+        if (step0Result.isApiFirstCompleted()) {
+            step11Result = step0Result.getStep11Result();
+            step12Result = step0Result.getStep12Result();
+            services = step0Result.getServices();
+            sseHelper.sendProgress(emitter, "info",
+                    "API 优先生成已完成分析/SQL/JSON，跳过 [1/7]～[3/7]，直接进入 Script 补全阶段。");
+        } else {
+            step11Result = runStep11Analysis(vo, emitter, source);
+            abortIfCancelled(emitter, sessionId);
+            step12Result = runStep12SqlDesign(vo, emitter, source, step11Result);
+            if (step12Result == null) {
+                return;
+            }
+            abortIfCancelled(emitter, sessionId);
+            services = runStep13DataServices(vo, emitter, step12Result);
+        }
+        abortIfCancelled(emitter, sessionId);
         String jsonText = services.isEmpty() ? "[]" : JSON.toJSONString(services);
 
         String step21Result = runStep21BaseScript(vo, emitter, jsonText, step11Result, source);
@@ -193,10 +247,122 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
         completeEmitter(emitter);
     }
 
-    private String runStep11Analysis(AgentConvertReqVo vo, SseEmitter emitter, SysLcPageSource source) {
-        sseHelper.sendProgress(emitter, "progress", "[1/6] 扫描页面，分析数据字段映射中...");
+    /**
+     * 静态页预检：质量不足时走 API 优先生成（模式 A）；通过则沿用现有静态页。
+     */
+    private LowcodeAgentStep0Result runStep0IfNeeded(AgentConvertReqVo vo, SseEmitter emitter,
+            SysLcPageSource source, String sessionId) {
+        LowcodeStaticPageQualityChecker.QualityResult quality = staticPageQualityChecker
+                .evaluate(source, source.getVueSource());
+        if (!quality.isNeedsRegeneration()) {
+            sseHelper.sendProgress(emitter, "info", "静态页预检通过，使用现有页面源码进行转换。");
+            return LowcodeAgentStep0Result.passed();
+        }
+
+        sseHelper.sendProgress(emitter, "progress", "[0/7] 静态页预检未通过，启动 API 优先生成流程...");
+        sseHelper.sendProgress(emitter, "warning", "预检提示：" + String.join("；", quality.getIssues()));
+        if (StringUtils.isEmpty(source.getPageDescription())) {
+            sseHelper.sendProgress(emitter, "warning",
+                    "页面需求分析为空，API 优先生成将主要依赖模块元数据，建议完善需求分析后重试。");
+        }
+
+        sseHelper.sendProgress(emitter, "progress", "[0a/7] 基于页面需求分析字段与区块...");
+        String step11Result = runStep11AnalysisForDescription(vo, emitter, source);
+        abortIfCancelled(emitter, sessionId);
+
+        sseHelper.sendProgress(emitter, "progress", "[0b/7] 正在设计 SQL 并执行 Dry-run...");
+        String step12Result = runStep12SqlDesign(vo, emitter, source, step11Result, "[0b/7]");
+        if (step12Result == null) {
+            throw new ServiceException("API 优先生成：SQL 设计失败");
+        }
+        abortIfCancelled(emitter, sessionId);
+
+        sseHelper.sendProgress(emitter, "progress", "[0c/7] 正在生成数据服务 JSON 配置...");
+        List<SysLcDataService> services = runStep13DataServices(vo, emitter, step12Result, "[0c/7]");
+        String jsonText = services.isEmpty() ? "[]" : JSON.toJSONString(services);
+        abortIfCancelled(emitter, sessionId);
+
+        sseHelper.sendProgress(emitter, "progress", "[0d/7] 正在生成已接 API 的动态 Vue 页面...");
+        String dynamicVue = runStep0dDynamicVueGeneration(vo, emitter, step11Result, jsonText);
+
+        source.setVueSource(dynamicVue);
+        sysLcDynamicPageService.saveSource(source);
+        sseHelper.sendProgress(emitter, "dynamicPage", dynamicVue);
+        sseHelper.sendProgress(emitter, "info", "API 优先生成页面已保存，继续执行 Script 补全与编译。");
+        return LowcodeAgentStep0Result.apiFirst(step11Result, step12Result, services);
+    }
+
+    /**
+     * 无静态页源码时，基于页面需求描述做字段/区块分析（步骤 0a，复用 1.1 prompt）
+     */
+    private String runStep11AnalysisForDescription(AgentConvertReqVo vo, SseEmitter emitter,
+            SysLcPageSource source) {
         PromptReqVo step11Req = buildPromptReq("320000000000000001", vo);
         String step11Prompt = promptService.prompt(step11Req);
+        step11Prompt = enhanceAnalysisPromptForNoStaticPage(step11Prompt, source);
+        step11Prompt = pageFieldHelper.enhanceAnalysisPromptForPhysicalPage(step11Prompt, source, source.getVueSource());
+
+        String step11Result = deepSeekAiAdapter.generateText(
+                "你是一个高级系统设计专家 + 业务架构师 + 数据库 DBA。"
+                        + "当前页面无有效静态 Vue 源码，请仅依据页面设计说明与物理表结构规划字段映射与数据服务方案。",
+                step11Prompt,
+                modelName);
+        sseHelper.sendProgress(emitter, "step0Analysis", step11Result);
+        sseHelper.sendProgress(emitter, "analysis", step11Result);
+        sseHelper.sendProgress(emitter, "info", "API 优先生成：字段区块分析完成。");
+        return step11Result;
+    }
+
+    private String enhanceAnalysisPromptForNoStaticPage(String step11Prompt, SysLcPageSource source) {
+        if (StringUtils.isEmpty(step11Prompt)) {
+            return step11Prompt;
+        }
+        String enhanced = step11Prompt.replace("附录 C：现有 Vue 源文件",
+                "附录 C：现有 Vue 源文件（无有效源码，请忽略 Mock 扫描，直接依据附录 A 设计说明推断区块）");
+        if (StringUtils.isEmpty(source.getVueSource())) {
+            enhanced = enhanced.replace("附录 C：现有 Vue 源文件（无有效源码，请忽略 Mock 扫描，直接依据附录 A 设计说明推断区块）",
+                    "附录 C：现有 Vue 源文件（空，请忽略 Mock 扫描，直接依据附录 A 页面设计说明推断区块）");
+        }
+        return enhanced + "\n\n【重要】当前页面无有效静态 Vue 源码。"
+                + "请**不要**扫描 Mock 变量，仅依据附录 A `{target_template_description}` 与附录 B 物理表结构，"
+                + "直接规划页面区块、物理列名映射与数据服务方案。";
+    }
+
+    /**
+     * 生成已接入数据服务的 Vue 单文件组件（步骤 0d）
+     */
+    private String runStep0dDynamicVueGeneration(AgentConvertReqVo vo, SseEmitter emitter, String step11Result,
+            String jsonText) {
+        PromptReqVo step0dReq = buildPromptReq(PROMPT_ID_STEP0D_API_DYNAMIC, vo);
+        String step0dPrompt = promptService.prompt(step0dReq);
+        step0dPrompt = step0dPrompt.replace("{generated_json_config}", jsonText)
+                .replace("[请在此处粘贴阶段1.1生成的分析与映射结果]", step11Result)
+                .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_A, step11Result)
+                .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_B, step11Result);
+        step0dPrompt = pageContextHelper.injectAnalysisResult(step0dPrompt, step11Result);
+
+        String step0dResult = deepSeekAiAdapter.generateText(
+                "你是一个 Vue 3 前端专家。请生成已接入 /api/lc/data-service 的完整单文件组件，"
+                        + "禁止 Mock 本地数组，字段名必须与物理列名及 SQL SELECT 别名一致，"
+                        + "所有动态数据区必须添加 LC_DYNAMIC 注释与 data-lc-* 属性，只输出完整 Vue 代码。",
+                step0dPrompt,
+                modelName);
+
+        String cleanedVue = LowcodeVueTextUtil.cleanCodeBlock(step0dResult);
+        if (StringUtils.isEmpty(cleanedVue) || !cleanedVue.toLowerCase().contains("<template")) {
+            sseHelper.sendProgress(emitter, "error", "API 优先生成失败：AI 未返回有效 Vue 组件代码");
+            completeEmitter(emitter);
+            throw new ServiceException("API 优先生成失败");
+        }
+        return cleanedVue;
+    }
+
+    private String runStep11Analysis(AgentConvertReqVo vo, SseEmitter emitter, SysLcPageSource source) {
+        sseHelper.sendProgress(emitter, "progress", "[1/7] 扫描页面，分析数据字段映射中...");
+        PromptReqVo step11Req = buildPromptReq("320000000000000001", vo);
+        String step11Prompt = promptService.prompt(step11Req);
+        step11Prompt = pageFieldHelper.enhanceAnalysisPromptForPhysicalPage(step11Prompt, source,
+                source != null ? source.getVueSource() : null);
         step11Prompt += tabContextHelper.buildTabConversionHint(source.getVueSource());
 
         String systemPrompt = "你是一个高级系统设计专家 + 业务架构师 + 数据库 DBA，请根据规范生成字段映射分析报告。"
@@ -225,18 +391,26 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
                 sseHelper.sendProgress(emitter, "warning", "字段映射分析校验未通过，正在进行第 " + step11Retry + " 次自动修正...");
             }
         }
-
         sseHelper.sendProgress(emitter, "analysis", step11Result);
         sseHelper.sendProgress(emitter, "info", "字段映射分析完成！");
         return step11Result;
     }
 
-    private String runStep12SqlDesign(AgentConvertReqVo vo, SseEmitter emitter, String step11Result) {
-        sseHelper.sendProgress(emitter, "progress", "[2/6] 正在设计 SQL，并执行数据库 Dry-run 自纠错验证...");
+    private String runStep12SqlDesign(AgentConvertReqVo vo, SseEmitter emitter, SysLcPageSource source,
+            String step11Result) {
+        return runStep12SqlDesign(vo, emitter, source, step11Result, "[2/7]");
+    }
+
+    private String runStep12SqlDesign(AgentConvertReqVo vo, SseEmitter emitter, SysLcPageSource source,
+            String step11Result, String progressLabel) {
+        sseHelper.sendProgress(emitter, "progress",
+                progressLabel + " 正在设计 SQL，并执行数据库 Dry-run 自纠错验证...");
         PromptReqVo step12Req = buildPromptReq("320000000000000002", vo);
         String step12Prompt = promptService.prompt(step12Req);
         step12Prompt = step12Prompt.replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_A, step11Result)
                 .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_B, step11Result);
+        step12Prompt = pageFieldHelper.enhanceSqlPromptForListProps(step12Prompt,
+                source != null ? source.getVueSource() : null);
 
         int sqlRetry = 0;
         String sqlErrorContext = "";
@@ -279,6 +453,17 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             }
 
             if (allPass) {
+                String vueSource = source != null ? source.getVueSource() : null;
+                String aliasCoverageError = sqlAliasCoverageValidator.validateListSqlCoversTableProps(step12Result,
+                        vueSource);
+                if (StringUtils.isNotEmpty(aliasCoverageError)) {
+                    sqlErrorContext = aliasCoverageError;
+                    sqlRetry++;
+                    log.warn("SQL 别名覆盖校验失败，重试次数: {}, 错误: {}", sqlRetry, sqlErrorContext);
+                    sseHelper.sendProgress(emitter, "warning",
+                            "SQL 别名与表格 prop 未对齐，正在进行第 " + sqlRetry + " 次自动修复...");
+                    continue;
+                }
                 sseHelper.sendProgress(emitter, "sql", step12Result);
                 sseHelper.sendProgress(emitter, "info", "SQL 语句自校验全部通过！");
                 return step12Result;
@@ -295,9 +480,13 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
     }
 
     private List<SysLcDataService> runStep13DataServices(AgentConvertReqVo vo, SseEmitter emitter, String step12Result) {
-        sseHelper.sendProgress(emitter, "progress", "[3/6] 正在生成数据服务 JSON 配置...");
+        return runStep13DataServices(vo, emitter, step12Result, "[3/7]");
+    }
 
-        // 主路径：规则化解析（从 SQL 设计结果直接构建，无 LLM 调用）
+    private List<SysLcDataService> runStep13DataServices(AgentConvertReqVo vo, SseEmitter emitter, String step12Result,
+            String progressLabel) {
+        sseHelper.sendProgress(emitter, "progress", progressLabel + " 正在生成数据服务 JSON 配置...");
+
         List<SysLcDataService> services = dataServiceHelper.buildDataServicesFromSqlDesign(step12Result);
         if (!services.isEmpty()) {
             sseHelper.sendProgress(emitter, "json", JSON.toJSONString(services));
@@ -306,7 +495,6 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             return services;
         }
 
-        // 兜底路径：调用 LLM（仅当规则化解析返回空时）
         sseHelper.sendProgress(emitter, "info", "规则化解析无结果，降级调用 LLM 生成数据服务 JSON...");
         PromptReqVo step13Req = buildPromptReq("114", vo);
         String step13Prompt = promptService.prompt(step13Req);
@@ -333,7 +521,7 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
 
     private String runStep21BaseScript(AgentConvertReqVo vo, SseEmitter emitter, String jsonText, String step11Result,
             SysLcPageSource source) {
-        sseHelper.sendProgress(emitter, "progress", "[4/6] 正在编写 Vue 3 Script Setup 基础逻辑与 CRUD 代码...");
+        sseHelper.sendProgress(emitter, "progress", "[4/7] 正在编写 Vue 3 Script Setup 基础逻辑与 CRUD 代码...");
         PromptReqVo step21Req = buildPromptReq("320000000000000003", vo);
         String step21Prompt = promptService.prompt(step21Req);
         step21Prompt = step21Prompt.replace("{generated_json_config}", jsonText)
@@ -384,7 +572,7 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
 
         while (vueRetry < MAX_RETRY) {
             if (vueRetry == 0) {
-                sseHelper.sendProgress(emitter, "progress", "[5/6] 正在合并补全高级逻辑与 ECharts 渲染脚本...");
+                sseHelper.sendProgress(emitter, "progress", "[5/7] 正在合并补全高级逻辑与 ECharts 渲染脚本...");
             } else {
                 sseHelper.sendProgress(emitter, "warning", "Vue 代码校验/编译失败，正在进行第 " + vueRetry + " 次自动修复...");
             }
@@ -392,12 +580,11 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             String step22Result = generateStep22Script(step22PromptBase, vueRetry, vueErrorContext);
             sseHelper.sendProgress(emitter, "script", step22Result);
 
-            sseHelper.sendProgress(emitter, "progress", "[6/6] 正在重写 HTML 模板，实现动态数据绑定...");
+            sseHelper.sendProgress(emitter, "progress", "[6/7] 正在重写 HTML 模板，实现动态数据绑定...");
             String step3Result = generateStep3Template(step3PromptBase, step22Result, vueRetry, vueErrorContext);
             sseHelper.sendProgress(emitter, "template", step3Result);
 
-            sseHelper.sendProgress(emitter, "progress", "正在合并代码并进行 Vue 静态校验...");
-            // 检查 Script 引用的服务 code 是否全部存在，若有缺失则追加纠错提示
+            sseHelper.sendProgress(emitter, "progress", "[7/7] 正在合并代码并进行 Vue 静态校验...");
             List<String> unresolvedCodes = dataServiceHelper.reconcileServicesFromScriptChecked(services, step22Result, step12Result);
             if (!unresolvedCodes.isEmpty()) {
                 String missMsg = "Script 引用了以下数据服务但未找到对应配置，请确认服务编码正确：" + unresolvedCodes;
@@ -422,12 +609,12 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
                 continue;
             }
 
-            String fieldMismatchHint = vueCodeValidator.detectDataServiceFieldMismatch(finalVueCode, services,
+            String fieldMappingHint = vueCodeValidator.detectDataServiceFieldMismatchHint(finalVueCode, services,
                     fieldMapping);
-            if (StringUtils.isNotEmpty(fieldMismatchHint)) {
-                log.info("表格列字段匹配提示（不触发纠错）: {}", fieldMismatchHint);
+            if (StringUtils.isNotEmpty(fieldMappingHint)) {
+                log.info("表格列字段匹配提示（不触发纠错）: {}", fieldMappingHint);
                 sseHelper.sendProgress(emitter, "info",
-                        "【提示】表格列与数据服务字段可能不匹配，请人工核对：" + fieldMismatchHint);
+                        "【提示】表格列与数据服务字段可能不匹配，请人工核对：" + fieldMappingHint);
             }
 
             sseHelper.sendProgress(emitter, "info", "Vue 静态校验通过，正在调用 Vite 编译构建引擎...");
@@ -501,16 +688,26 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
     }
 
     private void persistDataServices(SseEmitter emitter, SysLcPageSource source, List<SysLcDataService> services) {
+        if (services == null || services.isEmpty()) {
+            sysLcDataServiceService.physicalDeleteByPageIdAndType(source.getId(), "2");
+            sseHelper.sendProgress(emitter, "info", "该页面无需注册自定义数据服务。");
+            sseHelper.sendProgress(emitter, "dataServiceSaved", "0");
+            return;
+        }
         sseHelper.sendProgress(emitter, "progress", "正在清理并批量注册自定义数据服务...");
 
-        SysLcDataService queryDs = new SysLcDataService();
-        queryDs.setPageId(source.getId());
-        queryDs.setType("2");
-        List<SysLcDataService> existingDs = sysLcDataServiceService.selectSysLcDataServiceList(queryDs);
-        if (existingDs != null && !existingDs.isEmpty()) {
-            Long[] idsToDelete = existingDs.stream().map(SysLcDataService::getId).toArray(Long[]::new);
-            sysLcDataServiceService.deleteSysLcDataServiceByIds(idsToDelete);
+        Map<String, SysLcDataService> uniqueByCode = new LinkedHashMap<>();
+        for (SysLcDataService service : services) {
+            if (service != null && StringUtils.isNotEmpty(service.getCode())) {
+                uniqueByCode.put(service.getCode(), service);
+            }
         }
+        services = new ArrayList<>(uniqueByCode.values());
+        List<String> codes = services.stream().map(SysLcDataService::getCode).collect(Collectors.toList());
+
+        // 软删记录仍占用 uk_code，Agent 重复转换须物理清理后再插入
+        sysLcDataServiceService.physicalDeleteByPageIdAndType(source.getId(), "2");
+        sysLcDataServiceService.physicalDeleteByCodes(codes);
 
         for (SysLcDataService s : services) {
             s.setId(IdUtils.getSnowflakeId());

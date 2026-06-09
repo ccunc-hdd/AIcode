@@ -165,4 +165,15 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             #{id}
         </foreach>
     </delete>
+
+    <delete id="physicalDeleteByPageIdAndType">
+        delete from sys_lc_data_service where page_id = #{pageId} and type = #{type}
+    </delete>
+
+    <delete id="physicalDeleteByCodes">
+        delete from sys_lc_data_service where code in
+        <foreach item="code" collection="codes" open="(" separator="," close=")">
+            #{code}
+        </foreach>
+    </delete>
 </mapper>

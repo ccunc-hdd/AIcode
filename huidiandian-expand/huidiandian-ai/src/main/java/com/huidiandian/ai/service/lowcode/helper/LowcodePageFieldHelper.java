@@ -1,0 +1,267 @@
+package com.huidiandian.ai.service.lowcode.helper;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcModelColumn;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.service.ISysLcModelService;
+
+/**
+ * 静态页字段提取、物理列白名单校验与 Agent prompt 增强。
+ */
+@Component
+public class LowcodePageFieldHelper {
+
+    private static final int JOIN_DISPLAY_COLUMN_THRESHOLD = 2;
+
+    private static final List<String> COMMON_MOCK_FIELD_PATTERNS = List.of(
+            "itemCode", "itemName", "applicationTitle", "applicationNo",
+            "purchaseType", "specification", "urgencyLevel");
+
+    private static final Set<String> SYSTEM_TABLE_COLUMNS = Set.of(
+            "id", "create_by", "create_time", "update_by", "update_time", "del_flag", "remark",
+            "dept_id", "user_name", "nick_name", "dept_name", "parent_id", "ancestors", "order_num", "status");
+
+    private static final Pattern TABLE_COLUMN_PROP = Pattern.compile("<el-table-column[^>]+prop=\"([^\"]+)\"");
+    private static final Pattern FORM_VMODEL = Pattern.compile("v-model=\"(?:form|queryParams|advancedParams)\\.([a-zA-Z0-9_]+)\"");
+    private static final Pattern FORM_PROP = Pattern.compile("<el-form-item[^>]+prop=\"([^\"]+)\"");
+    private static final Pattern RELATE_MARKER = Pattern.compile("data-lc-type=\"relate\"");
+
+    @Autowired
+    private ISysLcModelService modelService;
+
+    @Autowired
+    private LowcodeVueCodeValidator vueCodeValidator;
+
+    /**
+     * 预检：白名单逐字段校验 + 关联展示列检测
+     */
+    public List<String> collectStaticPageFieldIssues(SysLcPageSource source, String vueSource) {
+        List<String> issues = new ArrayList<>();
+        if (StringUtils.isEmpty(vueSource)) {
+            return issues;
+        }
+        if (containsCommonMockFields(vueSource)) {
+            issues.add("检测到常见 Mock 英文字段名（如 itemCode/applicationTitle），可能与物理列名不一致");
+        }
+        Set<String> whitelist = loadWhitelistColumns(source);
+        if (whitelist.isEmpty()) {
+            return issues;
+        }
+        String mainTable = StringUtils.isNotEmpty(source.getModelTableName())
+                ? source.getModelTableName()
+                : LowcodeVueTextUtil.extractPrimaryTableName(vueSource);
+        Set<String> unknownFields = findUnknownBindFields(vueSource, whitelist, mainTable);
+        if (!unknownFields.isEmpty()) {
+            issues.add("以下字段不在物理表白名单中：" + String.join("、", unknownFields));
+        }
+        int joinDisplayCount = countJoinDisplayColumns(vueSource);
+        if (joinDisplayCount >= JOIN_DISPLAY_COLUMN_THRESHOLD) {
+            issues.add("检测到 " + joinDisplayCount + " 个关联/JOIN 展示列，建议走 API 优先生成以对齐 SQL 别名");
+        }
+        return issues;
+    }
+
+    public boolean usesPhysicalColumnNames(SysLcPageSource source, String vueSource) {
+        if (StringUtils.isEmpty(vueSource) || containsCommonMockFields(vueSource)) {
+            return false;
+        }
+        Set<String> whitelist = loadWhitelistColumns(source);
+        if (whitelist.isEmpty()) {
+            return false;
+        }
+        Set<String> unknown = findUnknownBindFields(vueSource, whitelist,
+                StringUtils.isNotEmpty(source.getModelTableName())
+                        ? source.getModelTableName()
+                        : LowcodeVueTextUtil.extractPrimaryTableName(vueSource));
+        return unknown.isEmpty();
+    }
+
+    public Set<String> extractMainListTableProps(String vueSource) {
+        if (StringUtils.isEmpty(vueSource)) {
+            return Collections.emptySet();
+        }
+        return vueCodeValidator.extractListBoundTableProps(vueSource);
+    }
+
+    public String enhanceAnalysisPromptForPhysicalPage(String prompt, SysLcPageSource source, String vueSource) {
+        if (StringUtils.isEmpty(prompt) || StringUtils.isEmpty(vueSource)) {
+            return prompt;
+        }
+        Set<String> listProps = extractMainListTableProps(vueSource);
+        StringBuilder extra = new StringBuilder();
+        if (usesPhysicalColumnNames(source, vueSource)) {
+            extra.append("\n\n【平台判定：静态页已使用物理列名，无常见 Mock 英文名】\n");
+            extra.append("- 第 2 节映射表中：Mock 字段列与「映射物理列名」列**填写相同值**（如均为 `cgsq_bt`）。\n");
+            extra.append("- **禁止**再发明 applicationTitle/itemCode 等语义化 Mock 名。\n");
+            extra.append("- 第 2.2 节必须**直接从附录 C 的 `el-table-column prop` 逐列生成**，不得遗漏。\n");
+        }
+        if (!listProps.isEmpty()) {
+            extra.append("\n【平台预扫描：主列表 el-table-column prop】\n");
+            extra.append(String.join(", ", listProps)).append("\n");
+            extra.append("请在 2.2 对照表中为以上每一列填写一行，且 SELECT 输出别名必须与 prop 一致（允许小驼峰互认，如 cgsq_bt ↔ cgsqBt）。\n");
+        }
+        Set<String> relateProps = extractRelateDisplayProps(vueSource);
+        if (!relateProps.isEmpty()) {
+            extra.append("\n【关联展示列（需在 2.2 中标注 JOIN 来源）】\n");
+            extra.append(String.join(", ", relateProps)).append("\n");
+        }
+        return prompt + extra;
+    }
+
+    public String enhanceSqlPromptForListProps(String prompt, String vueSource) {
+        if (StringUtils.isEmpty(prompt) || StringUtils.isEmpty(vueSource)) {
+            return prompt;
+        }
+        Set<String> listProps = extractMainListTableProps(vueSource);
+        if (listProps.isEmpty()) {
+            return prompt;
+        }
+        return prompt + "\n\n【平台强制要求：列表 SQL SELECT 输出别名必须覆盖以下 el-table-column prop】\n"
+                + String.join(", ", listProps)
+                + "\n每一列必须写 `物理列 AS 别名`，且别名与 prop 逐列一致；禁止 itemCode/itemName/deptName 等语义化别名。\n";
+    }
+
+    public Set<String> loadWhitelistColumns(SysLcPageSource source) {
+        Set<String> columns = new LinkedHashSet<>(SYSTEM_TABLE_COLUMNS);
+        if (source == null) {
+            return columns;
+        }
+        if (source.getModelId() != null) {
+            appendTableColumns(columns, source.getModelId());
+        }
+        if (StringUtils.isNotEmpty(source.getModelTableName())) {
+            SysLcModelTable query = new SysLcModelTable();
+            query.setTableName(source.getModelTableName());
+            List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
+            if (tables != null) {
+                for (SysLcModelTable table : tables) {
+                    appendTableColumns(columns, table.getId());
+                }
+            }
+        }
+        return columns;
+    }
+
+    private void appendTableColumns(Set<String> columns, Long tableId) {
+        List<SysLcModelColumn> modelColumns = modelService.selectModelColumnList(tableId);
+        if (modelColumns == null) {
+            return;
+        }
+        for (SysLcModelColumn column : modelColumns) {
+            if (column != null && StringUtils.isNotEmpty(column.getColumnName())) {
+                columns.add(column.getColumnName());
+            }
+        }
+    }
+
+    private Set<String> findUnknownBindFields(String vueSource, Set<String> whitelist, String mainTable) {
+        Set<String> unknown = new LinkedHashSet<>();
+        for (String field : collectBindFieldNames(vueSource)) {
+            if (isSkippableField(field)) {
+                continue;
+            }
+            if (!isWhitelisted(field, whitelist)) {
+                unknown.add(field);
+            }
+        }
+        return unknown;
+    }
+
+    private Set<String> collectBindFieldNames(String vueSource) {
+        Set<String> fields = new LinkedHashSet<>();
+        Matcher tablePropMatcher = TABLE_COLUMN_PROP.matcher(vueSource);
+        while (tablePropMatcher.find()) {
+            fields.add(tablePropMatcher.group(1));
+        }
+        Matcher vmodelMatcher = FORM_VMODEL.matcher(vueSource);
+        while (vmodelMatcher.find()) {
+            fields.add(vmodelMatcher.group(1));
+        }
+        Matcher formPropMatcher = FORM_PROP.matcher(vueSource);
+        while (formPropMatcher.find()) {
+            fields.add(formPropMatcher.group(1));
+        }
+        return fields;
+    }
+
+    private int countJoinDisplayColumns(String vueSource) {
+        int count = 0;
+        for (String field : collectBindFieldNames(vueSource)) {
+            if (isSkippableField(field)) {
+                continue;
+            }
+            if (isRelateDisplayField(vueSource, field)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private Set<String> extractRelateDisplayProps(String vueSource) {
+        Set<String> props = new LinkedHashSet<>();
+        Matcher propMatcher = FORM_PROP.matcher(vueSource);
+        while (propMatcher.find()) {
+            String prop = propMatcher.group(1);
+            if (isRelateDisplayField(vueSource, prop)) {
+                props.add(prop);
+            }
+        }
+        Matcher tablePropMatcher = TABLE_COLUMN_PROP.matcher(vueSource);
+        while (tablePropMatcher.find()) {
+            String prop = tablePropMatcher.group(1);
+            if (isRelateDisplayField(vueSource, prop)) {
+                props.add(prop);
+            }
+        }
+        return props;
+    }
+
+    private boolean isRelateDisplayField(String vueSource, String field) {
+        Pattern aroundProp = Pattern.compile(
+                "data-lc-type=\"relate\"[^>]*>[\\s\\S]{0,200}?prop=\"" + Pattern.quote(field) + "\"",
+                Pattern.CASE_INSENSITIVE);
+        if (aroundProp.matcher(vueSource).find()) {
+            return true;
+        }
+        Pattern propRelate = Pattern.compile(
+                "prop=\"" + Pattern.quote(field) + "\"[^>]*data-lc-type=\"relate\"",
+                Pattern.CASE_INSENSITIVE);
+        return propRelate.matcher(vueSource).find() || RELATE_MARKER.matcher(vueSource).find()
+                && vueSource.contains("prop=\"" + field + "\"");
+    }
+
+    private boolean isWhitelisted(String field, Set<String> whitelist) {
+        if (whitelist.contains(field)) {
+            return true;
+        }
+        return whitelist.contains(LowcodeVueTextUtil.toCamelCase(field));
+    }
+
+    private boolean isSkippableField(String field) {
+        return "id".equals(field) || field.endsWith("_action");
+    }
+
+    private boolean containsCommonMockFields(String vueSource) {
+        for (String mockField : COMMON_MOCK_FIELD_PATTERNS) {
+            if (Pattern.compile("(?:prop|v-model)=\"[^\"]*\\b" + Pattern.quote(mockField) + "\\b")
+                    .matcher(vueSource).find()) {
+                return true;
+            }
+            if (Pattern.compile("\\b(?:form|queryParams|advancedParams)\\." + Pattern.quote(mockField) + "\\b")
+                    .matcher(vueSource).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+}

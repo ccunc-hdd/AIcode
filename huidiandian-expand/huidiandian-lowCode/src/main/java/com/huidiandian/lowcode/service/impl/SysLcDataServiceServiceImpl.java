@@ -178,6 +178,24 @@ public class SysLcDataServiceServiceImpl implements ISysLcDataServiceService {
         return rows;
     }
 
+    @Override
+    @CacheEvict(value = "lcDataServiceCode", allEntries = true)
+    public int physicalDeleteByPageIdAndType(Long pageId, String type) {
+        if (pageId == null || StringUtils.isEmpty(type)) {
+            return 0;
+        }
+        return sysLcDataServiceMapper.physicalDeleteByPageIdAndType(pageId, type);
+    }
+
+    @Override
+    @CacheEvict(value = "lcDataServiceCode", allEntries = true)
+    public int physicalDeleteByCodes(List<String> codes) {
+        if (codes == null || codes.isEmpty()) {
+            return 0;
+        }
+        return sysLcDataServiceMapper.physicalDeleteByCodes(codes);
+    }
+
     /**
      * 校验编码是否唯一
      */

@@ -1,7 +1,8 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -20,6 +21,13 @@ import com.huidiandian.lowcode.domain.SysLcPageSource;
  */
 @Component
 public class LowcodeVueCodeValidator {
+
+    private static final Set<String> KNOWN_LIST_DATA_VARS = new HashSet<>(Arrays.asList(
+            "dataList", "tableData", "itemList", "detailList", "selectableDetailList"));
+
+    private static final Pattern EL_TABLE_OPEN = Pattern.compile("<el-table\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern TABLE_COLUMN_PROP = Pattern.compile("<el-table-column[^>]+prop=\"([^\"]+)\"");
+    private static final Pattern TABLE_DATA_BINDING = Pattern.compile("(?::data|v-bind:data)=\"([^\"]+)\"");
 
     @Autowired
     private LowcodeFieldMappingHelper fieldMappingHelper;
@@ -69,9 +77,10 @@ public class LowcodeVueCodeValidator {
                         Pattern.MULTILINE).matcher(vueCode).find()) {
             return "模板使用了 getUploadAction，但 Script 中未定义 const getUploadAction = (tName) => ...";
         }
-        String duplicateRef = detectDuplicateRefDeclarations(vueCode);
-        if (StringUtils.isNotEmpty(duplicateRef)) {
-            return duplicateRef;
+        String duplicateConstError = detectDuplicateConstDeclarations(
+                LowcodeVueTextUtil.extractVueBlock(vueCode, "script"));
+        if (StringUtils.isNotEmpty(duplicateConstError)) {
+            return duplicateConstError;
         }
         if (pageContextHelper.isDetailOrFormPage(source, originalVueSource)) {
             if (!vueCode.contains("recordId")) {
@@ -111,45 +120,55 @@ public class LowcodeVueCodeValidator {
             return null;
         }
 
-        // 提取 Script 中声明的所有变量/函数名
         Set<String> scriptDeclared = new LinkedHashSet<>();
-        // const xxx = ref/reactive/computed/...
         Matcher constMatcher = Pattern.compile("^\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=",
                 Pattern.MULTILINE).matcher(script);
-        while (constMatcher.find()) scriptDeclared.add(constMatcher.group(1));
-        // function xxx(
+        while (constMatcher.find()) {
+            scriptDeclared.add(constMatcher.group(1));
+        }
         Matcher fnMatcher = Pattern.compile("^\\s*(?:async\\s+)?function\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(",
                 Pattern.MULTILINE).matcher(script);
-        while (fnMatcher.find()) scriptDeclared.add(fnMatcher.group(1));
-        // 平台注入的全局变量（proxy、route、router 等，无需校验）
+        while (fnMatcher.find()) {
+            scriptDeclared.add(fnMatcher.group(1));
+        }
         Set<String> platformGlobals = new LinkedHashSet<>();
-        platformGlobals.add("proxy"); platformGlobals.add("route"); platformGlobals.add("router");
-        platformGlobals.add("getRoutePath"); platformGlobals.add("getDictLabel");
-        platformGlobals.add("handleFormSubmitSuccess"); platformGlobals.add("handleTree");
-        platformGlobals.add("formMode"); platformGlobals.add("recordId");
+        platformGlobals.add("proxy");
+        platformGlobals.add("route");
+        platformGlobals.add("router");
+        platformGlobals.add("getRoutePath");
+        platformGlobals.add("getDictLabel");
+        platformGlobals.add("handleFormSubmitSuccess");
+        platformGlobals.add("handleTree");
+        platformGlobals.add("formMode");
+        platformGlobals.add("recordId");
 
-        // 提取 Template 中 v-model="xxx"、:xxx="yyy"、@click="zzz" 的顶层标识符
         Set<String> templateRefs = new LinkedHashSet<>();
         Matcher vmodelMatcher = Pattern.compile("v-model=\"([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
-        while (vmodelMatcher.find()) templateRefs.add(vmodelMatcher.group(1));
-        Matcher atMatcher = Pattern.compile("@[a-zA-Z-]+=\"([a-zA-Z_][a-zA-Z0-9_]*)(?:\\(|\")")
-                .matcher(template);
-        while (atMatcher.find()) templateRefs.add(atMatcher.group(1));
-        // v-if/v-show/v-for 中的顶层变量
+        while (vmodelMatcher.find()) {
+            templateRefs.add(vmodelMatcher.group(1));
+        }
+        Matcher atMatcher = Pattern.compile("@[a-zA-Z-]+=\"([a-zA-Z_][a-zA-Z0-9_]*)(?:\\(|\")").matcher(template);
+        while (atMatcher.find()) {
+            templateRefs.add(atMatcher.group(1));
+        }
         Matcher vifMatcher = Pattern.compile("v-(?:if|show|for)=\"([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
-        while (vifMatcher.find()) templateRefs.add(vifMatcher.group(1));
+        while (vifMatcher.find()) {
+            templateRefs.add(vifMatcher.group(1));
+        }
 
-        // 找出 template 中引用但 script 中未声明的（排除平台全局变量和单字母变量）
         List<String> missing = new ArrayList<>();
         for (String ref : templateRefs) {
-            if (ref.length() <= 1) continue;
-            if (platformGlobals.contains(ref)) continue;
+            if (ref.length() <= 1) {
+                continue;
+            }
+            if (platformGlobals.contains(ref)) {
+                continue;
+            }
             if (!scriptDeclared.contains(ref)) {
                 missing.add(ref);
             }
         }
 
-        // 超过 5 个未声明引用才触发阻断（避免误判）
         if (missing.size() > 5) {
             return "Template 中引用了 " + missing.size() + " 个 Script 未声明的变量/方法（超过阈值 5 个）: "
                     + missing.subList(0, Math.min(5, missing.size())) + "...（共 " + missing.size() + " 个）。"
@@ -158,50 +177,42 @@ public class LowcodeVueCodeValidator {
         return null;
     }
 
-    /**
-     * 检测 Script 中重复声明的 const ref 变量
-     */
-    public String detectDuplicateRefDeclarations(String vueCode) {
-        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+    private String detectDuplicateConstDeclarations(String script) {
         if (StringUtils.isEmpty(script)) {
             return null;
         }
-        Pattern refPattern = Pattern.compile("^\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\(", Pattern.MULTILINE);
-        Map<String, Integer> countByVar = new LinkedHashMap<>();
-        Matcher matcher = refPattern.matcher(script);
+        Pattern constRefPattern = Pattern.compile(
+                "(?:^|\\n|\\r)\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\(",
+                Pattern.MULTILINE);
+        Matcher matcher = constRefPattern.matcher(script);
+        Set<String> seen = new LinkedHashSet<>();
         while (matcher.find()) {
-            String var = matcher.group(1);
-            countByVar.put(var, countByVar.getOrDefault(var, 0) + 1);
-        }
-        List<String> duplicates = new ArrayList<>();
-        for (Map.Entry<String, Integer> entry : countByVar.entrySet()) {
-            if (entry.getValue() > 1) {
-                duplicates.add(entry.getKey());
+            String name = matcher.group(1);
+            if (!seen.add(name)) {
+                return "Script 存在重复声明 const " + name + "，请删除多余声明";
             }
         }
-        if (duplicates.isEmpty()) {
-            return null;
+        Pattern constAsyncFnPattern = Pattern.compile(
+                "(?:^|\\n|\\r)\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*async\\s*\\(\\)\\s*=>",
+                Pattern.MULTILINE);
+        matcher = constAsyncFnPattern.matcher(script);
+        seen.clear();
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            if (!seen.add(name)) {
+                return "Script 存在重复声明 const " + name + "，请删除多余 async 函数";
+            }
         }
-        return "Script 中存在重复声明的 ref 变量：" + String.join(", ", duplicates)
-                + "，每个变量只能 const xxx = ref(...) 声明一次";
+        return null;
     }
 
     /**
-     * 检测表格列 prop 与列表数据服务 SELECT 返回字段是否匹配。
-     * 仅作提示信息，不阻断静态校验；字段映射静态推断准确率有限，以 Vite 编译结果为准。
+     * 检测表格列 prop 与列表数据服务 SELECT 返回字段是否匹配（仅作提示，不阻断编译流程）
      */
 
-    public String detectDataServiceFieldMismatch(String vueCode, List<SysLcDataService> services,
+    public String detectDataServiceFieldMismatchHint(String vueCode, List<SysLcDataService> services,
             Map<String, String> fieldMapping) {
-        Set<String> tableProps = new LinkedHashSet<>();
-        Pattern propPattern = Pattern.compile("<el-table-column[^>]+prop=\"([^\"]+)\"");
-        Matcher propMatcher = propPattern.matcher(vueCode);
-        while (propMatcher.find()) {
-            String prop = propMatcher.group(1);
-            if (!"id".equals(prop) && !prop.endsWith("_action")) {
-                tableProps.add(prop);
-            }
-        }
+        Set<String> tableProps = extractListBoundTableProps(vueCode);
         if (tableProps.isEmpty()) {
             return null;
         }
@@ -261,11 +272,108 @@ public class LowcodeVueCodeValidator {
             }
         }
         if (!unmatched.isEmpty()) {
-            return "表格列与数据服务返回字段不匹配（缺少 mapListRowFields 或 rows.map 转换）："
+            return "表格列与数据服务返回字段可能不一致（建议检查 mapListRowFields 或 rows.map 转换）："
                     + String.join(", ", unmatched)
                     + "；接口字段为：" + String.join(", ", serviceFields);
         }
         return null;
+    }
+
+    /**
+     * 提取需与列表数据服务对齐的表格列 prop（排除弹窗内 Mock/选择器表格）
+     */
+    public Set<String> extractListBoundTableProps(String vueCode) {
+        Set<String> tableProps = new LinkedHashSet<>();
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        if (StringUtils.isEmpty(template)) {
+            return tableProps;
+        }
+        Matcher tableMatcher = EL_TABLE_OPEN.matcher(template);
+        while (tableMatcher.find()) {
+            int tableStart = tableMatcher.start();
+            String tableAttrs = tableMatcher.group(1);
+            String dataBinding = extractTableDataBinding(tableAttrs);
+            int tableEnd = findElTableEnd(template, tableMatcher.end());
+            String tableBlock = template.substring(tableStart, tableEnd);
+            if (!shouldValidateTable(vueCode, template, tableStart, dataBinding)) {
+                continue;
+            }
+            Matcher propMatcher = TABLE_COLUMN_PROP.matcher(tableBlock);
+            while (propMatcher.find()) {
+                String prop = propMatcher.group(1);
+                if (!"id".equals(prop) && !prop.endsWith("_action")) {
+                    tableProps.add(prop);
+                }
+            }
+        }
+        return tableProps;
+    }
+
+    private boolean shouldValidateTable(String vueCode, String template, int tableStart, String dataBinding) {
+        boolean inDialog = isInsideElDialog(template, tableStart);
+        boolean hasLcTableMarker = hasLcTableMarkerInContext(template, tableStart);
+        if (hasLcTableMarker) {
+            return true;
+        }
+        if (inDialog) {
+            return false;
+        }
+        return isApiBoundListVariable(vueCode, dataBinding);
+    }
+
+    private boolean isApiBoundListVariable(String vueCode, String dataBinding) {
+        if (StringUtils.isEmpty(dataBinding)) {
+            return false;
+        }
+        String varName = dataBinding.replace(".value", "").trim();
+        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        if (StringUtils.isEmpty(script) || !script.contains("/api/lc/data-service/")) {
+            return false;
+        }
+        if (!KNOWN_LIST_DATA_VARS.contains(varName) && !script.contains(varName + ".value")) {
+            return false;
+        }
+        Pattern assignPattern = Pattern.compile(
+                "\\b" + Pattern.quote(varName) + "\\.value\\s*=\\s*[^;]{0,400}(?:mapListRowFields|Array\\.isArray\\(\\s*res\\.data\\s*\\)|res\\.rows|/api/lc/data-service/)",
+                Pattern.DOTALL);
+        if (assignPattern.matcher(script).find()) {
+            return true;
+        }
+        // 兼容多行：先解析 rows 再赋值 itemList.value = rows
+        Pattern fnLoadPattern = Pattern.compile(
+                "(?:async\\s+)?(?:function\\s+\\w+|const\\s+\\w+\\s*=\\s*async\\s*\\([^)]*\\)\\s*=>)\\s*\\{[\\s\\S]*?/api/lc/data-service/[\\s\\S]*?\\b"
+                        + Pattern.quote(varName) + "\\.value\\s*=",
+                Pattern.CASE_INSENSITIVE);
+        return fnLoadPattern.matcher(script).find();
+    }
+
+    private boolean hasLcTableMarkerInContext(String template, int tableStart) {
+        int contextStart = Math.max(0, tableStart - 800);
+        String context = template.substring(contextStart, tableStart);
+        return context.contains("data-lc-type=\"table\"");
+    }
+
+    private boolean isInsideElDialog(String template, int position) {
+        String before = template.substring(0, position);
+        int opens = LowcodeVueTextUtil.countOccurrences(before.toLowerCase(), "<el-dialog");
+        int closes = LowcodeVueTextUtil.countOccurrences(before.toLowerCase(), "</el-dialog>");
+        return opens > closes;
+    }
+
+    private String extractTableDataBinding(String tableAttrs) {
+        if (StringUtils.isEmpty(tableAttrs)) {
+            return "";
+        }
+        Matcher matcher = TABLE_DATA_BINDING.matcher(tableAttrs);
+        return matcher.find() ? matcher.group(1).trim() : "";
+    }
+
+    private int findElTableEnd(String template, int searchFrom) {
+        Matcher closeMatcher = Pattern.compile("</el-table\\s*>", Pattern.CASE_INSENSITIVE).matcher(template);
+        if (closeMatcher.find(searchFrom)) {
+            return closeMatcher.end();
+        }
+        return template.length();
     }
 
     /**

@@ -1,6 +1,7 @@
 package com.huidiandian.lowcode.mapper;
 
 import java.util.List;
+import org.apache.ibatis.annotations.Param;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 
 /**
@@ -70,4 +71,14 @@ public interface SysLcDataServiceMapper {
      * @return 结果
      */
     int deleteSysLcDataServiceByIds(Long[] ids);
+
+    /**
+     * 物理删除指定页面下的数据服务（含已软删记录，避免 uk_code 冲突）
+     */
+    int physicalDeleteByPageIdAndType(@Param("pageId") Long pageId, @Param("type") String type);
+
+    /**
+     * 按编码物理删除数据服务（含已软删记录）
+     */
+    int physicalDeleteByCodes(@Param("codes") List<String> codes);
 }

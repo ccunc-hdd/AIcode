@@ -1,5 +1,6 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -497,8 +498,137 @@ public class LowcodeVueScriptFixer {
         if (normalized.contains("generateMockData") || normalized.contains("allMockData")) {
             log.warn("生成脚本仍包含 Mock 数据逻辑，请检查 AI 是否未完全替换静态逻辑");
         }
-        normalized = this.deduplicateRefDeclarations(normalized);
+        normalized = deduplicateConstDeclarations(normalized);
         return normalized;
+    }
+
+    /**
+     * 去除 script 中重复的 const 声明块（保留最后一次出现），避免 Vite 编译 Identifier already declared
+     */
+    public String deduplicateConstDeclarations(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        Pattern constRefPattern = Pattern.compile(
+                "(?:^|\\n|\\r)(\\s*)const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\([^)]*\\)\\s*;",
+                Pattern.MULTILINE);
+        Matcher matcher = constRefPattern.matcher(script);
+        List<int[]> refMatches = new ArrayList<>();
+        List<String> refNames = new ArrayList<>();
+        while (matcher.find()) {
+            refMatches.add(new int[] { matcher.start(), matcher.end() });
+            refNames.add(matcher.group(2));
+        }
+        Map<String, Integer> refCount = new LinkedHashMap<>();
+        Map<String, Integer> refLastIndex = new LinkedHashMap<>();
+        for (int i = 0; i < refNames.size(); i++) {
+            String name = refNames.get(i);
+            refCount.merge(name, 1, Integer::sum);
+            refLastIndex.put(name, i);
+        }
+        List<int[]> removeRanges = new ArrayList<>();
+        for (int i = 0; i < refNames.size(); i++) {
+            String name = refNames.get(i);
+            if (refCount.get(name) <= 1 || refLastIndex.get(name) == i) {
+                continue;
+            }
+            int[] refRange = refMatches.get(i);
+            removeRanges.add(refRange);
+            String loadFn = "load" + LowcodeVueTextUtil.capitalize(name);
+            int[] loaderRange = findConstAsyncFnRange(script, loadFn);
+            if (loaderRange[0] >= 0 && loaderRange[0] >= refRange[0] && loaderRange[0] <= refRange[1] + 300) {
+                removeRanges.add(loaderRange);
+            }
+            log.info("移除重复 const 声明: {}", name);
+        }
+        script = removeRangesFromEnd(script, removeRanges);
+
+        Pattern constAsyncFnPattern = Pattern.compile(
+                "(?:^|\\n|\\r)(\\s*)const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*async\\s*\\(\\)\\s*=>\\s*\\{",
+                Pattern.MULTILINE);
+        matcher = constAsyncFnPattern.matcher(script);
+        List<int[]> fnMatches = new ArrayList<>();
+        List<String> fnNames = new ArrayList<>();
+        while (matcher.find()) {
+            int braceStart = matcher.end() - 1;
+            int blockEnd = findMatchingBraceEnd(script, braceStart);
+            if (blockEnd < 0) {
+                continue;
+            }
+            int end = blockEnd + 1;
+            if (end < script.length() && script.charAt(end) == ';') {
+                end++;
+            }
+            fnMatches.add(new int[] { matcher.start(), end });
+            fnNames.add(matcher.group(2));
+        }
+        Map<String, Integer> fnCount = new LinkedHashMap<>();
+        Map<String, Integer> fnLastIndex = new LinkedHashMap<>();
+        for (int i = 0; i < fnNames.size(); i++) {
+            String name = fnNames.get(i);
+            fnCount.merge(name, 1, Integer::sum);
+            fnLastIndex.put(name, i);
+        }
+        removeRanges.clear();
+        for (int i = 0; i < fnNames.size(); i++) {
+            String name = fnNames.get(i);
+            if (fnCount.get(name) <= 1 || fnLastIndex.get(name) == i) {
+                continue;
+            }
+            removeRanges.add(fnMatches.get(i));
+            log.info("移除重复 async 函数声明: {}", name);
+        }
+        return removeRangesFromEnd(script, removeRanges);
+    }
+
+    private int[] findConstAsyncFnRange(String script, String fnName) {
+        Pattern pattern = Pattern.compile(
+                "(?:^|\\n|\\r)\\s*const\\s+" + Pattern.quote(fnName) + "\\s*=\\s*async\\s*\\(\\)\\s*=>\\s*\\{",
+                Pattern.MULTILINE);
+        Matcher matcher = pattern.matcher(script);
+        if (!matcher.find()) {
+            return new int[] { -1, -1 };
+        }
+        int braceStart = matcher.end() - 1;
+        int blockEnd = findMatchingBraceEnd(script, braceStart);
+        if (blockEnd < 0) {
+            return new int[] { -1, -1 };
+        }
+        int end = blockEnd + 1;
+        if (end < script.length() && script.charAt(end) == ';') {
+            end++;
+        }
+        return new int[] { matcher.start(), end };
+    }
+
+    private String removeRangesFromEnd(String script, List<int[]> ranges) {
+        if (ranges.isEmpty()) {
+            return script;
+        }
+        ranges.sort((a, b) -> Integer.compare(b[0], a[0]));
+        String result = script;
+        for (int[] range : ranges) {
+            if (range[0] >= 0 && range[1] > range[0] && range[1] <= result.length()) {
+                result = result.substring(0, range[0]) + result.substring(range[1]);
+            }
+        }
+        return result;
+    }
+
+    private int findMatchingBraceEnd(String text, int openBraceIndex) {
+        int depth = 0;
+        for (int i = openBraceIndex; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     public String ensureUploadActionHelper(String script, String template) {
