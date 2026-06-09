@@ -131,6 +131,22 @@ function transformVueSource(vueSource, installedPkgs = []) {
     transformed = transformed.replace(scriptSetupRegex, '$1' + consoleSafeguard);
   }
 
+  // 上传组件 action 兜底：模板引用了 getUploadAction 但 Script 未定义时自动注入
+  const needsUploadAction = /getUploadAction\s*\(/.test(transformed);
+  const hasUploadActionDef = /^[ \t]*const\s+getUploadAction\s*=\s*(?:async\s*)?\([^)]*\)\s*=>/m.test(transformed);
+  if (needsUploadAction && !hasUploadActionDef) {
+    const uploadHelper = "\nconst getUploadAction = (tName) => `/lowCode/file/upload/${tName}`;\n";
+    const routerAnchor = /(const\s+router\s*=\s*useRouter\(\);\s*\n)/;
+    if (routerAnchor.test(transformed)) {
+      transformed = transformed.replace(routerAnchor, `$1${uploadHelper}`);
+    } else if (scriptSetupRegex.test(transformed)) {
+      transformed = transformed.replace(scriptSetupRegex, `$1${uploadHelper}`);
+    } else {
+      transformed += uploadHelper;
+    }
+    console.log('[BUILD] Auto-injected getUploadAction helper');
+  }
+
   // A. Scan for all require(...) calls in the vueSource and shim them with ESM equivalents
   const requireRegex = /require\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
   const requiredPkgs = new Set();

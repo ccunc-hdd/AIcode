@@ -11,6 +11,7 @@ import com.huidiandian.common.utils.StringUtils;
 
 /**
  * Vue 模板特殊组件替换辅助类：将 AI 生成的通用 Element 控件替换为平台封装组件。
+ * 相关字段、附件/图片上传的写法与 {@code huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js} 保持一致。
  *
  * @author huidiandian
  */
@@ -31,7 +32,24 @@ public class LowcodeVueComponentReplacer {
             "v-model=\"((?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+))\"");
 
     private static final Pattern UPLOAD_FIELD_PATTERN = Pattern.compile(
-            "(\\w+)\\[(?:[^,\\]]+,)?(文件上传|图片上传|upload|upload-image)\\]");
+            "(\\w+)\\[(?:[^,\\]]+,)?(文件上传|图片上传|upload|upload-image|image-upload|audio|video)\\]");
+
+    private static final Pattern HTML_UPLOAD_PROP_BEFORE = Pattern.compile(
+            "prop=\"([^\"]+)\"[^>]*data-lc-type=\"(upload|image-upload|file-upload|file|audio|video|图片上传|文件上传)\"",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern HTML_UPLOAD_TYPE_BEFORE = Pattern.compile(
+            "data-lc-type=\"(upload|image-upload|file-upload|file|audio|video|图片上传|文件上传)\"[^>]*prop=\"([^\"]+)\"",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern LC_TABLE_ATTR = Pattern.compile(
+            "data-lc-table=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern LC_DESC_ATTR = Pattern.compile(
+            "data-lc-desc=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern LC_RELATE_TYPE_ATTR = Pattern.compile(
+            "data-lc-relate-type=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
 
     private static final Pattern FORM_ITEM_PATTERN = Pattern.compile(
             "<el-form-item\\b([^>]*\\bprop=\"([^\"]+)\"[^>]*)>([\\s\\S]*?)</el-form-item>",
@@ -39,6 +57,15 @@ public class LowcodeVueComponentReplacer {
 
     private static final Pattern PAGE_TABLE_PATTERN = Pattern.compile(
             "data-lc-table=\"([a-zA-Z0-9_]+)\"");
+
+    private static final Pattern UPLOAD_COMPONENT_TAG = Pattern.compile(
+            "<(FileUpload|file-upload|ImageUpload|image-upload|AudioUpload|audio-upload|VideoUpload|video-upload)\\b([^>]*)(/?>)",
+            Pattern.CASE_INSENSITIVE);
+
+    /** 仅匹配真实函数定义，避免注释/说明文字中的 getUploadAction 误判为已定义 */
+    private static final Pattern GET_UPLOAD_ACTION_DEF = Pattern.compile(
+            "^[ \\t]*const\\s+getUploadAction\\s*=\\s*(?:async\\s*)?\\([^)]*\\)\\s*=>",
+            Pattern.MULTILINE);
 
     /**
      * 将模板中的相关字段、附件/图片上传控件替换为平台封装组件。
@@ -56,7 +83,59 @@ public class LowcodeVueComponentReplacer {
         String result = replaceRelateBlocks(template, relateMetas, tableName, defaultDisabledExpr);
         result = replaceRelateFormItems(result, relateMetas, tableName, defaultDisabledExpr);
         result = replaceUploadFormItems(result, uploadMetas, tableName, defaultDisabledExpr);
+        result = ensureUploadComponentActions(result, tableName, originalSource);
         return result;
+    }
+
+    /**
+     * 为 FileUpload 等封装上传组件补全 :action，避免走默认 /common/upload 与 BASE_API 拼接成 /common/common/upload。
+     */
+    public String ensureUploadComponentActions(String template, String modelTableName, String originalSource) {
+        if (StringUtils.isEmpty(template) || !UPLOAD_COMPONENT_TAG.matcher(template).find()) {
+            return template;
+        }
+        String defaultTable = resolveModelTableName(modelTableName, originalSource, template);
+        Matcher matcher = UPLOAD_COMPONENT_TAG.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String tag = matcher.group(1);
+            String attrs = matcher.group(2);
+            String closing = matcher.group(3);
+            if (hasUploadActionAttr(attrs) && !attrs.contains("/common/upload")) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            String table = resolveTableNearPosition(template, matcher.start(), defaultTable);
+            String cleanedAttrs = stripUploadActionAttrs(attrs);
+            String normalizedTag = normalizeUploadTag(tag);
+            String actionAttr = " :action=\"getUploadAction('" + table + "')\"";
+            matcher.appendReplacement(sb,
+                    Matcher.quoteReplacement("<" + normalizedTag + cleanedAttrs + actionAttr + closing));
+            log.info("已为上传组件补全 action: table={}, tag={}", table, tag);
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
+    private boolean hasUploadActionAttr(String attrs) {
+        return attrs.contains(":action") || Pattern.compile("\\baction\\s*=").matcher(attrs).find();
+    }
+
+    private String stripUploadActionAttrs(String attrs) {
+        String result = attrs.replaceAll("\\s*:action\\s*=\\s*\"[^\"]*\"", "");
+        result = result.replaceAll("\\s*action\\s*=\\s*\"[^\"]*\"", "");
+        return result;
+    }
+
+    private String resolveTableNearPosition(String template, int position, String defaultTable) {
+        int start = Math.max(0, position - 1000);
+        String context = template.substring(start, position);
+        Matcher tableMatcher = PAGE_TABLE_PATTERN.matcher(context);
+        String nearest = defaultTable;
+        while (tableMatcher.find()) {
+            nearest = tableMatcher.group(1);
+        }
+        return StringUtils.isNotEmpty(nearest) ? nearest : "lc_unknown";
     }
 
     private String resolveModelTableName(String modelTableName, String originalSource, String template) {
@@ -134,13 +213,23 @@ public class LowcodeVueComponentReplacer {
         }
 
         meta.dialogType = inferRelateDialogType(block);
-        meta.showType = "select".equals(meta.dialogType) ? "title" : "table";
-        meta.placeholder = extractPlaceholder(block, meta.columnName);
+        meta.showType = resolveRelateShowType(meta.dialogType);
+        meta.placeholder = extractRelatePlaceholder(block, meta.columnName);
         meta.disabledExpr = detectDisabledExpr(block, defaultDisabledExpr);
+        meta.modelTableName = resolveRelateTableName(block, tableName);
         return meta;
     }
 
+    /** 与 pc-element.js input-relate：dialogType = relateType || 'select' */
     private String inferRelateDialogType(String block) {
+        Matcher relateTypeMatcher = LC_RELATE_TYPE_ATTR.matcher(block);
+        if (relateTypeMatcher.find() && StringUtils.isNotEmpty(relateTypeMatcher.group(1))) {
+            return relateTypeMatcher.group(1);
+        }
+        Matcher dialogTypeMatcher = Pattern.compile("dialog-type=\"([^\"]+)\"").matcher(block);
+        if (dialogTypeMatcher.find()) {
+            return dialogTypeMatcher.group(1);
+        }
         if (block.contains("<el-table")) {
             return "insert";
         }
@@ -150,10 +239,38 @@ public class LowcodeVueComponentReplacer {
         return "select";
     }
 
-    private String extractPlaceholder(String block, String columnName) {
+    /** 与 pc-element.js：dialogType === 'select' ? 'title' : 'table' */
+    private String resolveRelateShowType(String dialogType) {
+        return "select".equals(dialogType) ? "title" : "table";
+    }
+
+    /**
+     * 与 pc-element.js relate-user / input-relate：优先 data-lc-table（如 sys_user），否则用当前模型表。
+     */
+    private String resolveRelateTableName(String block, String modelTableName) {
+        Matcher tableMatcher = LC_TABLE_ATTR.matcher(block);
+        if (tableMatcher.find()) {
+            String relateTable = tableMatcher.group(1);
+            if (StringUtils.isNotEmpty(relateTable)) {
+                if ("sys_user".equals(relateTable) || "sys_dept".equals(relateTable)) {
+                    return relateTable;
+                }
+                if (!relateTable.equals(modelTableName)) {
+                    return relateTable;
+                }
+            }
+        }
+        return modelTableName;
+    }
+
+    private String extractRelatePlaceholder(String block, String columnName) {
         Matcher placeholderMatcher = Pattern.compile("placeholder=\"([^\"]+)\"").matcher(block);
         if (placeholderMatcher.find()) {
             return placeholderMatcher.group(1);
+        }
+        Matcher descMatcher = LC_DESC_ATTR.matcher(block);
+        if (descMatcher.find() && StringUtils.isNotEmpty(descMatcher.group(1))) {
+            return "请选择" + descMatcher.group(1);
         }
         return "请选择" + (StringUtils.isNotEmpty(columnName) ? columnName : "");
     }
@@ -185,6 +302,7 @@ public class LowcodeVueComponentReplacer {
         if (StringUtils.isEmpty(text)) {
             return;
         }
+        // 匹配分析报告中的 fieldName[..., 文件上传] 格式
         Matcher matcher = UPLOAD_FIELD_PATTERN.matcher(text);
         while (matcher.find()) {
             String columnName = matcher.group(1);
@@ -192,13 +310,59 @@ public class LowcodeVueComponentReplacer {
             UploadFieldMeta meta = new UploadFieldMeta();
             meta.columnName = columnName;
             meta.modelTableName = tableName;
-            meta.componentTag = isImageUpload(typeLabel) ? "image-upload" : "file-upload";
+            meta.componentTag = resolveUploadComponentTag(typeLabel);
+            metas.putIfAbsent(columnName, meta);
+        }
+        // 匹配 HTML 属性形式：prop="xxx" data-lc-type="upload/image-upload"
+        Matcher htmlMatcher1 = HTML_UPLOAD_PROP_BEFORE.matcher(text);
+        while (htmlMatcher1.find()) {
+            String columnName = htmlMatcher1.group(1);
+            String typeLabel = htmlMatcher1.group(2);
+            UploadFieldMeta meta = new UploadFieldMeta();
+            meta.columnName = columnName;
+            meta.modelTableName = tableName;
+            meta.componentTag = resolveUploadComponentTag(typeLabel);
+            metas.putIfAbsent(columnName, meta);
+        }
+        Matcher htmlMatcher2 = HTML_UPLOAD_TYPE_BEFORE.matcher(text);
+        while (htmlMatcher2.find()) {
+            String typeLabel = htmlMatcher2.group(1);
+            String columnName = htmlMatcher2.group(2);
+            UploadFieldMeta meta = new UploadFieldMeta();
+            meta.columnName = columnName;
+            meta.modelTableName = tableName;
+            meta.componentTag = resolveUploadComponentTag(typeLabel);
             metas.putIfAbsent(columnName, meta);
         }
     }
 
     private boolean isImageUpload(String typeLabel) {
-        return "图片上传".equals(typeLabel) || "upload-image".equals(typeLabel);
+        if (StringUtils.isEmpty(typeLabel)) {
+            return false;
+        }
+        String normalized = typeLabel.toLowerCase();
+        return "图片上传".equals(typeLabel) || "upload-image".equals(normalized)
+                || "image-upload".equals(normalized) || "imageupload".equals(normalized);
+    }
+
+    /**
+     * 与 pc-element.js 上传组件映射：upload→file-upload，image-upload→image-upload，audio→audio-upload，video→video-upload。
+     */
+    private String resolveUploadComponentTag(String typeLabel) {
+        if (StringUtils.isEmpty(typeLabel)) {
+            return "file-upload";
+        }
+        String normalized = typeLabel.toLowerCase();
+        if (isImageUpload(typeLabel)) {
+            return "image-upload";
+        }
+        if ("audio".equals(normalized) || "audio-upload".equals(normalized)) {
+            return "audio-upload";
+        }
+        if ("video".equals(normalized) || "video-upload".equals(normalized)) {
+            return "video-upload";
+        }
+        return "file-upload";
     }
 
     private String replaceRelateBlocks(String template, Map<String, RelateFieldMeta> metas, String tableName,
@@ -319,6 +483,7 @@ public class LowcodeVueComponentReplacer {
                 continue;
             }
             if (inner.contains("<file-upload") || inner.contains("<image-upload")
+                    || inner.contains("<audio-upload") || inner.contains("<video-upload")
                     || inner.contains("<FileUpload") || inner.contains("<ImageUpload")) {
                 matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
                 continue;
@@ -340,7 +505,11 @@ public class LowcodeVueComponentReplacer {
 
     private boolean containsUploadCandidateControl(String inner) {
         return inner.contains("<el-input") || inner.contains("<el-upload")
-                || inner.contains("<input");
+                || inner.contains("<input") || inner.contains("v-model")
+                || inner.contains("data-lc-type=\"upload\"")
+                || inner.contains("data-lc-type=\"image-upload\"")
+                || inner.contains("data-lc-type=\"file-upload\"")
+                || inner.contains("data-lc-type=\"file\"");
     }
 
     private String extractVModel(String inner, String columnName) {
@@ -351,6 +520,9 @@ public class LowcodeVueComponentReplacer {
         return "form." + columnName;
     }
 
+    /**
+     * 与 pc-element.js input-relate / relate-user 一致。
+     */
     private String buildRelatedFieldTag(RelateFieldMeta meta) {
         String vModel = StringUtils.isNotEmpty(meta.vModel) ? meta.vModel : "form." + meta.columnName;
         String table = StringUtils.isNotEmpty(meta.modelTableName) ? meta.modelTableName : "";
@@ -365,39 +537,86 @@ public class LowcodeVueComponentReplacer {
                 + " :disabled=\"" + meta.disabledExpr + "\" />";
     }
 
+    /**
+     * 与 pc-element.js upload / image-upload 一致：v-model + :action="getUploadAction('表名')" + :disabled。
+     */
     private String buildUploadComponentTag(UploadFieldMeta meta, String vModel, String disabledExpr,
             String tableName) {
         String table = StringUtils.isNotEmpty(meta.modelTableName) ? meta.modelTableName : tableName;
-        String actionExpr = StringUtils.isNotEmpty(table)
-                ? " :action=\"getUploadAction('" + table + "')\""
-                : "";
-        return "<" + meta.componentTag
+        if (StringUtils.isEmpty(table)) {
+            table = "lc_unknown";
+        }
+        String tag = normalizeUploadTag(meta.componentTag);
+        return "<" + tag
                 + " v-model=\"" + vModel + "\""
-                + actionExpr
+                + " :action=\"getUploadAction('" + table + "')\""
                 + " :disabled=\"" + disabledExpr + "\" />";
+    }
+
+    private String normalizeUploadTag(String tag) {
+        if (StringUtils.isEmpty(tag)) {
+            return "file-upload";
+        }
+        switch (tag.toLowerCase()) {
+            case "fileupload":
+            case "upload":
+                return "file-upload";
+            case "imageupload":
+                return "image-upload";
+            case "audioupload":
+                return "audio-upload";
+            case "videoupload":
+                return "video-upload";
+            default:
+                return tag.toLowerCase();
+        }
     }
 
     /**
      * 当模板使用了封装上传组件时，确保 Script 中存在 getUploadAction  helper。
      */
     public String ensureUploadActionHelper(String script, String template) {
-        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template)) {
+        if (StringUtils.isEmpty(script)) {
             return script;
         }
-        if (!template.contains("file-upload") && !template.contains("image-upload")) {
+        boolean templateNeeds = StringUtils.isNotEmpty(template)
+                && (template.contains("getUploadAction(")
+                        || UPLOAD_COMPONENT_TAG.matcher(template).find());
+        if (!templateNeeds && !script.contains("getUploadAction(")) {
             return script;
         }
-        if (script.contains("getUploadAction")) {
+        if (hasGetUploadActionDefinition(script)) {
             return script;
         }
-        String helper = "\nconst getUploadAction = (tName) => {\n"
-                + "  return `/lowCode/file/upload/${tName}`;\n"
-                + "};\n";
+        String injected = injectGetUploadActionHelper(script);
+        log.info("已为 Script 注入 getUploadAction 上传地址 helper");
+        return injected;
+    }
+
+    private String injectGetUploadActionHelper(String script) {
+        String helper = "\nconst getUploadAction = (tName) => `/lowCode/file/upload/${tName}`;\n";
+        String[] anchors = {
+                "(const router = useRouter\\(\\);\\s*\\n)",
+                "(const route = useRoute\\(\\);\\s*\\n)",
+                "(const request = [^\\n]+;\\s*\\n)",
+                "(const \\{[^}]*\\} = window\\.ElementPlus[^;]*;\\s*\\n)"
+        };
+        for (String anchor : anchors) {
+            Matcher matcher = Pattern.compile(anchor).matcher(script);
+            if (matcher.find()) {
+                int pos = matcher.end(1);
+                return script.substring(0, pos) + helper + script.substring(pos);
+            }
+        }
         int scriptEnd = script.lastIndexOf("</script>");
         if (scriptEnd > 0) {
             return script.substring(0, scriptEnd) + helper + script.substring(scriptEnd);
         }
         return script + helper;
+    }
+
+    private boolean hasGetUploadActionDefinition(String script) {
+        return GET_UPLOAD_ACTION_DEF.matcher(script).find();
     }
 
     private static final class RelateFieldMeta {

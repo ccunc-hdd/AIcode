@@ -144,12 +144,23 @@ public class LowcodeDataServiceHelper {
      */
 
     public void reconcileServicesFromScript(List<SysLcDataService> services, String script, String step12Result) {
+        reconcileServicesFromScriptChecked(services, script, step12Result);
+    }
+
+    /**
+     * 检查 Script 中引用的服务编码是否全部存在，缺失时尝试从 SQL 设计结果补全。
+     *
+     * @return 仍未能解决的服务编码列表（空表示全部已补全）
+     */
+    public List<String> reconcileServicesFromScriptChecked(List<SysLcDataService> services, String script,
+            String step12Result) {
+        List<String> unresolved = new ArrayList<>();
         if (StringUtils.isEmpty(script)) {
-            return;
+            return unresolved;
         }
         Set<String> referencedCodes = extractDataServiceCodesFromScript(script);
         if (referencedCodes.isEmpty()) {
-            return;
+            return unresolved;
         }
         Set<String> existingCodes = new LinkedHashSet<>();
         if (services != null) {
@@ -158,8 +169,6 @@ public class LowcodeDataServiceHelper {
                     existingCodes.add(service.getCode());
                 }
             }
-        } else {
-            services = new ArrayList<>();
         }
         Map<String, SysLcDataService> sqlDesignMap = new LinkedHashMap<>();
         for (SysLcDataService service : buildDataServicesFromSqlDesign(step12Result)) {
@@ -171,13 +180,45 @@ public class LowcodeDataServiceHelper {
             }
             SysLcDataService matched = sqlDesignMap.get(code);
             if (matched != null) {
-                services.add(matched);
+                if (services != null) {
+                    services.add(matched);
+                }
                 existingCodes.add(code);
                 log.info("从 SQL 设计结果补全缺失的数据服务: {}", code);
             } else {
                 log.warn("脚本引用了数据服务 {}，但在 SQL 设计结果中未找到对应配置", code);
+                unresolved.add(code);
             }
         }
+        return unresolved;
+    }
+
+    /**
+     * 查找所有类型为 list 的数据服务（供 fixListQueryParams 全量修正使用）
+     */
+    public List<SysLcDataService> findAllListDataServices(List<SysLcDataService> services) {
+        List<SysLcDataService> result = new ArrayList<>();
+        if (services == null || services.isEmpty()) {
+            return result;
+        }
+        for (SysLcDataService service : services) {
+            if (service != null && StringUtils.isNotEmpty(service.getCode())
+                    && service.getCode().contains("list")) {
+                result.add(service);
+            }
+        }
+        // 若没有 code 含 list 的，取全部非 chart/stats 服务
+        if (result.isEmpty()) {
+            for (SysLcDataService service : services) {
+                if (service != null && StringUtils.isNotEmpty(service.getCode())) {
+                    String code = service.getCode();
+                    if (!code.contains("chart") && !code.contains("stats") && !code.contains("count")) {
+                        result.add(service);
+                    }
+                }
+            }
+        }
+        return result;
     }
 
     public Set<String> extractDataServiceCodesFromScript(String script) {

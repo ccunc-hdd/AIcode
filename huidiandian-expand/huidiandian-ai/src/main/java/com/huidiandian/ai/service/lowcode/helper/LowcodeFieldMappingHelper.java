@@ -1,14 +1,13 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
@@ -20,6 +19,37 @@ import com.huidiandian.lowcode.domain.SysLcDataService;
  */
 @Component
 public class LowcodeFieldMappingHelper {
+
+    @Autowired(required = false)
+    private LowcodeAnalysisValidator analysisValidator;
+
+    /**
+     * 字段映射解析入口：优先从 <mapping_json> JSON 解析，失败降级为 Markdown 正则解析。
+     */
+    public Map<String, String> parseFieldMapping(String analysis) {
+        if (analysisValidator != null) {
+            Map<String, String> jsonMapping = analysisValidator.extractFieldMappingFromJson(analysis);
+            if (!jsonMapping.isEmpty()) {
+                // 合并 Markdown 解析结果作为补充（JSON 优先）
+                Map<String, String> mdMapping = parseFieldMappingFromAnalysis(analysis);
+                mdMapping.forEach(jsonMapping::putIfAbsent);
+                return jsonMapping;
+            }
+        }
+        return parseFieldMappingFromAnalysis(analysis);
+    }
+
+    /**
+     * 从 <mapping_json> 中提取 categoryType 映射（Mock字段名/路径 → categoryType 字面量）。
+     * 供 ScriptFixer 替换 categoryType 参数使用。
+     * 若无 mapping_json 则返回空 Map（调用方应降级为原有硬编码规则）。
+     */
+    public Map<String, String> extractCategoryTypesFromAnalysis(String analysis) {
+        if (analysisValidator == null || StringUtils.isEmpty(analysis)) {
+            return new LinkedHashMap<>();
+        }
+        return analysisValidator.extractCategoryTypeMap(analysis);
+    }
 
     public Map<String, String> parseFieldMappingFromAnalysis(String analysis) {
         Map<String, String> mapping = new HashMap<>();
@@ -176,6 +206,27 @@ public class LowcodeFieldMappingHelper {
             return prop;
         }
         return fieldMapping.getOrDefault(prop, prop);
+    }
+
+    /**
+     * 从 SQL FROM/JOIN 子句提取表名及其别名，用于过滤 tableProps 中误用表名作为 prop 的情况
+     */
+    public Set<String> extractFromClauseTableNames(String sql) {
+        Set<String> tableNames = new LinkedHashSet<>();
+        if (StringUtils.isEmpty(sql)) {
+            return tableNames;
+        }
+        Pattern fromPattern = Pattern.compile(
+                "(?:FROM|JOIN)\\s+([a-zA-Z_][a-zA-Z0-9_]*)(?:\\s+(?:AS\\s+)?([a-zA-Z_][a-zA-Z0-9_]*))?",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = fromPattern.matcher(sql);
+        while (matcher.find()) {
+            tableNames.add(matcher.group(1).toLowerCase());
+            if (matcher.group(2) != null) {
+                tableNames.add(matcher.group(2).toLowerCase());
+            }
+        }
+        return tableNames;
     }
 
     /**

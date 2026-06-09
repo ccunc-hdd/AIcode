@@ -1,5 +1,14 @@
 # 任务：重写 Vue 页面 HTML 模板，实现动态数据绑定 (步骤 3)
 
+## 【本步骤最高优先级自检（先读此处再开始生成代码）】
+> 生成 Template 前，先对照以下 5 条，违反任何一条立即停止并修正后再继续。
+
+1. **物理列名**：所有 `v-model`、`prop`、`el-table-column prop` 必须使用物理下划线列名（权威来源：附录 C 字段映射表），禁止 Mock 名（如 `applicationTitle`、`purchaseType`）。
+2. **布局零改动**：原始 HTML 的 DOM 层级、根容器 class、子区域 class **完全保留**，禁止将 `div` 布局替换为 `el-container/el-aside/el-main`。
+3. **弹窗使用 dynamic-renderer**：`el-dialog` 内只放 `<dynamic-renderer>`，禁止在弹窗内保留静态 `el-form`；所有弹窗必须绑定 `@close="handleDialogClose"`。
+4. **多 Tab 完整输出**：`el-tab-pane` 数量与附录 B 原始模板一致，禁止只输出第一个标签页。
+5. **禁止 import.meta**：模板属性绑定中禁止出现 `import.meta.env`，上传 `:action` 必须绑定 Script 中的 `getUploadAction` 函数或 `importUploadUrl` 变量。
+
 ## 0. 你的角色与交付物
 - 角色：前端开发专家。
 - 交付物：**仅一个完整的 `<template> ... </template>` 代码块**（用 ```vue 围栏）。
@@ -12,6 +21,9 @@
 - [ ] **物理边界标记完整性**：必须 100% 完整保留静态 HTML 模板中原有的 `<!-- LC_DYNAMIC_START: ... -->` 与 `<!-- LC_DYNAMIC_END -->` 注释以及所有的 `data-lc-*` 自定义属性，绝对禁止删除或修改。
 - [ ] **弹窗关闭刷新**：所有 `el-dialog` 绑定 `@close="handleDialogClose"`（附录 A 已定义），与 `handleFormSuccess` 配合保证关窗后列表重载。
 - [ ] **【红线：禁止 template 中使用 import.meta】** 模板属性绑定表达式中绝对禁止出现 `import.meta`（如 `:action="\`${import.meta.env.VITE_APP_BASE_API}/...\`"` 会导致 Vite 编译失败）。`el-upload` 的 `:action` 必须绑定上游 Script 中的 `importUploadUrl` 变量。
+- [ ] **多标签页完整性**：`el-tab-pane` 数量与附录 B 原始模板一致，每个标签内 Mock 已替换为 Script 变量绑定，禁止只输出第一个标签页。
+- [ ] **关联字段 RelatedField**：`data-lc-type="relate"` 或 `data-lc-table="sys_dept"`/`sys_user` 的字段必须使用 `<RelatedField>`，**禁止**用 `el-select` + `v-for="item in xxxOptions"` 替代。
+- [ ] **上传组件 action**：含 `file-upload`/`image-upload` 等上传组件时，必须 `:action="getUploadAction('物理表名')"`，且附录 A Script 已定义 `getUploadAction`。
 
 ## 2. 输入参数 (由平台注入)
 | 占位符 | 含义 |
@@ -85,7 +97,32 @@
   </div>
   ```
 
-### 3.5 导入上传组件绑定 [CRITICAL]
+### 3.5 附件/图片/音视频上传组件绑定 [CRITICAL]
+- 组件标签统一使用 kebab-case：`file-upload`、`image-upload`、`audio-upload`、`video-upload`（禁止 `FileUpload`/`ImageUpload` 等 PascalCase）。
+- 所有上传组件 **必须**绑定 `:action="getUploadAction('物理表名')"`（如 `:action="getUploadAction('lc_gzjh')"`），物理表名取自 `data-lc-table` 或附录 C 所属物理表。
+- **绝对禁止**省略 action（组件默认 `/common/upload` 会与 `VITE_APP_BASE_API=/common` 拼成 `/common/common/upload` 导致 406）。
+- 附录 A Script **必须**真实定义（非注释）：`const getUploadAction = (tName) => \`/lowCode/file/upload/\${tName}\`;`
+- 正确示例：
+  ```html
+  <file-upload v-model="form.fj" :action="getUploadAction('lc_gzjh')" :disabled="formMode === 'view'" />
+  <image-upload v-model="form.tp" :action="getUploadAction('lc_gzjh')" :disabled="formMode === 'view'" />
+  ```
+
+### 3.5.2 关联字段 RelatedField 组件绑定 [CRITICAL]
+- 关联选择控件统一使用 `<RelatedField>`，属性与平台 SFC 生成器一致：
+  - `v-model` 绑定物理列名（如 `form.user_id`）
+  - `table-name`：关联物理表名（用户/部门优先 `sys_user`/`sys_dept`）
+  - `column-name`：当前物理列名
+  - `dialog-type`：`select`（下拉）或 `table`（弹窗表格），默认 `select`
+  - `show-type`：`dialog-type="select"` 时为 `title`，否则为 `table`
+  - `placeholder`：从 `data-lc-desc` 生成，如 `placeholder="请选择负责人"`
+  - `:disabled="formMode === 'view'"`
+- 正确示例：
+  ```html
+  <RelatedField v-model="form.user_id" table-name="sys_user" column-name="user_id" dialog-type="select" show-type="title" placeholder="请选择负责人" :disabled="formMode === 'view'" />
+  ```
+
+### 3.5.1 列表导入上传组件绑定 [CRITICAL]
 - `el-upload` 的 `:action` **必须**绑定附录 A Script 中预定义的 `importUploadUrl` 变量。
 - **绝对禁止**在 template 属性绑定中直接使用 `import.meta.env`（Vue 模板表达式不是 ES Module，Vite 编译会报错）。
 - 正确示例：
@@ -102,6 +139,15 @@
 ### 3.6 保留低代码数据边界预标记 [CRITICAL]
 - 静态 Vue 源文件中的所有 `<!-- LC_DYNAMIC_START: ... -->` 和 `<!-- LC_DYNAMIC_END -->` 注释，以及所有 DOM 元素上的 `data-lc-*` 属性（如 `data-lc-type`, `data-lc-table` 等），是低代码平台识别和绑定数据的唯一依据。
 - 在重写 HTML 模板时，**必须 100% 完整保留这些注释和 data-lc-* 属性**，绝对禁止以任何形式删除或修改它们！
+
+### 3.7 多标签页（el-tabs）转换规范 [CRITICAL]
+若附录 B 含 `<el-tabs>`，必须**逐页**转换（平台可能注入「多标签页转换清单」）：
+- **数量一致**：输出的 `el-tab-pane` 数量、`name`、`label` 与原始模板一致，禁止合并、删除或只保留第一个标签。
+- **基本信息标签**：`el-form` 字段 `v-model` 绑定 `form.xxx`，`:disabled="formMode === 'view'"`。
+- **子表标签（如计划事项）**：`el-table :data="itemList"`（或 Script 实际变量名），工具栏按钮绑定 `handleAddItem` 等；子表弹窗 `el-dialog` 绑定 `@close` 并在关闭后刷新子表；分页绑定子表分页方法。
+- **审批记录/时间线标签**：`el-timeline` 使用 `v-for="(activity, index) in auditLogs"`（变量名与 Script 一致），`timestamp`/`type` 等绑定接口字段，**禁止**硬编码 timeline-item 列表。
+- **Tab 内 ECharts**：容器用 `ref="xxxChartRef"`，可加 `v-if="activeTab === 'audit'"` 确保可见后再渲染；`v-model="activeTab"` 与 Script 一致。
+- 保留各标签页内的 `LC_DYNAMIC_START/END` 与 `data-lc-*` 标记。
 
 ## 4. 输出契约（唯一）
 **只输出以下格式的内容，不要任何多余文字：**
@@ -129,6 +175,7 @@
 **模板绑定强制要求**：
 - 所有 `v-model`、`prop`、`el-table-column prop` 必须使用附录 C 映射表中的物理下划线列名，禁止保留 Mock 名；
 - 所有 `el-select`/`el-radio`/`el-checkbox` 的选项必须使用 `v-for="item in xxxOptions"` 动态渲染（`:key="item.id"` `:label="item.name"` `:value="item.id"`），**绝对禁止**保留静态 `<el-option label="..." value="..."/>` 或静态 `<el-radio label="...">`；`xxxOptions` 变量名必须与附录 A Script 中声明的 ref **完全一致**；
+- **`data-lc-type="relate"` 或关联 sys_dept/sys_user 的字段**：必须使用 `<RelatedField>`（见 3.5.2 节），**禁止**写成 `el-select` + `xxxOptions`；
 - `dynamic-renderer` 的 `:path` 必须使用 `getRoutePath(formPagePath)`，禁止 `:path="formPagePath"` 或 `:path="formPagePath.value"`；附录 A Script **必须**已定义 `getRoutePath`，否则弹窗按钮会报错无效；
 - 列表页按钮（添加/修改/查看/复制）在 Script 中应绑定 `openDialog`，禁止绑定 `router.push` 跳转表单页；
 - 列表页 `el-table` 的 `:data` 必须绑定 `dataList`（禁止 Mock 静态数组）；分页 `@size-change`/`@current-change` 必须绑定 Script 中的 `handleSizeChange`/`handleCurrentChange`（或等价的 `getList` 刷新方法）；
@@ -136,5 +183,6 @@
 - 导入弹窗中的 `el-upload` 必须 `:action="importUploadUrl"`，**绝对禁止**在 template 中使用 `import.meta`。
 - 导入弹窗的 `el-dialog` 必须 `@close="handleDialogClose"`（或导入专用关闭方法内调用 `getList()`）。
 - 附录 A Script 必须已定义 `handleDialogClose`；若缺失则视为不合格输出。
+- 多标签页：`el-tab-pane` 数量须与附录 B 一致；子表 `:data` 绑定 Script 子表变量；时间线 `v-for` 绑定接口加载的列表变量。
 
 **开始重写 `<template>` 模板：**

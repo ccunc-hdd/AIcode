@@ -57,16 +57,21 @@ public class LowcodeVueCodeValidator {
             if (Pattern.compile("(tableData|dataList)\\.value\\s*=\\s*res\\.data\\.records").matcher(vueCode).find()) {
                 return "列表赋值错误：禁止 tableData.value = res.data.records，应兼容 res.data 直接为数组的形态";
             }
-            // 检测臆造的 Mock 字段映射（接口返回 camelCase 别名但表格 prop 为 snake_case 时未做转换）
-            String fieldMismatch = detectDataServiceFieldMismatch(vueCode, services, fieldMapping);
-            if (StringUtils.isNotEmpty(fieldMismatch)) {
-                return fieldMismatch;
-            }
+            // 表格列与数据服务字段匹配检测已降级为提示信息，由调用方单独处理，不阻断静态校验
         }
 
         if (vueCode.contains("router.push") && vueCode.contains("formPagePath")
                 && !vueCode.contains("openFormDialog") && !vueCode.contains("openDialog")) {
             return "列表页跳转表单应使用 openDialog/openFormDialog 弹窗，检测到 router.push(formPagePath)";
+        }
+        if (vueCode.contains("getUploadAction(")
+                && !Pattern.compile("^[ \\t]*const\\s+getUploadAction\\s*=\\s*(?:async\\s*)?\\([^)]*\\)\\s*=>",
+                        Pattern.MULTILINE).matcher(vueCode).find()) {
+            return "模板使用了 getUploadAction，但 Script 中未定义 const getUploadAction = (tName) => ...";
+        }
+        String duplicateRef = detectDuplicateRefDeclarations(vueCode);
+        if (StringUtils.isNotEmpty(duplicateRef)) {
+            return duplicateRef;
         }
         if (pageContextHelper.isDetailOrFormPage(source, originalVueSource)) {
             if (!vueCode.contains("recordId")) {
@@ -85,11 +90,105 @@ public class LowcodeVueCodeValidator {
                 return "详情/表单页 getDetail 仍仅使用 route.query.id，未兼容 props.id（弹窗模式无效）";
             }
         }
+
+        // Script/Template 绑定变量一致性校验
+        String bindingError = detectTemplateBindingMismatch(vueCode);
+        if (StringUtils.isNotEmpty(bindingError)) {
+            return bindingError;
+        }
+
         return LowcodeAgentConstants.VUE_VALIDATE_SUCCESS;
     }
 
     /**
-     * 检测表格列 prop 与列表数据服务 SELECT 返回字段是否匹配
+     * 检测 Template 中引用的变量/方法是否在 Script 中已声明。
+     * 仅当超过阈值数量的未声明引用时才触发重试，避免误判（如平台注入变量）。
+     */
+    public String detectTemplateBindingMismatch(String vueCode) {
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        if (StringUtils.isEmpty(template) || StringUtils.isEmpty(script)) {
+            return null;
+        }
+
+        // 提取 Script 中声明的所有变量/函数名
+        Set<String> scriptDeclared = new LinkedHashSet<>();
+        // const xxx = ref/reactive/computed/...
+        Matcher constMatcher = Pattern.compile("^\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=",
+                Pattern.MULTILINE).matcher(script);
+        while (constMatcher.find()) scriptDeclared.add(constMatcher.group(1));
+        // function xxx(
+        Matcher fnMatcher = Pattern.compile("^\\s*(?:async\\s+)?function\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(",
+                Pattern.MULTILINE).matcher(script);
+        while (fnMatcher.find()) scriptDeclared.add(fnMatcher.group(1));
+        // 平台注入的全局变量（proxy、route、router 等，无需校验）
+        Set<String> platformGlobals = new LinkedHashSet<>();
+        platformGlobals.add("proxy"); platformGlobals.add("route"); platformGlobals.add("router");
+        platformGlobals.add("getRoutePath"); platformGlobals.add("getDictLabel");
+        platformGlobals.add("handleFormSubmitSuccess"); platformGlobals.add("handleTree");
+        platformGlobals.add("formMode"); platformGlobals.add("recordId");
+
+        // 提取 Template 中 v-model="xxx"、:xxx="yyy"、@click="zzz" 的顶层标识符
+        Set<String> templateRefs = new LinkedHashSet<>();
+        Matcher vmodelMatcher = Pattern.compile("v-model=\"([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
+        while (vmodelMatcher.find()) templateRefs.add(vmodelMatcher.group(1));
+        Matcher atMatcher = Pattern.compile("@[a-zA-Z-]+=\"([a-zA-Z_][a-zA-Z0-9_]*)(?:\\(|\")")
+                .matcher(template);
+        while (atMatcher.find()) templateRefs.add(atMatcher.group(1));
+        // v-if/v-show/v-for 中的顶层变量
+        Matcher vifMatcher = Pattern.compile("v-(?:if|show|for)=\"([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
+        while (vifMatcher.find()) templateRefs.add(vifMatcher.group(1));
+
+        // 找出 template 中引用但 script 中未声明的（排除平台全局变量和单字母变量）
+        List<String> missing = new ArrayList<>();
+        for (String ref : templateRefs) {
+            if (ref.length() <= 1) continue;
+            if (platformGlobals.contains(ref)) continue;
+            if (!scriptDeclared.contains(ref)) {
+                missing.add(ref);
+            }
+        }
+
+        // 超过 5 个未声明引用才触发阻断（避免误判）
+        if (missing.size() > 5) {
+            return "Template 中引用了 " + missing.size() + " 个 Script 未声明的变量/方法（超过阈值 5 个）: "
+                    + missing.subList(0, Math.min(5, missing.size())) + "...（共 " + missing.size() + " 个）。"
+                    + "请确保 Script 中已声明所有 Template 绑定的变量与方法。";
+        }
+        return null;
+    }
+
+    /**
+     * 检测 Script 中重复声明的 const ref 变量
+     */
+    public String detectDuplicateRefDeclarations(String vueCode) {
+        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        if (StringUtils.isEmpty(script)) {
+            return null;
+        }
+        Pattern refPattern = Pattern.compile("^\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\(", Pattern.MULTILINE);
+        Map<String, Integer> countByVar = new LinkedHashMap<>();
+        Matcher matcher = refPattern.matcher(script);
+        while (matcher.find()) {
+            String var = matcher.group(1);
+            countByVar.put(var, countByVar.getOrDefault(var, 0) + 1);
+        }
+        List<String> duplicates = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : countByVar.entrySet()) {
+            if (entry.getValue() > 1) {
+                duplicates.add(entry.getKey());
+            }
+        }
+        if (duplicates.isEmpty()) {
+            return null;
+        }
+        return "Script 中存在重复声明的 ref 变量：" + String.join(", ", duplicates)
+                + "，每个变量只能 const xxx = ref(...) 声明一次";
+    }
+
+    /**
+     * 检测表格列 prop 与列表数据服务 SELECT 返回字段是否匹配。
+     * 仅作提示信息，不阻断静态校验；字段映射静态推断准确率有限，以 Vite 编译结果为准。
      */
 
     public String detectDataServiceFieldMismatch(String vueCode, List<SysLcDataService> services,
@@ -116,10 +215,26 @@ public class LowcodeVueCodeValidator {
             return null;
         }
 
+        // 过滤掉 tableProps 中与 SQL FROM 子句表名/别名相同的误用值
+        Set<String> sqlTableNames = fieldMappingHelper.extractFromClauseTableNames(listService.getCustomSql());
+        List<String> tableNameProps = new ArrayList<>();
+        Set<String> filteredProps = new LinkedHashSet<>();
+        for (String prop : tableProps) {
+            if (sqlTableNames.contains(prop.toLowerCase())) {
+                tableNameProps.add(prop);
+            } else {
+                filteredProps.add(prop);
+            }
+        }
+        if (!tableNameProps.isEmpty()) {
+            return "表格列 prop 使用了表名而非字段名：" + String.join(", ", tableNameProps)
+                    + "。请将 el-table-column 的 prop 属性改为数据服务返回的字段名，可用字段为：" + String.join(", ", serviceFields);
+        }
+
         Map<String, String> propToServiceField = fieldMappingHelper.buildPropToServiceFieldMapping(fieldMapping, listService);
         boolean hasRowMapping = hasListRowMapping(vueCode);
         List<String> unmatched = new ArrayList<>();
-        for (String prop : tableProps) {
+        for (String prop : filteredProps) {
             if (serviceFields.contains(prop)) {
                 continue;
             }

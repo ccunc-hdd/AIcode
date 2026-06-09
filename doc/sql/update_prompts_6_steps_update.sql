@@ -37,6 +37,15 @@ UPDATE `ai_prompt` SET `title` = '步骤1.1_页面静态转动态_分析', `cont
 3. **图表 (ECharts)**：统计维度 (X 轴) 与测量值 (Y 轴/数值)。
 4. **表单输入域**：输入框、单选/复选、下拉选择等字段。
 5. **树形组件/左侧分类树**：作为联动过滤的层级节点数据。
+6. **时间线/审批记录 (el-timeline)**：操作时间、操作人、操作内容等 Mock 字段。
+7. **多标签页 (el-tabs/el-tab-pane)**：见 2.4 节，**每个标签页独立扫描**，禁止只分析第一个标签页。
+
+### 2.4 多标签页（el-tabs）扫描规范 [CRITICAL]
+若页面含 `<el-tabs>` / `<el-tab-pane>`，必须**逐页**扫描，禁止只处理第一个标签：
+- 在「页面数据区块与 Mock 扫描」中，按标签顺序列出：`[标签：基本信息]`、`[标签：计划事项]`、`[标签：审批记录]` 等，写明各页数据类型（表单/子表/时间线/图表）。
+- 在「接口方案规划清单」中，**每个标签页的数据区块单独一行**；子表标签（如计划事项 `lc_jhsx`）须设计列表查询自定义服务；时间线/审批记录若有物理表支撑则设计只读查询服务，无物理表则标注「暂用流程接口或标记缺失」。
+- 子表标签须明确外键关联主表字段（如 `lc_jhsx.gzjh_id` → `lc_gzjh.id`），供步骤 1.2 SQL 设计使用。
+- Tab 内 ECharts 须在规划中注明「需在 activeTab 切换后初始化」。
 
 ### 2.2 物理表与物理列对齐 (CRITICAL)
 - 找出上述数据区块对应的**真实物理表名**和**真实物理列名**（必须来源于附录 B，严禁凭空想象任何列名）。
@@ -93,7 +102,7 @@ UPDATE `ai_prompt` SET `title` = '步骤1.1_页面静态转动态_分析', `cont
 
 **硬性规则**：
 - SELECT 输出别名必须与 `el-table-column prop` **逐列一致**（下划线物理列名允许其小驼峰形式互认，如 prop=`cgsq_bt` 可用别名 `cgsq_bt` 或 `cgsqBt`）。
-- **绝对禁止**使用与 prop 无关的语义化英文名（如 prop=`title` 却写 `AS itemCode`，prop=`wpmc` 却写 `AS itemName`，prop=`ggxh` 却写 `AS specification`），否则 Vue 静态校验将报「表格列与数据服务返回字段不匹配（缺少 mapListRowFields 或 rows.map 转换）」。
+- **绝对禁止**使用与 prop 无关的语义化英文名（如 prop=`title` 却写 `AS itemCode`，prop=`wpmc` 却写 `AS itemName`，prop=`ggxh` 却写 `AS specification`），否则将导致表格列无法展示数据，步骤 2 需额外编写 `mapListRowFields` 兜底。
 - 图表/指标卡/ECharts 等非表格服务不受此限，仍可使用语义化小驼峰（如 `val`、`monthLabel`、`applicationTitle`）。
 
 ## 2.3 数据刷新交互规划（CRITICAL - 步骤 2.1/2.2 必须实现）
@@ -106,7 +115,9 @@ UPDATE `ai_prompt` SET `title` = '步骤1.1_页面静态转动态_分析', `cont
 | 列表页 | **弹窗关闭**（保存/取消/点 X/遮罩） | `el-dialog @close` → `handleDialogClose` → `getList()` |
 | 列表页 | 导入成功 | 关闭导入弹窗 + `getList()` |
 | 表单页 | 提交保存成功 | `submitForm` 成功后 `getDetail()` 回显 |
-| 含子表/内嵌表格 | 子表增删改或子表弹窗关闭 | 重新加载 `detailList` 等子表数据 |
+| 含子表/内嵌表格 | 子表增删改或子表弹窗关闭 | 重新加载 `detailList`/`itemList` 等子表数据 |
+| 含多标签页子表 | 主表保存成功或切换到子表标签 | 调用 `getItemList()` 等按主键过滤的子表加载方法 |
+| 含时间线/审批记录 | 进入审批记录标签或 `recordId` 变化 | 调用 `loadAuditLogs()` 等接口加载，禁止保留 Mock 数组 |
 | 含指标卡/图表 | 上述任一列表刷新后 | 同步刷新统计/图表方法 |
 
 **禁止**：仅 `ElMessage.success` 或仅关闭弹窗而不重新加载数据。
@@ -368,12 +379,13 @@ UPDATE `ai_prompt` SET `title` = '步骤2.1_页面静态转动态_生成Vue基�
     - 必须生成列表状态变量：`loading`、`total`、`dataList`。
     - 必须生成查询条件 `queryParams` 以及列表查询方法 `getList()`。
     - 必须生成标准列表的 CRUD 方法（如：`getList`、`handleDelete`、`handleBatchDelete`、`handleExport`、`handleImportUpload` 等）。
-  - **如果页面是 详情页 或 增加/修改表单页**（即原始 HTML 中没有多条数据的展示表格，而是由表单 `<el-form>`、各种输入框如 `<el-input>`、`<el-select>` 组成，主要是单个记录的展现或提交）：
-    - **绝对禁止**定义 `total`、`dataList`、`queryParams` 等与列表页相关的变量。
-    - **绝对禁止**生成 `getList()`、`handleDelete()`、`handleBatchDelete()`、`handleExport()`、`handleImportUpload()` 等列表查询及操作方法。
-    - 仅需引入并初始化单一表单的 `form` 模型、规则 `rules`。
-    - 必须生成表单初始化或获取详情的方法：`getDetail(id)`（如果 `recordId.value` 有值则调用内置的通用详情接口 `GET /lowCode/data/${tableName.value}/${id}` 来回显表单）。
-    - 必须生成表单提交保存的方法：`submitForm()`（如果是新增模式则 POST，如果是修改模式则 PUT 提交 `form` 变量）。
+  - **如果页面是 详情页 或 增加/修改表单页**（即原始 HTML 中没有**顶层列表页**那种带分页器的全页表格，而是由表单 `<el-form>`、各种输入框如 `<el-input>`、`<el-select>` 组成，主要是单个记录的展现或提交）：
+    - **【多标签页详情页 - CRITICAL】** 若页面含 `<el-tabs>`，第一个标签通常是主表表单，**其余标签可能含子表、时间线、图表**，仍判定为详情/表单页，但**必须为每个非表单标签页生成对应逻辑**（见 4.4 节），禁止只实现第一个标签页。
+    - **禁止**定义顶层列表页的 `queryParams`（子表查询可用独立 `itemQueryParams` 等命名）。
+    - **禁止**生成顶层列表页的 `getList()`、`handleExport()` 等（子表须生成 `getItemList()` 等独立方法）。
+    - 必须引入并初始化主表 `form` 模型、规则 `rules`。
+    - 必须生成 `getDetail()`（`recordId.value` 有值时调用 `GET /lowCode/data/${tableName.value}/${recordId.value}` 回显主表表单）。
+    - 必须生成 `submitForm()`（新增 POST / 修改 PUT 提交 `form`）。
 
 ## 2. 成功标准（代码生成前自检）
 - [ ] 代码可直接放入 Vue SFC 运行，定义了所有基础变量与 CRUD 方法，无 mock 字段残留。
@@ -383,8 +395,10 @@ UPDATE `ai_prompt` SET `title` = '步骤2.1_页面静态转动态_生成Vue基�
 - [ ] 弹窗跳转统一走 `formPagePath` 变量。该变量必须在代码生成时根据“附录 A：详情页路由清单”中的**专属路由**直接初始化为完整路径字符串（如 `/dynamic/lc_cgsqd/cgsqdxqy_5220_1`），**绝对禁止**留空或使用静态 el-form 弹窗逻辑。
 - [ ] 统一使用 `formMode` 作为计算属性，并将传入的模式（edit/add/view/copy）映射为统一标准。
 - [ ] **API 地址拼接**：导出/导入/模板下载必须使用 `window.__HC_API_URL__(path)`，禁止裸用 `/lowCode/data/...` 相对路径或 `import.meta.env`。
-- [ ] **【CRITICAL】列表字段映射**：列表页使用自定义数据服务时，必须对比附录 B 数据服务的 SELECT 别名/`resParamsJson` 与附录 C 的 `el-table-column prop`；若任一 prop 不在接口返回字段中，必须在 `getList` 前定义 `mapListRowFields`，赋值时使用 `dataList.value = mapListRowFields(rows)`（源码中必须出现 `mapListRowFields` 或 `rows.map` 字面量，否则平台静态校验失败）。
+- [ ] **【CRITICAL】列表字段映射**：列表页/子表列表使用自定义数据服务时，对比附录 B 的 SELECT 别名与 `el-table-column prop`；若 prop 与接口字段不一致，在赋值前定义 `mapListRowFields` 并写 `dataList.value = mapListRowFields(rows)`（或子表等价变量），避免表格空白。
 - [ ] **【CRITICAL】数据刷新**：列表页须实现 `handleFormSuccess`、`handleDialogClose`；增删改、导入、弹窗关闭后均调用 `getList()`；表单页 `submitForm` 成功后调用 `getDetail()`。
+- [ ] **【CRITICAL】变量唯一声明**：每个 `const xxx = ref(...)` / `reactive(...)` **全局只能声明一次**，禁止重复声明同名变量（如 `zzbmOptions` 出现两次会导致 Vite 编译失败）。
+- [ ] **【CRITICAL】上传 action**：模板含 `file-upload`/`image-upload`/`audio-upload`/`video-upload` 时，必须真实定义 `const getUploadAction = (tName) => \\`/lowCode/file/upload/\\${tName}\\`;`（非注释）。
 
 ## 3. 输入参数
 | 占位符 | 含义 | 来源 |
@@ -516,6 +530,37 @@ function getRoutePath(path) {
 - **如果属于详情页/表单页**，必须编写这几个方法：
   - `getDetail()`：发起 `GET /lowCode/data/${tableName.value}/${recordId.value}` 请求（优先通过 recordId.value 获取要查询的详情主键ID），获取成功后把返回的实体数据回填至 `form` 响应式对象中。
   - `submitForm()`：在表单校验（`formRef.value.validate()`）通过后，根据 `formMode.value` 来提交表单。新增/复制模式下调用 `request.post(\\`/lowCode/data/\\${tableName.value}\\`, form)`；修改模式下调用 `request.put(\\`/lowCode/data/\\${tableName.value}\\`, form)`。**禁止**在 URL 后拼接 `form.id` 或 `recordId`（后端 POST/PUT 均使用 `/lowCode/data/\\${tableName.value}`，主键放在请求体中）。**`res.code === 200` 成功后**：修改/查看模式调用 `getDetail()`；从列表弹窗打开时 `emit(''success'')` 由父页 `handleFormSuccess` 触发 `getList()`。
+
+### 4.6 附件/图片/音视频上传 action [CRITICAL]
+模板含 `file-upload`/`image-upload`/`audio-upload`/`video-upload`（或旧版 `FileUpload`/`ImageUpload`）时，Script **必须真实定义**（非注释、非占位）：
+```js
+const getUploadAction = (tName) => `/lowCode/file/upload/${tName}`;
+```
+模板绑定 `:action="getUploadAction(''lc_xxx'')"`（`lc_xxx` 为所属物理表名）。**禁止**省略 action 或使用 `/common/upload`（会与 BASE_API 重复拼接导致 406）。
+
+### 4.7 关联字段 RelatedField [CRITICAL]
+附录 C 中 `data-lc-type="relate"` 或 `data-lc-table="sys_dept"`/`sys_user` 的字段（如主责部门、主责人、上级计划）：
+- 步骤 3 模板将使用 `<RelatedField>` 组件，**由组件内部完成弹窗选择与数据加载**。
+- Script **禁止**为这些字段声明 `xxxOptions` ref，**禁止**调用 `/system/categoryTree/tree` 加载选项。
+- 仅系统信息只读展示（`create_by`/`dept_name`/`org_name`）才需要 `/getInfo` + `/system/user/deptTree`（见 4.5 节）。
+
+### 4.5 默认信息区（创建者/部门/单位）填充 [CRITICAL]
+物理表存 `user_id`/`dept_id`/`unit_id`，页面展示字段常为 `create_by`/`dept_name`/`org_name`（只读）：
+- **新增模式**：调用 `GET /getInfo`，`form.create_by = res.user.userName`；`form.dept_name = res.user.dept?.deptName`；单位名通过 `GET /system/user/deptTree` 按 `res.user.unitId` 解析 `label`。
+- **查看/编辑模式**：`getDetail` 回填后，根据 `form.dept_id`/`form.unit_id` 从 deptTree 解析 `dept_name`/`org_name`。
+- **绝对禁止** `userStore.deptName`、`userStore.companyName`（Pinia userStore 无这些字段，会导致部门/单位空白）。
+
+### 4.4 多标签页详情页：子表/时间线/图表 [CRITICAL]
+扫描附录 C 中**每一个** `el-tab-pane`（平台可能注入「多标签页转换清单」），按标签补全：
+- **子表标签（含 el-table + 增删改）**：
+  - 声明 `itemList`、`itemTotal`、`itemLoading`、`selectedItems`、`itemDialogVisible` 等（命名与模板一致）。
+  - 编写 `getItemList()`：按主表 `recordId`/`form.id` 过滤子表数据；有自定义数据服务则用 `POST /api/lc/data-service/[编码]`，否则 `GET /lowCode/data/${子表名}/list` 并传主表外键参数。
+  - 编写子表 `handleAddItem`/`handleEditItem`/`handleDeleteItem`/`submitItemForm`，增删改走子表物理表通用接口，成功后 `getItemList()`。
+- **审批记录/时间线标签（含 el-timeline）**：
+  - 声明 `auditLogs = ref([])`（或模板实际变量名），编写 `loadAuditLogs()` 调用附录 B 对应数据服务或流程接口，**绝对禁止** `ref([{ time: ''2024-01-15'', ... }])` 硬编码 Mock。
+- **Tab 内图表**：声明 `activeTab = ref(''basic'')`（与模板一致），在 `watch(activeTab)` 切换到图表所在 name 后 `nextTick` 再 `initXxxChart()`。
+- `onMounted` 中：主表 `getDetail()` 后，按需 `getItemList()`、`loadAuditLogs()`；若默认标签含图表则初始化图表。
+
 - **共有方法**：
   - `onMounted()` 生命周期钩子：
     - 对于列表页：调用 `getList()` 进行初始数据加载。
@@ -549,8 +594,10 @@ function getRoutePath(path) {
 
 **列表数据服务字段对齐强制要求**：
 - 读取附录 D「2.2 列表数据服务 SELECT 别名与表格 prop 对照表」及附录 B 数据服务 JSON 的 `resParamsJson`/`customSql` SELECT 别名。
-- 附录 C 中每个 `el-table-column prop` 必须能在接口返回字段中找到同名项或其小驼峰形式；否则**必须**编写 `mapListRowFields` 并在 `getList` 中使用（平台静态校验检测源码中是否含 `mapListRowFields` 或 `rows.map`）。
-- **禁止**接口返回 `itemCode`/`itemName` 等语义化字段而表格 prop 仍为 `title`/`wpmc` 却直接 `dataList.value = rows`（会导致校验失败且表格空白）。
+- 附录 C 中每个 `el-table-column prop`（含子表标签内表格）须能在接口返回字段中找到同名项或其小驼峰形式；否则编写 `mapListRowFields` 并在赋值时使用。
+- **禁止**接口字段与 prop 不一致时直接 `dataList.value = rows`（会导致表格空白）。
+- 若附录 C 含多个 `el-tab-pane`，必须为**每个标签页**生成对应数据逻辑，禁止只实现第一个标签页。
+- **变量唯一性**：交付前搜索 Script，确保每个 `const xxx = ref(` 变量名只出现一次。
 
 **开始生成 Vue 脚本基础逻辑：**
 ' WHERE `id` = 320000000000000003;
@@ -565,7 +612,12 @@ UPDATE `ai_prompt` SET `title` = '步骤2.2_页面静态数据转动态_script',
 - **不输出任何分析、解释、Markdown 说明**。
 
 ## 1. 补全开发任务自检清单
-- [ ] **引用库扩展**：若需要图表渲染，引入 `* as echarts from ''echarts''`。若需要生命周期钩子，引入 `onUnmounted` 等（从 ''vue''）。
+- [ ] **默认信息区填充 [CRITICAL]**：含 `create_by`/`dept_name`/`org_name` 等只读展示字段时，新增模式用 `/getInfo` + `/system/user/deptTree` 填充；查看/编辑在 `getDetail` 后按 `dept_id`/`unit_id` 解析名称；禁止 `userStore.deptName`。
+- [ ] **多标签页全量补全 [CRITICAL]**：若附录 C 含 `<el-tabs>`，必须扫描**每一个** `el-tab-pane`（参考平台注入的「多标签页转换清单」）：子表标签补全 `getItemList` 及增删改；时间线标签补全 `loadAuditLogs` 等接口加载（**禁止**硬编码 Mock 数组）；图表标签在 `watch(activeTab)` + `nextTick` 后初始化。**禁止只补全第一个标签页。**
+- [ ] **变量唯一声明 [CRITICAL]**：合并 Base Script 时，**禁止重复声明** Base Script 中已有的 `const xxx = ref(...)`（如 `zzbmOptions`、`categoryGzjhOptions` 只能声明一次）；若 Base Script 已声明变量，步骤 2.2 仅补充 load 方法或在已有变量上赋值，**不得再次 `const` 同名变量**。
+- [ ] **关联字段 RelatedField [CRITICAL]**：`data-lc-type="relate"` 或 `data-lc-table="sys_dept"`/`sys_user` 的字段（主责部门、主责人、上级计划等）在模板中使用 `<RelatedField>`，**禁止**为其声明 `xxxOptions` 或调用 `/system/categoryTree/tree`；RelatedField 自行处理弹窗选择。仅系统信息只读区（`create_by`/`dept_name`/`org_name`）才用 `/getInfo` + `/system/user/deptTree`。
+- [ ] **getUploadAction [CRITICAL]**：附录 C 含上传组件时，Script 必须真实定义：`const getUploadAction = (tName) => \\`/lowCode/file/upload/\\${tName}\\`;`
+- [ ] **引用库扩展**：若需要图表渲染，引入 `* as echarts from ''echarts''`。若需要生命周期钩子，引入 `onUnmounted`、`nextTick` 等（从 ''vue''）。
 - [ ] **字典/分类选项定义与加载**：
   - 为所有分类树和字典下拉定义 `xxxOptions` ref 变量（命名必须是物理字段小驼峰 + Options，如 `category_id` 对应 `categoryIdOptions`）。
   - 编写异步加载方法 `loadXxxOptions`，调用标准分类树接口 `/system/categoryTree/tree`。
@@ -576,6 +628,7 @@ UPDATE `ai_prompt` SET `title` = '步骤2.2_页面静态数据转动态_script',
     - categoryType 必须是**纯字符串字面量**（如 `''lc_cgsqd_jxjb''`），**绝对禁止** `${tableName.value}_purchase_type`、`purchase_type`、`urgency_level` 等 Mock 写法。
   - 分类树加载成功后必须使用 `res.code === 200` 校验（**禁止** `res.code === 0`），赋值 `treeData.value = res.data || []`。
   - **【扫描范围 - CRITICAL】** 必须扫描附录 C 中**所有位置**的 `el-select`、`el-radio-group`、`el-checkbox-group`、`el-tree`、`el-tree-select`，包括：查询区（`queryParams`）、高级查询抽屉（`advancedParams`）、工具栏、表格行内、批量操作弹窗等，**不论是否在 `el-form` 内**，每个都必须编写对应的 `loadXxxOptions()` 或 `loadCategoryTree()` 并在 `onMounted` 中调用。
+  - **【关联字段排除】** `data-lc-type="relate"` 或 `data-lc-table="sys_dept"`/`sys_user` 的字段**不属于**上述扫描范围，即使附录 C 原 Mock 模板用了 `el-select` 也**禁止**为其加载 categoryTree Options（步骤 3 会替换为 RelatedField）。
   - **【接口参数红线】** 调用 `/system/categoryTree/tree` 时，参数键名**必须且只能**是 `categoryType`：`request.get(''/system/categoryTree/tree'', { params: { categoryType: ''lc_cgsqd_jxjb'' } })`。**绝对禁止** `params: { type: ''purchase_type'' }`、`dictType` 等错误写法。
   - Options 变量名必须与附录 C 模板中 `v-for="item in xxxOptions"` 保持一致；若模板用 `jxjbOptions` 则 Script 也声明 `jxjbOptions`，禁止自造 `urgencyOptions` 等 Mock 名导致模板找不到变量。
   - 左侧树 `handleTreeNodeClick` 筛选时，必须将节点的 **`data.id`**（非 `data.name`）写入 `queryParams` 对应外键物理列。
@@ -605,6 +658,7 @@ UPDATE `ai_prompt` SET `title` = '步骤2.2_页面静态数据转动态_script',
 ## 3. 合并与补全规范
 - 请将 `Base Script` (附录 A) 的内容原封不动保留，仅在适当的位置插入高级属性、方法和生命周期逻辑。
 - 确保没有漏定义变量，且所有方法的命名、入参与 `Base Script` 及 `HTML 模板` 完全一致。
+- **合并去重**：交付前全文搜索每个 `const xxx = ref(`，同名变量不得出现两次；Base Script 已有的 ref/函数优先保留，步骤 2.2 只做增量补全。
 
 ## 4. 输出契约（唯一）
 **只输出以下格式的内容，不要任何额外文字：**
@@ -647,7 +701,7 @@ UPDATE `ai_prompt` SET `title` = '步骤2.2_页面静态数据转动态_script',
   - 对比附录 C 的 `el-table-column prop` 与附录 B 数据服务 SELECT 别名/`resParamsJson`，逐列检查是否一致（下划线 prop 与其小驼峰别名互认，如 `cgsq_bt` ↔ `cgsqBt`）。
   - 若完全一致：`dataList.value = rows`。
   - 若不一致（典型错误：接口 `itemCode`/`itemName`/`specification` vs 表格 `title`/`wpmc`/`ggxh`）：**必须**定义 `mapListRowFields` 并按附录 D「2.2 对照表」映射，使用 `dataList.value = mapListRowFields(rows)`；源码中必须出现 `mapListRowFields` 或 `rows.map` 字面量。
-  - **绝对禁止**写 `title: item.applicationNo`、`cgsq_bt: item.applicationTitle` 等臆造映射；**绝对禁止**字段不匹配时直接 `dataList.value = rows`（平台静态校验将拦截）。
+  - **绝对禁止**写 `title: item.applicationNo`、`cgsq_bt: item.applicationTitle` 等臆造映射；字段不匹配时须用 `mapListRowFields` 或修正 SQL 别名，禁止直接 `dataList.value = rows` 导致表格空白。
   - 若 Base Script 已含 `mapListRowFields`，合并时**必须保留**不得删除。
 - `getList` 成功后必须整体替换 `dataList.value = ...`（新数组），禁止只改数组元素不触发响应式。
 
@@ -668,9 +722,21 @@ UPDATE `ai_prompt` SET `title` = '步骤2.2_页面静态数据转动态_script',
 - `handleDialogClose`：绑定所有业务 `el-dialog` 的 `@close`，**关闭时无论是否保存均 `getList()`**。
 - `handleImportSubmit` 成功：关弹窗 + `getList()`。
 - `submitForm` 成功：表单页 `getDetail()`；列表弹窗子页 `emit(''success'')`。
-- 含子表/内嵌表格：子表增删改或子表弹窗关闭后重载 `detailList`/`subTableData`。
+- 含子表/内嵌表格：子表增删改或子表弹窗关闭后重载 `detailList`/`itemList`/`subTableData`。
+- 含多标签页：切换到含图表的 tab 时 `nextTick` 后初始化/resize 图表；`recordId` 变化时重载各标签数据。
+- 含时间线/审批记录：`loadAuditLogs()` 等从接口赋值，禁止 `auditLogs = ref([{ time: ''2024-xx-xx'', ...}])` 静态 Mock。
 - 含指标卡/ECharts：`getList()` 后同步调用对应刷新方法。
 - **禁止**仅提示成功或仅关弹窗不刷新数据。
+
+**多标签页合并检查**（交付前必做）：
+1. 数一下附录 C 中 `el-tab-pane` 数量，确认 Script 中为每个标签都有数据变量 + 加载方法。
+2. 搜索源码中是否仍存在 `ref([{` 形式的 Mock 数组（时间线、子表、图表数据），有则替换为接口加载。
+3. 搜索每个 `const xxx = ref(`，确认无重复变量名（重复会导致 Vite 编译报错 `Identifier ''xxx'' has already been declared`）。
+
+**关联字段与 Options 加载边界**：
+- **需要** categoryTree Options 的：`data-lc-type="tree"`/`options` 及普通 `el-select`/`el-radio`/`el-checkbox`（非 relate、非 sys_dept/sys_user）。
+- **不需要** Options 的：`data-lc-type="relate"`、`data-lc-table="sys_dept"`/`sys_user` 字段 → 模板用 RelatedField，Script 不声明 xxxOptions。
+- 部门树 `/system/user/deptTree` 仅用于：系统信息只读展示解析、或 el-tree-select/el-cascader 绑定部门（非 RelatedField 场景）。
 
 **开始进行脚本高级逻辑的合并与补全：**
 ' WHERE `id` = 318622790901174272;
@@ -690,6 +756,9 @@ UPDATE `ai_prompt` SET `title` = '步骤3_页面静态数据转动态_生成vue'
 - [ ] **物理边界标记完整性**：必须 100% 完整保留静态 HTML 模板中原有的 `<!-- LC_DYNAMIC_START: ... -->` 与 `<!-- LC_DYNAMIC_END -->` 注释以及所有的 `data-lc-*` 自定义属性，绝对禁止删除或修改。
 - [ ] **弹窗关闭刷新**：所有 `el-dialog` 绑定 `@close="handleDialogClose"`（附录 A 已定义），与 `handleFormSuccess` 配合保证关窗后列表重载。
 - [ ] **【红线：禁止 template 中使用 import.meta】** 模板属性绑定表达式中绝对禁止出现 `import.meta`（如 `:action="\\`${import.meta.env.VITE_APP_BASE_API}/...\\`"` 会导致 Vite 编译失败）。`el-upload` 的 `:action` 必须绑定上游 Script 中的 `importUploadUrl` 变量。
+- [ ] **多标签页完整性**：`el-tab-pane` 数量与附录 B 原始模板一致，每个标签内 Mock 已替换为 Script 变量绑定，禁止只输出第一个标签页。
+- [ ] **关联字段 RelatedField**：`data-lc-type="relate"` 或 `data-lc-table="sys_dept"`/`sys_user` 的字段必须使用 `<RelatedField>`，**禁止**用 `el-select` + `v-for="item in xxxOptions"` 替代。
+- [ ] **上传组件 action**：含 `file-upload`/`image-upload` 等上传组件时，必须 `:action="getUploadAction(''物理表名'')"`，且附录 A Script 已定义 `getUploadAction`。
 
 ## 2. 输入参数 (由平台注入)
 | 占位符 | 含义 |
@@ -763,7 +832,32 @@ UPDATE `ai_prompt` SET `title` = '步骤3_页面静态数据转动态_生成vue'
   </div>
   ```
 
-### 3.5 导入上传组件绑定 [CRITICAL]
+### 3.5 附件/图片/音视频上传组件绑定 [CRITICAL]
+- 组件标签统一使用 kebab-case：`file-upload`、`image-upload`、`audio-upload`、`video-upload`（禁止 `FileUpload`/`ImageUpload` 等 PascalCase）。
+- 所有上传组件 **必须**绑定 `:action="getUploadAction(''物理表名'')"`（如 `:action="getUploadAction(''lc_gzjh'')"`），物理表名取自 `data-lc-table` 或附录 C 所属物理表。
+- **绝对禁止**省略 action（组件默认 `/common/upload` 会与 `VITE_APP_BASE_API=/common` 拼成 `/common/common/upload` 导致 406）。
+- 附录 A Script **必须**真实定义（非注释）：`const getUploadAction = (tName) => \\`/lowCode/file/upload/\\${tName}\\`;`
+- 正确示例：
+  ```html
+  <file-upload v-model="form.fj" :action="getUploadAction(''lc_gzjh'')" :disabled="formMode === ''view''" />
+  <image-upload v-model="form.tp" :action="getUploadAction(''lc_gzjh'')" :disabled="formMode === ''view''" />
+  ```
+
+### 3.5.2 关联字段 RelatedField 组件绑定 [CRITICAL]
+- 关联选择控件统一使用 `<RelatedField>`，属性与平台 SFC 生成器一致：
+  - `v-model` 绑定物理列名（如 `form.user_id`）
+  - `table-name`：关联物理表名（用户/部门优先 `sys_user`/`sys_dept`）
+  - `column-name`：当前物理列名
+  - `dialog-type`：`select`（下拉）或 `table`（弹窗表格），默认 `select`
+  - `show-type`：`dialog-type="select"` 时为 `title`，否则为 `table`
+  - `placeholder`：从 `data-lc-desc` 生成，如 `placeholder="请选择负责人"`
+  - `:disabled="formMode === ''view''"`
+- 正确示例：
+  ```html
+  <RelatedField v-model="form.user_id" table-name="sys_user" column-name="user_id" dialog-type="select" show-type="title" placeholder="请选择负责人" :disabled="formMode === ''view''" />
+  ```
+
+### 3.5.1 列表导入上传组件绑定 [CRITICAL]
 - `el-upload` 的 `:action` **必须**绑定附录 A Script 中预定义的 `importUploadUrl` 变量。
 - **绝对禁止**在 template 属性绑定中直接使用 `import.meta.env`（Vue 模板表达式不是 ES Module，Vite 编译会报错）。
 - 正确示例：
@@ -780,6 +874,15 @@ UPDATE `ai_prompt` SET `title` = '步骤3_页面静态数据转动态_生成vue'
 ### 3.6 保留低代码数据边界预标记 [CRITICAL]
 - 静态 Vue 源文件中的所有 `<!-- LC_DYNAMIC_START: ... -->` 和 `<!-- LC_DYNAMIC_END -->` 注释，以及所有 DOM 元素上的 `data-lc-*` 属性（如 `data-lc-type`, `data-lc-table` 等），是低代码平台识别和绑定数据的唯一依据。
 - 在重写 HTML 模板时，**必须 100% 完整保留这些注释和 data-lc-* 属性**，绝对禁止以任何形式删除或修改它们！
+
+### 3.7 多标签页（el-tabs）转换规范 [CRITICAL]
+若附录 B 含 `<el-tabs>`，必须**逐页**转换（平台可能注入「多标签页转换清单」）：
+- **数量一致**：输出的 `el-tab-pane` 数量、`name`、`label` 与原始模板一致，禁止合并、删除或只保留第一个标签。
+- **基本信息标签**：`el-form` 字段 `v-model` 绑定 `form.xxx`，`:disabled="formMode === ''view''"`。
+- **子表标签（如计划事项）**：`el-table :data="itemList"`（或 Script 实际变量名），工具栏按钮绑定 `handleAddItem` 等；子表弹窗 `el-dialog` 绑定 `@close` 并在关闭后刷新子表；分页绑定子表分页方法。
+- **审批记录/时间线标签**：`el-timeline` 使用 `v-for="(activity, index) in auditLogs"`（变量名与 Script 一致），`timestamp`/`type` 等绑定接口字段，**禁止**硬编码 timeline-item 列表。
+- **Tab 内 ECharts**：容器用 `ref="xxxChartRef"`，可加 `v-if="activeTab === ''audit''"` 确保可见后再渲染；`v-model="activeTab"` 与 Script 一致。
+- 保留各标签页内的 `LC_DYNAMIC_START/END` 与 `data-lc-*` 标记。
 
 ## 4. 输出契约（唯一）
 **只输出以下格式的内容，不要任何多余文字：**
@@ -807,6 +910,7 @@ UPDATE `ai_prompt` SET `title` = '步骤3_页面静态数据转动态_生成vue'
 **模板绑定强制要求**：
 - 所有 `v-model`、`prop`、`el-table-column prop` 必须使用附录 C 映射表中的物理下划线列名，禁止保留 Mock 名；
 - 所有 `el-select`/`el-radio`/`el-checkbox` 的选项必须使用 `v-for="item in xxxOptions"` 动态渲染（`:key="item.id"` `:label="item.name"` `:value="item.id"`），**绝对禁止**保留静态 `<el-option label="..." value="..."/>` 或静态 `<el-radio label="...">`；`xxxOptions` 变量名必须与附录 A Script 中声明的 ref **完全一致**；
+- **`data-lc-type="relate"` 或关联 sys_dept/sys_user 的字段**：必须使用 `<RelatedField>`（见 3.5.2 节），**禁止**写成 `el-select` + `xxxOptions`；
 - `dynamic-renderer` 的 `:path` 必须使用 `getRoutePath(formPagePath)`，禁止 `:path="formPagePath"` 或 `:path="formPagePath.value"`；附录 A Script **必须**已定义 `getRoutePath`，否则弹窗按钮会报错无效；
 - 列表页按钮（添加/修改/查看/复制）在 Script 中应绑定 `openDialog`，禁止绑定 `router.push` 跳转表单页；
 - 列表页 `el-table` 的 `:data` 必须绑定 `dataList`（禁止 Mock 静态数组）；分页 `@size-change`/`@current-change` 必须绑定 Script 中的 `handleSizeChange`/`handleCurrentChange`（或等价的 `getList` 刷新方法）；
@@ -814,6 +918,7 @@ UPDATE `ai_prompt` SET `title` = '步骤3_页面静态数据转动态_生成vue'
 - 导入弹窗中的 `el-upload` 必须 `:action="importUploadUrl"`，**绝对禁止**在 template 中使用 `import.meta`。
 - 导入弹窗的 `el-dialog` 必须 `@close="handleDialogClose"`（或导入专用关闭方法内调用 `getList()`）。
 - 附录 A Script 必须已定义 `handleDialogClose`；若缺失则视为不合格输出。
+- 多标签页：`el-tab-pane` 数量须与附录 B 一致；子表 `:data` 绑定 Script 子表变量；时间线 `v-for` 绑定接口加载的列表变量。
 
 **开始重写 `<template>` 模板：**
 ' WHERE `id` = 154;

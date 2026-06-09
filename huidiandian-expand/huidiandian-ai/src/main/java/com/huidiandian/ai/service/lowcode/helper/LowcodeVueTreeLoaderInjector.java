@@ -78,6 +78,13 @@ public class LowcodeVueTreeLoaderInjector {
             }
             String optionsVar = resolveOptionsVarName(originalSource, rawField, physicalField);
             String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
+            if (isRelateOrSystemUserDeptField(originalSource, rawField, physicalField)) {
+                continue;
+            }
+            if (hasRefDeclaration(script, optionsVar) || hasRefDeclaration(injectBlock.toString(), optionsVar)) {
+                injectedCategoryTypes.add(categoryType);
+                continue;
+            }
             if (hasLoaderFunction(script, loadFn)) {
                 injectedCategoryTypes.add(categoryType);
                 continue;
@@ -129,6 +136,9 @@ public class LowcodeVueTreeLoaderInjector {
         }
         String optionsVar = resolveDeptOptionsVarName(originalSource, script);
         String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
+        if (hasRefDeclaration(script, optionsVar)) {
+            return script;
+        }
         if (hasLoaderFunction(script, loadFn)) {
             return script;
         }
@@ -190,6 +200,13 @@ public class LowcodeVueTreeLoaderInjector {
             }
             String optionsVar = resolveOptionsVarName(source, rawField, physicalField);
             String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
+            if (isRelateOrSystemUserDeptField(source, rawField, physicalField)) {
+                continue;
+            }
+            if (hasRefDeclaration(script, optionsVar) || hasRefDeclaration(injectBlock.toString(), optionsVar)) {
+                injectedCategoryTypes.add(categoryType);
+                continue;
+            }
             if (hasLoaderFunction(script, loadFn)) {
                 injectedCategoryTypes.add(categoryType);
                 continue;
@@ -215,7 +232,11 @@ public class LowcodeVueTreeLoaderInjector {
             }
             String treeVar = resolveTreeSelectDataVarName(source, rawField, physicalField);
             String loadFn = "load" + Character.toUpperCase(treeVar.charAt(0)) + treeVar.substring(1);
-            if (hasLoaderFunction(script, loadFn) || script.contains("const " + treeVar)) {
+            if (hasRefDeclaration(script, treeVar) || hasRefDeclaration(injectBlock.toString(), treeVar)) {
+                injectedCategoryTypes.add(categoryType);
+                continue;
+            }
+            if (hasLoaderFunction(script, loadFn)) {
                 injectedCategoryTypes.add(categoryType);
                 continue;
             }
@@ -236,6 +257,50 @@ public class LowcodeVueTreeLoaderInjector {
                 .append("    ").append(optionsVar).append(".value = flattenTreeToOptions(list);\n")
                 .append("  }\n")
                 .append("};\n");
+    }
+
+    private boolean hasRefDeclaration(String script, String varName) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(varName)) {
+            return false;
+        }
+        return Pattern.compile("const\\s+" + Pattern.quote(varName) + "\\s*=\\s*ref\\s*\\(").matcher(script).find()
+                || Pattern.compile("\\b" + Pattern.quote(varName) + "\\s*=\\s*ref\\s*\\(").matcher(script).find();
+    }
+
+    /**
+     * 关联字段（RelatedField / sys_dept / sys_user）不使用分类树下拉，跳过选项注入
+     */
+    private boolean isRelateOrSystemUserDeptField(String source, String rawField, String physicalField) {
+        for (String field : new String[] { rawField, physicalField }) {
+            if (StringUtils.isEmpty(field)) {
+                continue;
+            }
+            Pattern relateNear = Pattern.compile(
+                    "<el-select\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(field) + "\"[^>]*data-lc-type=\"relate\"",
+                    Pattern.CASE_INSENSITIVE);
+            if (relateNear.matcher(source).find()) {
+                return true;
+            }
+            Pattern relateNear2 = Pattern.compile(
+                    "data-lc-type=\"relate\"[^>]*v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(field) + "\"",
+                    Pattern.CASE_INSENSITIVE);
+            if (relateNear2.matcher(source).find()) {
+                return true;
+            }
+            Pattern sysTableNear = Pattern.compile(
+                    "v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(field) + "\"[\\s\\S]{0,400}?data-lc-table=\"(?:sys_dept|sys_user)\"",
+                    Pattern.CASE_INSENSITIVE);
+            if (sysTableNear.matcher(source).find()) {
+                return true;
+            }
+            Pattern sysTableNear2 = Pattern.compile(
+                    "data-lc-table=\"(?:sys_dept|sys_user)\"[\\s\\S]{0,400}?v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(field) + "\"",
+                    Pattern.CASE_INSENSITIVE);
+            if (sysTableNear2.matcher(source).find()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void appendTreeSelectLoader(StringBuilder injectBlock, String treeVar, String loadFn, String categoryType) {

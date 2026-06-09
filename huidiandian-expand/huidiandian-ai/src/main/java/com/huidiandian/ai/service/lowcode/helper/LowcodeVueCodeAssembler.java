@@ -24,11 +24,14 @@ public class LowcodeVueCodeAssembler {
     private LowcodeVueTemplateProcessor templateProcessor;
     @Autowired
     private LowcodeDataServiceHelper dataServiceHelper;
+    @Autowired
+    private LowcodeTabContextHelper tabContextHelper;
 
     public String assembleFinalVueCode(String step3Result, String step22Result, String originalVueSource,
             String formPagePath, String jsonText, List<SysLcDataService> services, String step11Result,
             String step12Result, Map<String, String> fieldMapping, SysLcPageSource source) {
-        String template = this.mergeTemplate(LowcodeVueTextUtil.cleanCodeBlock(step3Result), originalVueSource);
+        String template = this.mergeTemplate(LowcodeVueTextUtil.cleanCodeBlock(step3Result), originalVueSource,
+                fieldMapping);
         String modelTableName = source != null ? source.getModelTableName() : null;
         template = templateProcessor.normalizeGeneratedTemplate(template, originalVueSource, fieldMapping,
                 step11Result, modelTableName);
@@ -47,15 +50,11 @@ public class LowcodeVueCodeAssembler {
      * 第六步 Vue 代码静态校验（合并规范化后执行，编译前拦截常见数据结构与语法问题）
      */
 
-    public String mergeTemplate(String aiTemplate, String originalSource) {
+    public String mergeTemplate(String aiTemplate, String originalSource, Map<String, String> fieldMapping) {
         if (StringUtils.isEmpty(originalSource)) {
             return aiTemplate;
         }
-        String originalTemplate = LowcodeVueTextUtil.extractVueBlock(originalSource, "template");
-        if (StringUtils.isEmpty(originalTemplate)) {
-            return aiTemplate;
-        }
-        return aiTemplate;
+        return tabContextHelper.mergeMissingTabPanes(aiTemplate, originalSource, fieldMapping);
     }
 
     /**

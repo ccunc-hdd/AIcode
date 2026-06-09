@@ -28,14 +28,17 @@ import com.huidiandian.ai.service.lowcode.LowcodeAgentAdmissionService;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentHeartbeatScheduler;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAnalysisValidator;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeDataServiceHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeFieldMappingHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeTabContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeAssembler;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeValidator;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.SysLcPageRegistry;
@@ -91,6 +94,12 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
 
     @Autowired
     private LowcodeVueCodeValidator vueCodeValidator;
+
+    @Autowired
+    private LowcodeTabContextHelper tabContextHelper;
+
+    @Autowired
+    private LowcodeAnalysisValidator analysisValidator;
 
     @Autowired
     private LowcodeAgentAdmissionService admissionService;
@@ -161,7 +170,7 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             return;
         }
 
-        String step11Result = runStep11Analysis(vo, emitter);
+        String step11Result = runStep11Analysis(vo, emitter, source);
         String step12Result = runStep12SqlDesign(vo, emitter, step11Result);
         if (step12Result == null) {
             return;
@@ -170,7 +179,7 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
         List<SysLcDataService> services = runStep13DataServices(vo, emitter, step12Result);
         String jsonText = services.isEmpty() ? "[]" : JSON.toJSONString(services);
 
-        String step21Result = runStep21BaseScript(vo, emitter, jsonText, step11Result);
+        String step21Result = runStep21BaseScript(vo, emitter, jsonText, step11Result, source);
         if (!runVueGenerationAndBuild(vo, emitter, source, step11Result, step12Result, step21Result, jsonText, services)) {
             return;
         }
@@ -184,14 +193,39 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
         completeEmitter(emitter);
     }
 
-    private String runStep11Analysis(AgentConvertReqVo vo, SseEmitter emitter) {
+    private String runStep11Analysis(AgentConvertReqVo vo, SseEmitter emitter, SysLcPageSource source) {
         sseHelper.sendProgress(emitter, "progress", "[1/6] 扫描页面，分析数据字段映射中...");
         PromptReqVo step11Req = buildPromptReq("320000000000000001", vo);
         String step11Prompt = promptService.prompt(step11Req);
-        String step11Result = deepSeekAiAdapter.generateText(
-                "你是一个高级系统设计专家 + 业务架构师 + 数据库 DBA，请根据规范生成字段映射分析报告。",
-                step11Prompt,
-                modelName);
+        step11Prompt += tabContextHelper.buildTabConversionHint(source.getVueSource());
+
+        String systemPrompt = "你是一个高级系统设计专家 + 业务架构师 + 数据库 DBA，请根据规范生成字段映射分析报告。"
+                + "若页面含多个 el-tab-pane 标签页，必须为每个标签页单独分析数据区块与接口方案，禁止只分析第一个标签页。"
+                + "分析完成后必须在 <analysis> 围栏之后紧跟输出 <mapping_json> 结构化 JSON，格式见任务说明第 4 节。";
+
+        int step11Retry = 0;
+        String step11Result = "";
+        String step11ErrorContext = "";
+
+        while (step11Retry < MAX_RETRY) {
+            String userPrompt = step11Prompt;
+            if (step11Retry > 0) {
+                userPrompt += "\n\n【系统提醒：上一次分析报告校验未通过，请根据以下问题重新输出完整的 <analysis> 和 <mapping_json>】\n"
+                        + step11ErrorContext;
+            }
+            step11Result = deepSeekAiAdapter.generateText(systemPrompt, userPrompt, modelName);
+            String validationError = analysisValidator.validate(step11Result, source);
+            if (validationError == null) {
+                break;
+            }
+            step11ErrorContext = validationError;
+            step11Retry++;
+            log.warn("步骤 1.1 分析校验失败，重试次数: {}, 错误: {}", step11Retry, step11ErrorContext);
+            if (step11Retry < MAX_RETRY) {
+                sseHelper.sendProgress(emitter, "warning", "字段映射分析校验未通过，正在进行第 " + step11Retry + " 次自动修正...");
+            }
+        }
+
         sseHelper.sendProgress(emitter, "analysis", step11Result);
         sseHelper.sendProgress(emitter, "info", "字段映射分析完成！");
         return step11Result;
@@ -262,6 +296,18 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
 
     private List<SysLcDataService> runStep13DataServices(AgentConvertReqVo vo, SseEmitter emitter, String step12Result) {
         sseHelper.sendProgress(emitter, "progress", "[3/6] 正在生成数据服务 JSON 配置...");
+
+        // 主路径：规则化解析（从 SQL 设计结果直接构建，无 LLM 调用）
+        List<SysLcDataService> services = dataServiceHelper.buildDataServicesFromSqlDesign(step12Result);
+        if (!services.isEmpty()) {
+            sseHelper.sendProgress(emitter, "json", JSON.toJSONString(services));
+            sseHelper.sendProgress(emitter, "info",
+                    "已从 SQL 设计结果直接解析 " + services.size() + " 个数据服务配置（规则化主路径）。");
+            return services;
+        }
+
+        // 兜底路径：调用 LLM（仅当规则化解析返回空时）
+        sseHelper.sendProgress(emitter, "info", "规则化解析无结果，降级调用 LLM 生成数据服务 JSON...");
         PromptReqVo step13Req = buildPromptReq("114", vo);
         String step13Prompt = promptService.prompt(step13Req);
         step13Prompt = step13Prompt.replace("[此处粘贴阶段1.2生成的SQL设计结果]", step12Result)
@@ -273,26 +319,20 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
                 modelName);
 
         String jsonText = step13Result.replaceAll("(?i)```(json)?", "").replace("```", "").trim();
-        List<SysLcDataService> services = dataServiceHelper.parseDataServiceJson(jsonText);
-        if (services.isEmpty()) {
-            List<SysLcDataService> fallbackServices = dataServiceHelper.buildDataServicesFromSqlDesign(step12Result);
-            if (!fallbackServices.isEmpty()) {
-                services = fallbackServices;
-                sseHelper.sendProgress(emitter, "info",
-                        "步骤 1.3 AI 输出为空或解析失败，已从 SQL 设计结果自动构建 " + services.size() + " 个数据服务配置。");
-            }
-        }
+        services = dataServiceHelper.parseDataServiceJson(jsonText);
+
         if (services.isEmpty()) {
             sseHelper.sendProgress(emitter, "json", "[]");
             sseHelper.sendProgress(emitter, "info", "该页面无需注册自定义数据服务。");
         } else {
             sseHelper.sendProgress(emitter, "json", JSON.toJSONString(services));
-            sseHelper.sendProgress(emitter, "info", "数据服务 JSON 配置生成成功，共解析出 " + services.size() + " 个数据服务。");
+            sseHelper.sendProgress(emitter, "info", "数据服务 JSON 配置生成成功（LLM 兜底），共解析出 " + services.size() + " 个数据服务。");
         }
         return services;
     }
 
-    private String runStep21BaseScript(AgentConvertReqVo vo, SseEmitter emitter, String jsonText, String step11Result) {
+    private String runStep21BaseScript(AgentConvertReqVo vo, SseEmitter emitter, String jsonText, String step11Result,
+            SysLcPageSource source) {
         sseHelper.sendProgress(emitter, "progress", "[4/6] 正在编写 Vue 3 Script Setup 基础逻辑与 CRUD 代码...");
         PromptReqVo step21Req = buildPromptReq("320000000000000003", vo);
         String step21Prompt = promptService.prompt(step21Req);
@@ -300,9 +340,16 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
                 .replace("[请在此处粘贴阶段一生成的 JSON 配置数组]", jsonText)
                 .replace("[此处粘贴阶段一生成的 JSON 配置数组]", jsonText);
         step21Prompt = pageContextHelper.injectAnalysisResult(step21Prompt, step11Result);
+        step21Prompt += tabContextHelper.buildTabConversionHint(source.getVueSource());
 
         String step21Result = deepSeekAiAdapter.generateText(
-                "你是一个前端全栈逻辑架构师。请严格按附录 D 字段映射表使用物理下划线列名；getList 解析数据服务时优先 Array.isArray(res.data)；列表页跳转表单必须用 openDialog 禁止 router.push；只输出 <script setup> 围栏内代码，不要说明文字。",
+                "你是一个前端全栈逻辑架构师。请严格按附录 D 字段映射表使用物理下划线列名；getList 解析数据服务时优先 Array.isArray(res.data)；列表页跳转表单必须用 openDialog 禁止 router.push；"
+                        + "若内容页中含有其他关联表的列表区域（如明细列表、附件列表），须为其单独生成对应的 getXxxList() 方法，使用对应数据服务接口而非硬编码默认数据；"
+                        + "若页面含多个 el-tab-pane，必须为每个标签页编写独立数据加载/CRUD 逻辑，禁止只实现第一个标签页或保留 Mock 硬编码数组；"
+                        + "每个 const xxx = ref(...) 变量全局只能声明一次，禁止重复声明；"
+                        + "模板含上传组件时须定义 const getUploadAction = (tName) => `/lowCode/file/upload/${tName}`；"
+                        + "data-lc-type=relate 或 sys_dept/sys_user 关联字段禁止声明 xxxOptions（步骤3用 RelatedField）；"
+                        + "只输出 <script setup> 围栏内代码，不要说明文字。",
                 step21Prompt,
                 modelName);
         sseHelper.sendProgress(emitter, "baseScript", step21Result);
@@ -317,12 +364,17 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
         step22PromptBase = step22PromptBase.replace("{generated_base_script}", step21Result)
                 .replace("{generated_json_config}", jsonText);
         step22PromptBase = pageContextHelper.injectAnalysisResult(step22PromptBase, step11Result);
+        String originalVueSource = source.getVueSource();
+        String tabConversionHint = tabContextHelper.buildTabConversionHint(originalVueSource);
+        if (StringUtils.isNotEmpty(tabConversionHint)) {
+            sseHelper.sendProgress(emitter, "info", "检测到多标签页结构，将逐页转换全部 el-tab-pane...");
+        }
+        step22PromptBase += tabConversionHint;
 
         PromptReqVo step3Req = buildPromptReq("154", vo);
         String step3PromptBase = promptService.prompt(step3Req);
         step3PromptBase = pageContextHelper.injectAnalysisResult(step3PromptBase, step11Result);
-
-        String originalVueSource = source.getVueSource();
+        step3PromptBase += tabConversionHint;
         String formPagePath = pageContextHelper.resolveFormPagePath(source);
         Map<String, String> fieldMapping = fieldMappingHelper.parseFieldMappingFromAnalysis(step11Result);
         PagePublishDTO publishDTO = buildPublishDto(source);
@@ -345,6 +397,18 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
             sseHelper.sendProgress(emitter, "template", step3Result);
 
             sseHelper.sendProgress(emitter, "progress", "正在合并代码并进行 Vue 静态校验...");
+            // 检查 Script 引用的服务 code 是否全部存在，若有缺失则追加纠错提示
+            List<String> unresolvedCodes = dataServiceHelper.reconcileServicesFromScriptChecked(services, step22Result, step12Result);
+            if (!unresolvedCodes.isEmpty()) {
+                String missMsg = "Script 引用了以下数据服务但未找到对应配置，请确认服务编码正确：" + unresolvedCodes;
+                sseHelper.sendProgress(emitter, "warning", missMsg);
+                if (vueRetry == 0) {
+                    vueErrorContext = missMsg;
+                    vueRetry++;
+                    sseHelper.sendProgress(emitter, "warning", "检测到服务配置缺失，触发自动修复...");
+                    continue;
+                }
+            }
             String finalVueCode = vueCodeAssembler.assembleFinalVueCode(step3Result, step22Result, originalVueSource,
                     formPagePath, jsonText, services, step11Result, step12Result, fieldMapping, source);
 
@@ -356,6 +420,14 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
                 log.warn("Vue 静态校验失败，重试次数: {}, 错误: {}", vueRetry, vueErrorContext);
                 sseHelper.sendProgress(emitter, "warning", "Vue 静态校验未通过：" + staticValidation);
                 continue;
+            }
+
+            String fieldMismatchHint = vueCodeValidator.detectDataServiceFieldMismatch(finalVueCode, services,
+                    fieldMapping);
+            if (StringUtils.isNotEmpty(fieldMismatchHint)) {
+                log.info("表格列字段匹配提示（不触发纠错）: {}", fieldMismatchHint);
+                sseHelper.sendProgress(emitter, "info",
+                        "【提示】表格列与数据服务字段可能不匹配，请人工核对：" + fieldMismatchHint);
             }
 
             sseHelper.sendProgress(emitter, "info", "Vue 静态校验通过，正在调用 Vite 编译构建引擎...");
@@ -391,11 +463,19 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
                     + "\n\n修复要求：\n"
                     + "1. 数据服务列表解析必须写：const rows = Array.isArray(res.data) ? res.data : (res.rows || (res.data && (res.data.records || res.data.list)) || [])\n"
                     + "2. 成功码必须是 res.code === 200\n"
-                    + "3. 表格列 prop 与接口返回字段必须一致，禁止臆造 item.applicationNo 等 Mock 映射\n"
-                    + "4. 只输出 <script setup> 完整代码，不要说明文字";
+                    + "3. 若含多个 el-tab-pane，必须为每个标签页补全数据加载逻辑，禁止硬编码 Mock 数组\n"
+                    + "4. 禁止重复声明同名 const ref 变量（如 zzbmOptions 只能声明一次）\n"
+                    + "5. 只输出 <script setup> 完整代码，不要说明文字";
         }
         return deepSeekAiAdapter.generateText(
-                "你是一个前端全栈开发与图表可视化专家。必须为所有位置的 el-select/el-radio/el-checkbox/el-tree（含查询区）编写 categoryType 参数的 /system/categoryTree/tree 加载；禁止 params.type；选项 value 绑定 item.id；只输出 <script setup> 完整代码。",
+                "你是一个前端全栈开发与图表可视化专家。必须为所有位置的 el-select/el-radio/el-checkbox/el-tree（含查询区）编写 categoryType 参数的 /system/categoryTree/tree 加载；禁止 params.type；选项 value 绑定 item.id；"
+                        + "data-lc-type=relate 或 sys_dept/sys_user 关联字段禁止声明 xxxOptions 或调 categoryTree（模板用 RelatedField 自行加载）；"
+                        + "合并 Base Script 时禁止重复声明同名 const ref 变量（如 zzbmOptions 只能声明一次）；"
+                        + "若表单页含创建者/创建部门/创建单位等默认信息展示字段（create_by、dept_name、org_name 等），新增模式须调用 request.get('/getInfo') 填充创建者与 dept_id/unit_id，部门名取 user.dept.deptName，单位名通过 /system/user/deptTree 按 unitId 解析；查看/编辑模式在 getDetail 后根据 dept_id/unit_id 解析展示名，禁止 userStore.deptName（store 无此字段）；"
+                        + "含上传组件时须定义 const getUploadAction = (tName) => `/lowCode/file/upload/${tName}`；"
+                        + "表单提交成功后调用 handleFormSubmitSuccess(savedId) 代替直接调用 emit('success')，该函数已由平台注入，会同时处理弹窗关闭和独立页面跳转到查看页；"
+                        + "若页面含多个 el-tab-pane，必须为每个标签页补全数据加载、子表 CRUD、时间线/图表逻辑，禁止硬编码 Mock 数组，Tab 内图表须在 activeTab 切换后 nextTick 初始化；"
+                        + "只输出 <script setup> 完整代码。",
                 step22Prompt,
                 modelName);
     }
@@ -410,7 +490,12 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
                     + vueErrorContext;
         }
         return deepSeekAiAdapter.generateText(
-                "你是一个前端开发专家。v-model/prop 必须使用附录 C 物理列名；所有下拉/单选/复选必须用 v-for 动态选项且变量名与 Script 一致；dynamic-renderer 必须用 getRoutePath(formPagePath)；只输出 <template> 代码块，保留 LC_DYNAMIC_START 及 data-lc-* 属性。",
+                "你是一个前端开发专家。v-model/prop 必须使用附录 C 物理列名；所有下拉/单选/复选必须用 v-for 动态选项且变量名与 Script 一致；"
+                        + "data-lc-type=relate 或 sys_dept/sys_user 关联字段必须用 RelatedField 组件，禁止 el-select+xxxOptions；"
+                        + "上传组件用 kebab-case（file-upload/image-upload），必须 :action=\"getUploadAction('物理表名')\"，禁止省略 action；"
+                        + "dynamic-renderer 必须用 getRoutePath(formPagePath)；"
+                        + "若页面含 el-tabs，必须输出全部 el-tab-pane 并逐页绑定 Script 变量，禁止只转换第一个标签页；"
+                        + "只输出 <template> 代码块，保留 LC_DYNAMIC_START 及 data-lc-* 属性。",
                 step3Prompt,
                 modelName);
     }

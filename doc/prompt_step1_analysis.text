@@ -32,6 +32,15 @@
 3. **图表 (ECharts)**：统计维度 (X 轴) 与测量值 (Y 轴/数值)。
 4. **表单输入域**：输入框、单选/复选、下拉选择等字段。
 5. **树形组件/左侧分类树**：作为联动过滤的层级节点数据。
+6. **时间线/审批记录 (el-timeline)**：操作时间、操作人、操作内容等 Mock 字段。
+7. **多标签页 (el-tabs/el-tab-pane)**：见 2.4 节，**每个标签页独立扫描**，禁止只分析第一个标签页。
+
+### 2.4 多标签页（el-tabs）扫描规范 [CRITICAL]
+若页面含 `<el-tabs>` / `<el-tab-pane>`，必须**逐页**扫描，禁止只处理第一个标签：
+- 在「页面数据区块与 Mock 扫描」中，按标签顺序列出：`[标签：基本信息]`、`[标签：计划事项]`、`[标签：审批记录]` 等，写明各页数据类型（表单/子表/时间线/图表）。
+- 在「接口方案规划清单」中，**每个标签页的数据区块单独一行**；子表标签（如计划事项 `lc_jhsx`）须设计列表查询自定义服务；时间线/审批记录若有物理表支撑则设计只读查询服务，无物理表则标注「暂用流程接口或标记缺失」。
+- 子表标签须明确外键关联主表字段（如 `lc_jhsx.gzjh_id` → `lc_gzjh.id`），供步骤 1.2 SQL 设计使用。
+- Tab 内 ECharts 须在规划中注明「需在 activeTab 切换后初始化」。
 
 ### 2.2 物理表与物理列对齐 (CRITICAL)
 - 找出上述数据区块对应的**真实物理表名**和**真实物理列名**（必须来源于附录 B，严禁凭空想象任何列名）。
@@ -88,7 +97,7 @@
 
 **硬性规则**：
 - SELECT 输出别名必须与 `el-table-column prop` **逐列一致**（下划线物理列名允许其小驼峰形式互认，如 prop=`cgsq_bt` 可用别名 `cgsq_bt` 或 `cgsqBt`）。
-- **绝对禁止**使用与 prop 无关的语义化英文名（如 prop=`title` 却写 `AS itemCode`，prop=`wpmc` 却写 `AS itemName`，prop=`ggxh` 却写 `AS specification`），否则 Vue 静态校验将报「表格列与数据服务返回字段不匹配（缺少 mapListRowFields 或 rows.map 转换）」。
+- **绝对禁止**使用与 prop 无关的语义化英文名（如 prop=`title` 却写 `AS itemCode`，prop=`wpmc` 却写 `AS itemName`，prop=`ggxh` 却写 `AS specification`），否则将导致表格列无法展示数据，步骤 2 需额外编写 `mapListRowFields` 兜底。
 - 图表/指标卡/ECharts 等非表格服务不受此限，仍可使用语义化小驼峰（如 `val`、`monthLabel`、`applicationTitle`）。
 
 ## 2.3 数据刷新交互规划（CRITICAL - 步骤 2.1/2.2 必须实现）
@@ -101,7 +110,9 @@
 | 列表页 | **弹窗关闭**（保存/取消/点 X/遮罩） | `el-dialog @close` → `handleDialogClose` → `getList()` |
 | 列表页 | 导入成功 | 关闭导入弹窗 + `getList()` |
 | 表单页 | 提交保存成功 | `submitForm` 成功后 `getDetail()` 回显 |
-| 含子表/内嵌表格 | 子表增删改或子表弹窗关闭 | 重新加载 `detailList` 等子表数据 |
+| 含子表/内嵌表格 | 子表增删改或子表弹窗关闭 | 重新加载 `detailList`/`itemList` 等子表数据 |
+| 含多标签页子表 | 主表保存成功或切换到子表标签 | 调用 `getItemList()` 等按主键过滤的子表加载方法 |
+| 含时间线/审批记录 | 进入审批记录标签或 `recordId` 变化 | 调用 `loadAuditLogs()` 等接口加载，禁止保留 Mock 数组 |
 | 含指标卡/图表 | 上述任一列表刷新后 | 同步刷新统计/图表方法 |
 
 **禁止**：仅 `ElMessage.success` 或仅关闭弹窗而不重新加载数据。
@@ -123,6 +134,38 @@
 > 承诺：我已逐一核对附录 B 的物理表结构，上述字段映射中列出的所有表名、物理列名、外键字段 100% 存在于附录 B 中，绝对不含凭空捏造的属性；所有跨表关联皆有物理外键支撑。
 </analysis>
 ```
+
+## 4. 机器可读结构化 JSON（必须输出，紧跟 \<analysis\> 之后）
+在 `<analysis>` 围栏内容完成后，必须**立即紧跟**输出以下 JSON，用 `<mapping_json>` 和 `</mapping_json>` 标记包围（不需要 ```json 围栏）：
+
+```text
+<mapping_json>
+{
+  "tableName": "lc_xxx",
+  "tabCount": 1,
+  "services": [
+    { "code": "api_xxx_list_1234", "type": "list",  "table": "lc_xxx" },
+    { "code": "api_xxx_stats_5678", "type": "stats", "table": "lc_xxx" }
+  ],
+  "fieldMappings": [
+    { "path": "queryParams.xxx", "physical": "xxx", "table": "lc_xxx", "ok": true },
+    { "path": "form.yyy",        "physical": "yyy", "table": "lc_xxx", "ok": true },
+    { "path": "row.zzz",         "physical": "zzz", "table": "lc_xxx", "ok": false }
+  ],
+  "categoryTypes": [
+    { "control": "queryParams.jhlx", "categoryType": "lc_xxx_jhlx" },
+    { "control": "form.category_id",  "categoryType": "lc_xxx_category_id" }
+  ]
+}
+</mapping_json>
+```
+
+**字段说明与硬性规则**：
+- `tableName`：主业务物理表名（来自附录 B，必须真实存在）。
+- `tabCount`：`<el-tabs>` 中 `el-tab-pane` 的总数量（无 tabs 则为 0）。
+- `services`：全部自定义数据服务，`type` 取值 `list` / `stats` / `chart` / `count`，必须与第 4 节「接口方案规划清单」完全对应。
+- `fieldMappings`：每个 Mock 字段到物理列名的映射；`ok=false` 表示物理列在附录 B 中不存在；**不得遗漏任何 queryParams/form/row/prop 路径**。
+- `categoryTypes`：每个下拉/单选/复选/树控件的 categoryType 字面量，**格式必须且只能为 `物理表名_物理列名`**，禁止 Mock 名（如 `purchase_type`、`task_level`）。
 
 ---
 

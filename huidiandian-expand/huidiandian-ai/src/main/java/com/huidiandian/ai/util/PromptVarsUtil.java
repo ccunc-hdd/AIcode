@@ -36,6 +36,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -331,6 +332,7 @@ public class PromptVarsUtil {
         List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
         String value = nodes.stream()
                 .filter(node -> !"module_type_root".equals(node.getNodeValue()))
+                .sorted(Comparator.comparing(SysCategoryTree::getOrderNum, Comparator.nullsLast(Integer::compareTo)))
                 .map(SysCategoryTree::getNodeName)
                 .collect(Collectors.joining("、"));
         return replaceVal(content, "{child_nodes}", value);
@@ -1086,11 +1088,13 @@ public class PromptVarsUtil {
 
     // ==================== 私有辅助方法 ====================
 
-    /** 查询指定节点下的模型表列表 */
+    /** 查询指定节点下的模型表列表（按模块序号排序） */
     private List<SysLcModelTable> queryModulesByNodeId(Long nodeId) {
         SysLcModelTable query = new SysLcModelTable();
         query.setCategoryId(nodeId);
-        return modelService.selectModelTableListWithParam(query);
+        List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
+        tables.sort(Comparator.comparing(SysLcModelTable::getOrderNum, Comparator.nullsLast(Integer::compareTo)));
+        return tables;
     }
 
     /** 查询所有子系统节点 */
@@ -1105,34 +1109,40 @@ public class PromptVarsUtil {
                 .collect(Collectors.toList());
     }
 
-    /** 构建所有模块字段文本 */
+    /** 构建所有模块字段文本（先按子系统序号、再按模块序号排序，含所属子系统） */
     private String buildAllModulesColumnsWithName() {
         StringBuilder sb = new StringBuilder();
-        SysLcModelTable query = new SysLcModelTable();
         List<SysDictData> dictCache = DictUtils.getDictCache("lc_component_to_mysql_type");
-        List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
-        for (SysLcModelTable table : tables) {
-            List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
-            String cols = columns.stream()
-                    .filter(c -> "business".equals(c.getColumnCategory()))
-                    .map(c -> {
-                        String remark = "";
-                        if (dictCache != null) {
-                            SysDictData dict = dictCache.stream()
-                                    .filter(d -> d.getDictLabel().equals(c.getComponentType()))
-                                    .findFirst()
-                                    .orElse(null);
-                            if (dict != null) {
-                                remark = dict.getRemark();
+        List<SysCategoryTree> nodes = queryNodes(null);
+        nodes.sort(Comparator.comparing(SysCategoryTree::getOrderNum, Comparator.nullsLast(Integer::compareTo)));
+        for (SysCategoryTree node : nodes) {
+            String subsystemName = node.getNodeName() != null ? node.getNodeName() : "";
+            List<SysLcModelTable> tables = queryModulesByNodeId(node.getId());
+            for (SysLcModelTable table : tables) {
+                List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+                String cols = columns.stream()
+                        .filter(c -> "business".equals(c.getColumnCategory()))
+                        .map(c -> {
+                            String remark = "";
+                            if (dictCache != null) {
+                                SysDictData dict = dictCache.stream()
+                                        .filter(d -> d.getDictLabel().equals(c.getComponentType()))
+                                        .findFirst()
+                                        .orElse(null);
+                                if (dict != null) {
+                                    remark = dict.getRemark();
+                                }
                             }
-                        }
-                        return c.getColumnComment() + "[" + c.getColumnName()
-                                + (remark != null && !remark.isEmpty() ? "," + remark : "") + "]";
-                    })
-                    .collect(Collectors.joining("、"));
-            if (!cols.isEmpty()) {
-                sb.append("- **").append(table.getModuleName()).append("(").append(table.getTableName()).append(")**：")
-                        .append(cols).append("\n");
+                            return c.getColumnComment() + "[" + c.getColumnName()
+                                    + (remark != null && !remark.isEmpty() ? "," + remark : "") + "]";
+                        })
+                        .collect(Collectors.joining("、"));
+                if (!cols.isEmpty()) {
+                    sb.append("- **所属子系统：").append(subsystemName)
+                            .append(" | ").append(table.getModuleName())
+                            .append("(").append(table.getTableName()).append(")**：")
+                            .append(cols).append("\n");
+                }
             }
         }
         return sb.toString();

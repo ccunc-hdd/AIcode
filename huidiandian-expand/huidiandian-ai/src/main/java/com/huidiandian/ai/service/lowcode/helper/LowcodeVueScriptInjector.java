@@ -32,6 +32,14 @@ public class LowcodeVueScriptInjector {
         return detailPageInjector.injectDetailPagePropsAndLoaders(script);
     }
 
+    public String injectCurrentUserAutoFill(String script) {
+        return detailPageInjector.injectCurrentUserAutoFill(script);
+    }
+
+    public String injectCurrentUserAutoFill(String script, String originalSource) {
+        return detailPageInjector.injectCurrentUserAutoFill(script, originalSource);
+    }
+
     public String injectCategoryTreeLoaders(String script, String originalSource, Map<String, String> fieldMapping) {
         return treeLoaderInjector.injectCategoryTreeLoaders(script, originalSource, fieldMapping);
     }

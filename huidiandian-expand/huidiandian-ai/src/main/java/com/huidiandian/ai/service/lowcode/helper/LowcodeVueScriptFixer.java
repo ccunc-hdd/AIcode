@@ -79,82 +79,114 @@ public class LowcodeVueScriptFixer {
      * 为模板中引用的 Options 变量注入别名（如 urgencyOptions -> jxjbOptions）
      */
 
-    public String fixCategoryTypeParams(String script, String originalSource, Map<String, String> fieldMapping) {
-        if (StringUtils.isEmpty(originalSource)) {
+    /**
+     * 修正 Script 中 categoryType 参数值。
+     * <p>
+     * 优先使用步骤 1.1 的 {@code <mapping_json>} 解析结果（规则化主路径），
+     * 失败时降级为原始硬编码规则（兜底路径）。
+     *
+     * @param script         待修正的 Script 代码
+     * @param originalSource 原始静态 Vue 源码（用于提取 data-lc-category-type / options 控件）
+     * @param fieldMapping   字段映射表
+     * @param step11Result   步骤 1.1 分析报告（含 mapping_json，可为空）
+     */
+    public String fixCategoryTypeParams(String script, String originalSource, Map<String, String> fieldMapping,
+            String step11Result) {
+        if (StringUtils.isEmpty(script)) {
             return script;
         }
-        Set<String> categoryTypes = new LinkedHashSet<>();
-        Pattern directPattern = Pattern.compile("data-lc-category-type=\"([^\"]+)\"");
-        Matcher directMatcher = directPattern.matcher(originalSource);
-        while (directMatcher.find()) {
-            String raw = directMatcher.group(1);
-            if (raw.matches("lc_[a-z0-9_]+_[a-z0-9_]+")) {
-                categoryTypes.add(raw);
+
+        // 1. 从 step11Result 的 mapping_json 提取 categoryType 权威映射
+        Map<String, String> categoryTypeMap = fieldMappingHelper.extractCategoryTypesFromAnalysis(step11Result);
+
+        // 2. 从原始模板补充合法的 categoryType（data-lc-category-type 且格式正确）
+        Set<String> categoryTypesFromTemplate = new LinkedHashSet<>();
+        if (StringUtils.isNotEmpty(originalSource)) {
+            Pattern directPattern = Pattern.compile("data-lc-category-type=\"([^\"]+)\"");
+            Matcher directMatcher = directPattern.matcher(originalSource);
+            while (directMatcher.find()) {
+                String raw = directMatcher.group(1);
+                if (raw.matches("lc_[a-z0-9_]+_[a-z0-9_]+")) {
+                    categoryTypesFromTemplate.add(raw);
+                }
             }
         }
-        String tableName = LowcodeVueTextUtil.extractPrimaryTableName(originalSource);
-        Pattern optionsPattern = Pattern.compile(
-                "v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"[\\s\\S]{0,300}?data-lc-type=\"options\"",
-                Pattern.CASE_INSENSITIVE);
-        Matcher optionsMatcher = optionsPattern.matcher(originalSource);
-        while (optionsMatcher.find()) {
-            if (StringUtils.isNotEmpty(tableName)) {
-                String rawField = optionsMatcher.group(1);
+
+        String tableName = StringUtils.isNotEmpty(originalSource)
+                ? LowcodeVueTextUtil.extractPrimaryTableName(originalSource)
+                : null;
+
+        // 3. 从原始模板 options 控件推断 categoryType（基于字段映射）
+        if (StringUtils.isNotEmpty(originalSource) && StringUtils.isNotEmpty(tableName)) {
+            Pattern optPattern = Pattern.compile(
+                    "(?:v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"[\\s\\S]{0,300}?data-lc-type=\"options\""
+                    + "|data-lc-type=\"options\"[\\s\\S]{0,300}?v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\")",
+                    Pattern.CASE_INSENSITIVE);
+            Matcher optMatcher = optPattern.matcher(originalSource);
+            while (optMatcher.find()) {
+                String rawField = optMatcher.group(1) != null ? optMatcher.group(1) : optMatcher.group(2);
+                if (rawField == null) continue;
                 String physicalField = fieldMapping != null ? fieldMapping.getOrDefault(rawField, rawField) : rawField;
-                categoryTypes.add(tableName + "_" + physicalField);
+                String inferredType = tableName + "_" + physicalField;
+                categoryTypesFromTemplate.add(inferredType);
+                // 仅在 categoryTypeMap 中不存在时才注入推断结果
+                categoryTypeMap.putIfAbsent(rawField, inferredType);
+                categoryTypeMap.putIfAbsent(physicalField, inferredType);
             }
         }
-        Pattern optionsPattern2 = Pattern.compile(
-                "data-lc-type=\"options\"[\\s\\S]{0,300}?v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"",
-                Pattern.CASE_INSENSITIVE);
-        Matcher optionsMatcher2 = optionsPattern2.matcher(originalSource);
-        while (optionsMatcher2.find()) {
-            if (StringUtils.isNotEmpty(tableName)) {
-                String rawField = optionsMatcher2.group(1);
-                String physicalField = fieldMapping != null ? fieldMapping.getOrDefault(rawField, rawField) : rawField;
-                categoryTypes.add(tableName + "_" + physicalField);
-            }
-        }
+
         String result = script;
-        // 修正 Mock categoryType（如 purchase_type）及模板字符串拼接写法
+
+        // 4. 按 categoryTypeMap 替换所有 Mock categoryType 值
+        for (Map.Entry<String, String> entry : categoryTypeMap.entrySet()) {
+            String mockField = entry.getKey();  // e.g. "jhlx" or "queryParams.jhlx"
+            String correctType = entry.getValue(); // e.g. "lc_gzjh_jhlx"
+            if (StringUtils.isEmpty(mockField) || StringUtils.isEmpty(correctType)) continue;
+            // 精确字段名匹配（如 categoryType: 'lc_xxx_jhlx' 中的 jhlx 部分对上 mock 的 task_level）
+            // 替换 categoryType: '任意非正确值' → categoryType: 'correctType'
+            // 仅当该行的 categoryType 值不是合法的 lc_xxx_yyy 格式时才替换
+            result = result.replaceAll(
+                    "categoryType:\\s*[`'\"](?!lc_[a-z0-9_]+_[a-z0-9_]+)" + Pattern.quote(mockField) + "[`'\"]",
+                    "categoryType: '" + correctType + "'");
+        }
+
+        // 5. 修正模板字符串拼接写法（${tableName.value}_xxx → 字面量）
         if (StringUtils.isNotEmpty(tableName)) {
+            String fallbackType = categoryTypesFromTemplate.isEmpty()
+                    ? tableName + "_category_id"
+                    : categoryTypesFromTemplate.iterator().next();
+            result = result.replaceAll(
+                    "categoryType:\\s*`\\$\\{tableName\\.value\\}_[a-zA-Z0-9_]+`",
+                    "categoryType: '" + fallbackType + "'");
+        }
+
+        // 6. 兜底：修正最常见的业务 Mock 名（当 mapping_json 未覆盖时）
+        if (StringUtils.isNotEmpty(tableName)) {
+            // 误用 type 参数名（应为 categoryType）
+            result = result.replaceAll(
+                    "params:\\s*\\{\\s*type:\\s*['\"][^'\"]+['\"]\\s*\\}",
+                    "params: { categoryType: '" + (categoryTypesFromTemplate.isEmpty()
+                            ? tableName + "_category_id"
+                            : categoryTypesFromTemplate.iterator().next()) + "' }");
+        }
+        // 保留原有的 purchase_type / urgency_level 兜底规则（向后兼容）
+        if (StringUtils.isNotEmpty(tableName) && categoryTypeMap.isEmpty()) {
             result = result.replaceAll(
                     "categoryType:\\s*[`'\"]purchase_type[`'\"]",
                     "categoryType: '" + tableName + "_category_id'");
             result = result.replaceAll(
                     "categoryType:\\s*[`'\"]urgency_level[`'\"]",
                     "categoryType: '" + tableName + "_jxjb'");
-            result = result.replaceAll(
-                    "categoryType:\\s*`\\$\\{tableName\\.value\\}_[a-zA-Z0-9_]+`",
-                    "categoryType: '" + (categoryTypes.isEmpty() ? tableName + "_category_id" : categoryTypes.iterator().next()) + "'");
         }
-        for (String correctType : categoryTypes) {
-            result = result.replaceAll(
-                    "categoryType:\\s*[`'\"]\\w+_purchase_type[`'\"]",
-                    "categoryType: '" + correctType + "'");
-            result = result.replaceAll(
-                    "categoryType:\\s*[`'\"]\\w+_urgency_level[`'\"]",
-                    "categoryType: '" + correctType + "'");
-        }
-        if (!categoryTypes.isEmpty()) {
-            String primary = categoryTypes.iterator().next();
-            result = result.replaceAll(
-                    "params:\\s*\\{\\s*categoryType:\\s*[`'\"]\\w+_\\w+[`'\"]\\s*\\}",
-                    "params: { categoryType: '" + primary + "' }");
-        }
-        // 修正 AI 误用 type 参数名（应为 categoryType）
-        if (StringUtils.isNotEmpty(tableName)) {
-            result = result.replaceAll(
-                    "params:\\s*\\{\\s*type:\\s*['\"]purchase_type['\"]\\s*\\}",
-                    "params: { categoryType: '" + tableName + "_category_id' }");
-            result = result.replaceAll(
-                    "params:\\s*\\{\\s*type:\\s*['\"]urgency_level['\"]\\s*\\}",
-                    "params: { categoryType: '" + tableName + "_jxjb' }");
-            result = result.replaceAll(
-                    "params:\\s*\\{\\s*type:\\s*['\"][^'\"]+['\"]\\s*\\}",
-                    "params: { categoryType: '" + tableName + "_category_id' }");
-        }
+
         return result;
+    }
+
+    /**
+     * 兼容旧调用（不传 step11Result），降级为原始逻辑。
+     */
+    public String fixCategoryTypeParams(String script, String originalSource, Map<String, String> fieldMapping) {
+        return fixCategoryTypeParams(script, originalSource, fieldMapping, null);
     }
 
     public String fixTreeOptionFieldMapping(String script) {
@@ -213,7 +245,20 @@ public class LowcodeVueScriptFixer {
         if (StringUtils.isEmpty(script) || services == null || services.isEmpty()) {
             return script;
         }
-        SysLcDataService listService = dataServiceHelper.findListDataService(services);
+        // 覆盖全部 list 类型服务（原来只修第一个）
+        List<SysLcDataService> listServices = dataServiceHelper.findAllListDataServices(services);
+        if (listServices.isEmpty()) {
+            return script;
+        }
+        String result = script;
+        for (SysLcDataService listService : listServices) {
+            result = fixQueryParamsForSingleService(result, listService, fieldMapping);
+        }
+        return result;
+    }
+
+    private String fixQueryParamsForSingleService(String script, SysLcDataService listService,
+            Map<String, String> fieldMapping) {
         if (listService == null || StringUtils.isEmpty(listService.getCustomSql())) {
             return script;
         }
@@ -315,6 +360,43 @@ public class LowcodeVueScriptFixer {
         return sb.toString();
     }
 
+    /**
+     * 移除 Script 中重复的 const xxx = ref(...) 声明，保留最后一次（通常为 AI 生成块）
+     */
+    public String deduplicateRefDeclarations(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String[] lines = script.split("\n", -1);
+        Pattern refPattern = Pattern.compile("^\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\(");
+        Map<String, Integer> lastIndexByVar = new LinkedHashMap<>();
+        int refDeclCount = 0;
+        for (int i = 0; i < lines.length; i++) {
+            Matcher matcher = refPattern.matcher(lines[i]);
+            if (matcher.find()) {
+                refDeclCount++;
+                lastIndexByVar.put(matcher.group(1), i);
+            }
+        }
+        if (refDeclCount <= lastIndexByVar.size()) {
+            return script;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            Matcher matcher = refPattern.matcher(lines[i]);
+            if (matcher.find()) {
+                if (lastIndexByVar.get(matcher.group(1)) == i) {
+                    sb.append(lines[i]).append("\n");
+                } else {
+                    log.info("移除重复 ref 声明: {}", matcher.group(1));
+                }
+            } else {
+                sb.append(lines[i]).append("\n");
+            }
+        }
+        return sb.toString();
+    }
+
     public String replaceRouterPushWithDialog(String script) {
         if (StringUtils.isEmpty(script) || !script.contains("router.push")) {
             return script;
@@ -369,7 +451,8 @@ public class LowcodeVueScriptFixer {
         if (StringUtils.isEmpty(script)) {
             return script;
         }
-        Map<String, String> mapping = fieldMapping != null ? fieldMapping : fieldMappingHelper.parseFieldMappingFromAnalysis(step11Result);
+        // 优先使用 mapping_json 主路径解析字段映射
+        Map<String, String> mapping = fieldMapping != null ? fieldMapping : fieldMappingHelper.parseFieldMapping(step11Result);
         String normalized = fieldMappingHelper.applyFieldMapping(script, mapping);
         normalized = normalized.replaceAll("res\\.code\\s*===\\s*0\\b", "res.code === 200");
         normalized = normalized.replaceAll("res\\.code\\s*==\\s*0\\b", "res.code === 200");
@@ -394,12 +477,14 @@ public class LowcodeVueScriptFixer {
         normalized = normalized.replaceAll(
                 "(queryParams\\.[\\w]+\\s*=\\s*data\\.id\\s*===\\s*0\\s*\\?\\s*[\"'][^\"']*[\"']\\s*:\\s*)data\\.name",
                 "$1data.id");
-        normalized = this.fixCategoryTypeParams(normalized, originalSource, mapping);
+        // 传入 step11Result 以使用 mapping_json 的 categoryType 权威映射
+        normalized = this.fixCategoryTypeParams(normalized, originalSource, mapping, step11Result);
         normalized = this.fixTreeOptionFieldMapping(normalized);
         normalized = scriptInjector.injectCategoryTreeLoaders(normalized, originalSource, mapping);
         normalized = scriptInjector.injectDeptTreeLoaders(normalized, originalSource);
         if (pageContextHelper.isDetailOrFormPage(source, originalSource)) {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
+            normalized = scriptInjector.injectCurrentUserAutoFill(normalized, originalSource);
         }
         normalized = scriptInjector.injectFormPagePathAndDialog(normalized, formPagePath);
         normalized = this.replaceRouterPushWithDialog(normalized);
@@ -412,6 +497,7 @@ public class LowcodeVueScriptFixer {
         if (normalized.contains("generateMockData") || normalized.contains("allMockData")) {
             log.warn("生成脚本仍包含 Mock 数据逻辑，请检查 AI 是否未完全替换静态逻辑");
         }
+        normalized = this.deduplicateRefDeclarations(normalized);
         return normalized;
     }
 

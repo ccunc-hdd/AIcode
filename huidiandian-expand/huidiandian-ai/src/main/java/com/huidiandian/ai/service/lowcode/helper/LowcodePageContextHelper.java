@@ -55,10 +55,20 @@ public class LowcodePageContextHelper {
         if (StringUtils.isEmpty(originalSource)) {
             return false;
         }
+        boolean hasForm = originalSource.contains("<el-form") || originalSource.contains("const form = reactive");
+        if (!hasForm) {
+            return false;
+        }
         boolean hasListTable = originalSource.contains("data-lc-type=\"table\"")
                 || Pattern.compile("<el-table\\b").matcher(originalSource).find();
-        boolean hasForm = originalSource.contains("<el-form") || originalSource.contains("const form = reactive");
-        return hasForm && !hasListTable;
+        if (!hasListTable) {
+            return true;
+        }
+        // 含 el-form 也含 el-table 时：若存在提交/保存按钮，说明是表单页内嵌了明细列表，仍视为表单页
+        boolean hasSubmitAction = originalSource.contains("submitForm") || originalSource.contains("handleSubmit")
+                || originalSource.contains("@click=\"submit") || originalSource.contains("type=\"submit\"")
+                || originalSource.contains("保存草稿") || originalSource.contains("提 交") || originalSource.contains("提交");
+        return hasSubmitAction;
     }
 
     /**

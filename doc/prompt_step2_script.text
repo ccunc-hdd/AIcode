@@ -1,5 +1,14 @@
 # 任务：补全高级逻辑与 ECharts 渲染，输出完整 Vue 3 Script Setup (步骤 2.2)
 
+## 【本步骤最高优先级自检（先读此处再开始生成代码）】
+> 每生成一个方法/变量前，先对照以下 5 条，违反任何一条立即停止并修正后再继续。
+
+1. **变量唯一性**：合并 Base Script 前全文搜索，同名 `const xxx = ref(...)` 只能声明一次，Base Script 已有的不重新声明。
+2. **categoryType 字面量**：每个 `el-select`/`el-radio`/`el-checkbox`/`el-tree` 的 categoryType 必须是字面量字符串（如 `'lc_gzjh_jhlx'`），**权威来源：附录 D categoryType 映射表**，禁止模板字符串拼接、禁止 `params: { type: '...' }`。
+3. **多 Tab 全量**：附录 C 含几个 `el-tab-pane` 就必须补全几个数据加载方法（`getItemList`、`loadAuditLogs`、`initXxxChart` 等），禁止硬编码 Mock 数组。
+4. **RelatedField 排除**：`data-lc-type="relate"` 或 `data-lc-table="sys_dept/sys_user"` 的字段不需要加载 Options，步骤 3 会替换为 RelatedField 组件。
+5. **数据服务解析**：调用 `/api/lc/data-service/` 时，列表赋值必须用 `Array.isArray(res.data) ? res.data : (res.rows || ...)`，总条数用 `res.total || ...`。
+
 ## 0. 你的角色与交付物
 - 角色：前端全栈开发与图表可视化专家。
 - 交付物：**仅一个完整的 `<script setup> ... </script>` 代码块**（用 ```vue 围栏）。
@@ -7,7 +16,12 @@
 - **不输出任何分析、解释、Markdown 说明**。
 
 ## 1. 补全开发任务自检清单
-- [ ] **引用库扩展**：若需要图表渲染，引入 `* as echarts from 'echarts'`。若需要生命周期钩子，引入 `onUnmounted` 等（从 'vue'）。
+- [ ] **默认信息区填充 [CRITICAL]**：含 `create_by`/`dept_name`/`org_name` 等只读展示字段时，新增模式用 `/getInfo` + `/system/user/deptTree` 填充；查看/编辑在 `getDetail` 后按 `dept_id`/`unit_id` 解析名称；禁止 `userStore.deptName`。
+- [ ] **多标签页全量补全 [CRITICAL]**：若附录 C 含 `<el-tabs>`，必须扫描**每一个** `el-tab-pane`（参考平台注入的「多标签页转换清单」）：子表标签补全 `getItemList` 及增删改；时间线标签补全 `loadAuditLogs` 等接口加载（**禁止**硬编码 Mock 数组）；图表标签在 `watch(activeTab)` + `nextTick` 后初始化。**禁止只补全第一个标签页。**
+- [ ] **变量唯一声明 [CRITICAL]**：合并 Base Script 时，**禁止重复声明** Base Script 中已有的 `const xxx = ref(...)`（如 `zzbmOptions`、`categoryGzjhOptions` 只能声明一次）；若 Base Script 已声明变量，步骤 2.2 仅补充 load 方法或在已有变量上赋值，**不得再次 `const` 同名变量**。
+- [ ] **关联字段 RelatedField [CRITICAL]**：`data-lc-type="relate"` 或 `data-lc-table="sys_dept"`/`sys_user` 的字段（主责部门、主责人、上级计划等）在模板中使用 `<RelatedField>`，**禁止**为其声明 `xxxOptions` 或调用 `/system/categoryTree/tree`；RelatedField 自行处理弹窗选择。仅系统信息只读区（`create_by`/`dept_name`/`org_name`）才用 `/getInfo` + `/system/user/deptTree`。
+- [ ] **getUploadAction [CRITICAL]**：附录 C 含上传组件时，Script 必须真实定义：`const getUploadAction = (tName) => \`/lowCode/file/upload/\${tName}\`;`
+- [ ] **引用库扩展**：若需要图表渲染，引入 `* as echarts from 'echarts'`。若需要生命周期钩子，引入 `onUnmounted`、`nextTick` 等（从 'vue'）。
 - [ ] **字典/分类选项定义与加载**：
   - 为所有分类树和字典下拉定义 `xxxOptions` ref 变量（命名必须是物理字段小驼峰 + Options，如 `category_id` 对应 `categoryIdOptions`）。
   - 编写异步加载方法 `loadXxxOptions`，调用标准分类树接口 `/system/categoryTree/tree`。
@@ -18,6 +32,7 @@
     - categoryType 必须是**纯字符串字面量**（如 `'lc_cgsqd_jxjb'`），**绝对禁止** `${tableName.value}_purchase_type`、`purchase_type`、`urgency_level` 等 Mock 写法。
   - 分类树加载成功后必须使用 `res.code === 200` 校验（**禁止** `res.code === 0`），赋值 `treeData.value = res.data || []`。
   - **【扫描范围 - CRITICAL】** 必须扫描附录 C 中**所有位置**的 `el-select`、`el-radio-group`、`el-checkbox-group`、`el-tree`、`el-tree-select`，包括：查询区（`queryParams`）、高级查询抽屉（`advancedParams`）、工具栏、表格行内、批量操作弹窗等，**不论是否在 `el-form` 内**，每个都必须编写对应的 `loadXxxOptions()` 或 `loadCategoryTree()` 并在 `onMounted` 中调用。
+  - **【关联字段排除】** `data-lc-type="relate"` 或 `data-lc-table="sys_dept"`/`sys_user` 的字段**不属于**上述扫描范围，即使附录 C 原 Mock 模板用了 `el-select` 也**禁止**为其加载 categoryTree Options（步骤 3 会替换为 RelatedField）。
   - **【接口参数红线】** 调用 `/system/categoryTree/tree` 时，参数键名**必须且只能**是 `categoryType`：`request.get('/system/categoryTree/tree', { params: { categoryType: 'lc_cgsqd_jxjb' } })`。**绝对禁止** `params: { type: 'purchase_type' }`、`dictType` 等错误写法。
   - Options 变量名必须与附录 C 模板中 `v-for="item in xxxOptions"` 保持一致；若模板用 `jxjbOptions` 则 Script 也声明 `jxjbOptions`，禁止自造 `urgencyOptions` 等 Mock 名导致模板找不到变量。
   - 左侧树 `handleTreeNodeClick` 筛选时，必须将节点的 **`data.id`**（非 `data.name`）写入 `queryParams` 对应外键物理列。
@@ -47,6 +62,7 @@
 ## 3. 合并与补全规范
 - 请将 `Base Script` (附录 A) 的内容原封不动保留，仅在适当的位置插入高级属性、方法和生命周期逻辑。
 - 确保没有漏定义变量，且所有方法的命名、入参与 `Base Script` 及 `HTML 模板` 完全一致。
+- **合并去重**：交付前全文搜索每个 `const xxx = ref(`，同名变量不得出现两次；Base Script 已有的 ref/函数优先保留，步骤 2.2 只做增量补全。
 
 ## 4. 输出契约（唯一）
 **只输出以下格式的内容，不要任何额外文字：**
@@ -89,7 +105,7 @@
   - 对比附录 C 的 `el-table-column prop` 与附录 B 数据服务 SELECT 别名/`resParamsJson`，逐列检查是否一致（下划线 prop 与其小驼峰别名互认，如 `cgsq_bt` ↔ `cgsqBt`）。
   - 若完全一致：`dataList.value = rows`。
   - 若不一致（典型错误：接口 `itemCode`/`itemName`/`specification` vs 表格 `title`/`wpmc`/`ggxh`）：**必须**定义 `mapListRowFields` 并按附录 D「2.2 对照表」映射，使用 `dataList.value = mapListRowFields(rows)`；源码中必须出现 `mapListRowFields` 或 `rows.map` 字面量。
-  - **绝对禁止**写 `title: item.applicationNo`、`cgsq_bt: item.applicationTitle` 等臆造映射；**绝对禁止**字段不匹配时直接 `dataList.value = rows`（平台静态校验将拦截）。
+  - **绝对禁止**写 `title: item.applicationNo`、`cgsq_bt: item.applicationTitle` 等臆造映射；字段不匹配时须用 `mapListRowFields` 或修正 SQL 别名，禁止直接 `dataList.value = rows` 导致表格空白。
   - 若 Base Script 已含 `mapListRowFields`，合并时**必须保留**不得删除。
 - `getList` 成功后必须整体替换 `dataList.value = ...`（新数组），禁止只改数组元素不触发响应式。
 
@@ -110,8 +126,20 @@
 - `handleDialogClose`：绑定所有业务 `el-dialog` 的 `@close`，**关闭时无论是否保存均 `getList()`**。
 - `handleImportSubmit` 成功：关弹窗 + `getList()`。
 - `submitForm` 成功：表单页 `getDetail()`；列表弹窗子页 `emit('success')`。
-- 含子表/内嵌表格：子表增删改或子表弹窗关闭后重载 `detailList`/`subTableData`。
+- 含子表/内嵌表格：子表增删改或子表弹窗关闭后重载 `detailList`/`itemList`/`subTableData`。
+- 含多标签页：切换到含图表的 tab 时 `nextTick` 后初始化/resize 图表；`recordId` 变化时重载各标签数据。
+- 含时间线/审批记录：`loadAuditLogs()` 等从接口赋值，禁止 `auditLogs = ref([{ time: '2024-xx-xx', ...}])` 静态 Mock。
 - 含指标卡/ECharts：`getList()` 后同步调用对应刷新方法。
 - **禁止**仅提示成功或仅关弹窗不刷新数据。
+
+**多标签页合并检查**（交付前必做）：
+1. 数一下附录 C 中 `el-tab-pane` 数量，确认 Script 中为每个标签都有数据变量 + 加载方法。
+2. 搜索源码中是否仍存在 `ref([{` 形式的 Mock 数组（时间线、子表、图表数据），有则替换为接口加载。
+3. 搜索每个 `const xxx = ref(`，确认无重复变量名（重复会导致 Vite 编译报错 `Identifier 'xxx' has already been declared`）。
+
+**关联字段与 Options 加载边界**：
+- **需要** categoryTree Options 的：`data-lc-type="tree"`/`options` 及普通 `el-select`/`el-radio`/`el-checkbox`（非 relate、非 sys_dept/sys_user）。
+- **不需要** Options 的：`data-lc-type="relate"`、`data-lc-table="sys_dept"`/`sys_user` 字段 → 模板用 RelatedField，Script 不声明 xxxOptions。
+- 部门树 `/system/user/deptTree` 仅用于：系统信息只读展示解析、或 el-tree-select/el-cascader 绑定部门（非 RelatedField 场景）。
 
 **开始进行脚本高级逻辑的合并与补全：**
