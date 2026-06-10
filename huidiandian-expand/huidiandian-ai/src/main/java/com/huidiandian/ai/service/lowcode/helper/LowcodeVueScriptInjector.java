@@ -7,6 +7,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
 
 /**
  * Vue Script 自动注入门面类，委托各专职 Injector 处理
@@ -27,6 +28,9 @@ public class LowcodeVueScriptInjector {
 
     @Autowired
     private LowcodeVueDataMappingInjector dataMappingInjector;
+
+    @Autowired
+    private LowcodeVueCrudScriptInjector crudScriptInjector;
 
     public String injectDetailPagePropsAndLoaders(String script) {
         return detailPageInjector.injectDetailPagePropsAndLoaders(script);
@@ -71,5 +75,15 @@ public class LowcodeVueScriptInjector {
     public String injectDataRowFieldMapping(String script, Map<String, String> fieldMapping,
             List<SysLcDataService> services) {
         return dataMappingInjector.injectDataRowFieldMapping(script, fieldMapping, services);
+    }
+
+    public String injectStandardCrud(String script, SysLcPageSource source, String originalSource,
+            String formBindingsResult) {
+        return crudScriptInjector.injectStandardCrud(script, source, originalSource, formBindingsResult);
+    }
+
+    public java.util.List<String> validateStandardCrudContract(String script, SysLcPageSource source,
+            String originalSource) {
+        return crudScriptInjector.validateStandardContract(script, source, originalSource);
     }
 }

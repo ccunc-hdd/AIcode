@@ -62,7 +62,11 @@ public class LowcodeVueDetailPageInjector {
             String result = removeBrokenUserStoreFill(script);
             result = removeOrphanSetupEnrichCall(result);
             if (result.contains(SYSTEM_INFO_MARKER)) {
-                return result;
+                String repaired = LowcodeVueTextUtil.repairUnclosedLcSystemInfoFill(result);
+                if (!repaired.equals(result)) {
+                    log.info("已修复未闭合的 __lcFillSystemDisplayFieldsForAdd 函数体");
+                }
+                return repaired;
             }
             result = patchGetDetailForSystemDisplay(result);
             result = injectSystemInfoHelperBlock(result);

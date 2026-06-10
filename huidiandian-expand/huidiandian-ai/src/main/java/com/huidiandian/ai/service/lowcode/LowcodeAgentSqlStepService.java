@@ -70,8 +70,9 @@ public class LowcodeAgentSqlStepService {
         String step12Prompt = promptService.prompt(step12Req);
         step12Prompt = step12Prompt.replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_A, step11Result)
                 .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_B, step11Result);
-        step12Prompt = pageFieldHelper.enhanceSqlPromptForListProps(step12Prompt,
-                source != null ? source.getVueSource() : null);
+        String vueSource = source != null ? source.getVueSource() : null;
+        step12Prompt = pageFieldHelper.enhanceSqlPromptForListProps(step12Prompt, vueSource);
+        step12Prompt = pageFieldHelper.enhanceSqlPromptForSubTableBlocks(step12Prompt, vueSource);
 
         int sqlRetry = 0;
         String sqlErrorContext = "";
@@ -91,14 +92,16 @@ public class LowcodeAgentSqlStepService {
 
             List<String> sqlList = sqlHelper.extractSqls(step12Result);
             if (sqlList.isEmpty()) {
-                String lowerRes = step12Result.toLowerCase();
-                if (lowerRes.contains("无需") || lowerRes.contains("no sql") || lowerRes.contains("无sql")
-                        || lowerRes.contains("none") || lowerRes.contains("不需")) {
-                    sseHelper.sendProgress(ctx.getEmitter(), "sql", step12Result);
+                if (!sqlHelper.step11RequiresCustomSql(step11Result)
+                        || sqlHelper.isExplicitNoSqlResponse(step12Result)) {
+                    String normalized = normalizeNoSqlResponse(step12Result);
+                    sseHelper.sendProgress(ctx.getEmitter(), "sql", normalized);
                     sseHelper.sendProgress(ctx.getEmitter(), "info", "系统判定该页面无需自定义 SQL 服务。");
-                    return step12Result;
+                    return normalized;
                 }
-                sqlErrorContext = "未检测到有效的 SQL 语句，请以 <sqls> 围栏输出，并在其中包含 SQL 语句。";
+                sqlErrorContext = "未检测到有效的 SQL 语句，请以 <sqls> 围栏输出，并在其中包含 SQL 语句。"
+                        + "若步骤 1.1 全部数据区域「是否需要自定义服务 = 否」，请输出："
+                        + "<sqls>\\n### 无需自定义 SQL\\n本页面使用平台默认列表/通用 CRUD/详情接口。\\n</sqls>";
                 sqlRetry++;
                 sseHelper.sendProgress(ctx.getEmitter(), "warning",
                         "未检测到 SQL 语句，正在重新尝试生成 (第 " + sqlRetry + " 次)...");
@@ -107,7 +110,7 @@ public class LowcodeAgentSqlStepService {
 
             boolean allPass = true;
             for (String sql : sqlList) {
-                String validationResult = sqlHelper.validateSql(sql);
+                String validationResult = sqlHelper.validateSql(sql, source);
                 if (!LowcodeAgentConstants.SQL_VALIDATE_SUCCESS.equals(validationResult)) {
                     sqlErrorContext = "SQL 校验失败！原因: " + validationResult + "\nSQL 语句: " + sql;
                     allPass = false;
@@ -116,7 +119,6 @@ public class LowcodeAgentSqlStepService {
             }
 
             if (allPass) {
-                String vueSource = source != null ? source.getVueSource() : null;
                 String aliasCoverageError = sqlAliasCoverageValidator.validateListSqlCoversTableProps(step12Result,
                         vueSource);
                 if (StringUtils.isNotEmpty(aliasCoverageError)) {
@@ -142,5 +144,12 @@ public class LowcodeAgentSqlStepService {
                 "SQL 自纠错尝试达到上限 (3次)，最后一次报错: " + sqlErrorContext);
         sseHelper.completeEmitter(ctx.getEmitter());
         return null;
+    }
+
+    private String normalizeNoSqlResponse(String step12Result) {
+        if (StringUtils.isNotEmpty(step12Result) && step12Result.contains("<sqls>")) {
+            return step12Result;
+        }
+        return "<sqls>\n### 无需自定义 SQL\n本页面使用平台默认列表/通用 CRUD/详情接口，无需编写自定义 SQL。\n</sqls>";
     }
 }

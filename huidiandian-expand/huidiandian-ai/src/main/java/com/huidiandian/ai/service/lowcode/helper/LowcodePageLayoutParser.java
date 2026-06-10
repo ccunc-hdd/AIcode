@@ -102,6 +102,11 @@ public class LowcodePageLayoutParser {
             if (item.containsKey("useDefault")) {
                 binding.setUseDefault(item.getBoolean("useDefault"));
             }
+            if (item.containsKey("subTable")) {
+                binding.setSubTable(item.getBoolean("subTable"));
+            }
+            binding.setParentKey(item.getString("parentKey"));
+            binding.setVarPrefix(item.getString("varPrefix"));
             descriptor.getListBlocks().add(binding);
         }
     }

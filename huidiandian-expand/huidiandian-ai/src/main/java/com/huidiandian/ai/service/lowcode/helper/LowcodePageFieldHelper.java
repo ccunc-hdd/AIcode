@@ -93,6 +93,94 @@ public class LowcodePageFieldHelper {
         return vueCodeValidator.extractListBoundTableProps(vueSource);
     }
 
+    /**
+     * 按物理表名加载模型列名白名单（含系统公共列）。
+     */
+    public Set<String> loadTableColumnsByName(String tableName) {
+        Set<String> columns = new LinkedHashSet<>(SYSTEM_TABLE_COLUMNS);
+        if (StringUtils.isEmpty(tableName)) {
+            return columns;
+        }
+        SysLcModelTable query = new SysLcModelTable();
+        query.setTableName(tableName);
+        List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
+        if (tables != null) {
+            for (SysLcModelTable table : tables) {
+                appendTableColumns(columns, table.getId());
+            }
+        }
+        return columns;
+    }
+
+    /**
+     * 为步骤 1.2 增强子表列表 SQL 提示：避免误 JOIN、误用主表字段作过滤。
+     */
+    public String enhanceSqlPromptForSubTableBlocks(String prompt, String vueSource) {
+        if (StringUtils.isEmpty(prompt) || StringUtils.isEmpty(vueSource)) {
+            return prompt;
+        }
+        String mainTable = LowcodeVueTextUtil.extractPrimaryTableName(vueSource);
+        Pattern blockPattern = Pattern.compile(
+                "<!--\\s*LC_DYNAMIC_START:\\s*table_([^\\s>]+)\\s*-->[\\s\\S]*?<!--\\s*LC_DYNAMIC_END",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = blockPattern.matcher(vueSource);
+        StringBuilder extra = new StringBuilder();
+        while (matcher.find()) {
+            String markerSuffix = matcher.group(1);
+            String block = matcher.group(0);
+            String tableName = resolveTableNameFromBlock(block, markerSuffix);
+            if (StringUtils.isEmpty(tableName) || tableName.equals(mainTable)) {
+                continue;
+            }
+            Set<String> props = extractTableColumnPropsInBlock(block);
+            if (props.isEmpty()) {
+                continue;
+            }
+            Set<String> physicalCols = loadTableColumnsByName(tableName);
+            List<String> directCols = new ArrayList<>();
+            for (String prop : props) {
+                if (physicalCols.contains(prop) || physicalCols.contains(LowcodeVueTextUtil.toCamelCase(prop))) {
+                    directCols.add(prop);
+                }
+            }
+            extra.append("\n【子表区块 ").append(tableName).append("】表格 prop：")
+                    .append(String.join(", ", props)).append("\n");
+            if (!directCols.isEmpty()) {
+                extra.append("- 以下列均为 ").append(tableName).append(" 物理列，SELECT 直接写 t.")
+                        .append(String.join(", t.", directCols))
+                        .append("，**禁止** LEFT JOIN sys_dept/sys_user 做名称转换。\n");
+            }
+            extra.append("- 子表列表走平台默认 `GET /lowCode/data/{table}/list` + 外键过滤，**禁止**编写任何自定义 SQL。\n");
+        }
+        if (extra.length() == 0) {
+            return prompt;
+        }
+        return prompt + "\n\n【平台子表 SQL 约束】" + extra;
+    }
+
+    private String resolveTableNameFromBlock(String block, String markerSuffix) {
+        Matcher tableMatcher = Pattern.compile("data-lc-table=\"([^\"]+)\"").matcher(block);
+        if (tableMatcher.find()) {
+            return tableMatcher.group(1);
+        }
+        if (markerSuffix != null && markerSuffix.contains("_")) {
+            return markerSuffix.replaceFirst("^[^_]+_", "lc_").replaceAll("_+", "_");
+        }
+        return markerSuffix;
+    }
+
+    private Set<String> extractTableColumnPropsInBlock(String block) {
+        Set<String> props = new LinkedHashSet<>();
+        Matcher propMatcher = TABLE_COLUMN_PROP.matcher(block);
+        while (propMatcher.find()) {
+            String prop = propMatcher.group(1);
+            if (!isSkippableField(prop)) {
+                props.add(prop);
+            }
+        }
+        return props;
+    }
+
     public String enhanceAnalysisPromptForPhysicalPage(String prompt, SysLcPageSource source, String vueSource) {
         if (StringUtils.isEmpty(prompt) || StringUtils.isEmpty(vueSource)) {
             return prompt;

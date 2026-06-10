@@ -1,6 +1,8 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -25,6 +27,10 @@ import com.huidiandian.lowcode.domain.SysLcDataService;
 public class LowcodeDataServiceHelper {
 
     private static final Logger log = LoggerFactory.getLogger(LowcodeDataServiceHelper.class);
+
+    /** AI 占位/幻觉服务编码，非真实 api_xxx 数据服务 */
+    private static final Set<String> PLACEHOLDER_SERVICE_CODES = new HashSet<>(Arrays.asList(
+            "entity", "custom", "default", "example", "test", "placeholder", "your_service", "service_code"));
     @Autowired
     private LowcodeSqlHelper sqlHelper;
 
@@ -260,9 +266,33 @@ public class LowcodeDataServiceHelper {
         Pattern pattern = Pattern.compile("/api/lc/data-service/([a-zA-Z0-9_]+)");
         Matcher matcher = pattern.matcher(script);
         while (matcher.find()) {
-            codes.add(matcher.group(1));
+            String code = matcher.group(1);
+            if (!isPlaceholderServiceCode(code)) {
+                codes.add(code);
+            }
         }
         return codes;
+    }
+
+    public boolean isPlaceholderServiceCode(String code) {
+        if (StringUtils.isEmpty(code)) {
+            return true;
+        }
+        String lower = code.toLowerCase();
+        if (PLACEHOLDER_SERVICE_CODES.contains(lower)) {
+            return true;
+        }
+        return !code.startsWith("api_") && code.length() < 12;
+    }
+
+    public List<String> filterResolvableServiceCodes(List<String> unresolved) {
+        List<String> real = new ArrayList<>();
+        for (String code : unresolved) {
+            if (!isPlaceholderServiceCode(code)) {
+                real.add(code);
+            }
+        }
+        return real;
     }
 
     public void enrichServicesReqParams(List<SysLcDataService> services) {

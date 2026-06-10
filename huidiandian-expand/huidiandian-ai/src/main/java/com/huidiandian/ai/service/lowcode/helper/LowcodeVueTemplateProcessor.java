@@ -67,7 +67,29 @@ public class LowcodeVueTemplateProcessor {
                 modelTableName, detectDisabledExpr(normalized));
         normalized = componentReplacer.ensureUploadComponentAction(normalized, modelTableName, originalSource);
         normalized = ensureFormViewModeDisabled(normalized);
+        normalized = normalizeLegacyHandlerBindings(normalized);
         return normalized;
+    }
+
+    /**
+     * 将静态页遗留的方法名对齐平台标准契约（submitForm / handleAddXxx 等）。
+     */
+    public String normalizeLegacyHandlerBindings(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return template;
+        }
+        String result = template;
+        result = result.replace("@click=\"handleSubmit\"", "@click=\"submitForm\"");
+        result = result.replace("@click=\"handleSubmit()\"", "@click=\"submitForm\"");
+        Matcher legacySubAdd = Pattern.compile("@click=\"handle([A-Za-z0-9]+)Add\"").matcher(result);
+        StringBuffer sb = new StringBuffer();
+        while (legacySubAdd.find()) {
+            String prefix = legacySubAdd.group(1);
+            String cap = Character.toUpperCase(prefix.charAt(0)) + prefix.substring(1);
+            legacySubAdd.appendReplacement(sb, Matcher.quoteReplacement("@click=\"handleAdd" + cap + "\""));
+        }
+        legacySubAdd.appendTail(sb);
+        return sb.toString();
     }
 
     /**

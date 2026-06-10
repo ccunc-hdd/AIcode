@@ -4,6 +4,8 @@ import { runContextGuard } from './contextGuard'
 import { runAuthGuard } from './authGuard'
 import { runRouteGuard } from './routeGuard'
 import { runDynamicPageGuard } from './dynamicPageGuard'
+import { clearRedirect, stripRdFromQuery } from './redirectCounter'
+import { isRouteNotFound } from '@/utils/routeContext'
 import NProgress from 'nprogress'
 import 'nprogress/nprogress.css'
 
@@ -34,7 +36,14 @@ export function setupRouterGuards() {
     }
   })
 
-  router.afterEach(() => {
+  router.afterEach((to) => {
     NProgress.done()
+    if (!isRouteNotFound(to)) {
+      clearRedirect(to.path)
+    }
+    // 清理历史书签/刷新遗留的 URL 参数 ?_rd=N
+    if (to.query._rd !== undefined) {
+      router.replace({ path: to.path, query: stripRdFromQuery(to.query), hash: to.hash })
+    }
   })
 }

@@ -1,838 +1,431 @@
 <template>
-  <title>采购申请单 - 档案管理软件公司官网门户网站系统</title>
-  <meta name="keywords" content="采购申请单,采购管理,档案管理">
-  <meta name="description" content="档案管理软件公司官网门户网站系统的采购申请单管理页面，支持采购申请单的查询、新增、修改、审批、导入导出等操作，实现采购业务全流程管理。">
+  <div class="detail-page">
+    <el-tabs v-model="activeTab" type="border-card">
+      <!-- 页签一：基本信息 -->
+      <el-tab-pane label="基本信息" name="basic">
+        <!-- LC_DYNAMIC_START: form_lc_nrfb -->
+        <div data-lc-type="form" data-lc-table="lc_nrfb" data-lc-desc="内容发布信息">
+          <el-form ref="formRef" :model="form" :rules="rules" label-width="140px" size="default">
+            <!-- 基础信息分组 -->
+            <el-divider content-position="left">基础信息</el-divider>
+            <el-row :gutter="20">
+              <el-col :span="12">
+                <el-form-item label="标题" prop="title">
+                  <!-- SFC_FIELD:title -->
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="副标题" prop="fbt">
+                  <!-- SFC_FIELD:fbt -->
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="20">
+              <el-col :span="12">
+                <el-form-item label="内容栏目" prop="nrfb_lanmu">
+                  <!-- SFC_FIELD:nrfb_lanmu -->
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="来源" prop="category_id">
+                  <!-- SFC_FIELD:category_id -->
+                </el-form-item>
+              </el-col>
+            </el-row>
 
-  <div class="purchase-apply-container">
-    <!-- 左侧树形结构区域 -->
-    <div class="left-tree-panel">
-      <!-- LC_DYNAMIC_START: tree_purchase_type -->
-      <div class="tree-header" data-lc-type="tree" data-lc-category-type="lc_cgsqd_category_id" data-lc-desc="采购类型分类树">
-        <i class="el-icon-folder-opened"></i>
-        <span>采购类型</span>
-      </div>
-      <el-tree
-        ref="treeRef"
-        :data="purchaseTypeTree"
-        :props="{ label: 'name', children: 'children' }"
-        node-key="id"
-        highlight-current
-        @node-click="handleTreeNodeClick"
-        class="purchase-type-tree"
-      />
-      <!-- LC_DYNAMIC_END -->
-    </div>
+            <!-- 发布信息分组 -->
+            <el-divider content-position="left">发布信息</el-divider>
+            <el-row :gutter="20">
+              <el-col :span="12">
+                <el-form-item label="作者" prop="nrfb_zuozhe">
+                  <!-- SFC_FIELD:nrfb_zuozhe -->
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="发布日期" prop="nrfb_fabu_riqi">
+                  <!-- SFC_FIELD:nrfb_fabu_riqi -->
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="20">
+              <el-col :span="12">
+                <el-form-item label="关键词" prop="nrfb_guanjianci">
+                  <!-- SFC_FIELD:nrfb_guanjianci -->
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="审核状态" prop="nrfb_shenhe_zhuangtai">
+                  <!-- SFC_FIELD:nrfb_shenhe_zhuangtai -->
+                </el-form-item>
+              </el-col>
+            </el-row>
 
-    <!-- 右侧内容区域 -->
-    <div class="right-content-panel">
-      <!-- LC_DYNAMIC_START: query_lc_cgsqd -->
-      <el-form :inline="true" :model="queryParams" class="query-form"
-               data-lc-type="query" data-lc-desc="采购申请单查询过滤">
-        <el-form-item>
-          <el-input v-model="queryParams.cgsq_bt" placeholder="请输入申请标题" clearable />
-        </el-form-item>
-        <el-form-item>
-          <el-input v-model="queryParams.sqr" placeholder="请输入申请人" clearable />
-        </el-form-item>
-        <el-form-item>
-          <!-- LC_DYNAMIC_START: options_jxjb -->
-          <el-select v-model="queryParams.jxjb" placeholder="请选择紧急级别" clearable
-                     data-lc-type="options" data-lc-desc="紧急级别下拉选项">
-            <el-option v-for="item in jxjbOptions" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>
-          <!-- LC_DYNAMIC_END -->
-        </el-form-item>
-      </el-form>
-      <!-- LC_DYNAMIC_END -->
+            <!-- 摘要信息分组 -->
+            <el-divider content-position="left">摘要信息</el-divider>
+            <el-row :gutter="20">
+              <el-col :span="24">
+                <el-form-item label="摘要" prop="summary">
+                  <!-- SFC_FIELD:summary -->
+                </el-form-item>
+              </el-col>
+            </el-row>
 
-      <!-- 操作按钮区域 -->
-      <div class="action-btn-area">
-        <el-button type="primary" @click="handleQuery"><i class="el-icon-search"></i> 查询</el-button>
-        <el-button @click="handleReset"><i class="el-icon-refresh"></i> 重置</el-button>
-        <el-button @click="showAdvancedQuery = true"><i class="el-icon-s-operation"></i> 高级查询</el-button>
-        <el-button type="success" @click="handleAdd"><i class="el-icon-plus"></i> 添加</el-button>
-        <el-button type="warning" :disabled="!selectedRow" @click="handleEdit"><i class="el-icon-edit"></i> 修改</el-button>
-        <el-button type="info" :disabled="!selectedRow" @click="handleView"><i class="el-icon-view"></i> 查看</el-button>
-        <el-button :disabled="!selectedRow" @click="handleCopy"><i class="el-icon-document-copy"></i> 复制</el-button>
-        <el-button @click="importDialogVisible = true"><i class="el-icon-upload2"></i> 导入</el-button>
-        <el-button @click="handleExport"><i class="el-icon-download"></i> 导出</el-button>
-        <el-button type="danger" :disabled="!selectedRow || (selectedRow.shzt !== 'daudit' && selectedRow.shzt !== 'reviewing')" @click="handleApproval()"><i class="el-icon-s-check"></i> 审批</el-button>
-        <el-button @click="showBatchDialog = true"><i class="el-icon-s-operation"></i> 批量操作</el-button>
-      </div>
+            <!-- 内容信息分组 -->
+            <el-divider content-position="left">内容信息</el-divider>
+            <el-row :gutter="20">
+              <el-col :span="24">
+                <el-form-item label="内容" prop="nrfb_neirong">
+                  <!-- SFC_FIELD:nrfb_neirong -->
+                </el-form-item>
+              </el-col>
+            </el-row>
 
-      <!-- LC_DYNAMIC_START: table_lc_cgsqd -->
-      <el-table
-        ref="tableRef"
-        :data="dataList"
-        stripe
-        border
-        v-loading="loading"
-        style="width: 100%"
-        @selection-change="handleSelectionChange"
-        data-lc-type="table"
-        data-lc-table="lc_cgsqd"
-        data-lc-desc="采购申请单分页列表"
-      >
-        <el-table-column type="selection" width="40" />
-        <el-table-column type="index" label="序号" width="50" />
-        <el-table-column prop="title" label="申请单号" min-width="180">
-          <template #default="scope">
-            <el-link type="primary" @click="handleViewByRow(scope.row)">{{ scope.row.title }}</el-link>
-          </template>
-        </el-table-column>
-        <el-table-column prop="cgsq_bt" label="申请标题" width="120" show-overflow-tooltip />
-        <el-table-column prop="category_id" label="采购类型" width="120">
-          <template #default="scope">
-            {{ getDictLabel(categoryIdOptions, scope.row.category_id) }}
-          </template>
-        </el-table-column>
-        <el-table-column prop="jxjb" label="紧急级别" width="120">
-          <template #default="scope">
-            <el-tag :type="getUrgencyTagType(scope.row.jxjb)" size="small">
-              {{ getDictLabel(jxjbOptions, scope.row.jxjb) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column prop="hjsl" label="合计数量" width="120" />
-        <el-table-column prop="hjje" label="合计金额" width="120" />
-      </el-table>
-      <!-- LC_DYNAMIC_END -->
+            <!-- 缩略图与多媒体资源分组 -->
+            <el-divider content-position="left">缩略图与多媒体资源</el-divider>
+            <el-row :gutter="20">
+              <!-- 左栏简易字段 -->
+              <el-col :span="12">
+                <el-form-item label="是否置顶" prop="nrfb_shifou_zhiding">
+                  <!-- SFC_FIELD:nrfb_shifou_zhiding -->
+                </el-form-item>
+                <el-form-item label="是否推荐" prop="nrfb_shifou_tuijian">
+                  <!-- SFC_FIELD:nrfb_shifou_tuijian -->
+                </el-form-item>
+              </el-col>
+              <!-- 右栏多媒体字段 -->
+              <el-col :span="12">
+                <el-form-item label="缩略图" prop="nrfb_suoetu">
+                  <!-- SFC_FIELD:nrfb_suoetu -->
+                </el-form-item>
+                <el-form-item label="视频" prop="nrfb_shipin">
+                  <!-- SFC_FIELD:nrfb_shipin -->
+                </el-form-item>
+                <el-form-item label="音频" prop="nrfb_yinpin">
+                  <!-- SFC_FIELD:nrfb_yinpin -->
+                </el-form-item>
+              </el-col>
+            </el-row>
 
-      <!-- 分页 -->
-      <div class="pagination-area">
-        <el-pagination
-          v-model:current-page="queryParams.pageNum"
-          v-model:page-size="queryParams.pageSize"
-          :page-sizes="[10, 20, 50, 100]"
-          :total="total"
-          layout="total, sizes, prev, pager, next, jumper"
-          @size-change="handleSizeChange"
-          @current-change="handleCurrentChange"
-        />
-      </div>
-    </div>
+            <!-- 附件信息分组 -->
+            <el-divider content-position="left">附件信息</el-divider>
+            <el-row :gutter="20">
+              <el-col :span="24">
+                <el-form-item label="附件" prop="attachment">
+                  <!-- SFC_FIELD:attachment -->
+                </el-form-item>
+              </el-col>
+            </el-row>
 
-    <!-- 添加/修改/查看/复制 表单弹窗 -->
-    <el-dialog
-      v-model="dialogVisible"
-      :title="formMode === 'view' ? '查看采购申请单' : (formMode === 'update' ? '修改采购申请单' : '新增采购申请单')"
-      width="90%"
-      top="5vh"
-      :close-on-click-modal="false"
-      destroy-on-close
-    >
-      <div class="iframe-container">
-        <dynamic-renderer
-          v-if="dialogVisible"
-          :path="getRoutePath(formPagePath)"
-          :mode="formMode"
-          :id="formId"
-          @success="handleFormSuccess"
-        />
-      </div>
-    </el-dialog>
+            <!-- 系统信息分组（只读） -->
+            <el-divider content-position="left">系统信息</el-divider>
+            <el-row :gutter="20">
+              <el-col :span="12">
+                <el-form-item label="浏览量" prop="nrfb_liulanliang">
+                  <!-- SFC_FIELD:nrfb_liulanliang -->
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="创建者ID" prop="user_id">
+                  <!-- SFC_FIELD:user_id -->
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="20">
+              <el-col :span="12">
+                <el-form-item label="创建者部门ID" prop="dept_id">
+                  <!-- SFC_FIELD:dept_id -->
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="创建者单位ID" prop="unit_id">
+                  <!-- SFC_FIELD:unit_id -->
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="20">
+              <el-col :span="12">
+                <el-form-item label="创建时间" prop="create_time">
+                  <!-- SFC_FIELD:create_time -->
+                </el-form-item>
+              </el-col>
+              <el-col :span="12">
+                <el-form-item label="修改时间" prop="update_time">
+                  <!-- SFC_FIELD:update_time -->
+                </el-form-item>
+              </el-col>
+            </el-row>
+            <el-row :gutter="20">
+              <el-col :span="12">
+                <el-form-item label="数据审核状态" prop="audit_status">
+                  <!-- SFC_FIELD:audit_status -->
+                </el-form-item>
+              </el-col>
+            </el-row>
 
-    <!-- 高级查询抽屉 -->
-    <el-drawer v-model="showAdvancedQuery" title="高级查询" direction="rtl" size="400px">
-      <el-form :model="advancedParams" label-width="100px">
-        <el-form-item label="申请单号">
-          <el-input v-model="advancedParams.title" placeholder="请输入申请单号" />
-        </el-form-item>
-        <el-form-item label="采购类型">
-          <el-select v-model="advancedParams.category_id" placeholder="请选择" style="width:100%">
-            <el-option v-for="item in categoryIdOptions" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="申请部门">
-          <el-input v-model="advancedParams.sqbm" placeholder="请输入申请部门" />
-        </el-form-item>
-        <el-form-item label="申请人">
-          <el-input v-model="advancedParams.sqr" placeholder="请输入申请人" />
-        </el-form-item>
-        <el-form-item label="申请日期范围">
-          <el-date-picker v-model="advancedParams.sqrq_begin" type="date" placeholder="开始日期" value-format="YYYY-MM-DD" style="width:48%" />
-          <span style="width:4%;text-align:center">至</span>
-          <el-date-picker v-model="advancedParams.sqrq_end" type="date" placeholder="结束日期" value-format="YYYY-MM-DD" style="width:48%" />
-        </el-form-item>
-        <el-form-item label="紧急级别">
-          <el-select v-model="advancedParams.jxjb" placeholder="请选择" style="width:100%">
-            <el-option v-for="item in jxjbOptions" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="审核状态">
-          <el-select v-model="advancedParams.shzt" placeholder="请选择" style="width:100%">
-            <el-option v-for="item in shztOptions" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="showAdvancedQuery = false">取消</el-button>
-        <el-button type="primary" @click="handleAdvancedQuery">查询</el-button>
-      </template>
-    </el-drawer>
+            <!-- 操作按钮 -->
+            <el-form-item style="text-align: center; margin-top: 20px;">
+              <el-button type="primary" @click="submitForm">提交</el-button>
+              <el-button @click="resetForm">重置</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+        <!-- LC_DYNAMIC_END -->
+      </el-tab-pane>
 
-    <!-- 导入弹窗 -->
-    <el-dialog v-model="importDialogVisible" title="导入采购申请单" width="500px" :close-on-click-modal="false">
-      <div class="import-area">
-        <el-button @click="downloadTemplate" style="margin-bottom:15px">
-          <i class="el-icon-download"></i> 下载模板
-        </el-button>
-        <el-upload
-          ref="uploadRef"
-          :action="`/lowCode/data/lc_cgsqd/import`"
-          :auto-upload="false"
-          :on-change="handleImportFileChange"
-          :limit="1"
-          accept=".xlsx,.xls,.csv"
-          drag
+      <!-- 页签二：内容明细 -->
+      <el-tab-pane label="内容明细" name="child">
+        <div class="child-table-toolbar">
+          <el-button type="primary" @click="handleAddChild">添加明细</el-button>
+          <el-button :disabled="!selectedChildIds.length" @click="handleEditChild">修改明细</el-button>
+          <el-button :disabled="!selectedChildIds.length" @click="handleDeleteChild">删除明细</el-button>
+          <el-button :disabled="!selectedChildIds.length" @click="handleViewChild">查看明细</el-button>
+        </div>
+        <!-- LC_DYNAMIC_START: table_lc_nrmx -->
+        <div data-lc-type="table" data-lc-table="lc_nrmx" data-lc-desc="内容明细列表">
+          <!-- SFC_DEFAULT_LIST -->
+        </div>
+        <!-- LC_DYNAMIC_END -->
+
+        <!-- 内容明细弹窗 -->
+        <el-dialog
+          v-model="childDialogVisible"
+          :title="childDialogTitle"
+          width="60%"
+          top="5vh"
+          destroy-on-close
+          @close="handleChildDialogClose"
         >
-          <div class="upload-tip">
-            <i class="el-icon-upload"></i>
-            <div>拖拽文件到此处或 <em>点击上传</em></div>
-            <div class="sub-tip">支持 .xlsx .xls .csv 格式</div>
-          </div>
-        </el-upload>
-      </div>
-      <template #footer>
-        <el-button @click="importDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="handleImportSubmit" :loading="importLoading">确认导入</el-button>
-      </template>
-    </el-dialog>
+          <dynamic-renderer
+            v-if="childDialogVisible"
+            :path="getRoutePath(childFormPagePath)"
+            :id="currentChildId"
+            :mode="childFormMode"
+            @success="handleChildFormSuccess"
+          />
+        </el-dialog>
+      </el-tab-pane>
 
-    <!-- 批量操作弹窗 -->
-    <el-dialog v-model="showBatchDialog" title="批量操作" width="500px" :close-on-click-modal="false">
-      <el-form :model="batchForm" label-width="110px">
-        <el-form-item label="选择字段">
-          <el-select v-model="batchForm.field" placeholder="请选择要批量修改的字段" style="width:100%">
-            <el-option label="紧急级别" value="jxjb" />
-            <el-option label="审核状态" value="shzt" />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="数据范围">
-          <el-radio-group v-model="batchForm.scope">
-            <el-radio value="selected">所选数据</el-radio>
-            <el-radio value="all">全部数据</el-radio>
-          </el-radio-group>
-        </el-form-item>
-        <el-form-item label="设置值" v-if="batchForm.field">
-          <el-select v-if="batchForm.field === 'jxjb'" v-model="batchForm.value" placeholder="请选择" style="width:100%">
-            <el-option v-for="item in jxjbOptions" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>
-          <el-select v-else-if="batchForm.field === 'shzt'" v-model="batchForm.value" placeholder="请选择" style="width:100%">
-            <el-option v-for="item in shztOptions" :key="item.id" :label="item.name" :value="item.id" />
-          </el-select>
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="showBatchDialog = false">取消</el-button>
-        <el-button type="primary" @click="handleBatchSubmit" :loading="batchSubmitting">确认更新</el-button>
-      </template>
-    </el-dialog>
+      <!-- 页签三：操作日志 -->
+      <el-tab-pane label="操作日志" name="log">
+        <!-- LC_DYNAMIC_START: table_operate_log -->
+        <!-- 操作日志无对应物理表，暂用占位列表，数据可能为空 -->
+        <div data-lc-type="table" data-lc-table="" data-lc-desc="操作日志">
+          <!-- SFC_DEFAULT_LIST -->
+        </div>
+        <!-- LC_DYNAMIC_END -->
+      </el-tab-pane>
+    </el-tabs>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, getCurrentInstance } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+import { ref, reactive, onMounted, computed } from 'vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import request from '@/utils/request';
 
-const { proxy } = getCurrentInstance();
-const route = useRoute();
-const router = useRouter();
+/**
+ * 详情页页面类型为独立的表单页面，通过路由参数 recordId 接收主表ID
+ */
+const props = defineProps({
+  recordId: {
+    type: [String, Number],
+    required: true
+  }
+});
 
-const loading = ref(false);
-const total = ref(0);
-const dataList = ref([]);
-const selectedRows = ref([]);
-const selectedRow = ref(null);
-
-const tableName = 'lc_cgsqd';
-const detailPagePath = '/dynamic/lc_cgsqd/cgsqdxqy_5220_1';
-
-// 弹窗与表单状态
-const dialogVisible = ref(false);
-const formModeVal = ref('view');
-const formId = ref('');
-const formPagePath = ref(detailPagePath);
+const activeTab = ref('basic');
 const formRef = ref(null);
 
-// 树相关
-const treeRef = ref(null);
-const purchaseTypeTree = ref([]);
-
-// 下拉选项（按物理字段命名）
-const categoryIdOptions = ref([]);
-const jxjbOptions = ref([]);
-const shztOptions = ref([]);
-const unitOptions = ref([]);  // 物品明细单位
-
-// 保持旧模板兼容别名
-const purchase_typeOptions = categoryIdOptions;
-const urgency_levelOptions = jxjbOptions;
-const audit_statusOptions = shztOptions;
-
-// 采购单下拉列表
-const purchaseOrderList = ref([]);
-
-// 查询参数（物理列名）
-const queryParams = reactive({
-  pageNum: 1,
-  pageSize: 20,
-  cgsq_bt: '',
-  sqr: '',
-  jxjb: '',
-  category_id: ''
-});
-
-const advancedParams = reactive({
-  title: '',
-  category_id: '',
-  sqbm: '',
-  sqr: '',
-  sqrq_begin: '',
-  sqrq_end: '',
-  jxjb: '',
-  shzt: ''
-});
-
-// 表单对象（物理列名）
+// ------------- 主表表单相关 -------------
 const form = reactive({
-  id: undefined,
   title: '',
-  cgsq_bt: '',
-  sqbm: '',
-  sqr: '',
+  fbt: '',
+  nrfb_lanmu: '',
   category_id: '',
-  jxjb: 'normal',
-  shzt: 'daudit',
-  sqrq: '',
-  yjsj: '',
-  yfdd: '',
+  nrfb_zuozhe: '',
+  nrfb_fabu_riqi: '',
+  nrfb_guanjianci: '',
+  nrfb_shenhe_zhuangtai: '',
   summary: '',
-  cgyy: '',
+  nrfb_neirong: '',
+  nrfb_shifou_zhiding: false,
+  nrfb_shifou_tuijian: false,
+  nrfb_suoetu: '',
+  nrfb_shipin: '',
+  nrfb_yinpin: '',
   attachment: '',
-  bz: '',
-  cgd_id: null,
-  hjsl: 0,
-  hjje: 0,
-  item_details: []
+  nrfb_liulanliang: 0,
+  user_id: '',
+  dept_id: '',
+  unit_id: '',
+  create_time: '',
+  update_time: '',
+  audit_status: ''
 });
 
 const rules = {
-  cgsq_bt: [{ required: true, message: '请输入申请标题', trigger: 'blur' }],
-  sqbm: [{ required: true, message: '请输入申请部门', trigger: 'blur' }],
-  sqr: [{ required: true, message: '请输入申请人', trigger: 'blur' }],
-  category_id: [{ required: true, message: '请选择采购类型', trigger: 'change' }],
-  jxjb: [{ required: true, message: '请选择紧急级别', trigger: 'change' }],
-  sqrq: [{ required: true, message: '请选择申请日期', trigger: 'change' }]
+  title: [{ required: true, message: '标题不能为空', trigger: 'blur' }],
+  nrfb_lanmu: [{ required: true, message: '内容栏目不能为空', trigger: 'change' }],
+  category_id: [{ required: true, message: '来源不能为空', trigger: 'change' }],
+  nrfb_fabu_riqi: [{ required: true, message: '发布日期不能为空', trigger: 'change' }],
+  nrfb_shenhe_zhuangtai: [{ required: true, message: '审核状态不能为空', trigger: 'change' }]
 };
 
-// 高级查询与批量操作弹窗
-const showAdvancedQuery = ref(false);
-const showBatchDialog = ref(false);
-const batchForm = reactive({ field: 'jxjb', scope: 'selected', value: '' });
-const batchSubmitting = ref(false);
-
-// 导入相关
-const importDialogVisible = ref(false);
-const importFile = ref(null);
-const importLoading = ref(false);
-
-// Props
-const props = defineProps({
-  id: [String, Number],
-  mode: { type: String }
-});
-
-// 计算属性
-const recordId = computed(() => props.id || route.query.id || route.params.id || '');
-const formMode = computed(() => {
-  let m = (props.mode || route.query.mode || route.params.mode || '').toString().toLowerCase().trim();
-  if (['edit', 'update', 'modify'].includes(m)) return 'update';
-  if (['add', 'create', 'new'].includes(m)) return 'add';
-  if (['copy', 'clone'].includes(m)) return 'copy';
-  if (['view', 'detail', 'read'].includes(m)) return 'view';
-  return recordId.value ? 'view' : 'add';
-});
-
-// 字典标签工具
-function getDictLabel(options, value) {
-  const found = options.find(item => item.id === value);
-  return found ? found.name : value;
-}
-function getUrgencyTagType(level) {
-  const map = { normal: 'info', urgent: 'warning', expedited: 'danger' };
-  return map[level] || 'info';
-}
-
-// ========== 字典及分类树加载 ==========
-async function loadPurchaseTypeTree() {
-  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: 'lc_cgsqd_category_id' } });
-  const treeData = res.data || res;
-  // 转换为树组件需要的格式
-  const convert = (nodes) => nodes.map(n => ({ id: n.id, name: n.node_name, children: n.children ? convert(n.children) : [] }));
-  purchaseTypeTree.value = [{ id: '', name: '全部采购类型', children: convert(Array.isArray(treeData) ? treeData : []) }];
-  // 同时填充采购类型下拉选项（取子节点扁平化）
-  const flat = [];
-  const flatten = (nodes) => {
-    nodes.forEach(n => { flat.push({ id: n.id, name: n.name }); if (n.children) flatten(n.children); });
-  };
-  flatten(Array.isArray(treeData) ? treeData : []);
-  categoryIdOptions.value = flat;
-}
-
-async function loadJxjbOptions() {
-  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: 'lc_cgsqd_jxjb' } });
-  const data = res.data || res;
-  const list = Array.isArray(data) ? data : (data.rows || []);
-  jxjbOptions.value = list.map(item => ({ id: item.id, name: item.name }));
-}
-
-async function loadShztOptions() {
-  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: 'lc_cgsqd_shzt' } });
-  const data = res.data || res;
-  const list = Array.isArray(data) ? data : (data.rows || []);
-  shztOptions.value = list.map(item => ({ id: item.id, name: item.name }));
-}
-
-async function loadUnitOptions() {
-  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: 'lc_wpmx_category_id' } });
-  const data = res.data || res;
-  const list = Array.isArray(data) ? data : (data.rows || []);
-  unitOptions.value = list.map(item => ({ id: item.id, name: item.name }));
-}
-
-// 加载采购单外键列表
-async function loadPurchaseOrderList() {
-  const res = await request.get('/lowCode/data/lc_cgd/list', { params: { pageSize: 999 } });
-  purchaseOrderList.value = res.data?.rows || res.data || [];
-}
-
-// ========== 列表查询 ==========
-async function getList() {
-  loading.value = true;
+// 获取详情
+const getDetail = async () => {
+  if (!props.recordId) return;
   try {
-    const params = {
-      pageNum: queryParams.pageNum,
-      pageSize: queryParams.pageSize,
-      cgsq_bt: queryParams.cgsq_bt || undefined,
-      sqr: queryParams.sqr || undefined,
-      jxjb: queryParams.jxjb || undefined,
-      category_id: queryParams.category_id || undefined
-    };
-    if (advancedParams.title) params.title = advancedParams.title;
-    if (advancedParams.category_id) params.category_id = advancedParams.category_id;
-    if (advancedParams.sqbm) params.sqbm = advancedParams.sqbm;
-    if (advancedParams.sqr) params.sqr = advancedParams.sqr;
-    if (advancedParams.jxjb) params.jxjb = advancedParams.jxjb;
-    if (advancedParams.shzt) params.shzt = advancedParams.shzt;
-    if (advancedParams.sqrq_begin || advancedParams.sqrq_end) {
-      params.sqrq = `${advancedParams.sqrq_begin || ''},${advancedParams.sqrq_end || ''}`;
+    const res = await request.get(`/lowCode/data/lc_nrfb/${props.recordId}`);
+    if (res.data) {
+      const data = res.data;
+      Object.keys(form).forEach(key => {
+        if (data[key] !== undefined) {
+          form[key] = data[key];
+        }
+      });
     }
-    const res = await request.get(`/lowCode/data/${tableName}/list`, { params });
-    const data = res.data || res;
-    dataList.value = data.rows || data || [];
-    total.value = data.total || dataList.value.length;
-  } finally {
-    loading.value = false;
+  } catch (error) {
+    console.error('获取内容发布详情失败', error);
   }
-}
+};
 
-function resetQuery() {
-  queryParams.cgsq_bt = '';
-  queryParams.sqr = '';
-  queryParams.jxjb = '';
-  queryParams.category_id = '';
-  Object.assign(advancedParams, {
-    title: '', category_id: '', sqbm: '', sqr: '',
-    sqrq_begin: '', sqrq_end: '', jxjb: '', shzt: ''
-  });
-  queryParams.pageNum = 1;
-  if (treeRef.value) treeRef.value.setCurrentKey('');
-  getList();
-}
-
-// ========== 详情与物品明细 ==========
-async function getDetail(id) {
-  const res = await request.get(`/lowCode/data/${tableName}/${id}`);
-  const data = res.data || res;
-  Object.assign(form, data);
-  form.id = data.id;
-  await loadItemDetails(data.id);
-}
-
-async function loadItemDetails(mainId) {
-  const res = await request.get(`/lowCode/data/lc_wpmx/list`, {
-    params: { pageSize: 999, cgsqd_id: mainId }
-  });
-  const rows = res.data?.rows || res.data || [];
-  form.item_details = rows.map(r => ({ ...r }));
-}
-
-async function syncItemDetails(mainId) {
-  const items = form.item_details || [];
-  await request.delete(`/lowCode/data/lc_wpmx?cgsqd_id=${mainId}`).catch(() => {});
-  for (let item of items) {
-    item.cgsqd_id = mainId;
-    delete item.id;
-    await request.post('/lowCode/data/lc_wpmx', item);
-  }
-}
-
-// ========== 表单提交 ==========
-async function submitForm() {
-  if (formRef.value) {
-    try { await formRef.value.validate(); } catch { return; }
-  }
-  loading.value = true;
+// 提交表单
+const submitForm = async () => {
+  if (!formRef.value) return;
   try {
-    form.hjsl = form.item_details.reduce((s, it) => s + (Number(it.sl) || 0), 0);
-    form.hjje = form.item_details.reduce((s, it) => s + (Number(it.sl) || 0) * (Number(it.dj) || 0), 0);
-    let res;
-    if (formMode.value === 'update') {
-      res = await request.put(`/lowCode/data/${tableName}`, form);
+    await formRef.value.validate();
+    const params = { ...form };
+    // 新增或修改判断，如果 props.recordId 存在则为修改
+    if (props.recordId) {
+      await request.put(`/lowCode/data/lc_nrfb/${props.recordId}`, params);
+      ElMessage.success('修改成功');
     } else {
-      res = await request.post(`/lowCode/data/${tableName}`, form);
+      await request.post(`/lowCode/data/lc_nrfb`, params);
+      ElMessage.success('新增成功');
     }
-    const mainId = res.data?.id || res.id || form.id;
-    await syncItemDetails(mainId);
-    ElMessage.success('保存成功');
-    dialogVisible.value = false;
-    getList();
-  } finally {
-    loading.value = false;
-  }
-}
-
-// ========== 删除与批量删除 ==========
-function handleDelete(row) {
-  ElMessageBox.confirm('确认删除该数据？', '提示', { type: 'warning' }).then(async () => {
-    await request.delete(`/lowCode/data/${tableName}/${row.id}`);
-    ElMessage.success('删除成功');
-    getList();
-  });
-}
-function handleBatchDelete() {
-  if (selectedRows.value.length === 0) return ElMessage.warning('请选择数据');
-  const ids = selectedRows.value.map(r => r.id).join(',');
-  ElMessageBox.confirm('确认删除选中数据？', '提示', { type: 'warning' }).then(async () => {
-    await request.delete(`/lowCode/data/${tableName}/${ids}`);
-    ElMessage.success('批量删除成功');
-    getList();
-  });
-}
-
-// ========== 导出导入 ==========
-function handleExport() {
-  const ids = selectedRows.value.map(r => r.id).join(',') || '';
-  window.open(import.meta.env.VITE_APP_BASE_API + `/lowCode/data/${tableName}/export?ids=${ids}`, '_blank');
-}
-function downloadTemplate() {
-  window.open(import.meta.env.VITE_APP_BASE_API + `/lowCode/data/${tableName}/export?pageNum=1&pageSize=0`, '_blank');
-}
-function handleImportFileChange(file) {
-  importFile.value = file.raw;
-}
-async function handleImportSubmit() {
-  if (!importFile.value) return ElMessage.warning('请选择文件');
-  importLoading.value = true;
-  try {
-    const formData = new FormData();
-    formData.append('file', importFile.value);
-    await request.post(`/lowCode/data/${tableName}/import`, formData, {
-      headers: { 'Content-Type': 'multipart/form-data' }
-    });
-    ElMessage.success('导入成功');
-    importDialogVisible.value = false;
-    getList();
-  } catch {
-    ElMessage.error('导入失败');
-  } finally {
-    importLoading.value = false;
-  }
-}
-
-// ========== 批量更新 ==========
-async function handleBatchSubmit() {
-  if (!batchForm.field || !batchForm.value) return ElMessage.warning('请选择字段和值');
-  batchSubmitting.value = true;
-  try {
-    let ids = null;
-    if (batchForm.scope === 'selected') {
-      ids = selectedRows.value.map(r => r.id);
-      if (ids.length === 0) return ElMessage.warning('请选择数据');
+    // 刷新详情
+    getDetail();
+    // 如果处于内容明细页签，也可重新加载子表
+    if (activeTab.value === 'child') {
+      loadChildTable();
     }
-    await request.put(`/lowCode/data/${tableName}/batch`, {
-      ids,
-      field: batchForm.field,
-      value: batchForm.value
-    });
-    ElMessage.success('批量更新成功');
-    showBatchDialog.value = false;
-    getList();
-  } finally {
-    batchSubmitting.value = false;
+  } catch (error) {
+    if (error !== false && error?.message) {
+      ElMessage.error(error.message || '提交失败');
+    }
   }
-}
+};
 
-// ========== 审批 ==========
-function handleApproval(row) {
-  const target = row || selectedRow.value;
-  if (!target) return ElMessage.warning('请选择一条数据');
-  if (target.shzt !== 'daudit' && target.shzt !== 'reviewing') {
-    return ElMessage.warning('当前审核状态不支持审批操作');
+// 重置表单
+const resetForm = () => {
+  if (!formRef.value) return;
+  formRef.value.resetFields();
+  getDetail();
+};
+
+// ------------- 内容明细子表相关 -------------
+const selectedChildIds = ref([]);
+const childTableRef = ref(null); // 假设默认列表组件提供 ref 以获取选中行，但这里只是占位，结构上保留变量
+
+const childDialogVisible = ref(false);
+const childFormPagePath = 'lc_nrmx'; // 内容明细的表单路径或页面编码
+const currentChildId = ref(null);
+const childFormMode = ref('add');
+
+const childDialogTitle = computed(() => {
+  if (childFormMode.value === 'add') return '添加内容明细';
+  if (childFormMode.value === 'edit') return '修改内容明细';
+  if (childFormMode.value === 'view') return '查看内容明细';
+  return '内容明细';
+});
+
+// 加载子表数据（由平台列表负责，此处用于刷新标识）
+const loadChildTable = () => {
+  // 通过默认列表的刷新方法或者重新请求，具体由平台注入
+  // 目前仅做占位，实际可在下级步骤通过平台机制触发
+  if (childTableRef.value) {
+    // childTableRef.value.refresh(); // 假设默认列表暴露 refresh 方法
   }
-  router.push(`/approval/process?id=${target.id}&noLayout=1`);
-}
+};
 
-// ========== 弹窗导航 ==========
-function openDialog(mode, row) {
-  formModeVal.value = mode;
-  formId.value = (row && row.id) ? row.id : '';
-  dialogVisible.value = true;
-}
-function handleFormSuccess() {
-  dialogVisible.value = false;
-  getList();
-}
+const handleAddChild = () => {
+  currentChildId.value = null;
+  childFormMode.value = 'add';
+  childDialogVisible.value = true;
+};
 
-// ========== 物品明细行操作 ==========
-function addItemDetailRow() {
-  form.item_details.push({
-    title: '',
-    wpmc: '',
-    ggxh: '',
-    category_id: 'ge',
-    sl: 1,
-    dj: 0,
-    je: 0,
-    pp: '',
-    xingh: '',
-    ys: '',
-    slv: 13,
-    hsje: 0,
-    cclx: 'consumable',
-    wplx: 'hardware',
-    cjrq: '',
-    yxq: '',
-    summary: '',
-    cgsqd_id: null
-  });
-}
-function removeItemDetailRow(index) {
-  form.item_details.splice(index, 1);
-}
+const handleEditChild = () => {
+  if (!selectedChildIds.value.length) {
+    ElMessage.warning('请选择一条内容明细');
+    return;
+  }
+  currentChildId.value = selectedChildIds.value[0];
+  childFormMode.value = 'edit';
+  childDialogVisible.value = true;
+};
 
-// ========== 分页与选择 ==========
-function handleSizeChange(val) {
-  queryParams.pageSize = val;
-  queryParams.pageNum = 1;
-  getList();
-}
-function handleCurrentChange(val) {
-  queryParams.pageNum = val;
-  getList();
-}
-function handleSelectionChange(rows) {
-  selectedRows.value = rows;
-  selectedRow.value = rows.length === 1 ? rows[0] : null;
-}
+const handleViewChild = () => {
+  if (!selectedChildIds.value.length) {
+    ElMessage.warning('请选择一条内容明细');
+    return;
+  }
+  currentChildId.value = selectedChildIds.value[0];
+  childFormMode.value = 'view';
+  childDialogVisible.value = true;
+};
 
-// ========== 树点击 ==========
-function handleTreeNodeClick(data) {
-  queryParams.category_id = data.id || '';
-  queryParams.pageNum = 1;
-  getList();
-}
+const handleDeleteChild = () => {
+  if (!selectedChildIds.value.length) {
+    ElMessage.warning('请选择至少一条内容明细');
+    return;
+  }
+  ElMessageBox.confirm('确定要删除选中的内容明细吗？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(async () => {
+    try {
+      // 假设平台提供批量删除接口或循环调用
+      const ids = selectedChildIds.value.join(',');
+      await request.delete(`/lowCode/data/lc_nrmx/${ids}`);
+      ElMessage.success('删除成功');
+      loadChildTable();
+    } catch (error) {
+      ElMessage.error('删除失败');
+    }
+  }).catch(() => {});
+};
 
-// ========== 交互按钮包装 ==========
-function handleQuery() { getList(); ElMessage.success('查询完成'); }
-function handleReset() { resetQuery(); }
-function handleAdvancedQuery() { showAdvancedQuery.value = false; getList(); }
-function handleAdd() { openDialog('add'); }
-function handleEdit() {
-  if (!selectedRow.value) return ElMessage.warning('请先选择一条数据');
-  openDialog('edit', selectedRow.value);
-}
-function handleView() {
-  if (!selectedRow.value) return ElMessage.warning('请先选择一条数据');
-  openDialog('view', selectedRow.value);
-}
-function handleCopy() {
-  if (!selectedRow.value) return ElMessage.warning('请先选择一条数据');
-  openDialog('copy', selectedRow.value);
-}
-function handleViewByRow(row) {
-  openDialog('view', row);
-}
+const handleChildFormSuccess = () => {
+  childDialogVisible.value = false;
+  ElMessage.success('操作成功');
+  loadChildTable();
+};
 
-// ========== 初始化 ==========
-onMounted(async () => {
-  await Promise.all([
-    loadPurchaseTypeTree(),
-    loadJxjbOptions(),
-    loadShztOptions(),
-    loadUnitOptions(),
-    loadPurchaseOrderList()
-  ]);
-  getList();
+const handleChildDialogClose = () => {
+  // 弹窗关闭后，如果之前有操作，确保刷新列表
+  loadChildTable();
+};
+
+// 路由路径生成方法，用于 dynamic-renderer
+const getRoutePath = (path) => {
+  // 根据实际路由配置返回正确的路径
+  return `/form/${path}`;
+};
+
+// 生命周期
+onMounted(() => {
+  if (props.recordId) {
+    getDetail();
+  }
 });
 </script>
 
 <style scoped>
-.purchase-apply-container {
-  display: flex;
-  height: 100%;
-  min-height: calc(100vh - 120px);
-  background: #f5f7fa;
-}
-
-.left-tree-panel {
-  width: 220px;
-  min-width: 220px;
-  background: #fff;
-  border-right: 1px solid #e4e7ed;
-  padding: 15px 10px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-
-.tree-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-  color: #303133;
-  padding: 8px 12px;
-  margin-bottom: 8px;
-  background: linear-gradient(135deg, #f0f5ff, #e6f0ff);
-  border-radius: 6px;
-}
-
-.tree-header i {
-  font-size: 18px;
-  color: #409eff;
-}
-
-.purchase-type-tree {
-  margin-top: 5px;
-}
-
-.purchase-type-tree :deep(.el-tree-node__content) {
-  height: 36px;
-}
-
-.right-content-panel {
-  flex: 1;
-  padding: 15px 20px;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  display: flex;
-  flex-direction: column;
-}
-
-.query-form {
-  background: #fff;
-  padding: 15px 15px 5px 15px;
-  border-radius: 6px;
-  margin-bottom: 10px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-}
-
-.query-form .el-form-item {
-  margin-bottom: 10px;
-  margin-right: 12px;
-}
-
-.action-btn-area {
-  background: #fff;
-  padding: 10px 15px;
-  border-radius: 6px;
-  margin-bottom: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-}
-
-.pagination-area {
-  background: #fff;
-  padding: 12px 15px;
-  border-radius: 6px;
-  margin-top: 10px;
-  display: flex;
-  justify-content: flex-end;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-}
-
-.form-row {
-  display: flex;
-  gap: 20px;
-  flex-wrap: wrap;
-}
-
-.form-row .el-form-item {
-  flex: 1;
-  min-width: 250px;
-}
-
-.item-detail-section {
-  margin-top: 20px;
-  padding-top: 15px;
-  border-top: 1px solid #e4e7ed;
-}
-
-.section-title {
-  display: flex;
-  align-items: center;
-  font-size: 15px;
-  font-weight: 600;
-  color: #303133;
-  margin-bottom: 10px;
-  padding: 8px 12px;
-  background: linear-gradient(135deg, #f5f7fa, #ecf5ff);
-  border-radius: 6px;
-}
-
-.section-title i {
-  font-size: 18px;
-  color: #409eff;
-  margin-right: 6px;
-}
-
-.import-area {
-  text-align: center;
-  padding: 10px 0;
-}
-
-.upload-tip {
+.detail-page {
   padding: 20px;
-  color: #909399;
 }
-
-.upload-tip i {
-  font-size: 40px;
-  color: #c0c4cc;
-  margin-bottom: 10px;
-  display: block;
-}
-
-.upload-tip em {
-  color: #409eff;
-  font-style: normal;
-  cursor: pointer;
-}
-
-.sub-tip {
-  font-size: 12px;
-  color: #c0c4cc;
-  margin-top: 5px;
-}
-
-.iframe-container {
-  max-height: 70vh;
-  overflow-y: auto;
+.child-table-toolbar {
+  margin-bottom: 15px;
 }
 </style>

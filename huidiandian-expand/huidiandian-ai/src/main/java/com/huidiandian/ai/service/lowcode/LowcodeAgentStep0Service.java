@@ -105,7 +105,7 @@ public class LowcodeAgentStep0Service {
         List<SysLcDataService> services = dataServiceStep.run(ctx, step12Result, "[0c/7]");
         abortIfCancelled(ctx);
 
-        sseHelper.sendProgress(ctx.getEmitter(), "progress", "[0d/7] 正在生成已接 API 的动态 Vue 页面...");
+        sseHelper.sendProgress(ctx.getEmitter(), "progress", "[0d/7] 正在生成布局骨架页面（组件由平台注入）...");
         String dynamicVue = generateDynamicVue(ctx, step11Result, services);
 
         source.setVueSource(dynamicVue);
@@ -129,9 +129,10 @@ public class LowcodeAgentStep0Service {
                 pageContextHelper.resolveFormPagePath(ctx.getSource()));
 
         String step0dResult = deepSeekAiAdapter.generateText(
-                "你是一个 Vue 3 前端专家。请生成已接入 /api/lc/data-service 的完整单文件组件，"
-                        + "禁止 Mock 本地数组，字段名必须与物理列名及 SQL SELECT 别名一致，"
-                        + "所有动态数据区必须添加 LC_DYNAMIC 注释与 data-lc-* 属性，只输出完整 Vue 代码。",
+                "你是页面布局骨架专家。只生成区域布局骨架：表单字段用 <!-- SFC_FIELD:物理列名 --> 空壳、"
+                        + "列表用 <!-- SFC_DEFAULT_LIST --> 占位，禁止手写 el-input/el-select/el-table-column/RelatedField 等组件；"
+                        + "禁止 Mock 本地数组，字段名使用物理下划线列名；所有动态区加 LC_DYNAMIC 注释与 data-lc-* 属性；"
+                        + "只输出完整 Vue 代码。",
                 step0dPrompt,
                 modelName);
 

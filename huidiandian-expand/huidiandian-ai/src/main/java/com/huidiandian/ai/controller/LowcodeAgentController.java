@@ -30,7 +30,7 @@ public class LowcodeAgentController extends BaseController {
     private long sseTimeoutMs;
 
     /**
-     * 一键智能静态转动态 (Agent)
+     * 一键智能编写 (Agent)
      */
     @RateLimiter(time = 60, count = 5, limitType = LimitType.DEFAULT)
     @PostMapping(value = "/staticToDynamic", produces = "text/event-stream")
@@ -40,7 +40,7 @@ public class LowcodeAgentController extends BaseController {
     }
 
     /**
-     * 取消一键转换并释放模板锁（用户暂停或残留锁清理）
+     * 取消一键编写并释放模板锁（用户暂停或残留锁清理）
      */
     @PostMapping("/cancel")
     public AjaxResult cancel(@RequestBody AgentConvertReqVo vo) {

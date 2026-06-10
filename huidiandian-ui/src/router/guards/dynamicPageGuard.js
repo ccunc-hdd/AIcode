@@ -8,6 +8,7 @@ import Layout from '@/layout'
 import MobileLayout from '@/layout/MobileLayout.vue'
 import { isMobile } from '@/utils/device'
 import { ElMessage } from 'element-plus'
+import { bumpRedirect, stripRdFromQuery } from './redirectCounter'
 
 const loadedDynamicPages = new Set()
 const localPcPages = import.meta.glob('../../views/pc/dynamic/**/*.vue')
@@ -112,8 +113,8 @@ export async function runDynamicPageGuard(to, from) {
     })
 
     loadedDynamicPages.add(to.path)
-    const rd = parseInt(to.query._rd || '0') + 1
-    return { ...to, query: { ...to.query, _rd: rd }, replace: true }
+    bumpRedirect(to.path)
+    return { ...to, query: stripRdFromQuery(to.query), replace: true }
   }
 
   // 2. 本地没有，且路由已经被找到（已经由其它菜单/静态路径匹配），放行
@@ -174,8 +175,8 @@ export async function runDynamicPageGuard(to, from) {
 
     loadedDynamicPages.add(to.path)
 
-    const rd = parseInt(to.query._rd || '0') + 1
-    return { ...to, query: { ...to.query, _rd: rd }, replace: true }
+    bumpRedirect(to.path)
+    return { ...to, query: stripRdFromQuery(to.query), replace: true }
   } catch (e) {
     // 报错异常情况也统统给放走去404提示
     if (to.path.includes('/dynamic/')) {

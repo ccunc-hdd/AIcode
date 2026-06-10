@@ -7,7 +7,7 @@ console.log("#################################################");
 console.log("##          LOWCODE BUILD SERVICE              ##");
 console.log("#################################################");
 
-const { buildPage } = require('./build.js');
+const { buildPage, validateVueSource } = require('./build.js');
 
 const app = express();
 app.use(cors());
@@ -26,6 +26,28 @@ function stripAnsi(str) {
     if (typeof str !== 'string') return str;
     return str.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, '');
 }
+
+app.post('/validate', async (req, res) => {
+    const token = req.headers['x-build-token'];
+    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
+    if (token !== BUILD_SECRET_TOKEN) {
+        logToFile(`[SECURITY ERROR] Unauthorized validate attempt`);
+        return res.status(401).json({ error: 'Unauthorized access' });
+    }
+    const { vueSource } = req.body;
+    if (!vueSource) {
+        return res.status(400).json({ error: 'Missing vueSource' });
+    }
+    try {
+        logToFile('[VALIDATE] Dry-run SFC parse...');
+        validateVueSource(vueSource);
+        res.json({ success: true, message: 'SFC syntax validation passed' });
+    } catch (err) {
+        let errorMsg = stripAnsi(err.message || String(err));
+        logToFile(`[VALIDATE ERROR] ${errorMsg}`);
+        res.json({ success: false, error: errorMsg });
+    }
+});
 
 app.post('/build', async (req, res) => {
     // 1. 接口鉴权校验

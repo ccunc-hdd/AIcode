@@ -556,14 +556,30 @@ public class LowcodeVueScriptFixer {
     public String normalizeGeneratedScript(String script, String originalSource, String formPagePath,
             String jsonConfig, List<SysLcDataService> services, String step11Result, Map<String, String> fieldMapping,
             SysLcPageSource source) {
+        return normalizeGeneratedScript(script, originalSource, formPagePath, jsonConfig, services, step11Result,
+                fieldMapping, source, null);
+    }
+
+    public String normalizeGeneratedScript(String script, String originalSource, String formPagePath,
+            String jsonConfig, List<SysLcDataService> services, String step11Result, Map<String, String> fieldMapping,
+            SysLcPageSource source, String formBindingsResult) {
         if (StringUtils.isEmpty(script)) {
             return script;
         }
         // 优先使用 mapping_json 主路径解析字段映射
         Map<String, String> mapping = fieldMapping != null ? fieldMapping : fieldMappingHelper.parseFieldMapping(step11Result);
-        String normalized = fieldMappingHelper.applyFieldMapping(script, mapping);
+        String normalized = LowcodeVueTextUtil.stripTypeScriptAssertions(script);
+        normalized = fieldMappingHelper.applyFieldMapping(normalized, mapping);
         normalized = this.fixCollapsedFormReactive(normalized, originalSource);
         normalized = this.fixGetDetailFormAssignment(normalized);
+        if (pageContextHelper.isStandaloneDetailPage(source, originalSource)) {
+            normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
+        }
+        normalized = scriptInjector.injectStandardCrud(normalized, source, originalSource, formBindingsResult);
+        List<String> contractWarnings = scriptInjector.validateStandardCrudContract(normalized, source, originalSource);
+        for (String warning : contractWarnings) {
+            log.warn("[标准CRUD契约] {}", warning);
+        }
         normalized = normalized.replaceAll("res\\.code\\s*===\\s*0\\b", "res.code === 200");
         normalized = normalized.replaceAll("res\\.code\\s*==\\s*0\\b", "res.code === 200");
         normalized = normalized.replaceAll(
@@ -604,6 +620,7 @@ public class LowcodeVueScriptFixer {
         normalized = scriptInjector.injectOptionsVariableAliases(normalized, originalSource, mapping);
         normalized = scriptInjector.injectDataRowFieldMapping(normalized, mapping, services);
         normalized = scriptInjector.injectListDataServiceCode(normalized, jsonConfig, services);
+        // 以下 Fixer 为平台 CRUD 注入后的兜底修正（AI 残留或历史模板兼容）
         normalized = this.fixSubmitFormUrl(normalized);
         normalized = this.fixListQueryParams(normalized, services, mapping);
         normalized = this.fixAdvancedSearchMapping(normalized);
@@ -623,6 +640,9 @@ public class LowcodeVueScriptFixer {
             log.warn("生成脚本仍包含 Mock 数据逻辑，请检查 AI 是否未完全替换静态逻辑");
         }
         normalized = deduplicateConstDeclarations(normalized);
+        normalized = LowcodeVueTextUtil.repairOrphanedCatchFragments(normalized);
+        normalized = LowcodeVueTextUtil.repairUnclosedLcSystemInfoFill(normalized);
+        normalized = LowcodeVueTextUtil.stripTypeScriptAssertions(normalized);
         normalized = scriptInjector.removeOrphanRecordIdWatch(normalized);
         if (needsRecordIdInjection && detailLikePage
                 && (isRecordIdUsedButNotDeclared(normalized) || isFormModeUsedButNotDeclared(normalized))) {
@@ -633,6 +653,76 @@ public class LowcodeVueScriptFixer {
     }
 
     /**
+     * 按 Template 引用补全 Script 缺失的标准别名（避免静态页方法名与平台契约不一致触发校验重试）。
+     */
+    public String injectMissingTemplateBindings(String script, String template) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template)) {
+            return script;
+        }
+        StringBuilder block = new StringBuilder();
+        if (script.contains("submitForm") && referencesTemplateHandler(template, "handleSubmit")
+                && !hasScriptBinding(script, "handleSubmit")) {
+            block.append("const handleSubmit = () => submitForm();\n");
+        }
+        if (referencesTemplateHandler(template, "handleBack") && !hasScriptBinding(script, "handleBack")) {
+            block.append("const handleBack = () => router.back();\n");
+        }
+        if (referencesTemplateHandler(template, "handleSaveDraft") && !hasScriptBinding(script, "handleSaveDraft")) {
+            block.append("const handleSaveDraft = async () => { ElMessage.info('草稿保存待实现'); };\n");
+        }
+        if ((template.contains("v-model=\"activeTab\"") || template.contains("v-model='activeTab'"))
+                && !hasScriptBinding(script, "activeTab")) {
+            String firstTab = extractFirstTabPaneName(template);
+            block.append("const activeTab = ref('").append(firstTab).append("');\n");
+        }
+        Matcher legacyAdd = Pattern.compile("handle([A-Za-z0-9]+)Add").matcher(template);
+        Set<String> legacyNames = new LinkedHashSet<>();
+        while (legacyAdd.find()) {
+            legacyNames.add(legacyAdd.group(0));
+        }
+        for (String legacy : legacyNames) {
+            if (hasScriptBinding(script, legacy)) {
+                continue;
+            }
+            Matcher m = Pattern.compile("handle([A-Za-z0-9]+)Add").matcher(legacy);
+            if (!m.matches()) {
+                continue;
+            }
+            String prefix = m.group(1);
+            String cap = Character.toUpperCase(prefix.charAt(0)) + prefix.substring(1);
+            String standard = "handleAdd" + cap;
+            if (script.contains(standard)) {
+                block.append("const ").append(legacy).append(" = () => ").append(standard).append("();\n");
+            }
+        }
+        if (block.length() == 0) {
+            return script;
+        }
+        log.info("已按 Template 补全 Script 绑定别名: {}", block.toString().trim());
+        return script + "\n" + block;
+    }
+
+    private boolean referencesTemplateHandler(String template, String handler) {
+        return template.contains("@click=\"" + handler + "\"")
+                || template.contains("@click=\"" + handler + "()\"")
+                || template.contains("@" + handler);
+    }
+
+    private boolean hasScriptBinding(String script, String name) {
+        return Pattern.compile("(?:^|\\n)\\s*(?:const|let|var|function)\\s+" + Pattern.quote(name) + "\\b",
+                Pattern.MULTILINE).matcher(script).find();
+    }
+
+    private String extractFirstTabPaneName(String template) {
+        Matcher matcher = Pattern.compile("<el-tab-pane[^>]+\\bname=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE)
+                .matcher(template);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        return "basic";
+    }
+
+    /**
      * 去除 script 中重复的 const 声明块（保留最后一次出现），避免 Vite 编译 Identifier already declared
      */
     public String deduplicateConstDeclarations(String script) {
@@ -640,7 +730,7 @@ public class LowcodeVueScriptFixer {
             return script;
         }
         Pattern constRefPattern = Pattern.compile(
-                "(?:^|\\n|\\r)(\\s*)const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\([^)]*\\)\\s*;",
+                "(?:^|\\n|\\r)(\\s*)(?:const|let|var)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\([^)]*\\)\\s*;?",
                 Pattern.MULTILINE);
         Matcher matcher = constRefPattern.matcher(script);
         List<int[]> refMatches = new ArrayList<>();
@@ -674,7 +764,7 @@ public class LowcodeVueScriptFixer {
         script = removeRangesFromEnd(script, removeRanges);
 
         Pattern constAsyncFnPattern = Pattern.compile(
-                "(?:^|\\n|\\r)(\\s*)const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*async\\s*\\(\\)\\s*=>\\s*\\{",
+                "(?:^|\\n|\\r)(\\s*)const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*async\\s*\\([^)]*\\)\\s*=>\\s*\\{",
                 Pattern.MULTILINE);
         matcher = constAsyncFnPattern.matcher(script);
         List<int[]> fnMatches = new ArrayList<>();
@@ -708,7 +798,131 @@ public class LowcodeVueScriptFixer {
             removeRanges.add(fnMatches.get(i));
             log.info("移除重复 async 函数声明: {}", name);
         }
+        script = removeRangesFromEnd(script, removeRanges);
+
+        // 同步箭头函数：const getLabel = (a, b) => { ... }（平台与 AI 重复声明时兜底）
+        Pattern constSyncArrowPattern = Pattern.compile(
+                "(?:^|\\n|\\r)(\\s*)const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*(?:async\\s*)?\\([^)]*\\)\\s*=>\\s*\\{",
+                Pattern.MULTILINE);
+        matcher = constSyncArrowPattern.matcher(script);
+        List<int[]> syncMatches = new ArrayList<>();
+        List<String> syncNames = new ArrayList<>();
+        while (matcher.find()) {
+            int braceStart = matcher.end() - 1;
+            int blockEnd = findMatchingBraceEnd(script, braceStart);
+            if (blockEnd < 0) {
+                continue;
+            }
+            int end = blockEnd + 1;
+            if (end < script.length() && script.charAt(end) == ';') {
+                end++;
+            }
+            syncMatches.add(new int[] { matcher.start(), end });
+            syncNames.add(matcher.group(2));
+        }
+        Map<String, Integer> syncCount = new LinkedHashMap<>();
+        Map<String, Integer> syncLastIndex = new LinkedHashMap<>();
+        for (int i = 0; i < syncNames.size(); i++) {
+            String name = syncNames.get(i);
+            syncCount.merge(name, 1, Integer::sum);
+            syncLastIndex.put(name, i);
+        }
+        removeRanges.clear();
+        for (int i = 0; i < syncNames.size(); i++) {
+            String name = syncNames.get(i);
+            if (syncCount.get(name) <= 1 || syncLastIndex.get(name) == i) {
+                continue;
+            }
+            removeRanges.add(syncMatches.get(i));
+            log.info("移除重复同步箭头函数声明: {}", name);
+        }
+        script = removeRangesFromEnd(script, removeRanges);
+
+        script = deduplicateComputedDeclarations(script);
+        return LowcodeVueTextUtil.repairOrphanedCatchFragments(script);
+    }
+
+    /**
+     * 去除重复的 const computed 声明（保留最后一次），兜底平台 CRUD 与 AI 重复声明 isReadOnly/formMode 等。
+     */
+    private String deduplicateComputedDeclarations(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        Pattern pattern = Pattern.compile(
+                "(?:^|\\n|\\r)(\\s*)const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*computed\\s*\\(",
+                Pattern.MULTILINE);
+        Matcher matcher = pattern.matcher(script);
+        List<int[]> matches = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        while (matcher.find()) {
+            int openParen = matcher.end() - 1;
+            int closeParen = findMatchingParenEnd(script, openParen);
+            if (closeParen < 0) {
+                continue;
+            }
+            int end = closeParen + 1;
+            if (end < script.length() && script.charAt(end) == ';') {
+                end++;
+            }
+            matches.add(new int[] { matcher.start(), end });
+            names.add(matcher.group(2));
+        }
+        Map<String, Integer> count = new LinkedHashMap<>();
+        Map<String, Integer> lastIndex = new LinkedHashMap<>();
+        for (int i = 0; i < names.size(); i++) {
+            String name = names.get(i);
+            count.merge(name, 1, Integer::sum);
+            lastIndex.put(name, i);
+        }
+        List<int[]> removeRanges = new ArrayList<>();
+        for (int i = 0; i < names.size(); i++) {
+            String name = names.get(i);
+            if (count.get(name) <= 1 || lastIndex.get(name) == i) {
+                continue;
+            }
+            removeRanges.add(matches.get(i));
+            log.info("移除重复 const computed 声明: {}", name);
+        }
         return removeRangesFromEnd(script, removeRanges);
+    }
+
+    private int findMatchingParenEnd(String script, int openParen) {
+        int depth = 0;
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        for (int i = openParen; i < script.length(); i++) {
+            char c = script.charAt(i);
+            char prev = i > 0 ? script.charAt(i - 1) : '\0';
+            if (prev == '\\') {
+                continue;
+            }
+            if (c == '\'' && !inDouble && !inTemplate) {
+                inSingle = !inSingle;
+                continue;
+            }
+            if (c == '"' && !inSingle && !inTemplate) {
+                inDouble = !inDouble;
+                continue;
+            }
+            if (c == '`' && !inSingle && !inDouble) {
+                inTemplate = !inTemplate;
+                continue;
+            }
+            if (inSingle || inDouble || inTemplate) {
+                continue;
+            }
+            if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     private int[] findConstAsyncFnRange(String script, String fnName) {
@@ -746,19 +960,7 @@ public class LowcodeVueScriptFixer {
     }
 
     private int findMatchingBraceEnd(String text, int openBraceIndex) {
-        int depth = 0;
-        for (int i = openBraceIndex; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c == '{') {
-                depth++;
-            } else if (c == '}') {
-                depth--;
-                if (depth == 0) {
-                    return i;
-                }
-            }
-        }
-        return -1;
+        return LowcodeVueTextUtil.findMatchingBraceEnd(text, openBraceIndex);
     }
 
     /**

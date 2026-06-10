@@ -6,6 +6,7 @@ import { isRouteNotFound } from '@/utils/routeContext'
 import router, { NotFoundRoute } from '../index'
 
 import { getToken } from '@/utils/auth'
+import { bumpRedirect, stripRdFromQuery } from './redirectCounter'
 
 export async function runRouteGuard(to, from) {
   if (to.path.startsWith('/redirect/') || to.path === '/redirect') {
@@ -32,8 +33,8 @@ export async function runRouteGuard(to, from) {
   if (isRouteNotFound(to)) {
     const resolved = router.resolve(to.fullPath)
     if (resolved.matched.length > 0 && !isRouteNotFound(resolved)) {
-      const rd = parseInt(to.query._rd || '0') + 1
-      return { path: to.path, query: { ...to.query, _rd: rd }, hash: to.hash, replace: true }
+      bumpRedirect(to.path)
+      return { path: to.path, query: stripRdFromQuery(to.query), hash: to.hash, replace: true }
     }
 
     // 若彻底找不到路由且终端上下文不匹配，则触发初始化/重置
@@ -58,8 +59,8 @@ export async function runRouteGuard(to, from) {
     // addRoute 后必须重新导航，否则当前 to 仍使用旧的 matched 记录，页面会空白
     const resolved = router.resolve(to.fullPath)
     if (resolved.matched.length > 0 && !isRouteNotFound(resolved)) {
-      const rd = parseInt(to.query._rd || '0') + 1
-      return { path: to.path, query: { ...to.query, _rd: rd }, hash: to.hash, replace: true }
+      bumpRedirect(to.path)
+      return { path: to.path, query: stripRdFromQuery(to.query), hash: to.hash, replace: true }
     }
     return true
   } catch (e) {

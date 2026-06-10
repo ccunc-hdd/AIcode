@@ -20,6 +20,15 @@ public class LowcodeListBlockBinding {
      */
     private String mode = "table-only";
 
+    /** 是否为子表列表（主从/多标签页内嵌、按外键过滤），子表不含左树与高级查询 */
+    private Boolean subTable = Boolean.FALSE;
+
+    /** 子表关联主表的外键物理列名（如 gzjh_id），用于 getXxxList 过滤参数 */
+    private String parentKey;
+
+    /** 子表变量前缀（如 jhsx，生成 jhsxList/getJhsxList/jhsxQueryParams 等）；为空时回退 item */
+    private String varPrefix;
+
     public String getMarkerId() {
         return markerId;
     }
@@ -50,5 +59,29 @@ public class LowcodeListBlockBinding {
 
     public void setMode(String mode) {
         this.mode = mode;
+    }
+
+    public Boolean getSubTable() {
+        return subTable;
+    }
+
+    public void setSubTable(Boolean subTable) {
+        this.subTable = subTable != null ? subTable : Boolean.FALSE;
+    }
+
+    public String getParentKey() {
+        return parentKey;
+    }
+
+    public void setParentKey(String parentKey) {
+        this.parentKey = parentKey;
+    }
+
+    public String getVarPrefix() {
+        return varPrefix;
+    }
+
+    public void setVarPrefix(String varPrefix) {
+        this.varPrefix = varPrefix;
     }
 }

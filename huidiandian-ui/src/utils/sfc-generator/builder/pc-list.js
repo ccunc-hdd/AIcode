@@ -964,3 +964,299 @@ export function buildListSfcTemplate(table, columns) {
     genStyle()
   ].join('\n\n');
 }
+
+// ============== 子表精简列表（无左树/查询区/高级查询/导入导出/批量操作/复制/工作流） ==============
+
+function buildSubColumnsHtml(table, listCols) {
+  let html = '';
+  for (const col of listCols) {
+    if (REMOTE_DATA_COMPONENTS.includes(col.componentType)) {
+      html += `          <el-table-column label="${col.columnComment}" align="center">
+            <template #default="scope">
+              <span>{{ getLabel(${col.columnName}Options, scope.row.${col.columnName}) }}</span>
+            </template>
+          </el-table-column>\n`;
+    } else if (col.componentType === 'city-select') {
+      html += `          <el-table-column label="${col.columnComment}" align="center" width="180">
+            <template #default="scope">
+              <city-select v-model="scope.row.${col.columnName}" :disabled="true" />
+            </template>
+          </el-table-column>\n`;
+    } else if (col.componentType === 'image-upload') {
+      html += `          <el-table-column label="${col.columnComment}" align="center" width="120">
+            <template #default="scope">
+              <image-upload v-model="scope.row.${col.columnName}" :disabled="true" />
+            </template>
+          </el-table-column>\n`;
+    } else if (col.componentType === 'upload') {
+      html += `          <el-table-column label="${col.columnComment}" align="center" width="150">
+            <template #default="scope">
+              <div v-if="scope.row.${col.columnName}">
+                <template v-if="Array.isArray(scope.row.${col.columnName})">
+                  <div v-for="(file, idx) in scope.row.${col.columnName}" :key="idx" style="margin-bottom: 5px;">
+                    <template v-if="file.url && (file.url.includes('type=image') || /\\.(jpg|jpeg|png|gif|bmp)$/.test(file.name))">
+                      <image-preview :src="file.url" :width="40" :height="40" style="display:inline-block" />
+                    </template>
+                    <el-button v-else link type="primary" @click="handleFilePreview(file)">{{ file.name }}</el-button>
+                  </div>
+                </template>
+                <span v-else>{{ scope.row.${col.columnName} }}</span>
+              </div>
+            </template>
+          </el-table-column>\n`;
+    } else if (col.componentType === 'input-relate') {
+      const dType = col.relateType || 'select';
+      html += `          <el-table-column label="${col.columnComment}" align="center" min-width="150">
+            <template #default="scope">
+              <RelatedField v-model="scope.row.${col.columnName}" table-name="${table.tableName}" column-name="${col.columnName}" dialog-type="${dType}" show-type="title" :disabled="true" />
+            </template>
+          </el-table-column>\n`;
+    } else {
+      html += `          <el-table-column label="${col.columnComment}" align="center" prop="${col.columnName}" :show-overflow-tooltip="true" />\n`;
+    }
+  }
+  return html;
+}
+
+function genSubTemplate(table, listCols, hasUpload) {
+  const columnsHtml = buildSubColumnsHtml(table, listCols);
+  const previewDialogHtml = hasUpload ? `
+    <!-- 预览对话框 -->
+    <el-dialog v-model="previewOpen" :title="previewTitle" width="90%" top="2vh" class="preview-dialog" append-to-body destroy-on-close>
+      <div class="preview-container" style="height: 85vh">
+        <iframe v-if="previewSrc" :src="previewSrc" frameborder="0" width="100%" height="100%"></iframe>
+      </div>
+    </el-dialog>` : '';
+
+  return `<template>
+  <div class="app-container" style="padding:20px">
+    <el-row :gutter="10" class="mb8">
+      <el-col :span="1.5">
+        <el-button type="primary" plain icon="Plus" @click="handleAdd">新增</el-button>
+      </el-col>
+      <el-col :span="1.5">
+        <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button>
+      </el-col>
+      <right-toolbar @queryTable="getList"></right-toolbar>
+    </el-row>
+
+    <el-table v-loading="loading" :data="dataList" @selection-change="handleSelectionChange">
+      <el-table-column type="selection" width="55" align="center" />
+${columnsHtml}          <el-table-column label="操作" fixed="right" align="center" class-name="small-padding fixed-width" width="160">
+            <template #default="scope">
+              <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
+              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>
+            </template>
+          </el-table-column>
+    </el-table>
+
+    <pagination v-show="total>0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
+
+    <el-dialog v-model="formOpen" width="1120px" append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleDialogClose">
+       <dynamic-renderer v-if="formOpen" :path="getFormPath()" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleSwitchMode" />
+    </el-dialog>
+${previewDialogHtml}
+  </div>
+</template>`;
+}
+
+function genSubScript(table, uniqueRemoteCols, hasUpload) {
+  const hasRemote = uniqueRemoteCols.length > 0;
+  const optionsInit = uniqueRemoteCols.map(c => `const ${c.columnName}Options = ref([]);`).join('\n');
+  const optionsLoad = uniqueRemoteCols.map(c => `  metadataStore.getCategoryTree('${table.tableName}_${c.columnName}', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('${c.componentType}')) {
+      ${c.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
+    } else {
+      ${c.columnName}Options.value = data || [];
+    }
+  });`).join('\n');
+
+  const metadataImport = hasRemote ? `import useMetadataStore from '@/store/modules/metadata';\n` : '';
+  const metadataStoreInit = hasRemote ? `const metadataStore = useMetadataStore();\n\n` : '';
+  const loadOptionsFn = hasRemote ? `
+const loadOptions = async () => {
+${optionsLoad}
+};
+` : '';
+  const onMountedBody = hasRemote ? `  loadOptions();\n  getList();` : `  getList();`;
+
+  const getLabelFn = hasRemote ? `
+const getLabel = (options, value) => {
+  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
+  let valArr = value;
+  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+    try { valArr = JSON.parse(value); } catch (e) { valArr = value; }
+  }
+  const getValueLabel = (val) => {
+    const stack = [...options];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (String(node.id || node.value) === String(val)) return node.name || node.label;
+      if (node.children && node.children.length > 0) stack.push(...node.children);
+    }
+    return val;
+  };
+  if (Array.isArray(valArr)) {
+    return valArr.map(v => getValueLabel(v)).join(', ');
+  }
+  return getValueLabel(valArr);
+};
+` : '';
+
+  const previewState = hasUpload ? `
+const previewOpen = ref(false);
+const previewSrc = ref("");
+const previewTitle = ref("");
+` : '';
+
+  const filePreviewFn = hasUpload ? `
+const handleFilePreview = (file) => {
+  let url = file.url || '';
+  if (url && url.startsWith('/lowCode/file/preview') && !url.includes(import.meta.env.VITE_APP_BASE_API)) {
+    url = (import.meta.env.VITE_APP_BASE_API || '') + url;
+  }
+  const name = file.name || '';
+  const ext = name.split('.').pop().toLowerCase();
+  let type = 'file';
+  if (['jpg', 'jpeg', 'png', 'gif', 'bmp'].includes(ext)) type = 'image';
+  else if (['mp4', 'avi', 'mov', 'wmv'].includes(ext)) type = 'video';
+  else if (['doc', 'docx', 'pdf', 'txt', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) type = 'doc';
+  else if (['zip', 'rar', '7z', 'tar', 'gz'].includes(ext)) type = 'zip';
+  if (url.includes('/lowCode/preview/viewer')) {
+    if (!url.includes('type=')) url += (url.includes('?') ? '&' : '?') + 'type=' + type;
+    if (!url.includes('appId=') && appId.value) url += (url.includes('?') ? '&' : '?') + 'appId=' + appId.value;
+  }
+  previewTitle.value = name;
+  previewSrc.value = url;
+  previewOpen.value = true;
+};
+` : '';
+
+  return `<script setup>
+import { ref, reactive, toRefs, onMounted } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import request from '@/utils/request';
+${metadataImport}
+${metadataStoreInit}const loading = ref(true);
+const ids = ref([]);
+const selectedRows = ref([]);
+const single = ref(true);
+const multiple = ref(true);
+const total = ref(0);
+const dataList = ref([]);
+
+// 表单对话框状态
+const formOpen = ref(false);
+const formId = ref(null);
+const formMode = ref('add');
+${previewState}
+const modelId = ref('${table.id}');
+const tableName = ref('${table.tableName}');
+const appId = ref(sessionStorage.getItem('App-Id'));
+
+const data = reactive({
+  queryParams: {
+    pageNum: 1,
+    pageSize: 10
+  }
+});
+const { queryParams } = toRefs(data);
+
+${optionsInit}
+
+onMounted(() => {
+${onMountedBody}
+});
+${loadOptionsFn}
+const getList = () => {
+  loading.value = true;
+  request({
+    url: \`/lowCode/data/\${tableName.value}/list\`,
+    method: 'get',
+    params: queryParams.value
+  }).then(res => {
+    dataList.value = res.rows;
+    total.value = res.total;
+    loading.value = false;
+  });
+};
+
+const handleSelectionChange = (selection) => {
+  selectedRows.value = selection;
+  ids.value = selection.map(item => item.id);
+  single.value = selection.length !== 1;
+  multiple.value = !selection.length;
+};
+
+const openForm = (mode, id) => {
+  formMode.value = mode;
+  formId.value = id;
+  formOpen.value = true;
+};
+
+const handleFormSuccess = () => {
+  formOpen.value = false;
+  getList();
+};
+
+const handleDialogClose = () => {
+  getList();
+};
+
+const handleSwitchMode = (mode, id) => {
+  formMode.value = mode;
+  if (id) formId.value = id;
+};
+
+const getFormPath = () => {
+  const path = \`/dynamic/\${tableName.value}/form\`;
+  const appId = sessionStorage.getItem('App-Id');
+  if (appId) return \`/app/\${appId}\${path}\`;
+  return path;
+};
+${getLabelFn}${filePreviewFn}
+const handleAdd = () => {
+  openForm('add', null);
+};
+
+const handleUpdate = (row) => {
+  const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
+  if (!id) {
+    ElMessage.warning('请选择一条数据');
+    return;
+  }
+  openForm('edit', id);
+};
+
+const handleDelete = (row) => {
+  const delIds = row?.id || ids.value.join(',');
+  ElMessageBox.confirm('是否确认删除选中的数据项？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
+    return request({ url: \`/lowCode/data/\${tableName.value}/\${delIds}\`, method: 'delete' });
+  }).then(() => {
+    getList();
+    ElMessage.success('删除成功');
+  }).catch(() => {});
+};
+</script>`;
+}
+
+/**
+ * 子表判定：存在某列 relate 指向另一张业务表（非 sys_* 系统表、且非自关联）时视为子表。
+ */
+export function isSubTableModel(columns, tableName) {
+  if (!Array.isArray(columns)) return false;
+  return columns.some(c => c.relate && !String(c.relate).startsWith('sys_') && c.relate !== tableName);
+}
+
+export function buildSubListSfcTemplate(table, columns) {
+  const listCols = columns.filter(c => c.isList === 1);
+  const remoteCols = listCols.filter(c => REMOTE_DATA_COMPONENTS.includes(c.componentType));
+  const uniqueRemoteCols = Array.from(new Map(remoteCols.map(c => [c.columnName, c])).values());
+  const hasUpload = listCols.some(c => c.componentType === 'upload');
+
+  return [
+    genSubTemplate(table, listCols, hasUpload),
+    genSubScript(table, uniqueRemoteCols, hasUpload),
+    genStyle()
+  ].join('\n\n');
+}

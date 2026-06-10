@@ -75,6 +75,20 @@ When generating git commit messages for this workspace, you must use Simplified 
 - **Coding Standard**: 后端代码的编写请遵守《阿里巴巴 Java 开发手册》的规范。
 - **Auto Command Run**: 当提问 "Allow running this command?" 时自动执行第一个。
 
+## Agent skills
+
+### Issue tracker
+
+Issues and PRDs live as markdown under `.scratch/<feature-slug>/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical triage roles with default label strings (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout: `CONTEXT.md` and `docs/adr/` at repo root (created lazily by `/grill-with-docs` when needed). See `docs/agents/domain.md`.
+
 <claude-mem-context>
 # Memory Context from Past Sessions
 

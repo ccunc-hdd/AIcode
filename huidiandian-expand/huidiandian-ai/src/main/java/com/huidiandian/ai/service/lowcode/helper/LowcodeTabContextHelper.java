@@ -77,6 +77,41 @@ public class LowcodeTabContextHelper {
     }
 
     /**
+     * 步骤 2.2 专用：仅提示含图表/指标卡的 Tab 的 ECharts 初始化要求。
+     */
+    public String buildChartTabHint(String originalSource) {
+        String template = extractTemplateContent(originalSource);
+        List<TabPaneInfo> panes = extractTabPanes(template);
+        if (panes.isEmpty()) {
+            return "";
+        }
+        List<TabPaneInfo> chartPanes = new ArrayList<>();
+        for (TabPaneInfo pane : panes) {
+            String desc = describeTabContent(pane).toLowerCase();
+            String contentLower = pane.content != null ? pane.content.toLowerCase() : "";
+            if (desc.contains("图表") || desc.contains("echarts") || contentLower.contains("echarts")
+                    || contentLower.contains("chart") || contentLower.contains("指标")) {
+                chartPanes.add(pane);
+            }
+        }
+        if (chartPanes.isEmpty() && !template.toLowerCase().contains("echarts")
+                && !template.toLowerCase().contains("chart")) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("\n\n## 【步骤 2.2 · 图表 Tab 提示】\n");
+        if (!chartPanes.isEmpty()) {
+            for (TabPaneInfo pane : chartPanes) {
+                sb.append("- Tab「").append(pane.label).append("」(name=\"").append(pane.name)
+                        .append("\")：编写 init 方法，在 activeTab 切换到该 name 且 nextTick 后初始化 ECharts。\n");
+            }
+        } else {
+            sb.append("- 附录 C 含图表容器，请编写 initXxxChart + resize/dispose，禁止新建 getList/Options 加载。\n");
+        }
+        return sb.toString();
+    }
+
+    /**
      * 将 AI 遗漏的 el-tab-pane 从原始模板补回（应用字段映射）
      */
     public String mergeMissingTabPanes(String aiTemplate, String originalSource, Map<String, String> fieldMapping) {

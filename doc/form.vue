@@ -1,630 +1,640 @@
 <template>
-  <title>工作计划详情页 - 企业综合管理系统</title>
-  <meta name="keywords" content="工作计划,计划事项,审批记录,企业综合管理系统">
-  <meta name="description" content="工作计划详情页集中展示和维护工作计划的基本信息、关联计划事项及审批流转记录，支持数据编辑、关联数据管理与审批流程追溯。">
-
-  <div class="workplan-detail-container">
-    <el-tabs v-model="activeTab" type="border-card">
+  <div class="nrfb-detail-page">
+    <el-tabs v-model="activeTab" @tab-change="handleTabChange">
       <!-- 基本信息页签 -->
       <el-tab-pane label="基本信息" name="basic">
-        <!-- LC_DYNAMIC_START: form_lc_gzjh -->
-        <el-form ref="formRef" :model="form" :rules="rules" label-width="120px"
-                 data-lc-type="form" data-lc-table="lc_gzjh" data-lc-desc="工作计划基本信息表单">
-          
-          <!-- 分组1：计划概览 -->
-          <div class="form-section">
-            <div class="section-header">
-              <i class="fa fa-info-circle"></i> 计划概览
+        <!-- LC_DYNAMIC_START: form_lc_nrfb -->
+        <div data-lc-type="form" data-lc-table="lc_nrfb" data-lc-desc="内容发布基本信息">
+          <el-form ref="formRef" :model="form" :rules="formRules" label-width="120px">
+            <div class="form-section" data-lc-desc="基础信息">
+              <h4 class="section-title">基础信息</h4>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_title -->
+                  <el-form-item label="标题" prop="title" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="标题">
+                    <span v-if="isReadOnly">{{ form.title }}</span>
+                    <el-input v-else v-model="form.title" placeholder="请输入标题" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_fbt -->
+                  <el-form-item label="副标题" prop="fbt" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="副标题">
+                    <span v-if="isReadOnly">{{ form.fbt }}</span>
+                    <el-input v-else v-model="form.fbt" placeholder="请输入副标题" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+              </el-row>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_nrfb_lanmu -->
+                  <el-form-item label="内容栏目" prop="nrfb_lanmu" data-lc-type="options" data-lc-table="lc_nrfb" data-lc-desc="内容栏目">
+                    <span v-if="isReadOnly">{{ getLabel(nrfbLanmuOptions, form.nrfb_lanmu) }}</span>
+                    <el-select v-else v-model="form.nrfb_lanmu" placeholder="请选择内容栏目" style="width: 100%">
+                      <el-option v-for="item in nrfbLanmuOptions" :key="item.id" :label="item.name" :value="item.id" />
+                    </el-select>
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_category_id -->
+                  <el-form-item label="来源" prop="category_id" data-lc-type="tree" data-lc-table="lc_nrfb" data-lc-desc="来源">
+                    <span v-if="isReadOnly">{{ getLabel(categoryIdOptions, form.category_id) }}</span>
+                    <el-cascader
+                      v-else
+                      v-model="form.category_id"
+                      :options="categoryIdOptions"
+                      :props="{ label: 'name', value: 'id', children: 'children', emitPath: false }"
+                      placeholder="请选择来源"
+                      style="width: 100%"
+                    />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+              </el-row>
             </div>
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <!-- LC_DYNAMIC_START: relate_title -->
-                <el-form-item label="计划名称" prop="title" data-lc-type="relate" data-lc-table="lc_gzjh" data-lc-desc="计划名称">
-                  <el-input v-model="form.title" placeholder="请输入计划名称" />
-                </el-form-item>
-                <!-- LC_DYNAMIC_END -->
-                <!-- LC_DYNAMIC_START: tree_lc_gzjh_category -->
-                <el-form-item label="优先级" prop="category_id" data-lc-type="tree" data-lc-category-type="lc_gzjh_category_id" data-lc-desc="优先级">
-                  <el-select v-model="form.category_id" placeholder="请选择优先级" style="width: 100%">
-                    <el-option label="高" value="high" />
-                    <el-option label="中" value="medium" />
-                    <el-option label="低" value="low" />
-                  </el-select>
-                </el-form-item>
-                <!-- LC_DYNAMIC_END -->
-                <!-- LC_DYNAMIC_START: relate_zzbm -->
-                <el-form-item label="主责部门" prop="zzbm" data-lc-type="relate" data-lc-table="sys_dept" data-lc-desc="主责部门">
-                  <el-select v-model="form.zzbm" placeholder="请选择部门" style="width: 100%">
-                    <el-option label="安全部" value="dept_01" />
-                    <el-option label="技术部" value="dept_02" />
-                    <el-option label="行政部" value="dept_03" />
-                  </el-select>
-                </el-form-item>
-                <!-- LC_DYNAMIC_END -->
-                <!-- LC_DYNAMIC_START: relate_zrr -->
-                <el-form-item label="主责人" prop="zrr" data-lc-type="relate" data-lc-table="sys_user" data-lc-desc="主责人">
-                  <el-select v-model="form.zrr" placeholder="请选择主责人" style="width: 100%">
-                    <el-option label="张三" value="user_01" />
-                    <el-option label="李四" value="user_02" />
-                  </el-select>
-                </el-form-item>
-                <!-- LC_DYNAMIC_END -->
-                <!-- LC_DYNAMIC_START: relate_shzt -->
-                <el-form-item label="审核状态" prop="shzt" data-lc-type="relate" data-lc-table="lc_gzjh" data-lc-desc="审核状态">
-                  <el-input :model-value="form.shzt === 'draft' ? '草稿' : '待审核'" disabled />
-                </el-form-item>
-                <!-- LC_DYNAMIC_END -->
-              </el-col>
-              <el-col :span="12">
-                <!-- LC_DYNAMIC_START: relate_attachment -->
-                <el-form-item label="执行附件" prop="attachment" data-lc-type="relate" data-lc-table="lc_gzjh" data-lc-desc="执行附件">
-                  <FileUpload v-model="form.attachment" :limit="5" />
-                </el-form-item>
-                <!-- LC_DYNAMIC_END -->
-              </el-col>
-            </el-row>
-          </div>
 
-          <!-- 分组2：时间与进度 -->
-          <div class="form-section">
-            <div class="section-header">
-              <i class="fa fa-calendar"></i> 时间与进度
+            <div class="form-section" data-lc-desc="发布信息">
+              <h4 class="section-title">发布信息</h4>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_nrfb_zuozhe -->
+                  <el-form-item label="作者" prop="nrfb_zuozhe" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="作者">
+                    <span v-if="isReadOnly">{{ form.nrfb_zuozhe }}</span>
+                    <el-input v-else v-model="form.nrfb_zuozhe" placeholder="请输入作者" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_nrfb_fabu_riqi -->
+                  <el-form-item label="发布日期" prop="nrfb_fabu_riqi" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="发布日期">
+                    <span v-if="isReadOnly">{{ form.nrfb_fabu_riqi }}</span>
+                    <el-date-picker v-else v-model="form.nrfb_fabu_riqi" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+              </el-row>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_nrfb_guanjianci -->
+                  <el-form-item label="关键词" prop="nrfb_guanjianci" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="关键词">
+                    <span v-if="isReadOnly">{{ form.nrfb_guanjianci }}</span>
+                    <el-input v-else v-model="form.nrfb_guanjianci" placeholder="请输入关键词" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_nrfb_shenhe_zhuangtai -->
+                  <el-form-item label="审核状态" prop="nrfb_shenhe_zhuangtai" data-lc-type="options" data-lc-table="lc_nrfb" data-lc-desc="审核状态">
+                    <span v-if="isReadOnly">{{ getLabel(nrfbShenheZhuangtaiOptions, form.nrfb_shenhe_zhuangtai) }}</span>
+                    <el-select v-else v-model="form.nrfb_shenhe_zhuangtai" placeholder="请选择审核状态" style="width: 100%">
+                      <el-option v-for="item in nrfbShenheZhuangtaiOptions" :key="item.id" :label="item.name" :value="item.id" />
+                    </el-select>
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+              </el-row>
             </div>
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="开始日期" prop="kssj">
-                  <el-date-picker v-model="form.kssj" type="date" placeholder="选择开始日期" style="width: 100%" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="结束日期" prop="jssj">
-                  <el-date-picker v-model="form.jssj" type="date" placeholder="选择结束日期" style="width: 100%" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="完成进度" prop="wcjd">
-                  <el-slider v-model="form.wcjd" :min="0" :max="100" :format-tooltip="(val) => val + '%'" />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <!-- LC_DYNAMIC_START: relate_sjgzjh -->
-                <el-form-item label="上级计划" prop="sjgzjh" data-lc-type="relate" data-lc-table="lc_gzjh" data-lc-desc="上级计划">
-                  <el-input v-model="form.sjgzjh" placeholder="请选择上级计划" readonly>
-                    <template #append>
-                      <el-button @click="openPlanSelector">选择</el-button>
-                    </template>
-                  </el-input>
-                </el-form-item>
-                <!-- LC_DYNAMIC_END -->
-              </el-col>
-            </el-row>
-          </div>
 
-          <!-- 分组3：工作内容与目标 -->
-          <div class="form-section">
-            <div class="section-header">
-              <i class="fa fa-tasks"></i> 工作内容与目标
+            <div class="form-section" data-lc-desc="摘要信息">
+              <h4 class="section-title">摘要信息</h4>
+              <el-row :gutter="20">
+                <el-col :span="24">
+                  <!-- LC_DYNAMIC_START: field_summary -->
+                  <el-form-item label="摘要" prop="summary" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="摘要">
+                    <span v-if="isReadOnly">{{ form.summary }}</span>
+                    <el-input v-else type="textarea" v-model="form.summary" :rows="3" placeholder="请输入摘要" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+              </el-row>
             </div>
-            <el-form-item label="工作内容" prop="gzjh_nr">
-              <Editor v-model="form.gzjh_nr" :min-height="192" />
-            </el-form-item>
-            <el-form-item label="目标" prop="gzjh_mb">
-              <Editor v-model="form.gzjh_mb" :min-height="192" />
-            </el-form-item>
-            <el-form-item label="备注" prop="summary">
-              <el-input v-model="form.summary" type="textarea" :rows="3" placeholder="填写补充说明信息" />
-            </el-form-item>
-          </div>
 
-          <!-- 分组4：系统信息 -->
-          <div class="form-section">
-            <div class="section-header">
-              <i class="fa fa-database"></i> 系统信息
+            <div class="form-section" data-lc-desc="内容信息">
+              <h4 class="section-title">内容信息</h4>
+              <el-row :gutter="20">
+                <el-col :span="24">
+                  <!-- LC_DYNAMIC_START: field_nrfb_neirong -->
+                  <el-form-item label="内容" prop="nrfb_neirong" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="内容">
+                    <div v-if="isReadOnly" v-html="form.nrfb_neirong" class="editor-content-view"></div>
+                    <Editor v-else v-model="form.nrfb_neirong" :min-height="500" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+              </el-row>
             </div>
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="创建者">
-                  <el-input value="admin" disabled />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="创建者部门">
-                  <el-input value="安全部" disabled />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="创建者单位">
-                  <el-input value="集团总部" disabled />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="创建时间">
-                  <el-input value="2024-01-15 09:30:00" disabled />
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="修改时间">
-                  <el-input value="2024-01-20 14:22:10" disabled />
-                </el-form-item>
-              </el-col>
-            </el-row>
-          </div>
 
-          <!-- 底部操作按钮 -->
-          <div class="form-actions">
-            <el-button type="primary" @click="handleSubmit">提交</el-button>
-            <el-button type="success" @click="handleSaveDraft">保存草稿</el-button>
-            <el-button @click="handleBack">返回列表</el-button>
-          </div>
-        </el-form>
+            <div class="form-section" data-lc-desc="缩略图与多媒体资源">
+              <h4 class="section-title">缩略图与多媒体资源</h4>
+              <el-row :gutter="20">
+                <el-col :span="12" class="left-col">
+                  <div class="simple-fields">
+                    <!-- LC_DYNAMIC_START: field_nrfb_shifou_zhiding -->
+                    <el-form-item label="是否置顶" prop="nrfb_shifou_zhiding" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="是否置顶">
+                      <el-switch v-model="form.nrfb_shifou_zhiding" :disabled="isReadOnly" />
+                    </el-form-item>
+                    <!-- LC_DYNAMIC_END -->
+                    <!-- LC_DYNAMIC_START: field_nrfb_shifou_tuijian -->
+                    <el-form-item label="是否推荐" prop="nrfb_shifou_tuijian" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="是否推荐">
+                      <el-switch v-model="form.nrfb_shifou_tuijian" :disabled="isReadOnly" />
+                    </el-form-item>
+                    <!-- LC_DYNAMIC_END -->
+                  </div>
+                </el-col>
+                <el-col :span="12" class="right-col">
+                  <div class="media-fields">
+                    <!-- LC_DYNAMIC_START: field_nrfb_suoetu -->
+                    <el-form-item label="缩略图" prop="nrfb_suoetu" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="缩略图">
+                      <image-upload v-model="form.nrfb_suoetu" :action="getUploadAction('lc_nrfb')" :disabled="isReadOnly" />
+                    </el-form-item>
+                    <!-- LC_DYNAMIC_END -->
+                    <!-- LC_DYNAMIC_START: field_nrfb_shipin -->
+                    <el-form-item label="视频" prop="nrfb_shipin" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="视频">
+                      <audio-upload v-model="form.nrfb_shipin" :action="getUploadAction('lc_nrfb')" :disabled="isReadOnly" />
+                    </el-form-item>
+                    <!-- LC_DYNAMIC_END -->
+                    <!-- LC_DYNAMIC_START: field_nrfb_yinpin -->
+                    <el-form-item label="音频" prop="nrfb_yinpin" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="音频">
+                      <video-upload v-model="form.nrfb_yinpin" :action="getUploadAction('lc_nrfb')" :disabled="isReadOnly" />
+                    </el-form-item>
+                    <!-- LC_DYNAMIC_END -->
+                  </div>
+                </el-col>
+              </el-row>
+            </div>
+
+            <div class="form-section" data-lc-desc="附件信息">
+              <h4 class="section-title">附件信息</h4>
+              <el-row :gutter="20">
+                <el-col :span="24">
+                  <!-- LC_DYNAMIC_START: field_attachment -->
+                  <el-form-item label="附件" prop="attachment" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="附件">
+                    <file-upload v-model="form.attachment" :action="getUploadAction('lc_nrfb')" :disabled="isReadOnly" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+              </el-row>
+            </div>
+
+            <div class="form-section" data-lc-desc="系统信息">
+              <h4 class="section-title">系统信息</h4>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_nrfb_liulanliang -->
+                  <el-form-item label="浏览量" prop="nrfb_liulanliang" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="浏览量">
+                    <span v-if="isReadOnly">{{ form.nrfb_liulanliang }}</span>
+                    <el-input-number v-else v-model="form.nrfb_liulanliang" :min="0" placeholder="请输入浏览量" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_user_id -->
+                  <el-form-item label="创建者id" prop="user_id" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="创建者id">
+                    <span v-if="isReadOnly">{{ form.user_id }}</span>
+                    <el-input-number v-else v-model="form.user_id" placeholder="请输入创建者id" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+              </el-row>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_dept_id -->
+                  <el-form-item label="创建者所在部门id" prop="dept_id" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="创建者所在部门id">
+                    <span v-if="isReadOnly">{{ form.dept_id }}</span>
+                    <el-input-number v-else v-model="form.dept_id" placeholder="请输入创建者所在部门id" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_unit_id -->
+                  <el-form-item label="创建者所在单位id" prop="unit_id" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="创建者所在单位id">
+                    <span v-if="isReadOnly">{{ form.unit_id }}</span>
+                    <el-input-number v-else v-model="form.unit_id" placeholder="请输入创建者所在单位id" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+              </el-row>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_create_time -->
+                  <el-form-item label="创建时间" prop="create_time" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="创建时间">
+                    <span v-if="isReadOnly">{{ form.create_time }}</span>
+                    <el-date-picker v-else v-model="form.create_time" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="选择日期" style="width: 100%" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_update_time -->
+                  <el-form-item label="修改时间" prop="update_time" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="修改时间">
+                    <span v-if="isReadOnly">{{ form.update_time }}</span>
+                    <el-date-picker v-else v-model="form.update_time" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="选择日期" style="width: 100%" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+              </el-row>
+              <el-row :gutter="20">
+                <el-col :span="12">
+                  <!-- LC_DYNAMIC_START: field_audit_status -->
+                  <el-form-item label="数据审核状态" prop="audit_status" data-lc-type="relate" data-lc-table="lc_nrfb" data-lc-desc="数据审核状态">
+                    <span v-if="isReadOnly">{{ form.audit_status }}</span>
+                    <el-input v-else v-model="form.audit_status" placeholder="请输入数据审核状态" />
+                  </el-form-item>
+                  <!-- LC_DYNAMIC_END -->
+                </el-col>
+              </el-row>
+            </div>
+
+            <div class="form-actions">
+              <el-button v-if="!isReadOnly" type="primary" @click="submitForm">提交</el-button>
+              <el-button v-if="!isReadOnly" @click="handleReset">重置</el-button>
+            </div>
+          </el-form>
+        </div>
         <!-- LC_DYNAMIC_END -->
       </el-tab-pane>
 
-      <!-- 计划事项页签 -->
-      <el-tab-pane label="计划事项" name="items">
-        <div class="tab-content">
-          <!-- LC_DYNAMIC_START: table_lc_jhsx -->
-          <div data-lc-type="table" data-lc-table="lc_jhsx" data-lc-desc="计划事项列表">
-            <div class="table-toolbar">
-              <el-button type="primary" icon="el-icon-plus" @click="handleAddItem">添加计划事项</el-button>
-              <el-button type="danger" icon="el-icon-delete" :disabled="!selectedItems.length" @click="handleDeleteItem">删除</el-button>
-            </div>
-            <el-table :data="itemList" border stripe style="width: 100%" @selection-change="handleItemSelect">
-              <el-table-column type="selection" width="55" />
-              <el-table-column prop="title" label="事项名称" />
-              <el-table-column prop="fzbmmc" label="负责部门" />
-              <el-table-column prop="fzr" label="负责人" />
-              <el-table-column prop="wcjd" label="完成进度">
-                <template #default="scope">
-                  <el-progress :percentage="scope.row.wcjd" />
-                </template>
-              </el-table-column>
-              <el-table-column prop="shzt" label="审核状态">
-                <template #default="scope">
-                  <el-tag :type="scope.row.shzt === '待审核' ? 'warning' : 'info'">{{ scope.row.shzt }}</el-tag>
-                </template>
-              </el-table-column>
-              <el-table-column label="操作" width="180">
-                <template #default="scope">
-                  <el-button link type="primary" @click="handleEditItem(scope.row)">修改</el-button>
-                  <el-button link type="danger" @click="handleDeleteItem(scope.row)">删除</el-button>
-                </template>
-              </el-table-column>
-            </el-table>
-            <!-- LC_DYNAMIC_END -->
-            <!-- LC_DYNAMIC_START: pagination_jhsx -->
-            <Pagination
-              v-model:page="queryParams.pageNum"
-              v-model:limit="queryParams.pageSize"
-              :total="total"
-              @pagination="getItemList"
-              data-lc-type="list" data-lc-desc="计划事项分页"
-            />
-            <!-- LC_DYNAMIC_END -->
-          </div>
+      <!-- 内容明细页签（工具栏 + 表格由平台按 SFC_DEFAULT_LIST 注入） -->
+      <el-tab-pane label="内容明细" name="detail">
+        <!-- LC_DYNAMIC_START: table_lc_nrmx -->
+        <div data-lc-type="table" data-lc-table="lc_nrmx" data-lc-desc="内容明细子表" data-lc-var-prefix="nrmx" data-lc-parent-key="parent_id">
+          <!-- SFC_DEFAULT_LIST -->
         </div>
-
-        <!-- 新增/修改计划事项对话框 -->
-        <el-dialog v-model="itemDialogVisible" :title="itemDialogTitle" width="600px" destroy-on-close @close="handleDialogClose">
-          <!-- LC_DYNAMIC_START: form_lc_jhsx_item -->
-          <el-form ref="itemFormRef" :model="itemForm" :rules="itemRules" label-width="100px"
-                   data-lc-type="form" data-lc-table="lc_jhsx" data-lc-desc="计划事项新增编辑表单">
-            <el-form-item label="事项名称" prop="title">
-              <el-input v-model="itemForm.title" />
-            </el-form-item>
-            <el-form-item label="优先级" prop="category_id">
-              <el-select v-model="itemForm.category_id" style="width: 100%">
-                <el-option label="高" value="high" />
-                <el-option label="中" value="medium" />
-                <el-option label="低" value="low" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="负责部门" prop="fzbmmc">
-              <el-select v-model="itemForm.fzbmmc" style="width: 100%">
-                <el-option label="安全部" value="安全部" />
-                <el-option label="技术部" value="技术部" />
-              </el-select>
-            </el-form-item>
-            <el-form-item label="负责人" prop="fzr">
-              <el-input v-model="itemForm.fzr" />
-            </el-form-item>
-            <el-form-item label="开始日期" prop="kssj">
-              <el-date-picker v-model="itemForm.kssj" type="date" style="width: 100%" />
-            </el-form-item>
-            <el-form-item label="结束日期" prop="jssj">
-              <el-date-picker v-model="itemForm.jssj" type="date" style="width: 100%" />
-            </el-form-item>
-            <el-form-item label="完成进度" prop="wcjd">
-              <el-slider v-model="itemForm.wcjd" :min="0" :max="100" />
-            </el-form-item>
-            <el-form-item label="事项内容" prop="jhsx_nr">
-              <el-input v-model="itemForm.jhsx_nr" type="textarea" :rows="3" />
-            </el-form-item>
-            <el-form-item label="目标" prop="mb">
-              <el-input v-model="itemForm.mb" type="textarea" :rows="3" />
-            </el-form-item>
-            <el-form-item label="备注" prop="summary">
-              <el-input v-model="itemForm.summary" type="textarea" :rows="2" />
-            </el-form-item>
-          </el-form>
-          <!-- LC_DYNAMIC_END -->
-          <template #footer>
-            <el-button @click="itemDialogVisible = false">取消</el-button>
-            <el-button type="primary" @click="handleSaveItem">保存</el-button>
-          </template>
-        </el-dialog>
+        <!-- LC_DYNAMIC_END -->
       </el-tab-pane>
 
-      <!-- 审批记录页签 -->
-      <el-tab-pane label="审批记录" name="audit">
-        <div class="tab-content">
-          <el-timeline>
+      <!-- 操作日志页签 -->
+      <el-tab-pane label="操作日志" name="log">
+        <!-- LC_DYNAMIC_START: timeline_operate_log -->
+        <div data-lc-type="timeline" data-lc-table="" data-lc-desc="操作日志">
+          <el-timeline v-loading="auditLogLoading">
             <el-timeline-item
-              v-for="(activity, index) in auditLogs"
-              :key="index"
-              :timestamp="activity.time"
-              :type="activity.type"
+              v-for="item in auditLogs"
+              :key="item.id"
+              :timestamp="item.create_time"
               placement="top"
             >
-              <el-card>
-                <h4>{{ activity.operation }}</h4>
-                <p>{{ activity.content }}</p>
-                <span>操作人: {{ activity.user }}</span>
-              </el-card>
+              <p>{{ item.operator_name }}：{{ item.action_name }}</p>
+              <p v-if="item.remark" class="log-remark">{{ item.remark }}</p>
             </el-timeline-item>
           </el-timeline>
-          
-          <!-- ECharts 审核趋势图 -->
-          <div v-if="activeTab === 'audit'" ref="auditChartRef" style="width: 100%; height: 300px; margin-top: 20px;"></div>
+          <el-empty v-if="!auditLogLoading && !auditLogs.length" description="暂无操作记录" />
         </div>
+        <!-- LC_DYNAMIC_END -->
       </el-tab-pane>
     </el-tabs>
 
-    <!-- 上级计划选择对话框 -->
-    <el-dialog v-model="planSelectorVisible" title="选择上级计划" width="700px" destroy-on-close @close="handleDialogClose">
-      <el-input v-model="planSearch" placeholder="模糊搜索计划名称" style="margin-bottom: 15px;" />
-      <el-table :data="filteredPlanList" highlight-current-row @current-change="handleSelectPlan">
-        <el-table-column prop="title" label="计划名称" />
-        <el-table-column prop="zzbm" label="主责部门" />
-        <el-table-column prop="kssj" label="开始日期" />
-        <el-table-column prop="jssj" label="结束日期" />
-      </el-table>
-      <template #footer>
-        <el-button @click="planSelectorVisible = false">取消</el-button>
-        <el-button type="primary" @click="confirmSelectPlan">确认选择</el-button>
-      </template>
+    <!-- 内容明细弹窗 -->
+    <el-dialog
+      v-model="detailDialogVisible"
+      :title="detailDialogTitle"
+      width="70%"
+      destroy-on-close
+      :close-on-click-modal="false"
+      @close="handleDetailDialogClose"
+    >
+      <dynamic-renderer
+        v-if="detailDialogVisible"
+        :path="getRoutePath(detailFormPagePath)"
+        :id="detailFormId"
+        :mode="detailFormMode"
+        @success="handleDetailFormSuccess"
+      />
     </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, computed, onMounted, nextTick, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { ref, reactive, computed, watch, onMounted } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox } from 'element-plus';
-import * as echarts from 'echarts';
-import Editor from "@/components/Editor";
-import FileUpload from "@/components/FileUpload";
-import Pagination from "@/components/Pagination";
+import request from '@/utils/request';
 
+const props = defineProps({
+  id: { type: [String, Number], default: undefined },
+  mode: { type: String, default: undefined }
+});
+const emit = defineEmits(['success']);
+
+const route = useRoute();
 const router = useRouter();
+
 const activeTab = ref('basic');
-
-// ------------------------------------------------------------
-// 基本信息表单数据 (lc_gzjh)
-// ------------------------------------------------------------
 const formRef = ref(null);
+const tableName = ref('lc_nrfb');
+
+const recordId = computed(() => props.id || route.query.id || route.params.id || '');
+const formMode = computed(() => {
+  let m = (props.mode || route.query.mode || '').toString().toLowerCase().trim();
+  if (['edit', 'update', 'modify'].includes(m)) return 'update';
+  if (['add', 'create', 'new'].includes(m)) return 'add';
+  if (['copy', 'clone'].includes(m)) return 'copy';
+  if (['view', 'detail', 'read'].includes(m)) return 'view';
+  return recordId.value ? 'view' : 'add';
+});
+const isReadOnly = computed(() => formMode.value === 'view');
+
 const form = reactive({
-  title: '2024年度Q1安全生产检查计划',
-  summary: '本次检查旨在全面排查生产现场安全隐患，提升全员安全意识，确保Q1生产零事故。',
-  category_id: 'high', // 优先级
-  attachment: [
-    { name: '检查方案.pdf', url: 'https://example.com/checklist.pdf' },
-    { name: '责任书.docx', url: 'https://example.com/responsibility.docx' }
-  ],
-  gzjh_nr: '<p>1. 组织安全生产培训。</p><p>2. 开展现场隐患排查。</p><p>3. 建立隐患整改台账。</p>',
-  gzjh_mb: '<p>实现Q1季度安全生产零事故，隐患整改率达到100%。</p>',
-  kssj: '2024-01-01',
-  jssj: '2024-03-31',
-  wcjd: 25,
-  zzbm: 'dept_01',
-  zrr: 'user_01',
-  sjgzjh: '上级计划A',
-  shzt: 'draft' // 审核状态：draft 草稿, pending 待审核
-});
-
-const rules = {
-  title: [{ required: true, message: '请输入计划名称', trigger: 'blur' }],
-  category_id: [{ required: true, message: '请选择优先级', trigger: 'change' }],
-  kssj: [{ required: true, message: '请选择开始日期', trigger: 'change' }],
-  jssj: [{ required: true, message: '请选择结束日期', trigger: 'change' }]
-};
-
-const handleSubmit = () => {
-  formRef.value.validate((valid) => {
-    if (valid) {
-      ElMessageBox.confirm('确认提交进入审批流程？', '提示', { type: 'warning' }).then(() => {
-        form.shzt = 'pending';
-        ElMessage.success('提交成功，审核状态已变更为待审核');
-        // 实际开发中调用 PUT /lowCode/data/lc_gzjh
-      }).catch(() => {});
-    }
-  });
-};
-
-const handleSaveDraft = () => {
-  form.shzt = 'draft';
-  ElMessage.success('草稿保存成功');
-  // 实际开发中调用 PUT /lowCode/data/lc_gzjh
-};
-
-const handleBack = () => {
-  router.back();
-};
-
-// ------------------------------------------------------------
-// 上级计划选择逻辑
-// ------------------------------------------------------------
-const planSelectorVisible = ref(false);
-const planSearch = ref('');
-const selectedPlan = ref(null);
-const planList = ref([
-  { id: 1, title: '2023年度安全生产总计划', zzbm: '安全部', kssj: '2023-01-01', jssj: '2023-12-31' },
-  { id: 2, title: '2024年度行政管理工作方案', zzbm: '行政部', kssj: '2024-01-01', jssj: '2024-12-31' }
-]);
-
-const filteredPlanList = computed(() => {
-  return planList.value.filter(item => item.title.includes(planSearch.value));
-});
-
-const openPlanSelector = () => {
-  planSelectorVisible.value = true;
-  planSearch.value = '';
-};
-
-const handleSelectPlan = (row) => {
-  selectedPlan.value = row;
-};
-
-const confirmSelectPlan = () => {
-  if (selectedPlan.value) {
-    form.sjgzjh = selectedPlan.value.title;
-    planSelectorVisible.value = false;
-    ElMessage.success('上级计划选择成功');
-  } else {
-    ElMessage.warning('请选择一条上级计划');
-  }
-};
-
-// ------------------------------------------------------------
-// 计划事项管理 (lc_jhsx)
-// ------------------------------------------------------------
-const itemList = ref([]);
-const selectedItems = ref([]);
-const itemDialogVisible = ref(false);
-const itemDialogTitle = ref('');
-const itemFormRef = ref(null);
-const isEditItem = ref(false);
-const total = ref(0);
-const queryParams = reactive({
-  pageNum: 1,
-  pageSize: 10
-});
-
-const itemForm = reactive({
-  id: null,
+  id: '',
   title: '',
-  category_id: 'medium',
-  fzbmmc: '',
-  fzr: '',
-  kssj: '',
-  jssj: '',
-  wcjd: 0,
-  jhsx_nr: '',
-  mb: '',
+  fbt: '',
+  nrfb_lanmu: '',
+  category_id: '',
+  nrfb_zuozhe: '',
+  nrfb_fabu_riqi: '',
+  nrfb_guanjianci: '',
+  nrfb_shenhe_zhuangtai: '',
   summary: '',
-  shzt: '草稿'
+  nrfb_neirong: '',
+  nrfb_shifou_zhiding: false,
+  nrfb_shifou_tuijian: false,
+  nrfb_suoetu: [],
+  nrfb_shipin: [],
+  nrfb_yinpin: [],
+  attachment: [],
+  nrfb_liulanliang: 0,
+  user_id: undefined,
+  dept_id: undefined,
+  unit_id: undefined,
+  create_time: '',
+  update_time: '',
+  audit_status: ''
 });
 
-const itemRules = {
-  title: [{ required: true, message: '请输入事项名称', trigger: 'blur' }]
+const formRules = reactive({
+  title: [{ required: true, message: '请输入标题', trigger: 'blur' }],
+  nrfb_lanmu: [{ required: true, message: '请选择内容栏目', trigger: 'change' }],
+  category_id: [{ required: true, message: '请选择来源', trigger: 'change' }],
+  nrfb_fabu_riqi: [{ required: true, message: '请选择发布日期', trigger: 'change' }],
+  nrfb_shenhe_zhuangtai: [{ required: true, message: '请选择审核状态', trigger: 'change' }]
+});
+
+const nrfbLanmuOptions = ref([]);
+const categoryIdOptions = ref([]);
+const nrfbShenheZhuangtaiOptions = ref([]);
+
+const getLabel = (options, value) => {
+  if (!options || !options.length || value === undefined || value === null || value === '') return value;
+  const stack = [...options];
+  while (stack.length) {
+    const node = stack.pop();
+    if (String(node.id) === String(value)) return node.name || node.label;
+    if (node.children?.length) stack.push(...node.children);
+  }
+  return value;
 };
 
-// 模拟数据
-const mockItems = [
-  { id: 1, title: '制定检查清单', fzbmmc: '安全部', fzr: '张三', wcjd: 80, shzt: '已完成', kssj: '2024-01-01', jssj: '2024-01-10', category_id: 'high', jhsx_nr: '制定详细的安全生产检查清单', mb: '清单覆盖所有检查项' },
-  { id: 2, title: '组织安全培训', fzbmmc: '人力资源部', fzr: '李四', wcjd: 30, shzt: '进行中', kssj: '2024-01-15', jssj: '2024-01-30', category_id: 'medium', jhsx_nr: '组织全员安全知识培训', mb: '培训覆盖率达到100%' },
-  { id: 3, title: '现场隐患排查', fzbmmc: '安全部', fzr: '王五', wcjd: 10, shzt: '待审核', kssj: '2024-02-01', jssj: '2024-02-20', category_id: 'low', jhsx_nr: '对生产车间进行全面隐患排查', mb: '隐患整改率100%' }
-];
+const getUploadAction = (tName) => `${import.meta.env.VITE_APP_BASE_API || ''}/lowCode/file/upload/${tName}`;
 
-const getItemList = () => {
-  // 模拟接口请求
-  total.value = mockItems.length;
-  itemList.value = mockItems.slice((queryParams.pageNum - 1) * queryParams.pageSize, queryParams.pageNum * queryParams.pageSize);
+const loadNrfbLanmuOptions = async () => {
+  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: 'lc_nrfb_nrfb_lanmu' } });
+  if (res.code === 200) nrfbLanmuOptions.value = res.data || [];
 };
 
-const handleItemSelect = (selection) => {
-  selectedItems.value = selection;
+const loadCategoryIdOptions = async () => {
+  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: 'lc_nrfb_category_id' } });
+  if (res.code === 200) categoryIdOptions.value = res.data || [];
 };
 
-const resetItemForm = () => {
-  Object.assign(itemForm, {
-    id: null,
-    title: '',
-    category_id: 'medium',
-    fzbmmc: '',
-    fzr: '',
-    kssj: '',
-    jssj: '',
-    wcjd: 0,
-    jhsx_nr: '',
-    mb: '',
-    summary: '',
-    shzt: '草稿'
-  });
+const loadNrfbShenheZhuangtaiOptions = async () => {
+  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: 'lc_nrfb_nrfb_shenhe_zhuangtai' } });
+  if (res.code === 200) nrfbShenheZhuangtaiOptions.value = res.data || [];
 };
 
-const handleAddItem = () => {
-  resetItemForm();
-  isEditItem.value = false;
-  itemDialogTitle.value = '添加计划事项';
-  itemDialogVisible.value = true;
-};
-
-const handleEditItem = (row) => {
-  isEditItem.value = true;
-  itemDialogTitle.value = '修改计划事项';
-  Object.assign(itemForm, row);
-  itemDialogVisible.value = true;
-};
-
-const handleSaveItem = () => {
-  itemFormRef.value.validate((valid) => {
-    if (valid) {
-      if (isEditItem.value) {
-        const index = mockItems.findIndex(item => item.id === itemForm.id);
-        if (index !== -1) mockItems.splice(index, 1, { ...itemForm });
-        ElMessage.success('修改成功');
-      } else {
-        itemForm.id = mockItems.length + 1;
-        mockItems.push({ ...itemForm });
-        ElMessage.success('添加成功');
+const parseUploadFields = (row) => {
+  ['nrfb_suoetu', 'attachment', 'nrfb_shipin', 'nrfb_yinpin'].forEach((key) => {
+    if (row[key] && typeof row[key] === 'string') {
+      try {
+        form[key] = JSON.parse(row[key]);
+      } catch (e) {
+        form[key] = [];
       }
-      itemDialogVisible.value = false;
-      getItemList(); // 刷新列表
+    } else if (!row[key]) {
+      form[key] = [];
     }
   });
 };
 
-const handleDeleteItem = (row) => {
-  const ids = row.id ? [row.id] : selectedItems.value.map(item => item.id);
-  if (!ids.length) {
-    ElMessage.warning('请选择要删除的计划事项');
-    return;
+const stringifyUploadFields = (data) => {
+  const postData = { ...data };
+  ['nrfb_suoetu', 'attachment', 'nrfb_shipin', 'nrfb_yinpin'].forEach((key) => {
+    if (Array.isArray(postData[key])) postData[key] = JSON.stringify(postData[key]);
+  });
+  return postData;
+};
+
+const getDetail = async () => {
+  if (!recordId.value) return;
+  const res = await request.get(`/lowCode/data/lc_nrfb/${recordId.value}`);
+  if (res.code === 200 && res.data) {
+    parseUploadFields(res.data);
+    Object.assign(form, res.data);
   }
-  ElMessageBox.confirm('确认删除选中的计划事项？', '提示', { type: 'warning' }).then(() => {
-    ids.forEach(id => {
-      const index = mockItems.findIndex(item => item.id === id);
-      if (index !== -1) mockItems.splice(index, 1);
-    });
-    ElMessage.success('删除成功');
-    getItemList(); // 刷新列表
-  }).catch(() => {});
 };
 
-// 对话框关闭刷新
-const handleDialogClose = () => {
-  getItemList();
-};
-
-// ------------------------------------------------------------
-// 审批记录 (lc_gzjh 审核流转)
-// ------------------------------------------------------------
-const auditLogs = ref([
-  { time: '2024-01-15 09:30:00', operation: '创建计划', content: '计划创建成功，状态为草稿。', user: 'admin', type: 'primary' },
-  { time: '2024-01-20 14:22:10', operation: '提交审核', content: '提交计划进入审核流程。', user: '张三', type: 'warning' },
-  { time: '2024-01-21 10:05:00', operation: '部门主管审核', content: '审核通过，进入下一步。', user: '李四', type: 'success' },
-  { time: '2024-01-22 16:30:00', operation: '安全总监审核', content: '审核通过，计划进入执行阶段。', user: '王五', type: 'success' }
-]);
-
-const auditChartRef = ref(null);
-const initAuditChart = () => {
-  nextTick(() => {
-    if (auditChartRef.value) {
-      const chart = echarts.init(auditChartRef.value);
-      chart.setOption({
-        tooltip: { trigger: 'axis' },
-        legend: { data: ['提交次数', '通过次数'] },
-        xAxis: { type: 'category', data: ['1月', '2月', '3月', '4月', '5月', '6月'] },
-        yAxis: { type: 'value' },
-        series: [
-          { name: '提交次数', type: 'line', data: [5, 12, 8, 15, 9, 13] },
-          { name: '通过次数', type: 'line', data: [4, 10, 7, 14, 8, 12] }
-        ]
-      });
-      window.addEventListener('resize', () => chart.resize());
+const submitForm = async () => {
+  if (isReadOnly.value || !formRef.value) return;
+  await formRef.value.validate(async (valid) => {
+    if (!valid) return;
+    const isEdit = formMode.value === 'update' || formMode.value === 'edit';
+    const postData = stringifyUploadFields(form);
+    if (formMode.value === 'copy') delete postData.id;
+    const url = isEdit ? `/lowCode/data/lc_nrfb/${recordId.value}` : '/lowCode/data/lc_nrfb';
+    const method = isEdit ? 'put' : 'post';
+    const res = await request({ url, method, data: postData });
+    if (res.code === 200) {
+      ElMessage.success(isEdit ? '修改成功' : '保存成功');
+      const newId = res.data?.id || res.data || res.id;
+      emit('success', newId);
+      if (newId && !props.id) {
+        router.replace({ path: route.path, query: { ...route.query, mode: 'view', id: newId } });
+      } else {
+        getDetail();
+      }
     }
   });
 };
 
-watch(activeTab, (val) => {
-  if (val === 'audit') {
-    initAuditChart();
+const handleReset = () => {
+  formRef.value?.resetFields();
+  if (recordId.value) getDetail();
+};
+
+const getRoutePath = (path) => {
+  const appId = sessionStorage.getItem('App-Id');
+  const p = path.startsWith('/') ? path : `/${path}`;
+  return appId ? `/app/${appId}${p}` : p;
+};
+
+// ------------- 内容明细子表（lc_nrmx）-------------
+const nrmxList = ref([]);
+const nrmxTotal = ref(0);
+const nrmxLoading = ref(false);
+const selectedNrmxList = ref([]);
+const nrmxQueryParams = reactive({ pageNum: 1, pageSize: 10, parent_id: '' });
+
+const getNrmxList = async () => {
+  if (!form.id && !recordId.value) return;
+  nrmxLoading.value = true;
+  try {
+    nrmxQueryParams.parent_id = form.id || recordId.value;
+    const res = await request.get('/lowCode/data/lc_nrmx/list', { params: nrmxQueryParams });
+    if (res.code === 200) {
+      const rows = Array.isArray(res.data) ? res.data : (res.rows || []);
+      nrmxList.value = rows;
+      nrmxTotal.value = res.total || rows.length;
+    }
+  } finally {
+    nrmxLoading.value = false;
   }
+};
+
+const handleNrmxSelectionChange = (rows) => {
+  selectedNrmxList.value = rows;
+};
+
+const detailDialogVisible = ref(false);
+const detailFormPagePath = ref('/dynamic/lc_nrmx/form');
+const detailFormId = ref('');
+const detailFormMode = ref('add');
+const detailDialogTitle = computed(() => {
+  if (detailFormMode.value === 'add') return '新增内容明细';
+  if (detailFormMode.value === 'update') return '修改内容明细';
+  return '查看内容明细';
 });
 
-// ------------------------------------------------------------
-// 生命周期
-// ------------------------------------------------------------
-onMounted(() => {
-  getItemList();
-  if (activeTab.value === 'audit') {
-    initAuditChart();
+const handleAddNrmx = () => {
+  detailFormId.value = '';
+  detailFormMode.value = 'add';
+  detailDialogVisible.value = true;
+};
+
+const handleEditNrmx = (row) => {
+  detailFormId.value = row.id;
+  detailFormMode.value = 'update';
+  detailDialogVisible.value = true;
+};
+
+const handleDeleteNrmx = async (row) => {
+  await ElMessageBox.confirm('确认删除该明细？', '提示', { type: 'warning' });
+  const res = await request.delete(`/lowCode/data/lc_nrmx/${row.id}`);
+  if (res.code === 200) {
+    ElMessage.success('删除成功');
+    getNrmxList();
   }
+};
+
+const handleBatchDeleteNrmx = async () => {
+  if (!selectedNrmxList.value.length) return;
+  await ElMessageBox.confirm('确认删除选中明细？', '提示', { type: 'warning' });
+  for (const row of selectedNrmxList.value) {
+    await request.delete(`/lowCode/data/lc_nrmx/${row.id}`);
+  }
+  selectedNrmxList.value = [];
+  getNrmxList();
+};
+
+const handleDetailFormSuccess = () => {
+  detailDialogVisible.value = false;
+  getNrmxList();
+};
+
+const handleDetailDialogClose = () => {
+  getNrmxList();
+};
+
+// ------------- 操作日志时间线 -------------
+const auditLogs = ref([]);
+const auditLogLoading = ref(false);
+
+const loadAuditLogs = async () => {
+  if (!recordId.value) return;
+  auditLogLoading.value = true;
+  try {
+    const res = await request.get('/lowCode/data/lc_nrfb/operateLog', { params: { id: recordId.value } });
+    if (res.code === 200) {
+      auditLogs.value = Array.isArray(res.data) ? res.data : (res.rows || []);
+    }
+  } finally {
+    auditLogLoading.value = false;
+  }
+};
+
+const handleTabChange = (name) => {
+  if (name === 'detail') getNrmxList();
+  if (name === 'log') loadAuditLogs();
+};
+
+watch(
+  () => [recordId.value, formMode.value],
+  ([id, mode]) => {
+    if (id && !['add', 'copy'].includes(mode)) {
+      form.id = id;
+      getDetail();
+    }
+  },
+  { immediate: true }
+);
+
+onMounted(async () => {
+  await Promise.all([loadNrfbLanmuOptions(), loadCategoryIdOptions(), loadNrfbShenheZhuangtaiOptions()]);
+  if (activeTab.value === 'detail') getNrmxList();
+  if (activeTab.value === 'log') loadAuditLogs();
 });
 </script>
 
-<style scoped lang="scss">
-.workplan-detail-container {
+<style scoped>
+.nrfb-detail-page {
   padding: 20px;
-  background-color: #f5f7fa;
-  min-height: 100vh;
 }
 
 .form-section {
-  background: #fff;
-  padding: 15px 20px;
-  margin-bottom: 15px;
+  margin-bottom: 20px;
+  padding: 15px;
+  border: 1px solid #ebeef5;
   border-radius: 4px;
-  box-shadow: 0 1px 3px rgba(0,0,0,0.1);
-  
-  .section-header {
-    font-size: 16px;
-    font-weight: bold;
-    margin-bottom: 15px;
-    padding-bottom: 10px;
-    border-bottom: 1px solid #ebeef5;
-    color: #303133;
-    
-    i {
-      margin-right: 5px;
-      color: #409eff;
-    }
-  }
+}
+
+.section-title {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 15px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #ebeef5;
+  color: #303133;
+}
+
+.left-col,
+.right-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.media-fields,
+.simple-fields {
+  display: flex;
+  flex-direction: column;
 }
 
 .form-actions {
-  text-align: right;
-  margin-top: 20px;
-  padding-top: 15px;
+  padding: 20px 0;
+  text-align: center;
   border-top: 1px solid #ebeef5;
 }
 
-.table-toolbar {
+.sub-table-toolbar {
+  margin-bottom: 12px;
   display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 15px;
+  gap: 10px;
 }
 
-.tab-content {
-  padding: 10px 0;
+.log-remark {
+  color: #909399;
+  font-size: 12px;
 }
 
-:deep(.el-tabs__content) {
-  padding: 0 15px;
-}
-
-/* 覆盖 element-plus 某些样式，保证布局整洁 */
-:deep(.el-tabs--border-card) {
-  box-shadow: 0 2px 12px 0 rgba(0,0,0,0.1);
-  border-radius: 4px;
-}
-
-:deep(.el-timeline-item__content) {
-  margin-left: 10px;
-}
-
-:deep(.el-timeline-item__wrapper) {
-  padding-left: 28px;
+.editor-content-view {
+  padding: 10px 15px;
+  min-height: 100px;
 }
 </style>

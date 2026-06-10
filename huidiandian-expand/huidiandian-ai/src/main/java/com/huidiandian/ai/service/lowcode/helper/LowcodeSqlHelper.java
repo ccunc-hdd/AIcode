@@ -16,6 +16,10 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import com.alibaba.fastjson2.JSON;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcModelColumn;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.service.ISysLcModelService;
 
 /**
  * SqlHelper 辅助类
@@ -26,50 +30,155 @@ import com.huidiandian.common.utils.StringUtils;
 public class LowcodeSqlHelper {
 
     private static final Logger log = LoggerFactory.getLogger(LowcodeSqlHelper.class);
+
+    private static final Pattern FROM_MAIN_TABLE = Pattern.compile(
+            "(?is)\\bFROM\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+    private static final Pattern T_COLUMN_REF = Pattern.compile("\\bt\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+    private static final Pattern MISJOIN_DEPT_ON_NAME = Pattern.compile(
+            "(?is)LEFT\\s+JOIN\\s+sys_dept\\s+\\w+\\s+ON\\s+\\w+\\.dept_id\\s*=\\s*t\\.([a-zA-Z_][a-zA-Z0-9_]*)");
+    private static final Pattern MISJOIN_USER_ON_NAME = Pattern.compile(
+            "(?is)LEFT\\s+JOIN\\s+sys_user\\s+\\w+\\s+ON\\s+\\w+\\.user_id\\s*=\\s*t\\.([a-zA-Z_][a-zA-Z0-9_]*)");
+
+    private static final Set<String> SYSTEM_TABLE_COLUMNS = Set.of(
+            "id", "create_by", "create_time", "update_by", "update_time", "del_flag", "remark",
+            "dept_id", "user_name", "nick_name", "dept_name", "parent_id", "ancestors", "order_num", "status");
+
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    private ISysLcModelService modelService;
+
     public List<String> extractSqls(String content) {
         List<String> sqls = new ArrayList<>();
-        int startIdx = content.indexOf("<sqls>");
-        int endIdx = content.indexOf("</sqls>");
-        String target = content;
-        if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
-            target = content.substring(startIdx + 6, endIdx);
+        if (StringUtils.isEmpty(content)) {
+            return sqls;
         }
-        
-        Pattern pattern = Pattern.compile("```(?:sql)?\\s*([\\s\\S]+?)\\s*```");
-        Matcher matcher = pattern.matcher(target);
+        String target = extractSqlsBlock(content);
+
+        Pattern fenced = Pattern.compile("```(?:sql)?\\s*([\\s\\S]+?)\\s*```", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = fenced.matcher(target);
         while (matcher.find()) {
-            sqls.add(matcher.group(1).trim());
+            appendSqlIfValid(sqls, matcher.group(1).trim());
         }
-        
+
         if (sqls.isEmpty()) {
-            String[] lines = target.split("\n");
-            StringBuilder sb = new StringBuilder();
-            boolean recording = false;
-            for (String line : lines) {
-                String trimmed = line.trim();
-                if (trimmed.toUpperCase().startsWith("SELECT") || trimmed.toUpperCase().startsWith("UPDATE")) {
-                    recording = true;
-                }
-                if (recording) {
-                    if (trimmed.startsWith("-") || trimmed.startsWith("#") || trimmed.isEmpty()) {
-                        if (sb.length() > 0) {
-                            sqls.add(sb.toString().trim());
-                            sb = new StringBuilder();
-                            recording = false;
-                        }
-                    } else {
-                        sb.append(line).append("\n");
-                    }
-                }
+            Pattern labeled = Pattern.compile(
+                    "(?is)SQL\\s*语句[：:]\\s*([\\s\\S]*?)(?=\\n\\s*-\\s*请求参数|\\n###\\s*服务|$)");
+            matcher = labeled.matcher(target);
+            while (matcher.find()) {
+                appendSqlIfValid(sqls, matcher.group(1).trim());
             }
-            if (sb.length() > 0) {
-                sqls.add(sb.toString().trim());
+        }
+
+        if (sqls.isEmpty()) {
+            for (String scanned : extractSqlsByLineScan(target)) {
+                appendSqlIfValid(sqls, scanned);
             }
         }
         return sqls;
+    }
+
+    /**
+     * 步骤 1.1 接口方案表中是否存在「是否需要自定义服务 = 是」的行。
+     */
+    public boolean step11RequiresCustomSql(String step11Result) {
+        if (StringUtils.isEmpty(step11Result)) {
+            return true;
+        }
+        Pattern yesRow = Pattern.compile("\\|[^\\n]+\\|[^\\n]+\\|\\s*是\\s*\\|", Pattern.MULTILINE);
+        if (yesRow.matcher(step11Result).find()) {
+            return true;
+        }
+        if (step11Result.matches("(?is).*是否需要自定义服务[^\\n=]*=\\s*是.*")) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * AI 明确表示无需自定义 SQL（与步骤 1.1 全为默认列表/通用接口一致）。
+     */
+    public boolean isExplicitNoSqlResponse(String content) {
+        if (StringUtils.isEmpty(content)) {
+            return false;
+        }
+        String lower = content.toLowerCase();
+        String[] keywords = {
+                "无需自定义", "无需编写", "不需要自定义", "不需自定义", "不编写任何 sql", "不编写sql",
+                "无自定义 sql", "无自定义sql", "no custom sql", "no sql", "无sql", "none", "无需", "不需"
+        };
+        for (String keyword : keywords) {
+            if (lower.contains(keyword)) {
+                return true;
+            }
+        }
+        if (content.contains("<sqls>") && !content.toUpperCase().contains("SELECT")
+                && !content.toUpperCase().contains("UPDATE")) {
+            return content.contains("无需") || content.contains("默认列表") || content.contains("通用接口")
+                    || content.contains("无需自定义");
+        }
+        return false;
+    }
+
+    private String extractSqlsBlock(String content) {
+        int startIdx = content.indexOf("<sqls>");
+        int endIdx = content.indexOf("</sqls>");
+        if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
+            return content.substring(startIdx + 6, endIdx);
+        }
+        return content;
+    }
+
+    private void appendSqlIfValid(List<String> sqls, String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return;
+        }
+        String cleaned = sql.replaceAll("(?m)^\\s*```(?:sql)?\\s*$", "")
+                .replaceAll("(?m)^\\s*```\\s*$", "").trim();
+        if (cleaned.toUpperCase().startsWith("SELECT") || cleaned.toUpperCase().startsWith("UPDATE")) {
+            sqls.add(cleaned);
+        }
+    }
+
+    private List<String> extractSqlsByLineScan(String target) {
+        List<String> result = new ArrayList<>();
+        String[] lines = target.split("\n");
+        StringBuilder sb = new StringBuilder();
+        boolean recording = false;
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (isSqlSectionBoundary(trimmed)) {
+                if (sb.length() > 0) {
+                    result.add(sb.toString().trim());
+                    sb = new StringBuilder();
+                }
+                recording = false;
+                continue;
+            }
+            if (trimmed.toUpperCase().startsWith("SELECT") || trimmed.toUpperCase().startsWith("UPDATE")) {
+                recording = true;
+            }
+            if (recording) {
+                sb.append(line).append("\n");
+            }
+        }
+        if (sb.length() > 0) {
+            result.add(sb.toString().trim());
+        }
+        return result;
+    }
+
+    private boolean isSqlSectionBoundary(String trimmed) {
+        if (StringUtils.isEmpty(trimmed)) {
+            return false;
+        }
+        return trimmed.startsWith("###")
+                || trimmed.startsWith("- 请求参数")
+                || trimmed.startsWith("- 响应参数")
+                || trimmed.startsWith("请求参数")
+                || trimmed.startsWith("响应参数")
+                || (trimmed.startsWith("-") && trimmed.contains("编码建议"));
     }
 
     /**
@@ -77,10 +186,16 @@ public class LowcodeSqlHelper {
      * 与提示词 3.3 红线三保持一致。
      */
     public String autoFixSql(String sql) {
+        return autoFixSql(sql, null);
+    }
+
+    public String autoFixSql(String sql, SysLcPageSource source) {
         if (StringUtils.isEmpty(sql)) {
             return sql;
         }
-        return wrapBareEqualityFilters(sql);
+        String fixed = wrapBareEqualityFilters(sql);
+        fixed = simplifyRedundantJoinsForDirectColumns(fixed, source);
+        return fixed;
     }
 
     /**
@@ -103,11 +218,20 @@ public class LowcodeSqlHelper {
     }
 
     public String validateSql(String sql) {
+        return validateSql(sql, null);
+    }
+
+    public String validateSql(String sql, SysLcPageSource source) {
         if (StringUtils.isEmpty(sql)) {
             return "SQL语句为空";
         }
 
-        sql = autoFixSql(sql);
+        sql = autoFixSql(sql, source);
+
+        String physicalColumnError = validateMainTablePhysicalColumns(sql, source);
+        if (physicalColumnError != null) {
+            return physicalColumnError;
+        }
 
         String lowerSql = sql.toLowerCase();
         String[] bannedKeywords = {
@@ -171,10 +295,112 @@ public class LowcodeSqlHelper {
             hint = "\n【修正提示】Dry-run 将占位符替换后出现了 '= NULL'。"
                     + "请将所有 WHERE 过滤改为可选参数模板："
                     + "( :param IS NULL OR :param = '' OR t.field = :param )";
-        } else if (dbMessage != null && dbMessage.contains("doesn't exist")) {
-            hint = "\n【修正提示】表或列不存在，请严格对照附录 B 物理字段白名单，删除不存在的列。";
+        } else if (dbMessage != null && (dbMessage.contains("doesn't exist")
+                || dbMessage.contains("Unknown column"))) {
+            hint = "\n【修正提示】表或列不存在，请严格对照附录 B 物理字段白名单，删除不存在的列。"
+                    + "子表列表请用主表外键（如 gzjh_id）过滤，勿用主表字段（如 gzlc）；"
+                    + "若 fzbmmc/fzr 等为子表物理列则直接 SELECT t.xxx，禁止 JOIN sys_dept/sys_user。";
         }
         return dbMessage + hint + "\nDry-run SQL: " + prepareExplainSql(sql);
+    }
+
+    /**
+     * 在 EXPLAIN 前校验主表别名 t 引用的物理列是否存在于模型白名单。
+     */
+    private String validateMainTablePhysicalColumns(String sql, SysLcPageSource source) {
+        if (source == null || StringUtils.isEmpty(sql)) {
+            return null;
+        }
+        Matcher fromMatcher = FROM_MAIN_TABLE.matcher(sql);
+        if (!fromMatcher.find()) {
+            return null;
+        }
+        String tableName = fromMatcher.group(1);
+        Set<String> allowed = loadTableColumnsByName(tableName);
+        if (allowed.isEmpty()) {
+            return null;
+        }
+        List<String> unknown = new ArrayList<>();
+        Matcher colMatcher = T_COLUMN_REF.matcher(sql);
+        while (colMatcher.find()) {
+            String col = colMatcher.group(1);
+            if (allowed.contains(col) || allowed.contains(LowcodeVueTextUtil.toCamelCase(col))) {
+                continue;
+            }
+            unknown.add(col);
+        }
+        if (unknown.isEmpty()) {
+            return null;
+        }
+        return "物理列校验失败：表 " + tableName + " 不存在以下列：" + String.join(", ", unknown)
+                + "。请对照附录 B 删除或改写；子表过滤请用外键列（如 gzjh_id），"
+                + "若展示列本身为物理列则禁止 JOIN 关联表做名称转换。";
+    }
+
+    /**
+     * 当 JOIN 目标列实为子表物理列（如 fzbmmc 存部门名称）时，去掉多余 JOIN，改回 t.col。
+     */
+    private String simplifyRedundantJoinsForDirectColumns(String sql, SysLcPageSource source) {
+        if (source == null || StringUtils.isEmpty(sql)) {
+            return sql;
+        }
+        Matcher fromMatcher = FROM_MAIN_TABLE.matcher(sql);
+        if (!fromMatcher.find()) {
+            return sql;
+        }
+        String tableName = fromMatcher.group(1);
+        Set<String> physicalCols = loadTableColumnsByName(tableName);
+        if (physicalCols.isEmpty()) {
+            return sql;
+        }
+        String result = sql;
+        Matcher deptJoin = MISJOIN_DEPT_ON_NAME.matcher(result);
+        if (deptJoin.find()) {
+            String col = deptJoin.group(1);
+            if (physicalCols.contains(col)) {
+                result = result.replaceAll("(?is)LEFT\\s+JOIN\\s+sys_dept\\s+\\w+\\s+ON\\s+\\w+\\.dept_id\\s*=\\s*t\\."
+                        + Pattern.quote(col) + "\\s*", "");
+                result = result.replaceAll("(?is)\\w+\\.dept_name\\s+AS\\s+" + Pattern.quote(col), "t." + col + " AS " + col);
+                log.info("已移除子表多余 sys_dept JOIN，改回 t.{}", col);
+            }
+        }
+        Matcher userJoin = MISJOIN_USER_ON_NAME.matcher(result);
+        if (userJoin.find()) {
+            String col = userJoin.group(1);
+            if (physicalCols.contains(col)) {
+                result = result.replaceAll("(?is)LEFT\\s+JOIN\\s+sys_user\\s+\\w+\\s+ON\\s+\\w+\\.user_id\\s*=\\s*t\\."
+                        + Pattern.quote(col) + "\\s*", "");
+                result = result.replaceAll("(?is)\\w+\\.nick_name\\s+AS\\s+" + Pattern.quote(col), "t." + col + " AS " + col);
+                result = result.replaceAll("(?is)\\w+\\.user_name\\s+AS\\s+" + Pattern.quote(col), "t." + col + " AS " + col);
+                log.info("已移除子表多余 sys_user JOIN，改回 t.{}", col);
+            }
+        }
+        return result;
+    }
+
+    private Set<String> loadTableColumnsByName(String tableName) {
+        Set<String> columns = new LinkedHashSet<>(SYSTEM_TABLE_COLUMNS);
+        if (StringUtils.isEmpty(tableName) || modelService == null) {
+            return columns;
+        }
+        SysLcModelTable query = new SysLcModelTable();
+        query.setTableName(tableName);
+        List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
+        if (tables == null) {
+            return columns;
+        }
+        for (SysLcModelTable table : tables) {
+            List<SysLcModelColumn> modelColumns = modelService.selectModelColumnList(table.getId());
+            if (modelColumns == null) {
+                continue;
+            }
+            for (SysLcModelColumn column : modelColumns) {
+                if (column != null && StringUtils.isNotEmpty(column.getColumnName())) {
+                    columns.add(column.getColumnName());
+                }
+            }
+        }
+        return columns;
     }
 
     /**

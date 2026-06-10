@@ -222,7 +222,7 @@ import { ref, reactive, toRefs, getCurrentInstance, onMounted, watch } from 'vue
 import { useRoute } from 'vue-router';
 import { listPageSource, getPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
 import { listModelTable, getModelTable, listModelColumnWithParam } from "@/api/lowCode/model";
-import { buildSfcTemplate, buildListSfcTemplate, buildMobileSfcTemplate, buildMobileListSfcTemplate } from "@/utils/sfcGenerator";
+import { buildSfcTemplate, buildListSfcTemplate, buildSubListSfcTemplate, isSubTableModel, buildMobileSfcTemplate, buildMobileListSfcTemplate } from "@/utils/sfcGenerator";
 import { listCategoryTree } from "@/api/system/categoryTree";
 import MonacoEditor from "@/components/lowCode/MonacoEditor.vue";
 import request from '@/utils/request';
@@ -613,7 +613,9 @@ function handleRegenerateFormPage() {
 
             // 生成并保存列表页
             if (genForm.types.includes('list')) {
-                const vueListSource = terminal === 'pc' ? buildListSfcTemplate(table, columns) : buildMobileListSfcTemplate(table, columns);
+                const vueListSource = terminal === 'pc'
+                    ? (isSubTableModel(columns, table.tableName) ? buildSubListSfcTemplate(table, columns) : buildListSfcTemplate(table, columns))
+                    : buildMobileListSfcTemplate(table, columns);
                 const pageName = (table.tableComment || table.moduleName || '未命名') + "管理" + terminalSuffix;
                 if (existingList) {
                     existingList.vueSource = vueListSource;

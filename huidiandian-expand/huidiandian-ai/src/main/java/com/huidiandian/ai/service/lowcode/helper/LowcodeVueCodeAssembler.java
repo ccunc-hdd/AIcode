@@ -45,13 +45,16 @@ public class LowcodeVueCodeAssembler {
         String modelTableName = source != null ? source.getModelTableName() : null;
         template = templateProcessor.normalizeGeneratedTemplate(template, originalVueSource, fieldMapping,
                 step11Result, modelTableName);
-        if (StringUtils.isNotEmpty(formBindingsResult)) {
+        if (StringUtils.isNotEmpty(formBindingsResult) || needsLayoutInjection(template)) {
             template = pageLayoutCompiler.injectGeneratedLayout(template, formBindingsResult, source);
         }
         template = this.ensureDynamicRendererDialog(template, originalVueSource);
         template = fixDynamicRendererIdProp(template);
         String script = scriptFixer.normalizeGeneratedScript(LowcodeVueTextUtil.cleanCodeBlock(step22Result), originalVueSource, formPagePath,
-                jsonText, services, step11Result, fieldMapping, source);
+                jsonText, services, step11Result, fieldMapping, source, formBindingsResult);
+        script = scriptFixer.injectMissingTemplateBindings(script, template);
+        script = scriptFixer.deduplicateConstDeclarations(script);
+        script = LowcodeVueTextUtil.repairOrphanedCatchFragments(script);
         dataServiceHelper.reconcileServicesFromScript(services, script, step12Result);
         dataServiceHelper.enrichServicesReqParams(services);
         template = templateProcessor.fixStaticOptionsInTemplate(template, script);
@@ -106,6 +109,14 @@ public class LowcodeVueCodeAssembler {
             return template.replaceFirst("(?is)<el-dialog.*?</el-dialog>", Matcher.quoteReplacement(standardDialog));
         }
         return template + "\n" + standardDialog;
+    }
+
+    private static boolean needsLayoutInjection(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return false;
+        }
+        return template.contains("SFC_FIELD:") || template.contains("SFC_DEFAULT_LIST")
+                || template.contains("LC_DYNAMIC_START: table_");
     }
 
     /** dynamic-renderer 须使用 :id 传递主键，data-id 无法被识别为 props.id */

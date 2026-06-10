@@ -19,8 +19,12 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeFieldMappingHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePromptContextInjector;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeTabContextHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeBuildServiceClient;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeChartStatsJsonFilter;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeAssembler;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeValidator;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCustomScriptMerger;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
@@ -74,6 +78,12 @@ public class LowcodeAgentVueBuildService {
     @Autowired
     private SysLcDynamicPageService sysLcDynamicPageService;
 
+    @Autowired
+    private LowcodeBuildServiceClient buildServiceClient;
+
+    @Autowired
+    private LowcodeVueCustomScriptMerger customScriptMerger;
+
     /**
      * @return true 表示编译成功；false 表示失败且已推送 error
      */
@@ -82,18 +92,17 @@ public class LowcodeAgentVueBuildService {
         SysLcPageSource source = ctx.getSource();
         PromptReqVo step22Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_22, ctx.getVo());
         String step22PromptBase = promptService.prompt(step22Req);
+        String chartStatsJson = LowcodeChartStatsJsonFilter.filterChartStatsServicesJson(jsonText);
         step22PromptBase = step22PromptBase.replace("{generated_base_script}", step21Result)
-                .replace("{generated_json_config}", jsonText);
+                .replace("{generated_json_config}", chartStatsJson);
         step22PromptBase = pageContextHelper.injectAnalysisResult(step22PromptBase, step11Result);
         String originalVueSource = source.getVueSource();
         String tabConversionHint = tabContextHelper.buildTabConversionHint(originalVueSource);
         if (StringUtils.isNotEmpty(tabConversionHint)) {
             sseHelper.sendProgress(ctx.getEmitter(), "info", "检测到多标签页结构，将逐页转换全部 el-tab-pane...");
         }
-        step22PromptBase += tabConversionHint;
+        step22PromptBase += tabContextHelper.buildChartTabHint(originalVueSource);
         String formPagePath = pageContextHelper.resolveFormPagePath(source);
-        step22PromptBase += promptContextInjector.buildScriptStepEnhancement(source, originalVueSource,
-                step11Result, formPagePath);
 
         PromptReqVo step3Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_3, ctx.getVo());
         String step3PromptBase = promptService.prompt(step3Req);
@@ -107,18 +116,19 @@ public class LowcodeAgentVueBuildService {
 
         while (vueRetry < LowcodeAgentConstants.MAX_RETRY) {
             if (vueRetry == 0) {
-                sseHelper.sendProgress(ctx.getEmitter(), "progress", "[5/7] 正在合并补全高级逻辑与 ECharts 渲染脚本...");
+                sseHelper.sendProgress(ctx.getEmitter(), "progress", "[5/7] 正在生成图表与统计数据服务 Script（其余由 sfc-generator 注入）...");
             } else {
                 sseHelper.sendProgress(ctx.getEmitter(), "warning",
                         "Vue 代码校验/编译失败，正在进行第 " + vueRetry + " 次自动修复...");
             }
 
             String step22Result = scriptStepService.generateAdvancedScript(step22PromptBase, vueRetry, vueErrorContext);
-            sseHelper.sendProgress(ctx.getEmitter(), "script", step22Result);
+            String mergedAiScript = customScriptMerger.assembleScriptInput(step21Result, step22Result, originalVueSource);
+            sseHelper.sendProgress(ctx.getEmitter(), "script", mergedAiScript);
 
             sseHelper.sendProgress(ctx.getEmitter(), "progress", "[6/7] 正在重写 HTML 模板，实现动态数据绑定...");
-            String step3Prompt = step3PromptBase + promptContextInjector.buildTemplateStepEnhancement(step22Result);
-            String step3Result = scriptStepService.generateTemplate(step3Prompt, step22Result, vueRetry,
+            String step3Prompt = step3PromptBase + promptContextInjector.buildTemplateStepEnhancement(mergedAiScript);
+            String step3Result = scriptStepService.generateTemplate(step3Prompt, mergedAiScript, vueRetry,
                     vueErrorContext);
             sseHelper.sendProgress(ctx.getEmitter(), "template", step3Result);
 
@@ -139,8 +149,13 @@ public class LowcodeAgentVueBuildService {
             }
 
             sseHelper.sendProgress(ctx.getEmitter(), "progress", "[7/7] 正在合并代码并进行 Vue 静态校验...");
-            List<String> unresolvedCodes = dataServiceHelper.reconcileServicesFromScriptChecked(services, step22Result,
-                    step12Result);
+            String finalVueCode = vueCodeAssembler.assembleFinalVueCode(step3Result, mergedAiScript, originalVueSource,
+                    formPagePath, jsonText, services, step11Result, step12Result, fieldMapping, source,
+                    ctx.getPageLayoutResult());
+            sseHelper.sendProgress(ctx.getEmitter(), "info", "代码合并完成，正在进行静态校验...");
+            String assembledScript = LowcodeVueTextUtil.extractVueBlock(finalVueCode, "script");
+            List<String> unresolvedCodes = dataServiceHelper.filterResolvableServiceCodes(
+                    dataServiceHelper.reconcileServicesFromScriptChecked(services, assembledScript, step12Result));
             if (!unresolvedCodes.isEmpty()) {
                 String missMsg = "Script 引用了以下数据服务但未找到对应配置，请确认服务编码正确：" + unresolvedCodes;
                 sseHelper.sendProgress(ctx.getEmitter(), "warning", missMsg);
@@ -151,9 +166,6 @@ public class LowcodeAgentVueBuildService {
                     continue;
                 }
             }
-            String finalVueCode = vueCodeAssembler.assembleFinalVueCode(step3Result, step22Result, originalVueSource,
-                    formPagePath, jsonText, services, step11Result, step12Result, fieldMapping, source,
-                    ctx.getPageLayoutResult());
 
             String staticValidation = vueCodeValidator.validateGeneratedVue(finalVueCode, services, fieldMapping,
                     source, originalVueSource);
@@ -173,7 +185,18 @@ public class LowcodeAgentVueBuildService {
                         "【提示】表格列与数据服务字段可能不匹配，请人工核对：" + fieldMappingHint);
             }
 
-            sseHelper.sendProgress(ctx.getEmitter(), "info", "Vue 静态校验通过，正在调用 Vite 编译构建引擎...");
+            sseHelper.sendProgress(ctx.getEmitter(), "info", "静态校验通过，正在进行 Vite 语法 dry-run...");
+            String viteDryRun = buildServiceClient.validateVueSource(finalVueCode);
+            if (!LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(viteDryRun)) {
+                vueErrorContext = "Vite 语法 dry-run 失败：" + viteDryRun;
+                vueRetry++;
+                log.warn("Vite dry-run 失败，重试次数: {}, 错误: {}", vueRetry, vueErrorContext);
+                sseHelper.sendProgress(ctx.getEmitter(), "warning", vueErrorContext);
+                continue;
+            }
+
+            sseHelper.sendProgress(ctx.getEmitter(), "info",
+                    "Vite 语法校验通过，正在完整编译（若并发繁忙最多排队 3 分钟）...");
             source.setVueSource(finalVueCode);
             sysLcDynamicPageService.saveSource(source);
             try {

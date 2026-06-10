@@ -1,5 +1,6 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,14 +48,27 @@ public class LowcodePageLayoutCompiler {
     private ISysLcModelService modelService;
 
     public String injectGeneratedLayout(String template, String layoutContent, SysLcPageSource source) {
-        if (StringUtils.isEmpty(template) || StringUtils.isEmpty(layoutContent)) {
+        if (StringUtils.isEmpty(template)) {
             return template;
         }
-        LowcodePageLayoutDescriptor layout = layoutParser.parse(layoutContent);
-        if (layout.getFormBlocks().isEmpty() && layout.getListBlocks().isEmpty()) {
-            return template;
-        }
+        boolean hasPlaceholders = template.contains("SFC_FIELD:") || template.contains("SFC_DEFAULT_LIST");
+        LowcodePageLayoutDescriptor layout = StringUtils.isNotEmpty(layoutContent)
+                ? layoutParser.parse(layoutContent) : new LowcodePageLayoutDescriptor();
         String defaultTable = resolveDefaultTable(source, template);
+        if (layout.getFormBlocks().isEmpty() && layout.getListBlocks().isEmpty()) {
+            if (hasPlaceholders || StringUtils.isNotEmpty(defaultTable)) {
+                layout = deriveFromTemplate(template, defaultTable);
+                log.info("布局 JSON 为空或解析失败，已从 Template 推导表单字段 {} 个、列表区块 {} 个",
+                        layout.getFormBlocks().stream().mapToInt(b -> b.getFields().size()).sum(),
+                        layout.getListBlocks().size());
+            }
+        } else if (hasPlaceholders) {
+            supplementLayoutFromTemplate(layout, template, defaultTable);
+        }
+        ensureListBlocksFromTemplate(layout, template, defaultTable);
+        if (layout.getFormBlocks().isEmpty() && layout.getListBlocks().isEmpty() && !hasPlaceholders) {
+            return template;
+        }
         String result = injectSfcPlaceholders(template, layout, source);
         int formCount = 0;
         int listCount = 0;
@@ -99,12 +113,19 @@ public class LowcodePageLayoutCompiler {
                 continue;
             }
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
-            String markerId = StringUtils.isNotEmpty(listBlock.getMarkerId())
-                    ? listBlock.getMarkerId() : "table_" + tableName;
-            String generated = listGenerator.buildLcDynamicListBlock(markerId, table, columns);
+            String markerId = resolveListMarkerId(result, listBlock, tableName);
+            if (StringUtils.isEmpty(markerId)) {
+                log.warn("列表区块跳过：Template 中未找到 markerId/table={}", tableName);
+                continue;
+            }
+            String generated = Boolean.TRUE.equals(listBlock.getSubTable())
+                    ? listGenerator.buildLcDynamicSubTableBlock(markerId, table, columns, listBlock.getVarPrefix())
+                    : listGenerator.buildLcDynamicListBlock(markerId, table, columns);
             if (hasLcBlock(result, markerId)) {
                 result = replaceLcBlock(result, markerId, generated);
                 listCount++;
+            } else {
+                log.warn("列表区块跳过：未找到 LC_DYNAMIC 标记 {}", markerId);
             }
         }
 
@@ -132,6 +153,7 @@ public class LowcodePageLayoutCompiler {
                 listBinding.setMarkerId(markerId);
                 listBinding.setTableName(extractAttr(block, "data-lc-table", defaultTable));
                 listBinding.setUseDefault(true);
+                enrichListBindingFromBlock(block, listBinding);
                 layout.getListBlocks().add(listBinding);
                 continue;
             }
@@ -140,6 +162,7 @@ public class LowcodePageLayoutCompiler {
                 listBinding.setMarkerId(markerId);
                 listBinding.setTableName(extractAttr(block, "data-lc-table", defaultTable));
                 listBinding.setUseDefault(true);
+                enrichListBindingFromBlock(block, listBinding);
                 layout.getListBlocks().add(listBinding);
                 continue;
             }
@@ -164,7 +187,18 @@ public class LowcodePageLayoutCompiler {
             binding.setTableName(defaultTable);
             formFields.putIfAbsent("prop_" + prop, binding);
         }
-        formBlock.setFields(List.copyOf(formFields.values()));
+        Matcher sfcFieldMatcher = Pattern.compile("<!--\\s*SFC_FIELD:([a-zA-Z0-9_]+)\\s*-->").matcher(template);
+        while (sfcFieldMatcher.find()) {
+            String columnName = sfcFieldMatcher.group(1);
+            if (formFields.values().stream().anyMatch(f -> columnName.equals(f.getColumnName()))) {
+                continue;
+            }
+            LowcodeFormFieldBinding binding = new LowcodeFormFieldBinding();
+            binding.setColumnName(columnName);
+            binding.setTableName(defaultTable);
+            formFields.putIfAbsent("sfc_" + columnName, binding);
+        }
+        formBlock.setFields(new ArrayList<>(formFields.values()));
         if (!formBlock.getFields().isEmpty()) {
             layout.getFormBlocks().add(formBlock);
         }
@@ -261,11 +295,12 @@ public class LowcodePageLayoutCompiler {
             String columnName = fieldMatcher.group(3);
             String tableName = resolveTableNameForColumn(layout, columnName, defaultTable);
             SysLcModelColumn column = resolveColumn(tableName, columnName, source);
+            String inner = column != null
+                    ? formItemGenerator.mapToElementTag(column, tableName)
+                    : formItemGenerator.mapToFallbackElementTag(columnName, tableName);
             if (column == null) {
-                fieldMatcher.appendReplacement(fieldSb, Matcher.quoteReplacement(fieldMatcher.group(0)));
-                continue;
+                log.warn("SFC_FIELD:{} 未匹配模型列，已使用默认 el-input 兜底", columnName);
             }
-            String inner = formItemGenerator.mapToElementTag(column, tableName);
             String replacement = fieldMatcher.group(1) + inner + fieldMatcher.group(4);
             fieldMatcher.appendReplacement(fieldSb, Matcher.quoteReplacement(replacement));
         }
@@ -279,12 +314,24 @@ public class LowcodePageLayoutCompiler {
         List<LowcodeListBlockBinding> listBlocks = layout.getListBlocks();
         while (listMatcher.find()) {
             String generated = "<!-- SFC_DEFAULT_LIST -->";
-            if (listIdx < listBlocks.size()) {
-                LowcodeListBlockBinding lb = listBlocks.get(listIdx++);
+            int placeholderStart = listMatcher.start();
+            String markerId = findMarkerIdBeforeIndex(result, placeholderStart);
+            String tableNameHint = findTableNameBeforeIndex(result, placeholderStart);
+            LowcodeListBlockBinding lb = findListBlockForPlaceholder(listBlocks, markerId, tableNameHint);
+            if (lb == null && listIdx < listBlocks.size()) {
+                lb = listBlocks.get(listIdx++);
+            } else if (lb != null) {
+                listIdx = Math.max(listIdx, indexOfListBlock(listBlocks, lb) + 1);
+            }
+            if (lb != null) {
                 SysLcModelTable table = resolveTable(lb.getTableName(), source);
                 if (table != null) {
-                    generated = listGenerator.buildDefaultTableBlock(table,
-                            modelService.selectModelColumnList(table.getId()));
+                    List<SysLcModelColumn> cols = modelService.selectModelColumnList(table.getId());
+                    generated = Boolean.TRUE.equals(lb.getSubTable())
+                            ? listGenerator.buildSubTableBlock(table, cols, lb.getVarPrefix())
+                            : listGenerator.buildDefaultTableBlock(table, cols);
+                } else {
+                    log.warn("SFC_DEFAULT_LIST 跳过：未找到表 {}", lb.getTableName());
                 }
             }
             listMatcher.appendReplacement(listSb, Matcher.quoteReplacement(generated));
@@ -310,10 +357,179 @@ public class LowcodePageLayoutCompiler {
     }
 
     private String extractAttr(String block, String attr, String defaultValue) {
-        Matcher matcher = Pattern.compile(attr + "=\"([^\"]+)\"").matcher(block);
+        Matcher matcher = Pattern.compile(attr + "=\"([^\"]*)\"").matcher(block);
         if (matcher.find()) {
             return matcher.group(1);
         }
         return defaultValue;
+    }
+
+    /**
+     * 从 Template 中补全遗漏的列表区块（步骤 3 可能改写 markerId，或 1.1b 未输出子表 listBlocks）。
+     */
+    private void ensureListBlocksFromTemplate(LowcodePageLayoutDescriptor layout, String template,
+            String defaultTable) {
+        LowcodePageLayoutDescriptor derived = deriveFromTemplate(template, defaultTable);
+        for (LowcodeListBlockBinding derivedList : derived.getListBlocks()) {
+            if (StringUtils.isEmpty(derivedList.getTableName())) {
+                continue;
+            }
+            boolean exists = layout.getListBlocks().stream().anyMatch(lb -> matchesListBlock(lb, derivedList));
+            if (!exists) {
+                layout.getListBlocks().add(derivedList);
+                log.info("从 Template 补全列表区块：markerId={}, table={}", derivedList.getMarkerId(),
+                        derivedList.getTableName());
+            } else {
+                for (LowcodeListBlockBinding lb : layout.getListBlocks()) {
+                    if (matchesListBlock(lb, derivedList)) {
+                        if (StringUtils.isEmpty(lb.getMarkerId()) && StringUtils.isNotEmpty(derivedList.getMarkerId())) {
+                            lb.setMarkerId(derivedList.getMarkerId());
+                        }
+                        if (!Boolean.TRUE.equals(lb.getSubTable()) && Boolean.TRUE.equals(derivedList.getSubTable())) {
+                            lb.setSubTable(true);
+                        }
+                        if (StringUtils.isEmpty(lb.getVarPrefix()) && StringUtils.isNotEmpty(derivedList.getVarPrefix())) {
+                            lb.setVarPrefix(derivedList.getVarPrefix());
+                        }
+                        if (StringUtils.isEmpty(lb.getParentKey()) && StringUtils.isNotEmpty(derivedList.getParentKey())) {
+                            lb.setParentKey(derivedList.getParentKey());
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    private boolean matchesListBlock(LowcodeListBlockBinding a, LowcodeListBlockBinding b) {
+        if (StringUtils.isNotEmpty(a.getMarkerId()) && a.getMarkerId().equals(b.getMarkerId())) {
+            return true;
+        }
+        return StringUtils.isNotEmpty(a.getTableName()) && a.getTableName().equals(b.getTableName());
+    }
+
+    private void enrichListBindingFromBlock(String block, LowcodeListBlockBinding listBinding) {
+        String varPrefix = extractAttr(block, "data-lc-var-prefix", null);
+        String parentKey = extractAttr(block, "data-lc-parent-key", null);
+        if (StringUtils.isNotEmpty(varPrefix)) {
+            listBinding.setVarPrefix(varPrefix);
+            listBinding.setSubTable(true);
+        }
+        if (StringUtils.isNotEmpty(parentKey)) {
+            listBinding.setParentKey(parentKey);
+            listBinding.setSubTable(true);
+        }
+        if (block.contains("data-lc-var-prefix") || block.contains("data-lc-parent-key")) {
+            listBinding.setSubTable(true);
+        }
+    }
+
+    private String resolveListMarkerId(String template, LowcodeListBlockBinding listBlock, String tableName) {
+        if (StringUtils.isNotEmpty(listBlock.getMarkerId()) && hasLcBlock(template, listBlock.getMarkerId())) {
+            return listBlock.getMarkerId();
+        }
+        String byTable = findMarkerIdByTableName(template, tableName);
+        if (StringUtils.isNotEmpty(byTable)) {
+            return byTable;
+        }
+        return StringUtils.isNotEmpty(listBlock.getMarkerId()) ? listBlock.getMarkerId() : "table_" + tableName;
+    }
+
+    private String findMarkerIdByTableName(String template, String tableName) {
+        if (StringUtils.isEmpty(tableName)) {
+            return null;
+        }
+        Matcher matcher = Pattern.compile(
+                "<!--\\s*LC_DYNAMIC_START:\\s*([^\\s>]+)\\s*-->[\\s\\S]*?data-lc-table=\""
+                        + Pattern.quote(tableName) + "\"",
+                Pattern.CASE_INSENSITIVE).matcher(template);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        return null;
+    }
+
+    private String findMarkerIdBeforeIndex(String template, int index) {
+        String head = template.substring(0, index);
+        Matcher matcher = Pattern.compile("<!--\\s*LC_DYNAMIC_START:\\s*([^\\s>]+)\\s*-->",
+                Pattern.CASE_INSENSITIVE).matcher(head);
+        String markerId = null;
+        while (matcher.find()) {
+            markerId = matcher.group(1);
+        }
+        return markerId;
+    }
+
+    private String findTableNameBeforeIndex(String template, int index) {
+        String head = template.substring(0, index);
+        Matcher matcher = Pattern.compile("data-lc-table=\"([a-zA-Z0-9_]+)\"", Pattern.CASE_INSENSITIVE)
+                .matcher(head);
+        String tableName = null;
+        while (matcher.find()) {
+            tableName = matcher.group(1);
+        }
+        return tableName;
+    }
+
+    private LowcodeListBlockBinding findListBlockForPlaceholder(List<LowcodeListBlockBinding> listBlocks,
+            String markerId, String tableNameHint) {
+        if (StringUtils.isNotEmpty(markerId)) {
+            for (LowcodeListBlockBinding lb : listBlocks) {
+                if (markerId.equals(lb.getMarkerId())) {
+                    return lb;
+                }
+            }
+        }
+        if (StringUtils.isNotEmpty(tableNameHint)) {
+            for (LowcodeListBlockBinding lb : listBlocks) {
+                if (tableNameHint.equals(lb.getTableName())) {
+                    return lb;
+                }
+            }
+        }
+        return null;
+    }
+
+    private int indexOfListBlock(List<LowcodeListBlockBinding> listBlocks, LowcodeListBlockBinding target) {
+        for (int i = 0; i < listBlocks.size(); i++) {
+            if (listBlocks.get(i) == target) {
+                return i;
+            }
+        }
+        return listBlocks.size();
+    }
+
+    /**
+     * 将 Template 推导出的列表/字段补充进 AI 布局 JSON，避免仅有表单字段时 SFC_DEFAULT_LIST 未替换。
+     */
+    private void supplementLayoutFromTemplate(LowcodePageLayoutDescriptor layout, String template,
+            String defaultTable) {
+        LowcodePageLayoutDescriptor derived = deriveFromTemplate(template, defaultTable);
+        if (layout.getListBlocks().isEmpty()) {
+            layout.getListBlocks().addAll(derived.getListBlocks());
+        } else {
+            for (LowcodeListBlockBinding derivedList : derived.getListBlocks()) {
+                boolean exists = layout.getListBlocks().stream()
+                        .anyMatch(lb -> StringUtils.isNotEmpty(derivedList.getMarkerId())
+                                && derivedList.getMarkerId().equals(lb.getMarkerId()));
+                if (!exists) {
+                    layout.getListBlocks().add(derivedList);
+                }
+            }
+        }
+        if (layout.getFormBlocks().isEmpty() && !derived.getFormBlocks().isEmpty()) {
+            layout.getFormBlocks().addAll(derived.getFormBlocks());
+            return;
+        }
+        for (LowcodeFormBlockBinding derivedBlock : derived.getFormBlocks()) {
+            for (LowcodeFormFieldBinding derivedField : derivedBlock.getFields()) {
+                boolean exists = layout.getFormBlocks().stream()
+                        .flatMap(b -> b.getFields().stream())
+                        .anyMatch(f -> derivedField.getColumnName().equals(f.getColumnName()));
+                if (!exists && !layout.getFormBlocks().isEmpty()) {
+                    layout.getFormBlocks().get(0).getFields().add(derivedField);
+                }
+            }
+        }
     }
 }

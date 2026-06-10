@@ -1112,4 +1112,31 @@ export { get, init };`;
   return finalDist;
 }
 
-module.exports = { buildPage };
+/**
+ * 轻量 SFC 语法校验（parse + compileScript），用于合并后快速失败，避免完整 Vite 构建排队。
+ */
+function validateVueSource(vueSource) {
+  if (!vueSource || typeof vueSource !== 'string') {
+    throw new Error('vueSource 为空');
+  }
+  const { parse: parseSfc, compileScript } = require('@vue/compiler-sfc');
+  if (!/<script\b/i.test(vueSource)) {
+    throw new Error('缺少 <script> 或 <script setup> 区块');
+  }
+  const { descriptor, errors } = parseSfc(vueSource, { filename: 'Page.vue' });
+  if (errors && errors.length > 0) {
+    throw new Error(errors.map((e) => e.message || String(e)).join('\n'));
+  }
+  if (descriptor.scriptSetup || descriptor.script) {
+    const compiled = compileScript(descriptor, {
+      id: 'Page',
+      inlineTemplate: false,
+    });
+    if (compiled.errors && compiled.errors.length > 0) {
+      throw new Error(compiled.errors.map((e) => (typeof e === 'string' ? e : e.message)).join('\n'));
+    }
+  }
+  return { success: true };
+}
+
+module.exports = { buildPage, validateVueSource };

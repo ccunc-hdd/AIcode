@@ -85,7 +85,10 @@ public class LowcodeConversionPipeline {
             step12Result = step0Result.getStep12Result();
             services = step0Result.getServices();
             sseHelper.sendProgress(ctx.getEmitter(), "info",
-                    "API 优先生成已完成分析/SQL/JSON，跳过 [1/7]～[3/7]，直接进入 Script 补全阶段。");
+                    "API 优先生成已完成分析/SQL/JSON，跳过 [1/7]～[1.3/7]，进入区域布局与 Script 阶段。");
+            // 0d 仅产出布局骨架，需对其执行 1.1b 解析出页面布局，供后续平台注入表单/默认列表组件
+            formBindingStepService.run(ctx, step11Result);
+            abortIfCancelled(ctx);
         } else {
             step11Result = analysisStepService.run(ctx);
             if (step11Result == null) {

@@ -36,6 +36,8 @@ public class LowcodeVueCodeValidator {
     private LowcodePageContextHelper pageContextHelper;
     @Autowired
     private LowcodeDataServiceHelper dataServiceHelper;
+    @Autowired
+    private LowcodeVueCrudScriptInjector crudScriptInjector;
 
     public String validateGeneratedVue(String vueCode, List<SysLcDataService> services,
             Map<String, String> fieldMapping, SysLcPageSource source, String originalVueSource) {
@@ -52,6 +54,13 @@ public class LowcodeVueCodeValidator {
         if (Pattern.compile("res\\.code\\s*===\\s*0\\b").matcher(vueCode).find()
                 || Pattern.compile("res\\.code\\s*==\\s*0\\b").matcher(vueCode).find()) {
             return "接口成功码应使用 res.code === 200，检测到 res.code === 0";
+        }
+        if (Pattern.compile("\\sas\\s+(?:string|number|boolean|any|unknown|never|object)\\b").matcher(vueCode).find()) {
+            return "Script 中检测到 TypeScript 类型断言（如 as string），<script setup> 必须使用纯 JavaScript";
+        }
+        if (vueCode.contains("SFC_FIELD:") || vueCode.contains("SFC_DEFAULT_LIST")) {
+            return "Template 中仍存在未替换的 SFC 占位符（SFC_FIELD / SFC_DEFAULT_LIST），"
+                    + "请确认步骤 1.1b 布局 JSON 已生成且平台 sfc-generator 注入已执行";
         }
 
         boolean usesDataService = vueCode.contains("/api/lc/data-service/");
@@ -105,10 +114,17 @@ public class LowcodeVueCodeValidator {
                         .matcher(vueCode).find()) {
             return "onMounted 调用了 loadDeptTreeOptions() 但未定义该函数，应改用 getDeptTree() 并将结果赋给 deptTree";
         }
-        String duplicateConstError = detectDuplicateConstDeclarations(
-                LowcodeVueTextUtil.extractVueBlock(vueCode, "script"));
+        String scriptBlock = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        String duplicateConstError = detectDuplicateConstDeclarations(scriptBlock);
         if (StringUtils.isNotEmpty(duplicateConstError)) {
             return duplicateConstError;
+        }
+        String orphanCatchError = detectOrphanCatchFragments(scriptBlock);
+        if (orphanCatchError == null) {
+            orphanCatchError = detectUnclosedLcSystemInfoFill(scriptBlock);
+        }
+        if (StringUtils.isNotEmpty(orphanCatchError)) {
+            return orphanCatchError;
         }
         if (pageContextHelper.isClassicListPage(source, originalVueSource)
                 || isGeneratedClassicListPage(vueCode)) {
@@ -168,6 +184,14 @@ public class LowcodeVueCodeValidator {
             return bindingError;
         }
 
+        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        if (StringUtils.isNotEmpty(script) && script.contains(LowcodeSfcScriptContract.PLATFORM_CRUD_START)) {
+            List<String> contractIssues = crudScriptInjector.validateStandardContract(script, source, originalVueSource);
+            if (!contractIssues.isEmpty()) {
+                return "平台标准 CRUD 契约未满足: " + String.join("; ", contractIssues);
+            }
+        }
+
         return LowcodeAgentConstants.VUE_VALIDATE_SUCCESS;
     }
 
@@ -210,27 +234,32 @@ public class LowcodeVueCodeValidator {
             return null;
         }
 
-        Set<String> scriptDeclared = new LinkedHashSet<>();
-        Matcher constMatcher = Pattern.compile("^\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=",
-                Pattern.MULTILINE).matcher(script);
-        while (constMatcher.find()) {
-            scriptDeclared.add(constMatcher.group(1));
-        }
-        Matcher fnMatcher = Pattern.compile("^\\s*(?:async\\s+)?function\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(",
-                Pattern.MULTILINE).matcher(script);
-        while (fnMatcher.find()) {
-            scriptDeclared.add(fnMatcher.group(1));
-        }
+        Set<String> scriptDeclared = collectScriptBindings(script);
         Set<String> platformGlobals = new LinkedHashSet<>();
         platformGlobals.add("proxy");
         platformGlobals.add("route");
         platformGlobals.add("router");
         platformGlobals.add("getRoutePath");
         platformGlobals.add("getDictLabel");
+        platformGlobals.add("getLabel");
+        platformGlobals.add("getUploadAction");
+        platformGlobals.add("isReadOnly");
+        platformGlobals.add("openDialog");
+        platformGlobals.add("submitForm");
+        platformGlobals.add("getDetail");
+        platformGlobals.add("getList");
+        platformGlobals.add("handleRowClick");
+        platformGlobals.add("handleNodeClick");
         platformGlobals.add("handleFormSubmitSuccess");
         platformGlobals.add("handleTree");
         platformGlobals.add("formMode");
         platformGlobals.add("recordId");
+        platformGlobals.add("activeTab");
+        platformGlobals.add("handleBack");
+        platformGlobals.add("handleSaveDraft");
+        if (scriptDeclared.contains("submitForm")) {
+            platformGlobals.add("handleSubmit");
+        }
 
         Set<String> templateRefs = new LinkedHashSet<>();
         Matcher vmodelMatcher = Pattern.compile("v-model=\"([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
@@ -259,12 +288,27 @@ public class LowcodeVueCodeValidator {
             }
         }
 
-        if (missing.size() > 5) {
-            return "Template 中引用了 " + missing.size() + " 个 Script 未声明的变量/方法（超过阈值 5 个）: "
+        if (missing.size() > 8) {
+            return "Template 中引用了 " + missing.size() + " 个 Script 未声明的变量/方法（超过阈值 8 个）: "
                     + missing.subList(0, Math.min(5, missing.size())) + "...（共 " + missing.size() + " 个）。"
                     + "请确保 Script 中已声明所有 Template 绑定的变量与方法。";
         }
         return null;
+    }
+
+    private Set<String> collectScriptBindings(String script) {
+        Set<String> scriptDeclared = new LinkedHashSet<>();
+        Matcher constMatcher = Pattern.compile("^\\s*(?:const|let|var)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=",
+                Pattern.MULTILINE).matcher(script);
+        while (constMatcher.find()) {
+            scriptDeclared.add(constMatcher.group(1));
+        }
+        Matcher fnMatcher = Pattern.compile("^\\s*(?:async\\s+)?function\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(",
+                Pattern.MULTILINE).matcher(script);
+        while (fnMatcher.find()) {
+            scriptDeclared.add(fnMatcher.group(1));
+        }
+        return scriptDeclared;
     }
 
     private String detectCollapsedFormReactive(String script) {
@@ -286,6 +330,24 @@ public class LowcodeVueCodeValidator {
             String badKey = keyCounts.keySet().iterator().next();
             return "form reactive 初始化错误：所有字段均被映射为同一键 \"" + badKey
                     + "\"，getDetail 无法回显 title/category_id 等字段，请按模板 v-model 分别声明独立物理列名";
+        }
+        return null;
+    }
+
+    private String detectUnclosedLcSystemInfoFill(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("__lcFillSystemDisplayFieldsForAdd")) {
+            return null;
+        }
+        String repaired = LowcodeVueTextUtil.repairUnclosedLcSystemInfoFill(script);
+        if (!repaired.equals(script)) {
+            return "__lcFillSystemDisplayFieldsForAdd 的 try 块未闭合，watch 落入函数体内，将导致 Vite Unexpected token";
+        }
+        return null;
+    }
+
+    private String detectOrphanCatchFragments(String script) {
+        if (LowcodeVueTextUtil.containsOrphanedCatchFragment(script)) {
+            return "Script 存在孤立的 } catch 代码块（函数剥离不完整），将导致 Vite 编译 Unexpected token";
         }
         return null;
     }
@@ -337,7 +399,7 @@ public class LowcodeVueCodeValidator {
             return null;
         }
         Pattern constRefPattern = Pattern.compile(
-                "(?:^|\\n|\\r)\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\(",
+                "(?:^|\\n|\\r)\\s*(?:const|let|var)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\(",
                 Pattern.MULTILINE);
         Matcher matcher = constRefPattern.matcher(script);
         Set<String> seen = new LinkedHashSet<>();

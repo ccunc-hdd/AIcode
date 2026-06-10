@@ -78,6 +78,79 @@ public class LowcodeSfcListGenerator {
                 + "          <!-- LC_DYNAMIC_END -->";
     }
 
+    /**
+     * 子表默认列表：按 {@code varPrefix} 绑定 {prefix}List/get{Cap}List/{prefix}QueryParams 等子表变量，
+     * 含「新增 + 修改/删除 + 勾选批量删除」，不含左树与高级查询。
+     */
+    public String buildSubTableBlock(SysLcModelTable table, List<SysLcModelColumn> columns, String varPrefix) {
+        List<SysLcModelColumn> listCols = columns.stream()
+                .filter(c -> c.getIsList() != null && c.getIsList() == 1)
+                .collect(Collectors.toList());
+        if (listCols.isEmpty()) {
+            listCols = columns.stream()
+                    .filter(c -> "business".equals(c.getColumnCategory()))
+                    .collect(Collectors.toList());
+        }
+        String tableName = table != null ? table.getTableName() : "lc_unknown";
+        String prefix = StringUtils.isNotEmpty(varPrefix) ? varPrefix : "item";
+        String cap = capitalize(prefix);
+        String listVar = prefix + "List";
+        String totalVar = prefix + "Total";
+        String loadingVar = prefix + "Loading";
+        String queryVar = prefix + "QueryParams";
+        String selectedVar = "selected" + cap + "List";
+        String getMethod = "get" + cap + "List";
+        String addMethod = "handleAdd" + cap;
+        String editMethod = "handleEdit" + cap;
+        String deleteMethod = "handleDelete" + cap;
+        String batchDeleteMethod = "handleBatchDelete" + cap;
+        String selectionMethod = "handle" + cap + "SelectionChange";
+        StringBuilder sb = new StringBuilder();
+        sb.append("        <div class=\"sub-table-toolbar\" style=\"margin-bottom: 10px;\">\n");
+        sb.append("          <el-button type=\"primary\" icon=\"Plus\" @click=\"" + addMethod + "\">新增</el-button>\n");
+        sb.append("          <el-button type=\"danger\" icon=\"Delete\" :disabled=\"!" + selectedVar + " || !"
+                + selectedVar + ".length\" @click=\"" + batchDeleteMethod + "\">删除</el-button>\n");
+        sb.append("        </div>\n");
+        sb.append("        <el-table v-loading=\"" + loadingVar + "\" :data=\"" + listVar
+                + "\" @selection-change=\"" + selectionMethod + "\">\n");
+        sb.append("          <el-table-column type=\"selection\" width=\"55\" align=\"center\" />\n");
+        for (SysLcModelColumn col : listCols) {
+            sb.append(buildColumn(tableName, col));
+        }
+        sb.append("          <el-table-column label=\"操作\" fixed=\"right\" align=\"center\" class-name=\"small-padding fixed-width\" width=\"160\">\n");
+        sb.append("            <template #default=\"scope\">\n");
+        sb.append("              <el-button link type=\"primary\" icon=\"Edit\" @click=\"" + editMethod
+                + "(scope.row)\">修改</el-button>\n");
+        sb.append("              <el-button link type=\"danger\" icon=\"Delete\" @click=\"" + deleteMethod
+                + "(scope.row)\">删除</el-button>\n");
+        sb.append("            </template>\n");
+        sb.append("          </el-table-column>\n");
+        sb.append("        </el-table>\n");
+        sb.append("        <pagination v-show=\"" + totalVar + ">0\" :total=\"" + totalVar
+                + "\" v-model:page=\"" + queryVar + ".pageNum\" v-model:limit=\"" + queryVar
+                + ".pageSize\" @pagination=\"" + getMethod + "\" />\n");
+        return sb.toString();
+    }
+
+    public String buildLcDynamicSubTableBlock(String markerId, SysLcModelTable table,
+            List<SysLcModelColumn> columns, String varPrefix) {
+        String tableName = table != null ? table.getTableName() : "lc_unknown";
+        String desc = table != null && StringUtils.isNotEmpty(table.getTableComment())
+                ? table.getTableComment() : tableName;
+        return "<!-- LC_DYNAMIC_START: " + markerId + " -->\n"
+                + "          <div data-lc-type=\"table\" data-lc-table=\"" + tableName + "\" data-lc-desc=\"" + desc + "\">\n"
+                + buildSubTableBlock(table, columns, varPrefix)
+                + "          </div>\n"
+                + "          <!-- LC_DYNAMIC_END -->";
+    }
+
+    private String capitalize(String s) {
+        if (StringUtils.isEmpty(s)) {
+            return s;
+        }
+        return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
     private String buildFirstColumn(String tableName, SysLcModelColumn col) {
         String label = col.getColumnComment();
         String inner;
