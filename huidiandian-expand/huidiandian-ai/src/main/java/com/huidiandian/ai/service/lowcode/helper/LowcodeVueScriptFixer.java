@@ -563,6 +563,13 @@ public class LowcodeVueScriptFixer {
     public String normalizeGeneratedScript(String script, String originalSource, String formPagePath,
             String jsonConfig, List<SysLcDataService> services, String step11Result, Map<String, String> fieldMapping,
             SysLcPageSource source, String formBindingsResult) {
+        return normalizeGeneratedScript(script, originalSource, formPagePath, jsonConfig, services, step11Result,
+                fieldMapping, source, formBindingsResult, false);
+    }
+
+    public String normalizeGeneratedScript(String script, String originalSource, String formPagePath,
+            String jsonConfig, List<SysLcDataService> services, String step11Result, Map<String, String> fieldMapping,
+            SysLcPageSource source, String formBindingsResult, boolean skipPlatformCrudInjection) {
         if (StringUtils.isEmpty(script)) {
             return script;
         }
@@ -575,10 +582,13 @@ public class LowcodeVueScriptFixer {
         if (pageContextHelper.isStandaloneDetailPage(source, originalSource)) {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
         }
-        normalized = scriptInjector.injectStandardCrud(normalized, source, originalSource, formBindingsResult);
-        List<String> contractWarnings = scriptInjector.validateStandardCrudContract(normalized, source, originalSource);
-        for (String warning : contractWarnings) {
-            log.warn("[标准CRUD契约] {}", warning);
+        if (!skipPlatformCrudInjection) {
+            normalized = scriptInjector.injectStandardCrud(normalized, source, originalSource, formBindingsResult);
+            List<String> contractWarnings = scriptInjector.validateStandardCrudContract(normalized, source,
+                    originalSource);
+            for (String warning : contractWarnings) {
+                log.warn("[标准CRUD契约] {}", warning);
+            }
         }
         normalized = normalized.replaceAll("res\\.code\\s*===\\s*0\\b", "res.code === 200");
         normalized = normalized.replaceAll("res\\.code\\s*==\\s*0\\b", "res.code === 200");
@@ -644,10 +654,14 @@ public class LowcodeVueScriptFixer {
         normalized = LowcodeVueTextUtil.repairUnclosedLcSystemInfoFill(normalized);
         normalized = LowcodeVueTextUtil.stripTypeScriptAssertions(normalized);
         normalized = scriptInjector.removeOrphanRecordIdWatch(normalized);
+        normalized = scriptInjector.ensureWatchImport(normalized);
+        normalized = ensureFormModeBindings(normalized, null);
         if (needsRecordIdInjection && detailLikePage
                 && (isRecordIdUsedButNotDeclared(normalized) || isFormModeUsedButNotDeclared(normalized))) {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
             log.warn("去重后 recordId/formMode 声明缺失，已再次注入");
+        } else if (isFormModeUsedButNotDeclared(normalized)) {
+            normalized = ensureFormModeBindings(normalized, null);
         }
         return normalized;
     }
@@ -655,6 +669,125 @@ public class LowcodeVueScriptFixer {
     /**
      * 按 Template 引用补全 Script 缺失的标准别名（避免静态页方法名与平台契约不一致触发校验重试）。
      */
+    public String patchPcListFormPath(String script, String formPagePath) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(formPagePath)) {
+            return script;
+        }
+        String escaped = formPagePath.replace("\\", "\\\\").replace("'", "\\'");
+        String replacement = """
+                const getFormPath = () => {
+                  const appId = sessionStorage.getItem('App-Id');
+                  const path = '%s';
+                  return appId ? `/app/${appId}${path}` : path;
+                };""".formatted(escaped);
+        Matcher matcher = Pattern.compile("const getFormPath = \\(\\) => \\{[\\s\\S]*?\\};").matcher(script);
+        if (matcher.find()) {
+            return matcher.replaceFirst(Matcher.quoteReplacement(replacement));
+        }
+        return LowcodeVueTextUtil.injectBeforeScriptClose(script, "\n" + replacement + "\n");
+    }
+
+    /**
+     * 将 AI CUSTOM 区（图表/统计等）合并进 pc-list.js 完整 Script。
+     */
+    public String mergeCustomScriptIntoPcList(String pcListScript, String customShell) {
+        if (StringUtils.isEmpty(pcListScript) || StringUtils.isEmpty(customShell)) {
+            return pcListScript;
+        }
+        Pattern customBlock = Pattern.compile(
+                Pattern.quote(LowcodeSfcScriptContract.CUSTOM_SCRIPT_START) + "([\\s\\S]*?)"
+                        + Pattern.quote(LowcodeSfcScriptContract.CUSTOM_SCRIPT_END));
+        Matcher matcher = customBlock.matcher(customShell);
+        StringBuilder customBody = new StringBuilder();
+        while (matcher.find()) {
+            String body = matcher.group(1).trim();
+            if (StringUtils.isNotEmpty(body)) {
+                if (customBody.length() > 0) {
+                    customBody.append("\n\n");
+                }
+                customBody.append(body);
+            }
+        }
+        if (customBody.length() == 0) {
+            return pcListScript;
+        }
+        String block = LowcodeSfcScriptContract.CUSTOM_SCRIPT_START + "\n" + customBody + "\n"
+                + LowcodeSfcScriptContract.CUSTOM_SCRIPT_END + "\n";
+        return LowcodeVueTextUtil.injectBeforeScriptClose(pcListScript, block);
+    }
+
+    /** Script 含 watch() 调用时补全 vue import，避免运行时 ReferenceError。 */
+    public String ensureWatchImport(String script) {
+        return scriptInjector.ensureWatchImport(script);
+    }
+
+    /**
+     * Template/Script 引用 formMode 或 formModeVal 时补全声明，避免列表页合并后 ReferenceError。
+     */
+    public String ensureFormModeBindings(String script, String template) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String combined = script + (template != null ? template : "");
+        boolean usesFormMode = Pattern.compile("\\bformMode\\b").matcher(combined).find();
+        boolean usesFormModeVal = Pattern.compile("\\bformModeVal\\b").matcher(combined).find();
+        if (!usesFormMode && !usesFormModeVal) {
+            return script;
+        }
+        String result = script;
+        if (usesFormMode && !hasFormModeDeclaration(result)) {
+            result = injectFormModeRef(result);
+            log.info("已补全缺失的 formMode ref 声明");
+        }
+        if (usesFormModeVal && !hasFormModeValDeclaration(result)) {
+            if (hasFormModeDeclaration(result)) {
+                result = injectAfterFormModeBlock(result, "const formModeVal = formMode;\n");
+            } else {
+                result = injectFormModeRef(result);
+                result = injectAfterFormModeBlock(result, "const formModeVal = formMode;\n");
+            }
+            log.info("已补全缺失的 formModeVal 声明");
+        }
+        return result;
+    }
+
+    private String injectFormModeRef(String script) {
+        String decl = "const formMode = ref('add');\n";
+        if (script.contains("const formId = ref(")) {
+            return script.replaceFirst("(const formId = ref\\([^;]+;\\s*\\n)", "$1" + decl);
+        }
+        if (script.contains("const formOpen = ref(")) {
+            return script.replaceFirst("(const formOpen = ref\\([^;]+;\\s*\\n)", "$1" + decl);
+        }
+        Matcher importMatcher = Pattern.compile("^(import .+;\\s*\\n)+", Pattern.MULTILINE).matcher(script);
+        if (importMatcher.find()) {
+            return script.substring(0, importMatcher.end()) + "\n" + decl + script.substring(importMatcher.end());
+        }
+        return decl + script;
+    }
+
+    private String injectAfterFormModeBlock(String script, String insertion) {
+        Matcher matcher = FORM_MODE_DECL.matcher(script);
+        if (!matcher.find()) {
+            return script + insertion;
+        }
+        int lineEnd = script.indexOf('\n', matcher.end());
+        if (lineEnd < 0) {
+            return script + "\n" + insertion;
+        }
+        return script.substring(0, lineEnd + 1) + insertion + script.substring(lineEnd + 1);
+    }
+
+    private boolean hasFormModeDeclaration(String script) {
+        return FORM_MODE_DECL.matcher(script).find()
+                || Pattern.compile("^[ \\t]*const\\s+formMode\\s*=\\s*computed", Pattern.MULTILINE).matcher(script)
+                        .find();
+    }
+
+    private boolean hasFormModeValDeclaration(String script) {
+        return Pattern.compile("^[ \\t]*const\\s+formModeVal\\s*=", Pattern.MULTILINE).matcher(script).find();
+    }
+
     public String injectMissingTemplateBindings(String script, String template) {
         if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template)) {
             return script;
@@ -695,22 +828,447 @@ public class LowcodeVueScriptFixer {
                 block.append("const ").append(legacy).append(" = () => ").append(standard).append("();\n");
             }
         }
+        appendListPageTemplateBindings(block, script, template);
         if (block.length() == 0) {
             return script;
         }
         log.info("已按 Template 补全 Script 绑定别名: {}", block.toString().trim());
-        return script + "\n" + block;
+        return LowcodeVueTextUtil.injectBeforeScriptClose(script, block.toString());
+    }
+
+    /**
+     * 补全经典列表页 Template 引用但平台 CRUD 块未声明的变量/方法（导入、高级查询、左树筛选等）。
+     */
+    private void appendListPageTemplateBindings(StringBuilder block, String script, String template) {
+        boolean queryParamsRefStyle = script.contains("queryParams.value");
+        String qp = queryParamsRefStyle ? "queryParams.value" : "queryParams";
+
+        appendRefIfTemplateUses(block, script, template, "showSearch", "true");
+        appendRefIfTemplateUses(block, script, template, "searchExpanded", "false");
+        appendRefIfTemplateUses(block, script, template, "showTree", "true");
+        appendRefIfTemplateUses(block, script, template, "filterText", "''");
+        appendRefIfTemplateUses(block, script, template, "treeRef", "null");
+        appendRefIfTemplateUses(block, script, template, "ids", "[]");
+        appendRefIfTemplateUses(block, script, template, "single", "true");
+        appendRefIfTemplateUses(block, script, template, "multiple", "true");
+        appendRefIfTemplateUses(block, script, template, "previewOpen", "false");
+        appendRefIfTemplateUses(block, script, template, "previewSrc", "''");
+        appendRefIfTemplateUses(block, script, template, "previewTitle", "''");
+        appendRefIfTemplateUses(block, script, template, "showBatchDialog", "false");
+        appendRefIfTemplateUses(block, script, template, "batchSubmitting", "false");
+
+        if (templateReferencesName(template, "formOpen") && !hasScriptBinding(script, "formOpen")) {
+            if (hasScriptBinding(script, "dialogVisible")) {
+                block.append("const formOpen = dialogVisible;\n");
+            } else {
+                appendRefIfTemplateUses(block, script, template, "formOpen", "false");
+            }
+        }
+        if (templateReferencesName(template, "formTitle") && !hasScriptBinding(script, "formTitle")) {
+            block.append("const formTitle = ref('');\n");
+        }
+        if (templateReferencesName(template, "formDialogVisible") && !hasScriptBinding(script, "formDialogVisible")) {
+            if (hasScriptBinding(script, "dialogVisible")) {
+                block.append("const formDialogVisible = dialogVisible;\n");
+            } else {
+                appendRefIfTemplateUses(block, script, template, "formDialogVisible", "false");
+            }
+        }
+        if (templateReferencesName(template, "formDialogTitle") && !hasScriptBinding(script, "formDialogTitle")) {
+            block.append("const formDialogTitle = ref('');\n");
+        }
+        if (templateReferencesName(template, "isReadOnly") && !hasScriptBinding(script, "isReadOnly")
+                && !hasScriptBinding(script, "formMode")) {
+            block.append("const isReadOnly = ref(false);\n");
+        }
+        if (referencesTemplateHandler(template, "batchOperation") && !hasScriptBinding(script, "batchOperation")) {
+            block.append(
+                    "const batchOperation = (type) => { ElMessage.info('批量操作「' + type + '」待实现'); };\n");
+        }
+        appendMissingOptionsRefs(block, script, template);
+
+        if (referencesTemplateHandler(template, "handleSearch") && !hasScriptBinding(script, "handleSearch")) {
+            if (hasScriptBinding(script, "handleQuery")) {
+                block.append("const handleSearch = () => handleQuery();\n");
+            } else {
+                block.append("const handleSearch = () => { ").append(qp).append(".pageNum = 1; getList(); };\n");
+            }
+        }
+
+        if ((referencesTemplateHandler(template, "handleTreeNodeClick")
+                || referencesTemplateHandler(template, "handleNodeClick"))
+                && !hasScriptBinding(script, "handleTreeNodeClick")
+                && !hasScriptBinding(script, "handleNodeClick")) {
+            String treeField = extractTreeFilterField(template);
+            block.append("const handleTreeNodeClick = (data) => {\n")
+                    .append("  if (data && data.id != null) { ").append(qp).append(".").append(treeField)
+                    .append(" = data.id; }\n")
+                    .append("  if (typeof handleQuery === 'function') handleQuery();\n")
+                    .append("  else getList();\n")
+                    .append("};\n");
+        } else if (referencesTemplateHandler(template, "handleTreeNodeClick")
+                && !hasScriptBinding(script, "handleTreeNodeClick")
+                && hasScriptBinding(script, "handleNodeClick")) {
+            block.append("const handleTreeNodeClick = (data) => handleNodeClick(data);\n");
+        } else if (referencesTemplateHandler(template, "handleNodeClick")
+                && !hasScriptBinding(script, "handleNodeClick")
+                && hasScriptBinding(script, "handleTreeNodeClick")) {
+            block.append("const handleNodeClick = (data) => handleTreeNodeClick(data);\n");
+        }
+
+        if (template.contains("filterNode") && !hasScriptBinding(script, "filterNode")) {
+            block.append("""
+                    function filterNode(value, data) {
+                      if (!value) return true;
+                      return (data.name || '').indexOf(value) !== -1;
+                    }
+                    """);
+        }
+
+        appendImportBindings(block, script, template);
+        appendAdvancedSearchBindings(block, script, template, qp);
+        appendFormBindings(block, script, template);
+        appendBatchBindings(block, script, template);
+        appendFlowListBindings(block, script, template);
+
+        if (referencesTemplateHandler(template, "handleFilePreview") && !hasScriptBinding(script, "handleFilePreview")) {
+            block.append("""
+                    const handleFilePreview = (file) => {
+                      previewTitle.value = file?.name || '';
+                      previewSrc.value = file?.url || '';
+                      previewOpen.value = true;
+                    };
+                    """);
+        }
+    }
+
+    private void appendImportBindings(StringBuilder block, String script, String template) {
+        boolean needsImport = referencesTemplateHandler(template, "handleImport")
+                || referencesTemplateHandler(template, "handleImportSubmit")
+                || referencesTemplateHandler(template, "handleImportFileChange")
+                || template.contains("importDialogVisible")
+                || template.contains("importUploadUrl");
+        if (!needsImport) {
+            return;
+        }
+        appendRefIfTemplateUses(block, script, template, "importDialogVisible", "false");
+        appendRefIfTemplateUses(block, script, template, "importLoading", "false");
+        appendRefIfTemplateUses(block, script, template, "uploadRef", "null");
+        appendRefIfTemplateUses(block, script, template, "importFile", "null");
+        if (referencesTemplateHandler(template, "handleImport") && !hasScriptBinding(script, "handleImport")) {
+            block.append("""
+                    const handleImport = () => {
+                      importFile.value = null;
+                      uploadRef.value?.clearFiles?.();
+                      importDialogVisible.value = true;
+                    };
+                    """);
+        }
+        if (referencesTemplateHandler(template, "handleImportFileChange")
+                && !hasScriptBinding(script, "handleImportFileChange")) {
+            block.append("const handleImportFileChange = (file) => { importFile.value = file?.raw || file; };\n");
+        }
+        if (referencesTemplateHandler(template, "handleImportSubmit")
+                && !hasScriptBinding(script, "handleImportSubmit")) {
+            block.append("""
+                    const handleImportSubmit = async () => {
+                      if (!importFile.value) { ElMessage.warning('请选择文件'); return; }
+                      importLoading.value = true;
+                      try {
+                        const formData = new FormData();
+                        formData.append('file', importFile.value);
+                        const tn = typeof tableName !== 'undefined' ? (tableName.value || tableName) : '';
+                        const res = await request({
+                          url: `/lowCode/data/${tn}/import`,
+                          method: 'post',
+                          data: formData,
+                          headers: { 'Content-Type': 'multipart/form-data' }
+                        });
+                        if (res.code === 200) {
+                          ElMessage.success('导入成功');
+                          importDialogVisible.value = false;
+                          getList();
+                        } else {
+                          ElMessage.error(res.msg || '导入失败');
+                        }
+                      } catch (e) {
+                        ElMessage.error('导入失败');
+                      } finally {
+                        importLoading.value = false;
+                      }
+                    };
+                    """);
+        }
+    }
+
+    private void appendAdvancedSearchBindings(StringBuilder block, String script, String template, String qp) {
+        if (!template.contains("advancedParams")
+                && !template.contains("advancedQueryParams")
+                && !templateReferencesName(template, "advancedDrawerVisible")
+                && !referencesTemplateHandler(template, "handleAdvancedQuery")
+                && !referencesTemplateHandler(template, "handleAdvancedSearch")
+                && !referencesTemplateHandler(template, "handleAdvancedReset")) {
+            return;
+        }
+        appendRefIfTemplateUses(block, script, template, "showAdvancedQuery", "false");
+        if (templateReferencesName(template, "advancedDrawerVisible")
+                && !hasScriptBinding(script, "advancedDrawerVisible")) {
+            if (hasScriptBinding(script, "showAdvancedQuery")) {
+                block.append("const advancedDrawerVisible = showAdvancedQuery;\n");
+            } else {
+                appendRefIfTemplateUses(block, script, template, "advancedDrawerVisible", "false");
+            }
+        }
+        boolean usesAdvancedQueryParams = templateReferencesName(template, "advancedQueryParams");
+        if (!hasScriptBinding(script, "advancedParams") && !hasScriptBinding(script, "advancedQueryParams")) {
+            Set<String> fields = usesAdvancedQueryParams
+                    ? extractAdvancedQueryParamFields(template)
+                    : extractAdvancedParamFields(template);
+            String varName = usesAdvancedQueryParams ? "advancedQueryParams" : "advancedParams";
+            StringBuilder body = new StringBuilder();
+            for (String field : fields) {
+                body.append("  ").append(field).append(": undefined,\n");
+            }
+            block.append("const ").append(varName).append(" = reactive({\n").append(body).append("});\n");
+        }
+        if (usesAdvancedQueryParams && hasScriptBinding(script, "advancedParams")
+                && !hasScriptBinding(script, "advancedQueryParams")) {
+            block.append("const advancedQueryParams = advancedParams;\n");
+        } else if (templateReferencesName(template, "advancedParams") && hasScriptBinding(script, "advancedQueryParams")
+                && !hasScriptBinding(script, "advancedParams")) {
+            block.append("const advancedParams = advancedQueryParams;\n");
+        }
+        if (!hasScriptBinding(script, "applyAdvancedSearch")) {
+            String advancedVar = usesAdvancedQueryParams || templateReferencesName(template, "advancedQueryParams")
+                    ? "advancedQueryParams" : "advancedParams";
+            block.append("const applyAdvancedSearch = () => {\n")
+                    .append("  Object.keys(").append(advancedVar).append(").forEach((key) => { ")
+                    .append(qp).append("[key] = ").append(advancedVar).append("[key] || undefined; });\n")
+                    .append("};\n");
+        }
+        String advancedClose = hasScriptBinding(script, "advancedDrawerVisible")
+                || templateReferencesName(template, "advancedDrawerVisible")
+                ? "advancedDrawerVisible.value = false;\n"
+                : "showAdvancedQuery.value = false;\n";
+        if ((referencesTemplateHandler(template, "handleAdvancedQuery")
+                || referencesTemplateHandler(template, "handleAdvancedSearch"))
+                && !hasScriptBinding(script, "handleAdvancedQuery")
+                && !hasScriptBinding(script, "handleAdvancedSearch")) {
+            block.append("const handleAdvancedQuery = () => {\n")
+                    .append("  applyAdvancedSearch();\n")
+                    .append("  ").append(advancedClose)
+                    .append("  ").append(qp).append(".pageNum = 1;\n")
+                    .append("  getList();\n")
+                    .append("};\n");
+        }
+        if (referencesTemplateHandler(template, "handleAdvancedSearch")
+                && !hasScriptBinding(script, "handleAdvancedSearch")
+                && hasScriptBinding(script, "handleAdvancedQuery")) {
+            block.append("const handleAdvancedSearch = () => handleAdvancedQuery();\n");
+        }
+        if (referencesTemplateHandler(template, "handleAdvancedReset")
+                && !hasScriptBinding(script, "handleAdvancedReset")) {
+            String advancedVar = usesAdvancedQueryParams || templateReferencesName(template, "advancedQueryParams")
+                    ? "advancedQueryParams" : "advancedParams";
+            block.append("const handleAdvancedReset = () => {\n")
+                    .append("  Object.keys(").append(advancedVar).append(").forEach((key) => { ")
+                    .append(advancedVar).append("[key] = undefined; });\n")
+                    .append("};\n");
+        }
+    }
+
+    private void appendFormBindings(StringBuilder block, String script, String template) {
+        if (!templateReferencesName(template, "form") || hasScriptBinding(script, "form")) {
+            return;
+        }
+        Set<String> fields = extractFormFields(template);
+        StringBuilder body = new StringBuilder("  id: ''");
+        for (String field : fields) {
+            if ("id".equals(field)) {
+                continue;
+            }
+            body.append(",\n  ").append(field).append(": ''");
+        }
+        block.append("const form = reactive({\n").append(body).append("\n});\n");
+        if (templateReferencesName(template, "formRef") && !hasScriptBinding(script, "formRef")) {
+            block.append("const formRef = ref(null);\n");
+        }
+        if (templateReferencesName(template, "rules") && !hasScriptBinding(script, "rules")) {
+            block.append("const rules = reactive({});\n");
+        }
+    }
+
+    private void appendBatchBindings(StringBuilder block, String script, String template) {
+        if (!template.contains("batchForm") && !referencesTemplateHandler(template, "handleBatchConfirm")) {
+            return;
+        }
+        if (!hasScriptBinding(script, "batchForm")) {
+            block.append("const batchForm = reactive({ field: '', scope: 'selected', value: '' });\n");
+        }
+        if (referencesTemplateHandler(template, "handleBatchConfirm")
+                && !hasScriptBinding(script, "handleBatchConfirm")) {
+            block.append("""
+                    const handleBatchConfirm = async () => {
+                      if (!batchForm.field || batchForm.value === '' || batchForm.value === undefined) {
+                        ElMessage.warning('请选择字段并填写目标值');
+                        return;
+                      }
+                      batchSubmitting.value = true;
+                      try {
+                        const tn = typeof tableName !== 'undefined' ? (tableName.value || tableName) : '';
+                        const payload = { field: batchForm.field, value: batchForm.value, scope: batchForm.scope };
+                        if (batchForm.scope === 'selected') {
+                          payload.ids = (selectedRows.value || []).map(r => r.id).filter(Boolean);
+                        }
+                        const res = await request.put(`/lowCode/data/${tn}/batch`, payload);
+                        if (res.code === 200) {
+                          ElMessage.success('批量修改成功');
+                          showBatchDialog.value = false;
+                          getList();
+                        } else {
+                          ElMessage.error(res.msg || '批量修改失败');
+                        }
+                      } catch (e) {
+                        ElMessage.error('批量修改失败');
+                      } finally {
+                        batchSubmitting.value = false;
+                      }
+                    };
+                    """);
+        }
+    }
+
+    private void appendFlowListBindings(StringBuilder block, String script, String template) {
+        if (referencesTemplateHandler(template, "handleBatchSubmitReview")
+                && !hasScriptBinding(script, "handleBatchSubmitReview")) {
+            block.append("""
+                    const handleBatchSubmitReview = () => { ElMessage.info('批量提审待配置 modelId'); };
+                    """);
+        }
+        if (referencesTemplateHandler(template, "handleBatchAudit")
+                && !hasScriptBinding(script, "handleBatchAudit")) {
+            block.append("""
+                    const handleBatchAudit = () => { ElMessage.info('批量审核待配置 modelId'); };
+                    """);
+        }
+        if (referencesTemplateHandler(template, "handleAudit") && !hasScriptBinding(script, "handleAudit")) {
+            block.append("const handleAudit = (row) => openDialog('audit', row);\n");
+        }
+    }
+
+    private void appendRefIfTemplateUses(StringBuilder block, String script, String template, String name,
+            String defaultExpr) {
+        if (!templateReferencesName(template, name) || hasScriptBinding(script, name)) {
+            return;
+        }
+        block.append("const ").append(name).append(" = ref(").append(defaultExpr).append(");\n");
+    }
+
+    private Set<String> extractAdvancedParamFields(String template) {
+        Set<String> fields = new LinkedHashSet<>();
+        Matcher matcher = Pattern.compile("advancedParams\\.([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
+        while (matcher.find()) {
+            fields.add(matcher.group(1));
+        }
+        if (fields.isEmpty()) {
+            fields.add("keyword");
+        }
+        return fields;
+    }
+
+    private Set<String> extractAdvancedQueryParamFields(String template) {
+        Set<String> fields = new LinkedHashSet<>();
+        Matcher matcher = Pattern.compile("(?:advancedQueryParams|queryParams|form)\\.([a-zA-Z_][a-zA-Z0-9_]*)")
+                .matcher(template);
+        while (matcher.find()) {
+            fields.add(matcher.group(1));
+        }
+        if (fields.isEmpty()) {
+            fields.add("keyword");
+        }
+        return fields;
+    }
+
+    private void appendMissingOptionsRefs(StringBuilder block, String script, String template) {
+        Matcher matcher = Pattern.compile("\\b([a-zA-Z_][a-zA-Z0-9_]*)Options\\b").matcher(template);
+        Set<String> names = new LinkedHashSet<>();
+        while (matcher.find()) {
+            names.add(matcher.group(1) + "Options");
+        }
+        for (String name : names) {
+            if (!hasScriptBinding(script, name)) {
+                block.append("const ").append(name).append(" = ref([]);\n");
+            }
+        }
+    }
+
+    private Set<String> extractFormFields(String template) {
+        Set<String> fields = new LinkedHashSet<>();
+        Matcher matcher = Pattern.compile("v-model=\"form\\.([a-zA-Z_][a-zA-Z0-9_]*)\"|form\\.([a-zA-Z_][a-zA-Z0-9_]*)")
+                .matcher(template);
+        while (matcher.find()) {
+            String field = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
+            if (StringUtils.isNotEmpty(field)) {
+                fields.add(field);
+            }
+        }
+        Matcher propMatcher = Pattern.compile("prop=\"([a-zA-Z_][a-zA-Z0-9_]*)\"")
+                .matcher(template);
+        while (propMatcher.find() && fields.size() < 30) {
+            fields.add(propMatcher.group(1));
+        }
+        return fields;
+    }
+
+    private String extractTreeFilterField(String template) {
+        Matcher treeData = Pattern.compile("<el-tree[^>]+:data=\"([a-zA-Z_][a-zA-Z0-9_]*)Options\"",
+                Pattern.CASE_INSENSITIVE).matcher(template);
+        if (treeData.find()) {
+            return treeData.group(1);
+        }
+        Matcher assignMatcher = Pattern.compile("queryParams\\.([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*data\\.id")
+                .matcher(template);
+        if (assignMatcher.find()) {
+            return assignMatcher.group(1);
+        }
+        return "category_id";
+    }
+
+    private boolean templateReferencesName(String template, String name) {
+        if (StringUtils.isEmpty(template) || StringUtils.isEmpty(name)) {
+            return false;
+        }
+        return template.contains(":model=\"" + name + "\"")
+                || template.contains(":model='" + name + "'")
+                || template.contains("v-model=\"" + name + ".")
+                || template.contains("v-model='" + name + ".")
+                || template.contains("v-model=\"" + name + "\"")
+                || template.contains("v-model='" + name + "'")
+                || template.contains("v-show=\"" + name + "\"")
+                || template.contains("v-show='" + name + "'")
+                || template.contains("v-if=\"" + name + "\"")
+                || template.contains("v-if='" + name + "'")
+                || template.contains("ref=\"" + name + "\"")
+                || template.contains("ref='" + name + "'");
     }
 
     private boolean referencesTemplateHandler(String template, String handler) {
         return template.contains("@click=\"" + handler + "\"")
-                || template.contains("@click=\"" + handler + "()\"")
-                || template.contains("@" + handler);
+                || template.contains("@click=\"" + handler + "(")
+                || template.contains("@node-click=\"" + handler + "\"")
+                || template.contains("@node-click=\"" + handler + "(")
+                || template.contains("@pagination=\"" + handler + "\"")
+                || template.contains("@change=\"" + handler + "\"")
+                || template.contains("@input=\"" + handler + "\"");
     }
 
     private boolean hasScriptBinding(String script, String name) {
-        return Pattern.compile("(?:^|\\n)\\s*(?:const|let|var|function)\\s+" + Pattern.quote(name) + "\\b",
-                Pattern.MULTILINE).matcher(script).find();
+        if (Pattern.compile("(?:^|\\n)\\s*(?:const|let|var|function)\\s+" + Pattern.quote(name) + "\\b",
+                Pattern.MULTILINE).matcher(script).find()) {
+            return true;
+        }
+        return Pattern.compile("(?:^|\\n)\\s*const\\s+" + Pattern.quote(name)
+                + "\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)\\s*)?=>", Pattern.MULTILINE).matcher(script).find();
     }
 
     private String extractFirstTabPaneName(String template) {

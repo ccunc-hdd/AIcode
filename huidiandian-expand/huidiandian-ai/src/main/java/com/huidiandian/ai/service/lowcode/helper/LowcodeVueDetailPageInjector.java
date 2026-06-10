@@ -70,6 +70,7 @@ public class LowcodeVueDetailPageInjector {
             }
             result = patchGetDetailForSystemDisplay(result);
             result = injectSystemInfoHelperBlock(result);
+            result = ensureWatchImport(result);
             log.info("已为表单页注入系统默认信息（创建者/部门/单位）填充逻辑");
             return result;
         } catch (Exception e) {
@@ -178,13 +179,17 @@ public class LowcodeVueDetailPageInjector {
                 + "      __lcTryFillDisplayFromId(tree, key, idVal);\n"
                 + "    });\n"
                 + "  } catch (e) { /* ignore */ }\n"
-                + "}\n"
-                + "watch(() => formMode.value, (mode) => {\n"
-                + "  if (mode === 'add' || mode === 'copy') {\n"
-                + "    if (typeof fillSystemDisplayFieldsForAdd === 'function') fillSystemDisplayFieldsForAdd();\n"
-                + "    else __lcFillSystemDisplayFieldsForAdd();\n"
-                + "  }\n"
-                + "}, { immediate: true });\n";
+                + "}\n";
+        if (hasFormModeDeclaration(script)) {
+            block = block + "watch(() => formMode.value, (mode) => {\n"
+                    + "  if (mode === 'add' || mode === 'copy') {\n"
+                    + "    if (typeof fillSystemDisplayFieldsForAdd === 'function') fillSystemDisplayFieldsForAdd();\n"
+                    + "    else __lcFillSystemDisplayFieldsForAdd();\n"
+                    + "  }\n"
+                    + "}, { immediate: true });\n";
+        } else {
+            log.warn("跳过 formMode watch 注入：Script 中未声明 formMode");
+        }
         if (script.contains("watch(() => [recordId.value")) {
             return insertBeforeGroup1(script, "(watch\\(\\(\\) => \\[recordId\\.value)", block);
         }
@@ -470,16 +475,19 @@ public class LowcodeVueDetailPageInjector {
         return "import { useRoute } from 'vue-router';\nconst route = useRoute();\n" + script;
     }
 
-    private String ensureWatchImport(String script) {
-        if (!script.contains("watch(")) {
+    public String ensureWatchImport(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("watch(")) {
             return script;
         }
-        if (script.contains(" watch,") || script.contains(" watch }") || script.contains("{ watch,")
-                || script.contains(", watch,") || script.contains(", watch }")) {
-            return script;
-        }
-        if (script.contains("from 'vue'") || script.contains("from \"vue\"")) {
-            return script.replaceFirst("(import\\s*\\{)", "$1 watch, ");
+        Pattern vueImport = Pattern.compile("import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]vue['\"]");
+        Matcher matcher = vueImport.matcher(script);
+        if (matcher.find()) {
+            String importList = matcher.group(1);
+            if (Pattern.compile("\\bwatch\\b").matcher(importList).find()) {
+                return script;
+            }
+            String patched = matcher.group(0).replaceFirst("\\{", "{ watch, ");
+            return script.replace(matcher.group(0), patched);
         }
         return "import { watch } from 'vue';\n" + script;
     }

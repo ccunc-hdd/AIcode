@@ -38,6 +38,8 @@ public class LowcodeVueCodeValidator {
     private LowcodeDataServiceHelper dataServiceHelper;
     @Autowired
     private LowcodeVueCrudScriptInjector crudScriptInjector;
+    @Autowired
+    private LowcodeVueScriptBindingValidator scriptBindingValidator;
 
     public String validateGeneratedVue(String vueCode, List<SysLcDataService> services,
             Map<String, String> fieldMapping, SysLcPageSource source, String originalVueSource) {
@@ -184,6 +186,11 @@ public class LowcodeVueCodeValidator {
             return bindingError;
         }
 
+        String undefinedBindingError = scriptBindingValidator.validate(vueCode);
+        if (StringUtils.isNotEmpty(undefinedBindingError)) {
+            return undefinedBindingError;
+        }
+
         String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
         if (StringUtils.isNotEmpty(script) && script.contains(LowcodeSfcScriptContract.PLATFORM_CRUD_START)) {
             List<String> contractIssues = crudScriptInjector.validateStandardContract(script, source, originalVueSource);
@@ -245,20 +252,40 @@ public class LowcodeVueCodeValidator {
         platformGlobals.add("getUploadAction");
         platformGlobals.add("isReadOnly");
         platformGlobals.add("openDialog");
+        platformGlobals.add("openFormDialog");
         platformGlobals.add("submitForm");
         platformGlobals.add("getDetail");
         platformGlobals.add("getList");
+        platformGlobals.add("handleQuery");
+        platformGlobals.add("resetQuery");
+        platformGlobals.add("handleReset");
         platformGlobals.add("handleRowClick");
         platformGlobals.add("handleNodeClick");
+        platformGlobals.add("handleTreeNodeClick");
         platformGlobals.add("handleFormSubmitSuccess");
         platformGlobals.add("handleTree");
-        platformGlobals.add("formMode");
-        platformGlobals.add("recordId");
         platformGlobals.add("activeTab");
         platformGlobals.add("handleBack");
         platformGlobals.add("handleSaveDraft");
+        platformGlobals.add("queryParams");
+        platformGlobals.add("advancedParams");
+        platformGlobals.add("batchForm");
         if (scriptDeclared.contains("submitForm")) {
             platformGlobals.add("handleSubmit");
+        }
+        if (scriptDeclared.contains("handleQuery")) {
+            platformGlobals.add("handleSearch");
+        }
+        if (scriptDeclared.contains("handleAdvancedQuery")) {
+            platformGlobals.add("handleAdvancedSearch");
+        }
+        if (scriptDeclared.contains("handleNodeClick")) {
+            platformGlobals.add("handleTreeNodeClick");
+        } else if (scriptDeclared.contains("handleTreeNodeClick")) {
+            platformGlobals.add("handleNodeClick");
+        }
+        if (scriptDeclared.contains("dialogVisible")) {
+            platformGlobals.add("formOpen");
         }
 
         Set<String> templateRefs = new LinkedHashSet<>();

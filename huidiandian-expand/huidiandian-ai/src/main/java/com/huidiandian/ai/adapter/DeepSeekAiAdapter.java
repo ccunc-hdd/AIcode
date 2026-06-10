@@ -193,14 +193,20 @@ public class DeepSeekAiAdapter {
         if (message == null) {
             throw new ServiceException("DeepSeek 响应格式异常: " + responseBody);
         }
-        String reasoningContent = message.getString("reasoning_content");
-        if (reasoningContent != null && !reasoningContent.isEmpty()) {
-            log.debug("DeepSeek 思考链长度：{} 字符", reasoningContent.length());
-        }
         String content = message.getString("content");
-        if (content == null || content.isEmpty()) {
-            throw new ServiceException("DeepSeek 响应内容为空: " + responseBody);
+        String reasoningContent = message.getString("reasoning_content");
+        if (content != null && !content.isEmpty()) {
+            if (reasoningContent != null && !reasoningContent.isEmpty()) {
+                log.debug("DeepSeek 思考链长度：{} 字符，最终 content：{} 字符",
+                        reasoningContent.length(), content.length());
+            }
+            return content;
         }
-        return content;
+        // deepseek-v4-pro 开启 thinking 时，可能将全部输出写入 reasoning_content 而 content 为空
+        if (reasoningContent != null && !reasoningContent.isEmpty()) {
+            log.info("DeepSeek content 为空，回退使用 reasoning_content（{} 字符）", reasoningContent.length());
+            return reasoningContent;
+        }
+        throw new ServiceException("DeepSeek 响应内容为空: " + responseBody);
     }
 }

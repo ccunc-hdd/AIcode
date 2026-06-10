@@ -6,7 +6,6 @@
 ## 【Agent 流水线定位】
 - 产出供 1.1b 布局标记、1.2 SQL、2～3 代码生成使用。
 
-t
 # 任务（一键转换 Agent）：分析静态 Vue 页面与物理表结构，生成字段映射分析报告 (步骤 1.1)
 
 ## 0. 你的角色与工作流定位
@@ -70,11 +69,33 @@ t
 - **表单初始化/查看/修改详情回显**：统一使用通用详情接口（`GET /lowCode/data/${tableName}/${id}`），通过 `request` 直接调用，绝对禁止使用自定义服务。
 - **ECharts 统计图表/指标卡**：通常需要聚合统计（如 `GROUP BY`, `COUNT`, `SUM`），必须设计为自定义服务，命名如 `api_chart_xxx` 或 `api_stats_xxx`。
 - **树形/下拉选项数据**：如果有分类树或常量选择，强制调用系统统一分类接口 `/system/categoryTree/tree`。并在分析报告的映射表中，明确备注其关联的物理列名（如 `category_id` 或 `jxjb`）。后续代码生成中，选项 options 的 value 属性一律绑定通用树节点的 `id`（数字 ID），绝对不需要绑定或引入 any `node_value`。**绝对禁止设计任何自定义 SQL 服务，也绝对禁止调用 `/system/dict/data/type/{type}` 等字典接口。**
-- **【CRITICAL】categoryType 映射**：每个树/下拉控件必须在分析报告中单独给出 `categoryType`，格式**必须且只能**为 `{所属物理表}_{v-model物理列名}`（如 `lc_cgsqd_category_id`、`lc_cgsqd_jxjb`）。**绝对禁止**沿用静态模板中 `data-lc-category-type="purchase_type"` 等 Mock 值；若 Mock 值不符合 `lc_xxx_yyy` 物理列格式，必须在映射表中标注为「Mock 值已废弃，使用 lc_cgsqd_category_id」。
+- **【CRITICAL】categoryType 映射**：每个树/下拉/选项控件必须在分析报告 **2.1 节**与 `mapping_json.categoryTypes` 中**各写一行**，二者必须完全一致。
+  - **推导公式（唯一合法写法）**：`categoryType = {所属物理表名}_{v-model 绑定的物理列名}`。例：表 `lc_nrfb`、列 `nrfb_shenhe_zhuangtai` → `lc_nrfb_nrfb_shenhe_zhuangtai`；表 `lc_cgsqd`、列 `category_id` → `lc_cgsqd_category_id`。
+  - **后缀必须是附录 B 中的完整物理列名**，禁止用拼音/语义缩写代替列名（如 ❌ `lc_nrfb_zt` 代替审核状态列、❌ `lc_nrfb_lx` 代替栏目列、❌ `lc_nrfb_status`、❌ `purchase_type`）。
+  - **优先复用附录 C 源码中已出现的 categoryType 字面量**（如 `params: { categoryType: 'lc_nrfb_nrfb_lanmu' }`、`data-lc-category-type="lc_nrfb_category_id"`），禁止自行改写缩写。
+  - **绝对禁止**沿用静态模板中不符合 `{物理表}_{物理列}` 的 Mock 值；须在 2.1 节备注「Mock 值已废弃，改用 lc_xxx_yyy」。
+  - **【何时必须输出 categoryTypes】**：附录 C 中出现以下任一特征，则 `mapping_json.categoryTypes` **必须是非空对象数组**，**禁止省略该字段、禁止输出 `[]` 空数组**：
+    - `<el-tree>` / `data-lc-type="tree"` / 左侧分类树；
+    - `<el-select>` / `<el-radio-group>` / `<el-checkbox-group>` / `data-lc-type="options"` 等选项控件；
+    - Script 中出现 `categoryType:`、`/system/categoryTree/tree`、`/lowCode/data/dictionary/category`；
+    - `data-lc-category-type="..."` 属性（即使 Mock 值须按上式改写为物理列格式）。
+  - **2.1 节表格有几行，`categoryTypes` 数组就必须有几个对象**（一一对应，不得只写 Markdown 表格而不写入 JSON）。
 - **数据写入、操作及导入导出操作（新增、修改表单提交、删除、数据导入导出等）**：一律直接由平台的内置通用接口和通用功能直接处理，**绝对禁止为其设计任何自定义 SQL 服务**（例如：新增/修改提交、批量删除、数据导入 `api_import_xxx` 等，均无需设计自定义服务，应在方案规划清单中标记是否需要自定义服务为“否”）。自定义 SQL 服务仅允许用于**只读的多表联合列表查询、图表统计、指标卡计算等复杂查询场景**。
 
-## 3. 输出结构 (必须且只能遵循以下格式)
-请以 `<analysis>` 围栏输出，不要输出 any JSON、Vue 代码或其它 Markdown 解释。
+## 3. 输出顺序与格式契约 [CRITICAL]
+
+**固定输出顺序（禁止调换、禁止省略第二步）：**
+
+1. **第一步**：`<analysis>...</analysis>` — 人类可读 Markdown 分析报告（围栏内禁止 JSON、Vue 代码）。
+2. **第二步**：`<mapping_json>...</mapping_json>` — 机器可读 JSON（见第 5 节，**必须紧跟** `</analysis>` 之后输出）。
+
+**格式红线**：
+- `<mapping_json>` 内必须是**合法 JSON 对象**，用 `<mapping_json>` / `</mapping_json>` 标签包围。
+- **禁止**用 Markdown 的 ` ```json ` 围栏代替 `<mapping_json>` 标签。
+- **禁止**只输出 Markdown 表格而不输出 `<mapping_json>` 块。
+- 若平台注入了 `pageType` / `tabCount` / `listAliasMappings` 预值，**必须原样写入** `mapping_json` 对应字段。
+
+## 4. `<analysis>` 正文结构 (必须且只能遵循以下格式)
 
 ```text
 <analysis>
@@ -99,6 +120,8 @@ t
 | :--- | :--- | :--- | :--- | :--- |
 | 左侧采购类型树 | `category_id` | `lc_cgsqd` | `lc_cgsqd_category_id` | 忽略 Mock `purchase_type` |
 | 紧急级别下拉 | `jxjb` | `lc_cgsqd` | `lc_cgsqd_jxjb` | — |
+| 内容栏目树（反例） | `nrfb_lanmu` | `lc_nrfb` | `lc_nrfb_nrfb_lanmu` | ❌ 禁止写 `lc_nrfb_lx` |
+| 审核状态下拉（反例） | `nrfb_shenhe_zhuangtai` | `lc_nrfb` | `lc_nrfb_nrfb_shenhe_zhuangtai` | ❌ 禁止写 `lc_nrfb_zt` |
 
 ## 2.2 列表数据服务 SELECT 别名与表格 prop 对照表（CRITICAL - 步骤 1.2/1.3/2.1 唯一权威来源）
 针对第 4 节中「是否需要自定义服务 = 是」且用于 `el-table` 展示的列表查询服务，必须为**每一个** `el-table-column prop` 填写一行对照：
@@ -149,8 +172,9 @@ t
 </analysis>
 ```
 
-## 4. 机器可读结构化 JSON（必须输出，紧跟 \<analysis\> 之后）
-在 `<analysis>` 围栏内容完成后，必须**立即紧跟**输出以下 JSON，用 `<mapping_json>` 和 `</mapping_json>` 标记包围（不需要 ```json 围栏）：
+## 5. `<mapping_json>` 机器可读结构化 JSON [CRITICAL]
+
+在 `</analysis>` **闭合标签的下一行**，必须**立即**输出以下 JSON，用 `<mapping_json>` 和 `</mapping_json>` 标记包围（**禁止**使用 ` ```json ` 围栏，**禁止**省略闭合标签 `</mapping_json>`）：
 
 ```text
 <mapping_json>
@@ -184,6 +208,27 @@ t
 </mapping_json>
 ```
 
+**`categoryTypes` 输出自检（输出前必做，任一不满足则重写 mapping_json）**：
+1. **结构**：必须是 `[{ "control": "...", "categoryType": "..." }, ...]` **非空**对象数组（2.1 节有 N 行则数组长度 ≥ N）。
+2. **禁止**以下写法（平台校验会直接失败）：
+   - ❌ **省略字段**（mapping_json 中不写 `categoryTypes` 键——有树/下拉时必须写）
+   - ❌ **空数组**：`"categoryTypes": []`（有选项控件时绝对禁止）
+   - ❌ 单个字符串：`"categoryTypes": "lc_nrfb_nrfb_lanmu"`
+   - ❌ 字符串数组：`"categoryTypes": ["lc_nrfb_zt", "lc_nrfb_lx"]`（缺 `control` 键；平台会尝试自动补全，但推荐直接写对象数组）
+   - ❌ 缩写 categoryType：`lc_nrfb_zt`、`lc_nrfb_lx`（须写完整物理列名）
+3. **每项必须是对象**，且**同时包含**两个键：`"control"`（字符串）与 `"categoryType"`（字符串），缺一不可。
+4. **control** 填写 v-model 路径（如 `queryParams.nrfb_shenhe_zhuangtai`、`advancedQueryParams.category_id`）；左树无 v-model 时写 `tree.{物理列名}`。
+5. **categoryType** 必须等于 `{tableName}_{physicalColumn}`，且 `physicalColumn` 在附录 B 中真实存在。
+6. 2.1 节映射表中的**每一行**，都必须在 `categoryTypes` 数组中有对应对象，**不得遗漏、不得改写缩写**。
+
+**正确示例（可直接通过平台校验）**：
+```json
+"categoryTypes": [
+  { "control": "tree.nrfb_lanmu", "categoryType": "lc_nrfb_nrfb_lanmu" },
+  { "control": "queryParams.nrfb_shenhe_zhuangtai", "categoryType": "lc_nrfb_nrfb_shenhe_zhuangtai" }
+]
+```
+
 **字段说明与硬性规则**：
 - `pageType`：页面类型，**必须且只能**为 `classic_list`（经典列表+弹窗）/ `master_detail`（左列表右内嵌表单）/ `standalone_form`（独立详情/表单页）。若平台注入了 pageType 预值，必须原样使用。
 - `tableName`：主业务物理表名（来自附录 B，必须真实存在）。
@@ -192,7 +237,12 @@ t
 - `refreshPlan`：增删改/弹窗关闭后须刷新的方法清单，供步骤 2.1 实现。
 - `services`：全部自定义数据服务，`type` 取值 `list` / `stats` / `chart` / `count`，必须与第 4 节「接口方案规划清单」完全对应。
 - `fieldMappings`：每个 Mock 字段到物理列名的映射；`ok=false` 表示物理列在附录 B 中不存在；**不得遗漏任何 queryParams/form/row/prop 路径**。
-- `categoryTypes`：每个下拉/单选/复选/树控件的 categoryType 字面量，**格式必须且只能为 `物理表名_物理列名`**，禁止 Mock 名（如 `purchase_type`、`task_level`）。
+- `categoryTypes`：**必填**（当页面含树/下拉/选项控件时）。**必须是 JSON 非空对象数组** `[{ "control": "...", "categoryType": "..." }]`。
+  - **禁止**省略、`[]` 空数组、单个字符串、字符串数组——上述任一写法平台均报「必须是对象数组，格式：[{ "control": "queryParams.xxx", "categoryType": "lc_表名_列名" }]」。
+  - 每项**必须同时含** `control` 与 `categoryType` 两个键；禁止只写 categoryType 字符串列表。
+  - 每个 `categoryType` **格式必须且只能为 `{物理表名}_{完整物理列名}`**（如 `lc_nrfb_nrfb_shenhe_zhuangtai`），**禁止** Mock 名、拼音缩写（zt/lx/status/type）、语义别名（`purchase_type`、`task_level`）。
+  - 须与 `<analysis>` 第 2.1 节表格**逐行一致**；附录 C 源码中已有的 `categoryType` 字面量优先原样采用。
+  - 页面**无任何**树/下拉/选项控件时，方可输出 `"categoryTypes": []`。
 
 ---
 

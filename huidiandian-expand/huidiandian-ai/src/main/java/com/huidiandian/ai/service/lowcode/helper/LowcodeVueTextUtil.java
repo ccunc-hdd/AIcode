@@ -387,4 +387,45 @@ public final class LowcodeVueTextUtil {
     private static String defaultIframeStyle() {
         return "<style scoped>\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>";
     }
+
+    /**
+     * 在 {@code </script>} 前注入片段；无 script 闭合标签时追加到末尾。
+     */
+    public static String injectBeforeScriptClose(String script, String snippet) {
+        if (StringUtils.isEmpty(snippet)) {
+            return script;
+        }
+        String block = snippet.startsWith("\n") ? snippet : "\n" + snippet;
+        int scriptEnd = script.lastIndexOf("</script>");
+        if (scriptEnd > 0) {
+            return script.substring(0, scriptEnd) + block + script.substring(scriptEnd);
+        }
+        return script + block;
+    }
+
+    /**
+     * 将误追加在 {@code </script>} 之后的 JS 移回 script 块内（历史 inject 追加到末尾的兜底修复）。
+     */
+    public static String repairOrphanedScriptAfterCloseTag(String fragment) {
+        if (StringUtils.isEmpty(fragment)) {
+            return fragment;
+        }
+        int closeIdx = fragment.lastIndexOf("</script>");
+        if (closeIdx < 0) {
+            return fragment;
+        }
+        int afterClose = closeIdx + "</script>".length();
+        String tail = fragment.substring(afterClose);
+        int styleIdx = tail.toLowerCase().indexOf("<style");
+        String orphanPart = styleIdx >= 0 ? tail.substring(0, styleIdx) : tail;
+        String rest = styleIdx >= 0 ? tail.substring(styleIdx) : "";
+        String orphan = orphanPart.trim();
+        if (orphan.isEmpty()) {
+            return fragment;
+        }
+        if (!orphan.contains("const ") && !orphan.contains("function ") && !orphan.contains("import ")) {
+            return fragment;
+        }
+        return fragment.substring(0, closeIdx) + "\n" + orphan + "\n</script>" + rest;
+    }
 }

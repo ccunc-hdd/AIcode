@@ -30,6 +30,37 @@ public class LowcodeVueCodeAssembler {
     @Autowired
     private LowcodePageLayoutCompiler pageLayoutCompiler;
 
+    /**
+     * 使用 pc-list.js 生成的标准列表页 SFC 合并（跳过 AI Template 与平台简化 CRUD 注入）。
+     */
+    public String assembleFromPcListSfc(LowcodeSfcListPageParts parts, String customScriptShell,
+            String formPagePath, String jsonText, List<SysLcDataService> services, String step11Result,
+            Map<String, String> fieldMapping, SysLcPageSource source) {
+        if (parts == null || StringUtils.isEmpty(parts.getTemplate()) || StringUtils.isEmpty(parts.getScript())) {
+            return null;
+        }
+        String template = parts.getTemplate();
+        String script = parts.getScript();
+        script = scriptFixer.patchPcListFormPath(script, formPagePath);
+        script = scriptFixer.mergeCustomScriptIntoPcList(script, customScriptShell);
+        script = scriptFixer.normalizeGeneratedScript(script, template, formPagePath, jsonText, services,
+                step11Result, fieldMapping, source, null, true);
+        script = scriptFixer.ensureWatchImport(script);
+        script = scriptFixer.ensureFormModeBindings(script, template);
+        script = LowcodeVueTextUtil.repairOrphanedScriptAfterCloseTag(script);
+        script = scriptFixer.deduplicateConstDeclarations(script);
+        script = scriptFixer.ensureFormModeBindings(script, template);
+        script = scriptFixer.ensureWatchImport(script);
+        script = LowcodeVueTextUtil.repairOrphanedCatchFragments(script);
+        dataServiceHelper.reconcileServicesFromScript(services, script, null);
+        dataServiceHelper.enrichServicesReqParams(services);
+        template = templateProcessor.fixStaticOptionsInTemplate(template, script);
+        script = scriptFixer.ensureUploadActionHelper(script, template);
+        String style = StringUtils.isNotEmpty(parts.getStyle()) ? parts.getStyle()
+                : LowcodeVueTextUtil.extractStyleBlock(source.getVueSource());
+        return template + "\n\n" + script + "\n\n" + style;
+    }
+
     public String assembleFinalVueCode(String step3Result, String step22Result, String originalVueSource,
             String formPagePath, String jsonText, List<SysLcDataService> services, String step11Result,
             String step12Result, Map<String, String> fieldMapping, SysLcPageSource source) {
@@ -53,7 +84,10 @@ public class LowcodeVueCodeAssembler {
         String script = scriptFixer.normalizeGeneratedScript(LowcodeVueTextUtil.cleanCodeBlock(step22Result), originalVueSource, formPagePath,
                 jsonText, services, step11Result, fieldMapping, source, formBindingsResult);
         script = scriptFixer.injectMissingTemplateBindings(script, template);
+        script = LowcodeVueTextUtil.repairOrphanedScriptAfterCloseTag(script);
         script = scriptFixer.deduplicateConstDeclarations(script);
+        script = scriptFixer.ensureFormModeBindings(script, template);
+        script = scriptFixer.ensureWatchImport(script);
         script = LowcodeVueTextUtil.repairOrphanedCatchFragments(script);
         dataServiceHelper.reconcileServicesFromScript(services, script, step12Result);
         dataServiceHelper.enrichServicesReqParams(services);

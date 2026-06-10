@@ -70,6 +70,27 @@ public class LowcodePageContextHelper {
     }
 
     /**
+     * 标准左树右表经典列表页：应走 sfc-generator {@code pc-list.js}，而非 AI 重写 Template + 简化 CRUD Script。
+     */
+    public boolean shouldUsePcListGenerator(SysLcPageSource source, String originalSource) {
+        if (!isClassicListPage(source, originalSource) || StringUtils.isEmpty(originalSource)) {
+            return false;
+        }
+        if (isSplitMasterDetailPage(originalSource)) {
+            return false;
+        }
+        if (LowcodeTabContextHelper.countTabPanes(originalSource) > 1) {
+            return false;
+        }
+        return originalSource.contains("el-tree")
+                || originalSource.contains("data-lc-type=\"tree\"")
+                || originalSource.contains("left-tree")
+                || originalSource.contains("left-aside")
+                || originalSource.contains("tree-column")
+                || originalSource.contains("showTree");
+    }
+
+    /**
      * 主从布局页：左侧列表/树选中记录，右侧同页内嵌表单新增/编辑（非弹窗 dynamic-renderer）
      */
     public boolean isSplitMasterDetailPage(String source) {

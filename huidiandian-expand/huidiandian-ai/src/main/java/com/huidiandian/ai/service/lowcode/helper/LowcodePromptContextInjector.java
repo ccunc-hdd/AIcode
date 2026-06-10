@@ -110,11 +110,11 @@ public class LowcodePromptContextInjector {
 
         JSONObject mappingJson = analysisValidator.extractMappingJson(step11Result);
         if (mappingJson != null) {
-            JSONArray listAliases = mappingJson.getJSONArray("listAliasMappings");
+            JSONArray listAliases = analysisValidator.safeGetMappingArray(mappingJson, "listAliasMappings");
             if (listAliases != null && !listAliases.isEmpty()) {
                 sb.append("- listAliasMappings（步骤 1.1 权威对照，禁止 mapListRowFields 臆造映射）：\n");
                 for (int i = 0; i < listAliases.size(); i++) {
-                    JSONObject item = listAliases.getJSONObject(i);
+                    JSONObject item = analysisValidator.safeGetMappingObject(listAliases, i);
                     if (item == null) {
                         continue;
                     }

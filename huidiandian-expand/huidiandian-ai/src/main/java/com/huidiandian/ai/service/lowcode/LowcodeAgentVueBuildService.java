@@ -18,6 +18,8 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeDataServiceHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeFieldMappingHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePromptContextInjector;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeSfcListPageBridge;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeSfcListPageParts;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeTabContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeBuildServiceClient;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeChartStatsJsonFilter;
@@ -84,6 +86,9 @@ public class LowcodeAgentVueBuildService {
     @Autowired
     private LowcodeVueCustomScriptMerger customScriptMerger;
 
+    @Autowired
+    private LowcodeSfcListPageBridge sfcListPageBridge;
+
     /**
      * @return true 表示编译成功；false 表示失败且已推送 error
      */
@@ -103,6 +108,16 @@ public class LowcodeAgentVueBuildService {
         }
         step22PromptBase += tabContextHelper.buildChartTabHint(originalVueSource);
         String formPagePath = pageContextHelper.resolveFormPagePath(source);
+        boolean usePcListGenerator = pageContextHelper.shouldUsePcListGenerator(source, originalVueSource);
+        LowcodeSfcListPageParts pcListParts = usePcListGenerator ? sfcListPageBridge.generate(source, originalVueSource) : null;
+        if (usePcListGenerator && pcListParts == null) {
+            sseHelper.sendProgress(ctx.getEmitter(), "warning",
+                    "标准左树右表列表页未能调用 pc-list-agent.js，回退 AI Template 生成路径");
+            usePcListGenerator = false;
+        } else if (usePcListGenerator) {
+            sseHelper.sendProgress(ctx.getEmitter(), "info",
+                    "检测到标准左树右表列表页，Template/Script 将由 sfc-generator/pc-list-agent.js 生成");
+        }
 
         PromptReqVo step3Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_3, ctx.getVo());
         String step3PromptBase = promptService.prompt(step3Req);
@@ -126,11 +141,17 @@ public class LowcodeAgentVueBuildService {
             String mergedAiScript = customScriptMerger.assembleScriptInput(step21Result, step22Result, originalVueSource);
             sseHelper.sendProgress(ctx.getEmitter(), "script", mergedAiScript);
 
-            sseHelper.sendProgress(ctx.getEmitter(), "progress", "[6/7] 正在重写 HTML 模板，实现动态数据绑定...");
-            String step3Prompt = step3PromptBase + promptContextInjector.buildTemplateStepEnhancement(mergedAiScript);
-            String step3Result = scriptStepService.generateTemplate(step3Prompt, mergedAiScript, vueRetry,
-                    vueErrorContext);
-            sseHelper.sendProgress(ctx.getEmitter(), "template", step3Result);
+            String step3Result;
+            if (usePcListGenerator) {
+                step3Result = pcListParts.getTemplate();
+                sseHelper.sendProgress(ctx.getEmitter(), "template", step3Result);
+            } else {
+                sseHelper.sendProgress(ctx.getEmitter(), "progress", "[6/7] 正在重写 HTML 模板，实现动态数据绑定...");
+                String step3Prompt = step3PromptBase + promptContextInjector.buildTemplateStepEnhancement(mergedAiScript);
+                step3Result = scriptStepService.generateTemplate(step3Prompt, mergedAiScript, vueRetry,
+                        vueErrorContext);
+                sseHelper.sendProgress(ctx.getEmitter(), "template", step3Result);
+            }
 
             int originalTabCount = LowcodeTabContextHelper.countTabPanes(originalVueSource);
             if (originalTabCount > 0 && vueRetry < LowcodeAgentConstants.MAX_RETRY - 1) {
@@ -149,9 +170,22 @@ public class LowcodeAgentVueBuildService {
             }
 
             sseHelper.sendProgress(ctx.getEmitter(), "progress", "[7/7] 正在合并代码并进行 Vue 静态校验...");
-            String finalVueCode = vueCodeAssembler.assembleFinalVueCode(step3Result, mergedAiScript, originalVueSource,
-                    formPagePath, jsonText, services, step11Result, step12Result, fieldMapping, source,
-                    ctx.getPageLayoutResult());
+            String finalVueCode;
+            if (usePcListGenerator) {
+                finalVueCode = vueCodeAssembler.assembleFromPcListSfc(pcListParts, mergedAiScript, formPagePath,
+                        jsonText, services, step11Result, fieldMapping, source);
+                if (StringUtils.isEmpty(finalVueCode)) {
+                    vueErrorContext = "pc-list.js 合并失败，请检查 build-service /generate-list-sfc";
+                    vueRetry++;
+                    usePcListGenerator = false;
+                    pcListParts = null;
+                    continue;
+                }
+            } else {
+                finalVueCode = vueCodeAssembler.assembleFinalVueCode(step3Result, mergedAiScript, originalVueSource,
+                        formPagePath, jsonText, services, step11Result, step12Result, fieldMapping, source,
+                        ctx.getPageLayoutResult());
+            }
             sseHelper.sendProgress(ctx.getEmitter(), "info", "代码合并完成，正在进行静态校验...");
             String assembledScript = LowcodeVueTextUtil.extractVueBlock(finalVueCode, "script");
             List<String> unresolvedCodes = dataServiceHelper.filterResolvableServiceCodes(

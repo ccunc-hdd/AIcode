@@ -113,6 +113,7 @@ public class LowcodeAgentAnalysisStepService {
                         + step11ErrorContext;
             }
             step11Result = deepSeekAiAdapter.generateText(systemPrompt, userPrompt, modelName);
+            step11Result = analysisValidator.ensureAnalysisWithMappingJson(step11Result, source);
             validationError = analysisValidator.validate(step11Result, source);
             if (validationError == null) {
                 break;

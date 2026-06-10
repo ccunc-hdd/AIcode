@@ -949,20 +949,36 @@ function genStyle() {
 </style>`;
 }
 
-export function buildListSfcTemplate(table, columns) {
-  const treeCol = columns.find(c => c.isQuery === 1 && ['cascader', 'select', 'radio'].includes(c.componentType));
-  const queryCols = columns.filter(c => c.isQuery === 1 && c !== treeCol);
+/**
+ * 按已解析的 tree/query/list 列集合生成完整列表页 SFC（供 pc-list-agent 等复用）。
+ */
+export function buildListSfcFromParts(table, columns, { treeCol = null, queryCols = [], listCols = [] } = {}) {
   const isFlow = table.isWorkflowEnabled === '1';
-  const listCols = columns.filter(c => c.isList === 1);
-  const remoteCols = columns.filter(c => (c.isQuery === 1 || c.isList === 1) && REMOTE_DATA_COMPONENTS.includes(c.componentType));
-  const batchCols = columns.filter(c => c.columnCategory === 'business' && REMOTE_DATA_COMPONENTS.includes(c.componentType));
-  const uniqueRemoteCols = Array.from(new Map([...remoteCols, ...batchCols].map(c => [c.columnName, c])).values());
+  const usedNames = new Set([
+    ...(treeCol ? [treeCol.columnName] : []),
+    ...queryCols.map((c) => c.columnName),
+    ...listCols.map((c) => c.columnName)
+  ]);
+  const remoteCols = columns.filter(
+    (c) => usedNames.has(c.columnName) && REMOTE_DATA_COMPONENTS.includes(c.componentType)
+  );
+  const batchCols = columns.filter(
+    (c) => c.columnCategory === 'business' && REMOTE_DATA_COMPONENTS.includes(c.componentType)
+  );
+  const uniqueRemoteCols = Array.from(new Map([...remoteCols, ...batchCols].map((c) => [c.columnName, c])).values());
 
   return [
     genTemplate(table, columns, treeCol, queryCols, isFlow, listCols, batchCols),
     genScript(table, treeCol, queryCols, isFlow, uniqueRemoteCols, batchCols),
     genStyle()
   ].join('\n\n');
+}
+
+export function buildListSfcTemplate(table, columns) {
+  const treeCol = columns.find((c) => c.isQuery === 1 && ['cascader', 'select', 'radio'].includes(c.componentType));
+  const queryCols = columns.filter((c) => c.isQuery === 1 && c !== treeCol);
+  const listCols = columns.filter((c) => c.isList === 1);
+  return buildListSfcFromParts(table, columns, { treeCol, queryCols, listCols });
 }
 
 // ============== 子表精简列表（无左树/查询区/高级查询/导入导出/批量操作/复制/工作流） ==============
@@ -1241,11 +1257,20 @@ const handleDelete = (row) => {
 }
 
 /**
- * 子表判定：存在某列 relate 指向另一张业务表（非 sys_* 系统表、且非自关联）时视为子表。
+ * 子表判定：存在指向父表的外键列（relate 为父表物理表名，如 lc_jhsx.gzjh_id → lc_gzjh）。
+ * 下拉/树选项的 categoryType（形如 `{tableName}_{columnName}`）不算子表外键。
  */
 export function isSubTableModel(columns, tableName) {
-  if (!Array.isArray(columns)) return false;
-  return columns.some(c => c.relate && !String(c.relate).startsWith('sys_') && c.relate !== tableName);
+  if (!Array.isArray(columns) || !tableName) return false;
+  const tablePrefix = tableName + '_';
+  return columns.some((c) => {
+    const relate = c.relate ? String(c.relate).trim() : '';
+    if (!relate || relate.startsWith('sys_') || relate === tableName || relate.startsWith(tablePrefix)) {
+      return false;
+    }
+    const colName = c.columnName ? String(c.columnName) : '';
+    return colName.endsWith('_id') || c.componentType === 'input-relate';
+  });
 }
 
 export function buildSubListSfcTemplate(table, columns) {

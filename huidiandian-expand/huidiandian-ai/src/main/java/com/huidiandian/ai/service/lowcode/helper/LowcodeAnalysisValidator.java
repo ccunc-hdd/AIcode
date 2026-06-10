@@ -40,6 +40,12 @@ public class LowcodeAnalysisValidator {
     private static final Pattern MAPPING_JSON_PATTERN = Pattern.compile(
             "<mapping_json>([\\s\\S]*?)</mapping_json>", Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern MAPPING_JSON_OPEN_PATTERN = Pattern.compile(
+            "<mapping_json>([\\s\\S]*)$", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern JSON_FENCE_PATTERN = Pattern.compile(
+            "```(?:json)?\\s*([\\s\\S]*?)```", Pattern.CASE_INSENSITIVE);
+
     private static final Pattern CATEGORY_TYPE_PATTERN = Pattern.compile(
             "^lc_[a-z0-9_]+_[a-z0-9_]+$");
 
@@ -55,6 +61,9 @@ public class LowcodeAnalysisValidator {
     @Autowired
     private LowcodePageContextHelper pageContextHelper;
 
+    @Autowired
+    private LowcodeMappingJsonBuilder mappingJsonBuilder;
+
     /**
      * 校验步骤 1.1 分析输出，返回错误描述字符串；校验通过返回 {@code null}。
      *
@@ -67,17 +76,19 @@ public class LowcodeAnalysisValidator {
             return "步骤 1.1 分析结果为空";
         }
 
-        // 1. 提取 mapping_json 块
+        // 1. 提取 mapping_json 块（含多策略解析；缺失时由 ensureAnalysisWithMappingJson 兜底）
         JSONObject mappingJson = extractMappingJson(analysisResult);
         if (mappingJson == null) {
-            log.warn("步骤 1.1 未输出 <mapping_json> 结构，触发重试");
+            log.warn("步骤 1.1 未输出可解析的 mapping_json，触发重试");
             return "步骤 1.1 未输出 <mapping_json> 结构化块，无法进行字段对齐。"
                     + "请在 <analysis> 围栏之后紧跟输出 <mapping_json>...</mapping_json> 块，格式见任务说明第 4 节。";
         }
 
+        normalizeCategoryTypes(mappingJson);
+
         List<String> errors = new ArrayList<>();
 
-        // 2. 校验 categoryType 格式
+        // 2. 校验 categoryType 格式（normalize 后）
         validateCategoryTypes(mappingJson, errors);
 
         // 3. 校验 tabCount 与实际 Tab 数量一致
@@ -109,23 +120,110 @@ public class LowcodeAnalysisValidator {
     }
 
     /**
-     * 从 LLM 输出中提取 &lt;mapping_json&gt; 块并解析为 JSONObject。
+     * 若 LLM 未输出有效 mapping_json，尝试多策略解析；仍失败则用平台预扫描结果追加兜底块。
+     */
+    public String ensureAnalysisWithMappingJson(String analysisResult, SysLcPageSource source) {
+        if (StringUtils.isEmpty(analysisResult)) {
+            return analysisResult;
+        }
+        JSONObject mappingJson = extractMappingJsonFlexible(analysisResult);
+        if (mappingJson != null) {
+            normalizeCategoryTypes(mappingJson);
+            if (MAPPING_JSON_PATTERN.matcher(analysisResult).find()) {
+                return analysisResult;
+            }
+            log.info("步骤 1.1 从非标准格式解析到 mapping_json，已规范化为 <mapping_json> 块");
+            return appendMappingJsonBlock(analysisResult, mappingJson);
+        }
+        if (source == null) {
+            return analysisResult;
+        }
+        JSONObject fallback = mappingJsonBuilder.buildFromPage(source,
+                source.getVueSource() != null ? source.getVueSource() : "");
+        if (fallback == null) {
+            return analysisResult;
+        }
+        log.warn("步骤 1.1 LLM 未输出有效 mapping_json，已使用平台预扫描结果兜底");
+        return appendMappingJsonBlock(analysisResult, fallback);
+    }
+
+    /**
+     * 从 LLM 输出中提取 mapping_json 并解析为 JSONObject（优先标准标签，含多种降级策略）。
      */
     public JSONObject extractMappingJson(String analysisResult) {
+        JSONObject mappingJson = extractMappingJsonFlexible(analysisResult);
+        if (mappingJson != null) {
+            normalizeCategoryTypes(mappingJson);
+        }
+        return mappingJson;
+    }
+
+    private JSONObject extractMappingJsonFlexible(String analysisResult) {
         if (StringUtils.isEmpty(analysisResult)) {
             return null;
         }
+        JSONObject fromTag = parseMappingJsonText(extractTaggedMappingJsonText(analysisResult));
+        if (fromTag != null) {
+            return fromTag;
+        }
+        JSONObject fromOpenTag = parseMappingJsonText(extractOpenTagMappingJsonText(analysisResult));
+        if (fromOpenTag != null) {
+            return fromOpenTag;
+        }
+        return parseMappingJsonFromFences(analysisResult);
+    }
+
+    private String extractTaggedMappingJsonText(String analysisResult) {
         Matcher matcher = MAPPING_JSON_PATTERN.matcher(analysisResult);
+        return matcher.find() ? matcher.group(1).trim() : null;
+    }
+
+    private String extractOpenTagMappingJsonText(String analysisResult) {
+        Matcher matcher = MAPPING_JSON_OPEN_PATTERN.matcher(analysisResult);
         if (!matcher.find()) {
             return null;
         }
-        String jsonText = matcher.group(1).trim();
-        try {
-            return JSON.parseObject(jsonText);
-        } catch (Exception e) {
-            log.warn("步骤 1.1 <mapping_json> JSON 解析失败: {}", e.getMessage());
+        String text = matcher.group(1).trim();
+        int closeIdx = text.toLowerCase().indexOf("</mapping_json>");
+        if (closeIdx >= 0) {
+            text = text.substring(0, closeIdx).trim();
+        }
+        return StringUtils.isNotEmpty(text) ? text : null;
+    }
+
+    private JSONObject parseMappingJsonFromFences(String analysisResult) {
+        Matcher matcher = JSON_FENCE_PATTERN.matcher(analysisResult);
+        while (matcher.find()) {
+            JSONObject parsed = parseMappingJsonText(matcher.group(1).trim());
+            if (parsed != null) {
+                return parsed;
+            }
+        }
+        return null;
+    }
+
+    private JSONObject parseMappingJsonText(String jsonText) {
+        if (StringUtils.isEmpty(jsonText)) {
             return null;
         }
+        try {
+            JSONObject parsed = JSON.parseObject(jsonText);
+            if (parsed != null && parsed.containsKey("pageType")) {
+                return parsed;
+            }
+        } catch (Exception e) {
+            log.debug("mapping_json 候选 JSON 解析失败: {}", e.getMessage());
+        }
+        return null;
+    }
+
+    private String appendMappingJsonBlock(String analysisResult, JSONObject mappingJson) {
+        String block = "\n\n<mapping_json>\n" + mappingJson.toJSONString() + "\n</mapping_json>";
+        if (analysisResult.contains("<mapping_json>")) {
+            return MAPPING_JSON_PATTERN.matcher(analysisResult).replaceFirst(
+                    Matcher.quoteReplacement("<mapping_json>\n" + mappingJson.toJSONString() + "\n</mapping_json>"));
+        }
+        return analysisResult + block;
     }
 
     /**
@@ -138,12 +236,12 @@ public class LowcodeAnalysisValidator {
         if (mappingJson == null) {
             return result;
         }
-        JSONArray categoryTypes = mappingJson.getJSONArray("categoryTypes");
+        JSONArray categoryTypes = safeGetMappingArray(mappingJson, "categoryTypes");
         if (categoryTypes == null) {
             return result;
         }
         for (int i = 0; i < categoryTypes.size(); i++) {
-            JSONObject item = categoryTypes.getJSONObject(i);
+            JSONObject item = safeGetMappingObject(categoryTypes, i);
             if (item == null) continue;
             String control = item.getString("control");   // e.g. "queryParams.jhlx"
             String catType  = item.getString("categoryType"); // e.g. "lc_gzjh_jhlx"
@@ -166,12 +264,12 @@ public class LowcodeAnalysisValidator {
         if (mappingJson == null) {
             return result;
         }
-        JSONArray fieldMappings = mappingJson.getJSONArray("fieldMappings");
+        JSONArray fieldMappings = safeGetMappingArray(mappingJson, "fieldMappings");
         if (fieldMappings == null) {
             return result;
         }
         for (int i = 0; i < fieldMappings.size(); i++) {
-            JSONObject item = fieldMappings.getJSONObject(i);
+            JSONObject item = safeGetMappingObject(fieldMappings, i);
             if (item == null) continue;
             String path     = item.getString("path");     // e.g. "queryParams.xxx"
             String physical = item.getString("physical"); // e.g. "xxx"
@@ -188,26 +286,122 @@ public class LowcodeAnalysisValidator {
     // ========== 私有校验方法 ==========
 
     private void validateCategoryTypes(JSONObject mappingJson, List<String> errors) {
-        JSONArray categoryTypes = mappingJson.getJSONArray("categoryTypes");
-        if (categoryTypes == null || categoryTypes.isEmpty()) {
+        Object raw = mappingJson.get("categoryTypes");
+        if (raw == null) {
             return;
         }
+        if (raw instanceof String) {
+            errors.add("- categoryTypes 必须是 JSON 数组，不能是字符串 `" + raw
+                    + "`。每项格式：{ \"control\": \"queryParams.xxx\", \"categoryType\": \"lc_表名_列名\" }");
+            return;
+        }
+        JSONArray categoryTypes = safeGetMappingArray(mappingJson, "categoryTypes");
+        if (categoryTypes == null || categoryTypes.isEmpty()) {
+            if (raw != null) {
+                errors.add("- categoryTypes 必须是对象数组，格式："
+                        + "[{ \"control\": \"queryParams.xxx\", \"categoryType\": \"lc_表名_列名\" }]");
+            }
+            return;
+        }
+        List<String> nonObjectItems = new ArrayList<>();
+        List<String> missingKeys = new ArrayList<>();
         List<String> badFormats = new ArrayList<>();
         for (int i = 0; i < categoryTypes.size(); i++) {
-            JSONObject item = categoryTypes.getJSONObject(i);
-            if (item == null) continue;
+            JSONObject item = safeGetMappingObject(categoryTypes, i);
+            if (item == null) {
+                Object elem = categoryTypes.get(i);
+                nonObjectItems.add(elem != null ? String.valueOf(elem) : "(非对象项)");
+                continue;
+            }
+            String control = item.getString("control");
             String catType = item.getString("categoryType");
-            if (StringUtils.isEmpty(catType)) {
-                badFormats.add("(空)");
+            if (StringUtils.isEmpty(control) || StringUtils.isEmpty(catType)) {
+                missingKeys.add(StringUtils.isEmpty(catType) ? "(缺 categoryType)" : catType);
                 continue;
             }
             if (!CATEGORY_TYPE_PATTERN.matcher(catType).matches()) {
                 badFormats.add(catType);
             }
         }
-        if (!badFormats.isEmpty()) {
-            errors.add("- categoryTypes 格式错误（必须为 lc_表名_列名），问题项：" + String.join(", ", badFormats));
+        if (!nonObjectItems.isEmpty()) {
+            errors.add("- categoryTypes 数组元素必须是对象（含 control 与 categoryType 键），"
+                    + "检测到字符串项：" + String.join(", ", nonObjectItems)
+                    + "。请改为 [{ \"control\": \"queryParams.xxx\", \"categoryType\": \"lc_表名_列名\" }]"
+                    + "（categoryType 字符串本身若已为 lc_表名_列名格式，须包在对象内，不可直接写字符串数组）");
         }
+        if (!missingKeys.isEmpty()) {
+            errors.add("- categoryTypes 对象缺少 control 或 categoryType：" + String.join(", ", missingKeys));
+        }
+        if (!badFormats.isEmpty()) {
+            errors.add("- categoryTypes 的 categoryType 值不符合 lc_表名_列名 正则，问题项："
+                    + String.join(", ", badFormats));
+        }
+    }
+
+    /**
+     * 将 AI 常见的字符串数组 categoryTypes 规范化为对象数组，并补全缺失的 control。
+     * <p>
+     * 例如 {@code ["lc_nrfb_xmlb", "lc_nrfb_zt"]} →
+     * {@code [{control:queryParams.xmlb,...}, {control:queryParams.zt,...}]}。
+     */
+    private void normalizeCategoryTypes(JSONObject mappingJson) {
+        if (mappingJson == null) {
+            return;
+        }
+        JSONArray categoryTypes = safeGetMappingArray(mappingJson, "categoryTypes");
+        if (categoryTypes == null || categoryTypes.isEmpty()) {
+            return;
+        }
+        String tableName = mappingJson.getString("tableName");
+        JSONArray normalized = new JSONArray();
+        boolean changed = false;
+        for (int i = 0; i < categoryTypes.size(); i++) {
+            Object elem = categoryTypes.get(i);
+            if (elem instanceof JSONObject item) {
+                JSONObject copy = new JSONObject(item);
+                if (StringUtils.isEmpty(copy.getString("control"))
+                        && StringUtils.isNotEmpty(copy.getString("categoryType"))) {
+                    copy.put("control", inferControlFromCategoryType(copy.getString("categoryType"), tableName));
+                    changed = true;
+                }
+                normalized.add(copy);
+                continue;
+            }
+            if (elem instanceof String catType) {
+                String trimmed = catType.trim();
+                if (StringUtils.isEmpty(trimmed)) {
+                    continue;
+                }
+                JSONObject item = new JSONObject();
+                item.put("categoryType", trimmed);
+                item.put("control", inferControlFromCategoryType(trimmed, tableName));
+                normalized.add(item);
+                changed = true;
+                log.info("categoryTypes 字符串项已规范化为对象：{} → control={}", trimmed,
+                        item.getString("control"));
+                continue;
+            }
+            normalized.add(elem);
+        }
+        if (changed && !normalized.isEmpty()) {
+            mappingJson.put("categoryTypes", normalized);
+        }
+    }
+
+    private String inferControlFromCategoryType(String categoryType, String tableName) {
+        if (StringUtils.isEmpty(categoryType)) {
+            return "queryParams.unknown";
+        }
+        String column = categoryType;
+        if (StringUtils.isNotEmpty(tableName) && categoryType.startsWith(tableName + "_")) {
+            column = categoryType.substring(tableName.length() + 1);
+        } else {
+            int idx = categoryType.lastIndexOf('_');
+            if (idx >= 0 && idx < categoryType.length() - 1) {
+                column = categoryType.substring(idx + 1);
+            }
+        }
+        return "queryParams." + column;
     }
 
     private void validateTabCount(JSONObject mappingJson, String vueSource, List<String> errors) {
@@ -247,7 +441,7 @@ public class LowcodeAnalysisValidator {
         if (requiredProps.isEmpty()) {
             return;
         }
-        JSONArray listAliases = mappingJson.getJSONArray("listAliasMappings");
+        JSONArray listAliases = safeGetMappingArray(mappingJson, "listAliasMappings");
         if (listAliases == null || listAliases.isEmpty()) {
             errors.add("- listAliasMappings 缺失，必须为以下每个 prop 填写一行："
                     + String.join(", ", requiredProps));
@@ -256,7 +450,7 @@ public class LowcodeAnalysisValidator {
         Set<String> coveredProps = new LinkedHashSet<>();
         List<String> badAliases = new ArrayList<>();
         for (int i = 0; i < listAliases.size(); i++) {
-            JSONObject item = listAliases.getJSONObject(i);
+            JSONObject item = safeGetMappingObject(listAliases, i);
             if (item == null) {
                 continue;
             }
@@ -317,13 +511,13 @@ public class LowcodeAnalysisValidator {
     }
 
     private void validateFieldMappingOkRatio(JSONObject mappingJson, List<String> errors) {
-        JSONArray fieldMappings = mappingJson.getJSONArray("fieldMappings");
+        JSONArray fieldMappings = safeGetMappingArray(mappingJson, "fieldMappings");
         if (fieldMappings == null || fieldMappings.isEmpty()) return;
         int total = 0;
         int invalid = 0;
         List<String> invalidPaths = new ArrayList<>();
         for (int i = 0; i < fieldMappings.size(); i++) {
-            JSONObject item = fieldMappings.getJSONObject(i);
+            JSONObject item = safeGetMappingObject(fieldMappings, i);
             if (item == null) continue;
             total++;
             Boolean ok = item.getBoolean("ok");
@@ -338,5 +532,50 @@ public class LowcodeAnalysisValidator {
                     + invalid + "/" + total + " 个）。问题路径：" + invalidPaths
                     + "。请重新对照附录 B 核对物理列名。");
         }
+    }
+
+    /**
+     * 安全读取 mapping_json 中的数组字段。
+     * FastJSON2 的 {@code getJSONArray} 会对字符串值二次 {@code JSON.parseArray}，
+     * 当 AI 输出 {@code "categoryTypes": "lc_nrfb_status"} 时会抛出 JSONException。
+     */
+    public JSONArray safeGetMappingArray(JSONObject mappingJson, String key) {
+        if (mappingJson == null || StringUtils.isEmpty(key)) {
+            return null;
+        }
+        Object value = mappingJson.get(key);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof JSONArray array) {
+            return array;
+        }
+        if (value instanceof String str) {
+            String trimmed = str.trim();
+            if (trimmed.startsWith("[")) {
+                try {
+                    return JSON.parseArray(trimmed);
+                } catch (Exception e) {
+                    log.warn("mapping_json.{} 字符串无法解析为数组: {}", key, e.getMessage());
+                    return null;
+                }
+            }
+            return null;
+        }
+        return null;
+    }
+
+    /**
+     * 安全读取数组元素为 JSONObject，避免将 categoryType 字面量当作 JSON 对象解析。
+     */
+    public JSONObject safeGetMappingObject(JSONArray array, int index) {
+        if (array == null || index < 0 || index >= array.size()) {
+            return null;
+        }
+        Object value = array.get(index);
+        if (value instanceof JSONObject object) {
+            return object;
+        }
+        return null;
     }
 }

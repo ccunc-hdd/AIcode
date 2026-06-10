@@ -1,10 +1,13 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
+import java.util.List;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
@@ -91,5 +94,100 @@ public class LowcodeBuildServiceClient {
             return buildServiceUrl + "validate";
         }
         return buildServiceUrl + "/validate";
+    }
+
+    /**
+     * 一键转换 Agent：调用 pc-list-agent.js，按静态页扫描的 queryFields / listFields / treeField 生成完整列表页。
+     */
+    public LowcodeSfcListPageParts generateAgentListSfc(JSONObject table, JSONArray columns,
+            List<String> queryFields, List<String> listFields, String treeField) {
+        String url = resolveGenerateListSfcUrl();
+        JSONObject body = new JSONObject();
+        body.put("table", table);
+        body.put("columns", columns);
+        body.put("agentMode", true);
+        body.put("queryFields", queryFields != null ? queryFields : new JSONArray());
+        body.put("listFields", listFields != null ? listFields : new JSONArray());
+        if (StringUtils.isNotEmpty(treeField)) {
+            body.put("treeField", treeField);
+        }
+        return postGenerateListSfc(url, body);
+    }
+
+    /**
+     * 调用 build-service {@code /generate-list-sfc}，执行 pc-list.js {@code buildListSfcTemplate}。
+     */
+    public LowcodeSfcListPageParts generateListSfc(JSONObject table, JSONArray columns) {
+        return generateListSfc(table, columns, false);
+    }
+
+    /**
+     * @param fullList true 时强制完整列表模板（左树/查询区/工具栏），用于经典左树右表页
+     */
+    public LowcodeSfcListPageParts generateListSfc(JSONObject table, JSONArray columns, boolean fullList) {
+        String url = resolveGenerateListSfcUrl();
+        JSONObject body = new JSONObject();
+        body.put("table", table);
+        body.put("columns", columns);
+        body.put("fullList", fullList);
+        return postGenerateListSfc(url, body);
+    }
+
+    private LowcodeSfcListPageParts postGenerateListSfc(String url, JSONObject body) {
+        try {
+            java.net.URL urlObj = new java.net.URL(url);
+            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) urlObj.openConnection();
+            conn.setDoOutput(true);
+            conn.setDoInput(true);
+            conn.setRequestMethod("POST");
+            conn.setRequestProperty("Content-Type", "application/json;charset=utf-8");
+            conn.setRequestProperty("x-build-token", buildServiceToken);
+            conn.setConnectTimeout(5000);
+            conn.setReadTimeout(120000);
+            byte[] payload = body.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            try (java.io.OutputStream os = conn.getOutputStream()) {
+                os.write(payload);
+                os.flush();
+            }
+            int responseCode = conn.getResponseCode();
+            StringBuilder result = new StringBuilder();
+            try (java.io.BufferedReader br = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(
+                            responseCode >= 200 && responseCode < 300 ? conn.getInputStream() : conn.getErrorStream(),
+                            java.nio.charset.StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = br.readLine()) != null) {
+                    result.append(line);
+                }
+            }
+            JSONObject resObj = JSONObject.parseObject(result.toString());
+            if (responseCode < 200 || responseCode >= 300 || resObj == null
+                    || !Boolean.TRUE.equals(resObj.getBoolean("success"))) {
+                String error = resObj != null ? resObj.getString("error") : result.toString();
+                log.warn("generate-list-sfc 失败: {}", error);
+                return null;
+            }
+            LowcodeSfcListPageParts parts = new LowcodeSfcListPageParts();
+            parts.setTemplate(resObj.getString("template"));
+            parts.setScript(resObj.getString("script"));
+            parts.setStyle(resObj.getString("style"));
+            return parts;
+        } catch (Exception e) {
+            log.warn("调用 generate-list-sfc 异常: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private String resolveGenerateListSfcUrl() {
+        if (StringUtils.isEmpty(buildServiceUrl)) {
+            throw new ServiceException("未配置 huidiandian.buildServiceUrl");
+        }
+        if (buildServiceUrl.endsWith("/build")) {
+            return buildServiceUrl.substring(0, buildServiceUrl.length() - "/build".length()) + "/generate-list-sfc";
+        }
+        if (buildServiceUrl.endsWith("/")) {
+            return buildServiceUrl + "generate-list-sfc";
+        }
+        return buildServiceUrl + "/generate-list-sfc";
     }
 }

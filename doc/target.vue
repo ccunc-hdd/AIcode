@@ -1,431 +1,468 @@
 <template>
-  <div class="detail-page">
-    <el-tabs v-model="activeTab" type="border-card">
-      <!-- 页签一：基本信息 -->
-      <el-tab-pane label="基本信息" name="basic">
-        <!-- LC_DYNAMIC_START: form_lc_nrfb -->
-        <div data-lc-type="form" data-lc-table="lc_nrfb" data-lc-desc="内容发布信息">
-          <el-form ref="formRef" :model="form" :rules="rules" label-width="140px" size="default">
-            <!-- 基础信息分组 -->
-            <el-divider content-position="left">基础信息</el-divider>
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="标题" prop="title">
-                  <!-- SFC_FIELD:title -->
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="副标题" prop="fbt">
-                  <!-- SFC_FIELD:fbt -->
-                </el-form-item>
-              </el-col>
-            </el-row>
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="内容栏目" prop="nrfb_lanmu">
-                  <!-- SFC_FIELD:nrfb_lanmu -->
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="来源" prop="category_id">
-                  <!-- SFC_FIELD:category_id -->
-                </el-form-item>
-              </el-col>
-            </el-row>
+  <div class="nrfb-page">
+    <!-- 左侧内容栏目树 -->
+    <div class="left-panel">
+      <!-- LC_DYNAMIC_START: category_tree -->
+      <el-tree
+        ref="treeRef"
+        data-lc-type="tree"
+        data-lc-table="lc_nrfb"
+        data-lc-field="nrfb_lanmu"
+        data-lc-desc="内容栏目树"
+        :data="treeData"
+        node-key="id"
+        :props="{ label: 'label', children: 'children' }"
+        highlight-current
+        default-expand-all
+        @node-click="handleTreeNodeClick"
+      />
+      <!-- LC_DYNAMIC_END -->
+    </div>
 
-            <!-- 发布信息分组 -->
-            <el-divider content-position="left">发布信息</el-divider>
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="作者" prop="nrfb_zuozhe">
-                  <!-- SFC_FIELD:nrfb_zuozhe -->
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="发布日期" prop="nrfb_fabu_riqi">
-                  <!-- SFC_FIELD:nrfb_fabu_riqi -->
-                </el-form-item>
-              </el-col>
-            </el-row>
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="关键词" prop="nrfb_guanjianci">
-                  <!-- SFC_FIELD:nrfb_guanjianci -->
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="审核状态" prop="nrfb_shenhe_zhuangtai">
-                  <!-- SFC_FIELD:nrfb_shenhe_zhuangtai -->
-                </el-form-item>
-              </el-col>
-            </el-row>
+    <!-- 右侧主区域 -->
+    <div class="right-panel">
+      <!-- 查询条件区域（不显示查询/重置按钮） -->
+      <div class="search-section">
+        <el-form :model="queryParams" inline>
+          <!-- LC_DYNAMIC_START: field_title -->
+          <el-form-item label="标题" prop="title">
+            <!-- SFC_FIELD:title -->
+          </el-form-item>
+          <!-- LC_DYNAMIC_END -->
+          <!-- LC_DYNAMIC_START: field_nrfb_zuozhe -->
+          <el-form-item label="作者" prop="nrfb_zuozhe">
+            <!-- SFC_FIELD:nrfb_zuozhe -->
+          </el-form-item>
+          <!-- LC_DYNAMIC_END -->
+          <!-- LC_DYNAMIC_START: field_nrfb_shenhe_zhuangtai -->
+          <el-form-item label="审核状态" prop="nrfb_shenhe_zhuangtai">
+            <!-- SFC_FIELD:nrfb_shenhe_zhuangtai -->
+          </el-form-item>
+          <!-- LC_DYNAMIC_END -->
+          <!-- LC_DYNAMIC_START: field_nrfb_fabu_riqi -->
+          <el-form-item label="发布日期" prop="nrfb_fabu_riqi">
+            <!-- SFC_FIELD:nrfb_fabu_riqi -->
+          </el-form-item>
+          <!-- LC_DYNAMIC_END -->
+        </el-form>
+      </div>
 
-            <!-- 摘要信息分组 -->
-            <el-divider content-position="left">摘要信息</el-divider>
-            <el-row :gutter="20">
-              <el-col :span="24">
-                <el-form-item label="摘要" prop="summary">
-                  <!-- SFC_FIELD:summary -->
-                </el-form-item>
-              </el-col>
-            </el-row>
+      <!-- 操作按钮区域 -->
+      <div class="toolbar-section">
+        <el-button type="primary" @click="handleQuery">查询</el-button>
+        <el-button @click="handleReset">重置</el-button>
+        <el-button @click="showAdvancedSearch">高级查询</el-button>
+        <el-button type="primary" @click="handleAdd">添加</el-button>
+        <el-button :disabled="!selectedRow" @click="handleEdit">修改</el-button>
+        <el-button :disabled="!selectedRow" @click="handleView">查看</el-button>
+        <el-button @click="handleImport">导入</el-button>
+        <el-button @click="handleExport">导出</el-button>
+        <el-button @click="batchSetTop">批量置顶</el-button>
+        <el-button @click="batchRecommend">批量推荐</el-button>
+        <el-button @click="batchAudit">批量审核</el-button>
+      </div>
 
-            <!-- 内容信息分组 -->
-            <el-divider content-position="left">内容信息</el-divider>
-            <el-row :gutter="20">
-              <el-col :span="24">
-                <el-form-item label="内容" prop="nrfb_neirong">
-                  <!-- SFC_FIELD:nrfb_neirong -->
-                </el-form-item>
-              </el-col>
-            </el-row>
-
-            <!-- 缩略图与多媒体资源分组 -->
-            <el-divider content-position="left">缩略图与多媒体资源</el-divider>
-            <el-row :gutter="20">
-              <!-- 左栏简易字段 -->
-              <el-col :span="12">
-                <el-form-item label="是否置顶" prop="nrfb_shifou_zhiding">
-                  <!-- SFC_FIELD:nrfb_shifou_zhiding -->
-                </el-form-item>
-                <el-form-item label="是否推荐" prop="nrfb_shifou_tuijian">
-                  <!-- SFC_FIELD:nrfb_shifou_tuijian -->
-                </el-form-item>
-              </el-col>
-              <!-- 右栏多媒体字段 -->
-              <el-col :span="12">
-                <el-form-item label="缩略图" prop="nrfb_suoetu">
-                  <!-- SFC_FIELD:nrfb_suoetu -->
-                </el-form-item>
-                <el-form-item label="视频" prop="nrfb_shipin">
-                  <!-- SFC_FIELD:nrfb_shipin -->
-                </el-form-item>
-                <el-form-item label="音频" prop="nrfb_yinpin">
-                  <!-- SFC_FIELD:nrfb_yinpin -->
-                </el-form-item>
-              </el-col>
-            </el-row>
-
-            <!-- 附件信息分组 -->
-            <el-divider content-position="left">附件信息</el-divider>
-            <el-row :gutter="20">
-              <el-col :span="24">
-                <el-form-item label="附件" prop="attachment">
-                  <!-- SFC_FIELD:attachment -->
-                </el-form-item>
-              </el-col>
-            </el-row>
-
-            <!-- 系统信息分组（只读） -->
-            <el-divider content-position="left">系统信息</el-divider>
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="浏览量" prop="nrfb_liulanliang">
-                  <!-- SFC_FIELD:nrfb_liulanliang -->
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="创建者ID" prop="user_id">
-                  <!-- SFC_FIELD:user_id -->
-                </el-form-item>
-              </el-col>
-            </el-row>
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="创建者部门ID" prop="dept_id">
-                  <!-- SFC_FIELD:dept_id -->
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="创建者单位ID" prop="unit_id">
-                  <!-- SFC_FIELD:unit_id -->
-                </el-form-item>
-              </el-col>
-            </el-row>
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="创建时间" prop="create_time">
-                  <!-- SFC_FIELD:create_time -->
-                </el-form-item>
-              </el-col>
-              <el-col :span="12">
-                <el-form-item label="修改时间" prop="update_time">
-                  <!-- SFC_FIELD:update_time -->
-                </el-form-item>
-              </el-col>
-            </el-row>
-            <el-row :gutter="20">
-              <el-col :span="12">
-                <el-form-item label="数据审核状态" prop="audit_status">
-                  <!-- SFC_FIELD:audit_status -->
-                </el-form-item>
-              </el-col>
-            </el-row>
-
-            <!-- 操作按钮 -->
-            <el-form-item style="text-align: center; margin-top: 20px;">
-              <el-button type="primary" @click="submitForm">提交</el-button>
-              <el-button @click="resetForm">重置</el-button>
-            </el-form-item>
-          </el-form>
-        </div>
-        <!-- LC_DYNAMIC_END -->
-      </el-tab-pane>
-
-      <!-- 页签二：内容明细 -->
-      <el-tab-pane label="内容明细" name="child">
-        <div class="child-table-toolbar">
-          <el-button type="primary" @click="handleAddChild">添加明细</el-button>
-          <el-button :disabled="!selectedChildIds.length" @click="handleEditChild">修改明细</el-button>
-          <el-button :disabled="!selectedChildIds.length" @click="handleDeleteChild">删除明细</el-button>
-          <el-button :disabled="!selectedChildIds.length" @click="handleViewChild">查看明细</el-button>
-        </div>
-        <!-- LC_DYNAMIC_START: table_lc_nrmx -->
-        <div data-lc-type="table" data-lc-table="lc_nrmx" data-lc-desc="内容明细列表">
-          <!-- SFC_DEFAULT_LIST -->
-        </div>
-        <!-- LC_DYNAMIC_END -->
-
-        <!-- 内容明细弹窗 -->
-        <el-dialog
-          v-model="childDialogVisible"
-          :title="childDialogTitle"
-          width="60%"
-          top="5vh"
-          destroy-on-close
-          @close="handleChildDialogClose"
+      <!-- 数据列表区域 -->
+      <div class="table-section">
+        <!-- LC_DYNAMIC_START: table_lc_nrfb -->
+        <div
+          data-lc-type="table"
+          data-lc-table="lc_nrfb"
+          data-lc-desc="内容发布列表"
         >
-          <dynamic-renderer
-            v-if="childDialogVisible"
-            :path="getRoutePath(childFormPagePath)"
-            :id="currentChildId"
-            :mode="childFormMode"
-            @success="handleChildFormSuccess"
-          />
-        </el-dialog>
-      </el-tab-pane>
-
-      <!-- 页签三：操作日志 -->
-      <el-tab-pane label="操作日志" name="log">
-        <!-- LC_DYNAMIC_START: table_operate_log -->
-        <!-- 操作日志无对应物理表，暂用占位列表，数据可能为空 -->
-        <div data-lc-type="table" data-lc-table="" data-lc-desc="操作日志">
           <!-- SFC_DEFAULT_LIST -->
         </div>
         <!-- LC_DYNAMIC_END -->
-      </el-tab-pane>
-    </el-tabs>
+      </div>
+    </div>
+
+    <!-- 高级查询抽屉 -->
+    <el-drawer v-model="drawerVisible" direction="rtl" size="450px" title="高级查询">
+      <el-form :model="advancedQueryParams" label-width="120px">
+        <!-- LC_DYNAMIC_START: field_title -->
+        <el-form-item label="标题" prop="title">
+          <!-- SFC_FIELD:title -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_fbt -->
+        <el-form-item label="副标题" prop="fbt">
+          <!-- SFC_FIELD:fbt -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_category_id -->
+        <el-form-item label="来源" prop="category_id">
+          <!-- SFC_FIELD:category_id -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_nrfb_zuozhe -->
+        <el-form-item label="作者" prop="nrfb_zuozhe">
+          <!-- SFC_FIELD:nrfb_zuozhe -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_nrfb_lanmu -->
+        <el-form-item label="内容栏目" prop="nrfb_lanmu">
+          <!-- SFC_FIELD:nrfb_lanmu -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_nrfb_fabu_riqi -->
+        <el-form-item label="发布日期" prop="nrfb_fabu_riqi">
+          <!-- SFC_FIELD:nrfb_fabu_riqi -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_create_by -->
+        <el-form-item label="创建者ID" prop="create_by">
+          <!-- SFC_FIELD:create_by -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_create_dept_id -->
+        <el-form-item label="创建者所在部门ID" prop="create_dept_id">
+          <!-- SFC_FIELD:create_dept_id -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_nrfb_guanjianci -->
+        <el-form-item label="关键词" prop="nrfb_guanjianci">
+          <!-- SFC_FIELD:nrfb_guanjianci -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_create_unit_id -->
+        <el-form-item label="创建者所在单位ID" prop="create_unit_id">
+          <!-- SFC_FIELD:create_unit_id -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_nrfb_liulanliang -->
+        <el-form-item label="浏览量" prop="nrfb_liulanliang">
+          <!-- SFC_FIELD:nrfb_liulanliang -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_create_time -->
+        <el-form-item label="创建时间" prop="create_time">
+          <!-- SFC_FIELD:create_time -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_nrfb_shifou_zhiding -->
+        <el-form-item label="是否置顶" prop="nrfb_shifou_zhiding">
+          <!-- SFC_FIELD:nrfb_shifou_zhiding -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_nrfb_shifou_tuijian -->
+        <el-form-item label="是否推荐" prop="nrfb_shifou_tuijian">
+          <!-- SFC_FIELD:nrfb_shifou_tuijian -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_update_time -->
+        <el-form-item label="修改时间" prop="update_time">
+          <!-- SFC_FIELD:update_time -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_nrfb_shenhe_zhuangtai -->
+        <el-form-item label="审核状态" prop="nrfb_shenhe_zhuangtai">
+          <!-- SFC_FIELD:nrfb_shenhe_zhuangtai -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+        <!-- LC_DYNAMIC_START: field_data_shzt -->
+        <el-form-item label="数据审核状态" prop="data_shzt">
+          <!-- SFC_FIELD:data_shzt -->
+        </el-form-item>
+        <!-- LC_DYNAMIC_END -->
+      </el-form>
+      <template #footer>
+        <el-button @click="drawerVisible = false">取消</el-button>
+        <el-button type="primary" @click="advancedQuery">查询</el-button>
+      </template>
+    </el-drawer>
+
+    <!-- 新增 / 修改 / 查看 模态窗口 -->
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="90%"
+      top="5vh"
+      :close-on-click-modal="false"
+      @close="handleDialogClose"
+    >
+      <dynamic-renderer
+        v-if="dialogVisible"
+        :path="getRoutePath(formPagePath)"
+        :id="formId"
+        :mode="formModeVal"
+        @success="handleFormSuccess"
+      />
+      <!-- 关联内容明细操作区域（占位） -->
+      <div v-if="showRelatedSection" class="related-section">
+        <!-- LC_DYNAMIC_START: related_nrmx -->
+        <div data-lc-type="related-table" data-lc-table="lc_nrmx" data-lc-desc="内容明细关联区">
+          <!-- SFC_DEFAULT_LIST -->
+        </div>
+        <!-- LC_DYNAMIC_END -->
+      </div>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import request from '@/utils/request';
+import { ref, reactive, onMounted, computed, watch } from 'vue'
+import request from '@/utils/request'
+import DynamicRenderer from '@/components/DynamicRenderer'
+import { ElMessage } from 'element-plus'
 
-/**
- * 详情页页面类型为独立的表单页面，通过路由参数 recordId 接收主表ID
- */
-const props = defineProps({
-  recordId: {
-    type: [String, Number],
-    required: true
+// ---------------------- 路由与表单路径 ----------------------
+const formPagePath = '/dynamic/lc_nrfb/nrfbxqy_2707_1'
+const getRoutePath = (path) => path // 或 return path
+
+// ---------------------- 栏目树 ----------------------
+const treeRef = ref(null)
+const treeData = ref([])
+const currentCategory = ref('all') // 全部或节点id
+
+// 树节点点击筛选
+const handleTreeNodeClick = (data) => {
+  // 根节点“全部内容栏目”对应的id约定为 'all'，其他为栏目id
+  currentCategory.value = data.id === 'all' ? 'all' : data.id
+  selectedRow.value = null
+  resetPagination()
+  getList()
+}
+
+// 加载栏目树数据（数据字典）
+const loadCategoryTree = async () => {
+  try {
+    const res = await request.get('/lowCode/data/dictionary/category', {
+      params: { categoryType: 'lc_nrfb_nrfb_lanmu' }
+    })
+    const raw = res.data || []
+    // 构造根节点 + 子节点结构
+    treeData.value = [
+      {
+        id: 'all',
+        label: '全部内容栏目',
+        children: raw.map((item) => ({ id: item.value, label: item.label }))
+      }
+    ]
+  } catch (e) {
+    console.error('获取内容栏目树失败', e)
+    treeData.value = [{ id: 'all', label: '全部内容栏目', children: [] }]
   }
-});
+}
 
-const activeTab = ref('basic');
-const formRef = ref(null);
+// ---------------------- 查询 & 列表 ----------------------
+const queryParams = reactive({
+  title: '',
+  nrfb_zuozhe: '',
+  nrfb_shenhe_zhuangtai: null,
+  nrfb_fabu_riqi: null
+})
+const page = ref(1)
+const pageSize = ref(10)
+const total = ref(0)
+const dataList = ref([]) // 平台列表组件将自动绑定此数组
+const loading = ref(false)
+const selectedRow = ref(null)
 
-// ------------- 主表表单相关 -------------
-const form = reactive({
+const advancedQueryParams = reactive({
   title: '',
   fbt: '',
-  nrfb_lanmu: '',
-  category_id: '',
+  category_id: null,
   nrfb_zuozhe: '',
-  nrfb_fabu_riqi: '',
+  nrfb_lanmu: null,
+  nrfb_fabu_riqi: null,
+  create_by: '',
+  create_dept_id: '',
   nrfb_guanjianci: '',
-  nrfb_shenhe_zhuangtai: '',
-  summary: '',
-  nrfb_neirong: '',
-  nrfb_shifou_zhiding: false,
-  nrfb_shifou_tuijian: false,
-  nrfb_suoetu: '',
-  nrfb_shipin: '',
-  nrfb_yinpin: '',
-  attachment: '',
-  nrfb_liulanliang: 0,
-  user_id: '',
-  dept_id: '',
-  unit_id: '',
-  create_time: '',
-  update_time: '',
-  audit_status: ''
-});
+  create_unit_id: '',
+  nrfb_liulanliang: null,
+  create_time: null,
+  nrfb_shifou_zhiding: null,
+  nrfb_shifou_tuijian: null,
+  update_time: null,
+  nrfb_shenhe_zhuangtai: null,
+  data_shzt: null
+})
 
-const rules = {
-  title: [{ required: true, message: '标题不能为空', trigger: 'blur' }],
-  nrfb_lanmu: [{ required: true, message: '内容栏目不能为空', trigger: 'change' }],
-  category_id: [{ required: true, message: '来源不能为空', trigger: 'change' }],
-  nrfb_fabu_riqi: [{ required: true, message: '发布日期不能为空', trigger: 'change' }],
-  nrfb_shenhe_zhuangtai: [{ required: true, message: '审核状态不能为空', trigger: 'change' }]
-};
-
-// 获取详情
-const getDetail = async () => {
-  if (!props.recordId) return;
+// 列表数据请求
+const getList = async () => {
+  loading.value = true
   try {
-    const res = await request.get(`/lowCode/data/lc_nrfb/${props.recordId}`);
-    if (res.data) {
-      const data = res.data;
-      Object.keys(form).forEach(key => {
-        if (data[key] !== undefined) {
-          form[key] = data[key];
-        }
-      });
+    const params = {
+      ...queryParams,
+      categoryId: currentCategory.value !== 'all' ? currentCategory.value : undefined,
+      page: page.value,
+      pageSize: pageSize.value
     }
-  } catch (error) {
-    console.error('获取内容发布详情失败', error);
+    // 清除空值
+    Object.keys(params).forEach((key) => {
+      if (params[key] === '' || params[key] === null || params[key] === undefined) {
+        delete params[key]
+      }
+    })
+    const res = await request.get('/lowCode/data/lc_nrfb/list', { params })
+    // 通用解析
+    const rows = Array.isArray(res.data) ? res.data : (res.rows || (res.data && (res.data.records || res.data.list)) || [])
+    dataList.value = rows
+    total.value = res.total || (res.data && res.data.total) || 0
+  } catch (e) {
+    ElMessage.error('获取列表失败')
+    dataList.value = []
+    total.value = 0
+  } finally {
+    loading.value = false
   }
-};
+}
 
-// 提交表单
-const submitForm = async () => {
-  if (!formRef.value) return;
-  try {
-    await formRef.value.validate();
-    const params = { ...form };
-    // 新增或修改判断，如果 props.recordId 存在则为修改
-    if (props.recordId) {
-      await request.put(`/lowCode/data/lc_nrfb/${props.recordId}`, params);
-      ElMessage.success('修改成功');
-    } else {
-      await request.post(`/lowCode/data/lc_nrfb`, params);
-      ElMessage.success('新增成功');
-    }
-    // 刷新详情
-    getDetail();
-    // 如果处于内容明细页签，也可重新加载子表
-    if (activeTab.value === 'child') {
-      loadChildTable();
-    }
-  } catch (error) {
-    if (error !== false && error?.message) {
-      ElMessage.error(error.message || '提交失败');
-    }
+const handleQuery = () => {
+  resetPagination()
+  getList()
+}
+
+const handleReset = () => {
+  queryParams.title = ''
+  queryParams.nrfb_zuozhe = ''
+  queryParams.nrfb_shenhe_zhuangtai = null
+  queryParams.nrfb_fabu_riqi = null
+  resetPagination()
+  getList()
+}
+
+const resetPagination = () => {
+  page.value = 1
+}
+
+// ---------------------- 高级查询 ----------------------
+const drawerVisible = ref(false)
+
+const showAdvancedSearch = () => {
+  // 可以回填当前查询参数
+  Object.assign(advancedQueryParams, {
+    title: queryParams.title,
+    nrfb_zuozhe: queryParams.nrfb_zuozhe,
+    nrfb_shenhe_zhuangtai: queryParams.nrfb_shenhe_zhuangtai,
+    nrfb_fabu_riqi: queryParams.nrfb_fabu_riqi
+  })
+  drawerVisible.value = true
+}
+
+const advancedQuery = () => {
+  // 将高级查询参数合并到基础查询，并触发查询（关闭抽屉）
+  Object.assign(queryParams, advancedQueryParams)
+  drawerVisible.value = false
+  handleQuery()
+}
+
+// ---------------------- 增删改查模态 ----------------------
+const dialogVisible = ref(false)
+const dialogTitle = ref('')
+const formId = ref(null)
+const formModeVal = ref('add') // add, edit, view
+const showRelatedSection = computed(() => ['edit', 'view'].includes(formModeVal.value))
+
+const handleAdd = () => {
+  formId.value = null
+  formModeVal.value = 'add'
+  dialogTitle.value = '新增内容发布'
+  dialogVisible.value = true
+}
+
+const handleEdit = () => {
+  if (!selectedRow.value) {
+    ElMessage.warning('请选择一条数据')
+    return
   }
-};
+  formId.value = selectedRow.value.id
+  formModeVal.value = 'edit'
+  dialogTitle.value = '修改内容发布'
+  dialogVisible.value = true
+}
 
-// 重置表单
-const resetForm = () => {
-  if (!formRef.value) return;
-  formRef.value.resetFields();
-  getDetail();
-};
-
-// ------------- 内容明细子表相关 -------------
-const selectedChildIds = ref([]);
-const childTableRef = ref(null); // 假设默认列表组件提供 ref 以获取选中行，但这里只是占位，结构上保留变量
-
-const childDialogVisible = ref(false);
-const childFormPagePath = 'lc_nrmx'; // 内容明细的表单路径或页面编码
-const currentChildId = ref(null);
-const childFormMode = ref('add');
-
-const childDialogTitle = computed(() => {
-  if (childFormMode.value === 'add') return '添加内容明细';
-  if (childFormMode.value === 'edit') return '修改内容明细';
-  if (childFormMode.value === 'view') return '查看内容明细';
-  return '内容明细';
-});
-
-// 加载子表数据（由平台列表负责，此处用于刷新标识）
-const loadChildTable = () => {
-  // 通过默认列表的刷新方法或者重新请求，具体由平台注入
-  // 目前仅做占位，实际可在下级步骤通过平台机制触发
-  if (childTableRef.value) {
-    // childTableRef.value.refresh(); // 假设默认列表暴露 refresh 方法
+const handleView = () => {
+  if (!selectedRow.value) {
+    ElMessage.warning('请选择一条数据')
+    return
   }
-};
+  formId.value = selectedRow.value.id
+  formModeVal.value = 'view'
+  dialogTitle.value = '查看内容发布'
+  dialogVisible.value = true
+}
 
-const handleAddChild = () => {
-  currentChildId.value = null;
-  childFormMode.value = 'add';
-  childDialogVisible.value = true;
-};
+const handleDialogClose = () => {
+  // 触发刷新（符合 refreshPlan: dialog_close -> getList）
+  getList()
+}
 
-const handleEditChild = () => {
-  if (!selectedChildIds.value.length) {
-    ElMessage.warning('请选择一条内容明细');
-    return;
-  }
-  currentChildId.value = selectedChildIds.value[0];
-  childFormMode.value = 'edit';
-  childDialogVisible.value = true;
-};
+const handleFormSuccess = () => {
+  dialogVisible.value = false
+  getList() // form_save_success 时也需要刷新列表
+}
 
-const handleViewChild = () => {
-  if (!selectedChildIds.value.length) {
-    ElMessage.warning('请选择一条内容明细');
-    return;
-  }
-  currentChildId.value = selectedChildIds.value[0];
-  childFormMode.value = 'view';
-  childDialogVisible.value = true;
-};
+// ---------------------- 批量操作（占位） ----------------------
+const batchSetTop = () => {
+  ElMessage.info('批量置顶功能待实现')
+}
+const batchRecommend = () => {
+  ElMessage.info('批量推荐功能待实现')
+}
+const batchAudit = () => {
+  ElMessage.info('批量审核功能待实现')
+}
 
-const handleDeleteChild = () => {
-  if (!selectedChildIds.value.length) {
-    ElMessage.warning('请选择至少一条内容明细');
-    return;
-  }
-  ElMessageBox.confirm('确定要删除选中的内容明细吗？', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(async () => {
-    try {
-      // 假设平台提供批量删除接口或循环调用
-      const ids = selectedChildIds.value.join(',');
-      await request.delete(`/lowCode/data/lc_nrmx/${ids}`);
-      ElMessage.success('删除成功');
-      loadChildTable();
-    } catch (error) {
-      ElMessage.error('删除失败');
-    }
-  }).catch(() => {});
-};
+// ---------------------- 导入导出（占位） ----------------------
+const handleImport = () => {
+  ElMessage.info('导入功能待实现')
+}
+const handleExport = () => {
+  ElMessage.info('导出功能待实现')
+}
 
-const handleChildFormSuccess = () => {
-  childDialogVisible.value = false;
-  ElMessage.success('操作成功');
-  loadChildTable();
-};
-
-const handleChildDialogClose = () => {
-  // 弹窗关闭后，如果之前有操作，确保刷新列表
-  loadChildTable();
-};
-
-// 路由路径生成方法，用于 dynamic-renderer
-const getRoutePath = (path) => {
-  // 根据实际路由配置返回正确的路径
-  return `/form/${path}`;
-};
-
-// 生命周期
+// ---------------------- 生命周期 ----------------------
 onMounted(() => {
-  if (props.recordId) {
-    getDetail();
-  }
-});
+  loadCategoryTree()
+  // 默认选中“全部内容栏目”
+  getList()
+})
 </script>
 
 <style scoped>
-.detail-page {
-  padding: 20px;
+.nrfb-page {
+  display: flex;
+  height: 100%;
+  overflow: hidden;
 }
-.child-table-toolbar {
-  margin-bottom: 15px;
+
+.left-panel {
+  width: 240px;
+  flex-shrink: 0;
+  border-right: 1px solid #e4e7ed;
+  padding: 12px;
+  overflow-y: auto;
+  background-color: #fafafa;
+}
+
+.right-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  overflow: hidden;
+}
+
+.search-section {
+  margin-bottom: 12px;
+}
+
+.toolbar-section {
+  margin-bottom: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.table-section {
+  flex: 1;
+  overflow: hidden;
+}
+
+.related-section {
+  margin-top: 20px;
+  padding: 12px;
+  border: 1px dashed #dcdfe6;
 }
 </style>

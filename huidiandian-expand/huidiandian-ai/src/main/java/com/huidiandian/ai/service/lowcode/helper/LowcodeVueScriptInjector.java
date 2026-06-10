@@ -40,6 +40,10 @@ public class LowcodeVueScriptInjector {
         return detailPageInjector.removeOrphanRecordIdWatch(script);
     }
 
+    public String ensureWatchImport(String script) {
+        return detailPageInjector.ensureWatchImport(script);
+    }
+
     public String injectCurrentUserAutoFill(String script) {
         return detailPageInjector.injectCurrentUserAutoFill(script);
     }
