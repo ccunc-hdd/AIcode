@@ -86,8 +86,7 @@ public class LowcodeVueCodeAssembler {
         script = scriptFixer.injectMissingTemplateBindings(script, template);
         script = LowcodeVueTextUtil.repairOrphanedScriptAfterCloseTag(script);
         script = scriptFixer.deduplicateConstDeclarations(script);
-        script = scriptFixer.ensureFormModeBindings(script, template);
-        script = scriptFixer.ensureWatchImport(script);
+        script = scriptFixer.ensurePreCompileBindings(script, template, source, originalVueSource, step11Result);
         script = LowcodeVueTextUtil.repairOrphanedCatchFragments(script);
         dataServiceHelper.reconcileServicesFromScript(services, script, step12Result);
         dataServiceHelper.enrichServicesReqParams(services);

@@ -163,12 +163,10 @@ public class LowcodeVueScriptBindingValidator {
         while (atMatcher.find()) {
             handlers.add(atMatcher.group(1));
         }
-        Matcher bindMatcher = Pattern.compile(":[a-zA-Z-]+=\"([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
-        while (bindMatcher.find()) {
-            String ref = bindMatcher.group(1);
-            if (!ref.contains(".") && !ref.contains("(")) {
-                handlers.add(ref);
-            }
+        // 仅检查 v-model 根变量；:model/:data 等数据绑定由 CRITICAL_REFS 与 Fixer 兜底
+        Matcher vmodelMatcher = Pattern.compile("v-model=\"([a-zA-Z_][a-zA-Z0-9_]*)\"").matcher(template);
+        while (vmodelMatcher.find()) {
+            handlers.add(vmodelMatcher.group(1));
         }
         List<String> missing = new ArrayList<>();
         for (String handler : handlers) {

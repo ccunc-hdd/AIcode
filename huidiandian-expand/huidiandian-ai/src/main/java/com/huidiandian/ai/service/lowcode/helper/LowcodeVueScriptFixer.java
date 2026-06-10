@@ -579,7 +579,7 @@ public class LowcodeVueScriptFixer {
         normalized = fieldMappingHelper.applyFieldMapping(normalized, mapping);
         normalized = this.fixCollapsedFormReactive(normalized, originalSource);
         normalized = this.fixGetDetailFormAssignment(normalized);
-        if (pageContextHelper.isStandaloneDetailPage(source, originalSource)) {
+        if (pageContextHelper.isStandaloneFormPage(source, originalSource, step11Result)) {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
         }
         if (!skipPlatformCrudInjection) {
@@ -618,7 +618,7 @@ public class LowcodeVueScriptFixer {
         normalized = this.fixTreeOptionFieldMapping(normalized);
         normalized = scriptInjector.injectCategoryTreeLoaders(normalized, originalSource, mapping);
         normalized = scriptInjector.injectDeptTreeLoaders(normalized, originalSource);
-        if (pageContextHelper.isStandaloneDetailPage(source, originalSource)) {
+        if (pageContextHelper.isStandaloneFormPage(source, originalSource, step11Result)) {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
             normalized = scriptInjector.injectCurrentUserAutoFill(normalized, originalSource);
         } else if (pageContextHelper.isSplitMasterDetailPage(originalSource)) {
@@ -638,7 +638,7 @@ public class LowcodeVueScriptFixer {
         // 兜底：仅详情/表单页（或含 getDetail）才注入 recordId；列表页误注入的 watch 已在上方移除
         boolean needsRecordIdInjection = isRecordIdUsedButNotDeclared(normalized)
                 || isFormModeUsedButNotDeclared(normalized);
-        boolean detailLikePage = pageContextHelper.isStandaloneDetailPage(source, originalSource)
+        boolean detailLikePage = pageContextHelper.isStandaloneFormPage(source, originalSource, step11Result)
                 || ((normalized.contains("getDetail") || normalized.contains("loadDetail"))
                         && !pageContextHelper.isSplitMasterDetailPage(originalSource)
                         && !pageContextHelper.isClassicListPage(source, originalSource));
@@ -719,6 +719,59 @@ public class LowcodeVueScriptFixer {
     /** Script 含 watch() 调用时补全 vue import，避免运行时 ReferenceError。 */
     public String ensureWatchImport(String script) {
         return scriptInjector.ensureWatchImport(script);
+    }
+
+    /**
+     * 编译前最后兜底：独立表单页 recordId/formMode、Template :model="formData" 等运行时绑定。
+     */
+    public String ensurePreCompileBindings(String script, String template, SysLcPageSource source,
+            String originalSource, String step11Result) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String combined = script + "\n" + StringUtils.defaultString(template);
+        boolean standaloneForm = pageContextHelper.isStandaloneFormPage(source, originalSource, step11Result);
+        boolean needsRecordId = isRecordIdUsedButNotDeclared(combined);
+        boolean needsFormMode = isFormModeUsedButNotDeclared(combined);
+
+        if (standaloneForm && (needsRecordId || needsFormMode)) {
+            script = scriptInjector.injectDetailPagePropsAndLoaders(script);
+            log.info("已补全 standalone 表单页 recordId/formMode 绑定");
+        } else if (needsRecordId && (script.contains("getDetail") || script.contains("loadDetail"))
+                && !pageContextHelper.isClassicListPage(source, originalSource)) {
+            script = scriptInjector.injectDetailPagePropsAndLoaders(script);
+            log.info("已补全 recordId/formMode 详情页绑定");
+        }
+        script = ensureFormModeBindings(script, template);
+        script = ensureFormDataBinding(script, template);
+        script = ensureWatchImport(script);
+        if (needsFormMode && isFormModeUsedButNotDeclared(script + "\n" + StringUtils.defaultString(template))) {
+            script = ensureFormModeBindings(script, template);
+        }
+        return script;
+    }
+
+    private String ensureFormDataBinding(String script, String template) {
+        if (StringUtils.isEmpty(template) || !templateReferencesName(template, "formData")
+                || hasScriptBinding(script, "formData")) {
+            return script;
+        }
+        String inject;
+        if (hasScriptBinding(script, "form")) {
+            inject = "const formData = form;\n";
+        } else {
+            Set<String> fields = extractFormFieldsFromModel(template, "formData");
+            StringBuilder body = new StringBuilder("  id: ''");
+            for (String field : fields) {
+                if ("id".equals(field)) {
+                    continue;
+                }
+                body.append(",\n  ").append(field).append(": ''");
+            }
+            inject = "const formData = reactive({\n" + body + "\n});\n";
+        }
+        log.info("已补全 Template :model=\"formData\" 绑定");
+        return LowcodeVueTextUtil.injectBeforeScriptClose(script, inject);
     }
 
     /**
@@ -1078,10 +1131,25 @@ public class LowcodeVueScriptFixer {
     }
 
     private void appendFormBindings(StringBuilder block, String script, String template) {
+        if (templateReferencesName(template, "formData") && !hasScriptBinding(script, "formData")) {
+            if (hasScriptBinding(script, "form")) {
+                block.append("const formData = form;\n");
+            } else {
+                Set<String> fields = extractFormFieldsFromModel(template, "formData");
+                StringBuilder body = new StringBuilder("  id: ''");
+                for (String field : fields) {
+                    if ("id".equals(field)) {
+                        continue;
+                    }
+                    body.append(",\n  ").append(field).append(": ''");
+                }
+                block.append("const formData = reactive({\n").append(body).append("\n});\n");
+            }
+        }
         if (!templateReferencesName(template, "form") || hasScriptBinding(script, "form")) {
             return;
         }
-        Set<String> fields = extractFormFields(template);
+        Set<String> fields = extractFormFieldsFromModel(template, "form");
         StringBuilder body = new StringBuilder("  id: ''");
         for (String field : fields) {
             if ("id".equals(field)) {
@@ -1202,12 +1270,16 @@ public class LowcodeVueScriptFixer {
         }
     }
 
-    private Set<String> extractFormFields(String template) {
+    private Set<String> extractFormFieldsFromModel(String template, String modelName) {
         Set<String> fields = new LinkedHashSet<>();
-        Matcher matcher = Pattern.compile("v-model=\"form\\.([a-zA-Z_][a-zA-Z0-9_]*)\"|form\\.([a-zA-Z_][a-zA-Z0-9_]*)")
-                .matcher(template);
+        Pattern fieldPattern = Pattern.compile(
+                "v-model=\"" + Pattern.quote(modelName) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)\""
+                        + "|v-model='" + Pattern.quote(modelName) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)'"
+                        + "|" + Pattern.quote(modelName) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)");
+        Matcher matcher = fieldPattern.matcher(template);
         while (matcher.find()) {
-            String field = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
+            String field = matcher.group(1) != null ? matcher.group(1)
+                    : (matcher.group(2) != null ? matcher.group(2) : matcher.group(3));
             if (StringUtils.isNotEmpty(field)) {
                 fields.add(field);
             }
@@ -1218,6 +1290,10 @@ public class LowcodeVueScriptFixer {
             fields.add(propMatcher.group(1));
         }
         return fields;
+    }
+
+    private Set<String> extractFormFields(String template) {
+        return extractFormFieldsFromModel(template, "form");
     }
 
     private String extractTreeFilterField(String template) {

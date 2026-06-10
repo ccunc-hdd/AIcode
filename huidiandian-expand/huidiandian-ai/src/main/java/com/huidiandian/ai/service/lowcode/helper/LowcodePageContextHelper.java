@@ -115,6 +115,24 @@ public class LowcodePageContextHelper {
     }
 
     /**
+     * 独立表单/详情页（含 API 优先生成、mapping_json 判定 standalone_form）。
+     */
+    public boolean isStandaloneFormPage(SysLcPageSource source, String originalSource, String step11Result) {
+        if (isClassicListPage(source, originalSource) || isSplitMasterDetailPage(originalSource)) {
+            return false;
+        }
+        if (isStandaloneDetailPage(source, originalSource)) {
+            return true;
+        }
+        if (StringUtils.isNotEmpty(step11Result)
+                && java.util.regex.Pattern.compile("\"pageType\"\\s*:\\s*\"standalone_form\"")
+                        .matcher(step11Result).find()) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * 独立详情/表单页：路由页或弹窗 dynamic-renderer 子页，需 recordId + defineProps
      */
     public boolean isStandaloneDetailPage(SysLcPageSource source, String originalSource) {
