@@ -174,8 +174,31 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             throw new ServiceException("版本号格式错误，请使用如 v1.0.0 格式");
         }
 
+        // 源码校验（提前进行以便于推导默认路由）
+        SysLcPageSource source = sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType, modelId);
+        if (source == null) {
+            throw new ServiceException("未找到待发布的页面源码（Code: " + pageCode + ", ModelId: " + modelId + "）");
+        }
+        if (StringUtils.isBlank(source.getVueSource())) {
+            throw new ServiceException("页面源码内容为空，无法进行编译发布");
+        }
+
         if (StringUtils.isNotEmpty(routePath) && !routePath.startsWith("/")) {
-            publishDTO.setRoutePath("/" + routePath);
+            routePath = "/" + routePath;
+            publishDTO.setRoutePath(routePath);
+        }
+
+        // 自动推导默认路由路径，防止插入 registry 时 route_path 缺失引发数据库报错
+        if (StringUtils.isEmpty(routePath)) {
+            String termPart = LowCodeConstants.TERMINAL_MOBILE.equals(terminalType) ? "/mobile" : "";
+            String subCat = "common";
+            if (source.getModelId() != null && StringUtils.isNotEmpty(source.getModelTableName())) {
+                subCat = source.getModelTableName();
+            } else if (source.getPageCategory() != null) {
+                subCat = String.valueOf(source.getPageCategory());
+            }
+            routePath = termPart + "/dynamic/" + subCat + "/" + pageCode;
+            publishDTO.setRoutePath(routePath);
         }
 
         // 路由冲突校验
@@ -195,15 +218,6 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                     throw new ServiceException("路由路径 '" + currentRoutePath + "' 已被其他页面占用");
                 }
             }
-        }
-
-        // 源码校验
-        SysLcPageSource source = sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType, modelId);
-        if (source == null) {
-            throw new ServiceException("未找到待发布的页面源码（Code: " + pageCode + ", ModelId: " + modelId + "）");
-        }
-        if (StringUtils.isBlank(source.getVueSource())) {
-            throw new ServiceException("页面源码内容为空，无法进行编译发布");
         }
 
         // 重复发布检查

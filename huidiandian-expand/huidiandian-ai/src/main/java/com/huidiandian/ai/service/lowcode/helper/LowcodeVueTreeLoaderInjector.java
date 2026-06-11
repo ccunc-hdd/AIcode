@@ -214,7 +214,7 @@ public class LowcodeVueTreeLoaderInjector {
         }
         String optionsVar = resolveOptionsVarName(source, rawField, physicalField);
         String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
-        if (isRelateOrSystemUserDeptField(source, rawField, physicalField)) {
+        if (isRelateOrSystemUserDeptField(source, rawField, physicalField, tableName)) {
             return;
         }
         String mergedScript = script + injectBlock;
@@ -316,23 +316,43 @@ public class LowcodeVueTreeLoaderInjector {
     /**
      * 关联字段（RelatedField / sys_dept / sys_user）不使用分类树下拉，跳过选项注入
      */
+    /**
+     * 关联字段（RelatedField / sys_dept / sys_user）不使用分类树下拉，跳过选项注入
+     */
     private boolean isRelateOrSystemUserDeptField(String source, String rawField, String physicalField) {
+        return isRelateOrSystemUserDeptField(source, rawField, physicalField, null);
+    }
+
+    private boolean isRelateOrSystemUserDeptField(String source, String rawField, String physicalField, String tableName) {
         for (String field : new String[] { rawField, physicalField }) {
             if (StringUtils.isEmpty(field)) {
                 continue;
             }
-            Pattern relateNear = Pattern.compile(
-                    "<el-select\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(field) + "\"[^>]*data-lc-type=\"relate\"",
+            
+            // 检查附近的 data-lc-type="relate"，并排除 data-lc-table 等于当前主表的情况
+            Pattern relatePattern = Pattern.compile(
+                    "data-lc-type=\"relate\"[\\s\\S]{0,400}?v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(field) + "\""
+                    + "|v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(field) + "\"[\\s\\S]{0,400}?data-lc-type=\"relate\"",
                     Pattern.CASE_INSENSITIVE);
-            if (relateNear.matcher(source).find()) {
+            Matcher matcher = relatePattern.matcher(source);
+            boolean isTrueRelateField = false;
+            while (matcher.find()) {
+                String matchSegment = matcher.group();
+                Matcher tableMatcher = Pattern.compile("data-lc-table=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE).matcher(matchSegment);
+                if (tableMatcher.find()) {
+                    String refTable = tableMatcher.group(1);
+                    if (StringUtils.isNotEmpty(tableName) && refTable.equalsIgnoreCase(tableName)) {
+                        // 如果关联的表正是当前主表，则其非跨表外键，不予视为 relate
+                        continue;
+                    }
+                }
+                isTrueRelateField = true;
+                break;
+            }
+            if (isTrueRelateField) {
                 return true;
             }
-            Pattern relateNear2 = Pattern.compile(
-                    "data-lc-type=\"relate\"[^>]*v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(field) + "\"",
-                    Pattern.CASE_INSENSITIVE);
-            if (relateNear2.matcher(source).find()) {
-                return true;
-            }
+
             Pattern sysTableNear = Pattern.compile(
                     "v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(field) + "\"[\\s\\S]{0,400}?data-lc-table=\"(?:sys_dept|sys_user)\"",
                     Pattern.CASE_INSENSITIVE);

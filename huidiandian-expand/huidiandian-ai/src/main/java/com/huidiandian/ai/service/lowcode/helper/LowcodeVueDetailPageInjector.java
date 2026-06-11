@@ -1,4 +1,6 @@
 package com.huidiandian.ai.service.lowcode.helper;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.slf4j.Logger;
@@ -286,7 +288,6 @@ public class LowcodeVueDetailPageInjector {
 
     private String doInjectDetailPagePropsAndLoaders(String script) {
         String result = ensureComputedInScript(script);
-        result = ensureRouteSetup(result);
         result = ensureDefineProps(result);
         result = ensureRecordIdAndFormMode(result);
         result = normalizeDetailLoadUrls(result);
@@ -295,6 +296,7 @@ public class LowcodeVueDetailPageInjector {
         result = ensureDetailIdWatchSync(result);
         result = ensureWatchImport(result);
         result = injectFormSubmitSuccessHandler(result);
+        result = ensureRouteAndRouterSetup(result);
         log.info("已为详情/表单页注入 props.id/mode 双兼容及 recordId 数据加载监听");
         return result;
     }
@@ -496,20 +498,70 @@ public class LowcodeVueDetailPageInjector {
         return script + watchBlockStr;
     }
 
-    private String ensureRouteSetup(String script) {
-        if (script.contains("useRoute()")) {
+    private String ensureRouteAndRouterSetup(String script) {
+        if (StringUtils.isEmpty(script)) {
             return script;
         }
-        String routeBlock = "const route = useRoute();\n";
-        Pattern routerPattern = Pattern.compile("(const router\\s*=\\s*useRouter\\(\\);?\\s*\\r?\\n?)");
-        Matcher routerMatcher = routerPattern.matcher(script);
-        if (routerMatcher.find()) {
-            return script.substring(0, routerMatcher.end()) + routeBlock + script.substring(routerMatcher.end());
+        boolean needsRouter = script.contains("router.") && !Pattern.compile("^[ \\t]*const\\s+router\\s*=", Pattern.MULTILINE).matcher(script).find();
+        boolean needsRoute = script.contains("route.") && !Pattern.compile("^[ \\t]*const\\s+route\\s*=", Pattern.MULTILINE).matcher(script).find();
+
+        if (!needsRoute && !needsRouter) {
+            return script;
         }
-        if (script.contains("from 'vue-router'") || script.contains("from \"vue-router\"")) {
-            return "const route = useRoute();\n" + script;
+
+        Pattern vueRouterImport = Pattern.compile("import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]vue-router['\"]");
+        Matcher matcher = vueRouterImport.matcher(script);
+        
+        String result = script;
+        if (matcher.find()) {
+            String importList = matcher.group(1);
+            boolean hasRouteImport = importList.contains("useRoute");
+            boolean hasRouterImport = importList.contains("useRouter");
+            
+            List<String> importsToAdd = new ArrayList<>();
+            if (needsRoute && !hasRouteImport) {
+                importsToAdd.add("useRoute");
+            }
+            if (needsRouter && !hasRouterImport) {
+                importsToAdd.add("useRouter");
+            }
+            
+            if (!importsToAdd.isEmpty()) {
+                String patched = matcher.group(0).replaceFirst("\\{", "{ " + String.join(", ", importsToAdd) + ", ");
+                result = result.replace(matcher.group(0), patched);
+            }
+        } else {
+            List<String> imports = new ArrayList<>();
+            if (needsRoute) imports.add("useRoute");
+            if (needsRouter) imports.add("useRouter");
+            if (!imports.isEmpty()) {
+                result = "import { " + String.join(", ", imports) + " } from 'vue-router';\n" + result;
+            }
         }
-        return "import { useRoute } from 'vue-router';\nconst route = useRoute();\n" + script;
+
+        StringBuilder decls = new StringBuilder();
+        if (needsRoute && !result.contains("const route = useRoute()")) {
+            decls.append("const route = useRoute();\n");
+        }
+        if (needsRouter && !result.contains("const router = useRouter()")) {
+            decls.append("const router = useRouter();\n");
+        }
+        if (decls.length() > 0) {
+            Pattern routerImport = Pattern.compile("import\\s*\\{[^}]*\\}\\s*from\\s*['\"]vue-router['\"];?\\s*\\r?\\n?");
+            Matcher rim = routerImport.matcher(result);
+            if (rim.find()) {
+                String matchedStr = rim.group();
+                String normalizedImport = matchedStr.trim();
+                if (!normalizedImport.endsWith(";")) {
+                    normalizedImport += ";";
+                }
+                normalizedImport += "\n";
+                result = result.replace(matchedStr, normalizedImport + decls.toString());
+            } else {
+                result = decls.toString() + result;
+            }
+        }
+        return result;
     }
 
     public String ensureWatchImport(String script) {

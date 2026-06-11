@@ -126,7 +126,10 @@ public class LowcodeTabContextHelper {
         Map<String, TabPaneInfo> aiPaneMap = toPaneMap(extractTabPanes(extractTemplateContent(aiTemplate)));
         List<TabPaneInfo> missingPanes = new ArrayList<>();
         for (TabPaneInfo orig : origPanes) {
-            if (!aiPaneMap.containsKey(orig.key)) {
+            boolean found = aiPaneMap.containsKey(orig.key)
+                    || (StringUtils.isNotEmpty(orig.name) && aiPaneMap.containsKey("name:" + orig.name))
+                    || (StringUtils.isNotEmpty(orig.label) && aiPaneMap.containsKey("label:" + orig.label));
+            if (!found) {
                 missingPanes.add(orig);
             }
         }
@@ -139,6 +142,20 @@ public class LowcodeTabContextHelper {
             return aiTemplate;
         }
         for (TabPaneInfo missing : missingPanes) {
+            java.util.Set<String> missingVmodels = extractVmodels(missing.content);
+            if (!missingVmodels.isEmpty()) {
+                boolean alreadyBound = false;
+                for (String vmodel : missingVmodels) {
+                    if (aiTemplate.contains(vmodel)) {
+                        alreadyBound = true;
+                        break;
+                    }
+                }
+                if (alreadyBound) {
+                    log.info("跳过标签页合回: {} (name={})，因为其中的表单绑定已在 AI 生成的模板中存在，避免重复绑定", missing.label, missing.name);
+                    continue;
+                }
+            }
             String restored = fieldMappingHelper.applyFieldMapping(missing.fullMarkup, fieldMapping);
             result = result.replaceFirst("(?is)(</el-tabs>)", Matcher.quoteReplacement(restored + "\n$1"));
             log.info("已从原始模板补回遗漏标签页: {} (name={})", missing.label, missing.name);
@@ -185,6 +202,12 @@ public class LowcodeTabContextHelper {
         Map<String, TabPaneInfo> map = new LinkedHashMap<>();
         for (TabPaneInfo pane : panes) {
             map.put(pane.key, pane);
+            if (StringUtils.isNotEmpty(pane.name)) {
+                map.put("name:" + pane.name, map.get("name:" + pane.name) != null ? map.get("name:" + pane.name) : pane);
+            }
+            if (StringUtils.isNotEmpty(pane.label)) {
+                map.put("label:" + pane.label, map.get("label:" + pane.label) != null ? map.get("label:" + pane.label) : pane);
+            }
         }
         return map;
     }
@@ -232,6 +255,18 @@ public class LowcodeTabContextHelper {
             parts.add("自定义内容区");
         }
         return String.join(" + ", parts);
+    }
+
+    private static java.util.Set<String> extractVmodels(String content) {
+        java.util.Set<String> vmodels = new java.util.HashSet<>();
+        if (StringUtils.isEmpty(content)) {
+            return vmodels;
+        }
+        Matcher matcher = Pattern.compile("v-model=\"([^\"]+)\"").matcher(content);
+        while (matcher.find()) {
+            vmodels.add(matcher.group(0));
+        }
+        return vmodels;
     }
 
     private static final class TabPaneInfo {

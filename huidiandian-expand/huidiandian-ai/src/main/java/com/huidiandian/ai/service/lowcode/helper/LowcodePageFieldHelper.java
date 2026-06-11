@@ -187,6 +187,20 @@ public class LowcodePageFieldHelper {
         }
         Set<String> listProps = extractMainListTableProps(vueSource);
         StringBuilder extra = new StringBuilder();
+
+        Set<String> whitelist = loadWhitelistColumns(source);
+        String mainTable = StringUtils.isNotEmpty(source.getModelTableName())
+                ? source.getModelTableName()
+                : "lc_xxx";
+        if (whitelist != null && !whitelist.isEmpty()) {
+            extra.append("\n\n【物理表 ").append(mainTable).append(" 真实列清单 - 必须严格在此集合中进行物理字段映射】\n");
+            List<String> sortedCols = new ArrayList<>(whitelist);
+            Collections.sort(sortedCols);
+            extra.append("- 可用物理字段: ").append(String.join(", ", sortedCols)).append("\n");
+            extra.append("- 【强约束】：静态页面模板（附录 C）中绑定的所有字段在进行字段映射解析并填入 `fieldMappings` 和 `mapping_json` 时，**物理映射列名必须且只能选自上述可用物理字段清单**。\n");
+            extra.append("- **绝对禁止**将静态模板中不存在于物理字段清单的 Mock 字段（如 `nrfb_type`、`old_nsr_sbph`、`new_nsr_sbph`、`nsr_mc` 等）进行「同名自映射」或者映射为物理表不包含的字段。如果遇到不一致的字段，你**必须根据其语义强行将其合并映射到最相似的可用物理字段**（例如：原纳税人识别号 `old_nsr_sbph` 映射为 `title`；纳税人身份类型 `nrfb_type` 映射为 `nrfb_lanmu` 等）！\n");
+        }
+
         if (usesPhysicalColumnNames(source, vueSource)) {
             extra.append("\n\n【平台判定：静态页已使用物理列名，无常见 Mock 英文名】\n");
             extra.append("- 第 2 节映射表中：Mock 字段列与「映射物理列名」列**填写相同值**（如均为 `cgsq_bt`）。\n");
