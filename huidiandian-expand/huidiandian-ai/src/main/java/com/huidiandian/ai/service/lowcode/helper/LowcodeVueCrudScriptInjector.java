@@ -79,6 +79,17 @@ public class LowcodeVueCrudScriptInjector {
         return result;
     }
 
+    /**
+     * 从 AI CUSTOM 区剥离与平台/pc-list 标准块冲突的变量与方法（含 reactive 声明）。
+     */
+    public String stripPlatformOwnedDefinitions(String script, String pageType) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String resolved = StringUtils.isNotEmpty(pageType) ? pageType : "classic_list";
+        return stripStandardDefinitionsOutsideCustom(script, resolved);
+    }
+
     public List<String> validateStandardContract(String script, SysLcPageSource source, String originalSource) {
         List<String> warnings = new ArrayList<>();
         if (StringUtils.isEmpty(script)) {
@@ -156,6 +167,7 @@ public class LowcodeVueCrudScriptInjector {
             do {
                 prev = result;
                 result = stripConstRefDeclaration(result, name);
+                result = stripAllReactiveBlocks(result, name);
             } while (!result.equals(prev));
         }
         for (String name : STRIP_METHOD_NAMES) {
@@ -272,9 +284,21 @@ public class LowcodeVueCrudScriptInjector {
         return stripReactiveBlock(script, "rules");
     }
 
+    private String stripAllReactiveBlocks(String script, String varName) {
+        String result = script;
+        while (true) {
+            String next = stripReactiveBlock(result, varName);
+            if (next.equals(result)) {
+                return result;
+            }
+            result = next;
+        }
+    }
+
     private String stripReactiveBlock(String script, String varName) {
         Pattern p = Pattern.compile(
-                "const\\s+" + Pattern.quote(varName) + "\\s*=\\s*reactive\\s*\\(\\{");
+                "(?:^|[\\n\\r])\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=\\s*reactive\\s*\\(\\{",
+                Pattern.MULTILINE);
         Matcher m = p.matcher(script);
         if (!m.find()) {
             return script;
@@ -288,8 +312,14 @@ public class LowcodeVueCrudScriptInjector {
         if (end < 0) {
             return script;
         }
-        int semi = script.indexOf(';', end);
-        int removeEnd = semi >= 0 ? semi + 1 : end + 1;
+        int removeEnd = end + 1;
+        if (removeEnd < script.length() && script.charAt(removeEnd) == ')') {
+            removeEnd++;
+        }
+        int semi = removeEnd < script.length() ? script.indexOf(';', removeEnd) : -1;
+        if (semi >= 0) {
+            removeEnd = semi + 1;
+        }
         return script.substring(0, start) + script.substring(removeEnd);
     }
 

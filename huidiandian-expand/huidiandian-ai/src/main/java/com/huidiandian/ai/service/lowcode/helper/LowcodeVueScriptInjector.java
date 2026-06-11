@@ -86,6 +86,10 @@ public class LowcodeVueScriptInjector {
         return crudScriptInjector.injectStandardCrud(script, source, originalSource, formBindingsResult);
     }
 
+    public String stripPlatformOwnedDefinitions(String script, String pageType) {
+        return crudScriptInjector.stripPlatformOwnedDefinitions(script, pageType);
+    }
+
     public java.util.List<String> validateStandardCrudContract(String script, SysLcPageSource source,
             String originalSource) {
         return crudScriptInjector.validateStandardContract(script, source, originalSource);

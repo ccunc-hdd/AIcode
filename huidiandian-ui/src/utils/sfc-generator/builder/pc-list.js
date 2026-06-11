@@ -13,9 +13,12 @@ function buildAllQueryParams(queryCols, isFlow) {
   return items;
 }
 
-function buildQueryControlHtml(item, bindPrefix) {
+const INLINE_QUERY_CONTROL_WIDTH = '200px';
+
+function buildQueryControlHtml(item, bindPrefix, compact = false) {
+  const controlWidth = compact ? INLINE_QUERY_CONTROL_WIDTH : '100%';
   if (item.type === 'flow') {
-    return `            <el-select v-model="${bindPrefix}.audit_status" placeholder="审核状态" clearable style="width:100%">
+    return `            <el-select v-model="${bindPrefix}.audit_status" placeholder="审核状态" clearable style="width:${controlWidth}">
               <el-option label="待提交" value="0" />
               <el-option label="审核中" value="1" />
               <el-option label="已通过" value="2" />
@@ -28,20 +31,36 @@ function buildQueryControlHtml(item, bindPrefix) {
             <el-date-picker v-model="${bindPrefix}.${item.prop}_end" type="date" placeholder="结束日期" value-format="YYYY-MM-DD" style="width:48%" />`;
   }
   if (item.comp === 'date-picker' || (item.comp && item.comp.includes('date'))) {
-    return `            <el-date-picker v-model="${bindPrefix}.${item.prop}" type="date" placeholder="请选择${item.label}" value-format="YYYY-MM-DD" clearable style="width:100%" />`;
+    return `            <el-date-picker v-model="${bindPrefix}.${item.prop}" type="date" placeholder="请选择${item.label}" value-format="YYYY-MM-DD" clearable style="width:${controlWidth}" />`;
   }
   if (item.comp === 'cascader') {
-    return `            <el-cascader v-model="${bindPrefix}.${item.prop}" :options="${item.prop}Options" :props="{ label: 'name', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${item.label}" clearable style="width:100%" />`;
+    return `            <el-cascader v-model="${bindPrefix}.${item.prop}" :options="${item.prop}Options" :props="{ label: 'name', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${item.label}" clearable style="width:${controlWidth}" />`;
   }
   if (item.comp === 'tree-select') {
-    return `            <el-tree-select v-model="${bindPrefix}.${item.prop}" :data="${item.prop}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${item.label}" clearable style="width:100%" />`;
+    return `            <el-tree-select v-model="${bindPrefix}.${item.prop}" :data="${item.prop}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${item.label}" clearable style="width:${controlWidth}" />`;
   }
   if (REMOTE_DATA_COMPONENTS.includes(item.comp)) {
-    return `            <el-select v-model="${bindPrefix}.${item.prop}" placeholder="请选择${item.label}" clearable style="width:100%">
+    return `            <el-select v-model="${bindPrefix}.${item.prop}" placeholder="请选择${item.label}" clearable style="width:${controlWidth}">
               <el-option v-for="opt in ${item.prop}Options" :key="opt.id" :label="opt.name" :value="opt.id" />
             </el-select>`;
   }
   return `            <el-input v-model="${bindPrefix}.${item.prop}" placeholder="请输入${item.label}" clearable @keyup.enter="handleQuery" />`;
+}
+
+function buildOptionsLoadLine(table, column, treeCol) {
+  const isTreeField = treeCol && column.columnName === treeCol.columnName;
+  if (isTreeField) {
+    return `  metadataStore.getCategoryTree('${table.tableName}_${column.columnName}', appId.value).then(data => {
+    ${column.columnName}Options.value = data || [];
+  });`;
+  }
+  return `  metadataStore.getCategoryTree('${table.tableName}_${column.columnName}', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('${column.componentType}')) {
+      ${column.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
+    } else {
+      ${column.columnName}Options.value = data || [];
+    }
+  });`;
 }
 
 function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols, batchCols) {
@@ -52,7 +71,7 @@ function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols, batch
           <el-input v-model="filterText" placeholder="搜索内容" clearable prefix-icon="Search" style="margin-bottom: 20px" />
         </div>
         <div class="head-container">
-          <el-tree :data="${treeCol.columnName}Options" :props="{ label: 'name', children: 'children' }" expand-on-click-node :filter-node-method="filterNode" ref="treeRef" node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />
+          <el-tree :data="${treeCol.columnName}Options" :props="{ label: 'name', children: 'children' }" :expand-on-click-node="false" :filter-node-method="filterNode" ref="treeRef" node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />
         </div>
       </el-col>
       <el-col :span="showTree ? 20 : 24" :xs="24" style="position: relative">
@@ -68,7 +87,7 @@ function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols, batch
     const isHidden = overflow && i >= 4;
     let html = '';
     if (isHidden && i === 4) html += `          <template v-if="searchExpanded">\n`;
-    html += `          <el-form-item prop="${item.prop}">\n${buildQueryControlHtml(item, 'queryParams')}\n          </el-form-item>`;
+    html += `          <el-form-item prop="${item.prop}">\n${buildQueryControlHtml(item, 'queryParams', true)}\n          </el-form-item>`;
     if (isHidden && i === allQueryParams.length - 1) html += `\n          </template>`;
     return html;
   }).join('\n');
@@ -425,13 +444,7 @@ function handleNodeClick(data) {
   handleQuery();
 }` : '';
 
-  const optionsLoad = uniqueRemoteCols.map(c => `  metadataStore.getCategoryTree('${table.tableName}_${c.columnName}', appId.value).then(data => {
-    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('${c.componentType}')) {
-      ${c.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
-    } else {
-      ${c.columnName}Options.value = data || [];
-    }
-  });`).join('\n');
+  const optionsLoad = uniqueRemoteCols.map((c) => buildOptionsLoadLine(table, c, treeCol)).join('\n');
 
   const flowSubmitLogic = isFlow ? `const showBatchFlowResult = (res, actionLabel) => {
   if (res.code !== 200) {

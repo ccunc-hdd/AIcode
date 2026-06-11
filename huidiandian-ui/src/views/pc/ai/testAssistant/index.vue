@@ -114,7 +114,7 @@ const router = useRouter()
 import {Setting, Grid, List, View, Delete, Link, Coin, Tools} from '@element-plus/icons-vue'
 import request from '@/utils/request'
 import AiRecommendDialog from '@/components/AiRecommendDialog/index.vue'
-import { buildSfcTemplate, buildListSfcTemplate, buildSubListSfcTemplate, isSubTableModel } from "@/utils/sfcGenerator"
+import { buildSfcTemplate, buildAgentListSfcFromModelColumns, buildSubListSfcTemplate, isSubTableModel } from "@/utils/sfcGenerator"
 import { getModelTable, listModelColumnWithParam } from "@/api/lowCode/model"
 import { listPageSource, publishPageVersion, getNextVersion } from "@/api/lowCode/dynamicPage"
 import { listModelData, updateModelData } from "@/api/lowCode/data"
@@ -454,7 +454,7 @@ async function generatePagesAndMenu(moduleRow) {
     // 5. 生成电脑版的列表页源码
     const vueListSource = isSubTableModel(columns, table.tableName)
       ? buildSubListSfcTemplate(table, columns)
-      : buildListSfcTemplate(table, columns)
+      : buildAgentListSfcFromModelColumns(table, columns)
     const pageName = (table.tableComment || table.moduleName || moduleRow.name) + '管理'
 
     const listPageData = {

@@ -66,11 +66,15 @@ public class LowcodePageContextHelper {
                 && LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
             return false;
         }
+        if (isStandaloneDetailPageWithoutClassicListCheck(source, originalSource)) {
+            return false;
+        }
         return hasClassicListSignals(originalSource);
     }
 
+
     /**
-     * 标准左树右表经典列表页：应走 sfc-generator {@code pc-list.js}，而非 AI 重写 Template + 简化 CRUD Script。
+     * 标准左树右表经典列表页：应走 sfc-generator {@code pc-list-agent.js}，而非 AI 重写 Template + 简化 CRUD Script。
      */
     public boolean shouldUsePcListGenerator(SysLcPageSource source, String originalSource) {
         if (!isClassicListPage(source, originalSource) || StringUtils.isEmpty(originalSource)) {
@@ -136,14 +140,31 @@ public class LowcodePageContextHelper {
      * 独立详情/表单页：路由页或弹窗 dynamic-renderer 子页，需 recordId + defineProps
      */
     public boolean isStandaloneDetailPage(SysLcPageSource source, String originalSource) {
-        if (isClassicListPage(source, originalSource) || isSplitMasterDetailPage(originalSource)) {
-            return false;
-        }
         if (source != null && source.getPageFunctionType() != null
                 && LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
             return true;
         }
         if (StringUtils.isEmpty(originalSource)) {
+            return false;
+        }
+        if (isSplitMasterDetailPage(originalSource)) {
+            return false;
+        }
+        if (isClassicListPage(source, originalSource)) {
+            return false;
+        }
+        return isStandaloneDetailPageWithoutClassicListCheck(source, originalSource);
+    }
+
+    public boolean isStandaloneDetailPageWithoutClassicListCheck(SysLcPageSource source, String originalSource) {
+        if (source != null && source.getPageFunctionType() != null
+                && LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+            return true;
+        }
+        if (StringUtils.isEmpty(originalSource)) {
+            return false;
+        }
+        if (isSplitMasterDetailPage(originalSource)) {
             return false;
         }
         if (!hasDataEntryForm(originalSource)) {
@@ -152,10 +173,24 @@ public class LowcodePageContextHelper {
         if (!hasListTable(originalSource)) {
             return true;
         }
-        return originalSource.contains("submitForm") || originalSource.contains("handleSubmit")
-                || originalSource.contains("@click=\"submitForm")
-                || originalSource.contains("保存草稿");
+        boolean hasTopLevelForm = hasTopLevelForm(originalSource);
+        if (hasTopLevelForm) {
+            return originalSource.contains("submitForm") || originalSource.contains("handleSubmit")
+                    || originalSource.contains("@click=\"submitForm")
+                    || originalSource.contains("@click='submitForm")
+                    || originalSource.contains("保存草稿");
+        }
+        return false;
     }
+
+    private boolean hasTopLevelForm(String html) {
+        if (StringUtils.isEmpty(html)) {
+            return false;
+        }
+        String cleanHtml = html.replaceAll("(?s)<el-dialog.*?</el-dialog>", "");
+        return cleanHtml.contains("<el-form");
+    }
+
 
     /**
      * 页面类型编码，与步骤 1.1 mapping_json.pageType 一致。

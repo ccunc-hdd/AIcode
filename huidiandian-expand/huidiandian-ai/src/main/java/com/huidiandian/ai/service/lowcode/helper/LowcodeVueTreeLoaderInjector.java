@@ -71,28 +71,9 @@ public class LowcodeVueTreeLoaderInjector {
         Matcher optionsMatcher = optionsBlockPattern.matcher(originalSource);
         while (optionsMatcher.find()) {
             String rawField = optionsMatcher.group(1);
-            String physicalField = fieldMapping.getOrDefault(rawField, rawField);
-            String categoryType = resolveCategoryType(tableName, physicalField, null);
-            if (injectedCategoryTypes.contains(categoryType)) {
-                continue;
-            }
-            String optionsVar = resolveOptionsVarName(originalSource, rawField, physicalField);
-            String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
-            if (isRelateOrSystemUserDeptField(originalSource, rawField, physicalField)) {
-                continue;
-            }
-            if (LowcodeVueTextUtil.hasRefDeclaration(script, optionsVar)
-                    || LowcodeVueTextUtil.hasRefDeclaration(injectBlock.toString(), optionsVar)) {
-                injectedCategoryTypes.add(categoryType);
-                continue;
-            }
-            if (hasLoaderFunction(script, loadFn)) {
-                injectedCategoryTypes.add(categoryType);
-                continue;
-            }
-            injectedCategoryTypes.add(categoryType);
-            appendOptionsLoader(injectBlock, optionsVar, loadFn, categoryType);
-            mountCalls.append(loadFn).append("(), ");
+            String physicalField = fieldMapping != null ? fieldMapping.getOrDefault(rawField, rawField) : rawField;
+            injectRemoteOptionsField(originalSource, tableName, rawField, physicalField, fieldMapping,
+                    injectedCategoryTypes, injectBlock, mountCalls, script, false);
         }
 
         injectOptionsFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script,
@@ -101,22 +82,24 @@ public class LowcodeVueTreeLoaderInjector {
                 "<el-radio-group\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"");
         injectOptionsFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script,
                 "<el-checkbox-group\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"");
+        injectCascaderFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script);
         injectTreeSelectFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script);
 
-        if (injectBlock.length() == 0) {
+        if (injectBlock.length() == 0 && mountCalls.length() == 0) {
             return script;
         }
         log.info("自动注入分类树/选项加载逻辑，categoryTypes: {}", injectedCategoryTypes);
         String result = script;
-        if (result.contains("const tableName = ref(")) {
-            result = result.replaceFirst("(const tableName = ref\\([^)]+\\);)", "$1" + injectBlock);
-        } else {
-            result = injectBlock + result;
+        if (injectBlock.length() > 0) {
+            if (result.contains("const tableName = ref(")) {
+                result = result.replaceFirst("(const tableName = ref\\([^)]+\\);)", "$1" + injectBlock);
+            } else {
+                result = injectBlock + result;
+            }
         }
-        if (mountCalls.length() > 0 && result.contains("onMounted(")) {
+        if (mountCalls.length() > 0) {
             String calls = mountCalls.substring(0, mountCalls.length() - 2);
-            result = result.replaceFirst("onMounted\\((async\\s*)?\\(\\)\\s*=>\\s*\\{",
-                    "onMounted($1() => { await Promise.all([" + calls + "]); ");
+            result = ensureOptionsLoadOnMounted(result, calls);
         }
         return result;
     }
@@ -163,8 +146,7 @@ public class LowcodeVueTreeLoaderInjector {
             result = injectBlock + result;
         }
         if (result.contains("onMounted(")) {
-            result = result.replaceFirst("onMounted\\((async\\s*)?\\(\\)\\s*=>\\s*\\{",
-                    "onMounted($1() => { await " + loadFn + "(); ");
+            result = prependAwaitToOnMounted(result, "await " + loadFn + "(); ");
         }
         log.info("自动注入部门树加载逻辑，optionsVar: {}", optionsVar);
         return result;
@@ -200,28 +182,64 @@ public class LowcodeVueTreeLoaderInjector {
         while (matcher.find()) {
             String rawField = matcher.group(1);
             String physicalField = fieldMapping != null ? fieldMapping.getOrDefault(rawField, rawField) : rawField;
-            String categoryType = resolveCategoryType(tableName, physicalField, extractCategoryTypeNearField(source, rawField));
-            if (injectedCategoryTypes.contains(categoryType)) {
-                continue;
-            }
-            String optionsVar = resolveOptionsVarName(source, rawField, physicalField);
-            String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
-            if (isRelateOrSystemUserDeptField(source, rawField, physicalField)) {
-                continue;
-            }
-            if (LowcodeVueTextUtil.hasRefDeclaration(script, optionsVar)
-                    || LowcodeVueTextUtil.hasRefDeclaration(injectBlock.toString(), optionsVar)) {
-                injectedCategoryTypes.add(categoryType);
-                continue;
-            }
-            if (hasLoaderFunction(script, loadFn)) {
-                injectedCategoryTypes.add(categoryType);
-                continue;
-            }
-            injectedCategoryTypes.add(categoryType);
-            appendOptionsLoader(injectBlock, optionsVar, loadFn, categoryType);
-            mountCalls.append(loadFn).append("(), ");
+            injectRemoteOptionsField(source, tableName, rawField, physicalField, fieldMapping, injectedCategoryTypes,
+                    injectBlock, mountCalls, script, false);
         }
+    }
+
+    private void injectCascaderFromComponents(String source, String tableName, Map<String, String> fieldMapping,
+            Set<String> injectedCategoryTypes, StringBuilder injectBlock, StringBuilder mountCalls, String script) {
+        Pattern pattern = Pattern.compile(
+                "<el-cascader\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(source);
+        while (matcher.find()) {
+            String rawField = matcher.group(1);
+            String physicalField = fieldMapping != null ? fieldMapping.getOrDefault(rawField, rawField) : rawField;
+            injectRemoteOptionsField(source, tableName, rawField, physicalField, fieldMapping, injectedCategoryTypes,
+                    injectBlock, mountCalls, script, true);
+        }
+    }
+
+    /**
+     * 注入远程分类树 Options：若 Template 兜底已声明 ref([]) 但无加载函数，仍补全 loadXxx 与 onMounted 调用。
+     */
+    private void injectRemoteOptionsField(String source, String tableName, String rawField, String physicalField,
+            Map<String, String> fieldMapping, Set<String> injectedCategoryTypes, StringBuilder injectBlock,
+            StringBuilder mountCalls, String script, boolean useFullTree) {
+        String categoryType = resolveCategoryType(tableName, physicalField,
+                extractCategoryTypeNearField(source, rawField));
+        if (injectedCategoryTypes.contains(categoryType)) {
+            return;
+        }
+        String optionsVar = resolveOptionsVarName(source, rawField, physicalField);
+        String loadFn = "load" + Character.toUpperCase(optionsVar.charAt(0)) + optionsVar.substring(1);
+        if (isRelateOrSystemUserDeptField(source, rawField, physicalField)) {
+            return;
+        }
+        String mergedScript = script + injectBlock;
+        if (hasLoaderFunction(mergedScript, loadFn)) {
+            injectedCategoryTypes.add(categoryType);
+            appendMountCallIfMissing(mountCalls, mergedScript, loadFn);
+            return;
+        }
+        injectedCategoryTypes.add(categoryType);
+        boolean declareRef = !LowcodeVueTextUtil.hasRefDeclaration(script, optionsVar)
+                && !LowcodeVueTextUtil.hasRefDeclaration(injectBlock.toString(), optionsVar);
+        if (useFullTree) {
+            appendTreeSelectLoader(injectBlock, optionsVar, loadFn, categoryType, declareRef);
+        } else {
+            appendOptionsLoader(injectBlock, optionsVar, loadFn, categoryType, declareRef);
+        }
+        appendMountCallIfMissing(mountCalls, mergedScript, loadFn);
+    }
+
+    private void appendMountCallIfMissing(StringBuilder mountCalls, String script, String loadFn) {
+        String token = loadFn + "()";
+        if (mountCalls.indexOf(token) >= 0 || script.contains(token)) {
+            return;
+        }
+        mountCalls.append(loadFn).append("(), ");
     }
 
     private void injectTreeSelectFromComponents(String source, String tableName, Map<String, String> fieldMapping,
@@ -239,11 +257,18 @@ public class LowcodeVueTreeLoaderInjector {
             }
             String treeVar = resolveTreeSelectDataVarName(source, rawField, physicalField);
             String loadFn = "load" + Character.toUpperCase(treeVar.charAt(0)) + treeVar.substring(1);
-            if (hasRefDeclaration(script, treeVar) || hasRefDeclaration(injectBlock.toString(), treeVar)) {
+            boolean treeRefExists = hasRefDeclaration(script, treeVar) || hasRefDeclaration(injectBlock.toString(), treeVar);
+            if (treeRefExists && hasLoaderFunction(script + injectBlock, loadFn)) {
                 if (isDeptTreeDataVar(treeVar, source) && hasLoaderFunction(script, "getDeptTree")) {
-                    mountCalls.append("getDeptTree(), ");
+                    appendMountCallIfMissing(mountCalls, script, "getDeptTree");
                 }
                 injectedCategoryTypes.add(categoryType);
+                continue;
+            }
+            if (treeRefExists && !isDeptTreeDataVar(treeVar, source)) {
+                injectedCategoryTypes.add(categoryType);
+                appendTreeSelectLoader(injectBlock, treeVar, loadFn, categoryType, false);
+                appendMountCallIfMissing(mountCalls, script + injectBlock, loadFn);
                 continue;
             }
             if (isDeptTreeDataVar(treeVar, source)) {
@@ -256,17 +281,20 @@ public class LowcodeVueTreeLoaderInjector {
                 continue;
             }
             injectedCategoryTypes.add(categoryType);
-            appendTreeSelectLoader(injectBlock, treeVar, loadFn, categoryType);
-            mountCalls.append(loadFn).append("(), ");
+            appendTreeSelectLoader(injectBlock, treeVar, loadFn, categoryType, true);
+            appendMountCallIfMissing(mountCalls, script + injectBlock, loadFn);
         }
     }
 
-    private void appendOptionsLoader(StringBuilder injectBlock, String optionsVar, String loadFn, String categoryType) {
-        if (injectBlock.indexOf("const " + optionsVar + " = ref([]);") >= 0) {
+    private void appendOptionsLoader(StringBuilder injectBlock, String optionsVar, String loadFn, String categoryType,
+            boolean declareRef) {
+        if (hasLoaderFunction(injectBlock.toString(), loadFn)) {
             return;
         }
-        injectBlock.append("\nconst ").append(optionsVar).append(" = ref([]);\n")
-                .append("const ").append(loadFn).append(" = async () => {\n")
+        if (declareRef && injectBlock.indexOf("const " + optionsVar + " = ref([]);") < 0) {
+            injectBlock.append("\nconst ").append(optionsVar).append(" = ref([]);\n");
+        }
+        injectBlock.append("const ").append(loadFn).append(" = async () => {\n")
                 .append("  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: '")
                 .append(categoryType).append("' } });\n")
                 .append("  if (res.code === 200) {\n")
@@ -321,9 +349,15 @@ public class LowcodeVueTreeLoaderInjector {
         return false;
     }
 
-    private void appendTreeSelectLoader(StringBuilder injectBlock, String treeVar, String loadFn, String categoryType) {
-        injectBlock.append("\nconst ").append(treeVar).append(" = ref([]);\n")
-                .append("const ").append(loadFn).append(" = async () => {\n")
+    private void appendTreeSelectLoader(StringBuilder injectBlock, String treeVar, String loadFn, String categoryType,
+            boolean declareRef) {
+        if (hasLoaderFunction(injectBlock.toString(), loadFn)) {
+            return;
+        }
+        if (declareRef && injectBlock.indexOf("const " + treeVar + " = ref([]);") < 0) {
+            injectBlock.append("\nconst ").append(treeVar).append(" = ref([]);\n");
+        }
+        injectBlock.append("const ").append(loadFn).append(" = async () => {\n")
                 .append("  const res = await request.get('/system/categoryTree/tree', { params: { categoryType: '")
                 .append(categoryType).append("' } });\n")
                 .append("  if (res.code === 200) {\n")
@@ -469,11 +503,55 @@ public class LowcodeVueTreeLoaderInjector {
         String result = script.replaceAll("await\\s+loadDeptTreeOptions\\(\\)\\s*;\\s*", "");
         if (hasLoaderFunction(result, "getDeptTree") && result.contains("onMounted(")
                 && !result.contains("getDeptTree()")) {
-            result = result.replaceFirst("onMounted\\((async\\s*)?\\(\\)\\s*=>\\s*\\{",
-                    "onMounted($1() => { await getDeptTree(); ");
+            result = prependAwaitToOnMounted(result, "await getDeptTree(); ");
             log.info("已修正部门树 onMounted：改为调用 getDeptTree()");
         }
         return result;
+    }
+
+    /**
+     * 在首个 onMounted 回调开头注入 await 语句，并确保回调为 async（否则 Vue SFC 编译报错）。
+     */
+    private String prependAwaitToOnMounted(String script, String awaitStatement) {
+        if (!script.contains("onMounted(")) {
+            return script;
+        }
+        if (script.contains(awaitStatement.trim())) {
+            return script;
+        }
+        return script.replaceFirst(
+                "onMounted\\((?:async\\s*)?\\(\\)\\s*=>\\s*\\{",
+                "onMounted(async () => { " + awaitStatement);
+    }
+
+    private String ensureOptionsLoadOnMounted(String script, String calls) {
+        String awaitStatement = "await Promise.all([" + calls + "]); ";
+        if (script.contains("onMounted(")) {
+            return prependAwaitToOnMounted(script, awaitStatement);
+        }
+        script = ensureVueOnMountedImport(script);
+        String hook = "\nonMounted(async () => {\n  " + awaitStatement.trim() + "\n});\n";
+        if (script.contains("const tableName = ref(")) {
+            return script.replaceFirst("(const tableName = ref\\([^)]+\\);)", "$1" + hook);
+        }
+        return LowcodeVueTextUtil.injectBeforeScriptClose(script, hook);
+    }
+
+    private String ensureVueOnMountedImport(String script) {
+        if (!script.contains("onMounted(")) {
+            return script;
+        }
+        Pattern vueImport = Pattern.compile("import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]vue['\"]");
+        Matcher matcher = vueImport.matcher(script);
+        if (matcher.find()) {
+            String importList = matcher.group(1);
+            if (Pattern.compile("\\bonMounted\\b").matcher(importList).find()) {
+                return script;
+            }
+            String patched = matcher.group(0).replaceFirst("\\{", "{ onMounted, ");
+            return script.replace(matcher.group(0), patched);
+        }
+        return "import { onMounted } from 'vue';\n" + script;
     }
 
     private String resolveTreeSelectDataVarName(String source, String rawField, String physicalField) {

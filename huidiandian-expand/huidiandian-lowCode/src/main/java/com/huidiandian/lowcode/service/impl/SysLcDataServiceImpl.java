@@ -205,6 +205,20 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     }
 
     /**
+     * 列表查询条件字段：isList 与 isQuery 并集（左树等仅查询字段需参与过滤）。
+     */
+    private List<SysLcModelColumn> getListQueryFilterColumns(Long modelId) {
+        List<SysLcModelColumn> allColumns = sysLcModelService.selectModelColumnList(modelId);
+        Map<String, SysLcModelColumn> merged = new LinkedHashMap<>();
+        for (SysLcModelColumn col : allColumns) {
+            if (Integer.valueOf(1).equals(col.getIsList()) || Integer.valueOf(1).equals(col.getIsQuery())) {
+                merged.put(col.getColumnName(), col);
+            }
+        }
+        return new ArrayList<>(merged.values());
+    }
+
+    /**
      * 过滤出安全合法的字段键值对，防止 SQL 注入或传入未知字段报错
      */
     private Map<String, Object> filterValidColumns(Long modelId, Map<String, Object> data, String pageType) {
@@ -330,11 +344,11 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             queryParams.put("dataScopeSql", dataScopeSql);
         }
 
-        // 获取列表字段定义（只查一次，后续复用）
-        List<SysLcModelColumn> validColumns = getColumnsByPageType(modelId, "list");
+        // 列表展示列与查询条件列分开：SELECT 用 isList，WHERE 用 isList ∪ isQuery
+        List<SysLcModelColumn> listColumns = getColumnsByPageType(modelId, "list");
+        List<SysLcModelColumn> filterColumns = getListQueryFilterColumns(modelId);
 
-        // 过滤安全参数，传入已有的 validColumns 避免重复查询
-        Map<String, Object> safeParams = filterValidColumnsByList(validColumns, queryParams);
+        Map<String, Object> safeParams = filterValidColumnsByList(filterColumns, queryParams);
 
         // 排除框架自带的分页参数
         for (String field : LowCodeConstants.PAGE_FIELDS) {
@@ -354,18 +368,18 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             safeParams.put("audit_status", queryParams.get("audit_status"));
         }
 
-        // 处理 cascader 类型字段查询参数，获取下级所有 ID
-        handleCascaderParams(tableName, validColumns, safeParams);
+        // 处理分类树查询参数，获取下级所有 ID
+        handleCascaderParams(tableName, filterColumns, safeParams);
 
         // 构建辅助 Map (模糊查询、区间查询)
-        Map<String, Boolean> isFuzzyMap = validColumns.stream()
+        Map<String, Boolean> isFuzzyMap = filterColumns.stream()
                 .collect(Collectors.toMap(SysLcModelColumn::getColumnName,
                         c -> {
                             String type = c.getComponentType();
                             return type == null || !LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(type);
                         }));
 
-        Map<String, Boolean> isRangeMap = validColumns.stream()
+        Map<String, Boolean> isRangeMap = filterColumns.stream()
                 .collect(Collectors.toMap(SysLcModelColumn::getColumnName,
                         c -> {
                             String type = c.getComponentType();
@@ -378,7 +392,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             return new TableDataInfo(Collections.emptyList(), 0);
         }
 
-        List<String> columnNames = validColumns.stream().map(SysLcModelColumn::getColumnName)
+        List<String> columnNames = listColumns.stream().map(SysLcModelColumn::getColumnName)
                 .collect(Collectors.toList());
         if (!"system".equals(table.getTableCategory())) {
             for (String field : LowCodeConstants.SYSTEM_FIELDS) {
@@ -403,8 +417,8 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
         if (pagedList != null && !pagedList.isEmpty()) {
             for (Map<String, Object> map : pagedList) {
-                processFileFields(modelId, map, validColumns);
-                formatDataForFrontend(modelId, map, validColumns);
+                processFileFields(modelId, map, listColumns);
+                formatDataForFrontend(modelId, map, listColumns);
             }
             triggerAfterQueryList(tableName, pagedList);
         }
@@ -424,24 +438,23 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         if (StringUtils.isNotEmpty(dataScopeSql)) {
             queryParams.put("dataScopeSql", dataScopeSql);
         }
-        Map<String, Object> safeParams = filterValidColumns(modelId, queryParams, "list");
+        List<SysLcModelColumn> filterColumns = getListQueryFilterColumns(modelId);
+        Map<String, Object> safeParams = filterValidColumnsByList(filterColumns, queryParams);
         for (String field : LowCodeConstants.PAGE_FIELDS) {
             safeParams.remove(field);
         }
         if (queryParams.containsKey("dataScopeSql")) {
             safeParams.put("dataScopeSql", queryParams.get("dataScopeSql"));
         }
-        List<SysLcModelColumn> validColumns = getColumnsByPageType(modelId, "list");
 
-        // 处理 cascader 类型字段查询参数，获取下级所有 ID
-        handleCascaderParams(tableName, validColumns, safeParams);
-        Map<String, Boolean> isFuzzyMap = validColumns.stream()
+        handleCascaderParams(tableName, filterColumns, safeParams);
+        Map<String, Boolean> isFuzzyMap = filterColumns.stream()
                 .collect(Collectors.toMap(SysLcModelColumn::getColumnName,
                         c -> {
                             String type = c.getComponentType();
                             return type == null || !LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(type);
                         }));
-        Map<String, Boolean> isRangeMap = validColumns.stream()
+        Map<String, Boolean> isRangeMap = filterColumns.stream()
                 .collect(Collectors.toMap(SysLcModelColumn::getColumnName,
                         c -> {
                             String type = c.getComponentType();
@@ -1175,8 +1188,15 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         return rspData;
     }
 
+    private boolean isCategoryTreeQueryComponent(String componentType) {
+        return "cascader".equals(componentType)
+                || "tree-select".equals(componentType)
+                || "select".equals(componentType)
+                || "radio".equals(componentType);
+    }
+
     /**
-     * 处理 cascader 类型字段的查询参数，获取其下级所有子孙 ID
+     * 处理分类树绑定字段的查询参数，获取其下级所有子孙 ID
      */
     private void handleCascaderParams(String tableName, List<SysLcModelColumn> validColumns,
             Map<String, Object> safeParams) {
@@ -1185,7 +1205,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         }
         for (SysLcModelColumn col : validColumns) {
             String componentType = col.getComponentType();
-            if ("cascader".equals(componentType)) {
+            if (isCategoryTreeQueryComponent(componentType)) {
                 String colName = col.getColumnName();
                 Object val = safeParams.get(colName);
                 if (val != null && StringUtils.isNotEmpty(val.toString())) {

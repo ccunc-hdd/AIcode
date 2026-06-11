@@ -335,19 +335,50 @@ public class LowcodeVueDetailPageInjector {
                 block.append(FORM_MODE_COMPUTED).append("\n");
             }
             String blockStr = block.toString();
-            if (script.contains("const props = defineProps")) {
-                return script.replaceFirst("(const props = defineProps\\([^;]+;\\s*\\n)", "$1" + blockStr);
+            
+            Pattern propsPattern = Pattern.compile("(const props\\s*=\\s*defineProps\\([^;]+;?\\s*\\r?\\n?)");
+            Matcher propsMatcher = propsPattern.matcher(script);
+            if (propsMatcher.find()) {
+                return script.substring(0, propsMatcher.end()) + blockStr + script.substring(propsMatcher.end());
             }
-            if (script.contains("const props = __props")) {
-                return script.replaceFirst("(const props = __props;\\s*\\n)", "$1" + blockStr);
+            
+            Pattern propsPattern2 = Pattern.compile("(const props\\s*=\\s*__props;?\\s*\\r?\\n?)");
+            Matcher propsMatcher2 = propsPattern2.matcher(script);
+            if (propsMatcher2.find()) {
+                return script.substring(0, propsMatcher2.end()) + blockStr + script.substring(propsMatcher2.end());
             }
+            
             return insertAfterRouteSetup(script, blockStr);
         }
+        // 已有 ref(...) 风格的 recordId → 升级为 computed
         if (script.contains("const recordId = ref(")) {
-            script = script.replaceFirst("const recordId = ref\\([^;]+;\\s*\\n", RECORD_ID_COMPUTED + "\n");
+            Pattern recordRefPattern = Pattern.compile("(const recordId\\s*=\\s*ref\\([^;]+;?\\s*\\r?\\n?)");
+            Matcher recordRefMatcher = recordRefPattern.matcher(script);
+            if (recordRefMatcher.find()) {
+                script = script.substring(0, recordRefMatcher.start()) + RECORD_ID_COMPUTED + "\n" + script.substring(recordRefMatcher.end());
+            }
+        } else if (!Pattern.compile("const\\s+recordId\\s*=\\s*computed\\s*\\(").matcher(script).find()) {
+            // 普通常量赋值（如 const recordId = route.params.id || ...）→ 同样升级为 computed
+            // 这样可避免 watch(() => [recordId.value, ...]) 注入后出现 ReferenceError
+            Pattern plainPattern = Pattern.compile("(?m)^[ \\t]*const\\s+recordId\\s*=[^;\\n]+;?[ \\t]*\\r?\\n?");
+            Matcher plainMatcher = plainPattern.matcher(script);
+            if (plainMatcher.find()) {
+                log.info("将普通常量 recordId 升级为 computed 声明，避免 recordId.value 的 ReferenceError");
+                script = script.substring(0, plainMatcher.start()) + RECORD_ID_COMPUTED + "\n" + script.substring(plainMatcher.end());
+            }
         }
         if (!hasFormModeDeclaration(script)) {
             return insertAfterRouteSetup(script, FORM_MODE_COMPUTED + "\n");
+        }
+        // 平台 CRUD 注入的 ref('add') 不会随 props.mode / route.query.mode 变化，须升级为 computed
+        if (Pattern.compile("const\\s+formMode\\s*=\\s*ref\\s*\\(\\s*['\"]add['\"]\\s*\\)").matcher(script).find()) {
+            Pattern formModeRefPattern = Pattern.compile("(const\\s+formMode\\s*=\\s*ref\\s*\\(\\s*['\"]add['\"]\\s*\\)\\s*;?\\s*\\r?\\n?)");
+            Matcher formModeRefMatcher = formModeRefPattern.matcher(script);
+            if (formModeRefMatcher.find()) {
+                log.info("将 formMode ref('add') 升级为 computed，以支持查看/修改/复制模式数据加载");
+                script = script.substring(0, formModeRefMatcher.start()) + FORM_MODE_COMPUTED + "\n"
+                        + script.substring(formModeRefMatcher.end());
+            }
         }
         return script;
     }
@@ -383,7 +414,7 @@ public class LowcodeVueDetailPageInjector {
             return script;
         }
         String syncBlock = "  if (typeof isReadonly !== 'undefined') isReadonly.value = newMode === 'view';\n"
-                + "  if (newId && !['add', 'relate', 'copy'].includes(newMode)) {\n"
+                + "  if (newId && !['add', 'relate'].includes(newMode)) {\n"
                 + "    " + detailIdVar + ".value = newId;\n"
                 + "    if (typeof isNew !== 'undefined') isNew.value = false;\n";
         String result = script.replaceAll(
@@ -443,7 +474,7 @@ public class LowcodeVueDetailPageInjector {
         String detailIdVar = detectDetailIdVar(script);
         StringBuilder watchBlock = new StringBuilder("\nwatch(() => [recordId.value, formMode.value], ([newId, newMode]) => {\n");
         watchBlock.append("  if (typeof isReadonly !== 'undefined') isReadonly.value = newMode === 'view';\n");
-        watchBlock.append("  if (newId && !['add', 'relate', 'copy'].includes(newMode)) {\n");
+        watchBlock.append("  if (newId && !['add', 'relate'].includes(newMode)) {\n");
         if (StringUtils.isNotEmpty(detailIdVar)) {
             watchBlock.append("    ").append(detailIdVar).append(".value = newId;\n");
         } else if (script.contains("form.id")) {
@@ -455,8 +486,12 @@ public class LowcodeVueDetailPageInjector {
         watchBlock.append("  }\n");
         watchBlock.append("}, { immediate: true });\n");
         String watchBlockStr = watchBlock.toString();
-        if (script.contains("onMounted(")) {
-            return script.replaceFirst("(onMounted\\()", watchBlockStr + "$1");
+        
+        Pattern mountedPattern = Pattern.compile("(onMounted\\([^)]*\\)\\s*;?\\s*\\r?\\n?)");
+        Matcher mountedMatcher = mountedPattern.matcher(script);
+        if (mountedMatcher.find()) {
+            int pos = mountedMatcher.start(1);
+            return script.substring(0, pos) + watchBlockStr + script.substring(pos);
         }
         return script + watchBlockStr;
     }
@@ -466,8 +501,10 @@ public class LowcodeVueDetailPageInjector {
             return script;
         }
         String routeBlock = "const route = useRoute();\n";
-        if (script.contains("useRouter()")) {
-            return script.replaceFirst("(const router = useRouter\\(\\);\\s*\\n)", "$1" + routeBlock);
+        Pattern routerPattern = Pattern.compile("(const router\\s*=\\s*useRouter\\(\\);?\\s*\\r?\\n?)");
+        Matcher routerMatcher = routerPattern.matcher(script);
+        if (routerMatcher.find()) {
+            return script.substring(0, routerMatcher.end()) + routeBlock + script.substring(routerMatcher.end());
         }
         if (script.contains("from 'vue-router'") || script.contains("from \"vue-router\"")) {
             return "const route = useRoute();\n" + script;
@@ -493,11 +530,15 @@ public class LowcodeVueDetailPageInjector {
     }
 
     private String insertAfterRouteSetup(String script, String block) {
-        if (script.contains("const route = useRoute()")) {
-            return script.replaceFirst("(const route = useRoute\\(\\);\\s*\\n)", "$1" + block);
+        Pattern routePattern = Pattern.compile("(const route\\s*=\\s*useRoute\\(\\);?\\s*\\r?\\n?)");
+        Matcher routeMatcher = routePattern.matcher(script);
+        if (routeMatcher.find()) {
+            return script.substring(0, routeMatcher.end()) + block + script.substring(routeMatcher.end());
         }
-        if (script.contains("const router = useRouter()")) {
-            return script.replaceFirst("(const router = useRouter\\(\\);\\s*\\n)", "$1" + block);
+        Pattern routerPattern = Pattern.compile("(const router\\s*=\\s*useRouter\\(\\);?\\s*\\r?\\n?)");
+        Matcher routerMatcher = routerPattern.matcher(script);
+        if (routerMatcher.find()) {
+            return script.substring(0, routerMatcher.end()) + block + script.substring(routerMatcher.end());
         }
         return block + script;
     }

@@ -32,3 +32,24 @@ export function buildAgentListSfcTemplate(table, columns, spec = {}) {
 
   return buildListSfcFromParts(table, columns, { treeCol, queryCols, listCols });
 }
+
+/**
+ * 模型设计器回退：按 isQuery / isList 推导字段规格后走 Agent 生成器（与 buildListSfcTemplate 等价）。
+ */
+/** 左树回退：按列顺序取第一个单选 / 下拉 / 数据类别（级联、树形下拉）查询字段 */
+const TREE_FIELD_COMPONENT_TYPES = ['radio', 'select', 'cascader', 'tree-select'];
+
+export function buildAgentListSfcFromModelColumns(table, columns) {
+  const treeCol = columns.find(
+    (c) => c.isQuery === 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
+  );
+  const queryFields = columns
+    .filter((c) => c.isQuery === 1 && c !== treeCol)
+    .map((c) => c.columnName);
+  const listFields = columns.filter((c) => c.isList === 1).map((c) => c.columnName);
+  return buildAgentListSfcTemplate(table, columns, {
+    queryFields,
+    listFields,
+    treeField: treeCol?.columnName || null
+  });
+}

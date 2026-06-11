@@ -1,6 +1,7 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.List;
+import java.util.regex.Pattern;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,11 +44,11 @@ public class LowcodeVueFormDialogInjector {
                     "$1\nconst dialogVisible = ref(false);");
             visibleVar = "dialogVisible";
         }
-        if (!script.contains("formId")) {
+        if (!hasConstBinding(script, "formId")) {
             script = script.replaceFirst("(const formPagePath = ref\\([^)]+\\);)",
                     "$1\nconst formId = ref('');");
         }
-        if (!script.contains("formModeVal") && !script.contains("const formMode = ref")) {
+        if (!hasConstBinding(script, "formModeVal") && !hasConstBinding(script, "formMode")) {
             script = script.replaceFirst("(const formPagePath = ref\\([^)]+\\);)",
                     "$1\nconst formModeVal = ref('add');");
         }
@@ -60,6 +61,11 @@ public class LowcodeVueFormDialogInjector {
                     "$1\nconst getRoutePath = (path) => path.startsWith('/') ? path : '/' + path;");
         }
         return script;
+    }
+
+    private boolean hasConstBinding(String script, String name) {
+        return Pattern.compile("(?:^|\\n)\\s*(?:const|let|var)\\s+" + Pattern.quote(name) + "\\b",
+                Pattern.MULTILINE).matcher(script).find();
     }
 
     /**

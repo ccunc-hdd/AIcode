@@ -222,6 +222,7 @@ public class LowcodeSfcScriptGenerator {
         sb.append("const formRef = ref(null);\n");
         sb.append(buildFormReactive(businessCols));
         sb.append(buildRulesReactive(businessCols));
+        sb.append("const formMode = ref('add');\n");
         sb.append("const isReadOnly = computed(() => formMode.value === 'view');\n");
         sb.append(GET_LABEL_FN).append("\n");
         sb.append(GET_UPLOAD_ACTION_FN).append("\n");
@@ -234,6 +235,12 @@ public class LowcodeSfcScriptGenerator {
         sb.append(buildUploadAssignLines(businessCols, "res.data"));
         sb.append("    Object.assign(form, res.data);\n");
         sb.append("  }\n};\n");
+        sb.append("""
+            const handleReset = () => {
+              formRef.value?.resetFields?.();
+              if (typeof getDetail === 'function') getDetail();
+            };
+            """);
         sb.append(buildSubmitFormBlock(tableName, businessCols, false));
         return sb.toString().replace("${tableName}", tableName);
     }

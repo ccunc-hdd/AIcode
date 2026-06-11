@@ -1,7 +1,7 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 /**
- * pc-list.js {@code buildListSfcTemplate} 拆分结果。
+ * pc-list-agent.js 列表页 SFC 拆分结果（template / script / style）。
  */
 public class LowcodeSfcListPageParts {
 

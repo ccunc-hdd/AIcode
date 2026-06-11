@@ -34,6 +34,20 @@ public final class LowcodeVueTextUtil {
     }
 
     public static String extractVueBlock(String source, String blockName) {
+        if (StringUtils.isEmpty(source)) {
+            return "";
+        }
+        if ("template".equalsIgnoreCase(blockName)) {
+            int start = source.toLowerCase().indexOf("<template");
+            int end = source.toLowerCase().lastIndexOf("</template>");
+            if (start >= 0 && end > start) {
+                int startTagClose = source.indexOf('>', start);
+                if (startTagClose >= 0 && startTagClose < end) {
+                    return source.substring(startTagClose + 1, end).trim();
+                }
+            }
+            return "";
+        }
         Pattern pattern = Pattern.compile("<" + blockName + "[^>]*>([\\s\\S]*?)</" + blockName + ">",
                 Pattern.CASE_INSENSITIVE);
         Matcher matcher = pattern.matcher(source);
@@ -102,6 +116,20 @@ public final class LowcodeVueTextUtil {
             return s;
         }
         return Character.toUpperCase(s.charAt(0)) + s.substring(1);
+    }
+
+    public static String toKebabCase(String input) {
+        if (StringUtils.isEmpty(input)) {
+            return input;
+        }
+        return input.replaceAll("([a-z0-9])([A-Z])", "$1-$2").toLowerCase();
+    }
+
+    public static String toSnakeCase(String input) {
+        if (StringUtils.isEmpty(input)) {
+            return input;
+        }
+        return input.replaceAll("([a-z0-9])([A-Z])", "$1_$2").toLowerCase();
     }
 
     /**

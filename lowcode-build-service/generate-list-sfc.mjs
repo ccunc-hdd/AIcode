@@ -90,6 +90,39 @@ function splitSfc(sfc) {
   return { template, script, style };
 }
 
+/** 左树回退候选：单选、下拉选项、数据类别（级联/树形下拉），按列顺序取第一个 isQuery 字段 */
+const TREE_FIELD_COMPONENT_TYPES = ['radio', 'select', 'cascader', 'tree-select'];
+
+function isTreeFieldCandidate(column) {
+  return column
+    && column.isQuery === 1
+    && TREE_FIELD_COMPONENT_TYPES.includes(column.componentType);
+}
+
+function inferTreeFieldFromModel(columns) {
+  if (!Array.isArray(columns)) {
+    return null;
+  }
+  const treeCol = columns.find((c) => isTreeFieldCandidate(c));
+  return treeCol?.columnName || null;
+}
+
+function resolveAgentListSpec({ queryFields, listFields, treeField }, columns) {
+  const resolvedTreeField = treeField || inferTreeFieldFromModel(columns);
+  const resolvedQueryFields = Array.isArray(queryFields) ? [...queryFields] : [];
+  if (resolvedTreeField) {
+    const idx = resolvedQueryFields.indexOf(resolvedTreeField);
+    if (idx >= 0) {
+      resolvedQueryFields.splice(idx, 1);
+    }
+  }
+  return {
+    queryFields: resolvedQueryFields,
+    listFields: Array.isArray(listFields) ? listFields : [],
+    treeField: resolvedTreeField
+  };
+}
+
 /**
  * 一键转换 Agent 专用：pc-list-agent.js，显式 queryFields / listFields / treeField。
  */
@@ -98,26 +131,31 @@ export async function generateAgentListSfc(payload) {
   if (!table || !Array.isArray(columns)) {
     throw new Error('Missing table or columns');
   }
-  const { buildAgentListSfcTemplate } = await loadPcListAgentModule();
-  const sfc = buildAgentListSfcTemplate(table, columns, { queryFields, listFields, treeField });
+  const { buildAgentListSfcTemplate, buildAgentListSfcFromModelColumns } = await loadPcListAgentModule();
+  const spec = resolveAgentListSpec({ queryFields, listFields, treeField }, columns);
+  const hasExplicitSpec =
+    spec.queryFields.length > 0
+    || spec.listFields.length > 0
+    || !!spec.treeField;
+  const sfc = hasExplicitSpec
+    ? buildAgentListSfcTemplate(table, columns, spec)
+    : buildAgentListSfcFromModelColumns(table, columns);
   return splitSfc(sfc);
 }
 
 /**
- * 模型设计器默认路径：pc-list.js，依赖 isQuery / isList。
+ * 列表页 SFC 生成：主路径统一走 pc-list-agent.js；子表精简模板仍用 pc-list.js。
  */
 export async function generateListSfc(payload) {
   const { table, columns, fullList, agentMode } = payload || {};
-  if (agentMode || payload?.queryFields || payload?.listFields) {
-    return generateAgentListSfc(payload);
-  }
   if (!table || !Array.isArray(columns)) {
     throw new Error('Missing table or columns');
   }
-  const { buildListSfcTemplate, buildSubListSfcTemplate, isSubTableModel } = await loadPcListModule();
-  const useSubTemplate = !fullList && isSubTableModel(columns, table.tableName);
-  const sfc = useSubTemplate
-    ? buildSubListSfcTemplate(table, columns)
-    : buildListSfcTemplate(table, columns);
-  return splitSfc(sfc);
+  const { isSubTableModel, buildSubListSfcTemplate } = await loadPcListModule();
+  const useSubTemplate = !fullList && !agentMode && isSubTableModel(columns, table.tableName);
+  if (useSubTemplate) {
+    const sfc = buildSubListSfcTemplate(table, columns);
+    return splitSfc(sfc);
+  }
+  return generateAgentListSfc(payload);
 }

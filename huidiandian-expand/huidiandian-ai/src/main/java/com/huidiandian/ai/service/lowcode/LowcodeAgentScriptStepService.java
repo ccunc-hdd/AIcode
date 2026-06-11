@@ -65,13 +65,12 @@ public class LowcodeAgentScriptStepService {
                     + vueErrorContext;
         }
         return deepSeekAiAdapter.generateText(
-                "你是一个前端开发专家。v-model/prop 必须使用附录 C 物理列名；所有下拉/单选/复选必须用 v-for 动态选项且变量名与 Script 一致；"
-                        + "data-lc-type=relate 或 sys_dept/sys_user 关联字段必须用 RelatedField 组件，禁止 el-select+xxxOptions；"
-                        + "上传优先 file-upload；原生 el-upload 须 :headers=\"uploadHeaders\" 且 :action=\"getUploadAction('物理表名')\"；"
-                        + "dynamic-renderer 必须 :path=\"getRoutePath(formPagePath)\" :id=\"formId\" :mode=\"formModeVal\"，绝对禁止 data-id；"
-                        + "高级查询 advancedParams 每控件独立 v-model 物理列名，禁止两个 el-select 绑定同一字段；"
-                        + "若页面含 el-tabs，必须输出全部 el-tab-pane 并逐页绑定 Script 变量，禁止只转换第一个标签页；"
-                        + "只输出 <template> 代码块，保留 LC_DYNAMIC_START 及 data-lc-* 属性。",
+                "你是一个页面布局与样式设计专家。请严格按照页面需求返回 HTML 布局和样式骨架，表单项和列表必须通过标识符占位，后续由后端注入替换，禁止编写具体输入/展示组件：\n"
+                        + "1. 表单项：每个字段只写空壳 el-form-item（必须包含 label、prop 属性，且带有 data-lc-type=\"field\"），其内部只放占位注释 <!-- SFC_FIELD:columnName -->（columnName 替换为物理列名），绝对禁止手写 input/select/RelatedField/file-upload 等具体输入组件；\n"
+                        + "2. 列表区：只写 LC_DYNAMIC 标记包裹的 data-lc-type=\"table\" 容器，内部放 <!-- SFC_DEFAULT_LIST --> 占位，绝对禁止手写 el-table 或 el-table-column；若为子表，则容器上必须带 data-lc-var-prefix 与 data-lc-parent-key 属性；\n"
+                        + "3. 图表与统计：保留容器 div 并绑定 ECharts ref，具体的统计数据服务由 AI 另行返回 JSON 并在 Script 中加载；\n"
+                        + "4. 弹窗：el-dialog 内只放 dynamic-renderer 组件，绑定 :path=\"getRoutePath(formPagePath)\"、:id=\"formId\"、:mode=\"formModeVal\"、@success=\"handleFormSuccess\"，绝对禁止手写静态 el-form。\n"
+                        + "只输出 <template> 代码块，保留 LC_DYNAMIC_START 标记及 data-lc-* 属性。",
                 step3Prompt,
                 modelName);
     }

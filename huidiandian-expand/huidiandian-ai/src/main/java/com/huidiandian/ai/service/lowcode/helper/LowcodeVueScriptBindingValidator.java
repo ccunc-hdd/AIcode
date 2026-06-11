@@ -148,7 +148,7 @@ public class LowcodeVueScriptBindingValidator {
     }
 
     private boolean usesIdentifier(String text, String name) {
-        return Pattern.compile("\\b" + Pattern.quote(name) + "\\b").matcher(text).find();
+        return Pattern.compile("(?<!\\.)\\b" + Pattern.quote(name) + "\\b(?!\\s*:)").matcher(text).find();
     }
 
     /**
@@ -159,7 +159,7 @@ public class LowcodeVueScriptBindingValidator {
             return null;
         }
         Set<String> handlers = new LinkedHashSet<>();
-        Matcher atMatcher = Pattern.compile("@[a-zA-Z-]+=\"([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
+        Matcher atMatcher = Pattern.compile("@[a-zA-Z][a-zA-Z0-9-]*=\"([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
         while (atMatcher.find()) {
             handlers.add(atMatcher.group(1));
         }

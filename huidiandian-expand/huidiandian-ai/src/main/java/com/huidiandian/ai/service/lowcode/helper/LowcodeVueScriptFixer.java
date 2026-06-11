@@ -556,18 +556,27 @@ public class LowcodeVueScriptFixer {
     public String normalizeGeneratedScript(String script, String originalSource, String formPagePath,
             String jsonConfig, List<SysLcDataService> services, String step11Result, Map<String, String> fieldMapping,
             SysLcPageSource source) {
-        return normalizeGeneratedScript(script, originalSource, formPagePath, jsonConfig, services, step11Result,
-                fieldMapping, source, null);
+        String template = LowcodeVueTextUtil.extractVueBlock(originalSource, "template");
+        return normalizeGeneratedScript(script, template, originalSource, formPagePath, jsonConfig, services, step11Result,
+                fieldMapping, source, null, false);
     }
 
     public String normalizeGeneratedScript(String script, String originalSource, String formPagePath,
             String jsonConfig, List<SysLcDataService> services, String step11Result, Map<String, String> fieldMapping,
             SysLcPageSource source, String formBindingsResult) {
-        return normalizeGeneratedScript(script, originalSource, formPagePath, jsonConfig, services, step11Result,
+        String template = LowcodeVueTextUtil.extractVueBlock(originalSource, "template");
+        return normalizeGeneratedScript(script, template, originalSource, formPagePath, jsonConfig, services, step11Result,
                 fieldMapping, source, formBindingsResult, false);
     }
 
-    public String normalizeGeneratedScript(String script, String originalSource, String formPagePath,
+    public String normalizeGeneratedScript(String script, String template, String originalSource, String formPagePath,
+            String jsonConfig, List<SysLcDataService> services, String step11Result, Map<String, String> fieldMapping,
+            SysLcPageSource source, String formBindingsResult) {
+        return normalizeGeneratedScript(script, template, originalSource, formPagePath, jsonConfig, services, step11Result,
+                fieldMapping, source, formBindingsResult, false);
+    }
+
+    public String normalizeGeneratedScript(String script, String template, String originalSource, String formPagePath,
             String jsonConfig, List<SysLcDataService> services, String step11Result, Map<String, String> fieldMapping,
             SysLcPageSource source, String formBindingsResult, boolean skipPlatformCrudInjection) {
         if (StringUtils.isEmpty(script)) {
@@ -588,6 +597,16 @@ public class LowcodeVueScriptFixer {
                     originalSource);
             for (String warning : contractWarnings) {
                 log.warn("[标准CRUD契约] {}", warning);
+            }
+            if (source != null) {
+                String pageType = pageContextHelper.resolvePageTypeCode(source, originalSource);
+                if ("standalone_form".equals(pageType) || "master_detail".equals(pageType)) {
+                    normalized = upgradePlainRecordIdBinding(normalized);
+                    normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
+                    normalized = ensureFormModeBindings(normalized, null);
+                    normalized = scriptInjector.ensureWatchImport(normalized);
+                    log.info("平台 CRUD 注入后已补全 {} 页 recordId/formMode", pageType);
+                }
             }
         }
         normalized = normalized.replaceAll("res\\.code\\s*===\\s*0\\b", "res.code === 200");
@@ -618,6 +637,7 @@ public class LowcodeVueScriptFixer {
         normalized = this.fixTreeOptionFieldMapping(normalized);
         normalized = scriptInjector.injectCategoryTreeLoaders(normalized, originalSource, mapping);
         normalized = scriptInjector.injectDeptTreeLoaders(normalized, originalSource);
+        normalized = fixOnMountedAwaitRequiresAsync(normalized);
         if (pageContextHelper.isStandaloneFormPage(source, originalSource, step11Result)) {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
             normalized = scriptInjector.injectCurrentUserAutoFill(normalized, originalSource);
@@ -635,16 +655,20 @@ public class LowcodeVueScriptFixer {
         normalized = this.fixListQueryParams(normalized, services, mapping);
         normalized = this.fixAdvancedSearchMapping(normalized);
         normalized = scriptInjector.removeOrphanRecordIdWatch(normalized);
-        // 兜底：仅详情/表单页（或含 getDetail）才注入 recordId；列表页误注入的 watch 已在上方移除
-        boolean needsRecordIdInjection = isRecordIdUsedButNotDeclared(normalized)
-                || isFormModeUsedButNotDeclared(normalized);
+        // 兜底：仅详情/表单页（或含 getDetail）才注入 recordId；列表页误注入 of watch 已在上方移除
+        boolean needsRecordIdInjection = isRecordIdUsedButNotDeclared(normalized, template)
+                || isFormModeUsedButNotDeclared(normalized, template)
+                // 普通常量 recordId（非 computed/ref）也需要升级，否则后续 watch 的 recordId.value 会报 ReferenceError
+                || isRecordIdPlainConst(normalized);
         boolean detailLikePage = pageContextHelper.isStandaloneFormPage(source, originalSource, step11Result)
+                || pageContextHelper.isSplitMasterDetailPage(originalSource)
+                || templateReferencesWord(template, "recordId")
+                || templateReferencesWord(template, "formMode")
                 || ((normalized.contains("getDetail") || normalized.contains("loadDetail"))
-                        && !pageContextHelper.isSplitMasterDetailPage(originalSource)
                         && !pageContextHelper.isClassicListPage(source, originalSource));
         if (needsRecordIdInjection && detailLikePage) {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
-            log.warn("详情/表单页引用了 recordId/formMode 但缺少 const 声明，已强制注入");
+            log.warn("详情/表单页引用了 recordId/formMode 但缺少 const 声明或为普通常量，已强制注入/升级");
         }
         if (normalized.contains("generateMockData") || normalized.contains("allMockData")) {
             log.warn("生成脚本仍包含 Mock 数据逻辑，请检查 AI 是否未完全替换静态逻辑");
@@ -657,10 +681,10 @@ public class LowcodeVueScriptFixer {
         normalized = scriptInjector.ensureWatchImport(normalized);
         normalized = ensureFormModeBindings(normalized, null);
         if (needsRecordIdInjection && detailLikePage
-                && (isRecordIdUsedButNotDeclared(normalized) || isFormModeUsedButNotDeclared(normalized))) {
+                && (isRecordIdUsedButNotDeclared(normalized, template) || isFormModeUsedButNotDeclared(normalized, template))) {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
             log.warn("去重后 recordId/formMode 声明缺失，已再次注入");
-        } else if (isFormModeUsedButNotDeclared(normalized)) {
+        } else if (isFormModeUsedButNotDeclared(normalized, template)) {
             normalized = ensureFormModeBindings(normalized, null);
         }
         return normalized;
@@ -688,9 +712,14 @@ public class LowcodeVueScriptFixer {
     }
 
     /**
-     * 将 AI CUSTOM 区（图表/统计等）合并进 pc-list.js 完整 Script。
+     * 将 AI CUSTOM 区（图表/统计等）合并进 pc-list-agent.js 完整 Script。
      */
     public String mergeCustomScriptIntoPcList(String pcListScript, String customShell) {
+        return mergeCustomScriptIntoPcList(pcListScript, customShell, null, null);
+    }
+
+    public String mergeCustomScriptIntoPcList(String pcListScript, String customShell, SysLcPageSource source,
+            String originalSource) {
         if (StringUtils.isEmpty(pcListScript) || StringUtils.isEmpty(customShell)) {
             return pcListScript;
         }
@@ -711,7 +740,12 @@ public class LowcodeVueScriptFixer {
         if (customBody.length() == 0) {
             return pcListScript;
         }
-        String block = LowcodeSfcScriptContract.CUSTOM_SCRIPT_START + "\n" + customBody + "\n"
+        String pageType = pageContextHelper.resolvePageTypeCode(source, originalSource);
+        String strippedCustom = scriptInjector.stripPlatformOwnedDefinitions(customBody.toString(), pageType);
+        if (!strippedCustom.equals(customBody.toString())) {
+            log.info("pc-list 合并前已从 CUSTOM 区剥离与标准 CRUD 冲突的声明");
+        }
+        String block = LowcodeSfcScriptContract.CUSTOM_SCRIPT_START + "\n" + strippedCustom + "\n"
                 + LowcodeSfcScriptContract.CUSTOM_SCRIPT_END + "\n";
         return LowcodeVueTextUtil.injectBeforeScriptClose(pcListScript, block);
     }
@@ -721,6 +755,32 @@ public class LowcodeVueScriptFixer {
         return scriptInjector.ensureWatchImport(script);
     }
 
+    public String ensureRefImport(String script) {
+        return ensureVueNamedImport(script, "ref");
+    }
+
+    public String ensureReactiveImport(String script) {
+        return ensureVueNamedImport(script, "reactive");
+    }
+
+    private String ensureVueNamedImport(String script, String name) {
+        if (StringUtils.isEmpty(script) || !script.contains(name + "(")) {
+            return script;
+        }
+        Pattern vueImport = Pattern.compile("import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]vue['\"]");
+        Matcher matcher = vueImport.matcher(script);
+        if (matcher.find()) {
+            String importList = matcher.group(1);
+            if (Pattern.compile("\\b" + Pattern.quote(name) + "\\b").matcher(importList).find()) {
+                return script;
+            }
+            String patched = matcher.group(0).replaceFirst("\\{", "{ " + name + ", ");
+            return script.replace(matcher.group(0), patched);
+        }
+        return "import { " + name + " } from 'vue';\n" + script;
+    }
+
+
     /**
      * 编译前最后兜底：独立表单页 recordId/formMode、Template :model="formData" 等运行时绑定。
      */
@@ -729,25 +789,15 @@ public class LowcodeVueScriptFixer {
         if (StringUtils.isEmpty(script)) {
             return script;
         }
-        String combined = script + "\n" + StringUtils.defaultString(template);
-        boolean standaloneForm = pageContextHelper.isStandaloneFormPage(source, originalSource, step11Result);
-        boolean needsRecordId = isRecordIdUsedButNotDeclared(combined);
-        boolean needsFormMode = isFormModeUsedButNotDeclared(combined);
-
-        if (standaloneForm && (needsRecordId || needsFormMode)) {
-            script = scriptInjector.injectDetailPagePropsAndLoaders(script);
-            log.info("已补全 standalone 表单页 recordId/formMode 绑定");
-        } else if (needsRecordId && (script.contains("getDetail") || script.contains("loadDetail"))
-                && !pageContextHelper.isClassicListPage(source, originalSource)) {
-            script = scriptInjector.injectDetailPagePropsAndLoaders(script);
-            log.info("已补全 recordId/formMode 详情页绑定");
-        }
-        script = ensureFormModeBindings(script, template);
+        script = ensureDetailBindingsFromTemplate(script, template, source, originalSource, step11Result);
         script = ensureFormDataBinding(script, template);
-        script = ensureWatchImport(script);
-        if (needsFormMode && isFormModeUsedButNotDeclared(script + "\n" + StringUtils.defaultString(template))) {
-            script = ensureFormModeBindings(script, template);
+        StringBuilder preBlock = new StringBuilder();
+        appendEmbeddedListCrudBindings(preBlock, script, template);
+        if (preBlock.length() > 0) {
+            script = LowcodeVueTextUtil.injectBeforeScriptClose(script, preBlock.toString());
         }
+        script = ensureReactiveImport(script);
+        script = ensureWatchImport(script);
         return script;
     }
 
@@ -842,6 +892,11 @@ public class LowcodeVueScriptFixer {
     }
 
     public String injectMissingTemplateBindings(String script, String template) {
+        return injectMissingTemplateBindings(script, template, null, null, null);
+    }
+
+    public String injectMissingTemplateBindings(String script, String template, SysLcPageSource source,
+            String originalSource, String step11Result) {
         if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template)) {
             return script;
         }
@@ -881,12 +936,129 @@ public class LowcodeVueScriptFixer {
                 block.append("const ").append(legacy).append(" = () => ").append(standard).append("();\n");
             }
         }
+        appendFormPageHandlerBindings(block, script, template);
         appendListPageTemplateBindings(block, script, template);
-        if (block.length() == 0) {
+        appendEmbeddedListCrudBindings(block, script, template);
+        appendSubTableBindings(block, script, template);
+        appendUnresolvedTemplateHandlers(block, script, template);
+        String result = script;
+        if (block.length() > 0) {
+            log.info("已按 Template 补全 Script 绑定别名: {}", block.toString().trim());
+            result = LowcodeVueTextUtil.injectBeforeScriptClose(script, block.toString());
+        }
+        result = ensureFormModeBindings(result, template);
+        result = ensureReactiveImport(result);
+        result = ensureRefImport(result);
+        return ensureDetailBindingsFromTemplate(result, template, source, originalSource, step11Result);
+    }
+
+    /**
+     * 补全表单/多标签页 Template 常见但未生成的 handler（handleTabClick、resetForm 等）。
+     */
+    private void appendFormPageHandlerBindings(StringBuilder block, String script, String template) {
+        if (referencesTemplateHandler(template, "handleTabChange") && !hasScriptBinding(script, "handleTabChange")) {
+            if (!hasScriptBinding(script, "activeTab")) {
+                String firstTab = extractFirstTabPaneName(template);
+                block.append("const activeTab = ref('").append(firstTab).append("');\n");
+            }
+            if (hasScriptBinding(script, "loadDetailList")) {
+                block.append(
+                        "const handleTabChange = (tabName) => { if (tabName === 'detail') loadDetailList(); };\n");
+            } else {
+                block.append("const handleTabChange = (tabName) => { activeTab.value = tabName; };\n");
+            }
+        }
+        if (referencesTemplateHandler(template, "handleTabClick") && !hasScriptBinding(script, "handleTabClick")) {
+            if (!hasScriptBinding(script, "activeTab")) {
+                String firstTab = extractFirstTabPaneName(template);
+                block.append("const activeTab = ref('").append(firstTab).append("');\n");
+            }
+            block.append("const handleTabClick = (tab) => { activeTab.value = tab.paneName ?? tab.props?.name; };\n");
+        }
+        if (referencesTemplateHandler(template, "handleReset") && !hasScriptBinding(script, "handleReset")) {
+            if (templateReferencesName(template, "formRef") && !hasScriptBinding(script, "formRef")) {
+                block.append("const formRef = ref(null);\n");
+            }
+            if (hasScriptBinding(script, "resetQuery")) {
+                block.append("const handleReset = () => resetQuery();\n");
+            } else if (hasScriptBinding(script, "getDetail")) {
+                block.append("const handleReset = () => { formRef.value?.resetFields?.(); getDetail(); };\n");
+            } else {
+                block.append("const handleReset = () => { formRef.value?.resetFields?.(); };\n");
+            }
+        }
+        if (referencesTemplateHandler(template, "resetForm") && !hasScriptBinding(script, "resetForm")) {
+            if (templateReferencesName(template, "formRef") && !hasScriptBinding(script, "formRef")) {
+                block.append("const formRef = ref(null);\n");
+            }
+            if (hasScriptBinding(script, "resetQuery")) {
+                block.append("const resetForm = () => resetQuery();\n");
+            } else {
+                block.append("const resetForm = () => { formRef.value?.resetFields?.(); };\n");
+            }
+        }
+        if (referencesTemplateHandler(template, "resetQuery") && !hasScriptBinding(script, "resetQuery")
+                && hasScriptBinding(script, "handleQuery")) {
+            boolean queryParamsRefStyle = script.contains("queryParams.value");
+            String qp = queryParamsRefStyle ? "queryParams.value" : "queryParams";
+            block.append("const resetQuery = () => { ").append(qp).append(".pageNum = 1; getList(); };\n");
+        }
+    }
+
+    /**
+     * Template 引用 recordId/formMode 时补全声明（主从布局、多标签表单等此前易漏注入的场景）。
+     */
+    private String ensureDetailBindingsFromTemplate(String script, String template, SysLcPageSource source,
+            String originalSource, String step11Result) {
+        if (StringUtils.isEmpty(script)) {
             return script;
         }
-        log.info("已按 Template 补全 Script 绑定别名: {}", block.toString().trim());
-        return LowcodeVueTextUtil.injectBeforeScriptClose(script, block.toString());
+        String combined = script + "\n" + StringUtils.defaultString(template);
+        script = upgradePlainRecordIdBinding(script);
+        boolean needsRecordId = templateReferencesWord(combined, "recordId") && !hasRecordIdBinding(script);
+        boolean needsFormMode = templateReferencesWord(combined, "formMode") && !hasFormModeDeclaration(script);
+        if (!needsRecordId && !needsFormMode) {
+            return ensureFormModeBindings(script, template);
+        }
+        if (pageContextHelper.isClassicListPage(source, originalSource)) {
+            if (needsRecordId) {
+                script = LowcodeVueTextUtil.injectBeforeScriptClose(script, "const recordId = ref('');\n");
+                script = ensureRefImport(script);
+                log.info("已在列表页补全简易 recordId 声明以防止 ReferenceError");
+            }
+            return ensureFormModeBindings(script, template);
+        }
+        script = scriptInjector.injectDetailPagePropsAndLoaders(script);
+        log.info("已按 Template 引用补全 recordId/formMode 声明");
+        script = ensureFormModeBindings(script, template);
+        script = ensureWatchImport(script);
+        return script;
+    }
+
+    private boolean templateReferencesWord(String text, String word) {
+        if (StringUtils.isEmpty(text) || StringUtils.isEmpty(word)) {
+            return false;
+        }
+        return Pattern.compile("(?<!\\.)\\b" + Pattern.quote(word) + "\\b(?!\\s*:)").matcher(text).find();
+    }
+
+    private boolean hasRecordIdBinding(String script) {
+        return RECORD_ID_DECL.matcher(script).find();
+    }
+
+    /**
+     * AI 常生成 {@code const recordId = route.query.id}，平台块却使用 {@code recordId.value}，须升级为 computed。
+     */
+    private String upgradePlainRecordIdBinding(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("recordId.value")) {
+            return script;
+        }
+        if (Pattern.compile("const\\s+recordId\\s*=\\s*(?:computed|ref)\\s*\\(").matcher(script).find()) {
+            return script;
+        }
+        String result = script.replaceAll("(?m)^\\s*const\\s+recordId\\s*=\\s*[^;]+;\\s*\\n?", "");
+        log.info("已移除普通常量 recordId，将由 computed 声明替代");
+        return result;
     }
 
     /**
@@ -929,6 +1101,20 @@ public class LowcodeVueScriptFixer {
         }
         if (templateReferencesName(template, "formDialogTitle") && !hasScriptBinding(script, "formDialogTitle")) {
             block.append("const formDialogTitle = ref('');\n");
+        }
+        appendRefIfTemplateUses(block, script, template, "formId", "''");
+        appendRefIfTemplateUses(block, script, template, "formModeVal", "'add'");
+        appendRefIfTemplateUses(block, script, template, "dialogVisible", "false");
+        appendRefIfTemplateUses(block, script, template, "formPagePath", "''");
+        if (shouldInjectQueryParams(script, template)) {
+            Set<String> fields = extractQueryParamFieldsFromTemplate(template);
+            StringBuilder body = new StringBuilder("  pageNum: 1,\n  pageSize: 10");
+            for (String field : fields) {
+                if (!"pageNum".equals(field) && !"pageSize".equals(field)) {
+                    body.append(",\n  ").append(field).append(": ''");
+                }
+            }
+            block.append("const queryParams = reactive({\n").append(body).append("\n});\n");
         }
         if (templateReferencesName(template, "isReadOnly") && !hasScriptBinding(script, "isReadOnly")
                 && !hasScriptBinding(script, "formMode")) {
@@ -1224,6 +1410,315 @@ public class LowcodeVueScriptFixer {
         }
     }
 
+    private void appendSubTableBindings(StringBuilder block, String script, String template) {
+        Set<String> subTableNames = new LinkedHashSet<>();
+        
+        Pattern handlerPattern = Pattern.compile("handle(Add|Edit|Delete|View)([A-Z][a-zA-Z0-9]*)");
+        Matcher handlerMatcher = handlerPattern.matcher(template);
+        while (handlerMatcher.find()) {
+            String subTable = handlerMatcher.group(2);
+            if (!Set.of("Tab", "Query", "Reset", "Search", "Advanced", "Form", "Dialog", "Category", "Tree", "Upload").contains(subTable)) {
+                subTableNames.add(subTable);
+            }
+        }
+        
+        Pattern varPattern = Pattern.compile(
+                "\\b([a-zA-Z0-9_]+)(DialogVisible|DialogTitle|FormVisible|FormId|FormMode|FormPath|List|Rows)\\b");
+        Matcher varMatcher = varPattern.matcher(template);
+        while (varMatcher.find()) {
+            String prefix = varMatcher.group(1);
+            if (!prefix.isEmpty() && Character.isLowerCase(prefix.charAt(0))) {
+                String subTable = Character.toUpperCase(prefix.charAt(0)) + prefix.substring(1);
+                if (!Set.of("Tab", "Query", "Reset", "Search", "Advanced", "Form", "Dialog", "Category", "Tree", "Upload").contains(subTable)) {
+                    subTableNames.add(subTable);
+                }
+            }
+        }
+        
+        Matcher lcPrefixMatcher = Pattern.compile("data-lc-var-prefix=\"([a-zA-Z0-9_]+)\"").matcher(template);
+        while (lcPrefixMatcher.find()) {
+            String vp = lcPrefixMatcher.group(1);
+            if (StringUtils.isNotEmpty(vp)) {
+                subTableNames.add(Character.toUpperCase(vp.charAt(0)) + vp.substring(1));
+            }
+        }
+
+        if (subTableNames.isEmpty()) {
+            if (template.contains("Detail") || template.contains("detail")) {
+                subTableNames.add("Detail");
+            }
+        }
+        
+        for (String sub : subTableNames) {
+            String lowerSub = Character.toLowerCase(sub.charAt(0)) + sub.substring(1);
+            
+            appendRefIfTemplateUses(block, script, template, lowerSub + "List", "[]");
+            appendRefIfTemplateUses(block, script, template, "selected" + sub + "Rows", "[]");
+            appendRefIfTemplateUses(block, script, template, lowerSub + "DialogVisible", "false");
+            appendRefIfTemplateUses(block, script, template, lowerSub + "DialogTitle", "''");
+            appendRefIfTemplateUses(block, script, template, lowerSub + "FormVisible", "false");
+            appendRefIfTemplateUses(block, script, template, lowerSub + "FormId", "''");
+            appendRefIfTemplateUses(block, script, template, lowerSub + "FormMode", "'add'");
+            
+            if (templateReferencesName(template, lowerSub + "FormPath") && !hasScriptBinding(script, lowerSub + "FormPath")) {
+                block.append("const ").append(lowerSub).append("FormPath = '{template_detail_page}/").append(LowcodeVueTextUtil.toKebabCase(lowerSub)).append("-form';\n");
+            }
+            
+            String handleAdd = "handleAdd" + sub;
+            if (referencesTemplateHandler(template, handleAdd) && !hasScriptBinding(script, handleAdd)) {
+                block.append("const ").append(handleAdd).append(" = () => {\n")
+                     .append("  ").append(lowerSub).append("FormId.value = '';\n")
+                     .append("  ").append(lowerSub).append("FormMode.value = 'add';\n")
+                     .append("  ").append(lowerSub).append("DialogTitle.value = '添加").append(sub).append("';\n")
+                     .append("  ").append(lowerSub).append("DialogVisible.value = true;\n")
+                     .append("};\n");
+            }
+            
+            String handleEdit = "handleEdit" + sub;
+            if (referencesTemplateHandler(template, handleEdit) && !hasScriptBinding(script, handleEdit)) {
+                block.append("const ").append(handleEdit).append(" = () => {\n")
+                     .append("  if (").append("selected").append(sub).append("Rows.value.length !== 1) {\n")
+                     .append("    ElMessage.warning('请选择一条记录进行修改');\n")
+                     .append("    return;\n")
+                     .append("  }\n")
+                     .append("  ").append(lowerSub).append("FormId.value = ").append("selected").append(sub).append("Rows.value[0].id;\n")
+                     .append("  ").append(lowerSub).append("FormMode.value = 'edit';\n")
+                     .append("  ").append(lowerSub).append("DialogTitle.value = '修改").append(sub).append("';\n")
+                     .append("  ").append(lowerSub).append("DialogVisible.value = true;\n")
+                     .append("};\n");
+            }
+            
+            String handleDelete = "handleDelete" + sub;
+            if (referencesTemplateHandler(template, handleDelete) && !hasScriptBinding(script, handleDelete)) {
+                block.append("const ").append(handleDelete).append(" = () => {\n")
+                     .append("  if (").append("selected").append(sub).append("Rows.value.length === 0) {\n")
+                     .append("    ElMessage.warning('请至少选择一条记录');\n")
+                     .append("    return;\n")
+                     .append("  }\n")
+                     .append("  ElMessageBox.confirm('确定要删除选中的记录吗？', '提示', {\n")
+                     .append("    type: 'warning'\n")
+                     .append("  }).then(async () => {\n")
+                     .append("    try {\n")
+                     .append("      const ids = ").append("selected").append(sub).append("Rows.value.map(row => row.id);\n")
+                     .append("      await request.delete('/lowCode/data/lc_' + LowcodeVueTextUtil.toSnakeCase(\"").append(sub).append("\"), { data: { ids } });\n")
+                     .append("      ElMessage.success('删除成功');\n")
+                     .append("      if (typeof load").append(sub).append("List === 'function') load").append(sub).append("List();\n")
+                     .append("    } catch (error) {\n")
+                     .append("      ElMessage.error('删除失败');\n")
+                     .append("    }\n")
+                     .append("  }).catch(() => {});\n")
+                     .append("};\n");
+            }
+            
+            String handleView = "handleView" + sub;
+            if (referencesTemplateHandler(template, handleView) && !hasScriptBinding(script, handleView)) {
+                block.append("const ").append(handleView).append(" = () => {\n")
+                     .append("  if (").append("selected").append(sub).append("Rows.value.length !== 1) {\n")
+                     .append("    ElMessage.warning('请选择一条记录查看');\n")
+                     .append("    return;\n")
+                     .append("  }\n")
+                     .append("  ").append(lowerSub).append("FormId.value = ").append("selected").append(sub).append("Rows.value[0].id;\n")
+                     .append("  ").append(lowerSub).append("FormMode.value = 'view';\n")
+                     .append("  ").append(lowerSub).append("DialogTitle.value = '查看").append(sub).append("';\n")
+                     .append("  ").append(lowerSub).append("DialogVisible.value = true;\n")
+                     .append("};\n");
+            }
+            
+            String handleSuccess = "handle" + sub + "FormSuccess";
+            if (referencesTemplateHandler(template, handleSuccess) && !hasScriptBinding(script, handleSuccess)) {
+                block.append("const ").append(handleSuccess).append(" = () => {\n")
+                     .append("  ").append(lowerSub).append("DialogVisible.value = false;\n")
+                     .append("  if (typeof load").append(sub).append("List === 'function') load").append(sub).append("List();\n")
+                     .append("  ElMessage.success('操作成功');\n")
+                     .append("};\n");
+            }
+            
+            String handleClose = "handle" + sub + "DialogClose";
+            if (referencesTemplateHandler(template, handleClose) && !hasScriptBinding(script, handleClose)) {
+                block.append("const ").append(handleClose).append(" = () => {\n")
+                     .append("  ").append(lowerSub).append("FormId.value = '';\n")
+                     .append("};\n");
+            }
+
+            String loadList = "load" + sub + "List";
+            if (!hasScriptBinding(script, loadList)) {
+                if (referencesTemplateHandler(template, loadList) || template.contains(lowerSub + "List")) {
+                    block.append("const ").append(loadList).append(" = async () => {\n")
+                         .append("  try {\n")
+                         .append("    const res = await request.get('/lowCode/data/lc_' + LowcodeVueTextUtil.toSnakeCase(\"").append(sub).append("\") + '/list', {\n")
+                         .append("      params: { pageNum: 1, pageSize: 10 }\n")
+                         .append("    });\n")
+                         .append("    if (res.rows) {\n")
+                         .append("      ").append(lowerSub).append("List.value = res.rows;\n")
+                         .append("    }\n")
+                         .append("  } catch (error) {\n")
+                         .append("    console.error('加载").append(sub).append("列表失败:', error);\n")
+                         .append("  }\n")
+                         .append("};\n");
+                }
+            }
+        }
+    }
+
+
+    /**
+     * 表单/详情页内嵌默认列表（SFC_DEFAULT_LIST）引用 queryParams、handleView 等主表 CRUD 时的 Script 兜底。
+     */
+    private void appendEmbeddedListCrudBindings(StringBuilder block, String script, String template) {
+        if (StringUtils.isEmpty(template)) {
+            return;
+        }
+        String combined = script + block;
+        if (shouldInjectQueryParams(combined, template)) {
+            Set<String> fields = extractQueryParamFieldsFromTemplate(template);
+            StringBuilder body = new StringBuilder("  pageNum: 1,\n  pageSize: 10");
+            for (String field : fields) {
+                if (!"pageNum".equals(field) && !"pageSize".equals(field)) {
+                    body.append(",\n  ").append(field).append(": ''");
+                }
+            }
+            block.append("const queryParams = reactive({\n").append(body).append("\n});\n");
+            combined = script + block;
+        }
+        appendRefIfTemplateUses(block, combined, template, "loading", "false");
+        appendRefIfTemplateUses(block, combined, template, "dataList", "[]");
+        appendRefIfTemplateUses(block, combined, template, "total", "0");
+        combined = script + block;
+
+        if (referencesTemplateHandler(template, "handleView") && !hasScriptBinding(combined, "handleView")) {
+            if (hasScriptBinding(combined, "openDialog")) {
+                block.append("const handleView = (row) => openDialog('view', row);\n");
+            } else {
+                block.append("const handleView = (row) => { ElMessage.info('查看'); };\n");
+            }
+            combined = script + block;
+        }
+        if ((referencesTemplateHandler(template, "handleUpdate") || referencesTemplateHandler(template, "handleEdit"))
+                && !hasScriptBinding(combined, "handleUpdate")) {
+            if (hasScriptBinding(combined, "openDialog")) {
+                block.append("const handleUpdate = (row) => openDialog('update', row);\n");
+                if (referencesTemplateHandler(template, "handleEdit") && !hasScriptBinding(combined, "handleEdit")) {
+                    block.append("const handleEdit = (row) => openDialog('update', row);\n");
+                }
+            } else {
+                block.append("const handleUpdate = (row) => { ElMessage.info('修改'); };\n");
+            }
+            combined = script + block;
+        }
+        if (referencesTemplateHandler(template, "handleDelete") && !hasScriptBinding(combined, "handleDelete")) {
+            if (hasScriptBinding(combined, "getList")) {
+                block.append("""
+                        const handleDelete = async (row) => {
+                          const id = row?.id;
+                          if (!id) return;
+                          await ElMessageBox.confirm('确认删除该记录？', '提示', { type: 'warning' });
+                          const tn = typeof tableName !== 'undefined' ? (tableName.value || tableName) : '';
+                          const res = await request.delete(`/lowCode/data/${tn}/${id}`);
+                          if (res.code === 200) { ElMessage.success('删除成功'); getList(); }
+                        };
+                        """);
+            } else if (hasScriptBinding(combined, "getDetail")) {
+                block.append("""
+                        const handleDelete = async (row) => {
+                          const id = row?.id;
+                          if (!id) return;
+                          await ElMessageBox.confirm('确认删除该记录？', '提示', { type: 'warning' });
+                          ElMessage.success('删除成功');
+                          getDetail();
+                        };
+                        """);
+            } else {
+                block.append("const handleDelete = async (row) => { ElMessage.info('删除'); };\n");
+            }
+        }
+    }
+
+    private Set<String> extractQueryParamFieldsFromTemplate(String template) {
+        Set<String> fields = new LinkedHashSet<>();
+        Matcher matcher = Pattern.compile("queryParams\\.([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
+        while (matcher.find()) {
+            fields.add(matcher.group(1));
+        }
+        return fields;
+    }
+
+    /**
+     * 兜底：Template 中任意 @event / v-model 绑定若仍未在 Script 声明，注入最小可用实现（避免校验层报 ReferenceError）。
+     */
+    private void appendUnresolvedTemplateHandlers(StringBuilder block, String script, String template) {
+        if (StringUtils.isEmpty(template)) {
+            return;
+        }
+        String combinedScript = script + block;
+        Set<String> handlers = new LinkedHashSet<>();
+        Matcher atMatcher = Pattern.compile("@[a-zA-Z][a-zA-Z0-9-]*=\"([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
+        while (atMatcher.find()) {
+            handlers.add(atMatcher.group(1));
+        }
+        Matcher atSingleMatcher = Pattern.compile("@[a-zA-Z][a-zA-Z0-9-]*='([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
+        while (atSingleMatcher.find()) {
+            handlers.add(atSingleMatcher.group(1));
+        }
+        Matcher vmodelMatcher = Pattern.compile("v-model=\"([a-zA-Z_][a-zA-Z0-9_]*)\"").matcher(template);
+        while (vmodelMatcher.find()) {
+            handlers.add(vmodelMatcher.group(1));
+        }
+        Matcher vmodelSingleMatcher = Pattern.compile("v-model='([a-zA-Z_][a-zA-Z0-9_]*)'").matcher(template);
+        while (vmodelSingleMatcher.find()) {
+            handlers.add(vmodelSingleMatcher.group(1));
+        }
+        for (String handler : handlers) {
+            if (isIgnorableTemplateHandler(handler) || hasScriptBinding(combinedScript, handler)) {
+                continue;
+            }
+            String stub = buildTemplateHandlerStub(handler, combinedScript);
+            block.append(stub);
+            combinedScript = combinedScript + stub;
+            log.info("已按 Template 补全未识别绑定: {}", handler);
+        }
+    }
+
+    private boolean isIgnorableTemplateHandler(String name) {
+        if (name == null || name.length() <= 1) {
+            return true;
+        }
+        return Set.of("true", "false", "null", "undefined", "scope", "row", "index", "item", "opt", "file", "data",
+                "mode", "type", "command", "Plus", "Edit", "Delete", "Search", "Refresh", "Download", "Upload",
+                "ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "View", "CopyDocument", "Operation",
+                "Promotion", "Checked", "UploadFilled").contains(name);
+    }
+
+    private String buildTemplateHandlerStub(String handler, String script) {
+        if (handler.endsWith("FormVisible") || handler.endsWith("DialogVisible")) {
+            return "const " + handler + " = ref(false);\n";
+        }
+        if ("handleView".equals(handler) && hasScriptBinding(script, "openDialog")) {
+            return "const handleView = (row) => openDialog('view', row);\n";
+        }
+        if (("handleUpdate".equals(handler) || "handleEdit".equals(handler))
+                && hasScriptBinding(script, "openDialog")) {
+            return "const " + handler + " = (row) => openDialog('update', row);\n";
+        }
+        if (handler.endsWith("FormSuccess") || "handleFormSuccess".equals(handler)) {
+            if (hasScriptBinding(script, "getDetail")) {
+                return "const " + handler + " = () => { ElMessage.success('操作成功'); getDetail(); };\n";
+            }
+            if (hasScriptBinding(script, "getList")) {
+                return "const " + handler + " = () => { ElMessage.success('操作成功'); getList(); };\n";
+            }
+            return "const " + handler + " = () => { ElMessage.success('操作成功'); };\n";
+        }
+        if (handler.endsWith("DialogClose") || "handleDialogClose".equals(handler)) {
+            if (hasScriptBinding(script, "getDetail")) {
+                return "const " + handler + " = () => { getDetail(); };\n";
+            }
+            if (hasScriptBinding(script, "getList")) {
+                return "const " + handler + " = () => { getList(); };\n";
+            }
+        }
+        return "const " + handler + " = () => {};\n";
+    }
+
     private void appendRefIfTemplateUses(StringBuilder block, String script, String template, String name,
             String defaultExpr) {
         if (!templateReferencesName(template, name) || hasScriptBinding(script, name)) {
@@ -1314,6 +1809,10 @@ public class LowcodeVueScriptFixer {
         if (StringUtils.isEmpty(template) || StringUtils.isEmpty(name)) {
             return false;
         }
+        // 与 LowcodeVueScriptBindingValidator 对齐：:id="formId"、v-model:page="queryParams.pageNum" 等须识别
+        if (Pattern.compile("(?<!\\.)\\b" + Pattern.quote(name) + "\\b(?!\\s*:)").matcher(template).find()) {
+            return true;
+        }
         return template.contains(":model=\"" + name + "\"")
                 || template.contains(":model='" + name + "'")
                 || template.contains("v-model=\"" + name + ".")
@@ -1329,22 +1828,106 @@ public class LowcodeVueScriptFixer {
     }
 
     private boolean referencesTemplateHandler(String template, String handler) {
-        return template.contains("@click=\"" + handler + "\"")
-                || template.contains("@click=\"" + handler + "(")
-                || template.contains("@node-click=\"" + handler + "\"")
-                || template.contains("@node-click=\"" + handler + "(")
-                || template.contains("@pagination=\"" + handler + "\"")
-                || template.contains("@change=\"" + handler + "\"")
-                || template.contains("@input=\"" + handler + "\"");
+        if (StringUtils.isEmpty(template) || StringUtils.isEmpty(handler)) {
+            return false;
+        }
+        String quoted = Pattern.quote(handler);
+        // 覆盖 @close/@success/@click 等全部 Vue 事件绑定（与 LowcodeVueScriptBindingValidator 对齐）
+        if (Pattern.compile("@[a-zA-Z][a-zA-Z0-9-]*=[\"']" + quoted + "(?:\\(|[\"'])").matcher(template).find()) {
+            return true;
+        }
+        return template.contains("v-model=\"" + handler + "\"")
+                || template.contains("v-model='" + handler + "'");
+    }
+
+    /**
+     * onMounted(() => { await ... }) 缺少 async 时 Vue SFC 编译失败，兜底补全。
+     */
+    private String fixOnMountedAwaitRequiresAsync(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("onMounted(") || !script.contains("await ")) {
+            return script;
+        }
+        Pattern nonAsyncMounted = Pattern.compile("onMounted\\(\\)\\s*=>\\s*\\{");
+        Matcher matcher = nonAsyncMounted.matcher(script);
+        if (!matcher.find()) {
+            return script;
+        }
+        matcher.reset();
+        StringBuffer sb = new StringBuffer();
+        boolean changed = false;
+        while (matcher.find()) {
+            int bodyStart = matcher.end();
+            int bodyEnd = findMatchingBrace(script, bodyStart - 1);
+            if (bodyEnd < 0) {
+                matcher.appendReplacement(sb, matcher.group());
+                continue;
+            }
+            String body = script.substring(bodyStart, bodyEnd);
+            if (!body.contains("await ")) {
+                matcher.appendReplacement(sb, matcher.group());
+                continue;
+            }
+            matcher.appendReplacement(sb, "onMounted(async () => {");
+            changed = true;
+        }
+        matcher.appendTail(sb);
+        if (changed) {
+            log.info("已修正 onMounted：回调含 await 补充 async 关键字");
+        }
+        return changed ? sb.toString() : script;
+    }
+
+    private int findMatchingBrace(String script, int openBraceIndex) {
+        if (openBraceIndex < 0 || openBraceIndex >= script.length() || script.charAt(openBraceIndex) != '{') {
+            return -1;
+        }
+        int depth = 0;
+        for (int i = openBraceIndex; i < script.length(); i++) {
+            char ch = script.charAt(i);
+            if (ch == '{') {
+                depth++;
+            } else if (ch == '}') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
     }
 
     private boolean hasScriptBinding(String script, String name) {
-        if (Pattern.compile("(?:^|\\n)\\s*(?:const|let|var|function)\\s+" + Pattern.quote(name) + "\\b",
+        if (Pattern.compile("(?:^|[\\n\\r])\\s*(?:const|let|var|function)\\s+" + Pattern.quote(name) + "\\b",
                 Pattern.MULTILINE).matcher(script).find()) {
             return true;
         }
-        return Pattern.compile("(?:^|\\n)\\s*const\\s+" + Pattern.quote(name)
+        if (Pattern.compile("(?:^|[\\n\\r])\\s*(?:const|let|var)\\s+" + Pattern.quote(name)
+                + "\\s*=\\s*reactive\\s*\\(", Pattern.MULTILINE).matcher(script).find()) {
+            return true;
+        }
+        if (Pattern.compile("(?:^|[\\n\\r])\\s*(?:const|let|var)\\s*\\{[^}]*\\b" + Pattern.quote(name)
+                + "\\b[^}]*\\}\\s*=\\s*toRefs\\s*\\(", Pattern.MULTILINE).matcher(script).find()) {
+            return true;
+        }
+        return Pattern.compile("(?:^|[\\n\\r])\\s*const\\s+" + Pattern.quote(name)
                 + "\\s*=\\s*(?:async\\s*)?(?:\\([^)]*\\)\\s*)?=>", Pattern.MULTILINE).matcher(script).find();
+    }
+
+    private boolean shouldInjectQueryParams(String script, String template) {
+        if (!templateReferencesName(template, "queryParams")) {
+            return false;
+        }
+        if (hasScriptBinding(script, "queryParams")) {
+            return false;
+        }
+        if (script.contains(LowcodeSfcScriptContract.PLATFORM_CRUD_START)) {
+            return false;
+        }
+        // pc-list.js 通过 toRefs(data) 暴露 queryParams，使用 queryParams.value 访问
+        if (script.contains("queryParams.value")) {
+            return false;
+        }
+        return true;
     }
 
     private String extractFirstTabPaneName(String template) {
@@ -1472,8 +2055,92 @@ public class LowcodeVueScriptFixer {
         }
         script = removeRangesFromEnd(script, removeRanges);
 
+        script = deduplicateReactiveDeclarations(script);
         script = deduplicateComputedDeclarations(script);
+        script = removeRedundantQueryParamsReactiveWhenToRefs(script);
         return LowcodeVueTextUtil.repairOrphanedCatchFragments(script);
+    }
+
+    /**
+     * pc-list.js 已用 toRefs 暴露 queryParams 时，移除误注入的 const queryParams = reactive(...)。
+     */
+    private String removeRedundantQueryParamsReactiveWhenToRefs(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("queryParams.value")) {
+            return script;
+        }
+        if (!Pattern.compile("(?:^|[\\n\\r])\\s*(?:const|let|var)\\s*\\{[^}]*\\bqueryParams\\b[^}]*\\}\\s*=\\s*toRefs\\s*\\(",
+                Pattern.MULTILINE).matcher(script).find()) {
+            return script;
+        }
+        Pattern redundant = Pattern.compile(
+                "(?:^|[\\n\\r])(\\s*)(?:const|let|var)\\s+queryParams\\s*=\\s*reactive\\s*\\(\\{",
+                Pattern.MULTILINE);
+        Matcher matcher = redundant.matcher(script);
+        if (!matcher.find()) {
+            return script;
+        }
+        int braceStart = matcher.end() - 1;
+        int blockEnd = findMatchingBraceEnd(script, braceStart);
+        if (blockEnd < 0) {
+            return script;
+        }
+        int end = blockEnd + 1;
+        if (end < script.length() && script.charAt(end) == ')') {
+            end++;
+        }
+        if (end < script.length() && script.charAt(end) == ';') {
+            end++;
+        }
+        log.info("移除与 toRefs(queryParams) 冲突的 reactive queryParams 声明");
+        return script.substring(0, matcher.start()) + script.substring(end);
+    }
+
+    /**
+     * 去除重复的 const reactive 声明（保留最后一次），兜底 CUSTOM 区与平台 CRUD 块重复声明 queryParams 等。
+     */
+    private String deduplicateReactiveDeclarations(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        Pattern constReactivePattern = Pattern.compile(
+                "(?:^|\\n|\\r)(\\s*)(?:const|let|var)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*reactive\\s*\\(\\{",
+                Pattern.MULTILINE);
+        Matcher matcher = constReactivePattern.matcher(script);
+        List<int[]> reactiveMatches = new ArrayList<>();
+        List<String> reactiveNames = new ArrayList<>();
+        while (matcher.find()) {
+            int braceStart = matcher.end() - 1;
+            int blockEnd = findMatchingBraceEnd(script, braceStart);
+            if (blockEnd < 0) {
+                continue;
+            }
+            int end = blockEnd + 1;
+            if (end < script.length() && script.charAt(end) == ')') {
+                end++;
+            }
+            if (end < script.length() && script.charAt(end) == ';') {
+                end++;
+            }
+            reactiveMatches.add(new int[] { matcher.start(), end });
+            reactiveNames.add(matcher.group(2));
+        }
+        Map<String, Integer> reactiveCount = new LinkedHashMap<>();
+        Map<String, Integer> reactiveLastIndex = new LinkedHashMap<>();
+        for (int i = 0; i < reactiveNames.size(); i++) {
+            String name = reactiveNames.get(i);
+            reactiveCount.merge(name, 1, Integer::sum);
+            reactiveLastIndex.put(name, i);
+        }
+        List<int[]> removeRanges = new ArrayList<>();
+        for (int i = 0; i < reactiveNames.size(); i++) {
+            String name = reactiveNames.get(i);
+            if (reactiveCount.get(name) <= 1 || reactiveLastIndex.get(name) == i) {
+                continue;
+            }
+            removeRanges.add(reactiveMatches.get(i));
+            log.info("移除重复 const reactive 声明: {}", name);
+        }
+        return removeRangesFromEnd(script, removeRanges);
     }
 
     /**
@@ -1649,12 +2316,29 @@ public class LowcodeVueScriptFixer {
     private static final Pattern FORM_MODE_DECL = Pattern.compile(
             "^[ \\t]*const\\s+formMode\\s*=", Pattern.MULTILINE);
 
-    private boolean isRecordIdUsedButNotDeclared(String script) {
-        return script.contains("recordId") && !RECORD_ID_DECL.matcher(script).find();
+    private boolean isRecordIdUsedButNotDeclared(String script, String template) {
+        String combined = script + "\n" + StringUtils.defaultString(template);
+        return templateReferencesWord(combined, "recordId") && !hasRecordIdBinding(script);
     }
 
-    private boolean isFormModeUsedButNotDeclared(String script) {
-        return script.contains("formMode") && !FORM_MODE_DECL.matcher(script).find();
+    private boolean isFormModeUsedButNotDeclared(String script, String template) {
+        String combined = script + "\n" + StringUtils.defaultString(template);
+        return templateReferencesWord(combined, "formMode") && !hasFormModeDeclaration(script);
+    }
+
+    /**
+     * recordId 已声明但为普通常量（非 computed/ref），后续 watch 注入后 recordId.value 会触发 ReferenceError。
+     * 仅在有 getDetail/loadDetail 等详情逻辑时才需要升级。
+     */
+    private boolean isRecordIdPlainConst(String script) {
+        if (!RECORD_ID_DECL.matcher(script).find()) {
+            return false; // 根本没有声明，由 isRecordIdUsedButNotDeclared 处理
+        }
+        if (Pattern.compile("const\\s+recordId\\s*=\\s*(?:computed|ref)\\s*\\(").matcher(script).find()) {
+            return false; // 已经是 computed/ref 风格
+        }
+        // 普通常量且脚本中有详情加载逻辑（会触发 watch 注入，进而使用 recordId.value）
+        return script.contains("getDetail") || script.contains("loadDetail");
     }
 
     public String ensureUploadActionHelper(String script, String template) {

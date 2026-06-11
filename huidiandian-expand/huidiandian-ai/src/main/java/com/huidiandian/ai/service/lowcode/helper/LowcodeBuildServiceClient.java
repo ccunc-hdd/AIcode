@@ -115,7 +115,7 @@ public class LowcodeBuildServiceClient {
     }
 
     /**
-     * 调用 build-service {@code /generate-list-sfc}，执行 pc-list.js {@code buildListSfcTemplate}。
+     * 调用 build-service {@code /generate-list-sfc}，执行 pc-list-agent.js（无显式字段规格时按 isQuery/isList 回退）。
      */
     public LowcodeSfcListPageParts generateListSfc(JSONObject table, JSONArray columns) {
         return generateListSfc(table, columns, false);

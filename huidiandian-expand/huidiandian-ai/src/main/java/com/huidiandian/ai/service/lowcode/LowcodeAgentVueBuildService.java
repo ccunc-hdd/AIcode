@@ -175,7 +175,7 @@ public class LowcodeAgentVueBuildService {
                 finalVueCode = vueCodeAssembler.assembleFromPcListSfc(pcListParts, mergedAiScript, formPagePath,
                         jsonText, services, step11Result, fieldMapping, source);
                 if (StringUtils.isEmpty(finalVueCode)) {
-                    vueErrorContext = "pc-list.js 合并失败，请检查 build-service /generate-list-sfc";
+                    vueErrorContext = "pc-list-agent.js 合并失败，请检查 build-service /generate-list-sfc";
                     vueRetry++;
                     usePcListGenerator = false;
                     pcListParts = null;
@@ -186,6 +186,7 @@ public class LowcodeAgentVueBuildService {
                         formPagePath, jsonText, services, step11Result, step12Result, fieldMapping, source,
                         ctx.getPageLayoutResult());
             }
+            finalVueCode = vueCodeAssembler.finalizeBindings(finalVueCode, source, originalVueSource, step11Result);
             sseHelper.sendProgress(ctx.getEmitter(), "info", "代码合并完成，正在进行静态校验...");
             String assembledScript = LowcodeVueTextUtil.extractVueBlock(finalVueCode, "script");
             List<String> unresolvedCodes = dataServiceHelper.filterResolvableServiceCodes(
@@ -204,10 +205,19 @@ public class LowcodeAgentVueBuildService {
             String staticValidation = vueCodeValidator.validateGeneratedVue(finalVueCode, services, fieldMapping,
                     source, originalVueSource);
             if (!LowcodeAgentConstants.VUE_VALIDATE_SUCCESS.equals(staticValidation)) {
+                boolean bindingError = staticValidation.contains("未声明绑定");
                 vueErrorContext = staticValidation;
+                if (bindingError) {
+                    vueErrorContext = staticValidation
+                            + "（此类错误由平台 Script 合并注入引起，非 AI 图表/Template 产出；"
+                            + "自动重试将优先走 Java 绑定修补，请勿手动让 AI 重写完整 Script）";
+                }
                 vueRetry++;
-                log.warn("Vue 静态校验失败，重试次数: {}, 错误: {}", vueRetry, vueErrorContext);
-                sseHelper.sendProgress(ctx.getEmitter(), "warning", "Vue 静态校验未通过：" + staticValidation);
+                log.warn("Vue 静态校验失败，重试次数: {}, 错误: {}", vueRetry, staticValidation);
+                sseHelper.sendProgress(ctx.getEmitter(), "warning",
+                        bindingError
+                                ? "Script/Template 绑定未通过（平台合并层），正在 Java 修补后重试…"
+                                : "Vue 静态校验未通过：" + staticValidation);
                 continue;
             }
 

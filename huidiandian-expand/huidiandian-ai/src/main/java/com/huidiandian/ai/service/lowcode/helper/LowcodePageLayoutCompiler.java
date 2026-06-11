@@ -307,13 +307,34 @@ public class LowcodePageLayoutCompiler {
         fieldMatcher.appendTail(fieldSb);
         result = fieldSb.toString();
 
+        // 兜底：替换所有未被 el-form-item 包裹的裸 SFC_FIELD 占位符，避免残留触发校验错误
+        Pattern bareFieldPlaceholder = Pattern.compile("<!--\\s*SFC_FIELD:([a-zA-Z0-9_]+)\\s*-->");
+        Matcher bareFieldMatcher = bareFieldPlaceholder.matcher(result);
+        if (bareFieldMatcher.find()) {
+            bareFieldMatcher.reset();
+            StringBuffer bareSb = new StringBuffer();
+            while (bareFieldMatcher.find()) {
+                String columnName = bareFieldMatcher.group(1);
+                String tableName = resolveTableNameForColumn(layout, columnName, defaultTable);
+                SysLcModelColumn column = resolveColumn(tableName, columnName, source);
+                String inner = column != null
+                        ? formItemGenerator.mapToElementTag(column, tableName)
+                        : formItemGenerator.mapToFallbackElementTag(columnName, tableName);
+                log.warn("SFC_FIELD:{} 以裸注释形式残留（未在 el-form-item 内），已使用兜底控件替换", columnName);
+                bareFieldMatcher.appendReplacement(bareSb, Matcher.quoteReplacement(inner));
+            }
+            bareFieldMatcher.appendTail(bareSb);
+            result = bareSb.toString();
+        }
+
         Pattern listPlaceholder = Pattern.compile("<!--\\s*SFC_DEFAULT_LIST\\s*-->");
         Matcher listMatcher = listPlaceholder.matcher(result);
         StringBuffer listSb = new StringBuffer();
         int listIdx = 0;
         List<LowcodeListBlockBinding> listBlocks = layout.getListBlocks();
         while (listMatcher.find()) {
-            String generated = "<!-- SFC_DEFAULT_LIST -->";
+            // 默认用空注释兜底，确保即便无法解析列表块也不会残留 SFC_DEFAULT_LIST 导致校验错误
+            String generated = "<!-- SFC_DEFAULT_LIST placeholder removed (no model matched) -->";
             int placeholderStart = listMatcher.start();
             String markerId = findMarkerIdBeforeIndex(result, placeholderStart);
             String tableNameHint = findTableNameBeforeIndex(result, placeholderStart);
@@ -327,12 +348,22 @@ public class LowcodePageLayoutCompiler {
                 SysLcModelTable table = resolveTable(lb.getTableName(), source);
                 if (table != null) {
                     List<SysLcModelColumn> cols = modelService.selectModelColumnList(table.getId());
-                    generated = Boolean.TRUE.equals(lb.getSubTable())
-                            ? listGenerator.buildSubTableBlock(table, cols, lb.getVarPrefix())
+                    String blockVarPrefix = extractVarPrefixFromTemplateBlock(result, placeholderStart);
+                    if (StringUtils.isNotEmpty(blockVarPrefix)) {
+                        lb.setVarPrefix(blockVarPrefix);
+                        lb.setSubTable(true);
+                    }
+                    String varPrefix = StringUtils.isNotEmpty(lb.getVarPrefix()) ? lb.getVarPrefix() : blockVarPrefix;
+                    boolean useSubTableBlock = Boolean.TRUE.equals(lb.getSubTable())
+                            || StringUtils.isNotEmpty(varPrefix);
+                    generated = useSubTableBlock
+                            ? listGenerator.buildSubTableBlock(table, cols, varPrefix)
                             : listGenerator.buildDefaultTableBlock(table, cols);
                 } else {
-                    log.warn("SFC_DEFAULT_LIST 跳过：未找到表 {}", lb.getTableName());
+                    log.warn("SFC_DEFAULT_LIST 跳过：未找到表 {}，已用空注释占位", lb.getTableName());
                 }
+            } else {
+                log.warn("SFC_DEFAULT_LIST 跳过：无可用列表块（markerId={}, tableHint={}），已用空注释占位", markerId, tableNameHint);
             }
             listMatcher.appendReplacement(listSb, Matcher.quoteReplacement(generated));
         }
@@ -354,6 +385,27 @@ public class LowcodePageLayoutCompiler {
             }
         }
         return defaultTable;
+    }
+
+    /** 从 SFC_DEFAULT_LIST 占位符前的 LC_DYNAMIC 容器读取 data-lc-var-prefix。 */
+    private String extractVarPrefixFromTemplateBlock(String template, int placeholderIndex) {
+        if (StringUtils.isEmpty(template) || placeholderIndex <= 0) {
+            return null;
+        }
+        String head = template.substring(0, placeholderIndex);
+        Matcher markerMatcher = Pattern.compile("<!--\\s*LC_DYNAMIC_START:\\s*([^\\s>]+)\\s*-->",
+                Pattern.CASE_INSENSITIVE).matcher(head);
+        String markerId = null;
+        int markerStart = -1;
+        while (markerMatcher.find()) {
+            markerId = markerMatcher.group(1);
+            markerStart = markerMatcher.start();
+        }
+        if (markerStart < 0 || StringUtils.isEmpty(markerId)) {
+            return null;
+        }
+        String block = template.substring(markerStart, placeholderIndex);
+        return extractAttr(block, "data-lc-var-prefix", null);
     }
 
     private String extractAttr(String block, String attr, String defaultValue) {

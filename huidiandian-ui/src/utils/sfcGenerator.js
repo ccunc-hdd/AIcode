@@ -1,6 +1,6 @@
 export { buildSfcTemplate, buildFormItemsHtml, buildFormItemHtml } from './sfc-generator/builder/pc-form';
 export { buildListSfcTemplate, buildSubListSfcTemplate, isSubTableModel, buildListSfcFromParts } from './sfc-generator/builder/pc-list';
-export { buildAgentListSfcTemplate } from './sfc-generator/builder/pc-list-agent';
+export { buildAgentListSfcTemplate, buildAgentListSfcFromModelColumns } from './sfc-generator/builder/pc-list-agent';
 export { buildMobileSfcTemplate } from './sfc-generator/builder/mobile-form';
 export { buildMobileListSfcTemplate } from './sfc-generator/builder/mobile-list';
 export * from './sfc-generator/config';

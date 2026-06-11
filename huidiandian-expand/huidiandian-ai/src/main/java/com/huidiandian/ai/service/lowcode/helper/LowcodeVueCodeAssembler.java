@@ -31,7 +31,7 @@ public class LowcodeVueCodeAssembler {
     private LowcodePageLayoutCompiler pageLayoutCompiler;
 
     /**
-     * 使用 pc-list.js 生成的标准列表页 SFC 合并（跳过 AI Template 与平台简化 CRUD 注入）。
+     * 使用 pc-list-agent.js 生成的标准列表页 SFC 合并（跳过 AI Template 与平台简化 CRUD 注入）。
      */
     public String assembleFromPcListSfc(LowcodeSfcListPageParts parts, String customScriptShell,
             String formPagePath, String jsonText, List<SysLcDataService> services, String step11Result,
@@ -41,15 +41,17 @@ public class LowcodeVueCodeAssembler {
         }
         String template = parts.getTemplate();
         String script = parts.getScript();
+        String originalVueSource = source != null ? source.getVueSource() : null;
         script = scriptFixer.patchPcListFormPath(script, formPagePath);
-        script = scriptFixer.mergeCustomScriptIntoPcList(script, customScriptShell);
-        script = scriptFixer.normalizeGeneratedScript(script, template, formPagePath, jsonText, services,
+        script = scriptFixer.mergeCustomScriptIntoPcList(script, customScriptShell, source, originalVueSource);
+        script = scriptFixer.normalizeGeneratedScript(script, template, originalVueSource, formPagePath, jsonText, services,
                 step11Result, fieldMapping, source, null, true);
-        script = scriptFixer.ensureWatchImport(script);
-        script = scriptFixer.ensureFormModeBindings(script, template);
+        script = scriptFixer.injectMissingTemplateBindings(script, template, source, originalVueSource, step11Result);
         script = LowcodeVueTextUtil.repairOrphanedScriptAfterCloseTag(script);
         script = scriptFixer.deduplicateConstDeclarations(script);
-        script = scriptFixer.ensureFormModeBindings(script, template);
+        script = scriptFixer.ensurePreCompileBindings(script, template, source, originalVueSource, step11Result);
+        script = scriptFixer.injectMissingTemplateBindings(script, template, source, originalVueSource, step11Result);
+        script = scriptFixer.deduplicateConstDeclarations(script);
         script = scriptFixer.ensureWatchImport(script);
         script = LowcodeVueTextUtil.repairOrphanedCatchFragments(script);
         dataServiceHelper.reconcileServicesFromScript(services, script, null);
@@ -81,12 +83,14 @@ public class LowcodeVueCodeAssembler {
         }
         template = this.ensureDynamicRendererDialog(template, originalVueSource);
         template = fixDynamicRendererIdProp(template);
-        String script = scriptFixer.normalizeGeneratedScript(LowcodeVueTextUtil.cleanCodeBlock(step22Result), originalVueSource, formPagePath,
+        String script = scriptFixer.normalizeGeneratedScript(LowcodeVueTextUtil.cleanCodeBlock(step22Result), template, originalVueSource, formPagePath,
                 jsonText, services, step11Result, fieldMapping, source, formBindingsResult);
-        script = scriptFixer.injectMissingTemplateBindings(script, template);
+        script = scriptFixer.injectMissingTemplateBindings(script, template, source, originalVueSource, step11Result);
         script = LowcodeVueTextUtil.repairOrphanedScriptAfterCloseTag(script);
         script = scriptFixer.deduplicateConstDeclarations(script);
         script = scriptFixer.ensurePreCompileBindings(script, template, source, originalVueSource, step11Result);
+        script = scriptFixer.injectMissingTemplateBindings(script, template, source, originalVueSource, step11Result);
+        script = scriptFixer.deduplicateConstDeclarations(script);
         script = LowcodeVueTextUtil.repairOrphanedCatchFragments(script);
         dataServiceHelper.reconcileServicesFromScript(services, script, step12Result);
         dataServiceHelper.enrichServicesReqParams(services);
@@ -97,8 +101,30 @@ public class LowcodeVueCodeAssembler {
     }
 
     /**
-     * 第六步 Vue 代码静态校验（合并规范化后执行，编译前拦截常见数据结构与语法问题）
+     * 步骤 7 校验前最后一轮 Script 绑定修补（layout 注入、模板处理器追加 formMode 等在此之后才能对齐）。
      */
+    public String finalizeBindings(String vueCode, SysLcPageSource source, String originalVueSource,
+            String step11Result) {
+        if (StringUtils.isEmpty(vueCode)) {
+            return vueCode;
+        }
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        if (StringUtils.isEmpty(script)) {
+            return vueCode;
+        }
+        script = scriptFixer.injectMissingTemplateBindings(script, template, source, originalVueSource, step11Result);
+        script = scriptFixer.deduplicateConstDeclarations(script);
+        script = scriptFixer.ensurePreCompileBindings(script, template, source, originalVueSource, step11Result);
+        script = scriptFixer.injectMissingTemplateBindings(script, template, source, originalVueSource, step11Result);
+        script = scriptFixer.deduplicateConstDeclarations(script);
+        script = scriptFixer.ensureWatchImport(script);
+        script = LowcodeVueTextUtil.repairOrphanedCatchFragments(script);
+        String style = LowcodeVueTextUtil.extractStyleBlock(vueCode);
+        String finalTemplate = "<template>\n" + template + "\n</template>";
+        String finalScript = "<script setup>\n" + script + "\n</script>";
+        return finalTemplate + "\n\n" + finalScript + (StringUtils.isNotEmpty(style) ? "\n\n" + style : "");
+    }
 
     public String mergeTemplate(String aiTemplate, String originalSource, Map<String, String> fieldMapping) {
         if (StringUtils.isEmpty(originalSource)) {
