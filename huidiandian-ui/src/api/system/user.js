@@ -134,3 +134,20 @@ export function deptTreeSelect() {
     method: 'get'
   })
 }
+
+// 获取门户个性化配置
+export function getPortalConfig() {
+  return request({
+    url: '/system/user/profile/portalConfig',
+    method: 'get'
+  })
+}
+
+// 保存门户个性化配置
+export function savePortalConfig(data) {
+  return request({
+    url: '/system/user/profile/portalConfig',
+    method: 'put',
+    data: data
+  })
+}

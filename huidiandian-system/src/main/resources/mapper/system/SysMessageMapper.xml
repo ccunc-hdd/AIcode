@@ -1,0 +1,344 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.system.mapper.SysMessageMapper">
+
+    <resultMap type="SysMessage" id="SysMessageResult">
+        <id     property="id"           column="id"           />
+        <result property="messageType"  column="message_type"  />
+        <result property="subject"      column="subject"      />
+        <result property="content"     column="content"     />
+        <result property="summary"     column="summary"     />
+        <result property="priority"     column="priority"     />
+        <result property="senderId"     column="sender_id"     />
+        <result property="senderName"   column="sender_name"   />
+        <result property="senderDept"   column="sender_dept"   />
+        <result property="folder"       column="folder"       />
+        <result property="isStarred"    column="is_starred"    />
+        <result property="isRead"       column="is_read"       />
+        <result property="readTime"     column="read_time"     />
+        <result property="needReply"     column="need_reply"     />
+        <result property="hasAttachment" column="has_attachment" />
+        <result property="status"       column="status"       />
+        <result property="deleterId"     column="deleter_id"     />
+        <result property="deleterName"   column="deleter_name"   />
+        <result property="deleteTime" column="delete_time"    />
+        <result property="expireDate"    column="expire_date"    />
+        <result property="originalFolder" column="original_folder" />
+        <result property="scheduledSendTime" column="scheduled_send_time" />
+        <result property="bizType" column="biz_type" />
+        <result property="bizData" column="biz_data" />
+        <result property="createBy"     column="create_by"     />
+        <result property="createTime"   column="create_time"   />
+        <result property="updateBy"     column="update_by"     />
+        <result property="updateTime"   column="update_time"   />
+        <result property="remark"       column="remark"       />
+    </resultMap>
+
+    <sql id="selectMessageVo">
+        select id, message_type, subject, content, summary, priority,
+               sender_id, sender_name, sender_dept, folder, original_folder,
+               scheduled_send_time, biz_type, biz_data,
+               is_starred, is_read,
+               read_time, need_reply, has_attachment, status,
+               deleter_id, deleter_name, delete_time, expire_date,
+               create_by, create_time, update_by, update_time, remark
+        from sys_message
+    </sql>
+
+    <select id="selectMessageById" parameterType="Long" resultMap="SysMessageResult">
+        <include refid="selectMessageVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectMessageList" parameterType="SysMessage" resultMap="SysMessageResult">
+        <include refid="selectMessageVo"/>
+        <where>
+            <if test="messageType != null and messageType != ''">
+                AND message_type = #{messageType}
+            </if>
+            <if test="subject != null and subject != ''">
+                AND subject like concat('%', #{subject}, '%')
+            </if>
+            <if test="priority != null and priority != ''">
+                AND priority = #{priority}
+            </if>
+            <if test="senderName != null and senderName != ''">
+                AND sender_name like concat('%', #{senderName}, '%')
+            </if>
+           <if test="folder != null and folder != ''">
+                AND folder = #{folder}
+            </if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <select id="selectInboxList" parameterType="map" resultMap="SysMessageResult">
+        select m.id, m.message_type, m.subject, m.content, m.summary, m.priority,
+               m.sender_id, m.sender_name, m.sender_dept, m.folder, m.original_folder,
+               m.scheduled_send_time, m.biz_type, m.biz_data,
+               r.is_starred, r.is_read,
+               r.read_time,
+               m.need_reply, m.has_attachment, m.status,
+               m.deleter_id, m.deleter_name, m.delete_time, m.expire_date,
+               m.create_by, m.create_time, m.update_by, m.update_time, m.remark
+        from sys_message m
+        inner join sys_message_recipient r on m.id = r.message_id
+        <where>
+            m.folder != 'drafts'
+            AND (
+                (r.recipient_id = #{userId} AND r.recipient_type = 'user')
+                <if test="deptId != null">
+                    OR (r.recipient_id = #{deptId} AND r.recipient_type = 'department')
+                </if>
+            )
+            <if test="subject != null and subject != ''">
+                AND (m.subject like concat('%', #{subject}, '%') OR m.content like concat('%', #{subject}, '%'))
+            </if>
+            <if test="messageType != null and messageType != ''">
+                AND m.message_type = #{messageType}
+            </if>
+            <if test="priority != null and priority != ''">
+                AND m.priority = #{priority}
+            </if>
+            <if test="params.beginTime != null and params.beginTime != ''">
+                AND date_format(m.create_time,'%y%m%d') &gt;= date_format(#{params.beginTime},'%y%m%d')
+            </if>
+            <if test="params.endTime != null and params.endTime != ''">
+                AND date_format(m.create_time,'%y%m%d') &lt;= date_format(#{params.endTime},'%y%m%d')
+            </if>
+            <if test="filter == 'unread'">
+                AND r.is_read = '0'
+            </if>
+            <if test="filter == 'starred'">
+                AND r.is_starred = '1'
+            </if>
+            <if test="filter == 'attachment'">
+                AND m.has_attachment = '1'
+            </if>
+            <if test="filter == 'urgent'">
+                AND m.priority IN ('urgent', 'important')
+            </if>
+        </where>
+        order by m.create_time desc
+    </select>
+
+    <select id="selectSentList" parameterType="map" resultMap="SysMessageResult">
+        <include refid="selectMessageVo"/>
+        <where>
+            folder = 'sent'
+            <if test="userId != null">
+                AND sender_id = #{userId}
+            </if>
+            <if test="searchKeyword != null and searchKeyword != ''">
+                AND (subject like concat('%', #{searchKeyword}, '%') OR content like concat('%', #{searchKeyword}, '%'))
+            </if>
+            <if test="messageType != null and messageType != ''">
+                AND message_type = #{messageType}
+            </if>
+            <if test="priority != null and priority != ''">
+                AND priority = #{priority}
+            </if>
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
+            <if test="params.beginTime != null and params.beginTime != ''">
+                AND date_format(create_time,'%y%m%d') &gt;= date_format(#{params.beginTime},'%y%m%d')
+            </if>
+            <if test="params.endTime != null and params.endTime != ''">
+                AND date_format(create_time,'%y%m%d') &lt;= date_format(#{params.endTime},'%y%m%d')
+            </if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <select id="selectDraftsList" parameterType="map" resultMap="SysMessageResult">
+        <include refid="selectMessageVo"/>
+        <where>
+            folder = 'drafts'
+            <if test="userId != null">
+                AND sender_id = #{userId}
+            </if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <select id="selectTrashList" parameterType="map" resultMap="SysMessageResult">
+        <include refid="selectMessageVo"/>
+        <where>
+            folder = 'trash'
+            <if test="userId != null">
+                AND deleter_id = #{userId}
+            </if>
+            <if test="searchKeyword != null and searchKeyword != ''">
+                AND (subject LIKE CONCAT('%', #{searchKeyword}, '%') OR sender_name LIKE CONCAT('%', #{searchKeyword}, '%'))
+            </if>
+        </where>
+        order by delete_time desc
+    </select>
+
+    <select id="countUnread" resultType="int">
+        SELECT COUNT(*) FROM sys_message
+        WHERE folder != 'drafts'
+        AND id IN (
+            SELECT message_id FROM sys_message_recipient
+            WHERE is_read = '0'
+            AND (
+                (recipient_id = #{userId} AND recipient_type = 'user')
+                <if test="deptId != null">
+                    OR (recipient_id = #{deptId} AND recipient_type = 'department')
+                </if>
+            )
+        )
+    </select>
+
+    <select id="countStarred" resultType="int">
+        SELECT COUNT(*) FROM sys_message
+        WHERE folder != 'drafts'
+        AND id IN (
+            SELECT message_id FROM sys_message_recipient
+            WHERE is_starred = '1'
+            AND (
+                (recipient_id = #{userId} AND recipient_type = 'user')
+                <if test="deptId != null">
+                    OR (recipient_id = #{deptId} AND recipient_type = 'department')
+                </if>
+            )
+        )
+    </select>
+
+    <insert id="insertMessage" parameterType="SysMessage">
+        insert into sys_message (
+            <if test="id != null and id != 0">id, </if>
+            <if test="messageType != null and messageType != ''">message_type, </if>
+            <if test="subject != null and subject != ''">subject, </if>
+            <if test="content != null">content, </if>
+            <if test="summary != null">summary, </if>
+            <if test="priority != null">priority, </if>
+            <if test="senderId != null">sender_id, </if>
+            <if test="senderName != null">sender_name, </if>
+            <if test="senderDept != null">sender_dept, </if>
+            <if test="folder != null">folder, </if>
+            <if test="isStarred">is_starred, </if>
+            <if test="isRead">is_read, </if>
+            <if test="needReply != null">need_reply, </if>
+            <if test="hasAttachment != null">has_attachment, </if>
+            <if test="status != null">status, </if>
+            <if test="scheduledSendTime != null">scheduled_send_time, </if>
+            <if test="bizType != null and bizType != ''">biz_type, </if>
+            <if test="bizData != null">biz_data, </if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            <if test="id != null and id != 0">#{id}, </if>
+            <if test="messageType != null and messageType != ''">#{messageType}, </if>
+            <if test="subject != null and subject != ''">#{subject}, </if>
+            <if test="content != null">#{content}, </if>
+            <if test="summary != null">#{summary}, </if>
+            <if test="priority != null">#{priority}, </if>
+            <if test="senderId != null">#{senderId}, </if>
+            <if test="senderName != null">#{senderName}, </if>
+            <if test="senderDept != null">#{senderDept}, </if>
+            <if test="folder != null">#{folder}, </if>
+            <if test="isStarred">'1',</if>
+            <if test="isRead">'1', </if>
+            <if test="needReply != null">#{needReply}, </if>
+            <if test="hasAttachment != null">#{hasAttachment}, </if>
+            <if test="status != null">#{status}, </if>
+            <if test="scheduledSendTime != null">#{scheduledSendTime}, </if>
+            <if test="bizType != null and bizType != ''">#{bizType}, </if>
+            <if test="bizData != null">#{bizData}, </if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateMessage" parameterType="SysMessage">
+        update sys_message
+        <set>
+            <if test="messageType != null">message_type = #{messageType}, </if>
+            <if test="subject != null">subject = #{subject}, </if>
+            <if test="content != null">content = #{content}, </if>
+            <if test="summary != null">summary = #{summary}, </if>
+            <if test="priority != null">priority = #{priority}, </if>
+            <if test="folder != null">folder = #{folder}, </if>
+            <if test="hasAttachment != null">has_attachment = #{hasAttachment}, </if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <update id="markAsRead">
+        update sys_message set is_read = '1', read_time = sysdate()
+        where id in
+        <foreach item="id" collection="ids" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <update id="markStarred">
+        update sys_message set is_starred = #{starred} where id = #{id}
+    </update>
+
+    <update id="moveToTrash">
+        update sys_message
+        set original_folder = folder,
+            folder = 'trash',
+            deleter_id = #{deleterId},
+            deleter_name = #{deleterName},
+            delete_time = sysdate(),
+            expire_date = date_add(sysdate(), interval 30 day)
+        where id in
+        <foreach item="id" collection="ids" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <update id="restoreMessage">
+        update sys_message
+        set folder = original_folder,
+            original_folder = null,
+            deleter_id = null,
+            deleter_name = null,
+            delete_time = null,
+            expire_date = null
+        where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </update>
+
+    <delete id="deleteMessageById" parameterType="Long">
+        delete from sys_message where id = #{id}
+    </delete>
+
+    <delete id="deleteMessageByIds" parameterType="Long">
+        delete from sys_message where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="deleteForever" parameterType="Long">
+        delete from sys_message where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <delete id="emptyTrash" parameterType="Long">
+        delete from sys_message where folder = 'trash' and deleter_id = #{userId}
+    </delete>
+
+    <!-- 查询待发送的定时消息（时间已到） -->
+    <select id="selectPendingScheduledMessages" resultType="com.huidiandian.system.domain.SysMessage">
+        select * from sys_message
+        where status = 'scheduled'
+          and scheduled_send_time is not null
+          and scheduled_send_time &lt;= #{currentTime}
+        order by scheduled_send_time asc
+    </select>
+
+</mapper>

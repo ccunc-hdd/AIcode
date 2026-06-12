@@ -25,6 +25,8 @@ import com.huidiandian.common.utils.file.FileUtils;
 import com.huidiandian.common.utils.file.MimeTypeUtils;
 import com.huidiandian.framework.web.service.TokenService;
 import com.huidiandian.system.service.ISysUserService;
+import com.huidiandian.system.domain.SysUserPortalConfig;
+import com.huidiandian.system.service.ISysUserPortalConfigService;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 
@@ -39,6 +41,9 @@ import com.huidiandian.common.enums.LimitType;
 public class SysProfileController extends BaseController {
     @Autowired
     private ISysUserService userService;
+
+    @Autowired
+    private ISysUserPortalConfigService portalConfigService;
 
     @Autowired
     private TokenService tokenService;
@@ -134,5 +139,32 @@ public class SysProfileController extends BaseController {
             }
         }
         return error("上传图片异常，请联系管理员");
+    }
+
+    /**
+     * 获取门户个性化配置
+     */
+    @GetMapping("/portalConfig")
+    public AjaxResult getPortalConfig() {
+        SysUserPortalConfig config = portalConfigService.selectByUserId(getUserId());
+        AjaxResult ajax = AjaxResult.success();
+        if (config != null) {
+            ajax.put("configJson", config.getConfigJson());
+        }
+        return ajax;
+    }
+
+    /**
+     * 保存门户个性化配置
+     */
+    @Log(title = "门户配置", businessType = BusinessType.UPDATE)
+    @PutMapping("/portalConfig")
+    public AjaxResult savePortalConfig(@RequestBody Map<String, String> params) {
+        SysUserPortalConfig config = new SysUserPortalConfig();
+        config.setUserId(getUserId());
+        config.setConfigJson(params.get("configJson"));
+        config.setUpdateBy(getUsername());
+        int result = portalConfigService.save(config);
+        return result > 0 ? success() : error("保存配置失败");
     }
 }

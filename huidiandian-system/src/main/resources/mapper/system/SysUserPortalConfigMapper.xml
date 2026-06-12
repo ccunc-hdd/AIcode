@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+        PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.system.mapper.SysUserPortalConfigMapper">
+
+    <resultMap type="com.huidiandian.system.domain.SysUserPortalConfig" id="SysUserPortalConfigResult">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="configJson" column="config_json"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <sql id="selectSysUserPortalConfigVo">
+        select id, user_id, config_json,
+               create_by, create_time, update_by, update_time
+        from sys_user_portal_config
+    </sql>
+
+    <select id="selectByUserId" parameterType="Long" resultMap="SysUserPortalConfigResult">
+        <include refid="selectSysUserPortalConfigVo"/>
+        where user_id = #{userId}
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.system.domain.SysUserPortalConfig">
+        insert into sys_user_portal_config (
+            id, user_id, config_json,
+            create_by, create_time, update_by, update_time
+        ) values (
+            #{id}, #{userId}, #{configJson},
+            #{createBy}, #{createTime}, #{updateBy}, #{updateTime}
+        )
+    </insert>
+
+    <update id="update" parameterType="com.huidiandian.system.domain.SysUserPortalConfig">
+        update sys_user_portal_config
+        <set>
+            <if test="configJson != null">config_json = #{configJson},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where user_id = #{userId}
+    </update>
+
+    <delete id="deleteByUserId" parameterType="Long">
+        delete from sys_user_portal_config where user_id = #{userId}
+    </delete>
+
+</mapper>

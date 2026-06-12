@@ -20,6 +20,7 @@ import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.core.domain.entity.SysDept;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.core.domain.TreeSelect;
 import com.huidiandian.system.service.ISysDeptService;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
@@ -43,6 +44,15 @@ public class SysDeptController extends BaseController {
     @GetMapping("/list")
     public AjaxResult list(SysDept dept) {
         List<SysDept> depts = deptService.selectDeptList(dept);
+        return success(depts);
+    }
+
+    /**
+     * 获取部门树列表
+     */
+    @GetMapping("/tree/list")
+    public AjaxResult treeList(SysDept dept) {
+        List<TreeSelect> depts = deptService.selectDeptTreeList(dept);
         return success(depts);
     }
 

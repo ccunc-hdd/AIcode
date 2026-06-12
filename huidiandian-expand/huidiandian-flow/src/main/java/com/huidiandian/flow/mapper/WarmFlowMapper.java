@@ -146,4 +146,12 @@ public interface WarmFlowMapper {
      * @param list 插入参数列表 (type, processedBy, associated)
      */
     void insertFlowUserList(@Param("list") List<java.util.Map<String, Object>> list);
+
+    /**
+     * 批量查询任务是否待办（存在于flow_task表即为待办）
+     *
+     * @param taskIds 任务ID集合
+     * @return 存在于flow_task表中的任务ID列表
+     */
+    List<Long> selectTaskStatusByIds(@Param("taskIds") List<Long> taskIds);
 }

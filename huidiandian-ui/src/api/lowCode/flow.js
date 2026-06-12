@@ -23,3 +23,12 @@ export function rejectTask(data) {
         data: data
     })
 }
+
+/** 批量查询任务是否待办（用于消息中心判断是否显示办理按钮） */
+export function batchTaskStatus(taskIds) {
+    return request({
+        url: '/api/lc/flow/batchTaskStatus',
+        method: 'get',
+        params: { taskIds: taskIds.join(',') }
+    })
+}

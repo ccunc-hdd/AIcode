@@ -1,0 +1,132 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.system.mapper.SysMessageConfigMapper">
+
+    <resultMap type="SysMessageConfig" id="SysMessageConfigResult">
+        <id     property="id"           column="id"           />
+        <result property="configType"   column="config_type"   />
+        <result property="configName"   column="config_name"   />
+        <result property="configKey"    column="config_key"    />
+        <result property="configValue"  column="config_value"  />
+        <result property="templateContent" column="template_content" />
+        <result property="priority"     column="priority"     />
+        <result property="status"       column="status"       />
+        <result property="sort"         column="sort"         />
+        <result property="createBy"     column="create_by"     />
+        <result property="createTime"   column="create_time"   />
+        <result property="updateBy"     column="update_by"     />
+        <result property="updateTime"   column="update_time"   />
+        <result property="remark"       column="remark"       />
+    </resultMap>
+
+    <sql id="selectConfigVo">
+        select id, config_type, config_name, config_key, config_value, template_content, priority, status, sort, create_by, create_time, update_by, update_time, remark
+        from sys_message_config
+    </sql>
+
+    <select id="selectMessageConfigById" parameterType="Long" resultMap="SysMessageConfigResult">
+        <include refid="selectConfigVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectMessageConfigByKey" parameterType="String" resultMap="SysMessageConfigResult">
+        <include refid="selectConfigVo"/>
+        where config_key = #{configKey}
+    </select>
+
+    <select id="selectMessageConfigList" parameterType="SysMessageConfig" resultMap="SysMessageConfigResult">
+        <include refid="selectConfigVo"/>
+        <where>
+            <if test="configType != null and configType != ''">
+                AND config_type = #{configType}
+            </if>
+            <if test="configName != null and configName != ''">
+                AND config_name like concat('%', #{configName}, '%')
+            </if>
+            <if test="configKey != null and configKey != ''">
+                AND config_key like concat('%', #{configKey}, '%')
+            </if>
+            <if test="status != null and status != ''">
+                AND status = #{status}
+            </if>
+            <if test="createBy != null and createBy != ''">
+                AND create_by = #{createBy}
+            </if>
+        </where>
+        order by sort asc
+    </select>
+
+    <select id="selectTemplateList" parameterType="String" resultMap="SysMessageConfigResult">
+        <include refid="selectConfigVo"/>
+        where template_content is not null and template_content != ''
+          and status = '0'
+          and create_by = #{createBy}
+        order by sort asc
+    </select>
+
+    <insert id="insertMessageConfig" parameterType="SysMessageConfig">
+        insert into sys_message_config (
+            <if test="id != null and id != 0">id, </if>
+            <if test="configType != null and configType != ''">config_type, </if>
+            <if test="configName != null and configName != ''">config_name, </if>
+            <if test="configKey != null and configKey != ''">config_key, </if>
+            <if test="configValue != null">config_value, </if>
+            <if test="templateContent != null">template_content, </if>
+            <if test="priority != null">priority, </if>
+            <if test="status != null">status, </if>
+            <if test="sort != null">sort, </if>
+            <if test="remark != null">remark,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            create_time
+        ) values (
+            <if test="id != null and id != 0">#{id}, </if>
+            <if test="configType != null and configType != ''">#{configType}, </if>
+            <if test="configName != null and configName != ''">#{configName}, </if>
+            <if test="configKey != null and configKey != ''">#{configKey}, </if>
+            <if test="configValue != null">#{configValue}, </if>
+            <if test="templateContent != null">#{templateContent}, </if>
+            <if test="priority != null">#{priority}, </if>
+            <if test="status != null">#{status}, </if>
+            <if test="sort != null">#{sort}, </if>
+            <if test="remark != null">#{remark},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            sysdate()
+        )
+    </insert>
+
+    <update id="updateMessageConfig" parameterType="SysMessageConfig">
+        update sys_message_config
+        <set>
+            <if test="configType != null and configType != ''">config_type = #{configType}, </if>
+            <if test="configName != null and configName != ''">config_name = #{configName}, </if>
+            <if test="configKey != null and configKey != ''">config_key = #{configKey}, </if>
+            <if test="configValue != null">config_value = #{configValue}, </if>
+            <if test="templateContent != null">template_content = #{templateContent}, </if>
+            <if test="priority != null">priority = #{priority}, </if>
+            <if test="status != null">status = #{status}, </if>
+            <if test="sort != null">sort = #{sort}, </if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            update_time = sysdate()
+        </set>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteMessageConfigById" parameterType="Long">
+        delete from sys_message_config where id = #{id}
+    </delete>
+
+    <delete id="deleteMessageConfigByIds" parameterType="Long">
+        delete from sys_message_config where id in
+        <foreach item="id" collection="array" open="(" separator="," close=")">
+            #{id}
+        </foreach>
+    </delete>
+
+    <select id="checkConfigNameUnique" resultMap="SysMessageConfigResult">
+        <include refid="selectConfigVo"/>
+        where config_name = #{configName} and config_type = #{configType} and create_by = #{createBy} limit 1
+    </select>
+
+</mapper>
