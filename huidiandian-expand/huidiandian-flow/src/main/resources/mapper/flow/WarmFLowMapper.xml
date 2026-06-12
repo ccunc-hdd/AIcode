@@ -332,4 +332,13 @@
             (#{item.id}, #{item.type}, #{item.processedBy}, #{item.associated}, sysdate(), sysdate())
         </foreach>
     </insert>
+
+    <select id="selectTaskStatusByIds" resultType="java.lang.Long">
+        select id
+        from flow_task
+        where id in
+        <foreach collection="taskIds" item="taskId" open="(" separator="," close=")">
+            #{taskId}
+        </foreach>
+    </select>
 </mapper>

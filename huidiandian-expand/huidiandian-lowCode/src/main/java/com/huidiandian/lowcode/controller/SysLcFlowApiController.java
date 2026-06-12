@@ -3,6 +3,7 @@ package com.huidiandian.lowcode.controller;
 import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.common.core.domain.entity.SysUser;
 import com.huidiandian.common.core.domain.model.LoginUser;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.exception.ServiceException;
@@ -13,8 +14,9 @@ import com.huidiandian.flow.mapper.WarmFlowMapper;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.service.ISysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcModelService;
-import com.huidiandian.system.domain.SysNotice;
-import com.huidiandian.system.service.ISysNoticeService;
+import com.huidiandian.system.domain.SysMessage;
+import com.huidiandian.system.domain.SysMessageRecipient;
+import com.huidiandian.system.service.ISysMessageService;
 import org.dromara.warm.flow.core.dto.FlowParams;
 import org.dromara.warm.flow.core.entity.Instance;
 import org.dromara.warm.flow.core.entity.Task;
@@ -27,6 +29,8 @@ import org.dromara.warm.flow.core.utils.CollUtil;
 import org.dromara.warm.flow.core.utils.IdUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.util.*;
 import java.util.stream.Collectors;
@@ -54,7 +58,7 @@ public class SysLcFlowApiController extends BaseController {
     private UserService flowUserService;
 
     @Autowired
-    private ISysNoticeService noticeService;
+    private ISysMessageService messageService;
 
     @Autowired
     private CustomSqlAssignHandler customSqlAssignHandler;
@@ -144,6 +148,42 @@ public class SysLcFlowApiController extends BaseController {
         } catch (Exception e) {
             logger.error("获取低代码表单数据异常", e);
             return AjaxResult.error("获取数据失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 批量查询任务是否待办
+     * 用于前端动态判断工作流消息是否可办理（检查具体任务状态，而非实例状态）
+     */
+    @GetMapping("/batchTaskStatus")
+    public AjaxResult batchTaskStatus(@RequestParam("taskIds") String taskIdsStr) {
+        try {
+            if (StringUtils.isEmpty(taskIdsStr)) {
+                return AjaxResult.success(new HashMap<>());
+            }
+            List<Long> taskIds = Arrays.stream(taskIdsStr.split(","))
+                    .map(String::trim)
+                    .filter(s -> !s.isEmpty())
+                    .map(Long::valueOf)
+                    .collect(Collectors.toList());
+            if (CollUtil.isEmpty(taskIds)) {
+                return AjaxResult.success(new HashMap<>());
+            }
+            // 查询flow_task表：存在于flow_task即为待办，不存在即已办结
+            List<Long> pendingTaskIds = warmFlowMapper.selectTaskStatusByIds(taskIds);
+            Map<String, Boolean> result = new HashMap<>();
+            for (Long taskId : taskIds) {
+                result.put(String.valueOf(taskId), false);
+            }
+            if (CollUtil.isNotEmpty(pendingTaskIds)) {
+                for (Long pendingId : pendingTaskIds) {
+                    result.put(String.valueOf(pendingId), true);
+                }
+            }
+            return AjaxResult.success(result);
+        } catch (Exception e) {
+            logger.error("批量查询任务待办状态异常", e);
+            return AjaxResult.error("查询失败：" + e.getMessage());
         }
     }
 
@@ -424,7 +464,7 @@ public class SysLcFlowApiController extends BaseController {
     }
 
     /**
-     * 发送流程通知消息 - 解析实际审核人并创建通知
+     * 发送流程通知消息 - 解析实际审核人并创建系统消息通知
      *
      * @param instance 流程实例
      * @param businessName 业务名称
@@ -437,11 +477,12 @@ public class SysLcFlowApiController extends BaseController {
         // 获取当前用户编号
         LoginUser loginUser = SecurityUtils.getLoginUser();
         String currentUserId = String.valueOf(loginUser.getUser().getId());
+        String currentUserName = loginUser.getUser().getUserName();
 
-        // 获取当前活跃任务
+        // 获取当前活跃任务，过滤掉已完成的任务（通过实例flowStatus判断）
         List<Task> tasks = taskService.getByInsId(instance.getId());
 
-        if (StringUtils.isEmpty(tasks)) {
+        if (StringUtils.isEmpty(tasks) || FlowStatus.isFinished(instance.getFlowStatus())) {
             return;
         }
 
@@ -479,16 +520,62 @@ public class SysLcFlowApiController extends BaseController {
                 continue;
             }
 
-            // 构造通知，remark 存实际用户ID，供SQL过滤
-            SysNotice notice = new SysNotice();
-            notice.setNoticeTitle("待办任务通知: " + businessName);
-            notice.setNoticeType("1"); // 1-通知
-            notice.setNoticeContent(String.format("您有一笔新的[%s]任务需要处理，当前节点: %s", businessName, task.getNodeName()));
-            notice.setStatus("0");
-            notice.setCreateBy("system");
-            notice.setRemark(StringUtils.join(actualUserIds, ","));
+            // 批量查询用户名称
+            List<SysUser> users = warmFlowMapper.selectUserByIds(actualUserIds);
+            Map<Long, String> userNames = new HashMap<>();
+            if (CollUtil.isNotEmpty(users)) {
+                for (SysUser u : users) {
+                    userNames.put(u.getId(), u.getUserName());
+                }
+            }
 
-            noticeService.insertNotice(notice);
+            // 构造系统消息通知
+            SysMessage msg = new SysMessage();
+            msg.setSubject("待办任务通知: " + businessName);
+            msg.setContent(String.format("您有一笔新的[%s]任务需要处理，当前节点: %s", businessName, task.getNodeName()));
+            msg.setMessageType("system");
+            msg.setPriority("normal");
+            msg.setSenderId(loginUser.getUser().getId());
+            msg.setSenderName(currentUserName);
+            msg.setScheduledSendTime(null); // 立即发送
+
+            // 存储流程上下文，供前端识别工作流消息并实现办理功能
+            Map<String, Object> bizDataMap = new HashMap<>();
+            // taskId 转字符串，防止 JS Number 精度丢失（雪花ID 19位 > JS安全整数范围）
+            bizDataMap.put("taskId", String.valueOf(task.getId()));
+            // instanceId 用于前端动态查询实例当前状态
+            bizDataMap.put("instanceId", String.valueOf(instance.getId()));
+            // businessId 在 Instance 表，Task 不含此字段
+            bizDataMap.put("businessId", instance.getBusinessId());
+            bizDataMap.put("formPath", task.getFormPath());
+            bizDataMap.put("formCustom", task.getFormCustom());
+            // 实例流程状态：0-已通过 1-审批中 2-驳回 5-已办结，前端据此判定是否显示"办理"按钮
+            bizDataMap.put("instanceFlowStatus", instance.getFlowStatus());
+            try {
+                msg.setBizType("workflow");
+                msg.setBizData(new ObjectMapper().writeValueAsString(bizDataMap));
+            } catch (Exception e) {
+                logger.warn("序列化工作流业务数据失败", e);
+            }
+
+            // 设置收件人
+            List<SysMessageRecipient> recipients = new ArrayList<>();
+            for (Long userId : actualUserIds) {
+                SysMessageRecipient recipient = new SysMessageRecipient();
+                recipient.setRecipientId(userId);
+                String name = userNames.get(userId);
+                recipient.setRecipientName(name != null ? name : String.valueOf(userId));
+                recipient.setRecipientType("user");
+                recipients.add(recipient);
+            }
+            msg.setRecipients(recipients);
+
+            // 调用消息服务发送
+            try {
+                messageService.insertMessage(msg);
+            } catch (Exception e) {
+                logger.error("发送流程通知消息失败, instanceId={}, businessName={}", instance.getId(), businessName, e);
+            }
         }
     }
 

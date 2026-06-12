@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.system.mapper.SysMessageAttachmentMapper">
+
+    <resultMap type="SysMessageAttachment" id="SysMessageAttachmentResult">
+        <id     property="id"           column="id"           />
+        <result property="messageId"   column="message_id"   />
+        <result property="fileName"    column="file_name"    />
+        <result property="filePath"    column="file_path"    />
+        <result property="fileSize"    column="file_size"    />
+        <result property="fileType"    column="file_type"    />
+        <result property="createTime"  column="create_time"  />
+    </resultMap>
+
+    <sql id="selectAttachmentVo">
+        select id, message_id, file_name, file_path, file_size, file_type, create_time
+        from sys_message_attachment
+    </sql>
+
+    <select id="selectAttachmentById" parameterType="Long" resultMap="SysMessageAttachmentResult">
+        <include refid="selectAttachmentVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectAttachmentsByMessageId" parameterType="Long" resultMap="SysMessageAttachmentResult">
+        <include refid="selectAttachmentVo"/>
+        where message_id = #{messageId}
+    </select>
+
+    <insert id="insertAttachment" parameterType="SysMessageAttachment">
+        insert into sys_message_attachment (
+            <if test="id != null and id != 0">id, </if>
+            <if test="messageId != null">message_id, </if>
+            <if test="fileName != null">file_name, </if>
+            <if test="filePath != null">file_path, </if>
+            <if test="fileSize != null">file_size, </if>
+            <if test="fileType != null">file_type, </if>
+            create_time
+        ) values (
+            <if test="id != null and id != 0">#{id}, </if>
+            <if test="messageId != null">#{messageId}, </if>
+            <if test="fileName != null">#{fileName}, </if>
+            <if test="filePath != null">#{filePath}, </if>
+            <if test="fileSize != null">#{fileSize}, </if>
+            <if test="fileType != null">#{fileType}, </if>
+            sysdate()
+        )
+    </insert>
+
+    <insert id="batchInsertAttachment">
+        insert into sys_message_attachment (id, message_id, file_name, file_path, file_size, file_type, create_time)
+        values
+        <foreach item="item" collection="list" separator=",">
+            (#{item.id}, #{item.messageId}, #{item.fileName}, #{item.filePath}, #{item.fileSize}, #{item.fileType}, sysdate())
+        </foreach>
+    </insert>
+
+    <delete id="deleteAttachmentById" parameterType="Long">
+        delete from sys_message_attachment where id = #{id}
+    </delete>
+
+    <delete id="deleteAttachmentsByMessageId" parameterType="Long">
+        delete from sys_message_attachment where message_id = #{messageId}
+    </delete>
+
+</mapper>
