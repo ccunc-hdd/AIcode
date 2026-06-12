@@ -49,6 +49,7 @@ public class LowcodeVueDetailPageInjector {
             "(?is)//[^\\n]*系统信息[^\\n]*\\n\\s*watch\\([^)]*\\)[\\s\\S]*?userStore\\.(?:deptName|companyName|orgName)[\\s\\S]*?\\},\\s*\\{\\s*immediate:\\s*true\\s*\\}\\s*\\);\\s*");
     private static final Pattern BROKEN_USER_STORE_FILL = Pattern.compile(
             "(?is)watch\\(\\s*(?:\\(\\)\\s*=>\\s*)?formMode(?:\\.value)?[\\s\\S]*?userStore\\.(?:deptName|companyName|orgName)[\\s\\S]*?\\},\\s*\\{\\s*immediate:\\s*true\\s*\\}\\s*\\);\\s*");
+
     /**
      * 为含创建者/部门/单位等默认信息展示字段的表单页注入填充逻辑。
      * 通过 /getInfo 与 /system/user/deptTree 解析部门、单位名称（userStore 无 deptName 字段）。
@@ -287,13 +288,14 @@ public class LowcodeVueDetailPageInjector {
     }
 
     private String doInjectDetailPagePropsAndLoaders(String script) {
-        String result = ensureComputedInScript(script);
+        String result = removeSubTableIdSyncFromRecordIdWatch(script);
+        result = ensureComputedInScript(result);
         result = ensureDefineProps(result);
         result = ensureRecordIdAndFormMode(result);
         result = normalizeDetailLoadUrls(result);
         result = ensureDetailIdFromProps(result);
-        result = ensureRecordIdWatch(result);
-        result = ensureDetailIdWatchSync(result);
+        result = removeSubTableIdSyncFromRecordIdWatch(result);
+        result = normalizeRecordIdWatch(result);
         result = ensureWatchImport(result);
         result = injectFormSubmitSuccessHandler(result);
         result = ensureRouteAndRouterSetup(result);
@@ -404,38 +406,38 @@ public class LowcodeVueDetailPageInjector {
         return result;
     }
 
+    private static final java.util.Set<String> NON_DETAIL_ID_VARS = new java.util.HashSet<>(
+            java.util.Arrays.asList("draftCategoryId", "pendingCategoryId", "categoryId", "formId"));
+
+    /** 子表弹窗 dynamic-renderer 的 id（detailNrmxFormId 等），非主表 getDetail 主键。 */
+    private static final Pattern SUB_TABLE_DIALOG_FORM_ID = Pattern.compile("^detail[A-Z][a-zA-Z0-9]*FormId$");
+
     /**
-     * 详情页 getDetail 使用独立 *Id 变量时，watch(recordId) 须同步赋值后再加载。
+     * 移除 recordId watch 中误同步子表弹窗 FormId 的行（会导致 TDZ 且语义错误）。
      */
-    private String ensureDetailIdWatchSync(String script) {
-        if (!script.contains("watch(() => [recordId.value") || !script.contains("getDetail")) {
+    private String removeSubTableIdSyncFromRecordIdWatch(String script) {
+        if (StringUtils.isEmpty(script)) {
             return script;
         }
-        String detailIdVar = detectDetailIdVar(script);
-        if (StringUtils.isEmpty(detailIdVar) || script.contains(detailIdVar + ".value = newId")) {
-            return script;
-        }
-        String syncBlock = "  if (typeof isReadonly !== 'undefined') isReadonly.value = newMode === 'view';\n"
-                + "  if (newId && !['add', 'relate'].includes(newMode)) {\n"
-                + "    " + detailIdVar + ".value = newId;\n"
-                + "    if (typeof isNew !== 'undefined') isNew.value = false;\n";
         String result = script.replaceAll(
-                "(?s)(watch\\(\\(\\) => \\[recordId\\.value, formMode\\.value\\], \\(\\[newId, newMode\\]\\) => \\{\\s*)"
-                        + "if \\(newId && !\\['add', 'relate'\\]\\.includes\\(newMode\\)\\)",
-                "$1" + syncBlock);
+                "(?m)^[ \\t]*detail[A-Z][a-zA-Z0-9]*FormId\\.value = newId;\\s*\\r?\\n?", "");
         if (!result.equals(script)) {
-            result = result.replace(
-                    "if (typeof getDetail === 'function') getDetail();",
-                    "    if (typeof getDetail === 'function') getDetail();\n  }");
-            log.info("已修正 recordId watch：同步 {} 后再 getDetail", detailIdVar);
+            log.info("已移除 recordId watch 中误注入的子表 detail*FormId 同步赋值");
         }
         return result;
     }
 
-    private static final java.util.Set<String> NON_DETAIL_ID_VARS = new java.util.HashSet<>(
-            java.util.Arrays.asList("draftCategoryId", "pendingCategoryId", "categoryId", "formId"));
-
     private String detectDetailIdVar(String script) {
+        String loadBody = extractFunctionBody(script, "getDetail");
+        if (StringUtils.isEmpty(loadBody)) {
+            loadBody = extractFunctionBody(script, "loadDetail");
+        }
+        if (StringUtils.isEmpty(loadBody)) {
+            return null;
+        }
+        if (loadBody.contains("recordId.value") || loadBody.contains("recordId?.value")) {
+            return null;
+        }
         Pattern p = Pattern.compile("const\\s+([a-zA-Z][a-zA-Z0-9]*Id)\\s*=\\s*ref\\s*\\(");
         Matcher m = p.matcher(script);
         while (m.find()) {
@@ -443,9 +445,37 @@ public class LowcodeVueDetailPageInjector {
             if (NON_DETAIL_ID_VARS.contains(name) || "recordId".equals(name)) {
                 continue;
             }
-            if (script.contains(name + ".value") && script.contains("getDetail")) {
-                if (script.contains("/lowCode/data/") && script.contains(name + ".value")) {
-                    return name;
+            if (SUB_TABLE_DIALOG_FORM_ID.matcher(name).matches()) {
+                continue;
+            }
+            if (loadBody.contains(name + ".value") || loadBody.contains(name + "?.")) {
+                return name;
+            }
+        }
+        return null;
+    }
+
+    private String extractFunctionBody(String script, String fnName) {
+        int declIdx = script.indexOf("const " + fnName + " =");
+        if (declIdx < 0) {
+            declIdx = script.indexOf("async function " + fnName);
+        }
+        if (declIdx < 0) {
+            return null;
+        }
+        int braceStart = script.indexOf('{', declIdx);
+        if (braceStart < 0) {
+            return null;
+        }
+        int depth = 0;
+        for (int i = braceStart; i < script.length(); i++) {
+            char c = script.charAt(i);
+            if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    return script.substring(braceStart, i + 1);
                 }
             }
         }
@@ -466,15 +496,11 @@ public class LowcodeVueDetailPageInjector {
         return result;
     }
 
-    private String ensureRecordIdWatch(String script) {
-        if (script.contains("watch(() => [recordId.value") || script.contains("watch(recordId")) {
-            return script;
-        }
-        if (!script.contains("getDetail") && !script.contains("loadDetail")) {
-            return script;
-        }
+    private String buildRecordIdWatchBlock(String script) {
         String detailIdVar = detectDetailIdVar(script);
-        StringBuilder watchBlock = new StringBuilder("\nwatch(() => [recordId.value, formMode.value], ([newId, newMode]) => {\n");
+        StringBuilder watchBlock = new StringBuilder(
+                "watch(() => [recordId.value, formMode.value], ([newId, newMode]) => {\n");
+        watchBlock.append("  if (typeof isReadOnly !== 'undefined') isReadOnly.value = newMode === 'view';\n");
         watchBlock.append("  if (typeof isReadonly !== 'undefined') isReadonly.value = newMode === 'view';\n");
         watchBlock.append("  if (newId && !['add', 'relate'].includes(newMode)) {\n");
         if (StringUtils.isNotEmpty(detailIdVar)) {
@@ -487,15 +513,56 @@ public class LowcodeVueDetailPageInjector {
         watchBlock.append("    else if (typeof loadDetail === 'function') loadDetail();\n");
         watchBlock.append("  }\n");
         watchBlock.append("}, { immediate: true });\n");
-        String watchBlockStr = watchBlock.toString();
-        
+        return watchBlock.toString();
+    }
+
+    /**
+     * 移除全部 recordId watch 并插入唯一规范块，修复 AI 产出或历史 patch 导致的括号错位。
+     */
+    public String normalizeRecordIdWatch(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        boolean needsWatch = script.contains("getDetail") || script.contains("loadDetail");
+        if (!needsWatch) {
+            String stripped = LowcodeVueTextUtil.removeAllRecordIdWatchBlocks(script);
+            if (!stripped.equals(script)) {
+                log.info("详情页无 getDetail/loadDetail，已移除 recordId watch");
+            }
+            return stripped;
+        }
+        String canonical = buildRecordIdWatchBlock(script);
+        boolean hadWatch = script.contains("watch(() => [recordId.value");
+        String stripped = hadWatch ? LowcodeVueTextUtil.removeAllRecordIdWatchBlocks(script) : script;
+        String result = insertCanonicalRecordIdWatch(stripped, canonical);
+        if (!result.equals(script)) {
+            log.info("已规范化 recordId watch 块（{}）", hadWatch ? "替换" : "新增");
+        }
+        return result;
+    }
+
+    private String insertCanonicalRecordIdWatch(String script, String canonical) {
+        String block = canonical.endsWith("\n") ? canonical : canonical + "\n";
+        int crudEndIdx = script.indexOf(LowcodeSfcScriptContract.PLATFORM_CRUD_END);
+        if (crudEndIdx >= 0) {
+            return script.substring(0, crudEndIdx) + block + script.substring(crudEndIdx);
+        }
+        int crudStartIdx = script.indexOf(LowcodeSfcScriptContract.PLATFORM_CRUD_START);
+        if (crudStartIdx >= 0) {
+            int insertPos = crudStartIdx + LowcodeSfcScriptContract.PLATFORM_CRUD_START.length();
+            while (insertPos < script.length()
+                    && (script.charAt(insertPos) == '\n' || script.charAt(insertPos) == '\r')) {
+                insertPos++;
+            }
+            return script.substring(0, insertPos) + "\n" + block + script.substring(insertPos);
+        }
         Pattern mountedPattern = Pattern.compile("(onMounted\\([^)]*\\)\\s*;?\\s*\\r?\\n?)");
         Matcher mountedMatcher = mountedPattern.matcher(script);
         if (mountedMatcher.find()) {
             int pos = mountedMatcher.start(1);
-            return script.substring(0, pos) + watchBlockStr + script.substring(pos);
+            return script.substring(0, pos) + block + script.substring(pos);
         }
-        return script + watchBlockStr;
+        return script + "\n" + block;
     }
 
     private String ensureRouteAndRouterSetup(String script) {

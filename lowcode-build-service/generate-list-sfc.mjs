@@ -147,15 +147,22 @@ export async function generateAgentListSfc(payload) {
  * 列表页 SFC 生成：主路径统一走 pc-list-agent.js；子表精简模板仍用 pc-list.js。
  */
 export async function generateListSfc(payload) {
-  const { table, columns, fullList, agentMode } = payload || {};
+  const { table, columns, fullList, agentMode, subTableMode } = payload || {};
   if (!table || !Array.isArray(columns)) {
     throw new Error('Missing table or columns');
   }
   const { isSubTableModel, buildSubListSfcTemplate } = await loadPcListModule();
-  const useSubTemplate = !fullList && !agentMode && isSubTableModel(columns, table.tableName);
+  const useSubTemplate = subTableMode || (!fullList && !agentMode && isSubTableModel(columns, table.tableName));
   if (useSubTemplate) {
     const sfc = buildSubListSfcTemplate(table, columns);
     return splitSfc(sfc);
   }
   return generateAgentListSfc(payload);
+}
+
+/**
+ * 表单页内嵌子表：强制走 pc-list.js 子表 SFC（table-only + 子表 Script）。
+ */
+export async function generateSubTableSfc(payload) {
+  return generateListSfc({ ...payload, subTableMode: true, fullList: false, agentMode: false });
 }

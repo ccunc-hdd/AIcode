@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.service.ISysLcModelService;
 
@@ -48,17 +49,23 @@ public class LowcodeVueCrudScriptInjector {
     @Autowired
     private ISysLcModelService modelService;
 
+    @Autowired
+    private LowcodeFieldMappingHelper fieldMappingHelper;
+
     public String injectStandardCrud(String script, SysLcPageSource source, String originalSource,
             String formBindingsResult) {
+        return injectStandardCrud(script, source, originalSource, formBindingsResult, null);
+    }
+
+    public String injectStandardCrud(String script, SysLcPageSource source, String originalSource,
+            String formBindingsResult, String step11Result) {
         if (StringUtils.isEmpty(script) || source == null) {
             return script;
         }
         String pageType = pageContextHelper.resolvePageTypeCode(source, originalSource);
-        String tableName = source.getModelTableName();
+        String tableName = resolveTableName(source, originalSource, script, step11Result);
         if (StringUtils.isEmpty(tableName)) {
-            tableName = LowcodeVueTextUtil.extractPrimaryTableName(originalSource);
-        }
-        if (StringUtils.isEmpty(tableName)) {
+            log.warn("跳过平台 CRUD 注入：无法解析主表 tableName（请检查页面 modelTableName 或步骤 1.1 mapping_json）");
             return script;
         }
         List<SysLcModelColumn> columns = loadModelColumns(source, tableName);
@@ -77,6 +84,86 @@ public class LowcodeVueCrudScriptInjector {
 
         log.info("已注入平台标准 CRUD Script，pageType={}, tableName={}", pageType, tableName);
         return result;
+    }
+
+    /**
+     * 校验前兜底：详情/主从页若仍缺 getDetail/loadDetail，再次尝试平台 CRUD 注入。
+     */
+    public String ensureDetailPageCrud(String script, SysLcPageSource source, String originalSource,
+            String step11Result, String formBindingsResult) {
+        if (StringUtils.isEmpty(script) || source == null) {
+            return script;
+        }
+        String pageType = pageContextHelper.resolvePageTypeCode(source, originalSource);
+        if (!"standalone_form".equals(pageType) && !"master_detail".equals(pageType)) {
+            return script;
+        }
+        if (hasFunctionDeclaration(script, "getDetail") || hasFunctionDeclaration(script, "loadDetail")) {
+            return script;
+        }
+        log.warn("详情/主从页缺少 getDetail/loadDetail，校验前补注平台 CRUD，pageType={}", pageType);
+        return injectStandardCrud(script, source, originalSource, formBindingsResult, step11Result);
+    }
+
+    /**
+     * 校验前兜底：表单页内嵌子表列表若仍缺 getXxxList / 平台子表块，按解析后布局 JSON 再注入一次。
+     */
+    public String ensureSubTableCrud(String script, SysLcPageSource source, String originalSource,
+            String step11Result, String resolvedLayoutJson) {
+        if (StringUtils.isEmpty(script) || source == null || StringUtils.isEmpty(resolvedLayoutJson)) {
+            return script;
+        }
+        List<LowcodeListBlockBinding> subTables = parseSubTableBlocks(resolvedLayoutJson);
+        if (subTables.isEmpty()) {
+            return script;
+        }
+        boolean missingSubListLoader = false;
+        for (LowcodeListBlockBinding block : subTables) {
+            String prefix = StringUtils.isNotEmpty(block.getVarPrefix()) ? block.getVarPrefix() : "item";
+            String cap = Character.toUpperCase(prefix.charAt(0)) + prefix.substring(1);
+            String loader = "get" + cap + "List";
+            if (!hasFunctionDeclaration(script, loader)) {
+                missingSubListLoader = true;
+                break;
+            }
+        }
+        if (!missingSubListLoader) {
+            return script;
+        }
+        log.warn("表单页内嵌子表缺少列表加载方法，按解析布局补注平台 CRUD（子表 {} 个）", subTables.size());
+        return injectStandardCrud(script, source, originalSource, resolvedLayoutJson, step11Result);
+    }
+
+    private String resolveTableName(SysLcPageSource source, String originalSource, String script,
+            String step11Result) {
+        if (source != null && StringUtils.isNotEmpty(source.getModelTableName())) {
+            return source.getModelTableName();
+        }
+        if (source != null && source.getModelId() != null && modelService != null) {
+            SysLcModelTable table = modelService.getModelTableById(source.getModelId());
+            if (table != null && StringUtils.isNotEmpty(table.getTableName())) {
+                return table.getTableName();
+            }
+        }
+        if (fieldMappingHelper != null && StringUtils.isNotEmpty(step11Result)) {
+            String fromAnalysis = fieldMappingHelper.extractMainTableNameFromAnalysis(step11Result);
+            if (StringUtils.isNotEmpty(fromAnalysis)) {
+                return fromAnalysis;
+            }
+        }
+        String fromOriginal = LowcodeVueTextUtil.extractPrimaryTableName(originalSource);
+        if (StringUtils.isNotEmpty(fromOriginal)) {
+            return fromOriginal;
+        }
+        Matcher tableRef = Pattern.compile("const\\s+tableName\\s*=\\s*ref\\(['\"]([^'\"]+)['\"]\\)")
+                .matcher(script != null ? script : "");
+        if (tableRef.find()) {
+            String candidate = tableRef.group(1);
+            if (StringUtils.isNotEmpty(candidate) && !"lc_xxx".equals(candidate)) {
+                return candidate;
+            }
+        }
+        return "";
     }
 
     /**
@@ -128,7 +215,8 @@ public class LowcodeVueCrudScriptInjector {
         }
         LowcodePageLayoutDescriptor layout = layoutParser.parse(formBindingsResult);
         return layout.getListBlocks().stream()
-                .filter(b -> Boolean.TRUE.equals(b.getSubTable()))
+                .filter(b -> Boolean.TRUE.equals(b.getSubTable())
+                        || StringUtils.isNotEmpty(b.getVarPrefix()))
                 .toList();
     }
 
@@ -389,12 +477,17 @@ public class LowcodeVueCrudScriptInjector {
             return script.replaceFirst("const tableName = ref\\([^)]+\\)",
                     "const tableName = ref('" + tableName + "')");
         }
-        String anchor = script.contains("<script setup>") ? "<script setup>\n" : "";
-        if (StringUtils.isNotEmpty(anchor) && script.contains(anchor)) {
-            return script.replaceFirst(Pattern.quote(anchor),
-                    anchor + "const tableName = ref('" + tableName + "');\n");
+        String decl = "const tableName = ref('" + tableName + "');\n";
+        Matcher importEnd = Pattern.compile("(^[ \\t]*import[^;]+;[ \\t]*(?:\\r?\\n)?)+", Pattern.MULTILINE).matcher(script);
+        if (importEnd.find()) {
+            int pos = importEnd.end();
+            return script.substring(0, pos) + decl + script.substring(pos);
         }
-        return "const tableName = ref('" + tableName + "');\n" + script;
+        Matcher setup = Pattern.compile("(<script\\s+setup[^>]*>\\s*)", Pattern.CASE_INSENSITIVE).matcher(script);
+        if (setup.find()) {
+            return setup.replaceFirst("$1" + Matcher.quoteReplacement(decl));
+        }
+        return decl + script;
     }
 
     private String insertPlatformBlock(String script, String platformBlock) {
@@ -428,13 +521,10 @@ public class LowcodeVueCrudScriptInjector {
                 // already imported via element-plus
             }
         }
-        if (!result.contains("import request")) {
-            if (result.contains("request.")) {
-                result = result.replaceFirst("(import[^;]+;\\s*\\n)?",
-                        "import request from '@/utils/request';\n");
-            }
+        if (!result.contains("import request") && result.contains("request.")) {
+            result = LowcodeVueTextUtil.prependImportLine(result, "import request from '@/utils/request'");
         }
-        return result;
+        return LowcodeVueTextUtil.hoistImportStatements(result);
     }
 
     private String ensureVueImport(String script, String symbol) {

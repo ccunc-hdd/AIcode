@@ -3,11 +3,9 @@ package com.huidiandian.ai.service.lowcode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.alibaba.fastjson2.JSON;
-import com.huidiandian.ai.adapter.DeepSeekAiAdapter;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
@@ -36,7 +34,7 @@ public class LowcodeAgentFormBindingStepService {
     private IPromptService promptService;
 
     @Autowired
-    private DeepSeekAiAdapter deepSeekAiAdapter;
+    private LowcodeAgentLlmClient agentLlmClient;
 
     @Autowired
     private LowcodeAgentPromptFactory promptFactory;
@@ -49,9 +47,6 @@ public class LowcodeAgentFormBindingStepService {
 
     @Autowired
     private LowcodePageLayoutCompiler layoutCompiler;
-
-    @Value("${ai.deepseek.model:deepseek-v4-pro}")
-    private String modelName;
 
     /**
      * @return 页面布局 JSON（&lt;page-layout&gt; 围栏）
@@ -79,11 +74,11 @@ public class LowcodeAgentFormBindingStepService {
                 .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_B, step11Result);
         prompt = pageContextHelper.injectAnalysisResult(prompt, step11Result);
 
-        String result = deepSeekAiAdapter.generateText(
+        String result = agentLlmClient.generate("step-1.1b-page-layout",
                 "你是页面布局分析专家。只输出 <page-layout> 围栏内 JSON。"
-                        + "禁止 Vue/HTML。表单只标 columnName；列表只标 tableName + useDefault:true。",
-                prompt,
-                modelName);
+                        + "禁止 Vue/HTML。表单只标 columnName；列表只标 tableName + useDefault:true；"
+                        + "子表（data-lc-var-prefix）须 listBlocks 条目含 subTable:true、varPrefix、parentKey。",
+                prompt);
 
         LowcodePageLayoutDescriptor layout = layoutParser.parse(result);
         if (layout.getFormBlocks().isEmpty() && layout.getListBlocks().isEmpty()) {
@@ -104,6 +99,10 @@ public class LowcodeAgentFormBindingStepService {
                     "页面布局解析成功：表单字段 " + formFields + " 个，列表区块 "
                             + layout.getListBlocks().size() + " 个（组件由 sfc-generator 生成）。");
         }
+
+        String defaultTable = source.getModelTableName();
+        layoutCompiler.normalizeListBlockContracts(layout, vueSource, defaultTable);
+        result = wrapPageLayoutJson(layout);
 
         sseHelper.sendProgress(ctx.getEmitter(), "page-layout", result);
         ctx.setPageLayoutResult(result);

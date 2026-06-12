@@ -5,10 +5,7 @@ import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
-import com.huidiandian.ai.adapter.DeepSeekAiAdapter;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
@@ -38,7 +35,10 @@ public class LowcodeAgentSqlStepService {
     private IPromptService promptService;
 
     @Autowired
-    private DeepSeekAiAdapter deepSeekAiAdapter;
+    private LowcodeAgentLlmClient agentLlmClient;
+
+    @Autowired
+    private LowcodeAgentRetryPolicy retryPolicy;
 
     @Autowired
     private LowcodeAgentPromptFactory promptFactory;
@@ -51,9 +51,6 @@ public class LowcodeAgentSqlStepService {
 
     @Autowired
     private LowcodeSqlAliasCoverageValidator sqlAliasCoverageValidator;
-
-    @Value("${ai.deepseek.model:deepseek-v4-pro}")
-    private String modelName;
 
     public String run(LowcodeConversionContext ctx, String step11Result) {
         return run(ctx, step11Result, "[2/7]");
@@ -78,17 +75,18 @@ public class LowcodeAgentSqlStepService {
         String sqlErrorContext = "";
         String step12Result = "";
 
-        while (sqlRetry < LowcodeAgentConstants.MAX_RETRY) {
+        int maxRetry = retryPolicy.getMaxRetry();
+        while (sqlRetry < maxRetry) {
             String finalUserPrompt = step12Prompt;
             if (sqlRetry > 0) {
                 finalUserPrompt += "\n\n【系统提醒：上一次生成的 SQL 验证失败，请根据以下数据库报错进行修正】\n" + sqlErrorContext;
             }
 
-            step12Result = deepSeekAiAdapter.generateText(
+            step12Result = agentLlmClient.generate("step-1.2-sql",
                     "你是一个高级 MySQL DBA。硬性约束：① 禁止 delete 等11个敏感词；② 多表仅 LEFT JOIN 且列带表别名；"
                             + "③ 前端可选入参必须用三件套 ( :col IS NULL OR :col = '' OR t.col = :col )，禁止裸写 t.col = :col。",
                     finalUserPrompt,
-                    modelName);
+                    sqlRetry);
 
             List<String> sqlList = sqlHelper.extractSqls(step12Result);
             if (sqlList.isEmpty()) {
@@ -141,7 +139,7 @@ public class LowcodeAgentSqlStepService {
         }
 
         sseHelper.sendProgress(ctx.getEmitter(), "error",
-                "SQL 自纠错尝试达到上限 (3次)，最后一次报错: " + sqlErrorContext);
+                "SQL 自纠错尝试达到上限 (" + maxRetry + "次)，最后一次报错: " + sqlErrorContext);
         sseHelper.completeEmitter(ctx.getEmitter());
         return null;
     }

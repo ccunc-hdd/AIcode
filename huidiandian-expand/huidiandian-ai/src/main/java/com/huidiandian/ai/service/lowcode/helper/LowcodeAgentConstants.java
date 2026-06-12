@@ -30,8 +30,13 @@ public final class LowcodeAgentConstants {
     public static final String SQL_VALIDATE_SUCCESS = "SUCCESS";
     public static final String VUE_VALIDATE_SUCCESS = "SUCCESS";
 
-    /** LLM 自纠错最大重试次数 */
-    public static final int MAX_RETRY = 3;
+    /**
+     * LLM 自纠错最大重试次数（默认值，运行时以 {@code huidiandian.agent.llm.max-retry} 为准）
+     *
+     * @deprecated 请注入 {@link com.huidiandian.ai.service.lowcode.LowcodeAgentRetryPolicy}
+     */
+    @Deprecated
+    public static final int MAX_RETRY = 5;
 
     // ==================== 一键转换 Agent 专用提示词 ID（category=agent_conversion）====================
     // 与手动分步向导提示词（001～003、114、154、318622790901174272）相互独立，勿混用。

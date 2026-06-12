@@ -1,5 +1,10 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -204,6 +209,98 @@ public final class LowcodeVueTextUtil {
         return -1;
     }
 
+    private static final String LC_FILL_SYSTEM_FN = "async function __lcFillSystemDisplayFieldsForAdd()";
+    private static final String LC_FILL_SYSTEM_WATCH = "watch(() => formMode.value";
+    private static final String RECORD_ID_WATCH_SIG = "watch(() => [recordId.value, formMode.value]";
+    private static final Pattern RECORD_ID_WATCH_TAIL = Pattern.compile(
+            "\\s*,\\s*\\{\\s*immediate:\\s*true\\s*\\}\\s*\\)\\s*;");
+    private static final Pattern RECORD_ID_WATCH_SIMPLE_TAIL = Pattern.compile("\\s*\\)\\s*;");
+
+    /**
+     * 提取 {@code const form = reactive({...})} 花括号内的对象字面量（线性扫描，避免正则回溯卡顿）。
+     */
+    public static String extractFormReactiveInnerBody(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("const form = reactive")) {
+            return null;
+        }
+        Matcher decl = Pattern.compile("const\\s+form\\s*=\\s*reactive\\s*\\(", Pattern.MULTILINE).matcher(script);
+        if (!decl.find()) {
+            return null;
+        }
+        int cursor = decl.end();
+        while (cursor < script.length() && Character.isWhitespace(script.charAt(cursor))) {
+            cursor++;
+        }
+        if (cursor >= script.length() || script.charAt(cursor) != '{') {
+            return null;
+        }
+        int closeBrace = findMatchingBraceEnd(script, cursor);
+        if (closeBrace < 0) {
+            return null;
+        }
+        return script.substring(cursor + 1, closeBrace);
+    }
+
+    /**
+     * @return {@code const form = reactive({...})} 在 script 中的起止下标 [start, end)，未找到时返回 null
+     */
+    public static int[] findFormReactiveDeclarationSpan(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return null;
+        }
+        Matcher decl = Pattern.compile("const\\s+form\\s*=\\s*reactive\\s*\\(", Pattern.MULTILINE).matcher(script);
+        if (!decl.find()) {
+            return null;
+        }
+        int start = decl.start();
+        int cursor = decl.end();
+        while (cursor < script.length() && Character.isWhitespace(script.charAt(cursor))) {
+            cursor++;
+        }
+        if (cursor >= script.length() || script.charAt(cursor) != '{') {
+            return null;
+        }
+        int closeBrace = findMatchingBraceEnd(script, cursor);
+        if (closeBrace < 0) {
+            return null;
+        }
+        int end = closeBrace + 1;
+        while (end < script.length() && Character.isWhitespace(script.charAt(end))) {
+            end++;
+        }
+        if (end < script.length() && script.charAt(end) == ')') {
+            end++;
+        }
+        return new int[] { start, end };
+    }
+
+    /**
+     * {@code __lcFillSystemDisplayFieldsForAdd} 的 try 未闭合且 {@code watch(formMode)} 落入函数体内。
+     */
+    public static boolean hasUnclosedLcSystemInfoFillTry(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("__lcFillSystemDisplayFieldsForAdd")) {
+            return false;
+        }
+        int fnStart = script.indexOf(LC_FILL_SYSTEM_FN);
+        if (fnStart < 0) {
+            return false;
+        }
+        int bodyOpen = script.indexOf('{', fnStart + LC_FILL_SYSTEM_FN.length());
+        if (bodyOpen < 0) {
+            return false;
+        }
+        int watchIdx = script.indexOf(LC_FILL_SYSTEM_WATCH, bodyOpen);
+        if (watchIdx < 0) {
+            return false;
+        }
+        int fnClose = findMatchingBraceEnd(script, bodyOpen);
+        if (fnClose < 0 || watchIdx > fnClose) {
+            return false;
+        }
+        String region = script.substring(bodyOpen + 1, watchIdx);
+        return region.contains("try {") && !region.contains("} catch");
+    }
+
     /**
      * 判断 {@code closeBraceIndex} 处的 {@code }} 是否为无对应 try 的孤立 catch 闭合括号。
      */
@@ -381,22 +478,240 @@ public final class LowcodeVueTextUtil {
      * 导致 {@code watch(() => formMode.value} 落入 try 内引发 Vite Unexpected token。
      */
     public static String repairUnclosedLcSystemInfoFill(String script) {
-        if (StringUtils.isEmpty(script) || !script.contains("__lcFillSystemDisplayFieldsForAdd")) {
+        if (!hasUnclosedLcSystemInfoFillTry(script)) {
             return script;
         }
-        Pattern broken = Pattern.compile(
-                "(async function __lcFillSystemDisplayFieldsForAdd\\(\\) \\{[\\s\\S]*?"
-                        + "Object\\.keys\\(form \\|\\| \\{\\}\\)\\.forEach\\(\\(key\\) => \\{[\\s\\S]*?"
-                        + "__lcTryFillDisplayFromId\\(tree, key, idVal\\);\\s*\\}\\);)"
-                        + "(\\s*\\n\\s*watch\\(\\(\\) => formMode\\.value)");
-        Matcher matcher = broken.matcher(script);
-        if (!matcher.find()) {
+        int watchIdx = script.indexOf(LC_FILL_SYSTEM_WATCH);
+        if (watchIdx < 0) {
             return script;
         }
-        if (matcher.group(1).contains("} catch")) {
+        return script.substring(0, watchIdx) + "  } catch (e) { /* ignore */ }\n}\n" + script.substring(watchIdx);
+    }
+
+    /**
+     * 移除 Script 中全部 recordId/formMode watch 语句（含括号错位的残留块）。
+     */
+    public static String removeAllRecordIdWatchBlocks(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains(RECORD_ID_WATCH_SIG)) {
             return script;
         }
-        return matcher.replaceFirst("$1\n  } catch (e) { /* ignore */ }\n}$2");
+        StringBuilder out = new StringBuilder();
+        int searchFrom = 0;
+        while (true) {
+            int idx = script.indexOf(RECORD_ID_WATCH_SIG, searchFrom);
+            if (idx < 0) {
+                out.append(script.substring(searchFrom));
+                break;
+            }
+            int lineStart = idx;
+            while (lineStart > 0 && script.charAt(lineStart - 1) != '\n') {
+                lineStart--;
+            }
+            int end = findRecordIdWatchStatementEnd(script, idx);
+            if (end < 0) {
+                end = findRecordIdWatchStatementEndFallback(script, idx);
+            }
+            if (end < 0) {
+                out.append(script, searchFrom, idx + 1);
+                searchFrom = idx + 1;
+                continue;
+            }
+            out.append(script, searchFrom, lineStart);
+            searchFrom = end;
+            while (searchFrom < script.length() && script.charAt(searchFrom) == '\n') {
+                searchFrom++;
+            }
+        }
+        return out.toString();
+    }
+
+    /**
+     * @return watch 语句结束位置（不含），未识别时返回 -1
+     */
+    public static int findRecordIdWatchStatementEnd(String script, int watchIdx) {
+        if (watchIdx < 0 || watchIdx >= script.length()) {
+            return -1;
+        }
+        int callbackArrow = script.indexOf("=>", watchIdx);
+        if (callbackArrow < 0) {
+            return -1;
+        }
+        int bodyOpen = script.indexOf('{', callbackArrow);
+        if (bodyOpen < 0) {
+            return -1;
+        }
+        int bodyClose = findMatchingBraceEnd(script, bodyOpen);
+        if (bodyClose < 0) {
+            return -1;
+        }
+        String tail = script.substring(bodyClose + 1);
+        Matcher immediateTail = RECORD_ID_WATCH_TAIL.matcher(tail);
+        if (immediateTail.lookingAt()) {
+            return bodyClose + 1 + immediateTail.end();
+        }
+        Matcher simpleTail = RECORD_ID_WATCH_SIMPLE_TAIL.matcher(tail);
+        if (simpleTail.lookingAt()) {
+            return bodyClose + 1 + simpleTail.end();
+        }
+        return -1;
+    }
+
+    private static int findRecordIdWatchStatementEndFallback(String script, int watchIdx) {
+        int marker = script.indexOf("}, { immediate: true });", watchIdx);
+        if (marker < 0) {
+            return -1;
+        }
+        return marker + "}, { immediate: true });".length();
+    }
+
+    /**
+     * 统计 Script 中 recordId/formMode 标准 watch 出现次数。
+     */
+    public static int countRecordIdWatchBlocks(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return 0;
+        }
+        int count = 0;
+        int idx = 0;
+        while ((idx = script.indexOf(RECORD_ID_WATCH_SIG, idx)) >= 0) {
+            count++;
+            idx += RECORD_ID_WATCH_SIG.length();
+        }
+        return count;
+    }
+
+    /**
+     * 检测同一来源模块被 import 多次（如两行 from 'vue'），会导致 Vite Identifier already declared。
+     *
+     * @return 错误描述；无问题时返回 null
+     */
+    public static String detectDuplicateModuleImports(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return null;
+        }
+        Matcher matcher = IMPORT_LINE.matcher(script);
+        Map<String, Integer> moduleLines = new LinkedHashMap<>();
+        while (matcher.find()) {
+            String module = extractModuleFromImportLine(matcher.group().trim());
+            if (StringUtils.isNotEmpty(module)) {
+                moduleLines.merge(module, 1, Integer::sum);
+            }
+        }
+        List<String> duplicates = new ArrayList<>();
+        for (Map.Entry<String, Integer> entry : moduleLines.entrySet()) {
+            if (entry.getValue() > 1) {
+                duplicates.add(entry.getKey() + "(" + entry.getValue() + "行)");
+            }
+        }
+        if (duplicates.isEmpty()) {
+            return null;
+        }
+        return "Script 存在重复 import 来源模块，将导致 Vite Identifier already declared："
+                + String.join("、", duplicates)
+                + "。请确认已执行 hoistImportStatements / mergeImportLines。";
+    }
+
+    /**
+     * 检测 recordId watch 重复、括号不匹配或回调体后存在无法解析的残留 token。
+     *
+     * @return 错误描述；无问题时返回 null
+     */
+    public static String detectRecordIdWatchStructureIssues(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains(RECORD_ID_WATCH_SIG)) {
+            return null;
+        }
+        int count = countRecordIdWatchBlocks(script);
+        if (count > 1) {
+            return "Script 存在 " + count + " 个 recordId watch，仅允许 1 个（应由平台 normalizeRecordIdWatch 统一生成）";
+        }
+        int watchIdx = script.indexOf(RECORD_ID_WATCH_SIG);
+        int statementEnd = findRecordIdWatchStatementEnd(script, watchIdx);
+        if (statementEnd < 0) {
+            return "recordId watch 语句结构不完整或括号不匹配，无法解析到 }, { immediate: true });";
+        }
+        int callbackArrow = script.indexOf("=>", watchIdx);
+        int bodyOpen = script.indexOf('{', callbackArrow);
+        int bodyClose = findMatchingBraceEnd(script, bodyOpen);
+        if (bodyOpen < 0 || bodyClose < 0) {
+            return "recordId watch 回调体花括号不匹配";
+        }
+        String afterBody = script.substring(bodyClose + 1, statementEnd).trim();
+        if (!afterBody.startsWith(", { immediate: true })") && !afterBody.startsWith(")")) {
+            return "recordId watch 回调体结束后存在多余 token，将导致 Vite Unexpected token";
+        }
+        String watchBody = script.substring(watchIdx, statementEnd);
+        String outsideNewIdError = detectGetDetailOutsideNewIdBlock(watchBody);
+        if (StringUtils.isNotEmpty(outsideNewIdError)) {
+            return outsideNewIdError;
+        }
+        if (Pattern.compile("getDetail\\(\\);\\s*\\n\\s*\\}\\s*\\n\\s*else if \\(typeof loadDetail")
+                .matcher(watchBody).find()) {
+            return "recordId watch 结构错误：getDetail 与 else if(loadDetail) 之间存在多余 }";
+        }
+        return null;
+    }
+
+    private static String detectGetDetailOutsideNewIdBlock(String watchBody) {
+        if (StringUtils.isEmpty(watchBody)) {
+            return null;
+        }
+        int newIdIdx = watchBody.indexOf("if (newId && !['add', 'relate']");
+        if (newIdIdx < 0) {
+            return null;
+        }
+        int openBrace = watchBody.indexOf('{', newIdIdx);
+        if (openBrace < 0) {
+            return null;
+        }
+        int closeBrace = findMatchingBraceEnd(watchBody, openBrace);
+        if (closeBrace < 0) {
+            return null;
+        }
+        int loaderIdx = watchBody.indexOf("getDetail()");
+        if (loaderIdx < 0) {
+            loaderIdx = watchBody.indexOf("loadDetail()");
+        }
+        if (loaderIdx > closeBrace) {
+            return "recordId watch 中 getDetail/loadDetail 位于 if(newId) 块之外，将导致 Vite Unexpected token";
+        }
+        return null;
+    }
+
+    private static String extractModuleFromImportLine(String line) {
+        if (StringUtils.isEmpty(line)) {
+            return null;
+        }
+        String trimmed = line.trim();
+        Matcher named = NAMED_IMPORT.matcher(trimmed);
+        if (named.matches()) {
+            return named.group(2);
+        }
+        Matcher def = DEFAULT_IMPORT.matcher(trimmed);
+        if (def.matches()) {
+            return def.group(2);
+        }
+        Matcher ns = NAMESPACE_IMPORT.matcher(trimmed);
+        if (ns.matches()) {
+            return ns.group(2);
+        }
+        return null;
+    }
+
+    /**
+     * 修复 recordId watch 被错误 patch 后产生的多余 {@code }}（兜底，优先使用 {@link LowcodeVueDetailPageInjector#normalizeRecordIdWatch}）。
+     */
+    public static String repairMalformedRecordIdWatch(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains(RECORD_ID_WATCH_SIG)) {
+            return script;
+        }
+        String result = script;
+        result = result.replaceAll(
+                "(if \\(typeof getDetail === 'function'\\) getDetail\\(\\);)\\s*\\}\\s*(\\r?\\n\\s*else if \\(typeof loadDetail === 'function'\\) loadDetail\\(\\);)",
+                "$1\n    $2");
+        result = result.replaceAll(
+                "(else if \\(typeof loadDetail === 'function'\\) loadDetail\\(\\);)\\s*\\}\\s*\\}\\s*(\\r?\\n\\}, \\{ immediate: true \\}\\);)",
+                "$1\n  $2");
+        return result;
     }
 
     /**
@@ -414,6 +729,216 @@ public final class LowcodeVueTextUtil {
 
     private static String defaultIframeStyle() {
         return "<style scoped>\n.iframe-container {\n  max-height: 70vh;\n  overflow-y: auto;\n}\n</style>";
+    }
+
+    private static final Pattern IMPORT_LINE = Pattern.compile(
+            "^[ \\t]*import\\s+[^;\\n]+;?[ \\t]*(?:\\r?\\n)?", Pattern.MULTILINE);
+    private static final Pattern NAMED_IMPORT = Pattern.compile(
+            "^import\\s*\\{([^}]*)\\}\\s*from\\s+['\"]([^'\"]+)['\"]\\s*;?\\s*$");
+    private static final Pattern DEFAULT_IMPORT = Pattern.compile(
+            "^import\\s+([\\w$]+)\\s+from\\s+['\"]([^'\"]+)['\"]\\s*;?\\s*$");
+    private static final Pattern NAMESPACE_IMPORT = Pattern.compile(
+            "^import\\s*\\*\\s+as\\s+([\\w$]+)\\s+from\\s+['\"]([^'\"]+)['\"]\\s*;?\\s*$");
+    private static final Pattern SIDE_EFFECT_IMPORT = Pattern.compile(
+            "^import\\s+['\"]([^'\"]+)['\"]\\s*;?\\s*$");
+
+    private static final class MergedModuleImport {
+        private String defaultBinding;
+        private String namespaceBinding;
+        private final LinkedHashMap<String, String> namedByLocal = new LinkedHashMap<>();
+    }
+
+    /**
+     * 将所有 import 语句提升到 script 块顶部（紧跟 {@code <script setup>} 之后），
+     * 并按来源模块合并同名绑定，避免 {@code ref}/{@code useRoute} 重复声明导致 Vite 编译失败。
+     * 低代码构建会把 import 转成 const，若 import 落在 CRUD/watch 之后会触发 TDZ（如 request 未初始化）。
+     */
+    public static String hoistImportStatements(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        Matcher matcher = IMPORT_LINE.matcher(script);
+        LinkedHashSet<String> imports = new LinkedHashSet<>();
+        while (matcher.find()) {
+            imports.add(matcher.group().trim());
+        }
+        if (imports.isEmpty()) {
+            return script;
+        }
+        String bodyWithoutImports = IMPORT_LINE.matcher(script).replaceAll("");
+        List<String> mergedImports = mergeImportLines(imports);
+        String importBlock = String.join("\n", mergedImports) + "\n";
+        Matcher setup = Pattern.compile("(<script\\s+setup[^>]*>\\s*)", Pattern.CASE_INSENSITIVE)
+                .matcher(bodyWithoutImports);
+        if (setup.find()) {
+            return setup.replaceFirst("$1" + Matcher.quoteReplacement(importBlock));
+        }
+        return importBlock + bodyWithoutImports;
+    }
+
+    /**
+     * 合并多条 import（同模块的 named/default 去重），保持模块首次出现顺序。
+     */
+    public static List<String> mergeImportLines(Iterable<String> rawImports) {
+        List<String> passthrough = new ArrayList<>();
+        Map<String, MergedModuleImport> byModule = new LinkedHashMap<>();
+        List<String> moduleOrder = new ArrayList<>();
+        if (rawImports == null) {
+            return passthrough;
+        }
+        for (String raw : rawImports) {
+            if (StringUtils.isEmpty(raw)) {
+                continue;
+            }
+            String line = raw.trim();
+            if (!mergeSingleImportLine(line, byModule, moduleOrder, passthrough)) {
+                passthrough.add(ensureImportSemicolon(line));
+            }
+        }
+        List<String> merged = new ArrayList<>(passthrough);
+        for (String module : moduleOrder) {
+            String formatted = formatMergedModuleImport(module, byModule.get(module));
+            if (StringUtils.isNotEmpty(formatted)) {
+                merged.add(formatted);
+            }
+        }
+        return merged;
+    }
+
+    private static boolean mergeSingleImportLine(String line, Map<String, MergedModuleImport> byModule,
+            List<String> moduleOrder, List<String> passthrough) {
+        Matcher named = NAMED_IMPORT.matcher(line);
+        if (named.matches()) {
+            mergeNamedImport(byModule, moduleOrder, named.group(2), named.group(1));
+            return true;
+        }
+        Matcher ns = NAMESPACE_IMPORT.matcher(line);
+        if (ns.matches()) {
+            MergedModuleImport bucket = moduleBucket(byModule, moduleOrder, ns.group(2));
+            if (bucket.namespaceBinding == null) {
+                bucket.namespaceBinding = ns.group(1);
+            }
+            return true;
+        }
+        Matcher def = DEFAULT_IMPORT.matcher(line);
+        if (def.matches()) {
+            MergedModuleImport bucket = moduleBucket(byModule, moduleOrder, def.group(2));
+            if (bucket.defaultBinding == null) {
+                bucket.defaultBinding = def.group(1);
+            }
+            return true;
+        }
+        Matcher side = SIDE_EFFECT_IMPORT.matcher(line);
+        if (side.matches()) {
+            passthrough.add(ensureImportSemicolon(line));
+            return true;
+        }
+        return false;
+    }
+
+    private static void mergeNamedImport(Map<String, MergedModuleImport> byModule, List<String> moduleOrder,
+            String module, String namedList) {
+        MergedModuleImport bucket = moduleBucket(byModule, moduleOrder, module);
+        for (String part : namedList.split(",")) {
+            String spec = part.trim();
+            if (spec.isEmpty()) {
+                continue;
+            }
+            String local = localNameFromNamedSpec(spec);
+            bucket.namedByLocal.putIfAbsent(local, spec);
+        }
+    }
+
+    private static MergedModuleImport moduleBucket(Map<String, MergedModuleImport> byModule, List<String> moduleOrder,
+            String module) {
+        if (!byModule.containsKey(module)) {
+            byModule.put(module, new MergedModuleImport());
+            moduleOrder.add(module);
+        }
+        return byModule.get(module);
+    }
+
+    private static String localNameFromNamedSpec(String spec) {
+        int asIdx = spec.lastIndexOf(" as ");
+        if (asIdx >= 0) {
+            return spec.substring(asIdx + 4).trim();
+        }
+        return spec.trim();
+    }
+
+    private static String formatMergedModuleImport(String module, MergedModuleImport bucket) {
+        if (bucket == null) {
+            return null;
+        }
+        if (bucket.namespaceBinding != null) {
+            return "import * as " + bucket.namespaceBinding + " from '" + module + "';";
+        }
+        if (bucket.defaultBinding != null && !bucket.namedByLocal.isEmpty()) {
+            return "import " + bucket.defaultBinding + ", { "
+                    + String.join(", ", bucket.namedByLocal.values()) + " } from '" + module + "';";
+        }
+        if (bucket.defaultBinding != null) {
+            return "import " + bucket.defaultBinding + " from '" + module + "';";
+        }
+        if (!bucket.namedByLocal.isEmpty()) {
+            return "import { " + String.join(", ", bucket.namedByLocal.values()) + " } from '" + module + "';";
+        }
+        return null;
+    }
+
+    private static String ensureImportSemicolon(String line) {
+        String trimmed = line.trim();
+        if (trimmed.isEmpty() || trimmed.endsWith(";")) {
+            return trimmed;
+        }
+        return trimmed + ";";
+    }
+
+    /**
+     * named import 列表中是否已包含指定符号（按本地绑定名判断）。
+     */
+    public static boolean importLinesIncludeSymbol(Iterable<String> importLines, String module, String symbol) {
+        if (importLines == null || StringUtils.isEmpty(module) || StringUtils.isEmpty(symbol)) {
+            return false;
+        }
+        for (String raw : importLines) {
+            if (StringUtils.isEmpty(raw)
+                    || (!raw.contains("from '" + module + "'") && !raw.contains("from \"" + module + "\""))) {
+                continue;
+            }
+            Matcher named = NAMED_IMPORT.matcher(raw.trim());
+            if (!named.matches()) {
+                continue;
+            }
+            for (String part : named.group(1).split(",")) {
+                if (symbol.equals(localNameFromNamedSpec(part.trim()))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 在 script 顶部追加一条 import（若已存在则仅做提升排序）。
+     */
+    public static String prependImportLine(String script, String importLine) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(importLine)) {
+            return script;
+        }
+        String line = importLine.trim();
+        if (!line.endsWith(";")) {
+            line = line + ";";
+        }
+        if (!script.contains(line)) {
+            Matcher setup = Pattern.compile("(<script\\s+setup[^>]*>)", Pattern.CASE_INSENSITIVE).matcher(script);
+            if (setup.find()) {
+                script = setup.replaceFirst("$1\n" + Matcher.quoteReplacement(line + "\n"));
+            } else {
+                script = line + "\n" + script;
+            }
+        }
+        return hoistImportStatements(script);
     }
 
     /**

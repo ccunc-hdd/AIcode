@@ -29,6 +29,11 @@ public class LowcodeVueTreeLoaderInjector {
         if (StringUtils.isEmpty(script) || StringUtils.isEmpty(originalSource)) {
             return script;
         }
+        if (hasLoaderFunction(script, "loadOptions")
+                || (script.contains(LowcodeSfcScriptContract.PLATFORM_CRUD_START)
+                        && script.contains(LowcodeSfcScriptContract.PLATFORM_CRUD_END))) {
+            return script;
+        }
         String tableName = LowcodeVueTextUtil.extractPrimaryTableName(originalSource);
         if (StringUtils.isEmpty(tableName)) {
             return script;
@@ -79,9 +84,9 @@ public class LowcodeVueTreeLoaderInjector {
         injectOptionsFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script,
                 "<el-select\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"");
         injectOptionsFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script,
-                "<el-radio-group\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"");
+                "<el-radio(?:-group)?\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"");
         injectOptionsFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script,
-                "<el-checkbox-group\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"");
+                "<el-checkbox(?:-group)?\\b[^>]*v-model=\"(?:queryParams|form|advancedParams)\\.([a-zA-Z0-9_]+)\"");
         injectCascaderFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script);
         injectTreeSelectFromComponents(originalSource, tableName, fieldMapping, injectedCategoryTypes, injectBlock, mountCalls, script);
 
@@ -218,6 +223,10 @@ public class LowcodeVueTreeLoaderInjector {
             return;
         }
         String mergedScript = script + injectBlock;
+        if (LowcodeVueTextUtil.hasRefDeclaration(script, optionsVar) && hasLoaderFunction(script, "loadOptions")) {
+            injectedCategoryTypes.add(categoryType);
+            return;
+        }
         if (hasLoaderFunction(mergedScript, loadFn)) {
             injectedCategoryTypes.add(categoryType);
             appendMountCallIfMissing(mountCalls, mergedScript, loadFn);

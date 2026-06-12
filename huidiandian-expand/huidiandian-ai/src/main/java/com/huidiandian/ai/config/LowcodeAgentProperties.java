@@ -105,6 +105,16 @@ public class LowcodeAgentProperties {
     public static class Llm {
         private int maxConcurrent = 4;
         private int maxWaitSeconds = 120;
+        /** 每步 LLM 自纠错最大重试次数 */
+        private int maxRetry = 5;
+        /** 生成温度，0 表示尽量确定性输出 */
+        private double temperature = 0.0;
+        /** 可选随机种子，null 时不传 API */
+        private Integer seed;
+        /** Agent 调用时强制关闭 thinking，避免 content/reasoning 分叉 */
+        private boolean disableThinking = true;
+        /** 是否记录每步 LLM 输入/输出摘要到日志 */
+        private boolean logStepOutput = true;
 
         public int getMaxConcurrent() {
             return maxConcurrent;
@@ -120,6 +130,46 @@ public class LowcodeAgentProperties {
 
         public void setMaxWaitSeconds(int maxWaitSeconds) {
             this.maxWaitSeconds = maxWaitSeconds;
+        }
+
+        public int getMaxRetry() {
+            return maxRetry;
+        }
+
+        public void setMaxRetry(int maxRetry) {
+            this.maxRetry = maxRetry;
+        }
+
+        public double getTemperature() {
+            return temperature;
+        }
+
+        public void setTemperature(double temperature) {
+            this.temperature = temperature;
+        }
+
+        public Integer getSeed() {
+            return seed;
+        }
+
+        public void setSeed(Integer seed) {
+            this.seed = seed;
+        }
+
+        public boolean isDisableThinking() {
+            return disableThinking;
+        }
+
+        public void setDisableThinking(boolean disableThinking) {
+            this.disableThinking = disableThinking;
+        }
+
+        public boolean isLogStepOutput() {
+            return logStepOutput;
+        }
+
+        public void setLogStepOutput(boolean logStepOutput) {
+            this.logStepOutput = logStepOutput;
         }
     }
 

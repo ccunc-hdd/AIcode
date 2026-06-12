@@ -190,7 +190,8 @@ service.interceptors.response.use(res => {
       })
     }
   } else if (code === 500) {
-    if (!res.config.headers?.ignoreGlobalError) {
+    const ignoreGlobalError = res.config.headers?.ignoreGlobalError || res.config.headers?.ignoreglobalerror
+    if (!ignoreGlobalError) {
       ElMessage({ message: msg, type: 'error' })
     }
     return Promise.reject(new Error(msg))
@@ -198,7 +199,8 @@ service.interceptors.response.use(res => {
     ElMessage({ message: msg, type: 'warning' })
     return Promise.reject(new Error(msg))
   } else if (code !== 200) {
-    if (!res.config.headers?.ignoreGlobalError) {
+    const ignoreGlobalError = res.config.headers?.ignoreGlobalError || res.config.headers?.ignoreglobalerror
+    if (!ignoreGlobalError) {
       ElNotification.error({ title: msg })
     }
     return Promise.reject('error')

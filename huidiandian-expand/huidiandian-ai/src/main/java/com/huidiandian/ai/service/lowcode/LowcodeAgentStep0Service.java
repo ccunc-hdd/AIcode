@@ -1,10 +1,7 @@
 package com.huidiandian.ai.service.lowcode;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
-import com.huidiandian.ai.adapter.DeepSeekAiAdapter;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
@@ -51,7 +48,7 @@ public class LowcodeAgentStep0Service {
     private IPromptService promptService;
 
     @Autowired
-    private DeepSeekAiAdapter deepSeekAiAdapter;
+    private LowcodeAgentLlmClient agentLlmClient;
 
     @Autowired
     private LowcodeAgentPromptFactory promptFactory;
@@ -67,9 +64,6 @@ public class LowcodeAgentStep0Service {
 
     @Autowired
     private LowcodeAgentSessionManager sessionManager;
-
-    @Value("${ai.deepseek.model:deepseek-v4-pro}")
-    private String modelName;
 
     public LowcodeAgentStep0Result runIfNeeded(LowcodeConversionContext ctx) {
         SysLcPageSource source = ctx.getSource();
@@ -128,13 +122,12 @@ public class LowcodeAgentStep0Service {
         step0dPrompt += promptContextInjector.buildScriptStepEnhancement(ctx.getSource(), "", step11Result,
                 pageContextHelper.resolveFormPagePath(ctx.getSource()));
 
-        String step0dResult = deepSeekAiAdapter.generateText(
+        String step0dResult = agentLlmClient.generate("step-0d-api-first-layout",
                 "你是页面布局骨架专家。只生成区域布局骨架：表单字段用 <!-- SFC_FIELD:物理列名 --> 空壳、"
                         + "列表用 <!-- SFC_DEFAULT_LIST --> 占位，禁止手写 el-input/el-select/el-table-column/RelatedField 等组件；"
                         + "禁止 Mock 本地数组，字段名使用物理下划线列名；所有动态区加 LC_DYNAMIC 注释与 data-lc-* 属性；"
                         + "只输出完整 Vue 代码。",
-                step0dPrompt,
-                modelName);
+                step0dPrompt);
 
         String cleanedVue = LowcodeVueTextUtil.cleanCodeBlock(step0dResult);
         String cleanedVueLower = cleanedVue == null ? "" : cleanedVue.toLowerCase();

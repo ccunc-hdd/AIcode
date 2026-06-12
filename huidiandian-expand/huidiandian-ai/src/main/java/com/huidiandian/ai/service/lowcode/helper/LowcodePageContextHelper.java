@@ -74,7 +74,8 @@ public class LowcodePageContextHelper {
 
 
     /**
-     * 标准左树右表经典列表页：应走 sfc-generator {@code pc-list-agent.js}，而非 AI 重写 Template + 简化 CRUD Script。
+     * 经典列表页：应走 sfc-generator {@code pc-list-agent.js}，而非 AI 重写 Template + 简化 CRUD Script。
+     * 覆盖左树右表与标准查询+表格+分页列表（树字段可选）。
      */
     public boolean shouldUsePcListGenerator(SysLcPageSource source, String originalSource) {
         if (!isClassicListPage(source, originalSource) || StringUtils.isEmpty(originalSource)) {
@@ -86,12 +87,7 @@ public class LowcodePageContextHelper {
         if (LowcodeTabContextHelper.countTabPanes(originalSource) > 1) {
             return false;
         }
-        return originalSource.contains("el-tree")
-                || originalSource.contains("data-lc-type=\"tree\"")
-                || originalSource.contains("left-tree")
-                || originalSource.contains("left-aside")
-                || originalSource.contains("tree-column")
-                || originalSource.contains("showTree");
+        return true;
     }
 
     /**

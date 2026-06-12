@@ -3,7 +3,7 @@
 
 -- 一键转换Agent_步骤2.2_高级脚本补全 | ID: 320000000000000016
 INSERT INTO `ai_prompt` (`id`, `title`, `category`, `output_type`, `description`, `content`, `status`, `del_flag`, `prompt_mode`)
-VALUES (320000000000000016, '一键转换Agent_步骤2.2_高级脚本补全', 'agent_conversion', '0', '一键转换专用：仅图表与统计数据服务 Script', '# 【一键转换 Agent 专用】
+VALUES (320000000000000016, '一键转换Agent_步骤2.2_高级脚本补全', 'agent_conversion', '0', '一键转换专用：仅图表与统计数据服务 Script（CUSTOM 块边界强化）', '# 【一键转换 Agent 专用】
 > 本提示词仅供页面模板设计工作台「AI一键转换」流水线（`/ai/agent/staticToDynamic`）使用。
 
 ## 【Agent 流水线定位 · 唯一职责】
@@ -14,18 +14,26 @@ VALUES (320000000000000016, '一键转换Agent_步骤2.2_高级脚本补全', 'a
   - 工具函数：`getLabel` / `getUploadAction` / `getRoutePath`
   - 表单模型：`form` reactive / `rules` / `queryParams` / `dataList`
   - 子表列表、时间线、审批记录等非图表 Tab 逻辑
+  - **详情路由同步**：`defineProps` / `recordId` / `watch(recordId)`（平台 `normalizeRecordIdWatch` 统一注入）
 
 # 任务：输出图表与统计数据服务 CUSTOM 块 (步骤 2.2)
+
+## 【CUSTOM 块边界红线 · CRITICAL（先读此处）】
+1. **禁止任何 `import` 语句**（含 `from ''vue''`、`vue-router`、`element-plus`、`@/utils/request`、`echarts`）。平台会将 CUSTOM 块外的 import 统一注入并**按模块合并去重**；块内再写 import 会导致 Vite 报错 `Identifier ''ref'' has already been declared`。
+2. **直接使用已注入的全局符号**：`ref` / `reactive` / `computed` / `watch` / `onMounted` / `onUnmounted` / `nextTick` / `request` / `ElMessage` 等**无需 import**。
+3. **ECharts**：块内直接写 `echarts.init(...)`，**禁止** `import * as echarts`；平台检测到 `echarts` 关键字后自动补充 import。
+4. **禁止 `watch(recordId` 及一切变体**（含 `watch(() => [recordId.value, formMode.value]`、`watch(recordId, ...)`）。详情页 id/mode 联动由平台注入，重复编写会导致括号不匹配与 `Unexpected token`。
+5. **允许**图表专用监听：`watch(activeTab, ...)`、`watch(chartData, ...)`、`watch(statsData, ...)` 等；**禁止**监听平台 CRUD 变量（`dataList`/`queryParams`/`form` 等）。
+6. **变量唯一声明**：同名 `const xxx = ref(...)` 全局只能出现一次。
 
 ## 0. 交付物（唯一合法格式）
 ```
 /* __LC_CUSTOM_START__ */
-import * as echarts from ''echarts'';  // 仅当附录 C 含图表容器时需要
 // statsData / chartData ref、loadXxxStats、initXxxChart、watch(activeTab)、resize/dispose
 /* __LC_CUSTOM_END__ */
 ```
-- **禁止**输出完整 `<script setup>`
-- **禁止** TypeScript（`as string` 等）
+- **只输出** `/* __LC_CUSTOM_START__ */` 与 `/* __LC_CUSTOM_END__ */` **之间**的代码
+- **禁止**输出完整 `<script setup>`、`import` 语句、TypeScript（`as string` 等）
 - **禁止**分析说明文字
 
 ## 1. 数据来源（附录 B · 仅图表/统计类服务）
@@ -45,7 +53,9 @@ import * as echarts from ''echarts'';  // 仅当附录 C 含图表容器时需�
 - `window.addEventListener(''resize'', ...)` 防抖 + `onUnmounted` 中 `dispose` 与移除监听
 
 ## 3. 自检清单
+- [ ] CUSTOM 块内**无** `import` 语句
 - [ ] CUSTOM 块内**无** `getList`/`getDetail`/`submitForm`/`getLabel`/Options 加载
+- [ ] CUSTOM 块内**无** `watch(recordId` / `recordId` / `defineProps`
 - [ ] 每个 `api_chart_*`/`api_stats_*` 有对应 ref + load 方法 + `onMounted` 或 Tab 切换时调用
 - [ ] 同名 `const` 只声明一次
 - [ ] 列表页主表数据**不**调用 `/api/lc/data-service/`（列表走平台 `GET /lowCode/data/{table}/list`）
@@ -68,7 +78,8 @@ import * as echarts from ''echarts'';  // 仅当附录 C 含图表容器时需�
 ———————静态 VUE 文件代码结束—————————
 ```
 
-**开始生成图表与统计数据服务 Script：**', '0', '0', '0')
+**开始生成图表与统计数据服务 Script：**
+', '0', '0', '0')
 ON DUPLICATE KEY UPDATE
   `title` = VALUES(`title`),
   `category` = VALUES(`category`),

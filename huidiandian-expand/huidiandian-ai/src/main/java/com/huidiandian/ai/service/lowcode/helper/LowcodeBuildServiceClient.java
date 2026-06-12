@@ -133,6 +133,20 @@ public class LowcodeBuildServiceClient {
         return postGenerateListSfc(url, body);
     }
 
+    /**
+     * 表单页内嵌子表：强制 pc-list.js buildSubListSfcTemplate。
+     */
+    public LowcodeSfcListPageParts generateSubTableListSfc(JSONObject table, JSONArray columns) {
+        String url = resolveGenerateListSfcUrl();
+        JSONObject body = new JSONObject();
+        body.put("table", table);
+        body.put("columns", columns);
+        body.put("subTableMode", true);
+        body.put("fullList", false);
+        body.put("agentMode", false);
+        return postGenerateListSfc(url, body);
+    }
+
     private LowcodeSfcListPageParts postGenerateListSfc(String url, JSONObject body) {
         try {
             java.net.URL urlObj = new java.net.URL(url);

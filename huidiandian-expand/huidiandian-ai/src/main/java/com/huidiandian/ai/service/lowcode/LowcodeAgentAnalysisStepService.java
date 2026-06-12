@@ -3,10 +3,7 @@ package com.huidiandian.ai.service.lowcode;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
-
-import com.huidiandian.ai.adapter.DeepSeekAiAdapter;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
@@ -37,7 +34,10 @@ public class LowcodeAgentAnalysisStepService {
     private IPromptService promptService;
 
     @Autowired
-    private DeepSeekAiAdapter deepSeekAiAdapter;
+    private LowcodeAgentLlmClient agentLlmClient;
+
+    @Autowired
+    private LowcodeAgentRetryPolicy retryPolicy;
 
     @Autowired
     private LowcodeAgentPromptFactory promptFactory;
@@ -53,9 +53,6 @@ public class LowcodeAgentAnalysisStepService {
 
     @Autowired
     private LowcodePromptContextInjector promptContextInjector;
-
-    @Value("${ai.deepseek.model:deepseek-v4-pro}")
-    private String modelName;
 
     /**
      * @return 分析结果；校验失败且达重试上限时返回 null（流水线应终止）
@@ -106,13 +103,14 @@ public class LowcodeAgentAnalysisStepService {
         String step11ErrorContext = "";
         String validationError = null;
 
-        while (step11Retry < LowcodeAgentConstants.MAX_RETRY) {
+        int maxRetry = retryPolicy.getMaxRetry();
+        while (step11Retry < maxRetry) {
             String userPrompt = step11Prompt;
             if (step11Retry > 0) {
                 userPrompt += "\n\n【系统提醒：上一次分析报告校验未通过，请根据以下问题重新输出完整的 <analysis> 和 <mapping_json>】\n"
                         + step11ErrorContext;
             }
-            step11Result = deepSeekAiAdapter.generateText(systemPrompt, userPrompt, modelName);
+            step11Result = agentLlmClient.generate("step-1.1-analysis", systemPrompt, userPrompt, step11Retry);
             step11Result = analysisValidator.ensureAnalysisWithMappingJson(step11Result, source);
             validationError = analysisValidator.validate(step11Result, source);
             if (validationError == null) {
@@ -121,7 +119,7 @@ public class LowcodeAgentAnalysisStepService {
             step11ErrorContext = validationError;
             step11Retry++;
             log.warn("步骤 1.1 分析校验失败，重试次数: {}, 错误: {}", step11Retry, step11ErrorContext);
-            if (step11Retry < LowcodeAgentConstants.MAX_RETRY) {
+            if (step11Retry < maxRetry) {
                 sseHelper.sendProgress(ctx.getEmitter(), "warning",
                         "字段映射分析校验未通过，正在进行第 " + step11Retry + " 次自动修正...");
             }
@@ -129,7 +127,7 @@ public class LowcodeAgentAnalysisStepService {
 
         if (validationError != null) {
             sseHelper.sendProgress(ctx.getEmitter(), "error",
-                    "字段映射分析失败（已重试 " + LowcodeAgentConstants.MAX_RETRY + " 次）：" + validationError);
+                    "字段映射分析失败（已重试 " + maxRetry + " 次）：" + validationError);
             sseHelper.completeEmitter(ctx.getEmitter());
             return null;
         }

@@ -10,6 +10,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import com.huidiandian.common.utils.StringUtils;
@@ -23,12 +25,21 @@ import com.huidiandian.lowcode.domain.SysLcPageSource;
 @Component
 public class LowcodeVueCodeValidator {
 
+    private static final Logger log = LoggerFactory.getLogger(LowcodeVueCodeValidator.class);
+
     private static final Set<String> KNOWN_LIST_DATA_VARS = new HashSet<>(Arrays.asList(
             "dataList", "tableData", "itemList", "detailList", "selectableDetailList"));
 
     private static final Pattern EL_TABLE_OPEN = Pattern.compile("<el-table\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
     private static final Pattern TABLE_COLUMN_PROP = Pattern.compile("<el-table-column[^>]+prop=\"([^\"]+)\"");
     private static final Pattern TABLE_DATA_BINDING = Pattern.compile("(?::data|v-bind:data)=\"([^\"]+)\"");
+    private static final Pattern SFC_FIELD_COMMENT = Pattern.compile(
+            "<!--\\s*SFC_FIELD:\\s*[a-zA-Z0-9_]+\\s*-->", Pattern.CASE_INSENSITIVE);
+    private static final Pattern SFC_LIST_COMMENT = Pattern.compile(
+            "<!--\\s*SFC_DEFAULT_LIST\\s*-->", Pattern.CASE_INSENSITIVE);
+    private static final Pattern GET_UPLOAD_ACTION_DEF = Pattern.compile(
+            "^[ \\t]*const\\s+getUploadAction\\s*=\\s*(?:async\\s*)?\\([^)]*\\)\\s*=>",
+            Pattern.MULTILINE);
 
     @Autowired
     private LowcodeFieldMappingHelper fieldMappingHelper;
@@ -43,9 +54,11 @@ public class LowcodeVueCodeValidator {
 
     public String validateGeneratedVue(String vueCode, List<SysLcDataService> services,
             Map<String, String> fieldMapping, SysLcPageSource source, String originalVueSource) {
+        long startedAt = System.currentTimeMillis();
         if (StringUtils.isEmpty(vueCode)) {
             return "Vue 源码为空";
         }
+        log.debug("Vue 静态校验开始，源码长度 {} 字符", vueCode.length());
         if (!vueCode.contains("<template") || !vueCode.contains("<script")) {
             return "Vue 源码缺少 <template> 或 <script setup> 区块";
         }
@@ -60,7 +73,9 @@ public class LowcodeVueCodeValidator {
         if (Pattern.compile("\\sas\\s+(?:string|number|boolean|any|unknown|never|object)\\b").matcher(vueCode).find()) {
             return "Script 中检测到 TypeScript 类型断言（如 as string），<script setup> 必须使用纯 JavaScript";
         }
-        if (vueCode.contains("SFC_FIELD:") || vueCode.contains("SFC_DEFAULT_LIST")) {
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        if (StringUtils.isNotEmpty(template)
+                && (SFC_FIELD_COMMENT.matcher(template).find() || SFC_LIST_COMMENT.matcher(template).find())) {
             return "Template 中仍存在未替换的 SFC 占位符（SFC_FIELD / SFC_DEFAULT_LIST），"
                     + "请确认步骤 1.1b 布局 JSON 已生成且平台 sfc-generator 注入已执行";
         }
@@ -84,14 +99,23 @@ public class LowcodeVueCodeValidator {
                 && !vueCode.contains("openFormDialog") && !vueCode.contains("openDialog")) {
             return "列表页跳转表单应使用 openDialog/openFormDialog 弹窗，检测到 router.push(formPagePath)";
         }
-        if (vueCode.contains("getUploadAction(")
-                && !Pattern.compile("^[ \\t]*const\\s+getUploadAction\\s*=\\s*(?:async\\s*)?\\([^)]*\\)\\s*=>",
-                        Pattern.MULTILINE).matcher(vueCode).find()) {
+        String scriptBlock = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        String templateBlock = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        boolean templateUsesUploadAction = StringUtils.isNotEmpty(templateBlock)
+                && (templateBlock.contains("getUploadAction(")
+                        || templateBlock.contains("file-upload")
+                        || templateBlock.contains("image-upload")
+                        || templateBlock.contains("audio-upload")
+                        || templateBlock.contains("video-upload")
+                        || templateBlock.contains("<el-upload"));
+        if (templateUsesUploadAction
+                && !hasGetUploadActionDefinition(scriptBlock)) {
             return "模板使用了 getUploadAction，但 Script 中未定义 const getUploadAction = (tName) => ...";
         }
-        if (vueCode.contains("<el-upload")
-                && !vueCode.contains("uploadHeaders")
-                && !vueCode.contains(":headers")) {
+        if (StringUtils.isNotEmpty(templateBlock) && templateBlock.contains("<el-upload")
+                && StringUtils.isNotEmpty(scriptBlock)
+                && !scriptBlock.contains("uploadHeaders")
+                && !scriptBlock.contains(":headers")) {
             return "模板使用了原生 el-upload，但 Script 中未定义 uploadHeaders（上传将 401 认证失败）";
         }
         if (Pattern.compile("<dynamic-renderer[^>]+\\bdata-id\\s*=",
@@ -106,8 +130,7 @@ public class LowcodeVueCodeValidator {
         if (StringUtils.isNotEmpty(duplicateFormError)) {
             return duplicateFormError;
         }
-        String collapsedFormError = detectCollapsedFormReactive(
-                LowcodeVueTextUtil.extractVueBlock(vueCode, "script"));
+        String collapsedFormError = detectCollapsedFormReactive(scriptBlock);
         if (StringUtils.isNotEmpty(collapsedFormError)) {
             return collapsedFormError;
         }
@@ -116,7 +139,6 @@ public class LowcodeVueCodeValidator {
                         .matcher(vueCode).find()) {
             return "onMounted 调用了 loadDeptTreeOptions() 但未定义该函数，应改用 getDeptTree() 并将结果赋给 deptTree";
         }
-        String scriptBlock = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
         String duplicateConstError = detectDuplicateConstDeclarations(scriptBlock);
         if (StringUtils.isNotEmpty(duplicateConstError)) {
             return duplicateConstError;
@@ -127,6 +149,16 @@ public class LowcodeVueCodeValidator {
         }
         if (StringUtils.isNotEmpty(orphanCatchError)) {
             return orphanCatchError;
+        }
+        if (StringUtils.isNotEmpty(scriptBlock)) {
+            String duplicateImportError = LowcodeVueTextUtil.detectDuplicateModuleImports(scriptBlock);
+            if (StringUtils.isNotEmpty(duplicateImportError)) {
+                return duplicateImportError;
+            }
+            String recordIdWatchError = LowcodeVueTextUtil.detectRecordIdWatchStructureIssues(scriptBlock);
+            if (StringUtils.isNotEmpty(recordIdWatchError)) {
+                return recordIdWatchError;
+            }
         }
         if (pageContextHelper.isClassicListPage(source, originalVueSource)
                 || isGeneratedClassicListPage(vueCode)) {
@@ -145,18 +177,20 @@ public class LowcodeVueCodeValidator {
             }
         } else if (pageContextHelper.isSplitMasterDetailPage(originalVueSource)
                 || isGeneratedSplitMasterDetailPage(vueCode)) {
-            if (!vueCode.contains("getDetail") && !vueCode.contains("loadDetail")) {
-                return "主从布局页缺少 getDetail() 或 loadDetail() 方法，选中左侧列表项后需加载右侧表单数据";
+            if (!hasDetailLoaderDeclaration(scriptBlock)) {
+                return "主从布局页缺少 getDetail() 或 loadDetail() 方法，选中左侧列表项后需加载右侧表单数据"
+                        + "（平台 CRUD 注入失败，请检查页面 modelTableName 或步骤 1.1 mapping_json.tableName）";
             }
-            if (!vueCode.contains("submitForm")) {
+            if (!hasFunctionDeclaration(scriptBlock, "submitForm")) {
                 return "主从布局页缺少 submitForm() 方法用于保存表单";
             }
         } else if (pageContextHelper.isStandaloneDetailPage(source, originalVueSource)) {
             if (!vueCode.contains("recordId")) {
                 return "详情/表单页缺少 recordId（需兼容 dynamic-renderer 传入的 props.id 与路由 query.id）";
             }
-            if (!vueCode.contains("getDetail") && !vueCode.contains("loadDetail")) {
-                return "详情/表单页缺少 getDetail() 或 loadDetail() 方法用于加载初始化数据";
+            if (!hasDetailLoaderDeclaration(scriptBlock)) {
+                return "详情/表单页缺少 getDetail() 或 loadDetail() 方法用于加载初始化数据"
+                        + "（平台 CRUD 注入失败，请检查页面 modelTableName 或步骤 1.1 mapping_json.tableName）";
             }
             if (!vueCode.contains("defineProps") && !vueCode.contains("props.id")) {
                 return "详情/表单页缺少 defineProps({ id, mode })，无法在弹窗模式下接收列表页传入的主键";
@@ -199,7 +233,20 @@ public class LowcodeVueCodeValidator {
             }
         }
 
+        log.debug("Vue 静态校验通过，耗时 {} ms", System.currentTimeMillis() - startedAt);
         return LowcodeAgentConstants.VUE_VALIDATE_SUCCESS;
+    }
+
+    private boolean hasDetailLoaderDeclaration(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return false;
+        }
+        return hasFunctionDeclaration(script, "getDetail") || hasFunctionDeclaration(script, "loadDetail");
+    }
+
+    private boolean hasFunctionDeclaration(String script, String fnName) {
+        return Pattern.compile("(?:const|function|async\\s+function)\\s+" + Pattern.quote(fnName) + "\\s*[=\\(]")
+                .matcher(script).find();
     }
 
     /**
@@ -342,13 +389,12 @@ public class LowcodeVueCodeValidator {
         if (StringUtils.isEmpty(script) || !script.contains("const form = reactive")) {
             return null;
         }
-        Matcher formMatcher = Pattern.compile("const\\s+form\\s*=\\s*reactive\\(\\{([\\s\\S]*?)\\}\\s*\\)")
-                .matcher(script);
-        if (!formMatcher.find()) {
+        String formBody = LowcodeVueTextUtil.extractFormReactiveInnerBody(script);
+        if (StringUtils.isEmpty(formBody)) {
             return null;
         }
         Map<String, Integer> keyCounts = new LinkedHashMap<>();
-        Matcher keyMatcher = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)\\s*:").matcher(formMatcher.group(1));
+        Matcher keyMatcher = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)\\s*:").matcher(formBody);
         while (keyMatcher.find()) {
             keyCounts.merge(keyMatcher.group(1), 1, Integer::sum);
         }
@@ -362,11 +408,7 @@ public class LowcodeVueCodeValidator {
     }
 
     private String detectUnclosedLcSystemInfoFill(String script) {
-        if (StringUtils.isEmpty(script) || !script.contains("__lcFillSystemDisplayFieldsForAdd")) {
-            return null;
-        }
-        String repaired = LowcodeVueTextUtil.repairUnclosedLcSystemInfoFill(script);
-        if (!repaired.equals(script)) {
+        if (LowcodeVueTextUtil.hasUnclosedLcSystemInfoFillTry(script)) {
             return "__lcFillSystemDisplayFieldsForAdd 的 try 块未闭合，watch 落入函数体内，将导致 Vite Unexpected token";
         }
         return null;
@@ -623,6 +665,10 @@ public class LowcodeVueCodeValidator {
     /**
      * 是否已编写列表行字段映射（静态校验与自动注入对齐）
      */
+
+    private static boolean hasGetUploadActionDefinition(String script) {
+        return StringUtils.isNotEmpty(script) && GET_UPLOAD_ACTION_DEF.matcher(script).find();
+    }
 
     public boolean hasListRowMapping(String vueCode) {
         if (StringUtils.isEmpty(vueCode)) {

@@ -225,6 +225,12 @@ public class LowcodeDataServiceHelper {
                 }
                 existingCodes.add(code);
                 log.info("从 SQL 设计结果补全缺失的数据服务: {}", code);
+            } else if (isChartOrStatsServiceCode(code)) {
+                if (services != null) {
+                    services.add(buildChartStatsPlaceholder(code));
+                }
+                existingCodes.add(code);
+                log.info("为图表/统计 Script 引用补建占位数据服务: {}", code);
             } else {
                 log.warn("脚本引用了数据服务 {}，但在 SQL 设计结果中未找到对应配置", code);
                 unresolved.add(code);
@@ -331,5 +337,23 @@ public class LowcodeDataServiceHelper {
     /**
      * 修正列表查询请求体参数名，使其与数据服务 SQL 占位符一致
      */
+
+    private boolean isChartOrStatsServiceCode(String code) {
+        if (StringUtils.isEmpty(code)) {
+            return false;
+        }
+        String lower = code.toLowerCase();
+        return lower.startsWith("api_chart_") || lower.startsWith("api_stats_");
+    }
+
+    private SysLcDataService buildChartStatsPlaceholder(String code) {
+        SysLcDataService service = new SysLcDataService();
+        service.setCode(code);
+        service.setName(code);
+        service.setCustomSql("SELECT 1 AS placeholder WHERE 1 = 0");
+        service.setReqParamsJson("[]");
+        service.setResParamsJson("[]");
+        return service;
+    }
 
 }

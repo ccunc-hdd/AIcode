@@ -837,6 +837,15 @@ public class LowcodeVueComponentReplacer {
                 return script.substring(0, pos) + helper + script.substring(pos);
             }
         }
+        Matcher importMatcher = Pattern.compile("^(import .+;\\s*\\n)+", Pattern.MULTILINE).matcher(script);
+        if (importMatcher.find()) {
+            int pos = importMatcher.end();
+            return script.substring(0, pos) + helper + script.substring(pos);
+        }
+        int platformStart = script.indexOf(LowcodeSfcScriptContract.PLATFORM_CRUD_START);
+        if (platformStart >= 0) {
+            return script.substring(0, platformStart) + helper + script.substring(platformStart);
+        }
         int scriptEnd = script.lastIndexOf("</script>");
         if (scriptEnd > 0) {
             return script.substring(0, scriptEnd) + helper + script.substring(scriptEnd);

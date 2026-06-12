@@ -7,13 +7,11 @@ import java.util.Map;
 import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.huidiandian.ai.adapter.DeepSeekAiAdapter;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
@@ -45,16 +43,13 @@ public class LowcodeAgentDataServiceStep {
     private IPromptService promptService;
 
     @Autowired
-    private DeepSeekAiAdapter deepSeekAiAdapter;
+    private LowcodeAgentLlmClient agentLlmClient;
 
     @Autowired
     private LowcodeAgentPromptFactory promptFactory;
 
     @Autowired
     private ISysLcDataServiceService sysLcDataServiceService;
-
-    @Value("${ai.deepseek.model:deepseek-v4-pro}")
-    private String modelName;
 
     public List<SysLcDataService> run(LowcodeConversionContext ctx, String step12Result) {
         return run(ctx, step12Result, "[3/7]");
@@ -77,10 +72,9 @@ public class LowcodeAgentDataServiceStep {
         step13Prompt = step13Prompt.replace("[此处粘贴阶段1.2生成的SQL设计结果]", step12Result)
                 .replace("[请在此处粘贴阶段1.2生成的SQL设计结果]", step12Result);
 
-        String step13Result = deepSeekAiAdapter.generateText(
+        String step13Result = agentLlmClient.generate("step-1.3-data-service-json",
                 "你是一个 JSON 数据解析器。请只输出可被 JSON.parse 解析的纯 JSON 数组，禁止包含 markdown 围栏或其它说明文字。若无需数据服务请输出 []。",
-                step13Prompt,
-                modelName);
+                step13Prompt);
 
         String jsonText = step13Result.replaceAll("(?i)```(json)?", "").replace("```", "").trim();
         services = dataServiceHelper.parseDataServiceJson(jsonText);

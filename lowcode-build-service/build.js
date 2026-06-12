@@ -322,6 +322,31 @@ function transformVueSource(vueSource, installedPkgs = []) {
     }
   }
 
+  // 将所有 import 提升到 <script setup> 顶部，避免构建时 import→const 后出现 TDZ（request 未初始化）
+  transformed = (function hoistImportStatements(source) {
+    const importLineRegex = /^[ \t]*import\s+[^;]+;[ \t]*\r?\n?/gm;
+    const imports = [];
+    const seen = new Set();
+    let im;
+    while ((im = importLineRegex.exec(source)) !== null) {
+      const line = im[0].trim();
+      if (!seen.has(line)) {
+        seen.add(line);
+        imports.push(line);
+      }
+    }
+    if (imports.length === 0) {
+      return source;
+    }
+    const body = source.replace(importLineRegex, '');
+    const importBlock = imports.join('\n') + '\n';
+    const scriptSetupRegex = /(<script\s+setup[^>]*>)/i;
+    if (scriptSetupRegex.test(body)) {
+      return body.replace(scriptSetupRegex, `$1\n${importBlock}`);
+    }
+    return importBlock + body;
+  })(transformed);
+
   // 1. Handle Store imports: @/store/modules/xxx, @/store/xxx, @/stores/xxx
   // Supports both default and named imports
   transformed = transformed.replace(

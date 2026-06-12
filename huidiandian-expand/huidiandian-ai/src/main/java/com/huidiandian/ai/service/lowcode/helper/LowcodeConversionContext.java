@@ -3,6 +3,7 @@ package com.huidiandian.ai.service.lowcode.helper;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
+import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 
 /**
@@ -19,6 +20,9 @@ public class LowcodeConversionContext {
 
     /** 步骤 1.1b 页面布局 JSON（&lt;page-layout&gt;） */
     private String pageLayoutResult;
+
+    /** 布局注入后解析结果（含 subTable/varPrefix 补全），供 CRUD Script 注入 */
+    private String resolvedPageLayoutResult;
 
     /** @deprecated 使用 {@link #pageLayoutResult} */
     private String formBindingsResult;
@@ -64,5 +68,15 @@ public class LowcodeConversionContext {
 
     public void setFormBindingsResult(String formBindingsResult) {
         setPageLayoutResult(formBindingsResult);
+    }
+
+    public String getResolvedPageLayoutResult() {
+        return StringUtils.isNotEmpty(resolvedPageLayoutResult)
+                ? resolvedPageLayoutResult
+                : getPageLayoutResult();
+    }
+
+    public void setResolvedPageLayoutResult(String resolvedPageLayoutResult) {
+        this.resolvedPageLayoutResult = resolvedPageLayoutResult;
     }
 }

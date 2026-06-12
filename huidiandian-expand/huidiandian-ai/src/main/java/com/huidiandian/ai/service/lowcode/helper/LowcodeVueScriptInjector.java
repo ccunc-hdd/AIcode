@@ -40,6 +40,10 @@ public class LowcodeVueScriptInjector {
         return detailPageInjector.removeOrphanRecordIdWatch(script);
     }
 
+    public String normalizeRecordIdWatch(String script) {
+        return detailPageInjector.normalizeRecordIdWatch(script);
+    }
+
     public String ensureWatchImport(String script) {
         return detailPageInjector.ensureWatchImport(script);
     }
@@ -84,6 +88,21 @@ public class LowcodeVueScriptInjector {
     public String injectStandardCrud(String script, SysLcPageSource source, String originalSource,
             String formBindingsResult) {
         return crudScriptInjector.injectStandardCrud(script, source, originalSource, formBindingsResult);
+    }
+
+    public String injectStandardCrud(String script, SysLcPageSource source, String originalSource,
+            String formBindingsResult, String step11Result) {
+        return crudScriptInjector.injectStandardCrud(script, source, originalSource, formBindingsResult, step11Result);
+    }
+
+    public String ensureDetailPageCrud(String script, SysLcPageSource source, String originalSource,
+            String step11Result, String formBindingsResult) {
+        return crudScriptInjector.ensureDetailPageCrud(script, source, originalSource, step11Result, formBindingsResult);
+    }
+
+    public String ensureSubTableCrud(String script, SysLcPageSource source, String originalSource,
+            String step11Result, String resolvedLayoutJson) {
+        return crudScriptInjector.ensureSubTableCrud(script, source, originalSource, step11Result, resolvedLayoutJson);
     }
 
     public String stripPlatformOwnedDefinitions(String script, String pageType) {

@@ -84,12 +84,10 @@ public class LowcodeVueScriptFixer {
         if (StringUtils.isEmpty(script) || !script.contains("const form = reactive")) {
             return script;
         }
-        Matcher formMatcher = Pattern.compile("const\\s+form\\s*=\\s*reactive\\(\\{([\\s\\S]*?)\\}\\s*\\)")
-                .matcher(script);
-        if (!formMatcher.find()) {
+        String formBody = LowcodeVueTextUtil.extractFormReactiveInnerBody(script);
+        if (StringUtils.isEmpty(formBody)) {
             return script;
         }
-        String formBody = formMatcher.group(1);
         Map<String, Integer> keyCounts = new LinkedHashMap<>();
         Matcher keyMatcher = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)\\s*:").matcher(formBody);
         while (keyMatcher.find()) {
@@ -103,8 +101,12 @@ public class LowcodeVueScriptFixer {
         if (fields.size() < 2) {
             return script;
         }
+        int[] span = LowcodeVueTextUtil.findFormReactiveDeclarationSpan(script);
+        if (span == null) {
+            return script;
+        }
         String newFormDecl = "const form = reactive({" + buildFormReactiveBody(fields) + "})";
-        String result = script.substring(0, formMatcher.start()) + newFormDecl + script.substring(formMatcher.end());
+        String result = script.substring(0, span[0]) + newFormDecl + script.substring(span[1]);
         log.warn("检测到 form reactive 字段坍缩为单一键 {}，已按模板重建 {} 个字段",
                 keyCounts.keySet().iterator().next(), fields.size());
         return result;
@@ -592,7 +594,8 @@ public class LowcodeVueScriptFixer {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
         }
         if (!skipPlatformCrudInjection) {
-            normalized = scriptInjector.injectStandardCrud(normalized, source, originalSource, formBindingsResult);
+            normalized = scriptInjector.injectStandardCrud(normalized, source, originalSource, formBindingsResult,
+                    step11Result);
             List<String> contractWarnings = scriptInjector.validateStandardCrudContract(normalized, source,
                     originalSource);
             for (String warning : contractWarnings) {
@@ -633,10 +636,10 @@ public class LowcodeVueScriptFixer {
                 "(queryParams\\.[\\w]+\\s*=\\s*data\\.id\\s*===\\s*0\\s*\\?\\s*[\"'][^\"']*[\"']\\s*:\\s*)data\\.name",
                 "$1data.id");
         // 传入 step11Result 以使用 mapping_json 的 categoryType 权威映射
-        normalized = this.fixCategoryTypeParams(normalized, originalSource, mapping, step11Result);
+        normalized = this.fixCategoryTypeParams(normalized, template, mapping, step11Result);
         normalized = this.fixTreeOptionFieldMapping(normalized);
-        normalized = scriptInjector.injectCategoryTreeLoaders(normalized, originalSource, mapping);
-        normalized = scriptInjector.injectDeptTreeLoaders(normalized, originalSource);
+        normalized = scriptInjector.injectCategoryTreeLoaders(normalized, template, mapping);
+        normalized = scriptInjector.injectDeptTreeLoaders(normalized, template);
         normalized = fixOnMountedAwaitRequiresAsync(normalized);
         if (pageContextHelper.isStandaloneFormPage(source, originalSource, step11Result)) {
             normalized = scriptInjector.injectDetailPagePropsAndLoaders(normalized);
@@ -647,7 +650,7 @@ public class LowcodeVueScriptFixer {
         normalized = scriptInjector.injectFormPagePathAndDialog(normalized, formPagePath);
         normalized = this.replaceRouterPushWithDialog(normalized);
         normalized = this.fixDataServiceResponseAssignment(normalized);
-        normalized = scriptInjector.injectOptionsVariableAliases(normalized, originalSource, mapping);
+        normalized = scriptInjector.injectOptionsVariableAliases(normalized, template, mapping);
         normalized = scriptInjector.injectDataRowFieldMapping(normalized, mapping, services);
         normalized = scriptInjector.injectListDataServiceCode(normalized, jsonConfig, services);
         // 以下 Fixer 为平台 CRUD 注入后的兜底修正（AI 残留或历史模板兼容）
@@ -676,6 +679,7 @@ public class LowcodeVueScriptFixer {
         normalized = deduplicateConstDeclarations(normalized);
         normalized = LowcodeVueTextUtil.repairOrphanedCatchFragments(normalized);
         normalized = LowcodeVueTextUtil.repairUnclosedLcSystemInfoFill(normalized);
+        normalized = scriptInjector.normalizeRecordIdWatch(normalized);
         normalized = LowcodeVueTextUtil.stripTypeScriptAssertions(normalized);
         normalized = scriptInjector.removeOrphanRecordIdWatch(normalized);
         normalized = scriptInjector.ensureWatchImport(normalized);
@@ -687,6 +691,7 @@ public class LowcodeVueScriptFixer {
         } else if (isFormModeUsedButNotDeclared(normalized, template)) {
             normalized = ensureFormModeBindings(normalized, null);
         }
+        normalized = LowcodeVueTextUtil.hoistImportStatements(normalized);
         return normalized;
     }
 
@@ -798,6 +803,7 @@ public class LowcodeVueScriptFixer {
         }
         script = ensureReactiveImport(script);
         script = ensureWatchImport(script);
+        script = ensureUploadActionHelper(script, template);
         return script;
     }
 
@@ -1410,14 +1416,20 @@ public class LowcodeVueScriptFixer {
         }
     }
 
+    private static final Set<String> SUB_TABLE_SUFFIX_BLOCKLIST = Set.of(
+            "dataList", "getList", "selectedRows", "queryParams", "loading", "total", "tableData");
+
     private void appendSubTableBindings(StringBuilder block, String script, String template) {
         Set<String> subTableNames = new LinkedHashSet<>();
+        Set<String> subTableBlocklist = Set.of(
+                "Tab", "Query", "Reset", "Search", "Advanced", "Form", "Dialog", "Category", "Tree", "Upload",
+                "Data", "Get", "Selected", "Loading", "Total");
         
         Pattern handlerPattern = Pattern.compile("handle(Add|Edit|Delete|View)([A-Z][a-zA-Z0-9]*)");
         Matcher handlerMatcher = handlerPattern.matcher(template);
         while (handlerMatcher.find()) {
             String subTable = handlerMatcher.group(2);
-            if (!Set.of("Tab", "Query", "Reset", "Search", "Advanced", "Form", "Dialog", "Category", "Tree", "Upload").contains(subTable)) {
+            if (!subTableBlocklist.contains(subTable)) {
                 subTableNames.add(subTable);
             }
         }
@@ -1427,9 +1439,14 @@ public class LowcodeVueScriptFixer {
         Matcher varMatcher = varPattern.matcher(template);
         while (varMatcher.find()) {
             String prefix = varMatcher.group(1);
+            String suffix = varMatcher.group(2);
+            String combined = prefix + suffix;
+            if (SUB_TABLE_SUFFIX_BLOCKLIST.contains(combined)) {
+                continue;
+            }
             if (!prefix.isEmpty() && Character.isLowerCase(prefix.charAt(0))) {
                 String subTable = Character.toUpperCase(prefix.charAt(0)) + prefix.substring(1);
-                if (!Set.of("Tab", "Query", "Reset", "Search", "Advanced", "Form", "Dialog", "Category", "Tree", "Upload").contains(subTable)) {
+                if (!subTableBlocklist.contains(subTable)) {
                     subTableNames.add(subTable);
                 }
             }
@@ -1444,7 +1461,8 @@ public class LowcodeVueScriptFixer {
         }
 
         if (subTableNames.isEmpty()) {
-            if (template.contains("Detail") || template.contains("detail")) {
+            if ((template.contains("Detail") || template.contains("detail"))
+                    && !template.contains("getDetail") && !template.contains("@click=\"handleView")) {
                 subTableNames.add("Detail");
             }
         }
@@ -1630,6 +1648,38 @@ public class LowcodeVueScriptFixer {
             } else {
                 block.append("const handleDelete = async (row) => { ElMessage.info('删除'); };\n");
             }
+            combined = script + block;
+        }
+        appendRefIfTemplateUses(block, combined, template, "selectedRows", "[]");
+        combined = script + block;
+        if (referencesTemplateHandler(template, "handleSelectionChange")
+                && !hasScriptBinding(combined, "handleSelectionChange")) {
+            block.append("const handleSelectionChange = (selection) => { selectedRows.value = selection; };\n");
+            combined = script + block;
+        }
+        if (referencesTemplateHandler(template, "getList") && !hasScriptBinding(combined, "getList")) {
+            String qp = hasToRefsQueryParamsBinding(combined) ? "queryParams.value" : "queryParams";
+            block.append("""
+                    const getList = async () => {
+                      loading.value = true;
+                      try {
+                        const tn = typeof tableName !== 'undefined' ? (tableName.value || tableName) : '';
+                        const res = await request.get(`/lowCode/data/${tn}/list`, { params: %s });
+                        if (res.code === 200) {
+                          dataList.value = res.rows || (res.data && (res.data.records || res.data.list || res.data)) || [];
+                          total.value = res.total || (res.data && res.data.total) || 0;
+                        }
+                      } finally {
+                        loading.value = false;
+                      }
+                    };
+                    """.formatted(qp));
+            combined = script + block;
+        }
+        if (referencesTemplateHandler(template, "handleQuery") && !hasScriptBinding(combined, "handleQuery")
+                && hasScriptBinding(combined, "getList")) {
+            String qp = hasToRefsQueryParamsBinding(combined) ? "queryParams.value" : "queryParams";
+            block.append("const handleQuery = () => { ").append(qp).append(".pageNum = 1; getList(); };\n");
         }
     }
 
@@ -1759,7 +1809,7 @@ public class LowcodeVueScriptFixer {
             names.add(matcher.group(1) + "Options");
         }
         for (String name : names) {
-            if (!hasScriptBinding(script, name)) {
+            if (!hasScriptBinding(script, name) && !LowcodeVueTextUtil.hasRefDeclaration(script, name)) {
                 block.append("const ").append(name).append(" = ref([]);\n");
             }
         }
@@ -1920,14 +1970,20 @@ public class LowcodeVueScriptFixer {
         if (hasScriptBinding(script, "queryParams")) {
             return false;
         }
-        if (script.contains(LowcodeSfcScriptContract.PLATFORM_CRUD_START)) {
-            return false;
-        }
-        // pc-list.js 通过 toRefs(data) 暴露 queryParams，使用 queryParams.value 访问
-        if (script.contains("queryParams.value")) {
+        // 仅当已通过 toRefs 解构声明时跳过；仅有 queryParams.value 引用不算已声明
+        if (hasToRefsQueryParamsBinding(script)) {
             return false;
         }
         return true;
+    }
+
+    private boolean hasToRefsQueryParamsBinding(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return false;
+        }
+        return Pattern.compile(
+                "(?:^|[\\n\\r])\\s*(?:const|let|var)\\s*\\{[^}]*\\bqueryParams\\b[^}]*\\}\\s*=\\s*toRefs\\s*\\(",
+                Pattern.MULTILINE).matcher(script).find();
     }
 
     private String extractFirstTabPaneName(String template) {
@@ -1964,17 +2020,32 @@ public class LowcodeVueScriptFixer {
             refLastIndex.put(name, i);
         }
         List<int[]> removeRanges = new ArrayList<>();
+        Map<String, Integer> refFirstIndex = new LinkedHashMap<>();
+        for (int i = 0; i < refNames.size(); i++) {
+            refFirstIndex.putIfAbsent(refNames.get(i), i);
+        }
         for (int i = 0; i < refNames.size(); i++) {
             String name = refNames.get(i);
-            if (refCount.get(name) <= 1 || refLastIndex.get(name) == i) {
+            if (refCount.get(name) <= 1) {
+                continue;
+            }
+            // *Options 保留平台块中的首次声明，移除后续 injectMissing 追加的空 ref
+            if (name.endsWith("Options")) {
+                if (refFirstIndex.get(name) == i) {
+                    continue;
+                }
+            } else if (refLastIndex.get(name) == i) {
                 continue;
             }
             int[] refRange = refMatches.get(i);
             removeRanges.add(refRange);
-            String loadFn = "load" + LowcodeVueTextUtil.capitalize(name);
-            int[] loaderRange = findConstAsyncFnRange(script, loadFn);
-            if (loaderRange[0] >= 0 && loaderRange[0] >= refRange[0] && loaderRange[0] <= refRange[1] + 300) {
-                removeRanges.add(loaderRange);
+            // *Options 的 load 函数由分类树注入或平台 loadOptions 生成，去重 ref 时勿连带删除
+            if (!name.endsWith("Options")) {
+                String loadFn = "load" + LowcodeVueTextUtil.capitalize(name);
+                int[] loaderRange = findConstAsyncFnRange(script, loadFn);
+                if (loaderRange[0] >= 0 && loaderRange[0] >= refRange[0] && loaderRange[0] <= refRange[1] + 300) {
+                    removeRanges.add(loaderRange);
+                }
             }
             log.info("移除重复 const 声明: {}", name);
         }

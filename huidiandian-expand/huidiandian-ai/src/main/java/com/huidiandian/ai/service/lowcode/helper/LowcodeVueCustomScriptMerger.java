@@ -117,12 +117,11 @@ public class LowcodeVueCustomScriptMerger {
             }
         }
         if (mergedCustom.contains("watch(") || mergedCustom.contains("watch (")) {
-            boolean hasWatch = imports.stream().anyMatch(l -> l.contains("watch"));
-            if (!hasWatch) {
+            if (!LowcodeVueTextUtil.importLinesIncludeSymbol(imports, "vue", "watch")) {
                 imports.add("import { watch, nextTick } from 'vue';");
             }
         }
-        return String.join("\n", imports);
+        return String.join("\n", LowcodeVueTextUtil.mergeImportLines(imports));
     }
 
     private void appendImports(Set<String> imports, String text) {

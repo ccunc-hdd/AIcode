@@ -40,6 +40,65 @@ public class LowcodeVueTemplateProcessor {
     @Autowired
     private LowcodeVueComponentReplacer componentReplacer;
 
+    private static final Pattern SFC_LIST_PLACEHOLDER = Pattern.compile(
+            "<!--\\s*SFC_DEFAULT_LIST\\s*-->", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Step 3 AI 若将列表区手写为 el-table，则从 0d 骨架恢复带 SFC_DEFAULT_LIST 的 LC_DYNAMIC 容器，供平台 sfc-generator 注入。
+     */
+    public String restoreListPlaceholdersFromOriginal(String template, String originalSource) {
+        if (StringUtils.isEmpty(template) || StringUtils.isEmpty(originalSource)) {
+            return template;
+        }
+        if (SFC_LIST_PLACEHOLDER.matcher(template).find()) {
+            return template;
+        }
+        String origBody = LowcodeVueTextUtil.extractVueBlock(originalSource, "template");
+        if (StringUtils.isEmpty(origBody) || !SFC_LIST_PLACEHOLDER.matcher(origBody).find()) {
+            return template;
+        }
+        String result = template;
+        Matcher origMatcher = LC_DYNAMIC_BLOCK.matcher(origBody);
+        while (origMatcher.find()) {
+            String markerId = origMatcher.group(1);
+            String origBlock = origMatcher.group(0);
+            if (!origBlock.contains("data-lc-type=\"table\"") && !origBlock.contains("data-lc-type='table'")) {
+                continue;
+            }
+            if (!SFC_LIST_PLACEHOLDER.matcher(origBlock).find()) {
+                continue;
+            }
+            Matcher curMatcher = LC_DYNAMIC_BLOCK.matcher(result);
+            boolean replaced = false;
+            StringBuffer sb = new StringBuffer();
+            while (curMatcher.find()) {
+                String curMarker = curMatcher.group(1);
+                String curBlock = curMatcher.group(0);
+                if (!markerId.equals(curMarker)) {
+                    curMatcher.appendReplacement(sb, Matcher.quoteReplacement(curMatcher.group(0)));
+                    continue;
+                }
+                if (SFC_LIST_PLACEHOLDER.matcher(curBlock).find()) {
+                    curMatcher.appendReplacement(sb, Matcher.quoteReplacement(curMatcher.group(0)));
+                    continue;
+                }
+                if (curBlock.contains("<el-table") || curBlock.contains("handleView")
+                        || curBlock.contains("@pagination=\"getList\"")) {
+                    curMatcher.appendReplacement(sb, Matcher.quoteReplacement(origBlock));
+                    replaced = true;
+                    log.info("Step3 列表区已恢复 SFC_DEFAULT_LIST 占位：{}", markerId);
+                } else {
+                    curMatcher.appendReplacement(sb, Matcher.quoteReplacement(curMatcher.group(0)));
+                }
+            }
+            curMatcher.appendTail(sb);
+            if (replaced) {
+                result = sb.toString();
+            }
+        }
+        return result;
+    }
+
     public String normalizeGeneratedTemplate(String template, String originalSource, Map<String, String> fieldMapping,
             String step11Result, String modelTableName) {
         if (StringUtils.isEmpty(template)) {
@@ -69,6 +128,220 @@ public class LowcodeVueTemplateProcessor {
         normalized = ensureFormViewModeDisabled(normalized);
         normalized = normalizeLegacyHandlerBindings(normalized);
         return normalized;
+    }
+
+    private static final Pattern FORM_ITEM_WITH_PROP = Pattern.compile(
+            "<el-form-item\\b[^>]*\\bprop=\"([^\"]+)\"[^>]*>[\\s\\S]*?</el-form-item>",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * 移除重复 prop 的 el-form-item（AI 重试后常出现整表重复），保留首个含 v-model 的项。
+     */
+    public String deduplicateFormFieldBindings(String template) {
+        if (StringUtils.isEmpty(template) || !template.contains("<el-form-item")) {
+            return template;
+        }
+        template = alignFormVModelToPropWhenDuplicate(template);
+        Matcher matcher = FORM_ITEM_WITH_PROP.matcher(template);
+        List<FormItemSpan> items = new ArrayList<>();
+        while (matcher.find()) {
+            String prop = matcher.group(1);
+            String inner = matcher.group(0);
+            boolean hasVmodel = formItemChunkHasVModel(inner, prop);
+            items.add(new FormItemSpan(matcher.start(), matcher.end(), prop, hasVmodel));
+        }
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        List<int[]> removeRanges = new ArrayList<>();
+        for (FormItemSpan item : items) {
+            if (!item.hasVmodel) {
+                continue;
+            }
+            if (!seen.add(item.prop)) {
+                int removeStart = expandLcDynamicStart(template, item.start);
+                int removeEnd = expandLcDynamicEnd(template, item.end);
+                removeRanges.add(new int[] { removeStart, removeEnd });
+            }
+        }
+        if (removeRanges.isEmpty()) {
+            return removeWithinDuplicateFormItems(template, items);
+        }
+        removeRanges.sort((a, b) -> Integer.compare(b[0], a[0]));
+        String result = template;
+        for (int[] range : removeRanges) {
+            result = result.substring(0, range[0]) + result.substring(range[1]);
+        }
+        log.info("已移除 {} 个重复 form 字段表单项", removeRanges.size());
+        return deduplicateFormFieldBindings(result);
+    }
+
+    private String removeWithinDuplicateFormItems(String template, List<FormItemSpan> items) {
+        String result = template;
+        boolean changed = false;
+        for (FormItemSpan item : items) {
+            if (!item.hasVmodel) {
+                continue;
+            }
+            String block = result.substring(item.start, item.end);
+            String cleaned = removeDuplicateVModelControls(block, item.prop);
+            if (!block.equals(cleaned)) {
+                result = result.substring(0, item.start) + cleaned + result.substring(item.end);
+                changed = true;
+                log.info("已清理 form.{} 在同一 form-item 内的重复 v-model 控件", item.prop);
+            }
+        }
+        return changed ? deduplicateFormFieldBindings(result) : result;
+    }
+
+    /**
+     * 多个 el-form-item 误绑同一 form 字段时，按各自 prop 拆回独立物理列（保留 prop 与字段名一致的那一项）。
+     */
+    private String alignFormVModelToPropWhenDuplicate(String template) {
+        Map<String, Long> usage = new LinkedHashMap<>();
+        Matcher usageMatcher = Pattern.compile("v-model=\"form\\.([a-zA-Z0-9_]+)\"").matcher(template);
+        while (usageMatcher.find()) {
+            usage.merge(usageMatcher.group(1), 1L, Long::sum);
+        }
+        if (usage.values().stream().noneMatch(count -> count > 1)) {
+            return template;
+        }
+        Set<String> duplicateFields = new HashSet<>();
+        for (Map.Entry<String, Long> entry : usage.entrySet()) {
+            if (entry.getValue() > 1) {
+                duplicateFields.add(entry.getKey());
+            }
+        }
+        Pattern formItemPattern = Pattern.compile(
+                "(<el-form-item\\b)([^>]*\\bprop=\"([^\"]+)\"[^>]*)(>[\\s\\S]*?</el-form-item>)",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = formItemPattern.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        boolean changed = false;
+        while (matcher.find()) {
+            String prop = matcher.group(3);
+            String inner = matcher.group(4);
+            boolean needsFix = false;
+            for (String dupField : duplicateFields) {
+                if (!dupField.equals(prop) && inner.contains("v-model=\"form." + dupField + "\"")) {
+                    needsFix = true;
+                    break;
+                }
+            }
+            if (!needsFix) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                continue;
+            }
+            String fixedInner = fixVModelInBlock(inner, prop);
+            if (!fixedInner.equals(inner)) {
+                changed = true;
+            }
+            matcher.appendReplacement(sb,
+                    Matcher.quoteReplacement(matcher.group(1) + matcher.group(2) + fixedInner));
+        }
+        matcher.appendTail(sb);
+        if (changed) {
+            log.info("已按 prop 修正重复 form v-model 绑定");
+            return alignFormVModelToPropWhenDuplicate(sb.toString());
+        }
+        return template;
+    }
+
+    private String removeDuplicateVModelControls(String formItemHtml, String prop) {
+        Pattern controlPattern = Pattern.compile(
+                "<(?:" + "el-input|el-select|el-cascader|el-tree-select|el-date-picker|el-time-picker|el-time-select"
+                        + "|el-input-number|Editor|RelatedField|image-upload|audio-upload|video-upload|file-upload"
+                        + "|el-radio-group|el-checkbox-group|el-switch|el-slider|el-rate|el-color-picker|el-transfer"
+                        + "|city-select|map-select|MonacoEditor)[^>]*\\bv-model=\"form\\."
+                        + Pattern.quote(prop) + "\"[^>]*/?>|\\bv-model=\"form\\."
+                        + Pattern.quote(prop) + "\"[^>]*/?>",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = controlPattern.matcher(formItemHtml);
+        StringBuffer sb = new StringBuffer();
+        boolean kept = false;
+        while (matcher.find()) {
+            if (!kept) {
+                kept = true;
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+            } else {
+                matcher.appendReplacement(sb, "");
+            }
+        }
+        matcher.appendTail(sb);
+        return sb.toString().replaceAll("(?m)^\\s*\\n", "");
+    }
+
+    private boolean formItemChunkHasVModel(String chunk, String columnName) {
+        if (StringUtils.isEmpty(chunk) || StringUtils.isEmpty(columnName)) {
+            return false;
+        }
+        return Pattern.compile("v-model=\"form\\." + Pattern.quote(columnName) + "\"")
+                .matcher(chunk)
+                .find();
+    }
+
+    private int expandLcDynamicStart(String template, int formItemStart) {
+        String head = template.substring(0, formItemStart);
+        Matcher matcher = Pattern.compile("<!--\\s*LC_DYNAMIC_START:[^>]+-->", Pattern.CASE_INSENSITIVE)
+                .matcher(head);
+        int lastStart = -1;
+        int lastEnd = -1;
+        while (matcher.find()) {
+            lastStart = matcher.start();
+            lastEnd = matcher.end();
+        }
+        if (lastStart >= 0 && lastEnd >= 0 && head.substring(lastEnd).trim().isEmpty()) {
+            return lastStart;
+        }
+        return formItemStart;
+    }
+
+    private int expandLcDynamicEnd(String template, int formItemEnd) {
+        Matcher matcher = Pattern.compile("^\\s*<!--\\s*LC_DYNAMIC_END\\s*-->",
+                Pattern.CASE_INSENSITIVE).matcher(template.substring(formItemEnd));
+        if (matcher.find()) {
+            return formItemEnd + matcher.end();
+        }
+        return formItemEnd;
+    }
+
+    /**
+     * 子表新增/修改处理器使用 detail{Xxx}Dialog* 变量，但 AI 模板常写成通用 detailDialog*，
+     * 导致 handleAddXxx 已执行而弹窗不显示。
+     */
+    public String ensureSubTableDetailDialogBindings(String template, String script) {
+        if (StringUtils.isEmpty(template) || StringUtils.isEmpty(script)) {
+            return template;
+        }
+        String result = template;
+        Matcher matcher = Pattern.compile("const\\s+detail([A-Z][a-zA-Z0-9]*)DialogVisible").matcher(script);
+        boolean changed = false;
+        while (matcher.find()) {
+            String cap = matcher.group(1);
+            String detailPrefix = "detail" + cap;
+            if (!template.contains("handleAdd" + cap) && !template.contains("handleEdit" + cap)) {
+                continue;
+            }
+            if (template.contains(detailPrefix + "DialogVisible")) {
+                continue;
+            }
+            if (!template.contains("detailDialogVisible") && !template.contains("detailFormPagePath")) {
+                continue;
+            }
+            result = result.replace("detailDialogVisible", detailPrefix + "DialogVisible");
+            result = result.replace("detailDialogTitle", detailPrefix + "DialogTitle");
+            result = result.replace("detailFormPagePath", detailPrefix + "FormPagePath");
+            result = result.replace("detailFormId", detailPrefix + "FormId");
+            result = result.replace("detailFormMode", detailPrefix + "FormMode");
+            result = result.replace("handleDetailFormSuccess", "handle" + cap + "DetailFormSuccess");
+            result = result.replace("@close=\"handleDialogClose('detail')\"",
+                    "@close=\"handle" + cap + "DetailDialogClose\"");
+            result = result.replace("@close=\"handleDialogClose()\"",
+                    "@close=\"handle" + cap + "DetailDialogClose\"");
+            result = result.replace("@close=\"handleDialogClose\"",
+                    "@close=\"handle" + cap + "DetailDialogClose\"");
+            changed = true;
+            log.info("已将子表弹窗绑定对齐为 detail{}*", cap);
+        }
+        return changed ? result : template;
     }
 
     /**
@@ -649,6 +922,20 @@ public class LowcodeVueTemplateProcessor {
      * 修正 AI 生成脚本中树节点展示字段映射错误。
      * 部门树 /system/user/deptTree 返回 label 字段，通用分类树返回 name 字段。
      */
+    private static final class FormItemSpan {
+        private final int start;
+        private final int end;
+        private final String prop;
+        private final boolean hasVmodel;
+
+        private FormItemSpan(int start, int end, String prop, boolean hasVmodel) {
+            this.start = start;
+            this.end = end;
+            this.prop = prop;
+            this.hasVmodel = hasVmodel;
+        }
+    }
+
     public String resolveOptionsVarName(String source, String rawField, String physicalField) {
         Pattern vforNearField = Pattern.compile(
                 "v-model=\"(?:queryParams|form|advancedParams)\\." + Pattern.quote(rawField) + "\"[\\s\\S]{0,600}?v-for=\"\\w+ in ([a-zA-Z0-9_]+)\"",

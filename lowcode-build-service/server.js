@@ -104,14 +104,14 @@ app.post('/generate-list-sfc', async (req, res) => {
         logToFile('[SECURITY ERROR] Unauthorized generate-list-sfc attempt');
         return res.status(401).json({ error: 'Unauthorized access' });
     }
-    const { table, columns, agentMode, queryFields, listFields, treeField, fullList } = req.body;
+    const { table, columns, agentMode, queryFields, listFields, treeField, fullList, subTableMode } = req.body;
     if (!table || !columns) {
         return res.status(400).json({ error: 'Missing table or columns' });
     }
     try {
-        logToFile(`[GENERATE-LIST-SFC] table=${table.tableName}, columns=${columns.length}, agentMode=${!!agentMode}, fullList=${!!fullList}`);
+        logToFile(`[GENERATE-LIST-SFC] table=${table.tableName}, columns=${columns.length}, agentMode=${!!agentMode}, fullList=${!!fullList}, subTableMode=${!!subTableMode}`);
         const { generateListSfc } = await import('./generate-list-sfc.mjs');
-        const parts = await generateListSfc({ table, columns, agentMode, queryFields, listFields, treeField, fullList });
+        const parts = await generateListSfc({ table, columns, agentMode, queryFields, listFields, treeField, fullList, subTableMode });
         res.json({ success: true, ...parts });
     } catch (err) {
         let errorMsg = stripAnsi(err.message || String(err));

@@ -52,6 +52,14 @@ const loadDynamicComponent = async () => {
   // Remove trailing slashes if any
   const cleanPath = props.path.replace(/\/$/, '')
 
+  // 仅对动态页面路径进行注册查询，其他静态/常规路径不参与
+  const isDynamic = /\/(mobile\/)?dynamic\//.test(cleanPath)
+  if (!isDynamic) {
+    errorMsg.value = '该页面不是低代码动态编译页面，无需通过注册表加载'
+    loading.value = false
+    return
+  }
+
   try {
     const version = route.query._version
     const res = await getPageRegistry(cleanPath, version)

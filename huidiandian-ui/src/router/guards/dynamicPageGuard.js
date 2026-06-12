@@ -133,6 +133,11 @@ export async function runDynamicPageGuard(to, from) {
   requestRoute = requestRoute.replace(/^\/app\/[^/]+/, '')
   if (!requestRoute.startsWith('/')) requestRoute = '/' + requestRoute
 
+  // 严格二次校验，防止非法或静态页面路由请求后端接口
+  if (!/\/(mobile\/)?dynamic\//.test(requestRoute)) {
+     return true
+  }
+
   // 3. 本地没有，且是 404 路由，则去后台查询注册信息，并从 public/modules 动态加载
   try {
     const res = await request({

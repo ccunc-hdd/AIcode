@@ -76,11 +76,19 @@ public class DeepSeekAiAdapter {
      * 简单文本生成（同步，支持自定义模型）
      */
     public String generateText(String systemPrompt, String userPrompt, String modelName) {
+        return generateText(systemPrompt, userPrompt, modelName, null);
+    }
+
+    /**
+     * 简单文本生成（同步，支持自定义模型与生成参数）
+     */
+    public String generateText(String systemPrompt, String userPrompt, String modelName,
+            DeepSeekGenerateOptions options) {
         if (client == null) {
             throw new ServiceException("DeepSeek API Key 未配置，无法调用大模型");
         }
         String url = config.getBaseUrl() + CHAT_COMPLETION_PATH;
-        Map<String, Object> reqMap = buildRequestParams(systemPrompt, userPrompt, modelName);
+        Map<String, Object> reqMap = buildRequestParams(systemPrompt, userPrompt, modelName, options);
         String reqJson = JSON.toJSONString(reqMap);
         log.info("发起 DeepSeek 请求 | 模型：{} | 思考模式：{} | 请求体大小：{}KB",
                 modelName, config.isThinkingEnabled() ? "enabled" : "disabled", reqJson.getBytes().length / 1024);
@@ -157,7 +165,8 @@ public class DeepSeekAiAdapter {
         }
     }
 
-    private Map<String, Object> buildRequestParams(String systemPrompt, String userPrompt, String modelName) {
+    private Map<String, Object> buildRequestParams(String systemPrompt, String userPrompt, String modelName,
+            DeepSeekGenerateOptions options) {
         Map<String, Object> reqMap = new HashMap<>(8);
         reqMap.put("model", modelName);
         List<Map<String, String>> messages = new ArrayList<>();
@@ -174,10 +183,20 @@ public class DeepSeekAiAdapter {
         reqMap.put("messages", messages);
         reqMap.put("stream", false);
         reqMap.put("max_tokens", DEFAULT_MAX_TOKENS);
+        if (options != null && options.getTemperature() != null) {
+            reqMap.put("temperature", options.getTemperature());
+        }
+        if (options != null && options.getSeed() != null) {
+            reqMap.put("seed", options.getSeed());
+        }
+        boolean thinkingEnabled = config.isThinkingEnabled();
+        if (options != null && options.getThinkingEnabled() != null) {
+            thinkingEnabled = options.getThinkingEnabled();
+        }
         Map<String, String> thinking = new HashMap<>(2);
-        thinking.put("type", config.isThinkingEnabled() ? "enabled" : "disabled");
+        thinking.put("type", thinkingEnabled ? "enabled" : "disabled");
         reqMap.put("thinking", thinking);
-        if (config.isThinkingEnabled()) {
+        if (thinkingEnabled) {
             reqMap.put("reasoning_effort", config.getReasoningEffort());
         }
         return reqMap;

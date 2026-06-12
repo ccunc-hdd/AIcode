@@ -40,6 +40,24 @@ public class LowcodeFieldMappingHelper {
     }
 
     /**
+     * 从步骤 1.1 的 mapping_json 提取主表物理表名，供平台 CRUD 注入兜底。
+     */
+    public String extractMainTableNameFromAnalysis(String analysis) {
+        if (analysisValidator == null || StringUtils.isEmpty(analysis)) {
+            return "";
+        }
+        com.alibaba.fastjson2.JSONObject mappingJson = analysisValidator.extractMappingJson(analysis);
+        if (mappingJson == null) {
+            return "";
+        }
+        String tableName = mappingJson.getString("tableName");
+        if (StringUtils.isEmpty(tableName) || "lc_xxx".equals(tableName)) {
+            return "";
+        }
+        return tableName;
+    }
+
+    /**
      * 从 <mapping_json> 中提取 categoryType 映射（Mock字段名/路径 → categoryType 字面量）。
      * 供 ScriptFixer 替换 categoryType 参数使用。
      * 若无 mapping_json 则返回空 Map（调用方应降级为原有硬编码规则）。

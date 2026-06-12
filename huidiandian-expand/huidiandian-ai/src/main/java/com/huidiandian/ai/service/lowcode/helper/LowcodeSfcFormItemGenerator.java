@@ -35,9 +35,10 @@ public class LowcodeSfcFormItemGenerator {
         String label = StringUtils.isNotEmpty(col.getColumnComment()) ? col.getColumnComment() : col.getColumnName();
         String inner = mapToElementTag(col, tableName);
         String blockId = StringUtils.isNotEmpty(markerId) ? markerId : "relate_" + col.getColumnName();
+        String lcType = isSelectType(col.getComponentType()) ? "options" : "field";
         return "<!-- LC_DYNAMIC_START: " + blockId + " -->\n"
                 + "                <el-form-item label=\"" + escapeAttr(label) + "\" prop=\"" + col.getColumnName()
-                + "\" data-lc-type=\"relate\" data-lc-table=\"" + tableName + "\" data-lc-desc=\""
+                + "\" data-lc-type=\"" + lcType + "\" data-lc-table=\"" + tableName + "\" data-lc-desc=\""
                 + escapeAttr(label) + "\">\n"
                 + "                  " + inner + "\n"
                 + "                </el-form-item>\n"
