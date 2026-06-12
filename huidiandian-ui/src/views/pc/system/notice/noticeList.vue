@@ -117,6 +117,10 @@
 
             <!-- Message List -->
             <div class="message-list">
+              <div v-if="filteredMessages.length === 0" class="empty-state">
+                <i class="fas fa-envelope-open-text"></i>
+                <p>{{ filterEmptyText }}</p>
+              </div>
               <div v-for="msg in filteredMessages" :key="msg.id"
                    class="message-card"
                    :class="{ active: selectedMessage && selectedMessage.id === msg.id, unread: !msg.isRead }"
@@ -146,9 +150,6 @@
                       <span class="action-btn" @click.stop="replyMessage(msg)">
                         <i class="fas fa-reply"></i> 回复
                       </span>
-<!--                      <span class="action-btn" @click.stop="forwardMessage(msg)">-->
-<!--                        <i class="fas fa-share"></i> 转发-->
-<!--                      </span>-->
                       <span class="action-btn" @click.stop="toggleMessageStar(msg)">
                         <i class="fas fa-star"></i> 标记
                       </span>
@@ -160,7 +161,7 @@
                 </div>
               </div>
             </div>
-            <div style="text-align: center; margin-top: 20px;">
+            <div v-if="filteredMessages.length > 0" style="text-align: center; margin-top: 20px;">
               <el-pagination
                 layout="prev, pager, next, jumper, ->, total"
                 :current-page="pageNum"
@@ -1331,6 +1332,20 @@ const filteredMessages = computed(() => {
     )
   }
   return result
+})
+
+const filterEmptyText = computed(() => {
+  if (searchKeyword.value) {
+    return '未找到匹配的消息'
+  }
+  switch (currentFilter.value) {
+    case 'unread': return '暂无未读消息'
+    case 'read': return '暂无已读消息'
+    case 'starred': return '暂无星标消息'
+    case 'attachment': return '暂无含附件消息'
+    case 'urgent': return '暂无紧急消息'
+    default: return '暂无消息'
+  }
 })
 
 function togglePanel(panel) {

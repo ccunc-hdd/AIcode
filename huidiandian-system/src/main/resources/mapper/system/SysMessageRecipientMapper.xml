@@ -118,6 +118,25 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         )
     </update>
 
+    <!-- 标记全部已读（当前用户所有未读消息） -->
+    <update id="markAllRead">
+        update sys_message_recipient
+        set is_read = '1',
+            read_time = sysdate()
+        where is_read = '0'
+        and (
+            (recipient_type = 'user' AND recipient_id = #{userId})
+            OR
+            (recipient_type = 'department' AND recipient_id IN (
+                SELECT dept_id FROM sys_user WHERE id = #{userId} AND dept_id IS NOT NULL
+            ))
+            OR
+            (recipient_type = 'role' AND recipient_id IN (
+                SELECT role_id FROM sys_user_role WHERE user_id = #{userId}
+            ))
+        )
+    </update>
+
     <!-- 更新收件人状态 -->
     <update id="updateRecipientsStatus">
         update sys_message_recipient

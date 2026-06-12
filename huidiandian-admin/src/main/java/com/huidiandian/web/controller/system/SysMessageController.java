@@ -317,8 +317,7 @@ public class SysMessageController extends BaseController {
     @PostMapping("/markAllRead")
     @ResponseBody
     public AjaxResult markAllRead() {
-        //标记当前用户所有未读消息为已读
-        return success();
+        return toAjax(messageService.markAllRead(getUserId()));
     }
 
     /**

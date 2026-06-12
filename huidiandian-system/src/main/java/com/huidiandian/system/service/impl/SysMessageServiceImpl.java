@@ -258,6 +258,11 @@ public class SysMessageServiceImpl implements ISysMessageService {
     }
 
     @Override
+    public int markAllRead(Long userId) {
+        return recipientMapper.markAllRead(userId);
+    }
+
+    @Override
     public int markStarred(Long id, boolean starred, Long userId) {
         // 更新收件人表中的 is_starred 字段（每个收件人独立）
         return recipientMapper.markStarred(id, starred, userId);

@@ -60,4 +60,9 @@ public class CacheConstants {
      * 应用管理 cache key
      */
     public static final String SYS_APP_KEY = "sys_app:";
+
+    /**
+     * 用户门户个性化配置 cache key
+     */
+    public static final String SYS_PORTAL_CONFIG_KEY = "sys_portal_config:";
 }

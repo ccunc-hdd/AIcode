@@ -87,6 +87,14 @@ public interface SysMessageRecipientMapper {
     public int batchMarkStarred(@Param("ids") Long[] ids, @Param("starred") boolean starred);
 
     /**
+     * 标记全部已读（当前用户所有未读消息）
+     *
+     * @param userId 用户ID
+     * @return 结果
+     */
+    public int markAllRead(@Param("userId") Long userId);
+
+    /**
      * 更新收件人状态
      *
      * @param messageId 消息ID

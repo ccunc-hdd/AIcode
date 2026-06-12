@@ -117,6 +117,14 @@ public interface ISysMessageService {
     public int markAsRead(Long[] ids, Long userId);
 
     /**
+     * 标记全部已读
+     *
+     * @param userId 用户ID
+     * @return 结果
+     */
+    public int markAllRead(Long userId);
+
+    /**
      * 标记消息星标
      *
      * @param id 消息ID
