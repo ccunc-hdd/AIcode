@@ -70,6 +70,12 @@ const baseConstantRoutes = [
         component: () => import('@/views/pc/lowCode/model/column.vue'),
         name: 'ModelColumn',
         meta: { title: '模型字段', activeMenu: '/lowCode/model' }
+      },
+      {
+        path: 'model/visualColumn/:id(\\d+)',
+        component: () => import('@/views/pc/lowCode/model/visualColumn.vue'),
+        name: 'VisualColumn',
+        meta: { title: '可视化字段维护', activeMenu: '/lowCode/model' }
       }
     ]
   },

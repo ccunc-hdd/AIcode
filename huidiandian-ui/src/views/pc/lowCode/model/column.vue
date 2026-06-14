@@ -142,6 +142,10 @@
                 <el-form-item label="字典/分类配置" v-if="REMOTE_DATA_COMPONENTS.includes(form.componentType)">
                     <el-button type="primary" link icon="Setting" @click="handleEditCategory(form)">配置节点</el-button>
                 </el-form-item>
+                <el-form-item label="左树显示" v-if="TREE_DISPLAY_COMPONENTS.includes(form.componentType)">
+                    <el-switch v-model="form.isTree" :active-value="1" :inactive-value="0" @change="handleIsTreeChange" />
+                    <span style="margin-left:8px;font-size:12px;color:#909399;">开启后将在列表页左侧显示树形分类</span>
+                </el-form-item>
                 <el-form-item label="日期格式"
                     v-if="['date-picker', 'time-picker', 'time-select'].includes(form.componentType)">
                     <el-input v-model="form.dateFormat" placeholder="YYYY-MM-DD" />
@@ -313,6 +317,7 @@ const data = reactive({
 
 const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"];
 const UPLOAD_COMPONENTS = ["upload", "image-upload"];
+const TREE_DISPLAY_COMPONENTS = ["select", "radio", "cascader", "tree-select"];
 
 const { queryParams, form, rules } = toRefs(data);
 
@@ -333,7 +338,18 @@ function getList(data) {
     };
     listModelColumn(params).then(response => {
         rendering.value = true; // 开始赋值，忽略产生的事件
-        columnList.value = response.data.records.filter(item => item.columnCategory === 'business');
+        columnList.value = response.data.records.filter(item => item.columnCategory === 'business').map(item => ({
+            ...item,
+            isTree: item.isTree != null ? item.isTree : 0,
+            isQuery: item.isQuery != null ? item.isQuery : 0,
+            isRequired: item.isRequired != null ? item.isRequired : 0,
+            isList: item.isList != null ? item.isList : 0,
+            isInsert: item.isInsert != null ? item.isInsert : 0,
+            isEdit: item.isEdit != null ? item.isEdit : 0,
+            isDetail: item.isDetail != null ? item.isDetail : 0,
+            isExport: item.isExport != null ? item.isExport : 0,
+            isImport: item.isImport != null ? item.isImport : 0
+        }));
         total.value = parseInt(response.data.total) || 0;
         loading.value = false;
         // 数据加载后，确保拖拽初始化
@@ -380,7 +396,8 @@ function reset() {
         maximum: undefined,
         minLength: undefined,
         maxLength: undefined,
-        matchRegExp: undefined
+        matchRegExp: undefined,
+        isTree: 0
     };
     proxy.resetForm("colRef");
 }
@@ -419,6 +436,18 @@ function handleAdd() {
     form.value.tableId = tableIdParam.value;
     open.value = true;
     title.value = "新增字段模型";
+}
+
+/** 左树显示切换：同一模块仅允许一个字段开启 */
+function handleIsTreeChange() {
+    if (form.value.isTree === 1) {
+        columnList.value.forEach(f => {
+            if (f.id !== form.value.id && f.isTree === 1) {
+                f.isTree = 0;
+                handleStatusChange(f);
+            }
+        });
+    }
 }
 
 /** 跳转到分类配置页面 */

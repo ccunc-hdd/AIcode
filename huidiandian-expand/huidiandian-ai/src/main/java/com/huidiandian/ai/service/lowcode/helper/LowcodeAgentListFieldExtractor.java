@@ -243,6 +243,13 @@ public class LowcodeAgentListFieldExtractor {
         if (modelColumns == null) {
             return null;
         }
+        // 优先取 isTree 标记的字段
+        for (SysLcModelColumn column : modelColumns) {
+            if (column.getIsTree() != null && column.getIsTree() == 1) {
+                return column.getColumnName();
+            }
+        }
+        // 回退：取第一个符合类型的查询字段
         for (SysLcModelColumn column : modelColumns) {
             if (isTreeFieldCandidate(column)) {
                 return column.getColumnName();

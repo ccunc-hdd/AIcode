@@ -18,6 +18,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="columnCategory"    column="column_category"    />
         <result property="minLength"    column="min_length"    />
         <result property="maxLength"    column="max_length"    />
+        <result property="span"         column="span"          />
         <result property="minimum"    column="min_value"    />
         <result property="maximum"    column="max_value"    />
         <result property="matchRegExp"    column="match_reg_exp"    />
@@ -35,10 +36,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="relateType"    column="relate_type"   />
         <result property="selectLimit"   column="select_limit"  />
         <result property="relateSearch"  column="relate_search" />
+        <result property="isTree"         column="is_tree" />
     </resultMap>
 
     <sql id="selectSysLcModelColumnVo">
-        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, del_flag, date_format, is_unique, relate, relate_type, select_limit, relate_search from sys_lc_model_column
+        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, span, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, is_tree, del_flag, date_format, is_unique, relate, relate_type, select_limit, relate_search from sys_lc_model_column
     </sql>
 
 
@@ -89,6 +91,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="columnCategory != null">column_category,</if>
             <if test="minLength != null">min_length,</if>
             <if test="maxLength != null">max_length,</if>
+            <if test="span != null">span,</if>
             <if test="minimum != null">min_value,</if>
             <if test="maximum != null">max_value,</if>
             <if test="matchRegExp != null">match_reg_exp,</if>
@@ -105,6 +108,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="relateType != null">relate_type,</if>
             <if test="selectLimit != null">select_limit,</if>
             <if test="relateSearch != null">relate_search,</if>
+            <if test="isTree != null">is_tree,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="id != null">#{id},</if>
@@ -120,6 +124,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="columnCategory != null">#{columnCategory},</if>
             <if test="minLength != null">#{minLength},</if>
             <if test="maxLength != null">#{maxLength},</if>
+            <if test="span != null">#{span},</if>
             <if test="minimum != null">#{minimum},</if>
             <if test="maximum != null">#{maximum},</if>
             <if test="matchRegExp != null">#{matchRegExp},</if>
@@ -136,6 +141,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="relateType != null">#{relateType},</if>
             <if test="selectLimit != null">#{selectLimit},</if>
             <if test="relateSearch != null">#{relateSearch},</if>
+            <if test="isTree != null">#{isTree},</if>
          </trim>
     </insert>
 
@@ -151,6 +157,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="columnCategory != null">column_category = #{columnCategory},</if>
             <if test="minLength != null">min_length = #{minLength},</if>
             <if test="maxLength != null">max_length = #{maxLength},</if>
+            <if test="span != null">span = #{span},</if>
             <if test="minimum != null">min_value = #{minimum},</if>
             <if test="maximum != null">max_value = #{maximum},</if>
             <if test="matchRegExp != null">match_reg_exp = #{matchRegExp},</if>
@@ -167,6 +174,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="relateType != null">relate_type = #{relateType},</if>
             <if test="selectLimit != null">select_limit = #{selectLimit},</if>
             <if test="relateSearch != null">relate_search = #{relateSearch},</if>
+            <if test="isTree != null">is_tree = #{isTree},</if>
         </trim>
         where id = #{id}
     </update>

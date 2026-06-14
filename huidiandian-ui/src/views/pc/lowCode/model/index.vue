@@ -84,6 +84,8 @@
                                     <el-dropdown-menu>
                                         <el-dropdown-item icon="view" @click="handleViewColumns(scope.row)"
                                             v-if="checkPermi(['lowcode:column:query'])">字段维护</el-dropdown-item>
+                                        <el-dropdown-item icon="view" @click="handleViewVisualColumns(scope.row)"
+                                            v-if="checkPermi(['lowcode:column:query'])">可视化字段维护</el-dropdown-item>
                                         <el-dropdown-item icon="document" @click="handleViewDynamicPage(scope.row)"
                                             v-if="checkPermi(['lowcode:design:list'])">动态页面管理</el-dropdown-item>
 
@@ -380,6 +382,11 @@ function handleUpdate(row) {
 /** 查看下属列视图 */
 function handleViewColumns(row) {
     router.push(getAppPath("/columns/model/column/" + row.id));
+}
+
+/** 查看可视化字段维护 */
+function handleViewVisualColumns(row) {
+  router.push(getAppPath("/columns/model/visualColumn/" + row.id));
 }
 
 /** 查看低代码页面列表 */

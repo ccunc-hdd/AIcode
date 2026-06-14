@@ -9,10 +9,7 @@ import { mapToElementTag } from '../mapping/pc-element';
  * @param {number} [spanOverride] 列宽，默认按 componentType 推断 12/24
  */
 export function buildFormItemHtml(col, tableName, modelId, spanOverride) {
-  const span = spanOverride != null
-    ? spanOverride
-    : (isFullRow(col.componentType) ? 24 : 12);
-  return `          <el-col :span="${span}">
+  return `          <el-col :span="${col.span}">
             <el-form-item label="${col.columnComment}" prop="${col.columnName}">
               ${mapToElementTag(col, tableName, modelId)}
             </el-form-item>

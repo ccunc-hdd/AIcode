@@ -6319,3 +6319,12 @@ CREATE TABLE `flow_node_assign` (
   `update_time` datetime DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='自定义SQL审核人配置表';
+
+ALTER TABLE sys_lc_model_column ADD COLUMN span INT DEFAULT 12 COMMENT '前端展示跨度(列宽)';
+UPDATE sys_lc_model_column
+SET span = CASE
+    WHEN component_type IN ('textarea', 'upload', 'image-upload', 'editor', 'code-editor', 'transfer', 'map') THEN 24
+    ELSE 12
+END
+WHERE del_flag = 0;
+ALTER TABLE sys_lc_model_column ADD COLUMN `is_tree` tinyint(1) DEFAULT 0 COMMENT '是否左树显示（1是，0否）' AFTER `is_import`;

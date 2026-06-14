@@ -988,9 +988,9 @@ export function buildListSfcFromParts(table, columns, { treeCol = null, queryCol
 }
 
 export function buildListSfcTemplate(table, columns) {
-  const treeCol = columns.find((c) => c.isQuery === 1 && ['cascader', 'select', 'radio'].includes(c.componentType));
-  const queryCols = columns.filter((c) => c.isQuery === 1 && c !== treeCol);
-  const listCols = columns.filter((c) => c.isList === 1);
+  const treeCol = columns.find((c) => c.isTree == 1);
+  const queryCols = columns.filter((c) => c.isQuery == 1 && c !== treeCol);
+  const listCols = columns.filter((c) => c.isList == 1);
   return buildListSfcFromParts(table, columns, { treeCol, queryCols, listCols });
 }
 
@@ -1277,6 +1277,7 @@ export function isSubTableModel(columns, tableName) {
   if (!Array.isArray(columns) || !tableName) return false;
   const tablePrefix = tableName + '_';
   return columns.some((c) => {
+    if (c.isTree == 1) return false;
     const relate = c.relate ? String(c.relate).trim() : '';
     if (!relate || relate.startsWith('sys_') || relate === tableName || relate.startsWith(tablePrefix)) {
       return false;

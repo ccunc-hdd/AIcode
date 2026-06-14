@@ -1,0 +1,1116 @@
+<template>
+    <div class="app-container">
+        <div class="visual-header">
+            <el-row :gutter="20">
+                <el-col :span="12">
+                    <h3 class="title">{{ modelTable.tableComment || '字段可视化维护' }}</h3>
+                    <p class="subtitle">物理表名：{{ modelTable.tableName }}</p>
+                </el-col>
+                <el-col :span="12" class="text-right">
+                    <el-button type="primary" icon="Save" @click="handleSaveAll">保存所有配置</el-button>
+                    <el-button icon="Refresh" @click="getList">刷新</el-button>
+                </el-col>
+            </el-row>
+        </div>
+
+        <div class="visual-container">
+            <!-- 左侧：组件类型调色板 -->
+            <div class="left-panel">
+                <div class="panel-header">
+                    <el-icon class="icon"><Plus /></el-icon>
+                    <span>字段类型</span>
+                    <span class="count">{{ totalTypeCount }} 种</span>
+                </div>
+                <div class="panel-hint">拖拽类型到中间区域新建字段</div>
+                <div class="type-list">
+                    <template v-for="group in componentTypes" :key="group.name">
+                        <div class="type-group-header">{{ group.name }}</div>
+                        <div
+                            v-for="type in group.items"
+                            :key="type.value"
+                            class="type-item"
+                            draggable="true"
+                            @dragstart="handleTypeDragStart($event, type)"
+                            @dragend="handleDragEnd"
+                        >
+                            <el-icon class="type-icon"><component :is="getTypeIcon(type.label)" /></el-icon>
+                            <div class="type-info">
+                                <span class="type-name">{{ type.remark }}</span>
+                                <span class="type-code">{{ type.label }}</span>
+                            </div>
+                        </div>
+                    </template>
+                </div>
+            </div>
+
+            <!-- 中间：全部字段 -->
+            <div class="center-panel">
+                <div class="panel-header">
+                    <el-icon class="icon"><Grid /></el-icon>
+                    <span>全部字段</span>
+                    <span class="count">{{ fields.length }} 个</span>
+                </div>
+                <div
+                    ref="dropZoneRef"
+                    class="drop-zone"
+                    @dragover.prevent="handleDragOver"
+                    @drop="handleDrop"
+                >
+                    <div v-if="fields.length === 0" class="empty-hint">
+                        <el-icon class="empty-icon"><Plus /></el-icon>
+                        <p>从左侧拖拽字段类型到此处新建字段</p>
+                    </div>
+                    <el-row :gutter="20" v-else>
+                        <el-col
+                            v-for="(field, index) in fields"
+                            :key="field.id || field._tempId"
+                            :span="field.span || getDefaultSpan(field.componentType)"
+                        >
+                            <div
+                                class="field-card"
+                                :class="[
+                                    activeField && fieldEquals(activeField, field) ? 'is-active' : '',
+                                    dropTargetIndex === index ? 'is-drag-over' : ''
+                                ]"
+                                draggable="true"
+                                @dragstart="handleFieldDragStart($event, index)"
+                                @click="selectField(field)"
+                            >
+                                <div class="drag-handle" @click.stop>
+                                    <el-icon><Rank /></el-icon>
+                                </div>
+                                <div class="field-content">
+                                    <div class="field-main">
+                                        <el-input
+                                            v-model="field.columnComment"
+                                            class="comment-input"
+                                            placeholder="字段名称"
+                                            size="small"
+                                            @click.stop
+                                            @input="handleCommentInput(field, $event)"
+                                            @change="markChanged(field)"
+                                        />
+                                        <span class="field-label">{{ field.columnName }}</span>
+                                        <el-tag v-if="field.span" size="small" type="info" class="span-badge">span {{ field.span }}</el-tag>
+                                    </div>
+                                    <div class="field-props">
+                                        <el-select
+                                            v-model="field.componentType"
+                                            class="component-select"
+                                            placeholder="控件类型"
+                                            size="small"
+                                            @click.stop
+                                            @change="handleComponentTypeChange(field)"
+                                        >
+                                            <el-option
+                                                v-for="dict in lc_component_to_mysql_type"
+                                                :key="dict.value"
+                                                :label="dict.remark"
+                                                :value="dict.label"
+                                            />
+                                        </el-select>
+                                        <div class="props-row">
+                                            <label class="prop-label" @click.stop>
+                                                <el-switch
+                                                    v-model="field.isRequired"
+                                                    :active-value="1"
+                                                    :inactive-value="0"
+                                                    size="small"
+                                                    @change="markChanged(field)"
+                                                />
+                                                <span>必填</span>
+                                            </label>
+                                            <label class="prop-label" @click.stop>
+                                                <el-switch
+                                                    v-model="field.isQuery"
+                                                    :active-value="1"
+                                                    :inactive-value="0"
+                                                    size="small"
+                                                    @change="markChanged(field)"
+                                                />
+                                                <span>查询</span>
+                                            </label>
+                                            <label class="prop-label" @click.stop>
+                                                <el-switch
+                                                    v-model="field.isList"
+                                                    :active-value="1"
+                                                    :inactive-value="0"
+                                                    size="small"
+                                                    @change="markChanged(field)"
+                                                />
+                                                <span>列表</span>
+                                            </label>
+                                            <label class="prop-label" @click.stop>
+                                                <el-switch
+                                                    v-model="field.isInsert"
+                                                    :active-value="1"
+                                                    :inactive-value="0"
+                                                    size="small"
+                                                    @change="markChanged(field)"
+                                                />
+                                                <span>添加</span>
+                                            </label>
+                                            <label class="prop-label" @click.stop>
+                                                <el-switch
+                                                    v-model="field.isEdit"
+                                                    :active-value="1"
+                                                    :inactive-value="0"
+                                                    size="small"
+                                                    @change="markChanged(field)"
+                                                />
+                                                <span>编辑</span>
+                                            </label>
+                                        </div>
+                                    </div>
+                                </div>
+                                <div class="field-actions">
+                                    <el-button
+                                        size="small"
+                                        type="danger"
+                                        icon="Delete"
+                                        link
+                                        @click.stop="removeField(index)"
+                                    />
+                                </div>
+                            </div>
+                        </el-col>
+                    </el-row>
+                </div>
+            </div>
+
+            <!-- 右侧：字段属性 -->
+            <div class="right-panel">
+                <div class="panel-header">
+                    <el-icon class="icon"><Setting /></el-icon>
+                    <span>字段属性</span>
+                </div>
+                <div v-if="activeField" ref="fieldDetailRef" class="field-detail">
+                    <el-form :model="activeField" label-width="90px" size="small">
+                      <el-form-item label="字段名称" required>
+                        <el-input v-model="activeField.columnComment" @input="handleCommentInput(activeField, $event)" @change="markChanged(activeField)" />
+                      </el-form-item>
+                        <el-form-item label="物理名称" required>
+                            <el-input v-model="activeField.columnName" :disabled="!!activeField.id" placeholder="小写字母+下划线" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-form-item label="数据类型">
+                            <el-input v-model="activeField.columnType" :disabled="true" />
+                        </el-form-item>
+                        <el-form-item label="控件类型">
+                            <el-select v-model="activeField.componentType" style="width:100%" @change="handleComponentTypeChange(activeField)">
+                                <el-option
+                                    v-for="dict in lc_component_to_mysql_type"
+                                    :key="dict.value"
+                                    :label="dict.remark"
+                                    :value="dict.label"
+                                />
+                            </el-select>
+                        </el-form-item>
+                        <el-form-item label="显示排序">
+                            <el-input-number v-model="activeField.sortOrder" :min="0" style="width:100%" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-form-item label="列宽">
+                            <el-select v-model="activeField.span" style="width:100%" @change="markChanged(activeField)">
+                                <el-option
+                                    v-for="n in 24"
+                                    :key="n"
+                                    :label="n + '/24'"
+                                    :value="n"
+                                />
+                            </el-select>
+                        </el-form-item>
+                        <el-divider content-position="left">页面显示</el-divider>
+                        <el-form-item label="必填">
+                            <el-switch v-model="activeField.isRequired" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-form-item label="查询">
+                            <el-switch v-model="activeField.isQuery" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-form-item label="列表">
+                            <el-switch v-model="activeField.isList" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-form-item label="添加">
+                            <el-switch v-model="activeField.isInsert" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-form-item label="编辑">
+                            <el-switch v-model="activeField.isEdit" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-form-item label="详情">
+                            <el-switch v-model="activeField.isDetail" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-divider content-position="left">导入导出</el-divider>
+                        <el-form-item label="导出">
+                            <el-switch v-model="activeField.isExport" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-form-item label="导入">
+                            <el-switch v-model="activeField.isImport" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-divider content-position="left">校验规则</el-divider>
+                        <el-form-item label="是否唯一">
+                            <el-radio-group v-model="activeField.isUnique" @change="markChanged(activeField)">
+                                <el-radio :label="1">是</el-radio>
+                                <el-radio :label="0">否</el-radio>
+                            </el-radio-group>
+                        </el-form-item>
+                        <el-form-item label="日期格式" v-if="DATE_COMPONENTS.includes(activeField.componentType)">
+                            <el-input v-model="activeField.dateFormat" placeholder="YYYY-MM-DD" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-form-item label="数值范围" v-if="NUMBER_COMPONENTS.includes(activeField.componentType)">
+                            <el-row :gutter="8">
+                                <el-col :span="11">
+                                    <el-input-number v-model="activeField.minimum" :min="0" placeholder="最小值" style="width:100%" @change="markChanged(activeField)" />
+                                </el-col>
+                                <el-col :span="2" style="text-align:center;line-height:32px;">~</el-col>
+                                <el-col :span="11">
+                                    <el-input-number v-model="activeField.maximum" :min="0" placeholder="最大值" style="width:100%" @change="markChanged(activeField)" />
+                                </el-col>
+                            </el-row>
+                        </el-form-item>
+                        <el-form-item label="字符长度" v-if="TEXT_COMPONENTS.includes(activeField.componentType)">
+                            <el-row :gutter="8">
+                                <el-col :span="11">
+                                    <el-input-number v-model="activeField.minLength" :min="0" placeholder="最小长度" style="width:100%" @change="markChanged(activeField)" />
+                                </el-col>
+                                <el-col :span="2" style="text-align:center;line-height:32px;">~</el-col>
+                                <el-col :span="11">
+                                    <el-input-number v-model="activeField.maxLength" :min="0" placeholder="最大长度" style="width:100%" @change="markChanged(activeField)" />
+                                </el-col>
+                            </el-row>
+                        </el-form-item>
+                        <el-form-item label="正则验证" v-if="TEXT_COMPONENTS.includes(activeField.componentType)">
+                            <el-input v-model="activeField.matchRegExp" placeholder="请输入正则表达式" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-form-item label="关联模型" v-if="activeField.componentType === 'input-relate'">
+                            <el-input v-model="activeField.relate" placeholder="选择关联表" readonly>
+                                <template #append>
+                                    <el-button icon="Search" @click="handleSelectRelateTable" />
+                                </template>
+                            </el-input>
+                        </el-form-item>
+                        <el-form-item label="选择类别" v-if="activeField.componentType === 'input-relate'">
+                            <el-select v-model="activeField.relateType" style="width:100%" @change="markChanged(activeField)">
+                                <el-option label="选择他表数据" value="select" />
+                                <el-option label="部分填写" value="part_fill" />
+                                <el-option label="添加他表数据" value="insert" />
+                                <el-option label="多模块选择" value="multi_module" />
+                                <el-option label="快速添加" value="quick_add" />
+                            </el-select>
+                        </el-form-item>
+                        <el-form-item label="数量限制" v-if="['input-relate', 'upload', 'image-upload'].includes(activeField.componentType)">
+                            <el-input-number v-model="activeField.selectLimit" :min="1" style="width:100%" @change="markChanged(activeField)" />
+                        </el-form-item>
+                        <el-divider content-position="left" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType)">数据源配置</el-divider>
+                        <el-form-item label="字典/分类配置" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType)">
+                            <el-button type="primary" link icon="Setting" @click="handleEditCategory(activeField)">配置节点</el-button>
+                        </el-form-item>
+                        <el-form-item label="左树显示" v-if="TREE_DISPLAY_COMPONENTS.includes(activeField.componentType)">
+                            <el-switch v-model="activeField.isTree" :active-value="1" :inactive-value="0" @change="handleIsTreeChange(activeField)" />
+                            <span style="margin-left:8px;font-size:12px;color:#909399;">开启后将在列表页左侧显示树形分类</span>
+                        </el-form-item>
+                    </el-form>
+                </div>
+                <div v-else class="empty-detail">
+                    <el-icon class="empty-icon"><Info /></el-icon>
+                    <p>点击中间字段查看属性</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 关联表选择对话框 -->
+    <el-dialog title="选择关联模型" v-model="tableSelectOpen" width="800px" append-to-body>
+        <el-table v-loading="tableSelectLoading" :data="tableSelectList" max-height="400">
+            <el-table-column label="模块名称" align="center" prop="moduleName" />
+            <el-table-column label="物理名称" align="center" prop="tableName" />
+            <el-table-column label="表描述" align="center" prop="tableComment" />
+            <el-table-column label="操作" align="center">
+                <template #default="scope">
+                    <el-button link type="primary" icon="Check" @click="handleRelateTableSelected(scope.row)">选择</el-button>
+                </template>
+            </el-table-column>
+        </el-table>
+    </el-dialog>
+</template>
+
+<script setup name="VisualColumn">
+import { listModelColumn, getModelTable, updateModelColumn, updateModelColumnSort, addModelColumn, batchSaveModelColumn, listModelTable } from "@/api/lowCode/model";
+import { getCurrentInstance, ref, onMounted, nextTick, watchEffect, computed } from "vue";
+import { useRoute } from "vue-router";
+import { getAppPath } from '@/utils/huidiandian';
+import { List, Grid, Setting, Plus, Check, Rank, Edit, Ticket, Document, Timer, Select as SelectIcon, Upload, Link, Phone, Star } from '@element-plus/icons-vue';
+import { useDict } from "@/utils/dict";
+import { pinyin } from 'pinyin-pro';
+
+const { proxy } = getCurrentInstance();
+const route = useRoute();
+
+const { lc_component_to_mysql_type } = useDict("lc_component_to_mysql_type");
+
+// 组件类型常量
+const DATE_COMPONENTS = ['date-picker', 'time-picker', 'time-select'];
+const NUMBER_COMPONENTS = ['input-number', 'slider', 'rate'];
+const TEXT_COMPONENTS = ['input', 'textarea'];
+
+// 全宽组件：占据一整行
+const FULL_ROW_COMPONENTS = ['textarea', 'upload', 'image-upload', 'editor', 'code-editor', 'transfer', 'map'];
+
+// 需要远程数据源配置的组件类型
+const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"];
+
+// 支持左树显示的组件类型
+const TREE_DISPLAY_COMPONENTS = ["select", "radio", "cascader", "tree-select"];
+
+/** 根据组件类型获取默认列宽 */
+function getDefaultSpan(componentType) {
+    return FULL_ROW_COMPONENTS.includes(componentType) ? 24 : 12;
+}
+
+/** 字段名称输入时自动生成物理名称（仅新增模式） */
+function handleCommentInput(field, val) {
+    if (field.id != null || !val) return;
+    if (field.columnName && field._autoInitial !== field.columnName) return; // 用户已手动修改
+    const initials = pinyin(val, { pattern: 'first', type: 'array' }).join('').toLowerCase();
+    const safeInitials = initials.replace(/[^a-z0-9_]/g, '');
+    field.columnName = safeInitials || '';
+    field._autoInitial = safeInitials;
+}
+
+const modelTable = ref({});
+const fields = ref([]);
+const activeField = ref(null);
+const fieldDetailRef = ref(null);
+const dropZoneRef = ref(null);
+const componentTypes = ref([]);
+const draggingType = ref(null);
+const draggingFieldIndex = ref(-1);
+const dropTargetIndex = ref(-1);
+const _tempIdCounter = ref(0);
+
+const tableIdParam = ref(route.params && route.params.id);
+
+/** 组件类型图标映射 */
+function getTypeIcon(type) {
+    const iconMap = {
+        'input': Edit,
+        'textarea': Document,
+        'input-number': Ticket,
+        'select': SelectIcon,
+        'radio': SelectIcon,
+        'checkbox': SelectIcon,
+        'date-picker': Timer,
+        'time-picker': Timer,
+        'time-select': Timer,
+        'switch': Plus,
+        'slider': Rank,
+        'rate': Star,
+        'upload': Upload,
+        'image-upload': Upload,
+        'cascader': List,
+        'tree-select': List,
+        'input-relate': Link,
+        'relate-dept': Link,
+        'relate-user': Link,
+        'transfer': List,
+        'checkbox-group': SelectIcon,
+        'phone': Phone,
+        'editor': Document,
+    };
+    return iconMap[type] || Edit;
+}
+
+/** 组件类型分类映射 */
+const TYPE_CATEGORIES = [
+    {
+        name: '输入型组件',
+        labels: ['input', 'textarea', 'input-number', 'date-picker', 'time-picker', 'time-select', 'switch', 'slider', 'rate', 'phone', 'editor']
+    },
+    {
+        name: '选择型组件',
+        labels: ['select', 'radio', 'checkbox', 'cascader', 'tree-select', 'transfer', 'checkbox-group']
+    },
+    {
+        name: '关联型组件',
+        labels: ['input-relate', 'relate-dept', 'relate-user']
+    },
+    {
+        name: '上传型组件',
+        labels: ['upload', 'image-upload']
+    }
+];
+
+/** 获取组件类型分类组 */
+function groupComponentTypes(dict) {
+    return TYPE_CATEGORIES.map(cat => ({
+        name: cat.name,
+        items: dict.filter(t => cat.labels.includes(t.label))
+    })).filter(g => g.items.length > 0);
+}
+
+/** 组件类型总数 */
+const totalTypeCount = computed(() => {
+    return componentTypes.value.reduce((sum, g) => sum + g.items.length, 0);
+});
+
+/** 初始化组件类型列表 */
+function initComponentTypes() {
+    if (lc_component_to_mysql_type.value && lc_component_to_mysql_type.value.length > 0) {
+        componentTypes.value = groupComponentTypes(lc_component_to_mysql_type.value);
+    } else {
+        // 字典加载完成前的默认数据
+        const fallback = [
+            { label: 'input', remark: '文本输入', value: 'varchar(255)' },
+            { label: 'textarea', remark: '文本域', value: 'text' },
+            { label: 'input-number', remark: '数值输入', value: 'int(11)' },
+            { label: 'select', remark: '下拉选择', value: 'varchar(100)' },
+            { label: 'radio', remark: '单选框', value: 'varchar(50)' },
+            { label: 'checkbox', remark: '多选框', value: 'varchar(200)' },
+            { label: 'date-picker', remark: '日期选择', value: 'datetime' },
+            { label: 'switch', remark: '开关', value: 'char(1)' },
+            { label: 'upload', remark: '文件上传', value: 'varchar(500)' },
+            { label: 'image-upload', remark: '图片上传', value: 'varchar(500)' },
+        ];
+        componentTypes.value = groupComponentTypes(fallback);
+    }
+}
+
+/** 监听字典加载 */
+watchEffect(() => {
+    if (lc_component_to_mysql_type.value && lc_component_to_mysql_type.value.length > 0) {
+        initComponentTypes();
+    }
+});
+
+function getList() {
+    const params = {
+        page: 1,
+        size: 200,
+        tableId: tableIdParam.value,
+        columnCategory: 'business'
+    };
+    listModelColumn(params).then(response => {
+        const records = response.data.records || [];
+        fields.value = records.filter(item => item.columnCategory === 'business').map(item => ({
+            ...item,
+            span: item.span != null ? item.span : getDefaultSpan(item.componentType),
+            isTree: item.isTree != null ? item.isTree : 0,
+            isQuery: item.isQuery != null ? item.isQuery : 0,
+            isRequired: item.isRequired != null ? item.isRequired : 0,
+            isList: item.isList != null ? item.isList : 0,
+            isInsert: item.isInsert != null ? item.isInsert : 0,
+            isEdit: item.isEdit != null ? item.isEdit : 0,
+            isDetail: item.isDetail != null ? item.isDetail : 0,
+            isExport: item.isExport != null ? item.isExport : 0,
+            isImport: item.isImport != null ? item.isImport : 0,
+            _isChanged: false
+        }));
+        fields.value.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+        if (activeField.value) {
+            const stillExist = fields.value.find(f => f.id === activeField.value.id);
+            if (!stillExist) {
+                activeField.value = null;
+            }
+        }
+    });
+}
+
+/** 创建空字段模板 */
+function createEmptyField(typeLabel) {
+    const dict = lc_component_to_mysql_type.value.find(d => d.label === typeLabel);
+    _tempIdCounter.value++;
+    return {
+        _tempId: 'new_' + _tempIdCounter.value,
+        id: undefined,
+        tableId: tableIdParam.value,
+        columnName: '',
+        columnComment: '',
+        columnType: dict ? dict.value : 'varchar(255)',
+        componentType: typeLabel || 'input',
+        span: getDefaultSpan(typeLabel),
+        columnCategory: 'business',
+        sortOrder: fields.value.length + 1,
+        isRequired: 0,
+        isQuery: 0,
+        isList: 1,
+        isInsert: 1,
+        isEdit: 1,
+        isDetail: 1,
+        isExport: 1,
+        isImport: 1,
+        isUnique: 0,
+        selectLimit: 1,
+        relate: undefined,
+        relateType: undefined,
+        minimum: undefined,
+        maximum: undefined,
+        minLength: undefined,
+        maxLength: undefined,
+        matchRegExp: undefined,
+        dateFormat: '',
+        isTree: 0,
+        _isChanged: true
+    };
+}
+
+/** 安全的字段对象对比：避免 undefined === undefined 导致全部高亮 */
+function fieldEquals(a, b) {
+    if (!a || !b) return false;
+    if (a.id != null && b.id != null) return a.id === b.id;
+    if (a._tempId != null && b._tempId != null) return a._tempId === b._tempId;
+    return a === b;
+}
+
+// === 拖拽处理 ===
+
+/** 左侧类型拖拽开始 */
+function handleTypeDragStart(event, type) {
+    draggingType.value = type;
+    event.dataTransfer.effectAllowed = 'copy';
+    event.dataTransfer.setData('text/plain', type.label);
+}
+
+function handleDragEnd() {
+    draggingType.value = null;
+    draggingFieldIndex.value = -1;
+    dropTargetIndex.value = -1;
+}
+
+/** 父容器统一处理 dragover：计算插入位置 */
+function handleDragOver(event) {
+    const dropZone = event.currentTarget;
+    const rect = dropZone.getBoundingClientRect();
+    const y = event.clientY - rect.top;
+
+    // 根据鼠标 Y 坐标计算插入位置
+    const children = dropZone.querySelectorAll('.field-card');
+    let targetIdx = children.length;
+    children.forEach((child, idx) => {
+        const childRect = child.getBoundingClientRect();
+        const childMid = childRect.top - rect.top + childRect.height / 2;
+        if (y < childMid && targetIdx > idx) {
+            targetIdx = idx;
+        }
+    });
+    dropTargetIndex.value = targetIdx;
+    event.dataTransfer.dropEffect = draggingType.value ? 'copy' : 'move';
+}
+
+/** 父容器统一处理 drop */
+function handleDrop(event) {
+    if (draggingType.value) {
+        // 从左侧调色板拖拽 - 在目标位置新建字段
+        const targetIdx = dropTargetIndex.value >= 0 ? dropTargetIndex.value : fields.value.length;
+        const newField = createEmptyField(draggingType.value.label);
+        fields.value.splice(targetIdx, 0, newField);
+        // 更新后续字段排序
+        fields.value.forEach((f, idx) => {
+            f.sortOrder = idx + 1;
+        });
+        draggingType.value = null;
+        dropTargetIndex.value = -1;
+        selectField(newField);
+        proxy.$modal.msgSuccess('已添加新字段：' + newField.columnComment);
+    } else if (draggingFieldIndex.value >= 0) {
+        // 中间字段排序拖拽
+        let targetIdx = dropTargetIndex.value;
+        if (targetIdx < 0) targetIdx = fields.value.length;
+
+        // 从原位置移除
+        const item = fields.value.splice(draggingFieldIndex.value, 1)[0];
+        // 调整目标索引（移除源后位置偏移）
+        const adjustedTarget = draggingFieldIndex.value < targetIdx ? targetIdx - 1 : targetIdx;
+        fields.value.splice(adjustedTarget, 0, item);
+
+        // 更新排序
+        fields.value.forEach((f, idx) => {
+            if (f.sortOrder !== idx + 1) {
+                f.sortOrder = idx + 1;
+                f._isChanged = true;
+            }
+        });
+        draggingFieldIndex.value = -1;
+        dropTargetIndex.value = -1;
+    }
+}
+
+/** 中间字段拖拽开始 */
+function handleFieldDragStart(event, index) {
+    draggingFieldIndex.value = index;
+    event.dataTransfer.effectAllowed = 'move';
+}
+
+// === 字段操作 ===
+
+/** 点击选中字段，右侧显示详情 */
+function selectField(field) {
+    activeField.value = field;
+    nextTick(() => {
+        if (fieldDetailRef.value) {
+            fieldDetailRef.value.scrollTop = 0;
+        }
+    });
+}
+
+/** 滚动到指定字段卡片 */
+function scrollToField(field) {
+    nextTick(() => {
+        const card = dropZoneRef.value?.querySelector('.field-card.is-active');
+        if (card) {
+            card.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }
+    });
+}
+
+/** 标记字段已修改 */
+function markChanged(field) {
+    field._isChanged = true;
+}
+
+/** 控件类型变更联动SQL类型 */
+function handleComponentTypeChange(field) {
+    const dict = lc_component_to_mysql_type.value.find(item => item.label === field.componentType);
+    if (dict) {
+        field.columnType = dict.value;
+    }
+    field._isChanged = true;
+}
+
+/** 移除字段 */
+function removeField(index) {
+    const field = fields.value[index];
+    proxy.$modal.confirm('确认移除字段"' + (field.columnComment || field.columnName || '未命名') + '"？').then(() => {
+        fields.value.splice(index, 1);
+        fields.value.forEach((f, idx) => {
+            if (f.sortOrder !== idx + 1) {
+                f.sortOrder = idx + 1;
+                f._isChanged = true;
+            }
+        });
+        if (activeField.value && (activeField.value.id === field.id || activeField.value._tempId === field._tempId)) {
+            activeField.value = fields.value.length > 0 ? fields.value[Math.min(index, fields.value.length - 1)] : null;
+        }
+    }).catch(() => {});
+}
+
+/** 批量保存 */
+function handleSaveAll() {
+    const changedFields = fields.value.filter(f => f._isChanged);
+    if (changedFields.length === 0) {
+        proxy.$modal.msgInfo('没有需要保存的更改');
+        return;
+    }
+
+    // 校验新建字段必须有名称
+    const unnamedField = changedFields.find(f => !f.id && !f.columnName);
+    if (unnamedField) {
+        proxy.$modal.msgError('新建字段必须填写物理名称');
+        return;
+    }
+
+    proxy.$modal.confirm('确认保存所有字段配置？共 ' + changedFields.length + ' 项变更').then(() => {
+        // 准备保存数据 - 去掉内部标记
+        const saveData = changedFields.map(f => {
+            const data = { ...f };
+            delete data._isChanged;
+            delete data._tempId;
+            delete data._autoInitial;
+            return data;
+        });
+
+        batchSaveModelColumn(saveData).then(() => {
+            // 保存排序
+            const sortData = fields.value.map((field, index) => ({
+                id: field.id,
+                sortOrder: index + 1
+            }));
+            return updateModelColumnSort(sortData);
+        }).then(() => {
+            proxy.$modal.msgSuccess('保存成功');
+            activeField.value = null;
+            getList();
+        }).catch(err => {
+            proxy.$modal.msgError('保存失败：' + (err.message || '未知错误'));
+        });
+    }).catch(() => {});
+}
+
+/** 左树显示切换：同一模块仅允许一个字段开启 */
+function handleIsTreeChange(field) {
+    if (field.isTree === 1) {
+        fields.value.forEach(f => {
+            if (f !== field && f.isTree === 1) {
+                f.isTree = 0;
+                f._isChanged = true;
+            }
+        });
+    }
+    field._isChanged = true;
+}
+
+/** 跳转到分类配置页面 */
+function handleEditCategory(field) {
+    let categoryType = '';
+    if (modelTable.value && modelTable.value.tableName) {
+        categoryType = `${modelTable.value.tableName}_${field.columnName}`;
+    }
+
+    if (categoryType) {
+        proxy.$tab.openPage("分类配置", getAppPath('/system/tree'), { categoryType: categoryType });
+    } else {
+        proxy.$modal.msgWarning("无法找到类别标识，请先保存该字段配置");
+    }
+}
+
+/** 关联表选择（简化 - 弹出表选择对话框） */
+const tableSelectList = ref([]);
+const tableSelectLoading = ref(false);
+const tableSelectOpen = ref(false);
+
+function handleSelectRelateTable() {
+    tableSelectOpen.value = true;
+    tableSelectLoading.value = true;
+    listModelTable({ page: 1, size: 50 }).then(response => {
+        tableSelectList.value = response.data.records || [];
+        tableSelectLoading.value = false;
+    }).catch(() => {
+        tableSelectLoading.value = false;
+    });
+}
+
+function handleRelateTableSelected(row) {
+    activeField.value.relate = row.tableName;
+    activeField.value._isChanged = true;
+    tableSelectOpen.value = false;
+}
+
+onMounted(() => {
+    initComponentTypes();
+    if (tableIdParam.value) {
+        getModelTable(tableIdParam.value).then(response => {
+            modelTable.value = response.data;
+        });
+    }
+    getList();
+});
+</script>
+
+<style scoped>
+.app-container {
+    padding: 20px;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    background: #f5f7fa;
+}
+
+.visual-header {
+    background: #fff;
+    padding: 20px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+    flex-shrink: 0;
+}
+
+.title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #303133;
+    margin: 0 0 8px 0;
+}
+
+.subtitle {
+    font-size: 14px;
+    color: #909399;
+    margin: 0;
+}
+
+.visual-container {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    gap: 20px;
+    overflow: hidden;
+}
+
+.left-panel,
+.center-panel,
+.right-panel {
+    background: #fff;
+    border-radius: 8px;
+    box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+}
+
+.left-panel {
+    width: 200px;
+    flex-shrink: 0;
+}
+
+.center-panel {
+    flex: 1;
+    min-width: 0;
+}
+
+.right-panel {
+    width: 340px;
+    flex-shrink: 0;
+}
+
+.panel-header {
+    display: flex;
+    align-items: center;
+    padding: 14px 16px;
+    border-bottom: 1px solid #ebeeef;
+    font-weight: 600;
+    color: #303133;
+    flex-shrink: 0;
+}
+
+.panel-header .icon {
+    margin-right: 8px;
+    color: #409eff;
+}
+
+.panel-header .count {
+    margin-left: auto;
+    font-size: 12px;
+    color: #909399;
+    font-weight: normal;
+    background: #f5f7fa;
+    padding: 2px 8px;
+    border-radius: 10px;
+}
+
+.panel-hint {
+    padding: 8px 16px;
+    font-size: 12px;
+    color: #909399;
+    background: #fafafa;
+    border-bottom: 1px solid #f0f0f0;
+    flex-shrink: 0;
+}
+
+.type-list {
+    flex: 1;
+    overflow-y: auto;
+    padding: 4px 8px;
+}
+
+.type-group-header {
+    font-size: 12px;
+    font-weight: 600;
+    color: #606266;
+    padding: 10px 8px 4px;
+    position: sticky;
+    top: 0;
+    background: #fff;
+    z-index: 1;
+}
+
+.type-item {
+    display: flex;
+    align-items: center;
+    padding: 10px 12px;
+    margin-bottom: 4px;
+    background: #f8f9fa;
+    border-radius: 6px;
+    cursor: grab;
+    transition: all 0.2s;
+    border: 1px solid transparent;
+    user-select: none;
+}
+
+.type-item:hover {
+    background: #f0f5ff;
+    border-color: #c6e2ff;
+    transform: translateX(2px);
+}
+
+.type-item:active {
+    cursor: grabbing;
+    background: #e6f0ff;
+}
+
+.type-icon {
+    font-size: 18px;
+    color: #409eff;
+    margin-right: 10px;
+    flex-shrink: 0;
+}
+
+.type-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.type-name {
+    display: block;
+    font-size: 13px;
+    color: #303133;
+    font-weight: 500;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.type-code {
+    display: block;
+    font-size: 11px;
+    color: #909399;
+    margin-top: 2px;
+    font-family: monospace;
+}
+
+.drop-zone {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+}
+
+.empty-hint {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    height: 200px;
+    color: #909399;
+    border: 2px dashed #d9d9d9;
+    border-radius: 8px;
+}
+
+.empty-icon {
+    font-size: 48px;
+    margin-bottom: 12px;
+    color: #c0c4cc;
+}
+
+.field-card {
+    display: flex;
+    align-items: stretch;
+    padding: 14px 16px;
+    margin-bottom: 10px;
+    background: #f8fafc;
+    border-radius: 8px;
+    border: 1px solid #e2e8f0;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+
+.field-card:hover {
+    border-color: #409eff;
+    box-shadow: 0 0 8px rgba(64, 158, 255, 0.15);
+}
+
+.field-card.is-active {
+    border-color: #409eff;
+    background: #f0f7ff;
+    box-shadow: 0 0 0 2px rgba(64, 158, 255, 0.2);
+}
+
+.field-card.is-drag-over {
+    border-color: #67c23a;
+    box-shadow: 0 0 0 2px rgba(103, 194, 58, 0.3);
+    background: #f0f9eb;
+}
+
+.drag-handle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 28px;
+    margin-right: 12px;
+    color: #909399;
+    cursor: grab;
+    flex-shrink: 0;
+}
+
+.drag-handle:active {
+    cursor: grabbing;
+}
+
+.field-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.field-main {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.comment-input {
+    flex: 1;
+    max-width: 180px;
+}
+
+.field-label {
+    font-size: 12px;
+    color: #606266;
+    background: #e8edf3;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-family: monospace;
+    flex-shrink: 0;
+}
+
+.field-props {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+}
+
+.component-select {
+    width: 130px;
+}
+
+.props-row {
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+}
+
+.prop-label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 12px;
+    color: #606266;
+    white-space: nowrap;
+}
+
+.field-actions {
+    display: flex;
+    align-items: center;
+    margin-left: 10px;
+    flex-shrink: 0;
+}
+
+.field-detail {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+}
+
+.empty-detail {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: #909399;
+}
+
+.span-badge {
+    margin-left: auto;
+    flex-shrink: 0;
+}
+
+.text-right {
+    text-align: right;
+}
+</style>

@@ -286,12 +286,21 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             modelColumn.setColumnType("VARCHAR(255)");
         }
 
+        // span 默认值为 12
+        if (modelColumn.getSpan() == null || modelColumn.getSpan() == 0) {
+            modelColumn.setSpan(12);
+        }
+
         modelColumn.setId(IdUtils.getSnowflakeId());
         modelColumn.setCreateTime(DateUtils.getNowDate());
         if (LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
             initModelCategoryTree(table, modelColumn);
         }
         int rows = sysLcModelColumnMapper.insertSysLcModelColumn(modelColumn);
+        // 左树显示唯一性约束：新增字段 isTree=1 时清除同表其他字段的标记
+        if (modelColumn.getIsTree() != null && modelColumn.getIsTree() == 1 && modelColumn.getTableId() != null) {
+            clearOtherTreeFields(modelColumn);
+        }
 
         String columnType = modelColumn.getColumnType();
         String componentType = modelColumn.getComponentType();
@@ -332,7 +341,15 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @CacheEvict(value = "lcModelColumn", key = "#modelColumn.tableId")
     public int updateModelColumn(SysLcModelColumn modelColumn) {
         validateModelColumn(modelColumn);
+        // span 默认值为 12
+        if (modelColumn.getSpan() == null || modelColumn.getSpan() == 0) {
+            modelColumn.setSpan(12);
+        }
         int rows = sysLcModelColumnMapper.updateSysLcModelColumn(modelColumn);
+        // 左树显示唯一性约束：同一模块仅允许一个字段 isTree=1
+        if (modelColumn.getIsTree() != null && modelColumn.getIsTree() == 1 && modelColumn.getTableId() != null) {
+            clearOtherTreeFields(modelColumn);
+        }
         boolean hasOptionData = StringUtils.isNotEmpty(modelColumn.getOptions())
                 || StringUtils.isNotEmpty(modelColumn.getRelateSearch());
         if (hasOptionData && LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())) {
@@ -505,6 +522,25 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                     }
                 }
                 insertModelColumn(column);
+            }
+        }
+    }
+
+    /**
+     * 左树显示唯一性：清除同一表下其他字段的 isTree 标记
+     */
+    private void clearOtherTreeFields(SysLcModelColumn modelColumn) {
+        SysLcModelColumn query = new SysLcModelColumn();
+        query.setTableId(modelColumn.getTableId());
+        List<SysLcModelColumn> siblings = sysLcModelColumnMapper.selectListWithParam(query);
+        if (siblings == null || siblings.isEmpty()) {
+            return;
+        }
+        for (SysLcModelColumn sibling : siblings) {
+            if (!sibling.getId().equals(modelColumn.getId()) && sibling.getIsTree() != null && sibling.getIsTree() == 1) {
+                sibling.setIsTree(0);
+                sibling.setUpdateTime(DateUtils.getNowDate());
+                sysLcModelColumnMapper.updateSysLcModelColumn(sibling);
             }
         }
     }

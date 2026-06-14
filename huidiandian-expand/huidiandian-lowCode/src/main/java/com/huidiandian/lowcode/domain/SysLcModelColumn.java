@@ -42,6 +42,9 @@ public class SysLcModelColumn implements Serializable {
     /** 最大长度 */
     private Integer maxLength;
 
+    /** 前端展示跨度(列宽) */
+    private Integer span;
+
     /** 最小值 */
     private java.math.BigDecimal minimum;
 
@@ -104,6 +107,9 @@ public class SysLcModelColumn implements Serializable {
 
     /** 搜索配置 */
     private String relateSearch;
+
+    /** 是否左树显示（1是，0否） */
+    private Integer isTree;
 
     // Getters and Setters
 
@@ -267,6 +273,14 @@ public class SysLcModelColumn implements Serializable {
         this.maxLength = maxLength;
     }
 
+    public Integer getSpan() {
+        return span;
+    }
+
+    public void setSpan(Integer span) {
+        this.span = span;
+    }
+
     public java.math.BigDecimal getMinimum() {
         return minimum;
     }
@@ -359,6 +373,14 @@ public class SysLcModelColumn implements Serializable {
         this.options = options;
     }
 
+    public Integer getIsTree() {
+        return isTree;
+    }
+
+    public void setIsTree(Integer isTree) {
+        this.isTree = isTree;
+    }
+
     @Override
     public String toString() {
         return "SysLcModelColumn{" +
@@ -389,6 +411,7 @@ public class SysLcModelColumn implements Serializable {
                 ", relateSearch='" + relateSearch + '\'' +
                 ", options='" + options + '\'' +
                 ", selectLimit=" + selectLimit +
+                ", isTree=" + isTree +
                 '}';
     }
 }

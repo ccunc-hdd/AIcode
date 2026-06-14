@@ -40,11 +40,12 @@ export function buildAgentListSfcTemplate(table, columns, spec = {}) {
 const TREE_FIELD_COMPONENT_TYPES = ['radio', 'select', 'cascader', 'tree-select'];
 
 export function buildAgentListSfcFromModelColumns(table, columns) {
-  const treeCol = columns.find(
-    (c) => c.isQuery === 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
-  );
+  const treeCol = columns.find((c) => c.isTree == 1)
+    || columns.find(
+      (c) => c.isQuery == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)
+    );
   const queryFields = columns
-    .filter((c) => c.isQuery === 1 && c !== treeCol)
+    .filter((c) => c.isQuery == 1 && c !== treeCol)
     .map((c) => c.columnName);
   const listFields = columns.filter((c) => c.isList === 1).map((c) => c.columnName);
   return buildAgentListSfcTemplate(table, columns, {
