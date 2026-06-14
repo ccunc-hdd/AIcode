@@ -8,6 +8,7 @@ import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
@@ -20,6 +21,7 @@ import com.huidiandian.lowcode.domain.SysLcDataService;
 @Component
 public class LowcodeFieldMappingHelper {
 
+    @Lazy
     @Autowired(required = false)
     private LowcodeAnalysisValidator analysisValidator;
 

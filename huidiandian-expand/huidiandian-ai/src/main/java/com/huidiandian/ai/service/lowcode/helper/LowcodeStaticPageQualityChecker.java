@@ -45,25 +45,32 @@ public class LowcodeStaticPageQualityChecker {
 
     public QualityResult evaluate(SysLcPageSource source, String vueSource) {
         List<String> issues = new ArrayList<>();
+        boolean needsRegeneration = false;
         if (StringUtils.isEmpty(vueSource) || vueSource.trim().length() < MIN_VUE_SOURCE_LENGTH) {
             issues.add("页面源码为空或过短");
+            needsRegeneration = true;
         }
         if (StringUtils.isNotEmpty(vueSource)) {
             String lower = vueSource.toLowerCase();
             if (!lower.contains("<template")) {
                 issues.add("缺少 <template> 区块");
+                needsRegeneration = true;
             }
             if (!lower.contains("<script")) {
                 issues.add("缺少 <script setup> 区块");
+                needsRegeneration = true;
             }
             if (!vueSource.contains("data-lc-type=") && !vueSource.contains("LC_DYNAMIC_START")) {
                 issues.add("缺少低代码动态边界标记（data-lc-type 或 LC_DYNAMIC_START）");
             }
         }
         if (source != null && StringUtils.isNotEmpty(vueSource)) {
-            issues.addAll(pageFieldHelper.collectStaticPageFieldIssues(source, vueSource));
+            List<String> fieldIssues = pageFieldHelper.collectStaticPageFieldIssues(source, vueSource);
+            if (fieldIssues != null && !fieldIssues.isEmpty()) {
+                issues.addAll(fieldIssues);
+                needsRegeneration = true;
+            }
         }
-        boolean needsRegeneration = !issues.isEmpty();
         return new QualityResult(needsRegeneration, issues);
     }
 }

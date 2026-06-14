@@ -1,5 +1,6 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -15,11 +16,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import com.alibaba.fastjson2.JSON;
+import com.huidiandian.common.utils.ExceptionUtil;
 import com.huidiandian.common.utils.StringUtils;
-import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
-import com.huidiandian.lowcode.service.ISysLcModelService;
 
 /**
  * SqlHelper 辅助类
@@ -38,16 +38,26 @@ public class LowcodeSqlHelper {
             "(?is)LEFT\\s+JOIN\\s+sys_dept\\s+\\w+\\s+ON\\s+\\w+\\.dept_id\\s*=\\s*t\\.([a-zA-Z_][a-zA-Z0-9_]*)");
     private static final Pattern MISJOIN_USER_ON_NAME = Pattern.compile(
             "(?is)LEFT\\s+JOIN\\s+sys_user\\s+\\w+\\s+ON\\s+\\w+\\.user_id\\s*=\\s*t\\.([a-zA-Z_][a-zA-Z0-9_]*)");
+    /** 提取 FROM / JOIN / UPDATE 后的物理表名 */
+    private static final Pattern SQL_TABLE_REF = Pattern.compile(
+            "(?is)\\b(?:FROM|JOIN|UPDATE)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+    /** 工作门户阶段角标：标量子查询片段 */
+    private static final Pattern PORTAL_STAGE_SUBQUERY = Pattern.compile(
+            "(?is)COALESCE\\(\\(SELECT\\s+COUNT\\(1\\)\\s+FROM\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s+t\\s+WHERE\\s+([^)]+?)\\)\\s*,\\s*0\\)\\s+AS\\s+([a-zA-Z_][a-zA-Z0-9_]*)");
+    private static final Pattern PORTAL_STAGE_COUNT_SQL = Pattern.compile(
+            "(?is)COALESCE\\(\\(SELECT\\s+COUNT\\(1\\)\\s+FROM\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s+t\\s+WHERE");
 
-    private static final Set<String> SYSTEM_TABLE_COLUMNS = Set.of(
-            "id", "create_by", "create_time", "update_by", "update_time", "del_flag", "remark",
-            "dept_id", "user_name", "nick_name", "dept_name", "parent_id", "ancestors", "order_num", "status");
+    /** SQL 中允许引用的平台系统表（非低代码业务表） */
+    private static final Set<String> SYSTEM_SQL_TABLES = Set.of("sys_dept", "sys_user");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
-    private ISysLcModelService modelService;
+    private LowcodeModelTableRegistry modelTableRegistry;
+
+    @Autowired
+    private LowcodePortalTableResolver portalTableResolver;
 
     public List<String> extractSqls(String content) {
         List<String> sqls = new ArrayList<>();
@@ -193,24 +203,115 @@ public class LowcodeSqlHelper {
         if (StringUtils.isEmpty(sql)) {
             return sql;
         }
-        String fixed = wrapBareEqualityFilters(sql);
+        String fixed = resolveSqlTableNames(sql, source);
+        fixed = wrapBareEqualityFilters(fixed);
+        fixed = sanitizePortalStageCountSql(fixed);
         fixed = simplifyRedundantJoinsForDirectColumns(fixed, source);
         return fixed;
+    }
+
+    private String resolveSqlTableNames(String sql, SysLcPageSource source) {
+        if (StringUtils.isEmpty(sql) || source == null || portalTableResolver == null || modelTableRegistry == null) {
+            return sql;
+        }
+        List<SysLcModelTable> scopedTables = modelTableRegistry.loadRegisteredModelTables(source, null);
+        if (scopedTables == null || scopedTables.isEmpty()) {
+            return sql;
+        }
+        Set<String> referenced = extractSqlTableNames(sql);
+        Set<String> registered = modelTableRegistry.loadRegisteredTableNames(source, null);
+        String result = sql;
+        for (String table : referenced) {
+            if (SYSTEM_SQL_TABLES.contains(table) || registered.contains(table)) {
+                continue;
+            }
+            String resolved = portalTableResolver.resolveRegisteredTableName(table, null, scopedTables);
+            if (StringUtils.isNotEmpty(resolved) && !resolved.equals(table)) {
+                result = result.replaceAll("\\b" + Pattern.quote(table) + "\\b", resolved);
+                log.info("SQL 自动纠错：将臆造表名 {} 映射为注册表名 {}", table, resolved);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * 工作门户阶段角标 SQL：剥离子查询 WHERE 中不在白名单的臆造列（如按阶段语义拼出的日期列）。
+     */
+    public String sanitizePortalStageCountSql(String sql) {
+        if (StringUtils.isEmpty(sql) || modelTableRegistry == null
+                || !PORTAL_STAGE_COUNT_SQL.matcher(sql).find()) {
+            return sql;
+        }
+        Matcher matcher = PORTAL_STAGE_SUBQUERY.matcher(sql);
+        StringBuffer sb = new StringBuffer();
+        boolean changed = false;
+        while (matcher.find()) {
+            String tableName = matcher.group(1);
+            String whereClause = matcher.group(2).trim();
+            String alias = matcher.group(3);
+            Set<String> allowed = modelTableRegistry.loadTableColumnsByName(tableName);
+            String sanitizedWhere = sanitizePortalSubqueryWhere(whereClause, allowed);
+            if (!whereClause.equals(sanitizedWhere)) {
+                changed = true;
+            }
+            String replacement = "COALESCE((SELECT COUNT(1) FROM " + tableName + " t WHERE "
+                    + sanitizedWhere + "), 0) AS " + alias;
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(sb);
+        if (changed) {
+            log.info("已剥离工作门户阶段角标 SQL 中的臆造过滤列");
+        }
+        return changed ? sb.toString() : sql;
+    }
+
+    private String sanitizePortalSubqueryWhere(String whereClause, Set<String> allowed) {
+        if (allowed == null || allowed.isEmpty()) {
+            return "t.del_flag = '0'";
+        }
+        String[] parts = whereClause.split("(?i)\\s+AND\\s+");
+        List<String> kept = new ArrayList<>();
+        for (String part : parts) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            if (trimmed.matches("(?i)t\\.del_flag\\s*=.*")) {
+                kept.add(trimmed);
+                continue;
+            }
+            Matcher colMatcher = T_COLUMN_REF.matcher(trimmed);
+            if (!colMatcher.find()) {
+                continue;
+            }
+            String col = colMatcher.group(1);
+            if (allowed.contains(col) || allowed.contains(LowcodeVueTextUtil.toCamelCase(col))) {
+                kept.add(trimmed);
+            }
+        }
+        if (kept.isEmpty()) {
+            return "t.del_flag = '0'";
+        }
+        return String.join(" AND ", kept);
     }
 
     /**
      * 对 &lt;sqls&gt; 块内每条 SQL 执行 {@link #autoFixSql}，并写回原文。
      */
     public String applyAutoFixToSqlBlock(String content) {
+        return applyAutoFixToSqlBlock(content, null);
+    }
+
+    public String applyAutoFixToSqlBlock(String content, SysLcPageSource source) {
         if (StringUtils.isEmpty(content)) {
             return content;
         }
         List<String> sqls = extractSqls(content);
         String result = content;
         for (String sql : sqls) {
-            String fixed = autoFixSql(sql);
+            String fixed = autoFixSql(sql, source);
             if (!sql.equals(fixed)) {
-                log.info("已自动补全 SQL 可选参数过滤: {}", fixed);
+                log.info("已自动修正 SQL: {}", fixed);
                 result = result.replace(sql, fixed);
             }
         }
@@ -227,6 +328,11 @@ public class LowcodeSqlHelper {
         }
 
         sql = autoFixSql(sql, source);
+
+        String tableNameError = validateReferencedTables(sql, source);
+        if (tableNameError != null) {
+            return tableNameError;
+        }
 
         String physicalColumnError = validateMainTablePhysicalColumns(sql, source);
         if (physicalColumnError != null) {
@@ -249,7 +355,8 @@ public class LowcodeSqlHelper {
             jdbcTemplate.execute("EXPLAIN " + explainSql);
             return LowcodeAgentConstants.SQL_VALIDATE_SUCCESS;
         } catch (Exception e) {
-            return buildValidationErrorMessage(e.getMessage(), sql);
+            log.debug("SQL EXPLAIN 校验失败: {}", extractDbErrorMessage(e));
+            return buildValidationErrorMessage(extractDbErrorMessage(e), sql);
         }
     }
 
@@ -295,33 +402,181 @@ public class LowcodeSqlHelper {
             hint = "\n【修正提示】Dry-run 将占位符替换后出现了 '= NULL'。"
                     + "请将所有 WHERE 过滤改为可选参数模板："
                     + "( :param IS NULL OR :param = '' OR t.field = :param )";
-        } else if (dbMessage != null && (dbMessage.contains("doesn't exist")
-                || dbMessage.contains("Unknown column"))) {
-            hint = "\n【修正提示】表或列不存在，请严格对照附录 B 物理字段白名单，删除不存在的列。"
+        } else if (dbMessage != null && isTableOrColumnNotExist(dbMessage)) {
+            hint = "\n【修正提示】表或列不存在，请严格对照附录 B 物理表名与字段白名单（数据来源于 sys_lc_model_column）。"
+                    + "禁止臆造 create_by/update_by 等未在模型中定义的列；"
+                    + "禁止自行拼接英文表名（如 lc_person）；"
                     + "子表列表请用主表外键（如 gzjh_id）过滤，勿用主表字段（如 gzlc）；"
                     + "若 fzbmmc/fzr 等为子表物理列则直接 SELECT t.xxx，禁止 JOIN sys_dept/sys_user。";
+            hint += buildUnknownColumnTableHint(sql);
         }
         return dbMessage + hint + "\nDry-run SQL: " + prepareExplainSql(sql);
     }
 
     /**
-     * 在 EXPLAIN 前校验主表别名 t 引用的物理列是否存在于模型白名单。
+     * 从异常链提取数据库原始报错，避免 Spring 包装后只剩 bad SQL grammar。
+     */
+    private String extractDbErrorMessage(Exception e) {
+        String root = ExceptionUtil.getRootErrorMessage(e);
+        if (StringUtils.isNotEmpty(root) && !"null".equals(root) && isActionableDbMessage(root)) {
+            return root;
+        }
+        Throwable current = e;
+        while (current != null) {
+            if (current instanceof SQLException sqlEx) {
+                String sqlState = sqlEx.getSQLState();
+                String msg = sqlEx.getMessage();
+                if (StringUtils.isNotEmpty(msg)) {
+                    return StringUtils.isNotEmpty(sqlState) ? msg + " [SQLState=" + sqlState + "]" : msg;
+                }
+            }
+            if (current.getCause() == null || current.getCause() == current) {
+                break;
+            }
+            current = current.getCause();
+        }
+        return StringUtils.isNotEmpty(root) && !"null".equals(root) ? root : e.getMessage();
+    }
+
+    private boolean isActionableDbMessage(String message) {
+        if (StringUtils.isEmpty(message)) {
+            return false;
+        }
+        return !message.startsWith("StatementCallback")
+                || isTableOrColumnNotExist(message)
+                || message.contains("= NULL");
+    }
+
+    private boolean isTableOrColumnNotExist(String message) {
+        return message.contains("doesn't exist")
+                || message.contains("Unknown column")
+                || message.contains("不存在");
+    }
+
+    private String buildUnknownColumnTableHint(String sql) {
+        if (StringUtils.isEmpty(sql) || modelTableRegistry == null) {
+            return "";
+        }
+        Matcher fromMatcher = FROM_MAIN_TABLE.matcher(sql);
+        if (!fromMatcher.find()) {
+            return "";
+        }
+        String tableName = fromMatcher.group(1);
+        Set<String> columns = modelTableRegistry.loadTableColumnsByName(tableName);
+        if (columns.isEmpty()) {
+            return "";
+        }
+        return "\n表 " + tableName + " 在 sys_lc_model_column 中的可用列："
+                + modelTableRegistry.formatColumnHint(columns, 40) + "。";
+    }
+
+    /**
+     * EXPLAIN 前校验 SQL 引用的物理表是否已在低代码模型中注册。
+     */
+    private String validateReferencedTables(String sql, SysLcPageSource source) {
+        if (StringUtils.isEmpty(sql) || modelTableRegistry == null) {
+            return null;
+        }
+        Set<String> referenced = extractSqlTableNames(sql);
+        if (referenced.isEmpty()) {
+            return null;
+        }
+        Set<String> registered = modelTableRegistry.loadRegisteredTableNames(source, null);
+        if (registered.isEmpty()) {
+            return null;
+        }
+        List<String> unknown = new ArrayList<>();
+        for (String table : referenced) {
+            if (SYSTEM_SQL_TABLES.contains(table) || registered.contains(table)) {
+                continue;
+            }
+            unknown.add(table);
+        }
+        if (unknown.isEmpty()) {
+            return null;
+        }
+        return "物理表校验失败：以下表名不在低代码模型注册表中：" + String.join(", ", unknown)
+                + buildUnknownTableHint(source);
+    }
+
+    private Set<String> extractSqlTableNames(String sql) {
+        Set<String> tables = new LinkedHashSet<>();
+        Matcher matcher = SQL_TABLE_REF.matcher(sql);
+        while (matcher.find()) {
+            tables.add(matcher.group(1));
+        }
+        return tables;
+    }
+
+    private String buildUnknownTableHint(SysLcPageSource source) {
+        StringBuilder hint = new StringBuilder("。【修正提示】请严格使用附录 B 中的物理表名，禁止自行拼接英文表名");
+        if (source != null && StringUtils.isNotEmpty(source.getModelTableName())) {
+            hint.append("；当前页面主表为 ").append(source.getModelTableName());
+        }
+        hint.append("。");
+        return hint.toString();
+    }
+
+    /**
+     * 在 EXPLAIN 前校验 SQL 引用的物理列是否存在于 sys_lc_model_column。
+     * 工作门户标量子查询按各子查询 FROM 表分别校验。
      */
     private String validateMainTablePhysicalColumns(String sql, SysLcPageSource source) {
-        if (source == null || StringUtils.isEmpty(sql)) {
+        if (StringUtils.isEmpty(sql) || modelTableRegistry == null) {
             return null;
+        }
+        if (PORTAL_STAGE_COUNT_SQL.matcher(sql).find()) {
+            return validatePortalStageCountColumns(sql);
         }
         Matcher fromMatcher = FROM_MAIN_TABLE.matcher(sql);
         if (!fromMatcher.find()) {
             return null;
         }
         String tableName = fromMatcher.group(1);
-        Set<String> allowed = loadTableColumnsByName(tableName);
-        if (allowed.isEmpty()) {
+        return validateTableColumnRefs(tableName, sql, collectUnknownColumns(sql, tableName));
+    }
+
+    private String validatePortalStageCountColumns(String sql) {
+        Matcher subqueryMatcher = PORTAL_STAGE_SUBQUERY.matcher(sql);
+        Map<String, List<String>> unknownByTable = new LinkedHashMap<>();
+        while (subqueryMatcher.find()) {
+            String tableName = subqueryMatcher.group(1);
+            String whereClause = subqueryMatcher.group(2);
+            List<String> unknown = collectUnknownColumns(whereClause, tableName);
+            if (!unknown.isEmpty()) {
+                unknownByTable.computeIfAbsent(tableName, key -> new ArrayList<>()).addAll(unknown);
+            }
+        }
+        if (unknownByTable.isEmpty()) {
             return null;
         }
+        StringBuilder message = new StringBuilder();
+        for (Map.Entry<String, List<String>> entry : unknownByTable.entrySet()) {
+            String tableName = entry.getKey();
+            Set<String> allowed = modelTableRegistry.loadTableColumnsByName(tableName);
+            if (!message.isEmpty()) {
+                message.append("；");
+            }
+            message.append("表 ").append(tableName).append(" 不存在以下列：")
+                    .append(String.join(", ", new LinkedHashSet<>(entry.getValue())));
+            if (!allowed.isEmpty()) {
+                message.append("。该表可用列：")
+                        .append(modelTableRegistry.formatColumnHint(allowed, 40));
+            }
+        }
+        return "物理列校验失败：" + message
+                + "。请对照附录 B 删除或改写；角标统计默认仅保留 t.del_flag = ''0''，"
+                + "禁止按阶段中文语义拼接列名（如 {表前缀}_语义拼音列名）；"
+                + "额外过滤仅允许步骤 1.1 已映射的外键 _id 列。";
+    }
+
+    private List<String> collectUnknownColumns(String sqlFragment, String tableName) {
+        Set<String> allowed = modelTableRegistry.loadTableColumnsByName(tableName);
+        if (allowed.isEmpty()) {
+            return List.of();
+        }
         List<String> unknown = new ArrayList<>();
-        Matcher colMatcher = T_COLUMN_REF.matcher(sql);
+        Matcher colMatcher = T_COLUMN_REF.matcher(sqlFragment);
         while (colMatcher.find()) {
             String col = colMatcher.group(1);
             if (allowed.contains(col) || allowed.contains(LowcodeVueTextUtil.toCamelCase(col))) {
@@ -329,10 +584,17 @@ public class LowcodeSqlHelper {
             }
             unknown.add(col);
         }
-        if (unknown.isEmpty()) {
+        return unknown;
+    }
+
+    private String validateTableColumnRefs(String tableName, String sql, List<String> unknown) {
+        if (unknown == null || unknown.isEmpty()) {
             return null;
         }
+        Set<String> allowed = modelTableRegistry.loadTableColumnsByName(tableName);
         return "物理列校验失败：表 " + tableName + " 不存在以下列：" + String.join(", ", unknown)
+                + "。该表在 sys_lc_model_column 中的可用列："
+                + modelTableRegistry.formatColumnHint(allowed, 40)
                 + "。请对照附录 B 删除或改写；子表过滤请用外键列（如 gzjh_id），"
                 + "若展示列本身为物理列则禁止 JOIN 关联表做名称转换。";
     }
@@ -349,7 +611,7 @@ public class LowcodeSqlHelper {
             return sql;
         }
         String tableName = fromMatcher.group(1);
-        Set<String> physicalCols = loadTableColumnsByName(tableName);
+        Set<String> physicalCols = modelTableRegistry.loadTableColumnsByName(tableName);
         if (physicalCols.isEmpty()) {
             return sql;
         }
@@ -376,31 +638,6 @@ public class LowcodeSqlHelper {
             }
         }
         return result;
-    }
-
-    private Set<String> loadTableColumnsByName(String tableName) {
-        Set<String> columns = new LinkedHashSet<>(SYSTEM_TABLE_COLUMNS);
-        if (StringUtils.isEmpty(tableName) || modelService == null) {
-            return columns;
-        }
-        SysLcModelTable query = new SysLcModelTable();
-        query.setTableName(tableName);
-        List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
-        if (tables == null) {
-            return columns;
-        }
-        for (SysLcModelTable table : tables) {
-            List<SysLcModelColumn> modelColumns = modelService.selectModelColumnList(table.getId());
-            if (modelColumns == null) {
-                continue;
-            }
-            for (SysLcModelColumn column : modelColumns) {
-                if (column != null && StringUtils.isNotEmpty(column.getColumnName())) {
-                    columns.add(column.getColumnName());
-                }
-            }
-        }
-        return columns;
     }
 
     /**

@@ -3,6 +3,7 @@ package com.huidiandian.ai.service.lowcode.helper;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -97,29 +98,94 @@ public class LowcodeDataServiceHelper {
     }
 
     private String buildResParamsJsonFromSql(String block, String sql) {
-        List<Map<String, String>> params = new ArrayList<>();
+        List<Map<String, Object>> params = new ArrayList<>();
         Set<String> seen = new LinkedHashSet<>();
         int resIdx = block.indexOf("响应参数");
         if (resIdx != -1) {
             String section = block.substring(resIdx);
-            Pattern linePattern = Pattern.compile("`([a-zA-Z_][a-zA-Z0-9_]*)`");
-            Matcher matcher = linePattern.matcher(section);
-            while (matcher.find()) {
-                String name = matcher.group(1);
-                if (seen.add(name)) {
-                    Map<String, String> item = new LinkedHashMap<>();
-                    item.put("name", name);
-                    item.put("type", "String");
-                    params.add(item);
+            String[] lines = section.split("\n");
+            for (String line : lines) {
+                if (line.trim().startsWith("#") && !line.contains("响应参数")) {
+                    break;
+                }
+                Pattern linePattern = Pattern.compile("`([a-zA-Z_][a-zA-Z0-9_]*)`([\\s\\S]*)");
+                Matcher matcher = linePattern.matcher(line);
+                if (matcher.find()) {
+                    String name = matcher.group(1);
+                    if (seen.add(name)) {
+                        String desc = matcher.group(2).trim();
+                        Map<String, Object> item = new LinkedHashMap<>();
+                        item.put("name", name);
+                        item.put("type", "String");
+                        
+                        String compType = "input";
+                        if (desc.contains("select") || desc.contains("下拉")) {
+                            compType = "select";
+                        } else if (desc.contains("date") || desc.contains("日期")) {
+                            compType = desc.contains("time") || desc.contains("时间") ? "datetime" : "date";
+                        } else if (desc.contains("upload") || desc.contains("图片") || desc.contains("上传")) {
+                            compType = "upload-image";
+                        } else if (desc.contains("radio") || desc.contains("单选")) {
+                            compType = "radio";
+                        } else if (desc.contains("textarea") || desc.contains("多行")) {
+                            compType = "textarea";
+                        }
+                        item.put("componentType", compType);
+                        
+                        String cleanedDesc = desc.replaceAll("(?i)(String|Number|Boolean|Date|datetime|select|radio|upload-image|upload|textarea|input|options|dictType|：|:|：|-|——|\\s+)", "");
+                        Pattern chinesePattern = Pattern.compile("([\\u4e00-\\u9fa5]+)");
+                        Matcher chMatcher = chinesePattern.matcher(cleanedDesc);
+                        String comment = name;
+                        if (chMatcher.find()) {
+                            comment = chMatcher.group(1);
+                        }
+                        item.put("columnComment", comment);
+                        
+                        if (desc.contains("options")) {
+                            int optIdx = desc.indexOf("options");
+                            Pattern jsonArrPattern = Pattern.compile("\\[[\\s\\S]*?\\]");
+                            Matcher jsonMatcher = jsonArrPattern.matcher(desc.substring(optIdx));
+                            if (jsonMatcher.find()) {
+                                item.put("options", jsonMatcher.group(0));
+                            }
+                        }
+                        params.add(item);
+                    }
                 }
             }
         }
         if (params.isEmpty()) {
+            String[] sqlLines = sql.split("\n");
+            Map<String, String> fieldComments = new HashMap<>();
+            for (String sqlLine : sqlLines) {
+                String trimmed = sqlLine.trim();
+                int commentIdx = trimmed.indexOf("--");
+                if (commentIdx == -1) {
+                    commentIdx = trimmed.indexOf("/*");
+                }
+                if (commentIdx != -1) {
+                    String commentText = trimmed.substring(commentIdx).replaceAll("(--|/\\*|\\*/)", "").trim();
+                    String codePart = trimmed.substring(0, commentIdx).trim();
+                    String cleanCode = codePart.replaceAll("[,;\\s]+$", "");
+                    int lastSpace = cleanCode.lastIndexOf(' ');
+                    String alias = lastSpace != -1 ? cleanCode.substring(lastSpace + 1) : cleanCode;
+                    alias = alias.replace("`", "");
+                    if (alias.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
+                        String camelAlias = LowcodeVueTextUtil.toCamelCase(alias);
+                        fieldComments.put(camelAlias, commentText);
+                        fieldComments.put(alias, commentText);
+                    }
+                }
+            }
+
             for (String field : fieldMappingHelper.extractSelectOutputFields(sql)) {
                 if (seen.add(field)) {
-                    Map<String, String> item = new LinkedHashMap<>();
+                    Map<String, Object> item = new LinkedHashMap<>();
                     item.put("name", field);
                     item.put("type", "String");
+                    item.put("componentType", "input");
+                    String comment = fieldComments.getOrDefault(field, fieldComments.getOrDefault(LowcodeVueTextUtil.toCamelCase(field), field));
+                    item.put("columnComment", comment);
                     params.add(item);
                 }
             }
@@ -288,7 +354,8 @@ public class LowcodeDataServiceHelper {
         if (PLACEHOLDER_SERVICE_CODES.contains(lower)) {
             return true;
         }
-        return !code.startsWith("api_") && code.length() < 12;
+        // 真实数据服务编码均以 api_ 开头；camelCase 变量名（如 stageCounts）一律视为占位
+        return !code.startsWith("api_");
     }
 
     public List<String> filterResolvableServiceCodes(List<String> unresolved) {

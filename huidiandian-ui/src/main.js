@@ -128,6 +128,12 @@ app.config.globalProperties.selectDictLabel = selectDictLabel
 app.config.globalProperties.selectDictLabels = selectDictLabels
 
 import DynamicRenderer from '@/components/lowCode/DynamicRenderer'
+import LcForm from '@/components/lowCode/LcForm.vue'
+import LcList from '@/components/lowCode/LcList.vue'
+import LcChart from '@/components/lowCode/LcChart.vue'
+import LcStats from '@/components/lowCode/LcStats.vue'
+import LcButtonLink from '@/components/lowCode/LcButtonLink.vue'
+
 // 全局组件挂载
 app.component('DictTag', DictTag)
 app.component('Pagination', Pagination)
@@ -143,6 +149,11 @@ app.component('CitySelect', CitySelect)
 app.component('MapSelect', MapSelect)
 app.component('FullCalendar', FullCalendar)
 app.component('DynamicRenderer', DynamicRenderer)
+app.component('LcForm', LcForm)
+app.component('LcList', LcList)
+app.component('LcChart', LcChart)
+app.component('LcStats', LcStats)
+app.component('LcButtonLink', LcButtonLink)
 app.component('MonacoEditor', MonacoEditor)
 app.component('RelatedField', RelatedField)
 app.component('HeaderSearch', HeaderSearch)
@@ -255,6 +266,11 @@ window.SizeSelect = SizeSelect;
 window.SvgIcon = SvgIcon;
 window.IconSelect = IconSelect;
 window.iFrame = iFrame;
+window.LcForm = LcForm;
+window.LcList = LcList;
+window.LcChart = LcChart;
+window.LcStats = LcStats;
+window.LcButtonLink = LcButtonLink;
 // 异步组件在 window 上也通过异步导出
 window.DataServiceDialog = DataServiceDialog;
 window.ApiTestDialog = ApiTestDialog;

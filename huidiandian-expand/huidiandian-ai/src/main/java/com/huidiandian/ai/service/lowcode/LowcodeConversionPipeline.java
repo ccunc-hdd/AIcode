@@ -10,6 +10,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentStep0Result;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePrecheckResult;
 import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
@@ -66,6 +67,7 @@ public class LowcodeConversionPipeline {
             return;
         }
         ctx.setSource(source);
+        hydrateSourceFromRequest(source, ctx);
 
         LowcodePrecheckResult precheck = precheckService.evaluateExistingConversion(ctx);
         if (!precheck.shouldContinue()) {
@@ -84,12 +86,17 @@ public class LowcodeConversionPipeline {
             step11Result = step0Result.getStep11Result();
             step12Result = step0Result.getStep12Result();
             services = step0Result.getServices();
+            // API 优先路径：确定主步骤为 3：1.1b 布局 + 2.2 Script + 3 Template
+            ctx.setTotalSteps(3);
+            ctx.resetStepCounter(0);
             sseHelper.sendProgress(ctx.getEmitter(), "info",
-                    "API 优先生成已完成分析/SQL/JSON，跳过 [1/7]～[1.3/7]，进入区域布局与 Script 阶段。");
+                    "API 优先生成已完成分析/SQL/JSON，进入区域布局与 Script 阶段。");
             // 0d 仅产出布局骨架，需对其执行 1.1b 解析出页面布局，供后续平台注入表单/默认列表组件
             formBindingStepService.run(ctx, step11Result);
             abortIfCancelled(ctx);
         } else {
+            // 标准流程：7 个主步骤
+            ctx.setTotalSteps(7);
             step11Result = analysisStepService.run(ctx);
             if (step11Result == null) {
                 return;
@@ -125,6 +132,21 @@ public class LowcodeConversionPipeline {
         if (sessionManager.isCancelled(ctx.getSessionId())) {
             sseHelper.completeEmitter(ctx.getEmitter());
             throw new ServiceException("转换已取消");
+        }
+    }
+
+    /**
+     * 将请求参数中的子系统/模型信息补全到页面 source，确保字段白名单与提示词附录 B 使用同一 nodeId 数据源。
+     */
+    private void hydrateSourceFromRequest(SysLcPageSource source, LowcodeConversionContext ctx) {
+        if (source == null || ctx == null || ctx.getVo() == null) {
+            return;
+        }
+        if (source.getPageCategory() == null && StringUtils.isNotEmpty(ctx.getVo().getPageCategory())) {
+            source.setPageCategory(Long.valueOf(ctx.getVo().getPageCategory()));
+        }
+        if (source.getModelId() == null && StringUtils.isNotEmpty(ctx.getVo().getModelId())) {
+            source.setModelId(Long.valueOf(ctx.getVo().getModelId()));
         }
     }
 }

@@ -35,8 +35,12 @@ public class LowcodeVueCustomScriptMerger {
         String custom21 = extractCustomContent(step21Result);
         String custom22 = extractCustomContent(step22Result);
         String mergedCustom = mergeCustomBodies(custom21, custom22);
+        String sanitizedCustom = LowcodeVueTextUtil.sanitizeAiCustomScriptBody(mergedCustom);
+        if (!sanitizedCustom.equals(mergedCustom)) {
+            log.info("已净化 AI CUSTOM Script：移除/修复 form reactive 等平台托管声明");
+        }
         String imports = collectImports(step21Result, step22Result, originalVueSource);
-        return wrapScriptShell(imports, mergedCustom);
+        return wrapScriptShell(imports, sanitizedCustom);
     }
 
     public String extractCustomContent(String aiOutput) {

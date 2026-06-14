@@ -59,6 +59,12 @@ public class LowcodePageContextHelper {
         if (StringUtils.isEmpty(originalSource)) {
             return false;
         }
+        if (source != null && LowcodeAgentConstants.PORTAL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+            return false;
+        }
+        if (LowcodeVueTextUtil.isPortalStageNavTemplate(originalSource)) {
+            return false;
+        }
         if (isSplitMasterDetailPage(originalSource)) {
             return false;
         }
@@ -97,6 +103,9 @@ public class LowcodePageContextHelper {
         if (StringUtils.isEmpty(source) || !hasDataEntryForm(source)) {
             return false;
         }
+        if (LowcodeVueTextUtil.isPortalStageNavTemplate(source)) {
+            return false;
+        }
         if (usesFormDialog(source)) {
             return false;
         }
@@ -118,6 +127,12 @@ public class LowcodePageContextHelper {
      * 独立表单/详情页（含 API 优先生成、mapping_json 判定 standalone_form）。
      */
     public boolean isStandaloneFormPage(SysLcPageSource source, String originalSource, String step11Result) {
+        if (source != null && LowcodeAgentConstants.PORTAL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+            return false;
+        }
+        if (LowcodeVueTextUtil.isPortalStageNavTemplate(originalSource)) {
+            return false;
+        }
         if (isClassicListPage(source, originalSource) || isSplitMasterDetailPage(originalSource)) {
             return false;
         }
@@ -157,7 +172,13 @@ public class LowcodePageContextHelper {
                 && LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
             return true;
         }
+        if (source != null && LowcodeAgentConstants.PORTAL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+            return false;
+        }
         if (StringUtils.isEmpty(originalSource)) {
+            return false;
+        }
+        if (LowcodeVueTextUtil.isPortalStageNavTemplate(originalSource)) {
             return false;
         }
         if (isSplitMasterDetailPage(originalSource)) {
@@ -192,6 +213,12 @@ public class LowcodePageContextHelper {
      * 页面类型编码，与步骤 1.1 mapping_json.pageType 一致。
      */
     public String resolvePageTypeCode(SysLcPageSource source, String originalSource) {
+        if (source != null && LowcodeAgentConstants.PORTAL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+            return "portal";
+        }
+        if (LowcodeVueTextUtil.isPortalStageNavTemplate(originalSource)) {
+            return "portal";
+        }
         if (StringUtils.isEmpty(originalSource)) {
             return inferPageTypeFromMetadata(source);
         }
@@ -206,6 +233,9 @@ public class LowcodePageContextHelper {
 
     private String inferPageTypeFromMetadata(SysLcPageSource source) {
         if (source != null && source.getPageFunctionType() != null) {
+            if (LowcodeAgentConstants.PORTAL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+                return "portal";
+            }
             if (LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
                 return "standalone_form";
             }
@@ -223,6 +253,7 @@ public class LowcodePageContextHelper {
         return switch (resolvePageTypeCode(source, originalSource)) {
             case "classic_list" -> "经典列表页（分页+弹窗 dynamic-renderer，禁止 recordId/getDetail）";
             case "master_detail" -> "主从布局页（左列表/树选中+右内嵌 form，须 getDetail(id)+submitForm，禁止 recordId）";
+            case "portal" -> "工作台门户页面（复杂多阶段/多弹窗/统计图表，保留原静态布局，严禁强制注入/修改原有 el-dialog）";
             default -> "独立详情/表单页（须 defineProps+recordId+getDetail）";
         };
     }

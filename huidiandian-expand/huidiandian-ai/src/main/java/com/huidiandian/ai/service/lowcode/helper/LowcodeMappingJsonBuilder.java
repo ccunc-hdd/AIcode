@@ -71,14 +71,32 @@ public class LowcodeMappingJsonBuilder {
         root.put("listAliasMappings", buildListAliasMappings(mainTable, safeVue));
         root.put("refreshPlan", buildDefaultRefreshPlan());
         root.put("services", new JSONArray());
-        root.put("fieldMappings", new JSONArray());
+        root.put("fieldMappings", buildFieldMappings(mainTable, safeVue));
         root.put("categoryTypes", buildCategoryTypes(mainTable, safeVue));
 
-        log.info("已程序化生成 mapping_json 兜底：pageType={}, tabCount={}, listProps={}, categoryTypes={}",
+        log.info("已程序化生成 mapping_json 兜底：pageType={}, tabCount={}, listProps={}, fieldMappings={}, categoryTypes={}",
                 pageType, tabCount,
                 root.getJSONArray("listAliasMappings").size(),
+                root.getJSONArray("fieldMappings").size(),
                 root.getJSONArray("categoryTypes").size());
         return root;
+    }
+
+    private JSONArray buildFieldMappings(String mainTable, String vueSource) {
+        JSONArray array = new JSONArray();
+        for (String path : LowcodeFieldMappingScanUtil.collectFieldMappingPaths(vueSource)) {
+            String field = path.contains(".") ? path.substring(path.lastIndexOf('.') + 1) : path;
+            JSONObject item = new JSONObject();
+            item.put("path", path);
+            item.put("physical", field);
+            item.put("table", mainTable);
+            if (LowcodeFieldMappingScanUtil.isUiOnlyMappingPath(path)) {
+                item.put("uiOnly", true);
+                item.put("ok", true);
+            }
+            array.add(item);
+        }
+        return array;
     }
 
     private JSONArray buildListAliasMappings(String mainTable, String vueSource) {

@@ -52,11 +52,14 @@ public class LowcodeAgentDataServiceStep {
     private ISysLcDataServiceService sysLcDataServiceService;
 
     public List<SysLcDataService> run(LowcodeConversionContext ctx, String step12Result) {
-        return run(ctx, step12Result, "[3/7]");
+        return run(ctx, step12Result, null);
     }
 
-    public List<SysLcDataService> run(LowcodeConversionContext ctx, String step12Result, String progressLabel) {
-        sseHelper.sendProgress(ctx.getEmitter(), "progress", progressLabel + " 正在生成数据服务 JSON 配置...");
+    public List<SysLcDataService> run(LowcodeConversionContext ctx, String step12Result, String progressLabelOverride) {
+        String label = (progressLabelOverride != null && !progressLabelOverride.isEmpty())
+                ? progressLabelOverride
+                : ctx.nextStepLabel();
+        sseHelper.sendProgress(ctx.getEmitter(), "progress", label + " 正在生成数据服务 JSON 配置...");
 
         List<SysLcDataService> services = dataServiceHelper.buildDataServicesFromSqlDesign(step12Result);
         if (!services.isEmpty()) {
@@ -67,7 +70,7 @@ public class LowcodeAgentDataServiceStep {
         }
 
         sseHelper.sendProgress(ctx.getEmitter(), "info", "规则化解析无结果，降级调用 LLM 生成数据服务 JSON...");
-        PromptReqVo step13Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_13, ctx.getVo());
+        PromptReqVo step13Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_13, ctx.getVo(), ctx.getSource());
         String step13Prompt = promptService.prompt(step13Req);
         step13Prompt = step13Prompt.replace("[此处粘贴阶段1.2生成的SQL设计结果]", step12Result)
                 .replace("[请在此处粘贴阶段1.2生成的SQL设计结果]", step12Result);

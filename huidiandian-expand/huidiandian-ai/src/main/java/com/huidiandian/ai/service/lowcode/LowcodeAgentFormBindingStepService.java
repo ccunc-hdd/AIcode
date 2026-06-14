@@ -5,16 +5,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
-import com.alibaba.fastjson2.JSON;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentPromptFactory;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
-import com.huidiandian.ai.service.lowcode.helper.LowcodePageLayoutCompiler;
-import com.huidiandian.ai.service.lowcode.helper.LowcodePageLayoutDescriptor;
-import com.huidiandian.ai.service.lowcode.helper.LowcodePageLayoutParser;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
@@ -42,12 +38,6 @@ public class LowcodeAgentFormBindingStepService {
     @Autowired
     private LowcodePageContextHelper pageContextHelper;
 
-    @Autowired
-    private LowcodePageLayoutParser layoutParser;
-
-    @Autowired
-    private LowcodePageLayoutCompiler layoutCompiler;
-
     /**
      * @return 页面布局 JSON（&lt;page-layout&gt; 围栏）
      */
@@ -66,9 +56,9 @@ public class LowcodeAgentFormBindingStepService {
         }
 
         sseHelper.sendProgress(ctx.getEmitter(), "progress",
-                "[1.1b/7] 正在分析页面区域布局（表单字段标记 + 默认列表）...");
+                ctx.nextStepLabel() + " 正在分析页面区域布局（表单字段标记 + 默认列表）...");
 
-        PromptReqVo req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_11B, ctx.getVo());
+        PromptReqVo req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_11B, ctx.getVo(), ctx.getSource());
         String prompt = promptService.prompt(req);
         prompt = prompt.replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_A, step11Result)
                 .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_B, step11Result);
@@ -80,38 +70,17 @@ public class LowcodeAgentFormBindingStepService {
                         + "子表（data-lc-var-prefix）须 listBlocks 条目含 subTable:true、varPrefix、parentKey。",
                 prompt);
 
-        LowcodePageLayoutDescriptor layout = layoutParser.parse(result);
-        if (layout.getFormBlocks().isEmpty() && layout.getListBlocks().isEmpty()) {
-            String defaultTable = source.getModelTableName();
-            layout = layoutCompiler.deriveFromTemplate(vueSource, defaultTable);
-            if (!layout.getFormBlocks().isEmpty() || !layout.getListBlocks().isEmpty()) {
-                sseHelper.sendProgress(ctx.getEmitter(), "warning",
-                        "AI 未输出有效布局 JSON，已从静态页 LC_DYNAMIC 标记自动推导。");
-                result = wrapPageLayoutJson(layout);
-            } else {
-                sseHelper.sendProgress(ctx.getEmitter(), "warning", "未解析到页面布局，将沿用 Template 占位符。");
-                return "";
-            }
-        } else {
-            int formFields = layout.getFormBlocks().stream()
-                    .mapToInt(b -> b.getFields().size()).sum();
-            sseHelper.sendProgress(ctx.getEmitter(), "info",
-                    "页面布局解析成功：表单字段 " + formFields + " 个，列表区块 "
-                            + layout.getListBlocks().size() + " 个（组件由 sfc-generator 生成）。");
+        if (StringUtils.isEmpty(result) || !result.contains("<page-layout>")) {
+            sseHelper.sendProgress(ctx.getEmitter(), "warning", "未解析到有效的页面布局围栏。");
+            ctx.setPageLayoutResult("");
+            ctx.setFormBindingsResult("");
+            return "";
         }
 
-        String defaultTable = source.getModelTableName();
-        layoutCompiler.normalizeListBlockContracts(layout, vueSource, defaultTable);
-        result = wrapPageLayoutJson(layout);
-
+        sseHelper.sendProgress(ctx.getEmitter(), "info", "页面布局解析成功。");
         sseHelper.sendProgress(ctx.getEmitter(), "page-layout", result);
         ctx.setPageLayoutResult(result);
         ctx.setFormBindingsResult(result);
         return result;
-    }
-
-    private String wrapPageLayoutJson(LowcodePageLayoutDescriptor layout) {
-        return "<page-layout>\n" + JSON.toJSONString(
-                java.util.Map.of("pageLayout", layout)) + "\n</page-layout>";
     }
 }

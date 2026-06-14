@@ -68,6 +68,29 @@ public class SysLcDataApiController extends BaseController {
     }
 
     /**
+     * 获取数据服务配置元数据 (免权限脱敏接口)
+     */
+    @GetMapping("/{code}/config")
+    public AjaxResult getConfig(@PathVariable("code") String code) {
+        if (StringUtils.isEmpty(code)) {
+            return AjaxResult.error("服务编码不能为空");
+        }
+        com.huidiandian.lowcode.domain.SysLcDataService service = sysLcDataServiceService.selectSysLcDataServiceByCode(code);
+        if (service == null) {
+            return AjaxResult.error("数据服务配置不存在");
+        }
+        // 脱敏返回：避免将 customSql 返回给前端以防止 SQL 泄露，只传回页面解析所需的元数据配置
+        com.huidiandian.lowcode.domain.SysLcDataService config = new com.huidiandian.lowcode.domain.SysLcDataService();
+        config.setId(service.getId());
+        config.setName(service.getName());
+        config.setCode(service.getCode());
+        config.setReqParamsJson(service.getReqParamsJson());
+        config.setResParamsJson(service.getResParamsJson());
+        config.setConfigJson(service.getConfigJson());
+        return AjaxResult.success(config);
+    }
+
+    /**
      * 通用执行与上下文管理逻辑
      */
     private AjaxResult doExecuteApp(String appKey, String code, Map<String, Object> params, String method) {

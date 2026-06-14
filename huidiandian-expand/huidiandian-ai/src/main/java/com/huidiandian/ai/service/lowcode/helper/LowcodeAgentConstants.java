@@ -13,6 +13,9 @@ public final class LowcodeAgentConstants {
     /** 详情页功能类型 ID（data_detail），与 PromptVarsUtil 保持一致 */
     public static final Long DETAIL_PAGE_FUNCTION_TYPE_ID = 2243L;
 
+    /** 门户页面功能类型 ID（portal） */
+    public static final Long PORTAL_PAGE_FUNCTION_TYPE_ID = 2244L;
+
     /** 列表/数据管理页功能类型 ID（manage） */
     public static final Long MANAGE_PAGE_FUNCTION_TYPE_ID = 2245L;
 
@@ -37,6 +40,9 @@ public final class LowcodeAgentConstants {
      */
     @Deprecated
     public static final int MAX_RETRY = 5;
+
+    /** 提交 AI 页面修复时 Vue 源码最大字符数（超出则截断并标注） */
+    public static final int VUE_REPAIR_MAX_SOURCE_CHARS = 120_000;
 
     // ==================== 一键转换 Agent 专用提示词 ID（category=agent_conversion）====================
     // 与手动分步向导提示词（001～003、114、154、318622790901174272）相互独立，勿混用。

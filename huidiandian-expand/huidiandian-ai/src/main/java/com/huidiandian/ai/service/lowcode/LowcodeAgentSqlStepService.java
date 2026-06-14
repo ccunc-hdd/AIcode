@@ -53,21 +53,26 @@ public class LowcodeAgentSqlStepService {
     private LowcodeSqlAliasCoverageValidator sqlAliasCoverageValidator;
 
     public String run(LowcodeConversionContext ctx, String step11Result) {
-        return run(ctx, step11Result, "[2/7]");
+        return run(ctx, step11Result, null);
     }
 
     /**
      * @return SQL 设计结果；失败时返回 null 并已推送 error 事件
      */
-    public String run(LowcodeConversionContext ctx, String step11Result, String progressLabel) {
+    public String run(LowcodeConversionContext ctx, String step11Result, String progressLabelOverride) {
         SysLcPageSource source = ctx.getSource();
+        String label = (progressLabelOverride != null && !progressLabelOverride.isEmpty())
+                ? progressLabelOverride
+                : ctx.nextStepLabel();
         sseHelper.sendProgress(ctx.getEmitter(), "progress",
-                progressLabel + " 正在设计 SQL，并执行数据库 Dry-run 自纠错验证...");
-        PromptReqVo step12Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_12, ctx.getVo());
+                label + " 正在设计 SQL，并执行数据库 Dry-run 自纠错验证...");
+        PromptReqVo step12Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_12, ctx.getVo(), ctx.getSource());
         String step12Prompt = promptService.prompt(step12Req);
         step12Prompt = step12Prompt.replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_A, step11Result)
                 .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_B, step11Result);
         String vueSource = source != null ? source.getVueSource() : null;
+        step12Prompt = pageFieldHelper.enhanceSqlPromptForPhysicalTables(step12Prompt, source, ctx.getVo());
+        step12Prompt = pageFieldHelper.enhanceSqlPromptForPortalWorkbench(step12Prompt, vueSource, source, ctx.getVo());
         step12Prompt = pageFieldHelper.enhanceSqlPromptForListProps(step12Prompt, vueSource);
         step12Prompt = pageFieldHelper.enhanceSqlPromptForSubTableBlocks(step12Prompt, vueSource);
 
@@ -127,7 +132,7 @@ public class LowcodeAgentSqlStepService {
                             "SQL 别名与表格 prop 未对齐，正在进行第 " + sqlRetry + " 次自动修复...");
                     continue;
                 }
-                step12Result = sqlHelper.applyAutoFixToSqlBlock(step12Result);
+                step12Result = sqlHelper.applyAutoFixToSqlBlock(step12Result, source);
                 sseHelper.sendProgress(ctx.getEmitter(), "sql", step12Result);
                 sseHelper.sendProgress(ctx.getEmitter(), "info", "SQL 语句自校验全部通过！");
                 return step12Result;

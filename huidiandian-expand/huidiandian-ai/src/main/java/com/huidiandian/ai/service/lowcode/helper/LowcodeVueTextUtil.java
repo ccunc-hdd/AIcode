@@ -5,6 +5,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -698,7 +699,7 @@ public final class LowcodeVueTextUtil {
     }
 
     /**
-     * 修复 recordId watch 被错误 patch 后产生的多余 {@code }}（兜底，优先使用 {@link LowcodeVueDetailPageInjector#normalizeRecordIdWatch}）。
+     * 修复 recordId watch 被错误 patch 后产生的多余 {@code }}（兜底，优先使用 LowcodeVueDetailPageInjector.normalizeRecordIdWatch）。
      */
     public static String repairMalformedRecordIdWatch(String script) {
         if (StringUtils.isEmpty(script) || !script.contains(RECORD_ID_WATCH_SIG)) {
@@ -725,6 +726,114 @@ public final class LowcodeVueTextUtil {
                 "(?:^|\\n|\\r)\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=\\s*ref\\s*\\(",
                 Pattern.MULTILINE);
         return pattern.matcher(script).find();
+    }
+
+    private static final Pattern SIMPLE_VMODEL_DOUBLE = Pattern.compile("v-model=\"([a-zA-Z_][a-zA-Z0-9_]*)\"");
+    private static final Pattern SIMPLE_VMODEL_SINGLE = Pattern.compile("v-model='([a-zA-Z_][a-zA-Z0-9_]*)'");
+
+    /** 列表/表单页 reactive 模型名，simple v-model 不应为其注入 ref 兜底 */
+    private static final Set<String> SIMPLE_VMODEL_REACTIVE_MODELS = Set.of(
+            "form", "formData", "queryParams", "advancedParams", "batchForm");
+
+    /**
+     * 收集模板中 simple v-model（非 v-model:page 等修饰符）绑定的标识符。
+     */
+    public static Set<String> collectSimpleVmodelBindingNames(String template) {
+        Set<String> names = new LinkedHashSet<>();
+        if (StringUtils.isEmpty(template)) {
+            return names;
+        }
+        collectSimpleVmodelMatches(template, SIMPLE_VMODEL_DOUBLE, names);
+        collectSimpleVmodelMatches(template, SIMPLE_VMODEL_SINGLE, names);
+        return names;
+    }
+
+    private static void collectSimpleVmodelMatches(String template, Pattern pattern, Set<String> names) {
+        Matcher matcher = pattern.matcher(template);
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            if (StringUtils.isNotEmpty(name) && !SIMPLE_VMODEL_REACTIVE_MODELS.contains(name)) {
+                names.add(name);
+            }
+        }
+    }
+
+    /**
+     * 模板中是否存在 {@code <el-tabs v-model="vmodelVar">}。
+     */
+    public static boolean isElTabsSimpleVmodel(String template, String vmodelVar) {
+        if (StringUtils.isEmpty(template) || StringUtils.isEmpty(vmodelVar)) {
+            return false;
+        }
+        String quoted = Pattern.quote(vmodelVar);
+        return Pattern.compile("<el-tabs\\b[^>]*\\bv-model=\"\\s*" + quoted + "\\s*\"",
+                Pattern.CASE_INSENSITIVE).matcher(template).find()
+                || Pattern.compile("<el-tabs\\b[^>]*\\bv-model='\\s*" + quoted + "\\s*'",
+                        Pattern.CASE_INSENSITIVE).matcher(template).find();
+    }
+
+    /**
+     * 取与 {@code v-model} 变量绑定的 {@code el-tabs} 内第一个 {@code el-tab-pane} 的 name。
+     */
+    public static String extractFirstTabPaneNameForElTabsVmodel(String template, String vmodelVar) {
+        if (StringUtils.isEmpty(template) || StringUtils.isEmpty(vmodelVar)) {
+            return null;
+        }
+        String quoted = Pattern.quote(vmodelVar);
+        Pattern tabsPattern = Pattern.compile(
+                "<el-tabs\\b[^>]*\\bv-model=\"\\s*" + quoted + "\\s*\"[^>]*>([\\s\\S]*?)</el-tabs>",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = tabsPattern.matcher(template);
+        if (!matcher.find()) {
+            tabsPattern = Pattern.compile(
+                    "<el-tabs\\b[^>]*\\bv-model='\\s*" + quoted + "\\s*'[^>]*>([\\s\\S]*?)</el-tabs>",
+                    Pattern.CASE_INSENSITIVE);
+            matcher = tabsPattern.matcher(template);
+            if (!matcher.find()) {
+                return null;
+            }
+        }
+        Matcher paneMatcher = Pattern.compile("<el-tab-pane[^>]+\\bname=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE)
+                .matcher(matcher.group(1));
+        if (paneMatcher.find()) {
+            return paneMatcher.group(1);
+        }
+        paneMatcher = Pattern.compile("<el-tab-pane[^>]+\\bname='([^']+)'", Pattern.CASE_INSENSITIVE)
+                .matcher(matcher.group(1));
+        if (paneMatcher.find()) {
+            return paneMatcher.group(1);
+        }
+        return null;
+    }
+
+    /**
+     * Script 中将变量声明为箭头函数（非 ref/reactive），会导致 v-model 编译失败。
+     */
+    public static boolean isConstArrowFunctionDeclaration(String script, String varName) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(varName)) {
+            return false;
+        }
+        if (hasRefDeclaration(script, varName)) {
+            return false;
+        }
+        Pattern reactivePattern = Pattern.compile(
+                "(?:^|[\\n\\r])\\s*(?:const|let|var)\\s+" + Pattern.quote(varName)
+                        + "\\s*=\\s*reactive\\s*\\(",
+                Pattern.MULTILINE);
+        if (reactivePattern.matcher(script).find()) {
+            return false;
+        }
+        Pattern computedPattern = Pattern.compile(
+                "(?:^|[\\n\\r])\\s*const\\s+" + Pattern.quote(varName) + "\\s*=\\s*computed\\s*\\(",
+                Pattern.MULTILINE);
+        if (computedPattern.matcher(script).find()) {
+            return false;
+        }
+        Pattern arrowPattern = Pattern.compile(
+                "(?:^|[\\n\\r])\\s*(?:const|let|var)\\s+" + Pattern.quote(varName)
+                        + "\\s*=\\s*(?:async\\s*)?\\([^)]*\\)\\s*=>",
+                Pattern.MULTILINE);
+        return arrowPattern.matcher(script).find();
     }
 
     private static String defaultIframeStyle() {
@@ -774,6 +883,1208 @@ public final class LowcodeVueTextUtil {
             return setup.replaceFirst("$1" + Matcher.quoteReplacement(importBlock));
         }
         return importBlock + bodyWithoutImports;
+    }
+
+    private static final Pattern ROUTE_DECL_LINE = Pattern.compile(
+            "(?m)^[ \\t]*const\\s+route\\s*=\\s*useRoute\\(\\)\\s*;?[ \\t]*(?:\\r?\\n)?");
+    private static final Pattern ROUTER_DECL_LINE = Pattern.compile(
+            "(?m)^[ \\t]*const\\s+router\\s*=\\s*useRouter\\(\\)\\s*;?[ \\t]*(?:\\r?\\n)?");
+    private static final Pattern ROUTE_MEMBER_USE = Pattern.compile("\\broute\\.");
+    private static final Pattern ROUTER_MEMBER_USE = Pattern.compile("\\brouter\\.");
+    private static final Pattern USE_ROUTE_CALL = Pattern.compile("\\buseRoute\\s*\\(");
+    private static final Pattern USE_ROUTER_CALL = Pattern.compile("\\buseRouter\\s*\\(");
+    private static final Pattern VUE_ROUTER_NAMED_IMPORT = Pattern.compile(
+            "import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]vue-router['\"]");
+
+    /**
+     * 将 {@code const route/router = useRoute/useRouter()} 提升到所有 import 之后、
+     * 任何 {@code route.}/{@code router.} 引用之前，避免 TDZ（AI 自定义块常把 route 放在 CRUD 块末尾）。
+     */
+    public static String hoistRouteAndRouterSetup(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        boolean hasRouteDecl = ROUTE_DECL_LINE.matcher(script).find();
+        boolean hasRouterDecl = ROUTER_DECL_LINE.matcher(script).find();
+        boolean usesRoute = scriptNeedsUseRoute(script);
+        boolean usesRouter = scriptNeedsUseRouter(script);
+        if (!hasRouteDecl && !hasRouterDecl && !usesRoute && !usesRouter) {
+            return script;
+        }
+
+        script = ensureVueRouterImports(script);
+        String body = script;
+        if (hasRouteDecl) {
+            body = ROUTE_DECL_LINE.matcher(body).replaceAll("");
+        }
+        if (hasRouterDecl) {
+            body = ROUTER_DECL_LINE.matcher(body).replaceAll("");
+        }
+
+        StringBuilder decls = new StringBuilder();
+        if (usesRoute || hasRouteDecl) {
+            decls.append("const route = useRoute();\n");
+        }
+        if (usesRouter || hasRouterDecl) {
+            decls.append("const router = useRouter();\n");
+        }
+        if (decls.length() == 0) {
+            return script;
+        }
+
+        Matcher importMatcher = IMPORT_LINE.matcher(body);
+        int lastImportEnd = 0;
+        while (importMatcher.find()) {
+            lastImportEnd = importMatcher.end();
+        }
+        if (lastImportEnd > 0) {
+            return body.substring(0, lastImportEnd) + decls + body.substring(lastImportEnd);
+        }
+        return decls + body;
+    }
+
+    public static boolean scriptNeedsUseRoute(String script) {
+        return StringUtils.isNotEmpty(script)
+                && (USE_ROUTE_CALL.matcher(script).find() || ROUTE_MEMBER_USE.matcher(script).find());
+    }
+
+    public static boolean scriptNeedsUseRouter(String script) {
+        return StringUtils.isNotEmpty(script)
+                && (USE_ROUTER_CALL.matcher(script).find() || ROUTER_MEMBER_USE.matcher(script).find());
+    }
+
+    public static boolean scriptImportsVueRouterSymbol(String script, String symbol) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(symbol)) {
+            return false;
+        }
+        Matcher matcher = VUE_ROUTER_NAMED_IMPORT.matcher(script);
+        while (matcher.find()) {
+            if (Pattern.compile("\\b" + Pattern.quote(symbol) + "\\b").matcher(matcher.group(1)).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 补全 vue-router 的 useRoute/useRouter import（与是否已有 const route 声明无关）。
+     */
+    public static String ensureVueRouterImports(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        boolean needsRouteImport = scriptNeedsUseRoute(script) && !scriptImportsVueRouterSymbol(script, "useRoute");
+        boolean needsRouterImport = scriptNeedsUseRouter(script) && !scriptImportsVueRouterSymbol(script, "useRouter");
+        if (!needsRouteImport && !needsRouterImport) {
+            return script;
+        }
+        Matcher matcher = VUE_ROUTER_NAMED_IMPORT.matcher(script);
+        if (matcher.find()) {
+            List<String> toAdd = new ArrayList<>();
+            if (needsRouteImport) {
+                toAdd.add("useRoute");
+            }
+            if (needsRouterImport) {
+                toAdd.add("useRouter");
+            }
+            String patched = matcher.group(0).replaceFirst("\\{", "{ " + String.join(", ", toAdd) + ", ");
+            return script.replace(matcher.group(0), patched);
+        }
+        List<String> symbols = new ArrayList<>();
+        if (needsRouteImport) {
+            symbols.add("useRoute");
+        }
+        if (needsRouterImport) {
+            symbols.add("useRouter");
+        }
+        return "import { " + String.join(", ", symbols) + " } from 'vue-router';\n" + script;
+    }
+
+    /**
+     * 检测 useRoute()/route. 或 useRouter()/router. 使用但缺少 vue-router import。
+     */
+    public static String detectMissingVueRouterImports(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return null;
+        }
+        if (scriptNeedsUseRoute(script) && !scriptImportsVueRouterSymbol(script, "useRoute")) {
+            return "Script 使用了 useRoute 或 route，但未 import { useRoute } from 'vue-router'，运行时会 ReferenceError";
+        }
+        if (scriptNeedsUseRouter(script) && !scriptImportsVueRouterSymbol(script, "useRouter")) {
+            return "Script 使用了 useRouter 或 router，但未 import { useRouter } from 'vue-router'，运行时会 ReferenceError";
+        }
+        return null;
+    }
+
+    /**
+     * 检测 {@code route.} 首次引用是否位于 {@code const route = useRoute()} 之前（会触发 TDZ）。
+     */
+    public static String detectRouteUseBeforeDeclaration(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return null;
+        }
+        if (!ROUTE_MEMBER_USE.matcher(script).find()) {
+            return null;
+        }
+        int routeDeclPos = indexOfRouteDeclaration(script);
+        if (routeDeclPos < 0) {
+            return "Script 使用了 route 但未声明 const route = useRoute()";
+        }
+        int firstUsePos = indexOfFirstRouteMemberUse(script);
+        if (firstUsePos >= 0 && firstUsePos < routeDeclPos) {
+            return "const route = useRoute() 位于首次 route 引用之后，会导致 Cannot access 'route' before initialization";
+        }
+        return null;
+    }
+
+    private static int indexOfRouteDeclaration(String script) {
+        Matcher matcher = ROUTE_DECL_LINE.matcher(script);
+        return matcher.find() ? matcher.start() : -1;
+    }
+
+    private static int indexOfFirstRouteMemberUse(String script) {
+        Matcher matcher = ROUTE_MEMBER_USE.matcher(script);
+        while (matcher.find()) {
+            int pos = matcher.start();
+            if (!isInsideImportLine(script, pos)) {
+                return pos;
+            }
+        }
+        return -1;
+    }
+
+    private static final Pattern SINGLE_LINE_REACTIVE_CONST_DECL = Pattern.compile(
+            "(?m)^[ \\t]*const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*(?:ref|reactive|computed)\\s*\\([^\\n]*;?[ \\t]*(?:\\r?\\n)?");
+    private static final Set<String> HOIST_TDZ_SKIP_NAMES = Set.of("route", "router");
+    private static final Pattern REACTIVE_OPEN = Pattern.compile(
+            "const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*reactive\\s*\\(", Pattern.MULTILINE);
+    private static final Pattern TOP_LEVEL_CONST_LINE = Pattern.compile(
+            "^[ \\t]*(?:const|let|var)\\s+[a-zA-Z_$][\\w$]*\\s*=");
+    private static final Pattern ORPHAN_OBJECT_PROPERTY_LINE = Pattern.compile(
+            "^[ \\t]*[a-zA-Z_$][\\w$]*\\s*:\\s*.+$");
+    private static final Pattern ORPHAN_REACTIVE_TAIL_LINE = Pattern.compile("^[ \\t]*\\}\\)?;?[ \\t]*$");
+
+    /**
+     * 检测任意 {@code const xxx = reactive({} 对象字面量内误写入顶层 const（Vite: Unexpected keyword 'const'）。
+     */
+    public static String detectInvalidConstInsideReactiveObjects(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("reactive")) {
+            return null;
+        }
+        Matcher decl = REACTIVE_OPEN.matcher(script);
+        while (decl.find()) {
+            String varName = decl.group(1);
+            int cursor = decl.end();
+            while (cursor < script.length() && Character.isWhitespace(script.charAt(cursor))) {
+                cursor++;
+            }
+            if (cursor >= script.length() || script.charAt(cursor) != '{') {
+                continue;
+            }
+            int closeBrace = findMatchingBraceEnd(script, cursor);
+            if (hasEmbeddedTopLevelConstInReactiveBody(script, cursor + 1, closeBrace)) {
+                if (closeBrace < 0) {
+                    return varName + " reactive 未闭合且对象内存在 const 声明，将导致 Vite Unexpected keyword 'const'";
+                }
+                return varName + " reactive 对象字面量内误写入 const 声明，将导致 Vite Unexpected keyword 'const'";
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 检测 {@code const form = reactive({} 对象字面量内误写入顶层 const（Vite: Unexpected keyword 'const'）。
+     */
+    public static String detectInvalidConstInsideFormReactive(String script) {
+        String error = detectInvalidConstInsideReactiveObjects(script);
+        if (StringUtils.isEmpty(error) || !error.startsWith("form ")) {
+            return null;
+        }
+        return error;
+    }
+
+    /**
+     * reactive 声明是否已正确闭合（{@code reactive({ ... })}）。
+     */
+    public static boolean isCompleteReactiveDeclaration(String script, String varName) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(varName)) {
+            return false;
+        }
+        Pattern pattern = Pattern.compile(
+                "(?:^|[\\n\\r])\\s*const\\s+" + Pattern.quote(varName) + "\\s*=\\s*reactive\\s*\\(\\s*\\{",
+                Pattern.MULTILINE);
+        Matcher matcher = pattern.matcher(script);
+        while (matcher.find()) {
+            int braceStart = script.indexOf('{', matcher.end() - 1);
+            if (braceStart >= 0 && findMatchingBraceEnd(script, braceStart) >= 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 从 Template 提取 {@code queryParams.xxx} 字段名（含 pagination 的 pageNum/pageSize）。
+     */
+    public static Set<String> extractQueryParamFieldsFromTemplate(String template) {
+        Set<String> fields = new LinkedHashSet<>();
+        if (StringUtils.isEmpty(template)) {
+            return fields;
+        }
+        Matcher matcher = Pattern.compile("queryParams\\.([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
+        while (matcher.find()) {
+            fields.add(matcher.group(1));
+        }
+        return fields;
+    }
+
+    /**
+     * 是否已通过 {@code toRefs(data)} 解构暴露 queryParams（pc-list 契约）。
+     */
+    public static boolean hasToRefsQueryParamsBinding(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return false;
+        }
+        return Pattern.compile(
+                "(?:^|[\\n\\r])\\s*(?:const|let|var)\\s*\\{[^}]*\\bqueryParams\\b[^}]*\\}\\s*=\\s*toRefs\\s*\\(",
+                Pattern.MULTILINE).matcher(script).find();
+    }
+
+    /**
+     * 工作门户 Template 特征（阶段卡片导航）。
+     */
+    public static boolean isPortalStageNavTemplate(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return false;
+        }
+        return template.contains("stage-nav-cards")
+                || template.contains("portal_workbench")
+                || template.contains("data-lc-id=\"portal_workbench\"")
+                || (template.contains("activeStage") && template.contains("stage-content"))
+                || template.contains("handleStageSwitch")
+                || (template.contains("activeStage") && template.contains("stageList"))
+                || (template.contains("currentStage") && template.contains("stageList"))
+                || template.contains("switchStage")
+                || template.contains("handleStageChange")
+                || template.contains("loadStageData")
+                || (template.contains("activeStage") && template.contains("stages"))
+                || (template.contains("activeStage") && template.contains("selectStage"))
+                || (template.contains("stages") && template.contains("selectStage"))
+                || template.contains("stage-nav")
+                || template.contains("stage-card");
+    }
+
+    /**
+     * 工作门户阶段变量：AI 常混用 currentStage，平台统一为 activeStage。
+     */
+    public static String normalizePortalStageVariableInText(String text) {
+        if (StringUtils.isEmpty(text) || !text.contains("currentStage")) {
+            return text;
+        }
+        return text.replaceAll("(?<!\\.)\\bcurrentStage\\b", "activeStage");
+    }
+
+    /**
+     * 从 Template 提取首个阶段 key（activeStage / currentStage === 'xxx'）。
+     */
+    public static String extractPortalFirstStageKey(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return "basic";
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("(?:activeStage|currentStage)\\s*===\\s*['\"]([^'\"]+)['\"]")
+                .matcher(template);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        return "basic";
+    }
+
+    /**
+     * 从 Template 提取工作门户阶段 key（activeStage === 'xxx'），保持出现顺序。
+     */
+    public static java.util.List<String> extractPortalStageKeys(String template) {
+        java.util.LinkedHashSet<String> keys = new java.util.LinkedHashSet<>();
+        if (StringUtils.isEmpty(template)) {
+            return java.util.List.of("basic");
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern
+                .compile("(?:activeStage|currentStage)\\s*===\\s*['\"]([^'\"]+)['\"]")
+                .matcher(template);
+        while (matcher.find()) {
+            keys.add(matcher.group(1));
+        }
+        if (keys.isEmpty()) {
+            keys.add("basic");
+        }
+        return new java.util.ArrayList<>(keys);
+    }
+
+    /**
+     * 从工作门户 Template 提取阶段 key → data-lc-table 映射（stats 阶段除外）。
+     */
+    public static java.util.Map<String, String> extractPortalStageTableMap(String template) {
+        java.util.LinkedHashMap<String, String> map = new java.util.LinkedHashMap<>();
+        if (StringUtils.isEmpty(template)) {
+            return map;
+        }
+        java.util.regex.Pattern stageBlock = java.util.regex.Pattern.compile(
+                "(?:activeStage|currentStage)\\s*===\\s*['\"]([^'\"]+)['\"][^>]*>([\\s\\S]*?)"
+                        + "(?=(?:activeStage|currentStage)\\s*===|</template>|$)",
+                java.util.regex.Pattern.CASE_INSENSITIVE);
+        java.util.regex.Matcher blockMatcher = stageBlock.matcher(template);
+        while (blockMatcher.find()) {
+            String stageKey = blockMatcher.group(1);
+            if ("stats".equals(stageKey)) {
+                continue;
+            }
+            String block = blockMatcher.group(2);
+            java.util.regex.Matcher tableMatcher = java.util.regex.Pattern
+                    .compile("data-lc-table=\"([^\"]+)\"").matcher(block);
+            if (tableMatcher.find()) {
+                map.putIfAbsent(stageKey, tableMatcher.group(1));
+            }
+        }
+        return map;
+    }
+
+    /**
+     * 从 Script 中提取 stageList 已声明的 key → label（AI/提示词决定阶段文案，平台不写死）。
+     */
+    public static java.util.Map<String, String> extractPortalStageLabelsFromScript(String script) {
+        java.util.LinkedHashMap<String, String> labels = new java.util.LinkedHashMap<>();
+        if (StringUtils.isEmpty(script) || !script.contains("stageList")) {
+            return labels;
+        }
+        java.util.regex.Matcher matcher = java.util.regex.Pattern.compile(
+                "\\{\\s*key:\\s*['\"]([^'\"]+)['\"]\\s*,\\s*label:\\s*['\"]([^'\"]+)['\"]",
+                java.util.regex.Pattern.MULTILINE).matcher(script);
+        while (matcher.find()) {
+            labels.putIfAbsent(matcher.group(1), matcher.group(2));
+        }
+        return labels;
+    }
+
+    private static boolean referencesPortalStageName(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return false;
+        }
+        return java.util.regex.Pattern.compile("(?<!\\.)\\b(?:activeStage|currentStage)\\b(?!\\s*:)")
+                .matcher(text).find();
+    }
+
+    public static boolean scriptReferencesPortalStageName(String script) {
+        return referencesPortalStageName(script);
+    }
+
+    public static boolean templateReferencesPortalStageName(String template) {
+        return referencesPortalStageName(template);
+    }
+
+    /**
+     * 工作门户页：阶段导航 + 源/当前 Script 已有 getList，平台 CRUD 不应 strip/inject 覆盖。
+     */
+    public static boolean shouldPreservePortalOwnedScript(String script, String template, String originalVueSource) {
+        String effectiveTemplate = template;
+        if (!isPortalStageNavTemplate(effectiveTemplate)) {
+            effectiveTemplate = extractVueBlock(originalVueSource, "template");
+            if (!isPortalStageNavTemplate(effectiveTemplate)) {
+                return false;
+            }
+        }
+        String originalScript = extractVueBlock(originalVueSource, "script");
+        boolean hasList = hasGetListDeclaration(script) || hasGetListDeclaration(originalScript);
+        boolean hasStage = StringUtils.isNotEmpty(script) && (script.contains("activeStage") || script.contains("currentStage"))
+                || StringUtils.isNotEmpty(originalScript) && (originalScript.contains("activeStage")
+                        || originalScript.contains("currentStage"));
+        return hasList && hasStage;
+    }
+
+    private static boolean hasReactiveQueryParamsDeclaration(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return false;
+        }
+        return Pattern.compile("(?:^|[\\n\\r])\\s*const\\s+queryParams\\s*=\\s*reactive\\s*\\(",
+                Pattern.MULTILINE).matcher(script).find();
+    }
+
+    /**
+     * 工作门户页：阶段导航 + 源 Script 已手写 getList/queryParams，平台 CRUD 不应覆盖。
+     */
+    public static boolean isPortalWorkbenchPage(String script, String template) {
+        if (StringUtils.isEmpty(script) || (!script.contains("activeStage") && !script.contains("currentStage"))) {
+            return false;
+        }
+        if (!isPortalStageNavTemplate(template) && !script.contains("switchStage")
+                && !script.contains("handleStageChange") && !script.contains("handleStageSwitch")) {
+            return false;
+        }
+        return hasGetListDeclaration(script) && hasReactiveQueryParamsDeclaration(script);
+    }
+
+    private static boolean hasGetListDeclaration(String script) {
+        return Pattern.compile("(?:^|[\\n\\r])\\s*(?:const|async\\s+function|function)\\s+getList\\s*[=\\(]",
+                Pattern.MULTILINE).matcher(script).find();
+    }
+
+    /**
+     * 向已有 {@code const queryParams = reactive({...})} 合并 Template 引用但 Script 缺失的字段。
+     */
+    public static String mergeQueryParamsFieldsFromTemplate(String script, String template) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template) || !template.contains("queryParams")) {
+            return script;
+        }
+        if (hasToRefsQueryParamsBinding(script) || !isCompleteReactiveDeclaration(script, "queryParams")) {
+            return script;
+        }
+        Set<String> templateFields = extractQueryParamFieldsFromTemplate(template);
+        if (templateFields.isEmpty()) {
+            return script;
+        }
+        Pattern pattern = Pattern.compile(
+                "(?:^|[\\n\\r])(\\s*)const\\s+queryParams\\s*=\\s*reactive\\s*\\(\\s*\\{",
+                Pattern.MULTILINE);
+        Matcher matcher = pattern.matcher(script);
+        if (!matcher.find()) {
+            return script;
+        }
+        int braceStart = script.indexOf('{', matcher.end() - 1);
+        int closeBrace = findMatchingBraceEnd(script, braceStart);
+        if (closeBrace < 0) {
+            return script;
+        }
+        String body = script.substring(braceStart + 1, closeBrace);
+        Set<String> existing = parseReactiveObjectKeys(body);
+        String indent = matcher.group(1) + "  ";
+        StringBuilder insert = new StringBuilder();
+        for (String field : templateFields) {
+            if (existing.contains(field)) {
+                continue;
+            }
+            insert.append(",\n").append(indent).append(field).append(": ")
+                    .append(defaultQueryParamFieldLiteral(field));
+        }
+        if (insert.length() == 0) {
+            return script;
+        }
+        return script.substring(0, closeBrace) + insert + script.substring(closeBrace);
+    }
+
+    /**
+     * repairOrphan 删除畸形 queryParams 后兜底：Template 仍引用则 re-inject 完整 reactive 声明。
+     */
+    public static String ensureQueryParamsBindingClosure(String script, String template) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template) || !template.contains("queryParams")) {
+            return script;
+        }
+        if (hasToRefsQueryParamsBinding(script)) {
+            return script;
+        }
+        if (isCompleteReactiveDeclaration(script, "queryParams")) {
+            return script;
+        }
+        script = removeIncompleteReactiveDeclaration(script, "queryParams");
+        if (isCompleteReactiveDeclaration(script, "queryParams")) {
+            return script;
+        }
+        Set<String> fields = extractQueryParamFieldsFromTemplate(template);
+        StringBuilder body = new StringBuilder("  pageNum: 1,\n  pageSize: 10");
+        for (String field : fields) {
+            if (!"pageNum".equals(field) && !"pageSize".equals(field)) {
+                body.append(",\n  ").append(field).append(": ''");
+            }
+        }
+        String inject = "const queryParams = reactive({\n" + body + "\n});\n";
+        if (indexOfFirstBindingUseBefore(script, "queryParams", script.length()) >= 0) {
+            int insertAt = indexAfterImportAndRouteSetup(script);
+            return script.substring(0, insertAt) + inject + script.substring(insertAt);
+        }
+        return injectBeforeScriptClose(script, inject);
+    }
+
+    /**
+     * 移除未闭合或畸形的 {@code const varName = reactive({} 声明，便于 closure 重新 inject。
+     */
+    public static String removeIncompleteReactiveDeclaration(String script, String varName) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(varName)) {
+            return script;
+        }
+        Pattern pattern = Pattern.compile(
+                "(?:^|[\\n\\r])(\\s*)const\\s+" + Pattern.quote(varName) + "\\s*=\\s*reactive\\s*\\(\\s*\\{",
+                Pattern.MULTILINE);
+        String result = script;
+        boolean changed;
+        do {
+            changed = false;
+            Matcher matcher = pattern.matcher(result);
+            while (matcher.find()) {
+                int braceStart = result.indexOf('{', matcher.end() - 1);
+                if (braceStart < 0) {
+                    continue;
+                }
+                if (findMatchingBraceEnd(result, braceStart) >= 0) {
+                    continue;
+                }
+                int lineStart = indexOfLineStart(result, matcher.start());
+                int removeEnd = findMalformedUnclosedReactiveEnd(result, braceStart + 1);
+                result = result.substring(0, lineStart) + result.substring(removeEnd);
+                changed = true;
+                break;
+            }
+        } while (changed);
+        return result;
+    }
+
+    /**
+     * dedup/repair 后统一修补 queryParams：合并 Template 字段 + 缺失时 re-inject + hoist 防 TDZ。
+     */
+    public static String finalizeQueryParamsBinding(String script, String template) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template) || !template.contains("queryParams")) {
+            return script;
+        }
+        script = removeIncompleteReactiveDeclaration(script, "queryParams");
+        script = repairOrphanReactiveOpenings(script);
+        script = mergeQueryParamsFieldsFromTemplate(script, template);
+        script = ensureQueryParamsBindingClosure(script, template);
+        script = hoistLateConstDeclarationsBeforeFirstUse(script);
+        return script;
+    }
+
+    private static Set<String> parseReactiveObjectKeys(String body) {
+        Set<String> keys = new LinkedHashSet<>();
+        Matcher matcher = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_]*)\\s*:").matcher(body);
+        while (matcher.find()) {
+            keys.add(matcher.group(1));
+        }
+        return keys;
+    }
+
+    private static String defaultQueryParamFieldLiteral(String field) {
+        if ("pageNum".equals(field)) {
+            return "1";
+        }
+        if ("pageSize".equals(field)) {
+            return "10";
+        }
+        return "''";
+    }
+
+    /**
+     * 判断 {@code reactive({} 对象体内是否误写入顶层 const（不限首行）。
+     */
+    public static boolean hasEmbeddedTopLevelConstInReactiveBody(String script, int bodyStart, int closeBrace) {
+        int pos = bodyStart;
+        int limit = closeBrace >= 0 ? closeBrace : script.length();
+        while (pos < limit) {
+            int lineEnd = script.indexOf('\n', pos);
+            if (lineEnd < 0 || lineEnd > limit) {
+                lineEnd = limit;
+            }
+            String line = script.substring(pos, lineEnd);
+            if (!line.trim().isEmpty() && TOP_LEVEL_CONST_LINE.matcher(line).find()) {
+                return true;
+            }
+            pos = lineEnd < script.length() ? lineEnd + 1 : lineEnd;
+        }
+        return false;
+    }
+
+    /**
+     * 判断 {@code reactive({} 开口处对象字面量首行是否为误写入的顶层 const。
+     */
+    public static boolean isMalformedFormReactiveAtOpenBrace(String script, int openBraceIndex) {
+        return hasEmbeddedTopLevelConstInReactiveBody(script, openBraceIndex + 1,
+                findMatchingBraceEnd(script, openBraceIndex));
+    }
+
+    /**
+     * 移除畸形 {@code const xxx = reactive({}：剥离整块并保留内部顶层 const。
+     */
+    public static String repairOrphanReactiveOpenings(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("reactive")) {
+            return script;
+        }
+        String result = script;
+        boolean changed;
+        do {
+            changed = false;
+            Matcher decl = REACTIVE_OPEN.matcher(result);
+            while (decl.find()) {
+                int cursor = decl.end();
+                while (cursor < result.length() && Character.isWhitespace(result.charAt(cursor))) {
+                    cursor++;
+                }
+                if (cursor >= result.length() || result.charAt(cursor) != '{') {
+                    continue;
+                }
+                int closeBrace = findMatchingBraceEnd(result, cursor);
+                if (!hasEmbeddedTopLevelConstInReactiveBody(result, cursor + 1, closeBrace)) {
+                    continue;
+                }
+                int lineStart = indexOfLineStart(result, decl.start());
+                if (closeBrace < 0) {
+                    int removeEnd = findMalformedUnclosedReactiveEnd(result, cursor + 1);
+                    String preserved = extractTopLevelConstLinesFromRegion(result, cursor + 1, removeEnd);
+                    result = result.substring(0, lineStart) + preserved + result.substring(removeEnd);
+                } else {
+                    String preserved = extractTopLevelConstLinesFromRegion(result, cursor + 1, closeBrace);
+                    int removeEnd = computeReactiveDeclEndAfterBrace(result, closeBrace);
+                    result = result.substring(0, lineStart) + preserved + result.substring(removeEnd);
+                }
+                changed = true;
+                break;
+            }
+        } while (changed);
+        return repairOrphanObjectPropertyLines(result);
+    }
+
+    /**
+     * 移除畸形 {@code const form = reactive({}：未闭合时删开口行；已闭合时剥离整块并保留内部顶层 const。
+     */
+    public static String repairOrphanFormReactiveOpenings(String script) {
+        return repairOrphanReactiveOpenings(script);
+    }
+
+    private static int findMalformedUnclosedReactiveEnd(String script, int bodyStart) {
+        int pos = bodyStart;
+        while (pos < script.length()) {
+            int lineEnd = script.indexOf('\n', pos);
+            if (lineEnd < 0) {
+                lineEnd = script.length();
+            }
+            String line = script.substring(pos, lineEnd);
+            String trimmed = line.trim();
+            if (trimmed.isEmpty()) {
+                pos = lineEnd < script.length() ? lineEnd + 1 : lineEnd;
+                continue;
+            }
+            if (isOrphanReactiveTailLine(line)) {
+                pos = lineEnd < script.length() ? lineEnd + 1 : lineEnd;
+                continue;
+            }
+            // 对象字段行（key: value）仍属未闭合 reactive 的残留
+            if (isOrphanObjectPropertyLine(line)) {
+                pos = lineEnd < script.length() ? lineEnd + 1 : lineEnd;
+                continue;
+            }
+            // 顶层 const/let/var 是 reactive 外的兄弟声明，不可吞掉（如 getList / dataList）
+            if (TOP_LEVEL_CONST_LINE.matcher(line).find()) {
+                return pos;
+            }
+            return pos;
+        }
+        return script.length();
+    }
+
+    /**
+     * 检测 form reactive 剥离后残留的孤立对象字段行（Vite: Missing semicolon）。
+     */
+    public static String detectOrphanObjectPropertyLines(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return null;
+        }
+        String[] lines = script.split("\\R", -1);
+        for (int i = 0; i < lines.length; i++) {
+            if (!isOrphanObjectPropertyLine(lines[i])) {
+                continue;
+            }
+            if (!hasObjectLiteralOpeningAbove(lines, i)) {
+                return "Script 存在孤立的对象字段行（form reactive 剥离残留），将导致 Vite Missing semicolon";
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 移除顶层孤立的对象字段行及多余的 {@code });} 尾行。
+     */
+    public static String repairOrphanObjectPropertyLines(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String[] lines = script.split("\\R", -1);
+        StringBuilder sb = new StringBuilder();
+        boolean changed = false;
+        for (int i = 0; i < lines.length; i++) {
+            if (isOrphanObjectPropertyLine(lines[i])) {
+                if (!hasObjectLiteralOpeningAbove(lines, i)) {
+                    changed = true;
+                    while (i < lines.length
+                            && (isOrphanObjectPropertyLine(lines[i]) || isOrphanReactiveTailLine(lines[i]))) {
+                        i++;
+                    }
+                    continue;
+                }
+            }
+            if (isOrphanReactiveTailLine(lines[i])) {
+                int prev = indexOfPreviousNonEmptyLine(lines, i - 1);
+                if (prev >= 0 && isOrphanObjectPropertyLine(lines[prev])
+                        && !hasObjectLiteralOpeningAbove(lines, prev)) {
+                    changed = true;
+                    continue;
+                }
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(lines[i]);
+        }
+        if (changed) {
+            return sb.toString();
+        }
+        return script;
+    }
+
+    private static boolean isOrphanObjectPropertyLine(String line) {
+        if (StringUtils.isEmpty(line)) {
+            return false;
+        }
+        String trimmed = line.trim();
+        if (trimmed.isEmpty() || trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
+            return false;
+        }
+        return ORPHAN_OBJECT_PROPERTY_LINE.matcher(line).matches();
+    }
+
+    private static boolean isOrphanReactiveTailLine(String line) {
+        return StringUtils.isNotEmpty(line) && ORPHAN_REACTIVE_TAIL_LINE.matcher(line).matches();
+    }
+
+    private static boolean previousLineOpensObjectLiteral(String prevLineTrimmed) {
+        if (prevLineTrimmed.endsWith("{") || prevLineTrimmed.endsWith("({")
+                || prevLineTrimmed.endsWith("reactive({")) {
+            return true;
+        }
+        return ORPHAN_OBJECT_PROPERTY_LINE.matcher(prevLineTrimmed).matches();
+    }
+
+    /** 沿属性链向上查找是否存在 {@code reactive({} / {@code {} 开口。 */
+    private static boolean hasObjectLiteralOpeningAbove(String[] lines, int propertyLineIndex) {
+        int idx = indexOfPreviousNonEmptyLine(lines, propertyLineIndex - 1);
+        while (idx >= 0 && isOrphanObjectPropertyLine(lines[idx])) {
+            idx = indexOfPreviousNonEmptyLine(lines, idx - 1);
+        }
+        if (idx < 0) {
+            return false;
+        }
+        return previousLineOpensObjectLiteral(lines[idx].trim());
+    }
+
+    private static int indexOfPreviousNonEmptyLine(String[] lines, int from) {
+        for (int i = from; i >= 0; i--) {
+            if (StringUtils.isNotEmpty(lines[i]) && !lines[i].trim().isEmpty()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 未闭合且对象内首行为 const 时，返回应截断到的下标（开口行末尾），供剥离 AI 侧重复 reactive 使用。
+     */
+    public static int findUnclosedMalformedReactiveOpeningEnd(String script, int openBraceIndex) {
+        if (!isMalformedFormReactiveAtOpenBrace(script, openBraceIndex)) {
+            return -1;
+        }
+        if (findMatchingBraceEnd(script, openBraceIndex) >= 0) {
+            return -1;
+        }
+        return indexOfLineEndExclusive(script, openBraceIndex);
+    }
+
+    /**
+     * AI CUSTOM 区入口净化：修复畸形 form reactive，并移除 form/rules（由平台 CRUD 块注入）。
+     */
+    public static String sanitizeAiCustomScriptBody(String customBody) {
+        if (StringUtils.isEmpty(customBody)) {
+            return customBody;
+        }
+        String result = repairOrphanReactiveOpenings(customBody);
+        result = repairOrphanObjectPropertyLines(result);
+        result = stripAllReactiveDeclarationBlocks(result, "form");
+        result = stripAllReactiveDeclarationBlocks(result, "rules");
+        return result;
+    }
+
+    /**
+     * 静态校验前兜底：修复畸形 form reactive，并移除非平台块内的 form/rules 重复声明。
+     */
+    public static String sanitizeFormReactiveMergeSyntax(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String result = repairOrphanReactiveOpenings(script);
+        result = repairOrphanObjectPropertyLines(result);
+        result = stripReactiveBlocksOutsidePlatformCrud(result, "form");
+        result = stripReactiveBlocksOutsidePlatformCrud(result, "rules");
+        return result;
+    }
+
+    /**
+     * 循环剥离 {@code const varName = reactive({...})}，直至不再匹配。
+     */
+    public static String stripAllReactiveDeclarationBlocks(String script, String varName) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(varName)) {
+            return script;
+        }
+        String result = script;
+        while (true) {
+            String next = stripReactiveDeclarationBlock(result, varName);
+            if (next.equals(result)) {
+                return result;
+            }
+            result = next;
+        }
+    }
+
+    /**
+     * 保留 {@link LowcodeSfcScriptContract#PLATFORM_CRUD_START} 块内 reactive，移除此外的同名声明。
+     */
+    public static String stripReactiveBlocksOutsidePlatformCrud(String script, String varName) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(varName)) {
+            return script;
+        }
+        String startMarker = LowcodeSfcScriptContract.PLATFORM_CRUD_START;
+        String endMarker = LowcodeSfcScriptContract.PLATFORM_CRUD_END;
+        int platformStart = script.indexOf(startMarker);
+        int platformEnd = script.indexOf(endMarker);
+        if (platformStart < 0 || platformEnd <= platformStart) {
+            return stripAllReactiveDeclarationBlocks(script, varName);
+        }
+        int platformEndExclusive = platformEnd + endMarker.length();
+        String before = stripAllReactiveDeclarationBlocks(script.substring(0, platformStart), varName);
+        String platform = script.substring(platformStart, platformEndExclusive);
+        String after = stripAllReactiveDeclarationBlocks(script.substring(platformEndExclusive), varName);
+        return before + platform + after;
+    }
+
+    private static String stripReactiveDeclarationBlock(String script, String varName) {
+        Pattern pattern = Pattern.compile(
+                "(?:^|[\\n\\r])\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=\\s*reactive\\s*\\(\\{",
+                Pattern.MULTILINE);
+        Matcher matcher = pattern.matcher(script);
+        if (!matcher.find()) {
+            return script;
+        }
+        int start = matcher.start();
+        int braceStart = script.indexOf('{', matcher.end() - 1);
+        if (braceStart < 0) {
+            return script;
+        }
+        int closeBrace = findMatchingBraceEnd(script, braceStart);
+        if (closeBrace < 0) {
+            int openingEnd = findUnclosedMalformedReactiveOpeningEnd(script, braceStart);
+            if (openingEnd < 0) {
+                return script;
+            }
+            return script.substring(0, start) + script.substring(openingEnd);
+        }
+        int removeEnd = closeBrace + 1;
+        if (removeEnd < script.length() && script.charAt(removeEnd) == ')') {
+            removeEnd++;
+        }
+        int semi = removeEnd < script.length() ? script.indexOf(';', removeEnd) : -1;
+        if (semi >= 0) {
+            removeEnd = semi + 1;
+        }
+        return script.substring(0, start) + script.substring(removeEnd);
+    }
+
+    private static String extractTopLevelConstLinesFromRegion(String script, int from, int toExclusive) {
+        StringBuilder sb = new StringBuilder();
+        int pos = from;
+        while (pos < toExclusive) {
+            int lineEnd = script.indexOf('\n', pos);
+            if (lineEnd < 0 || lineEnd > toExclusive) {
+                lineEnd = toExclusive;
+            }
+            String line = script.substring(pos, lineEnd);
+            String trimmed = line.trim();
+            if (!trimmed.isEmpty() && TOP_LEVEL_CONST_LINE.matcher(line).find()) {
+                sb.append(trimmed);
+                if (!trimmed.endsWith(";")) {
+                    sb.append(';');
+                }
+                sb.append('\n');
+            }
+            pos = lineEnd < script.length() ? lineEnd + 1 : lineEnd;
+        }
+        return sb.toString();
+    }
+
+    private static int computeReactiveDeclEndAfterBrace(String script, int closeBrace) {
+        int removeEnd = closeBrace + 1;
+        if (removeEnd < script.length() && script.charAt(removeEnd) == ')') {
+            removeEnd++;
+        }
+        while (removeEnd < script.length() && Character.isWhitespace(script.charAt(removeEnd))) {
+            removeEnd++;
+        }
+        if (removeEnd < script.length() && script.charAt(removeEnd) == ';') {
+            removeEnd++;
+        }
+        while (removeEnd < script.length()
+                && (script.charAt(removeEnd) == '\n' || script.charAt(removeEnd) == '\r')) {
+            removeEnd++;
+        }
+        return removeEnd;
+    }
+
+    /**
+     * 在 script 标记（如 CUSTOM 区）之后注入片段；未找到标记时返回 null。
+     */
+    public static String injectAfterScriptMarker(String script, String marker, String snippet) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(marker) || StringUtils.isEmpty(snippet)) {
+            return null;
+        }
+        int idx = script.indexOf(marker);
+        if (idx < 0) {
+            return null;
+        }
+        int insertAt = idx + marker.length();
+        while (insertAt < script.length()
+                && (script.charAt(insertAt) == '\n' || script.charAt(insertAt) == '\r')) {
+            insertAt++;
+        }
+        String block = snippet.endsWith("\n") ? snippet : snippet + "\n";
+        if (!block.startsWith("\n")) {
+            block = "\n" + block;
+        }
+        return script.substring(0, insertAt) + block + script.substring(insertAt);
+    }
+
+    /**
+     * 在 import 与 route/router 声明之后注入片段（无 CUSTOM 区时 tab ref 兜底插入点）。
+     */
+    public static String injectAfterImportAndRouteSetup(String script, String snippet) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(snippet)) {
+            return script;
+        }
+        int insertAt = indexAfterImportAndRouteSetup(script);
+        String block = snippet.endsWith("\n") ? snippet : snippet + "\n";
+        return script.substring(0, insertAt) + block + script.substring(insertAt);
+    }
+
+    private static boolean nextNonEmptyLineIsTopLevelConst(String script, int from) {
+        int pos = from;
+        while (pos < script.length()) {
+            int lineEnd = script.indexOf('\n', pos);
+            if (lineEnd < 0) {
+                lineEnd = script.length();
+            }
+            String line = script.substring(pos, lineEnd);
+            if (line.trim().isEmpty()) {
+                pos = lineEnd < script.length() ? lineEnd + 1 : lineEnd;
+                continue;
+            }
+            return TOP_LEVEL_CONST_LINE.matcher(line).find();
+        }
+        return false;
+    }
+
+    private static int indexOfLineStart(String script, int pos) {
+        int lineStart = script.lastIndexOf('\n', pos);
+        return lineStart < 0 ? 0 : lineStart + 1;
+    }
+
+    private static int indexOfLineEndExclusive(String script, int pos) {
+        int lineEnd = script.indexOf('\n', pos);
+        return lineEnd < 0 ? script.length() : lineEnd + 1;
+    }
+
+    /**
+     * 将 {@code const xxx = ...} 单行声明提升到 import/route 之后、首次引用之前，
+     * 避免 injectMissingTemplateBindings 追加到 script 末尾触发 TDZ（如 watch(leftActiveTab)）。
+     */
+    public static String hoistLateConstDeclarationsBeforeFirstUse(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        script = repairOrphanFormReactiveOpenings(script);
+        List<ConstDeclLine> decls = collectTdzConstDeclarations(script);
+        if (decls.isEmpty()) {
+            return script;
+        }
+        List<ConstDeclLine> toHoist = new ArrayList<>();
+        for (ConstDeclLine decl : decls) {
+            if (HOIST_TDZ_SKIP_NAMES.contains(decl.name)) {
+                continue;
+            }
+            int firstUse = indexOfFirstBindingUseBefore(script, decl.name, decl.start);
+            if (firstUse >= 0) {
+                toHoist.add(decl);
+            }
+        }
+        if (toHoist.isEmpty()) {
+            return script;
+        }
+        String body = script;
+        for (int i = toHoist.size() - 1; i >= 0; i--) {
+            ConstDeclLine decl = toHoist.get(i);
+            body = body.substring(0, decl.start) + body.substring(decl.end);
+        }
+        StringBuilder hoisted = new StringBuilder();
+        for (ConstDeclLine decl : toHoist) {
+            hoisted.append(decl.text);
+            if (!decl.text.endsWith("\n")) {
+                hoisted.append('\n');
+            }
+        }
+        int insertAt = indexAfterImportAndRouteSetup(body);
+        return body.substring(0, insertAt) + hoisted + body.substring(insertAt);
+    }
+
+    /**
+     * 检测 {@code const xxx} 首次引用是否位于声明之前（会触发 TDZ）。
+     */
+    public static String detectConstUseBeforeDeclaration(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return null;
+        }
+        List<ConstDeclLine> decls = collectTdzConstDeclarations(script);
+        for (ConstDeclLine decl : decls) {
+            if (HOIST_TDZ_SKIP_NAMES.contains(decl.name)) {
+                continue;
+            }
+            int firstUse = indexOfFirstBindingUseBefore(script, decl.name, decl.start);
+            if (firstUse >= 0) {
+                return "const " + decl.name + " 位于首次引用之后，会导致 Cannot access '" + decl.name
+                        + "' before initialization";
+            }
+        }
+        return null;
+    }
+
+    private static final class ConstDeclLine {
+        private final String name;
+        private final String text;
+        private final int start;
+        private final int end;
+
+        private ConstDeclLine(String name, String text, int start, int end) {
+            this.name = name;
+            this.text = text;
+            this.start = start;
+            this.end = end;
+        }
+    }
+
+    private static List<ConstDeclLine> collectSingleLineReactiveConstDecls(String script) {
+        List<ConstDeclLine> decls = new ArrayList<>();
+        Matcher matcher = SINGLE_LINE_REACTIVE_CONST_DECL.matcher(script);
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            decls.add(new ConstDeclLine(name, matcher.group(0), matcher.start(), matcher.end()));
+        }
+        return decls;
+    }
+
+    /** 收集完整多行 {@code const xxx = reactive({ ... });} 块（含 queryParams）。 */
+    private static List<ConstDeclLine> collectMultiLineReactiveConstDecls(String script) {
+        List<ConstDeclLine> decls = new ArrayList<>();
+        Pattern pattern = Pattern.compile(
+                "(?:^|[\\n\\r])\\s*const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*reactive\\s*\\(\\s*\\{",
+                Pattern.MULTILINE);
+        Matcher matcher = pattern.matcher(script);
+        while (matcher.find()) {
+            int blockStart = indexOfLineStart(script, matcher.start());
+            int braceStart = script.indexOf('{', matcher.end() - 1);
+            if (braceStart < 0) {
+                continue;
+            }
+            int closeBrace = findMatchingBraceEnd(script, braceStart);
+            if (closeBrace < 0) {
+                continue;
+            }
+            int end = closeBrace + 1;
+            if (end < script.length() && script.charAt(end) == ')') {
+                end++;
+            }
+            if (end < script.length() && script.charAt(end) == ';') {
+                end++;
+            }
+            while (end < script.length() && (script.charAt(end) == '\n' || script.charAt(end) == '\r')) {
+                end++;
+            }
+            String name = matcher.group(1);
+            decls.add(new ConstDeclLine(name, script.substring(blockStart, end), blockStart, end));
+        }
+        return decls;
+    }
+
+    /**
+     * TDZ 检测/hoist 用：多行 reactive 块 + 单行 ref/reactive/computed。
+     */
+    private static List<ConstDeclLine> collectTdzConstDeclarations(String script) {
+        Map<String, ConstDeclLine> byName = new LinkedHashMap<>();
+        for (ConstDeclLine decl : collectMultiLineReactiveConstDecls(script)) {
+            byName.put(decl.name, decl);
+        }
+        for (ConstDeclLine decl : collectSingleLineReactiveConstDecls(script)) {
+            if (byName.containsKey(decl.name)) {
+                continue;
+            }
+            String text = decl.text;
+            if (text.contains("reactive(") && text.contains("{") && !text.contains("}")) {
+                continue;
+            }
+            byName.put(decl.name, decl);
+        }
+        return new ArrayList<>(byName.values());
+    }
+
+    private static int indexOfFirstBindingUseBefore(String script, String name, int declStart) {
+        Pattern use = Pattern.compile("\\b" + Pattern.quote(name) + "\\b");
+        Matcher matcher = use.matcher(script);
+        while (matcher.find()) {
+            int pos = matcher.start();
+            if (pos >= declStart) {
+                break;
+            }
+            if (isInsideImportLine(script, pos) || isOnConstDeclLineForName(script, pos, name)) {
+                continue;
+            }
+            return pos;
+        }
+        return -1;
+    }
+
+    private static boolean isOnConstDeclLineForName(String script, int pos, String name) {
+        int lineStart = script.lastIndexOf('\n', pos);
+        lineStart = lineStart < 0 ? 0 : lineStart + 1;
+        int lineEnd = script.indexOf('\n', pos);
+        if (lineEnd < 0) {
+            lineEnd = script.length();
+        }
+        String line = script.substring(lineStart, lineEnd).trim();
+        return line.startsWith("const " + name + " ") || line.startsWith("const " + name + "=");
+    }
+
+    private static int indexAfterImportAndRouteSetup(String script) {
+        Matcher importMatcher = IMPORT_LINE.matcher(script);
+        int insertAt = 0;
+        while (importMatcher.find()) {
+            insertAt = importMatcher.end();
+        }
+        Matcher earlySetup = Pattern.compile(
+                "(?:(?:\\r?\\n)[ \\t]*const\\s+route\\s*=\\s*useRoute\\(\\)\\s*;?[ \\t]*"
+                        + "|(?:\\r?\\n)[ \\t]*const\\s+router\\s*=\\s*useRouter\\(\\)\\s*;?[ \\t]*)*")
+                .matcher(script.substring(insertAt));
+        if (earlySetup.lookingAt()) {
+            insertAt += earlySetup.end();
+        }
+        return insertAt;
+    }
+
+    private static boolean isInsideImportLine(String script, int pos) {
+        int lineStart = script.lastIndexOf('\n', pos);
+        lineStart = lineStart < 0 ? 0 : lineStart + 1;
+        int lineEnd = script.indexOf('\n', pos);
+        if (lineEnd < 0) {
+            lineEnd = script.length();
+        }
+        String line = script.substring(lineStart, lineEnd);
+        return line.trim().startsWith("import ");
     }
 
     /**

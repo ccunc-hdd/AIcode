@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -11,12 +12,15 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 
 /**
@@ -53,7 +57,7 @@ public class LowcodeAnalysisValidator {
             "<el-table-column[^>]+prop=\"([^\"]+)\"");
 
     private static final Set<String> VALID_PAGE_TYPES = Set.of(
-            "classic_list", "master_detail", "standalone_form");
+            "classic_list", "master_detail", "standalone_form", "portal_workbench", "portal");
 
     /** ok=false 超过该比例时触发重试 */
     private static final double INVALID_FIELD_RATIO_THRESHOLD = 0.25;
@@ -64,6 +68,10 @@ public class LowcodeAnalysisValidator {
     @Autowired
     private LowcodeMappingJsonBuilder mappingJsonBuilder;
 
+    @Lazy
+    @Autowired
+    private LowcodePageFieldHelper pageFieldHelper;
+
     /**
      * 校验步骤 1.1 分析输出，返回错误描述字符串；校验通过返回 {@code null}。
      *
@@ -72,6 +80,14 @@ public class LowcodeAnalysisValidator {
      * @return null 表示通过，非 null 为错误描述（包含缺失清单，注入下次重试的 Prompt）
      */
     public String validate(String analysisResult, SysLcPageSource source) {
+        return validate(analysisResult, source, null, null);
+    }
+
+    /**
+     * 校验步骤 1.1 分析输出（含已渲染 Prompt，用于从附录 B 解析物理列白名单）。
+     */
+    public String validate(String analysisResult, SysLcPageSource source, String renderedPrompt,
+            AgentConvertReqVo vo) {
         if (StringUtils.isEmpty(analysisResult)) {
             return "步骤 1.1 分析结果为空";
         }
@@ -85,6 +101,10 @@ public class LowcodeAnalysisValidator {
         }
 
         normalizeCategoryTypes(mappingJson);
+        if (source != null) {
+            normalizeFieldMappings(mappingJson, source,
+                    source.getVueSource() != null ? source.getVueSource() : "", renderedPrompt, vo);
+        }
 
         List<String> errors = new ArrayList<>();
 
@@ -97,7 +117,7 @@ public class LowcodeAnalysisValidator {
         }
 
         // 4. 校验无效字段比例
-        validateFieldMappingOkRatio(mappingJson, errors);
+        validateFieldMappingOkRatio(mappingJson, source, renderedPrompt, vo, errors);
 
         // 5. 校验 pageType
         if (source != null) {
@@ -107,6 +127,9 @@ public class LowcodeAnalysisValidator {
                 validateListAliasMappings(mappingJson, vueSource, errors);
             }
         }
+
+        // 6. 校验 mapping_json 中的物理表名已在 sys_lc_model_table 注册
+        validateRegisteredTableNames(mappingJson, source, vo, errors);
 
         if (errors.isEmpty()) {
             log.info("步骤 1.1 mapping_json 校验通过");
@@ -286,6 +309,10 @@ public class LowcodeAnalysisValidator {
     // ========== 私有校验方法 ==========
 
     private void validateCategoryTypes(JSONObject mappingJson, List<String> errors) {
+        String pageType = mappingJson.getString("pageType");
+        if ("portal".equals(pageType) || "portal_workbench".equals(pageType)) {
+            return;
+        }
         Object raw = mappingJson.get("categoryTypes");
         if (raw == null) {
             return;
@@ -348,6 +375,14 @@ public class LowcodeAnalysisValidator {
         if (mappingJson == null) {
             return;
         }
+        Object raw = mappingJson.get("categoryTypes");
+        if (raw instanceof String str) {
+            JSONArray converted = parseCategoryTypesFromString(str.trim(), mappingJson.getString("tableName"));
+            if (converted != null) {
+                mappingJson.put("categoryTypes", converted);
+            }
+            return;
+        }
         JSONArray categoryTypes = safeGetMappingArray(mappingJson, "categoryTypes");
         if (categoryTypes == null || categoryTypes.isEmpty()) {
             return;
@@ -388,6 +423,41 @@ public class LowcodeAnalysisValidator {
         }
     }
 
+    private JSONArray parseCategoryTypesFromString(String raw, String tableName) {
+        if (StringUtils.isEmpty(raw)) {
+            return new JSONArray();
+        }
+        if (raw.startsWith("[")) {
+            try {
+                JSONArray parsed = JSON.parseArray(raw);
+                if (parsed != null) {
+                    return parsed;
+                }
+            } catch (Exception e) {
+                log.debug("categoryTypes 字符串数组解析失败: {}", e.getMessage());
+            }
+        }
+        if (CATEGORY_TYPE_PATTERN.matcher(raw).matches()) {
+            JSONArray array = new JSONArray();
+            JSONObject item = new JSONObject();
+            item.put("categoryType", raw);
+            item.put("control", inferControlFromCategoryType(raw, tableName));
+            array.add(item);
+            return array;
+        }
+        JSONArray array = new JSONArray();
+        for (String part : raw.split("[,、\\s]+")) {
+            String trimmed = part.trim();
+            if (CATEGORY_TYPE_PATTERN.matcher(trimmed).matches()) {
+                JSONObject item = new JSONObject();
+                item.put("categoryType", trimmed);
+                item.put("control", inferControlFromCategoryType(trimmed, tableName));
+                array.add(item);
+            }
+        }
+        return array.isEmpty() ? null : array;
+    }
+
     private String inferControlFromCategoryType(String categoryType, String tableName) {
         if (StringUtils.isEmpty(categoryType)) {
             return "queryParams.unknown";
@@ -419,11 +489,11 @@ public class LowcodeAnalysisValidator {
             List<String> errors) {
         String reported = mappingJson.getString("pageType");
         if (StringUtils.isEmpty(reported)) {
-            errors.add("- pageType 缺失，必须为 classic_list / master_detail / standalone_form 之一");
+            errors.add("- pageType 缺失，必须为 classic_list / master_detail / standalone_form / portal 之一");
             return;
         }
         if (!VALID_PAGE_TYPES.contains(reported)) {
-            errors.add("- pageType 非法值：" + reported + "，必须为 classic_list / master_detail / standalone_form");
+            errors.add("- pageType 非法值：" + reported + "，必须为 classic_list / master_detail / standalone_form / portal");
             return;
         }
         if (StringUtils.isEmpty(vueSource)) {
@@ -510,28 +580,275 @@ public class LowcodeAnalysisValidator {
         return props;
     }
 
-    private void validateFieldMappingOkRatio(JSONObject mappingJson, List<String> errors) {
+    /**
+     * 程序化校正 fieldMappings：合并页面扫描路径、按白名单重算 ok、标记 UI 专用字段。
+     */
+    public void normalizeFieldMappings(JSONObject mappingJson, SysLcPageSource source, String vueSource,
+            String renderedPrompt, AgentConvertReqVo vo) {
+        if (mappingJson == null || source == null) {
+            return;
+        }
+        String safeVue = vueSource != null ? vueSource : "";
+        boolean apiFirstMode = StringUtils.isEmpty(safeVue);
+        boolean portalPage = pageFieldHelper.isPortalWorkbenchPage(source, vo, safeVue);
+        boolean discardInvalidLlm = apiFirstMode || portalPage;
+        Set<String> whitelist = pageFieldHelper.resolveWhitelist(source, vo, renderedPrompt);
+        Set<String> registeredTables = pageFieldHelper.loadRegisteredTableNames(source, vo);
+        String tableName = StringUtils.isNotEmpty(mappingJson.getString("tableName"))
+                ? mappingJson.getString("tableName")
+                : (StringUtils.isNotEmpty(source.getModelTableName())
+                        ? source.getModelTableName()
+                        : LowcodeVueTextUtil.extractPrimaryTableName(safeVue));
+        tableName = resolveRegisteredTableName(tableName, source, registeredTables);
+        if (StringUtils.isEmpty(tableName)) {
+            tableName = "lc_xxx";
+        }
+        mappingJson.put("tableName", tableName);
+
+        JSONArray programmatic = pageFieldHelper.buildFieldMappings(source, safeVue, vo, renderedPrompt);
+        JSONArray existing = safeGetMappingArray(mappingJson, "fieldMappings");
+        Map<String, JSONObject> merged = new java.util.LinkedHashMap<>();
+
+        if (programmatic != null) {
+            for (int i = 0; i < programmatic.size(); i++) {
+                JSONObject item = safeGetMappingObject(programmatic, i);
+                if (item == null) {
+                    continue;
+                }
+                String path = item.getString("path");
+                if (StringUtils.isNotEmpty(path)) {
+                    merged.put(path, item);
+                }
+            }
+        }
+        if (existing != null) {
+            for (int i = 0; i < existing.size(); i++) {
+                JSONObject item = safeGetMappingObject(existing, i);
+                if (item == null) {
+                    continue;
+                }
+                String path = item.getString("path");
+                if (StringUtils.isEmpty(path)) {
+                    continue;
+                }
+                JSONObject copy = new JSONObject(item);
+                String physical = StringUtils.isNotEmpty(copy.getString("physical"))
+                        ? copy.getString("physical")
+                        : (path.contains(".") ? path.substring(path.lastIndexOf('.') + 1) : path);
+                copy.put("physical", physical);
+                copy.put("table", resolveRegisteredTableName(
+                        StringUtils.isNotEmpty(copy.getString("table")) ? copy.getString("table") : tableName,
+                        source, registeredTables));
+                if (LowcodeFieldMappingScanUtil.isUiOnlyMappingPath(path)) {
+                    copy.put("uiOnly", true);
+                    copy.put("ok", true);
+                } else {
+                    copy.put("ok", isPhysicalWhitelisted(physical, whitelist));
+                }
+                // API 优先生成 / 工作门户页：丢弃 LLM 自造且不在白名单的 fieldMappings
+                if (discardInvalidLlm && Boolean.FALSE.equals(copy.getBoolean("ok"))
+                        && !Boolean.TRUE.equals(copy.getBoolean("apiFirst"))) {
+                    continue;
+                }
+                // 工作门户页：丢弃 LLM 自造的 *List.* 英文语义路径
+                if (portalPage && LowcodeFieldMappingScanUtil.isInventedListRefPath(path)
+                        && !Boolean.TRUE.equals(copy.getBoolean("apiFirst"))) {
+                    continue;
+                }
+                merged.put(path, copy);
+            }
+        }
+        if (merged.isEmpty()) {
+            return;
+        }
+        JSONArray normalized = new JSONArray();
+        for (JSONObject item : merged.values()) {
+            item.put("table", resolveRegisteredTableName(item.getString("table"), source, registeredTables));
+            normalized.add(item);
+        }
+        mappingJson.put("fieldMappings", normalized);
+    }
+
+    private boolean isPhysicalWhitelisted(String physical, Set<String> whitelist) {
+        if (StringUtils.isEmpty(physical) || whitelist == null || whitelist.isEmpty()) {
+            return false;
+        }
+        return whitelist.contains(physical)
+                || whitelist.contains(LowcodeVueTextUtil.toCamelCase(physical))
+                || whitelist.contains(LowcodeVueTextUtil.toSnakeCase(physical));
+    }
+
+    private static final String PLACEHOLDER_TABLE_NAME = "lc_xxx";
+
+    /**
+     * 将 LLM 自造的未注册表名纠正为附录 B 已注册物理表（工作门户页优先语义映射）。
+     */
+    private String resolveRegisteredTableName(String candidate, SysLcPageSource source, Set<String> registered) {
+        return pageFieldHelper.resolveRegisteredTableName(candidate, null, source, null, registered);
+    }
+
+    /**
+     * 校验 mapping_json.tableName 及 fieldMappings[].table 是否在 sys_lc_model_table 注册。
+     */
+    private void validateRegisteredTableNames(JSONObject mappingJson, SysLcPageSource source, AgentConvertReqVo vo,
+            List<String> errors) {
+        Set<String> registered = pageFieldHelper.loadRegisteredTableNames(source, vo);
+        if (registered.isEmpty()) {
+            return;
+        }
+        List<String> unknown = new ArrayList<>();
+        collectUnknownRegisteredTable(mappingJson.getString("tableName"), registered, unknown);
         JSONArray fieldMappings = safeGetMappingArray(mappingJson, "fieldMappings");
-        if (fieldMappings == null || fieldMappings.isEmpty()) return;
+        if (fieldMappings != null) {
+            for (int i = 0; i < fieldMappings.size(); i++) {
+                JSONObject item = safeGetMappingObject(fieldMappings, i);
+                if (item != null) {
+                    collectUnknownRegisteredTable(item.getString("table"), registered, unknown);
+                }
+            }
+        }
+        if (unknown.isEmpty()) {
+            return;
+        }
+        StringBuilder msg = new StringBuilder();
+        msg.append("- mapping_json 引用了未在 sys_lc_model_table 注册的物理表：")
+                .append(String.join(", ", unknown))
+                .append("。请改为附录 B 中的真实表名");
+        if (source != null && StringUtils.isNotEmpty(source.getModelTableName())
+                && registered.contains(source.getModelTableName())) {
+            msg.append("（当前页面主表建议：").append(source.getModelTableName()).append("）");
+        }
+        msg.append("；禁止自行拼接英文语义表名（如 lc_person）。");
+        List<String> allowed = new ArrayList<>();
+        for (String name : registered) {
+            allowed.add(name);
+            if (allowed.size() >= 15) {
+                break;
+            }
+        }
+        if (!allowed.isEmpty()) {
+            msg.append(" 允许的业务物理表：").append(String.join(", ", allowed));
+            if (registered.size() > allowed.size()) {
+                msg.append(" …");
+            }
+        }
+        errors.add(msg.toString());
+    }
+
+    private void collectUnknownRegisteredTable(String tableName, Set<String> registered, List<String> unknown) {
+        if (StringUtils.isEmpty(tableName) || PLACEHOLDER_TABLE_NAME.equals(tableName)) {
+            return;
+        }
+        if (!registered.contains(tableName) && !unknown.contains(tableName)) {
+            unknown.add(tableName);
+        }
+    }
+
+    private void validateFieldMappingOkRatio(JSONObject mappingJson, SysLcPageSource source, String renderedPrompt,
+            AgentConvertReqVo vo, List<String> errors) {
+        JSONArray fieldMappings = safeGetMappingArray(mappingJson, "fieldMappings");
+        if (fieldMappings == null || fieldMappings.isEmpty()) {
+            return;
+        }
         int total = 0;
         int invalid = 0;
         List<String> invalidPaths = new ArrayList<>();
         for (int i = 0; i < fieldMappings.size(); i++) {
             JSONObject item = safeGetMappingObject(fieldMappings, i);
-            if (item == null) continue;
+            if (item == null) {
+                continue;
+            }
+            String path = item.getString("path");
+            if (LowcodeFieldMappingScanUtil.isUiOnlyMappingPath(path) || Boolean.TRUE.equals(item.getBoolean("uiOnly"))) {
+                continue;
+            }
             total++;
             Boolean ok = item.getBoolean("ok");
             if (Boolean.FALSE.equals(ok)) {
                 invalid++;
-                String path = item.getString("path");
-                if (path != null) invalidPaths.add(path);
+                if (path != null) {
+                    invalidPaths.add(path);
+                }
             }
         }
         if (total > 0 && (double) invalid / total > INVALID_FIELD_RATIO_THRESHOLD) {
-            errors.add("- 字段映射中超过 " + (int)(INVALID_FIELD_RATIO_THRESHOLD * 100) + "% 的物理列不存在（共 "
-                    + invalid + "/" + total + " 个）。问题路径：" + invalidPaths
-                    + "。请重新对照附录 B 核对物理列名。");
+            StringBuilder msg = new StringBuilder();
+            msg.append("- 字段映射中超过 ").append((int) (INVALID_FIELD_RATIO_THRESHOLD * 100))
+                    .append("% 的物理列不存在（共 ").append(invalid).append("/").append(total)
+                    .append(" 个）。问题路径：").append(invalidPaths)
+                    .append("。请重新对照附录 B 核对物理列名");
+            if (source != null) {
+                Set<String> whitelist = pageFieldHelper.resolveWhitelist(source, vo, renderedPrompt);
+                if (pageFieldHelper.hasBusinessWhitelistColumns(whitelist)) {
+                    List<String> sorted = new ArrayList<>(whitelist);
+                    Collections.sort(sorted);
+                    int limit = Math.min(sorted.size(), 40);
+                    msg.append("；可用物理列（前 ").append(limit).append(" 个）：")
+                            .append(String.join(", ", sorted.subList(0, limit)));
+                    if (sorted.size() > limit) {
+                        msg.append(" …");
+                    }
+                } else {
+                    List<SysLcModelTable> tables = pageFieldHelper.loadRegisteredModelTables(source, vo);
+                    if (!tables.isEmpty()) {
+                        List<String> tableHints = new ArrayList<>();
+                        for (SysLcModelTable table : tables) {
+                            if (table == null || StringUtils.isEmpty(table.getTableName())) {
+                                continue;
+                            }
+                            String label = StringUtils.isNotEmpty(table.getModuleName())
+                                    ? table.getModuleName() + "(" + table.getTableName() + ")"
+                                    : table.getTableName();
+                            tableHints.add(label);
+                            if (tableHints.size() >= 12) {
+                                break;
+                            }
+                        }
+                        msg.append("；可用物理表（附录 B）：").append(String.join("、", tableHints));
+                        if (tables.size() > tableHints.size()) {
+                            msg.append(" …");
+                        }
+                    }
+                }
+            }
+            msg.append("。");
+            errors.add(msg.toString());
         }
+    }
+
+    /**
+     * 提取 mapping_json、程序化校正 fieldMappings 后写回分析文本（供重试前持久化修正结果）。
+     */
+    public String applyNormalizedMappingJson(String analysisResult, SysLcPageSource source) {
+        return applyNormalizedMappingJson(analysisResult, source, null, null);
+    }
+
+    public String applyNormalizedMappingJson(String analysisResult, SysLcPageSource source, String renderedPrompt,
+            AgentConvertReqVo vo) {
+        if (StringUtils.isEmpty(analysisResult) || source == null) {
+            return analysisResult;
+        }
+        JSONObject mappingJson = extractMappingJson(analysisResult);
+        if (mappingJson == null) {
+            return analysisResult;
+        }
+        normalizeFieldMappings(mappingJson, source,
+                source.getVueSource() != null ? source.getVueSource() : "", renderedPrompt, vo);
+        return appendMappingJsonBlock(analysisResult, mappingJson);
+    }
+
+    /**
+     * 判断校验错误是否为 fieldMappings 物理列比例失败（用于触发 API 优先生成降级）。
+     */
+    public boolean isFieldMappingRatioError(String validationError) {
+        return StringUtils.isNotEmpty(validationError)
+                && validationError.contains("字段映射中超过")
+                && validationError.contains("物理列不存在");
+    }
+
+    public boolean isUnregisteredTableError(String validationError) {
+        return StringUtils.isNotEmpty(validationError)
+                && validationError.contains("引用了未在 sys_lc_model_table 注册的物理表");
     }
 
     /**

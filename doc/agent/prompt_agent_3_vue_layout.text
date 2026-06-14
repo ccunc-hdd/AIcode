@@ -12,7 +12,7 @@
 
 ## 【最高优先级红线】
 1. **只写布局**：保留原始 DOM 层级、class、el-row/el-col 结构；Mock 数据改为 Script 变量绑定（`:data="dataList"` 等）。
-2. **表单区**：每个字段只写**空壳** `el-form-item`（label + prop + `data-lc-type`），内部放占位注释 `<!-- SFC_FIELD:columnName -->`，**禁止**写输入组件。
+2. **表单区**：每个字段只写**空壳** `el-form-item`（必须包含 label、prop 属性，且带有 data-lc-type="field"），其内部只放占位注释 `<!-- SFC_FIELD:columnName -->`（columnName 替换为物理列名），绝对禁止手写 input/select/RelatedField/file-upload 等具体输入组件；
 3. **列表区**：只写 `LC_DYNAMIC` 标记 + `data-lc-type="table"` 空容器，内部 `<!-- SFC_DEFAULT_LIST -->`，**禁止**写 `el-table-column`。
 4. **弹窗**：`el-dialog` 内只放 `<dynamic-renderer>`，绑定 `@close="handleDialogClose"`，`:id="formId"`。
 5. **多 Tab**：`el-tab-pane` 数量与原始模板一致。
@@ -34,6 +34,7 @@
 
 - `prop` 必须是物理列名；`markerId` 与步骤 1.1b 的 `fields[].markerId` 对齐（如 `field_title`）。
 - **禁止**在 `el-form-item` 内写 `<el-input>` / `<RelatedField>` 等。
+- **只读与详情展示区占位符规范 [CRITICAL]**：对于页签内用于**只读展示**的卡片、描述列表（`el-descriptions`）、详情展示区等**非主表录入**的区域，如果需要放置字段占位符，占位符的格式必须使用 **`表名_字段名`** 的组合形式（例如：`<!-- SFC_FIELD:lc_cgsqd_title -->`、`<!-- SFC_FIELD:lc_cgsqd_hjje -->`）。**绝对禁止**直接简写成不带表名前缀的 `<!-- SFC_FIELD:title -->`（因为这会导致编译器将其误绑定到主表变量上，造成重复绑定和页面卡死）。使用带表名前缀的格式，既能保留字段占位，又能自动绑定到不同的变量，规避字段重复问题。
 
 ## 2. 列表区域写法（默认列表占位）
 

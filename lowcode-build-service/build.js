@@ -88,6 +88,45 @@ function transformVueSource(vueSource, installedPkgs = []) {
     return source;
   })(transformed);
 
+  // 脚本使用了 Vue API 但未 import 时自动补全（常见于 AI 按「全局符号无需 import」生成的 onUnmounted 等）
+  transformed = (function ensureVueApiImports(source) {
+    const vueApis = ['onUnmounted', 'onBeforeUnmount', 'onBeforeMount', 'watch', 'watchEffect', 'nextTick', 'onMounted'];
+    const isImported = (api) => {
+      const vueImportRegex = /import\s*\{\s*([^}]+)\s*\}\s*from\s*['"]vue['"];?/g;
+      let match;
+      while ((match = vueImportRegex.exec(source)) !== null) {
+        for (const item of match[1].split(',')) {
+          const trimmed = item.trim();
+          if (!trimmed) continue;
+          const localName = trimmed.includes(' as ') ? trimmed.split(' as ')[1].trim() : trimmed;
+          if (localName === api) return true;
+        }
+      }
+      return false;
+    };
+    const needed = vueApis.filter(api => new RegExp('\\b' + api + '\\s*\\(').test(source) && !isImported(api));
+    if (needed.length === 0) return source;
+    const vueImportRegex = /import\s*\{\s*([^}]+)\s*\}\s*from\s*['"]vue['"];?/;
+    const match = source.match(vueImportRegex);
+    if (match) {
+      const existing = match[1].split(',').map(s => s.trim()).filter(Boolean);
+      const merged = [...existing];
+      needed.forEach(api => {
+        if (!merged.some(item => item === api || item.endsWith(' as ' + api))) {
+          merged.push(api);
+        }
+      });
+      console.log('[BUILD] Auto-injected missing Vue imports: ' + needed.join(', '));
+      return source.replace(vueImportRegex, `import { ${merged.join(', ')} } from 'vue';`);
+    }
+    const scriptSetupRegex = /(<script\s+setup[^>]*>)/;
+    if (scriptSetupRegex.test(source)) {
+      console.log('[BUILD] Auto-injected missing Vue imports: ' + needed.join(', '));
+      return source.replace(scriptSetupRegex, `$1\nimport { ${needed.join(', ')} } from 'vue';\n`);
+    }
+    return source;
+  })(transformed);
+
   // Prepend a console override safeguard to prevent buggy third-party logging tools (like vConsole)
   // from throwing "Cannot convert object to primitive value" when Vue 3 logs warnings/errors.
   const consoleSafeguard = `\n// --- Browser Console & Prototype Safeguards ---
@@ -232,6 +271,27 @@ function transformVueSource(vueSource, installedPkgs = []) {
       + "});\n";
     if (injectAfterRouter(formModeBlock)) {
       console.log('[BUILD] Auto-injected formMode helper');
+    }
+  }
+
+  // 工作门户：AI 常混用 currentStage，平台统一为 activeStage 并补全 ref
+  const isPortalStagePage = /stage-nav-cards|switchStage|handleStageChange/.test(transformed)
+    || (/\bstageList\b/.test(transformed) && /\b(?:activeStage|currentStage)\b/.test(transformed));
+  if (isPortalStagePage && /\bcurrentStage\b/.test(transformed)) {
+    transformed = transformed.replace(/\bcurrentStage\b/g, 'activeStage');
+    console.log('[BUILD] Normalized currentStage -> activeStage');
+  }
+  const hasActiveStageDef = /^[ \t]*const\s+activeStage\s*=/m.test(transformed);
+  const usesActiveStage = /\bactiveStage\b/.test(transformed);
+  if (isPortalStagePage && usesActiveStage && !hasActiveStageDef) {
+    const stageKeyMatch = transformed.match(/activeStage\s*===\s*['"]([^'"]+)['"]/);
+    const defaultKey = stageKeyMatch ? stageKeyMatch[1] : 'basic';
+    const stageBlock = `const activeStage = ref('${defaultKey}');\n`;
+    if (injectAfterRouter(stageBlock)) {
+      console.log('[BUILD] Auto-injected activeStage helper');
+    } else if (scriptSetupRegex.test(transformed)) {
+      transformed = transformed.replace(scriptSetupRegex, `$1${stageBlock}`);
+      console.log('[BUILD] Auto-injected activeStage helper');
     }
   }
 

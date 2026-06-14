@@ -35,6 +35,9 @@ public class LowcodePromptContextInjector {
     private LowcodePageFieldHelper pageFieldHelper;
 
     @Autowired
+    private LowcodeModelScopeHelper modelScopeHelper;
+
+    @Autowired
     private LowcodeAnalysisValidator analysisValidator;
 
     /**
@@ -48,22 +51,51 @@ public class LowcodePromptContextInjector {
         String pageType = pageContextHelper.resolvePageTypeCode(source, safeVue);
         int tabCount = LowcodeTabContextHelper.countTabPanes(safeVue);
         Set<String> listProps = pageFieldHelper.extractMainListTableProps(safeVue);
+        boolean portalPage = modelScopeHelper.isCategoryPortalPage(source, null);
         String mainTable = StringUtils.isNotEmpty(source.getModelTableName())
                 ? source.getModelTableName()
-                : "lc_xxx";
+                : (StringUtils.isNotEmpty(safeVue)
+                        ? LowcodeVueTextUtil.extractPrimaryTableName(safeVue)
+                        : "lc_xxx");
 
         StringBuilder sb = new StringBuilder();
         sb.append("\n\n【平台预生成 mapping_json 契约 - 必须严格遵守】\n");
         sb.append("- pageType 必须且只能为：`").append(pageType).append("`（")
                 .append(pageContextHelper.resolvePageTypeLabel(source, safeVue)).append("）\n");
         sb.append("- tabCount 必须且只能为：`").append(tabCount).append("`\n");
-        sb.append("- tableName 主表建议：`").append(mainTable).append("`\n");
+        if (portalPage) {
+            sb.append("- **工作门户页**（modelId 为空）：tableName / fieldMappings[].table 须从附录 B 该分类下已注册模型表中选取，不同区块可用不同表\n");
+            Set<String> registered = pageFieldHelper.loadRegisteredTableNames(source, null);
+            if (!registered.isEmpty()) {
+                List<String> sample = new ArrayList<>();
+                for (String name : registered) {
+                    sample.add(name);
+                    if (sample.size() >= 12) {
+                        break;
+                    }
+                }
+                sb.append("- 本分类已注册物理表（**禁止** lc_party_member / lc_application 等自造名）：")
+                        .append(String.join(", ", sample));
+                if (registered.size() > sample.size()) {
+                    sb.append(" …");
+                }
+                sb.append("\n");
+            }
+        } else {
+            sb.append("- tableName 主表必须且只能为附录 B 中已注册表名：`").append(mainTable).append("`\n");
+        }
+        sb.append("- fieldMappings[].table 同上；**禁止** lc_party_member / lc_application 等自造英文表名\n");
+
+        if (StringUtils.isEmpty(safeVue)) {
+            sb.append("- **API 优先生成**：附录 A 不含 DB 字段；`fieldMappings` 的 physical 必须来自附录 B（`{target_node_modules_columns_columnNames}`），语义对照中文注释选取 `[column_name]`\n");
+        }
 
         if (!listProps.isEmpty()) {
-            sb.append("- listAliasMappings 必须为以下每一列填写一行，且 selectAlias 与 prop 同名：\n");
+            sb.append("- listAliasMappings 必须为以下每一列填写一行：\n");
+            sb.append("  · `prop` / `selectAlias` = 静态页 prop（SQL 输出别名，保持不变）\n");
+            sb.append("  · `physical` = 附录 B 真实物理列名（可与 prop 不同，如 prop=`apply_type` → physical=`dylx`）\n");
             for (String prop : listProps) {
-                sb.append("  · prop=`").append(prop).append("`, selectAlias=`").append(prop)
-                        .append("`, physical=`").append(prop).append("`\n");
+                sb.append("  · prop=`").append(prop).append("`, selectAlias=`").append(prop).append("`\n");
             }
             sb.append("- 第 2.2 Markdown 对照表行数必须等于 ").append(listProps.size()).append(" 行\n");
         }
@@ -167,7 +199,7 @@ public class LowcodePromptContextInjector {
         List<String> aliasLines = new ArrayList<>();
         for (String prop : listProps) {
             aliasLines.add("    { \"serviceCode\": \"api_get_list_xxx\", \"prop\": \"" + prop
-                    + "\", \"selectAlias\": \"" + prop + "\", \"physical\": \"" + prop + "\" }");
+                    + "\", \"selectAlias\": \"" + prop + "\", \"physical\": \"<附录B真实列名>\" }");
         }
         if (aliasLines.isEmpty()) {
             json.append("  ],\n");
