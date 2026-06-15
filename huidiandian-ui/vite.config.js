@@ -2,8 +2,37 @@ import { defineConfig, loadEnv } from 'vite'
 import path from 'path'
 import createVitePlugins from './vite/plugins'
 import federation from '@originjs/vite-plugin-federation'
+import { nodePolyfills } from 'vite-plugin-node-polyfills'
 
 const baseUrl = 'http://localhost:8080' // 后端接口
+
+// 自定义插件：过滤掉 warm-flow-ui 目录的文件
+function createWarmFlowExcludePlugin() {
+  return {
+    name: 'warm-flow-exclude',
+    resolveId(id) {
+      // 排除所有来自 warm-flow-ui 的文件
+      if (id.includes('warm-flow-ui')) {
+        return false
+      }
+      return null
+    },
+    load(id) {
+      // 如果文件路径包含 warm-flow-ui，返回空内容
+      if (id.includes('warm-flow-ui')) {
+        return ''
+      }
+      return null
+    },
+    transform(code, id) {
+      // 如果文件路径包含 warm-flow-ui，返回空内容
+      if (id.includes('warm-flow-ui')) {
+        return ''
+      }
+      return null
+    }
+  }
+}
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode, command }) => {
@@ -16,6 +45,12 @@ export default defineConfig(({ mode, command }) => {
     // 例如 https://www.huidiandian.com/。如果应用被部署在一个子路径上，你就需要用这个选项指定这个子路径。例如，如果你的应用被部署在 https://www.huidiandian.com/admin/，则设置 baseUrl 为 /admin/。
     base: VITE_APP_ENV === 'production' ? '/' : '/',
     plugins: [
+      // 首先添加排除插件，确保在其他插件之前执行
+      createWarmFlowExcludePlugin(),
+      // Node.js 内置模块 polyfill（如 axios 依赖的 stream）
+      nodePolyfills({
+        include: ['stream', 'util', 'zlib', 'http', 'https']
+      }),
       federation({
         name: 'host_app',
         remotes: {}, // Dynamic remotes handled at runtime
@@ -37,7 +72,10 @@ export default defineConfig(({ mode, command }) => {
         '@': path.resolve(__dirname, './src')
       },
       // https://cn.vitejs.dev/config/#resolve-extensions
-      extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json', '.vue']
+      extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json', '.vue'],
+      // 限制扫描范围，避免扫描到同级目录
+      conditions: [],
+      mainFields: ['module', 'jsnext:main', 'jsnext']
     },
     // 打包配置
     build: {
@@ -48,6 +86,10 @@ export default defineConfig(({ mode, command }) => {
       assetsDir: 'assets',
       chunkSizeWarningLimit: 2000,
       rollupOptions: {
+        // 排除同级目录的 warm-flow-ui，避免打包时错误扫描
+        external: [
+          /^.*warm-flow-ui.*$/
+        ],
         output: {
           chunkFileNames: 'static/js/[name]-[hash].js',
           entryFileNames: 'static/js/[name]-[hash].js',
@@ -71,6 +113,10 @@ export default defineConfig(({ mode, command }) => {
         'vue-echarts',
         'splitpanes',
         'vuedraggable'
+      ],
+      // 排除同级目录的 warm-flow-ui，避免预构建时扫描到
+      exclude: [
+        '../warm-flow-ui/**'
       ]
     },
     // vite 相关配置
