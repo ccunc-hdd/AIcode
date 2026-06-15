@@ -139,12 +139,37 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, computed, watch } from 'vue'
+import { ref, reactive, onMounted, computed, watch, getCurrentInstance } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import { listModelColumnWithParam } from '@/api/lowCode/model'
 
+const { proxy } = getCurrentInstance()
+
+/**
+ * 低代码自适应通用表单组件 LcForm
+ * 
+ * 用于快速根据表名渲染对应的新增、修改、查看只读表单，包含校验与上传支持。
+ * 
+ * Props 属性说明：
+ * @property {String} tableName 必填。物理主表名（如 'lc_order'）
+ * @property {String|Number} id 选填。单条业务数据的 ID（在修改、复制、详情、审批等模式下必填）
+ * @property {String} mode 选填。模式选择，可选值：
+ *   - 'add' (默认) - 新增模式
+ *   - 'edit' / 'update' - 可编辑修改模式
+ *   - 'copy' - 复制新增模式
+ *   - 'detail' / 'view' - 详情只读模式
+ *   - 'audit' - 工作流审批处理模式
+ * 
+ * Events 事件监听：
+ * @event success / save-success 保存成功后派发此事件，携带返回的记录数据
+ * @event cancel 点击“取消”按钮后触发
+ * 
+ * 核心逻辑机制：
+ * 1. 字段自适应控制：新增时渲染 isInsert === 1 的字段；修改与查看时渲染 isDetail === 1 的字段。
+ * 2. 智能取消逻辑：若组件处于 el-dialog 弹窗中，点击取消时会自动模拟点击关闭弹窗；若在系统路由下，则自动关闭当前多页签。
+ */
 const props = defineProps({
   // 低代码物理主表名
   tableName: {
@@ -163,7 +188,7 @@ const props = defineProps({
   }
 })
 
-const emit = defineEmits(['success', 'cancel'])
+const emit = defineEmits(['success', 'save-success', 'cancel'])
 
 const route = useRoute()
 
@@ -185,7 +210,7 @@ const isReadOnly = computed(() => props.mode === 'detail' || props.mode === 'vie
 
 // 栅格是否独占一行
 const isFullRow = (col) => {
-  return ['textarea', 'editor', 'code-editor', 'transfer', 'map', ...UPLOAD_COMPONENTS].includes(col.componentType)
+  return ['textarea', 'editor', 'code-editor', 'transfer','input-realte' ,'map', ...UPLOAD_COMPONENTS].includes(col.componentType)
 }
 
 // 过滤当前模式下需要展示的字段
@@ -193,8 +218,8 @@ const activeColumns = computed(() => {
   return columns.value.filter(col => {
     if (props.mode === 'add' || props.mode === 'copy') {
       return col.isInsert === 1
-    } else if (props.mode === 'edit') {
-      return col.isEdit === 1
+    } else if (props.mode === 'edit' || props.mode === 'update') {
+      return col.isDetail === 1
     } else if (props.mode === 'detail' || props.mode === 'view' || props.mode === 'audit') {
       return col.isDetail === 1
     }
@@ -427,7 +452,7 @@ const handleSubmit = async () => {
           method: 'post',
           data: postData
         })
-      } else if (props.mode === 'edit') {
+      } else if (props.mode === 'edit' || props.mode === 'update') {
         res = await request({
           url: `/lowCode/data/${props.tableName}/${props.id}`,
           method: 'put',
@@ -438,6 +463,7 @@ const handleSubmit = async () => {
       if (res && res.code === 200) {
         ElMessage.success('保存成功')
         emit('success', res.data)
+        emit('save-success', res.data)
       }
     } catch (e) {
       console.error('表单提交失败:', e)
@@ -450,6 +476,23 @@ const handleSubmit = async () => {
 // 取消操作
 const handleCancel = () => {
   emit('cancel')
+  
+  // 检查是否在 dialog 中被引用
+  const dialogEl = proxy.$el && proxy.$el.closest('.el-dialog')
+  if (dialogEl) {
+    // 模拟点击 Element Plus 默认 Dialog 关闭按钮
+    const closeBtn = dialogEl.querySelector('.el-dialog__headerbtn')
+    if (closeBtn) {
+      closeBtn.click()
+    }
+  } else {
+    // 独立路由模式下，关闭当前标签页/路由
+    if (proxy.$tab) {
+      proxy.$tab.closePage()
+    } else {
+      window.history.back()
+    }
+  }
 }
 
 // 审批同意

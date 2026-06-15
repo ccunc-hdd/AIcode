@@ -401,15 +401,76 @@ public final class LowcodeVueTextUtil {
     }
 
     private static int findMatchingBraceStartSimple(String text, int closeBraceIndex) {
-        int depth = 0;
-        for (int i = closeBraceIndex; i >= 0; i--) {
+        if (text == null || closeBraceIndex < 0 || closeBraceIndex >= text.length()) {
+            return -1;
+        }
+        if (text.charAt(closeBraceIndex) != '}') {
+            return -1;
+        }
+        int[] stack = new int[closeBraceIndex + 1];
+        int top = 0;
+
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        boolean inLineComment = false;
+        boolean inBlockComment = false;
+
+        for (int i = 0; i <= closeBraceIndex; i++) {
             char c = text.charAt(i);
-            if (c == '}') {
-                depth++;
-            } else if (c == '{') {
-                depth--;
-                if (depth == 0) {
-                    return i;
+            char next = i + 1 < text.length() ? text.charAt(i + 1) : '\0';
+            char prev = i > 0 ? text.charAt(i - 1) : '\0';
+            if (inLineComment) {
+                if (c == '\n' || c == '\r') {
+                    inLineComment = false;
+                }
+                continue;
+            }
+            if (inBlockComment) {
+                if (c == '*' && next == '/') {
+                    inBlockComment = false;
+                    i++;
+                }
+                continue;
+            }
+            if (!inSingle && !inDouble && !inTemplate) {
+                if (c == '/' && next == '/') {
+                    inLineComment = true;
+                    i++;
+                    continue;
+                }
+                if (c == '/' && next == '*') {
+                    inBlockComment = true;
+                    i++;
+                    continue;
+                }
+            }
+            if (prev == '\\' && (inSingle || inDouble)) {
+                continue;
+            }
+            if (c == '\'' && !inDouble && !inTemplate) {
+                inSingle = !inSingle;
+                continue;
+            }
+            if (c == '"' && !inSingle && !inTemplate) {
+                inDouble = !inDouble;
+                continue;
+            }
+            if (c == '`' && !inSingle && !inDouble) {
+                inTemplate = !inTemplate;
+                continue;
+            }
+            if (inSingle || inDouble || inTemplate) {
+                continue;
+            }
+            if (c == '{') {
+                stack[top++] = i;
+            } else if (c == '}') {
+                if (top > 0) {
+                    int openIdx = stack[--top];
+                    if (i == closeBraceIndex) {
+                        return openIdx;
+                    }
                 }
             }
         }

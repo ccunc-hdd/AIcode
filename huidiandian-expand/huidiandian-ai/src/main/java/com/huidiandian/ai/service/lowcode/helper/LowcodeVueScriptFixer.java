@@ -156,6 +156,166 @@ public class LowcodeVueScriptFixer {
                   .append("};\n\n");
         }
         
+        if (template.contains("activeId") && !script.contains("const activeId")) {
+            inject.append("const activeId = ref(null);\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("activeMode") && !script.contains("const activeMode")) {
+            inject.append("const activeMode = ref('view');\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("activeLeftTab") && !script.contains("const activeLeftTab")) {
+            inject.append("const activeLeftTab = ref('list');\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("activeRightTab") && !script.contains("const activeRightTab")) {
+            inject.append("const activeRightTab = ref('edit');\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("leftActiveTab") && !script.contains("const leftActiveTab")) {
+            inject.append("const leftActiveTab = ref('list');\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("rightActiveTab") && !script.contains("const rightActiveTab")) {
+            inject.append("const rightActiveTab = ref('edit');\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("selectedRows") && !script.contains("const selectedRows")) {
+            inject.append("const selectedRows = ref([]);\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("previewData") && !script.contains("const previewData")) {
+            inject.append("const previewData = ref({});\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("previewNrmxList") && !script.contains("const previewNrmxList")) {
+            inject.append("const previewNrmxList = ref([]);\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("ref=\"listRef\"") && !script.contains("const listRef")) {
+            inject.append("const listRef = ref(null);\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("ref=\"formRef\"") && !script.contains("const formRef")) {
+            inject.append("const formRef = ref(null);\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("ref=\"auditListRef\"") && !script.contains("const auditListRef")) {
+            inject.append("const auditListRef = ref(null);\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        
+        if (template.contains("handleSelectionChange") && !script.contains("handleSelectionChange")) {
+            inject.append("const handleSelectionChange = (selection) => {\n")
+                  .append("  selectedRows.value = selection || [];\n")
+                  .append("};\n\n");
+        }
+        if (template.contains("handleRowClick") && !script.contains("handleRowClick")) {
+            inject.append("const handleRowClick = (row) => {\n")
+                  .append("  activeId.value = row.id;\n")
+                  .append("  activeMode.value = 'view';\n");
+            if (template.contains("rightActiveTab")) {
+                inject.append("  rightActiveTab.value = 'edit';\n");
+            } else if (template.contains("activeRightTab")) {
+                inject.append("  activeRightTab.value = 'edit';\n");
+            }
+            inject.append("};\n\n");
+        }
+        if (template.contains("handleView") && !script.contains("handleView")) {
+            inject.append("const handleView = (row) => {\n")
+                  .append("  activeId.value = row.id;\n")
+                  .append("  activeMode.value = 'view';\n")
+                  .append("};\n\n");
+        }
+        if (template.contains("handleEdit") && !script.contains("handleEdit")) {
+            inject.append("const handleEdit = (row) => {\n")
+                  .append("  activeId.value = row.id;\n")
+                  .append("  activeMode.value = 'edit';\n");
+            if (template.contains("rightActiveTab")) {
+                inject.append("  rightActiveTab.value = 'edit';\n");
+            } else if (template.contains("activeRightTab")) {
+                inject.append("  activeRightTab.value = 'edit';\n");
+            }
+            inject.append("};\n\n");
+        }
+        if (template.contains("handleAdd") && !script.contains("handleAdd")) {
+            inject.append("const handleAdd = () => {\n")
+                  .append("  activeId.value = null;\n")
+                  .append("  activeMode.value = 'add';\n");
+            if (template.contains("rightActiveTab")) {
+                inject.append("  rightActiveTab.value = 'edit';\n");
+            } else if (template.contains("activeRightTab")) {
+                inject.append("  activeRightTab.value = 'edit';\n");
+            }
+            inject.append("};\n\n");
+        }
+        if (template.contains("handleDeleteSuccess") && !script.contains("handleDeleteSuccess")) {
+            inject.append("const handleDeleteSuccess = () => {\n")
+                  .append("  if (activeId.value) {\n")
+                  .append("    activeId.value = null;\n")
+                  .append("    activeMode.value = 'view';\n")
+                  .append("  }\n")
+                  .append("};\n\n");
+        }
+        if (template.contains("handleDialogClose") && !script.contains("handleDialogClose")) {
+            inject.append("const handleDialogClose = () => {\n")
+                  .append("  if (listRef.value) {\n")
+                  .append("    listRef.value.getList();\n")
+                  .append("  }\n")
+                  .append("};\n\n");
+        }
+        if (template.contains("handleFormSuccess") && !script.contains("handleFormSuccess")) {
+            inject.append("const handleFormSuccess = () => {\n")
+                  .append("  activeId.value = null;\n")
+                  .append("  activeMode.value = 'view';\n")
+                  .append("  if (lcListRef.value) {\n")
+                  .append("    lcListRef.value.getList();\n")
+                  .append("  } else if (listRef.value) {\n")
+                  .append("    listRef.value.getList();\n")
+                  .append("  }\n")
+                  .append("};\n\n");
+        }
+        if (template.contains("handleFormCancel") && !script.contains("handleFormCancel")) {
+            inject.append("const handleFormCancel = () => {\n")
+                  .append("  activeId.value = null;\n")
+                  .append("  activeMode.value = 'view';\n")
+                  .append("};\n\n");
+        }
+        
+        if (template.contains("previewData") && !script.contains("loadPreviewData")) {
+            String defaultTable = extractTableNameFromTemplate(template);
+            inject.append("const loadPreviewData = async () => {\n")
+                  .append("  if (!activeId.value) {\n")
+                  .append("    previewData.value = {};\n");
+            if (template.contains("previewNrmxList")) {
+                inject.append("    previewNrmxList.value = [];\n");
+            }
+            inject.append("    return;\n")
+                  .append("  }\n")
+                  .append("  try {\n")
+                  .append("    const res = await request.get(`/lowCode/data/").append(defaultTable).append("/${activeId.value}`);\n")
+                  .append("    if (res.code === 200) {\n")
+                  .append("      previewData.value = res.data || {};\n")
+                  .append("    }\n");
+            if (template.contains("previewNrmxList")) {
+                inject.append("    const mxRes = await request.get('/lowCode/data/lc_nrmx/list', { params: { nrfb_id: activeId.value, pageSize: 999 } });\n")
+                      .append("    if (mxRes.code === 200) {\n")
+                      .append("      previewNrmxList.value = mxRes.data.records || mxRes.data || [];\n")
+                      .append("    }\n");
+            }
+            inject.append("  } catch (e) {\n")
+                  .append("    console.error('加载预览数据失败', e);\n")
+                  .append("  }\n")
+                  .append("};\n\n");
+            
+            if (!script.contains("watch(activeId")) {
+                inject.append("watch(activeId, () => {\n")
+                      .append("  loadPreviewData();\n")
+                      .append("}, { immediate: true });\n\n");
+                script = ensureVueNamedImport(script, "watch");
+            }
+        }
+        
         if (template.contains("handleViewRequisition") && !script.contains("handleViewRequisition")) {
             inject.append("const handleViewRequisition = () => {\n")
                   .append("  if (requisitionId.value) {\n")
@@ -261,5 +421,17 @@ public class LowcodeVueScriptFixer {
             return script.replace(matcher.group(0), patched);
         }
         return "import { " + name + " } from 'vue';\n" + script;
+    }
+
+    private String extractTableNameFromTemplate(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return "lc_nrfb";
+        }
+        Pattern p = Pattern.compile("table-name=\"([^\"]+)\"");
+        Matcher m = p.matcher(template);
+        if (m.find()) {
+            return m.group(1);
+        }
+        return "lc_nrfb";
     }
 }

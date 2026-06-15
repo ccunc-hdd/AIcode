@@ -20,6 +20,7 @@
 4. **禁止 `watch(recordId` 及一切变体**（含 `watch(() => [recordId.value, formMode.value]`、`watch(recordId, ...)`）。详情页 id/mode 联动由平台注入，重复编写会导致括号不匹配与 `Unexpected token`。
 5. **允许**图表专用监听：`watch(activeTab, ...)`、`watch(chartData, ...)`、`watch(statsData, ...)` 等；**禁止**监听平台 CRUD 变量（`dataList`/`queryParams`/`form` 等）。
 6. **变量唯一声明**：同名 `const xxx = ref(...)` 全局只能出现一次。
+7. **高级低代码组件无脚本化原则**：若前端 HTML 模板确定使用高阶自定义组件 `<lc-chart>`、`<lc-stats>`（配置了 serviceCode 属性）或 `<lc-audit-record>`（配置了 instance-id 属性），由于它们已内置了自动 fetch 和渲染/加载逻辑，你在 CUSTOM 块中**绝对禁止**为它们编写任何重复的 ref 变量、fetch/get 请求、initChart、echarts 初始化、watch 联动、resize/dispose 销毁等冗余 JS 脚本，必须直接留空（零脚本交互），防止组件内部请求与自定义脚本重复执行发生冲突！
 
 ## 0. 交付物（唯一合法格式）
 ```

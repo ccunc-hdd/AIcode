@@ -51,7 +51,7 @@
         <!-- 1. 顶部查询过滤面板 -->
         <el-form :model="queryParams" ref="queryFormRef" :inline="true" v-if="showSearch && queryColumns.length > 0" class="query-form">
           <el-form-item
-            v-for="col in queryColumns"
+            v-for="col in queryColumns.slice(0, 3)"
             :key="col.columnName"
             :label="col.columnComment"
             :prop="col.columnName"
@@ -102,7 +102,7 @@
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
-            <el-button type="info" plain icon="Search" @click="showAdvancedQuery = true">高级搜索</el-button>
+            <el-button type="info" plain icon="Search" @click="showAdvancedQuery = true" v-if="showAdvanced && queryColumns.length > 3">高级搜索</el-button>
           </el-form-item>
         </el-form>
 
@@ -110,13 +110,14 @@
         <div class="table-toolbar" style="margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;">
           <div class="toolbar-left-actions">
             <slot name="toolbar" :selectedRows="selectedRows">
-              <el-button type="primary" icon="Plus" @click="handleAdd" v-if="canOperate">新增</el-button>
-              <el-button type="danger" icon="Delete" :disabled="selectedRows.length === 0" @click="handleBatchDelete" v-if="canOperate">批量删除</el-button>
-              <el-button type="success" plain icon="Promotion" :disabled="selectedRows.length === 0" @click="handleBatchSubmitReview" v-if="canOperate && hasAuditStatus">批量提审</el-button>
-              <el-button type="warning" plain icon="Checked" :disabled="selectedRows.length === 0" @click="handleBatchAudit" v-if="canOperate && hasAuditStatus">批量审核</el-button>
-              <el-button type="info" plain icon="Upload" @click="handleImport" v-if="canOperate">导入</el-button>
-              <el-button type="warning" icon="Download" @click="handleExport" v-if="canOperate">导出</el-button>
-              <el-button type="primary" plain icon="Operation" @click="showBatchDialog = true" v-if="canOperate">批量修改</el-button>
+              <el-button type="primary" icon="Plus" @click="handleAdd" v-if="canOperate && toolbarButtons.includes('add')">新增</el-button>
+              <el-button type="primary" plain icon="DocumentCopy" :disabled="selectedRows.length !== 1" @click="handleToolbarCopy" v-if="canOperate && toolbarButtons.includes('copy')">复制</el-button>
+              <el-button type="danger" icon="Delete" :disabled="selectedRows.length === 0" @click="handleBatchDelete" v-if="canOperate && toolbarButtons.includes('batchDelete')">批量删除</el-button>
+              <el-button type="success" plain icon="Promotion" :disabled="selectedRows.length === 0" @click="handleBatchSubmitReview" v-if="canOperate && hasAuditStatus && toolbarButtons.includes('batchSubmitReview')">批量提审</el-button>
+              <el-button type="warning" plain icon="Checked" :disabled="selectedRows.length === 0" @click="handleBatchAudit" v-if="canOperate && hasAuditStatus && toolbarButtons.includes('batchAudit')">批量审核</el-button>
+              <el-button type="info" plain icon="Upload" @click="handleImport" v-if="canOperate && toolbarButtons.includes('import')">导入</el-button>
+              <el-button type="warning" icon="Download" @click="handleExport" v-if="canOperate && toolbarButtons.includes('export')">导出</el-button>
+              <el-button type="primary" plain icon="Operation" @click="showBatchDialog = true" v-if="canOperate && toolbarButtons.includes('batchEdit')">批量修改</el-button>
             </slot>
           </div>
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
@@ -129,6 +130,7 @@
             v-if="viewType === 'table'"
             :data="dataList"
             @selection-change="handleSelectionChange"
+            @row-click="(row) => $emit('row-click', row)"
             style="width: 100%"
             border
           >
@@ -196,11 +198,11 @@
             >
               <template #default="scope">
                 <slot name="operation" :row="scope.row">
-                  <el-button link type="primary" icon="View" @click="handleView(scope.row)">详情</el-button>
-                  <el-button link type="primary" icon="Edit" @click="handleEdit(scope.row)" v-if="canOperate && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">修改</el-button>
-                  <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="canOperate && hasAuditStatus && (scope.row.audit_status == '0' || !scope.row.audit_status)">提交审核</el-button>
-                  <el-button link type="warning" icon="Checked" @click="handleAudit(scope.row)" v-if="canOperate && hasAuditStatus && scope.row.audit_status == '1'">审核</el-button>
-                  <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="canOperate && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">删除</el-button>
+                  <el-button link type="primary" icon="View" @click="handleView(scope.row)" v-if="rowButtons.includes('view')">查看</el-button>
+                  <el-button link type="primary" icon="Edit" @click="handleEdit(scope.row)" v-if="canOperate && rowButtons.includes('edit') && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">修改</el-button>
+                  <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('submit') && (scope.row.audit_status == '0' || !scope.row.audit_status)">提交审核</el-button>
+                  <el-button link type="warning" icon="Checked" @click="handleAudit(scope.row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('audit') && scope.row.audit_status == '1'">审核</el-button>
+                  <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="canOperate && rowButtons.includes('delete') && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">删除</el-button>
                 </slot>
               </template>
             </el-table-column>
@@ -234,11 +236,11 @@
                   </div>
                   <!-- 卡片的操作区 -->
                   <div v-if="showOperations" class="card-actions" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--el-border-color-light); display: flex; justify-content: flex-end; gap: 8px;">
-                    <el-button link type="primary" @click="handleView(row)">详情</el-button>
-                    <el-button link type="primary" @click="handleEdit(row)" v-if="canOperate && (!hasAuditStatus || !['1', '2'].includes(row.audit_status))">修改</el-button>
-                    <el-button link type="success" @click="handleSubmit(row)" v-if="canOperate && hasAuditStatus && (row.audit_status == '0' || !row.audit_status)">提审</el-button>
-                    <el-button link type="warning" @click="handleAudit(row)" v-if="canOperate && hasAuditStatus && row.audit_status == '1'">审核</el-button>
-                    <el-button link type="danger" @click="handleDelete(row)" v-if="canOperate && (!hasAuditStatus || !['1', '2'].includes(row.audit_status))">删除</el-button>
+                    <el-button link type="primary" @click="handleView(row)" v-if="rowButtons.includes('view') || rowButtons.length === 4">详情</el-button>
+                    <el-button link type="primary" @click="handleEdit(row)" v-if="canOperate && rowButtons.includes('edit') && (!hasAuditStatus || !['1', '2'].includes(row.audit_status))">修改</el-button>
+                    <el-button link type="success" @click="handleSubmit(row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('submit') && (row.audit_status == '0' || !row.audit_status)">提审</el-button>
+                    <el-button link type="warning" @click="handleAudit(row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('audit') && row.audit_status == '1'">审核</el-button>
+                    <el-button link type="danger" @click="handleDelete(row)" v-if="canOperate && rowButtons.includes('delete') && (!hasAuditStatus || !['1', '2'].includes(row.audit_status))">删除</el-button>
                   </div>
                 </el-card>
               </slot>
@@ -268,6 +270,7 @@
       width="800px"
       append-to-body
       destroy-on-close
+      @close="getList"
     >
       <dynamic-renderer
         v-if="formDialog.open"
@@ -449,6 +452,41 @@ import request, { download } from '@/utils/request'
 import { listModelColumnWithParam } from '@/api/lowCode/model'
 import DynamicRenderer from './DynamicRenderer.vue'
 
+/**
+ * 低代码自适应通用列表组件 LcList
+ * 
+ * 提供物理表自适应渲染、自定义 SQL 数据服务、左树联动过滤、顶部及高级搜索过滤、工具栏配置、弹窗挂载等完整列表表格模块功能。
+ * 
+ * Props 属性说明：
+ * @property {String} tableName 物理主表名（如 'lc_order'）。传统物理表模式下必填。
+ * @property {String} serviceCode 自定义 SQL 数据服务接口编码。自定义 SQL 接口模式下必填。
+ * @property {String} formPath 表单操作关联的页面路径（如 '/dynamic/lc_order/form'）。
+ * @property {String} formOpenType 表单打开方式：'dialog' (默认弹窗)、'router' (路由跳转)、'_blank' (新窗口打开)。
+ * @property {Array} toolbarButtons 工具栏显示的按钮列表，可选值有：
+ *   - 'add' - 新增
+ *   - 'batchDelete' - 批量删除
+ *   - 'batchSubmitReview' - 批量提审
+ *   - 'batchAudit' - 批量审核
+ *   - 'import' - 导入
+ *   - 'export' - 导出
+ *   - 'batchEdit' - 批量修改
+ *   - 默认值：['add', 'batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit']
+ * @property {Boolean} showTree 是否显示左侧分类/部门组织树面板（默认 false）。
+ * @property {String} treeTableName 左侧分类树对应的后台表名（如 'sys_dept'）。
+ * @property {String} treeRelationField 树节点选中时联动过滤右侧列表的参数键名（默认 'categoryId'）。
+ * @property {Object} treeProps 树组件的 props 映射，默认 { label: 'label', children: 'children' }。
+ * @property {String} treeTitle 左侧分类树面板顶部的中文标题（默认 '组织与分类架构'）。
+ * @property {Array} customColumns 外部覆盖配置的列表展示列元数据。
+ * @property {Array} customQueryColumns 外部覆盖配置的查询过滤列。
+ * @property {Object} labelsMap 字段别名到中文标题的映射。
+ * @property {String} viewType 列表展示风格，可选：'table' (默认表格样式)、'card' (卡片网格样式)。
+ * @property {Boolean} showOperations 是否显示右侧行级操作按钮（默认 true）。
+ * @property {Object} defaultQueryParams 默认附带的后台查询过滤条件参数对象。
+ * 
+ * Events 事件监听：
+ * @event add / edit / copy / view 相关的表单触发事件
+ * @event selection-change 表格多选行改变时派发
+ */
 const props = defineProps({
   // 主表物理表名 (传统物理表模式必填)
   tableName: {
@@ -524,10 +562,25 @@ const props = defineProps({
   defaultQueryParams: {
     type: Object,
     default: () => ({})
+  },
+  // 工具栏显示的按钮列表，可选值：add (新增)、batchDelete (批量删除)、batchSubmitReview (批量提审)、batchAudit (批量审核)、import (导入)、export (导出)、batchEdit (批量修改)
+  toolbarButtons: {
+    type: Array,
+    default: () => ['add', 'batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit', 'copy']
+  },
+  // 是否显示高级搜索按钮
+  showAdvanced: {
+    type: Boolean,
+    default: true
+  },
+  // 表格行/卡片操作列显示的按钮列表，可选值：edit (修改)、delete (删除)、submit (提交审核)、audit (审核)、view (查看)
+  rowButtons: {
+    type: Array,
+    default: () => ['edit', 'delete', 'submit', 'audit']
   }
 })
 
-const emit = defineEmits(['add', 'edit', 'copy', 'view', 'selection-change'])
+const emit = defineEmits(['add', 'edit', 'copy', 'view', 'selection-change', 'row-click'])
 
 const router = useRouter()
 const loading = ref(false)
@@ -596,7 +649,7 @@ const getBatchFieldCol = (fieldName) => {
 
 // 可用于高级搜索的字段
 const advancedSearchFields = computed(() => {
-  return listColumns.value.filter(col => {
+  return queryColumns.value.filter(col => {
     return !['id', 'audit_status'].includes(col.columnName)
   })
 })
@@ -734,7 +787,7 @@ const openForm = (mode, row = {}) => {
 
   if (props.formOpenType === 'dialog') {
     const rendererPath = path.split('?')[0]
-    formDialog.title = mode === 'add' ? '新增数据' : mode === 'edit' ? '修改数据' : '数据详情'
+    formDialog.title = mode === 'add' ? '新增数据' : mode === 'edit' ? '修改数据' : mode === 'copy' ? '复制数据' : '数据详情'
     formDialog.path = rendererPath
     formDialog.mode = mode
     formDialog.id = row.id || null
@@ -750,7 +803,6 @@ const openForm = (mode, row = {}) => {
 // 弹窗提交成功后自动回调刷新
 const handleFormSuccess = () => {
   formDialog.open = false
-  getList()
 }
 
 // 判断是否是需要翻译的选项列
@@ -1024,6 +1076,12 @@ const resetQuery = () => {
 const handleAdd = () => openForm('add')
 const handleView = (row) => openForm('view', row)
 const handleEdit = (row) => openForm('edit', row)
+const handleCopy = (row) => openForm('copy', row)
+const handleToolbarCopy = () => {
+  if (selectedRows.value.length === 1) {
+    handleCopy(selectedRows.value[0])
+  }
+}
 
 // 行数据单条删除逻辑
 const handleDelete = async (row) => {

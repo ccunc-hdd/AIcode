@@ -204,7 +204,7 @@ DB_CONFIG = {
     'port': 3306,
     'user': 'root',
     'password': 'root',
-    'database': 'db_nfrifj',
+    'database': 'db_5ahq0a',
     'charset': 'utf8mb4',
 }
 
@@ -346,7 +346,7 @@ def import_to_db():
             port=3306,
             user='root',
             password='root',
-            database='db_nfrifj',
+            database='db_5ahq0a',
             charset='utf8mb4'
         )
         cursor = conn.cursor()
