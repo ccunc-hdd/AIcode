@@ -75,102 +75,57 @@
                                 draggable="true"
                                 @dragstart="handleFieldDragStart($event, index)"
                                 @click="selectField(field)"
+                                @mouseenter="hoverFieldIndex = index"
+                                @mouseleave="hoverFieldIndex = -1"
                             >
                                 <div class="drag-handle" @click.stop>
                                     <el-icon><Rank /></el-icon>
                                 </div>
                                 <div class="field-content">
-                                    <div class="field-main">
-                                        <el-input
-                                            v-model="field.columnComment"
-                                            class="comment-input"
-                                            placeholder="字段名称"
-                                            size="small"
-                                            @click.stop
-                                            @input="handleCommentInput(field, $event)"
-                                            @change="markChanged(field)"
-                                        />
-                                        <span class="field-label">{{ field.columnName }}</span>
-                                        <el-tag v-if="field.span" size="small" type="info" class="span-badge">span {{ field.span }}</el-tag>
-                                    </div>
-                                    <div class="field-props">
-                                        <el-select
-                                            v-model="field.componentType"
-                                            class="component-select"
-                                            placeholder="控件类型"
-                                            size="small"
-                                            @click.stop
-                                            @change="handleComponentTypeChange(field)"
-                                        >
-                                            <el-option
-                                                v-for="dict in lc_component_to_mysql_type"
-                                                :key="dict.value"
-                                                :label="dict.remark"
-                                                :value="dict.label"
-                                            />
-                                        </el-select>
-                                        <div class="props-row">
-                                            <label class="prop-label" @click.stop>
-                                                <el-switch
-                                                    v-model="field.isRequired"
-                                                    :active-value="1"
-                                                    :inactive-value="0"
-                                                    size="small"
-                                                    @change="markChanged(field)"
-                                                />
-                                                <span>必填</span>
-                                            </label>
-                                            <label class="prop-label" @click.stop>
-                                                <el-switch
-                                                    v-model="field.isQuery"
-                                                    :active-value="1"
-                                                    :inactive-value="0"
-                                                    size="small"
-                                                    @change="markChanged(field)"
-                                                />
-                                                <span>查询</span>
-                                            </label>
-                                            <label class="prop-label" @click.stop>
-                                                <el-switch
-                                                    v-model="field.isList"
-                                                    :active-value="1"
-                                                    :inactive-value="0"
-                                                    size="small"
-                                                    @change="markChanged(field)"
-                                                />
-                                                <span>列表</span>
-                                            </label>
-                                            <label class="prop-label" @click.stop>
-                                                <el-switch
-                                                    v-model="field.isInsert"
-                                                    :active-value="1"
-                                                    :inactive-value="0"
-                                                    size="small"
-                                                    @change="markChanged(field)"
-                                                />
-                                                <span>添加</span>
-                                            </label>
-                                            <label class="prop-label" @click.stop>
-                                                <el-switch
-                                                    v-model="field.isEdit"
-                                                    :active-value="1"
-                                                    :inactive-value="0"
-                                                    size="small"
-                                                    @change="markChanged(field)"
-                                                />
-                                                <span>编辑</span>
-                                            </label>
+                                    <div class="field-form-item">
+                                        <label class="field-form-label">{{ field.columnComment || '未命名' }}：</label>
+                                        <div class="field-form-component">
+                                            <!-- 文本输入 -->
+                                            <el-input v-if="['input'].includes(field.componentType)" disabled placeholder="文本输入" />
+                                            <el-input v-else-if="field.componentType === 'textarea'" disabled type="textarea" :rows="2" placeholder="多行文本" />
+                                            <el-input-number v-else-if="field.componentType === 'input-number'" :model-value="0" disabled />
+                                            <el-select v-else-if="field.componentType === 'select'" disabled placeholder="请选择" style="width:100%" />
+                                            <el-radio-group v-else-if="field.componentType === 'radio'" disabled>
+                                                <el-radio value="1">选项</el-radio>
+                                            </el-radio-group>
+                                            <el-checkbox v-else-if="field.componentType === 'checkbox'" disabled>选项</el-checkbox>
+                                            <el-switch v-else-if="field.componentType === 'switch'" disabled />
+                                            <el-date-picker v-else-if="field.componentType === 'date-picker'" disabled placeholder="选择日期" style="width:100%" />
+                                            <el-time-picker v-else-if="field.componentType === 'time-picker'" disabled placeholder="选择时间" style="width:100%" />
+                                            <el-time-select v-else-if="field.componentType === 'time-select'" disabled placeholder="选择时间" style="width:100%" />
+                                            <el-cascader v-else-if="field.componentType === 'cascader'" disabled :options="[]" placeholder="请选择" style="width:100%" />
+                                            <el-tree-select v-else-if="field.componentType === 'tree-select'" disabled :data="[]" placeholder="请选择" style="width:100%" />
+                                            <el-slider v-else-if="field.componentType === 'slider'" :model-value="0" disabled style="width:80%" />
+                                            <el-rate v-else-if="field.componentType === 'rate'" :model-value="0" disabled />
+                                            <el-color-picker v-else-if="field.componentType === 'color-picker'" disabled />
+                                            <el-input v-else-if="field.componentType === 'city-select'" disabled placeholder="选择城市" />
+                                            <el-input v-else-if="field.componentType === 'map'" disabled placeholder="地图选择" />
+                                            <el-button v-else-if="['upload', 'image-upload', 'audio', 'video'].includes(field.componentType)" disabled size="small">
+                                                <el-icon><Upload /></el-icon>{{ { 'image-upload': '图片上传', 'audio': '视频', 'video': '音频' }[field.componentType] || '文件上传' }}
+                                            </el-button>
+                                            <el-transfer v-else-if="field.componentType === 'transfer'" disabled :data="[]" :model-value="[]" />
+                                            <el-checkbox-group v-else-if="field.componentType === 'checkbox-group'" disabled>
+                                                <el-checkbox value="1">选项</el-checkbox>
+                                            </el-checkbox-group>
+                                            <el-input v-else-if="field.componentType === 'phone'" disabled placeholder="手机号码" />
+                                            <el-input v-else-if="field.componentType === 'editor'" disabled type="textarea" :rows="2" placeholder="富文本编辑器" />
+                                            <el-input v-else-if="['input-relate', 'relate-dept', 'relate-user'].includes(field.componentType)" disabled placeholder="选择关联">
+                                                <template #append>
+                                                    <el-button disabled size="small">选择</el-button>
+                                                </template>
+                                            </el-input>
+                                            <el-input v-else disabled placeholder="组件预览" />
                                         </div>
                                     </div>
                                 </div>
-                                <div class="field-actions">
-                                    <el-button
-                                        size="small"
-                                        type="danger"
-                                        icon="Delete"
-                                        link
-                                        @click.stop="removeField(index)"
-                                    />
+                                <div class="field-hover-actions" v-show="hoverFieldIndex === index">
+                                    <el-button size="small" icon="CopyDocument" link @click.stop="copyField(index)" />
+                                    <el-button size="small" type="danger" icon="Delete" link @click.stop="removeField(index)" />
                                 </div>
                             </div>
                         </el-col>
@@ -336,7 +291,7 @@ import { listModelColumn, getModelTable, updateModelColumn, updateModelColumnSor
 import { getCurrentInstance, ref, onMounted, nextTick, watchEffect, computed } from "vue";
 import { useRoute } from "vue-router";
 import { getAppPath } from '@/utils/huidiandian';
-import { List, Grid, Setting, Plus, Check, Rank, Edit, Ticket, Document, Timer, Select as SelectIcon, Upload, Link, Phone, Star } from '@element-plus/icons-vue';
+import { List, Grid, Setting, Plus, Check, Rank, Edit, Ticket, Document, Timer, Select as SelectIcon, Upload, Link, Phone, Star, CopyDocument } from '@element-plus/icons-vue';
 import { useDict } from "@/utils/dict";
 import { pinyin } from 'pinyin-pro';
 
@@ -351,7 +306,7 @@ const NUMBER_COMPONENTS = ['input-number', 'slider', 'rate'];
 const TEXT_COMPONENTS = ['input', 'textarea'];
 
 // 全宽组件：占据一整行
-const FULL_ROW_COMPONENTS = ['textarea', 'upload', 'image-upload', 'editor', 'code-editor', 'transfer', 'map'];
+const FULL_ROW_COMPONENTS = ['textarea', 'upload', 'image-upload', 'audio', 'video', 'editor', 'code-editor', 'transfer', 'map'];
 
 // 需要远程数据源配置的组件类型
 const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"];
@@ -362,6 +317,12 @@ const TREE_DISPLAY_COMPONENTS = ["select", "radio", "cascader", "tree-select"];
 /** 根据组件类型获取默认列宽 */
 function getDefaultSpan(componentType) {
     return FULL_ROW_COMPONENTS.includes(componentType) ? 24 : 12;
+}
+
+/** 获取组件类型的中文显示名 */
+function getComponentRemark(componentType) {
+    const dict = lc_component_to_mysql_type.value.find(d => d.label === componentType);
+    return dict ? dict.remark : componentType;
 }
 
 /** 字段名称输入时自动生成物理名称（仅新增模式） */
@@ -384,6 +345,7 @@ const draggingType = ref(null);
 const draggingFieldIndex = ref(-1);
 const dropTargetIndex = ref(-1);
 const _tempIdCounter = ref(0);
+const hoverFieldIndex = ref(-1);
 
 const tableIdParam = ref(route.params && route.params.id);
 
@@ -404,6 +366,8 @@ function getTypeIcon(type) {
         'rate': Star,
         'upload': Upload,
         'image-upload': Upload,
+        'audio': Upload,
+        'video': Upload,
         'cascader': List,
         'tree-select': List,
         'input-relate': Link,
@@ -411,6 +375,9 @@ function getTypeIcon(type) {
         'relate-user': Link,
         'transfer': List,
         'checkbox-group': SelectIcon,
+        'color-picker': Edit,
+        'city-select': Edit,
+        'map': Edit,
         'phone': Phone,
         'editor': Document,
     };
@@ -425,7 +392,7 @@ const TYPE_CATEGORIES = [
     },
     {
         name: '选择型组件',
-        labels: ['select', 'radio', 'checkbox', 'cascader', 'tree-select', 'transfer', 'checkbox-group']
+        labels: ['select', 'radio', 'checkbox', 'cascader', 'tree-select', 'transfer', 'checkbox-group', 'color-picker', 'city-select', 'map']
     },
     {
         name: '关联型组件',
@@ -433,7 +400,7 @@ const TYPE_CATEGORIES = [
     },
     {
         name: '上传型组件',
-        labels: ['upload', 'image-upload']
+        labels: ['upload', 'image-upload', 'audio', 'video']
     }
 ];
 
@@ -673,6 +640,22 @@ function handleComponentTypeChange(field) {
     field._isChanged = true;
 }
 
+/** 复制字段 */
+function copyField(index) {
+    const field = fields.value[index];
+    const newField = {
+        ...createEmptyField(field.componentType),
+        columnComment: field.columnComment + '(副本)',
+        columnName: field.columnName ? field.columnName + '_copy' : '',
+        span: field.span,
+        sortOrder: fields.value.length + 1
+    };
+    fields.value.splice(index + 1, 0, newField);
+    fields.value.forEach((f, idx) => {
+        f.sortOrder = idx + 1;
+    });
+}
+
 /** 移除字段 */
 function removeField(index) {
     const field = fields.value[index];
@@ -844,7 +827,7 @@ onMounted(() => {
 }
 
 .left-panel {
-    width: 200px;
+    width: 280px;
     flex-shrink: 0;
 }
 
@@ -895,7 +878,11 @@ onMounted(() => {
 .type-list {
     flex: 1;
     overflow-y: auto;
-    padding: 4px 8px;
+    padding: 4px 6px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    align-content: flex-start;
 }
 
 .type-group-header {
@@ -903,17 +890,15 @@ onMounted(() => {
     font-weight: 600;
     color: #606266;
     padding: 10px 8px 4px;
-    position: sticky;
-    top: 0;
-    background: #fff;
-    z-index: 1;
+    width: 100%;
 }
 
 .type-item {
     display: flex;
     align-items: center;
-    padding: 10px 12px;
-    margin-bottom: 4px;
+    width: calc(50% - 2px);
+    padding: 8px 8px;
+    margin-bottom: 0;
     background: #f8f9fa;
     border-radius: 6px;
     cursor: grab;
@@ -988,19 +973,20 @@ onMounted(() => {
 
 .field-card {
     display: flex;
-    align-items: stretch;
-    padding: 14px 16px;
-    margin-bottom: 10px;
-    background: #f8fafc;
-    border-radius: 8px;
-    border: 1px solid #e2e8f0;
+    align-items: flex-start;
+    padding: 10px 12px;
+    margin-bottom: 8px;
+    background: #fff;
+    border-radius: 6px;
+    border: 1px solid #e8edf3;
     cursor: pointer;
     transition: all 0.2s;
+    position: relative;
 }
 
 .field-card:hover {
     border-color: #409eff;
-    box-shadow: 0 0 8px rgba(64, 158, 255, 0.15);
+    box-shadow: 0 0 6px rgba(64, 158, 255, 0.12);
 }
 
 .field-card.is-active {
@@ -1019,9 +1005,10 @@ onMounted(() => {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    margin-right: 12px;
-    color: #909399;
+    width: 20px;
+    margin-right: 8px;
+    margin-top: 6px;
+    color: #c0c4cc;
     cursor: grab;
     flex-shrink: 0;
 }
@@ -1035,59 +1022,44 @@ onMounted(() => {
     min-width: 0;
 }
 
-.field-main {
+.field-form-item {
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 10px;
+    gap: 8px;
 }
 
-.comment-input {
-    flex: 1;
-    max-width: 180px;
-}
-
-.field-label {
-    font-size: 12px;
-    color: #606266;
-    background: #e8edf3;
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-family: monospace;
-    flex-shrink: 0;
-}
-
-.field-props {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 10px;
-}
-
-.component-select {
-    width: 130px;
-}
-
-.props-row {
-    display: flex;
-    gap: 12px;
-    flex-wrap: wrap;
-}
-
-.prop-label {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-size: 12px;
+.field-form-label {
+    font-size: 13px;
     color: #606266;
     white-space: nowrap;
+    flex-shrink: 0;
+    min-width: 60px;
+    text-align: right;
 }
 
-.field-actions {
+.field-form-component {
+    flex: 1;
+    min-width: 0;
+}
+
+.field-form-component .el-rate {
     display: flex;
     align-items: center;
-    margin-left: 10px;
-    flex-shrink: 0;
+}
+
+.field-form-component .el-slider {
+    padding-top: 0;
+}
+
+.field-hover-actions {
+    position: absolute;
+    top: 2px;
+    right: 4px;
+    display: flex;
+    gap: 2px;
+    background: rgba(255, 255, 255, 0.92);
+    border-radius: 4px;
+    padding: 2px;
 }
 
 .field-detail {
