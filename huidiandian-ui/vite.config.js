@@ -49,7 +49,12 @@ export default defineConfig(({ mode, command }) => {
       createWarmFlowExcludePlugin(),
       // Node.js 内置模块 polyfill（如 axios 依赖的 stream）
       nodePolyfills({
-        include: ['stream', 'util', 'zlib', 'http', 'https']
+        include: ['stream', 'util', 'http', 'https'],
+        globals: {
+          Buffer: true,
+          global: true,
+          process: true
+        }
       }),
       federation({
         name: 'host_app',
@@ -69,13 +74,15 @@ export default defineConfig(({ mode, command }) => {
         // 设置路径
         '~': path.resolve(__dirname, './'),
         // 设置别名
-        '@': path.resolve(__dirname, './src')
+        '@': path.resolve(__dirname, './src'),
+        'tslib': 'tslib/tslib.es6.js',
+        'zlib': path.resolve(__dirname, './src/zlib-shim.js')
       },
       // https://cn.vitejs.dev/config/#resolve-extensions
       extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json', '.vue'],
       // 限制扫描范围，避免扫描到同级目录
       conditions: [],
-      mainFields: ['module', 'jsnext:main', 'jsnext']
+      mainFields: ['browser', 'module', 'jsnext:main', 'jsnext', 'main']
     },
     // 打包配置
     build: {
@@ -85,6 +92,10 @@ export default defineConfig(({ mode, command }) => {
       outDir: 'dist',
       assetsDir: 'assets',
       chunkSizeWarningLimit: 2000,
+      commonjsOptions: {
+        transformMixedEsModules: true,
+        requireReturnsDefault: 'auto'
+      },
       rollupOptions: {
         // 排除同级目录的 warm-flow-ui，避免打包时错误扫描
         external: [
@@ -112,12 +123,28 @@ export default defineConfig(({ mode, command }) => {
         'echarts',
         'vue-echarts',
         'splitpanes',
-        'vuedraggable'
+        'vuedraggable',
+        'jszip',
+        'pako',
+        'tslib'
       ],
       // 排除同级目录的 warm-flow-ui，避免预构建时扫描到
       exclude: [
-        '../warm-flow-ui/**'
-      ]
+        '../warm-flow-ui/*'
+      ],
+      esbuildOptions: {
+        plugins: [
+          {
+            name: 'externalize-warm-flow',
+            setup(build) {
+              // 匹配任何路径中包含 warm-flow-ui 的导入，将其标记为外部依赖 (external: true)
+              build.onResolve({ filter: /warm-flow-ui/ }, (args) => {
+                return { path: args.path, external: true }
+              })
+            }
+          }
+        ]
+      }
     },
     // vite 相关配置
     server: {

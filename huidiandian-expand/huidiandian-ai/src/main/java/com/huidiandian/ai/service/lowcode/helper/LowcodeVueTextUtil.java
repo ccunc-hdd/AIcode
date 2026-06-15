@@ -243,7 +243,8 @@ public final class LowcodeVueTextUtil {
     }
 
     /**
-     * @return {@code const form = reactive({...})} 在 script 中的起止下标 [start, end)，未找到时返回 null
+     * @return {@code const form = reactive({...})} 在 script 中的起止下标 [start,
+     *         end)，未找到时返回 null
      */
     public static int[] findFormReactiveDeclarationSpan(String script) {
         if (StringUtils.isEmpty(script)) {
@@ -276,7 +277,8 @@ public final class LowcodeVueTextUtil {
     }
 
     /**
-     * {@code __lcFillSystemDisplayFieldsForAdd} 的 try 未闭合且 {@code watch(formMode)} 落入函数体内。
+     * {@code __lcFillSystemDisplayFieldsForAdd} 的 try 未闭合且 {@code watch(formMode)}
+     * 落入函数体内。
      */
     public static boolean hasUnclosedLcSystemInfoFillTry(String script) {
         if (StringUtils.isEmpty(script) || !script.contains("__lcFillSystemDisplayFieldsForAdd")) {
@@ -458,7 +460,8 @@ public final class LowcodeVueTextUtil {
     }
 
     /**
-     * 剥离 AI 误写的 TypeScript 类型断言；&lt;script setup&gt; 按纯 JavaScript 编译，不支持 {@code as string}。
+     * 剥离 AI 误写的 TypeScript 类型断言；&lt;script setup&gt; 按纯 JavaScript 编译，不支持
+     * {@code as string}。
      */
     public static String stripTypeScriptAssertions(String script) {
         if (StringUtils.isEmpty(script)) {
@@ -699,7 +702,8 @@ public final class LowcodeVueTextUtil {
     }
 
     /**
-     * 修复 recordId watch 被错误 patch 后产生的多余 {@code }}（兜底，优先使用 LowcodeVueDetailPageInjector.normalizeRecordIdWatch）。
+     * 修复 recordId watch 被错误 patch 后产生的多余 {@code }}（兜底，优先使用
+     * LowcodeVueDetailPageInjector.normalizeRecordIdWatch）。
      */
     public static String repairMalformedRecordIdWatch(String script) {
         if (StringUtils.isEmpty(script) || !script.contains(RECORD_ID_WATCH_SIG)) {
@@ -1065,7 +1069,8 @@ public final class LowcodeVueTextUtil {
     private static final Pattern ORPHAN_REACTIVE_TAIL_LINE = Pattern.compile("^[ \\t]*\\}\\)?;?[ \\t]*$");
 
     /**
-     * 检测任意 {@code const xxx = reactive({} 对象字面量内误写入顶层 const（Vite: Unexpected keyword 'const'）。
+     * 检测任意
+     * {@code const xxx = reactive({} 对象字面量内误写入顶层 const（Vite: Unexpected keyword 'const'）。
      */
     public static String detectInvalidConstInsideReactiveObjects(String script) {
         if (StringUtils.isEmpty(script) || !script.contains("reactive")) {
@@ -1093,7 +1098,8 @@ public final class LowcodeVueTextUtil {
     }
 
     /**
-     * 检测 {@code const form = reactive({} 对象字面量内误写入顶层 const（Vite: Unexpected keyword 'const'）。
+     * 检测
+     * {@code const form = reactive({} 对象字面量内误写入顶层 const（Vite: Unexpected keyword 'const'）。
      */
     public static String detectInvalidConstInsideFormReactive(String script) {
         String error = detectInvalidConstInsideReactiveObjects(script);
@@ -1294,7 +1300,8 @@ public final class LowcodeVueTextUtil {
         }
         String originalScript = extractVueBlock(originalVueSource, "script");
         boolean hasList = hasGetListDeclaration(script) || hasGetListDeclaration(originalScript);
-        boolean hasStage = StringUtils.isNotEmpty(script) && (script.contains("activeStage") || script.contains("currentStage"))
+        boolean hasStage = StringUtils.isNotEmpty(script)
+                && (script.contains("activeStage") || script.contains("currentStage"))
                 || StringUtils.isNotEmpty(originalScript) && (originalScript.contains("activeStage")
                         || originalScript.contains("currentStage"));
         return hasList && hasStage;
@@ -1374,7 +1381,12 @@ public final class LowcodeVueTextUtil {
      * repairOrphan 删除畸形 queryParams 后兜底：Template 仍引用则 re-inject 完整 reactive 声明。
      */
     public static String ensureQueryParamsBindingClosure(String script, String template) {
-        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template) || !template.contains("queryParams")) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        boolean templateHasQP = StringUtils.isNotEmpty(template) && template.contains("queryParams");
+        boolean scriptHasQP = script.contains("queryParams");
+        if (!templateHasQP && !scriptHasQP) {
             return script;
         }
         if (hasToRefsQueryParamsBinding(script)) {
@@ -1388,6 +1400,12 @@ public final class LowcodeVueTextUtil {
             return script;
         }
         Set<String> fields = extractQueryParamFieldsFromTemplate(template);
+        if (scriptHasQP) {
+            Matcher matcher = Pattern.compile("queryParams\\.([a-zA-Z_][a-zA-Z0-9_]*)").matcher(script);
+            while (matcher.find()) {
+                fields.add(matcher.group(1));
+            }
+        }
         StringBuilder body = new StringBuilder("  pageNum: 1,\n  pageSize: 10");
         for (String field : fields) {
             if (!"pageNum".equals(field) && !"pageSize".equals(field)) {
@@ -1439,7 +1457,12 @@ public final class LowcodeVueTextUtil {
      * dedup/repair 后统一修补 queryParams：合并 Template 字段 + 缺失时 re-inject + hoist 防 TDZ。
      */
     public static String finalizeQueryParamsBinding(String script, String template) {
-        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template) || !template.contains("queryParams")) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        boolean templateHasQP = StringUtils.isNotEmpty(template) && template.contains("queryParams");
+        boolean scriptHasQP = script.contains("queryParams");
+        if (!templateHasQP && !scriptHasQP) {
             return script;
         }
         script = removeIncompleteReactiveDeclaration(script, "queryParams");
@@ -1738,7 +1761,8 @@ public final class LowcodeVueTextUtil {
     }
 
     /**
-     * 保留 {@link LowcodeSfcScriptContract#PLATFORM_CRUD_START} 块内 reactive，移除此外的同名声明。
+     * 保留 {@link LowcodeSfcScriptContract#PLATFORM_CRUD_START} 块内
+     * reactive，移除此外的同名声明。
      */
     public static String stripReactiveBlocksOutsidePlatformCrud(String script, String varName) {
         if (StringUtils.isEmpty(script) || StringUtils.isEmpty(varName)) {

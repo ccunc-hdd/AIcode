@@ -73,7 +73,7 @@ public class LowcodeAgentScriptStepService {
         if (vueRetry > 0) {
             step3Prompt += "\n\n【系统提醒：上一次生成的 Vue 代码校验或编译失败，请根据以下报错修正 Template】\n"
                     + vueErrorContext;
-            if (vueErrorContext != null && vueErrorContext.contains("未声明绑定")) {
+            if (vueErrorContext != null && vueErrorContext.contains("未声明")) {
                 step3Prompt += "\n\n【绑定修补提示】禁止手写 el-table/el-table-column 与 getList/handleView 等列表 CRUD；"
                         + "列表区必须保留 <!-- SFC_DEFAULT_LIST --> 占位与 data-lc-var-prefix/data-lc-parent-key（子表）。";
             }
@@ -83,7 +83,8 @@ public class LowcodeAgentScriptStepService {
                         + "1. 表单项：每个字段只写空壳 el-form-item（必须包含 label、prop 属性，且带有 data-lc-type=\"field\"），其内部只放占位注释 <!-- SFC_FIELD:columnName -->（columnName 替换为物理列名），绝对禁止手写 input/select/RelatedField/file-upload 等具体输入组件；\n"
                         + "2. 列表区：只写 LC_DYNAMIC 标记包裹的 data-lc-type=\"table\" 容器，内部放 <!-- SFC_DEFAULT_LIST --> 占位，绝对禁止手写 el-table 或 el-table-column；若为子表，则容器上必须带 data-lc-var-prefix 与 data-lc-parent-key 属性；\n"
                         + "3. 图表与统计：保留容器 div 并绑定 ECharts ref，具体的统计数据服务由 AI 另行返回 JSON 并在 Script 中加载；\n"
-                        + "4. 弹窗：el-dialog 内只放 dynamic-renderer 组件，绑定 :path=\"getRoutePath(formPagePath)\"、:id=\"formId\"、:mode=\"formModeVal\"、@success=\"handleFormSuccess\"，绝对禁止手写静态 el-form。\n"
+                        + "4. 弹窗：el-dialog 内只放 dynamic-renderer 组件，绑定 :path=\"getRoutePath(formPagePath)\"、:id=\"formId\"、:mode=\"formModeVal\"、@success=\"handleFormSuccess\"，绝对禁止手写静态 el-form；\n"
+                        + "5. 绝对禁止手写不存在的低代码组件：禁止手写 <lc-search>、<lc-actions>、<lc-tree>、<lc-dialog>、<lc-batch-dialog>、<lc-drawer> 等任何不存在的自定义组件，栏目树、查询条件、操作按钮及列表等高阶逻辑由内置的 <lc-list> 或标准 Element Plus 组件和占位符处理，禁止额外编写上述不存在的自定义组件及其绑定的事件/变量。\n"
                         + "只输出 <template> 代码块，保留 LC_DYNAMIC_START 标记及 data-lc-* 属性。",
                 step3Prompt,
                 vueRetry);
@@ -139,7 +140,8 @@ public class LowcodeAgentScriptStepService {
                 || errorMessage.contains("孤立的对象字段")
                 || errorMessage.contains("孤立的 } catch")
                 || errorMessage.contains("TypeScript 类型断言")
-                || errorMessage.contains("mapListRowFields");
+                || errorMessage.contains("mapListRowFields")
+                || errorMessage.contains("未声明");
     }
 
     private static String buildVueRepairUserPrompt(String vueSource, String errorMessage) {

@@ -112,6 +112,10 @@ public class LowcodeVueScriptFixer {
             inject.append("const itemsListRef = ref(null);\n");
             script = ensureVueNamedImport(script, "ref");
         }
+        if (template.contains("ref=\"lcListRef\"") && !script.contains("lcListRef")) {
+            inject.append("const lcListRef = ref(null);\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
         if (template.contains("ref=\"requisitionFormRef\"") && !script.contains("requisitionFormRef")) {
             inject.append("const requisitionFormRef = ref(null);\n");
             script = ensureVueNamedImport(script, "ref");

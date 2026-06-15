@@ -252,7 +252,7 @@ public class LowcodeAgentVueBuildService {
                 log.info("Vue 静态校验结束，耗时 {} ms，结果: {}", System.currentTimeMillis() - validateStartedAt,
                         LowcodeAgentConstants.VUE_VALIDATE_SUCCESS.equals(staticValidation) ? "通过" : staticValidation);
                 if (!LowcodeAgentConstants.VUE_VALIDATE_SUCCESS.equals(staticValidation)) {
-                    boolean bindingError = staticValidation.contains("未声明绑定")
+                    boolean bindingError = staticValidation.contains("未声明")
                             || staticValidation.contains("getUploadAction")
                             || staticValidation.contains("uploadHeaders");
                     boolean platformCrudError = staticValidation.contains("平台 CRUD 注入失败")

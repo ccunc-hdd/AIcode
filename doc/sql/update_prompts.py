@@ -184,13 +184,20 @@ def step_prompt_title(step, base_title):
     return f'步骤{step}_{base_title}'
 
 
-# prompt 文档 -> 数据库 ID 映射（与 LowcodeAgentServiceImpl 中 step 请求 ID 一致）
-PROMPT_FILE_MAP = [
-    (129, 'doc/prompt.TEXT', '自动编写电脑版'),
-] + [
-    (prompt_id, filepath, step_prompt_title(step, base_title))
-    for step, prompt_id, filepath, base_title in SIX_STEP_DEFINITIONS
+# 一键转换 Agent 专用提示词定义：数据库 ID + 文档路径 + 数据库内标题名称
+AGENT_PROMPT_DEFINITIONS = [
+    (320000000000000010, 'doc/agent/prompt_agent_0d_api_dynamic.text', '一键转换Agent_步骤0d_API优先生成动态Vue'),
+    (320000000000000011, 'doc/agent/prompt_agent_1_1_analysis.text', '一键转换Agent_步骤1.1_字段映射分析'),
+    (320000000000000012, 'doc/agent/prompt_agent_1_1b_page_layout.text', '一键转换Agent_步骤1.1b_页面区域布局'),
+    (320000000000000013, 'doc/agent/prompt_agent_1_2_sql.text', '一键转换Agent_步骤1.2_编写SQL'),
+    (320000000000000014, 'doc/agent/prompt_agent_1_3_json.text', '一键转换Agent_步骤1.3_数据服务JSON'),
+    (320000000000000015, 'doc/agent/prompt_agent_2_1_script_base.text', '一键转换Agent_步骤2.1_Vue基础脚本'),
+    (320000000000000016, 'doc/agent/prompt_agent_2_2_script_advanced.text', '一键转换Agent_步骤2.2_高级脚本补全'),
+    (320000000000000017, 'doc/agent/prompt_agent_3_vue_layout.text', '一键转换Agent_步骤3_布局Template'),
 ]
+
+# prompt 文档 -> 数据库 ID 映射（仅包含一键转换 Agent 专用提示词）
+PROMPT_FILE_MAP = AGENT_PROMPT_DEFINITIONS
 
 DB_CONFIG = {
     'host': 'localhost',
@@ -244,6 +251,22 @@ def regenerate_update_sql_file(prompt_id, filepath, output_sql='doc/sql/update_p
     print(f"已重新生成 {output_sql}")
 
 
+def regenerate_update_prompt_sql():
+    """将 doc/agent/prompt_agent_3_vue_layout.text 重新生成到根目录的 update_prompt.sql 中"""
+    filepath = 'doc/agent/prompt_agent_3_vue_layout.text'
+    output_sql = 'update_prompt.sql'
+    try:
+        with open(filepath, 'r', encoding='utf-8') as f:
+            content = f.read()
+        escaped = escape_sql_string(content)
+        sql = f"UPDATE `ai_prompt` SET `content` = '{escaped}' WHERE `id` = 320000000000000017;\n"
+        with open(output_sql, 'w', encoding='utf-8') as f:
+            f.write(sql)
+        print(f"已自动生成/更新根目录: {output_sql}")
+    except Exception as e:
+        print(f"生成 {output_sql} 失败: {e}")
+
+
 def sync_from_text_files():
     """从 doc/prompt_step*.text 同步 prompt 内容到 ai_prompt 表"""
     print("开始从 prompt 文档同步到数据库...")
@@ -279,7 +302,7 @@ def sync_from_text_files():
         cursor.close()
         conn.close()
         print(f"同步完成：更新 {updated} 条，无变化 {unchanged} 条，共 {len(PROMPT_FILE_MAP)} 条 prompt。")
-        regenerate_update_sql_file(320000000000000003, 'doc/prompt_step2_script_base.text')
+        regenerate_update_prompt_sql()
     except FileNotFoundError as e:
         print(f"读取 prompt 文件失败: {e}")
     except Exception as e:

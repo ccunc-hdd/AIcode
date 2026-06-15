@@ -70,6 +70,16 @@ class LowcodeVueCompileGateTest {
     }
 
     @Test
+    void finalizeQueryParamsBinding_safeguardsQueryParamsWhenOnlyInScript() {
+        LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+        String template = "<div />";
+        String script = "import { ref } from 'vue';\nwatch(() => queryParams.nrfb_lanmu, (val) => {})";
+        String fixed = fixer.finalizeQueryParamsBinding(script, template);
+        assertTrue(fixed.contains("const queryParams = reactive("));
+        assertTrue(fixed.contains("nrfb_lanmu"));
+    }
+
+    @Test
     void patchHighCodeVariables_injectsVariablesAndImports() {
         LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
         String template = """
@@ -100,5 +110,44 @@ class LowcodeVueCompileGateTest {
         assertTrue(normalized.contains("const handleSave"));
         assertTrue(normalized.contains("const handleCancel"));
         assertTrue(normalized.contains("nextTick"));
+    }
+
+    @Test
+    void testTargetVue() throws Exception {
+        String vueCode = java.nio.file.Files.readString(java.nio.file.Path.of("c:/projects/base-ry/doc/target.vue"));
+        LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+        
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        
+        System.out.println("TEMPLATE LENGTH: " + (template == null ? "null" : template.length()));
+        System.out.println("SCRIPT LENGTH: " + (script == null ? "null" : script.length()));
+        
+        java.util.Set<String> scriptDeclared = new java.util.LinkedHashSet<>();
+        java.util.regex.Matcher constMatcher = java.util.regex.Pattern.compile("^\\s*(?:const|let|var)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=",
+                java.util.regex.Pattern.MULTILINE).matcher(script);
+        while (constMatcher.find()) {
+            scriptDeclared.add(constMatcher.group(1));
+        }
+        java.util.regex.Matcher fnMatcher = java.util.regex.Pattern.compile("^\\s*(?:async\\s+)?function\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(",
+                java.util.regex.Pattern.MULTILINE).matcher(script);
+        while (fnMatcher.find()) {
+            scriptDeclared.add(fnMatcher.group(1));
+        }
+        System.out.println("SCRIPT DECLARED: " + scriptDeclared);
+        
+        java.util.Set<String> templateRefs = new java.util.LinkedHashSet<>();
+        java.util.regex.Matcher vmodelMatcher = java.util.regex.Pattern.compile("v-model=\"([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
+        while (vmodelMatcher.find()) {
+            templateRefs.add(vmodelMatcher.group(1));
+        }
+        java.util.regex.Matcher atMatcher = java.util.regex.Pattern.compile("@[a-zA-Z-]+=\"([a-zA-Z_][a-zA-Z0-9_]*)(?:\\(|\")").matcher(template);
+        while (atMatcher.find()) {
+            templateRefs.add(atMatcher.group(1));
+        }
+        System.out.println("TEMPLATE REFS: " + templateRefs);
+        
+        String error = validator.detectTemplateBindingMismatch(vueCode);
+        System.out.println("ERROR RESULT: " + error);
     }
 }

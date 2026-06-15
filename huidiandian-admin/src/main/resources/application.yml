@@ -56,6 +56,16 @@ huidiandian:
     llm:
       max-concurrent: 4
       max-wait-seconds: 120
+      # 每步自纠错重试上限（1.1 分析 / 1.2 SQL / 7 Vue 编译）
+      max-retry: 5
+      # 0 = 尽量确定性输出，降低同页多次转换结果漂移
+      temperature: 0
+      # 可选固定种子（DeepSeek 支持时生效），不设则省略
+      # seed: 42
+      # Agent 专用：强制关闭 thinking，避免 content/reasoning_content 分叉
+      disable-thinking: true
+      # 记录每步 LLM 输入/输出摘要，便于排查间歇性失败
+      log-step-output: true
     build:
       max-concurrent: 2
       max-wait-seconds: 180

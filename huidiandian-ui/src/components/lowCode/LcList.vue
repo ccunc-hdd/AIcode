@@ -34,11 +34,16 @@
             />
           </el-scrollbar>
         </div>
-        
-        <!-- 左树收缩展开拉手 -->
-        <div class="tree-toggle-handle" @click="isTreeCollapsed = !isTreeCollapsed">
-          <el-icon><component :is="isTreeCollapsed ? 'ArrowRight' : 'ArrowLeft'" /></el-icon>
-        </div>
+      </div>
+
+      <!-- 左树收缩展开拉手 -->
+      <div 
+        v-if="showTree"
+        class="tree-toggle-handle" 
+        :class="{ 'is-collapsed': isTreeCollapsed }"
+        @click="isTreeCollapsed = !isTreeCollapsed"
+      >
+        <el-icon><component :is="isTreeCollapsed ? 'ArrowRight' : 'ArrowLeft'" /></el-icon>
       </div>
 
       <!-- 右侧核心列表及表单展示 -->
@@ -97,6 +102,7 @@
           <el-form-item>
             <el-button type="primary" icon="Search" @click="handleQuery">搜索</el-button>
             <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button type="info" plain icon="Search" @click="showAdvancedQuery = true">高级搜索</el-button>
           </el-form-item>
         </el-form>
 
@@ -106,7 +112,11 @@
             <slot name="toolbar" :selectedRows="selectedRows">
               <el-button type="primary" icon="Plus" @click="handleAdd" v-if="canOperate">新增</el-button>
               <el-button type="danger" icon="Delete" :disabled="selectedRows.length === 0" @click="handleBatchDelete" v-if="canOperate">批量删除</el-button>
+              <el-button type="success" plain icon="Promotion" :disabled="selectedRows.length === 0" @click="handleBatchSubmitReview" v-if="canOperate && hasAuditStatus">批量提审</el-button>
+              <el-button type="warning" plain icon="Checked" :disabled="selectedRows.length === 0" @click="handleBatchAudit" v-if="canOperate && hasAuditStatus">批量审核</el-button>
+              <el-button type="info" plain icon="Upload" @click="handleImport" v-if="canOperate">导入</el-button>
               <el-button type="warning" icon="Download" @click="handleExport" v-if="canOperate">导出</el-button>
+              <el-button type="primary" plain icon="Operation" @click="showBatchDialog = true" v-if="canOperate">批量修改</el-button>
             </slot>
           </div>
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
@@ -135,8 +145,27 @@
             >
               <template #default="scope">
                 <slot :name="col.columnName" :row="scope.row">
+                  <!-- 第一个字段支持点击查看详情 -->
+                  <span v-if="col.columnName === listColumns[0]?.columnName">
+                    <el-button link type="primary" @click="handleView(scope.row)" style="padding: 0; height: auto;">
+                      <span v-if="isOptionsField(col)">
+                        {{ getLabel(fieldOptions[col.columnName], scope.row[col.columnName]) }}
+                      </span>
+                      <span v-else>
+                        {{ scope.row[col.columnName] !== undefined && scope.row[col.columnName] !== null ? scope.row[col.columnName] : '-' }}
+                      </span>
+                    </el-button>
+                  </span>
+                  <!-- 审核状态展示 -->
+                  <span v-else-if="col.columnName === 'audit_status'">
+                    <el-tag v-if="scope.row.audit_status == '0' || !scope.row.audit_status" type="info">待提交</el-tag>
+                    <el-tag v-else-if="scope.row.audit_status == '1'" type="warning">审核中</el-tag>
+                    <el-tag v-else-if="scope.row.audit_status == '2'" type="success">已通过</el-tag>
+                    <el-tag v-else-if="scope.row.audit_status == '3'" type="danger">已驳回</el-tag>
+                    <span v-else>{{ scope.row.audit_status }}</span>
+                  </span>
                   <!-- 图片类型自动预览渲染 -->
-                  <span v-if="col.componentType === 'upload-image' || col.componentType === 'image'">
+                  <span v-else-if="col.componentType === 'upload-image' || col.componentType === 'image'">
                     <el-image
                       v-if="scope.row[col.columnName]"
                       style="width: 40px; height: 40px; border-radius: 4px;"
@@ -162,14 +191,16 @@
               label="操作"
               align="center"
               class-name="small-padding fixed-width"
-              width="240"
+              width="280"
               fixed="right"
             >
               <template #default="scope">
                 <slot name="operation" :row="scope.row">
                   <el-button link type="primary" icon="View" @click="handleView(scope.row)">详情</el-button>
-                  <el-button link type="primary" icon="Edit" @click="handleEdit(scope.row)" v-if="canOperate">修改</el-button>
-                  <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="canOperate">删除</el-button>
+                  <el-button link type="primary" icon="Edit" @click="handleEdit(scope.row)" v-if="canOperate && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">修改</el-button>
+                  <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="canOperate && hasAuditStatus && (scope.row.audit_status == '0' || !scope.row.audit_status)">提交审核</el-button>
+                  <el-button link type="warning" icon="Checked" @click="handleAudit(scope.row)" v-if="canOperate && hasAuditStatus && scope.row.audit_status == '1'">审核</el-button>
+                  <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="canOperate && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">删除</el-button>
                 </slot>
               </template>
             </el-table-column>
@@ -204,8 +235,10 @@
                   <!-- 卡片的操作区 -->
                   <div v-if="showOperations" class="card-actions" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--el-border-color-light); display: flex; justify-content: flex-end; gap: 8px;">
                     <el-button link type="primary" @click="handleView(row)">详情</el-button>
-                    <el-button link type="primary" @click="handleEdit(row)" v-if="canOperate">修改</el-button>
-                    <el-button link type="danger" @click="handleDelete(row)" v-if="canOperate">删除</el-button>
+                    <el-button link type="primary" @click="handleEdit(row)" v-if="canOperate && (!hasAuditStatus || !['1', '2'].includes(row.audit_status))">修改</el-button>
+                    <el-button link type="success" @click="handleSubmit(row)" v-if="canOperate && hasAuditStatus && (row.audit_status == '0' || !row.audit_status)">提审</el-button>
+                    <el-button link type="warning" @click="handleAudit(row)" v-if="canOperate && hasAuditStatus && row.audit_status == '1'">审核</el-button>
+                    <el-button link type="danger" @click="handleDelete(row)" v-if="canOperate && (!hasAuditStatus || !['1', '2'].includes(row.audit_status))">删除</el-button>
                   </div>
                 </el-card>
               </slot>
@@ -244,6 +277,167 @@
         @success="handleFormSuccess"
       />
     </el-dialog>
+
+    <!-- 导入弹窗 -->
+    <el-dialog v-model="importDialogVisible" title="数据导入" width="500px" append-to-body destroy-on-close>
+      <div class="import-area" style="text-align: center; padding: 10px 0;">
+        <el-button icon="Download" @click="downloadTemplate" style="margin-bottom:15px">下载模板</el-button>
+        <el-upload
+          ref="uploadRef"
+          :action="importUploadUrl"
+          :auto-upload="false"
+          :on-change="handleImportFileChange"
+          :limit="1"
+          accept=".xlsx,.xls,.csv"
+          drag
+        >
+          <el-icon class="el-icon--upload"><upload-filled /></el-icon>
+          <div class="el-upload__text">拖拽文件到此处，或<em>点击上传</em></div>
+          <template #tip>
+            <div class="el-upload__tip text-center">支持 .xlsx .xls .csv 格式</div>
+          </template>
+        </el-upload>
+      </div>
+      <template #footer>
+        <el-button @click="importDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleImportSubmit" :loading="importLoading">确认导入</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量操作弹窗 -->
+    <el-dialog v-model="showBatchDialog" title="批量操作" width="500px" append-to-body destroy-on-close>
+      <el-form :model="batchForm" label-width="110px">
+        <el-form-item label="选择字段">
+          <el-select v-model="batchForm.field" placeholder="请选择要批量修改的字段" style="width:100%" @change="batchForm.value = ''">
+            <el-option
+              v-for="col in batchFields"
+              :key="col.columnName"
+              :label="col.columnComment"
+              :value="col.columnName"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数据范围">
+          <el-radio-group v-model="batchForm.scope">
+            <el-radio value="selected">所选数据 ({{ selectedRows.length }}条)</el-radio>
+            <el-radio value="all">全部数据 ({{ total }}条)</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="设置值" v-if="batchForm.field">
+          <!-- 动态渲染该字段的输入组件 -->
+          <el-select
+            v-if="isOptionsField(getBatchFieldCol(batchForm.field))"
+            v-model="batchForm.value"
+            placeholder="请选择"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="opt in fieldOptions[batchForm.field] || []"
+              :key="opt.id !== undefined ? opt.id : opt.value"
+              :label="opt.name || opt.label"
+              :value="opt.id !== undefined ? opt.id : opt.value"
+            />
+          </el-select>
+          <el-date-picker
+            v-else-if="getBatchFieldCol(batchForm.field).componentType === 'date'"
+            v-model="batchForm.value"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择日期"
+            style="width: 100%"
+          />
+          <el-date-picker
+            v-else-if="getBatchFieldCol(batchForm.field).componentType === 'datetime'"
+            v-model="batchForm.value"
+            type="datetime"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            placeholder="选择日期时间"
+            style="width: 100%"
+          />
+          <el-input
+            v-else
+            v-model="batchForm.value"
+            placeholder="请输入新值"
+            style="width: 100%"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showBatchDialog = false">取消</el-button>
+        <el-button type="primary" @click="handleBatchSubmit" :loading="batchSubmitting">确认更新</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 高级搜索抽屉 -->
+    <el-drawer v-model="showAdvancedQuery" title="高级搜索" size="450px" append-to-body>
+      <el-form :model="advancedParams" label-position="top" style="padding: 0 10px;">
+        <el-form-item
+          v-for="col in advancedSearchFields"
+          :key="col.columnName"
+          :label="col.columnComment"
+        >
+          <!-- 下拉选择 -->
+          <el-select
+            v-if="isOptionsField(col)"
+            v-model="advancedParams[col.columnName]"
+            :placeholder="'请选择' + col.columnComment"
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="opt in fieldOptions[col.columnName] || []"
+              :key="opt.id !== undefined ? opt.id : opt.value"
+              :label="opt.name || opt.label"
+              :value="opt.id !== undefined ? opt.id : opt.value"
+            />
+          </el-select>
+          <!-- 日期范围选择 -->
+          <el-date-picker
+            v-else-if="col.componentType === 'date' || col.componentType === 'date-range'"
+            v-model="advancedParams[col.columnName + '_range']"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            style="width: 100%"
+          />
+          <!-- 日期时间范围选择 -->
+          <el-date-picker
+            v-else-if="col.componentType === 'datetime' || col.componentType === 'datetime-range'"
+            v-model="advancedParams[col.columnName + '_range']"
+            type="datetimerange"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            range-separator="至"
+            start-placeholder="开始时间"
+            end-placeholder="结束时间"
+            style="width: 100%"
+          />
+          <!-- 默认普通文本 -->
+          <el-input
+            v-else
+            v-model="advancedParams[col.columnName]"
+            :placeholder="'请输入' + col.columnComment"
+            clearable
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item v-if="hasAuditStatus" label="审核状态">
+          <el-select v-model="advancedParams.audit_status" placeholder="请选择审核状态" clearable style="width: 100%">
+            <el-option label="待提交" value="0" />
+            <el-option label="审核中" value="1" />
+            <el-option label="已通过" value="2" />
+            <el-option label="已驳回" value="3" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div style="flex: auto">
+          <el-button @click="handleAdvancedReset">重置</el-button>
+          <el-button type="primary" @click="handleAdvancedQuery">查询</el-button>
+        </div>
+      </template>
+    </el-drawer>
   </div>
 </template>
 
@@ -362,6 +556,49 @@ const formDialog = reactive({
   path: '',
   mode: 'view',
   id: null
+})
+
+// 导入相关状态
+const importDialogVisible = ref(false)
+const importLoading = ref(false)
+const uploadRef = ref(null)
+const importFile = ref(null)
+
+// 批量操作状态
+const showBatchDialog = ref(false)
+const batchSubmitting = ref(false)
+const batchForm = reactive({
+  field: '',
+  scope: 'selected',
+  value: ''
+})
+
+// 高级搜索状态
+const showAdvancedQuery = ref(false)
+const advancedParams = reactive({})
+
+// 审核状态判断
+const hasAuditStatus = computed(() => {
+  return listColumns.value.some(col => col.columnName === 'audit_status') || columns.value.some(col => col.columnName === 'audit_status')
+})
+
+// 可进行批量修改的字段
+const batchFields = computed(() => {
+  return listColumns.value.filter(col => {
+    return !['id', 'audit_status', 'createTime', 'updateTime', 'delFlag', 'userId', 'deptId', 'unitId'].includes(col.columnName) &&
+           !['upload-image', 'image', 'upload', 'file'].includes(col.componentType)
+  })
+})
+
+const getBatchFieldCol = (fieldName) => {
+  return batchFields.value.find(c => c.columnName === fieldName) || {}
+}
+
+// 可用于高级搜索的字段
+const advancedSearchFields = computed(() => {
+  return listColumns.value.filter(col => {
+    return !['id', 'audit_status'].includes(col.columnName)
+  })
 })
 
 // 筛选出可用于过滤条件 (isQuery === 1) 的字段
@@ -679,6 +916,18 @@ const loadMetadata = async () => {
         await loadFieldOptions(col)
       }
     }
+
+    // 初始化高级搜索表单参数
+    advancedSearchFields.value.forEach(col => {
+      if (col.componentType?.includes('date') || col.componentType?.includes('datetime')) {
+        advancedParams[col.columnName + '_range'] = []
+      } else {
+        advancedParams[col.columnName] = ''
+      }
+    })
+    if (hasAuditStatus.value) {
+      advancedParams.audit_status = ''
+    }
   } catch (e) {
     console.error('获取列表配置元数据失败:', e)
   } finally {
@@ -766,6 +1015,7 @@ const resetQuery = () => {
       treeRef.value.setCurrentKey(null)
     }
   }
+  handleAdvancedReset()
   queryParams.pageNum = 1
   getList()
 }
@@ -842,6 +1092,304 @@ onMounted(async () => {
 watch(() => props.defaultQueryParams, () => {
   handleQuery()
 }, { deep: true })
+
+// --- 导入功能实现 ---
+const importUploadUrl = computed(() => {
+  const table = getActionTableName()
+  const baseUrl = import.meta.env.VITE_APP_BASE_API || ''
+  return baseUrl + `/lowCode/data/${table}/import`
+})
+
+const handleImport = () => {
+  importFile.value = null
+  uploadRef.value?.clearFiles?.()
+  importDialogVisible.value = true
+}
+
+const downloadTemplate = () => {
+  const table = getActionTableName()
+  if (!table) return
+  download(`/lowCode/data/${table}/importTemplate`, {}, `${table}_导入模板_${Date.now()}.xlsx`)
+}
+
+const handleImportFileChange = (file) => {
+  importFile.value = file.raw
+}
+
+const handleImportSubmit = async () => {
+  if (!importFile.value) {
+    ElMessage.warning('请选择要导入的文件')
+    return
+  }
+  importLoading.value = true
+  try {
+    const table = getActionTableName()
+    const formData = new FormData()
+    formData.append('file', importFile.value)
+    const res = await request({
+      url: `/lowCode/data/${table}/import`,
+      method: 'post',
+      data: formData,
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    if (res.code === 200) {
+      ElMessage.success('数据导入成功')
+      importDialogVisible.value = false
+      getList()
+    } else {
+      ElMessage.error(res.msg || '数据导入失败')
+    }
+  } catch (e) {
+    console.error('导入数据出错:', e)
+    ElMessage.error('导入失败')
+  } finally {
+    importLoading.value = false
+  }
+}
+
+// --- 批量修改功能实现 ---
+const handleBatchSubmit = async () => {
+  if (!batchForm.field) {
+    ElMessage.warning('请选择要批量修改的字段')
+    return
+  }
+  if (batchForm.value === undefined || batchForm.value === '') {
+    ElMessage.warning('请输入新值')
+    return
+  }
+
+  let targetIds = []
+  if (batchForm.scope === 'selected') {
+    targetIds = selectedRows.value.map(row => row.id).filter(Boolean)
+    if (targetIds.length === 0) {
+      ElMessage.warning('请先选择要修改的数据行')
+      return
+    }
+  } else {
+    targetIds = dataList.value.map(row => row.id).filter(Boolean)
+    if (targetIds.length === 0) {
+      ElMessage.warning('当前列表无数据')
+      return
+    }
+  }
+
+  batchSubmitting.value = true
+  try {
+    const table = getActionTableName()
+    const payload = targetIds.map(id => ({
+      id,
+      [batchForm.field]: batchForm.value
+    }))
+    const res = await request({
+      url: `/lowCode/data/${table}/batch`,
+      method: 'put',
+      data: payload
+    })
+    if (res.code === 200) {
+      ElMessage.success('批量更新成功')
+      showBatchDialog.value = false
+      getList()
+    } else {
+      ElMessage.error(res.msg || '批量更新失败')
+    }
+  } catch (e) {
+    console.error('批量修改发生异常:', e)
+  } finally {
+    batchSubmitting.value = false
+  }
+}
+
+// --- 审核/工作流审批功能实现 ---
+const getModelId = async () => {
+  const table = getActionTableName()
+  if (!table) return null
+  try {
+    const res = await request({
+      url: `/lowCode/model/table/info/${table}`,
+      method: 'get'
+    })
+    if (res.code === 200 && res.data) {
+      return res.data.id
+    }
+  } catch (e) {
+    console.error('获取模型信息失败:', e)
+  }
+  return null
+}
+
+const showBatchFlowResult = (res, actionLabel) => {
+  if (res.code !== 200) {
+    ElMessage.error(res.msg || `${actionLabel}失败`)
+    return
+  }
+  const result = res.data || {}
+  const successCount = result.successCount || 0
+  const failCount = result.failCount || 0
+  if (failCount > 0) {
+    ElMessage.warning(`${actionLabel}完成：成功 ${successCount} 条，失败 ${failCount} 条`)
+  } else {
+    ElMessage.success(`${actionLabel}成功，共 ${successCount} 条`)
+  }
+  getList()
+}
+
+const handleSubmit = async (row) => {
+  try {
+    await ElMessageBox.confirm('确认提交审核吗？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' })
+    const modelId = await getModelId()
+    if (!modelId) {
+      ElMessage.error('无法获取该低代码模块的模型ID，无法提审')
+      return
+    }
+    const res = await request({
+      url: '/api/lc/flow/submit',
+      method: 'post',
+      data: { modelId, recordId: row.id }
+    })
+    if (res.code === 200) {
+      ElMessage.success('提交审核成功')
+      getList()
+    } else {
+      ElMessage.error(res.msg || '提交审核失败')
+    }
+  } catch (e) {
+    if (e !== 'cancel') console.error(e)
+  }
+}
+
+const handleAudit = (row) => {
+  openForm('audit', row)
+}
+
+const handleBatchSubmitReview = async () => {
+  const rows = selectedRows.value.filter(row => row.audit_status == '0' || !row.audit_status)
+  if (rows.length === 0) {
+    ElMessage.warning('请勾选处于“待提交”状态的数据')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(`确认批量提交这 ${rows.length} 条数据进行审核吗？`, '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' })
+    const modelId = await getModelId()
+    if (!modelId) {
+      ElMessage.error('获取模型ID失败')
+      return
+    }
+    const res = await request({
+      url: '/api/lc/flow/batchSubmit',
+      method: 'post',
+      data: { modelId, recordIds: rows.map(r => r.id) }
+    })
+    showBatchFlowResult(res, '批量提审')
+  } catch (e) {
+    if (e !== 'cancel') console.error(e)
+  }
+}
+
+const handleBatchAudit = async () => {
+  const rows = selectedRows.value.filter(row => row.audit_status == '1')
+  if (rows.length === 0) {
+    ElMessage.warning('请勾选处于“审核中”状态的数据')
+    return
+  }
+  try {
+    const modelId = await getModelId()
+    if (!modelId) {
+      ElMessage.error('获取模型ID失败')
+      return
+    }
+    const todoRes = await request({
+      url: '/flow/execute/toDoPage',
+      method: 'get',
+      params: { pageNum: 1, pageSize: 999 }
+    })
+    const todoList = todoRes.rows || []
+    const businessIdSet = new Set(rows.map(row => `${modelId}:${row.id}`))
+    const taskMap = new Map()
+    todoList.forEach(task => {
+      if (task.businessId && businessIdSet.has(task.businessId)) {
+        taskMap.set(task.businessId, task.id)
+      }
+    })
+    const paramsList = []
+    const missingIds = []
+    rows.forEach(row => {
+      const businessId = `${modelId}:${row.id}`
+      const taskId = taskMap.get(businessId)
+      if (taskId) {
+        paramsList.push({
+          modelId,
+          recordId: row.id,
+          taskId,
+          message: '同意',
+          data: {}
+        })
+      } else {
+        missingIds.push(row.id)
+      }
+    })
+    if (paramsList.length === 0) {
+      ElMessage.warning('未找到对应的待审批任务，请确认您是否拥有该节点的审批权限')
+      return
+    }
+    const confirmMsg = missingIds.length > 0
+      ? `共勾选 ${rows.length} 条，可办理 ${paramsList.length} 条（有 ${missingIds.length} 条无待办任务将被跳过），确认批量审核通过吗？`
+      : `确认批量审核通过这 ${paramsList.length} 条数据吗？`
+    
+    await ElMessageBox.confirm(confirmMsg, '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' })
+    const res = await request({
+      url: '/api/lc/flow/batchApprove',
+      method: 'post',
+      data: paramsList
+    })
+    showBatchFlowResult(res, '批量审核')
+  } catch (e) {
+    if (e !== 'cancel') {
+      console.error(e)
+      ElMessage.error('获取待办任务失败或批量审核失败')
+    }
+  }
+}
+
+// --- 高级搜索功能实现 ---
+const handleAdvancedQuery = () => {
+  advancedSearchFields.value.forEach(col => {
+    const rangeVal = advancedParams[col.columnName + '_range']
+    if ((col.componentType?.includes('date') || col.componentType?.includes('datetime')) && Array.isArray(rangeVal) && rangeVal.length === 2) {
+      queryParams[col.columnName] = `${rangeVal[0]},${rangeVal[1]}`
+    } else if (advancedParams[col.columnName] !== undefined && advancedParams[col.columnName] !== '') {
+      queryParams[col.columnName] = advancedParams[col.columnName]
+    } else {
+      queryParams[col.columnName] = ''
+    }
+  })
+  
+  if (hasAuditStatus.value) {
+    if (advancedParams.audit_status !== undefined && advancedParams.audit_status !== '') {
+      queryParams.audit_status = advancedParams.audit_status
+    } else {
+      queryParams.audit_status = ''
+    }
+  }
+  
+  showAdvancedQuery.value = false
+  queryParams.pageNum = 1
+  getList()
+}
+
+const handleAdvancedReset = () => {
+  advancedSearchFields.value.forEach(col => {
+    if (col.componentType?.includes('date') || col.componentType?.includes('datetime')) {
+      advancedParams[col.columnName + '_range'] = []
+    } else {
+      advancedParams[col.columnName] = ''
+    }
+    queryParams[col.columnName] = ''
+  })
+  if (hasAuditStatus.value) {
+    advancedParams.audit_status = ''
+    queryParams.audit_status = ''
+  }
+}
 </script>
 
 <style scoped>
@@ -909,7 +1457,7 @@ watch(() => props.defaultQueryParams, () => {
 .tree-toggle-handle {
   position: absolute;
   top: 50%;
-  right: -12px;
+  left: 228px;
   transform: translateY(-50%);
   width: 24px;
   height: 48px;
@@ -924,7 +1472,13 @@ watch(() => props.defaultQueryParams, () => {
   z-index: 10;
   box-shadow: 2px 0 8px rgba(0, 0, 0, 0.05);
   color: var(--el-text-color-secondary);
-  transition: all 0.2s;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+}
+
+.tree-toggle-handle.is-collapsed {
+  left: -10px;
+  border-left: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
 }
 
 .tree-toggle-handle:hover {
