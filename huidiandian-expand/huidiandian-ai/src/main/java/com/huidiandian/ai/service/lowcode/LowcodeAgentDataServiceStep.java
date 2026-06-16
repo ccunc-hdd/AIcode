@@ -26,7 +26,7 @@ import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.service.ISysLcDataServiceService;
 
 /**
- * 低代码 Agent 步骤 1.3：数据服务 JSON 生成与持久化
+ * 低代码 Agent 数据服务 JSON 生成与持久化。
  *
  * @author huidiandian
  */
@@ -70,7 +70,7 @@ public class LowcodeAgentDataServiceStep {
         }
 
         sseHelper.sendProgress(ctx.getEmitter(), "info", "规则化解析无结果，降级调用 LLM 生成数据服务 JSON...");
-        PromptReqVo step13Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_AGENT_13, ctx.getVo(), ctx.getSource());
+        PromptReqVo step13Req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_DATA_SERVICE_JSON, ctx.getVo(), ctx.getSource());
         String step13Prompt = promptService.prompt(step13Req);
         step13Prompt = step13Prompt.replace("[此处粘贴阶段1.2生成的SQL设计结果]", step12Result)
                 .replace("[请在此处粘贴阶段1.2生成的SQL设计结果]", step12Result);

@@ -1,0 +1,111 @@
+package com.huidiandian.ai.service.lowcode;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.ai.domain.vo.PromptReqVo;
+import com.huidiandian.ai.service.IPromptService;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentPromptFactory;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAnalysisValidator;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+
+/**
+ * 一键编写 W1：基于页面设计说明规划组件编排（不扫描已有 Vue）。
+ */
+@Service
+public class LowcodeWritePlanStepService {
+
+    private static final Logger log = LoggerFactory.getLogger(LowcodeWritePlanStepService.class);
+
+    @Autowired
+    private LowcodeAgentSseHelper sseHelper;
+
+    @Autowired
+    private IPromptService promptService;
+
+    @Autowired
+    private LowcodeAgentLlmClient agentLlmClient;
+
+    @Autowired
+    private LowcodeAgentRetryPolicy retryPolicy;
+
+    @Autowired
+    private LowcodeAgentPromptFactory promptFactory;
+
+    @Autowired
+    private LowcodeAnalysisValidator analysisValidator;
+
+    /**
+     * @return W1 编排结果（含 analysis + mapping_json）；失败返回 null
+     */
+    public String run(LowcodeConversionContext ctx) {
+        SysLcPageSource source = ctx.getSource();
+        if (source == null || StringUtils.isEmpty(source.getPageDescription())) {
+            sseHelper.sendProgress(ctx.getEmitter(), "error", "页面设计说明为空，无法执行一键编写。请先填写需求方案。");
+            sseHelper.completeEmitter(ctx.getEmitter());
+            return null;
+        }
+
+        sseHelper.sendProgress(ctx.getEmitter(), "progress",
+                ctx.nextStepLabel() + " 正在分析页面设计说明，规划低代码组件编排...");
+
+        PromptReqVo req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_WRITE_W1, ctx.getVo(), source);
+        String userPrompt = promptService.prompt(req);
+
+        String systemPrompt = "你是低代码页面编排专家。仅依据页面设计说明与物理表结构规划 lc-* 组件组合方案。"
+                + "禁止输出 Vue/HTML/SQL 代码。"
+                + "必须在 <analysis> 后输出 <mapping_json>，含 pageType、layoutShell、components、services 字段。";
+
+        int retry = 0;
+        String lastError = "";
+        while (retry <= retryPolicy.getMaxRetry()) {
+            String result = agentLlmClient.generate("write-w1-plan", systemPrompt, userPrompt, retry);
+            result = analysisValidator.ensureAnalysisWithMappingJson(result, source);
+            JSONObject mapping = analysisValidator.extractMappingJson(result);
+            if (mapping == null) {
+                lastError = "W1 未输出有效的 <mapping_json> 块";
+                retry++;
+                continue;
+            }
+            if (StringUtils.isEmpty(mapping.getString("pageType"))) {
+                lastError = "mapping_json 缺少 pageType 字段";
+                retry++;
+                continue;
+            }
+            if (mapping.getJSONArray("components") == null || mapping.getJSONArray("components").isEmpty()) {
+                lastError = "mapping_json.components 为空，至少规划一个 lc-* 组件";
+                retry++;
+                continue;
+            }
+            sseHelper.sendProgress(ctx.getEmitter(), "analysis", result);
+            sseHelper.sendProgress(ctx.getEmitter(), "info", "页面编排方案生成成功，pageType="
+                    + mapping.getString("pageType"));
+            return result;
+        }
+
+        log.error("W1 编排失败: {}", lastError);
+        sseHelper.sendProgress(ctx.getEmitter(), "error", "页面编排分析失败：" + lastError);
+        sseHelper.completeEmitter(ctx.getEmitter());
+        return null;
+    }
+
+    /**
+     * 判断 W1 方案是否包含需要自定义 SQL 的 stats/chart 服务。
+     */
+    public boolean needsStatsChartSql(String w1Result) {
+        JSONObject mapping = analysisValidator.extractMappingJson(w1Result);
+        if (mapping == null) {
+            return false;
+        }
+        JSONArray services = mapping.getJSONArray("services");
+        return services != null && !services.isEmpty();
+    }
+}

@@ -38,10 +38,10 @@ public class LowcodeConversionContext {
     private final AtomicInteger stepCounter = new AtomicInteger(0);
 
     /**
-     * 流水线主步骤总数（不包含 step0 内部子步骤），运行前由 Pipeline 根据实际执行路径设置。
-     * 默认值 7 对应标准流程（1.1 → 1.1b → 1.2 → 1.3 → 2.1 → 2.2 → 3）。
+     * 流水线主步骤总数，运行前由 Pipeline 根据实际执行路径设置。
+     * 默认值 3 对应一键编写流程（W1 → W2 → W3）。
      */
-    private int totalSteps = 7;
+    private int totalSteps = 3;
 
     public LowcodeConversionContext(AgentConvertReqVo vo, SseEmitter emitter, String sessionId) {
         this.vo = vo;
@@ -50,8 +50,7 @@ public class LowcodeConversionContext {
     }
 
     /**
-     * 设置流水线主步骤总数，由 {@link com.huidiandian.ai.service.lowcode.LowcodeConversionPipeline}
-     * 在确定实际执行路径后调用。
+     * 设置流水线主步骤总数，由具体 Pipeline 在确定实际执行路径后调用。
      *
      * @param totalSteps 总步骤数
      */
@@ -61,7 +60,7 @@ public class LowcodeConversionContext {
 
     /**
      * 将步骤计数器重置为指定值（0 表示从第 1 步开始）。
-     * 仅在 step0 API 优先路径复用时，由 Pipeline 重置计数。
+     * 由 Pipeline 重置计数。
      *
      * @param value 计数器重置值
      */
@@ -147,4 +146,3 @@ public class LowcodeConversionContext {
         this.sqlAliasCoverageError = sqlAliasCoverageError;
     }
 }
-

@@ -172,6 +172,41 @@ class LowcodeSqlHelperTest {
         assertEquals("SELECT * FROM t WHERE t.create_time >= '2000-01-01 00:00:00' AND t.create_time <= '2000-01-01 00:00:00' AND t.title = ''", prepared);
     }
 
+    @Test
+    void extractSqls_splitsWriteSqlBlockByServiceAndSemicolon() {
+        String sqlBlock = """
+                <sql_block>
+                -- service: api_stats_nrfb_overview
+                -- type: stats
+                -- description: 内容发布指标
+                SELECT COUNT(CASE WHEN t.nrfb_shenhe_zhuangtai = '草稿' THEN 1 END) AS draftCount,
+                       COUNT(CASE WHEN t.nrfb_shenhe_zhuangtai = '待审核' THEN 1 END) AS pendingCount
+                FROM lc_nrfb t
+                WHERE t.del_flag = '0';
+
+                -- service: api_chart_nrfb_lanmu
+                -- type: chart
+                -- description: 按内容栏目统计发布量
+                SELECT t.nrfb_lanmu AS lanmu, COUNT(*) AS count
+                FROM lc_nrfb t
+                WHERE t.del_flag = '0'
+                GROUP BY t.nrfb_lanmu
+                ORDER BY count DESC;
+                </sql_block>
+                """;
+
+        List<String> sqls = sqlHelper.extractSqls(sqlBlock);
+
+        assertEquals(2, sqls.size());
+        assertTrue(sqls.get(0).startsWith("SELECT COUNT(CASE"));
+        assertTrue(sqls.get(0).contains("AS draftCount"));
+        assertTrue(sqls.get(1).startsWith("SELECT t.nrfb_lanmu"));
+        assertTrue(sqls.get(1).contains("GROUP BY t.nrfb_lanmu"));
+        assertTrue(!sqls.get(0).contains("api_chart_nrfb_lanmu"));
+        assertTrue(!sqls.get(0).endsWith(";"));
+        assertTrue(!sqls.get(1).endsWith(";"));
+    }
+
     private static final class StubModelService implements ISysLcModelService {
         @Override
         public List<SysLcModelTable> selectModelTableListWithParam(SysLcModelTable sysLcModelTable) {

@@ -51,3 +51,17 @@ nbdist/
 /*.jar
 doc/sql/__pycache__/
 huidiandian-ui/public/modules/
+
+# 编译产物（必须忽略）
+*.class
+bin/
+*.jar
+*.war
+*.ear
+*.zip
+*.tar.gz
+*.rar
+
+# 临时文件
+.DS_Store
+Thumbs.db

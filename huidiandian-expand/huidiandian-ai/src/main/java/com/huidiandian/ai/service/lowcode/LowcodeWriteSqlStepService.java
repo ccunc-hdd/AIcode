@@ -1,0 +1,114 @@
+package com.huidiandian.ai.service.lowcode;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Service;
+
+import com.huidiandian.ai.domain.vo.PromptReqVo;
+import com.huidiandian.ai.service.IPromptService;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentPromptFactory;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlHelper;
+import com.huidiandian.common.utils.StringUtils;
+import java.util.List;
+
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+
+/**
+ * 一键编写 W2：仅为 api_stats_* / api_chart_* 编写 SQL。
+ */
+@Service
+public class LowcodeWriteSqlStepService {
+
+    private static final Logger log = LoggerFactory.getLogger(LowcodeWriteSqlStepService.class);
+
+    @Autowired
+    private LowcodeAgentSseHelper sseHelper;
+
+    @Autowired
+    private IPromptService promptService;
+
+    @Autowired
+    private LowcodeAgentLlmClient agentLlmClient;
+
+    @Autowired
+    private LowcodeAgentRetryPolicy retryPolicy;
+
+    @Autowired
+    private LowcodeAgentPromptFactory promptFactory;
+
+    @Autowired
+    private LowcodeSqlHelper sqlHelper;
+
+    /**
+     * @return SQL 块文本；无 stats/chart 需求时返回空字符串
+     */
+    public String run(LowcodeConversionContext ctx, String w1Result) {
+        PromptReqVo req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_WRITE_W2, ctx.getVo(), ctx.getSource());
+        String userPrompt = promptService.prompt(req);
+        userPrompt = userPrompt.replace(LowcodeAgentConstants.WRITE_W1_PLACEHOLDER, w1Result);
+
+        sseHelper.sendProgress(ctx.getEmitter(), "progress",
+                ctx.nextStepLabel() + " 正在为统计/图表区块编写 SQL...");
+
+        String systemPrompt = "你是 MySQL DBA。仅为 api_stats_* / api_chart_* 服务编写 SELECT 查询。"
+                + "禁止编写列表分页 SQL。输出 <sql_block> 围栏。";
+
+        int retry = 0;
+        String sqlErrorContext = "";
+        while (retry <= retryPolicy.getMaxRetry()) {
+            String prompt = userPrompt;
+            if (StringUtils.isNotEmpty(sqlErrorContext)) {
+                prompt += "\n\n【上次 SQL Dry-run 失败，请修正】\n" + sqlErrorContext;
+            }
+            String result = agentLlmClient.generate("write-w2-sql", systemPrompt, prompt, retry);
+            String sqlBlock = extractSqlBlock(result);
+            if (StringUtils.isEmpty(sqlBlock)) {
+                sqlErrorContext = "未输出 <sql_block> 围栏";
+                retry++;
+                continue;
+            }
+            SysLcPageSource source = ctx.getSource();
+            List<String> sqlList = sqlHelper.extractSqls(sqlBlock);
+            if (sqlList.isEmpty()) {
+                sqlList = List.of(sqlBlock);
+            }
+            boolean allPass = true;
+            for (String sql : sqlList) {
+                String validationResult = sqlHelper.validateSql(sql, source);
+                if (!LowcodeAgentConstants.SQL_VALIDATE_SUCCESS.equals(validationResult)) {
+                    sqlErrorContext = "SQL 校验失败：" + validationResult;
+                    allPass = false;
+                    break;
+                }
+            }
+            if (!allPass) {
+                log.warn("W2 SQL Dry-run 失败，重试 {}: {}", retry, sqlErrorContext);
+                retry++;
+                continue;
+            }
+            sseHelper.sendProgress(ctx.getEmitter(), "sql", sqlBlock);
+            sseHelper.sendProgress(ctx.getEmitter(), "info", "统计/图表 SQL 校验通过。");
+            return sqlBlock;
+        }
+
+        sseHelper.sendProgress(ctx.getEmitter(), "error", "统计/图表 SQL 生成失败：" + sqlErrorContext);
+        sseHelper.completeEmitter(ctx.getEmitter());
+        return null;
+    }
+
+    private String extractSqlBlock(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return "";
+        }
+        int start = text.toLowerCase().indexOf("<sql_block>");
+        int end = text.toLowerCase().indexOf("</sql_block>");
+        if (start >= 0 && end > start) {
+            return text.substring(start + "<sql_block>".length(), end).trim();
+        }
+        return text.replaceAll("(?i)```sql\\n?", "").replace("```", "").trim();
+    }
+}

@@ -313,18 +313,6 @@ public class LowcodePageContextHelper {
                 || Pattern.compile("<el-table\\b").matcher(source).find();
     }
 
-    /**
-     * 为详情/表单页注入 props.id/mode 双兼容逻辑，确保 dynamic-renderer 弹窗打开时能加载数据
-     */
-
-    public String injectAnalysisResult(String prompt, String step11Result) {
-        if (StringUtils.isEmpty(prompt) || StringUtils.isEmpty(step11Result)) {
-            return prompt;
-        }
-        return prompt.replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_A, step11Result)
-                .replace(LowcodeAgentConstants.STEP11_PLACEHOLDER_B, step11Result);
-    }
-
     public PagePublishDTO buildPublishDto(SysLcPageSource source) {
         String pageCategoryStr = source.getPageCategory() != null ? String.valueOf(source.getPageCategory()) : null;
         SysLcPageRegistry registry = registryMapper.selectByPageCode(source.getPageCode(), source.getTerminalType(),

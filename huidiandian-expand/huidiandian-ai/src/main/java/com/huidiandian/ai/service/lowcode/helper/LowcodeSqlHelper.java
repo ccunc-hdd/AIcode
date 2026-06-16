@@ -137,6 +137,11 @@ public class LowcodeSqlHelper {
         if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
             return content.substring(startIdx + 6, endIdx);
         }
+        startIdx = content.indexOf("<sql_block>");
+        endIdx = content.indexOf("</sql_block>");
+        if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
+            return content.substring(startIdx + "<sql_block>".length(), endIdx);
+        }
         return content;
     }
 
@@ -146,6 +151,18 @@ public class LowcodeSqlHelper {
         }
         String cleaned = sql.replaceAll("(?m)^\\s*```(?:sql)?\\s*$", "")
                 .replaceAll("(?m)^\\s*```\\s*$", "").trim();
+        List<String> scanned = extractSqlsByLineScan(cleaned);
+        if (!scanned.isEmpty()) {
+            for (String item : scanned) {
+                addSqlStatement(sqls, item);
+            }
+            return;
+        }
+        addSqlStatement(sqls, cleaned);
+    }
+
+    private void addSqlStatement(List<String> sqls, String sql) {
+        String cleaned = cleanSqlStatement(sql);
         if (cleaned.toUpperCase().startsWith("SELECT") || cleaned.toUpperCase().startsWith("UPDATE")) {
             sqls.add(cleaned);
         }
@@ -158,9 +175,17 @@ public class LowcodeSqlHelper {
         boolean recording = false;
         for (String line : lines) {
             String trimmed = line.trim();
+            if (trimmed.startsWith("-- service:")) {
+                if (sb.length() > 0) {
+                    addSqlStatement(result, sb.toString());
+                    sb = new StringBuilder();
+                }
+                recording = false;
+                continue;
+            }
             if (isSqlSectionBoundary(trimmed)) {
                 if (sb.length() > 0) {
-                    result.add(sb.toString().trim());
+                    addSqlStatement(result, sb.toString());
                     sb = new StringBuilder();
                 }
                 recording = false;
@@ -171,12 +196,28 @@ public class LowcodeSqlHelper {
             }
             if (recording) {
                 sb.append(line).append("\n");
+                if (trimmed.endsWith(";")) {
+                    addSqlStatement(result, sb.toString());
+                    sb = new StringBuilder();
+                    recording = false;
+                }
             }
         }
         if (sb.length() > 0) {
-            result.add(sb.toString().trim());
+            addSqlStatement(result, sb.toString());
         }
         return result;
+    }
+
+    private String cleanSqlStatement(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return "";
+        }
+        String cleaned = sql.trim();
+        while (cleaned.endsWith(";")) {
+            cleaned = cleaned.substring(0, cleaned.length() - 1).trim();
+        }
+        return cleaned;
     }
 
     private boolean isSqlSectionBoundary(String trimmed) {

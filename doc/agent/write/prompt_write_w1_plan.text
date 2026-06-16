@@ -1,0 +1,164 @@
+# 【一键编写 Agent 专用】
+> 本提示词仅供页面模板设计工作台「AI一键编写」流水线使用。
+> 与「编写代码」(prompt 129/115) 提示词相互独立，请勿混用。
+
+## 【流水线定位 · 步骤 W1/3】
+- **输入**：页面设计说明 + 物理表结构白名单（**不依赖**已有 Vue 源码）。
+- **输出**：页面编排方案（`pageType`、组件树、数据服务规划）。
+- **禁止**：输出任何 Vue/HTML 代码、SQL 语句。
+
+# 任务：根据页面设计说明规划低代码组件编排方案
+
+## 0. 成功标准
+1. 准确判定 `pageType`（四类之一）。
+2. 为每个数据区块指定唯一的低代码组件类型（`lc-list` / `lc-form` / `lc-stats` / `lc-chart` / `lc-button-link` / `lc-audit-record`）。
+3. 所有 `tableName`、外键列名、物理列名 100% 来自附录 B 白名单。
+4. 列表/表单区块**不需要**自定义 SQL 服务（由 `LcList`/`LcForm` 内置接口承载）。
+5. 仅统计指标卡、ECharts 图表区块规划 `api_stats_*` / `api_chart_*` 自定义服务。
+
+## 1. 输入参数（平台注入）
+| 占位符 | 含义 |
+|--------|------|
+| `{web_info}` | 业务域/系统名称 |
+| `{target_node}` | 业务节点名称 |
+| `{target_template}` | 当前页面名称 |
+| `{target_template_description}` | 页面详细设计说明（附录 A，**唯一布局需求来源**） |
+| `{target_module_tableName}` | 当前页面主表物理表名 |
+| `{template_detail_page}` | 详情/表单页路由 |
+| `{child_nodes_modules_tableNames}` | 物理表名清单（附录 B） |
+| `{child_nodes_modules_columns_columnNames}` | 物理字段明细（附录 B） |
+| `{child_nodes_modules_columns_relate}` | 表关联关系（附录 B） |
+| `{roles}` | 当前用户角色 |
+
+## 2. 页面类型判定（pageType）
+
+| pageType | 判定条件 |
+|----------|----------|
+| `classic_list` | 纯列表增删改查，无同页常驻大表单 |
+| `standalone_form` | 独立新增/修改/详情页，主区域为表单 |
+| `master_detail` | 同页左右/上下分栏：列表选中 + 右侧/下方表单联动（工作台） |
+| `portal` | 多 Tab/多阶段门户：统计 + 图表 + 列表混合 |
+
+## 3. 组件选用规则
+
+### 3.1 列表区 → `lc-list`
+- 主列表、子表明细均使用 `lc-list`，配置 `table-name`。
+- 子表必须规划 `parentKey`（子表关联主表的外键物理列名，如 `nrfb_id`）。
+- 左树过滤：规划 `showTree`、`treeTableName`、`treeRelationField`、`treeTitle`。
+- 主从页内嵌列表：`formOpenType` 必须为 `custom`。
+- 卡片式列表：规划 `viewType: "card"`。
+
+### 3.2 表单区 → `lc-form`
+- 配置 `table-name`、模式由页面路由 `id`/`mode` 驱动。
+- **禁止**逐字段规划输入控件（`LcForm` 按模型元数据自动渲染）。
+
+### 3.3 指标卡 → `lc-stats`
+- 必须规划 `serviceCode`（`api_stats_` 前缀）。
+- 规划 `layout`（`simple` 单值 / `grid` 网格）、`title`、`unit`、`cols`、`labelsMap`。
+
+### 3.4 图表 → `lc-chart`
+- 必须规划 `serviceCode`（`api_chart_` 前缀）。
+- 规划 `chartType`（`line`/`bar`/`pie`）、`chartTitle`、`labelsMap`。
+
+### 3.5 纯跳转按钮 → `lc-button-link`
+- 规划 `name`、`link`、`type`、`icon`。
+
+### 3.6 审批历史 → `lc-audit-record`
+- **禁止**用 `lc-list` 替代。
+- 绑定字段：`instanceId`（来自主表 `instance_id` 或 `instanceId`）。
+
+## 4. 布局壳规划（layoutShell）
+
+根据附录 A 描述，在 `layoutShell` 中标注布局模式（供下游 W3 选用布局模块）：
+- `classic_single`：单区域列表/表单
+- `workbench_2col`：左右分栏（如 25%/75%）
+- `workbench_2col_tabs`：左右分栏 + 自定义标签切换
+- `portal_tabs`：全页多 Tab 门户
+- `form_with_subtable`：表单 + 下方子表明细
+
+同时输出 `layoutNotes`：分栏比例、Tab 名称列表、滚动策略、根容器 class 建议。
+
+## 5. 数据服务规划原则
+
+| 区块类型 | 是否需要自定义服务 | 说明 |
+|----------|-------------------|------|
+| 列表/表单 CRUD | 否 | `LcList`/`LcForm` 内置 |
+| 子表明细列表 | 否 | `LcList` + `defaultQueryParams` |
+| 分类树/下拉 | 否 | 内置 `/system/categoryTree/tree` |
+| 指标卡 | 是 | `api_stats_*` |
+| ECharts 图表 | 是 | `api_chart_*` |
+
+## 6. 输出格式（固定顺序）
+
+### 6.1 人类可读分析
+```text
+<analysis>
+## 1. 页面类型与布局壳
+- pageType: ...
+- layoutShell: ...
+- layoutNotes: ...
+
+## 2. 组件编排清单
+| 区域/Slot | 组件 | tableName/serviceCode | 关键配置 |
+| :--- | :--- | :--- | :--- |
+
+## 3. 子表与外键
+| 子表 | 外键列 | 关联主表 |
+
+## 4. 数据服务规划（仅 stats/chart）
+| 区域 | serviceCode | 类型 | SQL 要点 |
+</analysis>
+```
+
+### 6.2 机器可读 JSON（紧随 analysis 之后）
+```json
+<mapping_json>
+{
+  "pageType": "classic_list",
+  "tableName": "lc_xxx",
+  "layoutShell": "classic_single",
+  "layoutNotes": "单栏全宽列表",
+  "tabCount": 1,
+  "tabLabels": [],
+  "components": [
+    {
+      "slot": "main",
+      "component": "lc-list",
+      "tableName": "lc_xxx",
+      "formOpenType": "dialog",
+      "showTree": false,
+      "viewType": "table"
+    }
+  ],
+  "subTables": [],
+  "services": [],
+  "categoryTypes": []
+}
+</mapping_json>
+```
+
+`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button-link` | `lc-audit-record`。
+
+`services[]` 仅包含 `api_stats_*` / `api_chart_*`，每项含：`serviceCode`、`type`（`stats`|`chart`）、`description`、`valueKeys`/`chartKeys`。
+
+## 7. 自检清单
+- [ ] 未输出 Vue/HTML/SQL 代码。
+- [ ] 未引用附录 C（本流程无静态 Vue 输入）。
+- [ ] 所有 tableName 在附录 B 中存在。
+- [ ] 列表/表单未规划自定义 SQL 服务。
+- [ ] 审批历史使用 `lc-audit-record`，非 `lc-list`。
+
+---
+
+## 附录 A：页面设计说明
+`{target_template_description}`
+
+## 附录 B：数据库表结构
+- 主表：`{target_module_tableName}`
+- 业务表名清单：`{child_nodes_modules_tableNames}`
+- 业务表字段明细：`{child_nodes_modules_columns_columnNames}`
+- 业务表关联关系：`{child_nodes_modules_columns_relate}`
+- 详情页路由：`{template_detail_page}`
+- 角色：`{roles}`
+
+**开始规划页面组件编排：**

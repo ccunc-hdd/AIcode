@@ -17,14 +17,14 @@ import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
 import com.huidiandian.ai.service.ILowcodeAgentService;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentAdmissionService;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentSessionManager;
-import com.huidiandian.ai.service.lowcode.LowcodeConversionPipeline;
+import com.huidiandian.ai.service.lowcode.LowcodeWritePipeline;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
 
 /**
- * 低代码静态转动态 Agent 业务实现层（入口编排，具体步骤见 lowcode 包）
+ * 低代码 AI 一键编写 Agent 业务实现层
  *
  * @author huidiandian
  */
@@ -43,7 +43,7 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
     private LowcodeAgentSessionManager sessionManager;
 
     @Autowired
-    private LowcodeConversionPipeline conversionPipeline;
+    private LowcodeWritePipeline writePipeline;
 
     @Autowired
     @Qualifier("lowcodeAgentExecutor")
@@ -87,7 +87,7 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
         }
         try {
             LowcodeConversionContext ctx = new LowcodeConversionContext(vo, emitter, sessionId);
-            conversionPipeline.execute(ctx);
+            writePipeline.execute(ctx);
         } catch (Exception e) {
             if (sessionManager.isCancelled(sessionId)) {
                 return;
