@@ -89,7 +89,8 @@ public class LowcodeAgentSqlStepService {
 
             step12Result = agentLlmClient.generate("step-1.2-sql",
                     "你是一个高级 MySQL DBA。硬性约束：① 禁止 delete 等11个敏感词；② 多表仅 LEFT JOIN 且列带表别名；"
-                            + "③ 前端可选入参必须用三件套 ( :col IS NULL OR :col = '' OR t.col = :col )，禁止裸写 t.col = :col。",
+                            + "③ 前端可选入参必须用三件套 ( :col IS NULL OR :col = '' OR t.col = :col )，禁止裸写 t.col = :col；"
+                            + "④ 物理表中不存在的列绝对禁止在 WHERE/JOIN/ORDER BY 等条件中使用。若前端展示需要，SELECT 中必须改写为 '' AS 列名 或 NULL AS 列名，或直接从 SELECT 中删除该列。",
                     finalUserPrompt,
                     sqlRetry);
 
@@ -125,16 +126,16 @@ public class LowcodeAgentSqlStepService {
                 String aliasCoverageError = sqlAliasCoverageValidator.validateListSqlCoversTableProps(step12Result,
                         vueSource);
                 if (StringUtils.isNotEmpty(aliasCoverageError)) {
-                    sqlErrorContext = aliasCoverageError;
-                    sqlRetry++;
-                    log.warn("SQL 别名覆盖校验失败，重试次数: {}, 错误: {}", sqlRetry, sqlErrorContext);
-                    sseHelper.sendProgress(ctx.getEmitter(), "warning",
-                            "SQL 别名与表格 prop 未对齐，正在进行第 " + sqlRetry + " 次自动修复...");
-                    continue;
+                    ctx.setSqlAliasCoverageError(aliasCoverageError);
+                    log.warn("SQL 别名覆盖校验有不匹配（已记录，跳过重试）：{}", aliasCoverageError);
+                    sseHelper.sendProgress(ctx.getEmitter(), "info",
+                            "检测到 SQL 别名与表格 prop 不完全对齐，已记录（将在后续 Template 步骤中由 AI 进行自动修正对齐）。");
+                } else {
+                    ctx.setSqlAliasCoverageError(null);
                 }
                 step12Result = sqlHelper.applyAutoFixToSqlBlock(step12Result, source);
                 sseHelper.sendProgress(ctx.getEmitter(), "sql", step12Result);
-                sseHelper.sendProgress(ctx.getEmitter(), "info", "SQL 语句自校验全部通过！");
+                sseHelper.sendProgress(ctx.getEmitter(), "info", "SQL 语句自校验（物理列）全部通过！");
                 return step12Result;
             }
 

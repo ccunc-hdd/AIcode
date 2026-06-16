@@ -366,6 +366,8 @@ const loadFieldOptions = async (col) => {
 
 // 异步加载单条业务记录数据
 const loadRecordData = async () => {
+  // 清空表单旧数据，避免切换或新增时数据残留
+  Object.keys(form).forEach(key => delete form[key])
   if (!props.id || props.mode === 'add') return
   loading.value = true
   try {

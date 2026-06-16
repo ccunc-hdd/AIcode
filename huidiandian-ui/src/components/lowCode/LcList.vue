@@ -107,7 +107,7 @@
         </el-form>
 
         <!-- 2. 工具栏 -->
-        <div class="table-toolbar" style="margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;">
+        <div v-if="showToolbar" class="table-toolbar" style="margin-bottom: 15px; display: flex; justify-content: space-between; align-items: center;">
           <div class="toolbar-left-actions">
             <slot name="toolbar" :selectedRows="selectedRows">
               <el-button type="primary" icon="Plus" @click="handleAdd" v-if="canOperate && toolbarButtons.includes('add')">新增</el-button>
@@ -149,7 +149,7 @@
                 <slot :name="col.columnName" :row="scope.row">
                   <!-- 第一个字段支持点击查看详情 -->
                   <span v-if="col.columnName === listColumns[0]?.columnName">
-                    <el-button link type="primary" @click="handleView(scope.row)" style="padding: 0; height: auto;">
+                    <el-button link type="primary" @click.stop="handleView(scope.row)" style="padding: 0; height: auto;">
                       <span v-if="isOptionsField(col)">
                         {{ getLabel(fieldOptions[col.columnName], scope.row[col.columnName]) }}
                       </span>
@@ -198,11 +198,11 @@
             >
               <template #default="scope">
                 <slot name="operation" :row="scope.row">
-                  <el-button link type="primary" icon="View" @click="handleView(scope.row)" v-if="rowButtons.includes('view')">查看</el-button>
-                  <el-button link type="primary" icon="Edit" @click="handleEdit(scope.row)" v-if="canOperate && rowButtons.includes('edit') && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">修改</el-button>
-                  <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('submit') && (scope.row.audit_status == '0' || !scope.row.audit_status)">提交审核</el-button>
-                  <el-button link type="warning" icon="Checked" @click="handleAudit(scope.row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('audit') && scope.row.audit_status == '1'">审核</el-button>
-                  <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="canOperate && rowButtons.includes('delete') && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">删除</el-button>
+                  <el-button link type="primary" icon="View" @click.stop="handleView(scope.row)" v-if="rowButtons.includes('view')">查看</el-button>
+                  <el-button link type="primary" icon="Edit" @click.stop="handleEdit(scope.row)" v-if="canOperate && rowButtons.includes('edit') && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">修改</el-button>
+                  <el-button link type="success" icon="Promotion" @click.stop="handleSubmit(scope.row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('submit') && (scope.row.audit_status == '0' || !scope.row.audit_status)">提交审核</el-button>
+                  <el-button link type="warning" icon="Checked" @click.stop="handleAudit(scope.row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('audit') && scope.row.audit_status == '1'">审核</el-button>
+                  <el-button link type="danger" icon="Delete" @click.stop="handleDelete(scope.row)" v-if="canOperate && rowButtons.includes('delete') && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">删除</el-button>
                 </slot>
               </template>
             </el-table-column>
@@ -253,7 +253,7 @@
 
         <!-- 4. 底部分页 -->
         <pagination
-          v-show="total > 0"
+          v-show="showPagination && total > 0"
           :total="total"
           v-model:page="queryParams.pageNum"
           v-model:limit="queryParams.pageSize"
@@ -577,6 +577,21 @@ const props = defineProps({
   rowButtons: {
     type: Array,
     default: () => ['edit', 'delete', 'submit', 'audit']
+  },
+  // 是否显示查询区域
+  showSearch: {
+    type: Boolean,
+    default: true
+  },
+  // 是否显示工具栏区域
+  showToolbar: {
+    type: Boolean,
+    default: true
+  },
+  // 是否显示分页区域
+  showPagination: {
+    type: Boolean,
+    default: true
   }
 })
 
@@ -584,7 +599,7 @@ const emit = defineEmits(['add', 'edit', 'copy', 'view', 'selection-change', 'ro
 
 const router = useRouter()
 const loading = ref(false)
-const showSearch = ref(true)
+const showSearch = ref(props.showSearch)
 const columns = ref([])
 const dataList = ref([])
 const total = ref(0)
@@ -1150,6 +1165,10 @@ onMounted(async () => {
 watch(() => props.defaultQueryParams, () => {
   handleQuery()
 }, { deep: true })
+
+watch(() => props.showSearch, (val) => {
+  showSearch.value = val
+})
 
 // --- 导入功能实现 ---
 const importUploadUrl = computed(() => {

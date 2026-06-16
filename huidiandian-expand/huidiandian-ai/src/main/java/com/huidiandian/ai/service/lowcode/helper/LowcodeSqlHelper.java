@@ -364,7 +364,22 @@ public class LowcodeSqlHelper {
      * EXPLAIN Dry-run：占位符替换为空字符串，避免 {@code col = NULL} 语法问题。
      */
     private String prepareExplainSql(String sql) {
-        String explainSql = sql.replaceAll(":[a-zA-Z0-9_]+", "''");
+        if (StringUtils.isEmpty(sql)) {
+            return sql;
+        }
+        String explainSql = sql;
+        Set<String> params = extractSqlParams(sql);
+        for (String param : params) {
+            String replacement;
+            String lower = param.toLowerCase();
+            if (lower.contains("time") || lower.contains("date") || lower.contains("gmt") || lower.contains("day")) {
+                replacement = "'2000-01-01 00:00:00'";
+            } else {
+                replacement = "''";
+            }
+            explainSql = explainSql.replaceAll(":" + Pattern.quote(param) + "\\b", replacement);
+        }
+        explainSql = explainSql.replaceAll(":[a-zA-Z_][a-zA-Z0-9_]*", "''");
         explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+\\d+(\\s*,\\s*\\d+)?", "");
         explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+''", "");
         return explainSql;
@@ -376,7 +391,8 @@ public class LowcodeSqlHelper {
      * 已包含 {@code :param IS NULL} 前缀的片段不再重复包裹。
      */
     private String wrapBareEqualityFilters(String sql) {
-        Pattern pattern = Pattern.compile("\\bt\\.([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*:([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+        String alias = extractMainTableAlias(sql);
+        Pattern pattern = Pattern.compile("\\b" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*:([a-zA-Z_][a-zA-Z0-9_]*)\\b");
         Matcher matcher = pattern.matcher(sql);
         StringBuffer sb = new StringBuffer();
         while (matcher.find()) {
@@ -388,7 +404,7 @@ public class LowcodeSqlHelper {
             if (prefix.contains(":" + param + " IS NULL")) {
                 replacement = matcher.group(0);
             } else {
-                replacement = "( :" + param + " IS NULL OR :" + param + " = '' OR t." + col + " = :" + param + " )";
+                replacement = "( :" + param + " IS NULL OR :" + param + " = '' OR " + alias + "." + col + " = :" + param + " )";
             }
             matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
         }
@@ -404,6 +420,8 @@ public class LowcodeSqlHelper {
                     + "( :param IS NULL OR :param = '' OR t.field = :param )";
         } else if (dbMessage != null && isTableOrColumnNotExist(dbMessage)) {
             hint = "\n【修正提示】表或列不存在，请严格对照附录 B 物理表名与字段白名单（数据来源于 sys_lc_model_column）。"
+                    + "如果该列在物理表中不存在但前端需要展示，在 SELECT 中必须改写为 '' AS 列名 或 NULL AS 列名，或者直接从 SELECT 中删除该列；"
+                    + "如果是 WHERE/ON/GROUP BY/ORDER BY 等条件列在表中不存在，必须彻底从 SQL 中删除该过滤/排序/关联条件！"
                     + "禁止臆造 create_by/update_by 等未在模型中定义的列；"
                     + "禁止自行拼接英文表名（如 lc_person）；"
                     + "子表列表请用主表外键（如 gzjh_id）过滤，勿用主表字段（如 gzlc）；"
@@ -457,17 +475,23 @@ public class LowcodeSqlHelper {
         if (StringUtils.isEmpty(sql) || modelTableRegistry == null) {
             return "";
         }
-        Matcher fromMatcher = FROM_MAIN_TABLE.matcher(sql);
-        if (!fromMatcher.find()) {
+        Set<String> tables = extractSqlTableNames(sql);
+        if (tables.isEmpty()) {
             return "";
         }
-        String tableName = fromMatcher.group(1);
-        Set<String> columns = modelTableRegistry.loadTableColumnsByName(tableName);
-        if (columns.isEmpty()) {
-            return "";
+        StringBuilder sb = new StringBuilder();
+        for (String tableName : tables) {
+            if (SYSTEM_SQL_TABLES.contains(tableName)) {
+                continue;
+            }
+            Set<String> columns = modelTableRegistry.loadTableColumnsByName(tableName);
+            if (columns.isEmpty()) {
+                continue;
+            }
+            sb.append("\n表 ").append(tableName).append(" 在 sys_lc_model_column 中的可用列：")
+                    .append(modelTableRegistry.formatColumnHint(columns, 40)).append("。");
         }
-        return "\n表 " + tableName + " 在 sys_lc_model_column 中的可用列："
-                + modelTableRegistry.formatColumnHint(columns, 40) + "。";
+        return sb.toString();
     }
 
     /**
@@ -521,6 +545,28 @@ public class LowcodeSqlHelper {
      * 在 EXPLAIN 前校验 SQL 引用的物理列是否存在于 sys_lc_model_column。
      * 工作门户标量子查询按各子查询 FROM 表分别校验。
      */
+    private static final Set<String> SQL_KEYWORDS = Set.of(
+            "where", "join", "left", "right", "inner", "on", "group", "order", "limit", "union", "select", "and", "or", "as", "having"
+    );
+
+    private static boolean isSqlKeyword(String word) {
+        return word != null && SQL_KEYWORDS.contains(word.toLowerCase());
+    }
+
+    private String extractMainTableAlias(String sql) {
+        Matcher fromMatcher = FROM_MAIN_TABLE.matcher(sql);
+        if (fromMatcher.find()) {
+            String alias = fromMatcher.group(2);
+            if (StringUtils.isNotEmpty(alias)) {
+                String lowerAlias = alias.toLowerCase();
+                if (!isSqlKeyword(lowerAlias)) {
+                    return alias;
+                }
+            }
+        }
+        return "t";
+    }
+
     private String validateMainTablePhysicalColumns(String sql, SysLcPageSource source) {
         if (StringUtils.isEmpty(sql) || modelTableRegistry == null) {
             return null;
@@ -533,7 +579,8 @@ public class LowcodeSqlHelper {
             return null;
         }
         String tableName = fromMatcher.group(1);
-        return validateTableColumnRefs(tableName, sql, collectUnknownColumns(sql, tableName));
+        String alias = extractMainTableAlias(sql);
+        return validateTableColumnRefs(tableName, sql, collectUnknownColumns(sql, tableName, alias));
     }
 
     private String validatePortalStageCountColumns(String sql) {
@@ -542,7 +589,7 @@ public class LowcodeSqlHelper {
         while (subqueryMatcher.find()) {
             String tableName = subqueryMatcher.group(1);
             String whereClause = subqueryMatcher.group(2);
-            List<String> unknown = collectUnknownColumns(whereClause, tableName);
+            List<String> unknown = collectUnknownColumns(whereClause, tableName, "t");
             if (!unknown.isEmpty()) {
                 unknownByTable.computeIfAbsent(tableName, key -> new ArrayList<>()).addAll(unknown);
             }
@@ -571,12 +618,17 @@ public class LowcodeSqlHelper {
     }
 
     private List<String> collectUnknownColumns(String sqlFragment, String tableName) {
+        return collectUnknownColumns(sqlFragment, tableName, "t");
+    }
+
+    private List<String> collectUnknownColumns(String sqlFragment, String tableName, String alias) {
         Set<String> allowed = modelTableRegistry.loadTableColumnsByName(tableName);
         if (allowed.isEmpty()) {
             return List.of();
         }
         List<String> unknown = new ArrayList<>();
-        Matcher colMatcher = T_COLUMN_REF.matcher(sqlFragment);
+        Pattern colPattern = Pattern.compile("\\b" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+        Matcher colMatcher = colPattern.matcher(sqlFragment);
         while (colMatcher.find()) {
             String col = colMatcher.group(1);
             if (allowed.contains(col) || allowed.contains(LowcodeVueTextUtil.toCamelCase(col))) {
@@ -595,8 +647,9 @@ public class LowcodeSqlHelper {
         return "物理列校验失败：表 " + tableName + " 不存在以下列：" + String.join(", ", unknown)
                 + "。该表在 sys_lc_model_column 中的可用列："
                 + modelTableRegistry.formatColumnHint(allowed, 40)
-                + "。请对照附录 B 删除或改写；子表过滤请用外键列（如 gzjh_id），"
-                + "若展示列本身为物理列则禁止 JOIN 关联表做名称转换。";
+                + "。请对照附录 B 处理：如果是 SELECT 展示列，在 SQL 中必须改写为 '' AS 列名 或 NULL AS 列名，或者直接删除该列；"
+                + "如果是 WHERE/ON/GROUP BY/ORDER BY 等条件列，则必须彻底从 SQL 中删除该过滤/排序/关联条件，绝对禁止引用不存在的列！"
+                + "子表过滤请用外键列（如 gzjh_id），若展示列本身为物理列则禁止 JOIN 关联表做名称转换。";
     }
 
     /**
@@ -615,26 +668,33 @@ public class LowcodeSqlHelper {
         if (physicalCols.isEmpty()) {
             return sql;
         }
+        String alias = extractMainTableAlias(sql);
         String result = sql;
-        Matcher deptJoin = MISJOIN_DEPT_ON_NAME.matcher(result);
+        
+        Pattern misjoinDeptPattern = Pattern.compile(
+                "(?is)LEFT\\s+JOIN\\s+sys_dept\\s+\\w+\\s+ON\\s+\\w+\\.dept_id\\s*=\\s*" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)");
+        Pattern misjoinUserPattern = Pattern.compile(
+                "(?is)LEFT\\s+JOIN\\s+sys_user\\s+\\w+\\s+ON\\s+\\w+\\.user_id\\s*=\\s*" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)");
+
+        Matcher deptJoin = misjoinDeptPattern.matcher(result);
         if (deptJoin.find()) {
             String col = deptJoin.group(1);
             if (physicalCols.contains(col)) {
-                result = result.replaceAll("(?is)LEFT\\s+JOIN\\s+sys_dept\\s+\\w+\\s+ON\\s+\\w+\\.dept_id\\s*=\\s*t\\."
+                result = result.replaceAll("(?is)LEFT\\s+JOIN\\s+sys_dept\\s+\\w+\\s+ON\\s+\\w+\\.dept_id\\s*=\\s*" + Pattern.quote(alias) + "\\."
                         + Pattern.quote(col) + "\\s*", "");
-                result = result.replaceAll("(?is)\\w+\\.dept_name\\s+AS\\s+" + Pattern.quote(col), "t." + col + " AS " + col);
-                log.info("已移除子表多余 sys_dept JOIN，改回 t.{}", col);
+                result = result.replaceAll("(?is)\\w+\\.dept_name\\s+AS\\s+" + Pattern.quote(col), alias + "." + col + " AS " + col);
+                log.info("已移除子表多余 sys_dept JOIN，改回 {}.{}", alias, col);
             }
         }
-        Matcher userJoin = MISJOIN_USER_ON_NAME.matcher(result);
+        Matcher userJoin = misjoinUserPattern.matcher(result);
         if (userJoin.find()) {
             String col = userJoin.group(1);
             if (physicalCols.contains(col)) {
-                result = result.replaceAll("(?is)LEFT\\s+JOIN\\s+sys_user\\s+\\w+\\s+ON\\s+\\w+\\.user_id\\s*=\\s*t\\."
+                result = result.replaceAll("(?is)LEFT\\s+JOIN\\s+sys_user\\s+\\w+\\s+ON\\s+\\w+\\.user_id\\s*=\\s*" + Pattern.quote(alias) + "\\."
                         + Pattern.quote(col) + "\\s*", "");
-                result = result.replaceAll("(?is)\\w+\\.nick_name\\s+AS\\s+" + Pattern.quote(col), "t." + col + " AS " + col);
-                result = result.replaceAll("(?is)\\w+\\.user_name\\s+AS\\s+" + Pattern.quote(col), "t." + col + " AS " + col);
-                log.info("已移除子表多余 sys_user JOIN，改回 t.{}", col);
+                result = result.replaceAll("(?is)\\w+\\.nick_name\\s+AS\\s+" + Pattern.quote(col), alias + "." + col + " AS " + col);
+                result = result.replaceAll("(?is)\\w+\\.user_name\\s+AS\\s+" + Pattern.quote(col), alias + "." + col + " AS " + col);
+                log.info("已移除子表多余 sys_user JOIN，改回 {}.{}", alias, col);
             }
         }
         return result;

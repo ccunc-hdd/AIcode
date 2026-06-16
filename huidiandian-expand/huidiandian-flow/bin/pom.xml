@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 http://maven.apache.org/xsd/maven-4.0.0.xsd">
+    <parent>
+        <artifactId>huidiandian-expand</artifactId>
+        <groupId>com.huidiandian</groupId>
+        <version>1.0.0</version>
+    </parent>
+    <modelVersion>4.0.0</modelVersion>
+
+    <artifactId>huidiandian-flow</artifactId>
+
+    <description>
+        flow工作流模块
+    </description>
+
+    <dependencies>
+        <!-- 通用工具-->
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-common</artifactId>
+        </dependency>
+
+        <dependency>
+            <groupId>org.dromara.warm</groupId>
+            <artifactId>warm-flow-mybatis-sb3-starter</artifactId>
+        </dependency>
+        <!-- 使用本地的 warm-flow-plugin-vue3-ui 模块，排除外部依赖的UI资源 -->
+        <dependency>
+            <groupId>org.dromara.warm</groupId>
+            <artifactId>warm-flow-plugin-ui-sb-web</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>org.dromara.warm</groupId>
+                    <artifactId>warm-flow-plugin-vue3-ui</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>com.huidiandian</groupId>
+            <artifactId>huidiandian-system</artifactId>
+        </dependency>
+    </dependencies>
+
+</project>

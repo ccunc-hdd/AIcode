@@ -180,9 +180,46 @@ public class LowcodeVueScriptFixer {
             inject.append("const rightActiveTab = ref('edit');\n");
             script = ensureVueNamedImport(script, "ref");
         }
-        if (template.contains("selectedRows") && !script.contains("const selectedRows")) {
+        if ((template.contains("selectedRows") || script.contains("selectedRows.value")) && !script.contains("const selectedRows")) {
             inject.append("const selectedRows = ref([]);\n");
             script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("selectedRowId") && !script.contains("const selectedRowId")) {
+            inject.append("const selectedRowId = computed(() => {\n")
+                  .append("  if (activeMode.value === 'add') {\n")
+                  .append("    return 'new';\n")
+                  .append("  }\n")
+                  .append("  return activeId.value;\n")
+                  .append("});\n\n");
+            script = ensureVueNamedImport(script, "computed");
+        }
+        if (template.contains("form.") && !script.contains("const form =")) {
+            inject.append("const form = ref({});\n");
+            script = ensureVueNamedImport(script, "ref");
+            if (!script.contains("loadDetail")) {
+                String defaultTable = extractTableNameFromTemplate(template);
+                inject.append("const loadDetail = async () => {\n")
+                      .append("  if (!activeId.value) {\n")
+                      .append("    form.value = {};\n")
+                      .append("    return;\n")
+                      .append("  }\n")
+                      .append("  try {\n")
+                      .append("    const res = await request.get(`/lowCode/data/").append(defaultTable).append("/${activeId.value}`);\n")
+                      .append("    if (res.code === 200) {\n")
+                      .append("      form.value = res.data || {};\n")
+                      .append("    }\n")
+                      .append("  } catch (e) {\n")
+                      .append("    console.error('加载详情失败', e);\n")
+                      .append("  }\n")
+                      .append("};\n\n");
+                
+                if (!script.contains("watch(activeId")) {
+                    inject.append("watch(activeId, () => {\n")
+                          .append("  loadDetail();\n")
+                          .append("}, { immediate: true });\n\n");
+                    script = ensureVueNamedImport(script, "watch");
+                }
+            }
         }
         if (template.contains("previewData") && !script.contains("const previewData")) {
             inject.append("const previewData = ref({});\n");
@@ -198,6 +235,10 @@ public class LowcodeVueScriptFixer {
         }
         if (template.contains("ref=\"formRef\"") && !script.contains("const formRef")) {
             inject.append("const formRef = ref(null);\n");
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (template.contains("ref=\"detailListRef\"") && !script.contains("const detailListRef")) {
+            inject.append("const detailListRef = ref(null);\n");
             script = ensureVueNamedImport(script, "ref");
         }
         if (template.contains("ref=\"auditListRef\"") && !script.contains("const auditListRef")) {

@@ -1787,6 +1787,7 @@ public final class LowcodeVueTextUtil {
         result = repairOrphanObjectPropertyLines(result);
         result = stripAllReactiveDeclarationBlocks(result, "form");
         result = stripAllReactiveDeclarationBlocks(result, "rules");
+        result = repairEchartsSeriesSyntax(result);
         return result;
     }
 
@@ -1801,6 +1802,7 @@ public final class LowcodeVueTextUtil {
         result = repairOrphanObjectPropertyLines(result);
         result = stripReactiveBlocksOutsidePlatformCrud(result, "form");
         result = stripReactiveBlocksOutsidePlatformCrud(result, "rules");
+        result = repairEchartsSeriesSyntax(result);
         return result;
     }
 
@@ -2376,5 +2378,31 @@ public final class LowcodeVueTextUtil {
             return fragment;
         }
         return fragment.substring(0, closeIdx) + "\n" + orphan + "\n</script>" + rest;
+    }
+
+    /**
+     * 修复 ECharts 配置中由于 AI 幻觉导致的 series: [ 缺失问题。
+     * 匹配 ], 后跟换行、缩进、以及 { name: '...', type: 'bar'/'line'/'pie' 的非法结构。
+     */
+    public static String repairEchartsSeriesSyntax(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        Pattern pattern = Pattern.compile("],([ \\t]*)\\r?\\n([ \\t]*)\\{[ \\t]*(name|type|data)[ \\t]*:");
+        Matcher matcher = pattern.matcher(script);
+        StringBuffer sb = new StringBuffer();
+        boolean found = false;
+        while (matcher.find()) {
+            found = true;
+            String indent = matcher.group(2);
+            String field = matcher.group(3);
+            String replacement = "]," + matcher.group(1) + "\n" + indent + "series: [\n" + indent + "  {" + field + ":";
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        }
+        if (found) {
+            matcher.appendTail(sb);
+            return sb.toString();
+        }
+        return script;
     }
 }

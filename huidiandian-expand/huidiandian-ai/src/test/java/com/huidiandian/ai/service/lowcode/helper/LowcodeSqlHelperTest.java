@@ -106,6 +106,22 @@ class LowcodeSqlHelperTest {
     }
 
     @Test
+    void validateSql_withCustomAliasAndSubquery_success() {
+        SysLcPageSource source = new SysLcPageSource();
+        source.setModelTableName("lc_nrmx");
+
+        String sql = "SELECT mx.id AS id, mx.title AS title, mx.category_id AS category_id, mx.update_time AS update_time, mx.attachment AS attachment "
+                + "FROM lc_nrmx mx WHERE mx.del_flag = '0' AND ( :nrfb_id IS NULL OR :nrfb_id = '' OR mx.id IN "
+                + "(SELECT t.related_nrmx FROM lc_nrfb t WHERE t.id = :nrfb_id) ) ORDER BY mx.update_time DESC";
+
+        String result = sqlHelper.validateSql(sql, source);
+
+        if (result != null) {
+            assertTrue(!result.contains("物理列校验失败"), "Should not throw physical column validation error for subquery alias: " + result);
+        }
+    }
+
+    @Test
     void extractSqlTableNames_collectsFromJoinAndUpdate() throws Exception {
         Method method = LowcodeSqlHelper.class.getDeclaredMethod("extractSqlTableNames", String.class);
         method.setAccessible(true);
@@ -145,6 +161,17 @@ class LowcodeSqlHelperTest {
         assertTrue(message.contains("禁止自行拼接英文表名"));
     }
 
+    @Test
+    void prepareExplainSql_replacesDatetimePlaceholdersWithValidDatetimeString() throws Exception {
+        Method method = LowcodeSqlHelper.class.getDeclaredMethod("prepareExplainSql", String.class);
+        method.setAccessible(true);
+
+        String sql = "SELECT * FROM t WHERE t.create_time >= :create_time_start AND t.create_time <= :create_time_end AND t.title = :title";
+        String prepared = (String) method.invoke(sqlHelper, sql);
+
+        assertEquals("SELECT * FROM t WHERE t.create_time >= '2000-01-01 00:00:00' AND t.create_time <= '2000-01-01 00:00:00' AND t.title = ''", prepared);
+    }
+
     private static final class StubModelService implements ISysLcModelService {
         @Override
         public List<SysLcModelTable> selectModelTableListWithParam(SysLcModelTable sysLcModelTable) {
@@ -156,13 +183,36 @@ class LowcodeSqlHelperTest {
             rdsq.setId(2L);
             rdsq.setTableName("lc_rdsqgl");
             rdsq.setModuleName("入党申请管理");
-            return List.of(ryxx, rdsq);
+            SysLcModelTable nrmx = new SysLcModelTable();
+            nrmx.setId(3L);
+            nrmx.setTableName("lc_nrmx");
+            nrmx.setModuleName("内容明细");
+            SysLcModelTable nrfb = new SysLcModelTable();
+            nrfb.setId(4L);
+            nrfb.setTableName("lc_nrfb");
+            nrfb.setModuleName("内容发布");
+            return List.of(ryxx, rdsq, nrmx, nrfb);
         }
 
         @Override
         public List<SysLcModelColumn> selectModelColumnList(Long tableId) {
             if (tableId != null && tableId == 2L) {
                 return List.of(column("id"), column("del_flag"));
+            }
+            if (tableId != null && tableId == 3L) {
+                return List.of(
+                        column("id"),
+                        column("title"),
+                        column("category_id"),
+                        column("update_time"),
+                        column("attachment"),
+                        column("del_flag"));
+            }
+            if (tableId != null && tableId == 4L) {
+                return List.of(
+                        column("id"),
+                        column("related_nrmx"),
+                        column("del_flag"));
             }
             return List.of(
                     column("id"),

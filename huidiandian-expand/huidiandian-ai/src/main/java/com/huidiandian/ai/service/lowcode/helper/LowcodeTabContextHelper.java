@@ -16,11 +16,6 @@ import org.springframework.stereotype.Component;
 
 import com.huidiandian.common.utils.StringUtils;
 
-/**
- * 多标签页（el-tabs）上下文解析与模板合并辅助类
- *
- * @author huidiandian
- */
 @Component
 public class LowcodeTabContextHelper {
 
@@ -35,50 +30,399 @@ public class LowcodeTabContextHelper {
     private static final Pattern LC_DYNAMIC_BLOCK = Pattern.compile(
             "<!--\\s*LC_DYNAMIC_START:\\s*([^\\s>]+)", Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern ACTIVE_CLASS_PATTERN = Pattern.compile(
+            ":class=\"\\s*\\{\\s*[^}]*active\\s*:\\s*([^}]+)\\s*\\}\\s*\"", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern CLICK_HANDLER_PATTERN = Pattern.compile(
+            "@click=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern DIV_CLASS_PATTERN = Pattern.compile(
+            "<div\\s+class=\"([^\"]+)\"", Pattern.CASE_INSENSITIVE);
+
     @Autowired
     private LowcodeFieldMappingHelper fieldMappingHelper;
 
-    /**
-     * 返回原始 Vue 源码中 el-tab-pane 的实际数量（供 LowcodeAnalysisValidator 校验 tabCount 使用）。
-     * 静态方法，避免与 FieldMappingHelper 形成 Spring 循环依赖。
-     */
     public static int countTabPanes(String originalSource) {
         if (StringUtils.isEmpty(originalSource)) {
             return 0;
         }
-        return extractTabPanes(extractTemplateContent(originalSource)).size();
+        String template = extractTemplateContent(originalSource);
+        int elTabCount = extractTabPanes(template).size();
+        int customTabCount = extractCustomTabCountStatic(template);
+        return Math.max(elTabCount, customTabCount);
     }
 
-    /**
-     * 从原始 Vue 源码提取多标签页转换提示，注入各步骤 Prompt
-     */
+    private static int extractCustomTabCountStatic(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return 0;
+        }
+        List<CustomTabLayout> layouts = detectCustomTabLayouts(template);
+        if (layouts.isEmpty()) {
+            return 0;
+        }
+        int maxCount = 0;
+        for (CustomTabLayout layout : layouts) {
+            maxCount = Math.max(maxCount, layout.tabCount);
+        }
+        return maxCount;
+    }
+
+    public static boolean hasCustomTabLayout(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return false;
+        }
+        return !detectCustomTabLayouts(template).isEmpty();
+    }
+
+    public static String getCustomTabLayoutClass(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return null;
+        }
+        List<CustomTabLayout> layouts = detectCustomTabLayouts(template);
+        if (layouts.isEmpty()) {
+            return null;
+        }
+        return layouts.get(0).containerClass;
+    }
+
+    private static List<CustomTabLayout> detectCustomTabLayouts(String template) {
+        List<CustomTabLayout> result = new ArrayList<>();
+        
+        if (template.toLowerCase().contains("<el-tabs")) {
+            return result;
+        }
+        
+        String lowerTemplate = template.toLowerCase();
+        
+        if (!lowerTemplate.contains(":class=") || !lowerTemplate.contains("@click=")) {
+            return result;
+        }
+        
+        Matcher activeClassMatcher = ACTIVE_CLASS_PATTERN.matcher(template);
+        Map<String, Integer> activeVarCount = new LinkedHashMap<>();
+        
+        while (activeClassMatcher.find()) {
+            String condition = activeClassMatcher.group(1).trim();
+            String varName = extractVarNameFromCondition(condition);
+            if (StringUtils.isNotEmpty(varName)) {
+                activeVarCount.put(varName, activeVarCount.getOrDefault(varName, 0) + 1);
+            }
+        }
+        
+        for (Map.Entry<String, Integer> entry : activeVarCount.entrySet()) {
+            if (entry.getValue() >= 2) {
+                CustomTabLayout layout = findCustomTabContainer(template, entry.getKey());
+                if (layout != null && layout.tabCount >= 2) {
+                    result.add(layout);
+                }
+            }
+        }
+        
+        return result;
+    }
+
+    private static String extractVarNameFromCondition(String condition) {
+        Pattern varPattern = Pattern.compile("^([a-zA-Z_][a-zA-Z0-9_]*)\\s*===");
+        Matcher matcher = varPattern.matcher(condition);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        
+        Pattern bracketPattern = Pattern.compile("^\\(\\s*([a-zA-Z_][a-zA-Z0-9_]*)\\s*===");
+        matcher = bracketPattern.matcher(condition);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        
+        return null;
+    }
+
+    private static CustomTabLayout findCustomTabContainer(String template, String activeVarName) {
+        String patternStr = ":class=\"\\s*\\{\\s*[^}]*active\\s*:\\s*\\(?\\s*" + 
+                Pattern.quote(activeVarName) + "\\s*===";
+        Pattern pattern = Pattern.compile(patternStr, Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(template);
+        
+        List<int[]> matchPositions = new ArrayList<>();
+        while (matcher.find()) {
+            matchPositions.add(new int[]{matcher.start(), matcher.end()});
+        }
+        
+        if (matchPositions.size() < 2) {
+            return null;
+        }
+        
+        int firstMatchStart = matchPositions.get(0)[0];
+        int lastMatchEnd = matchPositions.get(matchPositions.size() - 1)[1];
+        
+        String contextBefore = template.substring(Math.max(0, firstMatchStart - 200), firstMatchStart);
+        String containerClass = extractContainerClass(contextBefore);
+        
+        if (StringUtils.isEmpty(containerClass)) {
+            return null;
+        }
+        
+        String defaultValue = extractFirstTabValue(template, activeVarName, firstMatchStart);
+        
+        return new CustomTabLayout(containerClass, matchPositions.size(), activeVarName, defaultValue);
+    }
+    
+    private static String extractFirstTabValue(String template, String activeVarName, int firstMatchStart) {
+        String patternStr = Pattern.quote(activeVarName) + "\\s*===[^'\"\\s]+['\"]([^'\"]+)['\"]";
+        Pattern pattern = Pattern.compile(patternStr, Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(template);
+        if (matcher.find(firstMatchStart)) {
+            return matcher.group(1);
+        }
+        return "";
+    }
+
+    private static String extractContainerClass(String context) {
+        String reversed = new StringBuilder(context).reverse().toString();
+        Pattern reversedPattern = Pattern.compile("\"([^\"]+)\"\\s+ssalc\\s+\\:vid\\s+vid<");
+        Matcher matcher = reversedPattern.matcher(reversed);
+        
+        if (matcher.find()) {
+            String classStr = new StringBuilder(matcher.group(1)).reverse().toString();
+            String[] classes = classStr.split("\\s+");
+            for (String cls : classes) {
+                if (cls.toLowerCase().contains("tab") || cls.toLowerCase().contains("nav") || 
+                    cls.toLowerCase().contains("stage") || cls.toLowerCase().contains("menu")) {
+                    return cls;
+                }
+            }
+            if (classes.length > 0) {
+                return classes[0];
+            }
+        }
+        
+        return null;
+    }
+
     public String buildTabConversionHint(String originalSource) {
         String template = extractTemplateContent(originalSource);
         List<TabPaneInfo> panes = extractTabPanes(template);
-        if (panes.size() <= 1) {
+        List<CustomTabLayout> customLayouts = detectCustomTabLayouts(template);
+        
+        if (panes.size() <= 1 && customLayouts.isEmpty()) {
             return "";
         }
+        
         StringBuilder sb = new StringBuilder();
-        sb.append("\n\n## 【平台注入：多标签页转换清单 - CRITICAL】\n");
-        sb.append("静态页面包含 ").append(panes.size())
-                .append(" 个 el-tab-pane，**每一个标签页都必须完整转换**，禁止只转换第一个标签页或保留 Mock 硬编码数据：\n");
-        for (int i = 0; i < panes.size(); i++) {
-            TabPaneInfo pane = panes.get(i);
-            sb.append(i + 1).append(". 标签「").append(pane.label).append("」(name=\"")
-                    .append(pane.name).append("\")：").append(describeTabContent(pane)).append("\n");
+        
+        if (!customLayouts.isEmpty()) {
+            CustomTabLayout layout = customLayouts.get(0);
+            sb.append("\n\n## 【平台注入：自定义标签切换布局转换清单 - CRITICAL】\n");
+            sb.append("静态页面包含 ").append(layout.tabCount)
+                    .append(" 个使用自定义标签切换项（外层容器 class=\"").append(layout.containerClass).append("\"），")
+                    .append("**必须原样保留原始标签切换结构**（包括 ").append(layout.containerClass).append(" 及其内部子项），")
+                    .append("仅将内部内容替换为低代码组件：\n");
+            
+            List<CustomTabItemInfo> items = extractCustomTabItems(template, customLayouts);
+            for (int i = 0; i < items.size(); i++) {
+                CustomTabItemInfo tab = items.get(i);
+                sb.append(i + 1).append(". 标签「").append(tab.label).append("」(value=\"")
+                        .append(tab.value).append("\")：").append(tab.contentDesc).append("\n");
+            }
+            
+            sb.append("\n**强制要求**：\n");
+            sb.append("- 步骤 3：原样保留原始标签切换结构（包括 ").append(layout.containerClass).append(" 及其内部子项），禁止替换为 el-tabs；\n");
+            sb.append("- 在每个标签对应的内容区域插入低代码组件（lc-list、lc-form、lc-stats 等）；\n");
+            sb.append("- 步骤 2.2（Script）：必须声明切换变量并提供默认值：`const ").append(layout.activeVarName)
+                    .append(" = ref('").append(layout.defaultValue).append("');`，");
+            sb.append("并提供切换方法：`const switchStage = (stage) => { ").append(layout.activeVarName)
+                    .append(".value = stage; };`（方法名可根据模板中的 @click 绑定调整）；\n");
+            
+            // 提取并追加原始自定义标签切换 HTML 片段作为附录
+            String rawTabHtml = extractRawCustomTabHtml(template, layout.containerClass);
+            if (StringUtils.isNotEmpty(rawTabHtml)) {
+                sb.append("\n--- 附录 E：原始自定义标签切换 HTML（必须原样复制）---\n```html\n");
+                sb.append(rawTabHtml);
+                sb.append("\n```\n");
+                sb.append("**注意**：上述 HTML 代码必须原样保留到输出中，禁止修改 class 名称或添加额外嵌套层！\n");
+            }
         }
-        sb.append("\n**强制要求**：\n");
-        sb.append("- 步骤 1.1：在「页面数据区块与 Mock 扫描」「接口方案规划清单」中为**每个标签页**单独列出数据区块；\n");
-        sb.append("- 步骤 2.1/2.2：为每个标签页编写独立数据加载方法（如子表 getItemList、审批记录 loadAuditLogs、图表 initXxxChart），"
-                + "禁止 `const xxx = ref([{...}])` 硬编码 Mock；\n");
-        sb.append("- 步骤 3：输出**全部** el-tab-pane，结构与附录 C 一致，绑定 Script 中对应 ref/方法；\n");
-        sb.append("- Tab 内 ECharts 须在 `watch(activeTab)` 切换到对应 name 且 `nextTick` 后再初始化。\n");
+        
+        if (panes.size() > 1) {
+            sb.append("\n\n## 【平台注入：多标签页转换清单 - CRITICAL】\n");
+            sb.append("静态页面包含 ").append(panes.size())
+                    .append(" 个 el-tab-pane，**每一个标签页都必须完整转换**，禁止只转换第一个标签页或保留 Mock 硬编码数据：\n");
+            for (int i = 0; i < panes.size(); i++) {
+                TabPaneInfo pane = panes.get(i);
+                sb.append(i + 1).append(". 标签「").append(pane.label).append("」(name=\"")
+                        .append(pane.name).append("\")：").append(describeTabContent(pane)).append("\n");
+            }
+            sb.append("\n**强制要求**：\n");
+            sb.append("- 步骤 1.1：在「页面数据区块与 Mock 扫描」「接口方案规划清单」中为**每个标签页**单独列出数据区块；\n");
+            sb.append("- 步骤 2.1/2.2：为每个标签页编写独立数据加载方法（如子表 getItemList、审批记录 loadAuditLogs、图表 initXxxChart），"
+                    + "禁止 `const xxx = ref([{...}])` 硬编码 Mock；\n");
+            sb.append("- 步骤 3：输出**全部** el-tab-pane，结构与附录 C 一致，绑定 Script 中对应 ref/方法；\n");
+            sb.append("- Tab 内 ECharts 须在 `watch(activeTab)` 切换到对应 name 且 `nextTick` 后再初始化。\n");
+        }
+        
         return sb.toString();
     }
 
+    private List<CustomTabItemInfo> extractCustomTabItems(String template, List<CustomTabLayout> layouts) {
+        List<CustomTabItemInfo> items = new ArrayList<>();
+        if (layouts.isEmpty()) {
+            return items;
+        }
+        
+        String containerClass = layouts.get(0).containerClass;
+        Pattern containerPattern = Pattern.compile(
+                "<div\\s+class=\"[^\"]*" + Pattern.quote(containerClass) + "[^\"]*\"([^>]*)>([\\s\\S]*?)</div>", 
+                Pattern.CASE_INSENSITIVE);
+        
+        Matcher containerMatcher = containerPattern.matcher(template);
+        if (containerMatcher.find()) {
+            String innerContent = containerMatcher.group(2);
+            Pattern itemPattern = Pattern.compile(
+                    "<div\\s+([^>]*)>([\\s\\S]*?)</div>", Pattern.CASE_INSENSITIVE);
+            
+            Matcher itemMatcher = itemPattern.matcher(innerContent);
+            while (itemMatcher.find()) {
+                String attrs = itemMatcher.group(1);
+                String inner = itemMatcher.group(2);
+                
+                if (!attrs.contains(":class=") || !attrs.contains("active")) {
+                    continue;
+                }
+                
+                String value = extractTabValueFromAttrs(attrs);
+                String label = extractLabelFromInner(inner);
+                
+                if (StringUtils.isEmpty(label) && StringUtils.isEmpty(value)) {
+                    continue;
+                }
+                
+                CustomTabItemInfo info = new CustomTabItemInfo();
+                info.value = value;
+                info.label = label;
+                info.contentDesc = describeCustomTabContent(inner);
+                items.add(info);
+            }
+        }
+        
+        return items;
+    }
+
     /**
-     * 步骤 2.2 专用：仅提示含图表/指标卡的 Tab 的 ECharts 初始化要求。
+     * 提取原始自定义标签切换容器的完整 HTML 代码
+     * 包括外层容器 div 及其内部所有 tab-item
      */
+    private String extractRawCustomTabHtml(String template, String containerClass) {
+        if (StringUtils.isEmpty(template) || StringUtils.isEmpty(containerClass)) {
+            return "";
+        }
+        
+        // 找到容器 div 的开始位置
+        String openPattern = "<div\\s+class=\"[^\"]*" + Pattern.quote(containerClass) + "[^\"]*\"";
+        Pattern openRegex = Pattern.compile(openPattern, Pattern.CASE_INSENSITIVE);
+        Matcher openMatcher = openRegex.matcher(template);
+        
+        if (!openMatcher.find()) {
+            return "";
+        }
+        
+        int startPos = openMatcher.start();
+        int openTagEnd = openMatcher.end();
+        
+        // 找开始标签的闭合 >
+        int contentStart = template.indexOf('>', openTagEnd - 1) + 1;
+        if (contentStart <= openTagEnd) {
+            return "";
+        }
+        
+        // 使用栈来匹配 div 的闭合标签
+        int depth = 1;
+        int pos = contentStart;
+        
+        while (depth > 0 && pos < template.length()) {
+            // 检查是否是闭合标签
+            if (template.regionMatches(true, pos, "</div>", 0, 6)) {
+                depth--;
+                if (depth == 0) {
+                    return template.substring(startPos, pos);
+                }
+                pos += 6;
+            }
+            // 检查是否是开始标签（跳过自闭合的情况）
+            else if (template.regionMatches(true, pos, "<div", 0, 4)) {
+                int nextChar = pos + 4;
+                while (nextChar < template.length() && Character.isWhitespace(template.charAt(nextChar))) {
+                    nextChar++;
+                }
+                if (nextChar < template.length() && template.charAt(nextChar) != '/') {
+                    depth++;
+                }
+                pos++;
+            }
+            else {
+                pos++;
+            }
+        }
+        
+        return template.substring(startPos, pos);
+    }
+
+    private String extractTabValueFromAttrs(String attrs) {
+        Matcher valueMatcher = TAB_VALUE_PATTERN.matcher(attrs);
+        if (valueMatcher.find()) {
+            return valueMatcher.group(1);
+        }
+        
+        Pattern generalValuePattern = Pattern.compile("active\\s*:\\s*[^=]+===[^'\"\\s]+['\"]([^'\"]+)['\"]");
+        Matcher matcher = generalValuePattern.matcher(attrs);
+        if (matcher.find()) {
+            return matcher.group(1);
+        }
+        
+        return "";
+    }
+
+    private String extractLabelFromInner(String inner) {
+        Matcher spanMatcher = Pattern.compile("<span>([^<]*)</span>", Pattern.CASE_INSENSITIVE).matcher(inner);
+        if (spanMatcher.find()) {
+            return spanMatcher.group(1).trim();
+        }
+        
+        Pattern textPattern = Pattern.compile(">(\\s*[^\s<>]+\\s*)</", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = textPattern.matcher(inner);
+        if (matcher.find()) {
+            return matcher.group(1).trim();
+        }
+        
+        return "";
+    }
+
+    private static final Pattern TAB_VALUE_PATTERN = Pattern.compile(
+            "[a-zA-Z_][a-zA-Z0-9_]*\\s*===\\s*['\"]([^'\"]+)['\"]", Pattern.CASE_INSENSITIVE);
+    
+    private String describeCustomTabContent(String content) {
+        if (StringUtils.isEmpty(content)) {
+            return "自定义内容区";
+        }
+        List<String> parts = new ArrayList<>();
+        String lower = content.toLowerCase();
+        if (lower.contains("<el-form")) {
+            parts.add("表单");
+        }
+        if (lower.contains("<el-table")) {
+            parts.add("表格");
+        }
+        if (lower.contains("echarts") || lower.contains("chart")) {
+            parts.add("图表");
+        }
+        if (lower.contains("el-icon-data-analysis")) {
+            parts.add("统计分析");
+        }
+        if (parts.isEmpty()) {
+            parts.add("自定义内容区");
+        }
+        return String.join(" + ", parts);
+    }
+
     public String buildChartTabHint(String originalSource) {
         String template = extractTemplateContent(originalSource);
         List<TabPaneInfo> panes = extractTabPanes(template);
@@ -111,9 +455,6 @@ public class LowcodeTabContextHelper {
         return sb.toString();
     }
 
-    /**
-     * 将 AI 遗漏的 el-tab-pane 从原始模板补回（应用字段映射）
-     */
     public String mergeMissingTabPanes(String aiTemplate, String originalSource, Map<String, String> fieldMapping) {
         if (StringUtils.isEmpty(aiTemplate) || StringUtils.isEmpty(originalSource)) {
             return aiTemplate;
@@ -267,6 +608,26 @@ public class LowcodeTabContextHelper {
             vmodels.add(matcher.group(0));
         }
         return vmodels;
+    }
+
+    private static final class CustomTabLayout {
+        String containerClass;
+        int tabCount;
+        String activeVarName;
+        String defaultValue;
+        
+        CustomTabLayout(String containerClass, int tabCount, String activeVarName, String defaultValue) {
+            this.containerClass = containerClass;
+            this.tabCount = tabCount;
+            this.activeVarName = activeVarName;
+            this.defaultValue = defaultValue;
+        }
+    }
+
+    private static final class CustomTabItemInfo {
+        private String value;
+        private String label;
+        private String contentDesc;
     }
 
     private static final class TabPaneInfo {

@@ -2,11 +2,21 @@
   <div class="lc-stats" v-loading="loading">
     <!-- 1. 简单单值布局 -->
     <div v-if="layout === 'simple'" class="stats-simple-wrapper">
-      <div class="stats-simple-card" :style="customCardStyle">
-        <div v-if="title" class="stats-simple-title">{{ title }}</div>
-        <div class="stats-simple-value-area">
-          <span class="stats-simple-value">{{ singleValue }}</span>
-          <span v-if="unit" class="stats-simple-unit">{{ unit }}</span>
+      <div class="stats-simple-card" :class="[theme]" :style="customCardStyle">
+        <div class="stats-simple-body">
+          <div class="stats-simple-info">
+            <div class="stats-simple-value-area">
+              <span class="stats-simple-value">{{ singleValue }}</span>
+              <span v-if="unit" class="stats-simple-unit">{{ unit }}</span>
+            </div>
+            <div v-if="title" class="stats-simple-title">{{ title }}</div>
+          </div>
+          <!-- 图标区域 -->
+          <div v-if="icon || defaultIcon" class="stats-simple-icon-box">
+            <el-icon :size="40" class="stats-simple-icon">
+              <component :is="resolveIconComponent(icon || defaultIcon)" />
+            </el-icon>
+          </div>
         </div>
       </div>
     </div>
@@ -120,6 +130,21 @@ const props = defineProps({
   cardStyle: {
     type: Object,
     default: () => ({})
+  },
+  // 自定义背景，如 'linear-gradient(135deg,#667eea 0%,#764ba2 100%)'
+  bg: {
+    type: String,
+    default: ''
+  },
+  // 自定义文字颜色，如 '#ffffff'
+  color: {
+    type: String,
+    default: ''
+  },
+  // 自定义/传入图标，如 'el-icon-document-copy'
+  icon: {
+    type: String,
+    default: ''
   }
 })
 
@@ -153,7 +178,19 @@ const singleValue = computed(() => {
   return keys.length > 0 ? row[keys[0]] : 0
 })
 
-const customCardStyle = computed(() => props.cardStyle)
+const customCardStyle = computed(() => {
+  const style = { ...props.cardStyle }
+  if (props.bg) {
+    style.background = props.bg
+    if (!props.color && !props.cardStyle.color) {
+      style.color = '#ffffff'
+    }
+  }
+  if (props.color) {
+    style.color = props.color
+  }
+  return style
+})
 
 // 执行数据服务获取
 const fetchData = async () => {
@@ -257,11 +294,38 @@ watch(() => props.serviceCode, () => {
   display: flex;
   flex-direction: column;
   justify-content: center;
+  position: relative;
+  overflow: hidden;
+  transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+  border: 1px solid transparent;
+}
+.stats-simple-card:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.08);
+}
+.stats-simple-body {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+.stats-simple-info {
+  flex: 1;
 }
 .stats-simple-title {
   font-size: 14px;
   color: var(--el-text-color-secondary);
-  margin-bottom: 8px;
+  margin-top: 6px;
+  font-weight: 500;
+}
+.stats-simple-card.glass .stats-simple-title {
+  color: #515154;
+}
+.stats-simple-card.light .stats-simple-title {
+  color: var(--el-text-color-secondary);
+}
+.stats-simple-card.dark .stats-simple-title {
+  color: #999999;
 }
 .stats-simple-value-area {
   display: flex;
@@ -272,12 +336,50 @@ watch(() => props.serviceCode, () => {
   font-weight: 700;
   color: var(--el-text-color-primary);
   font-family: 'Outfit', 'Inter', sans-serif;
+  line-height: 1.2;
+}
+.stats-simple-card.glass .stats-simple-value {
+  color: #1d1d1f;
+}
+.stats-simple-card.light .stats-simple-value {
+  color: var(--el-text-color-primary);
+}
+.stats-simple-card.dark .stats-simple-value {
+  color: #ffffff;
 }
 .stats-simple-unit {
   font-size: 14px;
   color: var(--el-text-color-regular);
   margin-left: 4px;
 }
+.stats-simple-card.glass .stats-simple-unit {
+  color: #1d1d1f;
+}
+.stats-simple-card.light .stats-simple-unit {
+  color: var(--el-text-color-regular);
+}
+.stats-simple-card.dark .stats-simple-unit {
+  color: #ffffff;
+}
+.stats-simple-icon-box {
+  opacity: 0.15;
+  margin-left: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.stats-simple-card.glass .stats-simple-icon-box {
+  color: #1d1d1f;
+  opacity: 0.2;
+}
+.stats-simple-card.light .stats-simple-icon-box {
+  color: var(--el-text-color-secondary);
+}
+.stats-simple-card.dark .stats-simple-icon-box {
+  color: #ffffff;
+  opacity: 0.3;
+}
+
 
 /* 网格卡片通用样式 */
 .stats-card {

@@ -338,7 +338,7 @@ const flowFormPath = ref('');
 const flowApproveComponent = shallowRef(null);
 
 // 异步组件导入映射
-const modules = import.meta.glob('../../../../**/*.vue')
+const modules = import.meta.glob('../**/*.vue')
 
 onMounted(() => {
   loadMenuFunctions();
@@ -530,7 +530,7 @@ const handleFlowTask = (todo) => {
     flowApproveComponent.value = defineAsyncComponent(() => import('@/views/pc/lowCode/approve/index.vue'));
   } else if (todo.formCustom === 'N') {
     // 传统自定义表单
-    const path = `../../${formPath}`;
+    const path = `../${formPath}`;
     if (modules[path]) {
       flowApproveComponent.value = defineAsyncComponent(modules[path]);
     }

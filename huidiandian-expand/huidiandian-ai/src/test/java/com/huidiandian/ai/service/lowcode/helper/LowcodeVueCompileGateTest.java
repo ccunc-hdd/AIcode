@@ -61,6 +61,21 @@ class LowcodeVueCompileGateTest {
     }
 
     @Test
+    void testRepairEchartsSeriesSyntax() {
+        String badScript = """
+            yAxis: [
+              { type: 'value', name: '小时' },
+              { type: 'value', name: '数量' }
+            ],
+            { name: '审核数量', type: 'bar', yAxisIndex: 1, data: reviewCounts }
+          ]
+        """;
+        String repaired = LowcodeVueTextUtil.repairEchartsSeriesSyntax(badScript);
+        System.out.println("REPAIRED SCRIPT:\\n" + repaired);
+        assertTrue(repaired.contains("series: ["));
+    }
+
+    @Test
     void finalizeQueryParamsBinding_bindsQueryParamsToTemplate() {
         LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
         String template = "<el-input v-model=\"queryParams.name\" />";

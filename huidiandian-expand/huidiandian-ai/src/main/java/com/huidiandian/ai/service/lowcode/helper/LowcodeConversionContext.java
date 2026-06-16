@@ -136,4 +136,15 @@ public class LowcodeConversionContext {
     public void setResolvedPageLayoutResult(String resolvedPageLayoutResult) {
         this.resolvedPageLayoutResult = resolvedPageLayoutResult;
     }
+
+    private String sqlAliasCoverageError;
+
+    public String getSqlAliasCoverageError() {
+        return sqlAliasCoverageError;
+    }
+
+    public void setSqlAliasCoverageError(String sqlAliasCoverageError) {
+        this.sqlAliasCoverageError = sqlAliasCoverageError;
+    }
 }
+

@@ -164,6 +164,7 @@ public class LowcodeVueCodeAssembler {
         script = LowcodeVueTextUtil.hoistLateConstDeclarationsBeforeFirstUse(script);
         script = LowcodeVueTextUtil.repairOrphanedCatchFragments(script);
         script = LowcodeVueTextUtil.sanitizeFormReactiveMergeSyntax(script);
+        script = LowcodeVueTextUtil.repairEchartsSeriesSyntax(script);
         script = scriptFixer.finalizeQueryParamsBinding(script, template);
 
         String style = LowcodeVueTextUtil.extractStyleBlock(vueCode);

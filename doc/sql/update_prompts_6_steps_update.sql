@@ -1035,6 +1035,24 @@ UPDATE `ai_prompt` SET `title` = '步骤3_页面静态数据转动态_生成vue'
 - **Tab 内 ECharts**：容器用 `ref="xxxChartRef"`，可加 `v-if="activeTab === ''audit''"` 确保可见后再渲染；`v-model="activeTab"` 与 Script 一致。
 - 保留各标签页内的 `LC_DYNAMIC_START/END` 与 `data-lc-*` 标记。
 
+### 3.8 工作台双栏联动页 (master_detail) 规范 [CRITICAL]
+- **查看与修改切换**：在右侧表单的 `<lc-form>` 组件下方，如果处于查看模式（`activeMode === ''view''`），必须提供一个额外的 **“修改” (Modify)** 按钮，以便用户可以点击并切换到编辑状态：
+  ```html
+  <div v-if="activeMode === ''view''" class="form-actions" style="margin-top: 20px; display: flex; justify-content: flex-end;">
+    <el-button type="primary" icon="Edit" @click="handleEdit({ id: activeId })">修改</el-button>
+  </div>
+  ```
+- **高度与滚动条样式红线**：为了让页面在后台系统 Tabs 中完美滚动，并显示底部的保存/取消按钮：
+  - 最外层容器的高度的 `height` 必须定义为 `calc(100vh - 84px)`，绝对禁止使用 `100vh` 或 `100%`，否则会导致底部被截断或无法滚动。
+  - 必须通过 Vue Scoped 深度选择器强制设定页签面板的高度为 `100%`：
+    ```css
+    .left-tabs :deep(.el-tab-pane),
+    .right-tabs :deep(.el-tab-pane) {
+      height: 100%;
+    }
+    ```
+  - 必须移除左右分栏容器（`.left-panel` / `.right-panel`）上的 `overflow-y: auto;` 以避免出现双重滚动条，滚动仅留给最内层的 `.tab-content`。
+
 ## 4. 输出契约（唯一）
 **只输出以下格式的内容，不要任何多余文字：**
 ```vue

@@ -173,8 +173,11 @@ public class LowcodeAgentVueBuildService {
                 if (step6Label == null) {
                     step6Label = ctx.nextStepLabel();
                 }
-                sseHelper.sendProgress(ctx.getEmitter(), "progress", step6Label + " 正在重写 HTML 模板，实现动态数据绑定...");
                 String step3Prompt = step3PromptBase + promptContextInjector.buildTemplateStepEnhancement(mergedAiScript);
+                if (StringUtils.isNotEmpty(ctx.getSqlAliasCoverageError())) {
+                    step3Prompt += "\n\n【系统提醒：以下 el-table-column 的 prop 需要根据 SQL 的 SELECT 别名进行对应修改，以满足数据对齐要求】\n"
+                            + ctx.getSqlAliasCoverageError() + "\n请在重写 HTML 模板时，务必将对应的 el-table-column 的 prop 属性改为 SQL 对应的字段名或别名（支持驼峰命名转换）。\n";
+                }
                 step3Result = scriptStepService.generateTemplate(step3Prompt, mergedAiScript, vueRetry,
                         vueErrorContext);
                 cachedStep3Result = step3Result;
@@ -184,7 +187,22 @@ public class LowcodeAgentVueBuildService {
             int originalTabCount = LowcodeTabContextHelper.countTabPanes(originalVueSource);
             if (originalTabCount > 0 && vueRetry < maxRetry - 1) {
                 int generatedTabCount = LowcodeTabContextHelper.countTabPanes(step3Result);
-                if (generatedTabCount < originalTabCount) {
+                
+                boolean hasCustomTabs = LowcodeTabContextHelper.hasCustomTabLayout(originalVueSource);
+                String customTabClass = LowcodeTabContextHelper.getCustomTabLayoutClass(originalVueSource);
+                boolean generatedHasCustomTabs = customTabClass != null && step3Result.contains(customTabClass);
+                
+                if (hasCustomTabs && !generatedHasCustomTabs) {
+                    vueErrorContext = "原始页面使用了自定义标签切换布局（外层容器 class=\"" + customTabClass + "\"），但生成的 Template 中未保留该结构，反而被替换为 el-tabs。"
+                            + "请原样保留原始标签切换结构（包括 " + customTabClass + " 及其内部子项），仅将内部内容替换为低代码组件，禁止替换为 el-tabs。";
+                    vueRetry++;
+                    log.warn("自定义标签切换布局校验失败，重试次数: {}, 容器class: {}", vueRetry, customTabClass);
+                    sseHelper.sendProgress(ctx.getEmitter(), "warning",
+                            "检测到自定义标签切换布局被错误替换为 el-tabs，触发自动修复...");
+                    continue;
+                }
+                
+                if (!hasCustomTabs && generatedTabCount < originalTabCount) {
                     vueErrorContext = "生成的 Template 中只有 " + generatedTabCount + " 个 el-tab-pane，"
                             + "原始页面有 " + originalTabCount + " 个，部分标签页未转换。"
                             + "请输出全部 " + originalTabCount + " 个 el-tab-pane 的完整 Template，禁止省略任何标签页。";

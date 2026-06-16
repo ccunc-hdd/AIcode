@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.file.mapper.SysFolderMapper">
+
+    <resultMap type="SysFolder" id="SysFolderResult">
+        <result property="id"    column="id"    />
+        <result property="parentId"    column="parent_id"    />
+        <result property="folderName"    column="folder_name"    />
+        <result property="modelId"    column="model_id"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+        <result property="userId"    column="user_id"    />
+    </resultMap>
+
+    <sql id="selectSysFolderVo">
+        select id, parent_id, folder_name, model_id, create_by, create_time, update_by, update_time, user_id from sys_folder
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="SysFolderResult">
+        <include refid="selectSysFolderVo"/>
+        where id = #{id}
+    </select>
+
+    <select id="selectList" parameterType="SysFolder" resultMap="SysFolderResult">
+        <include refid="selectSysFolderVo"/>
+        <where>
+            <if test="parentId != null"> and parent_id = #{parentId}</if>
+            <if test="folderName != null and folderName != ''"> and folder_name like concat('%', #{folderName}, '%')</if>
+            <if test="modelId != null"> and model_id = #{modelId}</if>
+            <if test="userId != null"> and user_id = #{userId}</if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <insert id="insert" parameterType="SysFolder" >
+        insert into sys_folder
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="parentId != null">parent_id,</if>
+            <if test="folderName != null and folderName != ''">folder_name,</if>
+            <if test="modelId != null">model_id,</if>
+            <if test="createBy != null and createBy != ''">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="userId != null">user_id,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="parentId != null">#{parentId},</if>
+            <if test="folderName != null and folderName != ''">#{folderName},</if>
+            <if test="modelId != null">#{modelId},</if>
+            <if test="createBy != null and createBy != ''">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="userId != null">#{userId},</if>
+         </trim>
+    </insert>
+
+    <update id="update" parameterType="SysFolder">
+        update sys_folder
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="parentId != null">parent_id = #{parentId},</if>
+            <if test="folderName != null and folderName != ''">folder_name = #{folderName},</if>
+            <if test="updateBy != null and updateBy != ''">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">
+        delete from sys_folder where id = #{id}
+    </delete>
+</mapper>
