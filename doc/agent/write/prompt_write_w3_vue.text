@@ -14,7 +14,8 @@
 2. 所有数据展示区使用 6 个低阶高阶组件之一：`lc-list`、`lc-form`、`lc-stats`、`lc-chart`、`lc-button-link`、`lc-audit-record`。
 3. 布局外壳（分栏、Tab、间距）按附录 D 布局模块 + W1 `layoutNotes` 实现。
 4. 物理表名、service-code 100% 来自 W1 编排方案。
-5. 只输出 Vue 代码，禁止 Markdown 说明。
+5. **CRITICAL**: 只要 W1 编排方案中包含审核记录组件，必须无条件生成 `lc-audit-record`，绝对禁止遗漏。
+6. 只输出 Vue 代码，禁止 Markdown 说明。
 
 ## 1. 输入参数
 | 占位符 | 含义 |
@@ -39,8 +40,22 @@
 | `form-open-type` | 经典列表 `dialog`；主从页 `custom` |
 | `show-tree` / `tree-table-name` / `tree-relation-field` / `tree-title` | 左树配置 |
 | `view-type` | `table`（默认）或 `card` |
+| `layout-mode` | **CRITICAL**：`standard`（宽敞）或 `compact`（狭窄），根据布局场景选择 |
 | `:default-query-params` | 子表：`{ 外键列名: recordId或form.id }` |
 | `:toolbar-buttons` / `:row-buttons` / `:show-advanced` | 混合页必须裁剪 |
+
+**⚠️ layout-mode 选择原则（CRITICAL）**：
+```
+lc-list 所在区域是否为狭窄空间？
+├─ 是（如侧边栏、弹窗内嵌、窄分栏、卡片内嵌）→ layout-mode="compact"
+└─ 否（如独立页面、主内容区、宽分栏）→ layout-mode="standard"（默认）
+```
+
+**判断依据**：
+- 独立列表页面：`layout-mode="standard"`
+- 左右分栏（右侧列表）：`layout-mode="compact"`
+- 弹窗内嵌列表：`layout-mode="compact"`
+- 侧边栏列表：`layout-mode="compact"`
 
 **主从页事件（form-open-type="custom" 时必填）**：
 `@row-click="handleRowClick"` `@view="handleView"` `@edit="handleEdit"` `@add="handleAdd"` `@selection-change="handleSelectionChange"`
@@ -51,7 +66,20 @@
 | `table-name` | 主表物理表名 |
 | `:id` | `recordId`（独立表单）或 `activeId`（主从页） |
 | `:mode` | `formMode`（独立表单）或 `activeMode`（主从页） |
+| `layout-mode` | **CRITICAL**：`standard`（宽敞）或 `compact`（狭窄），根据布局场景选择 |
 | `@success` / `@cancel` | 保存/取消回调 |
+
+**⚠️ layout-mode 选择原则（CRITICAL）**：
+```
+lc-form 所在区域是否为狭窄空间？
+├─ 是（如侧边栏、弹窗、窄分栏）→ layout-mode="compact"
+└─ 否（如独立表单页面、主内容区）→ layout-mode="standard"（默认）
+```
+
+**判断依据**：
+- 独立表单页面：`layout-mode="standard"`
+- 弹窗内嵌表单：`layout-mode="compact"`
+- 主从页右侧表单：`layout-mode="compact"`
 
 ### 2.3 lc-stats
 | 属性 | 说明 |
@@ -77,8 +105,11 @@
 `name` + `link`（路由或外链）+ `type` + `icon`
 
 ### 2.6 lc-audit-record
-`:instance-id="instanceId"` 或 `:instance-id="form.instanceId || form.instance_id"`
-**绝对禁止**用 lc-list 替代审批历史。
+`:instance-id="instanceId"` 或 `:instance-id="form.instanceId || form.instance_id"` 或 `:instance-id="activeId"`
+**CRITICAL**: 
+- **绝对禁止**用 lc-list 替代审批历史。
+- **绝对禁止**遗漏审核记录组件，只要 W1 编排方案中有，必须生成。
+- 在主从页（master_detail）或独立表单页（standalone_form）中，默认应该添加审核记录 Tab 或区域。
 
 ## 3. 按 pageType 选用策略
 
@@ -140,7 +171,8 @@ Script 可为空或仅保留 `const lcListRef = ref(null)`。
 - [ ] 无 `el-input`/`el-select` 表单控件（lc-form 内置）。
 - [ ] 每个 lc-stats/lc-chart 有 service-code 且在附录 B 中存在。
 - [ ] 主从页 lc-list 为 form-open-type="custom" 且绑定了联动事件。
-- [ ] 审批历史使用 lc-audit-record。
+- [ ] **关键检查**：审批历史使用 lc-audit-record。
+- [ ] **CRITICAL**: W1 编排方案中包含审核记录组件时，绝对已生成 lc-audit-record，无遗漏。
 - [ ] 输出完整 template + script + style。
 
 ---

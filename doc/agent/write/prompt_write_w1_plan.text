@@ -47,10 +47,16 @@
 - 左树过滤：规划 `showTree`、`treeTableName`、`treeRelationField`、`treeTitle`。
 - 主从页内嵌列表：`formOpenType` 必须为 `custom`。
 - 卡片式列表：规划 `viewType: "card"`。
+- **布局模式选择**（CRITICAL：
+  - `layoutMode: "standard"`（默认）：宽敞布局，如独立页面、主内容区、宽栏
+  - `layoutMode: "compact"`：狭窄区域，如侧边栏、弹窗内嵌、窄分栏、卡片内嵌
 
 ### 3.2 表单区 → `lc-form`
 - 配置 `table-name`、模式由页面路由 `id`/`mode` 驱动。
 - **禁止**逐字段规划输入控件（`LcForm` 按模型元数据自动渲染）。
+- **布局模式选择**（CRITICAL）：
+  - `layoutMode: "standard"`（默认）：宽敞布局，如独立表单页面
+  - `layoutMode: "compact"`：狭窄区域，如弹窗、侧边栏、窄分栏
 
 ### 3.3 指标卡 → `lc-stats`
 - 必须规划 `serviceCode`（`api_stats_` 前缀）。

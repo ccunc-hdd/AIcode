@@ -15,7 +15,8 @@
 3. 布局外壳（分栏、Tab、间距）按附录 D 布局模块 + W1 `layoutNotes` 实现。
 4. **CRITICAL**: `<style>` 标签内只能包含纯 CSS 样式代码，禁止嵌入任何 JavaScript 代码（包括 IIFE、console 补丁、polyfill、全局变量声明等）。
 5. 物理表名、service-code 100% 来自 W1 编排方案。
-6. 只输出 Vue 代码，禁止 Markdown 说明。
+6. **CRITICAL**: 只要 W1 编排方案中包含审核记录组件，必须无条件生成 `lc-audit-record`，绝对禁止遗漏。
+7. 只输出 Vue 代码，禁止 Markdown 说明。
 
 ## 1. 输入参数
 | 占位符 | 含义 |
@@ -39,7 +40,7 @@
 | **标准表单** | `lc-form` 或 `el-form` | 优先用 `lc-form`，复杂布局用 `el-form` |
 | **统计指标** | `lc-stats` 或自定义卡片 | 优先用 `lc-stats`，特殊样式用自定义 |
 | **数据图表** | `lc-chart` 或 echarts | 优先用 `lc-chart`，复杂图表用 echarts |
-| **审批历史** | `lc-audit-record` 或 `el-timeline` | 优先用 `lc-audit-record`，自定义用 `el-timeline` |
+| **审批历史** | `lc-audit-record` 或 `el-timeline` | **CRITICAL**: 必须优先用 `lc-audit-record`，自定义用 `el-timeline`，**绝对禁止遗漏** |
 
 ### 2.2 选择决策树
 
@@ -181,8 +182,11 @@
 `name` + `link`（路由或外链）+ `type` + `icon`
 
 #### 2.3.6 lc-audit-record
-`:instance-id="instanceId"` 或 `:instance-id="form.instanceId || form.instance_id"`
-**绝对禁止**用 lc-list 替代审批历史。
+`:instance-id="instanceId"` 或 `:instance-id="form.instanceId || form.instance_id"` 或 `:instance-id="activeId"`
+**CRITICAL**: 
+- **绝对禁止**用 lc-list 替代审批历史。
+- **绝对禁止**遗漏审核记录组件，只要 W1 编排方案中有，必须生成。
+- 在主从页（master_detail）或独立表单页（standalone_form）中，默认应该添加审核记录 Tab 或区域。
 
 ### 2.4 原生组件使用规范（当低代码组件无法满足需求时使用）
 
@@ -389,12 +393,14 @@ const handleFormSuccess = () => { router.back(); };
 ```
 
 ## 7. 自检清单
+- [ ] 未引用任何已有 Vue 源码（本流程无静态页输入）。
 - [ ] 根据场景智能选择组件（标准用 lc-*，复杂用 el-*）。
 - [ ] 使用原生组件时，包含完整的数据获取逻辑。
 - [ ] 使用低代码组件时，没有重复的数据获取逻辑。
 - [ ] 每个 lc-stats/lc-chart 有 service-code 且在附录 B 中存在。
 - [ ] 主从页 lc-list 为 form-open-type="custom" 且绑定了联动事件。
-- [ ] 审批历史优先用 lc-audit-record，自定义用 el-timeline。
+- [ ] **关键检查**：审批历史优先用 lc-audit-record，自定义用 el-timeline。
+- [ ] **CRITICAL**: W1 编排方案中包含审核记录组件时，绝对已生成 lc-audit-record，无遗漏。
 - [ ] 列表根据区域宽度选择 view-type（宽区域 table，窄区域 card）。
 - [ ] 根据业务需求配置 row-buttons 和 toolbar-buttons。
 - [ ] **关键检查**：`<style>` 标签内只包含纯 CSS 样式，没有嵌入任何 JavaScript 代码（包括 IIFE、console 补丁、polyfill 等）。

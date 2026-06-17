@@ -1,128 +1,138 @@
 <template>
-  <div class="platform-workbench">
-    <div class="workbench-left">
-      <div class="left-top">
-        <el-tabs v-model="activeWorkStage" class="work-stage-tabs">
-          <el-tab-pane label="平台监控" name="platform-monitor"></el-tab-pane>
-          <el-tab-pane label="租户管理" name="tenant-manage"></el-tab-pane>
-          <el-tab-pane label="运维管理" name="ops-manage"></el-tab-pane>
-          <el-tab-pane label="统计分析" name="statistics-analysis"></el-tab-pane>
-        </el-tabs>
+  <div class="content-publish-workbench h-full overflow-hidden">
+    <div class="workbench-layout">
+      <!-- 左侧面板 -->
+      <div class="left-panel">
+        <div class="stage-tabs">
+          <div
+            v-for="tab in leftTabs"
+            :key="tab.value"
+            class="stage-item"
+            :class="{ active: leftActiveStage === tab.value }"
+            @click="switchLeftStage(tab.value)"
+          >
+            <span>{{ tab.label }}</span>
+          </div>
+        </div>
+
+        <!-- LC_BLOCK: left-tab-1 -->
+        <div v-if="leftActiveStage === 'list'" class="tab-content">
+          <lc-list
+            ref="lcListRef"
+            table-name="lc_nrfb"
+            form-open-type="custom"
+            view-type="table"
+            :toolbar-buttons="[{ type: 'add', label: '新建内容' }]"
+            :row-buttons="[{ type: 'view', label: '查看' }, { type: 'edit', label: '编辑' }, { type: 'delete', label: '删除', confirm: true }]"
+            :show-advanced="false"
+            @row-click="handleRowClick"
+            @view="handleView"
+            @edit="handleEdit"
+            @add="handleAdd"
+            @selection-change="handleSelectionChange"
+          />
+        </div>
+        <!-- /LC_BLOCK -->
+
+        <!-- LC_BLOCK: left-tab-2 -->
+        <div v-if="leftActiveStage === 'stats'" class="tab-content">
+          <lc-stats
+            service-code="api_stats_nrfb_overview"
+            layout="grid"
+            theme="gradient"
+            :cols="2"
+            title="内容发布统计概览"
+            :labels-map="{
+              totalPublish: '总发布量',
+              totalViews: '总浏览量',
+              topCount: '置顶内容数量',
+              recommendCount: '推荐内容数量',
+              pendingCount: '待审核',
+              approvedCount: '通过',
+              rejectedCount: '驳回'
+            }"
+          />
+        </div>
+        <!-- /LC_BLOCK -->
+
+        <!-- LC_BLOCK: left-tab-3 -->
+        <div v-if="leftActiveStage === 'actions'" class="tab-content quick-actions">
+          <div class="action-group">
+            <el-button type="primary" icon="Check" @click="handleBatchAction('audit')">批量审核</el-button>
+            <p class="action-tip">选择多条内容后可进行批量操作</p>
+          </div>
+          <div class="action-group">
+            <el-button type="default" icon="Top" @click="handleBatchAction('top')">批量置顶</el-button>
+            <p class="action-tip">选择多条内容后可进行批量操作</p>
+          </div>
+          <div class="action-group">
+            <el-button type="default" icon="Star" @click="handleBatchAction('recommend')">批量推荐</el-button>
+            <p class="action-tip">选择多条内容后可进行批量操作</p>
+          </div>
+          <div class="action-group">
+            <el-button type="danger" icon="Delete" @click="handleBatchAction('delete')">批量删除</el-button>
+            <p class="action-tip">选择多条内容后可进行批量操作</p>
+          </div>
+        </div>
+        <!-- /LC_BLOCK -->
       </div>
-      <div class="left-bottom">
-        <el-tabs v-model="activeNoticeTab" class="notice-tabs">
-          <el-tab-pane label="待办通知" name="todo-notice">
-            <div class="notice-list">
-              <div class="notice-item">
-                <el-icon><Bell /></el-icon>
-                <span>待审批租户申请</span>
-              </div>
-              <div class="notice-item">
-                <el-icon><Bell /></el-icon>
-                <span>待处理运维任务</span>
-              </div>
-              <div class="notice-item">
-                <el-icon><Bell /></el-icon>
-                <span>待确认服务状态</span>
-              </div>
-            </div>
-          </el-tab-pane>
-          <el-tab-pane label="消息提醒" name="message-remind">
-            <div class="notice-list">
-              <div class="notice-item">
-                <el-icon><Warning /></el-icon>
-                <span>服务异常通知</span>
-              </div>
-              <div class="notice-item">
-                <el-icon><Warning /></el-icon>
-                <span>许可证到期提醒</span>
-              </div>
-              <div class="notice-item">
-                <el-icon><Warning /></el-icon>
-                <span>备份状态变更</span>
-              </div>
-            </div>
-          </el-tab-pane>
-        </el-tabs>
-      </div>
-    </div>
-    <div class="workbench-right">
-      <div v-if="activeWorkStage === 'platform-monitor'" class="tab-pane">
+
+      <!-- 右侧面板 -->
+      <div class="right-panel">
+        <div class="stage-tabs">
+          <div
+            v-for="tab in rightTabs"
+            :key="tab.value"
+            class="stage-item"
+            :class="{ active: rightActiveStage === tab.value }"
+            @click="switchRightStage(tab.value)"
+          >
+            <span>{{ tab.label }}</span>
+          </div>
+        </div>
+
         <!-- LC_BLOCK: right-tab-1 -->
-        <lc-stats
-          service-code="api_stats_platform_health"
-          layout="grid"
-          theme="gradient"
-          title="平台健康状态"
-          :cols="4"
-          :labels-map="{
-            serviceName: '服务名称',
-            status: '状态',
-            responseTime: '响应时间',
-            runDuration: '运行时长'
-          }"
-        />
+        <div v-if="rightActiveStage === 'edit'" class="tab-content">
+          <lc-form
+            ref="lcFormRef"
+            table-name="lc_nrfb"
+            :id="activeId"
+            :mode="activeMode"
+            @success="handleFormSuccess"
+            @cancel="handleFormCancel"
+          />
+          <!-- LC_BLOCK: right-tab-1-sub -->
+          <div class="sub-table-section" v-if="activeId">
+            <h4 class="sub-table-title">关联内容明细</h4>
+            <lc-list
+              ref="lcSubListRef"
+              table-name="lc_nrmx"
+              form-open-type="custom"
+              view-type="card"
+              :default-query-params="{ nrfb_id: activeId }"
+              :toolbar-buttons="[{ type: 'add', label: '新增明细' }]"
+              :row-buttons="[{ type: 'edit', label: '编辑' }, { type: 'delete', label: '删除', confirm: true }]"
+              :show-advanced="false"
+            />
+          </div>
+          <!-- /LC_BLOCK -->
+        </div>
         <!-- /LC_BLOCK -->
-        <!-- LC_BLOCK: right-tab-1 -->
-        <lc-list
-          service-code="api_list_db_pool_status"
-          view-type="table"
-          :toolbar-buttons="[]"
-          :row-buttons="[{ type: 'view', label: '查看' }]"
-        />
-        <!-- /LC_BLOCK -->
-      </div>
-      <div v-if="activeWorkStage === 'tenant-manage'" class="tab-pane">
+
         <!-- LC_BLOCK: right-tab-2 -->
-        <lc-list
-          service-code="api_list_tenant"
-          view-type="card"
-          :toolbar-buttons="[]"
-          :row-buttons="[{ type: 'view', label: '查看' }, { type: 'edit', label: '资源调整' }, { type: 'custom', label: '续期', action: 'handleRenew' }]"
-        />
+        <div v-if="rightActiveStage === 'audit'" class="tab-content">
+          <lc-audit-record :instance-id="activeId" />
+        </div>
         <!-- /LC_BLOCK -->
-        <!-- LC_BLOCK: right-tab-2 -->
-        <lc-list
-          service-code="api_list_tenant_quota"
-          view-type="table"
-          :toolbar-buttons="[]"
-          :row-buttons="[{ type: 'view', label: '查看' }]"
-        />
-        <!-- /LC_BLOCK -->
-      </div>
-      <div v-if="activeWorkStage === 'ops-manage'" class="tab-pane">
+
         <!-- LC_BLOCK: right-tab-3 -->
-        <lc-list
-          service-code="api_list_ops_task"
-          view-type="card"
-          :toolbar-buttons="[]"
-          :row-buttons="[{ type: 'view', label: '查看' }, { type: 'custom', label: '执行', action: 'handleExecute' }, { type: 'custom', label: '取消', action: 'handleCancel' }]"
-        />
-        <!-- /LC_BLOCK -->
-        <!-- LC_BLOCK: right-tab-3 -->
-        <lc-list
-          service-code="api_list_backup_record"
-          view-type="table"
-          :toolbar-buttons="[]"
-          :row-buttons="[{ type: 'view', label: '查看' }]"
-        />
-        <!-- /LC_BLOCK -->
-      </div>
-      <div v-if="activeWorkStage === 'statistics-analysis'" class="tab-pane">
-        <!-- LC_BLOCK: right-tab-4 -->
-        <lc-stats
-          service-code="api_stats_analysis"
-          layout="grid"
-          theme="gradient"
-          title="统计分析"
-          :cols="4"
-          :labels-map="{
-            totalTenants: '租户总数',
-            serviceAvailability: '服务可用率',
-            dailyRequests: '日均请求量',
-            storageUsage: '存储使用量'
-          }"
-        />
+        <div v-if="rightActiveStage === 'preview'" class="tab-content">
+          <lc-form
+            table-name="lc_nrfb"
+            :id="activeId"
+            mode="view"
+          />
+        </div>
         <!-- /LC_BLOCK -->
       </div>
     </div>
@@ -131,81 +141,174 @@
 
 <script setup>
 import { ref } from 'vue';
-import { Bell, Warning } from '@element-plus/icons-vue';
 
-const activeWorkStage = ref('platform-monitor');
-const activeNoticeTab = ref('todo-notice');
+const leftTabs = [
+  { label: '内容列表', value: 'list' },
+  { label: '统计概览', value: 'stats' },
+  { label: '快捷操作', value: 'actions' }
+];
+const rightTabs = [
+  { label: '内容编辑', value: 'edit' },
+  { label: '审核记录', value: 'audit' },
+  { label: '预览', value: 'preview' }
+];
+
+const leftActiveStage = ref('list');
+const rightActiveStage = ref('edit');
+const activeId = ref(null);
+const activeMode = ref('view');
+const lcListRef = ref(null);
+const lcFormRef = ref(null);
+const lcSubListRef = ref(null);
+const selectedRows = ref([]);
+
+const switchLeftStage = (stage) => {
+  leftActiveStage.value = stage;
+};
+
+const switchRightStage = (stage) => {
+  rightActiveStage.value = stage;
+};
+
+const handleRowClick = (row) => {
+  activeId.value = row.id;
+  activeMode.value = 'view';
+  rightActiveStage.value = 'edit';
+};
+
+const handleEdit = (row) => {
+  activeId.value = row?.id ?? activeId.value
+  activeMode.value = 'edit'
+  rightActiveStage.value = 'edit'
+}
+
+const handleView = (row) => {
+  activeId.value = row?.id ?? activeId.value
+  activeMode.value = 'view'
+  rightActiveStage.value = 'edit'
+}
+
+const handleAdd = () => {
+  activeId.value = null;
+  activeMode.value = 'add';
+  rightActiveStage.value = 'edit';
+};
+
+const handleSelectionChange = (rows) => {
+  selectedRows.value = rows;
+};
+
+const handleBatchAction = (type) => {
+  if (selectedRows.value.length === 0) {
+    ElMessage.warning('请先在内容列表中选择需要操作的内容');
+    return;
+  }
+  console.log(`批量操作：${type}`, selectedRows.value);
+};
+
+const handleFormSuccess = () => {
+  lcListRef.value?.refresh?.();
+  lcSubListRef.value?.refresh?.();
+  activeMode.value = 'view';
+};
+
+const handleFormCancel = () => {
+  activeMode.value = 'view';
+};
 </script>
 
 <style scoped>
-.platform-workbench {
-  display: flex;
-  height: 100vh;
-  overflow: hidden;
+.content-publish-workbench {
+  height: calc(100vh - 84px);
 }
 
-.workbench-left {
-  width: 22%;
+.workbench-layout {
+  display: flex;
   height: 100%;
-  display: flex;
-  flex-direction: column;
-  border-right: 1px solid #e4e7ed;
-  background: #f5f7fa;
-}
-
-.left-top {
-  flex: 1;
-  overflow-y: auto;
-  padding: 12px;
-}
-
-.left-bottom {
-  flex: 1;
-  overflow-y: auto;
-  padding: 12px;
-  border-top: 1px solid #e4e7ed;
-}
-
-.workbench-right {
-  width: 78%;
-  height: 100%;
-  overflow-y: auto;
-  padding: 16px;
-  background: #ffffff;
-}
-
-.tab-pane {
-  display: flex;
-  flex-direction: column;
   gap: 16px;
 }
 
-.notice-list {
+.left-panel {
+  width: 35%;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
 }
 
-.notice-item {
+.right-panel {
+  flex: 1;
   display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px;
-  border-radius: 4px;
-  background: #ffffff;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.04);
+}
+
+.stage-tabs {
+  display: flex;
+  border-bottom: 1px solid #ebeef5;
+  padding: 0 16px;
+  flex-shrink: 0;
+}
+
+.stage-item {
+  padding: 12px 20px;
   cursor: pointer;
-  transition: background 0.2s;
+  color: #606266;
+  font-size: 14px;
+  border-bottom: 2px solid transparent;
+  transition: all 0.3s;
+  white-space: nowrap;
 }
 
-.notice-item:hover {
-  background: #ecf5ff;
+.stage-item:hover {
+  color: #409eff;
 }
 
-:deep(.el-tabs__header) {
-  margin-bottom: 0;
+.stage-item.active {
+  color: #409eff;
+  border-bottom-color: #409eff;
+  font-weight: 500;
 }
 
-:deep(.el-tabs__nav-wrap::after) {
-  height: 1px;
+.tab-content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.quick-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.action-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.action-tip {
+  margin: 0;
+  font-size: 12px;
+  color: #909399;
+  padding-left: 4px;
+}
+
+.sub-table-section {
+  margin-top: 24px;
+  border-top: 1px solid #ebeef5;
+  padding-top: 16px;
+}
+
+.sub-table-title {
+  margin: 0 0 12px 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
 }
 </style>

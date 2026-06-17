@@ -38,35 +38,31 @@ VALUES (320000000000000020, '一键编写_W1_页面编排', 'agent_write', '0', 
 
 ## 2. 页面类型判定（pageType）
 
-### ⚠️ 关键判定优先级
-1. **优先判定 `classic_list`**：只要右侧是数据列表（包含查询、分页），即使有左树，也是 `classic_list` + `showTree: true`
-2. **`master_detail` 仅用于**：右侧是同页内嵌的表单，且是单条记录编辑工作台
-
-| pageType | 判定条件（严格按此判断） |
-|----------|--------------------------|
-| `classic_list` | ✅ **优先判断此项**<br>- 纯列表增删改查<br>- 右侧区域是：查询条件 + 数据列表 + 分页<br>- 表单通过**弹窗**打开（`formOpenType: "dialog"`）<br>- 有左侧树用于筛选时：设置 `showTree: true` + 树配置，**仍为 `classic_list`** |
+| pageType | 判定条件 |
+|----------|----------|
+| `classic_list` | 纯列表增删改查，无同页常驻大表单 |
 | `standalone_form` | 独立新增/修改/详情页，主区域为表单 |
-| `master_detail` | ✅ **必须同时满足以下全部条件**<br>- 左右/上下分栏布局<br>- 左侧是列表/树用于选择记录<br>- **右侧是同页内嵌的表单**（非弹窗）<br>- 用途是：单条记录的连续编辑工作台 |
+| `master_detail` | 同页左右/上下分栏：列表选中 + 右侧/下方表单联动（工作台） |
 | `portal` | 多 Tab/多阶段门户：统计 + 图表 + 列表混合 |
-
-### 📌 判定示例
-- ❌ 错误：左侧树 + 右侧数据列表 → 判定为 `master_detail`
-- ✅ 正确：左侧树 + 右侧数据列表 → `classic_list` + `showTree: true`
-- ✅ 正确：左侧列表 + 右侧内嵌表单 → `master_detail`
 
 ## 3. 组件选用规则
 
 ### 3.1 列表区 → `lc-list`
 - 主列表、子表明细均使用 `lc-list`，配置 `table-name`。
 - 子表必须规划 `parentKey`（子表关联主表的外键物理列名，如 `nrfb_id`）。
-- **左树过滤**：规划 `showTree`、`treeTableName`、`treeRelationField`、`treeTitle`。
-  - ⚠️ **重要**：左树+右列表必须使用**单个** `lc-list` + `showTree: true`，**禁止**拆分成多个 lc-list
+- 左树过滤：规划 `showTree`、`treeTableName`、`treeRelationField`、`treeTitle`。
 - 主从页内嵌列表：`formOpenType` 必须为 `custom`。
 - 卡片式列表：规划 `viewType: "card"`。
+- **布局模式选择**（CRITICAL：
+  - `layoutMode: "standard"`（默认）：宽敞布局，如独立页面、主内容区、宽栏
+  - `layoutMode: "compact"`：狭窄区域，如侧边栏、弹窗内嵌、窄分栏、卡片内嵌
 
 ### 3.2 表单区 → `lc-form`
 - 配置 `table-name`、模式由页面路由 `id`/`mode` 驱动。
 - **禁止**逐字段规划输入控件（`LcForm` 按模型元数据自动渲染）。
+- **布局模式选择**（CRITICAL）：
+  - `layoutMode: "standard"`（默认）：宽敞布局，如独立表单页面
+  - `layoutMode: "compact"`：狭窄区域，如弹窗、侧边栏、窄分栏
 
 ### 3.3 指标卡 → `lc-stats`
 - 必须规划 `serviceCode`（`api_stats_` 前缀）。
@@ -163,7 +159,6 @@ VALUES (320000000000000020, '一键编写_W1_页面编排', 'agent_write', '0', 
 - [ ] 所有 tableName 在附录 B 中存在。
 - [ ] 列表/表单未规划自定义 SQL 服务。
 - [ ] 审批历史使用 `lc-audit-record`，非 `lc-list`。
-- [ ] **关键检查**：左树+右列表 → `classic_list` + `showTree: true`，**不是** `master_detail`
 
 ---
 
@@ -219,35 +214,31 @@ ON DUPLICATE KEY UPDATE
 
 ## 2. 页面类型判定（pageType）
 
-### ⚠️ 关键判定优先级
-1. **优先判定 `classic_list`**：只要右侧是数据列表（包含查询、分页），即使有左树，也是 `classic_list` + `showTree: true`
-2. **`master_detail` 仅用于**：右侧是同页内嵌的表单，且是单条记录编辑工作台
-
-| pageType | 判定条件（严格按此判断） |
-|----------|--------------------------|
-| `classic_list` | ✅ **优先判断此项**<br>- 纯列表增删改查<br>- 右侧区域是：查询条件 + 数据列表 + 分页<br>- 表单通过**弹窗**打开（`formOpenType: "dialog"`）<br>- 有左侧树用于筛选时：设置 `showTree: true` + 树配置，**仍为 `classic_list`** |
+| pageType | 判定条件 |
+|----------|----------|
+| `classic_list` | 纯列表增删改查，无同页常驻大表单 |
 | `standalone_form` | 独立新增/修改/详情页，主区域为表单 |
-| `master_detail` | ✅ **必须同时满足以下全部条件**<br>- 左右/上下分栏布局<br>- 左侧是列表/树用于选择记录<br>- **右侧是同页内嵌的表单**（非弹窗）<br>- 用途是：单条记录的连续编辑工作台 |
+| `master_detail` | 同页左右/上下分栏：列表选中 + 右侧/下方表单联动（工作台） |
 | `portal` | 多 Tab/多阶段门户：统计 + 图表 + 列表混合 |
-
-### 📌 判定示例
-- ❌ 错误：左侧树 + 右侧数据列表 → 判定为 `master_detail`
-- ✅ 正确：左侧树 + 右侧数据列表 → `classic_list` + `showTree: true`
-- ✅ 正确：左侧列表 + 右侧内嵌表单 → `master_detail`
 
 ## 3. 组件选用规则
 
 ### 3.1 列表区 → `lc-list`
 - 主列表、子表明细均使用 `lc-list`，配置 `table-name`。
 - 子表必须规划 `parentKey`（子表关联主表的外键物理列名，如 `nrfb_id`）。
-- **左树过滤**：规划 `showTree`、`treeTableName`、`treeRelationField`、`treeTitle`。
-  - ⚠️ **重要**：左树+右列表必须使用**单个** `lc-list` + `showTree: true`，**禁止**拆分成多个 lc-list
+- 左树过滤：规划 `showTree`、`treeTableName`、`treeRelationField`、`treeTitle`。
 - 主从页内嵌列表：`formOpenType` 必须为 `custom`。
 - 卡片式列表：规划 `viewType: "card"`。
+- **布局模式选择**（CRITICAL：
+  - `layoutMode: "standard"`（默认）：宽敞布局，如独立页面、主内容区、宽栏
+  - `layoutMode: "compact"`：狭窄区域，如侧边栏、弹窗内嵌、窄分栏、卡片内嵌
 
 ### 3.2 表单区 → `lc-form`
 - 配置 `table-name`、模式由页面路由 `id`/`mode` 驱动。
 - **禁止**逐字段规划输入控件（`LcForm` 按模型元数据自动渲染）。
+- **布局模式选择**（CRITICAL）：
+  - `layoutMode: "standard"`（默认）：宽敞布局，如独立表单页面
+  - `layoutMode: "compact"`：狭窄区域，如弹窗、侧边栏、窄分栏
 
 ### 3.3 指标卡 → `lc-stats`
 - 必须规划 `serviceCode`（`api_stats_` 前缀）。
@@ -344,7 +335,6 @@ ON DUPLICATE KEY UPDATE
 - [ ] 所有 tableName 在附录 B 中存在。
 - [ ] 列表/表单未规划自定义 SQL 服务。
 - [ ] 审批历史使用 `lc-audit-record`，非 `lc-list`。
-- [ ] **关键检查**：左树+右列表 → `classic_list` + `showTree: true`，**不是** `master_detail`
 
 ---
 
@@ -377,8 +367,7 @@ VALUES (320000000000000021, '一键编写_W2_统计图表SQL', 'agent_write', '0
 
 ## 0. 成功标准
 - 仅为 W1 规划的 `api_stats_*` / `api_chart_*` 服务编写 SQL。
-- **⚠️ CRITICAL：所有列名必须严格来自附录 B 的字段白名单，禁止捏造任何字段！**
-- **⚠️ 如果需要的列不在白名单中，必须使用 '' AS 列名 或 NULL AS 列名 替代，或直接删除该列。**
+- 所有列名来自附录 B，禁止捏造字段。
 - 图表/指标输出别名使用小驼峰（camelCase）。
 
 ## 1. 输入参数
@@ -402,26 +391,6 @@ VALUES (320000000000000021, '一键编写_W2_统计图表SQL', 'agent_write', '0
 - 指标卡（stats）：通常 `SELECT COUNT(*) AS totalNum` 或 `SUM(col) AS totalAmount`，返回单行。
 - 图表（chart）：通常 `GROUP BY` 维度列，返回多行序列数据。
 - 逻辑删除表加 `t.del_flag = ''0''`。
-- **⚠️ CRITICAL：禁止使用 LIMIT / OFFSET 等分页语法**。统计/图表 SQL 必须返回完整结果集，由前端组件自行处理展示。
-
-### 2.4 响应参数格式规范（CRITICAL）
-**⚠️ 每个服务必须在 SQL 后附带响应参数定义，格式如下：**
-```text
--- service: api_stats_xxx
--- type: stats
--- description: xxx描述
-SELECT ...;
-
-- 响应参数
-  - `fieldName1` String 中文字段描述1
-  - `fieldName2` String 中文字段描述2
-```
-
-**关键要求：**
-- **必须为每个 SELECT 字段提供中文描述**（用于生成 `resParamsJson` 的 `desc` 字段）
-- 格式：`- \`字段名\` 类型 中文描述`
-- 示例：`- \`poolName\` String 连接池名称`
-- 如果某字段无明确中文含义，可使用驼峰转换后的可读格式（如 `createTime` → `Create Time`）
 
 ## 3. 输出格式
 ```text
@@ -484,7 +453,6 @@ ON DUPLICATE KEY UPDATE
 
 ## 0. 成功标准
 - 仅为 W1 规划的 `api_stats_*` / `api_chart_*` 服务编写 SQL。
-- **⚠️ CRITICAL：绝对禁止为 api_list_* 或任何列表分页查询编写 SQL**。列表由 LcList 组件内置接口处理。
 - 所有列名来自附录 B，禁止捏造字段。
 - 图表/指标输出别名使用小驼峰（camelCase）。
 
@@ -509,26 +477,6 @@ ON DUPLICATE KEY UPDATE
 - 指标卡（stats）：通常 `SELECT COUNT(*) AS totalNum` 或 `SUM(col) AS totalAmount`，返回单行。
 - 图表（chart）：通常 `GROUP BY` 维度列，返回多行序列数据。
 - 逻辑删除表加 `t.del_flag = ''0''`。
-- **⚠️ CRITICAL：禁止使用 LIMIT / OFFSET 等分页语法**。统计/图表 SQL 必须返回完整结果集，由前端组件自行处理展示。
-
-### 2.4 响应参数格式规范（CRITICAL）
-**⚠️ 每个服务必须在 SQL 后附带响应参数定义，格式如下：**
-```text
--- service: api_stats_xxx
--- type: stats
--- description: xxx描述
-SELECT ...;
-
-- 响应参数
-  - `fieldName1` String 中文字段描述1
-  - `fieldName2` String 中文字段描述2
-```
-
-**关键要求：**
-- **必须为每个 SELECT 字段提供中文描述**（用于生成 `resParamsJson` 的 `desc` 字段）
-- 格式：`- \`字段名\` 类型 中文描述`
-- 示例：`- \`poolName\` String 连接池名称`
-- 如果某字段无明确中文含义，可使用驼峰转换后的可读格式（如 `createTime` → `Create Time`）
 
 ## 3. 输出格式
 ```text
@@ -556,13 +504,11 @@ ORDER BY statDate;
 - `-- service` / `-- type` / `-- description` 仅作为元信息分隔符，不属于 SQL，不要把多条 `SELECT` 拼成一条 SQL。
 - 禁止输出 Vue 代码或 JSON。
 
-## 4. 自检清单（执行前逐项检查）
+## 4. 自检
 - [ ] 未编写列表分页查询 SQL（列表由 LcList 内置接口处理）。
 - [ ] 每个 serviceCode 与 W1 `services[]` 一一对应。
 - [ ] 每个 `-- service:` 下方只有 1 条 `SELECT`，且以 `;` 结束。
-- [ ] **✅ 逐列检查：SQL 中引用的每一个 t.xxx 列都在附录 B 白名单中存在。**
-- [ ] **✅ 没有臆造任何列名（如 cw_status、xxx_name 等不在白名单中的列）。**
-- [ ] **✅ 如果某列不在白名单中，已用 '' AS 列名 替代或已删除该列。**
+- [ ] 所有物理列名在附录 B 中存在。
 
 ---
 
@@ -596,7 +542,8 @@ VALUES (320000000000000022, '一键编写_W3_Vue组件原生', 'agent_write', '0
 2. 所有数据展示区使用 6 个低阶高阶组件之一：`lc-list`、`lc-form`、`lc-stats`、`lc-chart`、`lc-button-link`、`lc-audit-record`。
 3. 布局外壳（分栏、Tab、间距）按附录 D 布局模块 + W1 `layoutNotes` 实现。
 4. 物理表名、service-code 100% 来自 W1 编排方案。
-5. 只输出 Vue 代码，禁止 Markdown 说明。
+5. **CRITICAL**: 只要 W1 编排方案中包含审核记录组件，必须无条件生成 `lc-audit-record`，绝对禁止遗漏。
+6. 只输出 Vue 代码，禁止 Markdown 说明。
 
 ## 1. 输入参数
 | 占位符 | 含义 |
@@ -621,15 +568,22 @@ VALUES (320000000000000022, '一键编写_W3_Vue组件原生', 'agent_write', '0
 | `form-open-type` | 经典列表 `dialog`；主从页 `custom` |
 | `show-tree` / `tree-table-name` / `tree-relation-field` / `tree-title` | 左树配置 |
 | `view-type` | `table`（默认）或 `card` |
+| `layout-mode` | **CRITICAL**：`standard`（宽敞）或 `compact`（狭窄），根据布局场景选择 |
 | `:default-query-params` | 子表：`{ 外键列名: recordId或form.id }` |
 | `:toolbar-buttons` / `:row-buttons` / `:show-advanced` | 混合页必须裁剪 |
 
-**⚠️ classic_list 严格规范**：
-- 左树+右列表必须使用**单个** `lc-list` + `show-tree="true"`
-- **禁止**拆分成多个 lc-list 组件（如搜索区、按钮区、列表区分开）
-- **禁止**单独使用 `<lc-button-link>` 组件
-- **禁止**单独使用 `<lc-form>` 组件
-- 所有功能由 lc-list 内置完成
+**⚠️ layout-mode 选择原则（CRITICAL）**：
+```
+lc-list 所在区域是否为狭窄空间？
+├─ 是（如侧边栏、弹窗内嵌、窄分栏、卡片内嵌）→ layout-mode="compact"
+└─ 否（如独立页面、主内容区、宽分栏）→ layout-mode="standard"（默认）
+```
+
+**判断依据**：
+- 独立列表页面：`layout-mode="standard"`
+- 左右分栏（右侧列表）：`layout-mode="compact"`
+- 弹窗内嵌列表：`layout-mode="compact"`
+- 侧边栏列表：`layout-mode="compact"`
 
 **主从页事件（form-open-type="custom" 时必填）**：
 `@row-click="handleRowClick"` `@view="handleView"` `@edit="handleEdit"` `@add="handleAdd"` `@selection-change="handleSelectionChange"`
@@ -640,7 +594,20 @@ VALUES (320000000000000022, '一键编写_W3_Vue组件原生', 'agent_write', '0
 | `table-name` | 主表物理表名 |
 | `:id` | `recordId`（独立表单）或 `activeId`（主从页） |
 | `:mode` | `formMode`（独立表单）或 `activeMode`（主从页） |
+| `layout-mode` | **CRITICAL**：`standard`（宽敞）或 `compact`（狭窄），根据布局场景选择 |
 | `@success` / `@cancel` | 保存/取消回调 |
+
+**⚠️ layout-mode 选择原则（CRITICAL）**：
+```
+lc-form 所在区域是否为狭窄空间？
+├─ 是（如侧边栏、弹窗、窄分栏）→ layout-mode="compact"
+└─ 否（如独立表单页面、主内容区）→ layout-mode="standard"（默认）
+```
+
+**判断依据**：
+- 独立表单页面：`layout-mode="standard"`
+- 弹窗内嵌表单：`layout-mode="compact"`
+- 主从页右侧表单：`layout-mode="compact"`
 
 ### 2.3 lc-stats
 | 属性 | 说明 |
@@ -666,8 +633,11 @@ VALUES (320000000000000022, '一键编写_W3_Vue组件原生', 'agent_write', '0
 `name` + `link`（路由或外链）+ `type` + `icon`
 
 ### 2.6 lc-audit-record
-`:instance-id="instanceId"` 或 `:instance-id="form.instanceId || form.instance_id"`
-**绝对禁止**用 lc-list 替代审批历史。
+`:instance-id="instanceId"` 或 `:instance-id="form.instanceId || form.instance_id"` 或 `:instance-id="activeId"`
+**CRITICAL**: 
+- **绝对禁止**用 lc-list 替代审批历史。
+- **绝对禁止**遗漏审核记录组件，只要 W1 编排方案中有，必须生成。
+- 在主从页（master_detail）或独立表单页（standalone_form）中，默认应该添加审核记录 Tab 或区域。
 
 ## 3. 按 pageType 选用策略
 
@@ -729,10 +699,8 @@ Script 可为空或仅保留 `const lcListRef = ref(null)`。
 - [ ] 无 `el-input`/`el-select` 表单控件（lc-form 内置）。
 - [ ] 每个 lc-stats/lc-chart 有 service-code 且在附录 B 中存在。
 - [ ] 主从页 lc-list 为 form-open-type="custom" 且绑定了联动事件。
-- [ ] 审批历史使用 lc-audit-record。
-- [ ] **关键检查**：classic_list 仅使用**一个** lc-list 组件。
-- [ ] **关键检查**：左树+右列表没有拆分成多个 lc-list。
-- [ ] **关键检查**：没有单独使用 lc-button-link / lc-form。
+- [ ] **关键检查**：审批历史使用 lc-audit-record。
+- [ ] **CRITICAL**: W1 编排方案中包含审核记录组件时，绝对已生成 lc-audit-record，无遗漏。
 - [ ] 输出完整 template + script + style。
 
 ---
@@ -780,7 +748,8 @@ ON DUPLICATE KEY UPDATE
 2. 所有数据展示区使用 6 个低阶高阶组件之一：`lc-list`、`lc-form`、`lc-stats`、`lc-chart`、`lc-button-link`、`lc-audit-record`。
 3. 布局外壳（分栏、Tab、间距）按附录 D 布局模块 + W1 `layoutNotes` 实现。
 4. 物理表名、service-code 100% 来自 W1 编排方案。
-5. 只输出 Vue 代码，禁止 Markdown 说明。
+5. **CRITICAL**: 只要 W1 编排方案中包含审核记录组件，必须无条件生成 `lc-audit-record`，绝对禁止遗漏。
+6. 只输出 Vue 代码，禁止 Markdown 说明。
 
 ## 1. 输入参数
 | 占位符 | 含义 |
@@ -805,15 +774,22 @@ ON DUPLICATE KEY UPDATE
 | `form-open-type` | 经典列表 `dialog`；主从页 `custom` |
 | `show-tree` / `tree-table-name` / `tree-relation-field` / `tree-title` | 左树配置 |
 | `view-type` | `table`（默认）或 `card` |
+| `layout-mode` | **CRITICAL**：`standard`（宽敞）或 `compact`（狭窄），根据布局场景选择 |
 | `:default-query-params` | 子表：`{ 外键列名: recordId或form.id }` |
 | `:toolbar-buttons` / `:row-buttons` / `:show-advanced` | 混合页必须裁剪 |
 
-**⚠️ classic_list 严格规范**：
-- 左树+右列表必须使用**单个** `lc-list` + `show-tree="true"`
-- **禁止**拆分成多个 lc-list 组件（如搜索区、按钮区、列表区分开）
-- **禁止**单独使用 `<lc-button-link>` 组件
-- **禁止**单独使用 `<lc-form>` 组件
-- 所有功能由 lc-list 内置完成
+**⚠️ layout-mode 选择原则（CRITICAL）**：
+```
+lc-list 所在区域是否为狭窄空间？
+├─ 是（如侧边栏、弹窗内嵌、窄分栏、卡片内嵌）→ layout-mode="compact"
+└─ 否（如独立页面、主内容区、宽分栏）→ layout-mode="standard"（默认）
+```
+
+**判断依据**：
+- 独立列表页面：`layout-mode="standard"`
+- 左右分栏（右侧列表）：`layout-mode="compact"`
+- 弹窗内嵌列表：`layout-mode="compact"`
+- 侧边栏列表：`layout-mode="compact"`
 
 **主从页事件（form-open-type="custom" 时必填）**：
 `@row-click="handleRowClick"` `@view="handleView"` `@edit="handleEdit"` `@add="handleAdd"` `@selection-change="handleSelectionChange"`
@@ -824,7 +800,20 @@ ON DUPLICATE KEY UPDATE
 | `table-name` | 主表物理表名 |
 | `:id` | `recordId`（独立表单）或 `activeId`（主从页） |
 | `:mode` | `formMode`（独立表单）或 `activeMode`（主从页） |
+| `layout-mode` | **CRITICAL**：`standard`（宽敞）或 `compact`（狭窄），根据布局场景选择 |
 | `@success` / `@cancel` | 保存/取消回调 |
+
+**⚠️ layout-mode 选择原则（CRITICAL）**：
+```
+lc-form 所在区域是否为狭窄空间？
+├─ 是（如侧边栏、弹窗、窄分栏）→ layout-mode="compact"
+└─ 否（如独立表单页面、主内容区）→ layout-mode="standard"（默认）
+```
+
+**判断依据**：
+- 独立表单页面：`layout-mode="standard"`
+- 弹窗内嵌表单：`layout-mode="compact"`
+- 主从页右侧表单：`layout-mode="compact"`
 
 ### 2.3 lc-stats
 | 属性 | 说明 |
@@ -850,8 +839,11 @@ ON DUPLICATE KEY UPDATE
 `name` + `link`（路由或外链）+ `type` + `icon`
 
 ### 2.6 lc-audit-record
-`:instance-id="instanceId"` 或 `:instance-id="form.instanceId || form.instance_id"`
-**绝对禁止**用 lc-list 替代审批历史。
+`:instance-id="instanceId"` 或 `:instance-id="form.instanceId || form.instance_id"` 或 `:instance-id="activeId"`
+**CRITICAL**: 
+- **绝对禁止**用 lc-list 替代审批历史。
+- **绝对禁止**遗漏审核记录组件，只要 W1 编排方案中有，必须生成。
+- 在主从页（master_detail）或独立表单页（standalone_form）中，默认应该添加审核记录 Tab 或区域。
 
 ## 3. 按 pageType 选用策略
 
@@ -913,10 +905,8 @@ Script 可为空或仅保留 `const lcListRef = ref(null)`。
 - [ ] 无 `el-input`/`el-select` 表单控件（lc-form 内置）。
 - [ ] 每个 lc-stats/lc-chart 有 service-code 且在附录 B 中存在。
 - [ ] 主从页 lc-list 为 form-open-type="custom" 且绑定了联动事件。
-- [ ] 审批历史使用 lc-audit-record。
-- [ ] **关键检查**：classic_list 仅使用**一个** lc-list 组件。
-- [ ] **关键检查**：左树+右列表没有拆分成多个 lc-list。
-- [ ] **关键检查**：没有单独使用 lc-button-link / lc-form。
+- [ ] **关键检查**：审批历史使用 lc-audit-record。
+- [ ] **CRITICAL**: W1 编排方案中包含审核记录组件时，绝对已生成 lc-audit-record，无遗漏。
 - [ ] 输出完整 template + script + style。
 
 ---
