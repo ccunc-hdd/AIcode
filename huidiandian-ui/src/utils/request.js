@@ -262,12 +262,17 @@ function handleLogOut(userStore) {
 // 通用下载方法
 export function download(url, params, filename, config) {
   downloadLoadingInstance = ElLoading.service({ text: "正在下载数据，请稍候", background: "rgba(0, 0, 0, 0.7)", })
-  return service.post(url, params, {
-    transformRequest: [(params) => { return tansParams(params) }],
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  const method = (config && config.method) || 'post'
+  const baseOptions = {
     responseType: 'blob',
     ...config
-  }).then(async (data) => {
+  }
+  const options = method === 'get' ? baseOptions : {
+    transformRequest: [(params) => { return tansParams(params) }],
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    ...baseOptions
+  }
+  return service[method](url, method === 'get' ? { params, ...options } : { data: params, ...options }).then(async (data) => {
     const isBlob = blobValidate(data)
     if (isBlob) {
       const blob = new Blob([data])

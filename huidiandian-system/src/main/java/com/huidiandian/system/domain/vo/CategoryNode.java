@@ -18,7 +18,7 @@ public class CategoryNode implements Serializable {
     private Long id;
 
     /** 节点名称 */
-    private String name;
+    private String label;
 
     /** 节点值 */
     private String value;
@@ -41,7 +41,7 @@ public class CategoryNode implements Serializable {
 
     public CategoryNode(SysCategoryTree tree) {
         this.id = tree.getId();
-        this.name = tree.getNodeName();
+        this.label = tree.getNodeName();
         this.value = tree.getNodeValue();
         this.parentId = tree.getParentId();
         this.type = tree.getCategoryType();
@@ -61,12 +61,12 @@ public class CategoryNode implements Serializable {
         this.id = id;
     }
 
-    public String getName() {
-        return name;
+    public String getLabel() {
+        return label;
     }
 
-    public void setName(String name) {
-        this.name = name;
+    public void setLabel(String label) {
+        this.label = label;
     }
 
     public String getValue() {

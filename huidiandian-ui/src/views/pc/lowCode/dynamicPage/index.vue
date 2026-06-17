@@ -9,12 +9,12 @@
             </el-form-item>
             <el-form-item label="页面分类" prop="pageCategory">
                 <el-tree-select v-model="queryParams.pageCategory" :data="categoryOptions"
-                    :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择分类" check-strictly
+                    :props="{ children: 'children' }" value-key="id" placeholder="请选择分类" check-strictly
                     clearable style="width: 150px" />
             </el-form-item>
             <el-form-item label="功能类型" prop="pageFunctionType">
                 <el-tree-select v-model="queryParams.pageFunctionType" :data="pageFuncOptions"
-                    :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择功能" check-strictly
+                    :props="{ children: 'children' }" value-key="id" placeholder="请选择功能" check-strictly
                     clearable style="width: 150px" />
             </el-form-item>
             <el-form-item label="终端" prop="terminalType">
@@ -106,14 +106,14 @@
                     <el-col :span="12">
                         <el-form-item label="页面分类" prop="pageCategory">
                             <el-tree-select v-model="form.pageCategory" :data="categoryOptions"
-                                :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择分类"
+                                :props="{ children: 'children' }" value-key="id" placeholder="请选择分类"
                                 check-strictly clearable style="width: 100%" />
                         </el-form-item>
                     </el-col>
                     <el-col :span="12">
                         <el-form-item label="功能类型" prop="pageFunctionType">
                             <el-tree-select v-model="form.pageFunctionType" :data="pageFuncOptions"
-                                :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择功能类型"
+                                :props="{ children: 'children' }" value-key="id" placeholder="请选择功能类型"
                                 check-strictly clearable style="width: 100%" />
                         </el-form-item>
                     </el-col>

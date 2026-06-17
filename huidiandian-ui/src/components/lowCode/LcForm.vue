@@ -52,21 +52,21 @@
               <el-input-number v-else-if="col.componentType === 'input-number'" v-model="form[col.columnName]" :placeholder="'请输入' + col.columnComment" style="width: 100%" />
               <!-- 下拉选择 -->
               <el-select v-else-if="col.componentType === 'select' || col.componentType === 'options'" v-model="form[col.columnName]" :placeholder="'请选择' + col.columnComment" style="width: 100%" clearable>
-                <el-option v-for="opt in fieldOptions[col.columnName] || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.name || opt.label" :value="opt.id !== undefined ? opt.id : opt.value" />
+                <el-option v-for="opt in fieldOptions[col.columnName] || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.label || opt.name" :value="opt.id !== undefined ? opt.id : opt.value" />
               </el-select>
               <!-- 级联选择（分类树数据） -->
-              <el-cascader v-else-if="col.componentType === 'cascader'" v-model="form[col.columnName]" :options="fieldOptions[col.columnName] || []" :props="{ label: 'name', value: 'id', children: 'children', emitPath: false }" :placeholder="'请选择' + col.columnComment" style="width: 100%" clearable />
+              <el-cascader v-else-if="col.componentType === 'cascader'" v-model="form[col.columnName]" :options="fieldOptions[col.columnName] || []" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" :placeholder="'请选择' + col.columnComment" style="width: 100%" clearable />
               <!-- 树选择 -->
-              <el-tree-select v-else-if="col.componentType === 'tree-select'" v-model="form[col.columnName]" :data="fieldOptions[col.columnName] || []" :props="{ label: 'name', value: 'id', children: 'children' }" :placeholder="'请选择' + col.columnComment" style="width: 100%" clearable />
+              <el-tree-select v-else-if="col.componentType === 'tree-select'" v-model="form[col.columnName]" :data="fieldOptions[col.columnName] || []" :props="{ label: 'label', value: 'id', children: 'children' }" :placeholder="'请选择' + col.columnComment" style="width: 100%" clearable />
               <!-- 单选按钮 -->
               <el-radio-group v-else-if="col.componentType === 'radio'" v-model="form[col.columnName]">
-                <el-radio v-for="opt in fieldOptions[col.columnName] || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.id !== undefined ? opt.id : opt.value">{{ opt.name || opt.label }}</el-radio>
+                <el-radio v-for="opt in fieldOptions[col.columnName] || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.id !== undefined ? opt.id : opt.value">{{ opt.label || opt.name }}</el-radio>
               </el-radio-group>
               <!-- 单个多选框 -->
               <el-checkbox v-else-if="col.componentType === 'checkbox'" v-model="form[col.columnName]" :label="col.columnComment" />
               <!-- 多选框组 -->
               <el-checkbox-group v-else-if="col.componentType === 'checkbox-group'" v-model="form[col.columnName]">
-                <el-checkbox v-for="opt in fieldOptions[col.columnName] || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.id !== undefined ? opt.id : opt.value">{{ opt.name || opt.label }}</el-checkbox>
+                <el-checkbox v-for="opt in fieldOptions[col.columnName] || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.id !== undefined ? opt.id : opt.value">{{ opt.label || opt.name }}</el-checkbox>
               </el-checkbox-group>
               <!-- 开关 -->
               <el-switch v-else-if="col.componentType === 'switch'" v-model="form[col.columnName]" />
@@ -85,7 +85,7 @@
               <!-- 颜色选择 -->
               <el-color-picker v-else-if="col.componentType === 'color-picker'" v-model="form[col.columnName]" />
               <!-- 穿梭框 -->
-              <el-transfer v-else-if="col.componentType === 'transfer'" v-model="form[col.columnName]" :data="fieldOptions[col.columnName] || []" :props="{ label: 'name', key: 'id' }" />
+              <el-transfer v-else-if="col.componentType === 'transfer'" v-model="form[col.columnName]" :data="fieldOptions[col.columnName] || []" :props="{ label: 'label', key: 'id' }" />
               <!-- 富文本编辑器 -->
               <Editor v-else-if="col.componentType === 'editor'" v-model="form[col.columnName]" :min-height="300" />
               <!-- 代码编辑器 -->

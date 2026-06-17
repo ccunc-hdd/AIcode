@@ -7,7 +7,7 @@
             </el-form-item>
             <el-form-item label="类别" prop="categoryId">
                 <el-tree-select v-model="queryParams.categoryId" :data="categoryOptions"
-                    :props="{ value: 'id', label: 'name', children: 'children' }" value-key="id" placeholder="请选择类别"
+                    :props="{ value: 'id', children: 'children' }" value-key="id" placeholder="请选择类别"
                     clearable check-strictly />
             </el-form-item>
             <el-form-item label="状态" prop="status">
@@ -80,7 +80,7 @@
                     <el-col :span="12">
                         <el-form-item label="所属类别" prop="categoryId">
                             <el-tree-select v-model="form.categoryId" :data="categoryOptions"
-                                :props="{ value: 'id', label: 'name', children: 'children' }" value-key="id"
+                                :props="{ value: 'id', children: 'children' }" value-key="id"
                                 placeholder="请选择类别" check-strictly style="width: 100%" />
                         </el-form-item>
                     </el-col>

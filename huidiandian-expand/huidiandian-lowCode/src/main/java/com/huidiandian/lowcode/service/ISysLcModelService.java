@@ -126,4 +126,9 @@ public interface ISysLcModelService {
      * 执行增加物理字段 DDL (异步复用)
      */
     void executeAddColumnDdl(String tableName, String columnName, String columnType, String columnComment);
+
+    /**
+     * 根据表名查询业务字段精简信息（仅business类别）
+     */
+    List<com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo> selectBusinessColumnSimpleList(String tableName);
 }

@@ -15,10 +15,10 @@ export const EL_COMPONENTS_STRATEGY = {
               </el-select>`,
   "cascader": (col, prop, value) => `
               <span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
-              <el-cascader v-else ${prop} :options="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${col.columnComment}" style="width: 100%" />`,
+              <el-cascader v-else ${prop} :options="${col.columnName}Options" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${col.columnComment}" style="width: 100%" />`,
   "tree-select": (col, prop, value) => `
               <span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
-              <el-tree-select v-else ${prop} :data="${col.columnName}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${col.columnComment}" style="width: 100%" />`,
+              <el-tree-select v-else ${prop} :data="${col.columnName}Options" :props="{ label: 'label', value: 'id', children: 'children' }" placeholder="请选择${col.columnComment}" style="width: 100%" />`,
   "radio": (col, prop, value) => `
               <span v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</span>
               <el-radio-group v-else ${prop}>
@@ -50,7 +50,7 @@ export const EL_COMPONENTS_STRATEGY = {
               <el-color-picker ${prop} :disabled="isReadOnly" />`,
   "transfer": (col, prop, value) => `
               <div v-if="isReadOnly">{{ getLabel(${col.columnName}Options, ${value}) }}</div>
-              <el-transfer v-else ${prop} :data="${col.columnName}Options" :props="{ label: 'name', key: 'id' }" />`,
+              <el-transfer v-else ${prop} :data="${col.columnName}Options" :props="{ label: 'label', key: 'id' }" />`,
   "editor": (col, prop, value) => `
               <div v-if="isReadOnly" v-html="${value}" class="editor-content-view"></div>
               <Editor v-else ${prop} :min-height="500" />`,

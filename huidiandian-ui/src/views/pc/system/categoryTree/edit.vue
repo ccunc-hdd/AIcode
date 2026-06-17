@@ -11,7 +11,7 @@
                     <el-col :span="24">
                         <el-form-item label="上级分类" prop="parentId">
                             <el-tree-select v-model="form.parentId" :data="categoryOptions"
-                                :props="{ value: 'id', label: 'name', children: 'children' }" value-key="id"
+                                :props="{ value: 'id', children: 'children' }" value-key="id"
                                 placeholder="选择上级分类" check-strictly />
                         </el-form-item>
                     </el-col>

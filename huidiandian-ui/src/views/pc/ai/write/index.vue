@@ -51,7 +51,7 @@
             </el-form-item>
             <el-form-item label="模板类型">
               <el-tree-select v-model="form.pageCategory" :data="categoryOptions"
-                :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择类型" check-strictly
+                :props="{ children: 'children' }" value-key="id" placeholder="请选择类型" check-strictly
                 clearable style="width: 100%" />
             </el-form-item>
             <el-form-item label="适配终端">
@@ -62,7 +62,7 @@
             </el-form-item>
             <el-form-item label="功能类型">
               <el-tree-select v-model="form.pageFunctionType" :data="pageFuncOptions"
-                :props="{ label: 'name', children: 'children' }" value-key="id" placeholder="请选择功能" check-strictly
+                :props="{ children: 'children' }" value-key="id" placeholder="请选择功能" check-strictly
                 clearable style="width: 100%" />
             </el-form-item>
             <el-form-item label="当前版本">

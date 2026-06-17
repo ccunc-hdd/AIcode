@@ -10,11 +10,13 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
+
 import com.alibaba.fastjson2.JSON;
 import com.huidiandian.common.utils.ExceptionUtil;
 import com.huidiandian.common.utils.StringUtils;
@@ -38,16 +40,22 @@ public class LowcodeSqlHelper {
             "(?is)LEFT\\s+JOIN\\s+sys_dept\\s+\\w+\\s+ON\\s+\\w+\\.dept_id\\s*=\\s*t\\.([a-zA-Z_][a-zA-Z0-9_]*)");
     private static final Pattern MISJOIN_USER_ON_NAME = Pattern.compile(
             "(?is)LEFT\\s+JOIN\\s+sys_user\\s+\\w+\\s+ON\\s+\\w+\\.user_id\\s*=\\s*t\\.([a-zA-Z_][a-zA-Z0-9_]*)");
-    /** 提取 FROM / JOIN / UPDATE 后的物理表名 */
+    /**
+     * 提取 FROM / JOIN / UPDATE 后的物理表名
+     */
     private static final Pattern SQL_TABLE_REF = Pattern.compile(
             "(?is)\\b(?:FROM|JOIN|UPDATE)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b");
-    /** 工作门户阶段角标：标量子查询片段 */
+    /**
+     * 工作门户阶段角标：标量子查询片段
+     */
     private static final Pattern PORTAL_STAGE_SUBQUERY = Pattern.compile(
             "(?is)COALESCE\\(\\(SELECT\\s+COUNT\\(1\\)\\s+FROM\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s+t\\s+WHERE\\s+([^)]+?)\\)\\s*,\\s*0\\)\\s+AS\\s+([a-zA-Z_][a-zA-Z0-9_]*)");
     private static final Pattern PORTAL_STAGE_COUNT_SQL = Pattern.compile(
             "(?is)COALESCE\\(\\(SELECT\\s+COUNT\\(1\\)\\s+FROM\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s+t\\s+WHERE");
 
-    /** SQL 中允许引用的平台系统表（非低代码业务表） */
+    /**
+     * SQL 中允许引用的平台系统表（非低代码业务表）
+     */
     private static final Set<String> SYSTEM_SQL_TABLES = Set.of("sys_dept", "sys_user");
 
     @Autowired
@@ -115,8 +123,8 @@ public class LowcodeSqlHelper {
         }
         String lower = content.toLowerCase();
         String[] keywords = {
-                "无需自定义", "无需编写", "不需要自定义", "不需自定义", "不编写任何 sql", "不编写sql",
-                "无自定义 sql", "无自定义sql", "no custom sql", "no sql", "无sql", "none", "无需", "不需"
+            "无需自定义", "无需编写", "不需要自定义", "不需自定义", "不编写任何 sql", "不编写sql",
+            "无自定义 sql", "无自定义sql", "no custom sql", "no sql", "无sql", "none", "无需", "不需"
         };
         for (String keyword : keywords) {
             if (lower.contains(keyword)) {
@@ -233,8 +241,7 @@ public class LowcodeSqlHelper {
     }
 
     /**
-     * 校验前自动修正：将裸写的 {@code t.col = :col} 补全为可选参数模板，
-     * 与提示词 3.3 红线三保持一致。
+     * 校验前自动修正：将裸写的 {@code t.col = :col} 补全为可选参数模板， 与提示词 3.3 红线三保持一致。
      */
     public String autoFixSql(String sql) {
         return autoFixSql(sql, null);
@@ -423,13 +430,15 @@ public class LowcodeSqlHelper {
         explainSql = explainSql.replaceAll(":[a-zA-Z_][a-zA-Z0-9_]*", "''");
         explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+\\d+(\\s*,\\s*\\d+)?", "");
         explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+''", "");
+        explainSql = explainSql.replaceAll("(?i)\\bOFFSET\\b\\s+\\d+", "");
+        explainSql = explainSql.replaceAll("(?i)\\bOFFSET\\b\\s+''", "");
         return explainSql;
     }
 
     /**
      * 将 {@code t.field = :param} 补全为
-     * {@code ( :param IS NULL OR :param = '' OR t.field = :param )}。
-     * 已包含 {@code :param IS NULL} 前缀的片段不再重复包裹。
+     * {@code ( :param IS NULL OR :param = '' OR t.field = :param )}。 已包含
+     * {@code :param IS NULL} 前缀的片段不再重复包裹。
      */
     private String wrapBareEqualityFilters(String sql) {
         String alias = extractMainTableAlias(sql);
@@ -583,8 +592,8 @@ public class LowcodeSqlHelper {
     }
 
     /**
-     * 在 EXPLAIN 前校验 SQL 引用的物理列是否存在于 sys_lc_model_column。
-     * 工作门户标量子查询按各子查询 FROM 表分别校验。
+     * 在 EXPLAIN 前校验 SQL 引用的物理列是否存在于 sys_lc_model_column。 工作门户标量子查询按各子查询 FROM
+     * 表分别校验。
      */
     private static final Set<String> SQL_KEYWORDS = Set.of(
             "where", "join", "left", "right", "inner", "on", "group", "order", "limit", "union", "select", "and", "or", "as", "having"
@@ -711,7 +720,7 @@ public class LowcodeSqlHelper {
         }
         String alias = extractMainTableAlias(sql);
         String result = sql;
-        
+
         Pattern misjoinDeptPattern = Pattern.compile(
                 "(?is)LEFT\\s+JOIN\\s+sys_dept\\s+\\w+\\s+ON\\s+\\w+\\.dept_id\\s*=\\s*" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)");
         Pattern misjoinUserPattern = Pattern.compile(
@@ -744,7 +753,6 @@ public class LowcodeSqlHelper {
     /**
      * 合并 Template + Script + Style，并执行全部后处理规范化
      */
-
     public Set<String> extractSqlParams(String sql) {
         Set<String> params = new LinkedHashSet<>();
         if (StringUtils.isEmpty(sql)) {
@@ -764,7 +772,6 @@ public class LowcodeSqlHelper {
     /**
      * 从 SQL 设计文档块中构建请求参数 JSON，优先解析文档描述，兜底从 SQL 占位符提取
      */
-
     public String normalizeDataServiceSql(String sql) {
         if (StringUtils.isEmpty(sql)) {
             return sql;
@@ -851,7 +858,6 @@ public class LowcodeSqlHelper {
     /**
      * 补全数据服务的 reqParamsJson（AI 输出或兜底构建时可能为空数组）
      */
-
     public boolean isStartDateParam(String paramName) {
         return "startDate".equals(paramName) || paramName.endsWith("Start") || paramName.endsWith("_start");
     }

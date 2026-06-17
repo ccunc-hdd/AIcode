@@ -36,7 +36,7 @@
                 header-row-class-name="table-header" class="ai-tree-table">
                 <el-table-column label="子系统、模块和页面" prop="name" min-width="280">
                     <template #default="scope">
-                        <span class="row-name">{{ scope.row.name }}</span>
+                        <span class="row-name" :style="{ paddingLeft: `${(scope.row.level || 0) * 5}px` }">{{ scope.row.name }}</span>
                     </template>
                 </el-table-column>
 
@@ -180,7 +180,7 @@ async function getPageTree() {
             method: 'get',
             params: { isLoadPage: true }
         });
-        pageRecommendList.value = (res.data || []).map(node => transformNode(node));
+        pageRecommendList.value = (res.data || []).map(node => transformNode(node, 0));
 
         // 页面初始化时就获取 work_portal 的 ID，避免反复查找
         workPortalNodeId.value = findInternalNodeId(pageRecommendList.value, 'work_portal');
@@ -206,7 +206,7 @@ async function loadChildren(row, treeNode, resolve) {
         });
         // 转换数据
         const children = (res.data || []).map(node => {
-            const transformed = transformNode(node);
+            const transformed = transformNode(node, (row.level || 0) + 1);
             transformed.parentValue = row.nodeValue;
             return transformed;
         });
@@ -279,15 +279,18 @@ async function executeRefresh(nodeId) {
 }
 
 /** 数据转换：将后端的 nodeType 映射到组件逻辑依赖的 category，并预处理 Key */
-function transformNode(node) {
-    // 关键：解构并移除 children 以防止 Element Plus 原生树逻辑与懒加载逻辑冲突导致死循环
+function transformNode(node, level = 0) {
     const { children, ...rest } = node;
-    return {
+    const result = {
         ...rest,
-        // 预计算唯一 Key，避免 table 渲染时执行函数
         rowKey: `${node.nodeType}_${node.id}`,
-        category: node.nodeType
+        category: node.nodeType,
+        level: level
     };
+    if (node.label && !result.name) {
+        result.name = node.label;
+    }
+    return result;
 }
 
 // ==================== 迁移自 index.vue 的方法 ====================

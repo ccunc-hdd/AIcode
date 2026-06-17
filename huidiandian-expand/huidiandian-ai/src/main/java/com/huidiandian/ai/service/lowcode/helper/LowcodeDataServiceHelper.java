@@ -2,8 +2,8 @@ package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -11,10 +11,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+
 import com.alibaba.fastjson2.JSON;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
@@ -29,7 +31,9 @@ public class LowcodeDataServiceHelper {
 
     private static final Logger log = LoggerFactory.getLogger(LowcodeDataServiceHelper.class);
 
-    /** AI 占位/幻觉服务编码，非真实 api_xxx 数据服务 */
+    /**
+     * AI 占位/幻觉服务编码，非真实 api_xxx 数据服务
+     */
     private static final Set<String> PLACEHOLDER_SERVICE_CODES = new HashSet<>(Arrays.asList(
             "entity", "custom", "default", "example", "test", "placeholder", "your_service", "service_code"));
     @Autowired
@@ -58,7 +62,6 @@ public class LowcodeDataServiceHelper {
     /**
      * 从步骤 1.2 的 SQL 设计文档中构建数据服务配置（AI 步骤 1.3 失败时的兜底）
      */
-
     public List<SysLcDataService> buildDataServicesFromSqlDesign(String step12Result) {
         List<SysLcDataService> services = new ArrayList<>();
         if (StringUtils.isEmpty(step12Result)) {
@@ -117,7 +120,7 @@ public class LowcodeDataServiceHelper {
                         Map<String, Object> item = new LinkedHashMap<>();
                         item.put("name", name);
                         item.put("type", "String");
-                        
+
                         String compType = "input";
                         if (desc.contains("select") || desc.contains("下拉")) {
                             compType = "select";
@@ -131,7 +134,7 @@ public class LowcodeDataServiceHelper {
                             compType = "textarea";
                         }
                         item.put("componentType", compType);
-                        
+
                         String cleanedDesc = desc.replaceAll("(?i)(String|Number|Boolean|Date|datetime|select|radio|upload-image|upload|textarea|input|options|dictType|：|:|：|-|——|\\s+)", "");
                         Pattern chinesePattern = Pattern.compile("([\\u4e00-\\u9fa5]+)");
                         Matcher chMatcher = chinesePattern.matcher(cleanedDesc);
@@ -139,8 +142,9 @@ public class LowcodeDataServiceHelper {
                         if (chMatcher.find()) {
                             comment = chMatcher.group(1);
                         }
-                        item.put("columnComment", comment);
-                        
+                        // ⚠️ CRITICAL: 使用 'desc' 而非 'columnComment'，以符合前端 LcList 组件的字段映射规范
+                        item.put("desc", comment);
+
                         if (desc.contains("options")) {
                             int optIdx = desc.indexOf("options");
                             Pattern jsonArrPattern = Pattern.compile("\\[[\\s\\S]*?\\]");
@@ -185,7 +189,8 @@ public class LowcodeDataServiceHelper {
                     item.put("type", "String");
                     item.put("componentType", "input");
                     String comment = fieldComments.getOrDefault(field, fieldComments.getOrDefault(LowcodeVueTextUtil.toCamelCase(field), field));
-                    item.put("columnComment", comment);
+                    // ⚠️ CRITICAL: 使用 'desc' 而非 'columnComment'，以符合前端 LcList 组件的字段映射规范
+                    item.put("desc", comment);
                     params.add(item);
                 }
             }
@@ -248,7 +253,6 @@ public class LowcodeDataServiceHelper {
     /**
      * 根据最终脚本中引用的数据服务编码，从 SQL 设计结果补全缺失的服务配置
      */
-
     public void reconcileServicesFromScript(List<SysLcDataService> services, String script, String step12Result) {
         reconcileServicesFromScriptChecked(services, script, step12Result);
     }
@@ -388,7 +392,6 @@ public class LowcodeDataServiceHelper {
     /**
      * 将 WHERE 中误用 SELECT 别名（camelCase）的冒号入参，规范为对应物理下划线列名
      */
-
     public SysLcDataService findListDataService(List<SysLcDataService> services) {
         if (services == null || services.isEmpty()) {
             return null;
@@ -404,7 +407,6 @@ public class LowcodeDataServiceHelper {
     /**
      * 修正列表查询请求体参数名，使其与数据服务 SQL 占位符一致
      */
-
     private boolean isChartOrStatsServiceCode(String code) {
         if (StringUtils.isEmpty(code)) {
             return false;

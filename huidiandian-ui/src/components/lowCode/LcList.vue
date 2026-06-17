@@ -51,14 +51,24 @@
         <!-- 1. 顶部查询过滤面板 -->
         <el-form :model="queryParams" ref="queryFormRef" :inline="true" v-if="showSearch && queryColumns.length > 0" class="query-form">
           <el-form-item
-            v-for="col in queryColumns.slice(0, 3)"
+            v-for="col in queryColumns.filter(col => col.columnName !== treeRelationField).slice(0, 3)"
             :key="col.columnName"
             :label="col.columnComment"
             :prop="col.columnName"
           >
+            <!-- 级联选择条件搜索 -->
+            <el-cascader
+              v-if="col.componentType === 'cascader'"
+              v-model="queryParams[col.columnName]"
+              :options="fieldOptions[col.columnName] || []"
+              :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }"
+              :placeholder="'请选择' + col.columnComment"
+              clearable
+              style="width: 200px"
+            />
             <!-- 下拉或备选项条件搜索 -->
             <el-select
-              v-if="isOptionsField(col)"
+              v-else-if="isOptionsField(col)"
               v-model="queryParams[col.columnName]"
               :placeholder="'请选择' + col.columnComment"
               clearable
@@ -67,7 +77,7 @@
               <el-option
                 v-for="opt in fieldOptions[col.columnName] || []"
                 :key="opt.id !== undefined ? opt.id : opt.value"
-                :label="opt.name || opt.label"
+                :label="opt.label || opt.name"
                 :value="opt.id !== undefined ? opt.id : opt.value"
               />
             </el-select>
@@ -198,11 +208,11 @@
             >
               <template #default="scope">
                 <slot name="operation" :row="scope.row">
-                  <el-button link type="primary" icon="View" @click.stop="handleView(scope.row)" v-if="rowButtons.includes('view')">查看</el-button>
-                  <el-button link type="primary" icon="Edit" @click.stop="handleEdit(scope.row)" v-if="canOperate && rowButtons.includes('edit') && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">修改</el-button>
-                  <el-button link type="success" icon="Promotion" @click.stop="handleSubmit(scope.row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('submit') && (scope.row.audit_status == '0' || !scope.row.audit_status)">提交审核</el-button>
-                  <el-button link type="warning" icon="Checked" @click.stop="handleAudit(scope.row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('audit') && scope.row.audit_status == '1'">审核</el-button>
-                  <el-button link type="danger" icon="Delete" @click.stop="handleDelete(scope.row)" v-if="canOperate && rowButtons.includes('delete') && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))">删除</el-button>
+                  <el-button link type="primary" icon="View" title="查看" @click.stop="handleView(scope.row)" v-if="rowButtons.includes('view')" />
+                  <el-button link type="primary" icon="Edit" title="修改" @click.stop="handleEdit(scope.row)" v-if="canOperate && rowButtons.includes('edit') && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))" />
+                  <el-button link type="success" icon="Promotion" title="提审" @click.stop="handleSubmit(scope.row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('submit') && (scope.row.audit_status == '0' || !scope.row.audit_status)" />
+                  <el-button link type="warning" icon="Checked" title="审核" @click.stop="handleAudit(scope.row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('audit') && scope.row.audit_status == '1'" />
+                  <el-button link type="danger" icon="Delete" title="删除" @click.stop="handleDelete(scope.row)" v-if="canOperate && rowButtons.includes('delete') && (!hasAuditStatus || !['1', '2'].includes(scope.row.audit_status))" />
                 </slot>
               </template>
             </el-table-column>
@@ -221,12 +231,12 @@
             >
               <!-- 卡片自定义展示插槽 -->
               <slot name="card" :row="row">
-                <el-card shadow="hover" class="lc-card-item">
-                  <div class="card-header-title" style="font-weight: bold; font-size: 15px; margin-bottom: 12px; border-bottom: 1px solid var(--el-border-color-light); padding-bottom: 8px;">
-                    {{ row.title || row.name || ('记录 ID: ' + row.id) }}
+                <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': isSelected(row) }" @click="handleCardClick(row)">
+                  <div class="card-header-title" style="font-weight: bold; font-size: 15px; border-bottom: 1px solid var(--el-border-color-light); padding-bottom: 8px;">
+                    {{ listColumns.length > 0 ? (isOptionsField(listColumns[0]) ? getLabel(fieldOptions[listColumns[0].columnName], row[listColumns[0].columnName]) : (row[listColumns[0].columnName] !== null ? row[listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
                   </div>
                   <div class="card-fields" style="font-size: 13px; color: var(--el-text-color-regular); line-height: 1.8;">
-                    <div v-for="col in listColumns.slice(0, 4)" :key="col.columnName" class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                    <div v-for="col in listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
                       <span style="font-weight: 500;">{{ col.columnComment }}: </span>
                       <span>
                         <span v-if="isOptionsField(col)">{{ getLabel(fieldOptions[col.columnName], row[col.columnName]) }}</span>
@@ -236,11 +246,11 @@
                   </div>
                   <!-- 卡片的操作区 -->
                   <div v-if="showOperations" class="card-actions" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--el-border-color-light); display: flex; justify-content: flex-end; gap: 8px;">
-                    <el-button link type="primary" @click="handleView(row)" v-if="rowButtons.includes('view') || rowButtons.length === 4">详情</el-button>
-                    <el-button link type="primary" @click="handleEdit(row)" v-if="canOperate && rowButtons.includes('edit') && (!hasAuditStatus || !['1', '2'].includes(row.audit_status))">修改</el-button>
-                    <el-button link type="success" @click="handleSubmit(row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('submit') && (row.audit_status == '0' || !row.audit_status)">提审</el-button>
-                    <el-button link type="warning" @click="handleAudit(row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('audit') && row.audit_status == '1'">审核</el-button>
-                    <el-button link type="danger" @click="handleDelete(row)" v-if="canOperate && rowButtons.includes('delete') && (!hasAuditStatus || !['1', '2'].includes(row.audit_status))">删除</el-button>
+                    <el-button link type="primary" icon="View" title="详情" @click.stop="handleView(row)" v-if="rowButtons.includes('view') || rowButtons.length === 4" />
+                    <el-button link type="primary" icon="Edit" title="修改" @click.stop="handleEdit(row)" v-if="canOperate && rowButtons.includes('edit') && (!hasAuditStatus || !['1', '2'].includes(row.audit_status))" />
+                    <el-button link type="success" icon="Promotion" title="提审" @click.stop="handleSubmit(row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('submit') && (row.audit_status == '0' || !row.audit_status)" />
+                    <el-button link type="warning" icon="Checked" title="审核" @click.stop="handleAudit(row)" v-if="canOperate && hasAuditStatus && rowButtons.includes('audit') && row.audit_status == '1'" />
+                    <el-button link type="danger" icon="Delete" title="删除" @click.stop="handleDelete(row)" v-if="canOperate && rowButtons.includes('delete') && (!hasAuditStatus || !['1', '2'].includes(row.audit_status))" />
                   </div>
                 </el-card>
               </slot>
@@ -337,7 +347,7 @@
             <el-option
               v-for="opt in fieldOptions[batchForm.field] || []"
               :key="opt.id !== undefined ? opt.id : opt.value"
-              :label="opt.name || opt.label"
+              :label="opt.label || opt.name"
               :value="opt.id !== undefined ? opt.id : opt.value"
             />
           </el-select>
@@ -379,9 +389,19 @@
           :key="col.columnName"
           :label="col.columnComment"
         >
+          <!-- 级联选择 -->
+          <el-cascader
+            v-if="col.componentType === 'cascader'"
+            v-model="advancedParams[col.columnName]"
+            :options="fieldOptions[col.columnName] || []"
+            :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }"
+            :placeholder="'请选择' + col.columnComment"
+            clearable
+            style="width: 100%"
+          />
           <!-- 下拉选择 -->
           <el-select
-            v-if="isOptionsField(col)"
+            v-else-if="isOptionsField(col)"
             v-model="advancedParams[col.columnName]"
             :placeholder="'请选择' + col.columnComment"
             clearable
@@ -390,7 +410,7 @@
             <el-option
               v-for="opt in fieldOptions[col.columnName] || []"
               :key="opt.id !== undefined ? opt.id : opt.value"
-              :label="opt.name || opt.label"
+              :label="opt.label || opt.name"
               :value="opt.id !== undefined ? opt.id : opt.value"
             />
           </el-select>
@@ -449,8 +469,33 @@ import { ref, reactive, onMounted, watch, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request, { download } from '@/utils/request'
-import { listModelColumnWithParam } from '@/api/lowCode/model'
+import { listBusinessColumnSimple } from '@/api/lowCode/model'
 import DynamicRenderer from './DynamicRenderer.vue'
+
+/**
+ * 将数据类型映射为组件类型
+ * @param {String} type - 数据类型 (String, number, Integer, Date, Boolean 等)
+ * @returns {String} 对应的组件类型
+ */
+const mapTypeToComponent = (type) => {
+  if (!type) return 'input'
+  
+  const typeMap = {
+    'String': 'input',
+    'number': 'input-number',
+    'Integer': 'input-number',
+    'Long': 'input-number',
+    'Double': 'input-number',
+    'Float': 'input-number',
+    'BigDecimal': 'input-number',
+    'Date': 'date',
+    'DateTime': 'datetime',
+    'Timestamp': 'datetime',
+    'Boolean': 'select'
+  }
+  
+  return typeMap[type] || 'input'
+}
 
 /**
  * 低代码自适应通用列表组件 LcList
@@ -717,7 +762,7 @@ const loadTreeData = async () => {
       method = 'post'
     } else {
       url = '/system/categoryTree/tree'
-      params = { categoryType: props.treeTableName }
+      params = { categoryType: `${props.treeTableName}_${props.treeRelationField}` }
     }
 
     const res = await request({
@@ -865,7 +910,7 @@ const loadFieldOptions = async (col) => {
     } catch (e) {
       const opts = col.options.split(',').map(item => {
         const parts = item.split(':')
-        return { id: parts[0], name: parts[1] || parts[0] }
+        return { id: parts[0], label: parts[1] || parts[0] }
       })
       fieldOptions[col.columnName] = opts
       return
@@ -915,9 +960,9 @@ const loadMetadata = async () => {
             const reqFields = JSON.parse(config.reqParamsJson)
             if (Array.isArray(reqFields)) {
               queryColumns.value = reqFields.map(item => ({
-                columnName: item.columnName,
-                columnComment: item.columnComment || item.columnName,
-                componentType: item.componentType || 'input',
+                columnName: item.name,
+                columnComment: item.desc || item.name,
+                componentType: mapTypeToComponent(item.type),
                 options: item.options
               }))
             }
@@ -932,9 +977,9 @@ const loadMetadata = async () => {
             const resFields = JSON.parse(config.resParamsJson)
             if (Array.isArray(resFields)) {
               listColumns.value = resFields.map(item => ({
-                columnName: item.columnName,
-                columnComment: item.columnComment || item.columnName,
-                componentType: item.componentType || 'text',
+                columnName: item.name,
+                columnComment: item.desc || item.name,
+                componentType: mapTypeToComponent(item.type),
                 options: item.options
               }))
             }
@@ -946,10 +991,9 @@ const loadMetadata = async () => {
     } 
     // 3. 传统物理表模式元数据加载
     else if (props.tableName && !props.serviceCode) {
-      const res = await listModelColumnWithParam({ tableName: props.tableName })
+      const res = await listBusinessColumnSimple(props.tableName)
       if (res.code === 200 && res.data) {
-        const list = Array.isArray(res.data) ? res.data : (res.data.records || [])
-        columns.value = list.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+        columns.value = res.data.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
         
         if (!props.customQueryColumns) {
           queryColumns.value = columns.value.filter(col => col.isQuery === 1)
@@ -1065,6 +1109,24 @@ const handleSelectionChange = (selection) => {
   emit('selection-change', selection)
 }
 
+// 判断卡片是否被选中
+const isSelected = (row) => {
+  return selectedRows.value.some(item => item.id === row.id)
+}
+
+// 卡片点击事件（切换选中状态）
+const handleCardClick = (row) => {
+  const index = selectedRows.value.findIndex(item => item.id === row.id)
+  if (index !== -1) {
+    // 已选中，取消选中
+    selectedRows.value.splice(index, 1)
+  } else {
+    // 未选中，添加选中
+    selectedRows.value.push(row)
+  }
+  emit('selection-change', [...selectedRows.value])
+}
+
 // 触发查询
 const handleQuery = () => {
   queryParams.pageNum = 1
@@ -1151,8 +1213,8 @@ const handleBatchDelete = async () => {
 const handleExport = () => {
   const actionTable = getActionTableName()
   if (!actionTable) return
-  const searchParams = { ...queryParams, ...props.defaultQueryParams }
-  download(`/lowCode/data/${actionTable}/export`, searchParams, `${actionTable}_列表_${Date.now()}.xlsx`)
+  const searchParams = { ...queryParams, ...(props.defaultQueryParams || {}) }
+  download(`/lowCode/data/${actionTable}/export`, searchParams, `列表_${Date.now()}.xlsx`, { method: 'get' })
 }
 
 onMounted(async () => {
@@ -1186,7 +1248,7 @@ const handleImport = () => {
 const downloadTemplate = () => {
   const table = getActionTableName()
   if (!table) return
-  download(`/lowCode/data/${table}/importTemplate`, {}, `${table}_导入模板_${Date.now()}.xlsx`)
+  download(`/lowCode/data/${table}/importTemplate`, {}, `导入模板_${Date.now()}.xlsx`, { method: 'get' })
 }
 
 const handleImportFileChange = (file) => {
@@ -1582,5 +1644,16 @@ const handleAdvancedReset = () => {
   display: flex;
   flex-direction: column;
   justify-content: space-between;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.lc-card-item.card-selected {
+  border: 2px solid var(--el-color-primary);
+  box-shadow: 0 4px 12px rgba(64, 128, 255, 0.2);
+}
+
+.lc-card-item:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
 }
 </style>

@@ -377,7 +377,8 @@ VALUES (320000000000000021, '一键编写_W2_统计图表SQL', 'agent_write', '0
 
 ## 0. 成功标准
 - 仅为 W1 规划的 `api_stats_*` / `api_chart_*` 服务编写 SQL。
-- 所有列名来自附录 B，禁止捏造字段。
+- **⚠️ CRITICAL：所有列名必须严格来自附录 B 的字段白名单，禁止捏造任何字段！**
+- **⚠️ 如果需要的列不在白名单中，必须使用 '' AS 列名 或 NULL AS 列名 替代，或直接删除该列。**
 - 图表/指标输出别名使用小驼峰（camelCase）。
 
 ## 1. 输入参数
@@ -401,6 +402,26 @@ VALUES (320000000000000021, '一键编写_W2_统计图表SQL', 'agent_write', '0
 - 指标卡（stats）：通常 `SELECT COUNT(*) AS totalNum` 或 `SUM(col) AS totalAmount`，返回单行。
 - 图表（chart）：通常 `GROUP BY` 维度列，返回多行序列数据。
 - 逻辑删除表加 `t.del_flag = ''0''`。
+- **⚠️ CRITICAL：禁止使用 LIMIT / OFFSET 等分页语法**。统计/图表 SQL 必须返回完整结果集，由前端组件自行处理展示。
+
+### 2.4 响应参数格式规范（CRITICAL）
+**⚠️ 每个服务必须在 SQL 后附带响应参数定义，格式如下：**
+```text
+-- service: api_stats_xxx
+-- type: stats
+-- description: xxx描述
+SELECT ...;
+
+- 响应参数
+  - `fieldName1` String 中文字段描述1
+  - `fieldName2` String 中文字段描述2
+```
+
+**关键要求：**
+- **必须为每个 SELECT 字段提供中文描述**（用于生成 `resParamsJson` 的 `desc` 字段）
+- 格式：`- \`字段名\` 类型 中文描述`
+- 示例：`- \`poolName\` String 连接池名称`
+- 如果某字段无明确中文含义，可使用驼峰转换后的可读格式（如 `createTime` → `Create Time`）
 
 ## 3. 输出格式
 ```text
@@ -463,6 +484,7 @@ ON DUPLICATE KEY UPDATE
 
 ## 0. 成功标准
 - 仅为 W1 规划的 `api_stats_*` / `api_chart_*` 服务编写 SQL。
+- **⚠️ CRITICAL：绝对禁止为 api_list_* 或任何列表分页查询编写 SQL**。列表由 LcList 组件内置接口处理。
 - 所有列名来自附录 B，禁止捏造字段。
 - 图表/指标输出别名使用小驼峰（camelCase）。
 
@@ -487,6 +509,26 @@ ON DUPLICATE KEY UPDATE
 - 指标卡（stats）：通常 `SELECT COUNT(*) AS totalNum` 或 `SUM(col) AS totalAmount`，返回单行。
 - 图表（chart）：通常 `GROUP BY` 维度列，返回多行序列数据。
 - 逻辑删除表加 `t.del_flag = ''0''`。
+- **⚠️ CRITICAL：禁止使用 LIMIT / OFFSET 等分页语法**。统计/图表 SQL 必须返回完整结果集，由前端组件自行处理展示。
+
+### 2.4 响应参数格式规范（CRITICAL）
+**⚠️ 每个服务必须在 SQL 后附带响应参数定义，格式如下：**
+```text
+-- service: api_stats_xxx
+-- type: stats
+-- description: xxx描述
+SELECT ...;
+
+- 响应参数
+  - `fieldName1` String 中文字段描述1
+  - `fieldName2` String 中文字段描述2
+```
+
+**关键要求：**
+- **必须为每个 SELECT 字段提供中文描述**（用于生成 `resParamsJson` 的 `desc` 字段）
+- 格式：`- \`字段名\` 类型 中文描述`
+- 示例：`- \`poolName\` String 连接池名称`
+- 如果某字段无明确中文含义，可使用驼峰转换后的可读格式（如 `createTime` → `Create Time`）
 
 ## 3. 输出格式
 ```text
@@ -514,11 +556,13 @@ ORDER BY statDate;
 - `-- service` / `-- type` / `-- description` 仅作为元信息分隔符，不属于 SQL，不要把多条 `SELECT` 拼成一条 SQL。
 - 禁止输出 Vue 代码或 JSON。
 
-## 4. 自检
+## 4. 自检清单（执行前逐项检查）
 - [ ] 未编写列表分页查询 SQL（列表由 LcList 内置接口处理）。
 - [ ] 每个 serviceCode 与 W1 `services[]` 一一对应。
 - [ ] 每个 `-- service:` 下方只有 1 条 `SELECT`，且以 `;` 结束。
-- [ ] 所有物理列名在附录 B 中存在。
+- [ ] **✅ 逐列检查：SQL 中引用的每一个 t.xxx 列都在附录 B 白名单中存在。**
+- [ ] **✅ 没有臆造任何列名（如 cw_status、xxx_name 等不在白名单中的列）。**
+- [ ] **✅ 如果某列不在白名单中，已用 '' AS 列名 替代或已删除该列。**
 
 ---
 

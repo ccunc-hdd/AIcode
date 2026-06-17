@@ -34,10 +34,10 @@ function buildQueryControlHtml(item, bindPrefix, compact = false) {
     return `            <el-date-picker v-model="${bindPrefix}.${item.prop}" type="date" placeholder="请选择${item.label}" value-format="YYYY-MM-DD" clearable style="width:${controlWidth}" />`;
   }
   if (item.comp === 'cascader') {
-    return `            <el-cascader v-model="${bindPrefix}.${item.prop}" :options="${item.prop}Options" :props="{ label: 'name', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${item.label}" clearable style="width:${controlWidth}" />`;
+    return `            <el-cascader v-model="${bindPrefix}.${item.prop}" :options="${item.prop}Options" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${item.label}" clearable style="width:${controlWidth}" />`;
   }
   if (item.comp === 'tree-select') {
-    return `            <el-tree-select v-model="${bindPrefix}.${item.prop}" :data="${item.prop}Options" :props="{ label: 'name', value: 'id', children: 'children' }" placeholder="请选择${item.label}" clearable style="width:${controlWidth}" />`;
+    return `            <el-tree-select v-model="${bindPrefix}.${item.prop}" :data="${item.prop}Options" :props="{ label: 'label', value: 'id', children: 'children' }" placeholder="请选择${item.label}" clearable style="width:${controlWidth}" />`;
   }
   if (REMOTE_DATA_COMPONENTS.includes(item.comp)) {
     return `            <el-select v-model="${bindPrefix}.${item.prop}" placeholder="请选择${item.label}" clearable style="width:${controlWidth}">
@@ -71,7 +71,7 @@ function genTemplate(table, columns, treeCol, queryCols, isFlow, listCols, batch
           <el-input v-model="filterText" placeholder="搜索内容" clearable prefix-icon="Search" style="margin-bottom: 20px" />
         </div>
         <div class="head-container">
-          <el-tree :data="${treeCol.columnName}Options" :props="{ label: 'name', children: 'children' }" :expand-on-click-node="false" :filter-node-method="filterNode" ref="treeRef" node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />
+          <el-tree :data="${treeCol.columnName}Options" :props="{ children: 'children' }" :expand-on-click-node="false" :filter-node-method="filterNode" ref="treeRef" node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />
         </div>
       </el-col>
       <el-col :span="showTree ? 20 : 24" :xs="24" style="position: relative">
@@ -436,7 +436,7 @@ ${resetAdvancedFieldLines}
 
 function filterNode(value, data) {
   if (!value) return true;
-  return data.name.indexOf(value) !== -1;
+  return data.label.indexOf(value) !== -1;
 }
 
 function handleNodeClick(data) {

@@ -205,17 +205,10 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     }
 
     /**
-     * 列表查询条件字段：isList 与 isQuery 并集（左树等仅查询字段需参与过滤）。
+     * 列表查询条件字段：返回表的所有字段。
      */
     private List<SysLcModelColumn> getListQueryFilterColumns(Long modelId) {
-        List<SysLcModelColumn> allColumns = sysLcModelService.selectModelColumnList(modelId);
-        Map<String, SysLcModelColumn> merged = new LinkedHashMap<>();
-        for (SysLcModelColumn col : allColumns) {
-            if (Integer.valueOf(1).equals(col.getIsList()) || Integer.valueOf(1).equals(col.getIsQuery())) {
-                merged.put(col.getColumnName(), col);
-            }
-        }
-        return new ArrayList<>(merged.values());
+        return sysLcModelService.selectModelColumnList(modelId);
     }
 
     /**

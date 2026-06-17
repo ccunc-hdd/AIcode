@@ -8,7 +8,7 @@
                         style="margin-bottom: 20px" />
                 </div>
                 <div class="head-container">
-                    <el-tree :data="categoryOptions" :props="{ label: 'name', children: 'children' }"
+                    <el-tree :data="categoryOptions" :props="{ children: 'children' }"
                         :expand-on-click-node="false" :filter-node-method="filterNode" ref="categoryTreeRef"
                         node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />
                 </div>
@@ -104,7 +104,7 @@
                     <el-form ref="modelRef" :model="form" :rules="rules" label-width="100px">
                         <el-form-item label="归属分类" prop="categoryId">
                             <el-tree-select v-model="form.categoryId" :data="categoryOptions"
-                                :props="{ value: 'id', label: 'name', children: 'children' }" value-key="id"
+                                :props="{ value: 'id', children: 'children' }" value-key="id"
                                 placeholder="选择所属分类" check-strictly />
                         </el-form-item>
                         <el-form-item label="业务模块" prop="moduleName">
@@ -232,7 +232,7 @@ function getFlowList() {
 /** 筛选树节点 */
 const filterNode = (value, data) => {
     if (!value) return true;
-    return data.name.indexOf(value) !== -1;
+    return data.label.indexOf(value) !== -1;
 };
 
 /** 节点单击事件 */

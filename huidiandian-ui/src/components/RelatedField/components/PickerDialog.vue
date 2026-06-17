@@ -14,7 +14,7 @@
                 v-if="col.optionType === 'remote' || col.htmlType === 'cascader'"
                 v-model="queryParams[col.columnName]"
                 :options="col.parsedOptions || []"
-                :props="{ checkStrictly: true, value: 'id', label: 'name' }"
+                :props="{ checkStrictly: true, value: 'id', label: 'label' }"
                 clearable
                 class="search-component"
                 :placeholder="`请选择${col.columnComment}`"

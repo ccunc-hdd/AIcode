@@ -8,7 +8,7 @@
                         style="margin-bottom: 20px" />
                 </div>
                 <div class="head-container">
-                    <el-tree :data="categoryTreeOptions" :props="{ label: 'name', children: 'children' }"
+                    <el-tree :data="categoryTreeOptions" :props="{ children: 'children' }"
                         :expand-on-click-node="false" :filter-node-method="filterNode" ref="categoryTreeRefLeft"
                         node-key="id" highlight-current default-expand-all @node-click="handleNodeClick" />
                 </div>
@@ -47,7 +47,7 @@
                 <el-table v-if="refreshTable" v-loading="loading" :data="categoryTreeList" row-key="id"
                     :default-expand-all="isExpandAll"
                     :tree-props="{ children: 'children', hasChildren: 'hasChildren' }">
-                    <el-table-column prop="name" label="节点名称" width="260"></el-table-column>
+                    <el-table-column prop="label" label="节点名称" width="260"></el-table-column>
                     <el-table-column prop="type" label="类别标识" width="150"></el-table-column>
                     <el-table-column prop="value" label="节点值" width="150"></el-table-column>
                     <el-table-column prop="sort" label="排序" width="100"></el-table-column>
@@ -67,7 +67,7 @@
                             <el-col :span="24" v-if="form.parentId !== 0">
                                 <el-form-item label="上级分类" prop="parentId">
                                     <el-tree-select v-model="form.parentId" :data="categoryTreeOptions"
-                                        :props="{ value: 'id', label: 'name', children: 'children' }" value-key="id"
+                                        :props="{ value: 'id', children: 'children' }" value-key="id"
                                         placeholder="选择上级分类" check-strictly />
                                 </el-form-item>
                             </el-col>
@@ -184,7 +184,7 @@ function getList() {
 function getTreeselect() {
     listCategoryTree({ categoryType: queryParams.value.categoryType }).then(response => {
         categoryTreeOptions.value = [];
-        const data = { id: 0, name: '顶级分类', children: [] };
+        const data = { id: 0, label: '顶级分类', children: [] };
         data.children = proxy.handleTree(response.data, "id");
         categoryTreeOptions.value.push(data);
     });
@@ -193,7 +193,7 @@ function getTreeselect() {
 /** 树节点过滤 */
 const filterNode = (value, data) => {
     if (!value) return true;
-    return data.name.indexOf(value) !== -1;
+    return data.label.indexOf(value) !== -1;
 };
 
 /** 节点单击事件 */

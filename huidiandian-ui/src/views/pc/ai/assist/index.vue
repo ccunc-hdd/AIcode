@@ -215,8 +215,19 @@ async function getSubsystemTree() {
             method: 'get',
             params: { categoryType: 'module_type' }
         });
-        // 过滤并同步给所有 Tab 子组件 
-        subsystemList.value = (res.data || []).filter(item => item.nodeValue !== 'work_portal' && item.value !== 'work_portal');
+        const data = (res.data || []).filter(item => item.nodeValue !== 'work_portal' && item.value !== 'work_portal');
+        const mapLabelToName = (nodes) => {
+            nodes.forEach(node => {
+                if (node.label && !node.name) {
+                    node.name = node.label;
+                }
+                if (node.children && node.children.length > 0) {
+                    mapLabelToName(node.children);
+                }
+            });
+        };
+        mapLabelToName(data);
+        subsystemList.value = data;
     } finally {
         moduleLoading.value = false;
     }

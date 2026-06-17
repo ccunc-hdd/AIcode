@@ -162,19 +162,7 @@ public class LowcodeTabContextHelper {
             return null;
         }
         
-        String defaultValue = extractFirstTabValue(template, activeVarName, firstMatchStart);
-        
-        return new CustomTabLayout(containerClass, matchPositions.size(), activeVarName, defaultValue);
-    }
-    
-    private static String extractFirstTabValue(String template, String activeVarName, int firstMatchStart) {
-        String patternStr = Pattern.quote(activeVarName) + "\\s*===[^'\"\\s]+['\"]([^'\"]+)['\"]";
-        Pattern pattern = Pattern.compile(patternStr, Pattern.CASE_INSENSITIVE);
-        Matcher matcher = pattern.matcher(template);
-        if (matcher.find(firstMatchStart)) {
-            return matcher.group(1);
-        }
-        return "";
+        return new CustomTabLayout(containerClass, matchPositions.size());
     }
 
     private static String extractContainerClass(String context) {
@@ -228,19 +216,6 @@ public class LowcodeTabContextHelper {
             sb.append("\n**强制要求**：\n");
             sb.append("- 步骤 3：原样保留原始标签切换结构（包括 ").append(layout.containerClass).append(" 及其内部子项），禁止替换为 el-tabs；\n");
             sb.append("- 在每个标签对应的内容区域插入低代码组件（lc-list、lc-form、lc-stats 等）；\n");
-            sb.append("- 步骤 2.2（Script）：必须声明切换变量并提供默认值：`const ").append(layout.activeVarName)
-                    .append(" = ref('").append(layout.defaultValue).append("');`，");
-            sb.append("并提供切换方法：`const switchStage = (stage) => { ").append(layout.activeVarName)
-                    .append(".value = stage; };`（方法名可根据模板中的 @click 绑定调整）；\n");
-            
-            // 提取并追加原始自定义标签切换 HTML 片段作为附录
-            String rawTabHtml = extractRawCustomTabHtml(template, layout.containerClass);
-            if (StringUtils.isNotEmpty(rawTabHtml)) {
-                sb.append("\n--- 附录 E：原始自定义标签切换 HTML（必须原样复制）---\n```html\n");
-                sb.append(rawTabHtml);
-                sb.append("\n```\n");
-                sb.append("**注意**：上述 HTML 代码必须原样保留到输出中，禁止修改 class 名称或添加额外嵌套层！\n");
-            }
         }
         
         if (panes.size() > 1) {
@@ -305,65 +280,6 @@ public class LowcodeTabContextHelper {
         }
         
         return items;
-    }
-
-    /**
-     * 提取原始自定义标签切换容器的完整 HTML 代码
-     * 包括外层容器 div 及其内部所有 tab-item
-     */
-    private String extractRawCustomTabHtml(String template, String containerClass) {
-        if (StringUtils.isEmpty(template) || StringUtils.isEmpty(containerClass)) {
-            return "";
-        }
-        
-        // 找到容器 div 的开始位置
-        String openPattern = "<div\\s+class=\"[^\"]*" + Pattern.quote(containerClass) + "[^\"]*\"";
-        Pattern openRegex = Pattern.compile(openPattern, Pattern.CASE_INSENSITIVE);
-        Matcher openMatcher = openRegex.matcher(template);
-        
-        if (!openMatcher.find()) {
-            return "";
-        }
-        
-        int startPos = openMatcher.start();
-        int openTagEnd = openMatcher.end();
-        
-        // 找开始标签的闭合 >
-        int contentStart = template.indexOf('>', openTagEnd - 1) + 1;
-        if (contentStart <= openTagEnd) {
-            return "";
-        }
-        
-        // 使用栈来匹配 div 的闭合标签
-        int depth = 1;
-        int pos = contentStart;
-        
-        while (depth > 0 && pos < template.length()) {
-            // 检查是否是闭合标签
-            if (template.regionMatches(true, pos, "</div>", 0, 6)) {
-                depth--;
-                if (depth == 0) {
-                    return template.substring(startPos, pos);
-                }
-                pos += 6;
-            }
-            // 检查是否是开始标签（跳过自闭合的情况）
-            else if (template.regionMatches(true, pos, "<div", 0, 4)) {
-                int nextChar = pos + 4;
-                while (nextChar < template.length() && Character.isWhitespace(template.charAt(nextChar))) {
-                    nextChar++;
-                }
-                if (nextChar < template.length() && template.charAt(nextChar) != '/') {
-                    depth++;
-                }
-                pos++;
-            }
-            else {
-                pos++;
-            }
-        }
-        
-        return template.substring(startPos, pos);
     }
 
     private String extractTabValueFromAttrs(String attrs) {
@@ -613,14 +529,10 @@ public class LowcodeTabContextHelper {
     private static final class CustomTabLayout {
         String containerClass;
         int tabCount;
-        String activeVarName;
-        String defaultValue;
         
-        CustomTabLayout(String containerClass, int tabCount, String activeVarName, String defaultValue) {
+        CustomTabLayout(String containerClass, int tabCount) {
             this.containerClass = containerClass;
             this.tabCount = tabCount;
-            this.activeVarName = activeVarName;
-            this.defaultValue = defaultValue;
         }
     }
 

@@ -361,7 +361,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
         Map<Long, Long> tempIdMap = new HashMap<>(LowCodeConstants.DEFAULT_CAPACITY);
 
         for (AiSubsystemNode node : nodes) {
-            String name = Optional.ofNullable(node.getName()).map(String::trim).orElse("");
+            String name = Optional.ofNullable(node.getLabel()).map(String::trim).orElse("");
             if (name.isEmpty()) {
                 continue;
             }

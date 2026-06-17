@@ -132,7 +132,7 @@ async function loadEntries() {
 function mapTreeData(list) {
     return list.map((node, index) => {
         const item = {
-            name: node.name || node.nodeName,
+            name: node.name || node.label || node.nodeName,
             isSaved: true,
             id: node.id,
             parentId: node.parentId,

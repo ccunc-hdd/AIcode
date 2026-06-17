@@ -81,7 +81,7 @@ public class AiSubsystemNode extends CategoryNode {
     public AiSubsystemNode(SysLcModelTable model) {
         super();
         this.setId(model.getId());
-        this.setName(model.getModuleName() != null ? model.getModuleName() : model.getTableName());
+        this.setLabel(model.getModuleName() != null ? model.getModuleName() : model.getTableName());
         this.setParentId(model.getCategoryId());
         this.setModule(true);
         this.setNodeType(LowCodeConstants.NODE_TYPE_MODULE);
@@ -94,7 +94,7 @@ public class AiSubsystemNode extends CategoryNode {
     public AiSubsystemNode(SysCategoryTree sysCategoryTree) {
         super();
         this.setId(sysCategoryTree.getId());
-        this.setName(sysCategoryTree.getNodeName());
+        this.setLabel(sysCategoryTree.getNodeName());
         this.setValue(sysCategoryTree.getNodeValue());
         this.setParentId(sysCategoryTree.getParentId());
         this.setType(sysCategoryTree.getCategoryType());
@@ -106,7 +106,7 @@ public class AiSubsystemNode extends CategoryNode {
     public AiSubsystemNode(SysLcPageSource pageSource) {
         super();
         this.setId(pageSource.getId());
-        this.setName(pageSource.getPageName());
+        this.setLabel(pageSource.getPageName());
         // 设置父节点：优先使用模型 ID，若为空则解析分类 ID
         Long parentId = pageSource.getModelId();
         if (parentId == null && pageSource.getPageCategory() != null) {

@@ -216,6 +216,14 @@ public class SysLcModelController extends BaseController {
     }
 
     /**
+     * 根据表名查询业务字段精简信息（仅business类别）
+     */
+    @GetMapping("/column/businessSimple")
+    public AjaxResult listBusinessColumnSimple(@RequestParam("tableName") String tableName) {
+        return AjaxResult.success(sysLcModelService.selectBusinessColumnSimpleList(tableName));
+    }
+
+    /**
      * 删除模型列
      */
     @PreAuthorize("@ss.hasPermi('lowcode:column:remove')")

@@ -120,3 +120,12 @@ export function getFieldConfig(query) {
         params: query
     })
 }
+
+// 查询业务字段精简信息（仅business类别）
+export function listBusinessColumnSimple(tableName) {
+    return request({
+        url: '/api/lc/model/column/businessSimple',
+        method: 'get',
+        params: { tableName }
+    })
+}

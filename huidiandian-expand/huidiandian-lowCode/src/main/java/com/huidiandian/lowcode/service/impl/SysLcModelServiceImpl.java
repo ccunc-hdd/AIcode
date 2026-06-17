@@ -836,4 +836,40 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     public void executeAddColumnDdl(String tableName, String columnName, String columnType, String columnComment) {
         sysLcModelColumnMapper.addPhysicalColumn(tableName, columnName, columnType, columnComment);
     }
+
+    @Override
+    public List<com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo> selectBusinessColumnSimpleList(String tableName) {
+        SysLcModelTable modelTable = getModelTableByTableName(tableName);
+        if (modelTable == null) {
+            return new ArrayList<>();
+        }
+
+        SysLcModelColumn query = new SysLcModelColumn();
+        query.setTableId(modelTable.getId());
+        query.setColumnCategory("business");
+        List<SysLcModelColumn> columns = sysLcModelColumnMapper.selectListWithParam(query);
+
+        List<com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo> result = new ArrayList<>();
+        if (columns != null) {
+            for (SysLcModelColumn col : columns) {
+                com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo vo = new com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo();
+                vo.setColumnName(col.getColumnName());
+                vo.setColumnComment(col.getColumnComment());
+                vo.setComponentType(col.getComponentType());
+                vo.setIsList(col.getIsList());
+                vo.setIsQuery(col.getIsQuery());
+                vo.setSortOrder(col.getSortOrder());
+                vo.setOptions(col.getOptions());
+                vo.setIsRequired(col.getIsRequired());
+                vo.setIsInsert(col.getIsInsert());
+                vo.setIsEdit(col.getIsEdit());
+                vo.setIsDetail(col.getIsDetail());
+                vo.setDateFormat(col.getDateFormat());
+                vo.setRelate(col.getRelate());
+                vo.setRelateType(col.getRelateType());
+                result.add(vo);
+            }
+        }
+        return result;
+    }
 }

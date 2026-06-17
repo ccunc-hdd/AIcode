@@ -1,298 +1,241 @@
 <template>
-<div class="audit-workbench">
-    <!-- 左侧面板 -->
-    <div class="left-panel">
-      <!-- 业务流程阶段页签 -->
-      <div class="stage-tabs">
-        <div class="tab-container">
-          <div class="tab-item" :class="{ active: activeStage === 'pending' }" @click="switchStage('pending')">
-            <span>待审核内容</span>
-          </div>
-          <div class="tab-item" :class="{ active: activeStage === 'audited' }" @click="switchStage('audited')">
-            <span>已审核内容</span>
-          </div>
-          <div class="tab-item" :class="{ active: activeStage === 'statistics' }" @click="switchStage('statistics')">
-            <span>内容统计分析</span>
-          </div>
-        </div>
+  <div class="platform-workbench">
+    <div class="workbench-left">
+      <!-- 左侧上方：业务流程工作阶段页签 -->
+      <div class="left-top-section">
+        <el-tabs v-model="activeStageTab" class="stage-tabs" @tab-change="handleStageChange">
+          <el-tab-pane label="平台监控" name="monitor"></el-tab-pane>
+          <el-tab-pane label="租户管理" name="tenant"></el-tab-pane>
+          <el-tab-pane label="运维管理" name="ops"></el-tab-pane>
+          <el-tab-pane label="统计分析" name="stats"></el-tab-pane>
+        </el-tabs>
       </div>
 
-      <!-- 待办通知 -->
-      <div class="notification-section">
-        <lc-stats
-          service-code="api_pending_notification"
-          title="待办通知"
-          layout="simple"
-          theme="glass"
-          icon="el-icon-bell"
-          unit="条"
-        />
-      </div>
-
-      <!-- 消息提醒 -->
-      <div class="message-section">
-        <lc-list form-path="/dynamic/tableName/form"
-          ref="msgListRef"
-          table-name="lc_nrfb"
-          :show-search="false"
-          :show-toolbar="false"
-          :show-pagination="false"
-          :show-advanced="false"
-          :toolbar-buttons="[]"
-          :row-buttons="[]"
-        />
+      <!-- 左侧下方：待办通知和消息提醒页签 -->
+      <div class="left-bottom-section">
+        <el-tabs v-model="activeNoticeTab" class="notice-tabs">
+          <el-tab-pane label="待办通知" name="todo">
+            <div class="notice-list">
+              <div class="notice-item">
+                <el-icon><Bell /></el-icon>
+                <span>待审批租户申请 (3)</span>
+              </div>
+              <div class="notice-item">
+                <el-icon><Bell /></el-icon>
+                <span>待处理运维任务 (5)</span>
+              </div>
+              <div class="notice-item">
+                <el-icon><Bell /></el-icon>
+                <span>待确认服务状态 (2)</span>
+              </div>
+            </div>
+          </el-tab-pane>
+          <el-tab-pane label="消息提醒" name="message">
+            <div class="notice-list">
+              <div class="notice-item">
+                <el-icon><Warning /></el-icon>
+                <span>服务异常通知：微服务B响应超时</span>
+              </div>
+              <div class="notice-item">
+                <el-icon><Warning /></el-icon>
+                <span>许可证到期提醒：30天后到期</span>
+              </div>
+              <div class="notice-item">
+                <el-icon><Warning /></el-icon>
+                <span>备份状态变更：备份完成</span>
+              </div>
+            </div>
+          </el-tab-pane>
+        </el-tabs>
       </div>
     </div>
 
-    <!-- 右侧面板 -->
-    <div class="right-panel">
-      <!-- 待审核内容阶段 -->
-      <div v-if="activeStage === 'pending'" class="stage-content">
-        <div class="card-list-section">
-          <!-- LC_DYNAMIC_START: table_lc_nrfb_pending -->
-          <lc-list form-path="/dynamic/tableName/form"
-            ref="pendingListRef"
-            table-name="lc_nrfb"
-            form-open-type="custom"
-            :toolbar-buttons="['add']"
-            :row-buttons="['edit', 'view']"
-            :show-advanced="false"
-            @row-click="handleRowClick"
-            @view="handleView"
-            @edit="handleEdit"
-            @add="handleAdd"
-            @selection-change="handleSelectionChange"
-          />
-          <!-- LC_DYNAMIC_END -->
-        </div>
-        <div class="detail-changes-section">
-          <lc-list form-path="/dynamic/tableName/form"
-            ref="detailChangesListRef"
-            table-name="lc_nrmx"
-            :show-search="false"
-            :show-toolbar="false"
-            :show-pagination="false"
-            :show-advanced="false"
-            :toolbar-buttons="[]"
-            :row-buttons="[]"
-          />
-        </div>
+    <div class="workbench-right">
+      <!-- 右侧内容区：根据左侧上方选中的阶段动态切换 -->
+      <!-- 平台监控阶段 -->
+      <div v-if="activeStageTab === 'monitor'" class="tab-content">
+        <!-- LC_BLOCK: right-tab1-main -->
+        <lc-list
+          ref="monitorMainRef"
+          service-code="api_chart_service_health"
+          view-type="card"
+          :toolbar-buttons="[]"
+          :row-buttons="[{ type: 'view', label: '查看详情' }]"
+        />
+        <!-- /LC_BLOCK -->
+
+        <!-- LC_BLOCK: right-tab1-sub -->
+        <lc-list
+          ref="monitorSubRef"
+          service-code="api_list_db_pool"
+          view-type="table"
+          :toolbar-buttons="[]"
+          :row-buttons="[{ type: 'view', label: '查看' }]"
+        />
+        <!-- /LC_BLOCK -->
       </div>
 
-      <!-- 已审核内容阶段 -->
-      <div v-if="activeStage === 'audited'" class="stage-content">
-        <div class="tab-container">
-          <div class="tab-item" :class="{ active: auditedSubTab === 'passed' }" @click="auditedSubTab = 'passed'">
-            <span>已通过</span>
-          </div>
-          <div class="tab-item" :class="{ active: auditedSubTab === 'rejected' }" @click="auditedSubTab = 'rejected'">
-            <span>已驳回</span>
-          </div>
-        </div>
-        <div class="card-list-section">
-          <!-- LC_DYNAMIC_START: table_lc_nrfb_audited -->
-          <lc-list form-path="/dynamic/tableName/form"
-            ref="auditedListRef"
-            table-name="lc_nrfb"
-            form-open-type="custom"
-            :toolbar-buttons="['add']"
-            :row-buttons="['edit', 'view']"
-            :show-advanced="false"
-            @row-click="handleRowClick"
-            @view="handleView"
-            @edit="handleEdit"
-            @add="handleAdd"
-            @selection-change="handleSelectionChange"
-          />
-          <!-- LC_DYNAMIC_END -->
-        </div>
-        <div class="visit-stats-section">
-          <lc-list form-path="/dynamic/tableName/form"
-            ref="visitStatsListRef"
-            table-name="lc_nrfb"
-            :show-search="false"
-            :show-toolbar="false"
-            :show-pagination="false"
-            :show-advanced="false"
-            :toolbar-buttons="[]"
-            :row-buttons="[]"
-          />
-        </div>
+      <!-- 租户管理阶段 -->
+      <div v-if="activeStageTab === 'tenant'" class="tab-content">
+        <!-- LC_BLOCK: right-tab2-main -->
+        <lc-list
+          ref="tenantMainRef"
+          service-code="api_list_tenant"
+          view-type="card"
+          :toolbar-buttons="[]"
+          :row-buttons="[
+            { type: 'view', label: '查看' },
+            { type: 'custom', label: '资源调整', action: 'handleResourceAdjust' },
+            { type: 'custom', label: '续期', action: 'handleRenew' }
+          ]"
+        />
+        <!-- /LC_BLOCK -->
+
+        <!-- LC_BLOCK: right-tab2-sub -->
+        <lc-list
+          ref="tenantSubRef"
+          service-code="api_list_tenant_quota"
+          view-type="table"
+          :toolbar-buttons="[]"
+          :row-buttons="[{ type: 'view', label: '查看' }]"
+        />
+        <!-- /LC_BLOCK -->
+      </div>
+
+      <!-- 运维管理阶段 -->
+      <div v-if="activeStageTab === 'ops'" class="tab-content">
+        <!-- LC_BLOCK: right-tab3-main -->
+        <lc-list
+          ref="opsMainRef"
+          service-code="api_list_ops_task"
+          view-type="card"
+          :toolbar-buttons="[]"
+          :row-buttons="[
+            { type: 'view', label: '查看' },
+            { type: 'custom', label: '执行', action: 'handleExecute' },
+            { type: 'custom', label: '取消', action: 'handleCancel' }
+          ]"
+        />
+        <!-- /LC_BLOCK -->
+
+        <!-- LC_BLOCK: right-tab3-sub -->
+        <lc-list
+          ref="opsSubRef"
+          service-code="api_list_backup_record"
+          view-type="table"
+          :toolbar-buttons="[]"
+          :row-buttons="[{ type: 'view', label: '查看' }]"
+        />
+        <!-- /LC_BLOCK -->
       </div>
 
       <!-- 统计分析阶段 -->
-      <div v-if="activeStage === 'statistics'" class="stage-content">
-        <div class="stats-cards">
-          <lc-stats
-            service-code="api_audit_statistics"
-            title="审核指标"
-            theme="glass"
-            :cols="4"
-            unit="个"
-            :labels-map="{ pendingCount: '待审核数量', avgDuration: '平均审核时长', passRate: '通过率', rejectRate: '驳回率' }"
-          />
-        </div>
-        <div class="chart-links">
-          <lc-chart
-            service-code="api_audit_efficiency_trend"
-            chart-type="line"
-            chart-title="审核效率趋势"
-            height="350px"
-          />
-          <lc-chart
-            service-code="api_column_audit_distribution"
-            chart-type="pie"
-            chart-title="各栏目审核分布"
-            height="350px"
-          />
-          <lc-chart
-            service-code="api_auditor_workload_ranking"
-            chart-type="bar"
-            chart-title="审核员工作量排名"
-            height="350px"
-          />
-          <lc-chart
-            service-code="api_column_pass_rate_comparison"
-            chart-type="bar"
-            chart-title="内容栏目通过率对比"
-            height="350px"
-          />
-        </div>
+      <div v-if="activeStageTab === 'stats'" class="tab-content">
+        <!-- LC_BLOCK: right-tab4 -->
+        <lc-stats
+          service-code="api_stats_platform_overview"
+          layout="grid"
+          theme="gradient"
+          :cols="4"
+          :labels-map="{
+            totalTenants: '租户总数',
+            serviceAvailability: '服务可用率',
+            dailyRequests: '日均请求量',
+            storageUsage: '存储使用量'
+          }"
+          title="平台核心指标"
+        />
+        <!-- /LC_BLOCK -->
       </div>
     </div>
-
-    <!-- 审核模态 -->
-    <el-dialog
-      v-model="auditDialogVisible"
-      title="审核内容"
-      width="800px"
-    >
-      <!-- LC_DYNAMIC_START: form_lc_nrfb_audit -->
-      <lc-form
-        ref="auditFormRef"
-        table-name="lc_nrfb"
-        :id="currentAuditId"
-        :mode="'edit'"
-        @success="handleAuditFormSuccess"
-        @cancel="auditDialogVisible = false"
-      />
-      <!-- LC_DYNAMIC_END -->
-      <lc-list form-path="/dynamic/tableName/form"
-        ref="auditDetailListRef"
-        table-name="lc_nrmx"
-        :default-query-params="{ nrfb_id: currentAuditId }"
-        :show-search="false"
-        :show-toolbar="false"
-        :show-pagination="false"
-        :show-advanced="false"
-        :toolbar-buttons="[]"
-        :row-buttons="[]"
-      />
-    </el-dialog>
-
-    <!-- 明细查看模态 -->
-    <el-dialog
-      v-model="detailDialogVisible"
-      title="明细查看"
-      width="800px"
-    >
-      <lc-list form-path="/dynamic/tableName/form"
-        ref="detailViewListRef"
-        table-name="lc_nrmx"
-        :default-query-params="{ id: currentDetailId }"
-        :show-search="false"
-        :show-toolbar="false"
-        :show-pagination="false"
-        :show-advanced="false"
-        :toolbar-buttons="[]"
-        :row-buttons="[]"
-      />
-    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref } from 'vue';
-import request from '@/utils/request';
+import { Bell, Warning } from '@element-plus/icons-vue';
 
-/* __LC_CUSTOM_START__ */
-const handleSelectionChange = (selection) => {
-  selectedRows.value = selection || [];
+const activeStageTab = ref('monitor');
+const activeNoticeTab = ref('todo');
+
+const handleStageChange = (tabName) => {
+  activeStageTab.value = tabName;
 };
-
-const handleRowClick = (row) => {
-  activeId.value = row.id;
-  activeMode.value = 'view';
-};
-
-const handleView = (row) => {
-  activeId.value = row.id;
-  activeMode.value = 'view';
-};
-
-const handleEdit = (row) => {
-  activeId.value = row.id;
-  activeMode.value = 'edit';
-};
-
-const handleAdd = () => {
-  activeId.value = null;
-  activeMode.value = 'add';
-};
-
-
-/* __LC_CUSTOM_START__ */
-/* __LC_CUSTOM_END__ */
-
-// 本页面所有图表与统计均使用高阶组件 <lc-stats> 和 <lc-chart>，它们已内置 serviceCode 属性并自动 fetch 和渲染
-// 根据规则，禁止为这些组件编写任何重复的 ref、fetch、initChart、watch、resize/dispose 等冗余脚本
-// 因此 CUSTOM 块内无需任何图表/统计数据服务相关代码
-/* __LC_CUSTOM_END__ */
 </script>
 
 <style scoped>
-.audit-workbench {
+.platform-workbench {
   display: flex;
-  height: 100%;
+  height: calc(100vh - 84px);
+  overflow: hidden;
 }
-.left-panel {
-  width: 25%;
-  border-right: 1px solid #e4e7ed;
-  padding: 16px;
-  overflow-y: auto;
-}
-.right-panel {
-  width: 75%;
-  padding: 16px;
-  overflow-y: auto;
-}
-.stage-content {
-  height: 100%;
-}
-.card-list-section {
-  margin-bottom: 16px;
-}
-.detail-changes-section,
-.visit-stats-section {
-  margin-top: 16px;
-}
-.stats-cards {
-  margin-bottom: 16px;
-}
-.chart-links {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 16px;
-}
-.notification-section,
-.message-section {
-  margin-top: 24px;
-}
-</style>
 
-<style scoped>
-.iframe-container {
-  max-height: 70vh;
+.workbench-left {
+  width: 22%;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid #e4e7ed;
+  background: #fff;
+}
+
+.left-top-section {
+  flex: 1;
   overflow-y: auto;
+  padding: 12px;
+}
+
+.left-bottom-section {
+  height: 40%;
+  border-top: 1px solid #e4e7ed;
+  padding: 12px;
+  overflow-y: auto;
+}
+
+.stage-tabs :deep(.el-tabs__nav-wrap::after) {
+  height: 1px;
+}
+
+.notice-tabs :deep(.el-tabs__nav-wrap::after) {
+  height: 1px;
+}
+
+.notice-list {
+  padding: 8px 0;
+}
+
+.notice-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border-radius: 6px;
+  background: #f5f7fa;
+  cursor: pointer;
+  transition: background 0.2s;
+  font-size: 13px;
+  color: #303133;
+}
+
+.notice-item:hover {
+  background: #e6f0ff;
+}
+
+.notice-item .el-icon {
+  color: #409eff;
+  font-size: 16px;
+}
+
+.workbench-right {
+  width: 78%;
+  padding: 16px;
+  overflow-y: auto;
+  background: #f0f2f5;
+}
+
+.tab-content {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 </style>
