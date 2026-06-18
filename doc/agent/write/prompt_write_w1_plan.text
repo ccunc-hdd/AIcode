@@ -14,7 +14,7 @@
 1. 准确判定 `pageType`（四类之一）。
 2. 为每个数据区块指定合适的组件类型——既可以是低代码组件（`lc-list` / `lc-form` / `lc-stats` / `lc-chart` / `lc-button-link` / `lc-audit-record`），也可以是 `native`（原生 Vue + ElementPlus 实现）。
 3. **⚠️ CRITICAL - 所有 `tableName` 必须 100% 来自附录 B 的物理表名清单 `{child_nodes_modules_tableNames}`，绝对禁止捏造、猜测或使用任何不在白名单中的表名！** 如果设计说明描述的需求找不到对应的表名，应使用主表 `{target_module_tableName}`，或说明该需求无法实现。
-4. 所有外键列名、物理列名 100% 来自附录 B 白名单。
+4. **⚠️ CRITICAL — 外键列必须是源表的物理列**：规划子表的 `parentKey`（外键列）、或 native 数据服务的关联字段时，该外键列必须确实存在于**持有外键的那张表**的字段白名单（附录 B）中。绝对禁止使用任何不在白名单中的列名作为 JOIN 关联条件或外键描述。
 5. 列表/表单区块**不需要**自定义 SQL 服务（由 `LcList`/`LcForm` 内置接口承载）。
 6. 仅统计指标卡、ECharts 图表、原生动态区块规划对应自定义服务（`api_stats_*` / `api_chart_*` / `api_native_*`）。
 
@@ -148,6 +148,15 @@
 | ECharts 图表 | 是 | `api_chart_*` |
 | 原生展示区块（进度条/描述列表/状态卡片等） | 是（如需动态数据） | `api_native_*` |
 
+### 5.1 ⚠️ CRITICAL — 统计/图表 SQL 的 JOIN 规划原则
+
+规划 `api_stats_*` / `api_chart_*` / `api_native_*` 数据服务时，**禁止规划使用主表不存在列的 JOIN 关联**：
+
+1. **优先只查主表**：聚合类 SQL（统计指标、图表）优先只查主表，通过 `COUNT(*)`、`SUM()`、`CASE WHEN` 等处理已有字段，不要为了展示关联表名称而 JOIN。
+2. **JOIN 前必须确认外键列存在**：如果确实需要 JOIN，ON 条件中主表别名 `t` 所引用的列，必须先在附录 B 的**主表字段白名单**中找到该列，找不到则**不允许规划该 JOIN**。
+3. **展示性文字降级处理**：若想展示关联表的名称字段（如「申请人姓名」）但主表没有对应外键列，应规划为 `'' AS 字段名`（空字符串展示），不强行 JOIN。
+4. **W2 会校验**：本方案中 `services[]` / `nativeBlocks[]` 里描述的关联字段，W2 会对照附录 B 白名单校验列存在性，规划不存在的列会导致 SQL 生成反复失败。
+
 ## 6. 输出格式（固定顺序）
 
 ### 6.1 人类可读分析
@@ -225,6 +234,7 @@
 - [ ] **CRITICAL**：设计说明中描述为「统计/汇总/聚合/访问量统计/指标概览」等展示类区块，已规划为 `lc-stats` 或 `native`，**不存在**用 `lc-list` 错误替代的情况。
 - [ ] **CRITICAL**：进度条、状态标签汇总、描述列表、摘要卡片等**展示性**区块，已规划为 `nativeBlocks[]`，不强行塞入 lc 组件。
 - [ ] 布局外壳（el-tabs、el-row/el-col 分栏）无需规划为 component 或 nativeBlock，由 W3 按 layoutShell 自动处理。
+- [ ] **⚠️ CRITICAL — 外键列归属**：`services[]` / `subTables[].parentKey` / `nativeBlocks[]` 中规划的所有关联列，已在附录 B 对应表的字段白名单中逐一确认存在；不存在的列已按照 5.1 节降级处理（改为 `'' AS 别名` 或删除该 JOIN 规划），绝对无「主表不存在的列当 ON 条件」的情况。
 
 ---
 

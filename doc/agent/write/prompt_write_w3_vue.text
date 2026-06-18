@@ -16,7 +16,7 @@
 3. **原生 Vue/ElementPlus 组件**（`el-progress`、`el-descriptions`、`el-tag`、`el-tabs`、`el-card`、`el-row`/`el-col` 等）负责布局外壳和展示性内容，**不受限制**。
 4. 布局外壳（分栏、Tab、间距）按附录 D 布局模块 + W1 `layoutNotes` 实现，优先使用原生 ElementPlus 布局组件。
 5. **⚠️ CRITICAL - 所有物理表名（`lc-list` 的 `table-name`、`lc-form` 的 `table-name`、`tree-table-name`、`getLcData` 中引用的表名）必须 100% 来自附录 A（W1 编排方案）的 mapping_json，绝对禁止使用任何 W1 未提及的表名！** 如果 W1 没有提供某个表名，应使用主表 `{target_module_tableName}`，或说明该需求无法实现。
-6. **⚠️ CRITICAL - 所有 service-code 必须 100% 来自附录 A（W1 编排方案）的 services[] 和 nativeBlocks[].serviceCode，以及附录 B 的数据服务 JSON，绝对禁止使用任何不在其中的 service-code！**
+6. **⚠️ CRITICAL - 所有 service-code 必须 100% 来自附录 A（W1 编排方案）的 services[] 和 nativeBlocks[].serviceCode，以及附录 B 的数据服务 JSON，绝对禁止使用任何不在其中的 service-code！** `getLcData` 调用中的服务码必须与附录 B 中已生成的 SQL 服务一一对应，**绝对禁止自行据造、猜测任何不存在的 service-code！**
 7. **⚠️ CRITICAL - 所有 `form-path` 路由必须 100% 来自 `{target_node_detail_templates}` 参数中提供的路由列表，绝对禁止编造、猜测或使用任何不在该列表中的路由！** 如果 `{target_node_detail_templates}` 为空或不包含匹配的路由，必须留空 `form-path` 或说明该需求无法实现。
 8. **CRITICAL**: 只要 W1 编排方案中包含审核记录组件，必须无条件生成 `lc-audit-record`，绝对禁止遗漏。
 9. 只输出 Vue 代码，禁止 Markdown 说明。
@@ -32,6 +32,25 @@
 | `{write_layout_module}` | 当前 pageType 对应的布局模块（附录 D） |
 | `[请在此处粘贴步骤W1编排方案]` | W1 分析 + mapping_json（附录 A） |
 | `{generated_json_config}` | W2 数据服务 JSON 数组（附录 B，可为空数组） |
+
+## 1.1 公共字段使用规范（CRITICAL）
+
+### 1.1.1 del_flag 逻辑删除标识
+- **SQL 查询条件写法**：`del_flag = '1'` 表示已删除，`del_flag = '0'` 表示未删除（默认查询条件）
+- **使用场景**：所有业务表查询时，默认应添加 `del_flag = '0'` 条件，过滤已删除数据
+
+### 1.1.2 audit_status 数据审核状态
+- **状态值定义**：
+  - `0` = 待提交
+  - `1` = 待审核
+  - `2` = 审核通过
+  - `3` = 审核拒绝
+- **SQL 查询条件写法**：
+  - 查询待提交数据：`audit_status = '0'`
+  - 查询待审核数据：`audit_status = '1'`
+  - 查询审核通过数据：`audit_status = '2'`
+  - 查询审核拒绝数据：`audit_status = '3'`
+- **使用场景**：涉及数据审核的业务场景中，需根据业务需求明确指定审核状态查询条件
 
 ## 2. 组件选用分工（CRITICAL）
 
@@ -65,13 +84,15 @@ lc 自定义组件负责：                原生 Vue/ElementPlus 负责：
 **原生组件数据获取方式**（CRITICAL）：
 ```javascript
 // W1 nativeBlocks 规划了 api_native_* 服务时，使用 useDataService 或 useLcData 获取数据
+// ⚠️ 将入参的 serviceCode 必须 100% 来自附录 A 和附录 B，绝对禁止自行撑造
+// ⚠️ 如果附录 B 为空数组，则不得使用任何 getLcData 调用
 import { ref, onMounted } from 'vue';
 import { getLcData } from '@/api/lc/dataService';  // 平台数据服务接口
 
 const taskProgress = ref({ totalCount: 0, doneCount: 0, progressRate: 0 });
 
 onMounted(async () => {
-  const res = await getLcData('api_native_task_progress');
+  const res = await getLcData('api_native_task_progress');  // 必须是附录 B 中已存在的 serviceCode
   if (res.code === 200 && res.data) {
     taskProgress.value = res.data;
   }
