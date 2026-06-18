@@ -226,4 +226,13 @@ INSERT IGNORE INTO `sys_message_config` (`id`, `config_type`, `config_name`, `co
 INSERT INTO sys_job (job_id, job_name, job_group, invoke_target, cron_expression, misfire_policy, concurrent, status, create_by, create_time, remark)
 VALUES (1, '定时消息发送', 'DEFAULT', 'messageTask.sendScheduledMessages()', '0 */10 * * * ?', '0', '1', '0', 'admin', sysdate(), '每分钟扫描并发送到期的定时消息');
 
-INSERT INTO `sys_menu` VALUES (115, '消息中心', 1, 9, 'noticeList', 'system/notice/noticeList', '', '', 1, 0, 'C', '0', '0', 'system:notice:list', 'message', 'admin', '2026-06-11 00:00:00', 'admin', '2026-06-11 00:00:00', '消息中心', '0');
+INSERT INTO `sys_menu` VALUES (115, '消息中心', 1, 9, 'messageCenter', 'system/notice/noticeList', '', '', 1, 0, 'C', '0', '0', 'system:notice:list', 'message', 'admin', '2026-06-11 00:00:00', 'admin', '2026-06-11 00:00:00', '消息中心', '0');
+
+ALTER TABLE `sys_message_recipient`
+    ADD COLUMN `is_starred` CHAR(1) DEFAULT '0' COMMENT '是否星标（0否 1是）' AFTER `read_time`;
+
+-- 更新现有数据：将主表中的星标状态同步到收件人表
+UPDATE `sys_message_recipient` r
+    INNER JOIN `sys_message` m ON r.message_id = m.id
+    SET r.is_starred = m.is_starred
+WHERE m.is_starred IS NOT NULL;
