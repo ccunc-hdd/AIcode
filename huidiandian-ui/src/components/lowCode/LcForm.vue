@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-form-wrapper" v-loading="loading">
+  <div class="lc-form-wrapper" :class="`layout-${layoutMode}`" v-loading="loading">
     <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
       <el-row :gutter="20">
         <el-col
@@ -161,14 +161,43 @@ const { proxy } = getCurrentInstance()
  *   - 'copy' - 复制新增模式
  *   - 'detail' / 'view' - 详情只读模式
  *   - 'audit' - 工作流审批处理模式
+ * @property {String} layoutMode 布局模式，可选：
+ *   - 'standard' (默认) - 标准模式，适用于宽敞布局区域
+ *   - 'compact' - 紧凑模式，适用于狭窄区域（如侧边栏、弹窗等）
  * 
  * Events 事件监听：
  * @event success / save-success 保存成功后派发此事件，携带返回的记录数据
- * @event cancel 点击“取消”按钮后触发
+ * @event cancel 点击"取消"按钮后触发
  * 
  * 核心逻辑机制：
  * 1. 字段自适应控制：新增时渲染 isInsert === 1 的字段；修改与查看时渲染 isDetail === 1 的字段。
  * 2. 智能取消逻辑：若组件处于 el-dialog 弹窗中，点击取消时会自动模拟点击关闭弹窗；若在系统路由下，则自动关闭当前多页签。
+ * 
+ * 【AI 使用指南 - layoutMode 选择规则】
+ * 
+ * 1. 使用 layout-mode="standard" 的场景（宽敞布局）：
+ *    - 独立的表单页面，占据整个页面主内容区域
+ *    - 全屏或接近全屏的展示
+ *    - 有充足的水平空间（宽度 > 800px）
+ *    - 示例：<LcForm :table-name="xxx" layout-mode="standard" />
+ * 
+ * 2. 使用 layout-mode="compact" 的场景（狭窄布局）：
+ *    - 在弹窗（Dialog）中嵌入表单
+ *    - 在侧边栏中展示表单
+ *    - 在卡片（Card）组件中展示表单
+ *    - 在分栏布局的窄列中展示
+ *    - 水平空间有限的区域（宽度 < 600px）
+ *    - 示例：<LcForm :table-name="xxx" layout-mode="compact" />
+ * 
+ * 3. 默认行为：
+ *    - 如果不指定 layoutMode，默认为 'standard'
+ *    - 但 AI 应根据实际布局场景主动选择合适的模式
+ * 
+ * 【AI 决策示例】
+ * ✓ 正确：在弹窗中使用 <LcForm layout-mode="compact" />
+ * ✓ 正确：在独立页面使用 <LcForm layout-mode="standard" />
+ * ✗ 错误：在弹窗中使用 <LcForm layout-mode="standard" />（会导致内容拥挤）
+ * ✗ 错误：在侧边栏中使用 <LcForm />（应显式指定为 compact）
  */
 const props = defineProps({
   // 低代码物理主表名
@@ -185,6 +214,12 @@ const props = defineProps({
   mode: {
     type: String,
     default: 'add'
+  },
+  // 布局模式：standard (标准)、compact (紧凑)
+  layoutMode: {
+    type: String,
+    default: 'standard',
+    validator: (value) => ['standard', 'compact'].includes(value)
   }
 })
 
@@ -563,11 +598,19 @@ onMounted(async () => {
   await loadModelId()
 })
 
-// 监听 ID 或模式变化
-watch(() => [props.id, props.mode], async () => {
+// 监听 ID、模式或表名变化
+watch(() => [props.id, props.mode, props.tableName], async (newVal, oldVal) => {
+  // 如果表名变化，需要重新加载模型列
+  const [newId, newMode, newTableName] = newVal
+  const [oldId, oldMode, oldTableName] = oldVal || []
+  
+  if (newTableName !== oldTableName || columns.value.length === 0) {
+    await loadModelColumns()
+  }
+  
   await loadRecordData()
   await loadModelId()
-})
+}, { immediate: false })
 
 defineExpose({
   handleSubmit,
@@ -576,6 +619,7 @@ defineExpose({
 </script>
 
 <style scoped>
+/* 基础样式 */
 .lc-form-wrapper {
   width: 100%;
   padding: 10px;
@@ -619,5 +663,47 @@ defineExpose({
   gap: 15px;
   border-top: 1px solid var(--el-border-color-light);
   padding-top: 20px;
+}
+
+/* 紧凑模式样式 */
+.layout-compact.lc-form-wrapper {
+  padding: 6px;
+}
+
+.layout-compact :deep(.el-form-item) {
+  margin-bottom: 14px;
+}
+
+.layout-compact :deep(.el-form-item__label) {
+  font-size: 13px;
+}
+
+.layout-compact :deep(.el-button) {
+  padding: 7px 12px;
+  font-size: 13px;
+}
+
+.layout-compact .audit-panel-area {
+  margin-top: 20px;
+  padding: 14px;
+}
+
+.layout-compact .audit-actions {
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.layout-compact .form-footer-actions {
+  margin-top: 20px;
+  gap: 10px;
+  padding-top: 14px;
+}
+
+.layout-compact :deep(.el-row) {
+  margin: 0 -8px;
+}
+
+.layout-compact :deep(.el-col) {
+  padding: 0 8px;
 }
 </style>

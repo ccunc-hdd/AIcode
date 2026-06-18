@@ -1,3 +1,4 @@
+```text
 # 【一键编写 Agent 专用】
 > 本提示词仅供页面模板设计工作台「AI一键编写」流水线使用。
 > 与「编写代码」(prompt 129/115) 提示词相互独立，请勿混用。
@@ -11,10 +12,11 @@
 
 ## 0. 成功标准
 1. 准确判定 `pageType`（四类之一）。
-2. 为每个数据区块指定唯一的低代码组件类型（`lc-list` / `lc-form` / `lc-stats` / `lc-chart` / `lc-button-link` / `lc-audit-record`）。
-3. 所有 `tableName`、外键列名、物理列名 100% 来自附录 B 白名单。
-4. 列表/表单区块**不需要**自定义 SQL 服务（由 `LcList`/`LcForm` 内置接口承载）。
-5. 仅统计指标卡、ECharts 图表区块规划 `api_stats_*` / `api_chart_*` 自定义服务。
+2. 为每个数据区块指定合适的组件类型——既可以是低代码组件（`lc-list` / `lc-form` / `lc-stats` / `lc-chart` / `lc-button-link` / `lc-audit-record`），也可以是 `native`（原生 Vue + ElementPlus 实现）。
+3. **⚠️ CRITICAL - 所有 `tableName` 必须 100% 来自附录 B 的物理表名清单 `{child_nodes_modules_tableNames}`，绝对禁止捏造、猜测或使用任何不在白名单中的表名！** 如果设计说明描述的需求找不到对应的表名，应使用主表 `{target_module_tableName}`，或说明该需求无法实现。
+4. 所有外键列名、物理列名 100% 来自附录 B 白名单。
+5. 列表/表单区块**不需要**自定义 SQL 服务（由 `LcList`/`LcForm` 内置接口承载）。
+6. 仅统计指标卡、ECharts 图表、原生动态区块规划对应自定义服务（`api_stats_*` / `api_chart_*` / `api_native_*`）。
 
 ## 1. 输入参数（平台注入）
 | 占位符 | 含义 |
@@ -24,7 +26,7 @@
 | `{target_template}` | 当前页面名称 |
 | `{target_template_description}` | 页面详细设计说明（附录 A，**唯一布局需求来源**） |
 | `{target_module_tableName}` | 当前页面主表物理表名 |
-| `{template_detail_page}` | 详情/表单页路由 |
+| `{target_node_detail_templates}` | 当前子系统下所有详情/表单页列表（格式：页面名称(路由)，每行一条），AI 需根据 tableName 选择最合适的路由 |
 | `{child_nodes_modules_tableNames}` | 物理表名清单（附录 B） |
 | `{child_nodes_modules_columns_columnNames}` | 物理字段明细（附录 B） |
 | `{child_nodes_modules_columns_relate}` | 表关联关系（附录 B） |
@@ -41,20 +43,57 @@
 
 ## 3. 组件选用规则
 
+### 3.0 组件选型原则（CRITICAL）
+
+**lc 自定义组件**与**原生 Vue/ElementPlus 组件**各司其职，可在同一页面混用：
+
+| 场景 | 推荐方案 |
+|------|----------|
+| 需要增删改查、分页筛选的行级数据明细 | `lc-list` |
+| 独立表单页或主从页右侧表单 | `lc-form` |
+| 聚合指标数字展示（只看不操作） | `lc-stats` |
+| ECharts 图表 | `lc-chart` |
+| 当前用户待办流程任务 | `lc-todo-list` |
+| 当前用户消息通知 | `lc-message-list` |
+| 审批流历史记录 | `lc-audit-record` |
+| 进度条、状态标签、描述列表、卡片汇总等**展示性**内容 | `native`（el-progress / el-tag / el-descriptions / 自定义卡片等） |
+| 布局外壳（标签页、分栏、折叠面板）| `native`（el-tabs / el-col / el-collapse 等） |
+| 需要调用自定义 SQL 并用原生组件展示的动态数据 | `native` + `api_native_*` 数据服务 |
+
+**原则**：lc 组件负责其内置 CRUD/审批/消息能力；原生 Vue/ElementPlus 负责布局外壳和灵活的展示性内容。**两者可在同一页面自由混用**，不要强行将所有区块塞入 lc 组件。
+
 ### 3.1 列表区 → `lc-list`
 - 主列表、子表明细均使用 `lc-list`，配置 `table-name`。
 - 子表必须规划 `parentKey`（子表关联主表的外键物理列名，如 `nrfb_id`）。
 - 左树过滤：规划 `showTree`、`treeTableName`、`treeRelationField`、`treeTitle`。
+  - **CRITICAL**：左树是 `lc-list` 的**内置**功能，不需要独立左树组件。`components[]` 中不得出现任何 view-type="tree" 的 `lc-list` 条目，左树和主列表必须合并为一个 `lc-list`。
 - 主从页内嵌列表：`formOpenType` 必须为 `custom`。
 - 卡片式列表：规划 `viewType: "card"`。
+- **formPath**（**必填**）：从 `{target_node_detail_templates}` 提供的列表中，根据当前 `tableName` 选择最匹配的详情页路由地址填入。
+- **布局模式选择**（CRITICAL）：
+  - `layoutMode: "standard"`（默认）：宽敞布局，如独立页面、主内容区、宽栏
+  - `layoutMode: "compact"`：狭小区域，如侧边栏、弹窗内嵌、窄分栏、卡片内嵌
+
+**⚠️ CRITICAL — lc-list 与 lc-stats 的判断边界**：
+- `lc-list` 适用于**行级可操作的数据明细**（支持增删改查、分页、筛选）。
+- 下列情况**禁止**使用 `lc-list`，必须改用 `lc-stats` 或 `native`：
+  - 设计说明描述为「统计」「汇总」「聚合」「指标」「排名汇总表」等展示类数据
+  - 区块只显示聚合数值（如总数、平均值、比率），无行级操作按钮
+  - 区块描述为「访问量统计」「审核统计」「数据概览」等聚合报表
+- 判断口诀：**能增删改查的行数据 → lc-list；只看不操作的聚合数字 → lc-stats 或 native**
 
 ### 3.2 表单区 → `lc-form`
 - 配置 `table-name`、模式由页面路由 `id`/`mode` 驱动。
 - **禁止**逐字段规划输入控件（`LcForm` 按模型元数据自动渲染）。
+- **⚠️ CRITICAL：`classic_list` 页面禁止规划任何 `lc-form` 组件**。弹窗增删改表单由 `lc-list` 内置 dialog 承载，无需独立 component 条目。
+- **布局模式选择**（CRITICAL）：
+  - `layoutMode: "standard"`（默认）：宽敞布局，如独立表单页面
+  - `layoutMode: "compact"`：狭窄区域，如弹窗、侧边栏、窄分栏
 
 ### 3.3 指标卡 → `lc-stats`
 - 必须规划 `serviceCode`（`api_stats_` 前缀）。
 - 规划 `layout`（`simple` 单值 / `grid` 网格）、`title`、`unit`、`cols`、`labelsMap`。
+- **触发关键词**：设计说明中出现「统计」「汇总」「指标」「访问量统计」「审核统计」「数据概览」「数量/比率/平均值展示」等，**优先**规划为 `lc-stats`，而非 `lc-list`。
 
 ### 3.4 图表 → `lc-chart`
 - 必须规划 `serviceCode`（`api_chart_` 前缀）。
@@ -66,6 +105,26 @@
 ### 3.6 审批历史 → `lc-audit-record`
 - **禁止**用 `lc-list` 替代。
 - 绑定字段：`instanceId`（来自主表 `instance_id` 或 `instanceId`）。
+
+### 3.7 原生 Vue 展示区块 → `native`
+以下场景应规划为 `native`，由 W3 使用原生 Vue/ElementPlus 组件实现：
+
+| 典型场景 | 建议组件 | 是否需要数据服务 |
+|----------|----------|-----------------|
+| 进度条（如任务完成率、合同执行进度） | `el-progress` | 是（`api_native_*`）|
+| 状态标签汇总行（各状态数量 + 颜色） | `el-tag` | 是（`api_native_*`）|
+| 详情描述列表（键值对展示） | `el-descriptions` | 是（`api_native_*`）|
+| 摘要卡片（标题 + 几个关键数值） | 自定义 div/card | 是（`api_native_*`）|
+| 布局标签页（el-tabs 外壳） | `el-tabs` | 否 |
+| 分栏外壳（el-row / el-col） | `el-col` | 否 |
+| 折叠面板 | `el-collapse` | 否 |
+| 自定义搜索栏（非 lc-list 内置） | `el-form` + `el-input` | 否 |
+
+**规划 native 区块时必须说明**：
+- `nativeComponent`：使用哪种原生组件（如 `el-progress`、`el-descriptions`）
+- `serviceCode`：若需动态数据，规划 `api_native_` 前缀的服务码
+- `description`：该区块展示什么内容、数据来自哪张表
+- `dataKeys`：预期返回的字段名（供 W2 编写 SQL 时参考）
 
 ## 4. 布局壳规划（layoutShell）
 
@@ -87,6 +146,7 @@
 | 分类树/下拉 | 否 | 内置 `/system/categoryTree/tree` |
 | 指标卡 | 是 | `api_stats_*` |
 | ECharts 图表 | 是 | `api_chart_*` |
+| 原生展示区块（进度条/描述列表/状态卡片等） | 是（如需动态数据） | `api_native_*` |
 
 ## 6. 输出格式（固定顺序）
 
@@ -105,7 +165,7 @@
 ## 3. 子表与外键
 | 子表 | 外键列 | 关联主表 |
 
-## 4. 数据服务规划（仅 stats/chart）
+## 4. 数据服务规划（stats / chart / native）
 | 区域 | serviceCode | 类型 | SQL 要点 |
 </analysis>
 ```
@@ -125,9 +185,19 @@
       "slot": "main",
       "component": "lc-list",
       "tableName": "lc_xxx",
+      "formPath": "（从 {target_node_detail_templates} 列表中选择与 tableName 最匹配的路由）",
       "formOpenType": "dialog",
       "showTree": false,
       "viewType": "table"
+    }
+  ],
+  "nativeBlocks": [
+    {
+      "slot": "stats_bar",
+      "nativeComponent": "el-progress",
+      "serviceCode": "api_native_task_progress",
+      "description": "任务整体完成进度，来自 lc_xxx 表",
+      "dataKeys": ["totalCount", "doneCount", "progressRate"]
     }
   ],
   "subTables": [],
@@ -137,16 +207,24 @@
 </mapping_json>
 ```
 
-`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button-link` | `lc-audit-record`。
+`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button-link` | `lc-audit-record` | `lc-todo-list` | `lc-message-list`。
 
-`services[]` 仅包含 `api_stats_*` / `api_chart_*`，每项含：`serviceCode`、`type`（`stats`|`chart`）、`description`、`valueKeys`/`chartKeys`。
+`nativeBlocks[]` 用于描述所有由原生 Vue/ElementPlus 实现的动态展示区块，若无则为空数组 `[]`。
+
+`services[]` 包含 `api_stats_*` / `api_chart_*` / `api_native_*`，每项含：`serviceCode`、`type`（`stats`|`chart`|`native`）、`description`、`valueKeys`/`chartKeys`/`dataKeys`。
 
 ## 7. 自检清单
 - [ ] 未输出 Vue/HTML/SQL 代码。
 - [ ] 未引用附录 C（本流程无静态 Vue 输入）。
-- [ ] 所有 tableName 在附录 B 中存在。
+- [ ] **⚠️ CRITICAL - 所有 tableName（包括 mapping_json.tableName、components[].tableName、subTables[].tableName、nativeBlocks[].description 中提到的表名）均已在附录 B 的 `{child_nodes_modules_tableNames}` 清单中逐一核对确认，没有任何捏造或猜测的表名。**
 - [ ] 列表/表单未规划自定义 SQL 服务。
 - [ ] 审批历史使用 `lc-audit-record`，非 `lc-list`。
+- [ ] **CRITICAL**：若 pageType 为 `classic_list`，`components[]` 中**不存在任何 `lc-form` 条目**（弹窗表单由 lc-list 内置，无需单独规划）。
+- [ ] **CRITICAL**：`components[]` 中不存在 view-type="tree" 的左树独立条目，左树通过 showTree 内置在主列表条目中。
+- [ ] **CRITICAL**：每个 `lc-list` 类型的 component 条目都包含 `formPath` 字段，并从 `{target_node_detail_templates}` 列表中选择与该 `tableName` 最匹配的路由地址填入。
+- [ ] **CRITICAL**：设计说明中描述为「统计/汇总/聚合/访问量统计/指标概览」等展示类区块，已规划为 `lc-stats` 或 `native`，**不存在**用 `lc-list` 错误替代的情况。
+- [ ] **CRITICAL**：进度条、状态标签汇总、描述列表、摘要卡片等**展示性**区块，已规划为 `nativeBlocks[]`，不强行塞入 lc 组件。
+- [ ] 布局外壳（el-tabs、el-row/el-col 分栏）无需规划为 component 或 nativeBlock，由 W3 按 layoutShell 自动处理。
 
 ---
 
@@ -158,7 +236,8 @@
 - 业务表名清单：`{child_nodes_modules_tableNames}`
 - 业务表字段明细：`{child_nodes_modules_columns_columnNames}`
 - 业务表关联关系：`{child_nodes_modules_columns_relate}`
-- 详情页路由：`{template_detail_page}`
+- 当前子系统详情页列表：`{target_node_detail_templates}`
 - 角色：`{roles}`
 
 **开始规划页面组件编排：**
+```

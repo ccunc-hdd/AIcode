@@ -11,7 +11,7 @@
     <lc-list
       ref="lcListRef"
       table-name="{主表物理表名}"
-      form-path="{template_detail_page}"
+      form-path="《从 {target_node_detail_templates} 列表中选择与主表最匹配的路由》"
       form-open-type="dialog"
       :show-tree="{true|false}"
     />

@@ -1,17 +1,20 @@
+﻿```text
 # 【一键编写 Agent 专用】
-> 步骤 W2/3：仅为 `api_stats_*` / `api_chart_*` 编写 SQL（**不编写列表查询 SQL**）。
+> 步骤 W2/3：为 `api_stats_*` / `api_chart_*` / `api_native_*` 编写 SQL（**不编写列表查询 SQL**）。
 
 ## 【流水线定位】
 - 输入：步骤 W1 编排方案（附录 A）。
 - 输出：`<sql_block>` 围栏内的 SQL 清单。
-- **跳过条件**：若 W1 的 `services[]` 为空，平台不调用本步骤。
+- **跳过条件**：若 W1 的 `services[]` 为空且 `nativeBlocks[]` 无需数据服务，平台不调用本步骤。
 
-# 任务：为统计指标与图表编写 MySQL 查询
+# 任务：为统计指标、图表及原生展示区块编写 MySQL 查询
 
 ## 0. 成功标准
-- 仅为 W1 规划的 `api_stats_*` / `api_chart_*` 服务编写 SQL。
-- 所有列名来自附录 B，禁止捏造字段。
-- 图表/指标输出别名使用小驼峰（camelCase）。
+- 为 W1 规划的全部服务编写 SQL：包括 `api_stats_*`、`api_chart_*`、`api_native_*`。
+- **⚠️ CRITICAL - 所有 SQL 中引用的物理表名必须 100% 来自附录 A（W1 编排方案）中已确认的 tableName，绝对禁止在 SQL 中使用任何 W1 未提及的表名！** 如果需要多表关联，只能使用 W1 mapping_json 中 components[]、subTables[]、nativeBlocks[] 里已出现的表名。
+- **⚠️ CRITICAL - 所有物理列名必须 100% 来自附录 B 的字段白名单，禁止捏造任何字段！**
+- 图表/指标/原生区块输出别名使用小驼峰（camelCase）。
+- 每个 `api_native_*` SQL 的返回字段需与 W1 `nativeBlocks[].dataKeys` 对应。
 
 ## 1. 输入参数
 | 占位符 | 含义 |
@@ -21,21 +24,52 @@
 | `{child_nodes_modules_columns_columnNames}` | 字段白名单（附录 B） |
 | `[请在此处粘贴步骤W1编排方案]` | W1 分析 + mapping_json（附录 A） |
 
-## 2. SQL 硬性红线
+## 2. 服务类型说明
 
-### 2.1 敏感词屏蔽
-禁止 SQL 中出现独立单词：`delete`, `drop`, `alter`, `truncate`, `create`, `rollback`, `rename`, `comment`, `grant`, `revoke`, `commit`。
+| 服务码前缀 | 用途 | 典型 SQL 特征 |
+|-----------|------|--------------|
+| `api_stats_*` | lc-stats 指标卡 | `SELECT COUNT(*) / SUM(col)` 等聚合，返回单行 |
+| `api_chart_*` | lc-chart 图表 | `GROUP BY` 维度列，返回多行序列数据 |
+| `api_native_*` | 原生 Vue 展示区块（进度条、描述列表、状态卡片等） | 按 W1 `nativeBlocks[].dataKeys` 定义字段，可返回单行或多行 |
 
-### 2.2 多表查询
+## 3. SQL 硬性红线
+
+### 3.1 高危操作禁止
+生成的 SQL **只允许 SELECT 查询语句**，严禁出现任何数据修改或结构变更操作。
+
+**⚠️ CRITICAL — 平台对 SQL 全文（含注释、字符串值）进行安全扫描，以下词汇出现在 SQL 任意位置（包括 `-- 注释` 和 `'字符串'`）都会被系统拦截，绝对不能出现**：
+- 行级移除操作关键字：delet-e（去掉中间连字符即为禁词，禁止拼写完整）
+- 表级移除操作关键字：dr-op
+- 结构变更关键字：alt-er
+- 批量清空关键字：truncat-e
+- 对象创建关键字：creat-e
+- 事务回滚关键字：rollbac-k
+- 权限授予关键字：gran-t
+- 权限撤销关键字：revok-e
+- 事务提交关键字：commi-t
+
+**违规示例（绝对禁止）**：
+```sql
+-- ❌ 注释中含禁词：-- filter out deleted rows
+-- ❌ 字符串值中含禁词：WHERE t.status != 'deleted'
+-- ❌ 字段值中含禁词：AND t.op_type = 'delete'
+```
+
+**合规写法**：注释和字符串值**只使用中文**，字段过滤使用系统约定的数字/字母状态码。
+
+**判断准则**：输出 SQL 前，逐字检查每个 `--` 注释行和每个 `'字符串'` 值，确保不含上述禁词。
+
+### 3.2 多表查询
 - 仅允许 `LEFT JOIN`。
 - SELECT/WHERE 列必须带表别名前缀。
 
-### 2.3 统计类 SQL 规范
+### 3.3 统计类 SQL 规范
 - 指标卡（stats）：通常 `SELECT COUNT(*) AS totalNum` 或 `SUM(col) AS totalAmount`，返回单行。
 - 图表（chart）：通常 `GROUP BY` 维度列，返回多行序列数据。
-- 逻辑删除表加 `t.del_flag = '0'`。
+- 原生区块（native）：按 W1 `nativeBlocks[].dataKeys` 决定字段，可单行或多行。
+- 逻辑删除过滤：加 `t.del_flag = '0'` 条件（`del_flag` 是物理字段名，注意：注释中**禁止**写 delete/deleted 等词，只用中文注释如 `-- 过滤已移除数据`）。
 
-## 3. 输出格式
+## 4. 输出格式
 ```text
 <sql_block>
 -- service: api_stats_pending_count
@@ -53,6 +87,16 @@ FROM lc_nrfb t
 WHERE t.del_flag = '0' AND t.create_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
 GROUP BY DATE(t.create_time)
 ORDER BY statDate;
+
+-- service: api_native_task_progress
+-- type: native
+-- description: 任务整体完成进度，返回 totalCount、doneCount、progressRate
+SELECT
+  COUNT(*) AS totalCount,
+  SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) AS doneCount,
+  ROUND(SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) AS progressRate
+FROM lc_task t
+WHERE t.del_flag = '0';
 </sql_block>
 ```
 
@@ -61,11 +105,14 @@ ORDER BY statDate;
 - `-- service` / `-- type` / `-- description` 仅作为元信息分隔符，不属于 SQL，不要把多条 `SELECT` 拼成一条 SQL。
 - 禁止输出 Vue 代码或 JSON。
 
-## 4. 自检
+## 5. 自检
 - [ ] 未编写列表分页查询 SQL（列表由 LcList 内置接口处理）。
-- [ ] 每个 serviceCode 与 W1 `services[]` 一一对应。
+- [ ] 每个 serviceCode 与 W1 `services[]` 或 `nativeBlocks[].serviceCode` 一一对应。
 - [ ] 每个 `-- service:` 下方只有 1 条 `SELECT`，且以 `;` 结束。
-- [ ] 所有物理列名在附录 B 中存在。
+- [ ] **⚠️ CRITICAL - 所有 SQL 中的物理表名均已与附录 A（W1 编排方案）中 mapping_json 的 tableName 逐一核对，没有任何新增或捏造的表名。**
+- [ ] **⚠️ CRITICAL - 所有物理列名均已在附录 B 字段白名单中逐一核对，没有任何捏造或猜测的字段。**
+- [ ] `api_native_*` SQL 返回的字段名与 W1 `nativeBlocks[].dataKeys` 完全匹配。
+- [ ] **⚠️ CRITICAL — 安全扫描自检**：逐行检查全部输出 SQL（包括所有 -- 注释 行和所有 '字符串值'），确认不含任何高危操作词汇（行移除、行移除d、表移除、结构变更等英文词），若存在则替换为中文注释或使用数字状态码。
 
 ---
 
@@ -77,4 +124,5 @@ ORDER BY statDate;
 ## 附录 B：物理字段白名单
 `{child_nodes_modules_columns_columnNames}`
 
-**开始编写 stats/chart SQL：**
+**开始编写 stats/chart/native SQL：**
+```

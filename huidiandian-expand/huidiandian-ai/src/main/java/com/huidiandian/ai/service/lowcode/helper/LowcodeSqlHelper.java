@@ -387,14 +387,22 @@ public class LowcodeSqlHelper {
             return physicalColumnError;
         }
 
-        String lowerSql = sql.toLowerCase();
+        // 安全校验：先剥离注释和字符串字面量，再做关键字扫描，
+        // 避免注释/字段值中含 delete 等词被误拦截。
+        String sqlForCheck = stripCommentsAndStrings(sql);
+        String firstToken = getFirstSqlToken(sqlForCheck);
+        if (!"select".equalsIgnoreCase(firstToken)) {
+            return "安全拦截：数据服务只允许 SELECT 查询语句，检测到非查询操作: " + firstToken.toUpperCase();
+        }
+        // 双重防护：对净 SQL token 再做关键字黑名单扫描
+        String lowerSql = sqlForCheck.toLowerCase();
         String[] bannedKeywords = {
             "delete", "drop", "alter", "truncate", "create",
-            "rollback", "rename", "comment", "grant", "revoke", "commit"
+            "rollback", "rename", "grant", "revoke", "commit"
         };
         for (String keyword : bannedKeywords) {
-            if (lowerSql.matches(".*\\b" + keyword + "\\b.*")) {
-                return "安全规则拦截：包含禁止使用的敏感词 [" + keyword + "]";
+            if (lowerSql.matches("(?s).*\\b" + keyword + "\\b.*")) {
+                return "安全拦截：数据服务不允许执行修改数据库结构或高危管理操作！检测到敏感词: " + keyword;
             }
         }
 
@@ -864,6 +872,80 @@ public class LowcodeSqlHelper {
 
     public boolean isEndDateParam(String paramName) {
         return "endDate".equals(paramName) || paramName.endsWith("End") || paramName.endsWith("_end");
+    }
+
+
+    /**
+     * Strip SQL comments (-- line, block) and single-quoted string literals.
+     * Returns only raw SQL tokens to avoid false positives during keyword scan.
+     */
+    private String stripCommentsAndStrings(String sql) {
+        if (sql == null) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        int i = 0;
+        int len = sql.length();
+        while (i < len) {
+            char c = sql.charAt(i);
+            // Single-quoted string: replace with space
+            if (c == '\'') {
+                sb.append(' ');
+                i++;
+                while (i < len) {
+                    char sc = sql.charAt(i);
+                    i++;
+                    if (sc == '\'') {
+                        if (i < len && sql.charAt(i) == '\'') {
+                            i++;
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                continue;
+            }
+            // -- line comment: skip to end of line
+            if (c == '-' && i + 1 < len && sql.charAt(i + 1) == '-') {
+                while (i < len && sql.charAt(i) != '\n') {
+                    i++;
+                }
+                sb.append(' ');
+                continue;
+            }
+            // /* */ block comment: replace with space
+            if (c == '/' && i + 1 < len && sql.charAt(i + 1) == '*') {
+                i += 2;
+                while (i + 1 < len && !(sql.charAt(i) == '*' && sql.charAt(i + 1) == '/')) {
+                    i++;
+                }
+                i += 2;
+                sb.append(' ');
+                continue;
+            }
+            sb.append(c);
+            i++;
+        }
+        return sb.toString();
+    }
+
+    /**
+     * Extract the first letter-only token from the stripped SQL.
+     * Used to confirm the statement starts with SELECT.
+     */
+    private String getFirstSqlToken(String cleanSql) {
+        if (cleanSql == null) {
+            return "";
+        }
+        String trimmed = cleanSql.trim();
+        if (trimmed.isEmpty()) {
+            return "";
+        }
+        int end = 0;
+        while (end < trimmed.length() && Character.isLetter(trimmed.charAt(end))) {
+            end++;
+        }
+        return end > 0 ? trimmed.substring(0, end) : trimmed.substring(0, 1);
     }
 
 }
