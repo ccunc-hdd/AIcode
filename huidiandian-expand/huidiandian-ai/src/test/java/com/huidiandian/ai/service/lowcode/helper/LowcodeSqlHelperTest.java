@@ -255,6 +255,57 @@ class LowcodeSqlHelperTest {
                 "修复后 SQL 不应还含有 t.rdjjfztj_id：" + fixed);
     }
 
+    @Test
+    void autoFixSql_fixesGroupByStatsSqlWithUnknownColumns() {
+        // 验证：统计 SQL 中 GROUP BY 引用了主表不存在的列，且 SELECT 也引用了这些列，修复应该：
+        // 1. SELECT 中不存在列 替换为 '' AS 列名
+        // 2. GROUP BY 中不存在列 彻底删除
+        SysLcPageSource source = new SysLcPageSource();
+        source.setModelTableName("lc_rdsqgl");
+
+        // AI 对统计图表 SQL 自效 4 个不存在列： rdjjfztj_id, fzdxqd_id, zbwyhys_id, zzsq_id
+        String sql = "SELECT t.rdjjfztj_id, t.fzdxqd_id, t.zbwyhys_id, t.zzsq_id, COUNT(*) AS cnt\n"
+                + "FROM lc_rdsqgl t\n"
+                + "WHERE t.del_flag = '0'\n"
+                + "GROUP BY t.rdjjfztj_id, t.fzdxqd_id, t.zbwyhys_id, t.zzsq_id";
+
+        String fixed = sqlHelper.autoFixSql(sql, source);
+
+        // SELECT 中不存在列应被替换为 '' AS xxx，而不是保留 t.xxx
+        assertTrue(!fixed.contains("t.rdjjfztj_id"),
+                "SELECT/GROUP BY 中不存在列应被删除/替换: " + fixed);
+        assertTrue(!fixed.contains("t.fzdxqd_id"),
+                "SELECT/GROUP BY 中不存在列应被删除/替换: " + fixed);
+        assertTrue(!fixed.contains("t.zbwyhys_id"),
+                "SELECT/GROUP BY 中不存在列应被删除/替换: " + fixed);
+        assertTrue(!fixed.contains("t.zzsq_id"),
+                "SELECT/GROUP BY 中不存在列应被删除/替换: " + fixed);
+        // 合法列应保留
+        assertTrue(fixed.contains("COUNT(*) AS cnt"), "聚合函数应保留: " + fixed);
+        assertTrue(fixed.contains("t.del_flag"), "WHERE 条件应保留: " + fixed);
+    }
+
+    @Test
+    void autoFixSql_handlesSubstringFromFunctionInSelectCorrectly() {
+        // 验证：当 SELECT 中包含 SUBSTRING(t.col FROM 1 FOR n) 语法时，
+        // fixSelectClauseUnknownColumns 不应迁误删除函数内 FROM 前的有效列引用
+        SysLcPageSource source = new SysLcPageSource();
+        source.setModelTableName("lc_rdsqgl");
+
+        // SUBSTRING(t.r_sqrq FROM 1 FOR 4) 中的 FROM 是函数内的，不是主句 FROM
+        String sql = "SELECT SUBSTRING(t.r_sqrq FROM 1 FOR 4) AS year, t.rdjjfztj_id AS fakeCol, COUNT(*) AS cnt\n"
+                + "FROM lc_rdsqgl t\n"
+                + "WHERE t.del_flag = '0'\n"
+                + "GROUP BY SUBSTRING(t.r_sqrq FROM 1 FOR 4), t.rdjjfztj_id";
+
+        String fixed = sqlHelper.autoFixSql(sql, source);
+
+        // r_sqrq 是合法列，应保留
+        assertTrue(fixed.contains("t.r_sqrq"), "合法列 r_sqrq 应保留: " + fixed);
+        // 不存在列 rdjjfztj_id 应被替换/删除
+        assertTrue(!fixed.contains("t.rdjjfztj_id"), "不存在列 rdjjfztj_id 应被修复: " + fixed);
+    }
+
     private static final class StubModelService implements ISysLcModelService {
         @Override
         public List<SysLcModelTable> selectModelTableListWithParam(SysLcModelTable sysLcModelTable) {

@@ -801,10 +801,11 @@ public class LowcodeSqlHelper {
      * 修复 SELECT 子句中的不存在列：将 t.unknown_col 替换为 '' AS unknown_col
      */
     private String fixSelectClauseUnknownColumns(String sql, String alias, Set<String> allowedCols) {
-        // 找到 SELECT 和 FROM 之间的部分
+        // 找到 SELECT 和主句 FROM 之间的部分
+        // 注意：必须使用 findMainFromPosition 跳过括号内的 FROM（如 SUBSTRING(t.col FROM 1 FOR 4)）
         int selectEnd = findKeywordPosition(sql, "SELECT") + 6;
-        int fromStart = findKeywordPosition(sql, "FROM");
-        
+        int fromStart = findMainFromPosition(sql, selectEnd);
+
         if (selectEnd >= fromStart || fromStart == -1) {
             return sql;
         }
@@ -820,7 +821,7 @@ public class LowcodeSqlHelper {
         while (matcher.find()) {
             String col = matcher.group(1);
             String aliasName = matcher.group(3) != null ? matcher.group(3) : col;
-            
+
             if (!allowedCols.contains(col) && !allowedCols.contains(LowcodeVueTextUtil.toCamelCase(col))) {
                 // 替换为 '' AS aliasName
                 String replacement = "'' AS " + aliasName;
@@ -834,6 +835,51 @@ public class LowcodeSqlHelper {
         matcher.appendTail(sb);
 
         return sql.substring(0, selectEnd) + sb.toString() + sql.substring(fromStart);
+    }
+
+    /**
+     * 查找 SQL 中主句的 FROM 关键字位置（跳过括号内的 FROM，如函数参数或子查询中的 FROM）。
+     * 通过括号深度追踪实现：只有括号深度为 0 时的 FROM 才是主句的 FROM。
+     *
+     * @param sql      待扫描的 SQL 字符串
+     * @param startPos 开始扫描的起始位置（通常是 SELECT 关键字结束位置）
+     * @return 主句 FROM 关键字的起始位置；未找到则返回 -1
+     */
+    private int findMainFromPosition(String sql, int startPos) {
+        if (sql == null || startPos >= sql.length()) {
+            return -1;
+        }
+        String upper = sql.toUpperCase();
+        int depth = 0;
+        int i = startPos;
+        while (i < upper.length()) {
+            char c = upper.charAt(i);
+            if (c == '(') {
+                depth++;
+                i++;
+            } else if (c == ')') {
+                depth--;
+                i++;
+            } else if (c == '\'' ) {
+                // 跳过字符串字面量
+                i++;
+                while (i < upper.length() && upper.charAt(i) != '\'') {
+                    i++;
+                }
+                i++;
+            } else if (depth == 0 && upper.startsWith("FROM", i)) {
+                // 确认 FROM 是独立关键字（前后不能是字母/数字/下划线）
+                boolean validStart = i == 0 || !Character.isLetterOrDigit(upper.charAt(i - 1)) && upper.charAt(i - 1) != '_';
+                boolean validEnd = i + 4 >= upper.length() || !Character.isLetterOrDigit(upper.charAt(i + 4)) && upper.charAt(i + 4) != '_';
+                if (validStart && validEnd) {
+                    return i;
+                }
+                i += 4;
+            } else {
+                i++;
+            }
+        }
+        return -1;
     }
 
     /**
