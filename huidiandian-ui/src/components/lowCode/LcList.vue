@@ -674,7 +674,7 @@ const props = defineProps({
   // 工具栏显示的按钮列表，可选值：add (新增)、batchDelete (批量删除)、batchSubmitReview (批量提审)、batchAudit (批量审核)、import (导入)、export (导出)、batchEdit (批量修改)
   toolbarButtons: {
     type: Array,
-    default: () => []
+    default: () => ['add', 'batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit', 'copy']
   },
   // 是否显示高级搜索按钮
   showAdvanced: {
@@ -684,7 +684,7 @@ const props = defineProps({
   // 表格行/卡片操作列显示的按钮列表，可选值：edit (修改)、delete (删除)、submit (提交审核)、audit (审核)、view (查看)
   rowButtons: {
     type: Array,
-    default: () => ['view']
+    default: () => ['view', 'edit', 'delete', 'submit', 'audit']
   },
   // 是否显示查询区域
   showSearch: {

@@ -4043,4 +4043,77 @@ const displayedRecipients = computed(() => recipientSelection.value.slice(0, 10)
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
 }
+
+/* ==================== 按钮统一样式优化 ==================== */
+
+/* 默认尺寸按钮 */
+:deep(.el-button) {
+  min-height: 32px;
+  padding: 8px 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 13px;
+  border-radius: 4px;
+  transition: all 0.28s ease;
+}
+
+/* small 尺寸按钮 */
+:deep(.el-button--small) {
+  min-height: 28px;
+  padding: 5px 12px;
+  font-size: 12px;
+}
+
+/* mini 尺寸按钮 */
+:deep(.el-button--mini) {
+  min-height: 24px;
+  padding: 4px 10px;
+  font-size: 12px;
+}
+
+/* 文字/链接类型按钮不设内边距限制 */
+:deep(.el-button--text),
+:deep(.el-button--link) {
+  min-height: auto;
+  padding: 2px 6px;
+  border: none;
+  background: transparent;
+}
+
+/* 按钮图标与文字对齐 */
+:deep(.el-button i),
+:deep(.el-button .el-icon) {
+  margin-right: 3px;
+  font-size: 14px;
+  color: inherit;
+  flex-shrink: 0;
+}
+
+:deep(.el-button--mini i),
+:deep(.el-button--mini .el-icon) {
+  font-size: 12px;
+}
+
+:deep(.el-button--small i),
+:deep(.el-button--small .el-icon) {
+  font-size: 13px;
+}
+
+/* 空图标按钮处理（仅图标的按钮） */
+:deep(.el-button:not(.el-button--text):not(.el-button--link)) {
+  white-space: nowrap;
+  line-height: 1;
+}
+
+/* 操作栏按钮组间距统一 */
+:deep(.toolbar) .el-button + .el-button {
+  margin-left: 8px;
+}
+
+:deep(.form-actions) .el-button + .el-button {
+  margin-left: 12px;
+}
+
 </style>

@@ -32,6 +32,9 @@
               <div class="notice-title">{{ notice.title }}</div>
               <div class="notice-date">{{ notice.publishDate }}</div>
             </div>
+            <div v-if="noticeList.length === 0" class="empty-placeholder">
+              <el-icon size="32px" color="#bbb"><Box /></el-icon><br>暂无公告
+            </div>
           </div>
         </div>
       </div>
@@ -57,7 +60,9 @@
                 <div class="message-time">{{ msg.receiveTime }}</div>
               </div>
             </div>
-            <div v-if="filteredMessageList.length === 0" class="empty-placeholder">暂无消息</div>
+            <div v-if="filteredMessageList.length === 0" class="empty-placeholder">
+              <el-icon size="32px" color="#bbb"><Box /></el-icon><br>暂无消息
+            </div>
           </div>
           <el-button v-if="unreadCount > 0" class="mark-all-read-btn" @click="markAllAsRead">全部标为已读</el-button>
         </div>
@@ -83,6 +88,9 @@
                 <span class="todo-source">{{ todo.source }}</span>
                 <span class="todo-deadline">{{ todo.planDate }}</span>
               </div>
+            </div>
+            <div v-if="todoList.length === 0" class="empty-placeholder">
+              <el-icon size="32px" color="#bbb"><Box /></el-icon><br>暂无待办
             </div>
           </div>
           <div class="pagination-bar" v-if="todoTotal > pageSize">
@@ -186,7 +194,7 @@
 
 <script setup>
 import { ref, computed, onMounted, shallowRef, defineAsyncComponent } from 'vue';
-import { User, Clock } from '@element-plus/icons-vue'
+import { User, Clock, Box } from '@element-plus/icons-vue'
 import { useRoute, useRouter } from 'vue-router';
 import { ElMessage } from 'element-plus';
 import { listNoticeTop, markNoticeRead, getNotice } from '@/api/system/notice'
@@ -882,10 +890,11 @@ html, body {
 }
 
 .empty-placeholder {
+  padding: 24px;
   text-align: center;
-  color: #909399;
-  padding: 30px 0;
-  font-size: 14px;
+  color: #bbb;
+  font-size: 12px;
+  line-height: 1.8;
 }
 
 .mark-all-read-btn {
@@ -1075,16 +1084,16 @@ html, body {
   border: none;
 }
 
-  .loading-content {
-    text-align: center;
-    padding: 20px 0;
-  }
+.loading-content {
+  text-align: center;
+  padding: 20px 0;
+}
 
-  .loading-text {
-    margin-top: 16px;
-    color: #606266;
-    font-size: 14px;
-  }
+.loading-text {
+  margin-top: 16px;
+  color: #606266;
+  font-size: 14px;
+}
 </style>
 
 <style lang="scss">
