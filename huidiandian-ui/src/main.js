@@ -132,7 +132,11 @@ import LcForm from '@/components/lowCode/LcForm.vue'
 import LcList from '@/components/lowCode/LcList.vue'
 import LcChart from '@/components/lowCode/LcChart.vue'
 import LcStats from '@/components/lowCode/LcStats.vue'
+import LcButton from '@/components/lowCode/LcButton.vue'
 import LcButtonLink from '@/components/lowCode/LcButtonLink.vue'
+import LcAuditRecord from '@/components/lowCode/LcAuditRecord.vue'
+import LcMessageList from '@/components/lowCode/LcMessageList.vue'
+import LcTodoList from '@/components/lowCode/LcTodoList.vue'
 
 // 全局组件挂载
 app.component('DictTag', DictTag)
@@ -153,7 +157,11 @@ app.component('LcForm', LcForm)
 app.component('LcList', LcList)
 app.component('LcChart', LcChart)
 app.component('LcStats', LcStats)
+app.component('LcButton', LcButton)
 app.component('LcButtonLink', LcButtonLink)
+app.component('LcAuditRecord', LcAuditRecord)
+app.component('LcMessageList', LcMessageList)
+app.component('LcTodoList', LcTodoList)
 app.component('MonacoEditor', MonacoEditor)
 app.component('RelatedField', RelatedField)
 app.component('HeaderSearch', HeaderSearch)
@@ -270,7 +278,13 @@ window.LcForm = LcForm;
 window.LcList = LcList;
 window.LcChart = LcChart;
 window.LcStats = LcStats;
+window.LcButton = LcButton;
 window.LcButtonLink = LcButtonLink;
+window.LcAuditRecord = LcAuditRecord;
+window.LcMessageList = LcMessageList;
+window.LcTodoList = LcTodoList;
+import { getLcData } from '@/api/lc/dataService';
+window.getLcData = getLcData;
 // 异步组件在 window 上也通过异步导出
 window.DataServiceDialog = DataServiceDialog;
 window.ApiTestDialog = ApiTestDialog;

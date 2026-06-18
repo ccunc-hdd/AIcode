@@ -67,7 +67,11 @@ public class LowcodeWriteSqlStepService {
                 prompt += "\n\n【上次 SQL Dry-run 失败，请根据以下错误信息修正】\n"
                         + "错误信息：" + sqlErrorContext + "\n"
                         + "失败的SQL：\n" + lastFailedSql + "\n"
-                        + "请仔细检查上述SQL，对照附录B的字段白名单，修正所有错误后重新输出。";
+                        + "⚠️ 修正要求：\n"
+                        + "1. 表名规则：物理表名必须 100% 来自附录 A（W1 编排方案）中的 tableName，检查 mapping_json 的 components[]、subTables[]、nativeBlocks[] 里已确认的表名，只能使用这些表名！\n"
+                        + "2. 列名规则：物理列名必须 100% 来自附录 B 字段白名单，禁止捏造任何字段！\n"
+                        + "3. 如果表名错误，必须替换为附录 A 中正确的表名；如果列名不存在，SELECT 展示列改写为 '' AS 列名，条件列彻底删除。\n"
+                        + "请仔细检查上述 SQL，严格按照附录 A 的表名和附录 B 的字段白名单修正所有错误后重新输出。";
             }
             String result = agentLlmClient.generate("write-w2-sql", systemPrompt, prompt, retry);
             String sqlBlock = extractSqlBlock(result);

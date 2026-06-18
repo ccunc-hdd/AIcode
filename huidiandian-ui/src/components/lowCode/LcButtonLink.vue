@@ -12,63 +12,80 @@
   >
     <slot>{{ name }}</slot>
   </el-button>
+
+  <el-dialog
+    v-model="dialogVisible"
+    :title="dialogTitle || name"
+    width="80%"
+    append-to-body
+    destroy-on-close
+    class="lc-button-link-dialog"
+  >
+    <DynamicRenderer
+      v-if="dialogVisible"
+      :key="`dialog_${dialogPath}`"
+      :path="dialogPath"
+      @close="dialogVisible = false"
+      @success="handleDialogSuccess"
+    />
+  </el-dialog>
 </template>
 
 <script setup>
+import { ref } from 'vue'
 import { useRouter } from 'vue-router'
+import DynamicRenderer from './DynamicRenderer.vue'
 
 const props = defineProps({
-  // 按钮名称
   name: {
     type: String,
     default: '跳转链接'
   },
-  // 链接地址：支持内部路由路径 (如 /dynamic/lc_cgd/form) 或外部完整 URL (如 http://baidu.com)
   link: {
     type: String,
     required: true
   },
-  // 按钮类型，可选值：primary | success | warning | danger | info | text
   type: {
     type: String,
     default: 'primary'
   },
-  // 按钮图标 (Element Plus Icon 名称)
   icon: {
     type: String,
     default: ''
   },
-  // 是否朴素按钮
   plain: {
     type: Boolean,
     default: false
   },
-  // 是否圆角按钮
   round: {
     type: Boolean,
     default: false
   },
-  // 是否圆形按钮
   circle: {
     type: Boolean,
     default: false
   },
-  // 按钮尺寸，可选值：large | default | small
   size: {
     type: String,
     default: ''
   },
-  // 是否禁用状态
   disabled: {
     type: Boolean,
     default: false
   },
-  // 打开方式，可选值：_self (当前窗口打开)、_blank (新窗口打开)
   target: {
     type: String,
-    default: '_self'
+    default: 'dialog',
+    validator: (value) => ['_self', '_blank', 'dialog'].includes(value)
+  },
+  dialogTitle: {
+    type: String,
+    default: ''
   }
 })
+
+const dialogVisible = ref(false)
+const dialogPath = ref('')
 
 const router = useRouter()
 
@@ -81,31 +98,36 @@ const getRoutePath = (path) => {
 const handleNavigate = () => {
   if (!props.link) return
 
-  // 判断是否为外部链接
   const isExternal = /^(https?:)?\/\//.test(props.link)
   
-  if (isExternal) {
-    if (props.target === '_blank') {
+  if (props.target === '_blank') {
+    if (isExternal) {
       window.open(props.link, '_blank')
     } else {
-      window.location.href = props.link
-    }
-  } else {
-    // 内部页面跳转
-    if (props.target === '_blank') {
       const resolved = router.resolve(getRoutePath(props.link))
       window.open(resolved.href, '_blank')
+    }
+  } else if (props.target === '_self') {
+    if (isExternal) {
+      window.location.href = props.link
     } else {
       router.push(getRoutePath(props.link))
     }
+  } else {
+    dialogPath.value = isExternal ? props.link : getRoutePath(props.link)
+    dialogVisible.value = true
   }
+}
+
+const handleDialogSuccess = () => {
+  dialogVisible.value = false
 }
 
 /* 使用说明
 # LcButtonLink 按钮链接组件
 
 ## 1. 简介
-一个低代码平台中极其通用的按钮导航链接组件，可根据提供的链接地址自动识别内部单页面路由跳转与外部 URL 新窗口打开，并且带有微妙悬浮微动画。
+一个低代码平台中极其通用的按钮导航链接组件，可根据提供的链接地址自动识别内部单页面路由跳转与外部 URL 新窗口打开，并且带有微妙悬浮微动画。默认使用 dialog 弹窗打开内部页面。
 
 ## 2. 属性 (Props)
 | 属性名 | 类型 | 默认值 | 必填 | 说明 |
@@ -114,7 +136,8 @@ const handleNavigate = () => {
 | link | String | - | 是 | 跳转目标地址，如 `/dynamic/lc_cgd/form` 或 `https://www.google.com` |
 | type | String | 'primary' | 否 | 按钮样式类型，同 Element Plus 规范 |
 | icon | String | '' | 否 | 图标名称，如 `Plus`, `Search`, `Edit`, `Delete` 等 |
-| target | String | '_self' | 否 | 打开窗口模式：`_self` (当前窗口跳转)、`_blank` (新窗口打开) |
+| target | String | 'dialog' | 否 | 打开窗口模式：`dialog` (弹窗打开，默认)、`_self` (当前窗口跳转)、`_blank` (新窗口打开) |
+| dialogTitle | String | '' | 否 | 弹窗标题，未设置时使用 name 属性 |
 | size | String | '' | 否 | 按钮尺寸：`large` / `default` / `small` |
 | plain | Boolean | false | 否 | 是否为朴素按钮样色 |
 | round | Boolean | false | 否 | 是否为圆角按钮 |
@@ -126,8 +149,14 @@ const handleNavigate = () => {
 
 ## 4. 调用示例
 ```html
-<!-- 基础内部路由跳转 -->
+<!-- 默认弹窗打开内部页面 -->
 <lc-button-link name="新增采购单" link="/dynamic/lc_cgd/form" type="primary" icon="Plus" />
+
+<!-- 自定义弹窗标题 -->
+<lc-button-link name="新增" link="/dynamic/lc_cgd/form" dialog-title="新增采购单" type="primary" />
+
+<!-- 当前窗口跳转 -->
+<lc-button-link name="返回列表" link="/dynamic/lc_cgd/list" target="_self" type="info" />
 
 <!-- 外部网站新开窗口 -->
 <lc-button-link name="访问官网" link="https://www.example.com" type="success" target="_blank" />

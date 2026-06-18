@@ -474,7 +474,19 @@ function transformVueSource(vueSource, installedPkgs = []) {
     }
   );
 
-  // 5. Handle: import { xxx } from '@/utils/file'
+  // 5. Handle: import { getLcData } from '@/api/lc/dataService'
+  transformed = transformed.replace(
+    /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/api\/lc\/dataService['"];?\s*/g,
+    (match, imports) => {
+      const names = imports.split(',').map(s => s.trim());
+      return names.map(name => {
+        const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+        return `const ${localName} = window.getLcData || function(){ return Promise.reject(new Error("getLcData not injected")); };\n`;
+      }).join('');
+    }
+  );
+
+  // 6. Handle: import { xxx } from '@/utils/file'
   transformed = transformed.replace(
     /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/utils\/file['"];?\s*/g,
     (match, imports) => {
