@@ -92,17 +92,20 @@ class LowcodeSqlHelperTest {
     }
 
     @Test
-    void validateSql_rejectsColumnNotInModelMetadata() {
+    void autoFixSql_fixesUnknownSelectAndGroupByColumns() {
+        // 验证：autoFixSql 能将 SELECT 中不存在的列替换为 '' AS 列名，GROUP BY 中删除不存在的列
         SysLcPageSource source = sourceWithRyxx();
 
         String sql = "SELECT t.update_by AS deptName, t.del_flag AS stage, COALESCE(COUNT(1), 0) AS count "
                 + "FROM lc_ryxx t WHERE t.del_flag = '0' GROUP BY t.update_by, t.del_flag";
-        String result = sqlHelper.validateSql(sql, source);
+        String fixed = sqlHelper.autoFixSql(sql, source);
 
-        assertNotNull(result);
-        assertTrue(result.contains("物理列校验失败"));
-        assertTrue(result.contains("update_by"));
-        assertTrue(result.contains("sys_lc_model_column"));
+        // 不存在列在 SELECT 中应被替换为空字符串
+        assertTrue(fixed.contains("'' AS deptName"), "不存在列应被替换为 '' AS 列名: " + fixed);
+        // GROUP BY 中不存在列应被删除
+        assertTrue(!fixed.contains("GROUP BY t.update_by"), "GROUP BY 中的不存在列应被删除: " + fixed);
+        // 合法列应保留
+        assertTrue(fixed.contains("t.del_flag"));
     }
 
     @Test
@@ -207,6 +210,51 @@ class LowcodeSqlHelperTest {
         assertTrue(!sqls.get(1).endsWith(";"));
     }
 
+    @Test
+    void autoFixSql_removesJoinWithUnknownMainTableColumn() {
+        // AI 生成的 SQL 中， JOIN ON 条件引用了主表 lc_rdsqgl 不存在的列
+        // rdjjfztj_id, fzdxqd_id 等列不在主表物理列中，应该被自动删除该 JOIN
+        SysLcPageSource source = new SysLcPageSource();
+        source.setModelTableName("lc_rdsqgl");
+
+        String sql = "SELECT t.id, t.title, t.r_zt, t.r_sqrq\n"
+                + "FROM lc_rdsqgl t\n"
+                + "LEFT JOIN lc_fzdx xxx ON xxx.id = t.rdjjfztj_id\n"
+                + "LEFT JOIN lc_zbwy yyy ON yyy.id = t.zbwyhys_id\n"
+                + "WHERE t.del_flag = '0'\n"
+                + "ORDER BY t.r_sqrq DESC";
+
+        String fixed = sqlHelper.autoFixSql(sql, source);
+
+        // 不存在列被引用的 JOIN 应被删除
+        assertTrue(!fixed.contains("rdjjfztj_id"), "应删除包含不存在列 rdjjfztj_id 的 JOIN");
+        assertTrue(!fixed.contains("zbwyhys_id"), "应删除包含不存在列 zbwyhys_id 的 JOIN");
+        // 主表合法列应保留
+        assertTrue(fixed.contains("t.id"));
+        assertTrue(fixed.contains("t.del_flag"));
+        assertTrue(fixed.contains("ORDER BY t.r_sqrq DESC"));
+    }
+
+    @Test
+    void autoFixSql_fixedSqlPassesPhysicalColumnValidation() {
+        // 验证：autoFix 删除不存在列的 JOIN 后，剩余 SQL 不再触发物理列校验失败
+        SysLcPageSource source = new SysLcPageSource();
+        source.setModelTableName("lc_rdsqgl");
+
+        // autoFixSql 中的 validateMainTablePhysicalColumns 遇到未知列时应能修复后再校验
+        // 这里验证修复后的 SQL不再包含不存在的列
+        String sql = "SELECT t.id, t.title\n"
+                + "FROM lc_rdsqgl t\n"
+                + "LEFT JOIN lc_fzdx xxx ON xxx.id = t.rdjjfztj_id\n"
+                + "WHERE t.del_flag = '0'";
+
+        String fixed = sqlHelper.autoFixSql(sql, source);
+
+        // collectUnknownColumns 应该找不到任何 t.xxx 引用了不存在列
+        assertTrue(!fixed.contains("t.rdjjfztj_id"),
+                "修复后 SQL 不应还含有 t.rdjjfztj_id：" + fixed);
+    }
+
     private static final class StubModelService implements ISysLcModelService {
         @Override
         public List<SysLcModelTable> selectModelTableListWithParam(SysLcModelTable sysLcModelTable) {
@@ -231,9 +279,18 @@ class LowcodeSqlHelperTest {
 
         @Override
         public List<SysLcModelColumn> selectModelColumnList(Long tableId) {
-            if (tableId != null && tableId == 2L) {
-                return List.of(column("id"), column("del_flag"));
-            }
+        if (tableId != null && tableId == 2L) {
+            // lc_rdsqgl 的真实物理列（对应报错场景）
+            return List.of(
+                    column("id"), column("del_flag"), column("attachment"),
+                    column("audit_status"), column("category_id"),
+                    column("create_time"), column("dept_id"),
+                    column("r_dzr"), column("r_dzrq"), column("r_dzzth"),
+                    column("r_sqrq"), column("r_yjbm"), column("r_yjlx"),
+                    column("r_yjnr"), column("r_yjrq"), column("r_yjry"), column("r_zt"),
+                    column("summary"), column("title"), column("unit_id"),
+                    column("update_time"), column("user_id"));
+        }
             if (tableId != null && tableId == 3L) {
                 return List.of(
                         column("id"),

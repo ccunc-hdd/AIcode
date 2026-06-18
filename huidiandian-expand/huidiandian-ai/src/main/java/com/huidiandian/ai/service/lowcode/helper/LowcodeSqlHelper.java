@@ -255,6 +255,7 @@ public class LowcodeSqlHelper {
         fixed = wrapBareEqualityFilters(fixed);
         fixed = sanitizePortalStageCountSql(fixed);
         fixed = simplifyRedundantJoinsForDirectColumns(fixed, source);
+        fixed = autoFixUnknownColumns(fixed, source);
         return fixed;
     }
 
@@ -756,6 +757,335 @@ public class LowcodeSqlHelper {
             }
         }
         return result;
+    }
+
+    /**
+     * 自动修复不存在的列：
+     * - SELECT 展示列：改写为 '' AS 列名
+     * - WHERE/ON/GROUP BY/ORDER BY 等条件列：彻底删除该条件
+     */
+    private String autoFixUnknownColumns(String sql, SysLcPageSource source) {
+        if (StringUtils.isEmpty(sql) || modelTableRegistry == null) {
+            return sql;
+        }
+
+        Matcher fromMatcher = FROM_MAIN_TABLE.matcher(sql);
+        if (!fromMatcher.find()) {
+            return sql;
+        }
+
+        String tableName = fromMatcher.group(1);
+        String alias = extractMainTableAlias(sql);
+        Set<String> allowedCols = modelTableRegistry.loadTableColumnsByName(tableName);
+
+        if (allowedCols.isEmpty()) {
+            return sql;
+        }
+
+        String fixedSql = sql;
+
+        // 1. 先处理 SELECT 子句中的不存在列
+        fixedSql = fixSelectClauseUnknownColumns(fixedSql, alias, allowedCols);
+
+        // 2. 再处理 WHERE/ON/GROUP BY/ORDER BY 中的不存在列条件
+        fixedSql = fixConditionClauseUnknownColumns(fixedSql, alias, allowedCols);
+
+        if (!fixedSql.equals(sql)) {
+            log.info("已自动修复不存在的列引用");
+        }
+
+        return fixedSql;
+    }
+
+    /**
+     * 修复 SELECT 子句中的不存在列：将 t.unknown_col 替换为 '' AS unknown_col
+     */
+    private String fixSelectClauseUnknownColumns(String sql, String alias, Set<String> allowedCols) {
+        // 找到 SELECT 和 FROM 之间的部分
+        int selectEnd = findKeywordPosition(sql, "SELECT") + 6;
+        int fromStart = findKeywordPosition(sql, "FROM");
+        
+        if (selectEnd >= fromStart || fromStart == -1) {
+            return sql;
+        }
+
+        String selectClause = sql.substring(selectEnd, fromStart);
+        StringBuffer sb = new StringBuffer();
+
+        // 匹配 t.col 或 t.col AS alias 的模式
+        Pattern colPattern = Pattern.compile(
+                "(?is)\\b" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)(\\s+AS\\s+([a-zA-Z_][a-zA-Z0-9_]*))?");
+        Matcher matcher = colPattern.matcher(selectClause);
+
+        while (matcher.find()) {
+            String col = matcher.group(1);
+            String aliasName = matcher.group(3) != null ? matcher.group(3) : col;
+            
+            if (!allowedCols.contains(col) && !allowedCols.contains(LowcodeVueTextUtil.toCamelCase(col))) {
+                // 替换为 '' AS aliasName
+                String replacement = "'' AS " + aliasName;
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+                log.info("SELECT 子句：将不存在的列 {}.{} 替换为 '' AS {}", alias, col, aliasName);
+            } else {
+                // 保留原样
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group()));
+            }
+        }
+        matcher.appendTail(sb);
+
+        return sql.substring(0, selectEnd) + sb.toString() + sql.substring(fromStart);
+    }
+
+    /**
+     * 修复条件子句（WHERE/ON/GROUP BY/ORDER BY）中的不存在列：删除相关条件
+     */
+    private String fixConditionClauseUnknownColumns(String sql, String alias, Set<String> allowedCols) {
+        String result = sql;
+        
+        // 处理 WHERE 子句
+        result = fixWhereClauseUnknownColumns(result, alias, allowedCols);
+        
+        // 处理 JOIN ON 子句
+        result = fixOnClauseUnknownColumns(result, alias, allowedCols);
+        
+        // 处理 ORDER BY 子句
+        result = fixOrderByClauseUnknownColumns(result, alias, allowedCols);
+        
+        // 处理 GROUP BY 子句
+        result = fixGroupByClauseUnknownColumns(result, alias, allowedCols);
+        
+        return result;
+    }
+
+    /**
+     * 修复 WHERE 子句中的不存在列
+     */
+    private String fixWhereClauseUnknownColumns(String sql, String alias, Set<String> allowedCols) {
+        int wherePos = findKeywordPosition(sql, "WHERE");
+        if (wherePos == -1) {
+            return sql;
+        }
+
+        // 找到 WHERE 之后的部分（到下一个关键字或结束）
+        int nextKeywordPos = findNextKeywordPosition(sql, wherePos + 5, 
+                new String[]{"GROUP", "ORDER", "LIMIT", "UNION"});
+        String whereClause = nextKeywordPos == -1 
+                ? sql.substring(wherePos + 5) 
+                : sql.substring(wherePos + 5, nextKeywordPos);
+        
+        String fixedWhereClause = removeConditionsWithUnknownColumns(whereClause, alias, allowedCols);
+        
+        if (fixedWhereClause.trim().isEmpty()) {
+            // 如果 WHERE 子句为空，删除整个 WHERE
+            return sql.substring(0, wherePos) + (nextKeywordPos == -1 ? "" : " " + sql.substring(nextKeywordPos));
+        }
+        
+        // 重组时确保 WHERE 关键字和内容之间有空格，内容和下一关键字之间有空格
+        return sql.substring(0, wherePos) + " WHERE " + fixedWhereClause.trim() + 
+               (nextKeywordPos == -1 ? "" : " " + sql.substring(nextKeywordPos));
+    }
+
+    /**
+     * 修复 ON 子句中的不存在列：逐段识别完整 JOIN 子句（含 LEFT/RIGHT/INNER 前缀），
+     * 若 ON 条件中引用了主表不存在的列，则删除整个 JOIN 子句。
+     * 原正则方案因 [^\n]+ 无法跨行、$ 在多行模式下只匹配行尾而频繁漏删，改为逐字符/逐词扫描。
+     */
+    private String fixOnClauseUnknownColumns(String sql, String alias, Set<String> allowedCols) {
+        // 匹配完整 JOIN 子句：可选的 LEFT/RIGHT/INNER/CROSS + JOIN + 表名 + 可选别名 + ON + 条件（到下一 JOIN/WHERE/GROUP/ORDER/LIMIT/UNION 或末尾）
+        // (?is) 模式：大小写不敏感 + DOTALL（. 匹配换行）
+        Pattern joinPattern = Pattern.compile(
+                "(?is)(?:LEFT|RIGHT|INNER|CROSS)?\\s*JOIN\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s+ON\\s+(.+?)(?=\\s*(?:(?:LEFT|RIGHT|INNER|CROSS)?\\s+JOIN|WHERE|GROUP\\s+BY|ORDER\\s+BY|LIMIT|UNION)|$)");
+        Matcher matcher = joinPattern.matcher(sql);
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String onCondition = matcher.group(1).trim();
+            boolean hasUnknownCol = false;
+            Pattern colPat = Pattern.compile("\\b" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+            Matcher colM = colPat.matcher(onCondition);
+            while (colM.find()) {
+                String col = colM.group(1);
+                if (!allowedCols.contains(col) && !allowedCols.contains(LowcodeVueTextUtil.toCamelCase(col))) {
+                    hasUnknownCol = true;
+                    log.info("ON 子句：删除包含不存在列 {}.{} 的 JOIN", alias, col);
+                    break;
+                }
+            }
+            if (hasUnknownCol) {
+                matcher.appendReplacement(sb, "");
+            } else {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group()));
+            }
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
+    /**
+     * 修复 ORDER BY 子句中的不存在列
+     */
+    private String fixOrderByClauseUnknownColumns(String sql, String alias, Set<String> allowedCols) {
+        int orderByPos = findKeywordPosition(sql, "ORDER BY");
+        if (orderByPos == -1) {
+            return sql;
+        }
+
+        int orderByEnd = findNextKeywordPosition(sql, orderByPos + 8, 
+                new String[]{"LIMIT", "UNION"});
+        String orderByClause = orderByEnd == -1 
+                ? sql.substring(orderByPos + 8) 
+                : sql.substring(orderByPos + 8, orderByEnd);
+        
+        String fixedOrderBy = removeOrderByUnknownColumns(orderByClause, alias, allowedCols);
+        
+        if (fixedOrderBy.trim().isEmpty()) {
+            return sql.substring(0, orderByPos) + (orderByEnd == -1 ? "" : " " + sql.substring(orderByEnd));
+        }
+        
+        return sql.substring(0, orderByPos) + " ORDER BY " + fixedOrderBy.trim() + 
+               (orderByEnd == -1 ? "" : " " + sql.substring(orderByEnd));
+    }
+
+    /**
+     * 修复 GROUP BY 子句中的不存在列
+     */
+    private String fixGroupByClauseUnknownColumns(String sql, String alias, Set<String> allowedCols) {
+        int groupByPos = findKeywordPosition(sql, "GROUP BY");
+        if (groupByPos == -1) {
+            return sql;
+        }
+
+        int groupByEnd = findNextKeywordPosition(sql, groupByPos + 8, 
+                new String[]{"HAVING", "ORDER", "LIMIT", "UNION"});
+        String groupByClause = groupByEnd == -1 
+                ? sql.substring(groupByPos + 8) 
+                : sql.substring(groupByPos + 8, groupByEnd);
+        
+        String fixedGroupBy = removeGroupByUnknownColumns(groupByClause, alias, allowedCols);
+        
+        if (fixedGroupBy.trim().isEmpty()) {
+            return sql.substring(0, groupByPos) + (groupByEnd == -1 ? "" : " " + sql.substring(groupByEnd));
+        }
+        
+        return sql.substring(0, groupByPos) + " GROUP BY " + fixedGroupBy.trim() + 
+               (groupByEnd == -1 ? "" : " " + sql.substring(groupByEnd));
+    }
+
+    /**
+     * 从条件中删除包含不存在列的部分
+     */
+    private String removeConditionsWithUnknownColumns(String clause, String alias, Set<String> allowedCols) {
+        // 按 AND/OR 分割条件
+        String[] conditions = clause.split("(?i)\\s+(AND|OR)\\s+");
+        List<String> keptConditions = new ArrayList<>();
+        
+        for (String condition : conditions) {
+            String trimmed = condition.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            
+            // 检查条件中是否引用了不存在的列
+            boolean hasUnknownColumn = false;
+            Matcher colMatcher = Pattern.compile(
+                    "\\b" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b").matcher(trimmed);
+            
+            while (colMatcher.find()) {
+                String col = colMatcher.group(1);
+                if (!allowedCols.contains(col) && !allowedCols.contains(LowcodeVueTextUtil.toCamelCase(col))) {
+                    hasUnknownColumn = true;
+                    log.info("条件子句：删除包含不存在列 {}.{} 的条件", alias, col);
+                    break;
+                }
+            }
+            
+            if (!hasUnknownColumn) {
+                keptConditions.add(trimmed);
+            }
+        }
+        
+        return String.join(" AND ", keptConditions);
+    }
+
+    /**
+     * 从 ORDER BY 中删除不存在的列
+     */
+    private String removeOrderByUnknownColumns(String clause, String alias, Set<String> allowedCols) {
+        String[] items = clause.split(",");
+        List<String> keptItems = new ArrayList<>();
+        
+        for (String item : items) {
+            String trimmed = item.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            
+            // 提取列名
+            Matcher colMatcher = Pattern.compile(
+                    "\\b" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b").matcher(trimmed);
+            
+            boolean keep = true;
+            while (colMatcher.find()) {
+                String col = colMatcher.group(1);
+                if (!allowedCols.contains(col) && !allowedCols.contains(LowcodeVueTextUtil.toCamelCase(col))) {
+                    keep = false;
+                    log.info("ORDER BY 子句：删除不存在的列 {}.{}", alias, col);
+                    break;
+                }
+            }
+            
+            if (keep) {
+                keptItems.add(trimmed);
+            }
+        }
+        
+        return String.join(", ", keptItems);
+    }
+
+    /**
+     * 从 GROUP BY 中删除不存在的列
+     */
+    private String removeGroupByUnknownColumns(String clause, String alias, Set<String> allowedCols) {
+        return removeOrderByUnknownColumns(clause, alias, allowedCols); // 复用相同逻辑
+    }
+
+    /**
+     * 查找关键字在 SQL 中的位置（不区分大小写）
+     */
+    private int findKeywordPosition(String sql, String keyword) {
+        String lowerSql = sql.toLowerCase();
+        String lowerKeyword = keyword.toLowerCase();
+        int pos = 0;
+        
+        while ((pos = lowerSql.indexOf(lowerKeyword, pos)) != -1) {
+            // 检查是否为独立单词
+            boolean isWordStart = pos == 0 || !Character.isLetterOrDigit(sql.charAt(pos - 1));
+            boolean isWordEnd = pos + lowerKeyword.length() >= sql.length() 
+                    || !Character.isLetterOrDigit(sql.charAt(pos + lowerKeyword.length()));
+            
+            if (isWordStart && isWordEnd) {
+                return pos;
+            }
+            pos += lowerKeyword.length();
+        }
+        
+        return -1;
+    }
+
+    /**
+     * 查找下一个关键字的位置
+     */
+    private int findNextKeywordPosition(String sql, int startPos, String[] keywords) {
+        int minPos = -1;
+        for (String keyword : keywords) {
+            int pos = findKeywordPosition(sql.substring(startPos), keyword);
+            if (pos != -1) {
+                int absolutePos = startPos + pos;
+                if (minPos == -1 || absolutePos < minPos) {
+                    minPos = absolutePos;
+                }
+            }
+        }
+        return minPos;
     }
 
     /**
