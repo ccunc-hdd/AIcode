@@ -1,138 +1,215 @@
 <template>
-  <div class="platform-admin-portal">
-    <!-- 左侧栏 -->
-    <div class="left-sidebar">
-      <!-- NATIVE_BLOCK: left_top -->
-      <div class="nav-section">
-        <div class="section-title">平台管理</div>
-        <div class="nav-buttons">
-          <lc-button name="租户管理" type="primary" icon="el-icon-office-building" class="nav-btn" />
-          <lc-button name="系统参数设置" type="default" icon="el-icon-setting" class="nav-btn" />
-          <lc-button name="许可证管理" type="default" icon="el-icon-document" class="nav-btn" />
-          <lc-button name="系统升级" type="default" icon="el-icon-upload" class="nav-btn" />
-          <lc-button name="数据备份与恢复" type="default" icon="el-icon-folder-opened" class="nav-btn" />
-        </div>
-      </div>
-      <!-- /NATIVE_BLOCK -->
+<div class="portal-root">
+    <el-row :gutter="0" class="portal-container">
+      <!-- 左侧栏 25% -->
+      <el-col :span="6" class="left-panel">
+        <div class="left-tabs-wrapper">
+          <!-- 左侧纵向页签：部门工作总览、团队协作、统计分析 -->
+          <el-tabs
+            v-model="activeLeftTab"
+            tab-position="left"
+            class="left-tabs"
+            @tab-click="handleLeftTabClick"
+          >
+            <el-tab-pane label="部门工作总览" name="overview">
+              <template #label>
+                <span class="tab-label-with-badge">
+                  部门工作总览
+                  <el-badge :value="todoCount" class="tab-badge" />
+                </span>
+              </template>
+            </el-tab-pane>
+            <el-tab-pane label="团队协作" name="collab">
+              <template #label>
+                <span class="tab-label-with-badge">
+                  团队协作
+                  <el-badge :value="todoCount" class="tab-badge" />
+                </span>
+              </template>
+            </el-tab-pane>
+            <el-tab-pane label="统计分析" name="stats">
+              <template #label>
+                <span class="tab-label-with-badge">
+                  统计分析
+                  <el-badge :value="todoCount" class="tab-badge" />
+                </span>
+              </template>
+            </el-tab-pane>
+          </el-tabs>
 
-      <!-- NATIVE_BLOCK: left_bottom -->
-      <div class="service-status-section">
-        <div class="section-title">平台服务状态</div>
-        <div v-if="serviceStatusList && serviceStatusList.length" class="status-list">
-          <div v-for="item in serviceStatusList" :key="item.serviceName" class="status-item">
-            <div class="status-header">
-              <span class="service-name">{{ item.serviceName }}</span>
-              <el-tag :type="item.status === '正常' ? 'success' : 'danger'" size="small">
-                {{ item.status }}
-              </el-tag>
-            </div>
-            <div class="service-type">{{ item.type }}</div>
+          <!-- 下方横向页签：待办通知、消息提醒 -->
+          <div class="bottom-tabs-wrapper">
+            <el-tabs v-model="activeBottomTab" class="bottom-tabs">
+              <el-tab-pane label="待办通知" name="todo">
+                <!-- LC_BLOCK: left-todo -->
+                <lc-todo-list :simple="true" />
+                <!-- /LC_BLOCK -->
+              </el-tab-pane>
+              <el-tab-pane label="消息提醒" name="message">
+                <!-- LC_BLOCK: left-message -->
+                <lc-message-list />
+                <!-- /LC_BLOCK -->
+              </el-tab-pane>
+            </el-tabs>
           </div>
         </div>
-        <div v-else class="empty-status">暂无服务状态数据</div>
-      </div>
-      <!-- /NATIVE_BLOCK -->
-    </div>
+      </el-col>
 
-    <!-- 右侧内容区 -->
-    <div class="right-content">
-      <!-- LC_BLOCK: right_top -->
-      <div class="stats-section">
-        <lc-stats
-          service-code="api_stats_platform_overview"
-          layout="grid"
-          title="平台概览"
-          :cols="4"
-          :labels-map="{
-            tenantCount: '租户总数',
-            systemVersion: '系统版本',
-            lastBackupTime: '上次备份时间',
-            availableStorage: '可用存储空间'
-          }"
-          theme="glass"
-        />
-      </div>
-      <!-- /LC_BLOCK -->
+      <!-- 右侧栏 75% -->
+      <el-col :span="18" class="right-panel">
+        <!-- 根据左侧选中页签动态切换内容 -->
+        <!-- 部门工作总览 -->
+        <div v-if="activeLeftTab === 'overview'" class="tab-content">
+          <el-tabs v-model="activeOverviewTab" class="overview-tabs">
+            <el-tab-pane label="部门工作计划" name="plan">
+              <!-- LC_BLOCK: tab-overview-plan -->
+              <lc-list
+                ref="planListRef"
+                table-name="lc_gzjh"
+                view-type="card"
+                form-open-type="dialog"
+                layout-mode="compact"
+              />
+              <!-- /LC_BLOCK -->
+              <!-- NATIVE_BLOCK: tab-overview-plan-progress -->
+              <el-card class="native-block progress-block" shadow="hover">
+                <template #header>
+                  <span>整体完成率</span>
+                </template>
+                <el-progress
+                  :percentage="planProgress.progressRate"
+                  :format="() => `${planProgress.doneCount || 0}/${planProgress.totalCount || 0}`"
+                  :status="planProgress.progressRate === 100 ? 'success' : 'active'"
+                />
+              </el-card>
+              <!-- /NATIVE_BLOCK -->
+            </el-tab-pane>
+            <el-tab-pane label="部门督查督办" name="supervise">
+              <!-- LC_BLOCK: tab-overview-supervise -->
+              <lc-list
+                ref="superviseListRef"
+                table-name="lc_dcdbxm"
+                view-type="table"
+                form-open-type="dialog"
+                layout-mode="compact"
+              />
+              <!-- /LC_BLOCK -->
+            </el-tab-pane>
+            <el-tab-pane label="部门内容管理" name="content">
+              <!-- LC_BLOCK: tab-overview-content -->
+              <lc-list
+                ref="contentListRef"
+                table-name="lc_nrfb"
+                view-type="table"
+                form-open-type="dialog"
+                layout-mode="compact"
+              />
+              <!-- /LC_BLOCK -->
+            </el-tab-pane>
+          </el-tabs>
+        </div>
 
-      <!-- 中部区域：公告列表 + 子系统状态卡片 -->
-      <el-row :gutter="20" class="middle-row">
-        <!-- LC_BLOCK: right_middle_left -->
-        <el-col :span="12">
-          <el-card class="notice-card" shadow="hover">
-            <template #header>
-              <span class="card-header-title">平台公告</span>
-            </template>
-            <lc-list
-              ref="noticeListRef"
-              table-name="lc_nrfb"
-              form-path=""
-              form-open-type="dialog"
-              :show-tree="false"
-              view-type="table"
-              layout-mode="compact"
-            />
-          </el-card>
-        </el-col>
-        <!-- /LC_BLOCK -->
+        <!-- 团队协作 -->
+        <div v-if="activeLeftTab === 'collab'" class="tab-content">
+          <el-tabs v-model="activeCollabTab" class="collab-tabs">
+            <el-tab-pane label="待审批" name="approval">
+              <!-- LC_BLOCK: tab-collab-approval -->
+              <lc-list
+                ref="approvalListRef"
+                table-name="lc_gzjh"
+                view-type="table"
+                form-open-type="dialog"
+                layout-mode="compact"
+              />
+              <!-- /LC_BLOCK -->
+            </el-tab-pane>
+            <el-tab-pane label="我发起的" name="initiated">
+              <!-- LC_BLOCK: tab-collab-initiated -->
+              <lc-list
+                ref="initiatedListRef"
+                table-name="lc_gzjh"
+                view-type="table"
+                form-open-type="dialog"
+                layout-mode="compact"
+              />
+              <!-- /LC_BLOCK -->
+            </el-tab-pane>
+            <el-tab-pane label="部门协作统计" name="collab-stats">
+              <!-- LC_BLOCK: tab-collab-stats -->
+              <lc-stats
+                service-code="api_stats_dept_collab"
+                layout="grid"
+                title="部门协作统计"
+                theme="glass"
+              />
+              <!-- /LC_BLOCK -->
+              <!-- LC_BLOCK: tab-collab-chart -->
+              <lc-chart
+                service-code="api_chart_collab_trend"
+                chart-type="line"
+                chart-title="协作趋势图"
+                height="400px"
+              />
+              <!-- /LC_BLOCK -->
+            </el-tab-pane>
+          </el-tabs>
+        </div>
 
-        <!-- NATIVE_BLOCK: right_middle_right -->
-        <el-col :span="12">
-          <el-card class="subsystem-card" shadow="hover">
-            <template #header>
-              <span class="card-header-title">子系统运行状态</span>
-            </template>
-            <div v-if="subsystemList && subsystemList.length" class="subsystem-list">
-              <div v-for="sub in subsystemList" :key="sub.subsystemName" class="subsystem-item">
-                <div class="subsystem-info">
-                  <span class="subsystem-name">{{ sub.subsystemName }}</span>
-                  <el-tag :type="sub.status === '正常' ? 'success' : 'danger'" size="small">
-                    {{ sub.status }}
-                  </el-tag>
-                </div>
-                <div class="subsystem-response">响应时间：{{ sub.responseTime }}</div>
-              </div>
-            </div>
-            <div v-else class="empty-status">暂无子系统数据</div>
-          </el-card>
-        </el-col>
-        <!-- /NATIVE_BLOCK -->
-      </el-row>
-
-      <!-- LC_BLOCK: right_bottom -->
-      <div class="chart-section">
-        <lc-chart
-          service-code="api_chart_resource_trend"
-          chart-type="line"
-          chart-title="系统资源使用趋势（近7天）"
-          height="400px"
-          :labels-map="{
-            cpu: 'CPU',
-            memory: '内存',
-            network: '网络流量'
-          }"
-        />
-      </div>
-      <!-- /LC_BLOCK -->
-
-      <!-- LC_BLOCK: right_bottom_below -->
-      <div class="task-list-section">
-        <el-card shadow="hover">
-          <template #header>
-            <span class="card-header-title">待处理平台任务</span>
-          </template>
-          <lc-list
-            ref="taskListRef"
-            table-name="lc_gzrw"
-            form-path=""
-            form-open-type="dialog"
-            :show-tree="false"
-            view-type="table"
-            layout-mode="compact"
+        <!-- 统计分析 -->
+        <div v-if="activeLeftTab === 'stats'" class="tab-content">
+          <!-- LC_BLOCK: tab-stats-overview -->
+          <lc-stats
+            service-code="api_stats_overview"
+            layout="grid"
+            title="关键指标"
+            theme="gradient"
           />
-        </el-card>
-      </div>
-      <!-- /LC_BLOCK -->
-    </div>
+          <!-- /LC_BLOCK -->
+          <el-row :gutter="20" class="chart-nav-row">
+            <el-col :xs="24" :sm="12" :md="12" :lg="6">
+              <!-- LC_BLOCK: tab-stats-chart-plan -->
+              <lc-chart
+                service-code="api_chart_plan_dist"
+                chart-type="pie"
+                chart-title="计划进度分布"
+                height="300px"
+              />
+              <!-- /LC_BLOCK -->
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="12" :lg="6">
+              <!-- LC_BLOCK: tab-stats-chart-supervise -->
+              <lc-chart
+                service-code="api_chart_supervise_dist"
+                chart-type="pie"
+                chart-title="督办状态分布"
+                height="300px"
+              />
+              <!-- /LC_BLOCK -->
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="12" :lg="6">
+              <!-- LC_BLOCK: tab-stats-chart-content -->
+              <lc-chart
+                service-code="api_chart_content_dist"
+                chart-type="pie"
+                chart-title="内容栏目占比"
+                height="300px"
+              />
+              <!-- /LC_BLOCK -->
+            </el-col>
+            <el-col :xs="24" :sm="12" :md="12" :lg="6">
+              <!-- LC_BLOCK: tab-stats-chart-workload -->
+              <lc-chart
+                service-code="api_chart_workload_rank"
+                chart-type="bar"
+                chart-title="成员工作量排行"
+                height="300px"
+              />
+              <!-- /LC_BLOCK -->
+            </el-col>
+          </el-row>
+        </div>
+      </el-col>
+    </el-row>
   </div>
 </template>
 
@@ -140,201 +217,156 @@
 import { ref, onMounted } from 'vue';
 import { getLcData } from '@/api/lc/dataService';
 
-// 左侧服务状态数据
-const serviceStatusList = ref([]);
+// 左侧页签
+const activeLeftTab = ref('overview');
+const activeBottomTab = ref('todo');
+const todoCount = ref(0);
+
+// 右侧子页签
+const activeOverviewTab = ref('plan');
+const activeCollabTab = ref('approval');
+
+// 列表 refs
+const planListRef = ref(null);
+const superviseListRef = ref(null);
+const contentListRef = ref(null);
+const approvalListRef = ref(null);
+const initiatedListRef = ref(null);
+
+// 原生区块：部门工作计划整体完成率进度条
+const planProgress = ref({
+  totalCount: 0,
+  doneCount: 0,
+  progressRate: 0
+});
+
 onMounted(async () => {
   try {
-    const res = await getLcData('api_native_service_status');
+    const res = await getLcData('api_native_plan_progress');
     if (res.code === 200 && res.data) {
-      serviceStatusList.value = Array.isArray(res.data) ? res.data : [res.data];
+      const data = Array.isArray(res.data) ? res.data[0] : res.data;
+      planProgress.value = {
+        totalCount: data.totalCount || 0,
+        doneCount: data.doneCount || 0,
+        progressRate: data.progressRate || 0
+      };
     }
   } catch (e) {
-    console.error('获取服务状态失败', e);
+    // 静默处理
   }
 });
 
-// 右侧子系统状态数据
-const subsystemList = ref([]);
-onMounted(async () => {
-  try {
-    const res = await getLcData('api_native_subsystem_status');
-    if (res.code === 200 && res.data) {
-      subsystemList.value = Array.isArray(res.data) ? res.data : [res.data];
-    }
-  } catch (e) {
-    console.error('获取子系统状态失败', e);
-  }
-});
-
-// lc-list refs
-const noticeListRef = ref(null);
-const taskListRef = ref(null);
+const handleLeftTabClick = (tab) => {
+  // 左侧页签切换逻辑（如有需要可扩展）
+};
 </script>
 
 <style scoped>
-.platform-admin-portal {
-  display: flex;
+.portal-root {
   height: calc(100vh - 84px);
-  background-color: #f5f7fa;
+  overflow: hidden;
 }
 
-/* 左侧栏 */
-.left-sidebar {
-  width: 22%;
+.portal-container {
   height: 100%;
-  background: #ffffff;
-  border-right: 1px solid #e4e7ed;
+}
+
+.left-panel {
+  height: 100%;
+  border-right: 1px solid #ebeef5;
+  background: #fafafa;
+}
+
+.left-tabs-wrapper {
   display: flex;
   flex-direction: column;
+  height: 100%;
+}
+
+.left-tabs {
+  flex: 1;
   overflow-y: auto;
 }
 
-.section-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #303133;
-  padding: 16px 20px 12px;
-  border-bottom: 1px solid #ebeef5;
+.left-tabs :deep(.el-tabs__content) {
+  display: none;
 }
 
-.nav-section {
-  flex-shrink: 0;
-}
-
-.nav-buttons {
-  padding: 12px 16px;
-  display: flex;
-  flex-direction: column;
+.tab-label-with-badge {
+  display: inline-flex;
+  align-items: center;
   gap: 8px;
 }
 
-.nav-btn {
-  width: 100%;
-  justify-content: flex-start;
+.tab-badge {
+  margin-left: 4px;
 }
 
-.service-status-section {
-  flex: 1;
-  overflow-y: auto;
-  margin-top: 8px;
+.bottom-tabs-wrapper {
+  border-top: 1px solid #ebeef5;
+  padding: 8px 0;
+  background: #fff;
 }
 
-.status-list {
-  padding: 8px 16px;
+.bottom-tabs {
+  padding: 0 12px;
 }
 
-.status-item {
-  padding: 10px 0;
-  border-bottom: 1px solid #f2f2f2;
-}
-
-.status-item:last-child {
-  border-bottom: none;
-}
-
-.status-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 4px;
-}
-
-.service-name {
-  font-size: 14px;
-  color: #303133;
-  font-weight: 500;
-}
-
-.service-type {
-  font-size: 12px;
-  color: #909399;
-}
-
-.empty-status {
-  padding: 20px;
-  text-align: center;
-  color: #c0c4cc;
-  font-size: 14px;
-}
-
-/* 右侧内容区 */
-.right-content {
-  width: 78%;
+.right-panel {
   height: 100%;
   overflow-y: auto;
-  padding: 20px;
-  box-sizing: border-box;
+  padding: 16px 20px;
+  background: #fff;
 }
 
-.stats-section {
-  margin-bottom: 20px;
+.tab-content {
+  min-height: 100%;
 }
 
-.middle-row {
-  margin-bottom: 20px;
+.overview-tabs,
+.collab-tabs {
+  margin-bottom: 16px;
 }
 
-.notice-card,
-.subsystem-card {
-  height: 100%;
+.native-block {
+  margin-top: 16px;
 }
 
-.card-header-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #303133;
+.progress-block {
+  margin-top: 16px;
 }
 
-.subsystem-list {
-  max-height: 400px;
-  overflow-y: auto;
+.chart-nav-row {
+  margin-top: 20px;
 }
 
-.subsystem-item {
-  padding: 12px 0;
-  border-bottom: 1px solid #f2f2f2;
+/* 响应式调整 */
+@media (max-width: 1200px) {
+  .left-panel {
+    flex: 0 0 30%;
+    max-width: 30%;
+  }
+  .right-panel {
+    flex: 0 0 70%;
+    max-width: 70%;
+  }
 }
 
-.subsystem-item:last-child {
-  border-bottom: none;
-}
-
-.subsystem-info {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 6px;
-}
-
-.subsystem-name {
-  font-size: 14px;
-  color: #303133;
-  font-weight: 500;
-}
-
-.subsystem-response {
-  font-size: 12px;
-  color: #909399;
-}
-
-.chart-section {
-  margin-bottom: 20px;
-}
-
-.task-list-section {
-  margin-bottom: 20px;
-}
-
-/* 深度选择器调整 lc-list 在卡片内的样式 */
-:deep(.notice-card .el-card__body),
-:deep(.subsystem-card .el-card__body),
-:deep(.task-list-section .el-card__body) {
-  padding: 0;
-}
-
-:deep(.notice-card .lc-list-container),
-:deep(.task-list-section .lc-list-container) {
-  border: none;
-  box-shadow: none;
+@media (max-width: 768px) {
+  .portal-container {
+    flex-direction: column;
+  }
+  .left-panel {
+    flex: 0 0 100%;
+    max-width: 100%;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid #ebeef5;
+  }
+  .right-panel {
+    flex: 0 0 100%;
+    max-width: 100%;
+    height: auto;
+  }
 }
 </style>

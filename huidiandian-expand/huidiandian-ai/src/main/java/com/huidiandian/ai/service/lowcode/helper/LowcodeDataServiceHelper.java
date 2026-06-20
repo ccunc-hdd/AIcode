@@ -339,10 +339,21 @@ public class LowcodeDataServiceHelper {
 
     public Set<String> extractDataServiceCodesFromScript(String script) {
         Set<String> codes = new LinkedHashSet<>();
+        if (StringUtils.isEmpty(script)) {
+            return codes;
+        }
         Pattern pattern = Pattern.compile("/api/lc/data-service/([a-zA-Z0-9_]+)");
         Matcher matcher = pattern.matcher(script);
         while (matcher.find()) {
             String code = matcher.group(1);
+            if (!isPlaceholderServiceCode(code)) {
+                codes.add(code);
+            }
+        }
+        Pattern generalPattern = Pattern.compile("\\b(api_[a-zA-Z0-9_]+)\\b");
+        Matcher generalMatcher = generalPattern.matcher(script);
+        while (generalMatcher.find()) {
+            String code = generalMatcher.group(1);
             if (!isPlaceholderServiceCode(code)) {
                 codes.add(code);
             }
@@ -412,13 +423,29 @@ public class LowcodeDataServiceHelper {
             return false;
         }
         String lower = code.toLowerCase();
-        return lower.startsWith("api_chart_") || lower.startsWith("api_stats_");
+        return lower.startsWith("api_");
     }
 
     private SysLcDataService buildChartStatsPlaceholder(String code) {
         SysLcDataService service = new SysLcDataService();
         service.setCode(code);
-        service.setName(code);
+        
+        String name = code;
+        if (code != null) {
+            if (code.startsWith("api_stats_")) {
+                name = "统计指标占位服务(" + code + ")";
+            } else if (code.startsWith("api_chart_")) {
+                name = "图表数据占位服务(" + code + ")";
+            } else if (code.startsWith("api_list_")) {
+                name = "列表查询占位服务(" + code + ")";
+            } else if (code.startsWith("api_native_")) {
+                name = "原生展示占位服务(" + code + ")";
+            } else {
+                name = "AI数据占位服务(" + code + ")";
+            }
+        }
+        service.setName(name);
+        
         service.setCustomSql("SELECT 1 AS placeholder WHERE 1 = 0");
         service.setReqParamsJson("[]");
         service.setResParamsJson("[]");

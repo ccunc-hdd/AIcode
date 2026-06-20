@@ -23,7 +23,7 @@
         <div v-if="activeStage === 'list'" class="tab-content">
           <lc-list
             ref="lcListRef"
-            table-name="{主表}"
+            table-name="{target_module_tableName}"
             form-open-type="custom"
             :toolbar-buttons="['add']"
             :row-buttons="['edit', 'view']"
@@ -41,7 +41,7 @@
         <div class="tab-content">
           <lc-form
             ref="lcFormRef"
-            table-name="{主表}"
+            table-name="{target_module_tableName}"
             :id="activeId"
             :mode="activeMode"
             @success="handleFormSuccess"

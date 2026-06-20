@@ -228,6 +228,48 @@ public class SysLcDynamicPageController extends BaseController {
         return AjaxResult.success(dynamicPageService.selectSourceById(id));
     }
 
+    @Anonymous
+    @GetMapping({ "/customDetailPage", "/{appKey}/customDetailPage" })
+    public AjaxResult getCustomDetailPage(@PathVariable(value = "appKey", required = false) String appKey,
+            @RequestParam("tableName") String tableName,
+            @RequestParam(value = "terminalType", defaultValue = "pc") String terminalType) {
+        if (StringUtils.isEmpty(tableName)) {
+            return AjaxResult.error("模型不存在");
+        }
+        
+        // 根据表名查询模型ID
+        SysLcModelTable modelTableQuery = new SysLcModelTable();
+        modelTableQuery.setTableName(tableName);
+        List<SysLcModelTable> modelTables = modelService.selectModelTableListWithParam(modelTableQuery);
+        if (modelTables == null || modelTables.isEmpty()) {
+            return AjaxResult.success();
+        }
+        Long modelId = modelTables.get(0).getId();
+        
+        SysLcPageSource query = new SysLcPageSource();
+        query.setModelId(modelId);
+        query.setPageFunctionType(2243L);
+        if (StringUtils.isNotEmpty(terminalType)) {
+            query.setTerminalType(terminalType);
+        }
+        List<SysLcPageSource> list = dynamicPageService.selectSourceList(query);
+        if (list != null && !list.isEmpty()) {
+            SysLcPageSource source = list.get(0);
+            
+            // 查询或推导对应的路由注册信息，以获取其 routePath
+            String termPart = "mobile".equals(source.getTerminalType()) ? "/mobile" : "";
+            String subCat = StringUtils.isNotEmpty(source.getModelTableName()) ? source.getModelTableName() : "common";
+            String defaultRoutePath = termPart + "/dynamic/" + subCat + "/" + source.getPageCode();
+            
+            SysLcPageRegistry registry = dynamicPageService.getPageRegistry(defaultRoutePath);
+            
+            String routePath = registry != null ? registry.getRoutePath() : defaultRoutePath;
+            return AjaxResult.success("操作成功", routePath);
+        }
+        return AjaxResult.success();
+    }
+
+
     /**
      * 编译并发布新版本 (支持可选 appKey)
      */

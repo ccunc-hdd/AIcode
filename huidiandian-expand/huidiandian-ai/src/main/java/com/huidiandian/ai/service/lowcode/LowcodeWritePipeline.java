@@ -1,5 +1,6 @@
 package com.huidiandian.ai.service.lowcode;
 
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeDataServiceHelper;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
@@ -42,6 +44,9 @@ public class LowcodeWritePipeline {
     @Autowired
     private LowcodeWriteVueBuildService vueBuildService;
 
+    @Autowired
+    private LowcodeDataServiceHelper dataServiceHelper;
+
     public void execute(LowcodeConversionContext ctx) {
         abortIfCancelled(ctx);
         sseHelper.sendProgress(ctx.getEmitter(), "progress", "正在加载页面模板上下文...");
@@ -65,14 +70,15 @@ public class LowcodeWritePipeline {
         }
         abortIfCancelled(ctx);
 
-        List<SysLcDataService> services = Collections.emptyList();
+        List<SysLcDataService> services = new ArrayList<>();
+        String sqlResult = null;
         if (planStepService.needsStatsChartSql(w1Result)) {
-            String sqlResult = sqlStepService.run(ctx, w1Result);
+            sqlResult = sqlStepService.run(ctx, w1Result);
             if (sqlResult == null) {
                 return;
             }
             abortIfCancelled(ctx);
-            services = dataServiceStep.run(ctx, sqlResult, ctx.nextStepLabel() + " 正在生成数据服务 JSON...");
+            services = new ArrayList<>(dataServiceStep.run(ctx, sqlResult, ctx.nextStepLabel() + " 正在生成数据服务 JSON..."));
             abortIfCancelled(ctx);
         } else {
             ctx.nextStepLabel();
@@ -82,6 +88,9 @@ public class LowcodeWritePipeline {
         if (!vueBuildService.run(ctx, w1Result, services)) {
             return;
         }
+
+        // 从生成的 Vue 脚本中补全缺失的数据服务（特别是一些占位用的图表和统计数据服务）
+        dataServiceHelper.reconcileServicesFromScript(services, source.getVueSource(), sqlResult);
 
         dataServiceStep.persist(ctx, services);
         sseHelper.sendProgress(ctx.getEmitter(), "success", "AI 一键编写全部成功！");

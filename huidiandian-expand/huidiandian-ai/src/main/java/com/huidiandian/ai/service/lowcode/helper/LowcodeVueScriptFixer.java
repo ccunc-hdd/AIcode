@@ -20,25 +20,162 @@ public class LowcodeVueScriptFixer {
 
     private static final Logger log = LoggerFactory.getLogger(LowcodeVueScriptFixer.class);
 
+    private static final Pattern ROUTE_USAGE_PATTERN = Pattern.compile("\\broute\\.(?:query|params|path|fullPath|hash|meta)\\b");
+    private static final Pattern ROUTE_DECL_PATTERN = Pattern.compile("\\b(?:const|let|var)\\s+route\\b");
+    private static final Pattern ROUTER_USAGE_PATTERN = Pattern.compile("\\brouter\\.(?:push|replace|go|back|forward|resolve)\\b");
+    private static final Pattern ROUTER_DECL_PATTERN = Pattern.compile("\\b(?:const|let|var)\\s+router\\b");
+
+    /**
+     * 匹配并清除 Vue 页面中由于 AI 幻觉误写在 setup 顶层的非法 mode 判断 return 语句。
+     */
+    private static final Pattern ORPHAN_MODE_RETURN_PATTERN = Pattern.compile(
+            "(?s)const\\s+(\\w+)\\s*=\\s*\\(?\\s*props\\.mode\\s*\\|\\|[^;\\n]+;?\\s*"
+            + "if\\s*\\(\\s*\\[\\s*'edit'\\s*,\\s*'update'\\s*,\\s*'modify'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]update['\"]\\s*;?\\s*"
+            + "if\\s*\\(\\s*\\[\\s*'add'\\s*,\\s*'create'\\s*,\\s*'new'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]add['\"]\\s*;?\\s*"
+            + "if\\s*\\(\\s*\\[\\s*'view'\\s*,\\s*'detail'\\s*,\\s*'read'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]view['\"]\\s*;?");
+
     public String normalizeGeneratedScript(String script, String template, String originalSource, String formPagePath,
             String jsonConfig, java.util.List<com.huidiandian.lowcode.domain.SysLcDataService> services, 
             String step11Result, Map<String, String> fieldMapping, SysLcPageSource source, String formBindingsResult) {
         if (StringUtils.isEmpty(script)) {
             return script;
         }
-        String normalized = LowcodeVueTextUtil.stripTypeScriptAssertions(script);
+
+        // 清理 setup 顶层非法的无头 mode 判断 return 语句，防止 Vite dry-run 报错 'return' outside of function
+        String cleanScript = script;
+        if (cleanScript.contains("return 'update'") || cleanScript.contains("return \"update\"")) {
+            Matcher matcher = ORPHAN_MODE_RETURN_PATTERN.matcher(cleanScript);
+            if (matcher.find()) {
+                log.info("检测到顶层非法的 mode 判断 return 语句，已自动清除。变量名: {}", matcher.group(1));
+                cleanScript = matcher.replaceAll("");
+            }
+        }
+
+        String normalized = LowcodeVueTextUtil.stripTypeScriptAssertions(cleanScript);
         normalized = normalized.replaceAll("res\\.code\\s*===\\s*0\\b", "res.code === 200");
         normalized = normalized.replaceAll("res\\.code\\s*==\\s*0\\b", "res.code === 200");
         
         // 动态注入基础变量与缺失的高阶函数
-        normalized = patchHighCodeVariables(normalized, template);
+        normalized = patchHighCodeVariables(normalized, template, source);
+        
+        // 兜底清理孤立 reactive 残留字段行
+        normalized = LowcodeVueTextUtil.repairOrphanReactiveOpenings(normalized);
         
         return normalized;
     }
 
-    private String patchHighCodeVariables(String script, String template) {
+    public String normalizeTemplateFormBindings(String template, SysLcPageSource source) {
+        if (StringUtils.isEmpty(template) || !template.toLowerCase().contains("<lc-form")) {
+            return template;
+        }
+
+        boolean isMasterDetail = source != null && "master_detail".equals(source.getPageType());
+        String targetIdBind = isMasterDetail ? ":id=\"activeId\"" : ":id=\"recordId\"";
+        String targetModeBind = isMasterDetail ? ":mode=\"activeMode\"" : ":mode=\"formMode\"";
+
+        Pattern formPattern = Pattern.compile("(?i)<lc-form\\b([^>]*)>");
+        Matcher matcher = formPattern.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        while (matcher.find()) {
+            String attrs = matcher.group(1);
+            boolean isSelfClosing = matcher.group(0).endsWith("/>");
+            if (attrs.endsWith("/")) {
+                attrs = attrs.substring(0, attrs.length() - 1);
+            }
+            
+            // 处理 id 绑定
+            Pattern idPattern = Pattern.compile("(?::id|\\bid)\\s*=\\s*\"[^\"]*\"|(?::id|\\bid)\\s*=\\s*'[^']*'");
+            Matcher idMatcher = idPattern.matcher(attrs);
+            if (idMatcher.find()) {
+                attrs = idMatcher.replaceAll(targetIdBind);
+            } else {
+                attrs = attrs + " " + targetIdBind;
+            }
+
+            // 处理 mode 绑定
+            Pattern modePattern = Pattern.compile("(?::mode|\\bmode)\\s*=\\s*\"[^\"]*\"|(?::mode|\\bmode)\\s*=\\s*'[^']*'");
+            Matcher modeMatcher = modePattern.matcher(attrs);
+            if (modeMatcher.find()) {
+                attrs = modeMatcher.replaceAll(targetModeBind);
+            } else {
+                attrs = attrs + " " + targetModeBind;
+            }
+
+            // 规范化空格，避免由于追加属性导致多空格
+            attrs = attrs.replaceAll("\\s+", " ").trim();
+            // 如果是自闭合标签，在末尾加上斜杠
+            String replacement;
+            if (isSelfClosing) {
+                replacement = "<lc-form " + attrs + " />";
+            } else {
+                replacement = "<lc-form " + attrs + ">";
+            }
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
+    private String stripVariableDeclaration(String script, String varName) {
+        if (StringUtils.isEmpty(script) || !script.contains(varName)) {
+            return script;
+        }
+        // 匹配单行声明，例如 const varName = xxx;
+        Pattern p = Pattern.compile("(?m)^\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=[^\\n\\r]+;?\\r?\\n?");
+        Matcher m = p.matcher(script);
+        if (m.find()) {
+            script = m.replaceAll("");
+        }
+        // 如果依然存在（例如多行的 computed 声明），进行更复杂的匹配
+        if (script.contains(varName)) {
+            Pattern complexPattern = Pattern.compile("(?m)^\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=\\s*computed\\s*\\(");
+            Matcher cm = complexPattern.matcher(script);
+            if (cm.find()) {
+                int start = cm.start();
+                int openParen = script.indexOf('(', cm.end() - 1);
+                if (openParen >= 0) {
+                    int closeParen = findMatchingParenEnd(script, openParen);
+                    if (closeParen >= 0) {
+                        int end = closeParen + 1;
+                        if (end < script.length() && script.charAt(end) == ';') {
+                            end++;
+                        }
+                        while (end < script.length() && (script.charAt(end) == '\r' || script.charAt(end) == '\n')) {
+                            end++;
+                        }
+                        script = script.substring(0, start) + script.substring(end);
+                    }
+                }
+            }
+        }
+        return script;
+    }
+
+    private int findMatchingParenEnd(String str, int openParenIndex) {
+        int count = 1;
+        for (int i = openParenIndex + 1; i < str.length(); i++) {
+            char c = str.charAt(i);
+            if (c == '(') {
+                count++;
+            } else if (c == ')') {
+                count--;
+                if (count == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    private String patchHighCodeVariables(String script, String template, SysLcPageSource source) {
         if (StringUtils.isEmpty(template)) {
             return script;
+        }
+
+        boolean isMasterDetail = source != null && "master_detail".equals(source.getPageType());
+        if (template.toLowerCase().contains("<lc-form") && !isMasterDetail) {
+            script = stripVariableDeclaration(script, "recordId");
+            script = stripVariableDeclaration(script, "formMode");
         }
         
         StringBuilder inject = new StringBuilder();
@@ -48,10 +185,19 @@ public class LowcodeVueScriptFixer {
         boolean needRoute = false;
         boolean needRouter = false;
         
-        if (template.contains("recordId") || template.contains("formMode") || template.contains("handleFormSuccess") || template.contains("handleCancel")) {
+        if (template.contains("recordId") || template.contains("formMode") || template.contains("handleFormSuccess") || template.contains("handleCancel")
+                || template.contains("props.id") || template.contains("props.mode")
+                || template.toLowerCase().contains("<lc-form")) {
             needProps = true;
             needEmit = true;
             needRoute = true;
+            needRouter = true;
+        }
+
+        if (ROUTE_USAGE_PATTERN.matcher(script).find() && !ROUTE_DECL_PATTERN.matcher(script).find()) {
+            needRoute = true;
+        }
+        if (ROUTER_USAGE_PATTERN.matcher(script).find() && !ROUTER_DECL_PATTERN.matcher(script).find()) {
             needRouter = true;
         }
         
@@ -385,6 +531,26 @@ public class LowcodeVueScriptFixer {
             } else {
                 script = inject.toString() + script;
             }
+        }
+
+        // 统一在拼接完成后，根据整个 script 中实际使用的 API，再次确保导入，防止由于 inject 注入新 API 或 AI 原本缺失导入导致 ReferenceError
+        if (script.contains("useRoute(")) {
+            script = ensureVueRouterNamedImport(script, "useRoute");
+        }
+        if (script.contains("useRouter(")) {
+            script = ensureVueRouterNamedImport(script, "useRouter");
+        }
+        if (script.contains("computed(")) {
+            script = ensureVueNamedImport(script, "computed");
+        }
+        if (script.contains("ref(")) {
+            script = ensureVueNamedImport(script, "ref");
+        }
+        if (script.contains("watch(")) {
+            script = ensureVueNamedImport(script, "watch");
+        }
+        if (script.contains("nextTick(")) {
+            script = ensureVueNamedImport(script, "nextTick");
         }
         
         return script;

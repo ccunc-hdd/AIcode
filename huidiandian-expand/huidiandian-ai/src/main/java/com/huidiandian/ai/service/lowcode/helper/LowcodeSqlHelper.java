@@ -437,10 +437,12 @@ public class LowcodeSqlHelper {
             explainSql = explainSql.replaceAll(":" + Pattern.quote(param) + "\\b", replacement);
         }
         explainSql = explainSql.replaceAll(":[a-zA-Z_][a-zA-Z0-9_]*", "''");
-        explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+\\d+(\\s*,\\s*\\d+)?", "");
-        explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+''", "");
-        explainSql = explainSql.replaceAll("(?i)\\bOFFSET\\b\\s+\\d+", "");
-        explainSql = explainSql.replaceAll("(?i)\\bOFFSET\\b\\s+''", "");
+        
+        // 保留 LIMIT 关键字给 EXPLAIN 以便拦截语法错误（如 UNION 不带括号的 LIMIT）
+        explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+''\\s*,\\s*''", "LIMIT 0, 1");
+        explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+\\d+\\s*,\\s*''", "LIMIT 0, 1");
+        explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+''", "LIMIT 1");
+        explainSql = explainSql.replaceAll("(?i)\\bOFFSET\\b\\s+''", "OFFSET 0");
         return explainSql;
     }
 
@@ -811,30 +813,115 @@ public class LowcodeSqlHelper {
         }
 
         String selectClause = sql.substring(selectEnd, fromStart);
-        StringBuffer sb = new StringBuffer();
+        List<String> items = splitSelectItems(selectClause);
+        List<String> fixedItems = new ArrayList<>();
 
-        // 匹配 t.col 或 t.col AS alias 的模式
-        Pattern colPattern = Pattern.compile(
-                "(?is)\\b" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)(\\s+AS\\s+([a-zA-Z_][a-zA-Z0-9_]*))?");
-        Matcher matcher = colPattern.matcher(selectClause);
+        for (String item : items) {
+            Pattern colPattern = Pattern.compile("\\b" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+            Matcher matcher = colPattern.matcher(item);
+            boolean hasUnknownColumn = false;
+            while (matcher.find()) {
+                String col = matcher.group(1);
+                if (!allowedCols.contains(col) && !allowedCols.contains(LowcodeVueTextUtil.toCamelCase(col))) {
+                    hasUnknownColumn = true;
+                    log.info("SELECT 子句：检测到不存在的列 {}.{}", alias, col);
+                    break;
+                }
+            }
 
-        while (matcher.find()) {
-            String col = matcher.group(1);
-            String aliasName = matcher.group(3) != null ? matcher.group(3) : col;
-
-            if (!allowedCols.contains(col) && !allowedCols.contains(LowcodeVueTextUtil.toCamelCase(col))) {
-                // 替换为 '' AS aliasName
-                String replacement = "'' AS " + aliasName;
-                matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
-                log.info("SELECT 子句：将不存在的列 {}.{} 替换为 '' AS {}", alias, col, aliasName);
+            if (hasUnknownColumn) {
+                String aliasName = extractItemAlias(item, alias);
+                fixedItems.add(" '' AS " + aliasName);
+                log.info("SELECT 子句：将包含不存在列的整个投影项 \"{}\" 替换为 '' AS {}", item.trim(), aliasName);
             } else {
-                // 保留原样
-                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group()));
+                fixedItems.add(item);
             }
         }
-        matcher.appendTail(sb);
 
-        return sql.substring(0, selectEnd) + sb.toString() + sql.substring(fromStart);
+        String fixedSelectClause = String.join(",", fixedItems);
+        return sql.substring(0, selectEnd) + fixedSelectClause + sql.substring(fromStart);
+    }
+
+    private List<String> splitSelectItems(String selectClause) {
+        List<String> items = new ArrayList<>();
+        int depth = 0;
+        boolean inQuote = false;
+        StringBuilder current = new StringBuilder();
+
+        for (int i = 0; i < selectClause.length(); i++) {
+            char c = selectClause.charAt(i);
+            if (inQuote) {
+                current.append(c);
+                if (c == '\'') {
+                    if (i > 0 && selectClause.charAt(i - 1) == '\\') {
+                        // 转义的单引号，不结束
+                    } else {
+                        inQuote = false;
+                    }
+                }
+            } else {
+                if (c == '\'') {
+                    inQuote = true;
+                    current.append(c);
+                } else if (c == '(') {
+                    depth++;
+                    current.append(c);
+                } else if (c == ')') {
+                    depth--;
+                    current.append(c);
+                } else if (c == ',' && depth == 0) {
+                    items.add(current.toString());
+                    current = new StringBuilder();
+                } else {
+                    current.append(c);
+                }
+            }
+        }
+        if (current.length() > 0) {
+            items.add(current.toString());
+        }
+        return items;
+    }
+
+    private String extractItemAlias(String item, String alias) {
+        String trimmed = item.trim();
+
+        // 1. 匹配 AS aliasName
+        Pattern asPattern = Pattern.compile("(?is)\\bAS\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*$", Pattern.CASE_INSENSITIVE);
+        Matcher asMatcher = asPattern.matcher(trimmed);
+        if (asMatcher.find()) {
+            return asMatcher.group(1);
+        }
+
+        // 2. 如果是单纯的 t.columnName
+        Pattern simplePattern = Pattern.compile("^\\s*" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)\\s*$", Pattern.CASE_INSENSITIVE);
+        Matcher simpleMatcher = simplePattern.matcher(trimmed);
+        if (simpleMatcher.find()) {
+            return simpleMatcher.group(1);
+        }
+
+        // 3. 如果是 "t.col aliasName" 形式（不用 AS）
+        // 排除 SQL 关键字作为别名，比如 END, THEN, ELSE, NULL 等
+        Pattern spacePattern = Pattern.compile("\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*$", Pattern.CASE_INSENSITIVE);
+        Matcher spaceMatcher = spacePattern.matcher(trimmed);
+        if (spaceMatcher.find()) {
+            String candidate = spaceMatcher.group(1);
+            Set<String> sqlKeywords = Set.of(
+                "end", "then", "else", "null", "desc", "asc", "true", "false", "when", "case"
+            );
+            if (!sqlKeywords.contains(candidate.toLowerCase())) {
+                return candidate;
+            }
+        }
+
+        // 4. 降级方案：如果什么都没匹配到，并且该项中含有 t.xxx，我们可以尝试提取第一个未知字段名作为别名
+        Pattern anyColPattern = Pattern.compile("\\b" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+        Matcher anyColMatcher = anyColPattern.matcher(trimmed);
+        if (anyColMatcher.find()) {
+            return anyColMatcher.group(1);
+        }
+
+        return "temp_column";
     }
 
     /**
@@ -1017,40 +1104,182 @@ public class LowcodeSqlHelper {
     }
 
     /**
-     * 从条件中删除包含不存在列的部分
+     * 从条件中删除包含不存在列的部分（顶级 AND/OR 分割，防止括号不匹配与语义篡改）
      */
     private String removeConditionsWithUnknownColumns(String clause, String alias, Set<String> allowedCols) {
-        // 按 AND/OR 分割条件
-        String[] conditions = clause.split("(?i)\\s+(AND|OR)\\s+");
-        List<String> keptConditions = new ArrayList<>();
+        if (clause == null || clause.trim().isEmpty()) {
+            return "";
+        }
         
-        for (String condition : conditions) {
-            String trimmed = condition.trim();
-            if (trimmed.isEmpty()) {
-                continue;
-            }
-            
-            // 检查条件中是否引用了不存在的列
-            boolean hasUnknownColumn = false;
-            Matcher colMatcher = Pattern.compile(
-                    "\\b" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b").matcher(trimmed);
-            
-            while (colMatcher.find()) {
-                String col = colMatcher.group(1);
-                if (!allowedCols.contains(col) && !allowedCols.contains(LowcodeVueTextUtil.toCamelCase(col))) {
-                    hasUnknownColumn = true;
-                    log.info("条件子句：删除包含不存在列 {}.{} 的条件", alias, col);
-                    break;
-                }
-            }
-            
-            if (!hasUnknownColumn) {
-                keptConditions.add(trimmed);
+        // 1. 剥离外层匹配括号
+        String stripped = stripOuterBrackets(clause);
+        
+        // 2. 按顶级 AND/OR 分割条件
+        List<ConditionSegment> segments = splitTopLevelConditions(stripped);
+        List<ConditionSegment> keptConditions = new ArrayList<>();
+        
+        for (ConditionSegment seg : segments) {
+            if (!hasUnknownColumn(seg.condition, alias, allowedCols)) {
+                keptConditions.add(seg);
             }
         }
         
-        return String.join(" AND ", keptConditions);
+        if (keptConditions.isEmpty()) {
+            return "";
+        }
+        
+        // 3. 重组保留的条件
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < keptConditions.size(); i++) {
+            ConditionSegment seg = keptConditions.get(i);
+            sb.append(seg.condition);
+            if (i < keptConditions.size() - 1) {
+                String op = seg.nextOperator != null ? seg.nextOperator : "AND";
+                sb.append(" ").append(op).append(" ");
+            }
+        }
+        
+        return sb.toString();
     }
+
+    private String stripOuterBrackets(String s) {
+        if (s == null) {
+            return null;
+        }
+        s = s.trim();
+        Pattern optionalParamPattern = Pattern.compile(
+                "^\\s*:[a-zA-Z_][a-zA-Z0-9_]*\\s+IS\\s+NULL\\s+OR\\s+", Pattern.CASE_INSENSITIVE);
+        
+        while (s.startsWith("(") && s.endsWith(")")) {
+            // 检查首尾的括号是否匹配
+            int depth = 0;
+            boolean match = true;
+            for (int i = 0; i < s.length() - 1; i++) {
+                char c = s.charAt(i);
+                if (c == '(') {
+                    depth++;
+                } else if (c == ')') {
+                    depth--;
+                }
+                if (depth == 0) {
+                    match = false;
+                    break;
+                }
+            }
+            if (match && depth == 1) {
+                String potentialStripped = s.substring(1, s.length() - 1).trim();
+                // 如果剥离后是可选参数模板的结构，我们不要剥离它，以保留为整体块
+                if (optionalParamPattern.matcher(potentialStripped).find()) {
+                    break;
+                }
+                s = potentialStripped;
+            } else {
+                break;
+            }
+        }
+        return s;
+    }
+
+    private List<ConditionSegment> splitTopLevelConditions(String clause) {
+        List<ConditionSegment> segments = new ArrayList<>();
+        if (clause == null || clause.trim().isEmpty()) {
+            return segments;
+        }
+
+        int depth = 0;
+        boolean inQuote = false;
+        int lastStart = 0;
+        int len = clause.length();
+
+        for (int i = 0; i < len; i++) {
+            char c = clause.charAt(i);
+            if (c == '\'') {
+                if (i > 0 && clause.charAt(i - 1) == '\\') {
+                    // 转义引号，不改变状态
+                } else {
+                    inQuote = !inQuote;
+                }
+            } else if (!inQuote) {
+                if (c == '(') {
+                    depth++;
+                } else if (c == ')') {
+                    depth--;
+                } else if (depth == 0) {
+                    String op = null;
+                    int opLen = 0;
+                    if (startsWithIgnoreCaseWord(clause, i, "AND")) {
+                        op = "AND";
+                        opLen = 3;
+                    } else if (startsWithIgnoreCaseWord(clause, i, "OR")) {
+                        op = "OR";
+                        opLen = 2;
+                    }
+
+                    if (op != null) {
+                        String cond = clause.substring(lastStart, i).trim();
+                        segments.add(new ConditionSegment(cond, op));
+                        i += opLen - 1;
+                        lastStart = i + 1;
+                    }
+                }
+            }
+        }
+
+        if (lastStart < len) {
+            String cond = clause.substring(lastStart).trim();
+            segments.add(new ConditionSegment(cond, null));
+        }
+
+        return segments;
+    }
+
+    private boolean startsWithIgnoreCaseWord(String s, int index, String keyword) {
+        int keyLen = keyword.length();
+        if (index + keyLen > s.length()) {
+            return false;
+        }
+        if (index > 0) {
+            char prev = s.charAt(index - 1);
+            if (Character.isLetterOrDigit(prev) || prev == '_') {
+                return false;
+            }
+        }
+        int nextIndex = index + keyLen;
+        if (nextIndex < s.length()) {
+            char next = s.charAt(nextIndex);
+            if (Character.isLetterOrDigit(next) || next == '_') {
+                return false;
+            }
+        }
+        return s.substring(index, nextIndex).equalsIgnoreCase(keyword);
+    }
+
+    private boolean hasUnknownColumn(String condition, String alias, Set<String> allowedCols) {
+        if (condition == null || condition.trim().isEmpty()) {
+            return false;
+        }
+        Matcher colMatcher = Pattern.compile(
+                "\\b" + Pattern.quote(alias) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)\\b").matcher(condition);
+        while (colMatcher.find()) {
+            String col = colMatcher.group(1);
+            if (!allowedCols.contains(col) && !allowedCols.contains(LowcodeVueTextUtil.toCamelCase(col))) {
+                log.info("条件子句检测到不存在的列 {}.{}，所在条件段为: {}", alias, col, condition.trim());
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static class ConditionSegment {
+        String condition;
+        String nextOperator;
+
+        ConditionSegment(String condition, String nextOperator) {
+            this.condition = condition;
+            this.nextOperator = nextOperator;
+        }
+    }
+
 
     /**
      * 从 ORDER BY 中删除不存在的列

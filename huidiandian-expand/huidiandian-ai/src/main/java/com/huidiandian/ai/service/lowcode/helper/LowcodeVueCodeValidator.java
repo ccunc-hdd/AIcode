@@ -27,6 +27,8 @@ public class LowcodeVueCodeValidator {
 
     private static final Pattern LC_LIST_PATTERN = Pattern.compile("<lc-list\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
     private static final Pattern LC_FORM_PATTERN = Pattern.compile("<lc-form\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LC_STATS_PATTERN = Pattern.compile("<lc-stats\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LC_CHART_PATTERN = Pattern.compile("<lc-chart\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
 
     @Autowired
     private LowcodeFieldMappingHelper fieldMappingHelper;
@@ -57,6 +59,15 @@ public class LowcodeVueCodeValidator {
             return "Script 中检测到 TypeScript 类型断言（如 as string），<script setup> 必须使用纯 JavaScript";
         }
 
+        java.util.Set<String> allowedServiceCodes = new java.util.HashSet<>();
+        if (services != null) {
+            for (SysLcDataService s : services) {
+                if (s != null && StringUtils.isNotEmpty(s.getCode())) {
+                    allowedServiceCodes.add(s.getCode());
+                }
+            }
+        }
+
         String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
         String scriptBlock = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
 
@@ -69,12 +80,26 @@ public class LowcodeVueCodeValidator {
                 if (StringUtils.isEmpty(serviceCode)) {
                     serviceCode = extractPropValue(attrs, ":service-code");
                 }
+                if (StringUtils.isEmpty(serviceCode)) {
+                    serviceCode = extractPropValue(attrs, "serviceCode");
+                }
+                if (StringUtils.isEmpty(serviceCode)) {
+                    serviceCode = extractPropValue(attrs, ":serviceCode");
+                }
+
                 String tableName = extractPropValue(attrs, "table-name");
                 if (StringUtils.isEmpty(tableName)) {
                     tableName = extractPropValue(attrs, ":table-name");
                 }
+                if (StringUtils.isEmpty(tableName)) {
+                    tableName = extractPropValue(attrs, "tableName");
+                }
+                if (StringUtils.isEmpty(tableName)) {
+                    tableName = extractPropValue(attrs, ":tableName");
+                }
+
                 if (StringUtils.isEmpty(serviceCode) && StringUtils.isEmpty(tableName)) {
-                    return "检测到 LcList 组件，必须配置 service-code 或 table-name 属性";
+                    return "检测到 LcList 组件，必须配置 service-code 或 table-name 属性。当前组件属性为: [" + (attrs != null ? attrs.trim() : "") + "]";
                 }
             }
 
@@ -86,7 +111,45 @@ public class LowcodeVueCodeValidator {
                     tableName = extractPropValue(attrs, ":table-name");
                 }
                 if (StringUtils.isEmpty(tableName)) {
-                    return "检测到 LcForm 组件，必须配置 table-name 属性";
+                    tableName = extractPropValue(attrs, "tableName");
+                }
+                if (StringUtils.isEmpty(tableName)) {
+                    tableName = extractPropValue(attrs, ":tableName");
+                }
+
+                if (StringUtils.isEmpty(tableName)) {
+                    return "检测到 LcForm 组件，必须配置 table-name 属性。当前组件属性为: [" + (attrs != null ? attrs.trim() : "") + "]";
+                }
+            }
+
+            // 校验 lc-stats 和 lc-chart 引用的自定义服务是否存在于规划的数据服务白名单中
+            Matcher statsMatcher = LC_STATS_PATTERN.matcher(template);
+            while (statsMatcher.find()) {
+                String attrs = statsMatcher.group(1);
+                String serviceCode = extractPropValue(attrs, "service-code");
+                if (StringUtils.isEmpty(serviceCode)) serviceCode = extractPropValue(attrs, ":service-code");
+                if (StringUtils.isEmpty(serviceCode)) serviceCode = extractPropValue(attrs, "serviceCode");
+                if (StringUtils.isEmpty(serviceCode)) serviceCode = extractPropValue(attrs, ":serviceCode");
+
+                if (StringUtils.isNotEmpty(serviceCode) && serviceCode.startsWith("api_")) {
+                    if (!allowedServiceCodes.isEmpty() && !allowedServiceCodes.contains(serviceCode)) {
+                        return "检测到 lc-stats 组件引用的自定义数据服务 [" + serviceCode + "] 未在当前规划的数据服务列表中注册。可选的服务有：" + allowedServiceCodes;
+                    }
+                }
+            }
+
+            Matcher chartMatcher = LC_CHART_PATTERN.matcher(template);
+            while (chartMatcher.find()) {
+                String attrs = chartMatcher.group(1);
+                String serviceCode = extractPropValue(attrs, "service-code");
+                if (StringUtils.isEmpty(serviceCode)) serviceCode = extractPropValue(attrs, ":service-code");
+                if (StringUtils.isEmpty(serviceCode)) serviceCode = extractPropValue(attrs, "serviceCode");
+                if (StringUtils.isEmpty(serviceCode)) serviceCode = extractPropValue(attrs, ":serviceCode");
+
+                if (StringUtils.isNotEmpty(serviceCode) && serviceCode.startsWith("api_")) {
+                    if (!allowedServiceCodes.isEmpty() && !allowedServiceCodes.contains(serviceCode)) {
+                        return "检测到 lc-chart 组件引用的自定义数据服务 [" + serviceCode + "] 未在当前规划的数据服务列表中注册。可选的服务有：" + allowedServiceCodes;
+                    }
                 }
             }
         }
@@ -130,7 +193,18 @@ public class LowcodeVueCodeValidator {
             if (StringUtils.isNotEmpty(vueRouterImportError)) {
                 return vueRouterImportError;
             }
+
+            // 校验 getLcData / useDataService 调用的自定义服务是否合法
+            Pattern callPattern = Pattern.compile("\\b(?:getLcData|useDataService)\\s*\\(\\s*['\"](api_[a-zA-Z0-9_]+)['\"]\\s*\\)");
+            Matcher callMatcher = callPattern.matcher(scriptBlock);
+            while (callMatcher.find()) {
+                String serviceCode = callMatcher.group(1);
+                if (!allowedServiceCodes.isEmpty() && !allowedServiceCodes.contains(serviceCode)) {
+                    return "检测到脚本中引用的自定义数据服务 [" + serviceCode + "] 未在当前规划的数据服务列表中注册。可选的服务有：" + allowedServiceCodes;
+                }
+            }
         }
+
 
         // 3. 校验 Script 引用的变量在 Template 绑定中有大体一致性
         String bindingError = detectTemplateBindingMismatch(vueCode);

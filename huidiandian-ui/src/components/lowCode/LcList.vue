@@ -165,7 +165,7 @@
             
             <!-- 动态生成字段列 -->
             <el-table-column
-              v-for="col in listColumns"
+              v-for="col in (layoutMode === 'compact' ? listColumns.slice(0, 2) : listColumns)"
               :key="col.columnName"
               :label="col.columnComment"
               :prop="col.columnName"
@@ -176,7 +176,7 @@
               <template #default="scope">
                 <slot :name="col.columnName" :row="scope.row">
                   <!-- 第一个字段支持点击查看详情 -->
-                  <span v-if="col.columnName === listColumns[0]?.columnName">
+                  <span v-if="col.columnName === (layoutMode === 'compact' ? listColumns.slice(0, 2)[0]?.columnName : listColumns[0]?.columnName)">
                     <el-button link type="primary" @click.stop="handleView(scope.row)" style="padding: 0; height: auto;">
                       <span v-if="isOptionsField(col)">
                         {{ getLabel(fieldOptions[col.columnName], scope.row[col.columnName]) }}
@@ -236,7 +236,7 @@
                       @click.stop="handleRowAction(btn.type || btn, scope.row)" 
                       v-if="shouldShowRowButton(btn.type || btn, scope.row)"
                     >
-                      {{ btn.label || getDefaultLabel(btn.type || btn) }}
+                      <span v-if="layoutMode !== 'compact'">{{ btn.label || getDefaultLabel(btn.type || btn) }}</span>
                     </el-button>
                   </template>
                 </slot>
@@ -249,10 +249,10 @@
             <el-col
               v-for="row in dataList"
               :key="row.id"
-              :xs="24"
-              :sm="12"
-              :md="8"
-              :lg="6"
+              :xs="layoutMode === 'compact' ? 24 : 24"
+              :sm="layoutMode === 'compact' ? 24 : 12"
+              :md="layoutMode === 'compact' ? 24 : 8"
+              :lg="layoutMode === 'compact' ? 24 : 6"
               style="margin-bottom: 20px;"
             >
               <!-- 卡片自定义展示插槽 -->
@@ -503,7 +503,11 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request, { download } from '@/utils/request'
 import { listBusinessColumnSimple } from '@/api/lowCode/model'
+import { getCustomDetailPage } from '@/api/lowCode/dynamicPage'
 import DynamicRenderer from './DynamicRenderer.vue'
+
+const customDetailRoutePath = ref('')
+
 
 /**
  * 将数据类型映射为组件类型
@@ -920,8 +924,12 @@ const handleRowAction = (type, row) => {
 
 // 根据按钮数量动态计算操作列宽度
 const operationColumnWidth = computed(() => {
-  // 每个按钮大概需要 60px 宽度，再加上一些边距
   const buttonCount = getButtonTypes(normalizedRowButtons).length
+  if (props.layoutMode === 'compact') {
+    // 紧凑模式下如果只有图标，每个按钮只需要大约 32px，再加上一些边距
+    return Math.max(70, buttonCount * 32 + 10)
+  }
+  // 每个按钮大概需要 60px 宽度，再加上一些边距
   return Math.max(120, buttonCount * 60 + 20) // 最小 120px
 })
 
@@ -1009,9 +1017,13 @@ const getRoutePath = (path) => {
 const resolveFormPath = (mode, row = {}) => {
   let path = props.formPath
   
-  // 1. 若无 formPath 但配有 tableName，自动推导标准表单路径
-  if (!path && props.tableName) {
-    path = `/dynamic/${props.tableName}/form`
+  // 1. 若 formPath 为空，优先使用自定义详情页路由；若都为空则使用默认的表单页
+  if (!path) {
+    if (customDetailRoutePath.value) {
+      path = customDetailRoutePath.value
+    } else if (props.tableName) {
+      path = `/dynamic/${props.tableName}/form`
+    }
   }
   
   if (!path) return ''
@@ -1421,10 +1433,25 @@ const handleExport = () => {
   download(`/lowCode/data/${actionTable}/export`, searchParams, `列表_${Date.now()}.xlsx`, { method: 'get' })
 }
 
+// 获取自定义详情页信息
+const loadCustomDetailPage = async () => {
+  const tableName = getActionTableName()
+  if (!tableName) return
+  try {
+    const res = await getCustomDetailPage({ tableName, terminalType: 'pc' })
+    if (res.code === 200 && res.data) {
+      customDetailRoutePath.value = res.data
+    }
+  } catch (e) {
+    console.error('获取自定义详情页配置失败:', e)
+  }
+}
+
 onMounted(async () => {
   await loadMetadata()
   await loadTreeData()
   await getList()
+  await loadCustomDetailPage()
 })
 
 // 监听外层传入默认过滤参数变化

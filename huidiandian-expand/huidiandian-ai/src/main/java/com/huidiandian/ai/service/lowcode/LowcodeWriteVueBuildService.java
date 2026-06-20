@@ -21,8 +21,10 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeFieldMappingHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeValidator;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueScriptFixer;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeWritePromptAssembler;
+import com.huidiandian.ai.util.PromptVarsUtil;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
@@ -66,7 +68,13 @@ public class LowcodeWriteVueBuildService {
     private LowcodeVueCodeValidator vueCodeValidator;
 
     @Autowired
+    private LowcodeVueScriptFixer vueScriptFixer;
+
+    @Autowired
     private LowcodeFieldMappingHelper fieldMappingHelper;
+
+    @Autowired
+    private PromptVarsUtil promptVarsUtil;
 
     @Autowired
     private LowcodeBuildServiceClient buildServiceClient;
@@ -86,35 +94,79 @@ public class LowcodeWriteVueBuildService {
         String basePrompt = promptService.prompt(req);
         basePrompt = basePrompt.replace(LowcodeAgentConstants.WRITE_W1_PLACEHOLDER, w1Result)
                 .replace("{generated_json_config}", jsonText);
-        String userPrompt = writePromptAssembler.assembleVuePrompt(basePrompt, mapping);
+        String defaultTableName = source != null ? source.getModelTableName() : null;
+        String userPrompt = writePromptAssembler.assembleVuePrompt(basePrompt, mapping, defaultTableName);
+        
+        // 再次运行 replaceAll 以处理布局模块中新引入的任何变量占位符（如 {target_node_detail_templates} 等）
+        userPrompt = promptVarsUtil.replaceAll(userPrompt,
+                req.getNodeId(), req.getModuleId(), req.getTemplateId(),
+                req.getColumnId(), req.getDataId(), req.getDataServiceId(), req.getSelectedModelIds());
 
         sseHelper.sendProgress(ctx.getEmitter(), "progress",
                 ctx.nextStepLabel() + " 正在生成低代码组件原生 Vue 页面...");
 
         String systemPrompt = "你是 Vue 3 低代码页面专家。直接生成布局壳 + lc-list/lc-form/lc-stats/lc-chart 组合页面。"
+                + "绝对禁止生成任何含有业务字面量静态内容的 mock 数据（如 operationLogs, todoReminds, previewData 等在 script 中必须声明为 ref([]) 或 ref({})，绝对禁止包含硬编码假数据内容，在 onMounted 中通过通用 API 获取）。"
+                + "待办必须使用 lc-todo-list，操作历史必须使用 lc-audit-record。"
                 + "禁止 Mock 数据区 el-table/el-input。禁止参考任何已有 Vue 源码。"
                 + "输出完整 .vue 单文件，不要 Markdown。";
 
         Map<String, String> fieldMapping = fieldMappingHelper.parseFieldMapping(w1Result);
         int retry = 0;
         String lastError = "";
+        String lastFailedVueCode = "";
         while (retry <= retryPolicy.getMaxRetry()) {
             String prompt = userPrompt;
             if (StringUtils.isNotEmpty(lastError)) {
-                prompt += "\n\n【上次生成未通过校验，请修正】\n" + lastError;
+                prompt += "\n\n【上次生成未通过校验，请根据以下错误信息修正】\n"
+                        + "错误原因：" + lastError + "\n"
+                        + "上次生成的 Vue 页面代码如下：\n"
+                        + "```vue\n" + lastFailedVueCode + "\n```\n"
+                        + "请你仔细比对上述错误原因与上次生成的 Vue 代码，在保留原有业务逻辑的同时，仅针对报错的部分进行修正后重新输出。";
+                if (lastError.contains("before initialization")) {
+                    prompt += "\n⚠️ 修正指导：请确保在 `<script setup>` 中，所有对 `route` 或 `router` 成员的引用（如 `route.query` 等）必须**严格**位于其对应的变量声明语句（如 `const route = useRoute();` 或 `const router = useRouter();`）**之后**！禁止先引用后声明！";
+                }
             }
             String raw = agentLlmClient.generate("write-w3-vue", systemPrompt, prompt, retry);
             String vueCode = LowcodeVueTextUtil.cleanCodeBlock(raw);
             if (StringUtils.isEmpty(vueCode) || !vueCode.toLowerCase().contains("<template")) {
                 lastError = "未返回有效 Vue 组件";
+                lastFailedVueCode = StringUtils.isNotEmpty(vueCode) ? vueCode : raw;
                 retry++;
                 continue;
+            }
+
+            // 提取 template、script 和 style 区块并进行修正与变量提升
+            String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+            String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+            String style = LowcodeVueTextUtil.extractVueBlock(vueCode, "style");
+            if (StringUtils.isNotEmpty(script)) {
+                // 规范化表单的 id 和 mode 属性绑定
+                template = vueScriptFixer.normalizeTemplateFormBindings(template, source);
+
+                script = vueScriptFixer.normalizeGeneratedScript(script, template, null, null, jsonText, services, null, fieldMapping, source, null);
+                script = LowcodeVueTextUtil.hoistRouteAndRouterSetup(script);
+                script = LowcodeVueTextUtil.hoistPropsAndEmits(script);
+                script = LowcodeVueTextUtil.hoistLateConstDeclarationsBeforeFirstUse(script);
+                script = LowcodeVueTextUtil.finalizeQueryParamsBinding(script, template);
+
+                StringBuilder sb = new StringBuilder();
+                if (StringUtils.isNotEmpty(template)) {
+                    sb.append("<template>\n").append(template).append("\n</template>\n\n");
+                }
+                sb.append("<script setup>\n").append(script).append("\n</script>\n");
+                if (StringUtils.isNotEmpty(style)) {
+                    sb.append("\n<style scoped>\n").append(style).append("\n</style>\n");
+                }
+                vueCode = sb.toString();
             }
 
             String staticError = vueCodeValidator.validateGeneratedVue(vueCode, services, fieldMapping, source, "");
             if (!LowcodeAgentConstants.VUE_VALIDATE_SUCCESS.equals(staticError)) {
                 lastError = staticError;
+                lastFailedVueCode = vueCode;
                 retry++;
+                log.warn("Vue 静态校验未通过，错误原因: {}，正在重试第 {} 次...", staticError, retry);
                 sseHelper.sendProgress(ctx.getEmitter(), "warning", "Vue 静态校验未通过，正在重试...");
                 continue;
             }
@@ -123,6 +175,7 @@ public class LowcodeWriteVueBuildService {
             String viteResult = buildServiceClient.validateVueSource(vueCode);
             if (!LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(viteResult)) {
                 lastError = "Vite dry-run 失败：" + viteResult;
+                lastFailedVueCode = vueCode;
                 retry++;
                 continue;
             }

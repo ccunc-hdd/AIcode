@@ -1,4 +1,3 @@
-```text
 # 【一键编写 Agent 专用】
 > 步骤 W3/3：直接生成完整 Vue 3 单文件组件（布局壳 + lc 自定义组件 + 原生 Vue/ElementPlus 组件混合）。
 > **不读取、不参考、不替换**任何已有 Vue 源码。
@@ -12,12 +11,12 @@
 
 ## 0. 成功标准
 1. 输出 `<template>` + `<script setup>` + `<style scoped>` 完整 SFC。
-2. **lc 自定义组件**（`lc-list`、`lc-form`、`lc-stats`、`lc-chart`、`lc-button-link`、`lc-audit-record`、`lc-todo-list`、`lc-message-list`）负责其内置能力的区域。
+2. **lc 自定义组件**（`lc-list`、`lc-form` / `lc-stats` / `lc-chart` / `lc-button-link` / `lc-audit-record` / `lc-todo-list` / `lc-message-list`）负责其内置能力的区域。
 3. **原生 Vue/ElementPlus 组件**（`el-progress`、`el-descriptions`、`el-tag`、`el-tabs`、`el-card`、`el-row`/`el-col` 等）负责布局外壳和展示性内容，**不受限制**。
 4. 布局外壳（分栏、Tab、间距）按附录 D 布局模块 + W1 `layoutNotes` 实现，优先使用原生 ElementPlus 布局组件。
-5. **⚠️ CRITICAL - 所有物理表名（`lc-list` 的 `table-name`、`lc-form` 的 `table-name`、`tree-table-name`、`getLcData` 中引用的表名）必须 100% 来自附录 A（W1 编排方案）的 mapping_json，绝对禁止使用任何 W1 未提及的表名！** 如果 W1 没有提供某个表名，应使用主表 `{target_module_tableName}`，或说明该需求无法实现。
+5. **⚠️ CRITICAL - 所有物理表名（`lc-list` 的 `table-name`、`lc-form` 的 `table-name`、`tree-table-name`、`getLcData` 中引用的表名）必须 100% 来自附录 A（W1 编排方案）的 mapping_json，绝对禁止使用或捏造任何 W1 未提及的表名！** 如果 W1 编排中包含“对应业务模块不存在”的原生/展示区块，或者对应的模块在物理表名清单中找不到真实表，**绝对禁止为其生成任何 `lc-list` 或 `lc-form` 标签，必须在页面对应的位置以醒目的文本提示展示：“对应业务模块不存在”。**
 6. **⚠️ CRITICAL - 所有 service-code 必须 100% 来自附录 A（W1 编排方案）的 services[] 和 nativeBlocks[].serviceCode，以及附录 B 的数据服务 JSON，绝对禁止使用任何不在其中的 service-code！** `getLcData` 调用中的服务码必须与附录 B 中已生成的 SQL 服务一一对应，**绝对禁止自行据造、猜测任何不存在的 service-code！**
-7. **⚠️ CRITICAL - 所有 `form-path` 路由必须 100% 来自 `{target_node_detail_templates}` 参数中提供的路由列表，绝对禁止编造、猜测或使用任何不在该列表中的路由！** 如果 `{target_node_detail_templates}` 为空或不包含匹配的路由，必须留空 `form-path` 或说明该需求无法实现。
+7. **⚠️ CRITICAL - 所有 `lc-button` 的跳转 `link` 路由如果需要跳转到详情页等子系统内页面，可从 `{target_node_detail_templates}` 列表中选择最匹配的路由填入。`lc-list` 不再需要设置 `form-path` 属性。**
 8. **CRITICAL**: 只要 W1 编排方案中包含审核记录组件，必须无条件生成 `lc-audit-record`，绝对禁止遗漏。
 9. 只输出 Vue 代码，禁止 Markdown 说明。
 
@@ -27,7 +26,7 @@
 | `{target_template}` | 页面名称 |
 | `{target_template_description}` | 页面设计说明 |
 | `{target_module_tableName}` | 主表物理表名 |
-| `{target_node_detail_templates}` | 当前子系统下所有详情页列表（格式：页面名称(路由)，每行一条），AI 需根据 tableName 选择最合适的路由 |
+| `{target_node_detail_templates}` | 当前子系统下所有页面列表（格式：页面名称(路由)，每行一条），用于给 `lc-button` 的 `link` 属性选择跳转路由 |
 | `{page_type_label}` | 页面类型中文说明（平台注入） |
 | `{write_layout_module}` | 当前 pageType 对应的布局模块（附录 D） |
 | `[请在此处粘贴步骤W1编排方案]` | W1 分析 + mapping_json（附录 A） |
@@ -61,13 +60,14 @@
 ```
 lc 自定义组件负责：                原生 Vue/ElementPlus 负责：
 ├── lc-list  → CRUD列表             ├── el-tabs       → 布局标签页
-├── lc-form  → 表单渲染             ├── el-row/el-col → 分栏布局
-├── lc-stats → 聚合指标卡           ├── el-card       → 卡片容器
-├── lc-chart → ECharts图表          ├── el-progress   → 进度条
-├── lc-button → 按钮（替代 el-button）├── el-descriptions→ 描述列表
-├── lc-todo-list → 待办任务         ├── el-tag        → 状态标签
-├── lc-message-list → 消息通知      ├── el-timeline   → 时间线
-└── lc-audit-record → 审批历史      ├── el-statistic  → 单值统计数字
+├── lc-form  → 表单渲染             ├── el-segmented  → 状态/过滤分段控件
+├── lc-stats → 聚合指标卡           ├── el-row/el-col → 分栏布局
+├── lc-chart → ECharts图表          ├── el-card       → 卡片容器
+├── lc-button → 按钮（替代 el-button）├── el-progress   → 进度条
+├── lc-todo-list → 待办任务         ├── el-descriptions→ 描述列表
+├── lc-message-list → 消息通知      ├── el-tag        → 状态标签
+└── lc-audit-record → 审批历史      ├── el-timeline   → 时间线
+                                    ├── el-statistic  → 单值统计数字
                                     └── 自定义 div/span → 任意展示
 ```
 
@@ -78,7 +78,8 @@ lc 自定义组件负责：                原生 Vue/ElementPlus 负责：
 - 状态分布行（各状态数量 + 色标）→ `el-tag` 列表
 - 详情信息描述（键值对展示）→ `el-descriptions`
 - 摘要卡片（几个关键数值无需操作）→ `el-card` + `el-statistic` 或自定义 div
-- 布局标签页 → `el-tabs`（不要用 lc 组件包装布局！）
+- 布局标签页 → `el-tabs`（不要用 lc 组件包装布局！且必须按 Section 5 规范限制空 tabs 滥用）
+- 纯数据过滤或轻量状态切换（不含多板块内容） → `el-segmented` 或 `el-radio-group`
 - 动态下拉选项、状态筛选 → `el-select` + `ref` + `onMounted` 从数据服务获取
 
 **原生组件数据获取方式**（CRITICAL）：
@@ -104,13 +105,17 @@ onMounted(async () => {
 |------|------|
 | `table-name` | 物理表名（主列表/子表） |
 | `service-code` | 仅自定义 SQL 列表时使用（一般留空） |
-| `form-path` | **必填**：详情页路由，从 `{target_node_detail_templates}` 列表中选择与当前 `table-name` 最匹配的那条路由填入 |
+| `form-path` | **无需填写**：通常无需设置此属性，组件会自动根据对应模块获取关联的自定义详情页。 |
 | `form-open-type` | 经典列表 `dialog`；主从页 `custom` |
 | `show-tree` / `tree-table-name` / `tree-relation-field` / `tree-title` | 左树配置（内置于 lc-list，**禁止**额外创建独立的左树组件） |
 | `view-type` | `table`（默认）或 `card` |
 | `layout-mode` | **CRITICAL**：`standard`（宽敞）或 `compact`（狭窄），根据布局场景选择 |
 | `:default-query-params` | 子表：`{ 外键列名: recordId或form.id }` |
 | `:toolbar-buttons` / `:row-buttons` / `:show-advanced` | 混合页必须裁剪 |
+
+**⚠️ CRITICAL - service-code / table-name 完备性**：
+- 检测到 `lc-list` 组件，**必须**配置 `service-code` 或 `table-name` 属性（或冒号绑定的 `:service-code` / `:table-name`），**绝对禁止两者同时为空**。
+- 主表列表使用 `table-name="{target_module_tableName}"`，子表列表使用对应子表的物理表名。
 
 **⚠️ CRITICAL — 左树属于 lc-list 内置功能（禁止拆分为两个组件）**：
 ```
@@ -121,7 +126,6 @@ onMounted(async () => {
 ✅ 正确写法：
   <lc-list
     table-name="lc_xxx"
-    form-path="《从 {target_node_detail_templates} 选择与 tree-table-name 最匹配的路由》"
     :show-tree="true"
     tree-table-name="lc_xxx"
     tree-relation-field="xxx_column"
@@ -130,17 +134,38 @@ onMounted(async () => {
 ```
 只要 W1 规划了左树，**一律**用单个 `lc-list` 同时承载左树和主列表，两者通信由组件内部处理，**禁止**分开写成两个 `lc-list`。
 
-**⚠️ CRITICAL — form-path 必须填写且严格限制**：
-- `form-path` 对应 `{target_node_detail_templates}` 参数中的路由，**绝对禁止**留空或省略。
-- **绝对禁止编造、猜测或使用任何不在 `{target_node_detail_templates}` 列表中的路由！**
-- 从 `{target_node_detail_templates}` 列表中，**严格选择**与当前 `table-name` 最匹配的详情页路由填入（如 `/dynamic/lc_nrfb/form`）。
-- **如果 `{target_node_detail_templates}` 列表为空或不包含与当前 `table-name` 匹配的路由，必须留空 `form-path` 或在注释中说明"无匹配路由"**，绝对禁止编造不存在的路由（如 `/content/publish/detail`）。
-- **示例**：
-  - `{target_node_detail_templates}` = `["公告详情(/dynamic/lc_nrfb/form)", "任务详情(/task/detail)"]`
-  - `table-name="lc_nrfb"` → `form-path="/dynamic/lc_nrfb/form"` ✅
-  - `table-name="lc_gzrw"` → `form-path="/task/detail"` ✅
-  - `table-name="lc_xxx"` → `form-path=""`（无匹配路由）✅
-  - `form-path="/content/publish/detail"` ❌（编造的路由，绝对禁止）
+**⚠️ CRITICAL — form-path 无需填写**：
+- 列表组件的 `form-path` 属性无特殊需求时无需设置，交由组件内部自动处理。
+
+| 属性 | 说明 |
+|------|------|
+| `:simple` | `true` = 简易模式（仅标题+时间，适合侧边栏/窄区域）；`false`（默认）= 完整表格+分页 |
+
+```html
+<!-- 侧边栏/窄区域：简易模式 -->
+<lc-todo-list :simple="true" />
+
+<!-- 独立页面/宽区域：完整模式 -->
+<lc-todo-list />
+```
+
+**使用场景判断（CRITICAL）**：
+- 只要页面设计说明中出现"待办通知"、"待办任务"、"待审核提醒"等，必须使用 `lc-todo-list`，**禁止**用 `lc-list` 替代。
+- 侧边栏/窄区域用 `:simple="true"`；独立页面用默认完整模式。
+- **[CRITICAL] 绝对禁止在前端脚本中手动编写 Mock 待办数据（如 `todoReminds` 数组）和卡片遍历布局来实现待办！组件内部已自动封装所有接口与办理逻辑，直接在模板中声明组件标签即可。**
+
+### 2.8 lc-message-list（消息通知列表）
+专用于显示当前用户收到的消息/通知，**绝对禁止**用 `lc-list` 替代。
+
+```html
+<lc-message-list />
+```
+
+无需传入任何 props，组件内部自动加载当前用户的未读消息。
+
+**使用场景判断（CRITICAL）**：
+- 只要页面设计说明中出现"消息提醒"、"消息通知"、"通知公告"、"系统消息"等，必须使用 `lc-message-list`，**禁止**用 `lc-list` 替代。
+- **[CRITICAL] 绝对禁止在前端手动编写 Mock 消息数据或卡片布局，必须直接且唯一使用 `<lc-message-list />`。**
 
 **⚠️ layout-mode 选择原则（CRITICAL）**：
 ```
@@ -200,6 +225,8 @@ lc-form 所在区域是否为狭窄空间？
 
 **触发关键词**： W1 components 中区块描述或 slot 名称包含「统计」「汇总」「访问量」「指标」「概览」等关键词时，必须生成 `lc-stats`，绝对禁止错用 `lc-list`。
 
+**⚠️ CRITICAL - 统计/图表防原生降级**：绝对禁止因为附录 B（数据服务 JSON）为空或找不到对应的 `serviceCode`，而擅自将 `lc-stats`、`lc-chart` 在 `<template>` 中用原生卡片或静态 `--` / 占位符文字写死！必须严格渲染 `<lc-stats>` 和 `<lc-chart>` 标签并正确绑定其规划的 `service-code` 属性。
+
 ### 2.4 lc-chart
 | 属性 | 说明 |
 |------|------|
@@ -209,8 +236,11 @@ lc-form 所在区域是否为狭窄空间？
 
 **禁止** `import echarts` 或手写 `echarts.init`。
 
+**⚠️ CRITICAL - 统计/图表防原生降级**：绝对禁止因为附录 B（数据服务 JSON）为空或找不到对应的 `serviceCode`，而擅自将 `lc-stats`、`lc-chart` 在 `<template>` 中用原生卡片或静态 `--` / 占位符文字写死！必须严格渲染 `<lc-stats>` 和 `<lc-chart>` 标签并正确绑定其规划的 `service-code` 属性。
+
 ### 2.5 lc-button-link
 `name` + `link`（路由或外链）+ `type` + `icon`
+- **CRITICAL**：`link` 可根据需求从 `{target_node_detail_templates}` 列表中选择任意合适的路由地址，不受“必须是详情页”的限制。
 
 ### 2.6 lc-audit-record
 `:instance-id="instanceId"` 或 `:instance-id="form.instanceId || form.instance_id"` 或 `:instance-id="activeId"`
@@ -343,6 +373,11 @@ onMounted(async () => {
 ## 4. Script 规范
 
 ### 4.1 禁止项
+- **[CRITICAL] 绝对禁止编写或初始化任何业务数据 Mock 假数据**（如：`previewData`、`operationLogs`、`todoReminds`、`auditInfo` 等变量中的硬编码中文字符串、业务数值、假日期等）。即使附录B数据服务为空也必须初始化为 `{}` 或 `[]` 等空状态，绝对禁止硬编码假数据内容在前端。
+- **[CRITICAL] 绝对禁止在前端手动 Mock 待办数据并用 card/table 等布局遍历**，待办通知区域必须直接且唯一使用 `<lc-todo-list :simple="true" />` 或 `<lc-todo-list />`。
+- **[CRITICAL] 绝对禁止在前端手动 Mock 消息数据或进行卡片布局**，消息提醒/消息通知区域必须直接且唯一使用 `<lc-message-list />`。
+- **[CRITICAL] 绝对禁止在前端手动 Mock 操作日志/操作历史假数据**，操作历史/操作记录区域必须直接使用 `<lc-audit-record :instance-id="activeId" />`，或者通过调用低代码 API 接口动态请求，绝对禁止硬编码 `operationLogs` 字面量。
+- **[CRITICAL] 预览数据 `previewData` 必须初始化为空对象 `ref({})`**，数据加载逻辑必须通过 API（如 `/lowCode/data/` 通用接口或对应服务）在 `onMounted` 监听中动态请求后端来获取，绝对禁止硬编码初始值。
 - 禁止 Mock `dataList`/`form` reactive 业务数据（lc-list/lc-form 场景）。
 - 禁止 `getList`/`getDetail`/`submitForm`（由 LcList/LcForm 内置）。
 - 禁止为 lc-stats/lc-chart/lc-audit-record 编写重复 fetch 逻辑。
@@ -384,16 +419,60 @@ onMounted(async () => {
   const res = await getLcData('{serviceCode}');
   if (res.code === 200) {
     {blockVarName}.value = Array.isArray(res.data) ? res.data[0] : res.data;
-  }
 });
 ```
 
-## 5. Style 规范
-- 根容器语义化 class（来自 W1 `layoutNotes` 或页面英文名 kebab-case）。
-- 工作台：`height: calc(100vh - 84px)`。
-- 使用 `scoped`，深度选择器用 `:deep()`。
-- 原生区块容器建议加 `margin-bottom: 12px` 间距。
-- 状态摘要卡片：`.summary-card { text-align: center; .summary-value { font-size: 24px; font-weight: bold; } }`
+### 4.6 参数获取规范（CRITICAL）
+详情页表单（无论是独立表单、主从表、还是多 Tab 混合页）中定义 `activeId` / `recordId` 与 `activeMode` / `formMode` 时，**必须优先从 `props` 中读取，若不存在再从 `route.query` 或 `route.params` 中读取**。例如：
+`const activeId = computed(() => props.id || route.query.id || route.params.id || null);`
+`const activeMode = computed(() => props.mode || route.query.mode || route.params.mode || 'edit');`
+这样可以确保详情页被 `lc-list` 以弹窗方式打开，或者作为子组件嵌入时，能够正确接收传入的 `id` 和 `mode`。
+
+### 4.7 原生审核流程规范（CRITICAL）
+若页面内由于其他复杂原因确实包含原生审核区块，必须：
+1. **数据绑定**：审核状态、创建时间、修改时间等标签和文本，直接绑定主表 `form` 字段（如 `form.audit_status`、`form.create_time` 等），绝不使用静态 `ref` 存储。
+2. **提审操作**：调用 `POST /api/lc/flow/submit` 接口，传参为 `{ modelId: 主表模型Id, recordId: activeId }`（在代码中如果 `activeId` 是 ref，则使用 `activeId.value`）。
+3. **审批通过与驳回**：
+   - 必须调用流程流转接口：同意调用 `POST /api/lc/flow/approve`，驳回调用 `POST /api/lc/flow/reject`。
+   - 传参为：`{ modelId: 主表模型Id, recordId: activeId, taskId: 流程任务Id, message: 审批意见 }`（传参时若在 ref 变量中应使用 `.value` 后缀，如 `recordId: activeId.value`，`taskId: form.taskId || form.task_id || activeTaskId.value`）。
+   - 驳回操作前，可以使用 `ElMessageBox.prompt` 弹出审批意见输入框让用户确认填写。
+4. **加载待办任务 ID (taskId)**：在回显数据详情时，需要同时加载当前记录的 `taskId`，并将其用于流程流转按钮的 `disabled` 状态控制（如无 `taskId` 则置灰）。
+
+### 4.8 常用快捷操作与通用 API 规范（CRITICAL）
+若页面包含常用功能栏或快捷按钮，对应的点击事件绝对禁止只保留空注释或静态伪造逻辑，必须编写具体的 CRUD 操作代码，而非空注释或静态伪造：
+1. **删除逻辑**：
+   - 必须使用 `ElMessageBox.confirm` 提示用户确认。
+   - 确认后调用平台通用接口：`DELETE /lowCode/data/${tableName}/${activeId}`（传参时若在 ref 变量中应使用 `.value` 后缀，如 `DELETE /lowCode/data/${tableName.value}/${activeId.value}`）。
+   - 删除成功后提示“删除成功”，并调用 `router.back()` 或 `emit('success')`。
+2. **复制逻辑**：
+   - 获取详情 `form` 后，深度克隆该对象，将主键、创建人、创建时间、审核状态置空。
+   - 将表单模式 `formMode` / `activeMode` 切换为 `'add'` 让用户确认，或直接 `POST` 提交新增。
+3. **跳转列表**：
+   - 必须使用 `router.push('/dynamic/${tableName}/list')`（或 `router.push('/dynamic/' + tableName.value + '/list')`）实现跳转，不得留空。
+4. **回调引用规范（避免 TDZ）**：
+   - 在 `columns`、`actions`、`buttons` 等配置项或选项数组中，若需要绑定点击事件或操作回调函数（如 `click` 属性），**必须**使用箭头函数包装，例如 `click: () => handleQuickCreate()` 或者是 `click: (row) => handleEdit(row)`，**绝对禁止**直接写成 `click: handleQuickCreate` 或者是 `click: handleEdit`。这样可以确保在组件/配置项初始化时，不会因为过早求值引用尚未完成初始化的箭头函数变量，而抛出 `Cannot access 'xxx' before initialization` 的暂存死区（TDZ）异常。
+
+## 5. Style 规范与自适应响应式布局准则（CRITICAL）
+- **⚠️ 页签切换限制（el-tabs vs el-segmented）**：
+  - 如果使用 `el-tabs`，当标签页与所渲染的展示组件处于同一模块块区时，**绝对禁止**让 `el-tab-pane` 留空、在外层使用 `v-if` 进行分离式渲染，必须将展示组件放置在对应的 `<el-tab-pane>` 标签内部以确保代码高内聚。
+  - **仅允许**在 `master_detail` 这类 Tab 栏与具体内容在物理上有跨栏/跨区域联动（如左侧 25% 窄列点击页签，右侧 75% 宽列渲染表单）时，才允许 `el-tab-pane` 空置并搭配外部 `v-if` 条件渲染。此时必须编写清晰的逻辑注释说明。
+  - 对于同一个列表/图表的纯数据过滤或状态切换（不涉及多个完全不同板块的切换），**必须**使用 `el-segmented` 或 `el-radio-group`，绝对禁止生成空 `el-tabs` 结构。
+- **根容器与宽度限制**：页面所有容器、卡片及原生区块**绝对禁止使用死宽度**（如 `width: 1200px`），必须使用百分比宽度（如 `width: 100%`）或 `flex-1` 实现弹性延展。
+- **工作台高度自适应**：整个工作台建议使用自适应高度，如 `height: calc(100vh - 84px)` 或 `min-height: 100%`，避免内容被强行截断，并添加 `overflow-y: auto` 防止内容溢出。
+- **样式作用域**：必须使用 `scoped`，深度选择器用 `:deep()`。
+- **区块间距**：原生区块容器建议加 `margin-bottom: 12px` 间距。
+- **状态摘要卡片**：`.summary-card { text-align: center; .summary-value { font-size: 24px; font-weight: bold; } }`
+- **⚠️ 搜索过滤栏（Search Bar）自适应**：
+  - 顶部搜索表单 `<el-form>` 必须配置 `:inline="true"`。
+  - 搜索栏必须具备自适应换行能力。需在样式中强制声明：`display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center;`，使得在低分辨率或侧边栏收起/展开时，所有的 `el-form-item` 和“搜索/重置/高级搜索”按钮能够自如折行，绝不能发生按钮被挤出屏幕、重叠或左右顶死的问题。
+  - 表单项组件（如 `<el-input>`、`<el-select>` 等）应当设置合适的宽度或最大宽度（如 `width: 100%` 或固定 `width: 200px`、`max-width: 220px`），避免拉得过长或挤在一起。
+- **⚠️ 按钮与工具栏（Toolbar）自适应**：
+  - 所有的工具栏按钮容器（如新增、删除、导入、导出等按钮所在的 wrapper）必须声明 `display: flex; flex-wrap: wrap; gap: 8px; align-items: center;`。当屏幕宽度不足以在一行内完全放下所有按钮时，能够自动向下换行排列。
+- **⚠️ 响应式栅格（Layout Grid）**：
+  - 在混合页面中，若涉及多栏布局或多卡片展示，必须使用 `<el-row :gutter="20">` 和 `<el-col :xs="24" :sm="12" :md="8" :lg="6" :xl="4">` 等响应式栅格属性进行包裹，禁止使用绝对定位或写死的 float/flex 布局。
+- **⚠️ 表格自适应宽度**：
+  - 原生 `<el-table>` 必须配置 `style="width: 100%"`。
+  - 所有表格列 `el-table-column` 应配合 `:min-width`、`show-overflow-tooltip` 保证列宽度自适应，严禁列内容被挤压成多行导致表格错乱。
 
 ## 6. 按 W1 components + nativeBlocks 数组组装
 
@@ -423,18 +502,23 @@ onMounted(async () => {
 - [ ] **⚠️ CRITICAL - 所有 service-code（`lc-stats`、`lc-chart`、`getLcData` 调用中的参数）均已与附录 A 的 services[]/nativeBlocks[].serviceCode 和附录 B 的数据服务 JSON 逐一核对，没有任何捏造的 service-code。**
 - [ ] 每个 lc-stats/lc-chart 有 service-code 且在附录 B 中存在。
 - [ ] 每个 nativeBlock 有对应的 `ref` + `onMounted` + `getLcData` 调用（如有 serviceCode）。
+- [ ] **⚠️ CRITICAL - 每个 `lc-list` 组件都已配置了 `table-name`（或 `:table-name`）或 `service-code`（或 `:service-code`），绝对不存在两者同时缺失的情况。**
 - [ ] 主从页 lc-list 为 form-open-type="custom" 且绑定了联动事件。
 - [ ] **关键检查**：审批历史使用 lc-audit-record。
 - [ ] **CRITICAL**: W1 编排方案中包含审核记录组件时，绝对已生成 lc-audit-record，无遗漏。
 - [ ] **CRITICAL**: pageType 为 `classic_list` 时，template 中**不存在任何独立的 `<lc-form>` 标签**（弹窗表单由 lc-list 内置）。
-- [ ] **CRITICAL**: 凡规划了左树的 lc-list，**不存在**独立左树 lc-list（即 view-type="tree" 的组件），左树通过 show-tree 系列属性内置在同一个 lc-list 中。
-- [ ] **CRITICAL**: 每一个 `lc-list` 都设置了 `form-path` 属性，且该路由**100% 来自 `{target_node_detail_templates}` 参数列表**，绝对禁止编造任何不在该列表中的路由（如 `/content/publish/detail`）。
-- [ ] **CRITICAL**: 如果 `{target_node_detail_templates}` 为空或不包含匹配的路由，对应的 `lc-list` 的 `form-path` 已留空或在注释中说明"无匹配路由"，绝对禁止编造不存在的路由。
+- [ ] **CRITICAL**: 凡规划了左树的 lc-list，**不存在**独立左树 lc-list（即 view-type="tree" 的组件），左树通过 show-tree系列属性内置在同一个 lc-list 中。
+- [ ] **CRITICAL**: `lc-list` 类型的组件其 `form-path` 属性通常无需设置，将其交由组件内部自动处理。而 `lc-button` 的跳转 `link` 在需要跳转到详情页等子系统页面时，严格来自 `{target_node_detail_templates}`。
 - [ ] **CRITICAL**: 页面中"待办通知/待办任务"区域使用 `lc-todo-list`，狭窄区域已传入 `:simple="true"`，**未使用** `lc-list` 错误替代。
 - [ ] **CRITICAL**: 页面中"消息提醒/消息通知"区域使用 `lc-message-list`，**未使用** `lc-list` 错误替代。
 - [ ] **CRITICAL**: W1 中标记为「统计/汇总/访问量/聚合指标」类型的区块，已生成为 `lc-stats`，**不存在**用 `lc-list` 错误替代的情况。
 - [ ] **CRITICAL**: W1 `nativeBlocks[]` 中的每个展示性区块（进度条/描述列表/状态标签/摘要卡片）已用对应原生 ElementPlus 组件实现，**未被强行替换为 lc 组件**。
+- [ ] **⚠️ CRITICAL — 避免空 tabs 滥用**：非跨区域物理隔离布局下使用 `el-tabs`，展示组件必须编写在对应的 `<el-tab-pane>` 内部，绝对不存在无意义的空 `el-tab-pane` 壳。
+- [ ] **⚠️ CRITICAL — 数据过滤切换**：用于纯数据/状态过滤的切换，已使用 `el-segmented` 或 `el-radio-group` 实现，绝无滥用空壳 `el-tabs` 的情况。
 - [ ] **⚠️ CRITICAL - template 中**不存在**任何 `<el-button>` 标签，所有按钮均已转换为 `<lc-button>` 组件。**
+- [ ] **⚠️ CRITICAL - 原生审核操作（提审、同意、驳回）和常用按钮（删除、复制、跳转列表）已生成具体的动态绑定及通用 API 交互代码，绝对不存在静态假数据、纯前端假状态修改或空注释！**
+- [ ] **⚠️ CRITICAL - 转换后的页面中绝对不存在任何静态 Mock 假数据**（包含 `todoReminds`、`operationLogs`、`previewData` 等在 script 中的静态字面量声明，以及 onMounted 中的静态假数据赋值）。
+- [ ] **⚠️ CRITICAL - 所有的 Mock 待办、消息、日志及预览逻辑已彻底替换为低代码组件（lc-*）或真正的通用 API 交互代码。**
 - [ ] 输出完整 template + script + style。
 
 ---

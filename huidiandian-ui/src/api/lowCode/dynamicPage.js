@@ -87,3 +87,13 @@ export function delPageSourceByCode(pageCode) {
         method: 'delete'
     })
 }
+
+// 获取模块对应的自定义详情页配置
+export function getCustomDetailPage(params) {
+    return request({
+        url: '/api/lowcode/page/customDetailPage',
+        method: 'get',
+        params: params
+    })
+}
+

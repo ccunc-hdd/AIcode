@@ -53,10 +53,10 @@ public class DeepSeekAiAdapter {
             return;
         }
         this.client = new OkHttpClient.Builder()
-                .connectTimeout(60, TimeUnit.SECONDS)
-                .readTimeout(1800, TimeUnit.SECONDS)
-                .writeTimeout(300, TimeUnit.SECONDS)
-                .callTimeout(3600, TimeUnit.SECONDS)
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(120, TimeUnit.SECONDS)
+                .writeTimeout(60, TimeUnit.SECONDS)
+                .callTimeout(180, TimeUnit.SECONDS)
                 .retryOnConnectionFailure(true)
                 .build();
         log.info("DeepSeekAiAdapter 初始化完成，API 地址：{}，思考模式：{}，reasoning_effort：{}",

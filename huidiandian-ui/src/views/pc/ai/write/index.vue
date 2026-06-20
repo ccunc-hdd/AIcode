@@ -1757,14 +1757,10 @@ function processAgentEvent(data, addLog) {
   if (type === 'progress') {
     agentStatusText.value = message;
     addLog(message, 'info');
-    if (message.includes('[0/7]') || message.includes('[0a/7]') || message.includes('[0b/7]') || message.includes('[0c/7]') || message.includes('[0d/7]')) agentPercentage.value = 8;
-    else if (message.includes('[1/7]')) agentPercentage.value = 18;
-    else if (message.includes('[2/7]')) agentPercentage.value = 32;
-    else if (message.includes('[3/7]')) agentPercentage.value = 48;
-    else if (message.includes('[4/7]')) agentPercentage.value = 62;
-    else if (message.includes('[5/7]')) agentPercentage.value = 76;
-    else if (message.includes('[6/7]')) agentPercentage.value = 88;
-    else if (message.includes('[7/7]')) agentPercentage.value = 94;
+    if (message.includes('[0/3]') || message.includes('[0a/3]') || message.includes('[0b/3]') || message.includes('[0c/3]') || message.includes('[0d/3]')) agentPercentage.value = 10;
+    else if (message.includes('[1/3]')) agentPercentage.value = 35;
+    else if (message.includes('[2/3]')) agentPercentage.value = 65;
+    else if (message.includes('[3/3]')) agentPercentage.value = 94;
   } else if (type === 'info') {
     addLog(message, 'info');
   } else if (type === 'warning') {

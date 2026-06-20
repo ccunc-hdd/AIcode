@@ -198,5 +198,10 @@ class LowcodeModelScopeHelperTest {
         @Override
         public void executeAddColumnDdl(String tableName, String columnName, String columnType, String columnComment) {
         }
+
+        @Override
+        public List<com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo> selectBusinessColumnSimpleList(String tableName) {
+            return List.of();
+        }
     }
 }

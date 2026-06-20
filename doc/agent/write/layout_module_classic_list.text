@@ -10,8 +10,7 @@
   <div class="{page_root_class}">
     <lc-list
       ref="lcListRef"
-      table-name="{主表物理表名}"
-      form-path="《从 {target_node_detail_templates} 列表中选择与主表最匹配的路由》"
+      table-name="{target_module_tableName}"
       form-open-type="dialog"
       :show-tree="{true|false}"
     />

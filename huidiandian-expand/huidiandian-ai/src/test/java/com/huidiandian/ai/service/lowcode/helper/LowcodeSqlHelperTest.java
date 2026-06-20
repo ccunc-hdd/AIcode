@@ -306,6 +306,53 @@ class LowcodeSqlHelperTest {
         assertTrue(!fixed.contains("t.rdjjfztj_id"), "不存在列 rdjjfztj_id 应被修复: " + fixed);
     }
 
+    @Test
+    void autoFixSql_fixesComplexSelectAggregateWithUnknownColumn() {
+        SysLcPageSource source = new SysLcPageSource();
+        source.setModelTableName("lc_ryxx"); // 只有 id, title, dept_id, audit_status, del_flag
+
+        String sql = "SELECT COUNT(*) AS totalUsers, SUM(CASE WHEN t.status = '0' THEN 1 ELSE 0 END) AS onlineUsers, DATEDIFF(CURDATE(), '2024-01-01') AS systemDays FROM lc_ryxx t";
+        String fixed = sqlHelper.autoFixSql(sql, source);
+
+        assertTrue(fixed.contains("'' AS onlineUsers"), "整个聚合投影项应被替换为 '' AS onlineUsers: " + fixed);
+        assertTrue(!fixed.contains("t.status"), "不应保留 t.status: " + fixed);
+        assertTrue(fixed.contains("COUNT(*) AS totalUsers"), "合法的投影项应保留: " + fixed);
+    }
+
+    @Test
+    void autoFixSql_whereClauseWithUnknownColumnsAndParentheses_keepsParenthesesBalanced() {
+        SysLcPageSource source = new SysLcPageSource();
+        source.setModelTableName("lc_nrmx"); // 包含 id, title, category_id, update_time, attachment, del_flag
+        
+        // 场景一：整个 ( :unknown_val IS NULL OR :unknown_val = '' OR t.unknown_column = :unknown_val ) 被整体剔除，保留 del_flag
+        String sql = "SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE ( :unknown_val IS NULL OR :unknown_val = '' OR t.unknown_column = :unknown_val ) AND t.del_flag = '0'";
+        String fixed = sqlHelper.autoFixSql(sql, source);
+        assertEquals("SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE t.del_flag = '0'", fixed.trim().replaceAll("\\s+", " "));
+        
+        // 场景二：del_flag 在前，未知列条件在后，同样应该被整体剔除，且保留 del_flag
+        String sql2 = "SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE t.del_flag = '0' AND ( :unknown_val IS NULL OR :unknown_val = '' OR t.unknown_column = :unknown_val )";
+        String fixed2 = sqlHelper.autoFixSql(sql2, source);
+        assertEquals("SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE t.del_flag = '0'", fixed2.trim().replaceAll("\\s+", " "));
+
+        // 场景三：如果全都是未知条件，整个 WHERE 子句应被删除
+        String sql3 = "SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE ( :unknown_val IS NULL OR :unknown_val = '' OR t.unknown_column = :unknown_val )";
+        String fixed3 = sqlHelper.autoFixSql(sql3, source);
+        assertEquals("SELECT COUNT(*) AS totalCount FROM lc_nrmx t", fixed3.trim().replaceAll("\\s+", " "));
+    }
+
+    @Test
+    void autoFixSql_whereClauseWithDelFlagAndNormalCondition_keepsSemanticIntegrity() {
+        SysLcPageSource source = new SysLcPageSource();
+        source.setModelTableName("lc_nrmx");
+        
+        // 场景四：如果 category_id 是合法列，不应被剔除
+        String sql = "SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE ( :categoryId IS NULL OR :categoryId = '' OR t.category_id = :categoryId ) AND t.del_flag = '0'";
+        String fixed = sqlHelper.autoFixSql(sql, source);
+        // 合法条件应该原样保留，并且能够正常匹配
+        assertTrue(fixed.contains("t.category_id"));
+        assertTrue(fixed.contains("t.del_flag = '0'"));
+    }
+
     private static final class StubModelService implements ISysLcModelService {
         @Override
         public List<SysLcModelTable> selectModelTableListWithParam(SysLcModelTable sysLcModelTable) {
@@ -454,6 +501,11 @@ class LowcodeSqlHelperTest {
 
         @Override
         public void executeAddColumnDdl(String tableName, String columnName, String columnType, String columnComment) {
+        }
+
+        @Override
+        public List<com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo> selectBusinessColumnSimpleList(String tableName) {
+            return List.of();
         }
     }
 }

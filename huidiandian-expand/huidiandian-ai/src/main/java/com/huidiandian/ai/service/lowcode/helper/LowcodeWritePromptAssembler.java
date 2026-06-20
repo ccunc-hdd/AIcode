@@ -26,7 +26,7 @@ public class LowcodeWritePromptAssembler {
     /**
      * 为 W3 提示词注入布局模块与页面类型说明。
      */
-    public String assembleVuePrompt(String basePrompt, JSONObject mappingJson) {
+    public String assembleVuePrompt(String basePrompt, JSONObject mappingJson, String defaultTableName) {
         if (StringUtils.isEmpty(basePrompt)) {
             return basePrompt;
         }
@@ -35,6 +35,17 @@ public class LowcodeWritePromptAssembler {
             pageType = "classic_list";
         }
         String layoutModule = loadLayoutModule(pageType);
+        
+        // 替换 layoutModule 中的 {target_module_tableName}，避免 LLM 在表名为空时输出 table-name=""
+        String tableName = mappingJson != null ? mappingJson.getString("tableName") : null;
+        if (StringUtils.isEmpty(tableName)) {
+            tableName = defaultTableName;
+        }
+        if (StringUtils.isEmpty(tableName)) {
+            tableName = "lc_xxx";
+        }
+        layoutModule = layoutModule.replace("{target_module_tableName}", tableName);
+
         String pageTypeLabel = resolvePageTypeLabel(pageType);
         return basePrompt
                 .replace(LAYOUT_MODULE_PLACEHOLDER, layoutModule)

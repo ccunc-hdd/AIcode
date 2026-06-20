@@ -5,7 +5,7 @@
 <template>
   <div class="{page_root_class}">
     <lc-form
-      table-name="{主表物理表名}"
+      table-name="{target_module_tableName}"
       :id="recordId"
       :mode="formMode"
       @success="handleFormSuccess"

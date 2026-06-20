@@ -699,55 +699,73 @@ public class PromptVarsUtil {
         if (nodeId == null)
             return replaceVal(content, "{target_node_detail_templates}", "");
 
-        // 1. 获取 "数据详情" pageFunctionType 的 ID
-        SysCategoryTree typeQuery = new SysCategoryTree();
-        typeQuery.setCategoryType("page_func_type");
-        List<SysCategoryTree> types = categoryTreeService.selectSysCategoryTreeList(typeQuery);
-        Long detailTypeId = 2243L; // 默认 fallback
-        if (types != null && !types.isEmpty()) {
-            detailTypeId = types.stream()
-                    .filter(t -> t.getParentId() != null && t.getParentId() != 0L)
-                    .filter(t -> "data_detail".equals(t.getNodeValue()))
-                    .findFirst()
-                    .map(SysCategoryTree::getId)
-                    .orElse(2243L);
-        }
+        // 判断当前节点是否是工作门户
+        SysCategoryTree currentNode = categoryTreeService.selectSysCategoryTreeById(nodeId);
+        boolean isWorkPortal = currentNode != null 
+                && "module_type".equals(currentNode.getCategoryType()) 
+                && "work_portal".equals(currentNode.getNodeValue());
 
-        // 2. 获取该子系统下的所有模块
-        List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
         List<SysLcPageSource> detailPages = new ArrayList<>();
 
-        // 3. 查询各模块下的详情页面
-        for (SysLcModelTable table : tables) {
-            SysLcPageSource query = new SysLcPageSource();
-            query.setModelId(table.getId());
-            query.setPageType("dynamic");
-            query.setPageFunctionType(detailTypeId);
-            List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
-            if (pages != null) {
-                for (SysLcPageSource p : pages) {
-                    p.setModelTableName(table.getTableName());
-                    if (p.getParams() == null) {
-                        p.setParams(new HashMap<>());
-                    }
-                    p.getParams().put("modelName", table.getModuleName());
-                }
-                detailPages.addAll(pages);
+        if (isWorkPortal) {
+            // 如果是工作门户，查询该分类下的所有动态页面
+            SysLcPageSource portalQuery = new SysLcPageSource();
+            portalQuery.setPageCategory(nodeId);
+            portalQuery.setPageType("dynamic");
+            List<SysLcPageSource> allPages = dynamicPageService.selectSourceList(portalQuery);
+            if (allPages != null) {
+                detailPages.addAll(allPages);
             }
-        }
+        } else {
+            // 非工作门户，按原有逻辑查询详情页面
+            // 1. 获取 "数据详情" pageFunctionType 的 ID
+            SysCategoryTree typeQuery = new SysCategoryTree();
+            typeQuery.setCategoryType("page_func_type");
+            List<SysCategoryTree> types = categoryTreeService.selectSysCategoryTreeList(typeQuery);
+            Long detailTypeId = 2243L; // 默认 fallback
+            if (types != null && !types.isEmpty()) {
+                detailTypeId = types.stream()
+                        .filter(t -> t.getParentId() != null && t.getParentId() != 0L)
+                        .findFirst()
+                        .map(SysCategoryTree::getId)
+                        .orElse(2243L);
+            }
 
-        // 4. 查询直接挂载在子系统（分类）下不属于具体模型的详情页面
-        SysLcPageSource nodeQuery = new SysLcPageSource();
-        nodeQuery.setPageCategory(nodeId);
-        nodeQuery.setPageType("dynamic");
-        nodeQuery.setPageFunctionType(detailTypeId);
-        List<SysLcPageSource> nodePages = dynamicPageService.selectSourceList(nodeQuery);
-        if (nodePages != null) {
-            List<Long> existingModelIds = tables.stream().map(SysLcModelTable::getId).collect(Collectors.toList());
-            List<SysLcPageSource> independentPages = nodePages.stream()
-                    .filter(p -> p.getModelId() == null || !existingModelIds.contains(p.getModelId()))
-                    .collect(Collectors.toList());
-            detailPages.addAll(independentPages);
+            // 2. 获取该子系统下的所有模块
+            List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);
+
+            // 3. 查询各模块下的详情页面
+            for (SysLcModelTable table : tables) {
+                SysLcPageSource query = new SysLcPageSource();
+                query.setModelId(table.getId());
+                query.setPageType("dynamic");
+                query.setPageFunctionType(detailTypeId);
+                List<SysLcPageSource> pages = dynamicPageService.selectSourceList(query);
+                if (pages != null) {
+                    for (SysLcPageSource p : pages) {
+                        p.setModelTableName(table.getTableName());
+                        if (p.getParams() == null) {
+                            p.setParams(new HashMap<>());
+                        }
+                        p.getParams().put("modelName", table.getModuleName());
+                    }
+                    detailPages.addAll(pages);
+                }
+            }
+
+            // 4. 查询直接挂载在子系统（分类）下不属于具体模型的详情页面
+            SysLcPageSource nodeQuery = new SysLcPageSource();
+            nodeQuery.setPageCategory(nodeId);
+            nodeQuery.setPageType("dynamic");
+            nodeQuery.setPageFunctionType(detailTypeId);
+            List<SysLcPageSource> nodePages = dynamicPageService.selectSourceList(nodeQuery);
+            if (nodePages != null) {
+                List<Long> existingModelIds = tables.stream().map(SysLcModelTable::getId).collect(Collectors.toList());
+                List<SysLcPageSource> independentPages = nodePages.stream()
+                        .filter(p -> p.getModelId() == null || !existingModelIds.contains(p.getModelId()))
+                        .collect(Collectors.toList());
+                detailPages.addAll(independentPages);
+            }
         }
 
         // 5. 格式化拼接详情页面名称和对应的路由地址（去重）

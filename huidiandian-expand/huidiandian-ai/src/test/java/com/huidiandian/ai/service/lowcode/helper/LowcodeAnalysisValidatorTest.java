@@ -455,6 +455,11 @@ class LowcodeAnalysisValidatorTest {
         public void executeAddColumnDdl(String tableName, String columnName, String columnType, String columnComment) {
         }
 
+        @Override
+        public List<com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo> selectBusinessColumnSimpleList(String tableName) {
+            return List.of();
+        }
+
         private static SysLcModelTable mainTable() {
             SysLcModelTable table = new SysLcModelTable();
             table.setId(Fixtures.MAIN_TABLE_ID);

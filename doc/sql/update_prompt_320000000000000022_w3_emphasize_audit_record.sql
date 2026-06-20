@@ -19,7 +19,7 @@ SET `content` = '```text
 2. 根据场景智能选择组件：标准场景用低代码组件，复杂场景用原生组件。
 3. 布局外壳（分栏、Tab、间距）按附录 D 布局模块 + W1 `layoutNotes` 实现。
 4. **CRITICAL**: `<style>` 标签内只能包含纯 CSS 样式代码，禁止嵌入任何 JavaScript 代码（包括 IIFE、console 补丁、polyfill、全局变量声明等）。
-5. 物理表名、service-code 100% 来自 W1 编排方案。
+5. 物理表名、service-code 100% 来自 W1 编排方案，绝对禁止使用或捏造任何 W1 未提及的表名！如果 W1 编排中包含“对应业务模块不存在”的原生/展示区块，或者对应的模块在物理表名清单中找不到真实表，绝对禁止为其生成任何 `lc-list` 或 `lc-form` 标签，必须在页面对应的位置以醒目的文本提示展示：“对应业务模块不存在”。
 6. **CRITICAL**: 只要 W1 编排方案中包含审核记录组件，必须无条件生成 `lc-audit-record`，绝对禁止遗漏。
 7. 只输出 Vue 代码，禁止 Markdown 说明。
 
@@ -79,6 +79,10 @@ SET `content` = '```text
 | `:toolbar-buttons` | 工具栏按钮配置数组 |
 | `:row-buttons` | 行操作按钮配置数组 |
 | `:show-advanced` | 是否显示高级搜索 |
+
+**⚠️ CRITICAL - service-code / table-name 完备性**：
+- 检测到 `lc-list` 组件，**必须**配置 `service-code` 或 `table-name` 属性（或冒号绑定的 `:service-code` / `:table-name`），**绝对禁止两者同时为空**。
+- 主表列表使用 `table-name="{target_module_tableName}"`，子表列表使用对应子表的物理表名。
 
 **视图类型选择原则（CRITICAL）**：
 - 全宽页面：`view-type="table"`
@@ -403,6 +407,7 @@ const handleFormSuccess = () => { router.back(); };
 - [ ] 使用原生组件时，包含完整的数据获取逻辑。
 - [ ] 使用低代码组件时，没有重复的数据获取逻辑。
 - [ ] 每个 lc-stats/lc-chart 有 service-code 且在附录 B 中存在。
+- [ ] **⚠️ CRITICAL - 每个 `lc-list` 组件都已配置了 `table-name`（或 `:table-name`）或 `service-code`（或 `:service-code`），绝对不存在两者同时缺失的情况。**
 - [ ] 主从页 lc-list 为 form-open-type="custom" 且绑定了联动事件。
 - [ ] **关键检查**：审批历史优先用 lc-audit-record，自定义用 el-timeline。
 - [ ] **CRITICAL**: W1 编排方案中包含审核记录组件时，绝对已生成 lc-audit-record，无遗漏。

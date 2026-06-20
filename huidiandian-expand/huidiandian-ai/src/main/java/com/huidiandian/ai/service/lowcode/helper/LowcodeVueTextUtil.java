@@ -210,6 +210,79 @@ public final class LowcodeVueTextUtil {
         return -1;
     }
 
+    /**
+     * 从 openParenIndex 处的 {@code (} 起匹配闭合 {@code )}，忽略字符串/模板/注释中的圆括号。
+     */
+    public static int findMatchingParenEnd(String text, int openParenIndex) {
+        if (text == null || openParenIndex < 0 || openParenIndex >= text.length()) {
+            return -1;
+        }
+        int depth = 0;
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        boolean inLineComment = false;
+        boolean inBlockComment = false;
+        for (int i = openParenIndex; i < text.length(); i++) {
+            char c = text.charAt(i);
+            char next = i + 1 < text.length() ? text.charAt(i + 1) : '\0';
+            char prev = i > 0 ? text.charAt(i - 1) : '\0';
+            if (inLineComment) {
+                if (c == '\n' || c == '\r') {
+                    inLineComment = false;
+                }
+                continue;
+            }
+            if (inBlockComment) {
+                if (c == '*' && next == '/') {
+                    inBlockComment = false;
+                    i++;
+                }
+                continue;
+            }
+            if (!inSingle && !inDouble && !inTemplate) {
+                if (c == '/' && next == '/') {
+                    inLineComment = true;
+                    i++;
+                    continue;
+                }
+                if (c == '/' && next == '*') {
+                    inBlockComment = true;
+                    i++;
+                    continue;
+                }
+            }
+            if (prev == '\\' && (inSingle || inDouble)) {
+                continue;
+            }
+            if (c == '\'' && !inDouble && !inTemplate) {
+                inSingle = !inSingle;
+                continue;
+            }
+            if (c == '"' && !inSingle && !inTemplate) {
+                inDouble = !inDouble;
+                continue;
+            }
+            if (c == '`' && !inSingle && !inDouble) {
+                inTemplate = !inTemplate;
+                continue;
+            }
+            if (inSingle || inDouble || inTemplate) {
+                continue;
+            }
+            if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+
     private static final String LC_FILL_SYSTEM_FN = "async function __lcFillSystemDisplayFieldsForAdd()";
     private static final String LC_FILL_SYSTEM_WATCH = "watch(() => formMode.value";
     private static final String RECORD_ID_WATCH_SIG = "watch(() => [recordId.value, formMode.value]";
@@ -951,9 +1024,9 @@ public final class LowcodeVueTextUtil {
     }
 
     private static final Pattern ROUTE_DECL_LINE = Pattern.compile(
-            "(?m)^[ \\t]*const\\s+route\\s*=\\s*useRoute\\(\\)\\s*;?[ \\t]*(?:\\r?\\n)?");
+            "(?m)^[ \\t]*const\\s+route\\s*=\\s*useRoute\\(\\s*\\)\\s*;?[ \\t]*(?:\\r?\\n)?");
     private static final Pattern ROUTER_DECL_LINE = Pattern.compile(
-            "(?m)^[ \\t]*const\\s+router\\s*=\\s*useRouter\\(\\)\\s*;?[ \\t]*(?:\\r?\\n)?");
+            "(?m)^[ \\t]*const\\s+router\\s*=\\s*useRouter\\(\\s*\\)\\s*;?[ \\t]*(?:\\r?\\n)?");
     private static final Pattern ROUTE_MEMBER_USE = Pattern.compile("\\broute\\.");
     private static final Pattern ROUTER_MEMBER_USE = Pattern.compile("\\brouter\\.");
     private static final Pattern USE_ROUTE_CALL = Pattern.compile("\\buseRoute\\s*\\(");
@@ -978,6 +1051,7 @@ public final class LowcodeVueTextUtil {
         }
 
         script = ensureVueRouterImports(script);
+        script = hoistImportStatements(script);
         String body = script;
         if (hasRouteDecl) {
             body = ROUTE_DECL_LINE.matcher(body).replaceAll("");
@@ -1006,6 +1080,134 @@ public final class LowcodeVueTextUtil {
             return body.substring(0, lastImportEnd) + decls + body.substring(lastImportEnd);
         }
         return decls + body;
+    }
+
+    private static String removeRanges(String text, int s1, int e1, int s2, int e2) {
+        if (s1 < 0 && s2 < 0) {
+            return text;
+        }
+        if (s1 >= 0 && s2 >= 0) {
+            if (s1 < s2) {
+                String step1 = text.substring(0, s2) + text.substring(e2);
+                return step1.substring(0, s1) + step1.substring(e1);
+            } else {
+                String step1 = text.substring(0, s1) + text.substring(e1);
+                return step1.substring(0, s2) + step1.substring(e2);
+            }
+        }
+        if (s1 >= 0) {
+            return text.substring(0, s1) + text.substring(e1);
+        }
+        return text.substring(0, s2) + text.substring(e2);
+    }
+
+    /**
+     * 将 defineProps 与 defineEmits 声明段提升到最后的 import 语句之后，任何 route 或 ref/computed 之前。
+     */
+    public static String hoistPropsAndEmits(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+
+        String propsBlock = "";
+        String emitsBlock = "";
+
+        // 匹配 props
+        Pattern propsPattern = Pattern.compile("const\\s+props\\s*=\\s*defineProps\\s*\\(");
+        Matcher propsMatcher = propsPattern.matcher(script);
+        int propsStart = -1;
+        int propsEnd = -1;
+        if (propsMatcher.find()) {
+            propsStart = propsMatcher.start();
+            int openParen = script.indexOf('(', propsStart);
+            if (openParen >= 0) {
+                int closeParen = findMatchingParenEnd(script, openParen);
+                if (closeParen >= 0) {
+                    propsEnd = closeParen + 1;
+                    if (propsEnd < script.length() && script.charAt(propsEnd) == ';') {
+                        propsEnd++;
+                    }
+                    propsBlock = script.substring(propsStart, propsEnd).trim() + "\n";
+                }
+            }
+        } else {
+            Pattern propsDirectPattern = Pattern.compile("defineProps\\s*\\(");
+            Matcher propsDirectMatcher = propsDirectPattern.matcher(script);
+            if (propsDirectMatcher.find()) {
+                propsStart = propsDirectMatcher.start();
+                int openParen = script.indexOf('(', propsStart);
+                if (openParen >= 0) {
+                    int closeParen = findMatchingParenEnd(script, openParen);
+                    if (closeParen >= 0) {
+                        propsEnd = closeParen + 1;
+                        if (propsEnd < script.length() && script.charAt(propsEnd) == ';') {
+                            propsEnd++;
+                        }
+                        propsBlock = script.substring(propsStart, propsEnd).trim() + "\n";
+                    }
+                }
+            }
+        }
+
+        // 匹配 emit
+        Pattern emitPattern = Pattern.compile("const\\s+emit\\s*=\\s*defineEmits\\s*\\(");
+        Matcher emitMatcher = emitPattern.matcher(script);
+        int emitStart = -1;
+        int emitEnd = -1;
+        if (emitMatcher.find()) {
+            emitStart = emitMatcher.start();
+            int openParen = script.indexOf('(', emitStart);
+            if (openParen >= 0) {
+                int closeParen = findMatchingParenEnd(script, openParen);
+                if (closeParen >= 0) {
+                    emitEnd = closeParen + 1;
+                    if (emitEnd < script.length() && script.charAt(emitEnd) == ';') {
+                        emitEnd++;
+                    }
+                    emitsBlock = script.substring(emitStart, emitEnd).trim() + "\n";
+                }
+            }
+        } else {
+            Pattern emitDirectPattern = Pattern.compile("defineEmits\\s*\\(");
+            Matcher emitDirectMatcher = emitDirectPattern.matcher(script);
+            if (emitDirectMatcher.find()) {
+                emitStart = emitDirectMatcher.start();
+                int openParen = script.indexOf('(', emitStart);
+                if (openParen >= 0) {
+                    int closeParen = findMatchingParenEnd(script, openParen);
+                    if (closeParen >= 0) {
+                        emitEnd = closeParen + 1;
+                        if (emitEnd < script.length() && script.charAt(emitEnd) == ';') {
+                            emitEnd++;
+                        }
+                        emitsBlock = script.substring(emitStart, emitEnd).trim() + "\n";
+                    }
+                }
+            }
+        }
+
+        if (propsStart == -1 && emitStart == -1) {
+            return script;
+        }
+
+        String body = script;
+        body = removeRanges(body, propsStart, propsEnd, emitStart, emitEnd);
+
+        Matcher importMatcher = IMPORT_LINE.matcher(body);
+        int insertAt = 0;
+        while (importMatcher.find()) {
+            insertAt = importMatcher.end();
+        }
+
+        StringBuilder insertText = new StringBuilder();
+        if (!propsBlock.isEmpty()) {
+            insertText.append(propsBlock);
+        }
+        if (!emitsBlock.isEmpty()) {
+            insertText.append(emitsBlock);
+        }
+
+        return body.substring(0, insertAt) + insertText.toString() + body.substring(insertAt);
     }
 
     public static boolean scriptNeedsUseRoute(String script) {
@@ -1107,11 +1309,22 @@ public final class LowcodeVueTextUtil {
         return matcher.find() ? matcher.start() : -1;
     }
 
+    public static boolean isInsideCommentLine(String script, int pos) {
+        int lineStart = script.lastIndexOf('\n', pos);
+        lineStart = lineStart < 0 ? 0 : lineStart + 1;
+        int lineEnd = script.indexOf('\n', pos);
+        if (lineEnd < 0) {
+            lineEnd = script.length();
+        }
+        String line = script.substring(lineStart, lineEnd).trim();
+        return line.startsWith("//") || line.startsWith("/*") || line.startsWith("*");
+    }
+
     private static int indexOfFirstRouteMemberUse(String script) {
         Matcher matcher = ROUTE_MEMBER_USE.matcher(script);
         while (matcher.find()) {
             int pos = matcher.start();
-            if (!isInsideImportLine(script, pos)) {
+            if (!isInsideImportLine(script, pos) && !isInsideCommentLine(script, pos)) {
                 return pos;
             }
         }
@@ -1127,7 +1340,7 @@ public final class LowcodeVueTextUtil {
             "^[ \\t]*(?:const|let|var)\\s+[a-zA-Z_$][\\w$]*\\s*=");
     private static final Pattern ORPHAN_OBJECT_PROPERTY_LINE = Pattern.compile(
             "^[ \\t]*[a-zA-Z_$][\\w$]*\\s*:\\s*.+$");
-    private static final Pattern ORPHAN_REACTIVE_TAIL_LINE = Pattern.compile("^[ \\t]*\\}\\)?;?[ \\t]*$");
+    private static final Pattern ORPHAN_REACTIVE_TAIL_LINE = Pattern.compile("^[ \\t]*(?:\\}\\);|\\}\\)|\\};)[ \\t]*$");
 
     /**
      * 检测任意
@@ -1585,8 +1798,11 @@ public final class LowcodeVueTextUtil {
      * 移除畸形 {@code const xxx = reactive({}：剥离整块并保留内部顶层 const。
      */
     public static String repairOrphanReactiveOpenings(String script) {
-        if (StringUtils.isEmpty(script) || !script.contains("reactive")) {
+        if (StringUtils.isEmpty(script)) {
             return script;
+        }
+        if (!script.contains("reactive")) {
+            return repairOrphanObjectPropertyLines(script);
         }
         String result = script;
         boolean changed;
@@ -1697,6 +1913,7 @@ public final class LowcodeVueTextUtil {
                             && (isOrphanObjectPropertyLine(lines[i]) || isOrphanReactiveTailLine(lines[i]))) {
                         i++;
                     }
+                    i--;
                     continue;
                 }
             }
@@ -1735,8 +1952,18 @@ public final class LowcodeVueTextUtil {
     }
 
     private static boolean previousLineOpensObjectLiteral(String prevLineTrimmed) {
-        if (prevLineTrimmed.endsWith("{") || prevLineTrimmed.endsWith("({")
-                || prevLineTrimmed.endsWith("reactive({")) {
+        if (prevLineTrimmed.endsWith("{")) {
+            String s = prevLineTrimmed.trim();
+            if (s.startsWith("if ") || s.startsWith("if(") || s.contains("} else if") || s.startsWith("else ") || s.startsWith("else{")
+                    || s.startsWith("for ") || s.startsWith("for(") || s.startsWith("while ") || s.startsWith("while(")
+                    || s.startsWith("try ") || s.startsWith("try{") || s.contains("catch ") || s.contains("catch(")
+                    || s.startsWith("finally ") || s.startsWith("finally{") || s.startsWith("switch ") || s.startsWith("switch(")
+                    || s.contains("=>") || s.startsWith("function ") || s.startsWith("function(")) {
+                return false;
+            }
+            return true;
+        }
+        if (prevLineTrimmed.endsWith("({") || prevLineTrimmed.endsWith("reactive({")) {
             return true;
         }
         return ORPHAN_OBJECT_PROPERTY_LINE.matcher(prevLineTrimmed).matches();
@@ -2005,6 +2232,8 @@ public final class LowcodeVueTextUtil {
         if (toHoist.isEmpty()) {
             return script;
         }
+        // 按照物理起始位置进行升序排序，确保从后往前删除时前面的元素索引不受影响
+        toHoist.sort((a, b) -> Integer.compare(a.start, b.start));
         String body = script;
         for (int i = toHoist.size() - 1; i >= 0; i--) {
             ConstDeclLine decl = toHoist.get(i);
@@ -2056,69 +2285,154 @@ public final class LowcodeVueTextUtil {
         }
     }
 
-    private static List<ConstDeclLine> collectSingleLineReactiveConstDecls(String script) {
-        List<ConstDeclLine> decls = new ArrayList<>();
-        Matcher matcher = SINGLE_LINE_REACTIVE_CONST_DECL.matcher(script);
+    private static int indexAfterImportAndRouteSetup(String script) {
+        Matcher matcher = IMPORT_LINE.matcher(script);
+        int insertAt = 0;
         while (matcher.find()) {
-            String name = matcher.group(1);
-            decls.add(new ConstDeclLine(name, matcher.group(0), matcher.start(), matcher.end()));
+            insertAt = matcher.end();
         }
-        return decls;
+        
+        String sub = script.substring(insertAt);
+        int offset = 0;
+        boolean matched;
+        do {
+            matched = false;
+            
+            // 跳过可能存在的空白/换行
+            int w = 0;
+            while (offset + w < sub.length() && Character.isWhitespace(sub.charAt(offset + w))) {
+                w++;
+            }
+            int currentOffset = offset + w;
+            if (currentOffset >= sub.length()) {
+                break;
+            }
+            
+            // 1. 尝试匹配 const route = useRoute(); / const router = useRouter();
+            Matcher mRoute = Pattern.compile("^const\\s+(route|router)\\s*=\\s*use(Route|Router)\\s*\\(\\s*\\)\\s*;?[\\t ]*(?://.*)?(?:\\r?\\n)?")
+                    .matcher(sub.substring(currentOffset));
+            if (mRoute.lookingAt()) {
+                offset = currentOffset + mRoute.end();
+                matched = true;
+                continue;
+            }
+            
+            // 2. 尝试匹配 const props = defineProps(...) 或 defineProps(...)
+            Matcher mProps = Pattern.compile("^(?:const\\s+props\\s*=\\s*)?defineProps\\b")
+                    .matcher(sub.substring(currentOffset));
+            if (mProps.lookingAt()) {
+                int openParen = sub.indexOf('(', currentOffset + mProps.end() - 1);
+                if (openParen >= 0) {
+                    int closeParen = findMatchingParenEnd(sub, openParen);
+                    if (closeParen >= 0) {
+                        int end = closeParen + 1;
+                        if (end < sub.length() && sub.charAt(end) == ';') {
+                            end++;
+                        }
+                        offset = end;
+                        matched = true;
+                        continue;
+                    }
+                }
+            }
+            
+            // 3. 尝试匹配 const emit = defineEmits(...) 或 defineEmits(...)
+            Matcher mEmits = Pattern.compile("^(?:const\\s+emit\\s*=\\s*)?defineEmits\\b")
+                    .matcher(sub.substring(currentOffset));
+            if (mEmits.lookingAt()) {
+                int openParen = sub.indexOf('(', currentOffset + mEmits.end() - 1);
+                if (openParen >= 0) {
+                    int closeParen = findMatchingParenEnd(sub, openParen);
+                    if (closeParen >= 0) {
+                        int end = closeParen + 1;
+                        if (end < sub.length() && sub.charAt(end) == ';') {
+                            end++;
+                        }
+                        offset = end;
+                        matched = true;
+                        continue;
+                    }
+                }
+            }
+        } while (matched);
+        
+        return insertAt + offset;
     }
 
-    /** 收集完整多行 {@code const xxx = reactive({ ... });} 块（含 queryParams）。 */
-    private static List<ConstDeclLine> collectMultiLineReactiveConstDecls(String script) {
+    private static List<ConstDeclLine> collectGeneralConstDecls(String script) {
         List<ConstDeclLine> decls = new ArrayList<>();
+        if (StringUtils.isEmpty(script)) {
+            return decls;
+        }
         Pattern pattern = Pattern.compile(
-                "(?:^|[\\n\\r])\\s*const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*reactive\\s*\\(\\s*\\{",
+                "(?m)^[ \\t]*const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*(ref|reactive|computed)\\s*\\(",
                 Pattern.MULTILINE);
         Matcher matcher = pattern.matcher(script);
         while (matcher.find()) {
+            String name = matcher.group(1);
             int blockStart = indexOfLineStart(script, matcher.start());
-            int braceStart = script.indexOf('{', matcher.end() - 1);
-            if (braceStart < 0) {
+            int parenStart = script.indexOf('(', matcher.start());
+            if (parenStart < 0) {
                 continue;
             }
-            int closeBrace = findMatchingBraceEnd(script, braceStart);
-            if (closeBrace < 0) {
+            int closeParen = findMatchingParenEnd(script, parenStart);
+            if (closeParen < 0) {
                 continue;
             }
-            int end = closeBrace + 1;
-            if (end < script.length() && script.charAt(end) == ')') {
+            int end = closeParen + 1;
+            if (end < script.length() && script.charAt(end) == ';') {
                 end++;
             }
-            if (end < script.length() && script.charAt(end) == ';') {
+            while (end < script.length() && (script.charAt(end) == ' ' || script.charAt(end) == '\t')) {
                 end++;
             }
             while (end < script.length() && (script.charAt(end) == '\n' || script.charAt(end) == '\r')) {
                 end++;
             }
-            String name = matcher.group(1);
             decls.add(new ConstDeclLine(name, script.substring(blockStart, end), blockStart, end));
         }
+
+        // 收集有花括号的箭头函数声明，如 const handleQuickCreate = () => { ... }
+        Pattern fnPattern = Pattern.compile(
+                "(?m)^[ \\t]*const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*(async\\s*)?\\([^)]*\\)\\s*=>\\s*\\{",
+                Pattern.MULTILINE);
+        Matcher fnMatcher = fnPattern.matcher(script);
+        while (fnMatcher.find()) {
+            String name = fnMatcher.group(1);
+            int blockStart = indexOfLineStart(script, fnMatcher.start());
+            int openBrace = fnMatcher.end() - 1;
+            int closeBrace = findMatchingBraceEnd(script, openBrace);
+            if (closeBrace < 0) {
+                continue;
+            }
+            int end = closeBrace + 1;
+            if (end < script.length() && script.charAt(end) == ';') {
+                end++;
+            }
+            while (end < script.length() && (script.charAt(end) == ' ' || script.charAt(end) == '\t')) {
+                end++;
+            }
+            while (end < script.length() && (script.charAt(end) == '\n' || script.charAt(end) == '\r')) {
+                end++;
+            }
+            decls.add(new ConstDeclLine(name, script.substring(blockStart, end), blockStart, end));
+        }
+
         return decls;
     }
 
     /**
-     * TDZ 检测/hoist 用：多行 reactive 块 + 单行 ref/reactive/computed。
+     * TDZ 检测/hoist 用：收集所有的 ref/reactive/computed 声明（包括多行和单行）。
      */
     private static List<ConstDeclLine> collectTdzConstDeclarations(String script) {
+        List<ConstDeclLine> decls = collectGeneralConstDecls(script);
         Map<String, ConstDeclLine> byName = new LinkedHashMap<>();
-        for (ConstDeclLine decl : collectMultiLineReactiveConstDecls(script)) {
-            byName.put(decl.name, decl);
-        }
-        for (ConstDeclLine decl : collectSingleLineReactiveConstDecls(script)) {
-            if (byName.containsKey(decl.name)) {
-                continue;
-            }
-            String text = decl.text;
-            if (text.contains("reactive(") && text.contains("{") && !text.contains("}")) {
-                continue;
-            }
+        for (ConstDeclLine decl : decls) {
             byName.put(decl.name, decl);
         }
         return new ArrayList<>(byName.values());
     }
+
 
     private static int indexOfFirstBindingUseBefore(String script, String name, int declStart) {
         Pattern use = Pattern.compile("\\b" + Pattern.quote(name) + "\\b");
@@ -2128,7 +2442,7 @@ public final class LowcodeVueTextUtil {
             if (pos >= declStart) {
                 break;
             }
-            if (isInsideImportLine(script, pos) || isOnConstDeclLineForName(script, pos, name)) {
+            if (isInsideImportLine(script, pos) || isOnConstDeclLineForName(script, pos, name) || isInsideCommentLine(script, pos)) {
                 continue;
             }
             return pos;
@@ -2147,21 +2461,7 @@ public final class LowcodeVueTextUtil {
         return line.startsWith("const " + name + " ") || line.startsWith("const " + name + "=");
     }
 
-    private static int indexAfterImportAndRouteSetup(String script) {
-        Matcher importMatcher = IMPORT_LINE.matcher(script);
-        int insertAt = 0;
-        while (importMatcher.find()) {
-            insertAt = importMatcher.end();
-        }
-        Matcher earlySetup = Pattern.compile(
-                "(?:(?:\\r?\\n)[ \\t]*const\\s+route\\s*=\\s*useRoute\\(\\)\\s*;?[ \\t]*"
-                        + "|(?:\\r?\\n)[ \\t]*const\\s+router\\s*=\\s*useRouter\\(\\)\\s*;?[ \\t]*)*")
-                .matcher(script.substring(insertAt));
-        if (earlySetup.lookingAt()) {
-            insertAt += earlySetup.end();
-        }
-        return insertAt;
-    }
+
 
     private static boolean isInsideImportLine(String script, int pos) {
         int lineStart = script.lastIndexOf('\n', pos);
