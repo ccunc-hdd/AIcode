@@ -147,4 +147,36 @@ public interface ISysLcDataService {
      * @return 导入结果
      */
     AjaxResult importData(String tableName, org.springframework.web.multipart.MultipartFile file);
+
+    /**
+     * 查询关联主表的相关字段中间关系数据
+     *
+     * @param mainTable 主表名
+     * @param mainId    主ID
+     * @param fieldName 字段名称
+     * @return 关系列表
+     */
+    List<com.huidiandian.lowcode.domain.SysLcDataRelation> selectRelations(String mainTable, Long mainId, String fieldName);
+
+    /**
+     * 绑定关联主表的相关字段关系数据
+     *
+     * @param mainTable   主表名
+     * @param mainId      主ID
+     * @param fieldName   字段名称
+     * @param relateTable 关联子表名
+     * @param relateIds   关联子表记录ID列表
+     */
+    void bindRelations(String mainTable, Long mainId, String fieldName, String relateTable, List<Long> relateIds);
+
+    /**
+     * 解绑关联主表的相关字段关系数据
+     *
+     * @param mainTable   主表名
+     * @param mainId      主ID
+     * @param fieldName   字段名称
+     * @param relateTable 关联子表名
+     * @param relateIds   关联子表记录ID列表
+     */
+    void unbindRelations(String mainTable, Long mainId, String fieldName, String relateTable, List<Long> relateIds);
 }

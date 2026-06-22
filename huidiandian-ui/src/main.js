@@ -130,6 +130,7 @@ app.config.globalProperties.selectDictLabels = selectDictLabels
 import DynamicRenderer from '@/components/lowCode/DynamicRenderer'
 import LcForm from '@/components/lowCode/LcForm.vue'
 import LcList from '@/components/lowCode/LcList.vue'
+import LcRelateFormList from '@/components/lowCode/LcRelateFormList.vue'
 import LcChart from '@/components/lowCode/LcChart.vue'
 import LcStats from '@/components/lowCode/LcStats.vue'
 import LcButton from '@/components/lowCode/LcButton.vue'
@@ -155,6 +156,7 @@ app.component('FullCalendar', FullCalendar)
 app.component('DynamicRenderer', DynamicRenderer)
 app.component('LcForm', LcForm)
 app.component('LcList', LcList)
+app.component('LcRelateFormList', LcRelateFormList)
 app.component('LcChart', LcChart)
 app.component('LcStats', LcStats)
 app.component('LcButton', LcButton)
@@ -276,6 +278,7 @@ window.IconSelect = IconSelect;
 window.iFrame = iFrame;
 window.LcForm = LcForm;
 window.LcList = LcList;
+window.LcRelateFormList = LcRelateFormList;
 window.LcChart = LcChart;
 window.LcStats = LcStats;
 window.LcButton = LcButton;

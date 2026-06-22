@@ -1769,5 +1769,69 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         return "input-relate".equals(type) 
             || "relate-user".equals(type);
     }
+
+    @Override
+    public List<SysLcDataRelation> selectRelations(String mainTable, Long mainId, String fieldName) {
+        return sysLcDataRelationMapper.selectRelations(mainTable, mainId, fieldName);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void bindRelations(String mainTable, Long mainId, String fieldName, String relateTable, List<Long> relateIds) {
+        if (mainId == null || StringUtils.isEmpty(mainTable) || StringUtils.isEmpty(fieldName) 
+                || StringUtils.isEmpty(relateTable) || relateIds == null || relateIds.isEmpty()) {
+            return;
+        }
+        
+        List<SysLcDataRelation> existRelations = sysLcDataRelationMapper.selectRelations(mainTable, mainId, fieldName);
+        List<Long> existRelateIds = new ArrayList<>();
+        int maxSortOrder = 0;
+        if (existRelations != null) {
+            for (SysLcDataRelation rel : existRelations) {
+                existRelateIds.add(rel.getRelateId());
+                if (rel.getSortOrder() != null && rel.getSortOrder() > maxSortOrder) {
+                    maxSortOrder = rel.getSortOrder();
+                }
+            }
+        }
+
+        List<SysLcDataRelation> newRelations = new ArrayList<>();
+        int sortOrder = maxSortOrder + 1;
+        for (Long relateId : relateIds) {
+            if (relateId == null) {
+                continue;
+            }
+            if (!existRelateIds.contains(relateId)) {
+                SysLcDataRelation rel = new SysLcDataRelation();
+                rel.setId(IdUtils.getSnowflakeId());
+                rel.setMainTable(mainTable);
+                rel.setMainId(mainId);
+                rel.setFieldName(fieldName);
+                rel.setRelateTable(relateTable);
+                rel.setRelateId(relateId);
+                rel.setSortOrder(sortOrder++);
+                newRelations.add(rel);
+            }
+        }
+
+        if (!newRelations.isEmpty()) {
+            sysLcDataRelationMapper.insertBatch(newRelations);
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public void unbindRelations(String mainTable, Long mainId, String fieldName, String relateTable, List<Long> relateIds) {
+        if (mainId == null || StringUtils.isEmpty(mainTable) || StringUtils.isEmpty(fieldName) 
+                || StringUtils.isEmpty(relateTable) || relateIds == null || relateIds.isEmpty()) {
+            return;
+        }
+        for (Long relateId : relateIds) {
+            if (relateId == null) {
+                continue;
+            }
+            sysLcDataRelationMapper.deleteSingleRelation(mainTable, mainId, fieldName, relateTable, relateId);
+        }
+    }
 }
 

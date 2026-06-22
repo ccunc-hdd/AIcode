@@ -217,7 +217,7 @@
 
             <!-- 表格行操作列 -->
             <el-table-column
-              v-if="showOperations"
+              v-if="hasOperation"
               label="操作"
               align="center"
               class-name="small-padding fixed-width"
@@ -273,7 +273,7 @@
                     </div>
                   </div>
                   <!-- 卡片的操作区 -->
-                  <div v-if="showOperations" class="card-actions" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--el-border-color-light); display: flex; justify-content: flex-end; gap: 8px;">
+                  <div v-if="hasOperation" class="card-actions" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--el-border-color-light); display: flex; justify-content: flex-end; gap: 8px;">
                     <template v-for="btn in normalizedRowButtons" :key="btn.type || btn">
                       <el-button 
                         link 
@@ -500,7 +500,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted, watch, computed } from 'vue'
+import { ref, reactive, onMounted, watch, computed, useSlots } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request, { download } from '@/utils/request'
@@ -509,6 +509,9 @@ import { getCustomDetailPage } from '@/api/lowCode/dynamicPage'
 import DynamicRenderer from './DynamicRenderer.vue'
 
 const customDetailRoutePath = ref('')
+
+const slots = useSlots()
+const hasOperation = computed(() => props.showOperations || !!slots.operation)
 
 
 /**
@@ -670,7 +673,7 @@ const props = defineProps({
   // 是否显示每一行/卡片默认的操作项
   showOperations: {
     type: Boolean,
-    default: true
+    default: false
   },
   // 额外默认附带的后台查询过滤条件参数对象
   defaultQueryParams: {

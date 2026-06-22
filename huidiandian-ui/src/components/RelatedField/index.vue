@@ -753,7 +753,8 @@ defineExpose({
   refreshConfig,
   reload: () => {
      if (pickerDialogRef.value) pickerDialogRef.value.loadData();
-  }
+  },
+  handleOpenDialog
 });
 </script>
 

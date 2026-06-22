@@ -36,6 +36,22 @@ public interface SysLcDataRelationMapper {
                         @Param("fieldName") String fieldName);
 
     /**
+     * 删除单条关联数据关系
+     * 
+     * @param mainTable 主表名
+     * @param mainId 主表记录ID
+     * @param fieldName 主表关联字段名
+     * @param relateTable 关联目标子表名
+     * @param relateId 关联目标记录ID
+     * @return 影响行数
+     */
+    int deleteSingleRelation(@Param("mainTable") String mainTable, 
+                             @Param("mainId") Long mainId, 
+                             @Param("fieldName") String fieldName,
+                             @Param("relateTable") String relateTable,
+                             @Param("relateId") Long relateId);
+
+    /**
      * 级联删除：根据主表ID列表批量删除所有关联关系
      * 
      * @param mainTable 主表名

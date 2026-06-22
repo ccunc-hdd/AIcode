@@ -225,4 +225,99 @@ public class SysLcDataController extends BaseController {
     public AjaxResult importData(@PathVariable("tableName") String tableName, MultipartFile file) {
         return sysLcDataService.importData(tableName, file);
     }
+
+    /**
+     * 查询关联主表的相关字段（input-relate）中间表关联关系
+     */
+    @Anonymous
+    @GetMapping("/{tableName}/{id}/relations/{columnName}")
+    public AjaxResult getRelations(@PathVariable("tableName") String tableName,
+                                   @PathVariable("id") Long id,
+                                   @PathVariable("columnName") String columnName) {
+        checkModel(tableName);
+        return AjaxResult.success(sysLcDataService.selectRelations(tableName, id, columnName));
+    }
+
+    /**
+     * 绑定主表与子表关联关系
+     */
+    @Log(title = "低代码关联绑定", businessType = BusinessType.INSERT)
+    @PostMapping("/relations/bind")
+    public AjaxResult bindRelations(@RequestBody RelationBindRequest request) {
+        if (request == null) {
+            return AjaxResult.error("请求参数不能为空");
+        }
+        checkModel(request.getMainTable());
+        checkModel(request.getRelateTable());
+        sysLcDataService.bindRelations(request.getMainTable(), request.getMainId(), 
+                request.getFieldName(), request.getRelateTable(), request.getRelateIds());
+        return AjaxResult.success("绑定成功");
+    }
+
+    /**
+     * 解除主表与子表关联关系
+     */
+    @Log(title = "低代码关联解绑", businessType = BusinessType.DELETE)
+    @PostMapping("/relations/unbind")
+    public AjaxResult unbindRelations(@RequestBody RelationBindRequest request) {
+        if (request == null) {
+            return AjaxResult.error("请求参数不能为空");
+        }
+        checkModel(request.getMainTable());
+        checkModel(request.getRelateTable());
+        sysLcDataService.unbindRelations(request.getMainTable(), request.getMainId(), 
+                request.getFieldName(), request.getRelateTable(), request.getRelateIds());
+        return AjaxResult.success("解绑成功");
+    }
+
+    /**
+     * 关系绑定请求体DTO，符合阿里巴巴 Java 开发规范
+     */
+    public static class RelationBindRequest {
+        private String mainTable;
+        private Long mainId;
+        private String fieldName;
+        private String relateTable;
+        private List<Long> relateIds;
+
+        public String getMainTable() {
+            return mainTable;
+        }
+
+        public void setMainTable(String mainTable) {
+            this.mainTable = mainTable;
+        }
+
+        public Long getMainId() {
+            return mainId;
+        }
+
+        public void setMainId(Long mainId) {
+            this.mainId = mainId;
+        }
+
+        public String getFieldName() {
+            return fieldName;
+        }
+
+        public void setFieldName(String fieldName) {
+            this.fieldName = fieldName;
+        }
+
+        public String getRelateTable() {
+            return relateTable;
+        }
+
+        public void setRelateTable(String relateTable) {
+            this.relateTable = relateTable;
+        }
+
+        public List<Long> getRelateIds() {
+            return relateIds;
+        }
+
+        public void setRelateIds(List<Long> relateIds) {
+            this.relateIds = relateIds;
+        }
+    }
 }

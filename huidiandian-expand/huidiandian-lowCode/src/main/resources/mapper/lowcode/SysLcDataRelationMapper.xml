@@ -33,6 +33,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           AND `field_name` = #{fieldName}
     </delete>
 
+    <!-- 删除单条数据关联关系 -->
+    <delete id="deleteSingleRelation">
+        DELETE FROM `sys_lc_data_relation`
+        WHERE `main_table` = #{mainTable}
+          AND `main_id` = #{mainId}
+          AND `field_name` = #{fieldName}
+          AND `relate_table` = #{relateTable}
+          AND `relate_id` = #{relateId}
+    </delete>
+
     <!-- 级联删除：根据主表ID列表批量删除所有关联关系 -->
     <delete id="deleteRelationsByMainIds">
         DELETE FROM `sys_lc_data_relation`
