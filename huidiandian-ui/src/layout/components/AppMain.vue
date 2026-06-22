@@ -71,13 +71,14 @@ function addIframe() {
 }
 </script>
 
-<style lang="scss" scoped>
+<style lang="scss">
 .app-main {
   /* 50= navbar  50  */
   min-height: calc(100vh - 50px);
   width: 100%;
   position: relative;
   overflow: hidden;
+  padding-bottom: 36px;
 }
 
 .fixed-header + .app-main {
@@ -85,10 +86,6 @@ function addIframe() {
   scrollbar-gutter: auto;
   height: calc(100vh - 50px);
   min-height: 0px;
-}
-
-.app-main:has(.copyright) {
-  padding-bottom: 36px;
 }
 
 .fixed-header + .app-main {

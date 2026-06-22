@@ -11,7 +11,7 @@
  Target Server Version : 80046 (8.0.46)
  File Encoding         : 65001
 
- Date: 01/06/2026 17:35:10
+ Date: 22/06/2026 18:06:45
 */
 
 SET NAMES utf8mb4;
@@ -31,7 +31,7 @@ CREATE TABLE `ai_auxiliary_rule`  (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '辅助规则表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '辅助规则表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of ai_auxiliary_rule
@@ -55,7 +55,7 @@ CREATE TABLE `ai_model_config`  (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 9 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '大模型配置表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 9 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '大模型配置表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of ai_model_config
@@ -85,11 +85,12 @@ CREATE TABLE `ai_prompt`  (
   `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '删除标志（0代表存在 2代表删除）',
   `prompt_mode` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '提示词模式（0标准 1精简）',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 302723902197600257 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = 'AI提示词表' ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB AUTO_INCREMENT = 317189421122326529 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = 'AI提示词表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of ai_prompt
 -- ----------------------------
+INSERT INTO `ai_prompt` VALUES (317189421122326528, '模块配置_测试数据生成', 'general', '0', '模块生成测试数据提示词，根据模块信息获取提问ai 的提示词', '背景情况：\n{web_info}的{child_nodes}的{target_module}模块有{target_module_columns}等字段，\n请为{target_module}模块编写10条测试内容。\n格式要求：\n返回一个标准的JSON数组对象：[{target_module_fields_json}]。\n仅生成JSON格式的数据，不能有其它文本或附加信息。\n返回json对象数组，对象名称key用字段名。', '0', '', '0', '0');
 
 -- ----------------------------
 -- Table structure for ai_requirement_analysis
@@ -108,7 +109,7 @@ CREATE TABLE `ai_requirement_analysis`  (
   `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '更新者',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '需求分析表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '需求分析表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of ai_requirement_analysis
@@ -132,7 +133,7 @@ CREATE TABLE `dc_project`  (
   `update_time` datetime NULL DEFAULT NULL,
   `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数字人创课工程表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数字人创课工程表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of dc_project
@@ -153,7 +154,7 @@ CREATE TABLE `dc_scene`  (
   `style_config` json NULL COMMENT '单场景样式',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_project_id`(`project_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '创课场景片段表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '创课场景片段表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of dc_scene
@@ -181,7 +182,7 @@ CREATE TABLE `dh_model`  (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '删除标志',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数字形象模型表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数字形象模型表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of dh_model
@@ -204,7 +205,7 @@ CREATE TABLE `dh_template`  (
   `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '更新者',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数字人背景及片头片尾模板表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数字人背景及片头片尾模板表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of dh_template
@@ -262,7 +263,7 @@ CREATE TABLE `flow_form`  (
   `create_by` varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '创建者',
   `update_by` varchar(80) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL,
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '流程表单表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '流程表单表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of flow_form
@@ -363,6 +364,26 @@ CREATE TABLE `flow_node`  (
 
 -- ----------------------------
 -- Records of flow_node
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for flow_node_assign
+-- ----------------------------
+DROP TABLE IF EXISTS `flow_node_assign`;
+CREATE TABLE `flow_node_assign`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '配置名称',
+  `sql_content` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '自定义SQL内容，支持占位符：{startUserId}流程发起者编号, {currentApproverId}当前审核人编号, {businessId}审核数据编号',
+  `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '创建者',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '更新者',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '自定义SQL审核人配置表' ROW_FORMAT = DYNAMIC;
+
+-- ----------------------------
+-- Records of flow_node_assign
 -- ----------------------------
 
 -- ----------------------------
@@ -2525,7 +2546,7 @@ CREATE TABLE `kg_graph`  (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '删除标志',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识图谱主表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识图谱主表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of kg_graph
@@ -2543,7 +2564,7 @@ CREATE TABLE `kg_graph_course`  (
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_graph_id`(`graph_id` ASC) USING BTREE,
   INDEX `idx_course_id`(`course_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识图谱课程关联表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识图谱课程关联表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of kg_graph_course
@@ -2564,7 +2585,7 @@ CREATE TABLE `kg_graph_member`  (
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_graph_id`(`graph_id` ASC) USING BTREE,
   INDEX `idx_user_id`(`user_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识图谱共建成员表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识图谱共建成员表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of kg_graph_member
@@ -2592,7 +2613,7 @@ CREATE TABLE `kg_node`  (
   `del_flag` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '删除标志',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_graph_id`(`graph_id` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识点节点表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识点节点表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of kg_node
@@ -2611,7 +2632,7 @@ CREATE TABLE `kg_node_resource`  (
   `create_time` datetime NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_node_id`(`node_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识点资源关联表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识点资源关联表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of kg_node_resource
@@ -2629,7 +2650,7 @@ CREATE TABLE `kg_node_resource_ref`  (
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_node_resource`(`node_id` ASC, `resource_id` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识点资源关联表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识点资源关联表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of kg_node_resource_ref
@@ -2649,7 +2670,7 @@ CREATE TABLE `kg_relation`  (
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_source_target`(`source_node_id` ASC, `target_node_id` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识点关系表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '知识点关系表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of kg_relation
@@ -2673,7 +2694,7 @@ CREATE TABLE `kg_task`  (
   `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '异步任务管理表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '异步任务管理表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of kg_task
@@ -4620,7 +4641,7 @@ CREATE TABLE `sys_category_tree`  (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_type_parent`(`category_type` ASC, `parent_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '全局通用多类别树形明细表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '全局通用多类别树形明细表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_category_tree
@@ -4872,7 +4893,7 @@ INSERT INTO `sys_dict_data` VALUES (397, 8, '图片生成', 'image_gen', 'ai_pro
 INSERT INTO `sys_dict_data` VALUES (398, 1, '管理端', '0', 'sys_menu_display_range', '', 'primary', 'Y', '0', 'admin', '2026-03-02 15:35:06', '', NULL, '管理端');
 INSERT INTO `sys_dict_data` VALUES (399, 2, '开发端', '1', 'sys_menu_display_range', '', 'success', 'N', '0', 'admin', '2026-03-02 15:35:06', '', NULL, '开发端');
 INSERT INTO `sys_dict_data` VALUES (400, 3, '用户端', '2', 'sys_menu_display_range', '', 'info', 'N', '0', 'admin', '2026-03-02 15:35:06', '', NULL, '用户端');
-INSERT INTO `sys_dict_data` VALUES (406, 25, 'image-upload', 'TEXT', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-03-31 05:03:24', 'admin', '2026-04-14 03:15:31', '图片上传');
+INSERT INTO `sys_dict_data` VALUES (406, 25, 'image-upload', 'VARCHAR', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-03-31 05:03:24', 'admin', '2026-06-22 09:59:01', '图片上传');
 INSERT INTO `sys_dict_data` VALUES (407, 1, 'input', 'VARCHAR', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 04:10:58', 'admin', '2026-04-14 03:09:09', '文本');
 INSERT INTO `sys_dict_data` VALUES (408, 2, 'textarea', 'TEXT', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 04:10:58', 'admin', '2026-04-14 03:09:20', '多行文本');
 INSERT INTO `sys_dict_data` VALUES (409, 3, 'input-number', 'INT', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 04:10:58', 'admin', '2026-04-14 03:09:39', '数字');
@@ -4888,9 +4909,9 @@ INSERT INTO `sys_dict_data` VALUES (420, 14, 'rate', 'INT', 'lc_component_to_mys
 INSERT INTO `sys_dict_data` VALUES (421, 15, 'slider', 'VARCHAR', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 04:10:58', 'admin', '2026-04-14 03:13:36', '滑块');
 INSERT INTO `sys_dict_data` VALUES (422, 16, 'color-picker', 'VARCHAR', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 04:10:58', 'admin', '2026-04-14 03:14:14', '颜色');
 INSERT INTO `sys_dict_data` VALUES (423, 17, 'transfer', 'VARCHAR', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 04:10:58', 'admin', '2026-04-14 03:14:20', '穿梭框 ');
-INSERT INTO `sys_dict_data` VALUES (424, 18, 'upload', 'TEXT', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 04:10:58', 'admin', '2026-04-14 03:14:32', '文件上传');
+INSERT INTO `sys_dict_data` VALUES (424, 18, 'upload', 'VARCHAR', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 04:10:58', 'admin', '2026-06-22 09:59:14', '文件上传');
 INSERT INTO `sys_dict_data` VALUES (425, 19, 'editor', 'TEXT', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 04:10:58', 'admin', '2026-04-14 03:14:37', '富文本');
-INSERT INTO `sys_dict_data` VALUES (427, 21, 'input-relate', 'TEXT', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 04:10:58', 'admin', '2026-04-14 03:14:50', '相关字段');
+INSERT INTO `sys_dict_data` VALUES (427, 21, 'input-relate', 'VARCHAR', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 04:10:58', 'admin', '2026-06-22 09:53:06', '相关字段');
 INSERT INTO `sys_dict_data` VALUES (428, 23, 'city-select', 'VARCHAR', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 09:13:17', 'admin', '2026-04-14 03:15:03', '城市选择');
 INSERT INTO `sys_dict_data` VALUES (429, 24, 'map', 'VARCHAR', 'lc_component_to_mysql_type', NULL, NULL, 'N', '0', 'admin', '2026-03-18 09:13:17', 'admin', '2026-04-14 03:15:24', '地图');
 INSERT INTO `sys_dict_data` VALUES (430, 4, '普通页面', 'common', 'lc_page_type', NULL, 'warning', 'N', '0', 'admin', '2026-03-19 03:50:41', 'admin', '2026-03-19 03:51:00', NULL);
@@ -4901,14 +4922,15 @@ INSERT INTO `sys_dict_data` VALUES (302722474548793344, 1, '已选模块名称�
 INSERT INTO `sys_dict_data` VALUES (302722729096908800, 1, '已选择模块表结构', '{selected_modules_columns_columnNames}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-04-15 08:32:02', 'admin', '2026-04-15 08:45:38', '需要传递selectedModelIds，逗号分隔');
 INSERT INTO `sys_dict_data` VALUES (302726834431332352, 1, '页面绑定的数据服务列表', '{target_template_date_service}', 'ai_prompt_tag', NULL, NULL, 'N', '0', 'admin', '2026-04-15 08:48:21', '', NULL, '需要传递templateId');
 INSERT INTO `sys_dict_data` VALUES (310318181082337280, 0, '第三方厂商接口', '{thirdparty_api_docs}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-05-06 07:33:39', 'admin', '2026-05-06 07:33:46', NULL);
-INSERT INTO `sys_dict_data` VALUES (312066295065612288, 0, 'audio', 'TEXT', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-11 03:20:02', 'admin', '2026-05-11 03:20:14', '视频');
-INSERT INTO `sys_dict_data` VALUES (312066408785776640, 0, 'video', 'TEXT', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-11 03:20:29', '', NULL, '音频');
+INSERT INTO `sys_dict_data` VALUES (312066295065612288, 0, 'audio', 'VARCHAR', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-11 03:20:02', 'admin', '2026-06-22 09:59:36', '视频');
+INSERT INTO `sys_dict_data` VALUES (312066408785776640, 0, 'video', 'VARCHAR', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-11 03:20:29', 'admin', '2026-06-22 10:06:05', '音频');
 INSERT INTO `sys_dict_data` VALUES (312108975011270656, 0, '当前子系统类别', '{target_node_type}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-05-11 06:09:38', 'admin', '2026-05-11 06:10:43', '需要传递nodeId');
 INSERT INTO `sys_dict_data` VALUES (313504986359271424, 0, '系统需求分析', '{web_content}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-05-15 02:36:53', '', NULL, NULL);
 INSERT INTO `sys_dict_data` VALUES (313553800612941824, 0, 'relate-dept', 'BIGINT', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-15 05:50:51', '', NULL, '所属部门');
-INSERT INTO `sys_dict_data` VALUES (313553915834667008, 0, 'relate-user', 'TEXT', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-15 05:51:19', 'admin', '2026-05-15 05:51:24', '相关用户');
+INSERT INTO `sys_dict_data` VALUES (313553915834667008, 0, 'relate-user', 'VARCHAR', 'lc_component_to_mysql_type', NULL, 'primary', 'N', '0', 'admin', '2026-05-15 05:51:19', 'admin', '2026-06-22 09:59:44', '相关用户');
 INSERT INTO `sys_dict_data` VALUES (316151088870985728, 0, '模型描述', '{module_comment}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-05-22 09:51:33', '', NULL, NULL);
 INSERT INTO `sys_dict_data` VALUES (316151501477253120, 0, '当前子系统下的详情页', '{target_node_detail_templates}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-05-22 09:53:11', '', NULL, NULL);
+INSERT INTO `sys_dict_data` VALUES (317186415911899136, 49, '当前模块文本字段名称JSON展示', '{target_module_fields_json}', 'ai_prompt_tag', NULL, 'default', 'N', '0', 'admin', '2026-05-25 14:25:34', 'admin', '2026-05-25 14:57:35', '需传递参数moduleId');
 
 -- ----------------------------
 -- Table structure for sys_dict_type
@@ -4977,7 +4999,7 @@ CREATE TABLE `sys_file`  (
   INDEX `idx_folder_id`(`folder_id` ASC) USING BTREE,
   INDEX `idx_model_record`(`model_id` ASC, `record_id` ASC) USING BTREE,
   INDEX `idx_file_path`(`file_path` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '通用文件附件表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '通用文件附件表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_file
@@ -4999,7 +5021,7 @@ CREATE TABLE `sys_folder`  (
   `user_id` bigint NULL DEFAULT NULL COMMENT '用户ID',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_parent_id`(`parent_id` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '通用文件夹表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '通用文件夹表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_folder
@@ -5025,11 +5047,12 @@ CREATE TABLE `sys_job`  (
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '备注信息',
   `app_key` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'master' COMMENT '所属应用标识',
   PRIMARY KEY (`job_id`, `job_name`, `job_group`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '定时任务调度表' ROW_FORMAT = DYNAMIC;
+) ENGINE = InnoDB AUTO_INCREMENT = 2 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '定时任务调度表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_job
 -- ----------------------------
+INSERT INTO `sys_job` VALUES (1, '定时消息发送', 'DEFAULT', 'messageTask.sendScheduledMessages()', '0 */10 * * * ?', '0', '1', '0', 'admin', '2026-06-22 10:04:55', '', NULL, '每分钟扫描并发送到期的定时消息', 'master');
 
 -- ----------------------------
 -- Table structure for sys_job_log
@@ -5049,6 +5072,27 @@ CREATE TABLE `sys_job_log`  (
 
 -- ----------------------------
 -- Records of sys_job_log
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for sys_lc_data_relation
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_lc_data_relation`;
+CREATE TABLE `sys_lc_data_relation`  (
+  `id` bigint NOT NULL COMMENT '主键',
+  `main_table` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '主表物理表名',
+  `main_id` bigint NOT NULL COMMENT '主表数据ID',
+  `field_name` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '主表中的字段名',
+  `relate_table` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '关联的子表物理表名',
+  `relate_id` bigint NOT NULL COMMENT '关联的子表数据ID',
+  `sort_order` int NULL DEFAULT 0 COMMENT '多选时的排序值',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_main_record`(`main_table` ASC, `main_id` ASC, `field_name` ASC) USING BTREE,
+  INDEX `idx_relate_record`(`relate_table` ASC, `relate_id` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码数据关联中间表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of sys_lc_data_relation
 -- ----------------------------
 
 -- ----------------------------
@@ -5081,7 +5125,7 @@ CREATE TABLE `sys_lc_data_service`  (
   `page_id` bigint NULL DEFAULT NULL COMMENT '关联页面ID',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_code`(`code` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码数据服务配置表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码数据服务配置表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_data_service
@@ -5106,7 +5150,7 @@ CREATE TABLE `sys_lc_data_service_log`  (
   INDEX `idx_service_code`(`service_code` ASC) USING BTREE,
   INDEX `idx_status`(`status` ASC) USING BTREE,
   INDEX `idx_create_time`(`create_time` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1156 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数据服务调用日志表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1156 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数据服务调用日志表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_data_service_log
@@ -5296,26 +5340,28 @@ CREATE TABLE `sys_lc_model_column`  (
   `is_detail` tinyint(1) NULL DEFAULT 1 COMMENT '是否查看页显示 (1是，0否)',
   `is_export` tinyint(1) NULL DEFAULT 1 COMMENT '是否作为导出列 (1是，0否)',
   `is_import` tinyint(1) NULL DEFAULT 1 COMMENT '是否作为导入列 (1是，0否)',
+  `is_tree` tinyint(1) NULL DEFAULT 0 COMMENT '是否左树显示（1是，0否）',
   `date_format` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '日期格式',
   `is_unique` tinyint(1) NULL DEFAULT 0 COMMENT '是否唯一（1是，0否）',
   `relate` varchar(255) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '关联表名（相关字段）',
   `relate_type` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '相关字段类别',
   `select_limit` int NULL DEFAULT NULL COMMENT '选择数量限制',
   `relate_search` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '相关字段搜索条件',
+  `span` int NULL DEFAULT 12 COMMENT '前端展示跨度(列宽)',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_table_id`(`table_id` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1905151443000000109 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码模型字段元数据' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1905151443000000109 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码模型字段元数据' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_model_column
 -- ----------------------------
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000101, 19051514430000001, 'id', '用户ID', 'bigint', 'input-number', 0, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000102, 1905151443000000001, 'user_name', '用户账号', 'varchar(30)', 'input', 1, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 0, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000103, 1905151443000000001, 'nick_name', '用户昵称', 'varchar(30)', 'input', 1, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000104, 1905151443000000001, 'dept_id', '所属部门', 'BIGINT', 'relate-dept', 1, 1, '2026-05-15 06:49:47', '2026-05-15 06:49:47', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000105, 1905151443000000001, 'email', '用户邮箱', 'varchar(50)', 'input', 0, 0, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 0, 1, 1, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000106, 1905151443000000001, 'phonenumber', '手机号码', 'varchar(11)', 'input', 0, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
-INSERT INTO `sys_lc_model_column` VALUES (1905151443000000108, 1905151443000000001, 'remark', '备注', 'varchar(500)', 'textarea', 0, 0, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 1, 1, 1, 1, 1, NULL, 0, NULL, NULL, NULL, NULL);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000101, 19051514430000001, 'id', '用户ID', 'bigint', 'input-number', 0, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'default', '0', NULL, NULL, NULL, NULL, NULL, 1, 0, 0, 0, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000102, 1905151443000000001, 'user_name', '用户账号', 'varchar(30)', 'input', 1, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 2, 1, 1, 0, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000103, 1905151443000000001, 'nick_name', '用户昵称', 'varchar(30)', 'input', 1, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 3, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000104, 1905151443000000001, 'dept_id', '所属部门', 'BIGINT', 'relate-dept', 1, 1, '2026-05-15 06:49:47', '2026-05-15 06:49:47', 'business', '0', NULL, NULL, NULL, NULL, NULL, 4, 1, 1, 1, 1, 1, 1, 0, 'yyyy-MM-dd', 0, NULL, 'select', 1, NULL, 12);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000105, 1905151443000000001, 'email', '用户邮箱', 'varchar(50)', 'input', 0, 0, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 5, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000106, 1905151443000000001, 'phonenumber', '手机号码', 'varchar(11)', 'input', 0, 1, '2026-05-15 06:49:57', '2026-05-15 06:49:57', 'business', '0', NULL, NULL, NULL, NULL, NULL, 6, 1, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 12);
+INSERT INTO `sys_lc_model_column` VALUES (1905151443000000108, 1905151443000000001, 'remark', '备注', 'varchar(500)', 'textarea', 0, 0, '2026-05-15 06:49:57', '2026-06-22 10:04:53', 'business', '0', NULL, NULL, NULL, NULL, NULL, 8, 0, 1, 1, 1, 1, 1, 0, NULL, 0, NULL, NULL, NULL, NULL, 24);
 
 -- ----------------------------
 -- Table structure for sys_lc_model_data_scope
@@ -5328,7 +5374,7 @@ CREATE TABLE `sys_lc_model_data_scope`  (
   `data_scope` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'ALL' COMMENT '数据范围（ALL：全部 DEPT：本部门 SELF：本人 UNIT：本单位）',
   PRIMARY KEY (`id`) USING BTREE,
   INDEX `idx_role_id`(`role_id` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '角色和关联模块的数据范围表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '角色和关联模块的数据范围表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_model_data_scope
@@ -5352,7 +5398,7 @@ CREATE TABLE `sys_lc_model_role`  (
   `can_export` tinyint(1) NULL DEFAULT 0 COMMENT '导出权限 (1:有 0:无)',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_role_model`(`role_id` ASC, `model_id` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '自定义模块角色权限表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '自定义模块角色权限表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_model_role
@@ -5379,7 +5425,7 @@ CREATE TABLE `sys_lc_model_table`  (
   `order_num` int NULL DEFAULT NULL COMMENT '排序号',
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `uk_table_name`(`table_name` ASC) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1905151443000000002 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码模型表元数据' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1905151443000000002 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码模型表元数据' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_model_table
@@ -5402,7 +5448,7 @@ CREATE TABLE `sys_lc_page_publish_strategy`  (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码-页面发布策略表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码-页面发布策略表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_page_publish_strategy
@@ -5431,7 +5477,7 @@ CREATE TABLE `sys_lc_page_registry`  (
   UNIQUE INDEX `idx_registry_unique_key`(`page_code` ASC, `terminal_type` ASC, `model_id` ASC) USING BTREE,
   UNIQUE INDEX `idx_page_code_terminal_model`(`page_code` ASC, `terminal_type` ASC, `model_id` ASC) USING BTREE,
   UNIQUE INDEX `idx_code_terminal_model`(`page_code` ASC, `terminal_type` ASC, `model_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码-页面注册表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码-页面注册表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_page_registry
@@ -5461,7 +5507,7 @@ CREATE TABLE `sys_lc_page_source`  (
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `idx_page_unique_key`(`page_code` ASC, `terminal_type` ASC, `model_id` ASC) USING BTREE,
   UNIQUE INDEX `idx_code_terminal_model`(`page_code` ASC, `terminal_type` ASC, `model_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码-页面源码表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码-页面源码表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_page_source
@@ -5488,7 +5534,7 @@ CREATE TABLE `sys_lc_page_version`  (
   PRIMARY KEY (`id`) USING BTREE,
   UNIQUE INDEX `idx_version_unique_key`(`page_code` ASC, `terminal_type` ASC, `version_num` ASC, `model_id` ASC) USING BTREE,
   UNIQUE INDEX `idx_code_version_terminal_model`(`page_code` ASC, `version_num` ASC, `terminal_type` ASC, `model_id` ASC) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码-页面版本表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '低代码-页面版本表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_page_version
@@ -5513,7 +5559,7 @@ CREATE TABLE `sys_lc_subsystem`  (
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   `summary` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '系统功能简介',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '子系统表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '子系统表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_subsystem
@@ -5540,7 +5586,7 @@ CREATE TABLE `sys_lc_sync_config`  (
   `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
   `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数据同步配置表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数据同步配置表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_sync_config
@@ -5560,7 +5606,7 @@ CREATE TABLE `sys_lc_sync_log`  (
   `create_time` datetime NULL DEFAULT NULL COMMENT '同步时间',
   `cost_time` bigint NULL DEFAULT NULL COMMENT '耗时(ms)',
   PRIMARY KEY (`id`) USING BTREE
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数据同步日志表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '数据同步日志表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_lc_sync_log
@@ -5641,6 +5687,7 @@ INSERT INTO `sys_menu` VALUES (111, '数据监控', 2, 3, 'druid', 'monitor/drui
 INSERT INTO `sys_menu` VALUES (112, '服务监控', 2, 4, 'server', 'monitor/server/index', '', '', 1, 0, 'C', '0', '0', 'monitor:server:list', 'server', 'admin', '2026-02-02 10:07:38', '', NULL, '服务监控菜单', '0');
 INSERT INTO `sys_menu` VALUES (113, '缓存监控', 2, 5, 'cache', 'monitor/cache/index', '', '', 1, 0, 'C', '0', '0', 'monitor:cache:list', 'redis', 'admin', '2026-02-02 10:07:38', '', NULL, '缓存监控菜单', '0');
 INSERT INTO `sys_menu` VALUES (114, '缓存列表', 2, 6, 'cacheList', 'monitor/cache/list', '', '', 1, 0, 'C', '0', '0', 'monitor:cache:list', 'redis-list', 'admin', '2026-02-02 10:07:38', '', NULL, '缓存列表菜单', '0');
+INSERT INTO `sys_menu` VALUES (115, '消息中心', 1, 9, 'messageCenter', 'system/notice/noticeList', '', '', 1, 0, 'C', '0', '0', 'system:notice:list', 'message', 'admin', '2026-06-11 00:00:00', 'admin', '2026-06-11 00:00:00', '消息中心', '0');
 INSERT INTO `sys_menu` VALUES (500, '操作日志', 108, 1, 'operlog', 'monitor/operlog/index', '', '', 1, 0, 'C', '0', '0', 'monitor:operlog:list', 'form', 'admin', '2026-02-02 10:07:38', '', NULL, '操作日志菜单', '0');
 INSERT INTO `sys_menu` VALUES (501, '登录日志', 108, 2, 'logininfor', 'monitor/logininfor/index', '', '', 1, 0, 'C', '0', '0', 'monitor:logininfor:list', 'logininfor', 'admin', '2026-02-02 10:07:38', '', NULL, '登录日志菜单', '0');
 INSERT INTO `sys_menu` VALUES (1000, '用户查询', 100, 1, '', '', '', '', 1, 0, 'F', '0', '0', 'system:user:query', '#', 'admin', '2026-02-02 10:07:38', '', NULL, '', '0');
@@ -5709,12 +5756,12 @@ INSERT INTO `sys_menu` VALUES (1114, '跳转规则配置', 1107, 7, '', NULL, NU
 INSERT INTO `sys_menu` VALUES (1115, '查看流程设计', 1107, 8, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'flow:definition:queryDesign', '#', 'admin', '2023-04-14 12:02:37', '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (1116, '发布', 1107, 9, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'flow:definition:publish', '#', 'admin', '2023-04-14 17:03:57', '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (1117, '取消发布', 1107, 10, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'flow:definition:unPublish', '#', 'admin', '2023-04-14 23:05:27', '', NULL, '', '0');
-INSERT INTO `sys_menu` VALUES (1125, '自定义sql配置', 1106, 2, 'assign', 'flow/assign/index', NULL, '', 1, 0, 'C', '0', '0', 'flow:assign:list', 'user', 'admin', '2023-04-14 23:05:28', '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (1118, '待办任务', 1106, 3, 'todo', 'flow/task/todo/index', NULL, '', 1, 0, 'C', '0', '0', 'flow:execute:toDoPage', 'guide', 'admin', '2023-04-17 17:21:21', 'admin', '2023-06-11 00:33:39', '', '0');
 INSERT INTO `sys_menu` VALUES (1119, '办理', 1118, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'flow:execute:handle', '#', 'admin', '2023-04-22 16:03:38', 'admin', '2023-06-02 08:59:46', '', '0');
 INSERT INTO `sys_menu` VALUES (1122, '已办任务', 1106, 3, '1', 'flow/task/done/index', NULL, '', 1, 0, 'C', '0', '0', 'flow:execute:donePage', 'druid', 'admin', '2023-05-06 13:01:37', 'admin', '2023-06-02 08:59:50', '', '0');
 INSERT INTO `sys_menu` VALUES (1123, '已办任务历史记录', 1122, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'flow:execute:doneList', '#', 'admin', '2023-06-02 13:12:11', '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (1124, '导入流程定义', 1107, 11, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'flow:definition:importDefinition', '#', 'admin', '2023-06-04 23:52:33', '', NULL, '', '0');
+INSERT INTO `sys_menu` VALUES (1125, '自定义sql配置', 1106, 2, 'assign', 'flow/assign/index', NULL, '', 1, 0, 'C', '0', '0', 'flow:assign:list', 'user', 'admin', '2023-04-14 23:05:28', '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (2000, '设计', 2001, 1, 'design', 'jimu/report/design', NULL, '', 1, 0, 'C', '0', '0', 'jimu:report:list', 'edit', 'admin', '2026-02-03 16:38:48', 'admin', '2026-02-12 15:13:18', '', '0');
 INSERT INTO `sys_menu` VALUES (2001, '报表设计', 3, 1, 'report', NULL, NULL, '', 1, 0, 'M', '0', '0', NULL, 'build', 'admin', '2026-02-04 10:02:22', '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (2002, '预览报表', 2001, 2, 'view', 'jimu/report/view', '{\"id\":\"864668240323870720\"}', '', 1, 0, 'C', '0', '0', '', 'server', 'admin', '2026-02-04 10:03:57', 'admin', '2026-02-04 10:16:58', '', '0');
@@ -5791,6 +5838,7 @@ INSERT INTO `sys_menu` VALUES (2105, '培训计划删除', 2101, 4, '#', '', NUL
 INSERT INTO `sys_menu` VALUES (2106, '培训计划导出', 2101, 5, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'business:lcPxjhh:export', '#', 'admin', '2026-03-30 11:40:59', '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (2114, '日志查询', 2065, 5, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'lowcode:dataService:log:list', '#', 'admin', '2026-03-23 06:28:21', '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (2115, '日志删除', 2065, 6, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'lowcode:dataService:log:remove', '#', 'admin', '2026-03-23 06:28:21', '', NULL, '', '0');
+INSERT INTO `sys_menu` VALUES (315695552887132160, '测试助手', 2058, 141, 'testAssistant', 'ai/testAssistant/index', NULL, '', 1, 0, 'C', '0', '0', 'ai:testAssistant:list', 'form', 'admin', '2026-05-21 11:41:25', '', NULL, '', '0');
 INSERT INTO `sys_menu` VALUES (1800000000000000001, '智慧教学', 0, 10, 'thirdParty', NULL, NULL, '', 1, 0, 'M', '1', '0', '', 'education', 'admin', '2026-05-11 03:22:45', '', NULL, '智慧教学平台主目录', '0');
 INSERT INTO `sys_menu` VALUES (1800000000000000002, '知识图谱', 1800000000000000001, 1, 'kg', 'thirdParty/kg/index', NULL, '', 1, 0, 'C', '0', '0', 'ai:kg:list', 'tree-table', 'admin', '2026-05-11 03:22:45', '', NULL, '知识图谱管理', '0');
 INSERT INTO `sys_menu` VALUES (1800000000000000003, '数字教员', 1800000000000000001, 2, 'dh', 'thirdParty/dh/index', NULL, '', 1, 0, 'C', '0', '0', 'ai:dh:list', 'peoples', 'admin', '2026-05-11 03:22:45', '', NULL, '数字教员', '0');
@@ -5801,6 +5849,168 @@ INSERT INTO `sys_menu` VALUES (1800000000000000021, '图谱导出', 180000000000
 INSERT INTO `sys_menu` VALUES (1800000000000000022, '共建管理', 1800000000000000002, 7, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'ai:kg:member', '#', 'admin', '2026-05-11 03:22:45', '', NULL, '成员管理', '0');
 INSERT INTO `sys_menu` VALUES (1800000000000000023, '发布设置', 1800000000000000002, 8, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'ai:kg:publish', '#', 'admin', '2026-05-11 03:22:45', '', NULL, '状态设置', '0');
 INSERT INTO `sys_menu` VALUES (1800000000000000031, '知识图谱广场', 1800000000000000001, 6, 'kgSquare', 'thirdParty/kg/Square', NULL, '', 1, 0, 'C', '0', '0', 'ai:kg:square', 'collection', 'admin', '2026-05-11 03:22:45', '', NULL, '图谱展示广场', '0');
+
+-- ----------------------------
+-- Table structure for sys_message
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_message`;
+CREATE TABLE `sys_message`  (
+  `id` bigint NOT NULL COMMENT '消息ID',
+  `message_type` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '消息类型（system通知/work工作消息/personal个人消息）',
+  `subject` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '消息主题',
+  `content` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '消息内容',
+  `summary` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '消息摘要',
+  `priority` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'normal' COMMENT '优先级（normal普通/important重要/urgent紧急）',
+  `sender_id` bigint NULL DEFAULT NULL COMMENT '发件人ID',
+  `sender_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发件人姓名',
+  `sender_dept` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '发件人部门',
+  `folder` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'inbox' COMMENT '所在文件夹（inbox收件箱/sent已发送/drafts草稿箱/trash垃圾箱）',
+  `original_folder` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '原始文件夹（移入垃圾箱前所在文件夹，用于恢复时还原）',
+  `is_starred` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '是否星标（0否1是）',
+  `is_read` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '是否已读（0否 1是）',
+  `read_time` datetime NULL DEFAULT NULL COMMENT '阅读时间',
+  `need_reply` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '是否需要回复（0否 1是）',
+  `has_attachment` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '是否有附件（0否 1是）',
+  `status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'sent' COMMENT '发送状态（draft草稿/sent已发送/delivered已送达/read已阅读/failed发送失败）',
+  `deleter_id` bigint NULL DEFAULT NULL COMMENT '删除人ID',
+  `deleter_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '删除人姓名',
+  `delete_time` datetime NULL DEFAULT NULL COMMENT '删除时间',
+  `expire_date` datetime NULL DEFAULT NULL COMMENT '过期日期（垃圾箱消息自动清理日期）',
+  `scheduled_send_time` datetime NULL DEFAULT NULL COMMENT '定时发送时间（为空表示立即发送）',
+  `biz_type` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '业务类型（如workflow表示工作流消息）',
+  `biz_data` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '业务数据JSON（存储工作流上下文等）',
+  `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_sender_id`(`sender_id` ASC) USING BTREE,
+  INDEX `idx_folder`(`folder` ASC) USING BTREE,
+  INDEX `idx_is_read`(`is_read` ASC) USING BTREE,
+  INDEX `idx_is_starred`(`is_starred` ASC) USING BTREE,
+  INDEX `idx_create_time`(`create_time` ASC) USING BTREE,
+  INDEX `idx_scheduled_send_time`(`scheduled_send_time` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '消息发送表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of sys_message
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for sys_message_attachment
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_message_attachment`;
+CREATE TABLE `sys_message_attachment`  (
+  `id` bigint NOT NULL COMMENT '附件ID',
+  `message_id` bigint NOT NULL COMMENT '消息ID',
+  `file_name` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '文件名',
+  `file_path` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '文件路径',
+  `file_size` bigint NULL DEFAULT NULL COMMENT '文件大小（字节）',
+  `file_type` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '文件类型',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_message_id`(`message_id` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '消息附件表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of sys_message_attachment
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for sys_message_config
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_message_config`;
+CREATE TABLE `sys_message_config`  (
+  `id` bigint NOT NULL COMMENT '配置ID',
+  `config_type` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '配置类型（如：system/work/personal）',
+  `config_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '配置名称',
+  `config_key` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '配置键名',
+  `config_value` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '配置值',
+  `template_content` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL COMMENT '消息模板内容',
+  `priority` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'normal' COMMENT '默认优先级（normal/important/urgent）',
+  `status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '状态（0正常 1停用）',
+  `sort` int NULL DEFAULT 0 COMMENT '排序',
+  `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '备注',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_config_key`(`config_key` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '消息配置表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of sys_message_config
+-- ----------------------------
+INSERT INTO `sys_message_config` VALUES (1, 'system', '系统通知', 'system', '系统通知', NULL, 'normal', '0', 1, NULL, '', NULL, '', NULL);
+INSERT INTO `sys_message_config` VALUES (2, 'work', '工作消息', 'work', '工作消息', NULL, 'important', '0', 2, NULL, '', NULL, '', NULL);
+INSERT INTO `sys_message_config` VALUES (3, 'personal', '个人消息', 'personal', '个人消息', NULL, 'normal', '0', 3, NULL, '', NULL, '', NULL);
+
+-- ----------------------------
+-- Table structure for sys_message_recipient
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_message_recipient`;
+CREATE TABLE `sys_message_recipient`  (
+  `id` bigint NOT NULL COMMENT '收件人记录ID',
+  `message_id` bigint NOT NULL COMMENT '消息ID',
+  `recipient_id` bigint NOT NULL COMMENT '收件人ID',
+  `recipient_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '收件人姓名',
+  `recipient_dept` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '收件人部门',
+  `recipient_type` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'user' COMMENT '收件人类型（user用户/role角色/department部门）',
+  `is_read` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '是否已读（0否 1是）',
+  `read_time` datetime NULL DEFAULT NULL COMMENT '阅读时间',
+  `is_starred` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '是否星标（0否 1是）',
+  `status` varchar(20) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT 'delivered' COMMENT '状态（delivered已送达/read已阅读/failed失败）',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_message_id`(`message_id` ASC) USING BTREE,
+  INDEX `idx_recipient_id`(`recipient_id` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '消息收件人表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of sys_message_recipient
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for sys_message_source
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_message_source`;
+CREATE TABLE `sys_message_source`  (
+  `id` bigint NOT NULL COMMENT '来源ID',
+  `user_id` bigint NOT NULL COMMENT '用户ID',
+  `source_type` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '来源类型（dept部门/user用户）',
+  `source_id` bigint NOT NULL COMMENT '来源ID',
+  `source_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '来源名称',
+  `status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '0' COMMENT '状态（0关注 1取消关注）',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_user_source`(`user_id` ASC, `source_type` ASC, `source_id` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '消息来源关注表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of sys_message_source
+-- ----------------------------
+
+-- ----------------------------
+-- Table structure for sys_message_timeline
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_message_timeline`;
+CREATE TABLE `sys_message_timeline`  (
+  `id` bigint NOT NULL COMMENT '轨迹ID',
+  `message_id` bigint NOT NULL COMMENT '消息ID',
+  `operator_id` bigint NULL DEFAULT NULL COMMENT '操作人ID',
+  `operator_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '操作人姓名',
+  `action` varchar(50) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '操作类型（send发送/markRead标记已读/star星标/delete删除/restore恢复）',
+  `action_desc` varchar(200) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT NULL COMMENT '操作描述',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '操作时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  INDEX `idx_message_id`(`message_id` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '消息轨迹表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of sys_message_timeline
+-- ----------------------------
 
 -- ----------------------------
 -- Table structure for sys_notice
@@ -5835,7 +6045,7 @@ CREATE TABLE `sys_notice_read`  (
   `read_time` datetime NOT NULL COMMENT '阅读时间',
   PRIMARY KEY (`read_id`) USING BTREE,
   UNIQUE INDEX `uk_user_notice`(`user_id` ASC, `notice_id` ASC) USING BTREE COMMENT '同一用户同一公告只记录一次'
-) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '公告已读记录表' ROW_FORMAT = Dynamic;
+) ENGINE = InnoDB AUTO_INCREMENT = 1 CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '公告已读记录表' ROW_FORMAT = DYNAMIC;
 
 -- ----------------------------
 -- Records of sys_notice_read
@@ -6095,6 +6305,26 @@ INSERT INTO `sys_user` VALUES (104, NULL, NULL, 'zhaoliu', '赵六', '00', '', '
 INSERT INTO `sys_user` VALUES (105, NULL, NULL, 'chenqi', '陈七', '00', '', '', '0', '', '', '0', '0', '', NULL, NULL, '', '2026-03-23 03:22:05', '', NULL, NULL);
 
 -- ----------------------------
+-- Table structure for sys_user_portal_config
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_user_portal_config`;
+CREATE TABLE `sys_user_portal_config`  (
+  `id` bigint NOT NULL COMMENT '主键ID',
+  `user_id` bigint NOT NULL COMMENT '用户ID',
+  `config_json` varchar(1000) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '配置JSON（存储选中的功能ID数组）',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '创建者',
+  `create_time` datetime NULL DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NULL DEFAULT '' COMMENT '更新者',
+  `update_time` datetime NULL DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE INDEX `uk_user_id`(`user_id` ASC) USING BTREE
+) ENGINE = InnoDB CHARACTER SET = utf8mb4 COLLATE = utf8mb4_0900_ai_ci COMMENT = '用户门户个性化配置表' ROW_FORMAT = Dynamic;
+
+-- ----------------------------
+-- Records of sys_user_portal_config
+-- ----------------------------
+
+-- ----------------------------
 -- Table structure for sys_user_post
 -- ----------------------------
 DROP TABLE IF EXISTS `sys_user_post`;
@@ -6279,224 +6509,3 @@ INSERT INTO `tmp_report_data_income` VALUES ('中石油参股', 72062.45, 0.00, 
 INSERT INTO `tmp_report_data_income` VALUES ('非中石油', 1486526.90, 212070.72, 0.00, 0.00, 0.00, 226415.09, 1698597.62);
 
 SET FOREIGN_KEY_CHECKS = 1;
-
-INSERT INTO `ai_prompt` (
-  `id`,
-  `title`,
-  `category`,
-  `output_type`,
-  `description`,
-  `content`,
-  `status`,
-  `remark`,
-  `del_flag`,
-  `prompt_mode`
-)
-VALUES
-  (
-    317189421122326528,
-    '模块配置_测试数据生成',
-    'general',
-    '0',
-    '模块生成测试数据提示词，根据模块信息获取提问ai 的提示词',
-    '背景情况：\n{web_info}的{child_nodes}的{target_module}模块有{target_module_columns}等字段，\n请为{target_module}模块编写10条测试内容。\n格式要求：\n返回一个标准的JSON数组对象：[{target_module_fields_json}]。\n仅生成JSON格式的数据，不能有其它文本或附加信息。\n返回json对象数组，对象名称key用字段名。',
-    '0',
-    '',
-    '0',
-    '0'
-  );
-INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (317186415911899136, 49, '当前模块文本字段名称JSON展示', '{target_module_fields_json}', 'ai_prompt_tag', NULL, 'default', 'N', '0', 'admin', '2026-05-25 14:25:34', 'admin', '2026-05-25 14:57:35', '需传递参数moduleId');
-INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (315695552887132160, '测试助手', 2058, 141, 'testAssistant', 'ai/testAssistant/index', NULL, '', 1, 0, 'C', '0', '0', 'ai:testAssistant:list', 'form', 'admin', '2026-05-21 11:41:25', '', NULL, '', '0');
-
-drop table if exists flow_node_assign;
-CREATE TABLE `flow_node_assign` (
-  `id` bigint NOT NULL COMMENT '主键',
-  `name` varchar(200) NOT NULL COMMENT '配置名称',
-  `sql_content` text NOT NULL COMMENT '自定义SQL内容，支持占位符：{startUserId}流程发起者编号, {currentApproverId}当前审核人编号, {businessId}审核数据编号',
-  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
-  `create_by` varchar(64) DEFAULT NULL COMMENT '创建者',
-  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
-  `update_by` varchar(64) DEFAULT NULL COMMENT '更新者',
-  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
-  PRIMARY KEY (`id`) USING BTREE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci ROW_FORMAT=DYNAMIC COMMENT='自定义SQL审核人配置表';
-
-ALTER TABLE sys_lc_model_column ADD COLUMN span INT DEFAULT 12 COMMENT '前端展示跨度(列宽)';
-UPDATE sys_lc_model_column
-SET span = CASE
-    WHEN component_type IN ('textarea', 'upload', 'image-upload', 'editor', 'code-editor', 'transfer', 'map') THEN 24
-    ELSE 12
-END
-WHERE del_flag = 0;
-ALTER TABLE sys_lc_model_column ADD COLUMN `is_tree` tinyint(1) DEFAULT 0 COMMENT '是否左树显示（1是，0否）' AFTER `is_import`;
--- ----------------------------
--- 用户门户个性化配置表
--- ----------------------------
-drop table if exists sys_user_portal_config;
-create table sys_user_portal_config (
-    id              bigint(20)      not null comment '主键ID',
-    user_id         bigint(20)      not null comment '用户ID',
-    config_json     varchar(1000)   default '' comment '配置JSON（存储选中的功能ID数组）',
-    create_by       varchar(64)     default '' comment '创建者',
-    create_time     datetime        comment '创建时间',
-    update_by       varchar(64)     default '' comment '更新者',
-    update_time     datetime        comment '更新时间',
-    primary key (id),
-    unique key uk_user_id (user_id)
-) engine=innodb comment = '用户门户个性化配置表';
-
--- =============================================
--- 消息系统数据库表结构 - 先删后建初始化脚本
--- 注意：会清空原有表数据，全新重建表结构
--- =============================================
-
--- 先删表（依赖顺序从子表到主表）
-DROP TABLE IF EXISTS `sys_message_timeline`;
-DROP TABLE IF EXISTS `sys_message_attachment`;
-DROP TABLE IF EXISTS `sys_message_recipient`;
-DROP TABLE IF EXISTS `sys_message_source`;
-DROP TABLE IF EXISTS `sys_message`;
-DROP TABLE IF EXISTS `sys_message_config`;
-
--- ------------------------------------
--- 消息配置表
--- ------------------------------------
-CREATE TABLE `sys_message_config` (
-                                      `id` BIGINT NOT NULL COMMENT '配置ID',
-                                      `config_type` VARCHAR(50) NOT NULL COMMENT '配置类型（如：system/work/personal）',
-                                      `config_name` VARCHAR(100) NOT NULL COMMENT '配置名称',
-                                      `config_key` VARCHAR(100) NOT NULL COMMENT '配置键名',
-                                      `config_value` VARCHAR(500) DEFAULT NULL COMMENT '配置值',
-                                      `template_content` TEXT COMMENT '消息模板内容',
-                                      `priority` VARCHAR(20) DEFAULT 'normal' COMMENT '默认优先级（normal/important/urgent）',
-                                      `status` CHAR(1) DEFAULT '0' COMMENT '状态（0正常 1停用）',
-                                      `sort` INT DEFAULT 0 COMMENT '排序',
-                                      `remark` VARCHAR(500) DEFAULT NULL COMMENT '备注',
-                                      `create_by` VARCHAR(64) DEFAULT '' COMMENT '创建者',
-                                      `create_time` DATETIME DEFAULT NULL COMMENT '创建时间',
-                                      `update_by` VARCHAR(64) DEFAULT '' COMMENT '更新者',
-                                      `update_time` DATETIME DEFAULT NULL COMMENT '更新时间',
-                                      PRIMARY KEY (`id`),
-                                      UNIQUE KEY `uk_config_key` (`config_key`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消息配置表';
-
--- ------------------------------------
--- 消息发送表
--- ------------------------------------
-CREATE TABLE `sys_message` (
-                               `id` BIGINT NOT NULL COMMENT '消息ID',
-                               `message_type` VARCHAR(50) NOT NULL COMMENT '消息类型（system通知/work工作消息/personal个人消息）',
-                               `subject` VARCHAR(200) NOT NULL COMMENT '消息主题',
-                               `content` TEXT COMMENT '消息内容',
-                               `summary` VARCHAR(500) DEFAULT NULL COMMENT '消息摘要',
-                               `priority` VARCHAR(20) DEFAULT 'normal' COMMENT '优先级（normal普通/important重要/urgent紧急）',
-                               `sender_id` BIGINT DEFAULT NULL COMMENT '发件人ID',
-                               `sender_name` VARCHAR(100) DEFAULT NULL COMMENT '发件人姓名',
-                               `sender_dept` VARCHAR(100) DEFAULT NULL COMMENT '发件人部门',
-                               `folder` VARCHAR(20) DEFAULT 'inbox' COMMENT '所在文件夹（inbox收件箱/sent已发送/drafts草稿箱/trash垃圾箱）',
-                               `original_folder` VARCHAR(20) DEFAULT NULL COMMENT '原始文件夹（移入垃圾箱前所在文件夹，用于恢复时还原）',
-                               `is_starred` CHAR(1) DEFAULT '0' COMMENT '是否星标（0否1是）',
-                               `is_read` CHAR(1) DEFAULT '0' COMMENT '是否已读（0否 1是）',
-                               `read_time` DATETIME DEFAULT NULL COMMENT '阅读时间',
-                               `need_reply` CHAR(1) DEFAULT '0' COMMENT '是否需要回复（0否 1是）',
-                               `has_attachment` CHAR(1) DEFAULT '0' COMMENT '是否有附件（0否 1是）',
-                               `status` VARCHAR(20) DEFAULT 'sent' COMMENT '发送状态（draft草稿/sent已发送/delivered已送达/read已阅读/failed发送失败）',
-                               `deleter_id` BIGINT DEFAULT NULL COMMENT '删除人ID',
-                               `deleter_name` VARCHAR(100) DEFAULT NULL COMMENT '删除人姓名',
-                               `delete_time` DATETIME DEFAULT NULL COMMENT '删除时间',
-                               `expire_date` DATETIME DEFAULT NULL COMMENT '过期日期（垃圾箱消息自动清理日期）',
-                               `scheduled_send_time` DATETIME DEFAULT NULL COMMENT '定时发送时间（为空表示立即发送）',
-                               `biz_type` VARCHAR(50) DEFAULT NULL COMMENT '业务类型（如workflow表示工作流消息）',
-                               `biz_data` TEXT DEFAULT NULL COMMENT '业务数据JSON（存储工作流上下文等）',
-                               `remark` VARCHAR(500) DEFAULT NULL COMMENT '备注',
-                               `create_by` VARCHAR(64) DEFAULT '' COMMENT '创建者',
-                               `create_time` DATETIME DEFAULT NULL COMMENT '创建时间',
-                               `update_by` VARCHAR(64) DEFAULT '' COMMENT '更新者',
-                               `update_time` DATETIME DEFAULT NULL COMMENT '更新时间',
-                               PRIMARY KEY (`id`),
-                               KEY `idx_sender_id` (`sender_id`),
-                               KEY `idx_folder` (`folder`),
-                               KEY `idx_is_read` (`is_read`),
-                               KEY `idx_is_starred` (`is_starred`),
-                               KEY `idx_create_time` (`create_time`),
-                               KEY `idx_scheduled_send_time` (`scheduled_send_time`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消息发送表';
-
--- ------------------------------------
--- 消息收件人表（内置is_starred字段，无需ALTER追加）
--- ------------------------------------
-CREATE TABLE `sys_message_recipient` (
-                                         `id` BIGINT NOT NULL COMMENT '收件人记录ID',
-                                         `message_id` BIGINT NOT NULL COMMENT '消息ID',
-                                         `recipient_id` BIGINT NOT NULL COMMENT '收件人ID',
-                                         `recipient_name` VARCHAR(100) NOT NULL COMMENT '收件人姓名',
-                                         `recipient_dept` VARCHAR(100) DEFAULT NULL COMMENT '收件人部门',
-                                         `recipient_type` VARCHAR(20) DEFAULT 'user' COMMENT '收件人类型（user用户/role角色/department部门）',
-                                         `is_read` CHAR(1) DEFAULT '0' COMMENT '是否已读（0否 1是）',
-                                         `read_time` DATETIME DEFAULT NULL COMMENT '阅读时间',
-                                         `is_starred` CHAR(1) DEFAULT '0' COMMENT '是否星标（0否 1是）',
-                                         `status` VARCHAR(20) DEFAULT 'delivered' COMMENT '状态（delivered已送达/read已阅读/failed失败）',
-                                         `create_time` DATETIME DEFAULT NULL COMMENT '创建时间',
-                                         PRIMARY KEY (`id`),
-                                         KEY `idx_message_id` (`message_id`),
-                                         KEY `idx_recipient_id` (`recipient_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消息收件人表';
-
--- ------------------------------------
--- 消息附件表
--- ------------------------------------
-CREATE TABLE `sys_message_attachment` (
-                                          `id` BIGINT NOT NULL COMMENT '附件ID',
-                                          `message_id` BIGINT NOT NULL COMMENT '消息ID',
-                                          `file_name` VARCHAR(200) NOT NULL COMMENT '文件名',
-                                          `file_path` VARCHAR(500) NOT NULL COMMENT '文件路径',
-                                          `file_size` BIGINT DEFAULT NULL COMMENT '文件大小（字节）',
-                                          `file_type` VARCHAR(50) DEFAULT NULL COMMENT '文件类型',
-                                          `create_time` DATETIME DEFAULT NULL COMMENT '创建时间',
-                                          PRIMARY KEY (`id`),
-                                          KEY `idx_message_id` (`message_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消息附件表';
-
--- ------------------------------------
--- 消息轨迹表
--- ------------------------------------
-CREATE TABLE `sys_message_timeline` (
-                                        `id` BIGINT NOT NULL COMMENT '轨迹ID',
-                                        `message_id` BIGINT NOT NULL COMMENT '消息ID',
-                                        `operator_id` BIGINT DEFAULT NULL COMMENT '操作人ID',
-                                        `operator_name` VARCHAR(100) DEFAULT NULL COMMENT '操作人姓名',
-                                        `action` VARCHAR(50) NOT NULL COMMENT '操作类型（send发送/markRead标记已读/star星标/delete删除/restore恢复）',
-                                        `action_desc` VARCHAR(200) DEFAULT NULL COMMENT '操作描述',
-                                        `create_time` DATETIME DEFAULT NULL COMMENT '操作时间',
-                                        PRIMARY KEY (`id`),
-                                        KEY `idx_message_id` (`message_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消息轨迹表';
-
--- ------------------------------------
--- 消息来源关注表
--- ------------------------------------
-CREATE TABLE `sys_message_source` (
-                                      `id` BIGINT NOT NULL COMMENT '来源ID',
-                                      `user_id` BIGINT NOT NULL COMMENT '用户ID',
-                                      `source_type` VARCHAR(50) NOT NULL COMMENT '来源类型（dept部门/user用户）',
-                                      `source_id` BIGINT NOT NULL COMMENT '来源ID',
-                                      `source_name` VARCHAR(100) NOT NULL COMMENT '来源名称',
-                                      `status` CHAR(1) DEFAULT '0' COMMENT '状态（0关注 1取消关注）',
-                                      `create_time` DATETIME DEFAULT NULL COMMENT '创建时间',
-                                      PRIMARY KEY (`id`),
-                                      UNIQUE KEY `uk_user_source` (`user_id`, `source_type`, `source_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='消息来源关注表';
-
--- =============================================
--- 初始化基础配置数据
--- =============================================
-INSERT IGNORE INTO `sys_message_config` (`id`, `config_type`, `config_name`, `config_key`, `config_value`, `priority`, `status`, `sort`) VALUES
-(1, 'system', '系统通知', 'system', '系统通知', 'normal', '0', 1),
-(2, 'work', '工作消息', 'work', '工作消息', 'important', '0', 2),
-(3, 'personal', '个人消息', 'personal', '个人消息', 'normal', '0', 3);
-
--- 定时任务、菜单插入
-INSERT INTO sys_job (job_id, job_name, job_group, invoke_target, cron_expression, misfire_policy, concurrent, status, create_by, create_time, remark)
-VALUES (1, '定时消息发送', 'DEFAULT', 'messageTask.sendScheduledMessages()', '0 */10 * * * ?', '0', '1', '0', 'admin', sysdate(), '每分钟扫描并发送到期的定时消息');
-
-INSERT INTO `sys_menu` VALUES (115, '消息中心', 1, 9, 'messageCenter', 'system/notice/noticeList', '', '', 1, 0, 'C', '0', '0', 'system:notice:list', 'message', 'admin', '2026-06-11 00:00:00', 'admin', '2026-06-11 00:00:00', '消息中心', '0');

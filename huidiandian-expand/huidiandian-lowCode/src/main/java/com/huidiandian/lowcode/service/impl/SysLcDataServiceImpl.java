@@ -20,11 +20,14 @@ import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.DateUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
+import com.huidiandian.lowcode.domain.SysLcDataRelation;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.mapper.SysLcDataMapper;
+import com.huidiandian.lowcode.mapper.SysLcDataRelationMapper;
 import com.huidiandian.lowcode.service.ISysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcModelService;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.annotation.Transactional;
@@ -62,7 +65,10 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     @Autowired(required = false)
     private List<ISysLcDataListener> listeners;
 
-    private final Map<String, List<ISysLcDataListener>> listenerMap = new java.util.concurrent.ConcurrentHashMap<>();
+    @Autowired
+    private SysLcDataRelationMapper sysLcDataRelationMapper;
+
+    private final Map<String, List<ISysLcDataListener>> listenerMap = new ConcurrentHashMap<>();
 
     @PostConstruct
     public void initListeners() {
@@ -409,9 +415,11 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                 isFuzzyMap, isRangeMap);
 
         if (pagedList != null && !pagedList.isEmpty()) {
+            Map<String, Map<Long, String>> preloadedRelations = preloadRelationsForList(table.getTableName(), pagedList,
+                    listColumns);
             for (Map<String, Object> map : pagedList) {
-                processFileFields(modelId, map, listColumns);
-                formatDataForFrontend(modelId, map, listColumns);
+                processFileFields(modelId, map, listColumns, preloadedRelations);
+                formatDataForFrontend(modelId, map, listColumns, preloadedRelations);
             }
             triggerAfterQueryList(tableName, pagedList);
         }
@@ -566,23 +574,56 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         return null;
     }
 
-    /**
-     * 处理文件相关字段
-     */
     private void processFileFields(Long modelId, Map<String, Object> data, List<SysLcModelColumn> columns) {
+        processFileFields(modelId, data, columns, null);
+    }
+
+    private void processFileFields(Long modelId, Map<String, Object> data, List<SysLcModelColumn> columns, Map<String, Map<Long, String>> preloadedRelations) {
         if (data == null || columns == null)
             return;
 
+        String tableName = getTableName(modelId);
+        Long mainId = Convert.toLong(data.get("id"));
+
         for (SysLcModelColumn col : columns) {
             String componentType = col.getComponentType();
-            if (LowCodeConstants.UPLOAD_COMPONENTS.contains(componentType)) {
+            if (isRelationOrUploadComponent(componentType) && !"input-relate".equals(componentType)) {
                 String key = col.getColumnName();
-                Object val = data.get(key);
-                if (val == null || StringUtils.isEmpty(val.toString())) {
+                String idsStr = null;
+
+                // 1. 优先从预加载的缓存中获取
+                if (preloadedRelations != null && preloadedRelations.containsKey(key) && mainId != null) {
+                    idsStr = preloadedRelations.get(key).get(mainId);
+                }
+
+                // 2. 其次查询中间表
+                if (idsStr == null && mainId != null) {
+                    try {
+                        List<SysLcDataRelation> relations = 
+                            sysLcDataRelationMapper.selectRelations(tableName, mainId, key);
+                        if (relations != null && !relations.isEmpty()) {
+                            idsStr = relations.stream()
+                                    .map(rel -> String.valueOf(rel.getRelateId()))
+                                    .collect(Collectors.joining(","));
+                        }
+                    } catch (Exception e) {
+                        log.error("查询文件关联关系异常, 表名: {}, 主键: {}, 字段: {}", tableName, mainId, key, e);
+                    }
+                }
+
+                // 3. 双轨兜底兼容逻辑：如果中间表没有，读取主表物理列的值（兼容历史数据）
+                if (idsStr == null) {
+                    Object val = data.get(key);
+                    if (val != null) {
+                        idsStr = val.toString();
+                    }
+                }
+
+                if (StringUtils.isEmpty(idsStr)) {
                     continue;
                 }
 
-                String[] ids = val.toString().split(",");
+                String[] ids = idsStr.split(",");
                 List<Map<String, Object>> fileList = new java.util.ArrayList<>();
 
                 for (String idStr : ids) {
@@ -612,12 +653,15 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
                 if (!fileList.isEmpty()) {
                     data.put(key, fileList);
+                } else {
+                    data.put(key, null);
                 }
             }
         }
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public Long insertData(String tableName, Map<String, Object> data) {
         if (data == null) {
             throw new ServiceException("提交数据不能为空");
@@ -649,6 +693,16 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         // 4. 数据校验（必填、唯一性、正则、范围等）
         validateData(modelId, null, safeData, columns);
 
+        // 保存关系所需的数据备份
+        Map<String, Object> relationsData = new HashMap<>(transformedData);
+
+        // 清理安全数据中关联字段和文件上传字段的内容，使其在主表中存为null
+        for (SysLcModelColumn col : columns) {
+            if (isRelationOrUploadComponent(col.getComponentType())) {
+                safeData.put(col.getColumnName(), null);
+            }
+        }
+
         // 自动注入系统预置字段
         try {
             LoginUser loginUser = SecurityUtils.getLoginUser();
@@ -668,9 +722,12 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         int rows = sysLcDataMapper.insertData(table.getTableName(), safeData);
 
         if (rows > 0) {
+            // 保存关联关系到中间关系表中
+            saveRelatedRelations(table.getTableName(), generatedId, relationsData, columns);
+
             String recordId = String.valueOf(generatedId);
             sysFileService.autoBindAttachments(modelId, recordId, data);
-            
+
             // 触发新增后置监听器
             triggerAfterInsert(tableName, generatedId, safeData);
         }
@@ -679,6 +736,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public int updateData(String tableName, Long id, Map<String, Object> data) {
         if (data == null) {
             throw new ServiceException("提交数据不能为空");
@@ -731,12 +789,25 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             }
         }
 
+        // 保存关系所需的数据备份
+        Map<String, Object> relationsData = new HashMap<>(transformedData);
+
+        // 清理安全数据中关联字段和文件上传字段的内容，使其在主表中被更新为null
+        for (SysLcModelColumn col : columns) {
+            if (isRelationOrUploadComponent(col.getComponentType())) {
+                safeData.put(col.getColumnName(), null);
+            }
+        }
+
         int rows = sysLcDataMapper.updateData(table.getTableName(), id, safeData);
 
         // 自动扫描并绑定附件
         if (rows > 0) {
+            // 保存关联关系到中间关系表中
+            saveRelatedRelations(table.getTableName(), id, relationsData, columns);
+
             sysFileService.autoBindAttachments(modelId, String.valueOf(id), transformedData);
-            
+
             // 触发修改后置监听器
             triggerAfterUpdate(tableName, id, safeData);
         }
@@ -981,6 +1052,12 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             for (Long id : ids) {
                 sysFileService.unbindByRecord(modelId, String.valueOf(id));
             }
+            // 清理关联表中的中间关系
+            try {
+                sysLcDataRelationMapper.deleteRelationsByMainIds(table.getTableName(), ids);
+            } catch (Exception e) {
+                log.error("物理删除关联中间表关系失败, 表名: {}, ids: {}", table.getTableName(), ids, e);
+            }
             // 触发删除后置监听器
             triggerAfterDelete(tableName, ids);
         }
@@ -1072,16 +1149,65 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
      * 将数据库数据格式化为前端组件可识别的格式 (反向转换)
      */
     private void formatDataForFrontend(Long modelId, Map<String, Object> result, List<SysLcModelColumn> columns) {
+        formatDataForFrontend(modelId, result, columns, null);
+    }
+
+    private void formatDataForFrontend(Long modelId, Map<String, Object> result, List<SysLcModelColumn> columns,
+            Map<String, Map<Long, String>> preloadedRelations) {
         if (result == null || columns == null)
             return;
 
+        String tableName = getTableName(modelId);
+        Long mainId = Convert.toLong(result.get("id"));
+
         for (SysLcModelColumn col : columns) {
             String name = col.getColumnName();
+            String type = col.getComponentType();
+
+            // 针对关联/上传字段的处理
+            if (isRelationOrUploadComponent(type)) {
+                String idsStr = null;
+                // 1. 优先使用预加载的关系缓存
+                if (preloadedRelations != null && preloadedRelations.containsKey(name) && mainId != null) {
+                    idsStr = preloadedRelations.get(name).get(mainId);
+                }
+
+                // 2. 如果没有预加载，且 mainId 不为空，单独查询中间表
+                if (idsStr == null && mainId != null) {
+                    try {
+                        List<SysLcDataRelation> relations = sysLcDataRelationMapper
+                                .selectRelations(tableName, mainId, name);
+                        if (relations != null && !relations.isEmpty()) {
+                            idsStr = relations.stream()
+                                    .map(rel -> {
+                                        if (col.getRelate() != null && col.getRelate().contains(",")) {
+                                            return rel.getRelateTable() + ":" + rel.getRelateId();
+                                        }
+                                        return String.valueOf(rel.getRelateId());
+                                    })
+                                    .collect(Collectors.joining(","));
+                        }
+                    } catch (Exception e) {
+                        log.error("查询关联关系异常, 表名: {}, 主键: {}, 字段: {}", tableName, mainId, name, e);
+                    }
+                }
+
+                // 3. 双轨兜底兼容逻辑：如果中间表没有数据，则尝试读取主表本身的历史逗号字符串
+                if (idsStr == null) {
+                    Object val = result.get(name);
+                    if (val != null) {
+                        idsStr = val.toString();
+                    }
+                }
+
+                // 塞回结果集中，供前端及后续逻辑使用
+                result.put(name, idsStr);
+                continue;
+            }
+
             Object val = result.get(name);
             if (val == null)
                 continue;
-
-            String type = col.getComponentType();
 
             // 1. 逗号分隔字符串转列表 (针对多选/级联等组件)
             if (val instanceof String) {
@@ -1096,6 +1222,109 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                 }
             }
         }
+    }
+
+    /**
+     * 批量保存关联数据关系到中间表中
+     */
+    private void saveRelatedRelations(String tableName, Long mainId, Map<String, Object> transformedData,
+            List<SysLcModelColumn> columns) {
+        for (SysLcModelColumn col : columns) {
+            if (isRelationOrUploadComponent(col.getComponentType())) {
+                String columnName = col.getColumnName();
+                Object val = transformedData.get(columnName);
+                String relateTable = col.getRelate();
+
+                // 首先清理该记录此关联字段原有的关系
+                sysLcDataRelationMapper.deleteRelations(tableName, mainId, columnName);
+
+                if (val != null && StringUtils.isNotEmpty(val.toString()) && StringUtils.isNotEmpty(relateTable)) {
+                    String[] ids = val.toString().split(",");
+                    List<SysLcDataRelation> relations = new ArrayList<>();
+                    int sortOrder = 1;
+                    for (String idStr : ids) {
+                        if (StringUtils.isEmpty(idStr.trim())) {
+                            continue;
+                        }
+                        try {
+                            String actualRelateTable = relateTable;
+                            Long actualRelateId = null;
+
+                            // 兼容多表混合关联形式: 'table:id'
+                            if (idStr.contains(":")) {
+                                String[] parts = idStr.split(":", 2);
+                                actualRelateTable = parts[0];
+                                actualRelateId = Long.parseLong(parts[1]);
+                            } else {
+                                actualRelateId = Long.parseLong(idStr.trim());
+                            }
+
+                            SysLcDataRelation rel = new SysLcDataRelation();
+                            rel.setId(IdUtils.getSnowflakeId());
+                            rel.setMainTable(tableName);
+                            rel.setMainId(mainId);
+                            rel.setFieldName(columnName);
+                            rel.setRelateTable(actualRelateTable);
+                            rel.setRelateId(actualRelateId);
+                            rel.setSortOrder(sortOrder++);
+                            relations.add(rel);
+                        } catch (Exception e) {
+                            log.error("解析并保存关联数据关系时发生异常, 值: {}", idStr, e);
+                        }
+                    }
+                    if (!relations.isEmpty()) {
+                        sysLcDataRelationMapper.insertBatch(relations);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 批量查询并缓存关联数据以解决列表分页查询时的 N+1 慢 SQL 问题
+     */
+    private Map<String, Map<Long, String>> preloadRelationsForList(String tableName,
+            List<Map<String, Object>> pagedList, List<SysLcModelColumn> columns) {
+        Map<String, Map<Long, String>> preloadMap = new HashMap<>();
+        List<Long> mainIds = pagedList.stream()
+                .map(row -> Convert.toLong(row.get("id")))
+                .filter(Objects::nonNull)
+                .collect(Collectors.toList());
+        if (mainIds.isEmpty()) {
+            return preloadMap;
+        }
+
+        for (SysLcModelColumn col : columns) {
+            if ("input-relate".equals(col.getComponentType())) {
+                String columnName = col.getColumnName();
+                try {
+                    List<SysLcDataRelation> relations = sysLcDataRelationMapper
+                            .selectRelationsByMainIds(tableName, mainIds, columnName);
+
+                    Map<Long, List<SysLcDataRelation>> grouped = relations.stream()
+                            .collect(
+                                    Collectors.groupingBy(SysLcDataRelation::getMainId));
+
+                    Map<Long, String> idStringMap = new HashMap<>();
+                    for (Map.Entry<Long, List<SysLcDataRelation>> entry : grouped
+                            .entrySet()) {
+                        String joinedIds = entry.getValue().stream()
+                                .map(rel -> {
+                                    if (col.getRelate() != null && col.getRelate().contains(",")) {
+                                        return rel.getRelateTable() + ":" + rel.getRelateId();
+                                    }
+                                    return String.valueOf(rel.getRelateId());
+                                })
+                                .collect(Collectors.joining(","));
+                        idStringMap.put(entry.getKey(), joinedIds);
+                    }
+                    preloadMap.put(columnName, idStringMap);
+                } catch (Exception e) {
+                    log.error("批量预加载关联关系异常, 表名: {}, 字段: {}", tableName, columnName, e);
+                }
+            }
+        }
+        return preloadMap;
     }
 
     @Override
@@ -1535,4 +1764,10 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         }
         return fieldMaps;
     }
+
+    private boolean isRelationOrUploadComponent(String type) {
+        return "input-relate".equals(type) 
+            || "relate-user".equals(type);
+    }
 }
+

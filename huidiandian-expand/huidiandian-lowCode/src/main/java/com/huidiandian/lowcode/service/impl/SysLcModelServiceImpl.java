@@ -305,10 +305,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         String columnType = modelColumn.getColumnType();
         String componentType = modelColumn.getComponentType();
 
-        if ("upload-file".equals(componentType) || "upload-image".equals(componentType)
-                || "input-relate".equals(componentType)) {
-            columnType = "LONGTEXT";
-        } else if ("VARCHAR".equalsIgnoreCase(columnType)) {
+        if ("VARCHAR".equalsIgnoreCase(columnType)) {
             columnType = "VARCHAR(255)";
         }
 
