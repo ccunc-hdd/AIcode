@@ -837,7 +837,8 @@ async function handleAiRewriteSql() {
             method: 'POST',
             headers: {
                 'Authorization': 'Bearer ' + getToken(),
-                'Content-Type': 'application/json'
+                'Content-Type': 'application/json',
+                'Accept': 'text/event-stream'
             },
             signal: aiAbortController.signal,
             body: JSON.stringify({

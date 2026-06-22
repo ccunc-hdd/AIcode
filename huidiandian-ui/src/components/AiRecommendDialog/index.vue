@@ -159,7 +159,8 @@ async function performStreamRequest(content, taskId, isAppend = false) {
       method: 'POST',
       headers: {
         'Authorization': 'Bearer ' + getToken(),
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream'
       },
       signal: abortController.signal,
       body: JSON.stringify({

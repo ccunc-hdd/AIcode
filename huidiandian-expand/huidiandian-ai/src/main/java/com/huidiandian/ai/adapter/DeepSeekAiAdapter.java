@@ -84,21 +84,41 @@ public class DeepSeekAiAdapter {
      */
     public String generateText(String systemPrompt, String userPrompt, String modelName,
             DeepSeekGenerateOptions options) {
-        if (client == null) {
-            throw new ServiceException("DeepSeek API Key 未配置，无法调用大模型");
+        return generateText(systemPrompt, userPrompt, modelName, config.getApiKey(), config.getBaseUrl(), options);
+    }
+
+    /**
+     * 简单文本生成（同步，支持自定义模型、API Key、基础地址及生成参数）
+     */
+    public String generateText(String systemPrompt, String userPrompt, String modelName,
+            String apiKey, String baseUrl, DeepSeekGenerateOptions options) {
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            throw new ServiceException("API Key 未配置，无法调用大模型");
         }
-        String url = config.getBaseUrl() + CHAT_COMPLETION_PATH;
+        if (baseUrl == null || baseUrl.trim().isEmpty()) {
+            throw new ServiceException("Base URL 未配置，无法调用大模型");
+        }
+        if (this.client == null) {
+            this.client = new OkHttpClient.Builder()
+                    .connectTimeout(15, TimeUnit.SECONDS)
+                    .readTimeout(120, TimeUnit.SECONDS)
+                    .writeTimeout(60, TimeUnit.SECONDS)
+                    .callTimeout(180, TimeUnit.SECONDS)
+                    .retryOnConnectionFailure(true)
+                    .build();
+        }
+        String url = baseUrl + CHAT_COMPLETION_PATH;
         Map<String, Object> reqMap = buildRequestParams(systemPrompt, userPrompt, modelName, options);
         String reqJson = JSON.toJSONString(reqMap);
-        log.info("发起 DeepSeek 请求 | 模型：{} | 思考模式：{} | 请求体大小：{}KB",
-                modelName, config.isThinkingEnabled() ? "enabled" : "disabled", reqJson.getBytes().length / 1024);
+        log.info("发起大模型请求 | 接口：{} | 模型：{} | 请求体大小：{}KB",
+                url, modelName, reqJson.getBytes().length / 1024);
 
         RequestBody body = RequestBody.create(JSON_MEDIA, reqJson);
         Request request = new Request.Builder()
                 .url(url)
                 .post(body)
                 .addHeader("Content-Type", "application/json")
-                .addHeader("Authorization", "Bearer " + config.getApiKey())
+                .addHeader("Authorization", "Bearer " + apiKey)
                 .build();
 
         llmGate.acquire();
@@ -227,5 +247,118 @@ public class DeepSeekAiAdapter {
             return reasoningContent;
         }
         throw new ServiceException("DeepSeek 响应内容为空: " + responseBody);
+    }
+
+    /**
+     * 流式文本生成（异步，支持自定义模型、API Key、基础地址并往 SseEmitter 发送数据）
+     */
+    public void streamChat(String systemPrompt, String userPrompt, String modelName,
+            String apiKey, String baseUrl, String taskId, org.springframework.web.servlet.mvc.method.annotation.SseEmitter emitter) {
+        if (apiKey == null || apiKey.trim().isEmpty()) {
+            throw new ServiceException("API Key 未配置，无法调用大模型");
+        }
+        if (baseUrl == null || baseUrl.trim().isEmpty()) {
+            throw new ServiceException("Base URL 未配置，无法调用大模型");
+        }
+        if (this.client == null) {
+            this.client = new OkHttpClient.Builder()
+                    .connectTimeout(15, TimeUnit.SECONDS)
+                    .readTimeout(120, TimeUnit.SECONDS)
+                    .writeTimeout(60, TimeUnit.SECONDS)
+                    .callTimeout(180, TimeUnit.SECONDS)
+                    .retryOnConnectionFailure(true)
+                    .build();
+        }
+
+        String url = baseUrl + CHAT_COMPLETION_PATH;
+        Map<String, Object> reqMap = buildRequestParams(systemPrompt, userPrompt, modelName, null);
+        reqMap.put("stream", true); // 强制启用流式返回
+        String reqJson = JSON.toJSONString(reqMap);
+
+        log.info("发起大模型流式请求 | 接口：{} | 模型：{} | 请求体大小：{}KB",
+                url, modelName, reqJson.getBytes(java.nio.charset.StandardCharsets.UTF_8).length / 1024);
+
+        RequestBody body = RequestBody.create(JSON_MEDIA, reqJson);
+        Request okRequest = new Request.Builder()
+                .url(url)
+                .post(body)
+                .addHeader("Content-Type", "application/json")
+                .addHeader("Accept", "text/event-stream")
+                .addHeader("Authorization", "Bearer " + apiKey)
+                .build();
+
+        java.util.concurrent.Executors.newSingleThreadExecutor().execute(() -> {
+            llmGate.acquire();
+            try (Response okResponse = client.newCall(okRequest).execute()) {
+                if (!okResponse.isSuccessful()) {
+                    String errorContent = okResponse.body() != null ? okResponse.body().string() : "无错误内容";
+                    String errorMsg = String.format("流式请求失败：HTTP %d，错误信息：%s",
+                            okResponse.code(), errorContent);
+                    log.error(errorMsg);
+                    emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event().data("Error: " + errorMsg));
+                    emitter.completeWithError(new RuntimeException(errorMsg));
+                    return;
+                }
+                if (okResponse.body() == null) {
+                    emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event().data("Error: 响应体为空"));
+                    emitter.completeWithError(new RuntimeException("响应体为空"));
+                    return;
+                }
+                try (java.io.BufferedReader reader = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(okResponse.body().byteStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+                    String line;
+                    while ((line = reader.readLine()) != null) {
+                        line = line.trim();
+                        if (line.isEmpty()) { continue; }
+                        if (line.startsWith("id:") || line.startsWith("event:") || line.startsWith(":")) { continue; }
+                        if (!line.startsWith("data:")) { continue; }
+                        String jsonSegment = line.substring(5).trim();
+                        if ("[DONE]".equals(jsonSegment)) { break; }
+                        String deltaContent = parseStreamSegment(jsonSegment);
+                        if (deltaContent != null && !deltaContent.isEmpty()) {
+                            try {
+                                emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event().data(deltaContent));
+                            } catch (java.io.IOException e) {
+                                log.warn("客户端已断开连接，停止流式发送");
+                                return;
+                            }
+                        }
+                    }
+                    emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event().data("[DONE]"));
+                    emitter.complete();
+                }
+            } catch (Exception e) {
+                log.error("流式生成发生异常", e);
+                try {
+                    emitter.send(org.springframework.web.servlet.mvc.method.annotation.SseEmitter.event().data("Error: " + e.getMessage()));
+                } catch (java.io.IOException ex) {
+                    log.error("发送错误信息失败", ex);
+                }
+                emitter.completeWithError(e);
+            } finally {
+                llmGate.release();
+            }
+        });
+    }
+
+    private String parseStreamSegment(String jsonSegment) {
+        try {
+            JSONObject jsonObject = JSON.parseObject(jsonSegment);
+            if (jsonObject.containsKey("choices")) {
+                JSONArray choicesArray = jsonObject.getJSONArray("choices");
+                if (choicesArray != null && !choicesArray.isEmpty()) {
+                    JSONObject firstChoice = choicesArray.getJSONObject(0);
+                    if (firstChoice != null && firstChoice.containsKey("delta")) {
+                        JSONObject delta = firstChoice.getJSONObject("delta");
+                        if (delta != null && delta.containsKey("content")) {
+                            return delta.getString("content");
+                        }
+                    }
+                }
+            }
+            return null;
+        } catch (Exception e) {
+            return null;
+        }
     }
 }

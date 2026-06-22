@@ -257,17 +257,19 @@
             >
               <!-- 卡片自定义展示插槽 -->
               <slot name="card" :row="row">
-                <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': isSelected(row) }" @click="handleCardClick(row)">
-                  <div class="card-header-title" style="font-weight: bold; font-size: 15px; border-bottom: 1px solid var(--el-border-color-light); padding-bottom: 8px;">
-                    {{ listColumns.length > 0 ? (isOptionsField(listColumns[0]) ? getLabel(fieldOptions[listColumns[0].columnName], row[listColumns[0].columnName]) : (row[listColumns[0].columnName] !== null ? row[listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
-                  </div>
-                  <div class="card-fields" style="font-size: 13px; color: var(--el-text-color-regular); line-height: 1.8;">
-                    <div v-for="col in listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                      <span style="font-weight: 500;">{{ col.columnComment }}: </span>
-                      <span>
-                        <span v-if="isOptionsField(col)">{{ getLabel(fieldOptions[col.columnName], row[col.columnName]) }}</span>
-                        <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
-                      </span>
+                <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': isSelected(row) }">
+                  <div class="card-content-click-area" @click="handleCardClick(row)" style="cursor: pointer;">
+                    <div class="card-header-title" style="font-weight: bold; font-size: 15px; border-bottom: 1px solid var(--el-border-color-light); padding-bottom: 8px;">
+                      {{ listColumns.length > 0 ? (isOptionsField(listColumns[0]) ? getLabel(fieldOptions[listColumns[0].columnName], row[listColumns[0].columnName]) : (row[listColumns[0].columnName] !== null ? row[listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
+                    </div>
+                    <div class="card-fields" style="font-size: 13px; color: var(--el-text-color-regular); line-height: 1.8; margin-top: 10px;">
+                      <div v-for="col in listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                        <span style="font-weight: 500;">{{ col.columnComment }}: </span>
+                        <span>
+                          <span v-if="isOptionsField(col)">{{ getLabel(fieldOptions[col.columnName], row[col.columnName]) }}</span>
+                          <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
+                        </span>
+                      </div>
                     </div>
                   </div>
                   <!-- 卡片的操作区 -->
@@ -1341,6 +1343,7 @@ const handleCardClick = (row) => {
     selectedRows.value.push(row)
   }
   emit('selection-change', [...selectedRows.value])
+  emit('row-click', row)
 }
 
 // 触发查询

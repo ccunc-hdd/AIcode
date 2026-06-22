@@ -107,4 +107,15 @@ public class AiModelConfigServiceImpl implements IAiModelConfigService
     {
         return aiModelConfigMapper.deleteAiModelConfigById(id);
     }
+
+    /**
+     * 获取默认且启用的模型配置
+     *
+     * @return 大模型配置
+     */
+    @Override
+    public AiModelConfig selectDefaultConfig()
+    {
+        return aiModelConfigMapper.selectDefaultConfig();
+    }
 }

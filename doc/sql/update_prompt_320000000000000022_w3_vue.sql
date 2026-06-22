@@ -41,11 +41,11 @@ SET `content` = '```text
 | `table-name` | 物理表名（主列表/子表） |
 | `service-code` | 仅自定义 SQL 列表时使用（一般留空） |
 | `form-path` | 详情页路由 `{target_node_detail_templates}` |
-| `form-open-type` | 经典列表 `dialog`；主从页 `custom` |
+| `form-open-type` | 默认使用 `dialog`。仅当该列表需要联动当前页面的其他表单（如左侧列表点击，右侧 lc-form 回显/编辑）时，才配置为 `custom`；如果页面上没有承载该列表联动编辑的 `lc-form`，则**必须**使用 `dialog`（以启用内置弹窗表单编辑/查看）。 |
 | `show-tree` / `tree-table-name` / `tree-relation-field` / `tree-title` | 左树配置 |
 | `view-type` | `table`（默认）或 `card` |
 | `:default-query-params` | 子表：`{ 外键列名: recordId或form.id }` |
-| `:toolbar-buttons` / `:row-buttons` / `:show-advanced` | 混合页必须裁剪 |
+| `:toolbar-buttons` / `:row-buttons` / `:show-advanced` | 混合页必须裁剪。对于需要编辑和查看的列表，行操作按钮 `:row-buttons` 默认**必须**包含 `'view'`（查看）、`'edit'`（编辑）、`'delete'`（删除），配置为 `['view', 'edit', 'delete']`。 |
 
 **⚠️ classic_list 严格规范**：
 - 左树+右列表必须使用**单个** `lc-list` + `show-tree="true"`

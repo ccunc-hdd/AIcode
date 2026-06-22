@@ -106,12 +106,12 @@ onMounted(async () => {
 | `table-name` | 物理表名（主列表/子表） |
 | `service-code` | 仅自定义 SQL 列表时使用（一般留空） |
 | `form-path` | **无需填写**：通常无需设置此属性，组件会自动根据对应模块获取关联的自定义详情页。 |
-| `form-open-type` | 经典列表 `dialog`；主从页 `custom` |
+| `form-open-type` | 默认使用 `dialog`。仅当该列表需要联动当前页面的其他表单（如左侧列表点击，右侧 lc-form 回显/编辑）时，才配置为 `custom`；如果页面上没有承载该列表联动编辑的 `lc-form`，则**必须**使用 `dialog`（以启用内置弹窗表单编辑/查看）。 |
 | `show-tree` / `tree-table-name` / `tree-relation-field` / `tree-title` | 左树配置（内置于 lc-list，**禁止**额外创建独立的左树组件） |
 | `view-type` | `table`（默认）或 `card` |
 | `layout-mode` | **CRITICAL**：`standard`（宽敞）或 `compact`（狭窄），根据布局场景选择 |
 | `:default-query-params` | 子表：`{ 外键列名: recordId或form.id }` |
-| `:toolbar-buttons` / `:row-buttons` / `:show-advanced` | 混合页必须裁剪 |
+| `:toolbar-buttons` / `:row-buttons` / `:show-advanced` | 混合页必须裁剪。对于需要编辑和查看的列表，行操作按钮 `:row-buttons` 默认**必须**包含 `'view'`（查看）、`'edit'`（编辑）、`'delete'`（删除），配置为 `['view', 'edit', 'delete']`。 |
 
 **⚠️ CRITICAL - service-code / table-name 完备性**：
 - 检测到 `lc-list` 组件，**必须**配置 `service-code` 或 `table-name` 属性（或冒号绑定的 `:service-code` / `:table-name`），**绝对禁止两者同时为空**。
@@ -267,6 +267,7 @@ lc-form 所在区域是否为狭窄空间？
 **使用场景判断（CRITICAL）**：
 - 只要页面设计说明中出现"待办通知"、"待办任务"、"待审核提醒"等，必须使用 `lc-todo-list`，**禁止**用 `lc-list` 替代。
 - 侧边栏/窄区域用 `:simple="true"`；独立页面用默认完整模式。
+- **⚠️ 悬浮待办样式规范（CRITICAL）**：如果需要在页面中使用悬浮形式展示简易待办任务（例如绑定了带有 `fixed` 或 `floating` 定位属性的容器），**绝对禁止**直接将 `<lc-todo-list :simple="true" />` 设置为固定定位。必须在外面嵌套一层固定定位的卡片容器（如 `.floating-todo-card`），显式为其配置圆角、背景色、固定宽度（如 `260px`）和投影，并使用 `<el-scrollbar max-height="240px">` 包裹待办组件限制其最大高度，防止组件内容无限向外延伸导致页面排版乱序文字交叠。
 
 ### 2.8 lc-message-list（消息通知列表）
 专用于显示当前用户收到的消息/通知，**绝对禁止**用 `lc-list` 替代。
@@ -459,6 +460,30 @@ onMounted(async () => {
   - 对于同一个列表/图表的纯数据过滤或状态切换（不涉及多个完全不同板块的切换），**必须**使用 `el-segmented` 或 `el-radio-group`，绝对禁止生成空 `el-tabs` 结构。
 - **根容器与宽度限制**：页面所有容器、卡片及原生区块**绝对禁止使用死宽度**（如 `width: 1200px`），必须使用百分比宽度（如 `width: 100%`）或 `flex-1` 实现弹性延展。
 - **工作台高度自适应**：整个工作台建议使用自适应高度，如 `height: calc(100vh - 84px)` 或 `min-height: 100%`，避免内容被强行截断，并添加 `overflow-y: auto` 防止内容溢出。
+- **⚠️ 固高工作台下的列表滚动规范（CRITICAL）**：若页面属于左右分栏或具有固定高度的工作台布局（如外层有 `height: calc(100vh - 84px)` 及 `overflow: hidden`），且在分栏面板内使用了 `lc-list` 组件，**必须**在 `<style scoped>` 中使用 `:deep()` 对 `lc-list` 内部的容器及包装层进行样式覆盖，确保其高度自动占满并且垂直滚动条能够正常展示，绝对禁止让列表数据因直接溢出裁剪而被遮盖。
+  ```css
+  /* 示例规范（面板 class 需替换为实际面板的 class，如 .left-panel） */
+  .left-panel :deep(.lc-list-container) {
+    height: 100%;
+    padding: 12px;
+  }
+  .left-panel :deep(.lc-list-layout) {
+    height: 100%;
+    display: flex;
+    flex-direction: row;
+  }
+  .left-panel :deep(.lc-list-main) {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .left-panel :deep(.data-view-wrapper) {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+  }
+  ```
 - **样式作用域**：必须使用 `scoped`，深度选择器用 `:deep()`。
 - **区块间距**：原生区块容器建议加 `margin-bottom: 12px` 间距。
 - **状态摘要卡片**：`.summary-card { text-align: center; .summary-value { font-size: 24px; font-weight: bold; } }`
