@@ -111,6 +111,9 @@ public class SysLcModelColumn implements Serializable {
     /** 是否左树显示（1是，0否） */
     private Integer isTree;
 
+    /** 选项卡显示（非空时该字段将放入对应名称的选项卡中） */
+    private String tabDisplay;
+
     // Getters and Setters
 
     public String getTableName() {
@@ -381,6 +384,14 @@ public class SysLcModelColumn implements Serializable {
         this.isTree = isTree;
     }
 
+    public String getTabDisplay() {
+        return tabDisplay;
+    }
+
+    public void setTabDisplay(String tabDisplay) {
+        this.tabDisplay = tabDisplay;
+    }
+
     @Override
     public String toString() {
         return "SysLcModelColumn{" +
@@ -412,6 +423,7 @@ public class SysLcModelColumn implements Serializable {
                 ", options='" + options + '\'' +
                 ", selectLimit=" + selectLimit +
                 ", isTree=" + isTree +
+                ", tabDisplay='" + tabDisplay + '\'' +
                 '}';
     }
 }

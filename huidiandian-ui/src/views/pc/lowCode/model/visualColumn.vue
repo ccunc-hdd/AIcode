@@ -133,140 +133,207 @@
                 </div>
             </div>
 
-            <!-- 右侧：字段属性 -->
+            <!-- 右侧：字段属性/模块信息 -->
             <div class="right-panel">
-                <div class="panel-header">
-                    <el-icon class="icon"><Setting /></el-icon>
-                    <span>字段属性</span>
-                </div>
-                <div v-if="activeField" ref="fieldDetailRef" class="field-detail">
-                    <el-form :model="activeField" label-width="90px" size="small">
-                      <el-form-item label="字段名称" required>
-                        <el-input v-model="activeField.columnComment" @input="handleCommentInput(activeField, $event)" @change="markChanged(activeField)" />
-                      </el-form-item>
-                        <el-form-item label="物理名称" required>
-                            <el-input v-model="activeField.columnName" :disabled="!!activeField.id" placeholder="小写字母+下划线" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-form-item label="数据类型">
-                            <el-input v-model="activeField.columnType" :disabled="true" />
-                        </el-form-item>
-                        <el-form-item label="控件类型">
-                            <el-select v-model="activeField.componentType" style="width:100%" @change="handleComponentTypeChange(activeField)">
-                                <el-option
-                                    v-for="dict in lc_component_to_mysql_type"
-                                    :key="dict.value"
-                                    :label="dict.remark"
-                                    :value="dict.label"
-                                />
-                            </el-select>
-                        </el-form-item>
-                        <el-form-item label="显示排序">
-                            <el-input-number v-model="activeField.sortOrder" :min="0" style="width:100%" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-form-item label="列宽">
-                            <el-select v-model="activeField.span" style="width:100%" @change="markChanged(activeField)">
-                                <el-option
-                                    v-for="n in 24"
-                                    :key="n"
-                                    :label="n + '/24'"
-                                    :value="n"
-                                />
-                            </el-select>
-                        </el-form-item>
-                        <el-divider content-position="left">页面显示</el-divider>
-                        <el-form-item label="必填">
-                            <el-switch v-model="activeField.isRequired" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-form-item label="查询">
-                            <el-switch v-model="activeField.isQuery" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-form-item label="列表">
-                            <el-switch v-model="activeField.isList" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-form-item label="添加">
-                            <el-switch v-model="activeField.isInsert" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-form-item label="编辑">
-                            <el-switch v-model="activeField.isEdit" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-form-item label="详情">
-                            <el-switch v-model="activeField.isDetail" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-divider content-position="left">导入导出</el-divider>
-                        <el-form-item label="导出">
-                            <el-switch v-model="activeField.isExport" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-form-item label="导入">
-                            <el-switch v-model="activeField.isImport" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-divider content-position="left">校验规则</el-divider>
-                        <el-form-item label="是否唯一">
-                            <el-radio-group v-model="activeField.isUnique" @change="markChanged(activeField)">
-                                <el-radio :label="1">是</el-radio>
-                                <el-radio :label="0">否</el-radio>
-                            </el-radio-group>
-                        </el-form-item>
-                        <el-form-item label="日期格式" v-if="DATE_COMPONENTS.includes(activeField.componentType)">
-                            <el-input v-model="activeField.dateFormat" placeholder="YYYY-MM-DD" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-form-item label="数值范围" v-if="NUMBER_COMPONENTS.includes(activeField.componentType)">
-                            <el-row :gutter="8">
-                                <el-col :span="11">
-                                    <el-input-number v-model="activeField.minimum" :min="0" placeholder="最小值" style="width:100%" @change="markChanged(activeField)" />
-                                </el-col>
-                                <el-col :span="2" style="text-align:center;line-height:32px;">~</el-col>
-                                <el-col :span="11">
-                                    <el-input-number v-model="activeField.maximum" :min="0" placeholder="最大值" style="width:100%" @change="markChanged(activeField)" />
-                                </el-col>
-                            </el-row>
-                        </el-form-item>
-                        <el-form-item label="字符长度" v-if="TEXT_COMPONENTS.includes(activeField.componentType)">
-                            <el-row :gutter="8">
-                                <el-col :span="11">
-                                    <el-input-number v-model="activeField.minLength" :min="0" placeholder="最小长度" style="width:100%" @change="markChanged(activeField)" />
-                                </el-col>
-                                <el-col :span="2" style="text-align:center;line-height:32px;">~</el-col>
-                                <el-col :span="11">
-                                    <el-input-number v-model="activeField.maxLength" :min="0" placeholder="最大长度" style="width:100%" @change="markChanged(activeField)" />
-                                </el-col>
-                            </el-row>
-                        </el-form-item>
-                        <el-form-item label="正则验证" v-if="TEXT_COMPONENTS.includes(activeField.componentType)">
-                            <el-input v-model="activeField.matchRegExp" placeholder="请输入正则表达式" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-form-item label="关联模型" v-if="activeField.componentType === 'input-relate'">
-                            <el-input v-model="activeField.relate" placeholder="选择关联表" readonly>
-                                <template #append>
-                                    <el-button icon="Search" @click="handleSelectRelateTable" />
-                                </template>
-                            </el-input>
-                        </el-form-item>
-                        <el-form-item label="选择类别" v-if="activeField.componentType === 'input-relate'">
-                            <el-select v-model="activeField.relateType" style="width:100%" @change="markChanged(activeField)">
-                                <el-option label="选择他表数据" value="select" />
-                                <el-option label="部分填写" value="part_fill" />
-                                <el-option label="添加他表数据" value="insert" />
-                                <el-option label="多模块选择" value="multi_module" />
-                                <el-option label="快速添加" value="quick_add" />
-                            </el-select>
-                        </el-form-item>
-                        <el-form-item label="数量限制" v-if="['input-relate', 'upload', 'image-upload'].includes(activeField.componentType)">
-                            <el-input-number v-model="activeField.selectLimit" :min="1" style="width:100%" @change="markChanged(activeField)" />
-                        </el-form-item>
-                        <el-divider content-position="left" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType)">数据源配置</el-divider>
-                        <el-form-item label="字典/分类配置" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType)">
-                            <el-button type="primary" link icon="Setting" @click="handleEditCategory(activeField)">配置节点</el-button>
-                        </el-form-item>
-                        <el-form-item label="左树显示" v-if="TREE_DISPLAY_COMPONENTS.includes(activeField.componentType)">
-                            <el-switch v-model="activeField.isTree" :active-value="1" :inactive-value="0" @change="handleIsTreeChange(activeField)" />
-                            <span style="margin-left:8px;font-size:12px;color:#909399;">开启后将在列表页左侧显示树形分类</span>
-                        </el-form-item>
-                    </el-form>
-                </div>
-                <div v-else class="empty-detail">
-                    <el-icon class="empty-icon"><Info /></el-icon>
-                    <p>点击中间字段查看属性</p>
-                </div>
+                <el-tabs v-model="activeTab" class="right-tabs">
+                    <el-tab-pane label="字段属性" name="field">
+                        <div v-if="activeField" ref="fieldDetailRef" class="field-detail">
+                            <el-form :model="activeField" label-width="90px" size="small">
+                              <el-form-item label="字段名称" required>
+                                <el-input v-model="activeField.columnComment" @input="handleCommentInput(activeField, $event)" @change="markChanged(activeField)" />
+                              </el-form-item>
+                                <el-form-item label="物理名称" required>
+                                    <el-input v-model="activeField.columnName" :disabled="!!activeField.id" placeholder="小写字母+下划线" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="数据类型">
+                                    <el-input v-model="activeField.columnType" :disabled="true" />
+                                </el-form-item>
+                                <el-form-item label="控件类型">
+                                    <el-select v-model="activeField.componentType" style="width:100%" @change="handleComponentTypeChange(activeField)">
+                                        <el-option
+                                            v-for="dict in lc_component_to_mysql_type"
+                                            :key="dict.value"
+                                            :label="dict.remark"
+                                            :value="dict.label"
+                                        />
+                                    </el-select>
+                                </el-form-item>
+                                <el-form-item label="显示排序">
+                                    <el-input-number v-model="activeField.sortOrder" :min="0" style="width:100%" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="列宽">
+                                    <el-select v-model="activeField.span" style="width:100%" @change="markChanged(activeField)">
+                                        <el-option
+                                            v-for="n in 24"
+                                            :key="n"
+                                            :label="n + '/24'"
+                                            :value="n"
+                                        />
+                                    </el-select>
+                                </el-form-item>
+                                <el-divider content-position="left">页面显示</el-divider>
+                                <el-form-item label="必填">
+                                    <el-switch v-model="activeField.isRequired" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="查询">
+                                    <el-switch v-model="activeField.isQuery" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="列表">
+                                    <el-switch v-model="activeField.isList" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="添加">
+                                    <el-switch v-model="activeField.isInsert" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="编辑">
+                                    <el-switch v-model="activeField.isEdit" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="详情">
+                                    <el-switch v-model="activeField.isDetail" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-divider content-position="left">导入导出</el-divider>
+                                <el-form-item label="导出">
+                                    <el-switch v-model="activeField.isExport" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="导入">
+                                    <el-switch v-model="activeField.isImport" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-divider content-position="left">校验规则</el-divider>
+                                <el-form-item label="是否唯一">
+                                    <el-radio-group v-model="activeField.isUnique" @change="markChanged(activeField)">
+                                        <el-radio :label="1">是</el-radio>
+                                        <el-radio :label="0">否</el-radio>
+                                    </el-radio-group>
+                                </el-form-item>
+                                <el-form-item label="日期格式" v-if="DATE_COMPONENTS.includes(activeField.componentType)">
+                                    <el-input v-model="activeField.dateFormat" placeholder="YYYY-MM-DD" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="数值范围" v-if="NUMBER_COMPONENTS.includes(activeField.componentType)">
+                                    <el-row :gutter="8">
+                                        <el-col :span="11">
+                                            <el-input-number v-model="activeField.minimum" :min="0" placeholder="最小值" style="width:100%" @change="markChanged(activeField)" />
+                                        </el-col>
+                                        <el-col :span="2" style="text-align:center;line-height:32px;">~</el-col>
+                                        <el-col :span="11">
+                                            <el-input-number v-model="activeField.maximum" :min="0" placeholder="最大值" style="width:100%" @change="markChanged(activeField)" />
+                                        </el-col>
+                                    </el-row>
+                                </el-form-item>
+                                <el-form-item label="字符长度" v-if="TEXT_COMPONENTS.includes(activeField.componentType)">
+                                    <el-row :gutter="8">
+                                        <el-col :span="11">
+                                            <el-input-number v-model="activeField.minLength" :min="0" placeholder="最小长度" style="width:100%" @change="markChanged(activeField)" />
+                                        </el-col>
+                                        <el-col :span="2" style="text-align:center;line-height:32px;">~</el-col>
+                                        <el-col :span="11">
+                                            <el-input-number v-model="activeField.maxLength" :min="0" placeholder="最大长度" style="width:100%" @change="markChanged(activeField)" />
+                                        </el-col>
+                                    </el-row>
+                                </el-form-item>
+                                <el-form-item label="正则验证" v-if="TEXT_COMPONENTS.includes(activeField.componentType)">
+                                    <el-input v-model="activeField.matchRegExp" placeholder="请输入正则表达式" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-form-item label="关联模型" v-if="activeField.componentType === 'input-relate'">
+                                    <el-input v-model="activeField.relate" placeholder="选择关联表" readonly>
+                                        <template #append>
+                                            <el-button icon="Search" @click="handleSelectRelateTable" />
+                                        </template>
+                                    </el-input>
+                                </el-form-item>
+                                <el-form-item label="选择类别" v-if="activeField.componentType === 'input-relate'">
+                                    <el-select v-model="activeField.relateType" style="width:100%" @change="markChanged(activeField)">
+                                        <el-option label="选择他表数据" value="select" />
+                                        <el-option label="部分填写" value="part_fill" />
+                                        <el-option label="添加他表数据" value="insert" />
+                                        <el-option label="多模块选择" value="multi_module" />
+                                        <el-option label="快速添加" value="quick_add" />
+                                    </el-select>
+                                </el-form-item>
+                                <el-form-item label="数量限制" v-if="['input-relate', 'upload', 'image-upload'].includes(activeField.componentType)">
+                                    <el-input-number v-model="activeField.selectLimit" :min="1" style="width:100%" @change="markChanged(activeField)" />
+                                </el-form-item>
+                                <el-divider content-position="left" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType)">数据源配置</el-divider>
+                                <el-form-item label="字典/分类配置" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType)">
+                                    <el-button type="primary" link icon="Setting" @click="handleEditCategory(activeField)">配置节点</el-button>
+                                </el-form-item>
+                                <el-form-item label="左树显示" v-if="TREE_DISPLAY_COMPONENTS.includes(activeField.componentType)">
+                                    <el-switch v-model="activeField.isTree" :active-value="1" :inactive-value="0" @change="handleIsTreeChange(activeField)" />
+                                    <span style="margin-left:8px;font-size:12px;color:#909399;">开启后将在列表页左侧显示树形分类</span>
+                                </el-form-item>
+                                <el-divider content-position="left">选项卡配置</el-divider>
+                                <el-form-item label="选项卡显示">
+                                    <el-switch v-model="activeField.tabDisplay" active-value="1" inactive-value="0" @change="markChanged(activeField)" />
+                                    <span style="margin-left:8px;font-size:12px;color:#909399;">启用后该字段将作为独立选项卡展示，选项卡名称为字段名称</span>
+                                </el-form-item>
+                            </el-form>
+                        </div>
+                        <div v-else class="empty-detail">
+                            <el-icon class="empty-icon"><Info /></el-icon>
+                            <p>点击中间字段查看属性</p>
+                        </div>
+                    </el-tab-pane>
+                    <el-tab-pane label="模块信息" name="module">
+                        <div class="module-detail" v-loading="categoryTreeLoading">
+                            <el-form ref="moduleFormRef" :model="moduleForm" :rules="moduleRules" label-width="100px" size="small">
+                                <el-form-item label="归属分类" prop="categoryId">
+                                    <el-tree-select v-model="moduleForm.categoryId" :data="categoryOptions"
+                                        :props="{ value: 'id', children: 'children' }" value-key="id"
+                                        placeholder="选择所属分类" check-strictly />
+                                </el-form-item>
+                                <el-form-item label="业务模块" prop="moduleName">
+                                    <el-input v-model="moduleForm.moduleName" placeholder="请输入业务模块名(如system)"
+                                        @input="handleModuleFormNameInput" />
+                                </el-form-item>
+                                <el-form-item label="物理名称" prop="tableName">
+                                    <el-input v-model="moduleForm.tableName" placeholder="请输入表名称(模块名拼音前缀)"
+                                        :disabled="moduleForm.id != null" />
+                                </el-form-item>
+                                <el-form-item label="描述备注" prop="tableComment">
+                                    <el-input v-model="moduleForm.tableComment" type="textarea" placeholder="请输入描述内容" />
+                                </el-form-item>
+                                <el-form-item label="启用工作流" prop="isWorkflowEnabled">
+                                    <el-switch v-model="moduleForm.isWorkflowEnabled" active-value="1" inactive-value="0" @change="handleModuleFormWorkflowChange" />
+                                </el-form-item>
+                                <el-form-item label="关联流程" prop="flowCode" v-if="moduleForm.isWorkflowEnabled === '1'">
+                                    <el-input v-model="moduleForm.flowCode" placeholder="请选择流程编码" readonly>
+                                        <template #append>
+                                            <el-button icon="Search" @click="handleSelectModuleFlow" />
+                                        </template>
+                                    </el-input>
+                                </el-form-item>
+                                <el-form-item label="选项卡位置" prop="tabPosition">
+                                    <el-select v-model="moduleForm.tabPosition" style="width:100%">
+                                        <el-option label="上方" value="top" />
+                                        <el-option label="右侧" value="right" />
+                                        <el-option label="下方" value="bottom" />
+                                        <el-option label="左侧" value="left" />
+                                    </el-select>
+                                </el-form-item>
+                                <el-form-item label="列表展示形式" prop="listDisplayType">
+                                    <el-select v-model="moduleForm.listDisplayType" style="width:100%" :disabled="!canConfigListDisplay">
+                                        <el-option label="表格（默认）" value="table" />
+                                        <el-option label="图文" value="image-text" :disabled="!canConfigImageText" />
+                                        <el-option label="题文" value="text-only" />
+                                        <el-option label="画廊" value="gallery" :disabled="!canConfigGallery" />
+                                        <el-option label="卡片" value="card" :disabled="!canConfigCard" />
+                                        <el-option label="折叠面板" value="collapse" />
+                                        <el-option label="时间轴" value="timeline" :disabled="!canConfigTimeline" />
+                                        <el-option label="日历" value="calendar" :disabled="!canConfigCalendar" />
+                                        <el-option label="甘特图" value="gantt" :disabled="!canConfigGantt" />
+                                    </el-select>
+                                    <div v-if="!canConfigListDisplay" style="margin-top:4px;font-size:12px;color:#909399;">
+                                        请先保存模块后再配置列表展示形式
+                                    </div>
+                                    <div v-if="canConfigListDisplay && hasDisabledOptions" style="margin-top:4px;font-size:12px;color:#e6a23c;">
+                                        灰色选项需要满足特定字段条件才能启用
+                                    </div>
+                                </el-form-item>
+                            </el-form>
+                            <div class="module-form-footer">
+                                <el-button type="primary" size="small" @click="submitModuleForm" :loading="moduleSubmitting">保存模块信息</el-button>
+                            </div>
+                        </div>
+                    </el-tab-pane>
+                </el-tabs>
             </div>
         </div>
     </div>
@@ -284,16 +351,34 @@
             </el-table-column>
         </el-table>
     </el-dialog>
+
+    <!-- 流程选择对话框 -->
+    <el-dialog title="选择流程" v-model="moduleFlowOpen" width="800px" append-to-body>
+        <el-table v-loading="moduleFlowLoading" :data="moduleFlowList">
+            <el-table-column label="流程编码" align="center" prop="flowCode" />
+            <el-table-column label="流程名称" align="center" prop="flowName" />
+            <el-table-column label="版本" align="center" prop="version" />
+            <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
+                <template #default="scope">
+                    <el-button link type="primary" icon="Check" @click="handleModuleFlowSelected(scope.row)">选择</el-button>
+                </template>
+            </el-table-column>
+        </el-table>
+        <pagination v-show="moduleFlowTotal > 0" :total="moduleFlowTotal" v-model:page="moduleFlowQueryParams.pageNum"
+            v-model:limit="moduleFlowQueryParams.pageSize" @pagination="getModuleFlowList" />
+    </el-dialog>
 </template>
 
 <script setup name="VisualColumn">
-import { listModelColumn, getModelTable, updateModelColumn, updateModelColumnSort, addModelColumn, batchSaveModelColumn, listModelTable } from "@/api/lowCode/model";
-import { getCurrentInstance, ref, onMounted, nextTick, watchEffect, computed } from "vue";
+import { listModelColumn, getModelTable, updateModelColumn, updateModelColumnSort, addModelColumn, batchSaveModelColumn, listModelTable, updateModelTable } from "@/api/lowCode/model";
+import { getCurrentInstance, ref, onMounted, nextTick, watchEffect, computed, watch, reactive } from "vue";
 import { useRoute } from "vue-router";
 import { getAppPath } from '@/utils/huidiandian';
-import { List, Grid, Setting, Plus, Check, Rank, Edit, Ticket, Document, Timer, Select as SelectIcon, Upload, Link, Phone, Star, CopyDocument } from '@element-plus/icons-vue';
+import { List, Grid, Setting, Plus, Check, Rank, Edit, Ticket, Document, Timer, Select as SelectIcon, Upload, Link, Phone, Star, CopyDocument, Search } from '@element-plus/icons-vue';
 import { useDict } from "@/utils/dict";
 import { pinyin } from 'pinyin-pro';
+import { listCategoryTree } from "@/api/system/categoryTree";
+import { listDefinition } from "@/api/flow/definition";
 
 const { proxy } = getCurrentInstance();
 const route = useRoute();
@@ -313,6 +398,36 @@ const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree
 
 // 支持左树显示的组件类型
 const TREE_DISPLAY_COMPONENTS = ["select", "radio", "cascader", "tree-select"];
+
+// 列表展示形式相关的字段类型判断
+/** 模块是否存在已保存的字段中图片上传类型 */
+const hasImageField = computed(() => fields.value.some(f => f.componentType === 'image-upload'));
+/** 模块是否存在已保存的字段中视频类型 */
+const hasVideoField = computed(() => fields.value.some(f => f.componentType === 'video'));
+/** 模块是否存在已保存的字段中选择/单选类型 */
+const hasOptionField = computed(() => fields.value.some(f => ['select', 'radio', 'checkbox', 'checkbox-group', 'cascader', 'tree-select'].includes(f.componentType)));
+/** 模块是否存在已保存的字段中日期选择类型 */
+const hasDateField = computed(() => fields.value.some(f => ['time-picker'].includes(f.componentType)));
+
+/** 模块是否已保存（有ID才可配置展示形式） */
+const canConfigListDisplay = computed(() => !!moduleForm.value.id);
+/** 图文：存在图片字段 */
+const canConfigImageText = computed(() => hasImageField.value);
+/** 画廊：存在图片或视频字段 */
+const canConfigGallery = computed(() => hasImageField.value || hasVideoField.value);
+/** 卡片：存在选项/单选字段 */
+const canConfigCard = computed(() => hasOptionField.value);
+/** 时间轴：存在日期选择字段 */
+const canConfigTimeline = computed(() => hasDateField.value);
+/** 日历：存在日期选择字段 */
+const canConfigCalendar = computed(() => hasDateField.value);
+/** 甘特图：存在日期选择字段 */
+const canConfigGantt = computed(() => hasDateField.value);
+/** 是否有灰显的选项（需要满足特定字段条件才能启用） */
+const hasDisabledOptions = computed(() => {
+    if (!canConfigListDisplay.value) return false;
+    return !canConfigImageText.value || !canConfigGallery.value || !canConfigCard.value || !canConfigTimeline.value || !canConfigCalendar.value || !canConfigGantt.value;
+});
 
 /** 根据组件类型获取默认列宽 */
 function getDefaultSpan(componentType) {
@@ -346,6 +461,71 @@ const draggingFieldIndex = ref(-1);
 const dropTargetIndex = ref(-1);
 const _tempIdCounter = ref(0);
 const hoverFieldIndex = ref(-1);
+
+// 选项卡状态
+const activeTab = ref('field');
+
+// 模块信息表单状态
+const moduleForm = ref({
+    id: undefined,
+    categoryId: undefined,
+    tableName: '',
+    moduleName: '',
+    tableComment: '',
+    flowCode: undefined,
+    isWorkflowEnabled: '0',
+    tabPosition: 'top',
+    listDisplayType: 'table'
+});
+const moduleFormRef = ref(null);
+const moduleSubmitting = ref(false);
+const categoryOptions = ref([]);
+const categoryTreeLoading = ref(false);
+
+// 模块表单校验规则
+const moduleRules = {
+    categoryId: [
+        { required: true, message: "所属分类不能为空", trigger: "blur" }
+    ],
+    moduleName: [
+        { required: true, message: "业务模块名不能为空", trigger: "blur" }
+    ],
+    tableName: [
+        { required: true, message: "表名称不能为空", trigger: "blur" }
+    ],
+    tableComment: [
+        { required: true, message: "表描述不能为空", trigger: "blur" }
+    ]
+};
+
+// 流程选择对话框状态
+const moduleFlowOpen = ref(false);
+const moduleFlowLoading = ref(false);
+const moduleFlowList = ref([]);
+const moduleFlowTotal = ref(0);
+const moduleFlowQueryParams = reactive({
+    pageNum: 1,
+    pageSize: 10,
+    flowCode: undefined,
+    flowName: undefined
+});
+
+/** 监听 modelTable 变化同步到 moduleForm */
+watch(modelTable, (val) => {
+    if (val && val.id) {
+        moduleForm.value = {
+            id: val.id,
+            categoryId: val.categoryId,
+            tableName: val.tableName || '',
+            moduleName: val.moduleName || '',
+            tableComment: val.tableComment || '',
+            flowCode: val.flowCode,
+            isWorkflowEnabled: val.isWorkflowEnabled || '0',
+            tabPosition: val.tabPosition || 'top',
+            listDisplayType: val.listDisplayType || 'table'
+        };
+    }
+}, { immediate: true, deep: true });
 
 const tableIdParam = ref(route.params && route.params.id);
 
@@ -467,14 +647,17 @@ function getList() {
             isDetail: item.isDetail != null ? item.isDetail : 0,
             isExport: item.isExport != null ? item.isExport : 0,
             isImport: item.isImport != null ? item.isImport : 0,
+            tabDisplay: item.tabDisplay != null ? String(item.tabDisplay) : '0',
             _isChanged: false
         }));
         fields.value.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-        if (activeField.value) {
-            const stillExist = fields.value.find(f => f.id === activeField.value.id);
-            if (!stillExist) {
-                activeField.value = null;
+        // 默认选中第一个字段
+        if (fields.value.length > 0) {
+            if (!activeField.value || !fields.value.find(f => fieldEquals(f, activeField.value))) {
+                selectField(fields.value[0]);
             }
+        } else {
+            activeField.value = null;
         }
     });
 }
@@ -513,6 +696,7 @@ function createEmptyField(typeLabel) {
         matchRegExp: undefined,
         dateFormat: '',
         isTree: 0,
+        tabDisplay: '0',
         _isChanged: true
     };
 }
@@ -764,6 +948,85 @@ function handleRelateTableSelected(row) {
     tableSelectOpen.value = false;
 }
 
+// ===== 模块信息表单方法 =====
+
+/** 加载分类树 */
+function loadCategoryTree() {
+    categoryTreeLoading.value = true;
+    listCategoryTree({ categoryType: 'module_type' }).then(response => {
+        categoryOptions.value = proxy.handleTree(response.data, "id");
+        categoryTreeLoading.value = false;
+    }).catch(() => {
+        categoryTreeLoading.value = false;
+    });
+}
+
+/** 模块名称输入联动生成物理表名 */
+function handleModuleFormNameInput(value) {
+    if (moduleForm.value.id == null && value) {
+        const initials = pinyin(value, { pattern: 'first', type: 'array' }).join('').toLowerCase();
+        let safeInitials = initials.replace(/[^a-z0-9]/g, '');
+        if (safeInitials) {
+            moduleForm.value.tableName = 'lc_' + safeInitials;
+        } else {
+            moduleForm.value.tableName = '';
+        }
+    }
+}
+
+/** 启用工作流开关切换 */
+function handleModuleFormWorkflowChange(value) {
+    if (value === '0') {
+        moduleForm.value.flowCode = undefined;
+    }
+}
+
+/** 打开流程选择弹窗 */
+function handleSelectModuleFlow() {
+    moduleFlowOpen.value = true;
+    getModuleFlowList();
+}
+
+/** 查询发布流程列表 */
+function getModuleFlowList() {
+    moduleFlowLoading.value = true;
+    listDefinition({ ...moduleFlowQueryParams, isPublish: 1 }).then(response => {
+        moduleFlowList.value = response.rows;
+        moduleFlowTotal.value = response.total;
+        moduleFlowLoading.value = false;
+    }).catch(() => {
+        moduleFlowLoading.value = false;
+    });
+}
+
+/** 选中流程 */
+function handleModuleFlowSelected(row) {
+    moduleForm.value.flowCode = row.flowCode;
+    moduleFlowOpen.value = false;
+}
+
+/** 提交模块信息 */
+function submitModuleForm() {
+    proxy.$refs["moduleFormRef"].validate(valid => {
+        if (valid) {
+            moduleSubmitting.value = true;
+            updateModelTable(moduleForm.value).then(response => {
+                proxy.$modal.msgSuccess("模块信息修改成功");
+                moduleSubmitting.value = false;
+                // 重新加载模型信息
+                if (tableIdParam.value) {
+                    getModelTable(tableIdParam.value).then(resp => {
+                        modelTable.value = resp.data;
+                    });
+                }
+            }).catch(err => {
+                moduleSubmitting.value = false;
+                proxy.$modal.msgError('保存失败：' + (err.message || '未知错误'));
+            });
+        }
+    });
+}
+
 onMounted(() => {
     initComponentTypes();
     if (tableIdParam.value) {
@@ -772,6 +1035,7 @@ onMounted(() => {
         });
     }
     getList();
+    loadCategoryTree();
 });
 </script>
 
@@ -1084,5 +1348,48 @@ onMounted(() => {
 
 .text-right {
     text-align: right;
+}
+
+/* 右侧选项卡样式 */
+.right-panel :deep(.el-tabs__header) {
+    margin: 0;
+    padding: 0 15px;
+    border-bottom: 1px solid #ebeeef;
+    flex-shrink: 0;
+}
+
+.right-panel :deep(.el-tabs__content) {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.right-panel :deep(.el-tab-pane) {
+    flex: 1;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.right-tabs {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+}
+
+.module-detail {
+    flex: 1;
+    overflow-y: auto;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+}
+
+.module-form-footer {
+    padding-top: 16px;
+    border-top: 1px solid #ebeeef;
+    text-align: center;
+    flex-shrink: 0;
 }
 </style>

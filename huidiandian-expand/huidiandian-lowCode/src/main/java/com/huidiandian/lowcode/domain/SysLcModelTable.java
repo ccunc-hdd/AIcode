@@ -54,6 +54,12 @@ public class SysLcModelTable implements Serializable {
     /** 排序号 */
     private Integer orderNum;
 
+    /** 选项卡位置（top上方 right右侧 bottom下方 left左侧） */
+    private String tabPosition = "top";
+
+    /** 列表页展示形式（table表格 image-text图文 text-only题文 gallery画廊 card卡片 collapse折叠面板 timeline时间轴 calendar日历 gantt甘特图） */
+    private String listDisplayType = "table";
+
     // Getters and Setters
 
     public String getTableCategory() {
@@ -70,6 +76,22 @@ public class SysLcModelTable implements Serializable {
 
     public void setOrderNum(Integer orderNum) {
         this.orderNum = orderNum;
+    }
+
+    public String getTabPosition() {
+        return tabPosition;
+    }
+
+    public void setTabPosition(String tabPosition) {
+        this.tabPosition = tabPosition;
+    }
+
+    public String getListDisplayType() {
+        return listDisplayType;
+    }
+
+    public void setListDisplayType(String listDisplayType) {
+        this.listDisplayType = listDisplayType;
     }
 
     public String getCategoryType() {
@@ -191,6 +213,8 @@ public class SysLcModelTable implements Serializable {
                 ", delFlag='" + delFlag + '\'' +
                 ", flowCode='" + flowCode + '\'' +
                 ", isWorkflowEnabled='" + isWorkflowEnabled + '\'' +
+                ", tabPosition='" + tabPosition + '\'' +
+                ", listDisplayType='" + listDisplayType + '\'' +
                 '}';
     }
 }

@@ -128,6 +128,14 @@
                                 </template>
                             </el-input>
                         </el-form-item>
+                        <el-form-item label="选项卡位置" prop="tabPosition">
+                            <el-select v-model="form.tabPosition" style="width:100%">
+                                <el-option label="上方" value="top" />
+                                <el-option label="右侧" value="right" />
+                                <el-option label="下方" value="bottom" />
+                                <el-option label="左侧" value="left" />
+                            </el-select>
+                        </el-form-item>
                     </el-form>
                     <template #footer>
                         <div class="dialog-footer">
@@ -286,7 +294,8 @@ function reset() {
         moduleName: undefined,
         tableComment: undefined,
         flowCode: undefined,
-        isWorkflowEnabled: "0"
+        isWorkflowEnabled: "0",
+        tabPosition: "top"
     };
     proxy.resetForm("modelRef");
 }
