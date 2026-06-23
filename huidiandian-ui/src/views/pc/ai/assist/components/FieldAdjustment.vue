@@ -524,7 +524,6 @@ function distributeFields(targetMod, columns) {
         }
 
         const isExist = targetMod.fields.some(ex =>
-            (fieldRelate && ex.relate === fieldRelate) ||
             (fieldName && ex.name === fieldName) ||
             (columnName && ex.columnName === columnName)
         );

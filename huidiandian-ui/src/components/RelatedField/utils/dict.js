@@ -1,3 +1,23 @@
+function safeJsonParse(str) {
+  if (!str) return [];
+  try {
+    const trimmed = str.trim();
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      const processedStr = trimmed
+        .replace(/:\s*(-?\d{15,})(?=\s*[,}\]])/g, ': "$1"')
+        .replace(/([\[,]\s*)(-?\d{15,})(?=\s*[,}\]])/g, '$1"$2"');
+      return JSON.parse(processedStr);
+    }
+    return trimmed;
+  } catch (e) {
+    try {
+      return JSON.parse(str);
+    } catch (err) {
+      return [];
+    }
+  }
+}
+
 const flatDictMap = new Map();
 
 export function buildDictIndex(options, columnName) {
@@ -32,7 +52,7 @@ export function getDictLabel(dictOptions, col, value) {
 
    let valArr = value;
    if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
-      try { valArr = JSON.parse(value); } catch (e) { valArr = value; }
+      try { valArr = safeJsonParse(value); } catch (e) { valArr = value; }
    }
    
    if (typeof valArr === 'string' && valArr.includes(',') && !valArr.startsWith('{')) {

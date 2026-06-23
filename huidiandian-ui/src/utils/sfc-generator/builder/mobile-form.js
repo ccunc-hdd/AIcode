@@ -154,12 +154,32 @@ const onRefresh = async () => {
   // \`showToast\` handled correctly internally by project framework
 };
 
+const safeJsonParse = (str) => {
+  if (!str) return [];
+  try {
+    const trimmed = str.trim();
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      const processedStr = trimmed
+        .replace(/:\\s*(-?\\d{15,})(?=\\s*[,}\\]])/g, ': "$1"')
+        .replace(/([\\[,]\\s*)(-?\\d{15,})(?=\\s*[,}\\]])/g, '$1"$2"');
+      return JSON.parse(processedStr);
+    }
+    return trimmed;
+  } catch (e) {
+    try {
+      return JSON.parse(str);
+    } catch (err) {
+      return [];
+    }
+  }
+};
+
 const parseFiles = (val) => {
   if (!val) return [];
   let list = [];
   if (typeof val === 'string') {
     if (val.startsWith('[')) {
-      try { list = JSON.parse(val); } catch (e) { list = []; }
+      try { list = safeJsonParse(val); } catch (e) { list = []; }
     } else {
       list = val.split(',').filter(Boolean).map(i => ({ id: i }));
     }

@@ -102,6 +102,9 @@
           <el-button v-if="currentStep === 2" type="danger" plain icon="Cpu" :loading="agentRunning" @click="handleRunAgent">
             AI一键编写
           </el-button>
+          <el-button v-if="currentStep === 2" type="warning" plain icon="MagicStick" @click="handlePageOptimize">
+            页面优化
+          </el-button>
           <el-button v-if="currentStep < steps.length - 1" type="primary" class="next-btn" @click="handleNext">
             下一步 <el-icon>
               <ArrowRight />
@@ -488,11 +491,57 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 页面优化对话框 -->
+    <el-dialog title="页面优化与自定义组件管理" v-model="optimizeDialog.open" width="700px" append-to-body>
+      <div style="display: flex; flex-direction: column; gap: 15px;">
+        <div>
+          <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #303133;">
+            识别到的自定义组件 (点击即可在下方需求文本框光标处插入 ref):
+          </div>
+          <div v-if="optimizeDialog.components.length === 0" style="color: #909399; font-size: 13px; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 4px; background: #fafafa;">
+            页面中未识别到自定义组件或未配置 ref。自定义组件常以 &lt;Lc 开头，请确保在代码中配置了 ref 属性。
+          </div>
+          <div v-else style="display: flex; flex-wrap: wrap; gap: 8px;">
+            <el-tag
+              v-for="comp in optimizeDialog.components"
+              :key="comp.ref"
+              type="success"
+              class="component-tag"
+              style="cursor: pointer; padding: 8px 12px; height: auto;"
+              @click="insertRefToRequirement(comp.ref)"
+            >
+              <span style="font-weight: bold;">ref="{{ comp.ref }}"</span>
+              <span style="color: #909399; margin-left: 6px;">(&lt;{{ comp.tagName }}&gt;)</span>
+            </el-tag>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #303133;">
+            输入修改需求:
+          </div>
+          <el-input
+            ref="requirementInputRef"
+            v-model="optimizeDialog.requirement"
+            type="textarea"
+            :rows="8"
+            placeholder="请输入您的修改需求，可以点击上方组件标签将 ref 插入到当前光标处..."
+          />
+        </div>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button type="primary" @click="submitPageOptimize" :loading="optimizeDialog.submitting">开始优化</el-button>
+          <el-button @click="optimizeDialog.open = false">取 消</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup name="Write">
-import { ref, onMounted, getCurrentInstance, watch, reactive, computed } from 'vue';
+import { ref, onMounted, getCurrentInstance, watch, reactive, computed, nextTick } from 'vue';
 import JSZip from 'jszip';
 import ApiTestDialog from '@/components/lowCode/ApiTestDialog';
 import DataServiceDialog from '@/components/lowCode/DataServiceDialog';
@@ -630,6 +679,15 @@ const publishRules = {
   versionNum: [{ required: true, message: "版本号不能为空", trigger: "blur" }],
   routePath: [{ required: true, message: "绑定路由不能为空", trigger: "blur" }]
 };
+
+// 页面优化相关状态
+const requirementInputRef = ref(null);
+const optimizeDialog = reactive({
+  open: false,
+  submitting: false,
+  requirement: '',
+  components: []
+});
 
 // ==================== 通用 AI 推荐对话框逻辑 ====================
 const aiDialog = reactive({
@@ -889,6 +947,172 @@ async function handlePublish(row) {
   getNextVersion({ pageCode: row.pageCode, terminalType: row.terminalType, modelId: row.modelId }).then(response => {
     publishForm.value.versionNum = response.data;
   });
+}
+
+/** 页面优化 */
+function handlePageOptimize() {
+  optimizeDialog.requirement = '';
+  optimizeDialog.components = [];
+  
+  // 识别页面代码中的自定义组件 (通常是以首字母大写或者带有横杠的自定义组件，比如 LcForm, lc-list 等，且必须配置了 ref="...")
+  const code = form.value.vueSource || '';
+  // 匹配形如 <lc-some-comp ref="someRef" 或 <LcSomeComp ref="someRef" 的标签
+  // 我们使用一个通用的正则来提取 <[a-zA-Z0-9_-]+ ... ref="xxx" ... > 或含有 ref 的标签名和 ref 值
+  // 自定义组件一般排除原生html标签(如 div, span, p, el-button等)
+  const nativeTags = ['div', 'span', 'p', 'a', 'img', 'button', 'input', 'textarea', 'select', 'option', 'form', 'label', 'ul', 'li', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'tr', 'td', 'th', 'thead', 'tbody', 'tfoot', 'iframe', 'canvas', 'svg', 'path', 'el-button', 'el-input', 'el-select', 'el-option', 'el-form', 'el-form-item', 'el-dialog', 'el-table', 'el-table-column', 'el-icon', 'el-col', 'el-row', 'el-tag', 'el-dropdown', 'el-dropdown-menu', 'el-dropdown-item', 'el-tree-select', 'el-pagination', 'el-alert', 'el-empty', 'el-progress'];
+  
+  const tagReg = /<([a-zA-Z0-9_-]+)\b([^>]*ref\s*=\s*["']([^"']+)["'][^>]*)>/g;
+  let match;
+  const seenRefs = new Set();
+  
+  while ((match = tagReg.exec(code)) !== null) {
+    const tagName = match[1];
+    const refValue = match[3];
+    
+    // 如果不是原生标签，且没有重复收集过
+    if (!nativeTags.includes(tagName.toLowerCase()) && !seenRefs.has(refValue)) {
+      seenRefs.add(refValue);
+      optimizeDialog.components.push({
+        tagName,
+        ref: refValue
+      });
+    }
+  }
+  
+  optimizeDialog.open = true;
+}
+
+/** 在多行文本框的光标处插入自定义组件的 ref */
+function insertRefToRequirement(refName) {
+  const inputEl = requirementInputRef.value?.$el?.querySelector('textarea');
+  if (!inputEl) {
+    // 降级直接拼接在后面
+    optimizeDialog.requirement += refName;
+    return;
+  }
+  
+  const startPos = inputEl.selectionStart;
+  const endPos = inputEl.selectionEnd;
+  const text = optimizeDialog.requirement || '';
+  
+  optimizeDialog.requirement = text.substring(0, startPos) + refName + text.substring(endPos);
+  
+  // 重新获取焦点，并在插入后将光标移至插入字符的后方
+  nextTick(() => {
+    inputEl.focus();
+    const newPos = startPos + refName.length;
+    inputEl.setSelectionRange(newPos, newPos);
+  });
+}
+
+/** 提交页面优化需求 */
+async function submitPageOptimize() {
+  if (!optimizeDialog.requirement || !optimizeDialog.requirement.trim()) {
+    proxy.$modal.msgWarning("请输入修改需求");
+    return;
+  }
+  
+  optimizeDialog.submitting = true;
+  
+  // 提取自定义组件标签名列表
+  const compNames = optimizeDialog.components.map(c => c.tagName);
+  
+  // 开启进度弹窗
+  agentDialogOpen.value = true;
+  agentPercentage.value = 10;
+  agentProgressStatus.value = '';
+  agentStatusText.value = '正在呼叫 AI 进行页面代码优化...';
+  agentLogs.value = [];
+  
+  const addLog = (text, type = 'info') => {
+    const time = new Date().toLocaleTimeString();
+    agentLogs.value.push({ time, text, type });
+    nextTick(() => {
+      const el = document.querySelector('.agent-logs-box');
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+  };
+  
+  addLog('已收集优化修改需求，正在准备页面元数据与自定义组件文档...', 'info');
+  optimizeDialog.open = false;
+
+  try {
+    const response = await fetch(import.meta.env.VITE_APP_BASE_API + '/ai/page/optimize', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream',
+        'Authorization': 'Bearer ' + getToken()
+      },
+      body: JSON.stringify({
+        templateId: form.value.id,
+        modelId: form.value.modelId || '',
+        pageCategory: form.value.pageCategory || '',
+        requirement: optimizeDialog.requirement,
+        customComponents: compNames
+      })
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP 异常: ${response.status}`);
+    }
+
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8');
+    let buffer = '';
+
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+
+      for (const line of lines) {
+        const trimmed = line.trim();
+        if (trimmed.startsWith('data:')) {
+          const jsonStr = trimmed.substring(5).trim();
+          try {
+            const data = JSON.parse(jsonStr);
+            const { type, message } = data;
+            if (type === 'progress') {
+              agentStatusText.value = message;
+              addLog(message, 'info');
+              if (message.includes('正在收集')) agentPercentage.value = 30;
+              else if (message.includes('正在调用')) agentPercentage.value = 60;
+            } else if (type === 'error') {
+              agentStatusText.value = '代码优化失败';
+              addLog(message, 'error');
+              agentProgressStatus.value = 'exception';
+            } else if (type === 'success') {
+              agentPercentage.value = 100;
+              agentStatusText.value = '代码优化成功！';
+              agentProgressStatus.value = 'success';
+              
+              // 过滤 ```vue 等 markdown 标识
+              const cleanedCode = message.replace(/```vue\n?|```\n?/g, '').trim();
+              form.value.vueSource = cleanedCode;
+              addLog('页面优化代码已自动重构回填至源码编辑器。', 'success');
+              
+              // 自动保存一次
+              await handleSave();
+            }
+          } catch (e) {
+            console.error('解析 SSE 数据段失败:', e);
+          }
+        }
+      }
+    }
+  } catch (err) {
+    addLog(`连接 AI 发生异常: ${err.message}`, 'error');
+    agentProgressStatus.value = 'exception';
+    agentStatusText.value = '优化失败';
+  } finally {
+    optimizeDialog.submitting = false;
+  }
 }
 
 /** 优化需求 */

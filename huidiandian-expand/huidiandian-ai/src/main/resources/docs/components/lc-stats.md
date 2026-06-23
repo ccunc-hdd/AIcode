@@ -1,0 +1,12 @@
+### LcStats (统计数字指标区组件)
+- **作用**：快速执行 SQL 自定义数据服务，自动渲染为简单单值大字或绚丽的统计卡片网格。
+- **属性**：
+  - `service-code` (String, 必填): 数据服务编码（如 'api_stats_xxx'）。
+  - `layout` (String, 默认 'grid'): 布局方式（simple: 单值, grid: 多卡片网格）。
+  - `cols` (Number, 默认 4): 网格等分列数：1, 2, 3, 4, 6。
+  - `theme` (String, 默认 'gradient'): 视觉风格（gradient: 变色渐变, light: 亮白, dark: 暗黑, glass: 高光玻璃拟态）。
+  - `title` (String): simple单值模式下的标题名称。
+  - `unit` (String): 数值展示物理单位（如 元, 个, %）。
+  - `value-key` (String): 要读取展示的 SQL 返回列字段名。
+  - `:labels-map` (Object, 必填): 属性列与中文名称的映射表。格式：`{ sqlAliasKey: '中文标签' }`，绑定必须用冒号！
+- **自省说明**：禁止为 lc-stats 组件编写 fetch 逻辑，全部数据交互由组件根据 serviceCode 自动执行。

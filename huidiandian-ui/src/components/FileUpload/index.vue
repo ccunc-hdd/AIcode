@@ -129,7 +129,11 @@ watch(() => props.modelValue, val => {
     // 记录是否需要同步格式（如果是数组，则需要显式 emit 字符串以便父组件规范化）
     const needsSync = Array.isArray(val);
     // 首先将值转为数组
-    const list = Array.isArray(val) ? val : props.modelValue.split(',')
+    const list = Array.isArray(val)
+      ? val
+      : (typeof val === 'string'
+        ? val.split(',')
+        : (val && typeof val === 'object' ? [val] : [String(val)]))
     // 然后将数组转为对象数组
     fileList.value = list.map(item => {
       let newItem = {}
