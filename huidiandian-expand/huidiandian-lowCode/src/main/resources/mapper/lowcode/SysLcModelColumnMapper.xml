@@ -37,10 +37,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="selectLimit"   column="select_limit"  />
         <result property="relateSearch"  column="relate_search" />
         <result property="isTree"         column="is_tree" />
+        <result property="tabDisplay"         column="tab_display" />
     </resultMap>
 
     <sql id="selectSysLcModelColumnVo">
-        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, span, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, is_tree, del_flag, date_format, is_unique, relate, relate_type, select_limit, relate_search from sys_lc_model_column
+        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, span, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, is_tree, del_flag, date_format, is_unique, relate, relate_type, select_limit, relate_search, tab_display from sys_lc_model_column
     </sql>
 
 
@@ -109,6 +110,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="selectLimit != null">select_limit,</if>
             <if test="relateSearch != null">relate_search,</if>
             <if test="isTree != null">is_tree,</if>
+            <if test="tabDisplay != null">tab_display,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="id != null">#{id},</if>
@@ -142,6 +144,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="selectLimit != null">#{selectLimit},</if>
             <if test="relateSearch != null">#{relateSearch},</if>
             <if test="isTree != null">#{isTree},</if>
+            <if test="tabDisplay != null">#{tabDisplay},</if>
          </trim>
     </insert>
 
@@ -175,6 +178,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="selectLimit != null">select_limit = #{selectLimit},</if>
             <if test="relateSearch != null">relate_search = #{relateSearch},</if>
             <if test="isTree != null">is_tree = #{isTree},</if>
+            <if test="tabDisplay != null">tab_display = #{tabDisplay},</if>
         </trim>
         where id = #{id}
     </update>

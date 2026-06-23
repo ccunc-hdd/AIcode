@@ -222,7 +222,7 @@ import { ref, reactive, toRefs, getCurrentInstance, onMounted, watch } from 'vue
 import { useRoute } from 'vue-router';
 import { listPageSource, getPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
 import { listModelTable, getModelTable, listModelColumnWithParam } from "@/api/lowCode/model";
-import { buildSfcTemplate, buildAgentListSfcFromModelColumns, buildSubListSfcTemplate, isSubTableModel, buildMobileSfcTemplate, buildMobileListSfcTemplate } from "@/utils/sfcGenerator";
+import { buildSfcTemplate, buildListSfcTemplate, buildAgentListSfcFromModelColumns, buildSubListSfcTemplate, isSubTableModel, buildMobileSfcTemplate, buildMobileListSfcTemplate } from "@/utils/sfcGenerator";
 import { listCategoryTree } from "@/api/system/categoryTree";
 import MonacoEditor from "@/components/lowCode/MonacoEditor.vue";
 import request from '@/utils/request';
@@ -520,7 +520,7 @@ function submitPublish() {
 
         publishing.value = true;
         proxy.$modal.loading("正在编译并发布，大约需要 10-30 秒，请耐心等待...");
-        
+
         try {
             await publishPageVersion(publishForm.value);
             publishOpen.value = false;
@@ -575,7 +575,7 @@ function handleRegenerateFormPage() {
 
         const table = tableRes.data;
         const columns = colRes.data?.records || colRes.data || colRes.rows;
-        
+
         const tasks = [];
 
         // 2. 遍历选中的终端类型
@@ -583,10 +583,10 @@ function handleRegenerateFormPage() {
             // 获取该终端下已有的页面
             const pageRes = await listPageSource({ modelId: modelId, terminalType: terminal });
             const pageSources = pageRes.rows || pageRes.data?.records || pageRes.data || [];
-            
+
             const existingForm = pageSources.find(p => p.pageType === 'form');
             const existingList = pageSources.find(p => p.pageType === 'list');
-            
+
             const terminalSuffix = terminal === 'pc' ? '' : '（移动端）';
 
             // 生成并保存表单页
@@ -613,8 +613,10 @@ function handleRegenerateFormPage() {
 
             // 生成并保存列表页
             if (genForm.types.includes('list')) {
+                console.log('=== 列表页生成调试信息 ===');
+                console.log('table.listDisplayType:', table.listDisplayType);
                 const vueListSource = terminal === 'pc'
-                    ? (isSubTableModel(columns, table.tableName) ? buildSubListSfcTemplate(table, columns) : buildAgentListSfcFromModelColumns(table, columns))
+                    ? buildListSfcTemplate(table, columns)
                     : buildMobileListSfcTemplate(table, columns);
                 const pageName = (table.tableComment || table.moduleName || '未命名') + "管理" + terminalSuffix;
                 if (existingList) {
@@ -635,12 +637,12 @@ function handleRegenerateFormPage() {
                 }
             }
         }
-        
+
         return Promise.all(tasks);
     }).then(() => {
         proxy.$modal.alertSuccess("页面已重新生成，请及时编译发布以使更改生效");
         getList();
-    }).catch((err) => { 
+    }).catch((err) => {
         console.error("生成页面失败:", err);
     });
 }

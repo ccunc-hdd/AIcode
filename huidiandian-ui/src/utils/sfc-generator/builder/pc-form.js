@@ -35,9 +35,15 @@ export function buildFormItemsHtml(table, columns, fieldBindings) {
 }
 
 function genTemplate(table, columns) {
-  const formItems = buildFormItemsHtml(table, columns);
+  const businessCols = columns.filter(col => col.columnCategory === 'business');
+  const tabbedCols = businessCols.filter(col => col.tabDisplay === '1');
+  const nonTabbedCols = businessCols.filter(col => col.tabDisplay !== '1');
+  const hasTabs = tabbedCols.length > 0;
 
-  return `<template>
+  if (!hasTabs) {
+    // 无选项卡 - 保持原样
+    const formItems = businessCols.map(col => buildFormItemHtml(col, table.tableName, table.id)).join('\n');
+    return `<template>
   <div>
     <el-card shadow="hover">
       <template #header>
@@ -60,10 +66,62 @@ ${formItems}
     </el-card>
   </div>
 </template>`;
+  }
+
+  // 有选项卡 - el-form 整体放入"内容详情"选项卡，tabDisplay字段单独成选项卡
+  const tabPosition = table.tabPosition || 'top';
+
+  // 构建"内容详情"选项卡（只包含非tabDisplay字段）
+  const detailItems = nonTabbedCols.map(col => buildFormItemHtml(col, table.tableName, table.id)).join('\n');
+  const detailPane = `          <el-tab-pane label="内容详情" name="detail">
+            <el-row :gutter="20">
+${detailItems}
+            </el-row>
+          </el-tab-pane>`;
+
+  // 构建每个tabDisplay字段的独立选项卡
+  const fieldPanes = tabbedCols.map(col => {
+    const label = col.columnComment || col.columnName;
+    const items = buildFormItemHtml(col, table.tableName, table.id);
+    return `          <el-tab-pane label="${label}" name="${col.columnName}">
+            <el-row :gutter="20">
+${items}
+            </el-row>
+          </el-tab-pane>`;
+  }).join('\n');
+
+  const allPanes = `${detailPane}\n${fieldPanes}`;
+  const tabSection = `        <el-tabs v-model="activeTabName" tab-position="${tabPosition}">
+${allPanes}
+        </el-tabs>`;
+
+  return `<template>
+  <div>
+    <el-card shadow="hover">
+      <template #header>
+        <div class="card-header">
+          <span>{{ modeText }}</span>
+          <div class="header-ops" v-if="currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
+            <el-button type="primary" @click="handleEdit">编辑</el-button>
+          </div>
+        </div>
+      </template>
+      <el-form :model="form" :rules="rules" ref="formRef" label-width="100px" :disabled="isReadOnly">
+${tabSection}
+        <el-form-item v-if="!isHideButtons" style="margin-top:16px;">
+          <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
+          <el-button @click="onReset">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
+  </div>
+</template>`;
 }
 
 function genScript(table, columns) {
   const businessCols = columns.filter(col => col.columnCategory === "business");
+  const tabbedCols = businessCols.filter(col => col.tabDisplay === '1');
+  const hasTabs = tabbedCols.length > 0;
 
   const optionsInit = businessCols
     .filter(col => isSelectType(col.componentType))
@@ -144,6 +202,7 @@ const submitLoading = ref(false);
 const modelId = ref('${table.id}');
 const tableName = ref('${table.tableName}');
 const appId = ref(sessionStorage.getItem('App-Id'));
+${hasTabs ? '\n// === 选项卡状态 ===\nconst activeTabName = ref("detail");' : ''}
 
 ${optionsInit}
 

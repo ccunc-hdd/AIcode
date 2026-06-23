@@ -32,8 +32,12 @@
                         <template #default="scope">
                             <el-button v-if="scope.row.nodeType === '1'" type="primary" size="small" class="adjust-btn"
                                 @click="handleEnterAdjustment(scope.row)">智能调整模块字段</el-button>
-                            <el-button v-else size="small" type="primary" class="edit-link-btn"
-                                @click="handleDesignForm(scope.row)">字段管理</el-button>
+                            <template v-else>
+                                <el-button size="small" type="primary" class="edit-link-btn"
+                                    @click="handleDesignForm(scope.row)">字段管理</el-button>
+                                <el-button size="small" type="success" class="design-form-btn"
+                                    @click="handleVisualColumn(scope.row)">表单设计器</el-button>
+                            </template>
                         </template>
                     </el-table-column>
                 </el-table>
@@ -129,6 +133,10 @@ function handleEnterAdjustment(row) {
 
 async function handleDesignForm(row) {
     router.push(getAppPath("/columns/model/column/" + row.id));
+}
+
+async function handleVisualColumn(row) {
+    router.push(getAppPath("/columns/model/visualColumn/" + row.id));
 }
 
 /** 批量设计字段 */

@@ -1,4 +1,8 @@
 import { buildListSfcFromParts } from './pc-list.js';
+import { buildListDisplaySfc } from './pc-list-display.js';
+
+// 非表格展示形式列表
+const DISPLAY_MODES = ['image-text', 'text-only', 'gallery', 'card', 'collapse', 'timeline', 'calendar', 'gantt'];
 
 function pickColumns(columns, names) {
   if (!Array.isArray(names) || names.length === 0) {
@@ -21,6 +25,22 @@ function pickColumns(columns, names) {
  * @param {string} [spec.treeField] 左侧树筛选物理列名（可选）
  */
 export function buildAgentListSfcTemplate(table, columns, spec = {}) {
+  // 参数验证
+  if (!Array.isArray(columns)) {
+    console.error('[buildAgentListSfcTemplate] columns 不是数组:', columns);
+    columns = [];
+  }
+  
+  // 检测是否使用非表格展示形式
+  const displayType = table.listDisplayType || 'table';
+  console.log('[buildAgentListSfcTemplate] displayType:', displayType, '是否在非表格模式中:', DISPLAY_MODES.includes(displayType));
+  if (DISPLAY_MODES.includes(displayType)) {
+    console.log('[buildAgentListSfcTemplate] 使用 buildListDisplaySfc 生成');
+    return buildListDisplaySfc(table, columns, displayType);
+  }
+
+  // 保持原有表格逻辑
+  console.log('[buildAgentListSfcTemplate] 使用传统表格模式生成');
   const queryFieldNames = Array.isArray(spec.queryFields) ? spec.queryFields : [];
   const listFieldNames = Array.isArray(spec.listFields) ? spec.listFields : [];
   const treeFieldName = spec.treeField || null;
@@ -40,6 +60,13 @@ export function buildAgentListSfcTemplate(table, columns, spec = {}) {
 const TREE_FIELD_COMPONENT_TYPES = ['radio', 'select', 'cascader', 'tree-select'];
 
 export function buildAgentListSfcFromModelColumns(table, columns) {
+  // 参数验证
+  if (!Array.isArray(columns)) {
+    console.error('[buildAgentListSfcFromModelColumns] columns 不是数组:', columns);
+    columns = [];
+  }
+  
+  console.log('[buildAgentListSfcFromModelColumns] table.listDisplayType:', table.listDisplayType);
   const treeCol = columns.find((c) => c.isTree == 1)
     || columns.find(
       (c) => c.isQuery == 1 && TREE_FIELD_COMPONENT_TYPES.includes(c.componentType)

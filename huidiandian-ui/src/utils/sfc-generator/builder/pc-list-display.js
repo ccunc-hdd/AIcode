@@ -1,0 +1,1713 @@
+/**
+ * 多模式列表页 SFC 生成器
+ * 支持：图文、题文、画廊、卡片、折叠面板、时间轴、日历、甘特图
+ * 所有模式共用统一的文字渲染规则。
+ */
+import { REMOTE_DATA_COMPONENTS } from '../config';
+
+// ============== 常量 ==============
+
+const TEXT_COMPONENTS = ['textarea', 'editor'];
+const IMAGE_COMPONENTS = ['image-upload'];
+const VIDEO_COMPONENTS = ['video'];
+const DATE_COMPONENTS = ['date-picker'];
+const OPTION_COMPONENTS = ['select', 'radio', 'checkbox', 'checkbox-group', 'cascader', 'tree-select'];
+const FULL_ROW_COMPONENTS = ['textarea', 'upload', 'image-upload', 'editor', 'code-editor', 'transfer', 'map'];
+const UPLOAD_COMPONENTS = ['upload', 'image-upload'];
+
+// ============== 文字渲染规则生成 ==============
+
+/** 生成标题表达式：取列表第一列 */
+function genTitleExpr(listCols) {
+  if (!Array.isArray(listCols) || !listCols.length) return "''";
+  return `row['${listCols[0].columnName}'] || ''`;
+}
+
+/** 生成内容文本表达式：优先大文本字段，截取120字符；否则拼接其他字段 */
+function genContentExpr(columns, listCols) {
+  if (!Array.isArray(columns)) columns = [];
+  if (!Array.isArray(listCols)) listCols = [];
+  const bigTextFields = columns.filter(c => TEXT_COMPONENTS.includes(c.componentType));
+  const titleCol = listCols[0];
+  const otherFields = columns.filter(c =>
+    c !== titleCol && c.columnCategory === 'business'
+  );
+  // 生成单字段表达式：上传组件使用 getFileDisplay 提取文件名，普通字段直接拼接
+  const fieldExpr = (f) => {
+    const label = (f.columnComment || f.columnName).replace(/'/g, "\\'");
+    if (UPLOAD_COMPONENTS.includes(f.componentType)) {
+      return `if (row['${f.columnName}'] != null && row['${f.columnName}'] !== '') parts.push('${label}: ' + getFileDisplay(row['${f.columnName}']));`;
+    }
+    return `if (row['${f.columnName}'] != null && row['${f.columnName}'] !== '') parts.push('${label}: ' + row['${f.columnName}']);`;
+  };
+  // 优先大文本截取
+  if (bigTextFields.length > 0) {
+    const bigTextCol = bigTextFields[0];
+    const otherFallback = otherFields
+      .filter(f => f.columnName !== bigTextCol.columnName && f.columnCategory === 'business')
+      .slice(0, 5);
+    if (otherFallback.length > 0) {
+      const cats = otherFallback.map(f => fieldExpr(f)).join('\n      ');
+      return `  const bigVal = row['${bigTextCol.columnName}'];\n  if (bigVal) return String(bigVal).substring(0, 120);\n  const parts = [];\n      ${cats}\n  return parts.join('; ') || '暂无描述';`;
+    }
+    return `  const val = row['${bigTextCol.columnName}'];\n  return val ? String(val).substring(0, 120) : '暂无描述';`;
+  }
+  // 无大文本：拼接其他字段
+  const cats = otherFields.slice(0, 5).map(f => fieldExpr(f)).join('\n      ');
+  return `  const parts = [];\n      ${cats}\n  return parts.join('; ') || '暂无描述';`;
+}
+
+/** 生成图片提取表达式 */
+function genImageUtils(columns) {
+  if (!Array.isArray(columns)) return null;
+  const imgCols = columns.filter(c => IMAGE_COMPONENTS.includes(c.componentType) || VIDEO_COMPONENTS.includes(c.componentType));
+  if (!imgCols.length) return null;
+  const imgCol = imgCols[0];
+  return {
+    columnName: imgCol.columnName,
+    parseFn: `function getImages(row) {
+  const val = row?.['${imgCol.columnName}'];
+  if (!val) return [];
+  // 提取图片URL：优先用 id/value 拼接标准预览URL，兜底用 url/src 字段
+  function getUrl(v) {
+    if (typeof v === 'string') return v;
+    if (typeof v === 'object') {
+      // 优先利用文件ID拼接标准预览URL（后端返回的url可能不可用）
+      const fileId = v.id || v.value;
+      if (fileId) return '/lowCode/file/preview?id=' + fileId;
+      // 兜底使用返回的url或src字段
+      return v.url || v.src || '';
+    }
+    return '';
+  }
+  if (Array.isArray(val)) {
+    return val.map(getUrl).filter(Boolean);
+  }
+  // 如果值是字符串，尝试解析 JSON
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed)) return parsed.map(getUrl).filter(Boolean);
+      if (typeof parsed === 'object') {
+        const url = getUrl(parsed);
+        return url ? [url] : [];
+      }
+      return [val];
+    } catch {
+      return val.split(',').map(s => s.trim()).filter(Boolean);
+    }
+  }
+  return [];
+}`
+  };
+}
+
+/** 生成日期提取表达式 */
+function genDateUtils(columns) {
+  if (!Array.isArray(columns)) return null;
+  const dateCols = columns.filter(c => DATE_COMPONENTS.includes(c.componentType));
+  if (!dateCols.length) return null;
+  const dateCol = dateCols[0];
+  return {
+    columnName: dateCol.columnName,
+    parseFn: `function getDate(row) {
+  return row?.['${dateCol.columnName}'] || '';
+}`
+  };
+}
+
+// ============== 通用缩略图渲染 ==============
+
+/** 生成缩略图 HTML（含懒加载 + 无图占位） */
+function genThumbHtml(size = 80) {
+  return `<div class="display-thumb" style="width:${size}px;height:${size}px;flex-shrink:0;border-radius:4px;overflow:hidden;">
+  <el-image v-if="getImages(row).length" :src="getImages(row)[0]" fit="cover" style="width:100%;height:100%;" lazy>
+    <template #error><div class="img-placeholder">暂无图片</div></template>
+  </el-image>
+  <div v-else class="img-placeholder" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:#f5f7fa;color:#c0c4cc;font-size:12px;">暂无图片</div>
+</div>`;
+}
+
+/** 生成多图网格（画廊模式/卡片模式使用） */
+function genMultiThumbGridHtml(isGallery = false) {
+  const maxShow = isGallery ? 4 : 3;
+  return `<div class="thumb-grid" style="display:flex;gap:4px;flex-wrap:wrap;">
+  <template v-if="getImages(row).length">
+    <div v-for="(url, idx) in getImages(row).slice(0, ${maxShow})" :key="idx" class="thumb-item" style="width:80px;height:80px;border-radius:4px;overflow:hidden;cursor:pointer;position:relative;" @click.stop="openGallery(row, idx)">
+      <el-image :src="url" fit="cover" style="width:100%;height:100%;" lazy>
+        <template #error><div class="img-placeholder">暂无图片</div></template>
+      </el-image>
+      <span v-if="idx === ${maxShow - 1} && getImages(row).length > ${maxShow}" class="more-badge" style="position:absolute;right:0;bottom:0;background:rgba(0,0,0,0.6);color:#fff;font-size:11px;padding:1px 5px;border-radius:2px 0 4px 0;">+{{ getImages(row).length - ${maxShow} }}</span>
+    </div>
+  </template>
+  <div v-else class="img-placeholder" style="width:80px;height:80px;border-radius:4px;display:flex;align-items:center;justify-content:center;background:#f5f7fa;color:#c0c4cc;font-size:12px;">暂无图片</div>
+</div>`;
+}
+
+/** 生成两行标准文字 HTML */
+function genTwoLineTextHtml() {
+  return `<div class="display-text" style="flex:1;min-width:0;overflow:hidden;">
+  <div class="display-title" style="font-size:15px;font-weight:600;color:#303133;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ getTitle(row) }}</div>
+  <div class="display-content" style="font-size:13px;color:#909399;margin-top:4px;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;">{{ getContent(row) }}</div>
+</div>`;
+}
+
+// ============== 各模式模板生成 ==============
+
+function genImageTextTemplate(table, listCols, isFlow, treeCol) {
+  const treeHtml = genTreeHtml(treeCol);
+  const treeEnd = treeHtml ? '\n      </el-col>\n    </el-row>' : '';
+  const queryHtml = genQueryFormHtml(table, listCols);
+  const toolbarHtml = genToolbarHtml(isFlow);
+  const opsColumnHtml = isFlow ? genFlowOpsHtml() : genNormalOpsHtml();
+  const flowColHtml = isFlow ? genFlowColumnHtml() : '';
+  const galleryHtml = genGalleryDialogHtml();
+  const formDialogHtml = genFormDialogHtml();
+  const importHtml = genImportDialogHtml();
+  const batchHtml = genBatchDialogHtml();
+  const advancedQueryHtml = genAdvancedQueryDrawerHtml(listCols, isFlow);
+  const previewHtml = genPreviewDialogHtml();
+
+  return `<template>
+  <div class="app-container" style="padding:20px">
+${treeHtml}
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
+${queryHtml}
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
+            <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
+          </el-form-item>
+        </el-form>
+
+        <el-row :gutter="10" class="mb8">
+${toolbarHtml}
+        </el-row>
+
+        <div v-loading="loading" class="display-mode-list image-text-list">
+          <div v-for="row in dataList" :key="row.id" class="display-item image-text-item" @click="handleView(row)">
+            <div class="item-left">${genThumbHtml()}</div>
+            <div class="item-right" style="flex:1;min-width:0;padding-left:12px;display:flex;flex-direction:column;justify-content:center;">
+              ${genTwoLineTextHtml()}
+            </div>
+          </div>
+          <el-empty v-if="!dataList.length && !loading" description="暂无数据" />
+        </div>
+
+        <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
+${treeEnd}
+${galleryHtml}
+${formDialogHtml}
+${importHtml}
+${batchHtml}
+${advancedQueryHtml}
+${previewHtml}
+  </div>
+</template>`;
+}
+
+function genTextOnlyTemplate(table, listCols, isFlow, treeCol) {
+  const treeHtml = genTreeHtml(treeCol);
+  const treeEnd = treeHtml ? '\n      </el-col>\n    </el-row>' : '';
+  const queryHtml = genQueryFormHtml(table, listCols);
+  const toolbarHtml = genToolbarHtml(isFlow);
+  const opsColumnHtml = isFlow ? genFlowOpsHtml() : genNormalOpsHtml();
+  const flowColHtml = isFlow ? genFlowColumnHtml() : '';
+  const formDialogHtml = genFormDialogHtml();
+  const importHtml = genImportDialogHtml();
+  const batchHtml = genBatchDialogHtml();
+  const advancedQueryHtml = genAdvancedQueryDrawerHtml(listCols, isFlow);
+  const previewHtml = genPreviewDialogHtml();
+
+  return `<template>
+  <div class="app-container" style="padding:20px">
+${treeHtml}
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
+${queryHtml}
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
+            <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
+          </el-form-item>
+        </el-form>
+
+        <el-row :gutter="10" class="mb8">
+${toolbarHtml}
+        </el-row>
+
+        <div v-loading="loading" class="display-mode-list text-only-list">
+          <div v-for="row in dataList" :key="row.id" class="display-item text-only-item" @click="handleView(row)" style="display:flex;padding:14px 16px;border-bottom:1px solid #ebeef5;cursor:pointer;">
+            <div style="flex:1;min-width:0;">
+              ${genTwoLineTextHtml()}
+            </div>
+            <div style="margin-left:auto;padding-left:12px;display:flex;align-items:center;color:#c0c4cc;font-size:18px;">
+              <el-icon><ArrowRight /></el-icon>
+            </div>
+          </div>
+          <el-empty v-if="!dataList.length && !loading" description="暂无数据" />
+        </div>
+
+        <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
+${treeEnd}
+${formDialogHtml}
+${importHtml}
+${batchHtml}
+${advancedQueryHtml}
+${previewHtml}
+  </div>
+</template>`;
+}
+
+function genGalleryTemplate(table, listCols, isFlow, treeCol) {
+  const treeHtml = genTreeHtml(treeCol);
+  const treeEnd = treeHtml ? '\n      </el-col>\n    </el-row>' : '';
+  const queryHtml = genQueryFormHtml(table, listCols);
+  const toolbarHtml = genToolbarHtml(isFlow);
+  const formDialogHtml = genFormDialogHtml();
+  const importHtml = genImportDialogHtml();
+  const batchHtml = genBatchDialogHtml();
+  const advancedQueryHtml = genAdvancedQueryDrawerHtml(listCols, isFlow);
+  const previewHtml = genPreviewDialogHtml();
+  const galleryHtml = genGalleryDialogHtml();
+
+  return `<template>
+  <div class="app-container" style="padding:20px">
+${treeHtml}
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
+${queryHtml}
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
+            <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
+          </el-form-item>
+        </el-form>
+
+        <el-row :gutter="10" class="mb8">
+${toolbarHtml}
+        </el-row>
+
+        <div v-loading="loading" class="display-mode-list gallery-list" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px;">
+          <div v-for="row in dataList" :key="row.id" class="gallery-item" style="background:#fff;border-radius:8px;border:1px solid #ebeef5;overflow:hidden;cursor:pointer;" @click="handleView(row)">
+            <div style="padding:12px;">${genMultiThumbGridHtml(true)}</div>
+            <div style="padding:0 12px 12px;">${genTwoLineTextHtml()}</div>
+          </div>
+          <el-empty v-if="!dataList.length && !loading" description="暂无数据" style="grid-column:1/-1;" />
+        </div>
+
+        <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
+${treeEnd}
+${galleryHtml}
+${formDialogHtml}
+${importHtml}
+${batchHtml}
+${advancedQueryHtml}
+${previewHtml}
+  </div>
+</template>`;
+}
+
+function genCardTemplate(table, listCols, isFlow, treeCol) {
+  const treeHtml = genTreeHtml(treeCol);
+  const treeEnd = treeHtml ? '\n      </el-col>\n    </el-row>' : '';
+  const queryHtml = genQueryFormHtml(table, listCols);
+  const toolbarHtml = genToolbarHtml(isFlow);
+  const galleryHtml = genGalleryDialogHtml();
+  const formDialogHtml = genFormDialogHtml();
+  const importHtml = genImportDialogHtml();
+  const batchHtml = genBatchDialogHtml();
+  const advancedQueryHtml = genAdvancedQueryDrawerHtml(listCols, isFlow);
+  const previewHtml = genPreviewDialogHtml();
+
+  return `<template>
+  <div class="app-container" style="padding:20px">
+${treeHtml}
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
+${queryHtml}
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
+            <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
+          </el-form-item>
+        </el-form>
+
+        <el-row :gutter="10" class="mb8">
+${toolbarHtml}
+        </el-row>
+
+        <div v-loading="loading" class="display-mode-list card-grid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:16px;">
+          <div v-for="row in dataList" :key="row.id" class="card-item" style="background:#fff;border-radius:10px;border:1px solid #ebeef5;overflow:hidden;cursor:pointer;transition:all .25s;" @click="handleView(row)">
+            <div class="card-image-area" style="height:180px;overflow:hidden;position:relative;background:#f5f7fa;">
+              <template v-if="getImages(row).length">
+                <div class="card-image-slider" style="display:flex;overflow-x:auto;scroll-snap-type:x mandatory;height:100%;" @click.stop>
+                  <div v-for="(url, idx) in getImages(row)" :key="idx" style="flex:0 0 100%;scroll-snap-align:start;height:100%;cursor:pointer;" @click="openGallery(row, idx)">
+                    <el-image :src="url" fit="cover" style="width:100%;height:100%;" lazy>
+                      <template #error><div class="img-placeholder">暂无图片</div></template>
+                    </el-image>
+                  </div>
+                </div>
+                <span v-if="getImages(row).length > 1" class="img-count-badge" style="position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,0.5);color:#fff;font-size:11px;padding:2px 8px;border-radius:10px;">{{ getImages(row).length }}图</span>
+              </template>
+              <div v-else class="img-placeholder" style="width:100%;height:100%;display:flex;align-items:center;justify-content:center;color:#c0c4cc;font-size:14px;">暂无图片</div>
+            </div>
+            <div style="padding:12px;">
+              ${genTwoLineTextHtml()}
+            </div>
+          </div>
+          <el-empty v-if="!dataList.length && !loading" description="暂无数据" style="grid-column:1/-1;" />
+        </div>
+
+        <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
+${treeEnd}
+${galleryHtml}
+${formDialogHtml}
+${importHtml}
+${batchHtml}
+${advancedQueryHtml}
+${previewHtml}
+  </div>
+</template>`;
+}
+
+function genCollapseTemplate(table, listCols, isFlow, treeCol) {
+  const treeHtml = genTreeHtml(treeCol);
+  const treeEnd = treeHtml ? '\n      </el-col>\n    </el-row>' : '';
+  const queryHtml = genQueryFormHtml(table, listCols);
+  const toolbarHtml = genToolbarHtml(isFlow);
+  const galleryHtml = genGalleryDialogHtml();
+  const formDialogHtml = genFormDialogHtml();
+  const importHtml = genImportDialogHtml();
+  const batchHtml = genBatchDialogHtml();
+  const advancedQueryHtml = genAdvancedQueryDrawerHtml(listCols, isFlow);
+  const previewHtml = genPreviewDialogHtml();
+  const expandFields = genExpandBodyFields(listCols);
+
+  return `<template>
+  <div class="app-container" style="padding:20px">
+${treeHtml}
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
+${queryHtml}
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
+            <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
+          </el-form-item>
+        </el-form>
+
+        <el-row :gutter="10" class="mb8">
+${toolbarHtml}
+        </el-row>
+
+        <div v-loading="loading" class="display-mode-list collapse-list">
+          <el-collapse v-if="dataList.length" accordion>
+            <el-collapse-item v-for="row in dataList" :key="row.id" :title="getTitle(row)" :name="String(row.id)">
+              <template #title>
+                <div style="display:flex;align-items:center;width:100%;overflow:hidden;padding-right:30px;">
+                  ${genThumbHtml(50)}
+                  <div style="flex:1;min-width:0;padding-left:10px;">
+                    <div style="font-size:14px;font-weight:600;color:#303133;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ getTitle(row) }}</div>
+                    <div style="font-size:12px;color:#909399;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">{{ getContent(row) }}</div>
+                  </div>
+                </div>
+              </template>
+              <div class="collapse-body">
+${expandFields}
+              </div>
+            </el-collapse-item>
+          </el-collapse>
+          <el-empty v-if="!dataList.length && !loading" description="暂无数据" />
+        </div>
+
+        <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
+${treeEnd}
+${galleryHtml}
+${formDialogHtml}
+${importHtml}
+${batchHtml}
+${advancedQueryHtml}
+${previewHtml}
+  </div>
+</template>`;
+}
+
+function genTimelineTemplate(table, listCols, isFlow, treeCol) {
+  const treeHtml = genTreeHtml(treeCol);
+  const treeEnd = treeHtml ? '\n      </el-col>\n    </el-row>' : '';
+  const queryHtml = genQueryFormHtml(table, listCols);
+  const toolbarHtml = genToolbarHtml(isFlow);
+  const galleryHtml = genGalleryDialogHtml();
+  const formDialogHtml = genFormDialogHtml();
+  const importHtml = genImportDialogHtml();
+  const batchHtml = genBatchDialogHtml();
+  const advancedQueryHtml = genAdvancedQueryDrawerHtml(listCols, isFlow);
+  const previewHtml = genPreviewDialogHtml();
+
+  return `<template>
+  <div class="app-container" style="padding:20px">
+${treeHtml}
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
+${queryHtml}
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
+            <el-button v-if="overflowQuery" link type="primary" @click="searchExpanded = !searchExpanded">{{ searchExpanded ? '收起' : '展开' }}<el-icon class="el-icon--right"><component :is="searchExpanded ? 'ArrowUp' : 'ArrowDown'" /></el-icon></el-button>
+          </el-form-item>
+        </el-form>
+
+        <el-row :gutter="10" class="mb8">
+${toolbarHtml}
+        </el-row>
+
+        <div v-loading="loading" class="display-mode-list timeline-list" style="padding:20px 0;">
+          <el-timeline v-if="dataList.length">
+            <el-timeline-item v-for="row in dataList" :key="row.id" :timestamp="getDate(row)" placement="top">
+              <div style="display:flex;gap:12px;padding:8px 0;cursor:pointer;" @click="handleView(row)">
+                ${genThumbHtml(60)}
+                <div style="flex:1;min-width:0;">
+                  ${genTwoLineTextHtml()}
+                </div>
+              </div>
+            </el-timeline-item>
+          </el-timeline>
+          <el-empty v-if="!dataList.length && !loading" description="暂无数据" />
+        </div>
+
+        <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum" v-model:limit="queryParams.pageSize" @pagination="getList" />
+${treeEnd}
+${galleryHtml}
+${formDialogHtml}
+${importHtml}
+${batchHtml}
+${advancedQueryHtml}
+${previewHtml}
+  </div>
+</template>`;
+}
+
+function genCalendarTemplate(table, listCols, isFlow, treeCol) {
+  const treeHtml = genTreeHtml(treeCol);
+  const treeEnd = treeHtml ? '\n      </el-col>\n    </el-row>' : '';
+  const queryHtml = genQueryFormHtml(table, listCols);
+  const toolbarHtml = genToolbarHtml(isFlow);
+  const galleryHtml = genGalleryDialogHtml();
+  const formDialogHtml = genFormDialogHtml();
+  const importHtml = genImportDialogHtml();
+  const batchHtml = genBatchDialogHtml();
+  const advancedQueryHtml = genAdvancedQueryDrawerHtml(listCols, isFlow);
+  const previewHtml = genPreviewDialogHtml();
+
+  return `<template>
+  <div class="app-container" style="padding:20px">
+${treeHtml}
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
+${queryHtml}
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
+          </el-form-item>
+        </el-form>
+
+        <el-row :gutter="10" class="mb8">
+${toolbarHtml}
+        </el-row>
+
+        <div v-loading="loading" class="display-mode-list calendar-view">
+          <FullCalendar :options="calendarOptions" :key="'fc-' + dataList.length + '-' + (dataList[0]?.id || '')" />
+        </div>
+
+${treeEnd}
+${galleryHtml}
+${formDialogHtml}
+${importHtml}
+${batchHtml}
+${advancedQueryHtml}
+${previewHtml}
+  </div>
+</template>`;
+}
+
+function genGanttTemplate(table, listCols, isFlow, treeCol) {
+  const treeHtml = genTreeHtml(treeCol);
+  const treeEnd = treeHtml ? '\n      </el-col>\n    </el-row>' : '';
+  const queryHtml = genQueryFormHtml(table, listCols);
+  const toolbarHtml = genToolbarHtml(isFlow);
+  const galleryHtml = genGalleryDialogHtml();
+  const formDialogHtml = genFormDialogHtml();
+  const importHtml = genImportDialogHtml();
+  const batchHtml = genBatchDialogHtml();
+  const advancedQueryHtml = genAdvancedQueryDrawerHtml(listCols, isFlow);
+  const previewHtml = genPreviewDialogHtml();
+
+  return `<template>
+  <div class="app-container" style="padding:20px">
+${treeHtml}
+        <el-form :model="queryParams" ref="queryRef" :inline="true" v-show="showSearch" class="query-form">
+${queryHtml}
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
+            <el-button icon="Refresh" @click="resetQuery">重置</el-button>
+            <el-button icon="Operation" @click="showAdvancedQuery = true" v-if="hasAdvancedQuery">高级查询</el-button>
+          </el-form-item>
+        </el-form>
+
+        <el-row :gutter="10" class="mb8">
+${toolbarHtml}
+        </el-row>
+
+        <div v-loading="loading" class="display-mode-list gantt-view">
+          <div ref="ganttContainer" style="width:100%;height:600px;"></div>
+        </div>
+
+${treeEnd}
+${galleryHtml}
+${formDialogHtml}
+${importHtml}
+${batchHtml}
+${advancedQueryHtml}
+${previewHtml}
+  </div>
+</template>`;
+}
+
+// ============== 通用 HTML 片段生成 ==============
+
+function genTreeHtml(treeCol) {
+  if (!treeCol) return '';
+  
+  return `    <el-row :gutter="20" class="mb8">
+      <el-col :span="4" :xs="24">
+        <el-card shadow="hover" style="height:calc(100vh - 200px);overflow-y:auto;">
+          <template #header>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span>筛选</span>
+              <el-input v-model="filterText" placeholder="搜索" clearable size="small" style="width:120px;" />
+            </div>
+          </template>
+          <el-tree
+            ref="treeRef"
+            :data="treeData"
+            :props="{ label: 'label', children: 'children' }"
+            :filter-node-method="filterNode"
+            node-key="id"
+            highlight-current
+            default-expand-all
+            @node-click="handleNodeClick"
+          />
+        </el-card>
+      </el-col>
+      <el-col :span="20" :xs="24">`;
+}
+
+function genQueryFormHtml(table, queryCols) {
+  if (!queryCols.length) return '';
+  const items = queryCols.map((c, i) => {
+    const isHidden = queryCols.length > 4 && i >= 4;
+    let html = '';
+    if (isHidden && i === 4) html += `          <template v-if="searchExpanded">\n`;
+    html += `          <el-form-item prop="${c.columnName}">\n${buildQueryControlHtml(c, 'queryParams')}\n          </el-form-item>`;
+    if (isHidden && i === queryCols.length - 1) html += `\n          </template>`;
+    return html;
+  }).join('\n');
+  return items;
+}
+
+function buildQueryControlHtml(item, bindPrefix) {
+  const controlWidth = `200px`;
+  if (item.componentType && item.componentType.includes('-range')) {
+    return `            <el-date-picker v-model="${bindPrefix}.${item.columnName}_begin" type="date" placeholder="开始日期" value-format="YYYY-MM-DD" style="width:48%" />\n            <span style="display:inline-block;width:4%;text-align:center">至</span>\n            <el-date-picker v-model="${bindPrefix}.${item.columnName}_end" type="date" placeholder="结束日期" value-format="YYYY-MM-DD" style="width:48%" />`;
+  }
+  if (item.componentType === 'date-picker' || (item.componentType && item.componentType.includes('date'))) {
+    return `            <el-date-picker v-model="${bindPrefix}.${item.columnName}" type="date" placeholder="请选择${item.columnComment}" value-format="YYYY-MM-DD" clearable style="width:${controlWidth}" />`;
+  }
+  if (item.componentType === 'cascader') {
+    return `            <el-cascader v-model="${bindPrefix}.${item.columnName}" :options="${item.columnName}Options" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${item.columnComment}" clearable style="width:${controlWidth}" />`;
+  }
+  if (item.componentType === 'tree-select') {
+    return `            <el-tree-select v-model="${bindPrefix}.${item.columnName}" :data="${item.columnName}Options" :props="{ label: 'label', value: 'id', children: 'children' }" placeholder="请选择${item.columnComment}" clearable style="width:${controlWidth}" />`;
+  }
+  if (REMOTE_DATA_COMPONENTS.includes(item.componentType)) {
+    return `            <el-select v-model="${bindPrefix}.${item.columnName}" placeholder="请选择${item.columnComment}" clearable style="width:${controlWidth}">\n              <el-option v-for="opt in ${item.columnName}Options" :key="opt.id" :label="opt.name" :value="opt.id" />\n            </el-select>`;
+  }
+  return `            <el-input v-model="${bindPrefix}.${item.columnName}" placeholder="请输入${item.columnComment}" clearable @keyup.enter="handleQuery" />`;
+}
+
+function genToolbarHtml(isFlow) {
+  const flowAuditHtml = isFlow ? `<el-col :span="1.5"><el-button type="success" plain icon="Promotion" :disabled="multiple" @click="handleBatchSubmitReview">批量提审</el-button></el-col>
+          <el-col :span="1.5"><el-button type="warning" plain icon="Checked" :disabled="multiple" @click="handleBatchAudit">批量审核</el-button></el-col>` : '';
+  return `<el-col :span="1.5"><el-button type="primary" plain icon="Plus" @click="handleAdd">新增</el-button></el-col>
+          <el-col :span="1.5"><el-button type="success" plain icon="Edit" :disabled="single" @click="handleUpdate()">修改</el-button></el-col>
+          <el-col :span="1.5"><el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete">删除</el-button></el-col>
+          <el-col :span="1.5"><el-button type="info" plain icon="CopyDocument" :disabled="single" @click="handleCopy()">复制</el-button></el-col>
+${flowAuditHtml}
+          <el-col :span="1.5"><el-button type="info" plain icon="Upload" @click="handleImport">导入</el-button></el-col>
+          <el-col :span="1.5"><el-dropdown @command="handleExport"><el-button type="warning" plain icon="Download">导出<el-icon class="el-icon--right"><ArrowDown /></el-icon></el-button><template #dropdown><el-dropdown-menu><el-dropdown-item command="selected" :disabled="multiple">导出所选</el-dropdown-item><el-dropdown-item command="all">导出全部</el-dropdown-item></el-dropdown-menu></template></el-dropdown></el-col>
+          <el-col :span="1.5"><el-button type="primary" plain icon="Operation" @click="showBatchDialog = true">批量操作</el-button></el-col>
+          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>`;
+}
+
+function genNormalOpsHtml() {
+  return `<el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">修改</el-button>
+              <el-button link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
+              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)">删除</el-button>`;
+}
+
+function genFlowOpsHtml() {
+  return `<el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">修改</el-button>
+              <el-button link type="primary" icon="CopyDocument" @click="handleCopy(scope.row)">复制</el-button>
+              <el-button link type="success" icon="Promotion" @click="handleSubmit(scope.row)" v-if="scope.row.audit_status == '0' || !scope.row.audit_status">提交审核</el-button>
+              <el-button link type="warning" icon="Checked" @click="handleAudit(scope.row)" v-if="scope.row.audit_status == '1'">审核</el-button>
+              <el-button link type="danger" icon="Delete" @click="handleDelete(scope.row)" v-if="!['1', '2'].includes(scope.row.audit_status)">删除</el-button>`;
+}
+
+function genFlowColumnHtml() {
+  return `<el-table-column label="审核状态" align="center" width="100">
+            <template #default="scope">
+              <el-tag v-if="scope.row.audit_status == '0' || !scope.row.audit_status" type="info">待提交</el-tag>
+              <el-tag v-else-if="scope.row.audit_status == '1'" type="warning">审核中</el-tag>
+              <el-tag v-else-if="scope.row.audit_status == '2'" type="success">已通过</el-tag>
+              <el-tag v-else-if="scope.row.audit_status == '3'" type="danger">已驳回</el-tag>
+            </template>
+          </el-table-column>`;
+}
+
+function genExpandBodyFields(listCols) {
+  if (!listCols.length) return '<div>暂无字段</div>';
+  return listCols.map(c => {
+    // 图片上传组件
+    if (c.componentType === 'image-upload') {
+      return `              <div class="expand-field" style="margin-bottom:8px;">
+                  <span class="field-label" style="font-size:12px;color:#909399;margin-right:8px;">${c.columnComment}：</span>
+                  <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                    <template v-if="getImages(row).length">
+                      <el-image v-for="(url, idx) in getImages(row)" :key="idx" :src="url" fit="cover" style="width:80px;height:80px;border-radius:4px;cursor:pointer;" @click.stop="openGallery(row, idx)" lazy>
+                        <template #error><div class="img-placeholder">暂无图片</div></template>
+                      </el-image>
+                    </template>
+                    <span v-else style="font-size:12px;color:#c0c4cc;">暂无图片</span>
+                  </div>
+                </div>`;
+    }
+    // 文件上传组件
+    if (c.componentType === 'upload') {
+      return `              <div class="expand-field" style="margin-bottom:8px;">
+                  <span class="field-label" style="font-size:12px;color:#909399;margin-right:8px;">${c.columnComment}：</span>
+                  <div>
+                    <template v-if="row['${c.columnName}']">
+                      <el-link
+                        v-for="(file, idx) in Array.isArray(row['${c.columnName}']) ? row['${c.columnName}'] : [row['${c.columnName}']]"
+                        :key="idx"
+                        type="primary"
+                        @click.stop="handleFilePreview(file)"
+                        style="display:block;margin-bottom:4px;"
+                      >
+                        {{ file.name || file || '附件' + (idx + 1) }}
+                      </el-link>
+                    </template>
+                    <span v-else style="font-size:12px;color:#c0c4cc;">暂无附件</span>
+                  </div>
+                </div>`;
+    }
+    // 日期组件
+    if (DATE_COMPONENTS.includes(c.componentType)) {
+      return `              <div class="expand-field" style="margin-bottom:8px;">
+                  <span class="field-label" style="font-size:12px;color:#909399;margin-right:8px;">${c.columnComment}：</span>
+                  <span style="font-size:13px;">{{ row['${c.columnName}'] || '无' }}</span>
+                </div>`;
+    }
+    // 下拉/树形远程字典组件
+    if (REMOTE_DATA_COMPONENTS.includes(c.componentType)) {
+      return `              <div class="expand-field" style="margin-bottom:8px;">
+                  <span class="field-label" style="font-size:12px;color:#909399;margin-right:8px;">${c.columnComment}：</span>
+                  <span style="font-size:13px;">{{ getLabel(${c.columnName}Options, row['${c.columnName}']) || '无' }}</span>
+                </div>`;
+    }
+    // 大文本/富文本组件
+    if (TEXT_COMPONENTS.includes(c.componentType)) {
+      return `              <div class="expand-field" style="margin-bottom:8px;">
+                  <span class="field-label" style="font-size:12px;color:#909399;margin-right:8px;display:block;">${c.columnComment}：</span>
+                  <div style="font-size:13px;white-space:pre-wrap;line-height:1.4;">{{ row['${c.columnName}'] || '无' }}</div>
+                </div>`;
+    }
+    // 普通文本字段兜底
+    return `              <div class="expand-field" style="margin-bottom:8px;">
+                <span class="field-label" style="font-size:12px;color:#909399;margin-right:8px;">${c.columnComment}：</span>
+                <span style="font-size:13px;">{{ row['${c.columnName}'] || '无' }}</span>
+              </div>`;
+  }).join('\n');
+}
+
+function genGalleryDialogHtml() {
+  return `
+    <!-- 图集预览弹窗 -->
+    <el-dialog v-model="galleryVisible" title="图片预览" width="700px" append-to-body destroy-on-close top="5vh">
+      <div class="gallery-viewer" style="text-align:center;">
+        <el-image v-if="galleryImages.length" :src="galleryImages[galleryIndex]" fit="contain" style="max-width:100%;max-height:60vh;border-radius:4px;" :preview-src-list="galleryImages" :initial-index="galleryIndex" preview-teleported />
+        <div v-if="galleryImages.length > 1" class="gallery-thumbs" style="display:flex;gap:8px;justify-content:center;margin-top:12px;flex-wrap:wrap;">
+          <div v-for="(url, idx) in galleryImages" :key="idx" class="gallery-thumb-item" :class="{ active: idx === galleryIndex }" style="width:60px;height:60px;border-radius:4px;overflow:hidden;cursor:pointer;border:2px solid transparent;" :style="idx === galleryIndex ? 'border-color:#409eff;' : ''" @click="galleryIndex = idx">
+            <el-image :src="url" fit="cover" style="width:100%;height:100%;" lazy />
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <span style="color:#909399;font-size:12px;">共 {{ galleryImages.length }} 张图片</span>
+      </template>
+    </el-dialog>`;
+}
+
+function genFormDialogHtml() {
+  return `
+    <el-dialog v-model="formOpen" width="1120px" append-to-body destroy-on-close class="form-dialog" :show-close="false" @close="handleDialogClose">
+       <dynamic-renderer v-if="formOpen" :path="getFormPath()" :mode="formMode" :id="formId" @success="handleFormSuccess" @switch-mode="handleSwitchMode" />
+    </el-dialog>`;
+}
+
+function genImportDialogHtml() {
+  return `
+    <el-dialog v-model="importDialogVisible" title="数据导入" width="500px" append-to-body destroy-on-close @close="handleDialogClose">
+      <div class="import-area">
+        <el-button icon="Download" @click="downloadTemplate" style="margin-bottom:15px">下载模板</el-button>
+        <el-upload ref="uploadRef" :action="importUploadUrl" :auto-upload="false" :on-change="handleImportFileChange" :limit="1" accept=".xlsx,.xls,.csv" drag>
+          <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
+          <div class="el-upload__text">拖拽文件到此处，或<em>点击上传</em></div>
+          <template #tip><div class="el-upload__tip text-center">支持 .xlsx .xls .csv 格式</div></template>
+        </el-upload>
+      </div>
+      <template #footer>
+        <el-button @click="importDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleImportSubmit" :loading="importLoading">确认导入</el-button>
+      </template>
+    </el-dialog>`;
+}
+
+function genBatchDialogHtml() {
+  return `
+    <el-dialog v-model="showBatchDialog" title="批量操作" width="500px" append-to-body destroy-on-close>
+      <el-form :model="batchForm" label-width="110px">
+        <el-form-item label="选择字段">
+          <el-select v-model="batchForm.field" placeholder="请选择要批量修改的字段" style="width:100%">
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数据范围">
+          <el-radio-group v-model="batchForm.scope">
+            <el-radio value="selected">所选数据</el-radio>
+            <el-radio value="all">全部数据</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="设置值" v-if="batchForm.field">
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="showBatchDialog = false">取消</el-button>
+        <el-button type="primary" @click="handleBatchSubmit" :loading="batchSubmitting">确认更新</el-button>
+      </template>
+    </el-dialog>`;
+}
+
+function genAdvancedQueryDrawerHtml(queryCols, isFlow) {
+  if (!queryCols.length && !isFlow) return '';
+  const allQueryParams = [];
+  queryCols.forEach(c => allQueryParams.push(c));
+  if (isFlow) allQueryParams.push({ columnName: 'audit_status', columnComment: '审核状态', componentType: 'select' });
+
+  const items = allQueryParams.map(item =>
+    `        <el-form-item label="${item.columnComment}" prop="${item.columnName}">\n${buildQueryControlHtml(item, 'advancedParams')}\n        </el-form-item>`
+  ).join('\n');
+
+  return `
+    <!-- 高级查询抽屉 -->
+    <el-drawer v-model="showAdvancedQuery" title="高级查询" direction="rtl" size="420px" destroy-on-close>
+      <el-form :model="advancedParams" label-width="100px">
+${items}
+      </el-form>
+      <template #footer>
+        <el-button @click="handleAdvancedReset">重置</el-button>
+        <el-button type="primary" @click="handleAdvancedQuery">查询</el-button>
+      </template>
+    </el-drawer>`;
+}
+
+function genPreviewDialogHtml() {
+  return `
+    <el-dialog v-model="previewOpen" :title="previewTitle" width="90%" top="2vh" class="preview-dialog" append-to-body destroy-on-close>
+      <div class="preview-container" style="height:85vh">
+        <iframe v-if="previewSrc" :src="previewSrc" frameborder="0" width="100%" height="100%"></iframe>
+      </div>
+    </el-dialog>`;
+}
+
+// ============== 脚本生成 ==============
+
+function genScript(table, columns, { treeCol = null, queryCols = [], listCols = [] } = {}, displayType, isFlow) {
+  // 确保 columns 是数组
+  if (!Array.isArray(columns)) columns = [];
+  if (!Array.isArray(queryCols)) queryCols = [];
+  if (!Array.isArray(listCols)) listCols = [];
+  
+  const hasAdvancedQuery = queryCols.length > 0 || isFlow;
+  const imageUtils = genImageUtils(columns);
+  const dateUtils = genDateUtils(columns);
+  const imgColName = imageUtils ? imageUtils.columnName : null;
+  const dateColName = dateUtils ? dateUtils.columnName : null;
+  const firstColName = listCols.length ? listCols[0].columnName : 'id';
+
+  // 所有有远程数据源的列
+  const usedNames = new Set([
+    ...(treeCol ? [treeCol.columnName] : []),
+    ...queryCols.map(c => c.columnName),
+    ...listCols.map(c => c.columnName)
+  ]);
+  const remoteCols = columns.filter(c => usedNames.has(c.columnName) && REMOTE_DATA_COMPONENTS.includes(c.componentType));
+  const uniqueRemoteCols = Array.from(new Map(remoteCols.map(c => [c.columnName, c])).values());
+
+  const optionsInit = uniqueRemoteCols.map(c => `const ${c.columnName}Options = ref([]);`).join('\n');
+  const optionsLoad = uniqueRemoteCols.map(c =>
+    `  metadataStore.getCategoryTree('${table.tableName}_${c.columnName}', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('${c.componentType}')) {
+      ${c.columnName}Options.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
+    } else {
+      ${c.columnName}Options.value = data || [];
+    }
+  });`
+  ).join('\n');
+
+  const titleExpr = genTitleExpr(listCols);
+  const contentExpr = genContentExpr(columns, listCols);
+
+  // 日历模式（FullCalendar）
+  const calendarLogic = displayType === 'calendar' ? `
+/** 将业务数据转换为 FullCalendar 事件格式 */
+const calendarEvents = computed(() => {
+  return dataList.value.map(row => ({
+    id: row.id,
+    title: getTitle(row) || '(无标题)',
+    start: row['${dateColName || ''}'] ? String(row['${dateColName || ''}']).substring(0, 10) : undefined,
+    allDay: true,
+    backgroundColor: '#409eff',
+    borderColor: '#409eff',
+    textColor: '#fff',
+    extendedProps: { ...row }
+  })).filter(e => e.start);
+});
+
+/** FullCalendar 配置项 */
+const calendarOptions = computed(() => ({
+  plugins: [
+    window?.FullCalendarPlugins?.dayGridPlugin,
+    window?.FullCalendarPlugins?.timeGridPlugin,
+    window?.FullCalendarPlugins?.interactionPlugin
+  ].filter(Boolean),
+  initialView: 'dayGridMonth',
+  headerToolbar: {
+    left: 'prev,next today',
+    center: 'title',
+    right: 'dayGridMonth,timeGridWeek,timeGridDay'
+  },
+  locale: zhCnLocale,
+  events: calendarEvents.value,
+  editable: false,
+  selectable: true,
+  height: 'auto',
+  contentHeight: 'auto',
+  aspectRatio: 1.35,
+  dayMaxEvents: 3,
+  moreLinkText: (num) => \`+\${num}个\`,
+  eventClick: (info) => {
+    handleView(info.event.extendedProps);
+  },
+  datesSet: (info) => {
+    const start = new Date(info.start);
+    const end = new Date(info.end);
+    const startStr = \`\${start.getFullYear()}-\${String(start.getMonth()+1).padStart(2,'0')}-\${String(start.getDate()).padStart(2,'0')}\`;
+    const endStr = \`\${end.getFullYear()}-\${String(end.getMonth()+1).padStart(2,'0')}-\${String(end.getDate()).padStart(2,'0')}\`;
+    queryParams.value['${dateColName || ''}'] = startStr + ',' + endStr;
+    queryParams.value.pageSize = 9999;
+    queryParams.value.pageNum = 1;
+    getList();
+  }
+}));
+` : '';
+
+  // 甘特图（dhtmlx-gantt）
+  const ganttLogic = displayType === 'gantt' ? `
+const ganttContainer = ref(null);
+
+/** 将业务数据转换为 dhtmlx-gantt 任务格式 */
+function buildGanttTasks() {
+  return dataList.value.map(row => ({
+    id: row.id,
+    text: getTitle(row) || '(无标题)',
+    start_date: row['${dateColName || ''}'] ? String(row['${dateColName || ''}']).substring(0, 10) : new Date().toISOString().substring(0, 10),
+    duration: 1,
+    progress: Math.random() * 0.8 + 0.1,
+    open: true
+  }));
+}
+
+/** 初始化/刷新甘特图 */
+function renderGantt() {
+  if (!ganttContainer.value) return;
+  const gantt = window.gantt;
+  if (!gantt) return;
+  gantt.i18n.setLocale('cn');
+  gantt.attachEvent('onTaskClick', (id) => {
+    const row = dataList.value.find(r => String(r.id) === String(id));
+    if (row) handleView(row);
+    return false;
+  });
+  gantt.config.columns = [
+    { name: 'text', label: '任务名称', width: '*', tree: true },
+    { name: 'start_date', label: '开始日期', align: 'center', width: 120 },
+    { name: 'duration', label: '工期', align: 'center', width: 60 },
+    { name: 'progress', label: '进度', align: 'center', width: 80, template: (obj) => Math.round(obj.progress * 100) + '%' }
+  ];
+  gantt.init(ganttContainer.value);
+  gantt.clearAll();
+  gantt.parse({ data: buildGanttTasks(), links: [] });
+}
+
+watch(dataList, () => { nextTick(() => renderGantt()); }, { deep: true });
+
+onBeforeUnmount(() => { if (window.gantt) window.gantt.destructor(); });
+` : '';
+
+  // 提示词字段列（用于批量操作）
+  const batchCols = columns.filter(c => c.columnCategory === 'business' && REMOTE_DATA_COMPONENTS.includes(c.componentType));
+  const defaultBatchField = batchCols.length > 0 ? batchCols[0].columnName : '';
+  const batchFieldOptionsHtml = batchCols.length > 0
+    ? batchCols.map(c => `            <el-option label="${c.columnComment}" value="${c.columnName}" />`).join('\n')
+    : '            <el-option label="暂无可批量修改字段" value="" disabled />';
+  const batchValueSelectHtml = batchCols.map(c =>
+    `          <el-select v-if="batchForm.field === '${c.columnName}'" v-model="batchForm.value" placeholder="请选择" style="width:100%">
+            <el-option v-for="opt in ${c.columnName}Options" :key="opt.id" :label="opt.name" :value="opt.id" />
+          </el-select>`
+  ).join('\n');
+
+  // 高级查询字段初始值
+  const advancedDefaults = queryCols.map(c => {
+    if (c.componentType && c.componentType.includes('-range')) {
+      return `    ${c.columnName}_begin: undefined,\n    ${c.columnName}_end: undefined,`;
+    }
+    return `    ${c.columnName}: undefined,`;
+  }).join('\n');
+  const advancedFlowDefault = isFlow ? `    audit_status: undefined,` : '';
+
+  // 重置查询字段
+  const resetQueryFieldLines = queryCols.map(c => {
+    if (c.componentType && c.componentType.includes('-range')) {
+      return `  queryParams.value.${c.columnName} = undefined;\n  queryParams.value.${c.columnName}_begin = undefined;\n  queryParams.value.${c.columnName}_end = undefined;`;
+    }
+    return `  queryParams.value.${c.columnName} = undefined;`;
+  }).join('\n');
+  const flowQueryDefault = isFlow ? `  queryParams.value.audit_status = undefined;` : '';
+  const treeQueryDefault = treeCol ? `  queryParams.value.${treeCol.columnName} = undefined;` : '';
+
+  // 重置高级查询字段
+  const resetAdvancedFieldLines = queryCols.map(c => {
+    if (c.componentType && c.componentType.includes('-range')) {
+      return `  advancedParams.${c.columnName}_begin = undefined;\n  advancedParams.${c.columnName}_end = undefined;`;
+    }
+    return `  advancedParams.${c.columnName} = undefined;`;
+  }).join('\n');
+  const resetAdvancedFlow = isFlow ? `  advancedParams.audit_status = undefined;` : '';
+
+  // 范围查询标准化
+  const normalizeRangeLines = queryCols
+    .filter(c => c.componentType && c.componentType.includes('-range'))
+    .map(c => `  if (queryParams.value.${c.columnName}_begin || queryParams.value.${c.columnName}_end) {
+    queryParams.value.${c.columnName} = \`\${queryParams.value.${c.columnName}_begin || ''},\${queryParams.value.${c.columnName}_end || ''}\`;
+  }`)
+    .join('\n');
+
+  // 高级查询应用
+  const applyAdvancedSearchLines = queryCols.map(c => {
+      if (c.componentType && c.componentType.includes('-range')) {
+        return `  const ${c.columnName}Begin = advancedParams.${c.columnName}_begin;
+  const ${c.columnName}End = advancedParams.${c.columnName}_end;
+  if (${c.columnName}Begin || ${c.columnName}End) {
+    queryParams.value.${c.columnName} = \`\${${c.columnName}Begin || ''},\${${c.columnName}End || ''}\`;
+  } else {
+    queryParams.value.${c.columnName} = undefined;
+  }`;
+      }
+      return `  queryParams.value.${c.columnName} = advancedParams.${c.columnName} || undefined;`;
+    }).join('\n');
+  const applyFlow = isFlow ? `  queryParams.value.audit_status = advancedParams.audit_status || undefined;` : '';
+
+  // 查询字段默认值
+  const queryDefaults = queryCols.map(c => {
+    if (c.componentType && c.componentType.includes('-range')) {
+      return `    ${c.columnName}_begin: undefined,\n    ${c.columnName}_end: undefined,`;
+    }
+    return `    ${c.columnName}: undefined,`;
+  }).join('\n');
+
+  // 树监听
+  const treeWatch = treeCol ? `watch(filterText, (val) => { treeRef.value?.filter(val); });
+function filterNode(value, data) {
+  if (!value) return true;
+  return data.label.indexOf(value) !== -1;
+}
+function handleNodeClick(data) {
+  queryParams.value.${treeCol.columnName} = data.id;
+  handleQuery();
+}` : '';
+
+  // 工作流逻辑
+  const flowSubmitLogic = isFlow ? `
+const showBatchFlowResult = (res, actionLabel) => {
+  if (res.code !== 200) { ElMessage.error(res.msg || actionLabel + '失败'); return; }
+  const result = res.data || {};
+  const successCount = result.successCount || 0;
+  const failCount = result.failCount || 0;
+  if (failCount > 0) { ElMessage.warning(actionLabel + '完成：成功 ' + successCount + ' 条，失败 ' + failCount + ' 条'); }
+  else { ElMessage.success(actionLabel + '成功，共 ' + successCount + ' 条'); }
+  getList();
+};
+const handleSubmit = (row) => {
+  ElMessageBox.confirm('确认提交审核吗？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
+    return request({ url: '/api/lc/flow/submit', method: 'post', data: { modelId: modelId.value, recordId: row.id } });
+  }).then((res) => { if (res.code === 200) { ElMessage.success('提交成功'); getList(); } else { ElMessage.error(res.msg || '提交失败'); } }).catch(() => {});
+};
+const handleAudit = (row) => { openForm('audit', row.id, '流程审核'); };
+const handleBatchSubmitReview = () => {
+  const rows = selectedRows.value.filter(row => row.audit_status == '0' || !row.audit_status);
+  if (rows.length === 0) { ElMessage.warning('请勾选待提交状态的数据'); return; }
+  ElMessageBox.confirm('确认批量提交 ' + rows.length + ' 条数据审核吗？', '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => {
+    return request({ url: '/api/lc/flow/batchSubmit', method: 'post', data: { modelId: modelId.value, recordIds: rows.map(row => row.id) } });
+  }).then((res) => { showBatchFlowResult(res, '批量提审'); }).catch(() => {});
+};
+const handleBatchAudit = async () => {
+  const rows = selectedRows.value.filter(row => row.audit_status == '1');
+  if (rows.length === 0) { ElMessage.warning('请勾选审核中状态的数据'); return; }
+  try {
+    const todoRes = await request({ url: '/flow/execute/toDoPage', method: 'get', params: { pageNum: 1, pageSize: 999 } });
+    const todoList = todoRes.rows || [];
+    const businessIdSet = new Set(rows.map(row => modelId.value + ':' + row.id));
+    const taskMap = new Map();
+    todoList.forEach(task => { if (task.businessId && businessIdSet.has(task.businessId)) taskMap.set(task.businessId, task.id); });
+    const paramsList = []; const missingIds = [];
+    rows.forEach(row => { const businessId = modelId.value + ':' + row.id; const taskId = taskMap.get(businessId); if (taskId) paramsList.push({ modelId: modelId.value, recordId: row.id, taskId, message: '同意', data: {} }); else missingIds.push(row.id); });
+    if (paramsList.length === 0) { ElMessage.warning('未找到可办理的待办任务'); return; }
+    const confirmMsg = missingIds.length > 0 ? '共选中 ' + rows.length + ' 条，可办理 ' + paramsList.length + ' 条（' + missingIds.length + ' 条无待办任务将跳过），确认批量审核通过吗？' : '确认批量审核通过 ' + paramsList.length + ' 条数据吗？';
+    ElMessageBox.confirm(confirmMsg, '提示', { confirmButtonText: '确定', cancelButtonText: '取消', type: 'warning' }).then(() => { return request({ url: '/api/lc/flow/batchApprove', method: 'post', data: paramsList }); }).then((res) => { showBatchFlowResult(res, '批量审核'); }).catch(() => {});
+  } catch (e) { ElMessage.error('获取待办任务失败'); }
+};` : '';
+
+  // 已选列选项行数
+  const overflowQuery = queryCols.length > 4;
+
+  const hasUploadCols = columns.some(c => UPLOAD_COMPONENTS.includes(c.componentType));
+
+  return `<script setup>
+import { ref, reactive, toRefs, onMounted, onBeforeUnmount, watch, computed, nextTick } from 'vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { useRouter } from 'vue-router';
+import request from '@/utils/request';
+import useMetadataStore from '@/store/modules/metadata';
+import zhCnLocale from '@fullcalendar/core/locales/zh-cn';
+import zhCnLocale from '@fullcalendar/core/locales/zh-cn';
+
+const metadataStore = useMetadataStore();
+const router = useRouter();
+
+// === 基础状态 ===
+const loading = ref(true);
+const showSearch = ref(true);
+const searchExpanded = ref(false);
+const showTree = ref(true);
+const ids = ref([]);
+const selectedRows = ref([]);
+const single = ref(true);
+const multiple = ref(true);
+const total = ref(0);
+const dataList = ref([]);
+const filterText = ref('');
+const treeRef = ref(null);
+${treeCol ? 'const treeData = ref([]);' : ''}
+const hasAdvancedQuery = ${hasAdvancedQuery};
+
+// === 表单对话框 ===
+const formOpen = ref(false);
+const formId = ref(null);
+const formMode = ref('add');
+const formTitle = ref('');
+
+// === 导入状态 ===
+const importDialogVisible = ref(false);
+const importLoading = ref(false);
+const uploadRef = ref(null);
+const importFile = ref(null);
+
+// === 批量操作 ===
+const showBatchDialog = ref(false);
+const batchSubmitting = ref(false);
+const batchForm = reactive({ field: '${defaultBatchField}', scope: 'selected', value: '' });
+
+// === 预览 ===
+const previewOpen = ref(false);
+const previewSrc = ref("");
+const previewTitle = ref("");
+
+// === 图集预览 ===
+const galleryVisible = ref(false);
+const galleryImages = ref([]);
+const galleryIndex = ref(0);
+
+const modelId = ref('${table.id}');
+const tableName = ref('${table.tableName}');
+const appId = ref(sessionStorage.getItem('App-Id'));
+
+// === 查询参数 ===
+const data = reactive({
+  queryParams: {
+    pageNum: 1,
+    pageSize: 10,
+${queryDefaults}
+${isFlow ? '    audit_status: undefined,' : ''}
+${treeCol ? '    ' + treeCol.columnName + ': undefined,' : ''}
+  }
+});
+const { queryParams } = toRefs(data);
+
+${optionsInit}
+
+// === 高级查询 ===
+${hasAdvancedQuery ? `const showAdvancedQuery = ref(false);
+const advancedParams = reactive({
+${advancedDefaults}
+${advancedFlowDefault}
+});
+const applyAdvancedSearch = () => {
+${applyAdvancedSearchLines}
+${applyFlow}
+};
+const handleAdvancedQuery = () => {
+  applyAdvancedSearch();
+  showAdvancedQuery.value = false;
+  queryParams.value.pageNum = 1;
+  getList();
+};
+const handleAdvancedReset = () => {
+${resetAdvancedFieldLines}
+${resetAdvancedFlow}
+};` : ''}
+
+// === 文字渲染（统一规则） ===
+function getTitle(row) {
+  return ${titleExpr};
+}
+
+function getContent(row) {
+${contentExpr}
+}
+
+// === 图片处理 ===
+${imageUtils ? imageUtils.parseFn : `function getImages(row) { return []; }`}
+
+// === 日期处理 ===
+${dateUtils ? dateUtils.parseFn : `function getDate(row) { return ''; }`}
+
+// === 字段格式化（上传/图片组件提取文件名，避免显示 [object Object]） ===
+${hasUploadCols ? `
+function getFileDisplay(val) {
+  if (!val) return '';
+  if (Array.isArray(val)) {
+    const names = val.map(v => typeof v === 'object' ? (v.name || v.fileName || '') : v).filter(Boolean);
+    return names.join(', ');
+  }
+  if (typeof val === 'string') {
+    try {
+      const parsed = JSON.parse(val);
+      if (Array.isArray(parsed)) {
+        const names = parsed.map(v => typeof v === 'object' ? (v.name || v.fileName || '') : v).filter(Boolean);
+        return names.join(', ');
+      }
+      return val;
+    } catch {
+      return val;
+    }
+  }
+  return val;
+}
+` : ''}
+
+// === 进度计算 ===
+${ganttLogic}
+
+// === 日历模式 ===
+${calendarLogic}
+
+// === 图集预览 ===
+function openGallery(row, index) {
+  galleryImages.value = getImages(row);
+  galleryIndex.value = index || 0;
+  galleryVisible.value = true;
+}
+
+// === 通用 CRUD ===
+const importUploadUrl = computed(() => {
+  const path = "/lowCode/data/" + tableName.value + "/import";
+  if (typeof window.__HC_API_URL__ === "function") return window.__HC_API_URL__(path);
+  return (import.meta.env.VITE_APP_BASE_API || "") + path;
+});
+
+onMounted(() => {
+  loadOptions();
+  getList();
+});
+
+${treeWatch}
+
+const loadOptions = async () => {
+${optionsLoad}
+${treeCol ? `  // 加载树数据
+  metadataStore.getCategoryTree('${table.tableName}_${treeCol.columnName}', appId.value).then(data => {
+    treeData.value = data || [];
+  });` : ''}
+};
+
+const getList = () => {
+  loading.value = true;
+  request({
+    url: "/lowCode/data/" + tableName.value + "/list",
+    method: "get",
+    params: queryParams.value
+  }).then(res => {
+    dataList.value = res.rows || [];
+    total.value = res.total || 0;
+    loading.value = false;
+    ${displayType === 'calendar' ? `console.log('[Calendar] getList 返回 ' + dataList.value.length + ' 条, 首行日期字段:', dataList.value[0]?.['${dateColName || 'N/A'}']);
+    if (dataList.value.length > 0) {
+      dataList.value.forEach((row, i) => {
+        if (i < 5) console.log('[Calendar] 第' + i + '行 id:', row.id, '${dateColName || 'N/A'}:', row['${dateColName || ''}']);
+      });
+    }` : ''}
+  });
+};
+
+const handleQuery = () => {
+  queryParams.value.pageNum = 1;
+  getList();
+};
+
+const resetQuery = () => {
+  queryParams.value.pageNum = 1;
+  queryParams.value.pageSize = 10;
+${resetQueryFieldLines}
+${flowQueryDefault}
+${treeQueryDefault}
+${hasAdvancedQuery ? resetAdvancedFieldLines : ""}
+${treeCol ? "  if (treeRef.value) treeRef.value.setCurrentKey(null);" : ""}
+  handleQuery();
+};
+
+const handleSelectionChange = (selection) => {
+  selectedRows.value = selection;
+  ids.value = selection.map(item => item.id);
+  single.value = selection.length !== 1;
+  multiple.value = !selection.length;
+};
+
+const openForm = (mode, id, title) => {
+  formMode.value = mode;
+  formId.value = id || null;
+  formTitle.value = title || "";
+  formOpen.value = true;
+};
+
+const handleFormSuccess = () => {
+  formOpen.value = false;
+  getList();
+};
+
+const handleDialogClose = () => {
+  getList();
+};
+
+const handleSwitchMode = (mode, id) => {
+  formMode.value = mode;
+  if (id) formId.value = id;
+};
+
+const getFormPath = () => {
+  const path = "/dynamic/" + tableName.value + "/form";
+  const appId = sessionStorage.getItem("App-Id");
+  if (appId) return "/app/" + appId + path;
+  return path;
+};
+
+const getLabel = (options, value) => {
+  if (!options || options.length === 0 || value === undefined || value === null || value === "") return value;
+  let valArr = value;
+  if (typeof value === "string" && value.startsWith("[") && value.endsWith("]")) {
+    try { valArr = JSON.parse(value); } catch (e) { valArr = value; }
+  }
+  const getValueLabel = (val) => {
+    const stack = [...options];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (String(node.id || node.value) === String(val)) return node.name || node.label;
+      if (node.children && node.children.length > 0) stack.push(...node.children);
+    }
+    return val;
+  };
+  if (Array.isArray(valArr)) return valArr.map(v => getValueLabel(v)).join(", ");
+  return getValueLabel(valArr);
+};
+
+const handleFilePreview = (file) => {
+  let url = file.url || "";
+  if (url && url.startsWith("/lowCode/file/preview") && !url.includes(import.meta.env.VITE_APP_BASE_API)) {
+    url = (import.meta.env.VITE_APP_BASE_API || "") + url;
+  }
+  previewTitle.value = file.name || "";
+  previewSrc.value = url;
+  previewOpen.value = true;
+};
+
+const handleAdd = () => { openForm("add", null, "新增"); };
+const handleUpdate = (row) => {
+  const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
+  if (!id) { ElMessage.warning("请选择一条数据"); return; }
+  openForm("edit", id, "修改");
+};
+const handleCopy = (row) => {
+  const id = row?.id || (ids.value.length === 1 ? ids.value[0] : null);
+  if (!id) { ElMessage.warning("请选择一条数据"); return; }
+  openForm("copy", id, "复制");
+};
+const handleView = (row) => { openForm("view", row?.id, "查看"); };
+
+const buildExportUrl = (mode) => {
+  const params = new URLSearchParams();
+  if (mode === "selected") params.set("ids", ids.value.join(","));
+  Object.entries(queryParams.value).forEach(([key, val]) => {
+    if (["pageNum", "pageSize"].includes(key)) return;
+    if (val !== undefined && val !== null && val !== "") params.set(key, val);
+  });
+  const qs = params.toString();
+  const path = "/lowCode/data/" + tableName.value + "/export" + (qs ? "?" + qs : "");
+  return typeof window.__HC_API_URL__ === "function" ? window.__HC_API_URL__(path) : (import.meta.env.VITE_APP_BASE_API || "") + path;
+};
+
+const handleExport = (mode) => {
+  if (mode === "selected" && ids.value.length === 0) { ElMessage.warning("请先勾选要导出的数据"); return; }
+  window.open(buildExportUrl(mode), "_blank");
+};
+
+const handleImport = () => {
+  importFile.value = null;
+  uploadRef.value?.clearFiles?.();
+  importDialogVisible.value = true;
+};
+
+const downloadTemplate = () => {
+  const path = "/lowCode/data/" + tableName.value + "/importTemplate";
+  const url = typeof window.__HC_API_URL__ === "function" ? window.__HC_API_URL__(path) : (import.meta.env.VITE_APP_BASE_API || "") + path;
+  window.open(url, "_blank");
+};
+
+const handleImportFileChange = (file) => { importFile.value = file.raw; };
+
+const handleImportSubmit = async () => {
+  if (!importFile.value) { ElMessage.warning("请选择文件"); return; }
+  importLoading.value = true;
+  try {
+    const formData = new FormData();
+    formData.append("file", importFile.value);
+    const res = await request({ url: "/lowCode/data/" + tableName.value + "/import", method: "post", data: formData, headers: { "Content-Type": "multipart/form-data" } });
+    if (res.code === 200) { ElMessage.success("导入成功"); importDialogVisible.value = false; getList(); }
+    else { ElMessage.error(res.msg || "导入失败"); }
+  } catch (e) { ElMessage.error("导入失败"); }
+  finally { importLoading.value = false; }
+};
+
+const handleBatchSubmit = async () => {
+  if (!batchForm.field || batchForm.value === "" || batchForm.value === undefined) { ElMessage.warning("请选择字段和值"); return; }
+  let targetIds = [];
+  if (batchForm.scope === "selected") {
+    targetIds = [...ids.value];
+    if (targetIds.length === 0) { ElMessage.warning("请选择数据"); return; }
+  } else {
+    targetIds = dataList.value.map(item => item.id);
+    if (targetIds.length === 0) { ElMessage.warning("当前列表无数据"); return; }
+  }
+  batchSubmitting.value = true;
+  try {
+    const payload = targetIds.map(id => ({ id, [batchForm.field]: batchForm.value }));
+    const res = await request({ url: "/lowCode/data/" + tableName.value + "/batch", method: "put", data: payload });
+    if (res.code === 200) { ElMessage.success("批量更新成功"); showBatchDialog.value = false; getList(); }
+    else { ElMessage.error(res.msg || "批量更新失败"); }
+  } finally { batchSubmitting.value = false; }
+};
+
+${flowSubmitLogic}
+
+const handleDelete = (row) => {
+  const delIds = row?.id || ids.value.join(",");
+  ElMessageBox.confirm("是否确认删除选中的数据项？", "提示", { confirmButtonText: "确定", cancelButtonText: "取消", type: "warning" }).then(() => {
+    return request({ url: "/lowCode/data/" + tableName.value + "/" + delIds, method: "delete" });
+  }).then(() => { getList(); ElMessage.success("删除成功"); }).catch(() => {});
+};
+</script>`;
+}
+
+// ============== 样式生成 ==============
+
+function genStyle() {
+  return `<style scoped>
+.app-container {
+  background: #f5f7fa;
+  min-height: 100%;
+}
+.display-mode-list {
+  background: #fff;
+  border-radius: 8px;
+  padding: 16px;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.06);
+}
+
+/* 图文模式 */
+.image-text-item {
+  display: flex;
+  padding: 14px 16px;
+  border-bottom: 1px solid #ebeef5;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+.image-text-item:last-child {
+  border-bottom: none;
+}
+.image-text-item:hover {
+  background: #f5f8ff;
+}
+
+/* 题文模式 */
+.text-only-item:hover {
+  background: #f5f8ff;
+}
+
+/* 卡片模式 */
+.card-item:hover {
+  box-shadow: 0 4px 20px rgba(0,0,0,0.1);
+  transform: translateY(-2px);
+}
+.card-image-slider::-webkit-scrollbar {
+  display: none;
+}
+
+/* 画廊模式 */
+.gallery-item:hover {
+  box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+}
+
+/* 折叠面板 */
+.collapse-list :deep(.el-collapse-item__header) {
+  padding: 0 12px;
+}
+.collapse-body {
+  padding: 8px 12px;
+}
+.expand-field {
+  display: flex;
+  align-items: flex-start;
+}
+.expand-field .field-label {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* 日历模式 - FullCalendar */
+.calendar-view :deep(.fc) {
+  font-family: inherit;
+  background: #fff;
+  border-radius: 8px;
+}
+.calendar-view :deep(.fc-toolbar-title) {
+  font-size: 16px;
+  font-weight: 600;
+}
+.calendar-view :deep(.fc-daygrid-day) {
+  min-height: 80px;
+  cursor: pointer;
+}
+.calendar-view :deep(.fc-daygrid-day-number) {
+  font-size: 12px;
+  color: #606266;
+  padding: 4px 6px;
+}
+.calendar-view :deep(.fc-day-today) {
+  background: #f0f7ff !important;
+}
+.calendar-view :deep(.fc-event) {
+  border-radius: 3px;
+  padding: 1px 4px;
+  font-size: 11px;
+  cursor: pointer;
+  margin: 1px 2px;
+}
+.calendar-view :deep(.fc-button) {
+  font-size: 12px;
+}
+.calendar-view :deep(.fc-button-primary) {
+  background: #fff;
+  border-color: #d9d9d9;
+  color: #333;
+}
+.calendar-view :deep(.fc-button-primary:not(:disabled):active),
+.calendar-view :deep(.fc-button-primary:not(:disabled).fc-button-active) {
+  background: #409eff;
+  border-color: #409eff;
+  color: #fff;
+}
+.calendar-view :deep(.fc-button-primary:hover) {
+  background: #ecf5ff;
+  border-color: #c6e2ff;
+}
+.calendar-view :deep(.fc-today-button) {
+  font-size: 12px;
+}
+.calendar-view :deep(.fc-col-header-cell) {
+  font-size: 12px;
+  font-weight: 500;
+  color: #606266;
+  padding: 8px 0;
+}
+
+/* 甘特图 */
+.gantt-view :deep(.gantt_container) {
+  border-radius: 4px;
+  border: 1px solid #ebeef5;
+}
+
+/* 图片占位 */
+.img-placeholder {
+  background: #f5f7fa;
+  color: #c0c4cc;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 图集预览缩略图激活 */
+.gallery-thumb-item.active {
+  border-color: #409eff;
+}
+
+/* 查询表单 */
+.query-form {
+  margin-bottom: 15px;
+  background: #fff;
+  padding: 15px 15px 0 15px;
+  border-radius: 4px;
+}
+
+/* 表单弹窗 */
+.form-dialog :deep(.el-dialog__header) {
+  padding: 0 !important;
+  margin: 0 !important;
+  display: none;
+}
+.form-dialog :deep(.el-dialog__body) {
+  padding: 0 !important;
+}
+.form-dialog :deep(.app-container) {
+  padding: 0 !important;
+}
+.form-dialog :deep(.el-card) {
+  border: none;
+}
+
+/* 预览弹窗 */
+.preview-dialog :deep(.el-dialog__body) {
+  padding: 0 !important;
+  overflow: hidden;
+}
+.preview-dialog :deep(.el-dialog__header) {
+  margin: 0;
+  padding: 15px 20px;
+  border-bottom: 1px solid #f2f2f2;
+}
+</style>`;
+}
+
+// ============== 展示形式名称映射 ==============
+
+const DISPLAY_TYPE_MAP = {
+  'image-text': 'imageText',
+  'text-only': 'textOnly',
+  'gallery': 'gallery',
+  'card': 'card',
+  'collapse': 'collapse',
+  'timeline': 'timeline',
+  'calendar': 'calendar',
+  'gantt': 'gantt'
+};
+
+// ============== 主入口 ==============
+
+/**
+ * 生成多模式列表页 SFC
+ * @param {Object} table - 模型表元数据
+ * @param {Array} columns - 模型列列表
+ * @param {string} displayType - 展示形式（table/image-text/text-only/gallery/card/collapse/timeline/calendar/gantt）
+ * @returns {string} 完整的 Vue SFC 文本
+ */
+export function buildListDisplaySfc(table, columns, displayType) {
+  // 参数验证
+  if (!Array.isArray(columns)) {
+    console.error('[buildListDisplaySfc] columns 不是数组:', columns);
+    columns = [];
+  }
+  
+  const treeCol = columns.find((c) => c.isTree == 1);
+  const queryCols = columns.filter((c) => c.isQuery == 1 && c !== treeCol);
+  const listCols = columns.filter((c) => c.isList == 1);
+  const isFlow = table.isWorkflowEnabled === '1';
+
+  // 根据展示形式选择模板生成函数
+  const templateGen = DISPLAY_TYPE_MAP[displayType];
+  let template = '';
+
+  switch (displayType) {
+    case 'image-text':
+      template = genImageTextTemplate(table, listCols, isFlow, treeCol);
+      break;
+    case 'text-only':
+      template = genTextOnlyTemplate(table, listCols, isFlow, treeCol);
+      break;
+    case 'gallery':
+      template = genGalleryTemplate(table, listCols, isFlow, treeCol);
+      break;
+    case 'card':
+      template = genCardTemplate(table, listCols, isFlow, treeCol);
+      break;
+    case 'collapse':
+      template = genCollapseTemplate(table, listCols, isFlow, treeCol);
+      break;
+    case 'timeline':
+      template = genTimelineTemplate(table, listCols, isFlow, treeCol);
+      break;
+    case 'calendar':
+      template = genCalendarTemplate(table, listCols, isFlow, treeCol);
+      break;
+    case 'gantt':
+      template = genGanttTemplate(table, listCols, isFlow, treeCol);
+      break;
+    default:
+      // 默认使用图文模式
+      template = genImageTextTemplate(table, listCols, isFlow, treeCol);
+  }
+
+  const script = genScript(table, columns, { treeCol, queryCols, listCols }, displayType, isFlow);
+  const style = genStyle();
+
+  return [template, script, style].join('\n\n');
+}

@@ -1,4 +1,5 @@
 import { REMOTE_DATA_COMPONENTS } from '../config';
+import { buildListDisplaySfc } from './pc-list-display.js';
 
 function buildAllQueryParams(queryCols, isFlow) {
   const items = queryCols.map(c => ({
@@ -966,6 +967,14 @@ function genStyle() {
  * 按已解析的 tree/query/list 列集合生成完整列表页 SFC（供 pc-list-agent 等复用）。
  */
 export function buildListSfcFromParts(table, columns, { treeCol = null, queryCols = [], listCols = [] } = {}) {
+  // 参数验证
+  if (!Array.isArray(columns)) {
+    console.error('[buildListSfcFromParts] columns 不是数组:', columns);
+    columns = [];
+  }
+  if (!Array.isArray(queryCols)) queryCols = [];
+  if (!Array.isArray(listCols)) listCols = [];
+  
   const isFlow = table.isWorkflowEnabled === '1';
   const usedNames = new Set([
     ...(treeCol ? [treeCol.columnName] : []),
@@ -988,6 +997,21 @@ export function buildListSfcFromParts(table, columns, { treeCol = null, queryCol
 }
 
 export function buildListSfcTemplate(table, columns) {
+  // 参数验证
+  if (!Array.isArray(columns)) {
+    console.error('[buildListSfcTemplate] columns 不是数组:', columns);
+    columns = [];
+  }
+  
+  // 检测是否使用非表格展示形式
+  const displayType = table.listDisplayType || 'table';
+  const DISPLAY_MODES = ['image-text', 'text-only', 'gallery', 'card', 'collapse', 'timeline', 'calendar', 'gantt'];
+  if (DISPLAY_MODES.includes(displayType)) {
+    console.log('[buildListSfcTemplate] 使用 buildListDisplaySfc 生成, displayType:', displayType);
+    return buildListDisplaySfc(table, columns, displayType);
+  }
+  
+  console.log('[buildListSfcTemplate] 使用传统表格模式生成');
   const treeCol = columns.find((c) => c.isTree == 1);
   const queryCols = columns.filter((c) => c.isQuery == 1 && c !== treeCol);
   const listCols = columns.filter((c) => c.isList == 1);
@@ -1276,18 +1300,59 @@ const handleDelete = (row) => {
 export function isSubTableModel(columns, tableName) {
   if (!Array.isArray(columns) || !tableName) return false;
   const tablePrefix = tableName + '_';
-  return columns.some((c) => {
-    if (c.isTree == 1) return false;
+  console.log('[isSubTableModel] 判断表:', tableName, '字段数:', columns?.length);
+  const result = columns.some((c) => {
+    if (c.isTree == 1) {
+      console.log('[isSubTableModel] 字段[' + c.columnName + '] isTree==1, 跳过');
+      return false;
+    }
     const relate = c.relate ? String(c.relate).trim() : '';
-    if (!relate || relate.startsWith('sys_') || relate === tableName || relate.startsWith(tablePrefix)) {
+    if (!relate) {
+      console.log('[isSubTableModel] 字段[' + c.columnName + '] 无relate, 跳过');
+      return false;
+    }
+    if (relate.startsWith('sys_')) {
+      console.log('[isSubTableModel] 字段[' + c.columnName + '] relate[' + relate + '] 为系统表, 跳过');
+      return false;
+    }
+    if (relate === tableName) {
+      console.log('[isSubTableModel] 字段[' + c.columnName + '] relate[' + relate + '] 等于自身, 跳过');
+      return false;
+    }
+    if (relate.startsWith(tablePrefix)) {
+      console.log('[isSubTableModel] 字段[' + c.columnName + '] relate[' + relate + '] 为分类树, 跳过');
       return false;
     }
     const colName = c.columnName ? String(c.columnName) : '';
-    return colName.endsWith('_id') || c.componentType === 'input-relate';
+    const isForeignKey = colName.endsWith('_id');
+    if (isForeignKey) {
+      console.log('[isSubTableModel] *** 命中子表! 字段[' + c.columnName + '] relate[' + relate + '] endsWith_id=true componentType=' + c.componentType);
+      return true;
+    }
+    console.log('[isSubTableModel] 字段[' + c.columnName + '] relate[' + relate + '] 列名不以_id结尾, 跳过（input-relate组件默认不计为外键）');
+    return false;
   });
+  console.log('[isSubTableModel] 最终结果:', result);
+  return result;
 }
 
 export function buildSubListSfcTemplate(table, columns) {
+  // 参数验证
+  if (!Array.isArray(columns)) {
+    console.error('[buildSubListSfcTemplate] columns 不是数组:', columns);
+    columns = [];
+  }
+  
+  // 检测是否使用非表格展示形式
+  const displayType = table.listDisplayType || 'table';
+  const DISPLAY_MODES = ['image-text', 'text-only', 'gallery', 'card', 'collapse', 'timeline', 'calendar', 'gantt'];
+  
+  if (DISPLAY_MODES.includes(displayType)) {
+    console.log('[buildSubListSfcTemplate] 检测到非表格展示形式:', displayType, '使用 buildListDisplaySfc 生成');
+    return buildListDisplaySfc(table, columns, displayType);
+  }
+  
+  console.log('[buildSubListSfcTemplate] 使用传统子表模式生成');
   const listCols = columns.filter(c => c.isList === 1);
   const remoteCols = listCols.filter(c => REMOTE_DATA_COMPONENTS.includes(c.componentType));
   const uniqueRemoteCols = Array.from(new Map(remoteCols.map(c => [c.columnName, c])).values());

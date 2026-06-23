@@ -35,13 +35,13 @@ export const EL_COMPONENTS_STRATEGY = {
               <el-switch ${prop} :disabled="isReadOnly" />`,
   "date-picker": (col, prop, value) => `
               <span v-if="isReadOnly">{{ ${value} }}</span>
-              <el-date-picker v-else ${prop} type="date" placeholder="选择日期" style="width: 100%" />`,
+              <el-date-picker v-else ${prop} type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />`,
   "time-picker": (col, prop, value) => `
               <span v-if="isReadOnly">{{ ${value} }}</span>
-              <el-time-picker v-else ${prop} placeholder="选择时间" style="width: 100%" />`,
+              <el-time-picker v-else ${prop} value-format="HH:mm:ss" placeholder="选择时间" style="width: 100%" />`,
   "time-select": (col, prop, value) => `
               <span v-if="isReadOnly">{{ ${value} }}</span>
-              <el-time-select v-else ${prop} placeholder="选择时间" style="width: 100%" />`,
+              <el-time-select v-else ${prop} value-format="HH:mm:ss" placeholder="选择时间" style="width: 100%" />`,
   "rate": (col, prop, value) => `
               <el-rate ${prop} :disabled="isReadOnly" />`,
   "slider": (col, prop, value) => `

@@ -9417,3 +9417,17 @@ VALUES (1, '定时消息发送', 'DEFAULT', 'messageTask.sendScheduledMessages()
 
 INSERT INTO `sys_menu` VALUES (115, '消息中心', 1, 9, 'messageCenter', 'system/notice/noticeList', '', '', 1, 0, 'C', '0', '0', 'system:notice:list', 'message', 'admin', '2026-06-11 00:00:00', 'admin', '2026-06-11 00:00:00', '消息中心', '0');
 
+ALTER TABLE sys_lc_model_table
+ADD COLUMN `tab_position` VARCHAR(20) DEFAULT 'top'
+COMMENT '选项卡位置(top/right/bottom/left)';
+
+ALTER TABLE sys_lc_model_column
+ADD COLUMN `tab_display` VARCHAR(100) DEFAULT NULL
+COMMENT '选项卡显示(非空时该字段放入对应名称的选项卡中)';
+
+-- sys_lc_model_table 新增 list_display_type 字段，用于配置列表页展示形式
+-- 默认值为 table（表格）
+ALTER TABLE sys_lc_model_table ADD COLUMN `list_display_type` varchar(50) DEFAULT 'table' COMMENT '列表页展示形式（table表格 image-text图文 text-only题文 gallery画廊 card卡片 collapse折叠面板 timeline时间轴 calendar日历 gantt甘特图）' AFTER `tab_position`;
+
+-- 更新现有数据，设置默认值
+UPDATE sys_lc_model_table SET list_display_type = 'table' WHERE list_display_type IS NULL OR list_display_type = '';

@@ -19,10 +19,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="isWorkflowEnabled"    column="is_workflow_enabled"    />
         <result property="orderNum"    column="order_num"    />
         <result property="tableCategory"    column="table_category"    />
+        <result property="tabPosition"    column="tab_position"    />
+        <result property="listDisplayType"    column="list_display_type"    />
     </resultMap>
 
     <sql id="selectSysLcModelTableVo">
-        select id, category_id, table_name, module_name, table_comment, create_by, create_time, update_by, update_time, del_flag, flow_code, is_workflow_enabled, order_num, table_category from sys_lc_model_table
+        select id, category_id, table_name, module_name, table_comment, create_by, create_time, update_by, update_time, del_flag, flow_code, is_workflow_enabled, order_num, table_category, tab_position, list_display_type from sys_lc_model_table
     </sql>
 
     <select id="selectByTableName" parameterType="String" resultMap="SysLcModelTableResult">
@@ -69,6 +71,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="isWorkflowEnabled != null">is_workflow_enabled,</if>
             <if test="orderNum != null">order_num,</if>
             <if test="tableCategory != null">table_category,</if>
+            <if test="tabPosition != null">tab_position,</if>
+            <if test="listDisplayType != null">list_display_type,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="id != null">#{id},</if>
@@ -84,6 +88,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="isWorkflowEnabled != null">#{isWorkflowEnabled},</if>
             <if test="orderNum != null">#{orderNum},</if>
             <if test="tableCategory != null">#{tableCategory},</if>
+            <if test="tabPosition != null">#{tabPosition},</if>
+            <if test="listDisplayType != null">#{listDisplayType},</if>
          </trim>
     </insert>
 
@@ -99,6 +105,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="flowCode != null">flow_code = #{flowCode},</if>
             <if test="isWorkflowEnabled != null">is_workflow_enabled = #{isWorkflowEnabled},</if>
             <if test="orderNum != null">order_num = #{orderNum},</if>
+            <if test="tabPosition != null">tab_position = #{tabPosition},</if>
+            <if test="listDisplayType != null">list_display_type = #{listDisplayType},</if>
         </trim>
         where id = #{id}
     </update>
