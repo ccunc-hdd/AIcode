@@ -122,6 +122,7 @@
 <script setup>
 import { ref, watch, inject, getCurrentInstance, onMounted } from 'vue';
 import { ArrowDown } from '@element-plus/icons-vue';
+import { ElMessageBox } from 'element-plus';
 import request from '@/utils/request';
 import { useRouter, useRoute } from 'vue-router';
 import { listPage, addPage } from "@/api/lowCode/page";
@@ -552,15 +553,55 @@ function handleRemove(mod, index) {
 async function handleDelete(mod, index) {
     const field = mod.fields[index];
     try {
-        await proxy.$modal.confirm(`确认要物理删除字段“${field.name}”吗？删除后不可恢复。`);
+        const htmlContent = `
+            <div style="font-size: 14px; color: #606266; line-height: 1.8;">
+                <div style="margin-bottom: 12px; font-weight: bold; color: #303133;">请选择字段“${field.name}”的删除方式：</div>
+                <div style="margin-bottom: 12px;">
+                    <label style="cursor: pointer; display: flex; align-items: flex-start; gap: 8px;">
+                        <input type="radio" name="delType" value="logical" checked style="margin-top: 4px;" />
+                        <div>
+                            <span style="font-weight: bold; color: #409eff;">逻辑删除</span>
+                            <span style="font-size: 12px; color: #909399; display: block;">仅清除低代码配置，保留数据库中的物理字段和数据。</span>
+                        </div>
+                    </label>
+                </div>
+                <div>
+                    <label style="cursor: pointer; display: flex; align-items: flex-start; gap: 8px;">
+                        <input type="radio" name="delType" value="physical" style="margin-top: 4px;" />
+                        <div>
+                            <span style="font-weight: bold; color: #f56c6c;">物理删除</span>
+                            <span style="font-size: 12px; color: #909399; display: block;">同时删除配置以及数据库中的物理字段（不可恢复）。</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+        `;
+
+        await ElMessageBox.confirm(htmlContent, '确认删除', {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            dangerouslyUseHTMLString: true,
+            type: 'warning'
+        });
+
+        const checkedRadio = document.querySelector('input[name="delType"]:checked');
+        const deleteType = checkedRadio ? checkedRadio.value : 'logical';
+        const isPhysical = deleteType === 'physical';
+
         await request({
             url: `/api/lc/model/column/${field.id}`,
-            method: 'delete'
+            method: 'delete',
+            params: {
+                isPhysical: isPhysical
+            }
         });
+
         proxy.$modal.msgSuccess("删除成功");
         mod.fields.splice(index, 1);
     } catch (e) {
-        console.error("删除字段失败", e);
+        if (e !== 'cancel') {
+            console.error("删除字段失败", e);
+        }
     }
 }
 

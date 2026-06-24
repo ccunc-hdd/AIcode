@@ -76,13 +76,15 @@ export default defineConfig(({ mode, command }) => {
         // 设置别名
         '@': path.resolve(__dirname, './src'),
         'tslib': 'tslib/tslib.es6.js',
-        'zlib': path.resolve(__dirname, './src/zlib-shim.js')
+        'zlib': path.resolve(__dirname, './src/zlib-shim.js'),
+        'vue': path.resolve(__dirname, './node_modules/vue/dist/vue.runtime.esm-bundler.js'),
+        'vue-demi': path.resolve(__dirname, './node_modules/vue-demi/lib/index.mjs')
       },
       // https://cn.vitejs.dev/config/#resolve-extensions
       extensions: ['.mjs', '.js', '.ts', '.jsx', '.tsx', '.json', '.vue'],
       // 限制扫描范围，避免扫描到同级目录
       conditions: [],
-      mainFields: ['browser', 'module', 'jsnext:main', 'jsnext', 'main']
+      mainFields: ['module', 'browser', 'jsnext:main', 'jsnext', 'main']
     },
     // 打包配置
     build: {
@@ -126,7 +128,10 @@ export default defineConfig(({ mode, command }) => {
         'vuedraggable',
         'jszip',
         'pako',
-        'tslib'
+        'tslib',
+        '@vue-office/excel',
+        '@vue-office/docx',
+        '@vue-office/pdf'
       ],
       // 排除同级目录的 warm-flow-ui，避免预构建时扫描到
       exclude: [

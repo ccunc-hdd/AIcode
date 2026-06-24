@@ -85,6 +85,13 @@ public interface ISysLcModelService {
     int deleteModelColumnById(Long id);
 
     /**
+     * 删除某列（指定是否物理删除）
+     */
+    default int deleteModelColumnById(Long id, Boolean isPhysical) {
+        return deleteModelColumnById(id);
+    }
+
+    /**
      * 批量修改模型列排序
      * 
      * @param columns 模型列列表

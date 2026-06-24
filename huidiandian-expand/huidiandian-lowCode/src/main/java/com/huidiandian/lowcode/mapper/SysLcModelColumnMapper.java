@@ -97,4 +97,12 @@ public interface SysLcModelColumnMapper {
      */
     List<String> selectRelatedTableNames(@Param("tableName") String tableName);
 
+    /**
+     * 在数据库中物理删除一列
+     *
+     * @param tableName  表名
+     * @param columnName 列名
+     */
+    void dropPhysicalColumn(@Param("tableName") String tableName, @Param("columnName") String columnName);
+
 }

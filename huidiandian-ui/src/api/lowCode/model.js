@@ -88,10 +88,11 @@ export function updateModelColumn(data) {
 }
 
 // 删除模型字段
-export function delModelColumn(id) {
+export function delModelColumn(id, isPhysical) {
     return request({
         url: '/api/lc/model/column/' + id,
-        method: 'delete'
+        method: 'delete',
+        params: { isPhysical }
     })
 }
 // 批量修改模型字段排序

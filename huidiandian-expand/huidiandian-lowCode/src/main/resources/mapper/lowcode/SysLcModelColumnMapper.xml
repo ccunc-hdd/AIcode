@@ -202,4 +202,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         JOIN sys_lc_model_table t ON c.table_id = t.id
         WHERE c.relate = #{tableName} AND c.del_flag = '0' AND t.del_flag = '0'
     </select>
+
+    <!-- 物理删除列 -->
+    <update id="dropPhysicalColumn">
+        ALTER TABLE `${tableName}` DROP COLUMN `${columnName}`
+    </update>
 </mapper>

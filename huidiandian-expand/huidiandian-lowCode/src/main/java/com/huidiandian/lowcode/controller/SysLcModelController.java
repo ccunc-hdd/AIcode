@@ -228,7 +228,8 @@ public class SysLcModelController extends BaseController {
      */
     @PreAuthorize("@ss.hasPermi('lowcode:column:remove')")
     @DeleteMapping("/column/{id}")
-    public AjaxResult removeModelColumn(@PathVariable("id") Long id) {
-        return toAjax(sysLcModelService.deleteModelColumnById(id));
+    public AjaxResult removeModelColumn(@PathVariable("id") Long id,
+            @RequestParam(value = "isPhysical", required = false, defaultValue = "false") Boolean isPhysical) {
+        return toAjax(sysLcModelService.deleteModelColumnById(id, isPhysical));
     }
 }

@@ -486,6 +486,13 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @Transactional(rollbackFor = Exception.class)
     @CacheEvict(value = "lcModelColumn", allEntries = true)
     public int deleteModelColumnById(Long id) {
+        return deleteModelColumnById(id, false);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = "lcModelColumn", allEntries = true)
+    public int deleteModelColumnById(Long id, Boolean isPhysical) {
         SysLcModelColumn modelColumn = sysLcModelColumnMapper.selectById(id);
         if (modelColumn == null) {
             return 0;
@@ -493,6 +500,26 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
         if ("default".equals(modelColumn.getColumnCategory())) {
             throw new ServiceException("删除失败，系统默认字段不允许删除");
+        }
+
+        if (Boolean.TRUE.equals(isPhysical)) {
+            SysLcModelTable table = sysLcModelTableMapper.selectById(modelColumn.getTableId());
+            if (table != null) {
+                int physicalExists = sysLcModelTableMapper.checkPhysicalTableExists(table.getTableName());
+                if (physicalExists > 0) {
+                    int dataCount = sysLcModelTableMapper.countPhysicalTableData(table.getTableName());
+                    if (dataCount > 0) {
+                        throw new ServiceException("当前数据表已有业务数据，如果需要物理删除数据表字段，请先清空数据表的数据。");
+                    }
+                }
+
+                // 执行物理删除 DDL
+                try {
+                    sysLcModelColumnMapper.dropPhysicalColumn(table.getTableName(), modelColumn.getColumnName());
+                } catch (Exception e) {
+                    throw new ServiceException("在数据库中删除物理字段失败：" + e.getMessage());
+                }
+            }
         }
 
         return sysLcModelColumnMapper.deleteById(id);
