@@ -167,7 +167,7 @@ function transformVueSource(vueSource, installedPkgs = []) {
 
   const scriptSetupRegex = /(<script\s+setup[^>]*>)/;
   if (scriptSetupRegex.test(transformed)) {
-    transformed = transformed.replace(scriptSetupRegex, '$1' + consoleSafeguard);
+    transformed = transformed.replace(scriptSetupRegex, (match) => match + consoleSafeguard);
   }
 
   // file-upload 组件内部会拼接 BASE_API，getUploadAction 只返回相对路径；原生 el-upload 模板须自行加 __HC_BASE_API__
@@ -384,7 +384,7 @@ function transformVueSource(vueSource, installedPkgs = []) {
 
   // 将所有 import 提升到 <script setup> 顶部，避免构建时 import→const 后出现 TDZ（request 未初始化）
   transformed = (function hoistImportStatements(source) {
-    const importLineRegex = /^[ \t]*import\s+[^;]+;[ \t]*\r?\n?/gm;
+    const importLineRegex = /^[ \t]*import\s+[^;\r\n]+;?[ \t]*\r?\n?/gm;
     const imports = [];
     const seen = new Set();
     let im;
@@ -402,7 +402,7 @@ function transformVueSource(vueSource, installedPkgs = []) {
     const importBlock = imports.join('\n') + '\n';
     const scriptSetupRegex = /(<script\s+setup[^>]*>)/i;
     if (scriptSetupRegex.test(body)) {
-      return body.replace(scriptSetupRegex, `$1\n${importBlock}`);
+      return body.replace(scriptSetupRegex, (match) => match + '\n' + importBlock);
     }
     return importBlock + body;
   })(transformed);
