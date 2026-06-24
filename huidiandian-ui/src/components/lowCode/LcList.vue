@@ -710,6 +710,11 @@ const props = defineProps({
     type: Boolean,
     default: true
   },
+  // 默认每页查询数量
+  pageSize: {
+    type: Number,
+    default: 10
+  },
   // 布局模式：standard (标准模式)、compact (紧凑模式，适用于狭窄区域)
   layoutMode: {
     type: String,
@@ -737,7 +742,7 @@ const treeRef = ref(null)
 // 搜索表单条件模型
 const queryParams = reactive({
   pageNum: 1,
-  pageSize: 10
+  pageSize: props.pageSize
 })
 
 // 内置表单弹窗的状态管理
@@ -1467,6 +1472,11 @@ watch(() => props.defaultQueryParams, () => {
 
 watch(() => props.showSearch, (val) => {
   showSearch.value = val
+})
+
+watch(() => props.pageSize, (val) => {
+  queryParams.pageSize = val || 10
+  handleQuery()
 })
 
 // --- 导入功能实现 ---

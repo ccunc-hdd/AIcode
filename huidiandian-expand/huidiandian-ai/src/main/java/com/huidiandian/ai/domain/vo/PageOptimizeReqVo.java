@@ -1,0 +1,66 @@
+package com.huidiandian.ai.domain.vo;
+
+import java.util.List;
+
+/**
+ * 页面优化请求参数 VO
+ *
+ * @author huidiandian
+ */
+public class PageOptimizeReqVo {
+
+    /** 页面模板 ID (对应 sys_lc_page_source) */
+    private String templateId;
+
+    /** 主业务表模型 ID (可选) */
+    private String modelId;
+
+    /** 页面分类/应用 ID (可选) */
+    private String pageCategory;
+
+    /** 用户输入的优化需求描述 */
+    private String requirement;
+
+    /** 识别出的自定义组件名列表 */
+    private List<String> customComponents;
+
+    public String getTemplateId() {
+        return templateId;
+    }
+
+    public void setTemplateId(String templateId) {
+        this.templateId = templateId;
+    }
+
+    public String getModelId() {
+        return modelId;
+    }
+
+    public void setModelId(String modelId) {
+        this.modelId = modelId;
+    }
+
+    public String getPageCategory() {
+        return pageCategory;
+    }
+
+    public void setPageCategory(String pageCategory) {
+        this.pageCategory = pageCategory;
+    }
+
+    public String getRequirement() {
+        return requirement;
+    }
+
+    public void setRequirement(String requirement) {
+        this.requirement = requirement;
+    }
+
+    public List<String> getCustomComponents() {
+        return customComponents;
+    }
+
+    public void setCustomComponents(List<String> customComponents) {
+        this.customComponents = customComponents;
+    }
+}

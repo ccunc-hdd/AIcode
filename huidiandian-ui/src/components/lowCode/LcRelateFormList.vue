@@ -8,30 +8,33 @@
         :name="field.columnName"
       >
         <div class="tab-content-pane">
-          <!-- 1. 单条记录，显示修改表单 -->
-          <template v-if="getRelateIds(field.columnName).length === 1">
+          <!-- 1. 数量配置为1，显示修改表单 -->
+          <template v-if="getRelateIds(field.columnName).length > 0 && field.selectLimit === 1">
             <div class="single-form-wrapper animate-fade-in">
               <LcForm
                 :key="`form_${field.columnName}_${getRelateIds(field.columnName)[0]}`"
                 :table-name="field.relate"
                 :id="getRelateIds(field.columnName)[0]"
-                mode="edit"
+                mode="view"
                 layout-mode="compact"
-                @success="() => handleFormSuccessDirect(field.columnName)"
               />
             </div>
           </template>
 
-          <!-- 2. 多条记录，显示列表 -->
-          <template v-else-if="getRelateIds(field.columnName).length > 1">
+          <!-- 2. 其他数量配置，显示列表 -->
+          <template v-else-if="getRelateIds(field.columnName).length > 0">
             <div class="list-wrapper animate-fade-in">
               <LcList
-                :key="`list_${field.columnName}_${getRelateIds(field.columnName).join('-')}`"
+                :key="`list_${field.columnName}`"
                 :table-name="field.relate"
-                :default-query-params="{ ids: getRelateIds(field.columnName).join(',') }"
-                :row-buttons="['edit', 'view', 'delete']"
-                :show-toolbar="true"
-                :show-operations="true"
+                :custom-columns="field.subColumns ? field.subColumns.filter(c => c.isList === 1) : null"
+                :default-query-params="{
+                  relateMainTable: props.tableName,
+                  relateMainId: currentMainId,
+                  relateFieldName: field.columnName
+                }"
+                :show-toolbar="false"
+                :show-operations="false"
                 layout-mode="compact"
                 :show-pagination="getRelateIds(field.columnName).length > 10"
               />
@@ -41,77 +44,19 @@
           <!-- 3. 无关联记录，显示空状态 -->
           <template v-else>
             <div class="empty-wrapper animate-fade-in">
-              <el-empty :description="`暂无关联${field.columnComment || '数据'}`" class="custom-empty">
-                <template #extra>
-                  <div class="empty-actions">
-                    <el-button
-                      type="primary"
-                      icon="Plus"
-                      class="btn-gradient-primary"
-                      @click="triggerPicker(field.columnName)"
-                    >
-                      关联已有数据
-                    </el-button>
-                    <el-button
-                      type="success"
-                      icon="Plus"
-                      class="btn-gradient-success"
-                      @click="openCreateDialog(field.columnName, field.relate)"
-                    >
-                      新建关联数据
-                    </el-button>
-                  </div>
-                </template>
-              </el-empty>
+              <el-empty :description="`暂无关联${field.columnComment || '数据'}`" class="custom-empty" />
             </div>
           </template>
         </div>
       </el-tab-pane>
     </el-tabs>
 
-    <!-- 隐藏的 RelatedField 用于复用弹框选择器 -->
-    <div style="display: none;">
-      <template v-for="field in fieldConfigs" :key="field.columnName">
-        <RelatedField
-          :ref="el => { if (el) relateFieldRefs[field.columnName] = el }"
-          v-model="dummyValues[field.columnName]"
-          :table-name="props.tableName"
-          :column-name="field.columnName"
-          dialog-type="multiple"
-          show-type="title"
-          @change="(list) => handlePickerConfirm(field.columnName, field.relate, list)"
-        />
-      </template>
-    </div>
 
-    <!-- 内置表单新增/修改弹窗 -->
-    <el-dialog
-      v-model="formDialog.open"
-      :title="formDialog.title"
-      width="800px"
-      append-to-body
-      destroy-on-close
-      class="custom-form-dialog"
-    >
-      <div class="dialog-body-wrapper">
-        <LcForm
-          v-if="formDialog.open"
-          :table-name="formDialog.tableName"
-          :id="formDialog.recordId"
-          :mode="formDialog.mode"
-          layout-mode="compact"
-          @success="handleDialogFormSuccess"
-          @cancel="formDialog.open = false"
-        />
-      </div>
-    </el-dialog>
   </div>
 </template>
 
 <script setup name="LcRelateFormList">
-import { ref, reactive, computed, watch, onMounted, getCurrentInstance } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
-import { Connection, Delete, Plus, InfoFilled } from '@element-plus/icons-vue';
+import { ref, computed, watch, onMounted } from 'vue';
 import useMetadataStore from '@/store/modules/metadata';
 import request from '@/utils/request';
 import { listModelColumnWithParam } from '@/api/lowCode/model';
@@ -131,16 +76,6 @@ const props = defineProps({
     type: [String, Number],
     default: null
   },
-  // 需要管理的相关字段名称（支持逗号分隔的字符串或数组，不传则自动扫描全部 input-relate 字段）
-  fields: {
-    type: [String, Array],
-    default: ''
-  },
-  // 父表单数据对象，用于在新增模式下双向绑定
-  form: {
-    type: Object,
-    default: () => null
-  },
   // 支持 v-model
   modelValue: {
     type: String,
@@ -150,7 +85,6 @@ const props = defineProps({
 
 const emit = defineEmits(['update:modelValue', 'change']);
 
-const { proxy } = getCurrentInstance();
 const metadataStore = useMetadataStore();
 const appId = computed(() => sessionStorage.getItem('App-Id'));
 
@@ -164,29 +98,10 @@ const relateIdsMap = ref({});
 // 字段配置列表
 const fieldConfigs = ref([]);
 
-// 用于 RelatedField 弹框的临时变量与 refs
-const dummyValues = reactive({});
-const relateFieldRefs = reactive({});
-
 // 实际的主记录 ID，支持 props.id 和 props.mainId
 const currentMainId = computed(() => props.id || props.mainId);
 
-// 弹出表单的配置
-const formDialog = reactive({
-  open: false,
-  title: '数据操作',
-  tableName: '',
-  recordId: null,
-  mode: 'add',
-  fieldName: ''
-});
 
-// 计算字段列表
-const fieldList = computed(() => {
-  if (!props.fields) return [];
-  if (Array.isArray(props.fields)) return props.fields;
-  return props.fields.split(',').map(s => s.trim()).filter(Boolean);
-});
 
 // 获取对应字段下的 relateId 列表
 const getRelateIds = (fieldName) => {
@@ -198,46 +113,44 @@ async function initConfigs() {
   loading.value = true;
   let configs = [];
   
-  if (props.fields && props.fields.length > 0) {
-    // A. 如果传入了 fields，直接使用传入的相关字段
-    for (const fieldName of fieldList.value) {
-      try {
-        const config = await metadataStore.getFieldConfig(props.tableName, fieldName, appId.value);
-        if (config) {
-          configs.push(config);
+  try {
+    const res = await listModelColumnWithParam({ tableName: props.tableName });
+    if (res.code === 200 && res.data) {
+      const allColumns = Array.isArray(res.data) ? res.data : (res.data.records || []);
+      // 过滤出 componentType 为 input-relate 且 relate 关联表不为空，并且在查看页显示的列
+      const relateColumns = allColumns.filter(c => c.componentType === 'input-relate' && c.relate && c.isDetail === 1);
+      
+      // 按 sortOrder 排序
+      relateColumns.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+      
+      for (const col of relateColumns) {
+        let config = null;
+        try {
+          config = await metadataStore.getFieldConfig(props.tableName, col.columnName, appId.value);
+        } catch (e) {
+          console.error(`获取字段 [${col.columnName}] 缓存配置失败，使用默认配置:`, e);
         }
-      } catch (e) {
-        console.error(`加载字段 [${fieldName}] 的配置失败:`, e);
-      }
-    }
-  } else {
-    // B. 如果没有传入 fields，自动扫描主表的所有 input-relate 字段
-    try {
-      const res = await listModelColumnWithParam({ tableName: props.tableName });
-      if (res.code === 200 && res.data) {
-        const allColumns = Array.isArray(res.data) ? res.data : (res.data.records || []);
-        // 过滤出 componentType 为 input-relate 且 relate 关联表不为空的列
-        const relateColumns = allColumns.filter(c => c.componentType === 'input-relate' && c.relate);
         
-        // 按 sortOrder 排序
-        relateColumns.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+        const finalCol = config || col;
         
-        for (const col of relateColumns) {
-          try {
-            const config = await metadataStore.getFieldConfig(props.tableName, col.columnName, appId.value);
-            if (config) {
-              configs.push(config);
-            } else {
-              configs.push(col);
-            }
-          } catch (e) {
-            configs.push(col);
+        // 动态加载子表的字段数组
+        try {
+          const subRes = await listModelColumnWithParam({ tableName: finalCol.relate });
+          if (subRes.code === 200 && subRes.data) {
+            finalCol.subColumns = Array.isArray(subRes.data) ? subRes.data : (subRes.data.records || []);
+          } else {
+            finalCol.subColumns = [];
           }
+        } catch (e) {
+          console.error(`获取子表 [${finalCol.relate}] 的字段配置失败:`, e);
+          finalCol.subColumns = [];
         }
+        
+        configs.push(finalCol);
       }
-    } catch (e) {
-      console.error(`自动获取表 [${props.tableName}] 的相关字段列定义失败:`, e);
     }
+  } catch (e) {
+    console.error(`加载表 [${props.tableName}] 的相关字段定义失败:`, e);
   }
 
   fieldConfigs.value = configs;
@@ -271,8 +184,8 @@ async function loadRelations(fieldName) {
       relateIdsMap.value[fieldName] = [];
     }
   } else {
-    // B. 新增模式下，直接获取 form 里的值，或 modelValue
-    let val = props.form ? props.form[fieldName] : props.modelValue;
+    // B. 新增模式下，直接获取 modelValue
+    let val = props.modelValue;
     let ids = [];
     if (Array.isArray(val)) {
       ids = val.map(item => typeof item === 'object' && item !== null ? item.id : item);
@@ -291,155 +204,7 @@ async function loadRelations(fieldName) {
   }
 }
 
-// 触发 RelatedField 的弹框选择
-function triggerPicker(fieldName) {
-  const refObj = relateFieldRefs[fieldName];
-  if (refObj) {
-    refObj.handleOpenDialog();
-  } else {
-    ElMessage.warning('选择器初始化中，请稍后再试');
-  }
-}
 
-// 弹框选择确认
-function handlePickerConfirm(fieldName, relateTable, list) {
-  if (!list || list.length === 0) return;
-  const ids = list.map(item => Number(item.id));
-  handleBind(fieldName, relateTable, ids);
-}
-
-// 绑定操作
-async function handleBind(fieldName, relateTable, ids) {
-  if (currentMainId.value) {
-    // 修改模式下，调用后端 bind 接口建立物理关系
-    try {
-      loading.value = true;
-      const res = await request({
-        url: '/lowCode/data/relations/bind',
-        method: 'post',
-        data: {
-          mainTable: props.tableName,
-          mainId: currentMainId.value,
-          fieldName: fieldName,
-          relateTable: relateTable,
-          relateIds: ids
-        }
-      });
-      if (res.code === 200) {
-        ElMessage.success('关联关系绑定成功');
-        await loadRelations(fieldName);
-      }
-    } catch (e) {
-      console.error('绑定关系失败:', e);
-    } finally {
-      loading.value = false;
-    }
-  } else {
-    // 新增模式下，直接修改前端临时数组，并同步给父级
-    const currentIds = relateIdsMap.value[fieldName] || [];
-    const newIds = [...new Set([...currentIds, ...ids])];
-    syncToParent(fieldName, newIds);
-  }
-}
-
-// 解绑确认
-function confirmUnbind(fieldName, relateTable, relateId) {
-  ElMessageBox.confirm('确定要解除此关联关系吗？(该操作仅解绑关联，不会物理删除关联数据的原始记录)', '系统提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning'
-  }).then(() => {
-    handleUnbind(fieldName, relateTable, [Number(relateId)]);
-  }).catch(() => {});
-}
-
-// 执行解绑
-async function handleUnbind(fieldName, relateTable, ids) {
-  if (currentMainId.value) {
-    try {
-      loading.value = true;
-      const res = await request({
-        url: '/lowCode/data/relations/unbind',
-        method: 'post',
-        data: {
-          mainTable: props.tableName,
-          mainId: currentMainId.value,
-          fieldName: fieldName,
-          relateTable: relateTable,
-          relateIds: ids
-        }
-      });
-      if (res.code === 200) {
-        ElMessage.success('关联解除绑定成功');
-        await loadRelations(fieldName);
-      }
-    } catch (e) {
-      console.error('解除关系失败:', e);
-    } finally {
-      loading.value = false;
-    }
-  } else {
-    // 新增模式，前端移除并同步
-    const currentIds = relateIdsMap.value[fieldName] || [];
-    const newIds = currentIds.filter(id => !ids.includes(Number(id)));
-    syncToParent(fieldName, newIds);
-  }
-}
-
-// 同步数据回父组件或触发更新事件
-function syncToParent(fieldName, ids) {
-  relateIdsMap.value[fieldName] = ids;
-  const idsStr = ids.join(',');
-  if (props.form) {
-    props.form[fieldName] = idsStr;
-  }
-  emit('update:modelValue', idsStr);
-  emit('change', { fieldName, ids });
-}
-
-// 单条表单保存成功直接刷新
-async function handleFormSuccessDirect(fieldName) {
-  ElMessage.success('关联数据修改成功');
-  await loadRelations(fieldName);
-}
-
-// 打开弹窗新建
-function openCreateDialog(fieldName, relateTable) {
-  formDialog.tableName = relateTable;
-  formDialog.recordId = null;
-  formDialog.mode = 'add';
-  formDialog.title = '新建并关联记录';
-  formDialog.fieldName = fieldName;
-  formDialog.open = true;
-}
-
-// 打开弹窗编辑
-function openEditDialog(fieldName, relateTable, id) {
-  formDialog.tableName = relateTable;
-  formDialog.recordId = id;
-  formDialog.mode = 'edit';
-  formDialog.title = '修改关联记录';
-  formDialog.fieldName = fieldName;
-  formDialog.open = true;
-}
-
-// 弹窗内的表单保存成功后回调
-async function handleDialogFormSuccess(data) {
-  formDialog.open = false;
-  const fieldName = formDialog.fieldName;
-  const relateTable = formDialog.tableName;
-  
-  if (formDialog.mode === 'add') {
-    const newId = Number(data.id || data);
-    if (newId) {
-      // 自动与主记录绑定
-      await handleBind(fieldName, relateTable, [newId]);
-    }
-  } else {
-    ElMessage.success('修改成功');
-    await loadRelations(fieldName);
-  }
-}
 
 // 监听主ID和字段配置变化，重新加载数据
 watch(() => currentMainId.value, () => {
@@ -450,9 +215,7 @@ watch(() => currentMainId.value, () => {
   }
 });
 
-watch(() => props.fields, () => {
-  initConfigs();
-});
+
 
 onMounted(() => {
   initConfigs();

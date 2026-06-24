@@ -31,15 +31,15 @@
             </div>
             <!-- PDF -->
             <div v-else-if="fileType === 'pdf'" class="preview-office-wrap">
-                <VueOfficePdf :src="fileUrl" />
+                <VueOfficePdf v-if="isPreviewReady && fileUrl" :src="fileUrl" />
             </div>
             <!-- Word -->
             <div v-else-if="fileType === 'docx'" class="preview-office-wrap">
-                <VueOfficeDocx :src="fileUrl" />
+                <VueOfficeDocx v-if="isPreviewReady && fileUrl" :src="fileUrl" />
             </div>
             <!-- Excel -->
             <div v-else-if="fileType === 'excel'" class="preview-office-wrap">
-                <VueOfficeExcel :src="fileUrl" />
+                <VueOfficeExcel v-if="isPreviewReady && fileUrl" :src="fileUrl" />
             </div>
             <!-- 不支持类型 -->
             <div v-else class="preview-unsupported">
@@ -132,6 +132,8 @@ const handleClose = () => {
     window.close();
 };
 
+const isPreviewReady = ref(false);
+
 onMounted(async () => {
     if (fileName.value) {
         document.title = fileName.value + ' - 文件预览';
@@ -145,6 +147,9 @@ onMounted(async () => {
             const t = typeof res === 'object' ? (res.data !== undefined ? res.data : res) : res;
             if (t) {
                 ticket.value = t;
+                setTimeout(() => {
+                    isPreviewReady.value = true;
+                }, 100);
             } else {
                 ElMessage.error('获取访问票据失败');
             }
@@ -152,6 +157,10 @@ onMounted(async () => {
             console.error('Fetch ticket error:', error);
             // ElMessage.error('系统异常，无法获取访问权限');
         }
+    } else {
+        setTimeout(() => {
+            isPreviewReady.value = true;
+        }, 100);
     }
 });
 </script>

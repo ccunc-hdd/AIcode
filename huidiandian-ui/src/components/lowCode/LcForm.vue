@@ -145,6 +145,26 @@ import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import { listModelColumnWithParam } from '@/api/lowCode/model'
 
+function safeJsonParse(str) {
+  if (!str) return [];
+  try {
+    const trimmed = str.trim();
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      const processedStr = trimmed
+        .replace(/:\s*(-?\d{15,})(?=\s*[,}\]])/g, ': "$1"')
+        .replace(/([\[,]\s*)(-?\d{15,})(?=\s*[,}\]])/g, '$1"$2"');
+      return JSON.parse(processedStr);
+    }
+    return trimmed;
+  } catch (e) {
+    try {
+      return JSON.parse(str);
+    } catch (err) {
+      return [];
+    }
+  }
+}
+
 const { proxy } = getCurrentInstance()
 
 /**
@@ -238,7 +258,7 @@ const auditFormRef = ref(null)
 const modelId = ref(null) // 表配置主键 ID
 
 // 上传类组件类型列表
-const UPLOAD_COMPONENTS = ['upload', 'image-upload', 'audio', 'video', 'upload-image', 'upload-file', 'image', 'file']
+const UPLOAD_COMPONENTS = ['upload', 'image-upload', 'audio', 'video']
 
 // 是否为只读模式 (详情及审批状态为只读)
 const isReadOnly = computed(() => props.mode === 'detail' || props.mode === 'view' || props.mode === 'audit')
@@ -267,8 +287,8 @@ const rules = computed(() => {
   const r = {}
   activeColumns.value.forEach(col => {
     const fieldRules = []
-    if (col.isRequired === 1) {
-      const type = ['select', 'options', 'cascader', 'tree-select', 'radio', 'checkbox-group', 'transfer', 'date', 'datetime', 'related', 'input-relate', 'relate-user', 'relate-dept', 'dept'].includes(col.componentType)
+    if (col.isRequired == 1  || col.isRequired === true) {
+      const type = ['select', 'cascader', 'tree-select', 'radio', 'checkbox', 'transfer', 'date-picker', 'time-picker', 'time-select', 'input-relate', 'relate-user', 'relate-dept', 'dept'].includes(col.componentType)
         ? 'change'
         : 'blur'
       fieldRules.push({ required: true, message: `请输入/选择 ${col.columnComment}`, trigger: type })
@@ -299,7 +319,7 @@ const getLabel = (options, value) => {
   if (!options || options.length === 0 || value === undefined || value === null || value === '') return value
   let valArr = value
   if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
-    try { valArr = JSON.parse(value) } catch (e) { valArr = value }
+    try { valArr = safeJsonParse(value) } catch (e) { valArr = value }
   }
   const resolve = (val) => {
     const stack = [...options]
@@ -418,7 +438,7 @@ const loadRecordData = async () => {
         if (UPLOAD_COMPONENTS.includes(col.componentType)) {
           if (row[col.columnName] && typeof row[col.columnName] === 'string') {
             try {
-              row[col.columnName] = JSON.parse(row[col.columnName])
+              row[col.columnName] = safeJsonParse(row[col.columnName])
             } catch (e) {
               row[col.columnName] = []
             }

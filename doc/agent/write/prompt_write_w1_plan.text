@@ -1,3 +1,4 @@
+```text
 # 【一键编写 Agent 专用】
 > 本提示词仅供页面模板设计工作台「AI一键编写」流水线使用。
 > 与「编写代码」(prompt 129/115) 提示词相互独立，请勿混用。
@@ -11,7 +12,7 @@
 
 ## 0. 成功标准
 1. 准确判定 `pageType`（四类之一）。
-2. 为每个数据区块指定合适的组件类型——既可以是低代码组件（`lc-list` / `lc-form` / `lc-stats` / `lc-chart` / `lc-button-link` / `lc-audit-record` / `lc-todo-list` / `lc-message-list`），也可以是 `native`（原生 Vue + ElementPlus 实现）。
+2. 为每个数据区块指定合适的组件类型——既可以是低代码组件（`lc-list` / `lc-form` / `lc-stats` / `lc-chart` / `lc-button-link` / `lc-audit-record` / `lc-todo-list` / `lc-message-list` / `lc-relate-form-list`），也可以是 `native`（原生 Vue + ElementPlus 实现）。
 3. **⚠️ CRITICAL - 所有 `tableName` 必须 100% 来自附录 B 的物理表名清单 `{child_nodes_modules_tableNames}`，绝对禁止捏造、猜测或使用任何不在白名单中的表名！** 如果设计说明描述的需求找不到对应的表名，应使用主表 `{target_module_tableName}`，或说明该需求无法实现。
 4. **⚠️ CRITICAL — 外键列必须是源表的物理列**：规划子表的 `parentKey`（外键列）、或 native 数据服务的关联字段时，该外键列必须确实存在于**持有外键的那张表**的字段白名单（附录 B）中。绝对禁止使用任何不在白名单中的列名作为 JOIN 关联条件或外键描述。
 5. 列表/表单区块**不需要**自定义 SQL 服务（由 `LcList`/`LcForm` 内置接口承载）。
@@ -50,6 +51,7 @@
 |------|----------|
 | 需要增删改查、分页筛选的行级数据明细 | `lc-list` |
 | 独立表单页或主从页右侧表单 | `lc-form` |
+| 详情或表单页中展示关联子表数据，以 Tab 页签方式展示，自动适配渲染 | `lc-relate-form-list` |
 | 聚合指标数字展示（只看不操作） | `lc-stats` |
 | ECharts 图表 | `lc-chart` |
 | 当前用户待办流程任务 | `lc-todo-list` |
@@ -113,10 +115,17 @@
 - **⚠️ CRITICAL - 操作/审批历史**：只要页面设计说明中提到“操作历史”、“审核日志”、“审批日志”、“审批历史”、“审批轨迹”等以时间线或列表记录审批/操作过程的区块，必须且只能规划为 `lc-audit-record` 组件，绝对禁止使用原生的 `el-timeline` 规划为 `native` 区块。
 
 ### 3.8 待办提醒与消息通知 → `lc-todo-list` / `lc-message-list` (CRITICAL)
-- **⚠️ CRITICAL - 待办与消息**：只要页面设计说明中出现“待办提醒”、“待办任务”、“待审核提醒”、“消息提醒”、“消息通知”、“通知公告”、“系统消息”、“待办通知”等需求：
+- **⚠️ CRITICAL - 待办与消息**：只要设计说明中出现“待办提醒”、“待办任务”、“待审核提醒”、“消息提醒”、“消息通知”、“通知公告”、“系统消息”、“待办通知”等需求：
   - 无论其设计描述如何细致（如要求显示数量、带有处理按钮、点击跳转交互等，即使描述中包含了复杂的自定义展示逻辑），必须且只能规划为 `lc-todo-list`（在右侧/窄区域时配置 `simple: true`）或 `lc-message-list`！
   - 如果该待办/消息区位于侧边栏、右侧栏或分栏中的窄区域，必须指定配置 `simple: true`。
   - 绝对禁止将此类通用待办/消息区块规划为原生 `native` 区块！
+
+### 3.9 关联子表列表/详情页签组件 → `lc-relate-form-list`
+- 常用于详情页、表单页。自动解析当前表下所有关联字段，以 Tab 页签方式展示，根据关联的数据量自动渲染为 `LcForm`（单条数据）或 `LcList`（多条数据）。
+- **⚠️ 选用原则（CRITICAL）**：如果设计说明提及详情页、表单页需要展示多个关联子表的数据明细（即需要以 Tab 页签展现各种从表/关联表信息），**必须规划为单个 `lc-relate-form-list`**，绝对禁止将其拆分为多个独立的 `lc-list` 并放入 `el-tabs` 中。
+- 必须规划属性：
+  - `tableName`：物理主表名。
+  - `id` / `mainId`：关联的主表记录 ID 变量绑定（通常为 `recordId` 或 `activeId`）。
 
 ### 3.7 原生 Vue 展示区块 → `native`
 以下场景应规划为 `native`，由 W3 使用原生 Vue/ElementPlus 组件实现：
@@ -228,7 +237,7 @@
 </mapping_json>
 ```
 
-`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button-link` | `lc-audit-record` | `lc-todo-list` | `lc-message-list`。
+`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button-link` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list`。
 
 `nativeBlocks[]` 用于描述所有由原生 Vue/ElementPlus 实现的动态展示区块，若无则为空数组 `[]`。
 
@@ -247,6 +256,7 @@
 - [ ] **CRITICAL**：进度条、状态标签汇总、描述列表、摘要卡片等**展示性**区块，已规划为 `nativeBlocks[]`，不强行塞入 lc 组件。
 - [ ] 布局外壳（el-tabs、el-row/el-col 分栏）无需规划为 component 或 nativeBlock，由 W3 按 layoutShell 自动处理。
 - [ ] **⚠️ CRITICAL — 外键列归属**：`services[]` / `subTables[].parentKey` / `nativeBlocks[]` 中规划的所有关联列，已在附录 B 对应表的字段白名单中逐一确认存在；不存在的列已按照 5.1 节降级处理（改为 `'' AS 别名` 或删除该 JOIN 规划），绝对无「主表不存在的列当 ON 条件」的情况。
+- [ ] **CRITICAL**：关联子表列表页签使用 `lc-relate-form-list`，并配置了 `tableName` 与 `id`/`mainId` 的变量绑定。
 
 ---
 

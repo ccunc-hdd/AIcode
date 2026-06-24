@@ -164,7 +164,7 @@ async function handleConfirmSubmit() {
                 flatNodes.push({
                     id: item.id,
                     tempId: item.tempId,
-                    name: item.name,
+                    label: item.name,
                     nodeType: item.nodeType,
                     modelId: item.modelId,
                     parentId: item.parentId,

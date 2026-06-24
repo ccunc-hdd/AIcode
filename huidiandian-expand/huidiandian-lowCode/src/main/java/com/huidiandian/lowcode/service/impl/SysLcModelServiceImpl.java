@@ -513,7 +513,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             } else {
                 if (StringUtils.isEmpty(column.getColumnName())) {
                     if (StringUtils.isNotEmpty(column.getColumnComment())) {
-                        column.setColumnName(PinyinUtils.getStrFirstSpell(column.getColumnComment().trim()));
+                        column.setColumnName(PinyinUtils.getStrFirstSpell(column.getColumnComment().replaceAll("[\\s\\p{C}]", "")));
                     } else {
                         continue;
                     }

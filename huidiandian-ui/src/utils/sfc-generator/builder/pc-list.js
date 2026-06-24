@@ -702,11 +702,31 @@ const getFormPath = () => {
   return path;
 };
 
+const safeJsonParse = (str) => {
+  if (!str) return [];
+  try {
+    const trimmed = str.trim();
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      const processedStr = trimmed
+        .replace(/:\\s*(-?\\d{15,})(?=\\s*[,}\\]])/g, ': "$1"')
+        .replace(/([\\[,]\\s*)(-?\\d{15,})(?=\\s*[,}\\]])/g, '$1"$2"');
+      return JSON.parse(processedStr);
+    }
+    return trimmed;
+  } catch (e) {
+    try {
+      return JSON.parse(str);
+    } catch (err) {
+      return [];
+    }
+  }
+};
+
 const getLabel = (options, value) => {
   if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
   let valArr = value;
   if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
-    try { valArr = JSON.parse(value); } catch (e) { valArr = value; }
+    try { valArr = safeJsonParse(value); } catch (e) { valArr = value; }
   }
   const getValueLabel = (val) => {
     const stack = [...options];

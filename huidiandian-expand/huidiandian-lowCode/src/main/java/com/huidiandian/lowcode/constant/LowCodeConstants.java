@@ -101,6 +101,10 @@ public class LowCodeConstants {
         public static final List<String> UPLOAD_COMPONENTS = Collections.unmodifiableList(
                         Arrays.asList("upload", "image-upload"));
 
+        /** 支持关联配置的组件类型 (关系存放在中间表中) */
+        public static final List<String> RELATION_COMPONENTS = Collections.unmodifiableList(
+                        Arrays.asList("input-relate", "relate-user"));
+
         /** 支持远程数据源配置的组件类型 */
         public static final List<String> REMOTE_DATA_COMPONENTS = Collections.unmodifiableList(
                         Arrays.asList(

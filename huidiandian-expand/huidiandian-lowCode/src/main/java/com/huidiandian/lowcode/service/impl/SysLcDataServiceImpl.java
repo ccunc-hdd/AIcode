@@ -359,6 +359,15 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         if (StringUtils.isNotEmpty(idsVal != null ? idsVal.toString() : null)) {
             safeParams.put("ids", idsVal);
         }
+        // 透传中间表关联查询参数
+        Object relateMainTable = queryParams.get("relateMainTable");
+        Object relateMainId = queryParams.get("relateMainId");
+        Object relateFieldName = queryParams.get("relateFieldName");
+        if (relateMainTable != null && relateMainId != null && relateFieldName != null) {
+            safeParams.put("relateMainTable", relateMainTable.toString());
+            safeParams.put("relateMainId", relateMainId);
+            safeParams.put("relateFieldName", relateFieldName.toString());
+        }
         if (queryParams.containsKey("dataScopeSql")) {
             safeParams.put("dataScopeSql", queryParams.get("dataScopeSql"));
         }
@@ -587,7 +596,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
 
         for (SysLcModelColumn col : columns) {
             String componentType = col.getComponentType();
-            if (isRelationOrUploadComponent(componentType) && !"input-relate".equals(componentType)) {
+            if (LowCodeConstants.UPLOAD_COMPONENTS.contains(componentType)) {
                 String key = col.getColumnName();
                 String idsStr = null;
 
@@ -1766,8 +1775,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     }
 
     private boolean isRelationOrUploadComponent(String type) {
-        return "input-relate".equals(type) 
-            || "relate-user".equals(type);
+        return LowCodeConstants.RELATION_COMPONENTS.contains(type);
     }
 
     @Override
