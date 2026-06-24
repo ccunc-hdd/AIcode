@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-WRITE_DIR = Path("/Volumes/MacData/projects/base-ry/doc/agent/write")
+WRITE_DIR = Path(__file__).resolve().parents[3] / "doc" / "agent" / "write"
 OUT_SQL = Path(__file__).resolve().parent / "insert_prompts_agent_write.sql"
 
 PROMPTS = [

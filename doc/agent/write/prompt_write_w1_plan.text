@@ -69,8 +69,9 @@
 3. **CRITICAL - 统计/图表防降级**：指标卡和图表不论当前数据服务 JSON (`generated_json_config`) 是否为空或数据库中是否已经注册对应编码，必须无条件规划为 `lc-stats` 或 `lc-chart` 并指定符合前缀规范的 `serviceCode`。
 
 ### 3.1 列表区 → `lc-list`
-- 主列表、子表明细均使用 `lc-list`，配置 `table-name`。
-- 子表必须规划 `parentKey`（子表关联主表的外键物理列名，如 `nrfb_id`）。
+- 仅主列表或独立全宽明细展示页使用 `lc-list`，配置 `table-name`。
+- **⚠️ 关联子表明细规划（CRITICAL）**：如果页面是详情页（`standalone_form` 详情/查看模式）或表单页，且有从表/子表关联数据需要展示，**绝对禁止**将该从表/子表数据明细规划为独立的 `lc-list` 组件，必须按照 3.9 节规划为单个 `lc-relate-form-list` 组件。只有在不属于以关联子表页签形式展示的独立全宽列表，才允许在 components 中使用 `lc-list`。
+- 子表如果确实需要独立全宽展示，必须规划 `parentKey`（子表关联主表的外键物理列名，如 `nrfb_id`）。
 - 左树过滤：规划 `showTree`、`treeTableName`、`treeRelationField`、`treeTitle`。
   - **CRITICAL**：左树是 `lc-list` 的**内置**功能，不需要独立左树组件。`components[]` 中不得出现 any view-type="tree" 的 `lc-list` 条目，左树和主列表必须合并为一个 `lc-list`。
 - 主从页内嵌列表：`formOpenType` 必须为 `custom`。
@@ -122,9 +123,9 @@
 
 ### 3.9 关联子表列表/详情页签组件 → `lc-relate-form-list`
 - 常用于详情页、表单页。自动解析当前表下所有关联字段，以 Tab 页签方式展示，根据关联的数据量自动渲染为 `LcForm`（单条数据）或 `LcList`（多条数据）。
-- **⚠️ 选用原则（CRITICAL）**：如果设计说明提及详情页、表单页需要展示多个关联子表的数据明细（即需要以 Tab 页签展现各种从表/关联表信息），**必须规划为单个 `lc-relate-form-list`**，绝对禁止将其拆分为多个独立的 `lc-list` 并放入 `el-tabs` 中。
+- **⚠️ 选用原则（CRITICAL）**：如果页面是详情页（即 `standalone_form` 的详情/查看模式）或表单页，且页面设计说明或表关系中提及需要展示子表/关联表/从表的数据明细（无论是一个还是多个从表数据，且无论该关联关系是否存放在中间关系表中），**必须唯一规划一个 `lc-relate-form-list` 组件**，该组件的 `tableName` 必须配置为**当前主表的物理表名**（例如 `lc_gzjh`），**绝对禁止**在此页面中规划任何用于展示子表数据的独立 `lc-list` 或 `lc-form` 组件，更绝对禁止手动在模板中编写 `el-tab-pane` 并放置独立的 `lc-list`。
 - 必须规划属性：
-  - `tableName`：物理主表名。
+  - `tableName`：物理主表名（⚠️ CRITICAL: 必须是主表的物理表名，而非从表/子表的表名！）。
   - `id` / `mainId`：关联的主表记录 ID 变量绑定（通常为 `recordId` 或 `activeId`）。
 
 ### 3.7 原生 Vue 展示区块 → `native`
@@ -256,7 +257,7 @@
 - [ ] **CRITICAL**：进度条、状态标签汇总、描述列表、摘要卡片等**展示性**区块，已规划为 `nativeBlocks[]`，不强行塞入 lc 组件。
 - [ ] 布局外壳（el-tabs、el-row/el-col 分栏）无需规划为 component 或 nativeBlock，由 W3 按 layoutShell 自动处理。
 - [ ] **⚠️ CRITICAL — 外键列归属**：`services[]` / `subTables[].parentKey` / `nativeBlocks[]` 中规划的所有关联列，已在附录 B 对应表的字段白名单中逐一确认存在；不存在的列已按照 5.1 节降级处理（改为 `'' AS 别名` 或删除该 JOIN 规划），绝对无「主表不存在的列当 ON 条件」的情况。
-- [ ] **CRITICAL**：关联子表列表页签使用 `lc-relate-form-list`，并配置了 `tableName` 与 `id`/`mainId` 的变量绑定。
+- [ ] **CRITICAL**：如果是详情页、表单页，且需要展示关联的从表/子表数据（无论是一个还是多个子表），必须规划使用 `lc-relate-form-list`，绝对禁止直接规划 `lc-list` 并在页签中手写。同时已配置了 `tableName` 与 `id`/`mainId` 的变量绑定。
 
 ---
 
