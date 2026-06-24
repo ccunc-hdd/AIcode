@@ -123,6 +123,9 @@
               <el-button type="primary" icon="Plus" @click="handleAdd" v-if="canOperate && getButtonTypes(normalizedToolbarButtons).includes('add')">
                 {{ normalizedToolbarButtons.find(b => b.type === 'add')?.label || '新增' }}
               </el-button>
+              <el-button type="success" plain icon="Edit" :disabled="selectedRows.length !== 1" @click="handleEdit(selectedRows[0])" v-if="canOperate && getButtonTypes(normalizedToolbarButtons).includes('edit')">
+                {{ normalizedToolbarButtons.find(b => b.type === 'edit')?.label || '修改' }}
+              </el-button>
               <el-button type="primary" plain icon="DocumentCopy" :disabled="selectedRows.length !== 1" @click="handleToolbarCopy" v-if="canOperate && getButtonTypes(normalizedToolbarButtons).includes('copy')">
                 {{ normalizedToolbarButtons.find(b => b.type === 'copy')?.label || '复制' }}
               </el-button>
@@ -195,7 +198,7 @@
                     <span v-else>{{ scope.row.audit_status }}</span>
                   </span>
                   <!-- 图片类型自动预览渲染 -->
-                  <span v-else-if="col.componentType === 'upload-image' || col.componentType === 'image'">
+                  <span v-else-if="col.componentType === 'image-upload'">
                     <el-image
                       v-if="scope.row[col.columnName]"
                       style="width: 40px; height: 40px; border-radius: 4px;"
@@ -204,6 +207,10 @@
                       preview-teleported
                     />
                     <span v-else>-</span>
+                  </span>
+                  <!-- 附件类型渲染 -->
+                  <span v-else-if="col.componentType === 'upload' || col.componentType === 'file' || col.componentType === 'upload-file'">
+                    <file-upload :modelValue="scope.row[col.columnName]" :disabled="true" />
                   </span>
                   <!-- 下拉/单选选项类翻译渲染 -->
                   <span v-else-if="isOptionsField(col)">
@@ -680,10 +687,10 @@ const props = defineProps({
     type: Object,
     default: () => ({})
   },
-  // 工具栏显示的按钮列表，可选值：add (新增)、batchDelete (批量删除)、batchSubmitReview (批量提审)、batchAudit (批量审核)、import (导入)、export (导出)、batchEdit (批量修改)
+  // 工具栏显示的按钮列表，可选值：add (新增)、edit (修改)、batchDelete (批量删除)、batchSubmitReview (批量提审)、batchAudit (批量审核)、import (导入)、export (导出)、batchEdit (批量修改)
   toolbarButtons: {
     type: Array,
-    default: () => ['add', 'batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit', 'copy']
+    default: () => ['add','edit','copy','batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit']
   },
   // 是否显示高级搜索按钮
   showAdvanced: {
@@ -782,7 +789,7 @@ const hasAuditStatus = computed(() => {
 const batchFields = computed(() => {
   return listColumns.value.filter(col => {
     return !['id', 'audit_status', 'createTime', 'updateTime', 'delFlag', 'userId', 'deptId', 'unitId'].includes(col.columnName) &&
-           !['upload-image', 'image', 'upload', 'file'].includes(col.componentType)
+           !['image-upload', 'upload'].includes(col.componentType)
   })
 })
 
@@ -1123,6 +1130,7 @@ const getImgPreviewUrl = (val) => {
   const firstFile = val.split(',')[0]
   return firstFile.startsWith('http') ? firstFile : window.location.origin + baseUrl + '/file/' + firstFile
 }
+
 
 // 选项列数据初始化获取
 const loadFieldOptions = async (col) => {

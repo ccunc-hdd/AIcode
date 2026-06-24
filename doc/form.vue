@@ -3,35 +3,30 @@
     <el-tabs v-model="activeTab" class="detail-tabs">
       <!-- 基本信息页签 -->
       <el-tab-pane label="基本信息" name="basic">
-        <!-- LC_BLOCK: tab_basic_info -->
-        <lc-form :key="recordId" table-name="lc_gzjh" :id="recordId" :mode="formMode" layout-:mode="formMode" @success="handleFormSuccess" />
+        <!-- LC_BLOCK: tab-基本信息 -->
+        <lc-form ref="basicFormRef" table-name="lc_gzjh" :id="recordId" :mode="formMode" layout-mode="standard" @success="handleFormSuccess" />
         <!-- /LC_BLOCK -->
       </el-tab-pane>
 
       <!-- 计划事项页签 -->
-      <el-tab-pane label="计划事项" name="planItems">
-        <!-- LC_BLOCK: tab_plan_items -->
-        <lc-list
+      <el-tab-pane label="计划事项" name="items">
+        <!-- LC_BLOCK: tab-计划事项 -->
+        <lc-relate-form-list
           v-if="recordId"
-          ref="planItemsListRef"
-          table-name="lc_jhsx"
-          :default-query-params="{ gzlc: recordId }"
-          :toolbar-buttons="['add']"
-          :row-buttons="['view', 'edit', 'delete']"
-          :show-advanced="false"
-          form-open-type="dialog"
-          layout-mode="standard"
+          table-name="lc_gzjh"
+          :id="recordId"
+          :main-id="recordId"
         />
         <!-- /LC_BLOCK -->
         <div v-else class="empty-tip">请先保存基本信息后再管理计划事项</div>
       </el-tab-pane>
 
       <!-- 审批记录页签 -->
-      <el-tab-pane label="审批记录" name="auditRecord">
-        <!-- LC_BLOCK: tab_audit_record -->
+      <el-tab-pane label="审批记录" name="audit">
+        <!-- LC_BLOCK: tab-审批记录 -->
         <lc-audit-record
           v-if="recordId"
-          :instance-id="instanceId"
+          :instance-id="recordId"
         />
         <!-- /LC_BLOCK -->
         <div v-else class="empty-tip">暂无审批记录</div>
@@ -68,43 +63,55 @@ const formMode = computed(() => {
 
 
 const activeTab = ref('basic');
-const instanceId = computed(() => route.query.instanceId || '');
+const basicFormRef = ref(null);
 
-const planItemsListRef = ref(null);
-
-const handleFormSuccess = () => {
-  router.back();
+const handleFormSuccess = (data) => {
+  const newId = (data && typeof data === 'object') ? data.id : data;
+  if (newId) {
+    router.replace({
+      path: route.path,
+      query: { ...route.query, id: newId, mode: 'edit' }
+    });
+  } else {
+    router.back();
+  }
 };
 </script>
 
 <style scoped>
 .gzjh-detail-page {
-  width: 100%;
   height: calc(100vh - 84px);
-  overflow-y: auto;
-  padding: 16px;
-  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: #f5f7fa;
 }
 
 .detail-tabs {
-  height: 100%;
+  flex: 1;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
+}
+
+.detail-tabs :deep(.el-tabs__header) {
+  margin: 0;
+  padding: 0 20px;
+  background: #fff;
+  border-bottom: 1px solid #e4e7ed;
 }
 
 .detail-tabs :deep(.el-tabs__content) {
   flex: 1;
   overflow-y: auto;
-  min-height: 0;
-}
-
-.detail-tabs :deep(.el-tab-pane) {
-  height: 100%;
+  padding: 20px;
 }
 
 .empty-tip {
-  text-align: center;
-  padding: 40px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 200px;
   color: #909399;
   font-size: 14px;
 }

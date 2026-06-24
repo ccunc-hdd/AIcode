@@ -143,7 +143,7 @@ import { ref, reactive, onMounted, computed, watch, getCurrentInstance } from 'v
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
-import { listModelColumnWithParam } from '@/api/lowCode/model'
+import { listBusinessColumnSimple } from '@/api/lowCode/model'
 
 function safeJsonParse(str) {
   if (!str) return [];
@@ -341,7 +341,7 @@ const getUploadAction = () => `/lowCode/file/upload/${props.tableName}`
 const loadModelColumns = async () => {
   loading.value = true
   try {
-    const res = await listModelColumnWithParam({ tableName: props.tableName })
+    const res = await listBusinessColumnSimple(props.tableName)
     if (res.code === 200 && res.data) {
       // 依 sortOrder 排序
       const list = Array.isArray(res.data) ? res.data : (res.data.records || [])

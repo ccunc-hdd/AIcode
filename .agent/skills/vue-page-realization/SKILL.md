@@ -1,3 +1,5 @@
+
+
 ---
 name: vue-page-realization
 description: Guides the AI to systematically implement all frontend and backend functions for a given Vue page. Focuses on parsing Vue models, auditing/reusing existing system APIs (e.g., depts, trees, generic CRUD), and generating high-quality, Alibaba Java standard compliant backend code (Entity, Controller, Service, Mapper, and XML) if no matching database models exist.

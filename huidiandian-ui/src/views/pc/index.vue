@@ -592,12 +592,15 @@ const goToMoreTodo = () => {
 </script>
 
 <style>
-/* 仅在首页工作台挂载时，针对外部布局容器应用滚动限制，防止双滚动条 */
-.home-page-no-scroll html, 
-.home-page-no-scroll body, 
-.home-page-no-scroll #app, 
-.home-page-no-scroll .main-container, 
-.home-page-no-scroll .app-main {
+/* 全局样式 - 确保页面不出现滚动条 */
+html, body {
+  overflow: hidden !important;
+  height: 100% !important;
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+#app, .main-container, .app-main {
   overflow: hidden !important;
   height: 100% !important;
 }

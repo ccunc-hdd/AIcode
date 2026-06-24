@@ -30,7 +30,7 @@
                 :custom-columns="field.subColumns ? field.subColumns.filter(c => c.isList === 1) : null"
                 :default-query-params="{
                   relateMainTable: props.tableName,
-                  relateMainId: currentMainId,
+                  relateMainId: currentMainId.value,
                   relateFieldName: field.columnName
                 }"
                 :show-toolbar="false"
@@ -59,7 +59,7 @@
 import { ref, computed, watch, onMounted } from 'vue';
 import useMetadataStore from '@/store/modules/metadata';
 import request from '@/utils/request';
-import { listModelColumnWithParam } from '@/api/lowCode/model';
+import { listBusinessColumnSimple } from '@/api/lowCode/model';
 
 const props = defineProps({
   // 主表物理名
@@ -114,12 +114,12 @@ async function initConfigs() {
   let configs = [];
   
   try {
-    const res = await listModelColumnWithParam({ tableName: props.tableName });
+    const res = await listBusinessColumnSimple(props.tableName);
     if (res.code === 200 && res.data) {
       const allColumns = Array.isArray(res.data) ? res.data : (res.data.records || []);
       // 过滤出 componentType 为 input-relate 且 relate 关联表不为空，并且在查看页显示的列
       const relateColumns = allColumns.filter(c => c.componentType === 'input-relate' && c.relate && c.isDetail === 1);
-      
+
       // 按 sortOrder 排序
       relateColumns.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
       
@@ -130,12 +130,11 @@ async function initConfigs() {
         } catch (e) {
           console.error(`获取字段 [${col.columnName}] 缓存配置失败，使用默认配置:`, e);
         }
-        
-        const finalCol = config || col;
+        const finalCol = config ? { ...config, columnName: col.columnName } : col;
         
         // 动态加载子表的字段数组
         try {
-          const subRes = await listModelColumnWithParam({ tableName: finalCol.relate });
+          const subRes = await listBusinessColumnSimple(finalCol.relate);
           if (subRes.code === 200 && subRes.data) {
             finalCol.subColumns = Array.isArray(subRes.data) ? subRes.data : (subRes.data.records || []);
           } else {
