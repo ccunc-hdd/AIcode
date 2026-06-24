@@ -2,6 +2,7 @@ package com.huidiandian.lowcode.service;
 
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
+import com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo;
 import com.huidiandian.lowcode.domain.vo.SysLcRelatedFieldConfigVo;
 
 import java.util.List;
@@ -137,5 +138,5 @@ public interface ISysLcModelService {
     /**
      * 根据表名查询业务字段精简信息（仅business类别）
      */
-    List<com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo> selectBusinessColumnSimpleList(String tableName);
+    List<SysLcModelColumnSimpleVo> selectBusinessColumnSimpleList(String tableName);
 }

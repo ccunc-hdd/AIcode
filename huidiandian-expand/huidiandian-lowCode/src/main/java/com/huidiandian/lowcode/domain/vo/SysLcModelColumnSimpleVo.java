@@ -27,6 +27,8 @@ public class SysLcModelColumnSimpleVo implements Serializable {
 
     private Integer isDetail;
 
+    private Integer selectLimit;
+
     private String dateFormat;
 
     private String relate;
@@ -143,5 +145,13 @@ public class SysLcModelColumnSimpleVo implements Serializable {
 
     public void setRelateType(String relateType) {
         this.relateType = relateType;
+    }
+
+    public Integer getSelectLimit() {
+        return selectLimit;
+    }
+
+    public void setSelectLimit(Integer selectLimit) {
+        this.selectLimit = selectLimit;
     }
 }

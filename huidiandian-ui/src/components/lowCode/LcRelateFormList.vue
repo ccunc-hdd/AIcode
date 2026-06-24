@@ -1,6 +1,6 @@
 <template>
   <div class="lc-relate-form-list-container" v-loading="loading">
-    <el-tabs v-model="activeTab" class="custom-tabs" type="card">
+    <el-tabs v-model="activeTab" class="custom-tabs">
       <el-tab-pane
         v-for="field in fieldConfigs"
         :key="field.columnName"
@@ -80,6 +80,11 @@ const props = defineProps({
   modelValue: {
     type: String,
     default: ''
+  },
+  // 显示指定的相关字段（以逗号分隔的字符串，或数组），如果为空，就显示全部的相关字段
+  relateFields: {
+    type: [String, Array],
+    default: ''
   }
 });
 
@@ -101,6 +106,18 @@ const fieldConfigs = ref([]);
 // 实际的主记录 ID，支持 props.id 和 props.mainId
 const currentMainId = computed(() => props.id || props.mainId);
 
+// 过滤计算出实际需要展示的相关字段名称数组
+const targetFields = computed(() => {
+  if (!props.relateFields) return [];
+  if (Array.isArray(props.relateFields)) {
+    return props.relateFields.map(f => String(f).trim()).filter(Boolean);
+  }
+  if (typeof props.relateFields === 'string') {
+    return props.relateFields.split(',').map(f => f.trim()).filter(Boolean);
+  }
+  return [];
+});
+
 
 
 // 获取对应字段下的 relateId 列表
@@ -118,7 +135,10 @@ async function initConfigs() {
     if (res.code === 200 && res.data) {
       const allColumns = Array.isArray(res.data) ? res.data : (res.data.records || []);
       // 过滤出 componentType 为 input-relate 且 relate 关联表不为空，并且在查看页显示的列
-      const relateColumns = allColumns.filter(c => c.componentType === 'input-relate' && c.relate && c.isDetail === 1);
+      const allRelateColumns = allColumns.filter(c => c.componentType === 'input-relate' && c.relate && c.isDetail === 1);
+      const relateColumns = targetFields.value.length > 0
+        ? allRelateColumns.filter(c => targetFields.value.includes(c.columnName))
+        : allRelateColumns;
 
       // 按 sortOrder 排序
       relateColumns.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
@@ -153,8 +173,13 @@ async function initConfigs() {
   }
 
   fieldConfigs.value = configs;
-  if (configs.length > 0 && !activeTab.value) {
-    activeTab.value = configs[0].columnName;
+  if (configs.length > 0) {
+    const hasActiveTab = configs.some(c => c.columnName === activeTab.value);
+    if (!hasActiveTab) {
+      activeTab.value = configs[0].columnName;
+    }
+  } else {
+    activeTab.value = '';
   }
   
   // 加载数据
@@ -230,12 +255,7 @@ onMounted(() => {
 
 /* 高级选项卡样式 */
 .custom-tabs {
-  background: rgba(255, 255, 255, 0.7);
-  backdrop-filter: blur(10px);
-  border-radius: 12px;
-  padding: 16px;
-  border: 1px solid #e4ecfb;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.03);
+  padding: 0;
   
   :deep(.el-tabs__header) {
     margin-bottom: 20px;

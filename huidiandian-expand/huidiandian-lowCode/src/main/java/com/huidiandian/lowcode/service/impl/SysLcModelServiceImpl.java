@@ -25,6 +25,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.huidiandian.lowcode.domain.vo.SysLcColumnVo;
+import com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo;
 import com.huidiandian.lowcode.domain.vo.SysLcRelatedFieldConfigVo;
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
@@ -862,7 +863,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     }
 
     @Override
-    public List<com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo> selectBusinessColumnSimpleList(String tableName) {
+    public List<SysLcModelColumnSimpleVo> selectBusinessColumnSimpleList(String tableName) {
         SysLcModelTable modelTable = getModelTableByTableName(tableName);
         if (modelTable == null) {
             return new ArrayList<>();
@@ -873,10 +874,10 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         query.setColumnCategory("business");
         List<SysLcModelColumn> columns = sysLcModelColumnMapper.selectListWithParam(query);
 
-        List<com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo> result = new ArrayList<>();
+        List<SysLcModelColumnSimpleVo> result = new ArrayList<>();
         if (columns != null) {
             for (SysLcModelColumn col : columns) {
-                com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo vo = new com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo();
+                SysLcModelColumnSimpleVo vo = new SysLcModelColumnSimpleVo();
                 vo.setColumnName(col.getColumnName());
                 vo.setColumnComment(col.getColumnComment());
                 vo.setComponentType(col.getComponentType());
@@ -891,6 +892,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                 vo.setDateFormat(col.getDateFormat());
                 vo.setRelate(col.getRelate());
                 vo.setRelateType(col.getRelateType());
+                vo.setSelectLimit(col.getSelectLimit());
                 result.add(vo);
             }
         }

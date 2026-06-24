@@ -825,8 +825,8 @@ const normalizedRowButtons = computed(() => {
 
 // 处理 toolbarButtons，支持字符串数组和对象数组两种格式
 const normalizedToolbarButtons = computed(() => {
-  if (!props.toolbarButtons) return ['add', 'batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit', 'copy']
-  if (!Array.isArray(props.toolbarButtons)) return ['add', 'batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit', 'copy']
+  if (!props.toolbarButtons) return ['add','edit','copy','batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit']
+  if (!Array.isArray(props.toolbarButtons)) return ['add','edit','copy','batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit']
   return props.toolbarButtons.map(btn => {
     if (typeof btn === 'string') {
       return { type: btn, label: getDefaultToolLabel(btn) }
@@ -850,6 +850,7 @@ const getDefaultLabel = (type) => {
 const getDefaultToolLabel = (type) => {
   const labels = {
     'add': '新增',
+    'edit': '修改',
     'batchDelete': '批量删除',
     'batchSubmitReview': '批量提审',
     'batchAudit': '批量审核',
