@@ -6524,3 +6524,10 @@ ALTER TABLE sys_lc_model_table ADD COLUMN `list_display_type` varchar(50) DEFAUL
 
 -- 更新现有数据，设置默认值
 UPDATE sys_lc_model_table SET list_display_type = 'table' WHERE list_display_type IS NULL OR list_display_type = '';
+
+DELETE FROM `sys_dict_data`
+WHERE `dict_type` = 'lc_component_to_mysql_type' AND `dict_label` = 'remark';
+
+INSERT INTO `sys_dict_data`
+(`dict_sort`, `dict_label`, `dict_value`, `dict_type`, `remark`)
+VALUES (80, 'remark', 'text', 'lc_component_to_mysql_type', '说明字段');

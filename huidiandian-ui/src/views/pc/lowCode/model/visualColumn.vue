@@ -119,6 +119,9 @@
                                                     <el-button disabled size="small">选择</el-button>
                                                 </template>
                                             </el-input>
+                                            <div v-else-if="field.componentType === REMARK_COMPONENT" class="remark-preview" style="border-left: 3px solid #409eff; padding: 6px 0 6px 10px;">
+                                              <p style="margin: 0; color: #606266; font-size: 13px;">说明字段</p>
+                                            </div>
                                             <el-input v-else disabled placeholder="组件预览" />
                                         </div>
                                     </div>
@@ -172,66 +175,82 @@
                                     </el-select>
                                 </el-form-item>
                                 <el-divider content-position="left">页面显示</el-divider>
-                                <el-form-item label="必填">
-                                    <el-switch v-model="activeField.isRequired" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                                </el-form-item>
-                                <el-form-item label="查询">
-                                    <el-switch v-model="activeField.isQuery" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                                </el-form-item>
-                                <el-form-item label="列表">
-                                    <el-switch v-model="activeField.isList" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                                </el-form-item>
-                                <el-form-item label="添加">
-                                    <el-switch v-model="activeField.isInsert" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                                </el-form-item>
-                                <el-form-item label="编辑">
-                                    <el-switch v-model="activeField.isEdit" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                                </el-form-item>
-                                <el-form-item label="详情">
-                                    <el-switch v-model="activeField.isDetail" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                                </el-form-item>
-                                <el-divider content-position="left">导入导出</el-divider>
-                                <el-form-item label="导出">
-                                    <el-switch v-model="activeField.isExport" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                                </el-form-item>
-                                <el-form-item label="导入">
-                                    <el-switch v-model="activeField.isImport" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
-                                </el-form-item>
+                                <template v-if="activeField.componentType !== REMARK_COMPONENT">
+                                  <el-form-item label="必填">
+                                      <el-switch v-model="activeField.isRequired" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                  </el-form-item>
+                                  <el-form-item label="查询">
+                                      <el-switch v-model="activeField.isQuery" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                  </el-form-item>
+                                  <el-form-item label="列表">
+                                      <el-switch v-model="activeField.isList" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                  </el-form-item>
+                                  <el-form-item label="添加">
+                                      <el-switch v-model="activeField.isInsert" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                  </el-form-item>
+                                  <el-form-item label="编辑">
+                                      <el-switch v-model="activeField.isEdit" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                  </el-form-item>
+                                  <el-form-item label="详情">
+                                      <el-switch v-model="activeField.isDetail" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                  </el-form-item>
+                                  <el-divider content-position="left">导入导出</el-divider>
+                                  <el-form-item label="导出">
+                                      <el-switch v-model="activeField.isExport" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                  </el-form-item>
+                                  <el-form-item label="导入">
+                                      <el-switch v-model="activeField.isImport" :active-value="1" :inactive-value="0" @change="markChanged(activeField)" />
+                                  </el-form-item>
+                                </template>
+                                <template v-else>
+                                  <div style="padding: 8px 0; color: #909399; font-size: 12px; line-height: 1.6;">
+                                    <el-icon><InfoFilled /></el-icon>
+                                    <span style="margin-left: 4px;">说明字段为只读展示型，不参与列表显示、查询、导入导出等操作</span>
+                                  </div>
+                                </template>
                                 <el-divider content-position="left">校验规则</el-divider>
-                                <el-form-item label="是否唯一">
-                                    <el-radio-group v-model="activeField.isUnique" @change="markChanged(activeField)">
-                                        <el-radio :label="1">是</el-radio>
-                                        <el-radio :label="0">否</el-radio>
-                                    </el-radio-group>
-                                </el-form-item>
-                                <el-form-item label="日期格式" v-if="DATE_COMPONENTS.includes(activeField.componentType)">
-                                    <el-input v-model="activeField.dateFormat" placeholder="YYYY-MM-DD" @change="markChanged(activeField)" />
-                                </el-form-item>
-                                <el-form-item label="数值范围" v-if="NUMBER_COMPONENTS.includes(activeField.componentType)">
-                                    <el-row :gutter="8">
-                                        <el-col :span="11">
-                                            <el-input-number v-model="activeField.minimum" :min="0" placeholder="最小值" style="width:100%" @change="markChanged(activeField)" />
-                                        </el-col>
-                                        <el-col :span="2" style="text-align:center;line-height:32px;">~</el-col>
-                                        <el-col :span="11">
-                                            <el-input-number v-model="activeField.maximum" :min="0" placeholder="最大值" style="width:100%" @change="markChanged(activeField)" />
-                                        </el-col>
-                                    </el-row>
-                                </el-form-item>
-                                <el-form-item label="字符长度" v-if="TEXT_COMPONENTS.includes(activeField.componentType)">
-                                    <el-row :gutter="8">
-                                        <el-col :span="11">
-                                            <el-input-number v-model="activeField.minLength" :min="0" placeholder="最小长度" style="width:100%" @change="markChanged(activeField)" />
-                                        </el-col>
-                                        <el-col :span="2" style="text-align:center;line-height:32px;">~</el-col>
-                                        <el-col :span="11">
-                                            <el-input-number v-model="activeField.maxLength" :min="0" placeholder="最大长度" style="width:100%" @change="markChanged(activeField)" />
-                                        </el-col>
-                                    </el-row>
-                                </el-form-item>
-                                <el-form-item label="正则验证" v-if="TEXT_COMPONENTS.includes(activeField.componentType)">
-                                    <el-input v-model="activeField.matchRegExp" placeholder="请输入正则表达式" @change="markChanged(activeField)" />
-                                </el-form-item>
+                                <template v-if="activeField.componentType !== REMARK_COMPONENT">
+                                  <el-form-item label="是否唯一">
+                                      <el-radio-group v-model="activeField.isUnique" @change="markChanged(activeField)">
+                                          <el-radio :label="1">是</el-radio>
+                                          <el-radio :label="0">否</el-radio>
+                                      </el-radio-group>
+                                  </el-form-item>
+                                  <el-form-item label="日期格式" v-if="DATE_COMPONENTS.includes(activeField.componentType)">
+                                      <el-input v-model="activeField.dateFormat" placeholder="YYYY-MM-DD" @change="markChanged(activeField)" />
+                                  </el-form-item>
+                                  <el-form-item label="数值范围" v-if="NUMBER_COMPONENTS.includes(activeField.componentType)">
+                                      <el-row :gutter="8">
+                                          <el-col :span="11">
+                                              <el-input-number v-model="activeField.minimum" :min="0" placeholder="最小值" style="width:100%" @change="markChanged(activeField)" />
+                                          </el-col>
+                                          <el-col :span="2" style="text-align:center;line-height:32px;">~</el-col>
+                                          <el-col :span="11">
+                                              <el-input-number v-model="activeField.maximum" :min="0" placeholder="最大值" style="width:100%" @change="markChanged(activeField)" />
+                                          </el-col>
+                                      </el-row>
+                                  </el-form-item>
+                                  <el-form-item label="字符长度" v-if="TEXT_COMPONENTS.includes(activeField.componentType)">
+                                      <el-row :gutter="8">
+                                          <el-col :span="11">
+                                              <el-input-number v-model="activeField.minLength" :min="0" placeholder="最小长度" style="width:100%" @change="markChanged(activeField)" />
+                                          </el-col>
+                                          <el-col :span="2" style="text-align:center;line-height:32px;">~</el-col>
+                                          <el-col :span="11">
+                                              <el-input-number v-model="activeField.maxLength" :min="0" placeholder="最大长度" style="width:100%" @change="markChanged(activeField)" />
+                                          </el-col>
+                                      </el-row>
+                                  </el-form-item>
+                                  <el-form-item label="正则验证" v-if="TEXT_COMPONENTS.includes(activeField.componentType)">
+                                      <el-input v-model="activeField.matchRegExp" placeholder="请输入正则表达式" @change="markChanged(activeField)" />
+                                  </el-form-item>
+                                </template>
+                                <template v-else>
+                                  <div style="padding: 8px 0; color: #909399; font-size: 12px; line-height: 1.6;">
+                                    <el-icon><InfoFilled /></el-icon>
+                                    <span style="margin-left: 4px;">说明字段不支持校验规则配置</span>
+                                  </div>
+                                </template>
                                 <el-form-item label="关联模型" v-if="activeField.componentType === 'input-relate'">
                                     <el-input v-model="activeField.relate" placeholder="选择关联表" readonly>
                                         <template #append>
@@ -370,11 +389,12 @@
 </template>
 
 <script setup name="VisualColumn">
-import { listModelColumn, getModelTable, updateModelColumn, updateModelColumnSort, addModelColumn, batchSaveModelColumn, listModelTable, updateModelTable } from "@/api/lowCode/model";
+import { listModelColumn, getModelTable, updateModelColumn, updateModelColumnSort, addModelColumn, batchSaveModelColumn, delModelColumn, listModelTable, updateModelTable } from "@/api/lowCode/model";
 import { getCurrentInstance, ref, onMounted, nextTick, watchEffect, computed, watch, reactive } from "vue";
+import { ElMessage } from 'element-plus';
 import { useRoute } from "vue-router";
 import { getAppPath } from '@/utils/huidiandian';
-import { List, Grid, Setting, Plus, Check, Rank, Edit, Ticket, Document, Timer, Select as SelectIcon, Upload, Link, Phone, Star, CopyDocument, Search } from '@element-plus/icons-vue';
+import { List, Grid, Setting, Plus, Check, Rank, Edit, Ticket, Document, Timer, Select as SelectIcon, Upload, Link, Phone, Star, CopyDocument, Search, WarningFilled, InfoFilled } from '@element-plus/icons-vue';
 import { useDict } from "@/utils/dict";
 import { pinyin } from 'pinyin-pro';
 import { listCategoryTree } from "@/api/system/categoryTree";
@@ -391,7 +411,10 @@ const NUMBER_COMPONENTS = ['input-number', 'slider', 'rate'];
 const TEXT_COMPONENTS = ['input', 'textarea'];
 
 // 全宽组件：占据一整行
-const FULL_ROW_COMPONENTS = ['textarea', 'upload', 'image-upload', 'audio', 'video', 'editor', 'code-editor', 'transfer', 'map'];
+const FULL_ROW_COMPONENTS = ['textarea', 'upload', 'image-upload', 'audio', 'video', 'editor', 'code-editor', 'transfer', 'map', 'remark'];
+
+// 说明字段类型
+const REMARK_COMPONENT = 'remark';
 
 // 需要远程数据源配置的组件类型
 const REMOTE_DATA_COMPONENTS = ["select", "cascader", "checkbox", "radio", "tree-select", "transfer", "checkbox-group"];
@@ -453,6 +476,7 @@ function handleCommentInput(field, val) {
 const modelTable = ref({});
 const fields = ref([]);
 const activeField = ref(null);
+const deletedFieldIds = ref([]);
 const fieldDetailRef = ref(null);
 const dropZoneRef = ref(null);
 const componentTypes = ref([]);
@@ -560,6 +584,7 @@ function getTypeIcon(type) {
         'map': Edit,
         'phone': Phone,
         'editor': Document,
+        'remark': InfoFilled,
     };
     return iconMap[type] || Edit;
 }
@@ -581,6 +606,10 @@ const TYPE_CATEGORIES = [
     {
         name: '上传型组件',
         labels: ['upload', 'image-upload', 'audio', 'video']
+    },
+    {
+        name: '说明型组件',
+        labels: ['remark']
     }
 ];
 
@@ -614,6 +643,7 @@ function initComponentTypes() {
             { label: 'switch', remark: '开关', value: 'char(1)' },
             { label: 'upload', remark: '文件上传', value: 'varchar(500)' },
             { label: 'image-upload', remark: '图片上传', value: 'varchar(500)' },
+            { label: 'remark', remark: '说明字段', value: 'text' },
         ];
         componentTypes.value = groupComponentTypes(fallback);
     }
@@ -678,13 +708,13 @@ function createEmptyField(typeLabel) {
         columnCategory: 'business',
         sortOrder: fields.value.length + 1,
         isRequired: 0,
-        isQuery: 0,
-        isList: 1,
-        isInsert: 1,
-        isEdit: 1,
-        isDetail: 1,
-        isExport: 1,
-        isImport: 1,
+        isQuery: typeLabel === REMARK_COMPONENT ? 0 : 0,
+        isList: typeLabel === REMARK_COMPONENT ? 0 : 1,
+        isInsert: typeLabel === REMARK_COMPONENT ? 0 : 1,
+        isEdit: typeLabel === REMARK_COMPONENT ? 0 : 1,
+        isDetail: typeLabel === REMARK_COMPONENT ? 0 : 1,
+        isExport: typeLabel === REMARK_COMPONENT ? 0 : 1,
+        isImport: typeLabel === REMARK_COMPONENT ? 0 : 1,
         isUnique: 0,
         selectLimit: 1,
         relate: undefined,
@@ -844,6 +874,10 @@ function copyField(index) {
 function removeField(index) {
     const field = fields.value[index];
     proxy.$modal.confirm('确认移除字段"' + (field.columnComment || field.columnName || '未命名') + '"？').then(() => {
+        // 如果该字段已有数据库 ID，记录待删除
+        if (field.id) {
+            deletedFieldIds.value.push(field.id);
+        }
         fields.value.splice(index, 1);
         fields.value.forEach((f, idx) => {
             if (f.sortOrder !== idx + 1) {
@@ -860,30 +894,48 @@ function removeField(index) {
 /** 批量保存 */
 function handleSaveAll() {
     const changedFields = fields.value.filter(f => f._isChanged);
-    if (changedFields.length === 0) {
-        proxy.$modal.msgInfo('没有需要保存的更改');
+    const hasDeleted = deletedFieldIds.value.length > 0;
+    
+    if (changedFields.length === 0 && !hasDeleted) {
+        ElMessage.info('没有需要保存的更改');
         return;
     }
 
-    // 校验新建字段必须有名称
-    const unnamedField = changedFields.find(f => !f.id && !f.columnName);
-    if (unnamedField) {
-        proxy.$modal.msgError('新建字段必须填写物理名称');
-        return;
+    if (changedFields.length > 0) {
+        // 校验新建字段必须有名称
+        const unnamedField = changedFields.find(f => !f.id && !f.columnName);
+        if (unnamedField) {
+            proxy.$modal.msgError('新建字段必须填写物理名称');
+            return;
+        }
     }
 
-    proxy.$modal.confirm('确认保存所有字段配置？共 ' + changedFields.length + ' 项变更').then(() => {
-        // 准备保存数据 - 去掉内部标记
-        const saveData = changedFields.map(f => {
-            const data = { ...f };
-            delete data._isChanged;
-            delete data._tempId;
-            delete data._autoInitial;
-            return data;
-        });
+    const saveConfirmMsg = '确认保存所有字段配置？' + 
+        (changedFields.length > 0 ? '共 ' + changedFields.length + ' 项变更' : '') +
+        (hasDeleted ? (changedFields.length > 0 ? '，' : '') + deletedFieldIds.value.length + ' 项删除' : '');
 
-        batchSaveModelColumn(saveData).then(() => {
-            // 保存排序
+    proxy.$modal.confirm(saveConfirmMsg).then(() => {
+        // 第1步：批量保存修改的字段
+        let savePromise = Promise.resolve();
+        if (changedFields.length > 0) {
+            const saveData = changedFields.map(f => {
+                const data = { ...f };
+                delete data._isChanged;
+                delete data._tempId;
+                delete data._autoInitial;
+                return data;
+            });
+            savePromise = batchSaveModelColumn(saveData);
+        }
+
+        savePromise.then(() => {
+            // 第2步：删除已移除的字段
+            if (hasDeleted) {
+                const deletePromises = deletedFieldIds.value.map(id => delModelColumn(id));
+                return Promise.all(deletePromises);
+            }
+        }).then(() => {
+            // 第3步：保存排序
             const sortData = fields.value.map((field, index) => ({
                 id: field.id,
                 sortOrder: index + 1
@@ -892,6 +944,7 @@ function handleSaveAll() {
         }).then(() => {
             proxy.$modal.msgSuccess('保存成功');
             activeField.value = null;
+            deletedFieldIds.value = [];
             getList();
         }).catch(err => {
             proxy.$modal.msgError('保存失败：' + (err.message || '未知错误'));
