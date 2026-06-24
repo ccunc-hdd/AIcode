@@ -9,10 +9,24 @@ import { mapToElementTag } from '../mapping/pc-element';
  * @param {number} [spanOverride] 列宽，默认按 componentType 推断 12/24
  */
 export function buildFormItemHtml(col, tableName, modelId, spanOverride) {
+  if (col.componentType === 'remark') {
+    return buildRemarkHtml(col, tableName);
+  }
   return `          <el-col :span="${col.span}">
             <el-form-item label="${col.columnComment}" prop="${col.columnName}">
               ${mapToElementTag(col, tableName, modelId)}
             </el-form-item>
+          </el-col>`;
+}
+
+/**
+ * 生成说明字段 HTML（全宽，左侧蓝色竖线样式）。
+ */
+function buildRemarkHtml(col, tableName) {
+  return `          <el-col :span="24" style="margin-bottom: 8px;">
+            <div class="remark-field">
+              <div class="remark-title" style="font-weight: 600; color: #303133; font-size: 14px;">${col.columnComment}</div>
+            </div>
           </el-col>`;
 }
 
@@ -39,6 +53,13 @@ function genTemplate(table, columns) {
   const tabbedCols = businessCols.filter(col => col.tabDisplay === '1');
   const nonTabbedCols = businessCols.filter(col => col.tabDisplay !== '1');
   const hasTabs = tabbedCols.length > 0;
+
+  // 关联型组件类型
+  const RELATE_COMPONENTS = ['input-relate', 'relate-dept', 'relate-user'];
+
+  // 检测是否有说明字段配置了选项卡显示 -> 使用左右分组布局
+  const remarkTabbedCols = tabbedCols.filter(col => col.componentType === 'remark');
+  const hasRemarkTabLayout = remarkTabbedCols.length > 0;
 
   if (!hasTabs) {
     // 无选项卡 - 保持原样
@@ -68,7 +89,186 @@ ${formItems}
 </template>`;
   }
 
-  // 有选项卡 - el-form 整体放入"内容详情"选项卡，tabDisplay字段单独成选项卡
+  if (hasRemarkTabLayout) {
+    // 说明字段选项卡显示 -> 可展开树形导航
+    const sortedCols = [...businessCols].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    const sections = [];
+    const RELATE_COMPONENTS = ['input-relate', 'relate-dept', 'relate-user'];
+
+    const isRemark = (col) => col.componentType === 'remark' && col.tabDisplay === '1';
+    const isRelateTab = (col) => RELATE_COMPONENTS.includes(col.componentType) && col.tabDisplay === '1';
+
+    // 构建分组：说明字段可展开，tabDisplay关联字段作为子步骤
+    let currentSection = { name: '内容详情', key: 'detail', items: [], isExpandable: false, steps: [] };
+
+    for (const col of sortedCols) {
+      if (isRemark(col)) {
+        // 保存当前分组
+        if (currentSection.items.length > 0 || currentSection.steps.length > 0 || currentSection.name === '内容详情') {
+          sections.push(currentSection);
+        }
+        // 说明字段作为可展开父节点
+        currentSection = {
+          name: col.columnComment || col.columnName,
+          key: col.columnName,
+          items: [],
+          isExpandable: true,
+          steps: []
+        };
+      } else if (isRelateTab(col)) {
+        if (currentSection.isExpandable) {
+          // 当前在说明字段范围内 - 作为子步骤
+          currentSection.steps.push(col);
+        } else {
+          // 不在说明字段范围内 - 独立菜单项
+          if (currentSection.items.length > 0 || currentSection.name === '内容详情') {
+            sections.push(currentSection);
+          }
+          currentSection = { name: col.columnComment || col.columnName, key: col.columnName, items: [col], isExpandable: false, steps: [] };
+          sections.push(currentSection);
+          currentSection = { name: '内容详情', key: 'detail', items: [], isExpandable: false, steps: [] };
+        }
+      } else {
+        currentSection.items.push(col);
+      }
+    }
+    if (currentSection.items.length > 0 || currentSection.steps.length > 0 || currentSection.name === '内容详情') {
+      sections.push(currentSection);
+    }
+    if (sections.length === 0) {
+      sections.push({ name: '内容详情', key: 'detail', items: [], isExpandable: false, steps: [] });
+    }
+
+    // 构建左侧导航和右侧内容
+    let sectionIdxCounter = 0;
+    const leftNavItems = [];
+    const rightPanels = [];
+    const fieldToSectionList = [];
+
+    for (let idx = 0; idx < sections.length; idx++) {
+      const sec = sections[idx];
+      if (!sec.isExpandable) {
+        // 不可展开节点 - 直接渲染所有 items
+        const itemsHtml = sec.items.map(col => buildFormItemHtml(col, table.tableName, table.id)).join('\n');
+        leftNavItems.push(`            <!-- ${sec.name} -->
+            <div class="phase-node" :class="{ active: activeSection === ${sectionIdxCounter} }" @click="activeSection = ${sectionIdxCounter}">
+              <div class="phase-header">
+                <div class="phase-left">
+                  <i class="fa fa-folder phase-icon" style="color: #409eff;"></i>
+                  <span class="phase-name">{{ phases[${idx}].label }}</span>
+                </div>
+              </div>
+            </div>`);
+        rightPanels.push(`            <div v-show="activeSection === ${sectionIdxCounter}">
+              <el-row :gutter="20">
+${itemsHtml}
+              </el-row>
+            </div>`);
+        sectionIdxCounter++;
+      } else {
+        // 可展开节点 - 点击头部显示 items，点击子步骤显示对应组件
+        const headerIdx = sectionIdxCounter;
+        
+        // 收集子步骤节点
+        const stepNodes = sec.steps.map((step, sIdx) => {
+          const iconMap = {
+            'input-relate': 'fa-database',
+            'relate-dept': 'fa-building',
+            'relate-user': 'fa-user'
+          };
+          const icon = iconMap[step.componentType] || 'fa-file-text-o';
+          const label = step.columnComment || step.columnName;
+          const stepSectionIdx = sectionIdxCounter + 1 + sIdx;
+          fieldToSectionList.push(`  '${step.columnName}': ${stepSectionIdx}`);
+          return `                <div
+                  :class="['step-node', { active: activeStep === '${step.columnName}' }]"
+                  @click="handleStepClick('${step.columnName}', '${label}')"
+                >
+                  <div class="step-left">
+                    <i :class="['fa', '${icon}', 'step-icon']"></i>
+                    <span class="step-name">${label}</span>
+                  </div>
+                </div>`;
+        }).join('\n');
+
+        // 点击说明字段头部时展示 items
+        const headerItemsHtml = sec.items.map(col => buildFormItemHtml(col, table.tableName, table.id)).join('\n');
+        rightPanels.push(`            <div v-show="activeSection === ${headerIdx}">
+              <el-row :gutter="20">
+${headerItemsHtml}
+              </el-row>
+            </div>`);
+
+        // 每个子步骤的独立内容
+        const childPanels = sec.steps.map((step, sIdx) => {
+          const item = buildFormItemHtml(step, table.tableName, table.id);
+          const stepSectionIdx = sectionIdxCounter + 1 + sIdx;
+          return `            <div v-show="activeSection === ${stepSectionIdx}">
+              <el-row :gutter="20">
+${item}
+              </el-row>
+            </div>`;
+        }).join('\n');
+        rightPanels.push(childPanels);
+
+        leftNavItems.push(`            <!-- ${sec.name} -->
+            <div class="phase-node">
+              <div class="phase-header" @click="activeSection = ${headerIdx}; togglePhase(${idx})">
+                <div class="phase-left">
+                  <i :class="['fa', phases[${idx}].expanded ? 'fa-folder-open' : 'fa-folder', 'phase-icon']" style="color: #67c23a;"></i>
+                  <span class="phase-name">{{ phases[${idx}].label }}</span>
+                </div>
+                <i :class="['el-icon-arrow-right', 'expand-icon', { expanded: phases[${idx}].expanded }]"></i>
+              </div>
+              <div v-show="phases[${idx}].expanded" class="step-list">
+${stepNodes}
+              </div>
+            </div>`);
+
+        sectionIdxCounter += 1 + sec.steps.length;
+      }
+    }
+
+    const leftNavHtml = leftNavItems.join('\n');
+    const rightPanelsHtml = rightPanels.join('\n');
+    const fieldToSectionMapStr = fieldToSectionList.join(',\n');
+
+    return `<template>
+  <div>
+    <el-card shadow="hover">
+      <template #header>
+        <div class="card-header">
+          <span>{{ modeText }}</span>
+          <div class="header-ops" v-if="currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
+            <el-button type="primary" @click="handleEdit">编辑</el-button>
+          </div>
+        </div>
+      </template>
+      <div class="lc-form-layout">
+        <div class="lc-form-sidebar">
+          <div class="left-nav-panel">
+            <div class="nav-title">
+              <i class="fa fa-sitemap"></i> 阶段步骤导航
+            </div>
+${leftNavHtml}
+          </div>
+        </div>
+        <div class="lc-form-content">
+          <el-form :model="form" :rules="rules" ref="formRef" label-width="100px" :disabled="isReadOnly">
+${rightPanelsHtml}
+            <el-form-item v-if="!isHideButtons" style="margin-top:16px;">
+              <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
+              <el-button @click="onReset">重置</el-button>
+            </el-form-item>
+          </el-form>
+        </div>
+      </div>
+    </el-card>
+  </div>
+</template>`;
+  }
+
+  // 现有选项卡逻辑（非说明字段的选项卡）
   const tabPosition = table.tabPosition || 'top';
 
   // 构建"内容详情"选项卡（只包含非tabDisplay字段）
@@ -120,24 +320,75 @@ ${tabSection}
 
 function genScript(table, columns) {
   const businessCols = columns.filter(col => col.columnCategory === "business");
+  const formCols = businessCols.filter(col => col.componentType !== 'remark'); // 说明字段不加入表单模型
   const tabbedCols = businessCols.filter(col => col.tabDisplay === '1');
   const hasTabs = tabbedCols.length > 0;
+  const hasRemarkTabLayout = tabbedCols.filter(col => col.componentType === 'remark').length > 0;
 
-  const optionsInit = businessCols
+  // 关联型组件类型
+  const RELATE_COMPONENTS = ['input-relate', 'relate-dept', 'relate-user'];
+
+  // 构建 sections（用于树形导航）
+  let sections = [];
+  if (hasRemarkTabLayout) {
+    const sortedCols = [...businessCols].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+    const RELATE_COMPONENTS = ['input-relate', 'relate-dept', 'relate-user'];
+
+    const isRemark = (col) => col.componentType === 'remark' && col.tabDisplay === '1';
+    const isRelateTab = (col) => RELATE_COMPONENTS.includes(col.componentType) && col.tabDisplay === '1';
+
+    let currentSection = { name: '内容详情', key: 'detail', items: [], isExpandable: false, steps: [] };
+
+    for (const col of sortedCols) {
+      if (isRemark(col)) {
+        if (currentSection.items.length > 0 || currentSection.steps.length > 0 || currentSection.name === '内容详情') {
+          sections.push(currentSection);
+        }
+        currentSection = {
+          name: col.columnComment || col.columnName,
+          key: col.columnName,
+          items: [],
+          isExpandable: true,
+          steps: []
+        };
+      } else if (isRelateTab(col)) {
+        if (currentSection.isExpandable) {
+          currentSection.steps.push(col);
+        } else {
+          if (currentSection.items.length > 0 || currentSection.name === '内容详情') {
+            sections.push(currentSection);
+          }
+          currentSection = { name: col.columnComment || col.columnName, key: col.columnName, items: [col], isExpandable: false, steps: [] };
+          sections.push(currentSection);
+          currentSection = { name: '内容详情', key: 'detail', items: [], isExpandable: false, steps: [] };
+        }
+      } else {
+        currentSection.items.push(col);
+      }
+    }
+    if (currentSection.items.length > 0 || currentSection.steps.length > 0 || currentSection.name === '内容详情') {
+      sections.push(currentSection);
+    }
+    if (sections.length === 0) {
+      sections.push({ name: '内容详情', key: 'detail', items: [], isExpandable: false, steps: [] });
+    }
+  }
+
+  const optionsInit = formCols
     .filter(col => isSelectType(col.componentType))
     .map(col => `const ${col.columnName}Options = ref([]);`)
     .join('\n');
 
-  const formFields = businessCols
+  const formFields = formCols
     .map(col => `  ${col.columnName}: undefined,`)
     .join('\n');
 
-  const rulesFields = businessCols
+  const rulesFields = formCols
     .filter(col => col.isRequired === 1)
     .map(col => `  ${col.columnName}: [{ required: true, message: '请输入${col.columnComment}', trigger: 'blur' }],`)
     .join('\n');
 
-  const loadOptionsLogic = businessCols
+  const loadOptionsLogic = formCols
     .filter(col => isSelectType(col.componentType))
     .map(col => {
       if (col.componentType === 'relate-dept') {
@@ -171,6 +422,49 @@ function genScript(table, columns) {
         }`)
     .join('\n');
 
+  // 构建 phases 数据结构（树形导航）
+  let fieldToSectionIdx = 0; // 计算可展开节点子项的 section 索引
+  const fieldMappingEntries = [];
+  const phasesData = sections.map((sec) => {
+    if (!sec.isExpandable) {
+      fieldToSectionIdx++; // 非可展开节点占1个索引
+      return `  {
+    key: '${sec.key}',
+    label: '${sec.name}',
+    expanded: false,
+    color: '#409eff',
+    isExpandable: false,
+    steps: []
+  }`;
+    } else {
+      // 可展开节点：header占1个索引，每个子步骤各占1个索引
+      fieldToSectionIdx++; // header索引
+      const steps = sec.steps.map(step => {
+        const iconMap = {
+          'input-relate': 'fa-database',
+          'relate-dept': 'fa-building',
+          'relate-user': 'fa-user'
+        };
+        const icon = iconMap[step.componentType] || 'fa-file-text-o';
+        const label = step.columnComment || step.columnName;
+        fieldMappingEntries.push(`  '${step.columnName}': ${fieldToSectionIdx}`);
+        fieldToSectionIdx++;
+        return `      { columnName: '${step.columnName}', label: '${label}', icon: '${icon}' }`;
+      }).join(',\n');
+      return `  {
+    key: '${sec.key}',
+    label: '${sec.name}',
+    expanded: true,
+    color: '#67c23a',
+    isExpandable: true,
+    steps: [
+${steps}
+    ]
+  }`;
+    }
+  }).join(',\n');
+  const fieldToSectionMapStr = fieldMappingEntries.join(',\n');
+
   return `<script setup>
 import { reactive, ref, onMounted, computed, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
@@ -202,7 +496,34 @@ const submitLoading = ref(false);
 const modelId = ref('${table.id}');
 const tableName = ref('${table.tableName}');
 const appId = ref(sessionStorage.getItem('App-Id'));
-${hasTabs ? '\n// === 选项卡状态 ===\nconst activeTabName = ref("detail");' : ''}
+${hasRemarkTabLayout ? `
+// === 说明字段左右分组状态 ===
+const activeSection = ref(0); // 当前激活的内容区域
+
+// === 树形导航数据结构 ===
+const activeStep = ref('');
+const phases = reactive([
+${phasesData}
+]);
+
+// 字段名到 activeSection 的映射
+const fieldToSectionMap = {
+${fieldToSectionMapStr}
+};
+
+// === 树形导航交互方法 ===
+const togglePhase = (phaseIndex) => {
+  phases[phaseIndex].expanded = !phases[phaseIndex].expanded;
+};
+
+const handleStepClick = (columnName, label) => {
+  activeStep.value = columnName;
+  const section = fieldToSectionMap[columnName];
+  if (section !== undefined) {
+    activeSection.value = section;
+  }
+};` : ''}
+${hasTabs && !hasRemarkTabLayout ? '\n// === 选项卡状态 ===\nconst activeTabName = ref("detail");' : ''}
 
 ${optionsInit}
 
@@ -348,6 +669,180 @@ function genStyle() {
 .editor-content-view {
   padding: 10px 15px;
   min-height: 100px;
+}
+
+/* 说明字段样式 */
+.remark-field {
+  border-left: 3px solid #409eff;
+  padding: 6px 0 6px 12px;
+  margin-bottom: 4px;
+}
+.remark-field p {
+  margin: 0;
+  color: #606266;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* 左右分组布局 */
+.lc-form-layout {
+  display: flex;
+  min-height: 300px;
+}
+.lc-form-sidebar {
+  width: 280px;
+  min-width: 280px;
+  background: #fff;
+  border-right: 1px solid #e4e7ed;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.stage-nav {
+  padding: 16px;
+}
+.stage-card {
+  background: #f0f2f5;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: all 0.3s;
+}
+.stage-card:hover {
+  background: #e6f0ff;
+}
+.stage-card.active {
+  background: linear-gradient(135deg, #d9534f, #c9302c);
+  color: #fff;
+}
+.stage-card .card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+.stage-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+.stage-card .badge {
+  background: #e6a23c;
+  color: #fff;
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.lc-form-content {
+  flex: 1;
+  padding: 16px 20px;
+}
+
+/* 左侧导航树面板 */
+.left-nav-panel {
+  padding: 16px;
+}
+.nav-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nav-title i {
+  font-size: 16px;
+  color: #409eff;
+}
+
+/* 阶段节点 */
+.phase-node {
+  margin-bottom: 8px;
+}
+.phase-node.active .phase-header {
+  background: linear-gradient(135deg, #d9534f, #c9302c);
+  color: #fff;
+}
+.phase-node.active .phase-name {
+  color: #fff;
+}
+.phase-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  background: #f0f2f5;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.phase-header:hover {
+  background: #e6f0ff;
+}
+.phase-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+.phase-icon {
+  font-size: 16px;
+}
+.phase-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #303133;
+}
+.phase-tag {
+  margin-left: 4px;
+}
+.expand-icon {
+  font-size: 12px;
+  color: #909399;
+  transition: transform 0.3s;
+}
+.expand-icon.expanded {
+  transform: rotate(90deg);
+}
+
+/* 步骤列表 */
+.step-list {
+  padding: 8px 0 8px 24px;
+}
+.step-node {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  margin-bottom: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.step-node:hover {
+  background: #f5f7fa;
+}
+.step-node.active {
+  background: #ecf5ff;
+  border-left: 3px solid #409eff;
+}
+.step-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+.step-icon {
+  font-size: 14px;
+  color: #606266;
+}
+.step-name {
+  font-size: 13px;
+  color: #606266;
 }
 </style>`;
 }

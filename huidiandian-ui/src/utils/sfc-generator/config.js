@@ -4,7 +4,7 @@ export const REMOTE_DATA_COMPONENTS = [
 ];
 export const DATE_FORMAT_COMPONENTS = ["date-picker", "time-picker", "time-select"];
 export const FULL_ROW_COMPONENTS = [
-  "textarea", "upload", "image-upload", "editor", "code-editor", "transfer", "map"
+  "textarea", "upload", "image-upload", "editor", "code-editor", "transfer", "map", "remark"
 ];
 
 export const isSelectType = (componentType) => REMOTE_DATA_COMPONENTS.includes(componentType);

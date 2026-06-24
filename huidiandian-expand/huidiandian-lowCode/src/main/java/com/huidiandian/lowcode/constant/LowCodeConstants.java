@@ -114,7 +114,7 @@ public class LowCodeConstants {
         /** 默认占用整行的组件类型 */
         public static final List<String> FULL_ROW_COMPONENTS = Collections.unmodifiableList(
                         Arrays.asList("textarea", "upload", "image-upload", "editor", "code-editor", "transfer",
-                                        "map"));
+                                        "map", "remark"));
 
         /** 业务表中的系统保留字段（列表及详情查询时默认包含） */
         public static final List<String> SYSTEM_FIELDS = Collections.unmodifiableList(

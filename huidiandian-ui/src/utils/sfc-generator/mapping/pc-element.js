@@ -78,6 +78,10 @@ export const EL_COMPONENTS_STRATEGY = {
               <RelatedField ${prop} table-name="${tableName}" column-name="${col.columnName}" dialog-type="select" show-type="title" placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`,
   "map": (col, prop, value) => `
               <map-select ${prop} placeholder="请选择${col.columnComment}" :disabled="isReadOnly" />`,
+  "remark": (col, prop, value) => `
+              <div class="remark-field" style="border-left: 3px solid #409eff; padding: 6px 0 6px 12px; margin-bottom: 4px;">
+                <p style="margin: 0; color: #606266; font-size: 14px; line-height: 1.6;">{{ ${value} || '暂无说明' }}</p>
+              </div>`,
   "default": (col, prop, value) => `
               <span v-if="isReadOnly">{{ ${value} }}</span>
               <el-input v-else ${prop} placeholder="请输入${col.columnComment}" />`
