@@ -107,8 +107,11 @@
 - 规划 `chartType`（`line`/`bar`/`pie`）、`chartTitle`、`labelsMap`。
 - **⚠️ CRITICAL - 统计/图表防降级**：指标卡和图表不论当前数据服务 JSON (`generated_json_config`) 是否为空或数据库中是否已经注册对应编码，必须无条件规划为 `lc-stats` 或 `lc-chart` 并指定符合前缀规范的 `serviceCode`。绝对禁止因为没有现成服务而降级为 `native` 区块。
 
-### 3.5 纯跳转按钮 → `lc-button-link`
-- 规划 `name`、`link`、`type`、`icon`。
+### 3.5 跳转与动作按钮 → `lc-button`（或 `lc-button-link`）
+- **规划属性**：`name`（按钮标签文本，如“新增”、“返回列表”、“查看详情”）、`link`（跳转的目标路由地址）、`type`、`icon`。
+- **⚠️ 路由推荐红线（CRITICAL）**：如果规划使用 `lc-button`（或 `lc-button-link`），**必须无条件配置其 `link` 属性来推荐对应的跳转/动作路由地址**。绝对禁止规划任何缺失 `link` 的 `lc-button`！
+  - 对于子系统内其他页面（如详情页/表单页），应当从 `{target_node_detail_templates}` 列表中选择最匹配的路由填入 `link`。
+  - 对于新增表单或返回列表，可根据业务表名直接拼接出路由填入，例如新增表单 `/dynamic/lc_xxx/form?mode=add`（若需携带外键如当前记录ID，可用参数拼接，如 `/dynamic/lc_xxx/form?mode=add&parentKey={id}`），返回列表 `/dynamic/lc_xxx/list`。
 
 ### 3.6 审批历史与轨迹 → `lc-audit-record`
 - **禁止**用 `lc-list` 替代。
@@ -127,6 +130,7 @@
 - 必须规划属性：
   - `tableName`：物理主表名（⚠️ CRITICAL: 必须是主表的物理表名，而非从表/子表的表名！）。
   - `id` / `mainId`：关联的主表记录 ID 变量绑定（通常为 `recordId` 或 `activeId`）。
+  - `relateFields`（可选）：指定仅展示的相关字段（如仅需显示部分关联子表）。支持以英文逗号分隔的字符串（例如 `"related_jhsx,related_other"`）或数组。若不配置，默认展示主表的所有关联子表。
 
 ### 3.7 原生 Vue 展示区块 → `native`
 以下场景应规划为 `native`，由 W3 使用原生 Vue/ElementPlus 组件实现：
@@ -159,16 +163,20 @@
 
 同时输出 `layoutNotes`：分栏比例、Tab 名称列表、滚动策略、根容器 class 建议。
 
-## 5. 数据服务规划原则
+## 5. 数据服务规划原则与极简合并红线（CRITICAL）
 
 | 区块类型 | 是否需要自定义服务 | 说明 |
 |----------|-------------------|------|
 | 列表/表单 CRUD | 否 | `LcList`/`LcForm` 内置 |
 | 子表明细列表 | 否 | `LcList` + `defaultQueryParams` |
 | 分类树/下拉 | 否 | 内置 `/system/categoryTree/tree` |
-| 指标卡 | 是 | `api_stats_*` |
+| 指标卡 | 是 | 多个指标卡必须强制合并为一个 `api_stats_overview` |
 | ECharts 图表 | 是 | `api_chart_*` |
 | 原生展示区块（进度条/描述列表/状态卡片等） | 是（如需动态数据） | `api_native_*` |
+
+### 5.0 ⚠️ 服务数量限制与指标合并红线（CRITICAL）
+1. **指标卡服务合并规则**：页面中如果存在多个指标卡组件（`lc-stats`）或需要多维度聚合数字，**绝对禁止**为每个指标卡单独规划一个 `api_stats_*` 服务！必须把所有需要统计的指标数量/总值，合并规划在同一个总览服务 `api_stats_overview` 中，作为该服务的多个返回字段（`valueKeys`）一次性返回，由下游 W2 编写一个多子查询的 SELECT 语句合并查出。这样能够大幅节省下游大模型的输出 token 空间，防止截断报错。
+2. **总服务数量上限**：在一个页面中，规划的自定义数据服务总数（`services[]` 数组长度）**最多不能超过 4 个**。绝对禁止无节制地规划大批琐碎的数据服务。
 
 ### 5.1 ⚠️ CRITICAL — 统计/图表 SQL 的 JOIN 规划原则
 
@@ -238,7 +246,7 @@
 </mapping_json>
 ```
 
-`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button-link` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list`。
+`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button-link` | `lc-button` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list`。
 
 `nativeBlocks[]` 用于描述所有由原生 Vue/ElementPlus 实现的动态展示区块，若无则为空数组 `[]`。
 
@@ -252,7 +260,7 @@
 - [ ] 审批历史使用 `lc-audit-record`，非 `lc-list`。
 - [ ] **CRITICAL**：若 pageType 为 `classic_list`，`components[]` 中**不存在任何 `lc-form` 条目**（弹窗表单由 lc-list 内置，无需单独规划）。
 - [ ] **CRITICAL**：`components[]` 中不存在 view-type="tree" 的左树独立条目，左树通过 showTree 内置在主列表条目中。
-- [ ] **CRITICAL**：`lc-list` 组件的 `formPath` 字段通常留空，将其交由组件内部自动处理。而 `lc-button` 的跳转 `link` 在需要跳转到详情页等子系统页面时，严格来自 `{target_node_detail_templates}`。
+- [ ] **CRITICAL**：`lc-list` 组件的 `formPath` 字段通常留空，将其交由组件内部自动处理。而所有需要跳转或执行新增/编辑等路由动作的按钮，均已规划为 `lc-button` 或 `lc-button-link` 并在规划数据中配置了具体的 `link` 路由地址（包括详情页路由从 `{target_node_detail_templates}` 中选择，新增/列表路由按通用前缀如 `/dynamic/lc_xxx/form?mode=add` 拼接），绝对不存在“有跳转逻辑但只字不提 `link` 规划”的情况。
 - [ ] **CRITICAL**：设计说明中描述为「统计/汇总/聚合/访问量统计/指标概览」等展示类区块，已规划为 `lc-stats` 或 `native`，**不存在**用 `lc-list` 错误替代的情况。
 - [ ] **CRITICAL**：进度条、状态标签汇总、描述列表、摘要卡片等**展示性**区块，已规划为 `nativeBlocks[]`，不强行塞入 lc 组件。
 - [ ] 布局外壳（el-tabs、el-row/el-col 分栏）无需规划为 component 或 nativeBlock，由 W3 按 layoutShell 自动处理。

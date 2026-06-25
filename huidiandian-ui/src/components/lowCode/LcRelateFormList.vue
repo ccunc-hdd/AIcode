@@ -1,6 +1,6 @@
 <template>
-  <div class="lc-relate-form-list-container" v-loading="loading">
-    <el-tabs v-model="activeTab" class="custom-tabs">
+  <div class="lc-relate-form-list-container" :class="customClass" :style="customStyle" v-loading="loading">
+    <el-tabs v-if="fieldConfigs.length > 1" v-model="activeTab" class="custom-tabs">
       <el-tab-pane
         v-for="field in fieldConfigs"
         :key="field.columnName"
@@ -11,33 +11,37 @@
           <!-- 1. 数量配置为1，显示修改表单 -->
           <template v-if="getRelateIds(field.columnName).length > 0 && field.selectLimit === 1">
             <div class="single-form-wrapper animate-fade-in">
-              <LcForm
-                :key="`form_${field.columnName}_${getRelateIds(field.columnName)[0]}`"
-                :table-name="field.relate"
-                :id="getRelateIds(field.columnName)[0]"
-                mode="view"
-                layout-mode="compact"
-              />
+              <slot name="form" :field="field">
+                <LcForm
+                  :key="`form_${field.columnName}_${getRelateIds(field.columnName)[0]}`"
+                  :table-name="field.relate"
+                  :id="getRelateIds(field.columnName)[0]"
+                  mode="view"
+                  layout-mode="compact"
+                />
+              </slot>
             </div>
           </template>
 
           <!-- 2. 其他数量配置，显示列表 -->
           <template v-else-if="getRelateIds(field.columnName).length > 0">
             <div class="list-wrapper animate-fade-in">
-              <LcList
-                :key="`list_${field.columnName}`"
-                :table-name="field.relate"
-                :custom-columns="field.subColumns ? field.subColumns.filter(c => c.isList === 1) : null"
-                :default-query-params="{
-                  relateMainTable: props.tableName,
-                  relateMainId: currentMainId.value,
-                  relateFieldName: field.columnName
-                }"
-                :show-toolbar="false"
-                :show-operations="false"
-                layout-mode="compact"
-                :show-pagination="getRelateIds(field.columnName).length > 10"
-              />
+              <slot name="list" :field="field">
+                <LcList
+                  :key="`list_${field.columnName}`"
+                  :table-name="field.relate"
+                  :custom-columns="field.subColumns ? field.subColumns.filter(c => c.isList === 1) : null"
+                  :default-query-params="{
+                    relateMainTable: props.tableName,
+                    relateMainId: currentMainId,
+                    relateFieldName: field.columnName
+                  }"
+                  :show-toolbar="false"
+                  :show-operations="false"
+                  layout-mode="compact"
+                  :show-pagination="getRelateIds(field.columnName).length > 10"
+                />
+              </slot>
             </div>
           </template>
 
@@ -51,7 +55,51 @@
       </el-tab-pane>
     </el-tabs>
 
+    <div v-else-if="fieldConfigs.length === 1" class="tab-content-pane">
+      <!-- 1. 数量配置为1，显示修改表单 -->
+      <template v-if="getRelateIds(fieldConfigs[0].columnName).length > 0 && fieldConfigs[0].selectLimit === 1">
+        <div class="single-form-wrapper animate-fade-in">
+          <slot name="form" :field="fieldConfigs[0]">
+            <LcForm
+              :key="`form_${fieldConfigs[0].columnName}_${getRelateIds(fieldConfigs[0].columnName)[0]}`"
+              :table-name="fieldConfigs[0].relate"
+              :id="getRelateIds(fieldConfigs[0].columnName)[0]"
+              mode="view"
+              layout-mode="compact"
+            />
+          </slot>
+        </div>
+      </template>
 
+      <!-- 2. 其他数量配置，显示列表 -->
+      <template v-else-if="getRelateIds(fieldConfigs[0].columnName).length > 0">
+        <div class="list-wrapper animate-fade-in">
+          <slot name="list" :field="fieldConfigs[0]">
+            <LcList
+              :key="`list_${fieldConfigs[0].columnName}`"
+              :table-name="fieldConfigs[0].relate"
+              :custom-columns="fieldConfigs[0].subColumns ? fieldConfigs[0].subColumns.filter(c => c.isList === 1) : null"
+              :default-query-params="{
+                relateMainTable: props.tableName,
+                relateMainId: currentMainId,
+                relateFieldName: fieldConfigs[0].columnName
+              }"
+              :show-toolbar="false"
+              :show-operations="false"
+              layout-mode="compact"
+              :show-pagination="getRelateIds(fieldConfigs[0].columnName).length > 10"
+            />
+          </slot>
+        </div>
+      </template>
+
+      <!-- 3. 无关联记录，显示空状态 -->
+      <template v-else>
+        <div class="empty-wrapper animate-fade-in">
+          <el-empty :description="`暂无关联${fieldConfigs[0].columnComment || '数据'}`" class="custom-empty" />
+        </div>
+      </template>
+    </div>
   </div>
 </template>
 
@@ -84,6 +132,16 @@ const props = defineProps({
   // 显示指定的相关字段（以逗号分隔的字符串，或数组），如果为空，就显示全部的相关字段
   relateFields: {
     type: [String, Array],
+    default: ''
+  },
+  // 自定义类名
+  customClass: {
+    type: String,
+    default: ''
+  },
+  // 自定义样式
+  customStyle: {
+    type: [String, Object],
     default: ''
   }
 });
@@ -150,7 +208,8 @@ async function initConfigs() {
         } catch (e) {
           console.error(`获取字段 [${col.columnName}] 缓存配置失败，使用默认配置:`, e);
         }
-        const finalCol = config ? { ...config, columnName: col.columnName } : col;
+      
+        const finalCol = config ? { ...config, ...col } : col;
         
         // 动态加载子表的字段数组
         try {

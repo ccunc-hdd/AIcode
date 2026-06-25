@@ -55,11 +55,17 @@
 - 仅允许 `LEFT JOIN`。
 - SELECT/WHERE/ON/GROUP BY/ORDER BY 中的列必须带表别名前缀（如 `t.col_name`、`d.dept_name`）。
 
-### 3.3 统计类 SQL 规范
+### 3.3 统计类 SQL 规范与子查询闭合红线（CRITICAL）
 - 指标卡（stats）：通常 `SELECT COUNT(*) AS totalNum` 或 `SUM(col) AS totalAmount`，返回单行。
+- **⚠️ 复合指标卡子查询规范**：若需要从多个不同的表中统计数量并在同一个服务中返回，必须使用子查询并确保其 **100% 完全闭合**，右括号与别名必不可少。
+  - *正确示例（采用紧凑的单行写法以防止 Token 截断）*：
+    ```sql
+    SELECT (SELECT COUNT(*) FROM lc_dcdbxm t WHERE t.del_flag = '0') AS projectCount, (SELECT COUNT(*) FROM lc_gzrw t WHERE t.del_flag = '0') AS taskCount;
+    ```
+  - *错误警示*：绝对禁止缺失子查询的右括号（例如写成 `(SELECT COUNT(*) FROM lc_gzrw t` 却漏掉 `) AS taskCount;`），任何 SQL 语句必须有闭合括号并在末尾以英文分号 `;` 结束。为防生成截断，**请务必将这类的多子查询 SQL 编写为单行紧凑格式，严禁任何无意义的格式化大换行！**
 - 图表（chart）：通常 `GROUP BY` 维度列，返回多行序列数据。
 - 原生区块（native）：按 W1 `nativeBlocks[].dataKeys` 决定字段，可单行或多行。
-- 逻辑删除表加 `t.del_flag = '0'`。
+- 逻辑删除表加 `t.del_flag = '0'`（如子查询中亦须添加该条件）。
 
 ### 3.4 ⚠️ CRITICAL — JOIN 列归属强制校验（防止物理列校验失败）
 
@@ -117,37 +123,22 @@
 ```text
 <sql_block>
 -- service: api_stats_pending_count
--- type: stats
--- description: 待审核数量
-SELECT COUNT(*) AS pendingCount
-FROM lc_nrfb t
-WHERE t.del_flag = '0' AND t.audit_status = '1';
+SELECT COUNT(*) AS pendingCount FROM lc_nrfb t WHERE t.del_flag = '0' AND t.audit_status = '1';
 
 -- service: api_chart_audit_trend
--- type: chart
--- description: 近30天审核趋势
-SELECT DATE(t.create_time) AS statDate, COUNT(*) AS auditCount
-FROM lc_nrfb t
-WHERE t.del_flag = '0' AND t.create_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
-GROUP BY DATE(t.create_time)
-ORDER BY statDate;
+SELECT DATE(t.create_time) AS statDate, COUNT(*) AS auditCount FROM lc_nrfb t WHERE t.del_flag = '0' AND t.create_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY DATE(t.create_time) ORDER BY statDate;
 
 -- service: api_native_task_progress
--- type: native
--- description: 任务整体完成进度，返回 totalCount、doneCount、progressRate
-SELECT
-  COUNT(*) AS totalCount,
-  SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) AS doneCount,
-  ROUND(SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) AS progressRate
-FROM lc_task t
-WHERE t.del_flag = '0';
+SELECT COUNT(*) AS totalCount, SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) AS doneCount, ROUND(SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) AS progressRate FROM lc_task t WHERE t.del_flag = '0';
 </sql_block>
 ```
 
 - 每个服务以 `-- service: {serviceCode}` 开头。
+- **⚠️ 绝对禁止输出 `-- type:` 和 `-- description:` 等无用注释行（以最大程度节省大模型 Token 输出空间）**！只允许输出一行 `-- service: {serviceCode}`，紧接着在下一行直接输出单行紧凑格式的 SELECT SQL 语句。
 - 每个服务只允许包含 1 条 `SELECT` SQL；每条 SQL 必须以英文分号 `;` 结束。
-- `-- service` / `-- type` / `-- description` 仅作为元信息分隔符，不属于 SQL，不要把多条 `SELECT` 拼成一条 SQL。
-- 禁止输出 Vue 代码或 JSON。
+- **绝对禁止输出任何 Markdown 分析、解释及废话，直接输出且仅输出包含 SQL 的 `<sql_block>...</sql_block>` 围栏块！** 必须保证输出的高效与紧凑，避免因为多余的文字导致输出 token 超限而在生成末尾 SQL 时被截断。
+- **复合指标卡子查询分拆原则**：如果需要跨多个表进行统计，建议在 W1 阶段拆分为多个独立的 `stats` 指标服务进行规划，避免在 W2 阶段写出极长、极易在生成时发生截断的单行多子查询 SQL 语句。若必须使用单行多子查询，必须保证括号和格式完整闭合，并在末尾以 `;` 结束。
+- 禁止输出 Vue 代码或 JSON.
 
 ## 5. 自检
 - [ ] 未编写列表分页查询 SQL（列表由 LcList 内置接口处理）。

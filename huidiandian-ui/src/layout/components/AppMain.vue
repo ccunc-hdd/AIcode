@@ -77,7 +77,7 @@ function addIframe() {
   min-height: calc(100vh - 50px);
   width: 100%;
   position: relative;
-  overflow: hidden;
+  overflow-y: auto;
   padding-bottom: 36px;
 }
 

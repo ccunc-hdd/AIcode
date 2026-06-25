@@ -17,63 +17,88 @@
   </el-button>
 </template>
 
-<script setup>import { computed } from 'vue';
+<script setup>
+import { computed } from 'vue';
+import { useRouter } from 'vue-router';
 import * as ElementPlusIconsVue from '@element-plus/icons-vue';
+
 const props = defineProps({
- name: {
- type: String,
- default: ''
- },
- type: {
- type: String,
- default: 'primary'
- },
- icon: {
- type: String,
- default: ''
- },
- plain: {
- type: Boolean,
- default: false
- },
- round: {
- type: Boolean,
- default: false
- },
- circle: {
- type: Boolean,
- default: false
- },
- size: {
- type: String,
- default: ''
- },
- disabled: {
- type: Boolean,
- default: false
- },
- loading: {
- type: Boolean,
- default: false
- },
- autofocus: {
- type: Boolean,
- default: false
- },
- nativeType: {
- type: String,
- default: 'button'
- }
+  name: {
+    type: String,
+    default: ''
+  },
+  link: {
+    type: String,
+    default: ''
+  },
+  type: {
+    type: String,
+    default: 'primary'
+  },
+  icon: {
+    type: String,
+    default: ''
+  },
+  plain: {
+    type: Boolean,
+    default: false
+  },
+  round: {
+    type: Boolean,
+    default: false
+  },
+  circle: {
+    type: Boolean,
+    default: false
+  },
+  size: {
+    type: String,
+    default: ''
+  },
+  disabled: {
+    type: Boolean,
+    default: false
+  },
+  loading: {
+    type: Boolean,
+    default: false
+  },
+  autofocus: {
+    type: Boolean,
+    default: false
+  },
+  nativeType: {
+    type: String,
+    default: 'button'
+  }
 });
+
 const emit = defineEmits(['click']);
+const router = useRouter();
+
 const iconComponent = computed(() => {
- if (!props.icon)
- return undefined;
- const iconName = props.icon.replace(/-(\w)/g, (match, letter) => letter.toUpperCase());
- return ElementPlusIconsVue[iconName] || ElementPlusIconsVue[props.icon];
+  if (!props.icon)
+    return undefined;
+  const iconName = props.icon.replace(/-(\w)/g, (match, letter) => letter.toUpperCase());
+  return ElementPlusIconsVue[iconName] || ElementPlusIconsVue[props.icon];
 });
+
+const getRoutePath = (path) => {
+  const appId = sessionStorage.getItem('App-Id')
+  return appId ? `/app/${appId}${path}` : path
+}
+
 const handleClick = (event) => {
- emit('click', event);
+  if (props.link) {
+    const isExternal = /^(https?:)?\/\//.test(props.link)
+    if (isExternal) {
+      window.open(props.link, '_blank')
+    } else {
+      router.push(getRoutePath(props.link))
+    }
+  } else {
+    emit('click', event);
+  }
 };
 </script>
 

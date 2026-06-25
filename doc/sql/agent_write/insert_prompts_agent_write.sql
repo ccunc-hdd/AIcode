@@ -113,8 +113,11 @@ VALUES (320000000000000020, '一键编写_W1_页面编排', 'agent_write', '0', 
 - 规划 `chartType`（`line`/`bar`/`pie`）、`chartTitle`、`labelsMap`。
 - **⚠️ CRITICAL - 统计/图表防降级**：指标卡和图表不论当前数据服务 JSON (`generated_json_config`) 是否为空或数据库中是否已经注册对应编码，必须无条件规划为 `lc-stats` 或 `lc-chart` 并指定符合前缀规范的 `serviceCode`。绝对禁止因为没有现成服务而降级为 `native` 区块。
 
-### 3.5 纯跳转按钮 → `lc-button-link`
-- 规划 `name`、`link`、`type`、`icon`。
+### 3.5 跳转与动作按钮 → `lc-button`（或 `lc-button-link`）
+- **规划属性**：`name`（按钮标签文本，如“新增”、“返回列表”、“查看详情”）、`link`（跳转的目标路由地址）、`type`、`icon`。
+- **⚠️ 路由推荐红线（CRITICAL）**：如果规划使用 `lc-button`（或 `lc-button-link`），**必须无条件配置其 `link` 属性来推荐对应的跳转/动作路由地址**。绝对禁止规划任何缺失 `link` 的 `lc-button`！
+  - 对于子系统内其他页面（如详情页/表单页），应当从 `{target_node_detail_templates}` 列表中选择最匹配的路由填入 `link`。
+  - 对于新增表单或返回列表，可根据业务表名直接拼接出路由填入，例如新增表单 `/dynamic/lc_xxx/form?mode=add`（若需携带外键如当前记录ID，可用参数拼接，如 `/dynamic/lc_xxx/form?mode=add&parentKey={id}`），返回列表 `/dynamic/lc_xxx/list`。
 
 ### 3.6 审批历史与轨迹 → `lc-audit-record`
 - **禁止**用 `lc-list` 替代。
@@ -133,6 +136,7 @@ VALUES (320000000000000020, '一键编写_W1_页面编排', 'agent_write', '0', 
 - 必须规划属性：
   - `tableName`：物理主表名（⚠️ CRITICAL: 必须是主表的物理表名，而非从表/子表的表名！）。
   - `id` / `mainId`：关联的主表记录 ID 变量绑定（通常为 `recordId` 或 `activeId`）。
+  - `relateFields`（可选）：指定仅展示的相关字段（如仅需显示部分关联子表）。支持以英文逗号分隔的字符串（例如 `"related_jhsx,related_other"`）或数组。若不配置，默认展示主表的所有关联子表。
 
 ### 3.7 原生 Vue 展示区块 → `native`
 以下场景应规划为 `native`，由 W3 使用原生 Vue/ElementPlus 组件实现：
@@ -165,16 +169,20 @@ VALUES (320000000000000020, '一键编写_W1_页面编排', 'agent_write', '0', 
 
 同时输出 `layoutNotes`：分栏比例、Tab 名称列表、滚动策略、根容器 class 建议。
 
-## 5. 数据服务规划原则
+## 5. 数据服务规划原则与极简合并红线（CRITICAL）
 
 | 区块类型 | 是否需要自定义服务 | 说明 |
 |----------|-------------------|------|
 | 列表/表单 CRUD | 否 | `LcList`/`LcForm` 内置 |
 | 子表明细列表 | 否 | `LcList` + `defaultQueryParams` |
 | 分类树/下拉 | 否 | 内置 `/system/categoryTree/tree` |
-| 指标卡 | 是 | `api_stats_*` |
+| 指标卡 | 是 | 多个指标卡必须强制合并为一个 `api_stats_overview` |
 | ECharts 图表 | 是 | `api_chart_*` |
 | 原生展示区块（进度条/描述列表/状态卡片等） | 是（如需动态数据） | `api_native_*` |
+
+### 5.0 ⚠️ 服务数量限制与指标合并红线（CRITICAL）
+1. **指标卡服务合并规则**：页面中如果存在多个指标卡组件（`lc-stats`）或需要多维度聚合数字，**绝对禁止**为每个指标卡单独规划一个 `api_stats_*` 服务！必须把所有需要统计的指标数量/总值，合并规划在同一个总览服务 `api_stats_overview` 中，作为该服务的多个返回字段（`valueKeys`）一次性返回，由下游 W2 编写一个多子查询的 SELECT 语句合并查出。这样能够大幅节省下游大模型的输出 token 空间，防止截断报错。
+2. **总服务数量上限**：在一个页面中，规划的自定义数据服务总数（`services[]` 数组长度）**最多不能超过 4 个**。绝对禁止无节制地规划大批琐碎的数据服务。
 
 ### 5.1 ⚠️ CRITICAL — 统计/图表 SQL 的 JOIN 规划原则
 
@@ -244,7 +252,7 @@ VALUES (320000000000000020, '一键编写_W1_页面编排', 'agent_write', '0', 
 </mapping_json>
 ```
 
-`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button-link` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list`。
+`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button-link` | `lc-button` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list`。
 
 `nativeBlocks[]` 用于描述所有由原生 Vue/ElementPlus 实现的动态展示区块，若无则为空数组 `[]`。
 
@@ -258,7 +266,7 @@ VALUES (320000000000000020, '一键编写_W1_页面编排', 'agent_write', '0', 
 - [ ] 审批历史使用 `lc-audit-record`，非 `lc-list`。
 - [ ] **CRITICAL**：若 pageType 为 `classic_list`，`components[]` 中**不存在任何 `lc-form` 条目**（弹窗表单由 lc-list 内置，无需单独规划）。
 - [ ] **CRITICAL**：`components[]` 中不存在 view-type="tree" 的左树独立条目，左树通过 showTree 内置在主列表条目中。
-- [ ] **CRITICAL**：`lc-list` 组件的 `formPath` 字段通常留空，将其交由组件内部自动处理。而 `lc-button` 的跳转 `link` 在需要跳转到详情页等子系统页面时，严格来自 `{target_node_detail_templates}`。
+- [ ] **CRITICAL**：`lc-list` 组件的 `formPath` 字段通常留空，将其交由组件内部自动处理。而所有需要跳转或执行新增/编辑等路由动作的按钮，均已规划为 `lc-button` 或 `lc-button-link` 并在规划数据中配置了具体的 `link` 路由地址（包括详情页路由从 `{target_node_detail_templates}` 中选择，新增/列表路由按通用前缀如 `/dynamic/lc_xxx/form?mode=add` 拼接），绝对不存在“有跳转逻辑但只字不提 `link` 规划”的情况。
 - [ ] **CRITICAL**：设计说明中描述为「统计/汇总/聚合/访问量统计/指标概览」等展示类区块，已规划为 `lc-stats` 或 `native`，**不存在**用 `lc-list` 错误替代的情况。
 - [ ] **CRITICAL**：进度条、状态标签汇总、描述列表、摘要卡片等**展示性**区块，已规划为 `nativeBlocks[]`，不强行塞入 lc 组件。
 - [ ] 布局外壳（el-tabs、el-row/el-col 分栏）无需规划为 component 或 nativeBlock，由 W3 按 layoutShell 自动处理。
@@ -395,8 +403,11 @@ ON DUPLICATE KEY UPDATE
 - 规划 `chartType`（`line`/`bar`/`pie`）、`chartTitle`、`labelsMap`。
 - **⚠️ CRITICAL - 统计/图表防降级**：指标卡和图表不论当前数据服务 JSON (`generated_json_config`) 是否为空或数据库中是否已经注册对应编码，必须无条件规划为 `lc-stats` 或 `lc-chart` 并指定符合前缀规范的 `serviceCode`。绝对禁止因为没有现成服务而降级为 `native` 区块。
 
-### 3.5 纯跳转按钮 → `lc-button-link`
-- 规划 `name`、`link`、`type`、`icon`。
+### 3.5 跳转与动作按钮 → `lc-button`（或 `lc-button-link`）
+- **规划属性**：`name`（按钮标签文本，如“新增”、“返回列表”、“查看详情”）、`link`（跳转的目标路由地址）、`type`、`icon`。
+- **⚠️ 路由推荐红线（CRITICAL）**：如果规划使用 `lc-button`（或 `lc-button-link`），**必须无条件配置其 `link` 属性来推荐对应的跳转/动作路由地址**。绝对禁止规划任何缺失 `link` 的 `lc-button`！
+  - 对于子系统内其他页面（如详情页/表单页），应当从 `{target_node_detail_templates}` 列表中选择最匹配的路由填入 `link`。
+  - 对于新增表单或返回列表，可根据业务表名直接拼接出路由填入，例如新增表单 `/dynamic/lc_xxx/form?mode=add`（若需携带外键如当前记录ID，可用参数拼接，如 `/dynamic/lc_xxx/form?mode=add&parentKey={id}`），返回列表 `/dynamic/lc_xxx/list`。
 
 ### 3.6 审批历史与轨迹 → `lc-audit-record`
 - **禁止**用 `lc-list` 替代。
@@ -415,6 +426,7 @@ ON DUPLICATE KEY UPDATE
 - 必须规划属性：
   - `tableName`：物理主表名（⚠️ CRITICAL: 必须是主表的物理表名，而非从表/子表的表名！）。
   - `id` / `mainId`：关联的主表记录 ID 变量绑定（通常为 `recordId` 或 `activeId`）。
+  - `relateFields`（可选）：指定仅展示的相关字段（如仅需显示部分关联子表）。支持以英文逗号分隔的字符串（例如 `"related_jhsx,related_other"`）或数组。若不配置，默认展示主表的所有关联子表。
 
 ### 3.7 原生 Vue 展示区块 → `native`
 以下场景应规划为 `native`，由 W3 使用原生 Vue/ElementPlus 组件实现：
@@ -447,16 +459,20 @@ ON DUPLICATE KEY UPDATE
 
 同时输出 `layoutNotes`：分栏比例、Tab 名称列表、滚动策略、根容器 class 建议。
 
-## 5. 数据服务规划原则
+## 5. 数据服务规划原则与极简合并红线（CRITICAL）
 
 | 区块类型 | 是否需要自定义服务 | 说明 |
 |----------|-------------------|------|
 | 列表/表单 CRUD | 否 | `LcList`/`LcForm` 内置 |
 | 子表明细列表 | 否 | `LcList` + `defaultQueryParams` |
 | 分类树/下拉 | 否 | 内置 `/system/categoryTree/tree` |
-| 指标卡 | 是 | `api_stats_*` |
+| 指标卡 | 是 | 多个指标卡必须强制合并为一个 `api_stats_overview` |
 | ECharts 图表 | 是 | `api_chart_*` |
 | 原生展示区块（进度条/描述列表/状态卡片等） | 是（如需动态数据） | `api_native_*` |
+
+### 5.0 ⚠️ 服务数量限制与指标合并红线（CRITICAL）
+1. **指标卡服务合并规则**：页面中如果存在多个指标卡组件（`lc-stats`）或需要多维度聚合数字，**绝对禁止**为每个指标卡单独规划一个 `api_stats_*` 服务！必须把所有需要统计的指标数量/总值，合并规划在同一个总览服务 `api_stats_overview` 中，作为该服务的多个返回字段（`valueKeys`）一次性返回，由下游 W2 编写一个多子查询的 SELECT 语句合并查出。这样能够大幅节省下游大模型的输出 token 空间，防止截断报错。
+2. **总服务数量上限**：在一个页面中，规划的自定义数据服务总数（`services[]` 数组长度）**最多不能超过 4 个**。绝对禁止无节制地规划大批琐碎的数据服务。
 
 ### 5.1 ⚠️ CRITICAL — 统计/图表 SQL 的 JOIN 规划原则
 
@@ -526,7 +542,7 @@ ON DUPLICATE KEY UPDATE
 </mapping_json>
 ```
 
-`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button-link` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list`。
+`components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button-link` | `lc-button` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list`。
 
 `nativeBlocks[]` 用于描述所有由原生 Vue/ElementPlus 实现的动态展示区块，若无则为空数组 `[]`。
 
@@ -540,7 +556,7 @@ ON DUPLICATE KEY UPDATE
 - [ ] 审批历史使用 `lc-audit-record`，非 `lc-list`。
 - [ ] **CRITICAL**：若 pageType 为 `classic_list`，`components[]` 中**不存在任何 `lc-form` 条目**（弹窗表单由 lc-list 内置，无需单独规划）。
 - [ ] **CRITICAL**：`components[]` 中不存在 view-type="tree" 的左树独立条目，左树通过 showTree 内置在主列表条目中。
-- [ ] **CRITICAL**：`lc-list` 组件的 `formPath` 字段通常留空，将其交由组件内部自动处理。而 `lc-button` 的跳转 `link` 在需要跳转到详情页等子系统页面时，严格来自 `{target_node_detail_templates}`。
+- [ ] **CRITICAL**：`lc-list` 组件的 `formPath` 字段通常留空，将其交由组件内部自动处理。而所有需要跳转或执行新增/编辑等路由动作的按钮，均已规划为 `lc-button` 或 `lc-button-link` 并在规划数据中配置了具体的 `link` 路由地址（包括详情页路由从 `{target_node_detail_templates}` 中选择，新增/列表路由按通用前缀如 `/dynamic/lc_xxx/form?mode=add` 拼接），绝对不存在“有跳转逻辑但只字不提 `link` 规划”的情况。
 - [ ] **CRITICAL**：设计说明中描述为「统计/汇总/聚合/访问量统计/指标概览」等展示类区块，已规划为 `lc-stats` 或 `native`，**不存在**用 `lc-list` 错误替代的情况。
 - [ ] **CRITICAL**：进度条、状态标签汇总、描述列表、摘要卡片等**展示性**区块，已规划为 `nativeBlocks[]`，不强行塞入 lc 组件。
 - [ ] 布局外壳（el-tabs、el-row/el-col 分栏）无需规划为 component 或 nativeBlock，由 W3 按 layoutShell 自动处理。
@@ -624,11 +640,17 @@ VALUES (320000000000000021, '一键编写_W2_统计图表SQL', 'agent_write', '0
 - 仅允许 `LEFT JOIN`。
 - SELECT/WHERE/ON/GROUP BY/ORDER BY 中的列必须带表别名前缀（如 `t.col_name`、`d.dept_name`）。
 
-### 3.3 统计类 SQL 规范
+### 3.3 统计类 SQL 规范与子查询闭合红线（CRITICAL）
 - 指标卡（stats）：通常 `SELECT COUNT(*) AS totalNum` 或 `SUM(col) AS totalAmount`，返回单行。
+- **⚠️ 复合指标卡子查询规范**：若需要从多个不同的表中统计数量并在同一个服务中返回，必须使用子查询并确保其 **100% 完全闭合**，右括号与别名必不可少。
+  - *正确示例（采用紧凑的单行写法以防止 Token 截断）*：
+    ```sql
+    SELECT (SELECT COUNT(*) FROM lc_dcdbxm t WHERE t.del_flag = ''0'') AS projectCount, (SELECT COUNT(*) FROM lc_gzrw t WHERE t.del_flag = ''0'') AS taskCount;
+    ```
+  - *错误警示*：绝对禁止缺失子查询的右括号（例如写成 `(SELECT COUNT(*) FROM lc_gzrw t` 却漏掉 `) AS taskCount;`），任何 SQL 语句必须有闭合括号并在末尾以英文分号 `;` 结束。为防生成截断，**请务必将这类的多子查询 SQL 编写为单行紧凑格式，严禁任何无意义的格式化大换行！**
 - 图表（chart）：通常 `GROUP BY` 维度列，返回多行序列数据。
 - 原生区块（native）：按 W1 `nativeBlocks[].dataKeys` 决定字段，可单行或多行。
-- 逻辑删除表加 `t.del_flag = ''0''`。
+- 逻辑删除表加 `t.del_flag = ''0''`（如子查询中亦须添加该条件）。
 
 ### 3.4 ⚠️ CRITICAL — JOIN 列归属强制校验（防止物理列校验失败）
 
@@ -686,37 +708,22 @@ VALUES (320000000000000021, '一键编写_W2_统计图表SQL', 'agent_write', '0
 ```text
 <sql_block>
 -- service: api_stats_pending_count
--- type: stats
--- description: 待审核数量
-SELECT COUNT(*) AS pendingCount
-FROM lc_nrfb t
-WHERE t.del_flag = ''0'' AND t.audit_status = ''1'';
+SELECT COUNT(*) AS pendingCount FROM lc_nrfb t WHERE t.del_flag = ''0'' AND t.audit_status = ''1'';
 
 -- service: api_chart_audit_trend
--- type: chart
--- description: 近30天审核趋势
-SELECT DATE(t.create_time) AS statDate, COUNT(*) AS auditCount
-FROM lc_nrfb t
-WHERE t.del_flag = ''0'' AND t.create_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
-GROUP BY DATE(t.create_time)
-ORDER BY statDate;
+SELECT DATE(t.create_time) AS statDate, COUNT(*) AS auditCount FROM lc_nrfb t WHERE t.del_flag = ''0'' AND t.create_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY DATE(t.create_time) ORDER BY statDate;
 
 -- service: api_native_task_progress
--- type: native
--- description: 任务整体完成进度，返回 totalCount、doneCount、progressRate
-SELECT
-  COUNT(*) AS totalCount,
-  SUM(CASE WHEN t.status = ''3'' THEN 1 ELSE 0 END) AS doneCount,
-  ROUND(SUM(CASE WHEN t.status = ''3'' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) AS progressRate
-FROM lc_task t
-WHERE t.del_flag = ''0'';
+SELECT COUNT(*) AS totalCount, SUM(CASE WHEN t.status = ''3'' THEN 1 ELSE 0 END) AS doneCount, ROUND(SUM(CASE WHEN t.status = ''3'' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) AS progressRate FROM lc_task t WHERE t.del_flag = ''0'';
 </sql_block>
 ```
 
 - 每个服务以 `-- service: {serviceCode}` 开头。
+- **⚠️ 绝对禁止输出 `-- type:` 和 `-- description:` 等无用注释行（以最大程度节省大模型 Token 输出空间）**！只允许输出一行 `-- service: {serviceCode}`，紧接着在下一行直接输出单行紧凑格式的 SELECT SQL 语句。
 - 每个服务只允许包含 1 条 `SELECT` SQL；每条 SQL 必须以英文分号 `;` 结束。
-- `-- service` / `-- type` / `-- description` 仅作为元信息分隔符，不属于 SQL，不要把多条 `SELECT` 拼成一条 SQL。
-- 禁止输出 Vue 代码或 JSON。
+- **绝对禁止输出任何 Markdown 分析、解释及废话，直接输出且仅输出包含 SQL 的 `<sql_block>...</sql_block>` 围栏块！** 必须保证输出的高效与紧凑，避免因为多余的文字导致输出 token 超限而在生成末尾 SQL 时被截断。
+- **复合指标卡子查询分拆原则**：如果需要跨多个表进行统计，建议在 W1 阶段拆分为多个独立的 `stats` 指标服务进行规划，避免在 W2 阶段写出极长、极易在生成时发生截断的单行多子查询 SQL 语句。若必须使用单行多子查询，必须保证括号和格式完整闭合，并在末尾以 `;` 结束。
+- 禁止输出 Vue 代码或 JSON.
 
 ## 5. 自检
 - [ ] 未编写列表分页查询 SQL（列表由 LcList 内置接口处理）。
@@ -804,11 +811,17 @@ ON DUPLICATE KEY UPDATE
 - 仅允许 `LEFT JOIN`。
 - SELECT/WHERE/ON/GROUP BY/ORDER BY 中的列必须带表别名前缀（如 `t.col_name`、`d.dept_name`）。
 
-### 3.3 统计类 SQL 规范
+### 3.3 统计类 SQL 规范与子查询闭合红线（CRITICAL）
 - 指标卡（stats）：通常 `SELECT COUNT(*) AS totalNum` 或 `SUM(col) AS totalAmount`，返回单行。
+- **⚠️ 复合指标卡子查询规范**：若需要从多个不同的表中统计数量并在同一个服务中返回，必须使用子查询并确保其 **100% 完全闭合**，右括号与别名必不可少。
+  - *正确示例（采用紧凑的单行写法以防止 Token 截断）*：
+    ```sql
+    SELECT (SELECT COUNT(*) FROM lc_dcdbxm t WHERE t.del_flag = ''0'') AS projectCount, (SELECT COUNT(*) FROM lc_gzrw t WHERE t.del_flag = ''0'') AS taskCount;
+    ```
+  - *错误警示*：绝对禁止缺失子查询的右括号（例如写成 `(SELECT COUNT(*) FROM lc_gzrw t` 却漏掉 `) AS taskCount;`），任何 SQL 语句必须有闭合括号并在末尾以英文分号 `;` 结束。为防生成截断，**请务必将这类的多子查询 SQL 编写为单行紧凑格式，严禁任何无意义的格式化大换行！**
 - 图表（chart）：通常 `GROUP BY` 维度列，返回多行序列数据。
 - 原生区块（native）：按 W1 `nativeBlocks[].dataKeys` 决定字段，可单行或多行。
-- 逻辑删除表加 `t.del_flag = ''0''`。
+- 逻辑删除表加 `t.del_flag = ''0''`（如子查询中亦须添加该条件）。
 
 ### 3.4 ⚠️ CRITICAL — JOIN 列归属强制校验（防止物理列校验失败）
 
@@ -866,37 +879,22 @@ ON DUPLICATE KEY UPDATE
 ```text
 <sql_block>
 -- service: api_stats_pending_count
--- type: stats
--- description: 待审核数量
-SELECT COUNT(*) AS pendingCount
-FROM lc_nrfb t
-WHERE t.del_flag = ''0'' AND t.audit_status = ''1'';
+SELECT COUNT(*) AS pendingCount FROM lc_nrfb t WHERE t.del_flag = ''0'' AND t.audit_status = ''1'';
 
 -- service: api_chart_audit_trend
--- type: chart
--- description: 近30天审核趋势
-SELECT DATE(t.create_time) AS statDate, COUNT(*) AS auditCount
-FROM lc_nrfb t
-WHERE t.del_flag = ''0'' AND t.create_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
-GROUP BY DATE(t.create_time)
-ORDER BY statDate;
+SELECT DATE(t.create_time) AS statDate, COUNT(*) AS auditCount FROM lc_nrfb t WHERE t.del_flag = ''0'' AND t.create_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY) GROUP BY DATE(t.create_time) ORDER BY statDate;
 
 -- service: api_native_task_progress
--- type: native
--- description: 任务整体完成进度，返回 totalCount、doneCount、progressRate
-SELECT
-  COUNT(*) AS totalCount,
-  SUM(CASE WHEN t.status = ''3'' THEN 1 ELSE 0 END) AS doneCount,
-  ROUND(SUM(CASE WHEN t.status = ''3'' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) AS progressRate
-FROM lc_task t
-WHERE t.del_flag = ''0'';
+SELECT COUNT(*) AS totalCount, SUM(CASE WHEN t.status = ''3'' THEN 1 ELSE 0 END) AS doneCount, ROUND(SUM(CASE WHEN t.status = ''3'' THEN 1 ELSE 0 END) * 100.0 / COUNT(*), 1) AS progressRate FROM lc_task t WHERE t.del_flag = ''0'';
 </sql_block>
 ```
 
 - 每个服务以 `-- service: {serviceCode}` 开头。
+- **⚠️ 绝对禁止输出 `-- type:` 和 `-- description:` 等无用注释行（以最大程度节省大模型 Token 输出空间）**！只允许输出一行 `-- service: {serviceCode}`，紧接着在下一行直接输出单行紧凑格式的 SELECT SQL 语句。
 - 每个服务只允许包含 1 条 `SELECT` SQL；每条 SQL 必须以英文分号 `;` 结束。
-- `-- service` / `-- type` / `-- description` 仅作为元信息分隔符，不属于 SQL，不要把多条 `SELECT` 拼成一条 SQL。
-- 禁止输出 Vue 代码或 JSON。
+- **绝对禁止输出任何 Markdown 分析、解释及废话，直接输出且仅输出包含 SQL 的 `<sql_block>...</sql_block>` 围栏块！** 必须保证输出的高效与紧凑，避免因为多余的文字导致输出 token 超限而在生成末尾 SQL 时被截断。
+- **复合指标卡子查询分拆原则**：如果需要跨多个表进行统计，建议在 W1 阶段拆分为多个独立的 `stats` 指标服务进行规划，避免在 W2 阶段写出极长、极易在生成时发生截断的单行多子查询 SQL 语句。若必须使用单行多子查询，必须保证括号和格式完整闭合，并在末尾以 `;` 结束。
+- 禁止输出 Vue 代码或 JSON.
 
 ## 5. 自检
 - [ ] 未编写列表分页查询 SQL（列表由 LcList 内置接口处理）。
@@ -944,7 +942,7 @@ VALUES (320000000000000022, '一键编写_W3_Vue组件原生', 'agent_write', '0
 4. 布局外壳（分栏、Tab、间距）按附录 D 布局模块 + W1 `layoutNotes` 实现，优先使用原生 ElementPlus 布局组件。
 5. **⚠️ CRITICAL - 所有物理表名（`lc-list` 的 `table-name`、`lc-form` 的 `table-name`、`lc-relate-form-list` 的 `table-name`、`tree-table-name`、`getLcData` 中引用的表名）必须 100% 来自附录 A（W1 编排方案）的 mapping_json，绝对禁止使用或捏造任何 W1 未提及的表名！** 如果 W1 编排中包含“对应业务模块不存在”的原生/展示区块，或者对应的模块在物理表名清单中找不到真实表，**绝对禁止为其生成任何 `lc-list` 或 `lc-form` 或 `lc-relate-form-list` 标签，必须在页面对应的位置以醒目的文本提示展示：“对应业务模块不存在”。**
 6. **⚠️ CRITICAL - 所有 service-code 必须 100% 来自附录 A（W1 编排方案）的 services[] 和 nativeBlocks[].serviceCode，以及附录 B 的数据服务 JSON，绝对禁止使用任何不在其中的 service-code！** `getLcData` 调用中的服务码必须与附录 B 中已生成的 SQL 服务一一对应，**绝对禁止自行据造、猜测任何不存在的 service-code！**
-7. **⚠️ CRITICAL - 所有 `lc-button` 的跳转 `link` 路由如果需要跳转到详情页等子系统内页面，可从 `{target_node_detail_templates}` 列表中选择最匹配的路由填入。`lc-list` 不再需要设置 `form-path` 属性。**
+7. **⚠️ CRITICAL - 所有路由跳转均通过 `lc-button` 声明式属性 `link` 实现。如果需要跳转到详情页、新增或编辑表单、或返回列表，可从 `{target_node_detail_templates}` 列表中选择最匹配的路由，或根据业务表名拼接出路由（如 `/dynamic/lc_xxx/form?mode=add`）填入。绝对禁止在 JS 脚本中手写 `@click` 方法并通过 `router.push` 触发跳转！`lc-list` 不再需要设置 `form-path` 属性。**
 8. **CRITICAL**: 只要 W1 编排方案中包含审核记录组件，必须无条件生成 `lc-audit-record`，绝对禁止遗漏。
 9. 只输出 Vue 代码，禁止 Markdown 说明。
 
@@ -999,7 +997,7 @@ lc 自定义组件负责：                原生 Vue/ElementPlus 负责：
                                     └── 自定义 div/span → 任意展示
 ```
 
-**⚠️ CRITICAL - el-button 强制转换规则**：页面中任何需要按钮的地方，**绝对禁止**使用 `el-button`，必须全部使用 `lc-button` 组件！`lc-button` 支持与 `el-button` 完全相同的 props（`type`、`icon`、`size`、`plain`、`round`、`circle`、`disabled`、`loading`、`native-type`），且额外支持 `name` 属性用于设置按钮文本。所有 `el-button` 的使用场景都应转换为 `lc-button`。
+**⚠️ CRITICAL - el-button 强制转换与声明式跳转规则**：页面中任何需要按钮的地方，**绝对禁止**使用 `el-button`，必须全部使用 `lc-button` 组件！`lc-button` 支持与 `el-button` 完全相同的 props（`type`、`icon`、`size`、`plain`、`round`、`circle`、`disabled`、`loading`、`native-type`），且额外支持 `name` 属性用于设置按钮文本。此外，**如果页面中使用了 `lc-button`，必须无条件配置并推荐其 `link`（或 `:link`）属性以传递跳转/动作的路由地址，绝对禁止使用无 `link`/`:link` 的 `lc-button` 组件（除非该按钮是用于原生表单提交的 submit 按钮且配有 native-type="submit"），绝对禁止写 click 方法和脚本跳转逻辑！** 所有 `el-button` 的使用场景都应转换为 `lc-button`。
 
 **何时用原生组件替代 lc 组件**（CRITICAL — 以下场景必须用原生）：
 - 进度条（任务进度、合同执行进度）→ `el-progress`
@@ -1220,13 +1218,40 @@ lc-form 所在区域是否为狭窄空间？
 |------|------|
 | `table-name` | **⚠️ 必须配置**，主表物理表名（例如 `lc_order`） |
 | `id` 或 `main-id` | **⚠️ 必须配置**，关联的主表记录 ID 变量绑定（例如 `recordId` 或 `activeId` 等） |
+| `relate-fields` | **可选配置**，指定仅展示的相关字段列表。当页面根据设计要求只需要显示部分关联子表（或屏蔽某些子表）时使用，属性值可以为逗号分隔的字符串（如 `"related_jhsx,related_other"`）或绑定的数组（如 `:relate-fields="[''related_jhsx'']"`）。若不配置，默认展示所有关联子表。 |
+| `custom-class` | **可选配置**，自定义样式类名。 |
+| `custom-style` | **可选配置**，自定义内联样式（支持 String 或 Object）。 |
+
+插槽支持：
+- `#list`：定制关联列表循环体。作用域插槽接收 `{ field }`，包含当前关联子表的配置。
+- `#form`：定制单个关联表单渲染体。作用域插槽接收 `{ field }`。
 
 示例代码：
 ```html
+<!-- 默认使用 -->
 <lc-relate-form-list
   table-name="lc_order"
   :id="recordId || activeId"
+  relate-fields="related_jhsx"
 />
+
+<!-- 带有插槽自定义循环体和样式的复杂使用 -->
+<lc-relate-form-list
+  table-name="lc_order"
+  :id="recordId || activeId"
+  custom-class="my-style-class"
+  :custom-style="{ marginTop: ''15px'' }"
+>
+  <!-- 自定义渲染列表部分 -->
+  <template #list="{ field }">
+    <my-custom-list :table="field.relate" />
+  </template>
+  
+  <!-- 自定义渲染表单部分 -->
+  <template #form="{ field }">
+    <my-custom-form :table="field.relate" />
+  </template>
+</lc-relate-form-list>
 ```
 
 ### 2.9 原生 Vue/ElementPlus 组件（native）
@@ -1396,8 +1421,8 @@ onMounted(async () => {
 2. **复制逻辑**：
    - 获取详情 `form` 后，深度克隆该对象，将主键、创建人、创建时间、审核状态置空。
    - 将表单模式 `formMode` / `activeMode` 切换为 `''add''` 让用户确认，或直接 `POST` 提交新增。
-3. **跳转列表**：
-   - 必须使用 `router.push(''/dynamic/${tableName}/list'')`（或 `router.push(''/dynamic/'' + tableName.value + ''/list'')`）实现跳转，不得留空。
+3. **跳转列表/新增等跳转**：
+   - 必须在 `<lc-button>` 上直接通过 `:link="`/dynamic/${tableName}/list`"`（或 `:link="`/dynamic/${tableName}/form?mode=add`"`）直接实现声明式跳转。绝对禁止在 JS 脚本中编写路由跳转方法。
 4. **回调引用规范（避免 TDZ）**：
    - 在 `columns`、`actions`、`buttons` 等配置项或选项数组中，若需要绑定点击事件或操作回调函数（如 `click` 属性），**必须**使用箭头函数包装，例如 `click: () => handleQuickCreate()` 或者是 `click: (row) => handleEdit(row)`，**绝对禁止**直接写成 `click: handleQuickCreate` 或者是 `click: handleEdit`。这样可以确保在组件/配置项初始化时，不会因为过早求值引用尚未完成初始化的箭头函数变量，而抛出 `Cannot access ''xxx'' before initialization` 的暂存死区（TDZ）异常。
 
@@ -1490,6 +1515,7 @@ onMounted(async () => {
 - [ ] **⚠️ CRITICAL — 避免空 tabs 滥用**：非跨区域物理隔离布局下使用 `el-tabs`，展示组件必须编写在对应的 `<el-tab-pane>` 内部，绝对不存在无意义的空 `el-tab-pane` 壳。
 - [ ] **⚠️ CRITICAL — 数据过滤切换**：用于纯数据/状态过滤的切换，已使用 `el-segmented` 或 `el-radio-group` 实现，绝无滥用空壳 `el-tabs` 的情况。
 - [ ] **⚠️ CRITICAL - template 中**不存在**任何 `<el-button>` 标签，所有按钮均已转换为 `<lc-button>` 组件。**
+- [ ] **⚠️ CRITICAL - 页面中所有进行路由跳转（如跳转详情、新增表单、返回列表等）的按钮，均已直接通过 `lc-button` 的 `link`/`:link` 属性传递路由地址，绝对不存在任何手写 `@click` 和 JS 中调用 `router.push` 的冗余代码！**
 - [ ] **⚠️ CRITICAL - 原生审核操作（提审、同意、驳回）和常用按钮（删除、复制、跳转列表）已生成具体的动态绑定及通用 API 交互代码，绝对不存在静态假数据、纯前端假状态修改或空注释！**
 - [ ] **⚠️ CRITICAL - 转换后的页面中绝对不存在任何静态 Mock 假数据**（包含 `todoReminds`、`operationLogs`、`previewData` 等在 script 中的静态字面量声明，以及 onMounted 中的静态假数据赋值）。
 - [ ] **⚠️ CRITICAL - 所有的 Mock 待办、消息、日志及预览逻辑已彻底替换为低代码组件（lc-*）或真正的通用 API 交互代码。**
@@ -1543,7 +1569,7 @@ ON DUPLICATE KEY UPDATE
 4. 布局外壳（分栏、Tab、间距）按附录 D 布局模块 + W1 `layoutNotes` 实现，优先使用原生 ElementPlus 布局组件。
 5. **⚠️ CRITICAL - 所有物理表名（`lc-list` 的 `table-name`、`lc-form` 的 `table-name`、`lc-relate-form-list` 的 `table-name`、`tree-table-name`、`getLcData` 中引用的表名）必须 100% 来自附录 A（W1 编排方案）的 mapping_json，绝对禁止使用或捏造任何 W1 未提及的表名！** 如果 W1 编排中包含“对应业务模块不存在”的原生/展示区块，或者对应的模块在物理表名清单中找不到真实表，**绝对禁止为其生成任何 `lc-list` 或 `lc-form` 或 `lc-relate-form-list` 标签，必须在页面对应的位置以醒目的文本提示展示：“对应业务模块不存在”。**
 6. **⚠️ CRITICAL - 所有 service-code 必须 100% 来自附录 A（W1 编排方案）的 services[] 和 nativeBlocks[].serviceCode，以及附录 B 的数据服务 JSON，绝对禁止使用任何不在其中的 service-code！** `getLcData` 调用中的服务码必须与附录 B 中已生成的 SQL 服务一一对应，**绝对禁止自行据造、猜测任何不存在的 service-code！**
-7. **⚠️ CRITICAL - 所有 `lc-button` 的跳转 `link` 路由如果需要跳转到详情页等子系统内页面，可从 `{target_node_detail_templates}` 列表中选择最匹配的路由填入。`lc-list` 不再需要设置 `form-path` 属性。**
+7. **⚠️ CRITICAL - 所有路由跳转均通过 `lc-button` 声明式属性 `link` 实现。如果需要跳转到详情页、新增或编辑表单、或返回列表，可从 `{target_node_detail_templates}` 列表中选择最匹配的路由，或根据业务表名拼接出路由（如 `/dynamic/lc_xxx/form?mode=add`）填入。绝对禁止在 JS 脚本中手写 `@click` 方法并通过 `router.push` 触发跳转！`lc-list` 不再需要设置 `form-path` 属性。**
 8. **CRITICAL**: 只要 W1 编排方案中包含审核记录组件，必须无条件生成 `lc-audit-record`，绝对禁止遗漏。
 9. 只输出 Vue 代码，禁止 Markdown 说明。
 
@@ -1598,7 +1624,7 @@ lc 自定义组件负责：                原生 Vue/ElementPlus 负责：
                                     └── 自定义 div/span → 任意展示
 ```
 
-**⚠️ CRITICAL - el-button 强制转换规则**：页面中任何需要按钮的地方，**绝对禁止**使用 `el-button`，必须全部使用 `lc-button` 组件！`lc-button` 支持与 `el-button` 完全相同的 props（`type`、`icon`、`size`、`plain`、`round`、`circle`、`disabled`、`loading`、`native-type`），且额外支持 `name` 属性用于设置按钮文本。所有 `el-button` 的使用场景都应转换为 `lc-button`。
+**⚠️ CRITICAL - el-button 强制转换与声明式跳转规则**：页面中任何需要按钮的地方，**绝对禁止**使用 `el-button`，必须全部使用 `lc-button` 组件！`lc-button` 支持与 `el-button` 完全相同的 props（`type`、`icon`、`size`、`plain`、`round`、`circle`、`disabled`、`loading`、`native-type`），且额外支持 `name` 属性用于设置按钮文本。此外，**如果页面中使用了 `lc-button`，必须无条件配置并推荐其 `link`（或 `:link`）属性以传递跳转/动作的路由地址，绝对禁止使用无 `link`/`:link` 的 `lc-button` 组件（除非该按钮是用于原生表单提交的 submit 按钮且配有 native-type="submit"），绝对禁止写 click 方法和脚本跳转逻辑！** 所有 `el-button` 的使用场景都应转换为 `lc-button`。
 
 **何时用原生组件替代 lc 组件**（CRITICAL — 以下场景必须用原生）：
 - 进度条（任务进度、合同执行进度）→ `el-progress`
@@ -1819,13 +1845,40 @@ lc-form 所在区域是否为狭窄空间？
 |------|------|
 | `table-name` | **⚠️ 必须配置**，主表物理表名（例如 `lc_order`） |
 | `id` 或 `main-id` | **⚠️ 必须配置**，关联的主表记录 ID 变量绑定（例如 `recordId` 或 `activeId` 等） |
+| `relate-fields` | **可选配置**，指定仅展示的相关字段列表。当页面根据设计要求只需要显示部分关联子表（或屏蔽某些子表）时使用，属性值可以为逗号分隔的字符串（如 `"related_jhsx,related_other"`）或绑定的数组（如 `:relate-fields="[''related_jhsx'']"`）。若不配置，默认展示所有关联子表。 |
+| `custom-class` | **可选配置**，自定义样式类名。 |
+| `custom-style` | **可选配置**，自定义内联样式（支持 String 或 Object）。 |
+
+插槽支持：
+- `#list`：定制关联列表循环体。作用域插槽接收 `{ field }`，包含当前关联子表的配置。
+- `#form`：定制单个关联表单渲染体。作用域插槽接收 `{ field }`。
 
 示例代码：
 ```html
+<!-- 默认使用 -->
 <lc-relate-form-list
   table-name="lc_order"
   :id="recordId || activeId"
+  relate-fields="related_jhsx"
 />
+
+<!-- 带有插槽自定义循环体和样式的复杂使用 -->
+<lc-relate-form-list
+  table-name="lc_order"
+  :id="recordId || activeId"
+  custom-class="my-style-class"
+  :custom-style="{ marginTop: ''15px'' }"
+>
+  <!-- 自定义渲染列表部分 -->
+  <template #list="{ field }">
+    <my-custom-list :table="field.relate" />
+  </template>
+  
+  <!-- 自定义渲染表单部分 -->
+  <template #form="{ field }">
+    <my-custom-form :table="field.relate" />
+  </template>
+</lc-relate-form-list>
 ```
 
 ### 2.9 原生 Vue/ElementPlus 组件（native）
@@ -1995,8 +2048,8 @@ onMounted(async () => {
 2. **复制逻辑**：
    - 获取详情 `form` 后，深度克隆该对象，将主键、创建人、创建时间、审核状态置空。
    - 将表单模式 `formMode` / `activeMode` 切换为 `''add''` 让用户确认，或直接 `POST` 提交新增。
-3. **跳转列表**：
-   - 必须使用 `router.push(''/dynamic/${tableName}/list'')`（或 `router.push(''/dynamic/'' + tableName.value + ''/list'')`）实现跳转，不得留空。
+3. **跳转列表/新增等跳转**：
+   - 必须在 `<lc-button>` 上直接通过 `:link="`/dynamic/${tableName}/list`"`（或 `:link="`/dynamic/${tableName}/form?mode=add`"`）直接实现声明式跳转。绝对禁止在 JS 脚本中编写路由跳转方法。
 4. **回调引用规范（避免 TDZ）**：
    - 在 `columns`、`actions`、`buttons` 等配置项或选项数组中，若需要绑定点击事件或操作回调函数（如 `click` 属性），**必须**使用箭头函数包装，例如 `click: () => handleQuickCreate()` 或者是 `click: (row) => handleEdit(row)`，**绝对禁止**直接写成 `click: handleQuickCreate` 或者是 `click: handleEdit`。这样可以确保在组件/配置项初始化时，不会因为过早求值引用尚未完成初始化的箭头函数变量，而抛出 `Cannot access ''xxx'' before initialization` 的暂存死区（TDZ）异常。
 
@@ -2089,6 +2142,7 @@ onMounted(async () => {
 - [ ] **⚠️ CRITICAL — 避免空 tabs 滥用**：非跨区域物理隔离布局下使用 `el-tabs`，展示组件必须编写在对应的 `<el-tab-pane>` 内部，绝对不存在无意义的空 `el-tab-pane` 壳。
 - [ ] **⚠️ CRITICAL — 数据过滤切换**：用于纯数据/状态过滤的切换，已使用 `el-segmented` 或 `el-radio-group` 实现，绝无滥用空壳 `el-tabs` 的情况。
 - [ ] **⚠️ CRITICAL - template 中**不存在**任何 `<el-button>` 标签，所有按钮均已转换为 `<lc-button>` 组件。**
+- [ ] **⚠️ CRITICAL - 页面中所有进行路由跳转（如跳转详情、新增表单、返回列表等）的按钮，均已直接通过 `lc-button` 的 `link`/`:link` 属性传递路由地址，绝对不存在任何手写 `@click` 和 JS 中调用 `router.push` 的冗余代码！**
 - [ ] **⚠️ CRITICAL - 原生审核操作（提审、同意、驳回）和常用按钮（删除、复制、跳转列表）已生成具体的动态绑定及通用 API 交互代码，绝对不存在静态假数据、纯前端假状态修改或空注释！**
 - [ ] **⚠️ CRITICAL - 转换后的页面中绝对不存在任何静态 Mock 假数据**（包含 `todoReminds`、`operationLogs`、`previewData` 等在 script 中的静态字面量声明，以及 onMounted 中的静态假数据赋值）。
 - [ ] **⚠️ CRITICAL - 所有的 Mock 待办、消息、日志及预览逻辑已彻底替换为低代码组件（lc-*）或真正的通用 API 交互代码。**

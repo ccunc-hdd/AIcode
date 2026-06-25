@@ -16,7 +16,7 @@
 4. 布局外壳（分栏、Tab、间距）按附录 D 布局模块 + W1 `layoutNotes` 实现，优先使用原生 ElementPlus 布局组件。
 5. **⚠️ CRITICAL - 所有物理表名（`lc-list` 的 `table-name`、`lc-form` 的 `table-name`、`lc-relate-form-list` 的 `table-name`、`tree-table-name`、`getLcData` 中引用的表名）必须 100% 来自附录 A（W1 编排方案）的 mapping_json，绝对禁止使用或捏造任何 W1 未提及的表名！** 如果 W1 编排中包含“对应业务模块不存在”的原生/展示区块，或者对应的模块在物理表名清单中找不到真实表，**绝对禁止为其生成任何 `lc-list` 或 `lc-form` 或 `lc-relate-form-list` 标签，必须在页面对应的位置以醒目的文本提示展示：“对应业务模块不存在”。**
 6. **⚠️ CRITICAL - 所有 service-code 必须 100% 来自附录 A（W1 编排方案）的 services[] 和 nativeBlocks[].serviceCode，以及附录 B 的数据服务 JSON，绝对禁止使用任何不在其中的 service-code！** `getLcData` 调用中的服务码必须与附录 B 中已生成的 SQL 服务一一对应，**绝对禁止自行据造、猜测任何不存在的 service-code！**
-7. **⚠️ CRITICAL - 所有 `lc-button` 的跳转 `link` 路由如果需要跳转到详情页等子系统内页面，可从 `{target_node_detail_templates}` 列表中选择最匹配的路由填入。`lc-list` 不再需要设置 `form-path` 属性。**
+7. **⚠️ CRITICAL - 所有路由跳转均通过 `lc-button` 声明式属性 `link` 实现。如果需要跳转到详情页、新增或编辑表单、或返回列表，可从 `{target_node_detail_templates}` 列表中选择最匹配的路由，或根据业务表名拼接出路由（如 `/dynamic/lc_xxx/form?mode=add`）填入。绝对禁止在 JS 脚本中手写 `@click` 方法并通过 `router.push` 触发跳转！`lc-list` 不再需要设置 `form-path` 属性。**
 8. **CRITICAL**: 只要 W1 编排方案中包含审核记录组件，必须无条件生成 `lc-audit-record`，绝对禁止遗漏。
 9. 只输出 Vue 代码，禁止 Markdown 说明。
 
@@ -71,7 +71,7 @@ lc 自定义组件负责：                原生 Vue/ElementPlus 负责：
                                     └── 自定义 div/span → 任意展示
 ```
 
-**⚠️ CRITICAL - el-button 强制转换规则**：页面中任何需要按钮的地方，**绝对禁止**使用 `el-button`，必须全部使用 `lc-button` 组件！`lc-button` 支持与 `el-button` 完全相同的 props（`type`、`icon`、`size`、`plain`、`round`、`circle`、`disabled`、`loading`、`native-type`），且额外支持 `name` 属性用于设置按钮文本。所有 `el-button` 的使用场景都应转换为 `lc-button`。
+**⚠️ CRITICAL - el-button 强制转换与声明式跳转规则**：页面中任何需要按钮的地方，**绝对禁止**使用 `el-button`，必须全部使用 `lc-button` 组件！`lc-button` 支持与 `el-button` 完全相同的 props（`type`、`icon`、`size`、`plain`、`round`、`circle`、`disabled`、`loading`、`native-type`），且额外支持 `name` 属性用于设置按钮文本。此外，**如果页面中使用了 `lc-button`，必须无条件配置并推荐其 `link`（或 `:link`）属性以传递跳转/动作的路由地址，绝对禁止使用无 `link`/`:link` 的 `lc-button` 组件（除非该按钮是用于原生表单提交的 submit 按钮且配有 native-type="submit"），绝对禁止写 click 方法和脚本跳转逻辑！** 所有 `el-button` 的使用场景都应转换为 `lc-button`。
 
 **何时用原生组件替代 lc 组件**（CRITICAL — 以下场景必须用原生）：
 - 进度条（任务进度、合同执行进度）→ `el-progress`
@@ -292,13 +292,40 @@ lc-form 所在区域是否为狭窄空间？
 |------|------|
 | `table-name` | **⚠️ 必须配置**，主表物理表名（例如 `lc_order`） |
 | `id` 或 `main-id` | **⚠️ 必须配置**，关联的主表记录 ID 变量绑定（例如 `recordId` 或 `activeId` 等） |
+| `relate-fields` | **可选配置**，指定仅展示的相关字段列表。当页面根据设计要求只需要显示部分关联子表（或屏蔽某些子表）时使用，属性值可以为逗号分隔的字符串（如 `"related_jhsx,related_other"`）或绑定的数组（如 `:relate-fields="['related_jhsx']"`）。若不配置，默认展示所有关联子表。 |
+| `custom-class` | **可选配置**，自定义样式类名。 |
+| `custom-style` | **可选配置**，自定义内联样式（支持 String 或 Object）。 |
+
+插槽支持：
+- `#list`：定制关联列表循环体。作用域插槽接收 `{ field }`，包含当前关联子表的配置。
+- `#form`：定制单个关联表单渲染体。作用域插槽接收 `{ field }`。
 
 示例代码：
 ```html
+<!-- 默认使用 -->
 <lc-relate-form-list
   table-name="lc_order"
   :id="recordId || activeId"
+  relate-fields="related_jhsx"
 />
+
+<!-- 带有插槽自定义循环体和样式的复杂使用 -->
+<lc-relate-form-list
+  table-name="lc_order"
+  :id="recordId || activeId"
+  custom-class="my-style-class"
+  :custom-style="{ marginTop: '15px' }"
+>
+  <!-- 自定义渲染列表部分 -->
+  <template #list="{ field }">
+    <my-custom-list :table="field.relate" />
+  </template>
+  
+  <!-- 自定义渲染表单部分 -->
+  <template #form="{ field }">
+    <my-custom-form :table="field.relate" />
+  </template>
+</lc-relate-form-list>
 ```
 
 ### 2.9 原生 Vue/ElementPlus 组件（native）
@@ -468,8 +495,8 @@ onMounted(async () => {
 2. **复制逻辑**：
    - 获取详情 `form` 后，深度克隆该对象，将主键、创建人、创建时间、审核状态置空。
    - 将表单模式 `formMode` / `activeMode` 切换为 `'add'` 让用户确认，或直接 `POST` 提交新增。
-3. **跳转列表**：
-   - 必须使用 `router.push('/dynamic/${tableName}/list')`（或 `router.push('/dynamic/' + tableName.value + '/list')`）实现跳转，不得留空。
+3. **跳转列表/新增等跳转**：
+   - 必须在 `<lc-button>` 上直接通过 `:link="`/dynamic/${tableName}/list`"`（或 `:link="`/dynamic/${tableName}/form?mode=add`"`）直接实现声明式跳转。绝对禁止在 JS 脚本中编写路由跳转方法。
 4. **回调引用规范（避免 TDZ）**：
    - 在 `columns`、`actions`、`buttons` 等配置项或选项数组中，若需要绑定点击事件或操作回调函数（如 `click` 属性），**必须**使用箭头函数包装，例如 `click: () => handleQuickCreate()` 或者是 `click: (row) => handleEdit(row)`，**绝对禁止**直接写成 `click: handleQuickCreate` 或者是 `click: handleEdit`。这样可以确保在组件/配置项初始化时，不会因为过早求值引用尚未完成初始化的箭头函数变量，而抛出 `Cannot access 'xxx' before initialization` 的暂存死区（TDZ）异常。
 
@@ -562,6 +589,7 @@ onMounted(async () => {
 - [ ] **⚠️ CRITICAL — 避免空 tabs 滥用**：非跨区域物理隔离布局下使用 `el-tabs`，展示组件必须编写在对应的 `<el-tab-pane>` 内部，绝对不存在无意义的空 `el-tab-pane` 壳。
 - [ ] **⚠️ CRITICAL — 数据过滤切换**：用于纯数据/状态过滤的切换，已使用 `el-segmented` 或 `el-radio-group` 实现，绝无滥用空壳 `el-tabs` 的情况。
 - [ ] **⚠️ CRITICAL - template 中**不存在**任何 `<el-button>` 标签，所有按钮均已转换为 `<lc-button>` 组件。**
+- [ ] **⚠️ CRITICAL - 页面中所有进行路由跳转（如跳转详情、新增表单、返回列表等）的按钮，均已直接通过 `lc-button` 的 `link`/`:link` 属性传递路由地址，绝对不存在任何手写 `@click` 和 JS 中调用 `router.push` 的冗余代码！**
 - [ ] **⚠️ CRITICAL - 原生审核操作（提审、同意、驳回）和常用按钮（删除、复制、跳转列表）已生成具体的动态绑定及通用 API 交互代码，绝对不存在静态假数据、纯前端假状态修改或空注释！**
 - [ ] **⚠️ CRITICAL - 转换后的页面中绝对不存在任何静态 Mock 假数据**（包含 `todoReminds`、`operationLogs`、`previewData` 等在 script 中的静态字面量声明，以及 onMounted 中的静态假数据赋值）。
 - [ ] **⚠️ CRITICAL - 所有的 Mock 待办、消息、日志及预览逻辑已彻底替换为低代码组件（lc-*）或真正的通用 API 交互代码。**
@@ -588,6 +616,7 @@ onMounted(async () => {
 ```
 
 **页面类型**：`{page_type_label}`
+
 
 **请直接生成完整 Vue 单文件组件：**
 ```

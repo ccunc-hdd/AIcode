@@ -322,6 +322,7 @@
       width="800px"
       append-to-body
       destroy-on-close
+      class="lc-form-dialog"
       @close="getList"
     >
       <dynamic-renderer
@@ -2019,5 +2020,16 @@ const handleAdvancedReset = () => {
 
 .layout-compact :deep(.el-pagination) {
   padding: 8px 5px;
+}
+
+:deep(.lc-form-dialog) {
+  display: flex;
+  flex-direction: column;
+  max-height: 80vh;
+}
+
+:deep(.lc-form-dialog .el-dialog__body) {
+  flex: 1;
+  overflow-y: auto;
 }
 </style>

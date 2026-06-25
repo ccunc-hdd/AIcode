@@ -41,9 +41,15 @@ export function setupRouterGuards() {
     if (!isRouteNotFound(to)) {
       clearRedirect(to.path)
     }
-    // 清理历史书签/刷新遗留的 URL 参数 ?_rd=N
+    // 清理历史书签/刷新遗留 of URL 参数 ?_rd=N
     if (to.query._rd !== undefined) {
       router.replace({ path: to.path, query: stripRdFromQuery(to.query), hash: to.hash })
+    }
+    // 强制清除可能由 Dialog/Drawer 遗留的 body 溢出隐藏样式，解决路由跳转后滚动条消失的问题
+    if (typeof document !== 'undefined' && document.body) {
+      document.body.classList.remove('el-popup-parent--hidden')
+      document.body.style.overflow = ''
+      document.body.style.paddingRight = ''
     }
   })
 }
