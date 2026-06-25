@@ -869,14 +869,14 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             return new ArrayList<>();
         }
 
-        SysLcModelColumn query = new SysLcModelColumn();
-        query.setTableId(modelTable.getId());
-        query.setColumnCategory("business");
-        List<SysLcModelColumn> columns = sysLcModelColumnMapper.selectListWithParam(query);
+        List<SysLcModelColumn> columns = selectModelColumnList(modelTable.getId());
 
         List<SysLcModelColumnSimpleVo> result = new ArrayList<>();
         if (columns != null) {
             for (SysLcModelColumn col : columns) {
+                if (!"business".equals(col.getColumnCategory())) {
+                    continue;
+                }
                 SysLcModelColumnSimpleVo vo = new SysLcModelColumnSimpleVo();
                 vo.setColumnName(col.getColumnName());
                 vo.setColumnComment(col.getColumnComment());

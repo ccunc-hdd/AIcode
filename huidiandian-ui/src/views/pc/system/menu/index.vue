@@ -25,9 +25,6 @@
          <el-col :span="1.5">
             <el-button type="info" plain icon="Sort" @click="toggleExpandAll">展开/折叠</el-button>
          </el-col>
-         <el-col :span="1.5">
-            <el-button type="success" plain icon="Check" @click="handleSaveOrder">保存排序</el-button>
-         </el-col>
          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
       </el-row>
 
@@ -619,7 +616,7 @@ function rowDrop() {
 
                menuList.value = newTree;
                tableKey.value++;
-               proxy.$modal.msgSuccess('排序调整成功');
+               handleSaveOrder();
             } catch (err) {
                console.error('拖拽失败', err);
                getList();
