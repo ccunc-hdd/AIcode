@@ -13,6 +13,7 @@ import com.huidiandian.thirdparty.mapper.DhModelMapper;
 import com.huidiandian.thirdparty.mapper.KgTaskMapper;
 import com.huidiandian.thirdparty.service.IDhModelService;
 import com.huidiandian.thirdparty.aliyun.AliyunDhAdapter;
+import com.huidiandian.common.exception.ServiceException;
 
 @Service
 public class DhModelServiceImpl implements IDhModelService 
@@ -57,7 +58,7 @@ public class DhModelServiceImpl implements IDhModelService
         for (Long id : ids) {
             DhModel model = dhModelMapper.selectDhModelById(id);
             if (model != null && Integer.valueOf(0).equals(model.getStatus())) {
-                throw new com.huidiandian.common.exception.ServiceException("数字资产【" + model.getModelName() + "】正在训练中，暂不支持删除");
+                throw new ServiceException("数字资产【" + model.getModelName() + "】正在训练中，暂不支持删除");
             }
         }
         return dhModelMapper.deleteDhModelByIds(ids);

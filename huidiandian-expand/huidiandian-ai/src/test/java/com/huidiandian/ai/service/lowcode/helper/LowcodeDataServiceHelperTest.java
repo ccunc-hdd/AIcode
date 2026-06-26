@@ -43,11 +43,11 @@ class LowcodeDataServiceHelperTest {
 
     @Test
     void reconcileServicesFromScriptChecked_reconcilesNativeServices() {
-        java.util.List<com.huidiandian.lowcode.domain.SysLcDataService> services = new java.util.ArrayList<>();
+        List<com.huidiandian.lowcode.domain.SysLcDataService> services = new java.util.ArrayList<>();
         String script = "const res = await getLcData('api_native_plan_progress');";
-        
-        java.util.List<String> unresolved = helper.reconcileServicesFromScriptChecked(services, script, "");
-        
+
+        List<String> unresolved = helper.reconcileServicesFromScriptChecked(services, script, "");
+
         assertTrue(unresolved.isEmpty());
         assertEquals(1, services.size());
         assertEquals("api_native_plan_progress", services.get(0).getCode());

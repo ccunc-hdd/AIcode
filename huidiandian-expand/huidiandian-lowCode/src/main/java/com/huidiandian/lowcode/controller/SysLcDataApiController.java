@@ -19,6 +19,7 @@ import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.enums.LimitType;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.lowcode.service.ISysLcDataServiceService;
+import com.huidiandian.lowcode.domain.SysLcDataService;
 
 /**
  * 数据服务API调用执行端Controller
@@ -75,12 +76,12 @@ public class SysLcDataApiController extends BaseController {
         if (StringUtils.isEmpty(code)) {
             return AjaxResult.error("服务编码不能为空");
         }
-        com.huidiandian.lowcode.domain.SysLcDataService service = sysLcDataServiceService.selectSysLcDataServiceByCode(code);
+        SysLcDataService service = sysLcDataServiceService.selectSysLcDataServiceByCode(code);
         if (service == null) {
             return AjaxResult.error("数据服务配置不存在");
         }
         // 脱敏返回：避免将 customSql 返回给前端以防止 SQL 泄露，只传回页面解析所需的元数据配置
-        com.huidiandian.lowcode.domain.SysLcDataService config = new com.huidiandian.lowcode.domain.SysLcDataService();
+        SysLcDataService config = new SysLcDataService();
         config.setId(service.getId());
         config.setName(service.getName());
         config.setCode(service.getCode());

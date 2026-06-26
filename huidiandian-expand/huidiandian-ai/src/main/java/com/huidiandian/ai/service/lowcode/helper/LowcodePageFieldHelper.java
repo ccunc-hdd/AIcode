@@ -19,6 +19,8 @@ import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.service.ISysLcModelService;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 
 /**
  * 静态页字段提取、物理列白名单校验与 Agent prompt 增强。
@@ -493,15 +495,15 @@ public class LowcodePageFieldHelper {
         return buildFieldMappings(source, vueSource, null, null);
     }
 
-    public com.alibaba.fastjson2.JSONArray buildFieldMappings(SysLcPageSource source, String vueSource,
+    public JSONArray buildFieldMappings(SysLcPageSource source, String vueSource,
             AgentConvertReqVo vo, String renderedPrompt) {
         if (source == null) {
-            return new com.alibaba.fastjson2.JSONArray();
+            return new JSONArray();
         }
         if (StringUtils.isEmpty(vueSource)) {
             return buildApiFirstFieldMappingsFromModel(source, vo, renderedPrompt);
         }
-        com.alibaba.fastjson2.JSONArray array = new com.alibaba.fastjson2.JSONArray();
+        JSONArray array = new JSONArray();
         Set<String> whitelist = resolveWhitelist(source, vo, renderedPrompt);
         String tableName = StringUtils.isNotEmpty(source.getModelTableName())
                 ? source.getModelTableName()
@@ -511,7 +513,7 @@ public class LowcodePageFieldHelper {
         }
         for (String path : collectFieldMappingPaths(vueSource)) {
             String field = path.contains(".") ? path.substring(path.lastIndexOf('.') + 1) : path;
-            com.alibaba.fastjson2.JSONObject item = new com.alibaba.fastjson2.JSONObject();
+            JSONObject item = new JSONObject();
             item.put("path", path);
             item.put("physical", field);
             item.put("table", tableName);
@@ -558,9 +560,9 @@ public class LowcodePageFieldHelper {
      * <p>
      * 单模型页：按 modelId / modelTableName 加载；工作门户页（无 modelId）：按 pageCategory 加载分类下全部表及字段。
      */
-    public com.alibaba.fastjson2.JSONArray buildApiFirstFieldMappingsFromModel(SysLcPageSource source,
+    public JSONArray buildApiFirstFieldMappingsFromModel(SysLcPageSource source,
             AgentConvertReqVo vo, String renderedPrompt) {
-        com.alibaba.fastjson2.JSONArray array = new com.alibaba.fastjson2.JSONArray();
+        JSONArray array = new JSONArray();
         if (source == null || modelService == null) {
             return array;
         }
@@ -675,7 +677,7 @@ public class LowcodePageFieldHelper {
         if (!seenKeys.add(dedupeKey)) {
             return;
         }
-        com.alibaba.fastjson2.JSONObject item = new com.alibaba.fastjson2.JSONObject();
+        JSONObject item = new JSONObject();
         item.put("path", path);
         item.put("physical", physical);
         item.put("table", tableName);

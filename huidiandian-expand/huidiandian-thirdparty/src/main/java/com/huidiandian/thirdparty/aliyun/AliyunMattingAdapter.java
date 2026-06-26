@@ -4,6 +4,8 @@ import com.aliyun.imageseg20191230.Client;
 import com.aliyun.imageseg20191230.models.SegmentBodyAdvanceRequest;
 import com.aliyun.imageseg20191230.models.SegmentBodyResponse;
 import com.aliyun.teaopenapi.models.Config;
+import com.aliyun.teautil.models.RuntimeOptions;
+import com.alibaba.fastjson2.JSONObject;
 import com.aliyun.viapi20230117.models.GetAsyncJobResultRequest;
 import com.aliyun.viapi20230117.models.GetAsyncJobResultResponse;
 import com.aliyun.viapi20230117.models.GetAsyncJobResultResponseBody;
@@ -74,7 +76,7 @@ public class AliyunMattingAdapter {
                 .setImageURLObject(inputStream)
                 .setReturnForm("png");
         
-        com.aliyun.teautil.models.RuntimeOptions runtime = new com.aliyun.teautil.models.RuntimeOptions();
+        RuntimeOptions runtime = new RuntimeOptions();
         SegmentBodyResponse response = imageClient.segmentBodyAdvance(request, runtime);
         // 使用 toMap() 确保 100% 兼容字段名
         return (String) response.getBody().data.toMap().get("ImageURL");
@@ -88,7 +90,7 @@ public class AliyunMattingAdapter {
         SegmentVideoBodyAdvanceRequest request = new SegmentVideoBodyAdvanceRequest()
                 .setVideoUrlObject(inputStream);
         
-        com.aliyun.teautil.models.RuntimeOptions runtime = new com.aliyun.teautil.models.RuntimeOptions();
+        RuntimeOptions runtime = new RuntimeOptions();
         SegmentVideoBodyResponse response = videoClient.segmentVideoBodyAdvance(request, runtime);
         // 使用 toMap() 绕过字段名大小写问题，这是 Tea SDK 的通用做法
         return (String) response.getBody().data.toMap().get("JobId");
@@ -109,7 +111,7 @@ public class AliyunMattingAdapter {
             return null;
         }
 
-        com.alibaba.fastjson2.JSONObject result = new com.alibaba.fastjson2.JSONObject();
+        JSONObject result = new JSONObject();
         result.put("Status", body.getData().getStatus()); // QUEUING, RUNNING, SUCCESS, FAILED
         result.put("ErrorMessage", body.getData().getErrorMessage());
         
@@ -117,7 +119,7 @@ public class AliyunMattingAdapter {
             // 解析结果链接
             String resultStr = body.getData().getResult();
             if (resultStr != null) {
-                com.alibaba.fastjson2.JSONObject resultObj = com.alibaba.fastjson2.JSONObject.parseObject(resultStr);
+                JSONObject resultObj = JSONObject.parseObject(resultStr);
                 // videoseg 返回的结果通常在 videoUrl 字段 (增加大小写兼容)
                 String videoUrl = resultObj.getString("videoUrl");
                 if (videoUrl == null) {

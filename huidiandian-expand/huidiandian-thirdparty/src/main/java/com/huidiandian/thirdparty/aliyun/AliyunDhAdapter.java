@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import com.huidiandian.common.utils.StringUtils;
+import java.util.List;
 
 import jakarta.annotation.PostConstruct;
 
@@ -113,16 +114,17 @@ public class AliyunDhAdapter {
         try {
             SubmitTextTo3DAvatarVideoTaskRequest request = new SubmitTextTo3DAvatarVideoTaskRequest();
             request.setTenantId(tenantId);
-            request.setApp(new SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestApp().setAppId(appId));
+            request.setApp(
+                    new SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestApp().setAppId(appId));
             request.setTitle(title);
 
             // 1. 初始化配置
-            SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestVideoInfo videoInfo = 
-                new SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestVideoInfo().setResolution(4).setIsSubtitles(true).setIsAlpha(false);
-            SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestAudioInfo audioInfo = 
-                new SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestAudioInfo().setVoice("zhiya").setVolume(50).setSpeechRate(0).setPitchRate(0);
-            SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestAvatarInfo avatarInfo = 
-                new SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestAvatarInfo().setCode(avatarCode).setLocate(2).setAngle(0).setIndustryCode("live");
+            SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestVideoInfo videoInfo = new SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestVideoInfo()
+                    .setResolution(4).setIsSubtitles(true).setIsAlpha(false);
+            SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestAudioInfo audioInfo = new SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestAudioInfo()
+                    .setVoice("zhiya").setVolume(50).setSpeechRate(0).setPitchRate(0);
+            SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestAvatarInfo avatarInfo = new SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestAvatarInfo()
+                    .setCode(avatarCode).setLocate(2).setAngle(0).setIndustryCode("live");
 
             // 2. 合并分镜文本并提取第一个有效背景
             StringBuilder fullText = new StringBuilder();
@@ -132,7 +134,8 @@ public class AliyunDhAdapter {
                 fullText.append(scene.getString("Text")).append("\n");
                 if (firstBgUrl == null && scene.containsKey("videoInfo")) {
                     firstBgUrl = scene.getJSONObject("videoInfo").getString("backgroundUrl");
-                    if (firstBgUrl == null) firstBgUrl = scene.getJSONObject("videoInfo").getString("backgroundImageUrl");
+                    if (firstBgUrl == null)
+                        firstBgUrl = scene.getJSONObject("videoInfo").getString("backgroundImageUrl");
                 }
             }
 
@@ -147,7 +150,8 @@ public class AliyunDhAdapter {
             request.setAudioInfo(audioInfo);
             request.setAvatarInfo(avatarInfo);
 
-            SubmitTextTo3DAvatarVideoTaskResponse response = client.submitTextTo3DAvatarVideoTaskWithOptions(request, new RuntimeOptions());
+            SubmitTextTo3DAvatarVideoTaskResponse response = client.submitTextTo3DAvatarVideoTaskWithOptions(request,
+                    new RuntimeOptions());
             if (response.getBody().getSuccess()) {
                 return response.getBody().getData().getTaskUuid();
             } else {
@@ -169,18 +173,19 @@ public class AliyunDhAdapter {
         try {
             SubmitTextTo2DAvatarVideoTaskRequest request = new SubmitTextTo2DAvatarVideoTaskRequest();
             request.setTenantId(tenantId);
-            request.setApp(new SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestApp().setAppId(appId));
+            request.setApp(
+                    new SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestApp().setAppId(appId));
             request.setTitle(title);
             request.setText(text);
 
-            SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestVideoInfo videoInfo = 
-                new SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestVideoInfo().setResolution(4).setIsSubtitles(true).setIsAlpha(false);
-            
-            SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestAudioInfo audioInfo = 
-                new SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestAudioInfo().setVoice("zhitian_emo").setVolume(50).setSpeechRate(0).setPitchRate(0);
+            SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestVideoInfo videoInfo = new SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestVideoInfo()
+                    .setResolution(4).setIsSubtitles(true).setIsAlpha(false);
 
-            SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestAvatarInfo avatarInfo = 
-                new SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestAvatarInfo().setCode(avatarCode);
+            SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestAudioInfo audioInfo = new SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestAudioInfo()
+                    .setVoice("zhitian_emo").setVolume(50).setSpeechRate(0).setPitchRate(0);
+
+            SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestAvatarInfo avatarInfo = new SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestAvatarInfo()
+                    .setCode(avatarCode);
 
             applyAdvancedTo2D(videoInfo, audioInfo, advanced);
 
@@ -188,7 +193,8 @@ public class AliyunDhAdapter {
             request.setAudioInfo(audioInfo);
             request.setAvatarInfo(avatarInfo);
 
-            SubmitTextTo2DAvatarVideoTaskResponse response = client.submitTextTo2DAvatarVideoTaskWithOptions(request, new RuntimeOptions());
+            SubmitTextTo2DAvatarVideoTaskResponse response = client.submitTextTo2DAvatarVideoTaskWithOptions(request,
+                    new RuntimeOptions());
             if (response.getBody().getSuccess()) {
                 String taskUuid = response.getBody().getData().getTaskUuid();
                 log.info("提交2D视频合成任务成功, taskUuid: {}, appId: {}, tenantId: {}", taskUuid, appId, tenantId);
@@ -213,8 +219,8 @@ public class AliyunDhAdapter {
             request.setTitle(title);
 
             // 2. 设置分镜
-            java.util.List<SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestVideoInfo> videoInfos = new java.util.ArrayList<>();
-            java.util.List<SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestAudioInfo> audioInfos = new java.util.ArrayList<>();
+            List<SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestVideoInfo> videoInfos = new java.util.ArrayList<>();
+            List<SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestAudioInfo> audioInfos = new java.util.ArrayList<>();
             StringBuilder fullText = new StringBuilder();
 
             for (int i = 0; i < scenes.size(); i++) {
@@ -237,17 +243,18 @@ public class AliyunDhAdapter {
             }
 
             request.setText(fullText.toString());
-            
+
             // 2.3 关键点：2D 目前仅支持全局 VideoInfo/AudioInfo
             // 我们寻找第一个设置了背景的分镜，将其作为全局配置
-            SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestVideoInfo finalV = videoInfos.get(0);
+            SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestVideoInfo finalV = videoInfos
+                    .get(0);
             for (SubmitTextTo2DAvatarVideoTaskRequest.SubmitTextTo2DAvatarVideoTaskRequestVideoInfo v : videoInfos) {
                 if (v.getBackgroundImageUrl() != null) {
                     finalV = v;
                     break;
                 }
             }
-            
+
             request.setVideoInfo(finalV);
             request.setAudioInfo(audioInfos.get(0));
             request.setAvatarInfo(
@@ -517,16 +524,18 @@ public class AliyunDhAdapter {
             JSONObject json = advanced.getJSONObject("videoInfo");
             if (json.containsKey("resolution"))
                 v.setResolution(json.getInteger("resolution"));
-            
+
             // 字幕逻辑合并
             boolean isSubtitles = json.getBooleanValue("isSubtitles", true);
             v.setIsSubtitles(isSubtitles);
             if (isSubtitles) {
-                SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestVideoInfoSubtitleStyle style = 
-                    new SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestVideoInfoSubtitleStyle();
-                if (json.containsKey("subtitleColor")) style.setColor(json.getString("subtitleColor"));
-                if (json.containsKey("subtitleSize")) style.setSize(json.getInteger("subtitleSize"));
-                if (json.containsKey("subtitleY")) style.setY(json.getInteger("subtitleY"));
+                SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestVideoInfoSubtitleStyle style = new SubmitTextTo3DAvatarVideoTaskRequest.SubmitTextTo3DAvatarVideoTaskRequestVideoInfoSubtitleStyle();
+                if (json.containsKey("subtitleColor"))
+                    style.setColor(json.getString("subtitleColor"));
+                if (json.containsKey("subtitleSize"))
+                    style.setSize(json.getInteger("subtitleSize"));
+                if (json.containsKey("subtitleY"))
+                    style.setY(json.getInteger("subtitleY"));
                 v.setSubtitleStyle(style);
             }
 

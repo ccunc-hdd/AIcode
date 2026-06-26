@@ -97,3 +97,4 @@ Single-context layout: `CONTEXT.md` and `docs/adr/` at repo root (created lazily
 
 
 
+"Always use simple class names and manage imports correctly at the top of the file. Avoid using fully qualified names unless there is a naming collision."

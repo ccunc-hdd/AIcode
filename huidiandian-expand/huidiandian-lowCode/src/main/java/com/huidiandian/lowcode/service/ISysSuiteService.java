@@ -1,0 +1,72 @@
+package com.huidiandian.lowcode.service;
+
+import com.huidiandian.lowcode.domain.SysSuite;
+import com.huidiandian.lowcode.domain.SysSuiteSubApp;
+import com.huidiandian.lowcode.domain.SysSuiteVersion;
+import java.util.List;
+
+/**
+ * 应用套件生命周期及核心管理服务接口
+ */
+public interface ISysSuiteService {
+
+    SysSuite selectById(Long id);
+
+    SysSuite selectByCode(String suiteCode);
+
+    List<SysSuite> selectList(SysSuite sysSuite);
+
+    List<SysSuite> selectMarketList(String subAppId, String suiteName, String suiteCode);
+
+    /**
+     * 打包自检并提交上架申请
+     */
+    SysSuiteVersion applyUpload(String suiteCode, String suiteName, String description, String icon,
+                                List<String> dependencies, String versionNum, String releaseNote,
+                                List<Long> modelTableIds);
+
+    /**
+     * 同意发布上架
+     */
+    void publish(Long suiteId);
+
+    /**
+     * 安装前置校验（防物理表冲突、验证依赖项）
+     */
+    void preCheck(String subAppId, Long suiteId, String versionNum);
+
+    /**
+     * 下载并执行安装
+     */
+    void install(String subAppId, Long suiteId, String versionNum);
+
+    /**
+     * 升级更新套件
+     */
+    void upgrade(String subAppId, Long suiteId, String versionNum);
+
+    /**
+     * 卸载套件
+     * @param isHard true物理删除（DROP TABLE且删数据），false逻辑软卸载（隐藏菜单与路由）
+     */
+    void uninstall(String subAppId, Long suiteId, boolean isHard);
+
+    /**
+     * 低代码功能一键套件化重构
+     * @param subAppId 当前研发子应用ID
+     * @param oldTableName 旧物理表名
+     * @param suiteCode 新套件编码
+     * @param suiteName 新套件名称
+     */
+    void refactor(String subAppId, String oldTableName, String suiteCode, String suiteName);
+
+    /**
+     * 获取指定套件的安装记录列表
+     */
+    List<SysSuiteSubApp> selectInstallList(SysSuiteSubApp query);
+
+    /**
+     * 获取指定套件的版本明细列表
+     */
+    List<SysSuiteVersion> selectVersionList(Long suiteId);
+}

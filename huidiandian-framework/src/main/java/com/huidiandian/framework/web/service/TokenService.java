@@ -23,6 +23,11 @@ import com.huidiandian.common.utils.uuid.IdUtils;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import com.huidiandian.common.core.domain.entity.SysRole;
+import com.huidiandian.common.core.domain.entity.SysUser;
 
 /**
  * token验证处理
@@ -134,7 +139,7 @@ public class TokenService {
         String token = IdUtils.fastUUID();
         loginUser.setToken(token);
         setUserAgent(loginUser);
-        
+
         // 绑定刷新令牌至 loginUser 并创建，以便在之后 refreshToken 时可一并对其更新有效期
         String refreshToken = createRefreshToken(loginUser);
         refreshToken(loginUser);
@@ -187,7 +192,7 @@ public class TokenService {
         // 获取登录用户信息
         String userKey = getTokenKey(uuid);
         LoginUser loginUser = redisCache.getCacheObject(userKey);
-        
+
         // 轮换机制 (Rotate): 使得旧的 refresh_token 失效
         redisCache.deleteObject(refreshKey);
         // 清理旧的 access token 关联 of 会话信息，防止在线用户列表中由于频繁刷新产生多条重复记录
@@ -200,10 +205,10 @@ public class TokenService {
 
         // 生成新的 token 对
         Map<String, Object> rspMap = createToken(loginUser);
-        
+
         // 将旧的 refreshToken 标记为已消费，并在 Redis 缓存 30 秒，保存对应的新 Token 信息，用于支持并发请求时的宽限期容错
         redisCache.setCacheObject("used_refresh_token:" + refreshToken, rspMap, 30, TimeUnit.SECONDS);
-        
+
         return rspMap;
     }
 
@@ -236,7 +241,7 @@ public class TokenService {
         String userKey = getTokenKey(loginUser.getToken());
         // 缓存 LoginUser 的有效期应为刷新令牌的有效期，以防止令牌过期后续不到信息
         redisCache.setCacheObject(userKey, loginUser, refreshTokenExpireTime, TimeUnit.MINUTES);
-        
+
         // 刷新 refreshToken 的有效期，防止持续活跃导致 refresh_token 在 7 天绝对过期后无法刷新
         if (StringUtils.isNotEmpty(loginUser.getRefreshToken())) {
             String refreshKey = getRefreshKey(loginUser.getRefreshToken());
@@ -258,7 +263,7 @@ public class TokenService {
         loginUser.setLoginLocation(AddressUtils.getRealAddressByIP(ip));
         loginUser.setBrowser(UserAgentUtils.getBrowser(userAgent));
         loginUser.setOs(UserAgentUtils.getOperatingSystem(userAgent));
-        
+
         String headerAppId = ServletUtils.getRequest().getHeader("X-App-Id");
         loginUser.setAppId("_MAIN_".equals(headerAppId) ? null : headerAppId);
     }
@@ -344,18 +349,18 @@ public class TokenService {
      * 手动构造游客登录信息 (用于处理匿名文件访问票据)
      */
     private LoginUser createGuestUser() {
-        com.huidiandian.common.core.domain.entity.SysUser sysUser = new com.huidiandian.common.core.domain.entity.SysUser();
+        SysUser sysUser = new SysUser();
         sysUser.setId(-1L);
         sysUser.setUserName("tourist");
         sysUser.setNickName("游客");
-        java.util.List<com.huidiandian.common.core.domain.entity.SysRole> roles = new java.util.ArrayList<>();
-        com.huidiandian.common.core.domain.entity.SysRole role = new com.huidiandian.common.core.domain.entity.SysRole();
+        List<SysRole> roles = new ArrayList<>();
+        SysRole role = new SysRole();
         role.setId(-1L);
         role.setRoleKey("guest");
         role.setRoleName("游客");
         roles.add(role);
         sysUser.setRoles(roles);
-        LoginUser guestUser = new LoginUser(sysUser, new java.util.HashSet<>());
+        LoginUser guestUser = new LoginUser(sysUser, new HashSet<>());
         guestUser.setId(-1L);
         guestUser.setToken("guest");
         // 设置极长的有效期，防止 NPE 且不触发 verifyToken 刷新逻辑

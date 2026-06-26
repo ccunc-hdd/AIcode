@@ -8,61 +8,64 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import java.util.List;
 
+import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.domain.SysLcDataService;
 
 /**
  * 低代码 Vue 编译前闸门单元测试
  */
 class LowcodeVueCompileGateTest {
 
-    private static final String DUPLICATE_IMPORTS = """
-            import request from '@/utils/request';
-            import { useRoute, useRouter } from 'vue-router';
-            import { ref, reactive, onMounted, watch } from 'vue';
-            import { useRoute } from 'vue-router';
-            import request from '@/utils/request';
-            const x = 1;
-            """;
+  private static final String DUPLICATE_IMPORTS = """
+      import request from '@/utils/request';
+      import { useRoute, useRouter } from 'vue-router';
+      import { ref, reactive, onMounted, watch } from 'vue';
+      import { useRoute } from 'vue-router';
+      import request from '@/utils/request';
+      const x = 1;
+      """;
 
-    @Test
-    void mergeImportLines_mergesDuplicateModules() {
-        List<String> merged = LowcodeVueTextUtil.mergeImportLines(Arrays.asList(DUPLICATE_IMPORTS.split("\n")));
-        String joined = String.join("\n", merged);
-        assertTrue(joined.contains("ref"));
-        assertTrue(joined.contains("useRoute"));
-        assertNull(LowcodeVueTextUtil.detectDuplicateModuleImports(joined));
-    }
+  @Test
+  void mergeImportLines_mergesDuplicateModules() {
+    List<String> merged = LowcodeVueTextUtil.mergeImportLines(Arrays.asList(DUPLICATE_IMPORTS.split("\n")));
+    String joined = String.join("\n", merged);
+    assertTrue(joined.contains("ref"));
+    assertTrue(joined.contains("useRoute"));
+    assertNull(LowcodeVueTextUtil.detectDuplicateModuleImports(joined));
+  }
 
-    @Test
-    void detectDuplicateModuleImports_flagsRepeatedVueImport() {
-        String error = LowcodeVueTextUtil.detectDuplicateModuleImports(DUPLICATE_IMPORTS);
-        assertNotNull(error);
-        assertTrue(error.contains("vue-router"));
-    }
+  @Test
+  void detectDuplicateModuleImports_flagsRepeatedVueImport() {
+    String error = LowcodeVueTextUtil.detectDuplicateModuleImports(DUPLICATE_IMPORTS);
+    assertNotNull(error);
+    assertTrue(error.contains("vue-router"));
+  }
 
-    @Test
-    void deduplicateConstDeclarations_removesDuplicateOptionsRef() {
-        LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
-        String script = """
-                const nrfbLanmuOptions = ref([]);
-                const loadOptions = async () => {};
-                const nrfbLanmuOptions = ref([]);
-                """;
-        String deduped = fixer.deduplicateConstDeclarations(script);
-        assertTrue(deduped.contains("const nrfbLanmuOptions"));
-    }
+  @Test
+  void deduplicateConstDeclarations_removesDuplicateOptionsRef() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String script = """
+        const nrfbLanmuOptions = ref([]);
+        const loadOptions = async () => {};
+        const nrfbLanmuOptions = ref([]);
+        """;
+    String deduped = fixer.deduplicateConstDeclarations(script);
+    assertTrue(deduped.contains("const nrfbLanmuOptions"));
+  }
 
-    @Test
-    void hoistImportStatements_mergesAndHoistsImports() {
-        String script = "const a = 1;\n" + DUPLICATE_IMPORTS;
-        String hoisted = LowcodeVueTextUtil.hoistImportStatements(script);
-        assertTrue(hoisted.indexOf("import request") < hoisted.indexOf("const a"));
-        assertNull(LowcodeVueTextUtil.detectDuplicateModuleImports(hoisted));
-    }
+  @Test
+  void hoistImportStatements_mergesAndHoistsImports() {
+    String script = "const a = 1;\n" + DUPLICATE_IMPORTS;
+    String hoisted = LowcodeVueTextUtil.hoistImportStatements(script);
+    assertTrue(hoisted.indexOf("import request") < hoisted.indexOf("const a"));
+    assertNull(LowcodeVueTextUtil.detectDuplicateModuleImports(hoisted));
+  }
 
-    @Test
-    void testRepairEchartsSeriesSyntax() {
-        String badScript = """
+  @Test
+  void testRepairEchartsSeriesSyntax() {
+    String badScript = """
             yAxis: [
               { type: 'value', name: '小时' },
               { type: 'value', name: '数量' }
@@ -70,608 +73,624 @@ class LowcodeVueCompileGateTest {
             { name: '审核数量', type: 'bar', yAxisIndex: 1, data: reviewCounts }
           ]
         """;
-        String repaired = LowcodeVueTextUtil.repairEchartsSeriesSyntax(badScript);
-        System.out.println("REPAIRED SCRIPT:\\n" + repaired);
-        assertTrue(repaired.contains("series: ["));
-    }
+    String repaired = LowcodeVueTextUtil.repairEchartsSeriesSyntax(badScript);
+    System.out.println("REPAIRED SCRIPT:\\n" + repaired);
+    assertTrue(repaired.contains("series: ["));
+  }
 
-    @Test
-    void finalizeQueryParamsBinding_bindsQueryParamsToTemplate() {
-        LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
-        String template = "<el-input v-model=\"queryParams.name\" />";
-        String script = "import { ref } from 'vue';";
-        String fixed = fixer.finalizeQueryParamsBinding(script, template);
-        assertTrue(fixed.contains("queryParams"));
-    }
+  @Test
+  void finalizeQueryParamsBinding_bindsQueryParamsToTemplate() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String template = "<el-input v-model=\"queryParams.name\" />";
+    String script = "import { ref } from 'vue';";
+    String fixed = fixer.finalizeQueryParamsBinding(script, template);
+    assertTrue(fixed.contains("queryParams"));
+  }
 
-    @Test
-    void finalizeQueryParamsBinding_safeguardsQueryParamsWhenOnlyInScript() {
-        LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
-        String template = "<div />";
-        String script = "import { ref } from 'vue';\nwatch(() => queryParams.nrfb_lanmu, (val) => {})";
-        String fixed = fixer.finalizeQueryParamsBinding(script, template);
-        assertTrue(fixed.contains("const queryParams = reactive("));
-        assertTrue(fixed.contains("nrfb_lanmu"));
-    }
+  @Test
+  void finalizeQueryParamsBinding_safeguardsQueryParamsWhenOnlyInScript() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String template = "<div />";
+    String script = "import { ref } from 'vue';\nwatch(() => queryParams.nrfb_lanmu, (val) => {})";
+    String fixed = fixer.finalizeQueryParamsBinding(script, template);
+    assertTrue(fixed.contains("const queryParams = reactive("));
+    assertTrue(fixed.contains("nrfb_lanmu"));
+  }
 
-    @Test
-    void patchHighCodeVariables_injectsVariablesAndImports() {
-        LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
-        String template = """
-                <div class="purchase-order-detail">
-                  <el-tabs v-model="activeTab">
-                    <lc-form ref="basicFormRef" :id="recordId" :mode="formMode" @success="handleFormSuccess" />
-                  </el-tabs>
-                  <el-button @click="handleSave">保存</el-button>
-                  <el-button @click="handleCancel">取消</el-button>
-                </div>
-                """;
-        String script = """
-                import { onMounted } from 'vue';
-                /* __LC_CUSTOM_START__ */
-                onMounted(() => {
-                  nextTick(() => {
-                    console.log('init');
-                  });
-                });
-                /* __LC_CUSTOM_END__ */
-                """;
-        String normalized = fixer.normalizeGeneratedScript(script, template, null, null, null, null, null, null, null, null);
-        
-        assertTrue(normalized.contains("const recordId"));
-        assertTrue(normalized.contains("const formMode"));
-        assertTrue(normalized.contains("const activeTab"));
-        assertTrue(normalized.contains("const basicFormRef"));
-        assertTrue(normalized.contains("const handleSave"));
-        assertTrue(normalized.contains("const handleCancel"));
-        assertTrue(normalized.contains("nextTick"));
-    }
+  @Test
+  void patchHighCodeVariables_injectsVariablesAndImports() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String template = """
+        <div class="purchase-order-detail">
+          <el-tabs v-model="activeTab">
+            <lc-form ref="basicFormRef" :id="recordId" :mode="formMode" @success="handleFormSuccess" />
+          </el-tabs>
+          <el-button @click="handleSave">保存</el-button>
+          <el-button @click="handleCancel">取消</el-button>
+        </div>
+        """;
+    String script = """
+        import { onMounted } from 'vue';
+        /* __LC_CUSTOM_START__ */
+        onMounted(() => {
+          nextTick(() => {
+            console.log('init');
+          });
+        });
+        /* __LC_CUSTOM_END__ */
+        """;
+    String normalized = fixer.normalizeGeneratedScript(script, template, null, null, null, null, null, null, null,
+        null);
 
-    @Test
-    void testTargetVue() throws Exception {
-        // 尝试多个可能的路径
-        String[] possiblePaths = {
-            "doc/target.vue",
-            "../../doc/target.vue",
-            "../doc/target.vue"
+    assertTrue(normalized.contains("const recordId"));
+    assertTrue(normalized.contains("const formMode"));
+    assertTrue(normalized.contains("const activeTab"));
+    assertTrue(normalized.contains("const basicFormRef"));
+    assertTrue(normalized.contains("const handleSave"));
+    assertTrue(normalized.contains("const handleCancel"));
+    assertTrue(normalized.contains("nextTick"));
+  }
+
+  @Test
+  void testTargetVue() throws Exception {
+    // 尝试多个可能的路径
+    String[] possiblePaths = {
+        "doc/target.vue",
+        "../../doc/target.vue",
+        "../doc/target.vue"
+    };
+    String vueCode = null;
+    for (String path : possiblePaths) {
+      java.nio.file.Path p = java.nio.file.Path.of(path);
+      if (java.nio.file.Files.exists(p)) {
+        vueCode = java.nio.file.Files.readString(p);
+        break;
+      }
+    }
+    if (vueCode == null) {
+      // 如果找不到文件，跳过这个测试
+      System.out.println("Warning: Could not find target.vue, skipping test");
+      return;
+    }
+    LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+
+    String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+    String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+
+    System.out.println("TEMPLATE LENGTH: " + (template == null ? "null" : template.length()));
+    System.out.println("SCRIPT LENGTH: " + (script == null ? "null" : script.length()));
+
+    java.util.Set<String> scriptDeclared = new java.util.LinkedHashSet<>();
+    java.util.regex.Matcher constMatcher = java.util.regex.Pattern
+        .compile("^\\s*(?:const|let|var)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=",
+            java.util.regex.Pattern.MULTILINE)
+        .matcher(script);
+    while (constMatcher.find()) {
+      scriptDeclared.add(constMatcher.group(1));
+    }
+    java.util.regex.Matcher fnMatcher = java.util.regex.Pattern
+        .compile("^\\s*(?:async\\s+)?function\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(",
+            java.util.regex.Pattern.MULTILINE)
+        .matcher(script);
+    while (fnMatcher.find()) {
+      scriptDeclared.add(fnMatcher.group(1));
+    }
+    System.out.println("SCRIPT DECLARED: " + scriptDeclared);
+
+    java.util.Set<String> templateRefs = new java.util.LinkedHashSet<>();
+    java.util.regex.Matcher vmodelMatcher = java.util.regex.Pattern.compile("v-model=\"([a-zA-Z_][a-zA-Z0-9_]*)")
+        .matcher(template);
+    while (vmodelMatcher.find()) {
+      templateRefs.add(vmodelMatcher.group(1));
+    }
+    java.util.regex.Matcher atMatcher = java.util.regex.Pattern
+        .compile("@[a-zA-Z-]+=\"([a-zA-Z_][a-zA-Z0-9_]*)(?:\\(|\")").matcher(template);
+    while (atMatcher.find()) {
+      templateRefs.add(atMatcher.group(1));
+    }
+    System.out.println("TEMPLATE REFS: " + templateRefs);
+
+    String error = validator.detectTemplateBindingMismatch(vueCode);
+    System.out.println("ERROR RESULT: " + error);
+  }
+
+  @Test
+  void testVueCodeValidator_LcList_Attrs() {
+    LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+
+    // 1. 标准短横线，应该校验通过
+    String vue1 = """
+        <template>
+          <lc-list table-name="lc_test" />
+        </template>
+        <script setup>
+        </script>
+        """;
+    assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS,
+        validator.validateGeneratedVue(vue1, null, null, null, null));
+
+    // 2. 驼峰，应该校验通过
+    String vue2 = """
+        <template>
+          <lc-list :tableName="lc_test" />
+        </template>
+        <script setup>
+        </script>
+        """;
+    assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS,
+        validator.validateGeneratedVue(vue2, null, null, null, null));
+
+    // 3. 自定义 SQL serviceCode，应该校验通过
+    String vue3 = """
+        <template>
+          <lc-list serviceCode="api_test" />
+        </template>
+        <script setup>
+        </script>
+        """;
+    assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS,
+        validator.validateGeneratedVue(vue3, null, null, null, null));
+
+    // 4. 都没有，应该校验失败，且报错包含 attrs
+    String vue4 = """
+        <template>
+          <lc-list ref="myList" view-type="card" />
+        </template>
+        <script setup>
+        </script>
+        """;
+    String err = validator.validateGeneratedVue(vue4, null, null, null, null);
+    assertTrue(err.contains("检测到 LcList 组件，必须配置 service-code 或 table-name 属性"));
+    assertTrue(err.contains("ref=\"myList\" view-type=\"card\""));
+  }
+
+  @Test
+  void normalizeTemplateFormBindings_normalizesFormAttributes() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String template = """
+        <template>
+          <div>
+            <lc-form table-name="lc_test" :id="props.id" mode="add" />
+            <lc-form table-name="lc_test2" id="props.id" :mode="props.mode"></lc-form>
+          </div>
+        </template>
+        """;
+
+    SysLcPageSource source = new SysLcPageSource();
+    source.setPageType("standalone_form");
+
+    String normalized = fixer.normalizeTemplateFormBindings(template, source);
+    assertTrue(normalized.contains(":id=\"recordId\""));
+    assertTrue(normalized.contains(":mode=\"formMode\""));
+    // 验证自闭合标签替换后没有产生畸形的双斜线
+    assertTrue(!normalized.contains("/ />"));
+    assertTrue(normalized.contains("<lc-form table-name=\"lc_test\" :id=\"recordId\" :mode=\"formMode\" />"));
+
+    // 验证主从页
+    source.setPageType("master_detail");
+    String normalizedMd = fixer.normalizeTemplateFormBindings(template, source);
+    assertTrue(normalizedMd.contains(":id=\"activeId\""));
+    assertTrue(normalizedMd.contains(":mode=\"activeMode\""));
+    assertTrue(!normalizedMd.contains("/ />"));
+    assertTrue(normalizedMd.contains("<lc-form table-name=\"lc_test\" :id=\"activeId\" :mode=\"activeMode\" />"));
+  }
+
+  @Test
+  void patchHighCodeVariables_stripsDuplicateRecordIdDeclarations() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String template = """
+        <template>
+          <lc-form table-name="lc_test" :id="recordId" :mode="formMode" />
+        </template>
+        """;
+    String script = """
+        import { computed } from 'vue';
+        const recordId = computed(() => route.query.id || '');
+        const formMode = computed(() => {
+          return 'edit';
+        });
+        /* __LC_CUSTOM_START__ */
+        console.log(recordId.value);
+        /* __LC_CUSTOM_END__ */
+        """;
+
+    SysLcPageSource source = new SysLcPageSource();
+    source.setPageType("standalone_form");
+
+    String normalized = fixer.normalizeGeneratedScript(script, template, null, null, null, null, null, null, source,
+        null);
+
+    // 应该包含我们注入的、更兼容的 recordId / formMode 定义，而不是原来被剥离的定义
+    assertTrue(
+        normalized.contains("const recordId = computed(() => props.id || route.query.id || route.params.id || '')"));
+    assertTrue(normalized.contains("const formMode = computed(() => {"));
+    assertTrue(normalized.contains("let m = (props.mode || route.query.mode"));
+  }
+
+  @Test
+  void patchHighCodeVariables_autoImportsAndDeclaresMissingRouteAndRouter() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String template = """
+        <template>
+          <div>
+            <el-button @click="goBack">返回</el-button>
+          </div>
+        </template>
+        """;
+    // AI 在代码里用了 route 和 router，但是没有任何声明，也没有任何 vue-router 导入
+    String script = """
+        const goBack = () => {
+          console.log(route.query.id);
+          router.push('/list');
         };
-        String vueCode = null;
-        for (String path : possiblePaths) {
-            java.nio.file.Path p = java.nio.file.Path.of(path);
-            if (java.nio.file.Files.exists(p)) {
-                vueCode = java.nio.file.Files.readString(p);
-                break;
-            }
+        """;
+    String normalized = fixer.normalizeGeneratedScript(script, template, null, null, null, null, null, null, null,
+        null);
+
+    // 应该自动导入 useRoute, useRouter，并且注入对应的变量定义
+    assertTrue(normalized.contains("const route = useRoute()"));
+    assertTrue(normalized.contains("const router = useRouter()"));
+    assertTrue(normalized.contains("useRoute"));
+    assertTrue(normalized.contains("useRouter"));
+    assertTrue(normalized.contains("from 'vue-router'"));
+  }
+
+  @Test
+  void patchHighCodeVariables_correctsImportsForSystemInjectedApis() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    // 模板中使用了 lc-form，触发系统注入 recordId (使用 computed) 以及 emit / props / watch /
+    // nextTick
+    String template = """
+        <template>
+          <lc-form ref="formRef" :id="recordId" :mode="formMode" />
+        </template>
+        """;
+    // 原始 script 里没有任何 vue 的 computed / ref / watch 导入，只有最简单的 setup
+    String script = """
+        console.log("hello");
+        """;
+    String normalized = fixer.normalizeGeneratedScript(script, template, null, null, null, null, null, null, null,
+        null);
+
+    // 系统应该注入了 computed, ref, watch
+    assertTrue(normalized.contains("computed("));
+    assertTrue(normalized.contains("ref("));
+    // 应该成功在头部导入了 vue 和 vue-router 相关的包
+    assertTrue(normalized.contains("ref"));
+    assertTrue(normalized.contains("computed"));
+    assertTrue(normalized.contains("from 'vue'"));
+    assertTrue(normalized.contains("useRoute"));
+    assertTrue(normalized.contains("useRouter"));
+    assertTrue(normalized.contains("from 'vue-router'"));
+  }
+
+  @Test
+  void testHoistRouteAndRouterSetup_correctsTdzSequence() {
+    String script = """
+        import { ref } from 'vue';
+        const goBack = () => {
+          console.log(route.query.id);
+        };
+        const route = useRoute();
+        """;
+    String hoisted = LowcodeVueTextUtil.hoistRouteAndRouterSetup(script);
+    // 验证 const route = useRoute(); 声明已被提升到 goBack 之前
+    assertTrue(hoisted.contains("const route = useRoute();"));
+    assertTrue(hoisted.indexOf("const route = useRoute();") < hoisted.indexOf("const goBack"));
+  }
+
+  @Test
+  void testValidateGeneratedVue_customServiceValidation() {
+    LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+
+    SysLcDataService s1 = new SysLcDataService();
+    s1.setCode("api_stats_allowed");
+
+    List<SysLcDataService> services = java.util.List.of(s1);
+
+    // 1. 引用的服务在白名单中，校验应通过
+    String okVue = """
+        <template>
+          <lc-stats service-code="api_stats_allowed" />
+        </template>
+        <script setup>
+        import { getLcData } from '@/api/lc/dataService';
+        const load = async () => {
+          await getLcData('api_stats_allowed');
+        };
+        </script>
+        """;
+    String okResult = validator.validateGeneratedVue(okVue, services, null, null, null);
+    assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS, okResult);
+
+    // 2. 引用的服务不在白名单中，校验应报错
+    String badVue = """
+        <template>
+          <lc-stats service-code="api_native_operation_log" />
+        </template>
+        <script setup>
+        </script>
+        """;
+    String badResult = validator.validateGeneratedVue(badVue, services, null, null, null);
+    assertTrue(badResult.contains("未在当前规划的数据服务列表中注册"));
+
+    // 3. 脚本中引用的服务不在白名单中，校验应报错
+    String badVue2 = """
+        <template>
+          <div>test</div>
+        </template>
+        <script setup>
+        import { getLcData } from '@/api/lc/dataService';
+        const load = async () => {
+          await getLcData('api_native_operation_log');
+        };
+        </script>
+        """;
+    String badResult2 = validator.validateGeneratedVue(badVue2, services, null, null, null);
+    assertTrue(badResult2.contains("未在当前规划的数据服务列表中注册"));
+  }
+
+  @Test
+  void testDetectRouteUseBeforeDeclaration_ignoresComments() {
+    // 在 const route = useRoute() 之前存在注释里带有 route.member 引用，不应报错
+    String script = """
+        import { ref } from 'vue';
+        // 这是一个关于 route.query 的注释说明，不应该引起 TDZ 报错
+        const a = ref(1);
+        const route = useRoute();
+        console.log(route.query.id);
+        """;
+    String err = LowcodeVueTextUtil.detectRouteUseBeforeDeclaration(script);
+    assertNull(err);
+  }
+
+  @Test
+  void testIndexAfterImportAndRouteSetup_skipsVariantRouteDeclarations() {
+    // 即使声明中包含空格、注释、多换行，依然能够成功匹配并将提升变量插入到其后，从而保持正确的 TDZ 顺序
+    String script = """
+        import { ref } from 'vue';
+
+        const route = useRoute( ); // 这是获取路由的行
+        const router = useRouter();
+
+        // 以下是需要提升的
+        const recordId = computed(() => route.query.id);
+        """;
+
+    // 模拟 LowcodeWriteVueBuildService 规范化逻辑：
+    // 在 finalizeQueryParamsBinding 里会调用 ensureQueryParamsBindingClosure 并在
+    // indexAfterImportAndRouteSetup(script) 处插入提升的变量
+    String normalized = LowcodeVueTextUtil.finalizeQueryParamsBinding(script,
+        "<template><div v-model=\"queryParams.test\" /></template>");
+
+    // 校验 recordId 等包含 route 成员引用的变量是否依然保持在 route 声明的下方
+    String err = LowcodeVueTextUtil.detectRouteUseBeforeDeclaration(normalized);
+    assertNull(err);
+  }
+
+  @Test
+  void testHoistRouteAndRouterSetup_withInjectedVariablesAtTop() {
+    // 模拟系统将 inject 的 recordId 拼在整个 script 最顶部的情况
+    String script = """
+        const recordId = computed(() => route.query.id || '');
+        import { ref } from 'vue';
+        const route = useRoute();
+        """;
+
+    String hoisted = LowcodeVueTextUtil.hoistRouteAndRouterSetup(script);
+
+    // 检验经规范提升后，是否符合 TDZ 顺序，不报 route before initialization 错误
+    String err = LowcodeVueTextUtil.detectRouteUseBeforeDeclaration(hoisted);
+    assertNull(err);
+
+    // 同时检验原本被夹在逻辑代码后面的 import 确实被提升到了最顶部
+    assertTrue(hoisted.startsWith("import"));
+  }
+
+  @Test
+  void testCleanOrphanTopLevelModeReturn_removesMalformedSetupReturn() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String script = """
+        import { ref } from 'vue';
+        const emit = defineEmits(['success', 'cancel']);
+        const m = (props.mode || route.query.mode || route.params.mode || '').toString().toLowerCase().trim();
+        if (['edit', 'update', 'modify'].includes(m)) return 'update';
+        if (['add', 'create', 'new'].includes(m)) return 'add';
+        if (['view', 'detail', 'read'].includes(m)) return 'view';
+
+        const queryParams = reactive({
+          pageNum: 1
+        });
+        """;
+    String normalized = fixer.normalizeGeneratedScript(script, "<div />", null, null, null, null, null, null, null,
+        null);
+
+    // 应该被全部清理掉
+    assertTrue(!normalized.contains("return 'update'"));
+    assertTrue(!normalized.contains("return 'add'"));
+    assertTrue(!normalized.contains("return 'view'"));
+    assertTrue(!normalized.contains("const m = (props.mode"));
+    // 应该保留其他不相关的变量
+    assertTrue(normalized.contains("const queryParams = reactive"));
+  }
+
+  @Test
+  void repairOrphanFormReactiveOpenings_removesOrphanLinesEvenWithoutReactive() {
+    String script = """
+        import { ref } from 'vue';
+
+          id: '',
+          name: '',
+          remarks: ''
+
+        const x = ref(1);
+        """;
+    String repaired = LowcodeVueTextUtil.repairOrphanFormReactiveOpenings(script);
+    assertTrue(!repaired.contains("id:"));
+    assertTrue(!repaired.contains("name:"));
+    assertTrue(!repaired.contains("remarks:"));
+    assertTrue(repaired.contains("const x = ref(1);"));
+  }
+
+  @Test
+  void repairOrphanObjectPropertyLines_retainsNormalCodeWithoutEmptyLine() {
+    String script = """
+        import { ref } from 'vue';
+          id: '',
+          name: ''
+        const x = ref(1);
+        """;
+    String repaired = LowcodeVueTextUtil.repairOrphanFormReactiveOpenings(script);
+    assertTrue(!repaired.contains("id:"));
+    assertTrue(!repaired.contains("name:"));
+    assertTrue(repaired.contains("const x = ref(1);"));
+  }
+
+  @Test
+  void repairOrphanObjectPropertyLines_removesOrphanLinesEvenUnderFlowBlocks() {
+    String script = """
+        if (form.type === 'edit') {
+          id: '',
+          name: ''
         }
-        if (vueCode == null) {
-            // 如果找不到文件，跳过这个测试
-            System.out.println("Warning: Could not find target.vue, skipping test");
-            return;
-        }
-        LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
-        
-        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
-        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
-        
-        System.out.println("TEMPLATE LENGTH: " + (template == null ? "null" : template.length()));
-        System.out.println("SCRIPT LENGTH: " + (script == null ? "null" : script.length()));
-        
-        java.util.Set<String> scriptDeclared = new java.util.LinkedHashSet<>();
-        java.util.regex.Matcher constMatcher = java.util.regex.Pattern.compile("^\\s*(?:const|let|var)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=",
-                java.util.regex.Pattern.MULTILINE).matcher(script);
-        while (constMatcher.find()) {
-            scriptDeclared.add(constMatcher.group(1));
-        }
-        java.util.regex.Matcher fnMatcher = java.util.regex.Pattern.compile("^\\s*(?:async\\s+)?function\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(",
-                java.util.regex.Pattern.MULTILINE).matcher(script);
-        while (fnMatcher.find()) {
-            scriptDeclared.add(fnMatcher.group(1));
-        }
-        System.out.println("SCRIPT DECLARED: " + scriptDeclared);
-        
-        java.util.Set<String> templateRefs = new java.util.LinkedHashSet<>();
-        java.util.regex.Matcher vmodelMatcher = java.util.regex.Pattern.compile("v-model=\"([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
-        while (vmodelMatcher.find()) {
-            templateRefs.add(vmodelMatcher.group(1));
-        }
-        java.util.regex.Matcher atMatcher = java.util.regex.Pattern.compile("@[a-zA-Z-]+=\"([a-zA-Z_][a-zA-Z0-9_]*)(?:\\(|\")").matcher(template);
-        while (atMatcher.find()) {
-            templateRefs.add(atMatcher.group(1));
-        }
-        System.out.println("TEMPLATE REFS: " + templateRefs);
-        
-        String error = validator.detectTemplateBindingMismatch(vueCode);
-        System.out.println("ERROR RESULT: " + error);
-    }
+        const x = ref(1);
+        """;
+    String repaired = LowcodeVueTextUtil.repairOrphanFormReactiveOpenings(script);
+    assertTrue(!repaired.contains("id:"));
+    assertTrue(!repaired.contains("name:"));
+    assertTrue(repaired.contains("const x = ref(1);"));
+    assertTrue(repaired.contains("if (form.type === 'edit')"));
+  }
 
-    @Test
-    void testVueCodeValidator_LcList_Attrs() {
-        LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
-        
-        // 1. 标准短横线，应该校验通过
-        String vue1 = """
-                <template>
-                  <lc-list table-name="lc_test" />
-                </template>
-                <script setup>
-                </script>
-                """;
-        assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS, validator.validateGeneratedVue(vue1, null, null, null, null));
-        
-        // 2. 驼峰，应该校验通过
-        String vue2 = """
-                <template>
-                  <lc-list :tableName="lc_test" />
-                </template>
-                <script setup>
-                </script>
-                """;
-        assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS, validator.validateGeneratedVue(vue2, null, null, null, null));
+  @Test
+  void testHoistLateConstDeclarations_tdzWithMultipleAndMultilineDecls() {
+    // 模拟包含多行 computed（如 activeId）和单行 ref/computed，并在定义之前引用的 script
+    String script = """
+        import { ref } from 'vue';
+        const route = useRoute();
 
-        // 3. 自定义 SQL serviceCode，应该校验通过
-        String vue3 = """
-                <template>
-                  <lc-list serviceCode="api_test" />
-                </template>
-                <script setup>
-                </script>
-                """;
-        assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS, validator.validateGeneratedVue(vue3, null, null, null, null));
+        // 前置引用
+        watch(activeId, (val) => {
+          console.log(val);
+        });
 
-        // 4. 都没有，应该校验失败，且报错包含 attrs
-        String vue4 = """
-                <template>
-                  <lc-list ref="myList" view-type="card" />
-                </template>
-                <script setup>
-                </script>
-                """;
-        String err = validator.validateGeneratedVue(vue4, null, null, null, null);
-        assertTrue(err.contains("检测到 LcList 组件，必须配置 service-code 或 table-name 属性"));
-        assertTrue(err.contains("ref=\"myList\" view-type=\"card\""));
-    }
+        watch(otherVar, (val) => {
+          console.log(val);
+        });
 
-    @Test
-    void normalizeTemplateFormBindings_normalizesFormAttributes() {
-        LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
-        String template = """
-                <template>
-                  <div>
-                    <lc-form table-name="lc_test" :id="props.id" mode="add" />
-                    <lc-form table-name="lc_test2" id="props.id" :mode="props.mode"></lc-form>
-                  </div>
-                </template>
-                """;
-        
-        com.huidiandian.lowcode.domain.SysLcPageSource source = new com.huidiandian.lowcode.domain.SysLcPageSource();
-        source.setPageType("standalone_form");
-        
-        String normalized = fixer.normalizeTemplateFormBindings(template, source);
-        assertTrue(normalized.contains(":id=\"recordId\""));
-        assertTrue(normalized.contains(":mode=\"formMode\""));
-        // 验证自闭合标签替换后没有产生畸形的双斜线
-        assertTrue(!normalized.contains("/ />"));
-        assertTrue(normalized.contains("<lc-form table-name=\"lc_test\" :id=\"recordId\" :mode=\"formMode\" />"));
-        
-        // 验证主从页
-        source.setPageType("master_detail");
-        String normalizedMd = fixer.normalizeTemplateFormBindings(template, source);
-        assertTrue(normalizedMd.contains(":id=\"activeId\""));
-        assertTrue(normalizedMd.contains(":mode=\"activeMode\""));
-        assertTrue(!normalizedMd.contains("/ />"));
-        assertTrue(normalizedMd.contains("<lc-form table-name=\"lc_test\" :id=\"activeId\" :mode=\"activeMode\" />"));
-    }
+        // 多行 computed 声明
+        const activeId = computed(() => {
+          return route.query.id || '';
+        });
 
-    @Test
-    void patchHighCodeVariables_stripsDuplicateRecordIdDeclarations() {
-        LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
-        String template = """
-                <template>
-                  <lc-form table-name="lc_test" :id="recordId" :mode="formMode" />
-                </template>
-                """;
-        String script = """
-                import { computed } from 'vue';
-                const recordId = computed(() => route.query.id || '');
-                const formMode = computed(() => {
-                  return 'edit';
-                });
-                /* __LC_CUSTOM_START__ */
-                console.log(recordId.value);
-                /* __LC_CUSTOM_END__ */
-                """;
-                
-        com.huidiandian.lowcode.domain.SysLcPageSource source = new com.huidiandian.lowcode.domain.SysLcPageSource();
-        source.setPageType("standalone_form");
+        // 单行 ref 声明
+        const otherVar = ref('test');
+        """;
 
-        String normalized = fixer.normalizeGeneratedScript(script, template, null, null, null, null, null, null, source, null);
-        
-        // 应该包含我们注入的、更兼容的 recordId / formMode 定义，而不是原来被剥离的定义
-        assertTrue(normalized.contains("const recordId = computed(() => props.id || route.query.id || route.params.id || '')"));
-        assertTrue(normalized.contains("const formMode = computed(() => {"));
-        assertTrue(normalized.contains("let m = (props.mode || route.query.mode"));
-    }
+    // 提升前检测应该报错，因为 activeId 位于 watch 之后
+    String originalError = LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script);
+    assertNotNull(originalError);
+    assertTrue(originalError.contains("activeId"));
 
-    @Test
-    void patchHighCodeVariables_autoImportsAndDeclaresMissingRouteAndRouter() {
-        LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
-        String template = """
-                <template>
-                  <div>
-                    <el-button @click="goBack">返回</el-button>
-                  </div>
-                </template>
-                """;
-        // AI 在代码里用了 route 和 router，但是没有任何声明，也没有任何 vue-router 导入
-        String script = """
-                const goBack = () => {
-                  console.log(route.query.id);
-                  router.push('/list');
-                };
-                """;
-        String normalized = fixer.normalizeGeneratedScript(script, template, null, null, null, null, null, null, null, null);
-        
-        // 应该自动导入 useRoute, useRouter，并且注入对应的变量定义
-        assertTrue(normalized.contains("const route = useRoute()"));
-        assertTrue(normalized.contains("const router = useRouter()"));
-        assertTrue(normalized.contains("useRoute"));
-        assertTrue(normalized.contains("useRouter"));
-        assertTrue(normalized.contains("from 'vue-router'"));
-    }
+    // 执行提升
+    String hoisted = LowcodeVueTextUtil.hoistLateConstDeclarationsBeforeFirstUse(script);
 
-    @Test
-    void patchHighCodeVariables_correctsImportsForSystemInjectedApis() {
-        LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
-        // 模板中使用了 lc-form，触发系统注入 recordId (使用 computed) 以及 emit / props / watch / nextTick
-        String template = """
-                <template>
-                  <lc-form ref="formRef" :id="recordId" :mode="formMode" />
-                </template>
-                """;
-        // 原始 script 里没有任何 vue 的 computed / ref / watch 导入，只有最简单的 setup
-        String script = """
-                console.log("hello");
-                """;
-        String normalized = fixer.normalizeGeneratedScript(script, template, null, null, null, null, null, null, null, null);
-        
-        // 系统应该注入了 computed, ref, watch
-        assertTrue(normalized.contains("computed("));
-        assertTrue(normalized.contains("ref("));
-        // 应该成功在头部导入了 vue 和 vue-router 相关的包
-        assertTrue(normalized.contains("ref"));
-        assertTrue(normalized.contains("computed"));
-        assertTrue(normalized.contains("from 'vue'"));
-        assertTrue(normalized.contains("useRoute"));
-        assertTrue(normalized.contains("useRouter"));
-        assertTrue(normalized.contains("from 'vue-router'"));
-    }
+    // 提升后检测应该无错误
+    String errorAfterHoist = LowcodeVueTextUtil.detectConstUseBeforeDeclaration(hoisted);
+    assertNull(errorAfterHoist);
 
-    @Test
-    void testHoistRouteAndRouterSetup_correctsTdzSequence() {
-        String script = """
-                import { ref } from 'vue';
-                const goBack = () => {
-                  console.log(route.query.id);
-                };
-                const route = useRoute();
-                """;
-        String hoisted = LowcodeVueTextUtil.hoistRouteAndRouterSetup(script);
-        // 验证 const route = useRoute(); 声明已被提升到 goBack 之前
-        assertTrue(hoisted.contains("const route = useRoute();"));
-        assertTrue(hoisted.indexOf("const route = useRoute();") < hoisted.indexOf("const goBack"));
-    }
+    // 且两个被提升的声明应该位于 watch 之前
+    assertTrue(hoisted.indexOf("const activeId = computed") < hoisted.indexOf("watch(activeId"));
+    assertTrue(hoisted.indexOf("const otherVar = ref") < hoisted.indexOf("watch(otherVar"));
+  }
 
-    @Test
-    void testValidateGeneratedVue_customServiceValidation() {
-        LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
-        
-        com.huidiandian.lowcode.domain.SysLcDataService s1 = new com.huidiandian.lowcode.domain.SysLcDataService();
-        s1.setCode("api_stats_allowed");
-        
-        java.util.List<com.huidiandian.lowcode.domain.SysLcDataService> services = java.util.List.of(s1);
-        
-        // 1. 引用的服务在白名单中，校验应通过
-        String okVue = """
-                <template>
-                  <lc-stats service-code="api_stats_allowed" />
-                </template>
-                <script setup>
-                import { getLcData } from '@/api/lc/dataService';
-                const load = async () => {
-                  await getLcData('api_stats_allowed');
-                };
-                </script>
-                """;
-        String okResult = validator.validateGeneratedVue(okVue, services, null, null, null);
-        assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS, okResult);
+  @Test
+  void testHoistLateConstDeclarations_hoistsArrowFunctions() {
+    String script = """
+        import { ref } from 'vue';
+        const columns = ref([
+          { text: '快速创建', click: handleQuickCreate }
+        ]);
+        const handleQuickCreate = () => {
+          console.log('quick create');
+        };
+        """;
 
-        // 2. 引用的服务不在白名单中，校验应报错
-        String badVue = """
-                <template>
-                  <lc-stats service-code="api_native_operation_log" />
-                </template>
-                <script setup>
-                </script>
-                """;
-        String badResult = validator.validateGeneratedVue(badVue, services, null, null, null);
-        assertTrue(badResult.contains("未在当前规划的数据服务列表中注册"));
+    // 提升前检测应该报错
+    String originalError = LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script);
+    assertNotNull(originalError);
+    assertTrue(originalError.contains("handleQuickCreate"));
 
-        // 3. 脚本中引用的服务不在白名单中，校验应报错
-        String badVue2 = """
-                <template>
-                  <div>test</div>
-                </template>
-                <script setup>
-                import { getLcData } from '@/api/lc/dataService';
-                const load = async () => {
-                  await getLcData('api_native_operation_log');
-                };
-                </script>
-                """;
-        String badResult2 = validator.validateGeneratedVue(badVue2, services, null, null, null);
-        assertTrue(badResult2.contains("未在当前规划的数据服务列表中注册"));
-    }
+    // 执行提升
+    String hoisted = LowcodeVueTextUtil.hoistLateConstDeclarationsBeforeFirstUse(script);
 
-    @Test
-    void testDetectRouteUseBeforeDeclaration_ignoresComments() {
-        // 在 const route = useRoute() 之前存在注释里带有 route.member 引用，不应报错
-        String script = """
-                import { ref } from 'vue';
-                // 这是一个关于 route.query 的注释说明，不应该引起 TDZ 报错
-                const a = ref(1);
-                const route = useRoute();
-                console.log(route.query.id);
-                """;
-        String err = LowcodeVueTextUtil.detectRouteUseBeforeDeclaration(script);
-        assertNull(err);
-    }
+    // 提升后检测应该无错误
+    String errorAfterHoist = LowcodeVueTextUtil.detectConstUseBeforeDeclaration(hoisted);
+    assertNull(errorAfterHoist);
 
-    @Test
-    void testIndexAfterImportAndRouteSetup_skipsVariantRouteDeclarations() {
-        // 即使声明中包含空格、注释、多换行，依然能够成功匹配并将提升变量插入到其后，从而保持正确的 TDZ 顺序
-        String script = """
-                import { ref } from 'vue';
-                
-                const route = useRoute( ); // 这是获取路由的行
-                const router = useRouter(); 
-                
-                // 以下是需要提升的
-                const recordId = computed(() => route.query.id);
-                """;
-        
-        // 模拟 LowcodeWriteVueBuildService 规范化逻辑：
-        // 在 finalizeQueryParamsBinding 里会调用 ensureQueryParamsBindingClosure 并在 indexAfterImportAndRouteSetup(script) 处插入提升的变量
-        String normalized = LowcodeVueTextUtil.finalizeQueryParamsBinding(script, "<template><div v-model=\"queryParams.test\" /></template>");
-        
-        // 校验 recordId 等包含 route 成员引用的变量是否依然保持在 route 声明的下方
-        String err = LowcodeVueTextUtil.detectRouteUseBeforeDeclaration(normalized);
-        assertNull(err);
-    }
+    // 验证 handleQuickCreate 已经被移到 columns 之前
+    assertTrue(hoisted.indexOf("const handleQuickCreate = () =>") < hoisted.indexOf("const columns = ref"));
+  }
 
-    @Test
-    void testHoistRouteAndRouterSetup_withInjectedVariablesAtTop() {
-        // 模拟系统将 inject 的 recordId 拼在整个 script 最顶部的情况
-        String script = """
-                const recordId = computed(() => route.query.id || '');
-                import { ref } from 'vue';
-                const route = useRoute();
-                """;
-        
-        String hoisted = LowcodeVueTextUtil.hoistRouteAndRouterSetup(script);
-        
-        // 检验经规范提升后，是否符合 TDZ 顺序，不报 route before initialization 错误
-        String err = LowcodeVueTextUtil.detectRouteUseBeforeDeclaration(hoisted);
-        assertNull(err);
-        
-        // 同时检验原本被夹在逻辑代码后面的 import 确实被提升到了最顶部
-        assertTrue(hoisted.startsWith("import"));
-    }
+  @Test
+  void testHoistPropsAndEmits_correctsTdzSequence() {
+    String script = """
+        import { ref, computed } from 'vue';
 
-    @Test
-    void testCleanOrphanTopLevelModeReturn_removesMalformedSetupReturn() {
-        LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
-        String script = """
-                import { ref } from 'vue';
-                const emit = defineEmits(['success', 'cancel']);
-                const m = (props.mode || route.query.mode || route.params.mode || '').toString().toLowerCase().trim();
-                if (['edit', 'update', 'modify'].includes(m)) return 'update';
-                if (['add', 'create', 'new'].includes(m)) return 'add';
-                if (['view', 'detail', 'read'].includes(m)) return 'view';
-                
-                const queryParams = reactive({
-                  pageNum: 1
-                });
-                """;
-        String normalized = fixer.normalizeGeneratedScript(script, "<div />", null, null, null, null, null, null, null, null);
-        
-        // 应该被全部清理掉
-        assertTrue(!normalized.contains("return 'update'"));
-        assertTrue(!normalized.contains("return 'add'"));
-        assertTrue(!normalized.contains("return 'view'"));
-        assertTrue(!normalized.contains("const m = (props.mode"));
-        // 应该保留其他不相关的变量
-        assertTrue(normalized.contains("const queryParams = reactive"));
-    }
+        const activeId = computed(() => props.id || '');
 
-    @Test
-    void repairOrphanFormReactiveOpenings_removesOrphanLinesEvenWithoutReactive() {
-        String script = """
-                import { ref } from 'vue';
-                
-                  id: '',
-                  name: '',
-                  remarks: ''
-                
-                const x = ref(1);
-                """;
-        String repaired = LowcodeVueTextUtil.repairOrphanFormReactiveOpenings(script);
-        assertTrue(!repaired.contains("id:"));
-        assertTrue(!repaired.contains("name:"));
-        assertTrue(!repaired.contains("remarks:"));
-        assertTrue(repaired.contains("const x = ref(1);"));
-    }
+        const props = defineProps({
+          id: [String, Number],
+          mode: { type: String, default: 'add' }
+        });
 
-    @Test
-    void repairOrphanObjectPropertyLines_retainsNormalCodeWithoutEmptyLine() {
-        String script = """
-                import { ref } from 'vue';
-                  id: '',
-                  name: ''
-                const x = ref(1);
-                """;
-        String repaired = LowcodeVueTextUtil.repairOrphanFormReactiveOpenings(script);
-        assertTrue(!repaired.contains("id:"));
-        assertTrue(!repaired.contains("name:"));
-        assertTrue(repaired.contains("const x = ref(1);"));
-    }
+        const emit = defineEmits(['success', 'cancel']);
 
-    @Test
-    void repairOrphanObjectPropertyLines_removesOrphanLinesEvenUnderFlowBlocks() {
-        String script = """
-                if (form.type === 'edit') {
-                  id: '',
-                  name: ''
-                }
-                const x = ref(1);
-                """;
-        String repaired = LowcodeVueTextUtil.repairOrphanFormReactiveOpenings(script);
-        assertTrue(!repaired.contains("id:"));
-        assertTrue(!repaired.contains("name:"));
-        assertTrue(repaired.contains("const x = ref(1);"));
-        assertTrue(repaired.contains("if (form.type === 'edit')"));
-    }
+        const route = useRoute();
+        """;
 
-    @Test
-    void testHoistLateConstDeclarations_tdzWithMultipleAndMultilineDecls() {
-        // 模拟包含多行 computed（如 activeId）和单行 ref/computed，并在定义之前引用的 script
-        String script = """
-                import { ref } from 'vue';
-                const route = useRoute();
-                
-                // 前置引用
-                watch(activeId, (val) => {
-                  console.log(val);
-                });
-                
-                watch(otherVar, (val) => {
-                  console.log(val);
-                });
-                
-                // 多行 computed 声明
-                const activeId = computed(() => {
-                  return route.query.id || '';
-                });
-                
-                // 单行 ref 声明
-                const otherVar = ref('test');
-                """;
-        
-        // 提升前检测应该报错，因为 activeId 位于 watch 之后
-        String originalError = LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script);
-        assertNotNull(originalError);
-        assertTrue(originalError.contains("activeId"));
-        
-        // 执行提升
-        String hoisted = LowcodeVueTextUtil.hoistLateConstDeclarationsBeforeFirstUse(script);
-        
-        // 提升后检测应该无错误
-        String errorAfterHoist = LowcodeVueTextUtil.detectConstUseBeforeDeclaration(hoisted);
-        assertNull(errorAfterHoist);
-        
-        // 且两个被提升的声明应该位于 watch 之前
-        assertTrue(hoisted.indexOf("const activeId = computed") < hoisted.indexOf("watch(activeId"));
-        assertTrue(hoisted.indexOf("const otherVar = ref") < hoisted.indexOf("watch(otherVar"));
-    }
+    String hoisted = LowcodeVueTextUtil.hoistPropsAndEmits(script);
 
-    @Test
-    void testHoistLateConstDeclarations_hoistsArrowFunctions() {
-        String script = """
-                import { ref } from 'vue';
-                const columns = ref([
-                  { text: '快速创建', click: handleQuickCreate }
-                ]);
-                const handleQuickCreate = () => {
-                  console.log('quick create');
-                };
-                """;
-        
-        // 提升前检测应该报错
-        String originalError = LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script);
-        assertNotNull(originalError);
-        assertTrue(originalError.contains("handleQuickCreate"));
-        
-        // 执行提升
-        String hoisted = LowcodeVueTextUtil.hoistLateConstDeclarationsBeforeFirstUse(script);
-        
-        // 提升后检测应该无错误
-        String errorAfterHoist = LowcodeVueTextUtil.detectConstUseBeforeDeclaration(hoisted);
-        assertNull(errorAfterHoist);
-        
-        // 验证 handleQuickCreate 已经被移到 columns 之前
-        assertTrue(hoisted.indexOf("const handleQuickCreate = () =>") < hoisted.indexOf("const columns = ref"));
-    }
+    // 验证 props 声明被提升到了 activeId 之前
+    assertTrue(hoisted.contains("const props = defineProps"));
+    assertTrue(hoisted.indexOf("const props = defineProps") < hoisted.indexOf("const activeId = computed"));
+    // 验证 emit 声明同样被提升到了 activeId 之前
+    assertTrue(hoisted.contains("const emit = defineEmits"));
+    assertTrue(hoisted.indexOf("const emit = defineEmits") < hoisted.indexOf("const activeId = computed"));
 
-    @Test
-    void testHoistPropsAndEmits_correctsTdzSequence() {
-        String script = """
-                import { ref, computed } from 'vue';
-                
-                const activeId = computed(() => props.id || '');
-                
-                const props = defineProps({
-                  id: [String, Number],
-                  mode: { type: String, default: 'add' }
-                });
-                
-                const emit = defineEmits(['success', 'cancel']);
-                
-                const route = useRoute();
-                """;
-        
-        String hoisted = LowcodeVueTextUtil.hoistPropsAndEmits(script);
-        
-        // 验证 props 声明被提升到了 activeId 之前
-        assertTrue(hoisted.contains("const props = defineProps"));
-        assertTrue(hoisted.indexOf("const props = defineProps") < hoisted.indexOf("const activeId = computed"));
-        // 验证 emit 声明同样被提升到了 activeId 之前
-        assertTrue(hoisted.contains("const emit = defineEmits"));
-        assertTrue(hoisted.indexOf("const emit = defineEmits") < hoisted.indexOf("const activeId = computed"));
-        
-        // 验证最后的 import 依然在最前面
-        assertTrue(hoisted.indexOf("import { ref, computed }") < hoisted.indexOf("const props = defineProps"));
-    }
+    // 验证最后的 import 依然在最前面
+    assertTrue(hoisted.indexOf("import { ref, computed }") < hoisted.indexOf("const props = defineProps"));
+  }
 
-    @Test
-    void testHoistLateConstDeclarations_withPropsAndRouteHoisted() {
-        String script = """
-                import { ref, computed } from 'vue';
-                import { useRoute } from 'vue-router';
-                
-                // 模拟 activeId 在声明前使用，并引用了 props 和 route.query
-                watch(activeId, (val) => {});
-                
-                const activeId = computed(() => props.id || route.query.id || '');
-                
-                const props = defineProps({
-                  id: [String, Number]
-                });
-                
-                const route = useRoute();
-                """;
-        
-        // 模拟 LowcodeWriteVueBuildService 中的提升流程
-        String hoistedRoute = LowcodeVueTextUtil.hoistRouteAndRouterSetup(script);
-        String hoistedProps = LowcodeVueTextUtil.hoistPropsAndEmits(hoistedRoute);
-        String hoistedAll = LowcodeVueTextUtil.hoistLateConstDeclarationsBeforeFirstUse(hoistedProps);
-        
-        // 校验是否会触发 detectRouteUseBeforeDeclaration 错误
-        String err = LowcodeVueTextUtil.detectRouteUseBeforeDeclaration(hoistedAll);
-        assertNull(err);
-        
-        // 验证被提升的 activeId 在 route 和 props 声明的后面，而不是在它们的前面触发 TDZ
-        assertTrue(hoistedAll.indexOf("const route = useRoute()") < hoistedAll.indexOf("const activeId = computed"));
-        assertTrue(hoistedAll.indexOf("const props = defineProps") < hoistedAll.indexOf("const activeId = computed"));
-    }
+  @Test
+  void testHoistLateConstDeclarations_withPropsAndRouteHoisted() {
+    String script = """
+        import { ref, computed } from 'vue';
+        import { useRoute } from 'vue-router';
+
+        // 模拟 activeId 在声明前使用，并引用了 props 和 route.query
+        watch(activeId, (val) => {});
+
+        const activeId = computed(() => props.id || route.query.id || '');
+
+        const props = defineProps({
+          id: [String, Number]
+        });
+
+        const route = useRoute();
+        """;
+
+    // 模拟 LowcodeWriteVueBuildService 中的提升流程
+    String hoistedRoute = LowcodeVueTextUtil.hoistRouteAndRouterSetup(script);
+    String hoistedProps = LowcodeVueTextUtil.hoistPropsAndEmits(hoistedRoute);
+    String hoistedAll = LowcodeVueTextUtil.hoistLateConstDeclarationsBeforeFirstUse(hoistedProps);
+
+    // 校验是否会触发 detectRouteUseBeforeDeclaration 错误
+    String err = LowcodeVueTextUtil.detectRouteUseBeforeDeclaration(hoistedAll);
+    assertNull(err);
+
+    // 验证被提升的 activeId 在 route 和 props 声明的后面，而不是在它们的前面触发 TDZ
+    assertTrue(hoistedAll.indexOf("const route = useRoute()") < hoistedAll.indexOf("const activeId = computed"));
+    assertTrue(hoistedAll.indexOf("const props = defineProps") < hoistedAll.indexOf("const activeId = computed"));
+  }
 }
-
-

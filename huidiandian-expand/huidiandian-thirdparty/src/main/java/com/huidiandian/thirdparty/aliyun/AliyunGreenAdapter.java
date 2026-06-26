@@ -4,6 +4,7 @@ import com.aliyun.green20220302.Client;
 import com.aliyun.green20220302.models.TextModerationRequest;
 import com.aliyun.green20220302.models.TextModerationResponse;
 import com.aliyun.green20220302.models.TextModerationResponseBody;
+import com.aliyun.teaopenapi.models.Config;
 import com.aliyun.teautil.models.RuntimeOptions;
 import com.huidiandian.thirdparty.config.AliyunAiConfig;
 import com.huidiandian.common.exception.ServiceException;
@@ -27,7 +28,7 @@ public class AliyunGreenAdapter {
 
     @PostConstruct
     public void init() throws Exception {
-        com.aliyun.teaopenapi.models.Config aliyunConfig = new com.aliyun.teaopenapi.models.Config()
+        Config aliyunConfig = new Config()
                 .setAccessKeyId(config.getAccessKeyId())
                 .setAccessKeySecret(config.getAccessKeySecret());
         // 接入区域，默认北京

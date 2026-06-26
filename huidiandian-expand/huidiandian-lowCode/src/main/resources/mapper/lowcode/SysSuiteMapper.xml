@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysSuiteMapper">
+
+    <resultMap type="SysSuite" id="SysSuiteResult">
+        <result property="id"    column="id"    />
+        <result property="suiteCode"    column="suite_code"    />
+        <result property="suiteName"    column="suite_name"    />
+        <result property="suiteType"    column="suite_type"    />
+        <result property="description"    column="description"    />
+        <result property="icon"    column="icon"    />
+        <result property="ownerSubApp"    column="owner_sub_app"    />
+        <result property="visibility"    column="visibility"    />
+        <result property="status"    column="status"    />
+        <result property="delFlag"    column="del_flag"    />
+        <result property="createBy"    column="create_by"    />
+        <result property="createTime"    column="create_time"    />
+        <result property="updateBy"    column="update_by"    />
+        <result property="updateTime"    column="update_time"    />
+    </resultMap>
+
+    <sql id="selectSysSuiteVo">
+        select id, suite_code, suite_name, suite_type, description, icon, owner_sub_app, visibility, status, del_flag, create_by, create_time, update_by, update_time from sys_suite
+    </sql>
+
+    <select id="selectById" parameterType="Long" resultMap="SysSuiteResult">
+        <include refid="selectSysSuiteVo"/>
+        where id = #{id} and del_flag = '0'
+    </select>
+
+    <select id="selectByCode" parameterType="String" resultMap="SysSuiteResult">
+        <include refid="selectSysSuiteVo"/>
+        where suite_code = #{suiteCode} and del_flag = '0'
+    </select>
+
+    <select id="selectList" parameterType="SysSuite" resultMap="SysSuiteResult">
+        <include refid="selectSysSuiteVo"/>
+        <where>
+            del_flag = '0'
+            <if test="suiteCode != null and suiteCode != ''"> and suite_code like concat('%', #{suiteCode}, '%')</if>
+            <if test="suiteName != null and suiteName != ''"> and suite_name like concat('%', #{suiteName}, '%')</if>
+            <if test="suiteType != null and suiteType != ''"> and suite_type = #{suiteType}</if>
+            <if test="ownerSubApp != null and ownerSubApp != ''"> and owner_sub_app = #{ownerSubApp}</if>
+            <if test="visibility != null and visibility != ''"> and visibility = #{visibility}</if>
+            <if test="status != null and status != ''"> and status = #{status}</if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <select id="selectMarketList" resultMap="SysSuiteResult">
+        <include refid="selectSysSuiteVo"/>
+        where del_flag = '0' and status = '1'
+        and (
+            visibility = '0'
+            <if test="subAppId != null and subAppId != ''">
+                or (visibility = '1' and owner_sub_app = #{subAppId})
+                or (visibility = '2' and exists (
+                    select 1 from sys_suite_allowed_apps a 
+                    where a.suite_id = sys_suite.id and a.sub_app_id = #{subAppId}
+                ))
+            </if>
+        )
+        <if test="suiteName != null and suiteName != ''"> and suite_name like concat('%', #{suiteName}, '%')</if>
+        <if test="suiteCode != null and suiteCode != ''"> and suite_code like concat('%', #{suiteCode}, '%')</if>
+        order by create_time desc
+    </select>
+
+    <insert id="insert" parameterType="SysSuite">
+        insert into sys_suite
+        <trim prefix="(" suffix=")" suffixOverrides=",">
+            <if test="id != null">id,</if>
+            <if test="suiteCode != null and suiteCode != ''">suite_code,</if>
+            <if test="suiteName != null and suiteName != ''">suite_name,</if>
+            <if test="suiteType != null and suiteType != ''">suite_type,</if>
+            <if test="description != null">description,</if>
+            <if test="icon != null">icon,</if>
+            <if test="ownerSubApp != null">owner_sub_app,</if>
+            <if test="visibility != null">visibility,</if>
+            <if test="status != null">status,</if>
+            <if test="delFlag != null">del_flag,</if>
+            <if test="createBy != null">create_by,</if>
+            <if test="createTime != null">create_time,</if>
+            <if test="updateBy != null">update_by,</if>
+            <if test="updateTime != null">update_time,</if>
+         </trim>
+        <trim prefix="values (" suffix=")" suffixOverrides=",">
+            <if test="id != null">#{id},</if>
+            <if test="suiteCode != null and suiteCode != ''">#{suiteCode},</if>
+            <if test="suiteName != null and suiteName != ''">#{suiteName},</if>
+            <if test="suiteType != null and suiteType != ''">#{suiteType},</if>
+            <if test="description != null">#{description},</if>
+            <if test="icon != null">#{icon},</if>
+            <if test="ownerSubApp != null">#{ownerSubApp},</if>
+            <if test="visibility != null">#{visibility},</if>
+            <if test="status != null">#{status},</if>
+            <if test="delFlag != null">#{delFlag},</if>
+            <if test="createBy != null">#{createBy},</if>
+            <if test="createTime != null">#{createTime},</if>
+            <if test="updateBy != null">#{updateBy},</if>
+            <if test="updateTime != null">#{updateTime},</if>
+         </trim>
+    </insert>
+
+    <update id="update" parameterType="SysSuite">
+        update sys_suite
+        <trim prefix="SET" suffixOverrides=",">
+            <if test="suiteCode != null and suiteCode != ''">suite_code = #{suiteCode},</if>
+            <if test="suiteName != null and suiteName != ''">suite_name = #{suiteName},</if>
+            <if test="suiteType != null and suiteType != ''">suite_type = #{suiteType},</if>
+            <if test="description != null">description = #{description},</if>
+            <if test="icon != null">icon = #{icon},</if>
+            <if test="ownerSubApp != null">owner_sub_app = #{ownerSubApp},</if>
+            <if test="visibility != null">visibility = #{visibility},</if>
+            <if test="status != null">status = #{status},</if>
+            <if test="delFlag != null">del_flag = #{delFlag},</if>
+            <if test="updateBy != null">update_by = #{updateBy},</if>
+            <if test="updateTime != null">update_time = #{updateTime},</if>
+        </trim>
+        where id = #{id}
+    </update>
+
+    <delete id="deleteById" parameterType="Long">
+        update sys_suite set del_flag = '2' where id = #{id}
+    </delete>
+
+</mapper>

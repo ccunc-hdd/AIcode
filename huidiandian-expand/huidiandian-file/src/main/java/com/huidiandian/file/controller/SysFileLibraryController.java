@@ -14,6 +14,7 @@ import com.huidiandian.common.core.domain.model.LoginUser;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import com.github.pagehelper.PageInfo;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.enums.LimitType;
 
@@ -57,7 +58,7 @@ public class SysFileLibraryController extends BaseController {
             fileQuery.setUserId(loginUser.getId());
         }
         List<SysFileEntity> files = sysFileMapper.selectList(fileQuery);
-        com.github.pagehelper.PageInfo<SysFileEntity> pageInfo = new com.github.pagehelper.PageInfo<>(files);
+        PageInfo<SysFileEntity> pageInfo = new PageInfo<>(files);
 
         Map<String, Object> data = new HashMap<>();
         data.put("folders", folders);

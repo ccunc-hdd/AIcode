@@ -16,6 +16,7 @@ import com.huidiandian.common.utils.ServletUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.thirdparty.utils.AliyunExceptionUtils;
 import com.huidiandian.thirdparty.mapper.ThirdpartySysFileMapper;
+import com.huidiandian.thirdparty.domain.KgTask;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -166,7 +167,7 @@ public class DhMaterialController extends BaseController {
                 providerTaskId = "IMG_" + com.huidiandian.common.utils.uuid.IdUtils.fastSimpleUUID();
                 
                 // 立即创建一个已完成的任务，并指向本地路径
-                com.huidiandian.thirdparty.domain.KgTask task = new com.huidiandian.thirdparty.domain.KgTask();
+                KgTask task = new KgTask();
                 task.setId(com.huidiandian.common.utils.uuid.IdUtils.getSnowflakeId());
                 task.setTaskName("图片抠像：" + file.get("originalName"));
                 task.setTaskType("DH_MATTING");
@@ -185,7 +186,7 @@ public class DhMaterialController extends BaseController {
             }
             
             // 3. 创建视频追踪任务
-            com.huidiandian.thirdparty.domain.KgTask task = new com.huidiandian.thirdparty.domain.KgTask();
+            KgTask task = new KgTask();
             task.setId(com.huidiandian.common.utils.uuid.IdUtils.getSnowflakeId());
             task.setTaskName("视频抠像：" + file.get("originalName"));
             task.setTaskType("DH_MATTING");

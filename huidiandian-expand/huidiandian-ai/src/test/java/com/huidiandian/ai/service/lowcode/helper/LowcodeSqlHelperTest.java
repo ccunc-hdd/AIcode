@@ -34,7 +34,8 @@ class LowcodeSqlHelperTest {
         scopeHelperField.setAccessible(true);
         scopeHelperField.set(modelTableRegistry, new LowcodeModelScopeHelper() {
             @Override
-            public java.util.List<SysLcModelTable> loadScopedModelTables(SysLcPageSource source, com.huidiandian.ai.domain.vo.AgentConvertReqVo vo) {
+            public List<SysLcModelTable> loadScopedModelTables(SysLcPageSource source,
+                    com.huidiandian.ai.domain.vo.AgentConvertReqVo vo) {
                 return stub.selectModelTableListWithParam(null);
             }
         });
@@ -120,7 +121,8 @@ class LowcodeSqlHelperTest {
         String result = sqlHelper.validateSql(sql, source);
 
         if (result != null) {
-            assertTrue(!result.contains("物理列校验失败"), "Should not throw physical column validation error for subquery alias: " + result);
+            assertTrue(!result.contains("物理列校验失败"),
+                    "Should not throw physical column validation error for subquery alias: " + result);
         }
     }
 
@@ -153,7 +155,8 @@ class LowcodeSqlHelperTest {
 
     @Test
     void buildValidationErrorMessage_addsHintForMissingTable() throws Exception {
-        Method method = LowcodeSqlHelper.class.getDeclaredMethod("buildValidationErrorMessage", String.class, String.class);
+        Method method = LowcodeSqlHelper.class.getDeclaredMethod("buildValidationErrorMessage", String.class,
+                String.class);
         method.setAccessible(true);
 
         String message = (String) method.invoke(sqlHelper,
@@ -172,7 +175,9 @@ class LowcodeSqlHelperTest {
         String sql = "SELECT * FROM t WHERE t.create_time >= :create_time_start AND t.create_time <= :create_time_end AND t.title = :title";
         String prepared = (String) method.invoke(sqlHelper, sql);
 
-        assertEquals("SELECT * FROM t WHERE t.create_time >= '2000-01-01 00:00:00' AND t.create_time <= '2000-01-01 00:00:00' AND t.title = ''", prepared);
+        assertEquals(
+                "SELECT * FROM t WHERE t.create_time >= '2000-01-01 00:00:00' AND t.create_time <= '2000-01-01 00:00:00' AND t.title = ''",
+                prepared);
     }
 
     @Test
@@ -323,16 +328,19 @@ class LowcodeSqlHelperTest {
     void autoFixSql_whereClauseWithUnknownColumnsAndParentheses_keepsParenthesesBalanced() {
         SysLcPageSource source = new SysLcPageSource();
         source.setModelTableName("lc_nrmx"); // 包含 id, title, category_id, update_time, attachment, del_flag
-        
-        // 场景一：整个 ( :unknown_val IS NULL OR :unknown_val = '' OR t.unknown_column = :unknown_val ) 被整体剔除，保留 del_flag
+
+        // 场景一：整个 ( :unknown_val IS NULL OR :unknown_val = '' OR t.unknown_column =
+        // :unknown_val ) 被整体剔除，保留 del_flag
         String sql = "SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE ( :unknown_val IS NULL OR :unknown_val = '' OR t.unknown_column = :unknown_val ) AND t.del_flag = '0'";
         String fixed = sqlHelper.autoFixSql(sql, source);
-        assertEquals("SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE t.del_flag = '0'", fixed.trim().replaceAll("\\s+", " "));
-        
+        assertEquals("SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE t.del_flag = '0'",
+                fixed.trim().replaceAll("\\s+", " "));
+
         // 场景二：del_flag 在前，未知列条件在后，同样应该被整体剔除，且保留 del_flag
         String sql2 = "SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE t.del_flag = '0' AND ( :unknown_val IS NULL OR :unknown_val = '' OR t.unknown_column = :unknown_val )";
         String fixed2 = sqlHelper.autoFixSql(sql2, source);
-        assertEquals("SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE t.del_flag = '0'", fixed2.trim().replaceAll("\\s+", " "));
+        assertEquals("SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE t.del_flag = '0'",
+                fixed2.trim().replaceAll("\\s+", " "));
 
         // 场景三：如果全都是未知条件，整个 WHERE 子句应被删除
         String sql3 = "SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE ( :unknown_val IS NULL OR :unknown_val = '' OR t.unknown_column = :unknown_val )";
@@ -344,7 +352,7 @@ class LowcodeSqlHelperTest {
     void autoFixSql_whereClauseWithDelFlagAndNormalCondition_keepsSemanticIntegrity() {
         SysLcPageSource source = new SysLcPageSource();
         source.setModelTableName("lc_nrmx");
-        
+
         // 场景四：如果 category_id 是合法列，不应被剔除
         String sql = "SELECT COUNT(*) AS totalCount FROM lc_nrmx t WHERE ( :categoryId IS NULL OR :categoryId = '' OR t.category_id = :categoryId ) AND t.del_flag = '0'";
         String fixed = sqlHelper.autoFixSql(sql, source);
@@ -377,18 +385,18 @@ class LowcodeSqlHelperTest {
 
         @Override
         public List<SysLcModelColumn> selectModelColumnList(Long tableId) {
-        if (tableId != null && tableId == 2L) {
-            // lc_rdsqgl 的真实物理列（对应报错场景）
-            return List.of(
-                    column("id"), column("del_flag"), column("attachment"),
-                    column("audit_status"), column("category_id"),
-                    column("create_time"), column("dept_id"),
-                    column("r_dzr"), column("r_dzrq"), column("r_dzzth"),
-                    column("r_sqrq"), column("r_yjbm"), column("r_yjlx"),
-                    column("r_yjnr"), column("r_yjrq"), column("r_yjry"), column("r_zt"),
-                    column("summary"), column("title"), column("unit_id"),
-                    column("update_time"), column("user_id"));
-        }
+            if (tableId != null && tableId == 2L) {
+                // lc_rdsqgl 的真实物理列（对应报错场景）
+                return List.of(
+                        column("id"), column("del_flag"), column("attachment"),
+                        column("audit_status"), column("category_id"),
+                        column("create_time"), column("dept_id"),
+                        column("r_dzr"), column("r_dzrq"), column("r_dzzth"),
+                        column("r_sqrq"), column("r_yjbm"), column("r_yjlx"),
+                        column("r_yjnr"), column("r_yjrq"), column("r_yjry"), column("r_zt"),
+                        column("summary"), column("title"), column("unit_id"),
+                        column("update_time"), column("user_id"));
+            }
             if (tableId != null && tableId == 3L) {
                 return List.of(
                         column("id"),
@@ -504,7 +512,8 @@ class LowcodeSqlHelperTest {
         }
 
         @Override
-        public List<com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo> selectBusinessColumnSimpleList(String tableName) {
+        public List<com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo> selectBusinessColumnSimpleList(
+                String tableName) {
             return List.of();
         }
     }

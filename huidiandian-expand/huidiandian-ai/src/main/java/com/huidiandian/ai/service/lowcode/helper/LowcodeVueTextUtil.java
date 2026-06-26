@@ -282,7 +282,6 @@ public final class LowcodeVueTextUtil {
         return -1;
     }
 
-
     private static final String LC_FILL_SYSTEM_FN = "async function __lcFillSystemDisplayFieldsForAdd()";
     private static final String LC_FILL_SYSTEM_WATCH = "watch(() => formMode.value";
     private static final String RECORD_ID_WATCH_SIG = "watch(() => [recordId.value, formMode.value]";
@@ -1483,7 +1482,7 @@ public final class LowcodeVueTextUtil {
     /**
      * 从 Template 提取工作门户阶段 key（activeStage === 'xxx'），保持出现顺序。
      */
-    public static java.util.List<String> extractPortalStageKeys(String template) {
+    public static List<String> extractPortalStageKeys(String template) {
         java.util.LinkedHashSet<String> keys = new java.util.LinkedHashSet<>();
         if (StringUtils.isEmpty(template)) {
             return java.util.List.of("basic");
@@ -1954,10 +1953,12 @@ public final class LowcodeVueTextUtil {
     private static boolean previousLineOpensObjectLiteral(String prevLineTrimmed) {
         if (prevLineTrimmed.endsWith("{")) {
             String s = prevLineTrimmed.trim();
-            if (s.startsWith("if ") || s.startsWith("if(") || s.contains("} else if") || s.startsWith("else ") || s.startsWith("else{")
+            if (s.startsWith("if ") || s.startsWith("if(") || s.contains("} else if") || s.startsWith("else ")
+                    || s.startsWith("else{")
                     || s.startsWith("for ") || s.startsWith("for(") || s.startsWith("while ") || s.startsWith("while(")
                     || s.startsWith("try ") || s.startsWith("try{") || s.contains("catch ") || s.contains("catch(")
-                    || s.startsWith("finally ") || s.startsWith("finally{") || s.startsWith("switch ") || s.startsWith("switch(")
+                    || s.startsWith("finally ") || s.startsWith("finally{") || s.startsWith("switch ")
+                    || s.startsWith("switch(")
                     || s.contains("=>") || s.startsWith("function ") || s.startsWith("function(")) {
                 return false;
             }
@@ -2291,13 +2292,13 @@ public final class LowcodeVueTextUtil {
         while (matcher.find()) {
             insertAt = matcher.end();
         }
-        
+
         String sub = script.substring(insertAt);
         int offset = 0;
         boolean matched;
         do {
             matched = false;
-            
+
             // 跳过可能存在的空白/换行
             int w = 0;
             while (offset + w < sub.length() && Character.isWhitespace(sub.charAt(offset + w))) {
@@ -2307,16 +2308,17 @@ public final class LowcodeVueTextUtil {
             if (currentOffset >= sub.length()) {
                 break;
             }
-            
+
             // 1. 尝试匹配 const route = useRoute(); / const router = useRouter();
-            Matcher mRoute = Pattern.compile("^const\\s+(route|router)\\s*=\\s*use(Route|Router)\\s*\\(\\s*\\)\\s*;?[\\t ]*(?://.*)?(?:\\r?\\n)?")
+            Matcher mRoute = Pattern.compile(
+                    "^const\\s+(route|router)\\s*=\\s*use(Route|Router)\\s*\\(\\s*\\)\\s*;?[\\t ]*(?://.*)?(?:\\r?\\n)?")
                     .matcher(sub.substring(currentOffset));
             if (mRoute.lookingAt()) {
                 offset = currentOffset + mRoute.end();
                 matched = true;
                 continue;
             }
-            
+
             // 2. 尝试匹配 const props = defineProps(...) 或 defineProps(...)
             Matcher mProps = Pattern.compile("^(?:const\\s+props\\s*=\\s*)?defineProps\\b")
                     .matcher(sub.substring(currentOffset));
@@ -2335,7 +2337,7 @@ public final class LowcodeVueTextUtil {
                     }
                 }
             }
-            
+
             // 3. 尝试匹配 const emit = defineEmits(...) 或 defineEmits(...)
             Matcher mEmits = Pattern.compile("^(?:const\\s+emit\\s*=\\s*)?defineEmits\\b")
                     .matcher(sub.substring(currentOffset));
@@ -2355,7 +2357,7 @@ public final class LowcodeVueTextUtil {
                 }
             }
         } while (matched);
-        
+
         return insertAt + offset;
     }
 
@@ -2433,7 +2435,6 @@ public final class LowcodeVueTextUtil {
         return new ArrayList<>(byName.values());
     }
 
-
     private static int indexOfFirstBindingUseBefore(String script, String name, int declStart) {
         Pattern use = Pattern.compile("\\b" + Pattern.quote(name) + "\\b");
         Matcher matcher = use.matcher(script);
@@ -2442,7 +2443,8 @@ public final class LowcodeVueTextUtil {
             if (pos >= declStart) {
                 break;
             }
-            if (isInsideImportLine(script, pos) || isOnConstDeclLineForName(script, pos, name) || isInsideCommentLine(script, pos)) {
+            if (isInsideImportLine(script, pos) || isOnConstDeclLineForName(script, pos, name)
+                    || isInsideCommentLine(script, pos)) {
                 continue;
             }
             return pos;
@@ -2460,8 +2462,6 @@ public final class LowcodeVueTextUtil {
         String line = script.substring(lineStart, lineEnd).trim();
         return line.startsWith("const " + name + " ") || line.startsWith("const " + name + "=");
     }
-
-
 
     private static boolean isInsideImportLine(String script, int pos) {
         int lineStart = script.lastIndexOf('\n', pos);

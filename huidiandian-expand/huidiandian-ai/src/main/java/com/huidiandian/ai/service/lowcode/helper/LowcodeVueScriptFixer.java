@@ -1,6 +1,7 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -8,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 
 /**
@@ -20,9 +22,11 @@ public class LowcodeVueScriptFixer {
 
     private static final Logger log = LoggerFactory.getLogger(LowcodeVueScriptFixer.class);
 
-    private static final Pattern ROUTE_USAGE_PATTERN = Pattern.compile("\\broute\\.(?:query|params|path|fullPath|hash|meta)\\b");
+    private static final Pattern ROUTE_USAGE_PATTERN = Pattern
+            .compile("\\broute\\.(?:query|params|path|fullPath|hash|meta)\\b");
     private static final Pattern ROUTE_DECL_PATTERN = Pattern.compile("\\b(?:const|let|var)\\s+route\\b");
-    private static final Pattern ROUTER_USAGE_PATTERN = Pattern.compile("\\brouter\\.(?:push|replace|go|back|forward|resolve)\\b");
+    private static final Pattern ROUTER_USAGE_PATTERN = Pattern
+            .compile("\\brouter\\.(?:push|replace|go|back|forward|resolve)\\b");
     private static final Pattern ROUTER_DECL_PATTERN = Pattern.compile("\\b(?:const|let|var)\\s+router\\b");
 
     /**
@@ -30,18 +34,19 @@ public class LowcodeVueScriptFixer {
      */
     private static final Pattern ORPHAN_MODE_RETURN_PATTERN = Pattern.compile(
             "(?s)const\\s+(\\w+)\\s*=\\s*\\(?\\s*props\\.mode\\s*\\|\\|[^;\\n]+;?\\s*"
-            + "if\\s*\\(\\s*\\[\\s*'edit'\\s*,\\s*'update'\\s*,\\s*'modify'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]update['\"]\\s*;?\\s*"
-            + "if\\s*\\(\\s*\\[\\s*'add'\\s*,\\s*'create'\\s*,\\s*'new'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]add['\"]\\s*;?\\s*"
-            + "if\\s*\\(\\s*\\[\\s*'view'\\s*,\\s*'detail'\\s*,\\s*'read'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]view['\"]\\s*;?");
+                    + "if\\s*\\(\\s*\\[\\s*'edit'\\s*,\\s*'update'\\s*,\\s*'modify'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]update['\"]\\s*;?\\s*"
+                    + "if\\s*\\(\\s*\\[\\s*'add'\\s*,\\s*'create'\\s*,\\s*'new'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]add['\"]\\s*;?\\s*"
+                    + "if\\s*\\(\\s*\\[\\s*'view'\\s*,\\s*'detail'\\s*,\\s*'read'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]view['\"]\\s*;?");
 
     public String normalizeGeneratedScript(String script, String template, String originalSource, String formPagePath,
-            String jsonConfig, java.util.List<com.huidiandian.lowcode.domain.SysLcDataService> services, 
+            String jsonConfig, List<SysLcDataService> services,
             String step11Result, Map<String, String> fieldMapping, SysLcPageSource source, String formBindingsResult) {
         if (StringUtils.isEmpty(script)) {
             return script;
         }
 
-        // 清理 setup 顶层非法的无头 mode 判断 return 语句，防止 Vite dry-run 报错 'return' outside of function
+        // 清理 setup 顶层非法的无头 mode 判断 return 语句，防止 Vite dry-run 报错 'return' outside of
+        // function
         String cleanScript = script;
         if (cleanScript.contains("return 'update'") || cleanScript.contains("return \"update\"")) {
             Matcher matcher = ORPHAN_MODE_RETURN_PATTERN.matcher(cleanScript);
@@ -54,13 +59,13 @@ public class LowcodeVueScriptFixer {
         String normalized = LowcodeVueTextUtil.stripTypeScriptAssertions(cleanScript);
         normalized = normalized.replaceAll("res\\.code\\s*===\\s*0\\b", "res.code === 200");
         normalized = normalized.replaceAll("res\\.code\\s*==\\s*0\\b", "res.code === 200");
-        
+
         // 动态注入基础变量与缺失的高阶函数
         normalized = patchHighCodeVariables(normalized, template, source);
-        
+
         // 兜底清理孤立 reactive 残留字段行
         normalized = LowcodeVueTextUtil.repairOrphanReactiveOpenings(normalized);
-        
+
         return normalized;
     }
 
@@ -82,7 +87,7 @@ public class LowcodeVueScriptFixer {
             if (attrs.endsWith("/")) {
                 attrs = attrs.substring(0, attrs.length() - 1);
             }
-            
+
             // 处理 id 绑定
             Pattern idPattern = Pattern.compile("(?::id|\\bid)\\s*=\\s*\"[^\"]*\"|(?::id|\\bid)\\s*=\\s*'[^']*'");
             Matcher idMatcher = idPattern.matcher(attrs);
@@ -93,7 +98,8 @@ public class LowcodeVueScriptFixer {
             }
 
             // 处理 mode 绑定
-            Pattern modePattern = Pattern.compile("(?::mode|\\bmode)\\s*=\\s*\"[^\"]*\"|(?::mode|\\bmode)\\s*=\\s*'[^']*'");
+            Pattern modePattern = Pattern
+                    .compile("(?::mode|\\bmode)\\s*=\\s*\"[^\"]*\"|(?::mode|\\bmode)\\s*=\\s*'[^']*'");
             Matcher modeMatcher = modePattern.matcher(attrs);
             if (modeMatcher.find()) {
                 attrs = modeMatcher.replaceAll(targetModeBind);
@@ -121,14 +127,16 @@ public class LowcodeVueScriptFixer {
             return script;
         }
         // 匹配单行声明，例如 const varName = xxx;
-        Pattern p = Pattern.compile("(?m)^\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=[^\\n\\r]+;?\\r?\\n?");
+        Pattern p = Pattern
+                .compile("(?m)^\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=[^\\n\\r]+;?\\r?\\n?");
         Matcher m = p.matcher(script);
         if (m.find()) {
             script = m.replaceAll("");
         }
         // 如果依然存在（例如多行的 computed 声明），进行更复杂的匹配
         if (script.contains(varName)) {
-            Pattern complexPattern = Pattern.compile("(?m)^\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=\\s*computed\\s*\\(");
+            Pattern complexPattern = Pattern
+                    .compile("(?m)^\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=\\s*computed\\s*\\(");
             Matcher cm = complexPattern.matcher(script);
             if (cm.find()) {
                 int start = cm.start();
@@ -177,15 +185,16 @@ public class LowcodeVueScriptFixer {
             script = stripVariableDeclaration(script, "recordId");
             script = stripVariableDeclaration(script, "formMode");
         }
-        
+
         StringBuilder inject = new StringBuilder();
-        
+
         boolean needProps = false;
         boolean needEmit = false;
         boolean needRoute = false;
         boolean needRouter = false;
-        
-        if (template.contains("recordId") || template.contains("formMode") || template.contains("handleFormSuccess") || template.contains("handleCancel")
+
+        if (template.contains("recordId") || template.contains("formMode") || template.contains("handleFormSuccess")
+                || template.contains("handleCancel")
                 || template.contains("props.id") || template.contains("props.mode")
                 || template.toLowerCase().contains("<lc-form")) {
             needProps = true;
@@ -200,25 +209,25 @@ public class LowcodeVueScriptFixer {
         if (ROUTER_USAGE_PATTERN.matcher(script).find() && !ROUTER_DECL_PATTERN.matcher(script).find()) {
             needRouter = true;
         }
-        
+
         if (needRoute && !script.contains("useRoute")) {
             script = ensureVueRouterNamedImport(script, "useRoute");
         }
         if (needRouter && !script.contains("useRouter")) {
             script = ensureVueRouterNamedImport(script, "useRouter");
         }
-        
+
         if (needProps && !script.contains("defineProps")) {
             inject.append("const props = defineProps({\n")
-                  .append("  id: { type: [String, Number], default: undefined },\n")
-                  .append("  mode: { type: String, default: undefined }\n")
-                  .append("});\n\n");
+                    .append("  id: { type: [String, Number], default: undefined },\n")
+                    .append("  mode: { type: String, default: undefined }\n")
+                    .append("});\n\n");
         }
-        
+
         if (needEmit && !script.contains("defineEmits")) {
             inject.append("const emit = defineEmits(['success', 'cancel']);\n\n");
         }
-        
+
         if (needRoute && !script.contains("const route = useRoute()")) {
             inject.append("const route = useRoute();\n");
         }
@@ -228,28 +237,28 @@ public class LowcodeVueScriptFixer {
         if (needRoute || needRouter) {
             inject.append("\n");
         }
-        
+
         if (template.contains("recordId") && !script.contains("const recordId")) {
             inject.append("const recordId = computed(() => props.id || route.query.id || route.params.id || '');\n\n");
             script = ensureVueNamedImport(script, "computed");
         }
-        
+
         if (template.contains("formMode") && !script.contains("const formMode")) {
             inject.append("const formMode = computed(() => {\n")
-                  .append("  let m = (props.mode || route.query.mode || route.params.mode || '').toString().toLowerCase().trim();\n")
-                  .append("  if (['edit', 'update', 'modify'].includes(m)) return 'update';\n")
-                  .append("  if (['add', 'create', 'new'].includes(m)) return 'add';\n")
-                  .append("  if (['view', 'detail', 'read'].includes(m)) return 'view';\n")
-                  .append("  return recordId.value ? 'view' : 'add';\n")
-                  .append("});\n\n");
+                    .append("  let m = (props.mode || route.query.mode || route.params.mode || '').toString().toLowerCase().trim();\n")
+                    .append("  if (['edit', 'update', 'modify'].includes(m)) return 'update';\n")
+                    .append("  if (['add', 'create', 'new'].includes(m)) return 'add';\n")
+                    .append("  if (['view', 'detail', 'read'].includes(m)) return 'view';\n")
+                    .append("  return recordId.value ? 'view' : 'add';\n")
+                    .append("});\n\n");
             script = ensureVueNamedImport(script, "computed");
         }
-        
+
         if (template.contains("activeTab") && !script.contains("const activeTab")) {
             inject.append("const activeTab = ref('basic');\n\n");
             script = ensureVueNamedImport(script, "ref");
         }
-        
+
         if (template.contains("ref=\"basicFormRef\"") && !script.contains("basicFormRef")) {
             inject.append("const basicFormRef = ref(null);\n");
             script = ensureVueNamedImport(script, "ref");
@@ -270,38 +279,38 @@ public class LowcodeVueScriptFixer {
             inject.append("const ordersListRef = ref(null);\n");
             script = ensureVueNamedImport(script, "ref");
         }
-        
+
         if (template.contains("requisitionId") && !script.contains("requisitionId")) {
             inject.append("const requisitionId = computed(() => basicFormRef.value?.form?.cgsqd_id || '');\n\n");
             script = ensureVueNamedImport(script, "computed");
         }
-        
+
         if (template.contains("handleFormSuccess") && !script.contains("handleFormSuccess")) {
             inject.append("const handleFormSuccess = (data) => {\n")
-                  .append("  const newId = data?.id || data;\n")
-                  .append("  if (newId) {\n")
-                  .append("    emit('success', newId);\n")
-                  .append("    if (!props.id) {\n")
-                  .append("      router.replace({ path: route.path, query: { ...route.query, id: newId } });\n")
-                  .append("    }\n")
-                  .append("  }\n")
-                  .append("};\n\n");
+                    .append("  const newId = data?.id || data;\n")
+                    .append("  if (newId) {\n")
+                    .append("    emit('success', newId);\n")
+                    .append("    if (!props.id) {\n")
+                    .append("      router.replace({ path: route.path, query: { ...route.query, id: newId } });\n")
+                    .append("    }\n")
+                    .append("  }\n")
+                    .append("};\n\n");
         }
-        
+
         if (template.contains("handleSave") && !script.contains("handleSave")) {
             inject.append("const handleSave = () => {\n")
-                  .append("  if (basicFormRef.value) {\n")
-                  .append("    basicFormRef.value.handleSubmit();\n")
-                  .append("  }\n")
-                  .append("};\n\n");
+                    .append("  if (basicFormRef.value) {\n")
+                    .append("    basicFormRef.value.handleSubmit();\n")
+                    .append("  }\n")
+                    .append("};\n\n");
         }
-        
+
         if (template.contains("handleCancel") && !script.contains("handleCancel")) {
             inject.append("const handleCancel = () => {\n")
-                  .append("  emit('cancel');\n")
-                  .append("};\n\n");
+                    .append("  emit('cancel');\n")
+                    .append("};\n\n");
         }
-        
+
         if (template.contains("activeId") && !script.contains("const activeId")) {
             inject.append("const activeId = ref(null);\n");
             script = ensureVueNamedImport(script, "ref");
@@ -326,17 +335,18 @@ public class LowcodeVueScriptFixer {
             inject.append("const rightActiveTab = ref('edit');\n");
             script = ensureVueNamedImport(script, "ref");
         }
-        if ((template.contains("selectedRows") || script.contains("selectedRows.value")) && !script.contains("const selectedRows")) {
+        if ((template.contains("selectedRows") || script.contains("selectedRows.value"))
+                && !script.contains("const selectedRows")) {
             inject.append("const selectedRows = ref([]);\n");
             script = ensureVueNamedImport(script, "ref");
         }
         if (template.contains("selectedRowId") && !script.contains("const selectedRowId")) {
             inject.append("const selectedRowId = computed(() => {\n")
-                  .append("  if (activeMode.value === 'add') {\n")
-                  .append("    return 'new';\n")
-                  .append("  }\n")
-                  .append("  return activeId.value;\n")
-                  .append("});\n\n");
+                    .append("  if (activeMode.value === 'add') {\n")
+                    .append("    return 'new';\n")
+                    .append("  }\n")
+                    .append("  return activeId.value;\n")
+                    .append("});\n\n");
             script = ensureVueNamedImport(script, "computed");
         }
         if (template.contains("form.") && !script.contains("const form =")) {
@@ -345,24 +355,25 @@ public class LowcodeVueScriptFixer {
             if (!script.contains("loadDetail")) {
                 String defaultTable = extractTableNameFromTemplate(template);
                 inject.append("const loadDetail = async () => {\n")
-                      .append("  if (!activeId.value) {\n")
-                      .append("    form.value = {};\n")
-                      .append("    return;\n")
-                      .append("  }\n")
-                      .append("  try {\n")
-                      .append("    const res = await request.get(`/lowCode/data/").append(defaultTable).append("/${activeId.value}`);\n")
-                      .append("    if (res.code === 200) {\n")
-                      .append("      form.value = res.data || {};\n")
-                      .append("    }\n")
-                      .append("  } catch (e) {\n")
-                      .append("    console.error('加载详情失败', e);\n")
-                      .append("  }\n")
-                      .append("};\n\n");
-                
+                        .append("  if (!activeId.value) {\n")
+                        .append("    form.value = {};\n")
+                        .append("    return;\n")
+                        .append("  }\n")
+                        .append("  try {\n")
+                        .append("    const res = await request.get(`/lowCode/data/").append(defaultTable)
+                        .append("/${activeId.value}`);\n")
+                        .append("    if (res.code === 200) {\n")
+                        .append("      form.value = res.data || {};\n")
+                        .append("    }\n")
+                        .append("  } catch (e) {\n")
+                        .append("    console.error('加载详情失败', e);\n")
+                        .append("  }\n")
+                        .append("};\n\n");
+
                 if (!script.contains("watch(activeId")) {
                     inject.append("watch(activeId, () => {\n")
-                          .append("  loadDetail();\n")
-                          .append("}, { immediate: true });\n\n");
+                            .append("  loadDetail();\n")
+                            .append("}, { immediate: true });\n\n");
                     script = ensureVueNamedImport(script, "watch");
                 }
             }
@@ -391,16 +402,16 @@ public class LowcodeVueScriptFixer {
             inject.append("const auditListRef = ref(null);\n");
             script = ensureVueNamedImport(script, "ref");
         }
-        
+
         if (template.contains("handleSelectionChange") && !script.contains("handleSelectionChange")) {
             inject.append("const handleSelectionChange = (selection) => {\n")
-                  .append("  selectedRows.value = selection || [];\n")
-                  .append("};\n\n");
+                    .append("  selectedRows.value = selection || [];\n")
+                    .append("};\n\n");
         }
         if (template.contains("handleRowClick") && !script.contains("handleRowClick")) {
             inject.append("const handleRowClick = (row) => {\n")
-                  .append("  activeId.value = row.id;\n")
-                  .append("  activeMode.value = 'view';\n");
+                    .append("  activeId.value = row.id;\n")
+                    .append("  activeMode.value = 'view';\n");
             if (template.contains("rightActiveTab")) {
                 inject.append("  rightActiveTab.value = 'edit';\n");
             } else if (template.contains("activeRightTab")) {
@@ -410,14 +421,14 @@ public class LowcodeVueScriptFixer {
         }
         if (template.contains("handleView") && !script.contains("handleView")) {
             inject.append("const handleView = (row) => {\n")
-                  .append("  activeId.value = row.id;\n")
-                  .append("  activeMode.value = 'view';\n")
-                  .append("};\n\n");
+                    .append("  activeId.value = row.id;\n")
+                    .append("  activeMode.value = 'view';\n")
+                    .append("};\n\n");
         }
         if (template.contains("handleEdit") && !script.contains("handleEdit")) {
             inject.append("const handleEdit = (row) => {\n")
-                  .append("  activeId.value = row.id;\n")
-                  .append("  activeMode.value = 'edit';\n");
+                    .append("  activeId.value = row.id;\n")
+                    .append("  activeMode.value = 'edit';\n");
             if (template.contains("rightActiveTab")) {
                 inject.append("  rightActiveTab.value = 'edit';\n");
             } else if (template.contains("activeRightTab")) {
@@ -427,8 +438,8 @@ public class LowcodeVueScriptFixer {
         }
         if (template.contains("handleAdd") && !script.contains("handleAdd")) {
             inject.append("const handleAdd = () => {\n")
-                  .append("  activeId.value = null;\n")
-                  .append("  activeMode.value = 'add';\n");
+                    .append("  activeId.value = null;\n")
+                    .append("  activeMode.value = 'add';\n");
             if (template.contains("rightActiveTab")) {
                 inject.append("  rightActiveTab.value = 'edit';\n");
             } else if (template.contains("activeRightTab")) {
@@ -438,102 +449,106 @@ public class LowcodeVueScriptFixer {
         }
         if (template.contains("handleDeleteSuccess") && !script.contains("handleDeleteSuccess")) {
             inject.append("const handleDeleteSuccess = () => {\n")
-                  .append("  if (activeId.value) {\n")
-                  .append("    activeId.value = null;\n")
-                  .append("    activeMode.value = 'view';\n")
-                  .append("  }\n")
-                  .append("};\n\n");
+                    .append("  if (activeId.value) {\n")
+                    .append("    activeId.value = null;\n")
+                    .append("    activeMode.value = 'view';\n")
+                    .append("  }\n")
+                    .append("};\n\n");
         }
         if (template.contains("handleDialogClose") && !script.contains("handleDialogClose")) {
             inject.append("const handleDialogClose = () => {\n")
-                  .append("  if (listRef.value) {\n")
-                  .append("    listRef.value.getList();\n")
-                  .append("  }\n")
-                  .append("};\n\n");
+                    .append("  if (listRef.value) {\n")
+                    .append("    listRef.value.getList();\n")
+                    .append("  }\n")
+                    .append("};\n\n");
         }
         if (template.contains("handleFormSuccess") && !script.contains("handleFormSuccess")) {
             inject.append("const handleFormSuccess = () => {\n")
-                  .append("  activeId.value = null;\n")
-                  .append("  activeMode.value = 'view';\n")
-                  .append("  if (lcListRef.value) {\n")
-                  .append("    lcListRef.value.getList();\n")
-                  .append("  } else if (listRef.value) {\n")
-                  .append("    listRef.value.getList();\n")
-                  .append("  }\n")
-                  .append("};\n\n");
+                    .append("  activeId.value = null;\n")
+                    .append("  activeMode.value = 'view';\n")
+                    .append("  if (lcListRef.value) {\n")
+                    .append("    lcListRef.value.getList();\n")
+                    .append("  } else if (listRef.value) {\n")
+                    .append("    listRef.value.getList();\n")
+                    .append("  }\n")
+                    .append("};\n\n");
         }
         if (template.contains("handleFormCancel") && !script.contains("handleFormCancel")) {
             inject.append("const handleFormCancel = () => {\n")
-                  .append("  activeId.value = null;\n")
-                  .append("  activeMode.value = 'view';\n")
-                  .append("};\n\n");
+                    .append("  activeId.value = null;\n")
+                    .append("  activeMode.value = 'view';\n")
+                    .append("};\n\n");
         }
-        
+
         if (template.contains("previewData") && !script.contains("loadPreviewData")) {
             String defaultTable = extractTableNameFromTemplate(template);
             inject.append("const loadPreviewData = async () => {\n")
-                  .append("  if (!activeId.value) {\n")
-                  .append("    previewData.value = {};\n");
+                    .append("  if (!activeId.value) {\n")
+                    .append("    previewData.value = {};\n");
             if (template.contains("previewNrmxList")) {
                 inject.append("    previewNrmxList.value = [];\n");
             }
             inject.append("    return;\n")
-                  .append("  }\n")
-                  .append("  try {\n")
-                  .append("    const res = await request.get(`/lowCode/data/").append(defaultTable).append("/${activeId.value}`);\n")
-                  .append("    if (res.code === 200) {\n")
-                  .append("      previewData.value = res.data || {};\n")
-                  .append("    }\n");
+                    .append("  }\n")
+                    .append("  try {\n")
+                    .append("    const res = await request.get(`/lowCode/data/").append(defaultTable)
+                    .append("/${activeId.value}`);\n")
+                    .append("    if (res.code === 200) {\n")
+                    .append("      previewData.value = res.data || {};\n")
+                    .append("    }\n");
             if (template.contains("previewNrmxList")) {
-                inject.append("    const mxRes = await request.get('/lowCode/data/lc_nrmx/list', { params: { nrfb_id: activeId.value, pageSize: 999 } });\n")
-                      .append("    if (mxRes.code === 200) {\n")
-                      .append("      previewNrmxList.value = mxRes.data.records || mxRes.data || [];\n")
-                      .append("    }\n");
+                inject.append(
+                        "    const mxRes = await request.get('/lowCode/data/lc_nrmx/list', { params: { nrfb_id: activeId.value, pageSize: 999 } });\n")
+                        .append("    if (mxRes.code === 200) {\n")
+                        .append("      previewNrmxList.value = mxRes.data.records || mxRes.data || [];\n")
+                        .append("    }\n");
             }
             inject.append("  } catch (e) {\n")
-                  .append("    console.error('加载预览数据失败', e);\n")
-                  .append("  }\n")
-                  .append("};\n\n");
-            
+                    .append("    console.error('加载预览数据失败', e);\n")
+                    .append("  }\n")
+                    .append("};\n\n");
+
             if (!script.contains("watch(activeId")) {
                 inject.append("watch(activeId, () => {\n")
-                      .append("  loadPreviewData();\n")
-                      .append("}, { immediate: true });\n\n");
+                        .append("  loadPreviewData();\n")
+                        .append("}, { immediate: true });\n\n");
                 script = ensureVueNamedImport(script, "watch");
             }
         }
-        
+
         if (template.contains("handleViewRequisition") && !script.contains("handleViewRequisition")) {
             inject.append("const handleViewRequisition = () => {\n")
-                  .append("  if (requisitionId.value) {\n")
-                  .append("    router.push({ path: '/dynamic/lc_cgsqd/form', query: { id: requisitionId.value, mode: 'view' } });\n")
-                  .append("  } else {\n")
-                  .append("    ElMessage.warning('暂无关联采购申请单');\n")
-                  .append("  }\n")
-                  .append("};\n\n");
+                    .append("  if (requisitionId.value) {\n")
+                    .append("    router.push({ path: '/dynamic/lc_cgsqd/form', query: { id: requisitionId.value, mode: 'view' } });\n")
+                    .append("  } else {\n")
+                    .append("    ElMessage.warning('暂无关联采购申请单');\n")
+                    .append("  }\n")
+                    .append("};\n\n");
         }
-        
+
         if (template.contains("handleChangeRequisition") && !script.contains("handleChangeRequisition")) {
             inject.append("const handleChangeRequisition = () => {\n")
-                  .append("  ElMessage.info('更换申请单功能开发中');\n")
-                  .append("};\n\n");
+                    .append("  ElMessage.info('更换申请单功能开发中');\n")
+                    .append("};\n\n");
         }
-        
+
         if (script.contains("nextTick") && !script.contains("nextTick(")) {
             script = ensureVueNamedImport(script, "nextTick");
         }
-        
+
         if (inject.length() > 0) {
             String startTag = "/* __LC_CUSTOM_START__ */";
             int idx = script.indexOf(startTag);
             if (idx >= 0) {
-                script = script.substring(0, idx + startTag.length()) + "\n" + inject.toString() + script.substring(idx + startTag.length());
+                script = script.substring(0, idx + startTag.length()) + "\n" + inject.toString()
+                        + script.substring(idx + startTag.length());
             } else {
                 script = inject.toString() + script;
             }
         }
 
-        // 统一在拼接完成后，根据整个 script 中实际使用的 API，再次确保导入，防止由于 inject 注入新 API 或 AI 原本缺失导入导致 ReferenceError
+        // 统一在拼接完成后，根据整个 script 中实际使用的 API，再次确保导入，防止由于 inject 注入新 API 或 AI 原本缺失导入导致
+        // ReferenceError
         if (script.contains("useRoute(")) {
             script = ensureVueRouterNamedImport(script, "useRoute");
         }
@@ -552,7 +567,7 @@ public class LowcodeVueScriptFixer {
         if (script.contains("nextTick(")) {
             script = ensureVueNamedImport(script, "nextTick");
         }
-        
+
         return script;
     }
 
@@ -560,11 +575,13 @@ public class LowcodeVueScriptFixer {
         if (StringUtils.isEmpty(script) || !script.contains(name + "(")) {
             return script;
         }
-        java.util.regex.Pattern routerImport = java.util.regex.Pattern.compile("import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]vue-router['\"]");
+        java.util.regex.Pattern routerImport = java.util.regex.Pattern
+                .compile("import\\s*\\{([^}]*)\\}\\s*from\\s*['\"]vue-router['\"]");
         java.util.regex.Matcher matcher = routerImport.matcher(script);
         if (matcher.find()) {
             String importList = matcher.group(1);
-            if (java.util.regex.Pattern.compile("\\b" + java.util.regex.Pattern.quote(name) + "\\b").matcher(importList).find()) {
+            if (java.util.regex.Pattern.compile("\\b" + java.util.regex.Pattern.quote(name) + "\\b").matcher(importList)
+                    .find()) {
                 return script;
             }
             String patched = matcher.group(0).replaceFirst("\\{", "{ " + name + ", ");
