@@ -9,8 +9,10 @@ import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.domain.*;
 import com.huidiandian.lowcode.mapper.*;
+import com.huidiandian.lowcode.domain.event.SuitePublishedEvent;
 import com.huidiandian.lowcode.service.ISysSuiteService;
 import com.huidiandian.lowcode.validator.SuitePackValidator;
+import org.springframework.context.ApplicationEventPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.InitializingBean;
@@ -52,6 +54,9 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
 
     @Autowired
     private SuitePackValidator suitePackValidator;
+
+    @Autowired
+    private ApplicationEventPublisher eventPublisher;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -370,10 +375,13 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
         if (suite == null) {
             throw new ServiceException("套件不存在");
         }
-        suite.setStatus("1"); // 已发布
+        // 先置为 '3'（AI 编译中），等 AI 编译完成后改为 '1'（已发布）
+        suite.setStatus("3");
         suite.setUpdateTime(new Date());
         sysSuiteMapper.update(suite);
-        log.info("套件发布成功: {}", suite.getSuiteCode());
+        log.info("套件 [{}] 审核通过，触发 AI 静默编译...", suite.getSuiteCode());
+        // 通过事件解耦，避免 lowcode 模块反向依赖 ai 模块
+        eventPublisher.publishEvent(new SuitePublishedEvent(this, suiteId));
     }
 
     @Override

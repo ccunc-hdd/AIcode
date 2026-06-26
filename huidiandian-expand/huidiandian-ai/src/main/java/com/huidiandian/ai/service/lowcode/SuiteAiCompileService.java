@@ -1,0 +1,197 @@
+package com.huidiandian.ai.service.lowcode;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
+import com.huidiandian.common.config.Config;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.mapper.SysSuiteMapper;
+import com.huidiandian.lowcode.mapper.SysSuiteVersionMapper;
+import com.huidiandian.lowcode.domain.SysSuite;
+import com.huidiandian.lowcode.domain.SysSuiteVersion;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Async;
+import org.springframework.stereotype.Service;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.Date;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 套件审核通过后的 AI 静默编译服务。
+ * <p>
+ * 流程：
+ * <ol>
+ *   <li>读取套件元数据大 JSON，提取所有 sys_lc_page_source 记录</li>
+ *   <li>对 vue_source 为空的页面，调用 {@link LowcodeWritePipeline} 静默编译</li>
+ *   <li>将编译结果（vue_source）回写到大 JSON 物理文件，供安装方直接下载使用</li>
+ * </ol>
+ * </p>
+ */
+@Service
+public class SuiteAiCompileService {
+
+    private static final Logger log = LoggerFactory.getLogger(SuiteAiCompileService.class);
+
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+
+    @Autowired
+    private SysSuiteMapper sysSuiteMapper;
+
+    @Autowired
+    private SysSuiteVersionMapper sysSuiteVersionMapper;
+
+    @Autowired
+    private LowcodeWritePipeline lowcodeWritePipeline;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    /**
+     * 审核通过后，异步触发指定套件最新版本的 AI 静默编译。
+     * 编译期间 status = '3'（AI 编译中），成功后改为 '1'（已发布）。
+     *
+     * @param suiteId 套件 ID
+     */
+    @Async
+    public void compileAsync(Long suiteId) {
+        SysSuite suite = sysSuiteMapper.selectById(suiteId);
+        if (suite == null) {
+            log.error("[SuiteCompile] 套件不存在: suiteId={}", suiteId);
+            return;
+        }
+
+        // 找到最新版本（按 create_time 降序取第一条）
+        List<SysSuiteVersion> versions = sysSuiteVersionMapper.selectListBySuiteId(suiteId);
+        if (versions == null || versions.isEmpty()) {
+            log.warn("[SuiteCompile] 套件 [{}] 无版本记录，跳过编译", suite.getSuiteCode());
+            return;
+        }
+        SysSuiteVersion ver = versions.get(0);
+
+        log.info("[SuiteCompile] 开始静默编译套件 [{}] v{}", suite.getSuiteCode(), ver.getVersionNum());
+
+        try {
+            doCompile(suite, ver);
+            // 编译成功：status 改为 '1'（已发布）
+            suite.setStatus("1");
+            suite.setUpdateTime(new Date());
+            sysSuiteMapper.update(suite);
+            log.info("[SuiteCompile] 套件 [{}] 编译完成，状态更新为已发布", suite.getSuiteCode());
+        } catch (Exception e) {
+            // 编译失败：status 回退为 '0'（待审核），保留错误日志
+            log.error("[SuiteCompile] 套件 [{}] 编译失败，回退状态为待审核: {}", suite.getSuiteCode(), e.getMessage(), e);
+            suite.setStatus("0");
+            suite.setUpdateTime(new Date());
+            sysSuiteMapper.update(suite);
+        }
+    }
+
+    /**
+     * 核心编译流程：逐页调用 AI Pipeline，回写 vue_source 到大 JSON 文件。
+     */
+    private void doCompile(SysSuite suite, SysSuiteVersion ver) throws IOException {
+        // 1. 读取元数据大 JSON 文件
+        String metaPath = ver.getMetadataPath();
+        File metaFile = new File(Config.getUploadPath() + metaPath.replace("/profile", ""));
+        if (!metaFile.exists()) {
+            throw new IOException("元数据大JSON文件不存在: " + metaFile.getAbsolutePath());
+        }
+
+        Map<String, Object> bigMetadata = OBJECT_MAPPER.readValue(metaFile,
+                new TypeReference<Map<String, Object>>() {});
+
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> pageSources =
+                (List<Map<String, Object>>) bigMetadata.get("sys_lc_page_source");
+
+        if (pageSources == null || pageSources.isEmpty()) {
+            log.info("[SuiteCompile] 套件 [{}] 无页面记录，无需编译", suite.getSuiteCode());
+            return;
+        }
+
+        int total = pageSources.size();
+        int compiled = 0;
+        int skipped = 0;
+
+        for (Map<String, Object> pageMap : pageSources) {
+            String vueSource = (String) pageMap.get("vue_source");
+            if (vueSource != null && !vueSource.trim().isEmpty()) {
+                // vue_source 已存在，跳过（保留已有内容）
+                skipped++;
+                continue;
+            }
+
+            Object pageIdObj = pageMap.get("id");
+            if (pageIdObj == null) {
+                log.warn("[SuiteCompile] 页面记录缺少 id 字段，跳过");
+                skipped++;
+                continue;
+            }
+            String pageId = pageIdObj.toString();
+            String pageCode = (String) pageMap.get("page_code");
+
+            log.info("[SuiteCompile] 正在编译页面 [{}/{}]: id={}, pageCode={}", compiled + 1, total, pageId, pageCode);
+
+            try {
+                compileSinglePage(pageId, suite.getSuiteCode(), ver.getVersionNum());
+
+                // 从 DB 读取编译后的 vue_source，回写到 bigMetadata 内存对象
+                String newVueSource = queryVueSourceFromDb(pageId);
+                if (newVueSource != null && !newVueSource.trim().isEmpty()) {
+                    pageMap.put("vue_source", newVueSource);
+                    compiled++;
+                    log.info("[SuiteCompile] 页面 [{}] 编译成功", pageCode);
+                } else {
+                    log.warn("[SuiteCompile] 页面 [{}] 编译后 vue_source 仍为空，可能 AI 生成失败", pageCode);
+                    skipped++;
+                }
+            } catch (Exception e) {
+                log.error("[SuiteCompile] 页面 [{}] 编译异常: {}", pageCode, e.getMessage(), e);
+                skipped++;
+                // 单页失败不中断整体流程，继续下一页
+            }
+        }
+
+        // 2. 将更新后的 bigMetadata（含 vue_source）覆盖写回物理文件
+        OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValue(metaFile, bigMetadata);
+        log.info("[SuiteCompile] 大JSON回写完成，编译: {}, 跳过: {}, 总计: {}", compiled, skipped, total);
+    }
+
+    /**
+     * 针对单个页面调用 AI 编写流水线（静默模式）。
+     */
+    private void compileSinglePage(String pageId, String suiteCode, String versionNum) {
+        String sessionId = "suite_compile_" + suiteCode + "_" + versionNum + "_" + pageId;
+
+        AgentConvertReqVo vo = new AgentConvertReqVo();
+        vo.setTemplateId(pageId);
+
+        SilentSseEmitter silentEmitter = new SilentSseEmitter(sessionId);
+        LowcodeConversionContext ctx = new LowcodeConversionContext(vo, silentEmitter, sessionId);
+
+        lowcodeWritePipeline.execute(ctx);
+    }
+
+    /**
+     * 从数据库查询编译后的 vue_source。
+     */
+    private String queryVueSourceFromDb(String pageId) {
+        try {
+            return jdbcTemplate.queryForObject(
+                    "SELECT vue_source FROM sys_lc_page_source WHERE id = ?",
+                    String.class, Long.parseLong(pageId));
+        } catch (Exception e) {
+            log.warn("[SuiteCompile] 查询 vue_source 失败, pageId={}: {}", pageId, e.getMessage());
+            return null;
+        }
+    }
+}
