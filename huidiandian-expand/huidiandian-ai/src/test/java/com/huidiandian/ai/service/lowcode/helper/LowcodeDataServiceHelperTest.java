@@ -4,9 +4,13 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
+
+import com.huidiandian.lowcode.domain.SysLcDataService;
+
 
 class LowcodeDataServiceHelperTest {
 
@@ -43,7 +47,7 @@ class LowcodeDataServiceHelperTest {
 
     @Test
     void reconcileServicesFromScriptChecked_reconcilesNativeServices() {
-        List<com.huidiandian.lowcode.domain.SysLcDataService> services = new java.util.ArrayList<>();
+        List<SysLcDataService> services = new java.util.ArrayList<>();
         String script = "const res = await getLcData('api_native_plan_progress');";
 
         List<String> unresolved = helper.reconcileServicesFromScriptChecked(services, script, "");
