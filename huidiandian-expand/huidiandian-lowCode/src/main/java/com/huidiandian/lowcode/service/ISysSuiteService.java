@@ -23,7 +23,7 @@ public interface ISysSuiteService {
      */
     SysSuiteVersion applyUpload(String suiteCode, String suiteName, String description, String icon,
                                 List<String> dependencies, String versionNum, String releaseNote,
-                                List<Long> modelTableIds);
+                                List<Long> modelTableIds, List<Long> pageIds);
 
     /**
      * 同意发布上架
@@ -64,6 +64,11 @@ public interface ISysSuiteService {
      * 获取指定套件的安装记录列表
      */
     List<SysSuiteSubApp> selectInstallList(SysSuiteSubApp query);
+
+    /**
+     * 查询当前子应用下的安装记录（不分页），专供套件市场页一次性匹配安装状态
+     */
+    List<SysSuiteSubApp> selectAllInstallList(String subAppId);
 
     /**
      * 获取指定套件的版本明细列表

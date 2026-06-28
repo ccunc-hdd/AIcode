@@ -68,17 +68,17 @@ CREATE TABLE `sys_suite_allowed_apps` (
 -- ALTER TABLE `sys_lc_page_source` ADD COLUMN `is_customized` char(1) DEFAULT '0' COMMENT '是否已被子应用定制：0随套件升级覆盖，1已定制不自动覆盖' AFTER `vue_source`;
 
 -- 6. 初始化菜单配置
-DELETE FROM `sys_menu` WHERE `id` IN (2080, 2081, 2082, 2083, 2084, 2085, 2086, 2087, 2088, 2089);
+DELETE FROM `sys_menu` WHERE `id` IN (280, 281, 282, 283, 284, 285, 286, 287, 288, 289);
 -- (1) 套件管理 (挂在“低代码”(ID=5)下方，order_num=4)
-INSERT INTO `sys_menu` VALUES (2080, '套件管理', 5, 4, 'suiteManage', 'lowCode/suite/manage/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:suite:manage', 'build', 'admin', NOW(), 'admin', NOW(), '应用套件管理后台', '0');
-INSERT INTO `sys_menu` VALUES (2082, '套件新增', 2080, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:add', '#', 'admin', NOW(), '', NULL, '', '0');
-INSERT INTO `sys_menu` VALUES (2083, '套件修改', 2080, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:edit', '#', 'admin', NOW(), '', NULL, '', '0');
-INSERT INTO `sys_menu` VALUES (2084, '套件删除', 2080, 3, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:remove', '#', 'admin', NOW(), '', NULL, '', '0');
-INSERT INTO `sys_menu` VALUES (2085, '套件发布', 2080, 4, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:publish', '#', 'admin', NOW(), '', NULL, '', '0');
+INSERT INTO `sys_menu` VALUES (280, '套件管理', 5, 4, 'suiteManage', 'lowCode/suite/manage/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:suite:manage', 'build', 'admin', NOW(), 'admin', NOW(), '应用套件管理后台', '0');
+INSERT INTO `sys_menu` VALUES (282, '套件新增', 280, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:add', '#', 'admin', NOW(), '', NULL, '', '0');
+INSERT INTO `sys_menu` VALUES (283, '套件修改', 280, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:edit', '#', 'admin', NOW(), '', NULL, '', '0');
+INSERT INTO `sys_menu` VALUES (284, '套件删除', 280, 3, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:remove', '#', 'admin', NOW(), '', NULL, '', '0');
+INSERT INTO `sys_menu` VALUES (285, '套件发布', 280, 4, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:publish', '#', 'admin', NOW(), '', NULL, '', '0');
 
 -- (2) 套件市场 (挂在“低代码”(ID=5)下方，order_num=5)
-INSERT INTO `sys_menu` VALUES (2081, '套件市场', 5, 5, 'suiteMarket', 'lowCode/suite/market/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:suite:market', 'shopping', 'admin', NOW(), 'admin', NOW(), '应用套件市场', '0');
-INSERT INTO `sys_menu` VALUES (2086, '套件安装', 2081, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:install', '#', 'admin', NOW(), '', NULL, '', '0');
-INSERT INTO `sys_menu` VALUES (2087, '套件升级', 2081, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:upgrade', '#', 'admin', NOW(), '', NULL, '', '0');
-INSERT INTO `sys_menu` VALUES (2088, '套件卸载', 2081, 3, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:uninstall', '#', 'admin', NOW(), '', NULL, '', '0');
-INSERT INTO `sys_menu` VALUES (2089, '功能重构', 2081, 4, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:refactor', '#', 'admin', NOW(), '', NULL, '', '0');
+INSERT INTO `sys_menu` VALUES (281, '套件市场', 5, 5, 'suiteMarket', 'lowCode/suite/market/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:suite:market', 'shopping', 'admin', NOW(), 'admin', NOW(), '应用套件市场', '0');
+INSERT INTO `sys_menu` VALUES (286, '套件安装', 281, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:install', '#', 'admin', NOW(), '', NULL, '', '0');
+INSERT INTO `sys_menu` VALUES (287, '套件升级', 281, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:upgrade', '#', 'admin', NOW(), '', NULL, '', '0');
+INSERT INTO `sys_menu` VALUES (288, '套件卸载', 281, 3, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:uninstall', '#', 'admin', NOW(), '', NULL, '', '0');
+INSERT INTO `sys_menu` VALUES (289, '功能重构', 281, 4, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:refactor', '#', 'admin', NOW(), '', NULL, '', '0');

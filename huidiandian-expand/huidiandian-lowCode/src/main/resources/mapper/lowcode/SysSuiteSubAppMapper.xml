@@ -48,6 +48,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         order by sa.update_time desc
     </select>
 
+    <select id="selectAllInstallList" resultMap="SysSuiteSubAppResult">
+        <include refid="selectSysSuiteSubAppVo"/>
+        order by sa.update_time desc
+    </select>
+
     <insert id="insert" parameterType="SysSuiteSubApp">
         insert into sys_suite_sub_app
         <trim prefix="(" suffix=")" suffixOverrides=",">

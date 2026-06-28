@@ -290,6 +290,11 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             conn.setRequestMethod("POST");
             conn.setRequestProperty("Content-Type", "application/json;charset=utf-8");
             conn.setRequestProperty("x-build-token", buildServiceToken);
+            // 识别并注入当前子应用数据源标识为 X-App-Id
+            String curAppId = DynamicDataSourceContextHolder.getDataSourceType();
+            if (curAppId != null && !curAppId.trim().isEmpty() && !"master".equals(curAppId)) {
+                conn.setRequestProperty("X-App-Id", curAppId);
+            }
             // 核心优化：设置超时时间，防止线上 Docker/防火墙 导致连接无声无息地永久挂起
             conn.setConnectTimeout(5000); // 5秒连接超时
             conn.setReadTimeout(120000); // 120秒读取超时 (留足 Vite 构建时间)

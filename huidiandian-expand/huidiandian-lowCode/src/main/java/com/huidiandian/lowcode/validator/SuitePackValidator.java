@@ -35,18 +35,26 @@ public class SuitePackValidator {
                                   List<SysLcModelTable> modelTables, 
                                   List<SysLcModelColumn> columns, 
                                   List<SysLcDataService> dataServices) {
-        String expectedPrefix = "lc_" + suiteCode + "_";
+        String expectedPrefix = "lc_" + suiteCode.toLowerCase() + "_";
         List<String> errorLogs = new ArrayList<>();
 
         if (modelTables == null || modelTables.isEmpty()) {
             return;
         }
 
-        // 1. 校验模型物理表命名空间
+        // 收集本套件自身包含的模型表名（小写）
+        Set<String> ownTableNames = new HashSet<>();
+        for (SysLcModelTable table : modelTables) {
+            if (table.getTableName() != null) {
+                ownTableNames.add(table.getTableName().toLowerCase().trim());
+            }
+        }
+
+        // 1. 校验模型物理表命名空间：必须以 lc_ 开头且不能是系统公共表
         for (SysLcModelTable table : modelTables) {
             String tableName = table.getTableName();
-            if (tableName == null || !tableName.startsWith(expectedPrefix)) {
-                errorLogs.add(String.format("模型表 [%s] 命名空间非法：必须以 [%s] 开头！", tableName, expectedPrefix));
+            if (tableName == null || !tableName.toLowerCase().startsWith("lc_") || isSystemTable(tableName)) {
+                errorLogs.add(String.format("模型表 [%s] 命名空间非法：必须以 [lc_] 开头且不能是系统公共表！", tableName));
             }
         }
 
@@ -55,10 +63,15 @@ public class SuitePackValidator {
             for (SysLcModelColumn col : columns) {
                 String relateTable = col.getRelate();
                 if (relateTable != null && !relateTable.trim().isEmpty()) {
-                    if (!isSystemTable(relateTable) && !relateTable.startsWith(expectedPrefix)) {
-                        if (!isDependencyDeclared(relateTable, dependencies)) {
-                            errorLogs.add(String.format("字段 [%s.%s] 关联了外部表 [%s]，但未在依赖列表中声明此表所属套件！", 
-                                    col.getTableName(), col.getColumnName(), relateTable));
+                    String lowerRelate = relateTable.toLowerCase().trim();
+                    // 如果不是系统表，且不属于本套件自身的表，则校验其外部依赖
+                    if (!isSystemTable(lowerRelate) && !ownTableNames.contains(lowerRelate)) {
+                        // 如果它也不符合本套件的代码命名规范前缀且不等于主表名，则需要检查依赖
+                        if (!lowerRelate.startsWith(expectedPrefix) && !lowerRelate.equals("lc_" + suiteCode.toLowerCase())) {
+                            if (!isDependencyDeclared(lowerRelate, dependencies)) {
+                                errorLogs.add(String.format("字段 [%s.%s] 关联了外部表 [%s]，但未在依赖列表中声明此表所属套件！", 
+                                        col.getTableName(), col.getColumnName(), relateTable));
+                            }
                         }
                     }
                 }
@@ -82,12 +95,14 @@ public class SuitePackValidator {
                     if (tables != null) {
                         for (TableStat.Name name : tables.keySet()) {
                             String table = name.getName();
-                            // 统一转成小写比较
-                            String lowerTable = table.toLowerCase();
-                            if (!isSystemTable(lowerTable) && !lowerTable.startsWith(expectedPrefix)) {
-                                if (!isDependencyDeclared(lowerTable, dependencies)) {
-                                    errorLogs.add(String.format("数据服务 [%s](%s) SQL 关联了外部表 [%s]，但未在依赖列表中声明此表所属套件！", 
-                                            ds.getName(), ds.getCode(), table));
+                            String lowerTable = table.toLowerCase().trim();
+                            // 如果不是系统表，且不属于本套件自身的表，则校验其外部依赖
+                            if (!isSystemTable(lowerTable) && !ownTableNames.contains(lowerTable)) {
+                                if (!lowerTable.startsWith(expectedPrefix) && !lowerTable.equals("lc_" + suiteCode.toLowerCase())) {
+                                    if (!isDependencyDeclared(lowerTable, dependencies)) {
+                                        errorLogs.add(String.format("数据服务 [%s](%s) SQL 关联了外部表 [%s]，但未在依赖列表中声明此表所属套件！", 
+                                                ds.getName(), ds.getCode(), table));
+                                    }
                                 }
                             }
                         }
@@ -98,12 +113,14 @@ public class SuitePackValidator {
                     String cleanSql = executeSql.replaceAll("<[^>]+>", " "); // 去掉 xml 标签
                     boolean foundViolation = false;
                     for (String table : getPossibleTables(cleanSql)) {
-                        String lowerTable = table.toLowerCase();
-                        if (lowerTable.startsWith("lc_") && !lowerTable.startsWith(expectedPrefix)) {
-                            if (!isDependencyDeclared(lowerTable, dependencies)) {
-                                errorLogs.add(String.format("数据服务 [%s] 动态SQL解析匹配到外部表 [%s]，但未声明依赖！", 
-                                        ds.getCode(), table));
-                                foundViolation = true;
+                        String lowerTable = table.toLowerCase().trim();
+                        if (lowerTable.startsWith("lc_") && !ownTableNames.contains(lowerTable)) {
+                            if (!lowerTable.startsWith(expectedPrefix) && !lowerTable.equals("lc_" + suiteCode.toLowerCase())) {
+                                if (!isDependencyDeclared(lowerTable, dependencies)) {
+                                    errorLogs.add(String.format("数据服务 [%s] 动态SQL解析匹配到外部表 [%s]，但未声明依赖！", 
+                                            ds.getCode(), table));
+                                    foundViolation = true;
+                                }
                             }
                         }
                     }
@@ -129,16 +146,17 @@ public class SuitePackValidator {
     }
 
     /**
-     * 前缀匹配依赖：若 dependencies 含有 "kq"，表名以 "lc_kq_" 开头则说明已声明依赖
+     * 前缀匹配依赖：若 dependencies 含有 "kq"，表名等于 "lc_kq" 或以 "lc_kq_" 开头则说明已声明依赖
      */
     private boolean isDependencyDeclared(String tableName, List<String> declaredDependencies) {
         if (tableName == null || declaredDependencies == null || declaredDependencies.isEmpty()) {
             return false;
         }
-        String lowerTable = tableName.toLowerCase();
+        String lowerTable = tableName.toLowerCase().trim();
         for (String dep : declaredDependencies) {
             if (dep != null && !dep.trim().isEmpty()) {
-                if (lowerTable.startsWith("lc_" + dep.trim().toLowerCase() + "_")) {
+                String lowerDep = dep.trim().toLowerCase();
+                if (lowerTable.equals("lc_" + lowerDep) || lowerTable.startsWith("lc_" + lowerDep + "_")) {
                     return true;
                 }
             }

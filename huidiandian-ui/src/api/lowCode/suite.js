@@ -35,6 +35,14 @@ export function listInstalls(query) {
     })
 }
 
+// 不分页获取所有子应用的安装关联记录，专供套件市场页按 suiteId 匹配安装状态
+export function listAllInstalls() {
+    return request({
+        url: '/lowcode/suite/installs/all',
+        method: 'get'
+    })
+}
+
 // 打包自检与上架申请
 export function applyUploadSuite(data) {
     return request({

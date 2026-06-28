@@ -7,7 +7,7 @@ huidiandian:
   # 版权年份
   copyrightYear: 2026
   # 文件路径 示例（ Windows配置D:/huidiandian/uploadPath，Linux配置 /home/huidiandian/uploadPath）
-  profile: C:/soft
+  profile: /Users/xuqinyuan/Downloads/uploadPath
   # 获取ip地址开关
   addressEnabled: true
   # 验证码类型 math 数字计算 char 字符验证

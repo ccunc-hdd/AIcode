@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.common.config.Config;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.mapper.SysSuiteMapper;
 import com.huidiandian.lowcode.mapper.SysSuiteVersionMapper;
@@ -80,7 +81,12 @@ public class SuiteAiCompileService {
         log.info("[SuiteCompile] 开始静默编译套件 [{}] v{}", suite.getSuiteCode(), ver.getVersionNum());
 
         try {
-            doCompile(suite, ver);
+            DynamicDataSourceContextHolder.push(suite.getOwnerSubApp());
+            try {
+                doCompile(suite, ver);
+            } finally {
+                DynamicDataSourceContextHolder.poll();
+            }
             // 编译成功：status 改为 '1'（已发布）
             suite.setStatus("1");
             suite.setUpdateTime(new Date());

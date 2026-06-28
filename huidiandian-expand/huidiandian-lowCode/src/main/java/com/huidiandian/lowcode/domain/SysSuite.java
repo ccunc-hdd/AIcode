@@ -30,6 +30,9 @@ public class SysSuite implements Serializable {
     /** 套件的最初研发子应用ID */
     private String ownerSubApp;
 
+    /** 套件最初研发子应用名称 */
+    private String ownerAppName;
+
     /** 可见范围：0公开，1私有，2白名单 */
     private String visibility;
 
@@ -107,6 +110,14 @@ public class SysSuite implements Serializable {
         this.ownerSubApp = ownerSubApp;
     }
 
+    public String getOwnerAppName() {
+        return ownerAppName;
+    }
+
+    public void setOwnerAppName(String ownerAppName) {
+        this.ownerAppName = ownerAppName;
+    }
+
     public String getVisibility() {
         return visibility;
     }
@@ -173,6 +184,7 @@ public class SysSuite implements Serializable {
                 ", description='" + description + '\'' +
                 ", icon='" + icon + '\'' +
                 ", ownerSubApp='" + ownerSubApp + '\'' +
+                ", ownerAppName='" + ownerAppName + '\'' +
                 ", visibility='" + visibility + '\'' +
                 ", status='" + status + '\'' +
                 ", delFlag='" + delFlag + '\'' +

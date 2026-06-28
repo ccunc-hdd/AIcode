@@ -11,11 +11,10 @@
       </el-button>
     </div>
 
-    <!-- 选项卡与过滤栏 -->
     <div class="filter-wrapper">
       <el-radio-group v-model="activeTab" class="custom-radio-group">
         <el-radio-button label="my">自研套件列表</el-radio-button>
-        <el-radio-button label="audit">待审核版本</el-radio-button>
+        <el-radio-button v-if="isMainApp && checkPermi(['lowcode:suite:publish'])" label="audit">待审核版本</el-radio-button>
       </el-radio-group>
       <div class="search-box">
         <el-input
@@ -63,7 +62,7 @@
             <div class="card-meta">
               <div class="meta-item">
                 <span class="label">最初研发:</span>
-                <span class="val">{{ item.ownerSubApp || '主系统' }}</span>
+                <span class="val">{{ item.ownerAppName || '主系统' }}</span>
               </div>
               <div class="meta-item">
                 <span class="label">可见范围:</span>
@@ -77,7 +76,7 @@
                 版本历史
               </el-button>
               <el-button 
-                v-if="activeTab === 'audit' && item.status === '0'"
+                v-if="activeTab === 'audit' && item.status === '0' && isMainApp && checkPermi(['lowcode:suite:publish'])"
                 type="success" 
                 size="small" 
                 icon="Check" 
@@ -92,15 +91,14 @@
     </el-skeleton>
 
     <!-- 分页 -->
-    <div class="pagination-container" v-if="suiteList.length > 0">
-      <el-pagination
-        v-model:current-page="queryParams.pageNum"
-        v-model:page-size="queryParams.pageSize"
-        :page-sizes="[6, 12, 18]"
-        layout="total, sizes, prev, pager, next, jumper"
+    <div class="pagination-container" v-if="total > 0">
+      <pagination
+        v-show="total > 0"
         :total="total"
-        @size-change="getList"
-        @current-change="getList"
+        v-model:page="queryParams.pageNum"
+        v-model:limit="queryParams.pageSize"
+        :page-sizes="[6, 12, 18, 24]"
+        @pagination="getList"
       />
     </div>
 
@@ -143,11 +141,21 @@
           <el-col :span="12">
             <el-form-item label="展示图标" prop="icon">
               <el-select v-model="form.icon" placeholder="请选择展示图标" style="width: 100%">
-                <el-option label="🛠️ 锤子" value="Tools" />
-                <el-option label="📅 日历" value="Calendar" />
-                <el-option label="📊 图表" value="Histogram" />
-                <el-option label="💼 钱夹" value="Wallet" />
-                <el-option label="👤 用户" value="User" />
+                <el-option value="Tools">
+                  <span class="icon-option"><el-icon><component :is="'Tools'" /></el-icon>锤子</span>
+                </el-option>
+                <el-option value="Calendar">
+                  <span class="icon-option"><el-icon><component :is="'Calendar'" /></el-icon>日历</span>
+                </el-option>
+                <el-option value="Histogram">
+                  <span class="icon-option"><el-icon><component :is="'Histogram'" /></el-icon>图表</span>
+                </el-option>
+                <el-option value="Wallet">
+                  <span class="icon-option"><el-icon><component :is="'Wallet'" /></el-icon>钱夹</span>
+                </el-option>
+                <el-option value="User">
+                  <span class="icon-option"><el-icon><component :is="'User'" /></el-icon>用户</span>
+                </el-option>
               </el-select>
             </el-form-item>
           </el-col>
@@ -273,40 +281,61 @@
     <el-dialog
       v-model="modelSelectDialogVisible"
       title="选择低代码模型"
-      width="720px"
+      width="900px"
       class="custom-dialog"
     >
-      <div class="model-search-bar">
-        <el-input
-          v-model="modelSearchParams.tableName"
-          placeholder="搜索物理表名或描述..."
-          clearable
-          prefix-icon="Search"
-          class="custom-input"
-          @input="loadModelTableList"
-        />
-      </div>
-      <el-table
-        ref="modelSelectTableRef"
-        :data="modelTableList"
-        style="width: 100%"
-        class="compact-table"
-        @selection-change="handleModelSelectChange"
-      >
-        <el-table-column type="selection" width="55" />
-        <el-table-column property="tableName" label="物理表名" width="180" />
-        <el-table-column property="moduleName" label="模块名称" />
-      </el-table>
-      <div class="model-pagination">
-        <el-pagination
-          v-model:current-page="modelSearchParams.page"
-          v-model:page-size="modelSearchParams.size"
-          :page-sizes="[10, 20, 30]"
-          layout="total, sizes, prev, pager, next, jumper"
-          :total="modelTableTotal"
-          @size-change="loadModelTableList"
-          @current-change="loadModelTableList"
-        />
+      <div class="dialog-transfer-layout">
+        <!-- 左侧可选列表 (树形分类展示) -->
+        <div class="transfer-left" v-loading="treeLoading">
+          <div class="model-search-bar">
+            <el-input
+              v-model="filterText"
+              placeholder="搜索物理表名、描述或分类..."
+              clearable
+              prefix-icon="Search"
+              class="custom-input"
+            />
+          </div>
+          <div class="tree-scroll-container">
+            <el-tree
+              ref="modelSelectTreeRef"
+              :data="modelTreeData"
+              show-checkbox
+              node-key="treeId"
+              :props="defaultProps"
+              :filter-node-method="filterNode"
+              @check="handleTreeCheck"
+              class="model-select-tree"
+            />
+          </div>
+        </div>
+
+        <!-- 右侧已选模型列表 -->
+        <div class="transfer-right">
+          <div class="selected-header">
+            <span>已选模型 ({{ dialogSelectedMap.size }})</span>
+            <el-button type="text" size="small" @click="clearAllDialogSelected" :disabled="dialogSelectedMap.size === 0">清空</el-button>
+          </div>
+          <div v-if="dialogSelectedMap.size > 0" class="selected-list">
+            <div v-for="[id, model] in dialogSelectedMap" :key="id" class="selected-item">
+              <div class="model-info">
+                <span class="model-name" :title="model.tableName">{{ model.tableName }}</span>
+                <span class="model-desc" :title="model.moduleName">{{ model.moduleName }}</span>
+              </div>
+              <el-button
+                type="text"
+                icon="Close"
+                circle
+                class="remove-btn"
+                @click="removeDialogSelectedModel(id)"
+              />
+            </div>
+          </div>
+          <div v-else class="selected-empty">
+            <el-icon><InfoFilled /></el-icon>
+            <span>请从左侧列表勾选模型</span>
+          </div>
+        </div>
       </div>
       <template #footer>
         <span class="dialog-footer">
@@ -319,11 +348,19 @@
 </template>
 
 <script setup>
-import { ref, onMounted, watch, nextTick } from 'vue'
+import { ref, onMounted, watch, nextTick, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { listSuite, getSuiteVersions, applyUploadSuite, publishSuite, getRelatedPages } from '@/api/lowCode/suite'
 import { listModelTable } from '@/api/lowCode/model'
+import { listCategoryTree } from '@/api/system/categoryTree'
 import { parseTime } from '@/utils/huidiandian'
+import { checkPermi } from '@/utils/permission'
+import Pagination from '@/components/Pagination'
+
+const isMainApp = computed(() => {
+  const appId = sessionStorage.getItem('App-Id')
+  return !appId || appId === '' || appId === '_MAIN_'
+})
 
 const activeTab = ref('my')
 const loading = ref(false)
@@ -332,7 +369,7 @@ const total = ref(0)
 
 const queryParams = ref({
   pageNum: 1,
-  pageSize: 6,
+  pageSize: 12,
   suiteName: '',
   status: undefined
 })
@@ -448,6 +485,17 @@ const modelSearchParams = ref({
   moduleName: ''
 })
 const selectedModelMap = ref(new Map())
+const dialogSelectedMap = ref(new Map()) // Dialog 内的临时选择状态
+
+// 模型选择相关状态 (树形结构)
+const modelSelectTreeRef = ref(null)
+const modelTreeData = ref([])
+const treeLoading = ref(false)
+const filterText = ref('')
+const defaultProps = {
+  children: 'children',
+  label: 'label'
+}
 
 const handleCreateSuite = () => {
   form.value = {
@@ -463,6 +511,7 @@ const handleCreateSuite = () => {
     pageIds: []
   }
   selectedModelMap.value = new Map()
+  dialogSelectedMap.value = new Map()
   relatedPageList.value = []
   relatedPageSearched.value = false
   createDialogVisible.value = true
@@ -472,45 +521,167 @@ const filterSuiteCode = () => {
   form.value.suiteCode = form.value.suiteCode.replace(/[^a-zA-Z0-9_]/g, '')
 }
 
-const openModelSelectDialog = () => {
-  modelSearchParams.value = {
-    page: 1,
-    size: 10,
-    tableName: '',
-    moduleName: ''
+// 监听搜索词变化，触发树组件搜索
+watch(filterText, (val) => {
+  if (modelSelectTreeRef.value) {
+    modelSelectTreeRef.value.filter(val)
   }
+})
+
+// 树节点模糊过滤函数
+const filterNode = (value, data) => {
+  if (!value) return true
+  const label = (data.label || '').toLowerCase()
+  return label.indexOf(value.toLowerCase()) !== -1
+}
+
+const openModelSelectDialog = () => {
+  filterText.value = ''
+  // 打开对话框时，克隆当前的已选状态
+  dialogSelectedMap.value = new Map(selectedModelMap.value)
   modelSelectDialogVisible.value = true
   nextTick(() => {
-    loadModelTableList()
+    loadModelTreeData()
   })
 }
 
-const loadModelTableList = () => {
-  listModelTable(modelSearchParams.value).then(res => {
-    const dataObj = res.data || res
-    modelTableList.value = Array.isArray(dataObj.rows) ? dataObj.rows : (Array.isArray(dataObj.records) ? dataObj.records : [])
-    modelTableTotal.value = Number(dataObj.total) || 0
-    nextTick(() => {
-      if (modelSelectTableRef.value && selectedModelMap.value.size > 0) {
-        modelTableList.value.forEach(item => {
-          if (selectedModelMap.value.has(item.id)) {
-            modelSelectTableRef.value.toggleRowSelection(item, true)
-          }
-        })
+// 拉取全量分类与全量模型表并融合成树
+const loadModelTreeData = () => {
+  treeLoading.value = true
+  Promise.all([
+    listCategoryTree({ categoryType: 'module_type' }),
+    listModelTable({ page: 1, size: 10000 })
+  ]).then(([catRes, modelRes]) => {
+    const categories = catRes.data || []
+    const catMap = {}
+    categories.forEach(c => {
+      const nodeName = c.label || c.name || '';
+      catMap[c.id] = {
+        treeId: 'cat_' + c.id,
+        id: c.id,
+        label: nodeName,
+        name: nodeName,
+        children: [],
+        parentId: c.parentId
       }
     })
+
+    const roots = []
+    categories.forEach(c => {
+      const node = catMap[c.id]
+      if (c.parentId && catMap[c.parentId]) {
+        catMap[c.parentId].children.push(node)
+      } else {
+        roots.push(node)
+      }
+    })
+
+    const modelsObj = modelRes.data || modelRes
+    const allModels = Array.isArray(modelsObj.rows) ? modelsObj.rows : (Array.isArray(modelsObj.records) ? modelsObj.records : [])
+    
+    const unclassifiedNode = {
+      treeId: 'cat_unclassified',
+      id: 'unclassified',
+      label: '未分类模型',
+      name: '未分类模型',
+      children: []
+    }
+
+    allModels.forEach(m => {
+      let displayComment = m.moduleName || m.tableComment || '';
+      if (m.moduleName && m.tableComment && m.moduleName !== m.tableComment) {
+        displayComment = `${m.moduleName} - ${m.tableComment}`;
+      }
+      const modelNodeName = `${m.tableName}${displayComment ? ' (' + displayComment + ')' : ''}`;
+      const modelNode = {
+        treeId: 'model_' + m.id,
+        id: m.id,
+        label: modelNodeName,
+        name: modelNodeName,
+        isModel: true,
+        tableName: m.tableName,
+        moduleName: m.moduleName || '未分类',
+        raw: m
+      }
+
+      if (m.categoryId && catMap[m.categoryId]) {
+        catMap[m.categoryId].children.push(modelNode)
+      } else {
+        unclassifiedNode.children.push(modelNode)
+      }
+    })
+
+    if (unclassifiedNode.children.length > 0) {
+      roots.push(unclassifiedNode)
+    }
+
+    // 过滤掉下属无模型表的空分类节点
+    const filterEmptyCategories = (nodes) => {
+      return nodes.filter(node => {
+        if (node.isModel) return true
+        if (node.children && node.children.length > 0) {
+          node.children = filterEmptyCategories(node.children)
+          return node.children.length > 0
+        }
+        return false
+      })
+    }
+
+    modelTreeData.value = filterEmptyCategories(roots)
+    
+    // 初始化勾选
+    nextTick(() => {
+      if (modelSelectTreeRef.value) {
+        const checkedKeys = Array.from(dialogSelectedMap.value.keys()).map(id => 'model_' + id)
+        modelSelectTreeRef.value.setCheckedKeys(checkedKeys)
+      }
+    })
+    
+    treeLoading.value = false
+  }).catch(() => {
+    treeLoading.value = false
   })
 }
 
-const handleModelSelectChange = (val) => {
-  modelTableList.value.forEach(item => {
-    const isSelected = val.some(v => v.id === item.id)
-    if (isSelected) {
-      selectedModelMap.value.set(item.id, item)
-    } else {
-      selectedModelMap.value.delete(item.id)
+// 树勾选触发更新已选 Map
+const handleTreeCheck = (data, checkedObj) => {
+  const checkedModelIds = new Set()
+  checkedObj.checkedNodes.forEach(node => {
+    if (node.isModel) {
+      checkedModelIds.add(node.id)
     }
   })
+
+  // 1) 增量勾选
+  checkedObj.checkedNodes.forEach(node => {
+    if (node.isModel && !dialogSelectedMap.value.has(node.id)) {
+      dialogSelectedMap.value.set(node.id, node.raw || node)
+    }
+  })
+
+  // 2) 增量取消勾选
+  for (const id of dialogSelectedMap.value.keys()) {
+    if (!checkedModelIds.has(id)) {
+      dialogSelectedMap.value.delete(id)
+    }
+  }
+}
+
+// 右侧移除某项
+const removeDialogSelectedModel = (id) => {
+  dialogSelectedMap.value.delete(id)
+  if (modelSelectTreeRef.value) {
+    const checkedKeys = Array.from(dialogSelectedMap.value.keys()).map(mid => 'model_' + mid)
+    modelSelectTreeRef.value.setCheckedKeys(checkedKeys)
+  }
+}
+
+// 右侧全部清空
+const clearAllDialogSelected = () => {
+  dialogSelectedMap.value.clear()
+  if (modelSelectTreeRef.value) {
+    modelSelectTreeRef.value.setCheckedKeys([])
+  }
 }
 
 const removeSelectedModel = (id) => {
@@ -523,6 +694,8 @@ const updateModelTableIds = () => {
 }
 
 const confirmModelSelect = () => {
+  // 点击确定时，将临时状态应用到全局已选择状态
+  selectedModelMap.value = new Map(dialogSelectedMap.value)
   updateModelTableIds()
   modelSelectDialogVisible.value = false
 }
@@ -708,6 +881,14 @@ onMounted(() => {
 
 .icon-fallback {
   font-size: 24px;
+}
+
+.icon-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: #303133;
 }
 
 .header-text h3 {
@@ -991,5 +1172,121 @@ onMounted(() => {
 .page-name {
   font-size: 13px;
   color: #334155;
+}
+
+/* 模型选择左右分栏穿梭框布局 */
+.dialog-transfer-layout {
+  display: flex;
+  gap: 20px;
+  height: 480px;
+}
+
+.transfer-left {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid #f1f5f9;
+  padding-right: 20px;
+  overflow: hidden;
+}
+
+.transfer-right {
+  width: 240px;
+  display: flex;
+  flex-direction: column;
+  background-color: #f8fafc;
+  border-radius: 8px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+}
+
+.selected-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #334155;
+  flex-shrink: 0;
+}
+
+.selected-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.selected-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background-color: white;
+  padding: 8px 10px;
+  border-radius: 6px;
+  border: 1px solid #e2e8f0;
+  transition: all 0.2s ease;
+}
+
+.selected-item:hover {
+  border-color: #cbd5e1;
+  background-color: #f1f5f9;
+}
+
+.model-info {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  flex: 1;
+}
+
+.model-name {
+  font-size: 13px;
+  font-weight: 500;
+  color: #1e293b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.model-desc {
+  font-size: 11px;
+  color: #64748b;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.remove-btn {
+  color: #94a3b8;
+  padding: 4px;
+}
+
+.remove-btn:hover {
+  color: #ef4444;
+}
+
+.selected-empty {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #94a3b8;
+  font-size: 13px;
+}
+
+.tree-scroll-container {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 4px;
+}
+
+.model-select-tree {
+  background: transparent;
 }
 </style>

@@ -6,20 +6,25 @@ import com.huidiandian.common.config.Config;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.domain.*;
 import com.huidiandian.lowcode.mapper.*;
 import com.huidiandian.lowcode.domain.event.SuitePublishedEvent;
 import com.huidiandian.lowcode.service.ISysSuiteService;
+import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.lowcode.validator.SuitePackValidator;
 import org.springframework.context.ApplicationEventPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.InitializingBean;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.huidiandian.common.annotation.DataSource;
+import com.huidiandian.common.enums.DataSourceType;
+import org.springframework.context.annotation.Lazy;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -29,16 +34,105 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 import java.util.zip.ZipOutputStream;
 
+import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.fasterxml.jackson.databind.JsonDeserializer;
+import com.fasterxml.jackson.databind.deser.ContextualDeserializer;
+import com.fasterxml.jackson.databind.DeserializationContext;
+import com.fasterxml.jackson.databind.BeanProperty;
+import com.fasterxml.jackson.databind.JsonMappingException;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import com.fasterxml.jackson.core.JsonParser;
+import java.text.SimpleDateFormat;
+import java.text.ParseException;
+
 /**
  * 应用套件生命周期及核心管理服务实现类
  * 遵守《阿里巴巴 Java 开发手册》规范，实现了无损升级保护、级联强校验和多租户内存缓存隔离
  */
 @Service
-public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
+public class SysSuiteServiceImpl implements ISysSuiteService {
 
     private static final Logger log = LoggerFactory.getLogger(SysSuiteServiceImpl.class);
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
+            .registerModule(new JavaTimeModule())
+            .setPropertyNamingStrategy(com.fasterxml.jackson.databind.PropertyNamingStrategies.SNAKE_CASE)
+            .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+            .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+
+    static {
+        com.fasterxml.jackson.databind.module.SimpleModule module = new com.fasterxml.jackson.databind.module.SimpleModule();
+        module.addDeserializer(Integer.class, new com.fasterxml.jackson.databind.JsonDeserializer<Integer>() {
+            @Override
+            public Integer deserialize(com.fasterxml.jackson.core.JsonParser p, com.fasterxml.jackson.databind.DeserializationContext ctxt) throws java.io.IOException {
+                if (p.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_TRUE)) {
+                    return 1;
+                }
+                if (p.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_FALSE)) {
+                    return 0;
+                }
+                if (p.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_NUMBER_INT)) {
+                    return p.getIntValue();
+                }
+                if (p.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_STRING)) {
+                    String text = p.getText().trim();
+                    if ("true".equalsIgnoreCase(text)) {
+                        return 1;
+                    }
+                    if ("false".equalsIgnoreCase(text)) {
+                        return 0;
+                    }
+                    if (text.isEmpty()) {
+                        return null;
+                    }
+                    try {
+                        return Integer.parseInt(text);
+                    } catch (NumberFormatException e) {
+                        return (Integer) ctxt.handleWeirdStringValue(Integer.class, text, "not a valid Integer value");
+                    }
+                }
+                if (p.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_NULL)) {
+                    return null;
+                }
+                return (Integer) ctxt.handleUnexpectedToken(Integer.class, p);
+            }
+        });
+        module.addDeserializer(int.class, new com.fasterxml.jackson.databind.JsonDeserializer<Integer>() {
+            @Override
+            public Integer deserialize(com.fasterxml.jackson.core.JsonParser p, com.fasterxml.jackson.databind.DeserializationContext ctxt) throws java.io.IOException {
+                if (p.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_TRUE)) {
+                    return 1;
+                }
+                if (p.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_FALSE)) {
+                    return 0;
+                }
+                if (p.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_NUMBER_INT)) {
+                    return p.getIntValue();
+                }
+                if (p.hasToken(com.fasterxml.jackson.core.JsonToken.VALUE_STRING)) {
+                    String text = p.getText().trim();
+                    if ("true".equalsIgnoreCase(text)) {
+                        return 1;
+                    }
+                    if ("false".equalsIgnoreCase(text)) {
+                        return 0;
+                    }
+                    try {
+                        return Integer.parseInt(text);
+                    } catch (NumberFormatException e) {
+                        return (Integer) ctxt.handleWeirdStringValue(int.class, text, "not a valid int value");
+                    }
+                }
+                return (Integer) ctxt.handleUnexpectedToken(int.class, p);
+            }
+        });
+        module.addDeserializer(Date.class, new FlexibleDateDeserializer());
+        OBJECT_MAPPER.registerModule(module);
+    }
+
+    @Autowired
+    @Lazy
+    private SysSuiteServiceImpl self;
 
     @Autowired
     private SysSuiteMapper sysSuiteMapper;
@@ -61,150 +155,39 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
     @Autowired
     private JdbcTemplate jdbcTemplate;
 
-    @Override
-    public void afterPropertiesSet() throws Exception {
-        initTables();
-    }
+    @Autowired
+    private SysLcDynamicPageService dynamicPageService;
 
-    /**
-     * 自动初始化套件管理所需的数据库表结构与菜单配置
-     */
-    private void initTables() {
-        try {
-            // 1. 检查并创建新表
-            checkAndCreateTable("sys_suite", 
-                "CREATE TABLE `sys_suite` (\n" +
-                "  `id` bigint(20) NOT NULL COMMENT '套件ID，雪花ID',\n" +
-                "  `suite_code` varchar(64) NOT NULL COMMENT '套件唯一编码',\n" +
-                "  `suite_name` varchar(128) NOT NULL COMMENT '套件名称',\n" +
-                "  `suite_type` char(1) DEFAULT '0' COMMENT '套件类型：0混合型',\n" +
-                "  `description` varchar(512) DEFAULT NULL COMMENT '套件描述',\n" +
-                "  `icon` varchar(255) DEFAULT NULL COMMENT '展示图标',\n" +
-                "  `owner_sub_app` varchar(64) DEFAULT NULL COMMENT '最初研发子应用ID',\n" +
-                "  `visibility` char(1) DEFAULT '0' COMMENT '可见范围：0公开，1私有，2白名单',\n" +
-                "  `status` char(1) DEFAULT '0' COMMENT '套件状态：0草稿，1已发布，2下线',\n" +
-                "  `del_flag` char(1) DEFAULT '0' COMMENT '删除标识：0正常，2删除',\n" +
-                "  `create_by` varchar(64) DEFAULT NULL,\n" +
-                "  `create_time` datetime DEFAULT NULL,\n" +
-                "  `update_by` varchar(64) DEFAULT NULL,\n" +
-                "  `update_time` datetime DEFAULT NULL,\n" +
-                "  PRIMARY KEY (`id`),\n" +
-                "  UNIQUE KEY `uni_suite_code` (`suite_code`)\n" +
-                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='应用套件主表';");
 
-            checkAndCreateTable("sys_suite_version", 
-                "CREATE TABLE `sys_suite_version` (\n" +
-                "  `id` bigint(20) NOT NULL COMMENT '版本ID，雪花ID',\n" +
-                "  `suite_id` bigint(20) NOT NULL COMMENT '关联套件表ID',\n" +
-                "  `version_num` varchar(32) NOT NULL COMMENT '版本号',\n" +
-                "  `front_package_path` varchar(512) DEFAULT NULL COMMENT '前端Vue源码包存储路径',\n" +
-                "  `db_script_path` varchar(512) NOT NULL COMMENT '数据库SQL脚本存储路径',\n" +
-                "  `metadata_path` varchar(512) DEFAULT NULL COMMENT '低代码元数据大JSON文件存储路径',\n" +
-                "  `suite_metadata` varchar(2048) DEFAULT NULL COMMENT '轻量结构描述',\n" +
-                "  `dependencies` varchar(512) DEFAULT NULL COMMENT '存储依赖的套件编码列表',\n" +
-                "  `release_note` varchar(1024) DEFAULT NULL COMMENT '更新日志说明',\n" +
-                "  `status` char(1) DEFAULT '0' COMMENT '状态：0正常可用，1已失效',\n" +
-                "  `create_by` varchar(64) DEFAULT NULL,\n" +
-                "  `create_time` datetime DEFAULT NULL,\n" +
-                "  PRIMARY KEY (`id`),\n" +
-                "  UNIQUE KEY `uni_suite_ver` (`suite_id`, `version_num`)\n" +
-                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='套件版本明细表';");
-
-            checkAndCreateTable("sys_suite_sub_app", 
-                "CREATE TABLE `sys_suite_sub_app` (\n" +
-                "  `id` bigint(20) NOT NULL COMMENT '安装ID，雪花ID',\n" +
-                "  `sub_app_id` varchar(64) NOT NULL COMMENT '子应用唯一标识',\n" +
-                "  `suite_id` bigint(20) NOT NULL COMMENT '关联套件ID',\n" +
-                "  `current_version` varchar(32) NOT NULL COMMENT '当前正在运行的版本号',\n" +
-                "  `install_status` char(1) DEFAULT '0' COMMENT '安装状态：0未安装，1安装中，2已安装，3安装失败',\n" +
-                "  `error_message` text DEFAULT NULL COMMENT '物理安装/执行SQL报错时的异常堆栈记录',\n" +
-                "  `install_time` datetime DEFAULT NULL,\n" +
-                "  `update_time` datetime DEFAULT NULL,\n" +
-                "  PRIMARY KEY (`id`),\n" +
-                "  UNIQUE KEY `uni_sub_suite` (`sub_app_id`, `suite_id`)\n" +
-                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='子应用套件关联安装表';");
-
-            checkAndCreateTable("sys_suite_allowed_apps", 
-                "CREATE TABLE `sys_suite_allowed_apps` (\n" +
-                "  `id` bigint(20) NOT NULL COMMENT '主键ID，雪花ID',\n" +
-                "  `suite_id` bigint(20) NOT NULL COMMENT '关联套件ID',\n" +
-                "  `sub_app_id` varchar(64) NOT NULL COMMENT '可见子应用ID',\n" +
-                "  PRIMARY KEY (`id`),\n" +
-                "  UNIQUE KEY `uni_suite_app` (`suite_id`, `sub_app_id`)\n" +
-                ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='套件白名单允许访问的子应用表';");
-
-            // 2. 检查并添加 is_customized 字段
-            Integer hasColumn = jdbcTemplate.queryForObject(
-                "SELECT count(1) FROM information_schema.columns " +
-                "WHERE table_schema = database() AND table_name = 'sys_lc_page_source' AND column_name = 'is_customized'",
-                Integer.class);
-            if (hasColumn == null || hasColumn == 0) {
-                log.info("开始增量添加 sys_lc_page_source.is_customized 字段...");
-                jdbcTemplate.execute("ALTER TABLE `sys_lc_page_source` ADD COLUMN `is_customized` char(1) DEFAULT '0' " +
-                        "COMMENT '是否已被子应用定制：0随套件升级覆盖，1已定制不自动覆盖' AFTER `vue_source` ");
-                log.info("增量添加字段成功");
-            }
-
-            // 3. 检查并初始化套件管理菜单
-            Integer hasMenu = jdbcTemplate.queryForObject(
-                "SELECT count(1) FROM sys_menu WHERE id = 2080", Integer.class);
-            if (hasMenu == null || hasMenu == 0) {
-                log.info("开始初始化应用套件相关系统权限菜单...");
-                // 挂载在“低代码”(ID=5)下方，order_num=4
-                jdbcTemplate.execute("INSERT INTO `sys_menu` VALUES (2080, '套件管理', 5, 4, 'suiteManage', 'lowCode/suite/manage', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:suite:manage', 'build', 'admin', NOW(), 'admin', NOW(), '应用套件管理后台', '0')");
-                jdbcTemplate.execute("INSERT INTO `sys_menu` VALUES (2082, '套件新增', 2080, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:add', '#', 'admin', NOW(), '', NULL, '', '0')");
-                jdbcTemplate.execute("INSERT INTO `sys_menu` VALUES (2083, '套件修改', 2080, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:edit', '#', 'admin', NOW(), '', NULL, '', '0')");
-                jdbcTemplate.execute("INSERT INTO `sys_menu` VALUES (2084, '套件删除', 2080, 3, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:remove', '#', 'admin', NOW(), '', NULL, '', '0')");
-                jdbcTemplate.execute("INSERT INTO `sys_menu` VALUES (2085, '套件发布', 2080, 4, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:publish', '#', 'admin', NOW(), '', NULL, '', '0')");
-
-                jdbcTemplate.execute("INSERT INTO `sys_menu` VALUES (2081, '套件市场', 5, 5, 'suiteMarket', 'lowCode/suite/market', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:suite:market', 'shopping', 'admin', NOW(), 'admin', NOW(), '应用套件市场', '0')");
-                jdbcTemplate.execute("INSERT INTO `sys_menu` VALUES (2086, '套件安装', 2081, 1, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:install', '#', 'admin', NOW(), '', NULL, '', '0')");
-                jdbcTemplate.execute("INSERT INTO `sys_menu` VALUES (2087, '套件升级', 2081, 2, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:upgrade', '#', 'admin', NOW(), '', NULL, '', '0')");
-                jdbcTemplate.execute("INSERT INTO `sys_menu` VALUES (2088, '套件卸载', 2081, 3, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:uninstall', '#', 'admin', NOW(), '', NULL, '', '0')");
-                jdbcTemplate.execute("INSERT INTO `sys_menu` VALUES (2089, '功能重构', 2081, 4, '', NULL, NULL, '', 1, 0, 'F', '0', '0', 'lowcode:suite:refactor', '#', 'admin', NOW(), '', NULL, '', '0')");
-                log.info("套件管理菜单初始化成功");
-            }
-        } catch (Exception e) {
-            log.error("自动初始化套件管理数据表或菜单异常: {}", e.getMessage(), e);
-        }
-    }
-
-    private void checkAndCreateTable(String tableName, String createSql) {
-        Integer count = jdbcTemplate.queryForObject(
-            "SELECT count(1) FROM information_schema.tables WHERE table_schema = database() AND table_name = ?",
-            Integer.class, tableName);
-        if (count == null || count == 0) {
-            log.info("检测到表 [{}] 不存在，开始自动创建...", tableName);
-            jdbcTemplate.execute(createSql);
-            log.info("表 [{}] 创建成功", tableName);
-        }
-    }
 
     @Override
+    @DataSource(DataSourceType.MASTER)
     public SysSuite selectById(Long id) {
         return sysSuiteMapper.selectById(id);
     }
 
     @Override
+    @DataSource(DataSourceType.MASTER)
     public SysSuite selectByCode(String suiteCode) {
         return sysSuiteMapper.selectByCode(suiteCode);
     }
 
     @Override
+    @DataSource(DataSourceType.MASTER)
     public List<SysSuite> selectList(SysSuite sysSuite) {
         return sysSuiteMapper.selectList(sysSuite);
     }
 
     @Override
+    @DataSource(DataSourceType.MASTER)
     public List<SysSuite> selectMarketList(String subAppId, String suiteName, String suiteCode) {
         return sysSuiteMapper.selectMarketList(subAppId, suiteName, suiteCode);
     }
 
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public SysSuiteVersion applyUpload(String suiteCode, String suiteName, String description, String icon,
                                        List<String> dependencies, String versionNum, String releaseNote,
-                                       List<Long> modelTableIds) {
+                                       List<Long> modelTableIds, List<Long> pageIds) {
         if (suiteCode == null || suiteCode.trim().isEmpty()) {
             throw new ServiceException("套件编码不能为空");
         }
@@ -247,6 +230,56 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
             }
         }
 
+        // 处理额外指定的页面 ID 列表 pageIds
+        if (pageIds != null && !pageIds.isEmpty()) {
+            for (Long pageId : pageIds) {
+                boolean exists = false;
+                for (SysLcPageSource p : pages) {
+                    if (p.getId() != null && p.getId().equals(pageId)) {
+                        exists = true;
+                        break;
+                    }
+                }
+                if (!exists) {
+                    try {
+                        List<Map<String, Object>> pageMapList = jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_source WHERE id = ?", pageId);
+                        if (pageMapList != null && !pageMapList.isEmpty()) {
+                            Map<String, Object> pMap = pageMapList.get(0);
+                            SysLcPageSource pageSource = mapToEntity(pMap, SysLcPageSource.class);
+                            pages.add(pageSource);
+
+                            String pageCode = pageSource.getPageCode();
+                            String terminalType = pageSource.getTerminalType();
+                            Long mId = pageSource.getModelId();
+
+                            List<Map<String, Object>> rList;
+                            if (mId != null) {
+                                rList = jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_registry WHERE page_code = ? AND terminal_type = ? AND model_id = ?", pageCode, terminalType, mId);
+                            } else {
+                                rList = jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_registry WHERE page_code = ? AND terminal_type = ? AND model_id IS NULL", pageCode, terminalType);
+                            }
+
+                            for (Map<String, Object> rMap : rList) {
+                                SysLcPageRegistry registry = mapToEntity(rMap, SysLcPageRegistry.class);
+                                boolean regExists = false;
+                                for (SysLcPageRegistry r : registries) {
+                                    if (r.getId() != null && r.getId().equals(registry.getId())) {
+                                        regExists = true;
+                                        break;
+                                    }
+                                }
+                                if (!regExists) {
+                                    registries.add(registry);
+                                }
+                            }
+                        }
+                    } catch (Exception e) {
+                        log.warn("拉取独立页面 [{}] 或其注册记录失败: {}", pageId, e.getMessage());
+                    }
+                }
+            }
+        }
+
         // 2. 调用打包强校验引擎
         suitePackValidator.validatePackScope(suiteCode, dependencies, modelTables, columns, dataServices);
 
@@ -254,13 +287,84 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
         Map<String, Object> bigMetadata = new HashMap<>();
         bigMetadata.put("sys_lc_model_table", jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_table WHERE id IN (" + listToCsv(modelTableIds) + ")"));
         bigMetadata.put("sys_lc_model_column", jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_column WHERE table_id IN (" + listToCsv(modelTableIds) + ")"));
-        bigMetadata.put("sys_lc_page_source", jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_source WHERE model_id IN (" + listToCsv(modelTableIds) + ")"));
-        bigMetadata.put("sys_lc_page_registry", jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_registry WHERE model_id IN (" + listToCsv(modelTableIds) + ")"));
+
+        List<Long> allPageIds = new ArrayList<>();
+        for (SysLcPageSource p : pages) {
+            if (p.getId() != null) {
+                allPageIds.add(p.getId());
+            }
+        }
+
+        List<Long> allRegistryIds = new ArrayList<>();
+        for (SysLcPageRegistry r : registries) {
+            if (r.getId() != null) {
+                allRegistryIds.add(r.getId());
+            }
+        }
+
+        if (allPageIds.isEmpty()) {
+            bigMetadata.put("sys_lc_page_source", new ArrayList<>());
+        } else {
+            bigMetadata.put("sys_lc_page_source", jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_source WHERE id IN (" + listToCsv(allPageIds) + ")"));
+        }
+
+        if (allRegistryIds.isEmpty()) {
+            bigMetadata.put("sys_lc_page_registry", new ArrayList<>());
+        } else {
+            bigMetadata.put("sys_lc_page_registry", jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_registry WHERE id IN (" + listToCsv(allRegistryIds) + ")"));
+        }
+
         bigMetadata.put("sys_lc_data_service", jdbcTemplate.queryForList("SELECT * FROM sys_lc_data_service WHERE model_id IN (" + listToCsv(modelTableIds) + ")"));
 
         // 级联查询树分类
+        // 1. 优先查出带有前缀规范的分类树节点
         List<Map<String, Object>> categoryTrees = jdbcTemplate.queryForList(
                 "SELECT * FROM sys_category_tree WHERE category_type LIKE ?", "lc_" + suiteCode + "_%");
+        
+        // 2. 补充查出本套件中低代码模型字段关联的任何分类树编码的节点（防止有没有重构前缀的分类）
+        Set<String> relateCatTypes = new java.util.HashSet<>();
+        if (columns != null) {
+            for (SysLcModelColumn col : columns) {
+                String relate = col.getRelate();
+                if (StringUtils.isNotEmpty(relate)) {
+                    relateCatTypes.add(relate);
+                }
+            }
+        }
+        
+        if (!relateCatTypes.isEmpty()) {
+            for (String catType : relateCatTypes) {
+                List<Map<String, Object>> catList = jdbcTemplate.queryForList(
+                        "SELECT * FROM sys_category_tree WHERE category_type = ?", catType);
+                if (catList != null && !catList.isEmpty()) {
+                    Set<Long> existsIds = categoryTrees.stream()
+                            .map(c -> Long.valueOf(c.get("id").toString()))
+                            .collect(java.util.stream.Collectors.toSet());
+                    for (Map<String, Object> cat : catList) {
+                        Long catId = Long.valueOf(cat.get("id").toString());
+                        if (!existsIds.contains(catId)) {
+                            categoryTrees.add(cat);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. 递归补全分类的祖先父节点，确保安装时层级菜单可以完整同步
+        if (categoryTrees != null && !categoryTrees.isEmpty()) {
+            Set<Long> existsIds = new java.util.HashSet<>();
+            for (Map<String, Object> cat : categoryTrees) {
+                Object idVal = cat.get("id");
+                if (idVal != null) {
+                    existsIds.add(Long.valueOf(idVal.toString()));
+                }
+            }
+            List<Map<String, Object>> parentCats = new java.util.ArrayList<>();
+            for (Map<String, Object> cat : categoryTrees) {
+                fetchParentCategories(cat, existsIds, parentCats);
+            }
+            categoryTrees.addAll(parentCats);
+        }
         bigMetadata.put("sys_category_tree", categoryTrees);
 
         // 4. 将大 JSON 保存为物理文件
@@ -308,6 +412,27 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
         }
 
         // 6. 保存套件元数据记录
+        String currentSubAppId = DynamicDataSourceContextHolder.getDataSourceType();
+        if (StringUtils.isEmpty(currentSubAppId) || "master".equals(currentSubAppId)) {
+            currentSubAppId = "main";
+        }
+        SysSuiteVersion ver = self.saveSuiteMetadataInMaster(
+                suiteCode, suiteName, description, icon, dependencies, versionNum, releaseNote,
+                dbFilename, metaFilename, modelTables.size(), pages.size(), dataServices.size(),
+                currentSubAppId);
+
+        log.info("套件打包上架申请提交成功: {} v{}", suiteCode, versionNum);
+        return ver;
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    @DataSource(DataSourceType.MASTER)
+    public SysSuiteVersion saveSuiteMetadataInMaster(String suiteCode, String suiteName, String description,
+                                                     String icon, List<String> dependencies, String versionNum,
+                                                     String releaseNote, String dbFilename, String metaFilename,
+                                                     int modelCount, int pageCount, int dataServiceCount,
+                                                     String ownerSubApp) {
+        // 保存套件元数据记录
         SysSuite suite = sysSuiteMapper.selectByCode(suiteCode);
         boolean isNewSuite = (suite == null);
         if (isNewSuite) {
@@ -317,7 +442,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
             suite.setSuiteName(suiteName);
             suite.setDescription(description);
             suite.setIcon(icon);
-            suite.setOwnerSubApp(SecurityUtils.getLoginUser() != null ? SecurityUtils.getLoginUser().getAppId() : "main");
+            suite.setOwnerSubApp(ownerSubApp);
             suite.setVisibility("0"); // 默认公开
             suite.setStatus("0"); // 待审核
             suite.setDelFlag("0");
@@ -329,6 +454,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
             suite.setDescription(description);
             suite.setIcon(icon);
             suite.setStatus("0"); // 重新打包需要重新审核
+            suite.setOwnerSubApp(ownerSubApp);
             suite.setUpdateBy(SecurityUtils.getUsername());
             suite.setUpdateTime(new Date());
             sysSuiteMapper.update(suite);
@@ -348,9 +474,9 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
         ver.setMetadataPath("/profile/suite/metadata/" + metaFilename);
         // 轻量描述
         Map<String, Object> briefDesc = new HashMap<>();
-        briefDesc.put("modelCount", modelTables.size());
-        briefDesc.put("pageCount", pages.size());
-        briefDesc.put("dataServiceCount", dataServices.size());
+        briefDesc.put("modelCount", modelCount);
+        briefDesc.put("pageCount", pageCount);
+        briefDesc.put("dataServiceCount", dataServiceCount);
         try {
             ver.setSuiteMetadata(OBJECT_MAPPER.writeValueAsString(briefDesc));
             ver.setDependencies(OBJECT_MAPPER.writeValueAsString(dependencies));
@@ -364,12 +490,12 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
         ver.setCreateTime(new Date());
         sysSuiteVersionMapper.insert(ver);
 
-        log.info("套件打包上架申请提交成功: {} v{}", suiteCode, versionNum);
         return ver;
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    @DataSource(DataSourceType.MASTER)
     public void publish(Long suiteId) {
         SysSuite suite = sysSuiteMapper.selectById(suiteId);
         if (suite == null) {
@@ -386,10 +512,20 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
 
     @Override
     public void preCheck(String subAppId, Long suiteId, String versionNum) {
-        SysSuite suite = sysSuiteMapper.selectById(suiteId);
-        SysSuiteVersion ver = sysSuiteVersionMapper.selectBySuiteIdAndVersion(suiteId, versionNum);
+        SysSuite suite;
+        SysSuiteVersion ver;
+        DynamicDataSourceContextHolder.push("MASTER");
+        try {
+            suite = sysSuiteMapper.selectById(suiteId);
+            ver = sysSuiteVersionMapper.selectBySuiteIdAndVersion(suiteId, versionNum);
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
         if (suite == null || ver == null) {
             throw new ServiceException("套件或对应版本记录不存在");
+        }
+        if (StringUtils.isNotEmpty(subAppId) && subAppId.equals(suite.getOwnerSubApp())) {
+            throw new ServiceException("不能在研发套件的源子应用中安装或校验该套件");
         }
 
         log.info("开始对子应用 [{}] 安装套件 [{}] 执行冲突与依赖前置校验", subAppId, suite.getSuiteCode());
@@ -398,7 +534,14 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
         try {
             // 解析大JSON获取将要安装的所有物理表名
             String metaPath = ver.getMetadataPath();
-            File metaFile = new File(Config.getUploadPath() + metaPath.replace("/profile", ""));
+            String ownerSubApp = suite.getOwnerSubApp();
+            DynamicDataSourceContextHolder.push(ownerSubApp);
+            File metaFile;
+            try {
+                metaFile = new File(Config.getUploadPath() + metaPath.replace("/profile", ""));
+            } finally {
+                DynamicDataSourceContextHolder.poll();
+            }
             if (!metaFile.exists()) {
                 throw new ServiceException("元数据大JSON文件丢失，无法进行前置校验");
             }
@@ -416,7 +559,13 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
                             Integer.class, tableName);
                         if (count != null && count > 0) {
                             // 表已经存在，如果是首次安装该套件，则是他人建的冲突表
-                            SysSuiteSubApp installRecord = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, suiteId);
+                            SysSuiteSubApp installRecord;
+                            DynamicDataSourceContextHolder.push("MASTER");
+                            try {
+                                installRecord = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, suiteId);
+                            } finally {
+                                DynamicDataSourceContextHolder.poll();
+                            }
                             if (installRecord == null || !"2".equals(installRecord.getInstallStatus())) {
                                 throw new ServiceException(String.format("物理冲突！物理表名 [%s] 在子数据源中已存在，不可被覆盖！", tableName));
                             }
@@ -436,11 +585,22 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
             try {
                 List<String> depCodes = OBJECT_MAPPER.readValue(depsJson, new TypeReference<List<String>>() {});
                 for (String depCode : depCodes) {
-                    SysSuite depSuite = sysSuiteMapper.selectByCode(depCode);
-                    if (depSuite == null) {
-                        throw new ServiceException(String.format("缺失依赖！当前系统尚未上架所依赖的 [%s] 套件！", depCode));
+                    SysSuite depSuite;
+                    SysSuiteSubApp depInstall;
+                    DynamicDataSourceContextHolder.push("MASTER");
+                    try {
+                        depSuite = sysSuiteMapper.selectByCode(depCode);
+                        if (depSuite != null) {
+                            depInstall = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, depSuite.getId());
+                        } else {
+                            depInstall = null;
+                        }
+                    } finally {
+                        DynamicDataSourceContextHolder.poll();
                     }
-                    SysSuiteSubApp depInstall = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, depSuite.getId());
+                    if (depSuite == null) {
+                        throw new ServiceException(String.format("缺失依赖！当前系统尚未上架所依赖 of [%s] 套件！", depCode));
+                    }
                     if (depInstall == null || !"2".equals(depInstall.getInstallStatus())) {
                         throw new ServiceException(String.format("依赖未满足！请先安装所依赖的 [%s] 套件！", depSuite.getSuiteName()));
                     }
@@ -467,26 +627,34 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
      * 具备幂等性与软回滚事务管理
      */
     private void executeInstallPipeline(String subAppId, Long suiteId, String versionNum, boolean isUpgrade) {
-        SysSuite suite = sysSuiteMapper.selectById(suiteId);
-        SysSuiteVersion ver = sysSuiteVersionMapper.selectBySuiteIdAndVersion(suiteId, versionNum);
-        if (suite == null || ver == null) {
-            throw new ServiceException("套件或对应版本不存在");
-        }
+        SysSuite suite;
+        SysSuiteVersion ver;
+        SysSuiteSubApp installRecord;
+        DynamicDataSourceContextHolder.push("MASTER");
+        try {
+            suite = sysSuiteMapper.selectById(suiteId);
+            ver = sysSuiteVersionMapper.selectBySuiteIdAndVersion(suiteId, versionNum);
+            if (suite == null || ver == null) {
+                throw new ServiceException("套件或对应版本不存在");
+            }
 
-        // 1. 获取/生成本地安装关联表记录，更改状态为 '1'（安装中）进行幂等置灰
-        SysSuiteSubApp installRecord = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, suiteId);
-        if (installRecord == null) {
-            installRecord = new SysSuiteSubApp();
-            installRecord.setId(IdUtils.getSnowflakeId());
-            installRecord.setSubAppId(subAppId);
-            installRecord.setSuiteId(suiteId);
-            installRecord.setCurrentVersion(versionNum);
-            installRecord.setInstallStatus("1"); // 安装中
-            sysSuiteSubAppMapper.insert(installRecord);
-        } else {
-            installRecord.setInstallStatus("1");
-            installRecord.setErrorMessage(null);
-            sysSuiteSubAppMapper.update(installRecord);
+            // 1. 获取/生成本地安装关联表记录，更改状态为 '1'（安装中）进行幂等置灰
+            installRecord = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, suiteId);
+            if (installRecord == null) {
+                installRecord = new SysSuiteSubApp();
+                installRecord.setId(IdUtils.getSnowflakeId());
+                installRecord.setSubAppId(subAppId);
+                installRecord.setSuiteId(suiteId);
+                installRecord.setCurrentVersion(versionNum);
+                installRecord.setInstallStatus("1"); // 安装中
+                sysSuiteSubAppMapper.insert(installRecord);
+            } else {
+                installRecord.setInstallStatus("1");
+                installRecord.setErrorMessage(null);
+                sysSuiteSubAppMapper.update(installRecord);
+            }
+        } finally {
+            DynamicDataSourceContextHolder.poll();
         }
 
         log.info("启动套件物理安装流水线：AppId: {}, SuiteCode: {}, VersionNum: {}", subAppId, suite.getSuiteCode(), versionNum);
@@ -500,9 +668,17 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
             // 2. 前置冲突校验
             preCheck(subAppId, suiteId, versionNum);
 
+            String ownerSubApp = suite.getOwnerSubApp();
+
             // 3. 读取元数据大 JSON
             String metaPath = ver.getMetadataPath();
-            File metaFile = new File(Config.getUploadPath() + metaPath.replace("/profile", ""));
+            DynamicDataSourceContextHolder.push(ownerSubApp);
+            File metaFile;
+            try {
+                metaFile = new File(Config.getUploadPath() + metaPath.replace("/profile", ""));
+            } finally {
+                DynamicDataSourceContextHolder.poll();
+            }
             if (!metaFile.exists()) {
                 throw new FileNotFoundException("元数据大JSON物理文件丢失");
             }
@@ -510,7 +686,13 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
 
             // 4. 读取 DDL SQL 脚本并切换数据源在租户下建表
             String dbScriptPath = ver.getDbScriptPath();
-            File dbFile = new File(Config.getUploadPath() + dbScriptPath.replace("/profile", ""));
+            DynamicDataSourceContextHolder.push(ownerSubApp);
+            File dbFile;
+            try {
+                dbFile = new File(Config.getUploadPath() + dbScriptPath.replace("/profile", ""));
+            } finally {
+                DynamicDataSourceContextHolder.poll();
+            }
             if (!dbFile.exists()) {
                 throw new FileNotFoundException("物理建表DDL文件丢失");
             }
@@ -545,8 +727,8 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
                 
                 // 页面特殊导入（应用定制保护）
                 List<Map<String, Object>> pageSources = (List<Map<String, Object>>) metaData.get("sys_lc_page_source");
+                List<Map<String, Object>> filteredPages = new ArrayList<>();
                 if (pageSources != null) {
-                    List<Map<String, Object>> filteredPages = new ArrayList<>();
                     for (Map<String, Object> page : pageSources) {
                         String pageCode = (String) page.get("page_code");
                         if (customizedPages.contains(pageCode)) {
@@ -562,6 +744,43 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
                 replaceIntoTable("sys_lc_data_service", (List<Map<String, Object>>) metaData.get("sys_lc_data_service"));
                 replaceIntoTable("sys_category_tree", (List<Map<String, Object>>) metaData.get("sys_category_tree"));
 
+                // 自动在子应用中为该套件的已发布 PC 页面生成/刷新菜单，解决新子应用下载套件后看不见功能菜单的问题
+                List<Map<String, Object>> pageRegistries = (List<Map<String, Object>>) metaData.get("sys_lc_page_registry");
+                if (filteredPages != null && !filteredPages.isEmpty()) {
+                    for (Map<String, Object> pageMap : filteredPages) {
+                        String pageCode = (String) pageMap.get("page_code");
+                        String terminalType = (String) pageMap.get("terminal_type");
+                        Object modelIdObj = pageMap.get("model_id");
+                        Long modelId = (modelIdObj != null) ? Long.valueOf(modelIdObj.toString()) : null;
+
+                        String routePath = null;
+                        if (pageRegistries != null) {
+                            for (Map<String, Object> reg : pageRegistries) {
+                                String rCode = (String) reg.get("page_code");
+                                String rTerminal = (String) reg.get("terminal_type");
+                                Object rModelIdObj = reg.get("model_id");
+                                Long rModelId = (rModelIdObj != null) ? Long.valueOf(rModelIdObj.toString()) : null;
+
+                                if (pageCode.equals(rCode) && terminalType.equals(rTerminal)
+                                        && ((modelId == null && rModelId == null) || (modelId != null && modelId.equals(rModelId)))) {
+                                    routePath = (String) reg.get("route_path");
+                                    break;
+                                }
+                            }
+                        }
+
+                        if (routePath != null) {
+                            try {
+                                SysLcPageSource sourceEntity = mapToEntity(pageMap, SysLcPageSource.class);
+                                dynamicPageService.autoCreateMenu(sourceEntity, routePath, null);
+                                log.info("成功在数据源 [{}] 下自动生成/刷新页面 [{}] 的系统菜单", subAppId, pageCode);
+                            } catch (Exception menuEx) {
+                                log.error("自动在数据源 [{}] 下为页面 [{}] 生成菜单失败: {}", subAppId, pageCode, menuEx.getMessage(), menuEx);
+                            }
+                        }
+                    }
+                }
+
             } finally {
                 DynamicDataSourceContextHolder.poll();
             }
@@ -569,7 +788,13 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
             // 6. 前端物理包复制及覆盖备份
             String zipRelPath = ver.getFrontPackagePath();
             if (zipRelPath != null && !zipRelPath.trim().isEmpty()) {
-                File zipFile = new File(Config.getUploadPath() + zipRelPath.replace("/profile", ""));
+                DynamicDataSourceContextHolder.push(ownerSubApp);
+                File zipFile;
+                try {
+                    zipFile = new File(Config.getUploadPath() + zipRelPath.replace("/profile", ""));
+                } finally {
+                    DynamicDataSourceContextHolder.poll();
+                }
                 if (zipFile.exists()) {
                     // 从 sys_config 中读取前端根路径，如果找不到则使用默认路径
                     String frontendRoot = getFrontendRootPath();
@@ -614,17 +839,22 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
             }
         } finally {
             // 8. 更新本地安装状态与时间
-            installRecord.setInstallStatus(isSuccess ? "2" : "3");
-            if (isSuccess) {
-                installRecord.setCurrentVersion(versionNum);
-                if (installRecord.getInstallTime() == null) {
-                    installRecord.setInstallTime(new Date());
+            DynamicDataSourceContextHolder.push("MASTER");
+            try {
+                installRecord.setInstallStatus(isSuccess ? "2" : "3");
+                if (isSuccess) {
+                    installRecord.setCurrentVersion(versionNum);
+                    if (installRecord.getInstallTime() == null) {
+                        installRecord.setInstallTime(new Date());
+                    }
+                    installRecord.setUpdateTime(new Date());
+                } else {
+                    installRecord.setErrorMessage(errorMessage);
                 }
-                installRecord.setUpdateTime(new Date());
-            } else {
-                installRecord.setErrorMessage(errorMessage);
+                sysSuiteSubAppMapper.update(installRecord);
+            } finally {
+                DynamicDataSourceContextHolder.poll();
             }
-            sysSuiteSubAppMapper.update(installRecord);
             
             // 彻底清理前端原备份目录
             if (isSuccess && frontBakFolder != null && frontBakFolder.exists()) {
@@ -640,8 +870,15 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public void uninstall(String subAppId, Long suiteId, boolean isHard) {
-        SysSuite suite = sysSuiteMapper.selectById(suiteId);
-        SysSuiteSubApp installRecord = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, suiteId);
+        SysSuite suite;
+        SysSuiteSubApp installRecord;
+        DynamicDataSourceContextHolder.push("MASTER");
+        try {
+            suite = sysSuiteMapper.selectById(suiteId);
+            installRecord = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, suiteId);
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
         if (suite == null || installRecord == null || !"2".equals(installRecord.getInstallStatus())) {
             throw new ServiceException("该套件尚未在此应用安装，无法执行卸载");
         }
@@ -658,6 +895,18 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
                 "lc_" + suite.getSuiteCode() + "_%"
             );
 
+            // 提前查出套件相关的模型ID与分类ID，用于同步清理/隐藏系统菜单
+            List<Long> modelIds = jdbcTemplate.query(
+                "SELECT id FROM sys_lc_model_table WHERE table_name LIKE ?",
+                (rs, rowNum) -> rs.getLong("id"),
+                "lc_" + suite.getSuiteCode() + "_%"
+            );
+            List<Long> catIds = jdbcTemplate.query(
+                "SELECT id FROM sys_category_tree WHERE category_type LIKE ?",
+                (rs, rowNum) -> rs.getLong("id"),
+                "lc_" + suite.getSuiteCode() + "_%"
+            );
+
             if (isHard) {
                 // 硬卸载：物理 DROP TABLE 并彻底清理
                 for (String tName : tableNames) {
@@ -670,11 +919,35 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
                 jdbcTemplate.update("DELETE FROM sys_lc_data_service WHERE model_id IN (SELECT id FROM sys_lc_model_table WHERE table_name LIKE ?)", "lc_" + suite.getSuiteCode() + "_%");
                 jdbcTemplate.update("DELETE FROM sys_lc_model_table WHERE table_name LIKE ?", "lc_" + suite.getSuiteCode() + "_%");
                 jdbcTemplate.update("DELETE FROM sys_category_tree WHERE category_type LIKE ?", "lc_" + suite.getSuiteCode() + "_%");
+
+                // 物理删除对应的系统菜单
+                if (modelIds != null && !modelIds.isEmpty()) {
+                    for (Long mId : modelIds) {
+                        jdbcTemplate.update("DELETE FROM sys_menu WHERE perms LIKE ?", "lowcode:page:" + mId + ":%");
+                    }
+                }
+                if (catIds != null && !catIds.isEmpty()) {
+                    for (Long cId : catIds) {
+                        jdbcTemplate.update("DELETE FROM sys_menu WHERE perms = ?", "lowcode:cat:" + cId);
+                    }
+                }
             } else {
                 // 软卸载：逻辑隐藏菜单，删除动态路由，停用模型
                 jdbcTemplate.update("UPDATE sys_lc_model_table SET del_flag = '2' WHERE table_name LIKE ?", "lc_" + suite.getSuiteCode() + "_%");
                 jdbcTemplate.update("UPDATE sys_lc_page_source SET status = '1' WHERE model_id IN (SELECT id FROM sys_lc_model_table WHERE table_name LIKE ?)", "lc_" + suite.getSuiteCode() + "_%");
                 jdbcTemplate.update("DELETE FROM sys_lc_page_registry WHERE model_id IN (SELECT id FROM sys_lc_model_table WHERE table_name LIKE ?)", "lc_" + suite.getSuiteCode() + "_%");
+
+                // 逻辑隐藏对应的系统菜单 (状态置为 '1')
+                if (modelIds != null && !modelIds.isEmpty()) {
+                    for (Long mId : modelIds) {
+                        jdbcTemplate.update("UPDATE sys_menu SET status = '1' WHERE perms LIKE ?", "lowcode:page:" + mId + ":%");
+                    }
+                }
+                if (catIds != null && !catIds.isEmpty()) {
+                    for (Long cId : catIds) {
+                        jdbcTemplate.update("UPDATE sys_menu SET status = '1' WHERE perms = ?", "lowcode:cat:" + cId);
+                    }
+                }
             }
         } finally {
             DynamicDataSourceContextHolder.poll();
@@ -692,12 +965,17 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
         // 3. 刷新缓存并更新本地安装状态
         refreshCache(subAppId);
 
-        if (isHard) {
-            sysSuiteSubAppMapper.deleteById(installRecord.getId());
-        } else {
-            installRecord.setInstallStatus("0"); // 未安装
-            installRecord.setCurrentVersion("");
-            sysSuiteSubAppMapper.update(installRecord);
+        DynamicDataSourceContextHolder.push("MASTER");
+        try {
+            if (isHard) {
+                sysSuiteSubAppMapper.deleteById(installRecord.getId());
+            } else {
+                installRecord.setInstallStatus("0"); // 未安装
+                installRecord.setCurrentVersion("");
+                sysSuiteSubAppMapper.update(installRecord);
+            }
+        } finally {
+            DynamicDataSourceContextHolder.poll();
         }
 
         log.info("卸载套件 [{}] 完成", suite.getSuiteCode());
@@ -766,58 +1044,75 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
         refreshCache(subAppId);
 
         // 3. 本地生命周期绑定：生成套件并标记为已安装凭证
-        SysSuite suite = sysSuiteMapper.selectByCode(suiteCode);
-        if (suite == null) {
-            suite = new SysSuite();
-            suite.setId(IdUtils.getSnowflakeId());
-            suite.setSuiteCode(suiteCode);
-            suite.setSuiteName(suiteName);
-            suite.setOwnerSubApp(subAppId);
-            suite.setVisibility("1"); // 研发功能重构默认为该应用私有可见
-            suite.setStatus("1"); // 标记为已发布
-            suite.setDelFlag("0");
-            suite.setCreateBy(SecurityUtils.getUsername());
-            suite.setCreateTime(new Date());
-            sysSuiteMapper.insert(suite);
+        SysSuite suite;
+        SysSuiteSubApp install;
+        DynamicDataSourceContextHolder.push("MASTER");
+        try {
+            suite = sysSuiteMapper.selectByCode(suiteCode);
+            if (suite == null) {
+                suite = new SysSuite();
+                suite.setId(IdUtils.getSnowflakeId());
+                suite.setSuiteCode(suiteCode);
+                suite.setSuiteName(suiteName);
+                suite.setOwnerSubApp(subAppId);
+                suite.setVisibility("1"); // 研发功能重构默认为该应用私有可见
+                suite.setStatus("1"); // 标记为已发布
+                suite.setDelFlag("0");
+                suite.setCreateBy(SecurityUtils.getUsername());
+                suite.setCreateTime(new Date());
+                sysSuiteMapper.insert(suite);
 
-            SysSuiteVersion ver = new SysSuiteVersion();
-            ver.setId(IdUtils.getSnowflakeId());
-            ver.setSuiteId(suite.getId());
-            ver.setVersionNum("v1.0.0");
-            ver.setDbScriptPath("");
-            ver.setStatus("0");
-            ver.setCreateBy(SecurityUtils.getUsername());
-            ver.setCreateTime(new Date());
-            sysSuiteVersionMapper.insert(ver);
-        }
+                SysSuiteVersion ver = new SysSuiteVersion();
+                ver.setId(IdUtils.getSnowflakeId());
+                ver.setSuiteId(suite.getId());
+                ver.setVersionNum("v1.0.0");
+                ver.setDbScriptPath("");
+                ver.setStatus("0");
+                ver.setCreateBy(SecurityUtils.getUsername());
+                ver.setCreateTime(new Date());
+                sysSuiteVersionMapper.insert(ver);
+            }
 
-        SysSuiteSubApp install = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, suite.getId());
-        if (install == null) {
-            install = new SysSuiteSubApp();
-            install.setId(IdUtils.getSnowflakeId());
-            install.setSubAppId(subAppId);
-            install.setSuiteId(suite.getId());
-            install.setCurrentVersion("v1.0.0");
-            install.setInstallStatus("2"); // 已安装
-            install.setInstallTime(new Date());
-            install.setUpdateTime(new Date());
-            sysSuiteSubAppMapper.insert(install);
-        } else {
-            install.setInstallStatus("2");
-            install.setCurrentVersion("v1.0.0");
-            install.setUpdateTime(new Date());
-            sysSuiteSubAppMapper.update(install);
+            install = sysSuiteSubAppMapper.selectBySubAppAndSuite(subAppId, suite.getId());
+            if (install == null) {
+                install = new SysSuiteSubApp();
+                install.setId(IdUtils.getSnowflakeId());
+                install.setSubAppId(subAppId);
+                install.setSuiteId(suite.getId());
+                install.setCurrentVersion("v1.0.0");
+                install.setInstallStatus("2"); // 已安装
+                install.setInstallTime(new Date());
+                install.setUpdateTime(new Date());
+                sysSuiteSubAppMapper.insert(install);
+            } else {
+                install.setInstallStatus("2");
+                install.setCurrentVersion("v1.0.0");
+                install.setUpdateTime(new Date());
+                sysSuiteSubAppMapper.update(install);
+            }
+        } finally {
+            DynamicDataSourceContextHolder.poll();
         }
 
         log.info("低代码功能重构成功，本地生命周期已绑定 v1.0.0");
     }
 
     @Override
+    @DataSource(DataSourceType.MASTER)
     public List<SysSuiteSubApp> selectInstallList(SysSuiteSubApp query) {
         return sysSuiteSubAppMapper.selectList(query);
     }
 
     @Override
+    @DataSource(DataSourceType.MASTER)
+    public List<SysSuiteSubApp> selectAllInstallList(String subAppId) {
+        SysSuiteSubApp query = new SysSuiteSubApp();
+        query.setSubAppId(subAppId);
+        return sysSuiteSubAppMapper.selectList(query);
+    }
+
+    @Override
+    @DataSource(DataSourceType.MASTER)
     public List<SysSuiteVersion> selectVersionList(Long suiteId) {
         return sysSuiteVersionMapper.selectListBySuiteId(suiteId);
     }
@@ -980,6 +1275,120 @@ public class SysSuiteServiceImpl implements ISysSuiteService, InitializingBean {
             }
         } catch (Exception e) {
             log.error("清空低代码缓存失败: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 自定义 Jackson 反序列化器，用于在低代码套件打包、解包时
+     * 兼容解析多种日期时间格式（特别是包含 'T' 的 ISO-8601 格式和指定 @JsonFormat pattern 的格式）
+     */
+    public static class FlexibleDateDeserializer extends JsonDeserializer<Date> implements ContextualDeserializer {
+        
+        private final String pattern;
+        
+        public FlexibleDateDeserializer() {
+            this.pattern = null;
+        }
+        
+        public FlexibleDateDeserializer(String pattern) {
+            this.pattern = pattern;
+        }
+
+        @Override
+        public Date deserialize(JsonParser p, DeserializationContext ctxt) throws IOException {
+            String text = p.getText().trim();
+            if (text.isEmpty()) {
+                return null;
+            }
+            
+            // 1. 如果有指定的 pattern，先尝试用指定的 pattern 解析
+            if (pattern != null) {
+                try {
+                    return new SimpleDateFormat(pattern).parse(text);
+                } catch (ParseException e) {
+                    // 忽略，继续尝试其他格式
+                }
+            }
+            
+            // 2. 尝试解析带有 'T' 的 ISO 8601 格式
+            if (text.contains("T")) {
+                String cleanText = text.replace("T", " ");
+                if (cleanText.contains("+")) {
+                    cleanText = cleanText.substring(0, cleanText.indexOf("+"));
+                } else if (cleanText.endsWith("Z")) {
+                    cleanText = cleanText.substring(0, cleanText.length() - 1);
+                }
+                cleanText = cleanText.trim();
+                
+                String[] patterns = {"yyyy-MM-dd HH:mm:ss.SSS", "yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd"};
+                for (String pat : patterns) {
+                    try {
+                        return new SimpleDateFormat(pat).parse(cleanText);
+                    } catch (ParseException e) {
+                        // ignore
+                    }
+                }
+            }
+            
+            // 3. 尝试直接解析 yyyy-MM-dd HH:mm:ss
+            try {
+                return new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").parse(text);
+            } catch (ParseException e) {
+                // ignore
+            }
+            
+            // 4. 尝试解析 yyyy-MM-dd
+            try {
+                return new SimpleDateFormat("yyyy-MM-dd").parse(text);
+            } catch (ParseException e) {
+                // ignore
+            }
+            
+            // 5. 尝试解析时间戳
+            try {
+                return new Date(Long.parseLong(text));
+            } catch (NumberFormatException e) {
+                // ignore
+            }
+            
+            throw new IOException("Cannot deserialize Date from value: " + text);
+        }
+
+        @Override
+        public JsonDeserializer<?> createContextual(DeserializationContext ctxt, BeanProperty property) throws JsonMappingException {
+            if (property != null) {
+                JsonFormat.Value format = ctxt.getAnnotationIntrospector().findFormat(property.getMember());
+                if (format != null && format.getPattern() != null) {
+                    return new FlexibleDateDeserializer(format.getPattern());
+                }
+            }
+            return this;
+        }
+    }
+
+    /**
+     * 递归获取并补全父分类节点
+     */
+    private void fetchParentCategories(Map<String, Object> currentCat, Set<Long> existsIds, List<Map<String, Object>> collector) {
+        Object parentIdVal = currentCat.get("parent_id");
+        if (parentIdVal == null) {
+            return;
+        }
+        Long parentId = Long.valueOf(parentIdVal.toString());
+        if (parentId == 0L || existsIds.contains(parentId)) {
+            return;
+        }
+        try {
+            List<Map<String, Object>> parentList = jdbcTemplate.queryForList(
+                    "SELECT * FROM sys_category_tree WHERE id = ?", parentId);
+            if (parentList != null && !parentList.isEmpty()) {
+                Map<String, Object> parentCat = parentList.get(0);
+                collector.add(parentCat);
+                existsIds.add(parentId);
+                fetchParentCategories(parentCat, existsIds, collector);
+            }
+        } catch (Exception e) {
+            log.warn("补全父分类节点 [{}] 异常: {}", parentId, e.getMessage());
         }
     }
 }

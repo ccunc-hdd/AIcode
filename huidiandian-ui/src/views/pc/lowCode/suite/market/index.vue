@@ -70,7 +70,7 @@
             <div class="card-meta">
               <div class="meta-item">
                 <span class="label">研发源头:</span>
-                <span class="val">{{ item.ownerSubApp || '主系统' }}</span>
+                <span class="val">{{ item.ownerAppName || '主系统' }}</span>
               </div>
               <div class="meta-item">
                 <span class="label">当前版本:</span>
@@ -147,6 +147,18 @@
         </div>
       </template>
     </el-skeleton>
+
+    <!-- 分页 -->
+    <div class="pagination-container" v-if="total > 0">
+      <pagination
+        v-show="total > 0"
+        :total="total"
+        v-model:page="queryParams.pageNum"
+        v-model:limit="queryParams.pageSize"
+        :page-sizes="[6, 12, 18, 24]"
+        @pagination="getList"
+      />
+    </div>
 
     <!-- 功能一键重构向导 Dialog -->
     <el-dialog
@@ -239,7 +251,8 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { listMarketSuite, listInstalls, preCheckSuite, installSuite, upgradeSuite, uninstallSuite, refactorSuite, getSuiteVersions } from '@/api/lowCode/suite'
+import { listMarketSuite, listAllInstalls, preCheckSuite, installSuite, upgradeSuite, uninstallSuite, refactorSuite, getSuiteVersions } from '@/api/lowCode/suite'
+import Pagination from '@/components/Pagination'
 
 const loading = ref(false)
 const suiteList = ref([])
@@ -248,7 +261,7 @@ const installLoading = ref({})
 
 const queryParams = ref({
   pageNum: 1,
-  pageSize: 6,
+  pageSize: 12,
   suiteName: '',
   suiteCode: ''
 })
@@ -257,10 +270,10 @@ const getList = () => {
   loading.value = true
   listMarketSuite(queryParams.value).then(res => {
     const list = res.rows
-    // 查询当前子应用下所有套件的安装关联记录
-    listInstalls({}).then(instRes => {
+    // 不分页拉取所有安装关联记录（专供市场页匹配 installStatus，避免分页后第 11 条之后丢失状态）
+    listAllInstalls().then(instRes => {
       const instMap = {}
-      instRes.rows.forEach(item => {
+      instRes.data.forEach(item => {
         instMap[item.suiteId] = item
       })
       // 把安装关联记录合并到市场列表里展示
@@ -301,6 +314,11 @@ const getInstallStatusText = (status) => {
 
 // 物理安装套件
 const handleInstall = (suite) => {
+  const appId = sessionStorage.getItem('App-Id')
+  if (appId && appId === suite.ownerSubApp) {
+    ElMessage.error('不能安装自己研发并提交的套件！')
+    return
+  }
   installLoading.value[suite.id] = true
   
   // 拉取版本列表，默认安装最新上架版本
@@ -339,6 +357,11 @@ const handleInstall = (suite) => {
 
 // 升级套件
 const handleUpgrade = (suite) => {
+  const appId = sessionStorage.getItem('App-Id')
+  if (appId && appId === suite.ownerSubApp) {
+    ElMessage.error('不能升级自己研发并提交的套件！')
+    return
+  }
   getSuiteVersions(suite.id).then(verRes => {
     if (verRes.data.length === 0) return
     const latestVersion = verRes.data[0].versionNum

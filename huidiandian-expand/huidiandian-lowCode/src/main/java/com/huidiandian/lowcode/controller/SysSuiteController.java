@@ -3,18 +3,27 @@ package com.huidiandian.lowcode.controller;
 import com.huidiandian.common.annotation.Log;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.common.core.domain.model.LoginUser;
 import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.enums.BusinessType;
 import com.huidiandian.common.utils.SecurityUtils;
+import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysSuite;
 import com.huidiandian.lowcode.domain.SysSuiteSubApp;
 import com.huidiandian.lowcode.domain.SysSuiteVersion;
 import com.huidiandian.lowcode.service.ISysSuiteService;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+
+import jakarta.servlet.http.HttpServletRequest;
+
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -51,7 +60,7 @@ public class SysSuiteController extends BaseController {
     public TableDataInfo marketList(@RequestParam(value = "suiteName", required = false) String suiteName,
                                     @RequestParam(value = "suiteCode", required = false) String suiteCode) {
         // 获取当前子应用的 appId 作为过滤条件
-        String subAppId = SecurityUtils.getLoginUser() != null ? SecurityUtils.getLoginUser().getAppId() : "main";
+        String subAppId = getCurrentSubAppId();
         startPage();
         List<SysSuite> list = sysSuiteService.selectMarketList(subAppId, suiteName, suiteCode);
         return getDataTable(list);
@@ -75,6 +84,16 @@ public class SysSuiteController extends BaseController {
         startPage();
         List<SysSuiteSubApp> list = sysSuiteService.selectInstallList(query);
         return getDataTable(list);
+    }
+
+    /**
+     * 不分页查询当前子应用的安装关联记录，专供套件市场页一次性按 suiteId 匹配安装状态使用
+     */
+    @PreAuthorize("@ss.hasPermi('lowcode:suite:market')")
+    @GetMapping("/installs/all")
+    public AjaxResult installsAll() {
+        String subAppId = getCurrentSubAppId();
+        return AjaxResult.success(sysSuiteService.selectAllInstallList(subAppId));
     }
 
     /**
@@ -110,7 +129,8 @@ public class SysSuiteController extends BaseController {
                 req.getDependencies(),
                 req.getVersionNum(),
                 req.getReleaseNote(),
-                req.getModelTableIds()
+                req.getModelTableIds(),
+                req.getPageIds()
         );
         return AjaxResult.success("套件打包上架申请提交成功，请等待管理员审核", ver);
     }
@@ -132,7 +152,7 @@ public class SysSuiteController extends BaseController {
     @PreAuthorize("@ss.hasPermi('lowcode:suite:install')")
     @PostMapping("/preCheck")
     public AjaxResult preCheck(@RequestBody InstallRequest req) {
-        String subAppId = SecurityUtils.getLoginUser() != null ? SecurityUtils.getLoginUser().getAppId() : "main";
+        String subAppId = getCurrentSubAppId();
         sysSuiteService.preCheck(subAppId, req.getSuiteId(), req.getVersionNum());
         return AjaxResult.success("冲突与依赖校验通过，可以安全安装");
     }
@@ -144,7 +164,7 @@ public class SysSuiteController extends BaseController {
     @Log(title = "安装套件", businessType = BusinessType.INSERT)
     @PostMapping("/install")
     public AjaxResult install(@RequestBody InstallRequest req) {
-        String subAppId = SecurityUtils.getLoginUser() != null ? SecurityUtils.getLoginUser().getAppId() : "main";
+        String subAppId = getCurrentSubAppId();
         sysSuiteService.install(subAppId, req.getSuiteId(), req.getVersionNum());
         return AjaxResult.success("套件安装成功");
     }
@@ -156,7 +176,7 @@ public class SysSuiteController extends BaseController {
     @Log(title = "升级套件", businessType = BusinessType.UPDATE)
     @PostMapping("/upgrade")
     public AjaxResult upgrade(@RequestBody InstallRequest req) {
-        String subAppId = SecurityUtils.getLoginUser() != null ? SecurityUtils.getLoginUser().getAppId() : "main";
+        String subAppId = getCurrentSubAppId();
         sysSuiteService.upgrade(subAppId, req.getSuiteId(), req.getVersionNum());
         return AjaxResult.success("套件升级成功");
     }
@@ -168,7 +188,7 @@ public class SysSuiteController extends BaseController {
     @Log(title = "卸载套件", businessType = BusinessType.DELETE)
     @PostMapping("/uninstall")
     public AjaxResult uninstall(@RequestBody UninstallRequest req) {
-        String subAppId = SecurityUtils.getLoginUser() != null ? SecurityUtils.getLoginUser().getAppId() : "main";
+        String subAppId = getCurrentSubAppId();
         sysSuiteService.uninstall(subAppId, req.getSuiteId(), req.isHard());
         return AjaxResult.success("套件卸载成功");
     }
@@ -180,7 +200,7 @@ public class SysSuiteController extends BaseController {
     @Log(title = "功能重构", businessType = BusinessType.UPDATE)
     @PostMapping("/refactor")
     public AjaxResult refactor(@RequestBody RefactorRequest req) {
-        String subAppId = SecurityUtils.getLoginUser() != null ? SecurityUtils.getLoginUser().getAppId() : "main";
+        String subAppId = getCurrentSubAppId();
         sysSuiteService.refactor(subAppId, req.getOldTableName(), req.getSuiteCode(), req.getSuiteName());
         return AjaxResult.success("低代码功能重构成功，已生成本地套件凭证");
     }
@@ -250,5 +270,30 @@ public class SysSuiteController extends BaseController {
         public void setSuiteCode(String suiteCode) { this.suiteCode = suiteCode; }
         public String getSuiteName() { return suiteName; }
         public void setSuiteName(String suiteName) { this.suiteName = suiteName; }
+    }
+
+    /**
+     * 安全获取当前登录用户所属子应用ID
+     */
+    private String getCurrentSubAppId() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes instanceof ServletRequestAttributes) {
+            HttpServletRequest request = ((ServletRequestAttributes) attributes).getRequest();
+            String targetAppId = request.getHeader("X-App-Id");
+            if (StringUtils.isEmpty(targetAppId)) {
+                targetAppId = request.getParameter("X-App-Id");
+            }
+            if (StringUtils.isEmpty(targetAppId)) {
+                targetAppId = request.getParameter("appId");
+            }
+            if (StringUtils.isNotEmpty(targetAppId) && !"_MAIN_".equals(targetAppId)) {
+                return targetAppId;
+            }
+        }
+        LoginUser loginUser = SecurityUtils.getLoginUser();
+        if (loginUser != null && StringUtils.isNotEmpty(loginUser.getAppId())) {
+            return loginUser.getAppId();
+        }
+        return "main";
     }
 }

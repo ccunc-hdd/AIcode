@@ -12,6 +12,7 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="description"    column="description"    />
         <result property="icon"    column="icon"    />
         <result property="ownerSubApp"    column="owner_sub_app"    />
+        <result property="ownerAppName"    column="owner_app_name"    />
         <result property="visibility"    column="visibility"    />
         <result property="status"    column="status"    />
         <result property="delFlag"    column="del_flag"    />
@@ -22,49 +23,55 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     </resultMap>
 
     <sql id="selectSysSuiteVo">
-        select id, suite_code, suite_name, suite_type, description, icon, owner_sub_app, visibility, status, del_flag, create_by, create_time, update_by, update_time from sys_suite
+        select s.id, s.suite_code, s.suite_name, s.suite_type, s.description, s.icon, s.owner_sub_app, s.visibility, s.status, s.del_flag, s.create_by, s.create_time, s.update_by, s.update_time, a.app_name as owner_app_name 
+        from sys_suite s
+        left join sys_app a on s.owner_sub_app = a.app_key
     </sql>
 
     <select id="selectById" parameterType="Long" resultMap="SysSuiteResult">
         <include refid="selectSysSuiteVo"/>
-        where id = #{id} and del_flag = '0'
+        where s.id = #{id} and s.del_flag = '0'
     </select>
 
     <select id="selectByCode" parameterType="String" resultMap="SysSuiteResult">
         <include refid="selectSysSuiteVo"/>
-        where suite_code = #{suiteCode} and del_flag = '0'
+        where s.suite_code = #{suiteCode} and s.del_flag = '0'
     </select>
 
     <select id="selectList" parameterType="SysSuite" resultMap="SysSuiteResult">
         <include refid="selectSysSuiteVo"/>
         <where>
-            del_flag = '0'
-            <if test="suiteCode != null and suiteCode != ''"> and suite_code like concat('%', #{suiteCode}, '%')</if>
-            <if test="suiteName != null and suiteName != ''"> and suite_name like concat('%', #{suiteName}, '%')</if>
-            <if test="suiteType != null and suiteType != ''"> and suite_type = #{suiteType}</if>
-            <if test="ownerSubApp != null and ownerSubApp != ''"> and owner_sub_app = #{ownerSubApp}</if>
-            <if test="visibility != null and visibility != ''"> and visibility = #{visibility}</if>
-            <if test="status != null and status != ''"> and status = #{status}</if>
+            s.del_flag = '0'
+            <if test="suiteCode != null and suiteCode != ''"> and s.suite_code like concat('%', #{suiteCode}, '%')</if>
+            <if test="suiteName != null and suiteName != ''"> and s.suite_name like concat('%', #{suiteName}, '%')</if>
+            <if test="suiteType != null and suiteType != ''"> and s.suite_type = #{suiteType}</if>
+            <if test="ownerSubApp != null and ownerSubApp != ''"> and s.owner_sub_app = #{ownerSubApp}</if>
+            <if test="visibility != null and visibility != ''"> and s.visibility = #{visibility}</if>
+            <if test="status != null and status != ''"> and s.status = #{status}</if>
         </where>
-        order by create_time desc
+        order by s.create_time desc
     </select>
 
     <select id="selectMarketList" resultMap="SysSuiteResult">
         <include refid="selectSysSuiteVo"/>
-        where del_flag = '0' and status = '1'
+        where s.del_flag = '0' and s.status = '1'
         and (
-            visibility = '0'
+            s.visibility = '0'
             <if test="subAppId != null and subAppId != ''">
-                or (visibility = '1' and owner_sub_app = #{subAppId})
-                or (visibility = '2' and exists (
-                    select 1 from sys_suite_allowed_apps a 
-                    where a.suite_id = sys_suite.id and a.sub_app_id = #{subAppId}
+                or (s.visibility = '1' and s.owner_sub_app = #{subAppId})
+                or (s.visibility = '2' and exists (
+                    select 1 from sys_suite_allowed_apps a_allowed 
+                    where a_allowed.suite_id = s.id and a_allowed.sub_app_id = #{subAppId}
                 ))
             </if>
         )
-        <if test="suiteName != null and suiteName != ''"> and suite_name like concat('%', #{suiteName}, '%')</if>
-        <if test="suiteCode != null and suiteCode != ''"> and suite_code like concat('%', #{suiteCode}, '%')</if>
-        order by create_time desc
+        <!-- 谁提交的子应用就不能下载自己提交的套件（直接从市场列表中过滤掉） -->
+        <if test="subAppId != null and subAppId != ''">
+            and (s.owner_sub_app is null or s.owner_sub_app &lt;&gt; #{subAppId})
+        </if>
+        <if test="suiteName != null and suiteName != ''"> and s.suite_name like concat('%', #{suiteName}, '%')</if>
+        <if test="suiteCode != null and suiteCode != ''"> and s.suite_code like concat('%', #{suiteCode}, '%')</if>
+        order by s.create_time desc
     </select>
 
     <insert id="insert" parameterType="SysSuite">
