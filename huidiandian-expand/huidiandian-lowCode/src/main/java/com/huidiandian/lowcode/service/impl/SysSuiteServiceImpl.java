@@ -875,7 +875,10 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             if (modelTablesInMeta != null) {
                 for (Map<String, Object> tableMap : modelTablesInMeta) {
                     String oldTableName = (String) tableMap.get("table_name");
-                    if (oldTableName != null && !oldTableName.startsWith(expectedPrefix)) {
+                    if (oldTableName != null 
+                            && !oldTableName.startsWith(expectedPrefix) 
+                            && !oldTableName.equals("lc_" + suiteCode)
+                            && !oldTableName.equals("lc_" + suiteCode.toLowerCase())) {
                         String newTableName = expectedPrefix + oldTableName.replaceFirst("^lc_", "");
                         tableNameMapping.put(oldTableName, newTableName);
                     }
@@ -1412,7 +1415,9 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         }
 
         String expectedPrefix = "lc_" + suiteCode + "_";
-        if (oldTableName.startsWith(expectedPrefix)) {
+        if (oldTableName.startsWith(expectedPrefix) 
+                || oldTableName.equals("lc_" + suiteCode) 
+                || oldTableName.equals("lc_" + suiteCode.toLowerCase())) {
             throw new ServiceException("该表已经具有合规的套件前缀，无需重构");
         }
 
