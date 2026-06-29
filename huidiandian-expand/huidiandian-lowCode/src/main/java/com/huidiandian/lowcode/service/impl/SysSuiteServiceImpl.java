@@ -935,9 +935,18 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                             boolean replaced = false;
                             for (int k = 0; k < rels.length; k++) {
                                 String r = rels[k].trim();
-                                if (tableNameMapping.containsKey(r)) {
-                                    rels[k] = tableNameMapping.get(r);
-                                    replaced = true;
+                                for (Map.Entry<String, String> entry : sortedMapping) {
+                                    String oldT = entry.getKey();
+                                    String newT = entry.getValue();
+                                    if (r.equals(oldT)) {
+                                        rels[k] = newT;
+                                        replaced = true;
+                                        break;
+                                    } else if (r.startsWith(oldT + "_")) {
+                                        rels[k] = r.replaceFirst("^" + oldT + "_", newT + "_");
+                                        replaced = true;
+                                        break;
+                                    }
                                 }
                             }
                             if (replaced) {
@@ -958,6 +967,9 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                                 String newT = entry.getValue();
                                 vueSource = vueSource.replaceAll("(?<=\\b(table-name|model-name|tableName|modelName|relate)\\s*[:=]\\s*['\"])" + oldT + "(?=['\"])", newT);
                                 vueSource = vueSource.replaceAll("(?<=\\b(table-name|model-name|tableName|modelName|relate)=\")" + oldT + "(?=\")", newT);
+                                // 额外全局替换独立的旧表名单词以及旧表名开头的分类树属性引用
+                                vueSource = vueSource.replaceAll("\\b" + oldT + "\\b", newT);
+                                vueSource = vueSource.replaceAll("\\b" + oldT + "_", newT + "_");
                             }
                             pageMap.put("vue_source", vueSource);
                         }
@@ -985,6 +997,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                                 String oldT = entry.getKey();
                                 String newT = entry.getValue();
                                 executeSql = executeSql.replaceAll("(?i)\\b" + oldT + "\\b", newT);
+                                executeSql = executeSql.replaceAll("(?i)\\b" + oldT + "_", newT + "_");
                             }
                             dsMap.put("execute_sql", executeSql);
                         }
@@ -1080,6 +1093,10 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                                 if (nodeValue.equals(oldT)) {
                                     catMap.put("node_value", newT);
                                     nodeValue = newT; // 更新局部变量
+                                } else if (nodeValue.startsWith(oldT + "_")) {
+                                    String replaced = nodeValue.replaceFirst("^" + oldT + "_", newT + "_");
+                                    catMap.put("node_value", replaced);
+                                    nodeValue = replaced; // 更新局部变量
                                 }
                             }
                         }
@@ -1433,14 +1450,23 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             // 更新模型表元数据表名
             jdbcTemplate.update("UPDATE sys_lc_model_table SET table_name = ? WHERE table_name = ?", newTableName, oldTableName);
 
-            // 更新字段列的 relate 外键引用指向
-            jdbcTemplate.update("UPDATE sys_lc_model_column SET relate = ? WHERE relate = ?", newTableName, oldTableName);
+            // 更新字段列的 relate 外键引用指向 (精确值替换及带下划线的前缀值替换)
+            jdbcTemplate.update("UPDATE sys_lc_model_column SET relate = REPLACE(relate, ?, ?) WHERE relate = ? OR relate LIKE ?",
+                    oldTableName, newTableName, oldTableName, oldTableName + "_%");
+            jdbcTemplate.update("UPDATE sys_lc_model_column SET relate = REPLACE(relate, ?, ?) WHERE relate LIKE ?",
+                    oldTableName + "_", newTableName + "_", "%" + oldTableName + "_%");
 
-            // 更新树分类的 category_type 前缀标识
+            // 更新树分类的 category_type 前缀及精确值标识
+            jdbcTemplate.update("UPDATE sys_category_tree SET category_type = ? WHERE category_type = ?", newTableName, oldTableName);
             jdbcTemplate.update("UPDATE sys_category_tree SET category_type = REPLACE(category_type, ?, ?) WHERE category_type LIKE ?",
                     oldTableName + "_", newTableName + "_", oldTableName + "_%");
+            
+            // 同样，对树分类的 node_value 字段也进行前缀和精确值替换
+            jdbcTemplate.update("UPDATE sys_category_tree SET node_value = ? WHERE node_value = ?", newTableName, oldTableName);
+            jdbcTemplate.update("UPDATE sys_category_tree SET node_value = REPLACE(node_value, ?, ?) WHERE node_value LIKE ?",
+                    oldTableName + "_", newTableName + "_", oldTableName + "_%");
 
-            // 精准正则全文替换页面 Vue 源码中的表名属性引用
+            // 精准正则全文替换页面 Vue 源码中的表名和分类树属性引用
             List<Map<String, Object>> pages = jdbcTemplate.queryForList("SELECT id, vue_source FROM sys_lc_page_source");
             for (Map<String, Object> page : pages) {
                 Long pageId = ((Number) page.get("id")).longValue();
@@ -1450,18 +1476,22 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                     String newSource = vueSource.replaceAll("(?<=\\b(table-name|model-name|tableName|modelName|relate)\\s*[:=]\\s*['\"])" + oldTableName + "(?=['\"])", newTableName);
                     // 正则二：无冒号 attribute 属性
                     newSource = newSource.replaceAll("(?<=\\b(table-name|model-name|tableName|modelName|relate)=\")" + oldTableName + "(?=\")", newTableName);
+                    // 额外全局替换独立的旧表名单词以及旧表名开头的分类树属性引用
+                    newSource = newSource.replaceAll("\\b" + oldTableName + "\\b", newTableName);
+                    newSource = newSource.replaceAll("\\b" + oldTableName + "_", newTableName + "_");
                     
                     jdbcTemplate.update("UPDATE sys_lc_page_source SET vue_source = ? WHERE id = ?", newSource, pageId);
                 }
             }
 
-            // 更新数据服务中的 SQL 表名引用 (边界词匹配)
+            // 更新数据服务中的 SQL 表名引用 (边界词匹配及前缀匹配)
             List<Map<String, Object>> dataServices = jdbcTemplate.queryForList("SELECT id, execute_sql FROM sys_lc_data_service");
             for (Map<String, Object> ds : dataServices) {
                 Long dsId = ((Number) ds.get("id")).longValue();
                 String sql = (String) ds.get("execute_sql");
                 if (sql != null && sql.toLowerCase().contains(oldTableName.toLowerCase())) {
                     String newSql = sql.replaceAll("(?i)\\b" + oldTableName + "\\b", newTableName);
+                    newSql = newSql.replaceAll("(?i)\\b" + oldTableName + "_", newTableName + "_");
                     jdbcTemplate.update("UPDATE sys_lc_data_service SET execute_sql = ? WHERE id = ?", newSql, dsId);
                 }
             }
