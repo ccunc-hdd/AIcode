@@ -3,6 +3,9 @@ package com.huidiandian.common.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import com.huidiandian.common.utils.StringUtils;
+
 /**
  * 读取项目相关配置
  *
@@ -109,8 +112,8 @@ public class Config {
      * 获取应用隔离的基础路径 (带 appKey)
      */
     public static String getAppProfilePath() {
-        String appKey = com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder.getDataSourceType();
-        if (com.huidiandian.common.utils.StringUtils.isEmpty(appKey) || "master".equals(appKey)) {
+        String appKey = DynamicDataSourceContextHolder.getDataSourceType();
+        if (StringUtils.isEmpty(appKey) || "master".equals(appKey) || "main".equals(appKey)) {
             return getProfilePath();
         }
         return getProfilePath() + "/" + appKey;

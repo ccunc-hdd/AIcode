@@ -6,11 +6,14 @@ import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.common.config.Config;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.mapper.SysSuiteMapper;
 import com.huidiandian.lowcode.mapper.SysSuiteVersionMapper;
 import com.huidiandian.lowcode.domain.SysSuite;
 import com.huidiandian.lowcode.domain.SysSuiteVersion;
+import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,13 +30,14 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 套件审核通过后的 AI 静默编译服务。
+ * 套件审核通过后的 AI 静默编译与在线物理编译服务。
  * <p>
  * 流程：
  * <ol>
  *   <li>读取套件元数据大 JSON，提取所有 sys_lc_page_source 记录</li>
  *   <li>对 vue_source 为空的页面，调用 {@link LowcodeWritePipeline} 静默编译</li>
  *   <li>将编译结果（vue_source）回写到大 JSON 物理文件，供安装方直接下载使用</li>
+ *   <li>对每个已编译的页面执行在线物理编译（Vite 构建），生成 Federation 模块产物</li>
  * </ol>
  * </p>
  */
@@ -55,6 +59,9 @@ public class SuiteAiCompileService {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private SysLcDynamicPageService dynamicPageService;
 
     /**
      * 审核通过后，异步触发指定套件最新版本的 AI 静默编译。
@@ -187,6 +194,85 @@ public class SuiteAiCompileService {
         // 2. 将更新后的 bigMetadata（含 vue_source）覆盖写回物理文件
         OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValue(metaFile, bigMetadata);
         log.info("[SuiteCompile] 大JSON回写完成，编译: {}, 跳过: {}, 总计: {}", compiled, skipped, total);
+
+        // 3. 对套件源子应用中的页面执行在线物理编译，确保审核通过后页面可正常访问
+        triggerPagePhysicalBuild(suite, pageSources, bigMetadata);
+    }
+
+    /**
+     * 对 AI 编译完成的页面执行在线物理编译（Vite 构建），
+     * 生成 Federation 模块产物，防止页面访问 404。
+     */
+    private void triggerPagePhysicalBuild(SysSuite suite,
+                                          List<Map<String, Object>> pageSources,
+                                          Map<String, Object> bigMetadata) {
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> pageRegistries =
+                (List<Map<String, Object>>) bigMetadata.get("sys_lc_page_registry");
+
+        if (pageSources == null || pageSources.isEmpty()) {
+            return;
+        }
+
+        int buildCount = 0;
+        int buildSkipped = 0;
+        for (Map<String, Object> pageMap : pageSources) {
+            String pageCode = (String) pageMap.get("page_code");
+            String vueSource = (String) pageMap.get("vue_source");
+            if (StringUtils.isEmpty(vueSource)) {
+                buildSkipped++;
+                continue;
+            }
+
+            String terminalType = (String) pageMap.get("terminal_type");
+            Object modelIdObj = pageMap.get("model_id");
+            Long modelId = (modelIdObj != null) ? Long.valueOf(modelIdObj.toString()) : null;
+            String pageCategory = pageMap.get("page_category") != null
+                    ? pageMap.get("page_category").toString() : null;
+
+            // 从 registry 获取 route_path
+            String routePath = null;
+            if (pageRegistries != null) {
+                for (Map<String, Object> reg : pageRegistries) {
+                    String rCode = (String) reg.get("page_code");
+                    String rTerminal = (String) reg.get("terminal_type");
+                    Object rModelIdObj = reg.get("model_id");
+                    Long rModelId = (rModelIdObj != null) ? Long.valueOf(rModelIdObj.toString()) : null;
+
+                    if (pageCode.equals(rCode) && terminalType.equals(rTerminal)
+                            && ((modelId == null && rModelId == null)
+                            || (modelId != null && modelId.equals(rModelId)))) {
+                        routePath = (String) reg.get("route_path");
+                        break;
+                    }
+                }
+            }
+
+            if (StringUtils.isEmpty(routePath)) {
+                log.warn("[SuiteCompile] 页面 [{}] 无路由信息，跳过在线编译", pageCode);
+                buildSkipped++;
+                continue;
+            }
+
+            try {
+                String nextVersion = dynamicPageService.getNextVersion(pageCode, terminalType, modelId);
+                PagePublishDTO dto = new PagePublishDTO();
+                dto.setPageCode(pageCode);
+                dto.setVersionNum(nextVersion);
+                dto.setRoutePath(routePath);
+                dto.setTerminalType(terminalType);
+                dto.setModelId(modelId);
+                dto.setPageCategory(pageCategory);
+                dynamicPageService.executePublish(dto);
+                buildCount++;
+                log.info("[SuiteCompile] 页面 [{}] 在线编译成功，版本: {}", pageCode, nextVersion);
+            } catch (Exception e) {
+                log.error("[SuiteCompile] 页面 [{}] 在线编译失败: {}", pageCode, e.getMessage(), e);
+                buildSkipped++;
+            }
+        }
+        log.info("[SuiteCompile] 在线编译完成，成功: {}, 跳过: {}, 总页面: {}",
+                buildCount, buildSkipped, pageSources.size());
     }
 
     /**

@@ -22,7 +22,10 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import com.huidiandian.common.annotation.DataSource;
 import com.huidiandian.common.enums.DataSourceType;
 import org.springframework.context.annotation.Lazy;
@@ -157,6 +160,16 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
+
+    private TransactionTemplate metadataTxTemplate() {
+        TransactionTemplate template = new TransactionTemplate(transactionManager);
+        template.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        template.setIsolationLevel(TransactionDefinition.ISOLATION_DEFAULT);
+        return template;
+    }
 
     @Autowired
     private SysLcDynamicPageService dynamicPageService;
@@ -879,6 +892,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         File frontTargetFolder = null;
         boolean isSuccess = false;
         String errorMessage = null;
+        List<String> createdTables = new ArrayList<>();
 
         try {
             // 2. 前置冲突校验
@@ -918,16 +932,25 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             List<Map<String, Object>> modelTablesInMeta = (List<Map<String, Object>>) metaData.get("sys_lc_model_table");
             Map<String, String> tableNameMapping = new HashMap<>();
             String suiteCode = suite.getSuiteCode();
-            String expectedPrefix = "lc_" + suiteCode + "_";
+            String expectedSuffix = "_" + suiteCode.toLowerCase();
             if (modelTablesInMeta != null) {
                 for (Map<String, Object> tableMap : modelTablesInMeta) {
                     String oldTableName = (String) tableMap.get("table_name");
-                    if (oldTableName != null 
-                            && !oldTableName.startsWith(expectedPrefix) 
-                            && !oldTableName.equals("lc_" + suiteCode)
-                            && !oldTableName.equals("lc_" + suiteCode.toLowerCase())) {
-                        String newTableName = expectedPrefix + oldTableName.replaceFirst("^lc_", "");
-                        tableNameMapping.put(oldTableName, newTableName);
+                    if (oldTableName != null) {
+                        String lowerName = oldTableName.toLowerCase();
+                        boolean needsRename;
+                        if (lowerName.endsWith(expectedSuffix)) {
+                            // 防范巧合匹配：表名虽以 _套件编码 结尾，但去掉后缀后主体过短
+                            // 如 lc_gzjh 与套件编码 gzjh，去掉 _gzjh 后只剩 lc，实为前缀+编码的巧合
+                            String prefixPart = oldTableName.substring(0, oldTableName.length() - expectedSuffix.length());
+                            needsRename = prefixPart.length() < 3;
+                        } else {
+                            needsRename = true;
+                        }
+                        if (needsRename) {
+                            String newTableName = oldTableName + "_" + suiteCode.toLowerCase();
+                            tableNameMapping.put(oldTableName, newTableName);
+                        }
                     }
                 }
             }
@@ -1165,111 +1188,18 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             log.info("切换数据源至 [{}]，执行物理建表...", subAppId);
             DynamicDataSourceContextHolder.push(subAppId);
             try {
-                // 逐条执行 DDL 语句
-                String[] sqlStatements = ddlSql.split(";");
-                for (String sql : sqlStatements) {
-                    if (sql != null && !sql.trim().isEmpty()) {
-                        jdbcTemplate.execute(sql.trim());
-                    }
-                }
+                // 阶段一：执行 DDL 建表（MySQL DDL 隐式提交，必须独立阶段并支持回滚）
+                createdTables = executeDdlWithRollback(ddlSql);
+                log.info("物理建表成功，共创建/确认表 [{}] 张: {}", createdTables.size(), createdTables);
 
-                // 5. 导入元数据 (使用 REPLACE INTO 幂等写入)
-                log.info("开始在租户下导入套件元数据...");
-                
-                // 定制化升级保护：如果是升级，先获取当前已被用户定制的页面编码列表
-                Set<String> customizedPages = new HashSet<>();
-                if (isUpgrade) {
-                    List<String> list = jdbcTemplate.query(
-                        "SELECT page_code FROM sys_lc_page_source WHERE is_customized = '1'",
-                        (rs, rowNum) -> rs.getString("page_code")
-                    );
-                    customizedPages.addAll(list);
-                }
-
-                replaceIntoTable("sys_lc_model_table", (List<Map<String, Object>>) metaData.get("sys_lc_model_table"));
-                replaceIntoTable("sys_lc_model_column", (List<Map<String, Object>>) metaData.get("sys_lc_model_column"));
-                
-                // 页面特殊导入（应用定制保护）
-                List<Map<String, Object>> pageSources = (List<Map<String, Object>>) metaData.get("sys_lc_page_source");
-                List<Map<String, Object>> filteredPages = new ArrayList<>();
-                if (pageSources != null) {
-                    for (Map<String, Object> page : pageSources) {
-                        String pageCode = (String) page.get("page_code");
-                        if (customizedPages.contains(pageCode)) {
-                            log.info("检测到页面 [{}] 已被子应用定制，升级时自动跳过覆盖", pageCode);
-                            continue;
-                        }
-                        filteredPages.add(page);
-                    }
-                    replaceIntoTable("sys_lc_page_source", filteredPages);
-                }
-
-                replaceIntoTable("sys_lc_page_registry", (List<Map<String, Object>>) metaData.get("sys_lc_page_registry"));
-                replaceIntoTable("sys_lc_data_service", (List<Map<String, Object>>) metaData.get("sys_lc_data_service"));
-                replaceIntoTable("sys_category_tree", (List<Map<String, Object>>) metaData.get("sys_category_tree"));
-
-                // 自动批量导入菜单数据
-                List<Map<String, Object>> menusInMeta = (List<Map<String, Object>>) metaData.get("sys_menu");
-                if (menusInMeta != null && !menusInMeta.isEmpty()) {
-                    replaceIntoTable("sys_menu", menusInMeta);
-                    log.info("成功在租户下导入菜单元数据条数: {}", menusInMeta.size());
-                }
-
-                // 自动为安装的页面在子应用下执行物理编译生成，防止访问 404
-                List<Map<String, Object>> pageRegistries = (List<Map<String, Object>>) metaData.get("sys_lc_page_registry");
-                if (filteredPages != null && !filteredPages.isEmpty()) {
-                    log.info("开始在租户 [{}] 下对套件动态页面执行物理发布编译...", subAppId);
-                    for (Map<String, Object> pageMap : filteredPages) {
-                        String pageCode = (String) pageMap.get("page_code");
-                        String terminalType = (String) pageMap.get("terminal_type");
-                        Object modelIdObj = pageMap.get("model_id");
-                        Long modelId = (modelIdObj != null) ? Long.valueOf(modelIdObj.toString()) : null;
-                        String pageCategory = pageMap.get("page_category") != null ? pageMap.get("page_category").toString() : null;
-
-                        String routePath = null;
-                        String currentVersion = "v1.0.0";
-                        if (pageRegistries != null) {
-                            for (Map<String, Object> reg : pageRegistries) {
-                                String rCode = (String) reg.get("page_code");
-                                String rTerminal = (String) reg.get("terminal_type");
-                                Object rModelIdObj = reg.get("model_id");
-                                Long rModelId = (rModelIdObj != null) ? Long.valueOf(rModelIdObj.toString()) : null;
-
-                                if (pageCode.equals(rCode) && terminalType.equals(rTerminal)
-                                        && ((modelId == null && rModelId == null) || (modelId != null && modelId.equals(rModelId)))) {
-                                    routePath = (String) reg.get("route_path");
-                                    if (reg.get("current_version") != null && !reg.get("current_version").toString().isEmpty()) {
-                                        currentVersion = reg.get("current_version").toString();
-                                    }
-                                    break;
-                                }
-                            }
-                        }
-
-                        if (routePath != null) {
-                            try {
-                                PagePublishDTO publishDTO = new PagePublishDTO();
-                                publishDTO.setPageCode(pageCode);
-                                publishDTO.setVersionNum(currentVersion);
-                                publishDTO.setRoutePath(routePath);
-                                publishDTO.setTerminalType(terminalType);
-                                publishDTO.setModelId(modelId);
-                                publishDTO.setPageCategory(pageCategory);
-
-                                dynamicPageService.executePublish(publishDTO);
-                                log.info("成功在租户 [{}] 下对页面 [{}] 执行发布编译", subAppId, pageCode);
-                            } catch (Exception pubEx) {
-                                log.error("在租户 [{}] 下对页面 [{}] 执行物理编译发布失败，触发保底菜单生成: {}", subAppId, pageCode, pubEx.getMessage());
-                                try {
-                                    SysLcPageSource sourceEntity = mapToEntity(pageMap, SysLcPageSource.class);
-                                    dynamicPageService.autoCreateMenu(sourceEntity, routePath, null);
-                                    log.info("已在租户 [{}] 下为页面 [{}] 自动执行菜单保底生成", subAppId, pageCode);
-                                } catch (Exception menuEx) {
-                                    log.error("自动在租户 [{}] 下为页面 [{}] 生成保底菜单失败: {}", subAppId, pageCode, menuEx.getMessage(), menuEx);
-                                }
-                            }
-                        }
-                    }
+                // 阶段二：在独立事务内导入元数据 + 菜单 + 自动发布（任一失败整体回滚）
+                try {
+                    metadataTxTemplate().executeWithoutResult(status -> doImportMetadataAndPublish(metaData, isUpgrade, subAppId));
+                } catch (Exception importEx) {
+                    // 元数据导入事务失败时，先把已经创建出来的物理表清理掉，再把异常往上抛
+                    log.error("套件元数据导入失败，开始回滚已建物理表", importEx);
+                    rollbackCreatedTables(createdTables);
+                    throw importEx;
                 }
 
             } finally {
@@ -1285,6 +1215,17 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         } catch (Exception e) {
             errorMessage = e.getMessage() != null ? e.getMessage() : e.toString();
             log.error("套件物理安装流水线异常！触发软回滚恢复: {}", errorMessage, e);
+            // 兜底：异常未必来自 import 阶段，但只要 DDL 阶段已经建表就尝试清理，避免脏数据残留
+            try {
+                DynamicDataSourceContextHolder.push(subAppId);
+                if (createdTables != null && !createdTables.isEmpty()) {
+                    rollbackCreatedTables(createdTables);
+                }
+            } catch (Exception rollbackEx) {
+                log.error("DDL 回滚清理失败: {}", rollbackEx.getMessage(), rollbackEx);
+            } finally {
+                DynamicDataSourceContextHolder.poll();
+            }
         } finally {
             // 8. 更新本地安装状态与时间
             DynamicDataSourceContextHolder.push("MASTER");
@@ -1620,6 +1561,317 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             }
             sql.append(") ").append(values).append(")");
             jdbcTemplate.update(sql.toString(), args.toArray());
+        }
+    }
+
+    /**
+     * 阶段二：导入套件元数据 + 菜单元数据 + 页面自动发布编译。
+     * 该方法必须运行在事务上下文（{@code PROPAGATION_REQUIRES_NEW}）内，任一异常会触发整体回滚。
+     */
+    private void doImportMetadataAndPublish(Map<String, Object> metaData, boolean isUpgrade, String subAppId) {
+        log.info("开始在租户下导入套件元数据...");
+
+        // 定制化升级保护：先取当前已被用户定制的页面编码列表
+        Set<String> customizedPages = new HashSet<>();
+        if (isUpgrade) {
+            List<String> list = jdbcTemplate.query(
+                "SELECT page_code FROM sys_lc_page_source WHERE is_customized = '1'",
+                (rs, rowNum) -> rs.getString("page_code")
+            );
+            customizedPages.addAll(list);
+        }
+
+        replaceIntoTable("sys_lc_model_table", (List<Map<String, Object>>) metaData.get("sys_lc_model_table"));
+        replaceIntoTable("sys_lc_model_column", (List<Map<String, Object>>) metaData.get("sys_lc_model_column"));
+
+        // 页面特殊导入（应用定制保护）
+        List<Map<String, Object>> pageSources = (List<Map<String, Object>>) metaData.get("sys_lc_page_source");
+        List<Map<String, Object>> filteredPages = new ArrayList<>();
+        if (pageSources != null) {
+            for (Map<String, Object> page : pageSources) {
+                String pageCode = (String) page.get("page_code");
+                if (customizedPages.contains(pageCode)) {
+                    log.info("检测到页面 [{}] 已被子应用定制，升级时自动跳过覆盖", pageCode);
+                    continue;
+                }
+                filteredPages.add(page);
+            }
+            replaceIntoTable("sys_lc_page_source", filteredPages);
+        }
+
+        replaceIntoTable("sys_lc_page_registry", (List<Map<String, Object>>) metaData.get("sys_lc_page_registry"));
+        replaceIntoTable("sys_lc_data_service", (List<Map<String, Object>>) metaData.get("sys_lc_data_service"));
+        replaceIntoTable("sys_category_tree", (List<Map<String, Object>>) metaData.get("sys_category_tree"));
+
+        // 自动批量导入菜单数据
+        List<Map<String, Object>> menusInMeta = (List<Map<String, Object>>) metaData.get("sys_menu");
+        if (menusInMeta != null && !menusInMeta.isEmpty()) {
+            replaceIntoTable("sys_menu", menusInMeta);
+            log.info("成功在租户下导入菜单元数据条数: {}", menusInMeta.size());
+        }
+
+        // 自动为安装的页面在子应用下执行物理编译生成，防止访问 404
+        List<Map<String, Object>> pageRegistries = (List<Map<String, Object>>) metaData.get("sys_lc_page_registry");
+        if (filteredPages != null && !filteredPages.isEmpty()) {
+            log.info("开始在租户 [{}] 下对套件动态页面执行物理发布编译...", subAppId);
+            for (Map<String, Object> pageMap : filteredPages) {
+                String pageCode = (String) pageMap.get("page_code");
+                String terminalType = (String) pageMap.get("terminal_type");
+                Object modelIdObj = pageMap.get("model_id");
+                Long modelId = (modelIdObj != null) ? Long.valueOf(modelIdObj.toString()) : null;
+                String pageCategory = pageMap.get("page_category") != null ? pageMap.get("page_category").toString() : null;
+
+                String routePath = null;
+                String currentVersion = "v1.0.0";
+                if (pageRegistries != null) {
+                    for (Map<String, Object> reg : pageRegistries) {
+                        String rCode = (String) reg.get("page_code");
+                        String rTerminal = (String) reg.get("terminal_type");
+                        Object rModelIdObj = reg.get("model_id");
+                        Long rModelId = (rModelIdObj != null) ? Long.valueOf(rModelIdObj.toString()) : null;
+
+                        if (pageCode.equals(rCode) && terminalType.equals(rTerminal)
+                                && ((modelId == null && rModelId == null) || (modelId != null && modelId.equals(rModelId)))) {
+                            routePath = (String) reg.get("route_path");
+                            if (reg.get("current_version") != null && !reg.get("current_version").toString().isEmpty()) {
+                                currentVersion = reg.get("current_version").toString();
+                            }
+                            break;
+                        }
+                    }
+                }
+
+                if (routePath != null) {
+                    try {
+                        PagePublishDTO publishDTO = new PagePublishDTO();
+                        publishDTO.setPageCode(pageCode);
+                        publishDTO.setVersionNum(currentVersion);
+                        publishDTO.setRoutePath(routePath);
+                        publishDTO.setTerminalType(terminalType);
+                        publishDTO.setModelId(modelId);
+                        publishDTO.setPageCategory(pageCategory);
+
+                        // 在独立事务中执行页面发布编译，避免发布失败污染主导入事务
+                        metadataTxTemplate().executeWithoutResult(pubStatus -> {
+                            try {
+                                dynamicPageService.executePublish(publishDTO);
+                            } catch (RuntimeException e) {
+                                throw e;
+                            } catch (Exception e) {
+                                throw new RuntimeException(e);
+                            }
+                        });
+                        log.info("成功在租户 [{}] 下对页面 [{}] 执行发布编译", subAppId, pageCode);
+                    } catch (Exception pubEx) {
+                        log.error("在租户 [{}] 下对页面 [{}] 执行物理编译发布失败，触发保底菜单生成: {}", subAppId, pageCode, pubEx.getMessage());
+                        try {
+                            SysLcPageSource sourceEntity = mapToEntity(pageMap, SysLcPageSource.class);
+                            final String finalRoutePath = routePath;
+                            metadataTxTemplate().executeWithoutResult(menuStatus ->
+                                    dynamicPageService.autoCreateMenu(sourceEntity, finalRoutePath, null));
+                            log.info("已在租户 [{}] 下为页面 [{}] 自动执行菜单保底生成", subAppId, pageCode);
+                        } catch (Exception menuEx) {
+                            // 编译与保底菜单两道工序都失败时，必须冒泡让事务整体回滚，避免出现半成品页面
+                            throw new ServiceException("页面 [" + pageCode + "] 发布与保底菜单生成均失败: " + menuEx.getMessage()).setDetailMessage(menuEx.getMessage());
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /**
+     * 拆分 DDL 脚本：逐字符扫描，跳过单行注释(--)与多行注释(/* *\/)、字符串字面量、单引号字符串，
+     * 只在语句外的分号处切分，避免注释内或字符串内的分号被误切。
+     * 该实现足以应付由 SHOW CREATE TABLE 生成的建表脚本。
+     */
+    private List<String> splitSqlStatements(String ddlSql) {
+        List<String> statements = new ArrayList<>();
+        if (ddlSql == null || ddlSql.isEmpty()) {
+            return statements;
+        }
+        StringBuilder current = new StringBuilder();
+        int len = ddlSql.length();
+        int i = 0;
+        while (i < len) {
+            char ch = ddlSql.charAt(i);
+            // 多行注释
+            if (ch == '/' && i + 1 < len && ddlSql.charAt(i + 1) == '*') {
+                int end = ddlSql.indexOf("*/", i + 2);
+                if (end < 0) {
+                    // 未闭合的注释：视为直到结尾
+                    i = len;
+                } else {
+                    i = end + 2;
+                }
+                continue;
+            }
+            // 单行注释
+            if (ch == '-' && i + 1 < len && ddlSql.charAt(i + 1) == '-') {
+                int nl = ddlSql.indexOf('\n', i + 2);
+                if (nl < 0) {
+                    i = len;
+                } else {
+                    current.append(ddlSql, i, nl);
+                    i = nl;
+                }
+                continue;
+            }
+            // 反引号/双引号包裹的标识符
+            if (ch == '`' || ch == '"') {
+                char quote = ch;
+                current.append(ch);
+                i++;
+                while (i < len) {
+                    char c = ddlSql.charAt(i);
+                    current.append(c);
+                    if (c == '\\' && i + 1 < len) {
+                        current.append(ddlSql.charAt(i + 1));
+                        i += 2;
+                        continue;
+                    }
+                    if (c == quote) {
+                        i++;
+                        break;
+                    }
+                    i++;
+                }
+                continue;
+            }
+            // 单引号字符串
+            if (ch == '\'') {
+                current.append(ch);
+                i++;
+                while (i < len) {
+                    char c = ddlSql.charAt(i);
+                    current.append(c);
+                    if (c == '\\' && i + 1 < len) {
+                        current.append(ddlSql.charAt(i + 1));
+                        i += 2;
+                        continue;
+                    }
+                    if (c == '\'') {
+                        // 处理 SQL 标准的 '' 转义
+                        if (i + 1 < len && ddlSql.charAt(i + 1) == '\'') {
+                            current.append('\'');
+                            i += 2;
+                            continue;
+                        }
+                        i++;
+                        break;
+                    }
+                    i++;
+                }
+                continue;
+            }
+            // 语句分界
+            if (ch == ';') {
+                String stmt = current.toString().trim();
+                if (!stmt.isEmpty()) {
+                    statements.add(stmt);
+                }
+                current.setLength(0);
+                i++;
+                continue;
+            }
+            current.append(ch);
+            i++;
+        }
+        String tail = current.toString().trim();
+        if (!tail.isEmpty()) {
+            statements.add(tail);
+        }
+        return statements;
+    }
+
+    /**
+     * 阶段一：执行 DDL 建表，并记录本阶段已建的物理表名，便于后续阶段失败时回滚。
+     * MySQL 的 DDL 默认隐式提交，所以无法依赖事务回滚；必须显式 DROP。
+     */
+    private List<String> executeDdlWithRollback(String ddlSql) {
+        List<String> createdTables = new ArrayList<>();
+        List<String> statements = splitSqlStatements(ddlSql);
+        try {
+            for (String stmt : statements) {
+                String upper = stmt.toUpperCase();
+                // 仅记录 CREATE TABLE 语句涉及的物理表名（用反引号或裸名均可）
+                if (upper.startsWith("CREATE TABLE")) {
+                    String tName = extractTableNameFromCreate(stmt);
+                    if (tName != null) {
+                        createdTables.add(tName);
+                    }
+                }
+                jdbcTemplate.execute(stmt);
+            }
+        } catch (Exception e) {
+            // 任意一条 DDL 失败，立即清理本阶段已建表并抛出
+            log.error("DDL 执行失败，开始回滚已建物理表: {}", createdTables, e);
+            rollbackCreatedTables(createdTables);
+            throw new ServiceException("执行物理建表DDL失败: " + e.getMessage()).setDetailMessage(e.getMessage());
+        }
+        return createdTables;
+    }
+
+    /**
+     * 从 CREATE TABLE [IF NOT EXISTS] `table_name` 语句中提取表名。
+     */
+    private String extractTableNameFromCreate(String stmt) {
+        if (stmt == null) {
+            return null;
+        }
+        String[] tokens = stmt.split("\\s+");
+        for (int k = 0; k < tokens.length - 1; k++) {
+            if ("TABLE".equalsIgnoreCase(tokens[k])) {
+                String next = tokens[k + 1];
+                if ("IF".equalsIgnoreCase(next)) {
+                    // CREATE TABLE IF NOT EXISTS `xxx`
+                    for (int m = k + 2; m < tokens.length; m++) {
+                        String t = tokens[m];
+                        if (!"NOT".equalsIgnoreCase(t) && !"EXISTS".equalsIgnoreCase(t)) {
+                            return stripQuotes(t);
+                        }
+                    }
+                    return null;
+                }
+                return stripQuotes(next);
+            }
+        }
+        return null;
+    }
+
+    private String stripQuotes(String name) {
+        if (name == null) {
+            return null;
+        }
+        String t = name.trim();
+        if (t.length() >= 2 && (t.charAt(0) == '`' && t.charAt(t.length() - 1) == '`'
+                || t.charAt(0) == '"' && t.charAt(t.length() - 1) == '"')) {
+            return t.substring(1, t.length() - 1);
+        }
+        // 去掉尾部括号或分号残留
+        int paren = t.indexOf('(');
+        if (paren > 0) {
+            t = t.substring(0, paren);
+        }
+        return t.trim();
+    }
+
+    /**
+     * 清理阶段一中已经创建出来的物理表。逆序 DROP，避免外键依赖顺序错误。
+     */
+    private void rollbackCreatedTables(List<String> createdTables) {
+        if (createdTables == null || createdTables.isEmpty()) {
+            return;
+        }
+        List<String> reversed = new ArrayList<>(createdTables);
+        Collections.reverse(reversed);
+        for (String tName : reversed) {
+            try {
+                jdbcTemplate.execute("DROP TABLE IF EXISTS `" + tName.replace("`", "") + "`");
+                log.warn("DDL 回滚：清理已建物理表 [{}]", tName);
+            } catch (Exception dropEx) {
+                log.error("DDL 回滚清理表 [{}] 失败: {}", tName, dropEx.getMessage());
+            }
         }
     }
 
