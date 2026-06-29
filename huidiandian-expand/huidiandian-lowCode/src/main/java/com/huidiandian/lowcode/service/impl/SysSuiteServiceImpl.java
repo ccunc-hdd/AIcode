@@ -14,6 +14,7 @@ import com.huidiandian.lowcode.domain.event.SuitePublishedEvent;
 import com.huidiandian.lowcode.service.ISysSuiteService;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.lowcode.validator.SuitePackValidator;
+import com.huidiandian.lowcode.dto.PagePublishDTO;
 import org.springframework.context.ApplicationEventPublisher;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -197,21 +198,51 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
 
         log.info("开始对应用套件 [{}] 进行打包自检，版本: {}", suiteCode, versionNum);
 
-        // 1. 级联拉取元数据
+        // 1. 级联拉取元数据（支持关联表递归级联打包）
         List<SysLcModelTable> modelTables = new ArrayList<>();
         List<SysLcModelColumn> columns = new ArrayList<>();
         List<SysLcPageSource> pages = new ArrayList<>();
         List<SysLcPageRegistry> registries = new ArrayList<>();
         List<SysLcDataService> dataServices = new ArrayList<>();
 
-        for (Long tableId : modelTableIds) {
+        Set<Long> processedTableIds = new LinkedHashSet<>(modelTableIds);
+        List<Long> tableIdList = new ArrayList<>(modelTableIds);
+
+        for (int i = 0; i < tableIdList.size(); i++) {
+            Long tableId = tableIdList.get(i);
             Map<String, Object> tableMap = jdbcTemplate.queryForMap("SELECT * FROM sys_lc_model_table WHERE id = ?", tableId);
             SysLcModelTable table = mapToEntity(tableMap, SysLcModelTable.class);
             modelTables.add(table);
 
             List<Map<String, Object>> colList = jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_column WHERE table_id = ?", tableId);
             for (Map<String, Object> cMap : colList) {
-                columns.add(mapToEntity(cMap, SysLcModelColumn.class));
+                SysLcModelColumn column = mapToEntity(cMap, SysLcModelColumn.class);
+                columns.add(column);
+
+                // 递归抓取被此字段 relate 关联的其他模型表
+                String relate = column.getRelate();
+                if (StringUtils.isNotEmpty(relate)) {
+                    String[] relateTables = relate.split(",");
+                    for (String tbl : relateTables) {
+                        tbl = tbl.trim();
+                        if (StringUtils.isEmpty(tbl) || tbl.startsWith("sys_") || tbl.startsWith("gen_") || "ry_config".equalsIgnoreCase(tbl)) {
+                            continue;
+                        }
+                        try {
+                            List<Map<String, Object>> tList = jdbcTemplate.queryForList("SELECT id FROM sys_lc_model_table WHERE table_name = ?", tbl);
+                            if (tList != null && !tList.isEmpty()) {
+                                Long relTableId = Long.valueOf(tList.get(0).get("id").toString());
+                                if (!processedTableIds.contains(relTableId)) {
+                                    processedTableIds.add(relTableId);
+                                    tableIdList.add(relTableId);
+                                    log.info("[SuitePack] 套件打包级联补充关联模型表: {} (ID: {})", tbl, relTableId);
+                                }
+                            }
+                        } catch (Exception ex) {
+                            log.warn("检查字段关联表 [{}] 属性异常: {}", tbl, ex.getMessage());
+                        }
+                    }
+                }
             }
 
             List<Map<String, Object>> pList = jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_source WHERE model_id = ?", tableId);
@@ -285,8 +316,9 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
 
         // 3. 构建元数据大 JSON
         Map<String, Object> bigMetadata = new HashMap<>();
-        bigMetadata.put("sys_lc_model_table", jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_table WHERE id IN (" + listToCsv(modelTableIds) + ")"));
-        bigMetadata.put("sys_lc_model_column", jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_column WHERE table_id IN (" + listToCsv(modelTableIds) + ")"));
+        List<Long> finalPackTableIds = new ArrayList<>(processedTableIds);
+        bigMetadata.put("sys_lc_model_table", jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_table WHERE id IN (" + listToCsv(finalPackTableIds) + ")"));
+        bigMetadata.put("sys_lc_model_column", jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_column WHERE table_id IN (" + listToCsv(finalPackTableIds) + ")"));
 
         List<Long> allPageIds = new ArrayList<>();
         for (SysLcPageSource p : pages) {
@@ -314,58 +346,195 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             bigMetadata.put("sys_lc_page_registry", jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_registry WHERE id IN (" + listToCsv(allRegistryIds) + ")"));
         }
 
-        bigMetadata.put("sys_lc_data_service", jdbcTemplate.queryForList("SELECT * FROM sys_lc_data_service WHERE model_id IN (" + listToCsv(modelTableIds) + ")"));
+        bigMetadata.put("sys_lc_data_service", jdbcTemplate.queryForList("SELECT * FROM sys_lc_data_service WHERE model_id IN (" + listToCsv(finalPackTableIds) + ")"));
 
-        // 级联查询树分类
-        // 1. 优先查出带有前缀规范的分类树节点
-        List<Map<String, Object>> categoryTrees = jdbcTemplate.queryForList(
+        // 级联查询并补全树分类（通用树节点同步）
+        List<Map<String, Object>> categoryTrees = new ArrayList<>();
+        Set<Long> categoryIds = new HashSet<>();
+
+        // A. 优先查出带有前缀规范 of 带有套件前缀的分类树节点
+        List<Map<String, Object>> prefixCats = jdbcTemplate.queryForList(
                 "SELECT * FROM sys_category_tree WHERE category_type LIKE ?", "lc_" + suiteCode + "_%");
-        
-        // 2. 补充查出本套件中低代码模型字段关联的任何分类树编码的节点（防止有没有重构前缀的分类）
-        Set<String> relateCatTypes = new java.util.HashSet<>();
+        if (prefixCats != null) {
+            for (Map<String, Object> cat : prefixCats) {
+                Object catIdObj = cat.get("id");
+                if (catIdObj != null) {
+                    categoryIds.add(Long.valueOf(catIdObj.toString()));
+                    categoryTrees.add(cat);
+                }
+            }
+        }
+
+        // B. 补充模型绑定的分类节点（模型对应的通用树节点）
+        for (SysLcModelTable table : modelTables) {
+            Long catId = table.getCategoryId();
+            if (catId != null && catId != 0L && !categoryIds.contains(catId)) {
+                List<Map<String, Object>> catList = jdbcTemplate.queryForList(
+                        "SELECT * FROM sys_category_tree WHERE id = ?", catId);
+                if (catList != null && !catList.isEmpty()) {
+                    Map<String, Object> cat = catList.get(0);
+                    categoryIds.add(catId);
+                    categoryTrees.add(cat);
+                }
+            }
+        }
+
+        // C. 补充字段属性关联的分类节点，涵盖下拉选项、单选、复选、级联（字段相关的通用树节点）
         if (columns != null) {
             for (SysLcModelColumn col : columns) {
                 String relate = col.getRelate();
                 if (StringUtils.isNotEmpty(relate)) {
-                    relateCatTypes.add(relate);
-                }
-            }
-        }
-        
-        if (!relateCatTypes.isEmpty()) {
-            for (String catType : relateCatTypes) {
-                List<Map<String, Object>> catList = jdbcTemplate.queryForList(
-                        "SELECT * FROM sys_category_tree WHERE category_type = ?", catType);
-                if (catList != null && !catList.isEmpty()) {
-                    Set<Long> existsIds = categoryTrees.stream()
-                            .map(c -> Long.valueOf(c.get("id").toString()))
-                            .collect(java.util.stream.Collectors.toSet());
-                    for (Map<String, Object> cat : catList) {
-                        Long catId = Long.valueOf(cat.get("id").toString());
-                        if (!existsIds.contains(catId)) {
-                            categoryTrees.add(cat);
+                    String[] rels = relate.split(",");
+                    for (String r : rels) {
+                        r = r.trim();
+                        if (StringUtils.isEmpty(r)) {
+                            continue;
+                        }
+                        // 1. 尝试作为 ID 数字查询
+                        try {
+                            if (r.matches("\\d+")) {
+                                Long relId = Long.valueOf(r);
+                                if (!categoryIds.contains(relId)) {
+                                    List<Map<String, Object>> catList = jdbcTemplate.queryForList(
+                                            "SELECT * FROM sys_category_tree WHERE id = ?", relId);
+                                    if (catList != null && !catList.isEmpty()) {
+                                        Map<String, Object> cat = catList.get(0);
+                                        categoryIds.add(relId);
+                                        categoryTrees.add(cat);
+                                    }
+                                }
+                            }
+                        } catch (Exception ex) {
+                            // ignore
+                        }
+                        // 2. 尝试作为 category_type 查询
+                        if (!isSystemTable(r)) {
+                            try {
+                                List<Map<String, Object>> catList = jdbcTemplate.queryForList(
+                                        "SELECT * FROM sys_category_tree WHERE category_type = ?", r);
+                                if (catList != null && !catList.isEmpty()) {
+                                    for (Map<String, Object> cat : catList) {
+                                        Object catIdObj = cat.get("id");
+                                        if (catIdObj != null) {
+                                            Long relId = Long.valueOf(catIdObj.toString());
+                                            if (!categoryIds.contains(relId)) {
+                                                categoryIds.add(relId);
+                                                categoryTrees.add(cat);
+                                            }
+                                        }
+                                    }
+                                }
+                            } catch (Exception ex) {
+                                // ignore
+                            }
                         }
                     }
                 }
             }
         }
 
-        // 3. 递归补全分类的祖先父节点，确保安装时层级菜单可以完整同步
-        if (categoryTrees != null && !categoryTrees.isEmpty()) {
-            Set<Long> existsIds = new java.util.HashSet<>();
+        // C.5 补充相同 category_type 的所有节点，确保分类树选项数据的完整性
+        if (!categoryTrees.isEmpty()) {
+            Set<String> catTypes = new HashSet<>();
             for (Map<String, Object> cat : categoryTrees) {
-                Object idVal = cat.get("id");
-                if (idVal != null) {
-                    existsIds.add(Long.valueOf(idVal.toString()));
+                Object typeObj = cat.get("category_type");
+                if (typeObj != null) {
+                    catTypes.add(typeObj.toString());
                 }
             }
-            List<Map<String, Object>> parentCats = new java.util.ArrayList<>();
+            for (String catType : catTypes) {
+                if (StringUtils.isNotEmpty(catType)) {
+                    List<Map<String, Object>> allTypeCats = jdbcTemplate.queryForList(
+                            "SELECT * FROM sys_category_tree WHERE category_type = ?", catType);
+                    if (allTypeCats != null) {
+                        for (Map<String, Object> cat : allTypeCats) {
+                            Object catIdObj = cat.get("id");
+                            if (catIdObj != null) {
+                                Long cId = Long.valueOf(catIdObj.toString());
+                                if (!categoryIds.contains(cId)) {
+                                    categoryIds.add(cId);
+                                    categoryTrees.add(cat);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // D. 递归补全分类节点的祖先父节点，确保安装时层级菜单可以完整同步
+        if (!categoryTrees.isEmpty()) {
+            List<Map<String, Object>> parentCats = new ArrayList<>();
             for (Map<String, Object> cat : categoryTrees) {
-                fetchParentCategories(cat, existsIds, parentCats);
+                fetchParentCategories(cat, categoryIds, parentCats);
             }
             categoryTrees.addAll(parentCats);
         }
         bigMetadata.put("sys_category_tree", categoryTrees);
+
+        // E. 级联打包页面和分类绑定的系统菜单，并递归抓取其所有的上级菜单
+        List<Map<String, Object>> menus = new ArrayList<>();
+        if (pages != null && !pages.isEmpty()) {
+            Set<Long> menuIds = new HashSet<>();
+            List<Map<String, Object>> matchedMenus = new ArrayList<>();
+
+            List<String> permsList = new ArrayList<>();
+            for (SysLcPageSource p : pages) {
+                String pCode = p.getPageCode();
+                Long mId = p.getModelId();
+                if (mId != null) {
+                    permsList.add("lowcode:page:" + mId + ":" + pCode);
+                    permsList.add("lowcode:page:" + mId + ":" + pCode + "%");
+                } else {
+                    permsList.add("lowcode:page:" + pCode);
+                    permsList.add("lowcode:page:" + pCode + "%");
+                }
+            }
+
+            if (!permsList.isEmpty()) {
+                for (String perm : permsList) {
+                    List<Map<String, Object>> list;
+                    if (perm.endsWith("%")) {
+                        list = jdbcTemplate.queryForList("SELECT * FROM sys_menu WHERE perms LIKE ?", perm);
+                    } else {
+                        list = jdbcTemplate.queryForList("SELECT * FROM sys_menu WHERE perms = ?", perm);
+                    }
+                    if (list != null) {
+                        matchedMenus.addAll(list);
+                    }
+                }
+            }
+
+            if (!categoryTrees.isEmpty()) {
+                for (Map<String, Object> cat : categoryTrees) {
+                    Object catId = cat.get("id");
+                    if (catId != null) {
+                        List<Map<String, Object>> list = jdbcTemplate.queryForList("SELECT * FROM sys_menu WHERE perms = ?", "lowcode:cat:" + catId);
+                        if (list != null) {
+                            matchedMenus.addAll(list);
+                        }
+                    }
+                }
+            }
+
+            for (Map<String, Object> menu : matchedMenus) {
+                Object menuIdVal = menu.get("menu_id");
+                if (menuIdVal != null) {
+                    Long mId = Long.valueOf(menuIdVal.toString());
+                    if (!menuIds.contains(mId)) {
+                        menuIds.add(mId);
+                        menus.add(menu);
+                    }
+                }
+            }
+
+            List<Map<String, Object>> parentMenus = new ArrayList<>();
+            for (Map<String, Object> menu : menus) {
+                fetchParentMenus(menu, menuIds, parentMenus);
+            }
+            menus.addAll(parentMenus);
+        }
+        bigMetadata.put("sys_menu", menus);
 
         // 4. 将大 JSON 保存为物理文件
         String uploadPath = Config.getUploadPath();
@@ -698,6 +867,234 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             }
             String ddlSql = new String(Files.readAllBytes(dbFile.toPath()), StandardCharsets.UTF_8);
 
+            // 3.5 分析模型表名是否符合规范，并在内存中进行全局重命名映射替换
+            List<Map<String, Object>> modelTablesInMeta = (List<Map<String, Object>>) metaData.get("sys_lc_model_table");
+            Map<String, String> tableNameMapping = new HashMap<>();
+            String suiteCode = suite.getSuiteCode();
+            String expectedPrefix = "lc_" + suiteCode + "_";
+            if (modelTablesInMeta != null) {
+                for (Map<String, Object> tableMap : modelTablesInMeta) {
+                    String oldTableName = (String) tableMap.get("table_name");
+                    if (oldTableName != null && !oldTableName.startsWith(expectedPrefix)) {
+                        String newTableName = expectedPrefix + oldTableName.replaceFirst("^lc_", "");
+                        tableNameMapping.put(oldTableName, newTableName);
+                    }
+                }
+            }
+
+            if (!tableNameMapping.isEmpty()) {
+                log.info("检测到套件内表名不符合规范，在安装时自动执行重命名映射: {}", tableNameMapping);
+                // 对表名重命名映射关系按 Key 长度进行降序排序，确保长表名优先被替换，防止子串冲突
+                List<Map.Entry<String, String>> sortedMapping = new ArrayList<>(tableNameMapping.entrySet());
+                sortedMapping.sort((o1, o2) -> Integer.compare(o2.getKey().length(), o1.getKey().length()));
+
+                // A. 替换 DDL 语句中的表名
+                for (Map.Entry<String, String> entry : sortedMapping) {
+                    String oldT = entry.getKey();
+                    String newT = entry.getValue();
+                    ddlSql = ddlSql.replaceAll("(?i)\\b" + oldT + "\\b", newT);
+                }
+
+                // B. 替换 model_table 中的表名和category_type
+                for (Map<String, Object> tableMap : modelTablesInMeta) {
+                    String oldTableName = (String) tableMap.get("table_name");
+                    if (tableNameMapping.containsKey(oldTableName)) {
+                        tableMap.put("table_name", tableNameMapping.get(oldTableName));
+                    }
+                    String categoryType = (String) tableMap.get("category_type");
+                    if (StringUtils.isNotEmpty(categoryType)) {
+                        for (Map.Entry<String, String> entry : sortedMapping) {
+                            String oldT = entry.getKey();
+                            String newT = entry.getValue();
+                            if (categoryType.equals(oldT)) {
+                                tableMap.put("category_type", newT);
+                                categoryType = newT; // 更新局部变量
+                            } else if (categoryType.startsWith(oldT + "_")) {
+                                String replaced = categoryType.replaceFirst("^" + oldT + "_", newT + "_");
+                                tableMap.put("category_type", replaced);
+                                categoryType = replaced; // 更新局部变量
+                            }
+                        }
+                    }
+                }
+
+                // C. 替换 model_column 中的 table_name 和 relate
+                List<Map<String, Object>> columnsList = (List<Map<String, Object>>) metaData.get("sys_lc_model_column");
+                if (columnsList != null) {
+                    for (Map<String, Object> colMap : columnsList) {
+                        String oldTableName = (String) colMap.get("table_name");
+                        if (tableNameMapping.containsKey(oldTableName)) {
+                            colMap.put("table_name", tableNameMapping.get(oldTableName));
+                        }
+                        String relate = (String) colMap.get("relate");
+                        if (StringUtils.isNotEmpty(relate)) {
+                            String[] rels = relate.split(",");
+                            boolean replaced = false;
+                            for (int k = 0; k < rels.length; k++) {
+                                String r = rels[k].trim();
+                                if (tableNameMapping.containsKey(r)) {
+                                    rels[k] = tableNameMapping.get(r);
+                                    replaced = true;
+                                }
+                            }
+                            if (replaced) {
+                                colMap.put("relate", String.join(",", rels));
+                            }
+                        }
+                    }
+                }
+
+                // D. 替换 page_source 中的 vue_source 和 model_table_name
+                List<Map<String, Object>> pagesList = (List<Map<String, Object>>) metaData.get("sys_lc_page_source");
+                if (pagesList != null) {
+                    for (Map<String, Object> pageMap : pagesList) {
+                        String vueSource = (String) pageMap.get("vue_source");
+                        if (StringUtils.isNotEmpty(vueSource)) {
+                            for (Map.Entry<String, String> entry : sortedMapping) {
+                                String oldT = entry.getKey();
+                                String newT = entry.getValue();
+                                vueSource = vueSource.replaceAll("(?<=\\b(table-name|model-name|tableName|modelName|relate)\\s*[:=]\\s*['\"])" + oldT + "(?=['\"])", newT);
+                                vueSource = vueSource.replaceAll("(?<=\\b(table-name|model-name|tableName|modelName|relate)=\")" + oldT + "(?=\")", newT);
+                            }
+                            pageMap.put("vue_source", vueSource);
+                        }
+                        String modelTableName = (String) pageMap.get("model_table_name");
+                        if (StringUtils.isNotEmpty(modelTableName)) {
+                            for (Map.Entry<String, String> entry : sortedMapping) {
+                                String oldT = entry.getKey();
+                                String newT = entry.getValue();
+                                if (modelTableName.equals(oldT)) {
+                                    pageMap.put("model_table_name", newT);
+                                    modelTableName = newT; // 更新局部变量
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // E. 替换 data_service 中的 execute_sql
+                List<Map<String, Object>> dsList = (List<Map<String, Object>>) metaData.get("sys_lc_data_service");
+                if (dsList != null) {
+                    for (Map<String, Object> dsMap : dsList) {
+                        String executeSql = (String) dsMap.get("execute_sql");
+                        if (StringUtils.isNotEmpty(executeSql)) {
+                            for (Map.Entry<String, String> entry : sortedMapping) {
+                                String oldT = entry.getKey();
+                                String newT = entry.getValue();
+                                executeSql = executeSql.replaceAll("(?i)\\b" + oldT + "\\b", newT);
+                            }
+                            dsMap.put("execute_sql", executeSql);
+                        }
+                    }
+                }
+
+                // F. 替换 page_registry 中的 route_path
+                List<Map<String, Object>> registriesList = (List<Map<String, Object>>) metaData.get("sys_lc_page_registry");
+                if (registriesList != null) {
+                    for (Map<String, Object> regMap : registriesList) {
+                        String routePath = (String) regMap.get("route_path");
+                        if (StringUtils.isNotEmpty(routePath)) {
+                            for (Map.Entry<String, String> entry : sortedMapping) {
+                                String oldT = entry.getKey();
+                                String newT = entry.getValue();
+                                if (routePath.equals(oldT)) {
+                                    routePath = newT;
+                                } else if (routePath.startsWith(oldT + "/")) {
+                                    routePath = routePath.replaceFirst("^" + oldT + "/", newT + "/");
+                                } else {
+                                    routePath = routePath.replace("/" + oldT + "/", "/" + newT + "/");
+                                    routePath = routePath.replace("/" + oldT, "/" + newT);
+                                }
+                            }
+                            regMap.put("route_path", routePath);
+                        }
+                    }
+                }
+
+                // G. 替换 sys_menu 中的 path 和 component
+                List<Map<String, Object>> menusList = (List<Map<String, Object>>) metaData.get("sys_menu");
+                if (menusList != null) {
+                    for (Map<String, Object> menuMap : menusList) {
+                        String mPath = (String) menuMap.get("path");
+                        if (StringUtils.isNotEmpty(mPath)) {
+                            for (Map.Entry<String, String> entry : sortedMapping) {
+                                String oldT = entry.getKey();
+                                String newT = entry.getValue();
+                                if (mPath.equals(oldT)) {
+                                    mPath = newT;
+                                } else if (mPath.startsWith(oldT + "/")) {
+                                    mPath = mPath.replaceFirst("^" + oldT + "/", newT + "/");
+                                } else {
+                                    mPath = mPath.replace("/" + oldT + "/", "/" + newT + "/");
+                                    mPath = mPath.replace("/" + oldT, "/" + newT);
+                                }
+                            }
+                            menuMap.put("path", mPath);
+                        }
+                        String mComponent = (String) menuMap.get("component");
+                        if (StringUtils.isNotEmpty(mComponent)) {
+                            for (Map.Entry<String, String> entry : sortedMapping) {
+                                String oldT = entry.getKey();
+                                String newT = entry.getValue();
+                                if (mComponent.equals(oldT)) {
+                                    mComponent = newT;
+                                } else if (mComponent.startsWith(oldT + "/")) {
+                                    mComponent = mComponent.replaceFirst("^" + oldT + "/", newT + "/");
+                                } else {
+                                    mComponent = mComponent.replace("/" + oldT + "/", "/" + newT + "/");
+                                    mComponent = mComponent.replace("/" + oldT, "/" + newT);
+                                }
+                            }
+                            menuMap.put("component", mComponent);
+                        }
+                    }
+                }
+
+                // H. 替换 sys_category_tree 中的 category_type, node_value 和 ext_data
+                List<Map<String, Object>> catTrees = (List<Map<String, Object>>) metaData.get("sys_category_tree");
+                if (catTrees != null) {
+                    for (Map<String, Object> catMap : catTrees) {
+                        String categoryType = (String) catMap.get("category_type");
+                        if (StringUtils.isNotEmpty(categoryType)) {
+                            for (Map.Entry<String, String> entry : sortedMapping) {
+                                String oldT = entry.getKey();
+                                String newT = entry.getValue();
+                                if (categoryType.equals(oldT)) {
+                                    catMap.put("category_type", newT);
+                                    categoryType = newT; // 更新局部变量
+                                } else if (categoryType.startsWith(oldT + "_")) {
+                                    String replaced = categoryType.replaceFirst("^" + oldT + "_", newT + "_");
+                                    catMap.put("category_type", replaced);
+                                    categoryType = replaced; // 更新局部变量
+                                }
+                            }
+                        }
+                        String nodeValue = (String) catMap.get("node_value");
+                        if (StringUtils.isNotEmpty(nodeValue)) {
+                            for (Map.Entry<String, String> entry : sortedMapping) {
+                                String oldT = entry.getKey();
+                                String newT = entry.getValue();
+                                if (nodeValue.equals(oldT)) {
+                                    catMap.put("node_value", newT);
+                                    nodeValue = newT; // 更新局部变量
+                                }
+                            }
+                        }
+                        String extData = (String) catMap.get("ext_data");
+                        if (StringUtils.isNotEmpty(extData)) {
+                            for (Map.Entry<String, String> entry : sortedMapping) {
+                                String oldT = entry.getKey();
+                                String newT = entry.getValue();
+                                if (extData.contains(oldT)) {
+                                    extData = extData.replace(oldT, newT);
+                                }
+                            }
+                            catMap.put("ext_data", extData);
+                        }
+                    }
+                }
+            }
+
             log.info("切换数据源至 [{}]，执行物理建表...", subAppId);
             DynamicDataSourceContextHolder.push(subAppId);
             try {
@@ -744,16 +1141,26 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 replaceIntoTable("sys_lc_data_service", (List<Map<String, Object>>) metaData.get("sys_lc_data_service"));
                 replaceIntoTable("sys_category_tree", (List<Map<String, Object>>) metaData.get("sys_category_tree"));
 
-                // 自动在子应用中为该套件的已发布 PC 页面生成/刷新菜单，解决新子应用下载套件后看不见功能菜单的问题
+                // 自动批量导入菜单数据
+                List<Map<String, Object>> menusInMeta = (List<Map<String, Object>>) metaData.get("sys_menu");
+                if (menusInMeta != null && !menusInMeta.isEmpty()) {
+                    replaceIntoTable("sys_menu", menusInMeta);
+                    log.info("成功在租户下导入菜单元数据条数: {}", menusInMeta.size());
+                }
+
+                // 自动为安装的页面在子应用下执行物理编译生成，防止访问 404
                 List<Map<String, Object>> pageRegistries = (List<Map<String, Object>>) metaData.get("sys_lc_page_registry");
                 if (filteredPages != null && !filteredPages.isEmpty()) {
+                    log.info("开始在租户 [{}] 下对套件动态页面执行物理发布编译...", subAppId);
                     for (Map<String, Object> pageMap : filteredPages) {
                         String pageCode = (String) pageMap.get("page_code");
                         String terminalType = (String) pageMap.get("terminal_type");
                         Object modelIdObj = pageMap.get("model_id");
                         Long modelId = (modelIdObj != null) ? Long.valueOf(modelIdObj.toString()) : null;
+                        String pageCategory = pageMap.get("page_category") != null ? pageMap.get("page_category").toString() : null;
 
                         String routePath = null;
+                        String currentVersion = "v1.0.0";
                         if (pageRegistries != null) {
                             for (Map<String, Object> reg : pageRegistries) {
                                 String rCode = (String) reg.get("page_code");
@@ -764,6 +1171,9 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                                 if (pageCode.equals(rCode) && terminalType.equals(rTerminal)
                                         && ((modelId == null && rModelId == null) || (modelId != null && modelId.equals(rModelId)))) {
                                     routePath = (String) reg.get("route_path");
+                                    if (reg.get("current_version") != null && !reg.get("current_version").toString().isEmpty()) {
+                                        currentVersion = reg.get("current_version").toString();
+                                    }
                                     break;
                                 }
                             }
@@ -771,11 +1181,25 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
 
                         if (routePath != null) {
                             try {
-                                SysLcPageSource sourceEntity = mapToEntity(pageMap, SysLcPageSource.class);
-                                dynamicPageService.autoCreateMenu(sourceEntity, routePath, null);
-                                log.info("成功在数据源 [{}] 下自动生成/刷新页面 [{}] 的系统菜单", subAppId, pageCode);
-                            } catch (Exception menuEx) {
-                                log.error("自动在数据源 [{}] 下为页面 [{}] 生成菜单失败: {}", subAppId, pageCode, menuEx.getMessage(), menuEx);
+                                PagePublishDTO publishDTO = new PagePublishDTO();
+                                publishDTO.setPageCode(pageCode);
+                                publishDTO.setVersionNum(currentVersion);
+                                publishDTO.setRoutePath(routePath);
+                                publishDTO.setTerminalType(terminalType);
+                                publishDTO.setModelId(modelId);
+                                publishDTO.setPageCategory(pageCategory);
+
+                                dynamicPageService.executePublish(publishDTO);
+                                log.info("成功在租户 [{}] 下对页面 [{}] 执行发布编译", subAppId, pageCode);
+                            } catch (Exception pubEx) {
+                                log.error("在租户 [{}] 下对页面 [{}] 执行物理编译发布失败，触发保底菜单生成: {}", subAppId, pageCode, pubEx.getMessage());
+                                try {
+                                    SysLcPageSource sourceEntity = mapToEntity(pageMap, SysLcPageSource.class);
+                                    dynamicPageService.autoCreateMenu(sourceEntity, routePath, null);
+                                    log.info("已在租户 [{}] 下为页面 [{}] 自动执行菜单保底生成", subAppId, pageCode);
+                                } catch (Exception menuEx) {
+                                    log.error("自动在租户 [{}] 下为页面 [{}] 生成保底菜单失败: {}", subAppId, pageCode, menuEx.getMessage(), menuEx);
+                                }
                             }
                         }
                     }
@@ -1390,5 +1814,42 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         } catch (Exception e) {
             log.warn("补全父分类节点 [{}] 异常: {}", parentId, e.getMessage());
         }
+    }
+
+    /**
+     * 递归获取并补全父菜单元数据
+     */
+    private void fetchParentMenus(Map<String, Object> currentMenu, Set<Long> existsIds, List<Map<String, Object>> collector) {
+        Object parentIdVal = currentMenu.get("parent_id");
+        if (parentIdVal == null) {
+            return;
+        }
+        Long parentId = Long.valueOf(parentIdVal.toString());
+        if (parentId == 0L || existsIds.contains(parentId)) {
+            return;
+        }
+        try {
+            List<Map<String, Object>> parentList = jdbcTemplate.queryForList(
+                    "SELECT * FROM sys_menu WHERE menu_id = ?", parentId);
+            if (parentList != null && !parentList.isEmpty()) {
+                Map<String, Object> parentMenu = parentList.get(0);
+                collector.add(parentMenu);
+                Object pMenuIdObj = parentMenu.get("menu_id");
+                if (pMenuIdObj != null) {
+                    existsIds.add(Long.valueOf(pMenuIdObj.toString()));
+                }
+                fetchParentMenus(parentMenu, existsIds, collector);
+            }
+        } catch (Exception e) {
+            log.warn("补全父菜单节点 [{}] 异常: {}", parentId, e.getMessage());
+        }
+    }
+
+    private boolean isSystemTable(String tableName) {
+        if (tableName == null) {
+            return false;
+        }
+        String lower = tableName.toLowerCase();
+        return lower.startsWith("sys_") || lower.startsWith("gen_") || "ry_config".equals(lower);
     }
 }
