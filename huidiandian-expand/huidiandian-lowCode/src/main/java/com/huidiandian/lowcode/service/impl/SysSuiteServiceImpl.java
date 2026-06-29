@@ -315,10 +315,11 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         suitePackValidator.validatePackScope(suiteCode, dependencies, modelTables, columns, dataServices);
 
         // 3. 构建元数据大 JSON
+        // 3. 构建元数据大 JSON
         Map<String, Object> bigMetadata = new HashMap<>();
         List<Long> finalPackTableIds = new ArrayList<>(processedTableIds);
-        bigMetadata.put("sys_lc_model_table", jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_table WHERE id IN (" + listToCsv(finalPackTableIds) + ")"));
-        bigMetadata.put("sys_lc_model_column", jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_column WHERE table_id IN (" + listToCsv(finalPackTableIds) + ")"));
+        List<Map<String, Object>> packModelTables = jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_table WHERE id IN (" + listToCsv(finalPackTableIds) + ")");
+        List<Map<String, Object>> packModelColumns = jdbcTemplate.queryForList("SELECT * FROM sys_lc_model_column WHERE table_id IN (" + listToCsv(finalPackTableIds) + ")");
 
         List<Long> allPageIds = new ArrayList<>();
         for (SysLcPageSource p : pages) {
@@ -334,19 +335,21 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             }
         }
 
+        List<Map<String, Object>> packPageSources;
         if (allPageIds.isEmpty()) {
-            bigMetadata.put("sys_lc_page_source", new ArrayList<>());
+            packPageSources = new ArrayList<>();
         } else {
-            bigMetadata.put("sys_lc_page_source", jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_source WHERE id IN (" + listToCsv(allPageIds) + ")"));
+            packPageSources = jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_source WHERE id IN (" + listToCsv(allPageIds) + ")");
         }
 
+        List<Map<String, Object>> packPageRegistries;
         if (allRegistryIds.isEmpty()) {
-            bigMetadata.put("sys_lc_page_registry", new ArrayList<>());
+            packPageRegistries = new ArrayList<>();
         } else {
-            bigMetadata.put("sys_lc_page_registry", jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_registry WHERE id IN (" + listToCsv(allRegistryIds) + ")"));
+            packPageRegistries = jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_registry WHERE id IN (" + listToCsv(allRegistryIds) + ")");
         }
 
-        bigMetadata.put("sys_lc_data_service", jdbcTemplate.queryForList("SELECT * FROM sys_lc_data_service WHERE model_id IN (" + listToCsv(finalPackTableIds) + ")"));
+        List<Map<String, Object>> packDataServices = jdbcTemplate.queryForList("SELECT * FROM sys_lc_data_service WHERE model_id IN (" + listToCsv(finalPackTableIds) + ")");
 
         // 级联查询并补全树分类（通用树节点同步）
         List<Map<String, Object>> categoryTrees = new ArrayList<>();
@@ -534,7 +537,32 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             }
             menus.addAll(parentMenus);
         }
+        bigMetadata.put("sys_lc_model_table", packModelTables);
+        bigMetadata.put("sys_lc_model_column", packModelColumns);
+        bigMetadata.put("sys_lc_page_source", packPageSources);
+        bigMetadata.put("sys_lc_page_registry", packPageRegistries);
+        bigMetadata.put("sys_lc_data_service", packDataServices);
+        bigMetadata.put("sys_category_tree", categoryTrees);
         bigMetadata.put("sys_menu", menus);
+
+        // 3.5 分析模型表名是否符合规范，并在内存中进行全局重命名映射替换
+        Map<String, String> tableNameMapping = new HashMap<>();
+        String expectedPrefix = "lc_" + suiteCode + "_";
+        for (SysLcModelTable table : modelTables) {
+            String oldTableName = table.getTableName();
+            if (oldTableName != null 
+                    && !oldTableName.startsWith(expectedPrefix) 
+                    && !oldTableName.equals("lc_" + suiteCode)
+                    && !oldTableName.equals("lc_" + suiteCode.toLowerCase())) {
+                String newTableName = expectedPrefix + oldTableName.replaceFirst("^lc_", "");
+                tableNameMapping.put(oldTableName, newTableName);
+            }
+        }
+
+        if (!tableNameMapping.isEmpty()) {
+            log.info("[SuitePack] 检测到套件内表名不符合规范，在打包上架时对大JSON元数据执行物理表名重命名映射: {}", tableNameMapping);
+            replaceMetadataTableNames(bigMetadata, tableNameMapping);
+        }
 
         // 4. 将大 JSON 保存为物理文件
         String uploadPath = Config.getUploadPath();
@@ -565,10 +593,22 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 String createSql = (String) createMap.get("Create Table");
                 // 将 CREATE TABLE 替换为 CREATE TABLE IF NOT EXISTS 以保证幂等性
                 createSql = createSql.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS");
+                // 执行物理表名替换
+                if (!tableNameMapping.isEmpty()) {
+                    List<Map.Entry<String, String>> sortedMapping = new ArrayList<>(tableNameMapping.entrySet());
+                    sortedMapping.sort((o1, o2) -> Integer.compare(o2.getKey().length(), o1.getKey().length()));
+                    for (Map.Entry<String, String> entry : sortedMapping) {
+                        createSql = createSql.replaceAll("(?i)\\b" + entry.getKey() + "\\b", entry.getValue());
+                    }
+                }
                 ddlBuilder.append(createSql).append(";\n\n");
             } catch (Exception e) {
                 log.warn("获取表 [{}] 建表 DDL 失败, 使用降级建表逻辑: {}", table.getTableName(), e.getMessage());
-                ddlBuilder.append("CREATE TABLE IF NOT EXISTS `").append(table.getTableName()).append("` (\n")
+                String tName = table.getTableName();
+                if (!tableNameMapping.isEmpty() && tableNameMapping.containsKey(tName)) {
+                    tName = tableNameMapping.get(tName);
+                }
+                ddlBuilder.append("CREATE TABLE IF NOT EXISTS `").append(tName).append("` (\n")
                         .append("  `id` BIGINT NOT NULL PRIMARY KEY,\n")
                         .append("  `del_flag` CHAR(1) DEFAULT '0'\n")
                         .append(") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n");
@@ -1877,6 +1917,232 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             }
         } catch (Exception e) {
             log.warn("补全父菜单节点 [{}] 异常: {}", parentId, e.getMessage());
+        }
+    }
+
+    private void replaceMetadataTableNames(Map<String, Object> bigMetadata, Map<String, String> tableNameMapping) {
+        if (tableNameMapping == null || tableNameMapping.isEmpty()) {
+            return;
+        }
+        List<Map.Entry<String, String>> sortedMapping = new ArrayList<>(tableNameMapping.entrySet());
+        sortedMapping.sort((o1, o2) -> Integer.compare(o2.getKey().length(), o1.getKey().length()));
+
+        // 1. 替换 sys_lc_model_table
+        List<Map<String, Object>> modelTables = (List<Map<String, Object>>) bigMetadata.get("sys_lc_model_table");
+        if (modelTables != null) {
+            for (Map<String, Object> tableMap : modelTables) {
+                String oldTableName = (String) tableMap.get("table_name");
+                if (tableNameMapping.containsKey(oldTableName)) {
+                    tableMap.put("table_name", tableNameMapping.get(oldTableName));
+                }
+                String categoryType = (String) tableMap.get("category_type");
+                if (StringUtils.isNotEmpty(categoryType)) {
+                    for (Map.Entry<String, String> entry : sortedMapping) {
+                        String oldT = entry.getKey();
+                        String newT = entry.getValue();
+                        if (categoryType.equals(oldT)) {
+                            tableMap.put("category_type", newT);
+                            categoryType = newT;
+                        } else if (categoryType.startsWith(oldT + "_")) {
+                            String replaced = categoryType.replaceFirst("^" + oldT + "_", newT + "_");
+                            tableMap.put("category_type", replaced);
+                            categoryType = replaced;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2. 替换 sys_lc_model_column
+        List<Map<String, Object>> columnsList = (List<Map<String, Object>>) bigMetadata.get("sys_lc_model_column");
+        if (columnsList != null) {
+            for (Map<String, Object> colMap : columnsList) {
+                String oldTableName = (String) colMap.get("table_name");
+                if (tableNameMapping.containsKey(oldTableName)) {
+                    colMap.put("table_name", tableNameMapping.get(oldTableName));
+                }
+                String relate = (String) colMap.get("relate");
+                if (StringUtils.isNotEmpty(relate)) {
+                    String[] rels = relate.split(",");
+                    boolean replaced = false;
+                    for (int k = 0; k < rels.length; k++) {
+                        String r = rels[k].trim();
+                        for (Map.Entry<String, String> entry : sortedMapping) {
+                            String oldT = entry.getKey();
+                            String newT = entry.getValue();
+                            if (r.equals(oldT)) {
+                                rels[k] = newT;
+                                replaced = true;
+                                break;
+                            } else if (r.startsWith(oldT + "_")) {
+                                rels[k] = r.replaceFirst("^" + oldT + "_", newT + "_");
+                                replaced = true;
+                                break;
+                            }
+                        }
+                    }
+                    if (replaced) {
+                        colMap.put("relate", String.join(",", rels));
+                    }
+                }
+            }
+        }
+
+        // 3. 替换 sys_lc_page_source
+        List<Map<String, Object>> pagesList = (List<Map<String, Object>>) bigMetadata.get("sys_lc_page_source");
+        if (pagesList != null) {
+            for (Map<String, Object> pageMap : pagesList) {
+                String vueSource = (String) pageMap.get("vue_source");
+                if (StringUtils.isNotEmpty(vueSource)) {
+                    for (Map.Entry<String, String> entry : sortedMapping) {
+                        String oldT = entry.getKey();
+                        String newT = entry.getValue();
+                        vueSource = vueSource.replaceAll("(?<=\\b(table-name|model-name|tableName|modelName|relate)\\s*[:=]\\s*['\"])" + oldT + "(?=['\"])", newT);
+                        vueSource = vueSource.replaceAll("(?<=\\b(table-name|model-name|tableName|modelName|relate)=\")" + oldT + "(?=\")", newT);
+                        vueSource = vueSource.replaceAll("\\b" + oldT + "\\b", newT);
+                        vueSource = vueSource.replaceAll("\\b" + oldT + "_", newT + "_");
+                    }
+                    pageMap.put("vue_source", vueSource);
+                }
+                String modelTableName = (String) pageMap.get("model_table_name");
+                if (StringUtils.isNotEmpty(modelTableName)) {
+                    for (Map.Entry<String, String> entry : sortedMapping) {
+                        String oldT = entry.getKey();
+                        String newT = entry.getValue();
+                        if (modelTableName.equals(oldT)) {
+                            pageMap.put("model_table_name", newT);
+                            modelTableName = newT;
+                        }
+                    }
+                }
+            }
+        }
+
+        // 4. 替换 sys_lc_data_service
+        List<Map<String, Object>> dsList = (List<Map<String, Object>>) bigMetadata.get("sys_lc_data_service");
+        if (dsList != null) {
+            for (Map<String, Object> dsMap : dsList) {
+                String executeSql = (String) dsMap.get("execute_sql");
+                if (StringUtils.isNotEmpty(executeSql)) {
+                    for (Map.Entry<String, String> entry : sortedMapping) {
+                        String oldT = entry.getKey();
+                        String newT = entry.getValue();
+                        executeSql = executeSql.replaceAll("(?i)\\b" + oldT + "\\b", newT);
+                        executeSql = executeSql.replaceAll("(?i)\\b" + oldT + "_", newT + "_");
+                    }
+                    dsMap.put("execute_sql", executeSql);
+                }
+            }
+        }
+
+        // 5. 替换 sys_lc_page_registry
+        List<Map<String, Object>> registriesList = (List<Map<String, Object>>) bigMetadata.get("sys_lc_page_registry");
+        if (registriesList != null) {
+            for (Map<String, Object> regMap : registriesList) {
+                String routePath = (String) regMap.get("route_path");
+                if (StringUtils.isNotEmpty(routePath)) {
+                    for (Map.Entry<String, String> entry : sortedMapping) {
+                        String oldT = entry.getKey();
+                        String newT = entry.getValue();
+                        if (routePath.equals(oldT)) {
+                            routePath = newT;
+                        } else if (routePath.startsWith(oldT + "/")) {
+                            routePath = routePath.replaceFirst("^" + oldT + "/", newT + "/");
+                        } else {
+                            routePath = routePath.replace("/" + oldT + "/", "/" + newT + "/");
+                            routePath = routePath.replace("/" + oldT, "/" + newT);
+                        }
+                    }
+                    regMap.put("route_path", routePath);
+                }
+            }
+        }
+
+        // 6. 替换 sys_menu
+        List<Map<String, Object>> menusList = (List<Map<String, Object>>) bigMetadata.get("sys_menu");
+        if (menusList != null) {
+            for (Map<String, Object> menuMap : menusList) {
+                String mPath = (String) menuMap.get("path");
+                if (StringUtils.isNotEmpty(mPath)) {
+                    for (Map.Entry<String, String> entry : sortedMapping) {
+                        String oldT = entry.getKey();
+                        String newT = entry.getValue();
+                        if (mPath.equals(oldT)) {
+                            mPath = newT;
+                        } else if (mPath.startsWith(oldT + "/")) {
+                            mPath = mPath.replaceFirst("^" + oldT + "/", newT + "/");
+                        } else {
+                            mPath = mPath.replace("/" + oldT + "/", "/" + newT + "/");
+                            mPath = mPath.replace("/" + oldT, "/" + newT);
+                        }
+                    }
+                    menuMap.put("path", mPath);
+                }
+                String mComponent = (String) menuMap.get("component");
+                if (StringUtils.isNotEmpty(mComponent)) {
+                    for (Map.Entry<String, String> entry : sortedMapping) {
+                        String oldT = entry.getKey();
+                        String newT = entry.getValue();
+                        if (mComponent.equals(oldT)) {
+                            mComponent = newT;
+                        } else if (mComponent.startsWith(oldT + "/")) {
+                            mComponent = mComponent.replaceFirst("^" + oldT + "/", newT + "/");
+                        } else {
+                            mComponent = mComponent.replace("/" + oldT + "/", "/" + newT + "/");
+                            mComponent = mComponent.replace("/" + oldT, "/" + newT);
+                        }
+                    }
+                    menuMap.put("component", mComponent);
+                }
+            }
+        }
+
+        // 7. 替换 sys_category_tree
+        List<Map<String, Object>> catTrees = (List<Map<String, Object>>) bigMetadata.get("sys_category_tree");
+        if (catTrees != null) {
+            for (Map<String, Object> catMap : catTrees) {
+                String categoryType = (String) catMap.get("category_type");
+                if (StringUtils.isNotEmpty(categoryType)) {
+                    for (Map.Entry<String, String> entry : sortedMapping) {
+                        String oldT = entry.getKey();
+                        String newT = entry.getValue();
+                        if (categoryType.equals(oldT)) {
+                            catMap.put("category_type", newT);
+                            categoryType = newT;
+                        } else if (categoryType.startsWith(oldT + "_")) {
+                            String replaced = categoryType.replaceFirst("^" + oldT + "_", newT + "_");
+                            catMap.put("category_type", replaced);
+                            categoryType = replaced;
+                        }
+                    }
+                }
+                String nodeValue = (String) catMap.get("node_value");
+                if (StringUtils.isNotEmpty(nodeValue)) {
+                    for (Map.Entry<String, String> entry : sortedMapping) {
+                        String oldT = entry.getKey();
+                        String newT = entry.getValue();
+                        if (nodeValue.equals(oldT)) {
+                            catMap.put("node_value", newT);
+                            nodeValue = newT;
+                        } else if (nodeValue.startsWith(oldT + "_")) {
+                            String replaced = nodeValue.replaceFirst("^" + oldT + "_", newT + "_");
+                            catMap.put("node_value", replaced);
+                            nodeValue = replaced;
+                        }
+                    }
+                }
+                String extData = (String) catMap.get("ext_data");
+                if (StringUtils.isNotEmpty(extData)) {
+                    for (Map.Entry<String, String> entry : sortedMapping) {
+                        String oldT = entry.getKey();
+                        String newT = entry.getValue();
+                        if (extData.contains(oldT)) {
+                            extData = extData.replace(oldT, newT);
+                        }
+                    }
+                    catMap.put("ext_data", extData);
+                }
+            }
         }
     }
 

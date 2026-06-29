@@ -402,6 +402,7 @@ const getStatusTag = (status) => {
     case '0': return 'warning'
     case '1': return 'success'
     case '2': return 'danger'
+    case '3': return 'info'
     default: return 'info'
   }
 }
@@ -410,6 +411,7 @@ const getStatusText = (status) => {
     case '0': return '待审核'
     case '1': return '已发布'
     case '2': return '已下线'
+    case '3': return '编译中'
     default: return '未知'
   }
 }

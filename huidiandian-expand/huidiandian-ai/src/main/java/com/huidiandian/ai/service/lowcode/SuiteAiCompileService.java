@@ -129,13 +129,6 @@ public class SuiteAiCompileService {
         int skipped = 0;
 
         for (Map<String, Object> pageMap : pageSources) {
-            String vueSource = (String) pageMap.get("vue_source");
-            if (vueSource != null && !vueSource.trim().isEmpty()) {
-                // vue_source 已存在，跳过（保留已有内容）
-                skipped++;
-                continue;
-            }
-
             Object pageIdObj = pageMap.get("id");
             if (pageIdObj == null) {
                 log.warn("[SuiteCompile] 页面记录缺少 id 字段，跳过");
@@ -144,11 +137,24 @@ public class SuiteAiCompileService {
             }
             String pageId = pageIdObj.toString();
             String pageCode = (String) pageMap.get("page_code");
+            String originalVueSource = (String) pageMap.get("vue_source");
 
             log.info("[SuiteCompile] 正在编译页面 [{}/{}]: id={}, pageCode={}", compiled + 1, total, pageId, pageCode);
 
             try {
-                compileSinglePage(pageId, suite.getSuiteCode(), ver.getVersionNum());
+                // 使用 Future 限制 25 秒超时，防止 AI 接口卡死挂起
+                java.util.concurrent.ExecutorService executor = java.util.concurrent.Executors.newSingleThreadExecutor();
+                java.util.concurrent.Future<?> future = executor.submit(() -> {
+                    compileSinglePage(pageId, suite.getSuiteCode(), ver.getVersionNum());
+                });
+                try {
+                    future.get(25, java.util.concurrent.TimeUnit.SECONDS);
+                } catch (java.util.concurrent.TimeoutException te) {
+                    future.cancel(true);
+                    throw new RuntimeException("AI 编译调用超时");
+                } finally {
+                    executor.shutdown();
+                }
 
                 // 从 DB 读取编译后的 vue_source，回写到 bigMetadata 内存对象
                 String newVueSource = queryVueSourceFromDb(pageId);
@@ -157,13 +163,24 @@ public class SuiteAiCompileService {
                     compiled++;
                     log.info("[SuiteCompile] 页面 [{}] 编译成功", pageCode);
                 } else {
-                    log.warn("[SuiteCompile] 页面 [{}] 编译后 vue_source 仍为空，可能 AI 生成失败", pageCode);
-                    skipped++;
+                    if (originalVueSource != null && !originalVueSource.trim().isEmpty()) {
+                        log.info("[SuiteCompile] 页面 [{}] 编译后源码为空，自动还原保留原有的 vue_source 源码", pageCode);
+                        pageMap.put("vue_source", originalVueSource);
+                        compiled++;
+                    } else {
+                        log.warn("[SuiteCompile] 页面 [{}] 编译后 vue_source 仍为空且无备份，可能 AI 生成失败", pageCode);
+                        skipped++;
+                    }
                 }
             } catch (Exception e) {
                 log.error("[SuiteCompile] 页面 [{}] 编译异常: {}", pageCode, e.getMessage(), e);
-                skipped++;
-                // 单页失败不中断整体流程，继续下一页
+                if (originalVueSource != null && !originalVueSource.trim().isEmpty()) {
+                    log.info("[SuiteCompile] 页面 [{}] 编译失败，自动回退并保留原有的 vue_source 源码", pageCode);
+                    pageMap.put("vue_source", originalVueSource);
+                    compiled++;
+                } else {
+                    skipped++;
+                }
             }
         }
 
