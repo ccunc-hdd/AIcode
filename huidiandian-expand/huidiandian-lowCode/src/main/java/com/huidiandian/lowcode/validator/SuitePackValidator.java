@@ -67,7 +67,9 @@ public class SuitePackValidator {
                     // 如果不是系统表，且不属于本套件自身的表，则校验其外部依赖
                     if (!isSystemTable(lowerRelate) && !ownTableNames.contains(lowerRelate)) {
                         // 如果它也不符合本套件的代码命名规范前缀且不等于主表名，则需要检查依赖
-                        if (!lowerRelate.startsWith(expectedPrefix) && !lowerRelate.equals("lc_" + suiteCode.toLowerCase())) {
+                        if (!lowerRelate.startsWith(expectedPrefix) 
+                                && !lowerRelate.equals("lc_" + suiteCode.toLowerCase())
+                                && !lowerRelate.endsWith("_" + suiteCode.toLowerCase())) {
                             if (!isDependencyDeclared(lowerRelate, dependencies)) {
                                 errorLogs.add(String.format("字段 [%s.%s] 关联了外部表 [%s]，但未在依赖列表中声明此表所属套件！", 
                                         col.getTableName(), col.getColumnName(), relateTable));
@@ -98,7 +100,9 @@ public class SuitePackValidator {
                             String lowerTable = table.toLowerCase().trim();
                             // 如果不是系统表，且不属于本套件自身的表，则校验其外部依赖
                             if (!isSystemTable(lowerTable) && !ownTableNames.contains(lowerTable)) {
-                                if (!lowerTable.startsWith(expectedPrefix) && !lowerTable.equals("lc_" + suiteCode.toLowerCase())) {
+                                if (!lowerTable.startsWith(expectedPrefix) 
+                                        && !lowerTable.equals("lc_" + suiteCode.toLowerCase())
+                                        && !lowerTable.endsWith("_" + suiteCode.toLowerCase())) {
                                     if (!isDependencyDeclared(lowerTable, dependencies)) {
                                         errorLogs.add(String.format("数据服务 [%s](%s) SQL 关联了外部表 [%s]，但未在依赖列表中声明此表所属套件！", 
                                                 ds.getName(), ds.getCode(), table));
@@ -115,7 +119,9 @@ public class SuitePackValidator {
                     for (String table : getPossibleTables(cleanSql)) {
                         String lowerTable = table.toLowerCase().trim();
                         if (lowerTable.startsWith("lc_") && !ownTableNames.contains(lowerTable)) {
-                            if (!lowerTable.startsWith(expectedPrefix) && !lowerTable.equals("lc_" + suiteCode.toLowerCase())) {
+                            if (!lowerTable.startsWith(expectedPrefix) 
+                                    && !lowerTable.equals("lc_" + suiteCode.toLowerCase())
+                                    && !lowerTable.endsWith("_" + suiteCode.toLowerCase())) {
                                 if (!isDependencyDeclared(lowerTable, dependencies)) {
                                     errorLogs.add(String.format("数据服务 [%s] 动态SQL解析匹配到外部表 [%s]，但未声明依赖！", 
                                             ds.getCode(), table));
@@ -156,7 +162,9 @@ public class SuitePackValidator {
         for (String dep : declaredDependencies) {
             if (dep != null && !dep.trim().isEmpty()) {
                 String lowerDep = dep.trim().toLowerCase();
-                if (lowerTable.equals("lc_" + lowerDep) || lowerTable.startsWith("lc_" + lowerDep + "_")) {
+                if (lowerTable.equals("lc_" + lowerDep) 
+                        || lowerTable.startsWith("lc_" + lowerDep + "_") 
+                        || lowerTable.endsWith("_" + lowerDep)) {
                     return true;
                 }
             }
