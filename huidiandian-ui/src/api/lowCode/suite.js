@@ -96,14 +96,7 @@ export function uninstallSuite(data) {
     })
 }
 
-// 功能一键重构向导
-export function refactorSuite(data) {
-    return request({
-        url: '/lowcode/suite/refactor',
-        method: 'post',
-        data: data
-    })
-}
+
 
 // 根据模型 ID 列表查询关联页面
 export function getRelatedPages(modelIds) {

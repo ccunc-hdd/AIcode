@@ -52,14 +52,7 @@ public interface ISysSuiteService {
      */
     void uninstall(String subAppId, Long suiteId, boolean isHard);
 
-    /**
-     * 低代码功能一键套件化重构
-     * @param subAppId 当前研发子应用ID
-     * @param oldTableName 旧物理表名
-     * @param suiteCode 新套件编码
-     * @param suiteName 新套件名称
-     */
-    void refactor(String subAppId, String oldTableName, String suiteCode, String suiteName);
+
 
     /**
      * 获取指定套件的安装记录列表

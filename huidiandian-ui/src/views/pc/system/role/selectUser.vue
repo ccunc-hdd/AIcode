@@ -66,14 +66,14 @@ const userIds = ref([])
 const queryParams = reactive({
    pageNum: 1,
    pageSize: 10,
-   id: undefined,
+   roleId: undefined,
    userName: undefined,
    phonenumber: undefined
 })
 
 // 显示弹框
 function show() {
-   queryParams.id = props.roleId
+   queryParams.roleId = props.roleId
    getList()
    visible.value = true
 }
@@ -111,7 +111,7 @@ function resetQuery() {
 const emit = defineEmits(["ok"])
 /** 选择授权用户操作 */
 function handleSelectUser() {
-   const roleId = queryParams.id
+   const roleId = queryParams.roleId
    const uIds = userIds.value.join(",")
    if (uIds == "") {
       proxy.$modal.msgError("请选择要分配的用户")

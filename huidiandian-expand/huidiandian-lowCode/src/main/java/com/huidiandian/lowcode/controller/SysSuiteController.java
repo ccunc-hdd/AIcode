@@ -203,17 +203,7 @@ public class SysSuiteController extends BaseController {
         return AjaxResult.success("套件卸载成功");
     }
 
-    /**
-     * 功能一键重构向导
-     */
-    @PreAuthorize("@ss.hasPermi('lowcode:suite:refactor')")
-    @Log(title = "功能重构", businessType = BusinessType.UPDATE)
-    @PostMapping("/refactor")
-    public AjaxResult refactor(@RequestBody RefactorRequest req) {
-        String subAppId = getCurrentSubAppId();
-        sysSuiteService.refactor(subAppId, req.getOldTableName(), req.getSuiteCode(), req.getSuiteName());
-        return AjaxResult.success("低代码功能重构成功，已生成本地套件凭证");
-    }
+
 
     // --- 内部请求封装类 (符合阿里巴巴 Java 接收参数规范) ---
 
@@ -269,18 +259,7 @@ public class SysSuiteController extends BaseController {
         public void setHard(boolean hard) { isHard = hard; }
     }
 
-    public static class RefactorRequest {
-        private String oldTableName;
-        private String suiteCode;
-        private String suiteName;
 
-        public String getOldTableName() { return oldTableName; }
-        public void setOldTableName(String oldTableName) { this.oldTableName = oldTableName; }
-        public String getSuiteCode() { return suiteCode; }
-        public void setSuiteCode(String suiteCode) { this.suiteCode = suiteCode; }
-        public String getSuiteName() { return suiteName; }
-        public void setSuiteName(String suiteName) { this.suiteName = suiteName; }
-    }
 
     /**
      * 安全获取当前登录用户所属子应用ID

@@ -11,6 +11,64 @@
       </el-button>
     </div>
 
+    <!-- 套件开发说明文档：折叠面板，设计精美且支持收起 -->
+    <div class="guide-card">
+      <el-collapse v-model="activeCollapse" class="custom-collapse">
+        <el-collapse-item name="guide">
+          <template #title>
+            <div class="guide-title">
+              <el-icon class="title-icon"><InfoFilled /></el-icon>
+              <span>📘 低代码套件开发与打包说明指南</span>
+            </div>
+          </template>
+          <div class="guide-content">
+            <el-row :gutter="24">
+              <el-col :span="12">
+                <div class="guide-section">
+                  <h4>💡 场景说明</h4>
+                  <div class="scene-item">
+                    <div class="scene-badge new">新增套件</div>
+                    <p>当填写的 <strong>“套件编码”</strong> 在系统中<strong>从未被创建</strong>时（且没有其他应用占用此编码），本次操作将被视作<strong>新增套件</strong>。上架并通过审核后，应用市场会新增上架该产品，建议首发版本号为 <code>v1.0.0</code>。</p>
+                  </div>
+                  <div class="scene-item">
+                    <div class="scene-badge update">更新套件</div>
+                    <p>当填写的 <strong>“套件编码”</strong> 是<strong>已创建</strong>的自研套件，且版本号<strong>高于已发布版本</strong>（例如从 <code>v1.0.0</code> 升级至 <code>v1.0.1</code> 或 <code>v1.1.0</code>）时，系统自动识别为该套件的<strong>版本迭代/升级更新</strong>。新版本审核通过后，已安装用户可一键执行增量升级，系统会自动处理物理表结构演进，并保留用户的二次定制页面数据。</p>
+                  </div>
+                </div>
+              </el-col>
+              <el-col :span="12">
+                <div class="guide-section">
+                  <h4>⚙️ 核心功能点及字段描述</h4>
+                  <ul class="feature-list">
+                    <li>
+                      <strong>套件编码：</strong>
+                      <span>套件的全局唯一物理标识（仅限字母、数字、下划线），一经定义不可更改。所有导出的 SQL、元数据凭证将以此编码为前缀或命名绑定。</span>
+                    </li>
+                    <li>
+                      <strong>版本号：</strong>
+                      <span>遵循语义化版本规范（格式如 <code>vX.Y.Z</code>），重大变更或破坏性更新建议递增主版本号。</span>
+                    </li>
+                    <li>
+                      <strong>依赖套件：</strong>
+                      <span>本套件如果存在外键引用、页面引用等依赖其他套件表的情况，在此填写其套件编码。市场安装时，系统会自动进行前置拓扑依赖自检，引导用户先安装依赖项。</span>
+                    </li>
+                    <li>
+                      <strong>包含模型：</strong>
+                      <span>选择该套件所拥有的低代码数据模型。打包时，系统将通过 Druid AST 引擎解析并自动导出建表 DDL SQL 脚本和元数据。</span>
+                    </li>
+                    <li>
+                      <strong>关联页面：</strong>
+                      <span>基于选择的模型自动反向检索出所有关联引用的低代码页面，勾选后其前端 Vue 源码包将一并级联打包进套件，实现“模型+页面”一体化分发。</span>
+                    </li>
+                  </ul>
+                </div>
+              </el-col>
+            </el-row>
+          </div>
+        </el-collapse-item>
+      </el-collapse>
+    </div>
+
     <div class="filter-wrapper">
       <el-radio-group v-model="activeTab" class="custom-radio-group">
         <el-radio-button label="my">自研套件列表</el-radio-button>
@@ -362,6 +420,7 @@ const isMainApp = computed(() => {
   return !appId || appId === '' || appId === '_MAIN_'
 })
 
+const activeCollapse = ref(['guide'])
 const activeTab = ref('my')
 const loading = ref(false)
 const suiteList = ref([])
@@ -1290,5 +1349,128 @@ onMounted(() => {
 
 .model-select-tree {
   background: transparent;
+}
+
+/* 套件开发与打包指南样式 */
+.guide-card {
+  margin-bottom: 24px;
+  background-color: white;
+  border-radius: 12px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.03);
+  overflow: hidden;
+  border: 1px solid #e2e8f0;
+}
+
+.custom-collapse {
+  border: none !important;
+}
+
+.custom-collapse :deep(.el-collapse-item__header) {
+  border-bottom: none;
+  padding: 0 24px;
+  height: 54px;
+  background-color: #fcfdfe;
+  transition: background-color 0.2s ease;
+}
+
+.custom-collapse :deep(.el-collapse-item__header):hover {
+  background-color: #f8fafc;
+}
+
+.custom-collapse :deep(.el-collapse-item__wrap) {
+  border-bottom: none;
+  background-color: white;
+}
+
+.custom-collapse :deep(.el-collapse-item__content) {
+  padding: 20px 24px 24px 24px;
+  color: #475569;
+}
+
+.guide-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.title-icon {
+  color: #1f70e6;
+  font-size: 18px;
+}
+
+.guide-section h4 {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1e293b;
+  margin: 0 0 16px 0;
+  padding-left: 8px;
+  border-left: 3px solid #1f70e6;
+}
+
+.scene-item {
+  background: #f8fafc;
+  border: 1px solid #f1f5f9;
+  border-radius: 8px;
+  padding: 14px;
+  margin-bottom: 12px;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  box-shadow: 0 1px 2px rgba(0,0,0,0.01);
+}
+
+.scene-badge {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 3px 8px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.scene-badge.new {
+  background-color: #ecfdf5;
+  color: #10b981;
+  border: 1px solid #a7f3d0;
+}
+
+.scene-badge.update {
+  background-color: #eff6ff;
+  color: #1f70e6;
+  border: 1px solid #bfdbfe;
+}
+
+.scene-item p {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+  line-height: 1.6;
+}
+
+.feature-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.feature-list li {
+  margin-bottom: 12px;
+  font-size: 13px;
+  line-height: 1.6;
+  color: #475569;
+  display: flex;
+  align-items: flex-start;
+}
+
+.feature-list li strong {
+  color: #1e293b;
+  min-width: 82px;
+  white-space: nowrap;
+}
+
+.feature-list li span {
+  flex: 1;
 }
 </style>

@@ -6,9 +6,7 @@
         <h1>🛒 套件应用市场</h1>
         <p>支持物理 DDL 自动执行及元数据幂等导入，内置二次定制升级保护，可在此一键升级或分级卸载套件。</p>
       </div>
-      <el-button type="success" size="large" class="glow-button" icon="Refresh" @click="handleOpenRefactor">
-        功能重构向导
-      </el-button>
+
     </div>
 
     <!-- 过滤搜索栏 -->
@@ -160,98 +158,14 @@
       />
     </div>
 
-    <!-- 功能一键重构向导 Dialog -->
-    <el-dialog
-      v-model="refactorVisible"
-      title="🔄 低代码功能一键套件化重构向导"
-      width="700px"
-      destroy-on-close
-      class="custom-dialog"
-    >
-      <div class="steps-wrapper">
-        <el-steps :active="refactorStep" finish-status="success" align-center>
-          <el-step title="定义编码" />
-          <el-step title="重命名确认" />
-          <el-step title="级联重构" />
-        </el-steps>
-      </div>
 
-      <!-- 步骤一：录入编码 -->
-      <div v-if="refactorStep === 0" class="step-content">
-        <el-alert
-          title="什么是功能重构？"
-          type="info"
-          description="针对创建初期表名未加规范前缀的前端低代码业务（如未加前缀的表 lc_attendance），重构向导会物理重命名数据库表，并级联修改列属性外键、树分类结构、页面Vue源码表名引用及数据服务SQL，最后在本地绑定该套件的生命周期凭证。"
-          show-icon
-          :closable="false"
-          style="margin-bottom: 20px;"
-        />
-        <el-form :model="refactorForm" :rules="refactorRules" ref="refactorFormRef" label-width="110px">
-          <el-form-item label="旧物理表名" prop="oldTableName">
-            <el-input v-model="refactorForm.oldTableName" placeholder="如: lc_attendance" />
-          </el-form-item>
-          <el-form-item label="新套件编码" prop="suiteCode">
-            <el-input v-model="refactorForm.suiteCode" placeholder="如: kq (重构后新表名将为: lc_kq_attendance)" />
-          </el-form-item>
-          <el-form-item label="新套件名称" prop="suiteName">
-            <el-input v-model="refactorForm.suiteName" placeholder="如: 考勤套件" />
-          </el-form-item>
-        </el-form>
-      </div>
-
-      <!-- 步骤二：重构预览与物理警告 -->
-      <div v-if="refactorStep === 1" class="step-content">
-        <el-alert
-          title="物理重构警告！"
-          type="warning"
-          description="该重构会执行数据库 RENAME TABLE 物理操作，同时会全链路精准正则重写 sys_lc_page_source.vue_source 大文本里的表名，请确保在此期间没有高并发读写。"
-          show-icon
-          :closable="false"
-          style="margin-bottom: 20px;"
-        />
-        <div class="refactor-preview">
-          <p><strong>物理重命名: </strong> <code>{{ refactorForm.oldTableName }}</code> ➔ <code>lc_{{ refactorForm.suiteCode }}_{{ refactorForm.oldTableName.replace(/^lc_/, '') }}</code></p>
-          <p><strong>级联更新范围:</strong></p>
-          <ul>
-            <li>模型表名字段 (sys_lc_model_table.table_name)</li>
-            <li>列字段外键关联 (sys_lc_model_column.relate)</li>
-            <li>选项分类树前缀 (sys_category_tree.category_type)</li>
-            <li>页面 Vue 源码匹配表名属性替换 (is_customized 保护不受干扰)</li>
-            <li>数据服务中的 execute_sql 语句</li>
-          </ul>
-        </div>
-      </div>
-
-      <!-- 步骤三：重构中/成功效果 -->
-      <div v-if="refactorStep === 2" class="step-content refactor-executing">
-        <div v-if="refactorProgress.status === 'executing'" class="loading-box">
-          <el-icon class="is-loading" :size="48" color="#409eff"><Loading /></el-icon>
-          <h3>正在全链路级联正则重构中，请勿关闭窗口...</h3>
-        </div>
-        <div v-else class="success-box">
-          <el-icon :size="64" color="#67c23a"><CircleCheck /></el-icon>
-          <h3>低代码功能重构成功！</h3>
-          <p>新物理表及级联元数据已生效，并已在当前子应用本地绑定首发套件历史 v1.0.0。</p>
-        </div>
-      </div>
-
-      <template #footer>
-        <span class="dialog-footer">
-          <el-button v-if="refactorStep < 2" @click="refactorVisible = false">取 消</el-button>
-          <el-button v-if="refactorStep === 1" @click="refactorStep = 0">上一步</el-button>
-          <el-button v-if="refactorStep === 0" type="primary" @click="nextStep">下一步</el-button>
-          <el-button v-if="refactorStep === 1" type="danger" @click="submitRefactor">一键套件化重构</el-button>
-          <el-button v-if="refactorStep === 2 && refactorProgress.status === 'success'" type="success" @click="refactorVisible = false">完 成</el-button>
-        </span>
-      </template>
-    </el-dialog>
   </div>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { listMarketSuite, listAllInstalls, preCheckSuite, installSuite, upgradeSuite, uninstallSuite, refactorSuite, getSuiteVersions } from '@/api/lowCode/suite'
+import { listMarketSuite, listAllInstalls, preCheckSuite, installSuite, upgradeSuite, uninstallSuite, getSuiteVersions } from '@/api/lowCode/suite'
 import Pagination from '@/components/Pagination'
 
 const loading = ref(false)
@@ -430,53 +344,7 @@ const showErrorStack = (suite) => {
   })
 }
 
-// 功能一键重构向导
-const refactorVisible = ref(false)
-const refactorStep = ref(0)
-const refactorFormRef = ref(null)
-const refactorForm = ref({
-  oldTableName: '',
-  suiteCode: '',
-  suiteName: ''
-})
-const refactorRules = {
-  oldTableName: [{ required: true, message: '请输入旧物理表名', trigger: 'blur' }],
-  suiteCode: [{ required: true, message: '请输入新套件编码', trigger: 'blur' }],
-  suiteName: [{ required: true, message: '请输入新套件中文名', trigger: 'blur' }]
-}
-const refactorProgress = ref({
-  status: 'executing'
-})
 
-const handleOpenRefactor = () => {
-  refactorForm.value = {
-    oldTableName: '',
-    suiteCode: '',
-    suiteName: ''
-  }
-  refactorStep.value = 0
-  refactorVisible.value = true
-}
-
-const nextStep = () => {
-  refactorFormRef.value.validate(valid => {
-    if (valid) {
-      refactorStep.value = 1
-    }
-  })
-}
-
-const submitRefactor = () => {
-  refactorStep.value = 2
-  refactorProgress.value.status = 'executing'
-  
-  refactorSuite(refactorForm.value).then(() => {
-    refactorProgress.value.status = 'success'
-    getList()
-  }).catch(() => {
-    refactorStep.value = 1
-  })
-}
 
 onMounted(() => {
   getList()
@@ -661,47 +529,7 @@ onMounted(() => {
   height: 40px;
 }
 
-.steps-wrapper {
-  padding: 10px 0 24px 0;
-  border-bottom: 1px solid #e2e8f0;
-  margin-bottom: 24px;
-}
 
-.step-content {
-  padding: 10px 0;
-}
-
-.refactor-preview {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  padding: 16px;
-  font-size: 14px;
-  color: #334155;
-  line-height: 1.6;
-}
-
-.refactor-preview ul {
-  padding-left: 20px;
-  margin: 8px 0 0 0;
-}
-
-.refactor-executing {
-  padding: 40px 0;
-  text-align: center;
-}
-
-.loading-box h3, .success-box h3 {
-  font-size: 18px;
-  color: #334155;
-  margin: 16px 0 8px 0;
-}
-
-.success-box p {
-  font-size: 13px;
-  color: #94a3b8;
-  margin: 0;
-}
 
 :deep(.error-stack-box) {
   width: 600px;

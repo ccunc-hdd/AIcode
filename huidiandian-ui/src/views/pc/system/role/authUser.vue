@@ -56,7 +56,7 @@
 
       <pagination v-show="total > 0" :total="total" v-model:page="queryParams.pageNum"
          v-model:limit="queryParams.pageSize" @pagination="getList" />
-      <select-user ref="selectRef" :roleId="queryParams.id" @ok="handleQuery" />
+      <select-user ref="selectRef" :roleId="queryParams.roleId" @ok="handleQuery" />
    </div>
 </template>
 
@@ -82,7 +82,6 @@ const queryParams = reactive({
    userName: undefined,
    phonenumber: undefined,
 })
-
 /** 查询授权用户列表 */
 function getList() {
    loading.value = true
@@ -125,7 +124,7 @@ function openSelectUser() {
 /** 取消授权按钮操作 */
 function cancelAuthUser(row) {
    proxy.$modal.confirm('确认要取消该用户"' + row.userName + '"角色吗？').then(function () {
-      return authUserCancel({ id: row.id, roleId: queryParams.id })
+      return authUserCancel({ userId: row.id, roleId: queryParams.roleId })
    }).then(() => {
       getList()
       proxy.$modal.msgSuccess("取消授权成功")
@@ -134,7 +133,7 @@ function cancelAuthUser(row) {
 
 /** 批量取消授权按钮操作 */
 function cancelAuthUserAll() {
-   const roleId = queryParams.id
+   const roleId = queryParams.roleId
    const uIds = userIds.value.join(",")
    proxy.$modal.confirm("是否取消选中用户授权数据项?").then(function () {
       return authUserCancelAll({ id: roleId, userIds: uIds })
