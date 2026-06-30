@@ -19,10 +19,16 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="updateBy"      column="update_by"      />
         <result property="updateTime"    column="update_time"    />
         <result property="remark"        column="remark"        />
+        <result property="backendType"   column="backend_type"   />
+        <result property="backendScript" column="backend_script" />
+        <result property="vueContent"    column="vue_content"    />
+        <result property="ddlScript"     column="ddl_script"     />
+        <result property="ownerApp"      column="owner_app"      />
+        <result property="isMarket"      column="is_market"      />
     </resultMap>
 
     <sql id="selectSysLcComponentVo">
-        select id, component_name, component_code, category, icon, description, doc_content, status, order_num, create_by, create_time, update_by, update_time, remark
+        select id, component_name, component_code, category, icon, description, doc_content, status, order_num, create_by, create_time, update_by, update_time, remark, backend_type, backend_script, vue_content, ddl_script, owner_app, is_market
         from sys_lc_component
     </sql>
 
@@ -40,6 +46,9 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             </if>
             <if test="status != null and status != ''">
                 and status = #{status}
+            </if>
+            <if test="ownerApp != null and ownerApp != ''">
+                and (is_market = '1' or owner_app = #{ownerApp})
             </if>
         </where>
         order by order_num asc
@@ -66,6 +75,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateBy != null">update_by,</if>
             <if test="updateTime != null">update_time,</if>
             <if test="remark != null">remark,</if>
+            <if test="backendType != null">backend_type,</if>
+            <if test="backendScript != null">backend_script,</if>
+            <if test="vueContent != null">vue_content,</if>
+            <if test="ddlScript != null">ddl_script,</if>
+            <if test="ownerApp != null">owner_app,</if>
+            <if test="isMarket != null">is_market,</if>
         </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="componentName != null and componentName != ''">#{componentName},</if>
@@ -81,6 +96,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateBy != null">#{updateBy},</if>
             <if test="updateTime != null">#{updateTime},</if>
             <if test="remark != null">#{remark},</if>
+            <if test="backendType != null">#{backendType},</if>
+            <if test="backendScript != null">#{backendScript},</if>
+            <if test="vueContent != null">#{vueContent},</if>
+            <if test="ddlScript != null">#{ddlScript},</if>
+            <if test="ownerApp != null">#{ownerApp},</if>
+            <if test="isMarket != null">#{isMarket},</if>
         </trim>
     </insert>
 
@@ -98,6 +119,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="updateBy != null">update_by = #{updateBy},</if>
             <if test="updateTime != null">update_time = #{updateTime},</if>
             <if test="remark != null">remark = #{remark},</if>
+            <if test="backendType != null">backend_type = #{backendType},</if>
+            <if test="backendScript != null">backend_script = #{backendScript},</if>
+            <if test="vueContent != null">vue_content = #{vueContent},</if>
+            <if test="ddlScript != null">ddl_script = #{ddlScript},</if>
+            <if test="ownerApp != null">owner_app = #{ownerApp},</if>
+            <if test="isMarket != null">is_market = #{isMarket},</if>
         </set>
         where id = #{id}
     </update>

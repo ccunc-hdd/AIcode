@@ -165,6 +165,72 @@ public class SysLcComponent implements Serializable {
         this.remark = remark;
     }
 
+    /** 后端类型: SQL | GROOVY | NONE */
+    private String backendType;
+
+    /** 后端 Groovy 脚本源码 */
+    private String backendScript;
+
+    /** 前端 Vue 页面源码内容 */
+    private String vueContent;
+
+    /** 组件专属建表 DDL SQL */
+    private String ddlScript;
+
+    /** 开发/上传该组件的源子应用ID */
+    private String ownerApp;
+
+    /** 是否发布到组件市场: 0否 1是 */
+    private String isMarket;
+
+    public String getBackendType() {
+        return backendType;
+    }
+
+    public void setBackendType(String backendType) {
+        this.backendType = backendType;
+    }
+
+    public String getBackendScript() {
+        return backendScript;
+    }
+
+    public void setBackendScript(String backendScript) {
+        this.backendScript = backendScript;
+    }
+
+    public String getVueContent() {
+        return vueContent;
+    }
+
+    public void setVueContent(String vueContent) {
+        this.vueContent = vueContent;
+    }
+
+    public String getDdlScript() {
+        return ddlScript;
+    }
+
+    public void setDdlScript(String ddlScript) {
+        this.ddlScript = ddlScript;
+    }
+
+    public String getOwnerApp() {
+        return ownerApp;
+    }
+
+    public void setOwnerApp(String ownerApp) {
+        this.ownerApp = ownerApp;
+    }
+
+    public String getIsMarket() {
+        return isMarket;
+    }
+
+    public void setIsMarket(String isMarket) {
+        this.isMarket = isMarket;
+    }
+
     @Override
     public String toString() {
         return "SysLcComponent{" +
@@ -182,6 +248,12 @@ public class SysLcComponent implements Serializable {
                 ", updateBy='" + updateBy + '\'' +
                 ", updateTime=" + updateTime +
                 ", remark='" + remark + '\'' +
+                ", backendType='" + backendType + '\'' +
+                ", backendScript='" + (backendScript != null && backendScript.length() > 50 ? backendScript.substring(0, 50) + "..." : backendScript) + '\'' +
+                ", vueContent='" + (vueContent != null && vueContent.length() > 50 ? vueContent.substring(0, 50) + "..." : vueContent) + '\'' +
+                ", ddlScript='" + (ddlScript != null && ddlScript.length() > 50 ? ddlScript.substring(0, 50) + "..." : ddlScript) + '\'' +
+                ", ownerApp='" + ownerApp + '\'' +
+                ", isMarket='" + isMarket + '\'' +
                 '}';
     }
 }
