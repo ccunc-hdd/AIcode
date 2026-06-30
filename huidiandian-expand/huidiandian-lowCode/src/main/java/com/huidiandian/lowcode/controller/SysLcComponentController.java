@@ -114,6 +114,9 @@ public class SysLcComponentController extends BaseController {
     @PreAuthorize("@ss.hasPermi('lowcode:component:add')")
     @PostMapping
     public AjaxResult addComponent(@RequestBody SysLcComponent sysLcComponent) {
+        if (!"main".equals(getCurrentSubAppId())) {
+            return AjaxResult.error("子应用无权执行此操作，仅主应用允许新增自定义组件");
+        }
         if (!sysLcComponentService.checkComponentCodeUnique(sysLcComponent)) {
             return AjaxResult.error("新增组件'" + sysLcComponent.getComponentName() + "'失败，组件编码已存在");
         }
@@ -127,6 +130,9 @@ public class SysLcComponentController extends BaseController {
     @PreAuthorize("@ss.hasPermi('lowcode:component:edit')")
     @PutMapping
     public AjaxResult editComponent(@RequestBody SysLcComponent sysLcComponent) {
+        if (!"main".equals(getCurrentSubAppId())) {
+            return AjaxResult.error("子应用无权执行此操作，仅主应用允许修改自定义组件");
+        }
         if (!sysLcComponentService.checkComponentCodeUnique(sysLcComponent)) {
             return AjaxResult.error("修改组件'" + sysLcComponent.getComponentName() + "'失败，组件编码已存在");
         }
@@ -140,6 +146,9 @@ public class SysLcComponentController extends BaseController {
     @PreAuthorize("@ss.hasPermi('lowcode:component:remove')")
     @DeleteMapping("/{ids}")
     public AjaxResult removeComponent(@PathVariable Long[] ids) {
+        if (!"main".equals(getCurrentSubAppId())) {
+            return AjaxResult.error("子应用无权执行此操作，仅主应用允许删除自定义组件");
+        }
         return toAjax(sysLcComponentService.deleteSysLcComponentByIds(ids));
     }
 
@@ -149,6 +158,9 @@ public class SysLcComponentController extends BaseController {
     @PreAuthorize("@ss.hasPermi('lowcode:component:edit')")
     @PostMapping("/import")
     public AjaxResult importComponent(@RequestParam("file") MultipartFile file) {
+        if (!"main".equals(getCurrentSubAppId())) {
+            return AjaxResult.error("子应用无权执行此操作，仅主应用允许上传并导入自定义组件");
+        }
         String subAppId = getCurrentSubAppId();
         SysLcComponent component = sysLcComponentImportService.importComponentZip(file, subAppId);
         return AjaxResult.success("导入成功并已默认激活", component);
@@ -160,6 +172,9 @@ public class SysLcComponentController extends BaseController {
     @PreAuthorize("@ss.hasPermi('lowcode:component:edit')")
     @PostMapping("/enable")
     public AjaxResult enableComponent(@RequestParam("componentCode") String componentCode) {
+        if (!"main".equals(getCurrentSubAppId())) {
+            return AjaxResult.error("子应用无权执行此操作，仅主应用允许配置和启用自定义组件");
+        }
         String subAppId = getCurrentSubAppId();
         sysLcComponentImportService.enableComponent(componentCode, subAppId);
         return AjaxResult.success("启用成功");
@@ -171,6 +186,9 @@ public class SysLcComponentController extends BaseController {
     @PreAuthorize("@ss.hasPermi('lowcode:component:edit')")
     @PostMapping("/disable")
     public AjaxResult disableComponent(@RequestParam("componentCode") String componentCode) {
+        if (!"main".equals(getCurrentSubAppId())) {
+            return AjaxResult.error("子应用无权执行此操作，仅主应用允许停用自定义组件");
+        }
         String subAppId = getCurrentSubAppId();
         sysLcComponentImportService.disableComponent(componentCode, subAppId);
         return AjaxResult.success("停用成功");
@@ -182,6 +200,9 @@ public class SysLcComponentController extends BaseController {
     @PreAuthorize("@ss.hasPermi('lowcode:component:edit')")
     @PostMapping("/publish-market")
     public AjaxResult publishToMarket(@RequestParam("componentCode") String componentCode) {
+        if (!"main".equals(getCurrentSubAppId())) {
+            return AjaxResult.error("子应用无权执行此操作，仅主应用允许将自定义组件发布到市场");
+        }
         SysLcComponent query = new SysLcComponent();
         query.setComponentCode(componentCode);
         List<SysLcComponent> list = sysLcComponentService.selectSysLcComponentList(query);

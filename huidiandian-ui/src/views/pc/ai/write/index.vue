@@ -984,6 +984,7 @@ function handlePageOptimize() {
 
 /** 在多行文本框的光标处插入自定义组件的 ref */
 function insertRefToRequirement(refName) {
+  refName = `ref="${refName}"`;
   const inputEl = requirementInputRef.value?.$el?.querySelector('textarea');
   if (!inputEl) {
     // 降级直接拼接在后面
