@@ -37,6 +37,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
@@ -234,7 +235,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
      * 执行核心发布逻辑 (提取自原 publishVersion)
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(propagation = Propagation.NESTED, rollbackFor = Exception.class)
     public void executePublish(PagePublishDTO publishDTO) throws Exception {
         String pageCode = publishDTO.getPageCode();
         String versionNum = publishDTO.getVersionNum();
@@ -245,6 +246,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
         // 再次获取最新的源码 (防止异步延迟导致的数据不一致)
         SysLcPageSource source = sourceMapper.selectByPageCodeAndTerminal(pageCode, terminalType, modelId);
+        if (source == null) {
+            throw new ServiceException("未找到待发布的页面源码（Code: " + pageCode + ", ModelId: " + modelId + "），请确认元数据导入是否成功");
+        }
 
         // 解析分类 (层级化路径: appId/terminal/tableName) - 修复双斜杠问题
         String appId = DynamicDataSourceContextHolder.getDataSourceType();
@@ -624,7 +628,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     /**
      * 自动创建/更新页面关联的菜单
      */
-    @Transactional(rollbackFor = Exception.class)
+    @Transactional(propagation = Propagation.NESTED, rollbackFor = Exception.class)
     public void autoCreateMenu(SysLcPageSource source, String routePath, String oldRoutePath) {
         synchronized (SysLcDynamicPageServiceImpl.class) {
             // 1. 仅 PC 端自动创建菜单

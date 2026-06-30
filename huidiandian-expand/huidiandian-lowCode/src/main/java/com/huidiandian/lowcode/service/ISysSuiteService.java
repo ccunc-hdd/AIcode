@@ -32,8 +32,9 @@ public interface ISysSuiteService {
 
     /**
      * 安装前置校验（防物理表冲突、验证依赖项）
+     * @param isUpgrade 是否为升级操作，升级时跳过表冲突检查（表已存在是预期行为）
      */
-    void preCheck(String subAppId, Long suiteId, String versionNum);
+    void preCheck(String subAppId, Long suiteId, String versionNum, boolean isUpgrade);
 
     /**
      * 下载并执行安装

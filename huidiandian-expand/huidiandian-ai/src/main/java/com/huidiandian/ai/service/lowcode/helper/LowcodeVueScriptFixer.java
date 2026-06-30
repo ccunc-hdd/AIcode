@@ -1,5 +1,6 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -353,7 +354,7 @@ public class LowcodeVueScriptFixer {
             inject.append("const form = ref({});\n");
             script = ensureVueNamedImport(script, "ref");
             if (!script.contains("loadDetail")) {
-                String defaultTable = extractTableNameFromTemplate(template);
+                String defaultTable = extractTableNameFromTemplate(template, source);
                 inject.append("const loadDetail = async () => {\n")
                         .append("  if (!activeId.value) {\n")
                         .append("    form.value = {};\n")
@@ -481,7 +482,7 @@ public class LowcodeVueScriptFixer {
         }
 
         if (template.contains("previewData") && !script.contains("loadPreviewData")) {
-            String defaultTable = extractTableNameFromTemplate(template);
+            String defaultTable = extractTableNameFromTemplate(template, source);
             inject.append("const loadPreviewData = async () => {\n")
                     .append("  if (!activeId.value) {\n")
                     .append("    previewData.value = {};\n");
@@ -497,8 +498,9 @@ public class LowcodeVueScriptFixer {
                     .append("      previewData.value = res.data || {};\n")
                     .append("    }\n");
             if (template.contains("previewNrmxList")) {
+                String childTable = extractChildTableNameFromTemplate(template, source);
                 inject.append(
-                        "    const mxRes = await request.get('/lowCode/data/lc_nrmx/list', { params: { nrfb_id: activeId.value, pageSize: 999 } });\n")
+                        "    const mxRes = await request.get(`/lowCode/data/").append(childTable).append("/list`, { params: { nrfb_id: activeId.value, pageSize: 999 } });\n")
                         .append("    if (mxRes.code === 200) {\n")
                         .append("      previewNrmxList.value = mxRes.data.records || mxRes.data || [];\n")
                         .append("    }\n");
@@ -517,9 +519,10 @@ public class LowcodeVueScriptFixer {
         }
 
         if (template.contains("handleViewRequisition") && !script.contains("handleViewRequisition")) {
+            String requisitionTable = deriveRelatedTableName("lc_cgsqd", source);
             inject.append("const handleViewRequisition = () => {\n")
                     .append("  if (requisitionId.value) {\n")
-                    .append("    router.push({ path: '/dynamic/lc_cgsqd/form', query: { id: requisitionId.value, mode: 'view' } });\n")
+                    .append("    router.push({ path: '/dynamic/").append(requisitionTable).append("/form', query: { id: requisitionId.value, mode: 'view' } });\n")
                     .append("  } else {\n")
                     .append("    ElMessage.warning('暂无关联采购申请单');\n")
                     .append("  }\n")
@@ -647,15 +650,57 @@ public class LowcodeVueScriptFixer {
         return "import { " + name + " } from 'vue';\n" + script;
     }
 
-    private String extractTableNameFromTemplate(String template) {
+    private List<String> extractAllTableNamesFromTemplate(String template) {
+        List<String> result = new ArrayList<>();
         if (StringUtils.isEmpty(template)) {
-            return "lc_nrfb";
+            return result;
         }
         Pattern p = Pattern.compile("table-name=\"([^\"]+)\"");
         Matcher m = p.matcher(template);
-        if (m.find()) {
-            return m.group(1);
+        while (m.find()) {
+            result.add(m.group(1));
         }
-        return "lc_nrfb";
+        return result;
+    }
+
+    private String extractTableNameFromTemplate(String template, SysLcPageSource source) {
+        List<String> allNames = extractAllTableNamesFromTemplate(template);
+        if (!allNames.isEmpty()) {
+            return allNames.get(0);
+        }
+        return resolveTableName(source);
+    }
+
+    private String extractChildTableNameFromTemplate(String template, SysLcPageSource source) {
+        List<String> allNames = extractAllTableNamesFromTemplate(template);
+        if (allNames.size() > 1) {
+            return allNames.get(1);
+        }
+        return resolveTableName(source);
+    }
+
+    private String resolveTableName(SysLcPageSource source) {
+        if (source != null && StringUtils.isNotEmpty(source.getModelTableName())) {
+            return source.getModelTableName();
+        }
+        log.warn("无法从模板或 pageSource 获取模型表名，将使用空值，可能导致数据查询异常");
+        return "";
+    }
+
+    /**
+     * 从主表名推导关联表名，自动携带套件后缀。
+     * 例如主表 lc_nrfb_suitecode → 关联表 lc_cgsqd_suitecode
+     */
+    private String deriveRelatedTableName(String baseRelatedTable, SysLcPageSource source) {
+        String mainTable = (source != null) ? source.getModelTableName() : null;
+        if (mainTable == null || !mainTable.startsWith("lc_")) {
+            return baseRelatedTable;
+        }
+        String afterLc = mainTable.substring(mainTable.indexOf('_') + 1);
+        int secondUnderscore = afterLc.indexOf('_');
+        if (secondUnderscore > 0) {
+            return baseRelatedTable + afterLc.substring(secondUnderscore);
+        }
+        return baseRelatedTable;
     }
 }

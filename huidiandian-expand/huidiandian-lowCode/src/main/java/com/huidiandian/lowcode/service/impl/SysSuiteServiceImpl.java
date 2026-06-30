@@ -13,6 +13,7 @@ import com.huidiandian.lowcode.mapper.*;
 import com.huidiandian.lowcode.domain.event.SuitePublishedEvent;
 import com.huidiandian.lowcode.service.ISysSuiteService;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+import com.huidiandian.system.service.ISysCategoryTreeService;
 import com.huidiandian.lowcode.validator.SuitePackValidator;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import org.springframework.context.ApplicationEventPublisher;
@@ -29,6 +30,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 import com.huidiandian.common.annotation.DataSource;
 import com.huidiandian.common.enums.DataSourceType;
 import org.springframework.context.annotation.Lazy;
+
+import jakarta.annotation.PostConstruct;
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -60,13 +63,16 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
 
     private static final Logger log = LoggerFactory.getLogger(SysSuiteServiceImpl.class);
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper()
-            .registerModule(new JavaTimeModule())
-            .setPropertyNamingStrategy(com.fasterxml.jackson.databind.PropertyNamingStrategies.SNAKE_CASE)
-            .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
-            .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+    private ObjectMapper objectMapper;
 
-    static {
+    @PostConstruct
+    public void initObjectMapper() {
+        objectMapper = new ObjectMapper()
+                .registerModule(new JavaTimeModule())
+                .setPropertyNamingStrategy(com.fasterxml.jackson.databind.PropertyNamingStrategies.SNAKE_CASE)
+                .configure(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false)
+                .disable(com.fasterxml.jackson.databind.SerializationFeature.WRITE_DATES_AS_TIMESTAMPS);
+
         com.fasterxml.jackson.databind.module.SimpleModule module = new com.fasterxml.jackson.databind.module.SimpleModule();
         module.addDeserializer(Integer.class, new com.fasterxml.jackson.databind.JsonDeserializer<Integer>() {
             @Override
@@ -133,7 +139,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             }
         });
         module.addDeserializer(Date.class, new FlexibleDateDeserializer());
-        OBJECT_MAPPER.registerModule(module);
+        objectMapper.registerModule(module);
     }
 
     @Autowired
@@ -151,6 +157,9 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
 
     @Autowired
     private SysSuiteAllowedAppsMapper sysSuiteAllowedAppsMapper;
+
+    @Autowired
+    private ISysCategoryTreeService sysCategoryTreeService;
 
     @Autowired
     private SuitePackValidator suitePackValidator;
@@ -326,6 +335,38 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             }
         }
 
+        // 1.5 级联拉取套件内所有页面关联的数据服务（通过 page_id 关联）
+        List<Long> allCollectedPageIds = new ArrayList<>();
+        for (SysLcPageSource p : pages) {
+            if (p.getId() != null) {
+                allCollectedPageIds.add(p.getId());
+            }
+        }
+        if (!allCollectedPageIds.isEmpty()) {
+            Set<Long> existingDsIds = new HashSet<>();
+            for (SysLcDataService ds : dataServices) {
+                if (ds.getId() != null) {
+                    existingDsIds.add(ds.getId());
+                }
+            }
+            try {
+                List<Map<String, Object>> pageDsList = jdbcTemplate.queryForList(
+                        "SELECT * FROM sys_lc_data_service WHERE page_id IN (" + listToCsv(allCollectedPageIds) + ")");
+                if (pageDsList != null && !pageDsList.isEmpty()) {
+                    for (Map<String, Object> dsMap : pageDsList) {
+                        SysLcDataService ds = mapToEntity(dsMap, SysLcDataService.class);
+                        if (ds.getId() != null && !existingDsIds.contains(ds.getId())) {
+                            existingDsIds.add(ds.getId());
+                            dataServices.add(ds);
+                            log.info("[SuitePack] 套件打包级联补充页面关联的数据服务: {} (ID: {})", ds.getName(), ds.getId());
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("拉取页面关联的数据服务失败: {}", e.getMessage());
+            }
+        }
+
         // 2. 调用打包强校验引擎
         suitePackValidator.validatePackScope(suiteCode, dependencies, modelTables, columns, dataServices);
 
@@ -364,7 +405,18 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             packPageRegistries = jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_registry WHERE id IN (" + listToCsv(allRegistryIds) + ")");
         }
 
-        List<Map<String, Object>> packDataServices = jdbcTemplate.queryForList("SELECT * FROM sys_lc_data_service WHERE model_id IN (" + listToCsv(finalPackTableIds) + ")");
+        List<Long> finalDsIds = new ArrayList<>();
+        for (SysLcDataService ds : dataServices) {
+            if (ds.getId() != null) {
+                finalDsIds.add(ds.getId());
+            }
+        }
+        List<Map<String, Object>> packDataServices;
+        if (finalDsIds.isEmpty()) {
+            packDataServices = new ArrayList<>();
+        } else {
+            packDataServices = jdbcTemplate.queryForList("SELECT * FROM sys_lc_data_service WHERE id IN (" + listToCsv(finalDsIds) + ")");
+        }
 
         // 级联查询并补全树分类（通用树节点同步）
         List<Map<String, Object>> categoryTrees = new ArrayList<>();
@@ -459,35 +511,6 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             }
         }
 
-        // C.5 补充相同 category_type 的所有节点，确保分类树选项数据的完整性
-        if (!categoryTrees.isEmpty()) {
-            Set<String> catTypes = new HashSet<>();
-            for (Map<String, Object> cat : categoryTrees) {
-                Object typeObj = cat.get("category_type");
-                if (typeObj != null) {
-                    catTypes.add(typeObj.toString());
-                }
-            }
-            for (String catType : catTypes) {
-                if (StringUtils.isNotEmpty(catType)) {
-                    List<Map<String, Object>> allTypeCats = jdbcTemplate.queryForList(
-                            "SELECT * FROM sys_category_tree WHERE category_type = ?", catType);
-                    if (allTypeCats != null) {
-                        for (Map<String, Object> cat : allTypeCats) {
-                            Object catIdObj = cat.get("id");
-                            if (catIdObj != null) {
-                                Long cId = Long.valueOf(catIdObj.toString());
-                                if (!categoryIds.contains(cId)) {
-                                    categoryIds.add(cId);
-                                    categoryTrees.add(cat);
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
         // D. 递归补全分类节点的祖先父节点，确保安装时层级菜单可以完整同步
         if (!categoryTrees.isEmpty()) {
             List<Map<String, Object>> parentCats = new ArrayList<>();
@@ -569,13 +592,23 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         bigMetadata.put("sys_menu", menus);
 
         // 3.5 分析模型表名是否符合规范，并在内存中进行全局重命名映射替换
-        Map<String, String> tableNameMapping = new HashMap<>();
+        Map<String, String> tableNameMapping = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         String suffix = "_" + suiteCode.toLowerCase();
         for (SysLcModelTable table : modelTables) {
+            // 系统模块不参与表名重命名
+            if ("system".equalsIgnoreCase(table.getTableCategory())) {
+                continue;
+            }
             String oldTableName = table.getTableName();
-            if (oldTableName != null && !oldTableName.toLowerCase().endsWith(suffix)) {
-                String newTableName = oldTableName + "_" + suiteCode.toLowerCase();
-                tableNameMapping.put(oldTableName, newTableName);
+            if (oldTableName != null) {
+                if (!oldTableName.toLowerCase().endsWith(suffix)) {
+                    String newTableName = oldTableName + "_" + suiteCode.toLowerCase();
+                    tableNameMapping.put(oldTableName, newTableName);
+                } else {
+                    // 补充补偿映射：防范打包时源码里可能仍残留不带后缀的旧表名
+                    String baseTableName = oldTableName.substring(0, oldTableName.length() - suffix.length());
+                    tableNameMapping.put(baseTableName, oldTableName);
+                }
             }
         }
 
@@ -593,7 +626,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         String metaFilename = suiteCode + "_" + versionNum + "_metadata.json";
         File metaFile = new File(metaDir, metaFilename);
         try {
-            OBJECT_MAPPER.writerWithDefaultPrettyPrinter().writeValue(metaFile, bigMetadata);
+            objectMapper.writerWithDefaultPrettyPrinter().writeValue(metaFile, bigMetadata);
         } catch (IOException e) {
             throw new ServiceException("生成元数据大JSON物理文件失败: " + e.getMessage());
         }
@@ -623,15 +656,12 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 }
                 ddlBuilder.append(createSql).append(";\n\n");
             } catch (Exception e) {
-                log.warn("获取表 [{}] 建表 DDL 失败, 使用降级建表逻辑: {}", table.getTableName(), e.getMessage());
+                log.error("获取表 [{}] 建表 DDL 失败, 触发降级建表逻辑: {}", table.getTableName(), e.getMessage());
                 String tName = table.getTableName();
-                if (!tableNameMapping.isEmpty() && tableNameMapping.containsKey(tName)) {
+                if (!tableNameMapping.isEmpty() && tName != null && tableNameMapping.containsKey(tName)) {
                     tName = tableNameMapping.get(tName);
                 }
-                ddlBuilder.append("CREATE TABLE IF NOT EXISTS `").append(tName).append("` (\n")
-                        .append("  `id` BIGINT NOT NULL PRIMARY KEY,\n")
-                        .append("  `del_flag` CHAR(1) DEFAULT '0'\n")
-                        .append(") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n\n");
+                ddlBuilder.append(buildFallbackCreateTable(tName, table.getId(), tableNameMapping, columns));
             }
         }
         try {
@@ -707,8 +737,8 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         briefDesc.put("pageCount", pageCount);
         briefDesc.put("dataServiceCount", dataServiceCount);
         try {
-            ver.setSuiteMetadata(OBJECT_MAPPER.writeValueAsString(briefDesc));
-            ver.setDependencies(OBJECT_MAPPER.writeValueAsString(dependencies));
+            ver.setSuiteMetadata(objectMapper.writeValueAsString(briefDesc));
+            ver.setDependencies(objectMapper.writeValueAsString(dependencies));
         } catch (Exception e) {
             ver.setSuiteMetadata("{}");
             ver.setDependencies("[]");
@@ -740,7 +770,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
     }
 
     @Override
-    public void preCheck(String subAppId, Long suiteId, String versionNum) {
+    public void preCheck(String subAppId, Long suiteId, String versionNum, boolean isUpgrade) {
         SysSuite suite;
         SysSuiteVersion ver;
         DynamicDataSourceContextHolder.push("MASTER");
@@ -757,7 +787,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             throw new ServiceException("不能在研发套件的源子应用中安装或校验该套件");
         }
 
-        log.info("开始对子应用 [{}] 安装套件 [{}] 执行冲突与依赖前置校验", subAppId, suite.getSuiteCode());
+        log.info("开始对子应用 [{}] 安装套件 [{}] 执行冲突与依赖前置校验, isUpgrade={}", subAppId, suite.getSuiteCode(), isUpgrade);
 
         // 1. 校验物理表名冲突
         try {
@@ -772,12 +802,14 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 DynamicDataSourceContextHolder.poll();
             }
             if (!metaFile.exists()) {
-                throw new ServiceException("元数据大JSON文件丢失，无法进行前置校验");
+                throw new ServiceException("元数据大JSON文件丢失，无法进行前置校验，路径: " + metaFile.getAbsolutePath());
             }
-            Map<String, Object> metaData = OBJECT_MAPPER.readValue(metaFile, new TypeReference<Map<String, Object>>() {});
+            Map<String, Object> metaData = objectMapper.readValue(metaFile, new TypeReference<Map<String, Object>>() {});
             List<Map<String, Object>> modelTables = (List<Map<String, Object>>) metaData.get("sys_lc_model_table");
 
-            if (modelTables != null) {
+            // 升级场景下表已存在是预期行为，跳过冲突检查
+            if (!isUpgrade && modelTables != null) {
+                log.info("[SuitePreCheck] 安装场景，执行表冲突检查");
                 // 切换到目标子数据源
                 DynamicDataSourceContextHolder.push(subAppId);
                 try {
@@ -787,7 +819,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                             "SELECT count(1) FROM information_schema.tables WHERE table_schema = (SELECT database()) AND table_name = ?",
                             Integer.class, tableName);
                         if (count != null && count > 0) {
-                            // 表已经存在，如果是首次安装该套件，则是他人建的冲突表
+                            // 表已经存在，检查是否为当前套件的安装关联记录
                             SysSuiteSubApp installRecord;
                             DynamicDataSourceContextHolder.push("MASTER");
                             try {
@@ -795,7 +827,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                             } finally {
                                 DynamicDataSourceContextHolder.poll();
                             }
-                            if (installRecord == null || !"2".equals(installRecord.getInstallStatus())) {
+                            if (installRecord == null) {
                                 throw new ServiceException(String.format("物理冲突！物理表名 [%s] 在子数据源中已存在，不可被覆盖！", tableName));
                             }
                         }
@@ -803,6 +835,8 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 } finally {
                     DynamicDataSourceContextHolder.poll();
                 }
+            } else if (isUpgrade) {
+                log.info("[SuitePreCheck] 升级场景，跳过表冲突检查");
             }
         } catch (IOException e) {
             throw new ServiceException("解析元数据进行表名校验失败: " + e.getMessage());
@@ -812,7 +846,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         String depsJson = ver.getDependencies();
         if (depsJson != null && !depsJson.trim().isEmpty() && !"[]".equals(depsJson)) {
             try {
-                List<String> depCodes = OBJECT_MAPPER.readValue(depsJson, new TypeReference<List<String>>() {});
+                List<String> depCodes = objectMapper.readValue(depsJson, new TypeReference<List<String>>() {});
                 for (String depCode : depCodes) {
                     SysSuite depSuite;
                     SysSuiteSubApp depInstall;
@@ -896,7 +930,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
 
         try {
             // 2. 前置冲突校验
-            preCheck(subAppId, suiteId, versionNum);
+            preCheck(subAppId, suiteId, versionNum, isUpgrade);
 
             String ownerSubApp = suite.getOwnerSubApp();
 
@@ -910,9 +944,10 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 DynamicDataSourceContextHolder.poll();
             }
             if (!metaFile.exists()) {
-                throw new FileNotFoundException("元数据大JSON物理文件丢失");
+                throw new FileNotFoundException("元数据大JSON物理文件丢失，路径: " + metaFile.getAbsolutePath());
             }
-            Map<String, Object> metaData = OBJECT_MAPPER.readValue(metaFile, new TypeReference<Map<String, Object>>() {});
+            log.info("[SuiteInstall] 读取元数据文件: {} (大小: {} bytes)", metaFile.getAbsolutePath(), metaFile.length());
+            Map<String, Object> metaData = objectMapper.readValue(metaFile, new TypeReference<Map<String, Object>>() {});
 
             // 4. 读取 DDL SQL 脚本并切换数据源在租户下建表
             String dbScriptPath = ver.getDbScriptPath();
@@ -924,32 +959,45 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 DynamicDataSourceContextHolder.poll();
             }
             if (!dbFile.exists()) {
-                throw new FileNotFoundException("物理建表DDL文件丢失");
+                throw new FileNotFoundException("物理建表DDL文件丢失，路径: " + dbFile.getAbsolutePath());
             }
+            log.info("[SuiteInstall] 读取DDL脚本: {} (大小: {} bytes)", dbFile.getAbsolutePath(), dbFile.length());
             String ddlSql = new String(Files.readAllBytes(dbFile.toPath()), StandardCharsets.UTF_8);
 
             // 3.5 分析模型表名是否符合规范，并在内存中进行全局重命名映射替换
             List<Map<String, Object>> modelTablesInMeta = (List<Map<String, Object>>) metaData.get("sys_lc_model_table");
-            Map<String, String> tableNameMapping = new HashMap<>();
+            Map<String, String> tableNameMapping = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
             String suiteCode = suite.getSuiteCode();
             String expectedSuffix = "_" + suiteCode.toLowerCase();
             if (modelTablesInMeta != null) {
                 for (Map<String, Object> tableMap : modelTablesInMeta) {
+                    // 系统模块不参与表名重命名
+                    String tableCategory = (String) tableMap.get("table_category");
+                    if ("system".equalsIgnoreCase(tableCategory)) {
+                        continue;
+                    }
                     String oldTableName = (String) tableMap.get("table_name");
                     if (oldTableName != null) {
                         String lowerName = oldTableName.toLowerCase();
                         boolean needsRename;
+                        String baseTableName = null;
                         if (lowerName.endsWith(expectedSuffix)) {
                             // 防范巧合匹配：表名虽以 _套件编码 结尾，但去掉后缀后主体过短
                             // 如 lc_gzjh 与套件编码 gzjh，去掉 _gzjh 后只剩 lc，实为前缀+编码的巧合
                             String prefixPart = oldTableName.substring(0, oldTableName.length() - expectedSuffix.length());
                             needsRename = prefixPart.length() < 3;
+                            if (!needsRename) {
+                                baseTableName = prefixPart;
+                            }
                         } else {
                             needsRename = true;
                         }
                         if (needsRename) {
                             String newTableName = oldTableName + "_" + suiteCode.toLowerCase();
                             tableNameMapping.put(oldTableName, newTableName);
+                        } else if (baseTableName != null) {
+                            // 即使不需要重命名，也补充建立基础表名到带后缀表名的替换关系，以补偿替换安装时大JSON里可能残留的旧表名
+                            tableNameMapping.put(baseTableName, oldTableName);
                         }
                     }
                 }
@@ -962,16 +1010,12 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 sortedMapping.sort((o1, o2) -> Integer.compare(o2.getKey().length(), o1.getKey().length()));
 
                 // A. 替换 DDL 语句中的表名
-                for (Map.Entry<String, String> entry : sortedMapping) {
-                    String oldT = entry.getKey();
-                    String newT = entry.getValue();
-                    ddlSql = ddlSql.replaceAll("(?i)\\b" + oldT + "\\b", newT);
-                }
+                ddlSql = safeReplaceTableNames(ddlSql, tableNameMapping);
 
                 // B. 替换 model_table 中的表名和category_type
                 for (Map<String, Object> tableMap : modelTablesInMeta) {
                     String oldTableName = (String) tableMap.get("table_name");
-                    if (tableNameMapping.containsKey(oldTableName)) {
+                    if (StringUtils.isNotEmpty(oldTableName) && tableNameMapping.containsKey(oldTableName)) {
                         tableMap.put("table_name", tableNameMapping.get(oldTableName));
                     }
                     String categoryType = (String) tableMap.get("category_type");
@@ -996,7 +1040,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 if (columnsList != null) {
                     for (Map<String, Object> colMap : columnsList) {
                         String oldTableName = (String) colMap.get("table_name");
-                        if (tableNameMapping.containsKey(oldTableName)) {
+                        if (StringUtils.isNotEmpty(oldTableName) && tableNameMapping.containsKey(oldTableName)) {
                             colMap.put("table_name", tableNameMapping.get(oldTableName));
                         }
                         String relate = (String) colMap.get("relate");
@@ -1032,15 +1076,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                     for (Map<String, Object> pageMap : pagesList) {
                         String vueSource = (String) pageMap.get("vue_source");
                         if (StringUtils.isNotEmpty(vueSource)) {
-                            for (Map.Entry<String, String> entry : sortedMapping) {
-                                String oldT = entry.getKey();
-                                String newT = entry.getValue();
-                                vueSource = vueSource.replaceAll("(?<=\\b(table-name|model-name|tableName|modelName|relate)\\s*[:=]\\s*['\"])" + oldT + "(?=['\"])", newT);
-                                vueSource = vueSource.replaceAll("(?<=\\b(table-name|model-name|tableName|modelName|relate)=\")" + oldT + "(?=\")", newT);
-                                // 额外全局替换独立的旧表名单词以及旧表名开头的分类树属性引用
-                                vueSource = vueSource.replaceAll("\\b" + oldT + "\\b", newT);
-                                vueSource = vueSource.replaceAll("\\b" + oldT + "_", newT + "_");
-                            }
+                            vueSource = safeReplaceTableNames(vueSource, tableNameMapping);
                             pageMap.put("vue_source", vueSource);
                         }
                         String modelTableName = (String) pageMap.get("model_table_name");
@@ -1063,12 +1099,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                     for (Map<String, Object> dsMap : dsList) {
                         String executeSql = (String) dsMap.get("execute_sql");
                         if (StringUtils.isNotEmpty(executeSql)) {
-                            for (Map.Entry<String, String> entry : sortedMapping) {
-                                String oldT = entry.getKey();
-                                String newT = entry.getValue();
-                                executeSql = executeSql.replaceAll("(?i)\\b" + oldT + "\\b", newT);
-                                executeSql = executeSql.replaceAll("(?i)\\b" + oldT + "_", newT + "_");
-                            }
+                            executeSql = safeReplaceTableNames(executeSql, tableNameMapping);
                             dsMap.put("execute_sql", executeSql);
                         }
                     }
@@ -1080,19 +1111,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                     for (Map<String, Object> regMap : registriesList) {
                         String routePath = (String) regMap.get("route_path");
                         if (StringUtils.isNotEmpty(routePath)) {
-                            for (Map.Entry<String, String> entry : sortedMapping) {
-                                String oldT = entry.getKey();
-                                String newT = entry.getValue();
-                                if (routePath.equals(oldT)) {
-                                    routePath = newT;
-                                } else if (routePath.startsWith(oldT + "/")) {
-                                    routePath = routePath.replaceFirst("^" + oldT + "/", newT + "/");
-                                } else {
-                                    routePath = routePath.replace("/" + oldT + "/", "/" + newT + "/");
-                                    routePath = routePath.replace("/" + oldT, "/" + newT);
-                                }
-                            }
-                            regMap.put("route_path", routePath);
+                            regMap.put("route_path", safeReplaceTableNames(routePath, tableNameMapping));
                         }
                     }
                 }
@@ -1103,35 +1122,11 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                     for (Map<String, Object> menuMap : menusList) {
                         String mPath = (String) menuMap.get("path");
                         if (StringUtils.isNotEmpty(mPath)) {
-                            for (Map.Entry<String, String> entry : sortedMapping) {
-                                String oldT = entry.getKey();
-                                String newT = entry.getValue();
-                                if (mPath.equals(oldT)) {
-                                    mPath = newT;
-                                } else if (mPath.startsWith(oldT + "/")) {
-                                    mPath = mPath.replaceFirst("^" + oldT + "/", newT + "/");
-                                } else {
-                                    mPath = mPath.replace("/" + oldT + "/", "/" + newT + "/");
-                                    mPath = mPath.replace("/" + oldT, "/" + newT);
-                                }
-                            }
-                            menuMap.put("path", mPath);
+                            menuMap.put("path", safeReplaceTableNames(mPath, tableNameMapping));
                         }
                         String mComponent = (String) menuMap.get("component");
                         if (StringUtils.isNotEmpty(mComponent)) {
-                            for (Map.Entry<String, String> entry : sortedMapping) {
-                                String oldT = entry.getKey();
-                                String newT = entry.getValue();
-                                if (mComponent.equals(oldT)) {
-                                    mComponent = newT;
-                                } else if (mComponent.startsWith(oldT + "/")) {
-                                    mComponent = mComponent.replaceFirst("^" + oldT + "/", newT + "/");
-                                } else {
-                                    mComponent = mComponent.replace("/" + oldT + "/", "/" + newT + "/");
-                                    mComponent = mComponent.replace("/" + oldT, "/" + newT);
-                                }
-                            }
-                            menuMap.put("component", mComponent);
+                            menuMap.put("component", safeReplaceTableNames(mComponent, tableNameMapping));
                         }
                     }
                 }
@@ -1142,44 +1137,15 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                     for (Map<String, Object> catMap : catTrees) {
                         String categoryType = (String) catMap.get("category_type");
                         if (StringUtils.isNotEmpty(categoryType)) {
-                            for (Map.Entry<String, String> entry : sortedMapping) {
-                                String oldT = entry.getKey();
-                                String newT = entry.getValue();
-                                if (categoryType.equals(oldT)) {
-                                    catMap.put("category_type", newT);
-                                    categoryType = newT; // 更新局部变量
-                                } else if (categoryType.startsWith(oldT + "_")) {
-                                    String replaced = categoryType.replaceFirst("^" + oldT + "_", newT + "_");
-                                    catMap.put("category_type", replaced);
-                                    categoryType = replaced; // 更新局部变量
-                                }
-                            }
+                            catMap.put("category_type", safeReplaceTableNames(categoryType, tableNameMapping));
                         }
                         String nodeValue = (String) catMap.get("node_value");
                         if (StringUtils.isNotEmpty(nodeValue)) {
-                            for (Map.Entry<String, String> entry : sortedMapping) {
-                                String oldT = entry.getKey();
-                                String newT = entry.getValue();
-                                if (nodeValue.equals(oldT)) {
-                                    catMap.put("node_value", newT);
-                                    nodeValue = newT; // 更新局部变量
-                                } else if (nodeValue.startsWith(oldT + "_")) {
-                                    String replaced = nodeValue.replaceFirst("^" + oldT + "_", newT + "_");
-                                    catMap.put("node_value", replaced);
-                                    nodeValue = replaced; // 更新局部变量
-                                }
-                            }
+                            catMap.put("node_value", safeReplaceTableNames(nodeValue, tableNameMapping));
                         }
                         String extData = (String) catMap.get("ext_data");
                         if (StringUtils.isNotEmpty(extData)) {
-                            for (Map.Entry<String, String> entry : sortedMapping) {
-                                String oldT = entry.getKey();
-                                String newT = entry.getValue();
-                                if (extData.contains(oldT)) {
-                                    extData = extData.replace(oldT, newT);
-                                }
-                            }
-                            catMap.put("ext_data", extData);
+                            catMap.put("ext_data", safeReplaceTableNames(extData, tableNameMapping));
                         }
                     }
                 }
@@ -1215,11 +1181,14 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         } catch (Exception e) {
             errorMessage = e.getMessage() != null ? e.getMessage() : e.toString();
             log.error("套件物理安装流水线异常！触发软回滚恢复: {}", errorMessage, e);
-            // 兜底：异常未必来自 import 阶段，但只要 DDL 阶段已经建表就尝试清理，避免脏数据残留
             try {
                 DynamicDataSourceContextHolder.push(subAppId);
                 if (createdTables != null && !createdTables.isEmpty()) {
-                    rollbackCreatedTables(createdTables);
+                    Set<String> failedRollbackTables = rollbackCreatedTables(createdTables);
+                    if (!failedRollbackTables.isEmpty()) {
+                        log.error("严重警告：安装流水线回滚时以下物理表清理失败，需人工处理: {}", failedRollbackTables);
+                        errorMessage = errorMessage + String.format("。【残留表需人工清理: %s】", String.join(",", failedRollbackTables));
+                    }
                 }
             } catch (Exception rollbackEx) {
                 log.error("DDL 回滚清理失败: {}", rollbackEx.getMessage(), rollbackEx);
@@ -1517,8 +1486,8 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
      */
     private <T> T mapToEntity(Map<String, Object> map, Class<T> clazz) {
         try {
-            String json = OBJECT_MAPPER.writeValueAsString(map);
-            return OBJECT_MAPPER.readValue(json, clazz);
+            String json = objectMapper.writeValueAsString(map);
+            return objectMapper.readValue(json, clazz);
         } catch (Exception e) {
             throw new ServiceException("元数据序列化映射实体失败: " + e.getMessage());
         }
@@ -1569,7 +1538,11 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
      * 该方法必须运行在事务上下文（{@code PROPAGATION_REQUIRES_NEW}）内，任一异常会触发整体回滚。
      */
     private void doImportMetadataAndPublish(Map<String, Object> metaData, boolean isUpgrade, String subAppId) {
-        log.info("开始在租户下导入套件元数据...");
+        int modelCount = countList(metaData, "sys_lc_model_table");
+        int pageCount = countList(metaData, "sys_lc_page_source");
+        int dsCount = countList(metaData, "sys_lc_data_service");
+        log.info("[SuiteInstall] 开始在租户 [{}] 下导入套件元数据 (模型表: {} / 页面: {} / 数据服务: {})，升级模式: {}",
+                subAppId, modelCount, pageCount, dsCount, isUpgrade);
 
         // 定制化升级保护：先取当前已被用户定制的页面编码列表
         Set<String> customizedPages = new HashSet<>();
@@ -1616,6 +1589,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
             log.info("开始在租户 [{}] 下对套件动态页面执行物理发布编译...", subAppId);
             for (Map<String, Object> pageMap : filteredPages) {
                 String pageCode = (String) pageMap.get("page_code");
+                if (pageCode == null) continue;
                 String terminalType = (String) pageMap.get("terminal_type");
                 Object modelIdObj = pageMap.get("model_id");
                 Long modelId = (modelIdObj != null) ? Long.valueOf(modelIdObj.toString()) : null;
@@ -1627,10 +1601,11 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                     for (Map<String, Object> reg : pageRegistries) {
                         String rCode = (String) reg.get("page_code");
                         String rTerminal = (String) reg.get("terminal_type");
+                        if (rCode == null) continue;
                         Object rModelIdObj = reg.get("model_id");
                         Long rModelId = (rModelIdObj != null) ? Long.valueOf(rModelIdObj.toString()) : null;
 
-                        if (pageCode.equals(rCode) && terminalType.equals(rTerminal)
+                        if (java.util.Objects.equals(pageCode, rCode) && java.util.Objects.equals(terminalType, rTerminal)
                                 && ((modelId == null && rModelId == null) || (modelId != null && modelId.equals(rModelId)))) {
                             routePath = (String) reg.get("route_path");
                             if (reg.get("current_version") != null && !reg.get("current_version").toString().isEmpty()) {
@@ -1651,24 +1626,15 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                         publishDTO.setModelId(modelId);
                         publishDTO.setPageCategory(pageCategory);
 
-                        // 在独立事务中执行页面发布编译，避免发布失败污染主导入事务
-                        metadataTxTemplate().executeWithoutResult(pubStatus -> {
-                            try {
-                                dynamicPageService.executePublish(publishDTO);
-                            } catch (RuntimeException e) {
-                                throw e;
-                            } catch (Exception e) {
-                                throw new RuntimeException(e);
-                            }
-                        });
+                        // 在同一事务内执行页面发布编译（不能使用 REQUIRES_NEW，否则发布步骤看不到前一步 replaceIntoTable 刚写入的数据）
+                        dynamicPageService.executePublish(publishDTO);
                         log.info("成功在租户 [{}] 下对页面 [{}] 执行发布编译", subAppId, pageCode);
                     } catch (Exception pubEx) {
                         log.error("在租户 [{}] 下对页面 [{}] 执行物理编译发布失败，触发保底菜单生成: {}", subAppId, pageCode, pubEx.getMessage());
                         try {
                             SysLcPageSource sourceEntity = mapToEntity(pageMap, SysLcPageSource.class);
                             final String finalRoutePath = routePath;
-                            metadataTxTemplate().executeWithoutResult(menuStatus ->
-                                    dynamicPageService.autoCreateMenu(sourceEntity, finalRoutePath, null));
+                            dynamicPageService.autoCreateMenu(sourceEntity, finalRoutePath, null);
                             log.info("已在租户 [{}] 下为页面 [{}] 自动执行菜单保底生成", subAppId, pageCode);
                         } catch (Exception menuEx) {
                             // 编译与保底菜单两道工序都失败时，必须冒泡让事务整体回滚，避免出现半成品页面
@@ -1794,7 +1760,6 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         try {
             for (String stmt : statements) {
                 String upper = stmt.toUpperCase();
-                // 仅记录 CREATE TABLE 语句涉及的物理表名（用反引号或裸名均可）
                 if (upper.startsWith("CREATE TABLE")) {
                     String tName = extractTableNameFromCreate(stmt);
                     if (tName != null) {
@@ -1804,9 +1769,15 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 jdbcTemplate.execute(stmt);
             }
         } catch (Exception e) {
-            // 任意一条 DDL 失败，立即清理本阶段已建表并抛出
             log.error("DDL 执行失败，开始回滚已建物理表: {}", createdTables, e);
-            rollbackCreatedTables(createdTables);
+            Set<String> failedRollbackTables = rollbackCreatedTables(createdTables);
+            if (!failedRollbackTables.isEmpty()) {
+                log.error("严重警告：以下物理表回滚失败，需人工清理: {}", failedRollbackTables);
+                throw new ServiceException(String.format(
+                        "执行物理建表DDL失败: %s。【残留表需人工清理: %s】",
+                        e.getMessage(), String.join(",", failedRollbackTables)))
+                        .setDetailMessage(e.getMessage());
+            }
             throw new ServiceException("执行物理建表DDL失败: " + e.getMessage()).setDetailMessage(e.getMessage());
         }
         return createdTables;
@@ -1858,21 +1829,47 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
 
     /**
      * 清理阶段一中已经创建出来的物理表。逆序 DROP，避免外键依赖顺序错误。
+     * 内置最多 3 次重试（间隔 1s / 2s / 4s），返回最终仍无法删除的表名集合。
+     *
+     * @return 回滚失败（重试后仍无法删除）的表名集合，空集表示全部清理成功
      */
-    private void rollbackCreatedTables(List<String> createdTables) {
+    private Set<String> rollbackCreatedTables(List<String> createdTables) {
+        Set<String> failedTables = new LinkedHashSet<>();
         if (createdTables == null || createdTables.isEmpty()) {
-            return;
+            return failedTables;
         }
         List<String> reversed = new ArrayList<>(createdTables);
         Collections.reverse(reversed);
         for (String tName : reversed) {
-            try {
-                jdbcTemplate.execute("DROP TABLE IF EXISTS `" + tName.replace("`", "") + "`");
-                log.warn("DDL 回滚：清理已建物理表 [{}]", tName);
-            } catch (Exception dropEx) {
-                log.error("DDL 回滚清理表 [{}] 失败: {}", tName, dropEx.getMessage());
+            boolean dropped = false;
+            String safeName = tName.replace("`", "");
+            for (int attempt = 0; attempt < 3; attempt++) {
+                try {
+                    jdbcTemplate.execute("DROP TABLE IF EXISTS `" + safeName + "`");
+                    log.warn("DDL 回滚：清理已建物理表 [{}] (第{}次尝试成功)", tName, attempt + 1);
+                    dropped = true;
+                    break;
+                } catch (Exception dropEx) {
+                    if (attempt < 2) {
+                        long delayMs = (long) Math.pow(2, attempt) * 1000L;
+                        log.warn("DDL 回滚清理表 [{}] 第{}次失败，{}ms后重试: {}",
+                                tName, attempt + 1, delayMs, dropEx.getMessage());
+                        try {
+                            Thread.sleep(delayMs);
+                        } catch (InterruptedException ie) {
+                            Thread.currentThread().interrupt();
+                            break;
+                        }
+                    } else {
+                        log.error("DDL 回滚清理表 [{}] 3次重试均失败，最终错误: {}", tName, dropEx.getMessage());
+                    }
+                }
+            }
+            if (!dropped) {
+                failedTables.add(safeName);
             }
         }
+        return failedTables;
     }
 
     /**
@@ -1979,6 +1976,8 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 }
                 log.info("缓存清理刷新成功");
             }
+            // 同时清理分类树 Redis 缓存，确保套件安装/卸载/重构后分类树数据即时生效
+            sysCategoryTreeService.clearCategoryTreeCache();
         } catch (Exception e) {
             log.error("清空低代码缓存失败: {}", e.getMessage());
         }
@@ -2137,7 +2136,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         if (modelTables != null) {
             for (Map<String, Object> tableMap : modelTables) {
                 String oldTableName = (String) tableMap.get("table_name");
-                if (tableNameMapping.containsKey(oldTableName)) {
+                if (StringUtils.isNotEmpty(oldTableName) && tableNameMapping.containsKey(oldTableName)) {
                     tableMap.put("table_name", tableNameMapping.get(oldTableName));
                 }
                 String categoryType = (String) tableMap.get("category_type");
@@ -2152,7 +2151,7 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         if (columnsList != null) {
             for (Map<String, Object> colMap : columnsList) {
                 String oldTableName = (String) colMap.get("table_name");
-                if (tableNameMapping.containsKey(oldTableName)) {
+                if (StringUtils.isNotEmpty(oldTableName) && tableNameMapping.containsKey(oldTableName)) {
                     colMap.put("table_name", tableNameMapping.get(oldTableName));
                 }
                 String relate = (String) colMap.get("relate");
@@ -2186,6 +2185,10 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
                 String executeSql = (String) dsMap.get("execute_sql");
                 if (StringUtils.isNotEmpty(executeSql)) {
                     dsMap.put("execute_sql", safeReplaceTableNames(executeSql, tableNameMapping));
+                }
+                String customSql = (String) dsMap.get("custom_sql");
+                if (StringUtils.isNotEmpty(customSql)) {
+                    dsMap.put("custom_sql", safeReplaceTableNames(customSql, tableNameMapping));
                 }
             }
         }
@@ -2243,33 +2246,97 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
         if (StringUtils.isEmpty(source) || tableNameMapping == null || tableNameMapping.isEmpty()) {
             return source;
         }
+        
+        // 按照 Key 长度降序排序，确保长表名优先被处理，防止子串冲突
         List<Map.Entry<String, String>> sortedMapping = new ArrayList<>(tableNameMapping.entrySet());
         sortedMapping.sort((o1, o2) -> Integer.compare(o2.getKey().length(), o1.getKey().length()));
-
-        Pattern pattern = Pattern.compile("\\blc_[a-zA-Z0-9_]+\\b");
-        Matcher matcher = pattern.matcher(source);
-        StringBuilder sb = new StringBuilder();
-        while (matcher.find()) {
-            String matched = matcher.group();
-            String replacement = matched;
-            for (Map.Entry<String, String> entry : sortedMapping) {
-                String oldT = entry.getKey();
-                String newT = entry.getValue();
-                if (matched.equalsIgnoreCase(oldT)) {
-                    replacement = newT;
-                    break;
-                } else if (matched.toLowerCase().startsWith(oldT.toLowerCase() + "_")) {
-                    if (matched.equalsIgnoreCase(newT) || matched.toLowerCase().startsWith(newT.toLowerCase() + "_")) {
+        
+        String result = source;
+        for (Map.Entry<String, String> entry : sortedMapping) {
+            String oldT = entry.getKey();
+            String newT = entry.getValue();
+            
+            // 构造专属正则表达式，匹配包含 oldT 作为子串的合法标识符（忽略大小写）
+            String regex = "(?i)\\b[a-zA-Z0-9_]*" + Pattern.quote(oldT) + "[a-zA-Z0-9_]*\\b";
+            Pattern pattern = Pattern.compile(regex);
+            Matcher matcher = pattern.matcher(result);
+            StringBuilder sb = new StringBuilder();
+            
+            while (matcher.find()) {
+                String matched = matcher.group();
+                boolean alreadyReplaced = false;
+                
+                // 核心安全检查：如果匹配到的完整词中已经包含了任何一个新表名（不区分大小写），则说明该位置已被替换，直接跳过
+                for (String tNew : tableNameMapping.values()) {
+                    if (matched.toLowerCase().contains(tNew.toLowerCase())) {
+                        alreadyReplaced = true;
                         break;
                     }
-                    replacement = matched.replaceFirst("^(?i)" + Pattern.quote(oldT + "_"), newT + "_");
-                    break;
                 }
+                
+                String replacement;
+                if (alreadyReplaced) {
+                    replacement = matched;
+                } else {
+                    // 精准替换标识符内部的旧表名
+                    replacement = matched.replaceAll("(?i)" + Pattern.quote(oldT), Matcher.quoteReplacement(newT));
+                }
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
             }
-            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+            matcher.appendTail(sb);
+            result = sb.toString();
         }
-        matcher.appendTail(sb);
-        return sb.toString();
+        return result;
+    }
+
+    /**
+     * 降级建表逻辑：当 SHOW CREATE TABLE 不可用时，从已拉取的字段列元数据生成完整的建表语句。
+     * 至少保证 id / del_flag 两个核心字段存在。
+     */
+    private String buildFallbackCreateTable(String tName, Long tableId, Map<String, String> tableNameMapping,
+                                              List<SysLcModelColumn> columnList) {
+        StringBuilder ddl = new StringBuilder();
+        ddl.append("CREATE TABLE IF NOT EXISTS `").append(tName).append("` (\n");
+        ddl.append("  `id` BIGINT NOT NULL PRIMARY KEY COMMENT '主键',\n");
+
+        // 从已拉取的字段列元数据列表中筛选属于此表的字段
+        for (SysLcModelColumn col : columnList) {
+            if (col.getTableId() != null && col.getTableId().equals(tableId)
+                    && col.getColumnName() != null && !"id".equalsIgnoreCase(col.getColumnName())
+                    && !"del_flag".equalsIgnoreCase(col.getColumnName())) {
+                String colType = col.getColumnType();
+                if (colType == null || colType.trim().isEmpty()) {
+                    colType = "VARCHAR(255)";
+                }
+                String nullable = (col.getIsRequired() != null && col.getIsRequired() == 1) ? " NOT NULL" : "";
+                String comment = (col.getColumnComment() != null && !col.getColumnComment().isEmpty())
+                        ? " COMMENT '" + col.getColumnComment().replace("'", "''") + "'"
+                        : "";
+                ddl.append("  `").append(col.getColumnName()).append("` ").append(colType).append(nullable).append(comment).append(",\n");
+            }
+        }
+
+        ddl.append("  `del_flag` CHAR(1) DEFAULT '0' COMMENT '删除标志'\n");
+        ddl.append(") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;\n");
+
+        // 对降级生成的 DDL 也需要执行表名映射替换
+        String ddlStr = ddl.toString();
+        if (!tableNameMapping.isEmpty()) {
+            List<Map.Entry<String, String>> sortedMapping = new ArrayList<>(tableNameMapping.entrySet());
+            sortedMapping.sort((o1, o2) -> Integer.compare(o2.getKey().length(), o1.getKey().length()));
+            for (Map.Entry<String, String> entry : sortedMapping) {
+                ddlStr = ddlStr.replaceAll("(?i)\\b" + entry.getKey() + "\\b", entry.getValue());
+            }
+        }
+        return ddlStr + "\n";
+    }
+
+    /**
+     * 安全获取元数据大 JSON 中指定列表的元素数量
+     */
+    private int countList(Map<String, Object> metaData, String key) {
+        List<?> list = (List<?>) metaData.get(key);
+        return list == null ? 0 : list.size();
     }
 
     private boolean isSystemTable(String tableName) {

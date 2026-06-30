@@ -148,12 +148,22 @@ public class SysSuiteController extends BaseController {
 
     /**
      * 安装前冲突与依赖自检
+     * 自动检测：若套件已安装（installStatus='2'），视为升级场景，跳过表冲突检查
      */
     @PreAuthorize("@ss.hasPermi('lowcode:suite:install')")
     @PostMapping("/preCheck")
     public AjaxResult preCheck(@RequestBody InstallRequest req) {
         String subAppId = getCurrentSubAppId();
-        sysSuiteService.preCheck(subAppId, req.getSuiteId(), req.getVersionNum());
+        // 检测是否为已安装的升级场景
+        boolean isUpgrade = false;
+        SysSuiteSubApp query = new SysSuiteSubApp();
+        query.setSubAppId(subAppId);
+        query.setSuiteId(req.getSuiteId());
+        List<SysSuiteSubApp> records = sysSuiteService.selectInstallList(query);
+        if (!records.isEmpty()) {
+            isUpgrade = true;
+        }
+        sysSuiteService.preCheck(subAppId, req.getSuiteId(), req.getVersionNum(), isUpgrade);
         return AjaxResult.success("冲突与依赖校验通过，可以安全安装");
     }
 
