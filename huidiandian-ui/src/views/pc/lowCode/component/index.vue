@@ -183,6 +183,18 @@ import { getToken } from '@/utils/auth'
 
 const { proxy } = getCurrentInstance();
 
+const uploadRef = ref(null);
+const upload = reactive({
+  open: false,
+  title: "",
+  isUploading: false,
+  headers: {
+    Authorization: "Bearer " + getToken(),
+    "X-App-Id": sessionStorage.getItem('App-Id') || 'main'
+  },
+  url: import.meta.env.VITE_APP_BASE_API + "/api/lc/component/import"
+});
+
 const componentList = ref([]);
 const open = ref(false);
 const loading = ref(true);
