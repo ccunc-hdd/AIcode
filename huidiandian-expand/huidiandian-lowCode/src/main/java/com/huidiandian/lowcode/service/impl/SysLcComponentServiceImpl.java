@@ -3,6 +3,7 @@ package com.huidiandian.lowcode.service.impl;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.lowcode.domain.SysLcComponent;
 import com.huidiandian.lowcode.mapper.SysLcComponentMapper;
 import com.huidiandian.lowcode.service.ISysLcComponentService;
@@ -17,6 +18,15 @@ public class SysLcComponentServiceImpl implements ISysLcComponentService {
 
     @Autowired
     private SysLcComponentMapper sysLcComponentMapper;
+
+    @Autowired
+    private RedisCache redisCache;
+
+    private static final String REDIS_KEY_PREFIX = "lowcode:component:doc:";
+
+    private String getDocCacheKey(String componentCode) {
+        return REDIS_KEY_PREFIX + componentCode;
+    }
 
     /**
      * 查询低代码组件管理
@@ -48,7 +58,11 @@ public class SysLcComponentServiceImpl implements ISysLcComponentService {
      */
     @Override
     public int insertSysLcComponent(SysLcComponent sysLcComponent) {
-        return sysLcComponentMapper.insertSysLcComponent(sysLcComponent);
+        int rows = sysLcComponentMapper.insertSysLcComponent(sysLcComponent);
+        if (rows > 0 && sysLcComponent.getComponentCode() != null) {
+            redisCache.setCacheObject(getDocCacheKey(sysLcComponent.getComponentCode()), sysLcComponent.getDocContent());
+        }
+        return rows;
     }
 
     /**
@@ -59,7 +73,11 @@ public class SysLcComponentServiceImpl implements ISysLcComponentService {
      */
     @Override
     public int updateSysLcComponent(SysLcComponent sysLcComponent) {
-        return sysLcComponentMapper.updateSysLcComponent(sysLcComponent);
+        int rows = sysLcComponentMapper.updateSysLcComponent(sysLcComponent);
+        if (rows > 0 && sysLcComponent.getComponentCode() != null) {
+            redisCache.setCacheObject(getDocCacheKey(sysLcComponent.getComponentCode()), sysLcComponent.getDocContent());
+        }
+        return rows;
     }
 
     /**
@@ -70,6 +88,14 @@ public class SysLcComponentServiceImpl implements ISysLcComponentService {
      */
     @Override
     public int deleteSysLcComponentByIds(Long[] ids) {
+        if (ids != null) {
+            for (Long id : ids) {
+                SysLcComponent component = sysLcComponentMapper.selectSysLcComponentById(id);
+                if (component != null && component.getComponentCode() != null) {
+                    redisCache.deleteObject(getDocCacheKey(component.getComponentCode()));
+                }
+            }
+        }
         return sysLcComponentMapper.deleteSysLcComponentByIds(ids);
     }
 
@@ -81,6 +107,10 @@ public class SysLcComponentServiceImpl implements ISysLcComponentService {
      */
     @Override
     public int deleteSysLcComponentById(Long id) {
+        SysLcComponent component = sysLcComponentMapper.selectSysLcComponentById(id);
+        if (component != null && component.getComponentCode() != null) {
+            redisCache.deleteObject(getDocCacheKey(component.getComponentCode()));
+        }
         return sysLcComponentMapper.deleteSysLcComponentById(id);
     }
 

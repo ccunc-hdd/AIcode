@@ -30,7 +30,7 @@
 
     <!-- 工具栏 -->
     <el-row :gutter="10" class="mb8">
-      <el-col :span="1.5">
+      <el-col :span="1.5" v-if="!isSubApp">
         <el-button type="primary" plain icon="Plus" @click="handleAdd" v-hasPermi="['lowcode:component:add']">新增</el-button>
       </el-col>
       <el-col :span="1.5">
@@ -44,10 +44,10 @@
       </el-col>
       <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
     </el-row>
-
+ 
     <!-- 表格 -->
     <el-table v-loading="loading" :data="componentList" @selection-change="handleSelectionChange">
-      <el-table-column type="selection" width="55" align="center" />
+      <el-table-column v-if="!isSubApp" type="selection" width="55" align="center" />
       <el-table-column label="组件ID" align="center" prop="id" width="180" />
       <el-table-column label="组件名称" align="left" prop="componentName" :show-overflow-tooltip="true" />
       <el-table-column label="组件编码" align="left" prop="componentCode" :show-overflow-tooltip="true" />
@@ -76,7 +76,7 @@
           <span>{{ parseTime(scope.row.createTime) }}</span>
         </template>
       </el-table-column>
-      <el-table-column label="操作" align="center" class-name="small-padding fixed-width" width="150">
+      <el-table-column v-if="!isSubApp" label="操作" align="center" class-name="small-padding fixed-width" width="150">
         <template #default="scope">
           <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)" v-hasPermi="['lowcode:component:edit']">修改</el-button>
           <el-button link type="primary" icon="Delete" @click="handleDelete(scope.row)" v-hasPermi="['lowcode:component:remove']">删除</el-button>
@@ -177,23 +177,11 @@
 
 <script setup name="ComponentList">
 import { listComponentPage, getComponent, addComponent, updateComponent, delComponent } from "@/api/lowCode/component";
-import { getCurrentInstance, reactive, ref, toRefs } from "vue";
+import { getCurrentInstance, reactive, ref, toRefs, computed } from "vue";
 import { parseTime } from '@/utils/huidiandian'
 import { getToken } from '@/utils/auth'
 
 const { proxy } = getCurrentInstance();
-
-const uploadRef = ref(null);
-const upload = reactive({
-  open: false,
-  title: "",
-  isUploading: false,
-  headers: {
-    Authorization: "Bearer " + getToken(),
-    "X-App-Id": sessionStorage.getItem('App-Id') || 'main'
-  },
-  url: import.meta.env.VITE_APP_BASE_API + "/api/lc/component/import"
-});
 
 const componentList = ref([]);
 const open = ref(false);
