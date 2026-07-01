@@ -73,8 +73,8 @@ function addIframe() {
 
 <style lang="scss">
 .app-main {
-  /* 50= navbar  50  */
-  min-height: calc(100vh - 50px);
+  /* 50= navbar  50; 使用固定 height 而非 min-height，确保 overflow-y: auto 在 SPA 路由切换时稳定触发滚动条 */
+  height: calc(100vh - 50px);
   width: 100%;
   position: relative;
   overflow-y: auto;
@@ -95,7 +95,7 @@ function addIframe() {
 .hasTagsView {
   .app-main {
     /* 84 = navbar + tags-view = 50 + 34 */
-    min-height: calc(100vh - 84px);
+    height: calc(100vh - 84px);
   }
 
   .fixed-header + .app-main {

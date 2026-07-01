@@ -24,10 +24,12 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.github.pagehelper.PageHelper;
 import com.github.pagehelper.PageInfo;
+import com.huidiandian.common.annotation.DataSource;
 import com.huidiandian.common.annotation.RateLimiter;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.core.domain.model.LoginUser;
+import com.huidiandian.common.enums.DataSourceType;
 import com.huidiandian.common.enums.LimitType;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.SecurityUtils;
@@ -42,6 +44,7 @@ import com.huidiandian.lowcode.service.ISysLcComponentService;
  * @author Antigravity
  */
 @RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
+@DataSource(DataSourceType.MASTER)
 @RestController
 @RequestMapping("/api/lc/component")
 public class SysLcComponentController extends BaseController {

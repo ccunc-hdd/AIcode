@@ -138,6 +138,8 @@ import LcButtonLink from '@/components/lowCode/LcButtonLink.vue'
 import LcAuditRecord from '@/components/lowCode/LcAuditRecord.vue'
 import LcMessageList from '@/components/lowCode/LcMessageList.vue'
 import LcTodoList from '@/components/lowCode/LcTodoList.vue'
+import LcCalendar from '@/components/lowCode/LcCalendar.vue'
+import LcGantt from '@/components/lowCode/LcGantt.vue'
 
 // 全局组件挂载
 app.component('DictTag', DictTag)
@@ -164,6 +166,8 @@ app.component('LcButtonLink', LcButtonLink)
 app.component('LcAuditRecord', LcAuditRecord)
 app.component('LcMessageList', LcMessageList)
 app.component('LcTodoList', LcTodoList)
+app.component('LcCalendar', LcCalendar)
+app.component('LcGantt', LcGantt)
 app.component('MonacoEditor', MonacoEditor)
 app.component('RelatedField', RelatedField)
 app.component('HeaderSearch', HeaderSearch)
@@ -286,6 +290,8 @@ window.LcButtonLink = LcButtonLink;
 window.LcAuditRecord = LcAuditRecord;
 window.LcMessageList = LcMessageList;
 window.LcTodoList = LcTodoList;
+window.LcCalendar = LcCalendar;
+window.LcGantt = LcGantt;
 import { getLcData } from '@/api/lc/dataService';
 window.getLcData = getLcData;
 // 异步组件在 window 上也通过异步导出

@@ -263,6 +263,7 @@ import useUserStore from '@/store/modules/user'
 import usePermissionStore from '@/store/modules/permission'
 import useTagsViewStore from '@/store/modules/tagsView'
 import { getAppPath } from '@/utils/huidiandian'
+import { isExternal } from '@/utils/validate'
 import { getToken } from '@/utils/auth'
 import { getCodeImg } from "@/api/login"
 import { getConfigKey } from "@/api/system/config"
@@ -398,6 +399,12 @@ function handleScroll() {
 async function handleNavigate(menu) {
   const path = menu.path || ''
   if (!path) return
+
+  // 如果是外链，直接在新窗口打开
+  if (isExternal(path)) {
+    window.open(path, '_blank')
+    return
+  }
 
   // 未登录时不再强制拦截，让 permission.js 和后端去判断页面级权限
   // 如果页面确实需要登录，由于白名单和动态路由处理，已在路由守卫中实现

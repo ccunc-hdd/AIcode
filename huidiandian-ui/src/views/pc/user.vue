@@ -123,6 +123,7 @@ import UserMenuItem from './UserMenuItem'
 import { SwitchButton, ArrowRight, Bell, Monitor, Folder, User } from '@element-plus/icons-vue'
 import useTagsViewStore from '@/store/modules/tagsView'
 import { getAppPath } from '@/utils/huidiandian'
+import { isExternal } from '@/utils/validate'
 
 const userStore = useUserStore()
 const permissionStore = usePermissionStore()
@@ -158,7 +159,12 @@ watch(() => route.path, (newPath) => {
 // 菜单选中事件：index 就是 UserMenuItem 生成的完整路径（如 /user-mode/flow/definition）
 // 只调用 el-menu-item 的告导航，不会触发 el-sub-menu 的头部点击
 function handleUserMenuSelect(index) {
-    if (!index || index.includes('/user-mode') === false) return
+    if (!index) return
+    if (isExternal(index)) {
+        window.open(index, '_blank')
+        return
+    }
+    if (index.includes('/user-mode') === false) return
     router.push(index)
 }
 

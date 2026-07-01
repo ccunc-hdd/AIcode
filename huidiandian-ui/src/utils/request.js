@@ -139,34 +139,49 @@ service.interceptors.response.use(res => {
       if (rToken) {
         // 保存原始请求配置
         const config = res.config
-        return refreshTokenApi(rToken).then(refreshRes => {
-          if (refreshRes.code === 200) {
-            const { access_token, refresh_token } = refreshRes.data
-            setToken(access_token)
-            setRefreshToken(refresh_token)
-            userStore.token = access_token
-            config.headers['Authorization'] = 'Bearer ' + access_token
+        // 带重试的刷新逻辑：网络抖动可能导致单次请求失败，重试 2 次（共 3 次尝试）
+        let retryCount = 0
+        const maxRetries = 2
+        const doRefresh = () => {
+          return refreshTokenApi(rToken).then(refreshRes => {
+            if (refreshRes.code === 200) {
+              const { access_token, refresh_token } = refreshRes.data
+              setToken(access_token)
+              setRefreshToken(refresh_token)
+              userStore.token = access_token
+              config.headers['Authorization'] = 'Bearer ' + access_token
 
-            // 刷新成功，执行队列中的请求
-            requests.forEach(cb => cb(access_token, null))
-            requests = []
+              // 刷新成功，执行队列中的请求
+              requests.forEach(cb => cb(access_token, null))
+              requests = []
 
-            // 通知所有监听者（如页面组件），Token 已刷新，可重新初始化
-            tokenRefreshEvent.emit()
+              // 通知所有监听者（如页面组件），Token 已刷新，可重新初始化
+              tokenRefreshEvent.emit()
 
-            // 重试原始失败的请求
-            return service(config)
-          } else {
-            // 刷新失败，并结束队列中所有请求
-            requests.forEach(cb => cb(null, new Error('刷新令牌失败')))
+              // 重试原始失败的请求
+              return service(config)
+            } else {
+              // 刷新失败（非网络错误，refresh token 无效），直接登出，不重试
+              requests.forEach(cb => cb(null, new Error('刷新令牌失败')))
+              requests = []
+              return handleLogOut(userStore)
+            }
+          }).catch(err => {
+            // 仅对网络错误（无 response）进行重试，避免对后端明确拒绝的 token 重复重试
+            // axios 网络错误特征：err.isAxiosError === true 且 err.response === undefined
+            const isNetworkError = err.isAxiosError && !err.response
+            if (isNetworkError && retryCount < maxRetries) {
+              retryCount++
+              console.warn(`Token 刷新网络异常，正在进行第 ${retryCount} 次重试...`, err.message)
+              return new Promise(resolve => setTimeout(resolve, 1000 * retryCount)).then(doRefresh)
+            }
+            // 所有重试均失败 或 后端明确拒绝
+            requests.forEach(cb => cb(null, err))
             requests = []
             return handleLogOut(userStore)
-          }
-        }).catch(err => {
-          requests.forEach(cb => cb(null, err))
-          requests = []
-          return handleLogOut(userStore)
-        }).finally(() => {
+          })
+        }
+        return doRefresh().finally(() => {
           isRefreshing = false
         })
       } else {

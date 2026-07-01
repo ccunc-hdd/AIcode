@@ -6,7 +6,7 @@ import ParentView from '@/components/ParentView'
 import InnerLink from '@/layout/components/InnerLink'
 import useAppStore from '@/store/modules/app'
 
-import { isHttp } from '@/utils/validate'
+import { isHttp, isExternal } from '@/utils/validate'
 import { isMobile } from '@/utils/device'
 
 // 匹配views里面所有的.vue文件
@@ -309,6 +309,25 @@ function filterAsyncRouter(asyncRouterMap, terminalType, lastRouter = false, typ
   }
 
   return asyncRouterMap.filter(route => {
+    // 自动兼容 InnerLink 且 path 为外网链接的情况，规避路由拼接出 http://.../http://...
+    if (route.component === 'InnerLink' && route.path && isExternal(route.path)) {
+      if (!route.meta) route.meta = {}
+      if (!route.meta.link) {
+        route.meta.link = route.path
+      }
+      try {
+        const urlObj = new URL(route.path)
+        let pathname = urlObj.pathname
+        let lastSegment = pathname.substring(pathname.lastIndexOf('/') + 1)
+        if (lastSegment) {
+          lastSegment = lastSegment.split('.')[0]
+        }
+        route.path = lastSegment ? `inner-${lastSegment}` : `inner-link-${Math.random().toString(36).slice(-5)}`
+      } catch (e) {
+        route.path = `inner-link-${Math.random().toString(36).slice(-5)}`
+      }
+    }
+
     // 过滤掉没有标题且没有子节点的无效项（除非它是重定向或有组件的叶子节点且未隐藏）
     const hasTitle = route.meta && route.meta.title;
     const hasChildren = route.children && route.children.length > 0;

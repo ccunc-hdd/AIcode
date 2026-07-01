@@ -180,7 +180,7 @@ public class TokenService {
         String refreshKey = getRefreshKey(refreshToken);
         String uuid = redisCache.getCacheObject(refreshKey);
         if (StringUtils.isEmpty(uuid)) {
-            // 并发刷新宽限期容错逻辑：在 30 秒内如果收到并发刷新的旧 refreshToken，直接返回上一次生成的新 token 响应
+            // 并发刷新宽限期容错逻辑：在 5 分钟内如果收到并发刷新的旧 refreshToken，直接返回上一次生成的新 token 响应
             Map<String, Object> cachedRsp = redisCache.getCacheObject("used_refresh_token:" + refreshToken);
             if (cachedRsp != null) {
                 log.info("触发并发刷新令牌宽限期保护，直接返回上一次生成的令牌: {}", refreshToken);
@@ -206,8 +206,9 @@ public class TokenService {
         // 生成新的 token 对
         Map<String, Object> rspMap = createToken(loginUser);
 
-        // 将旧的 refreshToken 标记为已消费，并在 Redis 缓存 30 秒，保存对应的新 Token 信息，用于支持并发请求时的宽限期容错
-        redisCache.setCacheObject("used_refresh_token:" + refreshToken, rspMap, 30, TimeUnit.SECONDS);
+        // 将旧的 refreshToken 标记为已消费，并在 Redis 缓存 5 分钟，保存对应的新 Token 信息，用于支持并发请求时的宽限期容错
+        // 原 30 秒窗口在多标签页场景下不够用（后台标签页可能延迟处理 401），增大到 5 分钟
+        redisCache.setCacheObject("used_refresh_token:" + refreshToken, rspMap, 300, TimeUnit.SECONDS);
 
         return rspMap;
     }

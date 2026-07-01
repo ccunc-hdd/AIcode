@@ -34,7 +34,13 @@
         <el-button type="primary" plain icon="Plus" @click="handleAdd" v-hasPermi="['lowcode:component:add']">新增</el-button>
       </el-col>
       <el-col :span="1.5">
+        <el-button type="info" plain icon="Upload" @click="handleImport" v-hasPermi="['lowcode:component:edit']">导入组件</el-button>
+      </el-col>
+      <el-col :span="1.5">
         <el-button type="danger" plain icon="Delete" :disabled="multiple" @click="handleDelete" v-hasPermi="['lowcode:component:remove']">删除</el-button>
+      </el-col>
+      <el-col :span="1.5">
+        <el-button type="warning" plain icon="Download" @click="handleDownloadDemo">下载示例Demo</el-button>
       </el-col>
       <right-toolbar v-model:showSearch="showSearch" @queryTable="getList"></right-toolbar>
     </el-row>
@@ -145,6 +151,27 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 导入组件对话框 -->
+    <el-dialog :title="upload.title" v-model="upload.open" width="400px" append-to-body>
+      <el-upload ref="uploadRef" :limit="1" accept=".zip" :headers="upload.headers" :action="upload.url"
+        :disabled="upload.isUploading" :on-progress="handleFileUploadProgress" :on-success="handleFileSuccess"
+        :auto-upload="false" drag>
+        <el-icon class="el-icon--upload"><upload-filled /></el-icon>
+        <div class="el-upload__text">将组件 Zip 包拖到此处，或<em>点击上传</em></div>
+        <template #tip>
+          <div class="el-upload__tip text-center">
+            <span>仅允许导入 .zip 格式文件。</span>
+          </div>
+        </template>
+      </el-upload>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button type="primary" @click="submitFileForm">确 定</el-button>
+          <el-button @click="upload.open = false">取 消</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -152,8 +179,21 @@
 import { listComponentPage, getComponent, addComponent, updateComponent, delComponent } from "@/api/lowCode/component";
 import { getCurrentInstance, reactive, ref, toRefs } from "vue";
 import { parseTime } from '@/utils/huidiandian'
+import { getToken } from '@/utils/auth'
 
 const { proxy } = getCurrentInstance();
+
+const uploadRef = ref(null);
+const upload = reactive({
+  open: false,
+  title: "",
+  isUploading: false,
+  headers: {
+    Authorization: "Bearer " + getToken(),
+    "X-App-Id": sessionStorage.getItem('App-Id') || 'main'
+  },
+  url: import.meta.env.VITE_APP_BASE_API + "/api/lc/component/import"
+});
 
 const componentList = ref([]);
 const open = ref(false);
@@ -333,6 +373,46 @@ function handleDelete(row) {
     getList();
     proxy.$modal.msgSuccess("删除成功");
   }).catch(() => { });
+}
+
+/** 导入组件按钮操作 */
+function handleImport() {
+  upload.title = "导入低代码组件";
+  upload.open = true;
+}
+
+/** 文件上传中处理 */
+function handleFileUploadProgress(event, file, fileList) {
+  upload.isUploading = true;
+}
+
+/** 文件上传成功处理 */
+function handleFileSuccess(response, file, fileList) {
+  upload.open = false;
+  upload.isUploading = false;
+  uploadRef.value.clearFiles();
+  if (response.code === 200 || response.code === 0) {
+    proxy.$modal.msgSuccess(response.msg || "导入成功");
+    getList();
+  } else {
+    proxy.$modal.msgError(response.msg || "导入失败");
+  }
+}
+
+/** 提交上传文件 */
+function submitFileForm() {
+  uploadRef.value.submit();
+}
+
+/** 下载示例 Demo */
+function handleDownloadDemo() {
+  const a = document.createElement('a');
+  a.href = import.meta.env.BASE_URL + 'demo_custom_component.zip';
+  a.download = 'demo_custom_component.zip';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  proxy.$modal.msgSuccess('开始下载组件示例包');
 }
 
 getList();

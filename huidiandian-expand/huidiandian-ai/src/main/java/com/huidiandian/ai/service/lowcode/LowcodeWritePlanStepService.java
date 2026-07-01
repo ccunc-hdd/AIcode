@@ -80,11 +80,6 @@ public class LowcodeWritePlanStepService {
                 retry++;
                 continue;
             }
-            if (mapping.getJSONArray("components") == null || mapping.getJSONArray("components").isEmpty()) {
-                lastError = "mapping_json.components 为空，至少规划一个 lc-* 组件";
-                retry++;
-                continue;
-            }
             sseHelper.sendProgress(ctx.getEmitter(), "analysis", result);
             sseHelper.sendProgress(ctx.getEmitter(), "info", "页面编排方案生成成功，pageType="
                     + mapping.getString("pageType"));

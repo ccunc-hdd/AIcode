@@ -592,19 +592,6 @@ const goToMoreTodo = () => {
 </script>
 
 <style>
-/* 全局样式 - 确保页面不出现滚动条 */
-html, body {
-  overflow: hidden !important;
-  height: 100% !important;
-  margin: 0 !important;
-  padding: 0 !important;
-}
-
-#app, .main-container, .app-main {
-  overflow: hidden !important;
-  height: 100% !important;
-}
-
 .work-portal-wrapper {
   height: 100%;
   overflow: hidden;
