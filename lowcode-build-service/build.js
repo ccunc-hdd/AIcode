@@ -383,22 +383,24 @@ function transformVueSource(vueSource, installedPkgs = []) {
   }
 
   // 将所有 import 提升到 <script setup> 顶部，避免构建时 import→const 后出现 TDZ（request 未初始化）
+  // 注意：支持多行 import（大括号换行写法），否则单行正则只取第一行会破坏 import 结构
   transformed = (function hoistImportStatements(source) {
-    const importLineRegex = /^[ \t]*import\s+[^;\r\n]+;?[ \t]*\r?\n?/gm;
+    // 匹配完整的 import 语句：支持单行 `import X from 'y'` 和多行 `import {\n  X\n} from 'y'`
+    const importBlockRegex = /^[ \t]*import\s+[\s\S]*?from\s+['"][^'"]+['"];?[ \t]*\r?\n?/gm;
     const imports = [];
     const seen = new Set();
     let im;
-    while ((im = importLineRegex.exec(source)) !== null) {
-      const line = im[0].trim();
-      if (!seen.has(line)) {
-        seen.add(line);
-        imports.push(line);
+    while ((im = importBlockRegex.exec(source)) !== null) {
+      const block = im[0].trim();
+      if (!seen.has(block)) {
+        seen.add(block);
+        imports.push(block);
       }
     }
     if (imports.length === 0) {
       return source;
     }
-    const body = source.replace(importLineRegex, '');
+    const body = source.replace(importBlockRegex, '');
     const importBlock = imports.join('\n') + '\n';
     const scriptSetupRegex = /(<script\s+setup[^>]*>)/i;
     if (scriptSetupRegex.test(body)) {

@@ -33,9 +33,18 @@ public class LowcodeAgentLlmClient {
     }
 
     public String generate(String stepName, String systemPrompt, String userPrompt, int attempt) {
+        return generate(stepName, systemPrompt, userPrompt, attempt, null);
+    }
+
+    /**
+     * 带 temperature 覆盖参数的生成方法。
+     * temperatureOverride 为 null 时使用配置文件中的默认 temperature。
+     */
+    public String generate(String stepName, String systemPrompt, String userPrompt, int attempt, Double temperatureOverride) {
         LowcodeAgentProperties.Llm llm = agentProperties.getLlm();
+        double temperature = temperatureOverride != null ? temperatureOverride : llm.getTemperature();
         DeepSeekGenerateOptions.Builder optionsBuilder = DeepSeekGenerateOptions.builder()
-                .temperature(llm.getTemperature());
+                .temperature(temperature);
         if (llm.getSeed() != null) {
             optionsBuilder.seed(llm.getSeed());
         }
@@ -46,7 +55,7 @@ public class LowcodeAgentLlmClient {
 
         if (llm.isLogStepOutput()) {
             log.info("Agent LLM [{}] attempt={} model={} temperature={} userChars={}",
-                    stepName, attempt, modelName, llm.getTemperature(),
+                    stepName, attempt, modelName, temperature,
                     userPrompt != null ? userPrompt.length() : 0);
         }
 

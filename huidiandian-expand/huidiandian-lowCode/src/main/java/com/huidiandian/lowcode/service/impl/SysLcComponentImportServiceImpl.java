@@ -3,6 +3,7 @@ package com.huidiandian.lowcode.service.impl;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
@@ -40,6 +41,8 @@ public class SysLcComponentImportServiceImpl implements ISysLcComponentImportSer
 
     private static final Logger log = LoggerFactory.getLogger(SysLcComponentImportServiceImpl.class);
 
+    private static final String REDIS_KEY_PREFIX = "lowcode:component:doc:";
+
     @Autowired
     private SysLcComponentMapper sysLcComponentMapper;
 
@@ -48,6 +51,9 @@ public class SysLcComponentImportServiceImpl implements ISysLcComponentImportSer
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private RedisCache redisCache;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -98,6 +104,7 @@ public class SysLcComponentImportServiceImpl implements ISysLcComponentImportSer
             String description = (String) manifest.get("description");
             String icon = (String) manifest.get("icon");
             String backendType = (String) manifest.get("backendType");
+            String docContent = (String) manifest.get("docContent");
 
             if (StringUtils.isEmpty(componentCode)) {
                 throw new ServiceException("manifest.json 中组件编码 componentCode 不能为空");
@@ -139,6 +146,7 @@ public class SysLcComponentImportServiceImpl implements ISysLcComponentImportSer
                 component.setCategory(category);
                 component.setIcon(icon);
                 component.setDescription(description);
+                component.setDocContent(docContent);
                 component.setVueContent(vueContent);
                 component.setBackendScript(backendScript);
                 component.setDdlScript(ddlScript);
@@ -146,6 +154,8 @@ public class SysLcComponentImportServiceImpl implements ISysLcComponentImportSer
                 component.setUpdateBy(SecurityUtils.getUsername());
                 component.setUpdateTime(new Date());
                 sysLcComponentMapper.updateSysLcComponent(component);
+                // 同步写入主应用 Redis 缓存，确保 AI 模块能读取组件说明文档
+                redisCache.setCacheObject(REDIS_KEY_PREFIX + componentCode, component.getDocContent());
                 log.info("本地调试沙箱组件草稿更新成功: {} v{}", componentCode, ownerAppId);
             } else {
                 // 插入全新草稿组件
@@ -156,6 +166,7 @@ public class SysLcComponentImportServiceImpl implements ISysLcComponentImportSer
                 component.setCategory(category);
                 component.setIcon(icon);
                 component.setDescription(description);
+                component.setDocContent(docContent);
                 component.setVueContent(vueContent);
                 component.setBackendScript(backendScript);
                 component.setDdlScript(ddlScript);
@@ -166,6 +177,8 @@ public class SysLcComponentImportServiceImpl implements ISysLcComponentImportSer
                 component.setCreateBy(SecurityUtils.getUsername());
                 component.setCreateTime(new Date());
                 sysLcComponentMapper.insertSysLcComponent(component);
+                // 同步写入主应用 Redis 缓存，确保 AI 模块能读取组件说明文档
+                redisCache.setCacheObject(REDIS_KEY_PREFIX + componentCode, component.getDocContent());
                 log.info("本地调试沙箱组件草稿注册成功: {} v{}", componentCode, ownerAppId);
             }
 

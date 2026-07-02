@@ -1,6 +1,7 @@
 package com.huidiandian.ai.domain.vo;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 页面优化请求参数 VO
@@ -23,6 +24,9 @@ public class PageOptimizeReqVo {
 
     /** 识别出的自定义组件名列表 */
     private List<String> customComponents;
+
+    /** 页面中 LcList 组件的插槽作用域变量上下文列表 */
+    private List<Map<String, Object>> lcListSlotInfo;
 
     public String getTemplateId() {
         return templateId;
@@ -62,5 +66,13 @@ public class PageOptimizeReqVo {
 
     public void setCustomComponents(List<String> customComponents) {
         this.customComponents = customComponents;
+    }
+
+    public List<Map<String, Object>> getLcListSlotInfo() {
+        return lcListSlotInfo;
+    }
+
+    public void setLcListSlotInfo(List<Map<String, Object>> lcListSlotInfo) {
+        this.lcListSlotInfo = lcListSlotInfo;
     }
 }

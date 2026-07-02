@@ -5,10 +5,11 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcComponent;
-import com.huidiandian.lowcode.mapper.SysLcComponentMapper;
+import com.huidiandian.lowcode.service.ISysLcComponentService;
 
 /**
  * 低代码组件详细使用说明提取与生成辅助类 (仅从 Redis / 数据库读取，不再依赖 Classpath 本地静态 Markdown 文档)
@@ -24,7 +25,7 @@ public class LowcodeComponentDocHelper {
     private RedisCache redisCache;
 
     @Autowired
-    private SysLcComponentMapper sysLcComponentMapper;
+    private ISysLcComponentService sysLcComponentService;
 
     private static final String REDIS_KEY_PREFIX = "lowcode:component:doc:";
 
@@ -42,16 +43,16 @@ public class LowcodeComponentDocHelper {
         
         for (String compName : componentNames) {
             String lowerName = compName.toLowerCase();
-            // 兼容 kebab-case (lc-form) 和 PascalCase (LcForm)
+            // 兼容 kebab-case (lc-form) 和 PascalCase (LcForm)，统一映射为数据库中的 PascalCase 编码
             String matchKey = null;
-            if (lowerName.equals("lcform") || lowerName.equals("lc-form")) matchKey = "lc-form";
-            else if (lowerName.equals("lclist") || lowerName.equals("lc-list")) matchKey = "lc-list";
-            else if (lowerName.equals("lcstats") || lowerName.equals("lc-stats")) matchKey = "lc-stats";
-            else if (lowerName.equals("lcchart") || lowerName.equals("lc-chart")) matchKey = "lc-chart";
-            else if (lowerName.equals("lcauditrecord") || lowerName.equals("lc-audit-record")) matchKey = "lc-audit-record";
-            else if (lowerName.equals("lctodolist") || lowerName.equals("lc-todo-list")) matchKey = "lc-todo-list";
-            else if (lowerName.equals("lcbuttonlink") || lowerName.equals("lc-button-link")) matchKey = "lc-button-link";
-            else if (lowerName.equals("lcrelateformlist") || lowerName.equals("lc-relate-form-list")) matchKey = "lc-relate-form-list";
+            if (lowerName.equals("lcform") || lowerName.equals("lc-form")) matchKey = "LcForm";
+            else if (lowerName.equals("lclist") || lowerName.equals("lc-list")) matchKey = "LcList";
+            else if (lowerName.equals("lcstats") || lowerName.equals("lc-stats")) matchKey = "LcStats";
+            else if (lowerName.equals("lcchart") || lowerName.equals("lc-chart")) matchKey = "LcChart";
+            else if (lowerName.equals("lcauditrecord") || lowerName.equals("lc-audit-record")) matchKey = "LcAuditRecord";
+            else if (lowerName.equals("lctodolist") || lowerName.equals("lc-todo-list")) matchKey = "LcTodoList";
+            else if (lowerName.equals("lcbuttonlink") || lowerName.equals("lc-button-link")) matchKey = "LcButtonLink";
+            else if (lowerName.equals("lcrelateformlist") || lowerName.equals("lc-relate-form-list")) matchKey = "LcRelateFormList";
             
             // 如果不在内置组件列表中，直接使用原本的组件名称作为查询 Key
             String targetKey = matchKey != null ? matchKey : compName;
@@ -70,12 +71,12 @@ public class LowcodeComponentDocHelper {
     }
 
     /**
-     * 优先从 Redis 缓存获取，不存在则从数据库查询并回填 Redis；若再不存在，直接返回 null
+     * 优先从 Redis 缓存获取，不存在则通过 Service 层查询数据库并回填 Redis；
+     * 若组件无 docContent，则从组件元数据自动生成说明文档。
      */
     private String getComponentDocWithCache(String targetKey, String originalName) {
         String cacheKey = REDIS_KEY_PREFIX + targetKey;
         try {
-            // 1. 尝试从 Redis 中获取
             String cachedDoc = redisCache.getCacheObject(cacheKey);
             if (StringUtils.isNotEmpty(cachedDoc)) {
                 return cachedDoc;
@@ -84,22 +85,61 @@ public class LowcodeComponentDocHelper {
             log.error("Failed to read component doc from Redis cache, key: {}", cacheKey, e);
         }
 
-        // 2. 从数据库中查询组件
+        // 2. 通过 Service 层查询数据库（复用主应用的缓存写入与沙箱过滤逻辑）
         try {
-            SysLcComponent component = sysLcComponentMapper.checkComponentCodeUnique(targetKey);
+            SysLcComponent component = queryComponentByCode(targetKey);
             if (component == null && !targetKey.equals(originalName)) {
-                component = sysLcComponentMapper.checkComponentCodeUnique(originalName);
+                component = queryComponentByCode(originalName);
             }
-            if (component != null && StringUtils.isNotEmpty(component.getDocContent())) {
-                String docContent = component.getDocContent();
-                // 写入 Redis 缓存以便下次直接获取
-                redisCache.setCacheObject(cacheKey, docContent);
-                return docContent;
+            if (component != null) {
+                String doc = buildComponentDoc(component);
+                if (StringUtils.isNotEmpty(doc)) {
+                    redisCache.setCacheObject(cacheKey, doc);
+                    return doc;
+                }
             }
         } catch (Exception e) {
             log.error("Failed to query component from DB, targetKey: {}", targetKey, e);
         }
 
         return null;
+    }
+
+    private SysLcComponent queryComponentByCode(String code) {
+        // 切换到主应用数据源查询组件（组件表始终在主库，当前线程可能已被子应用上下文污染）
+        DynamicDataSourceContextHolder.push("MASTER");
+        try {
+            SysLcComponent query = new SysLcComponent();
+            query.setComponentCode(code);
+            List<SysLcComponent> list = sysLcComponentService.selectSysLcComponentList(query);
+            return (list != null && !list.isEmpty()) ? list.get(0) : null;
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
+    }
+
+    private String buildComponentDoc(SysLcComponent component) {
+        // 有明确文档内容时直接返回
+        if (StringUtils.isNotEmpty(component.getDocContent())) {
+            return component.getDocContent();
+        }
+
+        // 无 docContent 时从组件元数据自动生成说明文档
+        String name = StringUtils.isNotEmpty(component.getComponentName())
+                ? component.getComponentName() : component.getComponentCode();
+        StringBuilder sb = new StringBuilder();
+        sb.append("### ").append(name).append("\n");
+        sb.append("- 编码：`").append(component.getComponentCode()).append("`\n");
+        if (StringUtils.isNotEmpty(component.getCategory())) {
+            sb.append("- 分类：").append(component.getCategory()).append("\n");
+        }
+        if (StringUtils.isNotEmpty(component.getDescription())) {
+            sb.append("- 描述：").append(component.getDescription()).append("\n");
+        }
+        if (StringUtils.isNotEmpty(component.getBackendType()) && !"NONE".equals(component.getBackendType())) {
+            sb.append("- 后端类型：").append(component.getBackendType()).append("（支持后端动作调用，请参考组件后端脚本中声明的 action。后端调用前请传入 bizData/tableName/tableId 等必要参数。）\n");
+        }
+        sb.append("- 说明：该组件为低代码自定义扩展组件，请参照 Vue 3 组件标准规范使用，数据绑定和事件监听请以实际页面配置为准。\n");
+        return sb.toString();
     }
 }

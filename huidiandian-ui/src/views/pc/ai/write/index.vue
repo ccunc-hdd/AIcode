@@ -949,6 +949,47 @@ async function handlePublish(row) {
   });
 }
 
+/**
+ * 从页面源码中提取 lc-list/LcList 组件的使用信息（ref、tableName/serviceCode、插槽作用域变量）
+ * 供 AI 优化时精确获取自定义循环体变量名
+ */
+function extractLcListSlotInfo(code) {
+  const items = [];
+
+  // 1. 匹配所有 <LcList 或 <lc-list 开始标签，提取 ref / tableName / serviceCode
+  const lcListTagReg = /<(LcList|lc-list)\b([\s\S]*?)(?:\/>|>)/g;
+  let tagMatch;
+  while ((tagMatch = lcListTagReg.exec(code)) !== null) {
+    const attrs = tagMatch[2];
+    const refMatch = attrs.match(/ref\s*=\s*["']([^"']+)["']/);
+    const tableMatch = attrs.match(/(?:table-name|tableName)\s*=\s*["':]*([a-zA-Z0-9_]+)["']?/);
+    const serviceMatch = attrs.match(/(?:service-code|serviceCode)\s*=\s*["':]*([a-zA-Z0-9_]+)["']?/);
+    items.push({
+      ref: refMatch ? refMatch[1] : null,
+      tableName: tableMatch ? tableMatch[1] : null,
+      serviceCode: serviceMatch ? serviceMatch[1] : null,
+      slots: []
+    });
+  }
+
+  // 2. 匹配所有 <template #slotName="..." 中的作用域变量
+  const slotReg = /<template\s+#([a-zA-Z0-9_-]+)(?:\s*=\s*["']?\{\s*([^}]+)\}["']?)?/g;
+  let slotMatch;
+  const targetSlots = ['card', 'operation', 'toolbar', 'tree-aside'];
+  while ((slotMatch = slotReg.exec(code)) !== null) {
+    const slotName = slotMatch[1];
+    const vars = slotMatch[2] ? slotMatch[2].trim() : null;
+    if (targetSlots.includes(slotName)) {
+      // 把该插槽信息归到离它最近的前一个 LcList 项
+      if (items.length > 0) {
+        items[items.length - 1].slots.push({ slotName, vars });
+      }
+    }
+  }
+
+  return items.filter(item => item.ref || item.tableName || item.serviceCode);
+}
+
 /** 页面优化 */
 function handlePageOptimize() {
   optimizeDialog.requirement = '';
@@ -984,7 +1025,7 @@ function handlePageOptimize() {
 
 /** 在多行文本框的光标处插入自定义组件的 ref */
 function insertRefToRequirement(refName) {
-  refName = `ref="${refName}"`;
+  refName = `ref="${refName}"组件`;
   const inputEl = requirementInputRef.value?.$el?.querySelector('textarea');
   if (!inputEl) {
     // 降级直接拼接在后面
@@ -1015,6 +1056,8 @@ async function submitPageOptimize() {
   
   optimizeDialog.submitting = true;
   
+  // 提取当前页面源码（用于解析 LcList 插槽信息）
+  const code = form.value.vueSource || '';
   // 提取自定义组件标签名列表
   const compNames = optimizeDialog.components.map(c => c.tagName);
   
@@ -1052,7 +1095,8 @@ async function submitPageOptimize() {
         modelId: form.value.modelId || '',
         pageCategory: form.value.pageCategory || '',
         requirement: optimizeDialog.requirement,
-        customComponents: compNames
+        customComponents: compNames,
+        lcListSlotInfo: extractLcListSlotInfo(code)
       })
     });
 

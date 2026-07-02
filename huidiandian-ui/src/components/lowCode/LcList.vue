@@ -7,33 +7,35 @@
         class="lc-tree-aside" 
         :class="{ 'is-collapsed': isTreeCollapsed }"
       >
-        <div class="tree-aside-header">
-          <span class="tree-aside-title">{{ treeTitle }}</span>
-          <el-input
-            v-model="treeFilterText"
-            placeholder="输入搜索..."
-            clearable
-            prefix-icon="Search"
-            size="small"
-            class="tree-search-input"
-          />
-        </div>
-        <div class="tree-aside-body">
-          <el-scrollbar>
-            <el-tree
-              ref="treeRef"
-              :data="treeData"
-              :props="treeProps"
-              node-key="id"
-              :expand-on-click-node="false"
-              highlight-current
-              default-expand-all
-              :filter-node-method="filterTreeNode"
-              @node-click="handleTreeNodeClick"
-              class="lc-tree-component"
+        <slot name="tree-aside" :treeData="treeData" :treeProps="treeProps" :treeFilterText="treeFilterText" :isTreeCollapsed="isTreeCollapsed" :treeTitle="treeTitle" :treeRelationField="treeRelationField">
+          <div class="tree-aside-header">
+            <span class="tree-aside-title">{{ treeTitle }}</span>
+            <el-input
+              v-model="treeFilterText"
+              placeholder="输入搜索..."
+              clearable
+              prefix-icon="Search"
+              size="small"
+              class="tree-search-input"
             />
-          </el-scrollbar>
-        </div>
+          </div>
+          <div class="tree-aside-body">
+            <el-scrollbar>
+              <el-tree
+                ref="treeRef"
+                :data="treeData"
+                :props="treeProps"
+                node-key="id"
+                :expand-on-click-node="false"
+                highlight-current
+                default-expand-all
+                :filter-node-method="filterTreeNode"
+                @node-click="handleTreeNodeClick"
+                class="lc-tree-component"
+              />
+            </el-scrollbar>
+          </div>
+        </slot>
       </div>
 
       <!-- 左树收缩展开拉手 -->
@@ -263,7 +265,7 @@
               style="margin-bottom: 20px;"
             >
               <!-- 卡片自定义展示插槽 -->
-              <slot name="card" :row="row">
+              <slot name="card" :row="row" :handleCardClick="handleCardClick" :isSelected="isSelected(row)">
                 <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': isSelected(row) }">
                   <div class="card-content-click-area" @click="handleCardClick(row)" style="cursor: pointer;">
                     <div class="card-header-title" style="font-weight: bold; font-size: 15px; border-bottom: 1px solid var(--el-border-color-light); padding-bottom: 8px;">
