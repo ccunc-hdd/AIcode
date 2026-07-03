@@ -1,0 +1,21 @@
+请协助对下述低代码 Vue 3 页面进行代码优化和功能调整。
+
+### 1. 修改需求说明
+{requirement}
+
+### 2. 当前子系统可用的详情页路由列表 ({target_node_detail_templates})
+{detail_templates}
+
+{lc_list_slot_context}
+### 3. 组件规范与使用说明文档
+{component_docs}
+
+### 4. 前端数据源接口使用说明
+{data_sources}
+
+### 5. 待优化的当前页面源码
+```vue
+{source_code}
+```
+请严格遵循上述低代码自定义组件规范说明，结合用户输入的修改需求进行代码优化设计。
+请直接返回优化完成后的完整 VUE 代码，代码放置于 ```vue ... ``` 块中，不要提供任何额外的 markdown 文字说明。

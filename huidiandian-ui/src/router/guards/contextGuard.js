@@ -34,7 +34,12 @@ export async function runContextGuard(to, from) {
      return { path: `/app/${appStore.appKey}${to.path}`, query: to.query, hash: to.hash, replace: true }
   }
 
-  // 2. 上下文切换执行
+  // 2. 白名单路径（如文件预览等）继承父级上下文，不执行任何上下文切换
+  if (isWhiteList(to.path)) {
+    return true
+  }
+
+  // 3. 上下文切换执行
   // 如果路径明确推断出了终端（如 /portal/*），则使用之；
   // 否则，如果当前处于隔离模式（portal/user/dev），则应当回归 admin，除非它是白名单路径。
   let terminal = inferredTerminal

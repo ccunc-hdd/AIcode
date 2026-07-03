@@ -31,6 +31,11 @@ export async function runAuthGuard(to, from) {
   const isLoginPage = to.path === '/login' || /^\/app\/[^/]+\/login$/.test(to.path)
 
   if (hasToken) {
+    // 白名单/游客页面（如文件预览、登录页等）不受应用切换权限限制，直接放行
+    if (isWhiteList(to.path) || isGuestAccess(to)) {
+      return true
+    }
+
     if (userStore.roles.length === 0) {
       await userStore.getInfo()
     }
@@ -38,10 +43,6 @@ export async function runAuthGuard(to, from) {
     // 应用切换权限校验
     const targetAppKey = parseAppKey(to.path)
     if (userStore.loginAppId && targetAppKey !== userStore.loginAppId) {
-      // 如果目标是游客页面（Portal 等），允许匿名访问，不强制登出
-      if (isGuestAccess(to)) {
-        return true
-      }
       // 子应用登录的用户，不允许切换到其他非游客页面
       console.warn(`[AuthGuard] Sub-app user (${userStore.loginAppId}) attempted to access restricted app (${targetAppKey || 'main'}). Forced logout.`)
       await userStore.logOut()

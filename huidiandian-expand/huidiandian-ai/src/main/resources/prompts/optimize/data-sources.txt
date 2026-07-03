@@ -1,0 +1,42 @@
+在编写 Vue 页面代码时，你可以使用以下标准数据源接口获取分类树、当前用户信息和部门树数据：
+
+#### 4.1 分类树数据 (`/system/categoryTree/tree`)
+用于获取指定分类类型的树形结构数据，返回格式为 `[{ id, label, children }]`。
+```javascript
+// 方式一：直接调接口
+const res = await request({ url: '/system/categoryTree/tree', method: 'get', params: { categoryType: '表名_字段名' } })
+// res.data 即为树形数组
+
+// 方式二：通过 metadataStore（带缓存和请求合并，推荐）
+import useMetadataStore from '@/store/modules/metadata'
+const metadataStore = useMetadataStore()
+const treeData = await metadataStore.getCategoryTree('categoryTypeCode')
+```
+
+#### 4.2 当前登录用户信息 (useUserStore)
+页面可直接通过 Pinia store 读取已登录的当前用户信息，无需额外调接口。
+```javascript
+import useUserStore from '@/store/modules/user'
+const userStore = useUserStore()
+// 可读属性（已在登录时由 getInfo() 填充）：
+// userStore.id          — 用户 ID
+// userStore.name        — 用户登录名
+// userStore.nickName    — 用户昵称（显示用）
+// userStore.avatar      — 头像 URL
+// userStore.roles       — 角色列表 [string]
+// userStore.permissions — 权限列表 [string]
+```
+
+#### 4.3 部门树数据 (`/system/user/deptTree`)
+用于获取系统组织架构的部门树，返回格式为 `[{ id, label, children }]`。
+```javascript
+// 方式一：导入封装好的 API 函数
+import { deptTreeSelect } from '@/api/system/user'
+const res = await deptTreeSelect()
+// res.data 为部门树数组
+
+// 方式二：直接调接口
+const res = await request({ url: '/system/user/deptTree', method: 'get' })
+```
+
+**数据源使用原则**：优先使用已有的 store 或 API 封装函数，避免重复造轮子。若页面需要动态加载数据，在 `<script setup>` 的 `onMounted` 或组件初始化逻辑中调用上述接口。

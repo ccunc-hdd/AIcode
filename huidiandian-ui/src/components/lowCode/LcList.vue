@@ -7,7 +7,7 @@
         class="lc-tree-aside" 
         :class="{ 'is-collapsed': isTreeCollapsed }"
       >
-        <slot name="tree-aside" :treeData="treeData" :treeProps="treeProps" :treeFilterText="treeFilterText" :isTreeCollapsed="isTreeCollapsed" :treeTitle="treeTitle" :treeRelationField="treeRelationField" :handleTreeNodeClick="handleTreeNodeClick" :filterTreeNode="filterTreeNode" :treeRef="treeRef">
+        <slot name="tree-aside" :treeData="treeData" :treeProps="treeProps" :treeFilterText="treeSlotBindings.treeFilterText" :isTreeCollapsed="isTreeCollapsed" :treeTitle="treeTitle" :treeRelationField="treeRelationField" :handleTreeNodeClick="handleTreeNodeClick" :filterTreeNode="filterTreeNode" :treeRef="treeSlotBindings.treeRef">
           <div class="tree-aside-header">
             <span class="tree-aside-title">{{ treeTitle }}</span>
             <el-input
@@ -751,6 +751,13 @@ const isTreeCollapsed = ref(false)
 const treeFilterText = ref('')
 const treeData = ref([])
 const treeRef = ref(null)
+
+// 用于 slot props 传递，用普通对象包裹防止 Vue 3 模板自动解包 ref。
+// slot 消费者通过 .value 读写这两个 ref（如 treeRef.value = el）
+const treeSlotBindings = {
+  treeRef,
+  treeFilterText,
+}
 
 // 搜索表单条件模型
 const queryParams = reactive({
