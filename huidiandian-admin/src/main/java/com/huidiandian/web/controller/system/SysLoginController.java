@@ -4,6 +4,8 @@ import java.util.Date;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -59,15 +61,18 @@ public class SysLoginController {
      */
     @Anonymous
     @PostMapping("/login")
-    public AjaxResult login(@RequestBody LoginBody loginBody) {
+    public AjaxResult login(@RequestBody LoginBody loginBody, HttpServletResponse response) {
         AjaxResult ajax = AjaxResult.success();
         // 生成令牌
         Map<String, Object> tokenMap = loginService.login(loginBody.getUsername(), loginBody.getPassword(),
                 loginBody.getCode(),
                 loginBody.getUuid(),
                 loginBody.getAppId());
-        ajax.put(Constants.ACCESS_TOKEN, tokenMap.get(Constants.ACCESS_TOKEN));
+        String accessToken = (String) tokenMap.get(Constants.ACCESS_TOKEN);
+        ajax.put(Constants.ACCESS_TOKEN, accessToken);
         ajax.put(Constants.REFRESH_TOKEN, tokenMap.get(Constants.REFRESH_TOKEN));
+        // 写入 HttpOnly Cookie，使浏览器原生标签（img/video/audio/iframe）自动携带鉴权
+        setAuthCookie(response, accessToken);
         return ajax;
     }
 
@@ -79,11 +84,13 @@ public class SysLoginController {
      */
     @Anonymous
     @PostMapping("/auth/refresh")
-    public AjaxResult refresh(String refreshToken) {
+    public AjaxResult refresh(String refreshToken, HttpServletResponse response) {
         Map<String, Object> tokenMap = tokenService.refreshAccessToken(refreshToken);
         if (StringUtils.isNull(tokenMap)) {
             return AjaxResult.error("令牌失效，请重新登录");
         }
+        String accessToken = (String) tokenMap.get(Constants.ACCESS_TOKEN);
+        setAuthCookie(response, accessToken);
         return AjaxResult.success(tokenMap);
     }
 
@@ -172,6 +179,17 @@ public class SysLoginController {
     public AjaxResult getGuestRouters() {
         List<SysMenu> menus = menuService.selectMenuTreeByUserId(null, "3");
         return AjaxResult.success(menuService.buildMenus(menus));
+    }
+
+    /**
+     * 设置鉴权 Cookie（HttpOnly，使浏览器原生标签请求自动携带 token）
+     */
+    private void setAuthCookie(HttpServletResponse response, String accessToken) {
+        Cookie cookie = new Cookie("HDD_TOKEN", accessToken);
+        cookie.setPath("/");
+        cookie.setHttpOnly(true);
+        cookie.setMaxAge(7 * 24 * 60 * 60); // 7天，与 refresh token 有效期匹配
+        response.addCookie(cookie);
     }
 
     // 检查初始密码是否提醒修改

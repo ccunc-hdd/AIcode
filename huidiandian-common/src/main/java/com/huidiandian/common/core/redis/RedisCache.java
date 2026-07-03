@@ -40,7 +40,6 @@ public class RedisCache {
                 key.startsWith(CacheConstants.PWD_ERR_CNT_KEY) ||
                 key.startsWith(CacheConstants.RATE_LIMIT_KEY) ||
                 key.startsWith(CacheConstants.REPEAT_SUBMIT_KEY) ||
-                key.startsWith("file_ticket:") ||
                 key.startsWith("lowcode:component:doc:"))) {
             return key;
         }

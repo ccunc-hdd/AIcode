@@ -61,14 +61,6 @@ export function moveFile(data) {
     })
 }
 
-// 获取文件访问票据
-export function getFileTicket(id) {
-    return request({
-        url: '/system/file/ticket/' + id,
-        method: 'get'
-    })
-}
-
 // 获取全量文件夹树列表
 export function getFolderTree() {
     return request({

@@ -3,7 +3,6 @@ package com.huidiandian.file.controller;
 import com.huidiandian.common.config.Config;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
-import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.file.FileUploadUtils;
 import com.huidiandian.common.utils.file.FileUtils;
@@ -38,8 +37,6 @@ public class SysFileUploadController extends BaseController {
     @Autowired
     private ISysFileService sysFileService;
 
-    @Autowired
-    private RedisCache redisCache;
 
     @Autowired(required = false)
     private RocketMQTemplate rocketMQTemplate;
@@ -50,24 +47,6 @@ public class SysFileUploadController extends BaseController {
     @Value("${huidiandian.mq.fileProcessTopic:sys_file_process}")
     private String fileProcessTopic;
 
-    /**
-     * 获取文件访问票据
-     */
-    @Anonymous
-    @GetMapping("/ticket/{id}")
-    public AjaxResult getTicket(@PathVariable("id") Long id) {
-        // 先校验当前用户是否有权访问该文件
-        SysFileEntity file = sysFileService.selectById(id);
-        if (file == null) {
-            return AjaxResult.error("文件不存在");
-        }
-        if (!checkFilePermission(file, "preview")) {
-            return AjaxResult.error("无权访问该文件");
-        }
-        // 生成票据
-        String ticket = sysFileService.createTicket(id);
-        return AjaxResult.success("获取成功", ticket);
-    }
 
     @PostMapping("/upload")
     public AjaxResult upload(@RequestParam(value = "folderId", required = false) Long folderId,
@@ -148,19 +127,10 @@ public class SysFileUploadController extends BaseController {
 
     @Anonymous
     @GetMapping("/preview")
-    public void preview(Long id, String ticket, HttpServletResponse response) {
+    public void preview(Long id, HttpServletResponse response) {
         try {
-            // 如果传了票据，通过票据获取文件ID
-            if (StringUtils.isNotEmpty(ticket)) {
-                id = sysFileService.getFileIdByTicket(ticket);
-                // 校验通过后，由于 TokenService 已经提取过身份，可以在此处或最后销毁票据实现一次性访问
-                if (id != null) {
-                    redisCache.deleteObject("file_ticket:" + ticket);
-                }
-            }
-
             if (id == null) {
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return;
             }
 
@@ -173,12 +143,6 @@ public class SysFileUploadController extends BaseController {
 
             if (!FileUtils.checkAllowDownload(resource))
                 return;
-
-            // 权限校验
-            if (!checkFilePermission(file, "preview")) {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                return;
-            }
 
             String localPath = Config.getProfilePath();
             String downloadPath = localPath + StringUtils.substringAfter(resource,
@@ -191,18 +155,10 @@ public class SysFileUploadController extends BaseController {
 
     @Anonymous
     @GetMapping("/download")
-    public void download(Long id, String fileName, String ticket, HttpServletResponse response) {
+    public void download(Long id, String fileName, HttpServletResponse response) {
         try {
-            // 如果传了票据，通过票据获取文件ID
-            if (StringUtils.isNotEmpty(ticket)) {
-                id = sysFileService.getFileIdByTicket(ticket);
-                if (id != null) {
-                    redisCache.deleteObject("file_ticket:" + ticket);
-                }
-            }
-
             if (id == null) {
-                response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                response.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 return;
             }
 
@@ -216,18 +172,11 @@ public class SysFileUploadController extends BaseController {
             if (!FileUtils.checkAllowDownload(resource))
                 return;
 
-            // 权限校验
-            if (!checkFilePermission(file, "download")) {
-                response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-                return;
-            }
-
             String localPath = Config.getProfilePath();
             String downloadPath = localPath + StringUtils.substringAfter(resource,
                     com.huidiandian.common.constant.Constants.RESOURCE_PREFIX);
-            // 设置下载响应头
             if (StringUtils.isEmpty(fileName)) {
-                fileName = FileUtils.getName(downloadPath);
+                fileName = file.getOriginalName() != null ? file.getOriginalName() : FileUtils.getName(downloadPath);
             }
             FileUtils.setAttachmentResponseHeader(response, fileName);
             FileUtils.writeBytes(downloadPath, response.getOutputStream());
@@ -236,26 +185,4 @@ public class SysFileUploadController extends BaseController {
         }
     }
 
-    /**
-     * 校验文件访问权限
-     * 
-     * @param file   文件实体
-     * @param action 操作权限标识
-     * @return 结果
-     */
-    private boolean checkFilePermission(SysFileEntity file, String action) {
-        // 如果是超级管理员或数据管理员，直接放行
-        if (SecurityUtils.isDataAdmin()) {
-            return true;
-        }
-
-        Long userId = SecurityUtils.getUserId();
-        // 默认游客不能下载
-        if ("download".equals(action) && userId.equals(-1L)) {
-            return false;
-        }
-
-        // 如果找不到记录认为不是系统管控文件，放行（或根据业务决定）；如果找到了则匹配当前用户ID
-        return file == null || userId.equals(file.getUserId());
-    }
 }

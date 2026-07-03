@@ -47,7 +47,6 @@ import { getToken } from "@/utils/auth"
 import { isExternal } from "@/utils/validate"
 import Sortable from 'sortablejs'
 import { useFormItem } from 'element-plus'
-import { getLcFileTicket } from "@/api/lowCode/file"
 
 const props = defineProps({
   modelValue: [String, Object, Array],
@@ -141,39 +140,27 @@ watch(() => props.modelValue, val => {
     fileList.value = list.map(item => {
       let newItem = {}
       if (typeof item === "string") {
-        // 如果是纯 ID (数字)，尝试从现有列表中获取名称，防止上传后被 modelValue 覆盖为 ID
         const existingFile = fileList.value.find(f => (f.fileId === item || f.url === item));
         if (existingFile && existingFile.name && existingFile.name !== existingFile.fileId) {
           return existingFile;
         }
-        // 如果是预览路径中包含 name 参数，优先取 name
         const nameParam = item.match(/[?&]name=([^&]+)/);
         if (nameParam) {
            newItem = { name: decodeURIComponent(nameParam[1]), url: getPreviewUrl(item), fileId: item.match(/[?&]id=(\d+)/)?.[1] };
         } else if (/^\d+$/.test(item)) {
-           newItem = { name: item, url: getPreviewUrl(`/lowCode/preview/viewer?id=${item}&type=image`), fileId: item };
+           // 纯 ID，直接拼接预览地址
+           newItem = { name: item, url: getPreviewUrl(`/system/file/preview?id=${item}`), fileId: item };
         } else {
            newItem = { name: item, url: getPreviewUrl(item) }
         }
       } else {
         newItem = { ...item }
       }
-      
-      // 兼容后端返回的对象结构 { id/value, name, url }
       if (newItem.id || newItem.value) {
         newItem.fileId = newItem.id || newItem.value;
       }
-      // 区分预览 URL 和渲染 URL
       if (newItem.url) {
         newItem.url = getPreviewUrl(newItem.url);
-        // 如果 url 是跳转预览页面的形式，则将其设为 previewUrl
-        if (newItem.url.includes('/lowCode/preview/viewer') && !newItem.url.includes('ticket=') && newItem.fileId) {
-          if (!newItem.previewUrl) {
-            newItem.previewUrl = newItem.url;
-          }
-          // 异步获取渲染地址 (这里会更新原本映射后的对象)
-          handleFetchRenderUrl(newItem);
-        }
       }
       return newItem
     })
@@ -190,20 +177,6 @@ watch(() => props.modelValue, val => {
   }
 },{ deep: true, immediate: true })
 
-// 异步获取渲染流地址
-async function handleFetchRenderUrl(item) {
-  if (!item.fileId) return;
-  try {
-    const res = await getLcFileTicket(item.fileId);
-    if (res.code === 200 && res.data) {
-      item.url = `${baseUrl}/lowCode/file/preview?ticket=${res.data}&type=image`;
-      // 关键：修改对象属性后强制触发 fileList 的重新赋值，以确保 el-upload 渲染刷新
-      fileList.value = [...fileList.value];
-    }
-  } catch (err) {
-    console.error('获取文件凭证失败', err);
-  }
-}
 
 // 上传前loading加载
 function handleBeforeUpload(file) {
@@ -245,22 +218,13 @@ function handleExceed() {
   proxy.$modal.msgError(`上传文件数量不能超过 ${props.limit} 个!`)
 }
 
-// 上传成功回调
-async function handleUploadSuccess(res, file) {
+function handleUploadSuccess(res, file) {
   if (res.code === 200) {
     const data = res.data || res;
     const fileId = data.id || data.value || data.fileName || data.url;
-    let previewUrl = data.url || data.fileName || `/lowCode/preview/viewer?id=${fileId}&type=image`;
-    previewUrl = getPreviewUrl(previewUrl);
+    const previewUrl = getPreviewUrl(data.url || `/system/file/preview?id=${fileId}`);
     const fileName = data.originalFilename || data.fileName || file.name;
     const item = { name: fileName, url: previewUrl, fileId: fileId };
-    
-    // 如果是低代码图片预览地址，获取渲染凭证
-    if (previewUrl.includes('/lowCode/preview/viewer')) {
-       item.previewUrl = previewUrl;
-       await handleFetchRenderUrl(item);
-    }
-    
     uploadList.value.push(item)
     uploadedSuccessfully()
   } else {
@@ -304,7 +268,7 @@ function handleUploadError() {
 function handlePictureCardPreview(file) {
   let url = getPreviewUrl(file.previewUrl || file.url);
   // 转换 API URL 为前端 Viewer 页面 URL，避免同名路由冲突且增强预览功能
-  if (url.includes('/lowCode/file/preview') && !url.includes('ticket=')) {
+  if (url.includes('/lowCode/file/preview')) {
     url = url.replace('/lowCode/file/preview', '/lowCode/preview/viewer');
   }
   if (!url.includes('type=')) {

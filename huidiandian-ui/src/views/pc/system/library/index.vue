@@ -271,7 +271,7 @@
 import { ref, onMounted, computed, reactive } from 'vue';
 import { useRouter } from 'vue-router';
 import { getToken } from "@/utils/auth";
-import { listLibrary, addFolder, delFolder, delFile, renameFile, moveFile, getFolderTree, getFileTicket } from "@/api/system/library";
+import { listLibrary, addFolder, delFolder, delFile, renameFile, moveFile, getFolderTree } from "@/api/system/library";
 import FileTypeUtils from "@/utils/file";
 import { handleTree } from "@/utils/huidiandian";
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -416,25 +416,20 @@ const previewFile = (item) => {
   const ext = (item.fileExt || '').toLowerCase();
   let type = FileTypeUtils.getPreviewType(ext);
 
-  // 获取票据后
   const appId = sessionStorage.getItem('App-Id');
-  getFileTicket(item.id).then(res => {
-    const ticket = res.data || res;
-    const routeUrl = router.resolve({
-      path: '/system/library/preview',
-      query: {
-        id: item.id,
-        ticket: ticket,
-        type: type,
-        name: item.originalName || '',
-        appId: appId // 传递多应用标识
-      }
-    });
-    
-    previewTitle.value = item.originalName;
-    previewSrc.value = routeUrl.href;
-    previewOpen.value = true;
+  const routeUrl = router.resolve({
+    path: '/system/library/preview',
+    query: {
+      id: item.id,
+      type: type,
+      name: item.originalName || '',
+      appId: appId
+    }
   });
+  
+  previewTitle.value = item.originalName;
+  previewSrc.value = routeUrl.href;
+  previewOpen.value = true;
 };
 
 const handleDownload = () => {
@@ -444,23 +439,20 @@ const handleDownload = () => {
 
   const fileName = item.originalName;
   const appId = sessionStorage.getItem('App-Id');
-  getFileTicket(item.id).then(res => {
-    const ticket = res.data || res;
-    let url = import.meta.env.VITE_APP_BASE_API +
-      '/system/file/download?ticket=' + ticket +
-      '&fileName=' + encodeURIComponent(fileName);
-    
-    if (appId && !url.includes('appId=')) {
-        url += `&appId=${appId}`;
-    }
+  let url = import.meta.env.VITE_APP_BASE_API +
+    '/system/file/download?id=' + item.id +
+    '&fileName=' + encodeURIComponent(fileName);
+  
+  if (appId && !url.includes('appId=')) {
+      url += `&appId=${appId}`;
+  }
 
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = fileName;
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  });
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
 };
 
 const handleRowContextMenu = (row, column, event) => {

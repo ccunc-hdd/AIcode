@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Date;
 import java.util.concurrent.TimeUnit;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,6 +60,8 @@ public class TokenService {
     protected static final long MILLIS_MINUTE = 60 * MILLIS_SECOND;
 
     private static final Long MILLIS_MINUTE_TWENTY = 20 * 60 * 1000L;
+
+    private static final String TOKEN_COOKIE_NAME = "HDD_TOKEN";
 
     @Autowired
     private RedisCache redisCache;
@@ -325,13 +328,15 @@ public class TokenService {
         if (StringUtils.isEmpty(token)) {
             token = request.getParameter("token");
         }
-        // 若依然没有且有 ticket，从 ticket 中寻找绑定的身份
+        // 若依然没有，尝试从 Cookie 读取（浏览器原生标签如 <img>/<video> 会自动携带）
         if (StringUtils.isEmpty(token)) {
-            String ticket = request.getParameter("ticket");
-            if (StringUtils.isNotEmpty(ticket)) {
-                String value = redisCache.getCacheObject("file_ticket:" + ticket);
-                if (StringUtils.isNotEmpty(value) && value.contains(":")) {
-                    token = value.split(":")[1];
+            Cookie[] cookies = request.getCookies();
+            if (cookies != null) {
+                for (Cookie cookie : cookies) {
+                    if (TOKEN_COOKIE_NAME.equals(cookie.getName())) {
+                        token = cookie.getValue();
+                        break;
+                    }
                 }
             }
         }

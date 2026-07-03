@@ -4,7 +4,6 @@ import com.huidiandian.common.config.Config;
 import com.huidiandian.common.constant.Constants;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
-import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.file.FileUploadUtils;
@@ -41,32 +40,10 @@ public class SysLcFileUploadController extends BaseController {
     private ISysFileService sysFileService;
 
     @Autowired
-    private RedisCache redisCache;
-
-    @Autowired
     private ISysLcModelRoleService sysLcModelRoleService;
 
     @Autowired
     private ISysLcDataService sysLcDataService;
-
-    /**
-     * 获取文件访问票据
-     */
-    @Anonymous
-    @GetMapping("/ticket/{id}")
-    public AjaxResult getTicket(@PathVariable("id") Long id) {
-        // 先校验当前用户是否有权访问该文件
-        SysFileEntity file = sysFileService.selectById(id);
-        if (file == null) {
-            return AjaxResult.error("文件不存在");
-        }
-        if (!checkFilePermission(file, "preview")) {
-            return AjaxResult.error("无权访问该文件");
-        }
-        // 生成票据
-        String ticket = sysFileService.createTicket(id);
-        return AjaxResult.success("获取成功", ticket);
-    }
 
     @PostMapping(value = "/upload/{tableName}", produces = MediaType.APPLICATION_JSON_VALUE)
     public AjaxResult upload(@PathVariable("tableName") String tableName, MultipartFile file) {
@@ -131,16 +108,8 @@ public class SysLcFileUploadController extends BaseController {
 
     @Anonymous
     @GetMapping("/preview")
-    public void preview(Long id, String ticket, HttpServletResponse response) {
+    public void preview(Long id, HttpServletResponse response) {
         try {
-            // 如果传了票据，通过票据获取文件ID
-            if (StringUtils.isNotEmpty(ticket)) {
-                id = sysFileService.getFileIdByTicket(ticket);
-                if (id != null) {
-                    redisCache.deleteObject("file_ticket:" + ticket);
-                }
-            }
-
             if (id == null) {
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 return;
@@ -172,16 +141,8 @@ public class SysLcFileUploadController extends BaseController {
 
     @Anonymous
     @GetMapping("/download")
-    public void download(Long id, String fileName, String ticket, HttpServletResponse response) {
+    public void download(Long id, String fileName, HttpServletResponse response) {
         try {
-            // 如果传了票据，通过票据获取文件ID
-            if (StringUtils.isNotEmpty(ticket)) {
-                id = sysFileService.getFileIdByTicket(ticket);
-                if (id != null) {
-                    redisCache.deleteObject("file_ticket:" + ticket);
-                }
-            }
-
             if (id == null) {
                 response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                 return;

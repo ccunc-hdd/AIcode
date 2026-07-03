@@ -196,9 +196,8 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
 
         // 情况 B：访问子库 (targetAppId 不为空)
 
-        // 匿名接口或带有短效票据的请求，直接放行并执行切库 (Requirement 5 & 资源预览场景)
-        // 票据 (ticket) 场景适配浏览器原生加载资源的鉴权缺失
-        if (isAnonymous || StringUtils.isNotEmpty(request.getParameter("ticket"))) {
+        // 匿名接口直接放行并执行切库
+        if (isAnonymous) {
             DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
             APP_DS_SET.set(Boolean.TRUE);
             return true;

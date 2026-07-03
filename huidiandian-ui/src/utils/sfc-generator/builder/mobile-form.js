@@ -60,11 +60,7 @@ function genScript(table, columns) {
     .map(col => `    const ${col.columnName}Files = parseFiles(row.${col.columnName});
     for (const f of ${col.columnName}Files) {
       if (f.id) {
-        const ticketRes = await getLcFileTicket(f.id);
-        if (ticketRes.code === 200) {
-          f.url = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?ticket=' + ticketRes.data;
-          ticketMap[f.id] = f.url;
-        }
+        f.url = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?id=' + f.id;
       }
 ${['image-upload'].includes(col.componentType) ? `      f.isImage = true;\n` : ''}      f.status = 'done';
     }
@@ -78,17 +74,7 @@ ${['image-upload'].includes(col.componentType) ? `      f.isImage = true;\n` : '
     }`)
     .join('\n');
 
-  const watchLogic = columns
-    .filter(col => UPLOAD_COMPONENTS.includes(col.componentType))
-    .map(col => `  if (Array.isArray(form.${col.columnName})) {
-    form.${col.columnName}.forEach(f => {
-      const id = f.id || (typeof f === 'string' ? f : null);
-      if (id && newMap[id] && newMap[id].includes('ticket=') && f.url !== newMap[id]) {
-        f.url = newMap[id];
-      }
-    });
-  }`)
-    .join('\n');
+  const watchLogic = '';
 
   return `<script setup>
 import { reactive, ref, onMounted, computed, watch } from 'vue';
@@ -145,7 +131,6 @@ ${loadOptionsLogic}
 };
 
 const onRefresh = async () => {
-  Object.keys(ticketMap).forEach(key => delete ticketMap[key]);
   await loadOptions();
   if (currentId.value && currentMode.value !== 'add') {
     await loadDetail();
@@ -188,7 +173,6 @@ const parseFiles = (val) => {
   }
   return list.map(i => {
     const obj = typeof i === 'object' ? { ...i } : { id: i };
-    if (obj.url && obj.url.includes('ticket=')) delete obj.url;
     return obj;
   });
 };
@@ -254,23 +238,8 @@ const getLabel = (options, value) => {
   return item ? item.name : value;
 };
 
-const ticketMap = reactive({});
-const getLcFileTicket = (id) => request({ url: '/lowCode/file/ticket/' + id, method: 'get' });
-
-watch(ticketMap, (newMap) => {
-${watchLogic}
-}, { deep: true });
-
 const onClickPreview = async (file) => {
   let url = file.url || getPreviewUrl(file);
-  if (file.id) {
-    const res = await getLcFileTicket(file.id);
-    if (res.code === 200) {
-      url = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?ticket=' + res.data;
-      file.url = url;
-      ticketMap[file.id] = url;
-    }
-  }
   previewImages.value = [url];
   showPreview.value = true;
 };
@@ -278,21 +247,10 @@ const onClickPreview = async (file) => {
 const getPreviewUrl = (file) => {
   if (!file) return '';
   const id = file.id || (typeof file === 'string' ? file : null);
-  if (id && ticketMap[id] && ticketMap[id].includes('ticket=')) return ticketMap[id];
-
   if (file.url && file.url.startsWith('http')) return file.url;
-  let url = file.url || (id ? \`/lowCode/file/preview/\${id}\` : '');
+  let url = file.url || (id ? \`/lowCode/file/preview?id=\${id}\` : '');
   if (url.startsWith('/')) {
     url = (import.meta.env.VITE_APP_BASE_API || '') + url;
-  }
-
-  if (id && !ticketMap[id]) {
-    ticketMap[id] = url;
-    getLcFileTicket(id).then(res => {
-      if (res.code === 200 && res.data) {
-        ticketMap[id] = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?ticket=' + res.data;
-      }
-    }).catch(() => {});
   }
   return url;
 };
@@ -314,11 +272,7 @@ const onAfterRead = async (file, columnName, isImageField) => {
       if (res.code === 200) {
         const serverFile = res.data;
         if (serverFile.id) {
-          const ticketRes = await getLcFileTicket(serverFile.id);
-          if (ticketRes.code === 200) {
-            serverFile.url = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?ticket=' + ticketRes.data;
-            ticketMap[serverFile.id] = serverFile.url;
-          }
+          serverFile.url = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?id=' + serverFile.id;
         }
         Object.assign(f, serverFile);
         if (isImageField) {

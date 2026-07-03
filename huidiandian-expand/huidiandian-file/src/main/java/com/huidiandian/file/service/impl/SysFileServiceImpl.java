@@ -11,12 +11,8 @@ import com.huidiandian.common.utils.file.FileUtils;
 import com.huidiandian.file.domain.SysFileEntity;
 import com.huidiandian.file.mapper.SysFileMapper;
 import com.huidiandian.file.service.ISysFileService;
-import com.huidiandian.common.core.redis.RedisCache;
-import com.huidiandian.common.utils.uuid.IdUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
-
-import java.util.concurrent.TimeUnit;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -179,40 +175,5 @@ public class SysFileServiceImpl implements ISysFileService {
     @Override
     public SysFileEntity selectById(Long id) {
         return sysFileMapper.selectById(id);
-    }
-
-    @Autowired
-    private RedisCache redisCache;
-
-    private static final String FILE_TICKET_KEY = "file_ticket:";
-
-    @Override
-    public String createTicket(Long fileId) {
-        String ticket = IdUtils.fastSimpleUUID();
-        // 获取当前登录人 Token
-        String token = SecurityUtils.getLoginUser().getToken();
-        // 绑定 fileId 和 token
-        String value = fileId + ":" + token;
-        // 存入 Redis，有效期 60 秒
-        redisCache.setCacheObject(FILE_TICKET_KEY + ticket, value, 60, TimeUnit.SECONDS);
-        return ticket;
-    }
-
-    @Override
-    public Long getFileIdByTicket(String ticket) {
-        if (StringUtils.isEmpty(ticket)) {
-            return null;
-        }
-        String key = FILE_TICKET_KEY + ticket;
-        String value = redisCache.getCacheObject(key);
-        if (StringUtils.isNotEmpty(value)) {
-            // 解析 fileId
-            String fileIdStr = value.split(":")[0];
-            Long fileId = Long.parseLong(fileIdStr);
-            // 注意：此处不删除票据，因为同一个请求中 TokenService 也会用到它进行身份校验
-            // 票据的删除将由 TokenService 在完成身份提取后或在业务逻辑最后处理
-            return fileId;
-        }
-        return null;
     }
 }

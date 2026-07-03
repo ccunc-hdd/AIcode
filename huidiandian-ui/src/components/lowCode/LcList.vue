@@ -7,7 +7,7 @@
         class="lc-tree-aside" 
         :class="{ 'is-collapsed': isTreeCollapsed }"
       >
-        <slot name="tree-aside" :treeData="treeData" :treeProps="treeProps" :treeFilterText="treeFilterText" :isTreeCollapsed="isTreeCollapsed" :treeTitle="treeTitle" :treeRelationField="treeRelationField">
+        <slot name="tree-aside" :treeData="treeData" :treeProps="treeProps" :treeFilterText="treeFilterText" :isTreeCollapsed="isTreeCollapsed" :treeTitle="treeTitle" :treeRelationField="treeRelationField" :handleTreeNodeClick="handleTreeNodeClick" :filterTreeNode="filterTreeNode" :treeRef="treeRef">
           <div class="tree-aside-header">
             <span class="tree-aside-title">{{ treeTitle }}</span>
             <el-input
@@ -253,8 +253,8 @@
             </el-table-column>
           </el-table>
 
-          <!-- B. 卡片网格布局模式 -->
-          <el-row v-else :gutter="20" class="card-view-list">
+          <!-- B. 卡片网格布局模式（自定义 #card 插槽时跳过 el-row 的 flex 布局约束） -->
+          <el-row v-if="!$slots.card" :gutter="20" class="card-view-list">
             <el-col
               v-for="row in dataList"
               :key="row.id"
@@ -264,45 +264,48 @@
               :lg="layoutMode === 'compact' ? 24 : 6"
               style="margin-bottom: 20px;"
             >
-              <!-- 卡片自定义展示插槽 -->
-              <slot name="card" :row="row" :handleCardClick="handleCardClick" :isSelected="isSelected(row)">
-                <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': isSelected(row) }">
-                  <div class="card-content-click-area" @click="handleCardClick(row)" style="cursor: pointer;">
-                    <div class="card-header-title" style="font-weight: bold; font-size: 15px; border-bottom: 1px solid var(--el-border-color-light); padding-bottom: 8px;">
-                      {{ listColumns.length > 0 ? (isOptionsField(listColumns[0]) ? getLabel(fieldOptions[listColumns[0].columnName], row[listColumns[0].columnName]) : (row[listColumns[0].columnName] !== null ? row[listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
-                    </div>
-                    <div class="card-fields" style="font-size: 13px; color: var(--el-text-color-regular); line-height: 1.8; margin-top: 10px;">
-                      <div v-for="col in listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                        <span style="font-weight: 500;">{{ col.columnComment }}: </span>
-                        <span>
-                          <span v-if="isOptionsField(col)">{{ getLabel(fieldOptions[col.columnName], row[col.columnName]) }}</span>
-                          <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
-                        </span>
-                      </div>
+              <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': isSelected(row) }">
+                <div class="card-content-click-area" @click="handleCardClick(row)" style="cursor: pointer;">
+                  <div class="card-header-title" style="font-weight: bold; font-size: 15px; border-bottom: 1px solid var(--el-border-color-light); padding-bottom: 8px;">
+                    {{ listColumns.length > 0 ? (isOptionsField(listColumns[0]) ? getLabel(fieldOptions[listColumns[0].columnName], row[listColumns[0].columnName]) : (row[listColumns[0].columnName] !== null ? row[listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
+                  </div>
+                  <div class="card-fields" style="font-size: 13px; color: var(--el-text-color-regular); line-height: 1.8; margin-top: 10px;">
+                    <div v-for="col in listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                      <span style="font-weight: 500;">{{ col.columnComment }}: </span>
+                      <span>
+                        <span v-if="isOptionsField(col)">{{ getLabel(fieldOptions[col.columnName], row[col.columnName]) }}</span>
+                        <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
+                      </span>
                     </div>
                   </div>
-                  <!-- 卡片的操作区 -->
-                  <div v-if="hasOperation" class="card-actions" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--el-border-color-light); display: flex; justify-content: flex-end; gap: 8px;">
-                    <template v-for="btn in normalizedRowButtons" :key="btn.type || btn">
-                      <el-button 
-                        link 
-                        :type="getButtonType(btn.type || btn)" 
-                        :icon="getButtonIcon(btn.type || btn)" 
-                        :title="btn.label || getDefaultLabel(btn.type || btn)" 
-                        @click.stop="handleRowAction(btn.type || btn, row)" 
-                        v-if="shouldShowRowButton(btn.type || btn, row)"
-                      >
-                        {{ btn.label || getDefaultLabel(btn.type || btn) }}
-                      </el-button>
-                    </template>
-                  </div>
-                </el-card>
-              </slot>
+                </div>
+                <!-- 卡片的操作区 -->
+                <div v-if="hasOperation" class="card-actions" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--el-border-color-light); display: flex; justify-content: flex-end; gap: 8px;">
+                  <template v-for="btn in normalizedRowButtons" :key="btn.type || btn">
+                    <el-button 
+                      link 
+                      :type="getButtonType(btn.type || btn)" 
+                      :icon="getButtonIcon(btn.type || btn)" 
+                      :title="btn.label || getDefaultLabel(btn.type || btn)" 
+                      @click.stop="handleRowAction(btn.type || btn, row)" 
+                      v-if="shouldShowRowButton(btn.type || btn, row)"
+                    >
+                      {{ btn.label || getDefaultLabel(btn.type || btn) }}
+                    </el-button>
+                  </template>
+                </div>
+              </el-card>
             </el-col>
             <el-col v-if="dataList.length === 0" :span="24">
               <el-empty description="暂无符合筛选条件的数据" />
             </el-col>
           </el-row>
+          <div v-else class="card-view-custom">
+            <template v-for="row in dataList" :key="row.id">
+              <slot name="card" :row="row" :handleCardClick="handleCardClick" :isSelected="isSelected(row)"></slot>
+            </template>
+            <el-empty v-if="dataList.length === 0" description="暂无符合筛选条件的数据" />
+          </div>
         </div>
 
         <!-- 4. 底部分页 -->

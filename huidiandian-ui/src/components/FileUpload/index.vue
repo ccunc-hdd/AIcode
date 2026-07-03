@@ -50,7 +50,6 @@
 import { getToken } from "@/utils/auth"
 import Sortable from 'sortablejs'
 import { useFormItem } from 'element-plus'
-import { getLcFileTicket } from "@/api/lowCode/file"
 
 const props = defineProps({
   modelValue: [String, Object, Array],
@@ -163,12 +162,7 @@ watch(() => props.modelValue, val => {
 
       // 如果是低代码预览地址，则处理预览/渲染隔离
       if (newItem.url) {
-        if (newItem.url.includes('/lowCode/preview/viewer') && !newItem.url.includes('ticket=') && newItem.fileId) {
-          if (!newItem.previewUrl) {
-            newItem.previewUrl = newItem.url;
-          }
-          handleFetchRenderUrl(newItem);
-        }
+        newItem.url = getPreviewUrl(newItem.url);
       }
 
       return newItem
@@ -185,21 +179,6 @@ watch(() => props.modelValue, val => {
     return []
   }
 },{ deep: true, immediate: true })
-
-// 异步获取渲染流地址 (增强预览体验，与图像组件保持一致)
-async function handleFetchRenderUrl(item) {
-  if (!item.fileId) return;
-  try {
-    const res = await getLcFileTicket(item.fileId);
-    if (res.code === 200 && res.data) {
-      item.url = `${baseUrl}/lowCode/preview/viewer?ticket=${res.data}`;
-      // 强制触发列表刷新
-      fileList.value = [...fileList.value];
-    }
-  } catch (err) {
-    console.error('获取文件凭证失败', err);
-  }
-}
 
 // 上传前校检格式和大小
 function handleBeforeUpload(file) {
@@ -247,15 +226,9 @@ async function handleUploadSuccess(res, file) {
   if (res.code === 200) {
     const data = res.data || res;
     const fileId = data.id || data.value || data.fileName || data.url;
-    let previewUrl = data.url || data.fileName || `/lowCode/preview/viewer?id=${fileId}`;
+    const url = data.url || data.fileName || `/lowCode/preview/viewer?id=${fileId}`;
     const fileName = data.originalFilename || data.fileName || file.name;
-    const item = { name: fileName, url: previewUrl, fileId: fileId };
-
-    // 如果是低代码地址，获取票据
-    if (previewUrl.includes('/lowCode/preview/viewer')) {
-       item.previewUrl = previewUrl;
-       await handleFetchRenderUrl(item);
-    }
+    const item = { name: fileName, url, fileId };
 
     uploadList.value.push(item)
     uploadedSuccessfully()
@@ -288,7 +261,7 @@ function uploadedSuccessfully() {
 
 // 预览
 function handlePreview(file) {
-  let url = getPreviewUrl(file.previewUrl || file.url);
+  let url = getPreviewUrl(file.url);
   const name = file.name || "";
   const ext = name.split('.').pop().toLowerCase();
   

@@ -18,8 +18,4 @@ public interface ISysFileService {
     public SysFileEntity selectByPath(String filePath);
 
     public SysFileEntity selectById(Long id);
-
-    public String createTicket(Long fileId);
-
-    public Long getFileIdByTicket(String ticket);
 }

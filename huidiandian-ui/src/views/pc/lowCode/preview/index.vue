@@ -64,9 +64,10 @@ import '@vue-office/docx/lib/index.css';
 import '@vue-office/excel/lib/index.css';
 import { Files, Download, Close } from '@element-plus/icons-vue';
 
+import { ElMessage } from 'element-plus';
+
 const route = useRoute();
 const fileId = ref(route.query.id);
-const ticket = ref(route.query.ticket);
 const fileName = ref(route.query.name || '');
 const fileType = ref(route.query.type || 'other');
 const appId = ref(route.query.appId);
@@ -74,14 +75,9 @@ const baseUrl = import.meta.env.VITE_APP_BASE_API;
 
 const fileUrl = computed(() => {
     let url = '';
-    // 优先使用票据预览，避免 el-image 等标签请求时因缺少令牌导致 403
-    if (ticket.value) {
-        url = `${baseUrl}/lowCode/file/preview?ticket=${ticket.value}&type=${fileType.value}`;
-    } 
-    // 注意：不再提供基于 ID 的默认预览 URL 备选项，因为它会导致在 ticket 异步获取期间发起一次无效的请求
-    // 且大多数情况下直接请求 ID 会因为未携带 Authorization Header 而失败
-
-    // 注入 appId 和文件名优化预览体验
+    if (fileId.value) {
+        url = `${baseUrl}/lowCode/file/preview?id=${fileId.value}&type=${fileType.value}`;
+    }
     if (url && appId.value && !url.includes('appId=')) {
         url += `&appId=${appId.value}`;
     }
@@ -89,7 +85,7 @@ const fileUrl = computed(() => {
 });
 
 const unsupportedMsg = computed(() => {
-    if (!fileId.value && !ticket.value) return "未指定预览文件";
+    if (!fileId.value) return "未指定预览文件";
     return "暂不支持在线预览此文件类型";
 });
 
@@ -99,40 +95,24 @@ const handleDownload = () => {
         return;
     }
 
-    getLcFileTicket(fileId.value).then(res => {
-        // 兼容不同的拦截器返回结构
-        const newTicket = typeof res === 'object' ? (res.data !== undefined ? res.data : res) : res;
+    const name = fileName.value || 'download';
+    let url = `${baseUrl}/lowCode/file/download?id=${fileId.value}&fileName=${encodeURIComponent(name)}`;
 
-        if (!newTicket) {
-            ElMessage.error('获取下载票据失败');
-            return;
-        }
+    if (appId.value && !url.includes('appId=')) {
+        url += `&appId=${appId.value}`;
+    }
 
-        const name = fileName.value || 'download';
-        let url = `${baseUrl}/lowCode/file/download?ticket=${newTicket}&fileName=${encodeURIComponent(name)}`;
-        
-        if (appId.value && !url.includes('appId=')) {
-            url += `&appId=${appId.value}`;
-        }
-
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = name;
-        document.body.appendChild(link);
-        link.click();
-        document.body.removeChild(link);
-    }).catch(err => {
-        console.error('Download ticket error:', err);
-        ElMessage.error('申请下载权限失败');
-    });
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
 };
 
 const handleClose = () => {
     window.close();
 };
-
-import { getLcFileTicket } from "@/api/lowCode/file";
-import { ElMessage } from 'element-plus';
 
 const isPreviewReady = ref(false);
 
@@ -140,28 +120,9 @@ onMounted(async () => {
     if (fileName.value) {
         document.title = fileName.value + ' - 低代码文件预览';
     }
-
-    // 如果只有 ID 没有票据，则尝试获取票据
-    if (!ticket.value && fileId.value) {
-        try {
-            const res = await getLcFileTicket(fileId.value, appId.value);
-            if (res.code === 200) {
-                ticket.value = res.data;
-                setTimeout(() => {
-                    isPreviewReady.value = true;
-                }, 100);
-            } else {
-                ElMessage.error(res.msg || '获取访问票据失败');
-            }
-        } catch (error) {
-            console.error('Fetch ticket error:', error);
-            ElMessage.error('系统异常，无法获取访问权限');
-        }
-    } else {
-        setTimeout(() => {
-            isPreviewReady.value = true;
-        }, 100);
-    }
+    setTimeout(() => {
+        isPreviewReady.value = true;
+    }, 100);
 });
 </script>
 

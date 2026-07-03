@@ -103,7 +103,6 @@ import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted, getCu
 import { getToken } from "@/utils/auth"
 import Sortable from "sortablejs"
 import { useFormItem } from "element-plus"
-import { getLcFileTicket } from "@/api/lowCode/file"
 
 const props = defineProps({
   modelValue: [String, Object, Array],
@@ -252,10 +251,6 @@ watch(() => props.modelValue, val => {
       newItem = { name: getFileName(item), url: getPreviewUrl(item) }
     }
 
-    if (newItem.url?.includes("/lowCode/preview/viewer") && !newItem.url.includes("ticket=") && newItem.fileId) {
-      newItem.previewUrl = newItem.url
-      handleFetchRenderUrl(newItem)
-    }
     return newItem
   })
 
@@ -270,20 +265,6 @@ watch(fileList, newList => {
     }
   })
 })
-
-// ─── 低代码票据 ────────────────────────────────────────────
-async function handleFetchRenderUrl(item) {
-  if (!item.fileId) return
-  try {
-    const res = await getLcFileTicket(item.fileId)
-    if (res.code === 200 && res.data) {
-      item.url = `${baseUrl}/lowCode/file/preview?ticket=${res.data}&type=video`
-      fileList.value = [...fileList.value]
-    }
-  } catch (err) {
-    console.error("获取视频文件凭证失败", err)
-  }
-}
 
 // ─── 上传逻辑 ──────────────────────────────────────────────
 function handleBeforeUpload(file) {
@@ -333,14 +314,9 @@ async function handleUploadSuccess(res, file) {
   if (res.code === 200) {
     const data = res.data || res
     const fileId = data.id || data.value || data.fileName || data.url
-    let previewUrl = getPreviewUrl(data.url || data.fileName || `/lowCode/preview/viewer?id=${fileId}&type=video`)
+    const url = getPreviewUrl(data.url || data.fileName || `/lowCode/preview/viewer?id=${fileId}&type=video`)
     const fileName = data.originalFilename || data.fileName || file.name
-    const item = { name: fileName, url: previewUrl, fileId }
-
-    if (previewUrl.includes("/lowCode/preview/viewer")) {
-      item.previewUrl = previewUrl
-      await handleFetchRenderUrl(item)
-    }
+    const item = { name: fileName, url, fileId }
 
     uploadList.value.push(item)
     uploadedSuccessfully()

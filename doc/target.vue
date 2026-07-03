@@ -1,241 +1,348 @@
 <template>
-  <div class="platform-workbench">
-    <div class="workbench-left">
-      <!-- 左侧上方：业务流程工作阶段页签 -->
-      <div class="left-top-section">
-        <el-tabs v-model="activeStageTab" class="stage-tabs" @tab-change="handleStageChange">
-          <el-tab-pane label="平台监控" name="monitor"></el-tab-pane>
-          <el-tab-pane label="租户管理" name="tenant"></el-tab-pane>
-          <el-tab-pane label="运维管理" name="ops"></el-tab-pane>
-          <el-tab-pane label="统计分析" name="stats"></el-tab-pane>
-        </el-tabs>
-      </div>
+  <div class="jgbsgzmh-root">
+    <!-- LC_BLOCK: main -->
+    <lc-list
+      ref="lcListRef"
+      table-name="lc_jcxxtbjd"
+      view-type="card"
+      :show-tree="true"
+      tree-table-name="lc_jcxxtbjd"
+      tree-relation-field="category_id"
+      tree-title="报送完成状态"
+      form-open-type="router"
+      layout-mode="standard"
+    >
+      <!-- 自定义左侧树样式：卡片风格 + 点击查询功能 -->
+      <template #tree-aside="{ treeData, treeProps, treeFilterText, treeTitle, handleTreeNodeClick, filterTreeNode, treeRef }">
+        <div class="custom-tree-panel">
+          <!-- 树面板标题 -->
+          <div class="custom-tree-header">
+            <h3 class="tree-title">{{ treeTitle }}</h3>
+            <el-tag size="small" type="info" effect="plain">{{ treeData.length }} 项</el-tag>
+          </div>
+          <!-- 搜索框 -->
+          <div class="custom-tree-search">
+            <el-input
+              :model-value="treeFilterText"
+              @update:model-value="treeFilterText.value = $event"
+              placeholder="请输入关键字搜索..."
+              prefix-icon="Search"
+              clearable
+              size="default"
+            />
+          </div>
+          <!-- 树组件 -->
+          <div class="custom-tree-body">
+            <el-tree
+              :ref="(el) => treeRef.value = el"
+              :data="treeData"
+              :props="treeProps"
+              node-key="id"
+              highlight-current
+              default-expand-all
+              :filter-node-method="filterTreeNode"
+              @node-click="handleTreeNodeClick"
+            >
+              <template #default="{ node, data }">
+                <div class="custom-tree-node">
+                  <el-icon class="tree-node-icon"><Folder /></el-icon>
+                  <span class="tree-node-label">{{ node.label }}</span>
+                  <span class="tree-node-count" v-if="data.count !== undefined">({{ data.count }})</span>
+                </div>
+              </template>
+            </el-tree>
+          </div>
+        </div>
+      </template>
 
-      <!-- 左侧下方：待办通知和消息提醒页签 -->
-      <div class="left-bottom-section">
-        <el-tabs v-model="activeNoticeTab" class="notice-tabs">
-          <el-tab-pane label="待办通知" name="todo">
-            <div class="notice-list">
-              <div class="notice-item">
-                <el-icon><Bell /></el-icon>
-                <span>待审批租户申请 (3)</span>
-              </div>
-              <div class="notice-item">
-                <el-icon><Bell /></el-icon>
-                <span>待处理运维任务 (5)</span>
-              </div>
-              <div class="notice-item">
-                <el-icon><Bell /></el-icon>
-                <span>待确认服务状态 (2)</span>
-              </div>
-            </div>
-          </el-tab-pane>
-          <el-tab-pane label="消息提醒" name="message">
-            <div class="notice-list">
-              <div class="notice-item">
-                <el-icon><Warning /></el-icon>
-                <span>服务异常通知：微服务B响应超时</span>
-              </div>
-              <div class="notice-item">
-                <el-icon><Warning /></el-icon>
-                <span>许可证到期提醒：30天后到期</span>
-              </div>
-              <div class="notice-item">
-                <el-icon><Warning /></el-icon>
-                <span>备份状态变更：备份完成</span>
-              </div>
-            </div>
-          </el-tab-pane>
-        </el-tabs>
-      </div>
-    </div>
-
-    <div class="workbench-right">
-      <!-- 右侧内容区：根据左侧上方选中的阶段动态切换 -->
-      <!-- 平台监控阶段 -->
-      <div v-if="activeStageTab === 'monitor'" class="tab-content">
-        <!-- LC_BLOCK: right-tab1-main -->
-        <lc-list
-          ref="monitorMainRef"
-          service-code="api_chart_service_health"
-          view-type="card"
-          :toolbar-buttons="[]"
-          :row-buttons="[{ type: 'view', label: '查看详情' }]"
-        />
-        <!-- /LC_BLOCK -->
-
-        <!-- LC_BLOCK: right-tab1-sub -->
-        <lc-list
-          ref="monitorSubRef"
-          service-code="api_list_db_pool"
-          view-type="table"
-          :toolbar-buttons="[]"
-          :row-buttons="[{ type: 'view', label: '查看' }]"
-        />
-        <!-- /LC_BLOCK -->
-      </div>
-
-      <!-- 租户管理阶段 -->
-      <div v-if="activeStageTab === 'tenant'" class="tab-content">
-        <!-- LC_BLOCK: right-tab2-main -->
-        <lc-list
-          ref="tenantMainRef"
-          service-code="api_list_tenant"
-          view-type="card"
-          :toolbar-buttons="[]"
-          :row-buttons="[
-            { type: 'view', label: '查看' },
-            { type: 'custom', label: '资源调整', action: 'handleResourceAdjust' },
-            { type: 'custom', label: '续期', action: 'handleRenew' }
-          ]"
-        />
-        <!-- /LC_BLOCK -->
-
-        <!-- LC_BLOCK: right-tab2-sub -->
-        <lc-list
-          ref="tenantSubRef"
-          service-code="api_list_tenant_quota"
-          view-type="table"
-          :toolbar-buttons="[]"
-          :row-buttons="[{ type: 'view', label: '查看' }]"
-        />
-        <!-- /LC_BLOCK -->
-      </div>
-
-      <!-- 运维管理阶段 -->
-      <div v-if="activeStageTab === 'ops'" class="tab-content">
-        <!-- LC_BLOCK: right-tab3-main -->
-        <lc-list
-          ref="opsMainRef"
-          service-code="api_list_ops_task"
-          view-type="card"
-          :toolbar-buttons="[]"
-          :row-buttons="[
-            { type: 'view', label: '查看' },
-            { type: 'custom', label: '执行', action: 'handleExecute' },
-            { type: 'custom', label: '取消', action: 'handleCancel' }
-          ]"
-        />
-        <!-- /LC_BLOCK -->
-
-        <!-- LC_BLOCK: right-tab3-sub -->
-        <lc-list
-          ref="opsSubRef"
-          service-code="api_list_backup_record"
-          view-type="table"
-          :toolbar-buttons="[]"
-          :row-buttons="[{ type: 'view', label: '查看' }]"
-        />
-        <!-- /LC_BLOCK -->
-      </div>
-
-      <!-- 统计分析阶段 -->
-      <div v-if="activeStageTab === 'stats'" class="tab-content">
-        <!-- LC_BLOCK: right-tab4 -->
-        <lc-stats
-          service-code="api_stats_platform_overview"
-          layout="grid"
-          theme="gradient"
-          :cols="4"
-          :labels-map="{
-            totalTenants: '租户总数',
-            serviceAvailability: '服务可用率',
-            dailyRequests: '日均请求量',
-            storageUsage: '存储使用量'
-          }"
-          title="平台核心指标"
-        />
-        <!-- /LC_BLOCK -->
-      </div>
-    </div>
+      <!-- 卡片视图 -->
+      <template #card="{ row, handleCardClick, isSelected }">
+        <div
+          class="custom-card"
+          :class="{ 'card-selected': isSelected }"
+          @click="handleCardClick(row)"
+        >
+          <div class="card-row">
+            <span class="card-label">报送名称</span>
+            <span class="card-value">{{ row.title }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">机构名称</span>
+            <span class="card-value">{{ row.jgmc }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">机构代码</span>
+            <span class="card-value">{{ row.orgcode }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">联系人</span>
+            <span class="card-value">{{ row.contactperson }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">联系电话</span>
+            <span class="card-value">{{ row.contactphone }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">报送年度</span>
+            <span class="card-value">{{ row.reportyear }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">报送季度</span>
+            <span class="card-value">{{ row.quarter }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">报送类型</span>
+            <span class="card-value">{{ row.infotype }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">提交时间</span>
+            <span class="card-value">{{ row.submit_time }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">修改时间</span>
+            <span class="card-value">{{ row.modifydate }}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">完成状态</span>
+            <span class="card-value">
+              <el-tag
+                :type="getStatusType(row.category_id)"
+                size="small"
+                effect="plain"
+              >
+                {{ row.category_id }}
+              </el-tag>
+            </span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">备注说明</span>
+            <span class="card-value">{{ row.summary }}</span>
+          </div>
+        </div>
+      </template>
+    </lc-list>
+    <!-- /LC_BLOCK -->
   </div>
 </template>
 
 <script setup>
 import { ref } from 'vue';
-import { Bell, Warning } from '@element-plus/icons-vue';
+import { Folder } from '@element-plus/icons-vue';
 
-const activeStageTab = ref('monitor');
-const activeNoticeTab = ref('todo');
+const lcListRef = ref(null);
 
-const handleStageChange = (tabName) => {
-  activeStageTab.value = tabName;
+/**
+ * 根据完成状态返回对应的 el-tag 类型
+ */
+const getStatusType = (status) => {
+  if (!status) return 'info';
+  if (status.includes('已完成') || status.includes('完成')) return 'success';
+  if (status.includes('进行中') || status.includes('处理中')) return 'warning';
+  if (status.includes('未开始') || status.includes('待处理')) return 'info';
+  if (status.includes('逾期') || status.includes('异常')) return 'danger';
+  return 'info';
 };
 </script>
 
 <style scoped>
-.platform-workbench {
-  display: flex;
+.jgbsgzmh-root {
+  padding: 16px;
   height: calc(100vh - 84px);
   overflow: hidden;
 }
 
-.workbench-left {
-  width: 22%;
+.jgbsgzmh-root :deep(.lc-list-container) {
+  height: 100%;
+}
+
+.jgbsgzmh-root :deep(.lc-list-layout) {
+  height: 100%;
+  display: flex;
+  flex-direction: row;
+}
+
+.jgbsgzmh-root :deep(.lc-tree-aside) {
+  width: 280px;
+  flex-shrink: 0;
+  border-right: 1px solid #ebeef5;
+  overflow-y: auto;
+}
+
+.jgbsgzmh-root :deep(.lc-list-main) {
+  flex: 1;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #e4e7ed;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.jgbsgzmh-root :deep(.data-view-wrapper) {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* 卡片网格布局优化：一条数据占一行 */
+.jgbsgzmh-root :deep(.card-view-custom) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* ==================== 自定义左侧树面板样式（卡片风格） ==================== */
+.custom-tree-panel {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.custom-tree-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 16px 12px 16px;
+  border-bottom: 1px solid #f0f0f0;
+  background: linear-gradient(135deg, #fafbfc 0%, #f5f7fa 100%);
+}
+
+.custom-tree-header .tree-title {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  color: #303133;
+  letter-spacing: 0.5px;
+}
+
+.custom-tree-search {
+  padding: 12px 16px;
+  border-bottom: 1px solid #f0f0f0;
   background: #fff;
 }
 
-.left-top-section {
+.custom-tree-search :deep(.el-input__wrapper) {
+  border-radius: 8px;
+  background: #f5f7fa;
+  box-shadow: none;
+  transition: all 0.3s;
+}
+
+.custom-tree-search :deep(.el-input__wrapper:hover) {
+  background: #ebeef5;
+}
+
+.custom-tree-search :deep(.el-input__wrapper.is-focus) {
+  background: #fff;
+  box-shadow: 0 0 0 1px #409eff inset;
+}
+
+.custom-tree-body {
   flex: 1;
   overflow-y: auto;
-  padding: 12px;
+  padding: 8px 12px;
 }
 
-.left-bottom-section {
-  height: 40%;
-  border-top: 1px solid #e4e7ed;
-  padding: 12px;
-  overflow-y: auto;
+/* 树节点自定义样式 */
+.custom-tree-node {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  padding: 4px 0;
 }
 
-.stage-tabs :deep(.el-tabs__nav-wrap::after) {
-  height: 1px;
+.tree-node-icon {
+  font-size: 16px;
+  color: #909399;
+  flex-shrink: 0;
 }
 
-.notice-tabs :deep(.el-tabs__nav-wrap::after) {
-  height: 1px;
+.tree-node-label {
+  font-size: 13px;
+  color: #303133;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.notice-list {
-  padding: 8px 0;
+.tree-node-count {
+  font-size: 12px;
+  color: #909399;
+  flex-shrink: 0;
 }
 
-.notice-item {
+/* 树节点 hover 与选中状态 */
+.custom-tree-body :deep(.el-tree-node__content) {
+  height: 38px;
+  border-radius: 8px;
+  padding: 0 8px;
+  margin-bottom: 2px;
+  transition: all 0.2s;
+}
+
+.custom-tree-body :deep(.el-tree-node__content:hover) {
+  background: #f5f7fa;
+}
+
+.custom-tree-body :deep(.el-tree-node.is-current > .el-tree-node__content) {
+  background: linear-gradient(90deg, #ecf5ff, #d9ecff);
+  color: #409eff;
+  font-weight: 600;
+}
+
+.custom-tree-body :deep(.el-tree-node.is-current > .el-tree-node__content .tree-node-icon) {
+  color: #409eff;
+}
+
+.custom-tree-body :deep(.el-tree-node.is-current > .el-tree-node__content .tree-node-label) {
+  color: #409eff;
+}
+
+/* ==================== 卡片样式 ==================== */
+.custom-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px;
+  border: 1px solid #ebeef5;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.custom-card:hover {
+  border-color: #409eff;
+  box-shadow: 0 2px 12px rgba(64, 158, 255, 0.15);
+  transform: translateY(-1px);
+}
+
+.custom-card.card-selected {
+  border-color: #409eff;
+  box-shadow: 0 2px 12px rgba(64, 158, 255, 0.3);
+  background: #ecf5ff;
+}
+
+.card-row {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 12px;
-  margin-bottom: 6px;
-  border-radius: 6px;
-  background: #f5f7fa;
-  cursor: pointer;
-  transition: background 0.2s;
+}
+
+.card-label {
+  font-weight: 600;
+  color: #606266;
   font-size: 13px;
+  white-space: nowrap;
+  min-width: 70px;
+}
+
+.card-value {
   color: #303133;
-}
-
-.notice-item:hover {
-  background: #e6f0ff;
-}
-
-.notice-item .el-icon {
-  color: #409eff;
-  font-size: 16px;
-}
-
-.workbench-right {
-  width: 78%;
-  padding: 16px;
-  overflow-y: auto;
-  background: #f0f2f5;
-}
-
-.tab-content {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
+  font-size: 13px;
+  word-break: break-all;
 }
 </style>

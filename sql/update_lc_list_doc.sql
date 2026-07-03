@@ -43,7 +43,7 @@ SET `doc_content` = '# 📋 LcList 自适应列表组件
 | `#operation` | `{ row }` | 自定义行级操作按钮区域，替代默认的查看/编辑/删除/提审/审核按钮 |
 | `#toolbar` | `{ selectedRows }` | 自定义工具栏区域，替代默认的新增/修改/批量操作按钮 |
 | `#card` | `{ row, handleCardClick, isSelected }` | 自定义卡片视图下的卡片渲染内容（仅在 `viewType="card"` 时生效）。提供单行数据 `row`，点击选中事件 `handleCardClick(row)` 以及选中状态 `isSelected` (布尔值) |
-| `#tree-aside` | `{ treeData, treeProps, treeFilterText, isTreeCollapsed, treeTitle, treeRelationField }` | **自定义左侧树的完整样式和内容**。提供后完全替代默认的树面板（标题 + 搜索框 + el-tree） |
+| `#tree-aside` | `{ treeData, treeProps, treeFilterText, isTreeCollapsed, treeTitle, treeRelationField, handleTreeNodeClick, filterTreeNode, treeRef }` | **自定义左侧树的完整样式和内容**。提供后完全替代默认的树面板（标题 + 搜索框 + el-tree）。⚠️ 必须将 `handleTreeNodeClick` 绑定到自定义 el-tree 的 `@node-click` 事件以保留点击联动查询功能，将 `filterTreeNode` 绑定到 `:filter-node-method` 以保留搜索过滤功能。⚠️ **所有作用域变量（treeRef、treeFilterText）均为 const 绑定，禁止直接赋值或使用 v-model**：treeRef 用 `:ref="(el) => treeRef.value = el"`，treeFilterText 用 `:model-value="treeFilterText" @update:model-value="treeFilterText.value = $event"`。详见下方「9. 使用禁忌」节 |
 
 > 新增的 `#tree-aside` 插槽允许完全自定义左侧树面板的渲染。你可以替换树的标题样式、搜索框布局，甚至使用自定义树形组件替代默认的 el-tree。默认树面板会自动渲染 `tree-aside-header`（标题 + 搜索框）和 `tree-aside-body`（el-tree 组件）。
 
@@ -52,25 +52,29 @@ SET `doc_content` = '# 📋 LcList 自适应列表组件
 ```html
 <!-- 自定义左侧树样式 -->
 <lc-list table-name="lc_product" show-tree tree-table-name="sys_dept" tree-title="产品分类">
-  <template #tree-aside="{ treeData, treeTitle, treeFilterText }">
+  <template #tree-aside="{ treeData, treeTitle, treeFilterText, handleTreeNodeClick, filterTreeNode, treeRef }">
     <div class="custom-tree-panel">
       <div class="custom-tree-header">
         <h3>{{ treeTitle }}</h3>
         <el-tag size="small" type="info">{{ treeData.length }} 项</el-tag>
       </div>
       <el-input
-        v-model="treeFilterText"
+        :model-value="treeFilterText"
+        @update:model-value="treeFilterText.value = $event"
         placeholder="搜索分类..."
         prefix-icon="Search"
         clearable
         class="custom-tree-search"
       />
       <el-tree
+        :ref="(el) => treeRef.value = el"
         :data="treeData"
         :props="{ label: ''label'', children: ''children'' }"
         node-key="id"
         highlight-current
         default-expand-all
+        :filter-node-method="filterTreeNode"
+        @node-click="handleTreeNodeClick"
         class="custom-tree"
       />
     </div>
@@ -224,9 +228,68 @@ const customQuery = [
 - 分类树：`GET /lowCode/cascade/tree?categoryType={treeTableName}_{treeRelationField}`
 - 自定义数据服务：`GET /api/lc/data-service/{treeTableName}`
 
-## 8. 组件文件路径
+## 8. CSS 深度选择器参考 (scoped :deep)
+
+当你使用 `<style scoped>` 写样式并通过 `:deep()` 覆盖 LcList 内部元素时，**必须使用以下实际 DOM 类名**，绝对禁止猜测或自造类名：
+
+| CSS 选择器 | 对应元素 | 说明 |
+| :--- | :--- | :--- |
+| `.lc-list-container` | LcList 根容器 | 最外层 div |
+| `.lc-list-layout` | 左右分栏容器 | display: flex 横向布局 |
+| `.lc-tree-aside` | 左侧树面板容器 | 仅在 `showTree` 时渲染。⚠️ 不是 `.lc-list-tree`！ |
+| `.tree-toggle-handle` | 树面板折叠拉手 | 左侧树与右侧列表之间的收缩按钮 |
+| `.lc-list-main` | 右侧核心区域 | 包含搜索区、工具栏、数据展示区 |
+| `.data-view-wrapper` | 数据展示区容器 | 表格和卡片都在其中 |
+| `.card-view-custom` | 自定义卡片容器 | 仅在使用 `#card` 插槽时渲染，卡片是 div 块级元素纵向排列。⚠️ **不是** `.el-card-grid`！ |
+| `.card-view-list` | 默认卡片列表容器 | 未使用 `#card` 插槽时的 el-row 网格布局 |
+
+**关键规则**：写 `:deep()` 时必须严格对照上表选择器名，任何不在上表中的类名（如 `.lc-list-tree`、`.el-card-grid`）都是错误的，会导致样式完全不生效。
+
+## 9. ⚠️ 使用禁忌与常见错误（AI 生成代码前必读）
+
+以下两个错误是 AI 页面优化时最常犯的，会导致页面白屏或样式完全失效：
+
+### 9.1 插槽作用域变量的赋值方式（`treeRef` / `treeFilterText`）
+
+`#tree-aside` 插槽解构出的所有变量都是 `const` 绑定，**不能直接赋值**。包括：
+
+**a) `treeRef` — 绑定 el-tree 实例**
+
+- ✅ **正确**：`:ref="(el) => treeRef.value = el"` — 写入 Ref 对象的 `.value` 属性
+- ❌ **错误**：`:ref="(el) => treeRef = el"` — 直接赋值 const 变量
+- ❌ **错误**：`ref="treeRef"` — 使用静态 ref 指令
+
+**b) `treeFilterText` — 双向绑定搜索输入**
+
+- ✅ **正确**：`:model-value="treeFilterText"` + `@update:model-value="treeFilterText.value = $event"`
+- ❌ **错误**：`v-model="treeFilterText"` — 编译器会直接报错 `v-model cannot be used on v-for or v-slot scope variables`
+
+```html
+<!-- ✅ 搜索框：读 treeFilterText 的值，写 treeFilterText.value -->
+<el-input
+  :model-value="treeFilterText"
+  @update:model-value="treeFilterText.value = $event"
+  placeholder="请输入关键字搜索..."
+  prefix-icon="Search"
+  clearable
+/>
+```
+
+错误原因：Vue 3 SFC 编译时，`<template #tree-aside="{ treeFilterText, treeRef }">` 解构出的变量是 `const` 绑定，任何赋值都会在严格模式下抛错。
+
+### 9.2 CSS `:deep()` 选择器类名
+
+使用 `scoped` 样式时，通过 `:deep()` 穿透的类名**必须是 LcList 组件渲染出的实际 DOM 类名**，绝对不能猜测或自造。
+
+- `lc-tree-aside` ✅ / `lc-list-tree` ❌
+- `card-view-custom` ✅ / `el-card-grid` ❌
+- `card-view-list` ✅ / `card-grid` ❌
+
+详见：上方「8. CSS 深度选择器参考」完整对照表。
+
+## 10. 组件文件路径
 ```
 huidiandian-ui/src/components/lowCode/LcList.vue
 ```',
     `update_time` = NOW()
-WHERE `component_code` = 'lc-list';
+WHERE `component_code` = 'lcList';

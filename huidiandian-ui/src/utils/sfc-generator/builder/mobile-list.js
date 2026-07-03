@@ -173,7 +173,6 @@ const onSearch = () => {
 };
 
 const onRefresh = () => {
-  Object.keys(ticketMap).forEach(key => delete ticketMap[key]);
   queryParams.pageNum = 1;
   finished.value = false;
   loading.value = true;
@@ -245,27 +244,13 @@ const getLabel = (options, value) => {
   return item ? item.name : value;
 };
 
-const ticketMap = reactive({});
-const getLcFileTicket = (id) => request({ url: '/lowCode/file/ticket/' + id, method: 'get' });
-
 const getPreviewUrl = (file) => {
   if (!file) return '';
   const id = file.id || (typeof file === 'string' ? file : null);
-  if (id && ticketMap[id] && ticketMap[id].includes('ticket=')) return ticketMap[id];
-
   if (file.url && file.url.startsWith('http')) return file.url;
-  let url = file.url || (id ? \`/lowCode/file/preview/\${id}\` : '');
+  let url = file.url || (id ? \`/lowCode/file/preview?id=\${id}\` : '');
   if (url.startsWith('/')) {
     url = (import.meta.env.VITE_APP_BASE_API || '') + url;
-  }
-
-  if (id && !ticketMap[id]) {
-    ticketMap[id] = url;
-    getLcFileTicket(id).then(res => {
-      if (res.code === 200 && res.data) {
-        ticketMap[id] = (import.meta.env.VITE_APP_BASE_API || '') + '/lowCode/file/preview?ticket=' + res.data;
-      }
-    }).catch(() => {});
   }
   return url;
 };
