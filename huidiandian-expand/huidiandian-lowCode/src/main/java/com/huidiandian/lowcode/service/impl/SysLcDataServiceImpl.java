@@ -682,6 +682,17 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         // 修正：添加数据仅获取勾选了 isInsert 的字段
         List<SysLcModelColumn> columns = getColumnsByPageType(modelId, "insert");
 
+        // 提前提取反向关联绑定信息（LcRelateFormList 一对一添加子表记录时传入）
+        String reverseMainTable = (String) data.remove("_relateMainTable");
+        Object reverseMainIdObj = data.remove("_relateMainId");
+        String reverseFieldName = (String) data.remove("_relateFieldName");
+        Long reverseMainId = null;
+        if (reverseMainIdObj instanceof Number) {
+            reverseMainId = ((Number) reverseMainIdObj).longValue();
+        } else if (reverseMainIdObj instanceof String && StringUtils.isNotEmpty((String) reverseMainIdObj)) {
+            reverseMainId = Long.valueOf((String) reverseMainIdObj);
+        }
+
         // 触发新增前置监听器
         triggerBeforeInsert(tableName, data);
 
@@ -733,6 +744,13 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
         if (rows > 0) {
             // 保存关联关系到中间关系表中
             saveRelatedRelations(table.getTableName(), generatedId, relationsData, columns);
+
+            // 反向关联绑定：当子表记录通过 LcRelateFormList 添加时，自动建立与主表的关系
+            if (reverseMainId != null && StringUtils.isNotEmpty(reverseMainTable) 
+                    && StringUtils.isNotEmpty(reverseFieldName)) {
+                bindRelations(reverseMainTable, reverseMainId, reverseFieldName, tableName,
+                        Collections.singletonList(generatedId));
+            }
 
             String recordId = String.valueOf(generatedId);
             sysFileService.autoBindAttachments(modelId, recordId, data);

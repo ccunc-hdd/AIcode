@@ -1,5 +1,6 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
+import java.util.Arrays;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -28,6 +29,124 @@ public class LowcodeComponentDocHelper {
     private ISysLcComponentService sysLcComponentService;
 
     private static final String REDIS_KEY_PREFIX = "lowcode:component:doc:";
+    private static final String WRITE_PIPELINE_CACHE_KEY = "lowcode:component:doc:write_pipeline";
+
+    /**
+     * 一键编写流水线内置组件编码列表（共 13 个，按选用优先级排序）
+     */
+    private static final List<String> WRITE_BUILTIN_COMPONENTS = Arrays.asList(
+            "lc-list", "lc-form", "lc-stats", "lc-chart",
+            "lc-button", "lc-button-link",
+            "lc-audit-record", "lc-todo-list", "lc-message-list",
+            "lc-relate-form-list",
+            "lc-calendar", "lc-gantt", "city-select"
+    );
+
+    /**
+     * 获取一键编写流水线（W1/W3）所需的全部 lc 组件使用文档。
+     * 文档内容来自 sys_lc_component 表的 doc_content 字段，通过 Redis 缓存加速。
+     * 若某组件无 docContent，则从组件元数据自动生成兜底说明。
+     *
+     * @return 格式化后的全部组件文档，可直接拼入提示词
+     */
+    public String getWritePipelineComponentDocs() {
+        // 优先从 Redis 读取整份文档缓存
+        try {
+            String cached = redisCache.getCacheObject(WRITE_PIPELINE_CACHE_KEY);
+            if (StringUtils.isNotEmpty(cached)) {
+                return cached;
+            }
+        } catch (Exception e) {
+            log.error("读取一键编写组件文档缓存失败", e);
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("## 3. lc 自定义组件选用规则与使用说明\n");
+        sb.append("以下为平台所有可用 lc 自定义组件的详细文档，请在编排方案时严格参照各组件的 props、slots、events 说明：\n\n");
+
+        for (String compName : WRITE_BUILTIN_COMPONENTS) {
+            String doc = getComponentDocWithCache(resolveComponentKey(compName), compName);
+            if (StringUtils.isNotEmpty(doc)) {
+                sb.append(doc).append("\n\n");
+            } else {
+                sb.append("### ").append(compName).append("\n");
+                sb.append("- 该组件的使用文档暂未配置，请参照 Vue 3 组件规范使用。\n\n");
+            }
+        }
+
+        String result = sb.toString();
+        // 写入 Redis 缓存（1 小时过期，组件文档变更后由管理后台主动清除）
+        try {
+            redisCache.setCacheObject(WRITE_PIPELINE_CACHE_KEY, result);
+        } catch (Exception e) {
+            log.error("缓存一键编写组件文档失败", e);
+        }
+        return result;
+    }
+
+    /**
+     * 获取页面优化场景所需的全部 lc 组件使用文档。
+     * 页面优化可能按修改需求增补新的自定义功能，因此加载全部组件而非仅当前页面使用的组件。
+     * 文档内容来自 sys_lc_component 表的 doc_content 字段。
+     *
+     * @return 格式化后的全部组件文档，可直接拼入提示词
+     */
+    public String getAllComponentDocs() {
+        // 优先从 Redis 读取整份文档缓存
+        try {
+            String cached = redisCache.getCacheObject("lowcode:component:doc:all");
+            if (StringUtils.isNotEmpty(cached)) {
+                return cached;
+            }
+        } catch (Exception e) {
+            log.error("读取全部组件文档缓存失败", e);
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("以下为平台所有可用 lc 自定义组件的详细使用说明。");
+        sb.append("页面优化可能需要增补新的自定义功能，请根据需求选择合适的组件，严格参照各组件的 props、slots、events 说明使用：\n\n");
+
+        for (String compName : WRITE_BUILTIN_COMPONENTS) {
+            String doc = getComponentDocWithCache(resolveComponentKey(compName), compName);
+            if (StringUtils.isNotEmpty(doc)) {
+                sb.append(doc).append("\n\n");
+            } else {
+                sb.append("### ").append(compName).append("\n");
+                sb.append("- 该组件的使用文档暂未配置，请参照 Vue 3 组件规范使用。\n\n");
+            }
+        }
+
+        String result = sb.toString();
+        try {
+            redisCache.setCacheObject("lowcode:component:doc:all", result);
+        } catch (Exception e) {
+            log.error("缓存全部组件文档失败", e);
+        }
+        return result;
+    }
+
+    /**
+     * 将组件名（支持 kebab-case / PascalCase / 无连字符等多种格式）映射为数据库中的 PascalCase 编码
+     */
+    private String resolveComponentKey(String compName) {
+        String lower = compName.toLowerCase().replace("-", "");
+        return switch (lower) {
+            case "lclist" -> "LcList";
+            case "lcform" -> "LcForm";
+            case "lcstats" -> "LcStats";
+            case "lcchart" -> "LcChart";
+            case "lcbutton" -> "LcButton";
+            case "lcbuttonlink" -> "LcButtonLink";
+            case "lcauditrecord" -> "LcAuditRecord";
+            case "lctodolist" -> "LcTodoList";
+            case "lcmessagelist" -> "LcMessageList";
+            case "lcrelateformlist" -> "LcRelateFormList";
+            case "lccalendar" -> "LcCalendar";
+            case "lcgantt" -> "LcGantt";
+            case "cityselect" -> "CitySelect";
+            default -> compName;
+        };
+    }
 
     /**
      * 根据自定义组件名称列表，拼接出对应的详细使用文档
@@ -42,21 +161,7 @@ public class LowcodeComponentDocHelper {
         sb.append("请在优化代码时，确保所有自定义组件严格遵守以下 API 参数设计，不要凭空猜测属性：\n\n");
         
         for (String compName : componentNames) {
-            String lowerName = compName.toLowerCase();
-            // 兼容 kebab-case (lc-form) 和 PascalCase (LcForm)，统一映射为数据库中的 PascalCase 编码
-            String matchKey = null;
-            if (lowerName.equals("lcform") || lowerName.equals("lc-form")) matchKey = "LcForm";
-            else if (lowerName.equals("lclist") || lowerName.equals("lc-list")) matchKey = "LcList";
-            else if (lowerName.equals("lcstats") || lowerName.equals("lc-stats")) matchKey = "LcStats";
-            else if (lowerName.equals("lcchart") || lowerName.equals("lc-chart")) matchKey = "LcChart";
-            else if (lowerName.equals("lcauditrecord") || lowerName.equals("lc-audit-record")) matchKey = "LcAuditRecord";
-            else if (lowerName.equals("lctodolist") || lowerName.equals("lc-todo-list")) matchKey = "LcTodoList";
-            else if (lowerName.equals("lcbuttonlink") || lowerName.equals("lc-button-link")) matchKey = "LcButtonLink";
-            else if (lowerName.equals("lcrelateformlist") || lowerName.equals("lc-relate-form-list")) matchKey = "LcRelateFormList";
-            
-            // 如果不在内置组件列表中，直接使用原本的组件名称作为查询 Key
-            String targetKey = matchKey != null ? matchKey : compName;
-            
+            String targetKey = resolveComponentKey(compName);
             String doc = getComponentDocWithCache(targetKey, compName);
             if (StringUtils.isNotEmpty(doc)) {
                 sb.append(doc).append("\n\n");

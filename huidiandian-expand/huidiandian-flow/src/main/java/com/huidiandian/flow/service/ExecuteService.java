@@ -25,7 +25,7 @@ public interface ExecuteService {
      * @param task 条件实体
      * @return
      */
-    List<FlowTaskVo> toDoPage(Task task);
+    List<FlowTaskVo> toDoPage(Task task, String bizData);
 
     /**
      * 获取已办任务

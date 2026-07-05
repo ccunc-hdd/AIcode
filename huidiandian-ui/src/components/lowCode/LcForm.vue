@@ -135,6 +135,10 @@
       <el-button type="primary" :loading="submitLoading" @click="handleSubmit">保存</el-button>
       <el-button @click="handleCancel">取消</el-button>
     </div>
+    <div v-else-if="innerMode === 'detail' || innerMode === 'view'" class="form-footer-actions">
+      <el-button type="primary" icon="Edit" @click="handleSwitchToEdit">修改</el-button>
+      <el-button @click="handleCancel">返回</el-button>
+    </div>
   </div>
 </template>
 
@@ -240,10 +244,15 @@ const props = defineProps({
     type: String,
     default: 'standard',
     validator: (value) => ['standard', 'compact'].includes(value)
+  },
+  // 额外数据，会在提交时合并到请求体中（不会被 filterValidColumns 过滤，也不显示在表单上）
+  extraData: {
+    type: Object,
+    default: () => ({})
   }
 })
 
-const emit = defineEmits(['success', 'save-success', 'cancel'])
+const emit = defineEmits(['success', 'save-success', 'cancel', 'edit'])
 
 const route = useRoute()
 
@@ -257,25 +266,36 @@ const auditForm = reactive({ message: '' })
 const auditFormRef = ref(null)
 const modelId = ref(null) // 表配置主键 ID
 
+// 内部模式管理，初始化为属性的模式，支持就地切换编辑态
+const innerMode = ref(props.mode)
+watch(() => props.mode, (newVal) => {
+  innerMode.value = newVal
+})
+
+const handleSwitchToEdit = () => {
+  innerMode.value = 'edit'
+  emit('edit')
+}
+
 // 上传类组件类型列表
 const UPLOAD_COMPONENTS = ['upload', 'image-upload', 'audio', 'video']
 
 // 是否为只读模式 (详情及审批状态为只读)
-const isReadOnly = computed(() => props.mode === 'detail' || props.mode === 'view' || props.mode === 'audit')
+const isReadOnly = computed(() => innerMode.value === 'detail' || innerMode.value === 'view' || innerMode.value === 'audit')
 
 // 栅格是否独占一行
 const isFullRow = (col) => {
   return ['textarea', 'editor', 'code-editor', 'transfer','input-realte' ,'map', ...UPLOAD_COMPONENTS].includes(col.componentType)
 }
 
-// 过滤当前模式下需要展示的字段
+// 过滤当前模式下需要展示 hometown 的字段
 const activeColumns = computed(() => {
   return columns.value.filter(col => {
-    if (props.mode === 'add' || props.mode === 'copy') {
+    if (innerMode.value === 'add' || innerMode.value === 'copy') {
       return col.isInsert === 1
-    } else if (props.mode === 'edit' || props.mode === 'update') {
+    } else if (innerMode.value === 'edit' || innerMode.value === 'update') {
       return col.isDetail === 1
-    } else if (props.mode === 'detail' || props.mode === 'view' || props.mode === 'audit') {
+    } else if (innerMode.value === 'detail' || innerMode.value === 'view' || innerMode.value === 'audit') {
       return col.isDetail === 1
     }
     return true
@@ -423,7 +443,7 @@ const loadFieldOptions = async (col) => {
 const loadRecordData = async () => {
   // 清空表单旧数据，避免切换或新增时数据残留
   Object.keys(form).forEach(key => delete form[key])
-  if (!props.id || props.mode === 'add') return
+  if (!props.id || innerMode.value === 'add') return
   loading.value = true
   try {
     const res = await request({
@@ -451,7 +471,7 @@ const loadRecordData = async () => {
       Object.assign(form, row)
       
       // 复制模式清除主键
-      if (props.mode === 'copy') {
+      if (innerMode.value === 'copy') {
         if (form.id) delete form.id
       }
     }
@@ -464,7 +484,7 @@ const loadRecordData = async () => {
 
 // 加载当前表主键配置 ID（用于工作流审批传入的 modelId 参数）
 const loadModelId = async () => {
-  if (props.mode !== 'audit') return
+  if (innerMode.value !== 'audit') return
   try {
     const res = await request({
       url: '/api/lc/model/table/page',
@@ -491,7 +511,7 @@ const handleSubmit = async () => {
     submitLoading.value = true
     try {
       // 浅拷贝 form 数据，避免序列化上传组件字段时直接修改表单绑定数据影响视图
-      const postData = { ...form }
+      const postData = { ...form, ...props.extraData }
       
       // 上传字段转换回 JSON 字符串
       columns.value.forEach(col => {
@@ -503,13 +523,13 @@ const handleSubmit = async () => {
       })
 
       let res
-      if (props.mode === 'add' || props.mode === 'copy') {
+      if (innerMode.value === 'add' || innerMode.value === 'copy') {
         res = await request({
           url: `/lowCode/data/${props.tableName}`,
           method: 'post',
           data: postData
         })
-      } else if (props.mode === 'edit' || props.mode === 'update') {
+      } else if (innerMode.value === 'edit' || innerMode.value === 'update') {
         res = await request({
           url: `/lowCode/data/${props.tableName}/${props.id}`,
           method: 'put',

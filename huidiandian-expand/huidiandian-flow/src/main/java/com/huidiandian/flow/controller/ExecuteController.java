@@ -77,12 +77,12 @@ public class ExecuteController extends BaseController {
      */
     @PreAuthorize("@ss.hasPermi('flow:execute:toDoPage')")
     @GetMapping("/toDoPage")
-    public TableDataInfo toDoPage(FlowTask flowTask) {
+    public TableDataInfo toDoPage(FlowTask flowTask, @RequestParam(required = false) String bizData) {
         SysUser sysUser = SecurityUtils.getLoginUser().getUser();
         List<String> permissionList = permissionList(String.valueOf(sysUser.getId()), sysUser.getDeptId(), sysUser);
         flowTask.setPermissionList(permissionList);
         startPage();
-        List<FlowTaskVo> list = executeService.toDoPage(flowTask);
+        List<FlowTaskVo> list = executeService.toDoPage(flowTask, bizData);
         List<Long> taskIds = StreamUtils.toList(list, FlowTaskVo::getId);
         List<User> userList = flowUserservice.getByAssociateds(taskIds);
         Map<Long, List<User>> map = StreamUtils.groupByKey(userList, User::getAssociated);

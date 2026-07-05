@@ -90,6 +90,10 @@ const props = defineProps({
   simple: {
     type: Boolean,
     default: false
+  },
+  tableName: {
+    type: String,
+    default: ''
   }
 })
 
@@ -132,6 +136,7 @@ const parseTime = (time) => {
 
 const getList = () => {
   loading.value = true
+  queryParams.bizData = props.tableName || undefined
   flowApi.toDoPage(queryParams).then(response => {
     instanceList.value = response.rows || []
     total.value = response.total || 0

@@ -8,6 +8,7 @@
       table-name="{target_module_tableName}"
       :id="recordId"
       :mode="formMode"
+      :extra-data="extraData"
       @success="handleFormSuccess"
     />
     <!-- 子表明细（若有） -->
@@ -38,7 +39,8 @@ const route = useRoute();
 const router = useRouter();
 const props = defineProps({
   id: [String, Number],
-  mode: { type: String, default: 'add' }
+  mode: { type: String, default: 'add' },
+  extraData: { type: Object, default: () => ({}) }
 });
 
 const recordId = computed(() => props.id || route.query.id || route.params.id || '');

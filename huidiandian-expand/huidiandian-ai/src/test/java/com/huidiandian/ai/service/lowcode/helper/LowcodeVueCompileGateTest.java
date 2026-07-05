@@ -245,6 +245,56 @@ class LowcodeVueCompileGateTest {
   }
 
   @Test
+  void testVueCodeValidator_LcList_ArrowFunctionRef() {
+    LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+
+    // 5. 箭头函数 :ref 中包含 > 字符（=>），table-name 在 ref 之后，校验应通过
+    String vue5 = """
+        <template>
+          <lc-list :ref="(el) => { lcListRef = el }" table-name="lc_test" />
+        </template>
+        <script setup>
+        </script>
+        """;
+    assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS,
+        validator.validateGeneratedVue(vue5, null, null, null, null));
+
+    // 6. 箭头函数 :ref + 动态 :table-name，校验应通过
+    String vue6 = """
+        <template>
+          <lc-list :ref="(el) => { lcListRef = el }" :table-name="tableName" />
+        </template>
+        <script setup>
+        const tableName = 'lc_test';
+        </script>
+        """;
+    assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS,
+        validator.validateGeneratedVue(vue6, null, null, null, null));
+
+    // 7. 箭头函数 :ref + service-code，校验应通过
+    String vue7 = """
+        <template>
+          <lc-list :ref="(el) => { lcListRef = el }" service-code="api_test" />
+        </template>
+        <script setup>
+        </script>
+        """;
+    assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS,
+        validator.validateGeneratedVue(vue7, null, null, null, null));
+
+    // 8. 箭头函数 :ref 且两者都缺失，校验应失败
+    String vue8 = """
+        <template>
+          <lc-list :ref="(el) => { lcListRef = el }" view-type="card" />
+        </template>
+        <script setup>
+        </script>
+        """;
+    String err8 = validator.validateGeneratedVue(vue8, null, null, null, null);
+    assertTrue(err8.contains("检测到 LcList 组件，必须配置 service-code 或 table-name 属性"));
+  }
+
+  @Test
   void normalizeTemplateFormBindings_normalizesFormAttributes() {
     LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
     String template = """
@@ -512,6 +562,35 @@ class LowcodeVueCompileGateTest {
     assertTrue(!normalized.contains("const m = (props.mode"));
     // 应该保留其他不相关的变量
     assertTrue(normalized.contains("const queryParams = reactive"));
+  }
+
+  @Test
+  void testCleanOrphanTopLevelModeReturn_removesMalformedSetupReturnWithLet() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    // 模拟 AI 生成 let 声明 + 顶层 return 的场景（与用户报错一致）
+    String script = """
+        import { ref, computed } from 'vue';
+        const currentReportId = computed(() => route.query.reportId || route.params.reportId || '');
+        let m = (props.mode || route.query.mode || route.params.mode || '').toString().toLowerCase().trim();
+        if (['edit', 'update', 'modify'].includes(m)) return 'update';
+        if (['add', 'create', 'new'].includes(m)) return 'add';
+        if (['view', 'detail', 'read'].includes(m)) return 'view';
+
+        const queryParams = reactive({
+          pageNum: 1
+        });
+        """;
+    String normalized = fixer.normalizeGeneratedScript(script, "<div />", null, null, null, null, null, null, null,
+        null);
+
+    // 应该被全部清理掉
+    assertTrue(!normalized.contains("return 'update'"));
+    assertTrue(!normalized.contains("return 'add'"));
+    assertTrue(!normalized.contains("return 'view'"));
+    assertTrue(!normalized.contains("let m = (props.mode"));
+    // 应该保留其他不相关的变量
+    assertTrue(normalized.contains("const queryParams = reactive"));
+    assertTrue(normalized.contains("const currentReportId"));
   }
 
   @Test

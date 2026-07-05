@@ -99,8 +99,8 @@ public class PageOptimizeController extends BaseController {
 
                 sseHelper.sendProgress(emitter, "progress", "正在收集页面配置与组件规范文档...");
 
-                // 2. 拼接每一个自定义组件的详细使用说明
-                String componentDocs = componentDocHelper.getComponentDocs(vo.getCustomComponents());
+                // 2. 拼接全部自定义组件的详细使用说明（页面优化可能按修改需求增补新的自定义功能，须加载全部组件文档）
+                String componentDocs = componentDocHelper.getAllComponentDocs();
 
                 // 3. 获取并渲染 {target_node_detail_templates} 后的数据
                 String detailTemplatesPlaceholder = "{target_node_detail_templates}";

@@ -254,7 +254,7 @@
           </el-table>
 
           <!-- B. 卡片网格布局模式（自定义 #card 插槽时跳过 el-row 的 flex 布局约束） -->
-          <el-row v-if="!$slots.card" :gutter="20" class="card-view-list">
+          <el-row v-else-if="!$slots.card" :gutter="20" class="card-view-list">
             <el-col
               v-for="row in dataList"
               :key="row.id"
@@ -335,6 +335,7 @@
         :path="formDialog.path"
         :mode="formDialog.mode"
         :id="formDialog.id"
+        :extra-data="formDialog.extraData"
         @success="handleFormSuccess"
       />
     </el-dialog>
@@ -733,6 +734,11 @@ const props = defineProps({
     type: String,
     default: 'standard',
     validator: (value) => ['standard', 'compact'].includes(value)
+  },
+  // 新增/复制表单的额外数据，会在打开表单时透传给 DynamicRenderer → LcForm 的 extraData
+  extraFormData: {
+    type: Object,
+    default: () => ({})
   }
 })
 
@@ -771,7 +777,8 @@ const formDialog = reactive({
   title: '表单详情',
   path: '',
   mode: 'view',
-  id: null
+  id: null,
+  extraData: {}
 })
 
 // 导入相关状态
@@ -1098,6 +1105,7 @@ const openForm = (mode, row = {}) => {
     formDialog.path = rendererPath
     formDialog.mode = mode
     formDialog.id = row.id || null
+    formDialog.extraData = props.extraFormData || {}
     formDialog.open = true
   } else if (props.formOpenType === 'router') {
     router.push(getRoutePath(path))
@@ -1108,7 +1116,26 @@ const openForm = (mode, row = {}) => {
 }
 
 // 弹窗提交成功后自动回调刷新
-const handleFormSuccess = () => {
+const handleFormSuccess = async (recordId) => {
+  const ed = formDialog.extraData || {}
+  // 反向关联绑定：新增模式下，自动在中间表建立主表→子表关联
+  if (formDialog.mode === 'add' && recordId && ed._relateMainTable && ed._relateMainId && ed._relateFieldName) {
+    try {
+      await request({
+        url: '/lowCode/data/relations/bind',
+        method: 'post',
+        data: {
+          mainTable: ed._relateMainTable,
+          mainId: ed._relateMainId,
+          fieldName: ed._relateFieldName,
+          relateTable: props.tableName,
+          relateIds: [recordId]
+        }
+      })
+    } catch (e) {
+      console.error('绑定反向关联失败:', e)
+    }
+  }
   formDialog.open = false
 }
 
@@ -1798,6 +1825,8 @@ const handleAdvancedReset = () => {
     queryParams.audit_status = ''
   }
 }
+
+defineExpose({ handleEdit, handleView, handleAdd })
 </script>
 
 <style scoped>

@@ -1,30 +1,50 @@
 <template>
   <div class="lc-relate-form-list-container" :class="customClass" :style="customStyle" v-loading="loading">
-    <el-tabs v-if="fieldConfigs.length > 1" v-model="activeTab" class="custom-tabs">
+    <el-tabs v-if="fieldConfigs.length > 1" v-model="activeTab" :tab-position="tabPosition" class="custom-tabs">
       <el-tab-pane
         v-for="field in fieldConfigs"
         :key="field.columnName"
         :label="field.columnComment || field.columnName"
         :name="field.columnName"
       >
+        <template #label>
+          <slot name="label" :field="field" :columnName="field.columnName" :columnComment="field.columnComment">
+            <span>{{ field.columnComment || field.columnName }}</span>
+          </slot>
+        </template>
         <div class="tab-content-pane">
-          <!-- 1. 数量配置为1，显示修改表单 -->
-          <template v-if="getRelateIds(field.columnName).length > 0 && field.selectLimit === 1">
-            <div class="single-form-wrapper animate-fade-in">
-              <slot name="form" :field="field">
-                <LcForm
-                  :key="`form_${field.columnName}_${getRelateIds(field.columnName)[0]}`"
-                  :table-name="field.relate"
-                  :id="getRelateIds(field.columnName)[0]"
-                  mode="view"
-                  layout-mode="compact"
-                />
-              </slot>
-            </div>
+          <!-- 1. 一对一：有数据显示修改页，没数据显示添加页 -->
+          <template v-if="isOneToOne(field)">
+            <template v-if="getRelateIds(field.columnName).length > 0">
+              <div class="single-form-wrapper animate-fade-in">
+                <slot name="form" :field="field">
+                  <LcForm
+                    :key="`form_${field.columnName}_${getRelateIds(field.columnName)[0]}`"
+                    :table-name="field.relate"
+                    :id="getRelateIds(field.columnName)[0]"
+                    mode="view"
+                    layout-mode="compact"
+                  />
+                </slot>
+              </div>
+            </template>
+            <template v-else>
+              <div class="single-form-wrapper animate-fade-in">
+                <slot name="form" :field="field">
+                  <LcForm
+                    :key="`form_${field.columnName}_add`"
+                    :table-name="field.relate"
+                    mode="add"
+                    layout-mode="compact"
+                    :extra-data="currentMainId ? { _relateMainTable: props.tableName, _relateMainId: currentMainId, _relateFieldName: field.columnName } : {}"
+                  />
+                </slot>
+              </div>
+            </template>
           </template>
 
-          <!-- 2. 其他数量配置，显示列表 -->
-          <template v-else-if="getRelateIds(field.columnName).length > 0">
+          <!-- 2. 非一对一：始终显示列表 -->
+          <template v-else>
             <div class="list-wrapper animate-fade-in">
               <slot name="list" :field="field">
                 <LcList
@@ -36,19 +56,15 @@
                     relateMainId: currentMainId,
                     relateFieldName: field.columnName
                   }"
-                  :show-toolbar="false"
-                  :show-operations="false"
+                  :show-toolbar="showListToolbar"
+                  :show-operations="showListOperations"
+                  :toolbar-buttons="listToolbarButtons"
+                  :row-buttons="listRowButtons"
+                  :extra-form-data="extraFormDataForField(field)"
                   layout-mode="compact"
                   :show-pagination="getRelateIds(field.columnName).length > 10"
                 />
               </slot>
-            </div>
-          </template>
-
-          <!-- 3. 无关联记录，显示空状态 -->
-          <template v-else>
-            <div class="empty-wrapper animate-fade-in">
-              <el-empty :description="`暂无关联${field.columnComment || '数据'}`" class="custom-empty" />
             </div>
           </template>
         </div>
@@ -56,23 +72,38 @@
     </el-tabs>
 
     <div v-else-if="fieldConfigs.length === 1" class="tab-content-pane">
-      <!-- 1. 数量配置为1，显示修改表单 -->
-      <template v-if="getRelateIds(fieldConfigs[0].columnName).length > 0 && fieldConfigs[0].selectLimit === 1">
-        <div class="single-form-wrapper animate-fade-in">
-          <slot name="form" :field="fieldConfigs[0]">
-            <LcForm
-              :key="`form_${fieldConfigs[0].columnName}_${getRelateIds(fieldConfigs[0].columnName)[0]}`"
-              :table-name="fieldConfigs[0].relate"
-              :id="getRelateIds(fieldConfigs[0].columnName)[0]"
-              mode="view"
-              layout-mode="compact"
-            />
-          </slot>
-        </div>
+      <!-- 1. 一对一：有数据显示修改页，没数据显示添加页 -->
+      <template v-if="isOneToOne(fieldConfigs[0])">
+        <template v-if="getRelateIds(fieldConfigs[0].columnName).length > 0">
+          <div class="single-form-wrapper animate-fade-in">
+            <slot name="form" :field="fieldConfigs[0]">
+              <LcForm
+                :key="`form_${fieldConfigs[0].columnName}_${getRelateIds(fieldConfigs[0].columnName)[0]}`"
+                :table-name="fieldConfigs[0].relate"
+                :id="getRelateIds(fieldConfigs[0].columnName)[0]"
+                mode="view"
+                layout-mode="compact"
+              />
+            </slot>
+          </div>
+        </template>
+        <template v-else>
+          <div class="single-form-wrapper animate-fade-in">
+            <slot name="form" :field="fieldConfigs[0]">
+              <LcForm
+                :key="`form_${fieldConfigs[0].columnName}_add`"
+                :table-name="fieldConfigs[0].relate"
+                mode="add"
+                layout-mode="compact"
+                :extra-data="currentMainId ? { _relateMainTable: props.tableName, _relateMainId: currentMainId, _relateFieldName: fieldConfigs[0].columnName } : {}"
+              />
+            </slot>
+          </div>
+        </template>
       </template>
 
-      <!-- 2. 其他数量配置，显示列表 -->
-      <template v-else-if="getRelateIds(fieldConfigs[0].columnName).length > 0">
+      <!-- 2. 非一对一：始终显示列表 -->
+      <template v-else>
         <div class="list-wrapper animate-fade-in">
           <slot name="list" :field="fieldConfigs[0]">
             <LcList
@@ -84,19 +115,15 @@
                 relateMainId: currentMainId,
                 relateFieldName: fieldConfigs[0].columnName
               }"
-              :show-toolbar="false"
-              :show-operations="false"
+              :show-toolbar="showListToolbar"
+              :show-operations="showListOperations"
+              :toolbar-buttons="listToolbarButtons"
+              :row-buttons="listRowButtons"
+              :extra-form-data="extraFormDataForField(fieldConfigs[0])"
               layout-mode="compact"
               :show-pagination="getRelateIds(fieldConfigs[0].columnName).length > 10"
             />
           </slot>
-        </div>
-      </template>
-
-      <!-- 3. 无关联记录，显示空状态 -->
-      <template v-else>
-        <div class="empty-wrapper animate-fade-in">
-          <el-empty :description="`暂无关联${fieldConfigs[0].columnComment || '数据'}`" class="custom-empty" />
         </div>
       </template>
     </div>
@@ -143,6 +170,32 @@ const props = defineProps({
   customStyle: {
     type: [String, Object],
     default: ''
+  },
+  // Tab 页签位置：top（顶部，默认）、left（左侧）、right（右侧）
+  tabPosition: {
+    type: String,
+    default: 'top',
+    validator: (value) => ['top', 'left', 'right'].includes(value)
+  },
+  // 列表是否显示工具栏（添加按钮等），非一对一场景下生效
+  showListToolbar: {
+    type: Boolean,
+    default: true
+  },
+  // 列表是否显示行操作列（编辑、删除等），非一对一场景下生效
+  showListOperations: {
+    type: Boolean,
+    default: true
+  },
+  // 列表工具栏按钮配置，非一对一场景下生效
+  listToolbarButtons: {
+    type: Array,
+    default: () => ['add', 'edit', 'copy', 'batchDelete']
+  },
+  // 列表行操作按钮配置，非一对一场景下生效
+  listRowButtons: {
+    type: Array,
+    default: () => ['view', 'edit', 'delete']
   }
 });
 
@@ -181,6 +234,21 @@ const targetFields = computed(() => {
 // 获取对应字段下的 relateId 列表
 const getRelateIds = (fieldName) => {
   return relateIdsMap.value[fieldName] || [];
+};
+
+// 判断是否真正一对一：配置为1且实际数据≤1条（防止 selectLimit=1 但实际数据已有多条的情况）
+const isOneToOne = (field) => {
+  return field.selectLimit === 1 && getRelateIds(field.columnName).length <= 1;
+};
+
+// 构建 LcList 新增表单所需的 extraFormData（建立子表→主表关联）
+const extraFormDataForField = (field) => {
+  if (!currentMainId.value) return {};
+  return {
+    _relateMainTable: props.tableName,
+    _relateMainId: currentMainId.value,
+    _relateFieldName: field.columnName
+  };
 };
 
 // 1. 初始化，加载字段配置
@@ -335,6 +403,30 @@ onMounted(() => {
       color: #3182ce;
       font-weight: 600;
     }
+  }
+}
+
+/* 左侧/右侧 Tab 布局 */
+.custom-tabs.is-left,
+.custom-tabs.is-right {
+  :deep(.el-tabs__header) {
+    margin-bottom: 0;
+    margin-right: 20px;
+    border-bottom: none;
+    border-right: 2px solid #e2e8f0;
+  }
+  :deep(.el-tabs__content) {
+    flex: 1;
+    min-height: 300px;
+  }
+}
+
+.custom-tabs.is-right {
+  :deep(.el-tabs__header) {
+    margin-right: 0;
+    margin-left: 20px;
+    border-right: none;
+    border-left: 2px solid #e2e8f0;
   }
 }
 

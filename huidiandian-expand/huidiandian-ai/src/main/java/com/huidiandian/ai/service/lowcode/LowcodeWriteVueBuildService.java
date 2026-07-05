@@ -17,6 +17,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentPromptFactory;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAnalysisValidator;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeBuildServiceClient;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeComponentDocHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeFieldMappingHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
@@ -62,6 +63,9 @@ public class LowcodeWriteVueBuildService {
     private LowcodeWritePromptAssembler writePromptAssembler;
 
     @Autowired
+    private LowcodeComponentDocHelper componentDocHelper;
+
+    @Autowired
     private LowcodePageContextHelper pageContextHelper;
 
     @Autowired
@@ -93,7 +97,8 @@ public class LowcodeWriteVueBuildService {
         PromptReqVo req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_WRITE_W3, ctx.getVo(), source);
         String basePrompt = promptService.prompt(req);
         basePrompt = basePrompt.replace(LowcodeAgentConstants.WRITE_W1_PLACEHOLDER, w1Result)
-                .replace("{generated_json_config}", jsonText);
+                .replace("{generated_json_config}", jsonText)
+                .replace("{lc_component_docs}", componentDocHelper.getWritePipelineComponentDocs());
         String defaultTableName = source != null ? source.getModelTableName() : null;
         String userPrompt = writePromptAssembler.assembleVuePrompt(basePrompt, mapping, defaultTableName);
         
@@ -105,7 +110,7 @@ public class LowcodeWriteVueBuildService {
         sseHelper.sendProgress(ctx.getEmitter(), "progress",
                 ctx.nextStepLabel() + " 正在生成低代码组件原生 Vue 页面...");
 
-        String systemPrompt = "你是 Vue 3 低代码页面专家。直接生成布局壳 + lc-list/lc-form/lc-stats/lc-chart 组合页面。"
+        String systemPrompt = "你是 Vue 3 低代码页面专家。直接生成布局壳 + lc-list/lc-form/lc-stats/lc-chart/lc-calendar/lc-gantt 等 lc-* 组合页面。"
                 + "绝对禁止生成任何含有业务字面量静态内容的 mock 数据（如 operationLogs, todoReminds, previewData 等在 script 中必须声明为 ref([]) 或 ref({})，绝对禁止包含硬编码假数据内容，在 onMounted 中通过通用 API 获取）。"
                 + "待办必须使用 lc-todo-list，操作历史必须使用 lc-audit-record。"
                 + "禁止 Mock 数据区 el-table/el-input。禁止参考任何已有 Vue 源码。"

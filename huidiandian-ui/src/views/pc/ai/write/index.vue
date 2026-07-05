@@ -497,22 +497,30 @@
       <div style="display: flex; flex-direction: column; gap: 15px;">
         <div>
           <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #303133;">
-            识别到的自定义组件 (点击即可在下方需求文本框光标处插入 ref):
+            识别到的自定义组件与 BLOCK 区域 (点击即可在下方需求文本框光标处插入标识):
           </div>
           <div v-if="optimizeDialog.components.length === 0" style="color: #909399; font-size: 13px; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 4px; background: #fafafa;">
-            页面中未识别到自定义组件或未配置 ref。自定义组件常以 &lt;Lc 开头，请确保在代码中配置了 ref 属性。
+            页面中未识别到自定义组件或 BLOCK 区域。
           </div>
           <div v-else style="display: flex; flex-wrap: wrap; gap: 8px;">
             <el-tag
               v-for="comp in optimizeDialog.components"
-              :key="comp.ref"
-              type="success"
+              :key="comp.ref || comp.tagName"
+              :type="comp.type === 'block' ? 'primary' : (comp.ref ? 'success' : 'warning')"
               class="component-tag"
               style="cursor: pointer; padding: 8px 12px; height: auto;"
-              @click="insertRefToRequirement(comp.ref)"
+              @click="insertRefToRequirement(comp)"
             >
-              <span style="font-weight: bold;">ref="{{ comp.ref }}"</span>
-              <span style="color: #909399; margin-left: 6px;">(&lt;{{ comp.tagName }}&gt;)</span>
+              <template v-if="comp.type === 'block'">
+                <span style="font-weight: bold;">区域: {{ comp.ref }}</span>
+                <span style="color: #409eff; margin-left: 6px;">(BLOCK 区块)</span>
+              </template>
+              <template v-else>
+                <span v-if="comp.ref" style="font-weight: bold;">ref="{{ comp.ref }}"</span>
+                <span v-else style="font-weight: bold;">&lt;{{ comp.tagName }}&gt;</span>
+                <span v-if="comp.ref" style="color: #909399; margin-left: 6px;">(&lt;{{ comp.tagName }}&gt;)</span>
+                <span v-else style="color: #e6a23c; margin-left: 6px;">(未配置 ref)</span>
+              </template>
             </el-tag>
           </div>
         </div>
@@ -995,41 +1003,68 @@ function handlePageOptimize() {
   optimizeDialog.requirement = '';
   optimizeDialog.components = [];
   
-  // 识别页面代码中的自定义组件 (通常是以首字母大写或者带有横杠的自定义组件，比如 LcForm, lc-list 等，且必须配置了 ref="...")
   const code = form.value.vueSource || '';
-  // 匹配形如 <lc-some-comp ref="someRef" 或 <LcSomeComp ref="someRef" 的标签
-  // 我们使用一个通用的正则来提取 <[a-zA-Z0-9_-]+ ... ref="xxx" ... > 或含有 ref 的标签名和 ref 值
+  const seenKeys = new Set();
+
+  // 1. 识别页面代码中的 BLOCK 区域 (如 <!-- LC_DYNAMIC_START: xxx --> 或 <!-- LC_BLOCK: xxx -->)
+  const blockReg = /<!--\s*(?:LC_DYNAMIC_START|LC_BLOCK|BLOCK)\s*:\s*([\w_-]+)\s*-->/gi;
+  let blockMatch;
+  while ((blockMatch = blockReg.exec(code)) !== null) {
+    const blockId = blockMatch[1];
+    const uniqueKey = `block:${blockId.toLowerCase()}`;
+    if (!seenKeys.has(uniqueKey)) {
+      seenKeys.add(uniqueKey);
+      optimizeDialog.components.push({
+        tagName: 'BLOCK',
+        ref: blockId,
+        type: 'block'
+      });
+    }
+  }
+  
+  // 2. 识别页面代码中的自定义组件 (通常是以首字母大写或者带有横杠的自定义组件，比如 LcForm, lc-list 等)
   // 自定义组件一般排除原生html标签(如 div, span, p, el-button等)
   const nativeTags = ['div', 'span', 'p', 'a', 'img', 'button', 'input', 'textarea', 'select', 'option', 'form', 'label', 'ul', 'li', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'tr', 'td', 'th', 'thead', 'tbody', 'tfoot', 'iframe', 'canvas', 'svg', 'path', 'el-button', 'el-input', 'el-select', 'el-option', 'el-form', 'el-form-item', 'el-dialog', 'el-table', 'el-table-column', 'el-icon', 'el-col', 'el-row', 'el-tag', 'el-dropdown', 'el-dropdown-menu', 'el-dropdown-item', 'el-tree-select', 'el-pagination', 'el-alert', 'el-empty', 'el-progress'];
   
-  const tagReg = /<([a-zA-Z0-9_-]+)\b([^>]*ref\s*=\s*["']([^"']+)["'][^>]*)>/g;
+  const tagReg = /<([a-zA-Z0-9_-]+)\b([^>]*)>/g;
   let match;
-  const seenRefs = new Set();
   
   while ((match = tagReg.exec(code)) !== null) {
     const tagName = match[1];
-    const refValue = match[3];
+    const attrStr = match[2];
     
-    // 如果不是原生标签，且没有重复收集过
-    if (!nativeTags.includes(tagName.toLowerCase()) && !seenRefs.has(refValue)) {
-      seenRefs.add(refValue);
-      optimizeDialog.components.push({
-        tagName,
-        ref: refValue
-      });
+    // 如果不是原生标签
+    if (!nativeTags.includes(tagName.toLowerCase())) {
+      const refMatch = /\bref\s*=\s*["']([^"']+)["']/.exec(attrStr);
+      const refValue = refMatch ? refMatch[1] : '';
+      
+      const uniqueKey = refValue ? `ref:${refValue}` : `tag:${tagName.toLowerCase()}`;
+      if (!seenKeys.has(uniqueKey)) {
+        seenKeys.add(uniqueKey);
+        optimizeDialog.components.push({
+          tagName,
+          ref: refValue
+        });
+      }
     }
   }
   
   optimizeDialog.open = true;
 }
 
-/** 在多行文本框的光标处插入自定义组件的 ref */
-function insertRefToRequirement(refName) {
-  refName = `ref="${refName}"组件`;
+/** 在多行文本框的光标处插入自定义组件的 ref、组件标签名或 BLOCK 区块名 */
+function insertRefToRequirement(comp) {
+  let insertText = '';
+  if (comp.type === 'block') {
+    insertText = `区域 [${comp.ref}] `;
+  } else {
+    insertText = comp.ref ? `ref="${comp.ref}"组件` : `<${comp.tagName}>组件`;
+  }
+  
   const inputEl = requirementInputRef.value?.$el?.querySelector('textarea');
   if (!inputEl) {
     // 降级直接拼接在后面
-    optimizeDialog.requirement += refName;
+    optimizeDialog.requirement += insertText;
     return;
   }
   
@@ -1037,12 +1072,12 @@ function insertRefToRequirement(refName) {
   const endPos = inputEl.selectionEnd;
   const text = optimizeDialog.requirement || '';
   
-  optimizeDialog.requirement = text.substring(0, startPos) + refName + text.substring(endPos);
+  optimizeDialog.requirement = text.substring(0, startPos) + insertText + text.substring(endPos);
   
   // 重新获取焦点，并在插入后将光标移至插入字符的后方
   nextTick(() => {
     inputEl.focus();
-    const newPos = startPos + refName.length;
+    const newPos = startPos + insertText.length;
     inputEl.setSelectionRange(newPos, newPos);
   });
 }

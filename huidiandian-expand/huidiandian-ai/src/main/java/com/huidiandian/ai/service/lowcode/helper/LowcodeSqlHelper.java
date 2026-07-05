@@ -256,6 +256,7 @@ public class LowcodeSqlHelper {
         fixed = sanitizePortalStageCountSql(fixed);
         fixed = simplifyRedundantJoinsForDirectColumns(fixed, source);
         fixed = autoFixUnknownColumns(fixed, source);
+        fixed = fixMissingSpaceBeforeFrom(fixed);
         return fixed;
     }
 
@@ -376,6 +377,14 @@ public class LowcodeSqlHelper {
             return "SQL语句为空";
         }
 
+        // 参数占位符格式校验：仅允许 :paramName 格式，禁止 #{} 格式
+        // #{} 在 MySQL 中 # 是注释符，会导致 EXPLAIN 校验失败
+        if (sql.matches("(?s).*#\\{[a-zA-Z_][a-zA-Z0-9_]*\\}.*")) {
+            return "参数占位符格式错误：SQL 中检测到 MyBatis 风格的 #{} 占位符，"
+                    + "必须改为 :paramName 格式。例如 #{reportId} 应改为 :reportId。"
+                    + "\nDry-run SQL: " + sql;
+        }
+
         sql = autoFixSql(sql, source);
 
         String tableNameError = validateReferencedTables(sql, source);
@@ -407,6 +416,18 @@ public class LowcodeSqlHelper {
             }
         }
 
+        // 时间函数独立表达式校验：DATE_ADD/DATE_SUB 等必须有比较列
+        String timeFuncError = validateTimeFunctionUsage(sql);
+        if (timeFuncError != null) {
+            return timeFuncError;
+        }
+
+        // 括号平衡校验：提前发现因 LLM token 截断导致的不完整 SQL
+        String parenBalanceError = validateParenBalance(sql);
+        if (parenBalanceError != null) {
+            return parenBalanceError;
+        }
+
         try {
             String explainSql = prepareExplainSql(sql);
             jdbcTemplate.execute("EXPLAIN " + explainSql);
@@ -425,6 +446,7 @@ public class LowcodeSqlHelper {
             return sql;
         }
         String explainSql = sql;
+        // 替换标准命名参数 :paramName
         Set<String> params = extractSqlParams(sql);
         for (String param : params) {
             String replacement;
@@ -471,6 +493,84 @@ public class LowcodeSqlHelper {
         }
         matcher.appendTail(sb);
         return sb.toString();
+    }
+
+    /**
+     * 校验 WHERE/ON 子句中时间函数（DATE_ADD、DATE_SUB、DATEDIFF 等）是否缺少比较列。
+     * 典型错误：{@code AND DATE_ADD(CURDATE(), INTERVAL 3 DAY)} -- 没有与任何列比较。
+     * 正确写法：{@code AND t.deadline <= DATE_ADD(CURDATE(), INTERVAL 3 DAY)}。
+     */
+    private static final Pattern STANDALONE_TIME_FUNC = Pattern.compile(
+            "(?i)(?:AND|OR|WHERE|ON|NOT)\\s+(DATE_ADD|DATE_SUB|DATEDIFF|TIMESTAMPDIFF)\\s*\\(");
+
+    private String validateTimeFunctionUsage(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return null;
+        }
+        Matcher matcher = STANDALONE_TIME_FUNC.matcher(sql);
+        if (matcher.find()) {
+            String funcName = matcher.group(1).toUpperCase();
+            return "时间函数语法错误：" + funcName + "() 紧跟在 AND/OR/WHERE/NOT 之后，缺少比较列。"
+                    + "MySQL 不允许时间函数作为独立布尔表达式。"
+                    + "\n例如 'AND DATE_ADD(CURDATE(), INTERVAL 3 DAY)' 是错误的，"
+                    + "应改为 'AND t.deadline_date <= DATE_ADD(CURDATE(), INTERVAL 3 DAY)'。"
+                    + "\n如果表中没有 deadline_date 等时间字段，请直接移除该过滤条件。"
+                    + "\nDry-run SQL: " + prepareExplainSql(sql);
+        }
+        return null;
+    }
+
+    /**
+     * 检测 SQL 括号是否平衡，提前发现因 LLM token 输出截断导致的不完整 SQL。
+     * 典型问题：单行超长多子查询 SQL 在中间被截断，最后一个子查询缺右括号和别名。
+     */
+    private String validateParenBalance(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return null;
+        }
+        int depth = 0;
+        boolean inQuote = false;
+        boolean prevEscape = false;
+        for (int i = 0; i < sql.length(); i++) {
+            char c = sql.charAt(i);
+            if (inQuote) {
+                if (c == '\\' && !prevEscape) {
+                    prevEscape = true;
+                    continue;
+                }
+                if (c == '\'' && !prevEscape) {
+                    inQuote = false;
+                }
+                prevEscape = false;
+                continue;
+            }
+            if (c == '\'') {
+                inQuote = true;
+            } else if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth--;
+                if (depth < 0) {
+                    return "SQL 语法错误：右括号多于左括号（括号不平衡）。"
+                            + "请检查 SQL 语句括号是否完整闭合。"
+                            + "\nDry-run SQL: " + prepareExplainSql(sql);
+                }
+            }
+        }
+        if (inQuote) {
+            return "SQL 语法错误：单引号字符串未闭合（SQL 可能在末尾被 Token 截断）。"
+                    + "\n【修正提示】当前 SQL 可能因字数超限被截断，请将多表子查询拆分为多个独立的 api_stats_* / api_chart_* 服务，"
+                    + "每个 -- service: 下最多包含 2 个物理表的子查询。"
+                    + "\nDry-run SQL: " + prepareExplainSql(sql);
+        }
+        if (depth > 0) {
+            return "SQL 语法错误：左括号未闭合（缺失 " + depth + " 个右括号），SQL 可能在末尾被 Token 截断。"
+                    + "\n【修正提示】当前 SQL 字数可能超限被截断，导致末尾右括号和别名缺失。"
+                    + "请将多表子查询拆分为多个独立的 api_stats_* / api_chart_* 服务，"
+                    + "每个 -- service: 下最多包含 2 个物理表的子查询，严禁将超过 2 个表的统计写入同一个服务。"
+                    + "\nDry-run SQL: " + prepareExplainSql(sql);
+        }
+        return null;
     }
 
     private String buildValidationErrorMessage(String dbMessage, String sql) {
@@ -840,6 +940,23 @@ public class LowcodeSqlHelper {
 
         String fixedSelectClause = String.join(",", fixedItems);
         return sql.substring(0, selectEnd) + fixedSelectClause + sql.substring(fromStart);
+    }
+
+    /**
+     * 修复 SELECT 列与 FROM 之间缺少空格的问题（如 {@code modifydateFROM}），
+     * 避免 MySQL EXPLAIN 语法错误。
+     */
+    private String fixMissingSpaceBeforeFrom(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return sql;
+        }
+        // 匹配：标识符字符（字母/数字/下划线/引号/反引号）+ FROM（大小写不敏感），中间无空格
+        // 排除 SQL 关键字结尾（如 SET FROM、CASE FROM 等）
+        String fixed = sql.replaceAll("([a-zA-Z0-9_'\")`])(?i)(FROM\\b)", "$1 $2");
+        if (!fixed.equals(sql)) {
+            log.info("已自动修复 FROM 前缺少的空格");
+        }
+        return fixed;
     }
 
     private List<String> splitSelectItems(String selectClause) {

@@ -92,6 +92,7 @@
                 #{task.nodeName}, '%')
             </if>
             <if test="task.instanceId != null ">and t.instance_id = #{task.instanceId}</if>
+            <if test="bizData != null and bizData != ''">and i.business_id like concat(#{bizData}, ':%')</if>
         </where>
         order by t.create_time desc
     </select>

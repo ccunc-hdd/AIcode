@@ -60,19 +60,19 @@ public class LowcodeDataServiceHelper {
     }
 
     /**
-     * 从步骤 1.2 的 SQL 设计文档中构建数据服务配置（AI 步骤 1.3 失败时的兜底）
+     * 从步骤 1.2 的 SQL 设计文档中构建数据服务配置（AI 步骤 1.3 失败时的兜底）。
+     * 支持两种 SQL 输出格式：
+     * 1. 旧格式：&lt;sqls&gt; 包裹 + ### 服务 N： 标记
+     * 2. 新格式（一键编写 W2）：&lt;sql_block&gt; 包裹 + -- service: api_xxx 标记
      */
     public List<SysLcDataService> buildDataServicesFromSqlDesign(String step12Result) {
         List<SysLcDataService> services = new ArrayList<>();
         if (StringUtils.isEmpty(step12Result)) {
             return services;
         }
-        String content = step12Result;
-        int startIdx = content.indexOf("<sqls>");
-        int endIdx = content.indexOf("</sqls>");
-        if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
-            content = content.substring(startIdx + 6, endIdx);
-        }
+        String content = stripSqlWrapper(step12Result);
+
+        // 先尝试旧格式：### 服务 N：
         Pattern servicePattern = Pattern.compile("###\\s*服务\\s*\\d+[：:]([^\\n]+)", Pattern.MULTILINE);
         Matcher serviceMatcher = servicePattern.matcher(content);
         List<Integer> serviceStarts = new ArrayList<>();
@@ -81,23 +81,99 @@ public class LowcodeDataServiceHelper {
             serviceStarts.add(serviceMatcher.start());
             serviceNames.add(serviceMatcher.group(1).trim());
         }
-        for (int i = 0; i < serviceStarts.size(); i++) {
-            int blockEnd = (i + 1 < serviceStarts.size()) ? serviceStarts.get(i + 1) : content.length();
-            String block = content.substring(serviceStarts.get(i), blockEnd);
-            String code = extractServiceCodeFromBlock(block);
-            String sql = extractServiceSqlFromBlock(block);
-            if (StringUtils.isEmpty(code) || StringUtils.isEmpty(sql)) {
-                continue;
+        if (!serviceStarts.isEmpty()) {
+            for (int i = 0; i < serviceStarts.size(); i++) {
+                int blockEnd = (i + 1 < serviceStarts.size()) ? serviceStarts.get(i + 1) : content.length();
+                String block = content.substring(serviceStarts.get(i), blockEnd);
+                String code = extractServiceCodeFromBlock(block);
+                String sql = extractServiceSqlFromBlock(block);
+                if (StringUtils.isEmpty(code) || StringUtils.isEmpty(sql)) {
+                    continue;
+                }
+                SysLcDataService service = new SysLcDataService();
+                service.setName(serviceNames.get(i));
+                service.setCode(code);
+                service.setCustomSql(sql);
+                service.setReqParamsJson(sqlHelper.buildReqParamsJsonFromBlock(block, sql));
+                service.setResParamsJson(buildResParamsJsonFromSql(block, sql));
+                services.add(service);
             }
-            SysLcDataService service = new SysLcDataService();
-            service.setName(serviceNames.get(i));
-            service.setCode(code);
-            service.setCustomSql(sql);
-            service.setReqParamsJson(sqlHelper.buildReqParamsJsonFromBlock(block, sql));
-            service.setResParamsJson(buildResParamsJsonFromSql(block, sql));
-            services.add(service);
+            return services;
         }
+
+        // 兜底：尝试新格式 -- service: api_xxx
+        return buildDataServicesFromServiceComments(content);
+    }
+
+    /**
+     * 剥离 &lt;sqls&gt; 或 &lt;sql_block&gt; 外层包裹。
+     */
+    private String stripSqlWrapper(String raw) {
+        if (raw == null) {
+            return raw;
+        }
+        String content = raw;
+        int startIdx = content.indexOf("<sqls>");
+        int endIdx = content.indexOf("</sqls>");
+        if (startIdx == -1 || endIdx <= startIdx) {
+            startIdx = content.indexOf("<sql_block>");
+            endIdx = content.indexOf("</sql_block>");
+        }
+        if (startIdx != -1 && endIdx != -1 && endIdx > startIdx) {
+            int prefixLen = content.startsWith("<sqls>", startIdx) ? 6 : "<sql_block>".length();
+            content = content.substring(startIdx + prefixLen, endIdx);
+        }
+        return content;
+    }
+
+    /**
+     * 从 -- service: api_xxx 格式的 SQL 块中构建数据服务配置。
+     */
+    private List<SysLcDataService> buildDataServicesFromServiceComments(String content) {
+        List<SysLcDataService> services = new ArrayList<>();
+        if (StringUtils.isEmpty(content)) {
+            return services;
+        }
+        String[] lines = content.split("\n");
+        String currentCode = null;
+        StringBuilder sqlBuilder = new StringBuilder();
+        boolean inSql = false;
+
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (trimmed.startsWith("-- service:")) {
+                // 保存上一个服务
+                flushServiceComment(services, currentCode, sqlBuilder);
+                currentCode = trimmed.substring("-- service:".length()).trim();
+                sqlBuilder = new StringBuilder();
+                inSql = false;
+            } else if (currentCode != null && (trimmed.toUpperCase().startsWith("SELECT") || inSql)) {
+                inSql = true;
+                sqlBuilder.append(line).append("\n");
+                if (trimmed.endsWith(";")) {
+                    inSql = false;
+                }
+            }
+        }
+        flushServiceComment(services, currentCode, sqlBuilder);
         return services;
+    }
+
+    private void flushServiceComment(List<SysLcDataService> services, String code, StringBuilder sqlBuilder) {
+        if (code == null || sqlBuilder.length() == 0) {
+            return;
+        }
+        String sql = sqlBuilder.toString().trim();
+        if (sql.isEmpty()) {
+            return;
+        }
+        SysLcDataService service = new SysLcDataService();
+        service.setCode(code);
+        service.setName(code);
+        service.setCustomSql(sql);
+        service.setReqParamsJson(sqlHelper.buildReqParamsJsonFromBlock("", sql));
+        service.setResParamsJson(buildResParamsJsonFromSql("", sql));
+        services.add(service);
     }
 
     private String buildResParamsJsonFromSql(String block, String sql) {

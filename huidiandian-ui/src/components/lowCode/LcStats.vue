@@ -163,7 +163,7 @@ const resolveIconComponent = (iconName) => {
 }
 
 const singleValue = computed(() => {
-  if (rawData.value.length === 0) return 0
+  if (rawData.value.length === 0) return '--'
   const row = rawData.value[0]
   if (props.valueKey && row[props.valueKey] !== undefined) {
     return row[props.valueKey]
@@ -192,6 +192,23 @@ const customCardStyle = computed(() => {
   return style
 })
 
+// 使用 labelsMap 生成占位卡片（数据获取失败时的回退方案）
+const generateFallbackCards = () => {
+  const map = props.labelsMap
+  if (!map || Object.keys(map).length === 0) {
+    statsList.value = []
+    return
+  }
+  statsList.value = Object.entries(map).map(([key, label]) => ({
+    title: label,
+    value: '--',
+    unit: '',
+    icon: '',
+    trend: undefined,
+    trendDirection: undefined
+  }))
+}
+
 // 执行数据服务获取
 const fetchData = async () => {
   if (!props.serviceCode) return
@@ -202,12 +219,17 @@ const fetchData = async () => {
       method: 'post',
       data: props.params
     })
-    if (res.code === 200 && Array.isArray(res.data)) {
+    if (res.code === 200 && Array.isArray(res.data) && res.data.length > 0) {
       rawData.value = res.data
       processData(res.data)
+    } else {
+      rawData.value = []
+      generateFallbackCards()
     }
   } catch (e) {
     console.error('Fetch stats data failed:', e)
+    rawData.value = []
+    generateFallbackCards()
   } finally {
     loading.value = false
   }
@@ -542,6 +564,8 @@ watch(() => props.serviceCode, () => {
 ## 1. 简介
 用于快速拉取数据服务（Data Service）SQL 执行的结果，并自动以“简单单值大字”或“绚丽指标卡片网格”样式进行渲染。组件内置强大的双数据模式自适应解析机制。
 
+**容错与优雅降级**：当数据服务不可用、返回空数据或请求异常时，组件不会直接空白。若配置了 `labelsMap`，网格布局会自动使用其中的 label 生成占位卡片（数值显示 `--`），确保页面结构完整、主要文本可见。simple 布局则在无数据时显示 `--`。
+
 ## 2. 属性 (Props)
 | 属性名 | 类型 | 默认值 | 必填 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -554,7 +578,7 @@ watch(() => props.serviceCode, () => {
 | title | String | '' | 否 | `simple` 单值模式时的中文标题标签 |
 | unit | String | '' | 否 | 指标数值的物理单位（如 件, 个, % 等） |
 | valueKey | String | '' | 否 | `simple` 单值模式时要抓取的字段（默认取首个数字） |
-| labelsMap | Object | {} | 否 | 单行多列模式下字段名到中文名称的映射表 |
+| labelsMap | Object | {} | 否 | 单行多列模式下字段名到中文名称的映射表。双用途：① B 模式下列名翻译 ② 数据获取失败时作为回退布局，确保卡片标签正常渲染 |
 | defaultIcon | String | '' | 否 | 卡片右下角的默认展示图标 (Element Plus Icon) |
 | cardStyle | Object | {} | 否 | 自定义传入卡片的内联样式对象 |
 
@@ -590,12 +614,33 @@ WHERE del_flag = '0'
 />
 ```
 
-## 4. 调用示例
+## 4. 容错与优雅降级
+
+当数据服务接口不可用、返回空数组或请求异常时，组件进入降级模式：
+
+| 布局 | 有无 labelsMap | 行为 |
+| :--- | :--- | :--- |
+| `grid` | 已配置 | 按 `labelsMap` 的 key-value 生成等量卡片，数值显示 `--`，布局结构完整 |
+| `grid` | 未配置 | 不渲染任何卡片（`statsList` 为空数组） |
+| `simple` | — | `singleValue` 显示 `--`，标题 `title` 正常展示 |
+
+**最佳实践**：即使在正常场景下也能复用 `labelsMap`，建议始终配置该属性，确保极端情况下页面不会出现大片空白区域。
+
+## 5. 调用示例
 ```html
 <!-- 示例 1: 简单布局大数字展示 -->
 <lc-stats service-code="api_lc_cgd_count_total" layout="simple" title="待付总金额" unit="元" value-key="totalWfje" />
 
 <!-- 示例 2: 渐变玻璃风格指标网格 -->
 <lc-stats service-code="api_lc_cgd_rows_summary" layout="grid" theme="glass" :cols="3" default-icon="TrendCharts" />
+
+<!-- 示例 3: 配合 labelsMap 实现优雅降级（即使接口异常也能渲染卡片） -->
+<lc-stats 
+  service-code="api_stats_overview" 
+  layout="grid" 
+  :cols="4" 
+  theme="gradient" 
+  :labels-map="{ pendingCount: '待填报事项', overdueCount: '即将逾期任务', newCount: '本月新增记录', completionRate: '填报完成率' }" 
+/>
 ```
 -->

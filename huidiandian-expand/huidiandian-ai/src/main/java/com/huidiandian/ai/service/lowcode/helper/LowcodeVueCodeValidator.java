@@ -25,10 +25,11 @@ public class LowcodeVueCodeValidator {
 
     private static final Logger log = LoggerFactory.getLogger(LowcodeVueCodeValidator.class);
 
-    private static final Pattern LC_LIST_PATTERN = Pattern.compile("<lc-list\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
-    private static final Pattern LC_FORM_PATTERN = Pattern.compile("<lc-form\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
-    private static final Pattern LC_STATS_PATTERN = Pattern.compile("<lc-stats\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
-    private static final Pattern LC_CHART_PATTERN = Pattern.compile("<lc-chart\\b([^>]*)>", Pattern.CASE_INSENSITIVE);
+    // 使用 (?:[^>\"']|\"[^\"]*\"|'[^']*')* 替代 [^>]*，避免引号内的 >（如箭头函数 =>）提前截断属性捕获
+    private static final Pattern LC_LIST_PATTERN = Pattern.compile("<lc-list\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LC_FORM_PATTERN = Pattern.compile("<lc-form\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LC_STATS_PATTERN = Pattern.compile("<lc-stats\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LC_CHART_PATTERN = Pattern.compile("<lc-chart\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
 
     @Autowired
     private LowcodeFieldMappingHelper fieldMappingHelper;

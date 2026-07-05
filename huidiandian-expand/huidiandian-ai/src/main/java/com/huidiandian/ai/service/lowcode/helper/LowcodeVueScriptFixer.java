@@ -34,7 +34,7 @@ public class LowcodeVueScriptFixer {
      * 匹配并清除 Vue 页面中由于 AI 幻觉误写在 setup 顶层的非法 mode 判断 return 语句。
      */
     private static final Pattern ORPHAN_MODE_RETURN_PATTERN = Pattern.compile(
-            "(?s)const\\s+(\\w+)\\s*=\\s*\\(?\\s*props\\.mode\\s*\\|\\|[^;\\n]+;?\\s*"
+            "(?s)(?:const|let|var)\\s+(\\w+)\\s*=\\s*\\(?\\s*props\\.mode\\s*\\|\\|[^;\\n]+;?\\s*"
                     + "if\\s*\\(\\s*\\[\\s*'edit'\\s*,\\s*'update'\\s*,\\s*'modify'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]update['\"]\\s*;?\\s*"
                     + "if\\s*\\(\\s*\\[\\s*'add'\\s*,\\s*'create'\\s*,\\s*'new'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]add['\"]\\s*;?\\s*"
                     + "if\\s*\\(\\s*\\[\\s*'view'\\s*,\\s*'detail'\\s*,\\s*'read'\\s*\\]\\s*\\.includes\\(\\s*\\1\\s*\\)\\s*\\)\\s*return\\s*['\"]view['\"]\\s*;?");

@@ -13,6 +13,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentPromptFactory;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAnalysisValidator;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeComponentDocHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
@@ -43,6 +44,9 @@ public class LowcodeWritePlanStepService {
     @Autowired
     private LowcodeAnalysisValidator analysisValidator;
 
+    @Autowired
+    private LowcodeComponentDocHelper componentDocHelper;
+
     /**
      * @return W1 编排结果（含 analysis + mapping_json）；失败返回 null
      */
@@ -59,6 +63,8 @@ public class LowcodeWritePlanStepService {
 
         PromptReqVo req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_WRITE_W1, ctx.getVo(), source);
         String userPrompt = promptService.prompt(req);
+        // 动态拼接 lc 自定义组件文档（来自 sys_lc_component 表管理）
+        userPrompt = userPrompt.replace("{lc_component_docs}", componentDocHelper.getWritePipelineComponentDocs());
 
         String systemPrompt = "你是低代码页面编排专家。仅依据页面设计说明与物理表结构规划 lc-* 组件组合方案。"
                 + "禁止输出 Vue/HTML/SQL 代码。"

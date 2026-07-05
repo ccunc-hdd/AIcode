@@ -25,7 +25,7 @@ public interface WarmFlowMapper {
      *
      * @param task 条件实体
      */
-    List<FlowTaskVo> toDoPage(@Param("task") Task task);
+    List<FlowTaskVo> toDoPage(@Param("task") Task task, @Param("bizData") String bizData);
 
     /**
      * 获取最新的已办任务
