@@ -48,8 +48,10 @@ export async function runRouteGuard(to, from) {
   }
 
   try {
-    if (hasToken && userStore.roles.length === 0) {
-      await userStore.getInfo()
+    if (hasToken) {
+      if (userStore.roles.length === 0) {
+        await userStore.getInfo()
+      }
       await useSettingsStore().getLayoutSettings()
     }
 

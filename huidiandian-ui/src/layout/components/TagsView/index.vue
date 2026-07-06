@@ -176,10 +176,44 @@ function initTags() {
   }
 }
 
+import { ElMessageBox } from 'element-plus'
+
 function addTags() {
-  const { name } = route
-  if (name) {
-    useTagsViewStore().addView(route)
+  const { name, path } = route
+  if (!name) return
+
+  const tagsViewStore = useTagsViewStore()
+  const settingsStore = useSettingsStore()
+
+  // 1. 判断是否已经在 visitedViews 中了
+  const isExist = tagsViewStore.visitedViews.some(v => v.path === path)
+  if (isExist) {
+    tagsViewStore.addView(route)
+    return
+  }
+
+  // 2. 如果不存在，判断加入后会不会超额
+  const maxTags = settingsStore.maxTags
+  if (maxTags && maxTags > 0 && tagsViewStore.visitedViews.length >= maxTags) {
+    ElMessageBox.confirm(
+      `最多可以同时打开${maxTags}个页面,是否关闭其他页面保留最新打开的页面？`,
+      '提示',
+      {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      }
+    ).then(() => {
+      // 确定：关闭其他页签，保留最新打开的这一个和固定页签
+      tagsViewStore.delOthersViews(route).then(() => {
+        tagsViewStore.addView(route)
+      })
+    }).catch(() => {
+      // 取消：不打开当前页签，回退到上一个页面
+      router.go(-1)
+    })
+  } else {
+    tagsViewStore.addView(route)
   }
 }
 

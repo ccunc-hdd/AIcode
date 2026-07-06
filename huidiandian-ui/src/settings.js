@@ -52,6 +52,56 @@ export default {
   /**
    * 底部版权文本内容
    */
-  footerContent: 'Copyright © 2018-2026 huidiandian. All Rights Reserved.'
+  footerContent: 'Copyright © 2018-2026 huidiandian. All Rights Reserved.',
+
+  /**
+   * 是否默认收起侧边栏
+   */
+  sidebarCollapse: false,
+
+  /**
+   * 是否显示搜索图标
+   */
+  showSearch: true,
+
+  /**
+   * 是否显示全屏图标
+   */
+  showScreenfull: true,
+
+  /**
+   * 是否显示主题模式图标
+   */
+  showTheme: true,
+
+  /**
+   * 是否显示布局大小图标
+   */
+  showSize: true,
+
+  /**
+   * 是否显示消息通知图标
+   */
+  showNotice: true,
+
+  /**
+   * 是否显示工作模式切换图标
+   */
+  showMode: true,
+
+  /**
+   * 标签页最大数量
+   */
+  maxTags: 10,
+
+  /**
+   * 菜单文字颜色
+   */
+  menuTextColor: '#ffffff',
+
+  /**
+   * 菜单选中背景色
+   */
+  menuActiveBg: ''
 }
 

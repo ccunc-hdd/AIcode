@@ -1,107 +1,194 @@
 <template>
-  <el-drawer v-model="showSettings" :withHeader="false" :lock-scroll="false" direction="rtl" size="300px">
+  <el-drawer v-model="showSettings" :withHeader="false" :lock-scroll="false" direction="rtl" size="380px">
     <div class="setting-drawer-title">
-      <h3 class="drawer-title">菜单导航设置</h3>
+      <h3 class="drawer-title">系统布局与配色配置</h3>
     </div>
-    <div class="nav-wrap">
-      <el-tooltip content="左侧菜单" placement="bottom">
-        <div class="item left" @click="handleNavType(1)" :class="{ activeItem: navType == 1 }">
-          <b></b><b></b>
-        </div>
-      </el-tooltip>
+    
+    <div style="padding: 0 16px;">
+      <el-collapse v-model="activeCollapseName" accordion class="settings-collapse">
+        <!-- 分组 1: 主题与配色 -->
+        <el-collapse-item title="导航与主题配色" name="theme">
+          <div class="setting-drawer-title" style="margin-top: 10px;">
+            <h4 class="drawer-title-sub">菜单导航</h4>
+          </div>
+          <div class="nav-wrap">
+            <el-tooltip content="左侧菜单" placement="bottom">
+              <div class="item left" @click="handleNavType(1)" :class="{ activeItem: navType == 1 }">
+                <b></b><b></b>
+              </div>
+            </el-tooltip>
+            <el-tooltip content="混合菜单" placement="bottom">
+              <div class="item mix" @click="handleNavType(2)" :class="{ activeItem: navType == 2 }">
+                <b></b><b></b>
+              </div>
+            </el-tooltip>
+            <el-tooltip content="顶部菜单" placement="bottom">
+              <div class="item top" @click="handleNavType(3)" :class="{ activeItem: navType == 3 }">
+                <b></b><b></b>
+              </div>
+            </el-tooltip>
+          </div>
 
-      <el-tooltip content="混合菜单" placement="bottom">
-        <div class="item mix" @click="handleNavType(2)" :class="{ activeItem: navType == 2 }">
-          <b></b><b></b>
-        </div>
-      </el-tooltip>
-      <el-tooltip content="顶部菜单" placement="bottom">
-        <div class="item top" @click="handleNavType(3)" :class="{ activeItem: navType == 3 }">
-          <b></b><b></b>
-        </div>
-      </el-tooltip>
-    </div>
-    <div class="setting-drawer-title">
-      <h3 class="drawer-title">主题风格设置</h3>
-    </div>
-    <div class="setting-drawer-block-checbox">
-      <div class="setting-drawer-block-checbox-item" @click="handleTheme('theme-dark')">
-        <img src="@/assets/images/dark.svg" alt="dark" />
-        <div v-if="sideTheme === 'theme-dark'" class="setting-drawer-block-checbox-selectIcon" style="display: block;">
-          <i aria-label="图标: check" class="anticon anticon-check">
-            <svg viewBox="64 64 896 896" data-icon="check" width="1em" height="1em" :fill="theme" aria-hidden="true" focusable="false" class>
-              <path d="M912 190h-69.9c-9.8 0-19.1 4.5-25.1 12.2L404.7 724.5 207 474a32 32 0 0 0-25.1-12.2H112c-6.7 0-10.4 7.7-6.3 12.9l273.9 347c12.8 16.2 37.4 16.2 50.3 0l488.4-618.9c4.1-5.1.4-12.8-6.3-12.8z" />
-            </svg>
-          </i>
-        </div>
-      </div>
-      <div class="setting-drawer-block-checbox-item" @click="handleTheme('theme-light')">
-        <img src="@/assets/images/light.svg" alt="light" />
-        <div v-if="sideTheme === 'theme-light'" class="setting-drawer-block-checbox-selectIcon" style="display: block;">
-          <i aria-label="图标: check" class="anticon anticon-check">
-            <svg viewBox="64 64 896 896" data-icon="check" width="1em" height="1em" :fill="theme" aria-hidden="true" focusable="false" class>
-              <path d="M912 190h-69.9c-9.8 0-19.1 4.5-25.1 12.2L404.7 724.5 207 474a32 32 0 0 0-25.1-12.2H112c-6.7 0-10.4 7.7-6.3 12.9l273.9 347c12.8 16.2 37.4 16.2 50.3 0l488.4-618.9c4.1-5.1.4-12.8-6.3-12.8z" />
-            </svg>
-          </i>
-        </div>
-      </div>
-    </div>
-    <div class="drawer-item">
-      <span>主题颜色</span>
-      <span class="comp-style">
-        <el-color-picker v-model="theme" :predefine="predefineColors" @change="themeChange"/>
-      </span>
-    </div>
-    <el-divider />
+          <div class="setting-drawer-title">
+            <h4 class="drawer-title-sub">主题风格</h4>
+          </div>
+          <div class="setting-drawer-block-checbox" style="margin-bottom: 20px;">
+            <div class="setting-drawer-block-checbox-item" @click="handleTheme('theme-dark')">
+              <img src="@/assets/images/dark.svg" alt="dark" />
+              <div v-if="sideTheme === 'theme-dark'" class="setting-drawer-block-checbox-selectIcon" style="display: block;">
+                <i aria-label="图标: check" class="anticon anticon-check">
+                  <svg viewBox="64 64 896 896" width="1em" height="1em" :fill="theme">
+                    <path d="M912 190h-69.9c-9.8 0-19.1 4.5-25.1 12.2L404.7 724.5 207 474a32 32 0 0 0-25.1-12.2H112c-6.7 0-10.4 7.7-6.3 12.9l273.9 347c12.8 16.2 37.4 16.2 50.3 0l488.4-618.9c4.1-5.1.4-12.8-6.3-12.8z" />
+                  </svg>
+                </i>
+              </div>
+            </div>
+            <div class="setting-drawer-block-checbox-item" @click="handleTheme('theme-light')">
+              <img src="@/assets/images/light.svg" alt="light" />
+              <div v-if="sideTheme === 'theme-light'" class="setting-drawer-block-checbox-selectIcon" style="display: block;">
+                <i aria-label="图标: check" class="anticon anticon-check">
+                  <svg viewBox="64 64 896 896" width="1em" height="1em" :fill="theme">
+                    <path d="M912 190h-69.9c-9.8 0-19.1 4.5-25.1 12.2L404.7 724.5 207 474a32 32 0 0 0-25.1-12.2H112c-6.7 0-10.4 7.7-6.3 12.9l273.9 347c12.8 16.2 37.4 16.2 50.3 0l488.4-618.9c4.1-5.1.4-12.8-6.3-12.8z" />
+                  </svg>
+                </i>
+              </div>
+            </div>
+          </div>
 
-    <h3 class="drawer-title">系统布局配置</h3>
+          <div class="drawer-item">
+            <span>主题颜色</span>
+            <span class="comp-style">
+              <el-color-picker v-model="theme" :predefine="predefineColors" @change="themeChange"/>
+            </span>
+          </div>
 
-    <div class="drawer-item">
-      <span>开启 Tags-Views</span>
-      <span class="comp-style">
-        <el-switch v-model="settingsStore.tagsView" class="drawer-switch" />
-      </span>
+          <div class="drawer-item">
+            <span>菜单文字颜色</span>
+            <span class="comp-style">
+              <el-color-picker v-model="menuTextColor" />
+            </span>
+          </div>
+
+
+
+          <div class="drawer-item">
+            <span>菜单选中背景</span>
+            <span class="comp-style">
+              <el-color-picker v-model="menuActiveBg" show-alpha placeholder="同主题色" />
+            </span>
+          </div>
+        </el-collapse-item>
+
+        <!-- 分组 2: 界面基础布局 -->
+        <el-collapse-item title="基础功能设置" name="basic">
+          <div class="drawer-item">
+            <span>开启 Tags-Views</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.tagsView" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>显示页签图标</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.tagsIcon" :disabled="!settingsStore.tagsView" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>固定 Header</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.fixedHeader" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>显示 Logo</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.sidebarLogo" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>动态标题</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.dynamicTitle" @change="dynamicTitleChange" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>默认收起菜单</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.sidebarCollapse" @change="sidebarCollapseChange" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>底部版权</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.footerVisible" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>标签页最大数量</span>
+            <span class="comp-style">
+              <el-input-number v-model="settingsStore.maxTags" :min="1" :max="100" size="small" style="width: 100px" />
+            </span>
+          </div>
+        </el-collapse-item>
+
+        <!-- 分组 3: 顶栏控制图标 -->
+        <el-collapse-item title="顶栏图标控制" name="icons">
+          <div class="drawer-item">
+            <span>显示搜索图标</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.showSearch" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>显示全屏图标</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.showScreenfull" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>显示主题模式</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.showTheme" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>显示布局大小</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.showSize" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>显示消息通知</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.showNotice" class="drawer-switch" />
+            </span>
+          </div>
+
+          <div class="drawer-item">
+            <span>显示工作模式</span>
+            <span class="comp-style">
+              <el-switch v-model="settingsStore.showMode" class="drawer-switch" />
+            </span>
+          </div>
+        </el-collapse-item>
+      </el-collapse>
     </div>
 
-    <div class="drawer-item">
-      <span>显示页签图标</span>
-      <span class="comp-style">
-        <el-switch v-model="settingsStore.tagsIcon" :disabled="!settingsStore.tagsView" class="drawer-switch" />
-      </span>
+    <div style="padding: 20px 16px;">
+      <el-button type="primary" plain icon="DocumentAdd" @click="saveSetting" style="width: 46%;">保存配置</el-button>
+      <el-button plain icon="Refresh" @click="resetSetting" style="width: 46%; margin-left: 8%;">重置配置</el-button>
     </div>
-
-    <div class="drawer-item">
-      <span>固定 Header</span>
-      <span class="comp-style">
-        <el-switch v-model="settingsStore.fixedHeader" class="drawer-switch" />
-      </span>
-    </div>
-
-    <div class="drawer-item">
-      <span>显示 Logo</span>
-      <span class="comp-style">
-        <el-switch v-model="settingsStore.sidebarLogo" class="drawer-switch" />
-      </span>
-    </div>
-
-    <div class="drawer-item">
-      <span>动态标题</span>
-      <span class="comp-style">
-        <el-switch v-model="settingsStore.dynamicTitle" @change="dynamicTitleChange" class="drawer-switch" />
-      </span>
-    </div>
-
-    <div class="drawer-item">
-      <span>底部版权</span>
-      <span class="comp-style">
-        <el-switch v-model="settingsStore.footerVisible" class="drawer-switch" />
-      </span>
-    </div>
-
-    <el-divider />
-
-    <el-button type="primary" plain icon="DocumentAdd" @click="saveSetting">保存配置</el-button>
-    <el-button plain icon="Refresh" @click="resetSetting">重置配置</el-button>
   </el-drawer>
 
 </template>
@@ -123,10 +210,39 @@ const theme = ref(settingsStore.theme)
 const sideTheme = ref(settingsStore.sideTheme)
 const storeSettings = computed(() => settingsStore)
 const predefineColors = ref(["#409EFF", "#ff4500", "#ff8c00", "#ffd700", "#90ee90", "#00ced1", "#1e90ff", "#c71585"])
+const activeCollapseName = ref('theme')
+const menuTextColor = computed({
+  get() {
+    return settingsStore.menuTextColor
+  },
+  set(val) {
+    settingsStore.changeSetting({ key: "menuTextColor", value: val })
+  }
+})
+
+
+const menuActiveBg = computed({
+  get() {
+    return (settingsStore.menuActiveBg || '').replace(/\s+/g, '')
+  },
+  set(val) {
+    settingsStore.changeSetting({ key: "menuActiveBg", value: val })
+  }
+})
 
 /** 是否需要dynamicTitle */
 function dynamicTitleChange() {
   useSettingsStore().setTitle(useSettingsStore().title)
+}
+
+function sidebarCollapseChange(val) {
+  if (val) {
+    appStore.closeSideBar({ withoutAnimation: false })
+  } else {
+    appStore.sidebar.opened = true
+    appStore.sidebar.withoutAnimation = false
+    document.cookie = "sidebarStatus=1;path=/"
+  }
 }
 
 function themeChange(val) {
@@ -147,11 +263,11 @@ function handleNavType(val) {
 /** 菜单导航设置 */
 watch(() => navType, val => {
   if (val.value == 1) {
-    appStore.sidebar.opened = true
+    appStore.sidebar.opened = !settingsStore.sidebarCollapse
     appStore.toggleSideBarHide(false)
   }
   if (val.value == 2) {
-    appStore.sidebar.opened = true
+    appStore.sidebar.opened = !settingsStore.sidebarCollapse
   }
   if (val.value == 3) {
     appStore.sidebar.opened = false
@@ -174,15 +290,30 @@ function saveSetting() {
     "dynamicTitle": storeSettings.value.dynamicTitle,
     "footerVisible": storeSettings.value.footerVisible,
     "sideTheme": storeSettings.value.sideTheme,
-    "theme": storeSettings.value.theme
+    "theme": storeSettings.value.theme,
+    "sidebarCollapse": storeSettings.value.sidebarCollapse,
+    "showSearch": storeSettings.value.showSearch,
+    "showScreenfull": storeSettings.value.showScreenfull,
+    "showTheme": storeSettings.value.showTheme,
+    "showSize": storeSettings.value.showSize,
+    "showNotice": storeSettings.value.showNotice,
+    "showMode": storeSettings.value.showMode,
+    "maxTags": storeSettings.value.maxTags,
+    "menuTextColor": storeSettings.value.menuTextColor,
+    "menuActiveBg": storeSettings.value.menuActiveBg
   }
+  const currentAppId = sessionStorage.getItem('App-Id')
+  const storageKey = currentAppId ? `layout-setting_${currentAppId}` : `layout-setting`
+  const configKey = currentAppId ? `sys.index.layoutSet_${currentAppId}` : `sys.index.layoutSet`
+
   // 同时保存到本地和数据库
-  localStorage.setItem("layout-setting", JSON.stringify(layoutSetting))
+  localStorage.setItem(storageKey, JSON.stringify(layoutSetting))
+
   updateConfigByKey({
-    configKey: "sys.index.layoutSet",
+    configKey: configKey,
     configValue: JSON.stringify(layoutSetting)
   }).then(res => {
-    proxy.$modal.msgSuccess("保存成功并同步至系统全局配置");
+    proxy.$modal.msgSuccess("保存成功并同步至当前系统专属配置");
   }).catch(() => {
     proxy.$modal.msgError("同步至后台失败，配置仅在本地缓存生效");
   }).finally(() => {
@@ -192,7 +323,9 @@ function saveSetting() {
 
 function resetSetting() {
   proxy.$modal.loading("正在清除设置缓存并刷新，请稍候...")
-  localStorage.removeItem("layout-setting")
+  const currentAppId = sessionStorage.getItem('App-Id')
+  const storageKey = currentAppId ? `layout-setting_${currentAppId}` : `layout-setting`
+  localStorage.removeItem(storageKey)
   setTimeout("window.location.reload()", 1000)
 }
 
@@ -322,5 +455,37 @@ defineExpose({
       border-radius: 4px 4px 0 0;
     }
   }
+}
+
+:deep(.settings-collapse) {
+  border: none !important;
+  background: transparent !important;
+  
+  .el-collapse-item__header {
+    font-weight: 700;
+    font-size: 13.5px;
+    color: #1E293B;
+    background: transparent !important;
+    border-bottom: 1px solid #F1F5F9 !important;
+    padding: 10px 0;
+    height: auto;
+    line-height: 1.5;
+  }
+  .el-collapse-item__wrap {
+    border-bottom: none !important;
+    background: transparent !important;
+  }
+  .el-collapse-item__content {
+    padding-bottom: 12px;
+    padding-top: 12px;
+    color: #475569;
+  }
+}
+
+.drawer-title-sub {
+  margin: 12px 0 8px 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #64748B;
 }
 </style>

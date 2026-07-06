@@ -7,30 +7,73 @@ import { getConfigKey } from "@/api/system/config";
 const isDark = useDark()
 const toggleDark = useToggle(isDark)
 
-const { sideTheme, showSettings, navType, tagsView, tagsIcon, fixedHeader, sidebarLogo, dynamicTitle, footerVisible, footerContent } = defaultSettings
-
-const storageSetting = JSON.parse(localStorage.getItem('layout-setting')) || ''
+const { sideTheme, showSettings, navType, tagsView, tagsIcon, fixedHeader, sidebarLogo, dynamicTitle, footerVisible, footerContent, sidebarCollapse, showSearch, showScreenfull, showTheme, showSize, showNotice, showMode, maxTags, menuTextColor, menuActiveBg } = defaultSettings
 
 const useSettingsStore = defineStore(
   'settings',
   {
-    state: () => ({
-      title: '',
-      theme: storageSetting.theme || '#409EFF',
-      sideTheme: storageSetting.sideTheme || sideTheme,
-      showSettings: showSettings,
-      navType: storageSetting.navType === undefined ? navType : storageSetting.navType,
-      tagsView: storageSetting.tagsView === undefined ? tagsView : storageSetting.tagsView,
-      tagsIcon: storageSetting.tagsIcon === undefined ? tagsIcon : storageSetting.tagsIcon,
-      fixedHeader: storageSetting.fixedHeader === undefined ? fixedHeader : storageSetting.fixedHeader,
-      sidebarLogo: storageSetting.sidebarLogo === undefined ? sidebarLogo : storageSetting.sidebarLogo,
-      dynamicTitle: storageSetting.dynamicTitle === undefined ? dynamicTitle : storageSetting.dynamicTitle,
-      footerVisible: storageSetting.footerVisible === undefined ? footerVisible : storageSetting.footerVisible,
-      footerContent: footerContent,
-      isDark: isDark.value,
-      systemName: '',
-      systemNamePromise: null
-    }),
+    state: () => {
+      const currentAppId = sessionStorage.getItem('App-Id')
+      const storageKey = currentAppId ? `layout-setting_${currentAppId}` : `layout-setting`
+      const storageSetting = JSON.parse(localStorage.getItem(storageKey)) || ''
+      return {
+        title: '',
+        theme: storageSetting.theme || '#409EFF',
+        sideTheme: storageSetting.sideTheme || sideTheme,
+        showSettings: showSettings,
+        navType: storageSetting.navType === undefined ? navType : storageSetting.navType,
+        tagsView: storageSetting.tagsView === undefined ? tagsView : storageSetting.tagsView,
+        tagsIcon: storageSetting.tagsIcon === undefined ? tagsIcon : storageSetting.tagsIcon,
+        fixedHeader: storageSetting.fixedHeader === undefined ? fixedHeader : storageSetting.fixedHeader,
+        sidebarLogo: storageSetting.sidebarLogo === undefined ? sidebarLogo : storageSetting.sidebarLogo,
+        dynamicTitle: storageSetting.dynamicTitle === undefined ? dynamicTitle : storageSetting.dynamicTitle,
+        footerVisible: storageSetting.footerVisible === undefined ? footerVisible : storageSetting.footerVisible,
+        footerContent: footerContent,
+        sidebarCollapse: storageSetting.sidebarCollapse === undefined ? sidebarCollapse : storageSetting.sidebarCollapse,
+        showSearch: storageSetting.showSearch === undefined ? showSearch : storageSetting.showSearch,
+        showScreenfull: storageSetting.showScreenfull === undefined ? showScreenfull : storageSetting.showScreenfull,
+        showTheme: storageSetting.showTheme === undefined ? showTheme : storageSetting.showTheme,
+        showSize: storageSetting.showSize === undefined ? showSize : storageSetting.showSize,
+        showNotice: storageSetting.showNotice === undefined ? showNotice : storageSetting.showNotice,
+        showMode: storageSetting.showMode === undefined ? showMode : storageSetting.showMode,
+        maxTags: storageSetting.maxTags === undefined ? maxTags : Number(storageSetting.maxTags),
+        menuTextColor: storageSetting.menuTextColor === undefined ? menuTextColor : storageSetting.menuTextColor,
+        menuActiveBg: storageSetting.menuActiveBg === undefined ? menuActiveBg : storageSetting.menuActiveBg,
+        isDark: isDark.value,
+        systemName: '',
+        systemNamePromise: null
+      }
+    },
+    getters: {
+      themeGradientStart: (state) => {
+        const hex = state.theme || '#409EFF'
+        const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i
+        const fullHex = hex.replace(shorthandRegex, (m, r, g, b) => r + r + g + g + b + b)
+        const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(fullHex)
+        if (!result) return '#1E293B'
+        const r = parseInt(result[1], 16)
+        const g = parseInt(result[2], 16)
+        const b = parseInt(result[3], 16)
+        const nr = Math.round(r * 0.15 + 15)
+        const ng = Math.round(g * 0.18 + 20)
+        const nb = Math.round(b * 0.22 + 30)
+        return `rgb(${nr}, ${ng}, ${nb})`
+      },
+      themeGradientEnd: (state) => {
+        const hex = state.theme || '#409EFF'
+        const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i
+        const fullHex = hex.replace(shorthandRegex, (m, r, g, b) => r + r + g + g + b + b)
+        const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(fullHex)
+        if (!result) return '#0F172A'
+        const r = parseInt(result[1], 16)
+        const g = parseInt(result[2], 16)
+        const b = parseInt(result[3], 16)
+        const nr = Math.round(r * 0.05 + 10)
+        const ng = Math.round(g * 0.06 + 12)
+        const nb = Math.round(b * 0.08 + 18)
+        return `rgb(${nr}, ${ng}, ${nb})`
+      }
+    },
     actions: {
       getSystemName() {
         if (this.systemName) return Promise.resolve(this.systemName);
@@ -46,26 +89,51 @@ const useSettingsStore = defineStore(
       },
       // 从后端读取布局设置
       getLayoutSettings() {
-        return getConfigKey("sys.index.layoutSet").then(res => {
+        const currentAppId = sessionStorage.getItem('App-Id')
+        const configKey = currentAppId ? `sys.index.layoutSet_${currentAppId}` : `sys.index.layoutSet`
+        
+        return getConfigKey(configKey).then(res => {
           if (res.code === 200 && res.msg) {
-            try {
-              const layout = JSON.parse(res.msg);
-              this.theme = layout.theme || this.theme;
-              this.sideTheme = layout.sideTheme || this.sideTheme;
-              this.navType = layout.navType === undefined ? this.navType : layout.navType;
-              this.tagsView = layout.tagsView === undefined ? this.tagsView : layout.tagsView;
-              this.tagsIcon = layout.tagsIcon === undefined ? this.tagsIcon : layout.tagsIcon;
-              this.fixedHeader = layout.fixedHeader === undefined ? this.fixedHeader : layout.fixedHeader;
-              this.sidebarLogo = layout.sidebarLogo === undefined ? this.sidebarLogo : layout.sidebarLogo;
-              this.dynamicTitle = layout.dynamicTitle === undefined ? this.dynamicTitle : layout.dynamicTitle;
-              this.footerVisible = layout.footerVisible === undefined ? this.footerVisible : layout.footerVisible;
-              // 更新本地存储
-              localStorage.setItem('layout-setting', res.msg);
-            } catch (e) {
-              console.error("解析布局设置失败", e);
-            }
+            this.applyLayoutSettings(res.msg)
+          } else if (currentAppId) {
+            // 如果子应用专属配置不存在，回退读取主系统全局配置
+            return getConfigKey("sys.index.layoutSet").then(fallbackRes => {
+              if (fallbackRes.code === 200 && fallbackRes.msg) {
+                this.applyLayoutSettings(fallbackRes.msg)
+              }
+            })
           }
         });
+      },
+      applyLayoutSettings(msg) {
+        try {
+          const layout = JSON.parse(msg);
+          this.theme = layout.theme || this.theme;
+          this.sideTheme = layout.sideTheme || this.sideTheme;
+          this.navType = layout.navType === undefined ? this.navType : layout.navType;
+          this.tagsView = layout.tagsView === undefined ? this.tagsView : layout.tagsView;
+          this.tagsIcon = layout.tagsIcon === undefined ? this.tagsIcon : layout.tagsIcon;
+          this.fixedHeader = layout.fixedHeader === undefined ? this.fixedHeader : layout.fixedHeader;
+          this.sidebarLogo = layout.sidebarLogo === undefined ? this.sidebarLogo : layout.sidebarLogo;
+          this.dynamicTitle = layout.dynamicTitle === undefined ? this.dynamicTitle : layout.dynamicTitle;
+          this.footerVisible = layout.footerVisible === undefined ? this.footerVisible : layout.footerVisible;
+          this.sidebarCollapse = layout.sidebarCollapse === undefined ? this.sidebarCollapse : layout.sidebarCollapse;
+          this.showSearch = layout.showSearch === undefined ? this.showSearch : layout.showSearch;
+          this.showScreenfull = layout.showScreenfull === undefined ? this.showScreenfull : layout.showScreenfull;
+          this.showTheme = layout.showTheme === undefined ? this.showTheme : layout.showTheme;
+          this.showSize = layout.showSize === undefined ? this.showSize : layout.showSize;
+          this.showNotice = layout.showNotice === undefined ? this.showNotice : layout.showNotice;
+          this.showMode = layout.showMode === undefined ? this.showMode : layout.showMode;
+          this.maxTags = layout.maxTags === undefined ? this.maxTags : Number(layout.maxTags);
+          this.menuTextColor = layout.menuTextColor === undefined ? this.menuTextColor : layout.menuTextColor;
+          this.menuActiveBg = layout.menuActiveBg === undefined ? this.menuActiveBg : layout.menuActiveBg;
+          // 更新本地存储
+          const currentAppId = sessionStorage.getItem('App-Id')
+          const storageKey = currentAppId ? `layout-setting_${currentAppId}` : `layout-setting`
+          localStorage.setItem(storageKey, msg);
+        } catch (e) {
+          console.error("解析布局设置失败", e);
+        }
       },
       // 修改布局设置
       changeSetting(data) {

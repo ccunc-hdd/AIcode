@@ -1,6 +1,7 @@
 import Cookies from 'js-cookie'
 import { isMobile } from '@/utils/device'
 import { TerminalType } from '@/utils/routeContext'
+import useSettingsStore from './settings'
 
 const useAppStore = defineStore(
   'app',
@@ -9,7 +10,7 @@ const useAppStore = defineStore(
       appKey: null,
       terminal: localStorage.getItem('last-work-type') || TerminalType.ADMIN,
       sidebar: {
-        opened: Cookies.get('sidebarStatus') ? !!+Cookies.get('sidebarStatus') : true,
+        opened: Cookies.get('sidebarStatus') !== undefined ? !!+Cookies.get('sidebarStatus') : !useSettingsStore().sidebarCollapse,
         withoutAnimation: false,
         hide: false
       },

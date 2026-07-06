@@ -74,6 +74,53 @@ const settingRef = ref(null)
 function setLayout() {
   settingRef.value.openSetting()
 }
+
+import usePermissionStore from '@/store/modules/permission'
+import { isExternal } from '@/utils/validate'
+
+const permissionStore = usePermissionStore()
+const router = useRouter()
+
+onMounted(() => {
+  redirectToFirstMenu()
+})
+
+watch(() => route.path, () => {
+  redirectToFirstMenu()
+})
+
+function redirectToFirstMenu() {
+  const currentPath = route.path
+  if (currentPath === '/index' || currentPath === '/dev' || currentPath === '/dashboard') {
+    nextTick(() => {
+      const firstPath = getFirstMenuPath(permissionStore.sidebarRouters)
+      if (firstPath && firstPath !== currentPath) {
+        router.replace(firstPath)
+      }
+    })
+  }
+}
+
+function getFirstMenuPath(routes, basePath = '') {
+  for (const r of routes) {
+    if (r.hidden) continue
+    if (r.path === 'index' || r.path === '/index' || r.path === 'dev' || r.path === '/dev') continue
+    if (isExternal(r.path)) continue
+    
+    if (r.children && r.children.length > 0) {
+      const nextBasePath = (basePath + '/' + r.path).replace(/\/+/g, '/')
+      const subPath = getFirstMenuPath(r.children, nextBasePath)
+      if (subPath) return subPath
+    } else {
+      let targetPath = r.path
+      if (targetPath.startsWith('/')) {
+        return targetPath
+      }
+      return (basePath + '/' + targetPath).replace(/\/+/g, '/')
+    }
+  }
+  return null
+}
 </script>
 
 <style lang="scss" scoped>
@@ -90,6 +137,10 @@ function setLayout() {
     position: fixed;
     top: 0;
   }
+}
+
+.main-container {
+  padding-top: 50px;
 }
 
 .main-container.has-fixed-header {
@@ -109,7 +160,7 @@ function setLayout() {
 
 .fixed-header {
   position: fixed;
-  top: 0;
+  top: 50px;
   right: 0;
   z-index: 9;
   width: calc(100% - #{vars.$base-sidebar-width});

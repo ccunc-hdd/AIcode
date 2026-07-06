@@ -17,8 +17,10 @@
 
 <script setup>
 import useAppStore from "@/store/modules/app"
+import useSettingsStore from "@/store/modules/settings"
 
 const appStore = useAppStore()
+const settingsStore = useSettingsStore()
 const size = computed(() => appStore.size)
 const { proxy } = getCurrentInstance()
 const sizeOptions = ref([
@@ -26,6 +28,10 @@ const sizeOptions = ref([
   { label: "默认", value: "default" },
   { label: "稍小", value: "small" },
 ])
+
+const iconColor = computed(() => {
+  return settingsStore.sideTheme === 'theme-dark' ? '#ffffff' : ''
+})
 
 function handleSetSize(size) {
   proxy.$modal.loading("正在设置布局大小，请稍候...")
@@ -39,5 +45,10 @@ function handleSetSize(size) {
   font-size: 18px;
   line-height: 50px;
   padding-right: 7px;
+}
+
+.size-icon {
+  color: v-bind(iconColor) !important;
+  fill: v-bind(iconColor) !important;
 }
 </style>

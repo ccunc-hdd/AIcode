@@ -1,44 +1,43 @@
 <template>
-  <div class="navbar" :class="'nav' + settingsStore.navType">
+  <div class="navbar" :class="[settingsStore.sideTheme, 'nav' + settingsStore.navType]">
+    <logo v-if="settingsStore.sidebarLogo" :collapse="false" class="navbar-logo-container" />
+
     <hamburger id="hamburger-container" :is-active="appStore.sidebar.opened" class="hamburger-container"
       @toggleClick="toggleSideBar" />
     <breadcrumb v-if="settingsStore.navType == 1" id="breadcrumb-container" class="breadcrumb-container" />
     <top-nav v-if="settingsStore.navType == 2" id="topmenu-container" class="topmenu-container" />
     <template v-if="settingsStore.navType == 3">
-      <logo v-show="settingsStore.sidebarLogo" :collapse="false"></logo>
       <top-bar id="topbar-container" class="topbar-container" />
     </template>
 
     <div class="right-menu">
       <template v-if="appStore.device !== 'mobile'">
-        <header-search id="header-search" class="right-menu-item" />
+        <header-search v-if="settingsStore.showSearch" id="header-search" class="right-menu-item" />
 
+        <screenfull v-if="settingsStore.showScreenfull" id="screenfull" class="right-menu-item hover-effect" />
 
-
-        <screenfull id="screenfull" class="right-menu-item hover-effect" />
-
-        <el-tooltip content="返回主控制台" effect="dark" placement="bottom" v-if="currentAppId && !userStore.loginAppId">
+        <el-tooltip v-if="currentAppId && !userStore.loginAppId" content="返回主控制台" effect="dark" placement="bottom">
           <div class="right-menu-item hover-effect theme-switch-wrapper" @click="handleExitApp">
             <el-icon><Back /></el-icon>
           </div>
         </el-tooltip>
 
-        <el-tooltip content="主题模式" effect="dark" placement="bottom">
+        <el-tooltip v-if="settingsStore.showTheme" content="主题模式" effect="dark" placement="bottom">
           <div class="right-menu-item hover-effect theme-switch-wrapper" @click="toggleTheme">
             <svg-icon v-if="settingsStore.isDark" icon-class="sunny" />
             <svg-icon v-if="!settingsStore.isDark" icon-class="moon" />
           </div>
         </el-tooltip>
 
-        <el-tooltip content="布局大小" effect="dark" placement="bottom">
+        <el-tooltip v-if="settingsStore.showSize" content="布局大小" effect="dark" placement="bottom">
           <size-select id="size-select" class="right-menu-item hover-effect" />
         </el-tooltip>
 
-        <el-tooltip content="消息通知" effect="dark" placement="bottom">
+        <el-tooltip v-if="settingsStore.showNotice" content="消息通知" effect="dark" placement="bottom">
           <header-notice id="header-notice" class="right-menu-item hover-effect" />
         </el-tooltip>
 
-        <el-tooltip content="工作模式切换" effect="dark" placement="bottom">
+        <el-tooltip v-if="settingsStore.showMode" content="工作模式切换" effect="dark" placement="bottom">
           <el-dropdown @command="handleRoleSwitch" class="right-menu-item hover-effect" trigger="click">
             <div class="role-switch-wrapper">
               <svg-icon icon-class="monitor" />
@@ -65,7 +64,7 @@
             <router-link :to="getAppPath('/user/profile')">
               <el-dropdown-item>个人中心</el-dropdown-item>
             </router-link>
-            <el-dropdown-item command="setLayout" v-if="settingsStore.showSettings && checkPermi(['system:config:edit'])">
+            <el-dropdown-item command="setLayout" v-if="settingsStore.showSettings && userStore.roles.includes('admin')">
               <span>布局设置</span>
             </el-dropdown-item>
             <el-dropdown-item divided command="logout">
@@ -105,6 +104,26 @@ const settingsStore = useSettingsStore()
 const permissionStore = usePermissionStore()
 const router = useRouter()
 const route = useRoute()
+
+const themeGradientStart = computed(() => {
+  return settingsStore.theme || '#409EFF'
+})
+
+const themeGradientEnd = computed(() => {
+  const hex = settingsStore.theme || '#409EFF'
+  const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i
+  const fullHex = hex.replace(shorthandRegex, (m, r, g, b) => r + r + g + g + b + b)
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(fullHex)
+  if (!result) return '#1E293B'
+  const r = parseInt(result[1], 16)
+  const g = parseInt(result[2], 16)
+  const b = parseInt(result[3], 16)
+  // 亮度降低 25% (乘以 0.75)，获得平滑的主题色微深色过渡
+  const nr = Math.round(r * 0.75)
+  const ng = Math.round(g * 0.75)
+  const nb = Math.round(b * 0.75)
+  return `rgb(${nr}, ${ng}, ${nb})`
+})
 
 const currentAppId = ref('')
 
@@ -244,7 +263,12 @@ async function toggleTheme(event) {
 .navbar {
   height: 50px;
   overflow: hidden;
-  position: relative;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1002;
+  width: 100%;
   background: var(--navbar-bg);
   box-shadow: none;
   border-bottom: 1px solid #F1F5F9; // Slate 100
@@ -252,6 +276,20 @@ async function toggleTheme(event) {
   align-items: center;
   // padding: 0 8px;
   box-sizing: border-box;
+
+  .navbar-logo-container {
+    width: 200px;
+    height: 50px;
+    flex-shrink: 0;
+    background: transparent !important;
+    
+    :deep(.sidebar-logo-link) {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+    }
+  }
 
   .hamburger-container {
     line-height: 46px;
@@ -273,9 +311,30 @@ async function toggleTheme(event) {
     flex-shrink: 0;
   }
 
+  /* 强行约束混合菜单与顶部菜单的高度为 50px，并设置内部菜单项 flex 垂直居中 */
+  :deep(.topmenu-container),
+  :deep(.topbar-menu) {
+    height: 50px !important;
+    border-bottom: none !important;
+
+    .el-menu-item,
+    .el-sub-menu,
+    .el-sub-menu__title {
+      height: 50px !important;
+      line-height: 50px !important;
+      display: inline-flex !important;
+      align-items: center !important;
+      vertical-align: middle !important;
+    }
+  }
+
   .topmenu-container {
     position: absolute;
     left: 50px;
+  }
+
+  .navbar-logo-container ~ .topmenu-container {
+    left: 250px;
   }
 
   .topbar-container {
@@ -373,6 +432,96 @@ async function toggleTheme(event) {
           right: -20px;
           top: 25px;
           font-size: 12px;
+        }
+      }
+    }
+  }
+
+  /* 兼容侧边栏深色主题配置 */
+  &.theme-dark {
+    background: linear-gradient(90deg, v-bind(themeGradientStart) 0%, v-bind(themeGradientEnd) 100%);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+
+    :deep(.hamburger) {
+      fill: #ffffff !important;
+      color: #ffffff !important;
+    }
+
+    :deep(.el-breadcrumb__inner),
+    :deep(.el-breadcrumb__inner a),
+    :deep(.el-breadcrumb__separator),
+    :deep(.no-redirect) {
+      color: #ffffff !important;
+    }
+
+    :deep(.el-breadcrumb__inner a:hover) {
+      color: rgba(255, 255, 255, 0.8) !important;
+    }
+
+    .hamburger-container:hover {
+      background: rgba(255, 255, 255, 0.08) !important;
+    }
+
+    /* 兼容混合菜单 (TopNav) 和顶部菜单 (TopBar) 的深色样式，移除其 el-menu 默认的白底并设为白字 */
+    :deep(.topmenu-container),
+    :deep(.topbar-menu) {
+      background: transparent !important;
+      border-bottom: none !important;
+
+      .el-menu-item,
+      .el-sub-menu__title {
+        color: #ffffff !important;
+        background: transparent !important;
+
+        .svg-icon {
+          color: #ffffff !important;
+          fill: #ffffff !important;
+        }
+
+        &:hover,
+        &:focus {
+          background-color: rgba(255, 255, 255, 0.08) !important;
+          color: #ffffff !important;
+        }
+      }
+
+      .el-menu-item.is-active,
+      .el-sub-menu.is-active .el-sub-menu__title {
+        color: #ffffff !important;
+      }
+    }
+
+    .right-menu {
+      .right-menu-item {
+        color: #ffffff !important;
+
+        :deep(.el-icon),
+        :deep(.svg-icon),
+        :deep(.search-icon),
+        :deep(.size-icon),
+        :deep(svg),
+        :deep(.el-dropdown),
+        :deep(.size-icon--style) {
+          color: #ffffff !important;
+          fill: #ffffff !important;
+        }
+
+        &.hover-effect:hover {
+          background: rgba(255, 255, 255, 0.08) !important;
+          color: #ffffff !important;
+        }
+      }
+
+      .avatar-container {
+        .avatar-wrapper {
+          .user-avatar {
+            border: 2px solid #ffffff !important;
+            box-sizing: border-box;
+          }
+
+          .user-nickname {
+            color: #ffffff !important;
+          }
         }
       }
     }

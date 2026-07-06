@@ -11,7 +11,7 @@
       </app-link>
     </template>
 
-    <el-sub-menu v-else-if="item.meta && item.meta.title" ref="subMenu" :index="resolvePath(item.path)" teleported>
+    <el-sub-menu v-else-if="item.meta && item.meta.title" ref="subMenu" :index="resolvePath(item.path)" teleported :popper-class="settingsStore.sideTheme">
       <template v-if="item.meta" #title>
         <svg-icon :icon-class="item.meta && item.meta.icon" />
         <span class="menu-title" :title="hasTitle(item.meta.title)">{{ item.meta.title }}</span>
@@ -31,6 +31,9 @@
 import { isExternal } from '@/utils/validate'
 import AppLink from './Link'
 import { getNormalPath, getAppPath } from '@/utils/huidiandian'
+import useSettingsStore from '@/store/modules/settings'
+
+const settingsStore = useSettingsStore()
 
 const props = defineProps({
   // route object

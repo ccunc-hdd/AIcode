@@ -11,6 +11,18 @@ import { tokenRefreshEvent } from '@/utils/request'
 
 const router = useRouter()
 const route = useRoute()
+const settingsStore = useSettingsStore()
+
+const menuTextColor = computed(() => settingsStore.menuTextColor || '#ffffff')
+const menuActiveBgColor = computed(() => settingsStore.menuActiveBg || settingsStore.theme || '#409EFF')
+
+watch(menuTextColor, (val) => {
+  document.body.style.setProperty('--custom-menu-text-color', val)
+}, { immediate: true })
+
+watch(menuActiveBgColor, (val) => {
+  document.body.style.setProperty('--custom-menu-active-bg', val)
+}, { immediate: true })
 
 // 记录最近一次路由切换的时间，用于区分"页面初始化"和"用户交互"场景
 let lastNavigationTime = Date.now()

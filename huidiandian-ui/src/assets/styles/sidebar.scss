@@ -16,15 +16,14 @@
   .sidebar-container {
     transition: width 0.28s;
     width: vars.$base-sidebar-width !important;
-    height: 100%;
+    height: calc(100% - 50px) !important;
     position: fixed;
     font-size: 0px;
-    top: 0;
+    top: 50px;
     bottom: 0;
     left: 0;
     z-index: 1001;
     overflow: hidden;
-    background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%); // Slate 800 to Slate 900
     -webkit-box-shadow: none;
     box-shadow: none;
 
@@ -112,7 +111,7 @@
       }
 
       &.is-active {
-        background-color: #2563EB !important; // Brand Blue
+        background-color: var(--custom-menu-active-bg, #2563EB) !important;
         color: #FFFFFF !important;
         font-weight: 600;
       }

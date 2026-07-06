@@ -6,6 +6,9 @@
         <div class="center-stage-container">
             <!-- Functional Soft Sidebar -->
             <aside class="center-sidebar">
+                <div class="sidebar-logout-btn" @click="logout" title="退出系统">
+                    <el-icon><SwitchButton /></el-icon>
+                </div>
                 <div class="sidebar-user-anchor">
                     <div class="anchor-avatar-wrap">
                         <el-avatar :size="64" :src="userStore.avatar" class="anchor-avatar" />
@@ -30,39 +33,6 @@
 
             <!-- Content Area -->
             <main class="center-main-viewport">
-                <header class="center-header">
-                    <div class="center-breadcrumb">
-                        <span class="root home-link" @click="router.push(getAppPath('/user-mode'))">首页</span>
-                        <el-icon class="sep">
-                            <ArrowRight />
-                        </el-icon>
-                        <span class="current">{{ activeTitle }}</span>
-                    </div>
-                    <div class="center-header-actions">
-                        <el-dropdown @command="handleWorkspaceCommand">
-                            <span class="header-icon workspace-trigger">
-                                <el-icon>
-                                    <Monitor />
-                                </el-icon>
-                                <span class="workspace-label">切换</span>
-                            </span>
-                            <template #dropdown>
-                                <el-dropdown-menu>
-                                    <el-dropdown-item command="index">管理端</el-dropdown-item>
-                                    <el-dropdown-item command="dev">开发端</el-dropdown-item>
-                                    <el-dropdown-item command="portal">首页</el-dropdown-item>
-                                </el-dropdown-menu>
-                            </template>
-                        </el-dropdown>
-                        <el-divider direction="vertical" />
-                        <el-button link class="logout-btn-header" @click="logout">
-                            <el-icon class="header-icon">
-                                <SwitchButton />
-                            </el-icon>
-                            <span class="logout-text">退出</span>
-                        </el-button>
-                    </div>
-                </header>
 
                 <section class="center-content">
                     <Transition name="center-fade" mode="out-in">
@@ -148,13 +118,46 @@ onMounted(() => {
     if (permissionStore.sidebarRouters.length <= constantRoutes.length) {
         permissionStore.generateRoutes('user')
     }
+    redirectToFirstUserMenu()
 })
 
 watch(() => route.path, (newPath) => {
     activeMenu.value = newPath
     // 直接从路由元信息获取标题，比递归查找更可靠
     activeTitle.value = route.meta?.title || '首页'
+    redirectToFirstUserMenu()
 }, { immediate: true })
+
+function redirectToFirstUserMenu() {
+    if (route.path === getAppPath('/user-mode')) {
+        nextTick(() => {
+            const firstPath = getFirstMenuPath(userSidebarRouters.value, getAppPath('/user-mode'))
+            if (firstPath && firstPath !== route.path) {
+                router.replace(firstPath)
+            }
+        })
+    }
+}
+
+function getFirstMenuPath(routes, basePath = '') {
+    for (const r of routes) {
+        if (r.hidden) continue
+        if (isExternal(r.path)) continue
+        
+        if (r.children && r.children.length > 0) {
+            const nextBasePath = (basePath + '/' + r.path).replace(/\/+/g, '/')
+            const subPath = getFirstMenuPath(r.children, nextBasePath)
+            if (subPath) return subPath
+        } else {
+            let targetPath = r.path
+            if (targetPath.startsWith('/')) {
+                return targetPath
+            }
+            return (basePath + '/' + targetPath).replace(/\/+/g, '/')
+        }
+    }
+    return null
+}
 
 // 菜单选中事件：index 就是 UserMenuItem 生成的完整路径（如 /user-mode/flow/definition）
 // 只调用 el-menu-item 的告导航，不会触发 el-sub-menu 的头部点击
@@ -252,7 +255,7 @@ function logout() {
     z-index: 10;
     width: 96vw;
     max-width: 1400px;
-    height: 92vh;
+    height: 98vh;
     background: rgba(255, 255, 255, 0.4);
     backdrop-filter: blur(20px);
     border: 1px solid rgba(255, 255, 255, 0.5);
@@ -265,11 +268,33 @@ function logout() {
 
 /* --- Sidebar --- */
 .center-sidebar {
+    position: relative;
     background: rgba(255, 255, 255, 0.6);
     border-right: 1px solid rgba(0, 0, 0, 0.03);
     display: flex;
     flex-direction: column;
     padding: 40px 20px;
+}
+
+.sidebar-logout-btn {
+    position: absolute;
+    top: 15px;
+    left: 15px;
+    cursor: pointer;
+    font-size: 20px;
+    color: #94A3B8;
+    transition: all 0.3s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+
+    &:hover {
+        background: rgba(239, 68, 68, 0.1);
+        color: #EF4444;
+    }
 }
 
 .sidebar-user-anchor {
@@ -337,8 +362,7 @@ function logout() {
         line-height: 48px !important;
         border-radius: 12px;
         margin-bottom: 4px;
-        color: #64748B !important;
-        font-weight: 600;
+        color: #666666 !important;
         font-size: 14px;
         transition: all 0.3s;
 
@@ -497,7 +521,7 @@ function logout() {
 
 .center-content {
     flex: 1;
-    padding: 40px;
+    padding: 5px;
     overflow-y: auto;
 }
 
@@ -582,7 +606,6 @@ function logout() {
 .feature-canvas-card {
     background: #fff;
     border-radius: 24px;
-    padding: 32px;
     box-shadow: 0 4px 20px rgba(0, 0, 0, 0.02);
     height: 100%;
 

@@ -1,3 +1,5 @@
+import useSettingsStore from './settings'
+
 const useTagsViewStore = defineStore(
   'tags-view',
   {
