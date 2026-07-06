@@ -62,6 +62,10 @@ const getLogoTextColor = computed(() => {
 </script>
 
 <style lang="scss" scoped>
+.sidebar-title {
+  font-size: 18px !important;
+}
+
 .sidebarLogoFade-enter-active {
   transition: opacity 1.5s;
 }
