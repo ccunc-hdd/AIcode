@@ -85,7 +85,7 @@
             </el-select>
             <!-- 日期条件选择 -->
             <el-date-picker
-              v-else-if="col.componentType === 'date'"
+              v-else-if="col.componentType === 'date' || col.componentType === 'date-picker'"
               v-model="queryParams[col.columnName]"
               type="date"
               value-format="YYYY-MM-DD"
@@ -94,7 +94,7 @@
             />
             <!-- 日期时间条件选择 -->
             <el-date-picker
-              v-else-if="col.componentType === 'datetime'"
+              v-else-if="col.componentType === 'datetime' || col.componentType === 'datetime-picker'"
               v-model="queryParams[col.columnName]"
               type="datetime"
               value-format="YYYY-MM-DD HH:mm:ss"
@@ -324,7 +324,7 @@
       v-if="formOpenType === 'dialog'"
       v-model="formDialog.open"
       :title="formDialog.title"
-      width="800px"
+      width="80%"
       append-to-body
       destroy-on-close
       class="lc-form-dialog"
@@ -401,7 +401,7 @@
             />
           </el-select>
           <el-date-picker
-            v-else-if="getBatchFieldCol(batchForm.field).componentType === 'date'"
+            v-else-if="getBatchFieldCol(batchForm.field).componentType === 'date' || getBatchFieldCol(batchForm.field).componentType === 'date-picker'"
             v-model="batchForm.value"
             type="date"
             value-format="YYYY-MM-DD"
@@ -409,7 +409,7 @@
             style="width: 100%"
           />
           <el-date-picker
-            v-else-if="getBatchFieldCol(batchForm.field).componentType === 'datetime'"
+            v-else-if="getBatchFieldCol(batchForm.field).componentType === 'datetime' || getBatchFieldCol(batchForm.field).componentType === 'datetime-picker'"
             v-model="batchForm.value"
             type="datetime"
             value-format="YYYY-MM-DD HH:mm:ss"

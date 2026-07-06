@@ -89,7 +89,7 @@ function addIframe() {
 }
 
 .fixed-header + .app-main {
-  margin-top: 50px;
+  margin-top: 35px;
 }
 
 .hasTagsView {
@@ -99,7 +99,6 @@ function addIframe() {
   }
 
   .fixed-header + .app-main {
-    margin-top: 84px;
     height: calc(100vh - 84px);
     min-height: 0px;
   }

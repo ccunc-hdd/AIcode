@@ -87,7 +87,6 @@ const useSettingsStore = defineStore(
         });
         return this.systemNamePromise;
       },
-      // 从后端读取布局设置
       getLayoutSettings() {
         const currentAppId = sessionStorage.getItem('App-Id')
         const configKey = currentAppId ? `sys.index.layoutSet_${currentAppId}` : `sys.index.layoutSet`
@@ -96,14 +95,22 @@ const useSettingsStore = defineStore(
           if (res.code === 200 && res.msg) {
             this.applyLayoutSettings(res.msg)
           } else if (currentAppId) {
-            // 如果子应用专属配置不存在，回退读取主系统全局配置
-            return getConfigKey("sys.index.layoutSet").then(fallbackRes => {
-              if (fallbackRes.code === 200 && fallbackRes.msg) {
-                this.applyLayoutSettings(fallbackRes.msg)
-              }
-            })
+            return this.fallbackToGlobalSettings()
+          }
+        }).catch(() => {
+          if (currentAppId) {
+            return this.fallbackToGlobalSettings()
           }
         });
+      },
+      fallbackToGlobalSettings() {
+        return getConfigKey("sys.index.layoutSet").then(fallbackRes => {
+          if (fallbackRes.code === 200 && fallbackRes.msg) {
+            this.applyLayoutSettings(fallbackRes.msg)
+          }
+        }).catch(err => {
+          console.error("加载全局兜底布局设置失败", err)
+        })
       },
       applyLayoutSettings(msg) {
         try {
