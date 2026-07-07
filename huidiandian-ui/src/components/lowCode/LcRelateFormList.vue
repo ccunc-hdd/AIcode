@@ -1,15 +1,28 @@
 <template>
   <div class="lc-relate-form-list-container" :class="customClass" :style="customStyle" v-loading="loading">
-    <el-tabs v-if="fieldConfigs.length > 1" v-model="activeTab" :tab-position="tabPosition" class="custom-tabs">
-      <el-tab-pane
+    <!-- A. 手风琴/折叠面板风格 -->
+    <el-collapse
+      v-if="displayMode === 'collapse' && fieldConfigs.length > 0"
+      v-model="activeNames"
+      :accordion="accordion"
+      class="custom-collapse"
+    >
+      <el-collapse-item
         v-for="field in fieldConfigs"
         :key="field.columnName"
-        :label="field.columnComment || field.columnName"
         :name="field.columnName"
       >
-        <template #label>
-          <slot name="label" :field="field" :columnName="field.columnName" :columnComment="field.columnComment">
-            <span>{{ field.columnComment || field.columnName }}</span>
+        <template #title>
+          <slot
+            name="label"
+            :field="field"
+            :column-name="field.columnName"
+            :column-comment="field.columnComment"
+            :relate-ids="getRelateIds(field.columnName)"
+            :is-active="props.accordion ? activeNames === field.columnName : activeNames.includes(field.columnName)"
+            :is-one-to-one="isOneToOne(field)"
+          >
+            <span class="collapse-item-title">{{ getFieldLabel(field) }}</span>
           </slot>
         </template>
         <div class="tab-content-pane">
@@ -62,6 +75,97 @@
                   :row-buttons="listRowButtons"
                   :extra-form-data="extraFormDataForField(field)"
                   layout-mode="compact"
+                  :view-type="viewType"
+                  :show-pagination="getRelateIds(field.columnName).length > 10"
+                />
+              </slot>
+            </div>
+          </template>
+        </div>
+      </el-collapse-item>
+    </el-collapse>
+
+    <!-- B. 页签风格 -->
+    <el-tabs
+      v-else-if="displayMode === 'tabs' && (fieldConfigs.length > 1 || (fieldConfigs.length === 1 && alwaysShowTab))"
+      v-model="activeTab"
+      :tab-position="tabPosition"
+      class="custom-tabs"
+      v-bind="tabAttrs"
+    >
+      <template v-if="$slots['add-icon']" #add-icon>
+        <slot name="add-icon"></slot>
+      </template>
+      <el-tab-pane
+        v-for="field in fieldConfigs"
+        :key="field.columnName"
+        :label="field.columnComment || field.columnName"
+        :name="field.columnName"
+      >
+        <template #label>
+          <slot
+            name="label"
+            :field="field"
+            :column-name="field.columnName"
+            :column-comment="field.columnComment"
+            :relate-ids="getRelateIds(field.columnName)"
+            :is-active="activeTab === field.columnName"
+            :is-one-to-one="isOneToOne(field)"
+          >
+            <span>{{ getFieldLabel(field) }}</span>
+          </slot>
+        </template>
+        <div class="tab-content-pane">
+          <!-- 1. 一对一：有数据显示修改页，没数据显示添加页 -->
+          <template v-if="isOneToOne(field)">
+            <template v-if="getRelateIds(field.columnName).length > 0">
+              <div class="single-form-wrapper animate-fade-in">
+                <slot name="form" :field="field">
+                  <LcForm
+                    :key="`form_${field.columnName}_${getRelateIds(field.columnName)[0]}`"
+                    :table-name="field.relate"
+                    :id="getRelateIds(field.columnName)[0]"
+                    mode="view"
+                    layout-mode="compact"
+                  />
+                </slot>
+              </div>
+            </template>
+            <template v-else>
+              <div class="single-form-wrapper animate-fade-in">
+                <slot name="form" :field="field">
+                  <LcForm
+                    :key="`form_${field.columnName}_add`"
+                    :table-name="field.relate"
+                    mode="add"
+                    layout-mode="compact"
+                    :extra-data="currentMainId ? { _relateMainTable: props.tableName, _relateMainId: currentMainId, _relateFieldName: field.columnName } : {}"
+                  />
+                </slot>
+              </div>
+            </template>
+          </template>
+
+          <!-- 2. 非一对一：始终显示列表 -->
+          <template v-else>
+            <div class="list-wrapper animate-fade-in">
+              <slot name="list" :field="field">
+                <LcList
+                  :key="`list_${field.columnName}`"
+                  :table-name="field.relate"
+                  :custom-columns="field.subColumns ? field.subColumns.filter(c => c.isList === 1) : null"
+                  :default-query-params="{
+                    relateMainTable: props.tableName,
+                    relateMainId: currentMainId,
+                    relateFieldName: field.columnName
+                  }"
+                  :show-toolbar="showListToolbar"
+                  :show-operations="showListOperations"
+                  :toolbar-buttons="listToolbarButtons"
+                  :row-buttons="listRowButtons"
+                  :extra-form-data="extraFormDataForField(field)"
+                  layout-mode="compact"
+                  :view-type="viewType"
                   :show-pagination="getRelateIds(field.columnName).length > 10"
                 />
               </slot>
@@ -71,7 +175,8 @@
       </el-tab-pane>
     </el-tabs>
 
-    <div v-else-if="fieldConfigs.length === 1" class="tab-content-pane">
+    <!-- C. 独立平铺风格（仅在 tabs 模式下，单子表且未开启 alwaysShowTab 时） -->
+    <div v-else-if="displayMode === 'tabs' && fieldConfigs.length === 1" class="tab-content-pane">
       <!-- 1. 一对一：有数据显示修改页，没数据显示添加页 -->
       <template v-if="isOneToOne(fieldConfigs[0])">
         <template v-if="getRelateIds(fieldConfigs[0].columnName).length > 0">
@@ -121,6 +226,7 @@
               :row-buttons="listRowButtons"
               :extra-form-data="extraFormDataForField(fieldConfigs[0])"
               layout-mode="compact"
+              :view-type="viewType"
               :show-pagination="getRelateIds(fieldConfigs[0].columnName).length > 10"
             />
           </slot>
@@ -131,10 +237,10 @@
 </template>
 
 <script setup name="LcRelateFormList">
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, useAttrs, nextTick } from 'vue';
 import useMetadataStore from '@/store/modules/metadata';
 import request from '@/utils/request';
-import { listBusinessColumnSimple } from '@/api/lowCode/model';
+import { getRelateFields } from '@/api/lowCode/model';
 
 const props = defineProps({
   // 主表物理名
@@ -177,6 +283,22 @@ const props = defineProps({
     default: 'top',
     validator: (value) => ['top', 'left', 'right'].includes(value)
   },
+  // 即使只有一个关联子表，也显示 Tabs 页签头部
+  alwaysShowTab: {
+    type: Boolean,
+    default: false
+  },
+  // 展示风格：tabs (页签风格)、collapse (手风琴折叠面板风格)
+  displayMode: {
+    type: String,
+    default: 'tabs',
+    validator: (value) => ['tabs', 'collapse'].includes(value)
+  },
+  // 手风琴模式：仅在 displayMode === 'collapse' 时生效，每次是否只展开一个面板
+  accordion: {
+    type: Boolean,
+    default: false
+  },
   // 列表是否显示工具栏（添加按钮等），非一对一场景下生效
   showListToolbar: {
     type: Boolean,
@@ -196,16 +318,40 @@ const props = defineProps({
   listRowButtons: {
     type: Array,
     default: () => ['view', 'edit', 'delete']
+  },
+  // 列表展示风格，可选值：table (标准表格样式)、card (卡片网格样式)，默认 card
+  viewType: {
+    type: String,
+    default: 'card',
+    validator: (value) => ['table', 'card'].includes(value)
+  },
+  // 自定义标签和图标映射。例如：{ related_jhsx: '计划事项', related_user: { label: '关联用户', icon: 'User' } }
+  customLabels: {
+    type: Object,
+    default: () => ({})
   }
 });
 
 const emit = defineEmits(['update:modelValue', 'change']);
+
+const attrs = useAttrs();
+const tabAttrs = computed(() => {
+  const res = {};
+  for (const key in attrs) {
+    if (key !== 'class' && key !== 'style') {
+      res[key] = attrs[key];
+    }
+  }
+  return res;
+});
 
 const metadataStore = useMetadataStore();
 const appId = computed(() => sessionStorage.getItem('App-Id'));
 
 // 当前激活的 Tab 页签
 const activeTab = ref('');
+// 保存 Collapse 面板的激活项
+const activeNames = ref([]);
 const loading = ref(false);
 
 // 保存每个相关字段在中间表中的 relateIds 数组
@@ -251,17 +397,26 @@ const extraFormDataForField = (field) => {
   };
 };
 
+// 获取展示标签
+const getFieldLabel = (field) => {
+  const custom = props.customLabels[field.columnName];
+  if (custom) {
+    if (typeof custom === 'string') return custom;
+    if (typeof custom === 'object' && custom.label) return custom.label;
+  }
+  return field.columnComment || field.columnName;
+};
+
+
 // 1. 初始化，加载字段配置
 async function initConfigs() {
   loading.value = true;
   let configs = [];
   
   try {
-    const res = await listBusinessColumnSimple(props.tableName);
+    const res = await getRelateFields(props.tableName);
     if (res.code === 200 && res.data) {
-      const allColumns = Array.isArray(res.data) ? res.data : (res.data.records || []);
-      // 过滤出 componentType 为 input-relate 且 relate 关联表不为空，并且在查看页显示的列
-      const allRelateColumns = allColumns.filter(c => c.componentType === 'input-relate' && c.relate && c.isDetail === 1);
+      const allRelateColumns = Array.isArray(res.data) ? res.data : [];
       const relateColumns = targetFields.value.length > 0
         ? allRelateColumns.filter(c => targetFields.value.includes(c.columnName))
         : allRelateColumns;
@@ -270,26 +425,26 @@ async function initConfigs() {
       relateColumns.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
       
       for (const col of relateColumns) {
-        let config = null;
-        try {
-          config = await metadataStore.getFieldConfig(props.tableName, col.columnName, appId.value);
-        } catch (e) {
-          console.error(`获取字段 [${col.columnName}] 缓存配置失败，使用默认配置:`, e);
+        const cacheKey = `${appId.value || 'master'}:${props.tableName}:${col.columnName}`;
+        
+        // 将后端一并带回的详细关联配置注入本地缓存中，消解接下来以及子组件调用的网络请求
+        if (col.fieldConfig) {
+          metadataStore.configCache.set(cacheKey, col.fieldConfig);
         }
+
+        // 将子物理表关联列定义一并注入 columnsCache，彻底消解 LcList 挂载时的 businessSimple 网络请求
+        if (col.relate && col.subColumns && col.subColumns.length > 0) {
+          metadataStore.columnsCache.set(col.relate, col.subColumns);
+        }
+
+        // 优化：直接从已带回的属性或缓存中同步获取，避免在 for 循环中使用 await 产生的微任务挂起开销
+        const config = col.fieldConfig || metadataStore.configCache.get(cacheKey);
       
         const finalCol = config ? { ...config, ...col } : col;
         
-        // 动态加载子表的字段数组
-        try {
-          const subRes = await listBusinessColumnSimple(finalCol.relate);
-          if (subRes.code === 200 && subRes.data) {
-            finalCol.subColumns = Array.isArray(subRes.data) ? subRes.data : (subRes.data.records || []);
-          } else {
-            finalCol.subColumns = [];
-          }
-        } catch (e) {
-          console.error(`获取子表 [${finalCol.relate}] 的字段配置失败:`, e);
-          finalCol.subColumns = [];
+        // 使用后端返回已装配好的子表字段定义
+        if (!finalCol.subColumns) {
+          finalCol.subColumns = col.subColumns || [];
         }
         
         configs.push(finalCol);
@@ -300,18 +455,33 @@ async function initConfigs() {
   }
 
   fieldConfigs.value = configs;
-  if (configs.length > 0) {
-    const hasActiveTab = configs.some(c => c.columnName === activeTab.value);
-    if (!hasActiveTab) {
-      activeTab.value = configs[0].columnName;
+  nextTick(() => {
+    if (configs.length > 0) {
+      const hasActiveTab = configs.some(c => c.columnName === activeTab.value);
+      if (!hasActiveTab) {
+        activeTab.value = configs[0].columnName;
+      }
+      // 初始化 collapse 激活面板
+      if (props.accordion) {
+        activeNames.value = configs[0].columnName;
+      } else {
+        activeNames.value = [configs[0].columnName];
+      }
+    } else {
+      activeTab.value = '';
+      activeNames.value = props.accordion ? '' : [];
     }
-  } else {
-    activeTab.value = '';
-  }
+  });
   
   // 加载数据
-  for (const config of configs) {
-    await loadRelations(config.columnName);
+  if (configs.length > 0) {
+    if (currentMainId.value) {
+      await loadRelationsBatch(configs.map(c => c.columnName));
+    } else {
+      for (const config of configs) {
+        await loadRelations(config.columnName);
+      }
+    }
   }
   loading.value = false;
 }
@@ -355,13 +525,54 @@ async function loadRelations(fieldName) {
   }
 }
 
-
+// 2.1 批量加载指定字段的关联数据 IDs
+async function loadRelationsBatch(fieldNames) {
+  if (!currentMainId.value || !fieldNames || fieldNames.length === 0) return;
+  try {
+    const res = await request({
+      url: `/lowCode/data/${props.tableName}/${currentMainId.value}/relations/batch`,
+      method: 'get',
+      params: {
+        fieldNames: fieldNames.join(',')
+      }
+    });
+    if (res.code === 200 && res.data) {
+      fieldNames.forEach(fieldName => {
+        const relations = res.data[fieldName] || [];
+        relateIdsMap.value[fieldName] = relations.map(item => item.relateId);
+      });
+    } else {
+      fieldNames.forEach(fieldName => {
+        relateIdsMap.value[fieldName] = [];
+      });
+    }
+  } catch (e) {
+    console.error(`批量请求关系数据异常:`, e);
+    fieldNames.forEach(fieldName => {
+      relateIdsMap.value[fieldName] = [];
+    });
+  }
+}
 
 // 监听主ID和字段配置变化，重新加载数据
 watch(() => currentMainId.value, () => {
   if (fieldConfigs.value.length > 0) {
-    fieldConfigs.value.forEach(config => {
-      loadRelations(config.columnName);
+    if (currentMainId.value) {
+      loadRelationsBatch(fieldConfigs.value.map(config => config.columnName));
+    } else {
+      fieldConfigs.value.forEach(config => {
+        loadRelations(config.columnName);
+      });
+    }
+    
+    // 切换主 ID 时，重置并强行默认激活第一个，并在 nextTick 后执行以确保匹配成功
+    nextTick(() => {
+      activeTab.value = fieldConfigs.value[0].columnName;
+      if (props.accordion) {
+        activeNames.value = fieldConfigs.value[0].columnName;
+      } else {
+        activeNames.value = [fieldConfigs.value[0].columnName];
+      }
     });
   }
 });
@@ -376,17 +587,37 @@ onMounted(() => {
 <style scoped lang="scss">
 .lc-relate-form-list-container {
   width: 100%;
+  height: 100%;
+  max-height: 100%;
   padding: 10px;
   box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
 }
 
 /* 高级选项卡样式 */
 .custom-tabs {
   padding: 0;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  max-height: 100%;
   
-  :deep(.el-tabs__header) {
-    margin-bottom: 20px;
-    border-bottom: 2px solid #e2e8f0;
+  &.el-tabs--left, &.el-tabs--right {
+    flex-direction: row;
+  }
+  
+  :deep(.el-tabs__content) {
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+  }
+  
+  &:not(.el-tabs--card):not(.el-tabs--border-card) {
+    :deep(.el-tabs__header) {
+      margin-bottom: 20px;
+      border-bottom: 2px solid #e2e8f0;
+    }
   }
   
   :deep(.el-tabs__item) {
@@ -409,15 +640,97 @@ onMounted(() => {
 /* 左侧/右侧 Tab 布局 */
 .custom-tabs.is-left,
 .custom-tabs.is-right {
-  :deep(.el-tabs__header) {
-    margin-bottom: 0;
-    margin-right: 20px;
-    border-bottom: none;
-    border-right: 2px solid #e2e8f0;
+  height: 100%;
+  max-height: 100%;
+  
+  &:not(.el-tabs--card):not(.el-tabs--border-card) {
+    :deep(.el-tabs__header) {
+      margin-bottom: 0;
+      margin-right: 20px;
+      border-bottom: none;
+      border-right: 2px solid #e2e8f0;
+      height: 100%;
+    }
   }
+  
+  :deep(.el-tabs__nav-wrap) {
+    height: 100%;
+  }
+  
+  :deep(.el-tabs__nav-scroll) {
+    height: 100%;
+    overflow-y: auto; // 允许垂直方向滚动！
+    overflow-x: hidden;
+    
+    // 优雅微细的滚动条
+    &::-webkit-scrollbar {
+      width: 4px;
+    }
+    &::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 2px;
+    }
+  }
+  
   :deep(.el-tabs__content) {
-    flex: 1;
     min-height: 300px;
+  }
+}
+
+/* 高级手风琴折叠面板样式 */
+.custom-collapse {
+  border: none;
+  background: transparent;
+  
+  :deep(.el-collapse-item) {
+    margin-bottom: 12px;
+    border: 1px solid #e2e8f0;
+    border-radius: 8px;
+    background: #ffffff;
+    overflow: hidden;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
+    
+    &:hover {
+      border-color: #cbd5e1;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
+    }
+    
+    &.is-active {
+      border-color: #bee3f8;
+      box-shadow: 0 4px 20px rgba(49, 130, 206, 0.05);
+    }
+  }
+  
+  :deep(.el-collapse-item__header) {
+    height: 52px;
+    line-height: 52px;
+    padding: 0 16px;
+    font-size: 15px;
+    font-weight: 600;
+    color: #2d3748;
+    background: #f8fafc;
+    border-bottom: 1px solid transparent;
+    transition: all 0.3s;
+    
+    &.is-active {
+      background: #f0f7ff;
+      color: #2b6cb0;
+      border-bottom: 1px solid #ebf8ff;
+    }
+  }
+  
+  :deep(.el-collapse-item__wrap) {
+    border-bottom: none;
+    background: #ffffff;
+  }
+  
+  :deep(.el-collapse-item__content) {
+    padding: 16px;
+  }
+  
+  .collapse-item-title {
+    font-weight: 600;
   }
 }
 
@@ -582,6 +895,28 @@ onMounted(() => {
   
   .dialog-body-wrapper {
     padding: 10px 0;
+  }
+}
+
+.tab-label-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  
+  .tab-icon {
+    font-size: 16px;
+    margin-top: 1px;
+  }
+}
+
+.collapse-title-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  
+  .collapse-icon {
+    font-size: 16px;
+    color: #3182ce;
   }
 }
 </style>

@@ -1802,6 +1802,26 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
     }
 
     @Override
+    public Map<String, List<SysLcDataRelation>> selectRelationsBatch(String mainTable, Long mainId, List<String> fieldNames) {
+        Map<String, List<SysLcDataRelation>> result = new HashMap<>();
+        if (fieldNames == null || fieldNames.isEmpty()) {
+            return result;
+        }
+        for (String fieldName : fieldNames) {
+            result.put(fieldName, new ArrayList<>());
+        }
+        List<SysLcDataRelation> relations = sysLcDataRelationMapper.selectRelationsByFieldNames(mainTable, mainId, fieldNames);
+        if (relations != null) {
+            for (SysLcDataRelation relation : relations) {
+                if (result.containsKey(relation.getFieldName())) {
+                    result.get(relation.getFieldName()).add(relation);
+                }
+            }
+        }
+        return result;
+    }
+
+    @Override
     @Transactional(rollbackFor = Exception.class)
     public void bindRelations(String mainTable, Long mainId, String fieldName, String relateTable, List<Long> relateIds) {
         if (mainId == null || StringUtils.isEmpty(mainTable) || StringUtils.isEmpty(fieldName) 

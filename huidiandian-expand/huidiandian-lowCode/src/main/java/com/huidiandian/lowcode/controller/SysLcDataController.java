@@ -17,6 +17,13 @@ import com.huidiandian.common.core.page.TableDataInfo;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.multipart.MultipartFile;
 import java.util.*;
+import com.huidiandian.lowcode.service.ISysLcModelRoleService;
+import com.huidiandian.lowcode.service.ISysLcModelService;
+import com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo;
+import com.huidiandian.lowcode.domain.vo.SysLcRelateFieldVo;
+import com.huidiandian.lowcode.domain.vo.SysLcRelatedFieldConfigVo;
+import com.huidiandian.common.utils.SecurityUtils;
+
 
 /**
  * 低代码动态数据表通用 API 控制器
@@ -31,6 +38,12 @@ public class SysLcDataController extends BaseController {
 
     @Autowired
     private SysLcModelTableMapper sysLcModelTableMapper;
+
+    @Autowired
+    private ISysLcModelRoleService sysLcModelRoleService;
+
+    @Autowired
+    private ISysLcModelService sysLcModelService;
 
     /**
      * 校验模型是否存在
@@ -227,6 +240,63 @@ public class SysLcDataController extends BaseController {
     }
 
     /**
+     * 获取当前表有权限访问的相关字段列表（专为 LcRelateFormList 组件提供，内含越权校验和子表列定义装配）
+     */
+    @Anonymous
+    @GetMapping("/{tableName}/relate-fields")
+    public AjaxResult getRelateFields(@PathVariable("tableName") String tableName) {
+        checkModel(tableName);
+        
+        List<SysLcModelColumnSimpleVo> allColumns = sysLcModelService.selectBusinessColumnSimpleList(tableName);
+        if (allColumns == null || allColumns.isEmpty()) {
+            return AjaxResult.success(new ArrayList<>());
+        }
+        
+        List<SysLcRelateFieldVo> relateFields = new ArrayList<>();
+        boolean isAdmin = SecurityUtils.isDataAdmin();
+        
+        for (SysLcModelColumnSimpleVo col : allColumns) {
+            // 过滤：仅当 componentType 为 input-relate 且 relate 字段不为空，且 isDetail = 1 时处理
+            if ("input-relate".equals(col.getComponentType()) 
+                    && StringUtils.isNotEmpty(col.getRelate()) 
+                    && col.getIsDetail() != null 
+                    && col.getIsDetail() == 1) {
+                
+                String relateTable = col.getRelate();
+                SysLcModelTable subTable = sysLcModelTableMapper.selectByTableName(relateTable);
+                
+                // 子表元数据不存在，则忽略此字段配置
+                if (subTable == null) {
+                    continue;
+                }
+                
+                // 越权防御：非超级管理员需判定当前用户对关联子表是否有 view (查看) 权限
+                if (!isAdmin) {
+                    boolean hasPermission = sysLcModelRoleService.hasModelPermission(subTable.getId(), "view");
+                    if (!hasPermission) {
+                        continue;
+                    }
+                }
+                
+                // 构建返回的 Vo 对象
+                SysLcRelateFieldVo vo = new SysLcRelateFieldVo(col);
+                
+                // 动态获取子表的字段列表定义并挂载
+                List<SysLcModelColumnSimpleVo> subColumns = sysLcModelService.selectBusinessColumnSimpleList(relateTable);
+                vo.setSubColumns(subColumns != null ? subColumns : new ArrayList<>());
+                
+                // 加载该关联列自身的详细配置（包含 dialogType, selectLimit, searchColumns, listColumns 等）
+                SysLcRelatedFieldConfigVo fieldConfig = sysLcModelService.getRelatedFieldConfig(tableName, col.getColumnName());
+                vo.setFieldConfig(fieldConfig);
+                
+                relateFields.add(vo);
+            }
+        }
+        
+        return AjaxResult.success(relateFields);
+    }
+
+    /**
      * 查询关联主表的相关字段（input-relate）中间表关联关系
      */
     @Anonymous
@@ -236,6 +306,18 @@ public class SysLcDataController extends BaseController {
                                    @PathVariable("columnName") String columnName) {
         checkModel(tableName);
         return AjaxResult.success(sysLcDataService.selectRelations(tableName, id, columnName));
+    }
+
+    /**
+     * 批量查询关联主表的相关字段（input-relate）中间表关联关系
+     */
+    @Anonymous
+    @GetMapping("/{tableName}/{id}/relations/batch")
+    public AjaxResult getRelationsBatch(@PathVariable("tableName") String tableName,
+                                        @PathVariable("id") Long id,
+                                        @RequestParam("fieldNames") List<String> fieldNames) {
+        checkModel(tableName);
+        return AjaxResult.success(sysLcDataService.selectRelationsBatch(tableName, id, fieldNames));
     }
 
     /**

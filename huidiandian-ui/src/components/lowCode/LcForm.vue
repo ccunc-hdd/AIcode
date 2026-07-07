@@ -147,7 +147,7 @@ import { ref, reactive, onMounted, computed, watch, getCurrentInstance } from 'v
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
-import { listBusinessColumnSimple } from '@/api/lowCode/model'
+import useMetadataStore from '@/store/modules/metadata'
 
 function safeJsonParse(str) {
   if (!str) return [];
@@ -170,6 +170,7 @@ function safeJsonParse(str) {
 }
 
 const { proxy } = getCurrentInstance()
+const metadataStore = useMetadataStore()
 
 /**
  * 低代码自适应通用表单组件 LcForm
@@ -361,10 +362,10 @@ const getUploadAction = () => `/lowCode/file/upload/${props.tableName}`
 const loadModelColumns = async () => {
   loading.value = true
   try {
-    const res = await listBusinessColumnSimple(props.tableName)
-    if (res.code === 200 && res.data) {
+    const columnsData = await metadataStore.getBusinessColumns(props.tableName)
+    if (columnsData) {
       // 依 sortOrder 排序
-      const list = Array.isArray(res.data) ? res.data : (res.data.records || [])
+      const list = Array.isArray(columnsData) ? columnsData : (columnsData.records || [])
       columns.value = list.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
       
       // 遍历加载选项

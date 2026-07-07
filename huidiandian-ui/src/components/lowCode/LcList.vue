@@ -519,10 +519,12 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import request, { download } from '@/utils/request'
 import { listBusinessColumnSimple } from '@/api/lowCode/model'
+import useMetadataStore from '@/store/modules/metadata'
 import { getCustomDetailPage } from '@/api/lowCode/dynamicPage'
 import DynamicRenderer from './DynamicRenderer.vue'
 
 const customDetailRoutePath = ref('')
+const metadataStore = useMetadataStore()
 
 const slots = useSlots()
 const hasOperation = computed(() => props.showOperations || !!slots.operation)
@@ -1266,9 +1268,9 @@ const loadMetadata = async () => {
     } 
     // 3. 传统物理表模式元数据加载
     else if (props.tableName && !props.serviceCode) {
-      const res = await listBusinessColumnSimple(props.tableName)
-      if (res.code === 200 && res.data) {
-        columns.value = res.data.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+      const columnsData = await metadataStore.getBusinessColumns(props.tableName)
+      if (columnsData) {
+        columns.value = [...columnsData].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
         
         if (!props.customQueryColumns) {
           queryColumns.value = columns.value.filter(col => col.isQuery === 1)

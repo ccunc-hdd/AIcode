@@ -1,14 +1,49 @@
 import { defineStore } from 'pinia';
-import { listModelColumnWithParam, getFieldConfig } from "@/api/lowCode/model";
+import { listModelColumnWithParam, getFieldConfig, listBusinessColumnSimple } from "@/api/lowCode/model";
 import request from '@/utils/request';
 
 const useMetadataStore = defineStore('metadata', {
   state: () => ({
     configCache: new Map(),
     categoryTreeCache: new Map(),
+    columnsCache: new Map(),
     pendingRequests: new Map()
   }),
   actions: {
+    /**
+     * 获取业务模型精简列定义 (带缓存和请求合并)
+     * @param {string} tableName 
+     */
+    async getBusinessColumns(tableName) {
+      if (!tableName) return [];
+      const cacheKey = tableName;
+
+      if (this.columnsCache.has(cacheKey)) {
+        return this.columnsCache.get(cacheKey);
+      }
+
+      if (this.pendingRequests.has(cacheKey)) {
+        return this.pendingRequests.get(cacheKey);
+      }
+
+      const requestPromise = (async () => {
+        try {
+          const res = await listBusinessColumnSimple(tableName);
+          if (res.code === 200 && res.data) {
+            this.columnsCache.set(cacheKey, res.data);
+            return res.data;
+          }
+          return [];
+        } catch (error) {
+          return [];
+        } finally {
+          this.pendingRequests.delete(cacheKey);
+        }
+      })();
+
+      this.pendingRequests.set(cacheKey, requestPromise);
+      return requestPromise;
+    },
     /**
      * 获取字段关联配置 (带缓存和并发请求合并)
      * @param {string} tablename 

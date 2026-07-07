@@ -84,4 +84,16 @@ public interface SysLcDataRelationMapper {
     List<SysLcDataRelation> selectRelationsByMainIds(@Param("mainTable") String mainTable, 
                                                      @Param("mainIds") List<Long> mainIds, 
                                                      @Param("fieldName") String fieldName);
+
+    /**
+     * 批量查询单条记录多个关联字段的关系列表
+     * 
+     * @param mainTable 主表名
+     * @param mainId 主表记录ID
+     * @param fieldNames 主表关联字段名列表
+     * @return 关联关系列表
+     */
+    List<SysLcDataRelation> selectRelationsByFieldNames(@Param("mainTable") String mainTable, 
+                                                        @Param("mainId") Long mainId, 
+                                                        @Param("fieldNames") List<String> fieldNames);
 }

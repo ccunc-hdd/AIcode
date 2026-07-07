@@ -130,3 +130,12 @@ export function listBusinessColumnSimple(tableName) {
         params: { tableName }
     })
 }
+
+// 查询主表有权限展示的相关子表字段配置（含子表字段）
+export function getRelateFields(tableName) {
+    return request({
+        url: `/lowCode/data/${tableName}/relate-fields`,
+        method: 'get'
+    })
+}
+

@@ -95,7 +95,7 @@
 import { ref, reactive, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import request from '@/utils/request'
-import { listBusinessColumnSimple } from '@/api/lowCode/model'
+import useMetadataStore from '@/store/modules/metadata'
 import DynamicRenderer from './DynamicRenderer.vue'
 
 /**
@@ -126,6 +126,7 @@ const props = defineProps({
 const emit = defineEmits(['date-click'])
 
 const router = useRouter()
+const metadataStore = useMetadataStore()
 
 // --- 日历状态 ---
 const loading = ref(false)
@@ -302,9 +303,9 @@ const loadMonthData = async () => {
 const loadMetadata = async () => {
   if (!props.tableName) return
   try {
-    const res = await listBusinessColumnSimple(props.tableName)
-    if (res.code === 200 && res.data) {
-      columns.value = res.data.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
+    const columnsData = await metadataStore.getBusinessColumns(props.tableName)
+    if (columnsData) {
+      columns.value = columnsData.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0))
       listColumns.value = columns.value.filter(col => col.isList === 1)
     }
   } catch (e) {

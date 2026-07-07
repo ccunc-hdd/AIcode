@@ -159,6 +159,16 @@ public interface ISysLcDataService {
     List<com.huidiandian.lowcode.domain.SysLcDataRelation> selectRelations(String mainTable, Long mainId, String fieldName);
 
     /**
+     * 批量查询关联主表多个相关字段的中间关系数据
+     *
+     * @param mainTable  主表名
+     * @param mainId     主ID
+     * @param fieldNames 字段名称列表
+     * @return 按字段名分组的关系映射
+     */
+    Map<String, List<com.huidiandian.lowcode.domain.SysLcDataRelation>> selectRelationsBatch(String mainTable, Long mainId, List<String> fieldNames);
+
+    /**
      * 绑定关联主表的相关字段关系数据
      *
      * @param mainTable   主表名

@@ -75,4 +75,17 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
           </foreach>
         ORDER BY `main_id` ASC, `sort_order` ASC
     </select>
+
+    <!-- 批量查询单条记录多个关联字段的关系列表 -->
+    <select id="selectRelationsByFieldNames" resultMap="SysLcDataRelationResult">
+        SELECT `id`, `main_table`, `main_id`, `field_name`, `relate_table`, `relate_id`, `sort_order`
+        FROM `sys_lc_data_relation`
+        WHERE `main_table` = #{mainTable}
+          AND `main_id` = #{mainId}
+          AND `field_name` IN
+          <foreach collection="fieldNames" item="fieldName" open="(" separator="," close=")">
+              #{fieldName}
+          </foreach>
+        ORDER BY `field_name` ASC, `sort_order` ASC
+    </select>
 </mapper>

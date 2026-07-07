@@ -424,7 +424,6 @@ async function toggleTheme(event) {
           left: 0px;
           bottom: 10px;
           font-size: 14px;
-          font-weight: bold;
         }
 
         i {
