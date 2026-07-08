@@ -22,6 +22,37 @@ public class LowcodeBuildServiceClient {
 
     public static final String VALIDATE_SUCCESS = "SUCCESS";
 
+    /**
+     * 解包结果：unpacked 标识是否发生内联，vueSource 为解包后源码（未解包时为原样），error 非空表示失败。
+     */
+    public static class UnpackResult {
+        private final boolean unpacked;
+        private final String vueSource;
+        private final String error;
+
+        public UnpackResult(boolean unpacked, String vueSource, String error) {
+            this.unpacked = unpacked;
+            this.vueSource = vueSource;
+            this.error = error;
+        }
+
+        public boolean isUnpacked() {
+            return unpacked;
+        }
+
+        public String getVueSource() {
+            return vueSource;
+        }
+
+        public String getError() {
+            return error;
+        }
+
+        public boolean isSuccess() {
+            return error == null;
+        }
+    }
+
     @Value("${huidiandian.buildServiceUrl}")
     private String buildServiceUrl;
 
@@ -35,45 +66,15 @@ public class LowcodeBuildServiceClient {
         if (StringUtils.isEmpty(vueSource)) {
             return "Vue 源码为空";
         }
-        String validateUrl = resolveValidateUrl();
+        String validateUrl = resolveEndpointUrl("validate");
         JSONObject body = new JSONObject();
         body.put("vueSource", vueSource);
         try {
-            java.net.URL urlObj = new java.net.URL(validateUrl);
-            java.net.HttpURLConnection conn = (java.net.HttpURLConnection) urlObj.openConnection();
-            conn.setDoOutput(true);
-            conn.setDoInput(true);
-            conn.setRequestMethod("POST");
-            conn.setRequestProperty("Content-Type", "application/json;charset=utf-8");
-            conn.setRequestProperty("x-build-token", buildServiceToken);
-            conn.setConnectTimeout(5000);
-            conn.setReadTimeout(60000);
-            byte[] payload = body.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            try (java.io.OutputStream os = conn.getOutputStream()) {
-                os.write(payload);
-                os.flush();
-            }
-            int responseCode = conn.getResponseCode();
-            StringBuilder result = new StringBuilder();
-            try (java.io.BufferedReader br = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(
-                            responseCode >= 200 && responseCode < 300 ? conn.getInputStream() : conn.getErrorStream(),
-                            java.nio.charset.StandardCharsets.UTF_8))) {
-                String line;
-                while ((line = br.readLine()) != null) {
-                    result.append(line);
-                }
-            }
-            String response = result.toString();
-            if (responseCode < 200 || responseCode >= 300) {
-                log.warn("编译服务 validate 调用失败: HTTP {}, body={}", responseCode, response);
-                return "远程语法校验 HTTP " + responseCode;
-            }
-            JSONObject resObj = JSONObject.parseObject(response);
+            JSONObject resObj = post(validateUrl, body, 60000);
             if (resObj != null && Boolean.TRUE.equals(resObj.getBoolean("success"))) {
                 return VALIDATE_SUCCESS;
             }
-            String error = resObj != null ? resObj.getString("error") : response;
+            String error = resObj != null ? resObj.getString("error") : "远程语法校验失败";
             return StringUtils.isNotEmpty(error) ? error : "远程语法校验失败";
         } catch (ServiceException se) {
             throw se;
@@ -83,17 +84,87 @@ public class LowcodeBuildServiceClient {
         }
     }
 
-    private String resolveValidateUrl() {
+    /**
+     * 调用 build-service {@code /unpack-components} 将顶层 lc-* 组件内联为平铺 Vue 源码。
+     */
+    public UnpackResult unpackComponents(String vueSource) {
+        if (StringUtils.isEmpty(vueSource)) {
+            return new UnpackResult(false, vueSource, "Vue 源码为空");
+        }
+        String unpackUrl = resolveEndpointUrl("unpack-components");
+        JSONObject body = new JSONObject();
+        body.put("vueSource", vueSource);
+        try {
+            JSONObject resObj = post(unpackUrl, body, 120000);
+            if (resObj == null) {
+                return new UnpackResult(false, vueSource, "解包服务无响应");
+            }
+            if (!Boolean.TRUE.equals(resObj.getBoolean("success"))) {
+                String error = resObj.getString("error");
+                return new UnpackResult(false, vueSource, StringUtils.isNotEmpty(error) ? error : "解包失败");
+            }
+            boolean unpacked = Boolean.TRUE.equals(resObj.getBoolean("unpacked"));
+            String resultSource = resObj.getString("vueSource");
+            return new UnpackResult(unpacked, StringUtils.isNotEmpty(resultSource) ? resultSource : vueSource, null);
+        } catch (ServiceException se) {
+            throw se;
+        } catch (Exception e) {
+            log.error("调用编译服务 unpack-components 异常, URL: {}", unpackUrl, e);
+            throw new ServiceException("组件解包服务不可用：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 统一的 JSON POST 调用，返回解析后的响应对象。
+     */
+    private JSONObject post(String url, JSONObject body, int readTimeoutMs) throws Exception {
+        java.net.URL urlObj = new java.net.URL(url);
+        java.net.HttpURLConnection conn = (java.net.HttpURLConnection) urlObj.openConnection();
+        conn.setDoOutput(true);
+        conn.setDoInput(true);
+        conn.setRequestMethod("POST");
+        conn.setRequestProperty("Content-Type", "application/json;charset=utf-8");
+        conn.setRequestProperty("x-build-token", buildServiceToken);
+        conn.setConnectTimeout(5000);
+        conn.setReadTimeout(readTimeoutMs);
+        byte[] payload = body.toJSONString().getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.io.OutputStream os = conn.getOutputStream()) {
+            os.write(payload);
+            os.flush();
+        }
+        int responseCode = conn.getResponseCode();
+        StringBuilder result = new StringBuilder();
+        try (java.io.BufferedReader br = new java.io.BufferedReader(
+                new java.io.InputStreamReader(
+                        responseCode >= 200 && responseCode < 300 ? conn.getInputStream() : conn.getErrorStream(),
+                        java.nio.charset.StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = br.readLine()) != null) {
+                result.append(line);
+            }
+        }
+        String response = result.toString();
+        if (responseCode < 200 || responseCode >= 300) {
+            log.warn("编译服务调用失败: HTTP {}, url={}, body={}", responseCode, url, response);
+            throw new ServiceException("编译服务 HTTP " + responseCode);
+        }
+        return JSONObject.parseObject(response);
+    }
+
+    /**
+     * 基于 {@code huidiandian.buildServiceUrl}（可能以 /build 结尾）推导同级端点 URL。
+     */
+    private String resolveEndpointUrl(String endpoint) {
         if (StringUtils.isEmpty(buildServiceUrl)) {
             throw new ServiceException("未配置 huidiandian.buildServiceUrl");
         }
-        if (buildServiceUrl.endsWith("/build")) {
-            return buildServiceUrl.substring(0, buildServiceUrl.length() - "/build".length()) + "/validate";
+        String base = buildServiceUrl;
+        if (base.endsWith("/build")) {
+            base = base.substring(0, base.length() - "/build".length());
+        } else if (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
         }
-        if (buildServiceUrl.endsWith("/")) {
-            return buildServiceUrl + "validate";
-        }
-        return buildServiceUrl + "/validate";
+        return base + "/" + endpoint;
     }
 
 }

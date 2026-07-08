@@ -89,7 +89,7 @@ lc 自定义组件负责：                原生 Vue/ElementPlus 负责：
 - ❌ 手写 `switchModule`/`handleTabClick` 等模块切换函数
 - ❌ 手写左侧模块导航的 `v-for` 遍历（`lc-relate-form-list` 内置 Tab 页签已覆盖此功能）
 
-若需求文档描述了"左侧模块导航"，应当理解这是 `lc-relate-form-list` 内置的 Tab 页签切换能力，不需要前端自行实现。页面只需放一个 `<lc-relate-form-list>`，Script 只需 `defineProps` + `activeId` + 上方信息栏的 `getLcData` 调用，**不需要任何前端模块切换逻辑**。
+若需求文档描述了"左侧模块导航"，应当理解这是 `lc-relate-form-list` 内置的 Tab 页签切换能力，不需要前端自行实现。页面只需放一个 `<lc-relate-form-list>`，Script 只需 `defineProps` + `activeId` + 上方信息栏的 `request` 主表查询调用，**不需要任何前端模块切换逻辑**。
 
 **⚠️ 多模块待办分组模式（CRITICAL）**：当 W1 编排方案的 `components[]` 中包含**多条** `lc-todo-list` 条目（每条附带不同的 `tableName`），说明设计需求要求按模块分组展示待办。此时必须使用 `el-tabs` + `el-tab-pane` 将它们组织为标签页，每个 `el-tab-pane` 内放置独立 `<lc-todo-list table-name="lc_xxx" />`。绝对禁止只生成一个不带 `table-name` 的汇总版 `<lc-todo-list />`。
 
@@ -271,7 +271,7 @@ onMounted(async () => {
 > - `request({ url: '/lowCode/data/{tableName}/{id}', method: 'get' })` → 标准表 CRUD（查单条、查列表）
 > - 工作台上方信息栏加载主表某条记录 = 标准表 CRUD → **必须用 `request` + `/lowCode/data/` 路径**，绝对禁止用 `getLcData` 拼 tableName
 > 
-> Script 核心只需：`defineProps({ id })` + `activeId` computed + 主表数据加载的 `getLcData` 调用。绝对禁止为工作台页面生成 `lc-form` 或 `activeMode`/`formMode` 切换逻辑。
+> Script 核心只需：`defineProps({ id })` + `activeId` computed + 主表数据加载的 `request({ url: '/lowCode/data/{tableName}/' + activeId.value, method: 'get' })` 调用。绝对禁止为工作台页面生成 `lc-form` 或 `activeMode`/`formMode` 切换逻辑。
 
 ## 4. Script 规范
 

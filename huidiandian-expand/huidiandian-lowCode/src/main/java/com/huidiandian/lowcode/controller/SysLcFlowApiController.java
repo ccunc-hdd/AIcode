@@ -27,6 +27,7 @@ import org.dromara.warm.flow.core.service.TaskService;
 import org.dromara.warm.flow.core.service.UserService;
 import org.dromara.warm.flow.core.utils.CollUtil;
 import org.dromara.warm.flow.core.utils.IdUtils;
+import org.dromara.warm.flow.orm.entity.FlowInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
@@ -148,6 +149,35 @@ public class SysLcFlowApiController extends BaseController {
         } catch (Exception e) {
             logger.error("获取低代码表单数据异常", e);
             return AjaxResult.error("获取数据失败：" + e.getMessage());
+        }
+    }
+
+    /**
+     * 根据业务表名 and 记录ID查询工作流实例ID
+     */
+    @GetMapping("/instanceId")
+    public AjaxResult getInstanceId(@RequestParam("tableName") String tableName, @RequestParam("recordId") Long recordId) {
+        try {
+            SysLcModelTable table = sysLcModelService.getModelTableByTableName(tableName);
+            if (table == null) {
+                return AjaxResult.error("模型不存在");
+            }
+            if (insService == null) {
+                return AjaxResult.success("查询成功", null);
+            }
+            String businessId = table.getId() + ":" + recordId;
+            Instance queryInstance = new FlowInstance();
+            queryInstance.setBusinessId(businessId);
+            List<Instance> list = insService.list(queryInstance);
+            if (list != null && !list.isEmpty()) {
+                // 按 ID 降序排列，取最新的一条实例 ID
+                list.sort((a, b) -> b.getId().compareTo(a.getId()));
+                return AjaxResult.success("查询成功", String.valueOf(list.get(0).getId()));
+            }
+            return AjaxResult.success("查询成功", null);
+        } catch (Exception e) {
+            logger.error("查询流程实例 ID 失败", e);
+            return AjaxResult.error("查询失败：" + e.getMessage());
         }
     }
 

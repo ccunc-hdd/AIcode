@@ -2,12 +2,11 @@
   <div class="lc-list-container" :class="`layout-${layoutMode}`">
     <div class="lc-list-layout">
       <!-- 0. 左侧分类/部门组织树 -->
-      <div 
-        v-if="showTree" 
-        class="lc-tree-aside" 
-        :class="{ 'is-collapsed': isTreeCollapsed }"
-      >
-        <slot name="tree-aside" :treeData="treeData" :treeProps="treeProps" :treeFilterText="treeSlotBindings.treeFilterText" :isTreeCollapsed="isTreeCollapsed" :treeTitle="treeTitle" :treeRelationField="treeRelationField" :handleTreeNodeClick="handleTreeNodeClick" :filterTreeNode="filterTreeNode" :treeRef="treeSlotBindings.treeRef">
+        <div 
+          v-if="showTree" 
+          class="lc-tree-aside" 
+          :class="{ 'is-collapsed': isTreeCollapsed }"
+        >
           <div class="tree-aside-header">
             <span class="tree-aside-title">{{ treeTitle }}</span>
             <el-input
@@ -35,8 +34,7 @@
               />
             </el-scrollbar>
           </div>
-        </slot>
-      </div>
+        </div>
 
       <!-- 左树收缩展开拉手 -->
       <div 
@@ -253,8 +251,8 @@
             </el-table-column>
           </el-table>
 
-          <!-- B. 卡片网格布局模式（自定义 #card 插槽时跳过 el-row 的 flex 布局约束） -->
-          <el-row v-else-if="!$slots.card" :gutter="20" class="card-view-list">
+          <!-- B. 卡片网格布局模式 -->
+          <el-row v-else :gutter="20" class="card-view-list">
             <el-col
               v-for="row in dataList"
               :key="row.id"
@@ -300,12 +298,6 @@
               <el-empty description="暂无符合筛选条件的数据" />
             </el-col>
           </el-row>
-          <div v-else class="card-view-custom">
-            <template v-for="row in dataList" :key="row.id">
-              <slot name="card" :row="row" :handleCardClick="handleCardClick" :isSelected="isSelected(row)"></slot>
-            </template>
-            <el-empty v-if="dataList.length === 0" description="暂无符合筛选条件的数据" />
-          </div>
         </div>
 
         <!-- 4. 底部分页 -->
@@ -759,13 +751,6 @@ const isTreeCollapsed = ref(false)
 const treeFilterText = ref('')
 const treeData = ref([])
 const treeRef = ref(null)
-
-// 用于 slot props 传递，用普通对象包裹防止 Vue 3 模板自动解包 ref。
-// slot 消费者通过 .value 读写这两个 ref（如 treeRef.value = el）
-const treeSlotBindings = {
-  treeRef,
-  treeFilterText,
-}
 
 // 搜索表单条件模型
 const queryParams = reactive({

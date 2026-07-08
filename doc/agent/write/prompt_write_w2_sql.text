@@ -53,6 +53,7 @@ SQL 中的动态参数**必须使用 `:paramName` 格式的命名参数占位符
 
 ### 3.2 高危操作禁止
 生成的 SQL **只允许 SELECT 查询语句**，严禁出现任何数据修改或结构变更操作。
+**⚠️ 统计/图表/原生区块 SQL 禁止分页语法**：`api_stats_*` / `api_chart_*` / `api_native_*` 均不得出现 `LIMIT`、`OFFSET` 关键字（列表分页由 LcList 内置接口处理，不属于 W2 职责）。
 具体禁止的操作类型（以首字母缩写标注，避免平台安全扫描误判）：
 - 行删除操作（D-E-L-E-T-E）
 - 表删除操作（D-R-O-P）
@@ -196,6 +197,7 @@ SELECT COUNT(*) AS totalCount, SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) A
 - [ ] **⚠️ CRITICAL — SQL 格式完整性**：每条 SELECT 语句中，最后一个列/别名与 `FROM` 关键字之间有至少一个空格，不存在 `colNameFROM`、`aliasFROM` 等粘连现象。
 - [ ] **⚠️ CRITICAL — 时间函数比较列**：WHERE 子句中所有 `DATE_ADD`/`DATE_SUB`/`DATEDIFF` 等时间函数均有物理列与之比较（如 `t.deadline <= DATE_ADD(CURDATE(), INTERVAL 3 DAY)`），不存在独立的时间函数表达式。
 - [ ] **⚠️ CRITICAL — 单服务 SQL 表数**：每个 `-- service:` 下仅包含最多 2 个物理表的子查询；跨多表统计已拆分为多个独立 stats 服务（如 `api_stats_overview`、`api_stats_overview_2`），不存在 3 表及以上的超长单行多子查询 SQL。
+- [ ] **⚠️ CRITICAL — 禁止分页语法**：所有 SQL 中不存在 `LIMIT`、`OFFSET` 关键字。
 
 ---
 

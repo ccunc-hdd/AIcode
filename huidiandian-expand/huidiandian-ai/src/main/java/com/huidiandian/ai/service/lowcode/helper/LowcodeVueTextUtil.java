@@ -31,6 +31,31 @@ public final class LowcodeVueTextUtil {
         return count;
     }
 
+    /**
+     * 解包/优化后可能残留 './DynamicRenderer.vue' 等同目录相对路径；
+     * 宿主页面在 build workspace 中无对应文件，改写为平台别名。
+     */
+    private static final Pattern RELATIVE_VUE_COMPONENT_IMPORT = Pattern.compile(
+            "from\\s+(['\"])\\.\\.?/([^'\"]+\\.vue)\\1");
+
+    public static String rewriteRelativeVueComponentImports(String vueSource) {
+        if (StringUtils.isEmpty(vueSource)) {
+            return vueSource;
+        }
+        Matcher m = RELATIVE_VUE_COMPONENT_IMPORT.matcher(vueSource);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) {
+            String quote = m.group(1);
+            String filePath = m.group(2).replace('\\', '/');
+            int slash = filePath.lastIndexOf('/');
+            String base = slash >= 0 ? filePath.substring(slash + 1) : filePath;
+            m.appendReplacement(sb,
+                    Matcher.quoteReplacement("from " + quote + "@/components/lowCode/" + base + quote));
+        }
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
     public static String cleanCodeBlock(String code) {
         if (code == null) {
             return "";

@@ -16,6 +16,7 @@ public class LowcodeAgentProperties {
     private final Admission admission = new Admission();
     private final Llm llm = new Llm();
     private final Build build = new Build();
+    private final Write write = new Write();
 
     public Executor getExecutor() {
         return executor;
@@ -31,6 +32,10 @@ public class LowcodeAgentProperties {
 
     public Build getBuild() {
         return build;
+    }
+
+    public Write getWrite() {
+        return write;
     }
 
     public static class Executor {
@@ -191,6 +196,29 @@ public class LowcodeAgentProperties {
 
         public void setMaxWaitSeconds(int maxWaitSeconds) {
             this.maxWaitSeconds = maxWaitSeconds;
+        }
+    }
+
+    public static class Write {
+        /** 一键编写 W3 成功后自动解包 lc-* 组件为可编辑源码 */
+        private boolean autoUnpackLcComponents = true;
+        /** 解包后自动执行 W4 AI 优化（按 W1 需求整理页面） */
+        private boolean postUnpackOptimize = true;
+
+        public boolean isAutoUnpackLcComponents() {
+            return autoUnpackLcComponents;
+        }
+
+        public void setAutoUnpackLcComponents(boolean autoUnpackLcComponents) {
+            this.autoUnpackLcComponents = autoUnpackLcComponents;
+        }
+
+        public boolean isPostUnpackOptimize() {
+            return postUnpackOptimize;
+        }
+
+        public void setPostUnpackOptimize(boolean postUnpackOptimize) {
+            this.postUnpackOptimize = postUnpackOptimize;
         }
     }
 }

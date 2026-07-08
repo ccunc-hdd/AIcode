@@ -105,6 +105,7 @@
           <el-button v-if="currentStep === 2" type="warning" plain icon="MagicStick" @click="handlePageOptimize">
             页面优化
           </el-button>
+
           <el-button v-if="currentStep < steps.length - 1" type="primary" class="next-btn" @click="handleNext">
             下一步 <el-icon>
               <ArrowRight />
@@ -983,7 +984,7 @@ function extractLcListSlotInfo(code) {
   // 2. 匹配所有 <template #slotName="..." 中的作用域变量
   const slotReg = /<template\s+#([a-zA-Z0-9_-]+)(?:\s*=\s*["']?\{\s*([^}]+)\}["']?)?/g;
   let slotMatch;
-  const targetSlots = ['card', 'operation', 'toolbar', 'tree-aside'];
+  const targetSlots = ['operation', 'toolbar'];
   while ((slotMatch = slotReg.exec(code)) !== null) {
     const slotName = slotMatch[1];
     const vars = slotMatch[2] ? slotMatch[2].trim() : null;
@@ -997,6 +998,7 @@ function extractLcListSlotInfo(code) {
 
   return items.filter(item => item.ref || item.tableName || item.serviceCode);
 }
+
 
 /** 页面优化 */
 function handlePageOptimize() {

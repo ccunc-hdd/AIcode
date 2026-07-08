@@ -8,7 +8,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import com.huidiandian.ai.domain.vo.PageOptimizeReqVo;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
-import com.huidiandian.ai.service.lowcode.helper.LowcodeComponentDocHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeBuildServiceClient;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePromptHelper;
 import com.huidiandian.ai.util.PromptVarsUtil;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentLlmClient;
@@ -50,9 +50,6 @@ public class PageOptimizeController extends BaseController {
     private ISysLcDataServiceService sysLcDataServiceService;
 
     @Autowired
-    private LowcodeComponentDocHelper componentDocHelper;
-
-    @Autowired
     private PromptVarsUtil promptVarsUtil;
 
     @Autowired
@@ -72,6 +69,11 @@ public class PageOptimizeController extends BaseController {
 
     @Autowired
     private PageOptimizePromptHelper promptHelper;
+
+    @Autowired
+    private LowcodeBuildServiceClient buildServiceClient;
+
+
 
     /**
      * 页面优化流式对话接口
@@ -97,10 +99,8 @@ public class PageOptimizeController extends BaseController {
                     return;
                 }
 
-                sseHelper.sendProgress(emitter, "progress", "正在收集页面配置与组件规范文档...");
-
-                // 2. 拼接全部自定义组件的详细使用说明（页面优化可能按修改需求增补新的自定义功能，须加载全部组件文档）
-                String componentDocs = componentDocHelper.getAllComponentDocs();
+                // 2. 页面优化功能不再加载组件说明文档，传空字符串
+                String componentDocs = "";
 
                 // 3. 获取并渲染 {target_node_detail_templates} 后的数据
                 String detailTemplatesPlaceholder = "{target_node_detail_templates}";
@@ -251,7 +251,8 @@ public class PageOptimizeController extends BaseController {
                         prompt.append("  - 数据服务字段中文名映射（`row.字段名` → 中文标签，请用中文标签作为 UI 显示文字，必须严格且只能使用这几个字段名，绝不能自造字段！）：\n");
                         for (int i = 1; i <= count; i++) {
                             String colName = meta.getColumnLabel(i);
-                            prompt.append("    - `row.").append(colName).append("` → **").append(colName).append("**\n");
+                            prompt.append("    - `row.").append(colName).append("` → **").append(colName)
+                                    .append("**\n");
                         }
                     }
                 } catch (Exception ex) {
@@ -272,7 +273,8 @@ public class PageOptimizeController extends BaseController {
             List<SysLcModelColumnSimpleVo> columns = sysLcModelService.selectBusinessColumnSimpleList(tableName);
             if (columns != null && !columns.isEmpty()) {
                 String cols = columns.stream()
-                        .filter(c -> StringUtils.isNotEmpty(c.getColumnName()) && StringUtils.isNotEmpty(c.getColumnComment()))
+                        .filter(c -> StringUtils.isNotEmpty(c.getColumnName())
+                                && StringUtils.isNotEmpty(c.getColumnComment()))
                         .map(c -> c.getColumnComment() + "[" + c.getColumnName() + "]")
                         .collect(Collectors.joining("、"));
                 if (!cols.isEmpty()) {

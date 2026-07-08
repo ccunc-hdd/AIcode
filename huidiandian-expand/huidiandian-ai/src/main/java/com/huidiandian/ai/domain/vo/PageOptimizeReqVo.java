@@ -28,6 +28,9 @@ public class PageOptimizeReqVo {
     /** 页面中 LcList 组件的插槽作用域变量上下文列表 */
     private List<Map<String, Object>> lcListSlotInfo;
 
+    /** 编辑器当前页面源码（手动解包时直接传入，避免读取过期的 DB 版本） */
+    private String vueSource;
+
     public String getTemplateId() {
         return templateId;
     }
@@ -74,5 +77,13 @@ public class PageOptimizeReqVo {
 
     public void setLcListSlotInfo(List<Map<String, Object>> lcListSlotInfo) {
         this.lcListSlotInfo = lcListSlotInfo;
+    }
+
+    public String getVueSource() {
+        return vueSource;
+    }
+
+    public void setVueSource(String vueSource) {
+        this.vueSource = vueSource;
     }
 }

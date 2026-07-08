@@ -52,6 +52,19 @@ function extractMissingPackages(vueSource) {
 function transformVueSource(vueSource, installedPkgs = []) {
   let transformed = vueSource;
 
+  // 最早改写：解包遗留的 ./DynamicRenderer.vue 等相对路径在工作区无法解析
+  transformed = transformed.replace(
+    /import\s+(\w+)\s+from\s+['"]\.\.?\/[^'"]+\.vue['"];?\s*/g,
+    'const $1 = window.$1 || (window.__HC_VUE__ ? window.__HC_VUE__.resolveComponent("$1") : "$1");\n'
+  );
+  transformed = transformed.replace(
+    /from\s+(['"])\.\.?\/([^'"]+\.vue)\1/g,
+    (_, q, p) => {
+      const base = path.posix.basename(String(p).replace(/\\/g, '/'));
+      return `from ${q}@/components/lowCode/${base}${q}`;
+    }
+  );
+
   // 🌟 核心鲁棒性增强：自动合并并去重 Vue 核心依赖的重复 import 语句，防止 Vite 在编译 SFC 时抛出 "already been declared" 语法错误
   transformed = (function (source) {
     const vueImportRegex = /import\s*\{\s*([^}]+)\s*\}\s*from\s*['"]vue['"];?/g;
@@ -438,9 +451,24 @@ function transformVueSource(vueSource, installedPkgs = []) {
   );
 
   // 2. Replace: import request from '@/utils/request'
+  // 以及合并写法: import request, { download } from '@/utils/request'
   transformed = transformed.replace(
-    /import\s+(\w+)\s+from\s+['"]@\/utils\/request['"]/g,
-    'const $1 = (window.__HC_REQUEST__ || function(){ return Promise.reject(new Error("request not injected")); })'
+    /import\s+(\w+)\s*,\s*\{([^}]+)\}\s+from\s+['"]@\/utils\/request['"];?\s*/g,
+    (match, defaultName, namedImports) => {
+      const req = `const ${defaultName} = (window.__HC_REQUEST__ || function(){ return Promise.reject(new Error("request not injected")); });\n`;
+      const named = namedImports.split(',').map(s => s.trim()).filter(Boolean).map(name => {
+        const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+        if (localName === 'download') {
+          return `const download = window.__HC_DOWNLOAD__ || function(){};\n`;
+        }
+        return `const ${localName} = window.__HC_REQUEST__;\n`;
+      }).join('');
+      return req + named;
+    }
+  );
+  transformed = transformed.replace(
+    /import\s+(\w+)\s+from\s+['"]@\/utils\/request['"];?\s*/g,
+    'const $1 = (window.__HC_REQUEST__ || function(){ return Promise.reject(new Error("request not injected")); });\n'
   );
 
   // 2.1 Replace import.meta.env.VITE_APP_BASE_API — remote modules cannot access Vite env at build time
@@ -450,13 +478,16 @@ function transformVueSource(vueSource, installedPkgs = []) {
   );
   // 3. Handle: import { ... } from '@/utils/request'
   transformed = transformed.replace(
-    /import\s+\{([^}]+)\}\s+from\s+['"]@\/utils\/request['"]/g,
+    /import\s+\{([^}]+)\}\s+from\s+['"]@\/utils\/request['"];?\s*/g,
     (match, imports) => {
       const names = imports.split(',').map(s => s.trim());
       return names.map(name => {
         const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+        if (localName === 'download') {
+          return `const download = window.__HC_DOWNLOAD__ || function(){};`;
+        }
         return `const ${localName} = window.__HC_REQUEST__;`;
-      }).join('\n');
+      }).join('\n') + '\n';
     }
   );
 
@@ -488,6 +519,22 @@ function transformVueSource(vueSource, installedPkgs = []) {
     }
   );
 
+  // 5.1 Handle: import { getCustomDetailPage } from '@/api/lowCode/dynamicPage'
+  // 解包后 LcList 会带上该 import；远程构建无 @/api，需 mock 为 request 调用
+  transformed = transformed.replace(
+    /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/api\/lowCode\/dynamicPage['"];?\s*/g,
+    (match, imports) => {
+      const names = imports.split(',').map(s => s.trim()).filter(Boolean);
+      return names.map(name => {
+        const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+        if (localName === 'getCustomDetailPage') {
+          return `const getCustomDetailPage = (params) => (window.__HC_REQUEST__ || (() => Promise.resolve({ code: 200, data: null })))({ url: '/api/lowcode/page/customDetailPage', method: 'get', params });\n`;
+        }
+        return `const ${localName} = () => Promise.resolve({ code: 200, data: null });\n`;
+      }).join('');
+    }
+  );
+
   // 6. Handle: import { xxx } from '@/utils/file'
   transformed = transformed.replace(
     /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/utils\/file['"];?\s*/g,
@@ -510,6 +557,12 @@ function transformVueSource(vueSource, installedPkgs = []) {
   // Map them to window.ComponentName (assuming they are exposed there)
   transformed = transformed.replace(
     /import\s+(\w+)\s+from\s+['"]@\/components\/[^'"]+['"];?\s*/g,
+    'const $1 = window.$1 || (window.__HC_VUE__ ? window.__HC_VUE__.resolveComponent("$1") : "$1");\n'
+  );
+
+  // 解包后遗留的同目录相对组件（如 ./DynamicRenderer.vue）：工作区无此文件，按全局组件解析
+  transformed = transformed.replace(
+    /import\s+(\w+)\s+from\s+['"]\.\.?\/[^'"]+\.vue['"];?\s*/g,
     'const $1 = window.$1 || (window.__HC_VUE__ ? window.__HC_VUE__.resolveComponent("$1") : "$1");\n'
   );
 
@@ -1238,4 +1291,4 @@ function validateVueSource(vueSource) {
   return { success: true };
 }
 
-module.exports = { buildPage, validateVueSource };
+module.exports = { buildPage, validateVueSource, transformVueSource };

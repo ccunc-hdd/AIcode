@@ -2,7 +2,7 @@
   <div class="lc-stats" v-loading="loading">
     <!-- 1. 简单单值布局 -->
     <div v-if="layout === 'simple'" class="stats-simple-wrapper">
-      <div class="stats-simple-card" :class="[theme]" :style="customCardStyle">
+      <div class="stats-simple-card" :class="[theme]">
         <div class="stats-simple-body">
           <div class="stats-simple-info">
             <div class="stats-simple-value-area">
@@ -32,7 +32,7 @@
         :lg="24 / cols"
         style="margin-bottom: 16px;"
       >
-        <div class="stats-card" :class="[theme, 'card-' + (index % 4)]" :style="customCardStyle">
+        <div class="stats-card" :class="[theme, 'card-' + (index % 4)]">
           <div class="stats-card-body">
             <div class="stats-info">
               <div class="stats-label">{{ stat.title }}</div>
@@ -126,21 +126,6 @@ const props = defineProps({
     type: String,
     default: 'gradient'
   },
-  // 自定义卡片容器样式
-  cardStyle: {
-    type: Object,
-    default: () => ({})
-  },
-  // 自定义背景，如 'linear-gradient(135deg,#667eea 0%,#764ba2 100%)'
-  bg: {
-    type: String,
-    default: ''
-  },
-  // 自定义文字颜色，如 '#ffffff'
-  color: {
-    type: String,
-    default: ''
-  },
   // 自定义/传入图标，如 'el-icon-document-copy'
   icon: {
     type: String,
@@ -176,20 +161,6 @@ const singleValue = computed(() => {
   }
   const keys = Object.keys(row)
   return keys.length > 0 ? row[keys[0]] : 0
-})
-
-const customCardStyle = computed(() => {
-  const style = { ...props.cardStyle }
-  if (props.bg) {
-    style.background = props.bg
-    if (!props.color && !props.cardStyle.color) {
-      style.color = '#ffffff'
-    }
-  }
-  if (props.color) {
-    style.color = props.color
-  }
-  return style
 })
 
 // 使用 labelsMap 生成占位卡片（数据获取失败时的回退方案）
@@ -580,7 +551,6 @@ watch(() => props.serviceCode, () => {
 | valueKey | String | '' | 否 | `simple` 单值模式时要抓取的字段（默认取首个数字） |
 | labelsMap | Object | {} | 否 | 单行多列模式下字段名到中文名称的映射表。双用途：① B 模式下列名翻译 ② 数据获取失败时作为回退布局，确保卡片标签正常渲染 |
 | defaultIcon | String | '' | 否 | 卡片右下角的默认展示图标 (Element Plus Icon) |
-| cardStyle | Object | {} | 否 | 自定义传入卡片的内联样式对象 |
 
 ## 3. 数据源适配说明
 LcStats 支持以下两种数据服务返回结果的自动解析：

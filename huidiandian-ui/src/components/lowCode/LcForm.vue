@@ -114,8 +114,8 @@
       </el-row>
     </el-form>
 
-    <!-- 3. 流程审批操作面板 (仅在 mode === 'audit' 时可见) -->
-    <div v-if="mode === 'audit'" class="audit-panel-area">
+    <!-- 3. 流程审批操作面板 (仅在启用工作流且 mode === 'audit' 时可见) -->
+    <div v-if="isWorkflowEnabled && innerMode === 'audit'" class="audit-panel-area">
       <el-divider content-position="left">工作流审批处理</el-divider>
       <el-form :model="auditForm" ref="auditFormRef" label-width="120px" style="margin-top: 15px;">
         <el-form-item label="审批意见" prop="message" :rules="[{ required: true, message: '请填写审批意见', trigger: 'blur' }]">
@@ -128,6 +128,12 @@
           </div>
         </el-form-item>
       </el-form>
+    </div>
+
+    <!-- 3.5 流程审批历史记录面板 (在启用工作流且实例存在时可见) -->
+    <div v-if="isWorkflowEnabled && instanceId" class="audit-record-area">
+      <el-divider content-position="left">审核记录</el-divider>
+      <LcAuditRecord :instance-id="instanceId" />
     </div>
 
     <!-- 4. 底部标准保存操作按钮 -->
@@ -266,6 +272,8 @@ const formRef = ref(null)
 const auditForm = reactive({ message: '' })
 const auditFormRef = ref(null)
 const modelId = ref(null) // 表配置主键 ID
+const isWorkflowEnabled = ref(false)
+const instanceId = ref(null)
 
 // 内部模式管理，初始化为属性的模式，支持就地切换编辑态
 const innerMode = ref(props.mode)
@@ -483,9 +491,8 @@ const loadRecordData = async () => {
   }
 }
 
-// 加载当前表主键配置 ID（用于工作流审批传入的 modelId 参数）
-const loadModelId = async () => {
-  if (innerMode.value !== 'audit') return
+// 加载当前表主键配置 ID 及工作流启用状态
+const loadModelTableInfo = async () => {
   try {
     const res = await request({
       url: '/api/lc/model/table/page',
@@ -496,10 +503,44 @@ const loadModelId = async () => {
       const rows = res.data.rows || res.data.records || []
       if (rows.length > 0) {
         modelId.value = rows[0].id
+        isWorkflowEnabled.value = rows[0].isWorkflowEnabled === '1'
+      } else {
+        modelId.value = null
+        isWorkflowEnabled.value = false
       }
     }
   } catch (e) {
-    console.error('查询模型表 ID 失败:', e)
+    console.error('查询模型表配置失败:', e)
+  }
+}
+
+// 加载工作流实例 ID
+const loadInstanceId = async () => {
+  if (!props.id || !isWorkflowEnabled.value || innerMode.value === 'add') {
+    instanceId.value = null
+    return
+  }
+  if (innerMode.value === 'audit' && route.query?.instanceId) {
+    instanceId.value = route.query.instanceId
+    return
+  }
+  try {
+    const res = await request({
+      url: '/api/lc/flow/instanceId',
+      method: 'get',
+      params: {
+        tableName: props.tableName,
+        recordId: props.id
+      }
+    })
+    if (res.code === 200 && res.data) {
+      instanceId.value = res.data
+    } else {
+      instanceId.value = null
+    }
+  } catch (e) {
+    console.error('获取工作流实例 ID 失败:', e)
+    instanceId.value = null
   }
 }
 
@@ -635,8 +676,9 @@ const handleAuditReject = async () => {
 // 初始化加载
 onMounted(async () => {
   await loadModelColumns()
+  await loadModelTableInfo()
   await loadRecordData()
-  await loadModelId()
+  await loadInstanceId()
 })
 
 // 监听 ID、模式或表名变化
@@ -647,10 +689,11 @@ watch(() => [props.id, props.mode, props.tableName], async (newVal, oldVal) => {
   
   if (newTableName !== oldTableName || columns.value.length === 0) {
     await loadModelColumns()
+    await loadModelTableInfo()
   }
   
   await loadRecordData()
-  await loadModelId()
+  await loadInstanceId()
 }, { immediate: false })
 
 defineExpose({
@@ -690,6 +733,10 @@ defineExpose({
   border: 1px dashed var(--el-border-color);
 }
 
+.audit-record-area {
+  margin-top: 30px;
+}
+
 .audit-actions {
   display: flex;
   justify-content: flex-end;
@@ -727,6 +774,10 @@ defineExpose({
 .layout-compact .audit-panel-area {
   margin-top: 20px;
   padding: 14px;
+}
+
+.layout-compact .audit-record-area {
+  margin-top: 20px;
 }
 
 .layout-compact .audit-actions {

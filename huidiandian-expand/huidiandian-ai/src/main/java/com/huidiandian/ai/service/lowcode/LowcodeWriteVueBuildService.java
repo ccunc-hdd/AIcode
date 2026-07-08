@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.ai.config.LowcodeAgentProperties;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
@@ -85,6 +86,12 @@ public class LowcodeWriteVueBuildService {
 
     @Autowired
     private SysLcDynamicPageService sysLcDynamicPageService;
+
+    @Autowired
+    private LowcodeAgentProperties agentProperties;
+
+    @Autowired
+    private LowcodeUnpackOptimizeService unpackOptimizeService;
 
     /**
      * @return 是否成功
@@ -185,6 +192,45 @@ public class LowcodeWriteVueBuildService {
                 continue;
             }
 
+            // === 解包 + W4 优化：将顶层 lc-* 内联为可编辑源码，再按 W1 需求整理 ===
+            if (agentProperties.getWrite().isAutoUnpackLcComponents()) {
+                sseHelper.sendProgress(ctx.getEmitter(), "info", "正在解包 lc-* 组件为可编辑源码...");
+                LowcodeBuildServiceClient.UnpackResult unpackRes;
+                try {
+                    unpackRes = buildServiceClient.unpackComponents(vueCode);
+                } catch (Exception ue) {
+                    lastError = "组件解包失败：" + ue.getMessage();
+                    lastFailedVueCode = vueCode;
+                    retry++;
+                    continue;
+                }
+                if (!unpackRes.isSuccess()) {
+                    lastError = "组件解包失败：" + unpackRes.getError();
+                    lastFailedVueCode = vueCode;
+                    retry++;
+                    log.warn("组件解包失败，正在重试第 {} 次: {}", retry, unpackRes.getError());
+                    continue;
+                }
+                if (unpackRes.isUnpacked()) {
+                    String unpackedCode = LowcodeVueTextUtil.rewriteRelativeVueComponentImports(
+                            unpackRes.getVueSource());
+                    // 解包后 Vite 校验（不再跑 lc 标签静态校验）
+                    String unpackVite = buildServiceClient.validateVueSource(unpackedCode);
+                    if (!LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(unpackVite)) {
+                        lastError = "解包后 Vite 校验失败：" + unpackVite;
+                        lastFailedVueCode = unpackedCode;
+                        retry++;
+                        log.warn("解包后 Vite 校验未通过，正在重试第 {} 次: {}", retry, unpackVite);
+                        continue;
+                    }
+                    // W4：解包后 AI 优化（失败自动降级为解包版，不中断流水线）
+                    if (agentProperties.getWrite().isPostUnpackOptimize()) {
+                        unpackedCode = unpackOptimizeService.optimize(ctx, unpackedCode, w1Result, fieldMapping);
+                    }
+                    vueCode = LowcodeVueTextUtil.rewriteRelativeVueComponentImports(unpackedCode);
+                }
+            }
+
             source.setVueSource(vueCode);
             sysLcDynamicPageService.saveSource(source);
             sseHelper.sendProgress(ctx.getEmitter(), "dynamicPage", vueCode);
@@ -196,16 +242,41 @@ public class LowcodeWriteVueBuildService {
                 return true;
             } catch (ServiceException se) {
                 lastError = "Vite 编译失败：" + se.getMessage();
-                retry++;
+                lastFailedVueCode = vueCode;
             } catch (Exception ex) {
                 lastError = "Vite 编译失败：" + ex.getMessage();
-                retry++;
+                lastFailedVueCode = vueCode;
             }
+
+            // 发布失败必须立刻推给前端；依赖解析类错误重生成也无法自愈，直接终止
+            sseHelper.sendProgress(ctx.getEmitter(), "warning",
+                    "发布编译失败（第 " + (retry + 1) + " 次）：" + lastError);
+            if (isFatalPublishError(lastError)) {
+                log.error("发布编译遇到不可重试错误，终止重试: {}", lastError);
+                break;
+            }
+            retry++;
+            log.warn("Vite 编译失败，正在重试第 {} 次: {}", retry, lastError);
         }
 
         log.error("W3 Vue 生成失败: {}", lastError);
         sseHelper.sendProgress(ctx.getEmitter(), "error", "Vue 页面生成失败：" + lastError);
         sseHelper.completeEmitter(ctx.getEmitter());
         return false;
+    }
+
+    /**
+     * 模块无法解析、工作区缺文件等基础环境问题，重新跑 W3/解包/W4 无法修复，应立即停止。
+     */
+    private static boolean isFatalPublishError(String error) {
+        if (StringUtils.isEmpty(error)) {
+            return false;
+        }
+        String lower = error.toLowerCase();
+        return lower.contains("could not resolve")
+                || lower.contains("unresolved_import")
+                || lower.contains("failed to resolve import")
+                || lower.contains("enoent")
+                || error.contains("DynamicRenderer.vue");
     }
 }

@@ -1,0 +1,34 @@
+请对下述**已解包**的低代码 Vue 3 页面进行优化。页面源码已由 lc 组件机械内联为平铺结构，请结合页面编排需求进行整理与功能落地。
+
+### 1. 页面编排需求（W1 结果）
+{requirement}
+
+### 2. 当前子系统可用的详情页路由列表
+{detail_templates}
+
+### 3. 字段映射（字段英文名白名单，禁止臆造）
+{field_mapping}
+
+### 4. 业务表字段元数据
+{model_columns}
+
+{lc_list_slot_context}
+### 5. 解包元信息（实例前缀、保留的 lc 标签、待处理 TODO）
+{unpack_context}
+
+### 6. 前端数据源接口使用说明
+{data_sources}
+
+### 7. 待优化的解包后页面源码
+```vue
+{source_code}
+```
+
+请严格遵循系统提示词中的硬性约束，结合第 1 节页面编排需求完成优化：
+- 按 W1 编排中的 `layoutShell`、`layoutNotes` 调整页面布局与区块顺序；
+- 收尾所有 TODO[unpack] 与未串联的交互；
+- 保留实例前缀变量与 wrapper 双类结构；
+- 工作台上方信息栏加载主表记录须用 `request` + `/lowCode/data/`，禁止 `getLcData` 拼表名；
+- 不得回退为顶层 lc-* 组件标签。
+
+请直接返回优化完成后的完整 VUE 代码，代码放置于 ```vue ... ``` 块中，不要提供任何额外的 markdown 文字说明。

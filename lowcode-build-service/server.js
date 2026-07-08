@@ -8,6 +8,7 @@ console.log("##          LOWCODE BUILD SERVICE              ##");
 console.log("#################################################");
 
 const { buildPage, validateVueSource } = require('./build.js');
+const { unpackVueSource } = require('./unpack.js');
 
 const app = express();
 app.use(cors());
@@ -45,6 +46,33 @@ app.post('/validate', async (req, res) => {
     } catch (err) {
         let errorMsg = stripAnsi(err.message || String(err));
         logToFile(`[VALIDATE ERROR] ${errorMsg}`);
+        res.json({ success: false, error: errorMsg });
+    }
+});
+
+app.post('/unpack-components', async (req, res) => {
+    const token = req.headers['x-build-token'];
+    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
+    if (token !== BUILD_SECRET_TOKEN) {
+        logToFile('[SECURITY ERROR] Unauthorized unpack-components attempt');
+        return res.status(401).json({ error: 'Unauthorized access' });
+    }
+    const { vueSource } = req.body;
+    if (!vueSource) {
+        return res.status(400).json({ error: 'Missing vueSource' });
+    }
+    try {
+        logToFile('[UNPACK] Unpacking lc-* components...');
+        const result = unpackVueSource(vueSource);
+        if (!result.unpacked) {
+            logToFile(`[UNPACK] No lc-* components unpacked: ${result.message}`);
+            return res.json({ success: true, unpacked: false, vueSource: result.vueSource, message: result.message });
+        }
+        logToFile(`[UNPACK] Unpacked ${result.count} lc-* component instance(s)`);
+        res.json({ success: true, unpacked: true, vueSource: result.vueSource, count: result.count });
+    } catch (err) {
+        let errorMsg = stripAnsi(err.message || String(err));
+        logToFile(`[UNPACK ERROR] ${errorMsg}`);
         res.json({ success: false, error: errorMsg });
     }
 });
