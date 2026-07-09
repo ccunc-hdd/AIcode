@@ -457,7 +457,7 @@
           </el-select>
           <!-- 日期范围选择 -->
           <el-date-picker
-            v-else-if="col.componentType === 'date' || col.componentType === 'date-range'"
+            v-else-if="col.componentType === 'date' || col.componentType === 'date-picker' || col.componentType === 'date-range'"
             v-model="advancedParams[col.columnName + '_range']"
             type="daterange"
             value-format="YYYY-MM-DD"
@@ -468,7 +468,7 @@
           />
           <!-- 日期时间范围选择 -->
           <el-date-picker
-            v-else-if="col.componentType === 'datetime' || col.componentType === 'datetime-range'"
+            v-else-if="col.componentType === 'datetime' || col.componentType === 'datetime-picker' || col.componentType === 'datetime-range'"
             v-model="advancedParams[col.columnName + '_range']"
             type="datetimerange"
             value-format="YYYY-MM-DD HH:mm:ss"
@@ -1128,6 +1128,8 @@ const handleFormSuccess = async (recordId) => {
 
 // 判断是否是需要翻译的选项列
 const isOptionsField = (col) => {
+  if (!col || !col.componentType) return false
+  if (col.componentType.includes('date') || col.componentType.includes('time')) return false
   return ['select', 'options', 'cascader', 'radio'].includes(col.componentType)
 }
 
