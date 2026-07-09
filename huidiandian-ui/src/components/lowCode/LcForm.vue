@@ -317,7 +317,7 @@ const rules = computed(() => {
   activeColumns.value.forEach(col => {
     const fieldRules = []
     if (col.isRequired == 1  || col.isRequired === true) {
-      const type = ['select', 'cascader', 'tree-select', 'radio', 'checkbox', 'transfer', 'date-picker', 'time-picker', 'time-select', 'input-relate', 'relate-user', 'relate-dept', 'dept'].includes(col.componentType)
+      const type = ['select', 'cascader', 'tree-select', 'radio', 'checkbox', 'transfer', 'date', 'datetime', 'date-picker', 'time-picker', 'time-select', 'input-relate', 'relate-user', 'relate-dept', 'dept'].includes(col.componentType)
         ? 'change'
         : 'blur'
       fieldRules.push({ required: true, message: `请输入/选择 ${col.columnComment}`, trigger: type })
