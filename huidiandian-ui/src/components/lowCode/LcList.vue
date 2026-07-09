@@ -9,14 +9,6 @@
         >
           <div class="tree-aside-header">
             <span class="tree-aside-title">{{ treeTitle }}</span>
-            <el-input
-              v-model="treeFilterText"
-              placeholder="输入搜索..."
-              clearable
-              prefix-icon="Search"
-              size="small"
-              class="tree-search-input"
-            />
           </div>
           <div class="tree-aside-body">
             <el-scrollbar>
@@ -28,7 +20,6 @@
                 :expand-on-click-node="false"
                 highlight-current
                 default-expand-all
-                :filter-node-method="filterTreeNode"
                 @node-click="handleTreeNodeClick"
                 class="lc-tree-component"
               />
@@ -781,7 +772,6 @@ const selectedRows = ref([])
 
 // 左侧分类树相关状态
 const isTreeCollapsed = ref(false)
-const treeFilterText = ref('')
 const treeData = ref([])
 const treeRef = ref(null)
 
@@ -994,18 +984,6 @@ const operationColumnWidth = computed(() => {
 // 是否有增删改查对应实体的入口
 const canOperate = computed(() => {
   return !!(props.tableName || props.formPath)
-})
-
-// 左侧分类树节点过滤方法
-const filterTreeNode = (value, data) => {
-  if (!value) return true
-  const labelKey = props.treeProps.label || 'label'
-  return data[labelKey] && data[labelKey].indexOf(value) !== -1
-}
-
-// 监听树过滤文字输入联动
-watch(treeFilterText, (val) => {
-  treeRef.value?.filter(val)
 })
 
 // 左树节点点击联动逻辑
