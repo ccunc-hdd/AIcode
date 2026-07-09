@@ -99,6 +99,21 @@
               placeholder="选择日期时间"
               style="width: 200px"
             />
+            <!-- 时间条件选择 -->
+            <el-time-picker
+              v-else-if="col.componentType === 'time-picker'"
+              v-model="queryParams[col.columnName]"
+              value-format="HH:mm:ss"
+              placeholder="选择时间"
+              style="width: 200px"
+            />
+            <!-- 固定时间点选择 -->
+            <el-time-select
+              v-else-if="col.componentType === 'time-select'"
+              v-model="queryParams[col.columnName]"
+              placeholder="选择时间"
+              style="width: 200px"
+            />
             <!-- 默认普通文本搜索 -->
             <el-input
               v-else
@@ -475,6 +490,24 @@
             range-separator="至"
             start-placeholder="开始时间"
             end-placeholder="结束时间"
+            style="width: 100%"
+          />
+          <!-- 时间范围选择 -->
+          <el-time-picker
+            v-else-if="col.componentType === 'time-picker' || col.componentType === 'time-range'"
+            v-model="advancedParams[col.columnName + '_range']"
+            is-range
+            value-format="HH:mm:ss"
+            range-separator="至"
+            start-placeholder="开始时间"
+            end-placeholder="结束时间"
+            style="width: 100%"
+          />
+          <!-- 固定时间点选择 -->
+          <el-time-select
+            v-else-if="col.componentType === 'time-select'"
+            v-model="advancedParams[col.columnName]"
+            placeholder="选择时间"
             style="width: 100%"
           />
           <!-- 默认普通文本 -->
@@ -1294,7 +1327,7 @@ const loadMetadata = async () => {
 
     // 初始化高级搜索表单参数
     advancedSearchFields.value.forEach(col => {
-      if (col.componentType?.includes('date') || col.componentType?.includes('datetime')) {
+      if (col.componentType?.includes('date') || col.componentType?.includes('datetime') || col.componentType?.includes('time-picker') || col.componentType?.includes('time-range')) {
         advancedParams[col.columnName + '_range'] = []
       } else {
         advancedParams[col.columnName] = ''
@@ -1778,7 +1811,7 @@ const handleBatchAudit = async () => {
 const handleAdvancedQuery = () => {
   advancedSearchFields.value.forEach(col => {
     const rangeVal = advancedParams[col.columnName + '_range']
-    if ((col.componentType?.includes('date') || col.componentType?.includes('datetime')) && Array.isArray(rangeVal) && rangeVal.length === 2) {
+    if ((col.componentType?.includes('date') || col.componentType?.includes('datetime') || col.componentType?.includes('time-picker') || col.componentType?.includes('time-range')) && Array.isArray(rangeVal) && rangeVal.length === 2) {
       queryParams[col.columnName] = `${rangeVal[0]},${rangeVal[1]}`
     } else if (advancedParams[col.columnName] !== undefined && advancedParams[col.columnName] !== '') {
       queryParams[col.columnName] = advancedParams[col.columnName]
@@ -1802,7 +1835,7 @@ const handleAdvancedQuery = () => {
 
 const handleAdvancedReset = () => {
   advancedSearchFields.value.forEach(col => {
-    if (col.componentType?.includes('date') || col.componentType?.includes('datetime')) {
+    if (col.componentType?.includes('date') || col.componentType?.includes('datetime') || col.componentType?.includes('time-picker') || col.componentType?.includes('time-range')) {
       advancedParams[col.columnName + '_range'] = []
     } else {
       advancedParams[col.columnName] = ''
