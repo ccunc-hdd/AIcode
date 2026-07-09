@@ -709,7 +709,7 @@ const props = defineProps({
   // 展示风格形式：table (标准表格布局)、card (卡片列表网格布局)
   viewType: {
     type: String,
-    default: 'table'
+    default: 'card'
   },
   // 是否显示每一行/卡片默认的操作项
   showOperations: {
