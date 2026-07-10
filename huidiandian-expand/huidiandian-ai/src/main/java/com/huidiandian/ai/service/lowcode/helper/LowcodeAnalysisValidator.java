@@ -250,6 +250,40 @@ public class LowcodeAnalysisValidator {
     }
 
     /**
+     * 一键编写 W1：页面已配置功能类型时，以平台元数据为准纠正 LLM 误判的 pageType。
+     */
+    public String correctWritePageTypeFromMetadata(String analysisResult, SysLcPageSource source) {
+        if (StringUtils.isEmpty(analysisResult) || source == null || source.getPageFunctionType() == null) {
+            return analysisResult;
+        }
+        JSONObject mapping = extractMappingJson(analysisResult);
+        if (mapping == null) {
+            return analysisResult;
+        }
+        String expected = normalizeWritePageType(pageContextHelper.resolvePageTypeCode(source, ""));
+        String reported = normalizeWritePageType(mapping.getString("pageType"));
+        if (StringUtils.isEmpty(expected) || expected.equals(reported)) {
+            return analysisResult;
+        }
+        log.warn("一键编写 W1 pageType 与功能类型不一致，已纠正: llm={}, metadata={}", reported, expected);
+        mapping.put("pageType", expected);
+        return appendMappingJsonBlock(analysisResult, mapping);
+    }
+
+    /**
+     * 将 portal_workbench 等与布局模块不一致的 pageType 别名归一化。
+     */
+    public static String normalizeWritePageType(String pageType) {
+        if (StringUtils.isEmpty(pageType)) {
+            return pageType;
+        }
+        if ("portal_workbench".equals(pageType)) {
+            return "portal";
+        }
+        return pageType;
+    }
+
+    /**
      * 从 mapping_json 中提取 categoryType 列表（供后续修正使用）。
      * key = v-model 物理字段（如 jhlx），value = categoryType（如 lc_gzjh_jhlx）
      */

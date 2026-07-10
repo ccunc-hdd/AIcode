@@ -494,14 +494,14 @@
     </el-dialog>
 
     <!-- 页面优化对话框 -->
-    <el-dialog title="页面优化与自定义组件管理" v-model="optimizeDialog.open" width="700px" append-to-body>
+    <el-dialog title="页面优化" v-model="optimizeDialog.open" width="700px" append-to-body>
       <div style="display: flex; flex-direction: column; gap: 15px;">
         <div>
           <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #303133;">
-            识别到的自定义组件与 BLOCK 区域 (点击即可在下方需求文本框光标处插入标识):
+            识别到的业务区域说明与带 ref 的组件 (点击即可在下方需求文本框光标处插入标识):
           </div>
           <div v-if="optimizeDialog.components.length === 0" style="color: #909399; font-size: 13px; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 4px; background: #fafafa;">
-            页面中未识别到自定义组件或 BLOCK 区域。
+            页面中未识别到业务区域说明或带 ref 的组件。
           </div>
           <div v-else style="display: flex; flex-wrap: wrap; gap: 8px;">
             <el-tag
@@ -513,8 +513,8 @@
               @click="insertRefToRequirement(comp)"
             >
               <template v-if="comp.type === 'block'">
-                <span style="font-weight: bold;">区域: {{ comp.ref }}</span>
-                <span style="color: #409eff; margin-left: 6px;">(BLOCK 区块)</span>
+                <span style="font-weight: bold;">区域说明: {{ comp.ref }}</span>
+                <span style="color: #409eff; margin-left: 6px;">(业务区域)</span>
               </template>
               <template v-else>
                 <span v-if="comp.ref" style="font-weight: bold;">ref="{{ comp.ref }}"</span>
@@ -1008,7 +1008,7 @@ function handlePageOptimize() {
   const code = form.value.vueSource || '';
   const seenKeys = new Set();
 
-  // 1. 识别页面代码中的 BLOCK 区域 (如 <!-- LC_DYNAMIC_START: xxx --> 或 <!-- LC_BLOCK: xxx -->)
+  // 1. 识别页面代码中的业务区域（BLOCK 区域，如 <!-- LC_DYNAMIC_START: xxx --> 或 <!-- LC_BLOCK: xxx -->）
   const blockReg = /<!--\s*(?:LC_DYNAMIC_START|LC_BLOCK|BLOCK)\s*:\s*([\w_-]+)\s*-->/gi;
   let blockMatch;
   while ((blockMatch = blockReg.exec(code)) !== null) {
@@ -1024,7 +1024,7 @@ function handlePageOptimize() {
     }
   }
   
-  // 2. 识别页面代码中的自定义组件 (通常是以首字母大写或者带有横杠的自定义组件，比如 LcForm, lc-list 等)
+  // 2. 只识别带 ref 的组件（不再列出未配置 ref 的组件，避免“泛识别”干扰优化定位）
   // 自定义组件一般排除原生html标签(如 div, span, p, el-button等)
   const nativeTags = ['div', 'span', 'p', 'a', 'img', 'button', 'input', 'textarea', 'select', 'option', 'form', 'label', 'ul', 'li', 'ol', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'tr', 'td', 'th', 'thead', 'tbody', 'tfoot', 'iframe', 'canvas', 'svg', 'path', 'el-button', 'el-input', 'el-select', 'el-option', 'el-form', 'el-form-item', 'el-dialog', 'el-table', 'el-table-column', 'el-icon', 'el-col', 'el-row', 'el-tag', 'el-dropdown', 'el-dropdown-menu', 'el-dropdown-item', 'el-tree-select', 'el-pagination', 'el-alert', 'el-empty', 'el-progress'];
   
@@ -1035,19 +1035,20 @@ function handlePageOptimize() {
     const tagName = match[1];
     const attrStr = match[2];
     
-    // 如果不是原生标签
-    if (!nativeTags.includes(tagName.toLowerCase())) {
-      const refMatch = /\bref\s*=\s*["']([^"']+)["']/.exec(attrStr);
-      const refValue = refMatch ? refMatch[1] : '';
-      
-      const uniqueKey = refValue ? `ref:${refValue}` : `tag:${tagName.toLowerCase()}`;
-      if (!seenKeys.has(uniqueKey)) {
-        seenKeys.add(uniqueKey);
-        optimizeDialog.components.push({
-          tagName,
-          ref: refValue
-        });
-      }
+    // 仅收集带 ref 的元素（允许是 div 等原生标签：解包后重要组件会以 wrapper div 暴露 ref）
+    const refMatch = /\bref\s*=\s*["']([^"']+)["']/.exec(attrStr);
+    const refValue = refMatch ? refMatch[1] : '';
+    if (!refValue) {
+      continue;
+    }
+    // 仍然避免把无意义原生标签“泛识别”进来：只要有 ref，就认为是可定位目标
+    const uniqueKey = `ref:${refValue}`;
+    if (!seenKeys.has(uniqueKey)) {
+      seenKeys.add(uniqueKey);
+      optimizeDialog.components.push({
+        tagName,
+        ref: refValue
+      });
     }
   }
   
@@ -1058,7 +1059,7 @@ function handlePageOptimize() {
 function insertRefToRequirement(comp) {
   let insertText = '';
   if (comp.type === 'block') {
-    insertText = `区域 [${comp.ref}] `;
+    insertText = `区域说明[${comp.ref}] `;
   } else {
     insertText = comp.ref ? `ref="${comp.ref}"组件` : `<${comp.tagName}>组件`;
   }

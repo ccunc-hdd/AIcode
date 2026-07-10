@@ -31,7 +31,7 @@ import com.huidiandian.lowcode.service.ISysLcSubsystemService;
  * 
  * @author huidiandian
  */
-@RateLimiter(time = 60, count = 120, limitType = LimitType.IP)
+@RateLimiter(time = 60, count = 200, limitType = LimitType.IP)
 @RestController
 @RequestMapping("/system/categoryTree")
 public class SysCategoryTreeController extends BaseController {

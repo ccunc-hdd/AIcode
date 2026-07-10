@@ -9,6 +9,7 @@ import com.huidiandian.lowcode.service.ISysLcModelService;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysLcSubsystem;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.system.domain.SysCategoryTree;
 import com.huidiandian.system.service.ISysCategoryTreeService;
 import com.huidiandian.system.service.ISysConfigService;
@@ -720,16 +721,10 @@ public class PromptVarsUtil {
             // 非工作门户，按原有逻辑查询详情页面
             // 1. 获取 "数据详情" pageFunctionType 的 ID
             SysCategoryTree typeQuery = new SysCategoryTree();
-            typeQuery.setCategoryType("page_func_type");
+            typeQuery.setCategoryType(LowCodeConstants.CATEGORY_TYPE_PAGE_FUNC);
             List<SysCategoryTree> types = categoryTreeService.selectSysCategoryTreeList(typeQuery);
-            Long detailTypeId = 2243L; // 默认 fallback
-            if (types != null && !types.isEmpty()) {
-                detailTypeId = types.stream()
-                        .filter(t -> t.getParentId() != null && t.getParentId() != 0L)
-                        .findFirst()
-                        .map(SysCategoryTree::getId)
-                        .orElse(2243L);
-            }
+            Long detailTypeId = com.huidiandian.lowcode.util.PageFunctionTypeUtil.resolveTypeId(types,
+                    LowCodeConstants.PAGE_FUNC_NODE_DATA_DETAIL, LowCodeConstants.PAGE_FUNC_ID_DATA_DETAIL);
 
             // 2. 获取该子系统下的所有模块
             List<SysLcModelTable> tables = queryModulesByNodeId(nodeId);

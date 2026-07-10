@@ -328,17 +328,17 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
         String typeValue = null;
         String type = page.getType();
         if (type.contains("门户")) {
-            typeValue = "portal";
+            typeValue = LowCodeConstants.PAGE_FUNC_NODE_PORTAL;
         } else if (type.contains("角色")) {
-            typeValue = "business_role";
+            typeValue = LowCodeConstants.PAGE_FUNC_NODE_BUSINESS_ROLE;
         } else if (type.contains("可视化") || type.contains("统计") || type.contains("分析")) {
-            typeValue = "data_visualization";
+            typeValue = LowCodeConstants.PAGE_FUNC_NODE_DATA_VISUALIZATION;
         } else if (type.contains("审批") || type.contains("流程")) {
-            typeValue = "flow_audit";
+            typeValue = LowCodeConstants.PAGE_FUNC_NODE_FLOW_AUDIT;
         } else if (type.contains("详情")) {
-            typeValue = "data_detail";
+            typeValue = LowCodeConstants.PAGE_FUNC_NODE_DATA_DETAIL;
         } else {
-            typeValue = "manage";
+            typeValue = LowCodeConstants.PAGE_FUNC_NODE_MANAGE;
         }
 
         if (typeValue != null) {

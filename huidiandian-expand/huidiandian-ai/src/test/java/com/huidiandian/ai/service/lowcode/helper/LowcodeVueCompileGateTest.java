@@ -295,6 +295,42 @@ class LowcodeVueCompileGateTest {
   }
 
   @Test
+  void testVueCodeValidator_rejectsRedundantQueryFormOutsideLcList() {
+    LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+    String badVue = """
+        <template>
+          <div>
+            <el-form :model="queryParams" :inline="true">
+              <el-form-item label="名称">
+                <el-input v-model="queryParams.name" />
+              </el-form-item>
+              <el-button type="primary" @click="handleQuery">搜索</el-button>
+            </el-form>
+            <lc-list table-name="lc_test" />
+          </div>
+        </template>
+        <script setup>
+        const queryParams = reactive({ name: '' });
+        const handleQuery = () => {};
+        </script>
+        """;
+    String err = validator.validateGeneratedVue(badVue, null, null, null, null);
+    assertTrue(err.contains("多余查询区"));
+
+    String okVue = """
+        <template>
+          <div>
+            <lc-list table-name="lc_test" :default-query-params="{ status: '1' }" />
+          </div>
+        </template>
+        <script setup>
+        </script>
+        """;
+    assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS,
+        validator.validateGeneratedVue(okVue, null, null, null, null));
+  }
+
+  @Test
   void normalizeTemplateFormBindings_normalizesFormAttributes() {
     LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
     String template = """

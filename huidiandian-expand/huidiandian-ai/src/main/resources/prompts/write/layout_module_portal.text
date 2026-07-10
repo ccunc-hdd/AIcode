@@ -45,6 +45,7 @@
 - 声明 `activeTab` ref 与 Tab 切换方法。
 - **禁止**为 `<lc-stats>`/`<lc-chart>` 编写 fetch/echarts 脚本（组件内置加载）。
 - 快捷入口用 `<lc-button-link>`。
+- Tab 内含 `<lc-list>` 时，**禁止**在列表外再手写 `el-form`/`queryParams` 查询栏（由 `lc-list` 内置）。
 
 ### Style
 - 指标卡行 `margin-bottom: 20px`。

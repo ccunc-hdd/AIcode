@@ -284,6 +284,12 @@ ai:
     apiKey: sk-e2d9e86ccbbb457db10f3fe88b928566
     baseUrl: https://api.deepseek.com
     model: deepseek-v4-pro
+    # 页面优化等大 Prompt 场景需放宽 HTTP 超时（默认 180s 易触发 timeout）
+    http-client:
+      connect-timeout-seconds: 15
+      read-timeout-seconds: 600
+      write-timeout-seconds: 60
+      call-timeout-seconds: 600
     thinking:
       enabled: true
       reasoning-effort: high

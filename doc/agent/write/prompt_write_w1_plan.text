@@ -97,6 +97,11 @@
   - 区块描述为「访问量统计」「审核统计」「数据概览」等聚合报表
 - 判断口诀：**能增删改查的行数据 → lc-list；只看不操作的聚合数字 → lc-stats 或 native**
 
+**⚠️ CRITICAL — 列表查询区由 lc-list 内置（禁止重复规划）**：
+- 设计说明中的「筛选」「搜索」「查询条件」「按状态/日期过滤」等需求，**一律由 `lc-list` 内置查询面板承载**（根据模型 `isQuery` 字段自动渲染），**禁止**再规划 `native` 搜索栏。
+- 仅当页面**完全没有** `lc-list`、且需要跨组件的全局过滤时，才可规划 `native` 自定义搜索栏。
+- 仅需固定默认过滤（如子表按主表 ID）时，在 `lc-list` 的 `defaultQueryParams` 中规划，不要规划独立查询区。
+
 **⚠️ lc-button 路由推荐红线（CRITICAL）**：如果规划使用 `lc-button`（或 `lc-button-link`），**必须无条件配置其 `link` 属性来推荐对应的跳转/动作路由地址**。绝对禁止规划任何缺失 `link` 的 `lc-button`！
 - 对于子系统内其他页面（如详情页/表单页），应当从 `{target_node_detail_templates}` 列表中选择最匹配的路由填入 `link`。
 - 对于新增表单或返回列表，可根据业务表名直接拼接出路由填入，例如新增表单 `/dynamic/lc_xxx/form?mode=add`（若需携带外键如当前记录ID，可用参数拼接，如 `/dynamic/lc_xxx/form?mode=add&parentKey={id}`），返回列表 `/dynamic/lc_xxx/list`。
@@ -119,7 +124,7 @@
 | 布局标签页（el-tabs 外壳） | `el-tabs` | 否 |
 | 分栏外壳（el-row / el-col） | `el-col` | 否 |
 | 折叠面板 | `el-collapse` | 否 |
-| 自定义搜索栏（非 lc-list 内置） | `el-form` + `el-input` | 否 |
+| 自定义搜索栏（**仅当页面无 lc-list 时**） | `el-form` + `el-input` | 否 |
 
 **规划 native 区块时必须说明**：
 - `nativeComponent`：使用哪种原生组件（如 `el-progress`、`el-descriptions`）
@@ -202,6 +207,10 @@
       "formPath": "",
       "formOpenType": "dialog",
       "showTree": false,
+      "treeTableName": "",
+      "treeRelationField": "",
+      "treeTitle": "",
+      "treeProps": { "label": "label", "children": "children" },
       "viewType": "table"
     }
   ],
@@ -223,6 +232,23 @@
 
 `components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button` | `lc-button-link` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list` | `lc-calendar` | `lc-gantt`。
 
+### 6.3 lc-list 左树字段规划规则（CRITICAL）
+
+当列表需要左侧树形过滤（组织/部门/分类树）时，仅在 **`lc-list` 组件条目**内规划左树字段，禁止拆成独立组件。
+
+- `showTree`: `true`
+- `treeTableName`: 左树数据源（如 `sys_dept`，或某个分类前缀/类别类型）。必须来自附录 B 的白名单，禁止捏造。
+- `treeRelationField`: **树节点选中后用于过滤右侧列表的主表字段名**（即主表上的外键/分类字段）。
+  - **首选规则（你提到的“首选关联表的第一个级联字段”）**：
+    - 必须从附录 B 的 **主表字段白名单**里选择；
+    - 在主表字段中，优先选择 **第一个**“级联/树选择相关字段”（通常组件类型为 `cascader` / `tree-select` / `relate-dept` / `dept`），并且该字段在 `{child_nodes_modules_columns_relate}` 的表关联关系里，能指向本次 `treeTableName` 对应的树表/分类表；
+    - 若存在多个候选级联字段，**只取第一个**，禁止凭中文语义猜一个“看起来像”的字段名。
+  - 若找不到任何满足条件的级联字段，则 **禁止**启用左树（`showTree=false`），不要随意臆造 `categoryId/deptId`。
+- `treeTitle`: 左树面板标题（如“组织架构”“分类树”），可为空则由前端默认。
+- `treeProps`: 默认 `{ "label":"label","children":"children","value":"id" }`，一般无需改动。
+- **左树数据接口（CRITICAL）**：默认使用 `GET /system/categoryTree/tree`，`categoryType` 为 `{treeTableName}_{treeRelationField}`；仅 `sys_dept` 走部门树、`api_*` 走自定义数据服务。禁止用 `/lowCode/data/` 表 CRUD 拉左树。
+- **左树点击联动（CRITICAL）**：节点点击后写入 `queryParams[treeRelationField]` 的必须是节点 **`id`**，绝对禁止传 `label`/文本。
+
 `nativeBlocks[]` 用于描述所有由原生 Vue/ElementPlus 实现的动态展示区块，若无则为空数组 `[]`。
 
 `services[]` 包含 `api_stats_*` / `api_chart_*` / `api_native_*`，每项含：`serviceCode`、`type`（`stats`|`chart`|`native`）、`description`（服务名称，**必须使用中文**，禁止直接复制英文编码）、`valueKeys`/`chartKeys`/`dataKeys`。
@@ -233,6 +259,7 @@
 - [ ] **⚠️ CRITICAL - 所有 tableName（包括 mapping_json.tableName、components[].tableName、subTables[].tableName、nativeBlocks[].description 中提到的表名）均已在附录 B 的 `{child_nodes_modules_tableNames}` 清单中逐一核对确认，没有任何捏造或猜测的表名。**
 - [ ] 列表/表单未规划自定义 SQL 服务。
 - [ ] 审批历史使用 `lc-audit-record`，非 `lc-list`。
+- [ ] **CRITICAL**：若 `components[]` 中存在 `lc-list`，则 `nativeBlocks[]` 中**不存在**自定义搜索栏（`el-form` 查询区）；列表筛选由 lc-list 内置查询面板承载。
 - [ ] **CRITICAL**：若 pageType 为 `classic_list`，`components[]` 中**不存在任何 `lc-form` 条目**（弹窗表单由 lc-list 内置，无需单独规划）。
 - [ ] **CRITICAL**：`components[]` 中不存在 view-type="tree" 的左树独立条目，左树通过 showTree 内置在主列表条目中。
 - [ ] **CRITICAL**：`lc-list` 组件的 `formPath` 字段通常留空，将其交由组件内部自动处理。而所有需要跳转或执行新增/编辑等路由动作的按钮，均已规划为 `lc-button` 或 `lc-button-link` 并在规划数据中配置了具体的 `link` 路由地址（包括详情页路由从 `{target_node_detail_templates}` 中选择，新增/列表路由按通用前缀如 `/dynamic/lc_xxx/form?mode=add` 拼接），绝对不存在"有跳转逻辑但只字不提 `link` 规划"的情况。

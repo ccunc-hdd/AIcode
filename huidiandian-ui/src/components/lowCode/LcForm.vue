@@ -178,6 +178,22 @@ function safeJsonParse(str) {
 const { proxy } = getCurrentInstance()
 const metadataStore = useMetadataStore()
 
+/** 将 id prop 规范为标量（兼容误传整行 row 对象） */
+function resolveRecordId(id) {
+  if (id == null || id === '') return id
+  if (typeof id === 'object') return id.id ?? id.recordId ?? null
+  return id
+}
+
+/** 将 mode prop 规范为字符串（兼容误传 ref/对象） */
+function resolveMode(mode) {
+  if (mode == null || mode === '') return 'add'
+  if (typeof mode === 'object') return String(mode.mode ?? mode.value ?? 'add')
+  return String(mode)
+}
+
+const effectiveId = computed(() => resolveRecordId(props.id))
+
 /**
  * 低代码自适应通用表单组件 LcForm
  * 
@@ -276,10 +292,10 @@ const isWorkflowEnabled = ref(false)
 const instanceId = ref(null)
 
 // 内部模式管理，初始化为属性的模式，支持就地切换编辑态
-const innerMode = ref(props.mode)
+const innerMode = ref('add')
 watch(() => props.mode, (newVal) => {
-  innerMode.value = newVal
-})
+  innerMode.value = resolveMode(newVal)
+}, { immediate: true })
 
 const handleSwitchToEdit = () => {
   innerMode.value = 'edit'
@@ -452,11 +468,11 @@ const loadFieldOptions = async (col) => {
 const loadRecordData = async () => {
   // 清空表单旧数据，避免切换或新增时数据残留
   Object.keys(form).forEach(key => delete form[key])
-  if (!props.id || innerMode.value === 'add') return
+  if (!effectiveId.value || innerMode.value === 'add') return
   loading.value = true
   try {
     const res = await request({
-      url: `/lowCode/data/${props.tableName}/${props.id}`,
+      url: `/lowCode/data/${props.tableName}/${effectiveId.value}`,
       method: 'get'
     })
     if (res.code === 200 && res.data) {
@@ -516,7 +532,7 @@ const loadModelTableInfo = async () => {
 
 // 加载工作流实例 ID
 const loadInstanceId = async () => {
-  if (!props.id || !isWorkflowEnabled.value || innerMode.value === 'add') {
+  if (!effectiveId.value || !isWorkflowEnabled.value || innerMode.value === 'add') {
     instanceId.value = null
     return
   }
@@ -530,7 +546,7 @@ const loadInstanceId = async () => {
       method: 'get',
       params: {
         tableName: props.tableName,
-        recordId: props.id
+        recordId: effectiveId.value
       }
     })
     if (res.code === 200 && res.data) {
@@ -573,7 +589,7 @@ const handleSubmit = async () => {
         })
       } else if (innerMode.value === 'edit' || innerMode.value === 'update') {
         res = await request({
-          url: `/lowCode/data/${props.tableName}/${props.id}`,
+          url: `/lowCode/data/${props.tableName}/${effectiveId.value}`,
           method: 'put',
           data: postData
         })
@@ -596,18 +612,25 @@ const handleSubmit = async () => {
 const handleCancel = () => {
   emit('cancel')
   
-  // 检查是否在 dialog 中被引用
+  // 检查是否在 dialog 或 drawer 中被引用
   const dialogEl = proxy.$el && proxy.$el.closest('.el-dialog')
+  const drawerEl = proxy.$el && proxy.$el.closest('.el-drawer')
   if (dialogEl) {
     // 模拟点击 Element Plus 默认 Dialog 关闭按钮
     const closeBtn = dialogEl.querySelector('.el-dialog__headerbtn')
     if (closeBtn) {
       closeBtn.click()
     }
+  } else if (drawerEl) {
+    // 模拟点击 Element Plus 默认 Drawer 关闭按钮
+    const closeBtn = drawerEl.querySelector('.el-drawer__close-btn')
+    if (closeBtn) {
+      closeBtn.click()
+    }
   } else {
     // 独立路由模式下，关闭当前标签页/路由
     if (proxy.$tab) {
-      proxy.$tab.closePage()
+      proxy.$tab.closePage(route)
     } else {
       window.history.back()
     }
@@ -627,7 +650,7 @@ const handleAuditApprove = async () => {
         data: {
           taskId: route.query?.taskId,
           modelId: modelId.value,
-          recordId: props.id,
+          recordId: effectiveId.value,
           message: auditForm.message,
           data: {}
         }
@@ -657,7 +680,7 @@ const handleAuditReject = async () => {
         data: {
           taskId: route.query?.taskId,
           modelId: modelId.value,
-          recordId: props.id,
+          recordId: effectiveId.value,
           message: auditForm.message
         }
       })
@@ -682,7 +705,7 @@ onMounted(async () => {
 })
 
 // 监听 ID、模式或表名变化
-watch(() => [props.id, props.mode, props.tableName], async (newVal, oldVal) => {
+watch(() => [effectiveId.value, props.mode, props.tableName], async (newVal, oldVal) => {
   // 如果表名变化，需要重新加载模型列
   const [newId, newMode, newTableName] = newVal
   const [oldId, oldMode, oldTableName] = oldVal || []

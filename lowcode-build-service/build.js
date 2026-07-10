@@ -535,6 +535,22 @@ function transformVueSource(vueSource, installedPkgs = []) {
     }
   );
 
+  // 5.2 Handle: import { getRelateFields } from '@/api/lowCode/model'
+  // 解包后 LcRelateFormList 会带上该 import；远程构建无 @/api，需映射为 request 调用
+  transformed = transformed.replace(
+    /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/api\/lowCode\/model['"];?\s*/g,
+    (match, imports) => {
+      const names = imports.split(',').map(s => s.trim()).filter(Boolean);
+      return names.map(name => {
+        const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+        if (localName === 'getRelateFields') {
+          return `const getRelateFields = (tableName) => (window.__HC_REQUEST__ || function(){ return Promise.reject(new Error(\"request not injected\")); })({ url: \`/lowCode/data/\${tableName}/relate-fields\`, method: 'get' });\n`;
+        }
+        return `const ${localName} = () => Promise.resolve({ code: 200, data: null });\n`;
+      }).join('');
+    }
+  );
+
   // 6. Handle: import { xxx } from '@/utils/file'
   transformed = transformed.replace(
     /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/utils\/file['"];?\s*/g,

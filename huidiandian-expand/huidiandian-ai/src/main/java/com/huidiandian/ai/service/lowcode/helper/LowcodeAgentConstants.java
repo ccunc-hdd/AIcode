@@ -10,14 +10,23 @@ public final class LowcodeAgentConstants {
     private LowcodeAgentConstants() {
     }
 
-    /** 详情页功能类型 ID（data_detail），与 PromptVarsUtil 保持一致 */
-    public static final Long DETAIL_PAGE_FUNCTION_TYPE_ID = 2243L;
+    /** 详情页功能类型 ID（data_detail） */
+    public static final Long DETAIL_PAGE_FUNCTION_TYPE_ID = com.huidiandian.lowcode.constant.LowCodeConstants.PAGE_FUNC_ID_DATA_DETAIL;
 
     /** 门户页面功能类型 ID（portal） */
-    public static final Long PORTAL_PAGE_FUNCTION_TYPE_ID = 2244L;
+    public static final Long PORTAL_PAGE_FUNCTION_TYPE_ID = com.huidiandian.lowcode.constant.LowCodeConstants.PAGE_FUNC_ID_PORTAL;
 
     /** 列表/数据管理页功能类型 ID（manage） */
-    public static final Long MANAGE_PAGE_FUNCTION_TYPE_ID = 2245L;
+    public static final Long MANAGE_PAGE_FUNCTION_TYPE_ID = com.huidiandian.lowcode.constant.LowCodeConstants.PAGE_FUNC_ID_MANAGE;
+
+    /** 业务角色功能类型 ID（business_role，工作台类） */
+    public static final Long BUSINESS_ROLE_PAGE_FUNCTION_TYPE_ID = com.huidiandian.lowcode.constant.LowCodeConstants.PAGE_FUNC_ID_BUSINESS_ROLE;
+
+    /** 数据可视化功能类型 ID（data_visualization，工作台类） */
+    public static final Long DATA_VISUALIZATION_PAGE_FUNCTION_TYPE_ID = com.huidiandian.lowcode.constant.LowCodeConstants.PAGE_FUNC_ID_DATA_VISUALIZATION;
+
+    /** 流程审批功能类型 ID（flow_audit，表单/详情类） */
+    public static final Long FLOW_AUDIT_PAGE_FUNCTION_TYPE_ID = com.huidiandian.lowcode.constant.LowCodeConstants.PAGE_FUNC_ID_FLOW_AUDIT;
 
     /** 数据服务列表数组提取表达式（兼容 res.data 直接为数组、分页对象、rows 三种形态） */
     public static final String DATA_SERVICE_ROWS_EXPR =

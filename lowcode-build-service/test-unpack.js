@@ -25,6 +25,11 @@ function run(name, source) {
     console.error('[FAIL] 解包后仍含 <lc-form> 标签');
     return false;
   }
+  // 关键组件应被自动补 ref（至少应出现一个 ref="lc_*_*"）
+  if (!/ref="lc_[a-z0-9]+_\d+"/i.test(tmplMatch ? tmplMatch[0] : '')) {
+    console.error('[FAIL] 解包后未检测到自动补 ref 的 wrapper');
+    return false;
+  }
   // 解包后 SFC 语法校验
   try {
     validateVueSource(res.vueSource);
@@ -162,8 +167,8 @@ const customCols = [{ columnName: 'a', columnComment: 'A' }]
       console.error('[FAIL] script 中 prop_treeTableName.startsWith 缺 .value');
       pass = false;
     }
-    if (!/prop_treeTableName\.value\.startsWith/.test(script)) {
-      console.error('[FAIL] script 中未见 prop_treeTableName.value.startsWith');
+    if (!/treeSource\.startsWith/.test(script) && !/prop_treeTableName\.value\.startsWith/.test(script)) {
+      console.error('[FAIL] script 中未见 treeSource.startsWith 或 prop_treeTableName.value.startsWith');
       pass = false;
     }
     if (/listColumns\.value\s*=\s*[^\n;]*prop_customColumns\s*[;\n]/.test(script)
@@ -187,6 +192,132 @@ const customCols = [{ columnName: 'a', columnComment: 'A' }]
     if (pass) console.log('[OK] script .value + template 裸 prop 改写正确');
     ok = ok && pass;
   }
+}
+
+// 动态 prop 须 normalize，避免 URL 中 id 变成 [object Object]
+console.log('\n==================== lc-form :id 绑定 ref ====================');
+{
+  const formRefId = `<template>
+  <div>
+    <lc-form table-name="lc_jcxxtbjd" mode="edit" :id="recordId" />
+  </div>
+</template>
+<script setup>
+import { ref } from 'vue'
+const recordId = ref('123')
+</script>
+`;
+  const r = unpackVueSource(formRefId);
+  if (!r.unpacked) {
+    console.error('[FAIL] lc-form 未解包');
+    ok = false;
+  } else {
+    const script = (r.vueSource.match(/<script setup>([\s\S]*?)<\/script>/) || [])[1] || '';
+    let pass = true;
+    if (!/__unpackNormalizeProp/.test(script)) {
+      console.error('[FAIL] 未见 __unpackNormalizeProp');
+      pass = false;
+    }
+    if (!/prop_id\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\(["']id["'],\s*recordId\)/.test(script)) {
+      console.error('[FAIL] prop_id 未 normalize');
+      pass = false;
+    }
+    if (!/immediate:\s*true/.test(script)) {
+      console.error('[FAIL] innerMode watch 缺少 immediate');
+      pass = false;
+    }
+    if (pass) console.log('[OK] 动态 id prop 已 normalize');
+    ok = ok && pass;
+  }
+}
+
+console.log('\n==================== lc-form 未传 mode ====================');
+{
+  const formNoMode = `<template>
+  <div><lc-form table-name="lc_jcxxtbjd" :id="recordId" /></div>
+</template>
+<script setup>
+import { computed } from 'vue'
+const recordId = computed(() => '1')
+const formMode = computed(() => 'view')
+</script>
+`;
+  const r = unpackVueSource(formNoMode);
+  const script = (r.vueSource.match(/<script setup>([\s\S]*?)<\/script>/) || [])[1] || '';
+  const pass = r.unpacked && /prop_mode\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\(["']mode["']/.test(script)
+    && /typeof formMode/.test(script);
+  if (!pass) {
+    console.error('[FAIL] 未传 mode 时未从 formMode 推断');
+    ok = false;
+  } else {
+    console.log('[OK] 未传 mode 时自动推断');
+  }
+}
+
+console.log('\n==================== lc-form :extra-data="extraData"（defineProps） ====================');
+{
+  const formExtraData = `<template>
+  <div><lc-form table-name="doc_order" :id="recordId" :mode="formMode" :extra-data="extraData" /></div>
+</template>
+<script setup>
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+const route = useRoute()
+const props = defineProps({
+  id: [String, Number],
+  mode: { type: String, default: 'add' },
+  extraData: { type: Object, default: () => ({}) }
+})
+const recordId = computed(() => props.id || route.query.id || '')
+const formMode = computed(() => props.mode || route.query.mode || 'add')
+</script>
+`;
+  const r = unpackVueSource(formExtraData);
+  const script = (r.vueSource.match(/<script setup>([\s\S]*?)<\/script>/) || [])[1] || '';
+  const pass = r.unpacked
+    && /prop_extraData\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\(["']extraData["']/.test(script)
+    && /props\.extraData/.test(script)
+    && !/__unpackNormalizeProp\("extraData", extraData\)/.test(script);
+  if (!pass) {
+    console.error('[FAIL] extraData 未回退到 props.extraData');
+    ok = false;
+  } else {
+    console.log('[OK] extraData 已安全回退 props.extraData');
+  }
+}
+
+console.log('\n==================== lc-list 左树点击传 id ====================');
+{
+  const listTree = `<template>
+  <div>
+    <lc-list
+      table-name="lc_test"
+      :show-tree="true"
+      tree-table-name="lc_test"
+      tree-relation-field="category_id"
+    />
+  </div>
+</template>
+<script setup></script>`;
+  const r = unpackVueSource(listTree);
+  const script = (r.vueSource.match(/<script setup>([\s\S]*?)<\/script>/) || [])[1] || '';
+  let pass = r.unpacked;
+  if (!/nodeData\.label/.test(script.match(/handleTreeNodeClick[\s\S]{0,500}/)?.[0] || '')) {
+    // ok - should not prefer label
+  } else {
+    console.error('[FAIL] handleTreeNodeClick 使用了 label');
+    pass = false;
+  }
+  if (!/nodeData\.id/.test(script)) {
+    console.error('[FAIL] handleTreeNodeClick 未使用 nodeData.id');
+    pass = false;
+  }
+  if (!/\/system\/categoryTree\/tree/.test(script)) {
+    console.error('[FAIL] loadTreeData 未走分类树接口');
+    pass = false;
+  }
+  if (pass) console.log('[OK] 左树点击传 id + 默认分类树');
+  ok = ok && pass;
 }
 
 console.log('\n==================== 结果 ====================');

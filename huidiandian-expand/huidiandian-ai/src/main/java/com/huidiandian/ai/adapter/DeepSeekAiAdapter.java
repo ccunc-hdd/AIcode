@@ -52,17 +52,12 @@ public class DeepSeekAiAdapter {
             log.error("DeepSeek API Key 未配置！请检查 ai.deepseek.apiKey 配置项");
             return;
         }
-        this.client = new OkHttpClient.Builder()
-                .connectTimeout(15, TimeUnit.SECONDS)
-                .readTimeout(120, TimeUnit.SECONDS)
-                .writeTimeout(60, TimeUnit.SECONDS)
-                .callTimeout(180, TimeUnit.SECONDS)
-                .retryOnConnectionFailure(true)
-                .build();
-        log.info("DeepSeekAiAdapter 初始化完成，API 地址：{}，思考模式：{}，reasoning_effort：{}",
+        this.client = buildHttpClient();
+        log.info("DeepSeekAiAdapter 初始化完成，API 地址：{}，思考模式：{}，reasoning_effort：{}，callTimeout：{}s",
                 config.getBaseUrl(),
                 config.isThinkingEnabled() ? "enabled" : "disabled",
-                config.getReasoningEffort());
+                config.getReasoningEffort(),
+                config.getCallTimeoutSeconds());
     }
 
     /**
@@ -99,13 +94,7 @@ public class DeepSeekAiAdapter {
             throw new ServiceException("Base URL 未配置，无法调用大模型");
         }
         if (this.client == null) {
-            this.client = new OkHttpClient.Builder()
-                    .connectTimeout(15, TimeUnit.SECONDS)
-                    .readTimeout(120, TimeUnit.SECONDS)
-                    .writeTimeout(60, TimeUnit.SECONDS)
-                    .callTimeout(180, TimeUnit.SECONDS)
-                    .retryOnConnectionFailure(true)
-                    .build();
+            this.client = buildHttpClient();
         }
         String url = baseUrl + CHAT_COMPLETION_PATH;
         Map<String, Object> reqMap = buildRequestParams(systemPrompt, userPrompt, modelName, options);
@@ -159,6 +148,16 @@ public class DeepSeekAiAdapter {
         }
         String reason = lastException != null ? lastException.getMessage() : "未知错误";
         throw new ServiceException("大模型调用失败 (" + modelName + "): " + reason);
+    }
+
+    private OkHttpClient buildHttpClient() {
+        return new OkHttpClient.Builder()
+                .connectTimeout(config.getConnectTimeoutSeconds(), TimeUnit.SECONDS)
+                .readTimeout(config.getReadTimeoutSeconds(), TimeUnit.SECONDS)
+                .writeTimeout(config.getWriteTimeoutSeconds(), TimeUnit.SECONDS)
+                .callTimeout(config.getCallTimeoutSeconds(), TimeUnit.SECONDS)
+                .retryOnConnectionFailure(true)
+                .build();
     }
 
     private boolean isRetryableHttpStatus(int statusCode) {
@@ -261,13 +260,7 @@ public class DeepSeekAiAdapter {
             throw new ServiceException("Base URL 未配置，无法调用大模型");
         }
         if (this.client == null) {
-            this.client = new OkHttpClient.Builder()
-                    .connectTimeout(15, TimeUnit.SECONDS)
-                    .readTimeout(120, TimeUnit.SECONDS)
-                    .writeTimeout(60, TimeUnit.SECONDS)
-                    .callTimeout(180, TimeUnit.SECONDS)
-                    .retryOnConnectionFailure(true)
-                    .build();
+            this.client = buildHttpClient();
         }
 
         String url = baseUrl + CHAT_COMPLETION_PATH;

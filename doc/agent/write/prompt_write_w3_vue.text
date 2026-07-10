@@ -138,7 +138,31 @@ onMounted(async () => {
 
 > 以上组件文档来自平台自定义组件管理系统（`sys_lc_component` 表），由管理后台统一维护。各组件的 props、slots、events 及使用示例均以此为准。
 
-### 2.8.5 ⚠️ getLcData vs request 使用边界（CRITICAL）
+### 2.8.4 ⚠️ lc-list 内置查询区（CRITICAL — 禁止重复手写）
+
+`lc-list` **已内置**顶部查询过滤面板（`el-form` + `queryParams` + 搜索/重置/高级搜索），根据模型 `isQuery` 字段自动渲染查询项。
+
+**绝对禁止**在 `<lc-list>` 外部（上方、下方或同级）再手写：
+- `<el-form :model="queryParams">` 查询栏
+- 页面级 `const queryParams = reactive({...})` / `getList` / `handleQuery` / `resetQuery`
+- 与列表筛选重复的 `el-input`/`el-select` + `v-model="queryParams.xxx"`
+
+**正确做法**：
+- 纯列表页：只放一个 `<lc-list table-name="..." />`，查询区由组件自动渲染。
+- 需要固定默认过滤：传 `:default-query-params="{ status: '1' }"` 或 W1 规划的 `defaultQueryParams`。
+- 需要自定义查询列：传 `:custom-query-columns`（极少场景），仍不要在外部再包一层 `el-form`。
+
+**仅当页面完全没有 `<lc-list>` 标签时**，才允许手写 `el-form` 查询栏（见下方「搜索过滤栏自适应」）。
+
+### 2.8.5 ⚠️ lc-list 左树（CRITICAL — 点击传 id + 默认分类树）
+
+启用左树时配置 `:show-tree="true"`、`tree-table-name`、`tree-relation-field`、`tree-title`（均来自 W1）。
+
+- **数据加载**：默认 `GET /system/categoryTree/tree`，参数 `categoryType: '{treeTableName}_{treeRelationField}'`；仅 `sys_dept` 或 `api_*` 例外。
+- **点击联动**：左树节点点击写入 `queryParams` 的必须是节点 **`id`**，绝对禁止传 `label`/文本。
+- **禁止**在解包/优化后把 `handleTreeNodeClick` 改成 `nodeData.label` 优先。
+
+### 2.8.6 ⚠️ getLcData vs request 使用边界（CRITICAL）
 
 ```javascript
 import { getLcData } from '@/api/lc/dataService';  // 自定义数据服务（api_*）
@@ -430,7 +454,7 @@ if (['edit', 'update', 'modify'].includes(m)) return 'update'; // 错误！
 - **样式作用域**：必须使用 `scoped`，深度选择器用 `:deep()`。
 - **区块间距**：原生区块容器建议加 `margin-bottom: 12px` 间距。
 - **状态摘要卡片**：`.summary-card { text-align: center; .summary-value { font-size: 24px; font-weight: bold; } }`
-- **⚠️ 搜索过滤栏（Search Bar）自适应**：
+- **⚠️ 搜索过滤栏（Search Bar）自适应**（**仅适用于页面无 `<lc-list>` 的场景**；含 `lc-list` 时查询区由其内置，本节不适用）：
   - 顶部搜索表单 `<el-form>` 必须配置 `:inline="true"`。
   - 搜索栏必须具备自适应换行能力。需在样式中强制声明：`display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: center;`，使得在低分辨率或侧边栏收起/展开时，所有的 `el-form-item` 和“搜索/重置/高级搜索”按钮能够自如折行，绝不能发生按钮被挤出屏幕、重叠或左右顶死的问题。
   - 表单项组件（如 `<el-input>`、`<el-select>` 等）应当设置合适的宽度或最大宽度（如 `width: 100%` 或固定 `width: 200px`、`max-width: 220px`），避免拉得过长或挤在一起。
@@ -465,6 +489,7 @@ if (['edit', 'update', 'modify'].includes(m)) return 'update'; // 错误！
 ## 7. 自检清单
 - [ ] 未引用任何已有 Vue 源码（本流程无静态页输入）。
 - [ ] template 数据区：lc-list 场景无手写 `el-table`；lc-form 场景无手写 `el-form-item`。
+- [ ] **CRITICAL**：template 中存在 `<lc-list>` 时，**不存在**页面级 `el-form` + `queryParams` 查询栏（查询由 lc-list 内置）。
 - [ ] **允许且鼓励**：进度条用 `el-progress`；状态标签用 `el-tag`；描述信息用 `el-descriptions`；布局用 `el-tabs`/`el-row`/`el-col`。
 - [ ] **⚠️ CRITICAL - 所有 `lc-list`/`lc-form`/`lc-relate-form-list` 的 `table-name`、`tree-table-name` 属性值均已与附录 A（W1 编排方案）mapping_json 中的 tableName 逐一核对确认，没有任何新增或捏造的表名。**
 - [ ] **⚠️ CRITICAL - 所有 service-code（`lc-stats`、`lc-chart`、`getLcData` 调用中的参数）均已与附录 A 的 services[]/nativeBlocks[].serviceCode 和附录 B 的数据服务 JSON 逐一核对，没有任何捏造的 service-code。**

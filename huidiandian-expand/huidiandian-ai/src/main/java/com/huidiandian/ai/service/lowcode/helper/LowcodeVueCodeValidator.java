@@ -27,6 +27,10 @@ public class LowcodeVueCodeValidator {
 
     // 使用 (?:[^>\"']|\"[^\"]*\"|'[^']*')* 替代 [^>]*，避免引号内的 >（如箭头函数 =>）提前截断属性捕获
     private static final Pattern LC_LIST_PATTERN = Pattern.compile("<lc-list\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
+    private static final Pattern LC_LIST_BLOCK_PATTERN = Pattern.compile(
+            "<lc-list\\b[\\s\\S]*?(?:/>|>\\s*</lc-list>)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PAGE_QUERY_VMODEL_PATTERN = Pattern.compile(
+            "v-model\\s*=\\s*[\"']queryParams\\.");
     private static final Pattern LC_FORM_PATTERN = Pattern.compile("<lc-form\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
     private static final Pattern LC_STATS_PATTERN = Pattern.compile("<lc-stats\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
     private static final Pattern LC_CHART_PATTERN = Pattern.compile("<lc-chart\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
@@ -102,6 +106,11 @@ public class LowcodeVueCodeValidator {
                 if (StringUtils.isEmpty(serviceCode) && StringUtils.isEmpty(tableName)) {
                     return "检测到 LcList 组件，必须配置 service-code 或 table-name 属性。当前组件属性为: [" + (attrs != null ? attrs.trim() : "") + "]";
                 }
+            }
+
+            String redundantQueryError = detectRedundantListQueryForm(template);
+            if (StringUtils.isNotEmpty(redundantQueryError)) {
+                return redundantQueryError;
             }
 
             Matcher formMatcher = LC_FORM_PATTERN.matcher(template);
@@ -215,6 +224,24 @@ public class LowcodeVueCodeValidator {
 
         log.debug("Vue 静态校验通过，耗时 {} ms", System.currentTimeMillis() - startedAt);
         return LowcodeAgentConstants.VUE_VALIDATE_SUCCESS;
+    }
+
+    /**
+     * lc-list 已内置查询区，页面级再手写 queryParams/el-form 会导致重复查询体。
+     */
+    private String detectRedundantListQueryForm(String template) {
+        if (StringUtils.isEmpty(template) || !LC_LIST_PATTERN.matcher(template).find()) {
+            return null;
+        }
+        String outsideLcList = LC_LIST_BLOCK_PATTERN.matcher(template).replaceAll("");
+        if (!outsideLcList.contains("queryParams")) {
+            return null;
+        }
+        if (outsideLcList.contains("<el-form") || PAGE_QUERY_VMODEL_PATTERN.matcher(outsideLcList).find()) {
+            return "检测到页面级多余查询区：lc-list 已内置查询过滤面板，禁止在 lc-list 外部再手写 el-form/queryParams 查询栏。"
+                    + "请删除页面级查询表单，列表筛选由 lc-list 根据模型 isQuery 字段自动渲染，或通过 :default-query-params 传入固定过滤条件。";
+        }
+        return null;
     }
 
     private String extractPropValue(String attrs, String propName) {

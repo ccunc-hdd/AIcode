@@ -22,6 +22,27 @@ public class LowCodeConstants {
          */
         public static final String CATEGORY_TYPE_PAGE_FUNC = "page_func_type";
 
+        /** page_func_type 字典 nodeValue：业务角色 */
+        public static final String PAGE_FUNC_NODE_BUSINESS_ROLE = "business_role";
+        /** page_func_type 字典 nodeValue：数据可视化 */
+        public static final String PAGE_FUNC_NODE_DATA_VISUALIZATION = "data_visualization";
+        /** page_func_type 字典 nodeValue：流程审批 */
+        public static final String PAGE_FUNC_NODE_FLOW_AUDIT = "flow_audit";
+        /** page_func_type 字典 nodeValue：数据详情（表单/详情页） */
+        public static final String PAGE_FUNC_NODE_DATA_DETAIL = "data_detail";
+        /** page_func_type 字典 nodeValue：门户（工作台） */
+        public static final String PAGE_FUNC_NODE_PORTAL = "portal";
+        /** page_func_type 字典 nodeValue：数据管理（列表页） */
+        public static final String PAGE_FUNC_NODE_MANAGE = "manage";
+
+        /** page_func_type 默认 ID（与 sys_category_tree 字典一致，可按 nodeValue 动态解析） */
+        public static final Long PAGE_FUNC_ID_BUSINESS_ROLE = 2240L;
+        public static final Long PAGE_FUNC_ID_DATA_VISUALIZATION = 2241L;
+        public static final Long PAGE_FUNC_ID_FLOW_AUDIT = 2242L;
+        public static final Long PAGE_FUNC_ID_DATA_DETAIL = 2243L;
+        public static final Long PAGE_FUNC_ID_PORTAL = 2244L;
+        public static final Long PAGE_FUNC_ID_MANAGE = 2245L;
+
         /**
          * 节点类型：子系统 (分类)
          */

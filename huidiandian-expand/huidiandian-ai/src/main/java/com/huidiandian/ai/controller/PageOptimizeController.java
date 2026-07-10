@@ -25,8 +25,12 @@ import com.huidiandian.common.core.redis.RedisCache;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcDataServiceService;
+import com.alibaba.fastjson2.JSON;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -89,6 +93,9 @@ public class PageOptimizeController extends BaseController {
             return emitter;
         }
 
+        // 主线程获取用户名，避免子线程 ThreadLocal 安全上下文丢失
+        String username = getUsername();
+
         lowcodeAgentExecutor.execute(() -> {
             try {
                 // 1. 获取页面源码与模板数据
@@ -131,8 +138,47 @@ public class PageOptimizeController extends BaseController {
                 if (StringUtils.isEmpty(result)) {
                     sseHelper.sendProgress(emitter, "error", "AI 优化未返回有效结果");
                 } else {
-                    // 发送优化后的完整代码到前端
-                    sseHelper.sendProgress(emitter, "success", result);
+                    // 1. 尝试解析并入库/更新 AI 自动生成的数据服务配置 (JSON)
+                    try {
+                        List<SysLcDataService> services = parseDataServices(result);
+                        if (!services.isEmpty()) {
+                            sseHelper.sendProgress(emitter, "progress", "检测到 AI 自动生成了 " + services.size() + " 个数据服务配置，正在保存/更新至数据库...");
+                            for (SysLcDataService service : services) {
+                                if (StringUtils.isEmpty(service.getCode())) {
+                                    continue;
+                                }
+                                // 补全默认必要字段
+                                service.setPageId(Long.valueOf(vo.getTemplateId()));
+                                service.setType("2"); // 2: 自定义SQL查询
+                                if (StringUtils.isEmpty(service.getStatus())) {
+                                    service.setStatus("0"); // 0: 正常
+                                }
+                                if (StringUtils.isEmpty(service.getName())) {
+                                    service.setName(service.getCode());
+                                }
+
+                                // 检查数据库中是否已存在该 code
+                                SysLcDataService exist = sysLcDataServiceService.selectSysLcDataServiceByCode(service.getCode());
+                                if (exist != null) {
+                                    service.setId(exist.getId());
+                                    service.setUpdateBy(username);
+                                    sysLcDataServiceService.updateSysLcDataService(service);
+                                    sseHelper.sendProgress(emitter, "progress", "数据服务接口 [" + service.getCode() + "] 已覆盖更新");
+                                } else {
+                                    service.setCreateBy(username);
+                                    sysLcDataServiceService.insertSysLcDataService(service);
+                                    sseHelper.sendProgress(emitter, "progress", "数据服务接口 [" + service.getCode() + "] 已成功创建");
+                                }
+                            }
+                        }
+                    } catch (Exception ex) {
+                        log.error("页面优化保存数据服务发生异常", ex);
+                        sseHelper.sendProgress(emitter, "progress", "⚠️ 数据服务保存失败，仅回填前端页面代码: " + ex.getMessage());
+                    }
+
+                    // 2. 提取 Vue 源码发回前端回填
+                    String vueSource = extractVueSource(result);
+                    sseHelper.sendProgress(emitter, "success", vueSource);
                 }
             } catch (Exception e) {
                 log.error("Page optimization AI process error", e);
@@ -143,6 +189,57 @@ public class PageOptimizeController extends BaseController {
         });
 
         return emitter;
+    }
+
+    /**
+     * 从大模型返回的内容中解析自定义 SQL 数据服务配置
+     */
+    private List<SysLcDataService> parseDataServices(String content) {
+        List<SysLcDataService> list = new ArrayList<>();
+        if (StringUtils.isEmpty(content)) {
+            return list;
+        }
+        Pattern pattern = Pattern.compile("```json\\s*([\\s\\S]*?)\\s*```");
+        Matcher matcher = pattern.matcher(content);
+        while (matcher.find()) {
+            String jsonStr = matcher.group(1).trim();
+            try {
+                if (jsonStr.startsWith("[")) {
+                    List<SysLcDataService> services = JSON.parseArray(jsonStr, SysLcDataService.class);
+                    if (services != null) {
+                        list.addAll(services);
+                    }
+                } else if (jsonStr.startsWith("{")) {
+                    SysLcDataService service = JSON.parseObject(jsonStr, SysLcDataService.class);
+                    if (service != null) {
+                        list.add(service);
+                    }
+                }
+            } catch (Exception e) {
+                log.error("解析数据服务配置 JSON 失败: " + jsonStr, e);
+            }
+        }
+        return list;
+    }
+
+    /**
+     * 从大模型返回的内容中提取 Vue 源码，过滤 markdown 标识和 JSON 块
+     */
+    private String extractVueSource(String content) {
+        if (StringUtils.isEmpty(content)) {
+            return "";
+        }
+        Pattern pattern = Pattern.compile("```vue\\s*([\\s\\S]*?)\\s*```");
+        Matcher matcher = pattern.matcher(content);
+        if (matcher.find()) {
+            return matcher.group(1).trim();
+        }
+        // 兜底：如果找不到 ```vue，则剔除 ```json ... ```，再剔除 ```vue 和 ```
+        String result = content;
+        result = result.replaceAll("```json\\s*[\\s\\S]*?\\s*```", "");
+        result = result.replaceAll("```markdown\\s*[\\s\\S]*?\\s*```", "");
+        result = result.replace("```vue", "").replace("```", "");
+        return result.trim();
     }
 
     /**

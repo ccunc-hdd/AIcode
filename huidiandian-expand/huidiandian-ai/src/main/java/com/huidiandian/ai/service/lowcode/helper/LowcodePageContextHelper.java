@@ -10,6 +10,7 @@ import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.mapper.SysLcPageRegistryMapper;
 import com.huidiandian.lowcode.service.SysLcDynamicPageService;
+import com.huidiandian.lowcode.util.PageFunctionTypeUtil;
 
 /**
  * 低代码页面上下文解析辅助类
@@ -59,7 +60,7 @@ public class LowcodePageContextHelper {
         if (StringUtils.isEmpty(originalSource)) {
             return false;
         }
-        if (source != null && LowcodeAgentConstants.PORTAL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+        if (source != null && PageFunctionTypeUtil.isPortalType(source.getPageFunctionType())) {
             return false;
         }
         if (LowcodeVueTextUtil.isPortalStageNavTemplate(originalSource)) {
@@ -69,7 +70,7 @@ public class LowcodePageContextHelper {
             return false;
         }
         if (source != null && source.getPageFunctionType() != null
-                && LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+                && PageFunctionTypeUtil.isDetailType(source.getPageFunctionType())) {
             return false;
         }
         if (isStandaloneDetailPageWithoutClassicListCheck(source, originalSource)) {
@@ -127,7 +128,7 @@ public class LowcodePageContextHelper {
      * 独立表单/详情页（含 API 优先生成、mapping_json 判定 standalone_form）。
      */
     public boolean isStandaloneFormPage(SysLcPageSource source, String originalSource, String step11Result) {
-        if (source != null && LowcodeAgentConstants.PORTAL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+        if (source != null && PageFunctionTypeUtil.isPortalType(source.getPageFunctionType())) {
             return false;
         }
         if (LowcodeVueTextUtil.isPortalStageNavTemplate(originalSource)) {
@@ -152,7 +153,7 @@ public class LowcodePageContextHelper {
      */
     public boolean isStandaloneDetailPage(SysLcPageSource source, String originalSource) {
         if (source != null && source.getPageFunctionType() != null
-                && LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+                && PageFunctionTypeUtil.isDetailType(source.getPageFunctionType())) {
             return true;
         }
         if (StringUtils.isEmpty(originalSource)) {
@@ -169,10 +170,10 @@ public class LowcodePageContextHelper {
 
     public boolean isStandaloneDetailPageWithoutClassicListCheck(SysLcPageSource source, String originalSource) {
         if (source != null && source.getPageFunctionType() != null
-                && LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+                && PageFunctionTypeUtil.isDetailType(source.getPageFunctionType())) {
             return true;
         }
-        if (source != null && LowcodeAgentConstants.PORTAL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+        if (source != null && PageFunctionTypeUtil.isPortalType(source.getPageFunctionType())) {
             return false;
         }
         if (StringUtils.isEmpty(originalSource)) {
@@ -213,7 +214,7 @@ public class LowcodePageContextHelper {
      * 页面类型编码，与步骤 1.1 mapping_json.pageType 一致。
      */
     public String resolvePageTypeCode(SysLcPageSource source, String originalSource) {
-        if (source != null && LowcodeAgentConstants.PORTAL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
+        if (source != null && PageFunctionTypeUtil.isPortalType(source.getPageFunctionType())) {
             return "portal";
         }
         if (LowcodeVueTextUtil.isPortalStageNavTemplate(originalSource)) {
@@ -233,14 +234,9 @@ public class LowcodePageContextHelper {
 
     private String inferPageTypeFromMetadata(SysLcPageSource source) {
         if (source != null && source.getPageFunctionType() != null) {
-            if (LowcodeAgentConstants.PORTAL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
-                return "portal";
-            }
-            if (LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
-                return "standalone_form";
-            }
-            if (LowcodeAgentConstants.MANAGE_PAGE_FUNCTION_TYPE_ID.equals(source.getPageFunctionType())) {
-                return "classic_list";
+            String pageType = PageFunctionTypeUtil.resolveWritePageType(source.getPageFunctionType());
+            if (pageType != null) {
+                return pageType;
             }
         }
         return "classic_list";

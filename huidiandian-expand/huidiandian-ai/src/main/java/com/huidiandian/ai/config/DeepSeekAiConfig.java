@@ -24,6 +24,9 @@ public class DeepSeekAiConfig {
     /** 思考模式配置 */
     private Thinking thinking = new Thinking();
 
+    /** HTTP 客户端超时配置 */
+    private HttpClient httpClient = new HttpClient();
+
     public String getApiKey() {
         return apiKey;
     }
@@ -62,6 +65,74 @@ public class DeepSeekAiConfig {
 
     public String getReasoningEffort() {
         return thinking != null ? thinking.getReasoningEffort() : "high";
+    }
+
+    public HttpClient getHttpClient() {
+        return httpClient;
+    }
+
+    public void setHttpClient(HttpClient httpClient) {
+        this.httpClient = httpClient != null ? httpClient : new HttpClient();
+    }
+
+    public int getConnectTimeoutSeconds() {
+        return httpClient.getConnectTimeoutSeconds();
+    }
+
+    public int getReadTimeoutSeconds() {
+        return httpClient.getReadTimeoutSeconds();
+    }
+
+    public int getWriteTimeoutSeconds() {
+        return httpClient.getWriteTimeoutSeconds();
+    }
+
+    public int getCallTimeoutSeconds() {
+        return httpClient.getCallTimeoutSeconds();
+    }
+
+    /**
+     * OkHttp 超时参数（页面优化等大 Prompt 场景需适当放宽）
+     */
+    public static class HttpClient {
+
+        private int connectTimeoutSeconds = 15;
+        /** 等待模型响应，默认 10 分钟，与页面优化 SSE 超时对齐 */
+        private int readTimeoutSeconds = 600;
+        private int writeTimeoutSeconds = 60;
+        private int callTimeoutSeconds = 600;
+
+        public int getConnectTimeoutSeconds() {
+            return connectTimeoutSeconds;
+        }
+
+        public void setConnectTimeoutSeconds(int connectTimeoutSeconds) {
+            this.connectTimeoutSeconds = connectTimeoutSeconds;
+        }
+
+        public int getReadTimeoutSeconds() {
+            return readTimeoutSeconds;
+        }
+
+        public void setReadTimeoutSeconds(int readTimeoutSeconds) {
+            this.readTimeoutSeconds = readTimeoutSeconds;
+        }
+
+        public int getWriteTimeoutSeconds() {
+            return writeTimeoutSeconds;
+        }
+
+        public void setWriteTimeoutSeconds(int writeTimeoutSeconds) {
+            this.writeTimeoutSeconds = writeTimeoutSeconds;
+        }
+
+        public int getCallTimeoutSeconds() {
+            return callTimeoutSeconds;
+        }
+
+        public void setCallTimeoutSeconds(int callTimeoutSeconds) {
+            this.callTimeoutSeconds = callTimeoutSeconds;
+        }
     }
 
     /**

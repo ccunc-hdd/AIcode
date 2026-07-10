@@ -15,6 +15,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAnalysisValidator;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeComponentDocHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
+import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 
@@ -47,6 +48,9 @@ public class LowcodeWritePlanStepService {
     @Autowired
     private LowcodeComponentDocHelper componentDocHelper;
 
+    @Autowired
+    private LowcodePageContextHelper pageContextHelper;
+
     /**
      * @return W1 编排结果（含 analysis + mapping_json）；失败返回 null
      */
@@ -69,12 +73,18 @@ public class LowcodeWritePlanStepService {
         String systemPrompt = "你是低代码页面编排专家。仅依据页面设计说明与物理表结构规划 lc-* 组件组合方案。"
                 + "禁止输出 Vue/HTML/SQL 代码。"
                 + "必须在 <analysis> 后输出 <mapping_json>，含 pageType、layoutShell、components、services 字段。";
+        if (source.getPageFunctionType() != null) {
+            systemPrompt += "当前页面功能类型已确定为："
+                    + pageContextHelper.resolvePageTypeLabel(source, "")
+                    + "，mapping_json.pageType 必须与该类型一致（classic_list / master_detail / standalone_form / portal 之一）。";
+        }
 
         int retry = 0;
         String lastError = "";
         while (retry <= retryPolicy.getMaxRetry()) {
             String result = agentLlmClient.generate("write-w1-plan", systemPrompt, userPrompt, retry);
             result = analysisValidator.ensureAnalysisWithMappingJson(result, source);
+            result = analysisValidator.correctWritePageTypeFromMetadata(result, source);
             JSONObject mapping = analysisValidator.extractMappingJson(result);
             if (mapping == null) {
                 lastError = "W1 未输出有效的 <mapping_json> 块";

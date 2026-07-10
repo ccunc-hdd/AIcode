@@ -3,6 +3,7 @@
 ### 页面结构
 - 根容器一个 `div`，内部**仅一个** `<lc-list>`。
 - **禁止**外层再包 `el-form`、`el-table`、`el-pagination`（已由 LcList 内置）。
+- **禁止**在 `<lc-list>` 上方/下方/同级再手写查询区（`el-form` + `queryParams`、搜索/重置按钮等）。列表筛选、高级搜索均由 `lc-list` 内置查询面板承载；仅需固定过滤时传 `:default-query-params`。
 
 ### lc-list 配置要点
 ```html
@@ -20,11 +21,13 @@
 
 - 纯列表页：**不要**设置 `:toolbar-buttons`、`:row-buttons`、`:show-advanced`（使用默认全功能）。
 - 有左树时必填：`show-tree`、`tree-table-name`、`tree-relation-field`、`tree-title`、`:tree-props`。
+- 左树点击联动必须传节点 `id` 到 `queryParams[tree-relation-field]`，禁止传 `label`。
+- 左树数据默认走 `/system/categoryTree/tree`（`categoryType={treeTableName}_{treeRelationField}`）。
 - 卡片列表：加 `view-type="card"`。
 
 ### Script 要求
 - 经典列表页 Script **极简**，LcList 自包含 CRUD，通常只需空 `<script setup>` 或页面级刷新钩子。
-- **禁止** Mock `dataList`/`queryParams` 数组。
+- **禁止** Mock `dataList`/`queryParams` 数组；**禁止**声明页面级 `queryParams`/`getList`/`handleQuery`（查询逻辑在 LcList 内部）。
 
 ### Style
 - 根容器 `padding: 16px`；高度 `calc(100vh - 84px)` 可选。

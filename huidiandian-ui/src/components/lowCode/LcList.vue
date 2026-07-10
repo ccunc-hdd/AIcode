@@ -675,7 +675,7 @@ const props = defineProps({
   // 树形字段映射配置关系
   treeProps: {
     type: Object,
-    default: () => ({ label: 'label', children: 'children' })
+    default: () => ({ label: 'label', children: 'children', value: 'id' })
   },
   // 树面板顶端展示的中文标题
   treeTitle: {
@@ -986,31 +986,38 @@ const canOperate = computed(() => {
   return !!(props.tableName || props.formPath)
 })
 
-// 左树节点点击联动逻辑
+// 左树节点点击联动逻辑：分类树节点结构为 { id, label, children }，列表过滤必须传 id
 const handleTreeNodeClick = (nodeData) => {
-  const valKey = props.treeProps.value || 'id'
-  const selectedVal = nodeData[valKey] !== undefined ? nodeData[valKey] : nodeData.value
-  
+  if (!nodeData) return
+  const cfgValKey = props.treeProps && props.treeProps.value
+  let selectedVal
+  if (cfgValKey && cfgValKey !== 'label' && nodeData[cfgValKey] !== undefined && nodeData[cfgValKey] !== null) {
+    selectedVal = nodeData[cfgValKey]
+  } else {
+    selectedVal = nodeData.id !== undefined && nodeData.id !== null ? nodeData.id : nodeData.value
+  }
   queryParams[props.treeRelationField] = selectedVal
   handleQuery()
 }
 
-// 获取左树分类数据
+// 获取左树分类数据（默认走 /system/categoryTree/tree，仅 sys_dept / api_* 例外）
 const loadTreeData = async () => {
-  if (!props.showTree || !props.treeTableName) return
+  if (!props.showTree) return
+  const treeSource = props.treeTableName || props.tableName
+  if (!treeSource) return
   try {
     let url = ''
     let params = {}
     let method = 'get'
 
-    if (props.treeTableName === 'sys_dept') {
+    if (treeSource === 'sys_dept') {
       url = '/system/user/deptTree'
-    } else if (props.treeTableName.startsWith('api_')) {
-      url = `/api/lc/data-service/${props.treeTableName}`
+    } else if (treeSource.startsWith('api_')) {
+      url = `/api/lc/data-service/${treeSource}`
       method = 'post'
     } else {
       url = '/system/categoryTree/tree'
-      params = { categoryType: `${props.treeTableName}_${props.treeRelationField}` }
+      params = { categoryType: `${treeSource}_${props.treeRelationField}` }
     }
 
     const res = await request({
@@ -1412,10 +1419,10 @@ const handleQuery = () => {
 // 重置查询
 const resetQuery = () => {
   queryColumns.value.forEach(col => {
-    queryParams[col.columnName] = ''
+    delete queryParams[col.columnName]
   })
   if (props.showTree && props.treeRelationField) {
-    queryParams[props.treeRelationField] = ''
+    delete queryParams[props.treeRelationField]
     if (treeRef.value) {
       treeRef.value.setCurrentKey(null)
     }
@@ -1818,11 +1825,11 @@ const handleAdvancedReset = () => {
     } else {
       advancedParams[col.columnName] = ''
     }
-    queryParams[col.columnName] = ''
+    delete queryParams[col.columnName]
   })
   if (hasAuditStatus.value) {
     advancedParams.audit_status = ''
-    queryParams.audit_status = ''
+    delete queryParams.audit_status
   }
 }
 

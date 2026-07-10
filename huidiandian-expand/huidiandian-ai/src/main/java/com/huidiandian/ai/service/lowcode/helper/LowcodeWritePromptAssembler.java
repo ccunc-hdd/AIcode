@@ -31,6 +31,7 @@ public class LowcodeWritePromptAssembler {
             return basePrompt;
         }
         String pageType = mappingJson != null ? mappingJson.getString("pageType") : null;
+        pageType = LowcodeAnalysisValidator.normalizeWritePageType(pageType);
         if (StringUtils.isEmpty(pageType)) {
             pageType = "classic_list";
         }

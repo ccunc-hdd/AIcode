@@ -121,6 +121,7 @@ public class LowcodeWriteVueBuildService {
                 + "绝对禁止生成任何含有业务字面量静态内容的 mock 数据（如 operationLogs, todoReminds, previewData 等在 script 中必须声明为 ref([]) 或 ref({})，绝对禁止包含硬编码假数据内容，在 onMounted 中通过通用 API 获取）。"
                 + "待办必须使用 lc-todo-list，操作历史必须使用 lc-audit-record。"
                 + "禁止 Mock 数据区 el-table/el-input。禁止参考任何已有 Vue 源码。"
+                + "lc-list 已内置查询过滤面板，禁止在 lc-list 外部再手写 el-form/queryParams 查询栏。"
                 + "输出完整 .vue 单文件，不要 Markdown。";
 
         Map<String, String> fieldMapping = fieldMappingHelper.parseFieldMapping(w1Result);

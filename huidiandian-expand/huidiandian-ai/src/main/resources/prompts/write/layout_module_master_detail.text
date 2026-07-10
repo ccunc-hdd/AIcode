@@ -101,3 +101,4 @@ const handleFormCancel = () => {
 - 主从页内 `<lc-list>` 必须 `form-open-type="custom"`。
 - 绑定变量名必须为 `activeId` / `activeMode`（禁止 `currentRecordId` 等别名）。
 - 混合页列表必须裁剪按钮：`:toolbar-buttons="['add']"`、`:row-buttons="['edit', 'view']"`、`:show-advanced="false"`。
+- **禁止**在 `<lc-list>` 外部再手写查询区（`el-form` + `queryParams`）。列表筛选由 `lc-list` 内置查询面板承载。

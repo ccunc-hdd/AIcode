@@ -31,6 +31,11 @@
 5. 在类型级 wrapper 选择器下微调 style，满足视觉与响应式需求；不得为每个实例重复生成相同 CSS。
 6. 将依赖 proxy.$el 的 DOM 查找改为从对应实例 wrapper 起查，例如：
    document.querySelector('.lc_lcform_1-wrapper')?.closest('.el-dialog')
+7. **禁止重复查询区**：解包后 `lc_lclist_*` 区域已内联 LcList 自带查询面板。不得在 `lc_lclist_*-wrapper` 外部再新增 `el-form` + `queryParams` 查询栏；若发现页面级多余查询区，应删除而非保留。
+8. **左树联动（CRITICAL）**：
+   - 左树数据默认通过 `request({ url: '/system/categoryTree/tree', params: { categoryType: '{treeTableName}_{treeRelationField}' } })` 获取；仅 `sys_dept` 或 `api_*` 才走其他接口。
+   - `handleTreeNodeClick` / `@node-click` 写入 `queryParams` 的必须是节点 **`id`**，绝对禁止传 `label`/文本。
+   - 不得把 `handleTreeNodeClick` 改成 `nodeData.label` 优先；分类树标准结构为 `{ id, label, children }`。
 
 【禁止事项】
 - 不要重新加载或引用 lc 组件文档来生成 lc 标签。

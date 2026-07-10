@@ -20,7 +20,21 @@ const t = require('@babel/types');
 const postcss = require('postcss');
 const selectorParser = require('postcss-selector-parser');
 
-// compiler-core NodeTypes（数值常量，避免版本差异）
+// 解包后动态 prop 归一化：unref + 行对象/id 字段提取，避免 URL 出现 [object Object]、按钮模式错乱
+const UNPACK_PROP_HELPER = `function __unpackNormalizeProp(propName, val) {
+  const v = unref(val);
+  if (v == null || v === '') return v;
+  if (propName === 'id') {
+    if (typeof v === 'object') return v.id ?? v.recordId ?? '';
+    return v;
+  }
+  if (propName === 'mode') {
+    if (typeof v === 'object') return String(v.mode ?? v.value ?? 'add');
+    return String(v);
+  }
+  return v;
+}`;
+
 const NT = { ROOT: 0, ELEMENT: 1, TEXT: 2, COMMENT: 3, SIMPLE_EXPRESSION: 4, INTERPOLATION: 5, ATTRIBUTE: 6, DIRECTIVE: 7, COMPOUND: 8, IF: 9, IF_BRANCH: 10, FOR: 11, TEXT_CALL: 12 };
 
 const LOWCODE_DIR = path.resolve(__dirname, '../huidiandian-ui/src/components/lowCode');
@@ -210,6 +224,105 @@ function unpackComponentTemplate(descriptor, prefix, typeWrapper, instWrapper, t
 // Script 侧：Babel 作用域重命名
 // =====================================================================
 
+function inferLcFormPropExpr(propName, propDefault) {
+  if (propName === 'id') {
+    return `(typeof recordId !== 'undefined' ? recordId : (typeof activeId !== 'undefined' ? activeId : (typeof route !== 'undefined' ? (route.query?.id || route.params?.id) : null)))`;
+  }
+  if (propName === 'mode') {
+    const fallback = propDefault || "'add'";
+    return `(typeof formMode !== 'undefined' ? formMode : ((typeof route !== 'undefined' && route.query?.mode) || (((typeof recordId !== 'undefined' && unref(recordId)) || (typeof activeId !== 'undefined' && unref(activeId))) ? 'view' : ${fallback}))))`;
+  }
+  if (propName === 'extraData') {
+    return resolveLcFormExtraDataExpr('extraData');
+  }
+  return null;
+}
+
+/**
+ * lc-form 的 extraData 在宿主模板中常写作 :extra-data="extraData"（defineProps 名），
+ * 但 script 中仅有 props.extraData，解包后 computed 直接引用 extraData 会 ReferenceError。
+ */
+function resolveLcFormExtraDataExpr(dynamicExpr) {
+  const expr = (dynamicExpr || '').trim();
+  if (!expr || expr === 'extraData') {
+    return `(typeof extraData !== 'undefined' ? extraData : (typeof props !== 'undefined' ? (props.extraData ?? {}) : {}))`;
+  }
+  return `(typeof (${expr}) !== 'undefined' && (${expr}) != null ? (${expr}) : {})`;
+}
+
+function fixLcFormInnerModeSync(bodyCode, prefix) {
+  let code = bodyCode;
+  const initOld = `const ${prefix}innerMode = ref(${prefix}prop_mode.value);`;
+  const initNew = `const ${prefix}innerMode = ref(__unpackNormalizeProp('mode', ${prefix}prop_mode.value));`;
+  if (code.includes(initOld)) {
+    code = code.replace(initOld, initNew);
+  }
+  const watchRe = new RegExp(
+    `watch\\(\\(\\) => ${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}prop_mode\\.value,\\s*newVal\\s*=>\\s*\\{\\s*${prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}innerMode\\.value = newVal;\\s*\\}\\);`
+  );
+  code = code.replace(
+    watchRe,
+    `watch(() => ${prefix}prop_mode.value, (newVal) => { ${prefix}innerMode.value = __unpackNormalizeProp('mode', newVal); }, { immediate: true });`
+  );
+  return code;
+}
+
+/** 解包后统一左树点击/加载逻辑：点击传 id；默认分类树接口 */
+function fixLcListTreeHandlers(code, prefix) {
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const fnClick = esc(prefix + 'handleTreeNodeClick');
+  const fnLoad = esc(prefix + 'loadTreeData');
+  const clickRe = new RegExp(`const ${fnClick} = [\\s\\S]*?${esc(prefix + 'handleQuery();')}\\s*\\n\\};`, 'm');
+  const clickCanonical = `const ${prefix}handleTreeNodeClick = (nodeData) => {
+  if (!nodeData) return;
+  const treeValKey = ${prefix}prop_treeProps.value?.value;
+  const selectedVal = (treeValKey && treeValKey !== 'label' && nodeData[treeValKey] != null)
+    ? nodeData[treeValKey]
+    : (nodeData.id ?? nodeData.value);
+  ${prefix}queryParams[${prefix}prop_treeRelationField.value] = selectedVal;
+  ${prefix}handleQuery();
+}`;
+  if (clickRe.test(code)) {
+    code = code.replace(clickRe, clickCanonical);
+  }
+  const loadRe = new RegExp(`const ${fnLoad} = async \\(\\) => \\{[\\s\\S]*?\\n\\};`, 'm');
+  const loadCanonical = `const ${prefix}loadTreeData = async () => {
+  if (!${prefix}prop_showTree.value) return;
+  const ${prefix}treeSource = ${prefix}prop_treeTableName.value || ${prefix}prop_tableName.value;
+  if (!${prefix}treeSource) return;
+  try {
+    let url = '';
+    let params = {};
+    let method = 'get';
+    if (${prefix}treeSource === 'sys_dept') {
+      url = '/system/user/deptTree';
+    } else if (${prefix}treeSource.startsWith('api_')) {
+      url = \`/api/lc/data-service/\${${prefix}treeSource}\`;
+      method = 'post';
+    } else {
+      url = '/system/categoryTree/tree';
+      params = { categoryType: \`\${${prefix}treeSource}_\${${prefix}prop_treeRelationField.value}\` };
+    }
+    const res = await request({
+      url,
+      method,
+      params: method === 'get' ? params : undefined,
+      data: method === 'post' ? params : undefined
+    });
+    if (res.code === 200) {
+      let data = res.data || res.rows || [];
+      ${prefix}treeData.value = Array.isArray(data) ? data : [data];
+    }
+  } catch (e) {
+    console.error('获取左侧分类树数据失败:', e);
+  }
+};`;
+  if (loadRe.test(code)) {
+    code = code.replace(loadRe, loadCanonical);
+  }
+  return code;
+}
+
 function parseDefaultExpr(valueNode) {
   // valueNode 为 defineProps 中某 prop 的配置 ObjectExpression / 或简写类型
   if (!valueNode) return 'null';
@@ -229,7 +342,7 @@ function parseDefaultExpr(valueNode) {
 /**
  * 处理单个组件的 script，返回 { importDecls, bodyCode, usedVue:Set }
  */
-function processComponentScript(descriptor, prefix, tagAttrs) {
+function processComponentScript(descriptor, prefix, tagAttrs, tag) {
   const scriptContent = (descriptor.scriptSetup && descriptor.scriptSetup.content) || (descriptor.script && descriptor.script.content) || '';
   const ast = babelParser.parse(scriptContent, { sourceType: 'module', plugins: [] });
 
@@ -323,24 +436,48 @@ function processComponentScript(descriptor, prefix, tagAttrs) {
   // --- 生成 props 初始化声明 ---
   const propInit = [];
   const usedVue = new Set();
+  let needsPropHelper = false;
   for (const name of propNames) {
     const attr = tagAttrs[name];
     if (attr && attr.type === 'static') {
-      propInit.push(`const ${prefix}prop_${name} = ref(${JSON.stringify(attr.value)})`);
-      usedVue.add('ref');
+      if (name === 'mode' || name === 'id') {
+        propInit.push(`const ${prefix}prop_${name} = ref(__unpackNormalizeProp(${JSON.stringify(name)}, ${JSON.stringify(attr.value)}))`);
+        needsPropHelper = true;
+        usedVue.add('ref');
+      } else {
+        propInit.push(`const ${prefix}prop_${name} = ref(${JSON.stringify(attr.value)})`);
+        usedVue.add('ref');
+      }
     } else if (attr && attr.type === 'dynamic') {
-      propInit.push(`const ${prefix}prop_${name} = computed(() => (${attr.value}))`);
+      const dynamicExpr = (tag === 'lc-form' && name === 'extraData')
+        ? resolveLcFormExtraDataExpr(attr.value)
+        : attr.value;
+      propInit.push(`const ${prefix}prop_${name} = computed(() => __unpackNormalizeProp(${JSON.stringify(name)}, ${dynamicExpr}))`);
       usedVue.add('computed');
+      usedVue.add('unref');
+      needsPropHelper = true;
+    } else if (tag === 'lc-form' && inferLcFormPropExpr(name, propDefaults[name])) {
+      const expr = inferLcFormPropExpr(name, propDefaults[name]);
+      propInit.push(`const ${prefix}prop_${name} = computed(() => __unpackNormalizeProp(${JSON.stringify(name)}, ${expr}))`);
+      usedVue.add('computed');
+      usedVue.add('unref');
+      needsPropHelper = true;
     } else {
       propInit.push(`const ${prefix}prop_${name} = ref(${propDefaults[name] || 'null'})`);
       usedVue.add('ref');
     }
   }
 
-  const bodyCode = generate(ast, { comments: true, retainLines: false }).code;
+  let bodyCode = generate(ast, { comments: true, retainLines: false }).code;
+  if (tag === 'lc-form') {
+    bodyCode = fixLcFormInnerModeSync(bodyCode, prefix);
+  }
+  if (tag === 'lc-list') {
+    bodyCode = fixLcListTreeHandlers(bodyCode, prefix);
+  }
   const combined = (propInit.length ? propInit.join('\n') + '\n' : '') + bodyCode;
 
-  return { importDecls, bodyCode: combined, propNames, usedVue };
+  return { importDecls, bodyCode: combined, propNames, usedVue, needsPropHelper };
 }
 
 // =====================================================================
@@ -532,6 +669,19 @@ function extractTagAttrs(node) {
   return attrs;
 }
 
+function extractStaticRef(node) {
+  for (const prop of node.props || []) {
+    if (prop.type === NT.ATTRIBUTE && prop.name === 'ref' && prop.value && prop.value.content) {
+      return String(prop.value.content).trim();
+    }
+  }
+  return null;
+}
+
+function buildUnpackRefName(info, idx) {
+  return `lc_${info.comp}_${idx}`;
+}
+
 // =====================================================================
 // 主入口
 // =====================================================================
@@ -558,6 +708,7 @@ function unpackVueSource(vueSource) {
   const componentImportDecls = [];
   const ensureVue = new Set();
   const templateReplacements = []; // {start,end,html}
+  let needsPropHelper = false;
 
   for (const hit of hits) {
     const info = COMPONENT_MAP[hit.tag];
@@ -570,16 +721,24 @@ function unpackVueSource(vueSource) {
 
     const cdesc = loadComponentSfc(hit.tag);
     const tagAttrs = extractTagAttrs(hit.node);
+    const hostRef = extractStaticRef(hit.node);
+    const wrapperRef = hostRef || buildUnpackRefName(info, idx);
 
     // script（先跑，拿到 topBindings/propNames）
-    const scriptRes = processComponentScript(cdesc, prefix, tagAttrs);
+    const scriptRes = processComponentScript(cdesc, prefix, tagAttrs, hit.tag);
+    if (scriptRes.needsPropHelper) needsPropHelper = true;
     scriptRes.usedVue.forEach(v => ensureVue.add(v));
     componentImportDecls.push(...scriptRes.importDecls);
 
     // topBindings：组件顶层非 import 绑定（用于 template 重命名）
     const topBindings = collectTopBindings(cdesc, scriptRes.propNames, prefix);
     // template
-    const html = unpackComponentTemplate(cdesc, prefix, typeWrapper, instWrapper, topBindings.names, scriptRes.propNames);
+    let html = unpackComponentTemplate(cdesc, prefix, typeWrapper, instWrapper, topBindings.names, scriptRes.propNames);
+    // 解包后顶层 lc-* 标签消失：为 wrapper 自动补 ref，便于后续“页面优化”按 ref 精准定位
+    html = html.replace(
+      /^<div class="/,
+      `<div ref="${wrapperRef}" class="`
+    );
 
     scriptSegments.push(`// --- 解包自 ${hit.tag} 实例 ${idx} ---\n${scriptRes.bodyCode}`);
 
@@ -598,7 +757,8 @@ function unpackVueSource(vueSource) {
   const hostScript = (descriptor.scriptSetup && descriptor.scriptSetup.content) || '';
   const { hostImports, hostBody } = splitHostScript(hostScript);
   const mergedImports = mergeImports(hostImports, componentImportDecls, ensureVue);
-  const newScript = `${mergedImports}\n\n${hostBody.trim()}\n\n${scriptSegments.join('\n\n')}\n`;
+  const helperBlock = needsPropHelper ? UNPACK_PROP_HELPER + '\n\n' : '';
+  const newScript = `${mergedImports}\n\n${helperBlock}${hostBody.trim()}\n\n${scriptSegments.join('\n\n')}\n`;
 
   // 组装 style
   const hostStyle = (descriptor.styles || []).map(s => s.content).join('\n');

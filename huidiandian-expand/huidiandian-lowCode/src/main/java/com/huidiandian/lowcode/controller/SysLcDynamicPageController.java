@@ -5,6 +5,7 @@ import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.core.page.TableDataInfo;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysLcPageVersion;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
@@ -248,7 +249,7 @@ public class SysLcDynamicPageController extends BaseController {
         
         SysLcPageSource query = new SysLcPageSource();
         query.setModelId(modelId);
-        query.setPageFunctionType(2243L);
+        query.setPageFunctionType(LowCodeConstants.PAGE_FUNC_ID_DATA_DETAIL);
         if (StringUtils.isNotEmpty(terminalType)) {
             query.setTerminalType(terminalType);
         }

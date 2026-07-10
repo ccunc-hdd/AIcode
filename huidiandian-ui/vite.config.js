@@ -4,8 +4,6 @@ import createVitePlugins from './vite/plugins'
 import federation from '@originjs/vite-plugin-federation'
 import { nodePolyfills } from 'vite-plugin-node-polyfills'
 
-const baseUrl = 'http://localhost:8080' // 后端接口
-
 // 自定义插件：过滤掉 warm-flow-ui 目录的文件
 function createWarmFlowExcludePlugin() {
   return {
@@ -38,6 +36,11 @@ function createWarmFlowExcludePlugin() {
 export default defineConfig(({ mode, command }) => {
   const env = loadEnv(mode, process.cwd())
   const { VITE_APP_ENV } = env
+  // 后端接口（dev/proxy）：不配置时默认本机 8080（保持原行为）
+  const proxyTarget = env.VITE_PROXY_TARGET || 'http://localhost:8080'
+  // HMR：支持通过环境变量覆盖（适用于用 IP/域名访问 dev server 的场景）
+  const hmrHost = env.VITE_HMR_HOST || undefined
+  const hmrClientPort = env.VITE_HMR_CLIENT_PORT ? Number(env.VITE_HMR_CLIENT_PORT) : undefined
   return {
     envPrefix: ['VITE_', 'VUE_APP_'],
     // 部署生产环境和开发环境下的URL。
@@ -156,26 +159,30 @@ export default defineConfig(({ mode, command }) => {
       port: 80,
       host: true,
       open: true,
+      hmr: {
+        host: hmrHost,
+        clientPort: hmrClientPort
+      },
       proxy: {
         // https://cn.vitejs.dev/config/#server-proxy
         [env.VITE_APP_BASE_API]: {
-          target: baseUrl,
+          target: proxyTarget,
           changeOrigin: true,
           rewrite: (p) => p.replace(new RegExp('^' + env.VITE_APP_BASE_API), '')
         },
         '/api': {
-          target: baseUrl,
+          target: proxyTarget,
           changeOrigin: true,
           rewrite: (p) => p.replace(/^\/api/, '')
         },
         // 增加低代码资源文件的直接代理规则 (支持预览、上传等)
         '/lowCode/file': {
-          target: baseUrl,
+          target: proxyTarget,
           changeOrigin: true
         },
         // springdoc proxy
         '^/v3/api-docs/(.*)': {
-          target: baseUrl,
+          target: proxyTarget,
           changeOrigin: true,
         }
       }

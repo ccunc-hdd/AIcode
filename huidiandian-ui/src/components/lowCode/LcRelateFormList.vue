@@ -503,6 +503,7 @@ onMounted(() => {
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 /* 高级选项卡样式 */
@@ -515,6 +516,28 @@ onMounted(() => {
   
   &.el-tabs--left, &.el-tabs--right {
     flex-direction: row;
+  }
+
+  /**
+   * 顶部 Tabs 数量过多时，避免标题被裁剪“消失”：
+   * - top 模式启用横向滚动
+   * - left/right 仍走下面的竖向滚动规则
+   */
+  &:not(.is-left):not(.is-right) {
+    :deep(.el-tabs__nav-wrap) {
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+    :deep(.el-tabs__nav-scroll) {
+      overflow: visible;
+    }
+    :deep(.el-tabs__nav-wrap::-webkit-scrollbar) {
+      height: 4px;
+    }
+    :deep(.el-tabs__nav-wrap::-webkit-scrollbar-thumb) {
+      background: #cbd5e1;
+      border-radius: 2px;
+    }
   }
   
   :deep(.el-tabs__content) {
@@ -590,6 +613,10 @@ onMounted(() => {
 .custom-collapse {
   border: none;
   background: transparent;
+  flex: 1;
+  height: 100%;
+  min-height: 0;
+  overflow-y: auto;
   
   :deep(.el-collapse-item) {
     margin-bottom: 12px;
