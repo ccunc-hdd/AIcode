@@ -1,8 +1,22 @@
 <template>
   <div class="dynamic-renderer-wrapper" v-loading="loading">
-    <component 
-      v-if="remoteComponent" 
-      :is="remoteComponent" 
+    <!-- 本地开发模式:直接加载本地组件 -->
+    <component
+      v-if="localComponent"
+      ref="innerCompRef"
+      :is="localComponent"
+      v-bind="attrs"
+      :mode="mode"
+      :id="id"
+      @success="handleSuccess"
+      @switch-mode="(m, i) => $emit('switch-mode', m, i)"
+      :key="`${path}-${id || 'new'}-${mode || 'add'}`"
+    />
+    <!-- 远程生产模式:加载远程编译后的组件 -->
+    <component
+      v-else-if="remoteComponent"
+      ref="innerCompRef"
+      :is="remoteComponent"
       v-bind="attrs"
       :mode="mode"
       :id="id"
@@ -15,7 +29,7 @@
 </template>
 
 <script setup>
-import { ref, onMounted, onActivated, watch, useAttrs, shallowRef } from 'vue'
+import { ref, onMounted, onActivated, watch, useAttrs, shallowRef, defineExpose, nextTick } from 'vue'
 import { getPageRegistry } from '@/api/lowCode/dynamicPage'
 
 const props = defineProps({
@@ -30,6 +44,11 @@ const props = defineProps({
   id: {
     type: [String, Number],
     default: null
+  },
+  // 新增:强制使用本地组件(用于调试)
+  forceLocal: {
+    type: Boolean,
+    default: false
   }
 })
 
@@ -38,28 +57,72 @@ const emit = defineEmits(['success', 'switch-mode'])
 const attrs = useAttrs()
 const loading = ref(true)
 const remoteComponent = shallowRef(null)
+const localComponent = shallowRef(null)
 const errorMsg = ref('')
 
 import { useRoute } from 'vue-router'
 
 const route = useRoute()
 
+// 路径到本地组件的映射表
+const LOCAL_COMPONENT_MAP = {
+
+}
+
+const resolveLocalLoader = (cleanPath) => {
+  if (LOCAL_COMPONENT_MAP[cleanPath]) return LOCAL_COMPONENT_MAP[cleanPath]
+  const dynamicSuffix = cleanPath.match(/(\/dynamic\/[^/]+\/[^/]+)$/)?.[1]
+  return dynamicSuffix ? LOCAL_COMPONENT_MAP[dynamicSuffix] : null
+}
+
+const loadLocalComponent = async (cleanPath) => {
+  const loader = resolveLocalLoader(cleanPath)
+  if (!loader) return null
+
+  try {
+    const module = await loader()
+    return module.default || module
+  } catch (err) {
+    console.error(`加载本地组件失败 [${cleanPath}]:`, err)
+    return null
+  }
+}
+
 const loadDynamicComponent = async () => {
   if (!props.path) return
   loading.value = true
   remoteComponent.value = null
-  
+  localComponent.value = null
+
   // Remove trailing slashes if any
   const cleanPath = props.path.replace(/\/$/, '')
 
-  // 仅对动态页面路径进行注册查询，其他静态/常规路径不参与
+  // 仅对动态页面路径进行注册查询,其他静态/常规路径不参与
   const isDynamic = /\/(mobile\/)?dynamic\//.test(cleanPath)
   if (!isDynamic) {
-    errorMsg.value = '该页面不是低代码动态编译页面，无需通过注册表加载'
+    errorMsg.value = '该页面不是低代码动态编译页面,无需通过注册表加载'
     loading.value = false
     return
   }
 
+  // 优先尝试加载本地组件(如果配置了 forceLocal 或存在本地映射)
+  const shouldUseLocal = props.forceLocal || resolveLocalLoader(cleanPath)
+
+  if (shouldUseLocal) {
+    try {
+      const component = await loadLocalComponent(cleanPath)
+      if (component) {
+        localComponent.value = component
+        loading.value = false
+        console.log(`[DynamicRenderer] 🛠️ 使用本地组件: ${cleanPath}`)
+        return
+      }
+    } catch (err) {
+      console.warn(`[DynamicRenderer] ⚠️ 本地组件加载失败,回退到远程:`, err)
+    }
+  }
+
+  // 加载远程组件
   try {
     const version = route.query._version
     const res = await getPageRegistry(cleanPath, version)
@@ -110,6 +173,7 @@ const loadDynamicComponent = async () => {
       if (typeof factory === 'function') {
         const pageModule = factory()
         remoteComponent.value = pageModule.default || pageModule
+        console.log(`[DynamicRenderer] 🚀 使用远程组件: ${cleanPath}`)
       } else {
         errorMsg.value = '无法获取远程组件模块内容'
       }
@@ -140,6 +204,31 @@ onActivated(() => {
 
 watch(() => [props.path, props.id, props.mode], () => {
   loadDynamicComponent()
+})
+
+// 1. 内部真实子组件ref
+const innerCompRef = ref(null)
+
+// 2. 通用中转函数，统一转发任意子组件方法
+const callChildMethod = async (methodName, ...args) => {
+  await nextTick()
+  const child = innerCompRef.value
+  // 双重校验，杜绝报错
+  if (!child) {
+    console.warn(`【动态渲染器】子组件未加载，无法执行 ${methodName}`)
+    return null
+  }
+  if (typeof child[methodName] !== 'function') {
+    console.warn(`【动态渲染器】子组件不存在方法：${methodName}`)
+    return null
+  }
+  // 执行子组件方法，返回子组件结果
+  return child[methodName](...args)
+}
+
+// 3. 批量暴露中转入口，父统一调用callChildMethod
+defineExpose({
+  callChildMethod
 })
 </script>
 
