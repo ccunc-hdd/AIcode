@@ -267,9 +267,9 @@ public class TokenService {
         loginUser.setLoginLocation(AddressUtils.getRealAddressByIP(ip));
         loginUser.setBrowser(UserAgentUtils.getBrowser(userAgent));
         loginUser.setOs(UserAgentUtils.getOperatingSystem(userAgent));
-
-        String headerAppId = ServletUtils.getRequest().getHeader("X-App-Id");
-        loginUser.setAppId("_MAIN_".equals(headerAppId) ? null : headerAppId);
+        // 注意：appId 是登录时一次性确定的会话身份，不在此处根据请求头设置，
+        // 否则刷新令牌（refreshAccessToken -> createToken -> setUserAgent）会用当前请求的
+        // X-App-Id 覆盖会话身份，导致多应用多标签场景下身份漂移、被越权拦截而误判需重新登录。
     }
 
     /**

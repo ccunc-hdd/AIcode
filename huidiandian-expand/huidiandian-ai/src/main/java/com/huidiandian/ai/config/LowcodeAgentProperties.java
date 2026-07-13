@@ -204,6 +204,19 @@ public class LowcodeAgentProperties {
         private boolean autoUnpackLcComponents = true;
         /** 解包后自动执行 W4 AI 优化（按 W1 需求整理页面） */
         private boolean postUnpackOptimize = true;
+        /** W4 自纠错最大重试次数（不含首次），默认 1 以降低耗时 */
+        private int unpackOptimizeMaxRetry = 1;
+        /** W4 提示词中省略 <style> 区块（输出后自动合并原样式） */
+        private boolean unpackOptimizeStripStyle = true;
+        /** W4 仅向 LLM 发送 W1 mapping_json 摘要，而非全文 */
+        private boolean unpackOptimizeCompactRequirement = true;
+        /**
+         * 无 TODO[unpack] 且源码超过阈值时跳过 W4（机械解包结果已可编辑）。
+         * 有 TODO 或页面较小时仍会执行优化。
+         */
+        private boolean unpackOptimizeSkipWhenNoTodos = true;
+        /** 配合 skip-when-no-todos：源码字符数达到该阈值才跳过 */
+        private int unpackOptimizeSkipMinChars = 50000;
 
         public boolean isAutoUnpackLcComponents() {
             return autoUnpackLcComponents;
@@ -219,6 +232,46 @@ public class LowcodeAgentProperties {
 
         public void setPostUnpackOptimize(boolean postUnpackOptimize) {
             this.postUnpackOptimize = postUnpackOptimize;
+        }
+
+        public int getUnpackOptimizeMaxRetry() {
+            return unpackOptimizeMaxRetry;
+        }
+
+        public void setUnpackOptimizeMaxRetry(int unpackOptimizeMaxRetry) {
+            this.unpackOptimizeMaxRetry = unpackOptimizeMaxRetry;
+        }
+
+        public boolean isUnpackOptimizeStripStyle() {
+            return unpackOptimizeStripStyle;
+        }
+
+        public void setUnpackOptimizeStripStyle(boolean unpackOptimizeStripStyle) {
+            this.unpackOptimizeStripStyle = unpackOptimizeStripStyle;
+        }
+
+        public boolean isUnpackOptimizeCompactRequirement() {
+            return unpackOptimizeCompactRequirement;
+        }
+
+        public void setUnpackOptimizeCompactRequirement(boolean unpackOptimizeCompactRequirement) {
+            this.unpackOptimizeCompactRequirement = unpackOptimizeCompactRequirement;
+        }
+
+        public boolean isUnpackOptimizeSkipWhenNoTodos() {
+            return unpackOptimizeSkipWhenNoTodos;
+        }
+
+        public void setUnpackOptimizeSkipWhenNoTodos(boolean unpackOptimizeSkipWhenNoTodos) {
+            this.unpackOptimizeSkipWhenNoTodos = unpackOptimizeSkipWhenNoTodos;
+        }
+
+        public int getUnpackOptimizeSkipMinChars() {
+            return unpackOptimizeSkipMinChars;
+        }
+
+        public void setUnpackOptimizeSkipMinChars(int unpackOptimizeSkipMinChars) {
+            this.unpackOptimizeSkipMinChars = unpackOptimizeSkipMinChars;
         }
     }
 }

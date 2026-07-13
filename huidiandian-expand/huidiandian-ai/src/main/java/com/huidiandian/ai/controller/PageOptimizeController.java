@@ -27,8 +27,10 @@ import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcDataServiceService;
 import com.alibaba.fastjson2.JSON;
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -120,12 +122,14 @@ public class PageOptimizeController extends BaseController {
 
                 // 4. 组装 AI Prompt（从外部模板文件加载，避免硬编码）
                 String lcListSlotContext = buildLcListSlotContext(vo.getLcListSlotInfo());
+                String dataServiceContext = buildDataServiceContext(vo.getSelectedDataServices(), vo.getRequirement());
 
                 String userPrompt = promptHelper.buildUserPrompt(
                         vo.getRequirement(),
                         renderedDetailTemplates,
                         componentDocs,
-                        page.getVueSource())
+                        page.getVueSource(),
+                        dataServiceContext)
                         .replace("{lc_list_slot_context}", lcListSlotContext);
 
                 String systemPrompt = promptHelper.getSystemPrompt();
@@ -289,6 +293,87 @@ public class PageOptimizeController extends BaseController {
         }
         sb.append("\n");
         return sb.toString();
+    }
+
+    /**
+     * 将用户在修改需求中引用的数据服务拼接为 Prompt 节。
+     * 用户通过 `数据服务[编码]` 标记服务，并在需求正文中描述用途，AI 需据此增补页面代码。
+     */
+    private String buildDataServiceContext(List<Map<String, Object>> selectedList, String requirement) {
+        Set<String> codes = collectMentionedDataServiceCodes(selectedList, requirement);
+        if (codes.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        sb.append("### 2.6 用户在修改需求中引用的关联数据服务\n");
+        sb.append("用户已通过 `数据服务[编码]` 标记以下接口，并在「修改需求说明」中描述了各服务的用途。"
+                + "请仔细阅读修改需求正文，理解每个数据服务要做什么（如静默执行、控制显隐、触发其他接口、展示数据等），"
+                + "然后在页面代码中增补对应的 getLcData 调用与 UI 逻辑。\n");
+        sb.append("标准调用方式：`import { getLcData } from '@/api/lc/dataService'`，"
+                + "`const res = await getLcData('{code}', params)`，返回数据在 `res.data` 中。\n\n");
+
+        for (String code : codes) {
+            SysLcDataService service = sysLcDataServiceService.selectSysLcDataServiceByCode(code);
+            if (service == null) {
+                sb.append("#### 数据服务: `").append(code).append("`\n");
+                sb.append("- **说明**: 用户在需求中引用了该编码，请按需求描述集成调用逻辑。\n\n");
+                continue;
+            }
+
+            sb.append("#### 数据服务: ").append(service.getName()).append(" (`").append(code).append("`)\n");
+            if (StringUtils.isNotEmpty(service.getRequirementDesc())) {
+                sb.append("- **服务需求描述**: ").append(service.getRequirementDesc()).append("\n");
+            }
+            if (StringUtils.isNotEmpty(service.getCustomSql())) {
+                sb.append("- **SQL**:\n```sql\n").append(service.getCustomSql()).append("\n```\n");
+            }
+            if (StringUtils.isNotEmpty(service.getReqParamsJson())) {
+                sb.append("- **请求参数定义**: ").append(service.getReqParamsJson()).append("\n");
+            }
+            if (StringUtils.isNotEmpty(service.getResParamsJson())) {
+                sb.append("- **响应字段定义**: ").append(service.getResParamsJson()).append("\n");
+            }
+            sb.append("- **标准调用示例**:\n```javascript\n");
+            sb.append("import { getLcData } from '@/api/lc/dataService'\n\n");
+            sb.append("const res = await getLcData('").append(code).append("', {\n");
+            sb.append("  // 按请求参数定义传入\n");
+            sb.append("})\n");
+            sb.append("// 返回数据: res.data\n");
+            sb.append("```\n");
+            sb.append("- **实现要求**: 请根据修改需求说明中对该服务的描述，在页面代码中增补对应逻辑。\n");
+            appendServiceColumnLabels(sb, code);
+            sb.append("\n");
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 从提交列表与修改需求正文中收集 `数据服务[编码]` 引用。
+     */
+    private Set<String> collectMentionedDataServiceCodes(List<Map<String, Object>> selectedList, String requirement) {
+        Set<String> codes = new LinkedHashSet<>();
+        if (selectedList != null) {
+            for (Map<String, Object> item : selectedList) {
+                if (item == null || item.get("code") == null) {
+                    continue;
+                }
+                String code = String.valueOf(item.get("code")).trim();
+                if (StringUtils.isNotEmpty(code)) {
+                    codes.add(code);
+                }
+            }
+        }
+        if (StringUtils.isNotEmpty(requirement)) {
+            Pattern pattern = Pattern.compile("数据服务\\[([^\\]]+)\\]");
+            Matcher matcher = pattern.matcher(requirement);
+            while (matcher.find()) {
+                String code = matcher.group(1).trim();
+                if (StringUtils.isNotEmpty(code)) {
+                    codes.add(code);
+                }
+            }
+        }
+        return codes;
     }
 
     /**

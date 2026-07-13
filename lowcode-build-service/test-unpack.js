@@ -320,6 +320,124 @@ console.log('\n==================== lc-list 左树点击传 id =================
   ok = ok && pass;
 }
 
+// lc-relate-form-list 解包后应二次解包内容区的 lc-form / lc-list
+console.log('\n==================== lc-relate-form-list 嵌套解包 ====================');
+{
+  const relateHost = `<template>
+  <div>
+    <lc-relate-form-list table-name="lc_main" :id="activeId" />
+  </div>
+</template>
+<script setup>
+import { ref } from 'vue'
+const activeId = ref('1')
+</script>
+`;
+  const r = unpackVueSource(relateHost);
+  let pass = true;
+  if (!r.unpacked) {
+    console.error('[FAIL] lc-relate-form-list 未解包');
+    pass = false;
+  } else {
+    const src = r.vueSource;
+    if (/<lc-relate-form-list[\s>]/i.test(src)) {
+      console.error('[FAIL] 解包后仍含 <lc-relate-form-list>');
+      pass = false;
+    }
+    if (/<lc-form[\s>]/i.test(src)) {
+      console.error('[FAIL] 解包后仍含 <lc-form>（嵌套未二次解包）');
+      pass = false;
+    }
+    if (/<lc-list[\s>]/i.test(src)) {
+      console.error('[FAIL] 解包后仍含 <lc-list>（嵌套未二次解包）');
+      pass = false;
+    }
+    if (!/解包自 lc-relate-form-list/.test(src)) {
+      console.error('[FAIL] 未见 relate-form-list 解包脚本段');
+      pass = false;
+    }
+    if (!/<!--\s*LC_BLOCK:\s*lc_lcrelateformlist_1\s*-->/.test(src)) {
+      console.error('[FAIL] 未见 lc-relate-form-list LC_BLOCK 模板注释');
+      pass = false;
+    }
+    if (!/<!--\s*LC_BLOCK:\s*lc_lcform_1\s*-->/.test(src) && !/<!--\s*LC_BLOCK:\s*lc_lclist_1\s*-->/.test(src)) {
+      console.error('[FAIL] 未见 lc-form/lc-list LC_BLOCK 模板注释');
+      pass = false;
+    }
+    if (!/解包自 lc-form/.test(src) && !/解包自 lc-list/.test(src)) {
+      console.error('[FAIL] 未见 lc-form/lc-list 二次解包脚本段');
+      pass = false;
+    }
+    if (/v-else-if="!lc_lcrelateformlist[^"]*fieldConfigs\.length === 0"/.test(src)) {
+      console.error('[FAIL] tabs 解包后 empty-wrapper 仍为 v-else-if（会破坏 Vue 条件链）');
+      pass = false;
+    }
+    if (pass) {
+      console.log('[OK] relate-form-list 嵌套 lc-form/lc-list 已二次解包, count=', r.count);
+    }
+  }
+  ok = ok && pass;
+}
+
+// collapse 模式：内层 lc 在 v-for 中，解包后应保留标签（运行时多面板兼容）
+console.log('\n==================== lc-relate-form-list collapse 保留内层 lc ====================');
+{
+  const relateCollapse = `<template>
+  <div>
+    <lc-relate-form-list table-name="lc_main" :id="activeId" display-mode="collapse" />
+  </div>
+</template>
+<script setup>
+import { ref } from 'vue'
+const activeId = ref('1')
+</script>
+`;
+  const r = unpackVueSource(relateCollapse);
+  let pass = true;
+  if (!r.unpacked) {
+    console.error('[FAIL] collapse 模式 relate-form-list 未解包');
+    pass = false;
+  } else {
+    const src = r.vueSource;
+    if (/<lc-relate-form-list[\s>]/i.test(src)) {
+      console.error('[FAIL] collapse 解包后仍含 <lc-relate-form-list>');
+      pass = false;
+    }
+    if (!/<lc-form[\s>]/i.test(src) && !/<lc-list[\s>]/i.test(src)) {
+      console.error('[FAIL] collapse 模式内层 lc-form/lc-list 被错误移除');
+      pass = false;
+    }
+    if (/解包自 lc-form/.test(src) || /解包自 lc-list/.test(src)) {
+      console.error('[FAIL] collapse 模式不应二次解包 v-for 内 lc-form/lc-list');
+      pass = false;
+    }
+    if (pass) console.log('[OK] collapse 模式保留 v-for 内 lc 标签');
+  }
+  ok = ok && pass;
+}
+
+// tabs 模式：SCSS 嵌套样式应展平，:deep 保留供宿主 scoped 样式穿透子组件
+console.log('\n==================== lc-relate-form-list SCSS 样式展平 ====================');
+{
+  const r = unpackVueSource(`<template><div><lc-relate-form-list table-name="lc_main" :id="activeId" /></div></template><script setup>import { ref } from 'vue'; const activeId = ref('1')</script>`);
+  const style = (r.vueSource.match(/<style[^>]*>([\s\S]*)<\/style>/) || [])[1] || '';
+  let pass = true;
+  if (!/relate-tabs-layout/.test(r.vueSource)) {
+    console.error('[FAIL] 解包后缺少 relate-tabs-layout 容器');
+    pass = false;
+  }
+  if (/\.shared-relate-content[^{]+\{[^}]*\.lc_lcrelateformlist-wrapper/.test(style)) {
+    console.error('[FAIL] SCSS 嵌套未展平');
+    pass = false;
+  }
+  if (!/\.lc_lcrelateformlist-wrapper \.shared-relate-content/.test(style) || !/overflow-y:\s*auto/.test(style)) {
+    console.error('[FAIL] 未见展平后的 shared-relate-content 滚动样式');
+    pass = false;
+  }
+  if (pass) console.log('[OK] relate-form-list SCSS 已展平，shared-relate-content 滚动样式可用');
+  ok = ok && pass;
+}
+
 console.log('\n==================== 结果 ====================');
 console.log(ok ? 'ALL PASS' : 'SOME FAILED');
 process.exit(ok ? 0 : 1);

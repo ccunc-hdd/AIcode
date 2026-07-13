@@ -96,9 +96,12 @@ public class SysLoginService
         }
         AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_SUCCESS, MessageUtils.message("user.login.success")));
         LoginUser loginUser = (LoginUser) authentication.getPrincipal();
-        // 设置登录的应用ID
-        if (StringUtils.isNotEmpty(appId)) {
+        // 设置登录的应用ID，作为会话身份一次性确定：子应用登录绑定其 appKey，主应用登录（空或 _MAIN_）置空。
+        // 该身份在整个会话生命周期内保持稳定，不随刷新令牌漂移。
+        if (StringUtils.isNotEmpty(appId) && !"_MAIN_".equals(appId)) {
             loginUser.setAppId(appId);
+        } else {
+            loginUser.setAppId(null);
         }
         recordLoginInfo(loginUser.getId());
         // 生成token

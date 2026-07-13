@@ -1938,6 +1938,18 @@ defineExpose({ handleEdit, handleView, handleAdd })
   transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
 }
 
+/* 紧凑模式：嵌入 lc-relate-form-list 等窄容器，高度随内容撑开，由外层滚动 */
+.layout-compact .lc-list-main {
+  flex: none;
+  height: auto;
+  overflow: visible;
+}
+
+.layout-compact .lc-tree-aside {
+  height: auto;
+  max-height: 280px;
+}
+
 .query-form {
   background: var(--el-fill-color-blank);
   border: 1px solid var(--el-border-color-light);
@@ -2019,7 +2031,6 @@ defineExpose({ handleEdit, handleView, handleAdd })
 .layout-compact .lc-tree-aside {
   width: 180px;
   padding: 10px;
-  height: calc(100vh - 100px);
 }
 
 .layout-compact .tree-toggle-handle {

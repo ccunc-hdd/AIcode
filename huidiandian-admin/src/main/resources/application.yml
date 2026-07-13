@@ -69,6 +69,18 @@ huidiandian:
     build:
       max-concurrent: 2
       max-wait-seconds: 180
+    write:
+      # 解包后 W4 AI 优化（大页面极慢时可设为 false，改用手动「页面优化」）
+      post-unpack-optimize: true
+      # W4 重试上限（不含首次），默认 1
+      unpack-optimize-max-retry: 1
+      # 提示词省略 style（约减 20% token），输出后自动合并原样式
+      unpack-optimize-strip-style: true
+      # 仅发送 W1 mapping_json 摘要，而非全文 analysis
+      unpack-optimize-compact-requirement: true
+      # 无 TODO[unpack] 且页面较大时跳过 W4（工作台类页面通常可跳过）
+      unpack-optimize-skip-when-no-todos: true
+      unpack-optimize-skip-min-chars: 50000
 
 # RocketMQ 配置
 rocketmq:
@@ -281,7 +293,7 @@ ai:
     baseUrl: https://api.minimaxi.com
   # DeepSeek 官方 API（低代码 Agent 6 步转换流程）
   deepseek:
-    apiKey: sk-e2d9e86ccbbb457db10f3fe88b928566
+    apiKey: sk-1aa1aed8e4624edcb1890fdbe4829bbf
     baseUrl: https://api.deepseek.com
     model: deepseek-v4-pro
     # 页面优化等大 Prompt 场景需放宽 HTTP 超时（默认 180s 易触发 timeout）

@@ -28,6 +28,7 @@
 - 按 W1 编排中的 `layoutShell`、`layoutNotes` 调整页面布局与区块顺序；
 - 收尾所有 TODO[unpack] 与未串联的交互；
 - 保留实例前缀变量与 wrapper 双类结构；
+- 保留所有 `<!-- LC_BLOCK: ... -->` / `<!-- /LC_BLOCK -->` 及 `<!-- 解包自 ... -->` 区块标记注释；
 - 工作台上方信息栏加载主表记录须用 `request` + `/lowCode/data/`，禁止 `getLcData` 拼表名；
 - 不得回退为顶层 lc-* 组件标签。
 

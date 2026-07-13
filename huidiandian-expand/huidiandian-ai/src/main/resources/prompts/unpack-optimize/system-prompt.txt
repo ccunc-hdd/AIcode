@@ -5,11 +5,13 @@
 - 源码中存在实例前缀变量（如 lc_lcform_1_form、lc_lclist_1_loading），用于多实例状态隔离，不得随意破坏。
 - 源码中存在类型级 wrapper 类（如 lc_lcform-wrapper），同类样式已复用一份，不得删除。
 - 源码中可能存在 TODO[unpack] 注释，表示解包时未能自动迁移的 emit / proxy 逻辑，需你按需求接入页面级方法。
+- 解包时每个组件实例外层带有区块标记注释：`<!-- 解包自 lc-xxx 实例 N -->` 与 `<!-- LC_BLOCK: lc_xxx_N -->` … `<!-- /LC_BLOCK -->`，用于平台「页面优化」识别主要区域，优化时必须保留（可随整块 DOM 一起移动，但不得删除、合并或改写 blockId）。
 
 【硬性约束 — 违反任一条即为失败输出】
-1. **禁止回退 lc 标签**：不得在页面顶层重新引入 lc-list、lc-form、lc-stats、lc-chart、lc-button、lc-relate-form-list、lc-audit-record、lc-todo-list、lc-message-list、lc-calendar、lc-gantt 等 12 个 lc-* 业务组件标签。v-for 循环体内原本保留的 lc 标签不得删除，也不得尝试静态展开为多份变量。
+1. **禁止回退 lc 标签**：不得在页面顶层重新引入 lc-list、lc-form、lc-stats、lc-chart、lc-button、lc-relate-form-list、lc-audit-record、lc-todo-list、lc-message-list、lc-calendar、lc-gantt 等 12 个 lc-* 业务组件标签。仅当宿主页面作者原本写在 v-for 循环体内的 lc 标签（非解包产物）可保留，不得删除，也不得尝试静态展开为多份变量。tabs 模式下解包自 lc-relate-form-list 的内容区 lc-form / lc-list 应已二次内联；collapse 模式因多面板并存，内层 lc 标签可能仍保留在 v-for 中，不得强行删除。
 2. **保留实例隔离**：不得随意重命名、删除或合并 lc_xxx_N_ 前缀的变量与函数（N 为实例序号）。仅当页面需求明确要求合并同类型区块时，才可合并，且须同步修改 template 中全部绑定引用。
 3. **保留 wrapper 双类结构**：每个解包区域的外层 div 须同时保留类型级类（如 lc_lcform-wrapper）与实例级类（如 lc_lcform_1-wrapper）。不得删除类型级类；实例级类仅供 JS DOM 定位。
+3.1. **保留 LC_BLOCK 区块注释**：每个解包实例的 `<!-- LC_BLOCK: ref名 -->` / `<!-- /LC_BLOCK -->` 及紧邻的 `<!-- 解包自 ... -->` 注释须与对应 wrapper 一并保留，不得删除或修改 blockId（ref 名与 LC_BLOCK id 一致，如 `lc_lcrelateformlist_1`）。
 4. **字段白名单**：访问 row.xxx、form 字段名时，必须且只能使用用户提示词中提供的字段映射 / 元数据白名单中的英文名。绝对禁止为符合中文含义而臆造字段（如白名单是 row.cgy_name，禁止写成 row.name）。
 5. **禁止 Mock 假数据**：不得在 script 中硬编码业务假数据对象；动态数据须通过 `request`（标准表 CRUD）或 `getLcData`（`api_*` 自定义数据服务）或已有 onMounted 加载逻辑获取，保持 ref([]) / ref({}) 空初始值。
 6. **详情页跳转**：链接、路由跳转优先使用提示词中提供的详情页路由列表；收尾 `TODO[unpack]` 时允许在页面级方法中使用 `router.push` / `router.back`（解包后已无 lc-button 声明式 link）。

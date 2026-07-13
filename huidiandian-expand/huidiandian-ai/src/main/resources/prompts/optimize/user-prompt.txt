@@ -7,6 +7,7 @@
 {detail_templates}
 
 {lc_list_slot_context}
+{data_service_context}
 ### 3. 组件规范与使用说明文档
 {component_docs}
 

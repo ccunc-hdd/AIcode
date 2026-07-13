@@ -233,15 +233,19 @@
                             <el-col :span="12">
                                 <el-form-item label="功能类型">
                                     <el-radio-group v-model="aiSqlDialog.functionType">
+                                        <el-radio value="auto">AI自动识别</el-radio>
                                         <el-radio value="insert">写入</el-radio>
                                         <el-radio value="delete">删除</el-radio>
                                         <el-radio value="update">更新</el-radio>
                                         <el-radio value="select">查询</el-radio>
                                         <el-radio value="other">其他</el-radio>
                                     </el-radio-group>
+                                    <div style="font-size: 12px; color: #909399; line-height: 1.4; margin-top: 4px;">
+                                        推荐「AI自动识别」：由模型根据功能需求说明判定，更准确
+                                    </div>
                                 </el-form-item>
                             </el-col>
-                            <el-col :span="12" v-if="aiSqlDialog.functionType === 'select'">
+                            <el-col :span="12" v-if="aiSqlDialog.functionType === 'select' || aiSqlDialog.functionType === 'auto'">
                                 <el-form-item label="查询输出">
                                     <el-radio-group v-model="aiSqlDialog.queryOutput">
                                         <el-radio value="pagingWithSearch">有查询功能的分页</el-radio>
@@ -251,7 +255,7 @@
                                 </el-form-item>
                             </el-col>
                         </el-row>
-                        <el-row :gutter="20" v-if="aiSqlDialog.functionType === 'select'">
+                        <el-row :gutter="20" v-if="aiSqlDialog.functionType === 'select' || aiSqlDialog.functionType === 'auto'">
                             <el-col :span="12" v-if="aiSqlDialog.queryOutput === 'pagingWithSearch' || aiSqlDialog.queryOutput === 'pagingNoSearch'">
                                 <el-form-item label="单页显示条数">
                                     <el-input-number v-model="aiSqlDialog.pageSize" :min="1" placeholder="默认10条" style="width: 150px; margin-right: 10px;" />
@@ -463,7 +467,7 @@ const aiSqlDialog = reactive({
     promptText: '',
     aiSql: '',
     rewriting: false,
-    functionType: 'select',
+    functionType: 'auto',
     queryOutput: 'list',
     listSize: 10,
     pageSize: 10
@@ -541,7 +545,10 @@ function restoreAiConfig() {
                     selectedModuleCache[m.id] = m;
                 });
                 
-                aiSqlDialog.functionType = aiConfig.functionType || 'select';
+                aiSqlDialog.functionType = aiConfig.functionType || 'auto';
+                if (!['insert', 'delete', 'update', 'select', 'other', 'auto'].includes(aiSqlDialog.functionType)) {
+                    aiSqlDialog.functionType = 'auto';
+                }
                 aiSqlDialog.queryOutput = aiConfig.queryOutput || 'list';
                 aiSqlDialog.pageSize = aiConfig.pageSize !== undefined ? aiConfig.pageSize : 10;
                 aiSqlDialog.listSize = aiConfig.listSize !== undefined ? aiConfig.listSize : 10;
@@ -605,6 +612,9 @@ function openAiSqlDialog() {
 
 function onAiSqlDialogOpen() {
     aiSqlDialogOpened.value = true;
+    if (!aiSqlDialog.functionType) {
+        aiSqlDialog.functionType = 'auto';
+    }
     if (!aiSqlDialog.moduleOptions.length) {
         loadAiModuleOptions();
     }
@@ -724,83 +734,104 @@ function handleGeneratePrompt() {
     }).then(res => {
         // res.data 即为替换变量后的提示词内容
         let basePrompt = res.content || res.data || '';
-        
-        // 映射功能类型
-        const funcTypeMap = {
-            'insert': '写入 (INSERT)',
-            'delete': '删除 (DELETE)',
-            'update': '更新 (UPDATE)',
-            'select': '查询 (SELECT)',
-            'other': '其他 (CUSTOM)'
-        };
-        const displayFuncType = funcTypeMap[aiSqlDialog.functionType] || '查询 (SELECT)';
-        
-        // 映射查询输出
+
+        const matchedTables = aiSqlDialog.selectedModuleIds.map(id => {
+            const m = selectedModuleCache[id];
+            return m ? m.tableName : '';
+        }).filter(Boolean);
+
         const queryOutputMap = {
             'pagingWithSearch': '有查询功能的分页',
             'pagingNoSearch': '无查询功能的分页',
             'list': '数据列表'
         };
         const displayQueryOutput = queryOutputMap[aiSqlDialog.queryOutput] || '数据列表';
-        
-        // 动态追加三个配置项的指示
+        const useAiDetect = !aiSqlDialog.functionType || aiSqlDialog.functionType === 'auto';
+
         let configRequirement = `\n\n=======================[ 核心设计参数强约束 ]=======================\n`;
-        configRequirement += `1. 功能类型：当前要求为【${displayFuncType}】。\n`;
-        if (aiSqlDialog.functionType === 'insert') {
-            configRequirement += `   - 请编写 INSERT 插入语句，向对应的业务表中写入数据。`;
-        } else if (aiSqlDialog.functionType === 'delete') {
-            configRequirement += `   - 请编写 DELETE 删除语句（或软删除 UPDATE 语句，取决于模型定义）。`;
-        } else if (aiSqlDialog.functionType === 'update') {
-            configRequirement += `   - 请编写 UPDATE 更新语句，用于修改表中的记录。`;
-        } else if (aiSqlDialog.functionType === 'select') {
-            configRequirement += `   - 请编写 SELECT 查询语句。\n`;
-            configRequirement += `2. 查询输出形式：当前要求为【${displayQueryOutput}】。\n`;
-            if (aiSqlDialog.queryOutput === 'pagingWithSearch') {
-                configRequirement += `   - 必须提供用于支持二次查询的可选参数过滤逻辑 (如 :paramName IS NULL OR :paramName = '' OR field = :paramName)。\n`;
-                configRequirement += `   - 必须使用内置的分页占位符：LIMIT :_offset, :_limit。`;
-            } else if (aiSqlDialog.queryOutput === 'pagingNoSearch') {
-                configRequirement += `   - 必须使用内置的分页占位符：LIMIT :_offset, :_limit。`;
-            } else if (aiSqlDialog.queryOutput === 'list') {
-                configRequirement += `   - 仅输出符合条件的数据列表，不需要分页占位符。`;
-            }
-            
-            const limitVal = aiSqlDialog.listSize === 0 ? '不限制数据条数（查出多少显示多少）' : `限制为最多【${aiSqlDialog.listSize}】条记录`;
-            configRequirement += `\n3. 列表数据条数上限：当前要求为【${limitVal}】。`;
-            if (aiSqlDialog.listSize > 0 && aiSqlDialog.queryOutput === 'list') {
-                configRequirement += `\n   - 请在 SQL 末尾添加 LIMIT ${aiSqlDialog.listSize}。`;
-            }
-            if (aiSqlDialog.queryOutput === 'pagingWithSearch' || aiSqlDialog.queryOutput === 'pagingNoSearch') {
-                configRequirement += `\n4. 单页显示条数：当前要求为【${aiSqlDialog.pageSize}】条。`;
-            }
-        } else {
-            configRequirement += `   - 请根据具体的业务描述编写适合的自定义 SQL 语句。`;
+        if (form.value.requirementDesc) {
+            configRequirement += `0. 用户功能需求说明（最高优先级）：\n${form.value.requirementDesc}\n\n`;
         }
-        
-        // 核心参数自动回传与绑定指令
-        const matchedTables = aiSqlDialog.selectedModuleIds.map(id => {
-            const m = selectedModuleCache[id];
-            return m ? m.tableName : '';
-        }).filter(Boolean);
-        
-        configRequirement += `\n\n5. 属性输出格式要求（非常重要）：请在 SQL 语句的最底部，务必附带以下 XML 标签包裹的 JSON 属性配置（必须使用 SQL 注释 '-- ' 包裹每一行）：\n`;
+
+        if (useAiDetect) {
+            configRequirement += `1. 功能类型识别（必须由你根据功能需求说明完成）：\n`;
+            configRequirement += `   - 取值只能是 insert / delete / update / select / other 之一。\n`;
+            configRequirement += `   - 必须把最终判定写入末尾 ai_properties.functionType。\n`;
+            configRequirement += `   - 语义含糊时优先选能完整满足需求的类型；确属组合操作时用 other。\n`;
+            configRequirement += `   - 【特殊场景：先查询，没有则写入 / 不存在则创建】：数据服务一次只执行一条 SQL，禁止拆成「先 SELECT 再 INSERT」两段。必须写成单条条件写入，functionType 填 insert。标准模板：\n`;
+            configRequirement += `     INSERT INTO 表名 (id, 列1, 列2, ...)\n`;
+            configRequirement += `     SELECT :id, 值1, 值2, ...\n`;
+            configRequirement += `     FROM DUAL\n`;
+            configRequirement += `     WHERE NOT EXISTS (\n`;
+            configRequirement += `       SELECT 1 FROM 表名 WHERE 唯一业务条件...\n`;
+            configRequirement += `     );\n`;
+            configRequirement += `     注意：id 必须用 :id（雪花主键）；NOT EXISTS 内必须是 SELECT 1 FROM；关键字间保留空格/换行。\n`;
+            configRequirement += `     若需求还要求「写完后返回该条记录」：本服务只负责条件写入；返回记录需另写一个 select 数据服务（或由前端写入后再查），不要在同一条 SQL 里混写两段语句。\n\n`;
+            configRequirement += `2. 按你判定的类型遵守对应规则：\n`;
+            configRequirement += `   【insert】编写 INSERT（含上述「不存在则写入」模板）；业务表 id 为雪花 BIGINT 主键（无 AUTO_INCREMENT），必须显式包含 id 列且值为 :id（执行引擎自动注入雪花 ID）；禁止省略 id、禁止依赖自增。\n`;
+            configRequirement += `   【delete】编写 DELETE，或按模型定义做软删除 UPDATE。\n`;
+            configRequirement += `   【update】编写 UPDATE 修改记录。\n`;
+            configRequirement += `   【select】编写 SELECT；若用户配置了查询输出偏好，优先遵循：当前偏好为【${displayQueryOutput}】`;
+            if (aiSqlDialog.queryOutput === 'pagingWithSearch' || aiSqlDialog.queryOutput === 'pagingNoSearch') {
+                configRequirement += `，分页使用 LIMIT :_offset, :_limit，单页约 ${aiSqlDialog.pageSize} 条`;
+            } else if (aiSqlDialog.queryOutput === 'list' && aiSqlDialog.listSize > 0) {
+                configRequirement += `，列表最多 ${aiSqlDialog.listSize} 条（可加 LIMIT）`;
+            }
+            configRequirement += `。\n`;
+            configRequirement += `   【other】按需求编写合适的自定义 SQL（仅当无法归入以上类型时使用；「先查后写」优先用 insert + NOT EXISTS，不要滥用 other）。\n\n`;
+        } else {
+            const funcTypeMap = {
+                'insert': '写入 (INSERT)',
+                'delete': '删除 (DELETE)',
+                'update': '更新 (UPDATE)',
+                'select': '查询 (SELECT)',
+                'other': '其他 (CUSTOM)'
+            };
+            const displayFuncType = funcTypeMap[aiSqlDialog.functionType] || '其他 (CUSTOM)';
+            configRequirement += `1. 功能类型：用户指定为【${displayFuncType}】，请按此类型编写 SQL；若与功能需求明显冲突，以功能需求为准并在 ai_properties.functionType 回写实际类型。\n`;
+            if (aiSqlDialog.functionType === 'insert') {
+                configRequirement += `   - 请编写 INSERT；业务表 id 为雪花 BIGINT 主键（无 AUTO_INCREMENT），必须显式包含 id 列且值为 :id。\n`;
+                configRequirement += `   - 若需求是「先查询，没有则写入」：写成 INSERT ... SELECT ... FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM ...) 单条 SQL，禁止拆成两段。\n`;
+            } else if (aiSqlDialog.functionType === 'delete') {
+                configRequirement += `   - 请编写 DELETE，或按模型定义做软删除 UPDATE。\n`;
+            } else if (aiSqlDialog.functionType === 'update') {
+                configRequirement += `   - 请编写 UPDATE 更新语句。\n`;
+            } else if (aiSqlDialog.functionType === 'select') {
+                configRequirement += `   - 请编写 SELECT。查询输出偏好：【${displayQueryOutput}】。\n`;
+                if (aiSqlDialog.queryOutput === 'pagingWithSearch') {
+                    configRequirement += `   - 必须提供可选参数过滤，并使用 LIMIT :_offset, :_limit。\n`;
+                } else if (aiSqlDialog.queryOutput === 'pagingNoSearch') {
+                    configRequirement += `   - 必须使用 LIMIT :_offset, :_limit。\n`;
+                } else if (aiSqlDialog.queryOutput === 'list' && aiSqlDialog.listSize > 0) {
+                    configRequirement += `   - 请在 SQL 末尾添加 LIMIT ${aiSqlDialog.listSize}。\n`;
+                }
+            } else {
+                configRequirement += `   - 请根据业务描述编写适合的自定义 SQL。\n`;
+            }
+            configRequirement += `\n`;
+        }
+
+        configRequirement += `3. 通用语法规则（所有类型都必须遵守）：\n`;
+        configRequirement += `   - 参数一律使用 :paramName，禁止 ? 或 #{param}。\n`;
+        configRequirement += `   - SQL 关键字之间必须保留空格或换行（禁止 NOW()FROM、DUALWHERE 这类粘连）。\n`;
+        configRequirement += `   - NOT EXISTS / 存在性判断子查询必须写 SELECT 1 FROM，禁止 SELECT FROM。\n\n`;
+
+        const functionTypeForProps = useAiDetect
+            ? '在此填入你判定的 insert|delete|update|select|other'
+            : aiSqlDialog.functionType;
+
+        configRequirement += `4. 属性输出格式要求（非常重要）：请在 SQL 语句的最底部，务必附带以下 XML 标签包裹的 JSON 属性配置（必须使用 SQL 注释 '-- ' 包裹每一行）：\n`;
         configRequirement += `-- <ai_properties>\n`;
         configRequirement += `-- {\n`;
-        configRequirement += `--   "functionType": "${aiSqlDialog.functionType}",\n`;
+        configRequirement += `--   "functionType": "${functionTypeForProps}",\n`;
         configRequirement += `--   "associatedTables": ${JSON.stringify(matchedTables)},\n`;
         configRequirement += `--   "queryOutput": "${aiSqlDialog.queryOutput}",\n`;
-        if (aiSqlDialog.functionType === 'select') {
-            if (aiSqlDialog.queryOutput === 'pagingWithSearch' || aiSqlDialog.queryOutput === 'pagingNoSearch') {
-                configRequirement += `--   "pageSize": ${aiSqlDialog.pageSize},\n`;
-            }
-            configRequirement += `--   "listSize": ${aiSqlDialog.listSize}\n`;
-        } else {
-            configRequirement += `--   "pageSize": 10,\n`;
-            configRequirement += `--   "listSize": 0\n`;
-        }
+        configRequirement += `--   "pageSize": ${aiSqlDialog.pageSize},\n`;
+        configRequirement += `--   "listSize": ${aiSqlDialog.listSize}\n`;
         configRequirement += `-- }\n`;
         configRequirement += `-- </ai_properties>\n`;
         configRequirement += `===================================================================\n`;
-        
+
         aiSqlDialog.promptText = basePrompt + configRequirement;
     });
 }
@@ -884,7 +915,10 @@ async function handleAiRewriteSql() {
                                     const parsedProps = JSON.parse(jsonStr);
                                     if (parsedProps) {
                                         if (parsedProps.functionType) {
-                                            aiSqlDialog.functionType = parsedProps.functionType;
+                                            const validTypes = ['insert', 'delete', 'update', 'select', 'other'];
+                                            if (validTypes.includes(parsedProps.functionType)) {
+                                                aiSqlDialog.functionType = parsedProps.functionType;
+                                            }
                                         }
                                         if (parsedProps.queryOutput) {
                                             aiSqlDialog.queryOutput = parsedProps.queryOutput;
@@ -1067,7 +1101,7 @@ function reset() {
     aiSqlDialog.selectedModuleIds = [];
     aiSqlDialog.promptText = '';
     aiSqlDialog.aiSql = '';
-    aiSqlDialog.functionType = 'select';
+    aiSqlDialog.functionType = 'auto';
     aiSqlDialog.queryOutput = 'list';
     aiSqlDialog.pageSize = 10;
     aiSqlDialog.listSize = 10;

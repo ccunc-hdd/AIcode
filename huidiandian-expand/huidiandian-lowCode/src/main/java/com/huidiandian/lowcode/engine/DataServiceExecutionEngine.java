@@ -2,6 +2,7 @@ package com.huidiandian.lowcode.engine;
 
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.log.SysLcDataServiceLog;
 import com.huidiandian.lowcode.service.ISysLcDataService;
@@ -23,6 +24,7 @@ import com.huidiandian.lowcode.dto.DataServiceLogDTO;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -260,6 +262,11 @@ public class DataServiceExecutionEngine {
 
                 return namedParameterJdbcTemplate.queryForList(sql, params);
             } else {
+                if (params == null) {
+                    params = new HashMap<>();
+                }
+                // 业务表主键为雪花 ID（无自增），INSERT 使用 :id 时由引擎自动注入
+                injectSnowflakeIdIfNeeded(sql, params);
                 fillMissingParams(sql, params);
                 return namedParameterJdbcTemplate.update(sql, params);
             }
@@ -343,6 +350,27 @@ public class DataServiceExecutionEngine {
             if (!params.containsKey(paramName)) {
                 params.put(paramName, null);
             }
+        }
+    }
+
+    /**
+     * INSERT 语句若使用 :id 且调用方未传入有效主键，则注入雪花 ID。
+     * 业务表 id 为 BIGINT 主键且无 AUTO_INCREMENT，必须由应用侧生成。
+     */
+    private void injectSnowflakeIdIfNeeded(String sql, Map<String, Object> params) {
+        if (StringUtils.isEmpty(sql) || params == null) {
+            return;
+        }
+        String lowSql = sql.trim().toLowerCase();
+        if (!lowSql.startsWith("insert")) {
+            return;
+        }
+        if (!Pattern.compile("(?<!:):id\\b").matcher(sql).find()) {
+            return;
+        }
+        Object existing = params.get("id");
+        if (existing == null || StringUtils.isEmpty(String.valueOf(existing))) {
+            params.put("id", IdUtils.getSnowflakeId());
         }
     }
 }

@@ -85,6 +85,50 @@ public final class LowcodeVueTextUtil {
         return matcher.find() ? matcher.group(1).trim() : "";
     }
 
+    private static final Pattern STYLE_BLOCK_PATTERN = Pattern.compile("<style[^>]*>[\\s\\S]*?</style>",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * 提取页面中全部 &lt;style&gt; 区块原文（用于 W4 优化后合并）。
+     */
+    public static String extractStyleBlocksRaw(String source) {
+        if (StringUtils.isEmpty(source)) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        Matcher matcher = STYLE_BLOCK_PATTERN.matcher(source);
+        while (matcher.find()) {
+            if (sb.length() > 0) {
+                sb.append("\n\n");
+            }
+            sb.append(matcher.group(0).trim());
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 从 SFC 中移除 &lt;style&gt; 区块（W4 提示词瘦身：样式由解包引擎生成，一般无需 AI 重写）。
+     */
+    public static String stripStyleBlocks(String source) {
+        if (StringUtils.isEmpty(source)) {
+            return source;
+        }
+        return STYLE_BLOCK_PATTERN.matcher(source).replaceAll("").trim();
+    }
+
+    /**
+     * 若优化结果未含 style，则追加解包前的 style 区块。
+     */
+    public static String mergeStyleBlocksIfMissing(String optimized, String originalStyleBlocks) {
+        if (StringUtils.isEmpty(optimized) || StringUtils.isEmpty(originalStyleBlocks)) {
+            return optimized;
+        }
+        if (STYLE_BLOCK_PATTERN.matcher(optimized).find()) {
+            return optimized;
+        }
+        return optimized.trim() + "\n\n" + originalStyleBlocks.trim() + "\n";
+    }
+
     public static String wrapVueBlock(String blockName, String inner) {
         return "<" + blockName + ">\n" + inner + "\n</" + blockName + ">";
     }

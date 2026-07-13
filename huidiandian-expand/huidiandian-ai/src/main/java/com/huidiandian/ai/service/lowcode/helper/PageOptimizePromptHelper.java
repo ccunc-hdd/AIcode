@@ -57,23 +57,31 @@ public class PageOptimizePromptHelper {
         return cachedDataSources;
     }
 
+    public String buildUserPrompt(String requirement, String detailTemplates,
+                                   String componentDocs, String sourceCode) {
+        return buildUserPrompt(requirement, detailTemplates, componentDocs, sourceCode, "");
+    }
+
     /**
      * 组装用户提示词：加载模板并替换动态占位符。
      *
-     * @param requirement       用户输入的修改需求
-     * @param detailTemplates   已渲染的详情页路由列表
-     * @param componentDocs     组件规范文档
-     * @param sourceCode        待优化的页面源码
+     * @param requirement         用户输入的修改需求
+     * @param detailTemplates     已渲染的详情页路由列表
+     * @param componentDocs       组件规范文档
+     * @param sourceCode          待优化的页面源码
+     * @param dataServiceContext  用户选择集成的关联数据服务说明
      * @return 组装完成的用户提示词
      */
     public String buildUserPrompt(String requirement, String detailTemplates,
-                                   String componentDocs, String sourceCode) {
+                                   String componentDocs, String sourceCode,
+                                   String dataServiceContext) {
         String template = getCachedUserPrompt();
         return template
                 .replace("{requirement}", requirement)
                 .replace("{detail_templates}", detailTemplates)
                 .replace("{component_docs}", componentDocs)
                 .replace("{data_sources}", getDataSourcesSection())
+                .replace("{data_service_context}", dataServiceContext != null ? dataServiceContext : "")
                 .replace("{source_code}", sourceCode);
     }
 

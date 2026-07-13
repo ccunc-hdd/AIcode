@@ -19,6 +19,7 @@ const generate = require('@babel/generator').default;
 const t = require('@babel/types');
 const postcss = require('postcss');
 const selectorParser = require('postcss-selector-parser');
+const sass = require('sass');
 
 // 解包后动态 prop 归一化：unref + 行对象/id 字段提取，避免 URL 出现 [object Object]、按钮模式错乱
 const UNPACK_PROP_HELPER = `function __unpackNormalizeProp(propName, val) {
@@ -210,9 +211,9 @@ function applyReplacements(str, replacements) {
 /**
  * 生成解包后的组件 template HTML（含双类 wrapper）。
  */
-function unpackComponentTemplate(descriptor, prefix, typeWrapper, instWrapper, topBindings, propNames) {
-  if (!descriptor.template) return `<div class="${typeWrapper} ${instWrapper}"></div>`;
-  const tplContent = descriptor.template.content;
+function unpackComponentTemplate(descriptor, prefix, typeWrapper, instWrapper, topBindings, propNames, templateOverride) {
+  const tplContent = templateOverride != null ? templateOverride : (descriptor.template ? descriptor.template.content : '');
+  if (!tplContent.trim()) return `<div class="${typeWrapper} ${instWrapper}"></div>`;
   const ast = parseTemplate(tplContent, { comments: true });
   const out = [];
   for (const child of ast.children) collectTemplateReplacements(child, prefix, topBindings, propNames, out);
@@ -484,8 +485,40 @@ function processComponentScript(descriptor, prefix, tagAttrs, tag) {
 // Style 侧：postcss 类型级 wrapper 前缀
 // =====================================================================
 
+function compileStyleBlock(content, lang) {
+  const normalizedLang = (lang || '').toLowerCase();
+  if (normalizedLang === 'scss' || normalizedLang === 'sass') {
+    return sass.compileString(content, { style: 'expanded' }).css.replace(/^@charset[^;]+;\s*/i, '');
+  }
+  return content;
+}
+
+/**
+ * lc-relate-form-list 解包会多包一层 typeWrapper div，需补高度链样式，
+ * 否则嵌入 workbench 等 flex 容器时 shared-relate-content 高度坍缩为 0。
+ */
+function appendRelateFormListEmbedLayoutFix(css, typeWrapper) {
+  const fix = `
+/* 解包外层 wrapper 参与宿主 flex 高度链，避免 Tab 内容区空白 */
+.${typeWrapper} {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.${typeWrapper} > .lc-relate-form-list-container {
+  flex: 1;
+  min-height: 0;
+}`;
+  return (css || '').trim() + fix;
+}
+
 function processComponentStyle(descriptor, typeWrapper, comp) {
-  const styleContent = (descriptor.styles || []).map(s => s.content).join('\n');
+  const styleContent = (descriptor.styles || [])
+    .map(s => compileStyleBlock(s.content, s.lang))
+    .join('\n');
   if (!styleContent.trim()) return '';
   const kfPrefix = `lc_${comp}_`;
   const keyframeNames = new Set();
@@ -511,6 +544,25 @@ function processComponentStyle(descriptor, typeWrapper, comp) {
     rule.selector = prefixSelector(rule.selector, typeWrapper);
   });
 
+  // lc-relate-form-list：解包后会额外包一层 wrapper div（typeWrapper + instWrapper）。
+  // 为避免宿主页面为固定高度 + overflow:hidden 的工作台布局时内容区高度坍缩，这里补齐 wrapper 的 flex 高度链。
+  if (comp === 'lcrelateformlist') {
+    const extra = `
+.${typeWrapper} {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.${typeWrapper} > .lc-relate-form-list-container {
+  flex: 1;
+  min-height: 0;
+}
+`.trim();
+    return `${extra}\n\n${root.toString()}`;
+  }
+
   return root.toString();
 }
 
@@ -518,19 +570,7 @@ function prefixSelector(selector, typeWrapper) {
   try {
     return selectorParser((selectors) => {
       selectors.each((sel) => {
-        // 展开 :deep()
-        sel.walkPseudos((pseudo) => {
-          if (pseudo.value === ':deep' || pseudo.value === '::v-deep' || pseudo.value === ':v-deep') {
-            const inner = pseudo.nodes && pseudo.nodes[0];
-            if (inner) {
-              const nodes = inner.nodes;
-              pseudo.replaceWith(...nodes);
-            } else {
-              pseudo.remove();
-            }
-          }
-        });
-        // 最外层插入 .typeWrapper + 空格组合器
+        // 保留 :deep()，解包后宿主仍使用 scoped 样式，子组件内部节点需 :deep 才能命中
         const firstNode = sel.first;
         const space = selectorParser.combinator({ value: ' ' });
         const cls = selectorParser.className({ value: typeWrapper });
@@ -635,6 +675,20 @@ function findTopLevelLcTags(templateContent) {
   const hits = [];
   walkHost(ast, false);
   function walkHost(node, inVFor) {
+    if (!node) return;
+    const type = node.type;
+    if (type === NT.IF) {
+      for (const branch of node.branches || []) walkHost(branch, inVFor);
+      return;
+    }
+    if (type === NT.IF_BRANCH) {
+      for (const child of node.children || []) walkHost(child, inVFor);
+      return;
+    }
+    if (type === NT.FOR) {
+      for (const child of node.children || []) walkHost(child, true);
+      return;
+    }
     const children = node.children || [];
     for (const child of children) {
       if (child.type !== NT.ELEMENT) { walkHost(child, inVFor); continue; }
@@ -649,6 +703,43 @@ function findTopLevelLcTags(templateContent) {
     }
   }
   return { ast, hits };
+}
+
+/** 从宿主标签 attrs 解析 lc-relate-form-list 的静态 displayMode；动态绑定返回 null */
+function resolveRelateFormListDisplayMode(tagAttrs) {
+  const dm = tagAttrs.displayMode;
+  if (!dm) return 'tabs';
+  if (dm.type === 'static') {
+    const v = String(dm.value || 'tabs').replace(/^['"]|['"]$/g, '');
+    return v === 'collapse' ? 'collapse' : 'tabs';
+  }
+  return null;
+}
+
+/** 按静态 displayMode 裁剪模板，避免 inactive 分支的内层 lc 被误二次解包 */
+function pruneRelateFormListTemplate(content, mode) {
+  if (!mode) return content;
+  let s = content;
+  if (mode === 'tabs') {
+    s = s.replace(/<!-- RELATE_UNPACK_COLLAPSE_START -->[\s\S]*?<!-- RELATE_UNPACK_COLLAPSE_END -->\s*/m, '');
+    s = s.replace(/<!-- RELATE_UNPACK_TABS_START -->\s*<template\s+v-else-if="displayMode\s*===\s*'tabs'">\s*/m, '');
+    s = s.replace(/\s*<\/template>\s*<!-- RELATE_UNPACK_TABS_END -->\s*/m, '\n');
+    // 移除 collapse/tabs 分支后，empty-wrapper 的 v-else-if 失去前置 v-if，须改为独立 v-if
+    s = s.replace(
+      /v-else-if="!loading\s*&&\s*fieldConfigs\.length\s*===\s*0"/g,
+      'v-if="!loading && fieldConfigs.length === 0"'
+    );
+    return s;
+  }
+  if (mode === 'collapse') {
+    s = s.replace(/<!-- RELATE_UNPACK_TABS_START -->[\s\S]*?<!-- RELATE_UNPACK_TABS_END -->\s*/m, '');
+    s = s.replace(
+      /v-if="displayMode\s*===\s*'collapse'\s*&&\s*fieldConfigs\.length\s*>\s*0"/,
+      'v-if="fieldConfigs.length > 0"'
+    );
+    return s;
+  }
+  return content;
 }
 
 /**
@@ -682,11 +773,47 @@ function buildUnpackRefName(info, idx) {
   return `lc_${info.comp}_${idx}`;
 }
 
+/** 解包后的 template 区块标记，供页面优化等功能识别主要区域 */
+function wrapUnpackTemplateBlock(html, hitTag, idx, wrapperRef) {
+  const blockId = wrapperRef;
+  return `<!-- 解包自 ${hitTag} 实例 ${idx} -->\n<!-- LC_BLOCK: ${blockId} -->\n${html}\n<!-- /LC_BLOCK -->`;
+}
+
 // =====================================================================
-// 主入口
+// 主入口（支持迭代：父组件解包后继续解包新露出的顶层 lc-*）
 // =====================================================================
 
+const UNPACK_MAX_PASSES = 5;
+
 function unpackVueSource(vueSource) {
+  let current = vueSource;
+  let totalCount = 0;
+  const counters = {};
+  const styleByType = {};
+
+  for (let pass = 0; pass < UNPACK_MAX_PASSES; pass++) {
+    const result = unpackOnePass(current, counters, styleByType);
+    if (!result.unpacked) {
+      if (pass === 0) {
+        return result;
+      }
+      break;
+    }
+    totalCount += result.count;
+    current = result.vueSource;
+  }
+
+  if (totalCount === 0) {
+    return { unpacked: false, vueSource, message: '未发现可解包的顶层 lc-* 组件' };
+  }
+  return { unpacked: true, vueSource: current, count: totalCount };
+}
+
+/**
+ * 单轮解包：仅处理当前模板中非 v-for 的顶层 lc-* 标签。
+ * counters / styleByType 跨轮次共享，避免实例序号冲突与样式重复。
+ */
+function unpackOnePass(vueSource, counters, styleByType) {
   const { descriptor, errors } = parseSfc(vueSource, { filename: 'Page.vue' });
   if (errors && errors.length) {
     throw new Error('宿主页面 SFC 解析失败: ' + errors.map(e => e.message || e).join('; '));
@@ -701,14 +828,13 @@ function unpackVueSource(vueSource) {
     return { unpacked: false, vueSource, message: '未发现可解包的顶层 lc-* 组件' };
   }
 
-  // 按组件类型分配递增实例计数
-  const counters = {};
-  const styleByType = {}; // comp -> style 已生成
   const scriptSegments = [];
   const componentImportDecls = [];
   const ensureVue = new Set();
-  const templateReplacements = []; // {start,end,html}
+  const templateReplacements = [];
   let needsPropHelper = false;
+  /** 本轮新产生的类型，用于追加 style（已在宿主中的不重复写） */
+  const stylesAddedThisPass = new Set();
 
   for (const hit of hits) {
     const info = COMPONENT_MAP[hit.tag];
@@ -724,53 +850,60 @@ function unpackVueSource(vueSource) {
     const hostRef = extractStaticRef(hit.node);
     const wrapperRef = hostRef || buildUnpackRefName(info, idx);
 
-    // script（先跑，拿到 topBindings/propNames）
     const scriptRes = processComponentScript(cdesc, prefix, tagAttrs, hit.tag);
     if (scriptRes.needsPropHelper) needsPropHelper = true;
     scriptRes.usedVue.forEach(v => ensureVue.add(v));
     componentImportDecls.push(...scriptRes.importDecls);
 
-    // topBindings：组件顶层非 import 绑定（用于 template 重命名）
     const topBindings = collectTopBindings(cdesc, scriptRes.propNames, prefix);
-    // template
-    let html = unpackComponentTemplate(cdesc, prefix, typeWrapper, instWrapper, topBindings.names, scriptRes.propNames);
-    // 解包后顶层 lc-* 标签消失：为 wrapper 自动补 ref，便于后续“页面优化”按 ref 精准定位
+    let relateTemplateOverride = null;
+    if (hit.tag === 'lc-relate-form-list' && cdesc.template) {
+      const mode = resolveRelateFormListDisplayMode(tagAttrs);
+      if (mode) {
+        relateTemplateOverride = pruneRelateFormListTemplate(cdesc.template.content, mode);
+      }
+    }
+    let html = unpackComponentTemplate(cdesc, prefix, typeWrapper, instWrapper, topBindings.names, scriptRes.propNames, relateTemplateOverride);
     html = html.replace(
       /^<div class="/,
       `<div ref="${wrapperRef}" class="`
     );
+    html = wrapUnpackTemplateBlock(html, hit.tag, idx, wrapperRef);
 
     scriptSegments.push(`// --- 解包自 ${hit.tag} 实例 ${idx} ---\n${scriptRes.bodyCode}`);
 
-    // style（同类型只生成一份）
     if (!styleByType[comp]) {
-      styleByType[comp] = processComponentStyle(cdesc, typeWrapper, comp);
+      let style = processComponentStyle(cdesc, typeWrapper, comp);
+      if (comp === 'lcrelateformlist') {
+        style = appendRelateFormListEmbedLayoutFix(style, typeWrapper);
+      }
+      styleByType[comp] = style;
+      stylesAddedThisPass.add(comp);
     }
 
     templateReplacements.push({ start: hit.node.loc.start.offset, end: hit.node.loc.end.offset, html });
   }
 
-  // 组装 template
   const newTemplateInner = applyReplacements(templateContent, templateReplacements.map(r => ({ start: r.start, end: r.end, text: r.html })));
 
-  // 组装 script
   const hostScript = (descriptor.scriptSetup && descriptor.scriptSetup.content) || '';
   const { hostImports, hostBody } = splitHostScript(hostScript);
   const mergedImports = mergeImports(hostImports, componentImportDecls, ensureVue);
-  const helperBlock = needsPropHelper ? UNPACK_PROP_HELPER + '\n\n' : '';
+  const helperAlready = hostScript.includes('__unpackNormalizeProp');
+  const helperBlock = needsPropHelper && !helperAlready ? UNPACK_PROP_HELPER + '\n\n' : '';
   const newScript = `${mergedImports}\n\n${helperBlock}${hostBody.trim()}\n\n${scriptSegments.join('\n\n')}\n`;
 
-  // 组装 style
   const hostStyle = (descriptor.styles || []).map(s => s.content).join('\n');
   const mergedStyleParts = [hostStyle.trim()];
-  for (const comp of Object.keys(styleByType)) {
-    if (styleByType[comp].trim()) mergedStyleParts.push(`/* --- 解包自 lc-${comp} 类型 --- */\n${styleByType[comp].trim()}`);
+  for (const comp of stylesAddedThisPass) {
+    if (styleByType[comp] && styleByType[comp].trim()) {
+      mergedStyleParts.push(`/* --- 解包自 lc-${comp} 类型 --- */\n${styleByType[comp].trim()}`);
+    }
   }
   const newStyle = mergedStyleParts.filter(Boolean).join('\n\n');
 
   const scoped = (descriptor.styles || []).some(s => s.scoped) ? ' scoped' : ' scoped';
   let result = `<template>\n${newTemplateInner}\n</template>\n\n<script setup>\n${newScript}</script>\n\n<style${scoped}>\n${newStyle}\n</style>\n`;
-  // 兜底：合并后若仍残留同目录相对 .vue import，统一改写为平台别名
   result = result.replace(
     /from\s+(['"])\.\.?\/([^'"]+\.vue)\1/g,
     (_, q, p) => {

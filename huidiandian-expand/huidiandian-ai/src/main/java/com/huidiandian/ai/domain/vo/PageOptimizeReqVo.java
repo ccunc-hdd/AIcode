@@ -31,6 +31,9 @@ public class PageOptimizeReqVo {
     /** 编辑器当前页面源码（手动解包时直接传入，避免读取过期的 DB 版本） */
     private String vueSource;
 
+    /** 用户选择集成的关联数据服务列表（含集成方式） */
+    private List<Map<String, Object>> selectedDataServices;
+
     public String getTemplateId() {
         return templateId;
     }
@@ -85,5 +88,13 @@ public class PageOptimizeReqVo {
 
     public void setVueSource(String vueSource) {
         this.vueSource = vueSource;
+    }
+
+    public List<Map<String, Object>> getSelectedDataServices() {
+        return selectedDataServices;
+    }
+
+    public void setSelectedDataServices(List<Map<String, Object>> selectedDataServices) {
+        this.selectedDataServices = selectedDataServices;
     }
 }

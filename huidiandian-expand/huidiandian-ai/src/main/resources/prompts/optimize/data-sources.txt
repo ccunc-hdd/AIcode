@@ -1,4 +1,11 @@
-在编写 Vue 页面代码时，你可以使用以下标准数据源接口获取分类树、当前用户信息和部门树数据：
+在编写 Vue 页面代码时，你可以使用以下标准数据源接口获取系统默认数据、当前用户信息和关联数据服务：
+
+**数据源使用原则**：
+- 显示当前用户、角色、权限时，优先使用 `useUserStore`，禁止凭空捏造用户信息 API；
+- 分类树、部门树等系统默认数据，优先使用 `metadataStore` 或已有 API 封装，避免重复造轮子；
+- 调用页面关联的自定义 SQL 数据服务时，必须使用 `getLcData(serviceCode, params)`，禁止自行拼接 `/lowcode/api/execute/` 等错误路径；
+- 单表 CRUD 查询使用低代码标准接口 `/lowCode/data/{tableName}`，自定义统计/跨表查询才使用 `getLcData`；
+- 动态数据加载放在 `<script setup>` 的 `onMounted` 或初始化逻辑中。
 
 #### 4.1 分类树数据 (`/system/categoryTree/tree`)
 用于获取指定分类类型的树形结构数据，返回格式为 `[{ id, label, children }]`。
@@ -25,12 +32,15 @@ const userStore = useUserStore()
 // userStore.avatar      — 头像 URL
 // userStore.roles       — 角色列表 [string]
 // userStore.permissions — 权限列表 [string]
+
+// 示例：根据角色控制按钮显隐
+const canEdit = computed(() => userStore.roles.includes('admin'))
 ```
 
 #### 4.3 部门树数据 (`/system/user/deptTree`)
 用于获取系统组织架构的部门树，返回格式为 `[{ id, label, children }]`。
 ```javascript
-// 方式一：导入封装好的 API 函数
+// 方式一：导入封装好的 API 函数（推荐）
 import { deptTreeSelect } from '@/api/system/user'
 const res = await deptTreeSelect()
 // res.data 为部门树数组
@@ -39,4 +49,60 @@ const res = await deptTreeSelect()
 const res = await request({ url: '/system/user/deptTree', method: 'get' })
 ```
 
-**数据源使用原则**：优先使用已有的 store 或 API 封装函数，避免重复造轮子。若页面需要动态加载数据，在 `<script setup>` 的 `onMounted` 或组件初始化逻辑中调用上述接口。
+#### 4.4 低代码标准表数据 (`/lowCode/data/{tableName}`)
+用于查询已注册低代码模型的单表记录，适用于详情加载、下拉选项等场景。
+```javascript
+import request from '@/utils/request'
+
+// 查询单条记录
+const res = await request({
+  url: '/lowCode/data/doc_order',
+  method: 'get',
+  params: { id: recordId }
+})
+// res.data 为记录对象
+
+// 查询列表
+const listRes = await request({
+  url: '/lowCode/data/doc_order',
+  method: 'get',
+  params: { pageNum: 1, pageSize: 10 }
+})
+// listRes.rows 为列表，listRes.total 为总数
+```
+
+#### 4.5 关联数据服务调用 (`getLcData`)
+用户在修改需求中通过 `数据服务[编码]` 引用的自定义 SQL 接口，必须使用平台封装函数调用。
+```javascript
+import { getLcData } from '@/api/lc/dataService'
+import { ref, onMounted } from 'vue'
+
+// 场景一：静默执行（页面加载时后台调用，不展示 loading，不向用户显示结果）
+onMounted(async () => {
+  const res = await getLcData('api_order_stats', { id: route.query.id })
+  hasPermission.value = res.data?.canView === '1'
+})
+
+// 场景二：显隐控制 / 联动（根据返回数据控制区块显示或触发其他接口）
+const showExportBtn = ref(false)
+async function loadControlData() {
+  const res = await getLcData('api_order_control', { id: recordId.value })
+  showExportBtn.value = res.data?.allowExport === '1'
+  if (showExportBtn.value) {
+    await loadExportOptions()
+  }
+}
+
+// 场景三：数据显示（将返回数据绑定到 template 展示）
+const statsData = ref({})
+onMounted(async () => {
+  const res = await getLcData('api_order_summary', { id: recordId.value })
+  statsData.value = res.data || {}
+})
+// template: {{ statsData.totalCount }}
+```
+
+**注意**：
+- `getLcData(serviceCode, params)` 内部请求 `POST /api/lc/data-service/{serviceCode}`，返回数据在 `res.data`；
+- 服务编码必须来自用户在需求中引用的 `数据服务[编码]` 或 Prompt 中提供的关联服务列表，禁止自行捏造；
+- 响应字段名必须严格使用各服务「响应字段定义」中的名称，禁止猜测或自造字段。
