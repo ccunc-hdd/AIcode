@@ -700,6 +700,29 @@ class LowcodeVueCompileGateTest {
   }
 
   @Test
+  void repairOrphanObjectPropertyLines_retainsArrowImplicitReturnObjectInMap() {
+    // 回归：=> ({ 被误判为箭头函数块后，会删光属性只剩 })) / }));，Vite 报 Missing semicolon
+    String script = """
+        const treeData = ref([]);
+        const years = [2024, 2025];
+        const months = [1, 2];
+        treeData.value = years.map(year => ({
+          label: year + '年',
+          value: year,
+          children: months.map(month => ({
+            label: month + '月',
+            value: month
+          }))
+        }));
+        """;
+    String repaired = LowcodeVueTextUtil.repairOrphanFormReactiveOpenings(script);
+    assertTrue(repaired.contains("label: year + '年'"));
+    assertTrue(repaired.contains("children: months.map(month => ({"));
+    assertTrue(repaired.contains("label: month + '月'"));
+    assertNull(LowcodeVueTextUtil.detectOrphanObjectPropertyLines(repaired));
+  }
+
+  @Test
   void testHoistLateConstDeclarations_tdzWithMultipleAndMultilineDecls() {
     // 模拟包含多行 computed（如 activeId）和单行 ref/computed，并在定义之前引用的 script
     String script = """

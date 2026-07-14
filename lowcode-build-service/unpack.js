@@ -38,7 +38,39 @@ const UNPACK_PROP_HELPER = `function __unpackNormalizeProp(propName, val) {
 
 const NT = { ROOT: 0, ELEMENT: 1, TEXT: 2, COMMENT: 3, SIMPLE_EXPRESSION: 4, INTERPOLATION: 5, ATTRIBUTE: 6, DIRECTIVE: 7, COMPOUND: 8, IF: 9, IF_BRANCH: 10, FOR: 11, TEXT_CALL: 12 };
 
-const LOWCODE_DIR = path.resolve(__dirname, '../huidiandian-ui/src/components/lowCode');
+/**
+ * 解包组件源码目录解析优先级：
+ * 1. 环境变量 LOWCODE_COMPONENTS_DIR（Docker/1Panel 推荐）
+ * 2. 本地 monorepo：../huidiandian-ui/src/components/lowCode（开发优先用最新源码）
+ * 3. 镜像/部署目录内 vendored 副本：./components/lowCode
+ */
+function resolveLowcodeDir() {
+  const candidates = [];
+  if (process.env.LOWCODE_COMPONENTS_DIR) {
+    candidates.push(path.resolve(process.env.LOWCODE_COMPONENTS_DIR));
+  }
+  candidates.push(path.resolve(__dirname, '../huidiandian-ui/src/components/lowCode'));
+  candidates.push(path.resolve(__dirname, 'components/lowCode'));
+
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'LcList.vue'))) {
+      return dir;
+    }
+  }
+  return candidates[0];
+}
+
+let LOWCODE_DIR = resolveLowcodeDir();
+
+function getLowcodeDir() {
+  return LOWCODE_DIR;
+}
+
+/** 供启动校验 / 测试刷新路径（env 变更后可再调） */
+function refreshLowcodeDir() {
+  LOWCODE_DIR = resolveLowcodeDir();
+  return LOWCODE_DIR;
+}
 
 // 12 个可解包 lc-* 业务组件白名单：标签名 → { file, comp }
 const COMPONENT_MAP = {
@@ -56,6 +88,21 @@ const COMPONENT_MAP = {
   'lc-gantt': { file: 'LcGantt.vue', comp: 'lcgantt' },
 };
 
+function assertLowcodeComponentsAvailable() {
+  const dir = getLowcodeDir();
+  const required = Object.values(COMPONENT_MAP).map((info) => info.file);
+  required.push('DynamicRenderer.vue');
+  const missing = required.filter((file) => !fs.existsSync(path.join(dir, file)));
+  if (missing.length) {
+    throw new Error(
+      `解包组件源码目录不可用: ${dir}\n`
+      + `缺少: ${missing.join(', ')}\n`
+      + `请设置 LOWCODE_COMPONENTS_DIR，或执行 npm run sync-components 后重新构建镜像。`
+    );
+  }
+  return dir;
+}
+
 function kebabToCamel(s) {
   return s.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
 }
@@ -71,7 +118,10 @@ function loadComponentSfc(tag) {
   const info = COMPONENT_MAP[tag];
   const file = path.join(LOWCODE_DIR, info.file);
   if (!fs.existsSync(file)) {
-    throw new Error(`组件源文件不存在: ${info.file}`);
+    throw new Error(
+      `组件源文件不存在: ${info.file}（目录: ${LOWCODE_DIR}）。`
+      + `请设置 LOWCODE_COMPONENTS_DIR 或执行 npm run sync-components 后重新构建镜像。`
+    );
   }
   const src = fs.readFileSync(file, 'utf-8');
   const { descriptor, errors } = parseSfc(src, { filename: info.file });
@@ -1739,6 +1789,9 @@ function splitHostScript(scriptContent) {
 module.exports = {
   unpackVueSource,
   COMPONENT_MAP,
+  getLowcodeDir,
+  refreshLowcodeDir,
+  assertLowcodeComponentsAvailable,
   injectInstanceMetadata,
   injectNestedRelateColumns,
   expandStaticFormFields,

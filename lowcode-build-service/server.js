@@ -8,7 +8,12 @@ console.log("##          LOWCODE BUILD SERVICE              ##");
 console.log("#################################################");
 
 const { buildPage, validateVueSource } = require('./build.js');
-const { unpackVueSource, finalizeStaticFieldExpansion } = require('./unpack.js');
+const {
+    unpackVueSource,
+    finalizeStaticFieldExpansion,
+    getLowcodeDir,
+    assertLowcodeComponentsAvailable,
+} = require('./unpack.js');
 
 const app = express();
 app.use(cors());
@@ -21,6 +26,13 @@ function logToFile(msg) {
     const time = new Date().toLocaleString();
     fs.appendFileSync(logFile, `[${time}] ${msg}\n`);
     console.log(`[${time}] ${msg}`);
+}
+
+try {
+    const lowcodeDir = assertLowcodeComponentsAvailable();
+    logToFile(`[BOOT] unpack components dir OK: ${lowcodeDir}`);
+} catch (err) {
+    logToFile(`[BOOT WARN] ${err.message}`);
 }
 
 function stripAnsi(str) {
@@ -174,4 +186,5 @@ app.post('/generate-list-sfc', async (req, res) => {
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => {
     console.log(`Build service listening on port ${PORT}`);
+    console.log(`Unpack components dir: ${getLowcodeDir()}`);
 });

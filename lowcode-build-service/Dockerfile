@@ -1,22 +1,25 @@
+# 独立容器构建（不依赖 huidiandian-ui 容器 / 同机源码）。
+# 解包所需 .vue 已 vendored 在 ./components/lowCode（UI 组件变更后执行 npm run sync-components）。
+#
+#   docker build -t lowcode-build-service .
+#   或：docker compose up -d --build
 FROM node:20-slim
 
 WORKDIR /app
-
-# Install dependencies needed for some node modules if any (though currently mostly JS)
-# RUN apt-get update && apt-get install -y python3 make g++ && rm -rf /var/lib/apt/lists/*
 
 COPY package*.json ./
 RUN npm install --production
 
 COPY . .
 
-# Create workspace directory
-RUN mkdir -p workspace
+RUN test -f components/lowCode/LcList.vue \
+  || (echo "ERROR: missing components/lowCode. Run on monorepo machine: npm run sync-components" && exit 1)
 
 EXPOSE 3000
 
 ENV NODE_ENV=production
 ENV PORT=3000
 ENV BUILD_SECRET_TOKEN=HC_LOWCODE_SECURE_TOKEN_2026
+ENV LOWCODE_COMPONENTS_DIR=/app/components/lowCode
 
 CMD ["node", "server.js"]

@@ -2020,6 +2020,12 @@ public final class LowcodeVueTextUtil {
     }
 
     private static boolean previousLineOpensObjectLiteral(String prevLineTrimmed) {
+        // 必须先于「=> { 函数块」排除：years.map(y => ({ 以 ({ 结尾，是隐式返回对象字面量。
+        // 若先按 endsWith("{") + contains("=>") 判 false，嵌套 map 的属性行会被当成孤儿删光，
+        // 留下 treeData.value = years.map(year => ({\n  }))\n})); 触发 Missing semicolon。
+        if (prevLineTrimmed.endsWith("({") || prevLineTrimmed.endsWith("reactive({")) {
+            return true;
+        }
         if (prevLineTrimmed.endsWith("{")) {
             String s = prevLineTrimmed.trim();
             if (s.startsWith("if ") || s.startsWith("if(") || s.contains("} else if") || s.startsWith("else ")
@@ -2031,9 +2037,6 @@ public final class LowcodeVueTextUtil {
                     || s.contains("=>") || s.startsWith("function ") || s.startsWith("function(")) {
                 return false;
             }
-            return true;
-        }
-        if (prevLineTrimmed.endsWith("({") || prevLineTrimmed.endsWith("reactive({")) {
             return true;
         }
         return ORPHAN_OBJECT_PROPERTY_LINE.matcher(prevLineTrimmed).matches();

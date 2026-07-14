@@ -4,7 +4,9 @@
     "description": "Dynamic Vue Compiler Service for LowCode Platform",
     "main": "server.js",
     "scripts": {
-        "start": "node server.js"
+        "start": "node server.js",
+        "sync-components": "node scripts/sync-lowcode-components.js",
+        "test:unpack": "node test-unpack.js"
     },
     "dependencies": {
         "@babel/core": "^8.0.1",
