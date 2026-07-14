@@ -1,6 +1,7 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -373,7 +374,11 @@ class LowcodeVueCompileGateTest {
         import { computed } from 'vue';
         const recordId = computed(() => route.query.id || '');
         const formMode = computed(() => {
-          return 'edit';
+          let m = (props.mode || route.query.mode || '').toString().toLowerCase().trim();
+          if (['edit', 'update', 'modify'].includes(m)) return 'update';
+          if (['add', 'create', 'new'].includes(m)) return 'add';
+          if (['view', 'detail', 'read'].includes(m)) return 'view';
+          return recordId.value ? 'update' : 'add';
         });
         /* __LC_CUSTOM_START__ */
         console.log(recordId.value);
@@ -391,6 +396,23 @@ class LowcodeVueCompileGateTest {
         normalized.contains("const recordId = computed(() => props.id || route.query.id || route.params.id || '')"));
     assertTrue(normalized.contains("const formMode = computed(() => {"));
     assertTrue(normalized.contains("let m = (props.mode || route.query.mode"));
+    // 多行 formMode 必须整块剥离并换成平台注入版，不能残留 AI 原版 return 'update'
+    assertFalse(normalized.contains("return recordId.value ? 'update' : 'add'"));
+    assertTrue(normalized.contains("return recordId.value ? 'view' : 'add'"));
+    assertEquals(1, countOccurrences(normalized, "const formMode = computed"));
+  }
+
+  private static int countOccurrences(String text, String needle) {
+    int count = 0;
+    int from = 0;
+    while (true) {
+      int idx = text.indexOf(needle, from);
+      if (idx < 0) {
+        return count;
+      }
+      count++;
+      from = idx + needle.length();
+    }
   }
 
   @Test

@@ -117,6 +117,7 @@ import request from '@/utils/request';
 import { getToken } from '@/utils/auth';
 import { addDataService, listDataService } from '@/api/lowCode/dataService';
 import { listModelTable, listModelColumn } from '@/api/lowCode/model';
+import { normalizeAiDataServiceSql } from '@/utils/dataServiceSqlNormalizer';
 
 const PROMPT_ID = '302723902197600256';
 
@@ -444,13 +445,15 @@ function cleanAiSql(rawSql) {
       console.error('自动解析 AI 属性失败:', e);
     }
   }
-  return sql
-    .replace(/--\s*<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
-    .replace(/<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
-    .replace(/```sql\n?/gi, '')
-    .replace(/```/g, '')
-    .replace(/^sql\s+/i, '')
-    .trim();
+  return normalizeAiDataServiceSql(
+    sql
+      .replace(/--\s*<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
+      .replace(/<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
+      .replace(/```sql\n?/gi, '')
+      .replace(/```/g, '')
+      .replace(/^sql\s+/i, '')
+      .trim()
+  );
 }
 
 async function streamGenerateSql(promptText) {

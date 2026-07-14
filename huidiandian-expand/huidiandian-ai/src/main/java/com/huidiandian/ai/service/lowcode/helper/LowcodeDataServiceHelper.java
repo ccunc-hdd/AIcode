@@ -36,6 +36,9 @@ public class LowcodeDataServiceHelper {
      */
     private static final Set<String> PLACEHOLDER_SERVICE_CODES = new HashSet<>(Arrays.asList(
             "entity", "custom", "default", "example", "test", "placeholder", "your_service", "service_code"));
+
+    private static final Pattern HAS_CHINESE = Pattern.compile("[\\u4e00-\\u9fa5]");
+
     @Autowired
     private LowcodeSqlHelper sqlHelper;
 
@@ -91,8 +94,8 @@ public class LowcodeDataServiceHelper {
                     continue;
                 }
                 SysLcDataService service = new SysLcDataService();
-                service.setName(serviceNames.get(i));
                 service.setCode(code);
+                service.setName(resolveChineseServiceName(code, serviceNames.get(i)));
                 service.setCustomSql(sql);
                 service.setReqParamsJson(sqlHelper.buildReqParamsJsonFromBlock(block, sql));
                 service.setResParamsJson(buildResParamsJsonFromSql(block, sql));
@@ -128,6 +131,7 @@ public class LowcodeDataServiceHelper {
 
     /**
      * 从 -- service: api_xxx 格式的 SQL 块中构建数据服务配置。
+     * 支持：-- service: api_xxx | 中文名称
      */
     private List<SysLcDataService> buildDataServicesFromServiceComments(String content) {
         List<SysLcDataService> services = new ArrayList<>();
@@ -136,15 +140,23 @@ public class LowcodeDataServiceHelper {
         }
         String[] lines = content.split("\n");
         String currentCode = null;
+        String currentName = null;
         StringBuilder sqlBuilder = new StringBuilder();
         boolean inSql = false;
 
         for (String line : lines) {
             String trimmed = line.trim();
             if (trimmed.startsWith("-- service:")) {
-                // 保存上一个服务
-                flushServiceComment(services, currentCode, sqlBuilder);
-                currentCode = trimmed.substring("-- service:".length()).trim();
+                flushServiceComment(services, currentCode, currentName, sqlBuilder);
+                String head = trimmed.substring("-- service:".length()).trim();
+                int pipe = head.indexOf('|');
+                if (pipe >= 0) {
+                    currentCode = head.substring(0, pipe).trim();
+                    currentName = head.substring(pipe + 1).trim();
+                } else {
+                    currentCode = head;
+                    currentName = null;
+                }
                 sqlBuilder = new StringBuilder();
                 inSql = false;
             } else if (currentCode != null && (trimmed.toUpperCase().startsWith("SELECT") || inSql)) {
@@ -155,11 +167,12 @@ public class LowcodeDataServiceHelper {
                 }
             }
         }
-        flushServiceComment(services, currentCode, sqlBuilder);
+        flushServiceComment(services, currentCode, currentName, sqlBuilder);
         return services;
     }
 
-    private void flushServiceComment(List<SysLcDataService> services, String code, StringBuilder sqlBuilder) {
+    private void flushServiceComment(List<SysLcDataService> services, String code, String nameHint,
+            StringBuilder sqlBuilder) {
         if (code == null || sqlBuilder.length() == 0) {
             return;
         }
@@ -169,11 +182,41 @@ public class LowcodeDataServiceHelper {
         }
         SysLcDataService service = new SysLcDataService();
         service.setCode(code);
-        service.setName(code);
+        service.setName(resolveChineseServiceName(code, nameHint));
         service.setCustomSql(sql);
         service.setReqParamsJson(sqlHelper.buildReqParamsJsonFromBlock("", sql));
         service.setResParamsJson(buildResParamsJsonFromSql("", sql));
         services.add(service);
+    }
+
+    /**
+     * 解析中文服务名：候选名含中文则采用，否则按 code 前缀中文兜底，禁止用纯英文 code 当名称。
+     */
+    public String resolveChineseServiceName(String code, String candidateName) {
+        if (StringUtils.isNotEmpty(candidateName) && HAS_CHINESE.matcher(candidateName).find()) {
+            return candidateName.trim();
+        }
+        return chineseFallbackName(code);
+    }
+
+    private String chineseFallbackName(String code) {
+        if (code == null) {
+            return "数据查询服务";
+        }
+        String lower = code.toLowerCase();
+        if (lower.startsWith("api_stats_")) {
+            return "统计指标服务";
+        }
+        if (lower.startsWith("api_chart_")) {
+            return "图表数据服务";
+        }
+        if (lower.startsWith("api_list_")) {
+            return "列表查询服务";
+        }
+        if (lower.startsWith("api_native_")) {
+            return "原生展示服务";
+        }
+        return "数据查询服务";
     }
 
     private String buildResParamsJsonFromSql(String block, String sql) {

@@ -1,6 +1,7 @@
 package com.huidiandian.ai.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -9,6 +10,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import com.huidiandian.ai.domain.vo.PageOptimizeReqVo;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeBuildServiceClient;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizePatchApplier;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePromptHelper;
 import com.huidiandian.ai.util.PromptVarsUtil;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentLlmClient;
@@ -79,15 +81,19 @@ public class PageOptimizeController extends BaseController {
     @Autowired
     private LowcodeBuildServiceClient buildServiceClient;
 
-
+    /** 与 spring.mvc.async.request-timeout、一键编写 SSE 超时对齐，默认 20 分钟 */
+    @Value("${ai.agent.sse-timeout-ms:1200000}")
+    private long sseTimeoutMs;
 
     /**
      * 页面优化流式对话接口
      */
     @PostMapping(value = "/optimize", produces = "text/event-stream")
     public SseEmitter optimizePage(@RequestBody PageOptimizeReqVo vo) {
-        // 创建 10 分钟超时的 SseEmitter
-        SseEmitter emitter = new SseEmitter(600000L);
+        SseEmitter emitter = new SseEmitter(sseTimeoutMs);
+        emitter.onTimeout(() -> log.warn("页面优化 SSE 超时, templateId={}", vo.getTemplateId()));
+        emitter.onError(ex -> log.warn("页面优化 SSE 异常结束, templateId={}, err={}", vo.getTemplateId(),
+                ex != null ? ex.getMessage() : "null"));
 
         if (StringUtils.isEmpty(vo.getTemplateId())) {
             sseHelper.sendProgress(emitter, "error", "页面模板 ID 不能为空");
@@ -134,10 +140,10 @@ public class PageOptimizeController extends BaseController {
 
                 String systemPrompt = promptHelper.getSystemPrompt();
 
-                sseHelper.sendProgress(emitter, "progress", "正在调用 AI 大模型进行页面优化重写，请稍等...");
+                sseHelper.sendProgress(emitter, "progress", "正在调用 AI 生成增量补丁（未开启思考模式）...");
 
-                // 5. 调用 AI Client（使用 0.5 temperature 以获得非确定性输出）
-                String result = agentLlmClient.generate("page-optimize", systemPrompt, userPrompt, 0, 0.5);
+                // 5. 强制关闭 thinking；只让模型返回 SEARCH/REPLACE 差异
+                String result = agentLlmClient.generate("page-optimize", systemPrompt, userPrompt, 0, 0.5, false);
 
                 if (StringUtils.isEmpty(result)) {
                     sseHelper.sendProgress(emitter, "error", "AI 优化未返回有效结果");
@@ -177,12 +183,23 @@ public class PageOptimizeController extends BaseController {
                         }
                     } catch (Exception ex) {
                         log.error("页面优化保存数据服务发生异常", ex);
-                        sseHelper.sendProgress(emitter, "progress", "⚠️ 数据服务保存失败，仅回填前端页面代码: " + ex.getMessage());
+                        sseHelper.sendProgress(emitter, "progress", "⚠️ 数据服务保存失败，将继续应用页面补丁: " + ex.getMessage());
                     }
 
-                    // 2. 提取 Vue 源码发回前端回填
-                    String vueSource = extractVueSource(result);
-                    sseHelper.sendProgress(emitter, "success", vueSource);
+                    // 2. 应用 SEARCH/REPLACE 差异到原页面源码，再回填完整结果
+                    String originalVue = page.getVueSource() != null ? page.getVueSource() : "";
+                    PageOptimizePatchApplier.ApplyResult applyResult =
+                            PageOptimizePatchApplier.apply(originalVue, result);
+                    if (!applyResult.isSuccess()) {
+                        String errDetail = applyResult.getErrors().isEmpty()
+                                ? "未能应用任何差异块"
+                                : String.join("；", applyResult.getErrors());
+                        sseHelper.sendProgress(emitter, "error", "页面补丁应用失败：" + errDetail);
+                    } else {
+                        sseHelper.sendProgress(emitter, "progress",
+                                "已成功应用 " + applyResult.getAppliedCount() + " 处增量修改");
+                        sseHelper.sendProgress(emitter, "success", applyResult.getSource());
+                    }
                 }
             } catch (Exception e) {
                 log.error("Page optimization AI process error", e);
@@ -224,26 +241,6 @@ public class PageOptimizeController extends BaseController {
             }
         }
         return list;
-    }
-
-    /**
-     * 从大模型返回的内容中提取 Vue 源码，过滤 markdown 标识和 JSON 块
-     */
-    private String extractVueSource(String content) {
-        if (StringUtils.isEmpty(content)) {
-            return "";
-        }
-        Pattern pattern = Pattern.compile("```vue\\s*([\\s\\S]*?)\\s*```");
-        Matcher matcher = pattern.matcher(content);
-        if (matcher.find()) {
-            return matcher.group(1).trim();
-        }
-        // 兜底：如果找不到 ```vue，则剔除 ```json ... ```，再剔除 ```vue 和 ```
-        String result = content;
-        result = result.replaceAll("```json\\s*[\\s\\S]*?\\s*```", "");
-        result = result.replaceAll("```markdown\\s*[\\s\\S]*?\\s*```", "");
-        result = result.replace("```vue", "").replace("```", "");
-        return result.trim();
     }
 
     /**

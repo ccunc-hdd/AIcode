@@ -24,6 +24,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeFieldMappingHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeValidator;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueScriptFixer;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeUnpackMetadataHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeWritePromptAssembler;
 import com.huidiandian.ai.util.PromptVarsUtil;
@@ -92,6 +93,9 @@ public class LowcodeWriteVueBuildService {
 
     @Autowired
     private LowcodeUnpackOptimizeService unpackOptimizeService;
+
+    @Autowired
+    private LowcodeUnpackMetadataHelper unpackMetadataHelper;
 
     /**
      * @return 是否成功
@@ -196,9 +200,11 @@ public class LowcodeWriteVueBuildService {
             // === 解包 + W4 优化：将顶层 lc-* 内联为可编辑源码，再按 W1 需求整理 ===
             if (agentProperties.getWrite().isAutoUnpackLcComponents()) {
                 sseHelper.sendProgress(ctx.getEmitter(), "info", "正在解包 lc-* 组件为可编辑源码...");
+                String unpackTableName = unpackMetadataHelper.resolveMainTableName(defaultTableName, vueCode);
+                JSONObject tableMetadata = unpackMetadataHelper.buildTableMetadata(unpackTableName);
                 LowcodeBuildServiceClient.UnpackResult unpackRes;
                 try {
-                    unpackRes = buildServiceClient.unpackComponents(vueCode);
+                    unpackRes = buildServiceClient.unpackComponents(vueCode, tableMetadata);
                 } catch (Exception ue) {
                     lastError = "组件解包失败：" + ue.getMessage();
                     lastFailedVueCode = vueCode;
@@ -227,6 +233,28 @@ public class LowcodeWriteVueBuildService {
                     // W4：解包后 AI 优化（失败自动降级为解包版，不中断流水线）
                     if (agentProperties.getWrite().isPostUnpackOptimize()) {
                         unpackedCode = unpackOptimizeService.optimize(ctx, unpackedCode, w1Result, fieldMapping);
+                    }
+                    // W4 常改回 v-for；用「解包后源码」再解析主表并重建元数据后收尾展开
+                    String finalizeTable = unpackMetadataHelper.resolveMainTableName(defaultTableName, unpackedCode);
+                    JSONObject finalizeMeta = unpackMetadataHelper.buildTableMetadata(finalizeTable);
+                    try {
+                        LowcodeBuildServiceClient.UnpackResult fin =
+                                buildServiceClient.finalizeStaticFields(unpackedCode, finalizeMeta);
+                        if (fin.isSuccess() && fin.isUnpacked()) {
+                            unpackedCode = fin.getVueSource();
+                            sseHelper.sendProgress(ctx.getEmitter(), "info", "已对关联 form/list 字段做静态展开收尾");
+                        } else if (!fin.isSuccess()) {
+                            log.warn("静态字段收尾失败（保留当前源码）: {}", fin.getError());
+                        } else {
+                            log.warn("静态字段收尾未改写源码（main={} tables={} relateFields={}），请检查模型列是否可查",
+                                    finalizeTable,
+                                    finalizeMeta.getJSONObject("columns") != null
+                                            ? finalizeMeta.getJSONObject("columns").size() : 0,
+                                    finalizeMeta.getJSONArray("relateFields") != null
+                                            ? finalizeMeta.getJSONArray("relateFields").size() : 0);
+                        }
+                    } catch (Exception fe) {
+                        log.warn("静态字段收尾异常（保留当前源码）: {}", fe.getMessage());
                     }
                     vueCode = LowcodeVueTextUtil.rewriteRelativeVueComponentImports(unpackedCode);
                 }

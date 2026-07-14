@@ -1,0 +1,48 @@
+package com.huidiandian.ai.service.lowcode.helper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+import com.huidiandian.lowcode.helper.DataServiceSqlNormalizer;
+
+/**
+ * 回归：智能编写「不存在则插入」模板被 AI 压成粘连 SQL 后的语法修复。
+ */
+class DataServiceSqlNormalizerTest {
+
+    @Test
+    void normalize_fixesUserReportedInsertNotExistsGlitch() {
+        String bad = "INSERT INTO lc_jcxxtbjd (id, createBy, createTime)SELECT ?, ?, NOW()FROM DUALWHERE NOT EXISTS ( SELECT FROM lc_jcxxtbjd WHERE createBy = ?);";
+
+        String fixed = DataServiceSqlNormalizer.normalize(bad);
+
+        assertFalse(fixed.matches("(?i).*\\)SELECT.*"));
+        assertFalse(fixed.contains("NOW()FROM"));
+        assertFalse(fixed.matches("(?i).*DUALWHERE.*"));
+        assertFalse(fixed.matches("(?i)SELECT\\s+FROM"));
+        assertTrue(fixed.matches("(?is).*\\)\\s+SELECT\\s+.*"));
+        assertTrue(fixed.matches("(?is).*NOW\\(\\)\\s+FROM\\s+DUAL\\s+WHERE\\s+NOT\\s+EXISTS.*"));
+        assertTrue(fixed.matches("(?is).*SELECT\\s+1\\s+FROM\\s+lc_jcxxtbjd.*"));
+        assertTrue(fixed.contains(":id"));
+        assertTrue(fixed.contains(":createBy"));
+        assertFalse(fixed.contains("?"));
+        assertEquals(
+                "INSERT INTO lc_jcxxtbjd (id, createBy, createTime) SELECT :id, :createBy, NOW() FROM DUAL WHERE NOT EXISTS ( SELECT 1 FROM lc_jcxxtbjd WHERE createBy = :createBy);",
+                fixed);
+    }
+
+    @Test
+    void normalize_leavesValidNamedParamSqlUntouched() {
+        String good = "INSERT INTO lc_jcxxtbjd (id, create_by, create_time)\n"
+                + "SELECT :id, :createBy, NOW()\n"
+                + "FROM DUAL\n"
+                + "WHERE NOT EXISTS (\n"
+                + "  SELECT 1 FROM lc_jcxxtbjd WHERE create_by = :createBy\n"
+                + ");";
+
+        assertEquals(good, DataServiceSqlNormalizer.normalize(good));
+    }
+}

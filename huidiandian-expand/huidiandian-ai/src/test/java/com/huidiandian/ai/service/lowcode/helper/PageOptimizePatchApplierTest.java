@@ -1,0 +1,99 @@
+package com.huidiandian.ai.service.lowcode.helper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+class PageOptimizePatchApplierTest {
+
+    @Test
+    void apply_replacesSingleSearchBlock() {
+        String source = "<template>\n  <div>旧标题</div>\n</template>\n";
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "  <div>旧标题</div>\n"
+                + "=======\n"
+                + "  <div>新标题</div>\n"
+                + ">>>>>>> REPLACE\n";
+
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply(source, ai);
+
+        assertTrue(result.isSuccess());
+        assertEquals(1, result.getAppliedCount());
+        assertEquals("<template>\n  <div>新标题</div>\n</template>\n", result.getSource());
+    }
+
+    @Test
+    void apply_appliesMultipleBlocksInOrder() {
+        String source = "aaa\nbbb\nccc\n";
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "aaa\n"
+                + "=======\n"
+                + "AAA\n"
+                + ">>>>>>> REPLACE\n"
+                + "<<<<<<< SEARCH\n"
+                + "ccc\n"
+                + "=======\n"
+                + "CCC\n"
+                + ">>>>>>> REPLACE\n";
+
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply(source, ai);
+
+        assertTrue(result.isSuccess());
+        assertEquals(2, result.getAppliedCount());
+        assertEquals("AAA\nbbb\nCCC\n", result.getSource());
+    }
+
+    @Test
+    void apply_reportsErrorWhenSearchMissing() {
+        String source = "hello\n";
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "not-exist\n"
+                + "=======\n"
+                + "x\n"
+                + ">>>>>>> REPLACE\n";
+
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply(source, ai);
+
+        assertFalse(result.isSuccess());
+        assertEquals(0, result.getAppliedCount());
+        assertFalse(result.getErrors().isEmpty());
+        assertEquals(source, result.getSource());
+    }
+
+    @Test
+    void apply_handlesCrlfSourceWithLfSearch() {
+        String source = "line1\r\nline2\r\n";
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "line1\n"
+                + "line2\n"
+                + "=======\n"
+                + "LINE1\n"
+                + "LINE2\n"
+                + ">>>>>>> REPLACE\n";
+
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply(source, ai);
+
+        assertTrue(result.isSuccess());
+        assertEquals(1, result.getAppliedCount());
+        assertTrue(result.getSource().contains("LINE1"));
+    }
+
+    @Test
+    void parsePatches_ignoresJsonDataServiceBlocks() {
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "a\n"
+                + "=======\n"
+                + "b\n"
+                + ">>>>>>> REPLACE\n"
+                + "```json\n[{}]\n```\n";
+
+        assertEquals(1, PageOptimizePatchApplier.parsePatches(ai).size());
+    }
+}

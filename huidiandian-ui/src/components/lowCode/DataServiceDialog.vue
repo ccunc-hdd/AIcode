@@ -378,6 +378,7 @@ import { getToken } from "@/utils/auth";
 import { getDataService, addDataService, updateDataService } from "@/api/lowCode/dataService";
 import { listModelTable, listModelColumn } from "@/api/lowCode/model";
 import { copyText } from '@/utils/huidiandian';
+import { normalizeAiDataServiceSql } from '@/utils/dataServiceSqlNormalizer';
 
 const props = defineProps({
     modelValue: Boolean,
@@ -949,12 +950,14 @@ async function handleAiRewriteSql() {
                             }
                             
                             // 移除 <ai_properties> 标签块和 Markdown 包裹标记，保留纯 SQL
-                            aiSqlDialog.aiSql = aiSqlDialog.aiSql
-                                .replace(/--\s*<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
-                                .replace(/<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
-                                .replace(/```sql\n?/gi, '')
-                                .replace(/```/g, '')
-                                .trim();
+                            aiSqlDialog.aiSql = normalizeAiDataServiceSql(
+                                aiSqlDialog.aiSql
+                                    .replace(/--\s*<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
+                                    .replace(/<ai_properties>[\s\S]*?<\/ai_properties>/gi, '')
+                                    .replace(/```sql\n?/gi, '')
+                                    .replace(/```/g, '')
+                                    .trim()
+                            );
                             
                             aiSqlDialog.rewriting = false;
                             return;

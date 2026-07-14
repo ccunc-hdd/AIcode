@@ -56,6 +56,7 @@ public class LowcodeWriteSqlStepService {
 
         String systemPrompt = "你是 MySQL DBA。仅为 api_stats_* / api_chart_* 服务编写 SELECT 查询。"
                 + "禁止编写列表分页 SQL。输出 <sql_block> 围栏。"
+                + "每条服务必须使用格式：-- service: {code} | {中文名称}（中文名称必填，禁止用英文 code 当名称）。"
                 + "如果收到错误反馈，必须仔细对照附录B的字段白名单修正SQL，绝对禁止臆造不存在的列。";
 
         int retry = 0;

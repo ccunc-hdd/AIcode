@@ -499,62 +499,84 @@
 
     <!-- 页面优化对话框 -->
     <el-dialog title="页面优化" v-model="optimizeDialog.open" width="900px" append-to-body>
-      <div style="display: flex; flex-direction: column; gap: 15px;">
-        <div>
-          <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #303133;">
-            识别到的主要区块 (点击标签在下方需求框插入对应页面代码):
-          </div>
-          <div v-if="optimizeDialog.components.length === 0" style="color: #909399; font-size: 13px; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 4px; background: #fafafa;">
-            页面中未识别到业务区域区块或带 ref 的组件。
-          </div>
-          <div v-else style="display: flex; flex-wrap: wrap; gap: 8px;">
-            <el-tag
-              v-for="comp in optimizeDialog.components"
-              :key="comp.key"
-              :type="comp.type === 'ref' ? 'success' : 'primary'"
-              :effect="optimizeDialog.selectedKey === comp.key ? 'dark' : 'light'"
-              class="component-tag"
-              style="cursor: pointer; padding: 8px 12px; height: auto;"
-              @click="handleOptimizeComponentClick(comp)"
-            >
-              <template v-if="comp.type === 'block'">
-                <span style="font-weight: bold;">{{ comp.ref }}</span>
-                <span style="margin-left: 6px; opacity: 0.85;">(业务区域)</span>
-              </template>
-              <template v-else-if="comp.type === 'section'">
-                <span style="font-weight: bold;">{{ comp.ref }}</span>
-                <span style="margin-left: 6px; opacity: 0.85;">(页面区域)</span>
-              </template>
-              <template v-else>
-                <span style="font-weight: bold;">ref="{{ comp.ref }}"</span>
-                <span style="opacity: 0.75; margin-left: 6px;">(&lt;{{ comp.tagName }}&gt;)</span>
-              </template>
-            </el-tag>
-          </div>
-        </div>
+      <div class="optimize-dialog-body">
+        <el-tabs v-model="optimizeDialog.insertTab" type="border-card" class="optimize-insert-tabs">
+          <el-tab-pane name="blocks">
+            <template #label>
+              主要区块
+              <el-badge
+                :value="optimizeDialog.components.length"
+                :hidden="optimizeDialog.components.length === 0"
+                type="primary"
+                class="optimize-tab-badge"
+              />
+            </template>
+            <div class="optimize-tab-hint">点击标签在下方需求框插入对应页面代码</div>
+            <div v-if="optimizeDialog.components.length === 0" class="optimize-empty">
+              页面中未识别到业务区域区块或带 ref 的组件。
+            </div>
+            <div v-else class="optimize-tag-scroll">
+              <el-tag
+                v-for="comp in optimizeDialog.components"
+                :key="comp.key"
+                :type="comp.type === 'ref' ? 'success' : (comp.type === 'tab' ? 'warning' : 'primary')"
+                :effect="optimizeDialog.selectedKey === comp.key ? 'dark' : 'light'"
+                class="component-tag"
+                style="cursor: pointer; padding: 8px 12px; height: auto;"
+                @click="handleOptimizeComponentClick(comp)"
+              >
+                <template v-if="comp.type === 'tab'">
+                  <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
+                  <span style="margin-left: 6px; opacity: 0.85;">(关联模块)</span>
+                </template>
+                <template v-else-if="comp.type === 'block'">
+                  <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
+                  <span style="margin-left: 6px; opacity: 0.85;">(业务区域)</span>
+                </template>
+                <template v-else-if="comp.type === 'section'">
+                  <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
+                  <span style="margin-left: 6px; opacity: 0.85;">(页面区域)</span>
+                </template>
+                <template v-else>
+                  <span style="font-weight: bold;">{{ comp.label || ('ref="' + comp.ref + '"') }}</span>
+                  <span style="opacity: 0.75; margin-left: 6px;">(&lt;{{ comp.tagName }}&gt;)</span>
+                </template>
+              </el-tag>
+            </div>
+          </el-tab-pane>
 
-        <div>
-          <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #303133;">
-            关联数据服务 (点击标签在下方需求框插入服务编码):
-          </div>
-          <div v-if="optimizeDialog.dataServiceLoading" style="color: #909399; font-size: 13px;">正在加载关联数据服务...</div>
-          <div v-else-if="optimizeDialog.dataServices.length === 0" style="color: #909399; font-size: 13px; padding: 10px; border: 1px dashed #dcdfe6; border-radius: 4px; background: #fafafa;">
-            暂无关联的自定义 SQL 数据服务，请先在「数据服务」步骤中创建。
-          </div>
-          <div v-else style="display: flex; flex-wrap: wrap; gap: 8px;">
-            <el-tag
-              v-for="service in optimizeDialog.dataServices"
-              :key="service.key"
-              type="warning"
-              :effect="optimizeDialog.selectedServiceKey === service.key ? 'dark' : 'light'"
-              style="cursor: pointer; padding: 8px 12px; height: auto;"
-              @click="handleOptimizeDataServiceClick(service)"
-            >
-              <span style="font-weight: bold;">{{ service.code }}</span>
-              <span style="margin-left: 6px; opacity: 0.85;">({{ service.name }})</span>
-            </el-tag>
-          </div>
-        </div>
+          <el-tab-pane name="services">
+            <template #label>
+              关联数据服务
+              <el-badge
+                :value="optimizeDialog.dataServices.length"
+                :hidden="optimizeDialog.dataServices.length === 0"
+                type="warning"
+                class="optimize-tab-badge"
+              />
+            </template>
+            <div class="optimize-tab-hint">点击标签在下方需求框插入服务编码</div>
+            <div v-if="optimizeDialog.dataServiceLoading" class="optimize-empty" style="border-style: none; background: transparent;">
+              正在加载关联数据服务...
+            </div>
+            <div v-else-if="optimizeDialog.dataServices.length === 0" class="optimize-empty">
+              暂无关联的自定义 SQL 数据服务，请先在「数据服务」步骤中创建。
+            </div>
+            <div v-else class="optimize-tag-scroll">
+              <el-tag
+                v-for="service in optimizeDialog.dataServices"
+                :key="service.key"
+                type="warning"
+                :effect="optimizeDialog.selectedServiceKey === service.key ? 'dark' : 'light'"
+                style="cursor: pointer; padding: 8px 12px; height: auto;"
+                @click="handleOptimizeDataServiceClick(service)"
+              >
+                <span style="font-weight: bold;">{{ service.code }}</span>
+                <span style="margin-left: 6px; opacity: 0.85;">({{ service.name }})</span>
+              </el-tag>
+            </div>
+          </el-tab-pane>
+        </el-tabs>
 
         <div>
           <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #303133;">
@@ -564,8 +586,8 @@
             ref="requirementInputRef"
             v-model="optimizeDialog.requirement"
             type="textarea"
-            :rows="10"
-            placeholder="请输入修改需求；可点击上方标签插入页面代码或数据服务编码，并说明该服务的用途（如静默执行、控制显隐、展示数据等）..."
+            :rows="8"
+            placeholder="请输入修改需求；可切换上方 Tabs 点击标签插入页面代码或数据服务编码，并说明该服务的用途（如静默执行、控制显隐、展示数据等）..."
           />
         </div>
       </div>
@@ -733,6 +755,7 @@ const optimizeDialog = reactive({
   open: false,
   submitting: false,
   requirement: '',
+  insertTab: 'blocks',
   selectedKey: '',
   selectedServiceKey: '',
   components: [],
@@ -1051,9 +1074,172 @@ const UNPACK_WRAPPER_REF_REG = /^lc_[a-z0-9]+_\d+$/;
 
 /** 常见页面布局区域 class，用于识别无 ref 的原生区块 */
 const LAYOUT_SECTION_CLASSES = [
-  'header-bar', 'main-area', 'page-header', 'page-body', 'page-footer',
-  'workbench-layout', 'left-panel', 'right-panel', 'toolbar-area', 'filter-panel', 'content-area'
+  'header-bar', 'header-left', 'header-right', 'main-area', 'page-header', 'page-body', 'page-footer',
+  'workbench-root', 'workbench-layout', 'left-panel', 'right-panel', 'toolbar-area', 'filter-panel',
+  'content-area', 'relate-tabs-layout', 'tab-content-pane', 'shared-relate-content'
 ];
+
+/** LC_BLOCK / NATIVE_BLOCK 语义化展示名 */
+const BLOCK_FRIENDLY_NAMES = {
+  header_info: '顶部报送信息',
+  header_actions: '顶部操作区',
+  main: '主内容区',
+  stats_bar: '指标统计',
+  top_right: '右上消息',
+  middle_left: '中部左侧',
+  middle_right: '中部右侧',
+  bottom_left: '底部左侧',
+  bottom_right_chart1: '底部图表1',
+  bottom_right_chart2: '底部图表2'
+};
+
+/** 解包实例 ref → 中文类型名 */
+const UNPACK_REF_TYPE_LABELS = {
+  lcform: '表单',
+  lclist: '列表',
+  lcrelateformlist: '关联表单列表',
+  lcbutton: '按钮',
+  lcstats: '统计卡片',
+  lcchart: '图表',
+  lccalendar: '日历',
+  lctodolist: '待办列表',
+  lcmessagelist: '消息列表',
+  lcauditrecord: '审核记录',
+  lcgantt: '甘特图'
+};
+
+/** 解包实例 ref 的友好展示名，如 lc_lcform_1 → 表单1 */
+function resolveUnpackRefLabel(refValue) {
+  const match = /^lc_(lc[a-z]+)_(\d+)$/.exec(refValue || '');
+  if (!match) {
+    return refValue || '';
+  }
+  const typeLabel = UNPACK_REF_TYPE_LABELS[match[1]] || match[1];
+  return `${typeLabel}${match[2]}`;
+}
+
+/** 业务区块 id 的友好展示名 */
+function resolveBlockDisplayLabel(blockId) {
+  if (!blockId) {
+    return '';
+  }
+  if (BLOCK_FRIENDLY_NAMES[blockId]) {
+    return BLOCK_FRIENDLY_NAMES[blockId];
+  }
+  if (UNPACK_WRAPPER_REF_REG.test(blockId)) {
+    return resolveUnpackRefLabel(blockId);
+  }
+  return blockId;
+}
+
+/**
+ * 从 activeTab === '字段名' 附近推断关联模块中文提示。
+ * 取该 Tab 条件后首个中文 label。
+ */
+function inferRelateTabLabel(code, tabName) {
+  if (!code || !tabName) {
+    return tabName;
+  }
+  const escaped = escapeRegExp(tabName);
+  // 优先取该 Tab 下第一个 el-form-item / el-table-column 的中文 label（避免命中无关属性）
+  const preferredReg = new RegExp(
+    `activeTab\\s*===\\s*['"]${escaped}['"][\\s\\S]{0,800}?<(?:el-form-item|el-table-column)\\b[^>]*\\blabel\\s*=\\s*["']([^"']+)["']`,
+    'i'
+  );
+  const preferred = preferredReg.exec(code);
+  if (preferred && preferred[1] && /[\u4e00-\u9fff]/.test(preferred[1])) {
+    return `${tabName}（${preferred[1]}…）`;
+  }
+  const afterReg = new RegExp(
+    `activeTab\\s*===\\s*['"]${escaped}['"][\\s\\S]{0,500}?\\blabel\\s*=\\s*["']([^"']+)["']`,
+    'i'
+  );
+  const match = afterReg.exec(code);
+  if (match && match[1] && /[\u4e00-\u9fff]/.test(match[1])) {
+    return `${tabName}（${match[1]}…）`;
+  }
+  return tabName;
+}
+
+/**
+ * 扫描解包后共享 form/list 中按 activeTab 分区的关联模块。
+ * 典型页面：一个 lc-relate-form-list + 一份静态展开字段，用 v-if 切换 20+ 个子表。
+ */
+function collectRelateTabModules(code) {
+  const tabs = [];
+  const seen = new Set();
+  const tabReg = /activeTab\s*===\s*['"]([\w]+)['"]/g;
+  let match;
+  while ((match = tabReg.exec(code)) !== null) {
+    const tabName = match[1];
+    if (seen.has(tabName)) {
+      continue;
+    }
+    seen.add(tabName);
+    tabs.push({
+      tabName,
+      label: inferRelateTabLabel(code, tabName),
+      firstIndex: match.index
+    });
+  }
+  tabs.sort((a, b) => a.firstIndex - b.firstIndex);
+  return tabs;
+}
+
+/**
+ * 提取某个关联 Tab 对应的模板片段（表单列 / 查询项 / 表格列等）。
+ * 仅收集带 activeTab === 'tabName' 条件的顶层元素，避免整页插入。
+ */
+function extractRelateTabModuleCode(source, tabName) {
+  if (!source || !tabName) {
+    return '';
+  }
+  const condHint = new RegExp(`activeTab\\s*===\\s*['"]${escapeRegExp(tabName)}['"]`);
+  const allowedTags = new Set(['el-col', 'el-form-item', 'el-table-column', 'div', 'template']);
+  const snippets = [];
+  const openTagReg = /<([a-zA-Z][a-zA-Z0-9_-]*)\b[^>]*>/g;
+  let match;
+  let budget = 48;
+  let totalLen = 0;
+  const maxLen = 28000;
+
+  while ((match = openTagReg.exec(source)) !== null && budget > 0 && totalLen < maxLen) {
+    const tag = match[1].toLowerCase();
+    if (!allowedTags.has(tag)) {
+      continue;
+    }
+    if (!condHint.test(match[0])) {
+      continue;
+    }
+    let nested = false;
+    for (const prev of snippets) {
+      if (match.index > prev.start && match.index < prev.end) {
+        nested = true;
+        break;
+      }
+    }
+    if (nested) {
+      continue;
+    }
+    const snippet = extractElementAt(source, match.index);
+    if (!snippet) {
+      continue;
+    }
+    snippets.push({
+      start: match.index,
+      end: match.index + snippet.length,
+      text: snippet
+    });
+    budget -= 1;
+    totalLen += snippet.length;
+  }
+
+  if (!snippets.length) {
+    return '';
+  }
+  return `<!-- 关联模块 activeTab=${tabName} 共 ${snippets.length} 处 -->\n`
+    + snippets.map(item => item.text).join('\n');
+}
 
 /** 判断 HTML 注释是否为页面级区域标题（排除表单项/字段级注释） */
 function isSectionComment(text) {
@@ -1303,6 +1489,9 @@ function getOptimizeComponentCode(comp) {
   if (comp.type === 'block') {
     return extractBlockCode(source, comp.ref);
   }
+  if (comp.type === 'tab') {
+    return extractRelateTabModuleCode(source, comp.ref);
+  }
   if (comp.type === 'section') {
     if (comp.className) {
       return extractSectionByClass(source, comp.className);
@@ -1361,6 +1550,7 @@ function getMentionedOptimizeDataServices() {
 /** 页面优化 */
 function handlePageOptimize() {
   optimizeDialog.requirement = '';
+  optimizeDialog.insertTab = 'blocks';
   optimizeDialog.selectedKey = '';
   optimizeDialog.selectedServiceKey = '';
   optimizeDialog.components = [];
@@ -1381,9 +1571,26 @@ function handlePageOptimize() {
         key: uniqueKey,
         tagName: 'BLOCK',
         ref: blockId,
+        label: resolveBlockDisplayLabel(blockId),
         type: 'block'
       });
     }
+  }
+
+  // 1.1 识别关联 Tab 分区模块（静态展开后的 activeTab === '字段名'）
+  for (const tab of collectRelateTabModules(code)) {
+    const uniqueKey = `tab:${tab.tabName}`;
+    if (seenKeys.has(uniqueKey) || seenKeys.has(`block:${tab.tabName}`)) {
+      continue;
+    }
+    seenKeys.add(uniqueKey);
+    optimizeDialog.components.push({
+      key: uniqueKey,
+      tagName: 'TAB',
+      ref: tab.tabName,
+      label: tab.label,
+      type: 'tab'
+    });
   }
 
   // 2. 识别页面级区域注释（如 <!-- 上方报送基本信息栏 -->）
@@ -1399,6 +1606,7 @@ function handlePageOptimize() {
       key: uniqueKey,
       tagName: 'SECTION',
       ref: section.label,
+      label: section.label,
       type: 'section'
     });
   }
@@ -1414,12 +1622,14 @@ function handlePageOptimize() {
       key: uniqueKey,
       tagName: 'SECTION',
       ref: section.label,
+      label: section.label,
       className: section.className,
       type: 'section'
     });
   }
 
   // 4. 识别解包组件实例 wrapper（仅 lc_xxx_N，过滤 formRef/treeRef 等内部 ref）
+  // 若已有同名 LC_BLOCK，则跳过，避免重复展示
   const tagReg = /<([a-zA-Z][a-zA-Z0-9_-]*)\b([^>]*)>/g;
   let match;
   while ((match = tagReg.exec(code)) !== null) {
@@ -1431,15 +1641,17 @@ function handlePageOptimize() {
       continue;
     }
     const uniqueKey = `ref:${refValue}`;
-    if (!seenKeys.has(uniqueKey)) {
-      seenKeys.add(uniqueKey);
-      optimizeDialog.components.push({
-        key: uniqueKey,
-        tagName,
-        ref: refValue,
-        type: 'ref'
-      });
+    if (seenKeys.has(uniqueKey) || seenKeys.has(`block:${refValue}`)) {
+      continue;
     }
+    seenKeys.add(uniqueKey);
+    optimizeDialog.components.push({
+      key: uniqueKey,
+      tagName,
+      ref: refValue,
+      label: resolveUnpackRefLabel(refValue),
+      type: 'ref'
+    });
   }
 
   optimizeDialog.open = true;
@@ -1451,11 +1663,13 @@ function buildOptimizeInsertText(comp) {
   const snippet = getOptimizeComponentCode(comp);
   let label;
   if (comp.type === 'block') {
-    label = `区块 ${comp.ref}`;
+    label = `区块 ${comp.label || comp.ref}`;
+  } else if (comp.type === 'tab') {
+    label = `关联模块 ${comp.label || comp.ref}`;
   } else if (comp.type === 'section') {
-    label = `区域 ${comp.ref}`;
+    label = `区域 ${comp.label || comp.ref}`;
   } else {
-    label = `ref="${comp.ref}" <${comp.tagName}>`;
+    label = `${comp.label || ('ref="' + comp.ref + '"')} <${comp.tagName}>`;
   }
   if (!snippet) {
     return `【${label} - 未能定位到对应代码】\n\n`;
@@ -1475,22 +1689,19 @@ function handleOptimizeComponentClick(comp) {
   insertCodeToRequirement(buildOptimizeInsertText(comp));
 }
 
-/** 在需求文本框光标处插入文本 */
+/** 在需求文本框末尾追加文本（点击标签不覆盖已有内容） */
 function insertCodeToRequirement(insertText) {
-  const inputEl = requirementInputRef.value?.$el?.querySelector('textarea');
-  if (!inputEl) {
-    optimizeDialog.requirement += insertText;
-    return;
-  }
-
-  const startPos = inputEl.selectionStart;
-  const endPos = inputEl.selectionEnd;
   const text = optimizeDialog.requirement || '';
-  optimizeDialog.requirement = text.substring(0, startPos) + insertText + text.substring(endPos);
+  const sep = text.length > 0 && !/\n$/.test(text) ? '\n' : '';
+  optimizeDialog.requirement = text + sep + insertText;
 
   nextTick(() => {
+    const inputEl = requirementInputRef.value?.$el?.querySelector('textarea');
+    if (!inputEl) {
+      return;
+    }
     inputEl.focus();
-    const newPos = startPos + insertText.length;
+    const newPos = optimizeDialog.requirement.length;
     inputEl.setSelectionRange(newPos, newPos);
   });
 }
@@ -3119,5 +3330,59 @@ async function handleExportVue() {
   .workbench-aside {
     width: 240px;
   }
+}
+
+.optimize-dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.optimize-insert-tabs {
+  :deep(.el-tabs__header) {
+    margin-bottom: 0;
+  }
+
+  :deep(.el-tabs__content) {
+    padding: 10px 12px 12px;
+  }
+
+  :deep(.el-tabs__item) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+.optimize-tab-badge {
+  :deep(.el-badge__content) {
+    position: static;
+    transform: none;
+    margin-left: 2px;
+  }
+}
+
+.optimize-tab-hint {
+  font-size: 12px;
+  color: #909399;
+  margin-bottom: 8px;
+}
+
+.optimize-empty {
+  color: #909399;
+  font-size: 13px;
+  padding: 10px;
+  border: 1px dashed #dcdfe6;
+  border-radius: 4px;
+  background: #fafafa;
+}
+
+.optimize-tag-scroll {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 2px 4px 2px 2px;
 }
 </style>

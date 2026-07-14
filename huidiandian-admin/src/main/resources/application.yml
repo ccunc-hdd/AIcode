@@ -133,6 +133,10 @@ user:
 
 # Spring配置
 spring:
+  mvc:
+    # SSE / SseEmitter 长连接：须 ≥ 页面优化、一键编写等 AI 流式接口超时，否则约 30s 触发 AsyncRequestTimeoutException
+    async:
+      request-timeout: 1200000
   web:
     resources:
       static-locations: file:./huidiandian-admin/src/main/resources/static/,classpath:/static/,classpath:/public/,classpath:/resources/,classpath:/META-INF/resources/

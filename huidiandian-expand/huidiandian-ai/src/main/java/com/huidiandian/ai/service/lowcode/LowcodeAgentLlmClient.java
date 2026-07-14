@@ -37,10 +37,17 @@ public class LowcodeAgentLlmClient {
     }
 
     /**
-     * 带 temperature 覆盖参数的生成方法。
-     * temperatureOverride 为 null 时使用配置文件中的默认 temperature。
+     * 带 temperature / thinking 覆盖的生成方法。
+     * temperatureOverride 为 null 时使用配置默认 temperature；
+     * thinkingEnabledOverride 为 null 时遵循 agent.disable-thinking 配置。
      */
-    public String generate(String stepName, String systemPrompt, String userPrompt, int attempt, Double temperatureOverride) {
+    public String generate(String stepName, String systemPrompt, String userPrompt, int attempt,
+            Double temperatureOverride) {
+        return generate(stepName, systemPrompt, userPrompt, attempt, temperatureOverride, null);
+    }
+
+    public String generate(String stepName, String systemPrompt, String userPrompt, int attempt,
+            Double temperatureOverride, Boolean thinkingEnabledOverride) {
         LowcodeAgentProperties.Llm llm = agentProperties.getLlm();
         double temperature = temperatureOverride != null ? temperatureOverride : llm.getTemperature();
         DeepSeekGenerateOptions.Builder optionsBuilder = DeepSeekGenerateOptions.builder()
@@ -48,14 +55,17 @@ public class LowcodeAgentLlmClient {
         if (llm.getSeed() != null) {
             optionsBuilder.seed(llm.getSeed());
         }
-        if (llm.isDisableThinking()) {
+        if (thinkingEnabledOverride != null) {
+            optionsBuilder.thinkingEnabled(thinkingEnabledOverride);
+        } else if (llm.isDisableThinking()) {
             optionsBuilder.thinkingEnabled(false);
         }
         DeepSeekGenerateOptions options = optionsBuilder.build();
 
         if (llm.isLogStepOutput()) {
-            log.info("Agent LLM [{}] attempt={} model={} temperature={} userChars={}",
+            log.info("Agent LLM [{}] attempt={} model={} temperature={} thinking={} userChars={}",
                     stepName, attempt, modelName, temperature,
+                    options.getThinkingEnabled(),
                     userPrompt != null ? userPrompt.length() : 0);
         }
 

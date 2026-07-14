@@ -515,6 +515,52 @@ function appendRelateFormListEmbedLayoutFix(css, typeWrapper) {
   return (css || '').trim() + fix;
 }
 
+/**
+ * lc-list 解包同样多包一层 typeWrapper。宿主页常写 height:calc(100vh-N)+overflow:hidden
+ * 并把高度传到 .lc-list-container / .lc-list-main；多出的 wrapper 打断高度链后，
+ * 分页等底部内容会被页面 overflow:hidden 裁切。此处补齐透传，并让表格区内部滚动。
+ * compact（嵌套窄容器）保持内容撑开，不强制 height:100%。
+ */
+function appendLcListEmbedLayoutFix(css, typeWrapper) {
+  const fix = `
+/* 解包外层 wrapper 透传宿主固定高度，避免分页被裁切 */
+.${typeWrapper} {
+  width: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+}
+.${typeWrapper}:has(> .lc-list-container.layout-standard) {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.${typeWrapper}:has(> .lc-list-container.layout-standard) > .lc-list-container {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.${typeWrapper} > .lc-list-container.layout-standard > .lc-list-layout {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+}
+.${typeWrapper} .layout-standard > .lc-list-layout > .lc-list-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+.${typeWrapper} .layout-standard .data-view-wrapper {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}`;
+  return (css || '').trim() + '\n' + fix;
+}
+
 function processComponentStyle(descriptor, typeWrapper, comp) {
   const styleContent = (descriptor.styles || [])
     .map(s => compileStyleBlock(s.content, s.lang))
@@ -743,6 +789,352 @@ function pruneRelateFormListTemplate(content, mode) {
 }
 
 /**
+ * tabs 共享内容区 → 按关联字段拆成独立 form/list 面板（便于写死子表列并静态展开）。
+ * 标识符仍用组件内短名，交给后续 unpackComponentTemplate 统一加前缀。
+ */
+function materializeRelateTabsPanels(content, relateFields) {
+  if (!relateFields || !relateFields.length || !content) return content;
+  const startMarker = '<div v-if="activeField" class="tab-content-pane shared-relate-content">';
+  const start = content.indexOf(startMarker);
+  if (start < 0) return content;
+  const openTagEnd = content.indexOf('>', start);
+  if (openTagEnd < 0) return content;
+  let depth = 1;
+  let i = openTagEnd + 1;
+  while (i < content.length && depth > 0) {
+    const nextOpen = content.indexOf('<div', i);
+    const nextClose = content.indexOf('</div>', i);
+    if (nextClose < 0) return content;
+    if (nextOpen >= 0 && nextOpen < nextClose) {
+      depth += 1;
+      i = nextOpen + 4;
+    } else {
+      depth -= 1;
+      i = nextClose + 6;
+    }
+  }
+  const end = i;
+  const panels = relateFields.map((rf) => {
+    const col = String(rf.columnName || '').trim();
+    const relate = String(rf.relate || '').trim();
+    if (!col || !relate) return '';
+    const selectLimit = rf.selectLimit == null ? 'null' : String(Number(rf.selectLimit));
+    const fieldLit = `{ columnName: '${escapeJsStr(col)}', selectLimit: ${selectLimit}, relate: '${escapeJsStr(relate)}' }`;
+    return `        <div v-if="activeTab === '${escapeJsStr(col)}'" class="tab-content-pane shared-relate-content">
+          <template v-if="isOneToOne(${fieldLit})">
+            <div class="relate-single-form-wrapper animate-fade-in">
+              <lc-form
+                :key="'form_${escapeJsStr(col)}_' + (getRelateIds('${escapeJsStr(col)}')[0] ?? 'new')"
+                table-name="${escapeJsStr(relate)}"
+                :id="getRelateIds('${escapeJsStr(col)}').length > 0 ? getRelateIds('${escapeJsStr(col)}')[0] : null"
+                :mode="getRelateIds('${escapeJsStr(col)}').length > 0 ? 'view' : 'add'"
+                layout-mode="compact"
+                :extra-data="extraFormDataForField(${fieldLit})"
+              />
+            </div>
+          </template>
+          <div v-else class="relate-list-wrapper animate-fade-in">
+            <lc-list
+              :key="'list_${escapeJsStr(col)}'"
+              table-name="${escapeJsStr(relate)}"
+              :default-query-params="{
+                relateMainTable: tableName,
+                relateMainId: currentMainId,
+                relateFieldName: '${escapeJsStr(col)}'
+              }"
+              :show-toolbar="showListToolbar"
+              :show-operations="showListOperations"
+              :toolbar-buttons="listToolbarButtons"
+              :row-buttons="listRowButtons"
+              :extra-form-data="extraFormDataForField(${fieldLit})"
+              layout-mode="compact"
+              :view-type="viewType"
+              :show-pagination="getRelateIds('${escapeJsStr(col)}').length > 10"
+            />
+          </div>
+        </div>`;
+  }).filter(Boolean).join('\n');
+  if (!panels) return content;
+  return content.slice(0, start) + panels + content.slice(end);
+}
+
+function escapeJsStr(s) {
+  return String(s).replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+}
+
+function escapeHtmlAttr(s) {
+  return String(s)
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function sortColumns(columns) {
+  return [...(columns || [])].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
+}
+
+function isFormFullRow(col) {
+  const t = col.componentType || '';
+  return ['textarea', 'editor', 'code-editor', 'transfer', 'input-realte', 'map',
+    'upload', 'image-upload', 'audio', 'video', 'upload-image', 'image', 'upload-file', 'file'].includes(t);
+}
+
+function formModeVisibleExpr(prefix, col) {
+  const isInsert = col.isInsert === 1;
+  const isDetail = col.isDetail === 1;
+  const m = `${prefix}innerMode`;
+  return `((${m} === 'add' || ${m} === 'copy') ? ${isInsert} : (${m} === 'edit' || ${m} === 'update' || ${m} === 'detail' || ${m} === 'view' || ${m} === 'audit') ? ${isDetail} : true)`;
+}
+
+function isOptionsComponentType(componentType) {
+  return ['select', 'options', 'radio', 'checkbox-group', 'cascader', 'tree-select', 'transfer', 'relate-dept', 'dept'].includes(componentType || '');
+}
+
+/** 生成单个表单字段的控件（读写两支），字段名/文案已字面量写死 */
+function renderFormFieldControl(prefix, col) {
+  const name = col.columnName;
+  const comment = escapeHtmlAttr(col.columnComment || name);
+  const formBind = `${prefix}form.${name}`;
+  const opts = `${prefix}fieldOptions.${name}`;
+  const ct = col.componentType || 'input-text';
+  const relateType = col.relateType || 'select';
+  const showType = relateType === 'select' ? 'title' : 'table';
+  const tableNameExpr = `${prefix}prop_tableName`;
+
+  const readOnly = (() => {
+    if (ct === 'editor') return `<div v-html="${formBind}" class="editor-content-view"></div>`;
+    if (ct === 'code-editor') return `<MonacoEditor v-model="${formBind}" language="javascript" height="150px" :read-only="true" />`;
+    if (['upload-image', 'image', 'image-upload'].includes(ct)) return `<image-upload v-model="${formBind}" :disabled="true" />`;
+    if (ct === 'audio') return `<audio-upload v-model="${formBind}" :disabled="true" />`;
+    if (ct === 'video') return `<video-upload v-model="${formBind}" :disabled="true" />`;
+    if (['upload-file', 'file', 'upload'].includes(ct)) return `<file-upload v-model="${formBind}" :disabled="true" />`;
+    if (ct === 'related' || col.relate || ct === 'input-relate' || ct === 'relate-user') {
+      return `<RelatedField v-model="${formBind}" :table-name="${tableNameExpr}" column-name="${escapeHtmlAttr(name)}" dialog-type="${escapeHtmlAttr(relateType)}" show-type="${showType}" :disabled="true" />`;
+    }
+    if (ct === 'checkbox') return `<el-checkbox v-model="${formBind}" label="${comment}" :disabled="true" />`;
+    if (ct === 'switch') return `<el-switch v-model="${formBind}" :disabled="true" />`;
+    if (ct === 'rate') return `<el-rate v-model="${formBind}" :disabled="true" />`;
+    if (ct === 'slider') return `<el-slider v-model="${formBind}" :disabled="true" />`;
+    if (ct === 'color-picker') return `<el-color-picker v-model="${formBind}" :disabled="true" />`;
+    if (ct === 'transfer') return `<div>{{ ${prefix}getLabel(${opts}, ${formBind}) }}</div>`;
+    if (isOptionsComponentType(ct)) return `<span>{{ ${prefix}getLabel(${opts}, ${formBind}) }}</span>`;
+    return `<span class="text-detail">{{ ${formBind} }}</span>`;
+  })();
+
+  const editable = (() => {
+    if (ct === 'textarea') return `<el-input type="textarea" :rows="3" v-model="${formBind}" placeholder="请输入${comment}" />`;
+    if (ct === 'input-number') return `<el-input-number v-model="${formBind}" placeholder="请输入${comment}" style="width: 100%" />`;
+    if (ct === 'select' || ct === 'options') {
+      return `<el-select v-model="${formBind}" placeholder="请选择${comment}" style="width: 100%" clearable><el-option v-for="opt in ${opts} || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.label || opt.name" :value="opt.id !== undefined ? opt.id : opt.value" /></el-select>`;
+    }
+    if (ct === 'cascader') {
+      return `<el-cascader v-model="${formBind}" :options="${opts} || []" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${comment}" style="width: 100%" clearable />`;
+    }
+    if (ct === 'tree-select') {
+      return `<el-tree-select v-model="${formBind}" :data="${opts} || []" :props="{ label: 'label', value: 'id', children: 'children' }" placeholder="请选择${comment}" style="width: 100%" clearable />`;
+    }
+    if (ct === 'radio') {
+      return `<el-radio-group v-model="${formBind}"><el-radio v-for="opt in ${opts} || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.id !== undefined ? opt.id : opt.value">{{ opt.label || opt.name }}</el-radio></el-radio-group>`;
+    }
+    if (ct === 'checkbox') return `<el-checkbox v-model="${formBind}" label="${comment}" />`;
+    if (ct === 'checkbox-group') {
+      return `<el-checkbox-group v-model="${formBind}"><el-checkbox v-for="opt in ${opts} || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.id !== undefined ? opt.id : opt.value">{{ opt.label || opt.name }}</el-checkbox></el-checkbox-group>`;
+    }
+    if (ct === 'switch') return `<el-switch v-model="${formBind}" />`;
+    if (ct === 'date' || ct === 'date-picker') return `<el-date-picker v-model="${formBind}" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />`;
+    if (ct === 'datetime' || ct === 'datetime-picker') return `<el-date-picker v-model="${formBind}" type="datetime" format="YYYY-MM-DD HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" placeholder="选择日期时间" style="width: 100%" />`;
+    if (ct === 'time-picker') return `<el-time-picker v-model="${formBind}" placeholder="选择时间" style="width: 100%" value-format="HH:mm:ss" />`;
+    if (ct === 'time-select') return `<el-time-select v-model="${formBind}" placeholder="选择时间" style="width: 100%" />`;
+    if (ct === 'rate') return `<el-rate v-model="${formBind}" />`;
+    if (ct === 'slider') return `<el-slider v-model="${formBind}" />`;
+    if (ct === 'color-picker') return `<el-color-picker v-model="${formBind}" />`;
+    if (ct === 'transfer') return `<el-transfer v-model="${formBind}" :data="${opts} || []" :props="{ label: 'label', key: 'id' }" />`;
+    if (ct === 'editor') return `<Editor v-model="${formBind}" :min-height="300" />`;
+    if (ct === 'code-editor') return `<MonacoEditor v-model="${formBind}" language="javascript" height="500px" />`;
+    if (ct === 'related' || col.relate || ct === 'input-relate' || ct === 'relate-user') {
+      return `<RelatedField v-model="${formBind}" :table-name="${tableNameExpr}" column-name="${escapeHtmlAttr(name)}" dialog-type="${escapeHtmlAttr(relateType)}" show-type="${showType}" placeholder="请选择${comment}" />`;
+    }
+    if (['upload-image', 'image', 'image-upload'].includes(ct)) return `<image-upload v-model="${formBind}" :action="${prefix}getUploadAction()" />`;
+    if (ct === 'audio') return `<audio-upload v-model="${formBind}" :action="${prefix}getUploadAction()" />`;
+    if (ct === 'video') return `<video-upload v-model="${formBind}" :action="${prefix}getUploadAction()" />`;
+    if (['upload-file', 'file', 'upload'].includes(ct)) return `<file-upload v-model="${formBind}" :action="${prefix}getUploadAction()" />`;
+    if (ct === 'city-select') return `<city-select v-model="${formBind}" placeholder="请选择${comment}" />`;
+    if (ct === 'relate-dept' || ct === 'dept') {
+      return `<el-cascader v-model="${formBind}" :options="${opts} || []" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${comment}" style="width: 100%" clearable />`;
+    }
+    if (ct === 'map') return `<map-select v-model="${formBind}" placeholder="请选择${comment}" />`;
+    return `<el-input v-model="${formBind}" placeholder="请输入${comment}" />`;
+  })();
+
+  return `<template v-if="${prefix}isReadOnly">${readOnly}</template><template v-else>${editable}</template>`;
+}
+
+/**
+ * 将 lc-form 中 activeColumns 的 v-for 展开为独立表单项（字面量 label/prop）。
+ */
+function expandStaticFormFields(html, prefix, columns) {
+  if (!html || !columns || !columns.length) return html;
+  const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const vforRe = new RegExp(
+    `<el-col\\s[^>]*v-for="col in ${esc}activeColumns"[^>]*>[\\s\\S]*?<\\/el-col>`,
+    'm'
+  );
+  if (!vforRe.test(html)) return html;
+  const sorted = sortColumns(columns);
+  const parts = sorted.map((col) => {
+    if (!col || !col.columnName) return '';
+    const span = isFormFullRow(col) ? 24 : 12;
+    const label = escapeHtmlAttr(col.columnComment || col.columnName);
+    const visible = formModeVisibleExpr(prefix, col);
+    return `<el-col :span="${span}" v-if="${visible}">
+          <el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}">
+            ${renderFormFieldControl(prefix, col)}
+          </el-form-item>
+        </el-col>`;
+  }).filter(Boolean).join('\n        ');
+  return html.replace(vforRe, parts);
+}
+
+function renderListQueryControl(prefix, col) {
+  const name = col.columnName;
+  const comment = escapeHtmlAttr(col.columnComment || name);
+  const bind = `${prefix}queryParams.${name}`;
+  const opts = `${prefix}fieldOptions.${name}`;
+  const ct = col.componentType || '';
+  if (ct === 'cascader') {
+    return `<el-cascader v-model="${bind}" :options="${opts} || []" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${comment}" clearable style="width: 200px" />`;
+  }
+  if (isOptionsComponentType(ct) || (col.options && ct !== 'date' && ct !== 'datetime')) {
+    return `<el-select v-model="${bind}" placeholder="请选择${comment}" clearable style="width: 200px"><el-option v-for="opt in ${opts} || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.label || opt.name" :value="opt.id !== undefined ? opt.id : opt.value" /></el-select>`;
+  }
+  if (ct === 'date' || ct === 'date-picker') {
+    return `<el-date-picker v-model="${bind}" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 200px" />`;
+  }
+  if (ct === 'datetime' || ct === 'datetime-picker') {
+    return `<el-date-picker v-model="${bind}" type="datetime" value-format="YYYY-MM-DD HH:mm:ss" placeholder="选择日期时间" style="width: 200px" />`;
+  }
+  if (ct === 'time-picker') {
+    return `<el-time-picker v-model="${bind}" value-format="HH:mm:ss" placeholder="选择时间" style="width: 200px" />`;
+  }
+  if (ct === 'time-select') {
+    return `<el-time-select v-model="${bind}" placeholder="选择时间" style="width: 200px" />`;
+  }
+  return `<el-input v-model="${bind}" placeholder="请输入${comment}" clearable style="width: 200px" @keyup.enter="${prefix}handleQuery" />`;
+}
+
+function renderListTableColumn(prefix, col, isFirst) {
+  const name = col.columnName;
+  const comment = escapeHtmlAttr(col.columnComment || name);
+  const opts = `${prefix}fieldOptions.${name}`;
+  const ct = col.componentType || '';
+  let cell;
+  if (isFirst) {
+    if (isOptionsComponentType(ct) || col.options) {
+      cell = `<el-button link type="primary" @click.stop="${prefix}handleView(scope.row)" style="padding: 0; height: auto;"><span>{{ ${prefix}getLabel(${opts}, scope.row.${name}) }}</span></el-button>`;
+    } else {
+      cell = `<el-button link type="primary" @click.stop="${prefix}handleView(scope.row)" style="padding: 0; height: auto;"><span>{{ scope.row.${name} !== undefined && scope.row.${name} !== null ? scope.row.${name} : '-' }}</span></el-button>`;
+    }
+  } else if (name === 'audit_status') {
+    cell = `<el-tag v-if="scope.row.audit_status == '0' || !scope.row.audit_status" type="info">待提交</el-tag>
+                    <el-tag v-else-if="scope.row.audit_status == '1'" type="warning">审核中</el-tag>
+                    <el-tag v-else-if="scope.row.audit_status == '2'" type="success">已通过</el-tag>
+                    <el-tag v-else-if="scope.row.audit_status == '3'" type="danger">已驳回</el-tag>
+                    <span v-else>{{ scope.row.audit_status }}</span>`;
+  } else if (ct === 'image-upload') {
+    cell = `<el-image v-if="scope.row.${name}" style="width: 40px; height: 40px; border-radius: 4px;" :src="${prefix}getImgPreviewUrl(scope.row.${name})" :preview-src-list="[${prefix}getImgPreviewUrl(scope.row.${name})]" preview-teleported /><span v-else>-</span>`;
+  } else if (['upload', 'file', 'upload-file'].includes(ct)) {
+    cell = `<file-upload :modelValue="scope.row.${name}" :disabled="true" />`;
+  } else if (isOptionsComponentType(ct) || col.options) {
+    cell = `<span>{{ ${prefix}getLabel(${opts}, scope.row.${name}) }}</span>`;
+  } else {
+    cell = `<span>{{ scope.row.${name} !== undefined && scope.row.${name} !== null ? scope.row.${name} : '-' }}</span>`;
+  }
+  return `<el-table-column label="${comment}" prop="${escapeHtmlAttr(name)}" align="center" :show-overflow-tooltip="true" :min-width="120">
+              <template #default="scope">
+                <slot name="${escapeHtmlAttr(name)}" :row="scope.row">
+                  ${cell}
+                </slot>
+              </template>
+            </el-table-column>`;
+}
+
+function renderListCardField(prefix, col) {
+  const name = col.columnName;
+  const comment = escapeHtmlAttr(col.columnComment || name);
+  const opts = `${prefix}fieldOptions.${name}`;
+  const ct = col.componentType || '';
+  let val;
+  if (isOptionsComponentType(ct) || col.options) {
+    val = `{{ ${prefix}getLabel(${opts}, row.${name}) }}`;
+  } else {
+    val = `{{ row.${name} !== undefined && row.${name} !== null ? row.${name} : '-' }}`;
+  }
+  return `<div class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                      <span style="font-weight: 500;">${comment}: </span>
+                      <span>${val}</span>
+                    </div>`;
+}
+
+/**
+ * 将 lc-list 查询区 / 表格列 / 卡片字段的 v-for 展开为静态项。
+ */
+function expandStaticListFields(html, prefix, columns) {
+  if (!html || !columns || !columns.length) return html;
+  const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const sorted = sortColumns(columns);
+  const queryCols = sorted.filter((c) => c && c.isQuery === 1);
+  const listCols = sorted.filter((c) => c && c.isList === 1);
+
+  // 查询区
+  const queryRe = new RegExp(
+    `<el-form-item\\s[^>]*v-for="col in ${esc}queryColumns[^"]*"[^>]*>[\\s\\S]*?<\\/el-form-item>`,
+    'm'
+  );
+  if (queryRe.test(html) && queryCols.length) {
+    const items = queryCols.map((col) => {
+      const label = escapeHtmlAttr(col.columnComment || col.columnName);
+      return `<el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}" v-if="'${escapeJsStr(col.columnName)}' !== ${prefix}treeRelationField">
+            ${renderListQueryControl(prefix, col)}
+          </el-form-item>`;
+    }).join('\n          ');
+    html = html.replace(queryRe, items);
+  }
+
+  // 表格动态列
+  const tableColRe = new RegExp(
+    `<el-table-column\\s[^>]*v-for="col in \\(${esc}layoutMode === 'compact' \\? ${esc}listColumns\\.slice\\(0, 2\\) : ${esc}listColumns\\)"[^>]*>[\\s\\S]*?<\\/el-table-column>`,
+    'm'
+  );
+  if (tableColRe.test(html) && listCols.length) {
+    const colsHtml = listCols.map((col, i) => renderListTableColumn(prefix, col, i === 0)).join('\n            ');
+    html = html.replace(tableColRe, colsHtml);
+  } else {
+    // 兼容解包后 layoutMode / listColumns 已带前缀但表达式被空白改写
+    const tableColRe2 = new RegExp(
+      `<el-table-column\\s[^>]*v-for="col in [^"]*${esc}listColumns[^"]*"[^>]*>[\\s\\S]*?<\\/el-table-column>`,
+      'm'
+    );
+    if (tableColRe2.test(html) && listCols.length) {
+      const colsHtml = listCols.map((col, i) => renderListTableColumn(prefix, col, i === 0)).join('\n            ');
+      html = html.replace(tableColRe2, colsHtml);
+    }
+  }
+
+  // 卡片字段
+  const cardRe = new RegExp(
+    `<div\\s[^>]*v-for="col in ${esc}listColumns\\.slice\\(1, 5\\)"[^>]*>[\\s\\S]*?<\\/div>`,
+    'm'
+  );
+  if (cardRe.test(html) && listCols.length > 1) {
+    const cardFields = listCols.slice(1).map((col) => renderListCardField(prefix, col)).join('\n                    ');
+    html = html.replace(cardRe, cardFields);
+  }
+
+  return html;
+}
+
+/**
  * 从宿主标签节点读取 attrs → { propCamelName: {type:'static'|'dynamic', value} }
  */
 function extractTagAttrs(node) {
@@ -769,14 +1161,367 @@ function extractStaticRef(node) {
   return null;
 }
 
+/**
+ * 宿主 lc-* 上的条件指令需迁到解包后的根 wrapper，否则后续兄弟上的 v-else
+ * 会变成「没有相邻的 v-if」。
+ */
+function extractHostConditionDirectives(node) {
+  const dirs = [];
+  for (const prop of node.props || []) {
+    if (prop.type !== NT.DIRECTIVE) continue;
+    if (prop.name === 'else') {
+      dirs.push('v-else');
+      continue;
+    }
+    if (prop.name === 'if' || prop.name === 'else-if' || prop.name === 'show') {
+      if (prop.exp && prop.exp.content) {
+        dirs.push(`v-${prop.name}="${prop.exp.content}"`);
+      }
+    }
+  }
+  return dirs;
+}
+
 function buildUnpackRefName(info, idx) {
   return `lc_${info.comp}_${idx}`;
 }
 
-/** 解包后的 template 区块标记，供页面优化等功能识别主要区域 */
+/**
+ * 解包后的 template 区块标记。注释必须写在根 wrapper 内部，
+ * 不可包在外侧——否则会把相邻兄弟上的 v-else/v-else-if 与 v-if 隔开，
+ * 触发 Vue「v-else has no adjacent v-if」编译错误。
+ */
 function wrapUnpackTemplateBlock(html, hitTag, idx, wrapperRef) {
-  const blockId = wrapperRef;
-  return `<!-- 解包自 ${hitTag} 实例 ${idx} -->\n<!-- LC_BLOCK: ${blockId} -->\n${html}\n<!-- /LC_BLOCK -->`;
+  const openMatch = html.match(/^(\s*<([a-zA-Z][\w-]*)\b[^>]*>)/);
+  if (!openMatch) {
+    return `<!-- 解包自 ${hitTag} 实例 ${idx} -->\n<!-- LC_BLOCK: ${wrapperRef} -->\n${html}\n<!-- /LC_BLOCK -->`;
+  }
+  const openTag = openMatch[1];
+  const tagName = openMatch[2];
+  const rest = html.slice(openMatch[0].length);
+  const closeRe = new RegExp(`</${tagName}>\\s*$`);
+  const closeMatch = rest.match(closeRe);
+  if (!closeMatch) {
+    return `${openTag}\n<!-- 解包自 ${hitTag} 实例 ${idx} -->\n<!-- LC_BLOCK: ${wrapperRef} -->\n${rest}\n<!-- /LC_BLOCK -->`;
+  }
+  const inner = rest.slice(0, rest.length - closeMatch[0].length);
+  return `${openTag}\n<!-- 解包自 ${hitTag} 实例 ${idx} -->\n<!-- LC_BLOCK: ${wrapperRef} -->\n${inner}\n<!-- /LC_BLOCK -->\n</${tagName}>`;
+}
+
+/**
+ * 把宿主条件指令插到解包根 div 的开标签上。
+ */
+function applyHostConditionDirectives(html, conditionDirs) {
+  if (!conditionDirs || !conditionDirs.length) return html;
+  const dirStr = conditionDirs.join(' ');
+  return html.replace(/^(\s*<div\b)/, `$1 ${dirStr}`);
+}
+
+/**
+ * 解析当前 lc-form / lc-list 实例应写死的列：
+ * 1) 标签静态 table-name 且 columns 有该表（relate 拆面板后的子表）
+ * 2) pass 0 回退 mainTableName（顶层宿主主表）
+ */
+function resolveInstanceColumns(tag, tagAttrs, tableMetadata, passIndex) {
+  if (!tableMetadata || (tag !== 'lc-form' && tag !== 'lc-list')) return null;
+  if (tag === 'lc-list') {
+    const hasServiceCode = tagAttrs.serviceCode && tagAttrs.serviceCode.type === 'static' && tagAttrs.serviceCode.value;
+    if (hasServiceCode) return null;
+  }
+  const columnsMap = tableMetadata.columns || {};
+  const staticTn = tagAttrs.tableName && tagAttrs.tableName.type === 'static'
+    ? String(tagAttrs.tableName.value || '').trim()
+    : '';
+  if (staticTn && columnsMap[staticTn] && columnsMap[staticTn].length) {
+    return columnsMap[staticTn];
+  }
+  if (passIndex === 0) {
+    const mainTableName = tableMetadata.mainTableName;
+    if (mainTableName && columnsMap[mainTableName] && columnsMap[mainTableName].length) {
+      return columnsMap[mainTableName];
+    }
+  }
+  return null;
+}
+
+/**
+ * 解包后把静态列定义写死进源码（替换 getBusinessColumns）。
+ * 有可用列时返回改写后的 body；否则返回 null，由调用方改走 injectNestedRelateColumns。
+ */
+function injectInstanceMetadata(bodyCode, tag, prefix, tagAttrs, tableMetadata, passIndex) {
+  if (!tableMetadata || !bodyCode) return null;
+  const columns = resolveInstanceColumns(tag, tagAttrs, tableMetadata, passIndex == null ? 0 : passIndex);
+  if (!columns) return null;
+  if (tag === 'lc-form' || tag === 'lc-list') {
+    return injectStaticColumns(bodyCode, prefix, columns);
+  }
+  return null;
+}
+
+/**
+ * 将 `await <prefix>metadataStore.getBusinessColumns(...)` 表达式替换为静态列数组字面量。
+ * 单表达式匹配，不跨语句，免疫 babel 重排后的注释/括号/换行差异。
+ */
+function injectStaticColumns(bodyCode, prefix, columns) {
+  if (!columns || !columns.length) return bodyCode;
+  const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(`await\\s+${esc}metadataStore\\.getBusinessColumns\\([^)]*\\)`, 'g');
+  return bodyCode.replace(re, JSON.stringify(columns));
+}
+
+/**
+ * relate 内层 form/list（pass≥1）：tableName 来自 activeField.relate，
+ * 列定义直接读父级 activeField.subColumns（已由 getRelateFields 带回），
+ * 不再调 getBusinessColumns / 不发 businessSimple。
+ *
+ * 从 prop_tableName 的动态绑定识别父级 activeField 表达式（兼容
+ * `xxx_activeField.relate` / `xxx_activeField.value?.relate`）；识别不出则原样返回。
+ */
+function injectNestedRelateColumns(bodyCode, tag, prefix) {
+  if (!bodyCode || (tag !== 'lc-form' && tag !== 'lc-list')) return bodyCode;
+  const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const parentRe = new RegExp(
+    `${esc}prop_tableName\\s*=\\s*computed\\(\\(\\)\\s*=>\\s*__unpackNormalizeProp\\("tableName",\\s*((?:[\\w$]+)_activeField(?:\\.value)?)(?:\\?\\.)?\\.relate`
+  );
+  const parentMatch = bodyCode.match(parentRe);
+  if (!parentMatch) return bodyCode;
+  const activeFieldBase = parentMatch[1];
+  const callRe = new RegExp(`await\\s+${esc}metadataStore\\.getBusinessColumns\\([^)]*\\)`, 'g');
+  return bodyCode.replace(callRe, `(${activeFieldBase}?.subColumns || [])`);
+}
+
+/**
+ * 从已解包（可经 W4 改写）的页面中，把仍残留的 activeColumns / listColumns v-for
+ * 按 relateFields 展开为「按 activeTab 分区的静态字段」。解决 W4 把拆面板改回共享 form 后无法改文案的问题。
+ */
+function finalizeStaticFieldExpansion(vueSource, tableMetadata) {
+  if (!vueSource || !tableMetadata) {
+    return { changed: false, vueSource, reason: !vueSource ? 'empty-source' : 'no-metadata' };
+  }
+  const { descriptor, errors } = parseSfc(vueSource, { filename: 'Page.vue' });
+  // 仅缺 template 时放弃；compiler warnings 不当作失败（否则 W4 产出含告警时永远 changed=false）
+  if (!descriptor.template) {
+    return { changed: false, vueSource, reason: 'no-template' };
+  }
+  if (errors && errors.length) {
+    console.warn('[finalize] SFC parse warnings:', errors.map(e => e.message || e).join('; '));
+  }
+  let html = descriptor.template.content;
+  let changed = false;
+  const relateFields = Array.isArray(tableMetadata.relateFields) ? tableMetadata.relateFields : [];
+  const columnsMap = tableMetadata.columns || {};
+  const scriptText = (descriptor.scriptSetup && descriptor.scriptSetup.content)
+    || (descriptor.script && descriptor.script.content)
+    || '';
+
+  const formPrefixRe = /v-for="col in (lc_lcform_\d+_)activeColumns"/g;
+  const formPrefixes = new Set();
+  let fm;
+  while ((fm = formPrefixRe.exec(html))) {
+    formPrefixes.add(fm[1]);
+  }
+  for (const formPrefix of formPrefixes) {
+    const relatePrefix = detectRelatePrefixForForm(scriptText, formPrefix);
+    if (relatePrefix && relateFields.length) {
+      const next = expandSharedRelateFormFields(html, formPrefix, relatePrefix, relateFields, columnsMap);
+      if (next !== html) {
+        html = next;
+        changed = true;
+      }
+    } else if (tableMetadata.mainTableName && columnsMap[tableMetadata.mainTableName]) {
+      const next = expandStaticFormFields(html, formPrefix, columnsMap[tableMetadata.mainTableName]);
+      if (next !== html) {
+        html = next;
+        changed = true;
+      }
+    }
+  }
+
+  const listPrefixRe = /v-for="col in[^"]*(lc_lclist_\d+_)listColumns/g;
+  const listPrefixes = new Set();
+  let lm;
+  while ((lm = listPrefixRe.exec(html))) {
+    listPrefixes.add(lm[1]);
+  }
+  const queryPrefixRe = /v-for="col in (lc_lclist_\d+_)queryColumns/g;
+  while ((lm = queryPrefixRe.exec(html))) {
+    listPrefixes.add(lm[1]);
+  }
+  for (const listPrefix of listPrefixes) {
+    const relatePrefix = detectRelatePrefixForList(scriptText, listPrefix);
+    if (relatePrefix && relateFields.length) {
+      const next = expandSharedRelateListFields(html, listPrefix, relatePrefix, relateFields, columnsMap);
+      if (next !== html) {
+        html = next;
+        changed = true;
+      }
+    } else if (tableMetadata.mainTableName && columnsMap[tableMetadata.mainTableName]) {
+      const next = expandStaticListFields(html, listPrefix, columnsMap[tableMetadata.mainTableName]);
+      if (next !== html) {
+        html = next;
+        changed = true;
+      }
+    }
+  }
+
+  if (!changed) {
+    return {
+      changed: false,
+      vueSource,
+      reason: `no-op formPrefixes=${formPrefixes.size} listPrefixes=${listPrefixes.size} relateFields=${relateFields.length} columnTables=${Object.keys(columnsMap).length} main=${tableMetadata.mainTableName || ''}`,
+    };
+  }
+  return { changed: true, vueSource: rebuildSfc(descriptor, html) };
+}
+
+function detectRelatePrefixForForm(scriptText, formPrefix) {
+  const esc = formPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(
+    `${esc}prop_tableName\\s*=\\s*computed\\(\\(\\)\\s*=>\\s*__unpackNormalizeProp\\("tableName",\\s*((?:lc_lcrelateformlist_\\d+_)activeField)`
+  );
+  const m = scriptText.match(re);
+  if (!m) return null;
+  return m[1].replace(/activeField$/, '');
+}
+
+function detectRelatePrefixForList(scriptText, listPrefix) {
+  const esc = listPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const re = new RegExp(
+    `${esc}prop_tableName\\s*=\\s*computed\\(\\(\\)\\s*=>\\s*__unpackNormalizeProp\\("tableName",\\s*((?:lc_lcrelateformlist_\\d+_)activeField)`
+  );
+  const m = scriptText.match(re);
+  if (!m) return null;
+  return m[1].replace(/activeField$/, '');
+}
+
+function expandSharedRelateFormFields(html, formPrefix, relatePrefix, relateFields, columnsMap) {
+  const esc = formPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const vforRe = new RegExp(
+    `<el-col\\s[^>]*v-for="col in ${esc}activeColumns"[^>]*>[\\s\\S]*?<\\/el-col>`,
+    'm'
+  );
+  if (!vforRe.test(html)) return html;
+  const parts = [];
+  for (const rf of relateFields) {
+    const tab = String(rf.columnName || '').trim();
+    const relate = String(rf.relate || '').trim();
+    if (!tab || !relate) continue;
+    const cols = sortColumns(columnsMap[relate] || rf.subColumns || []);
+    for (const col of cols) {
+      if (!col || !col.columnName) continue;
+      const span = isFormFullRow(col) ? 24 : 12;
+      const label = escapeHtmlAttr(col.columnComment || col.columnName);
+      const tabGate = `${relatePrefix}activeTab === '${escapeJsStr(tab)}'`;
+      const visible = `(${tabGate}) && (${formModeVisibleExpr(formPrefix, col)})`;
+      parts.push(`<el-col :span="${span}" v-if="${visible}">
+                          <el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}">
+                            ${renderFormFieldControl(formPrefix, col)}
+                          </el-form-item>
+                        </el-col>`);
+    }
+  }
+  if (!parts.length) return html;
+  return html.replace(vforRe, parts.join('\n                        '));
+}
+
+function expandSharedRelateListFields(html, listPrefix, relatePrefix, relateFields, columnsMap) {
+  let out = html;
+  const esc = listPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  // 查询区：按 tab 展开 isQuery 列
+  const queryRe = new RegExp(
+    `<el-form-item\\s[^>]*v-for="col in ${esc}queryColumns[^"]*"[^>]*>[\\s\\S]*?<\\/el-form-item>`,
+    'm'
+  );
+  if (queryRe.test(out)) {
+    const items = [];
+    for (const rf of relateFields) {
+      const tab = String(rf.columnName || '').trim();
+      const relate = String(rf.relate || '').trim();
+      if (!tab || !relate) continue;
+      const cols = sortColumns(columnsMap[relate] || rf.subColumns || []).filter((c) => c && c.isQuery === 1);
+      for (const col of cols) {
+        const label = escapeHtmlAttr(col.columnComment || col.columnName);
+        items.push(`<el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}" v-if="${relatePrefix}activeTab === '${escapeJsStr(tab)}' && '${escapeJsStr(col.columnName)}' !== ${listPrefix}treeRelationField">
+                            ${renderListQueryControl(listPrefix, col)}
+                          </el-form-item>`);
+      }
+    }
+    if (items.length) {
+      out = out.replace(queryRe, items.join('\n                          '));
+    }
+  }
+
+  // 表格列
+  const tableColRe = new RegExp(
+    `<el-table-column\\s[^>]*v-for="col in [^"]*${esc}listColumns[^"]*"[^>]*>[\\s\\S]*?<\\/el-table-column>`,
+    'm'
+  );
+  if (tableColRe.test(out)) {
+    const colsHtml = [];
+    for (const rf of relateFields) {
+      const tab = String(rf.columnName || '').trim();
+      const relate = String(rf.relate || '').trim();
+      if (!tab || !relate) continue;
+      const cols = sortColumns(columnsMap[relate] || rf.subColumns || []).filter((c) => c && c.isList === 1);
+      cols.forEach((col, i) => {
+        const base = renderListTableColumn(listPrefix, col, i === 0);
+        // 给列加上 tab 显隐
+        colsHtml.push(base.replace(/^<el-table-column\b/, `<el-table-column v-if="${relatePrefix}activeTab === '${escapeJsStr(tab)}'"`));
+      });
+    }
+    if (colsHtml.length) {
+      out = out.replace(tableColRe, colsHtml.join('\n                            '));
+    }
+  }
+
+  // 卡片字段
+  const cardRe = new RegExp(
+    `<div\\s[^>]*v-for="col in ${esc}listColumns\\.slice\\(1, 5\\)"[^>]*>[\\s\\S]*?<\\/div>`,
+    'm'
+  );
+  if (cardRe.test(out)) {
+    const cardFields = [];
+    for (const rf of relateFields) {
+      const tab = String(rf.columnName || '').trim();
+      const relate = String(rf.relate || '').trim();
+      if (!tab || !relate) continue;
+      const cols = sortColumns(columnsMap[relate] || rf.subColumns || []).filter((c) => c && c.isList === 1).slice(1);
+      for (const col of cols) {
+        const block = renderListCardField(listPrefix, col);
+        cardFields.push(block.replace(/^<div\b/, `<div v-if="${relatePrefix}activeTab === '${escapeJsStr(tab)}'"`));
+      }
+    }
+    if (cardFields.length) {
+      out = out.replace(cardRe, cardFields.join('\n                                    '));
+    }
+  }
+
+  return out;
+}
+
+function rebuildSfc(descriptor, newTemplateInner) {
+  const parts = [];
+  parts.push(`<template>\n${newTemplateInner}\n</template>`);
+  if (descriptor.scriptSetup) {
+    const lang = descriptor.scriptSetup.attrs && descriptor.scriptSetup.attrs.lang
+      ? ` lang="${descriptor.scriptSetup.attrs.lang}"`
+      : '';
+    parts.push(`\n<script setup${lang}>\n${descriptor.scriptSetup.content}\n</script>`);
+  } else if (descriptor.script) {
+    const lang = descriptor.script.attrs && descriptor.script.attrs.lang
+      ? ` lang="${descriptor.script.attrs.lang}"`
+      : '';
+    parts.push(`\n<script${lang}>\n${descriptor.script.content}\n</script>`);
+  }
+  for (const style of descriptor.styles || []) {
+    const attrs = [];
+    if (style.scoped) attrs.push('scoped');
+    if (style.attrs && style.attrs.lang) attrs.push(`lang="${style.attrs.lang}"`);
+    const attrStr = attrs.length ? ' ' + attrs.join(' ') : '';
+    parts.push(`\n<style${attrStr}>\n${style.content}\n</style>`);
+  }
+  return parts.join('\n');
 }
 
 // =====================================================================
@@ -785,14 +1530,14 @@ function wrapUnpackTemplateBlock(html, hitTag, idx, wrapperRef) {
 
 const UNPACK_MAX_PASSES = 5;
 
-function unpackVueSource(vueSource) {
+function unpackVueSource(vueSource, tableMetadata) {
   let current = vueSource;
   let totalCount = 0;
   const counters = {};
   const styleByType = {};
 
   for (let pass = 0; pass < UNPACK_MAX_PASSES; pass++) {
-    const result = unpackOnePass(current, counters, styleByType);
+    const result = unpackOnePass(current, counters, styleByType, tableMetadata, pass);
     if (!result.unpacked) {
       if (pass === 0) {
         return result;
@@ -806,14 +1551,25 @@ function unpackVueSource(vueSource) {
   if (totalCount === 0) {
     return { unpacked: false, vueSource, message: '未发现可解包的顶层 lc-* 组件' };
   }
+  // 收尾：即使未拆面板（或 W4 前的共享 form），也尽量把残留 v-for 展开成可编辑静态字段
+  if (tableMetadata) {
+    const fin = finalizeStaticFieldExpansion(current, tableMetadata);
+    if (fin.changed) {
+      current = fin.vueSource;
+    }
+  }
   return { unpacked: true, vueSource: current, count: totalCount };
 }
 
 /**
  * 单轮解包：仅处理当前模板中非 v-for 的顶层 lc-* 标签。
  * counters / styleByType 跨轮次共享，避免实例序号冲突与样式重复。
+ *
+ * passIndex：第 0 轮解包的是宿主作者直接写的顶层 lc-*（含顶层 form/list 与 relate），
+ * 主表列写死仅在 pass 0 生效；relate 解包后其内层子表 form/list 在 pass 1+ 露出，
+ * 改读父级 activeField.subColumns，避免误写主表列或再发 businessSimple。
  */
-function unpackOnePass(vueSource, counters, styleByType) {
+function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passIndex) {
   const { descriptor, errors } = parseSfc(vueSource, { filename: 'Page.vue' });
   if (errors && errors.length) {
     throw new Error('宿主页面 SFC 解析失败: ' + errors.map(e => e.message || e).join('; '));
@@ -855,27 +1611,50 @@ function unpackOnePass(vueSource, counters, styleByType) {
     scriptRes.usedVue.forEach(v => ensureVue.add(v));
     componentImportDecls.push(...scriptRes.importDecls);
 
+    let instanceBody = scriptRes.bodyCode;
+    const columnsForExpand = tableMetadata
+      ? resolveInstanceColumns(hit.tag, tagAttrs, tableMetadata, passIndex)
+      : null;
+    if (columnsForExpand) {
+      instanceBody = injectStaticColumns(instanceBody, prefix, columnsForExpand);
+    } else if (passIndex > 0) {
+      // 未拆面板的共享子表 form/list：改读 activeField.subColumns
+      instanceBody = injectNestedRelateColumns(instanceBody, hit.tag, prefix);
+    }
+
     const topBindings = collectTopBindings(cdesc, scriptRes.propNames, prefix);
     let relateTemplateOverride = null;
     if (hit.tag === 'lc-relate-form-list' && cdesc.template) {
       const mode = resolveRelateFormListDisplayMode(tagAttrs);
       if (mode) {
         relateTemplateOverride = pruneRelateFormListTemplate(cdesc.template.content, mode);
+        if (mode === 'tabs' && tableMetadata && Array.isArray(tableMetadata.relateFields) && tableMetadata.relateFields.length) {
+          relateTemplateOverride = materializeRelateTabsPanels(relateTemplateOverride, tableMetadata.relateFields);
+        }
       }
     }
     let html = unpackComponentTemplate(cdesc, prefix, typeWrapper, instWrapper, topBindings.names, scriptRes.propNames, relateTemplateOverride);
+    if (hit.tag === 'lc-form' && columnsForExpand) {
+      html = expandStaticFormFields(html, prefix, columnsForExpand);
+    } else if (hit.tag === 'lc-list' && columnsForExpand) {
+      html = expandStaticListFields(html, prefix, columnsForExpand);
+    }
     html = html.replace(
       /^<div class="/,
       `<div ref="${wrapperRef}" class="`
     );
+    const conditionDirs = extractHostConditionDirectives(hit.node);
+    html = applyHostConditionDirectives(html, conditionDirs);
     html = wrapUnpackTemplateBlock(html, hit.tag, idx, wrapperRef);
 
-    scriptSegments.push(`// --- 解包自 ${hit.tag} 实例 ${idx} ---\n${scriptRes.bodyCode}`);
+    scriptSegments.push(`// --- 解包自 ${hit.tag} 实例 ${idx} ---\n${instanceBody}`);
 
     if (!styleByType[comp]) {
       let style = processComponentStyle(cdesc, typeWrapper, comp);
       if (comp === 'lcrelateformlist') {
         style = appendRelateFormListEmbedLayoutFix(style, typeWrapper);
+      } else if (comp === 'lclist') {
+        style = appendLcListEmbedLayoutFix(style, typeWrapper);
       }
       styleByType[comp] = style;
       stylesAddedThisPass.add(comp);
@@ -957,4 +1736,14 @@ function splitHostScript(scriptContent) {
   return { hostImports, hostBody };
 }
 
-module.exports = { unpackVueSource, COMPONENT_MAP };
+module.exports = {
+  unpackVueSource,
+  COMPONENT_MAP,
+  injectInstanceMetadata,
+  injectNestedRelateColumns,
+  expandStaticFormFields,
+  expandStaticListFields,
+  materializeRelateTabsPanels,
+  resolveInstanceColumns,
+  finalizeStaticFieldExpansion,
+};

@@ -2,7 +2,7 @@
  * unpack.js smoke test：单/多实例 lc-form 解包 + 解包后 SFC 语法校验。
  * 运行：node test-unpack.js
  */
-const { unpackVueSource } = require('./unpack.js');
+const { unpackVueSource, injectInstanceMetadata } = require('./unpack.js');
 const { validateVueSource } = require('./build.js');
 
 function run(name, source) {
@@ -189,9 +189,63 @@ const customCols = [{ columnName: 'a', columnComment: 'A' }]
       console.error('[FAIL] template 中不应出现 prop_showTree.value');
       pass = false;
     }
-    if (pass) console.log('[OK] script .value + template 裸 prop 改写正确');
+    // 标准模式补高度链：解包 wrapper 透传 height，表格区内滚，避免分页被宿主 overflow:hidden 裁切
+    if (!/:has\(>\s*\.lc-list-container\.layout-standard\)/.test(src)
+        || !/\.layout-standard\s+\.data-view-wrapper\s*\{[^}]*overflow:\s*auto/.test(src)) {
+      console.error('[FAIL] lc-list 解包缺少标准模式高度链/内滚样式');
+      pass = false;
+    }
+    if (pass) console.log('[OK] script .value + template 裸 prop 改写正确（含高度链）');
     ok = ok && pass;
   }
+}
+
+// 宿主 v-if + 兄弟 v-else：条件须迁到根 wrapper，LC_BLOCK 注释须在 wrapper 内
+console.log('\n==================== lc-list v-if 与兄弟 v-else 相邻 ====================');
+{
+  const host = `<template>
+  <div>
+    <lc-list v-if="recordId" table-name="t1" />
+    <el-empty v-else description="请先保存基本信息后再添加计划事项" />
+  </div>
+</template>
+<script setup>
+import { ref } from 'vue'
+const recordId = ref('')
+</script>`;
+  const r = unpackVueSource(host);
+  let pass = r.unpacked;
+  const { parse: parseSfc } = require('@vue/compiler-sfc');
+  const { descriptor, errors } = parseSfc(r.vueSource, { filename: 'Page.vue' });
+  if (errors && errors.length) {
+    console.error('[FAIL] 解包后 SFC 解析失败:', errors.map(e => e.message || e).join('; '));
+    pass = false;
+  }
+  const tmpl = descriptor.template ? descriptor.template.content : '';
+  if (!/<div\b[^>]*\bv-if="recordId"[^>]*>/.test(tmpl)) {
+    console.error('[FAIL] 宿主 v-if 未迁到解包根 wrapper');
+    pass = false;
+  }
+  // LC_BLOCK 关闭注释不可出现在根 wrapper 之外、紧挨 v-else 之前
+  if (/<!--\s*\/LC_BLOCK\s*-->\s*<el-empty\b[^>]*\bv-else/.test(tmpl)) {
+    console.error('[FAIL] /LC_BLOCK 仍在 wrapper 外，会隔断 v-if/v-else');
+    pass = false;
+  }
+  if (!/v-if="recordId"[\s\S]*<!--\s*\/LC_BLOCK\s*-->[\s\S]*?<\/div>\s*<el-empty\b[^>]*\bv-else/.test(tmpl)) {
+    console.error('[FAIL] 期望结构：带 v-if 的 wrapper（内含 /LC_BLOCK）紧邻 el-empty v-else');
+    pass = false;
+  }
+  if (pass) {
+    const { compileTemplate } = require('@vue/compiler-sfc');
+    const compiled = compileTemplate({ source: tmpl, filename: 'Page.vue', id: 'vif-else-test' });
+    const msgs = (compiled.errors || []).map(e => String(e.message || e));
+    if (msgs.some(m => /v-else/.test(m))) {
+      console.error('[FAIL] compileTemplate 仍报 v-else 问题:', msgs.join('; '));
+      pass = false;
+    }
+  }
+  if (pass) console.log('[OK] v-if 已迁到 wrapper，且不隔断兄弟 v-else');
+  ok = ok && pass;
 }
 
 // 动态 prop 须 normalize，避免 URL 中 id 变成 [object Object]
@@ -436,6 +490,243 @@ console.log('\n==================== lc-relate-form-list SCSS 样式展平 ======
   }
   if (pass) console.log('[OK] relate-form-list SCSS 已展平，shared-relate-content 滚动样式可用');
   ok = ok && pass;
+}
+
+// 静态元数据内联：lc-form / lc-list / lc-relate-form-list 解包后不再请求 businessSimple / relate-fields
+console.log('\n==================== 静态元数据内联 ====================');
+{
+  const sampleColumns = [
+    { columnName: 'name', columnComment: '名称', componentType: 'input-text', isList: 1, isQuery: 1, isInsert: 1, isEdit: 1, isDetail: 1, sortOrder: 1 },
+    { columnName: 'status', columnComment: '状态', componentType: 'select', isList: 1, isQuery: 0, isInsert: 1, isEdit: 1, isDetail: 1, sortOrder: 2, options: '0:否,1:是' }
+  ];
+  // 表名由上游提供（页面主表），不从源码提取
+  const tableMetadata = {
+    columns: { doc_order: sampleColumns },
+    mainTableName: 'doc_order'
+  };
+
+  // lc-form：列数据写死进源码，且不再出现 getBusinessColumns 调用
+  const formHost = `<template><div><lc-form table-name="doc_order" mode="add" /></div></template><script setup></script>`;
+  const rForm = unpackVueSource(formHost, tableMetadata);
+  const formBlock = rForm.vueSource.match(/解包自 lc-form[\s\S]*/)?.[0] || '';
+  let pass = rForm.unpacked
+    && /"columnName":"name"/.test(formBlock)
+    && !/getBusinessColumns/.test(formBlock);
+  if (!pass) {
+    console.error('[FAIL] lc-form 未写死静态 columns（仍含 getBusinessColumns）');
+    ok = false;
+  } else {
+    console.log('[OK] lc-form 已写死静态 columns，无 getBusinessColumns 调用');
+  }
+
+  // lc-list：同上
+  const listHost = `<template><div><lc-list table-name="doc_order" /></div></template><script setup></script>`;
+  const rList = unpackVueSource(listHost, tableMetadata);
+  const listBlock = rList.vueSource.match(/解包自 lc-list[\s\S]*/)?.[0] || '';
+  pass = rList.unpacked
+    && /"columnName":"name"/.test(listBlock)
+    && !/getBusinessColumns/.test(listBlock);
+  if (!pass) {
+    console.error('[FAIL] lc-list 未写死静态 columns（仍含 getBusinessColumns）');
+    ok = false;
+  } else {
+    console.log('[OK] lc-list 已写死静态 columns，无 getBusinessColumns 调用');
+  }
+
+  // lc-list 动态 :table-name：表名由上游主表提供，仍应写死
+  const listDynHost = `<template><div><lc-list :table-name="tbl" /></div></template><script setup>import { ref } from 'vue'; const tbl = ref('doc_order')</script>`;
+  const rListDyn = unpackVueSource(listDynHost, tableMetadata);
+  const listDynBlock = rListDyn.vueSource.match(/解包自 lc-list[\s\S]*/)?.[0] || '';
+  pass = rListDyn.unpacked
+    && /"columnName":"name"/.test(listDynBlock)
+    && !/getBusinessColumns/.test(listDynBlock);
+  if (!pass) {
+    console.error('[FAIL] lc-list 动态 :table-name 未按主表写死');
+    ok = false;
+  } else {
+    console.log('[OK] lc-list 动态 :table-name 已按主表写死');
+  }
+
+  // lc-list customColumns：仍需写死（LcList 在 tableName 模式下仍会调 getBusinessColumns）
+  const listCustomHost = `<template><div><lc-list table-name="doc_order" :custom-columns="myCols" /></div></template><script setup>import { ref } from 'vue'; const myCols = ref([])</script>`;
+  const rListCustom = unpackVueSource(listCustomHost, tableMetadata);
+  const listCustomBlock = rListCustom.vueSource.match(/解包自 lc-list[\s\S]*/)?.[0] || '';
+  if (rListCustom.unpacked
+      && /"columnName":"name"/.test(listCustomBlock)
+      && !/getBusinessColumns/.test(listCustomBlock)) {
+    console.log('[OK] lc-list customColumns 仍按主表写死，消除 businessSimple');
+  } else {
+    console.error('[FAIL] lc-list customColumns 也应写死 getBusinessColumns');
+    ok = false;
+  }
+
+  // lc-relate-form-list：权限相关，不静态内联；必须保留运行时 getRelateFields 接口调用
+  const relateHost = `<template><div><lc-relate-form-list table-name="doc_order" :id="activeId" /></div></template><script setup>import { ref } from 'vue'; const activeId = ref('1')</script>`;
+  const rRelate = unpackVueSource(relateHost, tableMetadata);
+  pass = rRelate.unpacked
+    && /getRelateFields\(/.test(rRelate.vueSource)
+    && !/__staticRelateFields/.test(rRelate.vueSource);
+  if (!pass) {
+    console.error('[FAIL] lc-relate-form-list 应保留 getRelateFields 接口、不静态内联');
+    ok = false;
+  } else {
+    console.log('[OK] lc-relate-form-list 保留 getRelateFields 接口（按权限过滤）');
+  }
+
+  // relate（tabs 默认）内层 lc-form/lc-list 指向子表（:table-name="activeField.relate"），
+  // 二次解包后不得写死主表列；改为直接读 activeField.subColumns，消除 getBusinessColumns
+  const rNest = unpackVueSource(relateHost, tableMetadata);
+  const nestedFormMatch = rNest.vueSource.match(/\/\/ --- 解包自 lc-form[\s\S]*?(?=\/\/ --- 解包自|\n<\/script>|$)/);
+  const nestedListMatch = rNest.vueSource.match(/\/\/ --- 解包自 lc-list[\s\S]*?(?=\/\/ --- 解包自|\n<\/script>|$)/);
+  const nestedFormBlock = nestedFormMatch ? nestedFormMatch[0] : '';
+  const nestedListBlock = nestedListMatch ? nestedListMatch[0] : '';
+  pass = rNest.unpacked
+    && /解包自 lc-form/.test(rNest.vueSource)
+    && /activeField(?:\.value)?\?\.subColumns/.test(nestedFormBlock)
+    && !/getBusinessColumns/.test(nestedFormBlock)
+    && !/"columnName":"name"/.test(nestedFormBlock);
+  if (!pass) {
+    console.error('[FAIL] relate 内层子表 lc-form 应读 activeField.subColumns，不得 getBusinessColumns/主表列');
+    ok = false;
+  } else {
+    console.log('[OK] relate 内层 lc-form 改用 activeField.subColumns，无 getBusinessColumns');
+  }
+  pass = /解包自 lc-list/.test(rNest.vueSource)
+    && /activeField(?:\.value)?\?\.subColumns/.test(nestedListBlock)
+    && !/getBusinessColumns/.test(nestedListBlock)
+    && !/"columnName":"name"/.test(nestedListBlock);
+  if (!pass) {
+    console.error('[FAIL] relate 内层子表 lc-list 应读 activeField.subColumns，不得 getBusinessColumns/主表列');
+    ok = false;
+  } else {
+    console.log('[OK] relate 内层 lc-list 改用 activeField.subColumns，无 getBusinessColumns');
+  }
+
+  // 顶层 form/list：有 columns 时 template 字段静态展开
+  const formTmpl = (rForm.vueSource.match(/<template>([\s\S]*)<\/template>\s*<script/) || ['', ''])[1];
+  const listTmpl = (rList.vueSource.match(/<template>([\s\S]*)<\/template>\s*<script/) || ['', ''])[1];
+  pass = !/v-for="col in lc_lcform_\d+_activeColumns"/.test(formTmpl)
+    && /label="名称"/.test(formTmpl)
+    && /prop="name"/.test(formTmpl)
+    && /v-model="lc_lcform_\d+_form\.name"/.test(formTmpl);
+  if (!pass) {
+    console.error('[FAIL] lc-form 应静态展开 activeColumns（字面量 label/prop/v-model）');
+    ok = false;
+  } else {
+    console.log('[OK] lc-form 已静态展开表单字段');
+  }
+  pass = !/v-for="col in[^"]*lc_lclist_\d+_listColumns/.test(listTmpl)
+    && /label="名称"/.test(listTmpl)
+    && /prop="name"/.test(listTmpl);
+  if (!pass) {
+    console.error('[FAIL] lc-list 应静态展开 listColumns');
+    ok = false;
+  } else {
+    console.log('[OK] lc-list 已静态展开列表列');
+  }
+}
+
+// relateFields：tabs 拆面板 + 子表 form/list 字段展开；仍保留 getRelateFields
+console.log('\n==================== relateFields 拆面板+字段展开 ====================');
+{
+  const childCols = [
+    { columnName: 'title', columnComment: '标题', componentType: 'input-text', isList: 1, isQuery: 1, isInsert: 1, isDetail: 1, sortOrder: 1 },
+    { columnName: 'amt', columnComment: '金额', componentType: 'input-number', isList: 1, isQuery: 0, isInsert: 1, isDetail: 1, sortOrder: 2 }
+  ];
+  const mainCols = [
+    { columnName: 'name', columnComment: '名称', componentType: 'input-text', isList: 1, isQuery: 1, isInsert: 1, isDetail: 1, sortOrder: 1 }
+  ];
+  const tableMetadata = {
+    mainTableName: 'doc_order',
+    columns: { doc_order: mainCols, child_order: childCols },
+    relateFields: [
+      { columnName: 'rel_one', columnComment: '一对一', relate: 'child_order', selectLimit: 1, subColumns: childCols },
+      { columnName: 'rel_many', columnComment: '一对多', relate: 'child_order', selectLimit: 0, subColumns: childCols }
+    ]
+  };
+  const relateHost = `<template><div><lc-relate-form-list table-name="doc_order" :id="activeId" /></div></template><script setup>import { ref } from 'vue'; const activeId = ref('1')</script>`;
+  let rSplit;
+  try {
+    rSplit = unpackVueSource(relateHost, tableMetadata);
+    validateVueSource(rSplit.vueSource);
+  } catch (e) {
+    console.error('[FAIL] relateFields 拆面板解包/校验异常:', e.message || e);
+    ok = false;
+    rSplit = null;
+  }
+  if (rSplit) {
+    const tmpl = (rSplit.vueSource.match(/<template>([\s\S]*)<\/template>\s*<script/) || ['', ''])[1];
+    let pass = rSplit.unpacked
+      && /activeTab === 'rel_one'/.test(tmpl)
+      && /activeTab === 'rel_many'/.test(tmpl)
+      && !/v-if="[^"]*activeField[^"]*"\s+class="tab-content-pane shared-relate-content"/.test(tmpl)
+      && /getRelateFields\(/.test(rSplit.vueSource)
+      && /label="标题"/.test(tmpl)
+      && !/v-for="col in lc_lcform_\d+_activeColumns"/.test(tmpl)
+      && /prop="title"/.test(tmpl);
+    if (!pass) {
+      console.error('[FAIL] relateFields 应拆 tabs 面板并展开子表 form/list 字段');
+      ok = false;
+    } else {
+      console.log('[OK] relateFields 已拆面板，子表 form/list 字段已展开，保留 getRelateFields');
+    }
+  }
+}
+
+// W4 回退场景：共享 activeField form 仍含 activeColumns v-for → finalize 按 tab 展开
+console.log('\n==================== finalize 收尾（共享 form 残留 v-for） ====================');
+{
+  const { finalizeStaticFieldExpansion } = require('./unpack.js');
+  const childCols = [
+    { columnName: 'title', columnComment: '标题', componentType: 'input-text', isList: 1, isQuery: 1, isInsert: 1, isDetail: 1, sortOrder: 1 },
+    { columnName: 'amt', columnComment: '金额', componentType: 'input-number', isList: 1, isQuery: 0, isInsert: 1, isDetail: 1, sortOrder: 2 }
+  ];
+  const meta = {
+    mainTableName: 'doc_order',
+    columns: { doc_order: [], child_a: childCols, child_b: childCols },
+    relateFields: [
+      { columnName: 'rel_a', relate: 'child_a', selectLimit: 1, subColumns: childCols },
+      { columnName: 'rel_b', relate: 'child_b', selectLimit: 0, subColumns: childCols }
+    ]
+  };
+  const sharedPage = `<template>
+  <div>
+    <div v-if="lc_lcrelateformlist_1_activeField" class="tab-content-pane shared-relate-content">
+      <el-form>
+        <el-row>
+          <el-col v-for="col in lc_lcform_1_activeColumns" :key="col.columnName" :span="12">
+            <el-form-item :label="col.columnComment" :prop="col.columnName">
+              <el-input v-model="lc_lcform_1_form[col.columnName]" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+      </el-form>
+    </div>
+  </div>
+</template>
+<script setup>
+const lc_lcform_1_prop_tableName = computed(() => __unpackNormalizeProp("tableName", lc_lcrelateformlist_1_activeField.value?.relate))
+const lc_lcform_1_activeColumns = computed(() => [])
+const lc_lcform_1_form = reactive({})
+const lc_lcform_1_innerMode = ref('add')
+const lc_lcform_1_isReadOnly = computed(() => false)
+const lc_lcrelateformlist_1_activeTab = ref('rel_a')
+const lc_lcrelateformlist_1_activeField = computed(() => null)
+</script>`;
+  const fin = finalizeStaticFieldExpansion(sharedPage, meta);
+  const tmpl = (fin.vueSource.match(/<template>([\s\S]*)<\/template>\s*<script/) || ['', ''])[1];
+  let pass = fin.changed
+    && !/v-for="col in lc_lcform_1_activeColumns"/.test(tmpl)
+    && /activeTab === 'rel_a'/.test(tmpl)
+    && /activeTab === 'rel_b'/.test(tmpl)
+    && /label="标题"/.test(tmpl)
+    && /prop="title"/.test(tmpl);
+  if (!pass) {
+    console.error('[FAIL] finalize 应将共享 form 的 activeColumns v-for 按 relateFields 展开');
+    ok = false;
+  } else {
+    console.log('[OK] finalize 已按 activeTab 静态展开共享 form 字段');
+  }
 }
 
 console.log('\n==================== 结果 ====================');

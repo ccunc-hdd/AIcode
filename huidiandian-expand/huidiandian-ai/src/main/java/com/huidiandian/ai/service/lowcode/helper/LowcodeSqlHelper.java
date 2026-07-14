@@ -22,6 +22,7 @@ import com.huidiandian.common.utils.ExceptionUtil;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.helper.DataServiceSqlNormalizer;
 
 /**
  * SqlHelper 辅助类
@@ -257,6 +258,7 @@ public class LowcodeSqlHelper {
         fixed = simplifyRedundantJoinsForDirectColumns(fixed, source);
         fixed = autoFixUnknownColumns(fixed, source);
         fixed = fixMissingSpaceBeforeFrom(fixed);
+        fixed = DataServiceSqlNormalizer.normalize(fixed);
         return fixed;
     }
 

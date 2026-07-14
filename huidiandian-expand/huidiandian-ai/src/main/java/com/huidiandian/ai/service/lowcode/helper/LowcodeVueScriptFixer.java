@@ -47,13 +47,24 @@ public class LowcodeVueScriptFixer {
         }
 
         // 清理 setup 顶层非法的无头 mode 判断 return 语句，防止 Vite dry-run 报错 'return' outside of
-        // function
+        // function。不可误伤 const formMode = computed(() => { ... }) 内部的同构代码。
         String cleanScript = script;
         if (cleanScript.contains("return 'update'") || cleanScript.contains("return \"update\"")) {
             Matcher matcher = ORPHAN_MODE_RETURN_PATTERN.matcher(cleanScript);
-            if (matcher.find()) {
+            StringBuffer sb = new StringBuffer();
+            boolean removed = false;
+            while (matcher.find()) {
+                if (isInsideComputedCall(cleanScript, matcher.start())) {
+                    matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+                    continue;
+                }
                 log.info("检测到顶层非法的 mode 判断 return 语句，已自动清除。变量名: {}", matcher.group(1));
-                cleanScript = matcher.replaceAll("");
+                matcher.appendReplacement(sb, "");
+                removed = true;
+            }
+            if (removed) {
+                matcher.appendTail(sb);
+                cleanScript = sb.toString();
             }
         }
 
@@ -127,37 +138,93 @@ public class LowcodeVueScriptFixer {
         if (StringUtils.isEmpty(script) || !script.contains(varName)) {
             return script;
         }
-        // 匹配单行声明，例如 const varName = xxx;
-        Pattern p = Pattern
-                .compile("(?m)^\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=[^\\n\\r]+;?\\r?\\n?");
-        Matcher m = p.matcher(script);
-        if (m.find()) {
-            script = m.replaceAll("");
-        }
-        // 如果依然存在（例如多行的 computed 声明），进行更复杂的匹配
-        if (script.contains(varName)) {
-            Pattern complexPattern = Pattern
-                    .compile("(?m)^\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=\\s*computed\\s*\\(");
-            Matcher cm = complexPattern.matcher(script);
-            if (cm.find()) {
-                int start = cm.start();
-                int openParen = script.indexOf('(', cm.end() - 1);
-                if (openParen >= 0) {
-                    int closeParen = findMatchingParenEnd(script, openParen);
-                    if (closeParen >= 0) {
-                        int end = closeParen + 1;
-                        if (end < script.length() && script.charAt(end) == ';') {
-                            end++;
-                        }
-                        while (end < script.length() && (script.charAt(end) == '\r' || script.charAt(end) == '\n')) {
-                            end++;
-                        }
-                        script = script.substring(0, start) + script.substring(end);
+        // 优先按完整块剥离 computed/ref/reactive（含多行箭头函数体）。
+        // 若先用单行正则，会只删掉 "const formMode = computed(() => {"，
+        // 留下 "return ...; });" 导致 Vite 报 'return' outside of function。
+        Pattern complexPattern = Pattern.compile(
+                "(?m)^\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=\\s*(?:computed|ref|reactive)\\s*\\(");
+        Matcher cm = complexPattern.matcher(script);
+        if (cm.find()) {
+            int start = cm.start();
+            int openParen = script.indexOf('(', cm.end() - 1);
+            if (openParen >= 0) {
+                int closeParen = findMatchingParenEnd(script, openParen);
+                if (closeParen >= 0) {
+                    int end = closeParen + 1;
+                    if (end < script.length() && script.charAt(end) == ';') {
+                        end++;
                     }
+                    while (end < script.length() && (script.charAt(end) == '\r' || script.charAt(end) == '\n')) {
+                        end++;
+                    }
+                    return script.substring(0, start) + script.substring(end);
                 }
             }
         }
+
+        // 单行声明（须已在同行闭合，避免误伤多行块首行）
+        Pattern p = Pattern
+                .compile("(?m)^\\s*(?:const|let|var)\\s+" + Pattern.quote(varName) + "\\s*=([^\\n\\r]+);?\\r?\\n?");
+        Matcher m = p.matcher(script);
+        if (m.find()) {
+            String rhs = m.group(1);
+            if (isBalancedOnLine(rhs)) {
+                script = script.substring(0, m.start()) + script.substring(m.end());
+            }
+        }
         return script;
+    }
+
+    /** 粗判单行 RHS 括号是否闭合，未闭合则不是完整单行声明。 */
+    private boolean isBalancedOnLine(String rhs) {
+        if (StringUtils.isEmpty(rhs)) {
+            return true;
+        }
+        int paren = 0;
+        int brace = 0;
+        int bracket = 0;
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        for (int i = 0; i < rhs.length(); i++) {
+            char c = rhs.charAt(i);
+            char prev = i > 0 ? rhs.charAt(i - 1) : '\0';
+            if (prev == '\\' && (inSingle || inDouble)) {
+                continue;
+            }
+            if (c == '\'' && !inDouble && !inTemplate) {
+                inSingle = !inSingle;
+                continue;
+            }
+            if (c == '"' && !inSingle && !inTemplate) {
+                inDouble = !inDouble;
+                continue;
+            }
+            if (c == '`' && !inSingle && !inDouble) {
+                inTemplate = !inTemplate;
+                continue;
+            }
+            if (inSingle || inDouble || inTemplate) {
+                continue;
+            }
+            if (c == '(') {
+                paren++;
+            } else if (c == ')') {
+                paren--;
+            } else if (c == '{') {
+                brace++;
+            } else if (c == '}') {
+                brace--;
+            } else if (c == '[') {
+                bracket++;
+            } else if (c == ']') {
+                bracket--;
+            }
+            if (paren < 0 || brace < 0 || bracket < 0) {
+                return false;
+            }
+        }
+        return paren == 0 && brace == 0 && bracket == 0;
     }
 
     private int findMatchingParenEnd(String str, int openParenIndex) {
@@ -174,6 +241,33 @@ public class LowcodeVueScriptFixer {
             }
         }
         return -1;
+    }
+
+    /** 判断 pos 是否落在某个 computed(...) 调用参数内（含多行箭头函数体）。 */
+    private boolean isInsideComputedCall(String script, int pos) {
+        if (StringUtils.isEmpty(script) || pos < 0 || pos >= script.length()) {
+            return false;
+        }
+        int from = 0;
+        while (true) {
+            int idx = script.indexOf("computed(", from);
+            if (idx < 0 || idx >= pos) {
+                return false;
+            }
+            int openParen = script.indexOf('(', idx);
+            if (openParen < 0) {
+                return false;
+            }
+            int closeParen = findMatchingParenEnd(script, openParen);
+            if (closeParen < 0) {
+                // 未闭合时视为仍在该 computed 内
+                return pos > openParen;
+            }
+            if (pos > openParen && pos < closeParen) {
+                return true;
+            }
+            from = idx + 1;
+        }
     }
 
     private String patchHighCodeVariables(String script, String template, SysLcPageSource source) {

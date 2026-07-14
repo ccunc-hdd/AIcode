@@ -88,12 +88,24 @@ public class LowcodeBuildServiceClient {
      * 调用 build-service {@code /unpack-components} 将顶层 lc-* 组件内联为平铺 Vue 源码。
      */
     public UnpackResult unpackComponents(String vueSource) {
+        return unpackComponents(vueSource, null);
+    }
+
+    /**
+     * 调用 build-service {@code /unpack-components}，可选传入表列元数据供解包时内联静态 columns。
+     *
+     * @param tableMetadata {@code { mainTableName, columns: { tableName: [...] }, relateFields?: [...] }}，可为 null
+     */
+    public UnpackResult unpackComponents(String vueSource, JSONObject tableMetadata) {
         if (StringUtils.isEmpty(vueSource)) {
             return new UnpackResult(false, vueSource, "Vue 源码为空");
         }
         String unpackUrl = resolveEndpointUrl("unpack-components");
         JSONObject body = new JSONObject();
         body.put("vueSource", vueSource);
+        if (tableMetadata != null && !tableMetadata.isEmpty()) {
+            body.put("tableMetadata", tableMetadata);
+        }
         try {
             JSONObject resObj = post(unpackUrl, body, 120000);
             if (resObj == null) {
@@ -111,6 +123,41 @@ public class LowcodeBuildServiceClient {
         } catch (Exception e) {
             log.error("调用编译服务 unpack-components 异常, URL: {}", unpackUrl, e);
             throw new ServiceException("组件解包服务不可用：" + e.getMessage());
+        }
+    }
+
+    /**
+     * W4 之后再次调用：把残留的 form/list 列 v-for 展开成可编辑静态字段。
+     *
+     * @return UnpackResult：unpacked 表示是否发生改写；失败时 error 非空
+     */
+    public UnpackResult finalizeStaticFields(String vueSource, JSONObject tableMetadata) {
+        if (StringUtils.isEmpty(vueSource)) {
+            return new UnpackResult(false, vueSource, "Vue 源码为空");
+        }
+        String url = resolveEndpointUrl("finalize-static-fields");
+        JSONObject body = new JSONObject();
+        body.put("vueSource", vueSource);
+        if (tableMetadata != null && !tableMetadata.isEmpty()) {
+            body.put("tableMetadata", tableMetadata);
+        }
+        try {
+            JSONObject resObj = post(url, body, 120000);
+            if (resObj == null) {
+                return new UnpackResult(false, vueSource, "静态字段收尾服务无响应");
+            }
+            if (!Boolean.TRUE.equals(resObj.getBoolean("success"))) {
+                String error = resObj.getString("error");
+                return new UnpackResult(false, vueSource, StringUtils.isNotEmpty(error) ? error : "静态字段收尾失败");
+            }
+            boolean changed = Boolean.TRUE.equals(resObj.getBoolean("changed"));
+            String resultSource = resObj.getString("vueSource");
+            return new UnpackResult(changed, StringUtils.isNotEmpty(resultSource) ? resultSource : vueSource, null);
+        } catch (ServiceException se) {
+            throw se;
+        } catch (Exception e) {
+            log.error("调用编译服务 finalize-static-fields 异常, URL: {}", url, e);
+            throw new ServiceException("静态字段收尾服务不可用：" + e.getMessage());
         }
     }
 

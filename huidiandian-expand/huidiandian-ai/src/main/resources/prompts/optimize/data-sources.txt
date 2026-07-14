@@ -30,12 +30,82 @@ const userStore = useUserStore()
 // userStore.name        — 用户登录名
 // userStore.nickName    — 用户昵称（显示用）
 // userStore.avatar      — 头像 URL
-// userStore.roles       — 角色列表 [string]
+// userStore.roles       — 角色列表 [string]，如 ['admin', 'common']
 // userStore.permissions — 权限列表 [string]
-
-// 示例：根据角色控制按钮显隐
-const canEdit = computed(() => userStore.roles.includes('admin'))
 ```
+
+#### 4.2.1 按角色判断显示不同区域（系统默认能力）
+低代码页面常见需求：填报区 / 审核区 / 只读区等按当前用户角色切换。优先用下列平台能力，禁止自造「查角色接口」。
+
+```javascript
+import { computed } from 'vue'
+import useUserStore from '@/store/modules/user'
+import auth from '@/plugins/auth'
+
+const userStore = useUserStore()
+
+// 方式一：直接判断角色编码（角色编码必须来自需求或系统已有角色，勿臆造）
+const isAdmin = computed(() => userStore.roles.includes('admin'))
+const isAuditor = computed(() => userStore.roles.includes('auditor')) // 以实际角色编码为准
+
+// 方式二：auth 插件（admin 超管会自动放行）
+const canAudit = computed(() => auth.hasRole('auditor') || auth.hasRoleOr(['leader', 'admin']))
+```
+
+```html
+<!-- template：按角色显示不同区域 -->
+<div v-if="isAdmin || userStore.roles.includes('clerk')">申请人填报区 …</div>
+<div v-if="canAudit">审核人操作区 …
+  <el-button type="primary" @click="handleAudit">审核</el-button>
+</div>
+<div v-if="userStore.roles.includes('viewer')">只读浏览区 …</div>
+
+<!-- 也可用指令（无权限时移除 DOM） -->
+<el-button v-hasRole="['admin','auditor']">仅管理员/审核人可见</el-button>
+```
+
+约定：
+- 角色编码以「修改需求说明」或页面已有写法为准；未指定时可用 `admin` 作超管示例，但业务角色不要乱编拼音码。
+- 区域显隐优先用 `v-if` + `computed`；权限字符用 `v-hasPermi` / `auth.hasPermi`，与角色区分开。
+- 不要为「读当前角色」再调后端 API，`userStore.roles` 已在登录后可用。
+
+#### 4.2.2 业务数据审核状态说明（系统默认字段 audit_status）
+启用流程的业务表普遍带字符串字段 `audit_status`（或页面绑定的同义属性）。展示与逻辑必须按下列取值，禁止自造状态码或把数字写成布尔：
+
+| 取值 | 含义 | 常见展示 |
+|------|------|----------|
+| `'0'` 或空/`undefined` | 待提交 | 灰色 Tag「待提交」 |
+| `'1'` | 审核中 | 警告色 Tag「审核中」 |
+| `'2'` | 已通过 | 成功色 Tag「已通过」 |
+| `'3'` | 已驳回 | 危险色 Tag「已驳回」 |
+
+```html
+<!-- 列表/详情标签示例 -->
+<el-tag v-if="row.audit_status == '0' || !row.audit_status" type="info">待提交</el-tag>
+<el-tag v-else-if="row.audit_status == '1'" type="warning">审核中</el-tag>
+<el-tag v-else-if="row.audit_status == '2'" type="success">已通过</el-tag>
+<el-tag v-else-if="row.audit_status == '3'" type="danger">已驳回</el-tag>
+```
+
+```html
+<!-- 操作按钮与状态联动（平台列表页惯例） -->
+<el-button v-if="!['1','2'].includes(row.audit_status)" @click="handleUpdate(row)">修改</el-button>
+<el-button v-if="row.audit_status == '0' || !row.audit_status" @click="handleSubmit(row)">提交审核</el-button>
+<el-button v-if="row.audit_status == '1'" @click="handleAudit(row)">审核</el-button>
+<el-button v-if="!['1','2'].includes(row.audit_status)" @click="handleDelete(row)">删除</el-button>
+```
+
+```sql
+-- 自定义数据服务 SQL 过滤示例（字段名以模型白名单为准）
+-- 待办/待审：audit_status = '1'
+-- 已通过：audit_status = '2'
+WHERE t.del_flag = '0' AND t.audit_status = '1'
+```
+
+约定：
+- 比较时用字符串（`'0'`/`'1'`…），不要用数字 `0/1` 或布尔。
+- SQL 中的物理列名以模型字段白名单为准（常见为 `audit_status`）；SELECT 给前端绑定需小驼峰时可 `AS auditStatus`。
+- 「审核」操作通常还要叠角色判断（如仅审核角色可见审核区），与上一节配合使用。
 
 #### 4.3 部门树数据 (`/system/user/deptTree`)
 用于获取系统组织架构的部门树，返回格式为 `[{ id, label, children }]`。

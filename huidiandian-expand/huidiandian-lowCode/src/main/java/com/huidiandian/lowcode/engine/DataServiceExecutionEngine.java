@@ -21,6 +21,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.beans.factory.annotation.Value;
 import org.apache.rocketmq.spring.core.RocketMQTemplate;
 import com.huidiandian.lowcode.dto.DataServiceLogDTO;
+import com.huidiandian.lowcode.helper.DataServiceSqlNormalizer;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 
 import java.util.Collections;
@@ -232,6 +233,7 @@ public class DataServiceExecutionEngine {
             if (StringUtils.isEmpty(sql)) {
                 throw new ServiceException("自定义数据服务[" + code + "]未配置SQL！");
             }
+            sql = DataServiceSqlNormalizer.normalize(sql);
             sql = normalizeDataServiceSql(sql);
 
             // 修正查询判断逻辑：支持括号开头（如 UNION 场景）、SELECT、SHOW、DESC、DESCRIBE、EXPLAIN 等

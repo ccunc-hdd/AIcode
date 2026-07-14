@@ -8,7 +8,7 @@ console.log("##          LOWCODE BUILD SERVICE              ##");
 console.log("#################################################");
 
 const { buildPage, validateVueSource } = require('./build.js');
-const { unpackVueSource } = require('./unpack.js');
+const { unpackVueSource, finalizeStaticFieldExpansion } = require('./unpack.js');
 
 const app = express();
 app.use(cors());
@@ -57,13 +57,13 @@ app.post('/unpack-components', async (req, res) => {
         logToFile('[SECURITY ERROR] Unauthorized unpack-components attempt');
         return res.status(401).json({ error: 'Unauthorized access' });
     }
-    const { vueSource } = req.body;
+    const { vueSource, tableMetadata } = req.body;
     if (!vueSource) {
         return res.status(400).json({ error: 'Missing vueSource' });
     }
     try {
         logToFile('[UNPACK] Unpacking lc-* components...');
-        const result = unpackVueSource(vueSource);
+        const result = unpackVueSource(vueSource, tableMetadata || null);
         if (!result.unpacked) {
             logToFile(`[UNPACK] No lc-* components unpacked: ${result.message}`);
             return res.json({ success: true, unpacked: false, vueSource: result.vueSource, message: result.message });
@@ -73,6 +73,29 @@ app.post('/unpack-components', async (req, res) => {
     } catch (err) {
         let errorMsg = stripAnsi(err.message || String(err));
         logToFile(`[UNPACK ERROR] ${errorMsg}`);
+        res.json({ success: false, error: errorMsg });
+    }
+});
+
+/** W4 之后再次机械展开：把残留的 activeColumns/listColumns v-for 写成可编辑静态字段 */
+app.post('/finalize-static-fields', async (req, res) => {
+    const token = req.headers['x-build-token'];
+    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
+    if (token !== BUILD_SECRET_TOKEN) {
+        logToFile('[SECURITY ERROR] Unauthorized finalize-static-fields attempt');
+        return res.status(401).json({ error: 'Unauthorized access' });
+    }
+    const { vueSource, tableMetadata } = req.body;
+    if (!vueSource) {
+        return res.status(400).json({ error: 'Missing vueSource' });
+    }
+    try {
+        const result = finalizeStaticFieldExpansion(vueSource, tableMetadata || null);
+        logToFile(`[FINALIZE] static fields changed=${!!result.changed}${result.reason ? ' reason=' + result.reason : ''}`);
+        res.json({ success: true, changed: !!result.changed, vueSource: result.vueSource, reason: result.reason || null });
+    } catch (err) {
+        let errorMsg = stripAnsi(err.message || String(err));
+        logToFile(`[FINALIZE ERROR] ${errorMsg}`);
         res.json({ success: false, error: errorMsg });
     }
 });

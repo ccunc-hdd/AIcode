@@ -4,7 +4,6 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
@@ -93,15 +92,17 @@ public class LowcodeAgentDataServiceStep {
         return services;
     }
 
+    /**
+     * 纯增量落库：不删不替；code 已存在则跳过；仅 insert 新服务。
+     */
     public void persist(LowcodeConversionContext ctx, List<SysLcDataService> services) {
         SysLcPageSource source = ctx.getSource();
         if (services == null || services.isEmpty()) {
-            sysLcDataServiceService.physicalDeleteByPageIdAndType(source.getId(), "2");
-            sseHelper.sendProgress(ctx.getEmitter(), "info", "该页面无需注册自定义数据服务。");
+            sseHelper.sendProgress(ctx.getEmitter(), "info", "无需新增数据服务。");
             sseHelper.sendProgress(ctx.getEmitter(), "dataServiceSaved", "0");
             return;
         }
-        sseHelper.sendProgress(ctx.getEmitter(), "progress", "正在清理并批量注册自定义数据服务...");
+        sseHelper.sendProgress(ctx.getEmitter(), "progress", "正在增量注册自定义数据服务...");
 
         Map<String, SysLcDataService> uniqueByCode = new LinkedHashMap<>();
         for (SysLcDataService service : services) {
@@ -109,13 +110,25 @@ public class LowcodeAgentDataServiceStep {
                 uniqueByCode.put(service.getCode(), service);
             }
         }
-        services = new ArrayList<>(uniqueByCode.values());
-        List<String> codes = services.stream().map(SysLcDataService::getCode).collect(Collectors.toList());
 
-        sysLcDataServiceService.physicalDeleteByPageIdAndType(source.getId(), "2");
-        sysLcDataServiceService.physicalDeleteByCodes(codes);
+        List<SysLcDataService> toInsert = new ArrayList<>();
+        int skipped = 0;
+        for (SysLcDataService s : uniqueByCode.values()) {
+            if (sysLcDataServiceService.selectSysLcDataServiceByCode(s.getCode()) != null) {
+                skipped++;
+                continue;
+            }
+            toInsert.add(s);
+        }
 
-        for (SysLcDataService s : services) {
+        if (toInsert.isEmpty()) {
+            sseHelper.sendProgress(ctx.getEmitter(), "info",
+                    "数据服务均为已存在编码，已跳过 " + skipped + " 个，未做删除或覆盖。");
+            sseHelper.sendProgress(ctx.getEmitter(), "dataServiceSaved", "0");
+            return;
+        }
+
+        for (SysLcDataService s : toInsert) {
             s.setId(IdUtils.getSnowflakeId());
             s.setPageId(source.getId());
             s.setType("2");
@@ -123,6 +136,7 @@ public class LowcodeAgentDataServiceStep {
             s.setDelFlag("0");
             s.setCreateBy(source.getCreateBy() != null ? source.getCreateBy() : "admin");
             s.setUpdateBy(source.getUpdateBy() != null ? source.getUpdateBy() : "admin");
+            s.setName(dataServiceHelper.resolveChineseServiceName(s.getCode(), s.getName()));
 
             JSONObject aiConfig = new JSONObject();
             aiConfig.put("selectedModules", new JSONArray());
@@ -137,8 +151,10 @@ public class LowcodeAgentDataServiceStep {
             configObj.put("aiConfig", aiConfig);
             s.setConfigJson(configObj.toJSONString());
         }
-        sysLcDataServiceService.batchInsertSysLcDataService(services);
-        sseHelper.sendProgress(ctx.getEmitter(), "info", "数据服务接口批量注册成功！");
-        sseHelper.sendProgress(ctx.getEmitter(), "dataServiceSaved", String.valueOf(services.size()));
+        sysLcDataServiceService.batchInsertSysLcDataService(toInsert);
+        sseHelper.sendProgress(ctx.getEmitter(), "info",
+                "数据服务增量注册成功：新增 " + toInsert.size() + " 个"
+                        + (skipped > 0 ? "，跳过已存在 " + skipped + " 个" : "") + "。");
+        sseHelper.sendProgress(ctx.getEmitter(), "dataServiceSaved", String.valueOf(toInsert.size()));
     }
 }
