@@ -17,6 +17,7 @@
                 :data="treeData"
                 :props="treeProps"
                 node-key="id"
+                :indent="0"
                 :expand-on-click-node="false"
                 highlight-current
                 default-expand-all
@@ -1897,6 +1898,77 @@ defineExpose({ handleEdit, handleView, handleAdd })
 
 .lc-tree-component {
   background: transparent;
+
+  /* 整棵子树为一块，margin 落在兄弟节点之间 */
+  > :deep(.el-tree-node) {
+    margin-bottom: 10px;
+  }
+
+  > :deep(.el-tree-node:last-child) {
+    margin-bottom: 0;
+  }
+
+  /* 子级整体左移，边框随层级缩进，而不是只增大卡片内 padding */
+  :deep(.el-tree-node__children) {
+    padding-left: 14px;
+    margin-top: 10px;
+    overflow: visible;
+  }
+
+  :deep(.el-tree-node__children > .el-tree-node) {
+    margin-bottom: 10px;
+  }
+
+  :deep(.el-tree-node__children > .el-tree-node:last-child) {
+    margin-bottom: 0;
+  }
+
+  :deep(.el-tree-node__content) {
+    height: auto;
+    min-height: 44px;
+    padding: 12px 14px;
+    border: 1px solid var(--el-border-color-light, #e4e7ed);
+    border-radius: 8px;
+    background: var(--el-bg-color, #fff);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
+    transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  :deep(.el-tree-node__content:hover) {
+    background: var(--el-fill-color-light, #f5f7fa);
+    border-color: var(--el-border-color, #dcdfe6);
+  }
+
+  :deep(.el-tree-node.is-current > .el-tree-node__content),
+  :deep(.el-tree--highlight-current .el-tree-node.is-current > .el-tree-node__content) {
+    background-color: var(--el-color-primary-light-9, #ecf5ff) !important;
+    border-color: var(--el-color-primary, #409eff);
+    color: var(--el-text-color-primary);
+    box-shadow: none;
+  }
+
+  :deep(.el-tree-node__expand-icon) {
+    flex-shrink: 0;
+    color: var(--el-text-color-secondary, #909399);
+    font-size: 14px;
+    padding: 0 4px 0 0;
+  }
+
+  :deep(.el-tree-node__expand-icon.is-leaf) {
+    color: transparent;
+    cursor: default;
+  }
+
+  :deep(.el-tree-node__label) {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 14px;
+    color: var(--el-text-color-primary);
+    line-height: 1.4;
+  }
 }
 
 .tree-toggle-handle {
