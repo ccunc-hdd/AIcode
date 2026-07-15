@@ -202,21 +202,26 @@ public class LowcodeAgentProperties {
     public static class Write {
         /** 一键编写 W3 成功后自动解包 lc-* 组件为可编辑源码 */
         private boolean autoUnpackLcComponents = true;
-        /** 解包后自动执行 W4 AI 优化（按 W1 需求整理页面） */
+        /** 解包后自动执行 W4 AI 优化（按 W1 需求整理页面）；大页面慢时可关掉改用手动优化 */
         private boolean postUnpackOptimize = true;
-        /** W4 自纠错最大重试次数（不含首次），默认 1 以降低耗时 */
-        private int unpackOptimizeMaxRetry = 1;
+        /** W4 自纠错最大重试次数（不含首次），默认 0 以降低耗时 */
+        private int unpackOptimizeMaxRetry = 0;
         /** W4 提示词中省略 <style> 区块（输出后自动合并原样式） */
         private boolean unpackOptimizeStripStyle = true;
         /** W4 仅向 LLM 发送 W1 mapping_json 摘要，而非全文 */
         private boolean unpackOptimizeCompactRequirement = true;
         /**
-         * 无 TODO[unpack] 且源码超过阈值时跳过 W4（机械解包结果已可编辑）。
-         * 有 TODO 或页面较小时仍会执行优化。
+         * W4 使用 SEARCH/REPLACE 增量补丁（与页面优化相同），避免整页重写。
+         * 打开后输出 token 大幅下降，显著降低卡顿。
+         */
+        private boolean unpackOptimizePatchMode = true;
+        /**
+         * 无 TODO[unpack] 时跳过 W4（机械解包已可编辑；布局应在 W3 完成）。
+         * 配合 unpackOptimizeSkipMinChars：源码长度 &gt;= 阈值才跳过；默认 0 表示无 TODO 一律跳过。
          */
         private boolean unpackOptimizeSkipWhenNoTodos = true;
-        /** 配合 skip-when-no-todos：源码字符数达到该阈值才跳过 */
-        private int unpackOptimizeSkipMinChars = 50000;
+        /** 配合 skip-when-no-todos：无 TODO 且源码字符数 &gt;= 该阈值才跳过；0 = 无 TODO 一律跳过 */
+        private int unpackOptimizeSkipMinChars = 0;
 
         public boolean isAutoUnpackLcComponents() {
             return autoUnpackLcComponents;
@@ -256,6 +261,14 @@ public class LowcodeAgentProperties {
 
         public void setUnpackOptimizeCompactRequirement(boolean unpackOptimizeCompactRequirement) {
             this.unpackOptimizeCompactRequirement = unpackOptimizeCompactRequirement;
+        }
+
+        public boolean isUnpackOptimizePatchMode() {
+            return unpackOptimizePatchMode;
+        }
+
+        public void setUnpackOptimizePatchMode(boolean unpackOptimizePatchMode) {
+            this.unpackOptimizePatchMode = unpackOptimizePatchMode;
         }
 
         public boolean isUnpackOptimizeSkipWhenNoTodos() {

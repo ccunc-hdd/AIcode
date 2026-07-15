@@ -10,12 +10,16 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 import com.huidiandian.ai.domain.vo.PageOptimizeReqVo;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeBuildServiceClient;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeFieldNameCorrector;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePatchApplier;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePromptHelper;
 import com.huidiandian.ai.util.PromptVarsUtil;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentLlmClient;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcModelColumn;
+import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo;
 import com.huidiandian.lowcode.service.ISysLcModelService;
@@ -29,6 +33,7 @@ import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcDataServiceService;
 import com.alibaba.fastjson2.JSON;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -114,36 +119,62 @@ public class PageOptimizeController extends BaseController {
                     return;
                 }
 
-                // 2. 页面优化功能不再加载组件说明文档，传空字符串
+                // 2. 页面已解包为平铺 Vue，不加载 lc 组件文档
                 String componentDocs = "";
+                String pageCategory = firstNonBlank(vo.getPageCategory(), page.getPageCategory());
+                String modelId = firstNonBlank(vo.getModelId(), page.getModelId());
 
-                // 3. 获取并渲染 {target_node_detail_templates} 后的数据
-                String detailTemplatesPlaceholder = "{target_node_detail_templates}";
-                String renderedDetailTemplates = promptVarsUtil.replaceAll(
-                        detailTemplatesPlaceholder,
-                        vo.getPageCategory(),
-                        vo.getModelId(),
-                        vo.getTemplateId(),
-                        null, null, null, null);
-
-                // 4. 组装 AI Prompt（从外部模板文件加载，避免硬编码）
+                // 3. 先扩写修改需求，再生成增量补丁
                 String lcListSlotContext = buildLcListSlotContext(vo.getLcListSlotInfo());
                 String dataServiceContext = buildDataServiceContext(vo.getSelectedDataServices(), vo.getRequirement());
+                Map<String, String> commentToColumn = new LinkedHashMap<>();
+                Set<String> allowedColumns = new LinkedHashSet<>();
+                fillFieldCorrectionMaps(page, vo, commentToColumn, allowedColumns);
+
+                String expandedRequirement = expandOptimizeRequirement(page.getVueSource(), vo.getRequirement(),
+                        pageCategory, modelId, vo.getTemplateId(), emitter);
+                if (StringUtils.isEmpty(expandedRequirement)) {
+                    expandedRequirement = vo.getRequirement();
+                }
 
                 String userPrompt = promptHelper.buildUserPrompt(
-                        vo.getRequirement(),
-                        renderedDetailTemplates,
+                        expandedRequirement,
                         componentDocs,
                         page.getVueSource(),
                         dataServiceContext)
                         .replace("{lc_list_slot_context}", lcListSlotContext);
+                userPrompt = promptVarsUtil.replaceAll(
+                        userPrompt,
+                        pageCategory,
+                        modelId,
+                        vo.getTemplateId(),
+                        null, null, null, null);
 
                 String systemPrompt = promptHelper.getSystemPrompt();
 
                 sseHelper.sendProgress(emitter, "progress", "正在调用 AI 生成增量补丁（未开启思考模式）...");
 
-                // 5. 强制关闭 thinking；只让模型返回 SEARCH/REPLACE 差异
-                String result = agentLlmClient.generate("page-optimize", systemPrompt, userPrompt, 0, 0.5, false);
+                // 4. 强制关闭 thinking；温度对齐解包优化，降低理解漂移
+                String result = agentLlmClient.generate("page-optimize", systemPrompt, userPrompt, 0, 0.3, false);
+
+                // 未解析到补丁时，强制格式提醒后重试一次
+                if (StringUtils.isNotEmpty(result) && PageOptimizePatchApplier.parsePatches(result).isEmpty()
+                        && !looksLikeFullVue(result)) {
+                    sseHelper.sendProgress(emitter, "progress", "未识别到差异块，正在按强制格式重试一次...");
+                    String retryPrompt = userPrompt + "\n\n【格式纠正 — 强制】上一次输出无效。"
+                            + "现在禁止解释、禁止完整 Vue、禁止 checklist。"
+                            + "必须立刻输出至少一个如下差异块（定界符逐字一致）：\n"
+                            + "<<<<<<< SEARCH\n"
+                            + "（源码原文一行或多行）\n"
+                            + "=======\n"
+                            + "（替换后内容）\n"
+                            + ">>>>>>> REPLACE\n";
+                    String retryResult = agentLlmClient.generate(
+                            "page-optimize-retry", systemPrompt, retryPrompt, 1, 0.2, false);
+                    if (StringUtils.isNotEmpty(retryResult)) {
+                        result = retryResult;
+                    }
+                }
 
                 if (StringUtils.isEmpty(result)) {
                     sseHelper.sendProgress(emitter, "error", "AI 优化未返回有效结果");
@@ -186,19 +217,36 @@ public class PageOptimizeController extends BaseController {
                         sseHelper.sendProgress(emitter, "progress", "⚠️ 数据服务保存失败，将继续应用页面补丁: " + ex.getMessage());
                     }
 
-                    // 2. 应用 SEARCH/REPLACE 差异到原页面源码，再回填完整结果
+                    // 2. 应用 SEARCH/REPLACE；若模型误返回整页 Vue 则降级整页替换
                     String originalVue = page.getVueSource() != null ? page.getVueSource() : "";
                     PageOptimizePatchApplier.ApplyResult applyResult =
                             PageOptimizePatchApplier.apply(originalVue, result);
-                    if (!applyResult.isSuccess()) {
+                    if (applyResult.isSuccess()) {
+                        sseHelper.sendProgress(emitter, "progress",
+                                "已成功应用 " + applyResult.getAppliedCount() + " 处增量修改");
+                        String corrected = PageOptimizeFieldNameCorrector.correct(
+                                applyResult.getSource(), commentToColumn, allowedColumns, vo.getRequirement());
+                        if (!corrected.equals(applyResult.getSource())) {
+                            sseHelper.sendProgress(emitter, "progress",
+                                    "已按模型字段白名单纠回 AI 臆造的字段英文名");
+                        }
+                        sseHelper.sendProgress(emitter, "success", corrected);
+                    } else if (PageOptimizePatchApplier.parsePatches(result).isEmpty() && looksLikeFullVue(result)) {
+                        String fullVue = LowcodeVueTextUtil.cleanCodeBlock(result);
+                        sseHelper.sendProgress(emitter, "progress",
+                                "未解析到差异块，但识别到完整 Vue，已按整页结果回填");
+                        String corrected = PageOptimizeFieldNameCorrector.correct(
+                                fullVue, commentToColumn, allowedColumns, vo.getRequirement());
+                        sseHelper.sendProgress(emitter, "success", corrected);
+                    } else {
                         String errDetail = applyResult.getErrors().isEmpty()
                                 ? "未能应用任何差异块"
                                 : String.join("；", applyResult.getErrors());
-                        sseHelper.sendProgress(emitter, "error", "页面补丁应用失败：" + errDetail);
-                    } else {
-                        sseHelper.sendProgress(emitter, "progress",
-                                "已成功应用 " + applyResult.getAppliedCount() + " 处增量修改");
-                        sseHelper.sendProgress(emitter, "success", applyResult.getSource());
+                        log.warn("页面优化补丁失败 templateId={} detail={} preview={}",
+                                vo.getTemplateId(), errDetail, previewAiOutput(result));
+                        sseHelper.sendProgress(emitter, "error",
+                                "页面补丁应用失败：" + errDetail
+                                        + "。AI 输出预览：" + previewAiOutput(result));
                     }
                 }
             } catch (Exception e) {
@@ -210,6 +258,156 @@ public class PageOptimizeController extends BaseController {
         });
 
         return emitter;
+    }
+
+    /**
+     * 与 PromptVarsUtil 同源：按 pageCategory / modelId 加载字段注释→物理名，供补丁后纠错。
+     */
+    private void fillFieldCorrectionMaps(SysLcPageSource page, PageOptimizeReqVo vo,
+            Map<String, String> commentToColumn, Set<String> allowedColumns) {
+        for (SysLcModelTable table : loadTablesForCorrection(page, vo)) {
+            if (table == null || table.getId() == null) {
+                continue;
+            }
+            List<SysLcModelColumn> columns = sysLcModelService.selectModelColumnList(table.getId());
+            if (columns == null) {
+                continue;
+            }
+            for (SysLcModelColumn col : columns) {
+                if (col == null || StringUtils.isEmpty(col.getColumnName()) || "1".equals(col.getDelFlag())) {
+                    continue;
+                }
+                allowedColumns.add(col.getColumnName());
+                if (StringUtils.isNotEmpty(col.getColumnComment())) {
+                    commentToColumn.put(col.getColumnComment().trim(), col.getColumnName());
+                }
+            }
+        }
+    }
+
+    private List<SysLcModelTable> loadTablesForCorrection(SysLcPageSource page, PageOptimizeReqVo vo) {
+        List<SysLcModelTable> result = new ArrayList<>();
+        Set<String> seen = new LinkedHashSet<>();
+        Long modelId = resolveModelId(page, vo);
+        if (modelId != null) {
+            SysLcModelTable main = sysLcModelService.getModelTableById(modelId);
+            if (main != null && StringUtils.isNotEmpty(main.getTableName()) && seen.add(main.getTableName())) {
+                result.add(main);
+                if (main.getCategoryId() != null) {
+                    appendTablesByCategory(result, seen, main.getCategoryId());
+                }
+                return result;
+            }
+        }
+        Long categoryId = resolvePageCategoryId(page, vo);
+        if (categoryId != null) {
+            appendTablesByCategory(result, seen, categoryId);
+        }
+        return result;
+    }
+
+    private void appendTablesByCategory(List<SysLcModelTable> result, Set<String> seen, Long categoryId) {
+        SysLcModelTable query = new SysLcModelTable();
+        query.setCategoryId(categoryId);
+        List<SysLcModelTable> tables = sysLcModelService.selectModelTableListWithParam(query);
+        if (tables == null) {
+            return;
+        }
+        for (SysLcModelTable table : tables) {
+            if (table != null && StringUtils.isNotEmpty(table.getTableName()) && seen.add(table.getTableName())) {
+                result.add(table);
+            }
+        }
+    }
+
+    private Long resolveModelId(SysLcPageSource page, PageOptimizeReqVo vo) {
+        if (page != null && page.getModelId() != null) {
+            return page.getModelId();
+        }
+        if (vo != null && StringUtils.isNotEmpty(vo.getModelId())) {
+            try {
+                return Long.valueOf(vo.getModelId());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private Long resolvePageCategoryId(SysLcPageSource page, PageOptimizeReqVo vo) {
+        if (page != null && page.getPageCategory() != null) {
+            return page.getPageCategory();
+        }
+        if (vo != null && StringUtils.isNotEmpty(vo.getPageCategory())) {
+            try {
+                return Long.valueOf(vo.getPageCategory());
+            } catch (NumberFormatException ignored) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static String firstNonBlank(String preferred, Long fallback) {
+        if (StringUtils.isNotEmpty(preferred)) {
+            return preferred;
+        }
+        return fallback != null ? String.valueOf(fallback) : null;
+    }
+
+    private static boolean looksLikeFullVue(String raw) {
+        if (StringUtils.isEmpty(raw)) {
+            return false;
+        }
+        String cleaned = LowcodeVueTextUtil.cleanCodeBlock(raw).toLowerCase();
+        return cleaned.contains("<template") && (cleaned.contains("</template>") || cleaned.contains("<script"));
+    }
+
+    private static String previewAiOutput(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        String normalized = raw.replace('\r', ' ').replace('\n', ' ').trim();
+        if (normalized.length() <= 180) {
+            return normalized;
+        }
+        return normalized.substring(0, 180) + "...";
+    }
+
+    /**
+     * 前置步骤：把用户口语需求扩写为结构化修改清单。
+     * 失败时返回空串，由调用方回退到原文，不阻断补丁生成。
+     */
+    private String expandOptimizeRequirement(String vueSource, String requirement, String pageCategory,
+            String modelId, String templateId, SseEmitter emitter) {
+        if (StringUtils.isEmpty(requirement)) {
+            return requirement;
+        }
+        try {
+            sseHelper.sendProgress(emitter, "progress", "正在理解并扩写修改需求...");
+            String pageOutline = promptHelper.buildPageOutline(vueSource);
+            String expandUserPrompt = promptHelper.buildExpandUserPrompt(requirement, pageOutline,
+                    "{target_node_modules_columns_columnNames}");
+            expandUserPrompt = promptVarsUtil.replaceAll(
+                    expandUserPrompt, pageCategory, modelId, templateId, null, null, null, null);
+            String expanded = agentLlmClient.generate(
+                    "page-optimize-expand",
+                    promptHelper.getExpandSystemPrompt(),
+                    expandUserPrompt,
+                    0,
+                    0.2,
+                    false);
+            if (StringUtils.isEmpty(expanded)) {
+                sseHelper.sendProgress(emitter, "progress", "需求扩写无结果，将按用户原文生成补丁");
+                return "";
+            }
+            sseHelper.sendProgress(emitter, "progress", "需求已扩写为结构化修改清单");
+            return expanded.trim();
+        } catch (Exception ex) {
+            log.warn("页面优化需求扩写失败，回退原文: {}", ex.getMessage());
+            sseHelper.sendProgress(emitter, "progress", "需求扩写失败，将按用户原文生成补丁");
+            return "";
+        }
     }
 
     /**

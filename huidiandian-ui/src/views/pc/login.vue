@@ -43,7 +43,7 @@
               style="width: 100%" @change="handleAppChange">
               <template #prefix><svg-icon icon-class="build" class="el-input__icon input-icon" /></template>
               <el-option label="主管理系统" value="" />
-              <el-option v-for="item in appOptions" :key="item.appId" :label="item.appName" :value="item.appId">
+              <el-option v-for="item in appOptions" :key="item.appId" :label="item.appName" :value="item.appKey">
                 <span style="float: left">{{ item.appName }}</span>
                 <span style="float: right; color: #9ca3af; font-size: 12px; margin-left: 10px">{{ item.appKey }}</span>
               </el-option>
@@ -104,12 +104,14 @@ import Cookies from "js-cookie"
 import { encrypt, decrypt } from "@/utils/jsencrypt"
 import useUserStore from '@/store/modules/user'
 import usePermissionStore from '@/store/modules/permission'
+import useSettingsStore from '@/store/modules/settings'
 import defaultSettings from '@/settings'
 
 const title = ref(import.meta.env.VITE_APP_TITLE)
-const footerContent = defaultSettings.footerContent
 const userStore = useUserStore()
 const permissionStore = usePermissionStore()
+const settingsStore = useSettingsStore()
+const footerContent = computed(() => settingsStore.footerContent || defaultSettings.footerContent)
 const route = useRoute()
 const router = useRouter()
 const { proxy } = getCurrentInstance()
@@ -158,15 +160,15 @@ function handleLogin() {
         Cookies.remove("rememberMe", { path: '/' })
       }
 
-      // 如果选择了子应用，在 sessionStorage 中设置 App-Id 以便 request 拦截器注入 X-App-Id
-      // 子应用登录模式下，App-Id 已由 permission.js 从 /app/:appKey/login 路径中提取并设置，保持不变
-      if (!isSubApp.value) {
-        const selectedApp = appOptions.value.find(app => app.appId === loginForm.value.appId)
-        if (selectedApp) {
-          sessionStorage.setItem('App-Id', selectedApp.appKey)
-        } else {
-          sessionStorage.removeItem('App-Id')
-        }
+      // 登录会话绑定的 appId 必须是 appKey（与 X-App-Id / 数据源标识一致）
+      const pathAppKey = route.params.appKey || (route.path.match(/^\/app\/([^/]+)/) || [])[1]
+      if (isSubApp.value && pathAppKey) {
+        loginForm.value.appId = pathAppKey
+        sessionStorage.setItem('App-Id', pathAppKey)
+      } else if (loginForm.value.appId) {
+        sessionStorage.setItem('App-Id', loginForm.value.appId)
+      } else if (!isSubApp.value) {
+        sessionStorage.removeItem('App-Id')
       }
 
       userStore.login(loginForm.value).then(() => {
@@ -215,10 +217,9 @@ function handleLogin() {
 }
 
 function handleAppChange(val) {
-  // 切换应用时，重新获取验证码，因为验证码可能与数据源绑定（虽然目前在主库，但为了保险）
-  const selectedApp = appOptions.value.find(app => app.appId === val)
-  if (selectedApp) {
-    sessionStorage.setItem('App-Id', selectedApp.appKey)
+  // val 即为 appKey；切换后刷新验证码（与目标库配置一致）
+  if (val) {
+    sessionStorage.setItem('App-Id', val)
   } else {
     sessionStorage.removeItem('App-Id')
   }
@@ -277,11 +278,19 @@ function getWebsiteConfig() {
   })
 }
 
+// 子应用登录页：先同步 App-Id，再拉系统默认信息/验证码/布局配置，避免 request 默认带 _MAIN_ 打到主库
+const pathAppKey = route.params.appKey || (route.path.match(/^\/app\/([^/]+)/) || [])[1]
+if (isSubApp.value && pathAppKey) {
+  sessionStorage.setItem('App-Id', pathAppKey)
+}
+
 getCode()
 getCookie()
 getSystemName()
 getAppList()
 getWebsiteConfig()
+// 加载布局配置中的 footerContent（与布局抽屉保存的 sys.index.layoutSet 对齐）
+settingsStore.getLayoutSettings()
 </script>
 
 <style lang='scss' scoped>

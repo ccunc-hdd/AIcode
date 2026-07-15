@@ -124,14 +124,12 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
             isPlatformAdmin = SecurityUtils.isAdmin(loginUser.getId());
         }
 
-        // 兜底：如果依然没有 appId，且未被显式指明为主环境操作，尝试从当前登录会话中通过 Token 提取所属应用身份
-        if (StringUtils.isEmpty(targetAppId) && !isExplicitMain && loginUser != null && StringUtils.isNotEmpty(loginUser.getAppId())) {
-            // 【核心修复】如果用户是实施者或平台超管，且当前请求未带 App 标识（Head/Param/Referer 均无），
-            // 则应默认视为访问主应用（Master），不应强行切换到其上次或共享 Session 中绑定的子库。
-            // 只有普通子应用用户（其 ID 仅在子库有意义）才进行强制兜底。
-            if (!hasImplementerRole && !isPlatformAdmin) {
-                targetAppId = loginUser.getAppId();
-            }
+        // 兜底：未带 App 标识且未显式声明主库时，用会话绑定的 appId 切库。
+        // 子应用会话（含实施者在该子应用登录）必须回本库，否则 getInfo 会在主库算 permissions 得到空集。
+        // 主应用会话（loginUser.appId 为空）不走此兜底；显式 _MAIN_ 也不走。
+        if (StringUtils.isEmpty(targetAppId) && !isExplicitMain && loginUser != null
+                && StringUtils.isNotEmpty(loginUser.getAppId())) {
+            targetAppId = loginUser.getAppId();
         }
 
         // 2. 检查是否为放行的匿名接口
@@ -166,7 +164,7 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
         }
 
         // 5. 情况处理
-        // 情况 A：访问主库 (targetAppId 为空)
+        // 情况 A：访问主库 (targetAppId 为空；含显式 _MAIN_)
         if (StringUtils.isEmpty(targetAppId)) {
             // 匿名接口允许访问 (Requirement 5)
             if (isAnonymous) {
@@ -177,21 +175,19 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
             if (loginUser == null || loginUser.getUser() == null) {
                 throw new ServiceException(AppMessageConstants.USER_NOT_LOGIN, HttpStatus.UNAUTHORIZED);
             }
-            // 允许：1.平台超管； 2.具备实施者角色（不论 session 状态）； 3.当前子应用的实际创建者
-            if (isMainAppSuperAdmin || hasImplementerRole || isCreatorOfCurrentApp) {
-                APP_DS_SET.remove();
-                return true;
-            }
-            // 如果用户本身属于子应用，但在访问主库路径（未带 X-App-Id），自动切换回其所属的子库
-            // 这确保了 getInfo/getRouters 等通用接口在子应用会话下能正确指向其本库
-            if (!isMainAppLogin) {
+            // 子应用会话未显式访问主库时，绝不能留在主库（实施者/超管同理）
+            if (!isMainAppLogin && !isExplicitMain) {
                 DynamicDataSourceContextHolder.setDataSourceType(loginUser.getAppId());
                 APP_DS_SET.set(Boolean.TRUE);
                 return true;
             }
-            // 默认主应用用户允许访问
-            APP_DS_SET.remove();
-            return true;
+            // 允许访问主库：1.平台超管；2.实施者；3.当前子应用创建者（主会话回访）；4.主应用用户
+            if (isMainAppSuperAdmin || hasImplementerRole || isCreatorOfCurrentApp || isMainAppLogin) {
+                APP_DS_SET.remove();
+                return true;
+            }
+            // 子应用会话却显式要求主库：无主库身份时拒绝
+            throw new ServiceException(AppMessageConstants.APP_ACCESS_DENIED, HttpStatus.WARN);
         }
 
         // 情况 B：访问子库 (targetAppId 不为空)

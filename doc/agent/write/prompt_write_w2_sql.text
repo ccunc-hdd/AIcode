@@ -11,6 +11,8 @@
 
 ## 0. 成功标准
 - 为 W1 规划的全部服务编写 SQL：包括 `api_stats_*`、`api_chart_*`、`api_native_*`。
+- **⚠️ CRITICAL — 服务字段须支撑 W1 视觉展示**：编写 SQL 前阅读 W1 `layoutNotes`、`layoutZones`、`nativeBlocks[]` 与 `visualStyle`，返回字段别名（camelCase）须与 `valueKeys`/`chartKeys`/`dataKeys` 一致，且能支撑设计说明中描述的指标含义（如「待审核数」「本月新增」须对应明确聚合逻辑）。
+- 若 W1 `services[]` 含 `slot`/`label`，在理解口径时关联对应业务区域，但 SQL 输出格式不变（仍只写 `-- service: {code}`）。
 - **⚠️ CRITICAL - 所有 SQL 中引用的物理表名必须 100% 来自附录 A（W1 编排方案）中已确认的 tableName，绝对禁止在 SQL 中使用任何 W1 未提及的表名！** 如果需要多表关联，只能使用 W1 mapping_json 中 components[]、subTables[]、nativeBlocks[] 里已出现的表名。
 - **⚠️ CRITICAL - 所有物理列名必须 100% 来自附录 B 的字段白名单，禁止捏造任何字段！**
 - **⚠️ CRITICAL - JOIN ON 条件中，主表别名（通常为 `t`）引用的每一列，必须在附录 B 中确认属于该主表，绝对禁止使用该表不存在的列做关联条件！**（详见第 3.5 节）
@@ -21,6 +23,7 @@
 | 占位符 | 含义 |
 |--------|------|
 | `{target_template}` | 页面名称 |
+| `{target_template_description}` | 页面设计说明（附录 C，理解指标/图表展示意图） |
 | `{target_module_tableName}` | 主表物理表名 |
 | `{child_nodes_modules_columns_columnNames}` | 字段白名单（附录 B） |
 | `[请在此处粘贴步骤W1编排方案]` | W1 分析 + mapping_json（附录 A） |
@@ -198,6 +201,8 @@ SELECT COUNT(*) AS totalCount, SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) A
 - [ ] **⚠️ CRITICAL — 时间函数比较列**：WHERE 子句中所有 `DATE_ADD`/`DATE_SUB`/`DATEDIFF` 等时间函数均有物理列与之比较（如 `t.deadline <= DATE_ADD(CURDATE(), INTERVAL 3 DAY)`），不存在独立的时间函数表达式。
 - [ ] **⚠️ CRITICAL — 单服务 SQL 表数**：每个 `-- service:` 下仅包含最多 2 个物理表的子查询；跨多表统计已拆分为多个独立 stats 服务（如 `api_stats_overview`、`api_stats_overview_2`），不存在 3 表及以上的超长单行多子查询 SQL。
 - [ ] **⚠️ CRITICAL — 禁止分页语法**：所有 SQL 中不存在 `LIMIT`、`OFFSET` 关键字。
+- [ ] `api_native_*` SQL 返回的字段名与 W1 `nativeBlocks[].dataKeys` 完全匹配。
+- [ ] **CRITICAL — 指标语义**：`api_stats_*`/`api_chart_*` 的聚合维度与别名，与 W1 `layoutNotes` 及附录 C 设计说明中的统计口径一致。
 
 ---
 
@@ -208,6 +213,9 @@ SELECT COUNT(*) AS totalCount, SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) A
 
 ## 附录 B：物理字段白名单
 `{child_nodes_modules_columns_columnNames}`
+
+## 附录 C：页面设计说明
+`{target_template_description}`
 
 **开始编写 stats/chart/native SQL：**
 ```

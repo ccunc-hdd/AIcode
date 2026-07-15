@@ -9,12 +9,19 @@ export function login(username, password, code, uuid, appId) {
     uuid,
     appId
   }
+  const headers = {
+    isToken: false,
+    repeatSubmit: false
+  }
+  // 子应用登录必须带上 X-App-Id，后端拦截器才能在鉴权前切到子库（勿依赖 sessionStorage）
+  if (appId && appId !== '_MAIN_') {
+    headers['X-App-Id'] = appId
+  } else {
+    headers['X-App-Id'] = '_MAIN_'
+  }
   return request({
     url: '/login',
-    headers: {
-      isToken: false,
-      repeatSubmit: false
-    },
+    headers,
     method: 'post',
     data: data
   })

@@ -9,15 +9,29 @@
 
 #### 4.1 分类树数据 (`/system/categoryTree/tree`)
 用于获取指定分类类型的树形结构数据，返回格式为 `[{ id, label, children }]`。
+
+**`categoryType` 命名规则（CRITICAL，写错则查不到数据）**：
+- **唯一合法格式**：`{物理表英文名}_{字段英文名}`，中间一个下划线直接拼接。
+  - 表单/下拉选项：`{tableName}_{columnName}`，例：`lc_nrfb_lanmu`（表 `lc_nrfb` + 字段 `lanmu`）
+  - 列表左树：`{treeTableName || tableName}_{treeRelationField}`，例：`lc_gzjh_jhlx`
+- 表名、字段名必须与页面源码 / 模型元数据中的**完整英文物理名**一致；若表名本身含 `lc_` 前缀，前缀属于表名的一部分，不要拆掉也不要再额外加一层 `lc_`。
+- **严禁**：首字母缩写、拼音简称、臆造编码、占位符（如 `nrfl`、`jhlxCode`、`categoryTypeCode`、`xxxType`）。
+- 不确定时：只允许复用源码里已有的 `categoryType` 字面量，或按「表名_字段英文名」从源码中的 `tableName` / `treeTableName` / `treeRelationField` / `columnName` 拼出；禁止凭中文含义猜编码。
+
 ```javascript
-// 方式一：直接调接口
-const res = await request({ url: '/system/categoryTree/tree', method: 'get', params: { categoryType: '表名_字段名' } })
+// 方式一：直接调接口（categoryType 必须是「表名_字段英文名」）
+const res = await request({
+  url: '/system/categoryTree/tree',
+  method: 'get',
+  params: { categoryType: 'lc_nrfb_lanmu' } // ✅ 正确：lc_nrfb + _ + lanmu
+  // params: { categoryType: 'nrfl' }       // ❌ 错误：首字母/拼音缩写，查不到数据
+})
 // res.data 即为树形数组
 
 // 方式二：通过 metadataStore（带缓存和请求合并，推荐）
 import useMetadataStore from '@/store/modules/metadata'
 const metadataStore = useMetadataStore()
-const treeData = await metadataStore.getCategoryTree('categoryTypeCode')
+const treeData = await metadataStore.getCategoryTree('lc_nrfb_lanmu') // 参数规则同上
 ```
 
 #### 4.2 当前登录用户信息 (useUserStore)

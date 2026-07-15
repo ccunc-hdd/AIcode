@@ -8,6 +8,7 @@ import org.springframework.stereotype.Service;
 import com.huidiandian.common.annotation.DataSource;
 import com.huidiandian.common.constant.CacheConstants;
 import com.huidiandian.common.constant.UserConstants;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.common.core.text.Convert;
 import com.huidiandian.common.enums.DataSourceType;
@@ -224,13 +225,18 @@ public class SysConfigServiceImpl implements ISysConfigService
     }
 
     /**
-     * 设置cache key
+     * 设置cache key（按当前数据源隔离，避免主/子应用共享 Redis 时串读配置）
      * 
      * @param configKey 参数键
      * @return 缓存键key
      */
     private String getCacheKey(String configKey)
     {
+        String dsType = DynamicDataSourceContextHolder.getDataSourceType();
+        if (StringUtils.isNotEmpty(dsType))
+        {
+            return CacheConstants.SYS_CONFIG_KEY + dsType + ":" + configKey;
+        }
         return CacheConstants.SYS_CONFIG_KEY + configKey;
     }
 

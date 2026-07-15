@@ -4,6 +4,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.util.List;
+
 import org.junit.jupiter.api.Test;
 
 class PageOptimizePatchApplierTest {
@@ -93,6 +95,35 @@ class PageOptimizePatchApplierTest {
                 + "b\n"
                 + ">>>>>>> REPLACE\n"
                 + "```json\n[{}]\n```\n";
+
+        assertEquals(1, PageOptimizePatchApplier.parsePatches(ai).size());
+    }
+
+    @Test
+    void parsePatches_normalizesSplitMarkerAndHtmlEntities() {
+        String ai = ""
+                + "&lt;&lt;&lt;&lt;&lt;&lt;&lt;\n"
+                + "SEARCH\n"
+                + "old-line\n"
+                + "=======\n"
+                + "new-line\n"
+                + ">>>>>>>\n"
+                + "REPLACE\n";
+
+        List<PageOptimizePatchApplier.Patch> patches = PageOptimizePatchApplier.parsePatches(ai);
+        assertEquals(1, patches.size());
+        assertEquals("old-line", patches.get(0).getFind());
+        assertEquals("new-line", patches.get(0).getReplace());
+    }
+
+    @Test
+    void parsePatches_acceptsFullwidthChevrons() {
+        String ai = ""
+                + "＜＜＜＜＜＜＜ SEARCH\n"
+                + "foo\n"
+                + "=======\n"
+                + "bar\n"
+                + "＞＞＞＞＞＞＞ REPLACE\n";
 
         assertEquals(1, PageOptimizePatchApplier.parsePatches(ai).size());
     }

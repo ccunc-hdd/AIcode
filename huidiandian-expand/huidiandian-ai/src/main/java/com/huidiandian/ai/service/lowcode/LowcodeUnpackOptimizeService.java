@@ -15,6 +15,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeAnalysisValidator;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeBuildServiceClient;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizePatchApplier;
 import com.huidiandian.ai.service.lowcode.helper.UnpackOptimizePromptHelper;
 import com.huidiandian.ai.util.PromptVarsUtil;
 import com.huidiandian.common.utils.StringUtils;
@@ -22,10 +23,10 @@ import com.huidiandian.common.utils.StringUtils;
 /**
  * W4：解包后 AI 优化。
  *
- * 将解包后的平铺 Vue 源码连同 W1 页面编排需求再次发给 AI，按需求整理布局、
- * 落地交互并收尾 TODO[unpack]，优化后经 Vite 校验返回。
+ * <p>将解包后的平铺 Vue 源码连同 W1 页面编排需求再次发给 AI，收尾 TODO[unpack] 并串联交互。
+ * 默认使用 SEARCH/REPLACE 增量补丁（避免整页重写导致卡顿）；无 TODO 时直接跳过。
  *
- * 失败语义：W4 失败或优化后 Vite 未通过时，降级返回入参（解包版仍可编辑），不中断主流水线。
+ * <p>失败语义：W4 失败或优化后 Vite 未通过时，降级返回入参（解包版仍可编辑），不中断主流水线。
  */
 @Service
 public class LowcodeUnpackOptimizeService {
@@ -38,6 +39,10 @@ public class LowcodeUnpackOptimizeService {
     private static final int RETRY_FAILED_CODE_MAX_CHARS = 8000;
     private static final String STYLE_STRIPPED_HINT = "\n\n【样式说明】输入中已省略 <style> 区块（解包引擎已生成）。"
             + "优化时请勿改动样式逻辑；输出时不要包含 <style>，系统将自动合并原样式。";
+    private static final String PATCH_MODE_HINT = "\n\n【输出格式强制】禁止输出完整 .vue。"
+            + "只输出 SEARCH/REPLACE 差异块，格式与「页面优化」相同："
+            + "\n<<<<<<< SEARCH\n(源码原文片段)\n=======\n(替换后片段)\n>>>>>>> REPLACE"
+            + "\n重点收尾 TODO[unpack] 与未串联交互；布局壳已在 W3 完成，勿整页重排。";
 
     @Autowired
     private LowcodeAgentLlmClient agentLlmClient;
@@ -78,10 +83,10 @@ public class LowcodeUnpackOptimizeService {
         LowcodeAgentProperties.Write writeCfg = agentProperties.getWrite();
         String unpackContext = extractUnpackContext(unpackedCode);
         if (shouldSkipOptimize(unpackedCode, unpackContext, writeCfg)) {
-            log.info("W4 跳过：无 TODO[unpack] 且源码 {} 字符 >= 阈值 {}", unpackedCode.length(),
+            log.info("W4 跳过：无 TODO[unpack]（源码 {} 字符，阈值 {}）", unpackedCode.length(),
                     writeCfg.getUnpackOptimizeSkipMinChars());
             sseHelper.sendProgress(ctx.getEmitter(), "info",
-                    "解包完成，已跳过 AI 优化（无待处理项，可稍后手动「页面优化」）。");
+                    "解包完成，已跳过 AI 优化（无待处理 TODO，可稍后手动「页面优化」）。");
             return LowcodeVueTextUtil.rewriteRelativeVueComponentImports(unpackedCode);
         }
 
@@ -93,6 +98,7 @@ public class LowcodeUnpackOptimizeService {
                 ? LowcodeVueTextUtil.extractStyleBlocksRaw(unpackedCode) : "";
         String promptSource = writeCfg.isUnpackOptimizeStripStyle()
                 ? LowcodeVueTextUtil.stripStyleBlocks(unpackedCode) : unpackedCode;
+        boolean patchMode = writeCfg.isUnpackOptimizePatchMode();
 
         String systemPrompt = promptHelper.getSystemPrompt();
         String baseUserPrompt = promptHelper.buildUserPrompt(
@@ -101,8 +107,15 @@ public class LowcodeUnpackOptimizeService {
         if (writeCfg.isUnpackOptimizeStripStyle()) {
             baseUserPrompt += STYLE_STRIPPED_HINT;
         }
+        if (patchMode) {
+            baseUserPrompt += PATCH_MODE_HINT;
+            systemPrompt = systemPrompt + "\n\n【本次强制增量模式】禁止输出完整 Vue 源码；"
+                    + "只输出一个或多个 SEARCH/REPLACE 块。不要输出解释文字。";
+        }
 
-        sseHelper.sendProgress(ctx.getEmitter(), "progress", "正在按页面需求优化解包后的源码...");
+        sseHelper.sendProgress(ctx.getEmitter(), "progress",
+                patchMode ? "正在增量收尾解包项（SEARCH/REPLACE，避免整页重写）..."
+                        : "正在按页面需求优化解包后的源码...");
 
         int maxRetry = Math.max(0, writeCfg.getUnpackOptimizeMaxRetry());
         String lastError = "";
@@ -112,26 +125,43 @@ public class LowcodeUnpackOptimizeService {
             String prompt = baseUserPrompt;
             if (StringUtils.isNotEmpty(lastError)) {
                 prompt += "\n\n【上次优化未通过校验，请修正后重新输出】\n错误原因：" + lastError
-                        + "\n上次输出代码摘要：\n```vue\n" + truncateForRetry(lastFailedCode) + "\n```\n"
-                        + "请在保持解包隔离结构（实例前缀变量、类型级 wrapper 类）的前提下，仅修正报错部分后重新输出完整 .vue。";
+                        + "\n上次输出摘要：\n```\n" + truncateForRetry(lastFailedCode) + "\n```\n"
+                        + (patchMode
+                                ? "请仅用 SEARCH/REPLACE 修正报错部分；SEARCH 必须与源码原文完全一致。"
+                                : "请在保持解包隔离结构的前提下，仅修正报错部分后重新输出完整 .vue。");
             }
             String raw;
             try {
-                raw = agentLlmClient.generate("write-w4-unpack-optimize", systemPrompt, prompt, retry, W4_TEMPERATURE);
+                // 强制关闭 thinking，减少 W4 耗时（与页面优化一致）
+                raw = agentLlmClient.generate("write-w4-unpack-optimize", systemPrompt, prompt, retry,
+                        W4_TEMPERATURE, false);
             } catch (Exception e) {
                 log.warn("W4 优化调用 LLM 异常: {}", e.getMessage());
                 break;
             }
-            String vueCode = LowcodeVueTextUtil.cleanCodeBlock(raw);
-            if (StringUtils.isEmpty(vueCode) || !vueCode.toLowerCase().contains("<template")) {
-                lastError = "未返回有效 Vue 组件";
-                lastFailedCode = StringUtils.isNotEmpty(vueCode) ? vueCode : raw;
-                retry++;
-                continue;
+
+            String vueCode;
+            if (patchMode) {
+                vueCode = applyPatchOrFullRewrite(unpackedCode, raw, originalStyleBlocks, writeCfg);
+                if (StringUtils.isEmpty(vueCode)) {
+                    lastError = "未返回有效 SEARCH/REPLACE 补丁，且无法识别完整 Vue";
+                    lastFailedCode = raw;
+                    retry++;
+                    continue;
+                }
+            } else {
+                vueCode = LowcodeVueTextUtil.cleanCodeBlock(raw);
+                if (StringUtils.isEmpty(vueCode) || !vueCode.toLowerCase().contains("<template")) {
+                    lastError = "未返回有效 Vue 组件";
+                    lastFailedCode = StringUtils.isNotEmpty(vueCode) ? vueCode : raw;
+                    retry++;
+                    continue;
+                }
+                if (writeCfg.isUnpackOptimizeStripStyle()) {
+                    vueCode = LowcodeVueTextUtil.mergeStyleBlocksIfMissing(vueCode, originalStyleBlocks);
+                }
             }
-            if (writeCfg.isUnpackOptimizeStripStyle()) {
-                vueCode = LowcodeVueTextUtil.mergeStyleBlocksIfMissing(vueCode, originalStyleBlocks);
-            }
+
             String viteResult = buildServiceClient.validateVueSource(vueCode);
             if (!LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(viteResult)) {
                 lastError = "Vite dry-run 失败：" + viteResult;
@@ -149,6 +179,40 @@ public class LowcodeUnpackOptimizeService {
         return LowcodeVueTextUtil.rewriteRelativeVueComponentImports(unpackedCode);
     }
 
+    /**
+     * 优先应用 SEARCH/REPLACE；若模型仍返回完整 Vue（兼容旧行为）则走整页路径。
+     *
+     * @return 合并后的源码；无法解析时返回 null
+     */
+    private String applyPatchOrFullRewrite(String originalVue, String raw, String originalStyleBlocks,
+            LowcodeAgentProperties.Write writeCfg) {
+        if (StringUtils.isEmpty(raw)) {
+            return null;
+        }
+        if (raw.contains("<<<<<<< SEARCH") || raw.contains("<<<<<<<\nSEARCH")) {
+            PageOptimizePatchApplier.ApplyResult applyResult = PageOptimizePatchApplier.apply(originalVue, raw);
+            if (applyResult.isSuccess()) {
+                log.info("W4 已应用 {} 处增量补丁", applyResult.getAppliedCount());
+                return applyResult.getSource();
+            }
+            log.warn("W4 补丁应用失败: {}", String.join("；", applyResult.getErrors()));
+            // 有补丁块但应用失败时不要误吃整页输出
+            if (PageOptimizePatchApplier.parsePatches(raw).isEmpty()) {
+                // fall through to full rewrite attempt
+            } else {
+                return null;
+            }
+        }
+        String vueCode = LowcodeVueTextUtil.cleanCodeBlock(raw);
+        if (StringUtils.isEmpty(vueCode) || !vueCode.toLowerCase().contains("<template")) {
+            return null;
+        }
+        if (writeCfg.isUnpackOptimizeStripStyle()) {
+            vueCode = LowcodeVueTextUtil.mergeStyleBlocksIfMissing(vueCode, originalStyleBlocks);
+        }
+        return vueCode;
+    }
+
     private boolean shouldSkipOptimize(String unpackedCode, String unpackContext,
             LowcodeAgentProperties.Write writeCfg) {
         if (!writeCfg.isUnpackOptimizeSkipWhenNoTodos()) {
@@ -157,12 +221,13 @@ public class LowcodeUnpackOptimizeService {
         if (unpackContext.contains("待处理 TODO[unpack]")) {
             return false;
         }
+        // 默认 skipMinChars=0：无 TODO 一律跳过，避免对中等页面也跑整页/补丁 LLM
         return unpackedCode.length() >= writeCfg.getUnpackOptimizeSkipMinChars();
     }
 
     private String resolveRequirement(String requirement, LowcodeAgentProperties.Write writeCfg) {
         if (StringUtils.isEmpty(requirement)) {
-            return "（无额外需求，请整理解包代码并收尾 TODO[unpack]）";
+            return "（无额外需求，请收尾 TODO[unpack] 并串联交互）";
         }
         if (!writeCfg.isUnpackOptimizeCompactRequirement()) {
             return requirement;
@@ -175,6 +240,12 @@ public class LowcodeUnpackOptimizeService {
         putIfPresent(compact, "pageType", mapping.getString("pageType"));
         putIfPresent(compact, "layoutShell", mapping.getString("layoutShell"));
         putIfPresent(compact, "layoutNotes", mapping.getString("layoutNotes"));
+        if (mapping.containsKey("layoutZones")) {
+            compact.put("layoutZones", mapping.get("layoutZones"));
+        }
+        if (mapping.containsKey("visualStyle")) {
+            compact.put("visualStyle", mapping.get("visualStyle"));
+        }
         if (mapping.containsKey("components")) {
             compact.put("components", mapping.get("components"));
         }

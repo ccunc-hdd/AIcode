@@ -2,7 +2,9 @@ package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -13,9 +15,22 @@ import com.huidiandian.common.utils.StringUtils;
  */
 public final class PageOptimizePatchApplier {
 
-    private static final Pattern PATCH_BLOCK = Pattern.compile(
-            "<<<<<<<\\s*SEARCH\\r?\\n([\\s\\S]*?)\\r?\\n=======\\r?\\n([\\s\\S]*?)\\r?\\n>>>>>>>\\s*REPLACE",
+    /** 标准块：<<<<<<< SEARCH … ======= … >>>>>>> REPLACE */
+    private static final Pattern PATCH_STANDARD = Pattern.compile(
+            "<<<<<<<\\s*SEARCH\\s*\\n([\\s\\S]*?)\\n\\s*=======\\s*\\n([\\s\\S]*?)\\n\\s*>>>>>>>\\s*REPLACE\\b",
             Pattern.MULTILINE);
+
+    /** 兼容：<<<<<<< 与 SEARCH 分行；REPLACE 可省略 */
+    private static final Pattern PATCH_SPLIT_MARKER = Pattern.compile(
+            "<<<<<<<\\s*\\n\\s*SEARCH\\s*\\n([\\s\\S]*?)\\n\\s*=======\\s*\\n([\\s\\S]*?)\\n\\s*>>>>>>>\\s*(?:REPLACE)?\\b?",
+            Pattern.MULTILINE);
+
+    /** 兼容：markdown 围栏内、或 SEARCH 后无多余空行限制较松 */
+    private static final Pattern PATCH_LOOSE = Pattern.compile(
+            "<<<<<<<\\s*SEARCH\\s*\\r?\\n([\\s\\S]*?)\\r?\\n\\s*=======\\s*\\r?\\n([\\s\\S]*?)\\r?\\n\\s*>>>>>>>\\s*REPLACE?",
+            Pattern.MULTILINE);
+
+    private static final Pattern[] PATCH_PATTERNS = {PATCH_STANDARD, PATCH_SPLIT_MARKER, PATCH_LOOSE};
 
     private PageOptimizePatchApplier() {
     }
@@ -73,6 +88,27 @@ public final class PageOptimizePatchApplier {
     }
 
     /**
+     * 规范化模型输出中的补丁定界符，便于匹配常见变体。
+     */
+    public static String normalizeAiPatchOutput(String aiOutput) {
+        if (aiOutput == null) {
+            return "";
+        }
+        String s = aiOutput.replace("\r\n", "\n").replace('\r', '\n');
+        s = s.replace("&lt;", "<").replace("&gt;", ">");
+        s = s.replace('＜', '<').replace('＞', '>');
+        // 去掉包围整个补丁的无关说明行中的全角空格干扰
+        s = s.replace('\u00A0', ' ').replace('\u3000', ' ');
+        // <<<<<<<\nSEARCH → <<<<<<< SEARCH；>>>>>>> \n REPLACE 同理
+        s = s.replaceAll("<<<<<<<\\s*\\n\\s*SEARCH\\b", "<<<<<<< SEARCH");
+        s = s.replaceAll(">>>>>>>\\s*\\n\\s*REPLACE\\b", ">>>>>>> REPLACE");
+        // 误写成 <<<<<<<SEARCH（无空格）
+        s = s.replaceAll("<<<<<<<SEARCH\\b", "<<<<<<< SEARCH");
+        s = s.replaceAll(">>>>>>>REPLACE\\b", ">>>>>>> REPLACE");
+        return s;
+    }
+
+    /**
      * 从模型输出中解析 SEARCH/REPLACE 块。
      */
     public static List<Patch> parsePatches(String aiOutput) {
@@ -80,9 +116,22 @@ public final class PageOptimizePatchApplier {
         if (StringUtils.isEmpty(aiOutput)) {
             return patches;
         }
-        Matcher matcher = PATCH_BLOCK.matcher(aiOutput);
-        while (matcher.find()) {
-            patches.add(new Patch(matcher.group(1), matcher.group(2)));
+        String normalized = normalizeAiPatchOutput(aiOutput);
+        Set<String> seen = new LinkedHashSet<>();
+        for (Pattern pattern : PATCH_PATTERNS) {
+            Matcher matcher = pattern.matcher(normalized);
+            while (matcher.find()) {
+                String find = matcher.group(1);
+                String replace = matcher.group(2) != null ? matcher.group(2) : "";
+                // 去掉 SEARCH 末尾/REPLACE 被定界符吃掉前常见的多余首尾空行（保留缩进）
+                String key = find + "\u0000" + replace;
+                if (seen.add(key)) {
+                    patches.add(new Patch(find, replace));
+                }
+            }
+            if (!patches.isEmpty()) {
+                break;
+            }
         }
         return patches;
     }

@@ -1133,6 +1133,29 @@ function resolveBlockDisplayLabel(blockId) {
 }
 
 /**
+ * 从 LC_BLOCK 注释前的「业务区域：xxx」取中文名（一键编写标注）。
+ */
+function resolveBusinessAreaLabel(code, blockId) {
+  if (!code || !blockId) {
+    return '';
+  }
+  const startReg = new RegExp(
+    `<!--\\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\\s*:\\s*${escapeRegExp(blockId)}\\s*-->`,
+    'i'
+  );
+  const m = startReg.exec(code);
+  if (!m) {
+    return '';
+  }
+  const prefix = code.slice(Math.max(0, m.index - 120), m.index);
+  const labelMatch = /<!--\s*业务区域[：:]\s*([^->]+?)\s*-->\s*$/i.exec(prefix);
+  if (labelMatch && labelMatch[1]) {
+    return labelMatch[1].trim();
+  }
+  return '';
+}
+
+/**
  * 从 activeTab === '字段名' 附近推断关联模块中文提示。
  * 取该 Tab 条件后首个中文 label。
  */
@@ -1571,7 +1594,7 @@ function handlePageOptimize() {
         key: uniqueKey,
         tagName: 'BLOCK',
         ref: blockId,
-        label: resolveBlockDisplayLabel(blockId),
+        label: resolveBusinessAreaLabel(code, blockId) || resolveBlockDisplayLabel(blockId),
         type: 'block'
       });
     }

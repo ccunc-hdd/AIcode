@@ -1,13 +1,6 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
 /**
@@ -16,26 +9,17 @@ import org.springframework.stereotype.Component;
 @Component
 public class UnpackOptimizePromptHelper {
 
-    private static final Logger log = LoggerFactory.getLogger(UnpackOptimizePromptHelper.class);
-
     private static final String SYSTEM_PROMPT_PATH = "prompts/unpack-optimize/system-prompt.txt";
     private static final String USER_PROMPT_PATH = "prompts/unpack-optimize/user-prompt.txt";
 
     @Autowired
     private PageOptimizePromptHelper pageOptimizePromptHelper;
 
-    private volatile String cachedSystemPrompt;
-    private volatile String cachedUserPrompt;
+    @Autowired
+    private PromptTemplateLoader promptTemplateLoader;
 
     public String getSystemPrompt() {
-        if (cachedSystemPrompt == null) {
-            synchronized (this) {
-                if (cachedSystemPrompt == null) {
-                    cachedSystemPrompt = loadResource(SYSTEM_PROMPT_PATH);
-                }
-            }
-        }
-        return cachedSystemPrompt;
+        return promptTemplateLoader.load(SYSTEM_PROMPT_PATH);
     }
 
     /**
@@ -52,7 +36,7 @@ public class UnpackOptimizePromptHelper {
     public String buildUserPrompt(String requirement, String detailTemplates,
             String fieldMapping, String modelColumns, String unpackContext,
             String lcListSlotContext, String sourceCode) {
-        String template = getCachedUserPrompt();
+        String template = promptTemplateLoader.load(USER_PROMPT_PATH);
         return template
                 .replace("{requirement}", nullToEmpty(requirement))
                 .replace("{detail_templates}", nullToEmpty(detailTemplates))
@@ -62,29 +46,6 @@ public class UnpackOptimizePromptHelper {
                 .replace("{lc_list_slot_context}", nullToEmpty(lcListSlotContext))
                 .replace("{data_sources}", pageOptimizePromptHelper.getDataSourcesSection())
                 .replace("{source_code}", nullToEmpty(sourceCode));
-    }
-
-    private String getCachedUserPrompt() {
-        if (cachedUserPrompt == null) {
-            synchronized (this) {
-                if (cachedUserPrompt == null) {
-                    cachedUserPrompt = loadResource(USER_PROMPT_PATH);
-                }
-            }
-        }
-        return cachedUserPrompt;
-    }
-
-    private String loadResource(String path) {
-        try {
-            ClassPathResource resource = new ClassPathResource(path);
-            try (InputStream is = resource.getInputStream()) {
-                return new String(is.readAllBytes(), StandardCharsets.UTF_8);
-            }
-        } catch (IOException e) {
-            log.error("Failed to load unpack-optimize prompt template: {}", path, e);
-            return "";
-        }
     }
 
     private static String nullToEmpty(String value) {

@@ -11,6 +11,7 @@ import java.util.Map;
 import com.huidiandian.common.constant.CacheConstants;
 import com.huidiandian.common.constant.Constants;
 import com.huidiandian.common.constant.UserConstants;
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.core.domain.model.LoginUser;
 import com.huidiandian.common.core.redis.RedisCache;
 import com.huidiandian.common.exception.ServiceException;
@@ -64,48 +65,68 @@ public class SysLoginService
      */
     public Map<String, Object> login(String username, String password, String code, String uuid, String appId)
     {
-        // 验证码校验
-        validateCaptcha(username, code, uuid);
-        // 登录前置校验
-        loginPreCheck(username, password);
-        // 用户验证
-        Authentication authentication = null;
+        // 鉴权查库必须在目标应用数据源上执行：即使 Header 漏传，也按 appId 显式切库
+        boolean dsPushed = false;
+        if (StringUtils.isNotEmpty(appId) && !"_MAIN_".equals(appId))
+        {
+            DynamicDataSourceContextHolder.setDataSourceType(appId);
+            dsPushed = true;
+        }
         try
         {
-            UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(username, password);
-            AuthenticationContextHolder.setContext(authenticationToken);
-            // 该方法会去调用UserDetailsServiceImpl.loadUserByUsername
-            authentication = authenticationManager.authenticate(authenticationToken);
-        }
-        catch (Exception e)
-        {
-            if (e instanceof BadCredentialsException)
+            // 验证码校验
+            validateCaptcha(username, code, uuid);
+            // 登录前置校验
+            loginPreCheck(username, password);
+            // 用户验证
+            Authentication authentication = null;
+            try
             {
-                AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_FAIL, MessageUtils.message("user.password.not.match")));
-                throw new UserPasswordNotMatchException();
+                UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(username, password);
+                AuthenticationContextHolder.setContext(authenticationToken);
+                // 该方法会去调用UserDetailsServiceImpl.loadUserByUsername
+                authentication = authenticationManager.authenticate(authenticationToken);
+            }
+            catch (Exception e)
+            {
+                if (e instanceof BadCredentialsException)
+                {
+                    AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_FAIL, MessageUtils.message("user.password.not.match")));
+                    throw new UserPasswordNotMatchException();
+                }
+                else
+                {
+                    AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_FAIL, e.getMessage()));
+                    throw new ServiceException(e.getMessage());
+                }
+            }
+            finally
+            {
+                AuthenticationContextHolder.clearContext();
+            }
+            AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_SUCCESS, MessageUtils.message("user.login.success")));
+            LoginUser loginUser = (LoginUser) authentication.getPrincipal();
+            // 设置登录的应用ID，作为会话身份一次性确定：子应用登录绑定其 appKey，主应用登录（空或 _MAIN_）置空。
+            // 该身份在整个会话生命周期内保持稳定，不随刷新令牌漂移。
+            if (StringUtils.isNotEmpty(appId) && !"_MAIN_".equals(appId))
+            {
+                loginUser.setAppId(appId);
             }
             else
             {
-                AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_FAIL, e.getMessage()));
-                throw new ServiceException(e.getMessage());
+                loginUser.setAppId(null);
             }
+            recordLoginInfo(loginUser.getId());
+            // 生成token
+            return tokenService.createToken(loginUser);
         }
         finally
         {
-            AuthenticationContextHolder.clearContext();
+            if (dsPushed)
+            {
+                DynamicDataSourceContextHolder.poll();
+            }
         }
-        AsyncManager.me().execute(AsyncFactory.recordLogininfor(username, Constants.LOGIN_SUCCESS, MessageUtils.message("user.login.success")));
-        LoginUser loginUser = (LoginUser) authentication.getPrincipal();
-        // 设置登录的应用ID，作为会话身份一次性确定：子应用登录绑定其 appKey，主应用登录（空或 _MAIN_）置空。
-        // 该身份在整个会话生命周期内保持稳定，不随刷新令牌漂移。
-        if (StringUtils.isNotEmpty(appId) && !"_MAIN_".equals(appId)) {
-            loginUser.setAppId(appId);
-        } else {
-            loginUser.setAppId(null);
-        }
-        recordLoginInfo(loginUser.getId());
-        // 生成token
-        return tokenService.createToken(loginUser);
     }
 
     /**

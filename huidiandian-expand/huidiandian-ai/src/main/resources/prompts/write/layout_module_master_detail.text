@@ -1,104 +1,16 @@
-## 【布局模块：master_detail】主从联动 / 工作台
+## 【组件约束：master_detail】主从联动 / 工作台（非视觉模板）
 
-### 页面结构（保留布局壳，数据区只用 lc-*）
-```html
-<template>
-  <div class="{page_root_class}">
-    <div class="workbench-layout">
-      <!-- 左侧面板 -->
-      <div class="left-panel">
-        <!-- 自定义标签切换（按 W1 layoutNotes 原样实现，禁止替换为 el-tabs 除非设计说明要求） -->
-        <div class="stage-tabs">
-          <div
-            v-for="tab in leftTabs"
-            :key="tab.value"
-            class="stage-item"
-            :class="{ active: activeStage === tab.value }"
-            @click="switchStage(tab.value)"
-          >
-            <span>{{ tab.label }}</span>
-          </div>
-        </div>
-        <!-- 各 Tab 内容区：按 W1 components 插入 lc-list / lc-stats -->
-        <div v-if="activeStage === 'list'" class="tab-content">
-          <lc-list
-            ref="lcListRef"
-            table-name="{target_module_tableName}"
-            form-open-type="custom"
-            :toolbar-buttons="['add']"
-            :row-buttons="['edit', 'view']"
-            :show-advanced="false"
-            @row-click="handleRowClick"
-            @view="handleView"
-            @edit="handleEdit"
-            @add="handleAdd"
-            @selection-change="handleSelectionChange"
-          />
-        </div>
-      </div>
-      <!-- 右侧面板 -->
-      <div class="right-panel">
-        <div class="tab-content">
-          <lc-form
-            ref="lcFormRef"
-            table-name="{target_module_tableName}"
-            :id="activeId"
-            :mode="activeMode"
-            @success="handleFormSuccess"
-            @cancel="handleFormCancel"
-          />
-        </div>
-      </div>
-    </div>
-  </div>
-</template>
-```
+> **分栏比例、左右结构、上方信息栏样式以 W1 `layoutNotes`/`layoutZones` + 附录 C 为准。** 本节仅约束主从联动与 lc-* 红线。
 
-### Script 契约（必须）
-```javascript
-import { ref } from 'vue';
+### 场景判断（CRITICAL）
+- **传统主从**（列表选中 → 右侧编辑主表）：需 `lc-list`（`form-open-type="custom"`）+ `lc-form`；变量名 `activeId`/`activeMode`。
+- **工作台详情**（主表只读 + 子模块 Tab）：上方信息栏（原生展示）+ `<lc-relate-form-list>`；**禁止**手写 `left-panel`/`module-nav` 模拟模块切换。
 
-const activeStage = ref('list'); // 默认 Tab，与 W1 tabLabels 对齐
-const activeId = ref(null);
-const activeMode = ref('view');
-const lcListRef = ref(null);
-const lcFormRef = ref(null);
-
-const switchStage = (stage) => { activeStage.value = stage; };
-
-const handleRowClick = (row) => {
-  activeId.value = row.id;
-  activeMode.value = 'view';
-};
-const handleView = (row) => {
-  activeId.value = row.id;
-  activeMode.value = 'view';
-};
-const handleEdit = (row) => {
-  activeId.value = row?.id ?? activeId.value;
-  activeMode.value = 'edit';
-};
-const handleAdd = () => {
-  activeId.value = null;
-  activeMode.value = 'add';
-};
-const handleSelectionChange = () => {};
-const handleFormSuccess = () => {
-  lcListRef.value?.refresh?.();
-  activeMode.value = 'view';
-};
-const handleFormCancel = () => {
-  activeMode.value = 'view';
-};
-```
-
-### Style 红线
-- 最外层高度：`calc(100vh - 84px)`，禁止 `100vh`。
-- `.workbench-layout` 使用 `display: flex`；`.left-panel` 宽度按 W1（如 25%），`.right-panel` flex: 1。
-- **禁止**左右面板 `overflow-y: auto`（避免双滚动条）。
-
-### 组件配置红线
+### 主从联动 Script 契约（传统主从场景）
+- `activeId`/`activeMode`/`lcListRef`/`lcFormRef` 及 `handleRowClick`/`handleFormSuccess` 等命名禁止替换。
 - 主从页内 `<lc-list>` 必须 `form-open-type="custom"`。
-- 绑定变量名必须为 `activeId` / `activeMode`（禁止 `currentRecordId` 等别名）。
-- 混合页列表必须裁剪按钮：`:toolbar-buttons="['add']"`、`:row-buttons="['edit', 'view']"`、`:show-advanced="false"`。
-- **禁止**在 `<lc-list>` 外部再手写查询区（`el-form` + `queryParams`）。列表筛选由 `lc-list` 内置查询面板承载。
+- **禁止**在 `<lc-list>` 外部手写查询区。
+
+### Style 提示（可被设计说明覆盖）
+- 固高工作台时可用 `height: calc(100vh - 84px)`；左右比例按 W1 `layoutNotes`，非固定 25%/75%。
+- 分栏内 `lc-list` 滚动用 `:deep()` 覆盖内部容器，见 W3 Style 规范。

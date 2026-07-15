@@ -34,8 +34,19 @@ export async function runContextGuard(to, from) {
      return { path: `/app/${appStore.appKey}${to.path}`, query: to.query, hash: to.hash, replace: true }
   }
 
-  // 2. 白名单路径（如文件预览等）继承父级上下文，不执行任何上下文切换
+  // 2. 白名单路径（如文件预览等）默认继承父级上下文；
+  // 但 URL 显式带 /app/:appKey 时（如子应用登录页）必须同步 App-Id，
+  // 否则匿名接口（验证码/系统标题）会注入 _MAIN_ 打到主库。
   if (isWhiteList(to.path)) {
+    if (appKey) {
+      const sessionAppId = sessionStorage.getItem('App-Id') || null
+      if (appStore.appKey !== appKey || sessionAppId !== appKey) {
+        appStore.setContext({
+          appKey,
+          terminal: inferredTerminal || appStore.terminal || 'admin'
+        })
+      }
+    }
     return true
   }
 

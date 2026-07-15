@@ -1,15 +1,36 @@
-请对下述低代码 Vue 3 页面做「增量修改」（只返回差异，不要整页重写）。
+请对下述**已解包**的低代码 Vue 3 页面做「增量修改」（只返回差异，不要整页重写）。
+页面已是平铺原生/Element Plus 结构，不要回退为顶层 lc-* 标签，也不需要组件文档。
 
-### 1. 修改需求说明
+### 1. 结构化修改清单（唯一执行依据，禁止偏离）
 {requirement}
 
+执行原则（CRITICAL）：
+- 先对照「5. 页面源码」核对清单中的区块/片段是否存在，再写 SEARCH。
+- 只改清单明确要求的内容；未列出的区域、字段、交互、样式一律保持原样。
+- 清单含「不要改 / 保持不动」时，严禁改动对应区域。
+- 用户原文若另有补充意图，以本清单为准（清单已由前置步骤从原文扩写）。
+
 ### 2. 当前子系统可用的详情页路由列表 ({target_node_detail_templates})
-{detail_templates}
+{target_node_detail_templates}
+
+### 2.4 业务表与字段白名单（动态元数据，强制选用）
+以下占位符由 `PromptVarsUtil` 按当前 `pageCategory`/`modelId` 渲染，是表名与字段英文名的**唯一权威来源**：
+
+- **当前模块物理表名**（`{target_module_tableName}`）：`{target_module_tableName}`
+- **当前子系统可用模块表**（`{target_node_modules_tableNames}`）：
+{target_node_modules_tableNames}
+- **字段强制对照**（`{target_node_modules_columns_columnNames}`，格式：`中文注释[英文物理名,...]`）：
+{target_node_modules_columns_columnNames}
+
+使用规则（CRITICAL）：
+- 理解需求时看中文注释，写代码时**只能逐字抄用方括号内的英文物理名**（第一个逗号前的标识符）。
+- **严禁**把中文意译成英文。反例：「报送类型」→ `reporttype`/`reportType`；必须以对照表为准（若为 `infotype` 则只能用 `infotype`）。
+- 分类树 `categoryType` = `{物理表英文名}_{字段英文名}`，两端都必须来自上表，例：`表名_infotype`。
 
 {lc_list_slot_context}
 {data_service_context}
-### 3. 组件规范与使用说明文档
-{component_docs}
+### 3. 页面形态说明
+本页为解包后的平铺 Vue 源码（可能含 LC_BLOCK / 区域注释）。修改时复用现有变量、方法与结构；禁止引入未在源码或数据源说明中出现的 API/组件写法。
 
 ### 4. 前端数据源接口使用说明
 {data_sources}
@@ -20,7 +41,14 @@
 ```
 
 ### 输出要求（强制）
-- **禁止**返回完整 Vue 源码。
-- **必须**只返回 SEARCH/REPLACE 差异块（可多个），SEARCH 必须能在上面源码中原文匹配。
+- **禁止**返回完整 Vue 源码（除非完全无法定位 SEARCH 原文）。
+- **必须**只返回 SEARCH/REPLACE 差异块（可多个），定界符必须逐字为：
+<<<<<<< SEARCH
+（源码原文）
+=======
+（替换后）
+>>>>>>> REPLACE
+- SEARCH 必须能在上面源码中原文匹配（含缩进）。
+- 字段名、表名、`categoryType` **只能**从「2.4」由 PromptVarsUtil 渲染的对照表选取；禁止中文意译英文。
 - 如需新建数据服务，再追加 ```json 数组；否则不要输出 json。
-- 不要输出解释文字。
+- 不要输出解释文字、不要输出修改清单正文。

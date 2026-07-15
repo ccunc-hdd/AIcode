@@ -28,7 +28,7 @@ const useSettingsStore = defineStore(
         sidebarLogo: storageSetting.sidebarLogo === undefined ? sidebarLogo : storageSetting.sidebarLogo,
         dynamicTitle: storageSetting.dynamicTitle === undefined ? dynamicTitle : storageSetting.dynamicTitle,
         footerVisible: storageSetting.footerVisible === undefined ? footerVisible : storageSetting.footerVisible,
-        footerContent: footerContent,
+        footerContent: storageSetting.footerContent === undefined ? footerContent : storageSetting.footerContent,
         sidebarCollapse: storageSetting.sidebarCollapse === undefined ? sidebarCollapse : storageSetting.sidebarCollapse,
         showSearch: storageSetting.showSearch === undefined ? showSearch : storageSetting.showSearch,
         showScreenfull: storageSetting.showScreenfull === undefined ? showScreenfull : storageSetting.showScreenfull,
@@ -124,6 +124,7 @@ const useSettingsStore = defineStore(
           this.sidebarLogo = layout.sidebarLogo === undefined ? this.sidebarLogo : layout.sidebarLogo;
           this.dynamicTitle = layout.dynamicTitle === undefined ? this.dynamicTitle : layout.dynamicTitle;
           this.footerVisible = layout.footerVisible === undefined ? this.footerVisible : layout.footerVisible;
+          this.footerContent = layout.footerContent === undefined ? this.footerContent : layout.footerContent;
           this.sidebarCollapse = layout.sidebarCollapse === undefined ? this.sidebarCollapse : layout.sidebarCollapse;
           this.showSearch = layout.showSearch === undefined ? this.showSearch : layout.showSearch;
           this.showScreenfull = layout.showScreenfull === undefined ? this.showScreenfull : layout.showScreenfull;

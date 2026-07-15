@@ -1,58 +1,12 @@
-## 【布局模块：standalone_form】独立表单页
+## 【组件约束：standalone_form】独立表单页（非视觉模板）
 
-### 页面结构
-```html
-<template>
-  <div class="{page_root_class}">
-    <lc-form
-      table-name="{target_module_tableName}"
-      :id="recordId"
-      :mode="formMode"
-      :extra-data="extraData"
-      @success="handleFormSuccess"
-    />
-    <!-- 子表明细（若有） -->
-    <lc-list
-      v-if="recordId"
-      ref="detailListRef"
-      table-name="{子表物理表名}"
-      :default-query-params="{ {外键列名}: recordId }"
-      :toolbar-buttons="['add']"
-      :row-buttons="['edit', 'delete']"
-      :show-advanced="false"
-    />
-    <!-- 审批历史（详情/审核模式） -->
-    <lc-audit-record
-      v-if="formMode === 'view' || formMode === 'audit'"
-      :instance-id="instanceId"
-    />
-  </div>
-</template>
-```
+> **表单区上下结构、子表位置、审批区样式以 W1 `layoutNotes`/`layoutZones` + 附录 C 为准。**
 
-### Script 契约（必须）
-```javascript
-import { computed } from 'vue';
-import { useRoute, useRouter } from 'vue-router';
+### 组件红线
+- 主表单用 `<lc-form>`，禁止手写 `el-form`/`el-form-item`。
+- 子表明细：独立全宽列表用 `<lc-list>` + `default-query-params`；关联子表 Tab 用 `<lc-relate-form-list>`（禁止手写多个 `el-tab-pane` + `lc-list`）。
+- 审批历史：`<lc-audit-record>`。
+- `recordId`/`formMode` 须 `props.id` 优先；`<lc-form>` 绑定 `:extra-data="extraData"`。
 
-const route = useRoute();
-const router = useRouter();
-const props = defineProps({
-  id: [String, Number],
-  mode: { type: String, default: 'add' },
-  extraData: { type: Object, default: () => ({}) }
-});
-
-const recordId = computed(() => props.id || route.query.id || route.params.id || '');
-const formMode = computed(() => props.mode || route.query.mode || route.params.mode || 'add');
-const instanceId = computed(() => route.query.instanceId || '');
-
-const handleFormSuccess = () => {
-  router.back();
-};
-```
-
-### 红线
-- **禁止**手写 `el-form`/`el-input`/`form reactive`（由 LcForm 内置）。
-- **禁止** Mock 表单数据。
-- 子表 `default-query-params` 的 Key 必须是子表外键物理列名。
+### Script 红线
+- 禁止 Mock 表单数据；子表外键 Key 必须是物理列名。

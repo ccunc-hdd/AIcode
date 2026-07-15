@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import jakarta.servlet.http.Cookie;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -61,13 +62,24 @@ public class SysLoginController {
      */
     @Anonymous
     @PostMapping("/login")
-    public AjaxResult login(@RequestBody LoginBody loginBody, HttpServletResponse response) {
+    public AjaxResult login(@RequestBody LoginBody loginBody, HttpServletResponse response,
+            HttpServletRequest request) {
         AjaxResult ajax = AjaxResult.success();
+        // 会话绑定的应用标识：优先 body.appId，其次 X-App-Id（子应用登录页可能只写了 Header）
+        String appId = loginBody.getAppId();
+        if (StringUtils.isEmpty(appId) || "_MAIN_".equals(appId)) {
+            String headerAppId = request.getHeader("X-App-Id");
+            if (StringUtils.isNotEmpty(headerAppId) && !"_MAIN_".equals(headerAppId)) {
+                appId = headerAppId;
+            } else {
+                appId = null;
+            }
+        }
         // 生成令牌
         Map<String, Object> tokenMap = loginService.login(loginBody.getUsername(), loginBody.getPassword(),
                 loginBody.getCode(),
                 loginBody.getUuid(),
-                loginBody.getAppId());
+                appId);
         String accessToken = (String) tokenMap.get(Constants.ACCESS_TOKEN);
         ajax.put(Constants.ACCESS_TOKEN, accessToken);
         ajax.put(Constants.REFRESH_TOKEN, tokenMap.get(Constants.REFRESH_TOKEN));

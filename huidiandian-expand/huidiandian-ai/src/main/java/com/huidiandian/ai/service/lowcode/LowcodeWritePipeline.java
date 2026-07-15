@@ -62,7 +62,8 @@ public class LowcodeWritePipeline {
 
         ctx.setTotalSteps(3);
         ctx.resetStepCounter(0);
-        sseHelper.sendProgress(ctx.getEmitter(), "info", "一键编写模式：从页面设计说明直接生成 lc-* 组件页面。");
+        sseHelper.sendProgress(ctx.getEmitter(), "info",
+                "一键编写模式（低代码）：从页面设计说明生成 lc-* 组件页面（非静态演示页）。");
 
         String w1Result = planStepService.run(ctx);
         if (w1Result == null) {

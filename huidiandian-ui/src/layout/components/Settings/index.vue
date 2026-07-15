@@ -130,6 +130,18 @@
             </span>
           </div>
 
+          <div v-if="settingsStore.footerVisible" class="drawer-item drawer-item-block">
+            <span>版权文案</span>
+            <el-input
+              v-model="settingsStore.footerContent"
+              type="textarea"
+              :rows="2"
+              maxlength="200"
+              show-word-limit
+              placeholder="请输入底部版权文案"
+            />
+          </div>
+
           <div class="drawer-item">
             <span>标签页最大数量</span>
             <span class="comp-style">
@@ -289,6 +301,7 @@ function saveSetting() {
     "sidebarLogo": storeSettings.value.sidebarLogo,
     "dynamicTitle": storeSettings.value.dynamicTitle,
     "footerVisible": storeSettings.value.footerVisible,
+    "footerContent": storeSettings.value.footerContent,
     "sideTheme": storeSettings.value.sideTheme,
     "theme": storeSettings.value.theme,
     "sidebarCollapse": storeSettings.value.sidebarCollapse,
@@ -391,6 +404,13 @@ defineExpose({
   .comp-style {
     float: right;
     margin: -3px 8px 0px 0px;
+  }
+
+  &.drawer-item-block {
+    .el-textarea {
+      display: block;
+      margin-top: 8px;
+    }
   }
 }
 

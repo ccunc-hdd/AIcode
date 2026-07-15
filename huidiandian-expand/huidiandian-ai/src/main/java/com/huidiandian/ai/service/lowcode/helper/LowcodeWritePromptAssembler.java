@@ -1,19 +1,15 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
-import java.io.IOException;
-import java.io.InputStream;
-import java.nio.charset.StandardCharsets;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.core.io.ClassPathResource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.utils.StringUtils;
 
 /**
- * 一键编写提示词动态拼接：按 pageType 注入布局模块，不依赖已有 Vue 源码。
+ * 一键编写提示词动态拼接：按 pageType 注入组件约束模块（非视觉模板），不依赖已有 Vue 源码。
  */
 @Component
 public class LowcodeWritePromptAssembler {
@@ -22,6 +18,9 @@ public class LowcodeWritePromptAssembler {
 
     private static final String LAYOUT_MODULE_PLACEHOLDER = "{write_layout_module}";
     private static final String PAGE_TYPE_LABEL_PLACEHOLDER = "{page_type_label}";
+
+    @Autowired
+    private PromptTemplateLoader promptTemplateLoader;
 
     /**
      * 为 W3 提示词注入布局模块与页面类型说明。
@@ -69,16 +68,10 @@ public class LowcodeWritePromptAssembler {
             case "portal" -> "layout_module_portal.text";
             default -> "layout_module_classic_list.text";
         };
-        ClassPathResource resource = new ClassPathResource("prompts/write/" + fileName);
-        if (!resource.exists()) {
-            log.warn("布局模块不存在: {}", fileName);
-            return "";
+        String content = promptTemplateLoader.load("prompts/write/" + fileName);
+        if (StringUtils.isEmpty(content)) {
+            log.warn("布局模块不存在或为空: {}", fileName);
         }
-        try (InputStream in = resource.getInputStream()) {
-            return new String(in.readAllBytes(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
-            log.warn("读取布局模块失败: {}", fileName, e);
-            return "";
-        }
+        return content;
     }
 }

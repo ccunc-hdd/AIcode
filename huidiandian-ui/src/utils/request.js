@@ -52,9 +52,13 @@ service.interceptors.request.use(config => {
   }
 
   // 注入微应用或主应用环境标识
-  const appId = sessionStorage.getItem('App-Id')
-  // 关键：getInfo 接口不需要切库，注入 X-App-Id 会由于拦截器对于目标库与身份映射的安全校验导致 401，故跳过
-  if (!config.url.includes('getInfo')) {
+  // 调用方若已显式指定 X-App-Id（如登录接口按 appKey 传入），不得用 sessionStorage/_MAIN_ 覆盖
+  // getInfo 也必须带上：子应用 permissions 需在子库查询
+  const existingAppId = (typeof config.headers.get === 'function'
+    ? config.headers.get('X-App-Id')
+    : null) || config.headers['X-App-Id'] || config.headers['x-app-id']
+  if (!existingAppId) {
+    const appId = sessionStorage.getItem('App-Id')
     config.headers['X-App-Id'] = appId ? appId : '_MAIN_'
   }
 

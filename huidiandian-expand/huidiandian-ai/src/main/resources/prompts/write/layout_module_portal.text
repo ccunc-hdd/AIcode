@@ -1,52 +1,12 @@
-## 【布局模块：portal】门户 / 多 Tab 工作台
+## 【组件约束：portal】门户 / 多 Tab（非视觉模板）
 
-### 页面结构
-- 全页自定义标签切换或 `el-tabs`（按 W1 layoutNotes 选择）。
-- 每个 Tab 内容区放置一个或多个 `lc-stats` / `lc-chart` / `lc-list` / `lc-button-link`。
-- **禁止** Mock 数据区手写 `el-table`/`el-row` 指标卡。
+> **Tab 数量、各 Tab 内容编排、指标卡排列方式以 W1 `tabLabels`/`layoutZones` + 附录 C 为准。** 本节仅约束组件用法。
 
-### 典型 Tab 编排
-```html
-<template>
-  <div class="{page_root_class}">
-    <div class="portal-tabs">
-      <!-- 自定义 Tab 或 el-tabs，Tab 数量与 W1 tabCount 一致 -->
-      <div v-if="activeTab === 'overview'" class="tab-pane">
-        <el-row :gutter="20">
-          <el-col :span="6" v-for="stat in statsBlocks" :key="stat.serviceCode">
-            <lc-stats
-              :service-code="stat.serviceCode"
-              :title="stat.title"
-              layout="simple"
-              :unit="stat.unit"
-            />
-          </el-col>
-        </el-row>
-        <lc-chart
-          service-code="api_chart_xxx"
-          chart-type="line"
-          chart-title="趋势图"
-          height="400px"
-        />
-      </div>
-      <div v-if="activeTab === 'list'" class="tab-pane">
-        <lc-list
-          ref="lcListRef"
-          table-name="{target_module_tableName}"
-          form-open-type="dialog"
-        />
-      </div>
-    </div>
-  </div>
-</template>
-```
+### 组件红线
+- 各 Tab 内使用 `lc-stats` / `lc-chart` / `lc-list` / `lc-button` 等，禁止 Mock 指标数据区手写 `el-table`。
+- Tab 切换用 `el-tabs` 或 W1 指定的自定义 Tab 结构（按 `layoutNotes`）。
+- Tab 内含 `<lc-list>` 时，禁止列表外再手写查询栏。
+- **禁止**为 `<lc-stats>`/`<lc-chart>` 编写 fetch/echarts 脚本。
 
-### Script 要求
-- 声明 `activeTab` ref 与 Tab 切换方法。
-- **禁止**为 `<lc-stats>`/`<lc-chart>` 编写 fetch/echarts 脚本（组件内置加载）。
-- 快捷入口用 `<lc-button-link>`。
-- Tab 内含 `<lc-list>` 时，**禁止**在列表外再手写 `el-form`/`queryParams` 查询栏（由 `lc-list` 内置）。
-
-### Style
-- 指标卡行 `margin-bottom: 20px`。
-- 图表区上下间距 `20px`。
+### Style 提示（可被设计说明覆盖）
+- 指标卡/图表区间距按 `visualStyle.spacing`；禁止所有门户页统一 `margin-bottom: 20px`。

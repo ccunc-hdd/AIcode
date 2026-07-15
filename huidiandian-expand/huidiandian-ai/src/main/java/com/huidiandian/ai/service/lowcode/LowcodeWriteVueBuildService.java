@@ -27,6 +27,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeVueScriptFixer;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeUnpackMetadataHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeWritePromptAssembler;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeWriteBlockMarkerHelper;
 import com.huidiandian.ai.util.PromptVarsUtil;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
@@ -97,6 +98,9 @@ public class LowcodeWriteVueBuildService {
     @Autowired
     private LowcodeUnpackMetadataHelper unpackMetadataHelper;
 
+    @Autowired
+    private LowcodeWriteBlockMarkerHelper writeBlockMarkerHelper;
+
     /**
      * @return 是否成功
      */
@@ -121,12 +125,14 @@ public class LowcodeWriteVueBuildService {
         sseHelper.sendProgress(ctx.getEmitter(), "progress",
                 ctx.nextStepLabel() + " 正在生成低代码组件原生 Vue 页面...");
 
-        String systemPrompt = "你是 Vue 3 低代码页面专家。直接生成布局壳 + lc-list/lc-form/lc-stats/lc-chart/lc-calendar/lc-gantt 等 lc-* 组合页面。"
+        String systemPrompt = "你是 Vue 3 低代码页面专家。当前属于「AI一键编写 / 低代码一键编写」流水线：按页面设计说明与 W1 layoutNotes/layoutZones/visualStyle 生成本页专属布局与样式，再嵌入 lc-* 组件；禁止生成纯静态演示页（无 lc-*、全靠 mock）。"
+                + "附录 D 布局模块仅为组件红线，不得覆盖设计说明中的结构与视觉。"
+                + "每个业务区域必须标注：`<!-- 业务区域：中文名 -->` + `<!-- LC_BLOCK|NATIVE_BLOCK|BLOCK: {slot} -->` … `<!-- /... -->`，slot 与 W1 一致，便于页面优化识别。"
                 + "绝对禁止生成任何含有业务字面量静态内容的 mock 数据（如 operationLogs, todoReminds, previewData 等在 script 中必须声明为 ref([]) 或 ref({})，绝对禁止包含硬编码假数据内容，在 onMounted 中通过通用 API 获取）。"
                 + "待办必须使用 lc-todo-list，操作历史必须使用 lc-audit-record。"
                 + "禁止 Mock 数据区 el-table/el-input。禁止参考任何已有 Vue 源码。"
                 + "lc-list 已内置查询过滤面板，禁止在 lc-list 外部再手写 el-form/queryParams 查询栏。"
-                + "输出完整 .vue 单文件，不要 Markdown。";
+                + "输出完整 .vue 单文件，须含与本页需求匹配的 <style scoped>，不要 Markdown。";
 
         Map<String, String> fieldMapping = fieldMappingHelper.parseFieldMapping(w1Result);
         int retry = 0;
@@ -177,6 +183,9 @@ public class LowcodeWriteVueBuildService {
                 }
                 vueCode = sb.toString();
             }
+
+            // 按 W1 的 slot/label 兜底补齐业务区域标记，供页面优化识别
+            vueCode = writeBlockMarkerHelper.ensureBusinessBlockMarkers(vueCode, mapping);
 
             String staticError = vueCodeValidator.validateGeneratedVue(vueCode, services, fieldMapping, source, "");
             if (!LowcodeAgentConstants.VUE_VALIDATE_SUCCESS.equals(staticError)) {

@@ -1,0 +1,52 @@
+package com.huidiandian.ai.service.lowcode.helper;
+
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.lang.reflect.Field;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class PageOptimizePromptHelperTest {
+
+    private PageOptimizePromptHelper helper;
+
+    @BeforeEach
+    void setUp() throws Exception {
+        helper = new PageOptimizePromptHelper();
+        PromptTemplateLoader loader = new PromptTemplateLoader();
+        setField(loader, "externalDir", "");
+        setField(loader, "hotReload", false);
+        setField(helper, "promptTemplateLoader", loader);
+    }
+
+    @Test
+    void buildPageOutline_extractsBlockAndSectionComments() {
+        String vue = ""
+                + "<!-- LC_BLOCK: lc_form_1 -->\n"
+                + "<!-- 上方报送基本信息栏 -->\n"
+                + "<div class=\"info\">x</div>\n"
+                + "<!-- /LC_BLOCK -->\n"
+                + "<!-- 解包自 lc-form 实例 1 -->\n";
+
+        String outline = helper.buildPageOutline(vue);
+
+        assertTrue(outline.contains("lc_form_1"));
+        assertTrue(outline.contains("上方报送基本信息栏"));
+        assertTrue(!outline.contains("解包自"));
+    }
+
+    @Test
+    void buildExpandUserPrompt_replacesPlaceholders() {
+        String prompt = helper.buildExpandUserPrompt("把标题改成只读", "- 区块标记: lc_form_1", "标题[title]");
+        assertTrue(prompt.contains("把标题改成只读"));
+        assertTrue(prompt.contains("lc_form_1"));
+        assertTrue(prompt.contains("标题[title]"));
+    }
+
+    private static void setField(Object target, String name, Object value) throws Exception {
+        Field field = target.getClass().getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(target, value);
+    }
+}
