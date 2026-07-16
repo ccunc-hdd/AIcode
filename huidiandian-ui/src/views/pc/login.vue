@@ -190,7 +190,7 @@ function handleLogin() {
 
         // 计算目标路径
         let targetPath = query.redirect
-        
+
         // 【核心修复】如果在子应用模式下，redirect 却是主应用路径（如 /index），自动补全前缀
         if (currentAppId && targetPath && targetPath.startsWith('/') && !targetPath.startsWith('/app/')) {
           // 排除掉外部链接
@@ -205,7 +205,41 @@ function handleLogin() {
           targetPath = defaultPath
         }
 
-        router.push({ path: targetPath || defaultPath, query: otherQueryParams })
+        // 根据系统配置处理登录跳转和首页页签
+        Promise.all([
+          getConfigKey("sys.login.jump"),
+          getConfigKey("sys.home.tab"),
+          getConfigKey("sys.login.jump.url")
+        ]).then(([jumpRes, tabRes, urlRes]) => {
+          const loginJump = jumpRes.msg || '启用'
+          const homeTab = tabRes.msg || '显示'
+          const jumpUrl = urlRes.msg || ''
+
+          sessionStorage.setItem('sys_login_jump', loginJump)
+          sessionStorage.setItem('sys_home_tab', homeTab)
+          sessionStorage.setItem('sys_login_jump_url', jumpUrl)
+
+          // 如果登录跳转配置为"启用"且指定了跳转网址，则跳转到该网址
+          if (loginJump === '启用' && jumpUrl) {
+            // 子应用模式下，相对路径自动补上前缀
+            let finalUrl = jumpUrl
+            const currentAppId = sessionStorage.getItem('App-Id')
+            if (currentAppId && jumpUrl.startsWith('/') && !jumpUrl.startsWith('/app/') && !jumpUrl.startsWith('http')) {
+              finalUrl = '/app/' + currentAppId + jumpUrl
+            }
+            window.location.href = finalUrl
+            return
+          }
+
+          // 如果登录跳转配置为"不启用"，忽略 redirect 参数
+          if (loginJump === '不启用') {
+            targetPath = defaultPath
+          }
+
+          router.push({ path: targetPath || defaultPath, query: otherQueryParams })
+        }).catch(() => {
+          router.push({ path: targetPath || defaultPath, query: otherQueryParams })
+        })
       }).catch(() => {
         loading.value = false
         if (captchaEnabled.value) {
@@ -354,7 +388,7 @@ $primary-gradient: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
     border: 1px solid rgba(255, 255, 255, 0.5);
     border-radius: 32px;
     padding: 60px 40px;
-    box-shadow: 
+    box-shadow:
       0 10px 15px -3px rgba(0, 0, 0, 0.05),
       0 20px 40px -4px rgba(0, 0, 0, 0.08);
     text-align: center;
@@ -406,7 +440,7 @@ $primary-gradient: linear-gradient(135deg, #1890ff 0%, #36cfc9 100%);
       display: flex;
       justify-content: center;
       gap: 20px;
-      
+
       .feature-item {
         display: flex;
         align-items: center;
