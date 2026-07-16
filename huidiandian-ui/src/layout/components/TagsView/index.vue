@@ -40,6 +40,7 @@
 <script setup>
 import ScrollPane from './ScrollPane'
 import { getNormalPath } from '@/utils/huidiandian'
+import { isExternal } from '@/utils/validate'
 import useTagsViewStore from '@/store/modules/tagsView'
 import useSettingsStore from '@/store/modules/settings'
 import usePermissionStore from '@/store/modules/permission'
@@ -141,7 +142,7 @@ function filterAffixTags(routes, basePath = '') {
       }
 
       let tagPath = getNormalPath(basePath + '/' + route.path)
-      
+
       // 如果处于子应用模式，且该路径属于需要同步前缀的范围（非首页或已含前缀的不处理）
       // 实际上这里最关键的是把 /index 纠偏为 /app/xxx/index
       if (storageAppId && !tagPath.startsWith('/app/')) {
@@ -168,9 +169,14 @@ function filterAffixTags(routes, basePath = '') {
 function initTags() {
   const res = filterAffixTags(routes.value)
   affixTags.value = res
+  const homeTab = sessionStorage.getItem('sys_home_tab')
   for (const tag of res) {
     // Must have tag name
     if (tag.name) {
+      // 如果首页页签配置为"不显示"，跳过首页页签
+      if (homeTab === '不显示' && tag.name.endsWith('Index')) {
+        continue
+      }
       useTagsViewStore().addVisitedView(tag)
     }
   }
@@ -181,6 +187,13 @@ import { ElMessageBox } from 'element-plus'
 function addTags() {
   const { name, path } = route
   if (!name) return
+
+  // 如果首页页签配置为"不显示"，跳过首页页签的添加
+  const homeTab = sessionStorage.getItem('sys_home_tab')
+  console.log('homeTab', homeTab,name)
+  if (homeTab === '不显示' && name.endsWith('Index')) {
+    return
+  }
 
   const tagsViewStore = useTagsViewStore()
   const settingsStore = useSettingsStore()
@@ -277,6 +290,12 @@ function closeOthersTags() {
 
 function closeAllTags(view) {
   proxy.$tab.closeAllPage().then(({ visitedViews }) => {
+    // 如果首页页签配置为"不显示"，全部关闭后跳转到第一个菜单页面
+    const homeTab = sessionStorage.getItem('sys_home_tab')
+    if (homeTab === '不显示') {
+      navigateToFirstMenu()
+      return
+    }
     if (affixTags.value.some(tag => tag.path === route.path)) {
       return
     }
@@ -288,16 +307,56 @@ function toLastView(visitedViews, view) {
   const latestView = visitedViews.slice(-1)[0]
   if (latestView) {
     router.push(latestView.fullPath)
+  } else if (view && view.name === 'Dashboard') {
+    router.replace({ path: '/redirect' + view.fullPath })
   } else {
-    // now the default is to redirect to the home page if there is no tags-view,
-    // you can adjust it according to your needs.
-    if (view.name === 'Dashboard') {
-      // to reload home page
-      router.replace({ path: '/redirect' + view.fullPath })
+    navigateToFirstMenu()
+  }
+}
+
+/** 跳转到第一个菜单并添加页签 */
+function navigateToFirstMenu() {
+  const permissionStore = usePermissionStore()
+  let firstPath = getFirstMenuPath(permissionStore.sidebarRouters)
+  if (!firstPath) {
+    firstPath = getFirstMenuPath(permissionStore.routes)
+  }
+  if (!firstPath) {
+    return
+  }
+  // 子应用模式下补充前缀
+  const storageAppId = sessionStorage.getItem('App-Id')
+  if (storageAppId && !firstPath.startsWith('/app/')) {
+    firstPath = '/app/' + storageAppId + firstPath
+  }
+  const tagsViewStore = useTagsViewStore()
+  const resolved = router.resolve(firstPath)
+  if (resolved.path === route.path) {
+    tagsViewStore.addView(resolved)
+  } else {
+    router.push(firstPath)
+  }
+}
+
+function getFirstMenuPath(routes, basePath = '') {
+  for (const r of routes) {
+    if (r.hidden) continue
+    if (r.path === 'index' || r.path === '/index' || r.path === 'dev' || r.path === '/dev' || r.path.endsWith('/index')) continue
+    if (isExternal(r.path)) continue
+
+    if (r.children && r.children.length > 0) {
+      const nextBasePath = (basePath + '/' + r.path).replace(/\/+/g, '/')
+      const subPath = getFirstMenuPath(r.children, nextBasePath)
+      if (subPath) return subPath
     } else {
-      router.push('/')
+      let targetPath = r.path
+      if (targetPath.startsWith('/')) {
+        return targetPath
+      }
+      return (basePath + '/' + targetPath).replace(/\/+/g, '/')
     }
   }
+  return null
 }
 
 function openMenu(tag, e) {

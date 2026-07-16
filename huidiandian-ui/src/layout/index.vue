@@ -77,21 +77,36 @@ function setLayout() {
 
 import usePermissionStore from '@/store/modules/permission'
 import { isExternal } from '@/utils/validate'
+import { getConfigKey } from '@/api/system/config'
 
 const permissionStore = usePermissionStore()
 const router = useRouter()
 
 onMounted(() => {
   redirectToFirstMenu()
+  loadTabConfig()
 })
 
-watch(() => route.path, () => {
-  redirectToFirstMenu()
+watch(() => route.path, (path) => {
+  // 首页隐藏时，导航到首页路径自动跳转到第一个菜单
+  const homeTab = sessionStorage.getItem('sys_home_tab')
+  if (homeTab === '不显示' && (path === '/index' || path === '/' || /^\/app\/[^/]+\/index$/.test(path))) {
+    nextTick(() => {
+      const firstPath = getFirstMenuPath(permissionStore.sidebarRouters)
+      if (firstPath && firstPath !== path) {
+        router.replace(firstPath)
+      }
+    })
+  }
 })
 
 function redirectToFirstMenu() {
+  const homeTab = sessionStorage.getItem('sys_home_tab')
   const currentPath = route.path
-  if (currentPath === '/index' || currentPath === '/dev' || currentPath === '/dashboard') {
+  // 首页隐藏时，首页路径(/index 或 /app/{key}/index)跳转到第一个菜单
+  const isIndexPath = currentPath === '/index' || currentPath === '/dev' || currentPath === '/dashboard' ||
+    (homeTab === '不显示' && /^\/app\/[^/]+\/index$/.test(currentPath))
+  if (isIndexPath) {
     nextTick(() => {
       const firstPath = getFirstMenuPath(permissionStore.sidebarRouters)
       if (firstPath && firstPath !== currentPath) {
@@ -120,6 +135,20 @@ function getFirstMenuPath(routes, basePath = '') {
     }
   }
   return null
+}
+
+/** 加载页签配置到 sessionStorage */
+function loadTabConfig() {
+  if (sessionStorage.getItem('sys_home_tab')) return // 已存在则跳过
+  Promise.all([
+    getConfigKey('sys.login.jump'),
+    getConfigKey('sys.home.tab'),
+    getConfigKey('sys.login.jump.url')
+  ]).then(([jumpRes, tabRes, urlRes]) => {
+    sessionStorage.setItem('sys_login_jump', jumpRes.msg || '启用')
+    sessionStorage.setItem('sys_home_tab', tabRes.msg || '显示')
+    sessionStorage.setItem('sys_login_jump_url', urlRes.msg || '')
+  })
 }
 </script>
 

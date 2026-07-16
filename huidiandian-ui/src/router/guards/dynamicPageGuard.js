@@ -50,22 +50,22 @@ export async function runDynamicPageGuard(to, from) {
   let LocalComponent = null
   let pageTitle = '动态页面'
   const routeName = 'DynPage_' + to.path.replace(/\//g, '_')
-  
+
   if (match) {
     const pageSubPath = match[2]
     const segments = pageSubPath.split('/')
     const lastSegment = segments[segments.length - 1]
-    
+
     const localKeys = Object.keys(localPages)
-    const targetKey = localKeys.find(key => 
+    const targetKey = localKeys.find(key =>
       key.endsWith('/' + pageSubPath + '.vue')
     )
-    
+
     if (targetKey) {
       if (loadedDynamicPages.has(to.path)) {
         return true
       }
-      
+
       pageTitle = lastSegment
       try {
         const module = await localPages[targetKey]()
@@ -88,11 +88,17 @@ export async function runDynamicPageGuard(to, from) {
   }
 
   if (LocalComponent) {
-    // 强制卸载已有的同路径路由，避免 Vue Router 优先匹配原有菜单路由导致本地文件无法渲染
-    const resolved = router.resolve(to.path)
-    if (resolved && resolved.name && resolved.name !== routeName && !isRouteNotFound(resolved)) {
-      router.removeRoute(resolved.name)
+    // 强制移除已存在的同名及同路径路由（避免远程版本覆盖本地文件）
+    if (router.hasRoute(routeName)) {
+      router.removeRoute(routeName)
     }
+    // 按路径查找并移除所有旧路由（权限系统可能用不同名称注册）
+    const existingRoutes = router.getRoutes()
+    existingRoutes.forEach(r => {
+      if (r.path === to.path) {
+        if (r.name) router.removeRoute(r.name)
+      }
+    })
 
     const ComponentToRegister = markRaw(defineComponent({
       name: routeName,
@@ -114,16 +120,24 @@ export async function runDynamicPageGuard(to, from) {
 
     loadedDynamicPages.add(to.path)
     bumpRedirect(to.path)
-    return { ...to, query: stripRdFromQuery(to.query), replace: true }
+    return { path: to.path, query: stripRdFromQuery(to.query), replace: true }
   }
 
-  // 2. 本地没有，且路由已经被找到（已经由其它菜单/静态路径匹配），放行
-  if (!isRouteNotFound(to)) {
+  if (loadedDynamicPages.has(to.path)) {
     return true
   }
 
-  if (loadedDynamicPages.has(to.path) || router.hasRoute(routeName)) {
-    return true
+  // 如果路由已存在但组件为空，先移除它再重新注册
+  if (router.hasRoute(routeName)) {
+    const existingRoute = router.resolve(to.path)
+    if (existingRoute && existingRoute.matched.length > 0) {
+      const hasValidComponent = existingRoute.matched.some(m => m.components && m.components.default)
+      if (!hasValidComponent) {
+        router.removeRoute(routeName)
+      } else {
+        return true
+      }
+    }
   }
 
   // 剥离终端工作模式前缀（如 /dev, /user-mode, /portal）以及子应用前缀（如 /app/:appKey）
@@ -181,7 +195,8 @@ export async function runDynamicPageGuard(to, from) {
     loadedDynamicPages.add(to.path)
 
     bumpRedirect(to.path)
-    return { ...to, query: stripRdFromQuery(to.query), replace: true }
+    // 注意：必须用 { path: to.path } 而不是 { ...to }，原因同上（name 属性不一致）
+    return { path: to.path, query: stripRdFromQuery(to.query), replace: true }
   } catch (e) {
     // 报错异常情况也统统给放走去404提示
     if (to.path.includes('/dynamic/')) {

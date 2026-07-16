@@ -6789,3 +6789,12 @@ INSERT INTO `tmp_report_data_income` (`biz_income`, `bx_jj_yongjin`, `bx_zx_mone
 COMMIT;
 
 SET FOREIGN_KEY_CHECKS = 1;
+
+INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
+VALUES (336027647727505408, '登录跳转', 'sys.login.jump', '启用', 'Y', 'admin', '2026-07-16 14:13:54', '', NULL, '根据"登录跳转"的配置，登录后跳转到指定网址');
+
+INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
+VALUES (336027986996367360, '首页页签', 'sys.home.tab', '显示', 'Y', 'admin', '2026-07-16 14:15:15', '', NULL, '是否展示首页页签');
+
+INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
+VALUES (336028500000000001, '登录跳转网址', 'sys.login.jump.url', '', 'Y', 'admin', '2026-07-16 14:20:00', '', NULL, '登录跳转启用时，跳转到此指定网址（为空则跳转默认首页）');
