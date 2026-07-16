@@ -1024,7 +1024,7 @@ export function buildListSfcTemplate(table, columns) {
   }
   
   // 检测是否使用非表格展示形式
-  const displayType = table.listDisplayType || 'table';
+  const displayType = table.listDisplayType || 'card';
   const DISPLAY_MODES = ['image-text', 'text-only', 'gallery', 'card', 'collapse', 'timeline', 'calendar', 'gantt'];
   if (DISPLAY_MODES.includes(displayType)) {
     console.log('[buildListSfcTemplate] 使用 buildListDisplaySfc 生成, displayType:', displayType);
@@ -1364,7 +1364,7 @@ export function buildSubListSfcTemplate(table, columns) {
   }
   
   // 检测是否使用非表格展示形式
-  const displayType = table.listDisplayType || 'table';
+  const displayType = table.listDisplayType || 'card';
   const DISPLAY_MODES = ['image-text', 'text-only', 'gallery', 'card', 'collapse', 'timeline', 'calendar', 'gantt'];
   
   if (DISPLAY_MODES.includes(displayType)) {

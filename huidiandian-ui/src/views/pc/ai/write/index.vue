@@ -519,7 +519,7 @@
               <el-tag
                 v-for="comp in optimizeDialog.components"
                 :key="comp.key"
-                :type="comp.type === 'ref' ? 'success' : (comp.type === 'tab' ? 'warning' : 'primary')"
+                :type="comp.type === 'ref' ? 'success' : (comp.type === 'tab' ? 'warning' : (comp.type === 'row-actions' ? 'danger' : 'primary'))"
                 :effect="optimizeDialog.selectedKey === comp.key ? 'dark' : 'light'"
                 class="component-tag"
                 style="cursor: pointer; padding: 8px 12px; height: auto;"
@@ -536,6 +536,10 @@
                 <template v-else-if="comp.type === 'section'">
                   <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
                   <span style="margin-left: 6px; opacity: 0.85;">(页面区域)</span>
+                </template>
+                <template v-else-if="comp.type === 'row-actions'">
+                  <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
+                  <span style="margin-left: 6px; opacity: 0.85;">(循环体操作区)</span>
                 </template>
                 <template v-else>
                   <span style="font-weight: bold;">{{ comp.label || ('ref="' + comp.ref + '"') }}</span>
@@ -1029,11 +1033,12 @@ async function handlePublish(row) {
  */
 function extractLcListSlotInfo(code) {
   const items = [];
+  const template = extractVueTemplateCode(code || '');
 
   // 1. 匹配所有 <LcList 或 <lc-list 开始标签，提取 ref / tableName / serviceCode
   const lcListTagReg = /<(LcList|lc-list)\b([\s\S]*?)(?:\/>|>)/g;
   let tagMatch;
-  while ((tagMatch = lcListTagReg.exec(code)) !== null) {
+  while ((tagMatch = lcListTagReg.exec(template)) !== null) {
     const attrs = tagMatch[2];
     const refMatch = attrs.match(/ref\s*=\s*["']([^"']+)["']/);
     const tableMatch = attrs.match(/(?:table-name|tableName)\s*=\s*["':]*([a-zA-Z0-9_]+)["']?/);
@@ -1050,18 +1055,51 @@ function extractLcListSlotInfo(code) {
   const slotReg = /<template\s+#([a-zA-Z0-9_-]+)(?:\s*=\s*["']?\{\s*([^}]+)\}["']?)?/g;
   let slotMatch;
   const targetSlots = ['operation', 'toolbar'];
-  while ((slotMatch = slotReg.exec(code)) !== null) {
+  while ((slotMatch = slotReg.exec(template)) !== null) {
     const slotName = slotMatch[1];
     const vars = slotMatch[2] ? slotMatch[2].trim() : null;
     if (targetSlots.includes(slotName)) {
-      // 把该插槽信息归到离它最近的前一个 LcList 项
       if (items.length > 0) {
         items[items.length - 1].slots.push({ slotName, vars });
       }
     }
   }
 
-  return items.filter(item => item.ref || item.tableName || item.serviceCode);
+  // 3. 解包后的 lc-list 平铺结构（lc_lclist_N-wrapper / card-actions 行操作区）
+  const unpackedWrapperReg = /<div\b[^>]*\bclass\s*=\s*["'][^"']*\blc_lclist_\d+-wrapper\b[^"']*["'][^>]*>/gi;
+  let unpackedMatch;
+  while ((unpackedMatch = unpackedWrapperReg.exec(template)) !== null) {
+    const openTag = unpackedMatch[0];
+    const refMatch = /\bref\s*=\s*["']([^"']+)["']/.exec(openTag);
+    const prefixMatch = /\blc_lclist_(\d+)\b/.exec(openTag);
+    const prefix = prefixMatch ? `lc_lclist_${prefixMatch[1]}` : null;
+    const wrapperCode = extractElementAt(template, unpackedMatch.index);
+    const slots = [];
+    if (wrapperCode && /\bcard-actions\b/.test(wrapperCode)) {
+      slots.push({
+        slotName: 'card-actions',
+        vars: 'row',
+        region: '解包列表卡片循环体操作区（v-for row in dataList 内 .card-actions）'
+      });
+    }
+    if (wrapperCode && /<el-table-column\b[^>]*\blabel\s*=\s*["']操作["']/.test(wrapperCode)) {
+      slots.push({
+        slotName: 'table-operation',
+        vars: 'row, scope',
+        region: '解包列表表格操作列'
+      });
+    }
+    items.push({
+      ref: refMatch ? refMatch[1] : prefix,
+      tableName: null,
+      serviceCode: null,
+      prefix,
+      unpacked: true,
+      slots
+    });
+  }
+
+  return items.filter(item => item.ref || item.tableName || item.serviceCode || item.slots?.length);
 }
 
 
@@ -1444,8 +1482,80 @@ function extractVueTemplateCode(source) {
   return source;
 }
 
+/** 扫描页面级（非嵌套）LC_BLOCK，并记录起始下标 */
+function collectPageLevelLcBlocks(code) {
+  const blocks = [];
+  const seenKeys = new Set();
+  const startReg = /<!--\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\s*:\s*([\w_-]+)\s*-->/gi;
+  const endReg = /<!--\s*(?:\/(?:LC_BLOCK|NATIVE_BLOCK|BLOCK)|LC_DYNAMIC_END)\s*-->/gi;
+  const markers = [];
+
+  let m;
+  while ((m = startReg.exec(code)) !== null) {
+    markers.push({ kind: 'start', index: m.index, blockId: m[1] });
+  }
+  while ((m = endReg.exec(code)) !== null) {
+    markers.push({ kind: 'end', index: m.index });
+  }
+  markers.sort((a, b) => a.index - b.index || (a.kind === 'end' ? 1 : -1));
+
+  let depth = 0;
+  for (const marker of markers) {
+    if (marker.kind === 'end') {
+      depth = Math.max(0, depth - 1);
+      continue;
+    }
+    if (depth === 0) {
+      const blockId = marker.blockId;
+      const uniqueKey = `block:${blockId}`;
+      if (!seenKeys.has(uniqueKey)) {
+        seenKeys.add(uniqueKey);
+        blocks.push({
+          blockId,
+          startIndex: marker.index,
+          label: resolveBusinessAreaLabel(code, blockId) || resolveBlockDisplayLabel(blockId)
+        });
+      }
+    }
+    depth += 1;
+  }
+  return blocks;
+}
+
+/**
+ * 定位 class 含 card-actions 的真实开标签（忽略注释里的「.card-actions」文字）。
+ * 旧逻辑用 /\bcard-actions\b/ + lastIndexOf('<div')，会先命中
+ * 「<!-- 行操作固定落在卡片底部 .card-actions -->」，从而抽到注释前的兄弟节点。
+ */
+function findListRowActionOpenTag(source, searchFrom = 0, searchTo = -1) {
+  if (!source || searchFrom >= source.length) {
+    return null;
+  }
+  const end = searchTo > searchFrom ? Math.min(searchTo, source.length) : source.length;
+  const slice = source.slice(searchFrom, end);
+  const openTagReg = /<(div)\b[^>]*\bclass\s*=\s*["'][^"']*\bcard-actions\b[^"']*["'][^>]*>/gi;
+  const match = openTagReg.exec(slice);
+  if (!match) {
+    return null;
+  }
+  return {
+    tagName: match[1],
+    index: searchFrom + match.index,
+    openTag: match[0]
+  };
+}
+
+/** 从指定范围提取 card-actions 行操作区（解包列表循环体） */
+function extractListRowActionSnippet(source, searchFrom = 0, searchTo = -1) {
+  const found = findListRowActionOpenTag(source, searchFrom, searchTo);
+  if (!found) {
+    return '';
+  }
+  return extractElementAt(source, found.index);
+}
+
 /** 提取业务区域区块代码（LC_BLOCK / NATIVE_BLOCK / LC_DYNAMIC_START 等标记） */
-function extractBlockCode(source, blockId) {
+function extractBlockCode(source, blockId, startIndex = -1) {
   if (!source || !blockId) {
     return '';
   }
@@ -1453,12 +1563,21 @@ function extractBlockCode(source, blockId) {
     `<!--\\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\\s*:\\s*${escapeRegExp(blockId)}\\s*-->`,
     'i'
   );
-  const startMatch = startReg.exec(source);
+  let startMatch;
+  if (startIndex >= 0) {
+    startReg.lastIndex = startIndex;
+    startMatch = startReg.exec(source);
+    if (!startMatch || startMatch.index !== startIndex) {
+      return '';
+    }
+  } else {
+    startMatch = startReg.exec(source);
+  }
   if (!startMatch) {
     return '';
   }
-  const startIndex = startMatch.index;
-  const afterStart = startIndex + startMatch[0].length;
+  const blockStartIndex = startMatch.index;
+  const afterStart = blockStartIndex + startMatch[0].length;
   const innerStartReg = /<!--\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\s*:\s*[\w_-]+\s*-->/gi;
   const endReg = /<!--\s*(?:\/(?:LC_BLOCK|NATIVE_BLOCK|BLOCK)|LC_DYNAMIC_END)\s*-->/gi;
   let pos = afterStart;
@@ -1479,25 +1598,31 @@ function extractBlockCode(source, blockId) {
     }
     depth -= 1;
     if (depth === 0) {
-      return source.slice(startIndex, nextEnd.index + nextEnd[0].length);
+      return source.slice(blockStartIndex, nextEnd.index + nextEnd[0].length);
     }
     pos = nextEnd.index + nextEnd[0].length;
   }
 
-  return source.slice(startIndex, Math.min(source.length, startIndex + 3000));
+  return source.slice(blockStartIndex, Math.min(source.length, blockStartIndex + 3000));
 }
 
 /** 提取带 ref 元素的完整代码片段（含嵌套子节点） */
-function extractRefElementCode(source, refValue) {
+function extractRefElementCode(source, refValue, startIndex = -1) {
   if (!source || !refValue) {
     return '';
   }
   const openReg = new RegExp(
     `<([a-zA-Z][a-zA-Z0-9_-]*)\\b([^>]*\\bref\\s*=\\s*["']${escapeRegExp(refValue)}["'][^>]*)>`,
-    'i'
+    'gi'
   );
+  if (startIndex >= 0) {
+    openReg.lastIndex = startIndex;
+  }
   const openMatch = openReg.exec(source);
   if (!openMatch) {
+    return '';
+  }
+  if (startIndex >= 0 && openMatch.index !== startIndex) {
     return '';
   }
   return extractElementAt(source, openMatch.index);
@@ -1509,19 +1634,33 @@ function getOptimizeComponentCode(comp) {
   if (!comp || !source) {
     return '';
   }
+  const startIndex = typeof comp.startIndex === 'number' ? comp.startIndex : -1;
   if (comp.type === 'block') {
-    return extractBlockCode(source, comp.ref);
+    return extractBlockCode(source, comp.ref, startIndex);
   }
   if (comp.type === 'tab') {
     return extractRelateTabModuleCode(source, comp.ref);
   }
   if (comp.type === 'section') {
+    if (startIndex >= 0) {
+      return extractElementAt(source, startIndex);
+    }
     if (comp.className) {
       return extractSectionByClass(source, comp.className);
     }
     return extractSectionByComment(source, comp.ref);
   }
-  return extractRefElementCode(source, comp.ref);
+  if (comp.type === 'row-actions') {
+    if (startIndex >= 0) {
+      const at = extractElementAt(source, startIndex);
+      // 校验仍指向真实 card-actions，避免旧 startIndex 指向注释前的兄弟节点
+      if (at && /<div\b[^>]*\bclass\s*=\s*["'][^"']*\bcard-actions\b/i.test(at.slice(0, Math.min(at.length, 400)))) {
+        return at;
+      }
+    }
+    return extractListRowActionSnippet(source, startIndex >= 0 ? startIndex : 0);
+  }
+  return extractRefElementCode(source, comp.ref, startIndex);
 }
 
 /** 加载页面优化对话框中的关联数据服务 */
@@ -1582,21 +1721,39 @@ function handlePageOptimize() {
   const code = extractVueTemplateCode(form.value.vueSource || '');
   const seenKeys = new Set();
 
-  // 1. 识别页面代码中的主要业务区域区块（LC_BLOCK 等标记）
-  const blockReg = /<!--\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\s*:\s*([\w_-]+)\s*-->/gi;
-  let blockMatch;
-  while ((blockMatch = blockReg.exec(code)) !== null) {
-    const blockId = blockMatch[1];
-    const uniqueKey = `block:${blockId}`;
-    if (!seenKeys.has(uniqueKey)) {
-      seenKeys.add(uniqueKey);
-      optimizeDialog.components.push({
-        key: uniqueKey,
-        tagName: 'BLOCK',
-        ref: blockId,
-        label: resolveBusinessAreaLabel(code, blockId) || resolveBlockDisplayLabel(blockId),
-        type: 'block'
-      });
+  // 1. 识别页面级业务区域区块（跳过嵌套 LC_BLOCK，避免与外层重复）
+  for (const block of collectPageLevelLcBlocks(code)) {
+    const uniqueKey = `block:${block.blockId}`;
+    if (seenKeys.has(uniqueKey)) {
+      continue;
+    }
+    seenKeys.add(uniqueKey);
+    optimizeDialog.components.push({
+      key: uniqueKey,
+      tagName: 'BLOCK',
+      ref: block.blockId,
+      label: block.label,
+      type: 'block',
+      startIndex: block.startIndex
+    });
+
+    // 列表区块内若有真实 class="card-actions"，额外提供「循环体操作区」快捷标签
+    const blockCode = extractBlockCode(code, block.blockId, block.startIndex);
+    const blockEnd = block.startIndex + (blockCode ? blockCode.length : 0);
+    const rowActionOpen = findListRowActionOpenTag(code, block.startIndex, blockEnd);
+    if (rowActionOpen) {
+      const rowKey = `row-actions:${block.blockId}`;
+      if (!seenKeys.has(rowKey)) {
+        seenKeys.add(rowKey);
+        optimizeDialog.components.push({
+          key: rowKey,
+          tagName: 'ROW-ACTIONS',
+          ref: block.blockId,
+          label: `${block.label || block.blockId} · 循环体操作区`,
+          type: 'row-actions',
+          startIndex: rowActionOpen.index
+        });
+      }
     }
   }
 
@@ -1630,7 +1787,8 @@ function handlePageOptimize() {
       tagName: 'SECTION',
       ref: section.label,
       label: section.label,
-      type: 'section'
+      type: 'section',
+      startIndex: section.elemStart
     });
   }
 
@@ -1647,7 +1805,8 @@ function handlePageOptimize() {
       ref: section.label,
       label: section.label,
       className: section.className,
-      type: 'section'
+      type: 'section',
+      startIndex: section.elemStart
     });
   }
 
@@ -1673,7 +1832,8 @@ function handlePageOptimize() {
       tagName,
       ref: refValue,
       label: resolveUnpackRefLabel(refValue),
-      type: 'ref'
+      type: 'ref',
+      startIndex: match.index
     });
   }
 
@@ -1691,13 +1851,18 @@ function buildOptimizeInsertText(comp) {
     label = `关联模块 ${comp.label || comp.ref}`;
   } else if (comp.type === 'section') {
     label = `区域 ${comp.label || comp.ref}`;
+  } else if (comp.type === 'row-actions') {
+    label = `列表循环体操作区 ${comp.label || comp.ref}`;
   } else {
     label = `${comp.label || ('ref="' + comp.ref + '"')} <${comp.tagName}>`;
   }
   if (!snippet) {
     return `【${label} - 未能定位到对应代码】\n\n`;
   }
-  return `【${label}】\n${snippet}\n\n`;
+  const hint = comp.type === 'row-actions'
+    ? '（说明：以上为每行卡片底部 class="card-actions" 行操作区。改行内按钮可在此片段补丁；若要挪到循环体上方/工具栏，请写明目标位置，并使用「此处删除 + 目标处插入」跨区块补丁。）\n\n'
+    : '';
+  return `【${label}】\n${snippet}\n${hint}`;
 }
 
 /** 点击数据服务标签：在需求框光标处插入服务编码 */
@@ -1737,9 +1902,10 @@ async function submitPageOptimize() {
   }
   
   optimizeDialog.submitting = true;
-  
+
+  const sourceBeforeOptimize = form.value.vueSource || '';
   // 提取当前页面源码（用于解析 LcList 插槽信息）
-  const code = form.value.vueSource || '';
+  const code = sourceBeforeOptimize;
   // 提取自定义组件标签名列表
   const compNames = optimizeDialog.components.map(c => c.tagName);
   
@@ -1784,6 +1950,8 @@ async function submitPageOptimize() {
         requirement: optimizeDialog.requirement,
         customComponents: compNames,
         lcListSlotInfo: extractLcListSlotInfo(code),
+        // 传编辑器当前源码，避免后端读到未保存/过期的 DB 版本导致补丁无变化
+        vueSource: form.value.vueSource || '',
         selectedDataServices
       })
     });
@@ -1822,16 +1990,21 @@ async function submitPageOptimize() {
               agentProgressStatus.value = 'exception';
             } else if (type === 'success') {
               agentPercentage.value = 100;
-              agentStatusText.value = '代码优化成功！';
-              agentProgressStatus.value = 'success';
-              
-              // 过滤 ```vue 等 markdown 标识
               const cleanedCode = message.replace(/```vue\n?|```\n?/g, '').trim();
-              form.value.vueSource = cleanedCode;
-              addLog('页面优化代码已自动重构回填至源码编辑器。', 'success');
-              
-              // 自动保存一次
-              await handleSave();
+              if (cleanedCode === sourceBeforeOptimize) {
+                agentStatusText.value = '优化完成但源码无变化';
+                agentProgressStatus.value = 'warning';
+                addLog('AI 返回结果与当前源码相同，页面未发生实际修改。请检查需求描述是否明确，或点击「循环体操作区」标签插入精确代码片段后重试。', 'error');
+              } else {
+                agentStatusText.value = '代码优化成功！';
+                agentProgressStatus.value = 'success';
+                form.value.vueSource = cleanedCode;
+                addLog('页面优化代码已自动重构回填至源码编辑器。', 'success');
+                await handleSave();
+              }
+            } else if (type === 'warning') {
+              addLog(message, 'error');
+              agentProgressStatus.value = 'warning';
             }
           } catch (e) {
             console.error('解析 SSE 数据段失败:', e);

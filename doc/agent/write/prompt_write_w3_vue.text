@@ -547,7 +547,8 @@ if (['edit', 'update', 'modify'].includes(m)) return 'update'; // 错误！
 
 ## 7. 自检清单
 - [ ] 未引用任何已有 Vue 源码（本流程无静态页输入）。
-- [ ] template 数据区：lc-list 场景无手写 `el-table`；lc-form 场景无手写 `el-form-item`。
+- [ ] template 数据区：lc-list 场景无手写 `el-table`（lc-list 固定卡片网格）；lc-form 场景无手写 `el-form-item`。
+- [ ] **CRITICAL**：`<lc-list>` 不传 `view-type="table"`（默认/仅卡片）；行按钮在解包后的 `.card-actions`。
 - [ ] **CRITICAL**：template 中存在 `<lc-list>` 时，**不存在**页面级 `el-form` + `queryParams` 查询栏（查询由 lc-list 内置）。
 - [ ] **允许且鼓励**：进度条用 `el-progress`；状态标签用 `el-tag`；描述信息用 `el-descriptions`；布局用 `el-tabs`/`el-row`/`el-col`。
 - [ ] **⚠️ CRITICAL - 所有 `lc-list`/`lc-form`/`lc-relate-form-list` 的 `table-name`、`tree-table-name` 属性值均已与附录 A（W1 编排方案）mapping_json 中的 tableName 逐一核对确认，没有任何新增或捏造的表名。**

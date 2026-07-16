@@ -7,7 +7,8 @@
 - **禁止**在 `<lc-list>` 外部再包查询区（`el-form` + `queryParams`）；筛选由 lc-list 内置面板承载。
 - 仅需固定过滤时传 `:default-query-params`。
 - 有左树时：`show-tree`、`tree-table-name`、`tree-relation-field`、`tree-title`、`:tree-props`；点击联动传节点 `id`。
-- 卡片列表：`view-type="card"`。
+- 列表固定为卡片网格（el-card）；`view-type="card"` 可省略，**禁止** `view-type="table"` / 手写 `el-table`。
+- 行操作在卡片底部 `.card-actions`，不在表格操作列。
 
 ### Script 红线
 - Script 极简，禁止 Mock `dataList`/`queryParams`、禁止页面级 `getList`/`handleQuery`。

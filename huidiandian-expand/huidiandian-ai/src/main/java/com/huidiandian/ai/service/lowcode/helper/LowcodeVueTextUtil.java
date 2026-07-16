@@ -133,6 +133,51 @@ public final class LowcodeVueTextUtil {
         return "<" + blockName + ">\n" + inner + "\n</" + blockName + ">";
     }
 
+    /**
+     * 替换 SFC 中首个 {@code <blockName>} 区块的内部文本，保留开闭标签。
+     */
+    public static String replaceVueBlockInner(String source, String blockName, String newInner) {
+        if (StringUtils.isEmpty(source)) {
+            return source;
+        }
+        Pattern pattern = Pattern.compile(
+                "(<" + blockName + "[^>]*>)([\\s\\S]*?)(</" + blockName + ">)",
+                Pattern.CASE_INSENSITIVE);
+        Matcher matcher = pattern.matcher(source);
+        if (!matcher.find()) {
+            return source;
+        }
+        String inner = newInner != null ? newInner : "";
+        if (StringUtils.isNotEmpty(inner) && !inner.startsWith("\n")) {
+            inner = "\n" + inner;
+        }
+        if (StringUtils.isNotEmpty(inner) && !inner.endsWith("\n")) {
+            inner = inner + "\n";
+        }
+        return matcher.replaceFirst(Matcher.quoteReplacement(matcher.group(1) + inner + matcher.group(3)));
+    }
+
+    /**
+     * 页面优化后脚本规范化：import/route 提升、解包 prop 提升、TDZ 修复等（仅处理 script 内文）。
+     */
+    public static String normalizeOptimizeScript(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String normalized = hoistImportStatements(script);
+        normalized = hoistRouteAndRouterSetup(normalized);
+        normalized = hoistPropsAndEmits(normalized);
+        normalized = hoistUnpackedPropsBeforeBody(normalized);
+        normalized = hoistLateConstDeclarationsBeforeFirstUse(normalized);
+        normalized = repairOrphanFormReactiveOpenings(normalized);
+        String tdzError = detectConstUseBeforeDeclaration(normalized);
+        if (tdzError != null) {
+            normalized = hoistUnpackedPropsBeforeBody(normalized);
+            normalized = hoistLateConstDeclarationsBeforeFirstUse(normalized);
+        }
+        return normalized;
+    }
+
     public static String extractFirstElDialog(String templateContent) {
         Pattern pattern = Pattern.compile("(?is)(<el-dialog.*?</el-dialog>)");
         Matcher matcher = pattern.matcher(templateContent);
@@ -1170,6 +1215,72 @@ public final class LowcodeVueTextUtil {
     }
 
     /**
+     * 解包后的 lc-list / lc-form prop 声明（如 {@code const lc_lclist_1_prop_showSearch = computed(...)}）
+     * 可能被页面优化 AI 补丁打散到 body 代码之后，导致 TDZ 异常。
+     * 此方法将所有 {@code lc_lc(list|form)_N_prop_*} 声明收集并提升到 import/route 之后、body 之前。
+     */
+    public static String hoistUnpackedPropsBeforeBody(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        // 匹配 const lc_lclist_N_prop_xxx = ref/reactive/computed(... 或 const lc_lcform_N_prop_xxx = ...
+        Pattern pattern = Pattern.compile(
+                "\\bconst\\s+(lc_lc(?:list|form)_\\d+_prop_\\w+)\\s*=\\s*(?:ref|reactive|computed)\\s*\\(");
+        Matcher matcher = pattern.matcher(script);
+
+        // 收集所有 prop 声明的位置和文本
+        List<int[]> ranges = new ArrayList<>();
+        List<String> texts = new ArrayList<>();
+        while (matcher.find()) {
+            int blockStart = indexOfLineStart(script, matcher.start());
+            int openParen = script.indexOf('(', matcher.start());
+            if (openParen < 0) {
+                continue;
+            }
+            int closeParen = findMatchingParenEnd(script, openParen);
+            if (closeParen < 0) {
+                continue;
+            }
+            int end = closeParen + 1;
+            if (end < script.length() && script.charAt(end) == ';') {
+                end++;
+            }
+            // 跳过尾部空白/换行
+            while (end < script.length() && (script.charAt(end) == ' ' || script.charAt(end) == '\t')) {
+                end++;
+            }
+            if (end < script.length() && (script.charAt(end) == '\n' || script.charAt(end) == '\r')) {
+                end++;
+            }
+            String text = script.substring(blockStart, end);
+            ranges.add(new int[]{blockStart, end});
+            texts.add(text);
+        }
+
+        if (ranges.isEmpty()) {
+            return script;
+        }
+
+        // 从后往前删除（避免索引偏移）
+        StringBuilder body = new StringBuilder(script);
+        for (int i = ranges.size() - 1; i >= 0; i--) {
+            int[] r = ranges.get(i);
+            body.delete(r[0], r[1]);
+        }
+
+        // 所有 prop 声明拼在一起，插入到 import/route 之后
+        StringBuilder hoisted = new StringBuilder();
+        for (String text : texts) {
+            hoisted.append(text);
+            if (!text.endsWith("\n")) {
+                hoisted.append('\n');
+            }
+        }
+        int insertAt = indexAfterImportAndRouteSetup(body.toString());
+        return body.substring(0, insertAt) + hoisted + body.substring(insertAt);
+    }
+
+    /**
      * 将 defineProps 与 defineEmits 声明段提升到最后的 import 语句之后，任何 route 或 ref/computed 之前。
      */
     public static String hoistPropsAndEmits(String script) {
@@ -1408,32 +1519,55 @@ public final class LowcodeVueTextUtil {
             "^[ \\t]*(?:const|let|var)\\s+[a-zA-Z_$][\\w$]*\\s*=");
     private static final Pattern ORPHAN_OBJECT_PROPERTY_LINE = Pattern.compile(
             "^[ \\t]*[a-zA-Z_$][\\w$]*\\s*:\\s*.+$");
+    /** 对象简写属性残留行，如 {@code status,}（Vite: Unexpected keyword 'const'）。 */
+    private static final Pattern ORPHAN_OBJECT_SHORTHAND_LINE = Pattern.compile(
+            "^[ \\t]*[a-zA-Z_$][\\w$]*\\s*,[ \\t]*(?://.*)?$");
     private static final Pattern ORPHAN_REACTIVE_TAIL_LINE = Pattern.compile("^[ \\t]*(?:\\}\\);|\\}\\)|\\};)[ \\t]*$");
+    /** 普通对象赋值开口：{@code const xxx = {}（不含 reactive）。 */
+    private static final Pattern PLAIN_OBJECT_ASSIGN_OPEN = Pattern.compile(
+            "^[ \\t]*(?:const|let|var)\\s+[a-zA-Z_$][\\w$]*\\s*=\\s*\\{", Pattern.MULTILINE);
 
     /**
      * 检测任意
-     * {@code const xxx = reactive({} 对象字面量内误写入顶层 const（Vite: Unexpected keyword 'const'）。
+     * {@code const xxx = reactive({} 或 {@code const xxx = {} 对象字面量内误写入顶层 const（Vite: Unexpected keyword 'const'）。
      */
     public static String detectInvalidConstInsideReactiveObjects(String script) {
-        if (StringUtils.isEmpty(script) || !script.contains("reactive")) {
+        if (StringUtils.isEmpty(script)) {
             return null;
         }
-        Matcher decl = REACTIVE_OPEN.matcher(script);
-        while (decl.find()) {
-            String varName = decl.group(1);
-            int cursor = decl.end();
-            while (cursor < script.length() && Character.isWhitespace(script.charAt(cursor))) {
-                cursor++;
+        if (script.contains("reactive")) {
+            Matcher decl = REACTIVE_OPEN.matcher(script);
+            while (decl.find()) {
+                String varName = decl.group(1);
+                int cursor = decl.end();
+                while (cursor < script.length() && Character.isWhitespace(script.charAt(cursor))) {
+                    cursor++;
+                }
+                if (cursor >= script.length() || script.charAt(cursor) != '{') {
+                    continue;
+                }
+                int closeBrace = findMatchingBraceEnd(script, cursor);
+                if (hasEmbeddedTopLevelConstInReactiveBody(script, cursor + 1, closeBrace)) {
+                    if (closeBrace < 0) {
+                        return varName + " reactive 未闭合且对象内存在 const 声明，将导致 Vite Unexpected keyword 'const'";
+                    }
+                    return varName + " reactive 对象字面量内误写入 const 声明，将导致 Vite Unexpected keyword 'const'";
+                }
             }
-            if (cursor >= script.length() || script.charAt(cursor) != '{') {
+        }
+        Matcher plain = PLAIN_OBJECT_ASSIGN_OPEN.matcher(script);
+        while (plain.find()) {
+            int openBrace = plain.end() - 1;
+            if (openBrace < 0 || script.charAt(openBrace) != '{') {
                 continue;
             }
-            int closeBrace = findMatchingBraceEnd(script, cursor);
-            if (hasEmbeddedTopLevelConstInReactiveBody(script, cursor + 1, closeBrace)) {
+            int closeBrace = findMatchingBraceEnd(script, openBrace);
+            if (hasEmbeddedTopLevelConstInReactiveBody(script, openBrace + 1, closeBrace)) {
+                String snippet = script.substring(plain.start(), Math.min(plain.end() + 1, script.length())).trim();
                 if (closeBrace < 0) {
-                    return varName + " reactive 未闭合且对象内存在 const 声明，将导致 Vite Unexpected keyword 'const'";
+                    return "对象赋值未闭合且对象内存在 const 声明（" + snippet + "），将导致 Vite Unexpected keyword 'const'";
                 }
-                return varName + " reactive 对象字面量内误写入 const 声明，将导致 Vite Unexpected keyword 'const'";
+                return "对象字面量内误写入 const 声明（" + snippet + "），将导致 Vite Unexpected keyword 'const'";
             }
         }
         return null;
@@ -1864,46 +1998,86 @@ public final class LowcodeVueTextUtil {
 
     /**
      * 移除畸形 {@code const xxx = reactive({}：剥离整块并保留内部顶层 const。
+     * 同时处理未闭合的普通对象赋值 {@code const xxx = {} 内误写顶层 const，
+     * 以及剥离后残留的简写属性行（如 {@code status,}）。
      */
     public static String repairOrphanReactiveOpenings(String script) {
         if (StringUtils.isEmpty(script)) {
             return script;
         }
-        if (!script.contains("reactive")) {
-            return repairOrphanObjectPropertyLines(script);
+        String result = script;
+        if (result.contains("reactive")) {
+            boolean changed;
+            do {
+                changed = false;
+                Matcher decl = REACTIVE_OPEN.matcher(result);
+                while (decl.find()) {
+                    int cursor = decl.end();
+                    while (cursor < result.length() && Character.isWhitespace(result.charAt(cursor))) {
+                        cursor++;
+                    }
+                    if (cursor >= result.length() || result.charAt(cursor) != '{') {
+                        continue;
+                    }
+                    int closeBrace = findMatchingBraceEnd(result, cursor);
+                    if (!hasEmbeddedTopLevelConstInReactiveBody(result, cursor + 1, closeBrace)) {
+                        continue;
+                    }
+                    int lineStart = indexOfLineStart(result, decl.start());
+                    if (closeBrace < 0) {
+                        int removeEnd = findMalformedUnclosedReactiveEnd(result, cursor + 1);
+                        String preserved = extractTopLevelConstLinesFromRegion(result, cursor + 1, removeEnd);
+                        result = result.substring(0, lineStart) + preserved + result.substring(removeEnd);
+                    } else {
+                        String preserved = extractTopLevelConstLinesFromRegion(result, cursor + 1, closeBrace);
+                        int removeEnd = computeReactiveDeclEndAfterBrace(result, closeBrace);
+                        result = result.substring(0, lineStart) + preserved + result.substring(removeEnd);
+                    }
+                    changed = true;
+                    break;
+                }
+            } while (changed);
+        }
+        result = repairOrphanPlainObjectOpenings(result);
+        return repairOrphanObjectPropertyLines(result);
+    }
+
+    /**
+     * 移除畸形 {@code const xxx = {}：对象内误写顶层 const（Vite: Unexpected keyword 'const'）。
+     */
+    public static String repairOrphanPlainObjectOpenings(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("{")) {
+            return script;
         }
         String result = script;
         boolean changed;
         do {
             changed = false;
-            Matcher decl = REACTIVE_OPEN.matcher(result);
+            Matcher decl = PLAIN_OBJECT_ASSIGN_OPEN.matcher(result);
             while (decl.find()) {
-                int cursor = decl.end();
-                while (cursor < result.length() && Character.isWhitespace(result.charAt(cursor))) {
-                    cursor++;
-                }
-                if (cursor >= result.length() || result.charAt(cursor) != '{') {
+                int openBrace = decl.end() - 1;
+                if (openBrace < 0 || result.charAt(openBrace) != '{') {
                     continue;
                 }
-                int closeBrace = findMatchingBraceEnd(result, cursor);
-                if (!hasEmbeddedTopLevelConstInReactiveBody(result, cursor + 1, closeBrace)) {
+                int closeBrace = findMatchingBraceEnd(result, openBrace);
+                if (!hasEmbeddedTopLevelConstInReactiveBody(result, openBrace + 1, closeBrace)) {
                     continue;
                 }
                 int lineStart = indexOfLineStart(result, decl.start());
                 if (closeBrace < 0) {
-                    int removeEnd = findMalformedUnclosedReactiveEnd(result, cursor + 1);
-                    String preserved = extractTopLevelConstLinesFromRegion(result, cursor + 1, removeEnd);
+                    int removeEnd = findMalformedUnclosedReactiveEnd(result, openBrace + 1);
+                    String preserved = extractTopLevelConstLinesFromRegion(result, openBrace + 1, removeEnd);
                     result = result.substring(0, lineStart) + preserved + result.substring(removeEnd);
                 } else {
-                    String preserved = extractTopLevelConstLinesFromRegion(result, cursor + 1, closeBrace);
-                    int removeEnd = computeReactiveDeclEndAfterBrace(result, closeBrace);
+                    String preserved = extractTopLevelConstLinesFromRegion(result, openBrace + 1, closeBrace);
+                    int removeEnd = computePlainObjectDeclEndAfterBrace(result, closeBrace);
                     result = result.substring(0, lineStart) + preserved + result.substring(removeEnd);
                 }
                 changed = true;
                 break;
             }
         } while (changed);
-        return repairOrphanObjectPropertyLines(result);
+        return result;
     }
 
     /**
@@ -2012,7 +2186,8 @@ public final class LowcodeVueTextUtil {
         if (trimmed.isEmpty() || trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
             return false;
         }
-        return ORPHAN_OBJECT_PROPERTY_LINE.matcher(line).matches();
+        return ORPHAN_OBJECT_PROPERTY_LINE.matcher(line).matches()
+                || ORPHAN_OBJECT_SHORTHAND_LINE.matcher(line).matches();
     }
 
     private static boolean isOrphanReactiveTailLine(String line) {
@@ -2039,10 +2214,14 @@ public final class LowcodeVueTextUtil {
             }
             return true;
         }
-        return ORPHAN_OBJECT_PROPERTY_LINE.matcher(prevLineTrimmed).matches();
+        return isOrphanObjectPropertyLine(prevLineTrimmed);
     }
 
-    /** 沿属性链向上查找是否存在 {@code reactive({} / {@code {} 开口。 */
+    private static boolean previousLineOpensArrayLiteral(String prevLineTrimmed) {
+        return prevLineTrimmed.endsWith("[") || prevLineTrimmed.endsWith("([");
+    }
+
+    /** 沿属性链向上查找是否存在 {@code reactive({} / {@code {} / {@code [} 开口。 */
     private static boolean hasObjectLiteralOpeningAbove(String[] lines, int propertyLineIndex) {
         int idx = indexOfPreviousNonEmptyLine(lines, propertyLineIndex - 1);
         while (idx >= 0 && isOrphanObjectPropertyLine(lines[idx])) {
@@ -2051,7 +2230,13 @@ public final class LowcodeVueTextUtil {
         if (idx < 0) {
             return false;
         }
-        return previousLineOpensObjectLiteral(lines[idx].trim());
+        String trimmed = lines[idx].trim();
+        if (previousLineOpensObjectLiteral(trimmed)) {
+            return true;
+        }
+        // 简写属性也常见于数组字面量（如 [status, order]），不可当孤儿删掉
+        return ORPHAN_OBJECT_SHORTHAND_LINE.matcher(lines[propertyLineIndex]).matches()
+                && previousLineOpensArrayLiteral(trimmed);
     }
 
     private static int indexOfPreviousNonEmptyLine(String[] lines, int from) {
@@ -2204,6 +2389,21 @@ public final class LowcodeVueTextUtil {
         if (removeEnd < script.length() && script.charAt(removeEnd) == ')') {
             removeEnd++;
         }
+        while (removeEnd < script.length() && Character.isWhitespace(script.charAt(removeEnd))) {
+            removeEnd++;
+        }
+        if (removeEnd < script.length() && script.charAt(removeEnd) == ';') {
+            removeEnd++;
+        }
+        while (removeEnd < script.length()
+                && (script.charAt(removeEnd) == '\n' || script.charAt(removeEnd) == '\r')) {
+            removeEnd++;
+        }
+        return removeEnd;
+    }
+
+    private static int computePlainObjectDeclEndAfterBrace(String script, int closeBrace) {
+        int removeEnd = closeBrace + 1;
         while (removeEnd < script.length() && Character.isWhitespace(script.charAt(removeEnd))) {
             removeEnd++;
         }

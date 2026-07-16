@@ -197,6 +197,17 @@
 3. **展示性文字降级处理**：若想展示关联表的名称字段（如「申请人姓名」）但主表没有对应外键列，应规划为 `'' AS 字段名`（空字符串展示），不强行 JOIN。
 4. **W2 会校验**：本方案中 `services[]` / `nativeBlocks[]` 里描述的关联字段，W2 会对照附录 B 白名单校验列存在性，规划不存在的列会导致 SQL 生成反复失败。
 
+### 5.2 ⚠️ CRITICAL — 分类树字段的展示名称获取
+
+当 `mapping_json.categoryTypes` 非空时，说明某些字段（如 `lanmu`、`status`）配置了分类树远程数据。对于需要直接展示分类名称（而非仅展示ID/编码）的原生区块，规划时需注意：
+
+1. **优先 JOIN 获取名称**：`api_native_*` 和需要展示分类维度名称的 `api_stats_*`，应规划通过 `LEFT JOIN sys_category_tree` 直接获取 `node_name` 作为展示名称，而非只返回原始ID。
+2. **`sys_category_tree` 是系统表**，无需在附录 B 白名单中出现，W2 会自动放行该校验。
+3. **`category_type` 必须从 `categoryTypes[]` 逐字抄用**，格式为 `{表名}_{字段名}`。
+4. **W2 的 3.7 节有完整的 JOIN 写法规范**，W1 只需规划"该服务需要展示某分类字段的名称"即可，具体 SQL 由 W2 编写。
+5. **判断原则**：如果前端需要直接显示分类中文名（非通过 lc-list/lc-form 内置组件渲染），就必须规划 JOIN，不要依赖前端"文本关联"。
+6. **⚠️ 按文本过滤场景**：若需求中出现类似"字段中文名 ≠ / = '某分类名'"的过滤条件（如"栏目不等于'通知公告'"），该"某分类名"是分类树 `node_name`（文本），必须在 `services[]` 的 `description` 中注明需要 JOIN `sys_category_tree` 并用 `node_name` 做过滤。W2 的 3.7 节有完整写法。
+
 ## 6. 输出格式（固定顺序）
 
 ### 6.1 人类可读 analysis 
@@ -257,7 +268,7 @@
       "treeRelationField": "",
       "treeTitle": "",
       "treeProps": { "label": "label", "children": "children" },
-      "viewType": "table"
+      "viewType": "card"
     }
   ],
   "nativeBlocks": [
@@ -309,6 +320,7 @@
 - [ ] **CRITICAL**：若 `components[]` 中存在 `lc-list`，则 `nativeBlocks[]` 中**不存在**自定义搜索栏（`el-form` 查询区）；列表筛选由 lc-list 内置查询面板承载。
 - [ ] **CRITICAL**：若 pageType 为 `classic_list`，`components[]` 中**不存在任何 `lc-form` 条目**（弹窗表单由 lc-list 内置，无需单独规划）。
 - [ ] **CRITICAL**：`components[]` 中不存在 view-type="tree" 的左树独立条目，左树通过 showTree 内置在主列表条目中。
+- [ ] **CRITICAL**：所有 `lc-list` 的 `viewType` 必须为 `"card"`（或不写，默认卡片）；**禁止** `"table"`，禁止规划手写 el-table 列表。
 - [ ] **CRITICAL**：`lc-list` 组件的 `formPath` 字段通常留空，将其交由组件内部自动处理。而所有需要跳转或执行新增/编辑等路由动作的按钮，均已规划为 `lc-button` 或 `lc-button-link` 并在规划数据中配置了具体的 `link` 路由地址（包括详情页路由从 `{target_node_detail_templates}` 中选择，新增/列表路由按通用前缀如 `/dynamic/lc_xxx/form?mode=add` 拼接），绝对不存在"有跳转逻辑但只字不提 `link` 规划"的情况。
 - [ ] **CRITICAL**：设计说明中描述为「统计/汇总/聚合/访问量统计/指标概览」等展示类区块，已规划为 `lc-stats` 或 `native`，**不存在**用 `lc-list` 错误替代的情况。
 - [ ] **CRITICAL**：进度条、状态标签汇总、描述列表、摘要卡片等**展示性**区块，已规划为 `nativeBlocks[]`，不强行塞入 lc 组件。
@@ -316,6 +328,7 @@
 - [ ] **CRITICAL — 结构与视觉**：`layoutNotes` 已体现本页设计说明中的分区顺序与视觉特征（或合理推断项），**不是**泛化的「标准列表页」描述；`layoutZones` 非空且与 `components[]` slot 对应；`visualStyle.pageRootClass` 已给出语义化 class。
 - [ ] **CRITICAL — 业务区域标注**：每个 `layoutZones[]` / `components[]` / `nativeBlocks[]` 均有稳定 `slot`（仅小写字母/数字/下划线）与中文 `label`；下游 W3 将据此生成 `<!-- 业务区域：{label} -->` + `<!-- LC_BLOCK|NATIVE_BLOCK|BLOCK: {slot} -->`，供页面优化识别。
 - [ ] **⚠️ CRITICAL — 外键列归属**：`services[]` / `subTables[].parentKey` / `nativeBlocks[]` 中规划的所有关联列，已在附录 B 对应表的字段白名单中逐一确认存在；不存在的列已按照 5.1 节降级处理（改为 `'' AS 别名` 或删除该 JOIN 规划），绝对无「主表不存在的列当 ON 条件」的情况。
+- [ ] **⚠️ CRITICAL — 分类树字段展示名称**：若 `categoryTypes` 非空，且 `nativeBlocks[]` 或 `services[]` 中需要直接展示分类中文名（非通过 lc-* 内置组件渲染），已在规划中注明需通过 `sys_category_tree` JOIN 获取 `node_name`，不依赖前端"文本关联"。`categoryType` 取值已从 `categoryTypes[]` 逐字核对。
 - [ ] **CRITICAL**：如果是详情页、表单页，且需要展示子模块数据、明细数据、关联的从表/子表数据（无论是一个还是多个子表），必须规划使用 `lc-relate-form-list`，绝对禁止直接规划 `lc-list` 并在页签中手写。同时已配置了 `tableName` 与 `id`/`mainId` 的变量绑定。
 - [ ] **CRITICAL — 工作台模块导航检查**：如果页面右侧根据左侧模块导航动态切换模块内容（且这些模块属于同一个主记录的关联数据），已检查 `components[]` 是否规划为单个 `lc-relate-form-list` 而非多个分散的 `lc-form`/`lc-list`。绝对禁止出现「右侧按模块类型分别用 lc-form 和 lc-list 渲染」的编排方案。
 - [ ] **⚠️ CRITICAL — 待办分组检查**：如果设计说明要求按模块分组展示待办（如「以标签页分组显示：系统清单、等保管理……」），已检查 `components[]` 中是否为**每个枚举的模块**规划了独立的 `lc-todo-list` 条目并附带对应 `tableName`，而非只放一个无 `tableName` 的汇总版。分组模式下 `components[]` 中 `lc-todo-list` 的条目数应 ≥ 设计说明中枚举的模块数。

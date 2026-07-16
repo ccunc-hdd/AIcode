@@ -670,6 +670,65 @@ class LowcodeVueCompileGateTest {
   }
 
   @Test
+  void repairOrphanPlainObject_withShorthandPropsBeforeConst() {
+    // 回归：未闭合对象 + 简写属性 status,/order, 后接顶层 const → Vite Unexpected keyword 'const'
+    String script = """
+        import { ref } from 'vue';
+        const treeNode = {
+          id: 1,
+          label: '节点',
+          status,
+          order,
+        const computeClickable = (nodes) => {
+          const now = new Date();
+          return nodes;
+        };
+        const x = ref(1);
+        """;
+    String repaired = LowcodeVueTextUtil.repairOrphanFormReactiveOpenings(script);
+    assertTrue(!repaired.contains("treeNode"));
+    assertTrue(!repaired.contains("status,"));
+    assertTrue(!repaired.contains("order,"));
+    assertTrue(repaired.contains("const computeClickable = (nodes) => {"));
+    assertTrue(repaired.contains("const x = ref(1);"));
+    assertNull(LowcodeVueTextUtil.detectInvalidConstInsideReactiveObjects(repaired));
+    assertNull(LowcodeVueTextUtil.detectOrphanObjectPropertyLines(repaired));
+  }
+
+  @Test
+  void repairOrphanShorthandPropertyLines_withoutOpening() {
+    String script = """
+        import { ref } from 'vue';
+          status,
+          order,
+        const computeClickable = (nodes) => {
+          const now = new Date();
+          return nodes;
+        };
+        """;
+    String repaired = LowcodeVueTextUtil.repairOrphanFormReactiveOpenings(script);
+    assertTrue(!repaired.contains("status,"));
+    assertTrue(!repaired.contains("order,"));
+    assertTrue(repaired.contains("const computeClickable = (nodes) => {"));
+    assertNull(LowcodeVueTextUtil.detectOrphanObjectPropertyLines(repaired));
+  }
+
+  @Test
+  void repairOrphanShorthandPropertyLines_retainsArrayLiterals() {
+    String script = """
+        const fields = [
+          status,
+          order,
+        ];
+        const x = 1;
+        """;
+    String repaired = LowcodeVueTextUtil.repairOrphanFormReactiveOpenings(script);
+    assertTrue(repaired.contains("status,"));
+    assertTrue(repaired.contains("order,"));
+    assertTrue(repaired.contains("const fields = ["));
+  }
+
+  @Test
   void repairOrphanObjectPropertyLines_retainsNormalCodeWithoutEmptyLine() {
     String script = """
         import { ref } from 'vue';
@@ -852,5 +911,49 @@ class LowcodeVueCompileGateTest {
     // 验证被提升的 activeId 在 route 和 props 声明的后面，而不是在它们的前面触发 TDZ
     assertTrue(hoistedAll.indexOf("const route = useRoute()") < hoistedAll.indexOf("const activeId = computed"));
     assertTrue(hoistedAll.indexOf("const props = defineProps") < hoistedAll.indexOf("const activeId = computed"));
+  }
+
+  @Test
+  void hoistUnpackedPropsBeforeBody_fixesLcListPropTdz() {
+    String script = """
+        import { computed, ref, watch } from 'vue';
+        const route = useRoute();
+
+        watch(() => lc_lclist_1_prop_showSearch.value, () => {});
+        const lc_lclist_1_listColumns = ref([]);
+
+        const lc_lclist_1_prop_showSearch = computed(() => true);
+        const lc_lclist_1_prop_tableName = computed(() => 'lc_demo');
+        """;
+
+    String originalError = LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script);
+    assertNotNull(originalError);
+    assertTrue(originalError.contains("lc_lclist_1_prop_showSearch"));
+
+    String hoisted = LowcodeVueTextUtil.normalizeOptimizeScript(script);
+    assertNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(hoisted));
+    assertTrue(hoisted.indexOf("const lc_lclist_1_prop_showSearch = computed") < hoisted.indexOf("watch("));
+  }
+
+  @Test
+  void normalizeOptimizeScript_onlyTouchesScriptBlockInSfc() {
+    String vue = """
+        <template>
+          <div v-if="lc_lclist_1_prop_showSearch">x</div>
+        </template>
+        <script setup>
+        import { computed, watch } from 'vue';
+        watch(() => lc_lclist_1_prop_showSearch.value, () => {});
+        const lc_lclist_1_prop_showSearch = computed(() => true);
+        </script>
+        """;
+
+    String normalized = LowcodeVueTextUtil.replaceVueBlockInner(vue, "script",
+            LowcodeVueTextUtil.normalizeOptimizeScript(
+                    LowcodeVueTextUtil.extractVueBlock(vue, "script")));
+    String script = LowcodeVueTextUtil.extractVueBlock(normalized, "script");
+    assertNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script));
+    assertTrue(normalized.contains("<template>"));
+    assertTrue(script.indexOf("const lc_lclist_1_prop_showSearch = computed") < script.indexOf("watch("));
   }
 }

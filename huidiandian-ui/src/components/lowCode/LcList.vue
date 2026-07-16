@@ -17,7 +17,6 @@
                 :data="treeData"
                 :props="treeProps"
                 node-key="id"
-                :indent="0"
                 :expand-on-click-node="false"
                 highlight-current
                 default-expand-all
@@ -130,9 +129,6 @@
               <el-button type="primary" icon="Plus" @click="handleAdd" v-if="canOperate && getButtonTypes(normalizedToolbarButtons).includes('add')">
                 {{ normalizedToolbarButtons.find(b => b.type === 'add')?.label || '新增' }}
               </el-button>
-              <el-button type="success" plain icon="Edit" :disabled="selectedRows.length !== 1" @click="handleEdit(selectedRows[0])" v-if="canOperate && getButtonTypes(normalizedToolbarButtons).includes('edit')">
-                {{ normalizedToolbarButtons.find(b => b.type === 'edit')?.label || '修改' }}
-              </el-button>
               <el-button type="primary" plain icon="DocumentCopy" :disabled="selectedRows.length !== 1" @click="handleToolbarCopy" v-if="canOperate && getButtonTypes(normalizedToolbarButtons).includes('copy')">
                 {{ normalizedToolbarButtons.find(b => b.type === 'copy')?.label || '复制' }}
               </el-button>
@@ -159,107 +155,9 @@
           <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
         </div>
 
-        <!-- 3. 核心数据呈现区 -->
+        <!-- 3. 核心数据呈现区：统一 el-card，不再使用 el-table（便于页面优化识别循环体操作区） -->
         <div class="data-view-wrapper" v-loading="loading">
-          <!-- A. 表格布局模式 -->
-          <el-table
-            v-if="viewType === 'table'"
-            :data="dataList"
-            @selection-change="handleSelectionChange"
-            @row-click="(row) => $emit('row-click', row)"
-            style="width: 100%"
-            border
-            :scroll="{ x: 'max-content' }"
-          >
-            <el-table-column type="selection" width="55" align="center" fixed="left" />
-            
-            <!-- 动态生成字段列 -->
-            <el-table-column
-              v-for="col in (layoutMode === 'compact' ? listColumns.slice(0, 2) : listColumns)"
-              :key="col.columnName"
-              :label="col.columnComment"
-              :prop="col.columnName"
-              align="center"
-              :show-overflow-tooltip="true"
-              :min-width="120"
-            >
-              <template #default="scope">
-                <slot :name="col.columnName" :row="scope.row">
-                  <!-- 第一个字段支持点击查看详情 -->
-                  <span v-if="col.columnName === (layoutMode === 'compact' ? listColumns.slice(0, 2)[0]?.columnName : listColumns[0]?.columnName)">
-                    <el-button link type="primary" @click.stop="handleView(scope.row)" style="padding: 0; height: auto;">
-                      <span v-if="isOptionsField(col)">
-                        {{ getLabel(fieldOptions[col.columnName], scope.row[col.columnName]) }}
-                      </span>
-                      <span v-else>
-                        {{ scope.row[col.columnName] !== undefined && scope.row[col.columnName] !== null ? scope.row[col.columnName] : '-' }}
-                      </span>
-                    </el-button>
-                  </span>
-                  <!-- 审核状态展示 -->
-                  <span v-else-if="col.columnName === 'audit_status'">
-                    <el-tag v-if="scope.row.audit_status == '0' || !scope.row.audit_status" type="info">待提交</el-tag>
-                    <el-tag v-else-if="scope.row.audit_status == '1'" type="warning">审核中</el-tag>
-                    <el-tag v-else-if="scope.row.audit_status == '2'" type="success">已通过</el-tag>
-                    <el-tag v-else-if="scope.row.audit_status == '3'" type="danger">已驳回</el-tag>
-                    <span v-else>{{ scope.row.audit_status }}</span>
-                  </span>
-                  <!-- 图片类型自动预览渲染 -->
-                  <span v-else-if="col.componentType === 'image-upload'">
-                    <el-image
-                      v-if="scope.row[col.columnName]"
-                      style="width: 40px; height: 40px; border-radius: 4px;"
-                      :src="getImgPreviewUrl(scope.row[col.columnName])"
-                      :preview-src-list="[getImgPreviewUrl(scope.row[col.columnName])]"
-                      preview-teleported
-                    />
-                    <span v-else>-</span>
-                  </span>
-                  <!-- 附件类型渲染 -->
-                  <span v-else-if="col.componentType === 'upload' || col.componentType === 'file' || col.componentType === 'upload-file'">
-                    <file-upload :modelValue="scope.row[col.columnName]" :disabled="true" />
-                  </span>
-                  <!-- 下拉/单选选项类翻译渲染 -->
-                  <span v-else-if="isOptionsField(col)">
-                    {{ getLabel(fieldOptions[col.columnName], scope.row[col.columnName]) }}
-                  </span>
-                  <!-- 普通文本展示 -->
-                  <span v-else>{{ scope.row[col.columnName] !== undefined && scope.row[col.columnName] !== null ? scope.row[col.columnName] : '-' }}</span>
-                </slot>
-              </template>
-            </el-table-column>
-
-            <!-- 表格行操作列 -->
-            <el-table-column
-              v-if="hasOperation"
-              label="操作"
-              align="center"
-              class-name="small-padding fixed-width"
-              :width="operationColumnWidth"
-              fixed="right"
-            >
-              <template #default="scope">
-                <slot name="operation" :row="scope.row">
-                  <!-- 动态渲染行操作按钮 -->
-                  <template v-for="btn in normalizedRowButtons" :key="btn.type || btn">
-                    <el-button 
-                      link 
-                      :type="getButtonType(btn.type || btn)" 
-                      :icon="getButtonIcon(btn.type || btn)" 
-                      :title="btn.label || getDefaultLabel(btn.type || btn)" 
-                      @click.stop="handleRowAction(btn.type || btn, scope.row)" 
-                      v-if="shouldShowRowButton(btn.type || btn, scope.row)"
-                    >
-                      <span v-if="layoutMode !== 'compact'">{{ btn.label || getDefaultLabel(btn.type || btn) }}</span>
-                    </el-button>
-                  </template>
-                </slot>
-              </template>
-            </el-table-column>
-          </el-table>
-
-          <!-- B. 卡片网格布局模式 -->
-          <el-row v-else :gutter="20" class="card-view-list">
+          <el-row :gutter="20" class="card-view-list">
             <el-col
               v-for="row in dataList"
               :key="row.id"
@@ -270,34 +168,46 @@
               style="margin-bottom: 20px;"
             >
               <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': isSelected(row) }">
-                <div class="card-content-click-area" @click="handleCardClick(row)" style="cursor: pointer;">
-                  <div class="card-header-title" style="font-weight: bold; font-size: 15px; border-bottom: 1px solid var(--el-border-color-light); padding-bottom: 8px;">
+                <div class="card-content-click-area" @click="handleCardClick(row)" @dblclick.stop="canOperate && shouldShowRowButton('edit', row) && handleEdit(row)">
+                  <div class="card-header-title">
                     {{ listColumns.length > 0 ? (isOptionsField(listColumns[0]) ? getLabel(fieldOptions[listColumns[0].columnName], row[listColumns[0].columnName]) : (row[listColumns[0].columnName] !== null ? row[listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
                   </div>
-                  <div class="card-fields" style="font-size: 13px; color: var(--el-text-color-regular); line-height: 1.8; margin-top: 10px;">
-                    <div v-for="col in listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                      <span style="font-weight: 500;">{{ col.columnComment }}: </span>
-                      <span>
+                  <div class="card-fields">
+                    <div v-for="col in listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line">
+                      <span class="card-field-label">{{ col.columnComment }}: </span>
+                      <span class="card-field-value">
                         <span v-if="isOptionsField(col)">{{ getLabel(fieldOptions[col.columnName], row[col.columnName]) }}</span>
                         <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
                       </span>
                     </div>
                   </div>
                 </div>
-                <!-- 卡片的操作区 -->
-                <div v-if="hasOperation" class="card-actions" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--el-border-color-light); display: flex; justify-content: flex-end; gap: 8px;">
-                  <template v-for="btn in normalizedRowButtons" :key="btn.type || btn">
-                    <el-button 
-                      link 
-                      :type="getButtonType(btn.type || btn)" 
-                      :icon="getButtonIcon(btn.type || btn)" 
-                      :title="btn.label || getDefaultLabel(btn.type || btn)" 
-                      @click.stop="handleRowAction(btn.type || btn, row)" 
-                      v-if="shouldShowRowButton(btn.type || btn, row)"
+                <!-- 行操作固定落在卡片底部 .card-actions -->
+                <div v-if="hasCardActions" class="card-actions">
+                  <slot name="operation" :row="row">
+                    <el-button
+                      v-if="canOperate && shouldShowRowButton('edit', row)"
+                      type="primary"
+                      plain
+                      size="small"
+                      icon="Edit"
+                      @click.stop="handleEdit(row)"
                     >
-                      {{ btn.label || getDefaultLabel(btn.type || btn) }}
+                      修改
                     </el-button>
-                  </template>
+                    <template v-for="btn in normalizedRowButtons" :key="btn.type || btn">
+                      <el-button
+                        v-if="(btn.type || btn) !== 'edit' && shouldShowRowButton(btn.type || btn, row)"
+                        link
+                        :type="getButtonType(btn.type || btn)"
+                        :icon="getButtonIcon(btn.type || btn)"
+                        :title="btn.label || getDefaultLabel(btn.type || btn)"
+                        @click.stop="handleRowAction(btn.type || btn, row)"
+                      >
+                        {{ btn.label || getDefaultLabel(btn.type || btn) }}
+                      </el-button>
+                    </template>
+                  </slot>
                 </div>
               </el-card>
             </el-col>
@@ -544,7 +454,20 @@ const customDetailRoutePath = ref('')
 const metadataStore = useMetadataStore()
 
 const slots = useSlots()
-const hasOperation = computed(() => props.showOperations || !!slots.operation)
+/** 卡片底部操作区：有插槽 / showOperations / 或配置了 rowButtons 时展示 */
+const hasCardActions = computed(() => {
+  if (slots.operation) {
+    return true
+  }
+  if (props.showOperations) {
+    return true
+  }
+  const buttons = props.rowButtons
+  if (!buttons || !Array.isArray(buttons)) {
+    return true
+  }
+  return buttons.length > 0
+})
 
 
 /**
@@ -599,7 +522,7 @@ const mapTypeToComponent = (type) => {
  * @property {Array} customColumns 外部覆盖配置的列表展示列元数据。
  * @property {Array} customQueryColumns 外部覆盖配置的查询过滤列。
  * @property {Object} labelsMap 字段别名到中文标题的映射。
- * @property {String} viewType 列表展示风格，可选：'table' (默认表格样式)、'card' (卡片网格样式)。
+ * @property {String} viewType 列表展示风格（兼容保留）。当前固定为卡片网格（el-card），不再渲染 el-table。
  * @property {Boolean} showOperations 是否显示右侧行级操作按钮（默认 true）。
  * @property {Object} defaultQueryParams 默认附带的后台查询过滤条件参数对象。
  * @property {String} layoutMode 布局模式，可选：
@@ -698,7 +621,7 @@ const props = defineProps({
     type: Object,
     default: () => ({})
   },
-  // 展示风格形式：table (标准表格布局)、card (卡片列表网格布局)
+  // 展示风格（兼容保留）：固定卡片网格，忽略 table
   viewType: {
     type: String,
     default: 'card'
@@ -970,17 +893,6 @@ const handleRowAction = (type, row) => {
       emit('custom-action', { type, row })
   }
 }
-
-// 根据按钮数量动态计算操作列宽度
-const operationColumnWidth = computed(() => {
-  const buttonCount = getButtonTypes(normalizedRowButtons).length
-  if (props.layoutMode === 'compact') {
-    // 紧凑模式下如果只有图标，每个按钮只需要大约 32px，再加上一些边距
-    return Math.max(70, buttonCount * 32 + 10)
-  }
-  // 每个按钮大概需要 60px 宽度，再加上一些边距
-  return Math.max(120, buttonCount * 60 + 20) // 最小 120px
-})
 
 // 是否有增删改查对应实体的入口
 const canOperate = computed(() => {
@@ -1333,7 +1245,7 @@ const loadMetadata = async () => {
 const getList = async () => {
   loading.value = true
   try {
-    const searchParams = { ...queryParams, ...props.defaultQueryParams }
+    const searchParams = { ...props.defaultQueryParams, ...queryParams }
 
     // A. 数据服务接口模式
     if (props.serviceCode) {
@@ -1497,7 +1409,7 @@ const handleBatchDelete = async () => {
 const handleExport = () => {
   const actionTable = getActionTableName()
   if (!actionTable) return
-  const searchParams = { ...queryParams, ...(props.defaultQueryParams || {}) }
+  const searchParams = { ...(props.defaultQueryParams || {}), ...queryParams }
   download(`/lowCode/data/${actionTable}/export`, searchParams, `列表_${Date.now()}.xlsx`, { method: 'get' })
 }
 
@@ -1898,77 +1810,6 @@ defineExpose({ handleEdit, handleView, handleAdd })
 
 .lc-tree-component {
   background: transparent;
-
-  /* 整棵子树为一块，margin 落在兄弟节点之间 */
-  > :deep(.el-tree-node) {
-    margin-bottom: 10px;
-  }
-
-  > :deep(.el-tree-node:last-child) {
-    margin-bottom: 0;
-  }
-
-  /* 子级整体左移，边框随层级缩进，而不是只增大卡片内 padding */
-  :deep(.el-tree-node__children) {
-    padding-left: 14px;
-    margin-top: 10px;
-    overflow: visible;
-  }
-
-  :deep(.el-tree-node__children > .el-tree-node) {
-    margin-bottom: 10px;
-  }
-
-  :deep(.el-tree-node__children > .el-tree-node:last-child) {
-    margin-bottom: 0;
-  }
-
-  :deep(.el-tree-node__content) {
-    height: auto;
-    min-height: 44px;
-    padding: 12px 14px;
-    border: 1px solid var(--el-border-color-light, #e4e7ed);
-    border-radius: 8px;
-    background: var(--el-bg-color, #fff);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04);
-    transition: border-color 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
-  }
-
-  :deep(.el-tree-node__content:hover) {
-    background: var(--el-fill-color-light, #f5f7fa);
-    border-color: var(--el-border-color, #dcdfe6);
-  }
-
-  :deep(.el-tree-node.is-current > .el-tree-node__content),
-  :deep(.el-tree--highlight-current .el-tree-node.is-current > .el-tree-node__content) {
-    background-color: var(--el-color-primary-light-9, #ecf5ff) !important;
-    border-color: var(--el-color-primary, #409eff);
-    color: var(--el-text-color-primary);
-    box-shadow: none;
-  }
-
-  :deep(.el-tree-node__expand-icon) {
-    flex-shrink: 0;
-    color: var(--el-text-color-secondary, #909399);
-    font-size: 14px;
-    padding: 0 4px 0 0;
-  }
-
-  :deep(.el-tree-node__expand-icon.is-leaf) {
-    color: transparent;
-    cursor: default;
-  }
-
-  :deep(.el-tree-node__label) {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    font-size: 14px;
-    color: var(--el-text-color-primary);
-    line-height: 1.4;
-  }
 }
 
 .tree-toggle-handle {
@@ -2073,8 +1914,60 @@ defineExpose({ handleEdit, handleView, handleAdd })
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  cursor: pointer;
   transition: all 0.3s ease;
+}
+
+.lc-card-item :deep(.el-card__body) {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  padding: 14px 16px;
+}
+
+.card-content-click-area {
+  flex: 1;
+  cursor: pointer;
+  min-height: 0;
+}
+
+.card-header-title {
+  font-weight: 600;
+  font-size: 15px;
+  border-bottom: 1px solid var(--el-border-color-light);
+  padding-bottom: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-fields {
+  font-size: 13px;
+  color: var(--el-text-color-regular);
+  line-height: 1.8;
+  margin-top: 10px;
+}
+
+.card-field-line {
+  margin-bottom: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-field-label {
+  font-weight: 500;
+  color: var(--el-text-color-secondary);
+}
+
+.card-actions {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--el-border-color-lighter);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 6px;
 }
 
 .lc-card-item.card-selected {

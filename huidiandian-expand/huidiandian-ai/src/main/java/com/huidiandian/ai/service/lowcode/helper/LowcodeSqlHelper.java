@@ -57,7 +57,7 @@ public class LowcodeSqlHelper {
     /**
      * SQL 中允许引用的平台系统表（非低代码业务表）
      */
-    private static final Set<String> SYSTEM_SQL_TABLES = Set.of("sys_dept", "sys_user");
+    private static final Set<String> SYSTEM_SQL_TABLES = Set.of("sys_dept", "sys_user", "sys_category_tree");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;

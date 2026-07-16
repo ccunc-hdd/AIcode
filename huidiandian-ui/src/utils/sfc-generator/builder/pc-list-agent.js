@@ -32,7 +32,7 @@ export function buildAgentListSfcTemplate(table, columns, spec = {}) {
   }
   
   // 检测是否使用非表格展示形式
-  const displayType = table.listDisplayType || 'table';
+  const displayType = table.listDisplayType || 'card';
   console.log('[buildAgentListSfcTemplate] displayType:', displayType, '是否在非表格模式中:', DISPLAY_MODES.includes(displayType));
   if (DISPLAY_MODES.includes(displayType)) {
     console.log('[buildAgentListSfcTemplate] 使用 buildListDisplaySfc 生成');

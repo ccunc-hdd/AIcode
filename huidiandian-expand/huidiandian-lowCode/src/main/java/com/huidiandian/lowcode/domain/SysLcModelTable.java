@@ -58,7 +58,7 @@ public class SysLcModelTable implements Serializable {
     private String tabPosition = "top";
 
     /** 列表页展示形式（table表格 image-text图文 text-only题文 gallery画廊 card卡片 collapse折叠面板 timeline时间轴 calendar日历 gantt甘特图） */
-    private String listDisplayType = "table";
+    private String listDisplayType = "card";
 
     // Getters and Setters
 

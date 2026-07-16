@@ -20,7 +20,7 @@
 
 - 纯列表页：**不要**设置 `:toolbar-buttons`、`:row-buttons`、`:show-advanced`（使用默认全功能）。
 - 有左树时必填：`show-tree`、`tree-table-name`、`tree-relation-field`、`tree-title`、`:tree-props`。
-- 卡片列表：加 `view-type="card"`。
+- **默认且仅使用卡片列表**（`view-type="card"` 可省略；禁止 `view-type="table"` / 手写 `el-table`）。
 
 ### Script 要求
 - 经典列表页 Script **极简**，LcList 自包含 CRUD，通常只需空 `<script setup>` 或页面级刷新钩子。

@@ -69,6 +69,7 @@ function getLowcodeDir() {
 /** 供启动校验 / 测试刷新路径（env 变更后可再调） */
 function refreshLowcodeDir() {
   LOWCODE_DIR = resolveLowcodeDir();
+  clearComponentCache();
   return LOWCODE_DIR;
 }
 
@@ -111,25 +112,36 @@ function normalizeTag(tag) {
   return String(tag || '').toLowerCase();
 }
 
-// ---------- 组件源码缓存 ----------
+// ---------- 组件源码缓存（按文件 mtime 失效，避免改 LcList 后不解包仍用旧模板） ----------
 const componentCache = {};
 function loadComponentSfc(tag) {
-  if (componentCache[tag]) return componentCache[tag];
   const info = COMPONENT_MAP[tag];
-  const file = path.join(LOWCODE_DIR, info.file);
+  const file = path.join(getLowcodeDir(), info.file);
   if (!fs.existsSync(file)) {
     throw new Error(
-      `组件源文件不存在: ${info.file}（目录: ${LOWCODE_DIR}）。`
+      `组件源文件不存在: ${info.file}（目录: ${getLowcodeDir()}）。`
       + `请设置 LOWCODE_COMPONENTS_DIR 或执行 npm run sync-components 后重新构建镜像。`
     );
+  }
+  const mtimeMs = fs.statSync(file).mtimeMs;
+  const cached = componentCache[tag];
+  if (cached && cached.mtimeMs === mtimeMs) {
+    return cached.descriptor;
   }
   const src = fs.readFileSync(file, 'utf-8');
   const { descriptor, errors } = parseSfc(src, { filename: info.file });
   if (errors && errors.length) {
     throw new Error(`解析组件 ${info.file} 失败: ${errors.map(e => e.message || e).join('; ')}`);
   }
-  componentCache[tag] = descriptor;
+  componentCache[tag] = { mtimeMs, descriptor };
   return descriptor;
+}
+
+/** 清空组件 SFC 缓存（切换目录或强制刷新时调用） */
+function clearComponentCache() {
+  for (const key of Object.keys(componentCache)) {
+    delete componentCache[key];
+  }
 }
 
 // =====================================================================

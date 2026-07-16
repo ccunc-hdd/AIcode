@@ -1,68 +1,883 @@
-1、背景情况。{web_info}的{target_node}子系统有以下模块：{target_node_modules}。{target_node_modules_columns}。
+【区块 lcListRef】
+<!-- LC_BLOCK: lcListRef -->
 
-2、落地方式（CRITICAL，先判定再扩写）。
-本提示词同时服务两类后续工作，扩写时必须在输出「2、页面类型与整体布局」中明确写出落地方式二选一：
-（A）静态页面（**默认**）：直接按设计说明编写静态 Vue/HTML 演示页或手工页面。**禁止规划、点名或绑定任何低代码自定义组件（lc-list、lc-form、lc-stats、lc-chart、lc-button、lc-todo-list、lc-message-list、lc-audit-record、lc-relate-form-list 等）**；用原生 Element Plus / 普通 HTML 结构描述即可。允许约定模拟数据条数与展示样式。
-（B）低代码一键编写：仅当后续要跑「AI一键编写」流水线时选用。此时「实现建议」须对应 lc-* / 自定义 SQL 服务码，并带齐分区 slot / 中文名。
-判定规则：
-1. 第 4 节概要写明「一键编写」「低代码」「智能编写」「自定义组件」等 → 选（B）。
-2. 概要写明「静态页」「静态演示」「编写代码（静态）」「不使用自定义组件」等，或未特别声明 → **选（A）静态页面**。
-3. **不确定时默认（A）静态页面**，并在 2.1 写明：「落地方式：静态页面（默认）」。
-4. 说明：真正点击「AI一键编写」时，编写流水线会**强制按低代码**落地；若计划一键编写，请在概要或本输出中明确选（B），避免实现建议与一键编写脱节。
+<div class="lc-list-container" :class="`layout-${lc_lclist_1_prop_layoutMode}`">
+    <div class="lc-list-layout">
+      <!-- 0. 左侧分类/部门组织树 -->
+        <div 
+          v-if="lc_lclist_1_prop_showTree" 
+          class="lc-tree-aside" 
+          :class="{ 'is-collapsed': lc_lclist_1_isTreeCollapsed }"
+        >
+          <div class="tree-aside-header">
+            <span class="tree-aside-title">{{ lc_lclist_1_prop_treeTitle }}</span>
+          </div>
+          <div class="tree-aside-body">
+            <el-scrollbar>
+              <el-tree
+                ref="lc_lclist_1_treeRef"
+                :data="lc_lclist_1_treeData"
+                :props="lc_lclist_1_prop_treeProps"
+                node-key="id"
+                :indent="0"
+                :expand-on-click-node="false"
+                highlight-current
+                default-expand-all
+                @node-click="lc_lclist_1_handleTreeNodeClick"
+                class="lc-tree-component"
+              />
+            </el-scrollbar>
+          </div>
+        </div>
 
-3、概念定义：布局区块功能类型。扩写时每个区块必须写清「功能类型」；「实现建议」按落地方式分支填写。
-（1）表单填写：可编辑表单、提交或数据详情。静态页：el-form / 详情描述列表等。低代码：lc-form；经典列表弹窗表单由 lc-list 内置 dialog 承载。
-（2）数据选择：弹窗选数回填。静态页：el-dialog + el-table 勾选。低代码：模型关联字段 / 关联选择组件。
-（3）指标统计：聚合数字。静态页：数字卡片 / el-statistic 等，可写模拟数。低代码：lc-stats（api_stats_*），同页一般不超过 5 个。
-（4）数据列表：行级明细列表。静态页：el-table / 卡片列表等；多列表时样式宜区分；表格业务列一般不超过 5 个外加操作列，演示数据一般不超过 5 行。低代码：lc-list（查询区内置）；详情/表单关联子表优先 lc-relate-form-list。
-（5）链接导航：跳转入口。静态页：a / el-button + 路由说明。低代码：lc-button（声明式 link）。
-（6）指标加链接：数字可点进列表/详情。按落地方式组合（3）（5）。
-（7）统计图表：静态页可写 ECharts 配置意图与模拟序列；低代码：lc-chart（api_chart_*）。
-（8）统计报表：静态汇总表；低代码优先 stats/native，勿用列表冒充纯汇总。
-（9）待办与消息：静态页可用卡片/简表演示；低代码必须 lc-todo-list / lc-message-list。
-（10）审批历史：静态页可用时间线演示；低代码必须 lc-audit-record。
-（11）AI 功能：仅当第 4 节概要明确提到或强相关时写入，禁止默认强塞。
-（12）业务可视化：步骤引导、进度、多模块联动等；仅概要明确或确为核心场景时设计。
-（13）页签组：同主题多区块页签切换；组名可设计、页面常不显示组名；内容区勿再套子页签；同页页签组通常不超过 2 个。
-（14）纯布局分区：分栏、顶栏、侧栏等；须写入分区清单并分配 slot。
+      <!-- 左树收缩展开拉手 -->
+      <div 
+        v-if="lc_lclist_1_prop_showTree"
+        class="tree-toggle-handle" 
+        :class="{ 'is-collapsed': lc_lclist_1_isTreeCollapsed }"
+        @click="lc_lclist_1_isTreeCollapsed = !lc_lclist_1_isTreeCollapsed"
+      >
+        <el-icon><component :is="lc_lclist_1_isTreeCollapsed ? 'ArrowRight' : 'ArrowLeft'" /></el-icon>
+      </div>
 
-4、{target_node}的{target_template}这个页面的内容和布局需求说明（唯一扩写依据，禁止偏离）。
--------{target_template}的内容和布局需求说明开始-------------------------
-{target_template_summary}。
--------{target_template}的内容和布局需求说明结束-------------------------
+      <!-- 右侧核心列表及表单展示 -->
+      <div class="lc-list-main">
+        <!-- 1. 顶部查询过滤面板 -->
+        <el-form :model="lc_lclist_1_queryParams" ref="queryFormRef" :inline="true" v-if="lc_lclist_1_showSearch && lc_lclist_1_queryColumns.length > 0" class="query-form">
+          <el-form-item
+            v-for="col in lc_lclist_1_queryColumns.filter(col => col.columnName !== lc_lclist_1_prop_treeRelationField).slice(0, 3)"
+            :key="col.columnName"
+            :label="col.columnComment"
+            :prop="col.columnName"
+          >
+            <!-- 级联选择条件搜索 -->
+            <el-cascader
+              v-if="col.componentType === 'cascader'"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              :options="lc_lclist_1_fieldOptions[col.columnName] || []"
+              :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }"
+              :placeholder="'请选择' + col.columnComment"
+              clearable
+              style="width: 200px"
+            />
+            <!-- 下拉或备选项条件搜索 -->
+            <el-select
+              v-else-if="lc_lclist_1_isOptionsField(col)"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              :placeholder="'请选择' + col.columnComment"
+              clearable
+              style="width: 200px"
+            >
+              <el-option
+                v-for="opt in lc_lclist_1_fieldOptions[col.columnName] || []"
+                :key="opt.id !== undefined ? opt.id : opt.value"
+                :label="opt.label || opt.name"
+                :value="opt.id !== undefined ? opt.id : opt.value"
+              />
+            </el-select>
+            <!-- 日期条件选择 -->
+            <el-date-picker
+              v-else-if="col.componentType === 'date' || col.componentType === 'date-picker'"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="选择日期"
+              style="width: 200px"
+            />
+            <!-- 日期时间条件选择 -->
+            <el-date-picker
+              v-else-if="col.componentType === 'datetime' || col.componentType === 'datetime-picker'"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
+              placeholder="选择日期时间"
+              style="width: 200px"
+            />
+            <!-- 时间条件选择 -->
+            <el-time-picker
+              v-else-if="col.componentType === 'time-picker'"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              value-format="HH:mm:ss"
+              placeholder="选择时间"
+              style="width: 200px"
+            />
+            <!-- 固定时间点选择 -->
+            <el-time-select
+              v-else-if="col.componentType === 'time-select'"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              placeholder="选择时间"
+              style="width: 200px"
+            />
+            <!-- 默认普通文本搜索 -->
+            <el-input
+              v-else
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              :placeholder="'请输入' + col.columnComment"
+              clearable
+              style="width: 200px"
+              @keyup.enter="lc_lclist_1_handleQuery"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="lc_lclist_1_handleQuery">搜索</el-button>
+            <el-button icon="Refresh" @click="lc_lclist_1_resetQuery">重置</el-button>
+            <el-button type="info" plain icon="Search" @click="lc_lclist_1_showAdvancedQuery = true" v-if="lc_lclist_1_prop_showAdvanced && lc_lclist_1_queryColumns.length > 3">高级搜索</el-button>
+          </el-form-item>
+        </el-form>
 
-5、具体提问。请根据模块与表结构，将第 4 节需求概要扩充为详细设计说明。扩写原则（CRITICAL）：
-（1）以第 4 节原文为准：未提出的指标、图表、AI、媒体、业务可视化等不要新增；已有的要写细（交互、字段、分区、样式）。
-（2）布局按本页场景设计，不要默认「所有页面都是左右两栏」。
-（3）表名/字段只能来自背景模块清单，禁止臆造。
-（4）静态页面落地时：不要出现任何 lc-* 组件名、service-code、api_stats_* 等低代码绑定；侧重结构、样式、模拟数据与交互说明。
-（5）低代码落地时：实现建议写清 lc-*（或明确的 native 块）与关联表，供 W1 抽取。
-（6）只返回纯文本，不要 HTML/Vue/Markdown，不要开场白与结束语。
+        <!-- 2. 工具栏 -->
+        <div v-if="lc_lclist_1_prop_showToolbar" class="table-toolbar">
+          <div class="toolbar-left-actions">
+            <slot name="toolbar" :selectedRows="lc_lclist_1_selectedRows">
+              <el-button type="primary" icon="Plus" @click="lc_lclist_1_handleAdd" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('add')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'add')?.label || '新增' }}
+              </el-button>
+              <el-button type="success" plain icon="Edit" :disabled="lc_lclist_1_selectedRows.length !== 1" @click="lc_lclist_1_handleEdit(lc_lclist_1_selectedRows[0])" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('edit')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'edit')?.label || '修改' }}
+              </el-button>
+              <el-button type="primary" plain icon="DocumentCopy" :disabled="lc_lclist_1_selectedRows.length !== 1" @click="lc_lclist_1_handleToolbarCopy" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('copy')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'copy')?.label || '复制' }}
+              </el-button>
+              <el-button type="danger" icon="Delete" :disabled="lc_lclist_1_selectedRows.length === 0" @click="lc_lclist_1_handleBatchDelete" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('batchDelete')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'batchDelete')?.label || '批量删除' }}
+              </el-button>
+              <el-button type="success" plain icon="Promotion" :disabled="lc_lclist_1_selectedRows.length === 0" @click="lc_lclist_1_handleBatchSubmitReview" v-if="lc_lclist_1_canOperate && lc_lclist_1_hasAuditStatus && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('batchSubmitReview')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'batchSubmitReview')?.label || '批量提审' }}
+              </el-button>
+              <el-button type="warning" plain icon="Checked" :disabled="lc_lclist_1_selectedRows.length === 0" @click="lc_lclist_1_handleBatchAudit" v-if="lc_lclist_1_canOperate && lc_lclist_1_hasAuditStatus && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('batchAudit')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'batchAudit')?.label || '批量审核' }}
+              </el-button>
+              <el-button type="info" plain icon="Upload" @click="lc_lclist_1_handleImport" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('import')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'import')?.label || '导入' }}
+              </el-button>
+              <el-button type="warning" icon="Download" @click="lc_lclist_1_handleExport" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('export')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'export')?.label || '导出' }}
+              </el-button>
+              <el-button type="primary" plain icon="Operation" @click="lc_lclist_1_showBatchDialog = true" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('batchEdit')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'batchEdit')?.label || '批量修改' }}
+              </el-button>
+            </slot>
+          </div>
+          <right-toolbar v-model:showSearch="lc_lclist_1_showSearch" @queryTable="lc_lclist_1_getList" />
+        </div>
 
-6、输出结构要求。
-1、页面元信息。
-1.1 页面 title：页面名称_模块名称_子系统名称_系统名称。
-1.2 页面 description：约 100 字。
-1.3 页面 keywords：约 6 个。
-2、页面类型与整体布局。
-2.1 落地方式：静态页面（默认）/ 低代码一键编写（必填；计划跑 AI 一键编写时请选后者）。
-2.2 建议页面类型：classic_list / standalone_form / master_detail / portal 四选一及依据（静态页亦填写，便于归类）。
-2.3 整体布局形态与第一屏重点；分栏比例或上下顺序。
-2.4 视觉倾向：密度、卡片风格、根容器命名建议、间距倾向。
-3、业务区域分区清单（CRITICAL）。
-用三级标题逐块列出。每块固定写：
-3.x.1 区域中文名（含「区/栏/面板」等字样）。
-3.x.2 区域编码 slot（[a-z0-9_]+，页内唯一）。方便后续区块注释或页面优化识别；静态页同样要写。
-3.x.3 位置顺序。
-3.x.4 功能类型。
-3.x.5 实现建议：静态页只写原生结构/Element Plus/展示样式；低代码才写 lc-* 或 native+服务码。勿在静态页输出自定义组件名。
-3.x.6 内容与交互（字段、按钮、筛选、联动、跳转）。
-3.x.7 样式要点；静态页可写模拟数据条数与列数上限。
-4、区域间联动说明；无则写「无跨区联动」。
-5、数据与查询要点：静态页写演示数据口径；低代码写汇总服务口径（不写完整 SQL）；纯列表/表单 CRUD 可不写自定义 SQL。
-6、精简说明（省略了哪些次要能力；无则写「未省略」）。
+        <!-- 3. 核心数据呈现区 -->
+        <div class="data-view-wrapper" v-loading="lc_lclist_1_loading">
+          <!-- 卡片单列布局模式 -->
+          <el-row :gutter="20" class="card-view-list">
+            <el-col
+              v-for="row in lc_lclist_1_dataList"
+              :key="row.id"
+              :xs="24"
+              :sm="24"
+              :md="24"
+              :lg="24"
+              style="margin-bottom: 20px;"
+            >
+              <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': lc_lclist_1_isSelected(row) }">
+                <div class="card-content-click-area" @click="lc_lclist_1_handleCardClick(row)" style="cursor: pointer;">
+                  <div class="card-header-title" style="font-weight: bold; font-size: 15px; border-bottom: 1px solid var(--el-border-color-light); padding-bottom: 8px;">
+                    {{ lc_lclist_1_listColumns.length > 0 ? (lc_lclist_1_isOptionsField(lc_lclist_1_listColumns[0]) ? lc_lclist_1_getLabel(lc_lclist_1_fieldOptions[lc_lclist_1_listColumns[0].columnName], row[lc_lclist_1_listColumns[0].columnName]) : (row[lc_lclist_1_listColumns[0].columnName] !== null ? row[lc_lclist_1_listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
+                  </div>
+                  <div class="card-fields" style="font-size: 13px; color: var(--el-text-color-regular); line-height: 1.8; margin-top: 10px;">
+                    <div v-for="col in lc_lclist_1_listColumns.slice(1)" :key="col.columnName" class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                      <span style="font-weight: 500;">{{ col.columnComment }}: </span>
+                      <span>
+                        <span v-if="lc_lclist_1_isOptionsField(col)">{{ lc_lclist_1_getLabel(lc_lclist_1_fieldOptions[col.columnName], row[col.columnName]) }}</span>
+                        <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <!-- 卡片的操作区 -->
+                <div v-if="lc_lclist_1_hasOperation" class="card-actions" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--el-border-color-light); display: flex; justify-content: flex-end; gap: 8px;">
+                  <template v-for="btn in lc_lclist_1_normalizedRowButtons" :key="btn.type || btn">
+                    <el-button 
+                      link 
+                      :type="lc_lclist_1_getButtonType(btn.type || btn)" 
+                      :icon="lc_lclist_1_getButtonIcon(btn.type || btn)" 
+                      :title="btn.label || lc_lclist_1_getDefaultLabel(btn.type || btn)" 
+                      @click.stop="lc_lclist_1_handleRowAction(btn.type || btn, row)" 
+                      v-if="lc_lclist_1_shouldShowRowButton(btn.type || btn, row)"
+                    >
+                      {{ btn.label || lc_lclist_1_getDefaultLabel(btn.type || btn) }}
+                    </el-button>
+                  </template>
+                </div>
+              </el-card>
+            </el-col>
+            <el-col v-if="lc_lclist_1_dataList.length === 0" :span="24">
+              <el-empty description="暂无符合筛选条件的数据" />
+            </el-col>
+          </el-row>
+        </div>
 
-7、排版格式。
-（1）纯文本；「1、」「1.1 」「1.1.1 」；要点「（1）」；句末句号。
-（2）不要 markdown，不要代码。
-（3）分区清单不得为空。
+        <!-- 4. 底部分页 -->
+        <pagination
+          v-show="lc_lclist_1_prop_showPagination && lc_lclist_1_total > 0"
+          :total="lc_lclist_1_total"
+          v-model:page="lc_lclist_1_queryParams.pageNum"
+          v-model:limit="lc_lclist_1_queryParams.pageSize"
+          @pagination="lc_lclist_1_getList"
+        />
+      </div>
+    </div>
+
+    <!-- 5. 内置表单弹窗 -->
+    <el-dialog
+      v-if="lc_lclist_1_prop_formOpenType === 'dialog'"
+      v-model="lc_lclist_1_formDialog.open"
+      :title="lc_lclist_1_formDialog.title"
+      width="80%"
+      append-to-body
+      destroy-on-close
+      class="lc-form-dialog"
+      @close="lc_lclist_1_getList"
+    >
+      <dynamic-renderer
+        v-if="lc_lclist_1_formDialog.open"
+        :path="lc_lclist_1_formDialog.path"
+        :mode="lc_lclist_1_formDialog.mode"
+        :id="lc_lclist_1_formDialog.id"
+        :extra-data="lc_lclist_1_formDialog.extraData"
+        @success="lc_lclist_1_handleFormSuccess"
+      />
+    </el-dialog>
+
+    <!-- 导入弹窗 -->
+    <el-dialog v-model="lc_lclist_1_importDialogVisible" title="数据导入" width="500px" append-to-body destroy-on-close>
+      <div class="import-area" style="text-align: center; padding: 10px 0;">
+        <el-button icon="Download" @click="lc_lclist_1_downloadTemplate" style="margin-bottom:15px">下载模板</el-button>
+        <el-upload
+          ref="lc_lclist_1_uploadRef"
+          :action="lc_lclist_1_importUploadUrl"
+          :auto-upload="false"
+          :on-change="lc_lclist_1_handleImportFileChange"
+          :limit="1"
+          accept=".xlsx,.xls,.csv"
+          drag
+        >
+          <el-icon class="el-icon--upload"><upload-filled /></el-icon>
+          <div class="el-upload__text">拖拽文件到此处，或<em>点击上传</em></div>
+          <template #tip>
+            <div class="el-upload__tip text-center">支持 .xlsx .xls .csv 格式</div>
+          </template>
+        </el-upload>
+      </div>
+      <template #footer>
+        <el-button @click="lc_lclist_1_importDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="lc_lclist_1_handleImportSubmit" :loading="lc_lclist_1_importLoading">确认导入</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量操作弹窗 -->
+    <el-dialog v-model="lc_lclist_1_showBatchDialog" title="批量操作" width="500px" append-to-body destroy-on-close>
+      <el-form :model="lc_lclist_1_batchForm" label-width="110px">
+        <el-form-item label="选择字段">
+          <el-select v-model="lc_lclist_1_batchForm.field" placeholder="请选择要批量修改的字段" style="width:100%" @change="lc_lclist_1_batchForm.value = ''">
+            <el-option
+              v-for="col in lc_lclist_1_batchFields"
+              :key="col.columnName"
+              :label="col.columnComment"
+              :value="col.columnName"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数据范围">
+          <el-radio-group v-model="lc_lclist_1_batchForm.scope">
+            <el-radio value="selected">所选数据 ({{ lc_lclist_1_selectedRows.length }}条)</el-radio>
+            <el-radio value="all">全部数据 ({{ lc_lclist_1_total }}条)</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="设置值" v-if="lc_lclist_1_batchForm.field">
+          <!-- 动态渲染该字段的输入组件 -->
+          <el-select
+            v-if="lc_lclist_1_isOptionsField(lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field))"
+            v-model="lc_lclist_1_batchForm.value"
+            placeholder="请选择"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="opt in lc_lclist_1_fieldOptions[lc_lclist_1_batchForm.field] || []"
+              :key="opt.id !== undefined ? opt.id : opt.value"
+              :label="opt.label || opt.name"
+              :value="opt.id !== undefined ? opt.id : opt.value"
+            />
+          </el-select>
+          <el-date-picker
+            v-else-if="lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'date' || lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'date-picker'"
+            v-model="lc_lclist_1_batchForm.value"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择日期"
+            style="width: 100%"
+          />
+          <el-date-picker
+            v-else-if="lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'datetime' || lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'datetime-picker'"
+            v-model="lc_lclist_1_batchForm.value"
+            type="datetime"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            placeholder="选择日期时间"
+            style="width: 100%"
+          />
+          <el-input
+            v-else
+            v-model="lc_lclist_1_batchForm.value"
+            placeholder="请输入新值"
+            style="width: 100%"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="lc_lclist_1_showBatchDialog = false">取消</el-button>
+        <el-button type="primary" @click="lc_lclist_1_handleBatchSubmit" :loading="lc_lclist_1_batchSubmitting">确认更新</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 高级搜索抽屉 -->
+    <el-drawer v-model="lc_lclist_1_showAdvancedQuery" title="高级搜索" size="450px" append-to-body>
+      <el-form :model="lc_lclist_1_advancedParams" label-position="top" style="padding: 0 10px;">
+        <el-form-item
+          v-for="col in lc_lclist_1_advancedSearchFields"
+          :key="col.columnName"
+          :label="col.columnComment"
+        >
+          <!-- 级联选择 -->
+          <el-cascader
+            v-if="col.componentType === 'cascader'"
+            v-model="lc_lclist_1_advancedParams[col.columnName]"
+            :options="lc_lclist_1_fieldOptions[col.columnName] || []"
+            :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }"
+            :placeholder="'请选择' + col.columnComment"
+            clearable
+            style="width: 100%"
+          />
+          <!-- 下拉选择 -->
+          <el-select
+            v-else-if="lc_lclist_1_isOptionsField(col)"
+            v-model="lc_lclist_1_advancedParams[col.columnName]"
+            :placeholder="'请选择' + col.columnComment"
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="opt in lc_lclist_1_fieldOptions[col.columnName] || []"
+              :key="opt.id !== undefined ? opt.id : opt.value"
+              :label="opt.label || opt.name"
+              :value="opt.id !== undefined ? opt.id : opt.value"
+            />
+          </el-select>
+          <!-- 日期范围选择 -->
+          <el-date-picker
+            v-else-if="col.componentType === 'date' || col.componentType === 'date-picker' || col.componentType === 'date-range'"
+            v-model="lc_lclist_1_advancedParams[col.columnName + '_range']"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            style="width: 100%"
+          />
+          <!-- 日期时间范围选择 -->
+          <el-date-picker
+            v-else-if="col.componentType === 'datetime' || col.componentType === 'datetime-picker' || col.componentType === 'datetime-range'"
+            v-model="lc_lclist_1_advancedParams[col.columnName + '_range']"
+            type="datetimerange"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            range-separator="至"
+            start-placeholder="开始时间"
+            end-placeholder="结束时间"
+            style="width: 100%"
+          />
+          <!-- 时间范围选择 -->
+          <el-time-picker
+            v-else-if="col.componentType === 'time-picker' || col.componentType === 'time-range'"
+            v-model="lc_lclist_1_advancedParams[col.columnName + '_range']"
+            is-range
+            value-format="HH:mm:ss"
+            range-separator="至"
+            start-placeholder="开始时间"
+            end-placeholder="结束时间"
+            style="width: 100%"
+          />
+          <!-- 固定时间点选择 -->
+          <el-time-select
+            v-else-if="col.componentType === 'time-select'"
+            v-model="lc_lclist_1_advancedParams[col.columnName]"
+            placeholder="选择时间"
+            style="width: 100%"
+          />
+          <!-- 默认普通文本 -->
+          <el-input
+            v-else
+            v-model="lc_lclist_1_advancedParams[col.columnName]"
+            :placeholder="'请输入' + col.columnComment"
+            clearable
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item v-if="lc_lclist_1_hasAuditStatus" label="审核状态">
+          <el-select v-model="lc_lclist_1_advancedParams.audit_status" placeholder="请选择审核状态" clearable style="width: 100%">
+            <el-option label="待提交" value="0" />
+            <el-option label="审核中" value="1" />
+            <el-option label="已通过" value="2" />
+            <el-option label="已驳回" value="3" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div style="flex: auto">
+          <el-button @click="lc_lclist_1_handleAdvancedReset">重置</el-button>
+          <el-button type="primary" @click="lc_lclist_1_handleAdvancedQuery">查询</el-button>
+        </div>
+      </template>
+    </el-drawer>
+  </div>
+
+<!-- /LC_BLOCK -->
+
+【区块 报送数据列表区】
+<!-- LC_BLOCK: right_content -->
+    <div class="zone-right_content">
+      <div ref="lcListRef" class="lc_lclist-wrapper lc_lclist_1-wrapper">
+<!-- 解包自 lc-list 实例 1 -->
+<!-- LC_BLOCK: lcListRef -->
+
+<div class="lc-list-container" :class="`layout-${lc_lclist_1_prop_layoutMode}`">
+    <div class="lc-list-layout">
+      <!-- 0. 左侧分类/部门组织树 -->
+        <div 
+          v-if="lc_lclist_1_prop_showTree" 
+          class="lc-tree-aside" 
+          :class="{ 'is-collapsed': lc_lclist_1_isTreeCollapsed }"
+        >
+          <div class="tree-aside-header">
+            <span class="tree-aside-title">{{ lc_lclist_1_prop_treeTitle }}</span>
+          </div>
+          <div class="tree-aside-body">
+            <el-scrollbar>
+              <el-tree
+                ref="lc_lclist_1_treeRef"
+                :data="lc_lclist_1_treeData"
+                :props="lc_lclist_1_prop_treeProps"
+                node-key="id"
+                :indent="0"
+                :expand-on-click-node="false"
+                highlight-current
+                default-expand-all
+                @node-click="lc_lclist_1_handleTreeNodeClick"
+                class="lc-tree-component"
+              />
+            </el-scrollbar>
+          </div>
+        </div>
+
+      <!-- 左树收缩展开拉手 -->
+      <div 
+        v-if="lc_lclist_1_prop_showTree"
+        class="tree-toggle-handle" 
+        :class="{ 'is-collapsed': lc_lclist_1_isTreeCollapsed }"
+        @click="lc_lclist_1_isTreeCollapsed = !lc_lclist_1_isTreeCollapsed"
+      >
+        <el-icon><component :is="lc_lclist_1_isTreeCollapsed ? 'ArrowRight' : 'ArrowLeft'" /></el-icon>
+      </div>
+
+      <!-- 右侧核心列表及表单展示 -->
+      <div class="lc-list-main">
+        <!-- 1. 顶部查询过滤面板 -->
+        <el-form :model="lc_lclist_1_queryParams" ref="queryFormRef" :inline="true" v-if="lc_lclist_1_showSearch && lc_lclist_1_queryColumns.length > 0" class="query-form">
+          <el-form-item
+            v-for="col in lc_lclist_1_queryColumns.filter(col => col.columnName !== lc_lclist_1_prop_treeRelationField).slice(0, 3)"
+            :key="col.columnName"
+            :label="col.columnComment"
+            :prop="col.columnName"
+          >
+            <!-- 级联选择条件搜索 -->
+            <el-cascader
+              v-if="col.componentType === 'cascader'"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              :options="lc_lclist_1_fieldOptions[col.columnName] || []"
+              :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }"
+              :placeholder="'请选择' + col.columnComment"
+              clearable
+              style="width: 200px"
+            />
+            <!-- 下拉或备选项条件搜索 -->
+            <el-select
+              v-else-if="lc_lclist_1_isOptionsField(col)"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              :placeholder="'请选择' + col.columnComment"
+              clearable
+              style="width: 200px"
+            >
+              <el-option
+                v-for="opt in lc_lclist_1_fieldOptions[col.columnName] || []"
+                :key="opt.id !== undefined ? opt.id : opt.value"
+                :label="opt.label || opt.name"
+                :value="opt.id !== undefined ? opt.id : opt.value"
+              />
+            </el-select>
+            <!-- 日期条件选择 -->
+            <el-date-picker
+              v-else-if="col.componentType === 'date' || col.componentType === 'date-picker'"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              type="date"
+              value-format="YYYY-MM-DD"
+              placeholder="选择日期"
+              style="width: 200px"
+            />
+            <!-- 日期时间条件选择 -->
+            <el-date-picker
+              v-else-if="col.componentType === 'datetime' || col.componentType === 'datetime-picker'"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              type="datetime"
+              value-format="YYYY-MM-DD HH:mm:ss"
+              placeholder="选择日期时间"
+              style="width: 200px"
+            />
+            <!-- 时间条件选择 -->
+            <el-time-picker
+              v-else-if="col.componentType === 'time-picker'"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              value-format="HH:mm:ss"
+              placeholder="选择时间"
+              style="width: 200px"
+            />
+            <!-- 固定时间点选择 -->
+            <el-time-select
+              v-else-if="col.componentType === 'time-select'"
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              placeholder="选择时间"
+              style="width: 200px"
+            />
+            <!-- 默认普通文本搜索 -->
+            <el-input
+              v-else
+              v-model="lc_lclist_1_queryParams[col.columnName]"
+              :placeholder="'请输入' + col.columnComment"
+              clearable
+              style="width: 200px"
+              @keyup.enter="lc_lclist_1_handleQuery"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" icon="Search" @click="lc_lclist_1_handleQuery">搜索</el-button>
+            <el-button icon="Refresh" @click="lc_lclist_1_resetQuery">重置</el-button>
+            <el-button type="info" plain icon="Search" @click="lc_lclist_1_showAdvancedQuery = true" v-if="lc_lclist_1_prop_showAdvanced && lc_lclist_1_queryColumns.length > 3">高级搜索</el-button>
+          </el-form-item>
+        </el-form>
+
+        <!-- 2. 工具栏 -->
+        <div v-if="lc_lclist_1_prop_showToolbar" class="table-toolbar">
+          <div class="toolbar-left-actions">
+            <slot name="toolbar" :selectedRows="lc_lclist_1_selectedRows">
+              <el-button type="primary" icon="Plus" @click="lc_lclist_1_handleAdd" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('add')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'add')?.label || '新增' }}
+              </el-button>
+              <el-button type="success" plain icon="Edit" :disabled="lc_lclist_1_selectedRows.length !== 1" @click="lc_lclist_1_handleEdit(lc_lclist_1_selectedRows[0])" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('edit')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'edit')?.label || '修改' }}
+              </el-button>
+              <el-button type="primary" plain icon="DocumentCopy" :disabled="lc_lclist_1_selectedRows.length !== 1" @click="lc_lclist_1_handleToolbarCopy" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('copy')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'copy')?.label || '复制' }}
+              </el-button>
+              <el-button type="danger" icon="Delete" :disabled="lc_lclist_1_selectedRows.length === 0" @click="lc_lclist_1_handleBatchDelete" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('batchDelete')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'batchDelete')?.label || '批量删除' }}
+              </el-button>
+              <el-button type="success" plain icon="Promotion" :disabled="lc_lclist_1_selectedRows.length === 0" @click="lc_lclist_1_handleBatchSubmitReview" v-if="lc_lclist_1_canOperate && lc_lclist_1_hasAuditStatus && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('batchSubmitReview')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'batchSubmitReview')?.label || '批量提审' }}
+              </el-button>
+              <el-button type="warning" plain icon="Checked" :disabled="lc_lclist_1_selectedRows.length === 0" @click="lc_lclist_1_handleBatchAudit" v-if="lc_lclist_1_canOperate && lc_lclist_1_hasAuditStatus && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('batchAudit')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'batchAudit')?.label || '批量审核' }}
+              </el-button>
+              <el-button type="info" plain icon="Upload" @click="lc_lclist_1_handleImport" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('import')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'import')?.label || '导入' }}
+              </el-button>
+              <el-button type="warning" icon="Download" @click="lc_lclist_1_handleExport" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('export')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'export')?.label || '导出' }}
+              </el-button>
+              <el-button type="primary" plain icon="Operation" @click="lc_lclist_1_showBatchDialog = true" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('batchEdit')">
+                {{ lc_lclist_1_normalizedToolbarButtons.find(b => b.type === 'batchEdit')?.label || '批量修改' }}
+              </el-button>
+            </slot>
+          </div>
+          <right-toolbar v-model:showSearch="lc_lclist_1_showSearch" @queryTable="lc_lclist_1_getList" />
+        </div>
+
+        <!-- 3. 核心数据呈现区 -->
+        <div class="data-view-wrapper" v-loading="lc_lclist_1_loading">
+          <!-- 卡片单列布局模式 -->
+          <el-row :gutter="20" class="card-view-list">
+            <el-col
+              v-for="row in lc_lclist_1_dataList"
+              :key="row.id"
+              :xs="24"
+              :sm="24"
+              :md="24"
+              :lg="24"
+              style="margin-bottom: 20px;"
+            >
+              <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': lc_lclist_1_isSelected(row) }">
+                <div class="card-content-click-area" @click="lc_lclist_1_handleCardClick(row)" style="cursor: pointer;">
+                  <div class="card-header-title" style="font-weight: bold; font-size: 15px; border-bottom: 1px solid var(--el-border-color-light); padding-bottom: 8px;">
+                    {{ lc_lclist_1_listColumns.length > 0 ? (lc_lclist_1_isOptionsField(lc_lclist_1_listColumns[0]) ? lc_lclist_1_getLabel(lc_lclist_1_fieldOptions[lc_lclist_1_listColumns[0].columnName], row[lc_lclist_1_listColumns[0].columnName]) : (row[lc_lclist_1_listColumns[0].columnName] !== null ? row[lc_lclist_1_listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
+                  </div>
+                  <div class="card-fields" style="font-size: 13px; color: var(--el-text-color-regular); line-height: 1.8; margin-top: 10px;">
+                    <div v-for="col in lc_lclist_1_listColumns.slice(1)" :key="col.columnName" class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+                      <span style="font-weight: 500;">{{ col.columnComment }}: </span>
+                      <span>
+                        <span v-if="lc_lclist_1_isOptionsField(col)">{{ lc_lclist_1_getLabel(lc_lclist_1_fieldOptions[col.columnName], row[col.columnName]) }}</span>
+                        <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
+                      </span>
+                    </div>
+                  </div>
+                </div>
+                <!-- 卡片的操作区 -->
+                <div v-if="lc_lclist_1_hasOperation" class="card-actions" style="margin-top: 15px; padding-top: 10px; border-top: 1px dashed var(--el-border-color-light); display: flex; justify-content: flex-end; gap: 8px;">
+                  <template v-for="btn in lc_lclist_1_normalizedRowButtons" :key="btn.type || btn">
+                    <el-button 
+                      link 
+                      :type="lc_lclist_1_getButtonType(btn.type || btn)" 
+                      :icon="lc_lclist_1_getButtonIcon(btn.type || btn)" 
+                      :title="btn.label || lc_lclist_1_getDefaultLabel(btn.type || btn)" 
+                      @click.stop="lc_lclist_1_handleRowAction(btn.type || btn, row)" 
+                      v-if="lc_lclist_1_shouldShowRowButton(btn.type || btn, row)"
+                    >
+                      {{ btn.label || lc_lclist_1_getDefaultLabel(btn.type || btn) }}
+                    </el-button>
+                  </template>
+                </div>
+              </el-card>
+            </el-col>
+            <el-col v-if="lc_lclist_1_dataList.length === 0" :span="24">
+              <el-empty description="暂无符合筛选条件的数据" />
+            </el-col>
+          </el-row>
+        </div>
+
+        <!-- 4. 底部分页 -->
+        <pagination
+          v-show="lc_lclist_1_prop_showPagination && lc_lclist_1_total > 0"
+          :total="lc_lclist_1_total"
+          v-model:page="lc_lclist_1_queryParams.pageNum"
+          v-model:limit="lc_lclist_1_queryParams.pageSize"
+          @pagination="lc_lclist_1_getList"
+        />
+      </div>
+    </div>
+
+    <!-- 5. 内置表单弹窗 -->
+    <el-dialog
+      v-if="lc_lclist_1_prop_formOpenType === 'dialog'"
+      v-model="lc_lclist_1_formDialog.open"
+      :title="lc_lclist_1_formDialog.title"
+      width="80%"
+      append-to-body
+      destroy-on-close
+      class="lc-form-dialog"
+      @close="lc_lclist_1_getList"
+    >
+      <dynamic-renderer
+        v-if="lc_lclist_1_formDialog.open"
+        :path="lc_lclist_1_formDialog.path"
+        :mode="lc_lclist_1_formDialog.mode"
+        :id="lc_lclist_1_formDialog.id"
+        :extra-data="lc_lclist_1_formDialog.extraData"
+        @success="lc_lclist_1_handleFormSuccess"
+      />
+    </el-dialog>
+
+    <!-- 导入弹窗 -->
+    <el-dialog v-model="lc_lclist_1_importDialogVisible" title="数据导入" width="500px" append-to-body destroy-on-close>
+      <div class="import-area" style="text-align: center; padding: 10px 0;">
+        <el-button icon="Download" @click="lc_lclist_1_downloadTemplate" style="margin-bottom:15px">下载模板</el-button>
+        <el-upload
+          ref="lc_lclist_1_uploadRef"
+          :action="lc_lclist_1_importUploadUrl"
+          :auto-upload="false"
+          :on-change="lc_lclist_1_handleImportFileChange"
+          :limit="1"
+          accept=".xlsx,.xls,.csv"
+          drag
+        >
+          <el-icon class="el-icon--upload"><upload-filled /></el-icon>
+          <div class="el-upload__text">拖拽文件到此处，或<em>点击上传</em></div>
+          <template #tip>
+            <div class="el-upload__tip text-center">支持 .xlsx .xls .csv 格式</div>
+          </template>
+        </el-upload>
+      </div>
+      <template #footer>
+        <el-button @click="lc_lclist_1_importDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="lc_lclist_1_handleImportSubmit" :loading="lc_lclist_1_importLoading">确认导入</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 批量操作弹窗 -->
+    <el-dialog v-model="lc_lclist_1_showBatchDialog" title="批量操作" width="500px" append-to-body destroy-on-close>
+      <el-form :model="lc_lclist_1_batchForm" label-width="110px">
+        <el-form-item label="选择字段">
+          <el-select v-model="lc_lclist_1_batchForm.field" placeholder="请选择要批量修改的字段" style="width:100%" @change="lc_lclist_1_batchForm.value = ''">
+            <el-option
+              v-for="col in lc_lclist_1_batchFields"
+              :key="col.columnName"
+              :label="col.columnComment"
+              :value="col.columnName"
+            />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="数据范围">
+          <el-radio-group v-model="lc_lclist_1_batchForm.scope">
+            <el-radio value="selected">所选数据 ({{ lc_lclist_1_selectedRows.length }}条)</el-radio>
+            <el-radio value="all">全部数据 ({{ lc_lclist_1_total }}条)</el-radio>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="设置值" v-if="lc_lclist_1_batchForm.field">
+          <!-- 动态渲染该字段的输入组件 -->
+          <el-select
+            v-if="lc_lclist_1_isOptionsField(lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field))"
+            v-model="lc_lclist_1_batchForm.value"
+            placeholder="请选择"
+            style="width: 100%"
+          >
+            <el-option
+              v-for="opt in lc_lclist_1_fieldOptions[lc_lclist_1_batchForm.field] || []"
+              :key="opt.id !== undefined ? opt.id : opt.value"
+              :label="opt.label || opt.name"
+              :value="opt.id !== undefined ? opt.id : opt.value"
+            />
+          </el-select>
+          <el-date-picker
+            v-else-if="lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'date' || lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'date-picker'"
+            v-model="lc_lclist_1_batchForm.value"
+            type="date"
+            value-format="YYYY-MM-DD"
+            placeholder="选择日期"
+            style="width: 100%"
+          />
+          <el-date-picker
+            v-else-if="lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'datetime' || lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'datetime-picker'"
+            v-model="lc_lclist_1_batchForm.value"
+            type="datetime"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            placeholder="选择日期时间"
+            style="width: 100%"
+          />
+          <el-input
+            v-else
+            v-model="lc_lclist_1_batchForm.value"
+            placeholder="请输入新值"
+            style="width: 100%"
+          />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="lc_lclist_1_showBatchDialog = false">取消</el-button>
+        <el-button type="primary" @click="lc_lclist_1_handleBatchSubmit" :loading="lc_lclist_1_batchSubmitting">确认更新</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 高级搜索抽屉 -->
+    <el-drawer v-model="lc_lclist_1_showAdvancedQuery" title="高级搜索" size="450px" append-to-body>
+      <el-form :model="lc_lclist_1_advancedParams" label-position="top" style="padding: 0 10px;">
+        <el-form-item
+          v-for="col in lc_lclist_1_advancedSearchFields"
+          :key="col.columnName"
+          :label="col.columnComment"
+        >
+          <!-- 级联选择 -->
+          <el-cascader
+            v-if="col.componentType === 'cascader'"
+            v-model="lc_lclist_1_advancedParams[col.columnName]"
+            :options="lc_lclist_1_fieldOptions[col.columnName] || []"
+            :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }"
+            :placeholder="'请选择' + col.columnComment"
+            clearable
+            style="width: 100%"
+          />
+          <!-- 下拉选择 -->
+          <el-select
+            v-else-if="lc_lclist_1_isOptionsField(col)"
+            v-model="lc_lclist_1_advancedParams[col.columnName]"
+            :placeholder="'请选择' + col.columnComment"
+            clearable
+            style="width: 100%"
+          >
+            <el-option
+              v-for="opt in lc_lclist_1_fieldOptions[col.columnName] || []"
+              :key="opt.id !== undefined ? opt.id : opt.value"
+              :label="opt.label || opt.name"
+              :value="opt.id !== undefined ? opt.id : opt.value"
+            />
+          </el-select>
+          <!-- 日期范围选择 -->
+          <el-date-picker
+            v-else-if="col.componentType === 'date' || col.componentType === 'date-picker' || col.componentType === 'date-range'"
+            v-model="lc_lclist_1_advancedParams[col.columnName + '_range']"
+            type="daterange"
+            value-format="YYYY-MM-DD"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            style="width: 100%"
+          />
+          <!-- 日期时间范围选择 -->
+          <el-date-picker
+            v-else-if="col.componentType === 'datetime' || col.componentType === 'datetime-picker' || col.componentType === 'datetime-range'"
+            v-model="lc_lclist_1_advancedParams[col.columnName + '_range']"
+            type="datetimerange"
+            value-format="YYYY-MM-DD HH:mm:ss"
+            range-separator="至"
+            start-placeholder="开始时间"
+            end-placeholder="结束时间"
+            style="width: 100%"
+          />
+          <!-- 时间范围选择 -->
+          <el-time-picker
+            v-else-if="col.componentType === 'time-picker' || col.componentType === 'time-range'"
+            v-model="lc_lclist_1_advancedParams[col.columnName + '_range']"
+            is-range
+            value-format="HH:mm:ss"
+            range-separator="至"
+            start-placeholder="开始时间"
+            end-placeholder="结束时间"
+            style="width: 100%"
+          />
+          <!-- 固定时间点选择 -->
+          <el-time-select
+            v-else-if="col.componentType === 'time-select'"
+            v-model="lc_lclist_1_advancedParams[col.columnName]"
+            placeholder="选择时间"
+            style="width: 100%"
+          />
+          <!-- 默认普通文本 -->
+          <el-input
+            v-else
+            v-model="lc_lclist_1_advancedParams[col.columnName]"
+            :placeholder="'请输入' + col.columnComment"
+            clearable
+            style="width: 100%"
+          />
+        </el-form-item>
+        <el-form-item v-if="lc_lclist_1_hasAuditStatus" label="审核状态">
+          <el-select v-model="lc_lclist_1_advancedParams.audit_status" placeholder="请选择审核状态" clearable style="width: 100%">
+            <el-option label="待提交" value="0" />
+            <el-option label="审核中" value="1" />
+            <el-option label="已通过" value="2" />
+            <el-option label="已驳回" value="3" />
+          </el-select>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div style="flex: auto">
+          <el-button @click="lc_lclist_1_handleAdvancedReset">重置</el-button>
+          <el-button type="primary" @click="lc_lclist_1_handleAdvancedQuery">查询</el-button>
+        </div>
+      </template>
+    </el-drawer>
+  </div>
+
+<!-- /LC_BLOCK -->
+</div>
+    </div>
+    <!-- /LC_BLOCK -->
+

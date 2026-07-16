@@ -166,6 +166,87 @@ SQL 中的动态参数**必须使用 `:paramName` 格式的命名参数占位符
 - **🚫 绝对禁止**在同一个 `-- service:` 下写超过 2 个表的子查询加法（如 `(SELECT ... FROM t1) + (SELECT ... FROM t2) + (SELECT ... FROM t3)`）。即使 W1 规划中只有一个 `api_stats_overview` 服务码，只要涉及的表超过 2 个，你**必须主动拆分为多个独立的 stats 服务**（如 `api_stats_overview`（t1+t2）+ `api_stats_overview_2`（t3+t4）+ `api_stats_overview_3`（t5+t6）），并为每个拆分后的服务添加对应的 `-- service: api_stats_xxx` 头部。
 - **每条文法上都是完整的 SELECT 语句**：以 `SELECT` 开头，以 `;` 结束，括号 100% 闭合，绝对不允许有任何残缺的 SQL 片段。
 
+### 3.7 ⚠️ CRITICAL — 分类树字段必须 JOIN 获取展示名称（禁止"文本关联"）
+
+当 W1 编排方案的 `mapping_json` 中 `categoryTypes` 非空时，说明页面中某些字段配置了分类树远程数据。对于**需要展示分类名称（而非仅展示ID/编码）**的服务，**必须**通过 `LEFT JOIN sys_category_tree` 直接获取展示名称，禁止只返回原始ID值让前端做"文本关联"。
+
+#### 分类树 JOIN 标准写法
+
+`sys_category_tree` 是平台系统表，结构为：`id`（主键）、`category_type`（分类类型）、`node_value`（节点值，业务表存储的值）、`node_name`（展示名称）、`parent_id`（父节点）、`status`（状态，0=正常）。
+
+**JOIN 条件必须同时匹配 `node_value` 和 `category_type`**，否则会跨分类类型串数据：
+
+```
+✅ 正确写法（JOIN 分类树获取展示名称）：
+  LEFT JOIN sys_category_tree ct_lanmu ON ct_lanmu.node_value = t.lanmu AND ct_lanmu.category_type = 'lc_nrfb_lanmu'
+
+-- 完整示例：
+  SELECT t.lanmu AS lanmu, ct_lanmu.node_name AS lanmuName FROM lc_nrfb t
+  LEFT JOIN sys_category_tree ct_lanmu ON ct_lanmu.node_value = t.lanmu AND ct_lanmu.category_type = 'lc_nrfb_lanmu'
+  WHERE t.del_flag = '0';
+
+❌ 错误写法（只返回ID，前端做"文本关联"）：
+  SELECT t.lanmu AS lanmu FROM lc_nrfb t WHERE t.del_flag = '0';
+  -- 前端需要额外调 /system/categoryTree/tree 去匹配名称，数据割裂且性能差
+```
+
+**`category_type` 取值规则**：
+- 必须从 W1 的 `mapping_json.categoryTypes[]` 中逐字抄用
+- 格式为 `{物理表英文名}_{字段英文名}`，如 `lc_nrfb_lanmu`
+- 同一个字段有多个分类树时，取 `categoryType` 值精确匹配的那个
+
+#### 使用场景判断
+
+| 场景 | 是否需要 JOIN | 说明 |
+|------|-------------|------|
+| `api_stats_*` 聚合统计，只做 COUNT/SUM，不展示分类名 | 否 | 仅返回数值 |
+| `api_chart_*` 图表，按分类字段 GROUP BY | 否 | 图表组件内置分类树匹配 |
+| `api_native_*` 原生展示区，需展示分类名称给用户看 | **是** | 必须 JOIN 获取 `node_name` |
+| `api_stats_*` 需展示分类维度名称（如"各栏目待审核数"） | **是** | 必须 JOIN 获取 `node_name` |
+
+#### 多分类字段场景
+
+同一查询涉及多个分类树字段时，为每个字段使用不同别名：
+
+```
+✅ 正确写法（多分类字段）：
+  SELECT t.lanmu AS lanmu, ct1.node_name AS lanmuName,
+         t.audit_status AS auditStatus, ct2.node_name AS auditStatusName
+  FROM lc_nrfb t
+  LEFT JOIN sys_category_tree ct1 ON ct1.node_value = t.lanmu AND ct1.category_type = 'lc_nrfb_lanmu'
+  LEFT JOIN sys_category_tree ct2 ON ct2.node_value = t.audit_status AND ct2.category_type = 'lc_nrfb_audit_status'
+  WHERE t.del_flag = '0';
+```
+
+#### 注意事项
+
+- `sys_category_tree` 是**系统表**，不在附录 B 的字段白名单中，JOIN 该校验会自动放行。
+- 不要先 `GROUP BY t.lanmu` 再让前端做文本匹配——分类树更新后历史数据ID无法匹配新名称。
+- 如果只需要按分类过滤而不需要展示名称，则不需要 JOIN。
+
+#### ⚠️ 按分类树文本过滤（CRITICAL — 容易漏掉）
+
+当 W1 编排方案或需求说明中出现类似"字段中文名 ≠ / = '某分类名'"的过滤条件时，这里的"某分类名"通常是分类树中的 `node_name`（文本），**不是**业务表字段存储的 `node_value`（编码ID）。
+
+❌ 错误写法（用编码ID去匹配中文名，永远查不到）：
+```sql
+-- 需求："栏目不等于'通知公告'" — 但栏目字段存的是编码ID而非中文
+WHERE t.lanmu != '通知公告'  -- t.lanmu 存的是编码ID，不会等于中文文本
+```
+
+✅ 正确写法（JOIN 分类树后用 `node_name` 过滤）：
+```sql
+SELECT t.* FROM lc_nrfb t
+LEFT JOIN sys_category_tree ct ON ct.node_value = t.lanmu AND ct.category_type = 'lc_nrfb_lanmu'
+WHERE t.del_flag = '0' AND ct.node_name != '通知公告';
+```
+
+**判断口诀**：如果过滤条件中的值是中文文本（如"通知公告""已完成""待审批"），且对应的字段在 `categoryTypes` 中，则该中文文本是 `node_name`，必须 JOIN `sys_category_tree` 后用 `node_name` 做比较。
+
+#### 按分类编码ID过滤（直接过滤，无需 JOIN）
+
+如果需求明确说的是编码ID（如"status='1'"、"audit_status='2'"），且该字段值本身就是编码/枚举值（非分类树），则直接用 `t.字段 = '值'` 过滤即可，**不需要 JOIN**。
+
 ## 4. 输出格式
 ```text
 <sql_block>
@@ -197,6 +278,7 @@ SELECT COUNT(*) AS totalCount, SUM(CASE WHEN t.status = '3' THEN 1 ELSE 0 END) A
 - [ ] **⚠️ CRITICAL - 所有物理列名均已在附录 B 字段白名单中逐一核对，没有任何捏造或猜测的字段。**
 - [ ] **⚠️ CRITICAL（JOIN 列归属）- 每一个 `LEFT JOIN ... ON t.某列` 中的 `t.某列`，已在附录 B 的主表（`{target_module_tableName}`）字段白名单中逐一确认存在；任何主表不存在的列，已按规则 B 做了降级处理（删除整个 JOIN 或改写为 `'' AS 别名`），绝对无残留。**
 - [ ] **⚠️ CRITICAL（无 JOIN 原则）- `api_stats_*` / `api_chart_*` SQL 已优先只查主表，非必要不 JOIN；如有 JOIN，已按规则 C 的前置检查流程逐步确认列存在。**
+- [ ] **⚠️ CRITICAL（分类树 JOIN）— 若 W1 `categoryTypes` 非空，且 `api_native_*` 或 `api_stats_*` 需要展示分类名称（而非仅ID），已通过 `LEFT JOIN sys_category_tree` 获取 `node_name`，`category_type` 值已从 W1 `categoryTypes[]` 逐字抄用。禁止只返回原始ID让前端做"文本关联"。**
 - [ ] **⚠️ CRITICAL — SQL 格式完整性**：每条 SELECT 语句中，最后一个列/别名与 `FROM` 关键字之间有至少一个空格，不存在 `colNameFROM`、`aliasFROM` 等粘连现象。
 - [ ] **⚠️ CRITICAL — 时间函数比较列**：WHERE 子句中所有 `DATE_ADD`/`DATE_SUB`/`DATEDIFF` 等时间函数均有物理列与之比较（如 `t.deadline <= DATE_ADD(CURDATE(), INTERVAL 3 DAY)`），不存在独立的时间函数表达式。
 - [ ] **⚠️ CRITICAL — 单服务 SQL 表数**：每个 `-- service:` 下仅包含最多 2 个物理表的子查询；跨多表统计已拆分为多个独立 stats 服务（如 `api_stats_overview`、`api_stats_overview_2`），不存在 3 表及以上的超长单行多子查询 SQL。
