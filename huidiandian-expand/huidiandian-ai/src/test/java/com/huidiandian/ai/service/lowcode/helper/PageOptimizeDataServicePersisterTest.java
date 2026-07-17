@@ -1,0 +1,134 @@
+package com.huidiandian.ai.service.lowcode.helper;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.lowcode.domain.SysLcDataService;
+
+class PageOptimizeDataServicePersisterTest {
+
+    @Test
+    void parseFromAiOutput_readsJsonFenceArray() {
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "a\n"
+                + "=======\n"
+                + "b\n"
+                + ">>>>>>> REPLACE\n"
+                + "```json\n"
+                + "[{\"name\":\"统计\",\"code\":\"api_demo_stats_001\",\"customSql\":\"SELECT 1 AS cnt\"}]\n"
+                + "```\n";
+
+        List<SysLcDataService> list = PageOptimizeDataServicePersister.parseFromAiOutput(ai, null);
+
+        assertEquals(1, list.size());
+        assertEquals("api_demo_stats_001", list.get(0).getCode());
+        assertEquals("SELECT 1 AS cnt", list.get(0).getCustomSql());
+    }
+
+    @Test
+    void parseFromAiOutput_readsSingleObjectFence() {
+        String ai = "```json\n{\"code\":\"api_x_list_001\",\"customSql\":\"SELECT id FROM t\"}\n```";
+
+        List<SysLcDataService> list = PageOptimizeDataServicePersister.parseFromAiOutput(ai, null);
+
+        assertEquals(1, list.size());
+        assertEquals("api_x_list_001", list.get(0).getCode());
+    }
+
+    @Test
+    void mergeForUpdate_onlyOverridesNonEmptyFields_andPreservesConfigWhenSqlUnchanged() {
+        SysLcDataService exist = new SysLcDataService();
+        exist.setId(100L);
+        exist.setCode("api_demo_stats_001");
+        exist.setName("旧名称");
+        exist.setCustomSql("SELECT 1 AS cnt");
+        exist.setReqParamsJson("[{\"name\":\"id\"}]");
+        exist.setResParamsJson("[{\"name\":\"cnt\"}]");
+        exist.setRequirementDesc("旧描述");
+        exist.setConfigJson("{\"aiConfig\":{\"aiSql\":\"SELECT 1 AS cnt\",\"pageSize\":20},\"other\":1}");
+
+        SysLcDataService incoming = new SysLcDataService();
+        incoming.setCode("api_demo_stats_001");
+        incoming.setCustomSql("SELECT 2 AS cnt");
+        incoming.setName("");
+        incoming.setReqParamsJson(null);
+        incoming.setRequirementDesc("新描述");
+
+        SysLcDataService merged = PageOptimizeDataServicePersister.mergeForUpdate(exist, incoming, "tester");
+
+        assertEquals(100L, merged.getId());
+        assertEquals("api_demo_stats_001", merged.getCode());
+        assertNull(merged.getName());
+        assertEquals("SELECT 2 AS cnt", merged.getCustomSql());
+        assertNull(merged.getReqParamsJson());
+        assertEquals("新描述", merged.getRequirementDesc());
+        assertEquals("tester", merged.getUpdateBy());
+
+        JSONObject config = JSON.parseObject(merged.getConfigJson());
+        assertEquals(1, config.getIntValue("other"));
+        assertEquals("SELECT 2 AS cnt", config.getJSONObject("aiConfig").getString("aiSql"));
+        assertEquals(20, config.getJSONObject("aiConfig").getIntValue("pageSize"));
+    }
+
+    @Test
+    void mergeForUpdate_doesNotTouchConfigWhenSqlEmpty() {
+        SysLcDataService exist = new SysLcDataService();
+        exist.setId(1L);
+        exist.setCode("api_a");
+        exist.setConfigJson("{\"keep\":true}");
+
+        SysLcDataService incoming = new SysLcDataService();
+        incoming.setCode("api_a");
+        incoming.setName("新名称");
+
+        SysLcDataService merged = PageOptimizeDataServicePersister.mergeForUpdate(exist, incoming, "u");
+
+        assertEquals("新名称", merged.getName());
+        assertNull(merged.getCustomSql());
+        assertNull(merged.getConfigJson());
+    }
+
+    @Test
+    void buildDefaultConfigJson_containsAiConfig() {
+        String json = PageOptimizeDataServicePersister.buildDefaultConfigJson("SELECT 1");
+        JSONObject obj = JSON.parseObject(json);
+        assertNotNull(obj.getJSONObject("aiConfig"));
+        assertEquals("SELECT 1", obj.getJSONObject("aiConfig").getString("aiSql"));
+        assertEquals("select", obj.getJSONObject("aiConfig").getString("functionType"));
+    }
+
+    @Test
+    void syncAiSqlInConfig_createsDefaultWhenEmpty() {
+        String synced = PageOptimizeDataServicePersister.syncAiSqlInConfig(null, "SELECT 9");
+        assertTrue(synced.contains("SELECT 9"));
+        assertTrue(synced.contains("aiConfig"));
+    }
+
+    @Test
+    void enrichForInsert_setsDefaults() {
+        SysLcDataService incoming = new SysLcDataService();
+        incoming.setCode("api_new_001");
+        incoming.setCustomSql("SELECT 1 AS a");
+
+        SysLcDataService created = PageOptimizeDataServicePersister.enrichForInsert(incoming, 88L, "admin");
+
+        assertNotNull(created.getId());
+        assertEquals(88L, created.getPageId());
+        assertEquals("2", created.getType());
+        assertEquals("0", created.getStatus());
+        assertEquals("0", created.getDelFlag());
+        assertEquals("api_new_001", created.getName());
+        assertEquals("admin", created.getCreateBy());
+        assertFalse(created.getConfigJson().isEmpty());
+    }
+}

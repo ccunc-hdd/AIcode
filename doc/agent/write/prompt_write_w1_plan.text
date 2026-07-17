@@ -17,8 +17,9 @@
 2. 为每个数据区块指定合适的组件类型——既可以是低代码组件（`lc-list` / `lc-form` / `lc-stats` / `lc-chart` / `lc-button` / `lc-button-link` / `lc-audit-record` / `lc-todo-list` / `lc-message-list` / `lc-relate-form-list` / `lc-calendar` / `lc-gantt`），也可以是 `native`（原生 Vue + ElementPlus 实现）。
 3. **⚠️ CRITICAL - 所有 `tableName` 必须 100% 来自附录 B 的物理表名清单 `{child_nodes_modules_tableNames}`，绝对禁止捏造、猜测或使用任何不在白名单中的表名！** 如果设计说明描述的需求找不到对应的表名，应使用主表 `{target_module_tableName}`，或说明该需求无法实现。
 4. **⚠️ CRITICAL — 外键列必须是源表的物理列**：规划子表的 `parentKey`（外键列）、或 native 数据服务的关联字段时，该外键列必须确实存在于**持有外键的那张表**的字段白名单（附录 B）中。绝对禁止使用任何不在白名单中的列名作为 JOIN 关联条件或外键描述。
-5. 列表/表单区块**不需要**自定义 SQL 服务（由 `LcList`/`LcForm` 内置接口承载）。
-6. 仅统计指标卡、ECharts 图表、原生动态区块规划对应自定义服务（`api_stats_*` / `api_chart_*` / `api_native_*`）。
+5. **⚠️ CRITICAL — 字段英文名只许抄白名单**：附录 B `{child_nodes_modules_columns_columnNames}` 给出的物理列英文名是唯一合法来源。规划 `defaultQueryParams`、过滤条件、`requiredFields`、JOIN ON、以及任何查询条件键时，**必须逐字使用**这些英文名；**绝对禁止**根据中文名意译、拼音缩写、想象生成（如把「部门名称」写成 `deptName`/`bumen` 而白名单实际是 `dept_id`）。
+6. 列表/表单区块**不需要**自定义 SQL 服务（由 `LcList`/`LcForm` 内置接口承载）。
+7. 仅统计指标卡、ECharts 图表、原生动态区块规划对应自定义服务（`api_stats_*` / `api_chart_*` / `api_native_*`）。
 
 ## 1. 输入参数（平台注入）
 | 占位符 | 含义 |
@@ -103,6 +104,12 @@
 - 设计说明中的「筛选」「搜索」「查询条件」「按状态/日期过滤」等需求，**一律由 `lc-list` 内置查询面板承载**（根据模型 `isQuery` 字段自动渲染），**禁止**再规划 `native` 搜索栏。
 - 仅当页面**完全没有** `lc-list`、且需要跨组件的全局过滤时，才可规划 `native` 自定义搜索栏。
 - 仅需固定默认过滤（如子表按主表 ID）时，在 `lc-list` 的 `defaultQueryParams` 中规划，不要规划独立查询区。
+- **内置 list 查询条件传参约定（CRITICAL）**：单表固定过滤优先 `defaultQueryParams` / `GET /lowCode/data/{table}/list`，用「物理列名+后缀」，**禁止**仅为这些条件新建自定义 SQL：
+  - `col`：等值（远程选择类）或 `LIKE`（文本类）
+  - `col_ne`：`<>`（值为数组时 `NOT IN`）
+  - `col_gt` / `col_gte`（或 `col_start`）：`>` / `>=`
+  - `col_lt` / `col_lte`（或 `col_end`）：`<` / `<=`
+  - 示例：`defaultQueryParams: { "status_ne": "0", "score_gte": 60 }`；空字符串不参与过滤；键必须是模型物理列名。
 
 **⚠️ lc-button 路由推荐红线（CRITICAL）**：如果规划使用 `lc-button`（或 `lc-button-link`），**必须无条件配置其 `link` 属性来推荐对应的跳转/动作路由地址**。绝对禁止规划任何缺失 `link` 的 `lc-button`！
 - 对于子系统内其他页面（如详情页/表单页），应当从 `{target_node_detail_templates}` 列表中选择最匹配的路由填入 `link`。
@@ -208,6 +215,30 @@
 5. **判断原则**：如果前端需要直接显示分类中文名（非通过 lc-list/lc-form 内置组件渲染），就必须规划 JOIN，不要依赖前端"文本关联"。
 6. **⚠️ 按文本过滤场景**：若需求中出现类似"字段中文名 ≠ / = '某分类名'"的过滤条件（如"栏目不等于'通知公告'"），该"某分类名"是分类树 `node_name`（文本），必须在 `services[]` 的 `description` 中注明需要 JOIN `sys_category_tree` 并用 `node_name` 做过滤。W2 的 3.7 节有完整写法。
 
+### 5.3 ⚠️ CRITICAL — 部门 / 级联 / 下拉 / 单选字段的关联查询（强制）
+
+附录 B 字段明细中带有组件类型（或关联说明）时，按类型强制规划关联（写进 `services[]`/`nativeBlocks[]` 的 description，供 W2 生成 JOIN）：
+
+| 字段类型（附录 B / 模型组件） | 必须关联的表 | 用途 |
+|------------------------------|--------------|------|
+| 部门字段（`dept` / `relate-dept` / 关联 `sys_dept`） | **`sys_dept`** | 取 `dept_name` 展示；禁止只返回部门 ID 当名称；禁止在业务表臆造 `dept_name` |
+| 级联字段（`cascader` / `tree-select`） | **`sys_category_tree`** | 取 `node_name`；`category_type`=`{表英文名}_{字段英文名}` |
+| 下拉选项字段（`select` / 远程下拉） | **`sys_category_tree`** | 同上 |
+| 单选字段（`radio`） | **`sys_category_tree`** | 同上（存的是编码/节点值，展示必须 JOIN 名称） |
+
+**硬性规则**：
+1. 只要规划中**选用**了上述类型字段做展示/过滤/统计维度，对应 JOIN **必须**规划，不得省略。
+2. JOIN ON 左侧业务列、WHERE/defaultQueryParams 的键，**只能**是附录 B 给出的字段**英文名**（物理列名），禁止想象生成英文名。
+3. `categoryTypes[]` 必须为每个级联/下拉/单选字段登记 `{ control, categoryType }`，`categoryType` 逐字为 `{物理表英文名}_{字段英文名}`。
+4. 部门 JOIN 标准意图：`LEFT JOIN sys_dept d ON d.dept_id = t.{附录B中的部门字段英文名}`，`SELECT d.dept_name AS xxxName`。
+5. 分类树 JOIN 标准意图见 5.2 / W2 3.7；过滤中文分类名时必须用 `ct.node_name`，禁止用业务表编码列直接比中文。
+
+### 5.4 ⚠️ CRITICAL — 查询条件字段名（禁止想象英文名）
+
+- `defaultQueryParams`、列表过滤、自定义 SQL 的 WHERE、以及确认卡 `requiredFields` 中出现的**每一个条件键**，必须能在附录 B `{child_nodes_modules_columns_columnNames}` 中找到**完全相同**的英文物理列名。
+- **禁止**：凭中文业务含义翻译（「申请人」→`applicant`）、拼音（`shenqingren`）、驼峰臆造（`deptName` 而白名单是 `dept_id`）。
+- **正确做法**：先在附录 B 用中文注释定位行，再**原样抄写**该行的英文列名；找不到则不写该条件，或降级说明「字段不存在」。
+
 ## 6. 输出格式（固定顺序）
 
 ### 6.1 人类可读 analysis 
@@ -261,6 +292,10 @@
       "label": "主列表区",
       "component": "lc-list",
       "tableName": "lc_xxx",
+      "tableResolved": true,
+      "requiredFields": ["title", "status"],
+      "candidates": [],
+      "warnReason": "",
       "formPath": "",
       "formOpenType": "dialog",
       "showTree": false,
@@ -277,8 +312,26 @@
       "label": "任务进度条区域",
       "nativeComponent": "el-progress",
       "serviceCode": "api_native_task_progress",
+      "tableName": "lc_xxx",
+      "tableResolved": true,
+      "requiredFields": ["status"],
+      "candidates": [],
+      "warnReason": "",
       "description": "任务整体完成进度，来自 lc_xxx 表",
       "dataKeys": ["totalCount", "doneCount", "progressRate"]
+    }
+  ],
+  "zoneTableMappings": [
+    {
+      "slot": "main",
+      "label": "主列表区",
+      "source": "component",
+      "component": "lc-list",
+      "tableName": "lc_xxx",
+      "tableResolved": true,
+      "requiredFields": ["title", "status"],
+      "candidates": [],
+      "warnReason": ""
     }
   ],
   "subTables": [],
@@ -287,6 +340,23 @@
 }
 </mapping_json>
 ```
+
+### 6.2.1 分区表结构映射确认字段（CRITICAL — 供用户确认闸门）
+
+凡需要绑定业务表的分区（`lc-list` / `lc-form` / `lc-relate-form-list` / `lc-stats` / `lc-chart` / `lc-todo-list`（带 tableName）/ `lc-calendar` / `lc-gantt`，以及依赖物理表的 `nativeBlocks`），**必须**输出下列字段；并同步汇总到 `zoneTableMappings[]`：
+
+| 字段 | 类型 | 含义 |
+|------|------|------|
+| `tableName` | string | 附录 B 白名单中的物理表名；找不到则置 `""` |
+| `tableResolved` | boolean | 是否在附录 B 找到符合需求的表；找不到必须为 `false` |
+| `requiredFields` | string[] | 该分区业务所需关键物理列（来自白名单，便于平台校验） |
+| `candidates` | string[] | 可选候选表（0～5 个）；无匹配时留空数组 |
+| `warnReason` | string | `tableResolved=false` 时必填中文原因（缺哪类表/字段语义） |
+
+**硬性规则**：
+1. 附录 B 无匹配表时：**禁止**用主表或其它无关表凑数；`tableName=""`、`tableResolved=false`，并写清 `warnReason`（如「未找到含年度/报送类别/状态字段的信息报送进度表」）。
+2. 有表但缺关键字段时：仍可填该 `tableName`，但 `tableResolved=false`，`warnReason` 写明缺失字段。
+3. `zoneTableMappings[]` 必须与 `components[]` / 需表的 `nativeBlocks[]` 一一对应（同 slot），供前端确认卡直接渲染；无匹配行必须标红阻断继续。
 
 `components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button` | `lc-button-link` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list` | `lc-calendar` | `lc-gantt`。
 
@@ -315,6 +385,7 @@
 - [ ] 未输出 Vue/HTML/SQL 代码。
 - [ ] 未引用附录 C（本流程无静态 Vue 输入）。
 - [ ] **⚠️ CRITICAL - 所有 tableName（包括 mapping_json.tableName、components[].tableName、subTables[].tableName、nativeBlocks[].description 中提到的表名）均已在附录 B 的 `{child_nodes_modules_tableNames}` 清单中逐一核对确认，没有任何捏造或猜测的表名。**
+- [ ] **⚠️ CRITICAL — 分区表映射确认**：需绑表的分区均已输出 `tableResolved` / `requiredFields` / `candidates` / `warnReason`，且已汇总进 `zoneTableMappings[]`；无匹配表时 `tableResolved=false` 且未用无关表顶替。
 - [ ] 列表/表单未规划自定义 SQL 服务。
 - [ ] 审批历史使用 `lc-audit-record`，非 `lc-list`。
 - [ ] **CRITICAL**：若 `components[]` 中存在 `lc-list`，则 `nativeBlocks[]` 中**不存在**自定义搜索栏（`el-form` 查询区）；列表筛选由 lc-list 内置查询面板承载。
@@ -329,6 +400,8 @@
 - [ ] **CRITICAL — 业务区域标注**：每个 `layoutZones[]` / `components[]` / `nativeBlocks[]` 均有稳定 `slot`（仅小写字母/数字/下划线）与中文 `label`；下游 W3 将据此生成 `<!-- 业务区域：{label} -->` + `<!-- LC_BLOCK|NATIVE_BLOCK|BLOCK: {slot} -->`，供页面优化识别。
 - [ ] **⚠️ CRITICAL — 外键列归属**：`services[]` / `subTables[].parentKey` / `nativeBlocks[]` 中规划的所有关联列，已在附录 B 对应表的字段白名单中逐一确认存在；不存在的列已按照 5.1 节降级处理（改为 `'' AS 别名` 或删除该 JOIN 规划），绝对无「主表不存在的列当 ON 条件」的情况。
 - [ ] **⚠️ CRITICAL — 分类树字段展示名称**：若 `categoryTypes` 非空，且 `nativeBlocks[]` 或 `services[]` 中需要直接展示分类中文名（非通过 lc-* 内置组件渲染），已在规划中注明需通过 `sys_category_tree` JOIN 获取 `node_name`，不依赖前端"文本关联"。`categoryType` 取值已从 `categoryTypes[]` 逐字核对。
+- [ ] **⚠️ CRITICAL — 部门/级联/下拉/单选关联**：凡选用部门字段已规划 `sys_dept` JOIN；凡选用级联/下拉/单选字段已规划 `sys_category_tree` JOIN 并写入 `categoryTypes[]`；查询条件键均为附录 B 英文物理列名，无想象字段名。
+- [ ] **⚠️ CRITICAL — 查询条件字段英文名**：所有 `defaultQueryParams` / 过滤条件键均可在附录 B 逐字找到，无拼音/意译/臆造英文名。
 - [ ] **CRITICAL**：如果是详情页、表单页，且需要展示子模块数据、明细数据、关联的从表/子表数据（无论是一个还是多个子表），必须规划使用 `lc-relate-form-list`，绝对禁止直接规划 `lc-list` 并在页签中手写。同时已配置了 `tableName` 与 `id`/`mainId` 的变量绑定。
 - [ ] **CRITICAL — 工作台模块导航检查**：如果页面右侧根据左侧模块导航动态切换模块内容（且这些模块属于同一个主记录的关联数据），已检查 `components[]` 是否规划为单个 `lc-relate-form-list` 而非多个分散的 `lc-form`/`lc-list`。绝对禁止出现「右侧按模块类型分别用 lc-form 和 lc-list 渲染」的编排方案。
 - [ ] **⚠️ CRITICAL — 待办分组检查**：如果设计说明要求按模块分组展示待办（如「以标签页分组显示：系统清单、等保管理……」），已检查 `components[]` 中是否为**每个枚举的模块**规划了独立的 `lc-todo-list` 条目并附带对应 `tableName`，而非只放一个无 `tableName` 的汇总版。分组模式下 `components[]` 中 `lc-todo-list` 的条目数应 ≥ 设计说明中枚举的模块数。

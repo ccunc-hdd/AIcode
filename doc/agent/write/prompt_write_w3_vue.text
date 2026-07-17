@@ -166,6 +166,15 @@ onMounted(async () => {
 **正确做法**：
 - 纯列表页：只放一个 `<lc-list table-name="..." />`，查询区由组件自动渲染。
 - 需要固定默认过滤：传 `:default-query-params="{ status: '1' }"` 或 W1 规划的 `defaultQueryParams`。
+- **内置 list 查询条件传参约定（CRITICAL）**：`default-query-params` / `GET /lowCode/data/{table}/list` 的 Query 支持「物理列名+后缀」，单表比较过滤优先用此约定，禁止为此新建自定义 SQL：
+  - `col`：等值（远程选择类）或 `LIKE`（文本类）
+  - `col_ne`：`<>`（数组 → `NOT IN`）
+  - `col_gt` / `col_gte`（或 `col_start`）：`>` / `>=`
+  - `col_lt` / `col_lte`（或 `col_end`）：`<` / `<=`
+  - 示例：`:default-query-params="{ status_ne: '0', score_gte: 60, create_time_end: '2026-12-31' }"`
+  - **⚠️ 条件键必须是附录/W1 提供的物理列英文名原样**，禁止按中文意译或拼音想象生成键名（如白名单是 `dept_id` 时禁止写成 `deptName`/`bumen`）。
+  - 部门/级联/下拉/单选字段的**名称展示**由后端 SQL 或组件内置关联完成；前端查询条件仍传业务表上的**存储列英文名**（如 `dept_id`、`lanmu`），不要传臆造的 `dept_name`。
+  - 或 `request({ url: '/lowCode/data/lc_xxx/list', method: 'get', params: { status_ne: '0', score_gt: 60, pageNum: 1, pageSize: 10 } })`
 - 需要自定义查询列：传 `:custom-query-columns`（极少场景），仍不要在外部再包一层 `el-form`。
 
 **仅当页面完全没有 `<lc-list>` 标签时**，才允许手写 `el-form` 查询栏（见下方「搜索过滤栏自适应」）。

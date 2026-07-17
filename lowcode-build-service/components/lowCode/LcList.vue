@@ -525,6 +525,13 @@ const mapTypeToComponent = (type) => {
  * @property {String} viewType 列表展示风格（兼容保留）。当前固定为卡片网格（el-card），不再渲染 el-table。
  * @property {Boolean} showOperations 是否显示右侧行级操作按钮（默认 true）。
  * @property {Object} defaultQueryParams 默认附带的后台查询过滤条件参数对象。
+ *   支持比较运算符后缀（物理列名+后缀）：
+ *   - col / col=值：等于（远程选择类）或模糊（文本类）
+ *   - col_ne：不等于（<>）；值为数组时为 NOT IN
+ *   - col_gt / col_gte：大于 / 大于等于
+ *   - col_lt / col_lte：小于 / 小于等于
+ *   - col_start / col_end：大于等于 / 小于等于（区间，与 gte/lte 等价）
+ *   示例：{ status_ne: '0', score_gte: 60, create_time_end: '2026-12-31' }
  * @property {String} layoutMode 布局模式，可选：
  *   - 'standard' (默认) - 标准模式，适用于宽敞布局区域
  *   - 'compact' - 紧凑模式，适用于狭窄区域（如侧边栏、弹窗等）

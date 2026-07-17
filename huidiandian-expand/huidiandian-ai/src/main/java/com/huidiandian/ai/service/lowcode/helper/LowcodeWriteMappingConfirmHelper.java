@@ -1,0 +1,508 @@
+package com.huidiandian.ai.service.lowcode.helper;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.stereotype.Component;
+
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.ai.domain.vo.AgentConfirmReqVo;
+import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
+import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+
+/**
+ * 一键编写：分区表映射 / SQL 字段映射确认载荷构建与回写。
+ *
+ * @author huidiandian
+ */
+@Component
+public class LowcodeWriteMappingConfirmHelper {
+
+    private static final Set<String> TABLE_REQUIRED_COMPONENTS = new HashSet<>(Arrays.asList(
+            "lc-list", "lc-form", "lc-relate-form-list", "lc-stats", "lc-chart",
+            "lc-calendar", "lc-gantt"));
+
+    private static final Pattern FIELD_MAPPINGS_PATTERN = Pattern.compile(
+            "<field_mappings>([\\s\\S]*?)</field_mappings>", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern AS_ALIAS_PATTERN = Pattern.compile(
+            "\\bAS\\s+([a-zA-Z_][a-zA-Z0-9_]*)", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern SERVICE_BLOCK_PATTERN = Pattern.compile(
+            "--\\s*service:\\s*(\\S+)\\s*([\\s\\S]*?)(?=--\\s*service:|$)", Pattern.CASE_INSENSITIVE);
+
+    @Autowired
+    private LowcodeAnalysisValidator analysisValidator;
+
+    @Autowired
+    private LowcodePageFieldHelper pageFieldHelper;
+
+    /**
+     * 基于白名单校验并补齐 zoneTableMappings，回写到 W1 文本。
+     *
+     * @return [0]=更新后的 W1 全文，[1]=确认载荷 JSONObject
+     */
+    public Object[] enrichAndBuildZoneConfirm(String w1Result, SysLcPageSource source, AgentConvertReqVo vo) {
+        JSONObject mapping = analysisValidator.extractMappingJson(w1Result);
+        if (mapping == null) {
+            return new Object[] { w1Result, null };
+        }
+        Set<String> registered = pageFieldHelper.loadRegisteredTableNames(source, vo);
+        List<String> candidateList = new ArrayList<>(registered);
+        candidateList.sort(String::compareTo);
+
+        JSONArray zones = new JSONArray();
+        enrichComponentZones(mapping.getJSONArray("components"), registered, candidateList, zones);
+        enrichNativeZones(mapping.getJSONArray("nativeBlocks"), registered, candidateList, zones);
+
+        mapping.put("zoneTableMappings", zones);
+        String updated = analysisValidator.replaceMappingJson(w1Result, mapping);
+
+        JSONObject payload = new JSONObject();
+        payload.put("stage", "zone_mapping");
+        payload.put("zones", zones);
+        payload.put("allowedTables", candidateList);
+        payload.put("hasUnresolved", hasUnresolvedZones(zones));
+        return new Object[] { updated, payload };
+    }
+
+    /**
+     * 从 W2 输出提取/校验字段映射确认载荷。
+     */
+    public JSONObject buildSqlFieldConfirm(String sqlResult, String w1Result, SysLcPageSource source,
+            AgentConvertReqVo vo) {
+        JSONArray mappings = extractFieldMappings(sqlResult);
+        if (mappings == null || mappings.isEmpty()) {
+            mappings = inferFieldMappingsFromSql(sqlResult);
+        }
+        Set<String> selectedTables = extractSelectedTables(w1Result);
+        Set<String> whitelist = pageFieldHelper.resolveWhitelist(source, vo, null);
+        markMappedFlags(mappings, whitelist);
+        JSONArray allowedColumns = pageFieldHelper.listColumnOptionsByTableNames(selectedTables);
+        if (allowedColumns.isEmpty() && whitelist != null && !whitelist.isEmpty()) {
+            for (String col : whitelist) {
+                if (StringUtils.isEmpty(col)) {
+                    continue;
+                }
+                JSONObject opt = new JSONObject();
+                opt.put("value", col);
+                opt.put("label", col);
+                opt.put("columnName", col);
+                allowedColumns.add(opt);
+            }
+        }
+
+        JSONObject payload = new JSONObject();
+        payload.put("stage", "sql_fields");
+        payload.put("fieldMappings", mappings);
+        payload.put("selectedTables", new ArrayList<>(selectedTables));
+        payload.put("allowedColumns", allowedColumns);
+        payload.put("hasUnresolved", hasUnresolvedFields(mappings));
+        payload.put("sqlPreview", truncate(sqlResult, 4000));
+        return payload;
+    }
+
+    /**
+     * 将用户确认的分区表写回 W1 mapping_json。
+     */
+    public String applyZoneConfirm(String w1Result, AgentConfirmReqVo confirm) {
+        if (confirm == null || confirm.getZones() == null || confirm.getZones().isEmpty()) {
+            return w1Result;
+        }
+        JSONObject mapping = analysisValidator.extractMappingJson(w1Result);
+        if (mapping == null) {
+            return w1Result;
+        }
+        Set<String> registered = new HashSet<>();
+        JSONArray zoneArr = mapping.getJSONArray("zoneTableMappings");
+        if (zoneArr == null) {
+            zoneArr = new JSONArray();
+            mapping.put("zoneTableMappings", zoneArr);
+        }
+        for (AgentConfirmReqVo.ZoneTableMappingItem item : confirm.getZones()) {
+            if (item == null || StringUtils.isEmpty(item.getSlot())) {
+                continue;
+            }
+            String tableName = StringUtils.nvl(item.getTableName(), "");
+            applyTableToArray(mapping.getJSONArray("components"), item.getSlot(), tableName, registered);
+            applyTableToArray(mapping.getJSONArray("nativeBlocks"), item.getSlot(), tableName, registered);
+            upsertZoneRow(zoneArr, item.getSlot(), tableName, item.getSource(), registered);
+        }
+        return analysisValidator.replaceMappingJson(w1Result, mapping);
+    }
+
+    /**
+     * 若用户提交了修正 SQL，优先使用；否则用确认后的 fieldMappings 回写 field_mappings 块。
+     */
+    public String applySqlConfirm(String sqlResult, AgentConfirmReqVo confirm) {
+        if (confirm != null && StringUtils.isNotEmpty(confirm.getSqlResult())) {
+            return confirm.getSqlResult();
+        }
+        if (confirm == null || confirm.getFieldMappings() == null || confirm.getFieldMappings().isEmpty()) {
+            return sqlResult;
+        }
+        JSONArray mappings = new JSONArray();
+        for (AgentConfirmReqVo.SqlFieldMappingItem item : confirm.getFieldMappings()) {
+            if (item == null) {
+                continue;
+            }
+            JSONObject row = new JSONObject();
+            row.put("serviceCode", item.getServiceCode());
+            row.put("alias", item.getAlias());
+            row.put("physicalColumn", StringUtils.nvl(item.getPhysicalColumn(), ""));
+            row.put("mapped", item.getMapped() == null
+                    ? StringUtils.isNotEmpty(item.getPhysicalColumn())
+                    : item.getMapped());
+            row.put("warnReason", StringUtils.nvl(item.getWarnReason(), ""));
+            mappings.add(row);
+        }
+        return replaceFieldMappings(sqlResult, mappings);
+    }
+
+    /**
+     * 回写或追加 &lt;field_mappings&gt; 块。
+     */
+    public String replaceFieldMappings(String sqlResult, JSONArray mappings) {
+        if (mappings == null) {
+            return sqlResult;
+        }
+        String block = "<field_mappings>" + mappings.toJSONString() + "</field_mappings>";
+        if (StringUtils.isEmpty(sqlResult)) {
+            return block;
+        }
+        Matcher matcher = FIELD_MAPPINGS_PATTERN.matcher(sqlResult);
+        if (matcher.find()) {
+            return matcher.replaceFirst(Matcher.quoteReplacement(block));
+        }
+        return sqlResult.trim() + "\n" + block;
+    }
+
+    public JSONArray extractFieldMappings(String sqlResult) {
+        if (StringUtils.isEmpty(sqlResult)) {
+            return null;
+        }
+        Matcher matcher = FIELD_MAPPINGS_PATTERN.matcher(sqlResult);
+        if (!matcher.find()) {
+            return null;
+        }
+        try {
+            return JSON.parseArray(matcher.group(1).trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private void enrichComponentZones(JSONArray components, Set<String> registered, List<String> candidates,
+            JSONArray zones) {
+        if (components == null) {
+            return;
+        }
+        for (int i = 0; i < components.size(); i++) {
+            JSONObject item = components.getJSONObject(i);
+            if (item == null) {
+                continue;
+            }
+            String component = StringUtils.nvl(item.getString("component"), "");
+            if (!TABLE_REQUIRED_COMPONENTS.contains(component)
+                    && !("lc-todo-list".equals(component) && StringUtils.isNotEmpty(item.getString("tableName")))) {
+                continue;
+            }
+            if ("lc-todo-list".equals(component) && StringUtils.isEmpty(item.getString("tableName"))) {
+                continue;
+            }
+            JSONObject zone = buildZoneRow(item, "component", component, registered, candidates);
+            zones.add(zone);
+            copyResolveFields(item, zone);
+        }
+    }
+
+    private void enrichNativeZones(JSONArray nativeBlocks, Set<String> registered, List<String> candidates,
+            JSONArray zones) {
+        if (nativeBlocks == null) {
+            return;
+        }
+        for (int i = 0; i < nativeBlocks.size(); i++) {
+            JSONObject item = nativeBlocks.getJSONObject(i);
+            if (item == null) {
+                continue;
+            }
+            // native 有显式 tableName，或 description 中需落表时纳入确认
+            String tableName = item.getString("tableName");
+            if (StringUtils.isEmpty(tableName) && StringUtils.isEmpty(item.getString("serviceCode"))) {
+                continue;
+            }
+            if (StringUtils.isEmpty(tableName) && StringUtils.isNotEmpty(item.getString("serviceCode"))) {
+                // 仅服务码、无表：仍展示一行，表可空（由服务 SQL 表达）
+                JSONObject zone = buildZoneRow(item, "native", item.getString("nativeComponent"), registered, candidates);
+                if (StringUtils.isEmpty(zone.getString("tableName"))) {
+                    zone.put("tableResolved", true);
+                    zone.put("warnReason", "");
+                    zone.put("optionalTable", true);
+                }
+                zones.add(zone);
+                copyResolveFields(item, zone);
+                continue;
+            }
+            JSONObject zone = buildZoneRow(item, "native", item.getString("nativeComponent"), registered, candidates);
+            zones.add(zone);
+            copyResolveFields(item, zone);
+        }
+    }
+
+    private JSONObject buildZoneRow(JSONObject item, String source, String component, Set<String> registered,
+            List<String> candidates) {
+        String slot = emptyToDefault(item.getString("slot"), "");
+        String label = emptyToDefault(item.getString("label"), slot);
+        String tableName = emptyToDefault(item.getString("tableName"), "").trim();
+        boolean resolved = StringUtils.isNotEmpty(tableName) && (registered == null || registered.isEmpty()
+                || registered.contains(tableName));
+        String warnReason = "";
+        if (StringUtils.isEmpty(tableName)) {
+            resolved = false;
+            warnReason = "未检测到符合需求的表结构，请先建模或从白名单选择表";
+        } else if (registered != null && !registered.isEmpty() && !registered.contains(tableName)) {
+            resolved = false;
+            warnReason = "表名不在当前子系统白名单中：" + tableName;
+            tableName = "";
+            item.put("tableName", "");
+        }
+        // 关键字段缺失：若 LLM 已标 false，保留
+        if (Boolean.FALSE.equals(item.getBoolean("tableResolved")) && StringUtils.isNotEmpty(item.getString("warnReason"))) {
+            resolved = false;
+            warnReason = item.getString("warnReason");
+        }
+
+        JSONObject zone = new JSONObject();
+        zone.put("slot", slot);
+        zone.put("label", label);
+        zone.put("source", source);
+        zone.put("component", component);
+        zone.put("tableName", tableName);
+        zone.put("tableResolved", resolved);
+        zone.put("requiredFields", item.getJSONArray("requiredFields") != null
+                ? item.getJSONArray("requiredFields") : new JSONArray());
+        zone.put("candidates", candidates);
+        zone.put("warnReason", resolved ? "" : warnReason);
+        return zone;
+    }
+
+    private static String emptyToDefault(String value, String defaultValue) {
+        return StringUtils.isEmpty(value) ? defaultValue : value;
+    }
+
+    private void copyResolveFields(JSONObject target, JSONObject zone) {
+        target.put("tableName", zone.getString("tableName"));
+        target.put("tableResolved", zone.getBoolean("tableResolved"));
+        target.put("warnReason", zone.getString("warnReason"));
+        target.put("candidates", zone.getJSONArray("candidates"));
+        if (target.getJSONArray("requiredFields") == null) {
+            target.put("requiredFields", zone.getJSONArray("requiredFields"));
+        }
+    }
+
+    private void applyTableToArray(JSONArray arr, String slot, String tableName, Set<String> registered) {
+        if (arr == null) {
+            return;
+        }
+        for (int i = 0; i < arr.size(); i++) {
+            JSONObject item = arr.getJSONObject(i);
+            if (item == null || !slot.equals(item.getString("slot"))) {
+                continue;
+            }
+            item.put("tableName", tableName);
+            boolean resolved = StringUtils.isNotEmpty(tableName)
+                    && (registered.isEmpty() || registered.contains(tableName) || true);
+            // 用户手选即视为已解决（白名单下拉约束由前端保证）
+            resolved = StringUtils.isNotEmpty(tableName);
+            item.put("tableResolved", resolved);
+            item.put("warnReason", resolved ? "" : "未选择表结构");
+        }
+    }
+
+    private void upsertZoneRow(JSONArray zoneArr, String slot, String tableName, String source,
+            Set<String> registered) {
+        JSONObject found = null;
+        for (int i = 0; i < zoneArr.size(); i++) {
+            JSONObject row = zoneArr.getJSONObject(i);
+            if (row != null && slot.equals(row.getString("slot"))) {
+                found = row;
+                break;
+            }
+        }
+        if (found == null) {
+            found = new JSONObject();
+            found.put("slot", slot);
+            found.put("source", source);
+            zoneArr.add(found);
+        }
+        found.put("tableName", tableName);
+        boolean resolved = StringUtils.isNotEmpty(tableName);
+        found.put("tableResolved", resolved);
+        found.put("warnReason", resolved ? "" : "未选择表结构");
+    }
+
+    private boolean hasUnresolvedZones(JSONArray zones) {
+        if (zones == null) {
+            return false;
+        }
+        for (int i = 0; i < zones.size(); i++) {
+            JSONObject z = zones.getJSONObject(i);
+            if (z == null) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(z.getBoolean("optionalTable"))) {
+                continue;
+            }
+            if (!Boolean.TRUE.equals(z.getBoolean("tableResolved"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean hasUnresolvedFields(JSONArray mappings) {
+        if (mappings == null) {
+            return false;
+        }
+        for (int i = 0; i < mappings.size(); i++) {
+            JSONObject m = mappings.getJSONObject(i);
+            if (m != null && Boolean.FALSE.equals(m.getBoolean("mapped"))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void markMappedFlags(JSONArray mappings, Set<String> whitelist) {
+        if (mappings == null) {
+            return;
+        }
+        for (int i = 0; i < mappings.size(); i++) {
+            JSONObject m = mappings.getJSONObject(i);
+            if (m == null) {
+                continue;
+            }
+            String col = StringUtils.nvl(m.getString("physicalColumn"), "");
+            String simple = col.contains(".") ? col.substring(col.lastIndexOf('.') + 1) : col;
+            String expr = StringUtils.nvl(m.getString("expr"), "");
+            if (StringUtils.isEmpty(simple)) {
+                if (isAggregateExpr(expr)) {
+                    m.put("mapped", true);
+                    m.put("warnReason", "");
+                } else {
+                    m.put("mapped", false);
+                    if (StringUtils.isEmpty(m.getString("warnReason"))) {
+                        m.put("warnReason", "请选择物理列");
+                    }
+                }
+                continue;
+            }
+            boolean ok = whitelist == null || whitelist.isEmpty()
+                    || containsIgnoreCase(whitelist, simple) || isAggregatePlaceholder(simple);
+            m.put("mapped", ok);
+            if (!ok) {
+                m.put("warnReason", "物理列不在白名单：" + col);
+            } else {
+                m.put("warnReason", "");
+            }
+        }
+    }
+
+    private boolean isAggregatePlaceholder(String simple) {
+        String s = simple.toLowerCase(Locale.ROOT);
+        return "count".equals(s) || "*".equals(s);
+    }
+
+    private boolean isAggregateExpr(String expr) {
+        if (StringUtils.isEmpty(expr)) {
+            return false;
+        }
+        String s = expr.toLowerCase(Locale.ROOT);
+        return s.contains("count(") || s.contains("sum(") || s.contains("avg(")
+                || s.contains("max(") || s.contains("min(");
+    }
+
+    private boolean containsIgnoreCase(Set<String> set, String value) {
+        for (String s : set) {
+            if (s != null && s.equalsIgnoreCase(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private JSONArray inferFieldMappingsFromSql(String sqlResult) {
+        JSONArray result = new JSONArray();
+        if (StringUtils.isEmpty(sqlResult)) {
+            return result;
+        }
+        Matcher blockMatcher = SERVICE_BLOCK_PATTERN.matcher(sqlResult);
+        while (blockMatcher.find()) {
+            String code = blockMatcher.group(1);
+            String body = blockMatcher.group(2);
+            Matcher aliasMatcher = AS_ALIAS_PATTERN.matcher(body);
+            Set<String> seen = new LinkedHashSet<>();
+            while (aliasMatcher.find()) {
+                String alias = aliasMatcher.group(1);
+                if (!seen.add(alias)) {
+                    continue;
+                }
+                JSONObject row = new JSONObject();
+                row.put("serviceCode", code);
+                row.put("alias", alias);
+                row.put("physicalColumn", "");
+                row.put("expr", "");
+                row.put("mapped", false);
+                row.put("warnReason", "请选择物理列");
+                result.add(row);
+            }
+        }
+        return result;
+    }
+
+    private Set<String> extractSelectedTables(String w1Result) {
+        Set<String> tables = new LinkedHashSet<>();
+        JSONObject mapping = analysisValidator.extractMappingJson(w1Result);
+        if (mapping == null) {
+            return tables;
+        }
+        collectTableNames(mapping.getJSONArray("zoneTableMappings"), tables);
+        collectTableNames(mapping.getJSONArray("components"), tables);
+        collectTableNames(mapping.getJSONArray("nativeBlocks"), tables);
+        return tables;
+    }
+
+    private void collectTableNames(JSONArray arr, Set<String> tables) {
+        if (arr == null) {
+            return;
+        }
+        for (int i = 0; i < arr.size(); i++) {
+            JSONObject item = arr.getJSONObject(i);
+            if (item == null) {
+                continue;
+            }
+            String tableName = item.getString("tableName");
+            if (StringUtils.isNotEmpty(tableName)) {
+                tables.add(tableName.trim());
+            }
+        }
+    }
+
+    private String truncate(String text, int max) {
+        if (text == null) {
+            return "";
+        }
+        return text.length() <= max ? text : text.substring(0, max) + "...";
+    }
+}

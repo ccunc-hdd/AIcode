@@ -19,6 +19,7 @@
 ```
 
 - 纯列表页：**不要**设置 `:toolbar-buttons`、`:row-buttons`、`:show-advanced`（使用默认全功能）。
+- 需要固定默认过滤时传 `:default-query-params`；支持后缀 `col_ne`(<>)/`col_gt`(>)/`col_gte`|`col_start`(>=)/`col_lt`(<)/`col_lte`|`col_end`(<=)。
 - 有左树时必填：`show-tree`、`tree-table-name`、`tree-relation-field`、`tree-title`、`:tree-props`。
 - **默认且仅使用卡片列表**（`view-type="card"` 可省略；禁止 `view-type="table"` / 手写 `el-table`）。
 

@@ -127,9 +127,37 @@
           </div>
 
           <!-- 步骤 2: 代码编写 -->
-          <div v-if="currentStep === 2" class="step-content">
-            <el-input v-model="form.vueSource" type="textarea" :rows="18" placeholder="这里是代码编写区域..."
-              class="content-textarea" />
+          <div v-if="currentStep === 2" class="step-content code-editor-step">
+            <div v-if="diffActive" class="optimize-diff-bar">
+              <span class="diff-bar-text">
+                <template v-if="historyDiffViewing">📜 历史版本对比（只读）</template>
+                <template v-else>⚡ AI 优化完成 — {{ diffBarSummary }}</template>
+              </span>
+              <div class="diff-bar-actions">
+                <template v-if="historyDiffViewing">
+                  <el-button size="small" @click="exitHistoryDiff">关闭对比</el-button>
+                </template>
+                <template v-else>
+                  <el-button size="small" @click="toggleDiffLayout">
+                    {{ diffInlineMode ? '左右对比' : '上下对比' }}
+                  </el-button>
+                  <el-button type="success" size="small" @click="acceptOptimizeChanges">✅ 采纳修改</el-button>
+                  <el-button type="danger" size="small" @click="rejectOptimizeChanges">❌ 放弃修改</el-button>
+                </template>
+              </div>
+            </div>
+            <div id="editor-wrapper" class="editor-wrapper">
+              <div id="normal-editor" v-show="!diffActive" class="monaco-editor-wrap">
+                <MonacoEditor
+                  v-model="form.vueSource"
+                  language="html"
+                  theme="vs"
+                  height="100%"
+                  :read-only="editorReadOnly"
+                />
+              </div>
+              <div id="diff-editor" v-show="diffActive" ref="diffContainerRef" class="diff-editor-wrap"></div>
+            </div>
           </div>
 
           <!-- 步骤 3: 组件开发 -->
@@ -474,6 +502,81 @@
       </template>
     </el-dialog>
 
+    <!-- 分区表映射确认 -->
+    <el-dialog title="确认分区表结构映射" v-model="zoneConfirm.open" width="860px" append-to-body :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false">
+      <el-alert v-if="zoneConfirm.hasUnresolved" type="error" show-icon :closable="false" style="margin-bottom: 12px;"
+        title="存在未匹配到表结构的分区（标红行），请从白名单选择表后再继续，否则无法继续编写。" />
+      <el-table :data="zoneConfirm.zones" border size="small" max-height="420"
+        :row-class-name="({ row }) => (!row.optionalTable && !row.tableResolved) ? 'zone-map-row-error' : ''">
+        <el-table-column prop="label" label="分区" min-width="140" />
+        <el-table-column prop="component" label="组件" width="140" />
+        <el-table-column label="物理表" min-width="220">
+          <template #default="{ row }">
+            <el-select v-if="!row.optionalTable || row.tableName || zoneTableOptions.length"
+              v-model="row.tableName" filterable clearable placeholder="请选择表" style="width: 100%"
+              @change="(v) => onZoneTableChange(row, v)">
+              <el-option v-for="t in zoneTableOptions" :key="t.value" :label="t.label" :value="t.value" />
+            </el-select>
+            <span v-else style="color: #909399;">无需绑表</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag v-if="row.optionalTable && !row.tableName" type="info">可选</el-tag>
+            <el-tag v-else-if="row.tableResolved" type="success">已匹配</el-tag>
+            <el-tag v-else type="danger">未匹配</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="warnReason" label="提示" min-width="200" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span :style="{ color: row.tableResolved ? '' : '#f56c6c' }">{{ row.warnReason || '-' }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button @click="submitZoneConfirm(false)">中止编写</el-button>
+        <el-button type="primary" :disabled="zoneConfirm.hasUnresolved" @click="submitZoneConfirm(true)">确认并继续</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- SQL 字段映射确认 -->
+    <el-dialog title="确认 SQL 字段映射" v-model="sqlConfirm.open" width="960px" append-to-body :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false">
+      <el-alert v-if="sqlConfirm.hasUnresolved" type="error" show-icon :closable="false" style="margin-bottom: 12px;"
+        title="存在未匹配物理列的字段（标红行）。请从选中表的字段中选择物理列后再继续，或中止后调整表结构/需求。" />
+      <el-alert v-else-if="sqlConfirm.selectedTables.length" type="info" show-icon :closable="false" style="margin-bottom: 12px;"
+        :title="'当前可选表：' + sqlConfirm.selectedTables.join('、')" />
+      <el-table :data="sqlConfirm.fieldMappings" border size="small" max-height="360"
+        :row-class-name="({ row }) => row.mapped === false ? 'zone-map-row-error' : ''">
+        <el-table-column prop="serviceCode" label="服务码" min-width="160" show-overflow-tooltip />
+        <el-table-column prop="alias" label="别名" width="130" />
+        <el-table-column label="物理列" min-width="240">
+          <template #default="{ row }">
+            <el-select v-model="row.physicalColumn" filterable clearable allow-create default-first-option
+              placeholder="请选择物理列" style="width: 100%"
+              @change="(v) => onSqlFieldChange(row, v)">
+              <el-option v-for="c in sqlConfirm.allowedColumns" :key="c.value" :label="c.label" :value="c.value" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column prop="expr" label="表达式" min-width="120" show-overflow-tooltip />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <el-tag v-if="row.mapped !== false" type="success">已映射</el-tag>
+            <el-tag v-else type="danger">未映射</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column prop="warnReason" label="提示" min-width="160" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span :style="{ color: row.mapped === false ? '#f56c6c' : '' }">{{ row.warnReason || '-' }}</span>
+          </template>
+        </el-table-column>
+      </el-table>
+      <template #footer>
+        <el-button @click="submitSqlConfirm(false)">中止编写</el-button>
+        <el-button type="primary" @click="submitSqlConfirm(true)">确认并继续</el-button>
+      </template>
+    </el-dialog>
+
     <!-- 数据服务编辑/详情对话框 -->
     <DataServiceDialog v-model="dataServiceOpen" :title="dataServiceTitle" :data="serviceData" :readonly="isView"
       :nodeId="form.pageCategory" :moduleId="form.modelId" :templateId="form.id" @success="getAssociatedServices" />
@@ -497,120 +600,275 @@
       </template>
     </el-dialog>
 
-    <!-- 页面优化对话框 -->
-    <el-dialog title="页面优化" v-model="optimizeDialog.open" width="900px" append-to-body>
-      <div class="optimize-dialog-body">
-        <el-tabs v-model="optimizeDialog.insertTab" type="border-card" class="optimize-insert-tabs">
-          <el-tab-pane name="blocks">
-            <template #label>
-              主要区块
-              <el-badge
-                :value="optimizeDialog.components.length"
-                :hidden="optimizeDialog.components.length === 0"
-                type="primary"
-                class="optimize-tab-badge"
-              />
-            </template>
-            <div class="optimize-tab-hint">点击标签在下方需求框插入对应页面代码</div>
-            <div v-if="optimizeDialog.components.length === 0" class="optimize-empty">
-              页面中未识别到业务区域区块或带 ref 的组件。
+    <!-- 页面优化侧栏 -->
+    <el-drawer
+      v-model="optimizeDrawerOpen"
+      title="AI 智能助手"
+      direction="rtl"
+      size="420px"
+      :close-on-click-modal="false"
+      @close="handleOptimizeAbort"
+      :before-close="handleDrawerBeforeClose"
+    >
+      <div class="optimize-drawer-body">
+        <div v-if="optimizeStaging.phase === 'running'" class="optimize-progress-view">
+          <el-progress :percentage="progressPercent" :stroke-width="16" striped striped-flow />
+          <div class="optimize-progress-status">{{ progressStatus || '正在执行优化...' }}</div>
+          <div class="optimize-progress-logs">
+            <div
+              v-for="(log, idx) in progressLogs"
+              :key="idx"
+              :class="'log-' + log.type"
+            >
+              [{{ log.time }}] {{ log.text }}
             </div>
-            <div v-else class="optimize-tag-scroll">
-              <el-tag
-                v-for="comp in optimizeDialog.components"
-                :key="comp.key"
-                :type="comp.type === 'ref' ? 'success' : (comp.type === 'tab' ? 'warning' : (comp.type === 'row-actions' ? 'danger' : 'primary'))"
-                :effect="optimizeDialog.selectedKey === comp.key ? 'dark' : 'light'"
-                class="component-tag"
-                style="cursor: pointer; padding: 8px 12px; height: auto;"
-                @click="handleOptimizeComponentClick(comp)"
-              >
-                <template v-if="comp.type === 'tab'">
-                  <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
-                  <span style="margin-left: 6px; opacity: 0.85;">(关联模块)</span>
-                </template>
-                <template v-else-if="comp.type === 'block'">
-                  <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
-                  <span style="margin-left: 6px; opacity: 0.85;">(业务区域)</span>
-                </template>
-                <template v-else-if="comp.type === 'section'">
-                  <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
-                  <span style="margin-left: 6px; opacity: 0.85;">(页面区域)</span>
-                </template>
-                <template v-else-if="comp.type === 'row-actions'">
-                  <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
-                  <span style="margin-left: 6px; opacity: 0.85;">(循环体操作区)</span>
-                </template>
-                <template v-else>
-                  <span style="font-weight: bold;">{{ comp.label || ('ref="' + comp.ref + '"') }}</span>
-                  <span style="opacity: 0.75; margin-left: 6px;">(&lt;{{ comp.tagName }}&gt;)</span>
-                </template>
-              </el-tag>
-            </div>
-          </el-tab-pane>
-
-          <el-tab-pane name="services">
-            <template #label>
-              关联数据服务
-              <el-badge
-                :value="optimizeDialog.dataServices.length"
-                :hidden="optimizeDialog.dataServices.length === 0"
-                type="warning"
-                class="optimize-tab-badge"
-              />
-            </template>
-            <div class="optimize-tab-hint">点击标签在下方需求框插入服务编码</div>
-            <div v-if="optimizeDialog.dataServiceLoading" class="optimize-empty" style="border-style: none; background: transparent;">
-              正在加载关联数据服务...
-            </div>
-            <div v-else-if="optimizeDialog.dataServices.length === 0" class="optimize-empty">
-              暂无关联的自定义 SQL 数据服务，请先在「数据服务」步骤中创建。
-            </div>
-            <div v-else class="optimize-tag-scroll">
-              <el-tag
-                v-for="service in optimizeDialog.dataServices"
-                :key="service.key"
-                type="warning"
-                :effect="optimizeDialog.selectedServiceKey === service.key ? 'dark' : 'light'"
-                style="cursor: pointer; padding: 8px 12px; height: auto;"
-                @click="handleOptimizeDataServiceClick(service)"
-              >
-                <span style="font-weight: bold;">{{ service.code }}</span>
-                <span style="margin-left: 6px; opacity: 0.85;">({{ service.name }})</span>
-              </el-tag>
-            </div>
-          </el-tab-pane>
-        </el-tabs>
-
-        <div>
-          <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #303133;">
-            输入修改需求:
           </div>
-          <el-input
-            ref="requirementInputRef"
-            v-model="optimizeDialog.requirement"
-            type="textarea"
-            :rows="8"
-            placeholder="请输入修改需求；可切换上方 Tabs 点击标签插入页面代码或数据服务编码，并说明该服务的用途（如静默执行、控制显隐、展示数据等）..."
-          />
         </div>
+
+        <div v-else-if="optimizeStaging.phase === 'diffReview'" class="optimize-diff-review">
+          <el-alert
+            type="success"
+            :closable="false"
+            show-icon
+            title="AI 优化完成，请在左侧编辑器中审阅 Diff 对比，确认后点击顶部「采纳修改」或「放弃修改」。"
+          />
+
+          <div v-if="optimizeStaging.dataServiceChanges.length > 0" class="optimize-ds-changes">
+            <div class="optimize-ds-changes-title">
+              数据服务变更（{{ optimizeStaging.dataServiceChanges.length }}）
+            </div>
+            <div
+              v-for="change in optimizeStaging.dataServiceChanges"
+              :key="change.id + '-' + change.action"
+              class="optimize-ds-change-card"
+            >
+              <div class="optimize-ds-change-header">
+                <el-tag :type="change.action === 'add' ? 'success' : 'warning'" size="small">
+                  {{ change.action === 'add' ? '新增' : '修改' }}
+                </el-tag>
+                <span class="optimize-ds-change-code">{{ change.code }}</span>
+              </div>
+              <div class="optimize-ds-change-name">{{ change.name }}</div>
+              <div class="optimize-ds-change-actions">
+                <el-button link type="primary" size="small" @click="openSqlDiff(change)">SQL 对比</el-button>
+                <el-button link type="primary" size="small" @click="handleTestDataServiceChange(change)">运行测试</el-button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <template v-else>
+          <el-tabs v-model="optimizeDialog.insertTab" type="border-card" class="optimize-insert-tabs">
+            <el-tab-pane name="blocks">
+              <template #label>
+                主要区块
+                <el-badge
+                  :value="optimizeDialog.components.length"
+                  :hidden="optimizeDialog.components.length === 0"
+                  type="primary"
+                  class="optimize-tab-badge"
+                />
+              </template>
+              <div class="optimize-tab-hint">点击标签在下方需求框插入对应页面代码</div>
+              <div v-if="optimizeDialog.components.length === 0" class="optimize-empty">
+                页面中未识别到业务区域区块或带 ref 的组件。
+              </div>
+              <div v-else class="optimize-tag-scroll">
+                <el-tag
+                  v-for="comp in optimizeDialog.components"
+                  :key="comp.key"
+                  :type="comp.type === 'ref' ? 'success' : (comp.type === 'tab' ? 'warning' : (comp.type === 'row-actions' ? 'danger' : 'primary'))"
+                  :effect="optimizeDialog.selectedKey === comp.key ? 'dark' : 'light'"
+                  class="component-tag"
+                  style="cursor: pointer; padding: 8px 12px; height: auto;"
+                  @click="handleOptimizeComponentClick(comp)"
+                >
+                  <template v-if="comp.type === 'tab'">
+                    <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
+                    <span style="margin-left: 6px; opacity: 0.85;">(关联模块)</span>
+                  </template>
+                  <template v-else-if="comp.type === 'block'">
+                    <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
+                    <span style="margin-left: 6px; opacity: 0.85;">(业务区域)</span>
+                  </template>
+                  <template v-else-if="comp.type === 'section'">
+                    <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
+                    <span style="margin-left: 6px; opacity: 0.85;">(页面区域)</span>
+                  </template>
+                  <template v-else-if="comp.type === 'row-actions'">
+                    <span style="font-weight: bold;">{{ comp.label || comp.ref }}</span>
+                    <span style="margin-left: 6px; opacity: 0.85;">(循环体操作区)</span>
+                  </template>
+                  <template v-else>
+                    <span style="font-weight: bold;">{{ comp.label || ('ref="' + comp.ref + '"') }}</span>
+                    <span style="opacity: 0.75; margin-left: 6px;">(&lt;{{ comp.tagName }}&gt;)</span>
+                  </template>
+                </el-tag>
+              </div>
+            </el-tab-pane>
+
+            <el-tab-pane name="services">
+              <template #label>
+                关联数据服务
+                <el-badge
+                  :value="optimizeDialog.dataServices.length"
+                  :hidden="optimizeDialog.dataServices.length === 0"
+                  type="warning"
+                  class="optimize-tab-badge"
+                />
+              </template>
+              <div class="optimize-tab-hint">点击标签在下方需求框插入服务编码</div>
+              <div v-if="optimizeDialog.dataServiceLoading" class="optimize-empty" style="border-style: none; background: transparent;">
+                正在加载关联数据服务...
+              </div>
+              <div v-else-if="optimizeDialog.dataServices.length === 0" class="optimize-empty">
+                暂无关联的自定义 SQL 数据服务，请先在「数据服务」步骤中创建。
+              </div>
+              <div v-else class="optimize-tag-scroll">
+                <el-tag
+                  v-for="service in optimizeDialog.dataServices"
+                  :key="service.key"
+                  type="warning"
+                  :effect="optimizeDialog.selectedServiceKey === service.key ? 'dark' : 'light'"
+                  style="cursor: pointer; padding: 8px 12px; height: auto;"
+                  @click="handleOptimizeDataServiceClick(service)"
+                >
+                  <span style="font-weight: bold;">{{ service.code }}</span>
+                  <span style="margin-left: 6px; opacity: 0.85;">({{ service.name }})</span>
+                </el-tag>
+              </div>
+            </el-tab-pane>
+
+            <el-tab-pane v-if="optimizeHistory.length > 0" name="history">
+              <template #label>
+                优化历史
+                <el-badge
+                  :value="optimizeHistory.length"
+                  type="info"
+                  class="optimize-tab-badge"
+                />
+              </template>
+              <div class="optimize-tab-hint">每次采纳后记录快照，可查看 Diff 或回滚至指定轮次</div>
+              <div
+                v-for="item in [...optimizeHistory].reverse()"
+                :key="item.id"
+                class="optimize-history-card"
+              >
+                <div class="optimize-history-header">
+                  <span class="optimize-history-round">第 {{ item.round }} 轮</span>
+                  <span class="optimize-history-time">{{ item.acceptedAt }}</span>
+                </div>
+                <div class="optimize-history-req">{{ item.requirement || '（无需求描述）' }}</div>
+                <div v-if="item.dsChangeCount > 0" class="optimize-history-meta">
+                  含 {{ item.dsChangeCount }} 个数据服务变更
+                </div>
+                <div class="optimize-history-actions">
+                  <el-button link type="primary" size="small" @click="viewHistoryDiff(item)">查看 Diff</el-button>
+                  <el-button link type="warning" size="small" @click="rollbackToHistory(item)">恢复此版本</el-button>
+                </div>
+              </div>
+            </el-tab-pane>
+          </el-tabs>
+
+          <div>
+            <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #303133;">
+              输入修改需求:
+            </div>
+            <el-input
+              ref="requirementInputRef"
+              v-model="optimizeDialog.requirement"
+              type="textarea"
+              :rows="8"
+              placeholder="请输入修改需求；可写「新建统计接口」「修改数据服务[编码] 的 SQL」等。可切换上方 Tabs 点击标签插入页面代码或数据服务编码，并说明用途（如静默执行、控制显隐、展示数据等）..."
+            />
+          </div>
+
+          <div style="margin-top: 12px;">
+            <div style="font-weight: bold; margin-bottom: 8px; font-size: 14px; color: #303133;">
+              报错/异常信息（可选）:
+            </div>
+            <el-input
+              v-model="optimizeDialog.errorContext"
+              type="textarea"
+              :rows="4"
+              placeholder="可粘贴编译错误、控制台报错或异常现象（如 xxx is not defined、点击无反应）。修 Bug 时优先采信此处原文。"
+            />
+          </div>
+
+          <div v-if="showSessionActions" class="optimize-session-info">
+            <el-alert type="info" :closable="false" show-icon>
+              已完成 {{ optimizeStaging.sessionRound }} 轮优化，可继续追加需求或结束对话。
+            </el-alert>
+          </div>
+
+          <div v-if="compileCheck.status === 'checking'" class="optimize-compile-panel">
+            <el-alert type="info" :closable="false" show-icon title="正在校验 Vue 语法..." />
+          </div>
+          <div v-else-if="compileCheck.status === 'pass'" class="optimize-compile-panel">
+            <el-alert type="success" :closable="false" show-icon title="语法校验通过" />
+          </div>
+          <div v-else-if="compileCheck.status === 'fail'" class="optimize-compile-panel">
+            <el-alert type="error" :closable="false" show-icon title="编译校验未通过，建议修复后重新优化" />
+            <pre class="compile-error-text">{{ compileCheck.error }}</pre>
+            <div class="compile-error-actions">
+              <el-button type="warning" size="small" @click="sendErrorToFix">一键送入修复</el-button>
+              <el-button type="primary" size="small" :loading="optimizeDialog.submitting" @click="sendErrorAndResubmit">
+                填入报错并重新优化
+              </el-button>
+            </div>
+          </div>
+          <div v-else-if="compileCheck.status === 'unavailable'" class="optimize-compile-panel">
+            <el-alert type="warning" :closable="false" show-icon
+              :title="'编译校验服务暂不可用：' + (compileCheck.error || '')" />
+          </div>
+
+          <div v-if="!canContinueOptimize && showSessionActions" class="optimize-session-limit">
+            <el-alert type="warning" :closable="false" show-icon
+              title="已连续优化 3 轮，请先结束当前对话，再开启新优化。" />
+          </div>
+        </template>
       </div>
       <template #footer>
-        <div class="dialog-footer">
-          <el-button type="primary" @click="submitPageOptimize" :loading="optimizeDialog.submitting">开始优化</el-button>
-          <el-button @click="optimizeDialog.open = false">取 消</el-button>
+        <div class="optimize-drawer-footer">
+          <template v-if="optimizeStaging.phase === 'idle'">
+            <el-button
+              type="primary"
+              @click="submitPageOptimize"
+              :loading="optimizeDialog.submitting"
+              :disabled="!canContinueOptimize && showSessionActions"
+            >
+              {{ showSessionActions ? '继续优化' : '开始优化' }}
+            </el-button>
+            <el-button v-if="showSessionActions" @click="endOptimizeSession">结束对话</el-button>
+            <el-button v-if="showSessionActions" type="danger" plain @click="rollbackSessionAll">放弃全部并回滚</el-button>
+            <el-button v-else @click="handleOptimizeAbort">取 消</el-button>
+          </template>
+          <el-button v-else-if="optimizeStaging.phase === 'running'" disabled>优化进行中...</el-button>
         </div>
       </template>
-    </el-dialog>
+    </el-drawer>
+
+    <DataServiceSqlDiffDialog v-model="sqlDiffOpen" :change="sqlDiffChange" />
+    <DataServiceRollbackDialog
+      v-model="rollbackDialogOpen"
+      :items="rollbackDialogItems"
+      @confirm="handleRollbackConfirm"
+    />
   </div>
 </template>
 
 <script setup name="Write">
-import { ref, onMounted, getCurrentInstance, watch, reactive, computed, nextTick } from 'vue';
+import { ref, onMounted, onBeforeUnmount, getCurrentInstance, watch, reactive, computed, nextTick } from 'vue';
+import * as monaco from 'monaco-editor';
 import JSZip from 'jszip';
 import ApiTestDialog from '@/components/lowCode/ApiTestDialog';
 import DataServiceDialog from '@/components/lowCode/DataServiceDialog';
 import SmartWriteDataServiceDialog from '@/components/lowCode/SmartWriteDataServiceDialog';
+import MonacoEditor from '@/components/lowCode/MonacoEditor.vue';
+import DataServiceSqlDiffDialog from '@/components/lowCode/DataServiceSqlDiffDialog.vue';
+import DataServiceRollbackDialog from '@/components/lowCode/DataServiceRollbackDialog.vue';
+import { usePageOptimize } from '@/composables/usePageOptimize';
+import { extractVueTemplateCode, extractElementAt } from '@/composables/useBlockTags';
 import { useRoute, useRouter } from 'vue-router';
 import { getToken } from "@/utils/auth";
 import {
@@ -624,7 +882,7 @@ import {
   publishPageVersion, listPageVersions, rollbackPageVersion,
   getNextVersion, getPageRegistry
 } from "@/api/lowCode/dynamicPage";
-import { listModelTable } from "@/api/lowCode/model";
+import { listModelTable, listBusinessColumnSimple } from "@/api/lowCode/model";
 import { listDataService, batchAddDataService, getDataService, updateDataService, delDataService } from "@/api/lowCode/dataService";
 import { parseTime, getAppPath, copyText } from '@/utils/huidiandian';
 import request from '@/utils/request';
@@ -680,8 +938,52 @@ let agentAbortController = null;
 /** @type {ReadableStreamDefaultReader|null} */
 let agentStreamReader = null;
 let agentUserPaused = false;
+const categoryOptions = ref([]);
+const pageFuncOptions = ref([]);
+const modelOptions = ref([]);
+
 // Agent 已写库标志：为 true 时向导最终提交无需再调 batchAddDataService
 const agentDataServiceSaved = ref(false);
+
+const zoneConfirm = reactive({
+  open: false,
+  sessionId: '',
+  templateId: '',
+  hasUnresolved: false,
+  allowedTables: [],
+  zones: []
+});
+
+/** W1 分区选表选项：优先全部已加载模型表，兜底用后端白名单 */
+const zoneTableOptions = computed(() => {
+  const seen = new Set();
+  const options = [];
+  (modelOptions.value || []).forEach((m) => {
+    const tableName = m?.tableName;
+    if (!tableName || seen.has(tableName)) {
+      return;
+    }
+    seen.add(tableName);
+    options.push({
+      value: tableName,
+      label: m.moduleName ? `${m.moduleName}（${tableName}）` : tableName
+    });
+  });
+  if (options.length) {
+    return options;
+  }
+  return (zoneConfirm.allowedTables || []).map((t) => ({ value: t, label: t }));
+});
+
+const sqlConfirm = reactive({
+  open: false,
+  sessionId: '',
+  templateId: '',
+  hasUnresolved: false,
+  fieldMappings: [],
+  selectedTables: [],
+  allowedColumns: []
+});
 
 // 数据服务内嵌编辑/测试
 const dataServiceOpen = ref(false);
@@ -730,10 +1032,6 @@ const exportDescription = computed(() => {
   return `解压下载得到的 ZIP 压缩包，然后将解压出的整个文件夹（如 ${folderName}）直接复制到前端项目的 ${targetPath} 目录下。放入该目录后，系统将自动高优先级直接加载该本地 Vue 页面，支持本地实时热重载开发调试。`;
 });
 
-const categoryOptions = ref([]);
-const pageFuncOptions = ref([]);
-const modelOptions = ref([]);
-
 // 发布与版本逻辑
 const publishOpen = ref(false);
 const versionOpen = ref(false);
@@ -753,19 +1051,59 @@ const publishRules = {
   routePath: [{ required: true, message: "绑定路由不能为空", trigger: "blur" }]
 };
 
-// 页面优化相关状态
-const requirementInputRef = ref(null);
-const optimizeDialog = reactive({
-  open: false,
-  submitting: false,
-  requirement: '',
-  insertTab: 'blocks',
-  selectedKey: '',
-  selectedServiceKey: '',
-  components: [],
-  dataServiceLoading: false,
-  dataServices: []
-});
+// ==================== 页面优化（Monaco + Diff + 侧栏） ====================
+const diffActive = ref(false);
+const diffContainerRef = ref(null);
+const diffInlineMode = ref(false);
+let diffEditor = null;
+
+async function enterDiffMode(originalCode, newCode) {
+  diffActive.value = true;
+  await nextTick();
+  const container = diffContainerRef.value;
+  if (!container) {
+    return;
+  }
+  diffEditor = monaco.editor.createDiffEditor(container, {
+    automaticLayout: true,
+    readOnly: true,
+    renderSideBySide: !diffInlineMode.value,
+    originalEditable: false,
+    fontSize: 14,
+    minimap: { enabled: false },
+    scrollBeyondLastLine: false
+  });
+  diffEditor.setModel({
+    original: monaco.editor.createModel(originalCode, 'html'),
+    modified: monaco.editor.createModel(newCode, 'html')
+  });
+}
+
+function exitDiffMode() {
+  if (diffEditor) {
+    try {
+      const model = diffEditor.getModel();
+      model?.original?.dispose();
+      model?.modified?.dispose();
+    } catch (e) {
+      console.warn('Diff model dispose 异常（已忽略）:', e);
+    }
+    try {
+      diffEditor.dispose();
+    } catch (e) {
+      console.warn('Diff editor dispose 异常（已忽略）:', e);
+    }
+    diffEditor = null;
+  }
+  diffActive.value = false;
+}
+
+function toggleDiffLayout() {
+  diffInlineMode.value = !diffInlineMode.value;
+  if (diffEditor) {
+    diffEditor.updateOptions({ renderSideBySide: !diffInlineMode.value });
+  }
+}
 
 // ==================== 通用 AI 推荐对话框逻辑 ====================
 const aiDialog = reactive({
@@ -881,10 +1219,10 @@ function getPageFuncList() {
   });
 }
 
-/** 查询模型列表 */
+/** 查询全部模型表（供 W1 分区表映射选择、数据服务关联匹配） */
 function getModelList() {
-  listModelTable({ page: 1, size: 100 }).then(response => {
-    modelOptions.value = response.data.records || [];
+  listModelTable({ page: 1, size: 10000 }).then(response => {
+    modelOptions.value = response.data?.records || response.rows || [];
   });
 }
 
@@ -1102,924 +1440,61 @@ function extractLcListSlotInfo(code) {
   return items.filter(item => item.ref || item.tableName || item.serviceCode || item.slots?.length);
 }
 
-
-function escapeRegExp(str) {
-  return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-/** 解包后组件实例 wrapper 的 ref 命名：lc_lcform_1 / lc_lcrelateformlist_1 */
-const UNPACK_WRAPPER_REF_REG = /^lc_[a-z0-9]+_\d+$/;
-
-/** 常见页面布局区域 class，用于识别无 ref 的原生区块 */
-const LAYOUT_SECTION_CLASSES = [
-  'header-bar', 'header-left', 'header-right', 'main-area', 'page-header', 'page-body', 'page-footer',
-  'workbench-root', 'workbench-layout', 'left-panel', 'right-panel', 'toolbar-area', 'filter-panel',
-  'content-area', 'relate-tabs-layout', 'tab-content-pane', 'shared-relate-content'
-];
-
-/** LC_BLOCK / NATIVE_BLOCK 语义化展示名 */
-const BLOCK_FRIENDLY_NAMES = {
-  header_info: '顶部报送信息',
-  header_actions: '顶部操作区',
-  main: '主内容区',
-  stats_bar: '指标统计',
-  top_right: '右上消息',
-  middle_left: '中部左侧',
-  middle_right: '中部右侧',
-  bottom_left: '底部左侧',
-  bottom_right_chart1: '底部图表1',
-  bottom_right_chart2: '底部图表2'
-};
-
-/** 解包实例 ref → 中文类型名 */
-const UNPACK_REF_TYPE_LABELS = {
-  lcform: '表单',
-  lclist: '列表',
-  lcrelateformlist: '关联表单列表',
-  lcbutton: '按钮',
-  lcstats: '统计卡片',
-  lcchart: '图表',
-  lccalendar: '日历',
-  lctodolist: '待办列表',
-  lcmessagelist: '消息列表',
-  lcauditrecord: '审核记录',
-  lcgantt: '甘特图'
-};
-
-/** 解包实例 ref 的友好展示名，如 lc_lcform_1 → 表单1 */
-function resolveUnpackRefLabel(refValue) {
-  const match = /^lc_(lc[a-z]+)_(\d+)$/.exec(refValue || '');
-  if (!match) {
-    return refValue || '';
+const {
+  drawerOpen: optimizeDrawerOpen,
+  requirementInputRef,
+  editorReadOnly,
+  optimizeDialog,
+  optimizeStaging,
+  progressLogs,
+  progressStatus,
+  progressPercent,
+  canContinueOptimize,
+  showSessionActions,
+  diffBarSummary,
+  compileCheck,
+  optimizeHistory,
+  historyDiffViewing,
+  sqlDiffOpen,
+  sqlDiffChange,
+  rollbackDialogOpen,
+  rollbackDialogItems,
+  registerDiffCallbacks,
+  handlePageOptimize,
+  handleOptimizeComponentClick,
+  handleOptimizeDataServiceClick,
+  submitPageOptimize,
+  acceptOptimizeChanges,
+  rejectOptimizeChanges,
+  rollbackSessionAll,
+  endOptimizeSession,
+  handleOptimizeAbort,
+  handleDrawerBeforeClose,
+  openSqlDiff,
+  handleTestDataServiceChange,
+  handleRollbackConfirm,
+  sendErrorToFix,
+  sendErrorAndResubmit,
+  viewHistoryDiff,
+  exitHistoryDiff,
+  rollbackToHistory,
+  cleanupOnUnmount
+} = usePageOptimize({
+  form,
+  proxy,
+  onSave: handleSave,
+  extractLcListSlotInfo,
+  onTestDataService: (row) => {
+    testData.value = { ...row };
+    testOpen.value = true;
   }
-  const typeLabel = UNPACK_REF_TYPE_LABELS[match[1]] || match[1];
-  return `${typeLabel}${match[2]}`;
-}
+});
 
-/** 业务区块 id 的友好展示名 */
-function resolveBlockDisplayLabel(blockId) {
-  if (!blockId) {
-    return '';
-  }
-  if (BLOCK_FRIENDLY_NAMES[blockId]) {
-    return BLOCK_FRIENDLY_NAMES[blockId];
-  }
-  if (UNPACK_WRAPPER_REF_REG.test(blockId)) {
-    return resolveUnpackRefLabel(blockId);
-  }
-  return blockId;
-}
+registerDiffCallbacks({ enterDiff: enterDiffMode, exitDiff: exitDiffMode });
 
-/**
- * 从 LC_BLOCK 注释前的「业务区域：xxx」取中文名（一键编写标注）。
- */
-function resolveBusinessAreaLabel(code, blockId) {
-  if (!code || !blockId) {
-    return '';
-  }
-  const startReg = new RegExp(
-    `<!--\\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\\s*:\\s*${escapeRegExp(blockId)}\\s*-->`,
-    'i'
-  );
-  const m = startReg.exec(code);
-  if (!m) {
-    return '';
-  }
-  const prefix = code.slice(Math.max(0, m.index - 120), m.index);
-  const labelMatch = /<!--\s*业务区域[：:]\s*([^->]+?)\s*-->\s*$/i.exec(prefix);
-  if (labelMatch && labelMatch[1]) {
-    return labelMatch[1].trim();
-  }
-  return '';
-}
-
-/**
- * 从 activeTab === '字段名' 附近推断关联模块中文提示。
- * 取该 Tab 条件后首个中文 label。
- */
-function inferRelateTabLabel(code, tabName) {
-  if (!code || !tabName) {
-    return tabName;
-  }
-  const escaped = escapeRegExp(tabName);
-  // 优先取该 Tab 下第一个 el-form-item / el-table-column 的中文 label（避免命中无关属性）
-  const preferredReg = new RegExp(
-    `activeTab\\s*===\\s*['"]${escaped}['"][\\s\\S]{0,800}?<(?:el-form-item|el-table-column)\\b[^>]*\\blabel\\s*=\\s*["']([^"']+)["']`,
-    'i'
-  );
-  const preferred = preferredReg.exec(code);
-  if (preferred && preferred[1] && /[\u4e00-\u9fff]/.test(preferred[1])) {
-    return `${tabName}（${preferred[1]}…）`;
-  }
-  const afterReg = new RegExp(
-    `activeTab\\s*===\\s*['"]${escaped}['"][\\s\\S]{0,500}?\\blabel\\s*=\\s*["']([^"']+)["']`,
-    'i'
-  );
-  const match = afterReg.exec(code);
-  if (match && match[1] && /[\u4e00-\u9fff]/.test(match[1])) {
-    return `${tabName}（${match[1]}…）`;
-  }
-  return tabName;
-}
-
-/**
- * 扫描解包后共享 form/list 中按 activeTab 分区的关联模块。
- * 典型页面：一个 lc-relate-form-list + 一份静态展开字段，用 v-if 切换 20+ 个子表。
- */
-function collectRelateTabModules(code) {
-  const tabs = [];
-  const seen = new Set();
-  const tabReg = /activeTab\s*===\s*['"]([\w]+)['"]/g;
-  let match;
-  while ((match = tabReg.exec(code)) !== null) {
-    const tabName = match[1];
-    if (seen.has(tabName)) {
-      continue;
-    }
-    seen.add(tabName);
-    tabs.push({
-      tabName,
-      label: inferRelateTabLabel(code, tabName),
-      firstIndex: match.index
-    });
-  }
-  tabs.sort((a, b) => a.firstIndex - b.firstIndex);
-  return tabs;
-}
-
-/**
- * 提取某个关联 Tab 对应的模板片段（表单列 / 查询项 / 表格列等）。
- * 仅收集带 activeTab === 'tabName' 条件的顶层元素，避免整页插入。
- */
-function extractRelateTabModuleCode(source, tabName) {
-  if (!source || !tabName) {
-    return '';
-  }
-  const condHint = new RegExp(`activeTab\\s*===\\s*['"]${escapeRegExp(tabName)}['"]`);
-  const allowedTags = new Set(['el-col', 'el-form-item', 'el-table-column', 'div', 'template']);
-  const snippets = [];
-  const openTagReg = /<([a-zA-Z][a-zA-Z0-9_-]*)\b[^>]*>/g;
-  let match;
-  let budget = 48;
-  let totalLen = 0;
-  const maxLen = 28000;
-
-  while ((match = openTagReg.exec(source)) !== null && budget > 0 && totalLen < maxLen) {
-    const tag = match[1].toLowerCase();
-    if (!allowedTags.has(tag)) {
-      continue;
-    }
-    if (!condHint.test(match[0])) {
-      continue;
-    }
-    let nested = false;
-    for (const prev of snippets) {
-      if (match.index > prev.start && match.index < prev.end) {
-        nested = true;
-        break;
-      }
-    }
-    if (nested) {
-      continue;
-    }
-    const snippet = extractElementAt(source, match.index);
-    if (!snippet) {
-      continue;
-    }
-    snippets.push({
-      start: match.index,
-      end: match.index + snippet.length,
-      text: snippet
-    });
-    budget -= 1;
-    totalLen += snippet.length;
-  }
-
-  if (!snippets.length) {
-    return '';
-  }
-  return `<!-- 关联模块 activeTab=${tabName} 共 ${snippets.length} 处 -->\n`
-    + snippets.map(item => item.text).join('\n');
-}
-
-/** 判断 HTML 注释是否为页面级区域标题（排除表单项/字段级注释） */
-function isSectionComment(text) {
-  const label = String(text || '').trim();
-  if (label.length < 4 || label.length > 40) {
-    return false;
-  }
-  if (/^\d+[\.\、]/.test(label)) {
-    return false;
-  }
-  // 字段级 / 组件内部注释
-  if (/只读|渲染|模式$|弹窗|抽屉|展示$|拉手$/.test(label)) {
-    return false;
-  }
-  if (/^(单行|文本域|数字|下拉|级联|树选择|单选|多选|开关|日期|时间|评分|滑块|颜色|穿梭|富文本|代码编辑|关联|图片|音频|视频|文件|城市|部门|地图|默认|动态|表格|卡片|分页|导入|批量|高级|内置|工具栏|核心|操作|审核|流程|普通文本|单个|固定时间|第一个字段|选项翻译)/.test(label)) {
-    return false;
-  }
-  // 必须像页面区域标题（栏/区/面板/布局/导航等）
-  return /(?:栏|区域|编辑区|工作区|信息区|模块区|导航|侧边|主区域|布局|面板|信息栏|内容区|模块编辑)/.test(label);
-}
-
-/** 仅保留解包组件实例级 ref，过滤 formRef / treeRef 等内部实现 ref */
-function isMainComponentRef(refValue) {
-  return UNPACK_WRAPPER_REF_REG.test(refValue || '');
-}
-
-/** 从指定位置起提取第一个完整元素（含子节点） */
-function extractElementAt(source, searchFrom = 0) {
-  if (!source || searchFrom >= source.length) {
-    return '';
-  }
-  const slice = source.slice(searchFrom);
-  const openMatch = /^\s*<([a-zA-Z][a-zA-Z0-9_-]*)\b[^>]*>/m.exec(slice);
-  if (!openMatch) {
-    return '';
-  }
-  const tagName = openMatch[1];
-  const startIndex = searchFrom + openMatch.index;
-  const openTag = openMatch[0].trimStart();
-  if (/\/\s*>$/.test(openTag)) {
-    return openTag;
-  }
-
-  const openTagReg = new RegExp(`<${escapeRegExp(tagName)}\\b[^>]*>`, 'gi');
-  const closeTagReg = new RegExp(`</${escapeRegExp(tagName)}\\s*>`, 'gi');
-  let pos = startIndex + openMatch[0].length;
-  let depth = 1;
-
-  while (depth > 0 && pos < source.length) {
-    openTagReg.lastIndex = pos;
-    closeTagReg.lastIndex = pos;
-    const nextOpen = openTagReg.exec(source);
-    const nextClose = closeTagReg.exec(source);
-    if (!nextClose) {
-      break;
-    }
-    if (nextOpen && nextOpen.index < nextClose.index) {
-      depth += 1;
-      pos = nextOpen.index + nextOpen[0].length;
-      continue;
-    }
-    depth -= 1;
-    if (depth === 0) {
-      return source.slice(startIndex, nextClose.index + nextClose[0].length);
-    }
-    pos = nextClose.index + nextClose[0].length;
-  }
-
-  return source.slice(startIndex, Math.min(source.length, startIndex + 3000));
-}
-
-/** 按注释标题提取紧随其后的区域元素 */
-function extractSectionByComment(source, label) {
-  if (!source || !label) {
-    return '';
-  }
-  const commentReg = new RegExp(`<!--\\s*${escapeRegExp(label)}\\s*-->`, 'i');
-  const match = commentReg.exec(source);
-  if (!match) {
-    return '';
-  }
-  return extractElementAt(source, match.index + match[0].length);
-}
-
-/** 按布局 class 提取区域元素 */
-function extractSectionByClass(source, className) {
-  if (!source || !className) {
-    return '';
-  }
-  const classReg = new RegExp(
-    `<([a-zA-Z][a-zA-Z0-9_-]*)\\b[^>]*\\bclass\\s*=\\s*["'][^"']*\\b${escapeRegExp(className)}\\b[^"']*["'][^>]*>`,
-    'i'
-  );
-  const match = classReg.exec(source);
-  if (!match) {
-    return '';
-  }
-  return extractElementAt(source, match.index);
-}
-
-/** 扫描页面级区域注释（如 <!-- 上方报送基本信息栏 -->） */
-function collectSectionCommentBlocks(code) {
-  const blocks = [];
-  const seenStarts = new Set();
-  const commentLineReg = /^\s*<!--\s*(.+?)\s*-->\s*$/gm;
-  let match;
-  while ((match = commentLineReg.exec(code)) !== null) {
-    const label = match[1].trim();
-    if (!isSectionComment(label)) {
-      continue;
-    }
-    const snippet = extractElementAt(code, match.index + match[0].length);
-    if (!snippet) {
-      continue;
-    }
-    const elemStart = code.indexOf(snippet, match.index);
-    if (elemStart === -1 || seenStarts.has(elemStart)) {
-      continue;
-    }
-    seenStarts.add(elemStart);
-    blocks.push({ label, elemStart });
-  }
-  return blocks;
-}
-
-/** 扫描常见布局 class 区域（兜底：无注释时仍可识别 header-bar / main-area 等） */
-function collectLayoutClassBlocks(code, seenStarts) {
-  const blocks = [];
-  for (const className of LAYOUT_SECTION_CLASSES) {
-    const snippet = extractSectionByClass(code, className);
-    if (!snippet) {
-      continue;
-    }
-    const elemStart = code.indexOf(snippet);
-    if (elemStart === -1 || seenStarts.has(elemStart)) {
-      continue;
-    }
-    seenStarts.add(elemStart);
-    blocks.push({ label: className, elemStart, className });
-  }
-  return blocks;
-}
-
-/** 从 Vue 单文件源码中提取 template 片段，避免 script/style 干扰区块识别 */
-function extractVueTemplateCode(source) {
-  if (!source) {
-    return '';
-  }
-  const startMatch = /<template\b[^>]*>/i.exec(source);
-  if (!startMatch) return source;
-
-  const startIndex = startMatch.index + startMatch[0].length;
-  const openTagReg = /<template\b[^>]*>/gi;
-  const closeTagReg = /<\/template>/gi;
-  let pos = startIndex;
-  let depth = 1;
-
-  while (depth > 0 && pos < source.length) {
-    openTagReg.lastIndex = pos;
-    closeTagReg.lastIndex = pos;
-    const nextOpen = openTagReg.exec(source);
-    const nextClose = closeTagReg.exec(source);
-    if (!nextClose) break;
-
-    if (nextOpen && nextOpen.index < nextClose.index) {
-      depth += 1;
-      pos = nextOpen.index + nextOpen[0].length;
-      continue;
-    }
-
-    depth -= 1;
-    if (depth === 0) {
-      return source.slice(startIndex, nextClose.index);
-    }
-    pos = nextClose.index + nextClose[0].length;
-  }
-
-  // 兜底：截取失败则返回原串，避免功能不可用
-  return source;
-}
-
-/** 扫描页面级（非嵌套）LC_BLOCK，并记录起始下标 */
-function collectPageLevelLcBlocks(code) {
-  const blocks = [];
-  const seenKeys = new Set();
-  const startReg = /<!--\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\s*:\s*([\w_-]+)\s*-->/gi;
-  const endReg = /<!--\s*(?:\/(?:LC_BLOCK|NATIVE_BLOCK|BLOCK)|LC_DYNAMIC_END)\s*-->/gi;
-  const markers = [];
-
-  let m;
-  while ((m = startReg.exec(code)) !== null) {
-    markers.push({ kind: 'start', index: m.index, blockId: m[1] });
-  }
-  while ((m = endReg.exec(code)) !== null) {
-    markers.push({ kind: 'end', index: m.index });
-  }
-  markers.sort((a, b) => a.index - b.index || (a.kind === 'end' ? 1 : -1));
-
-  let depth = 0;
-  for (const marker of markers) {
-    if (marker.kind === 'end') {
-      depth = Math.max(0, depth - 1);
-      continue;
-    }
-    if (depth === 0) {
-      const blockId = marker.blockId;
-      const uniqueKey = `block:${blockId}`;
-      if (!seenKeys.has(uniqueKey)) {
-        seenKeys.add(uniqueKey);
-        blocks.push({
-          blockId,
-          startIndex: marker.index,
-          label: resolveBusinessAreaLabel(code, blockId) || resolveBlockDisplayLabel(blockId)
-        });
-      }
-    }
-    depth += 1;
-  }
-  return blocks;
-}
-
-/**
- * 定位 class 含 card-actions 的真实开标签（忽略注释里的「.card-actions」文字）。
- * 旧逻辑用 /\bcard-actions\b/ + lastIndexOf('<div')，会先命中
- * 「<!-- 行操作固定落在卡片底部 .card-actions -->」，从而抽到注释前的兄弟节点。
- */
-function findListRowActionOpenTag(source, searchFrom = 0, searchTo = -1) {
-  if (!source || searchFrom >= source.length) {
-    return null;
-  }
-  const end = searchTo > searchFrom ? Math.min(searchTo, source.length) : source.length;
-  const slice = source.slice(searchFrom, end);
-  const openTagReg = /<(div)\b[^>]*\bclass\s*=\s*["'][^"']*\bcard-actions\b[^"']*["'][^>]*>/gi;
-  const match = openTagReg.exec(slice);
-  if (!match) {
-    return null;
-  }
-  return {
-    tagName: match[1],
-    index: searchFrom + match.index,
-    openTag: match[0]
-  };
-}
-
-/** 从指定范围提取 card-actions 行操作区（解包列表循环体） */
-function extractListRowActionSnippet(source, searchFrom = 0, searchTo = -1) {
-  const found = findListRowActionOpenTag(source, searchFrom, searchTo);
-  if (!found) {
-    return '';
-  }
-  return extractElementAt(source, found.index);
-}
-
-/** 提取业务区域区块代码（LC_BLOCK / NATIVE_BLOCK / LC_DYNAMIC_START 等标记） */
-function extractBlockCode(source, blockId, startIndex = -1) {
-  if (!source || !blockId) {
-    return '';
-  }
-  const startReg = new RegExp(
-    `<!--\\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\\s*:\\s*${escapeRegExp(blockId)}\\s*-->`,
-    'i'
-  );
-  let startMatch;
-  if (startIndex >= 0) {
-    startReg.lastIndex = startIndex;
-    startMatch = startReg.exec(source);
-    if (!startMatch || startMatch.index !== startIndex) {
-      return '';
-    }
-  } else {
-    startMatch = startReg.exec(source);
-  }
-  if (!startMatch) {
-    return '';
-  }
-  const blockStartIndex = startMatch.index;
-  const afterStart = blockStartIndex + startMatch[0].length;
-  const innerStartReg = /<!--\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\s*:\s*[\w_-]+\s*-->/gi;
-  const endReg = /<!--\s*(?:\/(?:LC_BLOCK|NATIVE_BLOCK|BLOCK)|LC_DYNAMIC_END)\s*-->/gi;
-  let pos = afterStart;
-  let depth = 1;
-
-  while (depth > 0 && pos < source.length) {
-    innerStartReg.lastIndex = pos;
-    endReg.lastIndex = pos;
-    const nextStart = innerStartReg.exec(source);
-    const nextEnd = endReg.exec(source);
-    if (!nextEnd) {
-      break;
-    }
-    if (nextStart && nextStart.index < nextEnd.index) {
-      depth += 1;
-      pos = nextStart.index + nextStart[0].length;
-      continue;
-    }
-    depth -= 1;
-    if (depth === 0) {
-      return source.slice(blockStartIndex, nextEnd.index + nextEnd[0].length);
-    }
-    pos = nextEnd.index + nextEnd[0].length;
-  }
-
-  return source.slice(blockStartIndex, Math.min(source.length, blockStartIndex + 3000));
-}
-
-/** 提取带 ref 元素的完整代码片段（含嵌套子节点） */
-function extractRefElementCode(source, refValue, startIndex = -1) {
-  if (!source || !refValue) {
-    return '';
-  }
-  const openReg = new RegExp(
-    `<([a-zA-Z][a-zA-Z0-9_-]*)\\b([^>]*\\bref\\s*=\\s*["']${escapeRegExp(refValue)}["'][^>]*)>`,
-    'gi'
-  );
-  if (startIndex >= 0) {
-    openReg.lastIndex = startIndex;
-  }
-  const openMatch = openReg.exec(source);
-  if (!openMatch) {
-    return '';
-  }
-  if (startIndex >= 0 && openMatch.index !== startIndex) {
-    return '';
-  }
-  return extractElementAt(source, openMatch.index);
-}
-
-/** 根据识别项提取对应页面代码 */
-function getOptimizeComponentCode(comp) {
-  const source = extractVueTemplateCode(form.value.vueSource || '');
-  if (!comp || !source) {
-    return '';
-  }
-  const startIndex = typeof comp.startIndex === 'number' ? comp.startIndex : -1;
-  if (comp.type === 'block') {
-    return extractBlockCode(source, comp.ref, startIndex);
-  }
-  if (comp.type === 'tab') {
-    return extractRelateTabModuleCode(source, comp.ref);
-  }
-  if (comp.type === 'section') {
-    if (startIndex >= 0) {
-      return extractElementAt(source, startIndex);
-    }
-    if (comp.className) {
-      return extractSectionByClass(source, comp.className);
-    }
-    return extractSectionByComment(source, comp.ref);
-  }
-  if (comp.type === 'row-actions') {
-    if (startIndex >= 0) {
-      const at = extractElementAt(source, startIndex);
-      // 校验仍指向真实 card-actions，避免旧 startIndex 指向注释前的兄弟节点
-      if (at && /<div\b[^>]*\bclass\s*=\s*["'][^"']*\bcard-actions\b/i.test(at.slice(0, Math.min(at.length, 400)))) {
-        return at;
-      }
-    }
-    return extractListRowActionSnippet(source, startIndex >= 0 ? startIndex : 0);
-  }
-  return extractRefElementCode(source, comp.ref, startIndex);
-}
-
-/** 加载页面优化对话框中的关联数据服务 */
-async function loadOptimizeDataServices() {
-  if (!form.value.id) {
-    optimizeDialog.dataServices = [];
-    return;
-  }
-  optimizeDialog.dataServiceLoading = true;
-  try {
-    const response = await listDataService({
-      pageId: form.value.id,
-      type: '2',
-      pageNum: 1,
-      pageSize: 200
-    });
-    optimizeDialog.dataServices = (response.rows || []).map(service => ({
-      key: `service:${service.code}`,
-      id: service.id,
-      code: service.code,
-      name: service.name
-    }));
-  } catch (e) {
-    optimizeDialog.dataServices = [];
-  } finally {
-    optimizeDialog.dataServiceLoading = false;
-  }
-}
-
-/** 从修改需求中提取引用的数据服务编码 */
-function getMentionedOptimizeDataServices() {
-  const requirement = optimizeDialog.requirement || '';
-  const reg = /数据服务\[([^\]]+)\]/g;
-  const codes = new Set();
-  let match;
-  while ((match = reg.exec(requirement)) !== null) {
-    const code = match[1].trim();
-    if (code) {
-      codes.add(code);
-    }
-  }
-  const serviceMap = new Map(optimizeDialog.dataServices.map(service => [service.code, service]));
-  return [...codes].map(code => ({
-    code,
-    name: serviceMap.get(code)?.name || code
-  }));
-}
-
-/** 页面优化 */
-function handlePageOptimize() {
-  optimizeDialog.requirement = '';
-  optimizeDialog.insertTab = 'blocks';
-  optimizeDialog.selectedKey = '';
-  optimizeDialog.selectedServiceKey = '';
-  optimizeDialog.components = [];
-  optimizeDialog.dataServices = [];
-
-  const code = extractVueTemplateCode(form.value.vueSource || '');
-  const seenKeys = new Set();
-
-  // 1. 识别页面级业务区域区块（跳过嵌套 LC_BLOCK，避免与外层重复）
-  for (const block of collectPageLevelLcBlocks(code)) {
-    const uniqueKey = `block:${block.blockId}`;
-    if (seenKeys.has(uniqueKey)) {
-      continue;
-    }
-    seenKeys.add(uniqueKey);
-    optimizeDialog.components.push({
-      key: uniqueKey,
-      tagName: 'BLOCK',
-      ref: block.blockId,
-      label: block.label,
-      type: 'block',
-      startIndex: block.startIndex
-    });
-
-    // 列表区块内若有真实 class="card-actions"，额外提供「循环体操作区」快捷标签
-    const blockCode = extractBlockCode(code, block.blockId, block.startIndex);
-    const blockEnd = block.startIndex + (blockCode ? blockCode.length : 0);
-    const rowActionOpen = findListRowActionOpenTag(code, block.startIndex, blockEnd);
-    if (rowActionOpen) {
-      const rowKey = `row-actions:${block.blockId}`;
-      if (!seenKeys.has(rowKey)) {
-        seenKeys.add(rowKey);
-        optimizeDialog.components.push({
-          key: rowKey,
-          tagName: 'ROW-ACTIONS',
-          ref: block.blockId,
-          label: `${block.label || block.blockId} · 循环体操作区`,
-          type: 'row-actions',
-          startIndex: rowActionOpen.index
-        });
-      }
-    }
-  }
-
-  // 1.1 识别关联 Tab 分区模块（静态展开后的 activeTab === '字段名'）
-  for (const tab of collectRelateTabModules(code)) {
-    const uniqueKey = `tab:${tab.tabName}`;
-    if (seenKeys.has(uniqueKey) || seenKeys.has(`block:${tab.tabName}`)) {
-      continue;
-    }
-    seenKeys.add(uniqueKey);
-    optimizeDialog.components.push({
-      key: uniqueKey,
-      tagName: 'TAB',
-      ref: tab.tabName,
-      label: tab.label,
-      type: 'tab'
-    });
-  }
-
-  // 2. 识别页面级区域注释（如 <!-- 上方报送基本信息栏 -->）
-  const sectionSeenStarts = new Set();
-  for (const section of collectSectionCommentBlocks(code)) {
-    const uniqueKey = `section:${section.label}`;
-    if (seenKeys.has(uniqueKey)) {
-      continue;
-    }
-    seenKeys.add(uniqueKey);
-    sectionSeenStarts.add(section.elemStart);
-    optimizeDialog.components.push({
-      key: uniqueKey,
-      tagName: 'SECTION',
-      ref: section.label,
-      label: section.label,
-      type: 'section',
-      startIndex: section.elemStart
-    });
-  }
-
-  // 3. 识别常见布局 class 区域（header-bar / main-area 等）
-  for (const section of collectLayoutClassBlocks(code, sectionSeenStarts)) {
-    const uniqueKey = `section-class:${section.className}`;
-    if (seenKeys.has(uniqueKey)) {
-      continue;
-    }
-    seenKeys.add(uniqueKey);
-    optimizeDialog.components.push({
-      key: uniqueKey,
-      tagName: 'SECTION',
-      ref: section.label,
-      label: section.label,
-      className: section.className,
-      type: 'section',
-      startIndex: section.elemStart
-    });
-  }
-
-  // 4. 识别解包组件实例 wrapper（仅 lc_xxx_N，过滤 formRef/treeRef 等内部 ref）
-  // 若已有同名 LC_BLOCK，则跳过，避免重复展示
-  const tagReg = /<([a-zA-Z][a-zA-Z0-9_-]*)\b([^>]*)>/g;
-  let match;
-  while ((match = tagReg.exec(code)) !== null) {
-    const tagName = match[1];
-    const attrStr = match[2];
-    const refMatch = /\bref\s*=\s*["']([^"']+)["']/.exec(attrStr);
-    const refValue = refMatch ? refMatch[1] : '';
-    if (!refValue || !isMainComponentRef(refValue)) {
-      continue;
-    }
-    const uniqueKey = `ref:${refValue}`;
-    if (seenKeys.has(uniqueKey) || seenKeys.has(`block:${refValue}`)) {
-      continue;
-    }
-    seenKeys.add(uniqueKey);
-    optimizeDialog.components.push({
-      key: uniqueKey,
-      tagName,
-      ref: refValue,
-      label: resolveUnpackRefLabel(refValue),
-      type: 'ref',
-      startIndex: match.index
-    });
-  }
-
-  optimizeDialog.open = true;
-  loadOptimizeDataServices();
-}
-
-/** 构建插入需求框的区块代码文本 */
-function buildOptimizeInsertText(comp) {
-  const snippet = getOptimizeComponentCode(comp);
-  let label;
-  if (comp.type === 'block') {
-    label = `区块 ${comp.label || comp.ref}`;
-  } else if (comp.type === 'tab') {
-    label = `关联模块 ${comp.label || comp.ref}`;
-  } else if (comp.type === 'section') {
-    label = `区域 ${comp.label || comp.ref}`;
-  } else if (comp.type === 'row-actions') {
-    label = `列表循环体操作区 ${comp.label || comp.ref}`;
-  } else {
-    label = `${comp.label || ('ref="' + comp.ref + '"')} <${comp.tagName}>`;
-  }
-  if (!snippet) {
-    return `【${label} - 未能定位到对应代码】\n\n`;
-  }
-  const hint = comp.type === 'row-actions'
-    ? '（说明：以上为每行卡片底部 class="card-actions" 行操作区。改行内按钮可在此片段补丁；若要挪到循环体上方/工具栏，请写明目标位置，并使用「此处删除 + 目标处插入」跨区块补丁。）\n\n'
-    : '';
-  return `【${label}】\n${snippet}\n${hint}`;
-}
-
-/** 点击数据服务标签：在需求框光标处插入服务编码 */
-function handleOptimizeDataServiceClick(service) {
-  optimizeDialog.selectedServiceKey = service.key;
-  insertCodeToRequirement(`数据服务[${service.code}] `);
-}
-
-/** 点击区块标签：在需求框光标处插入对应页面代码 */
-function handleOptimizeComponentClick(comp) {
-  optimizeDialog.selectedKey = comp.key;
-  insertCodeToRequirement(buildOptimizeInsertText(comp));
-}
-
-/** 在需求文本框末尾追加文本（点击标签不覆盖已有内容） */
-function insertCodeToRequirement(insertText) {
-  const text = optimizeDialog.requirement || '';
-  const sep = text.length > 0 && !/\n$/.test(text) ? '\n' : '';
-  optimizeDialog.requirement = text + sep + insertText;
-
-  nextTick(() => {
-    const inputEl = requirementInputRef.value?.$el?.querySelector('textarea');
-    if (!inputEl) {
-      return;
-    }
-    inputEl.focus();
-    const newPos = optimizeDialog.requirement.length;
-    inputEl.setSelectionRange(newPos, newPos);
-  });
-}
-
-/** 提交页面优化需求 */
-async function submitPageOptimize() {
-  if (!optimizeDialog.requirement || !optimizeDialog.requirement.trim()) {
-    proxy.$modal.msgWarning("请输入修改需求");
-    return;
-  }
-  
-  optimizeDialog.submitting = true;
-
-  const sourceBeforeOptimize = form.value.vueSource || '';
-  // 提取当前页面源码（用于解析 LcList 插槽信息）
-  const code = sourceBeforeOptimize;
-  // 提取自定义组件标签名列表
-  const compNames = optimizeDialog.components.map(c => c.tagName);
-  
-  // 开启进度弹窗
-  agentDialogMode.value = 'optimize';
-  agentDialogOpen.value = true;
-  agentPercentage.value = 10;
-  agentProgressStatus.value = '';
-  agentStatusText.value = '正在呼叫 AI 进行页面代码优化...';
-  agentLogs.value = [];
-  
-  const addLog = (text, type = 'info') => {
-    const time = new Date().toLocaleTimeString();
-    agentLogs.value.push({ time, text, type });
-    nextTick(() => {
-      const el = document.querySelector('.agent-logs-box');
-      if (el) {
-        el.scrollTop = el.scrollHeight;
-      }
-    });
-  };
-  
-  addLog('已收集优化修改需求，正在准备页面元数据与自定义组件文档...', 'info');
-  const selectedDataServices = getMentionedOptimizeDataServices();
-  if (selectedDataServices.length > 0) {
-    addLog(`修改需求中引用了 ${selectedDataServices.length} 个数据服务: ${selectedDataServices.map(s => s.code).join('、')}`, 'info');
-  }
-  optimizeDialog.open = false;
-
-  try {
-    const response = await fetch(import.meta.env.VITE_APP_BASE_API + '/ai/page/optimize', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'text/event-stream',
-        'Authorization': 'Bearer ' + getToken()
-      },
-      body: JSON.stringify({
-        templateId: form.value.id,
-        modelId: form.value.modelId || '',
-        pageCategory: form.value.pageCategory || '',
-        requirement: optimizeDialog.requirement,
-        customComponents: compNames,
-        lcListSlotInfo: extractLcListSlotInfo(code),
-        // 传编辑器当前源码，避免后端读到未保存/过期的 DB 版本导致补丁无变化
-        vueSource: form.value.vueSource || '',
-        selectedDataServices
-      })
-    });
-
-    if (!response.ok) {
-      throw new Error(`HTTP 异常: ${response.status}`);
-    }
-
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder('utf-8');
-    let buffer = '';
-
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop();
-
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed.startsWith('data:')) {
-          const jsonStr = trimmed.substring(5).trim();
-          try {
-            const data = JSON.parse(jsonStr);
-            const { type, message } = data;
-            if (type === 'progress') {
-              agentStatusText.value = message;
-              addLog(message, 'info');
-              if (message.includes('正在收集')) agentPercentage.value = 30;
-              else if (message.includes('正在调用')) agentPercentage.value = 60;
-            } else if (type === 'error') {
-              agentStatusText.value = '代码优化失败';
-              addLog(message, 'error');
-              agentProgressStatus.value = 'exception';
-            } else if (type === 'success') {
-              agentPercentage.value = 100;
-              const cleanedCode = message.replace(/```vue\n?|```\n?/g, '').trim();
-              if (cleanedCode === sourceBeforeOptimize) {
-                agentStatusText.value = '优化完成但源码无变化';
-                agentProgressStatus.value = 'warning';
-                addLog('AI 返回结果与当前源码相同，页面未发生实际修改。请检查需求描述是否明确，或点击「循环体操作区」标签插入精确代码片段后重试。', 'error');
-              } else {
-                agentStatusText.value = '代码优化成功！';
-                agentProgressStatus.value = 'success';
-                form.value.vueSource = cleanedCode;
-                addLog('页面优化代码已自动重构回填至源码编辑器。', 'success');
-                await handleSave();
-              }
-            } else if (type === 'warning') {
-              addLog(message, 'error');
-              agentProgressStatus.value = 'warning';
-            }
-          } catch (e) {
-            console.error('解析 SSE 数据段失败:', e);
-          }
-        }
-      }
-    }
-  } catch (err) {
-    addLog(`连接 AI 发生异常: ${err.message}`, 'error');
-    agentProgressStatus.value = 'exception';
-    agentStatusText.value = '优化失败';
-  } finally {
-    optimizeDialog.submitting = false;
-  }
-}
+onBeforeUnmount(() => {
+  cleanupOnUnmount();
+});
 
 /** 优化需求 */
 function handleOptimizeRequirement() {
@@ -2983,6 +2458,10 @@ function processAgentEvent(data, addLog) {
   } else if (type === 'dataServiceSaved') {
     agentDataServiceSaved.value = true;
     addLog(`数据服务已写入数据库，共 ${message} 个`, 'success');
+  } else if (type === 'confirm_zone_mapping') {
+    openZoneConfirm(data.payload || {}, message, addLog);
+  } else if (type === 'confirm_sql_fields') {
+    openSqlConfirm(data.payload || {}, message, addLog);
   } else if (type === 'success') {
     agentPercentage.value = 100;
     agentStatusText.value = '智能一键转换成功！';
@@ -2994,6 +2473,167 @@ function processAgentEvent(data, addLog) {
       loadData(form.value.id);
     }
     handleServiceQuery();
+  }
+}
+
+function recomputeZoneUnresolved() {
+  zoneConfirm.hasUnresolved = (zoneConfirm.zones || []).some(
+    (z) => !z.optionalTable && !z.tableResolved
+  );
+}
+
+function onZoneTableChange(row, value) {
+  row.tableName = value || '';
+  row.tableResolved = !!row.tableName;
+  row.warnReason = row.tableResolved ? '' : '未检测到符合需求的表结构，请先建模或从白名单选择表';
+  recomputeZoneUnresolved();
+}
+
+function openZoneConfirm(payload, message, addLog) {
+  zoneConfirm.sessionId = payload.sessionId || '';
+  zoneConfirm.templateId = payload.templateId || form.value.id || '';
+  zoneConfirm.allowedTables = payload.allowedTables || [];
+  zoneConfirm.zones = (payload.zones || []).map((z) => ({ ...z }));
+  recomputeZoneUnresolved();
+  zoneConfirm.open = true;
+  agentStatusText.value = message || '请确认分区表映射';
+  addLog(message || '等待确认分区表映射', zoneConfirm.hasUnresolved ? 'warning' : 'info');
+}
+
+async function submitZoneConfirm(approved) {
+  if (approved) {
+    recomputeZoneUnresolved();
+    if (zoneConfirm.hasUnresolved) {
+      proxy.$modal.msgError('仍有分区未选择表结构（标红），请全部选表后再继续');
+      return;
+    }
+  }
+  try {
+    await request({
+      url: '/ai/agent/confirmMapping',
+      method: 'post',
+      data: {
+        sessionId: zoneConfirm.sessionId,
+        templateId: zoneConfirm.templateId,
+        stage: 'zone_mapping',
+        approved,
+        zones: zoneConfirm.zones.map((z) => ({
+          slot: z.slot,
+          tableName: z.tableName || '',
+          source: z.source,
+          optionalTable: !!z.optionalTable
+        }))
+      }
+    });
+    zoneConfirm.open = false;
+    if (!approved) {
+      agentRunning.value = false;
+      agentProgressStatus.value = 'exception';
+      agentStatusText.value = '已中止编写';
+    }
+  } catch (e) {
+    proxy.$modal.msgError('提交确认失败：' + (e.message || e));
+  }
+}
+
+function openSqlConfirm(payload, message, addLog) {
+  sqlConfirm.sessionId = payload.sessionId || '';
+  sqlConfirm.templateId = payload.templateId || form.value.id || '';
+  sqlConfirm.fieldMappings = (payload.fieldMappings || []).map((m) => ({ ...m }));
+  const fromPayload = payload.selectedTables || [];
+  const fromZones = (zoneConfirm.zones || []).map((z) => z.tableName).filter(Boolean);
+  sqlConfirm.selectedTables = [...new Set([...(fromPayload.length ? fromPayload : fromZones)])];
+  sqlConfirm.allowedColumns = (payload.allowedColumns || []).map((c) => ({
+    value: c.value || c.columnName || c,
+    label: c.label || c.value || c.columnName || c,
+    tableName: c.tableName || '',
+    columnName: c.columnName || c.value || c
+  }));
+  recomputeSqlUnresolved();
+  sqlConfirm.open = true;
+  agentStatusText.value = message || '请确认 SQL 字段映射';
+  addLog(message || '等待确认 SQL 字段映射', sqlConfirm.hasUnresolved ? 'warning' : 'info');
+  ensureSqlColumnOptions();
+}
+
+function recomputeSqlUnresolved() {
+  sqlConfirm.hasUnresolved = (sqlConfirm.fieldMappings || []).some((m) => m.mapped === false);
+}
+
+function onSqlFieldChange(row, value) {
+  row.physicalColumn = value || '';
+  row.mapped = !!row.physicalColumn;
+  row.warnReason = row.mapped ? '' : '请选择物理列';
+  recomputeSqlUnresolved();
+}
+
+/** 后端未下发字段时，按选中表拉取业务字段作为下拉选项 */
+async function ensureSqlColumnOptions() {
+  if (sqlConfirm.allowedColumns.length || !sqlConfirm.selectedTables.length) {
+    return;
+  }
+  const options = [];
+  const seen = new Set();
+  const multi = sqlConfirm.selectedTables.length > 1;
+  for (const tableName of sqlConfirm.selectedTables) {
+    try {
+      const res = await listBusinessColumnSimple(tableName);
+      const cols = res.data || res.rows || [];
+      cols.forEach((col) => {
+        const columnName = col.columnName;
+        if (!columnName) {
+          return;
+        }
+        const value = multi ? `${tableName}.${columnName}` : columnName;
+        if (seen.has(value)) {
+          return;
+        }
+        seen.add(value);
+        const comment = col.columnComment || columnName;
+        options.push({
+          value,
+          label: `${comment}（${tableName}.${columnName}）`,
+          tableName,
+          columnName
+        });
+      });
+    } catch (e) {
+      console.warn('加载表字段失败:', tableName, e);
+    }
+  }
+  sqlConfirm.allowedColumns = options;
+}
+
+async function submitSqlConfirm(approved) {
+  if (approved) {
+    recomputeSqlUnresolved();
+  }
+  try {
+    await request({
+      url: '/ai/agent/confirmMapping',
+      method: 'post',
+      data: {
+        sessionId: sqlConfirm.sessionId,
+        templateId: sqlConfirm.templateId,
+        stage: 'sql_fields',
+        approved,
+        fieldMappings: sqlConfirm.fieldMappings.map((m) => ({
+          serviceCode: m.serviceCode,
+          alias: m.alias,
+          physicalColumn: m.physicalColumn || '',
+          mapped: m.mapped !== false,
+          warnReason: m.warnReason || ''
+        }))
+      }
+    });
+    sqlConfirm.open = false;
+    if (!approved) {
+      agentRunning.value = false;
+      agentProgressStatus.value = 'exception';
+      agentStatusText.value = '已中止编写';
+    }
+  } catch (e) {
+    proxy.$modal.msgError('提交确认失败：' + (e.message || e));
   }
 }
 
@@ -3351,6 +2991,52 @@ async function handleExportVue() {
       font-size: 16px;
       background: #fcfcfc;
     }
+
+    .code-editor-step {
+      display: flex;
+      flex-direction: column;
+      height: calc(100vh - 220px);
+      min-height: 480px;
+
+      .editor-wrapper {
+        flex: 1;
+        min-height: 0;
+        position: relative;
+      }
+
+      .monaco-editor-wrap,
+      .diff-editor-wrap {
+        height: 100%;
+        width: 100%;
+        border: 1px solid #e6e9f0;
+        border-radius: 8px;
+        overflow: hidden;
+      }
+    }
+
+    .optimize-diff-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 16px;
+      margin-bottom: 10px;
+      background: linear-gradient(135deg, #f0f7ff 0%, #e8f4fd 100%);
+      border: 1px solid #b3d8ff;
+      border-radius: 8px;
+
+      .diff-bar-text {
+        font-size: 14px;
+        font-weight: 600;
+        color: #303133;
+      }
+
+      .diff-bar-actions {
+        display: flex;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+    }
   }
 }
 
@@ -3528,10 +3214,170 @@ async function handleExportVue() {
   }
 }
 
-.optimize-dialog-body {
+.optimize-dialog-body,
+.optimize-drawer-body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.optimize-drawer-footer {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+}
+
+.optimize-progress-view {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.optimize-progress-status {
+  font-weight: 600;
+  color: #303133;
+  font-size: 14px;
+}
+
+.optimize-progress-logs {
+  background-color: #1e1e1e;
+  color: #abb2bf;
+  padding: 12px;
+  border-radius: 6px;
+  height: 360px;
+  overflow-y: auto;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.6;
+
+  .log-error { color: #f56c6c; }
+  .log-warning { color: #e6a23c; }
+  .log-success { color: #67c23a; }
+}
+
+.optimize-session-info,
+.optimize-session-limit {
+  margin-top: 8px;
+}
+
+.optimize-diff-hint,
+.optimize-diff-review {
+  margin-top: 4px;
+}
+
+.optimize-ds-changes {
+  margin-top: 14px;
+}
+
+.optimize-ds-changes-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 8px;
+}
+
+.optimize-ds-change-card {
+  border: 1px solid #e6e9f0;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: #fafbfc;
+}
+
+.optimize-ds-change-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.optimize-ds-change-code {
+  font-weight: 600;
+  font-size: 13px;
+  color: #303133;
+}
+
+.optimize-ds-change-name {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 4px;
+}
+
+.optimize-ds-change-actions {
+  margin-top: 6px;
+  display: flex;
+  gap: 8px;
+}
+
+.optimize-compile-panel {
+  margin-top: 10px;
+}
+
+.compile-error-text {
+  margin: 8px 0;
+  padding: 10px;
+  background: #1e1e1e;
+  color: #f56c6c;
+  border-radius: 6px;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  max-height: 200px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.compile-error-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.optimize-history-card {
+  border: 1px solid #e6e9f0;
+  border-radius: 6px;
+  padding: 10px 12px;
+  margin-bottom: 8px;
+  background: #fafbfc;
+}
+
+.optimize-history-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.optimize-history-round {
+  font-weight: 600;
+  font-size: 13px;
+  color: #303133;
+}
+
+.optimize-history-time {
+  font-size: 11px;
+  color: #909399;
+}
+
+.optimize-history-req {
+  font-size: 12px;
+  color: #606266;
+  line-height: 1.5;
+  max-height: 60px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.optimize-history-meta {
+  font-size: 11px;
+  color: #e6a23c;
+  margin-top: 4px;
+}
+
+.optimize-history-actions {
+  margin-top: 6px;
+  display: flex;
+  gap: 8px;
 }
 
 .optimize-insert-tabs {
@@ -3580,5 +3426,15 @@ async function handleExportVue() {
   max-height: 220px;
   overflow-y: auto;
   padding: 2px 4px 2px 2px;
+}
+</style>
+
+<style lang="scss">
+/* 确认对话框表格行标红（el-table row-class-name 挂在外层） */
+.zone-map-row-error > td {
+  background-color: #fef0f0 !important;
+}
+.zone-map-row-error > td .cell {
+  color: #f56c6c;
 }
 </style>

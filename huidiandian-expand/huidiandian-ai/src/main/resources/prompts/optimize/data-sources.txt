@@ -134,25 +134,47 @@ const res = await request({ url: '/system/user/deptTree', method: 'get' })
 ```
 
 #### 4.4 低代码标准表数据 (`/lowCode/data/{tableName}`)
-用于查询已注册低代码模型的单表记录，适用于详情加载、下拉选项等场景。
+用于查询已注册低代码模型的单表记录，适用于详情加载、列表过滤、下拉选项等场景。
+
+**列表查询条件传参约定（CRITICAL）**：`GET /lowCode/data/{tableName}/list` 以及 `lc-list` 的 `:default-query-params` 均支持「物理列名 + 后缀」：
+
+| 后缀 | SQL | 示例 |
+|------|-----|------|
+| （无后缀） | `=`（远程选择类）或 `LIKE %值%`（文本类） | `status=1` |
+| `_ne` | `<>`；值为数组时 `NOT IN` | `status_ne=0` |
+| `_gt` | `>` | `score_gt=60` |
+| `_gte` / `_start` | `>=` | `score_gte=60` |
+| `_lt` | `<` | `score_lt=100` |
+| `_lte` / `_end` | `<=` | `create_time_end=2026-12-31` |
+
+约定：键必须是模型物理列名；空字符串不参与过滤；单表比较/区间过滤优先用此约定，**禁止**仅为这些条件新建自定义 SQL 数据服务。
+
 ```javascript
 import request from '@/utils/request'
 
 // 查询单条记录
 const res = await request({
-  url: '/lowCode/data/doc_order',
-  method: 'get',
-  params: { id: recordId }
+  url: '/lowCode/data/doc_order/' + recordId,
+  method: 'get'
 })
 // res.data 为记录对象
 
-// 查询列表
+// 查询列表（含比较运算符后缀）
 const listRes = await request({
-  url: '/lowCode/data/doc_order',
+  url: '/lowCode/data/doc_order/list',
   method: 'get',
-  params: { pageNum: 1, pageSize: 10 }
+  params: {
+    pageNum: 1,
+    pageSize: 10,
+    status_ne: '0',
+    score_gte: 60,
+    create_time_end: '2026-12-31'
+  }
 })
 // listRes.rows 为列表，listRes.total 为总数
+
+// lc-list 固定默认过滤示例
+// <lc-list table-name="doc_order" :default-query-params="{ status_ne: '0', score_gte: 60 }" />
 ```
 
 #### 4.5 关联数据服务调用 (`getLcData`)

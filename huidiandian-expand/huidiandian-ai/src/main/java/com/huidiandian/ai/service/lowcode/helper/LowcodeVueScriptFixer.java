@@ -695,36 +695,12 @@ public class LowcodeVueScriptFixer {
         return ensureVueNamedImport(script, "watch");
     }
 
+    /**
+     * 删除重复的 const 声明（保留最后一次）。
+     * 覆盖单行 ref，以及多行 reactive/computed/对象字面量等（页面优化 SEARCH/REPLACE 常见漏删旧声明）。
+     */
     public String deduplicateConstDeclarations(String script) {
-        if (StringUtils.isEmpty(script)) {
-            return script;
-        }
-        String[] lines = script.split("\n", -1);
-        Pattern refPattern = Pattern.compile("^\\s*const\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\(");
-        Map<String, Integer> lastIndexByVar = new LinkedHashMap<>();
-        int refDeclCount = 0;
-        for (int i = 0; i < lines.length; i++) {
-            Matcher matcher = refPattern.matcher(lines[i]);
-            if (matcher.find()) {
-                refDeclCount++;
-                lastIndexByVar.put(matcher.group(1), i);
-            }
-        }
-        if (refDeclCount <= lastIndexByVar.size()) {
-            return script;
-        }
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < lines.length; i++) {
-            Matcher matcher = refPattern.matcher(lines[i]);
-            if (matcher.find()) {
-                if (lastIndexByVar.get(matcher.group(1)) == i) {
-                    sb.append(lines[i]).append("\n");
-                }
-            } else {
-                sb.append(lines[i]).append("\n");
-            }
-        }
-        return sb.toString();
+        return LowcodeVueTextUtil.deduplicateConstDeclarations(script);
     }
 
     private String ensureVueNamedImport(String script, String name) {

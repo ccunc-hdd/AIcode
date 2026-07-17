@@ -44,6 +44,23 @@ class PageOptimizePromptHelperTest {
         assertTrue(prompt.contains("标题[title]"));
     }
 
+    @Test
+    void buildExpandUserPrompt_appendsErrorContextWhenPresent() {
+        String prompt = helper.buildExpandUserPrompt(
+                "修一下报错", "- 区块标记: lc_form_1", "标题[title]", "xxx is not defined");
+        assertTrue(prompt.contains("修一下报错"));
+        assertTrue(prompt.contains("用户粘贴的报错原文"));
+        assertTrue(prompt.contains("xxx is not defined"));
+    }
+
+    @Test
+    void buildUserPrompt_appendsErrorContextWhenPresent() {
+        String prompt = helper.buildUserPrompt("改标题", "", "<template></template>", "", "Unexpected token");
+        assertTrue(prompt.contains("改标题"));
+        assertTrue(prompt.contains("Unexpected token"));
+        assertTrue(prompt.contains("优先采信"));
+    }
+
     private static void setField(Object target, String name, Object value) throws Exception {
         Field field = target.getClass().getDeclaredField(name);
         field.setAccessible(true);

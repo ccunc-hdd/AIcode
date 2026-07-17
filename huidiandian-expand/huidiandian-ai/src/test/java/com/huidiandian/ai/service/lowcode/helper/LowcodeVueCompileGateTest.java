@@ -53,7 +53,39 @@ class LowcodeVueCompileGateTest {
         const nrfbLanmuOptions = ref([]);
         """;
     String deduped = fixer.deduplicateConstDeclarations(script);
-    assertTrue(deduped.contains("const nrfbLanmuOptions"));
+    assertEquals(1, countOccurrences(deduped, "const nrfbLanmuOptions"));
+    assertTrue(deduped.contains("const loadOptions"));
+  }
+
+  @Test
+  void deduplicateConstDeclarations_removesDuplicateReactiveQueryFilters() {
+    String script = """
+        const queryFilters = reactive({
+          oldYear: ''
+        });
+        const treeProps = {
+          children: 'children'
+        };
+        const queryFilters = reactive({
+          reportyear: '',
+          infotype: ''
+        });
+        """;
+    String deduped = LowcodeVueTextUtil.deduplicateConstDeclarations(script);
+    assertEquals(1, countOccurrences(deduped, "const queryFilters"));
+    assertTrue(deduped.contains("reportyear"));
+    assertFalse(deduped.contains("oldYear"));
+    assertTrue(deduped.contains("const treeProps"));
+  }
+
+  private static int countOccurrences(String text, String sub) {
+    int count = 0;
+    int idx = 0;
+    while ((idx = text.indexOf(sub, idx)) >= 0) {
+      count++;
+      idx += sub.length();
+    }
+    return count;
   }
 
   @Test
@@ -400,19 +432,6 @@ class LowcodeVueCompileGateTest {
     assertFalse(normalized.contains("return recordId.value ? 'update' : 'add'"));
     assertTrue(normalized.contains("return recordId.value ? 'view' : 'add'"));
     assertEquals(1, countOccurrences(normalized, "const formMode = computed"));
-  }
-
-  private static int countOccurrences(String text, String needle) {
-    int count = 0;
-    int from = 0;
-    while (true) {
-      int idx = text.indexOf(needle, from);
-      if (idx < 0) {
-        return count;
-      }
-      count++;
-      from = idx + needle.length();
-    }
   }
 
   @Test
@@ -782,6 +801,125 @@ class LowcodeVueCompileGateTest {
   }
 
   @Test
+  void repairDuplicateObjectPropertyLines_removesDuplicateLabel() {
+    String script = """
+        const navItems = [
+          {
+            key: 'zyjcxx',
+            label: '资源基础信息'
+            label: '资源采购计划'
+          }, {
+            key: 'xtgzjh',
+            label: '系统改造计划'
+          }
+        ];
+        """;
+
+    String repaired = LowcodeVueTextUtil.repairDuplicateObjectPropertyLines(script);
+    assertFalse(repaired.contains("资源基础信息"));
+    assertTrue(repaired.contains("资源采购计划"));
+    assertTrue(repaired.contains("key: 'xtgzjh'"));
+  }
+
+  @Test
+  void repairDuplicateObjectPropertyLines_keepsSameKeyInDifferentObjects() {
+    String script = """
+        const items = [
+          { key: 'a', label: 'A' },
+          { key: 'b', label: 'B' }
+        ];
+        """;
+
+    String repaired = LowcodeVueTextUtil.repairDuplicateObjectPropertyLines(script);
+    assertEquals(script.trim(), repaired.trim());
+  }
+
+  @Test
+  void repairScriptTdzOrder_hoistsMergedQueryParamsObjectAssign() {
+    String script = """
+        import { watch } from 'vue';
+
+        watch(() => mergedQueryParams.reportyear, () => {
+          loadNav();
+        });
+
+        const queryFilters = reactive({ reportyear: '' });
+        const mergedQueryParams = Object.assign({}, queryFilters, { pageNum: 1 });
+
+        function loadNav() {}
+        """;
+
+    assertNotNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script));
+    String repaired = LowcodeVueTextUtil.repairScriptTdzOrder(script);
+    assertNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(repaired),
+        () -> "still tdz: " + LowcodeVueTextUtil.detectConstUseBeforeDeclaration(repaired)
+            + "\n---\n" + repaired);
+    assertTrue(repaired.indexOf("const mergedQueryParams") < repaired.indexOf("watch("));
+  }
+
+  @Test
+  void repairScriptTdzOrder_hoistsMergedQueryParamsSpreadObject() {
+    String script = """
+        import { reactive } from 'vue';
+
+        const list = getLcData('api_x', mergedQueryParams);
+
+        const queryFilters = reactive({ reportyear: '' });
+        const mergedQueryParams = {
+          ...queryFilters,
+          pageNum: 1
+        };
+        """;
+
+    assertNotNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script));
+    String repaired = LowcodeVueTextUtil.repairScriptTdzOrder(script);
+    assertNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(repaired));
+    assertTrue(repaired.indexOf("const mergedQueryParams") < repaired.indexOf("getLcData"));
+  }
+
+  @Test
+  void repairScriptTdzOrder_hoistsPlainObjectQueryFilters() {
+    String script = """
+        import { ref, watch } from 'vue';
+        const route = useRoute();
+
+        watch(() => queryFilters.reportyear, () => {
+          loadNavTree();
+        });
+
+        const queryFilters = {
+          reportyear: '',
+          infotype: ''
+        };
+
+        function loadNavTree() {}
+        """;
+
+    assertNotNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script));
+    String repaired = LowcodeVueTextUtil.repairScriptTdzOrder(script);
+    assertNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(repaired));
+    assertTrue(repaired.indexOf("const queryFilters = {") < repaired.indexOf("watch("));
+  }
+
+  @Test
+  void repairScriptTdzOrder_hoistsShallowRefBeforeUse() {
+    String script = """
+        import { shallowRef, watch } from 'vue';
+
+        watch(queryFilters, () => {});
+
+        const queryFilters = shallowRef({
+          reportyear: ''
+        });
+        """;
+
+    assertNotNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script));
+    String repaired = LowcodeVueTextUtil.repairScriptTdzOrder(script);
+    assertNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(repaired));
+    assertTrue(repaired.indexOf("const queryFilters = shallowRef") < repaired.indexOf("watch(queryFilters"));
+  }
+
+  @Test
   void testHoistLateConstDeclarations_tdzWithMultipleAndMultilineDecls() {
     // 模拟包含多行 computed（如 activeId）和单行 ref/computed，并在定义之前引用的 script
     String script = """
@@ -936,6 +1074,21 @@ class LowcodeVueCompileGateTest {
   }
 
   @Test
+  void repairScriptTdzOrder_doesNotHangOnCircularConstDependency() {
+    String script = """
+        import { ref, watch } from 'vue';
+        watch(() => b.value, () => {});
+        const b = ref(a);
+        const a = ref(1);
+        """;
+    long start = System.nanoTime();
+    String repaired = LowcodeVueTextUtil.repairScriptTdzOrder(script);
+    long ms = (System.nanoTime() - start) / 1_000_000;
+    assertTrue(ms < 2000, "circular TDZ repair should finish quickly, took " + ms + "ms");
+    assertNotNull(repaired);
+  }
+
+  @Test
   void normalizeOptimizeScript_onlyTouchesScriptBlockInSfc() {
     String vue = """
         <template>
@@ -955,5 +1108,33 @@ class LowcodeVueCompileGateTest {
     assertNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script));
     assertTrue(normalized.contains("<template>"));
     assertTrue(script.indexOf("const lc_lclist_1_prop_showSearch = computed") < script.indexOf("watch("));
+  }
+
+  @Test
+  void detectConstUseBeforeDeclaration_ignoresFunctionScopedLabels() {
+    String script = """
+        const getDefaultToolLabel = (type) => {
+          const labels = { 'add': '新增' }
+          return labels[type] || type
+        }
+        const getDefaultLabel = (type) => {
+          const labels = { 'view': '查看' }
+          return labels[type] || type
+        }
+        """;
+
+    assertNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script));
+  }
+
+  @Test
+  void detectConstUseBeforeDeclaration_ignoresUseInsideOtherArrowFunctionBody() {
+    String script = """
+        const openForm = (mode, row = {}) => {
+          const path = lc_lclist_1_resolveFormPath(mode, row)
+        }
+        const lc_lclist_1_resolveFormPath = (mode, row = {}) => { return '' }
+        """;
+
+    assertNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script));
   }
 }

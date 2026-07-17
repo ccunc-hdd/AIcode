@@ -56,7 +56,10 @@
      }
    ]
    - SQL 仅允许 SELECT；参数用 :paramName；可选参数用 `(:p IS NULL OR :p = '' OR col = :p)`；默认 `del_flag = '0'`；别名映射为小驼峰；表名/列名必须来自 2.4 白名单。
+   - **新建**：必须给出完整 `customSql` + 参数/响应字段；`code` 按上式生成且不得与已有服务冲突。
+   - **修改已有服务**：`code` 必须与现有编码完全一致；JSON 可只含变更字段（如只改 `customSql`），未改字段可省略；同时用补丁更新页面中对该 code 的调用（若调用方式不变可不动页面）。
 5. 系统用户/权限优先 useUserStore；分类/部门优先 metadataStore；单表 CRUD 走 `/lowCode/data/{tableName}`；已有关联数据服务用 getLcData。
+   - **内置 list 过滤**：`/lowCode/data/{table}/list` 与 `lc-list` 的 `default-query-params` 支持后缀 `col_ne`(<>)/`col_gt`(>)/`col_gte|col_start`(>=)/`col_lt`(<)/`col_lte|col_end`(<=)；单表比较过滤优先用此约定，禁止仅为这些条件新建自定义 SQL。
 6. 业务数据审核状态字段为 `audit_status`（字符串），取值见「前端数据源接口使用说明」中的审核状态表；展示文案、按钮显隐、SQL 过滤必须按该表，禁止自造状态码。
 7. 页面常需按角色显示不同区域：用 `useUserStore().roles` / `auth.hasRole` / `v-hasRole` 控制区块 `v-if`，角色标识以需求说明或子系统已有角色为准，禁止臆造不存在的角色编码。
 8. 调用分类树 `/system/categoryTree/tree` 或 `metadataStore.getCategoryTree` 时，`categoryType` **必须**为白名单中的 `{物理表英文名}_{字段英文名}`（例：表 `lc_nrfb` + 字段 `lanmu` → `lc_nrfb_lanmu`）。禁止首字母缩写、拼音简称、中文意译英文；写错会导致树数据为空。

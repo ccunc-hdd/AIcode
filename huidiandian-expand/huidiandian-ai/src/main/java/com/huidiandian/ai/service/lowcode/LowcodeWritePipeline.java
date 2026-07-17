@@ -1,15 +1,19 @@
 package com.huidiandian.ai.service.lowcode;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.ai.config.LowcodeAgentProperties;
+import com.huidiandian.ai.domain.vo.AgentConfirmReqVo;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeDataServiceHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeWriteMappingConfirmHelper;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
@@ -47,6 +51,12 @@ public class LowcodeWritePipeline {
     @Autowired
     private LowcodeDataServiceHelper dataServiceHelper;
 
+    @Autowired
+    private LowcodeWriteMappingConfirmHelper mappingConfirmHelper;
+
+    @Autowired
+    private LowcodeAgentProperties agentProperties;
+
     public void execute(LowcodeConversionContext ctx) {
         abortIfCancelled(ctx);
         sseHelper.sendProgress(ctx.getEmitter(), "progress", "正在加载页面模板上下文...");
@@ -71,10 +81,21 @@ public class LowcodeWritePipeline {
         }
         abortIfCancelled(ctx);
 
+        w1Result = awaitZoneMappingConfirm(ctx, w1Result);
+        if (w1Result == null) {
+            return;
+        }
+        abortIfCancelled(ctx);
+
         List<SysLcDataService> services = new ArrayList<>();
         String sqlResult = null;
         if (planStepService.needsStatsChartSql(w1Result)) {
             sqlResult = sqlStepService.run(ctx, w1Result);
+            if (sqlResult == null) {
+                return;
+            }
+            abortIfCancelled(ctx);
+            sqlResult = awaitSqlFieldConfirm(ctx, w1Result, sqlResult);
             if (sqlResult == null) {
                 return;
             }
@@ -96,6 +117,94 @@ public class LowcodeWritePipeline {
         dataServiceStep.persist(ctx, services);
         sseHelper.sendProgress(ctx.getEmitter(), "success", "AI 一键编写全部成功！");
         sseHelper.completeEmitter(ctx.getEmitter());
+    }
+
+    private String awaitZoneMappingConfirm(LowcodeConversionContext ctx, String w1Result) {
+        if (!agentProperties.getWrite().isMappingConfirmEnabled()) {
+            return w1Result;
+        }
+        Object[] enriched = mappingConfirmHelper.enrichAndBuildZoneConfirm(w1Result, ctx.getSource(), ctx.getVo());
+        String updatedW1 = (String) enriched[0];
+        JSONObject payload = (JSONObject) enriched[1];
+        if (payload == null) {
+            return updatedW1;
+        }
+        com.alibaba.fastjson2.JSONArray zones = payload.getJSONArray("zones");
+        if (zones == null || zones.isEmpty()) {
+            return updatedW1;
+        }
+        payload.put("sessionId", ctx.getSessionId());
+        payload.put("templateId", ctx.getVo().getTemplateId());
+        boolean hasUnresolved = Boolean.TRUE.equals(payload.getBoolean("hasUnresolved"));
+        String tip = hasUnresolved
+                ? "部分分区未匹配到表结构（已标红），请选择白名单表后继续，或中止编写"
+                : "请确认各分区表结构映射后继续";
+        sseHelper.sendEvent(ctx.getEmitter(), "confirm_zone_mapping", tip, payload);
+        sseHelper.sendProgress(ctx.getEmitter(), "progress", "等待用户确认分区表映射...");
+
+        JSONObject confirm = sessionManager.awaitUserConfirm(ctx.getSessionId(),
+                agentProperties.getWrite().getMappingConfirmTimeoutMinutes());
+        if (confirm == null || !Boolean.TRUE.equals(confirm.getBoolean("approved"))) {
+            sseHelper.sendProgress(ctx.getEmitter(), "error", "用户已中止编写（分区表映射未确认）");
+            sseHelper.completeEmitter(ctx.getEmitter());
+            return null;
+        }
+        AgentConfirmReqVo vo = JSON.parseObject(confirm.toJSONString(), AgentConfirmReqVo.class);
+        if (hasUnresolvedAfterUserEdit(vo)) {
+            sseHelper.sendProgress(ctx.getEmitter(), "error",
+                    "仍有分区未选择表结构，请全部选表后再确认继续");
+            sseHelper.completeEmitter(ctx.getEmitter());
+            return null;
+        }
+        String applied = mappingConfirmHelper.applyZoneConfirm(updatedW1, vo);
+        sseHelper.sendProgress(ctx.getEmitter(), "info", "分区表映射已确认，继续后续步骤");
+        return applied;
+    }
+
+    private String awaitSqlFieldConfirm(LowcodeConversionContext ctx, String w1Result, String sqlResult) {
+        if (!agentProperties.getWrite().isMappingConfirmEnabled()) {
+            return sqlResult;
+        }
+        JSONObject payload = mappingConfirmHelper.buildSqlFieldConfirm(sqlResult, w1Result, ctx.getSource(),
+                ctx.getVo());
+        payload.put("sessionId", ctx.getSessionId());
+        payload.put("templateId", ctx.getVo().getTemplateId());
+        boolean hasUnresolved = Boolean.TRUE.equals(payload.getBoolean("hasUnresolved"));
+        String tip = hasUnresolved
+                ? "部分 SQL 字段映射未匹配物理列（已标红），请核对后继续或中止"
+                : "请确认 SQL 字段映射后继续";
+        sseHelper.sendEvent(ctx.getEmitter(), "confirm_sql_fields", tip, payload);
+        sseHelper.sendProgress(ctx.getEmitter(), "progress", "等待用户确认 SQL 字段映射...");
+
+        JSONObject confirm = sessionManager.awaitUserConfirm(ctx.getSessionId(),
+                agentProperties.getWrite().getMappingConfirmTimeoutMinutes());
+        if (confirm == null || !Boolean.TRUE.equals(confirm.getBoolean("approved"))) {
+            sseHelper.sendProgress(ctx.getEmitter(), "error", "用户已中止编写（SQL 字段映射未确认）");
+            sseHelper.completeEmitter(ctx.getEmitter());
+            return null;
+        }
+        AgentConfirmReqVo vo = JSON.parseObject(confirm.toJSONString(), AgentConfirmReqVo.class);
+        String applied = mappingConfirmHelper.applySqlConfirm(sqlResult, vo);
+        sseHelper.sendProgress(ctx.getEmitter(), "info", "SQL 字段映射已确认，继续生成数据服务");
+        return applied;
+    }
+
+    private boolean hasUnresolvedAfterUserEdit(AgentConfirmReqVo vo) {
+        if (vo == null || vo.getZones() == null) {
+            return false;
+        }
+        for (AgentConfirmReqVo.ZoneTableMappingItem z : vo.getZones()) {
+            if (z == null) {
+                continue;
+            }
+            if (Boolean.TRUE.equals(z.getOptionalTable())) {
+                continue;
+            }
+            if (StringUtils.isEmpty(z.getTableName())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void abortIfCancelled(LowcodeConversionContext ctx) {

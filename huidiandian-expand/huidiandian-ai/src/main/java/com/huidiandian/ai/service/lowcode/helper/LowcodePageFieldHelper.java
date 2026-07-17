@@ -385,6 +385,57 @@ public class LowcodePageFieldHelper {
     }
 
     /**
+     * 按物理表名加载字段下拉选项（供 W2 SQL 字段映射确认）。
+     * 每项：value=table.column 或 column，label=中文名（表.列）。
+     */
+    public JSONArray listColumnOptionsByTableNames(Set<String> tableNames) {
+        JSONArray options = new JSONArray();
+        if (tableNames == null || tableNames.isEmpty()) {
+            return options;
+        }
+        Set<String> seen = new LinkedHashSet<>();
+        boolean multiTable = tableNames.size() > 1;
+        for (String tableName : tableNames) {
+            if (StringUtils.isEmpty(tableName)) {
+                continue;
+            }
+            SysLcModelTable query = new SysLcModelTable();
+            query.setTableName(tableName);
+            List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
+            if (tables == null || tables.isEmpty()) {
+                continue;
+            }
+            SysLcModelTable table = tables.get(0);
+            if (table == null || table.getId() == null) {
+                continue;
+            }
+            List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+            if (columns == null) {
+                continue;
+            }
+            for (SysLcModelColumn column : columns) {
+                if (column == null || StringUtils.isEmpty(column.getColumnName())) {
+                    continue;
+                }
+                String columnName = column.getColumnName();
+                String value = multiTable ? (tableName + "." + columnName) : columnName;
+                if (!seen.add(value)) {
+                    continue;
+                }
+                String comment = StringUtils.isNotEmpty(column.getColumnComment())
+                        ? column.getColumnComment() : columnName;
+                JSONObject opt = new JSONObject();
+                opt.put("value", value);
+                opt.put("label", comment + "（" + tableName + "." + columnName + "）");
+                opt.put("tableName", tableName);
+                opt.put("columnName", columnName);
+                options.add(opt);
+            }
+        }
+        return options;
+    }
+
+    /**
      * 从 sys_lc_model_table 加载已注册模型表（优先当前子系统，与附录 B {@code target_node_modules_tableNames} 同源）。
      */
     public List<SysLcModelTable> loadRegisteredModelTables(SysLcPageSource source, AgentConvertReqVo vo) {

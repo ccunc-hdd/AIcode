@@ -2,6 +2,98 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
 <mapper namespace="com.huidiandian.lowcode.mapper.SysLcDataMapper">
 
+    <!-- 动态查询条件：等值/模糊 + 比较运算符后缀（_ne/_gt/_gte/_lt/_lte/_start/_end） -->
+    <sql id="dynamicWhereConditions">
+            `del_flag` = '0'
+            <if test="queryParams.relateMainTable != null and queryParams.relateMainId != null and queryParams.relateFieldName != null">
+                AND `id` IN (
+                    SELECT `relate_id` FROM `sys_lc_data_relation`
+                    WHERE `main_table` = #{queryParams.relateMainTable}
+                      AND `main_id` = #{queryParams.relateMainId}
+                      AND `field_name` = #{queryParams.relateFieldName}
+                )
+            </if>
+            <if test="queryParams != null">
+                <foreach collection="queryParams.entrySet()" item="value" index="key">
+                    <if test="value != null and value != '' and key != 'dataScopeSql' and key != 'offset' and key != 'limit' and key != 'relateMainTable' and key != 'relateMainId' and key != 'relateFieldName'">
+                        <choose>
+                            <!-- >= ：_start / _gte（较长后缀优先） -->
+                            <when test="key.endsWith('_start')">
+                                <choose>
+                                    <when test="isRangeMap != null and isRangeMap[key.substring(0, key.length() - 6)] == true">
+                                        AND SUBSTRING_INDEX(`${key.substring(0, key.length() - 6)}`, ',', -1) &gt;= #{value}
+                                    </when>
+                                    <otherwise>
+                                        AND `${key.substring(0, key.length() - 6)}` &gt;= #{value}
+                                    </otherwise>
+                                </choose>
+                            </when>
+                            <when test="key.endsWith('_gte')">
+                                AND `${key.substring(0, key.length() - 4)}` &gt;= #{value}
+                            </when>
+                            <!-- <= ：_end / _lte -->
+                            <when test="key.endsWith('_end')">
+                                <choose>
+                                    <when test="isRangeMap != null and isRangeMap[key.substring(0, key.length() - 4)] == true">
+                                        AND SUBSTRING_INDEX(`${key.substring(0, key.length() - 4)}`, ',', 1) &lt;= #{value}
+                                    </when>
+                                    <otherwise>
+                                        AND `${key.substring(0, key.length() - 4)}` &lt;= #{value}
+                                    </otherwise>
+                                </choose>
+                            </when>
+                            <when test="key.endsWith('_lte')">
+                                AND `${key.substring(0, key.length() - 4)}` &lt;= #{value}
+                            </when>
+                            <!-- <> / NOT IN ：_ne -->
+                            <when test="key.endsWith('_ne')">
+                                <choose>
+                                    <when test="value instanceof java.util.Collection">
+                                        AND `${key.substring(0, key.length() - 3)}` NOT IN
+                                        <foreach collection="value" item="item" open="(" separator="," close=")">
+                                            #{item}
+                                        </foreach>
+                                    </when>
+                                    <otherwise>
+                                        AND `${key.substring(0, key.length() - 3)}` &lt;&gt; #{value}
+                                    </otherwise>
+                                </choose>
+                            </when>
+                            <!-- > ：_gt（必须在 _gte 之后） -->
+                            <when test="key.endsWith('_gt')">
+                                AND `${key.substring(0, key.length() - 3)}` &gt; #{value}
+                            </when>
+                            <!-- < ：_lt（必须在 _lte 之后） -->
+                            <when test="key.endsWith('_lt')">
+                                AND `${key.substring(0, key.length() - 3)}` &lt; #{value}
+                            </when>
+                            <when test="key == 'ids' and value != null and value != ''">
+                                AND `id` IN
+                                <foreach collection="value.toString().split(',')" item="id" open="(" separator="," close=")">
+                                    #{id}
+                                </foreach>
+                            </when>
+                            <when test="value instanceof java.util.Collection">
+                                AND `${key}` IN
+                                <foreach collection="value" item="item" open="(" separator="," close=")">
+                                    #{item}
+                                </foreach>
+                            </when>
+                            <when test="isFuzzyMap != null and isFuzzyMap[key] != null and isFuzzyMap[key] == true">
+                                AND `${key}` LIKE CONCAT('%', #{value}, '%')
+                            </when>
+                            <otherwise>
+                                AND `${key}` = #{value}
+                            </otherwise>
+                        </choose>
+                    </if>
+                    <if test="key == 'dataScopeSql' and value != null and value != ''">
+                        ${value}
+                    </if>
+                </foreach>
+            </if>
+    </sql>
+
     <select id="selectList" resultType="java.util.LinkedHashMap">
         SELECT
         <if test="columns != null and columns.size() > 0">
@@ -14,64 +106,7 @@
         </if>
         FROM `${tableName}`
         <where>
-            `del_flag` = '0'
-            <if test="queryParams.relateMainTable != null and queryParams.relateMainId != null and queryParams.relateFieldName != null">
-                AND `id` IN (
-                    SELECT `relate_id` FROM `sys_lc_data_relation`
-                    WHERE `main_table` = #{queryParams.relateMainTable}
-                      AND `main_id` = #{queryParams.relateMainId}
-                      AND `field_name` = #{queryParams.relateFieldName}
-                )
-            </if>
-            <if test="queryParams != null">
-                <foreach collection="queryParams.entrySet()" item="value" index="key">
-                    <if test="value != null and value != '' and key != 'dataScopeSql' and key != 'offset' and key != 'limit' and key != 'relateMainTable' and key != 'relateMainId' and key != 'relateFieldName'">
-                        <choose>
-                            <when test="key.endsWith('_start')">
-                                <choose>
-                                    <when test="isRangeMap != null and isRangeMap[key.substring(0, key.length() - 6)] == true">
-                                        AND SUBSTRING_INDEX(`${key.substring(0, key.length() - 6)}`, ',', -1) &gt;= #{value}
-                                    </when>
-                                    <otherwise>
-                                        AND `${key.substring(0, key.length() - 6)}` &gt;= #{value}
-                                    </otherwise>
-                                </choose>
-                            </when>
-                            <when test="key.endsWith('_end')">
-                                <choose>
-                                    <when test="isRangeMap != null and isRangeMap[key.substring(0, key.length() - 4)] == true">
-                                        AND SUBSTRING_INDEX(`${key.substring(0, key.length() - 4)}`, ',', 1) &lt;= #{value}
-                                    </when>
-                                    <otherwise>
-                                        AND `${key.substring(0, key.length() - 4)}` &lt;= #{value}
-                                    </otherwise>
-                                </choose>
-                            </when>
-                            <when test="key == 'ids' and value != null and value != ''">
-                                AND `id` IN
-                                <foreach collection="value.toString().split(',')" item="id" open="(" separator="," close=")">
-                                    #{id}
-                                </foreach>
-                            </when>
-                            <when test="value instanceof java.util.Collection">
-                                AND `${key}` IN
-                                <foreach collection="value" item="item" open="(" separator="," close=")">
-                                    #{item}
-                                </foreach>
-                            </when>
-                            <when test="isFuzzyMap != null and isFuzzyMap[key] != null and isFuzzyMap[key] == true">
-                                AND `${key}` LIKE CONCAT('%', #{value}, '%')
-                            </when>
-                            <otherwise>
-                                AND `${key}` = #{value}
-                            </otherwise>
-                        </choose>
-                    </if>
-                    <if test="key == 'dataScopeSql' and value != null and value != ''">
-                        ${value}
-                    </if>
-                </foreach>
-            </if>
+            <include refid="dynamicWhereConditions"/>
         </where>
         ORDER BY create_time DESC
         <if test="queryParams.offset != null and queryParams.limit != null">
@@ -83,64 +118,7 @@
         SELECT COUNT(*)
         FROM `${tableName}`
         <where>
-            `del_flag` = '0'
-            <if test="queryParams.relateMainTable != null and queryParams.relateMainId != null and queryParams.relateFieldName != null">
-                AND `id` IN (
-                    SELECT `relate_id` FROM `sys_lc_data_relation`
-                    WHERE `main_table` = #{queryParams.relateMainTable}
-                      AND `main_id` = #{queryParams.relateMainId}
-                      AND `field_name` = #{queryParams.relateFieldName}
-                )
-            </if>
-            <if test="queryParams != null">
-                <foreach collection="queryParams.entrySet()" item="value" index="key">
-                    <if test="value != null and value != '' and key != 'dataScopeSql' and key != 'offset' and key != 'limit' and key != 'relateMainTable' and key != 'relateMainId' and key != 'relateFieldName'">
-                        <choose>
-                            <when test="key.endsWith('_start')">
-                                <choose>
-                                    <when test="isRangeMap != null and isRangeMap[key.substring(0, key.length() - 6)] == true">
-                                        AND SUBSTRING_INDEX(`${key.substring(0, key.length() - 6)}`, ',', -1) &gt;= #{value}
-                                    </when>
-                                    <otherwise>
-                                        AND `${key.substring(0, key.length() - 6)}` &gt;= #{value}
-                                    </otherwise>
-                                </choose>
-                            </when>
-                            <when test="key.endsWith('_end')">
-                                <choose>
-                                    <when test="isRangeMap != null and isRangeMap[key.substring(0, key.length() - 4)] == true">
-                                        AND SUBSTRING_INDEX(`${key.substring(0, key.length() - 4)}`, ',', 1) &lt;= #{value}
-                                    </when>
-                                    <otherwise>
-                                        AND `${key.substring(0, key.length() - 4)}` &lt;= #{value}
-                                    </otherwise>
-                                </choose>
-                            </when>
-                            <when test="key == 'ids' and value != null and value != ''">
-                                AND `id` IN
-                                <foreach collection="value.toString().split(',')" item="id" open="(" separator="," close=")">
-                                    #{id}
-                                </foreach>
-                            </when>
-                            <when test="value instanceof java.util.Collection">
-                                AND `${key}` IN
-                                <foreach collection="value" item="item" open="(" separator="," close=")">
-                                    #{item}
-                                </foreach>
-                            </when>
-                            <when test="isFuzzyMap != null and isFuzzyMap[key] != null and isFuzzyMap[key] == true">
-                                AND `${key}` LIKE CONCAT('%', #{value}, '%')
-                            </when>
-                            <otherwise>
-                                AND `${key}` = #{value}
-                            </otherwise>
-                        </choose>
-                    </if>
-                    <if test="key == 'dataScopeSql' and value != null and value != ''">
-                        ${value}
-                    </if>
-                </foreach>
-            </if>
+            <include refid="dynamicWhereConditions"/>
         </where>
     </select>
 

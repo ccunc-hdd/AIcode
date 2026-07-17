@@ -34,6 +34,9 @@ public class PageOptimizeReqVo {
     /** 用户选择集成的关联数据服务列表（含集成方式） */
     private List<Map<String, Object>> selectedDataServices;
 
+    /** 用户粘贴的编译/运行时报错或异常现象（可选，优先采信） */
+    private String errorContext;
+
     public String getTemplateId() {
         return templateId;
     }
@@ -96,5 +99,13 @@ public class PageOptimizeReqVo {
 
     public void setSelectedDataServices(List<Map<String, Object>> selectedDataServices) {
         this.selectedDataServices = selectedDataServices;
+    }
+
+    public String getErrorContext() {
+        return errorContext;
+    }
+
+    public void setErrorContext(String errorContext) {
+        this.errorContext = errorContext;
     }
 }

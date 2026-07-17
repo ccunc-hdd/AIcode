@@ -240,6 +240,13 @@ public class LowcodeAnalysisValidator {
         return null;
     }
 
+    /**
+     * 用新的 mapping JSON 替换（或追加）分析文本中的 &lt;mapping_json&gt; 块。
+     */
+    public String replaceMappingJson(String analysisResult, JSONObject mappingJson) {
+        return appendMappingJsonBlock(analysisResult, mappingJson);
+    }
+
     private String appendMappingJsonBlock(String analysisResult, JSONObject mappingJson) {
         String block = "\n\n<mapping_json>\n" + mappingJson.toJSONString() + "\n</mapping_json>";
         if (analysisResult.contains("<mapping_json>")) {

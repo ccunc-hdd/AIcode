@@ -13,6 +13,7 @@ import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.huidiandian.ai.domain.vo.AgentConfirmReqVo;
 import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
 import com.huidiandian.ai.service.ILowcodeAgentService;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentAdmissionService;
@@ -21,7 +22,11 @@ import com.huidiandian.ai.service.lowcode.LowcodeWritePipeline;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
+import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.common.utils.StringUtils;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONObject;
 
 /**
  * 低代码 AI 一键编写 Agent 业务实现层
@@ -78,6 +83,19 @@ public class LowcodeAgentServiceImpl implements ILowcodeAgentService {
     public void cancelConversionAgent(AgentConvertReqVo vo) {
         String dataSourceType = DynamicDataSourceContextHolder.getDataSourceType();
         sessionManager.cancelByTemplate(dataSourceType, vo.getTemplateId());
+    }
+
+    @Override
+    public AjaxResult confirmMapping(AgentConfirmReqVo vo) {
+        if (vo == null || StringUtils.isEmpty(vo.getSessionId())) {
+            return AjaxResult.error("sessionId 不能为空");
+        }
+        JSONObject payload = JSON.parseObject(JSON.toJSONString(vo));
+        boolean ok = sessionManager.submitUserConfirm(vo.getSessionId(), payload);
+        if (!ok) {
+            return AjaxResult.error("当前没有等待确认的编写任务，或会话已结束");
+        }
+        return AjaxResult.success("确认已提交");
     }
 
     private void runConversionTask(AgentConvertReqVo vo, SseEmitter emitter, RequestAttributes requestAttributes,

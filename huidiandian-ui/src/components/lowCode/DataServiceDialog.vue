@@ -815,7 +815,8 @@ function handleGeneratePrompt() {
         configRequirement += `3. 通用语法规则（所有类型都必须遵守）：\n`;
         configRequirement += `   - 参数一律使用 :paramName，禁止 ? 或 #{param}。\n`;
         configRequirement += `   - SQL 关键字之间必须保留空格或换行（禁止 NOW()FROM、DUALWHERE 这类粘连）。\n`;
-        configRequirement += `   - NOT EXISTS / 存在性判断子查询必须写 SELECT 1 FROM，禁止 SELECT FROM。\n\n`;
+        configRequirement += `   - NOT EXISTS / 存在性判断子查询必须写 SELECT 1 FROM，禁止 SELECT FROM。\n`;
+        configRequirement += `   - 【与内置 list 的边界】若需求仅为单表按字段等值/不等于/大于小于/区间过滤，应优先使用平台内置 list：GET /lowCode/data/{table}/list 或 lc-list 的 default-query-params，传参约定为物理列名+后缀（col_ne=<>、col_gt=>、col_gte|col_start=>=、col_lt=<、col_lte|col_end=<=；无后缀为等值或 LIKE），不要为此编写自定义 SELECT 数据服务。自定义 SQL 仅用于多表 JOIN、聚合统计、复杂表达式等内置 list 无法表达的场景。\n\n`;
 
         const functionTypeForProps = useAiDetect
             ? '在此填入你判定的 insert|delete|update|select|other'

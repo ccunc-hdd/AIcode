@@ -291,15 +291,14 @@ public class LowcodeVueCodeValidator {
         if (StringUtils.isEmpty(script)) {
             return null;
         }
-        Pattern constRefPattern = Pattern.compile(
-                "(?:^|\\n|\\r)\\s*(?:const|let|var)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*ref\\s*\\(",
+        Pattern constDeclPattern = Pattern.compile(
+                "(?:^|\\n|\\r)\\s*(?:const|let|var)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*=\\s*"
+                        + "(?:(?:shallowRef|shallowReactive|ref|reactive|computed)\\s*\\(|\\{|\\[)",
                 Pattern.MULTILINE);
-        Matcher matcher = constRefPattern.matcher(script);
-        Set<String> refNames = new LinkedHashSet<>();
+        Matcher matcher = constDeclPattern.matcher(script);
         Set<String> seen = new LinkedHashSet<>();
         while (matcher.find()) {
             String name = matcher.group(1);
-            refNames.add(name);
             if (!seen.add(name)) {
                 return "Script 存在重复声明 const " + name + "，请删除多余声明";
             }

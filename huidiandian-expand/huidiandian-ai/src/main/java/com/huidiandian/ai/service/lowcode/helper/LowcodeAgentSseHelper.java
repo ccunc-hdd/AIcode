@@ -21,13 +21,21 @@ public class LowcodeAgentSseHelper {
     private static final Logger log = LoggerFactory.getLogger(LowcodeAgentSseHelper.class);
 
     public void sendProgress(SseEmitter emitter, String type, String message) {
+        sendEvent(emitter, type, message, null);
+    }
+
+    public void sendEvent(SseEmitter emitter, String type, String message, Object payload) {
         try {
-            Map<String, String> data = new HashMap<>();
+            Map<String, Object> data = new HashMap<>();
             data.put("type", type);
             data.put("message", message);
+            if (payload != null) {
+                data.put("payload", payload);
+            }
             emitter.send(SseEmitter.event().data(JSON.toJSONString(data)));
         } catch (Exception e) {
-            log.warn("Failed to send SSE event: {}", e.getMessage());
+            int messageChars = message != null ? message.length() : 0;
+            log.warn("Failed to send SSE event type={} messageChars={}: {}", type, messageChars, e.getMessage());
         }
     }
 

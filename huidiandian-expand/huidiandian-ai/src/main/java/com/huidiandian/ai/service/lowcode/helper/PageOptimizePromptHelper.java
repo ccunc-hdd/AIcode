@@ -56,7 +56,12 @@ public class PageOptimizePromptHelper {
     }
 
     public String buildUserPrompt(String requirement, String componentDocs, String sourceCode) {
-        return buildUserPrompt(requirement, componentDocs, sourceCode, "");
+        return buildUserPrompt(requirement, componentDocs, sourceCode, "", "");
+    }
+
+    public String buildUserPrompt(String requirement, String componentDocs, String sourceCode,
+            String dataServiceContext) {
+        return buildUserPrompt(requirement, componentDocs, sourceCode, dataServiceContext, "");
     }
 
     /**
@@ -67,17 +72,19 @@ public class PageOptimizePromptHelper {
      * @param componentDocs      兼容旧调用，解包场景传空
      * @param sourceCode         待优化的页面源码
      * @param dataServiceContext 用户选择集成的关联数据服务说明
+     * @param errorContext       用户粘贴的编译/运行时报错（可选）
      * @return 组装完成的用户提示词（仍可能含 {target_node_*} / {target_module_*}）
      */
     public String buildUserPrompt(String requirement, String componentDocs, String sourceCode,
-            String dataServiceContext) {
+            String dataServiceContext, String errorContext) {
         String template = promptTemplateLoader.load(USER_PROMPT_PATH);
-        return template
+        String prompt = template
                 .replace("{requirement}", requirement != null ? requirement : "")
                 .replace("{component_docs}", componentDocs != null ? componentDocs : "")
                 .replace("{data_sources}", getDataSourcesSection())
                 .replace("{data_service_context}", dataServiceContext != null ? dataServiceContext : "")
                 .replace("{source_code}", sourceCode != null ? sourceCode : "");
+        return appendErrorContext(prompt, errorContext);
     }
 
     /**
@@ -88,13 +95,30 @@ public class PageOptimizePromptHelper {
      * @param fieldNames  字段对照（可为 PromptVarsUtil 占位符或已渲染文本）
      */
     public String buildExpandUserPrompt(String requirement, String pageOutline, String fieldNames) {
+        return buildExpandUserPrompt(requirement, pageOutline, fieldNames, "");
+    }
+
+    public String buildExpandUserPrompt(String requirement, String pageOutline, String fieldNames,
+            String errorContext) {
         String template = promptTemplateLoader.load(EXPAND_USER_PATH);
-        return template
+        String prompt = template
                 .replace("{requirement}", requirement != null ? requirement : "")
                 .replace("{page_outline}", StringUtils.isNotEmpty(pageOutline) ? pageOutline : "（未识别到区块大纲）")
                 .replace("{field_names}", StringUtils.isNotEmpty(fieldNames)
                         ? fieldNames
                         : "{target_node_modules_columns_columnNames}");
+        return appendErrorContext(prompt, errorContext);
+    }
+
+    private static String appendErrorContext(String prompt, String errorContext) {
+        if (StringUtils.isEmpty(errorContext)) {
+            return prompt;
+        }
+        return prompt + "\n\n### 用户粘贴的报错原文（优先采信）\n"
+                + "以下为用户提供的编译错误、控制台报错或异常现象，扩写与补丁时必须优先对齐，禁止忽略：\n"
+                + "-------报错原文开始-------\n"
+                + errorContext.trim()
+                + "\n-------报错原文结束-------\n";
     }
 
     /**

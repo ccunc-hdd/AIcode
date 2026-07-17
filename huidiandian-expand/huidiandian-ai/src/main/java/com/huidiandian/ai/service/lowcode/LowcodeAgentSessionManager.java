@@ -2,7 +2,10 @@ package com.huidiandian.ai.service.lowcode;
 
 import java.util.Iterator;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.slf4j.Logger;
@@ -11,7 +14,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
+import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 
 /**
@@ -34,7 +39,7 @@ public class LowcodeAgentSessionManager {
     public AgentSession register(String sessionId, SseEmitter emitter,
             LowcodeAgentAdmissionService.AdmissionTicket ticket, String appKey, String templateId) {
         String templateLockKey = buildTemplateLockKey(appKey, templateId);
-        AgentSession session = new AgentSession(templateLockKey, ticket, emitter);
+        AgentSession session = new AgentSession(sessionId, templateLockKey, ticket, emitter);
         sessionsById.put(sessionId, session);
         sessionIdByTemplateLockKey.put(templateLockKey, sessionId);
 
@@ -52,6 +57,7 @@ public class LowcodeAgentSessionManager {
         }
         if (session.cancelled.compareAndSet(false, true)) {
             log.info("Agent 会话已取消: sessionId={}, reason={}", sessionId, reason);
+            completePendingConfirm(session, null);
             releaseTicketOnce(session);
         }
     }
@@ -75,12 +81,56 @@ public class LowcodeAgentSessionManager {
             return;
         }
         sessionIdByTemplateLockKey.remove(session.templateLockKey, sessionId);
+        completePendingConfirm(session, null);
         releaseTicketOnce(session);
     }
 
     public boolean isCancelled(String sessionId) {
         AgentSession session = sessionsById.get(sessionId);
         return session != null && session.cancelled.get();
+    }
+
+    /**
+     * 等待用户确认；返回确认载荷，取消/超时返回 null 并抛业务异常由调用方处理。
+     */
+    public JSONObject awaitUserConfirm(String sessionId, long timeoutMinutes) {
+        AgentSession session = sessionsById.get(sessionId);
+        if (session == null || session.cancelled.get()) {
+            throw new ServiceException("编写会话已结束，无法等待确认");
+        }
+        CompletableFuture<JSONObject> future = new CompletableFuture<>();
+        session.pendingConfirm = future;
+        try {
+            return future.get(Math.max(1, timeoutMinutes), TimeUnit.MINUTES);
+        } catch (TimeoutException e) {
+            throw new ServiceException("等待用户确认超时（" + timeoutMinutes + " 分钟）");
+        } catch (Exception e) {
+            if (session.cancelled.get()) {
+                throw new ServiceException("编写已取消");
+            }
+            throw new ServiceException("等待用户确认失败：" + e.getMessage());
+        } finally {
+            session.pendingConfirm = null;
+        }
+    }
+
+    /**
+     * 提交用户确认结果，唤醒流水线。
+     */
+    public boolean submitUserConfirm(String sessionId, JSONObject confirmPayload) {
+        AgentSession session = sessionsById.get(sessionId);
+        if (session == null) {
+            return false;
+        }
+        CompletableFuture<JSONObject> future = session.pendingConfirm;
+        if (future == null) {
+            return false;
+        }
+        return future.complete(confirmPayload);
+    }
+
+    public AgentSession getSession(String sessionId) {
+        return sessionsById.get(sessionId);
     }
 
     public void sendHeartbeats() {
@@ -100,6 +150,13 @@ public class LowcodeAgentSessionManager {
         }
     }
 
+    private void completePendingConfirm(AgentSession session, JSONObject payload) {
+        CompletableFuture<JSONObject> future = session.pendingConfirm;
+        if (future != null && !future.isDone()) {
+            future.complete(payload);
+        }
+    }
+
     private void releaseTicketOnce(AgentSession session) {
         if (session.released.compareAndSet(false, true)) {
             admissionService.release(session.ticket);
@@ -110,18 +167,25 @@ public class LowcodeAgentSessionManager {
         return admissionService.normalizeAppKeyForLock(appKey) + ":" + templateId;
     }
 
-    private static final class AgentSession {
+    public static final class AgentSession {
+        private final String sessionId;
         private final String templateLockKey;
         private final LowcodeAgentAdmissionService.AdmissionTicket ticket;
         private final AtomicBoolean cancelled = new AtomicBoolean(false);
         private final AtomicBoolean released = new AtomicBoolean(false);
         private final SseEmitter emitter;
+        private volatile CompletableFuture<JSONObject> pendingConfirm;
 
-        private AgentSession(String templateLockKey,
+        private AgentSession(String sessionId, String templateLockKey,
                 LowcodeAgentAdmissionService.AdmissionTicket ticket, SseEmitter emitter) {
+            this.sessionId = sessionId;
             this.templateLockKey = templateLockKey;
             this.ticket = ticket;
             this.emitter = emitter;
+        }
+
+        public String getSessionId() {
+            return sessionId;
         }
     }
 }

@@ -6,6 +6,7 @@
 - 数据区**仅**使用 `<lc-list>`，禁止手写 `el-table`/`el-pagination`。
 - **禁止**在 `<lc-list>` 外部再包查询区（`el-form` + `queryParams`）；筛选由 lc-list 内置面板承载。
 - 仅需固定过滤时传 `:default-query-params`。
+- **内置 list 查询条件传参约定**：`:default-query-params` / `GET /lowCode/data/{table}/list` 支持后缀 `col_ne`(<>)/`col_gt`(>)/`col_gte`|`col_start`(>=)/`col_lt`(<)/`col_lte`|`col_end`(<=)；无后缀为等值或 LIKE。单表比较过滤优先用此约定，禁止仅为这些条件写自定义 SQL。示例：`:default-query-params="{ status_ne: '0', score_gte: 60 }"`。
 - 有左树时：`show-tree`、`tree-table-name`、`tree-relation-field`、`tree-title`、`:tree-props`；点击联动传节点 `id`。
 - 列表固定为卡片网格（el-card）；`view-type="card"` 可省略，**禁止** `view-type="table"` / 手写 `el-table`。
 - 行操作在卡片底部 `.card-actions`，不在表格操作列。

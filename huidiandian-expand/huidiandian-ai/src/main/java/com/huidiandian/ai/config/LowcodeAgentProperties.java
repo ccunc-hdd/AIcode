@@ -223,6 +223,12 @@ public class LowcodeAgentProperties {
         /** 配合 skip-when-no-todos：无 TODO 且源码字符数 &gt;= 该阈值才跳过；0 = 无 TODO 一律跳过 */
         private int unpackOptimizeSkipMinChars = 0;
 
+        /** 一键编写：W1/W2 后是否等待用户确认分区表映射与 SQL 字段映射 */
+        private boolean mappingConfirmEnabled = true;
+
+        /** 用户确认等待超时（分钟） */
+        private int mappingConfirmTimeoutMinutes = 30;
+
         public boolean isAutoUnpackLcComponents() {
             return autoUnpackLcComponents;
         }
@@ -285,6 +291,22 @@ public class LowcodeAgentProperties {
 
         public void setUnpackOptimizeSkipMinChars(int unpackOptimizeSkipMinChars) {
             this.unpackOptimizeSkipMinChars = unpackOptimizeSkipMinChars;
+        }
+
+        public boolean isMappingConfirmEnabled() {
+            return mappingConfirmEnabled;
+        }
+
+        public void setMappingConfirmEnabled(boolean mappingConfirmEnabled) {
+            this.mappingConfirmEnabled = mappingConfirmEnabled;
+        }
+
+        public int getMappingConfirmTimeoutMinutes() {
+            return mappingConfirmTimeoutMinutes;
+        }
+
+        public void setMappingConfirmTimeoutMinutes(int mappingConfirmTimeoutMinutes) {
+            this.mappingConfirmTimeoutMinutes = mappingConfirmTimeoutMinutes;
         }
     }
 }

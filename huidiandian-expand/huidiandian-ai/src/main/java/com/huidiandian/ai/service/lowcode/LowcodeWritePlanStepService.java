@@ -73,7 +73,9 @@ public class LowcodeWritePlanStepService {
         String systemPrompt = "你是低代码页面编排专家。当前任务属于「AI一键编写 / 低代码一键编写」流水线，必须按 lc-* 组件编排，禁止按静态演示页（纯 el-table/假数据、不写自定义组件）规划。"
                 + "仅依据页面设计说明与物理表结构规划 lc-* 组件组合方案。"
                 + "禁止输出 Vue/HTML/SQL 代码。"
-                + "必须在 <analysis> 后输出 <mapping_json>，含 pageType、layoutShell、layoutNotes、layoutZones、visualStyle、components、services 字段。"
+                + "必须在 <analysis> 后输出 <mapping_json>，含 pageType、layoutShell、layoutNotes、layoutZones、visualStyle、components、services、zoneTableMappings 字段。"
+                + "需绑表分区必须输出 tableResolved/requiredFields/candidates/warnReason；附录 B 无匹配表时 tableResolved=false 且禁止用无关表顶替。"
+                + "字段英文名必须逐字来自附录 B 白名单，禁止想象生成；部门字段须规划关联 sys_dept，级联/下拉/单选须规划关联 sys_category_tree 并写入 categoryTypes。"
                 + "layoutNotes/layoutZones/visualStyle 必须从页面设计说明提取本页专属结构与视觉意图，禁止输出泛化模板描述。"
                 + "每个 layoutZones/components/nativeBlocks 必须有稳定 slot（[a-z0-9_]+）与中文 label，供下游 LC_BLOCK 标注与页面优化识别。"
                 + "若设计说明写明静态页面，仍须映射为等价 lc-* 实现。";

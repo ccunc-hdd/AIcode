@@ -2,6 +2,8 @@ package com.huidiandian.ai.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -12,12 +14,14 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeBuildServiceClient;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueScriptFixer;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDataServicePersister;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeFieldNameCorrector;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePatchApplier;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePromptHelper;
 import com.huidiandian.ai.util.PromptVarsUtil;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentLlmClient;
 import com.huidiandian.common.core.controller.BaseController;
+import com.huidiandian.common.core.domain.AjaxResult;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
@@ -32,13 +36,15 @@ import com.huidiandian.common.core.redis.RedisCache;
 import org.springframework.jdbc.core.JdbcTemplate;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.service.ISysLcDataServiceService;
-import com.alibaba.fastjson2.JSON;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -53,6 +59,9 @@ import java.util.stream.Collectors;
 public class PageOptimizeController extends BaseController {
 
     private static final Logger log = LoggerFactory.getLogger(PageOptimizeController.class);
+
+    /** 优化结果暂存 Redis 前缀，避免 SSE 推送超大 Vue 源码失败 */
+    private static final String PAGE_OPTIMIZE_RESULT_KEY = "lowcode:page-optimize:result:";
 
     @Autowired
     private SysLcDynamicPageService sysLcDynamicPageService;
@@ -90,9 +99,16 @@ public class PageOptimizeController extends BaseController {
     @Autowired
     private LowcodeVueScriptFixer scriptFixer;
 
+    @Autowired
+    private PageOptimizeDataServicePersister dataServicePersister;
+
     /** 与 spring.mvc.async.request-timeout、一键编写 SSE 超时对齐，默认 20 分钟 */
     @Value("${ai.agent.sse-timeout-ms:1200000}")
     private long sseTimeoutMs;
+
+    /** 编译修复 phase1/2 失败后，额外 Vite retry 轮数 */
+    @Value("${ai.page-optimize.vite-retry:2}")
+    private int viteRetryMax;
 
     /**
      * 页面优化流式对话接口
@@ -138,7 +154,7 @@ public class PageOptimizeController extends BaseController {
                 fillFieldCorrectionMaps(page, vo, commentToColumn, allowedColumns);
 
                 String expandedRequirement = expandOptimizeRequirement(workingVue, vo.getRequirement(),
-                        pageCategory, modelId, vo.getTemplateId(), emitter);
+                        pageCategory, modelId, vo.getTemplateId(), vo.getErrorContext(), emitter);
                 if (StringUtils.isEmpty(expandedRequirement)) {
                     expandedRequirement = vo.getRequirement();
                 }
@@ -147,7 +163,8 @@ public class PageOptimizeController extends BaseController {
                         expandedRequirement,
                         componentDocs,
                         workingVue,
-                        dataServiceContext)
+                        dataServiceContext,
+                        vo.getErrorContext())
                         .replace("{lc_list_slot_context}", lcListSlotContext);
                 userPrompt = promptVarsUtil.replaceAll(
                         userPrompt,
@@ -185,39 +202,13 @@ public class PageOptimizeController extends BaseController {
                 if (StringUtils.isEmpty(result)) {
                     sseHelper.sendProgress(emitter, "error", "AI 优化未返回有效结果");
                 } else {
-                    // 1. 尝试解析并入库/更新 AI 自动生成的数据服务配置 (JSON)
+                    // 1. 解析并入库/更新 AI 自动生成的数据服务（merge + SQL 校验）
                     try {
-                        List<SysLcDataService> services = parseDataServices(result);
-                        if (!services.isEmpty()) {
-                            sseHelper.sendProgress(emitter, "progress", "检测到 AI 自动生成了 " + services.size() + " 个数据服务配置，正在保存/更新至数据库...");
-                            for (SysLcDataService service : services) {
-                                if (StringUtils.isEmpty(service.getCode())) {
-                                    continue;
-                                }
-                                // 补全默认必要字段
-                                service.setPageId(Long.valueOf(vo.getTemplateId()));
-                                service.setType("2"); // 2: 自定义SQL查询
-                                if (StringUtils.isEmpty(service.getStatus())) {
-                                    service.setStatus("0"); // 0: 正常
-                                }
-                                if (StringUtils.isEmpty(service.getName())) {
-                                    service.setName(service.getCode());
-                                }
-
-                                // 检查数据库中是否已存在该 code
-                                SysLcDataService exist = sysLcDataServiceService.selectSysLcDataServiceByCode(service.getCode());
-                                if (exist != null) {
-                                    service.setId(exist.getId());
-                                    service.setUpdateBy(username);
-                                    sysLcDataServiceService.updateSysLcDataService(service);
-                                    sseHelper.sendProgress(emitter, "progress", "数据服务接口 [" + service.getCode() + "] 已覆盖更新");
-                                } else {
-                                    service.setCreateBy(username);
-                                    sysLcDataServiceService.insertSysLcDataService(service);
-                                    sseHelper.sendProgress(emitter, "progress", "数据服务接口 [" + service.getCode() + "] 已成功创建");
-                                }
-                            }
-                        }
+                        dataServicePersister.persistFromAiOutput(
+                                result,
+                                Long.valueOf(vo.getTemplateId()),
+                                username,
+                                msg -> sseHelper.sendProgress(emitter, "progress", msg));
                     } catch (Exception ex) {
                         log.error("页面优化保存数据服务发生异常", ex);
                         sseHelper.sendProgress(emitter, "progress", "⚠️ 数据服务保存失败，将继续应用页面补丁: " + ex.getMessage());
@@ -245,8 +236,7 @@ public class PageOptimizeController extends BaseController {
                             sseHelper.sendProgress(emitter, "error",
                                     "补丁已解析但替换结果与原文相同（可能 SEARCH/REPLACE 内容一致），页面无实际变化");
                         } else {
-                            String normalized = normalizeVueScript(corrected);
-                            emitOptimizeSuccessIfValid(emitter, normalized, systemPrompt, userPrompt);
+                            emitOptimizeSuccessIfValid(emitter, corrected, systemPrompt, userPrompt);
                         }
                     } else if (PageOptimizePatchApplier.parsePatches(result).isEmpty() && looksLikeFullVue(result)) {
                         String fullVue = LowcodeVueTextUtil.cleanCodeBlock(result);
@@ -254,8 +244,7 @@ public class PageOptimizeController extends BaseController {
                                 "未解析到差异块，但识别到完整 Vue，已按整页结果回填");
                         String corrected = PageOptimizeFieldNameCorrector.correct(
                                 fullVue, commentToColumn, allowedColumns, vo.getRequirement());
-                        String normalized = normalizeVueScript(corrected);
-                        emitOptimizeSuccessIfValid(emitter, normalized, systemPrompt, userPrompt);
+                        emitOptimizeSuccessIfValid(emitter, corrected, systemPrompt, userPrompt);
                     } else {
                         String errDetail = applyResult.getErrors().isEmpty()
                                 ? "未能应用任何差异块"
@@ -382,7 +371,13 @@ public class PageOptimizeController extends BaseController {
         if (StringUtils.isEmpty(validated)) {
             return;
         }
-        sseHelper.sendProgress(emitter, "success", validated);
+        String resultId = UUID.randomUUID().toString().replace("-", "");
+        String cacheKey = PAGE_OPTIMIZE_RESULT_KEY + resultId;
+        redisCache.setCacheObject(cacheKey, validated, 30, TimeUnit.MINUTES);
+        Map<String, Object> payload = new HashMap<>(4);
+        payload.put("resultId", resultId);
+        payload.put("sourceLength", validated.length());
+        sseHelper.sendEvent(emitter, "success", "AI 优化完成，请审阅 Diff 对比", payload);
     }
 
     /**
@@ -390,12 +385,34 @@ public class PageOptimizeController extends BaseController {
      */
     private String ensureVueCompiles(SseEmitter emitter, String candidate,
             String systemPrompt, String userPrompt) {
+        sseHelper.sendProgress(emitter, "progress", "正在规范化脚本...");
+        long normalizeStart = System.currentTimeMillis();
         candidate = normalizeVueScript(candidate);
+        long normalizeMs = System.currentTimeMillis() - normalizeStart;
+        if (normalizeMs > 3000) {
+            log.info("页面优化脚本规范化耗时 {}ms", normalizeMs);
+        }
+        sseHelper.sendProgress(emitter, "progress", "正在检测变量声明顺序...");
         String tdzError = detectScriptTdz(candidate);
         if (tdzError != null) {
             sseHelper.sendProgress(emitter, "progress",
                     "检测到脚本变量声明顺序问题，正在尝试自动修复：" + tdzError);
-            String tdzRepaired = tryRepairBrokenVue(candidate, tdzError, systemPrompt, userPrompt);
+            String script = LowcodeVueTextUtil.extractVueBlock(candidate, "script");
+            if (StringUtils.isNotEmpty(script)) {
+                String tdzFixed = LowcodeVueTextUtil.repairScriptTdzOrder(script);
+                if (!tdzFixed.equals(script)) {
+                    candidate = LowcodeVueTextUtil.replaceVueBlockInner(candidate, "script", tdzFixed);
+                    candidate = normalizeVueScript(candidate);
+                    tdzError = detectScriptTdz(candidate);
+                }
+            }
+        }
+        if (tdzError != null) {
+            sseHelper.sendProgress(emitter, "progress",
+                    "程序化 TDZ 修复未完全消除，尝试 AI 补丁修复：" + tdzError);
+            sseHelper.sendProgress(emitter, "progress",
+                    "正在调用 AI 修复变量声明顺序（仅调整 const 位置，请稍候）...");
+            String tdzRepaired = tryRepairTdzOrder(candidate, tdzError, systemPrompt, userPrompt);
             if (StringUtils.isNotEmpty(tdzRepaired) && !tdzRepaired.equals(candidate)) {
                 candidate = normalizeVueScript(tdzRepaired);
                 tdzError = detectScriptTdz(candidate);
@@ -404,16 +421,45 @@ public class PageOptimizeController extends BaseController {
                 log.warn("页面优化 TDZ 修复失败，取消回填。err={}", tdzError);
                 sseHelper.sendProgress(emitter, "error",
                         "优化后源码存在变量初始化顺序错误，已取消回填（保留原页面）：" + tdzError
-                                + "。常见原因：SEARCH/REPLACE 把 lc_*_prop_* 声明插到了引用之后。请缩小改动范围或手动调整后重试。");
+                                + "。常见原因：SEARCH/REPLACE 把变量声明插到了引用之后。请缩小改动范围或手动调整后重试。");
                 return null;
             }
+            sseHelper.sendProgress(emitter, "progress", "变量声明顺序修复完成");
         }
+        sseHelper.sendProgress(emitter, "progress", "正在调用编译服务校验语法...");
         String validateResult = validateVueQuietly(candidate);
         if (validateResult == null || LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(validateResult)) {
+            sseHelper.sendProgress(emitter, "progress", "语法校验通过");
             return candidate;
+        }
+        if (validateResult.contains("Unexpected token")
+                || validateResult.contains("has already been declared")) {
+            sseHelper.sendProgress(emitter, "progress",
+                    "检测到脚本语法异常，正在尝试程序化修复：" + validateResult);
+            String script = LowcodeVueTextUtil.extractVueBlock(candidate, "script");
+            if (StringUtils.isNotEmpty(script)) {
+                String syntaxFixed = script;
+                if (validateResult.contains("Unexpected token")) {
+                    syntaxFixed = LowcodeVueTextUtil.repairDuplicateObjectPropertyLines(syntaxFixed);
+                }
+                if (validateResult.contains("has already been declared")) {
+                    syntaxFixed = LowcodeVueTextUtil.deduplicateConstDeclarations(syntaxFixed);
+                }
+                syntaxFixed = LowcodeVueTextUtil.normalizeOptimizeScript(syntaxFixed);
+                syntaxFixed = scriptFixer.deduplicateConstDeclarations(syntaxFixed);
+                if (!syntaxFixed.equals(script)) {
+                    candidate = LowcodeVueTextUtil.replaceVueBlockInner(candidate, "script", syntaxFixed);
+                    validateResult = validateVueQuietly(candidate);
+                    if (validateResult == null || LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(validateResult)) {
+                        sseHelper.sendProgress(emitter, "progress", "脚本语法程序化修复成功");
+                        return candidate;
+                    }
+                }
+            }
         }
         sseHelper.sendProgress(emitter, "progress",
                 "优化后源码未通过语法校验，正在尝试自动修复：" + validateResult);
+        sseHelper.sendProgress(emitter, "progress", "正在调用 AI 修复语法错误（请稍候）...");
         String repaired = tryRepairBrokenVue(candidate, validateResult, systemPrompt, userPrompt);
         if (StringUtils.isNotEmpty(repaired) && !repaired.equals(candidate)) {
             repaired = normalizeVueScript(repaired);
@@ -423,12 +469,80 @@ public class PageOptimizeController extends BaseController {
                 return repaired;
             }
             validateResult = second != null ? second : validateResult;
+            candidate = repaired;
         }
+
+        // Phase1/2 仍失败：额外 Vite retry（默认最多 2 轮）
+        int maxRetry = Math.max(0, viteRetryMax);
+        for (int round = 1; round <= maxRetry; round++) {
+            sseHelper.sendProgress(emitter, "progress",
+                    "语法修复未通过，正在进行第 " + round + "/" + maxRetry + " 轮 Vite 重试修复...");
+            String retryRepaired = tryViteRetryRepair(candidate, validateResult, systemPrompt, userPrompt, round);
+            if (StringUtils.isEmpty(retryRepaired) || retryRepaired.equals(candidate)) {
+                continue;
+            }
+            retryRepaired = normalizeVueScript(retryRepaired);
+            String retryValidate = validateVueQuietly(retryRepaired);
+            if (retryValidate == null || LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(retryValidate)) {
+                sseHelper.sendProgress(emitter, "progress", "Vite 重试修复成功（第 " + round + " 轮）");
+                return retryRepaired;
+            }
+            validateResult = retryValidate != null ? retryValidate : validateResult;
+            candidate = retryRepaired;
+        }
+
         log.warn("页面优化语法校验失败，取消回填。err={}", validateResult);
         sseHelper.sendProgress(emitter, "error",
                 "优化后源码未通过语法校验，已取消回填（保留原页面），避免编译失败：" + validateResult
                         + "。常见原因：SEARCH/REPLACE 漏删/漏补闭合标签。请缩小改动范围或手动调整后重试。");
         return null;
+    }
+
+    /**
+     * Vite 校验失败后的额外重试：仅输出 SEARCH/REPLACE 修编译错误。
+     */
+    private String tryViteRetryRepair(String brokenVue, String compileError,
+            String systemPrompt, String userPrompt, int round) {
+        if (StringUtils.isEmpty(brokenVue) || StringUtils.isEmpty(compileError)) {
+            return null;
+        }
+        try {
+            String repairPrompt = userPrompt
+                    + "\n\n【Vite 编译重试 — 第 " + round + " 轮】上一轮修复后源码仍无法编译：\n"
+                    + compileError
+                    + "\n请只输出 SEARCH/REPLACE 差异块，修复与报错直接相关的语法问题；"
+                    + "不要重写整页，不要改动与报错无关的逻辑。\n"
+                    + "当前待修复源码摘要：\n```vue\n"
+                    + truncateForRetry(brokenVue)
+                    + "\n```\n";
+            String repairRaw = agentLlmClient.generate(
+                    "page-optimize-vite-retry", systemPrompt, repairPrompt, round, 0.2, false);
+            if (StringUtils.isEmpty(repairRaw)) {
+                return null;
+            }
+            PageOptimizePatchApplier.ApplyResult repairApply =
+                    PageOptimizePatchApplier.apply(brokenVue, repairRaw);
+            if (repairApply.getAppliedCount() > 0) {
+                return repairApply.getSource();
+            }
+            if (PageOptimizePatchApplier.parsePatches(repairRaw).isEmpty() && looksLikeFullVue(repairRaw)) {
+                return LowcodeVueTextUtil.cleanCodeBlock(repairRaw);
+            }
+        } catch (Exception ex) {
+            log.warn("页面优化 Vite 重试修复失败: {}", ex.getMessage());
+        }
+        return null;
+    }
+
+    private static String truncateForRetry(String code) {
+        if (code == null) {
+            return "";
+        }
+        int max = 12000;
+        if (code.length() <= max) {
+            return code;
+        }
+        return code.substring(0, max) + "\n/* ... truncated for retry ... */\n";
     }
 
     /**
@@ -441,6 +555,39 @@ public class PageOptimizeController extends BaseController {
             log.warn("页面优化语法校验服务不可用，跳过校验: {}", ex.getMessage());
             return null;
         }
+    }
+
+    /**
+     * TDZ 修复：仅 SEARCH/REPLACE 调整 const 声明顺序，避免全量重写导致长时间无响应。
+     */
+    private String tryRepairTdzOrder(String brokenVue, String tdzError,
+            String systemPrompt, String userPrompt) {
+        if (StringUtils.isEmpty(brokenVue) || StringUtils.isEmpty(tdzError)) {
+            return null;
+        }
+        try {
+            String repairPrompt = userPrompt
+                    + "\n\n【变量初始化顺序修复 — 强制】补丁应用后存在 TDZ 错误：\n"
+                    + tdzError
+                    + "\n请只输出 SEARCH/REPLACE 差异块，将相关 const 声明移动到首次引用之前；"
+                    + "不要重写整页，不要改动与报错无关的业务逻辑。\n"
+                    + "当前待修复源码：\n```vue\n"
+                    + truncateForRetry(brokenVue)
+                    + "\n```\n";
+            String repairRaw = agentLlmClient.generate(
+                    "page-optimize-tdz-repair", systemPrompt, repairPrompt, 0, 0.2, false);
+            if (StringUtils.isEmpty(repairRaw)) {
+                return null;
+            }
+            PageOptimizePatchApplier.ApplyResult repairApply =
+                    PageOptimizePatchApplier.apply(brokenVue, repairRaw);
+            if (repairApply.getAppliedCount() > 0) {
+                return repairApply.getSource();
+            }
+        } catch (Exception ex) {
+            log.warn("页面优化 TDZ AI 修复失败: {}", ex.getMessage());
+        }
+        return null;
     }
 
     private String tryRepairBrokenVue(String brokenVue, String compileError,
@@ -476,7 +623,7 @@ public class PageOptimizeController extends BaseController {
                 + "\n请只输出 SEARCH/REPLACE 差异块，修复缺失/多余的标签闭合问题；"
                 + "不要重写整页，不要改动与报错无关的逻辑。\n"
                 + "当前待修复源码：\n```vue\n"
-                + brokenVue
+                + truncateForRetry(brokenVue)
                 + "\n```\n";
         String repairRaw = agentLlmClient.generate(
                 "page-optimize-syntax-repair", systemPrompt, repairPrompt, 0, 0.2, false);
@@ -584,7 +731,7 @@ public class PageOptimizeController extends BaseController {
      * 失败时返回空串，由调用方回退到原文，不阻断补丁生成。
      */
     private String expandOptimizeRequirement(String vueSource, String requirement, String pageCategory,
-            String modelId, String templateId, SseEmitter emitter) {
+            String modelId, String templateId, String errorContext, SseEmitter emitter) {
         if (StringUtils.isEmpty(requirement)) {
             return requirement;
         }
@@ -592,7 +739,7 @@ public class PageOptimizeController extends BaseController {
             sseHelper.sendProgress(emitter, "progress", "正在理解并扩写修改需求...");
             String pageOutline = promptHelper.buildPageOutline(vueSource);
             String expandUserPrompt = promptHelper.buildExpandUserPrompt(requirement, pageOutline,
-                    "{target_node_modules_columns_columnNames}");
+                    "{target_node_modules_columns_columnNames}", errorContext);
             expandUserPrompt = promptVarsUtil.replaceAll(
                     expandUserPrompt, pageCategory, modelId, templateId, null, null, null, null);
             String expanded = agentLlmClient.generate(
@@ -613,37 +760,6 @@ public class PageOptimizeController extends BaseController {
             sseHelper.sendProgress(emitter, "progress", "需求扩写失败，将按用户原文生成补丁");
             return "";
         }
-    }
-
-    /**
-     * 从大模型返回的内容中解析自定义 SQL 数据服务配置
-     */
-    private List<SysLcDataService> parseDataServices(String content) {
-        List<SysLcDataService> list = new ArrayList<>();
-        if (StringUtils.isEmpty(content)) {
-            return list;
-        }
-        Pattern pattern = Pattern.compile("```json\\s*([\\s\\S]*?)\\s*```");
-        Matcher matcher = pattern.matcher(content);
-        while (matcher.find()) {
-            String jsonStr = matcher.group(1).trim();
-            try {
-                if (jsonStr.startsWith("[")) {
-                    List<SysLcDataService> services = JSON.parseArray(jsonStr, SysLcDataService.class);
-                    if (services != null) {
-                        list.addAll(services);
-                    }
-                } else if (jsonStr.startsWith("{")) {
-                    SysLcDataService service = JSON.parseObject(jsonStr, SysLcDataService.class);
-                    if (service != null) {
-                        list.add(service);
-                    }
-                }
-            } catch (Exception e) {
-                log.error("解析数据服务配置 JSON 失败: " + jsonStr, e);
-            }
-        }
-        return list;
     }
 
     /**
@@ -879,6 +995,49 @@ public class PageOptimizeController extends BaseController {
                             + "必须严格原样保留当前页面源码中已有的所有 `row.xxx` 字段名，不得修改或替换！\n");
         } catch (Exception e) {
             log.warn("获取表 {} 字段元数据失败: {}", tableName, e.getMessage());
+        }
+    }
+
+    /**
+     * 拉取页面优化 SSE 成功事件对应的 Vue 源码（大结果存 Redis，避免 SSE 体过大）。
+     */
+    @GetMapping("/optimize-result/{resultId}")
+    public AjaxResult getOptimizeResult(@PathVariable("resultId") String resultId) {
+        if (StringUtils.isEmpty(resultId)) {
+            return error("结果 ID 不能为空");
+        }
+        String cacheKey = PAGE_OPTIMIZE_RESULT_KEY + resultId;
+        String vueSource = redisCache.getCacheObject(cacheKey);
+        if (StringUtils.isEmpty(vueSource)) {
+            return error("优化结果已过期或不存在，请重新发起优化");
+        }
+        Map<String, Object> data = new HashMap<>(2);
+        data.put("vueSource", vueSource);
+        return AjaxResult.success(data);
+    }
+
+    /**
+     * 采纳优化后前端触发的 Vue 语法 dry-run 校验（复用 build-service /validate）。
+     */
+    @PostMapping("/validate")
+    public AjaxResult validatePageVue(@RequestBody HashMap<String, String> body) {
+        String vueSource = body != null ? body.get("vueSource") : null;
+        if (StringUtils.isEmpty(vueSource)) {
+            return error("Vue 源码不能为空");
+        }
+        try {
+            String result = buildServiceClient.validateVueSource(vueSource);
+            Map<String, Object> data = new HashMap<>(4);
+            if (LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(result)) {
+                data.put("valid", true);
+                return AjaxResult.success("语法校验通过", data);
+            }
+            data.put("valid", false);
+            data.put("compileError", result);
+            return AjaxResult.success("语法校验未通过", data);
+        } catch (Exception e) {
+            log.warn("页面优化编译校验异常: {}", e.getMessage());
+            return error("编译校验服务不可用：" + e.getMessage());
         }
     }
 

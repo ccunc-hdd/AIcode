@@ -1,6 +1,8 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -168,14 +170,129 @@ public final class LowcodeVueTextUtil {
         normalized = hoistRouteAndRouterSetup(normalized);
         normalized = hoistPropsAndEmits(normalized);
         normalized = hoistUnpackedPropsBeforeBody(normalized);
-        normalized = hoistLateConstDeclarationsBeforeFirstUse(normalized);
+        normalized = repairScriptTdzOrder(normalized);
         normalized = repairOrphanFormReactiveOpenings(normalized);
-        String tdzError = detectConstUseBeforeDeclaration(normalized);
-        if (tdzError != null) {
-            normalized = hoistUnpackedPropsBeforeBody(normalized);
-            normalized = hoistLateConstDeclarationsBeforeFirstUse(normalized);
-        }
+        normalized = repairDuplicateObjectPropertyLines(normalized);
+        normalized = deduplicateConstDeclarations(normalized);
         return normalized;
+    }
+
+    /**
+     * 删除重复的 const 声明（保留最后一次完整块）。
+     * 覆盖 ref/reactive/computed/shallowRef/对象/数组字面量等多行声明。
+     */
+    public static String deduplicateConstDeclarations(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        Pattern declPattern = Pattern.compile(
+                "(?m)^[ \\t]*const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*"
+                        + "(?:(?:shallowRef|shallowReactive|ref|reactive|computed)\\s*\\(|\\{|\\[)");
+        Matcher matcher = declPattern.matcher(script);
+        List<int[]> ranges = new ArrayList<>();
+        List<String> names = new ArrayList<>();
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            int blockStart = indexOfLineStart(script, matcher.start());
+            int end = resolveConstDeclEnd(script, matcher.start());
+            if (end < 0) {
+                continue;
+            }
+            ranges.add(new int[] { blockStart, end });
+            names.add(name);
+        }
+        if (ranges.size() <= 1) {
+            return script;
+        }
+        Map<String, Integer> lastIndexByName = new LinkedHashMap<>();
+        for (int i = 0; i < names.size(); i++) {
+            lastIndexByName.put(names.get(i), i);
+        }
+        if (lastIndexByName.size() == names.size()) {
+            return script;
+        }
+        Set<Integer> removeIndexes = new LinkedHashSet<>();
+        for (int i = 0; i < names.size(); i++) {
+            if (lastIndexByName.get(names.get(i)) != i) {
+                removeIndexes.add(i);
+            }
+        }
+        if (removeIndexes.isEmpty()) {
+            return script;
+        }
+        StringBuilder body = new StringBuilder(script);
+        List<Integer> ordered = new ArrayList<>(removeIndexes);
+        ordered.sort((a, b) -> Integer.compare(b, a));
+        for (int idx : ordered) {
+            int[] r = ranges.get(idx);
+            body.delete(r[0], r[1]);
+        }
+        return body.toString();
+    }
+
+    private static int resolveConstDeclEnd(String script, int matchStart) {
+        int eq = script.indexOf('=', matchStart);
+        if (eq < 0) {
+            return -1;
+        }
+        int i = eq + 1;
+        while (i < script.length() && Character.isWhitespace(script.charAt(i))) {
+            i++;
+        }
+        if (i >= script.length()) {
+            return -1;
+        }
+        // shallowRef(...) / reactive(...) / ref(...) / computed(...)
+        if (script.startsWith("shallowRef", i) || script.startsWith("shallowReactive", i)
+                || script.startsWith("reactive", i) || script.startsWith("computed", i)
+                || script.startsWith("ref", i)) {
+            int paren = script.indexOf('(', i);
+            if (paren < 0) {
+                return -1;
+            }
+            int close = findMatchingParenEnd(script, paren);
+            if (close < 0) {
+                return -1;
+            }
+            return endOfConstStatement(script, close + 1);
+        }
+        if (script.charAt(i) == '{') {
+            int close = findMatchingBraceEnd(script, i);
+            if (close < 0) {
+                return -1;
+            }
+            return endOfConstStatement(script, close + 1);
+        }
+        if (script.charAt(i) == '[') {
+            int close = findMatchingBracketEnd(script, i);
+            if (close < 0) {
+                return -1;
+            }
+            return endOfConstStatement(script, close + 1);
+        }
+        return -1;
+    }
+
+    /**
+     * 循环提升晚于首次引用的 const 声明，修复 queryFilters / lc_*_prop_* 等 TDZ。
+     */
+    public static String repairScriptTdzOrder(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String current = script;
+        for (int round = 0; round < 6; round++) {
+            current = hoistUnpackedPropsBeforeBody(current);
+            String hoisted = hoistLateConstDeclarationsBeforeFirstUse(current);
+            if (detectConstUseBeforeDeclaration(hoisted) == null) {
+                return hoisted;
+            }
+            if (hoisted.equals(current)) {
+                break;
+            }
+            current = hoisted;
+        }
+        return current;
     }
 
     public static String extractFirstElDialog(String templateContent) {
@@ -1225,7 +1342,7 @@ public final class LowcodeVueTextUtil {
         }
         // 匹配 const lc_lclist_N_prop_xxx = ref/reactive/computed(... 或 const lc_lcform_N_prop_xxx = ...
         Pattern pattern = Pattern.compile(
-                "\\bconst\\s+(lc_lc(?:list|form)_\\d+_prop_\\w+)\\s*=\\s*(?:ref|reactive|computed)\\s*\\(");
+                "\\bconst\\s+(lc_lc(?:list|form)_\\d+_prop_\\w+)\\s*=\\s*(?:shallowRef|shallowReactive|ref|reactive|computed)\\s*\\(");
         Matcher matcher = pattern.matcher(script);
 
         // 收集所有 prop 声明的位置和文本
@@ -2178,6 +2295,210 @@ public final class LowcodeVueTextUtil {
         return script;
     }
 
+    private static final Pattern OBJECT_LITERAL_PROPERTY_KEY = Pattern.compile(
+            "^[ \\t]*([a-zA-Z_$][\\w$]*)\\s*:");
+
+    /**
+     * 修复 SEARCH/REPLACE 在同一对象内重复插入同名属性（如连续两个 label:），
+     * 保留后者、删除前者，避免 Vite Unexpected token, expected ","。
+     */
+    public static String repairDuplicateObjectPropertyLines(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String[] lines = script.split("\\R", -1);
+        int depth = 0;
+        Map<Integer, Map<String, Integer>> keyLineByDepth = new HashMap<>();
+        Set<Integer> removeLines = new LinkedHashSet<>();
+
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            int depthAtLine = depth;
+            Matcher keyMatcher = OBJECT_LITERAL_PROPERTY_KEY.matcher(line);
+            if (keyMatcher.find() && isLikelyObjectPropertyLine(line)) {
+                String key = keyMatcher.group(1);
+                Map<String, Integer> atDepth = keyLineByDepth.computeIfAbsent(depthAtLine, k -> new LinkedHashMap<>());
+                if (atDepth.containsKey(key)) {
+                    removeLines.add(atDepth.get(key));
+                }
+                atDepth.put(key, i);
+            }
+            depth = applyLineBraceDelta(line, depth, keyLineByDepth);
+        }
+
+        if (removeLines.isEmpty()) {
+            return script;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < lines.length; i++) {
+            if (removeLines.contains(i)) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(lines[i]);
+        }
+        return sb.toString();
+    }
+
+    private static boolean isLikelyObjectPropertyLine(String line) {
+        if (StringUtils.isEmpty(line)) {
+            return false;
+        }
+        String trimmed = line.trim();
+        if (trimmed.isEmpty() || trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
+            return false;
+        }
+        if (trimmed.startsWith("case ") || trimmed.startsWith("default:")) {
+            return false;
+        }
+        return ORPHAN_OBJECT_PROPERTY_LINE.matcher(line).matches();
+    }
+
+    private static void clearKeyMapsAboveDepth(Map<Integer, Map<String, Integer>> keyLineByDepth, int depth) {
+        keyLineByDepth.entrySet().removeIf(e -> e.getKey() > depth);
+    }
+
+    /** 逐字符更新花括号深度；每遇到 {@code }} 先清对应深度的属性键缓存（支持 {@code }, {} 同行）。 */
+    private static int applyLineBraceDelta(String line, int depth,
+            Map<Integer, Map<String, Integer>> keyLineByDepth) {
+        if (StringUtils.isEmpty(line)) {
+            return depth;
+        }
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        boolean escape = false;
+        boolean inLineComment = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (inLineComment) {
+                continue;
+            }
+            if (escape) {
+                escape = false;
+                continue;
+            }
+            if (inSingle) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '\'') {
+                    inSingle = false;
+                }
+                continue;
+            }
+            if (inDouble) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '"') {
+                    inDouble = false;
+                }
+                continue;
+            }
+            if (inTemplate) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '`') {
+                    inTemplate = false;
+                }
+                continue;
+            }
+            if (c == '/' && i + 1 < line.length() && line.charAt(i + 1) == '/') {
+                inLineComment = true;
+                continue;
+            }
+            if (c == '\'') {
+                inSingle = true;
+                continue;
+            }
+            if (c == '"') {
+                inDouble = true;
+                continue;
+            }
+            if (c == '`') {
+                inTemplate = true;
+                continue;
+            }
+            if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth = Math.max(0, depth - 1);
+                clearKeyMapsAboveDepth(keyLineByDepth, depth);
+            }
+        }
+        return depth;
+    }
+
+    /** 统计一行中花括号增减（忽略字符串/模板/注释内字符）。 */
+    static int countBraceDeltaIgnoringStrings(String line) {
+        if (StringUtils.isEmpty(line)) {
+            return 0;
+        }
+        int delta = 0;
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        boolean escape = false;
+        boolean inLineComment = false;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (inLineComment) {
+                continue;
+            }
+            if (escape) {
+                escape = false;
+                continue;
+            }
+            if (inSingle) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '\'') {
+                    inSingle = false;
+                }
+                continue;
+            }
+            if (inDouble) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '"') {
+                    inDouble = false;
+                }
+                continue;
+            }
+            if (inTemplate) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '`') {
+                    inTemplate = false;
+                }
+                continue;
+            }
+            if (c == '/' && i + 1 < line.length() && line.charAt(i + 1) == '/') {
+                inLineComment = true;
+                continue;
+            }
+            if (c == '\'') {
+                inSingle = true;
+                continue;
+            }
+            if (c == '"') {
+                inDouble = true;
+                continue;
+            }
+            if (c == '`') {
+                inTemplate = true;
+                continue;
+            }
+            if (c == '{') {
+                delta++;
+            } else if (c == '}') {
+                delta--;
+            }
+        }
+        return delta;
+    }
+
     private static boolean isOrphanObjectPropertyLine(String line) {
         if (StringUtils.isEmpty(line)) {
             return false;
@@ -2492,24 +2813,36 @@ public final class LowcodeVueTextUtil {
         if (decls.isEmpty()) {
             return script;
         }
-        List<ConstDeclLine> toHoist = new ArrayList<>();
+        Map<String, ConstDeclLine> byName = new LinkedHashMap<>();
+        for (ConstDeclLine decl : decls) {
+            byName.put(decl.name, decl);
+        }
+        LinkedHashSet<String> hoistNames = new LinkedHashSet<>();
         for (ConstDeclLine decl : decls) {
             if (HOIST_TDZ_SKIP_NAMES.contains(decl.name)) {
                 continue;
             }
             int firstUse = indexOfFirstBindingUseBefore(script, decl.name, decl.start);
             if (firstUse >= 0) {
+                collectHoistWithDependencies(decl.name, byName, hoistNames, new HashSet<>());
+            }
+        }
+        if (hoistNames.isEmpty()) {
+            return script;
+        }
+        List<ConstDeclLine> toHoist = new ArrayList<>();
+        for (String name : hoistNames) {
+            ConstDeclLine decl = byName.get(name);
+            if (decl != null) {
                 toHoist.add(decl);
             }
         }
-        if (toHoist.isEmpty()) {
-            return script;
-        }
-        // 按照物理起始位置进行升序排序，确保从后往前删除时前面的元素索引不受影响
-        toHoist.sort((a, b) -> Integer.compare(a.start, b.start));
+        sortHoistByDependency(toHoist);
+        // 按源码位置从后往前删除
+        List<ConstDeclLine> deleteOrder = new ArrayList<>(toHoist);
+        deleteOrder.sort((a, b) -> Integer.compare(b.start, a.start));
         String body = script;
-        for (int i = toHoist.size() - 1; i >= 0; i--) {
-            ConstDeclLine decl = toHoist.get(i);
+        for (ConstDeclLine decl : deleteOrder) {
             body = body.substring(0, decl.start) + body.substring(decl.end);
         }
         StringBuilder hoisted = new StringBuilder();
@@ -2521,6 +2854,28 @@ public final class LowcodeVueTextUtil {
         }
         int insertAt = indexAfterImportAndRouteSetup(body);
         return body.substring(0, insertAt) + hoisted + body.substring(insertAt);
+    }
+
+    /** 将声明及其 RHS 依赖的其他 const 一并纳入提升集合。 */
+    private static void collectHoistWithDependencies(String name, Map<String, ConstDeclLine> byName,
+            LinkedHashSet<String> hoistNames, Set<String> visiting) {
+        if (StringUtils.isEmpty(name) || HOIST_TDZ_SKIP_NAMES.contains(name) || hoistNames.contains(name)) {
+            return;
+        }
+        ConstDeclLine decl = byName.get(name);
+        if (decl == null || !visiting.add(name)) {
+            return;
+        }
+        for (ConstDeclLine other : byName.values()) {
+            if (other.name.equals(name) || HOIST_TDZ_SKIP_NAMES.contains(other.name)) {
+                continue;
+            }
+            if (declReferencesName(decl.text, other.name)) {
+                collectHoistWithDependencies(other.name, byName, hoistNames, visiting);
+            }
+        }
+        hoistNames.add(name);
+        visiting.remove(name);
     }
 
     /**
@@ -2638,13 +2993,18 @@ public final class LowcodeVueTextUtil {
         if (StringUtils.isEmpty(script)) {
             return decls;
         }
-        Pattern pattern = Pattern.compile(
-                "(?m)^[ \\t]*const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*(ref|reactive|computed)\\s*\\(",
+        Map<String, ConstDeclLine> byName = new LinkedHashMap<>();
+
+        Pattern vueRefPattern = Pattern.compile(
+                "(?m)^[ \\t]*const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*(?:shallowRef|shallowReactive|ref|reactive|computed)\\s*\\(",
                 Pattern.MULTILINE);
-        Matcher matcher = pattern.matcher(script);
+        Matcher matcher = vueRefPattern.matcher(script);
         while (matcher.find()) {
             String name = matcher.group(1);
             int blockStart = indexOfLineStart(script, matcher.start());
+            if (!isTopLevelCodePosition(script, blockStart)) {
+                continue;
+            }
             int parenStart = script.indexOf('(', matcher.start());
             if (parenStart < 0) {
                 continue;
@@ -2653,17 +3013,8 @@ public final class LowcodeVueTextUtil {
             if (closeParen < 0) {
                 continue;
             }
-            int end = closeParen + 1;
-            if (end < script.length() && script.charAt(end) == ';') {
-                end++;
-            }
-            while (end < script.length() && (script.charAt(end) == ' ' || script.charAt(end) == '\t')) {
-                end++;
-            }
-            while (end < script.length() && (script.charAt(end) == '\n' || script.charAt(end) == '\r')) {
-                end++;
-            }
-            decls.add(new ConstDeclLine(name, script.substring(blockStart, end), blockStart, end));
+            int end = endOfConstStatement(script, closeParen + 1);
+            addConstDeclIfAbsent(byName, name, script.substring(blockStart, end), blockStart, end);
         }
 
         // 收集有花括号的箭头函数声明，如 const handleQuickCreate = () => { ... }
@@ -2674,25 +3025,339 @@ public final class LowcodeVueTextUtil {
         while (fnMatcher.find()) {
             String name = fnMatcher.group(1);
             int blockStart = indexOfLineStart(script, fnMatcher.start());
+            if (!isTopLevelCodePosition(script, blockStart)) {
+                continue;
+            }
             int openBrace = fnMatcher.end() - 1;
             int closeBrace = findMatchingBraceEnd(script, openBrace);
             if (closeBrace < 0) {
                 continue;
             }
-            int end = closeBrace + 1;
-            if (end < script.length() && script.charAt(end) == ';') {
-                end++;
-            }
-            while (end < script.length() && (script.charAt(end) == ' ' || script.charAt(end) == '\t')) {
-                end++;
-            }
-            while (end < script.length() && (script.charAt(end) == '\n' || script.charAt(end) == '\r')) {
-                end++;
-            }
-            decls.add(new ConstDeclLine(name, script.substring(blockStart, end), blockStart, end));
+            int end = endOfConstStatement(script, closeBrace + 1);
+            addConstDeclIfAbsent(byName, name, script.substring(blockStart, end), blockStart, end);
         }
 
+        // 普通对象字面量：const queryFilters = { ... }
+        Pattern objectPattern = Pattern.compile(
+                "(?m)^[ \\t]*const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*\\{",
+                Pattern.MULTILINE);
+        Matcher objectMatcher = objectPattern.matcher(script);
+        while (objectMatcher.find()) {
+            String name = objectMatcher.group(1);
+            int blockStart = indexOfLineStart(script, objectMatcher.start());
+            if (!isTopLevelCodePosition(script, blockStart)) {
+                continue;
+            }
+            int openBrace = script.indexOf('{', objectMatcher.start());
+            if (openBrace < 0) {
+                continue;
+            }
+            int closeBrace = findMatchingBraceEnd(script, openBrace);
+            if (closeBrace < 0) {
+                continue;
+            }
+            int end = endOfConstStatement(script, closeBrace + 1);
+            addConstDeclIfAbsent(byName, name, script.substring(blockStart, end), blockStart, end);
+        }
+
+        // 数组字面量：const columns = [ ... ]
+        Pattern arrayPattern = Pattern.compile(
+                "(?m)^[ \\t]*const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*\\[",
+                Pattern.MULTILINE);
+        Matcher arrayMatcher = arrayPattern.matcher(script);
+        while (arrayMatcher.find()) {
+            String name = arrayMatcher.group(1);
+            int blockStart = indexOfLineStart(script, arrayMatcher.start());
+            if (!isTopLevelCodePosition(script, blockStart)) {
+                continue;
+            }
+            int openBracket = script.indexOf('[', arrayMatcher.start());
+            if (openBracket < 0) {
+                continue;
+            }
+            int closeBracket = findMatchingBracketEnd(script, openBracket);
+            if (closeBracket < 0) {
+                continue;
+            }
+            int end = endOfConstStatement(script, closeBracket + 1);
+            addConstDeclIfAbsent(byName, name, script.substring(blockStart, end), blockStart, end);
+        }
+
+        // 兜底：任意 const name = ...（覆盖 Object.assign / 三元 / 标识符赋值等）
+        Pattern anyConstPattern = Pattern.compile(
+                "(?m)^[ \\t]*const\\s+([a-zA-Z_$][\\w$]*)\\s*=",
+                Pattern.MULTILINE);
+        Matcher anyMatcher = anyConstPattern.matcher(script);
+        while (anyMatcher.find()) {
+            String name = anyMatcher.group(1);
+            if (HOIST_TDZ_SKIP_NAMES.contains(name) || byName.containsKey(name)) {
+                continue;
+            }
+            int blockStart = indexOfLineStart(script, anyMatcher.start());
+            if (!isTopLevelCodePosition(script, blockStart)) {
+                continue;
+            }
+            int end = resolveGeneralConstDeclEnd(script, anyMatcher.end());
+            if (end < 0 || end <= blockStart) {
+                continue;
+            }
+            addConstDeclIfAbsent(byName, name, script.substring(blockStart, end), blockStart, end);
+        }
+
+        decls.addAll(byName.values());
         return decls;
+    }
+
+    /**
+     * 从 {@code =} 之后解析到语句结束（顶层分号，或括号平衡后的换行 ASI）。
+     */
+    private static int resolveGeneralConstDeclEnd(String script, int afterEquals) {
+        if (StringUtils.isEmpty(script) || afterEquals < 0 || afterEquals >= script.length()) {
+            return -1;
+        }
+        int i = afterEquals;
+        while (i < script.length() && Character.isWhitespace(script.charAt(i)) && script.charAt(i) != '\n'
+                && script.charAt(i) != '\r') {
+            i++;
+        }
+        if (i >= script.length()) {
+            return -1;
+        }
+        int paren = 0;
+        int brace = 0;
+        int bracket = 0;
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        boolean escape = false;
+        boolean inLineComment = false;
+        boolean inBlockComment = false;
+        boolean seenValue = false;
+        for (; i < script.length(); i++) {
+            char c = script.charAt(i);
+            char next = i + 1 < script.length() ? script.charAt(i + 1) : '\0';
+            if (inLineComment) {
+                if (c == '\n' || c == '\r') {
+                    inLineComment = false;
+                    if (seenValue && paren == 0 && brace == 0 && bracket == 0) {
+                        return endOfConstStatement(script, i);
+                    }
+                }
+                continue;
+            }
+            if (inBlockComment) {
+                if (c == '*' && next == '/') {
+                    inBlockComment = false;
+                    i++;
+                }
+                continue;
+            }
+            if (escape) {
+                escape = false;
+                continue;
+            }
+            if (inSingle) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '\'') {
+                    inSingle = false;
+                }
+                continue;
+            }
+            if (inDouble) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '"') {
+                    inDouble = false;
+                }
+                continue;
+            }
+            if (inTemplate) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '`') {
+                    inTemplate = false;
+                }
+                continue;
+            }
+            if (c == '/' && next == '/') {
+                inLineComment = true;
+                i++;
+                continue;
+            }
+            if (c == '/' && next == '*') {
+                inBlockComment = true;
+                i++;
+                continue;
+            }
+            if (c == '\'') {
+                inSingle = true;
+                seenValue = true;
+                continue;
+            }
+            if (c == '"') {
+                inDouble = true;
+                seenValue = true;
+                continue;
+            }
+            if (c == '`') {
+                inTemplate = true;
+                seenValue = true;
+                continue;
+            }
+            if (c == '(') {
+                paren++;
+                seenValue = true;
+                continue;
+            }
+            if (c == ')') {
+                paren = Math.max(0, paren - 1);
+                continue;
+            }
+            if (c == '{') {
+                brace++;
+                seenValue = true;
+                continue;
+            }
+            if (c == '}') {
+                brace = Math.max(0, brace - 1);
+                continue;
+            }
+            if (c == '[') {
+                bracket++;
+                seenValue = true;
+                continue;
+            }
+            if (c == ']') {
+                bracket = Math.max(0, bracket - 1);
+                continue;
+            }
+            if (c == ';' && paren == 0 && brace == 0 && bracket == 0) {
+                return endOfConstStatement(script, i + 1);
+            }
+            if ((c == '\n' || c == '\r') && seenValue && paren == 0 && brace == 0 && bracket == 0) {
+                return endOfConstStatement(script, i);
+            }
+            if (!Character.isWhitespace(c)) {
+                seenValue = true;
+            }
+        }
+        return seenValue ? script.length() : -1;
+    }
+
+    private static void addConstDeclIfAbsent(Map<String, ConstDeclLine> byName, String name, String text,
+            int start, int end) {
+        byName.putIfAbsent(name, new ConstDeclLine(name, text, start, end));
+    }
+
+    private static int endOfConstStatement(String script, int afterTokenEnd) {
+        int end = afterTokenEnd;
+        if (end < script.length() && script.charAt(end) == ';') {
+            end++;
+        }
+        while (end < script.length() && (script.charAt(end) == ' ' || script.charAt(end) == '\t')) {
+            end++;
+        }
+        while (end < script.length() && (script.charAt(end) == '\n' || script.charAt(end) == '\r')) {
+            end++;
+        }
+        return end;
+    }
+
+    private static int findMatchingBracketEnd(String text, int openBracketIndex) {
+        if (text == null || openBracketIndex < 0 || openBracketIndex >= text.length()
+                || text.charAt(openBracketIndex) != '[') {
+            return -1;
+        }
+        int depth = 0;
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        boolean escape = false;
+        for (int i = openBracketIndex; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (escape) {
+                escape = false;
+                continue;
+            }
+            if (inSingle) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '\'') {
+                    inSingle = false;
+                }
+                continue;
+            }
+            if (inDouble) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '"') {
+                    inDouble = false;
+                }
+                continue;
+            }
+            if (inTemplate) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '`') {
+                    inTemplate = false;
+                }
+                continue;
+            }
+            if (c == '\'') {
+                inSingle = true;
+                continue;
+            }
+            if (c == '"') {
+                inDouble = true;
+                continue;
+            }
+            if (c == '`') {
+                inTemplate = true;
+                continue;
+            }
+            if (c == '[') {
+                depth++;
+            } else if (c == ']') {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /** 被提升的声明按依赖排序：若 A 初始化体引用 B，则 B 排在 A 前。 */
+    private static void sortHoistByDependency(List<ConstDeclLine> toHoist) {
+        if (toHoist.size() <= 1) {
+            return;
+        }
+        toHoist.sort((a, b) -> Integer.compare(a.start, b.start));
+        // 循环依赖时 bubble sort 会来回交换导致死循环，限制轮次后保留源码顺序兜底
+        int maxPasses = toHoist.size() * toHoist.size();
+        for (int pass = 0; pass < maxPasses; pass++) {
+            boolean swapped = false;
+            for (int i = 0; i < toHoist.size() - 1; i++) {
+                ConstDeclLine left = toHoist.get(i);
+                ConstDeclLine right = toHoist.get(i + 1);
+                if (declReferencesName(left.text, right.name)) {
+                    toHoist.set(i, right);
+                    toHoist.set(i + 1, left);
+                    swapped = true;
+                }
+            }
+            if (!swapped) {
+                return;
+            }
+        }
+    }
+
+    private static boolean declReferencesName(String declText, String name) {
+        if (StringUtils.isEmpty(declText) || StringUtils.isEmpty(name) || HOIST_TDZ_SKIP_NAMES.contains(name)) {
+            return false;
+        }
+        return Pattern.compile("\\b" + Pattern.quote(name) + "\\b").matcher(declText).find();
     }
 
     /**
@@ -2716,12 +3381,135 @@ public final class LowcodeVueTextUtil {
                 break;
             }
             if (isInsideImportLine(script, pos) || isOnConstDeclLineForName(script, pos, name)
-                    || isInsideCommentLine(script, pos)) {
+                    || isInsideCommentLine(script, pos) || isObjectPropertyKeyAt(script, pos, name)
+                    || isInsideConstArrowFunctionBody(script, pos)) {
                 continue;
             }
             return pos;
         }
         return -1;
+    }
+
+    /** script setup 顶层（花括号深度为 0）。 */
+    private static boolean isTopLevelCodePosition(String script, int pos) {
+        return braceDepthAt(script, pos) == 0;
+    }
+
+    /**
+     * 引用落在 {@code const fn = () => { ... }} 函数体内时，调用方尚未执行，不构成 TDZ。
+     */
+    private static boolean isInsideConstArrowFunctionBody(String script, int pos) {
+        if (StringUtils.isEmpty(script) || pos < 0 || pos >= script.length()) {
+            return false;
+        }
+        Pattern fnPattern = Pattern.compile(
+                "(?m)^[ \\t]*const\\s+([a-zA-Z_$][\\w$]*)\\s*=\\s*(async\\s*)?\\([^)]*\\)\\s*=>\\s*\\{",
+                Pattern.MULTILINE);
+        Matcher fnMatcher = fnPattern.matcher(script);
+        while (fnMatcher.find()) {
+            int openBrace = fnMatcher.end() - 1;
+            int closeBrace = findMatchingBraceEnd(script, openBrace);
+            if (closeBrace >= 0 && pos > openBrace && pos <= closeBrace) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static int braceDepthAt(String script, int pos) {
+        if (StringUtils.isEmpty(script) || pos <= 0) {
+            return 0;
+        }
+        int limit = Math.min(pos, script.length());
+        int depth = 0;
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        boolean inLineComment = false;
+        boolean inBlockComment = false;
+        boolean escape = false;
+        for (int i = 0; i < limit; i++) {
+            char c = script.charAt(i);
+            char next = i + 1 < limit ? script.charAt(i + 1) : '\0';
+            if (inLineComment) {
+                if (c == '\n' || c == '\r') {
+                    inLineComment = false;
+                }
+                continue;
+            }
+            if (inBlockComment) {
+                if (c == '*' && next == '/') {
+                    inBlockComment = false;
+                    i++;
+                }
+                continue;
+            }
+            if (escape) {
+                escape = false;
+                continue;
+            }
+            if (inSingle) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '\'') {
+                    inSingle = false;
+                }
+                continue;
+            }
+            if (inDouble) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '"') {
+                    inDouble = false;
+                }
+                continue;
+            }
+            if (inTemplate) {
+                if (c == '\\') {
+                    escape = true;
+                } else if (c == '`') {
+                    inTemplate = false;
+                }
+                continue;
+            }
+            if (c == '/' && next == '/') {
+                inLineComment = true;
+                i++;
+                continue;
+            }
+            if (c == '/' && next == '*') {
+                inBlockComment = true;
+                i++;
+                continue;
+            }
+            if (c == '\'') {
+                inSingle = true;
+                continue;
+            }
+            if (c == '"') {
+                inDouble = true;
+                continue;
+            }
+            if (c == '`') {
+                inTemplate = true;
+                continue;
+            }
+            if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth = Math.max(0, depth - 1);
+            }
+        }
+        return depth;
+    }
+
+    /** 对象属性键 {@code name:} 不是对绑定的引用，避免误报 TDZ。 */
+    private static boolean isObjectPropertyKeyAt(String script, int pos, String name) {
+        int after = pos + name.length();
+        while (after < script.length() && Character.isWhitespace(script.charAt(after))) {
+            after++;
+        }
+        return after < script.length() && script.charAt(after) == ':';
     }
 
     private static boolean isOnConstDeclLineForName(String script, int pos, String name) {

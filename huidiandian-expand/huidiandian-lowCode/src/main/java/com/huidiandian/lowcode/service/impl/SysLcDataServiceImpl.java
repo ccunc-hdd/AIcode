@@ -1,6 +1,7 @@
 package com.huidiandian.lowcode.service.impl;
 
 import com.huidiandian.lowcode.constant.LowCodeConstants;
+import com.huidiandian.lowcode.util.LcQueryOpSupport;
 
 import java.math.BigDecimal;
 import java.util.Arrays;
@@ -328,6 +329,9 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
                     safeData.remove(columnName);
                 }
             }
+
+            // 透传比较运算符后缀参数：col_ne / col_gt / col_gte / col_lt / col_lte / col_start / col_end
+            LcQueryOpSupport.putCompareOpParams(columnName, data, safeData);
         }
         return safeData;
     }

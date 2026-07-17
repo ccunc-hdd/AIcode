@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import com.huidiandian.ai.domain.vo.AgentConfirmReqVo;
 import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
 import com.huidiandian.ai.service.ILowcodeAgentService;
 import com.huidiandian.common.annotation.RateLimiter;
@@ -46,5 +47,13 @@ public class LowcodeAgentController extends BaseController {
     public AjaxResult cancel(@RequestBody AgentConvertReqVo vo) {
         lowcodeAgentService.cancelConversionAgent(vo);
         return success();
+    }
+
+    /**
+     * 一键编写中途确认：分区表映射 / SQL 字段映射
+     */
+    @PostMapping("/confirmMapping")
+    public AjaxResult confirmMapping(@RequestBody AgentConfirmReqVo vo) {
+        return lowcodeAgentService.confirmMapping(vo);
     }
 }
