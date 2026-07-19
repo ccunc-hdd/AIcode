@@ -17,6 +17,7 @@ public class LowcodeAgentProperties {
     private final Llm llm = new Llm();
     private final Build build = new Build();
     private final Write write = new Write();
+    private final TemplateCodegenExperiment templateCodegenExperiment = new TemplateCodegenExperiment();
 
     public Executor getExecutor() {
         return executor;
@@ -36,6 +37,26 @@ public class LowcodeAgentProperties {
 
     public Write getWrite() {
         return write;
+    }
+
+    public TemplateCodegenExperiment getTemplateCodegenExperiment() {
+        return templateCodegenExperiment;
+    }
+
+    /**
+     * 确定性模板出码对照实验（默认关闭，不接生产 W3 提交流程）。
+     */
+    public static class TemplateCodegenExperiment {
+        /** 是否启用对照实验执行（不影响默认 pure_model W3） */
+        private boolean enabled = false;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
     }
 
     public static class Executor {
@@ -229,6 +250,12 @@ public class LowcodeAgentProperties {
         /** 用户确认等待超时（分钟） */
         private int mappingConfirmTimeoutMinutes = 30;
 
+        /**
+         * W2 按需 Schema linking：按 W1 mapping 表集合缩小附录 B。
+         * 关闭后保持全量注入，便于对比与回滚。
+         */
+        private boolean schemaLinkingEnabled = true;
+
         public boolean isAutoUnpackLcComponents() {
             return autoUnpackLcComponents;
         }
@@ -307,6 +334,27 @@ public class LowcodeAgentProperties {
 
         public void setMappingConfirmTimeoutMinutes(int mappingConfirmTimeoutMinutes) {
             this.mappingConfirmTimeoutMinutes = mappingConfirmTimeoutMinutes;
+        }
+
+        public boolean isSchemaLinkingEnabled() {
+            return schemaLinkingEnabled;
+        }
+
+        public void setSchemaLinkingEnabled(boolean schemaLinkingEnabled) {
+            this.schemaLinkingEnabled = schemaLinkingEnabled;
+        }
+
+        /**
+         * W3 静态/构建失败后的 AI 修复最大轮数（不含首次生成），默认 2。
+         */
+        private int vueAiRepairMax = 2;
+
+        public int getVueAiRepairMax() {
+            return vueAiRepairMax;
+        }
+
+        public void setVueAiRepairMax(int vueAiRepairMax) {
+            this.vueAiRepairMax = vueAiRepairMax;
         }
     }
 }

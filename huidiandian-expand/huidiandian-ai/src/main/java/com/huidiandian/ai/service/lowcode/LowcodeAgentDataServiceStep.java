@@ -1,16 +1,11 @@
 package com.huidiandian.ai.service.lowcode;
 
-import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import com.alibaba.fastjson2.JSON;
-import com.alibaba.fastjson2.JSONArray;
-import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
@@ -18,14 +13,18 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentPromptFactory;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeDataServiceHelper;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDataServicePersister;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDataServicePersister.DraftSaveResult;
+import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
-import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
-import com.huidiandian.lowcode.service.ISysLcDataServiceService;
 
 /**
- * 低代码 Agent 数据服务 JSON 生成与持久化。
+ * 低代码 Agent 数据服务 JSON 生成与草稿持久化。
+ * <p>
+ * 生成阶段只写 {@code sys_lc_data_service_draft}；正式表由
+ * {@link LowcodeWriteFinalCommitService} 在流水线门禁全部通过后随 Vue 一起提交。
  *
  * @author huidiandian
  */
@@ -48,7 +47,7 @@ public class LowcodeAgentDataServiceStep {
     private LowcodeAgentPromptFactory promptFactory;
 
     @Autowired
-    private ISysLcDataServiceService sysLcDataServiceService;
+    private PageOptimizeDataServicePersister draftPersister;
 
     public List<SysLcDataService> run(LowcodeConversionContext ctx, String step12Result) {
         return run(ctx, step12Result, null);
@@ -93,68 +92,68 @@ public class LowcodeAgentDataServiceStep {
     }
 
     /**
-     * 纯增量落库：不删不替；code 已存在则跳过；仅 insert 新服务。
+     * 将内存中的数据服务写入草稿表（不写正式表）。
+     * <p>
+     * 纯增量：正式表已存在的 code 跳过；同 batch(=sessionId)+code pending 幂等 upsert。
+     *
+     * @return 成功写入草稿条数
      */
-    public void persist(LowcodeConversionContext ctx, List<SysLcDataService> services) {
+    public int saveDrafts(LowcodeConversionContext ctx, List<SysLcDataService> services) {
         SysLcPageSource source = ctx.getSource();
         if (services == null || services.isEmpty()) {
-            sseHelper.sendProgress(ctx.getEmitter(), "info", "无需新增数据服务。");
-            sseHelper.sendProgress(ctx.getEmitter(), "dataServiceSaved", "0");
-            return;
+            sseHelper.sendProgress(ctx.getEmitter(), "info", "无需写入数据服务草稿。");
+            return 0;
         }
-        sseHelper.sendProgress(ctx.getEmitter(), "progress", "正在增量注册自定义数据服务...");
+        if (source == null || source.getId() == null || StringUtils.isEmpty(ctx.getSessionId())) {
+            throw new ServiceException("缺少 pageId/sessionId，无法写入数据服务草稿");
+        }
+        sseHelper.sendProgress(ctx.getEmitter(), "progress", "正在将数据服务写入草稿（不写正式表）...");
 
-        Map<String, SysLcDataService> uniqueByCode = new LinkedHashMap<>();
         for (SysLcDataService service : services) {
-            if (service != null && StringUtils.isNotEmpty(service.getCode())) {
-                uniqueByCode.put(service.getCode(), service);
-            }
-        }
-
-        List<SysLcDataService> toInsert = new ArrayList<>();
-        int skipped = 0;
-        for (SysLcDataService s : uniqueByCode.values()) {
-            if (sysLcDataServiceService.selectSysLcDataServiceByCode(s.getCode()) != null) {
-                skipped++;
+            if (service == null || StringUtils.isEmpty(service.getCode())) {
                 continue;
             }
-            toInsert.add(s);
+            service.setName(dataServiceHelper.resolveChineseServiceName(service.getCode(), service.getName()));
         }
 
-        if (toInsert.isEmpty()) {
+        String username = source.getCreateBy() != null ? source.getCreateBy() : "admin";
+        // 一键编写显式 batchId = sessionId
+        String batchId = ctx.getSessionId();
+        DraftSaveResult result = draftPersister.saveDraftsFromServicesWithResult(
+                services, ctx.getSessionId(), source.getId(), batchId,
+                username, true, msg -> sseHelper.sendProgress(ctx.getEmitter(), "info", msg));
+        int saved = result.getSavedCount();
+        if (!result.isComplete()) {
+            throw new ServiceException("本轮数据服务草稿未完整写入，拒绝继续生成页面");
+        }
+        if (result.isAllSkippedExisting()) {
             sseHelper.sendProgress(ctx.getEmitter(), "info",
-                    "数据服务均为已存在编码，已跳过 " + skipped + " 个，未做删除或覆盖。");
-            sseHelper.sendProgress(ctx.getEmitter(), "dataServiceSaved", "0");
+                    "本轮数据服务均已存在于正式表，按纯增量语义无需写入草稿。");
+            return 0;
+        }
+        sseHelper.sendProgress(ctx.getEmitter(), "info",
+                "数据服务草稿写入完成：pending " + saved + " 个（同 batch 重试幂等覆盖）。");
+        return saved;
+    }
+
+    /**
+     * 流水线失败、取消或提交异常时将 pending 标记 rejected，保留历史、不写正式表。
+     */
+    public void discardDrafts(LowcodeConversionContext ctx) {
+        if (ctx == null || ctx.getSource() == null || ctx.getSource().getId() == null
+                || StringUtils.isEmpty(ctx.getSessionId())) {
             return;
         }
-
-        for (SysLcDataService s : toInsert) {
-            s.setId(IdUtils.getSnowflakeId());
-            s.setPageId(source.getId());
-            s.setType("2");
-            s.setStatus("0");
-            s.setDelFlag("0");
-            s.setCreateBy(source.getCreateBy() != null ? source.getCreateBy() : "admin");
-            s.setUpdateBy(source.getUpdateBy() != null ? source.getUpdateBy() : "admin");
-            s.setName(dataServiceHelper.resolveChineseServiceName(s.getCode(), s.getName()));
-
-            JSONObject aiConfig = new JSONObject();
-            aiConfig.put("selectedModules", new JSONArray());
-            aiConfig.put("functionType", "select");
-            aiConfig.put("queryOutput", "list");
-            aiConfig.put("pageSize", 10);
-            aiConfig.put("listSize", 10);
-            aiConfig.put("promptText", "");
-            aiConfig.put("aiSql", s.getCustomSql());
-
-            JSONObject configObj = new JSONObject();
-            configObj.put("aiConfig", aiConfig);
-            s.setConfigJson(configObj.toJSONString());
+        try {
+            int discarded = draftPersister.rejectDrafts(
+                    ctx.getSessionId(), ctx.getSource().getId(), ctx.getSessionId());
+            if (discarded > 0) {
+                sseHelper.sendProgress(ctx.getEmitter(), "info",
+                        "已标记 rejected 数据服务草稿 " + discarded + " 条（未写入正式表）。");
+            }
+        } catch (Exception ex) {
+            sseHelper.sendProgress(ctx.getEmitter(), "warning",
+                    "清理数据服务草稿失败（正式表未写入）: " + ex.getMessage());
         }
-        sysLcDataServiceService.batchInsertSysLcDataService(toInsert);
-        sseHelper.sendProgress(ctx.getEmitter(), "info",
-                "数据服务增量注册成功：新增 " + toInsert.size() + " 个"
-                        + (skipped > 0 ? "，跳过已存在 " + skipped + " 个" : "") + "。");
-        sseHelper.sendProgress(ctx.getEmitter(), "dataServiceSaved", String.valueOf(toInsert.size()));
     }
 }

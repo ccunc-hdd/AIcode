@@ -5,6 +5,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
+import com.huidiandian.ai.service.lowcode.pipeline.ArtifactStore;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 
@@ -18,6 +19,9 @@ public class LowcodeConversionContext {
     private final AgentConvertReqVo vo;
     private final SseEmitter emitter;
     private final String sessionId;
+    /** 全链路追踪 ID，默认与 sessionId 相同 */
+    private final String traceId;
+    private final ArtifactStore artifactStore = new ArtifactStore();
     private SysLcPageSource source;
 
     /** 步骤 1.1b 页面布局 JSON（&lt;page-layout&gt;） */
@@ -38,6 +42,11 @@ public class LowcodeConversionContext {
     private final AtomicInteger stepCounter = new AtomicInteger(0);
 
     /**
+     * 结构化 SSE 事件单调递增序号（从 1 起）。
+     */
+    private final AtomicInteger eventSeq = new AtomicInteger(0);
+
+    /**
      * 流水线主步骤总数，运行前由 Pipeline 根据实际执行路径设置。
      * 默认值 3 对应一键编写流程（W1 → W2 → W3）。
      */
@@ -47,6 +56,7 @@ public class LowcodeConversionContext {
         this.vo = vo;
         this.emitter = emitter;
         this.sessionId = sessionId;
+        this.traceId = sessionId;
     }
 
     /**
@@ -87,6 +97,25 @@ public class LowcodeConversionContext {
     public String currentStepLabel() {
         int current = stepCounter.get();
         return "[" + current + "/" + totalSteps + "]";
+    }
+
+    /**
+     * 分配下一个结构化 SSE 事件序号（单调递增，从 1 起）。
+     */
+    public int nextEventSeq() {
+        return eventSeq.incrementAndGet();
+    }
+
+    public int getEventSeq() {
+        return eventSeq.get();
+    }
+
+    public ArtifactStore getArtifactStore() {
+        return artifactStore;
+    }
+
+    public String getTraceId() {
+        return traceId;
     }
 
     public AgentConvertReqVo getVo() {

@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Set;
 
 import org.junit.jupiter.api.Test;
 
@@ -130,5 +131,42 @@ class PageOptimizeDataServicePersisterTest {
         assertEquals("api_new_001", created.getName());
         assertEquals("admin", created.getCreateBy());
         assertFalse(created.getConfigJson().isEmpty());
+    }
+
+    @Test
+    void actionConstants_areAddAndModify() {
+        assertEquals("add", PageOptimizeDataServicePersister.ACTION_ADD);
+        assertEquals("modify", PageOptimizeDataServicePersister.ACTION_MODIFY);
+    }
+
+    @Test
+    void validateResponseContract_rejectsMissingAlias() {
+        SysLcDataService exist = new SysLcDataService();
+        exist.setResParamsJson("[{\"name\":\"reportyear\"},{\"name\":\"infotype\"},{\"name\":\"status\"}]");
+        String err = PageOptimizeDataServicePersister.validateResponseContract(
+                "api_native_nav_tree",
+                "SELECT t.reportyear AS reportyear, t.infotype AS infotype FROM t",
+                new SysLcDataService(),
+                exist);
+        assertNotNull(err);
+        assertTrue(err.contains("status"));
+    }
+
+    @Test
+    void validateResponseContract_acceptsCaseAsStatus() {
+        SysLcDataService exist = new SysLcDataService();
+        exist.setResParamsJson("[{\"name\":\"reportyear\"},{\"name\":\"infotype\"},{\"name\":\"status\"}]");
+        String sql = "SELECT t.reportyear AS reportyear, t.infotype AS infotype, "
+                + "CASE WHEN t.audit_status='2' THEN '已完成' ELSE '未开始' END AS status FROM t";
+        assertNull(PageOptimizeDataServicePersister.validateResponseContract(
+                "api_native_nav_tree", sql, new SysLcDataService(), exist));
+    }
+
+    @Test
+    void extractSelectAliases_readsAsAliases() {
+        Set<String> aliases = PageOptimizeDataServicePersister.extractSelectAliases(
+                "SELECT a AS reportyear, CASE WHEN 1=1 THEN 2 END AS status FROM t");
+        assertTrue(aliases.contains("reportyear"));
+        assertTrue(aliases.contains("status"));
     }
 }

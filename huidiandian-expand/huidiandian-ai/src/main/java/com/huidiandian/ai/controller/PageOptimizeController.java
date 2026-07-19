@@ -7,14 +7,21 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+import com.huidiandian.ai.domain.vo.PageOptimizeAcceptReqVo;
+import com.huidiandian.ai.domain.vo.PageOptimizeDraftDiffVo;
 import com.huidiandian.ai.domain.vo.PageOptimizeReqVo;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeBuildServiceClient;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueScriptFixer;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeAcceptService;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeAccessService;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDataServiceContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDataServicePersister;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDraftOnlyOutcome;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeFieldNameCorrector;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePatchApplier;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePromptHelper;
@@ -22,6 +29,7 @@ import com.huidiandian.ai.util.PromptVarsUtil;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentLlmClient;
 import com.huidiandian.common.core.controller.BaseController;
 import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcModelColumn;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
@@ -45,8 +53,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /**
@@ -102,6 +108,15 @@ public class PageOptimizeController extends BaseController {
     @Autowired
     private PageOptimizeDataServicePersister dataServicePersister;
 
+    @Autowired
+    private PageOptimizeDataServiceContextHelper dataServiceContextHelper;
+
+    @Autowired
+    private PageOptimizeAcceptService pageOptimizeAcceptService;
+
+    @Autowired
+    private PageOptimizeAccessService pageOptimizeAccessService;
+
     /** 与 spring.mvc.async.request-timeout、一键编写 SSE 超时对齐，默认 20 分钟 */
     @Value("${ai.agent.sse-timeout-ms:1200000}")
     private long sseTimeoutMs;
@@ -126,13 +141,39 @@ public class PageOptimizeController extends BaseController {
             return emitter;
         }
 
-        // 主线程获取用户名，避免子线程 ThreadLocal 安全上下文丢失
+        // 主线程获取用户与会话，避免子线程 ThreadLocal 安全上下文丢失
         String username = getUsername();
+        Long ownerUserId = getUserId();
+        final String sessionId = StringUtils.isNotEmpty(vo.getSessionId())
+                ? vo.getSessionId()
+                : UUID.randomUUID().toString().replace("-", "");
+        final String batchId = StringUtils.isNotEmpty(vo.getBatchId())
+                ? vo.getBatchId()
+                : UUID.randomUUID().toString().replace("-", "");
 
+        Long pageId;
+        try {
+            pageId = Long.valueOf(vo.getTemplateId());
+        } catch (NumberFormatException e) {
+            sseHelper.sendProgress(emitter, "error", "页面模板 ID 无效");
+            sseHelper.completeEmitter(emitter);
+            return emitter;
+        }
+        try {
+            pageOptimizeAccessService.bindSessionForOptimize(sessionId, pageId, ownerUserId, username);
+        } catch (ServiceException ex) {
+            sseHelper.sendProgress(emitter, "error",
+                    ex.getCode() != null && ex.getCode() == 403 ? ex.getMessage() : ("会话绑定失败: " + ex.getMessage()));
+            sseHelper.completeEmitter(emitter);
+            return emitter;
+        }
+
+        final Long boundPageId = pageId;
+        final Long boundOwnerUserId = ownerUserId;
         lowcodeAgentExecutor.execute(() -> {
             try {
                 // 1. 获取页面源码与模板数据
-                SysLcPageSource page = sysLcDynamicPageService.selectSourceById(Long.valueOf(vo.getTemplateId()));
+                SysLcPageSource page = sysLcDynamicPageService.selectSourceById(boundPageId);
                 if (page == null) {
                     sseHelper.sendProgress(emitter, "error", "未找到页面模板（ID: " + vo.getTemplateId() + "）");
                     sseHelper.completeEmitter(emitter);
@@ -148,7 +189,14 @@ public class PageOptimizeController extends BaseController {
                 // 优先用编辑器传入的当前源码，避免 DB 未保存/过期版本导致 SEARCH 对不上或回填无变化
                 String workingVue = resolveWorkingVueSource(vo, page);
                 String lcListSlotContext = buildLcListSlotContext(vo.getLcListSlotInfo());
-                String dataServiceContext = buildDataServiceContext(vo.getSelectedDataServices(), vo.getRequirement());
+                String dataServiceContext = dataServiceContextHelper.buildContext(
+                        page, workingVue, vo.getSelectedDataServices(), vo.getRequirement());
+                Set<String> recognizedCodes = dataServiceContextHelper.collectServiceCodes(
+                        vo.getSelectedDataServices(), vo.getRequirement(), workingVue);
+                if (!recognizedCodes.isEmpty()) {
+                    sseHelper.sendProgress(emitter, "progress",
+                            "已识别本页数据服务: " + String.join("、", recognizedCodes));
+                }
                 Map<String, String> commentToColumn = new LinkedHashMap<>();
                 Set<String> allowedColumns = new LinkedHashSet<>();
                 fillFieldCorrectionMaps(page, vo, commentToColumn, allowedColumns);
@@ -202,16 +250,24 @@ public class PageOptimizeController extends BaseController {
                 if (StringUtils.isEmpty(result)) {
                     sseHelper.sendProgress(emitter, "error", "AI 优化未返回有效结果");
                 } else {
-                    // 1. 解析并入库/更新 AI 自动生成的数据服务（merge + SQL 校验）
+                    // 1. 解析并写入数据服务草稿（Accept 前不写正式表；同 batch 重试幂等）
+                    //    写入冲突 / 唯一键冲突等硬失败须中止本轮，禁止假成功
+                    int draftSavedCount = 0;
                     try {
-                        dataServicePersister.persistFromAiOutput(
+                        draftSavedCount = dataServicePersister.saveDraftsFromAiOutput(
                                 result,
-                                Long.valueOf(vo.getTemplateId()),
+                                sessionId,
+                                boundPageId,
+                                batchId,
                                 username,
+                                boundOwnerUserId,
+                                page,
                                 msg -> sseHelper.sendProgress(emitter, "progress", msg));
                     } catch (Exception ex) {
-                        log.error("页面优化保存数据服务发生异常", ex);
-                        sseHelper.sendProgress(emitter, "progress", "⚠️ 数据服务保存失败，将继续应用页面补丁: " + ex.getMessage());
+                        log.error("页面优化保存数据服务草稿发生异常，本轮中止", ex);
+                        sseHelper.sendProgress(emitter, "error",
+                                "数据服务草稿保存失败，本轮已中止: " + ex.getMessage());
+                        return;
                     }
 
                     // 2. 应用 SEARCH/REPLACE；若模型误返回整页 Vue 则降级整页替换
@@ -219,6 +275,7 @@ public class PageOptimizeController extends BaseController {
                     PageOptimizePatchApplier.ApplyResult applyResult =
                             PageOptimizePatchApplier.apply(originalVue, result);
                     if (applyResult.getAppliedCount() > 0) {
+                        emitPatchApplyStatus(emitter, applyResult);
                         sseHelper.sendProgress(emitter, "progress",
                                 "已成功应用 " + applyResult.getAppliedCount() + " 处增量修改");
                         if (!applyResult.getErrors().isEmpty()) {
@@ -233,24 +290,49 @@ public class PageOptimizeController extends BaseController {
                                     "已按模型字段白名单纠回 AI 臆造的字段英文名");
                         }
                         if (corrected.equals(originalVue)) {
-                            sseHelper.sendProgress(emitter, "error",
-                                    "补丁已解析但替换结果与原文相同（可能 SEARCH/REPLACE 内容一致），页面无实际变化");
+                            // 补丁结果与原文相同：有草稿则仍 success（仅 DS 审阅）；否则 error
+                            if (PageOptimizeDraftOnlyOutcome.shouldSucceedWhenVueUnchanged(draftSavedCount)) {
+                                sseHelper.sendProgress(emitter, "progress",
+                                        "页面源码无变化，但已写入 " + draftSavedCount
+                                                + " 个数据服务草稿，进入审阅");
+                                emitOptimizeSuccessIfValid(
+                                        emitter, originalVue, systemPrompt, userPrompt,
+                                        sessionId, batchId, boundOwnerUserId, boundPageId, true);
+                            } else {
+                                sseHelper.sendProgress(emitter, "error",
+                                        "补丁已解析但替换结果与原文相同（可能 SEARCH/REPLACE 内容一致），"
+                                                + "且无数据服务草稿，页面无实际变化");
+                            }
                         } else {
-                            emitOptimizeSuccessIfValid(emitter, corrected, systemPrompt, userPrompt);
+                            emitOptimizeSuccessIfValid(
+                                    emitter, corrected, systemPrompt, userPrompt, sessionId, batchId,
+                                    boundOwnerUserId, boundPageId, false);
                         }
                     } else if (PageOptimizePatchApplier.parsePatches(result).isEmpty() && looksLikeFullVue(result)) {
+                        emitFullPageReplaceStatus(emitter);
                         String fullVue = LowcodeVueTextUtil.cleanCodeBlock(result);
                         sseHelper.sendProgress(emitter, "progress",
                                 "未解析到差异块，但识别到完整 Vue，已按整页结果回填");
                         String corrected = PageOptimizeFieldNameCorrector.correct(
                                 fullVue, commentToColumn, allowedColumns, vo.getRequirement());
-                        emitOptimizeSuccessIfValid(emitter, corrected, systemPrompt, userPrompt);
+                        boolean vueUnchanged = corrected.equals(originalVue);
+                        if (vueUnchanged
+                                && !PageOptimizeDraftOnlyOutcome.shouldSucceedWhenVueUnchanged(draftSavedCount)) {
+                            sseHelper.sendProgress(emitter, "error",
+                                    "整页结果与原文相同，且无数据服务草稿，页面无实际变化");
+                        } else {
+                            emitOptimizeSuccessIfValid(
+                                    emitter, corrected, systemPrompt, userPrompt,
+                                    sessionId, batchId, boundOwnerUserId, boundPageId, vueUnchanged);
+                        }
                     } else {
+                        emitPatchApplyStatus(emitter, applyResult);
                         String errDetail = applyResult.getErrors().isEmpty()
                                 ? "未能应用任何差异块"
                                 : String.join("；", applyResult.getErrors());
                         log.warn("页面优化补丁失败 templateId={} detail={} preview={}",
                                 vo.getTemplateId(), errDetail, previewAiOutput(result));
+                        // 补丁解析/应用失败：即使已有草稿也不改成 success（避免掩盖补丁失败）
                         sseHelper.sendProgress(emitter, "error",
                                 "页面补丁应用失败：" + errDetail
                                         + "。AI 输出预览：" + previewAiOutput(result));
@@ -364,20 +446,34 @@ public class PageOptimizeController extends BaseController {
 
     /**
      * 回填前做 Vite SFC 语法校验；失败则尝试一次补丁修复，仍失败则取消回填，避免把缺闭合标签等坏代码写入编辑器。
+     *
+     * @param vueUnchanged true 表示候选与原文相同（仅数据服务草稿可审阅场景）
      */
     private void emitOptimizeSuccessIfValid(SseEmitter emitter, String candidate,
-            String systemPrompt, String userPrompt) {
+            String systemPrompt, String userPrompt, String sessionId, String batchId, Long ownerUserId,
+            Long pageId, boolean vueUnchanged) {
         String validated = ensureVueCompiles(emitter, candidate, systemPrompt, userPrompt);
         if (StringUtils.isEmpty(validated)) {
             return;
         }
         String resultId = UUID.randomUUID().toString().replace("-", "");
         String cacheKey = PAGE_OPTIMIZE_RESULT_KEY + resultId;
-        redisCache.setCacheObject(cacheKey, validated, 30, TimeUnit.MINUTES);
-        Map<String, Object> payload = new HashMap<>(4);
+        Map<String, Object> cached = new HashMap<>(8);
+        cached.put("vueSource", validated);
+        cached.put("ownerUserId", ownerUserId);
+        cached.put("sessionId", sessionId);
+        cached.put("pageId", pageId);
+        redisCache.setCacheObject(cacheKey, cached, 30, TimeUnit.MINUTES);
+        Map<String, Object> payload = new HashMap<>(8);
         payload.put("resultId", resultId);
+        payload.put("sessionId", sessionId);
+        payload.put("batchId", batchId);
         payload.put("sourceLength", validated.length());
-        sseHelper.sendEvent(emitter, "success", "AI 优化完成，请审阅 Diff 对比", payload);
+        payload.put("vueUnchanged", vueUnchanged);
+        String message = vueUnchanged
+                ? "页面源码无变化，请审阅数据服务草稿"
+                : "AI 优化完成，请审阅 Diff 对比";
+        sseHelper.sendEvent(emitter, "success", message, payload);
     }
 
     /**
@@ -682,11 +778,7 @@ public class PageOptimizeController extends BaseController {
     }
 
     private static boolean looksLikeFullVue(String raw) {
-        if (StringUtils.isEmpty(raw)) {
-            return false;
-        }
-        String cleaned = LowcodeVueTextUtil.cleanCodeBlock(raw).toLowerCase();
-        return cleaned.contains("<template") && (cleaned.contains("</template>") || cleaned.contains("<script"));
+        return LowcodeVueTextUtil.looksLikeVueSfc(raw);
     }
 
     /**
@@ -712,6 +804,22 @@ public class PageOptimizeController extends BaseController {
             return null;
         }
         return LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script);
+    }
+
+    /**
+     * 在最终 success/error 前推送本轮 Patch 结构化状态（前端看板驱动，不解析中文文案）。
+     */
+    private void emitPatchApplyStatus(SseEmitter emitter, PageOptimizePatchApplier.ApplyResult applyResult) {
+        Map<String, Object> payload = PageOptimizePatchApplier.buildPatchStatusPayload(applyResult);
+        sseHelper.sendEvent(emitter, PageOptimizePatchApplier.EVENT_PATCH_APPLY_STATUS, "补丁应用状态", payload);
+    }
+
+    /**
+     * 整页 Vue 降级：明确标记为 full_page，不伪造逐 Patch 成功列表。
+     */
+    private void emitFullPageReplaceStatus(SseEmitter emitter) {
+        Map<String, Object> payload = PageOptimizePatchApplier.buildFullPageStatusPayload();
+        sseHelper.sendEvent(emitter, PageOptimizePatchApplier.EVENT_PATCH_APPLY_STATUS, "整页替换", payload);
     }
 
     private static String previewAiOutput(String raw) {
@@ -821,87 +929,6 @@ public class PageOptimizeController extends BaseController {
     }
 
     /**
-     * 将用户在修改需求中引用的数据服务拼接为 Prompt 节。
-     * 用户通过 `数据服务[编码]` 标记服务，并在需求正文中描述用途，AI 需据此增补页面代码。
-     */
-    private String buildDataServiceContext(List<Map<String, Object>> selectedList, String requirement) {
-        Set<String> codes = collectMentionedDataServiceCodes(selectedList, requirement);
-        if (codes.isEmpty()) {
-            return "";
-        }
-        StringBuilder sb = new StringBuilder();
-        sb.append("### 2.6 用户在修改需求中引用的关联数据服务\n");
-        sb.append("用户已通过 `数据服务[编码]` 标记以下接口，并在「修改需求说明」中描述了各服务的用途。"
-                + "请仔细阅读修改需求正文，理解每个数据服务要做什么（如静默执行、控制显隐、触发其他接口、展示数据等），"
-                + "然后在页面代码中增补对应的 getLcData 调用与 UI 逻辑。\n");
-        sb.append("标准调用方式：`import { getLcData } from '@/api/lc/dataService'`，"
-                + "`const res = await getLcData('{code}', params)`，返回数据在 `res.data` 中。\n\n");
-
-        for (String code : codes) {
-            SysLcDataService service = sysLcDataServiceService.selectSysLcDataServiceByCode(code);
-            if (service == null) {
-                sb.append("#### 数据服务: `").append(code).append("`\n");
-                sb.append("- **说明**: 用户在需求中引用了该编码，请按需求描述集成调用逻辑。\n\n");
-                continue;
-            }
-
-            sb.append("#### 数据服务: ").append(service.getName()).append(" (`").append(code).append("`)\n");
-            if (StringUtils.isNotEmpty(service.getRequirementDesc())) {
-                sb.append("- **服务需求描述**: ").append(service.getRequirementDesc()).append("\n");
-            }
-            if (StringUtils.isNotEmpty(service.getCustomSql())) {
-                sb.append("- **SQL**:\n```sql\n").append(service.getCustomSql()).append("\n```\n");
-            }
-            if (StringUtils.isNotEmpty(service.getReqParamsJson())) {
-                sb.append("- **请求参数定义**: ").append(service.getReqParamsJson()).append("\n");
-            }
-            if (StringUtils.isNotEmpty(service.getResParamsJson())) {
-                sb.append("- **响应字段定义**: ").append(service.getResParamsJson()).append("\n");
-            }
-            sb.append("- **标准调用示例**:\n```javascript\n");
-            sb.append("import { getLcData } from '@/api/lc/dataService'\n\n");
-            sb.append("const res = await getLcData('").append(code).append("', {\n");
-            sb.append("  // 按请求参数定义传入\n");
-            sb.append("})\n");
-            sb.append("// 返回数据: res.data\n");
-            sb.append("```\n");
-            sb.append("- **实现要求**: 请根据修改需求说明中对该服务的描述，在页面代码中增补对应逻辑。\n");
-            appendServiceColumnLabels(sb, code);
-            sb.append("\n");
-        }
-        return sb.toString();
-    }
-
-    /**
-     * 从提交列表与修改需求正文中收集 `数据服务[编码]` 引用。
-     */
-    private Set<String> collectMentionedDataServiceCodes(List<Map<String, Object>> selectedList, String requirement) {
-        Set<String> codes = new LinkedHashSet<>();
-        if (selectedList != null) {
-            for (Map<String, Object> item : selectedList) {
-                if (item == null || item.get("code") == null) {
-                    continue;
-                }
-                String code = String.valueOf(item.get("code")).trim();
-                if (StringUtils.isNotEmpty(code)) {
-                    codes.add(code);
-                }
-            }
-        }
-        if (StringUtils.isNotEmpty(requirement)) {
-            Pattern pattern = Pattern.compile("数据服务\\[([^\\]]+)\\]");
-            Matcher matcher = pattern.matcher(requirement);
-            while (matcher.find()) {
-                String code = matcher.group(1).trim();
-                if (StringUtils.isNotEmpty(code)) {
-                    codes.add(code);
-                }
-            }
-        }
-        return codes;
-    }
-
-    /**
      * 查询指定数据服务（自定义SQL接口）的响应字段映射并追加到 Prompt。
      * 优先读 resParamsJson 中配置的字段；若未配置则降级执行 customSql LIMIT 0 从结果集元数据获取列名。
      */
@@ -1007,13 +1034,150 @@ public class PageOptimizeController extends BaseController {
             return error("结果 ID 不能为空");
         }
         String cacheKey = PAGE_OPTIMIZE_RESULT_KEY + resultId;
-        String vueSource = redisCache.getCacheObject(cacheKey);
+        Object cachedObj = redisCache.getCacheObject(cacheKey);
+        if (cachedObj == null) {
+            return error("优化结果已过期或不存在，请重新发起优化");
+        }
+        String vueSource;
+        if (cachedObj instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> cached = (Map<String, Object>) cachedObj;
+            Object ownerObj = cached.get("ownerUserId");
+            Long ownerUserId = ownerObj instanceof Number ? ((Number) ownerObj).longValue() : null;
+            try {
+                pageOptimizeAccessService.assertResultOwner(ownerUserId, getUserId());
+            } catch (ServiceException ex) {
+                return forbiddenOrError(ex);
+            }
+            vueSource = cached.get("vueSource") != null ? String.valueOf(cached.get("vueSource")) : null;
+        } else if (cachedObj instanceof String) {
+            // 兼容旧缓存：无归属信息，拒绝读取以避免 IDOR
+            return AjaxResult.error(403, "优化结果缺少归属信息，请重新发起优化");
+        } else {
+            return error("优化结果格式无效，请重新发起优化");
+        }
         if (StringUtils.isEmpty(vueSource)) {
             return error("优化结果已过期或不存在，请重新发起优化");
         }
         Map<String, Object> data = new HashMap<>(2);
         data.put("vueSource", vueSource);
         return AjaxResult.success(data);
+    }
+
+    /**
+     * 查询当前 session/page/batch 草稿 Diff（before=base_json，after=draft_json）。
+     */
+    @GetMapping("/optimize/draft-diffs")
+    public AjaxResult listDraftDiffs(@RequestParam("sessionId") String sessionId,
+            @RequestParam("templateId") String templateId,
+            @RequestParam("batchId") String batchId) {
+        if (StringUtils.isEmpty(sessionId) || StringUtils.isEmpty(templateId) || StringUtils.isEmpty(batchId)) {
+            return error("sessionId、templateId、batchId 不能为空");
+        }
+        Long pageId;
+        try {
+            pageId = Long.valueOf(templateId);
+        } catch (NumberFormatException e) {
+            return error("templateId 无效");
+        }
+        try {
+            pageOptimizeAccessService.assertCanView(sessionId, pageId, getUserId());
+            List<PageOptimizeDraftDiffVo> diffs = dataServicePersister.listDraftDiffs(
+                    sessionId, pageId, batchId, getUserId());
+            Map<String, Object> data = new HashMap<>(2);
+            data.put("diffs", diffs);
+            return AjaxResult.success(data);
+        } catch (ServiceException e) {
+            return forbiddenOrError(e);
+        } catch (Exception e) {
+            log.error("查询草稿 Diff 失败 sessionId={} pageId={} batchId={}", sessionId, pageId, batchId, e);
+            return error("查询失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 采纳本轮优化：同一事务保存候选 Vue 源码并合并当前批次数据服务草稿。
+     */
+    @PostMapping("/optimize/accept")
+    public AjaxResult acceptOptimize(@RequestBody PageOptimizeAcceptReqVo vo) {
+        if (vo == null || StringUtils.isEmpty(vo.getSessionId()) || StringUtils.isEmpty(vo.getTemplateId())) {
+            return error("sessionId 与 templateId 不能为空");
+        }
+        if (StringUtils.isEmpty(vo.getBatchId())) {
+            return error("batchId 不能为空（页面优化必须指定批次，避免误提交其他轮次）");
+        }
+        if (StringUtils.isEmpty(vo.getVueSource())) {
+            return error("vueSource 不能为空");
+        }
+        Long pageId;
+        try {
+            pageId = Long.valueOf(vo.getTemplateId());
+        } catch (NumberFormatException e) {
+            return error("templateId 无效");
+        }
+        try {
+            Long userId = getUserId();
+            pageOptimizeAccessService.assertCanEdit(vo.getSessionId(), pageId, userId);
+            int count = pageOptimizeAcceptService.acceptVueAndDrafts(
+                    vo.getSessionId(), pageId, vo.getBatchId(), vo.getVueSource(), getUsername(), userId);
+            Map<String, Object> data = new HashMap<>(2);
+            data.put("committedCount", count);
+            String msg = count > 0
+                    ? "已保存页面并提交 " + count + " 个数据服务草稿"
+                    : "已保存页面（无待提交草稿）";
+            return AjaxResult.success(msg, data);
+        } catch (ServiceException e) {
+            return forbiddenOrError(e);
+        } catch (Exception e) {
+            log.error("采纳页面优化失败 sessionId={} pageId={} batchId={}",
+                    vo.getSessionId(), pageId, vo.getBatchId(), e);
+            return error("采纳失败: " + e.getMessage());
+        }
+    }
+
+    /**
+     * 放弃数据服务草稿：标记 rejected，保留历史，不改正式表。
+     * <p>
+     * 常规：必须带 batchId，仅拒绝当前批次；结束会话可显式 {@code rejectAllPending=true}。
+     */
+    @PostMapping("/optimize/reject")
+    public AjaxResult rejectOptimize(@RequestBody PageOptimizeAcceptReqVo vo) {
+        if (vo == null || StringUtils.isEmpty(vo.getSessionId()) || StringUtils.isEmpty(vo.getTemplateId())) {
+            return error("sessionId 与 templateId 不能为空");
+        }
+        boolean rejectAll = Boolean.TRUE.equals(vo.getRejectAllPending());
+        if (!rejectAll && StringUtils.isEmpty(vo.getBatchId())) {
+            return error("batchId 不能为空（页面优化必须指定批次，避免误操作其他轮次）");
+        }
+        Long pageId;
+        try {
+            pageId = Long.valueOf(vo.getTemplateId());
+        } catch (NumberFormatException e) {
+            return error("templateId 无效");
+        }
+        try {
+            Long userId = getUserId();
+            pageOptimizeAccessService.assertCanEdit(vo.getSessionId(), pageId, userId);
+            int count = rejectAll
+                    ? dataServicePersister.rejectAllPendingDrafts(vo.getSessionId(), pageId, userId)
+                    : dataServicePersister.rejectDrafts(vo.getSessionId(), pageId, vo.getBatchId(), userId);
+            Map<String, Object> data = new HashMap<>(2);
+            data.put("discardedCount", count);
+            return AjaxResult.success(count > 0 ? "已拒绝 " + count + " 个数据服务草稿" : "无待拒绝草稿", data);
+        } catch (ServiceException e) {
+            return forbiddenOrError(e);
+        } catch (Exception e) {
+            log.error("拒绝数据服务草稿失败 sessionId={} pageId={} batchId={} rejectAll={}",
+                    vo.getSessionId(), pageId, vo.getBatchId(), rejectAll, e);
+            return error("丢弃失败: " + e.getMessage());
+        }
+    }
+
+    private AjaxResult forbiddenOrError(ServiceException e) {
+        if (e.getCode() != null && e.getCode() == 403) {
+            return AjaxResult.error(403, e.getMessage());
+        }
+        return error(e.getMessage());
     }
 
     /**

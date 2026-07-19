@@ -7,13 +7,19 @@ console.log("#################################################");
 console.log("##          LOWCODE BUILD SERVICE              ##");
 console.log("#################################################");
 
-const { buildPage, validateVueSource } = require('./build.js');
+const { buildPage, validateVueSource, getDefaultOutputDir } = require('./build.js');
 const {
     unpackVueSource,
     finalizeStaticFieldExpansion,
     getLowcodeDir,
     assertLowcodeComponentsAvailable,
 } = require('./unpack.js');
+const {
+    readArtifactIndex,
+    deleteArtifactById,
+    validateArtifactId,
+    validateSourceHash,
+} = require('./artifact.js');
 
 const app = express();
 app.use(cors());
@@ -121,7 +127,7 @@ app.post('/build', async (req, res) => {
         return res.status(401).json({ error: "Unauthorized access" });
     }
 
-    const { pageCode, version, vueSource, category } = req.body;
+    const { pageCode, version, vueSource, category, artifactId, sourceHash, appId } = req.body;
 
     if (!pageCode || !version || !vueSource) {
         logToFile(`[ERROR] Missing required fields in request`);
@@ -143,11 +149,49 @@ app.post('/build', async (req, res) => {
         return res.status(400).json({ error: "Invalid version parameter" });
     }
 
+    if (artifactId != null && artifactId !== '') {
+        if (!validateArtifactId(artifactId)) {
+            logToFile(`[SECURITY ERROR] Invalid artifactId: ${artifactId}`);
+            return res.status(400).json({ error: "Invalid artifactId parameter" });
+        }
+        if (!sourceHash || !validateSourceHash(sourceHash)) {
+            return res.status(400).json({ error: "sourceHash (sha256 hex) is required when artifactId is provided" });
+        }
+        if (appId != null && appId !== '' && !secureRegex.test(String(appId))) {
+            return res.status(400).json({ error: "Invalid appId parameter" });
+        }
+    }
+
     try {
-        logToFile(`[BUILD] Building ${pageCode}@${version}...`);
-        const resultDist = await buildPage(pageCode, version, vueSource, category, logToFile);
-        res.json({ success: true, distFile: resultDist, message: "Build completed successfully" });
+        logToFile(`[BUILD] Building ${pageCode}@${version}${artifactId ? ' artifact=' + artifactId : ''}...`);
+        const buildOptions = artifactId
+            ? { artifactId, sourceHash, appId: appId || null }
+            : {};
+        const result = await buildPage(pageCode, version, vueSource, category, logToFile, buildOptions);
+        const distFile = typeof result === 'string' ? result : result.distFile;
+        const payload = {
+            success: true,
+            distFile,
+            message: result && result.idempotent
+                ? 'Build artifact already exists (idempotent)'
+                : 'Build completed successfully',
+        };
+        if (result && result.modulePath) {
+            payload.modulePath = result.modulePath;
+        }
+        if (result && result.artifactId) {
+            payload.artifactId = result.artifactId;
+        }
+        res.json(payload);
     } catch (err) {
+        if (err && err.statusCode === 409) {
+            logToFile(`[BUILD CONFLICT] ${err.message}`);
+            return res.status(409).json({
+                success: false,
+                error: err.message,
+                code: err.code || 'ARTIFACT_HASH_CONFLICT',
+            });
+        }
         logToFile(`[BUILD ERROR] ${err.stack || err.message}`);
         let errorMsg = err.message || String(err);
         if (err.frame) {
@@ -157,6 +201,50 @@ app.post('/build', async (req, res) => {
         }
         errorMsg = stripAnsi(errorMsg);
         res.json({ success: false, error: errorMsg });
+    }
+});
+
+function requireBuildToken(req, res) {
+    const token = req.headers['x-build-token'];
+    const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
+    if (token !== BUILD_SECRET_TOKEN) {
+        logToFile(`[SECURITY ERROR] Unauthorized artifacts attempt`);
+        res.status(401).json({ error: 'Unauthorized access' });
+        return false;
+    }
+    return true;
+}
+
+app.get('/artifacts/:artifactId', (req, res) => {
+    if (!requireBuildToken(req, res)) {
+        return;
+    }
+    const { artifactId } = req.params;
+    if (!validateArtifactId(artifactId)) {
+        return res.status(400).json({ error: 'Invalid artifactId' });
+    }
+    const index = readArtifactIndex(getDefaultOutputDir(), artifactId);
+    if (!index) {
+        return res.status(404).json({ error: 'Artifact not found' });
+    }
+    res.json({ success: true, ...index });
+});
+
+app.delete('/artifacts/:artifactId', (req, res) => {
+    if (!requireBuildToken(req, res)) {
+        return;
+    }
+    const { artifactId } = req.params;
+    if (!validateArtifactId(artifactId)) {
+        return res.status(400).json({ error: 'Invalid artifactId' });
+    }
+    try {
+        const result = deleteArtifactById(getDefaultOutputDir(), artifactId);
+        logToFile(`[ARTIFACT DELETE] artifactId=${artifactId} deleted=${result.deleted}`);
+        res.json({ success: true, deleted: !!result.deleted });
+    } catch (err) {
+        logToFile(`[ARTIFACT DELETE ERROR] ${err.message}`);
+        res.status(500).json({ success: false, error: err.message });
     }
 });
 

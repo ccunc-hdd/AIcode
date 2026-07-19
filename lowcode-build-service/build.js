@@ -2,6 +2,19 @@ const fs = require('fs');
 const path = require('path');
 const { build } = require('vite');
 const { execSync } = require('child_process');
+const {
+  getDefaultOutputDir,
+  resolveBuildPaths,
+  readArtifactIndex,
+  writeArtifactIndex,
+  checkArtifactIdempotency,
+  atomicPublishDir,
+  createHashConflictError,
+  buildModulePath,
+  deleteArtifactById,
+  validateArtifactId,
+  validateSourceHash,
+} = require('./artifact.js');
 
 function extractMissingPackages(vueSource) {
   const packages = new Set();
@@ -702,44 +715,99 @@ function transformVueSource(vueSource, installedPkgs = []) {
   return transformed;
 }
 
-async function buildPage(pageCode, version, vueSource, category = 'default', logToFile) {
-  const baseDir = process.env.OUTPUT_DIR || path.resolve(__dirname, '../huidiandian-ui/public/modules');
-  const workDir = path.resolve(__dirname, 'workspace', `${pageCode}_${version}`);
-  const finalDist = path.join(baseDir, category, pageCode, version);
+/**
+ * @param {string} pageCode
+ * @param {string} version
+ * @param {string} vueSource
+ * @param {string} [category='default']
+ * @param {Function} [logToFile]
+ * @param {{ artifactId?: string, sourceHash?: string, appId?: string }} [options]
+ * @returns {Promise<{ distFile: string, modulePath: string, artifactId?: string, idempotent?: boolean }>}
+ */
+async function buildPage(pageCode, version, vueSource, category = 'default', logToFile, options) {
+  const opts = options && typeof options === 'object' ? options : {};
+  const artifactId = opts.artifactId || null;
+  const sourceHash = opts.sourceHash || null;
+  const appId = opts.appId || null;
+  const logger = typeof logToFile === 'function' ? logToFile : (msg) => console.log(msg);
+
+  const baseDir = getDefaultOutputDir();
+  const paths = resolveBuildPaths({
+    outputDir: baseDir,
+    workspaceRoot: path.resolve(__dirname, 'workspace'),
+    category,
+    pageCode,
+    version,
+    artifactId,
+    appId,
+  });
+  const { workDir, finalDist, modulePath } = paths;
+
+  // 不可变产物：同 artifactId+sourceHash 幂等；同 artifactId 不同 hash → 409
+  if (artifactId) {
+    if (!sourceHash) {
+      throw new Error('sourceHash is required when artifactId is provided');
+    }
+    const existing = readArtifactIndex(baseDir, artifactId);
+    const idempotency = checkArtifactIdempotency(existing, sourceHash);
+    if (idempotency === 'hit') {
+      logger(`[BUILD] Idempotent hit for artifactId=${artifactId}`);
+      return {
+        distFile: existing.path,
+        modulePath: existing.modulePath || modulePath,
+        artifactId,
+        idempotent: true,
+      };
+    }
+    if (idempotency === 'conflict') {
+      throw createHashConflictError(artifactId);
+    }
+  }
+
+  // 产物输出：有 artifactId 时先写临时目录，成功后再原子 rename；禁止 emptyOutDir 清空已有有效目录
+  let buildOutDir = finalDist;
+  let emptyOutDir = true;
+  if (artifactId) {
+    buildOutDir = path.join(
+      path.dirname(finalDist),
+      `.tmp_${artifactId}_${process.pid}_${Date.now()}`
+    );
+    emptyOutDir = true;
+  }
 
   // 1. Prepare Workspace
   if (fs.existsSync(workDir)) {
     fs.rmSync(workDir, { recursive: true });
   }
   fs.mkdirSync(workDir, { recursive: true });
-  fs.mkdirSync(finalDist, { recursive: true });
+  fs.mkdirSync(buildOutDir, { recursive: true });
 
   // 1.5 Auto-install missing packages
   const missingPkgs = extractMissingPackages(vueSource);
   let successfullyInstalled = [];
   if (missingPkgs.length > 0) {
-    logToFile(`[BUILD] Detected missing packages: ${missingPkgs.join(', ')}. Attempting auto-install...`);
+    logger(`[BUILD] Detected missing packages: ${missingPkgs.join(', ')}. Attempting auto-install...`);
     fs.writeFileSync(path.join(workDir, 'package.json'), '{"name": "temp-workspace", "private": true}');
 
     const pkgVersionMap = {};
 
     for (const pkg of missingPkgs) {
       if (pkg === 'v-charts' || pkg === 'vue3-viewerjs') {
-        logToFile(`[BUILD] Skipping npm install for "${pkg}" as it will be fulfilled by high-performance native Vue 3 virtual components.`);
+        logger(`[BUILD] Skipping npm install for "${pkg}" as it will be fulfilled by high-performance native Vue 3 virtual components.`);
         successfullyInstalled.push(pkg);
         continue;
       }
       const installPkg = pkgVersionMap[pkg] || pkg;
       try {
-        logToFile(`[BUILD] Installing package: ${installPkg}...`);
+        logger(`[BUILD] Installing package: ${installPkg}...`);
         execSync(`npm install ${installPkg} --save --legacy-peer-deps`, { cwd: workDir, stdio: 'pipe' });
         successfullyInstalled.push(pkg);
-        logToFile(`[BUILD] Successfully installed package: ${installPkg}.`);
+        logger(`[BUILD] Successfully installed package: ${installPkg}.`);
       } catch (err) {
-        logToFile(`[BUILD WARNING] Failed to install package "${installPkg}". Error: ${err.message}. It will be fallback mocked.`);
+        logger(`[BUILD WARNING] Failed to install package "${installPkg}". Error: ${err.message}. It will be fallback mocked.`);
       }
     }
-    logToFile(`[BUILD] Auto-install complete. Successfully installed: [${successfullyInstalled.join(', ')}].`);
+    logger(`[BUILD] Auto-install complete. Successfully installed: [${successfullyInstalled.join(', ')}].`);
   }
 
   const vueFile = path.join(workDir, 'Page.vue');
@@ -749,7 +817,7 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
   fs.writeFileSync(vueFile, transformedSource);
   fs.writeFileSync(entryFile, `import Page from './Page.vue';\nexport default Page;\nexport { Page };`);
 
-  logToFile(`[BUILD] Building ${pageCode}@${version}...`);
+  logger(`[BUILD] Building ${pageCode}@${version}${artifactId ? ' artifact=' + artifactId : ''}...`);
   // Debug: Print a snippet of transformed source to see what we're building
   if (transformedSource) {
     console.log(`[DEBUG] Transformed Source (first 200 chars): ${transformedSource.substring(0, 200)}...`);
@@ -759,8 +827,8 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
     await build({
       root: workDir,
       build: {
-        outDir: finalDist,
-        emptyOutDir: true,
+        outDir: buildOutDir,
+        emptyOutDir,
         target: 'esnext',
         minify: false,
         cssCodeSplit: false,
@@ -1187,23 +1255,26 @@ export default VueViewer;
     });
   } catch (viteError) {
     console.error('Vite build error:', viteError);
-    logToFile(`[VITE ERROR] ${viteError.stack || viteError.message}`);
+    logger(`[VITE ERROR] ${viteError.stack || viteError.message}`);
+    if (artifactId && buildOutDir !== finalDist && fs.existsSync(buildOutDir)) {
+      try { fs.rmSync(buildOutDir, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+    }
     throw viteError;
   }
 
   // 3. Ensure page.css exists to avoid 404 in host app
   // Sometimes assetFileNames is ignored or hashed anyway, so let's find it.
-  const files = fs.readdirSync(finalDist);
+  const files = fs.readdirSync(buildOutDir);
   const cssFile = files.find(f => f.startsWith('page') && f.endsWith('.css'));
 
   if (cssFile && cssFile !== 'page.css') {
-    fs.renameSync(path.join(finalDist, cssFile), path.join(finalDist, 'page.css'));
+    fs.renameSync(path.join(buildOutDir, cssFile), path.join(buildOutDir, 'page.css'));
   } else if (!cssFile) {
-    fs.writeFileSync(path.join(finalDist, 'page.css'), '/* empty styles */');
+    fs.writeFileSync(path.join(buildOutDir, 'page.css'), '/* empty styles */');
   }
 
   // 4. Generate remoteEntry.js
-  const pageJsPath = path.join(finalDist, 'page.js');
+  const pageJsPath = path.join(buildOutDir, 'page.js');
   if (!fs.existsSync(pageJsPath)) {
     throw new Error(`Build failed: page.js not found at ${pageJsPath}`);
   }
@@ -1258,9 +1329,9 @@ export default VueViewer;
       .replace(/import\s+(\w+)\s+from\s+['"]\/vue-echarts-proxy\.js['"];?/g, 'const $1 = window.__HC_VUE_ECHARTS__ || window.VChart;');
 
     fs.writeFileSync(pageJsPath, jsContent, 'utf-8');
-    logToFile(`[BUILD] Post-build optimization applied successfully to page.js!`);
+    logger(`[BUILD] Post-build optimization applied successfully to page.js!`);
   } catch (err) {
-    logToFile(`[BUILD ERROR] Post-build compilation failed: ${err.message}`);
+    logger(`[BUILD ERROR] Post-build compilation failed: ${err.message}`);
   }
 
   const remoteEntryContent = `// remoteEntry.js for ${pageCode}@${version}
@@ -1274,10 +1345,54 @@ const get = async (module) => {
 const init = () => {};
 export { get, init };`;
 
-  fs.writeFileSync(path.join(finalDist, 'remoteEntry.js'), remoteEntryContent);
-  logToFile(`[BUILD] Build complete. Output in ${finalDist}`);
+  fs.writeFileSync(path.join(buildOutDir, 'remoteEntry.js'), remoteEntryContent);
 
-  return finalDist;
+  let publishedDist = finalDist;
+  if (artifactId) {
+    // 发布前再查一次幂等（并发竞态）
+    const raced = readArtifactIndex(baseDir, artifactId);
+    const racedStatus = checkArtifactIdempotency(raced, sourceHash);
+    if (racedStatus === 'hit') {
+      try { fs.rmSync(buildOutDir, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+      logger(`[BUILD] Idempotent hit after build for artifactId=${artifactId}`);
+      return {
+        distFile: raced.path,
+        modulePath: raced.modulePath || modulePath,
+        artifactId,
+        idempotent: true,
+      };
+    }
+    if (racedStatus === 'conflict') {
+      try { fs.rmSync(buildOutDir, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+      throw createHashConflictError(artifactId);
+    }
+    try {
+      atomicPublishDir(buildOutDir, finalDist);
+    } catch (renameErr) {
+      try { fs.rmSync(buildOutDir, { recursive: true, force: true }); } catch (_) { /* ignore */ }
+      throw renameErr;
+    }
+    writeArtifactIndex(baseDir, artifactId, {
+      path: finalDist,
+      sourceHash,
+      modulePath,
+      category: category || 'default',
+      pageCode,
+      version,
+    });
+    publishedDist = finalDist;
+  }
+
+  logger(`[BUILD] Build complete. Output in ${publishedDist}`);
+
+  const result = {
+    distFile: publishedDist,
+    modulePath,
+  };
+  if (artifactId) {
+    result.artifactId = artifactId;
+  }
+  return result;
 }
 
 /**
@@ -1307,4 +1422,18 @@ function validateVueSource(vueSource) {
   return { success: true };
 }
 
-module.exports = { buildPage, validateVueSource, transformVueSource };
+module.exports = {
+  buildPage,
+  validateVueSource,
+  transformVueSource,
+  buildModulePath,
+  resolveBuildPaths,
+  readArtifactIndex,
+  writeArtifactIndex,
+  checkArtifactIdempotency,
+  deleteArtifactById,
+  atomicPublishDir,
+  validateArtifactId,
+  validateSourceHash,
+  getDefaultOutputDir,
+};

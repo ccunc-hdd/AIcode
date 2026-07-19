@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcPageOptimizeSessionMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.SysLcPageOptimizeSession" id="SysLcPageOptimizeSessionResult">
+        <result property="id" column="id"/>
+        <result property="sessionId" column="session_id"/>
+        <result property="pageId" column="page_id"/>
+        <result property="ownerUserId" column="owner_user_id"/>
+        <result property="ownerUsername" column="owner_username"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="expireTime" column="expire_time"/>
+    </resultMap>
+
+    <select id="selectBySessionId" resultMap="SysLcPageOptimizeSessionResult">
+        select id, session_id, page_id, owner_user_id, owner_username, create_time, update_time, expire_time
+        from sys_lc_page_optimize_session
+        where session_id = #{sessionId}
+        limit 1
+    </select>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcPageOptimizeSession">
+        insert into sys_lc_page_optimize_session (
+            id, session_id, page_id, owner_user_id, owner_username, create_time, update_time, expire_time
+        ) values (
+            #{id}, #{sessionId}, #{pageId}, #{ownerUserId}, #{ownerUsername},
+            #{createTime}, #{updateTime}, #{expireTime}
+        )
+    </insert>
+
+    <update id="updateExpireTime">
+        update sys_lc_page_optimize_session
+        set expire_time = #{expireTime}, update_time = now()
+        where session_id = #{sessionId}
+    </update>
+</mapper>

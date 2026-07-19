@@ -2,8 +2,10 @@ package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Consumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -11,20 +13,28 @@ import java.util.regex.Pattern;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.ai.domain.vo.PageOptimizeDraftDiffVo;
+import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.domain.SysLcDataServiceDraft;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+import com.huidiandian.lowcode.service.ISysLcDataServiceDraftService;
 import com.huidiandian.lowcode.service.ISysLcDataServiceService;
 
 /**
- * 页面优化流程中解析、校验并落库 AI 输出的自定义 SQL 数据服务。
+ * 数据服务草稿持久化：写入 pending 草稿、Accept 合并正式表、Reject 保留历史。
  * <p>
- * 新建：补齐默认字段与 configJson.aiConfig；修改：按非空字段 merge，保留原 config。
+ * 页面优化与一键编写共用；页面优化经 AI 输出解析后写草稿并由用户 Accept，
+ * 一键编写在流水线门禁全部通过后自动 Accept（非人工审阅）。
  */
 @Component
 public class PageOptimizeDataServicePersister {
@@ -33,8 +43,52 @@ public class PageOptimizeDataServicePersister {
 
     private static final Pattern JSON_FENCE = Pattern.compile("```json\\s*([\\s\\S]*?)\\s*```");
 
+    public static final String ACTION_ADD = "add";
+    public static final String ACTION_MODIFY = "modify";
+
+    /**
+     * 草稿写入结果，用于区分纯增量合法跳过与实际写入失败。
+     */
+    public static class DraftSaveResult {
+
+        private final int candidateCount;
+        private final int savedCount;
+        private final int skippedExistingCount;
+        private final int invalidCount;
+
+        DraftSaveResult(int candidateCount, int savedCount, int skippedExistingCount, int invalidCount) {
+            this.candidateCount = candidateCount;
+            this.savedCount = savedCount;
+            this.skippedExistingCount = skippedExistingCount;
+            this.invalidCount = invalidCount;
+        }
+
+        public int getCandidateCount() {
+            return candidateCount;
+        }
+
+        public int getSavedCount() {
+            return savedCount;
+        }
+
+        public int getSkippedExistingCount() {
+            return skippedExistingCount;
+        }
+
+        public boolean isAllSkippedExisting() {
+            return candidateCount > 0 && invalidCount == 0 && candidateCount == skippedExistingCount;
+        }
+
+        public boolean isComplete() {
+            return invalidCount == 0 && candidateCount == savedCount + skippedExistingCount;
+        }
+    }
+
     @Autowired
     private ISysLcDataServiceService sysLcDataServiceService;
+
+    @Autowired
+    private ISysLcDataServiceDraftService draftService;
 
     @Autowired
     private LowcodeDataServiceHelper dataServiceHelper;
@@ -89,41 +143,249 @@ public class PageOptimizeDataServicePersister {
     }
 
     /**
-     * 校验并落库；单条失败仅 warning，不抛出。
+     * 校验并将 AI 输出写入草稿表（不写正式表）。页面优化路径：已存在 code 记为 modify。
      *
-     * @param progress 进度回调（可为 null）
+     * @return 成功写入草稿的条数
      */
-    public void persistFromAiOutput(String aiOutput, Long pageId, String username, Consumer<String> progress) {
+    public int saveDraftsFromAiOutput(String aiOutput, String sessionId, Long pageId, String batchId,
+            String username, Consumer<String> progress) {
+        return saveDraftsFromAiOutput(aiOutput, sessionId, pageId, batchId, username, null, progress);
+    }
+
+    public int saveDraftsFromAiOutput(String aiOutput, String sessionId, Long pageId, String batchId,
+            String username, Long ownerUserId, Consumer<String> progress) {
+        return saveDraftsFromAiOutput(aiOutput, sessionId, pageId, batchId, username, ownerUserId, null, progress);
+    }
+
+    public int saveDraftsFromAiOutput(String aiOutput, String sessionId, Long pageId, String batchId,
+            String username, Long ownerUserId, SysLcPageSource pageSource, Consumer<String> progress) {
         List<SysLcDataService> services = parseFromAiOutput(aiOutput);
         if (services.isEmpty()) {
-            return;
+            return 0;
         }
-        // 同一次输出按 code 去重，后者覆盖前者
+        notify(progress, "检测到 AI 自动生成了 " + services.size() + " 个数据服务配置，正在写入草稿...");
+        return saveDraftsFromServices(
+                services, sessionId, pageId, batchId, username, ownerUserId, false, pageSource, progress);
+    }
+
+    /**
+     * 将已解析的数据服务列表写入草稿表（同 batch+code upsert pending，不写正式表）。
+     *
+     * @param insertOnly true 时跳过正式表已存在的 code（一键编写纯增量语义）；false 时已存在记为 modify
+     * @return 成功写入草稿的条数
+     */
+    public int saveDraftsFromServices(List<SysLcDataService> services, String sessionId, Long pageId,
+            String batchId, String username, boolean insertOnly, Consumer<String> progress) {
+        return saveDraftsFromServices(services, sessionId, pageId, batchId, username, null, insertOnly, progress);
+    }
+
+    public int saveDraftsFromServices(List<SysLcDataService> services, String sessionId, Long pageId,
+            String batchId, String username, Long ownerUserId, boolean insertOnly, Consumer<String> progress) {
+        return saveDraftsFromServices(
+                services, sessionId, pageId, batchId, username, ownerUserId, insertOnly, null, progress);
+    }
+
+    public int saveDraftsFromServices(List<SysLcDataService> services, String sessionId, Long pageId,
+            String batchId, String username, Long ownerUserId, boolean insertOnly, SysLcPageSource pageSource,
+            Consumer<String> progress) {
+        return saveDraftsFromServicesWithResult(
+                services, sessionId, pageId, batchId, username, ownerUserId, insertOnly, pageSource, progress)
+                .getSavedCount();
+    }
+
+    /**
+     * 写入草稿并返回候选、成功、正式表已存在跳过的分类计数。
+     */
+    public DraftSaveResult saveDraftsFromServicesWithResult(List<SysLcDataService> services, String sessionId,
+            Long pageId, String batchId, String username, boolean insertOnly, Consumer<String> progress) {
+        return saveDraftsFromServicesWithResult(
+                services, sessionId, pageId, batchId, username, null, insertOnly, progress);
+    }
+
+    /**
+     * 写入草稿并返回候选、成功、正式表已存在跳过的分类计数。
+     */
+    public DraftSaveResult saveDraftsFromServicesWithResult(List<SysLcDataService> services, String sessionId,
+            Long pageId, String batchId, String username, Long ownerUserId, boolean insertOnly,
+            Consumer<String> progress) {
+        return saveDraftsFromServicesWithResult(
+                services, sessionId, pageId, batchId, username, ownerUserId, insertOnly, null, progress);
+    }
+
+    /**
+     * 写入草稿并返回候选、成功、正式表已存在跳过的分类计数。
+     */
+    public DraftSaveResult saveDraftsFromServicesWithResult(List<SysLcDataService> services, String sessionId,
+            Long pageId, String batchId, String username, Long ownerUserId, boolean insertOnly,
+            SysLcPageSource pageSource, Consumer<String> progress) {
+        if (StringUtils.isEmpty(sessionId) || pageId == null || StringUtils.isEmpty(batchId)) {
+            notify(progress, "⚠️ 缺少 sessionId/pageId/batchId，跳过数据服务草稿写入");
+            return new DraftSaveResult(0, 0, 0, 0);
+        }
+        if (services == null || services.isEmpty()) {
+            return new DraftSaveResult(0, 0, 0, 0);
+        }
         Map<String, SysLcDataService> uniqueByCode = new LinkedHashMap<>();
+        int invalidCount = 0;
         for (SysLcDataService service : services) {
             if (service != null && StringUtils.isNotEmpty(service.getCode())) {
                 uniqueByCode.put(service.getCode(), service);
+            } else {
+                invalidCount++;
             }
         }
         if (uniqueByCode.isEmpty()) {
-            return;
+            return new DraftSaveResult(0, 0, 0, invalidCount);
         }
-        notify(progress, "检测到 AI 自动生成了 " + uniqueByCode.size() + " 个数据服务配置，正在保存/更新至数据库...");
+        int saved = 0;
+        int skippedExisting = 0;
         for (SysLcDataService incoming : uniqueByCode.values()) {
             try {
-                persistOne(incoming, pageId, username, progress);
+                if (insertOnly) {
+                    SysLcDataService exist = sysLcDataServiceService.selectSysLcDataServiceByCode(incoming.getCode());
+                    if (exist != null) {
+                        skippedExisting++;
+                        notify(progress, "数据服务 [" + incoming.getCode() + "] 正式表已存在，跳过草稿（增量）");
+                        continue;
+                    }
+                }
+                if (saveOneDraft(incoming, sessionId, pageId, batchId, username, ownerUserId, pageSource, progress)) {
+                    saved++;
+                }
+            } catch (ServiceException ex) {
+                // 并发冲突 / 参数非法 / 唯一键冲突等：整轮硬失败，禁止假成功
+                throw ex;
+            } catch (DataAccessException ex) {
+                throw new ServiceException(
+                        "数据服务草稿写入失败 [" + incoming.getCode() + "]: " + ex.getMessage());
             } catch (Exception ex) {
-                log.error("页面优化保存数据服务 [{}] 失败", incoming.getCode(), ex);
-                notify(progress, "⚠️ 数据服务 [" + incoming.getCode() + "] 保存失败，已跳过: " + ex.getMessage());
+                log.error("保存数据服务草稿 [{}] 失败", incoming.getCode(), ex);
+                notify(progress, "⚠️ 数据服务草稿 [" + incoming.getCode() + "] 保存失败，已跳过: " + ex.getMessage());
             }
         }
+        if (insertOnly && skippedExisting > 0) {
+            notify(progress, "已跳过正式表已存在编码 " + skippedExisting + " 个");
+        }
+        return new DraftSaveResult(uniqueByCode.size(), saved, skippedExisting, invalidCount);
     }
 
-    private void persistOne(SysLcDataService incoming, Long pageId, String username, Consumer<String> progress) {
+    /**
+     * Accept：将指定批次 pending 草稿合并到正式表，并标记 accepted。
+     *
+     * @return 成功提交条数
+     */
+    @Transactional(rollbackFor = Exception.class)
+    public int acceptDrafts(String sessionId, Long pageId, String batchId, String username) {
+        return acceptDrafts(sessionId, pageId, batchId, username, null);
+    }
+
+    @Transactional(rollbackFor = Exception.class)
+    public int acceptDrafts(String sessionId, Long pageId, String batchId, String username, Long ownerUserId) {
+        if (StringUtils.isEmpty(sessionId) || pageId == null || StringUtils.isEmpty(batchId)) {
+            throw new ServiceException("sessionId/pageId/batchId 不能为空");
+        }
+        List<SysLcDataServiceDraft> drafts = draftService.selectPendingBySessionPageBatchForUpdate(
+                sessionId, pageId, batchId);
+        if (drafts == null || drafts.isEmpty()) {
+            return 0;
+        }
+        if (ownerUserId != null) {
+            for (SysLcDataServiceDraft draft : drafts) {
+                if (draft.getOwnerUserId() != null && !ownerUserId.equals(draft.getOwnerUserId())) {
+                    throw new ServiceException("无权提交他人数据服务草稿", 403);
+                }
+            }
+        }
+        List<SysLcDataService> validServices = new ArrayList<>();
+        for (SysLcDataServiceDraft draft : drafts) {
+            SysLcDataService incoming = restoreFromDraft(draft);
+            if (incoming == null || StringUtils.isEmpty(incoming.getCode())
+                    || StringUtils.isEmpty(incoming.getCustomSql())) {
+                throw new ServiceException("存在无效数据服务草稿，拒绝批量提交");
+            }
+            validServices.add(incoming);
+        }
+        int committed = 0;
+        for (SysLcDataService incoming : validServices) {
+            persistOneFormal(incoming, pageId, username);
+            committed++;
+        }
+        draftService.markAcceptedBySessionPageBatch(sessionId, pageId, batchId, ownerUserId);
+        return committed;
+    }
+
+    /**
+     * Reject：将指定批次 pending 标记为 rejected，保留历史，不改正式表。
+     *
+     * @return 标记条数
+     */
+    public int rejectDrafts(String sessionId, Long pageId, String batchId) {
+        return rejectDrafts(sessionId, pageId, batchId, null);
+    }
+
+    public int rejectDrafts(String sessionId, Long pageId, String batchId, Long ownerUserId) {
+        if (StringUtils.isEmpty(sessionId) || pageId == null || StringUtils.isEmpty(batchId)) {
+            throw new ServiceException("sessionId/pageId/batchId 不能为空");
+        }
+        return draftService.markRejectedBySessionPageBatch(sessionId, pageId, batchId, ownerUserId);
+    }
+
+    /**
+     * 将会话下全部 pending 标记 rejected（结束会话 / 流水线失败清理）。
+     */
+    public int rejectAllPendingDrafts(String sessionId, Long pageId) {
+        return rejectAllPendingDrafts(sessionId, pageId, null);
+    }
+
+    public int rejectAllPendingDrafts(String sessionId, Long pageId, Long ownerUserId) {
+        if (StringUtils.isEmpty(sessionId) || pageId == null) {
+            return 0;
+        }
+        return draftService.markRejectedBySessionAndPage(sessionId, pageId, ownerUserId);
+    }
+
+    /**
+     * 查询指定批次是否存在待提交草稿。
+     */
+    public boolean hasPendingDrafts(String sessionId, Long pageId, String batchId) {
+        if (StringUtils.isEmpty(sessionId) || pageId == null || StringUtils.isEmpty(batchId)) {
+            return false;
+        }
+        List<SysLcDataServiceDraft> drafts = draftService.selectPendingBySessionPageBatch(
+                sessionId, pageId, batchId);
+        return drafts != null && !drafts.isEmpty();
+    }
+
+    /**
+     * 查询批次草稿 Diff（before=base_json，after=draft_json）。
+     */
+    public List<PageOptimizeDraftDiffVo> listDraftDiffs(String sessionId, Long pageId, String batchId) {
+        return listDraftDiffs(sessionId, pageId, batchId, null);
+    }
+
+    public List<PageOptimizeDraftDiffVo> listDraftDiffs(String sessionId, Long pageId, String batchId,
+            Long ownerUserId) {
+        if (StringUtils.isEmpty(sessionId) || pageId == null || StringUtils.isEmpty(batchId)) {
+            throw new ServiceException("sessionId/pageId/batchId 不能为空");
+        }
+        List<SysLcDataServiceDraft> drafts = draftService.selectBySessionPageBatch(
+                sessionId, pageId, batchId, ownerUserId);
+        List<PageOptimizeDraftDiffVo> result = new ArrayList<>();
+        if (drafts == null) {
+            return result;
+        }
+        for (SysLcDataServiceDraft draft : drafts) {
+            result.add(toDiffVo(draft));
+        }
+        return result;
+    }
+
+    private boolean saveOneDraft(SysLcDataService incoming, String sessionId, Long pageId, String batchId,
+            String username, Long ownerUserId, SysLcPageSource pageSource, Consumer<String> progress) {
         String code = incoming.getCode();
         if (dataServiceHelper.isPlaceholderServiceCode(code)) {
             notify(progress, "⚠️ 数据服务编码 [" + code + "] 为占位值，已跳过");
-            return;
+            return false;
         }
 
         SysLcDataService exist = sysLcDataServiceService.selectSysLcDataServiceByCode(code);
@@ -131,24 +393,262 @@ public class PageOptimizeDataServicePersister {
                 ? incoming.getCustomSql()
                 : (exist != null ? exist.getCustomSql() : null);
         if (StringUtils.isEmpty(sqlToValidate)) {
-            notify(progress, "⚠️ 数据服务 [" + code + "] 缺少 customSql，已跳过");
-            return;
+            notify(progress, "数据服务 [" + code + "] 草稿校验失败: 缺少 customSql");
+            return false;
         }
-        String validateResult = sqlHelper.validateSql(sqlToValidate);
+        String validateResult = sqlHelper.validateSql(sqlToValidate, pageSource);
         if (!LowcodeAgentConstants.SQL_VALIDATE_SUCCESS.equals(validateResult)) {
-            notify(progress, "⚠️ 数据服务 [" + code + "] SQL 校验未通过，已跳过: " + validateResult);
-            return;
+            notify(progress, "数据服务 [" + code + "] 草稿校验失败: " + firstValidationError(validateResult));
+            return false;
+        }
+        String contractError = validateResponseContract(code, sqlToValidate, incoming, exist);
+        if (contractError != null) {
+            notify(progress, "数据服务 [" + code + "] 草稿校验失败: " + contractError);
+            return false;
         }
 
+        SysLcDataServiceDraft draft = new SysLcDataServiceDraft();
+        draft.setSessionId(sessionId);
+        draft.setPageId(pageId);
+        draft.setBatchId(batchId);
+        draft.setServiceCode(code);
+        draft.setDraftSql(sqlToValidate);
+        draft.setDraftJson(toDraftJson(incoming));
+        draft.setBaseJson(exist != null ? toDraftJson(exist) : null);
+        draft.setCreateBy(username);
+        draft.setOwnerUserId(ownerUserId);
+        if (exist != null) {
+            draft.setAction(ACTION_MODIFY);
+            draft.setOriginSql(exist.getCustomSql());
+        } else {
+            draft.setAction(ACTION_ADD);
+        }
+        int affectedRows = draftService.upsertPending(draft);
+        if (affectedRows <= 0) {
+            notify(progress, "⚠️ 数据服务 [" + code + "] 草稿写入未更新任何数据");
+            return false;
+        }
+        notify(progress, "数据服务 [" + code + "] 已写入草稿（" + draft.getAction()
+                + "，仅草稿，确认后生效）");
+        return true;
+    }
+
+    /**
+     * 修改已有服务时：SELECT 别名须覆盖现有响应契约（resParamsJson 或旧 SQL 别名）。
+     */
+    static String validateResponseContract(String code, String sql, SysLcDataService incoming,
+            SysLcDataService exist) {
+        Set<String> expected = new LinkedHashSet<>();
+        if (exist != null) {
+            expected.addAll(extractResParamNames(exist.getResParamsJson()));
+            if (expected.isEmpty()) {
+                expected.addAll(extractSelectAliases(exist.getCustomSql()));
+            }
+        }
+        if (incoming != null && StringUtils.isNotEmpty(incoming.getResParamsJson())) {
+            // 若 AI 显式给出新契约，以新旧并集为期望（至少覆盖旧页面消费字段）
+            Set<String> declared = extractResParamNames(incoming.getResParamsJson());
+            if (!declared.isEmpty() && expected.isEmpty()) {
+                expected.addAll(declared);
+            }
+        }
+        if (expected.isEmpty()) {
+            return null;
+        }
+        Set<String> actual = extractSelectAliases(sql);
+        if (actual.isEmpty() && incoming != null) {
+            actual.addAll(extractResParamNames(incoming.getResParamsJson()));
+        }
+        List<String> missing = new ArrayList<>();
+        for (String key : expected) {
+            if (!containsIgnoreCase(actual, key)) {
+                missing.add(key);
+            }
+        }
+        if (missing.isEmpty()) {
+            return null;
+        }
+        return "响应别名缺失（页面可能已消费）: " + String.join(", ", missing)
+                + "；当前 SELECT 别名=" + (actual.isEmpty() ? "无" : String.join(", ", actual))
+                + "。修改服务 [" + code + "] 时须保持原 code，并用 AS 覆盖上述别名。";
+    }
+
+    static Set<String> extractResParamNames(String resParamsJson) {
+        Set<String> names = new LinkedHashSet<>();
+        if (StringUtils.isEmpty(resParamsJson)) {
+            return names;
+        }
+        try {
+            JSONArray array = JSON.parseArray(resParamsJson);
+            if (array == null) {
+                return names;
+            }
+            for (int i = 0; i < array.size(); i++) {
+                JSONObject obj = array.getJSONObject(i);
+                if (obj == null) {
+                    continue;
+                }
+                String name = obj.getString("name");
+                if (StringUtils.isNotEmpty(name)) {
+                    names.add(name);
+                }
+            }
+        } catch (Exception ignored) {
+            // 契约解析失败时跳过，不阻断 SQL 校验本身
+        }
+        return names;
+    }
+
+    static Set<String> extractSelectAliases(String sql) {
+        Set<String> aliases = new LinkedHashSet<>();
+        if (StringUtils.isEmpty(sql)) {
+            return aliases;
+        }
+        Pattern asPattern = Pattern.compile("\\bAS\\s+([a-zA-Z_][a-zA-Z0-9_]*)", Pattern.CASE_INSENSITIVE);
+        Matcher matcher = asPattern.matcher(sql);
+        while (matcher.find()) {
+            aliases.add(matcher.group(1));
+        }
+        return aliases;
+    }
+
+    private static boolean containsIgnoreCase(Set<String> values, String target) {
+        if (values == null || StringUtils.isEmpty(target)) {
+            return false;
+        }
+        for (String value : values) {
+            if (target.equalsIgnoreCase(value)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static String firstValidationError(String validateResult) {
+        if (StringUtils.isEmpty(validateResult)) {
+            return "未知校验错误";
+        }
+        String trimmed = validateResult.trim();
+        int newline = trimmed.indexOf('\n');
+        if (newline > 0) {
+            return trimmed.substring(0, newline).trim();
+        }
+        if (trimmed.length() > 240) {
+            return trimmed.substring(0, 240) + "...";
+        }
+        return trimmed;
+    }
+
+    private void persistOneFormal(SysLcDataService incoming, Long pageId, String username) {
+        String code = incoming.getCode();
+        SysLcDataService exist = sysLcDataServiceService.selectSysLcDataServiceByCode(code);
         if (exist != null) {
             SysLcDataService merged = mergeForUpdate(exist, incoming, username);
-            sysLcDataServiceService.updateSysLcDataService(merged);
-            notify(progress, "数据服务接口 [" + code + "] 已合并更新");
+            int affectedRows = sysLcDataServiceService.updateSysLcDataService(merged);
+            if (affectedRows <= 0) {
+                throw new ServiceException("数据服务 [" + code + "] 更新正式表失败");
+            }
         } else {
             SysLcDataService created = enrichForInsert(incoming, pageId, username);
-            sysLcDataServiceService.insertSysLcDataService(created);
-            notify(progress, "数据服务接口 [" + code + "] 已成功创建");
+            int affectedRows = sysLcDataServiceService.insertSysLcDataService(created);
+            if (affectedRows <= 0) {
+                throw new ServiceException("数据服务 [" + code + "] 写入正式表失败");
+            }
         }
+    }
+
+    static PageOptimizeDraftDiffVo toDiffVo(SysLcDataServiceDraft draft) {
+        PageOptimizeDraftDiffVo vo = new PageOptimizeDraftDiffVo();
+        if (draft == null) {
+            return vo;
+        }
+        vo.setDraftId(draft.getId());
+        vo.setVersionNo(draft.getVersionNo());
+        vo.setBatchId(draft.getBatchId());
+        vo.setServiceCode(draft.getServiceCode());
+        vo.setAction(draft.getAction());
+        vo.setStatus(draft.getStatus());
+        PageOptimizeDraftDiffVo.Snapshot before = toSnapshot(draft.getBaseJson());
+        // 历史/迁移行可能缺 base_json：modify 用 origin_sql 回退 before.customSql
+        if (ACTION_MODIFY.equals(draft.getAction())
+                && StringUtils.isEmpty(before.getCustomSql())
+                && StringUtils.isNotEmpty(draft.getOriginSql())) {
+            before.setCustomSql(draft.getOriginSql());
+            if (StringUtils.isEmpty(before.getName())) {
+                before.setName(draft.getServiceCode());
+            }
+        }
+        vo.setBefore(before);
+        PageOptimizeDraftDiffVo.Snapshot after = toSnapshot(draft.getDraftJson());
+        if (after != null && StringUtils.isEmpty(after.getCustomSql())
+                && StringUtils.isNotEmpty(draft.getDraftSql())) {
+            after.setCustomSql(draft.getDraftSql());
+        }
+        if (after != null && StringUtils.isEmpty(after.getName())) {
+            after.setName(draft.getServiceCode());
+        }
+        vo.setAfter(after);
+        return vo;
+    }
+
+    private static PageOptimizeDraftDiffVo.Snapshot toSnapshot(String json) {
+        PageOptimizeDraftDiffVo.Snapshot snapshot = new PageOptimizeDraftDiffVo.Snapshot();
+        if (StringUtils.isEmpty(json)) {
+            return snapshot;
+        }
+        try {
+            JSONObject obj = JSON.parseObject(json);
+            if (obj == null) {
+                return snapshot;
+            }
+            snapshot.setName(obj.getString("name"));
+            snapshot.setRequirementDesc(obj.getString("requirementDesc"));
+            snapshot.setCustomSql(obj.getString("customSql"));
+            snapshot.setReqParamsJson(obj.getString("reqParamsJson"));
+            snapshot.setResParamsJson(obj.getString("resParamsJson"));
+        } catch (Exception e) {
+            log.warn("解析草稿 Diff 快照失败: {}", e.getMessage());
+        }
+        return snapshot;
+    }
+
+    private static SysLcDataService restoreFromDraft(SysLcDataServiceDraft draft) {
+        if (draft == null) {
+            return null;
+        }
+        if (StringUtils.isNotEmpty(draft.getDraftJson())) {
+            try {
+                SysLcDataService fromJson = JSON.parseObject(draft.getDraftJson(), SysLcDataService.class);
+                if (fromJson != null) {
+                    if (StringUtils.isEmpty(fromJson.getCode())) {
+                        fromJson.setCode(draft.getServiceCode());
+                    }
+                    if (StringUtils.isEmpty(fromJson.getCustomSql())) {
+                        fromJson.setCustomSql(draft.getDraftSql());
+                    }
+                    return fromJson;
+                }
+            } catch (Exception e) {
+                log.warn("解析草稿 JSON 失败，回退 SQL 字段: {}", e.getMessage());
+            }
+        }
+        SysLcDataService fallback = new SysLcDataService();
+        fallback.setCode(draft.getServiceCode());
+        fallback.setCustomSql(draft.getDraftSql());
+        fallback.setName(draft.getServiceCode());
+        return fallback;
+    }
+
+    private static String toDraftJson(SysLcDataService incoming) {
+        JSONObject obj = new JSONObject();
+        obj.put("code", incoming.getCode());
+        obj.put("name", incoming.getName());
+        obj.put("customSql", incoming.getCustomSql());
+        obj.put("reqParamsJson", incoming.getReqParamsJson());
+        obj.put("resParamsJson", incoming.getResParamsJson());
+        obj.put("requirementDesc", incoming.getRequirementDesc());
+        obj.put("status", incoming.getStatus());
+        return obj.toJSONString();
     }
 
     /**

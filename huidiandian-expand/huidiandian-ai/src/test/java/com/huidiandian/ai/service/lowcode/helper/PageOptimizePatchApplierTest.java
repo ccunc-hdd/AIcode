@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
@@ -251,5 +252,134 @@ class PageOptimizePatchApplierTest {
         assertEquals(2, patches.size());
         assertEquals("aaa", patches.get(0).getFind());
         assertEquals("BBB", patches.get(1).getReplace());
+    }
+
+    @Test
+    void apply_statusesAllSuccess() {
+        String source = "aaa\nbbb\n";
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "aaa\n"
+                + "=======\n"
+                + "AAA\n"
+                + ">>>>>>> REPLACE\n"
+                + "<<<<<<< SEARCH\n"
+                + "bbb\n"
+                + "=======\n"
+                + "BBB\n"
+                + ">>>>>>> REPLACE\n";
+
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply(source, ai);
+        assertEquals(2, result.getStatuses().size());
+        assertTrue(result.getStatuses().get(0).isSuccess());
+        assertTrue(result.getStatuses().get(1).isSuccess());
+        assertEquals(1, result.getStatuses().get(0).getIndex());
+        assertEquals(2, result.getStatuses().get(1).getIndex());
+
+        Map<String, Object> payload = PageOptimizePatchApplier.buildPatchStatusPayload(result);
+        assertEquals("patch", payload.get("mode"));
+        assertEquals(2, payload.get("total"));
+        assertEquals(2, payload.get("successCount"));
+        assertEquals(0, payload.get("failCount"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) payload.get("patches");
+        assertEquals(2, items.size());
+        assertEquals(1, items.get(0).get("index"));
+        assertEquals(Boolean.TRUE, items.get(0).get("success"));
+        assertEquals("aaa", items.get(0).get("searchSummary"));
+        assertEquals("AAA", items.get(0).get("replaceSummary"));
+        assertFalse(items.get(0).containsKey("reason"));
+        assertEquals(2, items.get(1).get("index"));
+        assertEquals("bbb", items.get(1).get("searchSummary"));
+        assertEquals("BBB", items.get(1).get("replaceSummary"));
+    }
+
+    @Test
+    void apply_statusesPartialFailureKeepsSuccess() {
+        String source = "aaa\nbbb\n";
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "aaa\n"
+                + "=======\n"
+                + "AAA\n"
+                + ">>>>>>> REPLACE\n"
+                + "<<<<<<< SEARCH\n"
+                + "missing\n"
+                + "=======\n"
+                + "x\n"
+                + ">>>>>>> REPLACE\n";
+
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply(source, ai);
+        assertEquals("AAA\nbbb\n", result.getSource());
+        assertEquals(2, result.getStatuses().size());
+        assertTrue(result.getStatuses().get(0).isSuccess());
+        assertFalse(result.getStatuses().get(1).isSuccess());
+        assertTrue(result.getStatuses().get(1).getReason().contains("未在源码中匹配"));
+
+        Map<String, Object> payload = PageOptimizePatchApplier.buildPatchStatusPayload(result);
+        assertEquals(1, payload.get("successCount"));
+        assertEquals(1, payload.get("failCount"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) payload.get("patches");
+        assertEquals(Boolean.TRUE, items.get(0).get("success"));
+        assertEquals("aaa", items.get(0).get("searchSummary"));
+        assertEquals("AAA", items.get(0).get("replaceSummary"));
+        assertEquals(Boolean.FALSE, items.get(1).get("success"));
+        assertEquals("missing", items.get(1).get("searchSummary"));
+        assertTrue(String.valueOf(items.get(1).get("reason")).contains("未在源码中匹配"));
+    }
+
+    @Test
+    void apply_statusesAllFailure() {
+        String source = "hello\n";
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "nope\n"
+                + "=======\n"
+                + "x\n"
+                + ">>>>>>> REPLACE\n";
+
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply(source, ai);
+        assertFalse(result.isSuccess());
+        assertEquals(1, result.getStatuses().size());
+        assertFalse(result.getStatuses().get(0).isSuccess());
+
+        Map<String, Object> payload = PageOptimizePatchApplier.buildPatchStatusPayload(result);
+        assertEquals(0, payload.get("successCount"));
+        assertEquals(1, payload.get("failCount"));
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) payload.get("patches");
+        assertEquals(1, items.get(0).get("index"));
+        assertEquals(Boolean.FALSE, items.get(0).get("success"));
+        assertEquals("nope", items.get(0).get("searchSummary"));
+        assertEquals("x", items.get(0).get("replaceSummary"));
+        assertTrue(items.get(0).containsKey("reason"));
+    }
+
+    @Test
+    void safeSummary_truncatesAndStripsControlChars() {
+        String longText = "line1\nline2\t" + "x".repeat(200) + "\u0001hidden";
+        String summary = PageOptimizePatchApplier.safeSummary(longText, PageOptimizePatchApplier.SUMMARY_MAX_CHARS);
+        assertTrue(summary.length() <= PageOptimizePatchApplier.SUMMARY_MAX_CHARS + 1);
+        assertTrue(summary.endsWith("…"));
+        assertFalse(summary.contains("\n"));
+        assertFalse(summary.contains("\u0001"));
+        assertTrue(summary.startsWith("line1 line2"));
+    }
+
+    @Test
+    void buildFullPageStatusPayload_doesNotFakePatches() {
+        Map<String, Object> payload = PageOptimizePatchApplier.buildFullPageStatusPayload();
+        assertEquals("full_page", payload.get("mode"));
+        assertEquals(0, payload.get("total"));
+        assertTrue(((List<?>) payload.get("patches")).isEmpty());
+    }
+
+    @Test
+    void buildPatchStatusPayload_includesParseErrorWhenNoPatches() {
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply("src", "no markers");
+        Map<String, Object> payload = PageOptimizePatchApplier.buildPatchStatusPayload(result);
+        assertEquals(0, payload.get("total"));
+        assertTrue(payload.containsKey("parseError"));
     }
 }

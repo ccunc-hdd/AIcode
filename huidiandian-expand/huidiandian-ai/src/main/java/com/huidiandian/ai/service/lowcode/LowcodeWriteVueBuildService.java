@@ -1,5 +1,6 @@
 package com.huidiandian.ai.service.lowcode;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -10,31 +11,37 @@ import org.springframework.stereotype.Service;
 
 import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.ai.adapter.AiGenerationResult;
 import com.huidiandian.ai.config.LowcodeAgentProperties;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
+import com.huidiandian.ai.service.lowcode.helper.AiLowcodeStepQualityLogWriter;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentPromptFactory;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAnalysisValidator;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeArtifactFingerprintHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeBuildServiceClient;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeComponentDocHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeFieldMappingHelper;
-import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeValidator;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueScriptFixer;
+import com.huidiandian.ai.service.lowcode.helper.LowcodePromptVersionHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeUnpackMetadataHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeWritePromptAssembler;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeWriteBlockMarkerHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueBuildErrorCompressor;
+import com.huidiandian.ai.service.lowcode.helper.StepLlmMetrics;
+import com.huidiandian.ai.service.lowcode.pipeline.MappingPlan;
+import com.huidiandian.ai.service.lowcode.pipeline.SqlArtifact;
+import com.huidiandian.ai.service.lowcode.pipeline.StepResult;
+import com.huidiandian.ai.service.lowcode.pipeline.VueArtifact;
 import com.huidiandian.ai.util.PromptVarsUtil;
-import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
-import com.huidiandian.lowcode.dto.PagePublishDTO;
-import com.huidiandian.lowcode.service.SysLcDynamicPageService;
 
 /**
  * 一键编写 W3：生成 lc-* 原生 Vue 页面并校验编译（不合并/不替换旧页面）。
@@ -54,9 +61,6 @@ public class LowcodeWriteVueBuildService {
     private LowcodeAgentLlmClient agentLlmClient;
 
     @Autowired
-    private LowcodeAgentRetryPolicy retryPolicy;
-
-    @Autowired
     private LowcodeAgentPromptFactory promptFactory;
 
     @Autowired
@@ -67,9 +71,6 @@ public class LowcodeWriteVueBuildService {
 
     @Autowired
     private LowcodeComponentDocHelper componentDocHelper;
-
-    @Autowired
-    private LowcodePageContextHelper pageContextHelper;
 
     @Autowired
     private LowcodeVueCodeValidator vueCodeValidator;
@@ -87,9 +88,6 @@ public class LowcodeWriteVueBuildService {
     private LowcodeBuildServiceClient buildServiceClient;
 
     @Autowired
-    private SysLcDynamicPageService sysLcDynamicPageService;
-
-    @Autowired
     private LowcodeAgentProperties agentProperties;
 
     @Autowired
@@ -101,10 +99,33 @@ public class LowcodeWriteVueBuildService {
     @Autowired
     private LowcodeWriteBlockMarkerHelper writeBlockMarkerHelper;
 
+    @Autowired
+    private LowcodePromptVersionHelper promptVersionHelper;
+
+    @Autowired
+    private AiLowcodeStepQualityLogWriter stepQualityLogWriter;
+
+    @Autowired
+    private LowcodeArtifactFingerprintHelper artifactFingerprintHelper;
+
     /**
      * @return 是否成功
      */
     public boolean run(LowcodeConversionContext ctx, String w1Result, List<SysLcDataService> services) {
+        StepResult<VueArtifact> stepResult = runAsStep(ctx, w1Result, services);
+        return stepResult != null && stepResult.isSucceeded();
+    }
+
+    /**
+     * W3 统一步骤：确定性 AutoFix → 静态校验 → dry-run → publish；AI 修复最多 N 轮。
+     */
+    public StepResult<VueArtifact> runAsStep(LowcodeConversionContext ctx, String w1Result,
+            List<SysLcDataService> services) {
+        long startedAt = System.currentTimeMillis();
+        String promptId = LowcodeAgentConstants.PROMPT_ID_WRITE_W3;
+        StepLlmMetrics llmMetrics = new StepLlmMetrics();
+        llmMetrics.bindPrompt(promptId, promptVersionHelper.resolvePromptVersion(promptId));
+
         SysLcPageSource source = ctx.getSource();
         JSONObject mapping = analysisValidator.extractMappingJson(w1Result);
         String jsonText = services == null || services.isEmpty() ? "[]" : JSON.toJSONString(services);
@@ -116,14 +137,14 @@ public class LowcodeWriteVueBuildService {
                 .replace("{lc_component_docs}", componentDocHelper.getWritePipelineComponentDocs());
         String defaultTableName = source != null ? source.getModelTableName() : null;
         String userPrompt = writePromptAssembler.assembleVuePrompt(basePrompt, mapping, defaultTableName);
-        
+
         // 再次运行 replaceAll 以处理布局模块中新引入的任何变量占位符（如 {target_node_detail_templates} 等）
         userPrompt = promptVarsUtil.replaceAll(userPrompt,
                 req.getNodeId(), req.getModuleId(), req.getTemplateId(),
                 req.getColumnId(), req.getDataId(), req.getDataServiceId(), req.getSelectedModelIds());
 
-        sseHelper.sendProgress(ctx.getEmitter(), "progress",
-                ctx.nextStepLabel() + " 正在生成低代码组件原生 Vue 页面...");
+        String stepLabel = ctx.nextStepLabel() + " 正在生成低代码组件原生 Vue 页面...";
+        sseHelper.sendStepStarted(ctx, StepResult.STEP_W3, stepLabel);
 
         String systemPrompt = "你是 Vue 3 低代码页面专家。当前属于「AI一键编写 / 低代码一键编写」流水线：按页面设计说明与 W1 layoutNotes/layoutZones/visualStyle 生成本页专属布局与样式，再嵌入 lc-* 组件；禁止生成纯静态演示页（无 lc-*、全靠 mock）。"
                 + "附录 D 布局模块仅为组件红线，不得覆盖设计说明中的结构与视觉。"
@@ -132,39 +153,66 @@ public class LowcodeWriteVueBuildService {
                 + "待办必须使用 lc-todo-list，操作历史必须使用 lc-audit-record。"
                 + "禁止 Mock 数据区 el-table/el-input。禁止参考任何已有 Vue 源码。"
                 + "lc-list 已内置查询过滤面板，禁止在 lc-list 外部再手写 el-form/queryParams 查询栏。"
+                + "禁止 import echarts、禁止 router.push，跳转请用 lc-button-link。"
                 + "输出完整 .vue 单文件，须含与本页需求匹配的 <style scoped>，不要 Markdown。";
 
         Map<String, String> fieldMapping = fieldMappingHelper.parseFieldMapping(w1Result);
-        int retry = 0;
+        String w1OutputDigest = resolveW1OutputDigest(ctx, mapping);
+        String sqlAggregateDigest = computeSqlAggregateDigest(ctx);
+        String vueInputDigest = artifactFingerprintHelper.digestVueAggregateInput(
+                w1OutputDigest, jsonText, sqlAggregateDigest);
+        prepareVueArtifactForRun(ctx, vueInputDigest);
+
+        StepResult<VueArtifact> cacheHit = tryReuseCachedVue(ctx, vueInputDigest, services, fieldMapping,
+                source, mapping, startedAt, llmMetrics);
+        if (cacheHit != null) {
+            return cacheHit;
+        }
+
+        int maxAiRepair = Math.max(0, agentProperties.getWrite().getVueAiRepairMax());
+        // attempt=0 首次生成；之后每次失败算 1 轮 AI 修复，最多 maxAiRepair 轮
+        int attempt = 0;
+        int aiRepairUsed = 0;
         String lastError = "";
         String lastFailedVueCode = "";
-        while (retry <= retryPolicy.getMaxRetry()) {
+        String lastFullError = "";
+
+        while (true) {
+            if (attempt > 0) {
+                if (aiRepairUsed >= maxAiRepair) {
+                    break;
+                }
+                aiRepairUsed++;
+                sseHelper.sendStepRetrying(ctx, StepResult.STEP_W3, aiRepairUsed,
+                        "W3 AI 修复第 " + aiRepairUsed + "/" + maxAiRepair + " 轮");
+            }
+
             String prompt = userPrompt;
             if (StringUtils.isNotEmpty(lastError)) {
+                String compressed = LowcodeVueBuildErrorCompressor.compress(lastError, lastFailedVueCode);
                 prompt += "\n\n【上次生成未通过校验，请根据以下错误信息修正】\n"
-                        + "错误原因：" + lastError + "\n"
-                        + "上次生成的 Vue 页面代码如下：\n"
-                        + "```vue\n" + lastFailedVueCode + "\n```\n"
-                        + "请你仔细比对上述错误原因与上次生成的 Vue 代码，在保留原有业务逻辑的同时，仅针对报错的部分进行修正后重新输出。";
+                        + compressed;
                 if (lastError.contains("before initialization")) {
                     prompt += "\n⚠️ 修正指导：请确保在 `<script setup>` 中，所有对 `route` 或 `router` 成员的引用（如 `route.query` 等）必须**严格**位于其对应的变量声明语句（如 `const route = useRoute();` 或 `const router = useRouter();`）**之后**！禁止先引用后声明！";
                 }
             }
-            String raw = agentLlmClient.generate("write-w3-vue", systemPrompt, prompt, retry);
+            AiGenerationResult generation = agentLlmClient.generateMeasured("write-w3-vue", systemPrompt, prompt, attempt);
+            llmMetrics.accumulate(generation);
+            String raw = generation.getContent();
             String vueCode = LowcodeVueTextUtil.cleanCodeBlock(raw);
             if (StringUtils.isEmpty(vueCode) || !vueCode.toLowerCase().contains("<template")) {
-                lastError = "未返回有效 Vue 组件";
+                lastFullError = "未返回有效 Vue 组件";
+                lastError = lastFullError;
                 lastFailedVueCode = StringUtils.isNotEmpty(vueCode) ? vueCode : raw;
-                retry++;
+                attempt++;
                 continue;
             }
 
-            // 提取 template、script 和 style 区块并进行修正与变量提升
+            // 确定性 AutoFix（优先于 AI 回灌）
             String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
             String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
             String style = LowcodeVueTextUtil.extractVueBlock(vueCode, "style");
             if (StringUtils.isNotEmpty(script)) {
-                // 规范化表单的 id 和 mode 属性绑定
                 template = vueScriptFixer.normalizeTemplateFormBindings(template, source);
 
                 script = vueScriptFixer.normalizeGeneratedScript(script, template, null, null, jsonText, services, null, fieldMapping, source, null);
@@ -187,12 +235,15 @@ public class LowcodeWriteVueBuildService {
             // 按 W1 的 slot/label 兜底补齐业务区域标记，供页面优化识别
             vueCode = writeBlockMarkerHelper.ensureBusinessBlockMarkers(vueCode, mapping);
 
-            String staticError = vueCodeValidator.validateGeneratedVue(vueCode, services, fieldMapping, source, "");
+            String staticError = vueCodeValidator.validateGeneratedVue(
+                    vueCode, services, fieldMapping, source, "", mapping);
             if (!LowcodeAgentConstants.VUE_VALIDATE_SUCCESS.equals(staticError)) {
+                lastFullError = staticError;
                 lastError = staticError;
                 lastFailedVueCode = vueCode;
-                retry++;
-                log.warn("Vue 静态校验未通过，错误原因: {}，正在重试第 {} 次...", staticError, retry);
+                attempt++;
+                log.warn("Vue 静态校验未通过，错误原因: {}，准备 AI 修复 {}/{}",
+                        staticError, aiRepairUsed + 1, maxAiRepair);
                 sseHelper.sendProgress(ctx.getEmitter(), "warning", "Vue 静态校验未通过，正在重试...");
                 continue;
             }
@@ -200,9 +251,10 @@ public class LowcodeWriteVueBuildService {
             sseHelper.sendProgress(ctx.getEmitter(), "info", "静态校验通过，正在进行 Vite dry-run...");
             String viteResult = buildServiceClient.validateVueSource(vueCode);
             if (!LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(viteResult)) {
-                lastError = "Vite dry-run 失败：" + viteResult;
+                lastFullError = "Vite dry-run 失败：" + viteResult;
+                lastError = lastFullError;
                 lastFailedVueCode = vueCode;
-                retry++;
+                attempt++;
                 continue;
             }
 
@@ -215,35 +267,36 @@ public class LowcodeWriteVueBuildService {
                 try {
                     unpackRes = buildServiceClient.unpackComponents(vueCode, tableMetadata);
                 } catch (Exception ue) {
-                    lastError = "组件解包失败：" + ue.getMessage();
+                    lastFullError = "组件解包失败：" + ue.getMessage();
+                    lastError = lastFullError;
                     lastFailedVueCode = vueCode;
-                    retry++;
+                    attempt++;
                     continue;
                 }
                 if (!unpackRes.isSuccess()) {
-                    lastError = "组件解包失败：" + unpackRes.getError();
+                    lastFullError = "组件解包失败：" + unpackRes.getError();
+                    lastError = lastFullError;
                     lastFailedVueCode = vueCode;
-                    retry++;
-                    log.warn("组件解包失败，正在重试第 {} 次: {}", retry, unpackRes.getError());
+                    attempt++;
+                    log.warn("组件解包失败，准备 AI 修复 {}/{}: {}", aiRepairUsed + 1, maxAiRepair, unpackRes.getError());
                     continue;
                 }
                 if (unpackRes.isUnpacked()) {
                     String unpackedCode = LowcodeVueTextUtil.rewriteRelativeVueComponentImports(
                             unpackRes.getVueSource());
-                    // 解包后 Vite 校验（不再跑 lc 标签静态校验）
                     String unpackVite = buildServiceClient.validateVueSource(unpackedCode);
                     if (!LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(unpackVite)) {
-                        lastError = "解包后 Vite 校验失败：" + unpackVite;
+                        lastFullError = "解包后 Vite 校验失败：" + unpackVite;
+                        lastError = lastFullError;
                         lastFailedVueCode = unpackedCode;
-                        retry++;
-                        log.warn("解包后 Vite 校验未通过，正在重试第 {} 次: {}", retry, unpackVite);
+                        attempt++;
+                        log.warn("解包后 Vite 校验未通过，准备 AI 修复 {}/{}: {}",
+                                aiRepairUsed + 1, maxAiRepair, unpackVite);
                         continue;
                     }
-                    // W4：解包后 AI 优化（失败自动降级为解包版，不中断流水线）
                     if (agentProperties.getWrite().isPostUnpackOptimize()) {
                         unpackedCode = unpackOptimizeService.optimize(ctx, unpackedCode, w1Result, fieldMapping);
                     }
-                    // W4 常改回 v-for；用「解包后源码」再解析主表并重建元数据后收尾展开
                     String finalizeTable = unpackMetadataHelper.resolveMainTableName(defaultTableName, unpackedCode);
                     JSONObject finalizeMeta = unpackMetadataHelper.buildTableMetadata(finalizeTable);
                     try {
@@ -269,52 +322,144 @@ public class LowcodeWriteVueBuildService {
                 }
             }
 
-            source.setVueSource(vueCode);
-            sysLcDynamicPageService.saveSource(source);
-            sseHelper.sendProgress(ctx.getEmitter(), "dynamicPage", vueCode);
-
-            PagePublishDTO publishDTO = pageContextHelper.buildPublishDto(source);
-            try {
-                sysLcDynamicPageService.publishVersion(publishDTO);
-                sseHelper.sendProgress(ctx.getEmitter(), "info", "Vite 编译构建通过！");
-                return true;
-            } catch (ServiceException se) {
-                lastError = "Vite 编译失败：" + se.getMessage();
+            // 解包/优化可能改写源码，最终候选必须再次通过 dry-run；此处只产出候选，不落库/发布。
+            String finalViteResult = buildServiceClient.validateVueSource(vueCode);
+            if (!LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(finalViteResult)) {
+                lastFullError = "最终候选 Vite dry-run 失败：" + finalViteResult;
+                lastError = lastFullError;
                 lastFailedVueCode = vueCode;
-            } catch (Exception ex) {
-                lastError = "Vite 编译失败：" + ex.getMessage();
-                lastFailedVueCode = vueCode;
+                attempt++;
+                continue;
             }
 
-            // 发布失败必须立刻推给前端；依赖解析类错误重生成也无法自愈，直接终止
-            sseHelper.sendProgress(ctx.getEmitter(), "warning",
-                    "发布编译失败（第 " + (retry + 1) + " 次）：" + lastError);
-            if (isFatalPublishError(lastError)) {
-                log.error("发布编译遇到不可重试错误，终止重试: {}", lastError);
-                break;
-            }
-            retry++;
-            log.warn("Vite 编译失败，正在重试第 {} 次: {}", retry, lastError);
+            VueArtifact vueArtifact = new VueArtifact(vueCode);
+            vueArtifact.setCompilePassed(true);
+            vueArtifact.setCompileSummary("final Vite dry-run ok; pending transactional commit");
+            vueArtifact.setProducerInputDigest(vueInputDigest);
+            vueArtifact.setOutputDigest(artifactFingerprintHelper.digestText(vueCode));
+            ctx.getArtifactStore().setVueArtifact(vueArtifact);
+            long elapsed = System.currentTimeMillis() - startedAt;
+            sseHelper.sendStepSucceeded(ctx, StepResult.STEP_W3, aiRepairUsed, elapsed, "W3 Vue 生成并编译通过");
+            sseHelper.sendProgress(ctx.getEmitter(), "info", "Vite dry-run 门禁通过，等待最终事务提交！");
+            StepResult<VueArtifact> succeeded = StepResult.succeeded(StepResult.STEP_W3, aiRepairUsed, vueArtifact);
+            succeeded.setStartedAt(startedAt);
+            AiLowcodeStepQualityLogWriter.applyLlmMeta(succeeded, llmMetrics);
+            stepQualityLogWriter.recordStepOutcome(ctx, succeeded, llmMetrics, startedAt, null, null);
+            return succeeded;
         }
 
-        log.error("W3 Vue 生成失败: {}", lastError);
-        sseHelper.sendProgress(ctx.getEmitter(), "error", "Vue 页面生成失败：" + lastError);
+        // 超限或致命失败：保留候选供人工处理
+        retainFailedCandidate(ctx, lastFailedVueCode, lastFullError);
+        long elapsed = System.currentTimeMillis() - startedAt;
+        String userMsg = "Vue 页面生成失败：" + summarize(lastError);
+        log.error("W3 Vue 生成失败: {}", lastFullError);
+        sseHelper.sendStepFailed(ctx, StepResult.STEP_W3, aiRepairUsed, elapsed, userMsg);
         sseHelper.completeEmitter(ctx.getEmitter());
-        return false;
+        StepResult<VueArtifact> failed = StepResult.retryableFailed(StepResult.STEP_W3, aiRepairUsed,
+                com.huidiandian.ai.service.lowcode.pipeline.StepErrorType.VALIDATION_ERROR,
+                null, lastFullError);
+        failed.setStartedAt(startedAt);
+        AiLowcodeStepQualityLogWriter.applyLlmMeta(failed, llmMetrics);
+        stepQualityLogWriter.recordStepOutcome(ctx, failed, llmMetrics, startedAt, null, null);
+        return failed;
     }
 
-    /**
-     * 模块无法解析、工作区缺文件等基础环境问题，重新跑 W3/解包/W4 无法修复，应立即停止。
-     */
-    private static boolean isFatalPublishError(String error) {
-        if (StringUtils.isEmpty(error)) {
-            return false;
+    private void retainFailedCandidate(LowcodeConversionContext ctx, String vueCode, String fullError) {
+        if (StringUtils.isEmpty(vueCode)) {
+            ctx.getArtifactStore().invalidateW3();
+            return;
         }
-        String lower = error.toLowerCase();
-        return lower.contains("could not resolve")
-                || lower.contains("unresolved_import")
-                || lower.contains("failed to resolve import")
-                || lower.contains("enoent")
-                || error.contains("DynamicRenderer.vue");
+        VueArtifact candidate = new VueArtifact(vueCode);
+        candidate.setCompilePassed(false);
+        candidate.setCompileSummary(StringUtils.isNotEmpty(fullError) ? fullError : "W3 failed");
+        ctx.getArtifactStore().setVueArtifact(candidate);
+        sseHelper.sendProgress(ctx.getEmitter(), "info",
+                "已保留失败候选 Vue（未通过编译门禁），可人工审阅 ArtifactStore 中的候选源码。");
     }
+
+    private void prepareVueArtifactForRun(LowcodeConversionContext ctx, String vueInputDigest) {
+        VueArtifact existing = ctx.getArtifactStore().getVueArtifact();
+        if (existing == null) {
+            return;
+        }
+        if (!LowcodeArtifactFingerprintHelper.matches(existing.getProducerInputDigest(), vueInputDigest)) {
+            ctx.getArtifactStore().invalidateW3();
+            return;
+        }
+        if (!existing.isCompilePassed()) {
+            ctx.getArtifactStore().invalidateW3();
+        }
+    }
+
+    private StepResult<VueArtifact> tryReuseCachedVue(LowcodeConversionContext ctx, String vueInputDigest,
+            List<SysLcDataService> services, Map<String, String> fieldMapping, SysLcPageSource source,
+            JSONObject mapping, long startedAt, StepLlmMetrics llmMetrics) {
+        VueArtifact cached = ctx.getArtifactStore().getVueArtifact();
+        if (!ctx.getArtifactStore().canReuseVue(cached, vueInputDigest)) {
+            return null;
+        }
+        String vueCode = cached.getVueSource();
+        if (StringUtils.isEmpty(vueCode)) {
+            ctx.getArtifactStore().invalidateW3();
+            return null;
+        }
+        sseHelper.sendProgress(ctx.getEmitter(), "info", "W3 输入未变，跳过 LLM，重新执行静态/Vite 门禁...");
+        String staticError = vueCodeValidator.validateGeneratedVue(
+                vueCode, services, fieldMapping, source, "", mapping);
+        if (!LowcodeAgentConstants.VUE_VALIDATE_SUCCESS.equals(staticError)) {
+            ctx.getArtifactStore().invalidateW3();
+            return null;
+        }
+        String viteResult = buildServiceClient.validateVueSource(vueCode);
+        if (!LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(viteResult)) {
+            ctx.getArtifactStore().invalidateW3();
+            return null;
+        }
+        VueArtifact vueArtifact = new VueArtifact(vueCode);
+        vueArtifact.setCompilePassed(true);
+        vueArtifact.setCompileSummary("cache hit; static+Vite gates ok");
+        vueArtifact.setProducerInputDigest(vueInputDigest);
+        vueArtifact.setOutputDigest(artifactFingerprintHelper.digestText(vueCode));
+        ctx.getArtifactStore().setVueArtifact(vueArtifact);
+        long elapsed = System.currentTimeMillis() - startedAt;
+        sseHelper.sendStepSucceeded(ctx, StepResult.STEP_W3, 0, elapsed, "W3 Vue 缓存命中并通过门禁");
+        StepResult<VueArtifact> succeeded = StepResult.succeeded(StepResult.STEP_W3, 0, vueArtifact);
+        succeeded.setStartedAt(startedAt);
+        AiLowcodeStepQualityLogWriter.applyLlmMeta(succeeded, llmMetrics);
+        stepQualityLogWriter.recordStepOutcome(ctx, succeeded, llmMetrics, startedAt, null, null);
+        return succeeded;
+    }
+
+    private String resolveW1OutputDigest(LowcodeConversionContext ctx, JSONObject mapping) {
+        if (mapping != null) {
+            return artifactFingerprintHelper.digest(mapping);
+        }
+        MappingPlan plan = ctx.getArtifactStore().getMappingPlan();
+        if (plan != null && LowcodeArtifactFingerprintHelper.isValidDigest(plan.getOutputDigest())) {
+            return plan.getOutputDigest();
+        }
+        return "";
+    }
+
+    private String computeSqlAggregateDigest(LowcodeConversionContext ctx) {
+        Map<String, LowcodeArtifactFingerprintHelper.SqlArtifactDigestView> views = new LinkedHashMap<>();
+        for (Map.Entry<String, SqlArtifact> entry : ctx.getArtifactStore().getSqlArtifacts().entrySet()) {
+            SqlArtifact artifact = entry.getValue();
+            if (artifact != null && artifact.isValidated()
+                    && LowcodeArtifactFingerprintHelper.isValidDigest(artifact.getOutputDigest())) {
+                views.put(entry.getKey(),
+                        new LowcodeArtifactFingerprintHelper.SqlArtifactDigestView(artifact.getOutputDigest()));
+            }
+        }
+        return artifactFingerprintHelper.digestSqlArtifactsAggregate(views);
+    }
+
+    private String summarize(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return "未知错误";
+        }
+        String first = text.split("\\R", 2)[0];
+        return first.length() > 200 ? first.substring(0, 200) + "…" : first;
+    }
+
 }

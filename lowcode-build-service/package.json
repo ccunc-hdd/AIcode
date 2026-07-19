@@ -6,7 +6,8 @@
     "scripts": {
         "start": "node server.js",
         "sync-components": "node scripts/sync-lowcode-components.js",
-        "test:unpack": "node test-unpack.js"
+        "test:unpack": "node test-unpack.js",
+        "test:artifact": "node test-artifact.js"
     },
     "dependencies": {
         "@babel/core": "^8.0.1",

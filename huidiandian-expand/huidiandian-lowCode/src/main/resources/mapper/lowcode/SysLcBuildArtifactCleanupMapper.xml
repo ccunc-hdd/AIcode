@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.SysLcBuildArtifactCleanupMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.SysLcBuildArtifactCleanup" id="SysLcBuildArtifactCleanupResult">
+        <result property="id" column="id"/>
+        <result property="artifactId" column="artifact_id"/>
+        <result property="modulePath" column="module_path"/>
+        <result property="status" column="status"/>
+        <result property="retryCount" column="retry_count"/>
+        <result property="lastError" column="last_error"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateTime" column="update_time"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.SysLcBuildArtifactCleanup">
+        insert into sys_lc_build_artifact_cleanup (
+            id, artifact_id, module_path, status, retry_count, last_error, create_time, update_time
+        ) values (
+            #{id}, #{artifactId}, #{modulePath}, #{status}, #{retryCount}, #{lastError},
+            #{createTime}, #{updateTime}
+        )
+    </insert>
+
+    <update id="markDone">
+        update sys_lc_build_artifact_cleanup
+        set status = 'done',
+            update_time = #{updateTime}
+        where id = #{id}
+    </update>
+
+    <update id="bumpRetry">
+        update sys_lc_build_artifact_cleanup
+        set retry_count = retry_count + 1,
+            last_error = #{lastError},
+            update_time = #{updateTime}
+        where id = #{id}
+    </update>
+
+    <select id="selectPending" resultMap="SysLcBuildArtifactCleanupResult">
+        select id, artifact_id, module_path, status, retry_count, last_error, create_time, update_time
+        from sys_lc_build_artifact_cleanup
+        where status = 'pending'
+        order by create_time asc
+        limit #{limit}
+    </select>
+
+</mapper>

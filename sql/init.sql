@@ -11,7 +11,7 @@
  Target Server Version : 80200 (8.2.0)
  File Encoding         : 65001
 
- Date: 28/06/2026 16:42:27
+ Date: 19/07/2026 21:37:55
 */
 
 SET NAMES utf8mb4;
@@ -38,6 +38,41 @@ CREATE TABLE `ai_auxiliary_rule` (
 -- ----------------------------
 BEGIN;
 INSERT INTO `ai_auxiliary_rule` (`id`, `rule_content`, `data_service_id`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (1, NULL, NULL, '', '2026-03-10 06:14:28', '', NULL, NULL);
+COMMIT;
+
+-- ----------------------------
+-- Table structure for ai_lowcode_step_quality_log
+-- ----------------------------
+DROP TABLE IF EXISTS `ai_lowcode_step_quality_log`;
+CREATE TABLE `ai_lowcode_step_quality_log` (
+  `id` bigint NOT NULL COMMENT '雪花ID',
+  `trace_id` varchar(64) NOT NULL COMMENT '全链路追踪ID',
+  `template_id` bigint DEFAULT NULL COMMENT '页面模板ID',
+  `step_id` varchar(8) NOT NULL COMMENT 'W1/W2/W3',
+  `model` varchar(64) DEFAULT NULL COMMENT 'LLM 模型名',
+  `prompt_id` varchar(32) DEFAULT NULL COMMENT '提示词ID',
+  `prompt_version` varchar(64) DEFAULT NULL COMMENT '原始模板内容 SHA-256',
+  `first_pass` tinyint NOT NULL COMMENT '首次 attempt 是否通过：1是 0否',
+  `final_pass` tinyint NOT NULL COMMENT '步骤最终是否成功：1是 0否',
+  `attempt_count` int NOT NULL DEFAULT '0' COMMENT '真实重试次数',
+  `input_tokens` int DEFAULT NULL COMMENT '累计输入 token',
+  `output_tokens` int DEFAULT NULL COMMENT '累计输出 token',
+  `total_tokens` int DEFAULT NULL COMMENT '累计总 token',
+  `llm_elapsed_ms` bigint DEFAULT NULL COMMENT 'LLM 调用累计耗时(ms)',
+  `step_elapsed_ms` bigint DEFAULT NULL COMMENT '步骤总耗时(ms)',
+  `error_type` varchar(32) DEFAULT NULL COMMENT '失败错误分类',
+  `golden_sample_count` int DEFAULT NULL COMMENT 'W2 Golden SQL 样本数',
+  `schema_linking_enabled` tinyint DEFAULT NULL COMMENT 'W2 是否启用 Schema Linking：1是 0否',
+  `create_time` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_trace_id` (`trace_id`),
+  KEY `idx_step_model_prompt_time` (`step_id`,`model`,`prompt_version`,`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='低代码 AI 步骤质量遥测日志';
+
+-- ----------------------------
+-- Records of ai_lowcode_step_quality_log
+-- ----------------------------
+BEGIN;
 COMMIT;
 
 -- ----------------------------
@@ -122,6 +157,38 @@ CREATE TABLE `ai_requirement_analysis` (
 -- ----------------------------
 BEGIN;
 INSERT INTO `ai_requirement_analysis` (`id`, `project_name`, `summary`, `requirement_content`, `response_content`, `category_id`, `remark`, `create_by`, `create_time`, `update_by`, `update_time`) VALUES (1, '惠点点管理系统', NULL, NULL, NULL, NULL, NULL, '', '2026-03-11 14:21:22', 'admin', '2026-03-12 03:10:43');
+COMMIT;
+
+-- ----------------------------
+-- Table structure for ai_sql_gen_log
+-- ----------------------------
+DROP TABLE IF EXISTS `ai_sql_gen_log`;
+CREATE TABLE `ai_sql_gen_log` (
+  `id` bigint NOT NULL COMMENT '雪花ID',
+  `template_id` bigint DEFAULT NULL COMMENT '页面模板ID',
+  `service_code` varchar(64) DEFAULT NULL COMMENT '数据服务 code',
+  `table_name` varchar(64) DEFAULT NULL COMMENT '主业务表名',
+  `error_type` varchar(32) DEFAULT NULL COMMENT 'column_not_exist/table_not_exist/syntax/timeout/none/unknown',
+  `sql_text` text COMMENT '当次 SQL（失败为失败稿，成功为定稿）',
+  `error_msg` text COMMENT 'validateSql 错误信息，成功可空',
+  `fixed_sql` text COMMENT 'autoFix 后的 SQL（如有）',
+  `retry_count` int DEFAULT NULL COMMENT '重试次数',
+  `final_pass` tinyint NOT NULL COMMENT '1通过 0放弃',
+  `review_status` varchar(16) NOT NULL DEFAULT 'pending' COMMENT 'pending|accepted|rejected；默认 pending，绝不自动入选 Golden',
+  `review_by` varchar(64) DEFAULT NULL COMMENT '审核人',
+  `review_time` datetime DEFAULT NULL COMMENT '审核时间',
+  `db_dialect` varchar(32) DEFAULT NULL COMMENT '数据库方言，如 mysql',
+  `schema_fingerprint` varchar(64) DEFAULT NULL COMMENT 'W1 确认表字段白名单规范化排序后哈希；空则不可入选',
+  `create_time` datetime NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `idx_table_pass` (`table_name`,`final_pass`,`create_time`),
+  KEY `idx_golden_lookup` (`table_name`,`db_dialect`,`schema_fingerprint`,`final_pass`,`review_status`,`create_time`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='AI数据服务SQL生成日志（成功+失败）；Golden 仅 review_status=accepted';
+
+-- ----------------------------
+-- Records of ai_sql_gen_log
+-- ----------------------------
+BEGIN;
 COMMIT;
 
 -- ----------------------------
@@ -4814,6 +4881,9 @@ INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `co
 INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (10, '系统默认布局配置', 'sys.index.layoutSet', '{\"navType\":2,\"tagsView\":true,\"tagsIcon\":false,\"fixedHeader\":true,\"sidebarLogo\":true,\"dynamicTitle\":false,\"footerVisible\":false,\"sideTheme\":\"theme-dark\",\"theme\":\"#409EFF\"}', 'N', 'admin', '2026-04-07 07:56:30', '', '2026-04-08 04:27:20', '系统首页默认布局参数，包含导航模式、主题色、页签显隐等');
 INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (319754616894001152, '网站名称', 'sys.website.title', '慧点点智能开发平台', 'Y', 'admin', '2026-06-01 08:30:41', '', NULL, '登录页网站名称');
 INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (319754879797170176, '网站首页链接', 'sys.website.url', '/portal', 'Y', 'admin', '2026-06-01 08:31:44', 'admin', '2026-06-01 08:36:54', '登录页网站首页链接');
+INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (336027647727505408, '登录跳转', 'sys.login.jump', '启用', 'Y', 'admin', '2026-07-16 14:13:54', '', NULL, '根据\"登录跳转\"的配置，登录后跳转到指定网址');
+INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (336027986996367360, '首页页签', 'sys.home.tab', '显示', 'Y', 'admin', '2026-07-16 14:15:15', '', NULL, '是否展示首页页签');
+INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (336028500000000001, '登录跳转网址', 'sys.login.jump.url', '', 'Y', 'admin', '2026-07-16 14:20:00', '', NULL, '登录跳转启用时，跳转到此指定网址（为空则跳转默认首页）');
 COMMIT;
 
 -- ----------------------------
@@ -5216,6 +5286,30 @@ BEGIN;
 COMMIT;
 
 -- ----------------------------
+-- Table structure for sys_lc_build_artifact_cleanup
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_lc_build_artifact_cleanup`;
+CREATE TABLE `sys_lc_build_artifact_cleanup` (
+  `id` bigint NOT NULL COMMENT '雪花ID',
+  `artifact_id` varchar(64) NOT NULL COMMENT '构建产物 ID',
+  `module_path` varchar(512) DEFAULT NULL COMMENT '模块路径（便于排查）',
+  `status` varchar(16) NOT NULL DEFAULT 'pending' COMMENT 'pending|done',
+  `retry_count` int NOT NULL DEFAULT '0' COMMENT '重试次数',
+  `last_error` varchar(1000) DEFAULT NULL COMMENT '最近一次错误',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  KEY `idx_cleanup_status` (`status`),
+  KEY `idx_cleanup_artifact` (`artifact_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='构建产物回滚补偿清理表';
+
+-- ----------------------------
+-- Records of sys_lc_build_artifact_cleanup
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
 -- Table structure for sys_lc_component
 -- ----------------------------
 DROP TABLE IF EXISTS `sys_lc_component`;
@@ -5312,6 +5406,41 @@ CREATE TABLE `sys_lc_data_service` (
 
 -- ----------------------------
 -- Records of sys_lc_data_service
+-- ----------------------------
+BEGIN;
+COMMIT;
+
+-- ----------------------------
+-- Table structure for sys_lc_data_service_draft
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_lc_data_service_draft`;
+CREATE TABLE `sys_lc_data_service_draft` (
+  `id` bigint NOT NULL COMMENT '雪花ID',
+  `session_id` varchar(64) NOT NULL COMMENT 'AI会话ID，对应前端session',
+  `page_id` bigint NOT NULL COMMENT '页面ID',
+  `batch_id` varchar(64) NOT NULL COMMENT '变更批次ID：页面优化每轮稳定；一键编写可用 sessionId',
+  `version_no` int NOT NULL COMMENT '同 session+page+service_code 递增版本号',
+  `service_code` varchar(64) NOT NULL COMMENT '服务码（与正式表code一致）',
+  `action` varchar(8) NOT NULL COMMENT 'add|modify',
+  `draft_sql` text COMMENT '草稿SQL',
+  `origin_sql` text COMMENT '原始SQL（modify时记录）',
+  `base_json` mediumtext COMMENT '正式表当时快照JSON（新增为空）',
+  `draft_json` mediumtext COMMENT '完整服务配置快照JSON',
+  `status` varchar(16) NOT NULL DEFAULT 'pending' COMMENT 'pending|accepted|rejected',
+  `pending_uniq` varchar(256) GENERATED ALWAYS AS (if((`status` = _utf8mb4'pending'),concat(`session_id`,_utf8mb4'#',`page_id`,_utf8mb4'#',`batch_id`,_utf8mb4'#',`service_code`),NULL)) STORED COMMENT 'pending 唯一键：session#page#batch#code',
+  `create_by` varchar(64) DEFAULT NULL COMMENT '创建者',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_draft_session_page_code_ver` (`session_id`,`page_id`,`service_code`,`version_no`),
+  UNIQUE KEY `uk_draft_pending_scope` (`pending_uniq`),
+  KEY `idx_session_page` (`session_id`,`page_id`),
+  KEY `idx_session_page_code_status` (`session_id`,`page_id`,`service_code`,`status`),
+  KEY `idx_session_page_batch` (`session_id`,`page_id`,`batch_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='AI数据服务草稿暂存表';
+
+-- ----------------------------
+-- Records of sys_lc_data_service_draft
 -- ----------------------------
 BEGIN;
 COMMIT;
@@ -5628,6 +5757,31 @@ CREATE TABLE `sys_lc_model_table` (
 -- ----------------------------
 BEGIN;
 INSERT INTO `sys_lc_model_table` (`id`, `category_id`, `table_name`, `module_name`, `table_comment`, `create_by`, `create_time`, `update_by`, `update_time`, `del_flag`, `flow_code`, `is_workflow_enabled`, `table_category`, `order_num`, `tab_position`, `list_display_type`) VALUES (1905151443000000001, 301760433780559872, 'sys_user', '用户信息', '用户信息表', 'admin', '2026-05-15 06:49:47', 'admin', '2026-05-15 06:49:47', '0', NULL, '0', 'system', NULL, 'top', 'table');
+COMMIT;
+
+-- ----------------------------
+-- Table structure for sys_lc_page_optimize_session
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_lc_page_optimize_session`;
+CREATE TABLE `sys_lc_page_optimize_session` (
+  `id` bigint NOT NULL COMMENT '雪花ID',
+  `session_id` varchar(64) NOT NULL COMMENT '前端 AI 会话 ID',
+  `page_id` bigint NOT NULL COMMENT '页面 ID（templateId）',
+  `owner_user_id` bigint NOT NULL COMMENT '会话所有者用户 ID',
+  `owner_username` varchar(64) NOT NULL COMMENT '会话所有者用户名',
+  `create_time` datetime NOT NULL COMMENT '创建时间',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  `expire_time` datetime DEFAULT NULL COMMENT '过期时间（可选）',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_optimize_session` (`session_id`),
+  KEY `idx_optimize_session_page` (`session_id`,`page_id`),
+  KEY `idx_optimize_owner` (`owner_user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='页面优化会话归属';
+
+-- ----------------------------
+-- Records of sys_lc_page_optimize_session
+-- ----------------------------
+BEGIN;
 COMMIT;
 
 -- ----------------------------
@@ -6082,6 +6236,7 @@ INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `co
 INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000022, '共建管理', 1800000000000000002, 7, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'ai:kg:member', '#', 'admin', '2026-05-11 03:22:45', '', NULL, '成员管理', '0');
 INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000023, '发布设置', 1800000000000000002, 8, '#', '', NULL, '', 1, 0, 'F', '0', '0', 'ai:kg:publish', '#', 'admin', '2026-05-11 03:22:45', '', NULL, '状态设置', '0');
 INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1800000000000000031, '知识图谱广场', 1800000000000000001, 6, 'kgSquare', 'thirdParty/kg/Square', NULL, '', 1, 0, 'C', '0', '0', 'ai:kg:square', 'collection', 'admin', '2026-05-11 03:22:45', '', NULL, '图谱展示广场', '0');
+INSERT INTO `sys_menu` (`id`, `menu_name`, `parent_id`, `order_num`, `path`, `component`, `query`, `route_name`, `is_frame`, `is_cache`, `menu_type`, `visible`, `status`, `perms`, `icon`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`, `display_range`) VALUES (1900000000000000101, 'Golden SQL 日志', 5, 20, 'aiSqlGenLog', 'lowCode/aiSqlGenLog/index', NULL, '', 1, 0, 'C', '0', '0', 'lowcode:aiSqlGenLog:list', 'document-checked', 'admin', '2026-07-19 13:37:07', 'admin', '2026-07-19 13:37:07', 'AI SQL 生成日志查看（不含页面审核操作）', '0');
 COMMIT;
 
 -- ----------------------------
@@ -6789,12 +6944,3 @@ INSERT INTO `tmp_report_data_income` (`biz_income`, `bx_jj_yongjin`, `bx_zx_mone
 COMMIT;
 
 SET FOREIGN_KEY_CHECKS = 1;
-
-INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-VALUES (336027647727505408, '登录跳转', 'sys.login.jump', '启用', 'Y', 'admin', '2026-07-16 14:13:54', '', NULL, '根据"登录跳转"的配置，登录后跳转到指定网址');
-
-INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-VALUES (336027986996367360, '首页页签', 'sys.home.tab', '显示', 'Y', 'admin', '2026-07-16 14:15:15', '', NULL, '是否展示首页页签');
-
-INSERT INTO `sys_config` (`id`, `config_name`, `config_key`, `config_value`, `config_type`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`)
-VALUES (336028500000000001, '登录跳转网址', 'sys.login.jump.url', '', 'Y', 'admin', '2026-07-16 14:20:00', '', NULL, '登录跳转启用时，跳转到此指定网址（为空则跳转默认首页）');

@@ -84,6 +84,9 @@ huidiandian:
       unpack-optimize-skip-when-no-todos: true
       # 无 TODO 且源码长度 >= 该值才跳过；0 = 无 TODO 一律跳过
       unpack-optimize-skip-min-chars: 0
+    # 确定性模板出码对照实验（默认关闭，永不自动进入生产提交）
+    template-codegen-experiment:
+      enabled: false
 
 # RocketMQ 配置
 rocketmq:

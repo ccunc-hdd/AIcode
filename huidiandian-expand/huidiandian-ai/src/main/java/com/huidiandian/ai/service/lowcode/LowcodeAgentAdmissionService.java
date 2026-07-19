@@ -255,10 +255,10 @@ public class LowcodeAgentAdmissionService {
 
         public String getRejectMessage() {
             return switch (rejectCode) {
-                case -1 -> "当前系统繁忙，转换任务已达上限，请稍后重试";
-                case -2 -> "当前应用转换任务已达上限，请稍后重试";
-                case -3 -> "该页面正在转换中，请等待完成后再试";
-                default -> "当前无法发起转换，请稍后重试";
+                case -1 -> "当前系统繁忙，一键编写任务已达上限，请稍后重试";
+                case -2 -> "当前应用一键编写任务已达上限，请稍后重试";
+                case -3 -> "该页面正在一键编写中，请等待完成后再试";
+                default -> "当前无法发起一键编写，请稍后重试";
             };
         }
     }

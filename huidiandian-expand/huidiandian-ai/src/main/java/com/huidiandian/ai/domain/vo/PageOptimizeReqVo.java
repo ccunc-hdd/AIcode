@@ -37,6 +37,12 @@ public class PageOptimizeReqVo {
     /** 用户粘贴的编译/运行时报错或异常现象（可选，优先采信） */
     private String errorContext;
 
+    /** AI 优化会话 ID（前端生成，贯穿草稿 Accept/Reject） */
+    private String sessionId;
+
+    /** 变更批次 ID（本轮 submit 稳定；重试沿用；下一轮新建） */
+    private String batchId;
+
     public String getTemplateId() {
         return templateId;
     }
@@ -107,5 +113,21 @@ public class PageOptimizeReqVo {
 
     public void setErrorContext(String errorContext) {
         this.errorContext = errorContext;
+    }
+
+    public String getSessionId() {
+        return sessionId;
+    }
+
+    public void setSessionId(String sessionId) {
+        this.sessionId = sessionId;
+    }
+
+    public String getBatchId() {
+        return batchId;
+    }
+
+    public void setBatchId(String batchId) {
+        this.batchId = batchId;
     }
 }

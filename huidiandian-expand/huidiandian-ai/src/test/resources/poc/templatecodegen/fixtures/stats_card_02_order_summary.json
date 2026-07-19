@@ -1,0 +1,42 @@
+{
+  "id": "stats_card_02_order_summary",
+  "mapping": {
+    "pageType": "portal",
+    "tableName": "lc_order",
+    "visualStyle": {
+      "pageRootClass": "order-stats-page"
+    },
+    "components": [
+      {
+        "slot": "summary",
+        "label": "订单汇总",
+        "component": "lc-stats",
+        "tableName": "lc_order",
+        "serviceCode": "api_stats_order_summary"
+      }
+    ],
+    "services": [
+      {
+        "serviceCode": "api_stats_order_summary",
+        "type": "stats",
+        "description": "订单汇总",
+        "valueKeys": ["pendingCount", "approvedCount", "totalAmount"]
+      }
+    ]
+  },
+  "overlay": {
+    "valueLabels": {
+      "pendingCount": "待审核",
+      "approvedCount": "已通过",
+      "totalAmount": "总金额"
+    }
+  },
+  "expectKind": "STATS_CARD",
+  "expectContains": [
+    "api_stats_order_summary",
+    "'pendingCount': '待审核'",
+    "'totalAmount': '总金额'",
+    "<!-- /LC_BLOCK -->"
+  ],
+  "expectAbsent": ["lc-list", "api_stats_progress", "lc_progress"]
+}

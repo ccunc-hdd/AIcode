@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
+import com.huidiandian.ai.adapter.AiGenerationResult;
 import com.huidiandian.ai.adapter.DeepSeekAiAdapter;
 import com.huidiandian.ai.adapter.DeepSeekGenerateOptions;
 import com.huidiandian.ai.config.LowcodeAgentProperties;
@@ -48,6 +49,28 @@ public class LowcodeAgentLlmClient {
 
     public String generate(String stepName, String systemPrompt, String userPrompt, int attempt,
             Double temperatureOverride, Boolean thinkingEnabledOverride) {
+        return generateMeasured(stepName, systemPrompt, userPrompt, attempt, temperatureOverride,
+                thinkingEnabledOverride).getContent();
+    }
+
+    public AiGenerationResult generateMeasured(String stepName, String systemPrompt, String userPrompt) {
+        return generateMeasured(stepName, systemPrompt, userPrompt, 0);
+    }
+
+    public AiGenerationResult generateMeasured(String stepName, String systemPrompt, String userPrompt, int attempt) {
+        return generateMeasured(stepName, systemPrompt, userPrompt, attempt, null);
+    }
+
+    public AiGenerationResult generateMeasured(String stepName, String systemPrompt, String userPrompt, int attempt,
+            Double temperatureOverride) {
+        return generateMeasured(stepName, systemPrompt, userPrompt, attempt, temperatureOverride, null);
+    }
+
+    /**
+     * 结构化生成：返回 content + usage + elapsedMs，供质量遥测使用。
+     */
+    public AiGenerationResult generateMeasured(String stepName, String systemPrompt, String userPrompt, int attempt,
+            Double temperatureOverride, Boolean thinkingEnabledOverride) {
         LowcodeAgentProperties.Llm llm = agentProperties.getLlm();
         double temperature = temperatureOverride != null ? temperatureOverride : llm.getTemperature();
         DeepSeekGenerateOptions.Builder optionsBuilder = DeepSeekGenerateOptions.builder()
@@ -69,11 +92,20 @@ public class LowcodeAgentLlmClient {
                     userPrompt != null ? userPrompt.length() : 0);
         }
 
-        String result = deepSeekAiAdapter.generateText(systemPrompt, userPrompt, modelName, options);
+        AiGenerationResult result = deepSeekAiAdapter.generateTextMeasured(
+                systemPrompt, userPrompt, modelName, options);
+        if (result.getModel() == null || result.getModel().isEmpty()) {
+            result.setModel(modelName);
+        }
 
         if (llm.isLogStepOutput()) {
-            log.info("Agent LLM [{}] attempt={} responseChars={} preview={}",
-                    stepName, attempt, result != null ? result.length() : 0, preview(result));
+            String content = result.getContent();
+            log.info("Agent LLM [{}] attempt={} responseChars={} tokens={} elapsedMs={} preview={}",
+                    stepName, attempt,
+                    content != null ? content.length() : 0,
+                    result.getTotalTokens(),
+                    result.getElapsedMs(),
+                    preview(content));
         }
         return result;
     }

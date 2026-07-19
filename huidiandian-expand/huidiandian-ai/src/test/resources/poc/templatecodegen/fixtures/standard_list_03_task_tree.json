@@ -1,0 +1,32 @@
+{
+  "id": "standard_list_03_task_tree",
+  "mapping": {
+    "pageType": "classic_list",
+    "tableName": "lc_task",
+    "visualStyle": {
+      "pageRootClass": "task-list-page"
+    },
+    "components": [
+      {
+        "slot": "main",
+        "label": "任务列表",
+        "component": "lc-list",
+        "tableName": "lc_task",
+        "formOpenType": "dialog",
+        "showTree": true,
+        "treeTableName": "sys_dept",
+        "treeRelationField": "dept_id",
+        "treeTitle": "组织架构",
+        "requiredFields": ["task_name", "dept_id"]
+      }
+    ],
+    "subTables": [
+      { "tableName": "sys_dept" }
+    ],
+    "services": []
+  },
+  "overlay": {},
+  "expectKind": "STANDARD_LIST",
+  "expectContains": ["lc_task", ":show-tree=\"true\"", "tree-table-name=\"sys_dept\"", "tree-relation-field=\"dept_id\"", "<!-- /LC_BLOCK -->"],
+  "expectAbsent": ["lc_notice", "custom-query-columns", "api_stats_overview"]
+}

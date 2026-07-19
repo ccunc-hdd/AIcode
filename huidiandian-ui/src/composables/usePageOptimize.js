@@ -2,7 +2,13 @@ import { ref, reactive, computed, nextTick } from 'vue';
 import { ElMessageBox } from 'element-plus';
 import { getToken } from '@/utils/auth';
 import { listDataService } from '@/api/lowCode/dataService';
-import { validatePageVue, fetchOptimizeResult } from '@/api/ai/pageOptimize';
+import {
+  validatePageVue,
+  fetchOptimizeResult,
+  fetchOptimizeDraftDiffs,
+  acceptOptimizeDrafts,
+  rejectOptimizeDrafts
+} from '@/api/ai/pageOptimize';
 import {
   collectOptimizeComponents,
   buildOptimizeInsertText,
@@ -11,6 +17,8 @@ import {
 import {
   fetchPageDataServices,
   detectDataServiceChanges,
+  mapDraftDiffsToChanges,
+  shouldEnterOptimizeReview,
   cloneDataServiceList,
   executeDataServiceRollback,
   buildRollbackItems
@@ -43,6 +51,9 @@ export function usePageOptimize({
   const optimizeStaging = reactive({
     active: false,
     phase: 'idle',
+    sessionId: '',
+    /** 本轮变更批次；submit 生成，重试沿用，Accept/Reject 后清空 */
+    batchId: '',
     sessionBackupVueSource: '',
     sessionBackupDataServices: [],
     roundBackupDataServices: [],
@@ -53,7 +64,9 @@ export function usePageOptimize({
     newVueSource: '',
     dataServiceChanges: [],
     diffChangeCount: 0,
-    currentRoundRequirement: ''
+    currentRoundRequirement: '',
+    /** 本轮 SSE 是否写入了数据服务草稿（Accept 前不在正式表） */
+    hasDraftPending: false
   });
 
   const progressLogs = ref([]);
@@ -71,6 +84,19 @@ export function usePageOptimize({
   });
   const optimizeHistory = ref([]);
   const historyDiffViewing = ref(false);
+
+  /** 本轮 Patch 应用状态看板（由结构化 SSE 驱动，不解析中文文案） */
+  const patchApplyBoard = reactive({
+    visible: false,
+    mode: '',
+    total: 0,
+    successCount: 0,
+    failCount: 0,
+    parseError: '',
+    patches: [],
+    /** pending=已应用到候选待门禁；ready=门禁通过；rejected=门禁/流程拒绝（不改动逐 Patch 成败） */
+    candidateStatus: ''
+  });
 
   const diffCallbacks = {
     enterDiff: null,
@@ -119,6 +145,55 @@ export function usePageOptimize({
     progressPercent.value = 0;
   }
 
+  function clearPatchApplyBoard() {
+    patchApplyBoard.visible = false;
+    patchApplyBoard.mode = '';
+    patchApplyBoard.total = 0;
+    patchApplyBoard.successCount = 0;
+    patchApplyBoard.failCount = 0;
+    patchApplyBoard.parseError = '';
+    patchApplyBoard.patches = [];
+    patchApplyBoard.candidateStatus = '';
+  }
+
+  function applyPatchStatusPayload(payload) {
+    if (!payload || typeof payload !== 'object') {
+      return;
+    }
+    patchApplyBoard.mode = payload.mode || 'patch';
+    patchApplyBoard.total = Number(payload.total) || 0;
+    patchApplyBoard.successCount = Number(payload.successCount) || 0;
+    patchApplyBoard.failCount = Number(payload.failCount) || 0;
+    patchApplyBoard.parseError = payload.parseError || '';
+    patchApplyBoard.patches = Array.isArray(payload.patches) ? payload.patches : [];
+    patchApplyBoard.candidateStatus = 'pending';
+    patchApplyBoard.visible = true;
+  }
+
+  function setCandidateStatusFromFinalEvent(type) {
+    if (!patchApplyBoard.visible) {
+      return;
+    }
+    if (type === 'success') {
+      patchApplyBoard.candidateStatus = 'ready';
+    } else if (type === 'error') {
+      patchApplyBoard.candidateStatus = 'rejected';
+    }
+  }
+
+  const fullPageBoardHint = computed(() => {
+    switch (patchApplyBoard.candidateStatus) {
+      case 'pending':
+        return '候选整页替换，等待门禁…';
+      case 'ready':
+        return '整页候选已通过门禁并进入暂存，不展示逐 Patch 列表';
+      case 'rejected':
+        return '整页候选未通过（未回填编辑器），不展示逐 Patch 列表';
+      default:
+        return '本轮为整页替换模式，不展示逐 Patch 列表';
+    }
+  });
+
   async function loadOptimizeDataServices() {
     if (!form.value.id) {
       optimizeDialog.dataServices = [];
@@ -146,19 +221,30 @@ export function usePageOptimize({
   }
 
   async function refreshDataServiceChanges() {
+    if (!optimizeStaging.sessionId || !optimizeStaging.batchId || !form.value?.id) {
+      optimizeStaging.dataServiceChanges = [];
+      return;
+    }
     try {
-      const current = await fetchPageDataServices(form.value.id);
-      optimizeStaging.dataServiceChanges = detectDataServiceChanges(
-        current,
-        optimizeStaging.roundBackupDataServices
-      );
+      const res = await fetchOptimizeDraftDiffs({
+        sessionId: optimizeStaging.sessionId,
+        templateId: String(form.value.id),
+        batchId: optimizeStaging.batchId
+      });
+      const diffs = res.data?.diffs || [];
+      optimizeStaging.dataServiceChanges = mapDraftDiffsToChanges(diffs);
+      optimizeStaging.hasDraftPending = optimizeStaging.dataServiceChanges.length > 0;
       if (optimizeStaging.dataServiceChanges.length > 0) {
+        const codes = optimizeStaging.dataServiceChanges
+          .map(item => item.serviceCode || item.code)
+          .filter(Boolean);
         addProgressLog(
-          `检测到 ${optimizeStaging.dataServiceChanges.length} 个数据服务变更，可在侧栏查看详情。`,
+          `检测到 ${optimizeStaging.dataServiceChanges.length} 个数据服务草稿变更（${codes.join('、')}），仅草稿，确认后生效；可在侧栏查看 SQL Diff。`,
           'info'
         );
       }
     } catch (e) {
+      console.warn('拉取数据服务草稿 Diff 失败:', e);
       optimizeStaging.dataServiceChanges = [];
     }
   }
@@ -173,6 +259,11 @@ export function usePageOptimize({
       if (code) {
         codes.add(code);
       }
+    }
+    const vueSource = form.value.vueSource || '';
+    const getLcDataReg = /\bgetLcData\s*\(\s*['"](api_[a-zA-Z0-9_]+)['"]/g;
+    while ((match = getLcDataReg.exec(vueSource)) !== null) {
+      codes.add(match[1]);
     }
     const serviceMap = new Map(optimizeDialog.dataServices.map(service => [service.code, service]));
     return [...codes].map(code => ({
@@ -230,10 +321,18 @@ export function usePageOptimize({
     if (optimizeStaging.sessionRound === 0 && !optimizeStaging.sessionBackupVueSource) {
       optimizeStaging.sessionBackupVueSource = currentSource;
     }
+    if (!optimizeStaging.sessionId) {
+      optimizeStaging.sessionId = createOptimizeSessionId();
+    }
+    // 本轮重试沿用 batchId；Accept/Reject 后已清空，下轮新建
+    if (!optimizeStaging.batchId) {
+      optimizeStaging.batchId = createOptimizeSessionId();
+    }
     optimizeStaging.backupVueSource = currentSource;
     optimizeStaging.currentRoundRequirement = optimizeDialog.requirement || '';
     optimizeStaging.active = true;
     optimizeStaging.dataServiceChanges = [];
+    optimizeStaging.hasDraftPending = false;
 
     try {
       const services = await fetchPageDataServices(form.value.id);
@@ -248,6 +347,42 @@ export function usePageOptimize({
       if (optimizeStaging.sessionRound === 0) {
         optimizeStaging.sessionBackupDataServices = [];
       }
+    }
+  }
+
+  function createOptimizeSessionId() {
+    if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+      return crypto.randomUUID().replace(/-/g, '');
+    }
+    return `${Date.now()}${Math.random().toString(16).slice(2, 10)}`;
+  }
+
+  /**
+   * @param {{ rejectAllPending?: boolean }} [opts]
+   * rejectAllPending=true：结束会话/整单回滚，拒绝 session 下全部 pending；
+   * 否则仅拒绝当前 batchId。
+   */
+  async function discardOptimizeDraftsQuietly(opts = {}) {
+    if (!optimizeStaging.sessionId || !form.value?.id) {
+      return;
+    }
+    const rejectAllPending = !!opts.rejectAllPending;
+    if (!rejectAllPending && !optimizeStaging.batchId) {
+      return;
+    }
+    try {
+      const body = {
+        sessionId: optimizeStaging.sessionId,
+        templateId: String(form.value.id)
+      };
+      if (rejectAllPending) {
+        body.rejectAllPending = true;
+      } else {
+        body.batchId = optimizeStaging.batchId;
+      }
+      await rejectOptimizeDrafts(body);
+    } catch (e) {
+      console.warn('拒绝数据服务草稿失败:', e);
     }
   }
 
@@ -291,11 +426,24 @@ export function usePageOptimize({
   }
 
   function handleTestDataServiceChange(change) {
+    if (!change) {
+      return;
+    }
+    if (change.action === 'add') {
+      proxy.$modal.msgWarning('草稿未入库，无法对正式表测试');
+      return;
+    }
+    // modify：只能测正式表当前 SQL，不是草稿 SQL
+    const formal = (optimizeDialog.dataServices || []).find(s => s.code === change.code);
+    if (!formal?.id) {
+      proxy.$modal.msgWarning('未找到正式表数据服务，无法测试（请确认服务已存在）');
+      return;
+    }
     if (onTestDataService) {
-      onTestDataService(change.serviceRecord || {
-        id: change.id,
-        code: change.code,
-        name: change.name
+      onTestDataService({
+        id: formal.id,
+        code: formal.code || change.code,
+        name: formal.name || change.name
       });
     }
   }
@@ -399,6 +547,7 @@ export function usePageOptimize({
     optimizeDialog.submitting = true;
     compileCheck.status = 'idle';
     compileCheck.error = '';
+    clearPatchApplyBoard();
     exitHistoryDiff();
     await prepareRoundBackup();
     optimizeStaging.phase = 'running';
@@ -409,7 +558,7 @@ export function usePageOptimize({
     const selectedDataServices = getMentionedOptimizeDataServices();
     if (selectedDataServices.length > 0) {
       addProgressLog(
-        `修改需求中引用了 ${selectedDataServices.length} 个数据服务: ${selectedDataServices.map(s => s.code).join('、')}`,
+        `已识别本页/需求中的数据服务 ${selectedDataServices.length} 个: ${selectedDataServices.map(s => s.code).join('、')}`,
         'info'
       );
     }
@@ -435,7 +584,9 @@ export function usePageOptimize({
           customComponents: compNames,
           lcListSlotInfo: extractLcListSlotInfo(code),
           vueSource: form.value.vueSource || '',
-          selectedDataServices
+          selectedDataServices,
+          sessionId: optimizeStaging.sessionId,
+          batchId: optimizeStaging.batchId
         })
       });
 
@@ -464,14 +615,34 @@ export function usePageOptimize({
           try {
             const data = JSON.parse(jsonStr);
             const { type, message, payload } = data;
-            if (type === 'progress') {
+            if (type === 'patch_apply_status') {
+              applyPatchStatusPayload(payload);
+              if (payload?.mode === 'full_page') {
+                addProgressLog('本轮为整页替换（不展示逐 Patch 列表）', 'info');
+              } else if (payload?.parseError) {
+                addProgressLog(`补丁解析失败: ${payload.parseError}`, 'warning');
+              } else {
+                addProgressLog(
+                  `补丁状态: 共 ${payload?.total || 0} 项，成功 ${payload?.successCount || 0}，失败 ${payload?.failCount || 0}`,
+                  'info'
+                );
+              }
+            } else if (type === 'progress') {
               progressStatus.value = message;
-              addProgressLog(message, 'info');
+              if (typeof message === 'string' && message.includes('草稿校验失败')) {
+                addProgressLog(message, 'error');
+              } else {
+                addProgressLog(message, 'info');
+              }
+              if (typeof message === 'string' && message.includes('已写入草稿')) {
+                optimizeStaging.hasDraftPending = true;
+              }
               if (message.includes('正在收集')) progressPercent.value = 30;
               else if (message.includes('正在调用')) progressPercent.value = 60;
               else if (message.includes('校验语法') || message.includes('规范化') || message.includes('声明顺序')) progressPercent.value = 80;
               else if (message.includes('请稍候') || message.includes('AI 修复')) progressPercent.value = 85;
             } else if (type === 'error') {
+              setCandidateStatusFromFinalEvent('error');
               progressStatus.value = '代码优化失败';
               progressPercent.value = 0;
               addProgressLog(message, 'error');
@@ -482,7 +653,14 @@ export function usePageOptimize({
                 diffCallbacks.exitDiff();
               }
             } else if (type === 'success') {
+              setCandidateStatusFromFinalEvent('success');
               progressPercent.value = 100;
+              if (payload?.sessionId) {
+                optimizeStaging.sessionId = payload.sessionId;
+              }
+              if (payload?.batchId) {
+                optimizeStaging.batchId = payload.batchId;
+              }
               let cleanedCode = '';
               if (payload?.resultId) {
                 addProgressLog('正在拉取优化结果...', 'info');
@@ -490,6 +668,7 @@ export function usePageOptimize({
                   const res = await fetchOptimizeResult(payload.resultId);
                   cleanedCode = (res.data?.vueSource || '').replace(/```vue\n?|```\n?/g, '').trim();
                 } catch (fetchErr) {
+                  setCandidateStatusFromFinalEvent('error');
                   progressStatus.value = '优化结果拉取失败';
                   addProgressLog(`拉取优化结果失败: ${fetchErr.message || fetchErr}`, 'error');
                   optimizeStaging.phase = 'idle';
@@ -503,6 +682,7 @@ export function usePageOptimize({
                 cleanedCode = message.replace(/```vue\n?|```\n?/g, '').trim();
               }
               if (!cleanedCode) {
+                setCandidateStatusFromFinalEvent('error');
                 progressStatus.value = '优化结果为空';
                 addProgressLog('未获取到有效的优化源码，请重试。', 'error');
                 optimizeStaging.phase = 'idle';
@@ -513,14 +693,32 @@ export function usePageOptimize({
                 continue;
               }
               if (cleanedCode === optimizeStaging.backupVueSource) {
-                progressStatus.value = '优化完成但源码无变化';
-                addProgressLog(
-                  'AI 返回结果与当前源码相同，页面未发生实际修改。请检查需求描述是否明确，或点击区块标签插入精确代码片段后重试。',
-                  'error'
-                );
-                optimizeStaging.phase = 'idle';
-                setEditorReadOnly(false);
                 await refreshDataServiceChanges();
+                if (shouldEnterOptimizeReview({
+                  vueChanged: false,
+                  draftChangeCount: optimizeStaging.dataServiceChanges.length
+                })) {
+                  // 仅数据服务草稿变更：仍进入审阅，Accept 联合事务可保存原样 Vue
+                  setCandidateStatusFromFinalEvent('success');
+                  progressStatus.value = '页面源码无变化，请审阅数据服务草稿';
+                  addProgressLog(
+                    '页面源码未变，但检测到数据服务草稿变更，请在侧栏审阅后采纳或放弃。',
+                    'success'
+                  );
+                  optimizeStaging.newVueSource = cleanedCode;
+                  optimizeStaging.diffChangeCount = 0;
+                  optimizeStaging.phase = 'diffReview';
+                  setEditorReadOnly(true);
+                } else {
+                  setCandidateStatusFromFinalEvent('error');
+                  progressStatus.value = '优化完成但源码无变化';
+                  addProgressLog(
+                    'AI 返回结果与当前源码相同，页面未发生实际修改。请检查需求描述是否明确，或点击区块标签插入精确代码片段后重试。',
+                    'error'
+                  );
+                  optimizeStaging.phase = 'idle';
+                  setEditorReadOnly(false);
+                }
               } else {
                 progressStatus.value = 'AI 优化完成，请审阅 Diff 对比';
                 addProgressLog('AI 已生成优化结果，请在编辑器中审阅变更。', 'success');
@@ -573,6 +771,14 @@ export function usePageOptimize({
     if (!optimizeStaging.newVueSource) {
       return;
     }
+    if (!optimizeStaging.sessionId || !optimizeStaging.batchId || !form.value?.id) {
+      proxy.$modal.msgError('缺少 sessionId/batchId 或页面 ID，无法采纳');
+      return;
+    }
+
+    const dsVersions = optimizeStaging.dataServiceChanges
+      .map(c => (c.versionNo != null ? `v${c.versionNo}` : null))
+      .filter(Boolean);
     const historyEntry = {
       id: `${Date.now()}-${optimizeStaging.sessionRound + 1}`,
       round: optimizeStaging.sessionRound + 1,
@@ -580,15 +786,31 @@ export function usePageOptimize({
       beforeVue: optimizeStaging.backupVueSource,
       afterVue: optimizeStaging.newVueSource,
       acceptedAt: new Date().toLocaleString(),
-      dsChangeCount: optimizeStaging.dataServiceChanges.length
+      batchId: optimizeStaging.batchId,
+      dsChangeCount: optimizeStaging.dataServiceChanges.length,
+      dsVersionSummary: dsVersions.length ? dsVersions.join('、') : ''
     };
+
+    try {
+      await acceptOptimizeDrafts({
+        sessionId: optimizeStaging.sessionId,
+        templateId: String(form.value.id),
+        batchId: optimizeStaging.batchId,
+        vueSource: optimizeStaging.newVueSource
+      });
+      optimizeStaging.hasDraftPending = false;
+      optimizeStaging.batchId = '';
+    } catch (e) {
+      console.error('采纳优化失败:', e);
+      proxy.$modal.msgError(`采纳失败: ${e.message || e}`);
+      return;
+    }
 
     form.value.vueSource = optimizeStaging.newVueSource;
     if (diffCallbacks.exitDiff) {
       diffCallbacks.exitDiff();
     }
     setEditorReadOnly(false);
-    await onSave();
 
     optimizeHistory.value.push(historyEntry);
     optimizeStaging.lastRequirement = optimizeStaging.currentRoundRequirement;
@@ -600,6 +822,7 @@ export function usePageOptimize({
     optimizeStaging.roundBackupDataServices = [];
     optimizeStaging.phase = 'idle';
     optimizeDialog.requirement = '';
+    clearPatchApplyBoard();
     drawerOpen.value = true;
     optimizeDialog.insertTab = optimizeHistory.value.length > 0 ? 'history' : 'blocks';
     proxy.$modal.msgSuccess('修改已采纳并保存');
@@ -615,6 +838,13 @@ export function usePageOptimize({
     }
     setEditorReadOnly(false);
 
+    const usedDraftApi = !!(optimizeStaging.sessionId && optimizeStaging.batchId);
+    if (usedDraftApi) {
+      await discardOptimizeDraftsQuietly();
+      optimizeStaging.hasDraftPending = false;
+      optimizeStaging.batchId = '';
+    }
+
     const changes = [...optimizeStaging.dataServiceChanges];
     const roundBackup = cloneDataServiceList(optimizeStaging.roundBackupDataServices);
 
@@ -622,26 +852,32 @@ export function usePageOptimize({
     optimizeStaging.diffChangeCount = 0;
     optimizeStaging.dataServiceChanges = [];
     optimizeStaging.phase = 'idle';
+    clearPatchApplyBoard();
 
-    if (changes.length > 0) {
+    // 草稿链路已标记 rejected；仅在仍检测到正式表残留变更时走过渡回滚弹窗
+    if (!usedDraftApi && changes.length > 0) {
       openRollbackDialog(changes, roundBackup, () => {
         proxy.$modal.msgSuccess('已放弃本轮修改');
       });
     } else {
-      proxy.$modal.msgSuccess('已放弃本轮修改');
+      proxy.$modal.msgSuccess(
+        usedDraftApi ? '已放弃本轮修改，数据服务草稿已拒绝并保留历史' : '已放弃本轮修改'
+      );
     }
   }
 
   async function rollbackSessionAll() {
     try {
       await ElMessageBox.confirm(
-        '将还原页面代码至本次优化开始前，并回滚 session 内所有数据服务变更。是否继续？',
+        '将还原页面代码至本次优化开始前，并丢弃 session 内所有数据服务草稿。是否继续？',
         '放弃全部并回滚',
         { type: 'warning', confirmButtonText: '确认回滚', cancelButtonText: '取消' }
       );
     } catch (e) {
       return;
     }
+
+    await discardOptimizeDraftsQuietly({ rejectAllPending: true });
 
     let changes = [];
     try {
@@ -654,7 +890,7 @@ export function usePageOptimize({
     const sessionBackup = cloneDataServiceList(optimizeStaging.sessionBackupDataServices);
     const sessionVue = optimizeStaging.sessionBackupVueSource;
 
-    openRollbackDialog(changes, sessionBackup, async () => {
+    const finish = async () => {
       if (sessionVue) {
         form.value.vueSource = sessionVue;
       }
@@ -662,16 +898,29 @@ export function usePageOptimize({
         diffCallbacks.exitDiff();
       }
       setEditorReadOnly(false);
-      endOptimizeSession();
+      endOptimizeSession({ skipDiscard: true });
       await onSave();
       proxy.$modal.msgSuccess('已回滚至优化开始前状态');
-    });
+    };
+
+    // 草稿已标 rejected；若正式表仍有残留差异则走过渡回滚弹窗
+    if (changes.length > 0) {
+      openRollbackDialog(changes, sessionBackup, finish);
+    } else {
+      await finish();
+    }
   }
 
-  function endOptimizeSession() {
+  function endOptimizeSession(opts = {}) {
+    if (!opts.skipDiscard && optimizeStaging.sessionId) {
+      discardOptimizeDraftsQuietly({ rejectAllPending: true });
+    }
     drawerOpen.value = false;
     optimizeStaging.active = false;
     optimizeStaging.phase = 'idle';
+    optimizeStaging.sessionId = '';
+    optimizeStaging.batchId = '';
+    optimizeStaging.hasDraftPending = false;
     optimizeStaging.sessionBackupVueSource = '';
     optimizeStaging.sessionBackupDataServices = [];
     optimizeStaging.roundBackupDataServices = [];
@@ -686,6 +935,7 @@ export function usePageOptimize({
     optimizeDialog.errorContext = '';
     compileCheck.status = 'idle';
     compileCheck.error = '';
+    clearPatchApplyBoard();
     optimizeHistory.value = [];
     historyDiffViewing.value = false;
     setEditorReadOnly(false);
@@ -707,6 +957,7 @@ export function usePageOptimize({
     if (optimizeStaging.sessionRound > 0) {
       endOptimizeSession();
     } else {
+      clearPatchApplyBoard();
       drawerOpen.value = false;
     }
     return true;
@@ -726,6 +977,8 @@ export function usePageOptimize({
     }
     if (optimizeStaging.sessionRound > 0) {
       endOptimizeSession();
+    } else {
+      clearPatchApplyBoard();
     }
     done();
   }
@@ -755,6 +1008,8 @@ export function usePageOptimize({
     compileCheck,
     optimizeHistory,
     historyDiffViewing,
+    patchApplyBoard,
+    fullPageBoardHint,
     sqlDiffOpen,
     sqlDiffChange,
     rollbackDialogOpen,

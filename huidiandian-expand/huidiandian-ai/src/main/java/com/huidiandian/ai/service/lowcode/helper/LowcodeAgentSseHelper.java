@@ -9,6 +9,8 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.alibaba.fastjson2.JSON;
+import com.huidiandian.ai.service.lowcode.pipeline.PipelineEventType;
+import com.huidiandian.common.utils.StringUtils;
 
 /**
  * 低代码 Agent SSE 进度推送辅助类
@@ -37,6 +39,68 @@ public class LowcodeAgentSseHelper {
             int messageChars = message != null ? message.length() : 0;
             log.warn("Failed to send SSE event type={} messageChars={}: {}", type, messageChars, e.getMessage());
         }
+    }
+
+    /**
+     * 发送结构化步骤事件（带单调序号）。兼容字段：type / message / payload。
+     */
+    public void sendStructuredEvent(LowcodeConversionContext ctx, String eventType, String message,
+            String stepId, Integer attempt, Long elapsedMs, Object payload) {
+        if (ctx == null || ctx.getEmitter() == null) {
+            return;
+        }
+        try {
+            Map<String, Object> data = new HashMap<>();
+            data.put("type", eventType);
+            data.put("message", message != null ? message : "");
+            data.put("seq", ctx.nextEventSeq());
+            data.put("traceId", ctx.getTraceId());
+            if (StringUtils.isNotEmpty(stepId)) {
+                data.put("stepId", stepId);
+            }
+            if (attempt != null) {
+                data.put("attempt", attempt);
+            }
+            if (elapsedMs != null) {
+                data.put("elapsedMs", elapsedMs);
+            }
+            if (payload != null) {
+                data.put("payload", payload);
+            }
+            ctx.getEmitter().send(SseEmitter.event().data(JSON.toJSONString(data)));
+        } catch (Exception e) {
+            int messageChars = message != null ? message.length() : 0;
+            log.warn("Failed to send structured SSE eventType={} stepId={} messageChars={}: {}",
+                    eventType, stepId, messageChars, e.getMessage());
+        }
+    }
+
+    public void sendPipelineStarted(LowcodeConversionContext ctx, String message) {
+        sendStructuredEvent(ctx, PipelineEventType.PIPELINE_STARTED, message, null, null, null, null);
+    }
+
+    public void sendStepStarted(LowcodeConversionContext ctx, String stepId, String message) {
+        sendStructuredEvent(ctx, PipelineEventType.STEP_STARTED, message, stepId, 0, null, null);
+    }
+
+    public void sendStepRetrying(LowcodeConversionContext ctx, String stepId, int attempt, String message) {
+        sendStructuredEvent(ctx, PipelineEventType.STEP_RETRYING, message, stepId, attempt, null, null);
+    }
+
+    public void sendStepSucceeded(LowcodeConversionContext ctx, String stepId, int attempt, long elapsedMs,
+            String message) {
+        sendStructuredEvent(ctx, PipelineEventType.STEP_SUCCEEDED, message, stepId, attempt, elapsedMs, null);
+    }
+
+    public void sendStepFailed(LowcodeConversionContext ctx, String stepId, int attempt, long elapsedMs,
+            String message) {
+        sendStructuredEvent(ctx, PipelineEventType.STEP_FAILED, message, stepId, attempt, elapsedMs, null);
+    }
+
+    public void sendPipelineFinished(LowcodeConversionContext ctx, boolean success, String message) {
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("success", success);
+        sendStructuredEvent(ctx, PipelineEventType.PIPELINE_FINISHED, message, null, null, null, payload);
     }
 
     public void completeEmitter(SseEmitter emitter) {

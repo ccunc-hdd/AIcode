@@ -19,6 +19,8 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.ai.domain.vo.AgentConvertReqVo;
+import com.huidiandian.ai.service.lowcode.pipeline.ValidationIssue;
+import com.huidiandian.ai.service.lowcode.pipeline.ValidationResult;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcModelTable;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
@@ -62,6 +64,12 @@ public class LowcodeAnalysisValidator {
     /** ok=false 超过该比例时触发重试 */
     private static final double INVALID_FIELD_RATIO_THRESHOLD = 0.25;
 
+    /** 一键编写 W1 单页服务数量上限 */
+    private static final int WRITE_MAX_SERVICES = 6;
+
+    /** 回灌时展示的表名候选上限 */
+    private static final int TABLE_HINT_LIMIT = 5;
+
     @Autowired
     private LowcodePageContextHelper pageContextHelper;
 
@@ -71,6 +79,9 @@ public class LowcodeAnalysisValidator {
     @Lazy
     @Autowired
     private LowcodePageFieldHelper pageFieldHelper;
+
+    @Autowired
+    private LowcodeComponentDocHelper componentDocHelper;
 
     /**
      * 校验步骤 1.1 分析输出，返回错误描述字符串；校验通过返回 {@code null}。
@@ -935,5 +946,235 @@ public class LowcodeAnalysisValidator {
             return object;
         }
         return null;
+    }
+
+    /**
+     * 一键编写 W1 硬校验：必填结构、组件枚举、服务数量、表/外键列白名单。
+     * <p>
+     * 不依赖 Vue 源码（一键编写常无静态页）。返回结构化 {@link ValidationResult} 供回灌重试。
+     */
+    public ValidationResult validateWriteMapping(JSONObject mappingJson, SysLcPageSource source,
+            AgentConvertReqVo vo) {
+        ValidationResult result = ValidationResult.ok();
+        if (mappingJson == null) {
+            result.addError(ValidationIssue.of(
+                    "MISSING_REQUIRED_FIELD",
+                    "mapping_json",
+                    "必须输出可解析的 <mapping_json> JSON 对象",
+                    "只修改 mapping_json 中相关字段，不要重写其它部分"));
+            return result;
+        }
+
+        validateWriteRequiredFields(mappingJson, result);
+        validateWriteServicesLimit(mappingJson, result);
+        validateWriteComponents(mappingJson, result);
+        validateWriteTableWhitelist(mappingJson, source, vo, result);
+        validateWriteForeignColumns(mappingJson, source, vo, result);
+
+        if (result.isValid()) {
+            log.info("一键编写 W1 mapping_json 硬校验通过");
+        } else {
+            log.warn("一键编写 W1 硬校验失败，共 {} 条问题", result.getErrors().size());
+        }
+        return result;
+    }
+
+    private void validateWriteRequiredFields(JSONObject mappingJson, ValidationResult result) {
+        if (StringUtils.isEmpty(mappingJson.getString("pageType"))) {
+            result.addError(ValidationIssue.of(
+                    "MISSING_REQUIRED_FIELD",
+                    "pageType",
+                    "classic_list / master_detail / standalone_form / portal 之一",
+                    "只修改 mapping_json 中相关字段，不要重写其它部分"));
+        }
+        if (!mappingJson.containsKey("components") || safeGetMappingArray(mappingJson, "components") == null) {
+            result.addError(ValidationIssue.of(
+                    "MISSING_REQUIRED_FIELD",
+                    "components",
+                    "必须为数组",
+                    "只修改 mapping_json 中相关字段，不要重写其它部分"));
+        }
+        if (mappingJson.containsKey("services") && safeGetMappingArray(mappingJson, "services") == null) {
+            result.addError(ValidationIssue.of(
+                    "MISSING_REQUIRED_FIELD",
+                    "services",
+                    "必须为数组（可为空）",
+                    "只修改 mapping_json 中相关字段，不要重写其它部分"));
+        }
+    }
+
+    private void validateWriteServicesLimit(JSONObject mappingJson, ValidationResult result) {
+        JSONArray services = safeGetMappingArray(mappingJson, "services");
+        if (services == null) {
+            return;
+        }
+        if (services.size() > WRITE_MAX_SERVICES) {
+            result.addError(ValidationIssue.of(
+                    "TOO_MANY_SERVICES",
+                    "services",
+                    "services.length <= " + WRITE_MAX_SERVICES + "，当前=" + services.size(),
+                    "只修改 mapping_json 中相关字段，不要重写其它部分"));
+        }
+    }
+
+    private void validateWriteComponents(JSONObject mappingJson, ValidationResult result) {
+        JSONArray components = safeGetMappingArray(mappingJson, "components");
+        if (components == null) {
+            return;
+        }
+        Set<String> allowed = componentDocHelper.getWriteBuiltinComponents();
+        String allowedHint = String.join(", ", allowed);
+        for (int i = 0; i < components.size(); i++) {
+            JSONObject item = safeGetMappingObject(components, i);
+            if (item == null) {
+                continue;
+            }
+            String component = item.getString("component");
+            String path = "components[" + i + "].component";
+            if (StringUtils.isEmpty(component)) {
+                result.addError(ValidationIssue.of(
+                        "INVALID_COMPONENT",
+                        path,
+                        "必须填写白名单组件：" + allowedHint,
+                        "只修改 mapping_json 中相关字段，不要重写其它部分"));
+                continue;
+            }
+            if (!allowed.contains(component)) {
+                result.addError(ValidationIssue.of(
+                        "INVALID_COMPONENT",
+                        path,
+                        "仅允许：" + allowedHint + "；当前=" + component,
+                        "只修改 mapping_json 中相关字段，不要重写其它部分"));
+            }
+        }
+    }
+
+    private void validateWriteTableWhitelist(JSONObject mappingJson, SysLcPageSource source,
+            AgentConvertReqVo vo, ValidationResult result) {
+        Set<String> registered = pageFieldHelper.loadRegisteredTableNames(source, vo);
+        if (registered == null || registered.isEmpty()) {
+            return;
+        }
+        String hint = buildTableHint(registered);
+        collectWriteTableIssue(mappingJson.getString("tableName"), "tableName", registered, hint, result);
+
+        JSONArray components = safeGetMappingArray(mappingJson, "components");
+        if (components != null) {
+            for (int i = 0; i < components.size(); i++) {
+                JSONObject item = safeGetMappingObject(components, i);
+                if (item != null) {
+                    collectWriteTableIssue(item.getString("tableName"),
+                            "components[" + i + "].tableName", registered, hint, result);
+                }
+            }
+        }
+
+        JSONArray subTables = safeGetMappingArray(mappingJson, "subTables");
+        if (subTables != null) {
+            for (int i = 0; i < subTables.size(); i++) {
+                JSONObject item = safeGetMappingObject(subTables, i);
+                if (item != null) {
+                    collectWriteTableIssue(item.getString("tableName"),
+                            "subTables[" + i + "].tableName", registered, hint, result);
+                }
+            }
+        }
+
+        JSONArray nativeBlocks = safeGetMappingArray(mappingJson, "nativeBlocks");
+        if (nativeBlocks != null) {
+            for (int i = 0; i < nativeBlocks.size(); i++) {
+                JSONObject item = safeGetMappingObject(nativeBlocks, i);
+                if (item != null) {
+                    collectWriteTableIssue(item.getString("tableName"),
+                            "nativeBlocks[" + i + "].tableName", registered, hint, result);
+                }
+            }
+        }
+
+        JSONArray fieldMappings = safeGetMappingArray(mappingJson, "fieldMappings");
+        if (fieldMappings != null) {
+            for (int i = 0; i < fieldMappings.size(); i++) {
+                JSONObject item = safeGetMappingObject(fieldMappings, i);
+                if (item != null) {
+                    collectWriteTableIssue(item.getString("table"),
+                            "fieldMappings[" + i + "].table", registered, hint, result);
+                }
+            }
+        }
+    }
+
+    private void validateWriteForeignColumns(JSONObject mappingJson, SysLcPageSource source,
+            AgentConvertReqVo vo, ValidationResult result) {
+        JSONArray subTables = safeGetMappingArray(mappingJson, "subTables");
+        if (subTables == null || subTables.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < subTables.size(); i++) {
+            JSONObject item = safeGetMappingObject(subTables, i);
+            if (item == null) {
+                continue;
+            }
+            String parentKey = item.getString("parentKey");
+            if (StringUtils.isEmpty(parentKey)) {
+                continue;
+            }
+            String tableName = item.getString("tableName");
+            if (StringUtils.isEmpty(tableName)) {
+                tableName = mappingJson.getString("tableName");
+            }
+            if (StringUtils.isEmpty(tableName) || PLACEHOLDER_TABLE_NAME.equals(tableName)) {
+                continue;
+            }
+            Set<String> columns = pageFieldHelper.loadTableColumnsByName(tableName);
+            if (columns == null || columns.isEmpty()) {
+                // 无列元数据时不硬拦，避免误杀
+                continue;
+            }
+            if (!isPhysicalWhitelisted(parentKey, columns)) {
+                String path = "subTables[" + i + "].parentKey";
+                result.addError(ValidationIssue.of(
+                        "COLUMN_NOT_IN_WHITELIST",
+                        path,
+                        "列必须属于表 " + tableName + " 的字段白名单；当前=" + parentKey
+                                + "；候选=" + formatColumnHint(columns, TABLE_HINT_LIMIT),
+                        "只修改 mapping_json 中相关字段，不要重写其它部分"));
+            }
+        }
+    }
+
+    private void collectWriteTableIssue(String tableName, String path, Set<String> registered,
+            String hint, ValidationResult result) {
+        if (StringUtils.isEmpty(tableName) || PLACEHOLDER_TABLE_NAME.equals(tableName)) {
+            return;
+        }
+        if (!registered.contains(tableName)) {
+            result.addError(ValidationIssue.of(
+                    "TABLE_NOT_IN_WHITELIST",
+                    path,
+                    "必须来自 tableWhitelist；当前=" + tableName + "；相近候选：" + hint,
+                    "只修改 mapping_json 中相关字段，不要重写其它部分"));
+        }
+    }
+
+    private String buildTableHint(Set<String> registered) {
+        List<String> allowed = new ArrayList<>();
+        for (String name : registered) {
+            allowed.add(name);
+            if (allowed.size() >= TABLE_HINT_LIMIT) {
+                break;
+            }
+        }
+        return String.join(", ", allowed);
+    }
+
+    private String formatColumnHint(Set<String> columns, int limit) {
+        List<String> sorted = new ArrayList<>(columns);
+        Collections.sort(sorted);
+        int end = Math.min(sorted.size(), limit);
+        String joined = String.join(", ", sorted.subList(0, end));
+        if (sorted.size() > end) {
+            return joined + " …";
+        }
+        return joined;
     }
 }

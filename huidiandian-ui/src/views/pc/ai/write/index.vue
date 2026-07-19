@@ -611,6 +611,79 @@
       :before-close="handleDrawerBeforeClose"
     >
       <div class="optimize-drawer-body">
+        <div v-if="patchApplyBoard.visible" class="optimize-patch-board">
+          <div class="optimize-patch-board-title">
+            <template v-if="patchApplyBoard.mode === 'full_page'">本轮：整页替换</template>
+            <template v-else>
+              补丁应用状态
+              <span class="optimize-patch-board-stats">
+                共 {{ patchApplyBoard.total }} · 已应用 {{ patchApplyBoard.successCount }} · 未应用 {{ patchApplyBoard.failCount }}
+              </span>
+            </template>
+          </div>
+          <el-alert
+            v-if="patchApplyBoard.candidateStatus === 'pending'"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="optimize-patch-gate-alert"
+            title="Patch 已应用到候选，正在等待 TDZ/语法门禁…"
+          />
+          <el-alert
+            v-else-if="patchApplyBoard.candidateStatus === 'ready'"
+            type="success"
+            :closable="false"
+            show-icon
+            class="optimize-patch-gate-alert"
+            title="候选已通过门禁，可审阅 Diff"
+          />
+          <el-alert
+            v-else-if="patchApplyBoard.candidateStatus === 'rejected'"
+            type="error"
+            :closable="false"
+            show-icon
+            class="optimize-patch-gate-alert"
+            title="候选被门禁拒绝（未回填编辑器）；下方仍为 apply 层结果，已应用项不会改判为失败"
+          />
+          <el-alert
+            v-if="patchApplyBoard.mode === 'full_page'"
+            type="info"
+            :closable="false"
+            show-icon
+            class="optimize-patch-gate-alert"
+            :title="fullPageBoardHint"
+          />
+          <el-alert
+            v-else-if="patchApplyBoard.parseError"
+            type="warning"
+            :closable="false"
+            show-icon
+            class="optimize-patch-gate-alert"
+            :title="patchApplyBoard.parseError"
+          />
+          <div v-if="patchApplyBoard.patches.length" class="optimize-patch-board-list">
+            <div
+              v-for="item in patchApplyBoard.patches"
+              :key="'patch-' + item.index"
+              class="optimize-patch-item"
+              :class="item.success ? 'is-success' : 'is-fail'"
+            >
+              <div class="optimize-patch-item-header">
+                <el-tag :type="item.success ? 'success' : 'danger'" size="small">
+                  #{{ item.index }} {{ item.success ? '已应用' : '未应用' }}
+                </el-tag>
+              </div>
+              <div v-if="item.searchSummary" class="optimize-patch-summary">
+                <span class="optimize-patch-label">SEARCH</span>{{ item.searchSummary }}
+              </div>
+              <div v-if="item.replaceSummary" class="optimize-patch-summary">
+                <span class="optimize-patch-label">REPLACE</span>{{ item.replaceSummary }}
+              </div>
+              <div v-if="item.reason" class="optimize-patch-reason">{{ item.reason }}</div>
+            </div>
+          </div>
+        </div>
+
         <div v-if="optimizeStaging.phase === 'running'" class="optimize-progress-view">
           <el-progress :percentage="progressPercent" :stroke-width="16" striped striped-flow />
           <div class="optimize-progress-status">{{ progressStatus || '正在执行优化...' }}</div>
@@ -635,23 +708,46 @@
 
           <div v-if="optimizeStaging.dataServiceChanges.length > 0" class="optimize-ds-changes">
             <div class="optimize-ds-changes-title">
-              数据服务变更（{{ optimizeStaging.dataServiceChanges.length }}）
+              数据服务草稿 Diff（{{ optimizeStaging.dataServiceChanges.length }}）
             </div>
             <div
               v-for="change in optimizeStaging.dataServiceChanges"
-              :key="change.id + '-' + change.action"
+              :key="(change.draftId || change.id) + '-' + change.action + '-' + (change.versionNo || '')"
               class="optimize-ds-change-card"
             >
               <div class="optimize-ds-change-header">
                 <el-tag :type="change.action === 'add' ? 'success' : 'warning'" size="small">
                   {{ change.action === 'add' ? '新增' : '修改' }}
                 </el-tag>
+                <el-tag v-if="change.versionNo != null" type="info" size="small" effect="plain">
+                  v{{ change.versionNo }}
+                </el-tag>
                 <span class="optimize-ds-change-code">{{ change.code }}</span>
               </div>
               <div class="optimize-ds-change-name">{{ change.name }}</div>
+              <div v-if="change.fieldSummary" class="optimize-ds-change-summary">
+                变更：{{ change.fieldSummary }}
+              </div>
               <div class="optimize-ds-change-actions">
                 <el-button link type="primary" size="small" @click="openSqlDiff(change)">SQL 对比</el-button>
-                <el-button link type="primary" size="small" @click="handleTestDataServiceChange(change)">运行测试</el-button>
+                <el-tooltip
+                  v-if="change.action === 'add'"
+                  content="草稿未入库，无法对正式表测试"
+                  placement="top"
+                >
+                  <span>
+                    <el-button link type="info" size="small" disabled>运行测试</el-button>
+                  </span>
+                </el-tooltip>
+                <el-tooltip
+                  v-else
+                  content="测试的是正式表当前 SQL，不是草稿 SQL"
+                  placement="top"
+                >
+                  <el-button link type="primary" size="small" @click="handleTestDataServiceChange(change)">
+                    测试正式表 SQL
+                  </el-button>
+                </el-tooltip>
               </div>
             </div>
           </div>
@@ -761,6 +857,7 @@
                 <div class="optimize-history-req">{{ item.requirement || '（无需求描述）' }}</div>
                 <div v-if="item.dsChangeCount > 0" class="optimize-history-meta">
                   含 {{ item.dsChangeCount }} 个数据服务变更
+                  <template v-if="item.dsVersionSummary">（{{ item.dsVersionSummary }}）</template>
                 </div>
                 <div class="optimize-history-actions">
                   <el-button link type="primary" size="small" @click="viewHistoryDiff(item)">查看 Diff</el-button>
@@ -920,7 +1017,7 @@ const wizardTemplateCode = ref('');
 const wizardVueCode = ref('');
 const wizardSqlList = ref([]);
 
-// Agent 智能一键转换相关状态
+// AI 一键编写 Agent 相关状态
 const agentRunning = ref(false);
 const agentDialogOpen = ref(false);
 const agentDialogMode = ref('agent'); // agent | smartWrite | optimize
@@ -1455,6 +1552,8 @@ const {
   compileCheck,
   optimizeHistory,
   historyDiffViewing,
+  patchApplyBoard,
+  fullPageBoardHint,
   sqlDiffOpen,
   sqlDiffChange,
   rollbackDialogOpen,
@@ -2209,7 +2308,7 @@ async function handleWizardNext() {
     if (wizardSqlList.value && wizardSqlList.value.length > 0) {
       // Agent 已经将数据服务写入数据库，无需再次提交，直接刷新列表并关闭向导
       if (agentDataServiceSaved.value) {
-        proxy.$modal.msgSuccess("AI 转换完成，数据服务已由 Agent 自动写入数据库");
+        proxy.$modal.msgSuccess("AI 一键编写完成，数据服务已由 Agent 自动写入数据库");
         wizardOpen.value = false;
         agentDataServiceSaved.value = false; // 重置标志
         handleServiceQuery(); // 刷新数据服务列表
@@ -2285,11 +2384,11 @@ async function requestCancelAgent() {
       })
     });
   } catch (e) {
-    console.warn('释放 Agent 转换锁失败:', e);
+    console.warn('释放 Agent 编写任务锁失败:', e);
   }
 }
 
-/** 暂停 AI 一键转换 Agent */
+/** 暂停 AI 一键编写 Agent */
 async function handlePauseAgent() {
   if (!agentRunning.value) {
     return;
@@ -2300,17 +2399,17 @@ async function handlePauseAgent() {
   agentStreamReader?.cancel().catch(() => {});
 }
 
-/** 启动 AI 一键转换 Agent */
+/** 启动 AI 一键编写 Agent */
 async function handleRunAgent() {
   if (!form.value.id) {
-    proxy.$modal.msgWarning('请先保存页面后再执行一键转换');
+    proxy.$modal.msgWarning('请先保存页面后再执行一键编写');
     return;
   }
 
   try {
     await savePageSource(form.value);
   } catch (e) {
-    proxy.$modal.msgError('保存页面失败，无法启动转换');
+    proxy.$modal.msgError('保存页面失败，无法启动一键编写');
     return;
   }
 
@@ -2322,12 +2421,18 @@ async function handleRunAgent() {
   agentDialogOpen.value = true;
   agentPercentage.value = 5;
   agentProgressStatus.value = '';
-  agentStatusText.value = '正在启动 AI 转换智能 Agent...';
+  agentStatusText.value = '正在启动 AI 一键编写 Agent...';
   agentLogs.value = [];
   
   const addLog = (text, type = 'info') => {
+    const logs = agentLogs.value;
+    const last = logs.length ? logs[logs.length - 1] : null;
+    // 结构化事件与兼容 progress 可能同文案连发，跳过连续重复
+    if (last && last.text === text && last.type === type) {
+      return;
+    }
     const time = new Date().toLocaleTimeString();
-    agentLogs.value.push({ time, text, type });
+    logs.push({ time, text, type });
     nextTick(() => {
       const el = document.querySelector('.agent-logs-box');
       if (el) {
@@ -2336,9 +2441,9 @@ async function handleRunAgent() {
     });
   };
   
-  addLog('Agent 实例已就绪，正在分析元数据与页面上下文...', 'info');
+  addLog('正在连接一键编写流水线，准备加载页面模板上下文...', 'info');
 
-  // 清理可能残留的模板转换锁（如上次暂停/异常退出未释放）
+  // 清理可能残留的编写任务锁（如上次暂停/异常退出未释放）
   await requestCancelAgent();
 
   try {
@@ -2394,14 +2499,14 @@ async function handleRunAgent() {
   } catch (err) {
     if (err.name === 'AbortError') {
       if (agentUserPaused) {
-        addLog('用户已暂停一键转换（前端连接已断开，后台任务可能仍在执行片刻）', 'warning');
-        agentStatusText.value = '转换已暂停';
+        addLog('用户已暂停一键编写（前端连接已断开，后台任务可能仍在执行片刻）', 'warning');
+        agentStatusText.value = '一键编写已暂停';
         agentProgressStatus.value = 'warning';
       }
     } else {
       addLog(`连接 Agent 发生异常: ${err.message}`, 'error');
       agentProgressStatus.value = 'exception';
-      agentStatusText.value = 'AI 转换失败';
+      agentStatusText.value = 'AI 一键编写失败';
     }
     agentRunning.value = false;
   } finally {
@@ -2414,9 +2519,70 @@ async function handleRunAgent() {
 /** 处理 Agent 实时返回的事件日志（仅记录进度，不回填动态接口开发向导） */
 function processAgentEvent(data, addLog) {
   const { type, message } = data;
+
+  // 结构化步骤事件：进度由 stepId/status 字段驱动，message 仅展示
+  if (type === 'pipeline_started') {
+    agentPercentage.value = 5;
+    agentStatusText.value = message || '流水线已启动';
+    addLog(message || '流水线已启动', 'info');
+    return;
+  }
+  if (type === 'step_started') {
+    applyStepProgress(data.stepId, 'started');
+    if (message) {
+      agentStatusText.value = message;
+      addLog(message, 'info');
+    }
+    return;
+  }
+  if (type === 'step_retrying') {
+    if (message) {
+      addLog(message, 'warning');
+    }
+    return;
+  }
+  if (type === 'step_succeeded') {
+    applyStepProgress(data.stepId, 'succeeded');
+    if (message) {
+      addLog(message, 'success');
+    }
+    return;
+  }
+  if (type === 'step_failed') {
+    agentProgressStatus.value = 'exception';
+    agentStatusText.value = message || '步骤失败';
+    agentRunning.value = false;
+    if (message) {
+      addLog(message, 'error');
+    }
+    return;
+  }
+  if (type === 'pipeline_finished') {
+    const ok = data.payload && data.payload.success === true;
+    if (ok) {
+      agentPercentage.value = 100;
+      agentProgressStatus.value = 'success';
+      agentStatusText.value = message || 'AI 一键编写成功！';
+      agentRunning.value = false;
+      if (form.value.id) {
+        loadData(form.value.id);
+      }
+      handleServiceQuery();
+    } else {
+      agentProgressStatus.value = 'exception';
+      agentStatusText.value = message || '流水线结束';
+      agentRunning.value = false;
+    }
+    if (message) {
+      addLog(message, ok ? 'success' : 'error');
+    }
+    return;
+  }
+
   if (type === 'progress') {
     agentStatusText.value = message;
     addLog(message, 'info');
+    // 兼容旧版：仅在尚无结构化事件驱动进度时，用文本标签估算
     if (message.includes('[0/3]') || message.includes('[0a/3]') || message.includes('[0b/3]') || message.includes('[0c/3]') || message.includes('[0d/3]')) agentPercentage.value = 10;
     else if (message.includes('[1/3]')) agentPercentage.value = 35;
     else if (message.includes('[2/3]')) agentPercentage.value = 65;
@@ -2426,29 +2592,25 @@ function processAgentEvent(data, addLog) {
   } else if (type === 'warning') {
     addLog(message, 'warning');
   } else if (type === 'error') {
-    agentStatusText.value = 'AI 转换失败';
+    agentStatusText.value = 'AI 一键编写失败';
     addLog(message, 'error');
-    if (message.includes('正在转换中')) {
+    if (message.includes('正在一键编写中') || message.includes('正在转换中')) {
       requestCancelAgent().then(() => {
-        addLog('已尝试释放转换锁，请重新点击「AI一键转换」', 'warning');
+        addLog('已尝试释放编写任务锁，请重新点击「AI一键编写」', 'warning');
       });
     }
     agentProgressStatus.value = 'exception';
     agentRunning.value = false;
   } else if (type === 'dynamicPage') {
     form.value.vueSource = message;
-    addLog('【步骤 0d】API 优先生成页面已保存。', 'success');
+    addLog('【W3】Vue 页面已通过编译门禁并保存。', 'success');
   } else if (type === 'staticPage') {
     form.value.vueSource = message;
     addLog('【步骤 0】初始化静态页已生成并保存。', 'success');
   } else if (type === 'step0Analysis') {
     addLog('【步骤 0a】字段区块分析完成。', 'success');
-  } else if (type === 'analysis') {
-    addLog('【步骤 1.1】字段映射分析完成。', 'success');
-  } else if (type === 'sql') {
-    addLog('【步骤 1.2】业务 SQL 设计完成。', 'success');
-  } else if (type === 'json') {
-    addLog('【步骤 1.3】数据服务 JSON 配置生成完成。', 'success');
+  } else if (type === 'analysis' || type === 'sql' || type === 'json') {
+    // 产物事件：步骤成功文案已由 step_succeeded 输出，此处不再重复记日志
   } else if (type === 'baseScript') {
     addLog('【步骤 2.1】Vue 基础逻辑 CRUD 代码生成完成。', 'success');
   } else if (type === 'script') {
@@ -2457,14 +2619,14 @@ function processAgentEvent(data, addLog) {
     addLog('【步骤 3】Vue HTML 模板重写完成。', 'success');
   } else if (type === 'dataServiceSaved') {
     agentDataServiceSaved.value = true;
-    addLog(`数据服务已写入数据库，共 ${message} 个`, 'success');
+    addLog(`最终事务提交完成，已发布数据服务 ${message} 个。`, 'success');
   } else if (type === 'confirm_zone_mapping') {
     openZoneConfirm(data.payload || {}, message, addLog);
   } else if (type === 'confirm_sql_fields') {
     openSqlConfirm(data.payload || {}, message, addLog);
   } else if (type === 'success') {
     agentPercentage.value = 100;
-    agentStatusText.value = '智能一键转换成功！';
+    agentStatusText.value = 'AI 一键编写成功！';
     addLog(message, 'success');
     agentProgressStatus.value = 'success';
     agentRunning.value = false;
@@ -2473,6 +2635,27 @@ function processAgentEvent(data, addLog) {
       loadData(form.value.id);
     }
     handleServiceQuery();
+  }
+}
+
+/** 按结构化 stepId 更新进度条（不依赖 message 文本） */
+function applyStepProgress(stepId, phase) {
+  if (!stepId) {
+    return;
+  }
+  const started = {
+    W1: 20,
+    W2: 50,
+    W3: 75
+  };
+  const succeeded = {
+    W1: 40,
+    W2: 70,
+    W3: 95
+  };
+  const map = phase === 'succeeded' ? succeeded : started;
+  if (map[stepId] != null) {
+    agentPercentage.value = map[stepId];
   }
 }
 
@@ -3302,6 +3485,13 @@ async function handleExportVue() {
   margin-top: 4px;
 }
 
+.optimize-ds-change-summary {
+  font-size: 12px;
+  color: #606266;
+  margin-top: 4px;
+  line-height: 1.4;
+}
+
 .optimize-ds-change-actions {
   margin-top: 6px;
   display: flex;
@@ -3310,6 +3500,82 @@ async function handleExportVue() {
 
 .optimize-compile-panel {
   margin-top: 10px;
+}
+
+.optimize-patch-board {
+  border: 1px solid #e6e9f0;
+  border-radius: 6px;
+  padding: 10px 12px;
+  background: #fafbfc;
+}
+
+.optimize-patch-gate-alert {
+  margin-bottom: 8px;
+}
+
+.optimize-patch-board-list {
+  max-height: 220px;
+  overflow-y: auto;
+  margin-top: 4px;
+}
+
+.optimize-patch-board-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.optimize-patch-board-stats {
+  font-weight: 400;
+  font-size: 12px;
+  color: #606266;
+}
+
+.optimize-patch-item {
+  border: 1px solid #ebeef5;
+  border-radius: 4px;
+  padding: 8px 10px;
+  margin-top: 8px;
+  background: #fff;
+}
+
+.optimize-patch-item.is-fail {
+  border-color: #fde2e2;
+  background: #fff8f8;
+}
+
+.optimize-patch-item-header {
+  margin-bottom: 4px;
+}
+
+.optimize-patch-summary {
+  font-size: 12px;
+  color: #606266;
+  line-height: 1.45;
+  word-break: break-word;
+  margin-top: 2px;
+}
+
+.optimize-patch-label {
+  display: inline-block;
+  min-width: 58px;
+  color: #909399;
+  font-family: 'Consolas', 'Courier New', monospace;
+  font-size: 11px;
+  margin-right: 4px;
+}
+
+.optimize-patch-reason {
+  margin-top: 4px;
+  font-size: 12px;
+  color: #f56c6c;
+  line-height: 1.45;
+  word-break: break-word;
 }
 
 .compile-error-text {

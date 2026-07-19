@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.exception.ServiceException;
+import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.ai.config.DeepSeekAiConfig;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentLlmGate;
 import okhttp3.MediaType;
@@ -64,14 +65,14 @@ public class DeepSeekAiAdapter {
      * 简单文本生成（同步，使用配置默认模型）
      */
     public String generateText(String systemPrompt, String userPrompt) {
-        return generateText(systemPrompt, userPrompt, config.getModel());
+        return generateTextMeasured(systemPrompt, userPrompt, config.getModel()).getContent();
     }
 
     /**
      * 简单文本生成（同步，支持自定义模型）
      */
     public String generateText(String systemPrompt, String userPrompt, String modelName) {
-        return generateText(systemPrompt, userPrompt, modelName, null);
+        return generateTextMeasured(systemPrompt, userPrompt, modelName).getContent();
     }
 
     /**
@@ -79,13 +80,44 @@ public class DeepSeekAiAdapter {
      */
     public String generateText(String systemPrompt, String userPrompt, String modelName,
             DeepSeekGenerateOptions options) {
-        return generateText(systemPrompt, userPrompt, modelName, config.getApiKey(), config.getBaseUrl(), options);
+        return generateTextMeasured(systemPrompt, userPrompt, modelName, options).getContent();
     }
 
     /**
      * 简单文本生成（同步，支持自定义模型、API Key、基础地址及生成参数）
      */
     public String generateText(String systemPrompt, String userPrompt, String modelName,
+            String apiKey, String baseUrl, DeepSeekGenerateOptions options) {
+        return generateTextMeasured(systemPrompt, userPrompt, modelName, apiKey, baseUrl, options).getContent();
+    }
+
+    /**
+     * 结构化文本生成（同步，使用配置默认模型）
+     */
+    public AiGenerationResult generateTextMeasured(String systemPrompt, String userPrompt) {
+        return generateTextMeasured(systemPrompt, userPrompt, config.getModel());
+    }
+
+    /**
+     * 结构化文本生成（同步，支持自定义模型）
+     */
+    public AiGenerationResult generateTextMeasured(String systemPrompt, String userPrompt, String modelName) {
+        return generateTextMeasured(systemPrompt, userPrompt, modelName, null);
+    }
+
+    /**
+     * 结构化文本生成（同步，支持自定义模型与生成参数）
+     */
+    public AiGenerationResult generateTextMeasured(String systemPrompt, String userPrompt, String modelName,
+            DeepSeekGenerateOptions options) {
+        return generateTextMeasured(systemPrompt, userPrompt, modelName, config.getApiKey(), config.getBaseUrl(),
+                options);
+    }
+
+    /**
+     * 结构化文本生成（同步，支持自定义模型、API Key、基础地址及生成参数）
+     */
+    public AiGenerationResult generateTextMeasured(String systemPrompt, String userPrompt, String modelName,
             String apiKey, String baseUrl, DeepSeekGenerateOptions options) {
         if (apiKey == null || apiKey.trim().isEmpty()) {
             throw new ServiceException("API Key 未配置，无法调用大模型");
@@ -112,15 +144,16 @@ public class DeepSeekAiAdapter {
 
         llmGate.acquire();
         try {
-            return executeWithRetry(request, modelName);
+            return executeWithRetryMeasured(request, modelName);
         } finally {
             llmGate.release();
         }
     }
 
-    private String executeWithRetry(Request request, String modelName) {
+    private AiGenerationResult executeWithRetryMeasured(Request request, String modelName) {
         Exception lastException = null;
         for (int attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+            long callStarted = System.currentTimeMillis();
             try (Response response = client.newCall(request).execute()) {
                 String responseBody = response.body() != null ? response.body().string() : "";
                 if (!response.isSuccessful()) {
@@ -132,7 +165,8 @@ public class DeepSeekAiAdapter {
                     }
                     throw new ServiceException("大模型调用失败 (" + modelName + "): " + responseBody);
                 }
-                return parseContent(responseBody);
+                long elapsed = System.currentTimeMillis() - callStarted;
+                return parseGenerationResult(responseBody, modelName, elapsed);
             } catch (ServiceException e) {
                 throw e;
             } catch (Exception e) {
@@ -148,6 +182,47 @@ public class DeepSeekAiAdapter {
         }
         String reason = lastException != null ? lastException.getMessage() : "未知错误";
         throw new ServiceException("大模型调用失败 (" + modelName + "): " + reason);
+    }
+
+    /**
+     * 解析 DeepSeek 响应为结构化结果（含 usage，供单测调用）。
+     */
+    AiGenerationResult parseGenerationResult(String responseBody, String modelName, long elapsedMs) {
+        JSONObject json = JSON.parseObject(responseBody);
+        JSONArray choices = json.getJSONArray("choices");
+        if (choices == null || choices.isEmpty()) {
+            throw new ServiceException("DeepSeek 响应无有效内容: " + responseBody);
+        }
+        JSONObject message = choices.getJSONObject(0).getJSONObject("message");
+        if (message == null) {
+            throw new ServiceException("DeepSeek 响应格式异常: " + responseBody);
+        }
+        String content = message.getString("content");
+        String reasoningContent = message.getString("reasoning_content");
+        if (content == null || content.isEmpty()) {
+            if (reasoningContent != null && !reasoningContent.isEmpty()) {
+                log.info("DeepSeek content 为空，回退使用 reasoning_content（{} 字符）", reasoningContent.length());
+                content = reasoningContent;
+            } else {
+                throw new ServiceException("DeepSeek 响应内容为空: " + responseBody);
+            }
+        } else if (reasoningContent != null && !reasoningContent.isEmpty()) {
+            log.debug("DeepSeek 思考链长度：{} 字符，最终 content：{} 字符",
+                    reasoningContent.length(), content.length());
+        }
+
+        AiGenerationResult result = new AiGenerationResult();
+        result.setContent(content);
+        result.setModel(StringUtils.isNotEmpty(json.getString("model")) ? json.getString("model") : modelName);
+        result.setRequestId(json.getString("id"));
+        result.setElapsedMs(elapsedMs);
+        JSONObject usage = json.getJSONObject("usage");
+        if (usage != null) {
+            result.setInputTokens(usage.getInteger("prompt_tokens"));
+            result.setOutputTokens(usage.getInteger("completion_tokens"));
+            result.setTotalTokens(usage.getInteger("total_tokens"));
+        }
+        return result;
     }
 
     private OkHttpClient buildHttpClient() {
@@ -222,30 +297,7 @@ public class DeepSeekAiAdapter {
     }
 
     private String parseContent(String responseBody) {
-        JSONObject json = JSON.parseObject(responseBody);
-        JSONArray choices = json.getJSONArray("choices");
-        if (choices == null || choices.isEmpty()) {
-            throw new ServiceException("DeepSeek 响应无有效内容: " + responseBody);
-        }
-        JSONObject message = choices.getJSONObject(0).getJSONObject("message");
-        if (message == null) {
-            throw new ServiceException("DeepSeek 响应格式异常: " + responseBody);
-        }
-        String content = message.getString("content");
-        String reasoningContent = message.getString("reasoning_content");
-        if (content != null && !content.isEmpty()) {
-            if (reasoningContent != null && !reasoningContent.isEmpty()) {
-                log.debug("DeepSeek 思考链长度：{} 字符，最终 content：{} 字符",
-                        reasoningContent.length(), content.length());
-            }
-            return content;
-        }
-        // deepseek-v4-pro 开启 thinking 时，可能将全部输出写入 reasoning_content 而 content 为空
-        if (reasoningContent != null && !reasoningContent.isEmpty()) {
-            log.info("DeepSeek content 为空，回退使用 reasoning_content（{} 字符）", reasoningContent.length());
-            return reasoningContent;
-        }
-        throw new ServiceException("DeepSeek 响应内容为空: " + responseBody);
+        return parseGenerationResult(responseBody, config.getModel(), 0L).getContent();
     }
 
     /**

@@ -2,8 +2,10 @@ package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -15,6 +17,14 @@ import com.huidiandian.common.utils.StringUtils;
  */
 public final class PageOptimizePatchApplier {
 
+    /** SSE 事件类型：本轮每个 Patch 的结构化应用状态 */
+    public static final String EVENT_PATCH_APPLY_STATUS = "patch_apply_status";
+
+    /** SEARCH/REPLACE 摘要最大字符数（不含省略号） */
+    static final int SUMMARY_MAX_CHARS = 96;
+
+    /** 失败原因摘要最大字符数 */
+    static final int REASON_MAX_CHARS = 200;
     /** 标准块：<<<<<<< SEARCH … ======= … >>>>>>> REPLACE */
     private static final Pattern PATCH_STANDARD = Pattern.compile(
             "<<<<<<<\\s*SEARCH\\s*\\n([\\s\\S]*?)\\n\\s*=======\\s*\\n([\\s\\S]*?)\\n\\s*>>>>>>>\\s*REPLACE\\b",
@@ -64,17 +74,62 @@ public final class PageOptimizePatchApplier {
     }
 
     /**
+     * 单条 Patch 应用状态（供 SSE 看板；不含完整源码）。
+     */
+    public static final class PatchStatus {
+        private final int index;
+        private final boolean success;
+        private final String searchSummary;
+        private final String replaceSummary;
+        private final String reason;
+
+        public PatchStatus(int index, boolean success, String searchSummary, String replaceSummary, String reason) {
+            this.index = index;
+            this.success = success;
+            this.searchSummary = searchSummary != null ? searchSummary : "";
+            this.replaceSummary = replaceSummary != null ? replaceSummary : "";
+            this.reason = reason;
+        }
+
+        public int getIndex() {
+            return index;
+        }
+
+        public boolean isSuccess() {
+            return success;
+        }
+
+        public String getSearchSummary() {
+            return searchSummary;
+        }
+
+        public String getReplaceSummary() {
+            return replaceSummary;
+        }
+
+        public String getReason() {
+            return reason;
+        }
+    }
+
+    /**
      * 应用结果
      */
     public static final class ApplyResult {
         private final String source;
         private final int appliedCount;
         private final List<String> errors;
+        private final List<PatchStatus> statuses;
 
         public ApplyResult(String source, int appliedCount, List<String> errors) {
+            this(source, appliedCount, errors, Collections.emptyList());
+        }
+
+        public ApplyResult(String source, int appliedCount, List<String> errors, List<PatchStatus> statuses) {
             this.source = source;
             this.appliedCount = appliedCount;
             this.errors = errors != null ? errors : Collections.emptyList();
+            this.statuses = statuses != null ? statuses : Collections.emptyList();
         }
 
         public String getSource() {
@@ -89,9 +144,97 @@ public final class PageOptimizePatchApplier {
             return errors;
         }
 
+        public List<PatchStatus> getStatuses() {
+            return statuses;
+        }
+
         public boolean isSuccess() {
             return appliedCount > 0;
         }
+    }
+
+    /**
+     * 将应用结果转为 SSE payload（mode=patch），不含完整源码。
+     */
+    public static Map<String, Object> buildPatchStatusPayload(ApplyResult result) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("mode", "patch");
+        List<PatchStatus> statuses = result != null ? result.getStatuses() : Collections.emptyList();
+        int successCount = 0;
+        int failCount = 0;
+        List<Map<String, Object>> items = new ArrayList<>(statuses.size());
+        for (PatchStatus status : statuses) {
+            if (status.isSuccess()) {
+                successCount++;
+            } else {
+                failCount++;
+            }
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("index", status.getIndex());
+            item.put("success", status.isSuccess());
+            item.put("searchSummary", status.getSearchSummary());
+            item.put("replaceSummary", status.getReplaceSummary());
+            if (StringUtils.isNotEmpty(status.getReason())) {
+                item.put("reason", status.getReason());
+            }
+            items.add(item);
+        }
+        payload.put("total", statuses.size());
+        payload.put("successCount", successCount);
+        payload.put("failCount", failCount);
+        payload.put("patches", items);
+        if (statuses.isEmpty() && result != null && !result.getErrors().isEmpty()) {
+            payload.put("parseError", safeSummary(result.getErrors().get(0), REASON_MAX_CHARS));
+        }
+        return payload;
+    }
+
+    /**
+     * 整页 Vue 降级路径的 SSE payload：明确 mode=full_page，不伪造逐 Patch 成功。
+     */
+    public static Map<String, Object> buildFullPageStatusPayload() {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("mode", "full_page");
+        payload.put("total", 0);
+        payload.put("successCount", 0);
+        payload.put("failCount", 0);
+        payload.put("patches", Collections.emptyList());
+        return payload;
+    }
+
+    /**
+     * 安全短摘要：折叠空白、去除控制字符、截断。
+     */
+    public static String safeSummary(String text, int maxChars) {
+        if (text == null || text.isEmpty()) {
+            return "";
+        }
+        int limit = maxChars > 0 ? maxChars : SUMMARY_MAX_CHARS;
+        StringBuilder sb = new StringBuilder(Math.min(text.length(), limit + 8));
+        boolean lastWasSpace = false;
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\r' || c == '\n' || c == '\t' || c == ' ' || c == '\u00A0' || c == '\u3000') {
+                if (!lastWasSpace && sb.length() > 0) {
+                    sb.append(' ');
+                    lastWasSpace = true;
+                }
+                continue;
+            }
+            if (c < 32) {
+                continue;
+            }
+            sb.append(c);
+            lastWasSpace = false;
+            if (sb.length() > limit) {
+                break;
+            }
+        }
+        String out = sb.toString().trim();
+        if (out.length() <= limit) {
+            return out;
+        }
+        return out.substring(0, limit) + "…";
     }
 
     /**
@@ -232,6 +375,7 @@ public final class PageOptimizePatchApplier {
      * 将差异块按顺序应用到源码。
      * 能匹配的块会应用；匹配失败的记入 errors，不回滚已成功的修改。
      * 每条 find 仅替换首次出现。
+     * 同时产出逐条 {@link PatchStatus}（含安全短摘要），供前端看板使用。
      */
     public static ApplyResult apply(String originalSource, String aiOutput) {
         if (originalSource == null) {
@@ -240,36 +384,49 @@ public final class PageOptimizePatchApplier {
         List<Patch> patches = parsePatches(aiOutput);
         if (patches.isEmpty()) {
             return new ApplyResult(originalSource, 0,
-                    List.of(diagnoseParseFailure(aiOutput)));
+                    List.of(diagnoseParseFailure(aiOutput)), Collections.emptyList());
         }
         String current = originalSource;
         int applied = 0;
         List<String> errors = new ArrayList<>();
+        List<PatchStatus> statuses = new ArrayList<>(patches.size());
         for (int i = 0; i < patches.size(); i++) {
+            int index = i + 1;
             Patch patch = patches.get(i);
             String find = patch.getFind();
+            String searchSummary = safeSummary(find, SUMMARY_MAX_CHARS);
+            String replaceSummary = safeSummary(patch.getReplace(), SUMMARY_MAX_CHARS);
             if (StringUtils.isEmpty(find)) {
-                errors.add("第 " + (i + 1) + " 块 SEARCH 为空");
+                String reason = "第 " + index + " 块 SEARCH 为空";
+                errors.add(reason);
+                statuses.add(new PatchStatus(index, false, searchSummary, replaceSummary, reason));
                 continue;
             }
             if (find.equals(patch.getReplace())) {
-                errors.add("第 " + (i + 1) + " 块 SEARCH 与 REPLACE 相同，跳过（无实际变化）");
+                String reason = "第 " + index + " 块 SEARCH 与 REPLACE 相同，跳过（无实际变化）";
+                errors.add(reason);
+                statuses.add(new PatchStatus(index, false, searchSummary, replaceSummary,
+                        safeSummary(reason, REASON_MAX_CHARS)));
                 continue;
             }
             MatchLoc loc = locateFlexible(current, find);
             if (loc == null) {
-                errors.add("第 " + (i + 1) + " 块 SEARCH 未在源码中匹配到（请确保与原文完全一致）");
+                String fullDiag = diagnoseSearchMiss(current, find, i);
+                errors.add(fullDiag);
+                statuses.add(new PatchStatus(index, false, searchSummary, replaceSummary,
+                        safeSummary(fullDiag, REASON_MAX_CHARS)));
                 continue;
             }
             current = current.substring(0, loc.index)
                     + patch.getReplace()
                     + current.substring(loc.index + loc.matchedLength);
             applied++;
+            statuses.add(new PatchStatus(index, true, searchSummary, replaceSummary, null));
         }
         if (applied == 0) {
-            return new ApplyResult(originalSource, 0, errors);
+            return new ApplyResult(originalSource, 0, errors, statuses);
         }
-        return new ApplyResult(current, applied, errors);
+        return new ApplyResult(current, applied, errors, statuses);
     }
 
     private static final class MatchLoc {
@@ -414,6 +571,81 @@ public final class PageOptimizePatchApplier {
 
     private static String normalizeNewlines(String text) {
         return text.replace("\r\n", "\n").replace('\r', '\n');
+    }
+
+    /**
+     * SEARCH 未命中诊断：附带最近似源码片段（仅诊断，绝不自动模糊替换）。
+     */
+    static String diagnoseSearchMiss(String source, String find, int patchIndex) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("第 ").append(patchIndex + 1).append(" 块 SEARCH 未在源码中匹配到");
+        NearestSnippet nearest = findNearestSnippet(source, find);
+        if (nearest != null && nearest.similarity >= 0.35) {
+            sb.append("。最近似片段（相似度 ")
+                    .append(Math.round(nearest.similarity * 100))
+                    .append("%，约第 ")
+                    .append(nearest.startLine)
+                    .append(" 行，仅供诊断，未自动替换）：\n")
+                    .append(nearest.snippet);
+        } else {
+            sb.append("（请确保与原文完全一致）");
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 在源码中按行窗口寻找与 SEARCH 最相似的片段。
+     */
+    static NearestSnippet findNearestSnippet(String source, String find) {
+        if (StringUtils.isEmpty(source) || StringUtils.isEmpty(find)) {
+            return null;
+        }
+        String[] srcLines = normalizeNewlines(source).split("\n", -1);
+        String[] findLines = normalizeNewlines(find).split("\n", -1);
+        // 去掉 SEARCH 尾部空行，避免稀释相似度
+        int findLen = findLines.length;
+        while (findLen > 0 && stripTrailingWs(findLines[findLen - 1]).isEmpty()) {
+            findLen--;
+        }
+        if (findLen == 0 || findLen > srcLines.length) {
+            return null;
+        }
+        int bestMatches = -1;
+        int bestStart = 0;
+        for (int i = 0; i <= srcLines.length - findLen; i++) {
+            int matches = 0;
+            for (int j = 0; j < findLen; j++) {
+                if (stripTrailingWs(srcLines[i + j]).equals(stripTrailingWs(findLines[j]))) {
+                    matches++;
+                }
+            }
+            if (matches > bestMatches) {
+                bestMatches = matches;
+                bestStart = i;
+            }
+        }
+        if (bestMatches < 0) {
+            return null;
+        }
+        double similarity = (double) bestMatches / (double) findLen;
+        StringBuilder snippet = new StringBuilder();
+        int end = Math.min(srcLines.length, bestStart + findLen);
+        for (int i = bestStart; i < end; i++) {
+            snippet.append(i + 1).append("| ").append(srcLines[i]).append("\n");
+        }
+        return new NearestSnippet(bestStart + 1, similarity, snippet.toString().trim());
+    }
+
+    static final class NearestSnippet {
+        final int startLine;
+        final double similarity;
+        final String snippet;
+
+        NearestSnippet(int startLine, double similarity, String snippet) {
+            this.startLine = startLine;
+            this.similarity = similarity;
+            this.snippet = snippet;
+        }
     }
 
     private static int mapNormalizedIndexToOriginal(String original, int normIndex) {

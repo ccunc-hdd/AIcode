@@ -44,6 +44,15 @@ public class LowcodeVueCodeValidator {
 
     public String validateGeneratedVue(String vueCode, List<SysLcDataService> services,
             Map<String, String> fieldMapping, SysLcPageSource source, String originalVueSource) {
+        return validateGeneratedVue(vueCode, services, fieldMapping, source, originalVueSource, null);
+    }
+
+    /**
+     * @param mappingJson W1 mapping_json，非空时额外执行一键编写领域规则（表名白名单等）
+     */
+    public String validateGeneratedVue(String vueCode, List<SysLcDataService> services,
+            Map<String, String> fieldMapping, SysLcPageSource source, String originalVueSource,
+            com.alibaba.fastjson2.JSONObject mappingJson) {
         long startedAt = System.currentTimeMillis();
         if (StringUtils.isEmpty(vueCode)) {
             return "Vue 源码为空";
@@ -62,6 +71,11 @@ public class LowcodeVueCodeValidator {
         }
         if (Pattern.compile("\\sas\\s+(?:string|number|boolean|any|unknown|never|object)\\b").matcher(vueCode).find()) {
             return "Script 中检测到 TypeScript 类型断言（如 as string），<script setup> 必须使用纯 JavaScript";
+        }
+
+        String writeRuleError = validateWritePipelineRules(vueCode, mappingJson);
+        if (StringUtils.isNotEmpty(writeRuleError)) {
+            return writeRuleError;
         }
 
         java.util.Set<String> allowedServiceCodes = new java.util.HashSet<>();
@@ -385,5 +399,89 @@ public class LowcodeVueCodeValidator {
     public String detectDataServiceFieldMismatchHint(String vueCode, List<SysLcDataService> services,
             Map<String, String> fieldMapping) {
         return null;
+    }
+
+    /**
+     * 一键编写 W3 领域静态规则：禁止 mock / router.push / echarts、非法 getLcData、表名须来自 W1。
+     */
+    String validateWritePipelineRules(String vueCode, com.alibaba.fastjson2.JSONObject mappingJson) {
+        if (StringUtils.isEmpty(vueCode)) {
+            return null;
+        }
+        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        String checkTarget = StringUtils.isNotEmpty(script) ? script : vueCode;
+
+        if (Pattern.compile("from\\s+['\"]echarts['\"]|import\\s+\\*\\s+as\\s+echarts\\b",
+                Pattern.CASE_INSENSITIVE).matcher(checkTarget).find()) {
+            return "禁止 import echarts，请使用 lc-chart 组件";
+        }
+        if (Pattern.compile("\\brouter\\.push\\s*\\(").matcher(checkTarget).find()) {
+            return "禁止 router.push 跳转，请使用 lc-button / lc-button-link 的 link 能力";
+        }
+        if (Pattern.compile(
+                "\\b(?:operationLogs|todoReminds|previewData|mockList|mockData|mock\\w*)\\s*=\\s*ref\\s*\\(\\s*\\[\\s*\\{",
+                Pattern.CASE_INSENSITIVE).matcher(checkTarget).find()) {
+            return "禁止在 script 中硬编码 mock 业务数组，请声明为空 ref([]) 并在 onMounted 中通过 API 获取";
+        }
+        if (Pattern.compile("\\b(?:const|let)\\s+\\w+\\s*=\\s*ref\\s*\\(\\s*\\[\\s*\\{[^\\]]{40,}",
+                Pattern.CASE_INSENSITIVE).matcher(checkTarget).find()) {
+            return "检测到疑似硬编码业务 mock 数组（ref([{...}])），请改为空数组并通过数据服务加载";
+        }
+        if (Pattern.compile("\\bgetLcData\\s*\\(\\s*['\"][^'\"]*['\"]\\s*\\+|\\bgetLcData\\s*\\(\\s*`[^`]*\\$\\{",
+                Pattern.CASE_INSENSITIVE).matcher(checkTarget).find()) {
+            return "禁止 getLcData 路径拼接（如 getLcData('lc_xxx/' + id)），服务码必须是完整字面量 api_*";
+        }
+
+        if (mappingJson != null) {
+            Set<String> allowedTables = collectAllowedTablesFromMapping(mappingJson);
+            if (!allowedTables.isEmpty()) {
+                String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+                if (StringUtils.isNotEmpty(template)) {
+                    Pattern tableProp = Pattern.compile(
+                            "table-name\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
+                    Matcher matcher = tableProp.matcher(template);
+                    while (matcher.find()) {
+                        String table = matcher.group(1);
+                        if (StringUtils.isNotEmpty(table) && !allowedTables.contains(table)
+                                && !"lc_xxx".equals(table)) {
+                            return "table-name=\"" + table + "\" 未出现在 W1 mapping_json 表白名单中，允许："
+                                    + allowedTables;
+                        }
+                    }
+                }
+            }
+        }
+        return null;
+    }
+
+    private Set<String> collectAllowedTablesFromMapping(com.alibaba.fastjson2.JSONObject mappingJson) {
+        Set<String> tables = new LinkedHashSet<>();
+        if (mappingJson == null) {
+            return tables;
+        }
+        addTable(tables, mappingJson.getString("tableName"));
+        addTablesFromArray(tables, mappingJson.getJSONArray("components"), "tableName");
+        addTablesFromArray(tables, mappingJson.getJSONArray("subTables"), "tableName");
+        addTablesFromArray(tables, mappingJson.getJSONArray("nativeBlocks"), "tableName");
+        addTablesFromArray(tables, mappingJson.getJSONArray("fieldMappings"), "table");
+        return tables;
+    }
+
+    private void addTablesFromArray(Set<String> tables, com.alibaba.fastjson2.JSONArray array, String key) {
+        if (array == null) {
+            return;
+        }
+        for (int i = 0; i < array.size(); i++) {
+            Object item = array.get(i);
+            if (item instanceof com.alibaba.fastjson2.JSONObject obj) {
+                addTable(tables, obj.getString(key));
+            }
+        }
+    }
+
+    private void addTable(Set<String> tables, String tableName) {
+        if (StringUtils.isNotEmpty(tableName) && !"lc_xxx".equals(tableName)) {
+            tables.add(tableName);
+        }
     }
 }

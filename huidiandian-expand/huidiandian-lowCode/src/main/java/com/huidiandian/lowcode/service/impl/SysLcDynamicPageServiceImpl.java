@@ -40,6 +40,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +50,8 @@ import java.util.HashMap;
 import java.util.concurrent.CompletableFuture;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import com.huidiandian.lowcode.service.ISysLcBuildArtifactCleanupService;
 
 @Service
 public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
@@ -69,6 +74,9 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
     @Autowired
     private ISysLcModelService modelService;
+
+    @Autowired
+    private ISysLcBuildArtifactCleanupService buildArtifactCleanupService;
 
     @Value("${huidiandian.buildServiceUrl}")
     private String buildServiceUrl;
@@ -277,14 +285,22 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
 
         String category = appBase + termPart + "/" + subCat;
 
+        // 不可变构建产物：artifactId + sourceHash
+        final String artifactId = String.valueOf(IdUtils.getSnowflakeId());
+        final String sourceHash = sha256Hex(source.getVueSource());
+
         // 构建编译参数
         JSONObject requestBodyJson = new JSONObject();
         requestBodyJson.put("pageCode", pageCode);
         requestBodyJson.put("version", versionNum);
         requestBodyJson.put("vueSource", source.getVueSource());
         requestBodyJson.put("category", category);
+        requestBodyJson.put("artifactId", artifactId);
+        requestBodyJson.put("sourceHash", sourceHash);
+        requestBodyJson.put("appId", appBase);
         final String requestBody = requestBodyJson.toJSONString();
 
+        String responseModulePath = null;
         buildGate.acquire();
         try {
             java.net.URL urlObj = new java.net.URL(buildServiceUrl);
@@ -304,7 +320,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             conn.setReadTimeout(120000); // 120秒读取超时 (留足 Vite 构建时间)
 
             try (java.io.OutputStream os = conn.getOutputStream()) {
-                os.write(requestBody.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                os.write(requestBody.getBytes(StandardCharsets.UTF_8));
                 os.flush();
             }
 
@@ -313,7 +329,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             try (java.io.BufferedReader br = new java.io.BufferedReader(
                     new java.io.InputStreamReader(
                             responseCode >= 200 && responseCode < 300 ? conn.getInputStream() : conn.getErrorStream(),
-                            java.nio.charset.StandardCharsets.UTF_8))) {
+                            StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = br.readLine()) != null) {
                     result.append(line);
@@ -336,7 +352,15 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 }
                 throw new ServiceException(errorDetail);
             }
-            log.info("低代码页面 [{}] 编译与构建成功!", pageCode);
+            try {
+                JSONObject resObj = JSONObject.parseObject(response);
+                if (resObj != null && StringUtils.isNotEmpty(resObj.getString("modulePath"))) {
+                    responseModulePath = resObj.getString("modulePath");
+                }
+            } catch (Exception parseEx) {
+                log.warn("解析编译服务 modulePath 失败，将回退旧路径拼接", parseEx);
+            }
+            log.info("低代码页面 [{}] 编译与构建成功! artifactId={}", pageCode, artifactId);
         } catch (ServiceException se) {
             throw se;
         } catch (Exception e) {
@@ -346,8 +370,34 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
             buildGate.release();
         }
 
-        // 1. 记录版本信息
-        String modulePath = "/modules/" + category + "/" + pageCode + "/" + versionNum + "/remoteEntry.js";
+        // 1. 记录版本信息（优先用构建服务返回的 modulePath，兼容旧服务回退拼接）
+        final String modulePath = StringUtils.isNotEmpty(responseModulePath)
+                ? responseModulePath
+                : "/modules/" + category + "/" + pageCode + "/" + versionNum + "/remoteEntry.js";
+
+        // HTTP 成功后、DB 写入前：事务回滚时精确删除产物（禁止清固定 test 目录）
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    if (status == STATUS_COMMITTED) {
+                        return;
+                    }
+                    try {
+                        buildArtifactCleanupService.deleteRemoteArtifact(artifactId);
+                    } catch (Exception deleteEx) {
+                        log.error("事务回滚后清理构建产物失败 artifactId={}，写入补偿表", artifactId, deleteEx);
+                        try {
+                            buildArtifactCleanupService.insertPending(artifactId, modulePath,
+                                    deleteEx.getMessage());
+                        } catch (Exception insertEx) {
+                            log.error("写入构建产物补偿表失败 artifactId={}", artifactId, insertEx);
+                        }
+                    }
+                }
+            });
+        }
+
         SysLcPageVersion version = new SysLcPageVersion();
         version.setPageCode(pageCode);
         version.setVersionNum(versionNum);
@@ -865,5 +915,22 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                 && (Objects.equals(reg.getModelId(), modelId)
                         || Objects.equals(StringUtils.nvl(reg.getPageCategory(), ""),
                                 StringUtils.nvl(pageCategory, "")));
+    }
+
+    private static String sha256Hex(String input) {
+        if (input == null) {
+            input = "";
+        }
+        try {
+            MessageDigest digest = MessageDigest.getInstance("SHA-256");
+            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(hash.length * 2);
+            for (byte b : hash) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 not available", e);
+        }
     }
 }

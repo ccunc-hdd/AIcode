@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.AiSqlGenLogMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.AiSqlGenLog" id="AiSqlGenLogResult">
+        <result property="id" column="id"/>
+        <result property="templateId" column="template_id"/>
+        <result property="serviceCode" column="service_code"/>
+        <result property="tableName" column="table_name"/>
+        <result property="errorType" column="error_type"/>
+        <result property="sqlText" column="sql_text"/>
+        <result property="errorMsg" column="error_msg"/>
+        <result property="fixedSql" column="fixed_sql"/>
+        <result property="retryCount" column="retry_count"/>
+        <result property="finalPass" column="final_pass"/>
+        <result property="reviewStatus" column="review_status"/>
+        <result property="reviewBy" column="review_by"/>
+        <result property="reviewTime" column="review_time"/>
+        <result property="dbDialect" column="db_dialect"/>
+        <result property="schemaFingerprint" column="schema_fingerprint"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.AiSqlGenLog">
+        insert into ai_sql_gen_log (
+            id, template_id, service_code, table_name, error_type,
+            sql_text, error_msg, fixed_sql, retry_count, final_pass,
+            review_status, review_by, review_time, db_dialect, schema_fingerprint,
+            create_time
+        ) values (
+            #{id}, #{templateId}, #{serviceCode}, #{tableName}, #{errorType},
+            #{sqlText}, #{errorMsg}, #{fixedSql}, #{retryCount}, #{finalPass},
+            #{reviewStatus}, #{reviewBy}, #{reviewTime}, #{dbDialect}, #{schemaFingerprint},
+            #{createTime}
+        )
+    </insert>
+
+    <select id="selectById" resultMap="AiSqlGenLogResult">
+        select id, template_id, service_code, table_name, error_type,
+               sql_text, error_msg, fixed_sql, retry_count, final_pass,
+               review_status, review_by, review_time, db_dialect, schema_fingerprint,
+               create_time
+        from ai_sql_gen_log
+        where id = #{id}
+    </select>
+
+    <select id="selectReviewList" parameterType="com.huidiandian.lowcode.domain.AiSqlGenLog"
+            resultMap="AiSqlGenLogResult">
+        select id, template_id, service_code, table_name, error_type,
+               sql_text, error_msg, fixed_sql, retry_count, final_pass,
+               review_status, review_by, review_time, db_dialect, schema_fingerprint,
+               create_time
+        from ai_sql_gen_log
+        <where>
+            <if test="serviceCode != null and serviceCode != ''">
+                and service_code like concat('%', #{serviceCode}, '%')
+            </if>
+            <if test="tableName != null and tableName != ''">
+                and table_name like concat('%', #{tableName}, '%')
+            </if>
+            <if test="reviewStatus != null and reviewStatus != ''">
+                and review_status = #{reviewStatus}
+            </if>
+            <if test="finalPass != null">
+                and final_pass = #{finalPass}
+            </if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <select id="selectAcceptedGoldenCandidates" resultMap="AiSqlGenLogResult">
+        select id, template_id, service_code, table_name, error_type,
+               sql_text, error_msg, fixed_sql, retry_count, final_pass,
+               review_status, review_by, review_time, db_dialect, schema_fingerprint,
+               create_time
+        from ai_sql_gen_log
+        where table_name = #{tableName}
+          and db_dialect = #{dbDialect}
+          and schema_fingerprint = #{schemaFingerprint}
+          and final_pass = 1
+          and retry_count &lt;= 1
+          and review_status = 'accepted'
+          and schema_fingerprint is not null
+          and schema_fingerprint &lt;&gt; ''
+        order by create_time desc
+        limit #{limit}
+    </select>
+
+    <update id="updateReviewStatus">
+        update ai_sql_gen_log
+        set review_status = #{reviewStatus},
+            review_by = #{reviewBy},
+            review_time = #{reviewTime}
+        where id = #{id}
+    </update>
+
+</mapper>

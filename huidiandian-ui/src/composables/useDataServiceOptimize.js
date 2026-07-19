@@ -1,4 +1,15 @@
 import { listDataService, updateDataService, delDataService } from '@/api/lowCode/dataService';
+import { shouldEnterOptimizeReview } from './optimizeReviewDecision';
+
+export { shouldEnterOptimizeReview };
+
+const DIFF_FIELD_LABELS = {
+  name: '名称',
+  requirementDesc: '需求描述',
+  customSql: 'SQL',
+  reqParamsJson: '请求参数',
+  resParamsJson: '响应参数'
+};
 
 /** 拉取页面关联的自定义 SQL 数据服务完整列表 */
 export async function fetchPageDataServices(pageId) {
@@ -18,6 +29,7 @@ export async function fetchPageDataServices(pageId) {
  * 对比当前列表与备份快照，识别新增/修改的数据服务。
  * @param {Array} currentServices 当前 DB 列表
  * @param {Array} backupServices 备份快照
+ * @deprecated 页面优化 Diff 看板请改用 mapDraftDiffsToChanges；会话回滚残留检测仍可使用
  */
 export function detectDataServiceChanges(currentServices, backupServices) {
   const backupById = new Map((backupServices || []).map(s => [s.id, s]));
@@ -50,6 +62,52 @@ export function detectDataServiceChanges(currentServices, backupServices) {
     }
   }
   return changes;
+}
+
+/**
+ * 将后端草稿 Diff VO 映射为侧栏/SQL Diff 弹窗使用的 change 结构。
+ * @param {Array} diffs GET /ai/page/optimize/draft-diffs 返回的 diffs
+ */
+export function mapDraftDiffsToChanges(diffs) {
+  return (diffs || [])
+    .filter(d => !d.status || d.status === 'pending')
+    .map(d => {
+      const before = d.before || {};
+      const after = d.after || {};
+      const changedFields = [];
+      Object.keys(DIFF_FIELD_LABELS).forEach(key => {
+        const oldVal = before[key] == null ? '' : String(before[key]);
+        const newVal = after[key] == null ? '' : String(after[key]);
+        if (oldVal !== newVal) {
+          changedFields.push(DIFF_FIELD_LABELS[key]);
+        }
+      });
+      return {
+        action: d.action || 'modify',
+        id: d.draftId,
+        draftId: d.draftId,
+        versionNo: d.versionNo,
+        batchId: d.batchId,
+        code: d.serviceCode,
+        name: after.name || d.serviceCode,
+        status: d.status || 'pending',
+        oldSql: before.customSql || '',
+        newSql: after.customSql || '',
+        changedFields,
+        fieldSummary: changedFields.length ? changedFields.join('、') : '无字段差异',
+        before,
+        after,
+        serviceRecord: {
+          id: d.draftId,
+          code: d.serviceCode,
+          name: after.name || d.serviceCode,
+          customSql: after.customSql || '',
+          reqParamsJson: after.reqParamsJson,
+          resParamsJson: after.resParamsJson,
+          requirementDesc: after.requirementDesc
+        }
+      };
+    });
 }
 
 /** 深拷贝数据服务列表用于快照 */

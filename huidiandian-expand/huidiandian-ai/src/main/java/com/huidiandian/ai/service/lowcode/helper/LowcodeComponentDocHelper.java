@@ -1,7 +1,10 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -41,6 +44,13 @@ public class LowcodeComponentDocHelper {
             "lc-relate-form-list",
             "lc-calendar", "lc-gantt", "city-select"
     );
+
+    /**
+     * 一键编写允许的组件编码集合（W1 硬校验白名单）。
+     */
+    public Set<String> getWriteBuiltinComponents() {
+        return Collections.unmodifiableSet(new LinkedHashSet<>(WRITE_BUILTIN_COMPONENTS));
+    }
 
     /**
      * 获取一键编写流水线（W1/W3）所需的全部 lc 组件使用文档。

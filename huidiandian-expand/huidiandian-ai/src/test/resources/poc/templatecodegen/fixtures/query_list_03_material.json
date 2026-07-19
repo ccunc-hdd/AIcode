@@ -1,0 +1,37 @@
+{
+  "id": "query_list_03_material",
+  "mapping": {
+    "pageType": "classic_list",
+    "tableName": "lc_material",
+    "visualStyle": {
+      "pageRootClass": "material-query-list-page"
+    },
+    "components": [
+      {
+        "slot": "main",
+        "label": "物资查询列表",
+        "component": "lc-list",
+        "tableName": "lc_material",
+        "formOpenType": "dialog",
+        "requiredFields": ["material_name", "category_id", "warehouse_code"]
+      }
+    ],
+    "services": []
+  },
+  "overlay": {
+    "queryFields": [
+      { "columnName": "material_name", "columnComment": "物资名称", "componentType": "input" },
+      { "columnName": "category_id", "columnComment": "分类", "componentType": "cascader" },
+      { "columnName": "warehouse_code", "columnComment": "仓库编码", "componentType": "input" }
+    ]
+  },
+  "expectKind": "QUERY_LIST",
+  "expectContains": [
+    "lc_material",
+    "'columnName': 'material_name'",
+    "'componentType': 'cascader'",
+    "'columnName': 'warehouse_code'",
+    "<!-- /LC_BLOCK -->"
+  ],
+  "expectAbsent": ["lc_order", "api_stats_", "order_no", "formType"]
+}

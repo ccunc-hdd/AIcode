@@ -7,20 +7,33 @@ import org.springframework.stereotype.Service;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
+import com.huidiandian.ai.adapter.AiGenerationResult;
 import com.huidiandian.ai.domain.vo.PromptReqVo;
 import com.huidiandian.ai.service.IPromptService;
+import com.huidiandian.ai.service.lowcode.helper.AiLowcodeStepQualityLogWriter;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentConstants;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentPromptFactory;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAnalysisValidator;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeArtifactFingerprintHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeComponentDocHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePageContextHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodePageFieldHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodePromptVersionHelper;
+import com.huidiandian.ai.service.lowcode.helper.StepLlmMetrics;
+import com.huidiandian.ai.service.lowcode.pipeline.MappingPlan;
+import com.huidiandian.ai.service.lowcode.pipeline.StepErrorType;
+import com.huidiandian.ai.service.lowcode.pipeline.StepResult;
+import com.huidiandian.ai.service.lowcode.pipeline.ValidationIssue;
+import com.huidiandian.ai.service.lowcode.pipeline.ValidationResult;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 
 /**
  * 一键编写 W1：基于页面设计说明规划组件编排（不扫描已有 Vue）。
+ * <p>
+ * 阶段 1a：解析 mapping_json → 硬校验 → 结构化回灌 → 有界重试，返回 StepResult&lt;MappingPlan&gt;。
  */
 @Service
 public class LowcodeWritePlanStepService {
@@ -51,24 +64,59 @@ public class LowcodeWritePlanStepService {
     @Autowired
     private LowcodePageContextHelper pageContextHelper;
 
+    @Autowired
+    private LowcodePageFieldHelper pageFieldHelper;
+
+    @Autowired
+    private LowcodePromptVersionHelper promptVersionHelper;
+
+    @Autowired
+    private AiLowcodeStepQualityLogWriter stepQualityLogWriter;
+
+    @Autowired
+    private LowcodeArtifactFingerprintHelper artifactFingerprintHelper;
+
     /**
-     * @return W1 编排结果（含 analysis + mapping_json）；失败返回 null
+     * 执行 W1，成功返回含 analysis + mapping_json 的文本；失败返回 null。
+     * <p>
+     * 保留 String 返回以兼容现有流水线；内部已使用 {@link StepResult}。
      */
     public String run(LowcodeConversionContext ctx) {
-        SysLcPageSource source = ctx.getSource();
-        if (source == null || StringUtils.isEmpty(source.getPageDescription())) {
-            sseHelper.sendProgress(ctx.getEmitter(), "error", "页面设计说明为空，无法执行一键编写。请先填写需求方案。");
-            sseHelper.completeEmitter(ctx.getEmitter());
+        StepResult<MappingPlan> stepResult = runAsStep(ctx);
+        if (stepResult == null || !stepResult.isSucceeded() || stepResult.getOutput() == null) {
             return null;
         }
+        return stepResult.getOutput().getRawText();
+    }
 
-        sseHelper.sendProgress(ctx.getEmitter(), "progress",
-                ctx.nextStepLabel() + " 正在分析页面设计说明，规划低代码组件编排...");
+    /**
+     * W1 统一步骤入口：返回 StepResult&lt;MappingPlan&gt;。
+     */
+    public StepResult<MappingPlan> runAsStep(LowcodeConversionContext ctx) {
+        long startedAt = System.currentTimeMillis();
+        String promptId = LowcodeAgentConstants.PROMPT_ID_WRITE_W1;
+        StepLlmMetrics llmMetrics = new StepLlmMetrics();
+        llmMetrics.bindPrompt(promptId, promptVersionHelper.resolvePromptVersion(promptId));
+
+        SysLcPageSource source = ctx.getSource();
+        if (source == null || StringUtils.isEmpty(source.getPageDescription())) {
+            String msg = "页面设计说明为空，无法执行一键编写。请先填写需求方案。";
+            sseHelper.sendStepFailed(ctx, StepResult.STEP_W1, 0, 0L, msg);
+            sseHelper.completeEmitter(ctx.getEmitter());
+            StepResult<MappingPlan> fatal = StepResult.fatalFailed(StepResult.STEP_W1, 0,
+                    "页面设计说明为空");
+            fatal.setStartedAt(startedAt);
+            stepQualityLogWriter.recordStepOutcome(ctx, fatal, llmMetrics, startedAt, null, null);
+            return fatal;
+        }
+
+        String stepLabel = ctx.nextStepLabel() + " 正在分析页面设计说明，规划低代码组件编排...";
+        sseHelper.sendStepStarted(ctx, StepResult.STEP_W1, stepLabel);
 
         PromptReqVo req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_WRITE_W1, ctx.getVo(), source);
-        String userPrompt = promptService.prompt(req);
+        String baseUserPrompt = promptService.prompt(req);
         // 动态拼接 lc 自定义组件文档（来自 sys_lc_component 表管理）
-        userPrompt = userPrompt.replace("{lc_component_docs}", componentDocHelper.getWritePipelineComponentDocs());
+        baseUserPrompt = baseUserPrompt.replace("{lc_component_docs}", componentDocHelper.getWritePipelineComponentDocs());
 
         String systemPrompt = "你是低代码页面编排专家。当前任务属于「AI一键编写 / 低代码一键编写」流水线，必须按 lc-* 组件编排，禁止按静态演示页（纯 el-table/假数据、不写自定义组件）规划。"
                 + "仅依据页面设计说明与物理表结构规划 lc-* 组件组合方案。"
@@ -87,31 +135,108 @@ public class LowcodeWritePlanStepService {
 
         int retry = 0;
         String lastError = "";
+        ValidationResult lastValidation = null;
         while (retry <= retryPolicy.getMaxRetry()) {
-            String result = agentLlmClient.generate("write-w1-plan", systemPrompt, userPrompt, retry);
+            String userPrompt = baseUserPrompt;
+            if (retry > 0) {
+                userPrompt = appendRetryFeedback(baseUserPrompt, lastError, lastValidation, source, ctx);
+                sseHelper.sendStepRetrying(ctx, StepResult.STEP_W1, retry,
+                        "W1 第 " + retry + " 次回灌重试");
+            }
+
+            AiGenerationResult generation = agentLlmClient.generateMeasured(
+                    "write-w1-plan", systemPrompt, userPrompt, retry);
+            llmMetrics.accumulate(generation);
+            String result = generation.getContent();
             result = analysisValidator.ensureAnalysisWithMappingJson(result, source);
             result = analysisValidator.correctWritePageTypeFromMetadata(result, source);
             JSONObject mapping = analysisValidator.extractMappingJson(result);
             if (mapping == null) {
                 lastError = "W1 未输出有效的 <mapping_json> 块";
+                lastValidation = ValidationResult.fail(java.util.List.of(
+                        ValidationIssue.of("MISSING_REQUIRED_FIELD", "mapping_json",
+                                "必须输出 <mapping_json>...</mapping_json>",
+                                "只修改 mapping_json 中相关字段，不要重写其它部分")));
+                ctx.getArtifactStore().setLastValidation(lastValidation);
                 retry++;
                 continue;
             }
-            if (StringUtils.isEmpty(mapping.getString("pageType"))) {
-                lastError = "mapping_json 缺少 pageType 字段";
+
+            ValidationResult validation = analysisValidator.validateWriteMapping(mapping, source, ctx.getVo());
+            ctx.getArtifactStore().setLastValidation(validation);
+            if (!validation.isValid()) {
+                lastValidation = validation;
+                lastError = validation.toRetryFeedback(
+                        "W1 硬校验未通过，请只修正 mapping_json 中相关字段，不要重写其它部分");
+                sseHelper.sendProgress(ctx.getEmitter(), "info",
+                        "W1 硬校验未通过（第 " + (retry + 1) + " 次），共 "
+                                + validation.getErrors().size() + " 条问题，准备回灌重试");
                 retry++;
                 continue;
             }
+
+            MappingPlan previousPlan = ctx.getArtifactStore().getMappingPlan();
+            String previousOutputDigest = previousPlan != null ? previousPlan.getOutputDigest() : null;
+            MappingPlan plan = new MappingPlan(result, mapping);
+            plan.setProducerInputDigest(computeW1ProducerInputDigest(ctx, source));
+            plan.setOutputDigest(artifactFingerprintHelper.digest(mapping));
+            ctx.getArtifactStore().setMappingPlan(plan);
+            ctx.getArtifactStore().invalidateDownstreamOfW1(previousOutputDigest, plan.getOutputDigest());
+            long elapsed = System.currentTimeMillis() - startedAt;
+            StepResult<MappingPlan> succeeded = StepResult.succeeded(StepResult.STEP_W1, retry, plan);
+            succeeded.setStartedAt(startedAt);
+            succeeded.setSummary("pageType=" + plan.getPageType());
+            AiLowcodeStepQualityLogWriter.applyLlmMeta(succeeded, llmMetrics);
+            stepQualityLogWriter.recordStepOutcome(ctx, succeeded, llmMetrics, startedAt, null, null);
+            sseHelper.sendStepSucceeded(ctx, StepResult.STEP_W1, retry, elapsed,
+                    "W1 通过，pageType=" + plan.getPageType());
             sseHelper.sendProgress(ctx.getEmitter(), "analysis", result);
-            sseHelper.sendProgress(ctx.getEmitter(), "info", "页面编排方案生成成功，pageType="
-                    + mapping.getString("pageType"));
-            return result;
+            return succeeded;
         }
 
+        long elapsed = System.currentTimeMillis() - startedAt;
+        String userMsg = "页面编排分析失败：" + summarizeForUser(lastError);
         log.error("W1 编排失败: {}", lastError);
-        sseHelper.sendProgress(ctx.getEmitter(), "error", "页面编排分析失败：" + lastError);
+        sseHelper.sendStepFailed(ctx, StepResult.STEP_W1, retry, elapsed, userMsg);
         sseHelper.completeEmitter(ctx.getEmitter());
-        return null;
+        StepResult<MappingPlan> failed = StepResult.retryableFailed(StepResult.STEP_W1, retry,
+                StepErrorType.VALIDATION_ERROR,
+                lastValidation != null ? lastValidation.getErrors() : null,
+                lastError);
+        failed.setStartedAt(startedAt);
+        AiLowcodeStepQualityLogWriter.applyLlmMeta(failed, llmMetrics);
+        stepQualityLogWriter.recordStepOutcome(ctx, failed, llmMetrics, startedAt, null, null);
+        return failed;
+    }
+
+    private String appendRetryFeedback(String baseUserPrompt, String lastError, ValidationResult lastValidation,
+            SysLcPageSource source, LowcodeConversionContext ctx) {
+        StringBuilder sb = new StringBuilder(baseUserPrompt);
+        sb.append("\n\n");
+        if (lastValidation != null && !lastValidation.isValid()) {
+            sb.append(lastValidation.toRetryFeedback(
+                    "W1 硬校验未通过，请只修正 mapping_json 中相关字段，不要重写其它部分"));
+        } else if (StringUtils.isNotEmpty(lastError)) {
+            sb.append("【上次输出未通过校验，请修正后重新输出完整的 <analysis> 和 <mapping_json>】\n")
+                    .append(lastError).append("\n");
+        }
+        String enhancement = pageFieldHelper.buildAnalysisRetryEnhancement(source, ctx.getVo(), null);
+        if (StringUtils.isNotEmpty(enhancement)) {
+            sb.append(enhancement);
+        }
+        return sb.toString();
+    }
+
+    private String summarizeForUser(String lastError) {
+        if (StringUtils.isEmpty(lastError)) {
+            return "未知错误";
+        }
+        // SSE 展示用短摘要，避免把整段回灌提示刷到前端
+        String firstLine = lastError.split("\\R", 2)[0];
+        if (firstLine.length() > 200) {
+            return firstLine.substring(0, 200) + "…";
+        }
+        return firstLine;
     }
 
     /**
@@ -124,5 +249,23 @@ public class LowcodeWritePlanStepService {
         }
         JSONArray services = mapping.getJSONArray("services");
         return services != null && !services.isEmpty();
+    }
+
+    private String computeW1ProducerInputDigest(LowcodeConversionContext ctx, SysLcPageSource source) {
+        java.util.Map<String, Object> payload = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Object> w0 = ctx.getArtifactStore().getW0Input();
+        if (w0 != null) {
+            payload.putAll(w0);
+        }
+        if (source != null && StringUtils.isNotEmpty(source.getPageDescription())) {
+            payload.put("pageDescriptionDigest",
+                    artifactFingerprintHelper.digestText(source.getPageDescription()));
+        }
+        if (ctx.getVo() != null) {
+            payload.put("templateId", ctx.getVo().getTemplateId());
+            payload.put("pageCategory", ctx.getVo().getPageCategory());
+            payload.put("modelId", ctx.getVo().getModelId());
+        }
+        return artifactFingerprintHelper.digest(payload);
     }
 }

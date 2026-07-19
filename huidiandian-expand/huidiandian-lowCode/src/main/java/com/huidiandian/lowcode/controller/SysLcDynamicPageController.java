@@ -162,9 +162,10 @@ public class SysLcDynamicPageController extends BaseController {
             currentVersion = version;
         }
 
+        List<SysLcPageVersion> versionsList = null;
         // 当既没有正式版本又没有传入指定版本参数时，自动尝试 fallback 到 test 版本
         if (StringUtils.isEmpty(currentVersion)) {
-            List<SysLcPageVersion> versionsList = dynamicPageService.selectVersionList(registry.getPageCode(),
+            versionsList = dynamicPageService.selectVersionList(registry.getPageCode(),
                     registry.getTerminalType(), registry.getModelId());
             if (versionsList != null) {
                 for (SysLcPageVersion v : versionsList) {
@@ -186,11 +187,28 @@ public class SysLcDynamicPageController extends BaseController {
             pageInfo.put("title", source.getPageName());
         }
 
-        // 计算远程加载地址 (包含分类层级)
-        String remoteUrl = "/modules/" + category + "/" + registry.getPageCode() + "/" + currentVersion
-                + "/remoteEntry.js";
+        // 计算远程加载地址：优先版本表 module_path，找不到再回退旧拼接路径
+        String remoteUrl = null;
+        if (StringUtils.isNotEmpty(currentVersion)) {
+            if (versionsList == null) {
+                versionsList = dynamicPageService.selectVersionList(registry.getPageCode(),
+                        registry.getTerminalType(), registry.getModelId());
+            }
+            if (versionsList != null) {
+                for (SysLcPageVersion v : versionsList) {
+                    if (currentVersion.equals(v.getVersionNum()) && StringUtils.isNotEmpty(v.getModulePath())) {
+                        remoteUrl = v.getModulePath();
+                        break;
+                    }
+                }
+            }
+        }
+        if (StringUtils.isEmpty(remoteUrl)) {
+            remoteUrl = "/modules/" + category + "/" + registry.getPageCode() + "/" + currentVersion
+                    + "/remoteEntry.js";
+        }
         if ("test".equals(currentVersion)) {
-            remoteUrl += "?t=" + System.currentTimeMillis();
+            remoteUrl += (remoteUrl.contains("?") ? "&" : "?") + "t=" + System.currentTimeMillis();
         }
         pageInfo.put("remoteUrl", remoteUrl);
 

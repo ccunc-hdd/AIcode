@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+"http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.huidiandian.lowcode.mapper.AiLowcodeStepQualityLogMapper">
+
+    <resultMap type="com.huidiandian.lowcode.domain.AiLowcodeStepQualityLog" id="AiLowcodeStepQualityLogResult">
+        <result property="id" column="id"/>
+        <result property="traceId" column="trace_id"/>
+        <result property="templateId" column="template_id"/>
+        <result property="stepId" column="step_id"/>
+        <result property="model" column="model"/>
+        <result property="promptId" column="prompt_id"/>
+        <result property="promptVersion" column="prompt_version"/>
+        <result property="firstPass" column="first_pass"/>
+        <result property="finalPass" column="final_pass"/>
+        <result property="attemptCount" column="attempt_count"/>
+        <result property="inputTokens" column="input_tokens"/>
+        <result property="outputTokens" column="output_tokens"/>
+        <result property="totalTokens" column="total_tokens"/>
+        <result property="llmElapsedMs" column="llm_elapsed_ms"/>
+        <result property="stepElapsedMs" column="step_elapsed_ms"/>
+        <result property="errorType" column="error_type"/>
+        <result property="goldenSampleCount" column="golden_sample_count"/>
+        <result property="schemaLinkingEnabled" column="schema_linking_enabled"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <insert id="insert" parameterType="com.huidiandian.lowcode.domain.AiLowcodeStepQualityLog">
+        insert into ai_lowcode_step_quality_log (
+            id, trace_id, template_id, step_id, model, prompt_id, prompt_version,
+            first_pass, final_pass, attempt_count,
+            input_tokens, output_tokens, total_tokens,
+            llm_elapsed_ms, step_elapsed_ms, error_type,
+            golden_sample_count, schema_linking_enabled, create_time
+        ) values (
+            #{id}, #{traceId}, #{templateId}, #{stepId}, #{model}, #{promptId}, #{promptVersion},
+            #{firstPass}, #{finalPass}, #{attemptCount},
+            #{inputTokens}, #{outputTokens}, #{totalTokens},
+            #{llmElapsedMs}, #{stepElapsedMs}, #{errorType},
+            #{goldenSampleCount}, #{schemaLinkingEnabled}, #{createTime}
+        )
+    </insert>
+
+    <select id="selectList" parameterType="com.huidiandian.lowcode.domain.AiLowcodeStepQualityLog"
+            resultMap="AiLowcodeStepQualityLogResult">
+        select id, trace_id, template_id, step_id, model, prompt_id, prompt_version,
+               first_pass, final_pass, attempt_count,
+               input_tokens, output_tokens, total_tokens,
+               llm_elapsed_ms, step_elapsed_ms, error_type,
+               golden_sample_count, schema_linking_enabled, create_time
+        from ai_lowcode_step_quality_log
+        <where>
+            <if test="traceId != null and traceId != ''">
+                and trace_id = #{traceId}
+            </if>
+            <if test="stepId != null and stepId != ''">
+                and step_id = #{stepId}
+            </if>
+            <if test="model != null and model != ''">
+                and model like concat('%', #{model}, '%')
+            </if>
+            <if test="promptVersion != null and promptVersion != ''">
+                and prompt_version = #{promptVersion}
+            </if>
+            <if test="firstPass != null">
+                and first_pass = #{firstPass}
+            </if>
+            <if test="finalPass != null">
+                and final_pass = #{finalPass}
+            </if>
+            <if test="beginTime != null and beginTime != ''">
+                and create_time &gt;= #{beginTime}
+            </if>
+            <if test="endTime != null and endTime != ''">
+                and create_time &lt;= #{endTime}
+            </if>
+        </where>
+        order by create_time desc
+    </select>
+
+    <select id="selectAggregateByStepModelPromptVersion" resultType="java.util.HashMap">
+        select step_id as stepId,
+               model,
+               prompt_version as promptVersion,
+               count(*) as totalCount,
+               sum(first_pass) as firstPassCount,
+               sum(final_pass) as finalPassCount,
+               avg(input_tokens) as avgInputTokens,
+               avg(output_tokens) as avgOutputTokens,
+               avg(total_tokens) as avgTotalTokens,
+               avg(llm_elapsed_ms) as avgLlmElapsedMs,
+               avg(step_elapsed_ms) as avgStepElapsedMs,
+               avg(attempt_count) as avgAttemptCount,
+               avg(golden_sample_count) as avgGoldenSampleCount
+        from ai_lowcode_step_quality_log
+        where create_time &gt;= #{startTime}
+          and create_time &lt;= #{endTime}
+          <if test="stepId != null and stepId != ''">
+              and step_id = #{stepId}
+          </if>
+          <if test="model != null and model != ''">
+              and model like concat('%', #{model}, '%')
+          </if>
+        group by step_id, model, prompt_version
+        order by step_id, model, prompt_version
+    </select>
+
+    <select id="selectStepElapsedSamples" resultType="java.lang.Long">
+        select step_elapsed_ms
+        from ai_lowcode_step_quality_log
+        where create_time &gt;= #{startTime}
+          and create_time &lt;= #{endTime}
+          and step_elapsed_ms is not null
+          <if test="stepId != null and stepId != ''">
+              and step_id = #{stepId}
+          </if>
+          <if test="model != null and model != ''">
+              and model like concat('%', #{model}, '%')
+          </if>
+          <if test="promptVersion != null and promptVersion != ''">
+              and prompt_version = #{promptVersion}
+          </if>
+        order by step_elapsed_ms asc
+    </select>
+
+</mapper>

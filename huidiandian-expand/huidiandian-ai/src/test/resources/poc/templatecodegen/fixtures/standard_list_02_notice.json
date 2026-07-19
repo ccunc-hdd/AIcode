@@ -1,0 +1,26 @@
+{
+  "id": "standard_list_02_notice",
+  "mapping": {
+    "pageType": "classic_list",
+    "tableName": "lc_notice",
+    "visualStyle": {
+      "pageRootClass": "notice-list-page"
+    },
+    "components": [
+      {
+        "slot": "main",
+        "label": "通知列表",
+        "component": "lc-list",
+        "tableName": "lc_notice",
+        "formOpenType": "dialog",
+        "showTree": false,
+        "requiredFields": ["notice_title", "notice_type"]
+      }
+    ],
+    "services": []
+  },
+  "overlay": {},
+  "expectKind": "STANDARD_LIST",
+  "expectContains": ["lc_notice", "notice-list-page", "form-open-type=\"dialog\"", "<!-- /LC_BLOCK -->", "query_columns"],
+  "expectAbsent": ["lc_progress", "custom-query-columns", "api_stats_", "notice_title"]
+}

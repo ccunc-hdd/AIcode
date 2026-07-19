@@ -66,6 +66,108 @@ public final class LowcodeVueTextUtil {
         return cleaned.replace("\\\"", "\"");
     }
 
+    /**
+     * 判断模型输出是否像完整 Vue SFC（用于页面优化整页降级）。
+     * <p>
+     * 清理代码围栏后须以 {@code <template} 起始（允许 BOM/前导空白），
+     * 且具备完整 {@code </template>}；并满足以下之一：
+     * 完整 {@code <script>...</script>}、完整 {@code <style>...</style>}、或纯 template（无残缺 script/style 开标签）。
+     * 解释文本中偶然出现 {@code <template}/{@code <script} 字样不会误判为真。
+     */
+    public static boolean looksLikeVueSfc(String raw) {
+        if (StringUtils.isEmpty(raw)) {
+            return false;
+        }
+        String cleaned = cleanCodeBlock(raw);
+        if (!cleaned.isEmpty() && cleaned.charAt(0) == '\uFEFF') {
+            cleaned = cleaned.substring(1);
+        }
+        cleaned = stripLeadingWhitespace(cleaned);
+        if (cleaned.isEmpty()) {
+            return false;
+        }
+        String lower = cleaned.toLowerCase();
+        if (!lower.startsWith("<template")) {
+            return false;
+        }
+        char afterTemplateKeyword = lower.length() > "<template".length()
+                ? lower.charAt("<template".length())
+                : ' ';
+        if (afterTemplateKeyword != '>' && afterTemplateKeyword != ' '
+                && afterTemplateKeyword != '\t' && afterTemplateKeyword != '\n'
+                && afterTemplateKeyword != '\r' && afterTemplateKeyword != '/') {
+            return false;
+        }
+        int openTagEnd = lower.indexOf('>');
+        if (openTagEnd < 0) {
+            return false;
+        }
+        int templateClose = lower.indexOf("</template>", openTagEnd);
+        if (templateClose < 0) {
+            return false;
+        }
+        if (hasCompleteVueBlock(lower, "script") || hasCompleteVueBlock(lower, "style")) {
+            return true;
+        }
+        // 纯 template：允许；但若出现未闭合的 script/style 开标签则视为不合法
+        return !hasIncompleteVueBlock(lower, "script") && !hasIncompleteVueBlock(lower, "style");
+    }
+
+    private static String stripLeadingWhitespace(String text) {
+        int i = 0;
+        while (i < text.length()) {
+            char c = text.charAt(i);
+            if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\u00A0') {
+                i++;
+            } else {
+                break;
+            }
+        }
+        return i == 0 ? text : text.substring(i);
+    }
+
+    private static boolean hasCompleteVueBlock(String lowerSource, String blockName) {
+        int open = indexOfVueBlockOpen(lowerSource, blockName);
+        if (open < 0) {
+            return false;
+        }
+        int openEnd = lowerSource.indexOf('>', open);
+        if (openEnd < 0) {
+            return false;
+        }
+        return lowerSource.indexOf("</" + blockName + ">", openEnd) >= 0;
+    }
+
+    private static boolean hasIncompleteVueBlock(String lowerSource, String blockName) {
+        int open = indexOfVueBlockOpen(lowerSource, blockName);
+        if (open < 0) {
+            return false;
+        }
+        int openEnd = lowerSource.indexOf('>', open);
+        if (openEnd < 0) {
+            return true;
+        }
+        return lowerSource.indexOf("</" + blockName + ">", openEnd) < 0;
+    }
+
+    private static int indexOfVueBlockOpen(String lowerSource, String blockName) {
+        String needle = "<" + blockName;
+        int from = 0;
+        while (from < lowerSource.length()) {
+            int idx = lowerSource.indexOf(needle, from);
+            if (idx < 0) {
+                return -1;
+            }
+            int next = idx + needle.length();
+            char c = next < lowerSource.length() ? lowerSource.charAt(next) : '>';
+            if (c == '>' || c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '/') {
+                return idx;
+            }
+            from = next;
+        }
+        return -1;
+    }
+
     public static String extractVueBlock(String source, String blockName) {
         if (StringUtils.isEmpty(source)) {
             return "";

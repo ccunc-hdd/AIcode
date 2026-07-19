@@ -1,0 +1,44 @@
+{
+  "id": "stats_card_01_progress_overview",
+  "mapping": {
+    "pageType": "portal",
+    "tableName": "lc_progress",
+    "visualStyle": {
+      "pageRootClass": "progress-stats-page"
+    },
+    "components": [
+      {
+        "slot": "overview",
+        "label": "进度概览",
+        "component": "lc-stats",
+        "tableName": "lc_progress",
+        "serviceCode": "api_stats_progress_overview"
+      }
+    ],
+    "services": [
+      {
+        "serviceCode": "api_stats_progress_overview",
+        "type": "stats",
+        "description": "进度概览",
+        "valueKeys": ["totalCount", "doneCount", "overdueCount"]
+      }
+    ]
+  },
+  "overlay": {
+    "valueLabels": {
+      "totalCount": "总数",
+      "doneCount": "已完成",
+      "overdueCount": "已逾期"
+    }
+  },
+  "expectKind": "STATS_CARD",
+  "expectContains": [
+    "api_stats_progress_overview",
+    "lc-stats",
+    "'totalCount': '总数'",
+    "'doneCount': '已完成'",
+    "LC_BLOCK: overview",
+    "<!-- /LC_BLOCK -->"
+  ],
+  "expectAbsent": ["lc-list", "lc_order", "api_stats_order"]
+}
