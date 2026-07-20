@@ -9,7 +9,6 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.util.Arrays;
 import java.util.List;
 
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.SysLcDataService;
@@ -55,6 +54,26 @@ class LowcodeVueCompileGateTest {
     String deduped = fixer.deduplicateConstDeclarations(script);
     assertEquals(1, countOccurrences(deduped, "const nrfbLanmuOptions"));
     assertTrue(deduped.contains("const loadOptions"));
+  }
+
+  @Test
+  void deduplicateConstDeclarations_keepsSameNameLocalsInsideFunctions() {
+    // getList / handleExport 各有一份 listRequestParams，不能当顶层重复声明删掉
+    String script = ""
+        + "const lc_lclist_1_getList = async () => {\n"
+        + "  try {\n"
+        + "    const listRequestParams = { ...lc_lclist_1_queryParams };\n"
+        + "    await request({ params: listRequestParams });\n"
+        + "  } catch (e) {}\n"
+        + "};\n"
+        + "const lc_lclist_1_handleExport = () => {\n"
+        + "  const listRequestParams = { ...lc_lclist_1_queryParams };\n"
+        + "  download('/x', listRequestParams);\n"
+        + "};\n";
+    String deduped = LowcodeVueTextUtil.deduplicateConstDeclarations(script);
+    assertEquals(2, countOccurrences(deduped, "const listRequestParams"));
+    assertTrue(deduped.contains("params: listRequestParams"));
+    assertTrue(deduped.contains("download('/x', listRequestParams)"));
   }
 
   @Test
@@ -118,6 +137,158 @@ class LowcodeVueCompileGateTest {
     String script = "import { ref } from 'vue';";
     String fixed = fixer.finalizeQueryParamsBinding(script, template);
     assertTrue(fixed.contains("queryParams"));
+  }
+
+  @Test
+  void finalizeQueryParamsBinding_reinjectsMissingSearchParams() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String template = "<el-form :model=\"searchParams\"><el-input v-model=\"searchParams.keyword\" /></el-form>";
+    // 模拟页面优化 SEARCH/REPLACE 删掉了 const searchParams，但模板/脚本仍引用
+    String script = ""
+        + "import { reactive, watch } from 'vue';\n"
+        + "watch(() => searchParams.keyword, () => {});\n"
+        + "const load = () => request({ params: searchParams });\n";
+    String fixed = fixer.finalizeQueryParamsBinding(script, template);
+    assertTrue(fixed.contains("const searchParams = reactive("));
+    assertTrue(fixed.contains("keyword"));
+    assertTrue(fixed.indexOf("const searchParams = reactive(") < fixed.indexOf("watch(() => searchParams"));
+  }
+
+  @Test
+  void repairMissingGetListSearchParams_restoresUnpackedLocalDecl() {
+    String script = ""
+        + "const lc_lclist_1_queryParams = reactive({ pageNum: 1, pageSize: 10 });\n"
+        + "const lc_lclist_1_getList = async () => {\n"
+        + "  lc_lclist_1_loading.value = true;\n"
+        + "  try {\n"
+        + "    if (lc_lclist_1_prop_tableName.value) {\n"
+        + "      await request({ params: searchParams });\n"
+        + "    }\n"
+        + "  } catch (e) {\n"
+        + "    console.error('获取列表数据失败:', e);\n"
+        + "  }\n"
+        + "};\n";
+    String fixed = LowcodeVueTextUtil.repairMissingGetListSearchParams(script);
+    assertTrue(fixed.contains("const searchParams = {"));
+    assertTrue(fixed.contains("...lc_lclist_1_prop_defaultQueryParams.value"));
+    assertTrue(fixed.contains("...lc_lclist_1_queryParams"));
+    assertTrue(fixed.indexOf("const searchParams") < fixed.indexOf("params: searchParams"));
+  }
+
+  @Test
+  void repairMissingGetListSearchParams_injectsDefaultQueryParams_whenSearchParamsConstExistsButMissingMerge() {
+    String script = ""
+        + "const lc_lclist_1_queryParams = reactive({ pageNum: 1, pageSize: 10 });\n"
+        + "const lc_lclist_1_getList = async () => {\n"
+        + "  try {\n"
+        + "    const searchParams = { ...lc_lclist_1_queryParams };\n"
+        + "    await request({ params: searchParams });\n"
+        + "  } catch (e) {}\n"
+        + "};\n";
+    String fixed = LowcodeVueTextUtil.repairMissingGetListSearchParams(script);
+    assertTrue(fixed.contains("...lc_lclist_1_prop_defaultQueryParams.value"));
+    assertTrue(fixed.contains("...lc_lclist_1_queryParams"));
+    assertTrue(fixed.indexOf("const searchParams") < fixed.indexOf("params: searchParams"));
+  }
+
+  @Test
+  void repairMissingGetListSearchParams_injectsDefaultQueryParams_whenListRequestParamsConstExistsButMissingMerge() {
+    String script = ""
+        + "const lc_lclist_1_queryParams = reactive({ pageNum: 1, pageSize: 10 });\n"
+        + "const lc_lclist_1_getList = async () => {\n"
+        + "  try {\n"
+        + "    const listRequestParams = { ...lc_lclist_1_queryParams };\n"
+        + "    await request({ params: listRequestParams });\n"
+        + "  } catch (e) {}\n"
+        + "};\n";
+    String fixed = LowcodeVueTextUtil.repairMissingGetListSearchParams(script);
+    assertTrue(fixed.contains("...lc_lclist_1_prop_defaultQueryParams.value"));
+    assertTrue(fixed.contains("...lc_lclist_1_queryParams"));
+    assertTrue(fixed.indexOf("const listRequestParams") < fixed.indexOf("params: listRequestParams"));
+  }
+
+  @Test
+  void repairMissingGetListSearchParams_restoresListRequestParams() {
+    String script = ""
+        + "const lc_lclist_1_getList = async () => {\n"
+        + "  try {\n"
+        + "    await request({ params: listRequestParams });\n"
+        + "  } catch (e) {}\n"
+        + "};\n";
+    String fixed = LowcodeVueTextUtil.repairMissingGetListSearchParams(script);
+    assertTrue(fixed.contains("const listRequestParams = {"));
+    assertTrue(fixed.indexOf("const listRequestParams") < fixed.indexOf("params: listRequestParams"));
+  }
+
+  @Test
+  void repairUnpackedTreeClickHandlers_restoresMissingQueryParamsAssignment() {
+    String script = ""
+        + "const lc_lclist_1_queryParams = reactive({ pageNum: 1, pageSize: 10 });\n"
+        + "const lc_lclist_1_prop_treeRelationField = ref('infotype');\n"
+        + "const lc_lclist_1_prop_treeProps = ref({ label: 'label', children: 'children', value: 'id' });\n"
+        + "const lc_lclist_1_handleTreeNodeClick = (nodeData) => {\n"
+        + "  if (!nodeData) return;\n"
+        + "  // AI 只改了样式，误删传参\n"
+        + "  lc_lclist_1_handleQuery();\n"
+        + "};\n";
+    String fixed = LowcodeVueTextUtil.repairUnpackedTreeClickHandlers(script);
+    assertTrue(fixed.contains("lc_lclist_1_queryParams[lc_lclist_1_prop_treeRelationField.value] = selectedVal"));
+    assertTrue(fixed.contains("nodeData.id ?? nodeData.value"));
+  }
+
+  @Test
+  void repairUnpackedLcListRefAccess_rewritesRefInstanceAccess() {
+    String script = ""
+        + "const handleNavNodeClick = data => {\n"
+        + "  if (lcListRef.value) {\n"
+        + "    const listInstance = lcListRef.value;\n"
+        + "    if (listInstance.lc_lclist_1_queryParams && typeof listInstance.lc_lclist_1_handleQuery === 'function') {\n"
+        + "      listInstance.lc_lclist_1_queryParams.reportyear = year;\n"
+        + "      listInstance.lc_lclist_1_queryParams.infotype = infotype;\n"
+        + "      listInstance.lc_lclist_1_handleQuery();\n"
+        + "    }\n"
+        + "  }\n"
+        + "};\n";
+    String fixed = LowcodeVueTextUtil.repairUnpackedLcListRefAccess(script);
+    assertTrue(fixed.contains("lc_lclist_1_queryParams.reportyear = year"));
+    assertTrue(fixed.contains("lc_lclist_1_handleQuery();"));
+    assertFalse(fixed.contains("listInstance.lc_lclist_1_queryParams"));
+    assertFalse(fixed.contains("lcListRef.value.lc_lclist_1"));
+  }
+
+  @Test
+  void repairUnpackedLcListRefAccess_rewritesDirectRefCall() {
+    String script = ""
+        + "if (lcListRef.value && lcListRef.value.lc_lclist_1_handleQuery) {\n"
+        + "  lcListRef.value.lc_lclist_1_handleQuery();\n"
+        + "}\n";
+    String fixed = LowcodeVueTextUtil.repairUnpackedLcListRefAccess(script);
+    assertTrue(fixed.contains("lc_lclist_1_handleQuery();"));
+    assertFalse(fixed.contains("lcListRef.value.lc_lclist_1_handleQuery"));
+  }
+
+  @Test
+  void repairUnpackedTreeClickHandlers_keepsExistingQueryParamsAssignment() {
+    String script = ""
+        + "const lc_lclist_1_handleTreeNodeClick = (nodeData) => {\n"
+        + "  lc_lclist_1_queryParams[lc_lclist_1_prop_treeRelationField.value] = nodeData.id;\n"
+        + "  lc_lclist_1_handleQuery();\n"
+        + "};\n";
+    String fixed = LowcodeVueTextUtil.repairUnpackedTreeClickHandlers(script);
+    assertTrue(fixed.contains("nodeData.id"));
+    assertFalse(fixed.contains("selectedVal"));
+  }
+
+  @Test
+  void hasTopLevelConstBinding_ignoresGetListLocalSearchParams() {
+    String script = ""
+        + "const lc_lclist_1_getList = async () => {\n"
+        + "  try {\n"
+        + "    const searchParams = { ...lc_lclist_1_queryParams };\n"
+        + "    return searchParams;\n"
+        + "  } catch (e) {}\n"
+        + "};\n";
+    assertFalse(LowcodeVueTextUtil.hasTopLevelConstBinding(script, "searchParams"));
   }
 
   @Test
@@ -361,6 +532,70 @@ class LowcodeVueCompileGateTest {
         """;
     assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS,
         validator.validateGeneratedVue(okVue, null, null, null, null));
+  }
+
+  @Test
+  void testVueCodeValidator_rejectsAltNamedQueryFormOutsideLcList() {
+    LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+    String badVue = """
+        <template>
+          <div>
+            <el-form :model="searchForm" :inline="true">
+              <el-form-item label="名称">
+                <el-input v-model="searchForm.name" />
+              </el-form-item>
+              <el-button type="primary" @click="handleQuery">查询</el-button>
+            </el-form>
+            <lc-list table-name="lc_test" />
+          </div>
+        </template>
+        <script setup>
+        const searchForm = reactive({ name: '' });
+        const handleQuery = () => {};
+        </script>
+        """;
+    String err = validator.validateGeneratedVue(badVue, null, null, null, null);
+    assertTrue(err.contains("多余查询区"), err);
+  }
+
+  @Test
+  void testVueCodeValidator_rejectsShowSearchFalseWithExternalQuery() {
+    LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+    String badVue = """
+        <template>
+          <div>
+            <el-form :model="filterForm" :inline="true">
+              <el-form-item label="状态">
+                <el-select v-model="filterForm.status" />
+              </el-form-item>
+              <el-button type="primary" @click="handleQuery">搜索</el-button>
+            </el-form>
+            <lc-list table-name="lc_test" :show-search="false" />
+          </div>
+        </template>
+        <script setup>
+        const filterForm = reactive({ status: '' });
+        const handleQuery = () => {};
+        </script>
+        """;
+    String err = validator.validateGeneratedVue(badVue, null, null, null, null);
+    assertTrue(err.contains("多余查询区") || err.contains("show-search"), err);
+  }
+
+  @Test
+  void testVueCodeValidator_rejectsShowSearchFalseAlone() {
+    LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+    String badVue = """
+        <template>
+          <div>
+            <lc-list table-name="lc_test" show-search="false" />
+          </div>
+        </template>
+        <script setup>
+        </script>
+        """;
+    String err = validator.validateGeneratedVue(badVue, null, null, null, null);
+    assertTrue(err.contains("show-search"), err);
   }
 
   @Test

@@ -159,13 +159,18 @@ const baseConstantRoutes = [
         meta: { title: '新增模型', activeMenu: '/lowCode/model' }
       }
     ]
+  },
+  {
+    path: '/error/404',
+    name: '404',
+    component: () => import('@/views/pc/error/404'),
+    hidden: true
   }
 ]
 
-// 404 路由（需动态添加在最后，避免干扰 /app/ 别名匹配）
+// 404 兜底路由（需动态添加在最后，避免干扰 /app/ 别名匹配；name 由上方静态路由承载）
 export const NotFoundRoute = {
   path: "/:pathMatch(.*)*",
-  name: '404',
   component: () => import('@/views/pc/error/404'),
   hidden: true
 }

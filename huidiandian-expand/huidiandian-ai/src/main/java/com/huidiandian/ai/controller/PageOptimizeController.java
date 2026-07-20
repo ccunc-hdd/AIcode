@@ -189,6 +189,7 @@ public class PageOptimizeController extends BaseController {
                 // 优先用编辑器传入的当前源码，避免 DB 未保存/过期版本导致 SEARCH 对不上或回填无变化
                 String workingVue = resolveWorkingVueSource(vo, page);
                 String lcListSlotContext = buildLcListSlotContext(vo.getLcListSlotInfo());
+                String treeClickContext = promptHelper.buildTreeClickContext(workingVue);
                 String dataServiceContext = dataServiceContextHelper.buildContext(
                         page, workingVue, vo.getSelectedDataServices(), vo.getRequirement());
                 Set<String> recognizedCodes = dataServiceContextHelper.collectServiceCodes(
@@ -213,7 +214,8 @@ public class PageOptimizeController extends BaseController {
                         workingVue,
                         dataServiceContext,
                         vo.getErrorContext())
-                        .replace("{lc_list_slot_context}", lcListSlotContext);
+                        .replace("{lc_list_slot_context}", lcListSlotContext)
+                        .replace("{tree_click_context}", treeClickContext);
                 userPrompt = promptVarsUtil.replaceAll(
                         userPrompt,
                         pageCategory,
@@ -309,21 +311,26 @@ public class PageOptimizeController extends BaseController {
                                     boundOwnerUserId, boundPageId, false);
                         }
                     } else if (PageOptimizePatchApplier.parsePatches(result).isEmpty() && looksLikeFullVue(result)) {
-                        emitFullPageReplaceStatus(emitter);
                         String fullVue = LowcodeVueTextUtil.cleanCodeBlock(result);
-                        sseHelper.sendProgress(emitter, "progress",
-                                "未解析到差异块，但识别到完整 Vue，已按整页结果回填");
-                        String corrected = PageOptimizeFieldNameCorrector.correct(
-                                fullVue, commentToColumn, allowedColumns, vo.getRequirement());
-                        boolean vueUnchanged = corrected.equals(originalVue);
-                        if (vueUnchanged
-                                && !PageOptimizeDraftOnlyOutcome.shouldSucceedWhenVueUnchanged(draftSavedCount)) {
+                        if (PageOptimizePatchApplier.containsPatchMarkers(fullVue)) {
                             sseHelper.sendProgress(emitter, "error",
-                                    "整页结果与原文相同，且无数据服务草稿，页面无实际变化");
+                                    "识别到疑似整页 Vue，但仍含 SEARCH/REPLACE 定界符，已拒绝回填。请重试。");
                         } else {
-                            emitOptimizeSuccessIfValid(
-                                    emitter, corrected, systemPrompt, userPrompt,
-                                    sessionId, batchId, boundOwnerUserId, boundPageId, vueUnchanged);
+                            emitFullPageReplaceStatus(emitter);
+                            sseHelper.sendProgress(emitter, "progress",
+                                    "未解析到差异块，但识别到完整 Vue，已按整页结果回填");
+                            String corrected = PageOptimizeFieldNameCorrector.correct(
+                                    fullVue, commentToColumn, allowedColumns, vo.getRequirement());
+                            boolean vueUnchanged = corrected.equals(originalVue);
+                            if (vueUnchanged
+                                    && !PageOptimizeDraftOnlyOutcome.shouldSucceedWhenVueUnchanged(draftSavedCount)) {
+                                sseHelper.sendProgress(emitter, "error",
+                                        "整页结果与原文相同，且无数据服务草稿，页面无实际变化");
+                            } else {
+                                emitOptimizeSuccessIfValid(
+                                        emitter, corrected, systemPrompt, userPrompt,
+                                        sessionId, batchId, boundOwnerUserId, boundPageId, vueUnchanged);
+                            }
                         }
                     } else {
                         emitPatchApplyStatus(emitter, applyResult);
@@ -452,6 +459,12 @@ public class PageOptimizeController extends BaseController {
     private void emitOptimizeSuccessIfValid(SseEmitter emitter, String candidate,
             String systemPrompt, String userPrompt, String sessionId, String batchId, Long ownerUserId,
             Long pageId, boolean vueUnchanged) {
+        if (PageOptimizePatchApplier.containsPatchMarkers(candidate)) {
+            log.warn("页面优化候选源码残留 SEARCH/REPLACE 定界符，取消回填");
+            sseHelper.sendProgress(emitter, "error",
+                    "优化结果残留 SEARCH/REPLACE 定界符（补丁格式异常），已取消回填。请缩小改动范围后重试。");
+            return;
+        }
         String validated = ensureVueCompiles(emitter, candidate, systemPrompt, userPrompt);
         if (StringUtils.isEmpty(validated)) {
             return;
@@ -622,7 +635,11 @@ public class PageOptimizeController extends BaseController {
                 return repairApply.getSource();
             }
             if (PageOptimizePatchApplier.parsePatches(repairRaw).isEmpty() && looksLikeFullVue(repairRaw)) {
-                return LowcodeVueTextUtil.cleanCodeBlock(repairRaw);
+                String full = LowcodeVueTextUtil.cleanCodeBlock(repairRaw);
+                if (PageOptimizePatchApplier.containsPatchMarkers(full)) {
+                    return null;
+                }
+                return full;
             }
         } catch (Exception ex) {
             log.warn("页面优化 Vite 重试修复失败: {}", ex.getMessage());
@@ -732,7 +749,11 @@ public class PageOptimizeController extends BaseController {
             return repairApply.getSource();
         }
         if (PageOptimizePatchApplier.parsePatches(repairRaw).isEmpty() && looksLikeFullVue(repairRaw)) {
-            return LowcodeVueTextUtil.cleanCodeBlock(repairRaw);
+            String full = LowcodeVueTextUtil.cleanCodeBlock(repairRaw);
+            if (PageOptimizePatchApplier.containsPatchMarkers(full)) {
+                return null;
+            }
+            return full;
         }
         return null;
     }
@@ -761,7 +782,12 @@ public class PageOptimizeController extends BaseController {
             log.warn("页面优化全量语法修复未返回有效 Vue 源码");
             return null;
         }
-        return LowcodeVueTextUtil.cleanCodeBlock(repairRaw);
+        String full = LowcodeVueTextUtil.cleanCodeBlock(repairRaw);
+        if (PageOptimizePatchApplier.containsPatchMarkers(full)) {
+            log.warn("页面优化全量语法修复结果含 SEARCH/REPLACE 定界符，已丢弃");
+            return null;
+        }
+        return full;
     }
 
     /**
@@ -793,8 +819,11 @@ public class PageOptimizeController extends BaseController {
         if (StringUtils.isEmpty(script)) {
             return vueSource;
         }
+        String template = LowcodeVueTextUtil.extractVueBlock(vueSource, "template");
         String normalizedScript = LowcodeVueTextUtil.normalizeOptimizeScript(script);
         normalizedScript = scriptFixer.deduplicateConstDeclarations(normalizedScript);
+        // 补回 AI 补丁可能删掉的 queryParams / searchParams 等查询模型声明
+        normalizedScript = LowcodeVueTextUtil.finalizeQueryParamsBinding(normalizedScript, template);
         return LowcodeVueTextUtil.replaceVueBlockInner(vueSource, "script", normalizedScript);
     }
 
@@ -908,9 +937,13 @@ public class PageOptimizeController extends BaseController {
                         sb.append("（").append(region).append("）");
                     }
                     sb.append("\n");
-                    if ("card-actions".equals(slotName)) {
+            if ("card-actions".equals(slotName)) {
                         sb.append("    - 解包列表行级按钮位于 `.card-actions` 内，通过 `lc_lclist_N_normalizedRowButtons` 循环渲染；"
                                 + "新增「修改」等行按钮请在此区域补丁，调用 `lc_lclist_N_handleRowAction('edit', row)`\n");
+                    } else if ("tree-click".equals(slotName)) {
+                        sb.append("    - 解包列表左树点击区：修改样式/高亮时**必须**保留 script 传参："
+                                + "`lc_lclist_N_queryParams[lc_lclist_N_prop_treeRelationField.value] = nodeData.id`，"
+                                + "并调用 `lc_lclist_N_handleQuery()`；禁止只改 template\n");
                     }
                 }
             } else {

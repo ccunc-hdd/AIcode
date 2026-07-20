@@ -102,6 +102,118 @@ class LowcodeWriteMappingConfirmHelperTest {
     }
 
     @Test
+    void buildSqlFieldConfirm_acceptsAuditStatusAsCoreSystemColumn() {
+        pageFieldHelper.whitelist.add("reportyear");
+        pageFieldHelper.whitelist.add("infotype");
+        // 故意不含 audit_status：应仍由平台 CORE_SYSTEM_COLUMNS 认可
+        String w1 = """
+                <analysis>x</analysis>
+                <mapping_json>
+                {"pageType":"portal","nativeBlocks":[{"slot":"nav","serviceCode":"api_native_nav_tree","tableName":"lc_jcxxtbjd"}],"services":[]}
+                </mapping_json>
+                """;
+        String sql = "<sql_block>\n-- service: api_native_nav_tree\n"
+                + "SELECT t.reportyear,\n"
+                + "CASE WHEN SUM(CASE WHEN t.audit_status = '2' THEN 1 ELSE 0 END) = COUNT(*) "
+                + "THEN 'completed' ELSE 'not_started' END AS status\n"
+                + "FROM lc_jcxxtbjd t WHERE t.del_flag = '0'\n"
+                + "GROUP BY t.reportyear;\n"
+                + "</sql_block>\n"
+                + "<field_mappings>[{\"serviceCode\":\"api_native_nav_tree\",\"alias\":\"status\","
+                + "\"physicalColumn\":\"t.audit_status\","
+                + "\"expr\":\"SUM(CASE WHEN t.audit_status = '2' THEN 1 ELSE 0 END)\","
+                + "\"mapped\":false,\"warnReason\":\"物理列不在白名单\"}]</field_mappings>";
+
+        JSONObject payload = helper.buildSqlFieldConfirm(sql, w1, new SysLcPageSource(), new AgentConvertReqVo());
+        JSONArray mappings = payload.getJSONArray("fieldMappings");
+        assertEquals(1, mappings.size());
+        assertTrue(mappings.getJSONObject(0).getBooleanValue("mapped"),
+                "audit_status 应为平台默认列，mapped=true");
+        assertEquals("", mappings.getJSONObject(0).getString("warnReason"));
+        assertFalse(payload.getBooleanValue("hasUnresolved"));
+    }
+
+    @Test
+    void buildSqlFieldConfirm_acceptsCamelCaseWhenModelHasSnake() {
+        pageFieldHelper.whitelist.add("report_year");
+        String w1 = """
+                <analysis>x</analysis>
+                <mapping_json>
+                {"pageType":"classic_list","tableName":"lc_report","components":[{"slot":"main","tableName":"lc_report"}],"services":[]}
+                </mapping_json>
+                """;
+        String sql = "<sql_block>\n-- service: api_stats_x\nSELECT t.report_year AS reportYear FROM lc_report t;\n"
+                + "</sql_block>\n"
+                + "<field_mappings>[{\"serviceCode\":\"api_stats_x\",\"alias\":\"reportYear\","
+                + "\"physicalColumn\":\"t.reportYear\",\"expr\":\"t.report_year\","
+                + "\"mapped\":false,\"warnReason\":\"物理列不在白名单\"}]</field_mappings>";
+
+        JSONObject payload = helper.buildSqlFieldConfirm(sql, w1, new SysLcPageSource(), new AgentConvertReqVo());
+        assertTrue(payload.getJSONArray("fieldMappings").getJSONObject(0).getBooleanValue("mapped"));
+    }
+
+    @Test
+    void buildSqlFieldConfirm_acceptsSumCaseExprAsPhysicalColumn() {
+        pageFieldHelper.whitelist.add("audit_status");
+        String w1 = """
+                <analysis>x</analysis>
+                <mapping_json>
+                {"pageType":"portal","nativeBlocks":[{"slot":"nav","tableName":"lc_jcxxtbjd"}],"services":[]}
+                </mapping_json>
+                """;
+        String sql = "<sql_block>\n-- service: api_native_nav_tree\nSELECT 1 AS status;\n</sql_block>\n"
+                + "<field_mappings>[{\"serviceCode\":\"api_native_nav_tree\",\"alias\":\"status\","
+                + "\"physicalColumn\":\"SUM(CASE WHEN t.audit_status = '已提交' THEN 1 ELSE 0 END)\","
+                + "\"expr\":\"\",\"mapped\":false,\"warnReason\":\"物理列不在白名单\"}]</field_mappings>";
+
+        JSONObject payload = helper.buildSqlFieldConfirm(sql, w1, new SysLcPageSource(), new AgentConvertReqVo());
+        assertTrue(payload.getJSONArray("fieldMappings").getJSONObject(0).getBooleanValue("mapped"));
+    }
+
+    @Test
+    void buildSqlFieldConfirm_acceptsColumnsPresentInAllowedDropdown() {
+        pageFieldHelper.whitelist.add("id");
+        pageFieldHelper.tableColumns.add("reportyear");
+        pageFieldHelper.tableColumns.add("infotype");
+        pageFieldHelper.columnOptions.add(opt("reportyear", "lc_jcxtbjd", "报送年度"));
+        pageFieldHelper.columnOptions.add(opt("infotype", "lc_jcxtbjd", "报送类型"));
+
+        String w1 = """
+                <analysis>x</analysis>
+                <mapping_json>
+                {"pageType":"portal","nativeBlocks":[{"slot":"nav","tableName":"lc_jcxtbjd"}],"services":[]}
+                </mapping_json>
+                """;
+        String sql = "<sql_block>\n-- service: api_native_nav_tree_status\n"
+                + "SELECT t.reportyear AS reportyear, t.infotype AS infotype FROM lc_jcxtbjd t;\n"
+                + "</sql_block>\n"
+                + "<field_mappings>["
+                + "{\"serviceCode\":\"api_native_nav_tree_status\",\"alias\":\"reportyear\","
+                + "\"physicalColumn\":\"t.reportyear\",\"expr\":\"t.reportyear\",\"mapped\":false,"
+                + "\"warnReason\":\"物理列不在白名单\"},"
+                + "{\"serviceCode\":\"api_native_nav_tree_status\",\"alias\":\"infotype\","
+                + "\"physicalColumn\":\"t.infotype\",\"expr\":\"t.infotype\",\"mapped\":false,"
+                + "\"warnReason\":\"物理列不在白名单\"}"
+                + "]</field_mappings>";
+
+        JSONObject payload = helper.buildSqlFieldConfirm(sql, w1, new SysLcPageSource(), new AgentConvertReqVo());
+        JSONArray mappings = payload.getJSONArray("fieldMappings");
+        assertEquals(2, mappings.size());
+        assertTrue(mappings.getJSONObject(0).getBooleanValue("mapped"), "reportyear 应已映射");
+        assertTrue(mappings.getJSONObject(1).getBooleanValue("mapped"), "infotype 应已映射");
+        assertFalse(payload.getBooleanValue("hasUnresolved"));
+    }
+
+    private static JSONObject opt(String columnName, String tableName, String comment) {
+        JSONObject o = new JSONObject();
+        o.put("value", columnName);
+        o.put("columnName", columnName);
+        o.put("tableName", tableName);
+        o.put("label", comment + "（" + tableName + "." + columnName + "）");
+        return o;
+    }
+
+    @Test
     void applySqlConfirmRewritesFieldMappings() {
         String sql = "<sql_block>SELECT 1 AS a</sql_block>\n"
                 + "<field_mappings>[{\"serviceCode\":\"api_x\",\"alias\":\"a\",\"physicalColumn\":\"\",\"mapped\":false}]</field_mappings>";
@@ -127,6 +239,9 @@ class LowcodeWriteMappingConfirmHelperTest {
     /** 仅覆盖本测试所需方法 */
     private static final class StubPageFieldHelper extends LowcodePageFieldHelper {
         private final Set<String> registered = new LinkedHashSet<>();
+        private final Set<String> whitelist = new LinkedHashSet<>();
+        private final Set<String> tableColumns = new LinkedHashSet<>();
+        private final JSONArray columnOptions = new JSONArray();
 
         @Override
         public Set<String> loadRegisteredTableNames(SysLcPageSource source, AgentConvertReqVo vo) {
@@ -135,12 +250,17 @@ class LowcodeWriteMappingConfirmHelperTest {
 
         @Override
         public Set<String> resolveWhitelist(SysLcPageSource source, AgentConvertReqVo vo, String renderedPrompt) {
-            return new LinkedHashSet<>();
+            return new LinkedHashSet<>(whitelist);
+        }
+
+        @Override
+        public Set<String> loadTableColumnsByName(String tableName) {
+            return new LinkedHashSet<>(tableColumns);
         }
 
         @Override
         public JSONArray listColumnOptionsByTableNames(Set<String> tableNames) {
-            return new JSONArray();
+            return columnOptions;
         }
     }
 }

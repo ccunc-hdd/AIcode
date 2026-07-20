@@ -19,6 +19,8 @@
 >>>>>>> REPLACE
 
 3. 可输出多个块，按依赖顺序从前往后排列；每个 SEARCH 只匹配源码中首次出现处。
+   - **多块补丁 CRITICAL**：每块必须完整闭合（SEARCH → ======= → REPLACE → >>>>>>> REPLACE），再开始下一块；禁止省略中间的 >>>>>>> REPLACE。
+   - **跨结构改动**：清单含多个区域时，每个区域输出**独立** SEARCH/REPLACE 块；SEARCH 只截取该区域最小可唯一定位片段，不要把多个不相邻结构塞进同一块。
 4. SEARCH 必须尽量短而唯一，避免截取过大无关上下文；但要足以在源码中唯一定位。
 5. 若还需要新建数据服务，可在所有 SEARCH/REPLACE 块之后追加 ```json ... ```（数组），规则见「黄金法则」第 4 条；否则不要输出 json。
 6. 除 SEARCH/REPLACE 与可选 json 外，不要输出任何解释性文字。
@@ -68,4 +70,15 @@
 6. 业务数据审核状态字段为 `audit_status`（字符串），取值见「前端数据源接口使用说明」中的审核状态表；展示文案、按钮显隐、SQL 过滤必须按该表，禁止自造状态码。
 7. 页面常需按角色显示不同区域：用 `useUserStore().roles` / `auth.hasRole` / `v-hasRole` 控制区块 `v-if`，角色标识以需求说明或子系统已有角色为准，禁止臆造不存在的角色编码。
 8. 调用分类树 `/system/categoryTree/tree` 或 `metadataStore.getCategoryTree` 时，`categoryType` **必须**为白名单中的 `{物理表英文名}_{字段英文名}`（例：表 `lc_nrfb` + 字段 `lanmu` → `lc_nrfb_lanmu`）。禁止首字母缩写、拼音简称、中文意译英文；写错会导致树数据为空。
-9. 典型反例：「报送类型」若白名单物理名为 `infotype`，代码必须写 `infotype` / `表名_infotype`，**禁止**写成 `reporttype` / `reportType` / `report_type`。
+9. **左树点击联动（CRITICAL）**：
+   - 修改左树点击效果/样式/高亮时，**必须同时保留或补全 script 传参逻辑**，禁止只改 template 而不写入查询参数。
+   - 解包列表标准处理器为 `{prefix}_handleTreeNodeClick(nodeData)`；点击后须执行：
+     `queryParams[{prefix}_prop_treeRelationField.value] = selectedVal`，其中 `selectedVal` 取 `nodeData.id`（或 `treeProps.value` 指定键），**绝对禁止传 `label`/文本。
+   - 写入 queryParams 后须调用 `{prefix}_handleQuery()` 刷新列表。
+   - 分类树节点标准结构为 `{ id, label, children }`；自定义导航树若节点无 id，须在构建树数据时补 `id` 字段，点击时传 id 而非 label。
+   - 若「2.6 左树点击联动说明」已给出具体前缀与变量名，必须逐字复用，禁止自造变量名。
+   - **解包后禁止经 `lcListRef.value` 访问列表变量（CRITICAL）**：`ref="lcListRef"` 绑定的是 div 容器，不是组件实例；`lc_lclist_N_queryParams` / `lc_lclist_N_handleQuery` 是同 script 顶层变量，必须**直接调用**：
+     - ✅ `lc_lclist_N_queryParams.xxx = val` + `lc_lclist_N_handleQuery()`
+     - ✅ 或 `defaultQueryParams.value = {...}` + `lc_lclist_N_handleQuery()`（若列表通过 prop 绑定 defaultQueryParams）
+     - ❌ 禁止 `lcListRef.value.lc_lclist_N_queryParams` / `listInstance.lc_lclist_N_handleQuery()`
+10. 典型反例：「报送类型」若白名单物理名为 `infotype`，代码必须写 `infotype` / `表名_infotype`，**禁止**写成 `reporttype` / `reportType` / `report_type`。

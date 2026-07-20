@@ -6,6 +6,7 @@ import java.util.Date;
 import java.util.concurrent.TimeUnit;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -22,6 +23,7 @@ import com.huidiandian.common.utils.ip.AddressUtils;
 import com.huidiandian.common.utils.ip.IpUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.SignatureAlgorithm;
 import java.util.ArrayList;
@@ -72,9 +74,52 @@ public class TokenService {
      * @return 用户信息
      */
     public LoginUser getLoginUser(HttpServletRequest request) {
-        // 获取请求携带的令牌
-        String token = getToken(request);
-        return getLoginUser(token);
+        return getLoginUser(extractToken(request));
+    }
+
+    /**
+     * 从请求中提取 access token（Authorization / query / Cookie）
+     */
+    public String extractToken(HttpServletRequest request) {
+        return getToken(request);
+    }
+
+    /**
+     * 判断是否为已过期的 JWT（非 JWT 或尚未过期返回 false）
+     */
+    public boolean isJwtExpired(String token) {
+        if (StringUtils.isEmpty(token) || !token.contains(".")) {
+            return false;
+        }
+        try {
+            parseToken(token);
+            return false;
+        } catch (ExpiredJwtException e) {
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * 为已有会话签发新的 access token（JWT），不轮换 refresh token
+     */
+    public String createAccessToken(LoginUser loginUser) {
+        Map<String, Object> claims = new HashMap<>();
+        claims.put(Constants.LOGIN_USER_KEY, loginUser.getToken());
+        claims.put(Constants.JWT_USERNAME, loginUser.getUsername());
+        return createToken(claims);
+    }
+
+    /**
+     * 写入 access token HttpOnly Cookie（供 img/video 等原生请求携带）
+     */
+    public void setAccessTokenCookie(HttpServletResponse response, String accessToken) {
+        Cookie cookie = new Cookie(TOKEN_COOKIE_NAME, accessToken);
+        cookie.setPath("/");
+        cookie.setHttpOnly(true);
+        cookie.setMaxAge(refreshTokenExpireTime * 60);
+        response.addCookie(cookie);
     }
 
     /**
@@ -99,7 +144,9 @@ public class TokenService {
                 if (!token.contains(".")) {
                     return redisCache.getCacheObject(getTokenKey(token));
                 }
-                Claims claims = parseToken(token);
+                // JWT exp 仅为访问令牌寿命提示；会话以 Redis 为准。
+                // 过期 JWT 仍解析 claims，避免正好 2 小时后因硬过期强制重新登录（刷新链路失败时尤甚）。
+                Claims claims = parseTokenAllowExpired(token);
                 // 解析对应的权限以及用户信息
                 String uuid = (String) claims.get(Constants.LOGIN_USER_KEY);
                 String userKey = getTokenKey(uuid);
@@ -300,6 +347,18 @@ public class TokenService {
                 .setSigningKey(secret)
                 .parseClaimsJws(token)
                 .getBody();
+    }
+
+    /**
+     * 解析 JWT；若仅因过期失败，仍返回 claims（签名校验已通过）。
+     * 会话是否有效由 Redis 中的 LoginUser 决定，而非 JWT exp。
+     */
+    private Claims parseTokenAllowExpired(String token) {
+        try {
+            return parseToken(token);
+        } catch (ExpiredJwtException e) {
+            return e.getClaims();
+        }
     }
 
     /**

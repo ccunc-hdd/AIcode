@@ -276,7 +276,11 @@ function loadMenuFunctions() {
     getAdminRouters().then(res => {
       routes = res.data || []
       processRoutes(routes)
-    }).catch(() => {
+    }).catch((err) => {
+      const msg = err?.message || ''
+      if (msg.includes('无权访问')) {
+        return
+      }
       ElMessage.error('加载菜单失败')
     })
   }

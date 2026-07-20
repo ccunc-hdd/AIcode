@@ -42,6 +42,8 @@ export function usePageOptimize({
     errorContext: '',
     insertTab: 'blocks',
     selectedKey: '',
+    /** 本轮已点选插入的主要区块 key（可多个，跨结构改动） */
+    selectedKeys: [],
     selectedServiceKey: '',
     components: [],
     dataServiceLoading: false,
@@ -284,6 +286,7 @@ export function usePageOptimize({
       optimizeDialog.errorContext = '';
       optimizeDialog.insertTab = 'blocks';
       optimizeDialog.selectedKey = '';
+      optimizeDialog.selectedKeys = [];
       optimizeDialog.selectedServiceKey = '';
       collectBlocksForCurrentPage();
       loadOptimizeDataServices();
@@ -313,6 +316,9 @@ export function usePageOptimize({
 
   function handleOptimizeComponentClick(comp) {
     optimizeDialog.selectedKey = comp.key;
+    if (!optimizeDialog.selectedKeys.includes(comp.key)) {
+      optimizeDialog.selectedKeys.push(comp.key);
+    }
     insertCodeToRequirement(buildOptimizeInsertText(form.value.vueSource || '', comp));
   }
 
@@ -972,7 +978,28 @@ export function usePageOptimize({
       return;
     }
     if (optimizeStaging.phase === 'diffReview') {
-      proxy.$modal.msgWarning('请先采纳或放弃本轮修改');
+      ElMessageBox.confirm(
+        '本轮优化尚未确认。关闭侧栏前请先采纳或放弃修改。',
+        '待确认修改',
+        {
+          confirmButtonText: '采纳修改',
+          cancelButtonText: '放弃修改',
+          distinguishCancelAndClose: true,
+          type: 'warning'
+        }
+      ).then(async () => {
+        await acceptOptimizeChanges();
+        if (optimizeStaging.phase !== 'diffReview') {
+          done();
+        }
+      }).catch(async (action) => {
+        if (action === 'cancel') {
+          await rejectOptimizeChanges();
+          if (optimizeStaging.phase !== 'diffReview') {
+            done();
+          }
+        }
+      });
       return;
     }
     if (optimizeStaging.sessionRound > 0) {

@@ -1,8 +1,30 @@
 import useAppStore from '@/store/modules/app'
+import { getLoginAppId } from '@/utils/appSession'
 import { isRedirectExceeded } from './redirectCounter'
 
+function redirectSubAppTo404(boundAppId, fromPath) {
+  return {
+    name: '404',
+    query: {
+      reason: 'subAppAccessDenied',
+      appKey: boundAppId,
+      from: fromPath
+    },
+    replace: true
+  }
+}
+
 export async function runRootGuard(to, from) {
+  const boundAppId = getLoginAppId()
+
+  if (to.path === '/index' && boundAppId) {
+    return redirectSubAppTo404(boundAppId, to.fullPath)
+  }
+
   if (to.path === '/') {
+    if (boundAppId) {
+      return redirectSubAppTo404(boundAppId, '/')
+    }
     const appStore = useAppStore()
     const targetPath = appStore.terminal === 'portal' ? '/portal' : '/index'
     return { path: targetPath, replace: true }

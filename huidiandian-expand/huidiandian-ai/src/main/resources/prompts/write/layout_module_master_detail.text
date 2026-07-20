@@ -9,7 +9,7 @@
 ### 主从联动 Script 契约（传统主从场景）
 - `activeId`/`activeMode`/`lcListRef`/`lcFormRef` 及 `handleRowClick`/`handleFormSuccess` 等命名禁止替换。
 - 主从页内 `<lc-list>` 必须 `form-open-type="custom"`。
-- **禁止**在 `<lc-list>` 外部手写查询区。
+- **禁止**在 `<lc-list>` 外部手写查询区（含 queryParams/searchForm 等换名）；禁止 `:show-search="false"`。
 
 ### Style 提示（可被设计说明覆盖）
 - 固高工作台时可用 `height: calc(100vh - 84px)`；左右比例按 W1 `layoutNotes`，非固定 25%/75%。

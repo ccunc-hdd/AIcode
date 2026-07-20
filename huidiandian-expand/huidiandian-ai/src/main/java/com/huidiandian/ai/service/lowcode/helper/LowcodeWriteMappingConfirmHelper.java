@@ -87,10 +87,20 @@ public class LowcodeWriteMappingConfirmHelper {
             mappings = inferFieldMappingsFromSql(sqlResult);
         }
         Set<String> selectedTables = extractSelectedTables(w1Result);
-        Set<String> whitelist = pageFieldHelper.resolveWhitelist(source, vo, null);
-        markMappedFlags(mappings, whitelist);
+        Set<String> whitelist = new LinkedHashSet<>();
+        Set<String> pageWhitelist = pageFieldHelper.resolveWhitelist(source, vo, null);
+        if (pageWhitelist != null) {
+            whitelist.addAll(pageWhitelist);
+        }
+        // 分区确认后的表列必须并入，避免只按页面主模型白名单误杀分区表字段
+        for (String tableName : selectedTables) {
+            Set<String> tableCols = pageFieldHelper.loadTableColumnsByName(tableName);
+            if (tableCols != null) {
+                whitelist.addAll(tableCols);
+            }
+        }
         JSONArray allowedColumns = pageFieldHelper.listColumnOptionsByTableNames(selectedTables);
-        if (allowedColumns.isEmpty() && whitelist != null && !whitelist.isEmpty()) {
+        if (allowedColumns.isEmpty() && !whitelist.isEmpty()) {
             for (String col : whitelist) {
                 if (StringUtils.isEmpty(col)) {
                     continue;
@@ -102,6 +112,20 @@ public class LowcodeWriteMappingConfirmHelper {
                 allowedColumns.add(opt);
             }
         }
+        // 校验集合与下拉选项同源，避免「下拉能选中却仍报不在白名单」
+        for (int i = 0; i < allowedColumns.size(); i++) {
+            JSONObject opt = allowedColumns.getJSONObject(i);
+            if (opt == null) {
+                continue;
+            }
+            if (StringUtils.isNotEmpty(opt.getString("columnName"))) {
+                whitelist.add(opt.getString("columnName"));
+            }
+            if (StringUtils.isNotEmpty(opt.getString("value"))) {
+                whitelist.add(opt.getString("value"));
+            }
+        }
+        markMappedFlags(mappings, whitelist);
 
         JSONObject payload = new JSONObject();
         payload.put("stage", "sql_fields");
@@ -388,14 +412,15 @@ public class LowcodeWriteMappingConfirmHelper {
         if (mappings == null) {
             return;
         }
+        Set<String> effective = pageFieldHelper.ensureCoreSystemColumns(whitelist);
         for (int i = 0; i < mappings.size(); i++) {
             JSONObject m = mappings.getJSONObject(i);
             if (m == null) {
                 continue;
             }
             String col = StringUtils.nvl(m.getString("physicalColumn"), "");
-            String simple = col.contains(".") ? col.substring(col.lastIndexOf('.') + 1) : col;
             String expr = StringUtils.nvl(m.getString("expr"), "");
+            String simple = normalizePhysicalColumnName(col);
             if (StringUtils.isEmpty(simple)) {
                 if (isAggregateExpr(expr)) {
                     m.put("mapped", true);
@@ -408,15 +433,100 @@ public class LowcodeWriteMappingConfirmHelper {
                 }
                 continue;
             }
-            boolean ok = whitelist == null || whitelist.isEmpty()
-                    || containsIgnoreCase(whitelist, simple) || isAggregatePlaceholder(simple);
+            // LLM 常把整段 CASE/SUM 塞进 physicalColumn
+            if (looksLikeSqlExpr(simple)) {
+                boolean ok = resolveExprPhysicalMapped(col, expr, effective);
+                m.put("mapped", ok);
+                m.put("warnReason", ok ? "" : buildNotInWhitelistReason(col));
+                continue;
+            }
+            boolean ok = isColumnWhitelisted(simple, effective) || isAggregatePlaceholder(simple);
             m.put("mapped", ok);
-            if (!ok) {
-                m.put("warnReason", "物理列不在白名单：" + col);
-            } else {
-                m.put("warnReason", "");
+            m.put("warnReason", ok ? "" : buildNotInWhitelistReason(col));
+        }
+    }
+
+    private static String buildNotInWhitelistReason(String col) {
+        return "物理列不在白名单：" + col
+                + "（白名单来自低代码模型字段 sys_lc_model_column，不是直接读库表；请在建模中同步该列）";
+    }
+
+    /**
+     * 去掉表别名/反引号；不做语义解析。
+     */
+    static String normalizePhysicalColumnName(String col) {
+        if (StringUtils.isEmpty(col)) {
+            return "";
+        }
+        String simple = col.contains(".") ? col.substring(col.lastIndexOf('.') + 1) : col;
+        return simple.replace("`", "").trim();
+    }
+
+    static boolean looksLikeSqlExpr(String simple) {
+        if (StringUtils.isEmpty(simple)) {
+            return false;
+        }
+        String lower = simple.toLowerCase(Locale.ROOT);
+        return simple.indexOf('(') >= 0 || lower.contains(" case ") || lower.startsWith("case ")
+                || lower.contains(" when ") || simple.indexOf(' ') >= 0;
+    }
+
+    private boolean resolveExprPhysicalMapped(String col, String expr, Set<String> effective) {
+        String text = (col + " " + expr).trim();
+        if (isAggregateExpr(text)) {
+            Set<String> refs = extractColumnRefs(text);
+            if (refs.isEmpty()) {
+                return true;
+            }
+            for (String ref : refs) {
+                if (isColumnWhitelisted(ref, effective)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+        Set<String> refs = extractColumnRefs(text);
+        for (String ref : refs) {
+            if (isColumnWhitelisted(ref, effective)) {
+                return true;
             }
         }
+        return false;
+    }
+
+    /**
+     * 从表达式中提取可能的物理列名（别名.列 / 裸列）。
+     */
+    static Set<String> extractColumnRefs(String text) {
+        Set<String> refs = new LinkedHashSet<>();
+        if (StringUtils.isEmpty(text)) {
+            return refs;
+        }
+        Matcher m = Pattern.compile("\\b(?:[a-zA-Z_][a-zA-Z0-9_]*\\.)?([a-zA-Z_][a-zA-Z0-9_]*)\\b")
+                .matcher(text);
+        Set<String> skip = Set.of("case", "when", "then", "else", "end", "sum", "count", "avg",
+                "max", "min", "as", "and", "or", "not", "null", "true", "false", "select", "from",
+                "where", "group", "order", "by", "left", "join", "on", "is");
+        while (m.find()) {
+            String name = m.group(1);
+            if (name == null || skip.contains(name.toLowerCase(Locale.ROOT))) {
+                continue;
+            }
+            refs.add(name);
+        }
+        return refs;
+    }
+
+    private boolean isColumnWhitelisted(String simple, Set<String> effective) {
+        if (containsIgnoreCase(effective, simple)) {
+            return true;
+        }
+        String camel = LowcodeVueTextUtil.toCamelCase(simple);
+        if (StringUtils.isNotEmpty(camel) && containsIgnoreCase(effective, camel)) {
+            return true;
+        }
+        String snake = LowcodeVueTextUtil.toSnakeCase(simple);
+        return StringUtils.isNotEmpty(snake) && containsIgnoreCase(effective, snake);
     }
 
     private boolean isAggregatePlaceholder(String simple) {
@@ -477,9 +587,14 @@ public class LowcodeWriteMappingConfirmHelper {
         if (mapping == null) {
             return tables;
         }
+        String rootTable = mapping.getString("tableName");
+        if (StringUtils.isNotEmpty(rootTable)) {
+            tables.add(rootTable.trim());
+        }
         collectTableNames(mapping.getJSONArray("zoneTableMappings"), tables);
         collectTableNames(mapping.getJSONArray("components"), tables);
         collectTableNames(mapping.getJSONArray("nativeBlocks"), tables);
+        collectTableNames(mapping.getJSONArray("services"), tables);
         return tables;
     }
 

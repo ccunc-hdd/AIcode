@@ -1249,17 +1249,17 @@ const loadMetadata = async () => {
 }
 
 // 请求数据列表数据
+// 请求参数直接内联，避免局部变量与 handleExport 同名后被 dedupe/优化误删
 const getList = async () => {
   loading.value = true
   try {
-    const searchParams = { ...props.defaultQueryParams, ...queryParams }
-
     // A. 数据服务接口模式
     if (props.serviceCode) {
       const payload = {
         page: queryParams.pageNum,
         perPage: queryParams.pageSize,
-        ...searchParams
+        ...props.defaultQueryParams,
+        ...queryParams
       }
       
       const res = await request({
@@ -1291,7 +1291,7 @@ const getList = async () => {
       const res = await request({
         url: `/lowCode/data/${props.tableName}/list`,
         method: 'get',
-        params: searchParams
+        params: { ...props.defaultQueryParams, ...queryParams }
       })
       if (res.code === 200) {
         dataList.value = Array.isArray(res.data) ? res.data : (res.rows || (res.data && (res.data.records || res.data.list)) || [])
@@ -1416,8 +1416,7 @@ const handleBatchDelete = async () => {
 const handleExport = () => {
   const actionTable = getActionTableName()
   if (!actionTable) return
-  const searchParams = { ...(props.defaultQueryParams || {}), ...queryParams }
-  download(`/lowCode/data/${actionTable}/export`, searchParams, `列表_${Date.now()}.xlsx`, { method: 'get' })
+  download(`/lowCode/data/${actionTable}/export`, { ...(props.defaultQueryParams || {}), ...queryParams }, `列表_${Date.now()}.xlsx`, { method: 'get' })
 }
 
 // 获取自定义详情页信息

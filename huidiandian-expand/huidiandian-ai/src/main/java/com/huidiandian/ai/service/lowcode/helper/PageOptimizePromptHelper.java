@@ -30,6 +30,10 @@ public class PageOptimizePromptHelper {
             "<!--\\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\\s*:\\s*([\\w_-]+)\\s*-->",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern SECTION_COMMENT = Pattern.compile("<!--\\s*([^<>\\n]{2,40})\\s*-->");
+    private static final Pattern UNPACKED_TREE_CLICK = Pattern.compile("(lc_lclist_\\d+)_handleTreeNodeClick");
+    private static final Pattern CUSTOM_NODE_CLICK = Pattern.compile("@node-click\\s*=\\s*\"([\\w]+)\"");
+    private static final Pattern PROP_DEFAULT = Pattern.compile(
+            "const\\s+([\\w]+)\\s*=\\s*ref\\(\\s*['\"]([^'\"]+)['\"]\\s*\\)");
 
     @Autowired
     private PromptTemplateLoader promptTemplateLoader;
@@ -163,5 +167,72 @@ public class PageOptimizePromptHelper {
             }
         }
         return sb.toString().trim();
+    }
+
+    /**
+     * 从 Vue 源码提取左树/导航树点击联动上下文，供页面优化时约束 AI 保留 queryParams 传参。
+     */
+    public String buildTreeClickContext(String vueSource) {
+        if (StringUtils.isEmpty(vueSource)) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        Set<String> seenPrefixes = new LinkedHashSet<>();
+        Matcher unpackedMatcher = UNPACKED_TREE_CLICK.matcher(vueSource);
+        while (unpackedMatcher.find()) {
+            String prefix = unpackedMatcher.group(1) + "_";
+            if (!seenPrefixes.add(prefix)) {
+                continue;
+            }
+            String treeRelationField = extractPropDefaultValue(vueSource, prefix + "prop_treeRelationField", "categoryId");
+            sb.append("- **解包列表左树** 前缀 `").append(prefix.substring(0, prefix.length() - 1)).append("`\n");
+            sb.append("  - 点击处理器：`").append(prefix).append("handleTreeNodeClick(nodeData)`\n");
+            sb.append("  - 关联查询字段：`").append(prefix).append("prop_treeRelationField`（默认 `")
+                    .append(treeRelationField).append("`）\n");
+            sb.append("  - 必写传参：`").append(prefix).append("queryParams[")
+                    .append(prefix).append("prop_treeRelationField.value] = selectedVal`\n");
+            sb.append("    （selectedVal 取 nodeData.id 或 treeProps.value 指定键，禁止传 label）\n");
+            sb.append("  - 刷新列表：调用 `").append(prefix).append("handleQuery()`\n");
+        }
+        Set<String> seenHandlers = new LinkedHashSet<>();
+        Matcher customMatcher = CUSTOM_NODE_CLICK.matcher(vueSource);
+        while (customMatcher.find()) {
+            String handler = customMatcher.group(1);
+            if (handler.contains("handleTreeNodeClick") || !seenHandlers.add(handler)) {
+                continue;
+            }
+            if (vueSource.contains("const " + handler)) {
+                sb.append("- **自定义导航树** 点击处理器：`").append(handler).append("(nodeData)`\n");
+                sb.append("  - 修改点击效果时须保留/补全：将节点 id 写入对应 queryParams/defaultQueryParams，并触发列表刷新\n");
+                sb.append("  - 禁止用 nodeData.label 作为列表过滤参数\n");
+            }
+        }
+        if (vueSource.contains("ref=\"lcListRef\"") && vueSource.contains("lc_lclist_")) {
+            Matcher prefixMatcher = Pattern.compile("(lc_lclist_\\d+)_queryParams").matcher(vueSource);
+            if (prefixMatcher.find()) {
+                String prefix = prefixMatcher.group(1) + "_";
+                sb.append("- **解包列表 ref 说明（CRITICAL）**：`ref=\"lcListRef\"` 绑定 div 容器，**不是**组件实例\n");
+                sb.append("  - ❌ 禁止：`lcListRef.value.").append(prefix).append("queryParams` / `listInstance.")
+                        .append(prefix).append("handleQuery()`\n");
+                sb.append("  - ✅ 正确：直接写 `").append(prefix).append("queryParams.xxx = val` 或 `defaultQueryParams.value = {...}`\n");
+                sb.append("  - ✅ 刷新：直接调用 `").append(prefix).append("handleQuery()`\n");
+            }
+        }
+        if (sb.length() == 0) {
+            return "";
+        }
+        return "### 2.6 左树点击联动说明（修改左树点击/样式时必保留）\n"
+                + "以下是当前页面已识别的左树/导航树点击处理器，修改视觉或交互时**必须**保留 queryParams 传参与列表刷新：\n\n"
+                + sb + "\n";
+    }
+
+    private String extractPropDefaultValue(String vueSource, String propName, String fallback) {
+        Matcher matcher = PROP_DEFAULT.matcher(vueSource);
+        while (matcher.find()) {
+            if (propName.equals(matcher.group(1))) {
+                return matcher.group(2);
+            }
+        }
+        return fallback;
     }
 }

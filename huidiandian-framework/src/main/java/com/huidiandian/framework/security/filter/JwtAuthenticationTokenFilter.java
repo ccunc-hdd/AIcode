@@ -12,6 +12,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
+import com.huidiandian.common.constant.Constants;
 import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.core.domain.model.LoginUser;
 import com.huidiandian.common.utils.SecurityUtils;
@@ -37,10 +38,17 @@ public class JwtAuthenticationTokenFilter extends OncePerRequestFilter
             // 【核心修复】在收到请求第一时间清空该线程绑定的数据源，防止 Tomcat 线程复用导致的脏数据
             DynamicDataSourceContextHolder.clearDataSourceType();
 
-            LoginUser loginUser = tokenService.getLoginUser(request);
+            String requestToken = tokenService.extractToken(request);
+            LoginUser loginUser = tokenService.getLoginUser(requestToken);
             if (StringUtils.isNotNull(loginUser) && StringUtils.isNull(SecurityUtils.getAuthentication()))
             {
                 tokenService.verifyToken(loginUser);
+                // access token（JWT）到期但 refresh 会话仍有效：静默续签，避免误触发 401 强制重登
+                if (tokenService.isJwtExpired(requestToken)) {
+                    String newAccessToken = tokenService.createAccessToken(loginUser);
+                    response.setHeader(Constants.NEW_ACCESS_TOKEN_HEADER, newAccessToken);
+                    tokenService.setAccessTokenCookie(response, newAccessToken);
+                }
                 UsernamePasswordAuthenticationToken authenticationToken = new UsernamePasswordAuthenticationToken(loginUser, null, loginUser.getAuthorities());
                 authenticationToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                 SecurityContextHolder.getContext().setAuthentication(authenticationToken);

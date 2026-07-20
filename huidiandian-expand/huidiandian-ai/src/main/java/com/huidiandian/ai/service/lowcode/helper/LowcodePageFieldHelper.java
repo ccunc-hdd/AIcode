@@ -36,9 +36,10 @@ public class LowcodePageFieldHelper {
             "itemCode", "itemName", "applicationTitle", "applicationNo",
             "purchaseType", "specification", "urgencyLevel");
 
-    /** 预检/字段映射白名单：仅含各业务表普遍存在的审计列，不含 dept_id/status 等业务域列 */
+    /** 预检/字段映射白名单：各业务表普遍存在的平台默认列（含审核状态），不含 dept_id 等业务域列 */
     private static final Set<String> CORE_SYSTEM_COLUMNS = Set.of(
-            "id", "create_by", "create_time", "update_by", "update_time", "del_flag", "remark");
+            "id", "create_by", "create_time", "update_by", "update_time",
+            "del_flag", "remark", "audit_status");
 
     private static final Pattern TABLE_COLUMN_PROP = Pattern.compile("<el-table-column[^>]+prop=\"([^\"]+)\"");
     private static final Pattern FORM_PROP = Pattern.compile("<el-form-item[^>]+prop=\"([^\"]+)\"");
@@ -800,6 +801,17 @@ public class LowcodePageFieldHelper {
 
     public boolean hasBusinessWhitelistColumns(Set<String> whitelist) {
         return whitelist != null && whitelist.size() > CORE_SYSTEM_COLUMNS.size();
+    }
+
+    /**
+     * 确保平台默认列（含 audit_status）始终在白名单中，避免模型元数据未同步时误杀。
+     */
+    public Set<String> ensureCoreSystemColumns(Set<String> columns) {
+        Set<String> out = new LinkedHashSet<>(CORE_SYSTEM_COLUMNS);
+        if (columns != null) {
+            out.addAll(columns);
+        }
+        return out;
     }
 
     /**

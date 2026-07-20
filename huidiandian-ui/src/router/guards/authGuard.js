@@ -2,6 +2,7 @@ import { getToken } from '@/utils/auth'
 import { ElMessage } from 'element-plus'
 import { isPathMatch } from '@/utils/validate'
 import { parseAppKey } from '@/utils/routeContext'
+import { getLoginAppId } from '@/utils/appSession'
 import useSettingsStore from '@/store/modules/settings'
 import useUserStore from '@/store/modules/user'
 
@@ -36,18 +37,38 @@ export async function runAuthGuard(to, from) {
       return true
     }
 
+    const boundAppId = getLoginAppId() || userStore.loginAppId
+    const targetAppKey = parseAppKey(to.path)
+
+    // 子应用账号误入主应用：直接跳转到错误提示页，避免触发大量 601 提示
+    if (boundAppId && !targetAppKey) {
+      return {
+        name: '404',
+        query: {
+          reason: 'subAppAccessDenied',
+          appKey: boundAppId,
+          from: to.fullPath
+        },
+        replace: true
+      }
+    }
+
+    if (boundAppId) {
+      sessionStorage.setItem('App-Id', boundAppId)
+    }
+
     if (userStore.roles.length === 0) {
       await userStore.getInfo()
     }
 
+    const loginAppId = getLoginAppId() || userStore.loginAppId
     // 应用切换权限校验
-    const targetAppKey = parseAppKey(to.path)
-    if (userStore.loginAppId && targetAppKey !== userStore.loginAppId) {
-      // 子应用登录的用户，不允许切换到其他非游客页面
-      console.warn(`[AuthGuard] Sub-app user (${userStore.loginAppId}) attempted to access restricted app (${targetAppKey || 'main'}). Forced logout.`)
+    if (loginAppId && targetAppKey && targetAppKey !== loginAppId) {
+      // 子应用登录的用户，不允许切换到其他子应用
+      console.warn(`[AuthGuard] Sub-app user (${loginAppId}) attempted to access restricted app (${targetAppKey}). Forced logout.`)
       await userStore.logOut()
       ElMessage.error('当前会话无权访问该应用，请重新登录')
-      const loginPath = targetAppKey ? `/app/${targetAppKey}/login` : '/login'
+      const loginPath = `/app/${targetAppKey}/login`
       return `${loginPath}?redirect=${encodeURIComponent(to.fullPath)}`
     }
 

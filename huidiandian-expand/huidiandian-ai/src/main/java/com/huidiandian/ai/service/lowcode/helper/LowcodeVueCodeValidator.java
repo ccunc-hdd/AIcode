@@ -27,10 +27,21 @@ public class LowcodeVueCodeValidator {
 
     // 使用 (?:[^>\"']|\"[^\"]*\"|'[^']*')* 替代 [^>]*，避免引号内的 >（如箭头函数 =>）提前截断属性捕获
     private static final Pattern LC_LIST_PATTERN = Pattern.compile("<lc-list\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
+    /** 匹配完整 lc-list 块：自闭合，或开标签到 </lc-list>（避免槽位内 /> 提前截断） */
     private static final Pattern LC_LIST_BLOCK_PATTERN = Pattern.compile(
-            "<lc-list\\b[\\s\\S]*?(?:/>|>\\s*</lc-list>)", Pattern.CASE_INSENSITIVE);
+            "<lc-list\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*(?:/>|>[\\s\\S]*?</lc-list\\s*>)",
+            Pattern.CASE_INSENSITIVE);
+    /** 页面级查询模型名（含 AI 常用换名） */
+    private static final String PAGE_QUERY_MODEL_NAMES =
+            "queryParams|searchForm|filterForm|searchParams|queryForm|searchParamsRef";
     private static final Pattern PAGE_QUERY_VMODEL_PATTERN = Pattern.compile(
-            "v-model\\s*=\\s*[\"']queryParams\\.");
+            "v-model\\s*=\\s*[\"'](?:" + PAGE_QUERY_MODEL_NAMES + ")\\.");
+    private static final Pattern PAGE_QUERY_EL_FORM_PATTERN = Pattern.compile(
+            "<el-form\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*:model\\s*=\\s*[\"'](?:" + PAGE_QUERY_MODEL_NAMES + ")[\"']",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern SHOW_SEARCH_FALSE_PATTERN = Pattern.compile(
+            "(?::show-search|show-search|:showSearch|showSearch)\\s*=\\s*[\"']?false[\"']?",
+            Pattern.CASE_INSENSITIVE);
     private static final Pattern LC_FORM_PATTERN = Pattern.compile("<lc-form\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
     private static final Pattern LC_STATS_PATTERN = Pattern.compile("<lc-stats\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
     private static final Pattern LC_CHART_PATTERN = Pattern.compile("<lc-chart\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
@@ -241,18 +252,21 @@ public class LowcodeVueCodeValidator {
     }
 
     /**
-     * lc-list 已内置查询区，页面级再手写 queryParams/el-form 会导致重复查询体。
+     * lc-list 已内置查询区，页面级再手写查询表单或关闭 show-search 会导致重复/失效。
      */
     private String detectRedundantListQueryForm(String template) {
         if (StringUtils.isEmpty(template) || !LC_LIST_PATTERN.matcher(template).find()) {
             return null;
         }
-        String outsideLcList = LC_LIST_BLOCK_PATTERN.matcher(template).replaceAll("");
-        if (!outsideLcList.contains("queryParams")) {
-            return null;
+        if (SHOW_SEARCH_FALSE_PATTERN.matcher(template).find()) {
+            return "检测到 lc-list 关闭了内置查询面板（show-search=false）：禁止关闭。"
+                    + "列表筛选由 lc-list 根据模型 isQuery 字段自动渲染；固定过滤请用 :default-query-params，不要外挂查询栏。";
         }
-        if (outsideLcList.contains("<el-form") || PAGE_QUERY_VMODEL_PATTERN.matcher(outsideLcList).find()) {
-            return "检测到页面级多余查询区：lc-list 已内置查询过滤面板，禁止在 lc-list 外部再手写 el-form/queryParams 查询栏。"
+        String outsideLcList = LC_LIST_BLOCK_PATTERN.matcher(template).replaceAll("");
+        if (PAGE_QUERY_EL_FORM_PATTERN.matcher(outsideLcList).find()
+                || PAGE_QUERY_VMODEL_PATTERN.matcher(outsideLcList).find()) {
+            return "检测到页面级多余查询区：lc-list 已内置查询过滤面板，禁止在 lc-list 外部再手写 el-form/"
+                    + "queryParams（或 searchForm/filterForm 等换名）查询栏。"
                     + "请删除页面级查询表单，列表筛选由 lc-list 根据模型 isQuery 字段自动渲染，或通过 :default-query-params 传入固定过滤条件。";
         }
         return null;

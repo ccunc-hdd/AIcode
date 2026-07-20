@@ -106,6 +106,39 @@ class LowcodeWriteSqlContractHelperTest {
     }
 
     @Test
+    void extractOutputAliases_includesBareColumnsWhenMixedWithAsAlias() {
+        // 门户导航树常见写法：维度列无 AS，仅 status 表达式带 AS
+        String sql = "SELECT\n"
+                + "    t.reportyear,\n"
+                + "    t.infotype,\n"
+                + "    CASE\n"
+                + "        WHEN SUM(CASE WHEN t.audit_status = '2' THEN 1 ELSE 0 END) = COUNT(*) "
+                + "THEN 'completed'\n"
+                + "        ELSE 'not_started'\n"
+                + "    END AS status\n"
+                + "FROM lc_jcxxtbjd t\n"
+                + "WHERE t.del_flag = '0'\n"
+                + "GROUP BY t.reportyear, t.infotype";
+        var aliases = helper.extractOutputAliases(sql);
+        assertTrue(aliases.contains("reportyear"), "应识别无 AS 的 reportyear，实际=" + aliases);
+        assertTrue(aliases.contains("infotype"), "应识别无 AS 的 infotype，实际=" + aliases);
+        assertTrue(aliases.contains("status"), "应识别 AS status，实际=" + aliases);
+    }
+
+    @Test
+    void validateSingleService_passesWhenBareColumnsCoverContract() {
+        PlannedServiceSpec spec = new PlannedServiceSpec("api_native_nav_tree");
+        spec.addExpectedKey("reportyear");
+        spec.addExpectedKey("infotype");
+        ValidationResult result = helper.validateSingleService(spec,
+                "SELECT t.reportyear, t.infotype, "
+                        + "CASE WHEN 1=1 THEN 'completed' ELSE 'not_started' END AS status "
+                        + "FROM lc_jcxxtbjd t",
+                new SysLcPageSource());
+        assertTrue(result.isValid(), result.toRetryFeedback());
+    }
+
+    @Test
     void validateSingleService_failsOnSqlHelperError() {
         sqlHelper.forceFail = true;
         PlannedServiceSpec spec = new PlannedServiceSpec("api_stats_overview");

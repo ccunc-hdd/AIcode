@@ -8,6 +8,7 @@ import cache from '@/plugins/cache'
 import { saveAs } from 'file-saver'
 import useUserStore from '@/store/modules/user'
 import usePermissionStore from '@/store/modules/permission'
+import { showWarningOnce } from '@/utils/messageOnce'
 
 let downloadLoadingInstance
 // 是否显示重新登录
@@ -103,8 +104,21 @@ service.interceptors.request.use(config => {
   Promise.reject(error)
 })
 
+function applyNewAccessTokenFromResponse(res) {
+  const newAccessToken = res.headers?.['x-new-access-token']
+  if (!newAccessToken) {
+    return
+  }
+  setToken(newAccessToken)
+  const userStore = useUserStore()
+  if (userStore) {
+    userStore.token = newAccessToken
+  }
+}
+
 // 响应拦截器
 service.interceptors.response.use(res => {
+  applyNewAccessTokenFromResponse(res)
   // 未设置状态码则默认成功状态
   const code = res.data.code || 200
   // 获取错误信息
@@ -215,7 +229,7 @@ service.interceptors.response.use(res => {
     }
     return Promise.reject(new Error(msg))
   } else if (code === 601) {
-    ElMessage({ message: msg, type: 'warning' })
+    showWarningOnce(`warn-${msg}`, msg)
     return Promise.reject(new Error(msg))
   } else if (code !== 200) {
     const ignoreGlobalError = res.config.headers?.ignoreGlobalError || res.config.headers?.ignoreglobalerror

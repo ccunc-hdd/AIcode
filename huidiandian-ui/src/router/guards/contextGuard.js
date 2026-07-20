@@ -1,4 +1,6 @@
+import { getToken } from '@/utils/auth'
 import { parseRouteContext } from '@/utils/routeContext'
+import { getLoginAppId } from '@/utils/appSession'
 import useAppStore from '@/store/modules/app'
 import usePermissionStore from '@/store/modules/permission'
 import useUserStore from '@/store/modules/user'
@@ -26,6 +28,20 @@ export async function runContextGuard(to, from) {
   const inferredTerminal = parsed.terminal
 
   const appStore = useAppStore()
+  const boundAppId = getLoginAppId() || useUserStore().loginAppId
+
+  // 0. 子应用账号误入主应用路径：直接跳转到错误提示页，避免请求落到主库
+  if (getToken() && boundAppId && !appKey && !isWhiteList(to.path) && !isPortalPath(to.path)) {
+    return {
+      name: '404',
+      query: {
+        reason: 'subAppAccessDenied',
+        appKey: boundAppId,
+        from: to.fullPath
+      },
+      replace: true
+    }
+  }
 
   // 1. 静默前缀修补：如果原本在子应用，但访问的主应用路径没带前缀（可能是由于老系统绝对跳转缺陷），则贴心补齐它
   const isEscape = !to.path.startsWith('/app/') && !isWhiteList(to.path) && !isPortalPath(to.path)

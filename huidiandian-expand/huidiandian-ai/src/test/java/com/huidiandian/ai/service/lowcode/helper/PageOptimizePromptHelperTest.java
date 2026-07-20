@@ -1,6 +1,7 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 import java.lang.reflect.Field;
 
@@ -51,6 +52,41 @@ class PageOptimizePromptHelperTest {
         assertTrue(prompt.contains("修一下报错"));
         assertTrue(prompt.contains("用户粘贴的报错原文"));
         assertTrue(prompt.contains("xxx is not defined"));
+    }
+
+    @Test
+    void buildTreeClickContext_extractsUnpackedListTreeHandler() {
+        String vue = ""
+                + "<el-tree @node-click=\"lc_lclist_1_handleTreeNodeClick\" />\n"
+                + "const lc_lclist_1_prop_treeRelationField = ref('infotype');\n"
+                + "const lc_lclist_1_handleTreeNodeClick = (nodeData) => {};\n";
+
+        String context = helper.buildTreeClickContext(vue);
+
+        assertTrue(context.contains("2.6 左树点击联动说明"));
+        assertTrue(context.contains("lc_lclist_1_handleTreeNodeClick"));
+        assertTrue(context.contains("infotype"));
+        assertTrue(context.contains("queryParams["));
+    }
+
+    @Test
+    void buildTreeClickContext_returnsEmptyWhenNoTree() {
+        assertFalse(helper.buildTreeClickContext("<div>plain</div>").contains("2.6"));
+    }
+
+    @Test
+    void buildTreeClickContext_warnsUnpackedLcListRef() {
+        String vue = ""
+                + "<div ref=\"lcListRef\" class=\"lc_lclist_1-wrapper\"></div>\n"
+                + "const lc_lclist_1_queryParams = reactive({});\n"
+                + "const handleNavNodeClick = (node) => {};\n"
+                + "@node-click=\"handleNavNodeClick\"\n";
+
+        String context = helper.buildTreeClickContext(vue);
+
+        assertTrue(context.contains("ref 说明"));
+        assertTrue(context.contains("禁止"));
+        assertTrue(context.contains("lc_lclist_1_handleQuery"));
     }
 
     @Test

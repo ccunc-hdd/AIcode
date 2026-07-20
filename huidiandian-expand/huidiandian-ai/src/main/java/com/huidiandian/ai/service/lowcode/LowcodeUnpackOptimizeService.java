@@ -207,6 +207,10 @@ public class LowcodeUnpackOptimizeService {
         if (StringUtils.isEmpty(vueCode) || !vueCode.toLowerCase().contains("<template")) {
             return null;
         }
+        if (PageOptimizePatchApplier.containsPatchMarkers(vueCode)) {
+            log.warn("W4 整页结果残留 SEARCH/REPLACE 定界符，已拒绝");
+            return null;
+        }
         if (writeCfg.isUnpackOptimizeStripStyle()) {
             vueCode = LowcodeVueTextUtil.mergeStyleBlocksIfMissing(vueCode, originalStyleBlocks);
         }

@@ -1,5 +1,5 @@
 <template>
-  <div class="workbench-container">
+  <div class="workbench-container" :class="{ 'is-optimize-drawer-open': optimizeDrawerOpen }">
     <!-- 顶部导航栏 -->
     <div class="workbench-header">
       <div class="header-left">
@@ -105,6 +105,10 @@
           <el-button v-if="currentStep === 2" type="warning" plain icon="MagicStick" @click="handlePageOptimize">
             页面优化
           </el-button>
+          <template v-if="optimizeStaging.phase === 'diffReview' && !historyDiffViewing">
+            <el-button type="success" @click="acceptOptimizeChanges">采纳修改</el-button>
+            <el-button type="danger" plain @click="rejectOptimizeChanges">放弃修改</el-button>
+          </template>
 
           <el-button v-if="currentStep < steps.length - 1" type="primary" class="next-btn" @click="handleNext">
             下一步 <el-icon>
@@ -128,7 +132,10 @@
 
           <!-- 步骤 2: 代码编写 -->
           <div v-if="currentStep === 2" class="step-content code-editor-step">
-            <div v-if="diffActive" class="optimize-diff-bar">
+            <div
+              v-if="diffActive || optimizeStaging.phase === 'diffReview'"
+              class="optimize-diff-bar"
+            >
               <span class="diff-bar-text">
                 <template v-if="historyDiffViewing">📜 历史版本对比（只读）</template>
                 <template v-else>⚡ AI 优化完成 — {{ diffBarSummary }}</template>
@@ -138,11 +145,11 @@
                   <el-button size="small" @click="exitHistoryDiff">关闭对比</el-button>
                 </template>
                 <template v-else>
-                  <el-button size="small" @click="toggleDiffLayout">
+                  <el-button v-if="diffActive" size="small" @click="toggleDiffLayout">
                     {{ diffInlineMode ? '左右对比' : '上下对比' }}
                   </el-button>
-                  <el-button type="success" size="small" @click="acceptOptimizeChanges">✅ 采纳修改</el-button>
-                  <el-button type="danger" size="small" @click="rejectOptimizeChanges">❌ 放弃修改</el-button>
+                  <el-button type="success" size="small" @click="acceptOptimizeChanges">采纳修改</el-button>
+                  <el-button type="danger" size="small" @click="rejectOptimizeChanges">放弃修改</el-button>
                 </template>
               </div>
             </div>
@@ -514,6 +521,7 @@
           <template #default="{ row }">
             <el-select v-if="!row.optionalTable || row.tableName || zoneTableOptions.length"
               v-model="row.tableName" filterable clearable placeholder="请选择表" style="width: 100%"
+              :filter-method="zoneTableFilterMethod"
               @change="(v) => onZoneTableChange(row, v)">
               <el-option v-for="t in zoneTableOptions" :key="t.value" :label="t.label" :value="t.value" />
             </el-select>
@@ -553,6 +561,7 @@
           <template #default="{ row }">
             <el-select v-model="row.physicalColumn" filterable clearable allow-create default-first-option
               placeholder="请选择物理列" style="width: 100%"
+              :filter-method="sqlPhysicalColumnFilterMethod"
               @change="(v) => onSqlFieldChange(row, v)">
               <el-option v-for="c in sqlConfirm.allowedColumns" :key="c.value" :label="c.label" :value="c.value" />
             </el-select>
@@ -600,13 +609,18 @@
       </template>
     </el-dialog>
 
-    <!-- 页面优化侧栏 -->
+    <!-- 页面优化侧栏：无遮罩 + 点击穿透，避免挡住 Diff 操作条 -->
     <el-drawer
       v-model="optimizeDrawerOpen"
       title="AI 智能助手"
       direction="rtl"
       size="420px"
+      :modal="false"
+      modal-penetrable
+      :lock-scroll="false"
       :close-on-click-modal="false"
+      append-to-body
+      class="optimize-assist-drawer"
       @close="handleOptimizeAbort"
       :before-close="handleDrawerBeforeClose"
     >
@@ -703,7 +717,7 @@
             type="success"
             :closable="false"
             show-icon
-            title="AI 优化完成，请在左侧编辑器中审阅 Diff 对比，确认后点击顶部「采纳修改」或「放弃修改」。"
+            title="AI 优化完成，请在左侧编辑器中审阅 Diff 对比，确认后点击下方或顶部的「采纳修改」/「放弃修改」。"
           />
 
           <div v-if="optimizeStaging.dataServiceChanges.length > 0" class="optimize-ds-changes">
@@ -765,7 +779,7 @@
                   class="optimize-tab-badge"
                 />
               </template>
-              <div class="optimize-tab-hint">点击标签在下方需求框插入对应页面代码</div>
+              <div class="optimize-tab-hint">可多次点击不同标签，在需求框依次插入多个区域的代码（跨结构改动时建议都点上）</div>
               <div v-if="optimizeDialog.components.length === 0" class="optimize-empty">
                 页面中未识别到业务区域区块或带 ref 的组件。
               </div>
@@ -774,7 +788,7 @@
                   v-for="comp in optimizeDialog.components"
                   :key="comp.key"
                   :type="comp.type === 'ref' ? 'success' : (comp.type === 'tab' ? 'warning' : (comp.type === 'row-actions' ? 'danger' : 'primary'))"
-                  :effect="optimizeDialog.selectedKey === comp.key ? 'dark' : 'light'"
+                  :effect="optimizeDialog.selectedKeys.includes(comp.key) ? 'dark' : 'light'"
                   class="component-tag"
                   style="cursor: pointer; padding: 8px 12px; height: auto;"
                   @click="handleOptimizeComponentClick(comp)"
@@ -941,6 +955,10 @@
             <el-button v-else @click="handleOptimizeAbort">取 消</el-button>
           </template>
           <el-button v-else-if="optimizeStaging.phase === 'running'" disabled>优化进行中...</el-button>
+          <template v-else-if="optimizeStaging.phase === 'diffReview'">
+            <el-button type="success" @click="acceptOptimizeChanges">采纳修改</el-button>
+            <el-button type="danger" plain @click="rejectOptimizeChanges">放弃修改</el-button>
+          </template>
         </div>
       </template>
     </el-drawer>
@@ -1071,6 +1089,18 @@ const zoneTableOptions = computed(() => {
   }
   return (zoneConfirm.allowedTables || []).map((t) => ({ value: t, label: t }));
 });
+
+function matchSelectOption(query, option) {
+  const q = String(query ?? '').trim().toLowerCase();
+  if (!q) return true;
+  const label = String(option?.label ?? option?.props?.label ?? '').toLowerCase();
+  const value = String(option?.value ?? option?.props?.value ?? '').toLowerCase();
+  return label.includes(q) || value.includes(q);
+}
+
+// 分区表/物理列：自定义筛选，支持同时按 label 与 value 搜索
+const zoneTableFilterMethod = (query, option) => matchSelectOption(query, option);
+const sqlPhysicalColumnFilterMethod = (query, option) => matchSelectOption(query, option);
 
 const sqlConfirm = reactive({
   open: false,
@@ -1510,6 +1540,15 @@ function extractLcListSlotInfo(code) {
     const prefix = prefixMatch ? `lc_lclist_${prefixMatch[1]}` : null;
     const wrapperCode = extractElementAt(template, unpackedMatch.index);
     const slots = [];
+    const showTree = wrapperCode && /\blc_lclist_\d+_prop_showTree\b/.test(wrapperCode)
+      || (wrapperCode && /v-if\s*=\s*["'][^"']*\blc_lclist_\d+_prop_showTree\b/.test(wrapperCode));
+    if (wrapperCode && (showTree || (wrapperCode.includes('@node-click') && wrapperCode.includes('_handleTreeNodeClick')))) {
+      slots.push({
+        slotName: 'tree-click',
+        vars: 'nodeData',
+        region: `解包列表左树点击区（须写入 ${prefix}_queryParams[${prefix}_prop_treeRelationField.value] 并调用 ${prefix}_handleQuery）`
+      });
+    }
     if (wrapperCode && /\bcard-actions\b/.test(wrapperCode)) {
       slots.push({
         slotName: 'card-actions',
@@ -1590,6 +1629,21 @@ const {
 });
 
 registerDiffCallbacks({ enterDiff: enterDiffMode, exitDiff: exitDiffMode });
+
+watch(optimizeDrawerOpen, async (open) => {
+  // 侧栏开合后主区宽度变化，等动画结束再触发布局，避免 Diff 半截空白
+  if (!diffActive.value || !diffEditor) {
+    return;
+  }
+  await nextTick();
+  setTimeout(() => {
+    try {
+      diffEditor?.layout();
+    } catch (e) {
+      console.warn('Diff layout 刷新失败（已忽略）:', e);
+    }
+  }, open ? 320 : 50);
+});
 
 onBeforeUnmount(() => {
   cleanupOnUnmount();
@@ -2732,7 +2786,7 @@ function openSqlConfirm(payload, message, addLog) {
     tableName: c.tableName || '',
     columnName: c.columnName || c.value || c
   }));
-  recomputeSqlUnresolved();
+  reconcileSqlFieldMapped();
   sqlConfirm.open = true;
   agentStatusText.value = message || '请确认 SQL 字段映射';
   addLog(message || '等待确认 SQL 字段映射', sqlConfirm.hasUnresolved ? 'warning' : 'info');
@@ -2741,6 +2795,36 @@ function openSqlConfirm(payload, message, addLog) {
 
 function recomputeSqlUnresolved() {
   sqlConfirm.hasUnresolved = (sqlConfirm.fieldMappings || []).some((m) => m.mapped === false);
+}
+
+/**
+ * 后端可能因白名单与下拉不同源把 mapped=false 下发；
+ * 若 physicalColumn 已能匹配 allowedColumns，前端纠正为已映射。
+ */
+function reconcileSqlFieldMapped() {
+  const cols = sqlConfirm.allowedColumns || [];
+  for (const row of sqlConfirm.fieldMappings || []) {
+    const raw = String(row.physicalColumn || '').trim();
+    if (!raw) {
+      continue;
+    }
+    const simple = raw.includes('.') ? raw.slice(raw.lastIndexOf('.') + 1) : raw;
+    const opt = cols.find((c) => {
+      const value = c.value || '';
+      const columnName = c.columnName || '';
+      return value === raw
+        || columnName === raw
+        || value === simple
+        || columnName === simple
+        || (typeof value === 'string' && value.endsWith('.' + simple));
+    });
+    if (opt) {
+      row.physicalColumn = opt.value;
+      row.mapped = true;
+      row.warnReason = '';
+    }
+  }
+  recomputeSqlUnresolved();
 }
 
 function onSqlFieldChange(row, value) {
@@ -2753,6 +2837,7 @@ function onSqlFieldChange(row, value) {
 /** 后端未下发字段时，按选中表拉取业务字段作为下拉选项 */
 async function ensureSqlColumnOptions() {
   if (sqlConfirm.allowedColumns.length || !sqlConfirm.selectedTables.length) {
+    reconcileSqlFieldMapped();
     return;
   }
   const options = [];
@@ -2785,6 +2870,7 @@ async function ensureSqlColumnOptions() {
     }
   }
   sqlConfirm.allowedColumns = options;
+  reconcileSqlFieldMapped();
 }
 
 async function submitSqlConfirm(approved) {
@@ -2895,6 +2981,14 @@ async function handleExportVue() {
   flex-direction: column;
   background-color: #f5f7fa;
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+
+  /* 侧栏打开时主区右让位，避免 Diff 被遮挡 */
+  &.is-optimize-drawer-open {
+    .workbench-body {
+      margin-right: 420px;
+      transition: margin-right 0.3s ease;
+    }
+  }
 }
 
 /* 顶部导航 */
@@ -3204,6 +3298,9 @@ async function handleExportVue() {
       gap: 12px;
       padding: 10px 16px;
       margin-bottom: 10px;
+      flex-shrink: 0;
+      position: relative;
+      z-index: 2;
       background: linear-gradient(135deg, #f0f7ff 0%, #e8f4fd 100%);
       border: 1px solid #b3d8ff;
       border-radius: 8px;
@@ -3702,5 +3799,21 @@ async function handleExportVue() {
 }
 .zone-map-row-error > td .cell {
   color: #f56c6c;
+}
+
+/* AI 助手侧栏：无遮罩浮层，与主区并排，不挡住 Diff / 操作按钮 */
+.el-modal-drawer.is-penetrable {
+  pointer-events: none !important;
+}
+.el-modal-drawer.is-penetrable .el-drawer {
+  pointer-events: auto !important;
+}
+.optimize-assist-drawer.el-drawer {
+  box-shadow: -6px 0 24px rgba(15, 35, 80, 0.12);
+  border-left: 1px solid #e6e9f0;
+}
+.optimize-assist-drawer .el-drawer__body {
+  padding: 12px 16px 0;
+  overflow: auto;
 }
 </style>

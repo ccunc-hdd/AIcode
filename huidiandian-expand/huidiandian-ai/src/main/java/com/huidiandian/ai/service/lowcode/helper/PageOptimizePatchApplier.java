@@ -238,6 +238,16 @@ public final class PageOptimizePatchApplier {
     }
 
     /**
+     * 检测文本中是否残留 SEARCH/REPLACE 定界符（常见于畸形多块补丁被写入源码）。
+     */
+    public static boolean containsPatchMarkers(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return false;
+        }
+        return text.contains("<<<<<<<") || text.contains(">>>>>>>");
+    }
+
+    /**
      * 规范化模型输出中的补丁定界符，便于匹配常见变体。
      */
     public static String normalizeAiPatchOutput(String aiOutput) {
@@ -260,7 +270,94 @@ public final class PageOptimizePatchApplier {
         s = s.replaceAll(">>>>>>>REPLACE\\b", ">>>>>>> REPLACE");
         // AI 常把 SEARCH 与首行源码写在同一行：<<<<<<< SEARCH <div>... → 强制换行（仅空格/Tab，不含换行）
         s = s.replaceAll("<<<<<<<\\s*SEARCH[ \\t]+(\\S)", "<<<<<<< SEARCH\n$1");
+        s = ungluePatchDelimiters(s);
+        s = insertMissingReplaceDelimiters(s);
         return s.trim();
+    }
+
+    /**
+     * 拆开粘在同一行的多块定界符（如 {@code >>>>>>> REPLACE <<<<<<< SEARCH}）。
+     */
+    private static String ungluePatchDelimiters(String s) {
+        if (StringUtils.isEmpty(s)) {
+            return s;
+        }
+        // >>>>>>> REPLACE <<<<<<< SEARCH → 两行
+        s = s.replaceAll(">>>>>>>\\s*REPLACE[ \\t]*<<<<<<<\\s*SEARCH\\b", ">>>>>>> REPLACE\n<<<<<<< SEARCH");
+        // ======= >>>>>>> REPLACE <<<<<<< SEARCH（空 REPLACE 后直接接下一块）
+        s = s.replaceAll("=======\\s*>>>>>>>\\s*REPLACE[ \\t]*<<<<<<<\\s*SEARCH\\b",
+                "=======\n>>>>>>> REPLACE\n<<<<<<< SEARCH");
+        // <<<<<<< SEARCH 紧贴源码（无空格）：<<<<<<< SEARCH<el-button / <<<<<<< SEARCH//
+        s = s.replaceAll("<<<<<<<\\s*SEARCH(?=[</\\w])", "<<<<<<< SEARCH\n");
+        return s;
+    }
+
+    /**
+     * AI 输出多块补丁时，常漏写中间 {@code >>>>>>> REPLACE}，导致 REPLACE 段吞掉后续 SEARCH。
+     * 在下一个 {@code <<<<<<< SEARCH} 出现前自动补全缺失的 REPLACE 定界符。
+     */
+    static String insertMissingReplaceDelimiters(String normalized) {
+        if (StringUtils.isEmpty(normalized)) {
+            return normalized;
+        }
+        String[] lines = normalized.split("\n", -1);
+        StringBuilder out = new StringBuilder(normalized.length() + 64);
+        boolean inReplace = false;
+        for (String line : lines) {
+            if (isSearchStartLine(line)) {
+                if (inReplace) {
+                    out.append(">>>>>>> REPLACE\n");
+                    inReplace = false;
+                }
+                out.append(line).append('\n');
+                continue;
+            }
+            if (isSeparatorLine(line)) {
+                inReplace = true;
+                out.append(line).append('\n');
+                continue;
+            }
+            if (isReplaceEndLine(line)) {
+                int embeddedSearch = indexOfEmbeddedSearchMarker(line);
+                if (embeddedSearch > 0) {
+                    String endPart = line.substring(0, embeddedSearch).trim();
+                    if (StringUtils.isNotEmpty(endPart)) {
+                        out.append(endPart).append('\n');
+                    }
+                    inReplace = false;
+                    out.append(line.substring(embeddedSearch)).append('\n');
+                    continue;
+                }
+                inReplace = false;
+                out.append(line).append('\n');
+                continue;
+            }
+            out.append(line).append('\n');
+        }
+        if (out.length() > 0 && out.charAt(out.length() - 1) == '\n' && !normalized.endsWith("\n")) {
+            out.setLength(out.length() - 1);
+        }
+        return out.toString();
+    }
+
+    private static boolean isSearchStartLine(String line) {
+        return line != null && line.trim().matches("<<<<<<<\\s*SEARCH\\b.*");
+    }
+
+    private static boolean isSeparatorLine(String line) {
+        return line != null && "=======".equals(line.trim());
+    }
+
+    private static boolean isReplaceEndLine(String line) {
+        return line != null && line.trim().matches(">>>>>>>\\s*(?:REPLACE)?\\b.*");
+    }
+
+    private static int indexOfEmbeddedSearchMarker(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return -1;
+        }
+        Matcher matcher = Pattern.compile("<<<<<<<\\s*SEARCH\\b").matcher(text);
+        return matcher.find() ? matcher.start() : -1;
     }
 
     /**
@@ -297,7 +394,39 @@ public final class PageOptimizePatchApplier {
                 }
             }
         }
-        return patches;
+        return flattenPatchesWithEmbeddedMarkers(patches);
+    }
+
+    /**
+     * 若某块 REPLACE 内仍嵌套 {@code <<<<<<< SEARCH}（定界符粘连未完全拆开），拆成多块再解析。
+     */
+    private static List<Patch> flattenPatchesWithEmbeddedMarkers(List<Patch> patches) {
+        if (patches == null || patches.isEmpty()) {
+            return patches != null ? patches : Collections.emptyList();
+        }
+        List<Patch> flat = new ArrayList<>();
+        for (Patch patch : patches) {
+            String replace = patch.getReplace();
+            int embedded = indexOfEmbeddedSearchMarker(replace);
+            if (embedded < 0) {
+                flat.add(patch);
+                continue;
+            }
+            String headReplace = stripLeadingReplaceMarker(replace.substring(0, embedded));
+            flat.add(new Patch(patch.getFind(), headReplace));
+            String tail = replace.substring(embedded);
+            for (Patch nested : parsePatches(tail)) {
+                flat.add(nested);
+            }
+        }
+        return flat;
+    }
+
+    private static String stripLeadingReplaceMarker(String text) {
+        if (text == null) {
+            return "";
+        }
+        return text.replaceFirst("^[ \\t\\n\\r]*>>>>>>>\\s*REPLACE[ \\t\\n\\r]*", "").trim();
     }
 
     /**
@@ -409,6 +538,14 @@ public final class PageOptimizePatchApplier {
                         safeSummary(reason, REASON_MAX_CHARS)));
                 continue;
             }
+            // AI 漏写中间 >>>>>>> REPLACE 时，REPLACE 会吞掉后续 <<<<<<< SEARCH，禁止写入源码
+            if (containsPatchMarkers(patch.getReplace())) {
+                String reason = "第 " + index + " 块 REPLACE 含 SEARCH/REPLACE 定界符（多块补丁格式异常），已跳过以防污染源码";
+                errors.add(reason);
+                statuses.add(new PatchStatus(index, false, searchSummary, replaceSummary,
+                        safeSummary(reason, REASON_MAX_CHARS)));
+                continue;
+            }
             MatchLoc loc = locateFlexible(current, find);
             if (loc == null) {
                 String fullDiag = diagnoseSearchMiss(current, find, i);
@@ -424,6 +561,11 @@ public final class PageOptimizePatchApplier {
             statuses.add(new PatchStatus(index, true, searchSummary, replaceSummary, null));
         }
         if (applied == 0) {
+            return new ApplyResult(originalSource, 0, errors, statuses);
+        }
+        // 兜底：结果仍含定界符则整单回退，避免污染编辑器
+        if (containsPatchMarkers(current) && !containsPatchMarkers(originalSource)) {
+            errors.add("应用后源码仍含 SEARCH/REPLACE 定界符，已回退原文");
             return new ApplyResult(originalSource, 0, errors, statuses);
         }
         return new ApplyResult(current, applied, errors, statuses);

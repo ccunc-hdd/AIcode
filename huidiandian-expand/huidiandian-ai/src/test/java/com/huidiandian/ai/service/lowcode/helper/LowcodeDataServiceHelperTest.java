@@ -103,4 +103,65 @@ class LowcodeDataServiceHelperTest {
         assertEquals("api_chart_nrfb_lanmu", services.get(1).getCode());
         assertEquals("图表数据服务", services.get(1).getName());
     }
+
+    @Test
+    void buildDataServicesFromSqlDesign_stripsTrailingFieldMappingsWithoutSemicolon() {
+        String raw = "-- service: api_native_nav_tree\n"
+                + "SELECT\n"
+                + "    t.reportyear,\n"
+                + "    t.infotype,\n"
+                + "    CASE\n"
+                + "        WHEN SUM(CASE WHEN t.audit_status = 'submitted' THEN 1 ELSE 0 END) = COUNT(*) "
+                + "THEN 'completed'\n"
+                + "        ELSE 'not_started'\n"
+                + "    END AS status\n"
+                + "FROM lc_jcxxtbjd t\n"
+                + "WHERE t.del_flag = '0'\n"
+                + "GROUP BY t.reportyear, t.infotype\n"
+                + "ORDER BY t.reportyear DESC, t.infotype ASC\n"
+                + "\n"
+                + "field_mappings\n"
+                + "[\n"
+                + "  {\n"
+                + "    \"serviceCode\": \"api_native_nav_tree\",\n"
+                + "    \"alias\": \"reportyear\"\n"
+                + "  }\n"
+                + "]";
+
+        List<SysLcDataService> services = helper.buildDataServicesFromSqlDesign(raw);
+
+        assertEquals(1, services.size());
+        String sql = services.get(0).getCustomSql();
+        assertTrue(sql.contains("FROM lc_jcxxtbjd t"));
+        assertTrue(!sql.contains("field_mappings"));
+        assertTrue(!sql.contains("serviceCode"));
+    }
+
+    @Test
+    void isSqlTrailerLine_detectsFieldMappingsAndJson() {
+        assertTrue(LowcodeDataServiceHelper.isSqlTrailerLine("field_mappings"));
+        assertTrue(LowcodeDataServiceHelper.isSqlTrailerLine("<field_mappings>"));
+        assertTrue(LowcodeDataServiceHelper.isSqlTrailerLine("```"));
+        assertTrue(LowcodeDataServiceHelper.isSqlTrailerLine("["));
+        assertTrue(LowcodeDataServiceHelper.isSqlTrailerLine("{"));
+        assertTrue(!LowcodeDataServiceHelper.isSqlTrailerLine("FROM lc_demo t"));
+        assertTrue(!LowcodeDataServiceHelper.isSqlTrailerLine(""));
+    }
+
+    @Test
+    void buildDataServicesFromSqlDesign_parsesWithCteAfterServiceHeader() {
+        String raw = "-- service: api_native_nav_tree\n"
+                + "WITH RECURSIVE tree AS (\n"
+                + "  SELECT id, parent_id, name FROM lc_nav WHERE parent_id = 0\n"
+                + "  UNION ALL\n"
+                + "  SELECT c.id, c.parent_id, c.name FROM lc_nav c JOIN tree t ON c.parent_id = t.id\n"
+                + ")\n"
+                + "SELECT id, parent_id, name FROM tree;\n";
+
+        List<SysLcDataService> services = helper.buildDataServicesFromSqlDesign(raw);
+
+        assertEquals(1, services.size());
+        assertEquals("api_native_nav_tree", services.get(0).getCode());
+        assertTrue(services.get(0).getCustomSql().toUpperCase().startsWith("WITH"));
+    }
 }

@@ -28,6 +28,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAnalysisValidator;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeArtifactFingerprintHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeConversionContext;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeDataServiceHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePromptVersionHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeSchemaFingerprintHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeSchemaLinkingHelper;
@@ -158,7 +159,9 @@ public class LowcodeWriteSqlStepService {
                 + "禁止编写列表分页 SQL。输出 <sql_block> 围栏，并紧跟 <field_mappings> JSON 数组供用户确认字段映射。"
                 + "field_mappings 每项含 serviceCode、alias、physicalColumn、expr、mapped、warnReason；物理列不在白名单时 mapped=false。"
                 + "物理列名必须逐字来自附录 B，禁止想象英文名；部门字段必须 LEFT JOIN sys_dept 取 dept_name；"
-                + "级联/下拉/单选字段必须 LEFT JOIN sys_category_tree 取 node_name（category_type=表_字段）。"
+                + "级联/下拉/单选业务字典字段必须 LEFT JOIN sys_category_tree 取 node_name（category_type=表_字段）。"
+                + "audit_status 是平台默认审核状态码字段（表自带），在 WHERE/CASE 中用状态码常量比较即可（如 = '0'/'1'/'2'/'3'），"
+                + "禁止当成分类树文本去 JOIN sys_category_tree，也禁止因此标 mapped=false。"
                 + "serviceCode 必须与 W1 规划完全一致，禁止增删。"
                 + "SELECT 别名必须覆盖 W1 的 valueKeys/chartKeys/dataKeys。"
                 + "如果收到错误反馈，只重写失败的服务，已通过的服务不要再输出。"
@@ -195,6 +198,8 @@ public class LowcodeWriteSqlStepService {
             }
 
             LinkedHashMap<String, String> parsed = sqlContractHelper.parseServiceSqlMap(sqlBlock);
+            // 隔离重试时 LLM 常省略 -- service: 头，仅输出裸 SELECT/WITH
+            parsed = adoptOrphanSqlForSinglePending(parsed, sqlBlock, pendingCodes);
             mergeFieldMappingsFromLlm(mergedFieldMappings, result);
             LinkedHashMap<String, String> merged = new LinkedHashMap<>();
             for (PlannedServiceSpec spec : planned) {
@@ -205,6 +210,10 @@ public class LowcodeWriteSqlStepService {
                     merged.put(code, existing.getSql());
                 } else if (parsed.containsKey(code)) {
                     merged.put(code, parsed.get(code));
+                } else if (pendingCodes.contains(code) && existing != null
+                        && StringUtils.isNotEmpty(existing.getSql())) {
+                    // 本轮未解析到该服务时保留上一轮失败 SQL，避免误报 SERVICE_CODE_MISSING
+                    merged.put(code, existing.getSql());
                 }
             }
             // 把多余服务码并入校验视图，以便检出 SERVICE_CODE_UNEXPECTED
@@ -541,12 +550,85 @@ public class LowcodeWriteSqlStepService {
         if (StringUtils.isEmpty(text)) {
             return "";
         }
-        int start = text.toLowerCase().indexOf("<sql_block>");
-        int end = text.toLowerCase().indexOf("</sql_block>");
+        String lower = text.toLowerCase();
+        int start = lower.indexOf("<sql_block>");
+        int end = lower.indexOf("</sql_block>");
         if (start >= 0 && end > start) {
             return text.substring(start + "<sql_block>".length(), end).trim();
         }
-        return text.replaceAll("(?i)```sql\\n?", "").replace("```", "").trim();
+        // 兼容 LLM 误用 ```sql / ```sql_block 围栏；并截断误粘连的 field_mappings
+        String stripped = text.replaceAll("(?i)```(?:sql_block|sql)?\\s*", "").replace("```", "").trim();
+        return cutBeforeFieldMappings(stripped);
+    }
+
+    /**
+     * 截掉 SQL 后误粘连的 field_mappings（标签或裸词），避免 EXPLAIN 语法错误。
+     */
+    static String cutBeforeFieldMappings(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return "";
+        }
+        String lower = text.toLowerCase();
+        int cut = lower.indexOf("\n<field_mappings>");
+        if (cut < 0) {
+            cut = lower.indexOf("\nfield_mappings");
+        }
+        if (cut < 0 && lower.startsWith("<field_mappings>")) {
+            return "";
+        }
+        if (cut < 0 && lower.startsWith("field_mappings")) {
+            return "";
+        }
+        if (cut >= 0) {
+            return text.substring(0, cut).trim();
+        }
+        return text.trim();
+    }
+
+    /**
+     * 仅 1 个待补齐服务且解析结果为空时，将裸 SELECT/WITH 归属到该 serviceCode。
+     * 含 `-- service:` 时不做猜测（应交由正规解析）。
+     */
+    static LinkedHashMap<String, String> adoptOrphanSqlForSinglePending(
+            LinkedHashMap<String, String> parsed, String sqlBlock, List<String> pendingCodes) {
+        LinkedHashMap<String, String> result = parsed != null ? parsed : new LinkedHashMap<>();
+        if (!result.isEmpty() || pendingCodes == null || pendingCodes.size() != 1
+                || StringUtils.isEmpty(sqlBlock)) {
+            return result;
+        }
+        if (sqlBlock.toLowerCase().contains("-- service:")) {
+            return result;
+        }
+        String orphan = extractOrphanSql(sqlBlock);
+        if (StringUtils.isNotEmpty(orphan)) {
+            result.put(pendingCodes.get(0), orphan);
+        }
+        return result;
+    }
+
+    static String extractOrphanSql(String sqlBlock) {
+        if (StringUtils.isEmpty(sqlBlock)) {
+            return "";
+        }
+        String[] lines = sqlBlock.split("\n");
+        StringBuilder sb = new StringBuilder();
+        boolean inSql = false;
+        for (String line : lines) {
+            String trimmed = line.trim();
+            if (inSql && LowcodeDataServiceHelper.isSqlTrailerLine(trimmed)) {
+                break;
+            }
+            if (!inSql && LowcodeDataServiceHelper.isSqlStart(trimmed)) {
+                inSql = true;
+            }
+            if (inSql) {
+                sb.append(line).append("\n");
+                if (trimmed.endsWith(";")) {
+                    break;
+                }
+            }
+        }
+        return sb.toString().trim();
     }
 
     private String extractFieldMappingsBlock(String text) {

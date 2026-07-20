@@ -187,6 +187,11 @@ function handleLogin() {
           currentAppId = appPathMatch[1]
           sessionStorage.setItem('App-Id', currentAppId)
         }
+        if (currentAppId) {
+          sessionStorage.setItem('Login-App-Id', currentAppId)
+        } else {
+          sessionStorage.removeItem('Login-App-Id')
+        }
 
         // 计算目标路径
         let targetPath = query.redirect

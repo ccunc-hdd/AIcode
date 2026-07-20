@@ -106,6 +106,11 @@ public class Constants {
     public static final String REFRESH_TOKEN = "refresh_token";
 
     /**
+     * access token 续期响应头（会话仍有效但 JWT 已过期时下发新令牌）
+     */
+    public static final String NEW_ACCESS_TOKEN_HEADER = "X-New-Access-Token";
+
+    /**
      * 令牌前缀
      */
     public static final String TOKEN_PREFIX = "Bearer ";

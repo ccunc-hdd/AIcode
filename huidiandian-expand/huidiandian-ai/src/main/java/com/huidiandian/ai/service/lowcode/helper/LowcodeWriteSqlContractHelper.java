@@ -245,24 +245,23 @@ public class LowcodeWriteSqlContractHelper {
 
     /**
      * 提取 SELECT 输出别名，支持聚合函数写法（如 COUNT(1) AS totalCount）。
+     * 必须同时合并无 AS 的裸列（如 t.reportyear），避免「有任一 AS 就忽略其它列」。
      */
     Set<String> extractOutputAliases(String sql) {
         Set<String> fields = new LinkedHashSet<>();
         if (StringUtils.isEmpty(sql)) {
             return fields;
         }
-        // 优先匹配 AS 别名（覆盖 COUNT/COALESCE 等表达式）
+        // AS 别名（覆盖 COUNT/COALESCE/CASE 等表达式）
         java.util.regex.Pattern asPattern = java.util.regex.Pattern.compile(
                 "\\bAS\\s+([a-zA-Z_][a-zA-Z0-9_]*)", java.util.regex.Pattern.CASE_INSENSITIVE);
         java.util.regex.Matcher asMatcher = asPattern.matcher(sql);
         while (asMatcher.find()) {
             fields.add(asMatcher.group(1));
         }
-        if (!fields.isEmpty()) {
-            return fields;
-        }
-        // 无 AS 时回退到既有解析
-        return fieldMappingHelper.extractSelectOutputFields(sql);
+        // 合并无 AS 裸列；extractSelectOutputFields 也会收录部分 AS，Set 去重即可
+        fields.addAll(fieldMappingHelper.extractSelectOutputFields(sql));
+        return fields;
     }
 
     private void addKeysFromArray(PlannedServiceSpec spec, JSONArray keys) {
@@ -287,6 +286,13 @@ public class LowcodeWriteSqlContractHelper {
             for (Map.Entry<String, String> entry : failedSqlByCode.entrySet()) {
                 sb.append("-- service: ").append(entry.getKey()).append("\n");
                 sb.append(entry.getValue()).append("\n\n");
+            }
+        } else if (planned != null && !planned.isEmpty()) {
+            // SERVICE_CODE_MISSING 时常无上一轮 SQL，强制给出带头格式，避免再输出裸 SELECT
+            sb.append("\n【强制格式】每个失败服务必须带 -- service: 行，勿只输出裸 SELECT：\n");
+            for (PlannedServiceSpec spec : planned) {
+                sb.append("-- service: ").append(spec.getServiceCode()).append("\n");
+                sb.append("SELECT ... ;\n\n");
             }
         }
         if (planned != null && !planned.isEmpty()) {

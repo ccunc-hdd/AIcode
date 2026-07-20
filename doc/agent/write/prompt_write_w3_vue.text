@@ -159,12 +159,13 @@ onMounted(async () => {
 `lc-list` **已内置**顶部查询过滤面板（`el-form` + `queryParams` + 搜索/重置/高级搜索），根据模型 `isQuery` 字段自动渲染查询项。
 
 **绝对禁止**在 `<lc-list>` 外部（上方、下方或同级）再手写：
-- `<el-form :model="queryParams">` 查询栏
+- `<el-form :model="queryParams">` 查询栏（含换名：`searchForm` / `filterForm` / `searchParams` / `queryForm`）
 - 页面级 `const queryParams = reactive({...})` / `getList` / `handleQuery` / `resetQuery`
 - 与列表筛选重复的 `el-input`/`el-select` + `v-model="queryParams.xxx"`
+- `:show-search="false"` / `show-search="false"`（关闭内置查询面板）
 
 **正确做法**：
-- 纯列表页：只放一个 `<lc-list table-name="..." />`，查询区由组件自动渲染。
+- 纯列表页：只放一个 `<lc-list table-name="..." />`，查询区由组件自动渲染（保持 show-search 默认开启）。
 - 需要固定默认过滤：传 `:default-query-params="{ status: '1' }"` 或 W1 规划的 `defaultQueryParams`。
 - **内置 list 查询条件传参约定（CRITICAL）**：`default-query-params` / `GET /lowCode/data/{table}/list` 的 Query 支持「物理列名+后缀」，单表比较过滤优先用此约定，禁止为此新建自定义 SQL：
   - `col`：等值（远程选择类）或 `LIKE`（文本类）

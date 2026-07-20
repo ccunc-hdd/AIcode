@@ -5,6 +5,7 @@ import { getToken, setToken, removeToken, getRefreshToken, setRefreshToken, remo
 import { isHttp, isEmpty } from "@/utils/validate"
 import defAva from '@/assets/images/profile.jpg'
 import usePermissionStore from './permission'
+import { setLoginAppId, clearLoginAppId } from '@/utils/appSession'
 
 const useUserStore = defineStore(
   'user',
@@ -59,6 +60,7 @@ const useUserStore = defineStore(
             this.nickName = user.nickName
             this.avatar = avatar
             this.loginAppId = res.loginAppId
+            setLoginAppId(res.loginAppId)
             /* 初始密码提示 */
             if(res.isDefaultModifyPwd) {
               ElMessageBox.confirm('您的密码还是初始密码，请修改密码！',  '安全提示', {  confirmButtonText: '确定',  cancelButtonText: '取消',  type: 'warning' }).then(() => {
@@ -87,6 +89,7 @@ const useUserStore = defineStore(
             this.roles = []
             this.permissions = []
             this.loginAppId = ''
+            clearLoginAppId()
             removeToken()
             removeRefreshToken()
             usePermissionStore().resetState()
@@ -97,6 +100,7 @@ const useUserStore = defineStore(
             this.roles = []
             this.permissions = []
             this.loginAppId = ''
+            clearLoginAppId()
             removeToken()
             removeRefreshToken()
             usePermissionStore().resetState()

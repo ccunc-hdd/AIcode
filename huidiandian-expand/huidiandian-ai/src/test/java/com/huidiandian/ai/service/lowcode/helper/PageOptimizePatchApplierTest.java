@@ -382,4 +382,118 @@ class PageOptimizePatchApplierTest {
         assertEquals(0, payload.get("total"));
         assertTrue(payload.containsKey("parseError"));
     }
+
+    @Test
+    void containsPatchMarkers_detectsSearchReplaceDelimiters() {
+        assertTrue(PageOptimizePatchApplier.containsPatchMarkers(
+                "foo\n<<<<<<< SEARCH\nbar\n=======\nbaz\n>>>>>>> REPLACE\n"));
+        assertTrue(PageOptimizePatchApplier.containsPatchMarkers("x\n>>>>>>> REPLACE\ny"));
+        assertTrue(PageOptimizePatchApplier.containsPatchMarkers("<<<<<<< SEARCH alone"));
+        assertFalse(PageOptimizePatchApplier.containsPatchMarkers("<template>\n  <div>ok</div>\n</template>\n"));
+    }
+
+    @Test
+    void apply_recoversMissingReplaceDelimiterBetweenBlocks() {
+        // AI 漏写中间的 >>>>>>> REPLACE，解析器应自动补全后再应用
+        String source = "aaa\nbbb\n";
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "aaa\n"
+                + "=======\n"
+                + "AAA\n"
+                + "<<<<<<< SEARCH\n"
+                + "bbb\n"
+                + "=======\n"
+                + "BBB\n"
+                + ">>>>>>> REPLACE\n";
+
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply(source, ai);
+
+        assertTrue(result.isSuccess());
+        assertEquals(2, result.getAppliedCount());
+        assertEquals("AAA\nBBB\n", result.getSource());
+        assertFalse(PageOptimizePatchApplier.containsPatchMarkers(result.getSource()));
+    }
+
+    @Test
+    void insertMissingReplaceDelimiters_insertsBeforeNestedSearch() {
+        String malformed = ""
+                + "<<<<<<< SEARCH\n"
+                + "aaa\n"
+                + "=======\n"
+                + "AAA\n"
+                + "<<<<<<< SEARCH\n"
+                + "bbb\n"
+                + "=======\n"
+                + "BBB\n"
+                + ">>>>>>> REPLACE\n";
+        String fixed = PageOptimizePatchApplier.insertMissingReplaceDelimiters(malformed);
+        assertTrue(fixed.contains("AAA\n>>>>>>> REPLACE\n<<<<<<< SEARCH"));
+        assertEquals(2, PageOptimizePatchApplier.parsePatches(fixed).size());
+    }
+
+    @Test
+    void apply_handlesGluedReplaceAndSearchOnSameLine() {
+        String source = ""
+                + "<el-button type=\"info\" plain icon=\"Search\" @click=\"show = true\"></el-button>\n"
+                + "<!-- drawer -->\n"
+                + "<el-drawer v-model=\"show\">old</el-drawer>\n";
+        String ai = ""
+                + "<<<<<<< SEARCH<el-button type=\"info\" plain icon=\"Search\" @click=\"show = true\"></el-button>\n"
+                + "=======\n"
+                + "<el-button type=\"primary\" icon=\"Search\" @click=\"show = true\"></el-button>\n"
+                + ">>>>>>> REPLACE <<<<<<< SEARCH\n"
+                + "<!-- drawer -->\n"
+                + "<el-drawer v-model=\"show\">old</el-drawer>\n"
+                + "=======\n"
+                + "<!-- drawer -->\n"
+                + "<el-drawer v-model=\"show\">new</el-drawer>\n"
+                + ">>>>>>> REPLACE\n";
+
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply(source, ai);
+
+        assertTrue(result.isSuccess());
+        assertEquals(2, result.getAppliedCount());
+        assertTrue(result.getSource().contains("type=\"primary\""));
+        assertTrue(result.getSource().contains(">new</el-drawer>"));
+        assertFalse(PageOptimizePatchApplier.containsPatchMarkers(result.getSource()));
+        assertTrue(result.getStatuses().stream().allMatch(PageOptimizePatchApplier.PatchStatus::isSuccess));
+    }
+
+    @Test
+    void apply_handlesGluedScriptPatchesAcrossBlocks() {
+        String source = ""
+                + "// 高级搜索状态\n"
+                + "const showAdvancedQuery = ref(false);\n"
+                + "const advancedParams = reactive({});\n"
+                + "// init\n"
+                + "advancedSearchFields.value.forEach(col => { init(col); });\n";
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "// 高级搜索状态\n"
+                + "const showAdvancedQuery = ref(false);\n"
+                + "=======\n"
+                + "// 高级搜索状态\n"
+                + "const showAdvancedQuery = ref(true);\n"
+                + ">>>>>>> REPLACE <<<<<<< SEARCH\n"
+                + "const advancedParams = reactive({});\n"
+                + "=======\n"
+                + "const advancedParams = reactive({ keyword: '' });\n"
+                + ">>>>>>> REPLACE <<<<<<< SEARCH\n"
+                + "// init\n"
+                + "advancedSearchFields.value.forEach(col => { init(col); });\n"
+                + "=======\n"
+                + "// init\n"
+                + "handleAdvancedReset();\n"
+                + ">>>>>>> REPLACE\n";
+
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply(source, ai);
+
+        assertTrue(result.isSuccess());
+        assertEquals(3, result.getAppliedCount());
+        assertTrue(result.getSource().contains("ref(true)"));
+        assertTrue(result.getSource().contains("keyword: ''"));
+        assertTrue(result.getSource().contains("handleAdvancedReset()"));
+        assertFalse(result.getStatuses().stream().anyMatch(s -> !s.isSuccess()));
+    }
 }

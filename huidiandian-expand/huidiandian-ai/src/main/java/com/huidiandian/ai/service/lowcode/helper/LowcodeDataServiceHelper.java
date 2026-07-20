@@ -159,7 +159,10 @@ public class LowcodeDataServiceHelper {
                 }
                 sqlBuilder = new StringBuilder();
                 inSql = false;
-            } else if (currentCode != null && (trimmed.toUpperCase().startsWith("SELECT") || inSql)) {
+            } else if (currentCode != null && inSql && isSqlTrailerLine(trimmed)) {
+                // SQL 未以分号结束时，LLM 常把 field_mappings / markdown 粘在后面
+                inSql = false;
+            } else if (currentCode != null && (isSqlStart(trimmed) || inSql)) {
                 inSql = true;
                 sqlBuilder.append(line).append("\n");
                 if (trimmed.endsWith(";")) {
@@ -169,6 +172,35 @@ public class LowcodeDataServiceHelper {
         }
         flushServiceComment(services, currentCode, currentName, sqlBuilder);
         return services;
+    }
+
+    /**
+     * 判断是否为 SQL 语句起始（SELECT 或 WITH/CTE）。
+     */
+    public static boolean isSqlStart(String trimmed) {
+        if (StringUtils.isEmpty(trimmed)) {
+            return false;
+        }
+        String upper = trimmed.toUpperCase();
+        return upper.startsWith("SELECT") || upper.startsWith("WITH");
+    }
+
+    /**
+     * 判断是否为 SQL 之后的尾部噪音行（field_mappings、围栏、JSON）。
+     */
+    public static boolean isSqlTrailerLine(String trimmed) {
+        if (StringUtils.isEmpty(trimmed)) {
+            return false;
+        }
+        String lower = trimmed.toLowerCase();
+        if (lower.startsWith("field_mappings") || lower.startsWith("<field_mappings")) {
+            return true;
+        }
+        if (trimmed.startsWith("```")) {
+            return true;
+        }
+        char c = trimmed.charAt(0);
+        return c == '[' || c == '{';
     }
 
     private void flushServiceComment(List<SysLcDataService> services, String code, String nameHint,

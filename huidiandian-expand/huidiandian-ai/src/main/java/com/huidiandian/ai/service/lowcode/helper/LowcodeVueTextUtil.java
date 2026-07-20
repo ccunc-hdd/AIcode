@@ -23,6 +23,13 @@ public final class LowcodeVueTextUtil {
     private LowcodeVueTextUtil() {
     }
 
+    /**
+     * 页面级查询模型名（与 {@code LowcodeVueCodeValidator} 对齐；AI 常把 queryParams 改名为 searchParams 等）。
+     */
+    private static final String[] PAGE_QUERY_MODEL_NAMES = {
+            "queryParams", "searchParams", "searchForm", "filterForm", "queryForm", "searchParamsRef"
+    };
+
     public static int countOccurrences(String text, String sub) {
         int count = 0;
         int idx = 0;
@@ -276,6 +283,12 @@ public final class LowcodeVueTextUtil {
         normalized = repairOrphanFormReactiveOpenings(normalized);
         normalized = repairDuplicateObjectPropertyLines(normalized);
         normalized = deduplicateConstDeclarations(normalized);
+        // 解包列表 getList 内请求参数局部变量被误删时补回
+        normalized = repairMissingGetListSearchParams(normalized);
+        // 解包列表左树点击 handler 被 AI 改样式时误删 queryParams 传参时补回
+        normalized = repairUnpackedTreeClickHandlers(normalized);
+        // 解包后 lcListRef 绑定 div，经 ref 访问 lc_lclist_N_* 无效，改回同作用域直接调用
+        normalized = repairUnpackedLcListRefAccess(normalized);
         return normalized;
     }
 
@@ -296,6 +309,10 @@ public final class LowcodeVueTextUtil {
         while (matcher.find()) {
             String name = matcher.group(1);
             int blockStart = indexOfLineStart(script, matcher.start());
+            // 仅去重脚本顶层声明；getList/handleExport 内同名局部变量必须保留
+            if (braceDepthAt(script, blockStart) != 0) {
+                continue;
+            }
             int end = resolveConstDeclEnd(script, matcher.start());
             if (end < 0) {
                 continue;
@@ -1828,11 +1845,19 @@ public final class LowcodeVueTextUtil {
      * 从 Template 提取 {@code queryParams.xxx} 字段名（含 pagination 的 pageNum/pageSize）。
      */
     public static Set<String> extractQueryParamFieldsFromTemplate(String template) {
+        return extractQueryModelFieldsFromTemplate(template, "queryParams");
+    }
+
+    /**
+     * 从 Template 提取 {@code modelName.xxx} 字段名。
+     */
+    public static Set<String> extractQueryModelFieldsFromTemplate(String template, String modelName) {
         Set<String> fields = new LinkedHashSet<>();
-        if (StringUtils.isEmpty(template)) {
+        if (StringUtils.isEmpty(template) || StringUtils.isEmpty(modelName)) {
             return fields;
         }
-        Matcher matcher = Pattern.compile("queryParams\\.([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
+        Matcher matcher = Pattern.compile(
+                Pattern.quote(modelName) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)").matcher(template);
         while (matcher.find()) {
             fields.add(matcher.group(1));
         }
@@ -1843,11 +1868,19 @@ public final class LowcodeVueTextUtil {
      * 是否已通过 {@code toRefs(data)} 解构暴露 queryParams（pc-list 契约）。
      */
     public static boolean hasToRefsQueryParamsBinding(String script) {
-        if (StringUtils.isEmpty(script)) {
+        return hasToRefsModelBinding(script, "queryParams");
+    }
+
+    /**
+     * 是否已通过 {@code toRefs(...)} 解构暴露指定查询模型名。
+     */
+    public static boolean hasToRefsModelBinding(String script, String modelName) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(modelName)) {
             return false;
         }
         return Pattern.compile(
-                "(?:^|[\\n\\r])\\s*(?:const|let|var)\\s*\\{[^}]*\\bqueryParams\\b[^}]*\\}\\s*=\\s*toRefs\\s*\\(",
+                "(?:^|[\\n\\r])\\s*(?:const|let|var)\\s*\\{[^}]*\\b" + Pattern.quote(modelName)
+                        + "\\b[^}]*\\}\\s*=\\s*toRefs\\s*\\(",
                 Pattern.MULTILINE).matcher(script).find();
     }
 
@@ -2033,18 +2066,26 @@ public final class LowcodeVueTextUtil {
      * 向已有 {@code const queryParams = reactive({...})} 合并 Template 引用但 Script 缺失的字段。
      */
     public static String mergeQueryParamsFieldsFromTemplate(String script, String template) {
-        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template) || !template.contains("queryParams")) {
+        return mergeQueryModelFieldsFromTemplate(script, template, "queryParams");
+    }
+
+    /**
+     * 向已有 {@code const modelName = reactive({...})} 合并 Template 引用但 Script 缺失的字段。
+     */
+    public static String mergeQueryModelFieldsFromTemplate(String script, String template, String modelName) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(template) || StringUtils.isEmpty(modelName)
+                || !template.contains(modelName)) {
             return script;
         }
-        if (hasToRefsQueryParamsBinding(script) || !isCompleteReactiveDeclaration(script, "queryParams")) {
+        if (hasToRefsModelBinding(script, modelName) || !isCompleteReactiveDeclaration(script, modelName)) {
             return script;
         }
-        Set<String> templateFields = extractQueryParamFieldsFromTemplate(template);
+        Set<String> templateFields = extractQueryModelFieldsFromTemplate(template, modelName);
         if (templateFields.isEmpty()) {
             return script;
         }
         Pattern pattern = Pattern.compile(
-                "(?:^|[\\n\\r])(\\s*)const\\s+queryParams\\s*=\\s*reactive\\s*\\(\\s*\\{",
+                "(?:^|[\\n\\r])(\\s*)const\\s+" + Pattern.quote(modelName) + "\\s*=\\s*reactive\\s*\\(\\s*\\{",
                 Pattern.MULTILINE);
         Matcher matcher = pattern.matcher(script);
         if (!matcher.find()) {
@@ -2076,27 +2117,39 @@ public final class LowcodeVueTextUtil {
      * repairOrphan 删除畸形 queryParams 后兜底：Template 仍引用则 re-inject 完整 reactive 声明。
      */
     public static String ensureQueryParamsBindingClosure(String script, String template) {
-        if (StringUtils.isEmpty(script)) {
+        return ensureQueryModelBindingClosure(script, template, "queryParams");
+    }
+
+    /**
+     * Template/Script 仍引用查询模型但缺少完整 reactive 声明时，re-inject。
+     */
+    public static String ensureQueryModelBindingClosure(String script, String template, String modelName) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(modelName)) {
             return script;
         }
-        boolean templateHasQP = StringUtils.isNotEmpty(template) && template.contains("queryParams");
-        boolean scriptHasQP = script.contains("queryParams");
-        if (!templateHasQP && !scriptHasQP) {
+        boolean templateHas = StringUtils.isNotEmpty(template) && template.contains(modelName);
+        boolean scriptHas = script.contains(modelName);
+        if (!templateHas && !scriptHas) {
             return script;
         }
-        if (hasToRefsQueryParamsBinding(script)) {
+        if (hasToRefsModelBinding(script, modelName)) {
             return script;
         }
-        if (isCompleteReactiveDeclaration(script, "queryParams")) {
+        if (isCompleteReactiveDeclaration(script, modelName)) {
             return script;
         }
-        script = removeIncompleteReactiveDeclaration(script, "queryParams");
-        if (isCompleteReactiveDeclaration(script, "queryParams")) {
+        script = removeIncompleteReactiveDeclaration(script, modelName);
+        if (isCompleteReactiveDeclaration(script, modelName)) {
             return script;
         }
-        Set<String> fields = extractQueryParamFieldsFromTemplate(template);
-        if (scriptHasQP) {
-            Matcher matcher = Pattern.compile("queryParams\\.([a-zA-Z_][a-zA-Z0-9_]*)").matcher(script);
+        // 已有非 reactive 的 const 声明（如 ref）时不覆盖，避免重复定义
+        if (hasTopLevelConstBinding(script, modelName)) {
+            return script;
+        }
+        Set<String> fields = extractQueryModelFieldsFromTemplate(template, modelName);
+        if (scriptHas) {
+            Matcher matcher = Pattern.compile(
+                    Pattern.quote(modelName) + "\\.([a-zA-Z_][a-zA-Z0-9_]*)").matcher(script);
             while (matcher.find()) {
                 fields.add(matcher.group(1));
             }
@@ -2107,12 +2160,372 @@ public final class LowcodeVueTextUtil {
                 body.append(",\n  ").append(field).append(": ''");
             }
         }
-        String inject = "const queryParams = reactive({\n" + body + "\n});\n";
-        if (indexOfFirstBindingUseBefore(script, "queryParams", script.length()) >= 0) {
+        String inject = "const " + modelName + " = reactive({\n" + body + "\n});\n";
+        if (indexOfFirstBindingUseBefore(script, modelName, script.length()) >= 0) {
             int insertAt = indexAfterImportAndRouteSetup(script);
             return script.substring(0, insertAt) + inject + script.substring(insertAt);
         }
         return injectBeforeScriptClose(script, inject);
+    }
+
+    /**
+     * 是否存在脚本顶层 {@code const modelName = ...}（不含函数/块内局部变量）。
+     */
+    public static boolean hasTopLevelConstBinding(String script, String modelName) {
+        if (StringUtils.isEmpty(script) || StringUtils.isEmpty(modelName)) {
+            return false;
+        }
+        Matcher matcher = Pattern.compile(
+                "(?:^|[\\n\\r])[ \\t]*const\\s+" + Pattern.quote(modelName) + "\\s*=",
+                Pattern.MULTILINE).matcher(script);
+        while (matcher.find()) {
+            // 跳过 match 开头的换行，定位到 const 关键字
+            int constPos = matcher.start();
+            while (constPos < script.length()
+                    && (script.charAt(constPos) == '\n' || script.charAt(constPos) == '\r'
+                    || script.charAt(constPos) == ' ' || script.charAt(constPos) == '\t')) {
+                constPos++;
+            }
+            if (braceDepthAt(script, constPos) == 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 计算位置前的花括号深度（粗略忽略字符串；用于区分顶层/局部声明）。
+     */
+    static int braceDepthAt(String text, int pos) {
+        int depth = 0;
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        boolean inLineComment = false;
+        boolean inBlockComment = false;
+        for (int i = 0; i < pos && i < text.length(); i++) {
+            char c = text.charAt(i);
+            char next = i + 1 < text.length() ? text.charAt(i + 1) : '\0';
+            if (inLineComment) {
+                if (c == '\n') {
+                    inLineComment = false;
+                }
+                continue;
+            }
+            if (inBlockComment) {
+                if (c == '*' && next == '/') {
+                    inBlockComment = false;
+                    i++;
+                }
+                continue;
+            }
+            if (inSingle) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '\'') {
+                    inSingle = false;
+                }
+                continue;
+            }
+            if (inDouble) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '"') {
+                    inDouble = false;
+                }
+                continue;
+            }
+            if (inTemplate) {
+                if (c == '\\') {
+                    i++;
+                } else if (c == '`') {
+                    inTemplate = false;
+                }
+                continue;
+            }
+            if (c == '/' && next == '/') {
+                inLineComment = true;
+                i++;
+                continue;
+            }
+            if (c == '/' && next == '*') {
+                inBlockComment = true;
+                i++;
+                continue;
+            }
+            if (c == '\'') {
+                inSingle = true;
+            } else if (c == '"') {
+                inDouble = true;
+            } else if (c == '`') {
+                inTemplate = true;
+            } else if (c == '{') {
+                depth++;
+            } else if (c == '}' && depth > 0) {
+                depth--;
+            }
+        }
+        return depth;
+    }
+
+    /**
+     * 修复解包后 getList 内请求参数局部变量声明被误删的情况
+     *（{@code searchParams} / {@code listRequestParams}）。
+     */
+    public static String repairMissingGetListSearchParams(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("getList")) {
+            return script;
+        }
+        if (!script.contains("searchParams") && !script.contains("listRequestParams")) {
+            return script;
+        }
+        Pattern getListPattern = Pattern.compile(
+                "(?m)^([ \\t]*)const\\s+((?:[\\w$]+_)?getList)\\s*=\\s*async\\s*\\(\\s*\\)\\s*=>\\s*\\{");
+        Matcher matcher = getListPattern.matcher(script);
+        StringBuilder out = new StringBuilder();
+        int last = 0;
+        boolean changed = false;
+        while (matcher.find()) {
+            int bodyStart = matcher.end();
+            int openBrace = bodyStart - 1;
+            int bodyEnd = findMatchingBraceEnd(script, openBrace);
+            if (bodyEnd < 0) {
+                continue;
+            }
+            String body = script.substring(bodyStart, bodyEnd);
+            String varName = null;
+            // 优先识别 getList 内 request({ params: xxx }) 的真实入参变量
+            boolean requestUsesList = Pattern.compile("\\bparams\\s*:\\s*listRequestParams\\b").matcher(body).find();
+            boolean requestUsesSearch = Pattern.compile("\\bparams\\s*:\\s*searchParams\\b").matcher(body).find();
+            if (requestUsesList) {
+                varName = "listRequestParams";
+            } else if (requestUsesSearch) {
+                varName = "searchParams";
+            } else if (Pattern.compile("\\blistRequestParams\\b").matcher(body).find()
+                    && !Pattern.compile("\\bconst\\s+listRequestParams\\s*=").matcher(body).find()) {
+                // 兜底：AI 误删了 const 声明，但仍在 request 中引用
+                varName = "listRequestParams";
+            } else if (Pattern.compile("\\bsearchParams\\b").matcher(body).find()
+                    && !Pattern.compile("\\bconst\\s+searchParams\\s*=").matcher(body).find()) {
+                varName = "searchParams";
+            }
+            if (varName == null) {
+                continue;
+            }
+            String fnName = matcher.group(2);
+            String prefix = "";
+            if (fnName.endsWith("getList") && fnName.length() > "getList".length()) {
+                prefix = fnName.substring(0, fnName.length() - "getList".length());
+            }
+            String queryParamsExpr = prefix.isEmpty() ? "queryParams" : prefix + "queryParams";
+            String indent = matcher.group(1);
+            boolean hasConstDecl = Pattern.compile("\\bconst\\s+" + Pattern.quote(varName) + "\\s*=")
+                    .matcher(body).find();
+
+            if (hasConstDecl) {
+                // const 声明存在但可能漏了 ...defaultQueryParams 合并：直接补入
+                Pattern declPattern = Pattern.compile("\\bconst\\s+" + Pattern.quote(varName) + "\\s*=\\s*\\{");
+                Matcher declMatcher = declPattern.matcher(body);
+                if (!declMatcher.find()) {
+                    continue;
+                }
+                int declStart = declMatcher.start();
+                int braceStart = body.indexOf('{', declMatcher.end() - 1);
+                if (braceStart < 0) {
+                    continue;
+                }
+                int braceEnd = findMatchingBraceEnd(body, braceStart);
+                if (braceEnd < 0) {
+                    continue;
+                }
+                String objLiteral = body.substring(braceStart, braceEnd + 1);
+
+                boolean hasDefaultMerge;
+                if (prefix.isEmpty()) {
+                    hasDefaultMerge = objLiteral.contains("props.defaultQueryParams");
+                } else {
+                    hasDefaultMerge = objLiteral.contains(prefix + "prop_defaultQueryParams.value");
+                }
+                if (hasDefaultMerge) {
+                    continue;
+                }
+                // 只在对象字面量内容里明确包含 queryParams 合并时才补，避免误改非标准写法
+                if (!objLiteral.contains(queryParamsExpr)) {
+                    continue;
+                }
+
+                int innerStart = braceStart + 1;
+                int innerEnd = braceEnd;
+                String inner = body.substring(innerStart, innerEnd);
+                String innerTrim = inner.trim();
+                int firstNonWs = -1;
+                for (int i = 0; i < inner.length(); i++) {
+                    if (!Character.isWhitespace(inner.charAt(i))) {
+                        firstNonWs = i;
+                        break;
+                    }
+                }
+                if (firstNonWs < 0) {
+                    continue;
+                }
+                int lastNonWs = -1;
+                for (int i = inner.length() - 1; i >= 0; i--) {
+                    if (!Character.isWhitespace(inner.charAt(i))) {
+                        lastNonWs = i;
+                        break;
+                    }
+                }
+                if (lastNonWs < 0) {
+                    continue;
+                }
+                String leading = inner.substring(0, firstNonWs);
+                String trailing = inner.substring(lastNonWs + 1);
+
+                String defaultEntryExpr;
+                if (prefix.isEmpty()) {
+                    defaultEntryExpr = "...(props.defaultQueryParams || {})";
+                } else {
+                    defaultEntryExpr = "..." + prefix + "prop_defaultQueryParams.value";
+                }
+
+                String newInner;
+                if (innerTrim.isEmpty()) {
+                    newInner = leading + defaultEntryExpr + trailing;
+                } else {
+                    // 保证用逗号分隔；如果 original inner 已经带了首个逗号，这里仍会多一个，但通常 innerTrim 不是以逗号开头
+                    newInner = leading + defaultEntryExpr + ", " + innerTrim + trailing;
+                }
+
+                String newBody = body.substring(0, innerStart) + newInner + body.substring(innerEnd);
+                out.append(script, last, bodyStart);
+                out.append(newBody);
+                last = bodyEnd;
+                changed = true;
+                continue;
+            }
+
+            // const 声明缺失：注入标准合并逻辑
+            String inject;
+            int insertInBody = 0;
+            int tryIdx = body.indexOf("try");
+            if (tryIdx >= 0) {
+                int brace = body.indexOf('{', tryIdx);
+                if (brace >= 0) {
+                    insertInBody = brace + 1;
+                    if (insertInBody < body.length() && body.charAt(insertInBody) == '\n') {
+                        insertInBody++;
+                    }
+                    if (prefix.isEmpty()) {
+                        inject = indent + "    const " + varName
+                                + " = { ...(props.defaultQueryParams || {}), ..." + queryParamsExpr + " };\n";
+                    } else {
+                        inject = indent + "    const " + varName + " = {\n"
+                                + indent + "      ..." + prefix + "prop_defaultQueryParams.value,\n"
+                                + indent + "      ..." + queryParamsExpr + "\n"
+                                + indent + "    };\n";
+                    }
+                    String newBody = body.substring(0, insertInBody) + inject + body.substring(insertInBody);
+                    out.append(script, last, bodyStart);
+                    out.append(newBody);
+                    last = bodyEnd;
+                    changed = true;
+                    continue;
+                }
+            }
+            if (prefix.isEmpty()) {
+                inject = indent + "  const " + varName
+                        + " = { ...(props.defaultQueryParams || {}), ..." + queryParamsExpr + " };\n";
+            } else {
+                inject = indent + "  const " + varName + " = {\n"
+                        + indent + "    ..." + prefix + "prop_defaultQueryParams.value,\n"
+                        + indent + "    ..." + queryParamsExpr + "\n"
+                        + indent + "  };\n";
+            }
+            out.append(script, last, bodyStart);
+            out.append(inject).append(body);
+            last = bodyEnd;
+            changed = true;
+        }
+        if (!changed) {
+            return script;
+        }
+        out.append(script, last, script.length());
+        return out.toString();
+    }
+
+    private static final Pattern UNPACKED_TREE_CLICK_HANDLER = Pattern.compile("(lc_lclist_\\d+)_handleTreeNodeClick");
+
+    /**
+     * 修复解包列表左树点击 handler：AI 只改样式/交互时可能删掉 queryParams 传参，此处补回标准逻辑。
+     * 与 lowcode-build-service/unpack.js {@code fixLcListTreeHandlers} 对齐。
+     */
+    public static String repairUnpackedTreeClickHandlers(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("handleTreeNodeClick")) {
+            return script;
+        }
+        Set<String> prefixes = new LinkedHashSet<>();
+        Matcher matcher = UNPACKED_TREE_CLICK_HANDLER.matcher(script);
+        while (matcher.find()) {
+            prefixes.add(matcher.group(1) + "_");
+        }
+        String result = script;
+        for (String prefix : prefixes) {
+            result = repairOneUnpackedTreeClickHandler(result, prefix);
+        }
+        return result;
+    }
+
+    private static String repairOneUnpackedTreeClickHandler(String script, String prefix) {
+        String fnName = prefix + "handleTreeNodeClick";
+        if (!script.contains("const " + fnName)) {
+            return script;
+        }
+        String queryAssignMarker = prefix + "queryParams[" + prefix + "prop_treeRelationField";
+        if (script.contains(queryAssignMarker)) {
+            return script;
+        }
+        Pattern handlerPattern = Pattern.compile(
+                "const\\s+" + Pattern.quote(fnName) + "\\s*=\\s*\\([^)]*\\)\\s*=>\\s*\\{[\\s\\S]*?"
+                        + Pattern.quote(prefix + "handleQuery();") + "\\s*\\n\\};?",
+                Pattern.MULTILINE);
+        Matcher matcher = handlerPattern.matcher(script);
+        if (!matcher.find()) {
+            return script;
+        }
+        return matcher.replaceFirst(buildCanonicalUnpackedTreeClickHandler(prefix));
+    }
+
+    private static String buildCanonicalUnpackedTreeClickHandler(String prefix) {
+        return "const " + prefix + "handleTreeNodeClick = (nodeData) => {\n"
+                + "  if (!nodeData) return;\n"
+                + "  const treeValKey = " + prefix + "prop_treeProps.value?.value;\n"
+                + "  const selectedVal = (treeValKey && treeValKey !== 'label' && nodeData[treeValKey] != null)\n"
+                + "    ? nodeData[treeValKey]\n"
+                + "    : (nodeData.id ?? nodeData.value);\n"
+                + "  " + prefix + "queryParams[" + prefix + "prop_treeRelationField.value] = selectedVal;\n"
+                + "  " + prefix + "handleQuery();\n"
+                + "}";
+    }
+
+    /**
+     * 解包后 ref="lcListRef" 绑定的是 div 容器，不是 LcList 组件实例。
+     * AI 常误写 lcListRef.value.lc_lclist_N_queryParams / listInstance.lc_lclist_N_handleQuery()，
+     * 导致左树点击无法传参。此处改回同 script 作用域的直接访问。
+     */
+    public static String repairUnpackedLcListRefAccess(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("lcListRef") || !script.contains("lc_lclist_")) {
+            return script;
+        }
+        String result = script;
+        // lcListRef.value[?].lc_lclist_N_queryParams|handleQuery|getList（含条件判断与调用）
+        result = result.replaceAll(
+                "lcListRef\\.value\\??\\.((?:lc_lclist_\\d+)_(?:queryParams|handleQuery|getList))",
+                "$1");
+        // listInstance.lc_lclist_N_*（AI 常用别名）
+        result = result.replaceAll(
+                "listInstance\\.((?:lc_lclist_\\d+)_)",
+                "$1");
+        return result;
     }
 
     /**
@@ -2149,21 +2562,24 @@ public final class LowcodeVueTextUtil {
     }
 
     /**
-     * dedup/repair 后统一修补 queryParams：合并 Template 字段 + 缺失时 re-inject + hoist 防 TDZ。
+     * dedup/repair 后统一修补查询模型：合并 Template 字段 + 缺失时 re-inject + hoist 防 TDZ。
+     * 覆盖 queryParams / searchParams 等 AI 常用换名。
      */
     public static String finalizeQueryParamsBinding(String script, String template) {
         if (StringUtils.isEmpty(script)) {
             return script;
         }
-        boolean templateHasQP = StringUtils.isNotEmpty(template) && template.contains("queryParams");
-        boolean scriptHasQP = script.contains("queryParams");
-        if (!templateHasQP && !scriptHasQP) {
-            return script;
+        for (String modelName : PAGE_QUERY_MODEL_NAMES) {
+            boolean templateHas = StringUtils.isNotEmpty(template) && template.contains(modelName);
+            boolean scriptHas = script.contains(modelName);
+            if (!templateHas && !scriptHas) {
+                continue;
+            }
+            script = removeIncompleteReactiveDeclaration(script, modelName);
+            script = repairOrphanReactiveOpenings(script);
+            script = mergeQueryModelFieldsFromTemplate(script, template, modelName);
+            script = ensureQueryModelBindingClosure(script, template, modelName);
         }
-        script = removeIncompleteReactiveDeclaration(script, "queryParams");
-        script = repairOrphanReactiveOpenings(script);
-        script = mergeQueryParamsFieldsFromTemplate(script, template);
-        script = ensureQueryParamsBindingClosure(script, template);
         script = hoistLateConstDeclarationsBeforeFirstUse(script);
         return script;
     }

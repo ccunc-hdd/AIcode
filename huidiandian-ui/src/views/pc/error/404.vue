@@ -15,10 +15,10 @@
           {{ message }}
         </div>
         <div class="bullshit__info">
-          对不起，您正在寻找的页面不存在。尝试检查URL的错误，然后按浏览器上的刷新按钮或尝试在我们的应用程序中找到其他内容。
+          {{ infoText }}
         </div>
-        <router-link :to="getAppPath('/index')" class="bullshit__return-home">
-          返回首页
+        <router-link :to="returnTarget" class="bullshit__return-home">
+          {{ returnText }}
         </router-link>
       </div>
     </div>
@@ -26,10 +26,44 @@
 </template>
 
 <script setup>
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
 import { getAppPath } from '@/utils/huidiandian';
 
-let message = computed(() => {
+const route = useRoute()
+
+const isSubAppAccessDenied = computed(() => route.query.reason === 'subAppAccessDenied')
+
+const message = computed(() => {
+  if (isSubAppAccessDenied.value) {
+    return '当前账号无法访问主应用页面'
+  }
   return '找不到网页！'
+})
+
+const infoText = computed(() => {
+  if (isSubAppAccessDenied.value) {
+    const appKey = route.query.appKey || ''
+    return appKey
+      ? `您当前登录的是子应用「${appKey}」，不能直接访问主应用页面。请返回所属子应用后继续操作。`
+      : '您当前登录的是子应用账号，不能直接访问主应用页面。请返回所属子应用后继续操作。'
+  }
+  return '对不起，您正在寻找的页面不存在。尝试检查URL的错误，然后按浏览器上的刷新按钮或尝试在我们的应用程序中找到其他内容。'
+})
+
+const returnTarget = computed(() => {
+  if (isSubAppAccessDenied.value) {
+    const appKey = route.query.appKey || ''
+    return appKey ? `/app/${appKey}/index` : '/login'
+  }
+  return getAppPath('/index')
+})
+
+const returnText = computed(() => {
+  if (isSubAppAccessDenied.value) {
+    return '返回所属子应用'
+  }
+  return '返回首页'
 })
 </script>
 
