@@ -550,6 +550,7 @@ public class PageOptimizeController extends BaseController {
                 String syntaxFixed = script;
                 if (validateResult.contains("Unexpected token")) {
                     syntaxFixed = LowcodeVueTextUtil.repairDuplicateObjectPropertyLines(syntaxFixed);
+                    syntaxFixed = LowcodeVueTextUtil.repairStatementIntrudingObjectLiterals(syntaxFixed);
                 }
                 if (validateResult.contains("has already been declared")) {
                     syntaxFixed = LowcodeVueTextUtil.deduplicateConstDeclarations(syntaxFixed);

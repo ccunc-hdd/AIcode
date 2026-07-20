@@ -1,8 +1,10 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -166,32 +168,81 @@ public class LowcodeFieldMappingHelper {
         if (StringUtils.isEmpty(sql)) {
             return fields;
         }
-        Pattern asPattern = Pattern.compile(
-                "\\b(?:[a-zA-Z_][a-zA-Z0-9_]*\\.)?([a-zA-Z_][a-zA-Z0-9_]*)\\s+AS\\s+([a-zA-Z_][a-zA-Z0-9_]*)",
-                Pattern.CASE_INSENSITIVE);
+        // 覆盖 COUNT/COALESCE/CASE/IF 等表达式别名（不能要求 AS 左侧是简单列名）
+        Pattern asPattern = Pattern.compile("\\bAS\\s+([a-zA-Z_][a-zA-Z0-9_]*)", Pattern.CASE_INSENSITIVE);
         Matcher asMatcher = asPattern.matcher(sql);
         while (asMatcher.find()) {
-            fields.add(asMatcher.group(2));
+            fields.add(asMatcher.group(1));
         }
         Pattern colPattern = Pattern.compile("SELECT\\s+([\\s\\S]*?)\\s+FROM\\s", Pattern.CASE_INSENSITIVE);
         Matcher colMatcher = colPattern.matcher(sql);
         if (colMatcher.find()) {
-            String selectPart = colMatcher.group(1);
-            for (String part : selectPart.split(",")) {
+            for (String part : splitSelectItems(colMatcher.group(1))) {
                 String trimmed = part.trim();
-                if (trimmed.toUpperCase().contains(" AS ")) {
+                if (trimmed.isEmpty() || trimmed.toUpperCase().contains(" AS ")) {
+                    continue;
+                }
+                // 仅收录简单列引用；跳过 IF/CASE/函数等表达式，避免 IN (1,2) 被逗号拆碎污染
+                if (!isSimpleSelectColumn(trimmed)) {
                     continue;
                 }
                 if (trimmed.contains(".")) {
                     trimmed = trimmed.substring(trimmed.lastIndexOf('.') + 1);
                 }
-                trimmed = trimmed.replaceAll("[^a-zA-Z0-9_]", "");
-                if (StringUtils.isNotEmpty(trimmed) && !"*".equals(trimmed)) {
+                trimmed = trimmed.replace("`", "");
+                if (StringUtils.isNotEmpty(trimmed) && !"*".equals(trimmed)
+                        && trimmed.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
                     fields.add(trimmed);
                 }
             }
         }
         return fields;
+    }
+
+    /**
+     * 按逗号拆分 SELECT 列表，括号深度 > 0 时的逗号不拆（避免 IN (1, 2) / IF(..., ...)）。
+     */
+    static List<String> splitSelectItems(String selectPart) {
+        List<String> items = new ArrayList<>();
+        if (StringUtils.isEmpty(selectPart)) {
+            return items;
+        }
+        StringBuilder current = new StringBuilder();
+        int depth = 0;
+        for (int i = 0; i < selectPart.length(); i++) {
+            char ch = selectPart.charAt(i);
+            if (ch == '(') {
+                depth++;
+                current.append(ch);
+            } else if (ch == ')') {
+                depth = Math.max(0, depth - 1);
+                current.append(ch);
+            } else if (ch == ',' && depth == 0) {
+                items.add(current.toString());
+                current.setLength(0);
+            } else {
+                current.append(ch);
+            }
+        }
+        if (current.length() > 0) {
+            items.add(current.toString());
+        }
+        return items;
+    }
+
+    static boolean isSimpleSelectColumn(String item) {
+        if (StringUtils.isEmpty(item)) {
+            return false;
+        }
+        String trimmed = item.trim();
+        if (trimmed.indexOf('(') >= 0 || trimmed.indexOf(')') >= 0) {
+            return false;
+        }
+        String upper = trimmed.toUpperCase();
+        if (upper.startsWith("CASE ") || upper.startsWith("IF ") || upper.startsWith("DISTINCT ")) {
+            return false;
+        }
+        return trimmed.matches("`?[a-zA-Z_][a-zA-Z0-9_]*`?(\\s*\\.\\s*`?[a-zA-Z_][a-zA-Z0-9_]*`?)?");
     }
 
     public Map<String, String> buildPropToServiceFieldMapping(Map<String, String> fieldMapping,

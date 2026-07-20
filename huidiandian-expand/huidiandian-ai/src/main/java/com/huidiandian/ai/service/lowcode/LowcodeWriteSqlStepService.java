@@ -556,9 +556,20 @@ public class LowcodeWriteSqlStepService {
         if (start >= 0 && end > start) {
             return text.substring(start + "<sql_block>".length(), end).trim();
         }
-        // 兼容 LLM 误用 ```sql / ```sql_block 围栏；并截断误粘连的 field_mappings
-        String stripped = text.replaceAll("(?i)```(?:sql_block|sql)?\\s*", "").replace("```", "").trim();
-        return cutBeforeFieldMappings(stripped);
+        // 兼容 LLM 误用 ```sql / ```json 围栏；并截断误粘连的 field_mappings
+        return cutBeforeFieldMappings(stripMarkdownFences(text));
+    }
+
+    /**
+     * 剥离 markdown 代码围栏（含语言标签）。
+     * 旧正则 {@code ```(?:sql_block|sql)?} 只会去掉反引号，把 {@code ```json} 残留成裸词 {@code json}，
+     * 进而导致 EXPLAIN near 'json'。
+     */
+    static String stripMarkdownFences(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return "";
+        }
+        return text.replaceAll("(?i)```[a-zA-Z0-9_-]*\\s*", "").replace("```", "").trim();
     }
 
     /**
@@ -573,16 +584,69 @@ public class LowcodeWriteSqlStepService {
         if (cut < 0) {
             cut = lower.indexOf("\nfield_mappings");
         }
+        // 围栏剥离后残留的语言标签（```json → json）
+        if (cut < 0) {
+            cut = indexOfBareLanguageTagLine(lower, "json");
+        }
+        // ```json 整段剥掉后常直接露出 JSON 数组/对象
+        if (cut < 0) {
+            cut = indexOfJsonPayloadStart(text);
+        }
         if (cut < 0 && lower.startsWith("<field_mappings>")) {
             return "";
         }
         if (cut < 0 && lower.startsWith("field_mappings")) {
             return "";
         }
+        if (cut < 0 && lower.equals("json")) {
+            return "";
+        }
         if (cut >= 0) {
             return text.substring(0, cut).trim();
         }
         return text.trim();
+    }
+
+    /**
+     * 定位独立成行的语言标签（如 {@code \njson\n}），避免误伤列名中的子串。
+     */
+    private static int indexOfBareLanguageTagLine(String lower, String tag) {
+        if (StringUtils.isEmpty(lower) || StringUtils.isEmpty(tag)) {
+            return -1;
+        }
+        String needle = "\n" + tag;
+        int from = 0;
+        while (from < lower.length()) {
+            int idx = lower.indexOf(needle, from);
+            if (idx < 0) {
+                return -1;
+            }
+            int after = idx + needle.length();
+            if (after >= lower.length() || lower.charAt(after) == '\n'
+                    || Character.isWhitespace(lower.charAt(after))) {
+                return idx;
+            }
+            from = after;
+        }
+        return -1;
+    }
+
+    /**
+     * 定位 SQL 后误粘连的 JSON 载荷起始行（{@code \n[} 或 {@code \n{}）。
+     */
+    private static int indexOfJsonPayloadStart(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return -1;
+        }
+        int bracket = text.indexOf("\n[");
+        int brace = text.indexOf("\n{");
+        if (bracket < 0) {
+            return brace;
+        }
+        if (brace < 0) {
+            return bracket;
+        }
+        return Math.min(bracket, brace);
     }
 
     /**

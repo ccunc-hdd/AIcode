@@ -20,7 +20,7 @@
 6. 页面已是解包平铺结构：实现方式写「改现有原生/Element Plus 片段」，不要规划重新引入顶层 lc-* 组件。
 7. 单表列表过滤（等值/不等于/大于小于/区间）优先写「改 lc-list 的 default-query-params 或 request /lowCode/data/{table}/list」，传参用物理列名+后缀（col_ne/col_gt/col_gte|col_start/col_lt/col_lte|col_end）；仅多表 JOIN/聚合才规划新建自定义数据服务。
 8. 左树点击联动：若需求涉及左树/导航树点击效果、样式、高亮、选中态或列表联动，扩写时必须写明：点击后须将节点 `id`（或 treeProps.value 指定键）写入 `queryParams[treeRelationField]` 并调用 `handleQuery()`；禁止只改 template 视觉而不写 script 传参；禁止用 `nodeData.label` 作为过滤值。
-9. 解包列表联动：若左侧导航树须驱动右侧解包列表，扩写时须写明「直接写 `lc_lclist_N_queryParams` / `defaultQueryParams` + 直接调用 `lc_lclist_N_handleQuery()`」；禁止写「通过 `lcListRef.value` 访问列表实例」。
+9. 解包列表联动：若左侧导航树须驱动右侧解包列表，扩写时须写明「直接写 `lc_lclist_N_queryParams.xxx = 节点值` + 调用 `lc_lclist_N_handleQuery()`」，或「写 `defaultQueryParams.value = {...}`（空串 queryParams 不覆盖 default）」；禁止写「通过 `lcListRef.value` 访问列表实例」。
 
 【输出结构 — 必须按此顺序】
 1、修改目标（一句话。修Bug时以"修复："开头）。

@@ -167,6 +167,7 @@ onMounted(async () => {
 **正确做法**：
 - 纯列表页：只放一个 `<lc-list table-name="..." />`，查询区由组件自动渲染（保持 show-search 默认开启）。
 - 需要固定默认过滤：传 `:default-query-params="{ status: '1' }"` 或 W1 规划的 `defaultQueryParams`。
+- **导航树 / 外层过滤驱动列表（CRITICAL）**：原生左树点击更新 `defaultQueryParams` 即可联动 `<lc-list :default-query-params="defaultQueryParams">`；列表合并请求时会**忽略 queryParams 中的空串**，不会盖掉 default 同名键。解包后亦可直接写 `lc_lclist_N_queryParams.xxx`。
 - **内置 list 查询条件传参约定（CRITICAL）**：`default-query-params` / `GET /lowCode/data/{table}/list` 的 Query 支持「物理列名+后缀」，单表比较过滤优先用此约定，禁止为此新建自定义 SQL：
   - `col`：等值（远程选择类）或 `LIKE`（文本类）
   - `col_ne`：`<>`（数组 → `NOT IN`）

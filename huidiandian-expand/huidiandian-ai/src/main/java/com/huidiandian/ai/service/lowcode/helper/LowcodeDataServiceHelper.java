@@ -199,6 +199,10 @@ public class LowcodeDataServiceHelper {
         if (trimmed.startsWith("```")) {
             return true;
         }
+        // 围栏剥离后残留的语言标签（```json → json），否则会拼进 SQL 导致 EXPLAIN near 'json'
+        if ("json".equals(lower) || "sql".equals(lower) || "sql_block".equals(lower)) {
+            return true;
+        }
         char c = trimmed.charAt(0);
         return c == '[' || c == '{';
     }

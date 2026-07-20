@@ -435,14 +435,27 @@ public class PageOptimizeDataServicePersister {
 
     /**
      * 修改已有服务时：SELECT 别名须覆盖现有响应契约（resParamsJson 或旧 SQL 别名）。
+     * 若 resParamsJson 曾被错误解析污染（如把 IN (1,2) 拆成伪字段），则以旧 SQL 的 AS 别名为准做交集过滤。
      */
     static String validateResponseContract(String code, String sql, SysLcDataService incoming,
             SysLcDataService exist) {
         Set<String> expected = new LinkedHashSet<>();
         if (exist != null) {
-            expected.addAll(extractResParamNames(exist.getResParamsJson()));
-            if (expected.isEmpty()) {
-                expected.addAll(extractSelectAliases(exist.getCustomSql()));
+            Set<String> fromRes = extractResParamNames(exist.getResParamsJson());
+            Set<String> fromSql = extractSelectAliases(exist.getCustomSql());
+            if (!fromRes.isEmpty() && !fromSql.isEmpty()) {
+                for (String name : fromRes) {
+                    if (containsIgnoreCase(fromSql, name)) {
+                        expected.add(name);
+                    }
+                }
+                if (expected.isEmpty()) {
+                    expected.addAll(fromSql);
+                }
+            } else if (!fromRes.isEmpty()) {
+                expected.addAll(fromRes);
+            } else {
+                expected.addAll(fromSql);
             }
         }
         if (incoming != null && StringUtils.isNotEmpty(incoming.getResParamsJson())) {
@@ -489,7 +502,8 @@ public class PageOptimizeDataServicePersister {
                     continue;
                 }
                 String name = obj.getString("name");
-                if (StringUtils.isNotEmpty(name)) {
+                // 仅合法标识符；排除纯数字等被逗号误拆产生的伪字段名
+                if (StringUtils.isNotEmpty(name) && name.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
                     names.add(name);
                 }
             }

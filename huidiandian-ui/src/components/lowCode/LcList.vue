@@ -1248,6 +1248,19 @@ const loadMetadata = async () => {
   }
 }
 
+/** 空串/null/undefined 不参与合并，避免盖掉 defaultQueryParams（导航树/外层过滤） */
+const omitEmptyQueryValues = (params) => {
+  const result = {}
+  if (!params) return result
+  Object.keys(params).forEach(key => {
+    const val = params[key]
+    if (val !== '' && val !== null && val !== undefined) {
+      result[key] = val
+    }
+  })
+  return result
+}
+
 // 请求数据列表数据
 // 请求参数直接内联，避免局部变量与 handleExport 同名后被 dedupe/优化误删
 const getList = async () => {
@@ -1259,7 +1272,7 @@ const getList = async () => {
         page: queryParams.pageNum,
         perPage: queryParams.pageSize,
         ...props.defaultQueryParams,
-        ...queryParams
+        ...omitEmptyQueryValues(queryParams)
       }
       
       const res = await request({
@@ -1291,7 +1304,7 @@ const getList = async () => {
       const res = await request({
         url: `/lowCode/data/${props.tableName}/list`,
         method: 'get',
-        params: { ...props.defaultQueryParams, ...queryParams }
+        params: { ...props.defaultQueryParams, ...omitEmptyQueryValues(queryParams) }
       })
       if (res.code === 200) {
         dataList.value = Array.isArray(res.data) ? res.data : (res.rows || (res.data && (res.data.records || res.data.list)) || [])
@@ -1416,7 +1429,7 @@ const handleBatchDelete = async () => {
 const handleExport = () => {
   const actionTable = getActionTableName()
   if (!actionTable) return
-  download(`/lowCode/data/${actionTable}/export`, { ...(props.defaultQueryParams || {}), ...queryParams }, `列表_${Date.now()}.xlsx`, { method: 'get' })
+  download(`/lowCode/data/${actionTable}/export`, { ...(props.defaultQueryParams || {}), ...omitEmptyQueryValues(queryParams) }, `列表_${Date.now()}.xlsx`, { method: 'get' })
 }
 
 // 获取自定义详情页信息

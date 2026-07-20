@@ -215,7 +215,8 @@ public class PageOptimizePromptHelper {
                 sb.append("  - ❌ 禁止：`lcListRef.value.").append(prefix).append("queryParams` / `listInstance.")
                         .append(prefix).append("handleQuery()`\n");
                 sb.append("  - ✅ 正确：直接写 `").append(prefix).append("queryParams.xxx = val` 或 `defaultQueryParams.value = {...}`\n");
-                sb.append("  - ✅ 刷新：直接调用 `").append(prefix).append("handleQuery()`\n");
+                sb.append("  - ✅ 刷新：直接调用 `").append(prefix).append("handleQuery()`"
+                        + "（defaultQueryParams 变化时列表 watch 也会刷新；空串 queryParams 不覆盖 default）\n");
             }
         }
         if (sb.length() == 0) {

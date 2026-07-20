@@ -36,6 +36,39 @@ class LowcodeWriteSqlStepServiceExtractTest {
     }
 
     @Test
+    void cutBeforeFieldMappings_stripsBareJsonLanguageTagLeftByFenceStrip() {
+        // LLM 输出 ```sql ... ``` + ```json [...]，错误剥离会留下裸词 json
+        String raw = "SELECT t.reportyear, t.infotype FROM lc_jcxxtbjd t\n"
+                + "ORDER BY t.reportyear DESC, t.infotype\n"
+                + "json\n"
+                + "[\n"
+                + "  {\"serviceCode\": \"api_native_nav_tree\"}\n"
+                + "]";
+        String cut = LowcodeWriteSqlStepService.cutBeforeFieldMappings(raw);
+        assertTrue(cut.contains("FROM lc_jcxxtbjd t"));
+        assertFalse(cut.contains("json"));
+        assertFalse(cut.contains("serviceCode"));
+    }
+
+    @Test
+    void stripMarkdownFences_removesJsonLanguageTagEntirely() {
+        String llm = "```sql\n"
+                + "-- service: api_native_nav_tree\n"
+                + "SELECT t.reportyear FROM lc_jcxxtbjd t\n"
+                + "ORDER BY t.reportyear DESC\n"
+                + "```\n"
+                + "```json\n"
+                + "[{\"serviceCode\":\"api_native_nav_tree\"}]\n"
+                + "```";
+        String stripped = LowcodeWriteSqlStepService.stripMarkdownFences(llm);
+        String cut = LowcodeWriteSqlStepService.cutBeforeFieldMappings(stripped);
+        assertTrue(cut.contains("SELECT t.reportyear"));
+        assertFalse(cut.toLowerCase().contains("json"));
+        assertFalse(cut.contains("serviceCode"));
+        assertFalse(cut.contains("["));
+    }
+
+    @Test
     void adoptOrphanSql_assignsBareSelectWhenSinglePending() {
         LinkedHashMap<String, String> parsed = new LinkedHashMap<>();
         String sqlBlock = "SELECT t.reportyear, t.infotype, 'ok' AS status\n"

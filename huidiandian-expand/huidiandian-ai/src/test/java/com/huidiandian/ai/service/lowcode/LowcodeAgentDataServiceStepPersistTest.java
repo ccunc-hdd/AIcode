@@ -313,6 +313,11 @@ class LowcodeAgentDataServiceStepPersistTest {
             public String validateSql(String sql) {
                 return LowcodeAgentConstants.SQL_VALIDATE_SUCCESS;
             }
+
+            @Override
+            public String validateSql(String sql, SysLcPageSource source) {
+                return LowcodeAgentConstants.SQL_VALIDATE_SUCCESS;
+            }
         };
     }
 

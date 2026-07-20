@@ -144,8 +144,36 @@ class LowcodeDataServiceHelperTest {
         assertTrue(LowcodeDataServiceHelper.isSqlTrailerLine("```"));
         assertTrue(LowcodeDataServiceHelper.isSqlTrailerLine("["));
         assertTrue(LowcodeDataServiceHelper.isSqlTrailerLine("{"));
+        assertTrue(LowcodeDataServiceHelper.isSqlTrailerLine("json"));
+        assertTrue(LowcodeDataServiceHelper.isSqlTrailerLine("JSON"));
         assertTrue(!LowcodeDataServiceHelper.isSqlTrailerLine("FROM lc_demo t"));
         assertTrue(!LowcodeDataServiceHelper.isSqlTrailerLine(""));
+    }
+
+    @Test
+    void buildDataServicesFromSqlDesign_stopsAtBareJsonLanguageTag() {
+        // 复现 23:25 W2 失败：围栏剥离后残留 json，EXPLAIN near 'json'
+        String raw = "-- service: api_native_nav_tree\n"
+                + "SELECT\n"
+                + "    t.reportyear,\n"
+                + "    t.infotype,\n"
+                + "    CASE WHEN COUNT(*) = 1 THEN '已完成' ELSE '未开始' END AS status\n"
+                + "FROM lc_jcxxtbjd t\n"
+                + "WHERE t.del_flag = '0'\n"
+                + "GROUP BY t.reportyear, t.infotype\n"
+                + "ORDER BY t.reportyear DESC, t.infotype\n"
+                + "json\n"
+                + "[\n"
+                + "  {\"serviceCode\": \"api_native_nav_tree\", \"alias\": \"reportyear\"}\n"
+                + "]";
+
+        List<SysLcDataService> services = helper.buildDataServicesFromSqlDesign(raw);
+
+        assertEquals(1, services.size());
+        String sql = services.get(0).getCustomSql();
+        assertTrue(sql.contains("FROM lc_jcxxtbjd t"));
+        assertTrue(!sql.toLowerCase().contains("json"));
+        assertTrue(!sql.contains("serviceCode"));
     }
 
     @Test

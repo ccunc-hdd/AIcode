@@ -374,6 +374,32 @@ console.log('\n==================== lc-list 左树点击传 id =================
   ok = ok && pass;
 }
 
+console.log('\n==================== lc-list getList 空串不覆盖 defaultQueryParams ====================');
+{
+  const listSrc = `<template>
+  <div>
+    <lc-list table-name="lc_test" :default-query-params="defaultQueryParams" />
+  </div>
+</template>
+<script setup>
+const defaultQueryParams = ref({})
+</script>`;
+  const r = unpackVueSource(listSrc);
+  const script = (r.vueSource.match(/<script setup>([\s\S]*?)<\/script>/) || [])[1] || '';
+  let pass = r.unpacked;
+  if (!/omitEmptyQueryValues\(/.test(script)) {
+    console.error('[FAIL] 解包后 getList 未使用 omitEmptyQueryValues');
+    pass = false;
+  }
+  // 不应残留「...default, ...queryParams」裸合并（query 侧未过滤）
+  if (/\.\.\.(?:lc_lclist_\d+_prop_defaultQueryParams\.value|props\.defaultQueryParams)\s*,\s*\.\.\.lc_lclist_\d+_queryParams\b/.test(script)) {
+    console.error('[FAIL] 解包后仍存在裸 ...queryParams 覆盖 defaultQueryParams');
+    pass = false;
+  }
+  if (pass) console.log('[OK] getList 合并已过滤空串 queryParams');
+  ok = ok && pass;
+}
+
 // lc-relate-form-list 解包后应二次解包内容区的 lc-form / lc-list
 console.log('\n==================== lc-relate-form-list 嵌套解包 ====================');
 {

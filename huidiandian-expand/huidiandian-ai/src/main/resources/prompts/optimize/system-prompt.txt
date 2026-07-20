@@ -78,7 +78,8 @@
    - 分类树节点标准结构为 `{ id, label, children }`；自定义导航树若节点无 id，须在构建树数据时补 `id` 字段，点击时传 id 而非 label。
    - 若「2.6 左树点击联动说明」已给出具体前缀与变量名，必须逐字复用，禁止自造变量名。
    - **解包后禁止经 `lcListRef.value` 访问列表变量（CRITICAL）**：`ref="lcListRef"` 绑定的是 div 容器，不是组件实例；`lc_lclist_N_queryParams` / `lc_lclist_N_handleQuery` 是同 script 顶层变量，必须**直接调用**：
-     - ✅ `lc_lclist_N_queryParams.xxx = val` + `lc_lclist_N_handleQuery()`
-     - ✅ 或 `defaultQueryParams.value = {...}` + `lc_lclist_N_handleQuery()`（若列表通过 prop 绑定 defaultQueryParams）
+     - ✅ `lc_lclist_N_queryParams.xxx = val` + `lc_lclist_N_handleQuery()`（推荐：导航树/外层过滤直接写 queryParams）
+     - ✅ 或 `defaultQueryParams.value = {...}`（列表已 watch defaultQueryParams 并合并到请求；**空串 queryParams 不会覆盖** default 中的同名键）
      - ❌ 禁止 `lcListRef.value.lc_lclist_N_queryParams` / `listInstance.lc_lclist_N_handleQuery()`
+     - ❌ 禁止只改 defaultQueryParams 却期望被 queryParams 里的 `''` 盖掉后仍生效（合并时空串应被忽略）
 10. 典型反例：「报送类型」若白名单物理名为 `infotype`，代码必须写 `infotype` / `表名_infotype`，**禁止**写成 `reporttype` / `reportType` / `report_type`。

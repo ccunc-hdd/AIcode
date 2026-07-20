@@ -163,6 +163,21 @@ class PageOptimizeDataServicePersisterTest {
     }
 
     @Test
+    void validateResponseContract_ignoresPollutedResParamsFromInListSplit() {
+        SysLcDataService exist = new SysLcDataService();
+        // 历史污染：IF(... IN (1,2) ...) 被按逗号误拆进 resParamsJson
+        exist.setResParamsJson("[{\"name\":\"reportyear\"},{\"name\":\"infotype\"},"
+                + "{\"name\":\"status\"},{\"name\":\"audit_statusIN1\"},{\"name\":\"2\"}]");
+        exist.setCustomSql("SELECT t.reportyear AS reportyear, t.infotype AS infotype, "
+                + "IF(t.audit_status IN (1, 2), '已完成', '未开始') AS status FROM lc_jcxxtbjd t");
+        String sql = "SELECT t.reportyear AS reportyear, t.infotype AS infotype, "
+                + "CASE WHEN t.audit_status IN (1, 2) THEN '已完成' ELSE '未开始' END AS status "
+                + "FROM lc_jcxxtbjd t";
+        assertNull(PageOptimizeDataServicePersister.validateResponseContract(
+                "api_native_nav_tree", sql, new SysLcDataService(), exist));
+    }
+
+    @Test
     void extractSelectAliases_readsAsAliases() {
         Set<String> aliases = PageOptimizeDataServicePersister.extractSelectAliases(
                 "SELECT a AS reportyear, CASE WHEN 1=1 THEN 2 END AS status FROM t");

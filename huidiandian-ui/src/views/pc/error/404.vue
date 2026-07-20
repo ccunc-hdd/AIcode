@@ -9,7 +9,7 @@
       </div>
       <div class="bullshit">
         <div class="bullshit__oops">
-          404错误!
+          {{ isSubAppAccessDenied ? '无权访问' : '404错误!' }}
         </div>
         <div class="bullshit__headline">
           {{ message }}
@@ -17,7 +17,13 @@
         <div class="bullshit__info">
           {{ infoText }}
         </div>
-        <router-link :to="returnTarget" class="bullshit__return-home">
+        <div v-if="isSubAppAccessDenied" class="bullshit__actions">
+          <a class="bullshit__return-home" @click="goLogin">去登录</a>
+          <router-link :to="returnTarget" class="bullshit__return-home bullshit__return-home--secondary">
+            返回子应用
+          </router-link>
+        </div>
+        <router-link v-else :to="returnTarget" class="bullshit__return-home">
           {{ returnText }}
         </router-link>
       </div>
@@ -26,17 +32,19 @@
 </template>
 
 <script setup>
-import { computed } from 'vue';
-import { useRoute } from 'vue-router';
-import { getAppPath } from '@/utils/huidiandian';
+import { computed } from 'vue'
+import { useRoute } from 'vue-router'
+import { getAppPath } from '@/utils/huidiandian'
+import useUserStore from '@/store/modules/user'
 
 const route = useRoute()
+const userStore = useUserStore()
 
 const isSubAppAccessDenied = computed(() => route.query.reason === 'subAppAccessDenied')
 
 const message = computed(() => {
   if (isSubAppAccessDenied.value) {
-    return '当前账号无法访问主应用页面'
+    return '您无权访问当前应用'
   }
   return '找不到网页！'
 })
@@ -45,8 +53,8 @@ const infoText = computed(() => {
   if (isSubAppAccessDenied.value) {
     const appKey = route.query.appKey || ''
     return appKey
-      ? `您当前登录的是子应用「${appKey}」，不能直接访问主应用页面。请返回所属子应用后继续操作。`
-      : '您当前登录的是子应用账号，不能直接访问主应用页面。请返回所属子应用后继续操作。'
+      ? `您当前登录的是子应用「${appKey}」，不能直接访问主应用。可重新登录主应用账号，或返回所属子应用继续操作。`
+      : '您当前登录的是子应用账号，不能直接访问主应用。可重新登录主应用账号，或返回所属子应用继续操作。'
   }
   return '对不起，您正在寻找的页面不存在。尝试检查URL的错误，然后按浏览器上的刷新按钮或尝试在我们的应用程序中找到其他内容。'
 })
@@ -60,11 +68,14 @@ const returnTarget = computed(() => {
 })
 
 const returnText = computed(() => {
-  if (isSubAppAccessDenied.value) {
-    return '返回所属子应用'
-  }
   return '返回首页'
 })
+
+function goLogin() {
+  userStore.logOut().then(() => {
+    location.href = '/login'
+  })
+}
 </script>
 
 <style lang="scss" scoped>
@@ -230,6 +241,15 @@ const returnText = computed(() => {
       animation-delay: 0.2s;
       animation-fill-mode: forwards;
     }
+    &__actions {
+      display: flex;
+      gap: 12px;
+      opacity: 0;
+      animation-name: slideUp;
+      animation-duration: 0.5s;
+      animation-delay: 0.3s;
+      animation-fill-mode: forwards;
+    }
     &__return-home {
       display: block;
       float: left;
@@ -247,6 +267,22 @@ const returnText = computed(() => {
       animation-duration: 0.5s;
       animation-delay: 0.3s;
       animation-fill-mode: forwards;
+      text-decoration: none;
+      &--secondary {
+        background: #fff;
+        color: #1482f0;
+        border: 1px solid #1482f0;
+        opacity: 1;
+        animation: none;
+      }
+    }
+    &__actions .bullshit__return-home {
+      float: none;
+      width: auto;
+      min-width: 110px;
+      padding: 0 16px;
+      opacity: 1;
+      animation: none;
     }
     @keyframes slideUp {
       0% {

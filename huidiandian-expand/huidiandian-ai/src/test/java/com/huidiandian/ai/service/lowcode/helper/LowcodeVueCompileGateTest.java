@@ -10,8 +10,9 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.junit.jupiter.api.Test;
-import com.huidiandian.lowcode.domain.SysLcPageSource;
+
 import com.huidiandian.lowcode.domain.SysLcDataService;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
 
 /**
  * 低代码 Vue 编译前闸门单元测试
@@ -171,8 +172,42 @@ class LowcodeVueCompileGateTest {
     String fixed = LowcodeVueTextUtil.repairMissingGetListSearchParams(script);
     assertTrue(fixed.contains("const searchParams = {"));
     assertTrue(fixed.contains("...lc_lclist_1_prop_defaultQueryParams.value"));
-    assertTrue(fixed.contains("...lc_lclist_1_queryParams"));
+    assertTrue(fixed.contains("Object.entries(lc_lclist_1_queryParams)"));
     assertTrue(fixed.indexOf("const searchParams") < fixed.indexOf("params: searchParams"));
+  }
+
+  @Test
+  void repairGetListEmptyQueryOverride_filtersEmptyQueryParamsAfterDefault() {
+    String script = ""
+        + "const lc_lclist_1_getList = async () => {\n"
+        + "  await request({\n"
+        + "    params: {\n"
+        + "      ...lc_lclist_1_prop_defaultQueryParams.value,\n"
+        + "      ...lc_lclist_1_queryParams\n"
+        + "    }\n"
+        + "  });\n"
+        + "};\n"
+        + "download('/x', {\n"
+        + "  ...(lc_lclist_1_prop_defaultQueryParams.value || {}),\n"
+        + "  ...lc_lclist_1_queryParams\n"
+        + "});\n";
+    String fixed = LowcodeVueTextUtil.repairGetListEmptyQueryOverride(script);
+    assertTrue(fixed.contains("Object.entries(lc_lclist_1_queryParams)"));
+    assertTrue(fixed.contains("v !== ''"));
+    assertFalse(fixed.contains("...lc_lclist_1_queryParams\n"));
+    assertTrue(fixed.contains("...lc_lclist_1_prop_defaultQueryParams.value"));
+  }
+
+  @Test
+  void repairGetListEmptyQueryOverride_idempotentWhenAlreadyFiltered() {
+    String script = ""
+        + "params: {\n"
+        + "  ...lc_lclist_1_prop_defaultQueryParams.value,\n"
+        + "  ...Object.fromEntries(Object.entries(lc_lclist_1_queryParams)"
+        + ".filter(([, v]) => v !== '' && v != null && v !== undefined))\n"
+        + "}\n";
+    String fixed = LowcodeVueTextUtil.repairGetListEmptyQueryOverride(script);
+    assertEquals(script, fixed);
   }
 
   @Test
@@ -187,7 +222,7 @@ class LowcodeVueCompileGateTest {
         + "};\n";
     String fixed = LowcodeVueTextUtil.repairMissingGetListSearchParams(script);
     assertTrue(fixed.contains("...lc_lclist_1_prop_defaultQueryParams.value"));
-    assertTrue(fixed.contains("...lc_lclist_1_queryParams"));
+    assertTrue(fixed.contains("Object.entries(lc_lclist_1_queryParams)"));
     assertTrue(fixed.indexOf("const searchParams") < fixed.indexOf("params: searchParams"));
   }
 
@@ -203,7 +238,7 @@ class LowcodeVueCompileGateTest {
         + "};\n";
     String fixed = LowcodeVueTextUtil.repairMissingGetListSearchParams(script);
     assertTrue(fixed.contains("...lc_lclist_1_prop_defaultQueryParams.value"));
-    assertTrue(fixed.contains("...lc_lclist_1_queryParams"));
+    assertTrue(fixed.contains("Object.entries(lc_lclist_1_queryParams)"));
     assertTrue(fixed.indexOf("const listRequestParams") < fixed.indexOf("params: listRequestParams"));
   }
 
@@ -596,6 +631,30 @@ class LowcodeVueCompileGateTest {
         """;
     String err = validator.validateGeneratedVue(badVue, null, null, null, null);
     assertTrue(err.contains("show-search"), err);
+  }
+
+  @Test
+  void stripLcListShowSearchFalse_removesForbiddenAttrThenValidatorPasses() {
+    LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String template = """
+          <div class="page">
+            <lc-list
+              table-name="lc_test"
+              :show-search="false"
+              :default-query-params="{ status: '1' }"
+            />
+            <lc-list table-name="lc_other" show-search="false" showSearch="false" />
+          </div>
+        """;
+    String fixed = fixer.normalizeTemplateFormBindings(template, null);
+    assertFalse(fixed.contains("show-search"), fixed);
+    assertFalse(fixed.contains("showSearch"), fixed);
+    assertTrue(fixed.contains(":default-query-params"), fixed);
+
+    String vue = "<template>\n" + fixed + "\n</template>\n<script setup>\n</script>\n";
+    assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS,
+        validator.validateGeneratedVue(vue, null, null, null, null));
   }
 
   @Test
@@ -1371,5 +1430,51 @@ class LowcodeVueCompileGateTest {
         """;
 
     assertNull(LowcodeVueTextUtil.detectConstUseBeforeDeclaration(script));
+  }
+
+  @Test
+  void repairStatementIntrudingObjectLiterals_closesObjectBeforeFetchData() {
+    // 复现 Vite: Unexpected token, expected "," —— 对象字面量未闭合就写入语句
+    String script = """
+        const onTreeClick = (node) => {
+          if (lcListRef.value) {
+            lcListRef.value.queryParams = {
+              ...lcListRef.value.queryParams,
+            lcListRef.value.fetchData();
+          }
+        };
+        """;
+
+    assertNotNull(LowcodeVueTextUtil.detectStatementIntrudingObjectLiterals(script));
+
+    String repaired = LowcodeVueTextUtil.repairStatementIntrudingObjectLiterals(script);
+    assertNull(LowcodeVueTextUtil.detectStatementIntrudingObjectLiterals(repaired));
+    assertTrue(repaired.contains("...lcListRef.value.queryParams,"));
+    assertTrue(repaired.contains("lcListRef.value.fetchData();"));
+    // 对象必须在 fetchData 之前闭合；外层 if 的 } 必须保留
+    int closeIdx = repaired.indexOf("};");
+    int fetchIdx = repaired.indexOf("lcListRef.value.fetchData();");
+    assertTrue(closeIdx >= 0 && fetchIdx > closeIdx);
+    assertTrue(repaired.contains("if (lcListRef.value)"));
+    // 修复后 if 块仍有闭合
+    long closeBraceCount = repaired.chars().filter(c -> c == '}').count();
+    long openBraceCount = repaired.chars().filter(c -> c == '{').count();
+    assertEquals(openBraceCount, closeBraceCount);
+  }
+
+  @Test
+  void repairStatementIntrudingObjectLiterals_keepsValidObjectAssign() {
+    String script = """
+        const onTreeClick = (node) => {
+          lcListRef.value.queryParams = {
+            ...lcListRef.value.queryParams,
+            orgId: node.id
+          };
+          lcListRef.value.fetchData();
+        };
+        """;
+
+    assertNull(LowcodeVueTextUtil.detectStatementIntrudingObjectLiterals(script));
+    assertEquals(script.trim(), LowcodeVueTextUtil.repairStatementIntrudingObjectLiterals(script).trim());
   }
 }

@@ -8,7 +8,7 @@ import cache from '@/plugins/cache'
 import { saveAs } from 'file-saver'
 import useUserStore from '@/store/modules/user'
 import usePermissionStore from '@/store/modules/permission'
-import { showWarningOnce } from '@/utils/messageOnce'
+import { showWarningOnce, showAppAccessDeniedDialog } from '@/utils/messageOnce'
 
 let downloadLoadingInstance
 // 是否显示重新登录
@@ -229,7 +229,10 @@ service.interceptors.response.use(res => {
     }
     return Promise.reject(new Error(msg))
   } else if (code === 601) {
-    showWarningOnce(`warn-${msg}`, msg)
+    // 子应用误入主应用：弹可选操作，避免仅 toast 且不跳转
+    if (!showAppAccessDeniedDialog(msg)) {
+      showWarningOnce(`warn-${msg}`, msg)
+    }
     return Promise.reject(new Error(msg))
   } else if (code !== 200) {
     const ignoreGlobalError = res.config.headers?.ignoreGlobalError || res.config.headers?.ignoreglobalerror

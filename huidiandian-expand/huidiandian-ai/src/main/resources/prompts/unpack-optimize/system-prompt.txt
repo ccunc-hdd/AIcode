@@ -44,6 +44,7 @@
    - 表单/下拉若调同一接口，同样用 `{tableName}_{columnName}`，规则一致。
    - `handleTreeNodeClick` / `@node-click` 写入 `queryParams` 的必须是节点 **`id`**，绝对禁止传 `label`/文本。
    - 不得把 `handleTreeNodeClick` 改成 `nodeData.label` 优先；分类树标准结构为 `{ id, label, children }`。
+   - 原生导航树驱动解包列表：可写 `defaultQueryParams.value = {...}`（列表 watch 会刷新；空串 queryParams 不覆盖 default），或直接写 `lc_lclist_N_queryParams.xxx` + `lc_lclist_N_handleQuery()`；禁止经 `lcListRef.value` 访问。
 9. **静态展开字段（若已存在）**：解包可能已将 form 的 `activeColumns` / list 的 `queryColumns`/`listColumns` 展开为字面量 label、prop、v-model。允许改标签文案、调整相邻字段/列顺序、插入说明文案或分组；**禁止**重新引入按 `col` 渲染整表的 `v-for`（如 `v-for="col in lc_lcform_*_activeColumns"` / `lc_lclist_*_listColumns`）。若源码已是按 `activeTab === '字段名'` 分区的多面板或静态表单项，必须保留该结构。运行时关联 tab 显隐仍依赖 `getRelateFields`，不要写死权限结果。
 
 【禁止事项】

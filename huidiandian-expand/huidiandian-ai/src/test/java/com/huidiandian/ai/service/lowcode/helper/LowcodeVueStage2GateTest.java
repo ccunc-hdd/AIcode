@@ -32,6 +32,28 @@ class LowcodeVueStage2GateTest {
     }
 
     @Test
+    void compressor_prefersFrameAbsoluteLineOverScriptRelativeLoc() {
+        // Vite (80:13) 是 script 相对行；frame 的 231| 才是整文件绝对行
+        String raw = "[vue/compiler-sfc] Unexpected token, expected \",\" (80:13)\n\n"
+                + "Page.vue\n"
+                + "231|      lcListRef.value.queryParams = {\n"
+                + "232|        ...lcListRef.value.queryParams,\n"
+                + "233|      lcListRef.value.fetchData();\n";
+        StringBuilder vue = new StringBuilder();
+        for (int i = 1; i <= 235; i++) {
+            if (i == 233) {
+                vue.append("BAD_FETCH\n");
+            } else {
+                vue.append("L").append(i).append("\n");
+            }
+        }
+        String compressed = LowcodeVueBuildErrorCompressor.compress(raw, vue.toString());
+        assertTrue(compressed.contains("约第 231 行附近"));
+        assertTrue(compressed.contains("BAD_FETCH"));
+        assertFalse(compressed.contains("约第 80 行附近"));
+    }
+
+    @Test
     void writeRules_rejectEchartsAndRouterPushAndMock() {
         assertTrue(validator.validateWritePipelineRules(
                 "<script setup>\nimport * as echarts from 'echarts'\n</script>", null)

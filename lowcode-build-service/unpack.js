@@ -386,6 +386,48 @@ function fixLcListTreeHandlers(code, prefix) {
   return code;
 }
 
+/**
+ * 解包后 getList/export：queryParams 空串不得覆盖 defaultQueryParams。
+ * 新版 LcList 已含 omitEmptyQueryValues；旧版/残留裸 spread 在此兜底改写。
+ */
+function fixLcListQueryMerge(code, prefix) {
+  const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const omitFn = `${prefix}omitEmptyQueryValues`;
+  const queryRef = `${prefix}queryParams`;
+  const defaultRef = `${prefix}prop_defaultQueryParams.value`;
+  // 已用 omitEmptyQueryValues / Object.fromEntries 过滤则跳过
+  if (code.includes(`${omitFn}(`) || code.includes(`Object.entries(${queryRef})`)) {
+    return code;
+  }
+  const spreadRe = new RegExp(
+    `\\.\\.\\.(?:\\(${esc(defaultRef)}\\s*\\|\\|\\s*\\{\\}\\)|${esc(defaultRef)})\\s*,\\s*\\.\\.\\.${esc(queryRef)}\\b`,
+    'g'
+  );
+  if (!spreadRe.test(code)) {
+    return code;
+  }
+  spreadRe.lastIndex = 0;
+  let result = code.replace(spreadRe, (match) => match.replace(`...${queryRef}`, `...${omitFn}(${queryRef})`));
+  if (!result.includes(`const ${omitFn}`)) {
+    const helper = `const ${omitFn} = (params) => {\n`
+      + `  const result = {};\n`
+      + `  if (!params) return result;\n`
+      + `  Object.keys(params).forEach(key => {\n`
+      + `    const val = params[key];\n`
+      + `    if (val !== '' && val !== null && val !== undefined) result[key] = val;\n`
+      + `  });\n`
+      + `  return result;\n`
+      + `};\n`;
+    const getListRe = new RegExp(`const ${esc(prefix)}getList\\s*=`);
+    if (getListRe.test(result)) {
+      result = result.replace(getListRe, `${helper}const ${prefix}getList =`);
+    } else {
+      result = helper + result;
+    }
+  }
+  return result;
+}
+
 function parseDefaultExpr(valueNode) {
   // valueNode 为 defineProps 中某 prop 的配置 ObjectExpression / 或简写类型
   if (!valueNode) return 'null';
@@ -537,6 +579,7 @@ function processComponentScript(descriptor, prefix, tagAttrs, tag) {
   }
   if (tag === 'lc-list') {
     bodyCode = fixLcListTreeHandlers(bodyCode, prefix);
+    bodyCode = fixLcListQueryMerge(bodyCode, prefix);
   }
   const combined = (propInit.length ? propInit.join('\n') + '\n' : '') + bodyCode;
 

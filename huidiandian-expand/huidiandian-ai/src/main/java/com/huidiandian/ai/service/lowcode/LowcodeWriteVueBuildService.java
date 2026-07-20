@@ -212,9 +212,11 @@ public class LowcodeWriteVueBuildService {
             String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
             String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
             String style = LowcodeVueTextUtil.extractVueBlock(vueCode, "style");
-            if (StringUtils.isNotEmpty(script)) {
+            // template 规范化不依赖 script（如去掉 show-search=false）
+            if (StringUtils.isNotEmpty(template)) {
                 template = vueScriptFixer.normalizeTemplateFormBindings(template, source);
-
+            }
+            if (StringUtils.isNotEmpty(script)) {
                 script = vueScriptFixer.normalizeGeneratedScript(script, template, null, null, jsonText, services, null, fieldMapping, source, null);
                 script = LowcodeVueTextUtil.hoistRouteAndRouterSetup(script);
                 script = LowcodeVueTextUtil.hoistPropsAndEmits(script);
@@ -226,6 +228,13 @@ public class LowcodeWriteVueBuildService {
                     sb.append("<template>\n").append(template).append("\n</template>\n\n");
                 }
                 sb.append("<script setup>\n").append(script).append("\n</script>\n");
+                if (StringUtils.isNotEmpty(style)) {
+                    sb.append("\n<style scoped>\n").append(style).append("\n</style>\n");
+                }
+                vueCode = sb.toString();
+            } else if (StringUtils.isNotEmpty(template)) {
+                StringBuilder sb = new StringBuilder();
+                sb.append("<template>\n").append(template).append("\n</template>\n\n");
                 if (StringUtils.isNotEmpty(style)) {
                     sb.append("\n<style scoped>\n").append(style).append("\n</style>\n");
                 }
@@ -319,6 +328,7 @@ public class LowcodeWriteVueBuildService {
                         log.warn("静态字段收尾异常（保留当前源码）: {}", fe.getMessage());
                     }
                     vueCode = LowcodeVueTextUtil.rewriteRelativeVueComponentImports(unpackedCode);
+                    vueCode = applyUnpackedListQueryMergeFix(vueCode);
                 }
             }
 
@@ -375,6 +385,24 @@ public class LowcodeWriteVueBuildService {
         ctx.getArtifactStore().setVueArtifact(candidate);
         sseHelper.sendProgress(ctx.getEmitter(), "info",
                 "已保留失败候选 Vue（未通过编译门禁），可人工审阅 ArtifactStore 中的候选源码。");
+    }
+
+    /**
+     * 解包后兜底：getList/export 中空串 queryParams 不得覆盖 defaultQueryParams。
+     */
+    private String applyUnpackedListQueryMergeFix(String vueSource) {
+        if (StringUtils.isEmpty(vueSource)) {
+            return vueSource;
+        }
+        String script = LowcodeVueTextUtil.extractVueBlock(vueSource, "script");
+        if (StringUtils.isEmpty(script)) {
+            return vueSource;
+        }
+        String fixed = LowcodeVueTextUtil.repairGetListEmptyQueryOverride(script);
+        if (fixed.equals(script)) {
+            return vueSource;
+        }
+        return LowcodeVueTextUtil.replaceVueBlockInner(vueSource, "script", fixed);
     }
 
     private void prepareVueArtifactForRun(LowcodeConversionContext ctx, String vueInputDigest) {

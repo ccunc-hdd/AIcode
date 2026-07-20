@@ -520,8 +520,7 @@
         <el-table-column label="物理表" min-width="220">
           <template #default="{ row }">
             <el-select v-if="!row.optionalTable || row.tableName || zoneTableOptions.length"
-              v-model="row.tableName" filterable clearable placeholder="请选择表" style="width: 100%"
-              :filter-method="zoneTableFilterMethod"
+              v-model="row.tableName" filterable clearable placeholder="请选择表（可输入过滤）" style="width: 100%"
               @change="(v) => onZoneTableChange(row, v)">
               <el-option v-for="t in zoneTableOptions" :key="t.value" :label="t.label" :value="t.value" />
             </el-select>
@@ -560,8 +559,7 @@
         <el-table-column label="物理列" min-width="240">
           <template #default="{ row }">
             <el-select v-model="row.physicalColumn" filterable clearable allow-create default-first-option
-              placeholder="请选择物理列" style="width: 100%"
-              :filter-method="sqlPhysicalColumnFilterMethod"
+              placeholder="请选择物理列（可输入过滤）" style="width: 100%"
               @change="(v) => onSqlFieldChange(row, v)">
               <el-option v-for="c in sqlConfirm.allowedColumns" :key="c.value" :label="c.label" :value="c.value" />
             </el-select>
@@ -1089,18 +1087,6 @@ const zoneTableOptions = computed(() => {
   }
   return (zoneConfirm.allowedTables || []).map((t) => ({ value: t, label: t }));
 });
-
-function matchSelectOption(query, option) {
-  const q = String(query ?? '').trim().toLowerCase();
-  if (!q) return true;
-  const label = String(option?.label ?? option?.props?.label ?? '').toLowerCase();
-  const value = String(option?.value ?? option?.props?.value ?? '').toLowerCase();
-  return label.includes(q) || value.includes(q);
-}
-
-// 分区表/物理列：自定义筛选，支持同时按 label 与 value 搜索
-const zoneTableFilterMethod = (query, option) => matchSelectOption(query, option);
-const sqlPhysicalColumnFilterMethod = (query, option) => matchSelectOption(query, option);
 
 const sqlConfirm = reactive({
   open: false,

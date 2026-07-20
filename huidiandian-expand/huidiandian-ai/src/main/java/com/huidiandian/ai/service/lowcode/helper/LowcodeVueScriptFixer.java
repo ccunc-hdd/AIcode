@@ -77,12 +77,19 @@ public class LowcodeVueScriptFixer {
 
         // 兜底清理孤立 reactive 残留字段行
         normalized = LowcodeVueTextUtil.repairOrphanReactiveOpenings(normalized);
+        // 对象字面量未闭合就写入语句（如 queryParams={...x, fetchData()}）→ Vite expected ","
+        normalized = LowcodeVueTextUtil.repairStatementIntrudingObjectLiterals(normalized);
 
         return normalized;
     }
 
     public String normalizeTemplateFormBindings(String template, SysLcPageSource source) {
-        if (StringUtils.isEmpty(template) || !template.toLowerCase().contains("<lc-form")) {
+        if (StringUtils.isEmpty(template)) {
+            return template;
+        }
+        // 确定性去掉 lc-list 上禁止的 show-search=false（AI 常误关内置查询面板）
+        template = LowcodeVueTextUtil.stripForbiddenLcListShowSearchFalse(template);
+        if (!template.toLowerCase().contains("<lc-form")) {
             return template;
         }
 

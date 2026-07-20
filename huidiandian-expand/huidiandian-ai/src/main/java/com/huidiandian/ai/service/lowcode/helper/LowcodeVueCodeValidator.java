@@ -224,6 +224,10 @@ public class LowcodeVueCodeValidator {
             if (StringUtils.isNotEmpty(orphanObjectPropError)) {
                 return orphanObjectPropError;
             }
+            String statementIntrudeError = LowcodeVueTextUtil.detectStatementIntrudingObjectLiterals(scriptBlock);
+            if (StringUtils.isNotEmpty(statementIntrudeError)) {
+                return statementIntrudeError;
+            }
             String vueRouterImportError = LowcodeVueTextUtil.detectMissingVueRouterImports(scriptBlock);
             if (StringUtils.isNotEmpty(vueRouterImportError)) {
                 return vueRouterImportError;

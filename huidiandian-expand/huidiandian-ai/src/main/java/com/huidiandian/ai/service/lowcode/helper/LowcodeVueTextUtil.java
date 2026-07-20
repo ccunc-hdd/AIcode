@@ -282,9 +282,12 @@ public final class LowcodeVueTextUtil {
         normalized = repairScriptTdzOrder(normalized);
         normalized = repairOrphanFormReactiveOpenings(normalized);
         normalized = repairDuplicateObjectPropertyLines(normalized);
+        normalized = repairStatementIntrudingObjectLiterals(normalized);
         normalized = deduplicateConstDeclarations(normalized);
         // 解包列表 getList 内请求参数局部变量被误删时补回
         normalized = repairMissingGetListSearchParams(normalized);
+        // 解包列表 getList/export：空串 queryParams 不得覆盖 defaultQueryParams
+        normalized = repairGetListEmptyQueryOverride(normalized);
         // 解包列表左树点击 handler 被 AI 改样式时误删 queryParams 传参时补回
         normalized = repairUnpackedTreeClickHandlers(normalized);
         // 解包后 lcListRef 绑定 div，经 ref 访问 lc_lclist_N_* 无效，改回同作用域直接调用
@@ -2387,10 +2390,14 @@ public final class LowcodeVueTextUtil {
                 } else {
                     defaultEntryExpr = "..." + prefix + "prop_defaultQueryParams.value";
                 }
+                String queryEntryExpr = filteredQueryParamsSpread(queryParamsExpr);
 
                 String newInner;
                 if (innerTrim.isEmpty()) {
-                    newInner = leading + defaultEntryExpr + trailing;
+                    newInner = leading + defaultEntryExpr + ", " + queryEntryExpr + trailing;
+                } else if (innerTrim.equals("..." + queryParamsExpr)
+                        || innerTrim.equals("..." + queryParamsExpr + ",")) {
+                    newInner = leading + defaultEntryExpr + ", " + queryEntryExpr + trailing;
                 } else {
                     // 保证用逗号分隔；如果 original inner 已经带了首个逗号，这里仍会多一个，但通常 innerTrim 不是以逗号开头
                     newInner = leading + defaultEntryExpr + ", " + innerTrim + trailing;
@@ -2417,11 +2424,12 @@ public final class LowcodeVueTextUtil {
                     }
                     if (prefix.isEmpty()) {
                         inject = indent + "    const " + varName
-                                + " = { ...(props.defaultQueryParams || {}), ..." + queryParamsExpr + " };\n";
+                                + " = { ...(props.defaultQueryParams || {}), "
+                                + filteredQueryParamsSpread(queryParamsExpr) + " };\n";
                     } else {
                         inject = indent + "    const " + varName + " = {\n"
                                 + indent + "      ..." + prefix + "prop_defaultQueryParams.value,\n"
-                                + indent + "      ..." + queryParamsExpr + "\n"
+                                + indent + "      " + filteredQueryParamsSpread(queryParamsExpr) + "\n"
                                 + indent + "    };\n";
                     }
                     String newBody = body.substring(0, insertInBody) + inject + body.substring(insertInBody);
@@ -2434,11 +2442,12 @@ public final class LowcodeVueTextUtil {
             }
             if (prefix.isEmpty()) {
                 inject = indent + "  const " + varName
-                        + " = { ...(props.defaultQueryParams || {}), ..." + queryParamsExpr + " };\n";
+                        + " = { ...(props.defaultQueryParams || {}), "
+                        + filteredQueryParamsSpread(queryParamsExpr) + " };\n";
             } else {
                 inject = indent + "  const " + varName + " = {\n"
                         + indent + "    ..." + prefix + "prop_defaultQueryParams.value,\n"
-                        + indent + "    ..." + queryParamsExpr + "\n"
+                        + indent + "    " + filteredQueryParamsSpread(queryParamsExpr) + "\n"
                         + indent + "  };\n";
             }
             out.append(script, last, bodyStart);
@@ -2451,6 +2460,45 @@ public final class LowcodeVueTextUtil {
         }
         out.append(script, last, script.length());
         return out.toString();
+    }
+
+    /**
+     * 空串 queryParams 不覆盖 defaultQueryParams（与 tansParams 跳过空串语义对齐）。
+     * 覆盖解包后 getList / export 中 {@code ...defaultQueryParams, ...queryParams} 裸合并。
+     */
+    public static String repairGetListEmptyQueryOverride(String script) {
+        if (StringUtils.isEmpty(script) || !script.contains("defaultQueryParams") || !script.contains("queryParams")) {
+            return script;
+        }
+        Pattern spreadPattern = Pattern.compile(
+                "\\.\\.\\.("
+                        + "(?:\\((?:lc_lclist_\\d+_)?prop_defaultQueryParams\\.value\\s*\\|\\|\\s*\\{\\}\\))"
+                        + "|(?:(?:lc_lclist_\\d+_)?prop_defaultQueryParams\\.value)"
+                        + "|(?:\\(props\\.defaultQueryParams\\s*\\|\\|\\s*\\{\\}\\))"
+                        + "|(?:props\\.defaultQueryParams)"
+                        + ")\\s*,\\s*"
+                        + "\\.\\.\\.((?:lc_lclist_\\d+_)?queryParams)\\b");
+        Matcher matcher = spreadPattern.matcher(script);
+        StringBuffer sb = new StringBuffer();
+        boolean changed = false;
+        while (matcher.find()) {
+            String defaultExpr = matcher.group(1);
+            String queryExpr = matcher.group(2);
+            String replacement = "..." + defaultExpr + ", " + filteredQueryParamsSpread(queryExpr);
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+            changed = true;
+        }
+        if (!changed) {
+            return script;
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
+    /** {@code ...Object.fromEntries(Object.entries(query).filter(...))} */
+    private static String filteredQueryParamsSpread(String queryParamsExpr) {
+        return "...Object.fromEntries(Object.entries(" + queryParamsExpr
+                + ").filter(([, v]) => v !== '' && v != null && v !== undefined))";
     }
 
     private static final Pattern UNPACKED_TREE_CLICK_HANDLER = Pattern.compile("(lc_lclist_\\d+)_handleTreeNodeClick");
@@ -2860,6 +2908,159 @@ public final class LowcodeVueTextUtil {
         return sb.toString();
     }
 
+    /**
+     * 去掉 lc-list 上禁止的 {@code show-search=false} / {@code :show-search="false"} 等写法。
+     * <p>
+     * lc-list 内置查询面板默认开启；AI 常误关后外挂查询栏，静态校验会失败。确定性删除该属性即可恢复默认。
+     */
+    public static String stripForbiddenLcListShowSearchFalse(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return template;
+        }
+        if (!SHOW_SEARCH_FALSE_ATTR.matcher(template).find()) {
+            return template;
+        }
+        return SHOW_SEARCH_FALSE_ATTR.matcher(template).replaceAll("");
+    }
+
+    private static final Pattern SHOW_SEARCH_FALSE_ATTR = Pattern.compile(
+            "\\s*(?::show-search|show-search|:showSearch|showSearch)\\s*=\\s*(?:[\"']false[\"']|false)(?=[\\s/>]|$)",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern OBJECT_LITERAL_ASSIGN_OPEN_LINE = Pattern.compile(
+            "^[ \\t]*(?:(?:const|let|var)\\s+)?[\\w$.\\[\\]]+\\s*=\\s*\\{[ \\t]*$");
+    private static final Pattern OBJECT_SPREAD_LINE = Pattern.compile("^[ \\t]*\\.\\.\\.");
+    private static final Pattern STATEMENT_CALL_LINE = Pattern.compile(
+            "^[ \\t]*[\\w$.]+\\([^\\n]*\\);[ \\t]*(?://.*)?$");
+
+    /**
+     * 检测对象字面量内误写入语句（如 {@code fetchData();}），将导致 Vite Unexpected token, expected ","。
+     */
+    public static String detectStatementIntrudingObjectLiterals(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return null;
+        }
+        int idx = findStatementIntrudingObjectLiteral(script);
+        if (idx < 0) {
+            return null;
+        }
+        String[] lines = script.split("\\R", -1);
+        String line = lines[idx].trim();
+        return "对象字面量内误写入语句（" + truncateForMsg(line, 60)
+                + "），将导致 Vite Unexpected token, expected \",\"";
+    }
+
+    /**
+     * 修复对象赋值未闭合就写入语句的残缺结构：
+     * {@code x = { ...x, stmt(); }} → {@code x = { ...x }; stmt();}
+     */
+    public static String repairStatementIntrudingObjectLiterals(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String result = script;
+        boolean changed;
+        do {
+            changed = false;
+            String[] lines = result.split("\\R", -1);
+            int stmtLine = findStatementIntrudingObjectLiteral(result);
+            if (stmtLine < 0) {
+                break;
+            }
+            int openLine = findObjectAssignOpenLineAbove(lines, stmtLine);
+            if (openLine < 0) {
+                break;
+            }
+            String openIndent = leadingIndent(lines[openLine]);
+            List<String> out = new ArrayList<>();
+            for (int i = 0; i < lines.length; i++) {
+                if (i == stmtLine) {
+                    out.add(openIndent + "};");
+                }
+                out.add(lines[i]);
+            }
+            result = String.join("\n", out);
+            changed = true;
+        } while (changed);
+        return result;
+    }
+
+    private static int findStatementIntrudingObjectLiteral(String script) {
+        String[] lines = script.split("\\R", -1);
+        int depth = 0;
+        int objectOpenDepth = -1;
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            String trimmed = line.trim();
+            if (objectOpenDepth < 0 && OBJECT_LITERAL_ASSIGN_OPEN_LINE.matcher(line).matches()) {
+                // 进入对象赋值体；开口行的 { 计入 depth+1
+                depth = applyLineBraceDelta(line, depth, null);
+                objectOpenDepth = depth;
+                continue;
+            }
+            if (objectOpenDepth < 0) {
+                depth = applyLineBraceDelta(line, depth, null);
+                continue;
+            }
+            if (trimmed.isEmpty() || trimmed.startsWith("//") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
+                depth = applyLineBraceDelta(line, depth, null);
+                if (depth < objectOpenDepth) {
+                    objectOpenDepth = -1;
+                }
+                continue;
+            }
+            if (OBJECT_SPREAD_LINE.matcher(line).find() || isLikelyObjectPropertyLine(line)
+                    || ORPHAN_OBJECT_SHORTHAND_LINE.matcher(line).matches()) {
+                depth = applyLineBraceDelta(line, depth, null);
+                if (depth < objectOpenDepth) {
+                    objectOpenDepth = -1;
+                }
+                continue;
+            }
+            if (STATEMENT_CALL_LINE.matcher(line).matches()) {
+                return i;
+            }
+            // 赋值语句侵入：foo.bar = ...（仍在对象体内）
+            if (!ORPHAN_REACTIVE_TAIL_LINE.matcher(line).matches()
+                    && depth >= objectOpenDepth && !trimmed.startsWith("}")
+                    && trimmed.matches("[\\w$.]+\\s*=\\s*.+") && !trimmed.contains(":")) {
+                return i;
+            }
+            depth = applyLineBraceDelta(line, depth, null);
+            if (depth < objectOpenDepth) {
+                objectOpenDepth = -1;
+            }
+        }
+        return -1;
+    }
+
+    private static int findObjectAssignOpenLineAbove(String[] lines, int stmtLine) {
+        for (int i = stmtLine - 1; i >= 0; i--) {
+            if (OBJECT_LITERAL_ASSIGN_OPEN_LINE.matcher(lines[i]).matches()) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    private static String leadingIndent(String line) {
+        if (line == null) {
+            return "";
+        }
+        int i = 0;
+        while (i < line.length() && (line.charAt(i) == ' ' || line.charAt(i) == '\t')) {
+            i++;
+        }
+        return line.substring(0, i);
+    }
+
+    private static String truncateForMsg(String text, int max) {
+        if (text == null || text.length() <= max) {
+            return text;
+        }
+        return text.substring(0, max) + "…";
+    }
+
     private static boolean isLikelyObjectPropertyLine(String line) {
         if (StringUtils.isEmpty(line)) {
             return false;
@@ -2875,6 +3076,9 @@ public final class LowcodeVueTextUtil {
     }
 
     private static void clearKeyMapsAboveDepth(Map<Integer, Map<String, Integer>> keyLineByDepth, int depth) {
+        if (keyLineByDepth == null) {
+            return;
+        }
         keyLineByDepth.entrySet().removeIf(e -> e.getKey() > depth);
     }
 
@@ -3932,93 +4136,6 @@ public final class LowcodeVueTextUtil {
             }
         }
         return false;
-    }
-
-    private static int braceDepthAt(String script, int pos) {
-        if (StringUtils.isEmpty(script) || pos <= 0) {
-            return 0;
-        }
-        int limit = Math.min(pos, script.length());
-        int depth = 0;
-        boolean inSingle = false;
-        boolean inDouble = false;
-        boolean inTemplate = false;
-        boolean inLineComment = false;
-        boolean inBlockComment = false;
-        boolean escape = false;
-        for (int i = 0; i < limit; i++) {
-            char c = script.charAt(i);
-            char next = i + 1 < limit ? script.charAt(i + 1) : '\0';
-            if (inLineComment) {
-                if (c == '\n' || c == '\r') {
-                    inLineComment = false;
-                }
-                continue;
-            }
-            if (inBlockComment) {
-                if (c == '*' && next == '/') {
-                    inBlockComment = false;
-                    i++;
-                }
-                continue;
-            }
-            if (escape) {
-                escape = false;
-                continue;
-            }
-            if (inSingle) {
-                if (c == '\\') {
-                    escape = true;
-                } else if (c == '\'') {
-                    inSingle = false;
-                }
-                continue;
-            }
-            if (inDouble) {
-                if (c == '\\') {
-                    escape = true;
-                } else if (c == '"') {
-                    inDouble = false;
-                }
-                continue;
-            }
-            if (inTemplate) {
-                if (c == '\\') {
-                    escape = true;
-                } else if (c == '`') {
-                    inTemplate = false;
-                }
-                continue;
-            }
-            if (c == '/' && next == '/') {
-                inLineComment = true;
-                i++;
-                continue;
-            }
-            if (c == '/' && next == '*') {
-                inBlockComment = true;
-                i++;
-                continue;
-            }
-            if (c == '\'') {
-                inSingle = true;
-                continue;
-            }
-            if (c == '"') {
-                inDouble = true;
-                continue;
-            }
-            if (c == '`') {
-                inTemplate = true;
-                continue;
-            }
-            if (c == '{') {
-                depth++;
-            } else if (c == '}') {
-                depth = Math.max(0, depth - 1);
-            }
-        }
-        return depth;
     }
 
     /** 对象属性键 {@code name:} 不是对绑定的引用，避免误报 TDZ。 */
