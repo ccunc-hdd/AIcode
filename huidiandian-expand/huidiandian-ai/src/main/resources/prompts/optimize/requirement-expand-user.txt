@@ -9,6 +9,7 @@
 ### 3. 字段对照（理解中文用，写物理名时抄方括号内英文）
 {field_names}
 
+{style_context}
 ### 3.1 当前页面身份（扩写定位用；勿把未提及功能写进清单）
 {page_identity_context}
 

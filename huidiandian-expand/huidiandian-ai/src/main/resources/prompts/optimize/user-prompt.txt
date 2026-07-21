@@ -29,6 +29,7 @@
 
 {lc_list_slot_context}
 {tree_click_context}
+{style_context}
 {data_service_context}
 ### 2.7 子系统关联结构与页面目录（补充；禁止与 2.4/2.6 重复抄录）
 本节只补「项目结构」缺口，**字段英文名仍以 2.4 为唯一权威**；主表 input-relate 目标表与现有 SQL 仍以 2.6 为准，此处不重复粘贴主表全字段、不重复粘贴数据服务 SQL。

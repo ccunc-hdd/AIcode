@@ -1,12 +1,10 @@
 <template>
 
   <div class="report-portal-page">
-      <!-- 业务区域：左侧导航树区域 -->
+      <!-- 业务区域：左侧报送导航树 -->
       <!-- NATIVE_BLOCK: left_nav -->
       <div class="zone-left_nav">
-        <div class="nav-tree-header">
-          <h3>报送导航</h3>
-        </div>
+        <div class="nav-tree-header">报送导航</div>
         <el-tree
           ref="navTreeRef"
           :data="navTreeData"
@@ -14,24 +12,23 @@
           node-key="id"
           highlight-current
           default-expand-all
-          @node-click="handleNavTreeNodeClick"
-          class="custom-nav-tree"
+          @node-click="handleNavNodeClick"
         >
           <template #default="{ node, data }">
             <div v-if="data.type === 'year'" class="tree-year-node">
-              <span class="year-label">{{ (data.label == null || data.label === 'null') ? '--' : data.label }}</span>
+              <span class="year-label">{{ data.label }}</span>
             </div>
             <div v-else class="tree-type-card">
               <div class="type-card-left">
-                <span class="type-name">{{ (data.label == null || data.label === 'null') ? '--' : data.label }}</span>
+                <span class="type-name">{{ data.label }}</span>
               </div>
               <div class="type-card-right">
                 <el-tag
                   :type="getStatusTagType(data.status)"
                   size="small"
-                  class="status-tag"
+                  effect="plain"
                 >
-                  {{ (data.status != null && data.status !== 'null') ? data.status : '未开始' }}
+                  {{ data.statusLabel }}
                 </el-tag>
               </div>
             </div>
@@ -40,17 +37,19 @@
       </div>
       <!-- /NATIVE_BLOCK -->
   
-      <!-- 业务区域：右侧主内容区域 -->
+      <!-- 业务区域：右侧报送数据管理区 -->
       <!-- BLOCK: right_main -->
       <div class="zone-right_main">
         <!-- 业务区域：查询条件与操作按钮区 -->
         <!-- NATIVE_BLOCK: right_query -->
         <div class="zone-right_query">
+          <div class="query-toolbar-row">
   
+          </div>
         </div>
         <!-- /NATIVE_BLOCK -->
   
-        <!-- 业务区域：数据分页列表区 -->
+        <!-- 业务区域：报送数据分页列表区 -->
         <!-- LC_BLOCK: right_list -->
         <div class="zone-right_list">
           <div ref="lcListRef" class="lc_lclist-wrapper lc_lclist_1-wrapper">
@@ -219,32 +218,23 @@
               <el-col
                 v-for="row in lc_lclist_1_dataList"
                 :key="row.id"
-                :xs="24"
-                :sm="24"
-                :md="24"
-                :lg="24"
+                :xs="lc_lclist_1_prop_layoutMode === 'compact' ? 24 : 24"
+                :sm="lc_lclist_1_prop_layoutMode === 'compact' ? 24 : 12"
+                :md="lc_lclist_1_prop_layoutMode === 'compact' ? 24 : 8"
+                :lg="lc_lclist_1_prop_layoutMode === 'compact' ? 24 : 6"
                 style="margin-bottom: 20px;"
               >
                 <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': lc_lclist_1_isSelected(row) }">
-                  <div v-if="lc_lclist_1_canOperate && lc_lclist_1_shouldShowRowButton('edit', row)" class="card-top-right-edit">
-                    <el-button
-                      type="primary"
-                      plain
-                      size="small"
-                      icon="Edit"
-                      @click.stop="lc_lclist_1_handleEdit(row)"
-                    >修改</el-button>
-                  </div>
                   <div class="card-content-click-area" @click="lc_lclist_1_handleCardClick(row)" @dblclick.stop="lc_lclist_1_canOperate && lc_lclist_1_shouldShowRowButton('edit', row) && lc_lclist_1_handleEdit(row)">
                     <div class="card-header-title">
-                      {{ lc_lclist_1_listColumns.length > 0 ? (lc_lclist_1_isOptionsField(lc_lclist_1_listColumns[0]) ? lc_lclist_1_getLabel(lc_lclist_1_fieldOptions[lc_lclist_1_listColumns[0].columnName], row[lc_lclist_1_listColumns[0].columnName]) : (row[lc_lclist_1_listColumns[0].columnName] !== null ? row[lc_lclist_1_listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
+                      {{ lc_lclist_1_listColumns.length > 0 ? (lc_lclist_1_isOptionsField(lc_lclist_1_listColumns[0]) ? lc_lclist_1_getLabel(lc_lclist_1_fieldOptions[lc_lclist_1_listColumns[0].columnName], row[lc_lclist_1_listColumns[0].columnName]) : (((row[lc_lclist_1_listColumns[0].columnName] == null || row[lc_lclist_1_listColumns[0].columnName] === '' || row[lc_lclist_1_listColumns[0].columnName] === 'null') ? ('记录 ID: ' + row.id) : row[lc_lclist_1_listColumns[0].columnName]))) : ('记录 ID: ' + row.id) }}
                     </div>
                     <div class="card-fields">
                       <div v-for="col in lc_lclist_1_listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line">
                         <span class="card-field-label">{{ col.columnComment }}: </span>
                         <span class="card-field-value">
                           <span v-if="lc_lclist_1_isOptionsField(col)">{{ lc_lclist_1_getLabel(lc_lclist_1_fieldOptions[col.columnName], row[col.columnName]) }}</span>
-                          <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
+                          <span v-else>{{ (row[col.columnName] == null || row[col.columnName] === '' || row[col.columnName] === 'null') ? '-' : row[col.columnName] }}</span>
                         </span>
                       </div>
                     </div>
@@ -529,10 +519,15 @@
   import { getCustomDetailPage } from '@/api/lowCode/dynamicPage';
   const router = useRouter();
   const defaultQueryParams = ref({});
+  
   const lc_lclist_1_prop_tableName = ref("lc_jcxxtbjd")
   const lc_lclist_1_prop_serviceCode = ref('')
   const lc_lclist_1_prop_formPath = ref('')
-  const lc_lclist_1_prop_formOpenType = ref('dialog')
+  const lc_lclist_1_prop_formOpenType = ref("dialog")
+  const lc_lclist_1_prop_labelsMap = ref((() => ({}))())
+  const lc_lclist_1_prop_defaultQueryParams = computed(() => __unpackNormalizeProp("defaultQueryParams", defaultQueryParams))
+  const lc_lclist_1_prop_pageSize = ref(10)
+  const lc_lclist_1_prop_extraFormData = ref((() => ({}))())
   const lc_lclist_1_prop_showTree = ref(false)
   const lc_lclist_1_prop_treeTableName = ref('')
   const lc_lclist_1_prop_treeRelationField = ref('categoryId')
@@ -544,19 +539,36 @@
   const lc_lclist_1_prop_treeTitle = ref('组织与分类架构')
   const lc_lclist_1_prop_customColumns = ref((() => null)())
   const lc_lclist_1_prop_customQueryColumns = ref((() => null)())
-  const lc_lclist_1_prop_labelsMap = ref((() => ({}))())
   const lc_lclist_1_prop_viewType = ref("card")
   const lc_lclist_1_prop_showOperations = ref(false)
-  const lc_lclist_1_prop_defaultQueryParams = computed(() => __unpackNormalizeProp("defaultQueryParams", defaultQueryParams))
-  const lc_lclist_1_prop_toolbarButtons = computed(() => __unpackNormalizeProp("toolbarButtons", []))
+  const lc_lclist_1_prop_toolbarButtons = ref((() => ['add', 'edit', 'copy', 'batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit'])())
   const lc_lclist_1_prop_showAdvanced = ref(true)
-  const lc_lclist_1_prop_rowButtons = computed(() => __unpackNormalizeProp("rowButtons", []))
-  const lc_lclist_1_prop_showSearch = computed(() => __unpackNormalizeProp("showSearch", true))
-  const lc_lclist_1_prop_showToolbar = computed(() => __unpackNormalizeProp("showToolbar", false))
+  const lc_lclist_1_prop_rowButtons = ref((() => ['view', 'edit', 'delete', 'submit', 'audit'])())
+  const lc_lclist_1_prop_showSearch = ref(true)
+  const lc_lclist_1_prop_showToolbar = ref(true)
   const lc_lclist_1_prop_showPagination = ref(true)
-  const lc_lclist_1_prop_pageSize = ref(10)
   const lc_lclist_1_prop_layoutMode = ref('standard')
-  const lc_lclist_1_prop_extraFormData = ref((() => ({}))())
+  const lc_lclist_1_customDetailRoutePath = ref('');
+  const lc_lclist_1_router = useRouter();
+  const lc_lclist_1_loading = ref(false);
+  const lc_lclist_1_dataList = ref([]);
+  const lc_lclist_1_total = ref(0);
+  const lc_lclist_1_selectedRows = ref([]);
+  
+  const lc_lclist_1_queryParams = reactive({
+    pageNum: 1,
+    pageSize: lc_lclist_1_prop_pageSize.value
+  });
+  
+  const lc_lclist_1_formDialog = reactive({
+    open: false,
+    title: '表单详情',
+    path: '',
+    mode: 'view',
+    id: null,
+    extraData: {}
+  });
+  
   const lc_lclist_1_queryColumns = ref([]);
   const lc_lclist_1_listColumns = ref([]);
   const lc_lclist_1_getDefaultLabel = type => {
@@ -584,6 +596,174 @@
     return labels[type] || type;
   };
   
+  const lc_lclist_1_getActionTableName = () => {
+    if (lc_lclist_1_prop_tableName.value) return lc_lclist_1_prop_tableName.value;
+    if (lc_lclist_1_prop_formPath.value) {
+      // 试图从 /dynamic/lc_cgd/form 解析出物理表名 lc_cgd
+      const match = lc_lclist_1_prop_formPath.value.match(/\/dynamic\/([a-zA-Z0-9_]+)/);
+      if (match && match[1]) return match[1];
+  
+      // 如果形式就是表名，直接返回
+      if (!lc_lclist_1_prop_formPath.value.includes('/')) return lc_lclist_1_prop_formPath.value;
+    }
+    return '';
+  };
+  
+  const lc_lclist_1_getRoutePath = path => {
+    const appId = sessionStorage.getItem('App-Id');
+    return appId ? `/app/${appId}${path}` : path;
+  };
+  
+  const lc_lclist_1_resolveFormPath = (mode, row = {}) => {
+    let path = lc_lclist_1_prop_formPath.value;
+  
+    // 1. 若 formPath 为空，优先使用自定义详情页路由；若都为空则使用默认的表单页
+    if (!path) {
+      if (lc_lclist_1_customDetailRoutePath.value) {
+        path = lc_lclist_1_customDetailRoutePath.value;
+      } else if (lc_lclist_1_prop_tableName.value) {
+        path = `/dynamic/${lc_lclist_1_prop_tableName.value}/form`;
+      }
+    }
+    if (!path) return '';
+  
+    // 2. 如果只是表名，自动包装为标准的低代码动态路由
+    if (!path.includes('/')) {
+      path = `/dynamic/${path}/form`;
+    }
+  
+    // 3. 处理参数占位符替换
+    let targetPath = path;
+    if (targetPath.includes(':mode')) {
+      targetPath = targetPath.replace(':mode', mode);
+    }
+    if (targetPath.includes(':id') && row.id) {
+      targetPath = targetPath.replace(':id', row.id);
+    }
+  
+    // 4. 若无问号，智能补全基础 Query
+    if (!targetPath.includes('?')) {
+      if (mode === 'add') {
+        targetPath += `?mode=${mode}`;
+      } else if (row.id) {
+        targetPath += `?id=${row.id}&mode=${mode}`;
+      }
+    }
+    return targetPath;
+  };
+  
+  const lc_lclist_1_openForm = (mode, row = {}) => {
+    const path = lc_lclist_1_resolveFormPath(mode, row);
+    if (!path) return;
+    if (lc_lclist_1_prop_formOpenType.value === 'dialog') {
+      const rendererPath = path.split('?')[0];
+      lc_lclist_1_formDialog.title = mode === 'add' ? '新增数据' : mode === 'edit' ? '修改数据' : mode === 'copy' ? '复制数据' : '数据详情';
+      lc_lclist_1_formDialog.path = rendererPath;
+      lc_lclist_1_formDialog.mode = mode;
+      lc_lclist_1_formDialog.id = row.id || null;
+      lc_lclist_1_formDialog.extraData = lc_lclist_1_prop_extraFormData.value || {};
+      lc_lclist_1_formDialog.open = true;
+    } else if (lc_lclist_1_prop_formOpenType.value === 'router') {
+      lc_lclist_1_router.push(lc_lclist_1_getRoutePath(path));
+    } else if (lc_lclist_1_prop_formOpenType.value === '_blank') {
+      const resolved = lc_lclist_1_router.resolve(lc_lclist_1_getRoutePath(path));
+      window.open(resolved.href, '_blank');
+    }
+  };
+  
+  const lc_lclist_1_omitEmptyQueryValues = params => {
+    const result = {};
+    if (!params) return result;
+    Object.keys(params).forEach(key => {
+      const val = params[key];
+      if (val !== '' && val !== null && val !== undefined) {
+        result[key] = val;
+      }
+    });
+    return result;
+  };
+  
+  const lc_lclist_1_getList = async () => {
+    lc_lclist_1_loading.value = true;
+    try {
+      // A. 数据服务接口模式
+      if (lc_lclist_1_prop_serviceCode.value) {
+        const payload = {
+          page: lc_lclist_1_queryParams.pageNum,
+          perPage: lc_lclist_1_queryParams.pageSize,
+          ...lc_lclist_1_prop_defaultQueryParams.value,
+          ...lc_lclist_1_omitEmptyQueryValues(lc_lclist_1_queryParams)
+        };
+        const res = await request({
+          url: `/api/lc/data-service/${lc_lclist_1_prop_serviceCode.value}`,
+          method: 'post',
+          data: payload
+        });
+        if (res.code === 200) {
+          const rows = Array.isArray(res.data) ? res.data : res.rows || res.data && (res.data.records || res.data.list) || [];
+          lc_lclist_1_dataList.value = rows;
+          lc_lclist_1_total.value = res.total || res.data && res.data.total || (Array.isArray(res.data) ? res.data.length : 0) || 0;
+  
+          // 兜底机制：若未配置列且列表有数据，自动通过第一行返回数据的 key 推导生成列
+          if (lc_lclist_1_listColumns.value.length === 0 && rows.length > 0) {
+            const firstRow = rows[0];
+            lc_lclist_1_listColumns.value = Object.keys(firstRow).filter(key => !['id', 'createTime', 'updateTime', 'delFlag'].includes(key)).map(key => ({
+              columnName: key,
+              columnComment: lc_lclist_1_prop_labelsMap.value[key] || key,
+              componentType: 'text'
+            }));
+          }
+        }
+      }
+      // B. 传统物理表 CRUD 模式
+      else if (lc_lclist_1_prop_tableName.value) {
+        const res = await request({
+          url: `/lowCode/data/${lc_lclist_1_prop_tableName.value}/list`,
+          method: 'get',
+          params: {
+            ...lc_lclist_1_prop_defaultQueryParams.value,
+            ...lc_lclist_1_omitEmptyQueryValues(lc_lclist_1_queryParams)
+          }
+        });
+        if (res.code === 200) {
+          lc_lclist_1_dataList.value = Array.isArray(res.data) ? res.data : res.rows || res.data && (res.data.records || res.data.list) || [];
+          lc_lclist_1_total.value = res.total || (Array.isArray(res.data) ? res.data.length : 0) || res.data && res.data.total || 0;
+        }
+      }
+    } catch (e) {
+      console.error('获取列表数据失败:', e);
+    } finally {
+      lc_lclist_1_loading.value = false;
+    }
+  };
+  
+  const lc_lclist_1_handleAdd = () => lc_lclist_1_openForm('add');
+  const lc_lclist_1_handleEdit = row => lc_lclist_1_openForm('edit', row);
+  const lc_lclist_1_handleCopy = row => lc_lclist_1_openForm('copy', row);
+  const lc_lclist_1_handleBatchDelete = async () => {
+    const actionTable = lc_lclist_1_getActionTableName();
+    if (lc_lclist_1_selectedRows.value.length === 0 || !actionTable) return;
+    const ids = lc_lclist_1_selectedRows.value.map(row => row.id).filter(Boolean);
+    try {
+      await ElMessageBox.confirm(`确认批量删除选中的 ${ids.length} 条数据吗？`, '系统提示', {
+        confirmButtonText: '确定',
+        cancelButtonText: '取消',
+        type: 'warning'
+      });
+      const res = await request({
+        url: `/lowCode/data/${actionTable}/batchDelete`,
+        method: 'post',
+        data: ids
+      });
+      if (res.code === 200) {
+        ElMessage.success('批量删除成功');
+        lc_lclist_1_selectedRows.value = [];
+        lc_lclist_1_getList();
+      }
+    } catch (e) {
+      if (e !== 'cancel') console.error('批量删除异常:', e);
+    }
+  };
   
   function __unpackNormalizeProp(propName, val) {
     const v = unref(val);
@@ -606,279 +786,233 @@
     label: 'label',
     children: 'children'
   };
-  const INFOTYPE_LIST = ['基础信息报送', '年度改造计划报送', '一季度信息报送', '二季度信息报送', '三季度信息报送', '四季度信息报送', '年度验收信息报送'];
-  const MODULE_BUTTONS_MAP = {
+  const infotypeList = ['基础信息报送', '年度改造计划报送', '一季度信息报送', '二季度信息报送', '三季度信息报送', '四季度信息报送', '年度验收信息报送'];
+  const moduleMap = {
     '基础信息报送': [{
       label: '机构基础信息',
-      tabKey: 'module_jcjcsj'
+      tab: 'module_1'
     }, {
       label: '系统基础信息',
-      tabKey: 'module_xtjcsj'
+      tab: 'module_2'
     }, {
       label: '资源基础信息',
-      tabKey: 'module_zyjcsj'
+      tab: 'module_3'
     }],
     '年度改造计划报送': [{
       label: '投入计划',
-      tabKey: 'module_trjh'
+      tab: 'module_4'
     }, {
       label: '资源采购计划',
-      tabKey: 'module_zycgjh'
+      tab: 'module_5'
     }, {
       label: '系统改造计划',
-      tabKey: 'module_xtgjjh'
+      tab: 'module_6'
     }, {
       label: '其它任务计划',
-      tabKey: 'module_qtrwjh'
+      tab: 'module_7'
     }],
     '一季度信息报送': [{
       label: '总体进展',
-      tabKey: 'module_ztjz'
+      tab: 'module_8'
     }, {
       label: '存量替代情况',
-      tabKey: 'module_cltdqk'
+      tab: 'module_9'
     }, {
       label: '系统替代情况',
-      tabKey: 'module_xttdqk'
+      tab: 'module_10'
     }, {
       label: '产品使用问题台账',
-      tabKey: 'module_cpsywttz'
+      tab: 'module_11'
     }, {
       label: '开源技术使用情况',
-      tabKey: 'module_kyjssyqk'
+      tab: 'module_12'
     }],
     '二季度信息报送': [{
       label: '总体进展',
-      tabKey: 'module_ztjz'
+      tab: 'module_8'
     }, {
       label: '存量替代情况',
-      tabKey: 'module_cltdqk'
+      tab: 'module_9'
     }, {
       label: '系统替代情况',
-      tabKey: 'module_xttdqk'
+      tab: 'module_10'
     }, {
       label: '产品使用问题台账',
-      tabKey: 'module_cpsywttz'
+      tab: 'module_11'
     }, {
       label: '开源技术使用情况',
-      tabKey: 'module_kyjssyqk'
+      tab: 'module_12'
     }],
     '三季度信息报送': [{
       label: '总体进展',
-      tabKey: 'module_ztjz'
+      tab: 'module_8'
     }, {
       label: '存量替代情况',
-      tabKey: 'module_cltdqk'
+      tab: 'module_9'
     }, {
       label: '系统替代情况',
-      tabKey: 'module_xttdqk'
+      tab: 'module_10'
     }, {
       label: '产品使用问题台账',
-      tabKey: 'module_cpsywttz'
+      tab: 'module_11'
     }, {
       label: '开源技术使用情况',
-      tabKey: 'module_kyjssyqk'
+      tab: 'module_12'
     }],
     '四季度信息报送': [{
       label: '总体进展',
-      tabKey: 'module_ztjz'
+      tab: 'module_8'
     }, {
       label: '存量替代情况',
-      tabKey: 'module_cltdqk'
+      tab: 'module_9'
     }, {
       label: '系统替代情况',
-      tabKey: 'module_xttdqk'
+      tab: 'module_10'
     }, {
       label: '产品使用问题台账',
-      tabKey: 'module_cpsywttz'
+      tab: 'module_11'
     }, {
       label: '开源技术使用情况',
-      tabKey: 'module_kyjssyqk'
+      tab: 'module_12'
     }],
     '年度验收信息报送': [{
       label: '信创工作完成情况',
-      tabKey: 'module_xcgzwcqk'
+      tab: 'module_13'
     }, {
       label: '设备采购比例完成情况',
-      tabKey: 'module_sbcgblwcqk'
+      tab: 'module_14'
     }, {
       label: '年度任务指标完成情况',
-      tabKey: 'module_ndrwzbwcqk'
+      tab: 'module_15'
     }, {
       label: '实施方案改造任务未完成情况',
-      tabKey: 'module_ssfagzrwwcqk'
+      tab: 'module_16'
     }, {
       label: '上线情况',
-      tabKey: 'module_sxqk'
+      tab: 'module_17'
     }, {
       label: '采购中标情况',
-      tabKey: 'module_cgzbqk'
+      tab: 'module_18'
     }, {
       label: '信创替代路线情况',
-      tabKey: 'module_xctdlxqk'
+      tab: 'module_19'
     }, {
       label: '信创经验分享情况',
-      tabKey: 'module_xcjyfxqk'
+      tab: 'module_20'
     }, {
       label: '信创审计情况',
-      tabKey: 'module_xcsjqk'
+      tab: 'module_21'
     }, {
       label: '开源治理落实情况',
-      tabKey: 'module_kyzllsqk'
+      tab: 'module_22'
     }, {
       label: '信创整体推进相关数据情况（产品）',
-      tabKey: 'module_xczttjsjqk_cp'
+      tab: 'module_23'
     }, {
       label: '信创整体推进相关数据情况（系统）',
-      tabKey: 'module_xczttjsjqk_xt'
+      tab: 'module_24'
     }, {
       label: '建设完成情况',
-      tabKey: 'module_jswcqk'
+      tab: 'module_25'
     }, {
       label: '系统使用情况',
-      tabKey: 'module_xtsyqk'
+      tab: 'module_26'
     }, {
       label: '文档资料情况',
-      tabKey: 'module_wdzlqk'
+      tab: 'module_27'
     }]
   };
   const getModuleButtons = infotype => {
-    return MODULE_BUTTONS_MAP[infotype] || [];
+    return moduleMap[infotype] || [];
   };
   const getStatusTagType = status => {
     if (status === '已完成') return 'success';
     if (status === '进行中') return 'warning';
     return 'info';
   };
-  const getAuditStatusTagType = auditStatus => {
-    if (auditStatus === '2') return 'success';
-    if (auditStatus === '0' || auditStatus === '1') return 'warning';
-    if (auditStatus === '3') return 'danger';
-    return 'info';
+  const getStatusLabel = status => {
+    if (status === '已完成') return '已完成';
+    if (status === '进行中') return '进行中';
+    return '未开始';
   };
-  const getAuditStatusText = auditStatus => {
-    const map = {
-      '0': '待提交',
-      '1': '待审核',
-      '2': '已完成',
-      '3': '审核拒绝'
-    };
-    return map[auditStatus] || '未开始';
-  };
-  const goToWorkbench = row => {
-    if (!row || !row.id) return;
-    const link = `/dynamic/323310373891608576/jgbsgzt_4856_0?id=${row.id}`;
-    window.open(link, '_blank');
-  };
-  const handleDeleteRow = async row => {
-    if (!row || !row.id) return;
-    try {
-      await ElMessageBox.confirm('确认删除该报送记录及所有关联子模块数据？', '删除确认', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      });
-      const res = await request({
-        url: `/lowCode/data/lc_jcxxtbjd/${row.id}`,
-        method: 'delete'
-      });
-      if (res.code === 200) {
-        ElMessage.success('删除成功');
-        if (lcListRef.value && lcListRef.value.refresh) {
-          lcListRef.value.refresh();
-        }
-      } else {
-        ElMessage.error(res.msg || '删除失败');
-      }
-    } catch (err) {
-      if (err !== 'cancel' && err !== 'close') {
-        ElMessage.error('删除失败');
-      }
-    }
-  };
-  const handleNavTreeNodeClick = data => {
-    if (!data) return;
-    if (data.type === 'year') {
-      if (data.year == null || data.year === 'null') {
-        defaultQueryParams.value = {};
-      } else {
-        defaultQueryParams.value = {
-          reportyear: data.year
-        };
-      }
-    } else if (data.type === 'infotype') {
-      const params = {};
-      if (data.year != null && data.year !== 'null') {
-        params.reportyear = data.year;
-      }
-      if (data.infotype != null && data.infotype !== 'null') {
-        params.infotype = data.infotype;
-      }
-      defaultQueryParams.value = params;
-    }
-  };
-  const buildNavTree = statusList => {
+  const buildNavTree = rawData => {
     const yearMap = {};
-    statusList.forEach(item => {
+    rawData.forEach(item => {
       const year = item.reportyear;
       if (!yearMap[year]) {
-        yearMap[year] = [];
+        yearMap[year] = {};
       }
-      yearMap[year].push({
-        infotype: item.infotype,
-        status: item.status
-      });
+      yearMap[year][item.infotype] = {
+        totalCount: Number(item.totalCount) || 0,
+        completedCount: Number(item.completedCount) || 0
+      };
     });
     const tree = [];
-    Object.keys(yearMap).sort((a, b) => b.localeCompare(a)).forEach(year => {
+    const years = Object.keys(yearMap).sort((a, b) => b.localeCompare(a));
+    years.forEach(year => {
       const yearNode = {
         id: `year_${year}`,
         label: `${year}年`,
         type: 'year',
-        year: year,
         children: []
       };
-      INFOTYPE_LIST.forEach(typeName => {
-        const found = yearMap[year].find(t => t.infotype === typeName);
-        const status = found ? found.status : '未开始';
+      infotypeList.forEach(type => {
+        const stats = yearMap[year][type] || {
+          totalCount: 0,
+          completedCount: 0
+        };
+        let status = '未开始';
+        let statusLabel = '未开始';
+        if (stats.totalCount > 0) {
+          if (stats.completedCount >= stats.totalCount) {
+            status = '已完成';
+            statusLabel = '已完成';
+          } else {
+            status = '进行中';
+            statusLabel = '进行中';
+          }
+        }
         yearNode.children.push({
-          id: `type_${year}_${typeName}`,
-          label: typeName,
-          type: 'infotype',
+          id: `type_${year}_${type}`,
+          label: type,
+          type: 'type',
           year: year,
-          infotype: typeName,
-          status: status
+          infotype: type,
+          status: status,
+          statusLabel: statusLabel
         });
       });
       tree.push(yearNode);
     });
-    const filterTree = (nodes) => {
-      return nodes.filter(node => {
-        if (node.label === null || node.label === 'null') return false;
-        if (node.children && node.children.length) {
-          node.children = filterTree(node.children);
-        }
-        return true;
-      });
-    };
-    const filteredTree = filterTree(tree);
-    return filteredTree;
+    return tree;
+  };
+  const handleNavNodeClick = data => {
+    if (data.type === 'type') {
+      defaultQueryParams.value = {
+        reportyear: data.year,
+        infotype: data.infotype
+      };
+    } else if (data.type === 'year') {
+      defaultQueryParams.value = {
+        reportyear: data.year
+      };
+    }
   };
   onMounted(async () => {
     try {
-      const res = await getLcData('api_native_nav_status');
+      const res = await getLcData('api_native_nav_tree');
       if (res.code === 200 && res.data) {
-        const statusList = Array.isArray(res.data) ? res.data : [];
-        navTreeData.value = buildNavTree(statusList);
+        const rawData = Array.isArray(res.data) ? res.data : [];
+        navTreeData.value = buildNavTree(rawData);
       }
-    } catch (err) {
-      console.error('加载导航树状态失败', err);
+    } catch (e) {
+      console.error('获取导航树数据失败', e);
     }
   });
   
   // --- 解包自 lc-button 实例 1 ---
   const lc_lcbutton_1_prop_name = ref("新增")
-  const lc_lcbutton_1_prop_link = computed(() => __unpackNormalizeProp("link", `/dynamic/323310373891608576/jgbsgzt_4856_0?mode=add`))
+  const lc_lcbutton_1_prop_link = ref("/dynamic/323310373891608576/jgbsgzt_4856_0?mode=add")
   const lc_lcbutton_1_prop_type = ref("primary")
   const lc_lcbutton_1_prop_icon = ref("Plus")
   const lc_lcbutton_1_prop_plain = ref(false)
@@ -908,20 +1042,21 @@
         lc_lcbutton_1_router.push(lc_lcbutton_1_getRoutePath(lc_lcbutton_1_prop_link.value));
       }
     } else {
-      /* TODO[unpack]: 原事件 emit('click', event)，请在宿主页面接入 */undefined;
+      // 无 link 时默认触发新增操作
+      lc_lclist_1_handleAdd();
     }
   };
   
   // --- 解包自 lc-button 实例 2 ---
   const lc_lcbutton_2_prop_name = ref("修改")
-  const lc_lcbutton_2_prop_link = computed(() => __unpackNormalizeProp("link", `/dynamic/323310373891608576/jgbsgzt_4856_0`))
+  const lc_lcbutton_2_prop_link = ref("/dynamic/323310373891608576/jgbsgzt_4856_0")
   const lc_lcbutton_2_prop_type = ref("warning")
   const lc_lcbutton_2_prop_icon = ref("Edit")
-  const lc_lcbutton_2_prop_plain = ref("")
+  const lc_lcbutton_2_prop_plain = ref(false)
   const lc_lcbutton_2_prop_round = ref(false)
   const lc_lcbutton_2_prop_circle = ref(false)
   const lc_lcbutton_2_prop_size = ref('')
-  const lc_lcbutton_2_prop_disabled = computed(() => __unpackNormalizeProp("disabled", true))
+  const lc_lcbutton_2_prop_disabled = ref(false)
   const lc_lcbutton_2_prop_loading = ref(false)
   const lc_lcbutton_2_prop_autofocus = ref(false)
   const lc_lcbutton_2_prop_nativeType = ref('button')
@@ -944,20 +1079,25 @@
         lc_lcbutton_2_router.push(lc_lcbutton_2_getRoutePath(lc_lcbutton_2_prop_link.value));
       }
     } else {
-      /* TODO[unpack]: 原事件 emit('click', event)，请在宿主页面接入 */undefined;
+      // 无 link 时默认触发修改操作（需选中单条记录）
+      if (lc_lclist_1_selectedRows.value.length === 1) {
+        lc_lclist_1_handleEdit(lc_lclist_1_selectedRows.value[0]);
+      } else {
+        ElMessage.warning('请先选择一条要修改的记录');
+      }
     }
   };
   
   // --- 解包自 lc-button 实例 3 ---
   const lc_lcbutton_3_prop_name = ref("删除")
-  const lc_lcbutton_3_prop_link = computed(() => __unpackNormalizeProp("link", ''))
+  const lc_lcbutton_3_prop_link = ref("")
   const lc_lcbutton_3_prop_type = ref("danger")
   const lc_lcbutton_3_prop_icon = ref("Delete")
-  const lc_lcbutton_3_prop_plain = ref("")
+  const lc_lcbutton_3_prop_plain = ref(false)
   const lc_lcbutton_3_prop_round = ref(false)
   const lc_lcbutton_3_prop_circle = ref(false)
   const lc_lcbutton_3_prop_size = ref('')
-  const lc_lcbutton_3_prop_disabled = computed(() => __unpackNormalizeProp("disabled", true))
+  const lc_lcbutton_3_prop_disabled = ref(false)
   const lc_lcbutton_3_prop_loading = ref(false)
   const lc_lcbutton_3_prop_autofocus = ref(false)
   const lc_lcbutton_3_prop_nativeType = ref('button')
@@ -980,20 +1120,21 @@
         lc_lcbutton_3_router.push(lc_lcbutton_3_getRoutePath(lc_lcbutton_3_prop_link.value));
       }
     } else {
-      /* TODO[unpack]: 原事件 emit('click', event)，请在宿主页面接入 */undefined;
+      // 无 link 时默认触发批量删除操作
+      lc_lclist_1_handleBatchDelete();
     }
   };
   
   // --- 解包自 lc-button 实例 4 ---
   const lc_lcbutton_4_prop_name = ref("复制")
-  const lc_lcbutton_4_prop_link = computed(() => __unpackNormalizeProp("link", ''))
-  const lc_lcbutton_4_prop_type = ref("info")
+  const lc_lcbutton_4_prop_link = ref("")
+  const lc_lcbutton_4_prop_type = ref("success")
   const lc_lcbutton_4_prop_icon = ref("CopyDocument")
-  const lc_lcbutton_4_prop_plain = ref("")
+  const lc_lcbutton_4_prop_plain = ref(false)
   const lc_lcbutton_4_prop_round = ref(false)
   const lc_lcbutton_4_prop_circle = ref(false)
   const lc_lcbutton_4_prop_size = ref('')
-  const lc_lcbutton_4_prop_disabled = computed(() => __unpackNormalizeProp("disabled", true))
+  const lc_lcbutton_4_prop_disabled = ref(false)
   const lc_lcbutton_4_prop_loading = ref(false)
   const lc_lcbutton_4_prop_autofocus = ref(false)
   const lc_lcbutton_4_prop_nativeType = ref('button')
@@ -1016,12 +1157,16 @@
         lc_lcbutton_4_router.push(lc_lcbutton_4_getRoutePath(lc_lcbutton_4_prop_link.value));
       }
     } else {
-      /* TODO[unpack]: 原事件 emit('click', event)，请在宿主页面接入 */undefined;
+      // 无 link 时默认触发复制操作（需选中单条记录）
+      if (lc_lclist_1_selectedRows.value.length === 1) {
+        lc_lclist_1_handleCopy(lc_lclist_1_selectedRows.value[0]);
+      } else {
+        ElMessage.warning('请先选择一条要复制的记录');
+      }
     }
   };
   
   // --- 解包自 lc-list 实例 1 ---
-  const lc_lclist_1_customDetailRoutePath = ref('');
   const lc_lclist_1_metadataStore = useMetadataStore();
   const lc_lclist_1_slots = useSlots();
   /** 卡片底部操作区：有插槽 / showOperations / 或配置了 rowButtons 时展示 */
@@ -1135,35 +1280,15 @@
    * ✗ 错误：在弹窗中使用 <LcList />（应显式指定为 compact）
    */
   
-  const lc_lclist_1_router = useRouter();
-  const lc_lclist_1_loading = ref(false);
   const lc_lclist_1_showSearch = ref(lc_lclist_1_prop_showSearch.value);
   const lc_lclist_1_columns = ref([]);
-  const lc_lclist_1_dataList = ref([]);
-  const lc_lclist_1_total = ref(0);
-  const lc_lclist_1_selectedRows = ref([]);
-  
   // 左侧分类树相关状态
   const lc_lclist_1_isTreeCollapsed = ref(false);
   const lc_lclist_1_treeData = ref([]);
   const lc_lclist_1_treeRef = ref(null);
   
   // 搜索表单条件模型
-  const lc_lclist_1_queryParams = reactive({
-    pageNum: 1,
-    pageSize: lc_lclist_1_prop_pageSize.value
-  });
-  
   // 内置表单弹窗的状态管理
-  const lc_lclist_1_formDialog = reactive({
-    open: false,
-    title: '表单详情',
-    path: '',
-    mode: 'view',
-    id: null,
-    extraData: {}
-  });
-  
   // 导入相关状态
   const lc_lclist_1_importDialogVisible = ref(false);
   const lc_lclist_1_importLoading = ref(false);
@@ -1373,85 +1498,9 @@
   };
   
   // 获取通用写/删接口的主物理表名
-  const lc_lclist_1_getActionTableName = () => {
-    if (lc_lclist_1_prop_tableName.value) return lc_lclist_1_prop_tableName.value;
-    if (lc_lclist_1_prop_formPath.value) {
-      // 试图从 /dynamic/lc_cgd/form 解析出物理表名 lc_cgd
-      const match = lc_lclist_1_prop_formPath.value.match(/\/dynamic\/([a-zA-Z0-9_]+)/);
-      if (match && match[1]) return match[1];
-  
-      // 如果形式就是表名，直接返回
-      if (!lc_lclist_1_prop_formPath.value.includes('/')) return lc_lclist_1_prop_formPath.value;
-    }
-    return '';
-  };
-  
   // 自动补全应用级路由前缀 (低代码多租户应用支持)
-  const lc_lclist_1_getRoutePath = path => {
-    const appId = sessionStorage.getItem('App-Id');
-    return appId ? `/app/${appId}${path}` : path;
-  };
-  
   // 解析并格式化表单路径
-  const lc_lclist_1_resolveFormPath = (mode, row = {}) => {
-    let path = lc_lclist_1_prop_formPath.value;
-  
-    // 1. 若 formPath 为空，优先使用自定义详情页路由；若都为空则使用默认的表单页
-    if (!path) {
-      if (lc_lclist_1_customDetailRoutePath.value) {
-        path = lc_lclist_1_customDetailRoutePath.value;
-      } else if (lc_lclist_1_prop_tableName.value) {
-        path = `/dynamic/${lc_lclist_1_prop_tableName.value}/form`;
-      }
-    }
-    if (!path) return '';
-  
-    // 2. 如果只是表名，自动包装为标准的低代码动态路由
-    if (!path.includes('/')) {
-      path = `/dynamic/${path}/form`;
-    }
-  
-    // 3. 处理参数占位符替换
-    let targetPath = path;
-    if (targetPath.includes(':mode')) {
-      targetPath = targetPath.replace(':mode', mode);
-    }
-    if (targetPath.includes(':id') && row.id) {
-      targetPath = targetPath.replace(':id', row.id);
-    }
-  
-    // 4. 若无问号，智能补全基础 Query
-    if (!targetPath.includes('?')) {
-      if (mode === 'add') {
-        targetPath += `?mode=${mode}`;
-      } else if (row.id) {
-        targetPath += `?id=${row.id}&mode=${mode}`;
-      }
-    }
-    return targetPath;
-  };
-  
   // 内置流程统一打开表单
-  const lc_lclist_1_openForm = (mode, row = {}) => {
-    /* TODO[unpack]: 原事件 emit(mode, row)，请在宿主页面接入 */undefined;
-    const path = lc_lclist_1_resolveFormPath(mode, row);
-    if (!path) return;
-    if (lc_lclist_1_prop_formOpenType.value === 'dialog') {
-      const rendererPath = path.split('?')[0];
-      lc_lclist_1_formDialog.title = mode === 'add' ? '新增数据' : mode === 'edit' ? '修改数据' : mode === 'copy' ? '复制数据' : '数据详情';
-      lc_lclist_1_formDialog.path = rendererPath;
-      lc_lclist_1_formDialog.mode = mode;
-      lc_lclist_1_formDialog.id = row.id || null;
-      lc_lclist_1_formDialog.extraData = lc_lclist_1_prop_extraFormData.value || {};
-      lc_lclist_1_formDialog.open = true;
-    } else if (lc_lclist_1_prop_formOpenType.value === 'router') {
-      lc_lclist_1_router.push(lc_lclist_1_getRoutePath(path));
-    } else if (lc_lclist_1_prop_formOpenType.value === '_blank') {
-      const resolved = lc_lclist_1_router.resolve(lc_lclist_1_getRoutePath(path));
-      window.open(resolved.href, '_blank');
-    }
-  };
-  
   // 弹窗提交成功后自动回调刷新
   const lc_lclist_1_handleFormSuccess = async recordId => {
     const ed = lc_lclist_1_formDialog.extraData || {};
@@ -1667,78 +1716,11 @@
   };
   
   /** 空串/null/undefined 不参与合并，避免盖掉 defaultQueryParams（导航树/外层过滤） */
-  const lc_lclist_1_omitEmptyQueryValues = params => {
-    const result = {};
-    if (!params) return result;
-    Object.keys(params).forEach(key => {
-      const val = params[key];
-      if (val !== '' && val !== null && val !== undefined) {
-        result[key] = val;
-      }
-    });
-    return result;
-  };
-  
   // 请求数据列表数据
   // 请求参数直接内联，避免局部变量与 handleExport 同名后被 dedupe/优化误删
-  const lc_lclist_1_getList = async () => {
-    lc_lclist_1_loading.value = true;
-    try {
-      // A. 数据服务接口模式
-      if (lc_lclist_1_prop_serviceCode.value) {
-        const payload = {
-          page: lc_lclist_1_queryParams.pageNum,
-          perPage: lc_lclist_1_queryParams.pageSize,
-          ...lc_lclist_1_prop_defaultQueryParams.value,
-          ...lc_lclist_1_omitEmptyQueryValues(lc_lclist_1_queryParams)
-        };
-        const res = await request({
-          url: `/api/lc/data-service/${lc_lclist_1_prop_serviceCode.value}`,
-          method: 'post',
-          data: payload
-        });
-        if (res.code === 200) {
-          const rows = Array.isArray(res.data) ? res.data : res.rows || res.data && (res.data.records || res.data.list) || [];
-          lc_lclist_1_dataList.value = rows;
-          lc_lclist_1_total.value = res.total || res.data && res.data.total || (Array.isArray(res.data) ? res.data.length : 0) || 0;
-  
-          // 兜底机制：若未配置列且列表有数据，自动通过第一行返回数据的 key 推导生成列
-          if (lc_lclist_1_listColumns.value.length === 0 && rows.length > 0) {
-            const firstRow = rows[0];
-            lc_lclist_1_listColumns.value = Object.keys(firstRow).filter(key => !['id', 'createTime', 'updateTime', 'delFlag'].includes(key)).map(key => ({
-              columnName: key,
-              columnComment: lc_lclist_1_prop_labelsMap.value[key] || key,
-              componentType: 'text'
-            }));
-          }
-        }
-      }
-      // B. 传统物理表 CRUD 模式
-      else if (lc_lclist_1_prop_tableName.value) {
-        const res = await request({
-          url: `/lowCode/data/${lc_lclist_1_prop_tableName.value}/list`,
-          method: 'get',
-          params: {
-            ...lc_lclist_1_prop_defaultQueryParams.value,
-            ...lc_lclist_1_omitEmptyQueryValues(lc_lclist_1_queryParams)
-          }
-        });
-        if (res.code === 200) {
-          lc_lclist_1_dataList.value = Array.isArray(res.data) ? res.data : res.rows || res.data && (res.data.records || res.data.list) || [];
-          lc_lclist_1_total.value = res.total || (Array.isArray(res.data) ? res.data.length : 0) || res.data && res.data.total || 0;
-        }
-      }
-    } catch (e) {
-      console.error('获取列表数据失败:', e);
-    } finally {
-      lc_lclist_1_loading.value = false;
-    }
-  };
-  
-  // 行勾选改变事件
+  // 行勾选改变事件（保留用于外部扩展）
   const lc_lclist_1_handleSelectionChange = selection => {
     lc_lclist_1_selectedRows.value = selection;
-    /* TODO[unpack]: 原事件 emit('selection-change', selection)，请在宿主页面接入 */undefined;
   };
   
   // 判断卡片是否被选中
@@ -1756,8 +1738,6 @@
       // 未选中，添加选中
       lc_lclist_1_selectedRows.value.push(row);
     }
-    /* TODO[unpack]: 原事件 emit('selection-change', [...selectedRows.value])，请在宿主页面接入 */undefined;
-    /* TODO[unpack]: 原事件 emit('row-click', row)，请在宿主页面接入 */undefined;
   };
   
   // 触发查询
@@ -1766,7 +1746,7 @@
     lc_lclist_1_getList();
   };
   
-  // 重置查询（含外层导航树写入的 defaultQueryParams）
+  // 重置查询
   const lc_lclist_1_resetQuery = () => {
     lc_lclist_1_queryColumns.value.forEach(col => {
       delete lc_lclist_1_queryParams[col.columnName];
@@ -1777,18 +1757,16 @@
         lc_lclist_1_treeRef.value.setCurrentKey(null);
       }
     }
-    defaultQueryParams.value = {};
-    navTreeRef.value?.setCurrentKey(null);
-    lc_lclist_1_handleAdvancedReset();
+    lc_lclist_1
+      defaultQueryParams.value = {};
+      navTreeRef.value?.setCurrentKey(null);
+      _handleAdvancedReset();
     lc_lclist_1_queryParams.pageNum = 1;
     lc_lclist_1_getList();
   };
   
   // 工具栏/操作列行为抛出
-  const lc_lclist_1_handleAdd = () => lc_lclist_1_openForm('add');
   const lc_lclist_1_handleView = row => lc_lclist_1_openForm('view', row);
-  const lc_lclist_1_handleEdit = row => lc_lclist_1_openForm('edit', row);
-  const lc_lclist_1_handleCopy = row => lc_lclist_1_openForm('copy', row);
   const lc_lclist_1_handleToolbarCopy = () => {
     if (lc_lclist_1_selectedRows.value.length === 1) {
       lc_lclist_1_handleCopy(lc_lclist_1_selectedRows.value[0]);
@@ -1819,31 +1797,6 @@
   };
   
   // 批量数据删除逻辑
-  const lc_lclist_1_handleBatchDelete = async () => {
-    const actionTable = lc_lclist_1_getActionTableName();
-    if (lc_lclist_1_selectedRows.value.length === 0 || !actionTable) return;
-    const ids = lc_lclist_1_selectedRows.value.map(row => row.id).filter(Boolean);
-    try {
-      await ElMessageBox.confirm(`确认批量删除选中的 ${ids.length} 条数据吗？`, '系统提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      });
-      const res = await request({
-        url: `/lowCode/data/${actionTable}/batchDelete`,
-        method: 'post',
-        data: ids
-      });
-      if (res.code === 200) {
-        ElMessage.success('批量删除成功');
-        lc_lclist_1_selectedRows.value = [];
-        lc_lclist_1_getList();
-      }
-    } catch (e) {
-      if (e !== 'cancel') console.error('批量删除异常:', e);
-    }
-  };
-  
   // 导出文件操作
   const lc_lclist_1_handleExport = () => {
     const actionTable = lc_lclist_1_getActionTableName();
@@ -2215,58 +2168,68 @@
     display: flex;
     height: calc(100vh - 84px);
     overflow: hidden;
-    gap: 0;
+    background-color: #f5f7fa;
   }
   
-  /* 左侧导航树区域 */
+  /* 左侧导航树 */
   .zone-left_nav {
     width: 260px;
     min-width: 260px;
     height: 100%;
-    background-color: #f5f7fa;
-    padding: 12px;
-    overflow-y: auto;
+    background-color: #fafbfc;
     border-right: 1px solid #e4e7ed;
+    display: flex;
+    flex-direction: column;
+    overflow-y: auto;
+    padding: 16px;
   }
   
   .nav-tree-header {
-    padding: 8px 0 12px 0;
-    border-bottom: 1px solid #dcdfe6;
-    margin-bottom: 12px;
-  }
-  
-  .nav-tree-header h3 {
-    margin: 0;
     font-size: 16px;
     font-weight: 600;
     color: #303133;
+    margin-bottom: 12px;
+    padding: 0 8px;
   }
   
-  .custom-nav-tree {
-    background: transparent;
-  }
-  
-  .custom-nav-tree :deep(.el-tree-node__content) {
+  .zone-left_nav :deep(.el-tree-node__content) {
     height: auto;
+    min-height: 36px;
     padding: 4px 0;
   }
-  
+
+  .zone-left_nav :deep(.el-tree-node__children) {
+    padding-left: 16px;
+  }
+
   .tree-year-node {
-    padding: 6px 8px;
+    font-size: 14px;
     font-weight: 600;
     color: #303133;
-    font-size: 14px;
+    background: #ffffff;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    padding: 10px 12px;
+    width: 100%;
+    box-sizing: border-box;
+    transition: all 0.2s;
+  }
+  
+  .tree-year-node:hover {
+    border-color: #409eff;
+    box-shadow: 0 2px 8px rgba(64, 158, 255, 0.15);
   }
   
   .tree-type-card {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 8px 12px;
-    margin: 4px 0;
-    border-radius: 8px;
-    border: 1px solid #e4e7ed;
-    background-color: #ffffff;
+    padding: 10px 12px;
+    background: #ffffff;
+    border: 1px solid #dcdfe6;
+    border-radius: 4px;
+    width: 100%;
+    box-sizing: border-box;
     transition: all 0.2s;
   }
   
@@ -2277,36 +2240,35 @@
   
   .type-card-left {
     flex: 1;
+    min-width: 0;
   }
   
   .type-name {
-    font-weight: 600;
     font-size: 13px;
+    font-weight: 600;
     color: #303133;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   
   .type-card-right {
     margin-left: 8px;
+    flex-shrink: 0;
   }
   
-  .status-tag {
-    white-space: nowrap;
-  }
-  
-  /* 右侧主内容区域 */
+  /* 右侧主区域 */
   .zone-right_main {
     flex: 1;
     display: flex;
     flex-direction: column;
-    height: 100%;
     overflow: hidden;
     padding: 16px;
-    gap: 16px;
   }
   
-  /* 查询条件与操作按钮区 */
+  /* 查询与操作按钮区 */
   .zone-right_query {
-    flex-shrink: 0;
+    margin-bottom: 12px;
   }
   
   .query-toolbar-row {
@@ -2316,25 +2278,29 @@
     align-items: center;
   }
   
-  /* 数据分页列表区 */
+  .query-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  
+  /* 列表区 */
   .zone-right_list {
     flex: 1;
-    overflow-y: auto;
-    min-height: 0;
+    overflow: hidden;
   }
   
   .zone-right_list :deep(.lc-list-container) {
     height: 100%;
-  }
-  
-  .zone-right_list :deep(.lc-list-layout) {
-    height: 100%;
+    display: flex;
+    flex-direction: column;
   }
   
   .zone-right_list :deep(.lc-list-main) {
-    height: 100%;
+    flex: 1;
     display: flex;
     flex-direction: column;
+    min-height: 0;
   }
   
   .zone-right_list :deep(.data-view-wrapper) {
@@ -2345,17 +2311,24 @@
   
   /* 卡片样式 */
   .report-card {
-    margin-bottom: 16px;
+    margin-bottom: 12px;
     cursor: pointer;
-    transition: all 0.3s;
+    border: 1px solid #e4e7ed;
+    border-radius: 8px;
+    transition: all 0.2s;
   }
   
-  .report-card.card-selected {
+  .report-card:hover {
     border-color: #409eff;
-    box-shadow: 0 4px 16px rgba(64, 158, 255, 0.25);
+    box-shadow: 0 4px 12px rgba(64, 158, 255, 0.15);
   }
   
-  .card-main {
+  .card-selected {
+    border-color: #409eff;
+    background-color: #ecf5ff;
+  }
+  
+  .card-body {
     display: flex;
     justify-content: space-between;
     align-items: flex-start;
@@ -2368,27 +2341,21 @@
   .card-title {
     font-size: 16px;
     font-weight: 700;
-    color: #303133;
-    margin-bottom: 12px;
-    cursor: pointer;
-  }
-  
-  .card-title:hover {
-    color: #409eff;
+    margin-bottom: 8px;
   }
   
   .card-info-row {
-    display: flex;
-    align-items: center;
-    margin-bottom: 6px;
     font-size: 13px;
     color: #606266;
+    margin-bottom: 4px;
+    display: flex;
+    align-items: center;
+    gap: 4px;
   }
   
   .info-label {
     color: #909399;
-    margin-right: 4px;
-    white-space: nowrap;
+    min-width: 70px;
   }
   
   .card-right {
@@ -2398,7 +2365,7 @@
     margin-left: 16px;
   }
   
-  .card-module-buttons {
+  .card-modules {
     margin-top: 12px;
     padding-top: 12px;
     border-top: 1px dashed #e4e7ed;
@@ -2445,18 +2412,18 @@
     transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
     flex-shrink: 0;
   }
-  
+
   .lc_lclist-wrapper .lc-tree-aside.is-collapsed {
     width: 0;
     padding: 0;
     border: none;
     overflow: hidden;
   }
-  
+
   .lc_lclist-wrapper .tree-aside-header {
     margin-bottom: 12px;
   }
-  
+
   .lc_lclist-wrapper .tree-aside-title {
     font-size: 14px;
     font-weight: 600;
@@ -2464,19 +2431,34 @@
     display: block;
     margin-bottom: 8px;
   }
-  
+
   .lc_lclist-wrapper .tree-search-input {
     width: 100%;
   }
-  
+
   .lc_lclist-wrapper .tree-aside-body {
     flex: 1;
     overflow: hidden;
     margin-top: 10px;
   }
-  
+
   .lc_lclist-wrapper .lc-tree-component {
     background: transparent;
+  }
+
+  .lc_lclist-wrapper :deep(.lc-tree-component .el-tree-node__content) {
+    height: auto;
+    min-height: 34px;
+    padding: 3px 0;
+    border-radius: 6px;
+  }
+
+  .lc_lclist-wrapper :deep(.lc-tree-component .el-tree-node__content:hover) {
+    background-color: var(--el-fill-color-light);
+  }
+
+  .lc_lclist-wrapper :deep(.lc-tree-component .el-tree-node.is-current > .el-tree-node__content) {
+    background-color: var(--el-color-primary-light-9);
   }
   
   .lc_lclist-wrapper .tree-toggle-handle {
@@ -2526,8 +2508,15 @@
   }
   
   .lc_lclist-wrapper .layout-compact .lc-tree-aside {
+    width: 200px;
+    padding: 12px;
     height: auto;
-    max-height: 280px;
+    max-height: 360px;
+  }
+
+  .lc_lclist-wrapper .layout-compact :deep(.lc-tree-component .el-tree-node__content) {
+    min-height: 30px;
+    padding: 2px 0;
   }
   
   .lc_lclist-wrapper .query-form {
@@ -2577,19 +2566,11 @@
   }
   
   .lc_lclist-wrapper .lc-card-item {
-    position: relative;
     height: 100%;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
     transition: all 0.3s ease;
-  }
-  
-  .lc_lclist-wrapper .card-top-right-edit {
-    position: absolute;
-    top: 10px;
-    right: 10px;
-    z-index: 1;
   }
   
   .lc_lclist-wrapper .lc-card-item :deep(.el-card__body) {
@@ -2669,12 +2650,12 @@
   }
   
   .lc_lclist-wrapper .layout-compact .lc-tree-aside {
-    width: 180px;
-    padding: 10px;
+    width: 200px;
+    padding: 12px;
   }
   
   .lc_lclist-wrapper .layout-compact .tree-toggle-handle {
-    left: 168px;
+    left: 188px;
   }
   
   .lc_lclist-wrapper .layout-compact .query-form {

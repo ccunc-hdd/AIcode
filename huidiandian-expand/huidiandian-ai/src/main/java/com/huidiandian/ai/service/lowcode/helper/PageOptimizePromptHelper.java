@@ -37,6 +37,14 @@ public class PageOptimizePromptHelper {
     private static final Pattern CUSTOM_NODE_CLICK = Pattern.compile("@node-click\\s*=\\s*\"([\\w]+)\"");
     private static final Pattern PROP_DEFAULT = Pattern.compile(
             "const\\s+([\\w]+)\\s*=\\s*ref\\(\\s*['\"]([^'\"]+)['\"]\\s*\\)");
+    private static final Pattern STYLE_SCOPED = Pattern.compile("<style[^>]*\\bscoped\\b[^>]*>",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern EL_TREE_IN_TEMPLATE = Pattern.compile("<el-tree\\b",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern CSS_RULE_BLOCK = Pattern.compile(
+            "\\.(zone-\\w+|tree-\\w+|type-\\w+|nav-\\w+|lc-tree-\\w+|tree-\\w+)\\s*\\{");
+    private static final Pattern DEEP_EXISTS = Pattern.compile(
+            ":deep\\(\\s*\\.el-tree-node__content\\s*\\)");
 
     @Autowired
     private PromptTemplateLoader promptTemplateLoader;
@@ -109,11 +117,13 @@ public class PageOptimizePromptHelper {
     public String buildUserPrompt(String requirement, String componentDocs, String sourceCode,
             String dataServiceContext, String errorContext, String pageIdentityContext) {
         String template = promptTemplateLoader.load(USER_PROMPT_PATH);
+        String styleContext = buildStyleContext(sourceCode);
         String prompt = template
                 .replace("{requirement}", requirement != null ? requirement : "")
                 .replace("{component_docs}", componentDocs != null ? componentDocs : "")
                 .replace("{data_sources}", getDataSourcesSection())
                 .replace("{data_service_context}", dataServiceContext != null ? dataServiceContext : "")
+                .replace("{style_context}", StringUtils.isNotEmpty(styleContext) ? styleContext : "")
                 .replace("{page_identity_context}",
                         StringUtils.isNotEmpty(pageIdentityContext) ? pageIdentityContext : "（无页面元数据）")
                 .replace("{source_code}", sourceCode != null ? sourceCode : "");
@@ -126,11 +136,13 @@ public class PageOptimizePromptHelper {
     public String buildFullPageUserPrompt(String requirement, String componentDocs, String sourceCode,
             String dataServiceContext, String errorContext, String pageIdentityContext) {
         String template = promptTemplateLoader.load(USER_PROMPT_FULL_PATH);
+        String styleContext = buildStyleContext(sourceCode);
         String prompt = template
                 .replace("{requirement}", requirement != null ? requirement : "")
                 .replace("{component_docs}", componentDocs != null ? componentDocs : "")
                 .replace("{data_sources}", getDataSourcesSection())
                 .replace("{data_service_context}", dataServiceContext != null ? dataServiceContext : "")
+                .replace("{style_context}", StringUtils.isNotEmpty(styleContext) ? styleContext : "")
                 .replace("{page_identity_context}",
                         StringUtils.isNotEmpty(pageIdentityContext) ? pageIdentityContext : "（无页面元数据）")
                 .replace("{source_code}", sourceCode != null ? sourceCode : "");
@@ -155,13 +167,20 @@ public class PageOptimizePromptHelper {
 
     public String buildExpandUserPrompt(String requirement, String pageOutline, String fieldNames,
             String errorContext, String pageIdentityContext) {
+        return buildExpandUserPrompt(requirement, pageOutline, fieldNames, errorContext, pageIdentityContext, "");
+    }
+
+    public String buildExpandUserPrompt(String requirement, String pageOutline, String fieldNames,
+            String errorContext, String pageIdentityContext, String sourceCode) {
         String template = promptTemplateLoader.load(EXPAND_USER_PATH);
+        String styleContext = buildStyleContext(sourceCode);
         String prompt = template
                 .replace("{requirement}", requirement != null ? requirement : "")
                 .replace("{page_outline}", StringUtils.isNotEmpty(pageOutline) ? pageOutline : "（未识别到区块大纲）")
                 .replace("{field_names}", StringUtils.isNotEmpty(fieldNames)
                         ? fieldNames
                         : "{target_node_modules_columns_columnNames}")
+                .replace("{style_context}", StringUtils.isNotEmpty(styleContext) ? styleContext : "")
                 .replace("{page_identity_context}",
                         StringUtils.isNotEmpty(pageIdentityContext) ? pageIdentityContext : "（无页面元数据）");
         return appendErrorContext(prompt, errorContext);
@@ -310,6 +329,68 @@ public class PageOptimizePromptHelper {
                 + "以下是当前页面已识别的左树/导航树点击处理器，修改视觉或交互时**必须**保留 queryParams 传参与列表刷新：\n\n"
                 + sb + "\n"
                 + buildResetNavContext(vueSource);
+    }
+
+    /**
+     * 从 Vue 源码提取样式结构上下文，供页面优化时约束 AI 正确使用 :deep() 穿透。
+     * 输出包含：是否 scoped、关键树 class、el-tree 自定义插槽、现有 :deep() 情况。
+     */
+    public String buildStyleContext(String vueSource) {
+        if (StringUtils.isEmpty(vueSource)) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+
+        // 1. 检测是否有 <style scoped>
+        boolean hasScoped = STYLE_SCOPED.matcher(vueSource).find();
+        if (!hasScoped) {
+            return "";
+        }
+        sb.append("### 页面样式结构（修改 CSS 时的强制参考）\n");
+        sb.append("- <style scoped>: **是**\n");
+        sb.append("- **所有组件库内部样式修改必须用 :deep() 穿透 scoped 限制**\n");
+
+        // 2. 检测 el-tree 使用情况
+        Matcher treeMatcher = EL_TREE_IN_TEMPLATE.matcher(vueSource);
+        boolean hasElTree = treeMatcher.find();
+        if (hasElTree) {
+            sb.append("- 页面使用了 **el-tree** 组件\n");
+            // 检测是否有自定义模板插槽（有则说明节点内容非纯文本，需要 height: auto）
+            // 用简单的启发式：在 el-tree 附近找 <template #default
+            int treeStart = treeMatcher.start();
+            String afterTree = vueSource.substring(treeStart, Math.min(treeStart + 2000, vueSource.length()));
+            boolean hasCustomSlot = afterTree.contains("<template #default")
+                    || afterTree.contains("<template #");
+            if (hasCustomSlot) {
+                sb.append("- el-tree 使用了**自定义节点模板**（非纯文本），必须设置 :deep(.el-tree-node__content) { height: auto }\n");
+            }
+        }
+
+        // 3. 提取关键树相关 CSS class 定义
+        Matcher cssMatcher = CSS_RULE_BLOCK.matcher(vueSource);
+        Set<String> treeClasses = new LinkedHashSet<>();
+        while (cssMatcher.find()) {
+            treeClasses.add(cssMatcher.group(1));
+        }
+        if (!treeClasses.isEmpty()) {
+            sb.append("- 已定义的树相关 CSS class：`");
+            sb.append(String.join("`、`", treeClasses));
+            sb.append("`\n");
+        }
+
+        // 4. 检查是否已有 :deep(.el-tree-node__content)，避免重复建议
+        boolean hasDeepTreeContent = DEEP_EXISTS.matcher(vueSource).find();
+        if (hasDeepTreeContent) {
+            sb.append("- **注意**：源码中已存在 :deep(.el-tree-node__content) 样式\n");
+        } else {
+            sb.append("- **注意**：源码中**尚未**配置 :deep(.el-tree-node__content)，如用户要求调整树节点间距，须新增\n");
+        }
+
+        // 5. el-tree 默认值提示
+        sb.append("- **el-tree 默认值**：.el-tree-node__content height: 26px，子节点缩进 padding-left: 18px\n");
+        sb.append("- 修改树节点样式时，SEARCH 截取对应的 CSS 规则块，REPLACE 中追加 :deep() 穿透\n");
+
+        return sb.toString();
     }
 
     /**

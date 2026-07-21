@@ -21,6 +21,7 @@
 
 {lc_list_slot_context}
 {tree_click_context}
+{style_context}
 {data_service_context}
 ### 2.7 子系统关联结构与页面目录（补充）
 - **当前页面身份**：

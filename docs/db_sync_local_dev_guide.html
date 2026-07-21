@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>base-ry 项目数据库同步至本地开发环境指南</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-color: #080c14;
+            --sidebar-bg: rgba(13, 20, 38, 0.95);
+            --card-bg: rgba(17, 25, 48, 0.55);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --primary: #3b82f6;
+            --primary-glow: rgba(59, 130, 246, 0.25);
+            --secondary: #8b5cf6;
+            --secondary-glow: rgba(139, 92, 246, 0.25);
+            --accent: #14b8a6;
+            --accent-glow: rgba(20, 184, 166, 0.25);
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --code-bg: #030712;
+            --sidebar-width: 300px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(circle at 5% 10%, rgba(59, 130, 246, 0.06) 0%, transparent 35%),
+                radial-gradient(circle at 95% 85%, rgba(139, 92, 246, 0.06) 0%, transparent 40%),
+                radial-gradient(circle at 50% 50%, rgba(20, 184, 166, 0.02) 0%, transparent 50%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            line-height: 1.6;
+            display: flex;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-color);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--primary);
+            border-radius: 3px;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--sidebar-bg);
+            border-right: 1px solid var(--card-border);
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            padding: 2.5rem 1.75rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 100;
+            backdrop-filter: blur(20px);
+        }
+
+        .logo-container {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 2.5rem;
+        }
+
+        .logo-icon {
+            width: 38px;
+            height: 38px;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            color: white;
+            font-size: 1.2rem;
+            box-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .logo-text {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 700;
+            background: linear-gradient(to right, #ffffff, #cbd5e1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .nav-links {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            flex-grow: 1;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+
+        .nav-links a {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            color: var(--text-muted);
+            text-decoration: none;
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            transition: all 0.25s ease;
+            font-weight: 500;
+            border-left: 3px solid transparent;
+        }
+
+        .nav-links a:hover, .nav-links a.active {
+            color: white;
+            background: var(--primary-glow);
+            border-left-color: var(--primary);
+        }
+
+        .sidebar-footer {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            border-top: 1px solid var(--card-border);
+            padding-top: 1.25rem;
+            text-align: center;
+        }
+
+        /* Main Content */
+        .main-content {
+            margin-left: var(--sidebar-width);
+            padding: 3.5rem 4.5rem;
+            flex-grow: 1;
+            max-width: 1280px;
+            width: calc(100% - var(--sidebar-width));
+        }
+
+        /* Header Hero */
+        .hero {
+            position: relative;
+            background: radial-gradient(circle at 90% 10%, rgba(59, 130, 246, 0.1), transparent 45%),
+                        radial-gradient(circle at 10% 90%, rgba(139, 92, 246, 0.08), transparent 35%);
+            padding: 3rem;
+            border-radius: 24px;
+            border: 1px solid var(--card-border);
+            margin-bottom: 3.5rem;
+            overflow: hidden;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(15px);
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            background: var(--accent-glow);
+            color: #2dd4bf;
+            border: 1px solid rgba(20, 184, 166, 0.3);
+            padding: 0.35rem 0.9rem;
+            border-radius: 50px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-bottom: 1.25rem;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+        }
+
+        .hero h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2.3rem;
+            font-weight: 700;
+            line-height: 1.25;
+            margin-bottom: 1rem;
+            background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 60%, #94a3b8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hero p {
+            color: var(--text-muted);
+            font-size: 1.05rem;
+            max-width: 850px;
+            line-height: 1.7;
+        }
+
+        /* Sections */
+        section {
+            margin-bottom: 4.5rem;
+            scroll-margin-top: 2rem;
+        }
+
+        h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.75rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            color: white;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 0.75rem;
+        }
+
+        h2::before {
+            content: '';
+            width: 4px;
+            height: 1.75rem;
+            background: linear-gradient(to bottom, var(--primary), var(--secondary));
+            border-radius: 2px;
+        }
+
+        h3 {
+            font-size: 1.2rem;
+            margin: 2rem 0 1rem 0;
+            color: #f1f5f9;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        p {
+            margin-bottom: 1.25rem;
+            color: var(--text-muted);
+            font-size: 1rem;
+            line-height: 1.75;
+        }
+
+        /* Process Flow Diagram */
+        .process-flow {
+            display: flex;
+            justify-content: space-between;
+            align-items: stretch;
+            gap: 0.75rem;
+            margin: 2rem 0;
+            flex-wrap: wrap;
+        }
+
+        .process-step {
+            flex: 1;
+            min-width: 150px;
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 14px;
+            padding: 1.1rem;
+            text-align: center;
+            position: relative;
+            backdrop-filter: blur(10px);
+            transition: all 0.3s ease;
+        }
+
+        .process-step:hover {
+            border-color: var(--primary);
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(59, 130, 246, 0.15);
+        }
+
+        .step-num {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: var(--primary-glow);
+            color: var(--primary);
+            border: 1px solid var(--primary);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            margin: 0 auto 0.6rem auto;
+            font-size: 0.85rem;
+        }
+
+        .step-title {
+            font-weight: 600;
+            color: white;
+            font-size: 0.9rem;
+        }
+
+        /* Card */
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 1.75rem;
+            margin-bottom: 1.75rem;
+            backdrop-filter: blur(15px);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .card:hover {
+            border-color: rgba(59, 130, 246, 0.25);
+            box-shadow: 0 10px 25px rgba(59, 130, 246, 0.05);
+        }
+
+        /* Code Container */
+        .code-container {
+            position: relative;
+            margin: 1.25rem 0 1.75rem 0;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--card-border);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.6rem 1.25rem;
+            background: rgba(3, 7, 18, 0.85);
+            border-bottom: 1px solid var(--card-border);
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            font-family: 'Fira Code', monospace;
+            text-transform: uppercase;
+        }
+
+        .code-copy-btn {
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: var(--text-muted);
+            padding: 0.25rem 0.6rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .code-copy-btn:hover {
+            color: white;
+            background: rgba(255, 255, 255, 0.08);
+            border-color: white;
+        }
+
+        pre {
+            background: var(--code-bg);
+            padding: 1.25rem;
+            margin: 0;
+            overflow-x: auto;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.88rem;
+            line-height: 1.6;
+            color: #e2e8f0;
+        }
+
+        /* Callout */
+        .callout {
+            padding: 1.25rem 1.5rem;
+            border-left: 4px solid var(--primary);
+            border-radius: 0 12px 12px 0;
+            margin: 1.5rem 0;
+            background: rgba(17, 25, 48, 0.4);
+            backdrop-filter: blur(15px);
+        }
+
+        .callout.warning {
+            border-color: var(--warning);
+            background: rgba(245, 158, 11, 0.04);
+        }
+
+        .callout.important {
+            border-color: var(--accent);
+            background: rgba(20, 184, 166, 0.04);
+        }
+
+        .callout-title {
+            font-weight: 600;
+            margin-bottom: 0.4rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: white;
+            font-size: 1rem;
+        }
+
+        ul, ol {
+            padding-left: 1.5rem;
+            margin-bottom: 1.25rem;
+            color: var(--text-muted);
+        }
+
+        li {
+            margin-bottom: 0.5rem;
+        }
+
+        code {
+            font-family: 'Fira Code', monospace;
+            background: rgba(255, 255, 255, 0.08);
+            padding: 0.15rem 0.4rem;
+            border-radius: 4px;
+            font-size: 0.85em;
+            color: #f472b6;
+        }
+
+        /* Table */
+        .styled-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 1.5rem 0;
+            font-size: 0.9rem;
+        }
+
+        .styled-table th, .styled-table td {
+            padding: 0.75rem 1rem;
+            border: 1px solid var(--card-border);
+            text-align: left;
+        }
+
+        .styled-table th {
+            background: rgba(3, 7, 18, 0.7);
+            color: white;
+            font-weight: 600;
+        }
+
+        .styled-table td {
+            color: var(--text-muted);
+        }
+
+        @media (max-width: 768px) {
+            body {
+                flex-direction: column;
+            }
+            .sidebar {
+                width: 100%;
+                height: auto;
+                position: relative;
+                padding: 1.5rem;
+                border-right: none;
+                border-bottom: 1px solid var(--card-border);
+            }
+            .main-content {
+                margin-left: 0;
+                width: 100%;
+                padding: 1.5rem;
+            }
+            .nav-links {
+                flex-direction: row;
+                flex-wrap: wrap;
+                gap: 0.5rem;
+            }
+            .sidebar-footer {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar Navigation -->
+    <div class="sidebar">
+        <div>
+            <div class="logo-container">
+                <div class="logo-icon">RY</div>
+                <div class="logo-text">base-ry 同步指南</div>
+            </div>
+            <ul class="nav-links">
+                <li><a href="#overview" class="active">❖ 流程概览</a></li>
+                <li><a href="#export">❖ 1. 服务器 mysqldump</a></li>
+                <li><a href="#backup">❖ 2. 本地数据库备份</a></li>
+                <li><a href="#import">❖ 3. 本地数据库导入</a></li>
+                <li><a href="#config">❖ 4. 子库直连与 Redis</a></li>
+                <li><a href="#code-build">❖ 5. 代码位置与编译服务</a></li>
+                <li><a href="#verify">❖ 6. 启动验证与规范</a></li>
+            </ul>
+        </div>
+        <div class="sidebar-footer">
+            base-ry 智能开发平台 &copy; 2026
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <!-- Hero Header -->
+        <div class="hero">
+            <div class="badge">base-ry Architecture Guide</div>
+            <h1>测试环境数据库同步至本地指南</h1>
+            <p>本指南针对 <code>base-ry (惠点点智能开发平台)</code> 项目实际架构定制，指导如何在测试服务器实施子系统后，导出子系统数据库（如 <code>db_nfrifj</code>）并导入本地，配置<strong>直连子库</strong>以及<strong>使用在线编译服务 (`lowcode-build-service`)</strong> 进行本地二次定制开发。</p>
+        </div>
+
+        <!-- Section: Overview -->
+        <section id="overview">
+            <h2>流程概览</h2>
+            <div class="process-flow">
+                <div class="process-step">
+                    <div class="step-num">1</div>
+                    <div class="step-title">服务器数据导出</div>
+                </div>
+                <div class="process-step">
+                    <div class="step-num">2</div>
+                    <div class="step-title">备份本地数据库</div>
+                </div>
+                <div class="process-step">
+                    <div class="step-num">3</div>
+                    <div class="step-title">本地环境导入</div>
+                </div>
+                <div class="process-step">
+                    <div class="step-num">4</div>
+                    <div class="step-title">直连子库与 Redis</div>
+                </div>
+                <div class="process-step">
+                    <div class="step-num">5</div>
+                    <div class="step-title">代码放置与编译服务</div>
+                </div>
+                <div class="process-step">
+                    <div class="step-num">6</div>
+                    <div class="step-title">服务启动与验证</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 1: Export -->
+        <section id="export">
+            <h2>1. 测试服务器数据导出 (mysqldump)</h2>
+            <p>以测试服务器上实施的子系统数据库（如 <code>db_nfrifj</code>）为例，使用 <code>mysqldump</code> 进行完整导出：</p>
+
+            <div class="card">
+                <h3>1.1 执行导出命令</h3>
+                <div class="code-container">
+                    <div class="code-header">
+                        <span>BASH - 测试服务器终端</span>
+                        <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                    </div>
+                    <pre><code># 导出指定的子系统数据库 (如 db_nfrifj)
+mysqldump -u root -p db_nfrifj \
+  --default-character-set=utf8mb4 \
+  --hex-blob \
+  --routines \
+  --triggers \
+  --events > /tmp/sub_app_test_backup_$(date +%Y%m%d).sql</code></pre>
+                </div>
+
+                <div class="callout important">
+                    <div class="callout-title">💡 参数解析</div>
+                    <ul>
+                        <li><code>--default-character-set=utf8mb4</code>：保障低代码配置及系统中文不出现乱码。</li>
+                        <li><code>--routines --triggers --events</code>：确保存储过程与定时任务配置完整导出。</li>
+                        <li><code>--hex-blob</code>：避免 Blob/二进制列导出乱码。</li>
+                    </ul>
+                </div>
+
+                <h3>1.2 下载 SQL 备份到本地</h3>
+                <div class="code-container">
+                    <div class="code-header">
+                        <span>BASH / PowerShell - 本地终端</span>
+                        <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                    </div>
+                    <pre><code>scp root@&lt;服务器IP&gt;:/tmp/sub_app_test_backup_20260721.sql C:/dev_backups/</code></pre>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 2: Backup -->
+        <section id="backup">
+            <h2>2. 本地数据库备份 (Local Backup)</h2>
+            <p>在导入测试库覆盖前，先备份本地现有数据库：</p>
+            <div class="code-container">
+                <div class="code-header">
+                    <span>PowerShell / CMD</span>
+                    <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                </div>
+                <pre><code>mysqldump -u root -p db_nfrifj > C:/dev_backups/local_old_backup.sql</code></pre>
+            </div>
+        </section>
+
+        <!-- Section 3: Import -->
+        <section id="import">
+            <h2>3. 本地数据库导入 (Import)</h2>
+            
+            <div class="card">
+                <h3>方法 1：MySQL 命令行导入（推荐）</h3>
+                <ol>
+                    <li>登录本地 MySQL 终端：
+                        <div class="code-container">
+                            <div class="code-header">
+                                <span>BASH / CMD</span>
+                                <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                            </div>
+                            <pre><code>mysql -u root -p</code></pre>
+                        </div>
+                    </li>
+                    <li>执行重建与导入脚本：
+                        <div class="code-container">
+                            <div class="code-header">
+                                <span>SQL</span>
+                                <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                            </div>
+                            <pre><code>-- 1. 创建/重建目标子库 (如 db_nfrifj)
+DROP DATABASE IF EXISTS `db_nfrifj`;
+CREATE DATABASE `db_nfrifj` DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;
+USE `db_nfrifj`;
+
+-- 2. 执行 SQL 文件导入
+SOURCE C:/dev_backups/sub_app_test_backup_20260721.sql;</code></pre>
+                        </div>
+                    </li>
+                </ol>
+
+                <h3>方法 2：GUI 工具导入 (Navicat / DBeaver)</h3>
+                <ol>
+                    <li>在 Navicat / DBeaver 中连接本地数据库。</li>
+                    <li>右键新建/选择 <code>db_nfrifj</code> 数据库 &rarr; 点击 <strong>运行 SQL 文件</strong>。</li>
+                    <li>选择 <code>sub_app_test_backup_20260721.sql</code>，编码指定为 <code>utf8mb4</code> 后运行。</li>
+                </ol>
+            </div>
+        </section>
+
+        <!-- Section 4: Config -->
+        <section id="config">
+            <h2>4. 本地“直连子应用数据库”配置方案</h2>
+            
+            <div class="card">
+                <p>项目原本的架构采用“主库校验 + 动态数据源切库”机制。在本地只拿到子应用数据库（未同步主库）时，可以通过<strong>修改主数据源直连子库</strong>快速跑通二次开发：</p>
+
+                <h3>4.1 修改 Druid 数据源配置 (`application-druid.yml`)</h3>
+                <p>打开 <code>huidiandian-admin/src/main/resources/application-druid.yml</code>，将 <code>master</code> 的连接 URL <strong>直接指向本地导入的子应用数据库</strong>（如 <code>db_nfrifj</code>）：</p>
+
+                <div class="code-container">
+                    <div class="code-header">
+                        <span>YAML - application-druid.yml</span>
+                        <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                    </div>
+                    <pre><code>spring:
+  datasource:
+    type: com.alibaba.druid.pool.DruidDataSource
+    driverClassName: com.mysql.cj.jdbc.Driver
+    druid:
+      master:
+        # 💡 本地开发直连：直接将 master url 修改为导入的子应用数据库 (如 db_nfrifj)
+        url: jdbc:mysql://localhost:3306/db_nfrifj?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=true&serverTimezone=GMT%2B8
+        username: root
+        password: root</code></pre>
+                </div>
+
+                <div class="callout important">
+                    <div class="callout-title">💡 为什么直连方案可行？</div>
+                    <p>把 <code>master</code> 数据源直接指定为子库后，MyBatis 的默认所有 DAO 增删改查 SQL 均会自动落入该子库中，无需强制通过主库做 <code>DynamicDataSourceContextHolder</code> 动态切库，非常适合本地单独开发与调优。</p>
+                </div>
+
+                <h3>4.2 清理本地 Redis 缓存</h3>
+                <p>导入新库后请清空本地 Redis 缓存，防止旧菜单/字典干扰：</p>
+                <div class="code-container">
+                    <div class="code-header">
+                        <span>BASH</span>
+                        <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                    </div>
+                    <pre><code>redis-cli -h 127.0.0.1 -p 6379 flushall</code></pre>
+                </div>
+            </div>
+        </section>
+
+        <!-- Section 5: Code & Build Service -->
+        <section id="code-build">
+            <h2>5. 代码存放位置与在线编译服务说明</h2>
+
+            <div class="card">
+                <h3>5.1 在线生成页面代码的存放位置</h3>
+                <ul>
+                    <li><strong>数据库主存储 (`sys_lc_page_source`)</strong>：测试服务器上所有通过在线编辑器或 AI 生成的 Vue SFC 源码，均持久化存放在该表的 <code>vue_source</code> 字段中。</li>
+                    <li><strong>磁盘物理编译产物路径</strong>：
+                        <ul>
+                            <li>默认产物：<code>huidiandian-ui/public/modules/&lt;category&gt;/&lt;pageCode&gt;/</code></li>
+                            <li>子应用产物：<code>huidiandian-ui/public/modules/&lt;appId&gt;/&lt;category&gt;/&lt;pageCode&gt;/</code></li>
+                        </ul>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="card">
+                <h3>5.2 在线编译服务 (`lowcode-build-service`) 使用说明</h3>
+                <p>在线编译服务负责将数据库中的 Vue SFC 源码转换为前端可动态加载运行的纯 JS 模块（基于 Node.js Express + Vite 架构，运行于 <code>3000</code> 端口）。</p>
+
+                <h4>1. 服务启动方式</h4>
+                <div class="code-container">
+                    <div class="code-header">
+                        <span>BASH - 本地 Node.js 启动</span>
+                        <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                    </div>
+                    <pre><code>cd lowcode-build-service
+npm install
+node server.js</code></pre>
+                </div>
+
+                <h4>2. API 接口与命令行说明</h4>
+                <table class="styled-table">
+                    <thead>
+                        <tr>
+                            <th>接口 / 命令行</th>
+                            <th>功能说明</th>
+                            <th>适用场景</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr>
+                            <td><code>POST /validate</code></td>
+                            <td>校验 Vue SFC 语法与 AST 格式</td>
+                            <td>在线编辑保存前的语法实时拦截校验</td>
+                        </tr>
+                        <tr>
+                            <td><code>POST /unpack-components</code></td>
+                            <td>拆分解包 <code>lc-*</code> 布局组件</td>
+                            <td>AI 页面转化与组件展开优化</td>
+                        </tr>
+                        <tr>
+                            <td><code>POST /build</code></td>
+                            <td>编译 Vue SFC 并打包输出 JS 产物</td>
+                            <td>页面发布与前端动态加载渲染</td>
+                        </tr>
+                        <tr>
+                            <td><code>node build.js --appId=xxx</code></td>
+                            <td>批量离线编译子应用下所有页面</td>
+                            <td>本地离线打包子应用模块静态文件</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Section 6: Verify -->
+        <section id="verify">
+            <h2>6. 启动验证与开发规范</h2>
+            
+            <div class="card">
+                <h3>6.1 启动服务验证</h3>
+                <ul>
+                    <li><strong>启动在线编译服务</strong>：在 <code>lowcode-build-service</code> 目录运行 <code>node server.js</code>（端口 3000）。</li>
+                    <li><strong>启动后端</strong>：运行 <code>huidiandian-admin</code> 下的 <code>HuiDianDianApplication.java</code>。</li>
+                    <li><strong>启动前端</strong>：进入 <code>huidiandian-ui</code> 运行 <code>npm run dev</code>。</li>
+                </ul>
+            </div>
+
+            <div class="callout warning">
+                <div class="callout-title">⚠️ 增量 SQL 归档规范</div>
+                <p>二次开发过程中涉及到的任何新增表结构、<code>ALTER TABLE</code> 修改或数据初始化变更，请统一在项目根目录的 <code>sql/</code> 目录下追加对应的 <code>.sql</code> 脚本，严禁手动直接修改测试/生产数据库。</p>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        function copyCode(button) {
+            const pre = button.parentElement.nextElementSibling;
+            const codeText = pre.innerText;
+            
+            navigator.clipboard.writeText(codeText).then(() => {
+                const originalText = button.innerText;
+                button.innerText = '已复制!';
+                button.style.borderColor = '#10b981';
+                button.style.color = '#10b981';
+                setTimeout(() => {
+                    button.innerText = originalText;
+                    button.style.borderColor = '';
+                    button.style.color = '';
+                }, 2000);
+            });
+        }
+
+        const sections = document.querySelectorAll('section');
+        const navLinks = document.querySelectorAll('.nav-links a');
+
+        window.addEventListener('scroll', () => {
+            let current = '';
+            sections.forEach(section => {
+                const sectionTop = section.offsetTop;
+                if (pageYOffset >= (sectionTop - 150)) {
+                    current = section.getAttribute('id');
+                }
+            });
+
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                if (link.getAttribute('href') === '#' + current) {
+                    link.classList.add('active');
+                }
+            });
+        });
+    </script>
+</body>
+</html>

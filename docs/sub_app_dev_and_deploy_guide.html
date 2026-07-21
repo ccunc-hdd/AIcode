@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>单独修改与开发子应用操作指南 - 慧点点微前端架构</title>
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500&family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --bg-color: #080c14;
+            --sidebar-bg: rgba(13, 20, 38, 0.95);
+            --card-bg: rgba(17, 25, 48, 0.55);
+            --card-border: rgba(255, 255, 255, 0.08);
+            --text-main: #f1f5f9;
+            --text-muted: #94a3b8;
+            --primary: #3b82f6;
+            --primary-glow: rgba(59, 130, 246, 0.25);
+            --secondary: #8b5cf6;
+            --secondary-glow: rgba(139, 92, 246, 0.25);
+            --accent: #14b8a6;
+            --accent-glow: rgba(20, 184, 166, 0.25);
+            --success: #10b981;
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            --code-bg: #030712;
+            --sidebar-width: 300px;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: var(--bg-color);
+            background-image: 
+                radial-gradient(circle at 5% 10%, rgba(59, 130, 246, 0.06) 0%, transparent 35%),
+                radial-gradient(circle at 95% 85%, rgba(139, 92, 246, 0.06) 0%, transparent 40%),
+                radial-gradient(circle at 50% 50%, rgba(20, 184, 166, 0.02) 0%, transparent 50%);
+            background-attachment: fixed;
+            color: var(--text-main);
+            line-height: 1.6;
+            display: flex;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: var(--bg-color);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: var(--primary);
+            border-radius: 3px;
+        }
+
+        /* Sidebar */
+        .sidebar {
+            width: var(--sidebar-width);
+            background: var(--sidebar-bg);
+            border-right: 1px solid var(--card-border);
+            position: fixed;
+            top: 0;
+            bottom: 0;
+            left: 0;
+            padding: 2.5rem 1.75rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 100;
+            backdrop-filter: blur(20px);
+        }
+
+        .logo-container {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            margin-bottom: 2.5rem;
+        }
+
+        .logo-icon {
+            width: 38px;
+            height: 38px;
+            background: linear-gradient(135deg, var(--primary), var(--secondary));
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 700;
+            color: white;
+            font-size: 1.2rem;
+            box-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
+            font-family: 'Outfit', sans-serif;
+        }
+
+        .logo-text {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.1rem;
+            font-weight: 700;
+            background: linear-gradient(to right, #ffffff, #cbd5e1);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .nav-links {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 0.5rem;
+            flex-grow: 1;
+            overflow-y: auto;
+            padding-right: 0.5rem;
+        }
+
+        .nav-links a {
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            color: var(--text-muted);
+            text-decoration: none;
+            padding: 0.75rem 1rem;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            transition: all 0.25s ease;
+            font-weight: 500;
+            border-left: 3px solid transparent;
+        }
+
+        .nav-links a:hover, .nav-links a.active {
+            color: white;
+            background: var(--primary-glow);
+            border-left-color: var(--primary);
+        }
+
+        .sidebar-footer {
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            border-top: 1px solid var(--card-border);
+            padding-top: 1.25rem;
+            text-align: center;
+        }
+
+        /* Main Content */
+        .main-content {
+            margin-left: var(--sidebar-width);
+            padding: 3.5rem 4.5rem;
+            flex-grow: 1;
+            max-width: 1280px;
+            width: calc(100% - var(--sidebar-width));
+        }
+
+        /* Header Hero */
+        .hero {
+            position: relative;
+            background: radial-gradient(circle at 90% 10%, rgba(59, 130, 246, 0.1), transparent 45%),
+                        radial-gradient(circle at 10% 90%, rgba(139, 92, 246, 0.08), transparent 35%);
+            padding: 3rem;
+            border-radius: 24px;
+            border: 1px solid var(--card-border);
+            margin-bottom: 3.5rem;
+            overflow: hidden;
+            box-shadow: 0 15px 35px rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(15px);
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 0.35rem;
+            background: var(--accent-glow);
+            color: #2dd4bf;
+            border: 1px solid rgba(20, 184, 166, 0.3);
+            padding: 0.35rem 0.9rem;
+            border-radius: 50px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            margin-bottom: 1.25rem;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+        }
+
+        .hero h1 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 2.3rem;
+            font-weight: 700;
+            line-height: 1.25;
+            margin-bottom: 1rem;
+            background: linear-gradient(135deg, #ffffff 0%, #cbd5e1 60%, #94a3b8 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+
+        .hero p {
+            color: var(--text-muted);
+            font-size: 1.05rem;
+            max-width: 850px;
+            line-height: 1.7;
+        }
+
+        /* Sections */
+        section {
+            margin-bottom: 4.5rem;
+            scroll-margin-top: 2rem;
+        }
+
+        h2 {
+            font-family: 'Outfit', sans-serif;
+            font-size: 1.75rem;
+            font-weight: 600;
+            margin-bottom: 1.5rem;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
+            color: white;
+            border-bottom: 1px solid var(--card-border);
+            padding-bottom: 0.75rem;
+        }
+
+        h2::before {
+            content: '';
+            width: 4px;
+            height: 1.75rem;
+            background: linear-gradient(to bottom, var(--primary), var(--secondary));
+            border-radius: 2px;
+        }
+
+        h3 {
+            font-size: 1.2rem;
+            margin: 2rem 0 1rem 0;
+            color: #f1f5f9;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+        }
+
+        p {
+            margin-bottom: 1.25rem;
+            color: var(--text-muted);
+            font-size: 1rem;
+            line-height: 1.75;
+        }
+
+        /* Card */
+        .card {
+            background: var(--card-bg);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 1.75rem;
+            margin-bottom: 1.75rem;
+            backdrop-filter: blur(15px);
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .card:hover {
+            border-color: rgba(59, 130, 246, 0.25);
+            box-shadow: 0 10px 25px rgba(59, 130, 246, 0.05);
+        }
+
+        /* Code Container */
+        .code-container {
+            position: relative;
+            margin: 1.25rem 0 1.75rem 0;
+            border-radius: 12px;
+            overflow: hidden;
+            border: 1px solid var(--card-border);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+        }
+
+        .code-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0.6rem 1.25rem;
+            background: rgba(3, 7, 18, 0.85);
+            border-bottom: 1px solid var(--card-border);
+            font-size: 0.8rem;
+            color: var(--text-muted);
+            font-family: 'Fira Code', monospace;
+            text-transform: uppercase;
+        }
+
+        .code-copy-btn {
+            background: transparent;
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: var(--text-muted);
+            padding: 0.25rem 0.6rem;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            transition: all 0.2s;
+            font-family: inherit;
+        }
+
+        .code-copy-btn:hover {
+            color: white;
+            background: rgba(255, 255, 255, 0.08);
+            border-color: white;
+        }
+
+        pre {
+            background: var(--code-bg);
+            padding: 1.25rem;
+            margin: 0;
+            overflow-x: auto;
+            font-family: 'Fira Code', monospace;
+            font-size: 0.88rem;
+            line-height: 1.6;
+            color: #e2e8f0;
+        }
+
+        /* Callout */
+        .callout {
+            padding: 1.25rem 1.5rem;
+            border-left: 4px solid var(--primary);
+            border-radius: 0 12px 12px 0;
+            margin: 1.5rem 0;
+            background: rgba(17, 25, 48, 0.4);
+            backdrop-filter: blur(15px);
+        }
+
+        .callout.warning {
+            border-color: var(--warning);
+            background: rgba(245, 158, 11, 0.04);
+        }
+
+        .callout.important {
+            border-color: var(--accent);
+            background: rgba(20, 184, 166, 0.04);
+        }
+
+        .callout.danger {
+            border-color: var(--danger);
+            background: rgba(239, 68, 68, 0.04);
+        }
+
+        .callout-title {
+            font-weight: 600;
+            margin-bottom: 0.4rem;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            color: white;
+            font-size: 1rem;
+        }
+
+        ul, ol {
+            padding-left: 1.5rem;
+            margin-bottom: 1.25rem;
+            color: var(--text-muted);
+        }
+
+        li {
+            margin-bottom: 0.5rem;
+        }
+
+        code {
+            font-family: 'Fira Code', monospace;
+            background: rgba(255, 255, 255, 0.08);
+            padding: 0.15rem 0.4rem;
+            border-radius: 4px;
+            font-size: 0.85em;
+            color: #f472b6;
+        }
+
+        @media (max-width: 768px) {
+            body {
+                flex-direction: column;
+            }
+            .sidebar {
+                width: 100%;
+                height: auto;
+                position: relative;
+                padding: 1.5rem;
+                border-right: none;
+                border-bottom: 1px solid var(--card-border);
+            }
+            .main-content {
+                margin-left: 0;
+                width: 100%;
+                padding: 1.5rem;
+            }
+            .nav-links {
+                flex-direction: row;
+                flex-wrap: wrap;
+                gap: 0.5rem;
+            }
+            .sidebar-footer {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Sidebar Navigation -->
+    <div class="sidebar">
+        <div>
+            <div class="logo-container">
+                <div class="logo-icon">SUB</div>
+                <div class="logo-text">子应用独立开发指南</div>
+            </div>
+            <ul class="nav-links">
+                <li><a href="#architecture" class="active">❖ 1. 微前端解耦原理</a></li>
+                <li><a href="#local-dev">❖ 2. 本地独立开发调试</a></li>
+                <li><a href="#lowcode-modules">❖ 3. 低代码内置模块修改</a></li>
+                <li><a href="#deploy">❖ 4. 单独打包与热更新部署</a></li>
+                <li><a href="#best-practices">❖ 5. 避坑指南与最佳实践</a></li>
+            </ul>
+        </div>
+        <div class="sidebar-footer">
+            base-ry 智能开发平台 &copy; 2026
+        </div>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main-content">
+        <!-- Hero Header -->
+        <div class="hero">
+            <div class="badge">SUB-APPLICATION ISOLATION</div>
+            <h1>单独修改与二次开发子应用指南</h1>
+            <p>在 <code>base-ry</code> 架构中，系统采用了 <strong>“主应用 (Host) + 多个独立子应用 (Sub-Apps)”</strong> 的微前端体系。本文档指导开发人员在只修改特定子应用时，如何实现本地独立调试、增量打包以及上线部署，避免对主应用及其他子系统产生干扰。</p>
+        </div>
+
+        <!-- Section 1: Architecture -->
+        <section id="architecture">
+            <h2>1. 微前端解耦架构原理</h2>
+            <div class="card">
+                <p><code>base-ry</code> 体系实现了前端与后端的完全独立解耦：</p>
+                <ul>
+                    <li><strong>前端独立性 (Vite Module Federation)</strong>：主前端 <code>huidiandian-ui</code> 只作为 Host 壳容器，子应用（如 <code>sub-crm</code> 或低代码模块 <code>public/modules/<app_id></code>）为 Remote 暴露组件。修改子应用无需重包主应用。</li>
+                    <li><strong>后端独立性 (huidiandian-starter)</strong>：子系统通过引入 <code>huidiandian-starter</code> 依赖独立运行在自己的端口（如 8081），并拥有独立的数据库（或共享扩展库）。</li>
+                </ul>
+            </div>
+        </section>
+
+        <!-- Section 2: Local Dev -->
+        <section id="local-dev">
+            <h2>2. 本地单独开发调试</h2>
+            
+            <div class="card">
+                <h3>2.1 后端单独开发与运行</h3>
+                <ol>
+                    <li><strong>独立端口与配置</strong>：子应用拥有独立的 <code>server.port</code>（如 8081），只连接该子应用专属的数据库。</li>
+                    <li><strong>请求头隔离</strong>：请求后端时附带 <code>X-App-Id: sub-crm</code> 参数进行应用隔离。</li>
+                </ol>
+
+                <h3>2.2 前端单独开发与热更新 (HMR)</h3>
+                <ol>
+                    <li>在子应用 <code>vite.config.js</code> 中配置暴露组件：
+                        <div class="code-container">
+                            <div class="code-header">
+                                <span>JAVASCRIPT - 子应用 vite.config.js</span>
+                                <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                            </div>
+                            <pre><code>federation({
+  name: 'sub_app_crm',
+  filename: 'remoteEntry.js',
+  exposes: {
+    './CrmDashboard': './src/views/dashboard/index.vue' // 暴露给主应用的组件
+  },
+  shared: ['vue', 'vue-router', 'pinia']
+})</code></pre>
+                        </div>
+                    </li>
+                    <li>在本地主应用 <code>huidiandian-ui</code> 中，将 remote 指向本地子应用开发端口（如 5001）：
+                        <div class="code-container">
+                            <div class="code-header">
+                                <span>JAVASCRIPT - 主应用 vite.config.js</span>
+                                <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                            </div>
+                            <pre><code>remotes: {
+  sub_app_crm: 'http://localhost:5001/assets/remoteEntry.js'
+}</code></pre>
+                        </div>
+                    </li>
+                    <li>启动子应用 <code>npm run dev</code>，实现极速 HMR 热更新，主应用实时无感刷新。</li>
+                </ol>
+            </div>
+        </section>
+
+        <!-- Section 3: LowCode Modules -->
+        <section id="lowcode-modules">
+            <h2>3. 低代码内置子应用修改 (`public/modules/`)</h2>
+            <div class="card">
+                <p>若子应用属于平台低代码/AI 自动生成的内嵌模块：</p>
+                <ol>
+                    <li>直接修改本地 <code>huidiandian-ui/public/modules/<app_id>/</code> 下的 Vue SFC 文件或数据。</li>
+                    <li>在 <code>lowcode-build-service</code> 服务中重新编译该子应用：
+                        <div class="code-container">
+                            <div class="code-header">
+                                <span>BASH - lowcode-build-service</span>
+                                <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                            </div>
+                            <pre><code>cd lowcode-build-service
+node build.js --appId=<sub_app_id></code></pre>
+                        </div>
+                    </li>
+                </ol>
+            </div>
+        </section>
+
+        <!-- Section 4: Deploy -->
+        <section id="deploy">
+            <h2>4. 单独打包与增量部署 (Production Deploy)</h2>
+            
+            <div class="card">
+                <h3>4.1 子应用前端单独打包与发布</h3>
+                <ol>
+                    <li>在子应用前端工程中执行：<code>npm run build</code>。</li>
+                    <li>将产物 <code>dist</code> 覆盖上传至服务器对应的子路径，如 <code>/www/sites/app.huidiandian.com/index/sub-crm/</code>，主应用无需任何重新打包。</li>
+                </ol>
+
+                <h3>4.2 子应用后端单独打包与独立重启</h3>
+                <ol>
+                    <li>打包子应用 Jar 包：
+                        <div class="code-container">
+                            <div class="code-header">
+                                <span>BASH</span>
+                                <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                            </div>
+                            <pre><code>mvn clean package -pl huidiandian-sub-crm -am -DskipTests</code></pre>
+                        </div>
+                    </li>
+                    <li>在 1Panel 或 Supervisor 中，单独重启子应用守护进程（主进程 8080 不受影响）：
+                        <div class="code-container">
+                            <div class="code-header">
+                                <span>BASH</span>
+                                <button class="code-copy-btn" onclick="copyCode(this)">复制</button>
+                            </div>
+                            <pre><code>supervisorctl restart hdd-group:huidiandian-crm</code></pre>
+                        </div>
+                    </li>
+                </ol>
+            </div>
+        </section>
+
+        <!-- Section 5: Best Practices -->
+        <section id="best-practices">
+            <h2>5. 避坑指南与最佳实践</h2>
+            
+            <div class="callout important">
+                <div class="callout-title">💡 Nginx 前缀网关隔离</div>
+                <p>不同子应用的后端接口反向代理必须做到路由前缀隔离（例如 <code>/prod-api/crm/</code> 映射到 8081），避免与主框架通用接口重名冲突。</p>
+            </div>
+
+            <div class="callout warning">
+                <div class="callout-title">⚠️ 共享依赖版本一致性</div>
+                <p>由于使用了 Vite Module Federation 共享依赖（<code>vue</code>, <code>pinia</code>, <code>element-plus</code>），单独修改子应用时请勿升级依赖的大版本，保持与主应用 Host 一致。</p>
+            </div>
+
+            <div class="callout danger">
+                <div class="callout-title">🚨 增量数据库 SQL 独立管理</div>
+                <p>为避免破坏现有测试/线上主库，单个子应用修改涉及的数据库变更应单独存放在 <code>sql/update_sub_<app_id>_20260721.sql</code> 中。</p>
+            </div>
+        </section>
+    </div>
+
+    <script>
+        function copyCode(button) {
+            const pre = button.parentElement.nextElementSibling;
+            const codeText = pre.innerText;
+            
+            navigator.clipboard.writeText(codeText).then(() => {
+                const originalText = button.innerText;
+                button.innerText = '已复制!';
+                button.style.borderColor = '#10b981';
+                button.style.color = '#10b981';
+                setTimeout(() => {
+                    button.innerText = originalText;
+                    button.style.borderColor = '';
+                    button.style.color = '';
+                }, 2000);
+            });
+        }
+
+        const sections = document.querySelectorAll('section');
+        const navLinks = document.querySelectorAll('.nav-links a');
+
+        window.addEventListener('scroll', () => {
+            let current = '';
+            sections.forEach(section => {
+                const sectionTop = section.offsetTop;
+                if (pageYOffset >= (sectionTop - 150)) {
+                    current = section.getAttribute('id');
+                }
+            });
+
+            navLinks.forEach(link => {
+                link.classList.remove('active');
+                if (link.getAttribute('href') === '#' + current) {
+                    link.classList.add('active');
+                }
+            });
+        });
+    </script>
+</body>
+</html>

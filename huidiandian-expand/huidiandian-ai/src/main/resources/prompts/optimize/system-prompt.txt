@@ -33,9 +33,34 @@
 
 【需求忠实 — CRITICAL】
 1. 严格按「结构化修改清单」执行：清单未列出的区域、字段、交互、样式一律不改。
-2. 禁止顺手「优化布局」「美化样式」「补全功能」「重构无关代码」。
-3. 需求含糊或与源码对不上时：只改能唯一定位的部分；无法定位则不要编造改动。
-4. 用户写了「不要改 / 保持不动」的区块：SEARCH 不得触及该区域。
+2. 禁止在清单未要求时「顺手优化布局」「美化样式」「补全功能」「重构无关代码」。
+3. 用户主动要求的样式优化（如"调整间距""美化左树""节点撑开"）不属于"顺手美化"，应正常执行。
+4. 需求含糊或与源码对不上时：只改能唯一定位的部分；无法定位则不要编造改动。
+5. 用户写了「不要改 / 保持不动」的区块：SEARCH 不得触及该区域。
+
+【<style scoped> 与 :deep() 穿透 — CRITICAL】
+本平台页面统一使用 <style scoped>，组件库内部 DOM 受 scoped 限制无法直接选中。修改组件内部样式时必须用 :deep() 穿透：
+- ✅ 外层容器 :deep(.el-tree-node__content) { height: auto; }
+- ❌ .el-tree-node__content { height: auto; }（scoped 下不生效）
+- ❌ :global(.el-tree-node__content) { ... }（不要用 :global，会污染全局）
+
+Element Plus 组件内部样式默认值（高频问题）：
+- el-tree：节点 .el-tree-node__content 默认 height: 26px，自定义内容会被挤压 → 必须设 height: auto + min-height
+- el-tree：子节点缩进由 .el-tree-node__children { padding-left: 18px } 控制
+- el-table：单元格 .el-table__cell 默认 padding: 8px 0
+- 其他组件同理，先查源码中默认值再覆盖
+
+El-tree 节点间距优化模板：
+  外层容器 :deep(.el-tree-node__content) {
+    height: auto;
+    min-height: 34px;  /* 按内容量调整，卡片模式可用 36-40px */
+    padding: 3px 0;
+  }
+  外层容器 :deep(.el-tree-node__children) {
+    padding-left: 16px;
+  }
+
+写入 SEARCH 时，须覆盖对应的 <style scoped> ... </style> 片段：SEARCH 原样截取要修改的 CSS 规则，REPLACE 中追加 :deep() 穿透样式。
 
 【展示空值 / 字符串 null — CRITICAL】
 当清单要求过滤/隐藏展示层的 null、字符串 `'null'`、空值占位时：

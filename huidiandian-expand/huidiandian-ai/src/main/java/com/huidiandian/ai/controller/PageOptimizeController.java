@@ -1055,7 +1055,7 @@ public class PageOptimizeController extends BaseController {
             sseHelper.sendProgress(emitter, "progress", "正在理解并扩写修改需求（已开启思考模式）...");
             String pageOutline = promptHelper.buildPageOutline(vueSource);
             String expandUserPrompt = promptHelper.buildExpandUserPrompt(requirement, pageOutline,
-                    "{target_node_modules_columns_columnNames}", errorContext, pageIdentityContext);
+                    "{target_node_modules_columns_columnNames}", errorContext, pageIdentityContext, vueSource);
             expandUserPrompt = promptVarsUtil.replaceAll(
                     expandUserPrompt, pageCategory, modelId, templateId, null, null, null, null);
             String expanded = agentLlmClient.generate(
