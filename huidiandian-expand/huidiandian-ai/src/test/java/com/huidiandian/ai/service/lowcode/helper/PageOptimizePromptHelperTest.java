@@ -145,6 +145,27 @@ class PageOptimizePromptHelperTest {
         assertFalse(identity.contains("很长的业务口径"));
     }
 
+    @Test
+    void expandAndPatchPrompts_distinguishDisplayNullFromQueryFilter() {
+        String expandSystem = helper.getExpandSystemPrompt();
+        assertTrue(expandSystem.contains("任意需求"));
+        assertTrue(expandSystem.contains("过滤 null 字符串"));
+        assertTrue(expandSystem.contains("禁止误用"));
+        assertTrue(expandSystem.contains("重置须清外层导航过滤"));
+
+        String expandUser = helper.buildExpandUserPrompt("过滤null字符串", "- 区块: list", "标题[title]");
+        assertTrue(expandUser.contains("模板展示"));
+        assertTrue(expandUser.contains("不要写成 default-query-params"));
+
+        String system = helper.getSystemPrompt();
+        assertTrue(system.contains("展示空值 / 字符串 null"));
+        assertTrue(system.contains("重置与外层导航树"));
+
+        String fullSystem = helper.getFullPageSystemPrompt();
+        assertTrue(fullSystem.contains("完整"));
+        assertTrue(fullSystem.contains("禁止"));
+    }
+
     private static void setField(Object target, String name, Object value) throws Exception {
         Field field = target.getClass().getDeclaredField(name);
         field.setAccessible(true);

@@ -22,7 +22,9 @@ import com.huidiandian.lowcode.domain.SysLcPageSource;
 public class PageOptimizePromptHelper {
 
     private static final String SYSTEM_PROMPT_PATH = "prompts/optimize/system-prompt.txt";
+    private static final String SYSTEM_PROMPT_FULL_PATH = "prompts/optimize/system-prompt-full.txt";
     private static final String USER_PROMPT_PATH = "prompts/optimize/user-prompt.txt";
+    private static final String USER_PROMPT_FULL_PATH = "prompts/optimize/user-prompt-full.txt";
     private static final String DATA_SOURCES_PATH = "prompts/optimize/data-sources.txt";
     private static final String EXPAND_SYSTEM_PATH = "prompts/optimize/requirement-expand-system.txt";
     private static final String EXPAND_USER_PATH = "prompts/optimize/requirement-expand-user.txt";
@@ -44,6 +46,13 @@ public class PageOptimizePromptHelper {
      */
     public String getSystemPrompt() {
         return promptTemplateLoader.load(SYSTEM_PROMPT_PATH);
+    }
+
+    /**
+     * 整页输出模式系统提示词
+     */
+    public String getFullPageSystemPrompt() {
+        return promptTemplateLoader.load(SYSTEM_PROMPT_FULL_PATH);
     }
 
     /**
@@ -100,6 +109,23 @@ public class PageOptimizePromptHelper {
     public String buildUserPrompt(String requirement, String componentDocs, String sourceCode,
             String dataServiceContext, String errorContext, String pageIdentityContext) {
         String template = promptTemplateLoader.load(USER_PROMPT_PATH);
+        String prompt = template
+                .replace("{requirement}", requirement != null ? requirement : "")
+                .replace("{component_docs}", componentDocs != null ? componentDocs : "")
+                .replace("{data_sources}", getDataSourcesSection())
+                .replace("{data_service_context}", dataServiceContext != null ? dataServiceContext : "")
+                .replace("{page_identity_context}",
+                        StringUtils.isNotEmpty(pageIdentityContext) ? pageIdentityContext : "（无页面元数据）")
+                .replace("{source_code}", sourceCode != null ? sourceCode : "");
+        return appendErrorContext(prompt, errorContext);
+    }
+
+    /**
+     * 整页输出模式用户提示词（要求返回完整 .vue）。
+     */
+    public String buildFullPageUserPrompt(String requirement, String componentDocs, String sourceCode,
+            String dataServiceContext, String errorContext, String pageIdentityContext) {
+        String template = promptTemplateLoader.load(USER_PROMPT_FULL_PATH);
         String prompt = template
                 .replace("{requirement}", requirement != null ? requirement : "")
                 .replace("{component_docs}", componentDocs != null ? componentDocs : "")
@@ -278,11 +304,29 @@ public class PageOptimizePromptHelper {
             }
         }
         if (sb.length() == 0) {
-            return "";
+            return buildResetNavContext(vueSource);
         }
         return "### 2.6 左树点击联动说明（修改左树点击/样式时必保留）\n"
                 + "以下是当前页面已识别的左树/导航树点击处理器，修改视觉或交互时**必须**保留 queryParams 传参与列表刷新：\n\n"
-                + sb + "\n";
+                + sb + "\n"
+                + buildResetNavContext(vueSource);
+    }
+
+    /**
+     * 识别「外层导航树写 defaultQueryParams 但 reset 未清」的已知缺陷，注入修复提示。
+     */
+    public String buildResetNavContext(String vueSource) {
+        if (!PageOptimizeResetCorrector.hasNavTreeDefaultQueryParamsPattern(vueSource)) {
+            return "";
+        }
+        if (!PageOptimizeResetCorrector.hasResetWithoutDefaultClear(vueSource)) {
+            return "";
+        }
+        return "### 2.6.1 重置缺陷（当前源码已识别 — CRITICAL）\n"
+                + "外层导航树通过 `defaultQueryParams` 过滤列表，但 `{prefix}_resetQuery` **未**清空 defaultQueryParams。\n"
+                + "用户点「重置」后列表仍会带节点过滤。修复须：\n"
+                + "1. 在 resetQuery 追加 `defaultQueryParams.value = {}`\n"
+                + "2. 外层 el-tree 加 `ref=\"navTreeRef\"`，重置时 `navTreeRef.value?.setCurrentKey(null)`\n\n";
     }
 
     private String extractPropDefaultValue(String vueSource, String propName, String fallback) {

@@ -37,6 +37,20 @@
 3. 需求含糊或与源码对不上时：只改能唯一定位的部分；无法定位则不要编造改动。
 4. 用户写了「不要改 / 保持不动」的区块：SEARCH 不得触及该区域。
 
+【展示空值 / 字符串 null — CRITICAL】
+当清单要求过滤/隐藏展示层的 null、字符串 `'null'`、空值占位时：
+1. 只改 template（及必要的展示 helper）中的取值表达式；在既有 `== null` / `!== null` / `=== ''` 判断上追加 `=== 'null'`（或等价：`v == null || v === '' || v === 'null'`）。
+2. 每个展示点输出独立 SEARCH/REPLACE；优先改清单点名的区域（如 `.card-header-title`、`.card-field-value`、树节点 label）。
+3. **禁止**为此改 `default-query-params`、queryParams、自定义 SQL、`WHERE ... IS NOT NULL`，或新建数据服务。
+4. JS 的 `!== null` **不能**挡住字符串 `'null'`；若源码只有 `row.x !== null ? row.x : '-'`，必须补上对 `'null'` 的判断。
+
+【重置与外层导航树 — CRITICAL】
+当页面存在外层左树（`handleNavTreeNodeClick` / `defaultQueryParams`）且清单要求修复「重置无效 / 重置后仍带节点过滤」：
+1. 在 `{prefix}_resetQuery` 中追加 `defaultQueryParams.value = {}`（或清清单点名的外层过滤 ref）。
+2. 对外层 `el-tree` 加 ref（如 `navTreeRef`），重置时 `navTreeRef.value?.setCurrentKey(null)`。
+3. 保留原有清 queryParams、内层 lc-list 树选中态、高级搜索重置逻辑。
+4. **禁止**只清 queryParams 而不清 defaultQueryParams。
+
 【解包页面区块标记 — 若源码中存在则必须保留】
 - 源码中可能含 `<!-- LC_BLOCK: lc_xxx_N -->` … `<!-- /LC_BLOCK -->` 及 `<!-- 解包自 lc-xxx 实例 N -->`。
 - 补丁不得删除、合并或改写这些注释的 blockId；`ref="lc_xxx_N"` 须与 LC_BLOCK id 保持一致。

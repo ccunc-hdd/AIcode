@@ -22,8 +22,10 @@ import com.huidiandian.ai.service.lowcode.helper.PageOptimizeAccessService;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDataServiceContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDataServicePersister;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDraftOnlyOutcome;
-import com.huidiandian.ai.service.lowcode.helper.PageOptimizeFieldNameCorrector;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeOutputMode;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePatchApplier;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizePatchRetryHelper;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizePostApplyHelper;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePromptHelper;
 import com.huidiandian.ai.util.PromptVarsUtil;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentLlmClient;
@@ -126,6 +128,12 @@ public class PageOptimizeController extends BaseController {
     private int viteRetryMax;
 
     /**
+     * 输出策略：patch=仅补丁；full=仅整页；auto=先补丁，未生效再整页（默认，接近对话式改代码）
+     */
+    @Value("${ai.page-optimize.output-mode:auto}")
+    private String pageOptimizeOutputMode;
+
+    /**
      * 页面优化流式对话接口
      */
     @PostMapping(value = "/optimize", produces = "text/event-stream")
@@ -226,6 +234,22 @@ public class PageOptimizeController extends BaseController {
                         vo.getTemplateId(),
                         null, null, null, null);
 
+                PageOptimizeOutputMode outputMode = PageOptimizeOutputMode.fromConfig(pageOptimizeOutputMode);
+                String fullPageUserPrompt = buildOptimizeUserPrompt(
+                        expandedRequirement, componentDocs, workingVue, dataServiceContext,
+                        vo.getErrorContext(), pageIdentityContext, lcListSlotContext, treeClickContext,
+                        pageCategory, modelId, vo.getTemplateId(), true);
+                String fullPageSystemPrompt = promptHelper.getFullPageSystemPrompt();
+
+                if (outputMode == PageOptimizeOutputMode.FULL) {
+                    if (!emitFullPageOptimize(emitter, workingVue, fullPageUserPrompt, fullPageSystemPrompt,
+                            commentToColumn, allowedColumns, vo.getRequirement(), sessionId, batchId,
+                            boundOwnerUserId, boundPageId, page, username, 0)) {
+                        sseHelper.sendProgress(emitter, "error", "整页模式未生成有效修改结果");
+                    }
+                    return;
+                }
+
                 String systemPrompt = promptHelper.getSystemPrompt();
 
                 sseHelper.sendProgress(emitter, "progress", "正在调用 AI 生成增量补丁（已开启思考模式）...");
@@ -275,10 +299,34 @@ public class PageOptimizeController extends BaseController {
                         return;
                     }
 
-                    // 2. 应用 SEARCH/REPLACE；若模型误返回整页 Vue 则降级整页替换
+                    // 2. 应用 SEARCH/REPLACE；未命中时带诊断重试一次（适用于任意需求）
                     String originalVue = workingVue;
                     PageOptimizePatchApplier.ApplyResult applyResult =
                             PageOptimizePatchApplier.apply(originalVue, result);
+                    String corrected = applyPostCorrectors(emitter, applyResult.getSource(), originalVue,
+                            commentToColumn, allowedColumns, vo.getRequirement());
+                    if (PageOptimizePatchRetryHelper.shouldRetry(applyResult, corrected, originalVue, result)) {
+                        sseHelper.sendProgress(emitter, "progress",
+                                "补丁未命中或未产生变化，正在根据源码诊断重试一次...");
+                        String patchRetryPrompt = PageOptimizePatchRetryHelper.buildRetryPrompt(
+                                userPrompt, originalVue, applyResult, result);
+                        String patchRetryResult = agentLlmClient.generate(
+                                "page-optimize-patch-retry", systemPrompt, patchRetryPrompt, 2, 0.2, true);
+                        if (StringUtils.isNotEmpty(patchRetryResult)
+                                && !PageOptimizePatchApplier.parsePatches(patchRetryResult).isEmpty()) {
+                            PageOptimizePatchApplier.ApplyResult retryApply =
+                                    PageOptimizePatchApplier.apply(originalVue, patchRetryResult);
+                            String retryCorrected = applyPostCorrectors(emitter, retryApply.getSource(), originalVue,
+                                    commentToColumn, allowedColumns, vo.getRequirement());
+                            if (isPatchRetryBetter(applyResult, corrected, retryApply, retryCorrected, originalVue)) {
+                                applyResult = retryApply;
+                                corrected = retryCorrected;
+                                result = patchRetryResult;
+                                sseHelper.sendProgress(emitter, "progress",
+                                        "补丁重试已成功应用 " + retryApply.getAppliedCount() + " 处修改");
+                            }
+                        }
+                    }
                     if (applyResult.getAppliedCount() > 0) {
                         emitPatchApplyStatus(emitter, applyResult);
                         sseHelper.sendProgress(emitter, "progress",
@@ -287,12 +335,6 @@ public class PageOptimizeController extends BaseController {
                             sseHelper.sendProgress(emitter, "progress",
                                     "部分补丁未匹配（已保留已成功的修改）："
                                             + String.join("；", applyResult.getErrors()));
-                        }
-                        String corrected = PageOptimizeFieldNameCorrector.correct(
-                                applyResult.getSource(), commentToColumn, allowedColumns, vo.getRequirement());
-                        if (!corrected.equals(applyResult.getSource())) {
-                            sseHelper.sendProgress(emitter, "progress",
-                                    "已按模型字段白名单纠回 AI 臆造的字段英文名");
                         }
                         if (corrected.equals(originalVue)) {
                             // 补丁结果与原文相同：有草稿则仍 success（仅 DS 审阅）；否则 error
@@ -303,6 +345,11 @@ public class PageOptimizeController extends BaseController {
                                 emitOptimizeSuccessIfValid(
                                         emitter, originalVue, systemPrompt, userPrompt,
                                         sessionId, batchId, boundOwnerUserId, boundPageId, true);
+                            } else if (tryFullPageFallback(emitter, outputMode, workingVue, fullPageUserPrompt,
+                                    fullPageSystemPrompt, commentToColumn, allowedColumns, vo.getRequirement(),
+                                    sessionId, batchId, boundOwnerUserId, boundPageId, page, username,
+                                    draftSavedCount)) {
+                                // 整页降级已成功回填
                             } else {
                                 sseHelper.sendProgress(emitter, "error",
                                         "补丁已解析但替换结果与原文相同（可能 SEARCH/REPLACE 内容一致），"
@@ -322,8 +369,8 @@ public class PageOptimizeController extends BaseController {
                             emitFullPageReplaceStatus(emitter);
                             sseHelper.sendProgress(emitter, "progress",
                                     "未解析到差异块，但识别到完整 Vue，已按整页结果回填");
-                            String corrected = PageOptimizeFieldNameCorrector.correct(
-                                    fullVue, commentToColumn, allowedColumns, vo.getRequirement());
+                            corrected = applyPostCorrectors(emitter, fullVue, originalVue,
+                                    commentToColumn, allowedColumns, vo.getRequirement());
                             boolean vueUnchanged = corrected.equals(originalVue);
                             if (vueUnchanged
                                     && !PageOptimizeDraftOnlyOutcome.shouldSucceedWhenVueUnchanged(draftSavedCount)) {
@@ -337,15 +384,29 @@ public class PageOptimizeController extends BaseController {
                         }
                     } else {
                         emitPatchApplyStatus(emitter, applyResult);
-                        String errDetail = applyResult.getErrors().isEmpty()
-                                ? "未能应用任何差异块"
-                                : String.join("；", applyResult.getErrors());
-                        log.warn("页面优化补丁失败 templateId={} detail={} preview={}",
-                                vo.getTemplateId(), errDetail, previewAiOutput(result));
-                        // 补丁解析/应用失败：即使已有草稿也不改成 success（避免掩盖补丁失败）
-                        sseHelper.sendProgress(emitter, "error",
-                                "页面补丁应用失败：" + errDetail
-                                        + "。AI 输出预览：" + previewAiOutput(result));
+                        String structural = applyPostCorrectors(emitter, originalVue, originalVue,
+                                commentToColumn, allowedColumns, vo.getRequirement());
+                        if (!structural.equals(originalVue)) {
+                            sseHelper.sendProgress(emitter, "progress",
+                                    "AI 补丁未匹配，已应用确定性结构修正");
+                            emitOptimizeSuccessIfValid(
+                                    emitter, structural, systemPrompt, userPrompt,
+                                    sessionId, batchId, boundOwnerUserId, boundPageId, false);
+                        } else if (tryFullPageFallback(emitter, outputMode, workingVue, fullPageUserPrompt,
+                                fullPageSystemPrompt, commentToColumn, allowedColumns, vo.getRequirement(),
+                                sessionId, batchId, boundOwnerUserId, boundPageId, page, username,
+                                draftSavedCount)) {
+                            // 整页降级已成功回填
+                        } else {
+                            String errDetail = applyResult.getErrors().isEmpty()
+                                    ? "未能应用任何差异块"
+                                    : String.join("；", applyResult.getErrors());
+                            log.warn("页面优化补丁失败 templateId={} detail={} preview={}",
+                                    vo.getTemplateId(), errDetail, previewAiOutput(result));
+                            sseHelper.sendProgress(emitter, "error",
+                                    "页面补丁应用失败：" + errDetail
+                                            + "。AI 输出预览：" + previewAiOutput(result));
+                        }
                     }
                 }
             } catch (Exception e) {
@@ -792,6 +853,119 @@ public class PageOptimizeController extends BaseController {
             return null;
         }
         return full;
+    }
+
+    private String buildOptimizeUserPrompt(String expandedRequirement, String componentDocs, String workingVue,
+            String dataServiceContext, String errorContext, String pageIdentityContext,
+            String lcListSlotContext, String treeClickContext, String pageCategory, String modelId,
+            String templateId, boolean fullPage) {
+        String prompt = fullPage
+                ? promptHelper.buildFullPageUserPrompt(expandedRequirement, componentDocs, workingVue,
+                        dataServiceContext, errorContext, pageIdentityContext)
+                : promptHelper.buildUserPrompt(expandedRequirement, componentDocs, workingVue,
+                        dataServiceContext, errorContext, pageIdentityContext);
+        prompt = prompt.replace("{lc_list_slot_context}", lcListSlotContext)
+                .replace("{tree_click_context}", treeClickContext);
+        return promptVarsUtil.replaceAll(prompt, pageCategory, modelId, templateId, null, null, null, null);
+    }
+
+    private boolean tryFullPageFallback(SseEmitter emitter, PageOptimizeOutputMode outputMode,
+            String workingVue, String fullPageUserPrompt, String fullPageSystemPrompt,
+            Map<String, String> commentToColumn, Set<String> allowedColumns, String requirement,
+            String sessionId, String batchId, Long boundOwnerUserId, Long boundPageId,
+            SysLcPageSource page, String username, int priorDraftCount) {
+        if (!outputMode.allowsFullPage()) {
+            return false;
+        }
+        sseHelper.sendProgress(emitter, "progress", "补丁未生效，正在自动切换整页模式重新生成...");
+        return emitFullPageOptimize(emitter, workingVue, fullPageUserPrompt, fullPageSystemPrompt,
+                commentToColumn, allowedColumns, requirement, sessionId, batchId,
+                boundOwnerUserId, boundPageId, page, username, priorDraftCount);
+    }
+
+    /**
+     * 整页模式：调用 LLM 输出完整 .vue，校验后进入 Diff。
+     *
+     * @return true 表示已向 SSE 发送 success
+     */
+    private boolean emitFullPageOptimize(SseEmitter emitter, String workingVue, String fullPageUserPrompt,
+            String fullPageSystemPrompt, Map<String, String> commentToColumn, Set<String> allowedColumns,
+            String requirement, String sessionId, String batchId, Long boundOwnerUserId, Long boundPageId,
+            SysLcPageSource page, String username, int priorDraftCount) {
+        sseHelper.sendProgress(emitter, "progress", "正在以整页模式生成修改后源码（已开启思考模式）...");
+        String fullResult = agentLlmClient.generate(
+                "page-optimize-full", fullPageSystemPrompt, fullPageUserPrompt, 0, 0.3, true);
+        if (StringUtils.isEmpty(fullResult) || !looksLikeFullVue(fullResult)) {
+            return false;
+        }
+        String fullVue = LowcodeVueTextUtil.cleanCodeBlock(fullResult);
+        if (PageOptimizePatchApplier.containsPatchMarkers(fullVue)) {
+            return false;
+        }
+        int draftSavedCount = priorDraftCount;
+        try {
+            draftSavedCount += dataServicePersister.saveDraftsFromAiOutput(
+                    fullResult,
+                    sessionId,
+                    boundPageId,
+                    batchId,
+                    username,
+                    boundOwnerUserId,
+                    page,
+                    msg -> sseHelper.sendProgress(emitter, "progress", msg));
+        } catch (Exception ex) {
+            log.warn("整页模式保存数据服务草稿失败: {}", ex.getMessage());
+        }
+        emitFullPageReplaceStatus(emitter);
+        sseHelper.sendProgress(emitter, "progress", "整页模式已生成修改结果，正在校验...");
+        String corrected = applyPostCorrectors(emitter, fullVue, workingVue,
+                commentToColumn, allowedColumns, requirement);
+        if (corrected.equals(workingVue)
+                && !PageOptimizeDraftOnlyOutcome.shouldSucceedWhenVueUnchanged(draftSavedCount)) {
+            return false;
+        }
+        emitOptimizeSuccessIfValid(emitter, corrected, fullPageSystemPrompt, fullPageUserPrompt,
+                sessionId, batchId, boundOwnerUserId, boundPageId, corrected.equals(workingVue));
+        return true;
+    }
+
+    private static boolean isPatchRetryBetter(PageOptimizePatchApplier.ApplyResult firstApply,
+            String firstCorrected, PageOptimizePatchApplier.ApplyResult retryApply,
+            String retryCorrected, String originalVue) {
+        if (retryApply.getAppliedCount() > firstApply.getAppliedCount()) {
+            return true;
+        }
+        if (!retryCorrected.equals(originalVue) && firstCorrected.equals(originalVue)) {
+            return true;
+        }
+        return retryApply.getAppliedCount() >= firstApply.getAppliedCount()
+                && retryApply.getErrors().size() < firstApply.getErrors().size();
+    }
+
+    /**
+     * 补丁应用后的确定性修正：字段白名单、重置/defaultQueryParams、字符串 null 展示。
+     * AI 补丁无变化或未匹配时，仍尝试对原文做结构修正。
+     */
+    private String applyPostCorrectors(SseEmitter emitter, String candidate, String originalVue,
+            Map<String, String> commentToColumn, Set<String> allowedColumns, String requirement) {
+        String corrected = PageOptimizePostApplyHelper.correctAll(
+                candidate, commentToColumn, allowedColumns, requirement);
+        if (!corrected.equals(candidate)) {
+            sseHelper.sendProgress(emitter, "progress", "已应用确定性结构修正");
+        }
+        if (corrected.equals(originalVue) && !candidate.equals(originalVue)) {
+            return corrected;
+        }
+        if (corrected.equals(originalVue)) {
+            String structural = PageOptimizePostApplyHelper.correctAll(
+                    originalVue, commentToColumn, allowedColumns, requirement);
+            if (!structural.equals(originalVue)) {
+                sseHelper.sendProgress(emitter, "progress",
+                        "AI 补丁未产生有效变更，已改用确定性结构修正");
+                return structural;
+            }
+        }
+        return corrected;
     }
 
     /**
