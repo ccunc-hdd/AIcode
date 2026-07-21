@@ -777,7 +777,7 @@
                   class="optimize-tab-badge"
                 />
               </template>
-              <div class="optimize-tab-hint">可多次点击不同标签，在需求框依次插入多个区域的代码（跨结构改动时建议都点上）</div>
+              <div class="optimize-tab-hint">优先点更细的子区块；可多选插入。过大区块会自动省略中间内容，并尽量附带关联 script。</div>
               <div v-if="optimizeDialog.components.length === 0" class="optimize-empty">
                 页面中未识别到业务区域区块或带 ref 的组件。
               </div>

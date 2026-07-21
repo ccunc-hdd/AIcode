@@ -8,6 +8,8 @@ import java.lang.reflect.Field;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import com.huidiandian.lowcode.domain.SysLcPageSource;
+
 class PageOptimizePromptHelperTest {
 
     private PageOptimizePromptHelper helper;
@@ -95,6 +97,52 @@ class PageOptimizePromptHelperTest {
         assertTrue(prompt.contains("改标题"));
         assertTrue(prompt.contains("Unexpected token"));
         assertTrue(prompt.contains("优先采信"));
+    }
+
+    @Test
+    void buildUserPrompt_includesStructurePackSectionWithoutDuplicatingFieldWhitelist() {
+        String prompt = helper.buildUserPrompt(
+                "加按钮", "", "<template></template>", "### 2.6 本页数据服务", "", "- 页面名称: 测试页");
+        assertTrue(prompt.contains("### 2.7 子系统关联结构与页面目录"));
+        assertTrue(prompt.contains("{target_nodes_modules_columns_relate}"));
+        assertTrue(prompt.contains("{target_node_modules_selectlevel}"));
+        assertTrue(prompt.contains("{target_node_modules_templates}"));
+        assertTrue(prompt.contains("页面名称: 测试页"));
+        assertTrue(prompt.contains("禁止与 2.4/2.6 重复抄录"));
+        assertTrue(prompt.contains("{target_node_modules_columns_columnNames}"));
+        assertFalse(prompt.contains("参考页源码片段"));
+    }
+
+    @Test
+    void buildExpandUserPrompt_includesStructurePackPlaceholders() {
+        String prompt = helper.buildExpandUserPrompt(
+                "改关联模块", "- 区块标记: main", "标题[title]", "", "- 页面编码: p1");
+        assertTrue(prompt.contains("### 3.2 各模块关联"));
+        assertTrue(prompt.contains("{target_nodes_modules_columns_relate}"));
+        assertTrue(prompt.contains("{target_node_modules_selectlevel}"));
+        assertTrue(prompt.contains("{target_node_modules_templates}"));
+        assertTrue(prompt.contains("页面编码: p1"));
+        assertFalse(prompt.contains("可用参考页"));
+    }
+
+    @Test
+    void buildPageIdentityContext_omitsLongDescription() {
+        SysLcPageSource page = new SysLcPageSource();
+        page.setId(88L);
+        page.setPageName("报送工作台");
+        page.setPageCode("report_wb");
+        page.setPageType("dynamic");
+        page.setPageCategory(12L);
+        page.setModelId(34L);
+        page.setModelTableName("lc_report");
+        page.setPageDescription("这是很长的业务口径描述，不应出现在身份上下文");
+
+        String identity = helper.buildPageIdentityContext(page);
+        assertTrue(identity.contains("报送工作台"));
+        assertTrue(identity.contains("report_wb"));
+        assertTrue(identity.contains("lc_report"));
+        assertTrue(identity.contains("88"));
+        assertFalse(identity.contains("很长的业务口径"));
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

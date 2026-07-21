@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.domain.SysLcPageSource;
 
 /**
  * 页面优化提示词模板加载器。
@@ -81,12 +82,31 @@ public class PageOptimizePromptHelper {
      */
     public String buildUserPrompt(String requirement, String componentDocs, String sourceCode,
             String dataServiceContext, String errorContext) {
+        return buildUserPrompt(requirement, componentDocs, sourceCode, dataServiceContext, errorContext, "");
+    }
+
+    /**
+     * 组装用户提示词：替换业务动态段，保留 PromptVarsUtil 占位符供后续 replaceAll。
+     * 页面已解包，{@code componentDocs} 传空即可（模板不再依赖组件文档）。
+     *
+     * @param requirement         用户输入或扩写后的修改需求
+     * @param componentDocs       兼容旧调用，解包场景传空
+     * @param sourceCode          待优化的页面源码
+     * @param dataServiceContext  用户选择集成的关联数据服务说明
+     * @param errorContext        用户粘贴的编译/运行时报错（可选）
+     * @param pageIdentityContext 页面身份（名称/编码/类型等，不含长业务描述）
+     * @return 组装完成的用户提示词（仍可能含 {target_node_*} / {target_module_*}）
+     */
+    public String buildUserPrompt(String requirement, String componentDocs, String sourceCode,
+            String dataServiceContext, String errorContext, String pageIdentityContext) {
         String template = promptTemplateLoader.load(USER_PROMPT_PATH);
         String prompt = template
                 .replace("{requirement}", requirement != null ? requirement : "")
                 .replace("{component_docs}", componentDocs != null ? componentDocs : "")
                 .replace("{data_sources}", getDataSourcesSection())
                 .replace("{data_service_context}", dataServiceContext != null ? dataServiceContext : "")
+                .replace("{page_identity_context}",
+                        StringUtils.isNotEmpty(pageIdentityContext) ? pageIdentityContext : "（无页面元数据）")
                 .replace("{source_code}", sourceCode != null ? sourceCode : "");
         return appendErrorContext(prompt, errorContext);
     }
@@ -99,19 +119,57 @@ public class PageOptimizePromptHelper {
      * @param fieldNames  字段对照（可为 PromptVarsUtil 占位符或已渲染文本）
      */
     public String buildExpandUserPrompt(String requirement, String pageOutline, String fieldNames) {
-        return buildExpandUserPrompt(requirement, pageOutline, fieldNames, "");
+        return buildExpandUserPrompt(requirement, pageOutline, fieldNames, "", "");
     }
 
     public String buildExpandUserPrompt(String requirement, String pageOutline, String fieldNames,
             String errorContext) {
+        return buildExpandUserPrompt(requirement, pageOutline, fieldNames, errorContext, "");
+    }
+
+    public String buildExpandUserPrompt(String requirement, String pageOutline, String fieldNames,
+            String errorContext, String pageIdentityContext) {
         String template = promptTemplateLoader.load(EXPAND_USER_PATH);
         String prompt = template
                 .replace("{requirement}", requirement != null ? requirement : "")
                 .replace("{page_outline}", StringUtils.isNotEmpty(pageOutline) ? pageOutline : "（未识别到区块大纲）")
                 .replace("{field_names}", StringUtils.isNotEmpty(fieldNames)
                         ? fieldNames
-                        : "{target_node_modules_columns_columnNames}");
+                        : "{target_node_modules_columns_columnNames}")
+                .replace("{page_identity_context}",
+                        StringUtils.isNotEmpty(pageIdentityContext) ? pageIdentityContext : "（无页面元数据）");
         return appendErrorContext(prompt, errorContext);
+    }
+
+    /**
+     * 页面身份短上下文：名称/编码/类型/模型，不含 pageDescription（描述已在数据服务 2.6 节）。
+     */
+    public String buildPageIdentityContext(SysLcPageSource page) {
+        if (page == null) {
+            return "（无页面元数据）";
+        }
+        StringBuilder sb = new StringBuilder();
+        appendIdentityLine(sb, "页面名称", page.getPageName());
+        appendIdentityLine(sb, "页面编码", page.getPageCode());
+        appendIdentityLine(sb, "页面类型", page.getPageType());
+        if (page.getPageCategory() != null) {
+            sb.append("- pageCategory: ").append(page.getPageCategory()).append('\n');
+        }
+        if (page.getModelId() != null) {
+            sb.append("- modelId: ").append(page.getModelId()).append('\n');
+        }
+        appendIdentityLine(sb, "主表 modelTableName", page.getModelTableName());
+        if (page.getId() != null) {
+            sb.append("- 页面模板 ID: ").append(page.getId()).append('\n');
+        }
+        String text = sb.toString().trim();
+        return StringUtils.isNotEmpty(text) ? text : "（无页面元数据）";
+    }
+
+    private static void appendIdentityLine(StringBuilder sb, String label, String value) {
+        if (StringUtils.isNotEmpty(value)) {
+            sb.append("- ").append(label).append(": ").append(value).append('\n');
+        }
     }
 
     private static String appendErrorContext(String prompt, String errorContext) {

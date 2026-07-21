@@ -6,11 +6,26 @@ export function escapeRegExp(str) {
 
 const UNPACK_WRAPPER_REF_REG = /^lc_[a-z0-9]+_\d+$/;
 
+/** 细粒度布局 class（适合作为插入锚点） */
 const LAYOUT_SECTION_CLASSES = [
-  'header-bar', 'header-left', 'header-right', 'main-area', 'page-header', 'page-body', 'page-footer',
-  'workbench-root', 'workbench-layout', 'left-panel', 'right-panel', 'toolbar-area', 'filter-panel',
-  'content-area', 'relate-tabs-layout', 'tab-content-pane', 'shared-relate-content'
+  'header-bar', 'header-left', 'header-right', 'page-header', 'page-footer',
+  'left-panel', 'right-panel', 'toolbar-area', 'filter-panel',
+  'tab-content-pane', 'shared-relate-content'
 ];
+
+/**
+ * 过粗的布局壳：几乎整页，点标签会「太多」。
+ * 仅在没有任何 LC_BLOCK / 细粒度区域时才作为兜底标签。
+ */
+const COARSE_LAYOUT_CLASSES = [
+  'main-area', 'page-body', 'workbench-root', 'workbench-layout',
+  'content-area', 'relate-tabs-layout'
+];
+
+/** 插入需求框的片段软上限（完整源码已在优化提示词中，此处只需定位） */
+const INSERT_SNIPPET_MAX = 8000;
+/** 超过此长度的区域/布局标签不再展示（避免整栏塞进需求） */
+const SECTION_TAG_MAX = 6000;
 
 const BLOCK_FRIENDLY_NAMES = {
   header_info: '顶部报送信息',
@@ -346,6 +361,10 @@ export function extractVueTemplateCode(source) {
   return source;
 }
 
+/**
+ * 采集全部 LC_BLOCK / NATIVE_BLOCK（含嵌套子区块）。
+ * 旧实现只收 depth===0，嵌套页会只露出最外层「整页」标签，导致插入代码过多。
+ */
 export function collectPageLevelLcBlocks(code) {
   const blocks = [];
   const seenKeys = new Set();
@@ -355,32 +374,37 @@ export function collectPageLevelLcBlocks(code) {
 
   let m;
   while ((m = startReg.exec(code)) !== null) {
-    markers.push({ kind: 'start', index: m.index, blockId: m[1] });
+    markers.push({ kind: 'start', index: m.index, blockId: m[1], markerLen: m[0].length });
   }
   while ((m = endReg.exec(code)) !== null) {
-    markers.push({ kind: 'end', index: m.index });
+    markers.push({ kind: 'end', index: m.index, markerLen: m[0].length });
   }
   markers.sort((a, b) => a.index - b.index || (a.kind === 'end' ? 1 : -1));
 
-  let depth = 0;
+  const stack = [];
   for (const marker of markers) {
-    if (marker.kind === 'end') {
-      depth = Math.max(0, depth - 1);
+    if (marker.kind === 'start') {
+      stack.push(marker);
+      const blockId = marker.blockId;
+      const uniqueKey = `block:${blockId}@${marker.index}`;
+      if (seenKeys.has(uniqueKey)) {
+        continue;
+      }
+      seenKeys.add(uniqueKey);
+      const depth = stack.length;
+      const businessLabel = resolveBusinessAreaLabel(code, blockId);
+      const baseLabel = businessLabel || resolveBlockDisplayLabel(blockId);
+      blocks.push({
+        blockId,
+        startIndex: marker.index,
+        depth,
+        label: depth > 1 ? `${baseLabel}` : baseLabel
+      });
       continue;
     }
-    if (depth === 0) {
-      const blockId = marker.blockId;
-      const uniqueKey = `block:${blockId}`;
-      if (!seenKeys.has(uniqueKey)) {
-        seenKeys.add(uniqueKey);
-        blocks.push({
-          blockId,
-          startIndex: marker.index,
-          label: resolveBusinessAreaLabel(code, blockId) || resolveBlockDisplayLabel(blockId)
-        });
-      }
+    if (stack.length > 0) {
+      stack.pop();
     }
-    depth += 1;
   }
   return blocks;
 }
@@ -459,7 +483,15 @@ function extractBlockCode(source, blockId, startIndex = -1) {
     pos = nextEnd.index + nextEnd[0].length;
   }
 
-  return source.slice(blockStartIndex, Math.min(source.length, blockStartIndex + 3000));
+  // 缺闭合标记：截到下一个同级/外层区块开始，避免固定 3000 字「半截或过多」
+  const nextSiblingStart = /<!--\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\s*:\s*[\w_-]+\s*-->/gi;
+  nextSiblingStart.lastIndex = afterStart;
+  const nextStart = nextSiblingStart.exec(source);
+  if (nextStart && nextStart.index > blockStartIndex) {
+    return source.slice(blockStartIndex, nextStart.index).trimEnd()
+      + '\n<!-- /LC_BLOCK（自动补全：原闭合标记缺失） -->';
+  }
+  return source.slice(blockStartIndex, Math.min(source.length, blockStartIndex + INSERT_SNIPPET_MAX));
 }
 
 function extractRefElementCode(source, refValue, startIndex = -1) {
@@ -516,15 +548,174 @@ export function getOptimizeComponentCode(vueSource, comp) {
   return extractRefElementCode(source, comp.ref, startIndex);
 }
 
+/**
+ * 从 template 片段里收集可能关联的 script 标识，并抽取对应声明（缓解「只有 HTML、缺交互逻辑」）。
+ */
+export function extractRelatedScriptSnippets(vueSource, templateSnippet) {
+  if (!vueSource || !templateSnippet) {
+    return '';
+  }
+  const scriptMatch = /<script\b[^>]*>([\s\S]*?)<\/script>/i.exec(vueSource);
+  if (!scriptMatch) {
+    return '';
+  }
+  const scriptBody = scriptMatch[1];
+  const ids = new Set();
+
+  let m;
+  const eventReg = /@(?:click|change|input|node-click|select|command|keyup(?:\.\w+)?)\s*=\s*"([a-zA-Z_$][\w$]*)/g;
+  while ((m = eventReg.exec(templateSnippet)) !== null) {
+    ids.add(m[1]);
+  }
+  const lcIdReg = /\b(lc_[a-z0-9]+_\d+_[a-zA-Z][\w]*)\b/g;
+  while ((m = lcIdReg.exec(templateSnippet)) !== null) {
+    ids.add(m[1]);
+  }
+  const refCallReg = /\b([a-zA-Z_$][\w$]*)\s*\(/g;
+  while ((m = refCallReg.exec(templateSnippet)) !== null) {
+    if (!/^(if|for|switch|return|const|let|var|function|new|typeof)$/.test(m[1])) {
+      ids.add(m[1]);
+    }
+  }
+
+  if (ids.size === 0) {
+    return '';
+  }
+
+  const chunks = [];
+  let total = 0;
+  const maxTotal = 4000;
+  for (const id of ids) {
+    if (total >= maxTotal) {
+      break;
+    }
+    const decl = extractScriptDeclaration(scriptBody, id);
+    if (!decl || chunks.includes(decl)) {
+      continue;
+    }
+    chunks.push(decl);
+    total += decl.length;
+  }
+  if (!chunks.length) {
+    return '';
+  }
+  return `<!-- 关联 script（由模板标识自动抽取，供定位；完整 script 见页面源码） -->\n`
+    + chunks.join('\n\n');
+}
+
+function extractScriptDeclaration(scriptBody, id) {
+  if (!scriptBody || !id) {
+    return '';
+  }
+  const escaped = escapeRegExp(id);
+  const patterns = [
+    new RegExp(`(?:export\\s+)?(?:async\\s+)?function\\s+${escaped}\\s*\\(`, 'm'),
+    new RegExp(`(?:const|let|var)\\s+${escaped}\\s*=`, 'm')
+  ];
+  let start = -1;
+  for (const re of patterns) {
+    const match = re.exec(scriptBody);
+    if (match) {
+      start = match.index;
+      break;
+    }
+  }
+  if (start < 0) {
+    return '';
+  }
+
+  const head = scriptBody.slice(start, Math.min(scriptBody.length, start + 120));
+  const bracePos = scriptBody.indexOf('{', start);
+  const isBlockFn = /function\s/.test(head) || /=>\s*\{/.test(head.slice(0, Math.min(head.length, (bracePos === -1 ? head.length : bracePos - start + 1))));
+
+  if (!isBlockFn) {
+    // ref/reactive/简单赋值：取到行尾或下一声明
+    const stop = scriptBody.slice(start).search(/\n(?:const|let|var|function|export)\b/);
+    const end = stop === -1
+      ? Math.min(scriptBody.length, start + 400)
+      : start + stop;
+    let slice = scriptBody.slice(start, end).trim();
+    if (slice.length > 800) {
+      slice = slice.slice(0, 800) + '\n/* …已截断… */';
+    }
+    return slice;
+  }
+
+  if (bracePos < 0) {
+    return scriptBody.slice(start, Math.min(scriptBody.length, start + 240)).trim();
+  }
+  let depth = 0;
+  for (let i = bracePos; i < scriptBody.length; i++) {
+    const ch = scriptBody[i];
+    if (ch === '{') {
+      depth += 1;
+    } else if (ch === '}') {
+      depth -= 1;
+      if (depth === 0) {
+        let end = i + 1;
+        if (scriptBody[end] === ';') {
+          end += 1;
+        }
+        const slice = scriptBody.slice(start, end).trim();
+        if (slice.length > 2500) {
+          return slice.slice(0, 2500) + '\n/* …声明过长已截断… */';
+        }
+        return slice;
+      }
+    }
+  }
+  return scriptBody.slice(start, Math.min(scriptBody.length, start + 500)).trim();
+}
+
+function shrinkSnippetForInsert(snippet) {
+  if (!snippet || snippet.length <= INSERT_SNIPPET_MAX) {
+    return { text: snippet || '', truncated: false };
+  }
+  const headLen = Math.floor(INSERT_SNIPPET_MAX * 0.62);
+  const tailLen = INSERT_SNIPPET_MAX - headLen - 120;
+  const omitted = snippet.length - headLen - tailLen;
+  const text = snippet.slice(0, headLen)
+    + `\n<!-- … 已省略中间 ${omitted} 字符：完整源码已在优化上下文中；请改点更细的子区块 … -->\n`
+    + snippet.slice(snippet.length - tailLen);
+  return { text, truncated: true };
+}
+
+function collectLayoutClassesForTags(hasFineBlocks) {
+  return hasFineBlocks
+    ? LAYOUT_SECTION_CLASSES
+    : LAYOUT_SECTION_CLASSES.concat(COARSE_LAYOUT_CLASSES);
+}
+
 /** 从 Vue 源码扫描全部可插入区块标签 */
 export function collectOptimizeComponents(vueSource) {
   const code = extractVueTemplateCode(vueSource || '');
   const components = [];
   const seenKeys = new Set();
+  const lcBlocks = collectPageLevelLcBlocks(code);
+  const hasLcBlocks = lcBlocks.length > 0;
 
-  for (const block of collectPageLevelLcBlocks(code)) {
-    const uniqueKey = `block:${block.blockId}`;
+  // 有嵌套时优先展示更细的子区块（depth 大的靠前），外层大块仍保留但排后
+  const orderedBlocks = [...lcBlocks].sort((a, b) => {
+    if (b.depth !== a.depth) {
+      return b.depth - a.depth;
+    }
+    return a.startIndex - b.startIndex;
+  });
+
+  for (const block of orderedBlocks) {
+    const uniqueKey = `block:${block.blockId}@${block.startIndex}`;
     if (seenKeys.has(uniqueKey)) {
+      continue;
+    }
+    const blockCode = extractBlockCode(code, block.blockId, block.startIndex);
+    const blockEnd = block.startIndex + (blockCode ? blockCode.length : 0);
+    // 有子 LC_BLOCK 时不展示外层，避免「点一下塞进整页」
+    const hasChild = lcBlocks.some(
+      other => other.startIndex > block.startIndex
+        && other.startIndex < blockEnd
+        && other.blockId !== block.blockId
+    );
+    if (hasChild) {
       continue;
     }
     seenKeys.add(uniqueKey);
@@ -532,16 +723,15 @@ export function collectOptimizeComponents(vueSource) {
       key: uniqueKey,
       tagName: 'BLOCK',
       ref: block.blockId,
-      label: block.label,
+      label: block.label || block.blockId,
       type: 'block',
-      startIndex: block.startIndex
+      startIndex: block.startIndex,
+      depth: block.depth
     });
 
-    const blockCode = extractBlockCode(code, block.blockId, block.startIndex);
-    const blockEnd = block.startIndex + (blockCode ? blockCode.length : 0);
     const rowActionOpen = findListRowActionOpenTag(code, block.startIndex, blockEnd);
     if (rowActionOpen) {
-      const rowKey = `row-actions:${block.blockId}`;
+      const rowKey = `row-actions@${rowActionOpen.index}`;
       if (!seenKeys.has(rowKey)) {
         seenKeys.add(rowKey);
         components.push({
@@ -577,6 +767,14 @@ export function collectOptimizeComponents(vueSource) {
     if (seenKeys.has(uniqueKey)) {
       continue;
     }
+    const snippet = extractElementAt(code, section.elemStart);
+    // 与 LC_BLOCK 重叠的「业务区域」注释不再重复展示；过大区域直接丢弃
+    if (snippet.length > SECTION_TAG_MAX) {
+      continue;
+    }
+    if (hasLcBlocks && /业务区域/.test(section.label)) {
+      continue;
+    }
     seenKeys.add(uniqueKey);
     sectionSeenStarts.add(section.elemStart);
     components.push({
@@ -589,20 +787,30 @@ export function collectOptimizeComponents(vueSource) {
     });
   }
 
-  for (const section of collectLayoutClassBlocks(code, sectionSeenStarts)) {
-    const uniqueKey = `section-class:${section.className}`;
+  const layoutClasses = collectLayoutClassesForTags(hasLcBlocks);
+  for (const className of layoutClasses) {
+    const snippet = extractSectionByClass(code, className);
+    if (!snippet || snippet.length > SECTION_TAG_MAX) {
+      continue;
+    }
+    const elemStart = code.indexOf(snippet);
+    if (elemStart === -1 || sectionSeenStarts.has(elemStart)) {
+      continue;
+    }
+    const uniqueKey = `section-class:${className}`;
     if (seenKeys.has(uniqueKey)) {
       continue;
     }
     seenKeys.add(uniqueKey);
+    sectionSeenStarts.add(elemStart);
     components.push({
       key: uniqueKey,
       tagName: 'SECTION',
-      ref: section.label,
-      label: section.label,
-      className: section.className,
+      ref: className,
+      label: className,
+      className,
       type: 'section',
-      startIndex: section.elemStart
+      startIndex: elemStart
     });
   }
 
@@ -617,7 +825,10 @@ export function collectOptimizeComponents(vueSource) {
       continue;
     }
     const uniqueKey = `ref:${refValue}`;
-    if (seenKeys.has(uniqueKey) || seenKeys.has(`block:${refValue}`)) {
+    const coveredByBlock = components.some(
+      c => c.type === 'block' && c.ref === refValue
+    );
+    if (seenKeys.has(uniqueKey) || coveredByBlock) {
       continue;
     }
     seenKeys.add(uniqueKey);
@@ -651,10 +862,15 @@ export function buildOptimizeInsertText(vueSource, comp) {
   if (!snippet) {
     return `【${label} - 未能定位到对应代码】\n\n`;
   }
+  const { text: body, truncated } = shrinkSnippetForInsert(snippet);
+  const relatedScript = extractRelatedScriptSnippets(vueSource || '', snippet);
   const hint = comp.type === 'row-actions'
     ? '（说明：以上为每行卡片底部 class="card-actions" 行操作区。改行内按钮可在此片段补丁；若要挪到循环体上方/工具栏，请写明目标位置，并使用「此处删除 + 目标处插入」跨区块补丁。）\n\n'
-    : '';
-  return `【${label}】\n${snippet}\n${hint}`;
+    : (truncated
+      ? '（说明：该区块较大，已省略中间内容；完整页面源码已随优化请求提交。若定位不准，请改点更细的子区块标签。）\n\n'
+      : '');
+  const scriptPart = relatedScript ? `\n${relatedScript}\n` : '';
+  return `【${label}】\n${body}${scriptPart}\n${hint}`;
 }
 
 /** 统计两段源码之间的变更行数（用于 Diff 控制条文案） */

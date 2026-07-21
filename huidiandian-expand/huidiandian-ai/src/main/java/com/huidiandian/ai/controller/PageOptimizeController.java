@@ -202,8 +202,10 @@ public class PageOptimizeController extends BaseController {
                 Set<String> allowedColumns = new LinkedHashSet<>();
                 fillFieldCorrectionMaps(page, vo, commentToColumn, allowedColumns);
 
+                String pageIdentityContext = promptHelper.buildPageIdentityContext(page);
                 String expandedRequirement = expandOptimizeRequirement(workingVue, vo.getRequirement(),
-                        pageCategory, modelId, vo.getTemplateId(), vo.getErrorContext(), emitter);
+                        pageCategory, modelId, vo.getTemplateId(), vo.getErrorContext(),
+                        pageIdentityContext, emitter);
                 if (StringUtils.isEmpty(expandedRequirement)) {
                     expandedRequirement = vo.getRequirement();
                 }
@@ -213,7 +215,8 @@ public class PageOptimizeController extends BaseController {
                         componentDocs,
                         workingVue,
                         dataServiceContext,
-                        vo.getErrorContext())
+                        vo.getErrorContext(),
+                        pageIdentityContext)
                         .replace("{lc_list_slot_context}", lcListSlotContext)
                         .replace("{tree_click_context}", treeClickContext);
                 userPrompt = promptVarsUtil.replaceAll(
@@ -225,10 +228,10 @@ public class PageOptimizeController extends BaseController {
 
                 String systemPrompt = promptHelper.getSystemPrompt();
 
-                sseHelper.sendProgress(emitter, "progress", "正在调用 AI 生成增量补丁（未开启思考模式）...");
+                sseHelper.sendProgress(emitter, "progress", "正在调用 AI 生成增量补丁（已开启思考模式）...");
 
-                // 4. 强制关闭 thinking；温度对齐解包优化，降低理解漂移
-                String result = agentLlmClient.generate("page-optimize", systemPrompt, userPrompt, 0, 0.3, false);
+                // 4. 开启 thinking，提升需求对齐与补丁质量（耗时会增加）
+                String result = agentLlmClient.generate("page-optimize", systemPrompt, userPrompt, 0, 0.3, true);
 
                 // 未解析到补丁时，强制格式提醒后重试一次
                 if (StringUtils.isNotEmpty(result) && PageOptimizePatchApplier.parsePatches(result).isEmpty()
@@ -243,7 +246,7 @@ public class PageOptimizeController extends BaseController {
                             + "（替换后内容）\n"
                             + ">>>>>>> REPLACE\n";
                     String retryResult = agentLlmClient.generate(
-                            "page-optimize-retry", systemPrompt, retryPrompt, 1, 0.2, false);
+                            "page-optimize-retry", systemPrompt, retryPrompt, 1, 0.2, true);
                     if (StringUtils.isNotEmpty(retryResult)) {
                         result = retryResult;
                     }
@@ -626,7 +629,7 @@ public class PageOptimizeController extends BaseController {
                     + truncateForRetry(brokenVue)
                     + "\n```\n";
             String repairRaw = agentLlmClient.generate(
-                    "page-optimize-vite-retry", systemPrompt, repairPrompt, round, 0.2, false);
+                    "page-optimize-vite-retry", systemPrompt, repairPrompt, round, 0.2, true);
             if (StringUtils.isEmpty(repairRaw)) {
                 return null;
             }
@@ -689,7 +692,7 @@ public class PageOptimizeController extends BaseController {
                     + truncateForRetry(brokenVue)
                     + "\n```\n";
             String repairRaw = agentLlmClient.generate(
-                    "page-optimize-tdz-repair", systemPrompt, repairPrompt, 0, 0.2, false);
+                    "page-optimize-tdz-repair", systemPrompt, repairPrompt, 0, 0.2, true);
             if (StringUtils.isEmpty(repairRaw)) {
                 return null;
             }
@@ -740,7 +743,7 @@ public class PageOptimizeController extends BaseController {
                 + truncateForRetry(brokenVue)
                 + "\n```\n";
         String repairRaw = agentLlmClient.generate(
-                "page-optimize-syntax-repair", systemPrompt, repairPrompt, 0, 0.2, false);
+                "page-optimize-syntax-repair", systemPrompt, repairPrompt, 0, 0.2, true);
         if (StringUtils.isEmpty(repairRaw)) {
             return null;
         }
@@ -775,7 +778,7 @@ public class PageOptimizeController extends BaseController {
                 + brokenVue
                 + "\n```\n";
         String repairRaw = agentLlmClient.generate(
-                "page-optimize-syntax-repair-full", systemPrompt, repairPrompt, 0, 0.2, false);
+                "page-optimize-syntax-repair-full", systemPrompt, repairPrompt, 0, 0.2, true);
         if (StringUtils.isEmpty(repairRaw)) {
             return null;
         }
@@ -869,15 +872,16 @@ public class PageOptimizeController extends BaseController {
      * 失败时返回空串，由调用方回退到原文，不阻断补丁生成。
      */
     private String expandOptimizeRequirement(String vueSource, String requirement, String pageCategory,
-            String modelId, String templateId, String errorContext, SseEmitter emitter) {
+            String modelId, String templateId, String errorContext, String pageIdentityContext,
+            SseEmitter emitter) {
         if (StringUtils.isEmpty(requirement)) {
             return requirement;
         }
         try {
-            sseHelper.sendProgress(emitter, "progress", "正在理解并扩写修改需求...");
+            sseHelper.sendProgress(emitter, "progress", "正在理解并扩写修改需求（已开启思考模式）...");
             String pageOutline = promptHelper.buildPageOutline(vueSource);
             String expandUserPrompt = promptHelper.buildExpandUserPrompt(requirement, pageOutline,
-                    "{target_node_modules_columns_columnNames}", errorContext);
+                    "{target_node_modules_columns_columnNames}", errorContext, pageIdentityContext);
             expandUserPrompt = promptVarsUtil.replaceAll(
                     expandUserPrompt, pageCategory, modelId, templateId, null, null, null, null);
             String expanded = agentLlmClient.generate(
@@ -886,7 +890,7 @@ public class PageOptimizeController extends BaseController {
                     expandUserPrompt,
                     0,
                     0.2,
-                    false);
+                    true);
             if (StringUtils.isEmpty(expanded)) {
                 sseHelper.sendProgress(emitter, "progress", "需求扩写无结果，将按用户原文生成补丁");
                 return "";
