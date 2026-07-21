@@ -22,13 +22,14 @@
 {lc_list_slot_context}
 {tree_click_context}
 {style_context}
+{click_binding_context}
 {data_service_context}
 ### 2.7 子系统关联结构与页面目录（补充）
 - **当前页面身份**：
 {page_identity_context}
 - **各模块关联 / input-relate 字段**：
 {target_nodes_modules_columns_relate}
-- **字典 / 嵌套选择类字段**：
+- **字典 / 级联 / 下拉 / 单选类字段**（改 SQL 展示名须 JOIN `sys_category_tree`）：
 {target_node_modules_selectlevel}
 - **同子系统已有动态页面目录**：
 {target_node_modules_templates}
@@ -48,3 +49,4 @@
 - **必须**只输出一个完整 ```vue 代码块（含 template + script，原文有 style 则保留）。
 - **禁止**输出 SEARCH/REPLACE 差异块或解释文字。
 - 字段名、表名只能来自「2.4」白名单；如需数据服务 JSON 附在 vue 代码块之后。
+- 级联/下拉/单选字段若需展示名称或按中文分类名过滤：SQL 必须 JOIN `sys_category_tree`（`category_type={表}_{字段}`，取 `node_name`）。

@@ -102,29 +102,36 @@ watch(() => route.path, (path) => {
 
 function redirectToFirstMenu() {
   const homeTab = sessionStorage.getItem('sys_home_tab')
-  const currentPath = route.path
-  // 首页隐藏时，首页路径(/index 或 /app/{key}/index)跳转到第一个菜单
-  const isIndexPath = currentPath === '/index' || currentPath === '/dev' || currentPath === '/dashboard' ||
-    (homeTab === '不显示' && /^\/app\/[^/]+\/index$/.test(currentPath))
-  if (isIndexPath) {
-    nextTick(() => {
-      const firstPath = getFirstMenuPath(permissionStore.sidebarRouters)
-      if (firstPath && firstPath !== currentPath) {
-        router.replace(firstPath)
-      }
-    })
+  // 仅「首页页签=不显示」时才离开首页；此前误对 /index 无条件 replace，会与首页/菜单同时初始化叠加重载导致卡死
+  if (homeTab !== '不显示') {
+    return
   }
+  const currentPath = route.path
+  const isIndexPath = currentPath === '/index' || currentPath === '/' ||
+    /^\/app\/[^/]+\/index$/.test(currentPath)
+  if (!isIndexPath) {
+    return
+  }
+  nextTick(() => {
+    const firstPath = getFirstMenuPath(permissionStore.sidebarRouters)
+    if (firstPath && firstPath !== currentPath) {
+      router.replace(firstPath)
+    }
+  })
 }
 
-function getFirstMenuPath(routes, basePath = '') {
+function getFirstMenuPath(routes, basePath = '', depth = 0) {
+  if (!routes || depth > 30) {
+    return null
+  }
   for (const r of routes) {
     if (r.hidden) continue
     if (r.path === 'index' || r.path === '/index' || r.path === 'dev' || r.path === '/dev') continue
     if (isExternal(r.path)) continue
-    
+
     if (r.children && r.children.length > 0) {
       const nextBasePath = (basePath + '/' + r.path).replace(/\/+/g, '/')
-      const subPath = getFirstMenuPath(r.children, nextBasePath)
+      const subPath = getFirstMenuPath(r.children, nextBasePath, depth + 1)
       if (subPath) return subPath
     } else {
       let targetPath = r.path

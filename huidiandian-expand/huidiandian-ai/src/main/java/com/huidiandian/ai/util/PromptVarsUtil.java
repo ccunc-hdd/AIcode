@@ -573,7 +573,7 @@ public class PromptVarsUtil {
         return replaceVal(content, "{target_node_modules_columns_columnNames}", value);
     }
 
-    /** {target_node_modules_selectlevel} 当前子系统每个模块的数据字典字段 */
+    /** {target_node_modules_selectlevel} 当前子系统每个模块的分类树字段（级联/下拉/单选/嵌套选择） */
     public String replaceTargetNodeModulesSelectlevel(String content, Long nodeId) {
         if (nodeId == null)
             return replaceVal(content, "{target_node_modules_selectlevel}", "");
@@ -581,15 +581,49 @@ public class PromptVarsUtil {
         StringBuilder sb = new StringBuilder();
         for (SysLcModelTable table : tables) {
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
+            String tableName = table.getTableName();
             String selectCols = columns.stream()
-                    .filter(c -> "nested-select".equals(c.getComponentType()))
-                    .map(SysLcModelColumn::getColumnComment)
+                    .filter(c -> isCategoryTreeSelectComponent(c.getComponentType()))
+                    .map(c -> {
+                        String comment = c.getColumnComment() != null ? c.getColumnComment() : "";
+                        String colName = c.getColumnName();
+                        String typeLabel = categoryComponentLabel(c.getComponentType());
+                        String categoryType = tableName + "_" + colName;
+                        return comment + "[" + colName + "](" + typeLabel + ", category_type=" + categoryType + ")";
+                    })
                     .collect(Collectors.joining("、"));
             if (!selectCols.isEmpty()) {
-                sb.append(table.getModuleName()).append("的选择类字段：").append(selectCols).append("；");
+                sb.append(table.getModuleName()).append("（表 `").append(tableName)
+                        .append("`）的级联/下拉/单选字段：").append(selectCols)
+                        .append("；展示名称须 JOIN sys_category_tree 取 node_name。\n");
             }
         }
         return replaceVal(content, "{target_node_modules_selectlevel}", sb.toString());
+    }
+
+    /** 级联/下拉/单选/树选择/嵌套选择：业务值存于分类树，展示名须 JOIN sys_category_tree */
+    private static boolean isCategoryTreeSelectComponent(String componentType) {
+        return "cascader".equals(componentType)
+                || "tree-select".equals(componentType)
+                || "select".equals(componentType)
+                || "radio".equals(componentType)
+                || "nested-select".equals(componentType);
+    }
+
+    private static String categoryComponentLabel(String componentType) {
+        if ("cascader".equals(componentType)) {
+            return "级联";
+        }
+        if ("tree-select".equals(componentType)) {
+            return "树选择";
+        }
+        if ("select".equals(componentType) || "nested-select".equals(componentType)) {
+            return "下拉选项";
+        }
+        if ("radio".equals(componentType)) {
+            return "单选";
+        }
+        return componentType != null ? componentType : "选择";
     }
 
     /** {target_node_modules_relate} 当前子系统每个模块的相关字段 */

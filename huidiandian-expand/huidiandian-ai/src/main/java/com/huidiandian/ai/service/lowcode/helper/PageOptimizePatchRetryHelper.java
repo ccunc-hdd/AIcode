@@ -47,7 +47,8 @@ public final class PageOptimizePatchRetryHelper {
         sb.append("上一次输出的差异块未能全部应用到「5. 待优化的当前页面源码」。\n");
         sb.append("现在禁止解释、禁止完整 Vue、禁止重复清单。\n");
         sb.append("必须重新输出差异块；每个 SEARCH 必须从上面源码中**逐字复制**（含缩进/空格/换行）。\n");
-        sb.append("REPLACE 只写该片段修改后的内容。\n\n");
+        sb.append("REPLACE 只写该片段修改后的内容。\n");
+        sb.append("若上一次输出含数据服务 ```json```，本次须一并重新输出（修改已有服务时 code 保持一致）。\n\n");
 
         List<PageOptimizePatchApplier.Patch> patches = PageOptimizePatchApplier.parsePatches(priorAiOutput);
         if (applyResult != null && !applyResult.getStatuses().isEmpty()) {

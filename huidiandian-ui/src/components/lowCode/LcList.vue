@@ -1402,7 +1402,14 @@ const handleDelete = async (row) => {
 // 批量数据删除逻辑
 const handleBatchDelete = async () => {
   const actionTable = getActionTableName()
-  if (selectedRows.value.length === 0 || !actionTable) return
+  if (selectedRows.value.length === 0) {
+    ElMessage.warning('请先勾选要删除的数据')
+    return
+  }
+  if (!actionTable) {
+    ElMessage.warning('未配置表名，无法批量删除')
+    return
+  }
   const ids = selectedRows.value.map(row => row.id).filter(Boolean)
   try {
     await ElMessageBox.confirm(`确认批量删除选中的 ${ids.length} 条数据吗？`, '系统提示', {
@@ -1428,7 +1435,10 @@ const handleBatchDelete = async () => {
 // 导出文件操作
 const handleExport = () => {
   const actionTable = getActionTableName()
-  if (!actionTable) return
+  if (!actionTable) {
+    ElMessage.warning('未配置表名，无法导出')
+    return
+  }
   download(`/lowCode/data/${actionTable}/export`, { ...(props.defaultQueryParams || {}), ...omitEmptyQueryValues(queryParams) }, `列表_${Date.now()}.xlsx`, { method: 'get' })
 }
 
@@ -1482,7 +1492,10 @@ const handleImport = () => {
 
 const downloadTemplate = () => {
   const table = getActionTableName()
-  if (!table) return
+  if (!table) {
+    ElMessage.warning('未配置表名，无法下载导入模板')
+    return
+  }
   download(`/lowCode/data/${table}/importTemplate`, {}, `导入模板_${Date.now()}.xlsx`, { method: 'get' })
 }
 
@@ -1498,6 +1511,10 @@ const handleImportSubmit = async () => {
   importLoading.value = true
   try {
     const table = getActionTableName()
+    if (!table) {
+      ElMessage.warning('未配置表名，无法导入')
+      return
+    }
     const formData = new FormData()
     formData.append('file', importFile.value)
     const res = await request({
@@ -1550,6 +1567,10 @@ const handleBatchSubmit = async () => {
   batchSubmitting.value = true
   try {
     const table = getActionTableName()
+    if (!table) {
+      ElMessage.warning('未配置表名，无法批量修改')
+      return
+    }
     const payload = targetIds.map(id => ({
       id,
       [batchForm.field]: batchForm.value

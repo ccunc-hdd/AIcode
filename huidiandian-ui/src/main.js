@@ -4,6 +4,7 @@ import * as Vue from 'vue'
 import Cookies from 'js-cookie'
 
 import ElementPlus from 'element-plus'
+import * as ElementPlusAll from 'element-plus'
 import 'element-plus/dist/index.css'
 import 'element-plus/theme-chalk/dark/css-vars.css'
 import locale from 'element-plus/es/locale/lang/zh-cn'
@@ -60,6 +61,8 @@ import { defineAsyncComponent } from 'vue'
 
 const DataServiceDialog = defineAsyncComponent(() => import('@/components/lowCode/DataServiceDialog.vue'))
 const ApiTestDialog = defineAsyncComponent(() => import('@/components/lowCode/ApiTestDialog.vue'))
+// Monaco 体积大，异步加载避免阻塞首屏 mount（否则会长时间停在「加载资源中...」）
+const MonacoEditor = defineAsyncComponent(() => import('@/components/lowCode/MonacoEditor.vue'))
 
 // 分页组件
 import Pagination from '@/components/Pagination'
@@ -85,8 +88,6 @@ import AiRecommendDialog from '@/components/AiRecommendDialog'
 import CitySelect from '@/components/lowCode/CitySelect'
 // 地图选择组件
 import MapSelect from '@/components/lowCode/MapSelect'
-// 代码编辑器组件
-import MonacoEditor from '@/components/lowCode/MonacoEditor.vue'
 // 关联字段组件
 import RelatedField from '@/components/RelatedField/index.vue'
 // 面包屑组件
@@ -205,25 +206,22 @@ app.use(ElementPlus, {
 
 app.mount('#app')
 
-// 为动态低代码页面提供全局工具
+// 为动态低代码页面提供全局工具（同步可拿到的先挂上，保证路由首屏可用）
 window.request = request
 window.__HC_REQUEST__ = request
+// 解包后远程模块将 import { download } 改写为读此全局；缺失则导出/下载模板变为空操作
+window.__HC_DOWNLOAD__ = download
 window.__HC_BASE_API__ = import.meta.env.VITE_APP_BASE_API || ''
 window.__HC_API_URL__ = (path) => {
   const base = window.__HC_BASE_API__ || ''
   const normalized = path.startsWith('/') ? path : `/${path}`
   return location.origin + base + normalized
 }
-// 暴露主应用的 app 实例，让动态组件可以复用全局注册的组件（如 element-plus）
 window.__HC_APP__ = app
-// 暴露 vue 核心 API，让外部化构建的动态页面使用主应用的同一 vue 实例（共享响应式/组件注册）
 window.__HC_VUE__ = Vue
-import * as VueRouter from 'vue-router'
-window.__HC_VUE_ROUTER__ = VueRouter
 window.__HC_ROUTER__ = router
-import * as echarts from 'echarts'
-window.__HC_ECHART__ = echarts
-window.echarts = echarts
+// 解包页在模块求值时解构 ElMessage/ElMessageBox；必须同步挂载，不可放到 idle 延迟
+window.ElementPlus = ElementPlusAll
 window.axios = request
 window.Cookies = Cookies
 window.NProgress = NProgress
@@ -240,10 +238,9 @@ window.__HC_FULLCALENDAR_PLUGINS__ = {
 }
 window.__HC_GANTT__ = gantt
 
-// 暴露 Pinia Store 给动态页面
-window.useUserStore = useUserStore;
-window.useDictStore = useDictStore;
-window.useMetadataStore = useMetadataStore;
+window.useUserStore = useUserStore
+window.useDictStore = useDictStore
+window.useMetadataStore = useMetadataStore
 
 window.__HC_STORES__ = {
   dict: useDictStore(),
@@ -251,61 +248,79 @@ window.__HC_STORES__ = {
   user: useUserStore()
 }
 
-// 挂载常用组件到全局，解决动态页面编译后 components 引用报错问题
-window.Pagination = Pagination;
-window.DictTag = DictTag;
-window.FileUpload = FileUpload;
-window.ImageUpload = ImageUpload;
-window.AudioUpload = AudioUpload;
-window.VideoUpload = VideoUpload;
-window.ImagePreview = ImagePreview;
-window.RightToolbar = RightToolbar;
-window.Editor = Editor;
-window.AiRecommendDialog = AiRecommendDialog;
-window.CitySelect = CitySelect;
-window.MapSelect = MapSelect;
-window.FullCalendar = FullCalendar;
-window.FullCalendarPlugins = window.__HC_FULLCALENDAR_PLUGINS__;
-window.gantt = gantt;
-window.MonacoEditor = MonacoEditor;
-window.RelatedField = RelatedField;
-window.HeaderSearch = HeaderSearch;
-window.ThemePicker = ThemePicker;
-window.DictData = DictData;
-window.Breadcrumb = Breadcrumb;
-window.Hamburger = Hamburger;
-window.TopNav = TopNav;
-window.Screenfull = Screenfull;
-window.SizeSelect = SizeSelect;
-window.SvgIcon = SvgIcon;
-window.IconSelect = IconSelect;
-window.iFrame = iFrame;
-window.LcForm = LcForm;
-window.LcList = LcList;
-window.LcRelateFormList = LcRelateFormList;
-window.LcChart = LcChart;
-window.LcStats = LcStats;
-window.LcButton = LcButton;
-window.LcButtonLink = LcButtonLink;
-window.LcAuditRecord = LcAuditRecord;
-window.LcMessageList = LcMessageList;
-window.LcTodoList = LcTodoList;
-window.LcCalendar = LcCalendar;
-window.LcGantt = LcGantt;
-import { getLcData } from '@/api/lc/dataService';
-window.getLcData = getLcData;
-// 异步组件在 window 上也通过异步导出
-window.DataServiceDialog = DataServiceDialog;
-window.ApiTestDialog = ApiTestDialog;
-
-import * as ElementPlusAll from 'element-plus'
-window.ElementPlus = ElementPlusAll
-import Chart from 'chart.js/auto'
-window.Chart = Chart
-import draggable from 'vuedraggable'
-window.vuedraggable = draggable
-import * as ElementPlusIconsVue from '@element-plus/icons-vue'
-window.ElementPlusIconsVue = ElementPlusIconsVue
-
+window.Pagination = Pagination
+window.DictTag = DictTag
+window.FileUpload = FileUpload
+window.ImageUpload = ImageUpload
+window.AudioUpload = AudioUpload
+window.VideoUpload = VideoUpload
+window.ImagePreview = ImagePreview
+window.RightToolbar = RightToolbar
+window.Editor = Editor
+window.AiRecommendDialog = AiRecommendDialog
+window.CitySelect = CitySelect
+window.MapSelect = MapSelect
+window.FullCalendar = FullCalendar
+window.FullCalendarPlugins = window.__HC_FULLCALENDAR_PLUGINS__
+window.gantt = gantt
+window.MonacoEditor = MonacoEditor
+window.RelatedField = RelatedField
+window.HeaderSearch = HeaderSearch
+window.ThemePicker = ThemePicker
+window.DictData = DictData
+window.Breadcrumb = Breadcrumb
+window.Hamburger = Hamburger
+window.TopNav = TopNav
+window.Screenfull = Screenfull
+window.SizeSelect = SizeSelect
+window.SvgIcon = SvgIcon
+window.IconSelect = IconSelect
+window.iFrame = iFrame
+window.LcForm = LcForm
+window.LcList = LcList
+window.LcRelateFormList = LcRelateFormList
+window.LcChart = LcChart
+window.LcStats = LcStats
+window.LcButton = LcButton
+window.LcButtonLink = LcButtonLink
+window.LcAuditRecord = LcAuditRecord
+window.LcMessageList = LcMessageList
+window.LcTodoList = LcTodoList
+window.LcCalendar = LcCalendar
+window.LcGantt = LcGantt
+window.DataServiceDialog = DataServiceDialog
+window.ApiTestDialog = ApiTestDialog
 window.vant = Vant
 window.VChart = VChart
+
+// 注意：静态 import 会被提升到模块执行前，写在 mount 后也会阻塞首屏。
+// 仅低代码运行时需要的重依赖改为空闲时动态 import，避免登录进首页时主线程被大包解析打满。
+const loadDeferredGlobals = async () => {
+  try {
+    const VueRouter = await import('vue-router')
+    window.__HC_VUE_ROUTER__ = VueRouter
+
+    const echartsMod = await import('echarts')
+    window.__HC_ECHART__ = echartsMod
+    window.echarts = echartsMod
+
+    const { getLcData } = await import('@/api/lc/dataService')
+    window.getLcData = getLcData
+
+    const chartMod = await import('chart.js/auto')
+    window.Chart = chartMod.default || chartMod
+
+    const draggableMod = await import('vuedraggable')
+    window.vuedraggable = draggableMod.default || draggableMod
+
+    const ElementPlusIconsVue = await import('@element-plus/icons-vue')
+    window.ElementPlusIconsVue = ElementPlusIconsVue
+  } catch (e) {
+    console.warn('[main] deferred globals load failed:', e)
+  }
+}
+if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+  window.requestIdleCallback(() => { loadDeferredGlobals() }, { timeout: 3000 })
+} else {
+  setTimeout(() => { loadDeferredGlobals() }, 0)
+}

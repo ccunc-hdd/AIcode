@@ -376,7 +376,7 @@ import { ref, reactive, watch, computed, getCurrentInstance, nextTick } from 'vu
 import request from '@/utils/request';
 import { getToken } from "@/utils/auth";
 import { getDataService, addDataService, updateDataService } from "@/api/lowCode/dataService";
-import { listModelTable, listModelColumn } from "@/api/lowCode/model";
+import { listModelTable, listModelColumnWithParam } from "@/api/lowCode/model";
 import { copyText } from '@/utils/huidiandian';
 import { normalizeAiDataServiceSql } from '@/utils/dataServiceSqlNormalizer';
 
@@ -1166,7 +1166,7 @@ function confirmModelSelect() {
 
 function loadColumns(modelId) {
     columnList.value = [];
-    listModelColumn({ tableId: modelId, pageNum: 1, pageSize: 1000 }).then(res => {
+    listModelColumnWithParam({ tableId: modelId }).then(res => {
         columnList.value = res.data?.records || res.rows;
     });
 }

@@ -324,6 +324,23 @@ public class PageOptimizeController extends BaseController {
                                 result = patchRetryResult;
                                 sseHelper.sendProgress(emitter, "progress",
                                         "补丁重试已成功应用 " + retryApply.getAppliedCount() + " 处修改");
+                                // 重试输出可能才带上 ```json```：补写草稿（同 batch upsert 幂等）
+                                try {
+                                    int retryDrafts = dataServicePersister.saveDraftsFromAiOutput(
+                                            patchRetryResult,
+                                            sessionId,
+                                            boundPageId,
+                                            batchId,
+                                            username,
+                                            boundOwnerUserId,
+                                            page,
+                                            msg -> sseHelper.sendProgress(emitter, "progress", msg));
+                                    if (retryDrafts > draftSavedCount) {
+                                        draftSavedCount = retryDrafts;
+                                    }
+                                } catch (Exception ex) {
+                                    log.warn("补丁重试后保存数据服务草稿失败（保留首轮草稿）: {}", ex.getMessage());
+                                }
                             }
                         }
                     }
@@ -392,6 +409,14 @@ public class PageOptimizeController extends BaseController {
                             emitOptimizeSuccessIfValid(
                                     emitter, structural, systemPrompt, userPrompt,
                                     sessionId, batchId, boundOwnerUserId, boundPageId, false);
+                        } else if (PageOptimizeDraftOnlyOutcome.shouldSucceedWhenVueUnchanged(draftSavedCount)) {
+                            // 仅改数据服务 SQL：AI 常只输出 ```json```、零 SEARCH/REPLACE，仍应进入草稿审阅
+                            sseHelper.sendProgress(emitter, "progress",
+                                    "页面源码无变化，但已写入 " + draftSavedCount
+                                            + " 个数据服务草稿，进入审阅");
+                            emitOptimizeSuccessIfValid(
+                                    emitter, originalVue, systemPrompt, userPrompt,
+                                    sessionId, batchId, boundOwnerUserId, boundPageId, true);
                         } else if (tryFullPageFallback(emitter, outputMode, workingVue, fullPageUserPrompt,
                                 fullPageSystemPrompt, commentToColumn, allowedColumns, vo.getRequirement(),
                                 sessionId, batchId, boundOwnerUserId, boundPageId, page, username,
@@ -943,26 +968,36 @@ public class PageOptimizeController extends BaseController {
     }
 
     /**
-     * 补丁应用后的确定性修正：字段白名单、重置/defaultQueryParams、字符串 null 展示。
+     * 补丁应用后的确定性修正：字段白名单、重置/defaultQueryParams、字符串 null 展示、:deep 样式穿透。
      * AI 补丁无变化或未匹配时，仍尝试对原文做结构修正。
      */
     private String applyPostCorrectors(SseEmitter emitter, String candidate, String originalVue,
             Map<String, String> commentToColumn, Set<String> allowedColumns, String requirement) {
-        String corrected = PageOptimizePostApplyHelper.correctAll(
+        PageOptimizePostApplyHelper.CorrectResult result = PageOptimizePostApplyHelper.correctAllDetailed(
                 candidate, commentToColumn, allowedColumns, requirement);
-        if (!corrected.equals(candidate)) {
+        String corrected = result.getSource();
+        if (result.isStyleDeepFixed()) {
+            sseHelper.sendProgress(emitter, "progress",
+                    "已自动为 <style scoped> 中的 .el-* 选择器补上 :deep() 穿透（避免样式无效果）");
+        } else if (result.isStructuralFixed()) {
             sseHelper.sendProgress(emitter, "progress", "已应用确定性结构修正");
         }
         if (corrected.equals(originalVue) && !candidate.equals(originalVue)) {
             return corrected;
         }
         if (corrected.equals(originalVue)) {
-            String structural = PageOptimizePostApplyHelper.correctAll(
-                    originalVue, commentToColumn, allowedColumns, requirement);
-            if (!structural.equals(originalVue)) {
-                sseHelper.sendProgress(emitter, "progress",
-                        "AI 补丁未产生有效变更，已改用确定性结构修正");
-                return structural;
+            PageOptimizePostApplyHelper.CorrectResult structural =
+                    PageOptimizePostApplyHelper.correctAllDetailed(
+                            originalVue, commentToColumn, allowedColumns, requirement);
+            if (structural.isChanged()) {
+                if (structural.isStyleDeepFixed()) {
+                    sseHelper.sendProgress(emitter, "progress",
+                            "AI 补丁未产生有效变更，已自动补上 :deep() 样式穿透");
+                } else {
+                    sseHelper.sendProgress(emitter, "progress",
+                            "AI 补丁未产生有效变更，已改用确定性结构修正");
+                }
+                return structural.getSource();
             }
         }
         return corrected;

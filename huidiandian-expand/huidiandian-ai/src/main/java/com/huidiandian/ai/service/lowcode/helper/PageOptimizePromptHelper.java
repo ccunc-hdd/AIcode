@@ -118,12 +118,15 @@ public class PageOptimizePromptHelper {
             String dataServiceContext, String errorContext, String pageIdentityContext) {
         String template = promptTemplateLoader.load(USER_PROMPT_PATH);
         String styleContext = buildStyleContext(sourceCode);
+        String clickBindingContext = PageOptimizeClickBindingHelper.buildContext(sourceCode);
         String prompt = template
                 .replace("{requirement}", requirement != null ? requirement : "")
                 .replace("{component_docs}", componentDocs != null ? componentDocs : "")
                 .replace("{data_sources}", getDataSourcesSection())
                 .replace("{data_service_context}", dataServiceContext != null ? dataServiceContext : "")
                 .replace("{style_context}", StringUtils.isNotEmpty(styleContext) ? styleContext : "")
+                .replace("{click_binding_context}",
+                        StringUtils.isNotEmpty(clickBindingContext) ? clickBindingContext : "")
                 .replace("{page_identity_context}",
                         StringUtils.isNotEmpty(pageIdentityContext) ? pageIdentityContext : "（无页面元数据）")
                 .replace("{source_code}", sourceCode != null ? sourceCode : "");
@@ -137,12 +140,15 @@ public class PageOptimizePromptHelper {
             String dataServiceContext, String errorContext, String pageIdentityContext) {
         String template = promptTemplateLoader.load(USER_PROMPT_FULL_PATH);
         String styleContext = buildStyleContext(sourceCode);
+        String clickBindingContext = PageOptimizeClickBindingHelper.buildContext(sourceCode);
         String prompt = template
                 .replace("{requirement}", requirement != null ? requirement : "")
                 .replace("{component_docs}", componentDocs != null ? componentDocs : "")
                 .replace("{data_sources}", getDataSourcesSection())
                 .replace("{data_service_context}", dataServiceContext != null ? dataServiceContext : "")
                 .replace("{style_context}", StringUtils.isNotEmpty(styleContext) ? styleContext : "")
+                .replace("{click_binding_context}",
+                        StringUtils.isNotEmpty(clickBindingContext) ? clickBindingContext : "")
                 .replace("{page_identity_context}",
                         StringUtils.isNotEmpty(pageIdentityContext) ? pageIdentityContext : "（无页面元数据）")
                 .replace("{source_code}", sourceCode != null ? sourceCode : "");
@@ -174,6 +180,7 @@ public class PageOptimizePromptHelper {
             String errorContext, String pageIdentityContext, String sourceCode) {
         String template = promptTemplateLoader.load(EXPAND_USER_PATH);
         String styleContext = buildStyleContext(sourceCode);
+        String clickBindingContext = PageOptimizeClickBindingHelper.buildContext(sourceCode);
         String prompt = template
                 .replace("{requirement}", requirement != null ? requirement : "")
                 .replace("{page_outline}", StringUtils.isNotEmpty(pageOutline) ? pageOutline : "（未识别到区块大纲）")
@@ -181,6 +188,8 @@ public class PageOptimizePromptHelper {
                         ? fieldNames
                         : "{target_node_modules_columns_columnNames}")
                 .replace("{style_context}", StringUtils.isNotEmpty(styleContext) ? styleContext : "")
+                .replace("{click_binding_context}",
+                        StringUtils.isNotEmpty(clickBindingContext) ? clickBindingContext : "")
                 .replace("{page_identity_context}",
                         StringUtils.isNotEmpty(pageIdentityContext) ? pageIdentityContext : "（无页面元数据）");
         return appendErrorContext(prompt, errorContext);
@@ -348,7 +357,11 @@ public class PageOptimizePromptHelper {
         }
         sb.append("### 页面样式结构（修改 CSS 时的强制参考）\n");
         sb.append("- <style scoped>: **是**\n");
-        sb.append("- **所有组件库内部样式修改必须用 :deep() 穿透 scoped 限制**\n");
+        sb.append("- **所有 Element Plus / 组件库内部类名（`.el-*`）必须用 :deep() 穿透，否则预览无效果**\n");
+        sb.append("- ✅ `.zone-xxx :deep(.el-tree-node__content) { … }`\n");
+        sb.append("- ❌ `.zone-xxx .el-tree-node__content { … }`（scoped 下不生效）\n");
+        sb.append("- **样式类需求优先**：用一个 SEARCH/REPLACE **整段替换** `<style scoped>…</style>`"
+                + "（或整段追加规则），避免碎补丁漏改 / 选择器写错\n");
 
         // 2. 检测 el-tree 使用情况
         Matcher treeMatcher = EL_TREE_IN_TEMPLATE.matcher(vueSource);
@@ -382,13 +395,16 @@ public class PageOptimizePromptHelper {
         boolean hasDeepTreeContent = DEEP_EXISTS.matcher(vueSource).find();
         if (hasDeepTreeContent) {
             sb.append("- **注意**：源码中已存在 :deep(.el-tree-node__content) 样式\n");
-        } else {
+        } else if (hasElTree) {
             sb.append("- **注意**：源码中**尚未**配置 :deep(.el-tree-node__content)，如用户要求调整树节点间距，须新增\n");
         }
 
-        // 5. el-tree 默认值提示
-        sb.append("- **el-tree 默认值**：.el-tree-node__content height: 26px，子节点缩进 padding-left: 18px\n");
-        sb.append("- 修改树节点样式时，SEARCH 截取对应的 CSS 规则块，REPLACE 中追加 :deep() 穿透\n");
+        // 5. 高频组件内部类提示
+        sb.append("- **高频内部类**：`.el-tree-node__content` / `__children`、`.el-table__cell`、"
+                + "`.el-card__body`、`.el-tabs__item`、`.el-form-item__label` — 一律 :deep()\n");
+        if (hasElTree) {
+            sb.append("- **el-tree 默认值**：.el-tree-node__content height: 26px，子节点缩进 padding-left: 18px\n");
+        }
 
         return sb.toString();
     }

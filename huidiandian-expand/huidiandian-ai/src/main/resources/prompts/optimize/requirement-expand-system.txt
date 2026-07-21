@@ -20,17 +20,26 @@
 
 数据服务变更时，「4、数据服务」不得写「无」，必须写清：动作（新建|修改）、服务编码（新建用建议 code，修改必须与现有 code 一致）、SQL 意图、页面如何调用（getLcData / 绑定展示）。同时在「2、要做的改动」中写出页面侧集成改动（若仅改 SQL 不改页面，写明「页面调用保持不变」）。
 若需求涉及各报送类型对应模块、未开始/进行中/已完成等业务汇总口径：扩写时必须逐类保留这些条件与对应关系字段/模块线索，禁止扩写后丢失或改写成全局固定完成准则。
+**级联 / 下拉选项 / 单选字段（CRITICAL）**：当「4、数据服务」涉及新建或修改 SQL，且需求/字典字段线索中出现级联、下拉选项、单选（组件类型 `cascader`/`tree-select`/`select`/`radio`）时，必须在「4、数据服务」的 SQL 意图中写明：展示名称或按中文分类名过滤须按 **固定写法** JOIN `sys_category_tree`：`ON ct.id = t.{字段} AND ct.category_type='{表}_{字段}'`，取 `node_name`（禁止用 node_value）；禁止只查业务表编码/ID。`audit_status` 除外（平台状态码，不 JOIN 分类树）。
 
 【样式/视觉优化类需求 — CRITICAL】
 当用户提出「左树节点挤在一起」「卡片间距太小」「文字重叠」「布局太紧凑」「样式美化/优化」「调一下间距」「看着太密」等纯视觉/样式类需求时：
 1. 「1、修改目标」表述为：「优化样式：xxx」（如"优化样式：增大左树节点间距，消除拥挤感"）。
 2. 「2、要做的改动」须按区域/组件拆条，每项含：
    - **定位选择器**：从页面大纲/源码中提取的具体 class 名或元素路径（如 `.zone-left_nav` 内的 `el-tree` 节点、`.lc-tree-aside` 的树节点）。
-   - **穿透方式**：若涉及 Element Plus 组件内部样式（`.el-tree-node__content`、`.el-tree-node__label` 等），标注 **「须用 :deep() 穿透 <style scoped>」**。
+   - **穿透方式**：若涉及 Element Plus 组件内部样式（`.el-tree-node__content`、`.el-tree-node__label`、`.el-table__cell`、`.el-card__body` 等），标注 **「须用 :deep() 穿透 <style scoped>」**。
    - **CSS 调整方向**：写清要改的属性（height: auto、min-height、padding 等），以及期望效果。
+   - **补丁策略**：写明「优先整段替换 `<style scoped>…</style>` 或在其中追加 :deep() 规则」，禁止只改外层 padding 却声称已改组件内部间距。
    - 若无法从大纲定位选择器，写明「需在源码 <style scoped> 块中定位相关选择器后再补丁」。
 3. 「3、不要改」：写清不改 template 结构、不改 script 逻辑、不改数据服务。
 4. **不要因为系统提示中的"禁止顺手美化样式"而忽略用户主动提出的样式需求。用户明确要求的样式优化不属于"顺手美化"，必须正常扩写。**
+
+【方法/交互修改类需求 — CRITICAL】
+当用户要求修改按钮点击、行操作、重置、搜索、树点击等绑定方法时：
+1. 必须对照「元素点击/事件绑定表」：写出 `@click 表达式` → `入口 const 名` →（若为 handleRowAction）`内部分发目标`。
+2. 「2、要做的改动」每条须含：改哪个 `const xxx =` 整段函数体；若需换绑定，同步写清 template `@click` 新旧表达式。
+3. 禁止只写「修改编辑方法」而不写实际函数名；禁止规划新建未在 template 绑定的函数。
+4. 行按钮场景：优先改 `lc_lclist_N_handleRowAction` 对应 type 分支，或其调用的 `handleEdit`/`handleDelete`。
 
 【硬性约束】
 1. 只输出纯文本结构化清单，不要 Markdown 代码块，不要开场白/结束语，不要 SEARCH/REPLACE，不要 Vue 源码。

@@ -95,7 +95,10 @@ public class PageOptimizeDataServiceContextHelper {
         sb.append("以下服务来自：用户勾选/`数据服务[编码]`/页面源码 `getLcData`。"
                 + "修改已有服务时 **code 必须与现有编码完全一致**；"
                 + "业务状态别名（如 status）可以是计算列，但表达式只能引用白名单物理列；"
-                + "未写清口径时禁止臆造跨表 JOIN。\n");
+                + "未写清口径时禁止臆造业务表跨表 JOIN。"
+                + "例外：级联/下拉/单选字段展示名称或按中文分类名过滤时，必须 LEFT JOIN sys_category_tree"
+                + "（固定写法：ON ct.id = t.字段 AND ct.category_type=表_字段，取 node_name；禁止 node_value）；"
+                + "部门/用户名称回填允许 JOIN sys_dept/sys_user；audit_status 禁止 JOIN 分类树。\n");
         sb.append("标准调用：`import { getLcData } from '@/api/lc/dataService'`，"
                 + "`const res = await getLcData('{code}', params)`，返回在 `res.data`。\n\n");
 
@@ -162,17 +165,21 @@ public class PageOptimizeDataServiceContextHelper {
             if (mainCols != null && !mainCols.isEmpty()) {
                 sb.append("- **主表字段**: ");
                 boolean first = true;
+                StringBuilder categoryHints = new StringBuilder();
                 for (int i = 0; i < mainCols.size(); i++) {
                     Object item = mainCols.get(i);
                     String columnName = null;
                     String columnComment = "";
+                    String componentType = null;
                     if (item instanceof SysLcModelColumnSimpleVo col) {
                         columnName = col.getColumnName();
                         columnComment = col.getColumnComment() != null ? col.getColumnComment() : "";
+                        componentType = col.getComponentType();
                     } else if (item instanceof JSONObject jo) {
                         columnName = jo.getString("columnName");
                         columnComment = jo.getString("columnComment") != null
                                 ? jo.getString("columnComment") : "";
+                        componentType = jo.getString("componentType");
                     }
                     if (StringUtils.isEmpty(columnName)) {
                         continue;
@@ -182,8 +189,25 @@ public class PageOptimizeDataServiceContextHelper {
                     }
                     first = false;
                     sb.append(columnComment).append("[").append(columnName).append("]");
+                    if (isCategoryTreeSelectComponent(componentType)) {
+                        if (categoryHints.length() > 0) {
+                            categoryHints.append("\n");
+                        }
+                        categoryHints.append("  - ").append(columnComment).append("[")
+                                .append(columnName).append("]（").append(componentType)
+                                .append("）→ category_type=`").append(mainTable).append("_")
+                                .append(columnName).append("`；展示名：")
+                                .append("LEFT JOIN sys_category_tree ct ON ct.id = t.")
+                                .append(columnName).append(" AND ct.category_type = '")
+                                .append(mainTable).append("_").append(columnName)
+                                .append("'，SELECT ct.node_name");
+                    }
                 }
                 sb.append("\n");
+                if (categoryHints.length() > 0) {
+                    sb.append("- **级联/下拉/单选字段（改 SQL 展示名须 JOIN sys_category_tree）**:\n");
+                    sb.append(categoryHints).append("\n");
+                }
             }
         }
         JSONArray relateFields = meta.getJSONArray("relateFields");
@@ -201,5 +225,13 @@ public class PageOptimizeDataServiceContextHelper {
             }
         }
         sb.append("\n");
+    }
+
+    /** 级联/下拉/单选/树选择：业务值存于分类树，展示名须 JOIN sys_category_tree */
+    private static boolean isCategoryTreeSelectComponent(String componentType) {
+        return "cascader".equals(componentType)
+                || "tree-select".equals(componentType)
+                || "select".equals(componentType)
+                || "radio".equals(componentType);
     }
 }

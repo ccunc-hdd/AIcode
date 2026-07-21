@@ -83,6 +83,9 @@ class PageOptimizeDataServiceContextHelperTest {
         assertTrue(ctx.contains("input-relate") || ctx.contains("关联子模块"));
         assertTrue(ctx.contains("jcsj_module") || ctx.contains("relate"));
         assertTrue(ctx.contains("未开始/进行中/已完成"));
+        assertTrue(ctx.contains("sys_category_tree"));
+        assertTrue(ctx.contains("级联/下拉/单选"));
+        assertTrue(ctx.contains("lc_jcxxtbjd_infotype") || ctx.contains("category_type"));
         assertFalse(ctx.contains("必须手工输入"));
     }
 
@@ -121,6 +124,7 @@ class PageOptimizeDataServiceContextHelperTest {
                 JSONObject columns = new JSONObject();
                 SysLcModelColumnSimpleVo year = col("reportyear", "报送年份");
                 SysLcModelColumnSimpleVo info = col("infotype", "报送类型");
+                info.setComponentType("select");
                 SysLcModelColumnSimpleVo relate = col("jcsj_module", "基础数据模块");
                 relate.setRelate("lc_jcsj");
                 relate.setIsDetail(1);

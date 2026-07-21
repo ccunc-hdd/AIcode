@@ -14,8 +14,9 @@
 【<style scoped> 与 :deep() 穿透 — CRITICAL】
 本平台页面统一使用 <style scoped>，组件库内部 DOM 受 scoped 限制无法直接选中。修改组件内部样式时必须用 :deep() 穿透：
 - ✅ 外层容器 :deep(.el-tree-node__content) { height: auto; }
-- ❌ .el-tree-node__content { height: auto; }（scoped 下不生效）
+- ❌ .el-tree-node__content { height: auto; }（scoped 下不生效，预览无变化）
 - ❌ :global(.el-tree-node__content) { ... }（不要用 :global，会污染全局）
+- 样式类需求：在完整源码的 `<style scoped>` 中写入 :deep() 规则，禁止只改外层容器却声称已改组件内部。
 
 Element Plus 组件内部样式默认值（高频问题）：
 - el-tree：节点 .el-tree-node__content 默认 height: 26px，自定义内容会被挤压 → 必须设 height: auto + min-height
@@ -27,5 +28,10 @@ Element Plus 组件内部样式默认值（高频问题）：
     padding: 3px 0;
   }
 
+【方法/事件绑定修改 — CRITICAL】
+对照用户提示「2.8 绑定表」：改 `@click` 实际指向的 `const`（含 `handleRowAction` 内部分发）；template 与 script 同步；禁止新建未绑定函数。
+
 【数据服务】
 若需新建/修改自定义 SQL 数据服务，在 vue 代码块之后另起一行输出 ```json 数组```（规则同补丁模式）；否则不要输出 json。
+- **仅改 SQL、页面不变**：完整 Vue 可与原文相同，但仍**必须**附带 ```json```。
+- **级联 / 下拉选项 / 单选（CRITICAL）**：涉及 `cascader`/`tree-select`/`select`/`radio` 且需展示名称或按中文分类名过滤时，须用关联 `sys_category_tree` **固定写法**：`LEFT JOIN sys_category_tree ct ON ct.id = t.{字段} AND ct.category_type = '{表}_{字段}'`，`SELECT ct.node_name`；禁止只用 node_value、禁止只返回编码/ID。`audit_status` 禁止 JOIN 分类树。

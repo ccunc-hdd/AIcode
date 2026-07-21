@@ -58,6 +58,23 @@ function extractMissingPackages(vueSource) {
   return Array.from(packages);
 }
 
+/**
+ * 将 element-plus 具名导入改写为惰性代理，避免页面求值时 window.ElementPlus 尚未挂载。
+ * @param {string} importsCsv 如 "ElMessage, ElMessageBox as Box"
+ * @returns {string}
+ */
+function rewriteElementPlusNamedImports(importsCsv) {
+  const names = String(importsCsv || '').split(',').map(s => s.trim()).filter(Boolean);
+  return names.map((raw) => {
+    const parts = raw.split(/\s+as\s+/);
+    const exportName = parts[0].trim();
+    const localName = (parts[1] || parts[0]).trim();
+    return `const ${localName} = new Proxy(function(){}, {`
+      + ` apply(_t,_this,args){ const fn=(window.ElementPlus||{})[${JSON.stringify(exportName)}]; if(typeof fn==='function') return fn(...args); console.error('[lowcode] window.ElementPlus.${exportName} 未注入'); },`
+      + ` get(_t,prop){ const api=(window.ElementPlus||{})[${JSON.stringify(exportName)}]; const v=api&&api[prop]; return typeof v==='function'?v.bind(api):v; }`
+      + ` });`;
+  }).join('\n') + '\n';
+}
 
 /**
  * Transform vue source code to replace host-app imports with global variable references.
@@ -472,7 +489,7 @@ function transformVueSource(vueSource, installedPkgs = []) {
       const named = namedImports.split(',').map(s => s.trim()).filter(Boolean).map(name => {
         const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
         if (localName === 'download') {
-          return `const download = window.__HC_DOWNLOAD__ || function(){};\n`;
+          return `const download = window.__HC_DOWNLOAD__ || function(){ console.error('[lowcode] window.__HC_DOWNLOAD__ 未注入，导出/下载不可用'); };\n`;
         }
         return `const ${localName} = window.__HC_REQUEST__;\n`;
       }).join('');
@@ -497,7 +514,7 @@ function transformVueSource(vueSource, installedPkgs = []) {
       return names.map(name => {
         const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
         if (localName === 'download') {
-          return `const download = window.__HC_DOWNLOAD__ || function(){};`;
+          return `const download = window.__HC_DOWNLOAD__ || function(){ console.error('[lowcode] window.__HC_DOWNLOAD__ 未注入，导出/下载不可用'); };`;
         }
         return `const ${localName} = window.__HC_REQUEST__;`;
       }).join('\n') + '\n';
@@ -646,9 +663,7 @@ function transformVueSource(vueSource, installedPkgs = []) {
   // 13. Handle element-plus: import { xxx } from 'element-plus'
   transformed = transformed.replace(
     /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]element-plus['"];?\s*/g,
-    (match, imports) => {
-      return `const { ${imports} } = window.ElementPlus || {};\n`;
-    }
+    (match, imports) => rewriteElementPlusNamedImports(imports)
   );
 
   // 14. FINAL FALLBACK: For any remaining @/ imports that weren't caught by the rules above,
@@ -1305,8 +1320,7 @@ export default VueViewer;
 
       // 4. element-plus
       .replace(/import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]\/element-plus-proxy\.js['"];?/g, (match, imports) => {
-        const safeImports = imports.replace(/\b(\w+)\s+as\s+(\w+)\b/g, '$1: $2');
-        return `const { ${safeImports} } = window.ElementPlus || {};`;
+        return rewriteElementPlusNamedImports(imports);
       })
 
       // 5. @element-plus/icons-vue

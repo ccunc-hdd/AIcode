@@ -30,6 +30,7 @@
 {lc_list_slot_context}
 {tree_click_context}
 {style_context}
+{click_binding_context}
 {data_service_context}
 ### 2.7 子系统关联结构与页面目录（补充；禁止与 2.4/2.6 重复抄录）
 本节只补「项目结构」缺口，**字段英文名仍以 2.4 为唯一权威**；主表 input-relate 目标表与现有 SQL 仍以 2.6 为准，此处不重复粘贴主表全字段、不重复粘贴数据服务 SQL。
@@ -38,7 +39,7 @@
 {page_identity_context}
 - **各模块关联 / input-relate 字段**（`中文注释[物理名]`；主表关联目标表细节见 2.6）：
 {target_nodes_modules_columns_relate}
-- **字典 / 嵌套选择类字段**（中文提示；写代码时物理名仍从 2.4 抄）：
+- **字典 / 级联 / 下拉 / 单选类字段**（含 `category_type`；改 SQL 展示名须 JOIN `sys_category_tree`；物理名仍从 2.4 抄）：
 {target_node_modules_selectlevel}
 - **同子系统已有动态页面目录**（仅名称，不含源码）：
 {target_node_modules_templates}
@@ -66,5 +67,8 @@
 - 若清单涉及多个不相邻区域，必须输出多个独立 SEARCH/REPLACE 块（每块只改一处），不要合并成一个大块。
 - 字段名、表名、`categoryType` **只能**从「2.4」由 PromptVarsUtil 渲染的对照表选取；禁止中文意译英文。
 - 如需新建或修改数据服务，再追加 ```json 数组；修改已有服务时 **code 必须与现有编码一致**。
-- 业务汇总类 SQL：状态别名可用 CASE 计算，但只能引用 2.4/2.6 白名单物理列（含关系字段）；不得臆造不存在列或跨表 JOIN；响应别名须覆盖页面已消费字段。
+- **仅改 SQL、页面不变**：允许不输出 SEARCH/REPLACE，但仍**必须**输出 ```json```（否则服务不会更新）。
+- 业务汇总类 SQL：状态别名可用 CASE 计算，但只能引用 2.4/2.6 白名单物理列（含关系字段）；不得臆造不存在列或**业务表**跨表 JOIN。
+- **级联/下拉/单选**：若 SQL 需展示名称或按中文分类名过滤，必须按 **固定写法** `LEFT JOIN sys_category_tree ct ON ct.id = t.{字段} AND ct.category_type = '{表}_{字段}'`，取 `node_name`（禁止 node_value）；`sys_dept`/`sys_user` 同理允许作名称回填；`audit_status` 禁止 JOIN 分类树。
+- 响应别名须覆盖页面已消费字段。
 - 不要输出解释文字、不要输出修改清单正文。

@@ -146,24 +146,52 @@ class PageOptimizePromptHelperTest {
     }
 
     @Test
+    void buildUserPrompt_includesClickBindingContext() {
+        String vue = ""
+                + "<template>\n"
+                + "  <button @click=\"lc_lclist_1_handleQuery\">q</button>\n"
+                + "</template>\n"
+                + "<script setup>\n"
+                + "const lc_lclist_1_handleQuery = () => {}\n"
+                + "</script>\n"
+                + "<style scoped>\n"
+                + ".box .el-tree-node__content { height: auto; }\n"
+                + "</style>\n";
+        String prompt = helper.buildUserPrompt("改搜索逻辑", "", vue, "", "");
+        assertTrue(prompt.contains("2.8 元素点击"));
+        assertTrue(prompt.contains("lc_lclist_1_handleQuery"));
+        assertTrue(prompt.contains(":deep()"));
+        assertTrue(prompt.contains("整段替换"));
+    }
+
+    @Test
     void expandAndPatchPrompts_distinguishDisplayNullFromQueryFilter() {
         String expandSystem = helper.getExpandSystemPrompt();
         assertTrue(expandSystem.contains("任意需求"));
         assertTrue(expandSystem.contains("过滤 null 字符串"));
         assertTrue(expandSystem.contains("禁止误用"));
         assertTrue(expandSystem.contains("重置须清外层导航过滤"));
+        assertTrue(expandSystem.contains("sys_category_tree"));
 
         String expandUser = helper.buildExpandUserPrompt("过滤null字符串", "- 区块: list", "标题[title]");
         assertTrue(expandUser.contains("模板展示"));
         assertTrue(expandUser.contains("不要写成 default-query-params"));
+        assertTrue(expandUser.contains("JOIN") || expandUser.contains("sys_category_tree")
+                || expandUser.contains("级联/下拉/单选"));
 
         String system = helper.getSystemPrompt();
         assertTrue(system.contains("展示空值 / 字符串 null"));
         assertTrue(system.contains("重置与外层导航树"));
+        assertTrue(system.contains("方法/事件绑定修改"));
+        assertTrue(system.contains("整段替换"));
+        assertTrue(system.contains("sys_category_tree"));
+        assertTrue(system.contains("级联 / 下拉选项 / 单选"));
 
         String fullSystem = helper.getFullPageSystemPrompt();
         assertTrue(fullSystem.contains("完整"));
         assertTrue(fullSystem.contains("禁止"));
+        assertTrue(fullSystem.contains("方法/事件绑定修改"));
+        assertTrue(fullSystem.contains("sys_category_tree"));
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

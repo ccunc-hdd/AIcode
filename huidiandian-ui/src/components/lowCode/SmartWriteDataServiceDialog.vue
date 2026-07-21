@@ -116,7 +116,7 @@ import { ref, reactive, computed, getCurrentInstance, nextTick } from 'vue';
 import request from '@/utils/request';
 import { getToken } from '@/utils/auth';
 import { addDataService, listDataService } from '@/api/lowCode/dataService';
-import { listModelTable, listModelColumn } from '@/api/lowCode/model';
+import { listModelTable, listModelColumnWithParam } from '@/api/lowCode/model';
 import { normalizeAiDataServiceSql } from '@/utils/dataServiceSqlNormalizer';
 
 const PROMPT_ID = '302723902197600256';
@@ -277,7 +277,7 @@ async function loadSelectedModuleColumns() {
   try {
     await Promise.all(ids.map(async (moduleId) => {
       if (moduleColumnsMap[moduleId]?.length) return;
-      const res = await listModelColumn({ tableId: moduleId, pageNum: 1, pageSize: 1000 });
+      const res = await listModelColumnWithParam({ tableId: moduleId });
       moduleColumnsMap[moduleId] = res.data?.records || res.rows || [];
     }));
   } catch (e) {
