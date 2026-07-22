@@ -46,6 +46,35 @@ function stripAnsi(str) {
     return str.replace(/[\u001b\u009b][[()#;?]*(?:[0-9]{1,4}(?:;[0-9]{0,4})*)?[0-9A-ORZcf-nqry=><]/g, '');
 }
 
+function dumpValidateFailure(vueSource, errorMsg) {
+    try {
+        const dir = path.resolve(__dirname, '.validate-failures');
+        if (!fs.existsSync(dir)) {
+            fs.mkdirSync(dir, { recursive: true });
+        }
+        const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+        const base = path.join(dir, `fail-${stamp}`);
+        fs.writeFileSync(`${base}.vue`, vueSource, 'utf-8');
+        fs.writeFileSync(`${base}.txt`, errorMsg, 'utf-8');
+        // 只保留最近 20 份，避免磁盘膨胀
+        const files = fs.readdirSync(dir)
+            .filter((n) => n.startsWith('fail-') && n.endsWith('.vue'))
+            .map((n) => ({ n, t: fs.statSync(path.join(dir, n)).mtimeMs }))
+            .sort((a, b) => b.t - a.t);
+        for (const f of files.slice(20)) {
+            const stem = f.n.replace(/\.vue$/, '');
+            for (const ext of ['.vue', '.txt']) {
+                const p = path.join(dir, stem + ext);
+                if (fs.existsSync(p)) fs.unlinkSync(p);
+            }
+        }
+        return `${base}.vue`;
+    } catch (e) {
+        logToFile(`[VALIDATE DUMP WARN] ${e.message}`);
+        return null;
+    }
+}
+
 app.post('/validate', async (req, res) => {
     const token = req.headers['x-build-token'];
     const BUILD_SECRET_TOKEN = process.env.BUILD_SECRET_TOKEN || 'HC_LOWCODE_SECURE_TOKEN_2026';
@@ -63,7 +92,8 @@ app.post('/validate', async (req, res) => {
         res.json({ success: true, message: 'SFC syntax validation passed' });
     } catch (err) {
         let errorMsg = stripAnsi(err.message || String(err));
-        logToFile(`[VALIDATE ERROR] ${errorMsg}`);
+        const dumpPath = dumpValidateFailure(vueSource, errorMsg);
+        logToFile(`[VALIDATE ERROR] ${errorMsg}${dumpPath ? ` | dumped=${dumpPath}` : ''}`);
         res.json({ success: false, error: errorMsg });
     }
 });

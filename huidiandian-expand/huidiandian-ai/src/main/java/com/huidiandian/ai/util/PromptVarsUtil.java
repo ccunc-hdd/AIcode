@@ -573,7 +573,7 @@ public class PromptVarsUtil {
         return replaceVal(content, "{target_node_modules_columns_columnNames}", value);
     }
 
-    /** {target_node_modules_selectlevel} 当前子系统每个模块的分类树字段（级联/下拉/单选/嵌套选择） */
+    /** {target_node_modules_selectlevel} 当前子系统每个模块的选项类字段（远程分类树 / 文本选项） */
     public String replaceTargetNodeModulesSelectlevel(String content, Long nodeId) {
         if (nodeId == null)
             return replaceVal(content, "{target_node_modules_selectlevel}", "");
@@ -582,31 +582,53 @@ public class PromptVarsUtil {
         for (SysLcModelTable table : tables) {
             List<SysLcModelColumn> columns = modelService.selectModelColumnList(table.getId());
             String tableName = table.getTableName();
-            String selectCols = columns.stream()
-                    .filter(c -> isCategoryTreeSelectComponent(c.getComponentType()))
-                    .map(c -> {
-                        String comment = c.getColumnComment() != null ? c.getColumnComment() : "";
-                        String colName = c.getColumnName();
-                        String typeLabel = categoryComponentLabel(c.getComponentType());
-                        String categoryType = tableName + "_" + colName;
-                        return comment + "[" + colName + "](" + typeLabel + ", category_type=" + categoryType + ")";
-                    })
-                    .collect(Collectors.joining("、"));
-            if (!selectCols.isEmpty()) {
-                sb.append(table.getModuleName()).append("（表 `").append(tableName)
-                        .append("`）的级联/下拉/单选字段：").append(selectCols)
-                        .append("；展示名称须 JOIN sys_category_tree 取 node_name。\n");
+            List<String> remoteCols = new ArrayList<>();
+            List<String> textCols = new ArrayList<>();
+            for (SysLcModelColumn c : columns) {
+                if (!isSelectLikeComponent(c.getComponentType())) {
+                    continue;
+                }
+                String comment = c.getColumnComment() != null ? c.getColumnComment() : "";
+                String colName = c.getColumnName();
+                String typeLabel = categoryComponentLabel(c.getComponentType());
+                if (LowCodeConstants.isRemoteOptionType(c.getOptionType())) {
+                    String categoryType = tableName + "_" + colName;
+                    remoteCols.add(comment + "[" + colName + "](" + typeLabel
+                            + ", 远程数据源, optionType=remote, category_type=" + categoryType + ")");
+                } else {
+                    String opt = c.getOptions() != null ? c.getOptions() : "";
+                    String optPreview = opt.length() > 60 ? opt.substring(0, 60) + "…" : opt;
+                    textCols.add(comment + "[" + colName + "](" + typeLabel
+                            + ", 文本选项, optionType=text, options=" + optPreview + ")");
+                }
+            }
+            if (!remoteCols.isEmpty() || !textCols.isEmpty()) {
+                sb.append(table.getModuleName()).append("（表 `").append(tableName).append("`）");
+                if (!remoteCols.isEmpty()) {
+                    sb.append(" 远程数据源：").append(String.join("、", remoteCols))
+                            .append("；展示名称须 JOIN sys_category_tree 取 node_name");
+                }
+                if (!textCols.isEmpty()) {
+                    if (!remoteCols.isEmpty()) {
+                        sb.append("；");
+                    }
+                    sb.append(" 文本选项：").append(String.join("、", textCols))
+                            .append("；禁止 JOIN sys_category_tree");
+                }
+                sb.append("。\n");
             }
         }
         return replaceVal(content, "{target_node_modules_selectlevel}", sb.toString());
     }
 
-    /** 级联/下拉/单选/树选择/嵌套选择：业务值存于分类树，展示名须 JOIN sys_category_tree */
-    private static boolean isCategoryTreeSelectComponent(String componentType) {
+    /** 级联/下拉/单选/复选/树选择/嵌套选择 */
+    private static boolean isSelectLikeComponent(String componentType) {
         return "cascader".equals(componentType)
                 || "tree-select".equals(componentType)
                 || "select".equals(componentType)
                 || "radio".equals(componentType)
+                || "checkbox".equals(componentType)
+                || "checkbox-group".equals(componentType)
                 || "nested-select".equals(componentType);
     }
 
@@ -622,6 +644,9 @@ public class PromptVarsUtil {
         }
         if ("radio".equals(componentType)) {
             return "单选";
+        }
+        if ("checkbox".equals(componentType) || "checkbox-group".equals(componentType)) {
+            return "复选";
         }
         return componentType != null ? componentType : "选择";
     }

@@ -347,7 +347,7 @@ public class SysLcDataServiceImpl implements ISysLcDataService {
             queryParams.put("dataScopeSql", dataScopeSql);
         }
 
-        // 列表展示列与查询条件列分开：SELECT 用 isList，WHERE 用 isList ∪ isQuery
+        // 列表展示列与查询条件列分开：SELECT 用 isList，WHERE 用本表全部字段（不限 isQuery）
         List<SysLcModelColumn> listColumns = getColumnsByPageType(modelId, "list");
         List<SysLcModelColumn> filterColumns = getListQueryFilterColumns(modelId);
 

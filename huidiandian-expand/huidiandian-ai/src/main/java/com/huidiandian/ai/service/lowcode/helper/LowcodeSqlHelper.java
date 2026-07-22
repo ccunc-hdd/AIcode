@@ -42,10 +42,10 @@ public class LowcodeSqlHelper {
     private static final Pattern MISJOIN_USER_ON_NAME = Pattern.compile(
             "(?is)LEFT\\s+JOIN\\s+sys_user\\s+\\w+\\s+ON\\s+\\w+\\.user_id\\s*=\\s*t\\.([a-zA-Z_][a-zA-Z0-9_]*)");
     /**
-     * 提取 FROM / JOIN / UPDATE 后的物理表名
+     * 提取 FROM / JOIN / UPDATE / INSERT INTO 后的物理表名
      */
     private static final Pattern SQL_TABLE_REF = Pattern.compile(
-            "(?is)\\b(?:FROM|JOIN|UPDATE)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+            "(?is)\\b(?:FROM|JOIN|UPDATE|INSERT\\s+INTO)\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b");
     /**
      * 工作门户阶段角标：标量子查询片段
      */
@@ -55,9 +55,10 @@ public class LowcodeSqlHelper {
             "(?is)COALESCE\\(\\(SELECT\\s+COUNT\\(1\\)\\s+FROM\\s+[a-zA-Z_][a-zA-Z0-9_]*\\s+t\\s+WHERE");
 
     /**
-     * SQL 中允许引用的平台系统表（非低代码业务表）
+     * SQL 中允许引用的平台系统表（非低代码业务表）；DUAL 用于 INSERT ... SELECT ... FROM DUAL。
      */
-    private static final Set<String> SYSTEM_SQL_TABLES = Set.of("sys_dept", "sys_user", "sys_category_tree");
+    private static final Set<String> SYSTEM_SQL_TABLES = Set.of(
+            "sys_dept", "sys_user", "sys_category_tree", "dual");
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -258,8 +259,31 @@ public class LowcodeSqlHelper {
         fixed = simplifyRedundantJoinsForDirectColumns(fixed, source);
         fixed = autoFixUnknownColumns(fixed, source);
         fixed = fixMissingSpaceBeforeFrom(fixed);
+        fixed = stripPaginationClauses(fixed);
         fixed = DataServiceSqlNormalizer.normalize(fixed);
         return fixed;
+    }
+
+    /**
+     * 统计/图表/原生区块 SQL 禁止分页：剥除尾部 LIMIT/OFFSET（含参数占位符）。
+     * MySQL 不支持单独的 OFFSET（必须配合 LIMIT），AI 常误生成 {@code ORDER BY ... OFFSET :n}。
+     */
+    String stripPaginationClauses(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return sql;
+        }
+        String fixed = sql;
+        // LIMIT n / LIMIT n,m / LIMIT :a OFFSET :b 等尾部子句
+        fixed = fixed.replaceAll(
+                "(?is)\\s+LIMIT\\s+(?::[a-zA-Z_][a-zA-Z0-9_]*|\\d+|''|\"\")"
+                        + "(?:\\s*,\\s*(?::[a-zA-Z_][a-zA-Z0-9_]*|\\d+|''|\"\"))?"
+                        + "(?:\\s+OFFSET\\s+(?::[a-zA-Z_][a-zA-Z0-9_]*|\\d+|''|\"\"))?\\s*;?\\s*$",
+                "");
+        // 裸 OFFSET（无 LIMIT）——MySQL 语法非法
+        fixed = fixed.replaceAll(
+                "(?is)\\s+OFFSET\\s+(?::[a-zA-Z_][a-zA-Z0-9_]*|\\d+|''|\"\")\\s*;?\\s*$",
+                "");
+        return fixed.trim();
     }
 
     private String resolveSqlTableNames(String sql, SysLcPageSource source) {
@@ -274,7 +298,7 @@ public class LowcodeSqlHelper {
         Set<String> registered = modelTableRegistry.loadRegisteredTableNames(source, null);
         String result = sql;
         for (String table : referenced) {
-            if (SYSTEM_SQL_TABLES.contains(table) || registered.contains(table)) {
+            if (SYSTEM_SQL_TABLES.contains(table.toLowerCase()) || registered.contains(table)) {
                 continue;
             }
             String resolved = portalTableResolver.resolveRegisteredTableName(table, null, scopedTables);
@@ -401,10 +425,12 @@ public class LowcodeSqlHelper {
 
         // 安全校验：先剥离注释和字符串字面量，再做关键字扫描，
         // 避免注释/字段值中含 delete 等词被误拦截。
+        // 允许 SELECT（查询）与 INSERT（条件写入 / 不存在则创建）；禁止 DELETE/DDL 等。
         String sqlForCheck = stripCommentsAndStrings(sql);
         String firstToken = getFirstSqlToken(sqlForCheck);
-        if (!"select".equalsIgnoreCase(firstToken)) {
-            return "安全拦截：数据服务只允许 SELECT 查询语句，检测到非查询操作: " + firstToken.toUpperCase();
+        if (!"select".equalsIgnoreCase(firstToken) && !"insert".equalsIgnoreCase(firstToken)) {
+            return "安全拦截：数据服务只允许 SELECT 查询或 INSERT 条件写入，检测到非允许操作: "
+                    + firstToken.toUpperCase();
         }
         // 双重防护：对净 SQL token 再做关键字黑名单扫描
         String lowerSql = sqlForCheck.toLowerCase();
@@ -462,11 +488,11 @@ public class LowcodeSqlHelper {
         }
         explainSql = explainSql.replaceAll(":[a-zA-Z_][a-zA-Z0-9_]*", "''");
         
-        // 保留 LIMIT 关键字给 EXPLAIN 以便拦截语法错误（如 UNION 不带括号的 LIMIT）
+        // LIMIT/OFFSET 占位符：转为可 EXPLAIN 的合法形式；裸 OFFSET 直接剥离（MySQL 要求 OFFSET 必须跟在 LIMIT 后）
         explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+''\\s*,\\s*''", "LIMIT 0, 1");
         explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+\\d+\\s*,\\s*''", "LIMIT 0, 1");
         explainSql = explainSql.replaceAll("(?i)\\bLIMIT\\b\\s+''", "LIMIT 1");
-        explainSql = explainSql.replaceAll("(?i)\\bOFFSET\\b\\s+''", "OFFSET 0");
+        explainSql = explainSql.replaceAll("(?i)\\s+\\bOFFSET\\b\\s+(?:''|\\d+)", "");
         return explainSql;
     }
 
@@ -644,7 +670,7 @@ public class LowcodeSqlHelper {
         }
         StringBuilder sb = new StringBuilder();
         for (String tableName : tables) {
-            if (SYSTEM_SQL_TABLES.contains(tableName)) {
+            if (SYSTEM_SQL_TABLES.contains(tableName.toLowerCase())) {
                 continue;
             }
             Set<String> columns = modelTableRegistry.loadTableColumnsByName(tableName);
@@ -674,7 +700,7 @@ public class LowcodeSqlHelper {
         }
         List<String> unknown = new ArrayList<>();
         for (String table : referenced) {
-            if (SYSTEM_SQL_TABLES.contains(table) || registered.contains(table)) {
+            if (SYSTEM_SQL_TABLES.contains(table.toLowerCase()) || registered.contains(table)) {
                 continue;
             }
             unknown.add(table);
@@ -1655,7 +1681,7 @@ public class LowcodeSqlHelper {
 
     /**
      * Extract the first letter-only token from the stripped SQL.
-     * Used to confirm the statement starts with SELECT.
+     * Used to confirm the statement starts with SELECT or INSERT.
      */
     private String getFirstSqlToken(String cleanSql) {
         if (cleanSql == null) {

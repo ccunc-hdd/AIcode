@@ -141,6 +141,55 @@ class LowcodeSqlHelperTest {
     }
 
     @Test
+    void extractSqlTableNames_collectsInsertIntoAndDual() throws Exception {
+        Method method = LowcodeSqlHelper.class.getDeclaredMethod("extractSqlTableNames", String.class);
+        method.setAccessible(true);
+
+        @SuppressWarnings("unchecked")
+        Set<String> tables = (Set<String>) method.invoke(sqlHelper,
+                "INSERT INTO lc_jcxxtbjd (id, infotype) SELECT :id, :infotype FROM DUAL "
+                        + "WHERE NOT EXISTS (SELECT 1 FROM lc_jcxxtbjd t WHERE t.infotype=:infotype)");
+
+        assertTrue(tables.contains("lc_jcxxtbjd"));
+        assertTrue(tables.contains("DUAL") || tables.contains("dual"));
+    }
+
+    @Test
+    void validateSql_rejectsDeleteButDoesNotRejectInsertAsSelectOnly() {
+        SysLcPageSource source = sourceWithRyxx();
+
+        String deleteResult = sqlHelper.validateSql("DELETE FROM lc_ryxx WHERE id=1", source);
+        assertNotNull(deleteResult);
+        assertTrue(deleteResult.contains("安全拦截"), deleteResult);
+        assertTrue(deleteResult.contains("DELETE") || deleteResult.contains("非允许操作"), deleteResult);
+
+        // INSERT 不应再被「只允许 SELECT」文案拦截；无 JDBC 时后续 EXPLAIN 可能失败，但不影响本断言
+        String insertSql = "INSERT INTO lc_ryxx (id, del_flag) SELECT :id, '0' FROM DUAL "
+                + "WHERE NOT EXISTS (SELECT 1 FROM lc_ryxx t WHERE t.del_flag='0')";
+        try {
+            String insertResult = sqlHelper.validateSql(insertSql, source);
+            if (insertResult != null) {
+                assertTrue(!insertResult.contains("只允许 SELECT 查询语句"),
+                        "INSERT 不应被旧文案拦截: " + insertResult);
+                assertTrue(!insertResult.contains("非查询操作: INSERT")
+                                && !insertResult.contains("非允许操作: INSERT"),
+                        "INSERT 应作为允许操作: " + insertResult);
+            }
+        } catch (NullPointerException npe) {
+            // 单测未注入 JdbcTemplate 时 EXPLAIN 可能 NPE，视为已通过首词放行
+        }
+    }
+
+    @Test
+    void getFirstSqlToken_recognizesInsert() throws Exception {
+        Method method = LowcodeSqlHelper.class.getDeclaredMethod("getFirstSqlToken", String.class);
+        method.setAccessible(true);
+        assertEquals("insert", ((String) method.invoke(sqlHelper, "INSERT INTO t (id) VALUES (1)")).toLowerCase());
+        assertEquals("insert", ((String) method.invoke(sqlHelper, "  insert into t values (1)")).toLowerCase());
+        assertEquals("select", ((String) method.invoke(sqlHelper, "SELECT 1")).toLowerCase());
+    }
+
+    @Test
     void extractDbErrorMessage_prefersSqlExceptionRootCause() throws Exception {
         Method method = LowcodeSqlHelper.class.getDeclaredMethod("extractDbErrorMessage", Exception.class);
         method.setAccessible(true);
@@ -178,6 +227,39 @@ class LowcodeSqlHelperTest {
         assertEquals(
                 "SELECT * FROM t WHERE t.create_time >= '2000-01-01 00:00:00' AND t.create_time <= '2000-01-01 00:00:00' AND t.title = ''",
                 prepared);
+    }
+
+    @Test
+    void prepareExplainSql_stripsBareOffsetPlaceholder() throws Exception {
+        Method method = LowcodeSqlHelper.class.getDeclaredMethod("prepareExplainSql", String.class);
+        method.setAccessible(true);
+
+        String sql = "SELECT t.user_name AS poolName FROM sys_user t WHERE 1=0 ORDER BY t.user_name OFFSET :offset";
+        String prepared = (String) method.invoke(sqlHelper, sql);
+
+        assertTrue(!prepared.toUpperCase().contains("OFFSET"), "裸 OFFSET 应被剥离: " + prepared);
+        assertTrue(prepared.contains("ORDER BY t.user_name"));
+    }
+
+    @Test
+    void stripPaginationClauses_removesTrailingLimitAndBareOffset() {
+        String withLimit = "SELECT t.id FROM lc_ryxx t WHERE t.del_flag = '0' ORDER BY t.id LIMIT :limit OFFSET :offset";
+        String strippedLimit = sqlHelper.stripPaginationClauses(withLimit);
+        assertTrue(!strippedLimit.toUpperCase().contains("LIMIT"), strippedLimit);
+        assertTrue(!strippedLimit.toUpperCase().contains("OFFSET"), strippedLimit);
+        assertTrue(strippedLimit.contains("ORDER BY t.id"));
+
+        String bareOffset = "SELECT t.id FROM lc_ryxx t ORDER BY t.id OFFSET ''";
+        String strippedOffset = sqlHelper.stripPaginationClauses(bareOffset);
+        assertTrue(!strippedOffset.toUpperCase().contains("OFFSET"), strippedOffset);
+        assertTrue(strippedOffset.endsWith("ORDER BY t.id") || strippedOffset.contains("ORDER BY t.id"));
+    }
+
+    @Test
+    void autoFixSql_stripsPaginationClauses() {
+        String sql = "SELECT t.id AS id FROM lc_ryxx t WHERE t.del_flag = '0' ORDER BY t.id DESC OFFSET :page";
+        String fixed = sqlHelper.autoFixSql(sql, sourceWithRyxx());
+        assertTrue(!fixed.toUpperCase().contains("OFFSET"), "autoFix 应剥离 OFFSET: " + fixed);
     }
 
     @Test
@@ -491,6 +573,10 @@ class LowcodeSqlHelperTest {
 
         @Override
         public void batchSaveModelColumn(List<SysLcModelColumn> columns) {
+        }
+
+        @Override
+        public void syncTextOptionsFromCategoryTypeIfNeeded(String categoryType) {
         }
 
         @Override

@@ -45,6 +45,13 @@ public class LowcodeVueCodeValidator {
     private static final Pattern LC_FORM_PATTERN = Pattern.compile("<lc-form\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
     private static final Pattern LC_STATS_PATTERN = Pattern.compile("<lc-stats\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
     private static final Pattern LC_CHART_PATTERN = Pattern.compile("<lc-chart\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>", Pattern.CASE_INSENSITIVE);
+    /**
+     * 静态 table-name / tree-table-name（不含 :table-name 动态绑定）。
+     * group1=属性名，group2=引号，group3=值。
+     */
+    private static final Pattern STATIC_TABLE_NAME_ATTR = Pattern.compile(
+            "(?<![:\\w-])(tree-table-name|table-name)\\s*=\\s*([\"'])([^\"']*)\\2",
+            Pattern.CASE_INSENSITIVE);
 
     @Autowired
     private LowcodeFieldMappingHelper fieldMappingHelper;
@@ -455,21 +462,128 @@ public class LowcodeVueCodeValidator {
             if (!allowedTables.isEmpty()) {
                 String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
                 if (StringUtils.isNotEmpty(template)) {
-                    Pattern tableProp = Pattern.compile(
-                            "table-name\\s*=\\s*[\"']([^\"']+)[\"']", Pattern.CASE_INSENSITIVE);
-                    Matcher matcher = tableProp.matcher(template);
+                    Matcher matcher = STATIC_TABLE_NAME_ATTR.matcher(template);
                     while (matcher.find()) {
-                        String table = matcher.group(1);
-                        if (StringUtils.isNotEmpty(table) && !allowedTables.contains(table)
-                                && !"lc_xxx".equals(table)) {
-                            return "table-name=\"" + table + "\" 未出现在 W1 mapping_json 表白名单中，允许："
+                        String attr = matcher.group(1);
+                        String table = matcher.group(3);
+                        if (isIllegalStaticTableName(table, allowedTables)) {
+                            return attr + "=\"" + table + "\" 未出现在 W1 mapping_json 表白名单中，允许："
                                     + allowedTables;
                         }
                     }
                 }
             }
         }
+
+        String templateForSidebar = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        String emptySidebarError = LowcodeVueTextUtil.detectEmptyOuterSidebarZones(templateForSidebar);
+        if (StringUtils.isNotEmpty(emptySidebarError)) {
+            return emptySidebarError;
+        }
+
+        String standaloneFormError = detectStandaloneFormWorkbenchShell(vueCode, mappingJson);
+        if (StringUtils.isNotEmpty(standaloneFormError)) {
+            return standaloneFormError;
+        }
         return null;
+    }
+
+    /**
+     * standalone_form 禁止无 lc-form 的工作台详情壳；并要求 recordId。
+     */
+    String detectStandaloneFormWorkbenchShell(String vueCode, com.alibaba.fastjson2.JSONObject mappingJson) {
+        if (mappingJson == null || StringUtils.isEmpty(vueCode)) {
+            return null;
+        }
+        String pageType = LowcodeAnalysisValidator.normalizeWritePageType(mappingJson.getString("pageType"));
+        if (!"standalone_form".equals(pageType)) {
+            return null;
+        }
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        boolean hasLcForm = StringUtils.isNotEmpty(template) && LC_FORM_PATTERN.matcher(template).find();
+        boolean hasRelate = StringUtils.isNotEmpty(template)
+                && Pattern.compile("<lc-relate-form-list\\b", Pattern.CASE_INSENSITIVE).matcher(template).find();
+        if (!hasLcForm) {
+            if (hasRelate) {
+                return "standalone_form 禁止工作台详情壳：检测到 lc-relate-form-list 但缺少 <lc-form>。"
+                        + "请以 <lc-form :id=\"recordId\"> 作为主表单，关联子表放在其下方。";
+            }
+            return "standalone_form 必须包含 <lc-form :id=\"recordId\"> 作为主表单，禁止只读信息栏替代表单。";
+        }
+        if (!vueCode.contains("recordId")) {
+            return "standalone_form 必须声明 recordId（props.id || route.query.id），禁止臆造 reportId 等键。";
+        }
+        return null;
+    }
+
+    /**
+     * 确定性纠偏：lc-list 已 show-tree 时剥离外层空白侧栏占位。
+     */
+    public String stripEmptyOuterSidebarZonesWhenLcListShowTree(String vueCode) {
+        if (StringUtils.isEmpty(vueCode)) {
+            return vueCode;
+        }
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        if (StringUtils.isEmpty(template)) {
+            return vueCode;
+        }
+        String stripped = LowcodeVueTextUtil.stripEmptyOuterSidebarZonesWhenLcListShowTree(template);
+        if (stripped.equals(template)) {
+            return vueCode;
+        }
+        log.info("已剥离 lc-list show-tree 时的外层空白侧栏占位区");
+        return LowcodeVueTextUtil.replaceVueBlockInner(vueCode, "template", stripped);
+    }
+
+    /**
+     * 确定性纠偏：将 template 中不在 W1 表白名单的静态 table-name / tree-table-name
+     * 改写为唯一允许的主表。多表白名单时不猜测；不改写 :table-name 动态绑定；保留 sys_* 系统树表。
+     */
+    public String rewriteIllegalStaticTableNames(String vueCode, com.alibaba.fastjson2.JSONObject mappingJson) {
+        if (StringUtils.isEmpty(vueCode) || mappingJson == null) {
+            return vueCode;
+        }
+        Set<String> allowedTables = collectAllowedTablesFromMapping(mappingJson);
+        if (allowedTables.size() != 1) {
+            return vueCode;
+        }
+        String onlyTable = allowedTables.iterator().next();
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        if (StringUtils.isEmpty(template)) {
+            return vueCode;
+        }
+        Matcher matcher = STATIC_TABLE_NAME_ATTR.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        boolean changed = false;
+        while (matcher.find()) {
+            String attr = matcher.group(1);
+            String quote = matcher.group(2);
+            String table = matcher.group(3);
+            if (isIllegalStaticTableName(table, allowedTables)) {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(
+                        attr + "=" + quote + onlyTable + quote));
+                changed = true;
+            } else {
+                matcher.appendReplacement(sb, Matcher.quoteReplacement(matcher.group(0)));
+            }
+        }
+        if (!changed) {
+            return vueCode;
+        }
+        matcher.appendTail(sb);
+        log.info("已将非法静态 {} 纠偏为唯一白名单表: {}", "table-name/tree-table-name", onlyTable);
+        return LowcodeVueTextUtil.replaceVueBlockInner(vueCode, "template", sb.toString());
+    }
+
+    private boolean isIllegalStaticTableName(String table, Set<String> allowedTables) {
+        if (StringUtils.isEmpty(table) || "lc_xxx".equals(table)) {
+            return false;
+        }
+        if (allowedTables.contains(table)) {
+            return false;
+        }
+        // 左树常用系统表，不在业务 mapping 白名单内亦允许
+        return !table.regionMatches(true, 0, "sys_", 0, 4);
     }
 
     private Set<String> collectAllowedTablesFromMapping(com.alibaba.fastjson2.JSONObject mappingJson) {

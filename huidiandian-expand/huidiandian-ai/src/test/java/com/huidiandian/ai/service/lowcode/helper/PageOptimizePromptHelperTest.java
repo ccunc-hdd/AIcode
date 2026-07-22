@@ -172,6 +172,8 @@ class PageOptimizePromptHelperTest {
         assertTrue(expandSystem.contains("禁止误用"));
         assertTrue(expandSystem.contains("重置须清外层导航过滤"));
         assertTrue(expandSystem.contains("sys_category_tree"));
+        assertTrue(expandSystem.contains("写入当前年度") || expandSystem.contains("不存在则创建")
+                || expandSystem.contains("雪花"));
 
         String expandUser = helper.buildExpandUserPrompt("过滤null字符串", "- 区块: list", "标题[title]");
         assertTrue(expandUser.contains("模板展示"));
@@ -185,13 +187,17 @@ class PageOptimizePromptHelperTest {
         assertTrue(system.contains("方法/事件绑定修改"));
         assertTrue(system.contains("整段替换"));
         assertTrue(system.contains("sys_category_tree"));
-        assertTrue(system.contains("级联 / 下拉选项 / 单选"));
+        assertTrue(system.contains("级联 / 下拉选项 / 单选") || system.contains("文本 options"));
+        assertTrue(system.contains("条件写入") || system.contains("不存在则创建"));
+        assertTrue(system.contains(":id") || system.contains("雪花"));
+        assertTrue(system.contains("INSERT"));
 
         String fullSystem = helper.getFullPageSystemPrompt();
         assertTrue(fullSystem.contains("完整"));
         assertTrue(fullSystem.contains("禁止"));
         assertTrue(fullSystem.contains("方法/事件绑定修改"));
         assertTrue(fullSystem.contains("sys_category_tree"));
+        assertTrue(fullSystem.contains("INSERT") || fullSystem.contains("雪花") || fullSystem.contains(":id"));
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

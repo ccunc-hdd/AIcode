@@ -2,8 +2,31 @@
  * unpack.js smoke test：单/多实例 lc-form 解包 + 解包后 SFC 语法校验。
  * 运行：node test-unpack.js
  */
-const { unpackVueSource, injectInstanceMetadata } = require('./unpack.js');
+const { unpackVueSource, injectInstanceMetadata, fixTemplateAutoUnwrapExpr } = require('./unpack.js');
 const { validateVueSource } = require('./build.js');
+
+// 单元：模板表达式迁入 script 须补 .value
+{
+  const cases = [
+    ['lc_lcrelateformlist_1_activeField.relate', 'lc_lcrelateformlist_1_activeField.value?.relate'],
+    ['lc_lcrelateformlist_1_activeField.columnName', 'lc_lcrelateformlist_1_activeField.value?.columnName'],
+    ['lc_lcrelateformlist_1_activeField.value?.relate', 'lc_lcrelateformlist_1_activeField.value?.relate'],
+    [
+      'lc_lcrelateformlist_1_extraFormDataForField(lc_lcrelateformlist_1_activeField)',
+      'lc_lcrelateformlist_1_extraFormDataForField(lc_lcrelateformlist_1_activeField.value)'
+    ],
+  ];
+  let helperOk = true;
+  for (const [input, expect] of cases) {
+    const got = fixTemplateAutoUnwrapExpr(input);
+    if (got !== expect) {
+      console.error('[FAIL] fixTemplateAutoUnwrapExpr:', input, '=>', got, '期望', expect);
+      helperOk = false;
+    }
+  }
+  if (helperOk) console.log('[OK] fixTemplateAutoUnwrapExpr');
+  else process.exitCode = 1;
+}
 
 function run(name, source) {
   console.log('\n==================== ' + name + ' ====================');
@@ -531,13 +554,15 @@ console.log('\n==================== 静态元数据内联 ====================')
     mainTableName: 'doc_order'
   };
 
-  // lc-form：列数据写死进源码，且不再出现 getBusinessColumns 调用
+  // lc-form：列数据写死进源码（共享常量），且不再出现 getBusinessColumns 调用
   const formHost = `<template><div><lc-form table-name="doc_order" mode="add" /></div></template><script setup></script>`;
   const rForm = unpackVueSource(formHost, tableMetadata);
   const formBlock = rForm.vueSource.match(/解包自 lc-form[\s\S]*/)?.[0] || '';
   let pass = rForm.unpacked
-    && /"columnName":"name"/.test(formBlock)
-    && !/getBusinessColumns/.test(formBlock);
+    && /const\s+__unpackColumns_doc_order\s*=/.test(rForm.vueSource)
+    && /"columnName":"name"/.test(rForm.vueSource)
+    && /__unpackColumns_doc_order/.test(formBlock)
+    && !/getBusinessColumns/.test(rForm.vueSource);
   if (!pass) {
     console.error('[FAIL] lc-form 未写死静态 columns（仍含 getBusinessColumns）');
     ok = false;
@@ -550,8 +575,10 @@ console.log('\n==================== 静态元数据内联 ====================')
   const rList = unpackVueSource(listHost, tableMetadata);
   const listBlock = rList.vueSource.match(/解包自 lc-list[\s\S]*/)?.[0] || '';
   pass = rList.unpacked
-    && /"columnName":"name"/.test(listBlock)
-    && !/getBusinessColumns/.test(listBlock);
+    && /const\s+__unpackColumns_doc_order\s*=/.test(rList.vueSource)
+    && /"columnName":"name"/.test(rList.vueSource)
+    && /__unpackColumns_doc_order/.test(listBlock)
+    && !/getBusinessColumns/.test(rList.vueSource);
   if (!pass) {
     console.error('[FAIL] lc-list 未写死静态 columns（仍含 getBusinessColumns）');
     ok = false;
@@ -564,8 +591,9 @@ console.log('\n==================== 静态元数据内联 ====================')
   const rListDyn = unpackVueSource(listDynHost, tableMetadata);
   const listDynBlock = rListDyn.vueSource.match(/解包自 lc-list[\s\S]*/)?.[0] || '';
   pass = rListDyn.unpacked
-    && /"columnName":"name"/.test(listDynBlock)
-    && !/getBusinessColumns/.test(listDynBlock);
+    && /"columnName":"name"/.test(rListDyn.vueSource)
+    && /__unpackColumns_doc_order/.test(listDynBlock)
+    && !/getBusinessColumns/.test(rListDyn.vueSource);
   if (!pass) {
     console.error('[FAIL] lc-list 动态 :table-name 未按主表写死');
     ok = false;
@@ -578,8 +606,9 @@ console.log('\n==================== 静态元数据内联 ====================')
   const rListCustom = unpackVueSource(listCustomHost, tableMetadata);
   const listCustomBlock = rListCustom.vueSource.match(/解包自 lc-list[\s\S]*/)?.[0] || '';
   if (rListCustom.unpacked
-      && /"columnName":"name"/.test(listCustomBlock)
-      && !/getBusinessColumns/.test(listCustomBlock)) {
+      && /"columnName":"name"/.test(rListCustom.vueSource)
+      && /__unpackColumns_doc_order/.test(listCustomBlock)
+      && !/getBusinessColumns/.test(rListCustom.vueSource)) {
     console.log('[OK] lc-list customColumns 仍按主表写死，消除 businessSimple');
   } else {
     console.error('[FAIL] lc-list customColumns 也应写死 getBusinessColumns');
@@ -617,6 +646,15 @@ console.log('\n==================== 静态元数据内联 ====================')
   } else {
     console.log('[OK] relate 内层 lc-form 改用 activeField.subColumns，无 getBusinessColumns');
   }
+  // 模板 activeField.relate 迁入 script 须显式 .value，否则提交 URL 为 /lowCode/data/undefined → 模型不存在
+  pass = /prop_tableName\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\("tableName",\s*lc_lcrelateformlist_\d+_activeField\.value\?\.relate\)/.test(nestedFormBlock)
+    && /extraFormDataForField\(lc_lcrelateformlist_\d+_activeField\.value\)/.test(nestedFormBlock);
+  if (!pass) {
+    console.error('[FAIL] relate 内层 lc-form 的 tableName/extraData 须用 activeField.value');
+    ok = false;
+  } else {
+    console.log('[OK] relate 内层 lc-form tableName/extraData 使用 activeField.value');
+  }
   pass = /解包自 lc-list/.test(rNest.vueSource)
     && /activeField(?:\.value)?\?\.subColumns/.test(nestedListBlock)
     && !/getBusinessColumns/.test(nestedListBlock)
@@ -626,6 +664,14 @@ console.log('\n==================== 静态元数据内联 ====================')
     ok = false;
   } else {
     console.log('[OK] relate 内层 lc-list 改用 activeField.subColumns，无 getBusinessColumns');
+  }
+  pass = /prop_tableName\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\("tableName",\s*lc_lcrelateformlist_\d+_activeField\.value\?\.relate\)/.test(nestedListBlock)
+    && /extraFormDataForField\(lc_lcrelateformlist_\d+_activeField\.value\)/.test(nestedListBlock);
+  if (!pass) {
+    console.error('[FAIL] relate 内层 lc-list 的 tableName/extraFormData 须用 activeField.value');
+    ok = false;
+  } else {
+    console.log('[OK] relate 内层 lc-list tableName/extraFormData 使用 activeField.value');
   }
 
   // 顶层 form/list：有 columns 时 template 字段静态展开
@@ -753,6 +799,297 @@ const lc_lcrelateformlist_1_activeField = computed(() => null)
   } else {
     console.log('[OK] finalize 已按 activeTab 静态展开共享 form 字段');
   }
+}
+
+// 可见性瘦身：isInsert=isDetail=1 省略 v-if；单端用短表达式；两端皆 0 跳过字段
+console.log('\n==================== formModeVisible 瘦身 ====================');
+{
+  const {
+    formModeVisibleExpr,
+    expandStaticFormFields,
+    stripAlwaysTrueFormModeVIf,
+  } = require('./unpack.js');
+  const prefix = 'lc_lcform_1_';
+  let pass = true;
+
+  if (formModeVisibleExpr(prefix, { isInsert: 1, isDetail: 1 }) !== null) {
+    console.error('[FAIL] 双端可见应返回 null');
+    pass = false;
+  }
+  if (formModeVisibleExpr(prefix, { isInsert: 0, isDetail: 0 }) !== false) {
+    console.error('[FAIL] 双端不可见应返回 false');
+    pass = false;
+  }
+  const insertOnly = formModeVisibleExpr(prefix, { isInsert: 1, isDetail: 0 });
+  if (!insertOnly || insertOnly.includes('? true') || !insertOnly.includes('edit')) {
+    console.error('[FAIL] 仅 insert 应生成短表达式:', insertOnly);
+    pass = false;
+  }
+  const detailOnly = formModeVisibleExpr(prefix, { isInsert: 0, isDetail: 1 });
+  if (!detailOnly || detailOnly.includes('? true') || !detailOnly.includes("'add'")) {
+    console.error('[FAIL] 仅 detail 应生成短表达式:', detailOnly);
+    pass = false;
+  }
+
+  const stub = `<el-col v-for="col in lc_lcform_1_activeColumns" :key="col.columnName" :span="12"><el-form-item /></el-col>`;
+  const expanded = expandStaticFormFields(stub, prefix, [
+    { columnName: 'both', columnComment: '双端', componentType: 'input-text', isInsert: 1, isDetail: 1, sortOrder: 1 },
+    { columnName: 'ins', columnComment: '仅增', componentType: 'input-text', isInsert: 1, isDetail: 0, sortOrder: 2 },
+    { columnName: 'hidden', columnComment: '隐藏', componentType: 'input-text', isInsert: 0, isDetail: 0, sortOrder: 3 },
+  ]);
+  if (/prop="hidden"/.test(expanded)) {
+    console.error('[FAIL] 双端不可见字段应被跳过');
+    pass = false;
+  }
+  if (/prop="both"[^>]*>/.test(expanded) === false && !/prop="both"/.test(expanded)) {
+    console.error('[FAIL] 双端可见字段应保留');
+    pass = false;
+  }
+  // both 字段的 el-col 开标签不应带 mode 三元 v-if
+  const bothOpen = (expanded.match(/<el-col[^>]*>[\s\S]*?prop="both"/) || [''])[0].match(/^<el-col[^>]*>/)?.[0] || '';
+  if (/v-if=/.test(bothOpen)) {
+    console.error('[FAIL] 双端可见字段 el-col 不应带 v-if:', bothOpen);
+    pass = false;
+  }
+  if (!/v-if="!\(lc_lcform_1_innerMode === 'edit'/.test(expanded)) {
+    console.error('[FAIL] 仅 insert 字段应带短 v-if');
+    pass = false;
+  }
+
+  const legacy = `<el-col :span="12" v-if="((lc_lcform_3_innerMode === 'add' || lc_lcform_3_innerMode === 'copy') ? true : (lc_lcform_3_innerMode === 'edit' || lc_lcform_3_innerMode === 'update' || lc_lcform_3_innerMode === 'detail' || lc_lcform_3_innerMode === 'view' || lc_lcform_3_innerMode === 'audit') ? true : true)"><el-form-item label="X" prop="x" /></el-col>`;
+  const slimmed = stripAlwaysTrueFormModeVIf(legacy);
+  if (/v-if=/.test(slimmed) || !/prop="x"/.test(slimmed)) {
+    console.error('[FAIL] stripAlwaysTrueFormModeVIf 应去掉恒真 v-if:', slimmed);
+    pass = false;
+  }
+
+  const gated = `<el-col v-if="(lc_rel_1_activeTab === 't1') && ((lc_lcform_2_innerMode === 'add' || lc_lcform_2_innerMode === 'copy') ? true : (lc_lcform_2_innerMode === 'edit' || lc_lcform_2_innerMode === 'update' || lc_lcform_2_innerMode === 'detail' || lc_lcform_2_innerMode === 'view' || lc_lcform_2_innerMode === 'audit') ? true : true)" />`;
+  const gatedSlim = stripAlwaysTrueFormModeVIf(gated);
+  if (!/v-if="\(lc_rel_1_activeTab === 't1'\)"/.test(gatedSlim) || /innerMode/.test(gatedSlim)) {
+    console.error('[FAIL] 带 tabGate 的恒真 mode 应折叠为仅 tabGate:', gatedSlim);
+    pass = false;
+  }
+
+  // 解包集成：双端可见字段无冗长 mode v-if
+  const meta = {
+    mainTableName: 'doc_slim',
+    columns: {
+      doc_slim: [
+        { columnName: 'title', columnComment: '标题', componentType: 'input-text', isInsert: 1, isDetail: 1, sortOrder: 1 },
+        { columnName: 'onlyAdd', columnComment: '仅新增', componentType: 'input-text', isInsert: 1, isDetail: 0, sortOrder: 2 },
+      ],
+    },
+  };
+  const r = unpackVueSource(
+    `<template><div><lc-form table-name="doc_slim" mode="add" /></div></template><script setup></script>`,
+    meta
+  );
+  const tmpl = (r.vueSource.match(/<template>([\s\S]*)<\/template>/) || ['', ''])[1];
+  if (/\? true : \(lc_lcform_\d+_innerMode === 'edit'/.test(tmpl)) {
+    console.error('[FAIL] 解包产物不应再含恒真 mode 三元式');
+    pass = false;
+  }
+  if (!/prop="title"/.test(tmpl) || !/prop="onlyAdd"/.test(tmpl)) {
+    console.error('[FAIL] 解包后字段缺失');
+    pass = false;
+  }
+  if (!/v-if="!\(lc_lcform_\d+_innerMode === 'edit'/.test(tmpl)) {
+    console.error('[FAIL] 仅新增字段应保留短 v-if');
+    pass = false;
+  }
+
+  if (pass) console.log('[OK] formModeVisible 瘦身：省略恒真 / 短表达式 / 跳过隐藏字段');
+  ok = ok && pass;
+}
+
+// 公共 helper 抽离：实例折叠为别名，页面级注入一次
+console.log('\n==================== 公共 helper 抽离 ====================');
+{
+  const { aliasInstanceSharedHelpers, retrofitSharedHelpers, UNPACK_SHARED_HELPERS } = require('./unpack.js');
+  let pass = true;
+
+  const formBody = `
+const lc_lcform_1_prop_tableName = ref('t1');
+function lc_lcform_1_safeJsonParse(str) {
+  if (!str) return [];
+  return JSON.parse(str);
+}
+const lc_lcform_1_getLabel = (options, value) => {
+  if (!options) return value;
+  return value;
+};
+const lc_lcform_1_isOptionsField = (col) => {
+  return ['select'].includes(col.componentType);
+};
+const lc_lcform_1_getUploadAction = () => '/lowCode/file/upload/' + lc_lcform_1_prop_tableName.value;
+const lc_lcform_1_loadModelColumns = async () => {
+  if (lc_lcform_1_isOptionsField({ componentType: 'select' })) {
+    lc_lcform_1_getLabel([], 1);
+  }
+};
+`;
+  const formAliased = aliasInstanceSharedHelpers(formBody, 'lc_lcform_1_', 'lc-form');
+  if (!/lc_lcform_1_getLabel\s*=\s*__unpackGetLabel/.test(formAliased.code)) {
+    console.error('[FAIL] getLabel 应别名到 __unpackGetLabel');
+    pass = false;
+  }
+  if (!/lc_lcform_1_safeJsonParse\s*=\s*__unpackSafeJsonParse/.test(formAliased.code)) {
+    console.error('[FAIL] safeJsonParse 应别名到共享函数');
+    pass = false;
+  }
+  if (!/lc_lcform_1_isOptionsField\s*=\s*__unpackIsOptionsFieldForm/.test(formAliased.code)) {
+    console.error('[FAIL] form isOptionsField 应指向 Form 版共享函数');
+    pass = false;
+  }
+  if (!/__unpackGetUploadAction\(\s*lc_lcform_1_prop_tableName\.value\s*\)/.test(formAliased.code)) {
+    console.error('[FAIL] getUploadAction 应薄包装共享函数:', formAliased.code.match(/getUploadAction[\s\S]{0,120}/)?.[0]);
+    pass = false;
+  }
+  if (/if \(!str\) return \[\]/.test(formAliased.code)) {
+    console.error('[FAIL] 不应残留 safeJsonParse 函数体');
+    pass = false;
+  }
+
+  const listBody = `
+const lc_lclist_1_isOptionsField = (col) => {
+  if (!col || !col.componentType) return false;
+  return ['select', 'options', 'cascader', 'radio'].includes(col.componentType);
+};
+const lc_lclist_1_omitEmptyQueryValues = (params) => {
+  const result = {};
+  return result;
+};
+const lc_lclist_1_getButtonTypes = (normalizedButtons) => [];
+`;
+  const listAliased = aliasInstanceSharedHelpers(listBody, 'lc_lclist_1_', 'lc-list');
+  if (!/__unpackIsOptionsFieldList/.test(listAliased.code)) {
+    console.error('[FAIL] list isOptionsField 应指向 List 版');
+    pass = false;
+  }
+  if (!/omitEmptyQueryValues\s*=\s*__unpackOmitEmptyQueryValues/.test(listAliased.code)) {
+    console.error('[FAIL] omitEmptyQueryValues 应别名');
+    pass = false;
+  }
+
+  const meta = {
+    mainTableName: 'doc_helper',
+    columns: {
+      doc_helper: [
+        { columnName: 'title', columnComment: '标题', componentType: 'input-text', isInsert: 1, isDetail: 1, sortOrder: 1 },
+        { columnName: 'status', columnComment: '状态', componentType: 'select', isInsert: 1, isDetail: 1, isList: 1, isQuery: 1, sortOrder: 2, options: '0:否,1:是' },
+      ],
+    },
+  };
+  const r = unpackVueSource(
+    `<template><div>
+      <lc-form table-name="doc_helper" mode="add" />
+      <lc-list table-name="doc_helper" />
+    </div></template><script setup></script>`,
+    meta
+  );
+  const src = r.vueSource;
+  if (!/function\s+__unpackGetLabel\b/.test(src)) {
+    console.error('[FAIL] 解包产物应注入 __unpackGetLabel');
+    pass = false;
+  }
+  if ((src.match(/function\s+__unpackGetLabel\b/g) || []).length !== 1) {
+    console.error('[FAIL] 共享 helper 应只注入一次');
+    pass = false;
+  }
+  if (!/lc_lcform_1_getLabel\s*=\s*__unpackGetLabel/.test(src)) {
+    console.error('[FAIL] form 实例 getLabel 应为别名');
+    pass = false;
+  }
+  if (!/lc_lclist_1_getLabel\s*=\s*__unpackGetLabel/.test(src)) {
+    console.error('[FAIL] list 实例 getLabel 应为别名');
+    pass = false;
+  }
+  // 不应残留完整 getLabel 函数体（options.length === 0 那段）
+  const getLabelBodies = (src.match(/options\.length === 0 \|\| value === undefined/g) || []).length;
+  if (getLabelBodies !== 1) {
+    // 仅共享实现里有一份
+    console.error('[FAIL] getLabel 函数体应只保留共享一份, got', getLabelBodies);
+    pass = false;
+  }
+  if (!UNPACK_SHARED_HELPERS.includes('__unpackOmitEmptyQueryValues')) {
+    console.error('[FAIL] UNPACK_SHARED_HELPERS 缺少 omitEmpty');
+    pass = false;
+  }
+
+  // retrofit 历史产物
+  const legacy = `<template><div/></template><script setup>
+const lc_lcform_2_getLabel = (options, value) => {
+  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
+  return value;
+};
+</script>`;
+  const retro = retrofitSharedHelpers(legacy);
+  if (!/lc_lcform_2_getLabel\s*=\s*__unpackGetLabel/.test(retro) || !/function\s+__unpackGetLabel\b/.test(retro)) {
+    console.error('[FAIL] retrofit 应折叠并注入共享 helper');
+    pass = false;
+  }
+
+  if (pass) console.log('[OK] 公共 helper 已抽离：别名折叠 + 单次注入 + retrofit');
+  ok = ok && pass;
+}
+
+// 列元数据按表共享：form+list 同表只声明一份
+console.log('\n==================== 列元数据按表共享 ====================');
+{
+  const { retrofitSharedColumns } = require('./unpack.js');
+  let pass = true;
+  const cols = [
+    { columnName: 'name', columnComment: '名称', componentType: 'input-text', isList: 1, isQuery: 1, isInsert: 1, isDetail: 1, sortOrder: 1 },
+    { columnName: 'status', columnComment: '状态', componentType: 'select', isList: 1, isQuery: 0, isInsert: 1, isDetail: 1, sortOrder: 2, options: '0:否,1:是' },
+  ];
+  const meta = { mainTableName: 'doc_share', columns: { doc_share: cols } };
+  const r = unpackVueSource(
+    `<template><div>
+      <lc-form table-name="doc_share" mode="add" />
+      <lc-list table-name="doc_share" />
+    </div></template><script setup></script>`,
+    meta
+  );
+  const src = r.vueSource;
+  const declCount = (src.match(/const\s+__unpackColumns_doc_share\s*=/g) || []).length;
+  const refCount = (src.match(/__unpackColumns_doc_share/g) || []).length;
+  const literalCount = (src.match(/"columnName":"name"/g) || []).length;
+  if (declCount !== 1) {
+    console.error('[FAIL] 同表列常量应只声明一次, got', declCount);
+    pass = false;
+  }
+  // 声明 1 次 + form/list 各引用 ≥1
+  if (refCount < 3) {
+    console.error('[FAIL] form/list 应引用共享列常量, refs=', refCount);
+    pass = false;
+  }
+  if (literalCount !== 1) {
+    console.error('[FAIL] 列 JSON 字面量应只出现一次, got', literalCount);
+    pass = false;
+  }
+  if (/await\s+lc_lcform_1_metadataStore\.getBusinessColumns/.test(src)
+      || /await\s+lc_lclist_1_metadataStore\.getBusinessColumns/.test(src)) {
+    console.error('[FAIL] 不应残留 getBusinessColumns');
+    pass = false;
+  }
+
+  // retrofit：两份相同数组折叠
+  const legacy = `<template><div/></template><script setup>
+const a = [{"columnName":"title","columnComment":"标题","isInsert":1,"isDetail":1}];
+const b = [{"columnName":"title","columnComment":"标题","isInsert":1,"isDetail":1}];
+</script>`;
+  const retro = retrofitSharedColumns(legacy);
+  if ((retro.match(/"columnName":"title"/g) || []).length !== 1) {
+    console.error('[FAIL] retrofit 应按内容去重列数组');
+    pass = false;
+  }
+  if (!/const\s+__unpackColumns_h/.test(retro) || !/const a = __unpackColumns_h/.test(retro)) {
+    console.error('[FAIL] retrofit 应替换为共享常量引用');
+    pass = false;
+  }
+
+  if (pass) console.log('[OK] 列元数据按表共享：单次声明 + form/list 引用 + retrofit');
+  ok = ok && pass;
 }
 
 console.log('\n==================== 结果 ====================');

@@ -139,10 +139,27 @@
                 <el-form-item label="SQL绑定类型" prop="columnType">
                     <el-input v-model="form.columnType" placeholder="自动关联类型" disabled />
                 </el-form-item>
-                <el-form-item label="字典/分类配置" v-if="REMOTE_DATA_COMPONENTS.includes(form.componentType)">
+                <el-form-item label="数据源类型" v-if="REMOTE_DATA_COMPONENTS.includes(form.componentType)">
+                    <el-radio-group
+                        :model-value="resolveOptionType(form)"
+                        @change="(v) => handleOptionSourceChange(form, v)"
+                    >
+                        <el-radio value="text">文本选项</el-radio>
+                        <el-radio value="remote">远程分类树</el-radio>
+                    </el-radio-group>
+                </el-form-item>
+                <el-form-item label="选项内容" v-if="REMOTE_DATA_COMPONENTS.includes(form.componentType) && resolveOptionType(form) === 'text'">
+                    <el-input
+                        type="textarea"
+                        :rows="3"
+                        v-model="form.options"
+                        placeholder="格式：值:标签,值:标签 或 选项1,选项2；也可填 JSON 数组"
+                    />
+                </el-form-item>
+                <el-form-item label="分类配置" v-if="REMOTE_DATA_COMPONENTS.includes(form.componentType) && resolveOptionType(form) === 'remote'">
                     <el-button type="primary" link icon="Setting" @click="handleEditCategory(form)">配置节点</el-button>
                 </el-form-item>
-                <el-form-item label="左树显示" v-if="TREE_DISPLAY_COMPONENTS.includes(form.componentType)">
+                <el-form-item label="左树显示" v-if="TREE_DISPLAY_COMPONENTS.includes(form.componentType) && resolveOptionType(form) === 'remote'">
                     <el-switch v-model="form.isTree" :active-value="1" :inactive-value="0" @change="handleIsTreeChange" />
                     <span style="margin-left:8px;font-size:12px;color:#909399;">开启后将在列表页左侧显示树形分类</span>
                 </el-form-item>
@@ -398,7 +415,9 @@ function reset() {
         minLength: undefined,
         maxLength: undefined,
         matchRegExp: undefined,
-        isTree: 0
+        isTree: 0,
+        optionType: undefined,
+        options: undefined
     };
     proxy.resetForm("colRef");
 }
@@ -408,6 +427,13 @@ function handleComponentTypeChange(val) {
     const dict = lc_component_to_mysql_type.value.find(item => item.label === val);
     if (dict) {
         form.value.columnType = dict.value;
+    }
+    if (REMOTE_DATA_COMPONENTS.includes(val)) {
+        if (!form.value.optionType) {
+            form.value.optionType = 'remote';
+        }
+    } else {
+        form.value.optionType = undefined;
     }
     // 根据组件类型分配默认日期格式
     if (val === 'date-picker') {
@@ -463,6 +489,23 @@ function handleEditCategory(row) {
         open.value = false;
     } else {
         proxy.$modal.msgWarning("无法找到类别标识，请先保存该字段配置");
+    }
+}
+
+/** 解析数据源类型：显式 optionType，空值兼容为 remote */
+function resolveOptionType(field) {
+    if (!field) return 'remote';
+    return field.optionType === 'text' ? 'text' : 'remote';
+}
+
+/** 切换数据源类型（写入 optionType） */
+function handleOptionSourceChange(field, source) {
+    field.optionType = source === 'text' ? 'text' : 'remote';
+    if (source === 'text') {
+        field.isTree = 0;
+        if (field.options == null) {
+            field.options = '';
+        }
     }
 }
 

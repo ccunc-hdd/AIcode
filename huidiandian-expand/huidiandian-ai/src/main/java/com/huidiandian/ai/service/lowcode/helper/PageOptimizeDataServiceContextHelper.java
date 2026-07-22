@@ -13,6 +13,7 @@ import org.springframework.stereotype.Component;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.huidiandian.common.utils.StringUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.SysLcDataService;
 import com.huidiandian.lowcode.domain.SysLcPageSource;
 import com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo;
@@ -96,8 +97,9 @@ public class PageOptimizeDataServiceContextHelper {
                 + "修改已有服务时 **code 必须与现有编码完全一致**；"
                 + "业务状态别名（如 status）可以是计算列，但表达式只能引用白名单物理列；"
                 + "未写清口径时禁止臆造业务表跨表 JOIN。"
-                + "例外：级联/下拉/单选字段展示名称或按中文分类名过滤时，必须 LEFT JOIN sys_category_tree"
+                + "例外：级联/下拉/单选/复选中**已启用远程数据源**（optionType=remote）的字段展示名称或按中文分类名过滤时，必须 LEFT JOIN sys_category_tree"
                 + "（固定写法：ON ct.id = t.字段 AND ct.category_type=表_字段，取 node_name；禁止 node_value）；"
+                + "optionType=text 的文本选项字段禁止 JOIN 分类树；"
                 + "部门/用户名称回填允许 JOIN sys_dept/sys_user；audit_status 禁止 JOIN 分类树。\n");
         sb.append("标准调用：`import { getLcData } from '@/api/lc/dataService'`，"
                 + "`const res = await getLcData('{code}', params)`，返回在 `res.data`。\n\n");
@@ -166,20 +168,27 @@ public class PageOptimizeDataServiceContextHelper {
                 sb.append("- **主表字段**: ");
                 boolean first = true;
                 StringBuilder categoryHints = new StringBuilder();
+                StringBuilder textOptionHints = new StringBuilder();
                 for (int i = 0; i < mainCols.size(); i++) {
                     Object item = mainCols.get(i);
                     String columnName = null;
                     String columnComment = "";
                     String componentType = null;
+                    String options = null;
+                    String optionType = null;
                     if (item instanceof SysLcModelColumnSimpleVo col) {
                         columnName = col.getColumnName();
                         columnComment = col.getColumnComment() != null ? col.getColumnComment() : "";
                         componentType = col.getComponentType();
+                        options = col.getOptions();
+                        optionType = col.getOptionType();
                     } else if (item instanceof JSONObject jo) {
                         columnName = jo.getString("columnName");
                         columnComment = jo.getString("columnComment") != null
                                 ? jo.getString("columnComment") : "";
                         componentType = jo.getString("componentType");
+                        options = jo.getString("options");
+                        optionType = jo.getString("optionType");
                     }
                     if (StringUtils.isEmpty(columnName)) {
                         continue;
@@ -189,24 +198,39 @@ public class PageOptimizeDataServiceContextHelper {
                     }
                     first = false;
                     sb.append(columnComment).append("[").append(columnName).append("]");
-                    if (isCategoryTreeSelectComponent(componentType)) {
+                    if (isRemoteCategoryTreeSelectComponent(componentType, optionType)) {
                         if (categoryHints.length() > 0) {
                             categoryHints.append("\n");
                         }
                         categoryHints.append("  - ").append(columnComment).append("[")
                                 .append(columnName).append("]（").append(componentType)
-                                .append("）→ category_type=`").append(mainTable).append("_")
+                                .append("，远程数据源）→ category_type=`").append(mainTable).append("_")
                                 .append(columnName).append("`；展示名：")
                                 .append("LEFT JOIN sys_category_tree ct ON ct.id = t.")
                                 .append(columnName).append(" AND ct.category_type = '")
                                 .append(mainTable).append("_").append(columnName)
                                 .append("'，SELECT ct.node_name");
+                    } else if (isSelectLikeComponent(componentType)
+                            && LowCodeConstants.OPTION_TYPE_TEXT.equals(optionType)) {
+                        if (textOptionHints.length() > 0) {
+                            textOptionHints.append("\n");
+                        }
+                        String optPreview = StringUtils.isEmpty(options) ? ""
+                                : (options.length() > 80 ? options.substring(0, 80) + "…" : options);
+                        textOptionHints.append("  - ").append(columnComment).append("[")
+                                .append(columnName).append("]（").append(componentType)
+                                .append("，文本选项）options=`").append(optPreview)
+                                .append("`；禁止 JOIN sys_category_tree");
                     }
                 }
                 sb.append("\n");
                 if (categoryHints.length() > 0) {
-                    sb.append("- **级联/下拉/单选字段（改 SQL 展示名须 JOIN sys_category_tree）**:\n");
+                    sb.append("- **已启用远程数据源字段（改 SQL 展示名须 JOIN sys_category_tree）**:\n");
                     sb.append(categoryHints).append("\n");
+                }
+                if (textOptionHints.length() > 0) {
+                    sb.append("- **文本选项字段（禁止 JOIN sys_category_tree，按 options 字面值比较/展示）**:\n");
+                    sb.append(textOptionHints).append("\n");
                 }
             }
         }
@@ -227,11 +251,20 @@ public class PageOptimizeDataServiceContextHelper {
         sb.append("\n");
     }
 
-    /** 级联/下拉/单选/树选择：业务值存于分类树，展示名须 JOIN sys_category_tree */
-    private static boolean isCategoryTreeSelectComponent(String componentType) {
+    /** 级联/下拉/单选/复选/树选择 */
+    private static boolean isSelectLikeComponent(String componentType) {
         return "cascader".equals(componentType)
                 || "tree-select".equals(componentType)
                 || "select".equals(componentType)
-                || "radio".equals(componentType);
+                || "radio".equals(componentType)
+                || "checkbox".equals(componentType)
+                || "checkbox-group".equals(componentType);
+    }
+
+    /**
+     * 已启用远程数据源：选项类组件且 optionType 为 remote（空值兼容为 remote）。
+     */
+    private static boolean isRemoteCategoryTreeSelectComponent(String componentType, String optionType) {
+        return isSelectLikeComponent(componentType) && LowCodeConstants.isRemoteOptionType(optionType);
     }
 }

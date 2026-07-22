@@ -132,6 +132,17 @@ public class LowCodeConstants {
                                         "select", "cascader", "checkbox", "radio", "tree-select", "transfer",
                                         "checkbox-group"));
 
+        /** 选项数据源：远程分类树 sys_category_tree */
+        public static final String OPTION_TYPE_REMOTE = "remote";
+
+        /** 选项数据源：文本/JSON 静态选项 */
+        public static final String OPTION_TYPE_TEXT = "text";
+
+        /** 是否启用远程分类树数据源（空值按 remote 兼容旧数据） */
+        public static boolean isRemoteOptionType(String optionType) {
+                return optionType == null || optionType.isEmpty() || OPTION_TYPE_REMOTE.equals(optionType);
+        }
+
         /** 支持日期格式化配置的组件类型 (特别是日期范围类) */
         public static final List<String> DATE_FORMAT_COMPONENTS = Collections.unmodifiableList(
                         Arrays.asList("date-picker", "time-picker", "time-select"));

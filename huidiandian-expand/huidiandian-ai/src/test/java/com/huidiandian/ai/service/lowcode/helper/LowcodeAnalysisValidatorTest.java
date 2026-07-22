@@ -438,6 +438,10 @@ class LowcodeAnalysisValidatorTest {
         }
 
         @Override
+        public void syncTextOptionsFromCategoryTypeIfNeeded(String categoryType) {
+        }
+
+        @Override
         public SysLcRelatedFieldConfigVo getRelatedFieldConfig(String tableName, String columnName) {
             return null;
         }

@@ -1100,23 +1100,28 @@ const getImgPreviewUrl = (val) => {
 }
 
 
-// 选项列数据初始化获取
+// 选项列数据初始化获取（text 用 options，remote 用分类树）
 const loadFieldOptions = async (col) => {
-  if (col.options) {
-    try {
-      const parsed = JSON.parse(col.options)
-      if (Array.isArray(parsed)) {
-        fieldOptions[col.columnName] = parsed
+  const optionType = col.optionType === 'text' ? 'text' : 'remote'
+  if (optionType === 'text') {
+    if (col.options) {
+      try {
+        const parsed = JSON.parse(col.options)
+        if (Array.isArray(parsed)) {
+          fieldOptions[col.columnName] = parsed
+          return
+        }
+      } catch (e) {
+        const opts = col.options.split(',').map(item => {
+          const parts = item.split(':')
+          return { id: parts[0], label: parts[1] || parts[0] }
+        })
+        fieldOptions[col.columnName] = opts
         return
       }
-    } catch (e) {
-      const opts = col.options.split(',').map(item => {
-        const parts = item.split(':')
-        return { id: parts[0], label: parts[1] || parts[0] }
-      })
-      fieldOptions[col.columnName] = opts
-      return
     }
+    fieldOptions[col.columnName] = []
+    return
   }
 
   const categoryTable = getActionTableName() || 'dataService'

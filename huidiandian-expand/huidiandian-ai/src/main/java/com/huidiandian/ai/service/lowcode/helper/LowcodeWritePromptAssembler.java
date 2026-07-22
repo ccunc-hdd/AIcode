@@ -55,9 +55,9 @@ public class LowcodeWritePromptAssembler {
     public String resolvePageTypeLabel(String pageType) {
         return switch (pageType) {
             case "classic_list" -> "经典列表页（单 lc-list，dialog 弹窗表单）";
-            case "master_detail" -> "主从联动页（lc-list custom + lc-form 联动）";
+            case "master_detail" -> "主从联动页（lc-list custom + lc-form 联动；非独立详情）";
             case "portal" -> "门户/工作台页（多 Tab 组合 stats/chart/list）";
-            default -> "独立表单页（lc-form + 可选子表 lc-list）";
+            default -> "独立表单/详情页（必须 lc-form + recordId；关联子表可选，非工作台壳）";
         };
     }
 

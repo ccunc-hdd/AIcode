@@ -30,15 +30,36 @@ public class LowcodeAgentSseHelper {
         try {
             Map<String, Object> data = new HashMap<>();
             data.put("type", type);
-            data.put("message", message);
+            // 防大包：message 过长会撑爆前端 SSE 按行/按事件解析，冲掉后续确认框事件
+            data.put("message", truncateSseText(message, 4000));
             if (payload != null) {
                 data.put("payload", payload);
             }
-            emitter.send(SseEmitter.event().data(JSON.toJSONString(data)));
+            String json = JSON.toJSONString(data);
+            if (json.length() > 256_000) {
+                log.warn("SSE event oversized type={} chars={}，尝试去掉 payload 仅发提示",
+                        type, json.length());
+                data.remove("payload");
+                data.put("message", truncateSseText(
+                        (message != null ? message : "") + "（载荷过大已省略，请重试或联系管理员）",
+                        4000));
+                json = JSON.toJSONString(data);
+            }
+            emitter.send(SseEmitter.event().data(json));
         } catch (Exception e) {
             int messageChars = message != null ? message.length() : 0;
             log.warn("Failed to send SSE event type={} messageChars={}: {}", type, messageChars, e.getMessage());
         }
+    }
+
+    private static String truncateSseText(String text, int maxChars) {
+        if (text == null) {
+            return "";
+        }
+        if (text.length() <= maxChars) {
+            return text;
+        }
+        return text.substring(0, maxChars) + "…(已截断)";
     }
 
     /**

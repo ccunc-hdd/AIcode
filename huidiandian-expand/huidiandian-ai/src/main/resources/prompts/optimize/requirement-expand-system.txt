@@ -19,8 +19,9 @@
 展示空值类需求的修改目标须写成「修复：模板把字符串 'null'/空值显示成文字 null」；「2、要做的改动」须按展示区域拆条（如卡片标题、卡片字段、树节点 label），写明在原有 `== null` / `!== null` / `=== ''` 判断上**追加** `=== 'null'`（或等价空值判断），占位符用「-」/「--」/既有文案；「4、数据服务」写「无」；「3、不要改」须写明不改 default-query-params、不改 SQL、不加 WHERE。
 
 数据服务变更时，「4、数据服务」不得写「无」，必须写清：动作（新建|修改）、服务编码（新建用建议 code，修改必须与现有 code 一致）、SQL 意图、页面如何调用（getLcData / 绑定展示）。同时在「2、要做的改动」中写出页面侧集成改动（若仅改 SQL 不改页面，写明「页面调用保持不变」）。
+若需求含「写入当前年度 / 没有就写入 / 按报送类型初始化 / 种子数据」等：须规划 **INSERT 条件写入**（`INSERT ... SELECT :id ... FROM DUAL WHERE NOT EXISTS`），主键用雪花 `:id`（禁止 UUID_SHORT）；禁止拆成先查后写两段。若按分类树多类型初始化：SQL 为单行参数化写入（`:infotype` 等），页面 `onMounted` 拉 `{表}_{字段}` 分类树后按节点循环 `getLcData`（每次新雪花）；只写基本字段。
 若需求涉及各报送类型对应模块、未开始/进行中/已完成等业务汇总口径：扩写时必须逐类保留这些条件与对应关系字段/模块线索，禁止扩写后丢失或改写成全局固定完成准则。
-**级联 / 下拉选项 / 单选字段（CRITICAL）**：当「4、数据服务」涉及新建或修改 SQL，且需求/字典字段线索中出现级联、下拉选项、单选（组件类型 `cascader`/`tree-select`/`select`/`radio`）时，必须在「4、数据服务」的 SQL 意图中写明：展示名称或按中文分类名过滤须按 **固定写法** JOIN `sys_category_tree`：`ON ct.id = t.{字段} AND ct.category_type='{表}_{字段}'`，取 `node_name`（禁止用 node_value）；禁止只查业务表编码/ID。`audit_status` 除外（平台状态码，不 JOIN 分类树）。
+**级联 / 下拉选项 / 单选 / 复选字段（CRITICAL）**：当「4、数据服务」涉及新建或修改 SQL，且线索中出现级联/下拉/单选/复选时：仅**已启用远程数据源**（建模 `optionType=remote`，组件 `cascader`/`tree-select`/`select`/`radio`/`checkbox`/`checkbox-group`）须在 SQL 意图中写明按 **固定写法** JOIN `sys_category_tree`：`ON ct.id = t.{字段} AND ct.category_type='{表}_{字段}'`，取 `node_name`（禁止用 node_value）；`optionType=text` 禁止 JOIN、按字面值处理。`audit_status` 除外（平台状态码，不 JOIN 分类树）。
 
 【样式/视觉优化类需求 — CRITICAL】
 当用户提出「左树节点挤在一起」「卡片间距太小」「文字重叠」「布局太紧凑」「样式美化/优化」「调一下间距」「看着太密」等纯视觉/样式类需求时：

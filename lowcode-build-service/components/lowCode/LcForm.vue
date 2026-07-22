@@ -406,25 +406,30 @@ const loadModelColumns = async () => {
   }
 }
 
-// 加载指定字段的下拉备选项
+// 加载指定字段的下拉备选项（text 用 options，remote 用分类树）
 const loadFieldOptions = async (col) => {
-  // 1. 本地硬编码 options JSON
-  if (col.options) {
-    try {
-      const parsed = JSON.parse(col.options)
-      if (Array.isArray(parsed)) {
-        fieldOptions[col.columnName] = parsed
+  const optionType = col.optionType === 'text' ? 'text' : 'remote'
+
+  // 1. 文本选项：仅解析 options
+  if (optionType === 'text') {
+    if (col.options) {
+      try {
+        const parsed = JSON.parse(col.options)
+        if (Array.isArray(parsed)) {
+          fieldOptions[col.columnName] = parsed
+          return
+        }
+      } catch (e) {
+        const opts = col.options.split(',').map(item => {
+          const parts = item.split(':')
+          return { id: parts[0], name: parts[1] || parts[0] }
+        })
+        fieldOptions[col.columnName] = opts
         return
       }
-    } catch (e) {
-      // 兼容逗号分割格式 (如 "0:否,1:是" 或是 "0,1")
-      const opts = col.options.split(',').map(item => {
-        const parts = item.split(':')
-        return { id: parts[0], name: parts[1] || parts[0] }
-      })
-      fieldOptions[col.columnName] = opts
-      return
     }
+    fieldOptions[col.columnName] = []
+    return
   }
 
   // 2. 部门树接口
@@ -443,7 +448,7 @@ const loadFieldOptions = async (col) => {
     return
   }
 
-  // 3. 远程树分类接口 (统一标准接口格式)
+  // 3. 远程分类树
   try {
     const res = await request({
       url: '/system/categoryTree/tree',
@@ -451,7 +456,6 @@ const loadFieldOptions = async (col) => {
       params: { categoryType: `${props.tableName}_${col.columnName}` }
     })
     if (res.code === 200 && res.data) {
-      // 非树形结构取 children，如果是树形级联展示则保留完整根
       const data = res.data
       if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes(col.componentType)) {
         fieldOptions[col.columnName] = (data && data.length > 0 && data[0].children) ? data[0].children : (data || [])

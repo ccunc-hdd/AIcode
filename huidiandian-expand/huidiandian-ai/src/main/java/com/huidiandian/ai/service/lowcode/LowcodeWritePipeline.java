@@ -3,6 +3,8 @@ package com.huidiandian.ai.service.lowcode;
 import java.util.ArrayList;
 import java.util.List;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -31,6 +33,8 @@ import com.huidiandian.lowcode.service.SysLcDynamicPageService;
  */
 @Service
 public class LowcodeWritePipeline {
+
+    private static final Logger log = LoggerFactory.getLogger(LowcodeWritePipeline.class);
 
     @Autowired
     private LowcodeAgentSseHelper sseHelper;
@@ -264,8 +268,13 @@ public class LowcodeWritePipeline {
         String tip = hasUnresolved
                 ? "部分分区未匹配到表结构（已标红），请选择白名单表后继续，或中止编写"
                 : "请确认各分区表结构映射后继续";
+        // 确认事件优先于其它大包；payload 仅含 zones/白名单，体积可控
         sseHelper.sendEvent(ctx.getEmitter(), "confirm_zone_mapping", tip, payload);
         sseHelper.sendProgress(ctx.getEmitter(), "progress", "等待用户确认分区表映射...");
+        log.info("已推送 confirm_zone_mapping: sessionId={}, zones={}, hasUnresolved={}",
+                ctx.getSessionId(),
+                zones.size(),
+                hasUnresolved);
 
         JSONObject confirm = sessionManager.awaitUserConfirm(ctx.getSessionId(),
                 agentProperties.getWrite().getMappingConfirmTimeoutMinutes());

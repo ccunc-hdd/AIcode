@@ -138,7 +138,12 @@ public class SysCategoryTreeController extends BaseController {
                 list.get(i).setOrderNum((i + 1) * 10);
             }
         }
-        return toAjax(sysCategoryTreeService.batchSaveSysCategoryTree(list));
+        int rows = sysCategoryTreeService.batchSaveSysCategoryTree(list);
+        if (list != null && !list.isEmpty()) {
+            String categoryType = list.get(0).getCategoryType();
+            modelService.syncTextOptionsFromCategoryTypeIfNeeded(categoryType);
+        }
+        return toAjax(rows);
     }
 
     /**

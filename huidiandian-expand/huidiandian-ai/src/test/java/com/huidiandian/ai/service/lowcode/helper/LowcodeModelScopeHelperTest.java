@@ -181,6 +181,10 @@ class LowcodeModelScopeHelperTest {
         }
 
         @Override
+        public void syncTextOptionsFromCategoryTypeIfNeeded(String categoryType) {
+        }
+
+        @Override
         public com.huidiandian.lowcode.domain.vo.SysLcRelatedFieldConfigVo getRelatedFieldConfig(String tableName,
                 String columnName) {
             return null;

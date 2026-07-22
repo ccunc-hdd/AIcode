@@ -31,6 +31,7 @@ public class SysLcRelateFieldVo extends SysLcModelColumnSimpleVo implements Seri
             this.setIsQuery(source.getIsQuery());
             this.setSortOrder(source.getSortOrder());
             this.setOptions(source.getOptions());
+            this.setOptionType(source.getOptionType());
             this.setIsRequired(source.getIsRequired());
             this.setIsInsert(source.getIsInsert());
             this.setIsEdit(source.getIsEdit());

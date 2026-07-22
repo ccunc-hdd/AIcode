@@ -153,7 +153,13 @@ public class LowcodeWriteVueBuildService {
                 + "待办必须使用 lc-todo-list，操作历史必须使用 lc-audit-record。"
                 + "禁止 Mock 数据区 el-table/el-input。禁止参考任何已有 Vue 源码。"
                 + "lc-list 已内置查询过滤面板，禁止在 lc-list 外部再手写 el-form/queryParams（含 searchForm/filterForm 等换名）查询栏，禁止 :show-search=\"false\"。"
+                + "【左树 CRITICAL】lc-list 开启 show-tree 时，禁止再生成外层空侧栏（.zone-left_tree/.zone-left_nav/left-panel 等仅占位的空 div）；左树只走内置 show-tree。"
+                + "禁止生成无子节点内容的空白 zone-* 侧栏占位区。"
                 + "禁止 import echarts、禁止 router.push，跳转请用 lc-button-link。"
+                + "【主表主键路由 CRITICAL】列表→详情传参与详情取参必须一致：query 键名固定为 id（另可有 mode）；"
+                + "列表由 lc-list form-path 自动拼 ?id={row.id}&mode=...，禁止 reportId/xxxId；"
+                + "详情页必须用 const recordId = computed(() => props.id || route.query.id || route.params.id || '')，禁止 route.query.reportId 等臆造键。"
+                + "【standalone_form CRITICAL】必须有 <lc-form :id=\"recordId\">；禁止无 lc-form 的工作台详情壳（只读信息栏 + 仅 lc-relate-form-list）。"
                 + "输出完整 .vue 单文件，须含与本页需求匹配的 <style scoped>，不要 Markdown。";
 
         Map<String, String> fieldMapping = fieldMappingHelper.parseFieldMapping(w1Result);
@@ -194,6 +200,12 @@ public class LowcodeWriteVueBuildService {
                         + compressed;
                 if (lastError.contains("before initialization")) {
                     prompt += "\n⚠️ 修正指导：请确保在 `<script setup>` 中，所有对 `route` 或 `router` 成员的引用（如 `route.query` 等）必须**严格**位于其对应的变量声明语句（如 `const route = useRoute();` 或 `const router = useRouter();`）**之后**！禁止先引用后声明！";
+                }
+                if (lastError.contains("表白名单") && mapping != null
+                        && StringUtils.isNotEmpty(mapping.getString("tableName"))) {
+                    prompt += "\n⚠️ 修正指导：`table-name` / `tree-table-name` 必须填物理表名 `"
+                            + mapping.getString("tableName")
+                            + "`，禁止填字段名（如 reportyear/infotype）；字段应写在 tree-relation-field 或 default-query-params 中。";
                 }
             }
             AiGenerationResult generation = agentLlmClient.generateMeasured("write-w3-vue", systemPrompt, prompt, attempt);
@@ -243,6 +255,10 @@ public class LowcodeWriteVueBuildService {
 
             // 按 W1 的 slot/label 兜底补齐业务区域标记，供页面优化识别
             vueCode = writeBlockMarkerHelper.ensureBusinessBlockMarkers(vueCode, mapping);
+            // 单表白名单时，将误把列名写成 table-name 的情况确定性纠偏
+            vueCode = vueCodeValidator.rewriteIllegalStaticTableNames(vueCode, mapping);
+            // show-tree 时剥离外层空白侧栏占位（标记补齐后仍可能残留）
+            vueCode = vueCodeValidator.stripEmptyOuterSidebarZonesWhenLcListShowTree(vueCode);
 
             String staticError = vueCodeValidator.validateGeneratedVue(
                     vueCode, services, fieldMapping, source, "", mapping);
@@ -432,6 +448,7 @@ public class LowcodeWriteVueBuildService {
             return null;
         }
         sseHelper.sendProgress(ctx.getEmitter(), "info", "W3 输入未变，跳过 LLM，重新执行静态/Vite 门禁...");
+        vueCode = vueCodeValidator.rewriteIllegalStaticTableNames(vueCode, mapping);
         String staticError = vueCodeValidator.validateGeneratedVue(
                 vueCode, services, fieldMapping, source, "", mapping);
         if (!LowcodeAgentConstants.VUE_VALIDATE_SUCCESS.equals(staticError)) {

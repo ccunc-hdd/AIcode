@@ -36,6 +36,268 @@ const UNPACK_PROP_HELPER = `function __unpackNormalizeProp(propName, val) {
   return v;
 }`;
 
+/**
+ * 跨实例共享的纯函数。各解包实例将同名 helper 折叠为别名，避免 28×form / 27×list 重复拷贝。
+ * 标记：源码中出现 __unpackGetLabel 即视为已注入整块。
+ */
+const UNPACK_SHARED_HELPERS = `function __unpackSafeJsonParse(str) {
+  if (!str) return [];
+  try {
+    const trimmed = String(str).trim();
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      const processedStr = trimmed
+        .replace(/:\\s*(-?\\d{15,})(?=\\s*[,}\\]])/g, ': "$1"')
+        .replace(/([\\[,]\\s*)(-?\\d{15,})(?=\\s*[,}\\]])/g, '$1"$2"');
+      return JSON.parse(processedStr);
+    }
+    return trimmed;
+  } catch (e) {
+    try { return JSON.parse(str); } catch (err) { return []; }
+  }
+}
+function __unpackGetLabel(options, value) {
+  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
+  let valArr = value;
+  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+    try { valArr = __unpackSafeJsonParse(value); } catch (e) { valArr = value; }
+  }
+  const resolve = (val) => {
+    const stack = [...options];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (String(node.id !== undefined ? node.id : node.value) === String(val)) return node.name || node.label;
+      if (node.children && node.children.length > 0) stack.push(...node.children);
+    }
+    return val;
+  };
+  if (Array.isArray(valArr)) return valArr.map((v) => resolve(v)).join(', ');
+  return resolve(valArr);
+}
+function __unpackGetImgPreviewUrl(val) {
+  if (!val) return '';
+  const baseUrl = import.meta.env.VITE_APP_BASE_API || '';
+  const firstFile = String(val).split(',')[0];
+  return firstFile.startsWith('http') ? firstFile : window.location.origin + baseUrl + '/file/' + firstFile;
+}
+function __unpackOmitEmptyQueryValues(params) {
+  const result = {};
+  if (!params) return result;
+  Object.keys(params).forEach((key) => {
+    const v = params[key];
+    if (v !== '' && v !== null && v !== undefined) result[key] = v;
+  });
+  return result;
+}
+function __unpackGetButtonTypes(normalizedButtons) {
+  if (!Array.isArray(normalizedButtons)) return [];
+  return normalizedButtons.map((btn) => (typeof btn === 'object' && btn !== null ? btn.type : btn));
+}
+function __unpackGetButtonType(type) {
+  const typeMap = { view: 'primary', edit: 'primary', delete: 'danger', submit: 'success', audit: 'warning' };
+  return typeMap[type] || 'primary';
+}
+function __unpackGetButtonIcon(type) {
+  const iconMap = { view: 'View', edit: 'Edit', delete: 'Delete', submit: 'Promotion', audit: 'Checked' };
+  return iconMap[type] || 'View';
+}
+function __unpackIsOptionsFieldForm(col) {
+  return ['select', 'options', 'cascader', 'tree-select', 'radio', 'checkbox-group', 'transfer', 'relate-dept', 'dept'].includes(col && col.componentType);
+}
+function __unpackIsOptionsFieldList(col) {
+  if (!col || !col.componentType) return false;
+  if (col.componentType.includes('date') || col.componentType.includes('time')) return false;
+  return ['select', 'options', 'cascader', 'radio'].includes(col.componentType);
+}
+function __unpackIsFullRow(col) {
+  const t = (col && col.componentType) || '';
+  return ['textarea', 'editor', 'code-editor', 'transfer', 'input-realte', 'map', 'upload', 'image-upload', 'audio', 'video', 'upload-image', 'image', 'upload-file', 'file'].includes(t);
+}
+function __unpackResolveRecordId(id) {
+  if (id == null || id === '') return id;
+  if (typeof id === 'object') return id.id ?? id.recordId ?? null;
+  return id;
+}
+function __unpackResolveMode(mode) {
+  if (mode == null || mode === '') return 'add';
+  if (typeof mode === 'object') return String(mode.mode ?? mode.value ?? 'add');
+  return String(mode);
+}
+function __unpackGetUploadAction(tableName) {
+  return '/lowCode/file/upload/' + (tableName || '');
+}`;
+
+/** 实例绑定名 → 共享 helper；isOptionsField / getUploadAction 按 tag 特判 */
+const SHARED_HELPER_ALIAS = {
+  safeJsonParse: '__unpackSafeJsonParse',
+  getLabel: '__unpackGetLabel',
+  getImgPreviewUrl: '__unpackGetImgPreviewUrl',
+  omitEmptyQueryValues: '__unpackOmitEmptyQueryValues',
+  getButtonTypes: '__unpackGetButtonTypes',
+  getButtonType: '__unpackGetButtonType',
+  getButtonIcon: '__unpackGetButtonIcon',
+  isFullRow: '__unpackIsFullRow',
+  resolveRecordId: '__unpackResolveRecordId',
+  resolveMode: '__unpackResolveMode',
+};
+
+function resolveSharedHelperName(baseName, tag) {
+  if (baseName === 'isOptionsField') {
+    return tag === 'lc-list' ? '__unpackIsOptionsFieldList' : '__unpackIsOptionsFieldForm';
+  }
+  if (baseName === 'getUploadAction') return '__unpackGetUploadAction';
+  return SHARED_HELPER_ALIAS[baseName] || null;
+}
+
+/**
+ * 将实例内纯 helper 函数体替换为共享实现别名，返回 { code, usedShared:Set }。
+ */
+function aliasInstanceSharedHelpers(bodyCode, prefix, tag) {
+  if (!bodyCode || !prefix) return { code: bodyCode || '', usedShared: new Set() };
+  let ast;
+  try {
+    ast = babelParser.parse(bodyCode, { sourceType: 'module', errorRecovery: true, plugins: [] });
+  } catch (e) {
+    return { code: bodyCode, usedShared: new Set() };
+  }
+  const usedShared = new Set();
+  const tableNameId = t.identifier(prefix + 'prop_tableName');
+
+  const applyAlias = (baseName, replaceInit) => {
+    const shared = resolveSharedHelperName(baseName, tag);
+    if (!shared) return false;
+    usedShared.add(shared);
+    // getUploadAction 依赖 tableName，保留薄包装
+    if (baseName === 'getUploadAction') {
+      replaceInit(
+        t.arrowFunctionExpression(
+          [],
+          t.callExpression(t.identifier(shared), [
+            t.memberExpression(tableNameId, t.identifier('value')),
+          ])
+        )
+      );
+    } else {
+      replaceInit(t.identifier(shared));
+    }
+    return true;
+  };
+
+  traverse(ast, {
+    FunctionDeclaration(p) {
+      const name = p.node.id && p.node.id.name;
+      if (!name || !name.startsWith(prefix)) return;
+      const baseName = name.slice(prefix.length);
+      if (!resolveSharedHelperName(baseName, tag)) return;
+      applyAlias(baseName, (init) => {
+        p.replaceWith(
+          t.variableDeclaration('const', [t.variableDeclarator(t.identifier(name), init)])
+        );
+      });
+    },
+    VariableDeclarator(p) {
+      if (!t.isIdentifier(p.node.id)) return;
+      const name = p.node.id.name;
+      if (!name.startsWith(prefix)) return;
+      const baseName = name.slice(prefix.length);
+      if (!resolveSharedHelperName(baseName, tag)) return;
+      const init = p.node.init;
+      if (!init) return;
+      if (!t.isArrowFunctionExpression(init) && !t.isFunctionExpression(init)) return;
+      applyAlias(baseName, (next) => {
+        p.node.init = next;
+      });
+    },
+  });
+
+  return { code: generate(ast, { comments: true, retainLines: false }).code, usedShared };
+}
+
+/**
+ * 对已解包整页源码做 helper 别名收折（兼容历史产物），并确保注入共享块。
+ */
+function retrofitSharedHelpers(vueSource) {
+  if (!vueSource || !vueSource.includes('<script')) return vueSource;
+  const scriptMatch = vueSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/);
+  if (!scriptMatch) return vueSource;
+  const scriptBody = scriptMatch[1];
+  let ast;
+  try {
+    ast = babelParser.parse(scriptBody, { sourceType: 'module', errorRecovery: true, plugins: [] });
+  } catch (e) {
+    return vueSource;
+  }
+
+  const usedShared = new Set();
+  const prefixRe = /^(lc_lcform_\d+_|lc_lclist_\d+_)/;
+
+  const applyAlias = (prefix, baseName, tag, replaceInit) => {
+    const shared = resolveSharedHelperName(baseName, tag);
+    if (!shared) return;
+    usedShared.add(shared);
+    if (baseName === 'getUploadAction') {
+      replaceInit(
+        t.arrowFunctionExpression(
+          [],
+          t.callExpression(t.identifier(shared), [
+            t.memberExpression(t.identifier(prefix + 'prop_tableName'), t.identifier('value')),
+          ])
+        )
+      );
+    } else {
+      replaceInit(t.identifier(shared));
+    }
+  };
+
+  traverse(ast, {
+    FunctionDeclaration(p) {
+      const name = p.node.id && p.node.id.name;
+      if (!name) return;
+      const pm = name.match(prefixRe);
+      if (!pm) return;
+      const prefix = pm[1];
+      const baseName = name.slice(prefix.length);
+      const tag = prefix.includes('lcform') ? 'lc-form' : 'lc-list';
+      if (!resolveSharedHelperName(baseName, tag)) return;
+      applyAlias(prefix, baseName, tag, (init) => {
+        p.replaceWith(
+          t.variableDeclaration('const', [t.variableDeclarator(t.identifier(name), init)])
+        );
+      });
+    },
+    VariableDeclarator(p) {
+      if (!t.isIdentifier(p.node.id)) return;
+      const name = p.node.id.name;
+      const pm = name.match(prefixRe);
+      if (!pm) return;
+      const prefix = pm[1];
+      const baseName = name.slice(prefix.length);
+      const tag = prefix.includes('lcform') ? 'lc-form' : 'lc-list';
+      if (!resolveSharedHelperName(baseName, tag)) return;
+      const init = p.node.init;
+      if (!init || (!t.isArrowFunctionExpression(init) && !t.isFunctionExpression(init))) return;
+      applyAlias(prefix, baseName, tag, (next) => {
+        p.node.init = next;
+      });
+    },
+  });
+
+  if (!usedShared.size) return vueSource;
+
+  let nextScript = generate(ast, { comments: true, retainLines: false }).code;
+  if (!/function\s+__unpackGetLabel\b/.test(nextScript)) {
+    const importBlock = nextScript.match(/^(?:\s*import\s.+;\s*)+/);
+    if (importBlock) {
+      nextScript = importBlock[0] + '\n' + UNPACK_SHARED_HELPERS + '\n\n' + nextScript.slice(importBlock[0].length);
+    } else {
+      nextScript = UNPACK_SHARED_HELPERS + '\n\n' + nextScript;
+    }
+  }
+
+  return vueSource.slice(0, scriptMatch.index)
+    + scriptMatch[0].replace(scriptBody, nextScript)
+    + vueSource.slice(scriptMatch.index + scriptMatch[0].length);
+}
+
 const NT = { ROOT: 0, ELEMENT: 1, TEXT: 2, COMMENT: 3, SIMPLE_EXPRESSION: 4, INTERPOLATION: 5, ATTRIBUTE: 6, DIRECTIVE: 7, COMPOUND: 8, IF: 9, IF_BRANCH: 10, FOR: 11, TEXT_CALL: 12 };
 
 /**
@@ -302,11 +564,38 @@ function inferLcFormPropExpr(propName, propDefault) {
 }
 
 /**
+ * 模板表达式迁入 script 后，对父级 computed/ref 的成员访问需显式 .value
+ * （模板会自动解包，script 不会）。
+ * 例：xxx_activeField.relate → xxx_activeField.value?.relate
+ *     extraFormDataForField(xxx_activeField) → extraFormDataForField(xxx_activeField.value)
+ */
+function fixTemplateAutoUnwrapExpr(expr) {
+  if (!expr || typeof expr !== 'string') return expr;
+  let s = expr;
+  // 成员访问：xxx_activeField.foo / xxx_activeField?.foo → xxx_activeField.value?.foo
+  s = s.replace(
+    /(\b[\w$]+_activeField)(?!\.value)(\??\.)([\w$]+)/g,
+    '$1.value?.$3'
+  );
+  // 未加前缀的短名（拆面板前组件内模板）
+  s = s.replace(
+    /(^|[^\w$.])activeField(?!\.value)(\??\.)([\w$]+)/g,
+    '$1activeField.value?.$3'
+  );
+  // 整对象作函数参数：须解包后再取 columnName 等
+  s = s.replace(
+    /(\b(?:[\w$]+_)?extraFormDataForField)\(\s*((?:[\w$]+_)?activeField)\s*\)/g,
+    (m, fn, arg) => (arg.endsWith('.value') ? m : `${fn}(${arg}.value)`)
+  );
+  return s;
+}
+
+/**
  * lc-form 的 extraData 在宿主模板中常写作 :extra-data="extraData"（defineProps 名），
  * 但 script 中仅有 props.extraData，解包后 computed 直接引用 extraData 会 ReferenceError。
  */
 function resolveLcFormExtraDataExpr(dynamicExpr) {
-  const expr = (dynamicExpr || '').trim();
+  const expr = fixTemplateAutoUnwrapExpr((dynamicExpr || '').trim());
   if (!expr || expr === 'extraData') {
     return `(typeof extraData !== 'undefined' ? extraData : (typeof props !== 'undefined' ? (props.extraData ?? {}) : {}))`;
   }
@@ -556,7 +845,7 @@ function processComponentScript(descriptor, prefix, tagAttrs, tag) {
     } else if (attr && attr.type === 'dynamic') {
       const dynamicExpr = (tag === 'lc-form' && name === 'extraData')
         ? resolveLcFormExtraDataExpr(attr.value)
-        : attr.value;
+        : fixTemplateAutoUnwrapExpr(attr.value);
       propInit.push(`const ${prefix}prop_${name} = computed(() => __unpackNormalizeProp(${JSON.stringify(name)}, ${dynamicExpr}))`);
       usedVue.add('computed');
       usedVue.add('unref');
@@ -985,11 +1274,52 @@ function isFormFullRow(col) {
     'upload', 'image-upload', 'audio', 'video', 'upload-image', 'image', 'upload-file', 'file'].includes(t);
 }
 
+/**
+ * 表单字段可见性表达式（对齐 LcForm.activeColumns）。
+ * @returns {null|false|string}
+ *   - null：各常见 mode 下恒真，调用方应省略 v-if
+ *   - false：add/copy/edit/detail 下均不可见，调用方可跳过该字段
+ *   - string：需要挂到 v-if 的表达式（未知 mode 仍回落为可见，与组件一致）
+ */
 function formModeVisibleExpr(prefix, col) {
   const isInsert = col.isInsert === 1;
   const isDetail = col.isDetail === 1;
+  if (isInsert && isDetail) return null;
+  if (!isInsert && !isDetail) return false;
   const m = `${prefix}innerMode`;
-  return `((${m} === 'add' || ${m} === 'copy') ? ${isInsert} : (${m} === 'edit' || ${m} === 'update' || ${m} === 'detail' || ${m} === 'view' || ${m} === 'audit') ? ${isDetail} : true)`;
+  if (isInsert) {
+    // 非 edit 族 → 可见（含 add/copy 与未知 mode）
+    return `!(${m} === 'edit' || ${m} === 'update' || ${m} === 'detail' || ${m} === 'view' || ${m} === 'audit')`;
+  }
+  // 非 add 族 → 可见（含 edit 族与未知 mode）
+  return `!(${m} === 'add' || ${m} === 'copy')`;
+}
+
+/** 生成 ` v-if="..."`；expr 为空时返回空串 */
+function vIfAttr(expr) {
+  return expr ? ` v-if="${expr}"` : '';
+}
+
+/** 恒真 mode 可见性三元式（捕获同一 prefix） */
+const ALWAYS_TRUE_MODE_VIS_SRC =
+  String.raw`\(\((lc_[\w]+_)innerMode === 'add' \|\| \1innerMode === 'copy'\) \? true : \(\1innerMode === 'edit' \|\| \1innerMode === 'update' \|\| \1innerMode === 'detail' \|\| \1innerMode === 'view' \|\| \1innerMode === 'audit'\) \? true : true\)`;
+
+/**
+ * 收尾瘦身：去掉历史解包产物中「恒真」的 mode 可见性 v-if
+ *（isInsert=isDetail=1 时展开的冗长三元式）。
+ */
+function stripAlwaysTrueFormModeVIf(vueSource) {
+  if (!vueSource) return vueSource;
+  return vueSource.replace(/\s*v-if="([^"]*)"/g, (full, expr) => {
+    let e = expr.replace(new RegExp(ALWAYS_TRUE_MODE_VIS_SRC, 'g'), 'true');
+    e = e.replace(/\(\s*true\s*\)/g, 'true');
+    // (gate) && true  /  true && (gate)
+    e = e.replace(/^\((.+)\)\s*&&\s*true$/s, '($1)');
+    e = e.replace(/^true\s*&&\s*\((.+)\)$/s, '($1)');
+    e = e.trim();
+    if (!e || e === 'true') return '';
+    return ` v-if="${e}"`;
+  });
 }
 
 function isOptionsComponentType(componentType) {
@@ -1089,10 +1419,11 @@ function expandStaticFormFields(html, prefix, columns) {
   const sorted = sortColumns(columns);
   const parts = sorted.map((col) => {
     if (!col || !col.columnName) return '';
+    const visible = formModeVisibleExpr(prefix, col);
+    if (visible === false) return '';
     const span = isFormFullRow(col) ? 24 : 12;
     const label = escapeHtmlAttr(col.columnComment || col.columnName);
-    const visible = formModeVisibleExpr(prefix, col);
-    return `<el-col :span="${span}" v-if="${visible}">
+    return `<el-col :span="${span}"${vIfAttr(visible)}>
           <el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}">
             ${renderFormFieldControl(prefix, col)}
           </el-form-item>
@@ -1327,6 +1658,10 @@ function applyHostConditionDirectives(html, conditionDirs) {
  * 1) 标签静态 table-name 且 columns 有该表（relate 拆面板后的子表）
  * 2) pass 0 回退 mainTableName（顶层宿主主表）
  */
+/**
+ * 解析实例可用的静态列定义。
+ * @returns {{ columns: Array, tableName: string }|null}
+ */
 function resolveInstanceColumns(tag, tagAttrs, tableMetadata, passIndex) {
   if (!tableMetadata || (tag !== 'lc-form' && tag !== 'lc-list')) return null;
   if (tag === 'lc-list') {
@@ -1338,12 +1673,12 @@ function resolveInstanceColumns(tag, tagAttrs, tableMetadata, passIndex) {
     ? String(tagAttrs.tableName.value || '').trim()
     : '';
   if (staticTn && columnsMap[staticTn] && columnsMap[staticTn].length) {
-    return columnsMap[staticTn];
+    return { columns: columnsMap[staticTn], tableName: staticTn };
   }
   if (passIndex === 0) {
     const mainTableName = tableMetadata.mainTableName;
     if (mainTableName && columnsMap[mainTableName] && columnsMap[mainTableName].length) {
-      return columnsMap[mainTableName];
+      return { columns: columnsMap[mainTableName], tableName: mainTableName };
     }
   }
   return null;
@@ -1353,25 +1688,162 @@ function resolveInstanceColumns(tag, tagAttrs, tableMetadata, passIndex) {
  * 解包后把静态列定义写死进源码（替换 getBusinessColumns）。
  * 有可用列时返回改写后的 body；否则返回 null，由调用方改走 injectNestedRelateColumns。
  */
-function injectInstanceMetadata(bodyCode, tag, prefix, tagAttrs, tableMetadata, passIndex) {
+function injectInstanceMetadata(bodyCode, tag, prefix, tagAttrs, tableMetadata, passIndex, columnsRegistry) {
   if (!tableMetadata || !bodyCode) return null;
-  const columns = resolveInstanceColumns(tag, tagAttrs, tableMetadata, passIndex == null ? 0 : passIndex);
-  if (!columns) return null;
+  const resolved = resolveInstanceColumns(tag, tagAttrs, tableMetadata, passIndex == null ? 0 : passIndex);
+  if (!resolved) return null;
   if (tag === 'lc-form' || tag === 'lc-list') {
-    return injectStaticColumns(bodyCode, prefix, columns);
+    return injectStaticColumns(bodyCode, prefix, resolved.columns, columnsRegistry, resolved.tableName);
   }
   return null;
 }
 
+function createColumnsRegistry() {
+  return {
+    /** @type {Map<string, { ident: string, json: string }>} */
+    byKey: new Map(),
+    /** @type {string[]} */
+    decls: [],
+  };
+}
+
+function columnsContentHash(json) {
+  let h = 2166136261;
+  for (let i = 0; i < json.length; i++) {
+    h ^= json.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
+
+function columnsShareIdent(tableName, json) {
+  if (tableName) {
+    const safe = String(tableName).replace(/[^a-zA-Z0-9_$]/g, '_');
+    return `__unpackColumns_${safe}`;
+  }
+  return `__unpackColumns_h${columnsContentHash(json)}`;
+}
+
 /**
- * 将 `await <prefix>metadataStore.getBusinessColumns(...)` 表达式替换为静态列数组字面量。
- * 单表达式匹配，不跨语句，免疫 babel 重排后的注释/括号/换行差异。
+ * 将 `await <prefix>metadataStore.getBusinessColumns(...)` 替换为共享列常量引用。
+ * 同一 tableName / 相同 JSON 只声明一次，form+list 成对解包时可省一半列元数据体积。
  */
-function injectStaticColumns(bodyCode, prefix, columns) {
+function injectStaticColumns(bodyCode, prefix, columns, columnsRegistry, tableName) {
   if (!columns || !columns.length) return bodyCode;
+  const json = JSON.stringify(columns);
+  const registry = columnsRegistry || createColumnsRegistry();
+  const key = tableName ? `t:${tableName}` : `h:${columnsContentHash(json)}`;
+  let entry = registry.byKey.get(key);
+  if (!entry) {
+    let ident = columnsShareIdent(tableName, json);
+    // 极端情况：不同表规范化后同名，追加短 hash
+    if ([...registry.byKey.values()].some((e) => e.ident === ident)) {
+      ident = `${ident}_${columnsContentHash(json).slice(0, 6)}`;
+    }
+    entry = { ident, json };
+    registry.byKey.set(key, entry);
+    registry.decls.push(`const ${ident} = ${json};`);
+  }
   const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const re = new RegExp(`await\\s+${esc}metadataStore\\.getBusinessColumns\\([^)]*\\)`, 'g');
-  return bodyCode.replace(re, JSON.stringify(columns));
+  return bodyCode.replace(re, entry.ident);
+}
+
+/**
+ * 历史解包产物：按列数组内容去重，折叠为 __unpackColumns_* 共享常量。
+ */
+function retrofitSharedColumns(vueSource) {
+  if (!vueSource || !vueSource.includes('<script')) return vueSource;
+  const scriptMatch = vueSource.match(/<script\b[^>]*>([\s\S]*?)<\/script>/);
+  if (!scriptMatch) return vueSource;
+  let scriptBody = scriptMatch[1];
+
+  const arrays = [];
+  const startRe = /\[\s*\{\s*"(?:columnComment|columnName)"/g;
+  let m;
+  while ((m = startRe.exec(scriptBody))) {
+    const openIdx = m.index;
+    let depth = 0;
+    let i = openIdx;
+    for (; i < scriptBody.length; i++) {
+      const ch = scriptBody[i];
+      if (ch === '[') depth++;
+      else if (ch === ']') {
+        depth--;
+        if (depth === 0) {
+          i++;
+          break;
+        }
+      } else if (ch === '"' || ch === "'") {
+        const q = ch;
+        i++;
+        while (i < scriptBody.length) {
+          if (scriptBody[i] === '\\') {
+            i += 2;
+            continue;
+          }
+          if (scriptBody[i] === q) break;
+          i++;
+        }
+      }
+    }
+    const raw = scriptBody.slice(openIdx, i);
+    let canon;
+    try {
+      canon = JSON.stringify(JSON.parse(raw));
+    } catch (e) {
+      startRe.lastIndex = i;
+      continue;
+    }
+    arrays.push({ start: openIdx, end: i, raw, canon, hash: columnsContentHash(canon) });
+    startRe.lastIndex = i;
+  }
+  if (arrays.length < 2) return vueSource;
+
+  const byHash = new Map();
+  for (const a of arrays) {
+    if (!byHash.has(a.hash)) byHash.set(a.hash, []);
+    byHash.get(a.hash).push(a);
+  }
+  const dupGroups = [...byHash.values()].filter((g) => g.length >= 2);
+  if (!dupGroups.length) return vueSource;
+
+  // 从后往前替换，避免偏移错乱
+  const replacements = [];
+  const decls = [];
+  for (const g of dupGroups) {
+    const ident = `__unpackColumns_h${g[0].hash}`;
+    decls.push(`const ${ident} = ${g[0].canon};`);
+    for (const item of g) {
+      replacements.push({ start: item.start, end: item.end, text: ident });
+    }
+  }
+  replacements.sort((a, b) => b.start - a.start);
+  for (const r of replacements) {
+    scriptBody = scriptBody.slice(0, r.start) + r.text + scriptBody.slice(r.end);
+  }
+
+  if (!/const\s+__unpackColumns_/.test(scriptBody)) {
+    const importBlock = scriptBody.match(/^(?:\s*import\s.+;\s*)+/);
+    const block = `/* --- 共享列元数据（按内容去重） --- */\n${decls.join('\n')}\n\n`;
+    if (importBlock) {
+      scriptBody = importBlock[0] + '\n' + block + scriptBody.slice(importBlock[0].length);
+    } else {
+      scriptBody = block + scriptBody;
+    }
+  } else {
+    // 已有部分共享声明时，把新 decls 插到首个 __unpackColumns_ 前
+    const insertAt = scriptBody.search(/const\s+__unpackColumns_/);
+    if (insertAt >= 0) {
+      scriptBody = scriptBody.slice(0, insertAt)
+        + `${decls.join('\n')}\n`
+        + scriptBody.slice(insertAt);
+    }
+  }
+
+  return vueSource.slice(0, scriptMatch.index)
+    + scriptMatch[0].replace(scriptMatch[1], scriptBody)
+    + vueSource.slice(scriptMatch.index + scriptMatch[0].length);
 }
 
 /**
@@ -1386,11 +1858,13 @@ function injectNestedRelateColumns(bodyCode, tag, prefix) {
   if (!bodyCode || (tag !== 'lc-form' && tag !== 'lc-list')) return bodyCode;
   const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const parentRe = new RegExp(
-    `${esc}prop_tableName\\s*=\\s*computed\\(\\(\\)\\s*=>\\s*__unpackNormalizeProp\\("tableName",\\s*((?:[\\w$]+)_activeField(?:\\.value)?)(?:\\?\\.)?\\.relate`
+    `${esc}prop_tableName\\s*=\\s*computed\\(\\(\\)\\s*=>\\s*__unpackNormalizeProp\\("tableName",\\s*((?:[\\w$]+)_activeField(?:\\.value)?)(?:\\?\\.\\s*|\\.\\s*)relate`
   );
   const parentMatch = bodyCode.match(parentRe);
   if (!parentMatch) return bodyCode;
-  const activeFieldBase = parentMatch[1];
+  const activeFieldBase = parentMatch[1].includes('.value')
+    ? parentMatch[1]
+    : `${parentMatch[1]}.value`;
   const callRe = new RegExp(`await\\s+${esc}metadataStore\\.getBusinessColumns\\([^)]*\\)`, 'g');
   return bodyCode.replace(callRe, `(${activeFieldBase}?.subColumns || [])`);
 }
@@ -1514,11 +1988,13 @@ function expandSharedRelateFormFields(html, formPrefix, relatePrefix, relateFiel
     const cols = sortColumns(columnsMap[relate] || rf.subColumns || []);
     for (const col of cols) {
       if (!col || !col.columnName) continue;
+      const modeVis = formModeVisibleExpr(formPrefix, col);
+      if (modeVis === false) continue;
       const span = isFormFullRow(col) ? 24 : 12;
       const label = escapeHtmlAttr(col.columnComment || col.columnName);
       const tabGate = `${relatePrefix}activeTab === '${escapeJsStr(tab)}'`;
-      const visible = `(${tabGate}) && (${formModeVisibleExpr(formPrefix, col)})`;
-      parts.push(`<el-col :span="${span}" v-if="${visible}">
+      const visible = modeVis ? `(${tabGate}) && (${modeVis})` : tabGate;
+      parts.push(`<el-col :span="${span}"${vIfAttr(visible)}>
                           <el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}">
                             ${renderFormFieldControl(formPrefix, col)}
                           </el-form-item>
@@ -1640,9 +2116,10 @@ function unpackVueSource(vueSource, tableMetadata) {
   let totalCount = 0;
   const counters = {};
   const styleByType = {};
+  const columnsRegistry = createColumnsRegistry();
 
   for (let pass = 0; pass < UNPACK_MAX_PASSES; pass++) {
-    const result = unpackOnePass(current, counters, styleByType, tableMetadata, pass);
+    const result = unpackOnePass(current, counters, styleByType, tableMetadata, pass, columnsRegistry);
     if (!result.unpacked) {
       if (pass === 0) {
         return result;
@@ -1663,6 +2140,7 @@ function unpackVueSource(vueSource, tableMetadata) {
       current = fin.vueSource;
     }
   }
+  current = stripAlwaysTrueFormModeVIf(current);
   return { unpacked: true, vueSource: current, count: totalCount };
 }
 
@@ -1674,7 +2152,7 @@ function unpackVueSource(vueSource, tableMetadata) {
  * 主表列写死仅在 pass 0 生效；relate 解包后其内层子表 form/list 在 pass 1+ 露出，
  * 改读父级 activeField.subColumns，避免误写主表列或再发 businessSimple。
  */
-function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passIndex) {
+function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passIndex, columnsRegistry) {
   const { descriptor, errors } = parseSfc(vueSource, { filename: 'Page.vue' });
   if (errors && errors.length) {
     throw new Error('宿主页面 SFC 解析失败: ' + errors.map(e => e.message || e).join('; '));
@@ -1694,6 +2172,8 @@ function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passInde
   const ensureVue = new Set();
   const templateReplacements = [];
   let needsPropHelper = false;
+  let needsSharedHelpers = false;
+  const registry = columnsRegistry || createColumnsRegistry();
   /** 本轮新产生的类型，用于追加 style（已在宿主中的不重复写） */
   const stylesAddedThisPass = new Set();
 
@@ -1717,11 +2197,23 @@ function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passInde
     componentImportDecls.push(...scriptRes.importDecls);
 
     let instanceBody = scriptRes.bodyCode;
-    const columnsForExpand = tableMetadata
+    if (hit.tag === 'lc-form' || hit.tag === 'lc-list') {
+      const aliased = aliasInstanceSharedHelpers(instanceBody, prefix, hit.tag);
+      instanceBody = aliased.code;
+      if (aliased.usedShared.size) needsSharedHelpers = true;
+    }
+    const resolvedCols = tableMetadata
       ? resolveInstanceColumns(hit.tag, tagAttrs, tableMetadata, passIndex)
       : null;
-    if (columnsForExpand) {
-      instanceBody = injectStaticColumns(instanceBody, prefix, columnsForExpand);
+    const columnsForExpand = resolvedCols ? resolvedCols.columns : null;
+    if (resolvedCols) {
+      instanceBody = injectStaticColumns(
+        instanceBody,
+        prefix,
+        resolvedCols.columns,
+        registry,
+        resolvedCols.tableName
+      );
     } else if (passIndex > 0) {
       // 未拆面板的共享子表 form/list：改读 activeField.subColumns
       instanceBody = injectNestedRelateColumns(instanceBody, hit.tag, prefix);
@@ -1773,8 +2265,22 @@ function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passInde
   const hostScript = (descriptor.scriptSetup && descriptor.scriptSetup.content) || '';
   const { hostImports, hostBody } = splitHostScript(hostScript);
   const mergedImports = mergeImports(hostImports, componentImportDecls, ensureVue);
-  const helperAlready = hostScript.includes('__unpackNormalizeProp');
-  const helperBlock = needsPropHelper && !helperAlready ? UNPACK_PROP_HELPER + '\n\n' : '';
+  let helperBlock = '';
+  if (needsPropHelper && !hostScript.includes('__unpackNormalizeProp')) {
+    helperBlock += UNPACK_PROP_HELPER + '\n\n';
+  }
+  if (needsSharedHelpers && !/function\s+__unpackGetLabel\b/.test(hostScript)) {
+    helperBlock += UNPACK_SHARED_HELPERS + '\n\n';
+  }
+  // 本轮新登记的列常量：只注入尚未出现在宿主脚本中的声明
+  const newColDecls = registry.decls.filter((d) => {
+    const ident = (d.match(/^const\s+(\w+)/) || [])[1];
+    return ident && !hostScript.includes(ident);
+  });
+  // 避免多轮重复追加同一 decl 字符串：已写入的从 registry.decls 视角仍在，靠 hostScript 去重
+  if (newColDecls.length) {
+    helperBlock += `/* --- 共享列元数据 --- */\n${newColDecls.join('\n')}\n\n`;
+  }
   const newScript = `${mergedImports}\n\n${helperBlock}${hostBody.trim()}\n\n${scriptSegments.join('\n\n')}\n`;
 
   const hostStyle = (descriptor.styles || []).map(s => s.content).join('\n');
@@ -1854,4 +2360,13 @@ module.exports = {
   materializeRelateTabsPanels,
   resolveInstanceColumns,
   finalizeStaticFieldExpansion,
+  fixTemplateAutoUnwrapExpr,
+  formModeVisibleExpr,
+  stripAlwaysTrueFormModeVIf,
+  aliasInstanceSharedHelpers,
+  retrofitSharedHelpers,
+  retrofitSharedColumns,
+  injectStaticColumns,
+  createColumnsRegistry,
+  UNPACK_SHARED_HELPERS,
 };

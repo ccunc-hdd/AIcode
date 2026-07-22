@@ -436,9 +436,13 @@ public class PageOptimizeDataServicePersister {
     /**
      * 修改已有服务时：SELECT 别名须覆盖现有响应契约（resParamsJson 或旧 SQL 别名）。
      * 若 resParamsJson 曾被错误解析污染（如把 IN (1,2) 拆成伪字段），则以旧 SQL 的 AS 别名为准做交集过滤。
+     * INSERT 条件写入无响应别名契约，直接跳过。
      */
     static String validateResponseContract(String code, String sql, SysLcDataService incoming,
             SysLcDataService exist) {
+        if (isInsertSql(sql)) {
+            return null;
+        }
         Set<String> expected = new LinkedHashSet<>();
         if (exist != null) {
             Set<String> fromRes = extractResParamNames(exist.getResParamsJson());
@@ -716,12 +720,12 @@ public class PageOptimizeDataServicePersister {
     }
 
     /**
-     * 默认 aiConfig，与一键编写落库对齐。
+     * 默认 aiConfig，与一键编写落库对齐；INSERT 条件写入时 functionType=insert。
      */
     static String buildDefaultConfigJson(String customSql) {
         JSONObject aiConfig = new JSONObject();
         aiConfig.put("selectedModules", new JSONArray());
-        aiConfig.put("functionType", "select");
+        aiConfig.put("functionType", detectFunctionType(customSql));
         aiConfig.put("queryOutput", "list");
         aiConfig.put("pageSize", 10);
         aiConfig.put("listSize", 10);
@@ -734,7 +738,7 @@ public class PageOptimizeDataServicePersister {
     }
 
     /**
-     * 若原 config 含 aiConfig，则更新 aiSql；否则保留原 config；原 config 为空则新建默认结构。
+     * 若原 config 含 aiConfig，则更新 aiSql / functionType；否则保留原 config；原 config 为空则新建默认结构。
      */
     static String syncAiSqlInConfig(String existingConfigJson, String newSql) {
         if (StringUtils.isEmpty(existingConfigJson)) {
@@ -748,6 +752,7 @@ public class PageOptimizeDataServicePersister {
             JSONObject aiConfig = configObj.getJSONObject("aiConfig");
             if (aiConfig != null) {
                 aiConfig.put("aiSql", newSql);
+                aiConfig.put("functionType", detectFunctionType(newSql));
                 configObj.put("aiConfig", aiConfig);
             }
             return configObj.toJSONString();
@@ -755,6 +760,18 @@ public class PageOptimizeDataServicePersister {
             log.warn("同步 configJson.aiSql 失败，保留原 config: {}", e.getMessage());
             return existingConfigJson;
         }
+    }
+
+    static boolean isInsertSql(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return false;
+        }
+        String trimmed = sql.trim();
+        return trimmed.length() >= 6 && trimmed.regionMatches(true, 0, "insert", 0, 6);
+    }
+
+    static String detectFunctionType(String sql) {
+        return isInsertSql(sql) ? "insert" : "select";
     }
 
     private static void notify(Consumer<String> progress, String message) {

@@ -114,8 +114,10 @@ public class LowcodeUnpackOptimizeService {
         }
 
         sseHelper.sendProgress(ctx.getEmitter(), "progress",
-                patchMode ? "正在增量收尾解包项（SEARCH/REPLACE，避免整页重写）..."
-                        : "正在按页面需求优化解包后的源码...");
+                patchMode
+                        ? ("正在调用大模型增量收尾（源码约 " + promptSource.length()
+                                + " 字符，SEARCH/REPLACE；大页可能需数分钟，请稍候）...")
+                        : ("正在按页面需求优化解包后的源码（约 " + promptSource.length() + " 字符）..."));
 
         int maxRetry = Math.max(0, writeCfg.getUnpackOptimizeMaxRetry());
         String lastError = "";

@@ -658,6 +658,50 @@ class LowcodeVueCompileGateTest {
   }
 
   @Test
+  void stripRedundantPageQueryForm_removesExternalFormThenValidatorPasses() {
+    LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String template = """
+          <div class="page">
+            <el-form :model="queryParams" :inline="true">
+              <el-form-item label="名称">
+                <el-input v-model="queryParams.name" />
+              </el-form-item>
+              <el-button type="primary" @click="handleQuery">搜索</el-button>
+            </el-form>
+            <lc-list table-name="lc_test" />
+          </div>
+        """;
+    String fixed = fixer.normalizeTemplateFormBindings(template, null);
+    assertFalse(fixed.contains("<el-form"), fixed);
+    assertFalse(fixed.contains("queryParams"), fixed);
+    assertTrue(fixed.contains("<lc-list"), fixed);
+    String vue = "<template>\n" + fixed + "\n</template>\n<script setup>\n</script>\n";
+    assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS,
+        validator.validateGeneratedVue(vue, null, null, null, null));
+  }
+
+  @Test
+  void stripRedundantPageQueryForm_preservesLcListInnerSlots() {
+    String template = """
+          <div>
+            <el-form :model="searchForm" :inline="true">
+              <el-input v-model="searchForm.keyword" />
+            </el-form>
+            <lc-list table-name="lc_test">
+              <template #toolbar>
+                <el-button>导出</el-button>
+              </template>
+            </lc-list>
+          </div>
+        """;
+    String fixed = LowcodeVueTextUtil.stripRedundantPageLevelQueryFormsOutsideLcList(template);
+    assertFalse(fixed.contains("searchForm"), fixed);
+    assertTrue(fixed.contains("#toolbar"), fixed);
+    assertTrue(fixed.contains("导出"), fixed);
+  }
+
+  @Test
   void normalizeTemplateFormBindings_normalizesFormAttributes() {
     LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
     String template = """
@@ -962,6 +1006,39 @@ class LowcodeVueCompileGateTest {
     // 应该保留其他不相关的变量
     assertTrue(normalized.contains("const queryParams = reactive"));
     assertTrue(normalized.contains("const currentReportId"));
+    assertTrue(normalized.contains("route.query.id") || normalized.contains("route.params.id"));
+    assertTrue(!normalized.contains("route.query.reportId"));
+    assertTrue(!normalized.contains("route.params.reportId"));
+  }
+
+  @Test
+  void normalizeMainTableRouteIdContract_rewritesInventedQueryKeys() {
+    String script = """
+        const currentReportId = computed(() => route.query.reportId || route.params.reportId || '');
+        const link = '/dynamic/lc_x/form?reportId=1&mode=view';
+        router.push({ path: '/dynamic/lc_x/form', query: { reportId: row.id, mode: 'view' } });
+        const keep = route.query.instanceId;
+        """;
+    String fixed = LowcodeVueScriptFixer.normalizeMainTableRouteIdContract(script);
+    assertTrue(fixed.contains("route.query.id"));
+    assertTrue(fixed.contains("route.params.id"));
+    assertTrue(!fixed.contains("route.query.reportId"));
+    assertTrue(fixed.contains("?id=1&mode=view"));
+    assertTrue(fixed.contains("query: { id: row.id"));
+    assertTrue(fixed.contains("route.query.instanceId"), "工作流 instanceId 应保留");
+  }
+
+  @Test
+  void normalizeTemplateFormBindings_rewritesFormPathInventedId() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String template = """
+        <lc-list form-path="/dynamic/lc_demo/form?reportId=:id&mode=view" />
+        <lc-button-link link="/dynamic/lc_demo/form?bizId=123" />
+        """;
+    String fixed = fixer.normalizeTemplateFormBindings(template, null);
+    assertTrue(fixed.contains("?id=:id&mode=view") || fixed.contains("?id="));
+    assertTrue(!fixed.contains("reportId"));
+    assertTrue(fixed.contains("?id=123") || fixed.contains("link=\"/dynamic/lc_demo/form?id=123\""));
   }
 
   @Test

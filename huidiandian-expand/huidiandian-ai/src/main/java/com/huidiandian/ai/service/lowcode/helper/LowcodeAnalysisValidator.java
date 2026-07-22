@@ -968,6 +968,8 @@ public class LowcodeAnalysisValidator {
         validateWriteRequiredFields(mappingJson, result);
         validateWriteServicesLimit(mappingJson, result);
         validateWriteComponents(mappingJson, result);
+        validateWriteClassicListNoExternalTreeZones(mappingJson, result);
+        validateWriteStandaloneFormHasLcForm(mappingJson, result);
         validateWriteTableWhitelist(mappingJson, source, vo, result);
         validateWriteForeignColumns(mappingJson, source, vo, result);
 
@@ -1047,6 +1049,148 @@ public class LowcodeAnalysisValidator {
                         "只修改 mapping_json 中相关字段，不要重写其它部分"));
             }
         }
+    }
+
+    /**
+     * classic_list 左树由 lc-list show-tree 承载，禁止在 layoutZones/nativeBlocks 再规划外置侧栏树区。
+     */
+    private void validateWriteClassicListNoExternalTreeZones(JSONObject mappingJson, ValidationResult result) {
+        String pageType = normalizeWritePageType(mappingJson.getString("pageType"));
+        if (!"classic_list".equals(pageType)) {
+            return;
+        }
+        rejectExternalTreeSlots(safeGetMappingArray(mappingJson, "layoutZones"), "layoutZones", result);
+        rejectExternalTreeSlots(safeGetMappingArray(mappingJson, "nativeBlocks"), "nativeBlocks", result);
+    }
+
+    /**
+     * standalone_form 必须规划 lc-form 主表单，禁止仅 relate-form-list / 工作台详情壳。
+     */
+    private void validateWriteStandaloneFormHasLcForm(JSONObject mappingJson, ValidationResult result) {
+        String pageType = normalizeWritePageType(mappingJson.getString("pageType"));
+        if (!"standalone_form".equals(pageType)) {
+            return;
+        }
+        if (!containsWriteComponent(mappingJson, "lc-form")) {
+            result.addError(ValidationIssue.of(
+                    "MISSING_LC_FORM",
+                    "components",
+                    "standalone_form 必须包含 lc-form 作为主表单",
+                    "在 components 中增加 lc-form；关联子表用 lc-relate-form-list 作附属，禁止无 lc-form 的工作台详情壳"));
+        }
+        rejectStandaloneFormWorkbenchHeaderBlocks(mappingJson, result);
+    }
+
+    private void rejectStandaloneFormWorkbenchHeaderBlocks(JSONObject mappingJson, ValidationResult result) {
+        JSONArray nativeBlocks = safeGetMappingArray(mappingJson, "nativeBlocks");
+        if (nativeBlocks == null || nativeBlocks.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < nativeBlocks.size(); i++) {
+            JSONObject item = safeGetMappingObject(nativeBlocks, i);
+            if (item == null) {
+                continue;
+            }
+            String slot = firstNonBlank(item.getString("slot"), item.getString("blockId"),
+                    item.getString("id"));
+            String serviceCode = item.getString("serviceCode");
+            String label = firstNonBlank(item.getString("label"), item.getString("role"),
+                    item.getString("title"));
+            if (!isWorkbenchHeaderNativeBlock(slot, serviceCode, label)) {
+                continue;
+            }
+            result.addError(ValidationIssue.of(
+                    "INVALID_NATIVE_BLOCK",
+                    "nativeBlocks[" + i + "]",
+                    "standalone_form 禁止只读信息栏/摘要 nativeBlock（工作台详情壳）",
+                    "删除该 header/info nativeBlock；主表字段由 lc-form 承载"));
+        }
+    }
+
+    private static boolean isWorkbenchHeaderNativeBlock(String slot, String serviceCode, String label) {
+        String merged = ((slot == null ? "" : slot) + " "
+                + (serviceCode == null ? "" : serviceCode) + " "
+                + (label == null ? "" : label)).toLowerCase(java.util.Locale.ROOT);
+        return merged.contains("header")
+                || merged.contains("info_bar")
+                || merged.contains("infobar")
+                || merged.contains("summary")
+                || (label != null && (label.contains("信息栏") || label.contains("摘要") || label.contains("只读")));
+    }
+
+    private static boolean containsWriteComponent(JSONObject mappingJson, String componentName) {
+        JSONArray components = mappingJson == null ? null : mappingJson.getJSONArray("components");
+        if (components == null || StringUtils.isEmpty(componentName)) {
+            return false;
+        }
+        for (int i = 0; i < components.size(); i++) {
+            Object raw = components.get(i);
+            if (!(raw instanceof JSONObject item)) {
+                continue;
+            }
+            String component = item.getString("component");
+            if (componentName.equalsIgnoreCase(component)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void rejectExternalTreeSlots(JSONArray array, String fieldName, ValidationResult result) {
+        if (array == null || array.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < array.size(); i++) {
+            JSONObject item = safeGetMappingObject(array, i);
+            if (item == null) {
+                continue;
+            }
+            String slot = firstNonBlank(item.getString("slot"), item.getString("blockId"),
+                    item.getString("id"));
+            String label = firstNonBlank(item.getString("label"), item.getString("role"),
+                    item.getString("title"), item.getString("description"));
+            if (!isExternalTreeSidebarSlot(slot, label)) {
+                continue;
+            }
+            result.addError(ValidationIssue.of(
+                    "INVALID_LAYOUT_ZONE",
+                    fieldName + "[" + i + "]",
+                    "classic_list 左树由 lc-list show-tree 承载，禁止规划外置侧栏区（slot/label≈left_tree/left_nav）",
+                    "从 " + fieldName + " 删除该侧栏项；在 components 的 lc-list 上规划 show-tree/tree-* props"));
+        }
+    }
+
+    private static boolean isExternalTreeSidebarSlot(String slot, String label) {
+        String normalizedSlot = StringUtils.isEmpty(slot)
+                ? ""
+                : slot.toLowerCase(java.util.Locale.ROOT).replace('-', '_');
+        if (StringUtils.isNotEmpty(normalizedSlot)
+                && (normalizedSlot.contains("left_tree")
+                || normalizedSlot.contains("left_nav")
+                || normalizedSlot.contains("side_tree")
+                || normalizedSlot.contains("nav_tree")
+                || normalizedSlot.contains("tree_aside")
+                || normalizedSlot.contains("tree_panel"))) {
+            return true;
+        }
+        if (StringUtils.isEmpty(label)) {
+            return false;
+        }
+        String l = label.trim();
+        return l.contains("左树") || l.contains("左侧树") || l.contains("侧栏树")
+                || l.contains("左侧导航") || l.contains("导航树");
+    }
+
+    private static String firstNonBlank(String... values) {
+        if (values == null) {
+            return null;
+        }
+        for (String v : values) {
+            if (StringUtils.isNotEmpty(v)) {
+                return v;
+            }
+        }
+        return null;
     }
 
     private void validateWriteTableWhitelist(JSONObject mappingJson, SysLcPageSource source,

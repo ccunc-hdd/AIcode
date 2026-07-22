@@ -81,6 +81,130 @@ class LowcodeVueStage2GateTest {
     }
 
     @Test
+    void rewriteIllegalStaticTableNames_singleAllowed_rewritesColumnMistakenAsTable() {
+        JSONObject mapping = JSON.parseObject("""
+                {"tableName":"lc_jcxxtbjd","components":[{"tableName":"lc_jcxxtbjd"}]}
+                """);
+        String vue = "<template>\n"
+                + "  <lc-list table-name=\"reportyear\" tree-table-name=\"reportyear\" />\n"
+                + "  <lc-form table-name=\"reportyear\" />\n"
+                + "</template><script setup></script>";
+        String fixed = validator.rewriteIllegalStaticTableNames(vue, mapping);
+        assertTrue(fixed.contains("table-name=\"lc_jcxxtbjd\""));
+        assertTrue(fixed.contains("tree-table-name=\"lc_jcxxtbjd\""));
+        assertFalse(fixed.contains("table-name=\"reportyear\""));
+        assertFalse(fixed.contains("tree-table-name=\"reportyear\""));
+        assertEquals(null, validator.validateWritePipelineRules(fixed, mapping));
+    }
+
+    @Test
+    void rewriteIllegalStaticTableNames_keepsSysTreeAndDynamicBind() {
+        JSONObject mapping = JSON.parseObject("{\"tableName\":\"lc_jcxxtbjd\"}");
+        String vue = "<template>\n"
+                + "  <lc-list table-name=\"lc_jcxxtbjd\" tree-table-name=\"sys_dept\" />\n"
+                + "  <RelatedField :table-name=\"propTable\" table-name=\"lc_jcxxtbjd\" />\n"
+                + "</template><script setup></script>";
+        String fixed = validator.rewriteIllegalStaticTableNames(vue, mapping);
+        assertTrue(fixed.contains("tree-table-name=\"sys_dept\""));
+        assertTrue(fixed.contains(":table-name=\"propTable\""));
+        assertEquals(null, validator.validateWritePipelineRules(fixed, mapping));
+    }
+
+    @Test
+    void rewriteIllegalStaticTableNames_multiAllowed_doesNotGuess() {
+        JSONObject mapping = JSON.parseObject("""
+                {"tableName":"lc_a","components":[{"tableName":"lc_a"},{"tableName":"lc_b"}]}
+                """);
+        String vue = "<template><lc-list table-name=\"reportyear\" /></template>";
+        String fixed = validator.rewriteIllegalStaticTableNames(vue, mapping);
+        assertTrue(fixed.contains("table-name=\"reportyear\""));
+    }
+
+    @Test
+    void writeRules_allowsSysTreeTableNameOutsideWhitelist() {
+        JSONObject mapping = JSON.parseObject("{\"tableName\":\"lc_jcxxtbjd\"}");
+        String vue = "<template><lc-list table-name=\"lc_jcxxtbjd\" tree-table-name=\"sys_dept\" /></template>";
+        assertEquals(null, validator.validateWritePipelineRules(vue, mapping));
+    }
+
+    @Test
+    void writeRules_rejectEmptySidebarZoneWithShowTree() {
+        String vue = "<template>\n"
+                + "  <!-- 业务区域：报送年度树 -->\n"
+                + "  <!-- BLOCK: left_tree -->\n"
+                + "  <div class=\"zone-left_tree\" style=\"width: 220px;\"></div>\n"
+                + "  <!-- /BLOCK -->\n"
+                + "  <div class=\"zone-right_main\">\n"
+                + "    <lc-list table-name=\"lc_progress\" show-tree tree-relation-field=\"reportyear\" />\n"
+                + "  </div>\n"
+                + "</template><script setup></script>";
+        String err = validator.validateWritePipelineRules(vue, null);
+        assertTrue(err != null && err.contains("空白侧栏"), err);
+    }
+
+    @Test
+    void stripEmptyOuterSidebarZones_whenShowTree_removesEmptyLeftZone() {
+        String vue = "<template>\n"
+                + "  <!-- 业务区域：报送年度树 -->\n"
+                + "  <!-- BLOCK: left_tree -->\n"
+                + "  <div class=\"zone-left_tree\" style=\"width: 220px; background: #f5f7fa;\"></div>\n"
+                + "  <!-- /BLOCK -->\n"
+                + "  <div class=\"zone-right_main\">\n"
+                + "    <lc-list table-name=\"lc_progress\" :show-tree=\"true\" />\n"
+                + "  </div>\n"
+                + "</template><script setup></script>";
+        String fixed = validator.stripEmptyOuterSidebarZonesWhenLcListShowTree(vue);
+        assertFalse(fixed.contains("zone-left_tree"), fixed);
+        assertFalse(fixed.contains("BLOCK: left_tree"), fixed);
+        assertTrue(fixed.contains("show-tree"), fixed);
+        assertEquals(null, validator.validateWritePipelineRules(fixed, null));
+    }
+
+    @Test
+    void stripEmptyOuterSidebarZones_keepsFilledSidebar() {
+        String vue = "<template>\n"
+                + "  <div class=\"zone-left_tree\"><el-tree :data=\"treeData\" /></div>\n"
+                + "  <lc-list table-name=\"lc_progress\" show-tree />\n"
+                + "</template><script setup></script>";
+        String fixed = validator.stripEmptyOuterSidebarZonesWhenLcListShowTree(vue);
+        assertTrue(fixed.contains("zone-left_tree"), fixed);
+        assertTrue(fixed.contains("<el-tree"), fixed);
+    }
+
+    @Test
+    void writeRules_rejectEmptySidebarEvenWithoutShowTree() {
+        String vue = "<template>\n"
+                + "  <div class=\"zone-left_nav\" style=\"width:200px\"></div>\n"
+                + "  <lc-list table-name=\"lc_progress\" />\n"
+                + "</template><script setup></script>";
+        String err = validator.validateWritePipelineRules(vue, null);
+        assertTrue(err != null && err.contains("空白侧栏"), err);
+    }
+
+    @Test
+    void writeRules_rejectStandaloneFormWorkbenchShellWithoutLcForm() {
+        JSONObject mapping = JSON.parseObject("{\"pageType\":\"standalone_form\",\"tableName\":\"lc_demo\"}");
+        String vue = "<template>\n"
+                + "  <div class=\"header-info\">摘要</div>\n"
+                + "  <lc-relate-form-list table-name=\"lc_demo\" />\n"
+                + "</template><script setup>\nconst recordId = computed(() => route.query.id)\n</script>";
+        String err = validator.validateWritePipelineRules(vue, mapping);
+        assertTrue(err != null && err.contains("工作台详情壳"), err);
+    }
+
+    @Test
+    void writeRules_acceptStandaloneFormWithLcFormAndRecordId() {
+        JSONObject mapping = JSON.parseObject("{\"pageType\":\"standalone_form\",\"tableName\":\"lc_demo\"}");
+        String vue = "<template>\n"
+                + "  <lc-form table-name=\"lc_demo\" :id=\"recordId\" :mode=\"formMode\" />\n"
+                + "  <lc-relate-form-list table-name=\"lc_demo\" />\n"
+                + "</template><script setup>\n"
+                + "const recordId = computed(() => props.id || route.query.id || '')\n"
+                + "</script>";
+        assertEquals(null, validator.validateWritePipelineRules(vue, mapping));
+    }
+
+    @Test
     void nearestSnippet_reportsSimilarityWithoutApplying() {
         String source = "line1\nconst a = 1\nconst b = 2\nline4\n";
         String find = "const a = 1\nconst b = 3\n";

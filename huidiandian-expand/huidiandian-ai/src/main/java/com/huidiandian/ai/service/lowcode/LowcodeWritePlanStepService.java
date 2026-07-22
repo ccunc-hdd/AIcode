@@ -123,9 +123,16 @@ public class LowcodeWritePlanStepService {
                 + "禁止输出 Vue/HTML/SQL 代码。"
                 + "必须在 <analysis> 后输出 <mapping_json>，含 pageType、layoutShell、layoutNotes、layoutZones、visualStyle、components、services、zoneTableMappings 字段。"
                 + "需绑表分区必须输出 tableResolved/requiredFields/candidates/warnReason；附录 B 无匹配表时 tableResolved=false 且禁止用无关表顶替。"
-                + "字段英文名必须逐字来自附录 B 白名单，禁止想象生成；部门字段须规划关联 sys_dept，级联/下拉/单选须规划关联 sys_category_tree 并写入 categoryTypes。"
+                + "字段英文名必须逐字来自附录 B 白名单，禁止想象生成；部门字段须规划关联 sys_dept，"
+                + "级联/下拉/单选/复选中**已启用远程数据源**（optionType=remote）的字段须规划关联 sys_category_tree 并写入 categoryTypes；"
+                + "optionType=text 的字段禁止写入 categoryTypes、禁止规划 JOIN 分类树。"
                 + "layoutNotes/layoutZones/visualStyle 必须从页面设计说明提取本页专属结构与视觉意图，禁止输出泛化模板描述。"
                 + "每个 layoutZones/components/nativeBlocks 必须有稳定 slot（[a-z0-9_]+）与中文 label，供下游 LC_BLOCK 标注与页面优化识别。"
+                + "【classic_list 左树 CRITICAL】需要左树筛选时，树由 lc-list 的 show-tree/tree-* props 承载；"
+                + "禁止在 layoutZones/nativeBlocks 再规划 left_tree/left_nav/side_tree 等外置侧栏区（下游会生成空壳占位）。"
+                + "【详情≠工作台 CRITICAL】data_detail/flow_audit → pageType 必须 standalone_form；"
+                + "禁止规划为 portal/master_detail 工作台；components 必须含 lc-form（主表单），"
+                + "关联子表才用 lc-relate-form-list 作附属；禁止「仅上方只读信息栏+模块 Tab、无 lc-form」的工作台详情壳。"
                 + "若设计说明写明静态页面，仍须映射为等价 lc-* 实现。";
         if (source.getPageFunctionType() != null) {
             systemPrompt += "当前页面功能类型已确定为："
@@ -142,6 +149,8 @@ public class LowcodeWritePlanStepService {
                 userPrompt = appendRetryFeedback(baseUserPrompt, lastError, lastValidation, source, ctx);
                 sseHelper.sendStepRetrying(ctx, StepResult.STEP_W1, retry,
                         "W1 第 " + retry + " 次回灌重试");
+                sseHelper.sendProgress(ctx.getEmitter(), "progress",
+                        "正在调用大模型修正 mapping_json，请稍候…");
             }
 
             AiGenerationResult generation = agentLlmClient.generateMeasured(
@@ -190,7 +199,10 @@ public class LowcodeWritePlanStepService {
             stepQualityLogWriter.recordStepOutcome(ctx, succeeded, llmMetrics, startedAt, null, null);
             sseHelper.sendStepSucceeded(ctx, StepResult.STEP_W1, retry, elapsed,
                     "W1 通过，pageType=" + plan.getPageType());
-            sseHelper.sendProgress(ctx.getEmitter(), "analysis", result);
+            // 不向 SSE 推送完整 analysis（可达数十 KB～上百 KB），避免撑爆前端按行解析，
+            // 导致后续 confirm_zone_mapping 事件丢失、分区确认框不弹出。
+            sseHelper.sendProgress(ctx.getEmitter(), "analysis",
+                    "W1 mapping 已生成（pageType=" + plan.getPageType() + "，全文不经 SSE 下发）");
             return succeeded;
         }
 

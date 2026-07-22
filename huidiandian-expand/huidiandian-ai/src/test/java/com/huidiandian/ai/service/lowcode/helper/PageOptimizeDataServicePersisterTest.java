@@ -109,6 +109,39 @@ class PageOptimizeDataServicePersisterTest {
     }
 
     @Test
+    void buildDefaultConfigJson_detectsInsertFunctionType() {
+        String sql = "INSERT INTO lc_demo (id, title) SELECT :id, 'x' FROM DUAL "
+                + "WHERE NOT EXISTS (SELECT 1 FROM lc_demo WHERE title='x')";
+        String json = PageOptimizeDataServicePersister.buildDefaultConfigJson(sql);
+        JSONObject obj = JSON.parseObject(json);
+        assertEquals("insert", obj.getJSONObject("aiConfig").getString("functionType"));
+        assertEquals(sql, obj.getJSONObject("aiConfig").getString("aiSql"));
+    }
+
+    @Test
+    void syncAiSqlInConfig_updatesFunctionTypeForInsert() {
+        String existing = "{\"aiConfig\":{\"aiSql\":\"SELECT 1\",\"functionType\":\"select\",\"pageSize\":10}}";
+        String insertSql = "INSERT INTO t (id) SELECT :id FROM DUAL "
+                + "WHERE NOT EXISTS (SELECT 1 FROM t WHERE id=1)";
+        String synced = PageOptimizeDataServicePersister.syncAiSqlInConfig(existing, insertSql);
+        JSONObject ai = JSON.parseObject(synced).getJSONObject("aiConfig");
+        assertEquals(insertSql, ai.getString("aiSql"));
+        assertEquals("insert", ai.getString("functionType"));
+    }
+
+    @Test
+    void validateResponseContract_skipsInsertSql() {
+        SysLcDataService exist = new SysLcDataService();
+        exist.setResParamsJson("[{\"name\":\"reportyear\"},{\"name\":\"infotype\"}]");
+        String insertSql = "INSERT INTO lc_jcxxtbjd (id, reportyear, infotype) "
+                + "SELECT :id, YEAR(CURDATE()), :infotype FROM DUAL "
+                + "WHERE NOT EXISTS (SELECT 1 FROM lc_jcxxtbjd t "
+                + "WHERE t.reportyear=YEAR(CURDATE()) AND t.infotype=:infotype)";
+        assertNull(PageOptimizeDataServicePersister.validateResponseContract(
+                "api_seed_year", insertSql, new SysLcDataService(), exist));
+    }
+
+    @Test
     void syncAiSqlInConfig_createsDefaultWhenEmpty() {
         String synced = PageOptimizeDataServicePersister.syncAiSqlInConfig(null, "SELECT 9");
         assertTrue(synced.contains("SELECT 9"));

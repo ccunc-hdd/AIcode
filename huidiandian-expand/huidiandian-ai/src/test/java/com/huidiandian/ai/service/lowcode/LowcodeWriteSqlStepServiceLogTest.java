@@ -34,6 +34,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeModelTableRegistry;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePromptVersionHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeSchemaFingerprintHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeSchemaLinkingHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeWriteSqlContractHelper;
 import com.huidiandian.ai.service.lowcode.pipeline.MappingPlan;
 import com.huidiandian.ai.service.lowcode.pipeline.PlannedServiceSpec;
@@ -126,6 +127,12 @@ class LowcodeWriteSqlStepServiceLogTest {
         inject(stepService, "promptFactory", new LowcodeAgentPromptFactory());
         inject(stepService, "analysisValidator", new LowcodeAnalysisValidator());
         inject(stepService, "sqlContractHelper", contractHelperStub());
+        inject(stepService, "sqlHelper", new LowcodeSqlHelper() {
+            @Override
+            public String autoFixSql(String sql, SysLcPageSource source) {
+                return sql;
+            }
+        });
         inject(stepService, "schemaLinkingHelper", new LowcodeSchemaLinkingHelper());
         inject(stepService, "agentProperties", props);
         inject(stepService, "aiSqlGenLogWriter", writer);

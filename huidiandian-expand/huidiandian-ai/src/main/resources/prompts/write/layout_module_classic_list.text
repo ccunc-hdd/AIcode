@@ -9,8 +9,15 @@
 - 仅需固定过滤时传 `:default-query-params`。
 - **内置 list 查询条件传参约定**：`:default-query-params` / `GET /lowCode/data/{table}/list` 支持后缀 `col_ne`(<>)/`col_gt`(>)/`col_gte`|`col_start`(>=)/`col_lt`(<)/`col_lte`|`col_end`(<=)；无后缀为等值或 LIKE。单表比较过滤优先用此约定，禁止仅为这些条件写自定义 SQL。示例：`:default-query-params="{ status_ne: '0', score_gte: 60 }"`。
 - 有左树时：`show-tree`、`tree-table-name`、`tree-relation-field`、`tree-title`、`:tree-props`；点击联动传节点 `id`。
+- **左树唯一承载（CRITICAL）**：左树**仅**由 lc-list 内置 `show-tree` 提供。**禁止**再画外层 `.zone-left_tree` / `.zone-left_nav` / `left-panel` 等侧栏空壳；**禁止**把「左树」规划成独立 `layoutZones`/`nativeBlocks` 后又在 lc-list 上开 `show-tree`（会留下空白占位区）。无左树时也不要预留空侧栏 div。
 - 列表固定为卡片网格（el-card）；`view-type="card"` 可省略，**禁止** `view-type="table"` / 手写 `el-table`。
 - 行操作在卡片底部 `.card-actions`，不在表格操作列。
+
+### 主表主键路由传参（CRITICAL，与内容页必须一致）
+- 打开详情/编辑/查看时，**主表主键 query 名固定为 `id`**，模式固定为 `mode`（取值 `add`/`update`/`view`）。
+- 优先用 `<lc-list form-path="/dynamic/{表}/form" form-open-type="...">`：平台会自动拼 `?id={row.id}&mode=...`，**禁止**自造 `reportId`/`xxxId`/`recordId` 等 query 键。
+- 若用 `lc-button-link`：`link` 必须写成 `/dynamic/{表}/form?id=...&mode=view`（或仅 path，由列表内置补全）；禁止 `?reportId=` / `?bizId=` 等。
+- 禁止 `router.push`；禁止把主表主键传成业务字段名（如 `reportId`）。
 
 ### Script 红线
 - Script 极简，禁止 Mock `dataList`/`queryParams`、禁止页面级 `getList`/`handleQuery`。

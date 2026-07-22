@@ -38,10 +38,12 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         <result property="relateSearch"  column="relate_search" />
         <result property="isTree"         column="is_tree" />
         <result property="tabDisplay"         column="tab_display" />
+        <result property="optionType"    column="option_type" />
+        <result property="options"       column="options" />
     </resultMap>
 
     <sql id="selectSysLcModelColumnVo">
-        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, span, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, is_tree, del_flag, date_format, is_unique, relate, relate_type, select_limit, relate_search, tab_display from sys_lc_model_column
+        select id, table_id, column_name, column_comment, column_type, component_type, is_required, is_list, create_time, update_time, column_category, min_length, max_length, span, min_value, max_value, match_reg_exp, sort_order, is_query, is_insert, is_edit, is_detail, is_export, is_import, is_tree, del_flag, date_format, is_unique, relate, relate_type, select_limit, relate_search, tab_display, option_type, options from sys_lc_model_column
     </sql>
 
 
@@ -111,6 +113,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="relateSearch != null">relate_search,</if>
             <if test="isTree != null">is_tree,</if>
             <if test="tabDisplay != null">tab_display,</if>
+            <if test="optionType != null">option_type,</if>
+            <if test="options != null">options,</if>
          </trim>
         <trim prefix="values (" suffix=")" suffixOverrides=",">
             <if test="id != null">#{id},</if>
@@ -145,6 +149,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="relateSearch != null">#{relateSearch},</if>
             <if test="isTree != null">#{isTree},</if>
             <if test="tabDisplay != null">#{tabDisplay},</if>
+            <if test="optionType != null">#{optionType},</if>
+            <if test="options != null">#{options},</if>
          </trim>
     </insert>
 
@@ -179,6 +185,8 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
             <if test="relateSearch != null">relate_search = #{relateSearch},</if>
             <if test="isTree != null">is_tree = #{isTree},</if>
             <if test="tabDisplay != null">tab_display = #{tabDisplay},</if>
+            <if test="optionType != null">option_type = #{optionType},</if>
+            <if test="options != null">options = #{options},</if>
         </trim>
         where id = #{id}
     </update>

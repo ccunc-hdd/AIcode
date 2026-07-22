@@ -509,8 +509,9 @@
       </template>
     </el-dialog>
 
-    <!-- 分区表映射确认 -->
-    <el-dialog title="确认分区表结构映射" v-model="zoneConfirm.open" width="860px" append-to-body :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false">
+    <!-- 分区表映射确认：z-index 高于 Agent 进度框，避免被挡住 -->
+    <el-dialog title="确认分区表结构映射" v-model="zoneConfirm.open" width="860px" append-to-body
+      :z-index="5200" :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false">
       <el-alert v-if="zoneConfirm.hasUnresolved" type="error" show-icon :closable="false" style="margin-bottom: 12px;"
         title="存在未匹配到表结构的分区（标红行），请从白名单选择表后再继续，否则无法继续编写。" />
       <el-table :data="zoneConfirm.zones" border size="small" max-height="420"
@@ -547,7 +548,8 @@
     </el-dialog>
 
     <!-- SQL 字段映射确认 -->
-    <el-dialog title="确认 SQL 字段映射" v-model="sqlConfirm.open" width="960px" append-to-body :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false">
+    <el-dialog title="确认 SQL 字段映射" v-model="sqlConfirm.open" width="960px" append-to-body
+      :z-index="5210" :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false">
       <el-alert v-if="sqlConfirm.hasUnresolved" type="error" show-icon :closable="false" style="margin-bottom: 12px;"
         title="存在未匹配物理列的字段（标红行）。请从选中表的字段中选择物理列后再继续，或中止后调整表结构/需求。" />
       <el-alert v-else-if="sqlConfirm.selectedTables.length" type="info" show-icon :closable="false" style="margin-bottom: 12px;"
@@ -1051,6 +1053,8 @@ let agentAbortController = null;
 /** @type {ReadableStreamDefaultReader|null} */
 let agentStreamReader = null;
 let agentUserPaused = false;
+/** 上次写入「仍在等待」日志的时间戳，用于节流 ping */
+let agentLastPingLogAt = 0;
 const categoryOptions = ref([]);
 const pageFuncOptions = ref([]);
 const modelOptions = ref([]);
@@ -2456,6 +2460,7 @@ async function handleRunAgent() {
   agentAbortController = new AbortController();
   agentStreamReader = null;
   agentUserPaused = false;
+  agentLastPingLogAt = 0;
   agentRunning.value = true;
   agentDialogMode.value = 'agent';
   agentDialogOpen.value = true;
@@ -2513,21 +2518,32 @@ async function handleRunAgent() {
     while (true) {
       const { value, done } = await agentStreamReader.read();
       if (done) break;
-      
-      buffer += decoder.decode(value, { stream: true });
-      const lines = buffer.split('\n');
-      buffer = lines.pop(); // 最后一行为未完成的片段，留作下次拼接
 
-      for (const line of lines) {
-        const trimmed = line.trim();
-        if (trimmed.startsWith('data:')) {
-          const jsonStr = trimmed.substring(5).trim();
-          try {
-            const data = JSON.parse(jsonStr);
-            processAgentEvent(data, addLog);
-          } catch (e) {
-            console.error('解析 SSE 数据段失败:', e);
+      buffer += decoder.decode(value, { stream: true });
+      // 按 SSE 事件边界 \n\n 拆分；兼容 \r\n，并合并同一事件的多行 data:
+      buffer = buffer.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+      let sep;
+      while ((sep = buffer.indexOf('\n\n')) >= 0) {
+        const rawEvent = buffer.slice(0, sep);
+        buffer = buffer.slice(sep + 2);
+        const dataLines = [];
+        for (const line of rawEvent.split('\n')) {
+          if (line.startsWith('data:')) {
+            dataLines.push(line.slice(5).replace(/^ /, ''));
           }
+        }
+        if (!dataLines.length) {
+          continue;
+        }
+        const jsonStr = dataLines.join('\n').trim();
+        if (!jsonStr) {
+          continue;
+        }
+        try {
+          const data = JSON.parse(jsonStr);
+          processAgentEvent(data, addLog);
+        } catch (e) {
+          console.error('解析 SSE 数据段失败:', e, jsonStr.slice(0, 200));
         }
       }
     }
@@ -2619,7 +2635,15 @@ function processAgentEvent(data, addLog) {
     return;
   }
 
-  if (type === 'progress') {
+  if (type === 'ping') {
+    // 后端 15s 心跳：只刷新状态文案，避免日志刷屏；每约 60s 记一条，消除「假死」感
+    agentStatusText.value = agentStatusText.value || '流水线运行中，等待大模型响应…';
+    const now = Date.now();
+    if (!agentLastPingLogAt || now - agentLastPingLogAt >= 60000) {
+      agentLastPingLogAt = now;
+      addLog('仍在等待中（连接正常，大模型尚未返回）…', 'info');
+    }
+  } else if (type === 'progress') {
     agentStatusText.value = message;
     addLog(message, 'info');
     // 兼容旧版：仅在尚无结构化事件驱动进度时，用文本标签估算
@@ -2627,6 +2651,13 @@ function processAgentEvent(data, addLog) {
     else if (message.includes('[1/3]')) agentPercentage.value = 35;
     else if (message.includes('[2/3]')) agentPercentage.value = 65;
     else if (message.includes('[3/3]')) agentPercentage.value = 94;
+    // 后端已进入确认等待，但确认事件未落到弹窗时给出提示
+    if (message.includes('等待用户确认分区表映射') && !zoneConfirm.open) {
+      addLog('未收到分区确认载荷，若弹窗未出现请暂停后重试（已修复大包 SSE 冲掉确认事件的问题）', 'warning');
+    }
+    if (message.includes('等待用户确认 SQL 字段映射') && !sqlConfirm.open) {
+      addLog('未收到 SQL 字段确认载荷，若弹窗未出现请暂停后重试', 'warning');
+    }
   } else if (type === 'info') {
     addLog(message, 'info');
   } else if (type === 'warning') {
@@ -2713,14 +2744,29 @@ function onZoneTableChange(row, value) {
 }
 
 function openZoneConfirm(payload, message, addLog) {
-  zoneConfirm.sessionId = payload.sessionId || '';
-  zoneConfirm.templateId = payload.templateId || form.value.id || '';
-  zoneConfirm.allowedTables = payload.allowedTables || [];
-  zoneConfirm.zones = (payload.zones || []).map((z) => ({ ...z }));
+  let body = payload;
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body);
+    } catch (e) {
+      addLog('分区确认载荷解析失败：' + (e.message || e), 'error');
+      body = {};
+    }
+  }
+  body = body || {};
+  zoneConfirm.sessionId = body.sessionId || '';
+  zoneConfirm.templateId = body.templateId || form.value.id || '';
+  zoneConfirm.allowedTables = body.allowedTables || [];
+  zoneConfirm.zones = (body.zones || []).map((z) => ({ ...z }));
   recomputeZoneUnresolved();
-  zoneConfirm.open = true;
+  nextTick(() => {
+    zoneConfirm.open = true;
+  });
   agentStatusText.value = message || '请确认分区表映射';
   addLog(message || '等待确认分区表映射', zoneConfirm.hasUnresolved ? 'warning' : 'info');
+  if (!(body.zones || []).length) {
+    addLog('分区确认 zones 为空，请检查 W1 mapping 是否含 components/nativeBlocks', 'warning');
+  }
 }
 
 async function submitZoneConfirm(approved) {
@@ -2760,20 +2806,32 @@ async function submitZoneConfirm(approved) {
 }
 
 function openSqlConfirm(payload, message, addLog) {
-  sqlConfirm.sessionId = payload.sessionId || '';
-  sqlConfirm.templateId = payload.templateId || form.value.id || '';
-  sqlConfirm.fieldMappings = (payload.fieldMappings || []).map((m) => ({ ...m }));
-  const fromPayload = payload.selectedTables || [];
+  let body = payload;
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body);
+    } catch (e) {
+      addLog('SQL 确认载荷解析失败：' + (e.message || e), 'error');
+      body = {};
+    }
+  }
+  body = body || {};
+  sqlConfirm.sessionId = body.sessionId || '';
+  sqlConfirm.templateId = body.templateId || form.value.id || '';
+  sqlConfirm.fieldMappings = (body.fieldMappings || []).map((m) => ({ ...m }));
+  const fromPayload = body.selectedTables || [];
   const fromZones = (zoneConfirm.zones || []).map((z) => z.tableName).filter(Boolean);
   sqlConfirm.selectedTables = [...new Set([...(fromPayload.length ? fromPayload : fromZones)])];
-  sqlConfirm.allowedColumns = (payload.allowedColumns || []).map((c) => ({
+  sqlConfirm.allowedColumns = (body.allowedColumns || []).map((c) => ({
     value: c.value || c.columnName || c,
     label: c.label || c.value || c.columnName || c,
     tableName: c.tableName || '',
     columnName: c.columnName || c.value || c
   }));
   reconcileSqlFieldMapped();
-  sqlConfirm.open = true;
+  nextTick(() => {
+    sqlConfirm.open = true;
+  });
   agentStatusText.value = message || '请确认 SQL 字段映射';
   addLog(message || '等待确认 SQL 字段映射', sqlConfirm.hasUnresolved ? 'warning' : 'info');
   ensureSqlColumnOptions();

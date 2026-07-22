@@ -19,6 +19,9 @@ public class SysLcModelColumnSimpleVo implements Serializable {
 
     private String options;
 
+    /** 选项数据源类型：remote / text */
+    private String optionType;
+
     private Integer isRequired;
 
     private Integer isInsert;
@@ -89,6 +92,14 @@ public class SysLcModelColumnSimpleVo implements Serializable {
 
     public void setOptions(String options) {
         this.options = options;
+    }
+
+    public String getOptionType() {
+        return optionType;
+    }
+
+    public void setOptionType(String optionType) {
+        this.optionType = optionType;
     }
 
     public Integer getIsRequired() {

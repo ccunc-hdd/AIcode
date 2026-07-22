@@ -72,6 +72,9 @@ public class LowcodeVueScriptFixer {
         normalized = normalized.replaceAll("res\\.code\\s*===\\s*0\\b", "res.code === 200");
         normalized = normalized.replaceAll("res\\.code\\s*==\\s*0\\b", "res.code === 200");
 
+        // 主表主键路由契约：臆造 query 键（reportId 等）纠偏为平台标准 id
+        normalized = normalizeMainTableRouteIdContract(normalized);
+
         // 动态注入基础变量与缺失的高阶函数
         normalized = patchHighCodeVariables(normalized, template, source);
 
@@ -89,6 +92,12 @@ public class LowcodeVueScriptFixer {
         }
         // 确定性去掉 lc-list 上禁止的 show-search=false（AI 常误关内置查询面板）
         template = LowcodeVueTextUtil.stripForbiddenLcListShowSearchFalse(template);
+        // 确定性去掉 lc-list 外部多余查询区（AI 常手写 el-form + queryParams）
+        template = LowcodeVueTextUtil.stripRedundantPageLevelQueryFormsOutsideLcList(template);
+        // 确定性去掉 show-tree 时外层空白侧栏占位（AI 常再画 zone-left_tree 空壳）
+        template = LowcodeVueTextUtil.stripEmptyOuterSidebarZonesWhenLcListShowTree(template);
+        // 列表/链接上臆造的主表主键 query 键纠偏为 id（与内容页 recordId 读取一致）
+        template = normalizeMainTableRouteIdContract(template);
         if (!template.toLowerCase().contains("<lc-form")) {
             return template;
         }
@@ -140,6 +149,38 @@ public class LowcodeVueScriptFixer {
         matcher.appendTail(sb);
         return sb.toString();
     }
+
+    /**
+     * 平台主表主键路由契约：列表传参与内容页取参统一为 {@code id}（另可有 {@code mode}）。
+     * <p>
+     * AI 常臆造 {@code reportId}/{@code bizId} 等，导致列表 {@code ?id=} 与内容页 {@code route.query.reportId}
+     * 不一致；此处做确定性纠偏。保留工作流键 {@code instanceId}/{@code taskId}。
+     */
+    static String normalizeMainTableRouteIdContract(String source) {
+        if (StringUtils.isEmpty(source)) {
+            return source;
+        }
+        String fixed = source;
+        // route.query.reportId / route.params.bizId → *.id
+        fixed = INVENTED_MAIN_ID_ROUTE_ACCESS.matcher(fixed).replaceAll("route.$1.id");
+        // ?reportId= / &reportId= → id=
+        fixed = INVENTED_MAIN_ID_QUERY_STRING.matcher(fixed).replaceAll("$1id=");
+        // query: { reportId: row.id → query: { id: row.id
+        fixed = INVENTED_MAIN_ID_QUERY_OBJECT.matcher(fixed).replaceAll("$1id:");
+        return fixed;
+    }
+
+    /** AI 常见臆造的主表主键 query/params 访问 */
+    private static final Pattern INVENTED_MAIN_ID_ROUTE_ACCESS = Pattern.compile(
+            "\\broute\\.(query|params)\\.(reportId|recordId|mainId|bizId|dataId|formId|entityId)\\b");
+
+    /** URL query 串中的臆造主键键名 */
+    private static final Pattern INVENTED_MAIN_ID_QUERY_STRING = Pattern.compile(
+            "([?&])(reportId|recordId|mainId|bizId|dataId|formId|entityId)=");
+
+    /** 对象字面量中的臆造主键键（常出现在 router/query 构造） */
+    private static final Pattern INVENTED_MAIN_ID_QUERY_OBJECT = Pattern.compile(
+            "(\\bquery\\s*:\\s*\\{[^\\}]*?)\\b(reportId|recordId|mainId|bizId|dataId|formId|entityId)\\s*:");
 
     private String stripVariableDeclaration(String script, String varName) {
         if (StringUtils.isEmpty(script) || !script.contains(varName)) {

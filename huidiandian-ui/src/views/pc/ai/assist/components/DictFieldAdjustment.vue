@@ -95,37 +95,79 @@ onMounted(async () => {
     await loadEntries();
 });
 
-/** 加载字典条目数据 */
+/** 加载字典条目数据：text 读 options，remote 读分类树 */
 async function loadEntries() {
-    if (props.field) {
-        try {
-            const res = await request({
-                url: '/system/categoryTree/tree',
-                method: 'get',
-                params: { categoryType: categoryType.value }
-            });
-            if (res.code === 200 && res.data && res.data.length > 0) {
-                entries.value = mapTreeData(res.data);
-                rowDrop();
-                return;
-            }
-        } catch (e) {
-            console.error("加载关联树节点失败", e);
+    if (!props.field) {
+        return;
+    }
+    const optionType = props.field.optionType === 'text' ? 'text' : 'remote';
+    if (optionType === 'text') {
+        const initialOptions = props.field.options || '';
+        if (initialOptions && String(initialOptions).trim() !== '[]') {
+            entries.value = parseOptionsTextToEntries(initialOptions);
+            rowDrop();
+            return;
         }
+        // 文本模式但 options 为空：尝试从分类树回填展示（保存时后端会同步）
+    }
+    try {
+        const res = await request({
+            url: '/system/categoryTree/tree',
+            method: 'get',
+            params: { categoryType: categoryType.value }
+        });
+        if (res.code === 200 && res.data && res.data.length > 0) {
+            entries.value = mapTreeData(res.data);
+            rowDrop();
+            return;
+        }
+    } catch (e) {
+        console.error("加载关联树节点失败", e);
     }
 
-    const initialOptions = props.field.options || '';
-    if (initialOptions) {
-        entries.value = initialOptions.split(',').map((name, index) => ({
+    if (optionType === 'text') {
+        const initialOptions = props.field.options || '';
+        if (initialOptions) {
+            entries.value = parseOptionsTextToEntries(initialOptions);
+            rowDrop();
+        }
+    }
+}
+
+/** 解析 options 文本为条目（支持 id:名称 / 纯名称 / JSON 数组） */
+function parseOptionsTextToEntries(options) {
+    const text = String(options).trim();
+    if (!text || text === '[]') {
+        return [];
+    }
+    try {
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed)) {
+            return parsed.map((item, index) => ({
+                name: item.label || item.name || item.nodeName || String(item.id ?? item.value ?? ''),
+                isSaved: true,
+                id: item.id ?? item.value ?? ('temp_' + Date.now() + index),
+                parentId: 0,
+                orderNum: (index + 1) * 10,
+                children: []
+            }));
+        }
+    } catch (e) {
+        // 逗号分隔
+    }
+    return text.split(',').map((item, index) => {
+        const parts = item.split(':');
+        const id = parts.length > 1 ? parts[0].trim() : ('temp_' + Date.now() + index);
+        const name = (parts.length > 1 ? parts.slice(1).join(':') : parts[0]).trim();
+        return {
             name,
             isSaved: true,
-            id: 'temp_' + Date.now() + index,
+            id,
             parentId: 0,
             orderNum: (index + 1) * 10,
             children: []
-        }));
-        rowDrop();
-    }
+        };
+    }).filter(e => e.name);
 }
 
 /** 递归映射树形数据 */

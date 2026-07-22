@@ -115,6 +115,13 @@ public interface ISysLcModelService {
     void batchSaveModelColumn(List<SysLcModelColumn> columns);
 
     /**
+     * 当 categoryType 对应字段为 optionType=text 且 options 为空时，从分类树同步文本选项。
+     *
+     * @param categoryType 形如 表名_字段名
+     */
+    void syncTextOptionsFromCategoryTypeIfNeeded(String categoryType);
+
+    /**
      * 根据表名和字段名获取相关字段关联配置（前端 RelatedField 组件专用复合配置）
      * 
      * @param tableName  表名

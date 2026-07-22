@@ -84,9 +84,54 @@ class PageOptimizeDataServiceContextHelperTest {
         assertTrue(ctx.contains("jcsj_module") || ctx.contains("relate"));
         assertTrue(ctx.contains("未开始/进行中/已完成"));
         assertTrue(ctx.contains("sys_category_tree"));
-        assertTrue(ctx.contains("级联/下拉/单选"));
+        assertTrue(ctx.contains("远程数据源") || ctx.contains("远程分类树") || ctx.contains("级联/下拉/单选"));
         assertTrue(ctx.contains("lc_jcxxtbjd_infotype") || ctx.contains("category_type"));
         assertFalse(ctx.contains("必须手工输入"));
+    }
+
+    @Test
+    void buildContext_textOptionsField_mustNotJoinCategoryTree() throws Exception {
+        inject("unpackMetadataHelper", unpackStubWithTextOptions());
+
+        SysLcPageSource page = new SysLcPageSource();
+        page.setModelTableName("lc_jcxxtbjd");
+        page.setPageDescription("列表");
+
+        String ctx = helper.buildContext(page, "", Collections.emptyList(), "改展示");
+        assertTrue(ctx.contains("文本选项"));
+        assertTrue(ctx.contains("性别[sex]"));
+        assertTrue(ctx.contains("1:男,0:女"));
+        assertTrue(ctx.contains("禁止 JOIN sys_category_tree"));
+        assertTrue(ctx.contains("远程数据源") && ctx.contains("infotype"));
+        assertFalse(ctx.contains("性别[sex]（radio，远程数据源）"));
+        assertFalse(ctx.contains("ct.id = t.sex"));
+    }
+
+    private LowcodeUnpackMetadataHelper unpackStubWithTextOptions() {
+        return new LowcodeUnpackMetadataHelper() {
+            @Override
+            public String resolveMainTableName(String modelTableName, String vueSource) {
+                return modelTableName;
+            }
+
+            @Override
+            public JSONObject buildTableMetadata(String mainTableName) {
+                JSONObject meta = new JSONObject();
+                JSONObject columns = new JSONObject();
+                SysLcModelColumnSimpleVo sex = col("sex", "性别");
+                sex.setComponentType("radio");
+                sex.setOptionType("text");
+                sex.setOptions("1:男,0:女");
+                SysLcModelColumnSimpleVo remote = col("infotype", "报送类型");
+                remote.setComponentType("select");
+                remote.setOptionType("remote");
+                columns.put(mainTableName, List.of(sex, remote));
+                meta.put("columns", columns);
+                meta.put("relateFields", new JSONArray());
+                meta.put("mainTableName", mainTableName);
+                return meta;
+            }
+        };
     }
 
     private void inject(String fieldName, Object value) throws Exception {

@@ -50,7 +50,7 @@ class AiSqlGenErrorTypeClassifierTest {
                         "参数占位符格式错误：SQL 中检测到 MyBatis 风格的 #{} 占位符"));
         assertEquals(AiSqlGenErrorTypeClassifier.SYNTAX,
                 AiSqlGenErrorTypeClassifier.classify(
-                        "安全拦截：数据服务只允许 SELECT 查询语句，检测到非查询操作: DELETE"));
+                        "安全拦截：数据服务只允许 SELECT 查询或 INSERT 条件写入，检测到非允许操作: DELETE"));
         assertEquals(AiSqlGenErrorTypeClassifier.SYNTAX,
                 AiSqlGenErrorTypeClassifier.classify(
                         "You have an error in your SQL syntax; check the manual"));

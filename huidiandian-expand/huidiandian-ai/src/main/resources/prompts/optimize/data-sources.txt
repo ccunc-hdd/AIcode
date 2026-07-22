@@ -184,6 +184,7 @@ import { getLcData } from '@/api/lc/dataService'
 import { ref, onMounted } from 'vue'
 
 // 场景一：静默执行（页面加载时后台调用，不展示 loading，不向用户显示结果）
+// 也适用于：条件写入 / 按分类树初始化当前年度种子数据等 INSERT 服务（通常只返回影响行数）
 onMounted(async () => {
   const res = await getLcData('api_order_stats', { id: route.query.id })
   hasPermission.value = res.data?.canView === '1'

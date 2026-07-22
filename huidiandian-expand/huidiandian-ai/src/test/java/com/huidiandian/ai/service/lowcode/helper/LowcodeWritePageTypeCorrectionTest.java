@@ -85,6 +85,22 @@ class LowcodeWritePageTypeCorrectionTest {
     }
 
     @Test
+    void correctWritePageTypeFromMetadata_detailPageShouldNotBecomeMasterDetail() {
+        SysLcPageSource source = new SysLcPageSource();
+        source.setPageFunctionType(LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID);
+
+        String analysis = """
+                <analysis>误判为主从工作台</analysis>
+                <mapping_json>
+                {"pageType":"master_detail","layoutShell":"split","components":[{"component":"lc-relate-form-list"}],"services":[]}
+                </mapping_json>
+                """;
+
+        String corrected = validator.correctWritePageTypeFromMetadata(analysis, source);
+        assertEquals("standalone_form", validator.extractMappingJson(corrected).getString("pageType"));
+    }
+
+    @Test
     void normalizeWritePageType_mapsPortalWorkbenchAlias() {
         assertEquals("portal", LowcodeAnalysisValidator.normalizeWritePageType("portal_workbench"));
     }

@@ -135,6 +135,44 @@ class LowcodeWriteMappingValidatorTest {
     }
 
     @Test
+    void validateWriteMapping_rejectsStandaloneFormWithoutLcForm() {
+        JSONObject mapping = JSON.parseObject("""
+                {
+                  "pageType": "standalone_form",
+                  "tableName": "lc_progress",
+                  "components": [
+                    {"slot": "modules", "label": "关联模块", "component": "lc-relate-form-list", "tableName": "lc_progress"}
+                  ],
+                  "nativeBlocks": [
+                    {"slot": "header_info", "label": "上方信息栏", "serviceCode": "api_native_header_info"}
+                  ],
+                  "services": []
+                }
+                """);
+        ValidationResult result = validator.validateWriteMapping(mapping, new SysLcPageSource(), null);
+        assertFalse(result.isValid());
+        assertTrue(hasErrorType(result, "MISSING_LC_FORM"));
+        assertTrue(hasErrorType(result, "INVALID_NATIVE_BLOCK"));
+    }
+
+    @Test
+    void validateWriteMapping_acceptsStandaloneFormWithLcForm() {
+        JSONObject mapping = JSON.parseObject("""
+                {
+                  "pageType": "standalone_form",
+                  "tableName": "lc_progress",
+                  "components": [
+                    {"slot": "main", "label": "主表单", "component": "lc-form", "tableName": "lc_progress"},
+                    {"slot": "modules", "label": "关联模块", "component": "lc-relate-form-list", "tableName": "lc_progress"}
+                  ],
+                  "services": []
+                }
+                """);
+        ValidationResult result = validator.validateWriteMapping(mapping, new SysLcPageSource(), null);
+        assertTrue(result.isValid(), result.toRetryFeedback());
+    }
+
+    @Test
     void validationResult_toRetryFeedback_limitsToTen() {
         ValidationResult result = ValidationResult.ok();
         for (int i = 0; i < 12; i++) {

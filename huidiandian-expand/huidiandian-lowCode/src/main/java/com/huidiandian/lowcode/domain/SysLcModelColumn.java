@@ -101,9 +101,11 @@ public class SysLcModelColumn implements Serializable {
 
     /** 选择数量限制 */
     private Integer selectLimit = 1;
-   /** 备选项(不直接存储在数据库列中，而是解析自 validations JSON) */
-
+    /** 备选项内容（optionType=text 时使用） */
     private String options;
+
+    /** 选项数据源类型：remote 远程分类树 / text 文本选项 */
+    private String optionType;
 
     /** 搜索配置 */
     private String relateSearch;
@@ -374,6 +376,14 @@ public class SysLcModelColumn implements Serializable {
 
     public void setOptions(String options) {
         this.options = options;
+    }
+
+    public String getOptionType() {
+        return optionType;
+    }
+
+    public void setOptionType(String optionType) {
+        this.optionType = optionType;
     }
 
     public Integer getIsTree() {

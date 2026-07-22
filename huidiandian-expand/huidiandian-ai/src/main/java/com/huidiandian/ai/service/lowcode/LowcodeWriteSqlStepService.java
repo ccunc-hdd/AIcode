@@ -32,6 +32,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeDataServiceHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodePromptVersionHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeSchemaFingerprintHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeSchemaLinkingHelper;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeSqlHelper;
 import com.huidiandian.ai.service.lowcode.helper.StepLlmMetrics;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeWriteSqlContractHelper;
 import com.huidiandian.ai.service.lowcode.pipeline.MappingPlan;
@@ -70,6 +71,9 @@ public class LowcodeWriteSqlStepService {
 
     @Autowired
     private LowcodeWriteSqlContractHelper sqlContractHelper;
+
+    @Autowired
+    private LowcodeSqlHelper sqlHelper;
 
     @Autowired
     private LowcodeSchemaLinkingHelper schemaLinkingHelper;
@@ -159,7 +163,8 @@ public class LowcodeWriteSqlStepService {
                 + "禁止编写列表分页 SQL。输出 <sql_block> 围栏，并紧跟 <field_mappings> JSON 数组供用户确认字段映射。"
                 + "field_mappings 每项含 serviceCode、alias、physicalColumn、expr、mapped、warnReason；物理列不在白名单时 mapped=false。"
                 + "物理列名必须逐字来自附录 B，禁止想象英文名；部门字段必须 LEFT JOIN sys_dept 取 dept_name；"
-                + "级联/下拉/单选业务字典字段必须 LEFT JOIN sys_category_tree 取 node_name（category_type=表_字段）。"
+                + "级联/下拉/单选/复选中**已启用远程数据源**（optionType=remote）的字段必须 LEFT JOIN sys_category_tree 取 node_name（category_type=表_字段）；"
+                + "optionType=text 的文本选项字段禁止 JOIN sys_category_tree，按字面值比较/展示即可。"
                 + "audit_status 是平台默认审核状态码字段（表自带），在 WHERE/CASE 中用状态码常量比较即可（如 = '0'/'1'/'2'/'3'），"
                 + "禁止当成分类树文本去 JOIN sys_category_tree，也禁止因此标 mapped=false。"
                 + "serviceCode 必须与 W1 规划完全一致，禁止增删。"
@@ -180,6 +185,8 @@ public class LowcodeWriteSqlStepService {
                 prompt += "\n\n【上次 SQL 校验失败，请只重写失败服务】\n"
                         + sqlContractHelper.buildFailedCodesHint(filterPlanned(planned, pendingCodes),
                         lastValidation, failedSql);
+                sseHelper.sendProgress(ctx.getEmitter(), "progress",
+                        "正在调用大模型重试失败 SQL，请稍候…");
             } else {
                 prompt += "\n\n【本次必须输出的服务码】" + pendingCodes + "\n";
             }
@@ -209,11 +216,12 @@ public class LowcodeWriteSqlStepService {
                 if (ctx.getArtifactStore().canReuseSql(existing, inputDigest)) {
                     merged.put(code, existing.getSql());
                 } else if (parsed.containsKey(code)) {
-                    merged.put(code, parsed.get(code));
+                    // 存库前应用 autoFix，剥离 LIMIT/OFFSET 等 AI 毛刺，避免校验通过但运行时仍语法错误
+                    merged.put(code, sqlHelper.autoFixSql(parsed.get(code), ctx.getSource()));
                 } else if (pendingCodes.contains(code) && existing != null
                         && StringUtils.isNotEmpty(existing.getSql())) {
                     // 本轮未解析到该服务时保留上一轮失败 SQL，避免误报 SERVICE_CODE_MISSING
-                    merged.put(code, existing.getSql());
+                    merged.put(code, sqlHelper.autoFixSql(existing.getSql(), ctx.getSource()));
                 }
             }
             // 把多余服务码并入校验视图，以便检出 SERVICE_CODE_UNEXPECTED
@@ -282,7 +290,9 @@ public class LowcodeWriteSqlStepService {
                 aiSqlGenLogWriter.recordW2Outcomes(ctx, planned, retry);
                 sseHelper.sendStepSucceeded(ctx, StepResult.STEP_W2, retry, elapsed,
                         "W2 全部服务校验通过，共 " + planned.size() + " 个");
-                sseHelper.sendProgress(ctx.getEmitter(), "sql", assembled);
+                // 同 W1：勿经 SSE 下发完整 SQL，避免大包阻塞/冲掉后续 confirm_sql_fields
+                sseHelper.sendProgress(ctx.getEmitter(), "sql",
+                        "W2 SQL 已生成（共 " + planned.size() + " 个服务，全文不经 SSE 下发）");
                 StepResult<String> succeeded = StepResult.succeeded(StepResult.STEP_W2, retry, assembled);
                 succeeded.setStartedAt(startedAt);
                 succeeded.setSummary("services=" + planned.size());

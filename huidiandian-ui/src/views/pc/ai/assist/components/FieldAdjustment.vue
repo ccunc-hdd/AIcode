@@ -199,6 +199,8 @@ async function loadModuleFields(mod) {
                     relateType: normalizeRelateType(col.relateType),
                     isList: col.isList,
                     isQuery: col.isQuery,
+                    options: col.options || '',
+                    optionType: col.optionType || 'remote',
                     added: true,
                     isNew: false // 既有字段
                 }));
@@ -537,6 +539,7 @@ function distributeFields(targetMod, columns) {
                 relate: fieldRelate,
                 relateType: normalizeRelateType(f.relateType),
                 options: Array.isArray(f.options) ? f.options.join(',') : (f.options || ''),
+                optionType: f.optionType || (isSelectField(fieldType) ? 'remote' : undefined),
                 added: false,
                 isNew: true
             });
@@ -670,6 +673,7 @@ async function handleConfirmSubmit() {
                     relate: f.relate || '',
                     relateType: normalizeRelateType(f.relateType),
                     options: f.options || '',
+                    optionType: f.optionType || (isSelectField(f.fieldType) ? 'remote' : undefined),
                     isList: isListVal,
                     isInsert: 1,
                     isEdit: 1,

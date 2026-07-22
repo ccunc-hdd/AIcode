@@ -495,26 +495,9 @@ onMounted(() => {
   }
 
   /**
-   * 顶部 Tabs 数量过多时，避免标题被裁剪“消失”：
-   * - top 模式启用横向滚动
-   * - left/right 仍走下面的竖向滚动规则
+   * 顶部 Tabs 过多时交给 Element Plus 内置箭头滚动（nav-prev/nav-next + transform）。
+   * 切勿改 .el-tabs__nav-wrap / __nav-scroll 的 overflow，否则箭头点击无效。
    */
-  &:not(.is-left):not(.is-right) {
-    :deep(.el-tabs__nav-wrap) {
-      overflow-x: auto;
-      overflow-y: hidden;
-    }
-    :deep(.el-tabs__nav-scroll) {
-      overflow: visible;
-    }
-    :deep(.el-tabs__nav-wrap::-webkit-scrollbar) {
-      height: 4px;
-    }
-    :deep(.el-tabs__nav-wrap::-webkit-scrollbar-thumb) {
-      background: #cbd5e1;
-      border-radius: 2px;
-    }
-  }
   
   :deep(.el-tabs__content) {
     flex: 1;
@@ -623,6 +606,8 @@ onMounted(() => {
 
 .relate-tabs-layout.is-left .nav-only-tabs,
 .relate-tabs-layout.is-right .nav-only-tabs {
+  flex: 0 0 200px;
+  width: 200px;
   height: 100%;
   max-height: 100%;
   align-self: stretch;

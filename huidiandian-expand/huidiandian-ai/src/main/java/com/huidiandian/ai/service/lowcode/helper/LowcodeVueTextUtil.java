@@ -2923,8 +2923,146 @@ public final class LowcodeVueTextUtil {
         return SHOW_SEARCH_FALSE_ATTR.matcher(template).replaceAll("");
     }
 
+    /**
+     * 去掉 lc-list 外部的页面级查询区（AI 常手写 el-form + queryParams/searchForm 等，与内置查询面板重复）。
+     * <p>
+     * 仅当页面存在 {@code <lc-list>} 时生效；lc-list 内部槽位内容保留。
+     */
+    public static String stripRedundantPageLevelQueryFormsOutsideLcList(String template) {
+        if (StringUtils.isEmpty(template) || !LC_LIST_TAG.matcher(template).find()) {
+            return template;
+        }
+        List<String> preserved = new ArrayList<>();
+        Matcher listMatcher = LC_LIST_BLOCK.matcher(template);
+        StringBuffer masked = new StringBuffer();
+        while (listMatcher.find()) {
+            String token = "___LC_LIST_BLOCK_" + preserved.size() + "___";
+            preserved.add(listMatcher.group());
+            listMatcher.appendReplacement(masked, Matcher.quoteReplacement(token));
+        }
+        listMatcher.appendTail(masked);
+
+        String outside = masked.toString();
+        String stripped = PAGE_QUERY_EL_FORM_BLOCK.matcher(outside).replaceAll("");
+        // 残留的 v-model="queryParams.xxx" 控件（无包 el-form 时）
+        stripped = PAGE_QUERY_CONTROL_BLOCK.matcher(stripped).replaceAll("");
+        // 清理因删除查询区留下的空行过多
+        stripped = stripped.replaceAll("(\\r?\\n){3,}", "\n\n");
+
+        for (int i = 0; i < preserved.size(); i++) {
+            stripped = stripped.replace("___LC_LIST_BLOCK_" + i + "___", preserved.get(i));
+        }
+        return stripped;
+    }
+
+    /**
+     * lc-list 已开启 {@code show-tree} 时，去掉外层空白侧栏占位区（如空的 {@code .zone-left_tree}）。
+     * <p>
+     * AI 常同时规划外置 left_tree zone 与内置 show-tree，留下仅占宽度的空壳。
+     */
+    public static String stripEmptyOuterSidebarZonesWhenLcListShowTree(String template) {
+        if (StringUtils.isEmpty(template) || !hasLcListWithShowTree(template)) {
+            return template;
+        }
+        String stripped = EMPTY_OUTER_SIDEBAR_ZONE_BLOCK.matcher(template).replaceAll("");
+        if (stripped.equals(template)) {
+            return template;
+        }
+        return stripped.replaceAll("(\\r?\\n){3,}", "\n\n");
+    }
+
+    /**
+     * 是否存在带 show-tree（非 false）的 lc-list。
+     */
+    public static boolean hasLcListWithShowTree(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return false;
+        }
+        Matcher listMatcher = LC_LIST_OPEN_TAG.matcher(template);
+        while (listMatcher.find()) {
+            String attrs = listMatcher.group(1);
+            if (StringUtils.isEmpty(attrs)) {
+                continue;
+            }
+            if (SHOW_TREE_FALSE_ATTR.matcher(attrs).find()) {
+                continue;
+            }
+            if (SHOW_TREE_ATTR.matcher(attrs).find()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 检测空白外层侧栏占位（.zone-left_* / left-panel 等无子内容 div）。
+     *
+     * @return 错误说明；无问题返回 null
+     */
+    public static String detectEmptyOuterSidebarZones(String template) {
+        if (StringUtils.isEmpty(template)) {
+            return null;
+        }
+        if (!EMPTY_OUTER_SIDEBAR_ZONE_BLOCK.matcher(template).find()) {
+            return null;
+        }
+        if (hasLcListWithShowTree(template)) {
+            return "检测到空白侧栏占位区（如 .zone-left_tree 空 div）：lc-list 已用 show-tree 承载左树，"
+                    + "禁止再画外层空壳。请删除该空区；左树仅保留 lc-list 的 show-tree/tree-* props。";
+        }
+        return "检测到空白侧栏占位区（无子内容的 .zone-left_* / left-panel 等）："
+                + "禁止预留空壳，请填充真实树/导航内容，或删除该区域。";
+    }
+
     private static final Pattern SHOW_SEARCH_FALSE_ATTR = Pattern.compile(
             "\\s*(?::show-search|show-search|:showSearch|showSearch)\\s*=\\s*(?:[\"']false[\"']|false)(?=[\\s/>]|$)",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern LC_LIST_TAG = Pattern.compile("<lc-list\\b", Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern LC_LIST_OPEN_TAG = Pattern.compile(
+            "<lc-list\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern LC_LIST_BLOCK = Pattern.compile(
+            "<lc-list\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*(?:/>|>[\\s\\S]*?</lc-list\\s*>)",
+            Pattern.CASE_INSENSITIVE);
+
+    /** show-tree / :show-tree / showTree（排除 =false，由配套 FALSE 模式过滤） */
+    private static final Pattern SHOW_TREE_ATTR = Pattern.compile(
+            "(?::show-tree|show-tree|:showTree|showTree)(?:\\s*=\\s*(?:[\"'][^\"']*[\"']|[^\\s\"'/>]+))?",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern SHOW_TREE_FALSE_ATTR = Pattern.compile(
+            "(?::show-tree|show-tree|:showTree|showTree)\\s*=\\s*(?:[\"']false[\"']|false)\\b",
+            Pattern.CASE_INSENSITIVE);
+
+    /**
+     * 空白外层侧栏：可选业务区域/BLOCK 注释 + class 含 zone-left_* / left-panel 等 + 仅空白或注释的空 div。
+     */
+    private static final Pattern EMPTY_OUTER_SIDEBAR_ZONE_BLOCK = Pattern.compile(
+            "(?:[ \\t]*<!--\\s*业务区域：[^>]*-->\\s*\\r?\\n?)?"
+                    + "(?:[ \\t]*<!--\\s*(?:BLOCK|NATIVE_BLOCK)\\s*:\\s*[\\w_-]+\\s*-->\\s*\\r?\\n?)?"
+                    + "[ \\t]*<div\\b([^>]*\\bclass\\s*=\\s*[\"'][^\"']*\\b"
+                    + "(?:zone-left[\\w-]*|zone-[\\w-]*tree|left-panel|left_nav|left-nav|side-tree|side_tree)"
+                    + "\\b[^\"']*[\"'][^>]*)>"
+                    + "\\s*(?:<!--[\\s\\S]*?-->\\s*)*"
+                    + "</div\\s*>"
+                    + "(?:\\s*<!--\\s*/(?:BLOCK|NATIVE_BLOCK)\\s*-->)?",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final String PAGE_QUERY_MODEL_ALT =
+            "queryParams|searchForm|filterForm|searchParams|queryForm|searchParamsRef";
+
+    private static final Pattern PAGE_QUERY_EL_FORM_BLOCK = Pattern.compile(
+            "<el-form\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*:model\\s*=\\s*[\"'](?:" + PAGE_QUERY_MODEL_ALT
+                    + ")[\"'](?:[^>\"']|\"[^\"]*\"|'[^']*')*>[\\s\\S]*?</el-form\\s*>",
+            Pattern.CASE_INSENSITIVE);
+
+    private static final Pattern PAGE_QUERY_CONTROL_BLOCK = Pattern.compile(
+            "<(?:el-form-item|el-input|el-select|el-cascader|el-date-picker|el-button)\\b"
+                    + "(?:[^>\"']|\"[^\"]*\"|'[^']*')*v-model\\s*=\\s*[\"'](?:" + PAGE_QUERY_MODEL_ALT
+                    + ")\\.[^\"']*[\"'](?:[^>\"']|\"[^\"]*\"|'[^']*')*(?:/>|>[\\s\\S]*?</(?:el-form-item|el-input|el-select|el-cascader|el-date-picker|el-button)\\s*>)",
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern OBJECT_LITERAL_ASSIGN_OPEN_LINE = Pattern.compile(

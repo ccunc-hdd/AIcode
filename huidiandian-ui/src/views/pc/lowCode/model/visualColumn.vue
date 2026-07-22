@@ -271,10 +271,28 @@
                                     <el-input-number v-model="activeField.selectLimit" :min="1" style="width:100%" @change="markChanged(activeField)" />
                                 </el-form-item>
                                 <el-divider content-position="left" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType)">数据源配置</el-divider>
-                                <el-form-item label="字典/分类配置" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType)">
+                                <el-form-item label="数据源类型" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType)">
+                                    <el-radio-group
+                                        :model-value="resolveOptionType(activeField)"
+                                        @change="(v) => handleOptionSourceChange(activeField, v)"
+                                    >
+                                        <el-radio value="text">文本选项</el-radio>
+                                        <el-radio value="remote">远程分类树</el-radio>
+                                    </el-radio-group>
+                                </el-form-item>
+                                <el-form-item label="选项内容" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType) && resolveOptionType(activeField) === 'text'">
+                                    <el-input
+                                        type="textarea"
+                                        :rows="3"
+                                        v-model="activeField.options"
+                                        placeholder="格式：值:标签,值:标签 或 选项1,选项2；也可填 JSON 数组"
+                                        @change="markChanged(activeField)"
+                                    />
+                                </el-form-item>
+                                <el-form-item label="分类配置" v-if="REMOTE_DATA_COMPONENTS.includes(activeField.componentType) && resolveOptionType(activeField) === 'remote'">
                                     <el-button type="primary" link icon="Setting" @click="handleEditCategory(activeField)">配置节点</el-button>
                                 </el-form-item>
-                                <el-form-item label="左树显示" v-if="TREE_DISPLAY_COMPONENTS.includes(activeField.componentType)">
+                                <el-form-item label="左树显示" v-if="TREE_DISPLAY_COMPONENTS.includes(activeField.componentType) && resolveOptionType(activeField) === 'remote'">
                                     <el-switch v-model="activeField.isTree" :active-value="1" :inactive-value="0" @change="handleIsTreeChange(activeField)" />
                                     <span style="margin-left:8px;font-size:12px;color:#909399;">开启后将在列表页左侧显示树形分类</span>
                                 </el-form-item>
@@ -727,6 +745,8 @@ function createEmptyField(typeLabel) {
         dateFormat: '',
         isTree: 0,
         tabDisplay: '0',
+        optionType: REMOTE_DATA_COMPONENTS.includes(typeLabel) ? 'remote' : undefined,
+        options: undefined,
         _isChanged: true
     };
 }
@@ -850,6 +870,13 @@ function handleComponentTypeChange(field) {
     const dict = lc_component_to_mysql_type.value.find(item => item.label === field.componentType);
     if (dict) {
         field.columnType = dict.value;
+    }
+    if (REMOTE_DATA_COMPONENTS.includes(field.componentType)) {
+        if (!field.optionType) {
+            field.optionType = 'remote';
+        }
+    } else {
+        field.optionType = undefined;
     }
     field._isChanged = true;
 }
@@ -977,6 +1004,24 @@ function handleEditCategory(field) {
     } else {
         proxy.$modal.msgWarning("无法找到类别标识，请先保存该字段配置");
     }
+}
+
+/** 解析数据源类型：显式 optionType，空值兼容为 remote */
+function resolveOptionType(field) {
+    if (!field) return 'remote';
+    return field.optionType === 'text' ? 'text' : 'remote';
+}
+
+/** 切换数据源类型（写入 optionType） */
+function handleOptionSourceChange(field, source) {
+    field.optionType = source === 'text' ? 'text' : 'remote';
+    if (source === 'text') {
+        field.isTree = 0;
+        if (field.options == null) {
+            field.options = '';
+        }
+    }
+    markChanged(field);
 }
 
 /** 关联表选择（简化 - 弹出表选择对话框） */

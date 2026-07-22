@@ -1410,6 +1410,36 @@ export { get, init };`;
 }
 
 /**
+ * 将 compiler-sfc 错误格式化为带行号/片段的文本，便于 AI 回灌与人工定位。
+ */
+function formatSfcError(err, vueSource) {
+  if (typeof err === 'string') {
+    return err;
+  }
+  const msg = (err && err.message) ? err.message : String(err);
+  const loc = err && err.loc;
+  if (!loc || !loc.start || !vueSource) {
+    return msg;
+  }
+  const line = loc.start.line;
+  const col = loc.start.column || 1;
+  const lines = vueSource.replace(/\r\n/g, '\n').split('\n');
+  const parts = [`Page.vue:${line}:${col}: ${msg}`];
+  if (line >= 1 && line <= lines.length) {
+    const from = Math.max(1, line - 2);
+    const to = Math.min(lines.length, line + 2);
+    const gutter = String(to).length;
+    for (let i = from; i <= to; i++) {
+      parts.push(`${String(i).padStart(gutter, ' ')}| ${lines[i - 1]}`);
+      if (i === line) {
+        parts.push(`${' '.repeat(gutter)}| ${' '.repeat(Math.max(0, col - 1))}^`);
+      }
+    }
+  }
+  return parts.join('\n');
+}
+
+/**
  * 轻量 SFC 语法校验（parse + compileScript），用于合并后快速失败，避免完整 Vite 构建排队。
  */
 function validateVueSource(vueSource) {
@@ -1422,7 +1452,7 @@ function validateVueSource(vueSource) {
   }
   const { descriptor, errors } = parseSfc(vueSource, { filename: 'Page.vue' });
   if (errors && errors.length > 0) {
-    throw new Error(errors.map((e) => e.message || String(e)).join('\n'));
+    throw new Error(errors.map((e) => formatSfcError(e, vueSource)).join('\n\n'));
   }
   if (descriptor.scriptSetup || descriptor.script) {
     const compiled = compileScript(descriptor, {
@@ -1430,7 +1460,7 @@ function validateVueSource(vueSource) {
       inlineTemplate: false,
     });
     if (compiled.errors && compiled.errors.length > 0) {
-      throw new Error(compiled.errors.map((e) => (typeof e === 'string' ? e : e.message)).join('\n'));
+      throw new Error(compiled.errors.map((e) => formatSfcError(e, vueSource)).join('\n\n'));
     }
   }
   return { success: true };
