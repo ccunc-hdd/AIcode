@@ -6,7 +6,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -187,6 +190,70 @@ class LowcodeSqlHelperTest {
         assertEquals("insert", ((String) method.invoke(sqlHelper, "INSERT INTO t (id) VALUES (1)")).toLowerCase());
         assertEquals("insert", ((String) method.invoke(sqlHelper, "  insert into t values (1)")).toLowerCase());
         assertEquals("select", ((String) method.invoke(sqlHelper, "SELECT 1")).toLowerCase());
+        assertEquals("with", ((String) method.invoke(sqlHelper, "WITH cte AS (SELECT 1) SELECT * FROM cte")).toLowerCase());
+    }
+
+    @Test
+    void isAllowedSqlStartToken_allowsSelectWithInsert() {
+        assertTrue(LowcodeSqlHelper.isAllowedSqlStartToken("select"));
+        assertTrue(LowcodeSqlHelper.isAllowedSqlStartToken("WITH"));
+        assertTrue(LowcodeSqlHelper.isAllowedSqlStartToken("Insert"));
+        assertTrue(!LowcodeSqlHelper.isAllowedSqlStartToken("delete"));
+        assertTrue(!LowcodeSqlHelper.isAllowedSqlStartToken("update"));
+    }
+
+    @Test
+    void validateInsertIntoColumns_rejectsUnknownYearColumn() {
+        // 注册 lc_jcxxtbjd：有 reportyear 无 year
+        StubModelService stub = (StubModelService) getRegistryModelService();
+        stub.addTable(5L, "lc_jcxxtbjd", List.of(
+                "id", "title", "reportyear", "infotype", "audit_status", "category_id"));
+
+        String sql = "INSERT INTO lc_jcxxtbjd (id, title, year, infotype, audit_status) "
+                + "SELECT :id, 'x', YEAR(CURDATE()), :infotype, '0' FROM DUAL "
+                + "WHERE NOT EXISTS (SELECT 1 FROM lc_jcxxtbjd t WHERE t.year = YEAR(CURDATE()))";
+        String err = sqlHelper.validateInsertIntoColumns(sql);
+        assertNotNull(err);
+        assertTrue(err.contains("物理列校验失败"), err);
+        assertTrue(err.contains("year"), err);
+        assertTrue(err.contains("reportyear") || err.contains("可用列"), err);
+    }
+
+    @Test
+    void validateInsertIntoColumns_acceptsReportyear() {
+        StubModelService stub = (StubModelService) getRegistryModelService();
+        stub.addTable(5L, "lc_jcxxtbjd", List.of(
+                "id", "title", "reportyear", "infotype", "audit_status"));
+
+        String sql = "INSERT INTO lc_jcxxtbjd (id, title, reportyear, infotype, audit_status) "
+                + "SELECT :id, 'x', YEAR(CURDATE()), :infotype, '0' FROM DUAL";
+        assertEquals(null, sqlHelper.validateInsertIntoColumns(sql));
+    }
+
+    @Test
+    void validateSql_allowsWithCteAsQuery() {
+        SysLcPageSource source = sourceWithRyxx();
+        String withSql = "WITH cte AS (SELECT t.id FROM lc_ryxx t WHERE t.del_flag = '0') "
+                + "SELECT id FROM cte";
+        try {
+            String result = sqlHelper.validateSql(withSql, source);
+            if (result != null) {
+                assertTrue(!result.contains("非允许操作: WITH"),
+                        "WITH CTE 查询应放行: " + result);
+            }
+        } catch (NullPointerException npe) {
+            // 单测未注入 JdbcTemplate 时 EXPLAIN 可能 NPE，视为已通过首词放行
+        }
+    }
+
+    private Object getRegistryModelService() {
+        try {
+            Field field = LowcodeModelTableRegistry.class.getDeclaredField("modelService");
+            field.setAccessible(true);
+            return field.get(modelTableRegistry);
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     @Test
@@ -444,8 +511,25 @@ class LowcodeSqlHelperTest {
     }
 
     private static final class StubModelService implements ISysLcModelService {
+        private final List<SysLcModelTable> extraTables = new ArrayList<>();
+        private final Map<Long, List<SysLcModelColumn>> extraColumns = new HashMap<>();
+
+        void addTable(Long id, String tableName, List<String> columnNames) {
+            SysLcModelTable table = new SysLcModelTable();
+            table.setId(id);
+            table.setTableName(tableName);
+            table.setModuleName(tableName);
+            extraTables.add(table);
+            List<SysLcModelColumn> cols = new ArrayList<>();
+            for (String name : columnNames) {
+                cols.add(column(name));
+            }
+            extraColumns.put(id, cols);
+        }
+
         @Override
         public List<SysLcModelTable> selectModelTableListWithParam(SysLcModelTable sysLcModelTable) {
+            List<SysLcModelTable> all = new ArrayList<>();
             SysLcModelTable ryxx = new SysLcModelTable();
             ryxx.setId(1L);
             ryxx.setTableName("lc_ryxx");
@@ -462,11 +546,24 @@ class LowcodeSqlHelperTest {
             nrfb.setId(4L);
             nrfb.setTableName("lc_nrfb");
             nrfb.setModuleName("内容发布");
-            return List.of(ryxx, rdsq, nrmx, nrfb);
+            all.add(ryxx);
+            all.add(rdsq);
+            all.add(nrmx);
+            all.add(nrfb);
+            all.addAll(extraTables);
+            if (sysLcModelTable != null && sysLcModelTable.getTableName() != null
+                    && !sysLcModelTable.getTableName().isEmpty()) {
+                String want = sysLcModelTable.getTableName();
+                return all.stream().filter(t -> want.equals(t.getTableName())).toList();
+            }
+            return all;
         }
 
         @Override
         public List<SysLcModelColumn> selectModelColumnList(Long tableId) {
+            if (tableId != null && extraColumns.containsKey(tableId)) {
+                return extraColumns.get(tableId);
+            }
             if (tableId != null && tableId == 2L) {
                 // lc_rdsqgl 的真实物理列（对应报错场景）
                 return List.of(

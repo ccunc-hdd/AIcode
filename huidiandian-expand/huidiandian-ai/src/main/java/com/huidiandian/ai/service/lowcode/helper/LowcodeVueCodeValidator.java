@@ -144,6 +144,10 @@ public class LowcodeVueCodeValidator {
             if (StringUtils.isNotEmpty(redundantQueryError)) {
                 return redundantQueryError;
             }
+            String lcListSlotError = detectLcListInnerSlots(template);
+            if (StringUtils.isNotEmpty(lcListSlotError)) {
+                return lcListSlotError;
+            }
 
             Matcher formMatcher = LC_FORM_PATTERN.matcher(template);
             while (formMatcher.find()) {
@@ -283,6 +287,36 @@ public class LowcodeVueCodeValidator {
         return null;
     }
 
+    /**
+     * 一键编写禁止 lc-list 自定义插槽（#card/#toolbar 等），须自闭合。
+     */
+    private String detectLcListInnerSlots(String template) {
+        if (StringUtils.isEmpty(template) || !LC_LIST_PATTERN.matcher(template).find()) {
+            return null;
+        }
+        Matcher blockMatcher = LC_LIST_BLOCK_PATTERN.matcher(template);
+        while (blockMatcher.find()) {
+            String block = blockMatcher.group();
+            if (!block.contains("</lc-list")) {
+                continue;
+            }
+            int openEnd = block.indexOf('>');
+            if (openEnd < 0 || openEnd >= block.length() - 1) {
+                continue;
+            }
+            // 自闭合 <lc-list ... /> 的 '>' 前是 '/'
+            if (block.charAt(openEnd - 1) == '/') {
+                continue;
+            }
+            String body = block.substring(openEnd + 1, block.lastIndexOf("</")).trim();
+            if (StringUtils.isNotEmpty(body)) {
+                return "检测到 lc-list 内含插槽或子节点：一键编写禁止自定义插槽（#card/#toolbar/#operation/#tree-aside 等），"
+                        + "请改为自闭合 <lc-list ... />，卡片由组件内置渲染。";
+            }
+        }
+        return null;
+    }
+
     private String extractPropValue(String attrs, String propName) {
         if (StringUtils.isEmpty(attrs)) {
             return null;
@@ -337,6 +371,12 @@ public class LowcodeVueCodeValidator {
         Matcher matcher = constDeclPattern.matcher(script);
         Set<String> seen = new LinkedHashSet<>();
         while (matcher.find()) {
+            // 与 deduplicateConstDeclarations 一致：仅检顶层；函数内同名局部变量合法
+            int blockStart = script.lastIndexOf('\n', matcher.start());
+            blockStart = blockStart < 0 ? 0 : blockStart + 1;
+            if (LowcodeVueTextUtil.braceDepthAt(script, blockStart) != 0) {
+                continue;
+            }
             String name = matcher.group(1);
             if (!seen.add(name)) {
                 return "Script 存在重复声明 const " + name + "，请删除多余声明";

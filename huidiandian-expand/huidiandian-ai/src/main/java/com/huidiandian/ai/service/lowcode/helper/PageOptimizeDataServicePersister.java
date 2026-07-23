@@ -446,14 +446,14 @@ public class PageOptimizeDataServicePersister {
     /**
      * 页面已引用但草稿未落库时，生成「只补 ```json```」重试提示（面向业务用户：系统自动补齐，无需改需求表述）。
      */
-    static String buildMissingCodesBackfillPrompt(List<String> missingCodes, String priorUserPrompt) {
+    public static String buildMissingCodesBackfillPrompt(List<String> missingCodes, String priorUserPrompt) {
         return buildMissingCodesBackfillPrompt(missingCodes, priorUserPrompt, null);
     }
 
     /**
      * @param priorValidationErrors 本轮已失败的 code→原因（如 Unknown column），须写入提示供修正
      */
-    static String buildMissingCodesBackfillPrompt(List<String> missingCodes, String priorUserPrompt,
+    public static String buildMissingCodesBackfillPrompt(List<String> missingCodes, String priorUserPrompt,
             Map<String, String> priorValidationErrors) {
         StringBuilder sb = new StringBuilder();
         // 禁止粘贴完整 userPrompt（常含整页 Vue，易导致超大请求/断连）；仅保留短摘要作上下文
@@ -486,10 +486,14 @@ public class PageOptimizeDataServicePersister {
         }
         sb.append("规则：\n")
                 .append("- 表名/列名只能来自用户提示「2.4」白名单；白名单无 del_flag/year/reportyear 等列时禁止写入 SQL；\n")
-                .append("- 编码名含 find/Infotype/Category/分类：可用 SELECT（业务表或 sys_category_tree，")
-                .append("category_type={业务表}_{字段}），只选真实存在的列（如 id、node_name）；\n")
+                .append("- 年度列禁止默认写 year：白名单有 reportyear 则用 reportyear，须逐字抄写 2.4；\n")
+                .append("- 编码名含 find/Infotype/Category/分类/Path/path：SELECT 必须查 sys_category_tree（")
+                .append("category_type={业务表}_{字段}），返回 id/node_name；")
+                .append("禁止 SELECT id FROM 业务表 WHERE category_id=:categoryId 冒充查分类树；")
+                .append("需要祖先路径时可用 WITH RECURSIVE ... SELECT（允许 CTE），禁止 WITH 后接 DELETE/UPDATE/DDL；\n")
                 .append("- 编码名含 ensure/default/init/写入/insert：用 INSERT ... SELECT :id ... FROM DUAL")
                 .append(" WHERE NOT EXISTS；主键列 id 值为 :id；年度/类型列名以 2.4 为准；\n")
+                .append("- 用户要「两个服务」时，一次数组须同时给出 SELECT+INSERT，禁止只补一条；\n")
                 .append("- 禁止 DELETE/UPDATE/DDL；参数用 :paramName；须含 name/code/customSql/reqParamsJson/resParamsJson。\n");
         return sb.toString();
     }

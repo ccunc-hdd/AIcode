@@ -82,6 +82,8 @@ public class LowcodeVueScriptFixer {
         normalized = LowcodeVueTextUtil.repairOrphanReactiveOpenings(normalized);
         // 对象字面量未闭合就写入语句（如 queryParams={...x, fetchData()}）→ Vite expected ","
         normalized = LowcodeVueTextUtil.repairStatementIntrudingObjectLiterals(normalized);
+        // 顶层重复 const（如 const map = {...}）确定性去重，避免烧 AI 修复轮次
+        normalized = LowcodeVueTextUtil.deduplicateConstDeclarations(normalized);
 
         return normalized;
     }
@@ -92,6 +94,8 @@ public class LowcodeVueScriptFixer {
         }
         // 确定性去掉 lc-list 上禁止的 show-search=false（AI 常误关内置查询面板）
         template = LowcodeVueTextUtil.stripForbiddenLcListShowSearchFalse(template);
+        // 确定性去掉 lc-list 内部插槽（#card/#toolbar 等），统一自闭合
+        template = LowcodeVueTextUtil.stripLcListInnerSlots(template);
         // 确定性去掉 lc-list 外部多余查询区（AI 常手写 el-form + queryParams）
         template = LowcodeVueTextUtil.stripRedundantPageLevelQueryFormsOutsideLcList(template);
         // 确定性去掉 show-tree 时外层空白侧栏占位（AI 常再画 zone-left_tree 空壳）

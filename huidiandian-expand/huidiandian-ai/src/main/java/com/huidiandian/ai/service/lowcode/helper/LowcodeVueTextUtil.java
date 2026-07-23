@@ -6,6 +6,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -180,20 +181,65 @@ public final class LowcodeVueTextUtil {
             return "";
         }
         if ("template".equalsIgnoreCase(blockName)) {
-            int start = source.toLowerCase().indexOf("<template");
-            int end = source.toLowerCase().lastIndexOf("</template>");
-            if (start >= 0 && end > start) {
-                int startTagClose = source.indexOf('>', start);
-                if (startTagClose >= 0 && startTagClose < end) {
-                    return source.substring(startTagClose + 1, end).trim();
-                }
-            }
-            return "";
+            return extractRootTemplateInner(source);
         }
         Pattern pattern = Pattern.compile("<" + blockName + "[^>]*>([\\s\\S]*?)</" + blockName + ">",
                 Pattern.CASE_INSENSITIVE);
         Matcher matcher = pattern.matcher(source);
         return matcher.find() ? matcher.group(1).trim() : "";
+    }
+
+    private static final Pattern TEMPLATE_TAG_PATTERN = Pattern.compile(
+            "</?template\\b[^>]*>", Pattern.CASE_INSENSITIVE);
+
+    /**
+     * 提取 SFC 根 {@code <template>} 内文。按开闭标签深度匹配，避免：
+     * <ul>
+     *   <li>插槽 {@code <template #xxx>} 的 {@code </template>} 被当成根闭合；</li>
+     *   <li>{@code lastIndexOf} 吃进 AI 尾部重复的 {@code </template>}，把合法根闭合吞进内文，
+     *       重建后触发 Vite {@code Invalid end tag}。</li>
+     * </ul>
+     */
+    static String extractRootTemplateInner(String source) {
+        if (StringUtils.isEmpty(source)) {
+            return "";
+        }
+        String lower = source.toLowerCase(Locale.ROOT);
+        int start = lower.indexOf("<template");
+        if (start < 0) {
+            return "";
+        }
+        int startTagClose = source.indexOf('>', start);
+        if (startTagClose < 0) {
+            return "";
+        }
+        int scriptIdx = lower.indexOf("<script");
+        int scanEnd = scriptIdx >= 0 ? scriptIdx : source.length();
+        if (scanEnd <= start) {
+            return "";
+        }
+        Matcher matcher = TEMPLATE_TAG_PATTERN.matcher(source);
+        matcher.region(start, scanEnd);
+        int depth = 0;
+        int innerStart = startTagClose + 1;
+        while (matcher.find()) {
+            String tag = matcher.group();
+            boolean closing = tag.length() >= 2 && tag.charAt(1) == '/';
+            boolean selfClosing = tag.length() >= 2 && tag.charAt(tag.length() - 2) == '/';
+            if (closing) {
+                depth--;
+                if (depth == 0) {
+                    return source.substring(innerStart, matcher.start()).trim();
+                }
+            } else if (selfClosing) {
+                if (depth == 0) {
+                    return "";
+                }
+            } else {
+                depth++;
+            }
+        }
+        return "";
     }
 
     private static final Pattern STYLE_BLOCK_PATTERN = Pattern.compile("<style[^>]*>[\\s\\S]*?</style>",
@@ -2909,6 +2955,35 @@ public final class LowcodeVueTextUtil {
     }
 
     /**
+     * 去掉 lc-list 内部全部插槽/子节点，统一改为自闭合标签。
+     * <p>
+     * 一键编写禁止自定义 {@code #card}/{@code #toolbar} 等插槽；AI 常写后触发 Vite Invalid end tag。
+     * 卡片外观由 LcList 内置渲染。
+     */
+    public static String stripLcListInnerSlots(String template) {
+        if (StringUtils.isEmpty(template) || !LC_LIST_TAG.matcher(template).find()) {
+            return template;
+        }
+        Matcher matcher = LC_LIST_WITH_BODY.matcher(template);
+        StringBuffer sb = new StringBuffer();
+        boolean changed = false;
+        while (matcher.find()) {
+            String attrs = matcher.group(1) != null ? matcher.group(1) : "";
+            if (attrs.endsWith("/")) {
+                attrs = attrs.substring(0, attrs.length() - 1);
+            }
+            String replacement = "<lc-list" + attrs + " />";
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(replacement));
+            changed = true;
+        }
+        if (!changed) {
+            return template;
+        }
+        matcher.appendTail(sb);
+        return sb.toString().replaceAll("(\\r?\\n){3,}", "\n\n");
+    }
+
+    /**
      * 去掉 lc-list 上禁止的 {@code show-search=false} / {@code :show-search="false"} 等写法。
      * <p>
      * lc-list 内置查询面板默认开启；AI 常误关后外挂查询栏，静态校验会失败。确定性删除该属性即可恢复默认。
@@ -3026,6 +3101,11 @@ public final class LowcodeVueTextUtil {
 
     private static final Pattern LC_LIST_BLOCK = Pattern.compile(
             "<lc-list\\b(?:[^>\"']|\"[^\"]*\"|'[^']*')*(?:/>|>[\\s\\S]*?</lc-list\\s*>)",
+            Pattern.CASE_INSENSITIVE);
+
+    /** 带正文的 lc-list（非自闭合），用于剥离插槽 */
+    private static final Pattern LC_LIST_WITH_BODY = Pattern.compile(
+            "<lc-list\\b((?:[^>\"']|\"[^\"]*\"|'[^']*')*)>[\\s\\S]*?</lc-list\\s*>",
             Pattern.CASE_INSENSITIVE);
 
     /** show-tree / :show-tree / showTree（排除 =false，由配套 FALSE 模式过滤） */

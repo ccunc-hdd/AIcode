@@ -331,6 +331,29 @@ export function usePageOptimize({
     });
   }
 
+  /** 将文本插入需求框光标处（模块字段描述等短文本） */
+  function insertTextAtCursor(insertText) {
+    if (!insertText) return;
+    const inputEl = requirementInputRef.value?.$el?.querySelector('textarea');
+    if (!inputEl || typeof inputEl.selectionStart !== 'number') {
+      optimizeDialog.requirement = (optimizeDialog.requirement || '') + insertText;
+      return;
+    }
+    const startPos = inputEl.selectionStart;
+    const endPos = inputEl.selectionEnd;
+    const text = optimizeDialog.requirement || '';
+    optimizeDialog.requirement = text.slice(0, startPos) + insertText + text.slice(endPos);
+    nextTick(() => {
+      inputEl.focus();
+      const newPos = startPos + insertText.length;
+      inputEl.setSelectionRange(newPos, newPos);
+    });
+  }
+
+  function handleOptimizeFieldInsert(insertText) {
+    insertTextAtCursor(insertText);
+  }
+
   function handleOptimizeDataServiceClick(service) {
     optimizeDialog.selectedServiceKey = service.key;
     insertCodeToRequirement(`数据服务[${service.code}] `);
@@ -1088,6 +1111,7 @@ export function usePageOptimize({
     handlePageOptimize,
     handleOptimizeComponentClick,
     handleOptimizeDataServiceClick,
+    handleOptimizeFieldInsert,
     submitPageOptimize,
     acceptOptimizeChanges,
     rejectOptimizeChanges,

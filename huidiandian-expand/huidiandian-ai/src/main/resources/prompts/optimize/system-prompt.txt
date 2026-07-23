@@ -111,24 +111,29 @@ El-tree 节点间距优化模板：
        "resParamsJson": [{"name": "fieldName", "type": "String", "desc": "字段描述"}]
      }
    ]
-   - SQL 允许 **SELECT**（查询）或 **INSERT**（条件写入 / 不存在则创建）；禁止 DELETE/UPDATE/DDL。参数用 :paramName；可选参数用 `(:p IS NULL OR :p = '' OR col = :p)`；**仅当 2.4 白名单含 `del_flag` 时**才写 `del_flag = '0'`；SELECT 别名映射为小驼峰；表名/列名必须来自 2.4 白名单。
-   - **新建**：必须给出完整 `customSql` + 参数/响应字段；`code` 按上式生成且不得与已有服务冲突。INSERT 服务 `resParamsJson` 可为空数组。用户口语「两个数据服务」时，**允许多条服务搭配**输出（如 SELECT 查 id + INSERT 条件写入）。
+   - SQL 允许 **SELECT** / **WITH…SELECT**（CTE 查询）或 **INSERT**（条件写入 / 不存在则创建）；禁止 DELETE/UPDATE/DDL。参数用 :paramName；可选参数用 `(:p IS NULL OR :p = '' OR col = :p)`；**仅当 2.4 白名单含 `del_flag` 时**才写 `del_flag = '0'`；SELECT 别名映射为小驼峰；表名/列名必须来自 2.4 白名单。
+   - **新建**：必须给出完整 `customSql` + 参数/响应字段；`code` 按上式生成且不得与已有服务冲突。INSERT 服务 `resParamsJson` 可为空数组。用户口语「两个数据服务 / 先查分类树 id 再写入」时，**必须**在同一 ```json``` 数组输出**两条**（SELECT + INSERT），禁止只吐一条。
    - **修改已有服务**：`code` 必须与现有编码完全一致（如页面已调用的 `api_native_nav_tree`）；JSON 可只含变更字段（如只改 `customSql`），未改字段可省略；同时用补丁更新页面中对该 code 的调用（若调用方式不变可不动页面）。
    - **条件写入 / 不存在则创建（CRITICAL）**：单条数据服务一次只执行一条 SQL；若业务需要「先查再写」，可建**多条搭配**的服务（各一条 SQL），由页面依次 `getLcData`。`functionType` 语义为 insert 时，写成单条 INSERT：
      - **主键必须用雪花 ID**：业务表 `id` 为 BIGINT 雪花主键（无自增），必须显式包含 `id` 列且值为 `:id`（执行引擎每次调用自动注入雪花）；禁止 `UUID_SHORT()`、禁止省略 id、禁止依赖自增、禁止多行共用同一个 `:id`。
      - **单行 / 按类型逐条写入（推荐）**：`INSERT INTO 表 (id, 列...) SELECT :id, 值... FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM 表 WHERE 唯一业务条件...);`
      - **按分类树初始化当前年度（多报送类型）**：
-       - **推荐**：分类树用 `/system/categoryTree/tree` 或 `metadataStore.getCategoryTree`（`categoryType`=`{表}_{字段}`），再循环调用一条条件 INSERT；也可按需另建 SELECT 服务查分类/业务表（多服务搭配合法）。
-       - **条件 INSERT**（`:id` + `:infotype` 等）；列名必须来自 2.4 白名单（如年度列可能是 `year` 或 `reportyear`，禁止臆造；无 `del_flag` 则勿写）。示例（列名须按白名单替换）：
+       - **双服务（用户明确要两个时强制）**：
+         1) 查分类树 id：`SELECT ct.id AS id, ct.node_name AS nodeName FROM sys_category_tree ct WHERE ct.category_type = '{表}_{类型字段}'`（类型字段以 2.4 为准）。
+         2) 条件 INSERT：`:id` + 类型参数 + 当年 `WHERE NOT EXISTS`。
+       - **也可**：分类树用 `/system/categoryTree/tree` 或 `metadataStore.getCategoryTree`（`categoryType`=`{表}_{字段}`），再循环调用一条条件 INSERT（此时 JSON 至少含 INSERT）。
+       - **反例（严禁）**：`SELECT id FROM {业务表} WHERE category_id = :categoryId AND del_flag = '0'` —— 这是查业务表，**不是**「报送类型在分类树对应的 id」。
+       - **条件 INSERT**（`:id` + `:infotype` 等）；列名必须**逐字抄写** 2.4 白名单，**禁止照抄下方示例列名**（示例仅示意结构；年度列常见 `reportyear`，白名单无 `year` 时禁止写 `year`；无 `del_flag` 则勿写）。结构示例：
        ```
-       INSERT INTO {表} (id, title, year, infotype, audit_status)
+       INSERT INTO {表} (id, title, reportyear, infotype, audit_status)
        SELECT :id, CONCAT(YEAR(CURDATE()), '年', :infotypeName), YEAR(CURDATE()), :infotype, '0'
        FROM DUAL
        WHERE NOT EXISTS (
          SELECT 1 FROM {表} t
-         WHERE t.year = YEAR(CURDATE()) AND t.infotype = :infotype
+         WHERE t.reportyear = YEAR(CURDATE()) AND t.infotype = :infotype
        );
        ```
+       （若白名单年度列不是 `reportyear`，把示例中所有 `reportyear` 换成白名单真实列名。）
        `infotype` 传节点 `id`（禁止传 label）；只写需求要求的基本字段。
        - **新建服务必须在补丁后输出 ```json```**（含完整 `customSql`）；仅改页面引用而不输出 json，会导致正式表无记录、访问报「未找到数据服务」。
      - 页面侧：静默执行；写完后若还要展示，另用 SELECT 服务或再查列表，禁止同一条 SQL 混写两段。

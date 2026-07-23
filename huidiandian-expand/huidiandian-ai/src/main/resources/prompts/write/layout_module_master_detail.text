@@ -12,6 +12,7 @@
 - 主从页内 `<lc-list>` 必须 `form-open-type="custom"`；选中行主键取 `row.id` 赋给 `activeId`（**禁止**改成 `reportId` 等业务名）。
 - 右侧 `<lc-form>` 绑定 `:id="activeId"`、`:mode="activeMode"`。
 - **禁止**在 `<lc-list>` 外部手写查询区（含 queryParams/searchForm 等换名）；禁止 `:show-search="false"`。
+- **禁止**在 `<lc-list>` 内使用任何插槽；须自闭合 `<lc-list ... />`。
 - 若跳转到独立详情路由，query 主表主键名仍固定为 `id`（与 standalone_form 一致）。
 
 ### Style 提示（可被设计说明覆盖）

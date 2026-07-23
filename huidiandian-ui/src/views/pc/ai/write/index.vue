@@ -861,6 +861,11 @@
               </div>
             </el-tab-pane>
 
+            <el-tab-pane name="modules" label="模块字段">
+              <div class="optimize-tab-hint">选择模块后点击字段，可在下方需求框插入「模块名(表名)的字段中文(字段英文)」</div>
+              <ModuleFieldInsertPanel @insert="handleOptimizeFieldInsert" />
+            </el-tab-pane>
+
             <el-tab-pane v-if="optimizeHistory.length > 0" name="history">
               <template #label>
                 优化历史
@@ -902,7 +907,7 @@
               v-model="optimizeDialog.requirement"
               type="textarea"
               :rows="8"
-              placeholder="请输入修改需求；可写「新建统计接口」「修改数据服务[编码] 的 SQL」等。可切换上方 Tabs 点击标签插入页面代码或数据服务编码，并说明用途（如静默执行、控制显隐、展示数据等）..."
+              placeholder="请输入修改需求；可写「新建统计接口」「修改数据服务[编码] 的 SQL」等。可切换上方 Tabs 点击标签插入页面代码、数据服务编码或模块字段描述，并说明用途（如静默执行、控制显隐、展示数据等）..."
             />
           </div>
 
@@ -991,6 +996,7 @@ import JSZip from 'jszip';
 import ApiTestDialog from '@/components/lowCode/ApiTestDialog';
 import DataServiceDialog from '@/components/lowCode/DataServiceDialog';
 import SmartWriteDataServiceDialog from '@/components/lowCode/SmartWriteDataServiceDialog';
+import ModuleFieldInsertPanel from '@/components/lowCode/ModuleFieldInsertPanel.vue';
 import MonacoEditor from '@/components/lowCode/MonacoEditor.vue';
 import DataServiceSqlDiffDialog from '@/components/lowCode/DataServiceSqlDiffDialog.vue';
 import DataServiceRollbackDialog from '@/components/lowCode/DataServiceRollbackDialog.vue';
@@ -1604,6 +1610,7 @@ const {
   handlePageOptimize,
   handleOptimizeComponentClick,
   handleOptimizeDataServiceClick,
+  handleOptimizeFieldInsert,
   submitPageOptimize,
   acceptOptimizeChanges,
   rejectOptimizeChanges,

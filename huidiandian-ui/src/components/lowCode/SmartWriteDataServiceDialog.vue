@@ -42,16 +42,16 @@
                   :key="`${group.moduleId}-${col.columnName}`"
                   type="info"
                   class="field-tag"
-                  :title="col.columnComment || col.columnName"
-                  @click="insertFieldToRequirement(group.moduleName, col.columnComment || col.columnName)"
+                  :title="fieldTagTitle(group, col)"
+                  @click="insertFieldToRequirement(group, col)"
                 >
-                  {{ col.columnComment || col.columnName }}
+                  {{ fieldTagLabel(col) }}
                 </el-tag>
                 <span v-if="!group.columns.length" class="module-placeholder">该模块暂无字段</span>
               </div>
             </div>
           </div>
-          <div class="field-hint">点击字段可插入「模块名的字段名」到下方功能需求说明中</div>
+          <div class="field-hint">点击字段可插入「模块名(表名)的字段中文(字段英文)」到下方功能需求说明中</div>
         </el-form-item>
 
         <el-form-item label="功能需求说明" prop="requirementDesc">
@@ -60,7 +60,7 @@
             v-model="form.requirementDesc"
             type="textarea"
             :rows="6"
-            placeholder="请描述该数据服务需要实现的查询/写入逻辑，可点击上方字段名称插入字段..."
+            placeholder="请描述该数据服务需要实现的查询/写入逻辑，可点击上方字段插入「模块名(表名)的字段中文(字段英文)」..."
           />
           <div class="field-hint">
             功能类型由 AI 根据需求说明自动识别，无需手动选择
@@ -288,11 +288,43 @@ async function loadSelectedModuleColumns() {
   }
 }
 
-/** 将「模块中文名的字段中文名」插入到功能需求说明光标处 */
-function insertFieldToRequirement(moduleName, fieldLabel) {
-  if (!fieldLabel) return;
-  const modLabel = (moduleName || '').trim();
-  const insertText = modLabel ? `${modLabel}的${fieldLabel}` : fieldLabel;
+function fieldTagLabel(col) {
+  const en = (col?.columnName || '').trim();
+  const zh = (col?.columnComment || '').trim();
+  if (zh && en && zh !== en) {
+    return `${zh} (${en})`;
+  }
+  return zh || en;
+}
+
+function fieldTagTitle(group, col) {
+  const table = (group?.tableName || '').trim();
+  const label = fieldTagLabel(col);
+  return table ? `${table}.${col?.columnName || ''} · ${label}` : label;
+}
+
+/** 插入「模块名(表名)的字段中文(字段英文)」，供 AI 识别物理表/列 */
+function buildFieldInsertText(group, col) {
+  const mod = (group?.moduleName || '').trim();
+  const table = (group?.tableName || '').trim();
+  const en = (col?.columnName || '').trim();
+  const zh = (col?.columnComment || '').trim();
+  if (!en && !zh) return '';
+
+  const modPart = mod && table ? `${mod}(${table})` : (mod || table);
+  let fieldPart;
+  if (zh && en && zh !== en) {
+    fieldPart = `${zh}(${en})`;
+  } else {
+    fieldPart = zh || en;
+  }
+  return modPart ? `${modPart}的${fieldPart}` : fieldPart;
+}
+
+/** 将字段描述插入到功能需求说明光标处 */
+function insertFieldToRequirement(group, col) {
+  const insertText = buildFieldInsertText(group, col);
+  if (!insertText) return;
   const inputEl = requirementInputRef.value?.$el?.querySelector('textarea')
     || requirementInputRef.value?.ref
     || requirementInputRef.value?.textarea;

@@ -98,6 +98,91 @@ class LowcodeVueCompileGateTest {
     assertTrue(deduped.contains("const treeProps"));
   }
 
+  @Test
+  void deduplicateConstDeclarations_removesDuplicateTopLevelMapLiteral() {
+    // W3 常见：多处 dict/状态映射都叫 const map = {...}，顶层重复会触发 Vite Identifier already declared
+    String script = """
+        const map = { normal: '普通', important: '重要' };
+        const loadData = async () => {};
+        const map = { draft: '草稿', published: '已发布' };
+        """;
+    String deduped = LowcodeVueTextUtil.deduplicateConstDeclarations(script);
+    assertEquals(1, countOccurrences(deduped, "const map"));
+    assertTrue(deduped.contains("draft"));
+    assertFalse(deduped.contains("normal"));
+    assertTrue(deduped.contains("const loadData"));
+  }
+
+  @Test
+  void detectDuplicateConstDeclarations_ignoresSameNameLocalsInDifferentFunctions() {
+    LowcodeVueCodeValidator validator = new LowcodeVueCodeValidator();
+    String vue = """
+        <template><div /></template>
+        <script setup>
+        const fnA = () => {
+          const map = { a: 1 };
+          return map;
+        };
+        const fnB = () => {
+          const map = { b: 2 };
+          return map;
+        };
+        </script>
+        """;
+    // 函数内同名局部变量合法，不应因顶层重复门禁误杀
+    assertEquals(LowcodeAgentConstants.VUE_VALIDATE_SUCCESS,
+        validator.validateGeneratedVue(vue, null, null, null, null));
+  }
+
+  @Test
+  void normalizeGeneratedScript_dedupesTopLevelDuplicateMap() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String script = """
+        const map = { normal: '普通' };
+        const map = { draft: '草稿' };
+        """;
+    String normalized = fixer.normalizeGeneratedScript(script, "<div/>", null, null, null, null, null, null, null, null);
+    assertEquals(1, countOccurrences(normalized, "const map"));
+    assertTrue(normalized.contains("draft"));
+  }
+
+  @Test
+  void extractVueBlock_template_ignoresNestedSlotAndTrailingDuplicateClosings() {
+    // 复现 Vite Invalid end tag：插槽 </template> + AI 尾部重复闭合被 lastIndexOf 吞进内文
+    String vue = """
+        <template>
+        <div class="page">
+          <lc-list table-name="lc_demo">
+            <template #card="{ row }">
+              <el-card>{{ row.title }}</el-card>
+            </template>
+          </lc-list>
+        </div>
+        </template>
+              </lc-list>
+            </div>
+          </div>
+        </template>
+
+        <script setup>
+        const x = 1;
+        </script>
+        """;
+    String template = LowcodeVueTextUtil.extractVueBlock(vue, "template");
+    assertTrue(template.contains("<template #card"));
+    assertTrue(template.contains("</lc-list>"));
+    // 内文只保留插槽的一处 </template>，不含被吞进的根闭合
+    assertEquals(1, countOccurrences(template.toLowerCase(), "</template>"));
+
+    String rebuilt = "<template>\n" + template + "\n</template>\n\n<script setup>\nconst x = 1;\n</script>\n";
+    assertEquals(2, countOccurrences(rebuilt.toLowerCase(), "</template>"));
+    int rootClose = rebuilt.toLowerCase().indexOf("</template>",
+        rebuilt.toLowerCase().indexOf("</template>") + 1);
+    String afterRootClose = rebuilt.substring(rootClose + "</template>".length());
+    assertFalse(afterRootClose.contains("</lc-list>"));
+    assertFalse(afterRootClose.contains("</div>"));
+  }
+
   private static int countOccurrences(String text, String sub) {
     int count = 0;
     int idx = 0;
@@ -699,6 +784,42 @@ class LowcodeVueCompileGateTest {
     assertFalse(fixed.contains("searchForm"), fixed);
     assertTrue(fixed.contains("#toolbar"), fixed);
     assertTrue(fixed.contains("导出"), fixed);
+  }
+
+  @Test
+  void stripLcListInnerSlots_convertsSlottedListToSelfClosing() {
+    String template = """
+          <div>
+            <lc-list
+              table-name="lc_demo"
+              view-type="card"
+            >
+              <template #card="{ row }">
+                <el-card>{{ row.title }}</el-card>
+              </template>
+            </lc-list>
+          </div>
+        """;
+    String fixed = LowcodeVueTextUtil.stripLcListInnerSlots(template);
+    assertFalse(fixed.contains("#card"), fixed);
+    assertFalse(fixed.contains("</lc-list>"), fixed);
+    assertTrue(fixed.contains("<lc-list"), fixed);
+    assertTrue(fixed.contains("table-name=\"lc_demo\""), fixed);
+    assertTrue(fixed.matches("(?s).*<lc-list\\b[^>]*/>.*"), fixed);
+  }
+
+  @Test
+  void normalizeTemplateFormBindings_stripsLcListSlots() {
+    LowcodeVueScriptFixer fixer = new LowcodeVueScriptFixer();
+    String template = """
+          <lc-list table-name="lc_test">
+            <template #toolbar><el-button>导出</el-button></template>
+          </lc-list>
+        """;
+    String fixed = fixer.normalizeTemplateFormBindings(template, null);
+    assertFalse(fixed.contains("#toolbar"), fixed);
+    assertTrue(fixed.contains("<lc-list"), fixed);
+    assertTrue(fixed.contains("/>"), fixed);
   }
 
   @Test

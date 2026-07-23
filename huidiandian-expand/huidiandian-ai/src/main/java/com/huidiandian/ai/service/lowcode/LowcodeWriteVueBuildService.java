@@ -153,6 +153,7 @@ public class LowcodeWriteVueBuildService {
                 + "待办必须使用 lc-todo-list，操作历史必须使用 lc-audit-record。"
                 + "禁止 Mock 数据区 el-table/el-input。禁止参考任何已有 Vue 源码。"
                 + "lc-list 已内置查询过滤面板，禁止在 lc-list 外部再手写 el-form/queryParams（含 searchForm/filterForm 等换名）查询栏，禁止 :show-search=\"false\"。"
+                + "【lc-list 插槽 CRITICAL】禁止在 <lc-list> 内使用任何插槽（#card/#toolbar/#operation/#tree-aside 等）；必须写成自闭合 <lc-list ... />，卡片由组件内置渲染。"
                 + "【左树 CRITICAL】lc-list 开启 show-tree 时，禁止再生成外层空侧栏（.zone-left_tree/.zone-left_nav/left-panel 等仅占位的空 div）；左树只走内置 show-tree。"
                 + "禁止生成无子节点内容的空白 zone-* 侧栏占位区。"
                 + "禁止 import echarts、禁止 router.push，跳转请用 lc-button-link。"
@@ -235,6 +236,8 @@ public class LowcodeWriteVueBuildService {
                 script = LowcodeVueTextUtil.hoistPropsAndEmits(script);
                 script = LowcodeVueTextUtil.hoistLateConstDeclarationsBeforeFirstUse(script);
                 script = LowcodeVueTextUtil.finalizeQueryParamsBinding(script, template);
+                // hoist/finalize 可能再注入声明，末尾再去重一次顶层重复 const
+                script = LowcodeVueTextUtil.deduplicateConstDeclarations(script);
 
                 StringBuilder sb = new StringBuilder();
                 if (StringUtils.isNotEmpty(template)) {

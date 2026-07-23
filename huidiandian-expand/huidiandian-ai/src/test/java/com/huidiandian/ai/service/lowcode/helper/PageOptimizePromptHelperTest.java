@@ -176,6 +176,9 @@ class PageOptimizePromptHelperTest {
                 || expandSystem.contains("雪花"));
         assertTrue(expandSystem.contains("非开发用户口语") || expandSystem.contains("平台能力映射"));
         assertTrue(expandSystem.contains("两个数据服务") || expandSystem.contains("查分类树"));
+        assertTrue(expandSystem.contains("必须列满两条") || expandSystem.contains("禁止合并成一条"));
+        assertTrue(expandSystem.contains("查业务表") || expandSystem.contains("冒充"));
+        assertFalse(expandSystem.contains("禁止拆成先查后写两段"));
 
         String expandUser = helper.buildExpandUserPrompt("过滤null字符串", "- 区块: list", "标题[title]");
         assertTrue(expandUser.contains("模板展示"));
@@ -183,6 +186,7 @@ class PageOptimizePromptHelperTest {
         assertTrue(expandUser.contains("JOIN") || expandUser.contains("sys_category_tree")
                 || expandUser.contains("级联/下拉/单选"));
         assertTrue(expandUser.contains("两个数据服务") || expandUser.contains("平台能力映射"));
+        assertTrue(expandUser.contains("必须列两条") || expandUser.contains("sys_category_tree"));
 
         String system = helper.getSystemPrompt();
         assertTrue(system.contains("展示空值 / 字符串 null"));
@@ -195,6 +199,8 @@ class PageOptimizePromptHelperTest {
         assertTrue(system.contains(":id") || system.contains("雪花"));
         assertTrue(system.contains("INSERT"));
         assertTrue(system.contains("口语") || system.contains("两个数据服务"));
+        assertTrue(system.contains("必须") && system.contains("两条"));
+        assertTrue(system.contains("反例") || system.contains("严禁"));
 
         String fullSystem = helper.getFullPageSystemPrompt();
         assertTrue(fullSystem.contains("完整"));
@@ -202,6 +208,8 @@ class PageOptimizePromptHelperTest {
         assertTrue(fullSystem.contains("方法/事件绑定修改"));
         assertTrue(fullSystem.contains("sys_category_tree"));
         assertTrue(fullSystem.contains("INSERT") || fullSystem.contains("雪花") || fullSystem.contains(":id"));
+        assertTrue(fullSystem.contains("必须")
+                && (fullSystem.contains("两条") || fullSystem.contains("SELECT + INSERT")));
     }
 
     private static void setField(Object target, String name, Object value) throws Exception {

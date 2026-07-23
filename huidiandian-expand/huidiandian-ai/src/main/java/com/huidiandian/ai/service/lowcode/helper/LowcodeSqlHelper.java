@@ -42,6 +42,11 @@ public class LowcodeSqlHelper {
     private static final Pattern MISJOIN_USER_ON_NAME = Pattern.compile(
             "(?is)LEFT\\s+JOIN\\s+sys_user\\s+\\w+\\s+ON\\s+\\w+\\.user_id\\s*=\\s*t\\.([a-zA-Z_][a-zA-Z0-9_]*)");
     /**
+     * INSERT INTO 表 (col1, col2, ...) —— 用于校验列清单（FROM DUAL 时主表校验扫不到这些列）。
+     */
+    private static final Pattern INSERT_INTO_COLUMN_LIST = Pattern.compile(
+            "(?is)\\bINSERT\\s+INTO\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\s*\\(([^)]+)\\)");
+    /**
      * 提取 FROM / JOIN / UPDATE / INSERT INTO 后的物理表名
      */
     private static final Pattern SQL_TABLE_REF = Pattern.compile(
@@ -423,12 +428,17 @@ public class LowcodeSqlHelper {
             return physicalColumnError;
         }
 
+        String insertColumnError = validateInsertIntoColumns(sql);
+        if (insertColumnError != null) {
+            return insertColumnError;
+        }
+
         // 安全校验：先剥离注释和字符串字面量，再做关键字扫描，
         // 避免注释/字段值中含 delete 等词被误拦截。
-        // 允许 SELECT（查询）与 INSERT（条件写入 / 不存在则创建）；禁止 DELETE/DDL 等。
+        // 允许 SELECT / WITH…SELECT（CTE 查询）与 INSERT（条件写入）；禁止 DELETE/DDL 等。
         String sqlForCheck = stripCommentsAndStrings(sql);
         String firstToken = getFirstSqlToken(sqlForCheck);
-        if (!"select".equalsIgnoreCase(firstToken) && !"insert".equalsIgnoreCase(firstToken)) {
+        if (!isAllowedSqlStartToken(firstToken)) {
             return "安全拦截：数据服务只允许 SELECT 查询或 INSERT 条件写入，检测到非允许操作: "
                     + firstToken.toUpperCase();
         }
@@ -770,6 +780,70 @@ public class LowcodeSqlHelper {
         String tableName = fromMatcher.group(1);
         String alias = extractMainTableAlias(sql);
         return validateTableColumnRefs(tableName, sql, collectUnknownColumns(sql, tableName, alias));
+    }
+
+    /**
+     * 校验 INSERT INTO 表 (列清单) 中的列是否存在于模型白名单。
+     * <p>
+     * 条件写入常用 {@code INSERT ... SELECT ... FROM DUAL}，主表 FROM 校验扫不到 INSERT 列清单，
+     * 若不单独校验，臆造列（如示例里的 year）会漏到 MySQL EXPLAIN 才报 Unknown column。
+     */
+    String validateInsertIntoColumns(String sql) {
+        if (StringUtils.isEmpty(sql) || modelTableRegistry == null) {
+            return null;
+        }
+        Matcher matcher = INSERT_INTO_COLUMN_LIST.matcher(sql);
+        if (!matcher.find()) {
+            return null;
+        }
+        String tableName = matcher.group(1);
+        if (SYSTEM_SQL_TABLES.contains(tableName.toLowerCase())) {
+            return null;
+        }
+        Set<String> allowed = modelTableRegistry.loadTableColumnsByName(tableName);
+        if (allowed == null || allowed.isEmpty()) {
+            return null;
+        }
+        List<String> unknown = new ArrayList<>();
+        for (String raw : matcher.group(2).split(",")) {
+            String col = raw == null ? "" : raw.trim();
+            if (col.isEmpty()) {
+                continue;
+            }
+            if (col.startsWith("`") && col.endsWith("`") && col.length() > 1) {
+                col = col.substring(1, col.length() - 1).trim();
+            }
+            int dot = col.lastIndexOf('.');
+            if (dot >= 0 && dot < col.length() - 1) {
+                col = col.substring(dot + 1).trim();
+            }
+            if (col.isEmpty()) {
+                continue;
+            }
+            if (allowed.contains(col) || allowed.contains(LowcodeVueTextUtil.toCamelCase(col))) {
+                continue;
+            }
+            unknown.add(col);
+        }
+        if (unknown.isEmpty()) {
+            return null;
+        }
+        return "物理列校验失败：表 " + tableName + " 不存在以下列：" + String.join(", ", unknown)
+                + "。该表在 sys_lc_model_column 中的可用列："
+                + modelTableRegistry.formatColumnHint(allowed, 40)
+                + "。INSERT 列清单必须逐字来自字段白名单，禁止照抄提示示例中的 year 等列名"
+                + "（年度列常见为 reportyear，以白名单为准）。";
+    }
+
+    /**
+     * 数据服务允许的语句首词：SELECT / WITH（CTE 查询）/ INSERT（条件写入）。
+     */
+    static boolean isAllowedSqlStartToken(String firstToken) {
+        if (firstToken == null || firstToken.isEmpty()) {
+            return false;
+        }
+        String lower = firstToken.toLowerCase();
+        return "select".equals(lower) || "with".equals(lower) || "insert".equals(lower);
     }
 
     private String validatePortalStageCountColumns(String sql) {
@@ -1681,7 +1755,7 @@ public class LowcodeSqlHelper {
 
     /**
      * Extract the first letter-only token from the stripped SQL.
-     * Used to confirm the statement starts with SELECT or INSERT.
+     * Used to confirm the statement starts with SELECT、WITH 或 INSERT.
      */
     private String getFirstSqlToken(String cleanSql) {
         if (cleanSql == null) {

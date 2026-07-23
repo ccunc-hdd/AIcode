@@ -240,6 +240,12 @@ class PageOptimizeDataServicePersisterTest {
         assertTrue(prompt.contains("禁止 SEARCH/REPLACE"));
         assertTrue(prompt.contains("按报送类别初始化"));
         assertTrue(prompt.contains("允许多条服务搭配"));
+        assertTrue(prompt.contains("sys_category_tree"));
+        assertTrue(prompt.contains("禁止 SELECT id FROM 业务表")
+                || prompt.contains("冒充查分类树"));
+        assertTrue(prompt.contains("两个服务") || prompt.contains("SELECT+INSERT"));
+        assertTrue(prompt.contains("禁止默认写 year") || prompt.contains("reportyear"));
+        assertTrue(prompt.contains("WITH RECURSIVE") || prompt.contains("CTE"));
     }
 
     @Test
