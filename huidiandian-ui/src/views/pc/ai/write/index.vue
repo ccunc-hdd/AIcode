@@ -522,6 +522,7 @@
           <template #default="{ row }">
             <el-select v-if="!row.optionalTable || row.tableName || zoneTableOptions.length"
               v-model="row.tableName" filterable clearable placeholder="请选择表（可输入过滤）" style="width: 100%"
+              popper-class="ai-write-confirm-select-dropdown"
               @change="(v) => onZoneTableChange(row, v)">
               <el-option v-for="t in zoneTableOptions" :key="t.value" :label="t.label" :value="t.value" />
             </el-select>
@@ -562,6 +563,7 @@
           <template #default="{ row }">
             <el-select v-model="row.physicalColumn" filterable clearable allow-create default-first-option
               placeholder="请选择物理列（可输入过滤）" style="width: 100%"
+              popper-class="ai-write-confirm-select-dropdown"
               @change="(v) => onSqlFieldChange(row, v)">
               <el-option v-for="c in sqlConfirm.allowedColumns" :key="c.value" :label="c.label" :value="c.value" />
             </el-select>
@@ -641,7 +643,7 @@
             :closable="false"
             show-icon
             class="optimize-patch-gate-alert"
-            title="Patch 已应用到候选，正在等待 TDZ/语法门禁…"
+            :title="pendingGateHint"
           />
           <el-alert
             v-else-if="patchApplyBoard.candidateStatus === 'ready'"
@@ -657,7 +659,8 @@
             :closable="false"
             show-icon
             class="optimize-patch-gate-alert"
-            title="候选被门禁拒绝（未回填编辑器）；下方仍为 apply 层结果，已应用项不会改判为失败"
+            title="本轮改动未通过检查，未写入编辑器"
+            :description="patchApplyBoard.rejectReason || '请重试；若仍失败可查看下方执行记录'"
           />
           <el-alert
             v-if="patchApplyBoard.mode === 'full_page'"
@@ -698,8 +701,17 @@
           </div>
         </div>
 
-        <div v-if="optimizeStaging.phase === 'running'" class="optimize-progress-view">
-          <el-progress :percentage="progressPercent" :stroke-width="16" striped striped-flow />
+        <div
+          v-if="optimizeStaging.phase === 'running' || (patchApplyBoard.candidateStatus === 'rejected' && progressLogs.length)"
+          class="optimize-progress-view"
+        >
+          <el-progress
+            v-if="optimizeStaging.phase === 'running'"
+            :percentage="progressPercent"
+            :stroke-width="16"
+            striped
+            striped-flow
+          />
           <div class="optimize-progress-status">{{ progressStatus || '正在执行优化...' }}</div>
           <div class="optimize-progress-logs">
             <div
@@ -1583,6 +1595,7 @@ const {
   historyDiffViewing,
   patchApplyBoard,
   fullPageBoardHint,
+  pendingGateHint,
   sqlDiffOpen,
   sqlDiffChange,
   rollbackDialogOpen,
@@ -3843,6 +3856,11 @@ async function handleExportVue() {
 }
 .zone-map-row-error > td .cell {
   color: #f56c6c;
+}
+
+/* 确认弹窗 z-index 5200/5210，下拉需更高，避免被 dialog 挡住 */
+.ai-write-confirm-select-dropdown {
+  z-index: 5320 !important;
 }
 
 /* AI 助手侧栏：无遮罩浮层，与主区并排，不挡住 Diff / 操作按钮 */

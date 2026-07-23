@@ -1,84 +1,41 @@
 <template>
   <div class="lc-relate-form-list-container" v-loading="loading">
-    <!-- RELATE_UNPACK_COLLAPSE_START -->
-    <el-collapse
-      v-if="displayMode === 'collapse' && fieldConfigs.length > 0"
-      v-model="activeNames"
-      :accordion="accordion"
-      class="custom-collapse"
-    >
-      <el-collapse-item
-        v-for="field in fieldConfigs"
-        :key="field.columnName"
-        :name="field.columnName"
-      >
-        <template #title>
-          <span class="collapse-item-title">{{ getFieldLabel(field) }}</span>
-        </template>
-        <div class="tab-content-pane">
-          <template v-if="isOneToOne(field)">
-            <div v-if="getRelateIds(field.columnName).length > 0" class="relate-single-form-wrapper animate-fade-in">
-              <lc-form
-                :key="`form_${field.columnName}_${getRelateIds(field.columnName)[0]}`"
-                :table-name="field.relate"
-                :id="getRelateIds(field.columnName)[0]"
-                mode="view"
-                layout-mode="compact"
-              />
+    <div v-if="fieldConfigs.length > 0" class="relate-split-layout">
+      <aside class="relate-nav-panel">
+        <div class="relate-nav-header">模块导航</div>
+        <div class="relate-nav-scroll">
+          <div v-for="group in navGroups" :key="group.key" class="relate-nav-group">
+            <div
+              class="relate-nav-group-title"
+              :class="{ 'is-expanded': isGroupExpanded(group.key) }"
+              @click="toggleNavGroup(group.key)"
+            >
+              <el-icon class="relate-nav-group-arrow"><ArrowRight /></el-icon>
+              <span class="relate-nav-group-label">{{ group.label }}</span>
             </div>
-            <div v-else class="relate-single-form-wrapper animate-fade-in">
-              <lc-form
-                :key="`form_${field.columnName}_add`"
-                :table-name="field.relate"
-                mode="add"
-                layout-mode="compact"
-                :extra-data="extraFormDataForField(field)"
-              />
+            <div v-show="isGroupExpanded(group.key)" class="relate-nav-group-body">
+              <div
+                v-for="field in group.fields"
+                :key="field.columnName"
+                class="relate-nav-item"
+                :class="{ 'is-active': activeTab === field.columnName }"
+                @click="activeTab = field.columnName"
+              >
+                <span class="relate-nav-item-dot" />
+                <span class="relate-nav-item-text">{{ getFieldLabel(field) }}</span>
+              </div>
             </div>
-          </template>
-          <div v-else class="relate-list-wrapper animate-fade-in">
-            <lc-list
-              :key="`list_${field.columnName}`"
-              :table-name="field.relate"
-              :custom-columns="field.subColumns ? field.subColumns.filter(c => c.isList === 1) : null"
-              :default-query-params="{
-                relateMainTable: tableName,
-                relateMainId: currentMainId,
-                relateFieldName: field.columnName
-              }"
-              :show-toolbar="showListToolbar"
-              :show-operations="showListOperations"
-              :toolbar-buttons="listToolbarButtons"
-              :row-buttons="listRowButtons"
-              :extra-form-data="extraFormDataForField(field)"
-              layout-mode="compact"
-              :view-type="viewType"
-              :show-pagination="getRelateIds(field.columnName).length > 10"
-            />
           </div>
         </div>
-      </el-collapse-item>
-    </el-collapse>
-    <!-- RELATE_UNPACK_COLLAPSE_END -->
+      </aside>
 
-    <!-- RELATE_UNPACK_TABS_START -->
-    <template v-else-if="displayMode === 'tabs'">
-      <div class="relate-tabs-layout" :class="`is-${tabPosition}`">
-        <el-tabs
-          v-if="fieldConfigs.length > 1 || (fieldConfigs.length === 1 && alwaysShowTab)"
-          v-model="activeTab"
-          :tab-position="tabPosition"
-          :type="tabType"
-          class="custom-tabs nav-only-tabs"
-        >
-          <el-tab-pane
-            v-for="field in fieldConfigs"
-            :key="field.columnName"
-            :label="getFieldLabel(field)"
-            :name="field.columnName"
-          />
-        </el-tabs>
-
+      <section class="relate-content-panel">
+        <div v-if="activeField" class="relate-content-header">
+          <div class="relate-content-title-wrap">
+            <span class="relate-content-eyebrow">当前模块</span>
+            <h3 class="relate-content-title">{{ getFieldLabel(activeField) }}</h3>
+          </div>
+        </div>
         <div v-if="activeField" class="tab-content-pane shared-relate-content">
           <template v-if="isOneToOne(activeField)">
             <div class="relate-single-form-wrapper animate-fade-in">
@@ -113,9 +70,8 @@
             />
           </div>
         </div>
-      </div>
-    </template>
-    <!-- RELATE_UNPACK_TABS_END -->
+      </section>
+    </div>
 
     <div v-else-if="!loading && fieldConfigs.length === 0" class="empty-wrapper">
       <el-empty description="暂无关联表单配置" />
@@ -153,33 +109,6 @@ const props = defineProps({
   relateFields: {
     type: [String, Array],
     default: ''
-  },
-  // Tab 页签位置：top（顶部，默认）、left（左侧）、right（右侧）
-  tabPosition: {
-    type: String,
-    default: 'top',
-    validator: (value) => ['top', 'left', 'right'].includes(value)
-  },
-  // el-tabs 的 type 属性（''、card、border-card），替代原 attrs 透传
-  tabType: {
-    type: String,
-    default: ''
-  },
-  // 即使只有一个关联子表，也显示 Tabs 页签头部
-  alwaysShowTab: {
-    type: Boolean,
-    default: false
-  },
-  // 展示风格：tabs (页签风格)、collapse (手风琴折叠面板风格)
-  displayMode: {
-    type: String,
-    default: 'tabs',
-    validator: (value) => ['tabs', 'collapse'].includes(value)
-  },
-  // 手风琴模式：仅在 displayMode === 'collapse' 时生效，每次是否只展开一个面板
-  accordion: {
-    type: Boolean,
-    default: false
   },
   // 列表是否显示工具栏（添加按钮等），非一对一场景下生效
   showListToolbar: {
@@ -219,11 +148,14 @@ const emit = defineEmits(['update:modelValue', 'change']);
 const metadataStore = useMetadataStore();
 const appId = computed(() => sessionStorage.getItem('App-Id'));
 
-// 当前激活的 Tab 页签
+// 当前激活的关联字段
 const activeTab = ref('');
-// 保存 Collapse 面板的激活项
-const activeNames = ref([]);
 const loading = ref(false);
+
+/** 左侧导航每组字段数 */
+const NAV_GROUP_SIZE = 5;
+/** 已展开的分组 key，如 group_1 */
+const expandedGroupKeys = ref([]);
 
 // 保存每个相关字段在中间表中的 relateIds 数组
 const relateIdsMap = ref({});
@@ -233,6 +165,40 @@ const fieldConfigs = ref([]);
 
 // 实际的主记录 ID，支持 props.id 和 props.mainId
 const currentMainId = computed(() => props.id || props.mainId);
+
+/** 左侧导航：每 5 条一组，命名 分组1、分组2… */
+const navGroups = computed(() => {
+  const list = fieldConfigs.value || [];
+  const groups = [];
+  for (let i = 0; i < list.length; i += NAV_GROUP_SIZE) {
+    const index = Math.floor(i / NAV_GROUP_SIZE) + 1;
+    groups.push({
+      key: `group_${index}`,
+      label: `分组${index}`,
+      fields: list.slice(i, i + NAV_GROUP_SIZE)
+    });
+  }
+  return groups;
+});
+
+const isGroupExpanded = (key) => expandedGroupKeys.value.includes(key);
+
+const toggleNavGroup = (key) => {
+  if (expandedGroupKeys.value.includes(key)) {
+    expandedGroupKeys.value = expandedGroupKeys.value.filter(k => k !== key);
+  } else {
+    expandedGroupKeys.value = [...expandedGroupKeys.value, key];
+  }
+};
+
+/** 确保包含指定字段的分组处于展开状态 */
+const ensureGroupExpandedForField = (columnName) => {
+  if (!columnName) return;
+  const hit = navGroups.value.find(g => g.fields.some(f => f.columnName === columnName));
+  if (hit && !expandedGroupKeys.value.includes(hit.key)) {
+    expandedGroupKeys.value = [...expandedGroupKeys.value, hit.key];
+  }
+};
 
 // 过滤计算出实际需要展示的相关字段名称数组
 const targetFields = computed(() => {
@@ -276,7 +242,6 @@ const getFieldLabel = (field) => {
   return field.columnComment || field.columnName;
 };
 
-// tabs 模式下统一内容区绑定的当前关联字段（不在 v-for 内，便于解包）
 const activeField = computed(() => {
   if (!fieldConfigs.value.length) return null;
   const name = activeTab.value;
@@ -349,15 +314,10 @@ async function initConfigs() {
       if (!hasActiveTab) {
         activeTab.value = configs[0].columnName;
       }
-      // 初始化 collapse 激活面板
-      if (props.accordion) {
-        activeNames.value = configs[0].columnName;
-      } else {
-        activeNames.value = [configs[0].columnName];
-      }
+      ensureGroupExpandedForField(activeTab.value || configs[0].columnName);
     } else {
       activeTab.value = '';
-      activeNames.value = props.accordion ? '' : [];
+      expandedGroupKeys.value = [];
     }
   });
   
@@ -456,13 +416,13 @@ watch(() => currentMainId.value, () => {
     // 切换主 ID 时，重置并强行默认激活第一个，并在 nextTick 后执行以确保匹配成功
     nextTick(() => {
       activeTab.value = fieldConfigs.value[0].columnName;
-      if (props.accordion) {
-        activeNames.value = fieldConfigs.value[0].columnName;
-      } else {
-        activeNames.value = [fieldConfigs.value[0].columnName];
-      }
+      ensureGroupExpandedForField(activeTab.value);
     });
   }
+});
+
+watch(activeTab, (name) => {
+  ensureGroupExpandedForField(name);
 });
 
 onMounted(() => {
@@ -476,235 +436,199 @@ onMounted(() => {
   width: 100%;
   min-height: 0;
   max-height: 100%;
-  padding: 10px;
+  padding: 0;
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
 }
 
-/* 高级选项卡样式 */
-.custom-tabs {
-  padding: 0;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  max-height: 100%;
-  
-  &.el-tabs--left, &.el-tabs--right {
-    flex-direction: row;
-  }
-
-  /**
-   * 顶部 Tabs 过多时交给 Element Plus 内置箭头滚动（nav-prev/nav-next + transform）。
-   * 切勿改 .el-tabs__nav-wrap / __nav-scroll 的 overflow，否则箭头点击无效。
-   */
-  
-  :deep(.el-tabs__content) {
-    flex: 1;
-    overflow-y: auto;
-    overflow-x: hidden;
-  }
-  
-  &:not(.el-tabs--card):not(.el-tabs--border-card) {
-    :deep(.el-tabs__header) {
-      margin-bottom: 20px;
-      border-bottom: 2px solid #e2e8f0;
-    }
-  }
-  
-  :deep(.el-tabs__item) {
-    font-size: 14px;
-    font-weight: 500;
-    color: #64748b;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    
-    &:hover {
-      color: #3182ce;
-    }
-    
-    &.is-active {
-      color: #3182ce;
-      font-weight: 600;
-    }
-  }
-}
-
-/* 左侧/右侧 Tab 布局 */
-.custom-tabs.is-left,
-.custom-tabs.is-right {
-  height: 100%;
-  max-height: 100%;
-  
-  &:not(.el-tabs--card):not(.el-tabs--border-card) {
-    :deep(.el-tabs__header) {
-      margin-bottom: 0;
-      margin-right: 20px;
-      border-bottom: none;
-      border-right: 2px solid #e2e8f0;
-      height: 100%;
-    }
-  }
-  
-  :deep(.el-tabs__nav-wrap) {
-    height: 100%;
-  }
-  
-  :deep(.el-tabs__nav-scroll) {
-    height: 100%;
-    overflow-y: auto;
-    overflow-x: hidden;
-    
-    &::-webkit-scrollbar {
-      width: 4px;
-    }
-    &::-webkit-scrollbar-thumb {
-      background: #cbd5e1;
-      border-radius: 2px;
-    }
-  }
-  
-  :deep(.el-tabs__content) {
-    min-height: 300px;
-  }
-}
-
-/**
- * tabs 模式外层布局：
- * - top：导航在上、内容在下
- * - left/right：导航与内容左右并排，右侧内容区独立滚动
- * 避免 nav-only 拆分后内容落到下方，再被工作台 overflow:hidden 裁切。
- * 内层滚动由 .shared-relate-content 承担，勿对子组件强制 overflow:visible。
- */
-.relate-tabs-layout {
+.relate-split-layout {
   flex: 1;
   min-height: 0;
   height: 100%;
   display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0;
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  border-radius: 12px;
+  overflow: hidden;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.relate-nav-panel {
+  flex: 0 0 228px;
+  width: 228px;
+  display: flex;
   flex-direction: column;
-
-  &.is-left,
-  &.is-right {
-    flex-direction: row;
-    align-items: stretch;
-  }
+  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  border-right: 1px solid var(--el-border-color-lighter, #ebeef5);
 }
 
-/* 仅导航页签：隐藏空 pane 内容区，真实内容在 .shared-relate-content */
-.nav-only-tabs {
-  flex: 0 0 auto;
-  height: auto;
-
-  :deep(.el-tabs__content) {
-    display: none;
-    min-height: 0;
-  }
-
-  :deep(.el-tabs__header) {
-    margin-bottom: 12px;
-  }
+.relate-nav-header {
+  flex-shrink: 0;
+  padding: 16px 18px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #94a3b8;
+  text-transform: none;
 }
 
-.relate-tabs-layout.is-left .nav-only-tabs,
-.relate-tabs-layout.is-right .nav-only-tabs {
-  flex: 0 0 200px;
-  width: 200px;
-  height: 100%;
-  max-height: 100%;
-  align-self: stretch;
-
-  :deep(.el-tabs__header) {
-    margin-bottom: 0;
-    height: 100%;
-  }
-
-  :deep(.el-tabs__nav-wrap),
-  :deep(.el-tabs__nav-scroll) {
-    height: 100%;
-  }
-}
-
-.relate-tabs-layout.is-left .nav-only-tabs {
-  :deep(.el-tabs__header) {
-    margin-right: 0;
-  }
-}
-
-.relate-tabs-layout.is-right {
-  flex-direction: row-reverse;
-
-  .nav-only-tabs :deep(.el-tabs__header) {
-    margin-left: 0;
-  }
-}
-
-/* 高级手风琴折叠面板样式 */
-.custom-collapse {
-  border: none;
-  background: transparent;
+.relate-nav-scroll {
   flex: 1;
-  height: 100%;
   min-height: 0;
+  padding: 0 10px 14px;
   overflow-y: auto;
-  
-  :deep(.el-collapse-item) {
-    margin-bottom: 12px;
-    border: 1px solid #e2e8f0;
-    border-radius: 8px;
-    background: #ffffff;
-    overflow: visible;
-    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02);
-    
-    &:hover {
-      border-color: #cbd5e1;
-      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03);
-    }
-    
-    &.is-active {
-      border-color: #bee3f8;
-      box-shadow: 0 4px 20px rgba(49, 130, 206, 0.05);
-    }
+  overflow-x: hidden;
+
+  &::-webkit-scrollbar {
+    width: 4px;
   }
-  
-  :deep(.el-collapse-item__header) {
-    height: 52px;
-    line-height: 52px;
-    padding: 0 16px;
-    font-size: 15px;
-    font-weight: 600;
-    color: #2d3748;
-    background: #f8fafc;
-    border-bottom: 1px solid transparent;
-    transition: all 0.3s;
-    
-    &.is-active {
-      background: #f0f7ff;
-      color: #2b6cb0;
-      border-bottom: 1px solid #ebf8ff;
-    }
-  }
-  
-  :deep(.el-collapse-item__wrap) {
-    border-bottom: none;
-    background: #ffffff;
-  }
-  
-  :deep(.el-collapse-item__content) {
-    padding: 16px;
-  }
-  
-  .collapse-item-title {
-    font-weight: 600;
+  &::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 2px;
   }
 }
 
-.custom-tabs.is-right {
-  :deep(.el-tabs__header) {
-    margin-right: 0;
-    margin-left: 20px;
-    border-right: none;
-    border-left: 2px solid #e2e8f0;
+.relate-nav-group {
+  margin-bottom: 8px;
+
+  &:last-child {
+    margin-bottom: 0;
   }
+}
+
+.relate-nav-group-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #64748b;
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.2s ease, background 0.2s ease;
+
+  &:hover {
+    color: var(--el-color-primary);
+    background: rgba(64, 158, 255, 0.06);
+  }
+
+  &.is-expanded {
+    color: #334155;
+
+    .relate-nav-group-arrow {
+      transform: rotate(90deg);
+      color: var(--el-color-primary);
+    }
+  }
+}
+
+.relate-nav-group-label {
+  flex: 1;
+  min-width: 0;
+}
+
+.relate-nav-group-arrow {
+  flex-shrink: 0;
+  font-size: 12px;
+  color: #94a3b8;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+
+.relate-nav-group-body {
+  padding: 2px 0 4px 4px;
+}
+
+.relate-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  margin-bottom: 2px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #64748b;
+  cursor: pointer;
+  transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+  position: relative;
+
+  &:last-child {
+    margin-bottom: 0;
+  }
+
+  &:hover {
+    color: #334155;
+    background: rgba(15, 23, 42, 0.04);
+  }
+
+  &.is-active {
+    color: var(--el-color-primary);
+    font-weight: 600;
+    background: #fff;
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+
+    .relate-nav-item-dot {
+      background: var(--el-color-primary);
+      box-shadow: 0 0 0 3px rgba(64, 158, 255, 0.18);
+    }
+  }
+}
+
+.relate-nav-item-dot {
+  flex-shrink: 0;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #cbd5e1;
+  transition: background 0.2s ease, box-shadow 0.2s ease;
+}
+
+.relate-nav-item-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.4;
+  word-break: break-all;
+}
+
+.relate-content-panel {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+}
+
+.relate-content-header {
+  flex-shrink: 0;
+  padding: 16px 24px 12px;
+  border-bottom: 1px solid var(--el-border-color-extra-light, #f2f6fc);
+}
+
+.relate-content-title-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.relate-content-eyebrow {
+  font-size: 12px;
+  color: #94a3b8;
+  letter-spacing: 0.04em;
+}
+
+.relate-content-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #0f172a;
+  line-height: 1.35;
 }
 
 .tab-content-pane {
@@ -716,9 +640,11 @@ onMounted(() => {
   min-width: 0;
   min-height: 0;
   height: 100%;
+  padding: 16px 24px 20px;
   overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
+  box-sizing: border-box;
 }
 
 /* compact 列表：由外层 .shared-relate-content 滚动 */
@@ -742,24 +668,64 @@ onMounted(() => {
 .relate-single-form-wrapper {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 4px;
+
+  :deep(.lc-form-wrapper) {
+    padding: 0;
+  }
+
+  :deep(.layout-compact .el-form-item) {
+    margin-bottom: 18px;
+  }
+
+  :deep(.layout-compact .el-form-item__label) {
+    color: #475569;
+    font-weight: 500;
+  }
+
+  :deep(.layout-compact .el-input__wrapper),
+  :deep(.layout-compact .el-textarea__inner),
+  :deep(.layout-compact .el-select__wrapper) {
+    border-radius: 8px;
+    box-shadow: 0 0 0 1px #e2e8f0 inset;
+  }
+
+  :deep(.layout-compact .el-input__wrapper:hover),
+  :deep(.layout-compact .el-select__wrapper:hover) {
+    box-shadow: 0 0 0 1px #cbd5e1 inset;
+  }
+
+  :deep(.layout-compact .el-input__wrapper.is-focus),
+  :deep(.layout-compact .el-select__wrapper.is-focused) {
+    box-shadow: 0 0 0 1px var(--el-color-primary) inset;
+  }
+
+  :deep(.layout-compact .form-footer-actions) {
+    margin-top: 8px;
+    padding-top: 16px;
+    border-top: 1px solid var(--el-border-color-extra-light, #f2f6fc);
+    justify-content: flex-end;
+    gap: 10px;
+  }
 }
 
 .relate-list-wrapper {
-  border-radius: 8px;
+  border-radius: 10px;
   overflow: visible;
-  border: 1px solid #e2e8f0;
+  border: 1px solid var(--el-border-color-lighter, #ebeef5);
+  background: #fafbfc;
   min-height: 0;
+  padding: 4px;
 }
 
 .animate-fade-in {
-  animation: fadeIn 0.4s ease-out;
+  animation: relateFadeIn 0.28s ease-out;
 }
 
-@keyframes fadeIn {
+@keyframes relateFadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(4px);
   }
   to {
     opacity: 1;
@@ -767,141 +733,13 @@ onMounted(() => {
   }
 }
 
-/* 按钮渐变系列 */
-.btn-gradient-primary {
-  background: linear-gradient(90deg, #3182ce, #4299e1);
-  border: none;
-  color: white;
-  transition: all 0.3s;
-  
-  &:hover {
-    background: linear-gradient(90deg, #2b6cb0, #3182ce);
-    box-shadow: 0 4px 12px rgba(49, 130, 206, 0.3);
-    transform: translateY(-1px);
-  }
-  &:active {
-    transform: translateY(0);
-  }
-}
-
-.btn-gradient-success {
-  background: linear-gradient(90deg, #38a169, #48bb78);
-  border: none;
-  color: white;
-  transition: all 0.3s;
-  
-  &:hover {
-    background: linear-gradient(90deg, #2f855a, #38a169);
-    box-shadow: 0 4px 12px rgba(56, 161, 105, 0.3);
-    transform: translateY(-1px);
-  }
-  &:active {
-    transform: translateY(0);
-  }
-}
-
-.btn-gradient-danger {
-  background: linear-gradient(90deg, #e53e3e, #f56565);
-  border: none;
-  color: white;
-  transition: all 0.3s;
-  
-  &:hover {
-    background: linear-gradient(90deg, #c53030, #e53e3e);
-    box-shadow: 0 4px 12px rgba(229, 62, 62, 0.3);
-    transform: translateY(-1px);
-  }
-  &:active {
-    transform: translateY(0);
-  }
-}
-
-/* 自定义空状态 */
 .empty-wrapper {
-  padding: 40px 0;
+  padding: 48px 0;
   background: #f8fafc;
   border-radius: 12px;
-  border: 2px dashed #cbd5e1;
+  border: 1px dashed #cbd5e1;
   display: flex;
   justify-content: center;
   align-items: center;
-}
-
-.custom-empty {
-  :deep(.el-empty__description) {
-    font-size: 14px;
-    color: #64748b;
-    font-weight: 500;
-  }
-  
-  .empty-actions {
-    display: flex;
-    gap: 12px;
-    margin-top: 15px;
-  }
-}
-
-/* 弹出表单弹窗 */
-.custom-form-dialog {
-  :deep(.el-dialog__header) {
-    border-bottom: 1px solid #e2e8f0;
-    padding-bottom: 15px;
-    margin-right: 0;
-  }
-  
-  .dialog-body-wrapper {
-    padding: 10px 0;
-  }
-}
-
-.pane-header-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 10px 16px;
-  background: linear-gradient(135deg, #f0f7ff, #e6f0ff);
-  border-radius: 8px;
-  border-left: 4px solid #3182ce;
-  
-  .status-badge {
-    font-size: 13px;
-    font-weight: 600;
-    color: #2b6cb0;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    
-    .badge-icon {
-      font-size: 16px;
-    }
-  }
-}
-
-.form-container-card {
-  border-radius: 10px;
-  border: 1px solid #e2e8f0;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.015);
-}
-
-.tab-label-content {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  
-  .tab-icon {
-    font-size: 16px;
-    margin-top: 1px;
-  }
-}
-
-.collapse-title-content {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  
-  .collapse-icon {
-    font-size: 16px;
-    color: #3182ce;
-  }
 }
 </style>

@@ -482,12 +482,12 @@ const activeId = ref('1')
   ok = ok && pass;
 }
 
-// collapse 模式：内层 lc 在 v-for 中，解包后应保留标签（运行时多面板兼容）
-console.log('\n==================== lc-relate-form-list collapse 保留内层 lc ====================');
+// 左右分栏：解包后应保留 nav/content 卡片结构
+console.log('\n==================== lc-relate-form-list 左右分栏卡片结构 ====================');
 {
-  const relateCollapse = `<template>
+  const relateHost = `<template>
   <div>
-    <lc-relate-form-list table-name="lc_main" :id="activeId" display-mode="collapse" />
+    <lc-relate-form-list table-name="lc_main" :id="activeId" />
   </div>
 </template>
 <script setup>
@@ -495,38 +495,38 @@ import { ref } from 'vue'
 const activeId = ref('1')
 </script>
 `;
-  const r = unpackVueSource(relateCollapse);
+  const r = unpackVueSource(relateHost);
   let pass = true;
   if (!r.unpacked) {
-    console.error('[FAIL] collapse 模式 relate-form-list 未解包');
+    console.error('[FAIL] relate-form-list 未解包');
     pass = false;
   } else {
     const src = r.vueSource;
     if (/<lc-relate-form-list[\s>]/i.test(src)) {
-      console.error('[FAIL] collapse 解包后仍含 <lc-relate-form-list>');
+      console.error('[FAIL] 解包后仍含 <lc-relate-form-list>');
       pass = false;
     }
-    if (!/<lc-form[\s>]/i.test(src) && !/<lc-list[\s>]/i.test(src)) {
-      console.error('[FAIL] collapse 模式内层 lc-form/lc-list 被错误移除');
+    if (!/relate-split-layout/.test(src)) {
+      console.error('[FAIL] 解包后缺少 relate-split-layout 容器');
       pass = false;
     }
-    if (/解包自 lc-form/.test(src) || /解包自 lc-list/.test(src)) {
-      console.error('[FAIL] collapse 模式不应二次解包 v-for 内 lc-form/lc-list');
+    if (!/relate-nav-card/.test(src) || !/relate-content-card/.test(src)) {
+      console.error('[FAIL] 解包后缺少左右 el-card 结构');
       pass = false;
     }
-    if (pass) console.log('[OK] collapse 模式保留 v-for 内 lc 标签');
+    if (pass) console.log('[OK] 左右分栏卡片结构已解包');
   }
   ok = ok && pass;
 }
 
-// tabs 模式：SCSS 嵌套样式应展平，:deep 保留供宿主 scoped 样式穿透子组件
+// SCSS 嵌套样式应展平，:deep 保留供宿主 scoped 样式穿透子组件
 console.log('\n==================== lc-relate-form-list SCSS 样式展平 ====================');
 {
   const r = unpackVueSource(`<template><div><lc-relate-form-list table-name="lc_main" :id="activeId" /></div></template><script setup>import { ref } from 'vue'; const activeId = ref('1')</script>`);
   const style = (r.vueSource.match(/<style[^>]*>([\s\S]*)<\/style>/) || [])[1] || '';
   let pass = true;
-  if (!/relate-tabs-layout/.test(r.vueSource)) {
-    console.error('[FAIL] 解包后缺少 relate-tabs-layout 容器');
+  if (!/relate-split-layout/.test(r.vueSource)) {
+    console.error('[FAIL] 解包后缺少 relate-split-layout 容器');
     pass = false;
   }
   if (/\.shared-relate-content[^{]+\{[^}]*\.lc_lcrelateformlist-wrapper/.test(style)) {

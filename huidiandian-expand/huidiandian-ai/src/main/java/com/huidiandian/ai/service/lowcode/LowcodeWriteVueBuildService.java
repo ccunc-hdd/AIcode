@@ -159,7 +159,8 @@ public class LowcodeWriteVueBuildService {
                 + "【主表主键路由 CRITICAL】列表→详情传参与详情取参必须一致：query 键名固定为 id（另可有 mode）；"
                 + "列表由 lc-list form-path 自动拼 ?id={row.id}&mode=...，禁止 reportId/xxxId；"
                 + "详情页必须用 const recordId = computed(() => props.id || route.query.id || route.params.id || '')，禁止 route.query.reportId 等臆造键。"
-                + "【standalone_form CRITICAL】必须有 <lc-form :id=\"recordId\">；禁止无 lc-form 的工作台详情壳（只读信息栏 + 仅 lc-relate-form-list）。"
+                + "【standalone_form CRITICAL】必须有 <lc-form :id=\"recordId\">；禁止无 lc-form 的工作台详情壳（只读信息栏 + 仅 lc-relate-form-list）；"
+                + "默认不要生成 lc-relate-form-list，仅当 W1 mapping.components 已规划该组件时才可在 lc-form 下方输出。"
                 + "输出完整 .vue 单文件，须含与本页需求匹配的 <style scoped>，不要 Markdown。";
 
         Map<String, String> fieldMapping = fieldMappingHelper.parseFieldMapping(w1Result);

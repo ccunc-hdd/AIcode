@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 import org.junit.jupiter.api.Test;
@@ -173,6 +174,16 @@ class PageOptimizeDataServicePersisterTest {
     }
 
     @Test
+    void extractGetLcDataCodes_readsLiterals() {
+        String vue = "await getLcData('api_jcxxtbjd_insert_001', { infotype: id })\n"
+                + "await getLcData(\"api_other_list_002\", {})\n";
+        Set<String> codes = PageOptimizeDataServicePersister.extractGetLcDataCodes(vue);
+        assertEquals(2, codes.size());
+        assertTrue(codes.contains("api_jcxxtbjd_insert_001"));
+        assertTrue(codes.contains("api_other_list_002"));
+    }
+
+    @Test
     void validateResponseContract_rejectsMissingAlias() {
         SysLcDataService exist = new SysLcDataService();
         exist.setResParamsJson("[{\"name\":\"reportyear\"},{\"name\":\"infotype\"},{\"name\":\"status\"}]");
@@ -216,5 +227,31 @@ class PageOptimizeDataServicePersisterTest {
                 "SELECT a AS reportyear, CASE WHEN 1=1 THEN 2 END AS status FROM t");
         assertTrue(aliases.contains("reportyear"));
         assertTrue(aliases.contains("status"));
+    }
+
+    @Test
+    void buildMissingCodesBackfillPrompt_listsExactCodesAndJsonOnly() {
+        String prompt = PageOptimizeDataServicePersister.buildMissingCodesBackfillPrompt(
+                List.of("api_lc_jcxxtbjd_findInfotypeId", "api_lc_jcxxtbjd_ensureDefault"),
+                "按报送类别初始化");
+        assertTrue(prompt.contains("api_lc_jcxxtbjd_findInfotypeId"));
+        assertTrue(prompt.contains("api_lc_jcxxtbjd_ensureDefault"));
+        assertTrue(prompt.contains("```json```") || prompt.contains("json"));
+        assertTrue(prompt.contains("禁止 SEARCH/REPLACE"));
+        assertTrue(prompt.contains("按报送类别初始化"));
+        assertTrue(prompt.contains("允许多条服务搭配"));
+    }
+
+    @Test
+    void buildMissingCodesBackfillPrompt_includesPriorValidationErrors() {
+        Map<String, String> errors = Map.of(
+                "api_lc_jcxxtbjd_findInfotypeId", "Unknown column 't.del_flag' in 'where clause'");
+        String prompt = PageOptimizeDataServicePersister.buildMissingCodesBackfillPrompt(
+                List.of("api_lc_jcxxtbjd_findInfotypeId"),
+                "补齐",
+                errors);
+        assertTrue(prompt.contains("上次草稿校验失败"));
+        assertTrue(prompt.contains("Unknown column 't.del_flag'"));
+        assertTrue(prompt.contains("白名单无 del_flag"));
     }
 }

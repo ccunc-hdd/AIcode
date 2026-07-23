@@ -30,4 +30,25 @@ class PageOptimizeDraftOnlyOutcomeTest {
         int draftSavedCount = 1; // 已写入 api_infotype_list 等 modify 草稿
         assertTrue(PageOptimizeDraftOnlyOutcome.shouldSucceedWhenVueUnchanged(draftSavedCount));
     }
+
+    /**
+     * 首轮仅 ```json```（新建/改 SQL）：禁止强制格式重试覆盖，否则草稿永不落库。
+     */
+    @Test
+    void jsonOnlyOutput_shouldNotForceFormatRetry() {
+        assertFalse(PageOptimizeDraftOnlyOutcome.shouldForceFormatRetry(
+                "```json\n[{\"code\":\"api_demo_insert_001\"}]\n```", false, true));
+    }
+
+    @Test
+    void emptyPatchesAndNoJson_shouldForceFormatRetry() {
+        assertTrue(PageOptimizeDraftOnlyOutcome.shouldForceFormatRetry(
+                "这里只有一段说明文字，没有补丁也没有 json", false, false));
+    }
+
+    @Test
+    void hasPatches_shouldNotForceFormatRetry() {
+        String withPatch = "<<<<<<< SEARCH\na\n=======\nb\n>>>>>>> REPLACE\n";
+        assertFalse(PageOptimizeDraftOnlyOutcome.shouldForceFormatRetry(withPatch, false, false));
+    }
 }

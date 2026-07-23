@@ -1145,41 +1145,18 @@ function findTopLevelLcTags(templateContent) {
   return { ast, hits };
 }
 
-/** 从宿主标签 attrs 解析 lc-relate-form-list 的静态 displayMode；动态绑定返回 null */
-function resolveRelateFormListDisplayMode(tagAttrs) {
-  const dm = tagAttrs.displayMode;
-  if (!dm) return 'tabs';
-  if (dm.type === 'static') {
-    const v = String(dm.value || 'tabs').replace(/^['"]|['"]$/g, '');
-    return v === 'collapse' ? 'collapse' : 'tabs';
-  }
-  return null;
+/** lc-relate-form-list 仅一种左右分栏布局；始终可物化内容面板 */
+function resolveRelateFormListDisplayMode() {
+  return 'split';
 }
 
-/** 按静态 displayMode 裁剪模板，避免 inactive 分支的内层 lc 被误二次解包 */
+/** 单一布局无需按 displayMode 裁剪；将 empty-wrapper 的 v-else-if 改为独立 v-if，避免解包后条件链断裂 */
 function pruneRelateFormListTemplate(content, mode) {
-  if (!mode) return content;
-  let s = content;
-  if (mode === 'tabs') {
-    s = s.replace(/<!-- RELATE_UNPACK_COLLAPSE_START -->[\s\S]*?<!-- RELATE_UNPACK_COLLAPSE_END -->\s*/m, '');
-    s = s.replace(/<!-- RELATE_UNPACK_TABS_START -->\s*<template\s+v-else-if="displayMode\s*===\s*'tabs'">\s*/m, '');
-    s = s.replace(/\s*<\/template>\s*<!-- RELATE_UNPACK_TABS_END -->\s*/m, '\n');
-    // 移除 collapse/tabs 分支后，empty-wrapper 的 v-else-if 失去前置 v-if，须改为独立 v-if
-    s = s.replace(
-      /v-else-if="!loading\s*&&\s*fieldConfigs\.length\s*===\s*0"/g,
-      'v-if="!loading && fieldConfigs.length === 0"'
-    );
-    return s;
-  }
-  if (mode === 'collapse') {
-    s = s.replace(/<!-- RELATE_UNPACK_TABS_START -->[\s\S]*?<!-- RELATE_UNPACK_TABS_END -->\s*/m, '');
-    s = s.replace(
-      /v-if="displayMode\s*===\s*'collapse'\s*&&\s*fieldConfigs\.length\s*>\s*0"/,
-      'v-if="fieldConfigs.length > 0"'
-    );
-    return s;
-  }
-  return content;
+  if (!mode || !content) return content;
+  return content.replace(
+    /v-else-if="!loading\s*&&\s*fieldConfigs\.length\s*===\s*0"/g,
+    'v-if="!loading && fieldConfigs.length === 0"'
+  );
 }
 
 /**
@@ -2225,7 +2202,7 @@ function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passInde
       const mode = resolveRelateFormListDisplayMode(tagAttrs);
       if (mode) {
         relateTemplateOverride = pruneRelateFormListTemplate(cdesc.template.content, mode);
-        if (mode === 'tabs' && tableMetadata && Array.isArray(tableMetadata.relateFields) && tableMetadata.relateFields.length) {
+        if (tableMetadata && Array.isArray(tableMetadata.relateFields) && tableMetadata.relateFields.length) {
           relateTemplateOverride = materializeRelateTabsPanels(relateTemplateOverride, tableMetadata.relateFields);
         }
       }

@@ -174,12 +174,15 @@ class PageOptimizePromptHelperTest {
         assertTrue(expandSystem.contains("sys_category_tree"));
         assertTrue(expandSystem.contains("写入当前年度") || expandSystem.contains("不存在则创建")
                 || expandSystem.contains("雪花"));
+        assertTrue(expandSystem.contains("非开发用户口语") || expandSystem.contains("平台能力映射"));
+        assertTrue(expandSystem.contains("两个数据服务") || expandSystem.contains("查分类树"));
 
         String expandUser = helper.buildExpandUserPrompt("过滤null字符串", "- 区块: list", "标题[title]");
         assertTrue(expandUser.contains("模板展示"));
         assertTrue(expandUser.contains("不要写成 default-query-params"));
         assertTrue(expandUser.contains("JOIN") || expandUser.contains("sys_category_tree")
                 || expandUser.contains("级联/下拉/单选"));
+        assertTrue(expandUser.contains("两个数据服务") || expandUser.contains("平台能力映射"));
 
         String system = helper.getSystemPrompt();
         assertTrue(system.contains("展示空值 / 字符串 null"));
@@ -191,6 +194,7 @@ class PageOptimizePromptHelperTest {
         assertTrue(system.contains("条件写入") || system.contains("不存在则创建"));
         assertTrue(system.contains(":id") || system.contains("雪花"));
         assertTrue(system.contains("INSERT"));
+        assertTrue(system.contains("口语") || system.contains("两个数据服务"));
 
         String fullSystem = helper.getFullPageSystemPrompt();
         assertTrue(fullSystem.contains("完整"));

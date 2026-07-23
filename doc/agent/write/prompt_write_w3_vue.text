@@ -487,6 +487,16 @@ if (['edit', 'update', 'modify'].includes(m)) return 'update'; // 错误！
     min-height: 0;
   }
   ```
+  - **⚠️ 左树折叠兼容（CRITICAL）**：`:deep()` **仅允许**覆盖高度/滚动相关容器（如上例）。**禁止**对 `.lc-tree-aside` 写死 `width` / `min-width`（会破坏 `lc-list` 内置左树收缩拉手）。若确需覆盖左树宽度，**必须**同时写折叠态：
+  ```css
+  .page :deep(.lc-tree-aside.is-collapsed) {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    border: none;
+    overflow: hidden;
+  }
+  ```
 - **样式作用域**：必须使用 `scoped`，深度选择器用 `:deep()`。
 - **区块间距**：原生区块容器建议加 `margin-bottom: 12px` 间距。
 - **状态摘要卡片**：`.summary-card { text-align: center; .summary-value { font-size: 24px; font-weight: bold; } }`

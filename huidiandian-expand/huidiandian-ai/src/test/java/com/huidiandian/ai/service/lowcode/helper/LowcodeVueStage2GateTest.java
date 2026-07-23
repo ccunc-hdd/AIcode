@@ -194,7 +194,37 @@ class LowcodeVueStage2GateTest {
 
     @Test
     void writeRules_acceptStandaloneFormWithLcFormAndRecordId() {
-        JSONObject mapping = JSON.parseObject("{\"pageType\":\"standalone_form\",\"tableName\":\"lc_demo\"}");
+        JSONObject mapping = JSON.parseObject("{\"pageType\":\"standalone_form\",\"tableName\":\"lc_demo\","
+                + "\"components\":[{\"component\":\"lc-form\",\"tableName\":\"lc_demo\"}]}");
+        String vue = "<template>\n"
+                + "  <lc-form table-name=\"lc_demo\" :id=\"recordId\" :mode=\"formMode\" />\n"
+                + "</template><script setup>\n"
+                + "const recordId = computed(() => props.id || route.query.id || '')\n"
+                + "</script>";
+        assertEquals(null, validator.validateWritePipelineRules(vue, mapping));
+    }
+
+    @Test
+    void writeRules_rejectStandaloneFormRelateWhenMappingOmitsIt() {
+        JSONObject mapping = JSON.parseObject("{\"pageType\":\"standalone_form\",\"tableName\":\"lc_demo\","
+                + "\"components\":[{\"component\":\"lc-form\",\"tableName\":\"lc_demo\"}]}");
+        String vue = "<template>\n"
+                + "  <lc-form table-name=\"lc_demo\" :id=\"recordId\" :mode=\"formMode\" />\n"
+                + "  <lc-relate-form-list table-name=\"lc_demo\" />\n"
+                + "</template><script setup>\n"
+                + "const recordId = computed(() => props.id || route.query.id || '')\n"
+                + "</script>";
+        String err = validator.validateWritePipelineRules(vue, mapping);
+        assertTrue(err != null && err.contains("默认不生成 lc-relate-form-list"), err);
+    }
+
+    @Test
+    void writeRules_acceptStandaloneFormRelateWhenMappingIncludesIt() {
+        JSONObject mapping = JSON.parseObject("{\"pageType\":\"standalone_form\",\"tableName\":\"lc_demo\","
+                + "\"components\":["
+                + "{\"component\":\"lc-form\",\"tableName\":\"lc_demo\"},"
+                + "{\"component\":\"lc-relate-form-list\",\"tableName\":\"lc_demo\"}"
+                + "]}");
         String vue = "<template>\n"
                 + "  <lc-form table-name=\"lc_demo\" :id=\"recordId\" :mode=\"formMode\" />\n"
                 + "  <lc-relate-form-list table-name=\"lc_demo\" />\n"

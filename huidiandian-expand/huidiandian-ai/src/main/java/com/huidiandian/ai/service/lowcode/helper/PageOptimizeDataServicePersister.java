@@ -1,6 +1,7 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -55,12 +56,22 @@ public class PageOptimizeDataServicePersister {
         private final int savedCount;
         private final int skippedExistingCount;
         private final int invalidCount;
+        /** code → 校验/写入失败原因（成功写入的 code 不在此 map） */
+        private final Map<String, String> failures;
 
         DraftSaveResult(int candidateCount, int savedCount, int skippedExistingCount, int invalidCount) {
+            this(candidateCount, savedCount, skippedExistingCount, invalidCount, Map.of());
+        }
+
+        DraftSaveResult(int candidateCount, int savedCount, int skippedExistingCount, int invalidCount,
+                Map<String, String> failures) {
             this.candidateCount = candidateCount;
             this.savedCount = savedCount;
             this.skippedExistingCount = skippedExistingCount;
             this.invalidCount = invalidCount;
+            this.failures = failures == null || failures.isEmpty()
+                    ? Map.of()
+                    : Collections.unmodifiableMap(new LinkedHashMap<>(failures));
         }
 
         public int getCandidateCount() {
@@ -73,6 +84,10 @@ public class PageOptimizeDataServicePersister {
 
         public int getSkippedExistingCount() {
             return skippedExistingCount;
+        }
+
+        public Map<String, String> getFailures() {
+            return failures;
         }
 
         public boolean isAllSkippedExisting() {
@@ -159,12 +174,23 @@ public class PageOptimizeDataServicePersister {
 
     public int saveDraftsFromAiOutput(String aiOutput, String sessionId, Long pageId, String batchId,
             String username, Long ownerUserId, SysLcPageSource pageSource, Consumer<String> progress) {
+        return saveDraftsFromAiOutputWithResult(
+                aiOutput, sessionId, pageId, batchId, username, ownerUserId, pageSource, progress)
+                .getSavedCount();
+    }
+
+    /**
+     * 解析 AI 输出并写入草稿，返回含失败原因的结果（供门禁 backfill 注入校验反馈）。
+     */
+    public DraftSaveResult saveDraftsFromAiOutputWithResult(String aiOutput, String sessionId, Long pageId,
+            String batchId, String username, Long ownerUserId, SysLcPageSource pageSource,
+            Consumer<String> progress) {
         List<SysLcDataService> services = parseFromAiOutput(aiOutput);
         if (services.isEmpty()) {
-            return 0;
+            return new DraftSaveResult(0, 0, 0, 0);
         }
         notify(progress, "检测到 AI 自动生成了 " + services.size() + " 个数据服务配置，正在写入草稿...");
-        return saveDraftsFromServices(
+        return saveDraftsFromServicesWithResult(
                 services, sessionId, pageId, batchId, username, ownerUserId, false, pageSource, progress);
     }
 
@@ -239,6 +265,7 @@ public class PageOptimizeDataServicePersister {
         }
         int saved = 0;
         int skippedExisting = 0;
+        Map<String, String> failures = new LinkedHashMap<>();
         for (SysLcDataService incoming : uniqueByCode.values()) {
             try {
                 if (insertOnly) {
@@ -249,8 +276,12 @@ public class PageOptimizeDataServicePersister {
                         continue;
                     }
                 }
-                if (saveOneDraft(incoming, sessionId, pageId, batchId, username, ownerUserId, pageSource, progress)) {
+                String failReason = saveOneDraft(incoming, sessionId, pageId, batchId, username, ownerUserId,
+                        pageSource, progress);
+                if (failReason == null) {
                     saved++;
+                } else {
+                    failures.put(incoming.getCode(), failReason);
                 }
             } catch (ServiceException ex) {
                 // 并发冲突 / 参数非法 / 唯一键冲突等：整轮硬失败，禁止假成功
@@ -260,13 +291,15 @@ public class PageOptimizeDataServicePersister {
                         "数据服务草稿写入失败 [" + incoming.getCode() + "]: " + ex.getMessage());
             } catch (Exception ex) {
                 log.error("保存数据服务草稿 [{}] 失败", incoming.getCode(), ex);
-                notify(progress, "⚠️ 数据服务草稿 [" + incoming.getCode() + "] 保存失败，已跳过: " + ex.getMessage());
+                String msg = ex.getMessage() != null ? ex.getMessage() : ex.getClass().getSimpleName();
+                failures.put(incoming.getCode(), msg);
+                notify(progress, "⚠️ 数据服务草稿 [" + incoming.getCode() + "] 保存失败，已跳过: " + msg);
             }
         }
         if (insertOnly && skippedExisting > 0) {
             notify(progress, "已跳过正式表已存在编码 " + skippedExisting + " 个");
         }
-        return new DraftSaveResult(uniqueByCode.size(), saved, skippedExisting, invalidCount);
+        return new DraftSaveResult(uniqueByCode.size(), saved, skippedExisting, invalidCount, failures);
     }
 
     /**
@@ -357,6 +390,111 @@ public class PageOptimizeDataServicePersister {
     }
 
     /**
+     * 找出 Vue 中 {@code getLcData('api_*')} 引用、但正式表与本批次 pending 草稿均不存在的编码。
+     * <p>
+     * 用于页面优化 success 前门禁：避免「页面已改、服务未落库」导致访问时报未找到。
+     */
+    public List<String> findUnresolvedReferencedCodes(String vueSource, String sessionId, Long pageId,
+            String batchId) {
+        List<String> missing = new ArrayList<>();
+        if (StringUtils.isEmpty(vueSource)) {
+            return missing;
+        }
+        Set<String> referenced = extractGetLcDataCodes(vueSource);
+        if (referenced.isEmpty()) {
+            return missing;
+        }
+        Set<String> covered = new LinkedHashSet<>();
+        if (StringUtils.isNotEmpty(sessionId) && pageId != null && StringUtils.isNotEmpty(batchId)) {
+            List<SysLcDataServiceDraft> drafts = draftService.selectPendingBySessionPageBatch(
+                    sessionId, pageId, batchId);
+            if (drafts != null) {
+                for (SysLcDataServiceDraft draft : drafts) {
+                    if (draft != null && StringUtils.isNotEmpty(draft.getServiceCode())) {
+                        covered.add(draft.getServiceCode());
+                    }
+                }
+            }
+        }
+        for (String code : referenced) {
+            if (covered.contains(code)) {
+                continue;
+            }
+            SysLcDataService exist = sysLcDataServiceService.selectSysLcDataServiceByCode(code);
+            if (exist != null) {
+                covered.add(code);
+                continue;
+            }
+            missing.add(code);
+        }
+        return missing;
+    }
+
+    static Set<String> extractGetLcDataCodes(String vueSource) {
+        Set<String> codes = new LinkedHashSet<>();
+        if (StringUtils.isEmpty(vueSource)) {
+            return codes;
+        }
+        Matcher matcher = Pattern.compile(
+                "\\bgetLcData\\s*\\(\\s*['\"](api_[a-zA-Z0-9_]+)['\"]").matcher(vueSource);
+        while (matcher.find()) {
+            codes.add(matcher.group(1));
+        }
+        return codes;
+    }
+
+    /**
+     * 页面已引用但草稿未落库时，生成「只补 ```json```」重试提示（面向业务用户：系统自动补齐，无需改需求表述）。
+     */
+    static String buildMissingCodesBackfillPrompt(List<String> missingCodes, String priorUserPrompt) {
+        return buildMissingCodesBackfillPrompt(missingCodes, priorUserPrompt, null);
+    }
+
+    /**
+     * @param priorValidationErrors 本轮已失败的 code→原因（如 Unknown column），须写入提示供修正
+     */
+    static String buildMissingCodesBackfillPrompt(List<String> missingCodes, String priorUserPrompt,
+            Map<String, String> priorValidationErrors) {
+        StringBuilder sb = new StringBuilder();
+        // 禁止粘贴完整 userPrompt（常含整页 Vue，易导致超大请求/断连）；仅保留短摘要作上下文
+        if (StringUtils.isNotEmpty(priorUserPrompt)) {
+            String excerpt = priorUserPrompt.length() > 1200
+                    ? priorUserPrompt.substring(0, 1200) + "\n…(上下文已截断)\n"
+                    : priorUserPrompt;
+            sb.append(excerpt).append("\n\n");
+        }
+        sb.append("【数据服务配置补齐 — 强制】页面已调用 getLcData，但下列编码尚未写入草稿，")
+                .append("导致无法交付给业务用户审阅。请只输出一个 ```json``` 数组（禁止 SEARCH/REPLACE、禁止解释），")
+                .append("为每个编码各写一条完整配置，code 必须与下表逐字一致。")
+                .append("允许多条服务搭配（如先 SELECT 再条件 INSERT），一次数组里全部给出：\n");
+        if (missingCodes != null) {
+            for (String code : missingCodes) {
+                if (StringUtils.isNotEmpty(code)) {
+                    sb.append("- ").append(code).append('\n');
+                }
+            }
+        }
+        if (priorValidationErrors != null && !priorValidationErrors.isEmpty()) {
+            sb.append("【上次草稿校验失败 — 必须按此修正，禁止重复同样错误】\n");
+            for (Map.Entry<String, String> entry : priorValidationErrors.entrySet()) {
+                if (entry == null || StringUtils.isEmpty(entry.getKey())) {
+                    continue;
+                }
+                sb.append("- ").append(entry.getKey()).append(": ")
+                        .append(entry.getValue() != null ? entry.getValue() : "").append('\n');
+            }
+        }
+        sb.append("规则：\n")
+                .append("- 表名/列名只能来自用户提示「2.4」白名单；白名单无 del_flag/year/reportyear 等列时禁止写入 SQL；\n")
+                .append("- 编码名含 find/Infotype/Category/分类：可用 SELECT（业务表或 sys_category_tree，")
+                .append("category_type={业务表}_{字段}），只选真实存在的列（如 id、node_name）；\n")
+                .append("- 编码名含 ensure/default/init/写入/insert：用 INSERT ... SELECT :id ... FROM DUAL")
+                .append(" WHERE NOT EXISTS；主键列 id 值为 :id；年度/类型列名以 2.4 为准；\n")
+                .append("- 禁止 DELETE/UPDATE/DDL；参数用 :paramName；须含 name/code/customSql/reqParamsJson/resParamsJson。\n");
+        return sb.toString();
+    }
+
+    /**
      * 查询批次草稿 Diff（before=base_json，after=draft_json）。
      */
     public List<PageOptimizeDraftDiffVo> listDraftDiffs(String sessionId, Long pageId, String batchId) {
@@ -380,12 +518,16 @@ public class PageOptimizeDataServicePersister {
         return result;
     }
 
-    private boolean saveOneDraft(SysLcDataService incoming, String sessionId, Long pageId, String batchId,
+    /**
+     * @return null 表示写入成功；非 null 为失败原因（已 notify）
+     */
+    private String saveOneDraft(SysLcDataService incoming, String sessionId, Long pageId, String batchId,
             String username, Long ownerUserId, SysLcPageSource pageSource, Consumer<String> progress) {
         String code = incoming.getCode();
         if (dataServiceHelper.isPlaceholderServiceCode(code)) {
+            String reason = "占位值编码，已跳过";
             notify(progress, "⚠️ 数据服务编码 [" + code + "] 为占位值，已跳过");
-            return false;
+            return reason;
         }
 
         SysLcDataService exist = sysLcDataServiceService.selectSysLcDataServiceByCode(code);
@@ -393,18 +535,20 @@ public class PageOptimizeDataServicePersister {
                 ? incoming.getCustomSql()
                 : (exist != null ? exist.getCustomSql() : null);
         if (StringUtils.isEmpty(sqlToValidate)) {
-            notify(progress, "数据服务 [" + code + "] 草稿校验失败: 缺少 customSql");
-            return false;
+            String reason = "缺少 customSql";
+            notify(progress, "数据服务 [" + code + "] 草稿校验失败: " + reason);
+            return reason;
         }
         String validateResult = sqlHelper.validateSql(sqlToValidate, pageSource);
         if (!LowcodeAgentConstants.SQL_VALIDATE_SUCCESS.equals(validateResult)) {
-            notify(progress, "数据服务 [" + code + "] 草稿校验失败: " + firstValidationError(validateResult));
-            return false;
+            String reason = firstValidationError(validateResult);
+            notify(progress, "数据服务 [" + code + "] 草稿校验失败: " + reason);
+            return reason;
         }
         String contractError = validateResponseContract(code, sqlToValidate, incoming, exist);
         if (contractError != null) {
             notify(progress, "数据服务 [" + code + "] 草稿校验失败: " + contractError);
-            return false;
+            return contractError;
         }
 
         SysLcDataServiceDraft draft = new SysLcDataServiceDraft();
@@ -425,12 +569,13 @@ public class PageOptimizeDataServicePersister {
         }
         int affectedRows = draftService.upsertPending(draft);
         if (affectedRows <= 0) {
-            notify(progress, "⚠️ 数据服务 [" + code + "] 草稿写入未更新任何数据");
-            return false;
+            String reason = "草稿写入未更新任何数据";
+            notify(progress, "⚠️ 数据服务 [" + code + "] " + reason);
+            return reason;
         }
         notify(progress, "数据服务 [" + code + "] 已写入草稿（" + draft.getAction()
                 + "，仅草稿，确认后生效）");
-        return true;
+        return null;
     }
 
     /**

@@ -54,8 +54,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import java.util.stream.Collectors;
+
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDataServicePersister.DraftSaveResult;
 
 /**
  * 页面优化 AI 服务控制器
@@ -67,6 +74,11 @@ import java.util.stream.Collectors;
 public class PageOptimizeController extends BaseController {
 
     private static final Logger log = LoggerFactory.getLogger(PageOptimizeController.class);
+
+    /** 当前优化任务线程绑定的 SSE，供嵌套 LLM 调用发心跳 */
+    private static final ThreadLocal<SseEmitter> CURRENT_OPTIMIZE_EMITTER = new ThreadLocal<>();
+
+    private static final long LLM_HEARTBEAT_INTERVAL_MS = 15000L;
 
     /** 优化结果暂存 Redis 前缀，避免 SSE 推送超大 Vue 源码失败 */
     private static final String PAGE_OPTIMIZE_RESULT_KEY = "lowcode:page-optimize:result:";
@@ -179,6 +191,7 @@ public class PageOptimizeController extends BaseController {
         final Long boundPageId = pageId;
         final Long boundOwnerUserId = ownerUserId;
         lowcodeAgentExecutor.execute(() -> {
+            CURRENT_OPTIMIZE_EMITTER.set(emitter);
             try {
                 // 1. 获取页面源码与模板数据
                 SysLcPageSource page = sysLcDynamicPageService.selectSourceById(boundPageId);
@@ -255,11 +268,13 @@ public class PageOptimizeController extends BaseController {
                 sseHelper.sendProgress(emitter, "progress", "正在调用 AI 生成增量补丁（已开启思考模式）...");
 
                 // 4. 开启 thinking，提升需求对齐与补丁质量（耗时会增加）
-                String result = agentLlmClient.generate("page-optimize", systemPrompt, userPrompt, 0, 0.3, true);
+                String result = llmGenerate("page-optimize", systemPrompt, userPrompt, 0, 0.3, true);
 
-                // 未解析到补丁时，强制格式提醒后重试一次
-                if (StringUtils.isNotEmpty(result) && PageOptimizePatchApplier.parsePatches(result).isEmpty()
-                        && !looksLikeFullVue(result)) {
+                // 未解析到补丁时，强制格式提醒后重试一次。
+                // 例外：首轮已含可解析 ```json``` 数据服务时禁止覆盖（仅改/新建服务、零补丁是合法路径）。
+                boolean firstRoundHasDataServiceJson = !dataServicePersister.parseFromAiOutput(result).isEmpty();
+                if (PageOptimizeDraftOnlyOutcome.shouldForceFormatRetry(
+                        result, looksLikeFullVue(result), firstRoundHasDataServiceJson)) {
                     sseHelper.sendProgress(emitter, "progress", "未识别到差异块，正在按强制格式重试一次...");
                     String retryPrompt = userPrompt + "\n\n【格式纠正 — 强制】上一次输出无效。"
                             + "现在禁止解释、禁止完整 Vue、禁止 checklist。"
@@ -268,12 +283,18 @@ public class PageOptimizeController extends BaseController {
                             + "（源码原文一行或多行）\n"
                             + "=======\n"
                             + "（替换后内容）\n"
-                            + ">>>>>>> REPLACE\n";
-                    String retryResult = agentLlmClient.generate(
+                            + ">>>>>>> REPLACE\n"
+                            + "若需求含新建/修改数据服务，差异块之后须一并重新输出 ```json``` 数组。\n";
+                    String retryResult = llmGenerate(
                             "page-optimize-retry", systemPrompt, retryPrompt, 1, 0.2, true);
                     if (StringUtils.isNotEmpty(retryResult)) {
                         result = retryResult;
                     }
+                } else if (firstRoundHasDataServiceJson
+                        && PageOptimizePatchApplier.parsePatches(result).isEmpty()
+                        && !looksLikeFullVue(result)) {
+                    sseHelper.sendProgress(emitter, "progress",
+                            "首轮未含页面补丁，但已识别到数据服务 JSON，跳过格式重试以免覆盖草稿配置");
                 }
 
                 if (StringUtils.isEmpty(result)) {
@@ -282,16 +303,11 @@ public class PageOptimizeController extends BaseController {
                     // 1. 解析并写入数据服务草稿（Accept 前不写正式表；同 batch 重试幂等）
                     //    写入冲突 / 唯一键冲突等硬失败须中止本轮，禁止假成功
                     int draftSavedCount = 0;
+                    Map<String, String> draftFailures = new LinkedHashMap<>();
                     try {
-                        draftSavedCount = dataServicePersister.saveDraftsFromAiOutput(
-                                result,
-                                sessionId,
-                                boundPageId,
-                                batchId,
-                                username,
-                                boundOwnerUserId,
-                                page,
-                                msg -> sseHelper.sendProgress(emitter, "progress", msg));
+                        draftSavedCount = mergeDraftSavesFromAi(
+                                emitter, result, sessionId, boundPageId, batchId, username,
+                                boundOwnerUserId, page, draftFailures);
                     } catch (Exception ex) {
                         log.error("页面优化保存数据服务草稿发生异常，本轮中止", ex);
                         sseHelper.sendProgress(emitter, "error",
@@ -310,7 +326,7 @@ public class PageOptimizeController extends BaseController {
                                 "补丁未命中或未产生变化，正在根据源码诊断重试一次...");
                         String patchRetryPrompt = PageOptimizePatchRetryHelper.buildRetryPrompt(
                                 userPrompt, originalVue, applyResult, result);
-                        String patchRetryResult = agentLlmClient.generate(
+                        String patchRetryResult = llmGenerate(
                                 "page-optimize-patch-retry", systemPrompt, patchRetryPrompt, 2, 0.2, true);
                         if (StringUtils.isNotEmpty(patchRetryResult)
                                 && !PageOptimizePatchApplier.parsePatches(patchRetryResult).isEmpty()) {
@@ -326,15 +342,9 @@ public class PageOptimizeController extends BaseController {
                                         "补丁重试已成功应用 " + retryApply.getAppliedCount() + " 处修改");
                                 // 重试输出可能才带上 ```json```：补写草稿（同 batch upsert 幂等）
                                 try {
-                                    int retryDrafts = dataServicePersister.saveDraftsFromAiOutput(
-                                            patchRetryResult,
-                                            sessionId,
-                                            boundPageId,
-                                            batchId,
-                                            username,
-                                            boundOwnerUserId,
-                                            page,
-                                            msg -> sseHelper.sendProgress(emitter, "progress", msg));
+                                    int retryDrafts = mergeDraftSavesFromAi(
+                                            emitter, patchRetryResult, sessionId, boundPageId, batchId,
+                                            username, boundOwnerUserId, page, draftFailures);
                                     if (retryDrafts > draftSavedCount) {
                                         draftSavedCount = retryDrafts;
                                     }
@@ -361,11 +371,12 @@ public class PageOptimizeController extends BaseController {
                                                 + " 个数据服务草稿，进入审阅");
                                 emitOptimizeSuccessIfValid(
                                         emitter, originalVue, systemPrompt, userPrompt,
-                                        sessionId, batchId, boundOwnerUserId, boundPageId, true);
+                                        sessionId, batchId, boundOwnerUserId, boundPageId, true,
+                                        page, username, draftFailures);
                             } else if (tryFullPageFallback(emitter, outputMode, workingVue, fullPageUserPrompt,
                                     fullPageSystemPrompt, commentToColumn, allowedColumns, vo.getRequirement(),
                                     sessionId, batchId, boundOwnerUserId, boundPageId, page, username,
-                                    draftSavedCount)) {
+                                    draftSavedCount, draftFailures)) {
                                 // 整页降级已成功回填
                             } else {
                                 sseHelper.sendProgress(emitter, "error",
@@ -375,7 +386,7 @@ public class PageOptimizeController extends BaseController {
                         } else {
                             emitOptimizeSuccessIfValid(
                                     emitter, corrected, systemPrompt, userPrompt, sessionId, batchId,
-                                    boundOwnerUserId, boundPageId, false);
+                                    boundOwnerUserId, boundPageId, false, page, username, draftFailures);
                         }
                     } else if (PageOptimizePatchApplier.parsePatches(result).isEmpty() && looksLikeFullVue(result)) {
                         String fullVue = LowcodeVueTextUtil.cleanCodeBlock(result);
@@ -396,7 +407,8 @@ public class PageOptimizeController extends BaseController {
                             } else {
                                 emitOptimizeSuccessIfValid(
                                         emitter, corrected, systemPrompt, userPrompt,
-                                        sessionId, batchId, boundOwnerUserId, boundPageId, vueUnchanged);
+                                        sessionId, batchId, boundOwnerUserId, boundPageId, vueUnchanged,
+                                        page, username, draftFailures);
                             }
                         }
                     } else {
@@ -408,7 +420,8 @@ public class PageOptimizeController extends BaseController {
                                     "AI 补丁未匹配，已应用确定性结构修正");
                             emitOptimizeSuccessIfValid(
                                     emitter, structural, systemPrompt, userPrompt,
-                                    sessionId, batchId, boundOwnerUserId, boundPageId, false);
+                                    sessionId, batchId, boundOwnerUserId, boundPageId, false,
+                                    page, username, draftFailures);
                         } else if (PageOptimizeDraftOnlyOutcome.shouldSucceedWhenVueUnchanged(draftSavedCount)) {
                             // 仅改数据服务 SQL：AI 常只输出 ```json```、零 SEARCH/REPLACE，仍应进入草稿审阅
                             sseHelper.sendProgress(emitter, "progress",
@@ -416,11 +429,12 @@ public class PageOptimizeController extends BaseController {
                                             + " 个数据服务草稿，进入审阅");
                             emitOptimizeSuccessIfValid(
                                     emitter, originalVue, systemPrompt, userPrompt,
-                                    sessionId, batchId, boundOwnerUserId, boundPageId, true);
+                                    sessionId, batchId, boundOwnerUserId, boundPageId, true,
+                                    page, username, draftFailures);
                         } else if (tryFullPageFallback(emitter, outputMode, workingVue, fullPageUserPrompt,
                                 fullPageSystemPrompt, commentToColumn, allowedColumns, vo.getRequirement(),
                                 sessionId, batchId, boundOwnerUserId, boundPageId, page, username,
-                                draftSavedCount)) {
+                                draftSavedCount, draftFailures)) {
                             // 整页降级已成功回填
                         } else {
                             String errDetail = applyResult.getErrors().isEmpty()
@@ -438,7 +452,11 @@ public class PageOptimizeController extends BaseController {
                 log.error("Page optimization AI process error", e);
                 sseHelper.sendProgress(emitter, "error", "AI 优化过程中发生系统异常: " + e.getMessage());
             } finally {
-                sseHelper.completeEmitter(emitter);
+                try {
+                    sseHelper.completeEmitter(emitter);
+                } finally {
+                    CURRENT_OPTIMIZE_EMITTER.remove();
+                }
             }
         });
 
@@ -547,7 +565,15 @@ public class PageOptimizeController extends BaseController {
      */
     private void emitOptimizeSuccessIfValid(SseEmitter emitter, String candidate,
             String systemPrompt, String userPrompt, String sessionId, String batchId, Long ownerUserId,
-            Long pageId, boolean vueUnchanged) {
+            Long pageId, boolean vueUnchanged, SysLcPageSource page, String username) {
+        emitOptimizeSuccessIfValid(emitter, candidate, systemPrompt, userPrompt, sessionId, batchId,
+                ownerUserId, pageId, vueUnchanged, page, username, Map.of());
+    }
+
+    private void emitOptimizeSuccessIfValid(SseEmitter emitter, String candidate,
+            String systemPrompt, String userPrompt, String sessionId, String batchId, Long ownerUserId,
+            Long pageId, boolean vueUnchanged, SysLcPageSource page, String username,
+            Map<String, String> draftFailures) {
         if (PageOptimizePatchApplier.containsPatchMarkers(candidate)) {
             log.warn("页面优化候选源码残留 SEARCH/REPLACE 定界符，取消回填");
             sseHelper.sendProgress(emitter, "error",
@@ -557,6 +583,62 @@ public class PageOptimizeController extends BaseController {
         String validated = ensureVueCompiles(emitter, candidate, systemPrompt, userPrompt);
         if (StringUtils.isEmpty(validated)) {
             return;
+        }
+        // 门禁：页面引用了 api_*，但正式表与本轮草稿均无 → 能补则补，否则必须推送 error（禁止静默断流）
+        if (!vueUnchanged) {
+            try {
+                Map<String, String> mutableFailures = draftFailures == null
+                        ? new LinkedHashMap<>()
+                        : new LinkedHashMap<>(draftFailures);
+                List<String> unresolved = dataServicePersister.findUnresolvedReferencedCodes(
+                        validated, sessionId, pageId, batchId);
+                if (!unresolved.isEmpty()) {
+                    log.warn("页面优化引用了未落库数据服务，尝试自动补齐 pageId={} batchId={} codes={}",
+                            pageId, batchId, unresolved);
+                    sseHelper.sendProgress(emitter, "progress",
+                            "页面已调用新数据服务，但配置未保存，正在自动补齐："
+                                    + String.join(", ", unresolved));
+                    Map<String, String> failureHints = filterFailuresForCodes(mutableFailures, unresolved);
+                    List<String> needLlmBackfill = new ArrayList<>();
+                    for (String code : unresolved) {
+                        if (StringUtils.isNotEmpty(code) && !failureHints.containsKey(code)) {
+                            needLlmBackfill.add(code);
+                        }
+                    }
+                    // 本轮草稿校验已全部失败：禁止再开 LLM。长链路后连接常已半开，再调必「无最终结果」。
+                    if (needLlmBackfill.isEmpty()) {
+                        sseHelper.sendProgress(emitter, "error",
+                                "本轮页面改动需要新的数据服务，但草稿校验未通过（"
+                                        + String.join(", ", unresolved)
+                                        + "）" + formatFailureHints(failureHints)
+                                        + "。请按原因修正 SQL 列名后重试（列名须来自字段白名单）。");
+                        return;
+                    }
+                    Map<String, String> backfillFails = tryBackfillMissingDataServiceJson(
+                            emitter, needLlmBackfill, systemPrompt, userPrompt, sessionId, batchId,
+                            ownerUserId, pageId, page, username, failureHints);
+                    mutableFailures.putAll(backfillFails);
+                    unresolved = dataServicePersister.findUnresolvedReferencedCodes(
+                            validated, sessionId, pageId, batchId);
+                }
+                if (!unresolved.isEmpty()) {
+                    log.warn("页面优化自动补齐后仍缺数据服务 pageId={} batchId={} codes={}",
+                            pageId, batchId, unresolved);
+                    String hint = formatFailureHints(filterFailuresForCodes(mutableFailures, unresolved));
+                    sseHelper.sendProgress(emitter, "error",
+                            "本轮页面改动需要新的数据服务，但配置没保存成功（"
+                                    + String.join(", ", unresolved)
+                                    + "）" + hint + "。原页面未改动，请直接重试一次。");
+                    return;
+                }
+            } catch (Exception gateEx) {
+                log.error("页面优化数据服务门禁异常 pageId={} batchId={}", pageId, batchId, gateEx);
+                sseHelper.sendProgress(emitter, "error",
+                        "数据服务配置补齐过程异常: "
+                                + (gateEx.getMessage() != null ? gateEx.getMessage() : gateEx.getClass().getSimpleName())
+                                + "。原页面未改动，请重试。");
+                return;
+            }
         }
         String resultId = UUID.randomUUID().toString().replace("-", "");
         String cacheKey = PAGE_OPTIMIZE_RESULT_KEY + resultId;
@@ -576,6 +658,58 @@ public class PageOptimizeController extends BaseController {
                 ? "页面源码无变化，请审阅数据服务草稿"
                 : "AI 优化完成，请审阅 Diff 对比";
         sseHelper.sendEvent(emitter, "success", message, payload);
+    }
+
+    /**
+     * 补丁已改页面引用、但首轮未带/未通过 ```json``` 时：再要一次仅 json，写入同 batch 草稿。
+     */
+    private void tryBackfillMissingDataServiceJson(SseEmitter emitter, List<String> missingCodes,
+            String systemPrompt, String userPrompt, String sessionId, String batchId, Long ownerUserId,
+            Long pageId, SysLcPageSource page, String username) {
+        tryBackfillMissingDataServiceJson(emitter, missingCodes, systemPrompt, userPrompt, sessionId,
+                batchId, ownerUserId, pageId, page, username, Map.of());
+    }
+
+    /**
+     * @return 本轮补齐写入失败的 code→原因（可能为空 map）
+     */
+    private Map<String, String> tryBackfillMissingDataServiceJson(SseEmitter emitter, List<String> missingCodes,
+            String systemPrompt, String userPrompt, String sessionId, String batchId, Long ownerUserId,
+            Long pageId, SysLcPageSource page, String username, Map<String, String> priorValidationErrors) {
+        Map<String, String> backfillFailures = new LinkedHashMap<>();
+        if (missingCodes == null || missingCodes.isEmpty()) {
+            return backfillFailures;
+        }
+        try {
+            String backfillPrompt = PageOptimizeDataServicePersister.buildMissingCodesBackfillPrompt(
+                    missingCodes, userPrompt, priorValidationErrors);
+            sseHelper.sendProgress(emitter, "progress", "正在调用 AI 补齐数据服务配置（请稍候）...");
+            // 立刻发一帧心跳，避免补齐 LLM 启动前代理因空闲掐断
+            sseHelper.sendProgress(emitter, "ping", "数据服务补齐进行中…");
+            String backfillRaw = llmGenerate(
+                    "page-optimize-ds-backfill", systemPrompt, backfillPrompt, 0, 0.2, false);
+            if (StringUtils.isEmpty(backfillRaw)) {
+                sseHelper.sendProgress(emitter, "progress", "自动补齐未返回结果");
+                return backfillFailures;
+            }
+            int saved = mergeDraftSavesFromAi(
+                    emitter, backfillRaw, sessionId, pageId, batchId, username, ownerUserId, page,
+                    backfillFailures);
+            if (saved > 0) {
+                sseHelper.sendProgress(emitter, "progress",
+                        "已自动补齐 " + saved + " 个数据服务草稿");
+            } else {
+                String hint = formatFailureHints(backfillFailures);
+                sseHelper.sendProgress(emitter, "progress",
+                        "自动补齐未写入草稿（可能 JSON 缺失或校验未通过）" + hint);
+            }
+        } catch (Exception ex) {
+            log.warn("页面优化自动补齐数据服务草稿失败 pageId={} codes={}: {}",
+                    pageId, missingCodes, ex.getMessage());
+            sseHelper.sendProgress(emitter, "progress",
+                    "自动补齐失败: " + ex.getMessage());
+        }
+        return backfillFailures;
     }
 
     /**
@@ -714,7 +848,7 @@ public class PageOptimizeController extends BaseController {
                     + "当前待修复源码摘要：\n```vue\n"
                     + truncateForRetry(brokenVue)
                     + "\n```\n";
-            String repairRaw = agentLlmClient.generate(
+            String repairRaw = llmGenerate(
                     "page-optimize-vite-retry", systemPrompt, repairPrompt, round, 0.2, true);
             if (StringUtils.isEmpty(repairRaw)) {
                 return null;
@@ -777,7 +911,7 @@ public class PageOptimizeController extends BaseController {
                     + "当前待修复源码：\n```vue\n"
                     + truncateForRetry(brokenVue)
                     + "\n```\n";
-            String repairRaw = agentLlmClient.generate(
+            String repairRaw = llmGenerate(
                     "page-optimize-tdz-repair", systemPrompt, repairPrompt, 0, 0.2, true);
             if (StringUtils.isEmpty(repairRaw)) {
                 return null;
@@ -828,7 +962,7 @@ public class PageOptimizeController extends BaseController {
                 + "当前待修复源码：\n```vue\n"
                 + truncateForRetry(brokenVue)
                 + "\n```\n";
-        String repairRaw = agentLlmClient.generate(
+        String repairRaw = llmGenerate(
                 "page-optimize-syntax-repair", systemPrompt, repairPrompt, 0, 0.2, true);
         if (StringUtils.isEmpty(repairRaw)) {
             return null;
@@ -863,7 +997,7 @@ public class PageOptimizeController extends BaseController {
                 + "当前待修复源码：\n```vue\n"
                 + brokenVue
                 + "\n```\n";
-        String repairRaw = agentLlmClient.generate(
+        String repairRaw = llmGenerate(
                 "page-optimize-syntax-repair-full", systemPrompt, repairPrompt, 0, 0.2, true);
         if (StringUtils.isEmpty(repairRaw)) {
             return null;
@@ -899,13 +1033,24 @@ public class PageOptimizeController extends BaseController {
             Map<String, String> commentToColumn, Set<String> allowedColumns, String requirement,
             String sessionId, String batchId, Long boundOwnerUserId, Long boundPageId,
             SysLcPageSource page, String username, int priorDraftCount) {
+        return tryFullPageFallback(emitter, outputMode, workingVue, fullPageUserPrompt, fullPageSystemPrompt,
+                commentToColumn, allowedColumns, requirement, sessionId, batchId,
+                boundOwnerUserId, boundPageId, page, username, priorDraftCount, Map.of());
+    }
+
+    private boolean tryFullPageFallback(SseEmitter emitter, PageOptimizeOutputMode outputMode,
+            String workingVue, String fullPageUserPrompt, String fullPageSystemPrompt,
+            Map<String, String> commentToColumn, Set<String> allowedColumns, String requirement,
+            String sessionId, String batchId, Long boundOwnerUserId, Long boundPageId,
+            SysLcPageSource page, String username, int priorDraftCount,
+            Map<String, String> draftFailures) {
         if (!outputMode.allowsFullPage()) {
             return false;
         }
         sseHelper.sendProgress(emitter, "progress", "补丁未生效，正在自动切换整页模式重新生成...");
         return emitFullPageOptimize(emitter, workingVue, fullPageUserPrompt, fullPageSystemPrompt,
                 commentToColumn, allowedColumns, requirement, sessionId, batchId,
-                boundOwnerUserId, boundPageId, page, username, priorDraftCount);
+                boundOwnerUserId, boundPageId, page, username, priorDraftCount, draftFailures);
     }
 
     /**
@@ -917,8 +1062,18 @@ public class PageOptimizeController extends BaseController {
             String fullPageSystemPrompt, Map<String, String> commentToColumn, Set<String> allowedColumns,
             String requirement, String sessionId, String batchId, Long boundOwnerUserId, Long boundPageId,
             SysLcPageSource page, String username, int priorDraftCount) {
+        return emitFullPageOptimize(emitter, workingVue, fullPageUserPrompt, fullPageSystemPrompt,
+                commentToColumn, allowedColumns, requirement, sessionId, batchId,
+                boundOwnerUserId, boundPageId, page, username, priorDraftCount, Map.of());
+    }
+
+    private boolean emitFullPageOptimize(SseEmitter emitter, String workingVue, String fullPageUserPrompt,
+            String fullPageSystemPrompt, Map<String, String> commentToColumn, Set<String> allowedColumns,
+            String requirement, String sessionId, String batchId, Long boundOwnerUserId, Long boundPageId,
+            SysLcPageSource page, String username, int priorDraftCount,
+            Map<String, String> draftFailures) {
         sseHelper.sendProgress(emitter, "progress", "正在以整页模式生成修改后源码（已开启思考模式）...");
-        String fullResult = agentLlmClient.generate(
+        String fullResult = llmGenerate(
                 "page-optimize-full", fullPageSystemPrompt, fullPageUserPrompt, 0, 0.3, true);
         if (StringUtils.isEmpty(fullResult) || !looksLikeFullVue(fullResult)) {
             return false;
@@ -928,16 +1083,13 @@ public class PageOptimizeController extends BaseController {
             return false;
         }
         int draftSavedCount = priorDraftCount;
+        Map<String, String> failures = draftFailures == null
+                ? new LinkedHashMap<>()
+                : new LinkedHashMap<>(draftFailures);
         try {
-            draftSavedCount += dataServicePersister.saveDraftsFromAiOutput(
-                    fullResult,
-                    sessionId,
-                    boundPageId,
-                    batchId,
-                    username,
-                    boundOwnerUserId,
-                    page,
-                    msg -> sseHelper.sendProgress(emitter, "progress", msg));
+            draftSavedCount += mergeDraftSavesFromAi(
+                    emitter, fullResult, sessionId, boundPageId, batchId, username, boundOwnerUserId,
+                    page, failures);
         } catch (Exception ex) {
             log.warn("整页模式保存数据服务草稿失败: {}", ex.getMessage());
         }
@@ -950,7 +1102,8 @@ public class PageOptimizeController extends BaseController {
             return false;
         }
         emitOptimizeSuccessIfValid(emitter, corrected, fullPageSystemPrompt, fullPageUserPrompt,
-                sessionId, batchId, boundOwnerUserId, boundPageId, corrected.equals(workingVue));
+                sessionId, batchId, boundOwnerUserId, boundPageId, corrected.equals(workingVue),
+                page, username, failures);
         return true;
     }
 
@@ -1093,7 +1246,7 @@ public class PageOptimizeController extends BaseController {
                     "{target_node_modules_columns_columnNames}", errorContext, pageIdentityContext, vueSource);
             expandUserPrompt = promptVarsUtil.replaceAll(
                     expandUserPrompt, pageCategory, modelId, templateId, null, null, null, null);
-            String expanded = agentLlmClient.generate(
+            String expanded = llmGenerate(
                     "page-optimize-expand",
                     promptHelper.getExpandSystemPrompt(),
                     expandUserPrompt,
@@ -1425,6 +1578,84 @@ public class PageOptimizeController extends BaseController {
             return AjaxResult.error(403, e.getMessage());
         }
         return error(e.getMessage());
+    }
+
+    /**
+     * 带 SSE 心跳的 LLM 调用，避免长思考/补齐期间代理掐断连接。
+     */
+    private String llmGenerate(String stepName, String systemPrompt, String userPrompt, int attempt,
+            Double temperature, Boolean thinking) {
+        return runWithSseHeartbeat(stepName, () -> agentLlmClient.generate(
+                stepName, systemPrompt, userPrompt, attempt, temperature, thinking));
+    }
+
+    private <T> T runWithSseHeartbeat(String stepName, Supplier<T> action) {
+        SseEmitter emitter = CURRENT_OPTIMIZE_EMITTER.get();
+        if (emitter == null) {
+            return action.get();
+        }
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "page-optimize-hb-" + stepName);
+            t.setDaemon(true);
+            return t;
+        });
+        AtomicInteger tick = new AtomicInteger();
+        ScheduledFuture<?> future = scheduler.scheduleAtFixedRate(() -> {
+            int sec = tick.incrementAndGet() * (int) (LLM_HEARTBEAT_INTERVAL_MS / 1000);
+            sseHelper.sendProgress(emitter, "ping", "仍在处理（" + stepName + "）…已等待 " + sec + "s");
+        }, LLM_HEARTBEAT_INTERVAL_MS, LLM_HEARTBEAT_INTERVAL_MS, TimeUnit.MILLISECONDS);
+        try {
+            return action.get();
+        } finally {
+            future.cancel(false);
+            scheduler.shutdownNow();
+        }
+    }
+
+    private int mergeDraftSavesFromAi(SseEmitter emitter, String aiOutput, String sessionId, Long pageId,
+            String batchId, String username, Long ownerUserId, SysLcPageSource page,
+            Map<String, String> failuresOut) {
+        DraftSaveResult result = dataServicePersister.saveDraftsFromAiOutputWithResult(
+                aiOutput, sessionId, pageId, batchId, username, ownerUserId, page,
+                msg -> sseHelper.sendProgress(emitter, "progress", msg));
+        if (failuresOut != null && result.getFailures() != null) {
+            failuresOut.putAll(result.getFailures());
+        }
+        return result.getSavedCount();
+    }
+
+    private static Map<String, String> filterFailuresForCodes(Map<String, String> failures,
+            List<String> codes) {
+        Map<String, String> filtered = new LinkedHashMap<>();
+        if (failures == null || failures.isEmpty() || codes == null) {
+            return filtered;
+        }
+        for (String code : codes) {
+            if (StringUtils.isEmpty(code)) {
+                continue;
+            }
+            String reason = failures.get(code);
+            if (StringUtils.isNotEmpty(reason)) {
+                filtered.put(code, reason);
+            }
+        }
+        return filtered;
+    }
+
+    private static String formatFailureHints(Map<String, String> failures) {
+        if (failures == null || failures.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder("；原因：");
+        boolean first = true;
+        for (Map.Entry<String, String> entry : failures.entrySet()) {
+            if (!first) {
+                sb.append("；");
+            }
+            first = false;
+            sb.append(entry.getKey()).append(" → ").append(entry.getValue());
+        }
+        return sb.toString();
     }
 
     /**

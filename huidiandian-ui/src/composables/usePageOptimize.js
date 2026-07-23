@@ -97,7 +97,9 @@ export function usePageOptimize({
     parseError: '',
     patches: [],
     /** pending=已应用到候选待门禁；ready=门禁通过；rejected=门禁/流程拒绝（不改动逐 Patch 成败） */
-    candidateStatus: ''
+    candidateStatus: '',
+    /** 门禁/流程拒绝的具体原因（给业务用户看，不依赖进度区是否仍可见） */
+    rejectReason: ''
   });
 
   const diffCallbacks = {
@@ -156,6 +158,7 @@ export function usePageOptimize({
     patchApplyBoard.parseError = '';
     patchApplyBoard.patches = [];
     patchApplyBoard.candidateStatus = '';
+    patchApplyBoard.rejectReason = '';
   }
 
   function applyPatchStatusPayload(payload) {
@@ -169,17 +172,23 @@ export function usePageOptimize({
     patchApplyBoard.parseError = payload.parseError || '';
     patchApplyBoard.patches = Array.isArray(payload.patches) ? payload.patches : [];
     patchApplyBoard.candidateStatus = 'pending';
+    patchApplyBoard.rejectReason = '';
     patchApplyBoard.visible = true;
   }
 
-  function setCandidateStatusFromFinalEvent(type) {
+  function setCandidateStatusFromFinalEvent(type, reason) {
     if (!patchApplyBoard.visible) {
       return;
     }
     if (type === 'success') {
       patchApplyBoard.candidateStatus = 'ready';
+      patchApplyBoard.rejectReason = '';
     } else if (type === 'error') {
       patchApplyBoard.candidateStatus = 'rejected';
+      const text = (reason || progressStatus.value || '').trim();
+      if (text) {
+        patchApplyBoard.rejectReason = text;
+      }
     }
   }
 
@@ -194,6 +203,19 @@ export function usePageOptimize({
       default:
         return '本轮为整页替换模式，不展示逐 Patch 列表';
     }
+  });
+
+  /** 补丁已应用后、最终结果未到：优先展示进度文案，避免误以为卡在 TDZ */
+  const pendingGateHint = computed(() => {
+    const status = (progressStatus.value || '').trim();
+    if (!status) {
+      return '补丁已应用，正在做语法与数据服务检查，请稍候…';
+    }
+    // 终态文案不应再套「正在检查」
+    if (status.includes('未完成') || status.includes('失败') || status.includes('无变化')) {
+      return status;
+    }
+    return `补丁已应用，正在检查：${status}`;
   });
 
   async function loadOptimizeDataServices() {
@@ -606,13 +628,19 @@ export function usePageOptimize({
 
       while (true) {
         const { value, done } = await reader.read();
-        if (done) break;
+        let linesToProcess;
+        if (done) {
+          // 连接结束时刷掉无换行结尾的最后一帧，避免丢失 success/error
+          linesToProcess = buffer.trim() ? [buffer] : [];
+          buffer = '';
+        } else {
+          buffer += decoder.decode(value, { stream: true });
+          const lines = buffer.split('\n');
+          buffer = lines.pop();
+          linesToProcess = lines;
+        }
 
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop();
-
-        for (const line of lines) {
+        for (const line of linesToProcess) {
           const trimmed = line.trim();
           if (!trimmed.startsWith('data:')) {
             continue;
@@ -646,9 +674,14 @@ export function usePageOptimize({
               if (message.includes('正在收集')) progressPercent.value = 30;
               else if (message.includes('正在调用')) progressPercent.value = 60;
               else if (message.includes('校验语法') || message.includes('规范化') || message.includes('声明顺序')) progressPercent.value = 80;
-              else if (message.includes('请稍候') || message.includes('AI 修复')) progressPercent.value = 85;
+              else if (message.includes('请稍候') || message.includes('AI 修复') || message.includes('自动补齐')) progressPercent.value = 85;
+            } else if (type === 'ping') {
+              // 心跳：仅刷新状态文案，不刷进度日志，避免长 LLM 期间刷屏
+              if (typeof message === 'string' && message) {
+                progressStatus.value = message;
+              }
             } else if (type === 'error') {
-              setCandidateStatusFromFinalEvent('error');
+              setCandidateStatusFromFinalEvent('error', message);
               progressStatus.value = '代码优化失败';
               progressPercent.value = 0;
               addProgressLog(message, 'error');
@@ -674,9 +707,10 @@ export function usePageOptimize({
                   const res = await fetchOptimizeResult(payload.resultId);
                   cleanedCode = (res.data?.vueSource || '').replace(/```vue\n?|```\n?/g, '').trim();
                 } catch (fetchErr) {
-                  setCandidateStatusFromFinalEvent('error');
+                  const fetchMsg = `拉取优化结果失败: ${fetchErr.message || fetchErr}`;
+                  setCandidateStatusFromFinalEvent('error', fetchMsg);
                   progressStatus.value = '优化结果拉取失败';
-                  addProgressLog(`拉取优化结果失败: ${fetchErr.message || fetchErr}`, 'error');
+                  addProgressLog(fetchMsg, 'error');
                   optimizeStaging.phase = 'idle';
                   setEditorReadOnly(false);
                   if (diffCallbacks.exitDiff) {
@@ -688,9 +722,10 @@ export function usePageOptimize({
                 cleanedCode = message.replace(/```vue\n?|```\n?/g, '').trim();
               }
               if (!cleanedCode) {
-                setCandidateStatusFromFinalEvent('error');
+                const emptyMsg = '未获取到有效的优化源码，请重试。';
+                setCandidateStatusFromFinalEvent('error', emptyMsg);
                 progressStatus.value = '优化结果为空';
-                addProgressLog('未获取到有效的优化源码，请重试。', 'error');
+                addProgressLog(emptyMsg, 'error');
                 optimizeStaging.phase = 'idle';
                 setEditorReadOnly(false);
                 if (diffCallbacks.exitDiff) {
@@ -716,12 +751,11 @@ export function usePageOptimize({
                   optimizeStaging.phase = 'diffReview';
                   setEditorReadOnly(true);
                 } else {
-                  setCandidateStatusFromFinalEvent('error');
+                  const noChangeMsg =
+                    'AI 返回结果与当前源码相同，页面未发生实际修改。请检查需求描述是否明确，或点击区块标签插入精确代码片段后重试。';
+                  setCandidateStatusFromFinalEvent('error', noChangeMsg);
                   progressStatus.value = '优化完成但源码无变化';
-                  addProgressLog(
-                    'AI 返回结果与当前源码相同，页面未发生实际修改。请检查需求描述是否明确，或点击区块标签插入精确代码片段后重试。',
-                    'error'
-                  );
+                  addProgressLog(noChangeMsg, 'error');
                   optimizeStaging.phase = 'idle';
                   setEditorReadOnly(false);
                 }
@@ -746,14 +780,20 @@ export function usePageOptimize({
             console.error('解析 SSE 数据段失败:', e);
           }
         }
+        if (done) {
+          break;
+        }
       }
 
       if (optimizeStaging.phase === 'running') {
+        const lastLog = [...progressLogs.value].reverse().find(l => l && l.text);
+        const lastMsg = lastLog?.text || '';
+        const incompleteMsg = lastMsg.includes('自动补齐') || lastMsg.includes('数据服务')
+          ? '连接在补齐数据服务时中断。若日志里有「草稿校验失败 / Unknown column」，请按白名单修正列名后重试；否则请重试一次。'
+          : '连接已结束但未收到最终结果，可能因网络中断、编译校验超时或结果推送失败。请重试。';
+        setCandidateStatusFromFinalEvent('error', incompleteMsg);
         progressStatus.value = '优化未完成';
-        addProgressLog(
-          '连接已结束但未收到最终结果，可能因网络中断、编译校验超时或结果推送失败。请查看后端日志后重试。',
-          'error'
-        );
+        addProgressLog(incompleteMsg, 'error');
         optimizeStaging.phase = 'idle';
         setEditorReadOnly(false);
         if (diffCallbacks.exitDiff) {
@@ -761,7 +801,9 @@ export function usePageOptimize({
         }
       }
     } catch (err) {
-      addProgressLog(`连接 AI 发生异常: ${err.message}`, 'error');
+      const connMsg = `连接 AI 发生异常: ${err.message}`;
+      addProgressLog(connMsg, 'error');
+      setCandidateStatusFromFinalEvent('error', connMsg);
       progressStatus.value = '优化失败';
       optimizeStaging.phase = 'idle';
       setEditorReadOnly(false);
@@ -1037,6 +1079,7 @@ export function usePageOptimize({
     historyDiffViewing,
     patchApplyBoard,
     fullPageBoardHint,
+    pendingGateHint,
     sqlDiffOpen,
     sqlDiffChange,
     rollbackDialogOpen,

@@ -506,14 +506,40 @@ public class LowcodeVueCodeValidator {
         if (!hasLcForm) {
             if (hasRelate) {
                 return "standalone_form 禁止工作台详情壳：检测到 lc-relate-form-list 但缺少 <lc-form>。"
-                        + "请以 <lc-form :id=\"recordId\"> 作为主表单，关联子表放在其下方。";
+                        + "请以 <lc-form :id=\"recordId\"> 作为主表单；默认不要放关联子表 Tab。";
             }
             return "standalone_form 必须包含 <lc-form :id=\"recordId\"> 作为主表单，禁止只读信息栏替代表单。";
         }
         if (!vueCode.contains("recordId")) {
             return "standalone_form 必须声明 recordId（props.id || route.query.id），禁止臆造 reportId 等键。";
         }
+        // 默认不放：W1 未规划时，W3 不得自行插入 lc-relate-form-list
+        if (hasRelate && !mappingContainsComponent(mappingJson, "lc-relate-form-list")) {
+            return "standalone_form 默认不生成 lc-relate-form-list；W1 mapping 未规划该组件时请删除。"
+                    + "仅当设计说明明示关联子表/子模块 Tab 且 W1 已规划时才可保留。";
+        }
         return null;
+    }
+
+    private static boolean mappingContainsComponent(com.alibaba.fastjson2.JSONObject mappingJson,
+            String componentName) {
+        if (mappingJson == null || StringUtils.isEmpty(componentName)) {
+            return false;
+        }
+        com.alibaba.fastjson2.JSONArray components = mappingJson.getJSONArray("components");
+        if (components == null || components.isEmpty()) {
+            return false;
+        }
+        for (int i = 0; i < components.size(); i++) {
+            Object raw = components.get(i);
+            if (!(raw instanceof com.alibaba.fastjson2.JSONObject item)) {
+                continue;
+            }
+            if (componentName.equalsIgnoreCase(item.getString("component"))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

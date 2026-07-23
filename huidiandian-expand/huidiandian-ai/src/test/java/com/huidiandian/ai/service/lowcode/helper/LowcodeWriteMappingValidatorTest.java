@@ -162,13 +162,90 @@ class LowcodeWriteMappingValidatorTest {
                   "pageType": "standalone_form",
                   "tableName": "lc_progress",
                   "components": [
+                    {"slot": "main", "label": "主表单", "component": "lc-form", "tableName": "lc_progress"}
+                  ],
+                  "services": []
+                }
+                """);
+        ValidationResult result = validator.validateWriteMapping(mapping, new SysLcPageSource(), null);
+        assertTrue(result.isValid(), result.toRetryFeedback());
+    }
+
+    @Test
+    void validateWriteMapping_rejectsStandaloneFormRelateWithoutExplicitDemand() {
+        JSONObject mapping = JSON.parseObject("""
+                {
+                  "pageType": "standalone_form",
+                  "tableName": "lc_progress",
+                  "components": [
                     {"slot": "main", "label": "主表单", "component": "lc-form", "tableName": "lc_progress"},
                     {"slot": "modules", "label": "关联模块", "component": "lc-relate-form-list", "tableName": "lc_progress"}
                   ],
                   "services": []
                 }
                 """);
-        ValidationResult result = validator.validateWriteMapping(mapping, new SysLcPageSource(), null);
+        SysLcPageSource source = new SysLcPageSource();
+        source.setPageDescription("报送详情页，展示主表字段并支持编辑保存。");
+        ValidationResult result = validator.validateWriteMapping(mapping, source, null);
+        assertFalse(result.isValid());
+        assertTrue(hasErrorType(result, "UNEXPECTED_RELATE_FORM_LIST"));
+    }
+
+    @Test
+    void validateWriteMapping_rejectsStandaloneFormRelateWithVagueRelateModuleWording() {
+        JSONObject mapping = JSON.parseObject("""
+                {
+                  "pageType": "standalone_form",
+                  "tableName": "lc_progress",
+                  "components": [
+                    {"slot": "main", "label": "主表单", "component": "lc-form", "tableName": "lc_progress"},
+                    {"slot": "modules", "label": "关联模块页签", "component": "lc-relate-form-list", "tableName": "lc_progress"}
+                  ],
+                  "services": []
+                }
+                """);
+        SysLcPageSource source = new SysLcPageSource();
+        source.setPageDescription("信息报送进度详情页，展示主表字段，可查看关联模块信息并编辑保存。");
+        ValidationResult result = validator.validateWriteMapping(mapping, source, null);
+        assertFalse(result.isValid());
+        assertTrue(hasErrorType(result, "UNEXPECTED_RELATE_FORM_LIST"));
+    }
+
+    @Test
+    void validateWriteMapping_allowsStandaloneFormRelateWhenDescriptionExplicit() {
+        JSONObject mapping = JSON.parseObject("""
+                {
+                  "pageType": "standalone_form",
+                  "tableName": "lc_progress",
+                  "components": [
+                    {"slot": "main", "label": "主表单", "component": "lc-form", "tableName": "lc_progress"},
+                    {"slot": "modules", "label": "关联模块", "component": "lc-relate-form-list", "tableName": "lc_progress"}
+                  ],
+                  "services": []
+                }
+                """);
+        SysLcPageSource source = new SysLcPageSource();
+        source.setPageDescription("详情页下方用页签展示关联子表与子模块数据。");
+        ValidationResult result = validator.validateWriteMapping(mapping, source, null);
+        assertTrue(result.isValid(), result.toRetryFeedback());
+    }
+
+    @Test
+    void validateWriteMapping_allowsMasterDetailRelateWithoutDetailKeywords() {
+        JSONObject mapping = JSON.parseObject("""
+                {
+                  "pageType": "master_detail",
+                  "tableName": "lc_progress",
+                  "components": [
+                    {"slot": "main", "label": "列表", "component": "lc-list", "tableName": "lc_progress"},
+                    {"slot": "modules", "label": "关联模块", "component": "lc-relate-form-list", "tableName": "lc_progress"}
+                  ],
+                  "services": []
+                }
+                """);
+        SysLcPageSource source = new SysLcPageSource();
+        source.setPageDescription("主从工作台，左侧列表右侧编辑。");
+        ValidationResult result = validator.validateWriteMapping(mapping, source, null);
         assertTrue(result.isValid(), result.toRetryFeedback());
     }
 

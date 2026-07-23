@@ -5,8 +5,11 @@
 
 ### 组件红线
 - **主表单必须**用 `<lc-form>`（`:id="recordId"`、`:mode="formMode"`、`:extra-data="extraData"`），禁止手写 `el-form`/`el-form-item`。
-- **禁止工作台详情壳**：禁止「上方只读信息栏（原生 div/`api_native_header_*`）+ 仅 `<lc-relate-form-list>`、没有 `<lc-form>`」的布局。关联子表是主表单的**附属区**，不能替代主表单。
-- 子表明细：独立全宽列表用 `<lc-list>` + `default-query-params`；关联子表 Tab 用 `<lc-relate-form-list>`（放在 `<lc-form>` **下方**；禁止手写多个 `el-tab-pane` + `lc-list`）。
+- **默认只有主表单**：普通详情/独立表单**只规划 `<lc-form>`**，**禁止**规划 `<lc-relate-form-list>`；有关联表也不自动挂子模块 Tab。
+- **禁止自行发明关联分区**：禁止因「可能有关联数据」而新增「关联模块页签 / 关联模块 / 子模块」等分区并绑定 `lc-relate-form-list`。
+- **禁止工作台详情壳**：禁止「上方只读信息栏（原生 div/`api_native_header_*`）+ 仅 `<lc-relate-form-list>`、没有 `<lc-form>`」的布局。
+- **关联子表例外（须设计说明原文明示）**：仅当设计说明原文明确写出「关联子表 / 子模块页签 / 模块导航 / lc-relate-form-list」时，才可在 `<lc-form>` **下方**放一个 `<lc-relate-form-list>`；禁止手写多个 `el-tab-pane` + `lc-list`。未明示时不要规划该组件（`master_detail` / 工作台才默认用）。
+- 单块子表明细（非 Tab 切换）：可用独立全宽 `<lc-list>` + `default-query-params`（外键列绑定 `recordId`）。
 - 审批历史：`<lc-audit-record>`。
 
 ### 主表主键路由取参（CRITICAL，与列表页传参必须一致）

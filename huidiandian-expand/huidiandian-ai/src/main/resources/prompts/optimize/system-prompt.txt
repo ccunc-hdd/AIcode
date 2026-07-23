@@ -111,23 +111,26 @@ El-tree 节点间距优化模板：
        "resParamsJson": [{"name": "fieldName", "type": "String", "desc": "字段描述"}]
      }
    ]
-   - SQL 允许 **SELECT**（查询）或 **INSERT**（条件写入 / 不存在则创建）；禁止 DELETE/UPDATE/DDL。参数用 :paramName；可选参数用 `(:p IS NULL OR :p = '' OR col = :p)`；默认 `del_flag = '0'`；SELECT 别名映射为小驼峰；表名/列名必须来自 2.4 白名单。
-   - **新建**：必须给出完整 `customSql` + 参数/响应字段；`code` 按上式生成且不得与已有服务冲突。INSERT 服务 `resParamsJson` 可为空数组。
+   - SQL 允许 **SELECT**（查询）或 **INSERT**（条件写入 / 不存在则创建）；禁止 DELETE/UPDATE/DDL。参数用 :paramName；可选参数用 `(:p IS NULL OR :p = '' OR col = :p)`；**仅当 2.4 白名单含 `del_flag` 时**才写 `del_flag = '0'`；SELECT 别名映射为小驼峰；表名/列名必须来自 2.4 白名单。
+   - **新建**：必须给出完整 `customSql` + 参数/响应字段；`code` 按上式生成且不得与已有服务冲突。INSERT 服务 `resParamsJson` 可为空数组。用户口语「两个数据服务」时，**允许多条服务搭配**输出（如 SELECT 查 id + INSERT 条件写入）。
    - **修改已有服务**：`code` 必须与现有编码完全一致（如页面已调用的 `api_native_nav_tree`）；JSON 可只含变更字段（如只改 `customSql`），未改字段可省略；同时用补丁更新页面中对该 code 的调用（若调用方式不变可不动页面）。
-   - **条件写入 / 不存在则创建（CRITICAL）**：数据服务一次只执行一条 SQL，禁止拆成「先 SELECT 再 INSERT」。`functionType` 语义为 insert，写成单条 INSERT：
+   - **条件写入 / 不存在则创建（CRITICAL）**：单条数据服务一次只执行一条 SQL；若业务需要「先查再写」，可建**多条搭配**的服务（各一条 SQL），由页面依次 `getLcData`。`functionType` 语义为 insert 时，写成单条 INSERT：
      - **主键必须用雪花 ID**：业务表 `id` 为 BIGINT 雪花主键（无自增），必须显式包含 `id` 列且值为 `:id`（执行引擎每次调用自动注入雪花）；禁止 `UUID_SHORT()`、禁止省略 id、禁止依赖自增、禁止多行共用同一个 `:id`。
      - **单行 / 按类型逐条写入（推荐）**：`INSERT INTO 表 (id, 列...) SELECT :id, 值... FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM 表 WHERE 唯一业务条件...);`
-     - **按分类树初始化当前年度（多报送类型）**：数据服务仍写**单行**条件 INSERT（`:id` + `:infotype` 等参数）；页面 `onMounted` 先取分类树，再**按节点循环** `getLcData(code, { infotype: node.id, ... })`，每调用一次引擎注入新雪花。标准 SQL 模板：
+     - **按分类树初始化当前年度（多报送类型）**：
+       - **推荐**：分类树用 `/system/categoryTree/tree` 或 `metadataStore.getCategoryTree`（`categoryType`=`{表}_{字段}`），再循环调用一条条件 INSERT；也可按需另建 SELECT 服务查分类/业务表（多服务搭配合法）。
+       - **条件 INSERT**（`:id` + `:infotype` 等）；列名必须来自 2.4 白名单（如年度列可能是 `year` 或 `reportyear`，禁止臆造；无 `del_flag` 则勿写）。示例（列名须按白名单替换）：
        ```
-       INSERT INTO {表} (id, title, reportyear, infotype, status, del_flag)
-       SELECT :id, CONCAT(YEAR(CURDATE()), '年', :infotypeName), YEAR(CURDATE()), :infotype, '未开始', '0'
+       INSERT INTO {表} (id, title, year, infotype, audit_status)
+       SELECT :id, CONCAT(YEAR(CURDATE()), '年', :infotypeName), YEAR(CURDATE()), :infotype, '0'
        FROM DUAL
        WHERE NOT EXISTS (
          SELECT 1 FROM {表} t
-         WHERE t.reportyear = YEAR(CURDATE()) AND t.infotype = :infotype AND IFNULL(t.del_flag,'0') = '0'
+         WHERE t.year = YEAR(CURDATE()) AND t.infotype = :infotype
        );
        ```
-       `categoryType` / 拉树参数必须为 `{表}_{字段}`（如 `lc_jcxxtbjd_infotype`）；`infotype` 传节点 `id`（禁止传 label）；只写需求要求的基本字段；列名必须来自 2.4 白名单（如「报送类型」→ `infotype`，禁止臆造 `reporttype`）。
+       `infotype` 传节点 `id`（禁止传 label）；只写需求要求的基本字段。
+       - **新建服务必须在补丁后输出 ```json```**（含完整 `customSql`）；仅改页面引用而不输出 json，会导致正式表无记录、访问报「未找到数据服务」。
      - 页面侧：静默执行；写完后若还要展示，另用 SELECT 服务或再查列表，禁止同一条 SQL 混写两段。
    - **级联 / 下拉选项 / 单选 / 复选（CRITICAL）**：
      - 仅当字段**已启用远程数据源**（建模 `optionType=remote`，组件 `cascader`/`tree-select`/`select`/`radio`/`checkbox`/`checkbox-group`）且 SQL 需**展示名称**或按**中文分类名**过滤时，必须 `LEFT JOIN sys_category_tree`，禁止只 SELECT 业务表编码/ID 冒充名称。

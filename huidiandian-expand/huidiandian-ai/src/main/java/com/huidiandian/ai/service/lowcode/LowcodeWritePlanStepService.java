@@ -131,8 +131,12 @@ public class LowcodeWritePlanStepService {
                 + "【classic_list 左树 CRITICAL】需要左树筛选时，树由 lc-list 的 show-tree/tree-* props 承载；"
                 + "禁止在 layoutZones/nativeBlocks 再规划 left_tree/left_nav/side_tree 等外置侧栏区（下游会生成空壳占位）。"
                 + "【详情≠工作台 CRITICAL】data_detail/flow_audit → pageType 必须 standalone_form；"
-                + "禁止规划为 portal/master_detail 工作台；components 必须含 lc-form（主表单），"
-                + "关联子表才用 lc-relate-form-list 作附属；禁止「仅上方只读信息栏+模块 Tab、无 lc-form」的工作台详情壳。"
+                + "禁止规划为 portal/master_detail 工作台；components 必须含 lc-form（主表单）；"
+                + "standalone_form / 普通详情页默认只规划 lc-form，禁止规划 lc-relate-form-list；"
+                + "禁止因主表存在关联字段、或自行发明「关联模块页签/关联模块」分区而挂 lc-relate-form-list；"
+                + "仅当设计说明原文明确写出「关联子表/子模块页签/模块导航/lc-relate-form-list」时，才可在 lc-form 下方附属一个；"
+                + "lc-relate-form-list 默认留给 master_detail/工作台；"
+                + "禁止「仅上方只读信息栏+模块 Tab、无 lc-form」的工作台详情壳。"
                 + "若设计说明写明静态页面，仍须映射为等价 lc-* 实现。";
         if (source.getPageFunctionType() != null) {
             systemPrompt += "当前页面功能类型已确定为："

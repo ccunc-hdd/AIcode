@@ -1826,6 +1826,7 @@ defineExpose({ handleEdit, handleView, handleAdd })
 
 .lc-tree-aside.is-collapsed {
   width: 0;
+  min-width: 0;
   padding: 0;
   border: none;
   overflow: hidden;

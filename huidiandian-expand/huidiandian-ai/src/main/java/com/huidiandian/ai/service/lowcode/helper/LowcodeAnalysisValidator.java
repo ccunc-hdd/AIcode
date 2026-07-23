@@ -970,6 +970,7 @@ public class LowcodeAnalysisValidator {
         validateWriteComponents(mappingJson, result);
         validateWriteClassicListNoExternalTreeZones(mappingJson, result);
         validateWriteStandaloneFormHasLcForm(mappingJson, result);
+        validateWriteStandaloneFormRelateOptional(mappingJson, source, result);
         validateWriteTableWhitelist(mappingJson, source, vo, result);
         validateWriteForeignColumns(mappingJson, source, vo, result);
 
@@ -1076,9 +1077,68 @@ public class LowcodeAnalysisValidator {
                     "MISSING_LC_FORM",
                     "components",
                     "standalone_form 必须包含 lc-form 作为主表单",
-                    "在 components 中增加 lc-form；关联子表用 lc-relate-form-list 作附属，禁止无 lc-form 的工作台详情壳"));
+                    "在 components 中增加 lc-form；默认不要规划 lc-relate-form-list，禁止无 lc-form 的工作台详情壳"));
         }
         rejectStandaloneFormWorkbenchHeaderBlocks(mappingJson, result);
+    }
+
+    /**
+     * standalone_form 默认禁止 lc-relate-form-list；仅设计说明明示关联子表/子模块 Tab 时允许。
+     * master_detail / portal 不受此限。
+     */
+    private void validateWriteStandaloneFormRelateOptional(JSONObject mappingJson, SysLcPageSource source,
+            ValidationResult result) {
+        String pageType = normalizeWritePageType(mappingJson.getString("pageType"));
+        if (!"standalone_form".equals(pageType)) {
+            return;
+        }
+        if (!containsWriteComponent(mappingJson, "lc-relate-form-list")) {
+            return;
+        }
+        if (standaloneFormExplicitlyRequestsRelate(source)) {
+            return;
+        }
+        result.addError(ValidationIssue.of(
+                "UNEXPECTED_RELATE_FORM_LIST",
+                "components",
+                "standalone_form 默认不规划 lc-relate-form-list（普通详情只需 lc-form）",
+                "从 components 删除 lc-relate-form-list 及「关联模块页签」类分区；"
+                        + "仅当设计说明原文明确写出关联子表/子模块页签/模块导航/lc-relate-form-list 时才保留。"
+                        + "禁止因泛化「关联模块/子模块」用词或主表有关联字段而挂载。"
+                        + "关联子表 Tab 默认留给 master_detail/工作台"));
+    }
+
+    /**
+     * 设计说明是否明示要在独立详情上挂关联子表 Tab。
+     * <p>关键字刻意收紧：禁止因「关联模块 / 子模块 / 明细」等泛化用词放行，
+     * 避免模型自行发明「关联模块页签」分区后误过校验。
+     */
+    static boolean standaloneFormExplicitlyRequestsRelate(SysLcPageSource source) {
+        if (source == null || StringUtils.isEmpty(source.getPageDescription())) {
+            return false;
+        }
+        String desc = source.getPageDescription();
+        String[] keywords = {
+                "lc-relate-form-list",
+                "relate-form-list",
+                "关联子表",
+                "关联明细",
+                "子模块 Tab",
+                "子模块页签",
+                "子表页签",
+                "关联页签",
+                "子表 Tab",
+                "关联 Tab",
+                "模块导航",
+                "下方用页签展示关联",
+                "表单下方展示关联子"
+        };
+        for (String keyword : keywords) {
+            if (desc.contains(keyword)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private void rejectStandaloneFormWorkbenchHeaderBlocks(JSONObject mappingJson, ValidationResult result) {

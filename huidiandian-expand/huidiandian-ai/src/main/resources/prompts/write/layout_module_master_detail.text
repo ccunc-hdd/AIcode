@@ -5,7 +5,7 @@
 
 ### 场景判断（CRITICAL）
 - **传统主从**（列表选中 → 右侧编辑主表）：需 `lc-list`（`form-open-type="custom"`）+ `lc-form`；变量名 `activeId`/`activeMode`。
-- **同页主从工作台**（仅 master_detail）：上方主表摘要 + `<lc-relate-form-list>` 切换子模块；**禁止**手写 `left-panel`/`module-nav` 模拟模块切换。独立路由详情页请用 standalone_form + `<lc-form>`。
+- **同页主从工作台**（仅 master_detail）：上方主表摘要 + `<lc-relate-form-list>` 切换子模块；**禁止**手写 `left-panel`/`module-nav` 模拟模块切换。独立路由详情页请用 standalone_form + `<lc-form>`（默认不挂 relate；明示关联子表需求时例外）。
 
 ### 主从联动 Script 契约（传统主从场景）
 - `activeId`/`activeMode`/`lcListRef`/`lcFormRef` 及 `handleRowClick`/`handleFormSuccess` 等命名禁止替换。
