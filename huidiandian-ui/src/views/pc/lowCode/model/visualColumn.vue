@@ -3,7 +3,7 @@
         <div class="visual-header">
             <el-row :gutter="20">
                 <el-col :span="12">
-                    <h3 class="title">{{ modelTable.tableComment || '字段可视化维护' }}</h3>
+                    <h3 class="title">{{ modelTable.moduleName || '字段可视化维护' }}</h3>
                     <p class="subtitle">物理表名：{{ modelTable.tableName }}</p>
                 </el-col>
                 <el-col :span="12" class="text-right">
@@ -922,7 +922,7 @@ function removeField(index) {
 function handleSaveAll() {
     const changedFields = fields.value.filter(f => f._isChanged);
     const hasDeleted = deletedFieldIds.value.length > 0;
-    
+
     if (changedFields.length === 0 && !hasDeleted) {
         ElMessage.info('没有需要保存的更改');
         return;
@@ -937,7 +937,7 @@ function handleSaveAll() {
         }
     }
 
-    const saveConfirmMsg = '确认保存所有字段配置？' + 
+    const saveConfirmMsg = '确认保存所有字段配置？' +
         (changedFields.length > 0 ? '共 ' + changedFields.length + ' 项变更' : '') +
         (hasDeleted ? (changedFields.length > 0 ? '，' : '') + deletedFieldIds.value.length + ' 项删除' : '');
 

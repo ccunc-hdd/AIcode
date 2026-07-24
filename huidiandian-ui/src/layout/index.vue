@@ -89,7 +89,8 @@ onMounted(() => {
 
 watch(() => route.path, (path) => {
   // 首页隐藏时，导航到首页路径自动跳转到第一个菜单
-  const homeTab = sessionStorage.getItem('sys_home_tab')
+  const appId = sessionStorage.getItem('App-Id')
+  const homeTab = sessionStorage.getItem(`sys_home_tab_${appId || '_MAIN_'}`)
   if (homeTab === '不显示' && (path === '/index' || path === '/' || /^\/app\/[^/]+\/index$/.test(path))) {
     nextTick(() => {
       const firstPath = getFirstMenuPath(permissionStore.sidebarRouters)
@@ -101,7 +102,8 @@ watch(() => route.path, (path) => {
 })
 
 function redirectToFirstMenu() {
-  const homeTab = sessionStorage.getItem('sys_home_tab')
+  const appId = sessionStorage.getItem('App-Id')
+  const homeTab = sessionStorage.getItem(`sys_home_tab_${appId || '_MAIN_'}`)
   // 仅「首页页签=不显示」时才离开首页；此前误对 /index 无条件 replace，会与首页/菜单同时初始化叠加重载导致卡死
   if (homeTab !== '不显示') {
     return
@@ -145,16 +147,23 @@ function getFirstMenuPath(routes, basePath = '', depth = 0) {
 }
 
 /** 加载页签配置到 sessionStorage */
+function getTabConfigKey(key) {
+  const appId = sessionStorage.getItem('App-Id')
+  return `${key}_${appId || '_MAIN_'}`
+}
+
 function loadTabConfig() {
-  if (sessionStorage.getItem('sys_home_tab')) return // 已存在则跳过
+  const appId = sessionStorage.getItem('App-Id')
+  const scopeKey = `sys_home_tab_${appId || '_MAIN_'}`
+  if (sessionStorage.getItem(scopeKey)) return // 已存在则跳过
   Promise.all([
     getConfigKey('sys.login.jump'),
     getConfigKey('sys.home.tab'),
     getConfigKey('sys.login.jump.url')
   ]).then(([jumpRes, tabRes, urlRes]) => {
-    sessionStorage.setItem('sys_login_jump', jumpRes.msg || '启用')
-    sessionStorage.setItem('sys_home_tab', tabRes.msg || '显示')
-    sessionStorage.setItem('sys_login_jump_url', urlRes.msg || '')
+    sessionStorage.setItem(`sys_login_jump_${appId || '_MAIN_'}`, jumpRes.msg || '启用')
+    sessionStorage.setItem(`sys_home_tab_${appId || '_MAIN_'}`, tabRes.msg || '显示')
+    sessionStorage.setItem(`sys_login_jump_url_${appId || '_MAIN_'}`, urlRes.msg || '')
   })
 }
 </script>

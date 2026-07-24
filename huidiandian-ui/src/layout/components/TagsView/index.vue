@@ -166,10 +166,15 @@ function filterAffixTags(routes, basePath = '') {
   return tags
 }
 
+function getHomeTab() {
+  const appId = sessionStorage.getItem('App-Id')
+  return sessionStorage.getItem(`sys_home_tab_${appId || '_MAIN_'}`)
+}
+
 function initTags() {
   const res = filterAffixTags(routes.value)
   affixTags.value = res
-  const homeTab = sessionStorage.getItem('sys_home_tab')
+  const homeTab = getHomeTab()
   for (const tag of res) {
     // Must have tag name
     if (tag.name) {
@@ -189,7 +194,7 @@ function addTags() {
   if (!name) return
 
   // 如果首页页签配置为"不显示"，跳过首页页签的添加
-  const homeTab = sessionStorage.getItem('sys_home_tab')
+  const homeTab = getHomeTab()
   console.log('homeTab', homeTab,name)
   if (homeTab === '不显示' && name.endsWith('Index')) {
     return
@@ -291,7 +296,7 @@ function closeOthersTags() {
 function closeAllTags(view) {
   proxy.$tab.closeAllPage().then(({ visitedViews }) => {
     // 如果首页页签配置为"不显示"，全部关闭后跳转到第一个菜单页面
-    const homeTab = sessionStorage.getItem('sys_home_tab')
+    const homeTab = getHomeTab()
     if (homeTab === '不显示') {
       navigateToFirstMenu()
       return
