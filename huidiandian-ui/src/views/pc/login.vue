@@ -220,9 +220,9 @@ function handleLogin() {
           const homeTab = tabRes.msg || '显示'
           const jumpUrl = urlRes.msg || ''
 
-          sessionStorage.setItem('sys_login_jump', loginJump)
-          sessionStorage.setItem('sys_home_tab', homeTab)
-          sessionStorage.setItem('sys_login_jump_url', jumpUrl)
+          sessionStorage.setItem(`sys_login_jump_${currentAppId || '_MAIN_'}`, loginJump)
+          sessionStorage.setItem(`sys_home_tab_${currentAppId || '_MAIN_'}`, homeTab)
+          sessionStorage.setItem(`sys_login_jump_url_${currentAppId || '_MAIN_'}`, jumpUrl)
 
           // 如果登录跳转配置为"启用"且指定了跳转网址，则跳转到该网址
           if (loginJump === '启用' && jumpUrl) {

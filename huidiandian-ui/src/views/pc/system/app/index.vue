@@ -136,6 +136,7 @@
 <script setup name="App">
 import { listApp, getApp, delApp, addApp, updateApp } from "@/api/system/app";
 import { getQuota, updateQuota } from "@/api/system/quota";
+import request from "@/utils/request";
 
 const { proxy } = getCurrentInstance();
 
@@ -339,11 +340,38 @@ function handleDelete(row) {
 }
 
 function handleEnter(row) {
-    // 构造拼接 URL 前缀的地址
-    const url = `/app/${row.appKey}/index`;
-    // 在新窗口打开子应用
-    window.open(url, '_blank');
-    proxy.$modal.msgSuccess("正在进入子应用：" + row.appName);
+    // 进入子应用前，获取子系统的配置并存入 sessionStorage（参考 login.vue）
+    Promise.all([
+      request({ url: '/system/config/configKey/sys.login.jump', method: 'get', headers: { 'X-App-Id': row.appKey } }),
+      request({ url: '/system/config/configKey/sys.home.tab', method: 'get', headers: { 'X-App-Id': row.appKey } }),
+      request({ url: '/system/config/configKey/sys.login.jump.url', method: 'get', headers: { 'X-App-Id': row.appKey } })
+    ]).then(([jumpRes, tabRes, urlRes]) => {
+      const loginJump = jumpRes.msg || '启用'
+      const homeTab = tabRes.msg || '显示'
+      const jumpUrl = urlRes.msg || ''
+
+      // 以作用域键存入 sessionStorage（按 App-Id 隔离主/子系统配置）
+      sessionStorage.setItem(`sys_login_jump_${row.appKey}`, loginJump)
+      sessionStorage.setItem(`sys_home_tab_${row.appKey}`, homeTab)
+      sessionStorage.setItem(`sys_login_jump_url_${row.appKey}`, jumpUrl)
+
+      let url
+      // 如果登录跳转配置为"启用"且指定了跳转网址，则跳转到该网址
+      if (loginJump === '启用' && jumpUrl) {
+        url = jumpUrl.startsWith('/') && !jumpUrl.startsWith('/app/') && !jumpUrl.startsWith('http')
+          ? `/app/${row.appKey}${jumpUrl}`
+          : jumpUrl
+      } else {
+        url = `/app/${row.appKey}/index`
+      }
+      window.open(url, '_blank');
+      proxy.$modal.msgSuccess("正在进入子应用：" + row.appName);
+    }).catch(() => {
+      // 获取配置失败时，走默认首页
+      const url = `/app/${row.appKey}/index`
+      window.open(url, '_blank');
+      proxy.$modal.msgSuccess("正在进入子应用：" + row.appName);
+    })
 }
 
 getList();
