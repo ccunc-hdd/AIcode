@@ -46,13 +46,18 @@ public final class DataServiceSqlNormalizer {
     }
 
     /**
-     * 修复关键字与前一 token 粘连，如 {@code NOW()FROM}、{@code DUALWHERE}、{@code )SELECT}。
+     * 修复关键字与前一 token 粘连，如 {@code NOW()FROM}、{@code DUALWHERE}、{@code )SELECT}、
+     * {@code NULLGROUP BY}（WHERE 重建 trim 后常见）。
      */
     static String fixMissingKeywordSpaces(String sql) {
         String fixed = sql;
         fixed = fixed.replaceAll("([a-zA-Z0-9_'\"`)\\]])(?i)(FROM\\b)", "$1 $2");
         fixed = fixed.replaceAll("([a-zA-Z0-9_'\"`)\\]])(?i)(WHERE\\b)", "$1 $2");
         fixed = fixed.replaceAll("(\\))(?i)(SELECT\\b)", "$1 $2");
+        fixed = fixed.replaceAll("([a-zA-Z0-9_'\"`)\\]])(?i)(GROUP\\s+BY\\b)", "$1 $2");
+        fixed = fixed.replaceAll("([a-zA-Z0-9_'\"`)\\]])(?i)(ORDER\\s+BY\\b)", "$1 $2");
+        fixed = fixed.replaceAll("([a-zA-Z0-9_'\"`)\\]])(?i)(HAVING\\b)", "$1 $2");
+        fixed = fixed.replaceAll("([a-zA-Z0-9_'\"`)\\]])(?i)(LIMIT\\b)", "$1 $2");
         return fixed;
     }
 

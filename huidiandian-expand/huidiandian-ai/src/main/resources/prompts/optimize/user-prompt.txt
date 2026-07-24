@@ -69,6 +69,6 @@
 - 如需新建或修改数据服务，再追加 ```json 数组；修改已有服务时 **code 必须与现有编码一致**。
 - **仅改 SQL、页面不变**：允许不输出 SEARCH/REPLACE，但仍**必须**输出 ```json```（否则服务不会更新）。
 - 业务汇总类 SQL：状态别名可用 CASE 计算，但只能引用 2.4/2.6 白名单物理列（含关系字段）；不得臆造不存在列或**业务表**跨表 JOIN。
-- **级联/下拉/单选/复选**：仅已启用远程数据源（optionType=remote）且需展示名称或按中文分类名过滤时，按 **固定写法** `LEFT JOIN sys_category_tree ct ON ct.id = t.{字段} AND ct.category_type = '{表}_{字段}'`，取 `node_name`（禁止 node_value）；optionType=text 禁止 JOIN；`sys_dept`/`sys_user` 同理允许作名称回填；`audit_status` 禁止 JOIN 分类树。
+- **级联/下拉/单选/复选**：仅已启用远程数据源（optionType=remote）且需展示名称或按中文分类名过滤时，按 **固定写法** `LEFT JOIN sys_category_tree ct ON ct.id = t.{字段} AND ct.category_type = '{表}_{字段}'`，取 `node_name`（禁止 node_value / node_code，表无 node_code）；optionType=text 禁止 JOIN；`sys_dept`/`sys_user` 同理允许作名称回填；`audit_status` 禁止 JOIN 分类树。
 - 响应别名须覆盖页面已消费字段。
 - 不要输出解释文字、不要输出修改清单正文。

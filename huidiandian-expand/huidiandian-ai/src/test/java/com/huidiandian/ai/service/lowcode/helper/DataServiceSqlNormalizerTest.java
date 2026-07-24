@@ -45,4 +45,14 @@ class DataServiceSqlNormalizerTest {
 
         assertEquals(good, DataServiceSqlNormalizer.normalize(good));
     }
+
+    @Test
+    void normalize_fixesNullGroupByGluedKeyword() {
+        // 复现 api_chart_xc_status：WHERE 重建 trim 后 NULL 与 GROUP 粘连
+        String bad = "SELECT xczt, COUNT(*) AS count FROM lc_xcgzjz "
+                + "WHERE del_flag = '0' AND xczt IS NOT NULLGROUP BY xczt";
+        String fixed = DataServiceSqlNormalizer.normalize(bad);
+        assertTrue(fixed.contains("NULL GROUP BY"), "应拆开 NULLGROUP BY: " + fixed);
+        assertFalse(fixed.contains("NULLGROUP"), fixed);
+    }
 }

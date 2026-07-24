@@ -33,6 +33,10 @@ public class LowcodeWriteMappingConfirmHelper {
             "lc-list", "lc-form", "lc-relate-form-list", "lc-stats", "lc-chart",
             "lc-calendar", "lc-gantt"));
 
+    /** 数据走自定义服务、不强制绑单表的组件 */
+    private static final Set<String> SERVICE_BACKED_COMPONENTS = new HashSet<>(Arrays.asList(
+            "lc-stats", "lc-chart"));
+
     private static final Pattern FIELD_MAPPINGS_PATTERN = Pattern.compile(
             "<field_mappings>([\\s\\S]*?)</field_mappings>", Pattern.CASE_INSENSITIVE);
 
@@ -63,7 +67,8 @@ public class LowcodeWriteMappingConfirmHelper {
         candidateList.sort(String::compareTo);
 
         JSONArray zones = new JSONArray();
-        enrichComponentZones(mapping.getJSONArray("components"), registered, candidateList, zones);
+        enrichComponentZones(mapping.getJSONArray("components"), mapping.getJSONArray("services"),
+                registered, candidateList, zones);
         enrichNativeZones(mapping.getJSONArray("nativeBlocks"), registered, candidateList, zones);
 
         mapping.put("zoneTableMappings", zones);
@@ -148,7 +153,6 @@ public class LowcodeWriteMappingConfirmHelper {
         if (mapping == null) {
             return w1Result;
         }
-        Set<String> registered = new HashSet<>();
         JSONArray zoneArr = mapping.getJSONArray("zoneTableMappings");
         if (zoneArr == null) {
             zoneArr = new JSONArray();
@@ -159,9 +163,10 @@ public class LowcodeWriteMappingConfirmHelper {
                 continue;
             }
             String tableName = StringUtils.nvl(item.getTableName(), "");
-            applyTableToArray(mapping.getJSONArray("components"), item.getSlot(), tableName, registered);
-            applyTableToArray(mapping.getJSONArray("nativeBlocks"), item.getSlot(), tableName, registered);
-            upsertZoneRow(zoneArr, item.getSlot(), tableName, item.getSource(), registered);
+            boolean optionalTable = Boolean.TRUE.equals(item.getOptionalTable());
+            applyTableToArray(mapping.getJSONArray("components"), item.getSlot(), tableName, optionalTable);
+            applyTableToArray(mapping.getJSONArray("nativeBlocks"), item.getSlot(), tableName, optionalTable);
+            upsertZoneRow(zoneArr, item.getSlot(), tableName, item.getSource(), optionalTable);
         }
         return analysisValidator.replaceMappingJson(w1Result, mapping);
     }
@@ -227,8 +232,8 @@ public class LowcodeWriteMappingConfirmHelper {
         }
     }
 
-    private void enrichComponentZones(JSONArray components, Set<String> registered, List<String> candidates,
-            JSONArray zones) {
+    private void enrichComponentZones(JSONArray components, JSONArray services, Set<String> registered,
+            List<String> candidates, JSONArray zones) {
         if (components == null) {
             return;
         }
@@ -245,7 +250,16 @@ public class LowcodeWriteMappingConfirmHelper {
             if ("lc-todo-list".equals(component) && StringUtils.isEmpty(item.getString("tableName"))) {
                 continue;
             }
+            fillServiceCodeFromServices(item, services);
             JSONObject zone = buildZoneRow(item, "component", component, registered, candidates);
+            markOptionalIfServiceBacked(zone, item);
+            // lc-stats / lc-chart 本身不绑单表；无表即放行
+            if (SERVICE_BACKED_COMPONENTS.contains(component) && StringUtils.isEmpty(zone.getString("tableName"))
+                    && !Boolean.TRUE.equals(zone.getBoolean("optionalTable"))) {
+                zone.put("optionalTable", true);
+                zone.put("tableResolved", true);
+                zone.put("warnReason", "指标/图表由数据服务提供，无需绑定单表");
+            }
             zones.add(zone);
             copyResolveFields(item, zone);
         }
@@ -261,26 +275,60 @@ public class LowcodeWriteMappingConfirmHelper {
             if (item == null) {
                 continue;
             }
-            // native 有显式 tableName，或 description 中需落表时纳入确认
+            // native 有显式 tableName，或仅有 serviceCode 时纳入确认
             String tableName = item.getString("tableName");
             if (StringUtils.isEmpty(tableName) && StringUtils.isEmpty(item.getString("serviceCode"))) {
                 continue;
             }
-            if (StringUtils.isEmpty(tableName) && StringUtils.isNotEmpty(item.getString("serviceCode"))) {
-                // 仅服务码、无表：仍展示一行，表可空（由服务 SQL 表达）
-                JSONObject zone = buildZoneRow(item, "native", item.getString("nativeComponent"), registered, candidates);
-                if (StringUtils.isEmpty(zone.getString("tableName"))) {
-                    zone.put("tableResolved", true);
-                    zone.put("warnReason", "");
-                    zone.put("optionalTable", true);
-                }
-                zones.add(zone);
-                copyResolveFields(item, zone);
-                continue;
-            }
             JSONObject zone = buildZoneRow(item, "native", item.getString("nativeComponent"), registered, candidates);
+            markOptionalIfServiceBacked(zone, item);
             zones.add(zone);
             copyResolveFields(item, zone);
+        }
+    }
+
+    /**
+     * 数据由自定义服务（api_*）提供时：无物理表也视为已解决，不阻断分区确认。
+     * 适用于 lc-stats / lc-chart 等多表聚合指标，以及仅 serviceCode 的 native 块。
+     */
+    static void markOptionalIfServiceBacked(JSONObject zone, JSONObject item) {
+        if (zone == null) {
+            return;
+        }
+        String serviceCode = item != null ? item.getString("serviceCode") : null;
+        if (StringUtils.isEmpty(serviceCode)) {
+            serviceCode = zone.getString("serviceCode");
+        }
+        if (StringUtils.isEmpty(serviceCode)) {
+            return;
+        }
+        zone.put("serviceCode", serviceCode);
+        if (StringUtils.isNotEmpty(zone.getString("tableName"))) {
+            return;
+        }
+        zone.put("optionalTable", true);
+        zone.put("tableResolved", true);
+        zone.put("warnReason", "由数据服务 " + serviceCode + " 提供，无需绑定单表");
+    }
+
+    /** 组件未写 serviceCode 时，按 slot 从 services[] 回填。 */
+    static void fillServiceCodeFromServices(JSONObject item, JSONArray services) {
+        if (item == null || StringUtils.isNotEmpty(item.getString("serviceCode")) || services == null) {
+            return;
+        }
+        String slot = item.getString("slot");
+        if (StringUtils.isEmpty(slot)) {
+            return;
+        }
+        for (int i = 0; i < services.size(); i++) {
+            JSONObject svc = services.getJSONObject(i);
+            if (svc == null) {
+                continue;
+            }
+            if (slot.equals(svc.getString("slot")) && StringUtils.isNotEmpty(svc.getString("serviceCode"))) {
+                item.put("serviceCode", svc.getString("serviceCode"));
+                return;
+            }
         }
     }
 
@@ -330,12 +378,18 @@ public class LowcodeWriteMappingConfirmHelper {
         target.put("tableResolved", zone.getBoolean("tableResolved"));
         target.put("warnReason", zone.getString("warnReason"));
         target.put("candidates", zone.getJSONArray("candidates"));
+        if (Boolean.TRUE.equals(zone.getBoolean("optionalTable"))) {
+            target.put("optionalTable", true);
+        }
+        if (StringUtils.isNotEmpty(zone.getString("serviceCode"))) {
+            target.put("serviceCode", zone.getString("serviceCode"));
+        }
         if (target.getJSONArray("requiredFields") == null) {
             target.put("requiredFields", zone.getJSONArray("requiredFields"));
         }
     }
 
-    private void applyTableToArray(JSONArray arr, String slot, String tableName, Set<String> registered) {
+    private void applyTableToArray(JSONArray arr, String slot, String tableName, boolean optionalTable) {
         if (arr == null) {
             return;
         }
@@ -345,17 +399,22 @@ public class LowcodeWriteMappingConfirmHelper {
                 continue;
             }
             item.put("tableName", tableName);
-            boolean resolved = StringUtils.isNotEmpty(tableName)
-                    && (registered.isEmpty() || registered.contains(tableName) || true);
+            if (optionalTable && StringUtils.isEmpty(tableName)) {
+                item.put("optionalTable", true);
+                item.put("tableResolved", true);
+                item.put("warnReason", "");
+                continue;
+            }
             // 用户手选即视为已解决（白名单下拉约束由前端保证）
-            resolved = StringUtils.isNotEmpty(tableName);
+            boolean resolved = StringUtils.isNotEmpty(tableName);
+            item.put("optionalTable", false);
             item.put("tableResolved", resolved);
             item.put("warnReason", resolved ? "" : "未选择表结构");
         }
     }
 
     private void upsertZoneRow(JSONArray zoneArr, String slot, String tableName, String source,
-            Set<String> registered) {
+            boolean optionalTable) {
         JSONObject found = null;
         for (int i = 0; i < zoneArr.size(); i++) {
             JSONObject row = zoneArr.getJSONObject(i);
@@ -371,6 +430,13 @@ public class LowcodeWriteMappingConfirmHelper {
             zoneArr.add(found);
         }
         found.put("tableName", tableName);
+        if (optionalTable && StringUtils.isEmpty(tableName)) {
+            found.put("optionalTable", true);
+            found.put("tableResolved", true);
+            found.put("warnReason", "");
+            return;
+        }
+        found.put("optionalTable", false);
         boolean resolved = StringUtils.isNotEmpty(tableName);
         found.put("tableResolved", resolved);
         found.put("warnReason", resolved ? "" : "未选择表结构");

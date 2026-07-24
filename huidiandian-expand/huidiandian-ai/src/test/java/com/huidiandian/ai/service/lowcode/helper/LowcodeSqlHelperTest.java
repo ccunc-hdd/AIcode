@@ -130,6 +130,48 @@ class LowcodeSqlHelperTest {
     }
 
     @Test
+    void validateTimeFunctionUsage_allowsBetweenAndDateAdd() throws Exception {
+        // 复现 api_stats_overview：BETWEEN ... AND DATE_ADD(...) 被旧正则误判为「独立时间函数」
+        Method method = LowcodeSqlHelper.class.getDeclaredMethod("validateTimeFunctionUsage", String.class);
+        method.setAccessible(true);
+
+        String sql = "SELECT COUNT(1) AS weekCount FROM lc_xtsb t WHERE t.del_flag = '0' "
+                + "AND t.jhwcrq BETWEEN DATE_ADD(CURDATE(), INTERVAL -7 DAY) "
+                + "AND DATE_ADD(CURDATE(), INTERVAL 0 DAY)";
+
+        Object result = method.invoke(sqlHelper, sql);
+        assertEquals(null, result, "BETWEEN 的第二个 AND DATE_ADD 不应报时间函数语法错误");
+    }
+
+    @Test
+    void validateTimeFunctionUsage_rejectsStandaloneDateAdd() throws Exception {
+        Method method = LowcodeSqlHelper.class.getDeclaredMethod("validateTimeFunctionUsage", String.class);
+        method.setAccessible(true);
+
+        String sql = "SELECT COUNT(1) AS c FROM lc_xtsb t WHERE t.del_flag = '0' "
+                + "AND DATE_ADD(CURDATE(), INTERVAL 3 DAY)";
+
+        Object result = method.invoke(sqlHelper, sql);
+        assertNotNull(result);
+        assertTrue(String.valueOf(result).contains("时间函数语法错误"));
+    }
+
+    @Test
+    void autoFixSql_noAliasWhere_doesNotGlueNullGroupBy() throws Exception {
+        // 复现 api_chart_xc_status：FROM 无别名时第二段 WHERE 被误当别名，重写 WHERE trim 后 NULLGROUP BY
+        StubModelService stub = (StubModelService) getRegistryModelService();
+        stub.addTable(99L, "lc_xcgzjz", List.of("id", "del_flag", "xczt"));
+
+        String sql = "SELECT xczt, COUNT(*) AS count FROM lc_xcgzjz "
+                + "WHERE del_flag = '0' AND xczt IS NOT NULL GROUP BY xczt";
+        String fixed = sqlHelper.autoFixSql(sql, new SysLcPageSource());
+        assertTrue(!fixed.contains("NULLGROUP"), "不得粘连 NULLGROUP BY: " + fixed);
+        assertTrue(fixed.toUpperCase().contains("NULL GROUP BY")
+                        || fixed.toUpperCase().matches("(?s).*NULL\\s+GROUP\\s+BY.*"),
+                "IS NOT NULL 与 GROUP BY 之间须有空格: " + fixed);
+    }
+
+    @Test
     void extractSqlTableNames_collectsFromJoinAndUpdate() throws Exception {
         Method method = LowcodeSqlHelper.class.getDeclaredMethod("extractSqlTableNames", String.class);
         method.setAccessible(true);
@@ -508,6 +550,82 @@ class LowcodeSqlHelperTest {
         // 合法条件应该原样保留，并且能够正常匹配
         assertTrue(fixed.contains("t.category_id"));
         assertTrue(fixed.contains("t.del_flag = '0'"));
+    }
+
+    @Test
+    void autoFixSql_multiSubqueryStats_stripsUnknownColumnPerTable() throws Exception {
+        // 复现 api_stats_overview：首表 lc_xtsb 有 jhwcrq，次表 lc_xtqd 无该列；
+        // 旧逻辑用首表白名单误放行次表 t.jhwcrq → EXPLAIN Unknown column
+        StubModelService stub = (StubModelService) getRegistryModelService();
+        stub.addTable(10L, "lc_xtsb", List.of("id", "del_flag", "jhwcrq", "title"));
+        stub.addTable(11L, "lc_xtqd", List.of("id", "del_flag", "title", "status"));
+
+        String sql = "SELECT "
+                + "(SELECT COUNT(*) FROM lc_xtsb t WHERE t.del_flag = '0' AND t.jhwcrq IS NOT NULL) AS calendarCnt, "
+                + "(SELECT COUNT(*) FROM lc_xtqd t WHERE t.del_flag = '0' AND t.jhwcrq >= CURDATE()) AS todoCnt";
+        String fixed = sqlHelper.autoFixSql(sql, new SysLcPageSource());
+
+        String normalized = fixed.replaceAll("\\s+", " ").trim();
+        assertTrue(normalized.contains("t.jhwcrq IS NOT NULL"), "首表合法列应保留: " + fixed);
+        assertTrue(!normalized.contains("lc_xtqd t WHERE t.del_flag = '0' AND t.jhwcrq"),
+                "次表未知列条件应剥离: " + fixed);
+        assertTrue(normalized.contains("FROM lc_xtqd t WHERE t.del_flag = '0') AS todoCnt"),
+                "次表应仅保留 del_flag 且右括号别名完整: " + fixed);
+    }
+
+    @Test
+    void autoFixSql_stripsBareUnknownColumnInWhere() throws Exception {
+        StubModelService stub = (StubModelService) getRegistryModelService();
+        stub.addTable(12L, "lc_xtqd", List.of("id", "del_flag", "title"));
+
+        String sql = "SELECT COUNT(*) AS c FROM lc_xtqd t WHERE del_flag = '0' AND jhwcrq >= CURDATE()";
+        String fixed = sqlHelper.autoFixSql(sql, new SysLcPageSource());
+        assertTrue(!fixed.toLowerCase().contains("jhwcrq"), "裸列 jhwcrq 应剥离: " + fixed);
+        assertTrue(fixed.contains("del_flag = '0'") || fixed.contains("t.del_flag"),
+                "合法条件应保留: " + fixed);
+    }
+
+    @Test
+    void autoFixSql_rewritesCategoryTreeNodeCode() throws Exception {
+        // 复现 api_chart_xczt_distribution：LLM 臆造 sct.node_code（表无此列）→ EXPLAIN Unknown column in on clause
+        StubModelService stub = (StubModelService) getRegistryModelService();
+        stub.addTable(13L, "lc_xtsb", List.of("id", "del_flag", "xczt", "title"));
+
+        String sql = "SELECT sct.node_name AS status, COUNT(*) AS count "
+                + "FROM lc_xtsb t "
+                + "LEFT JOIN sys_category_tree sct ON sct.node_code = t.xczt "
+                + "AND sct.category_type = 'lc_xtsb_xczt' "
+                + "WHERE t.del_flag = '0' GROUP BY sct.node_name";
+        String fixed = sqlHelper.autoFixSql(sql, new SysLcPageSource());
+        String normalized = fixed.replaceAll("\\s+", " ").trim();
+
+        assertTrue(!normalized.toLowerCase().contains("node_code"),
+                "node_code 应被纠错: " + fixed);
+        assertTrue(normalized.contains("sct.id = t.xczt") || normalized.contains("sct.id=t.xczt"),
+                "ON 应改为 sct.id = t.xczt: " + fixed);
+        assertTrue(normalized.contains("sct.node_name"), "展示列 node_name 应保留: " + fixed);
+    }
+
+    @Test
+    void autoFixSql_rewritesCategoryTreeNodeCodeInSelectAndGroupBy() throws Exception {
+        StubModelService stub = (StubModelService) getRegistryModelService();
+        stub.addTable(14L, "lc_xtsb", List.of("id", "del_flag", "xczt"));
+
+        String sql = "SELECT sct.node_code AS status, COUNT(*) AS count FROM lc_xtsb t "
+                + "LEFT JOIN sys_category_tree sct ON t.xczt = sct.node_code "
+                + "AND sct.category_type = 'lc_xtsb_xczt' "
+                + "WHERE t.del_flag = '0' GROUP BY sct.node_code";
+        String fixed = sqlHelper.autoFixSql(sql, new SysLcPageSource());
+        String normalized = fixed.replaceAll("\\s+", " ").trim();
+
+        assertTrue(!normalized.toLowerCase().contains("node_code"),
+                "所有 node_code 应被纠错: " + fixed);
+        assertTrue(normalized.contains("sct.id"), "ON 联接键应为 id: " + fixed);
+        assertTrue(normalized.contains("sct.node_name AS status")
+                        || normalized.toLowerCase().contains("sct.node_name as status"),
+                "SELECT 展示应改为 node_name: " + fixed);
+        assertTrue(normalized.toLowerCase().contains("group by sct.node_name"),
+                "GROUP BY 应改为 node_name: " + fixed);
     }
 
     private static final class StubModelService implements ISysLcModelService {

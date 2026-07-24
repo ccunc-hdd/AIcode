@@ -59,6 +59,48 @@ function extractMissingPackages(vueSource) {
 }
 
 /**
+ * 读取 build-service 自身 package.json 中声明的依赖版本，供自动安装钉版本。
+ * 避免 `npm install @fullcalendar/vue3` 拉到 v7，而 daygrid 仍为 v6 导致
+ * Missing "./index.js" specifier in "@fullcalendar/core"。
+ */
+function loadServiceDependencyPins() {
+  try {
+    const pkgJson = require(path.join(__dirname, 'package.json'));
+    return { ...(pkgJson.dependencies || {}), ...(pkgJson.devDependencies || {}) };
+  } catch (_) {
+    return {};
+  }
+}
+
+function isPackageResolvableFromService(pkgName) {
+  try {
+    require.resolve(pkgName, { paths: [__dirname] });
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function toInstallSpec(pkgName, pins) {
+  const range = pins && pins[pkgName];
+  if (!range) {
+    return pkgName;
+  }
+  // Windows cmd 中 ^ 是转义符；钉确切版本，避免 ^6 被吃掉或拉到跨 major
+  const exact = String(range).replace(/^[\^~]/, '');
+  return `${pkgName}@${exact}`;
+}
+
+/** FullCalendar 插件族必须同 major；缺一或混装会导致 core/index.js 解析失败 */
+const FULLCALENDAR_FAMILY = [
+  '@fullcalendar/core',
+  '@fullcalendar/daygrid',
+  '@fullcalendar/timegrid',
+  '@fullcalendar/interaction',
+  '@fullcalendar/vue3',
+];
+
+/**
  * 将 element-plus 具名导入改写为惰性代理，避免页面求值时 window.ElementPlus 尚未挂载。
  * @param {string} importsCsv 如 "ElMessage, ElMessageBox as Box"
  * @returns {string}
@@ -81,6 +123,16 @@ function rewriteElementPlusNamedImports(importsCsv) {
  */
 function transformVueSource(vueSource, installedPkgs = []) {
   let transformed = vueSource;
+
+  // LcTodoList 等解包后会留下 import.meta.glob('../../../**/*.vue')。
+  // 在 workspace/<app>/<page>/ 下 ../../../ 指向整个 lowcode-build-service，
+  // Vite 会扫入其它页面产物（含 FullCalendar v6/v7 混装），触发
+  // Missing "./index.js" specifier in "@fullcalendar/core"。
+  // 远程构建审批表单已走 @/views mock，glob 在此无意义，置为空映射。
+  transformed = transformed.replace(
+    /import\.meta\.glob\s*\(\s*(['"])[^'"]*\1\s*(?:,\s*\{[\s\S]*?\})?\s*\)/g,
+    '(/* lowcode-build: import.meta.glob neutralized */ {})'
+  );
 
   // 最早改写：解包遗留的 ./DynamicRenderer.vue 等相对路径在工作区无法解析
   transformed = transformed.replace(
@@ -581,6 +633,46 @@ function transformVueSource(vueSource, installedPkgs = []) {
     }
   );
 
+  // 5.3 Handle: import * as messageApi from '@/api/system/message'
+  // 解包后 LcMessageList 会带上该 import；FINAL FALLBACK 会注释掉 @/ 导致 messageApi is not defined
+  const hcReq = `(window.__HC_REQUEST__ || function(){ return Promise.reject(new Error("request not injected")); })`;
+  transformed = transformed.replace(
+    /import\s+\*\s+as\s+(\w+)\s+from\s+['"]@\/api\/system\/message['"];?\s*/g,
+    (match, localName) => `const ${localName} = {\n`
+      + `  listInbox: (params) => ${hcReq}({ url: '/system/message/inbox', method: 'get', params }),\n`
+      + `  markAsRead: (ids) => ${hcReq}({ url: '/system/message/markRead', method: 'post', params: { ids } }),\n`
+      + `  markAllRead: () => ${hcReq}({ url: '/system/message/markAllRead', method: 'post' }),\n`
+      + `};\n`
+  );
+
+  // 5.4 Handle: import * as flowApi from '@/api/flow/execute'（LcTodoList）
+  transformed = transformed.replace(
+    /import\s+\*\s+as\s+(\w+)\s+from\s+['"]@\/api\/flow\/execute['"];?\s*/g,
+    (match, localName) => `const ${localName} = {\n`
+      + `  toDoPage: (params) => ${hcReq}({ url: '/flow/execute/toDoPage', method: 'get', params }),\n`
+      + `  getTaskById: (taskId) => ${hcReq}({ url: '/flow/execute/getTaskById/' + taskId, method: 'get' }),\n`
+      + `  interactiveType: (taskId, assigneePermission, operatorType) => ${hcReq}({ url: '/flow/execute/interactiveType', method: 'post', params: { taskId, addHandlers: assigneePermission, operatorType } }),\n`
+      + `};\n`
+  );
+
+  // 5.5 Handle: import { active, unActive, ... } from '@/api/flow/execute'
+  transformed = transformed.replace(
+    /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/api\/flow\/execute['"];?\s*/g,
+    (match, imports) => {
+      const names = imports.split(',').map(s => s.trim()).filter(Boolean);
+      return names.map(name => {
+        const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
+        if (localName === 'active') {
+          return `const active = (instanceId) => ${hcReq}({ url: '/flow/execute/active/' + instanceId, method: 'get' });\n`;
+        }
+        if (localName === 'unActive') {
+          return `const unActive = (instanceId) => ${hcReq}({ url: '/flow/execute/unActive/' + instanceId, method: 'get' });\n`;
+        }
+        return `const ${localName} = () => Promise.resolve({ code: 200, data: null });\n`;
+      }).join('');
+    }
+  );
+
   // 6. Handle: import { xxx } from '@/utils/file'
   transformed = transformed.replace(
     /import\s+\{\s*([^}]+)\s*\}\s+from\s+['"]@\/utils\/file['"];?\s*/g,
@@ -797,32 +889,54 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
   fs.mkdirSync(workDir, { recursive: true });
   fs.mkdirSync(buildOutDir, { recursive: true });
 
-  // 1.5 Auto-install missing packages
-  const missingPkgs = extractMissingPackages(vueSource);
+  // 1.5 Auto-install missing packages（优先复用 service 已安装依赖，安装时钉 package.json 版本）
+  const declaredPkgs = extractMissingPackages(vueSource);
+  const dependencyPins = loadServiceDependencyPins();
   let successfullyInstalled = [];
-  if (missingPkgs.length > 0) {
-    logger(`[BUILD] Detected missing packages: ${missingPkgs.join(', ')}. Attempting auto-install...`);
-    fs.writeFileSync(path.join(workDir, 'package.json'), '{"name": "temp-workspace", "private": true}');
-
-    const pkgVersionMap = {};
-
-    for (const pkg of missingPkgs) {
+  if (declaredPkgs.length > 0) {
+    const toInstall = [];
+    for (const pkg of declaredPkgs) {
       if (pkg === 'v-charts' || pkg === 'vue3-viewerjs') {
         logger(`[BUILD] Skipping npm install for "${pkg}" as it will be fulfilled by high-performance native Vue 3 virtual components.`);
         successfullyInstalled.push(pkg);
         continue;
       }
-      const installPkg = pkgVersionMap[pkg] || pkg;
-      try {
-        logger(`[BUILD] Installing package: ${installPkg}...`);
-        execSync(`npm install ${installPkg} --save --legacy-peer-deps`, { cwd: workDir, stdio: 'pipe' });
+      if (isPackageResolvableFromService(pkg)) {
         successfullyInstalled.push(pkg);
-        logger(`[BUILD] Successfully installed package: ${installPkg}.`);
-      } catch (err) {
-        logger(`[BUILD WARNING] Failed to install package "${installPkg}". Error: ${err.message}. It will be fallback mocked.`);
+        logger(`[BUILD] Reusing service dependency: ${pkg}`);
+        continue;
+      }
+      toInstall.push(pkg);
+    }
+
+    // FullCalendar：任一成员需安装时，整族按 service 钉版本一起装，禁止 vue3@7 + daygrid@6 混装
+    const installingFullCalendar = toInstall.some((p) => p.startsWith('@fullcalendar/'));
+    if (installingFullCalendar) {
+      for (const fcPkg of FULLCALENDAR_FAMILY) {
+        if (!toInstall.includes(fcPkg) && !isPackageResolvableFromService(fcPkg)) {
+          toInstall.push(fcPkg);
+        }
       }
     }
-    logger(`[BUILD] Auto-install complete. Successfully installed: [${successfullyInstalled.join(', ')}].`);
+
+    if (toInstall.length > 0) {
+      logger(`[BUILD] Detected missing packages: ${toInstall.join(', ')}. Attempting auto-install...`);
+      fs.writeFileSync(path.join(workDir, 'package.json'), '{"name": "temp-workspace", "private": true}');
+
+      for (const pkg of toInstall) {
+        const installPkg = toInstallSpec(pkg, dependencyPins);
+        try {
+          logger(`[BUILD] Installing package: ${installPkg}...`);
+          // 引号包裹，避免 Windows 下 ^/~ 被 shell 吃掉
+          execSync(`npm install "${installPkg}" --save --legacy-peer-deps`, { cwd: workDir, stdio: 'pipe' });
+          successfullyInstalled.push(pkg);
+          logger(`[BUILD] Successfully installed package: ${installPkg}.`);
+        } catch (err) {
+          logger(`[BUILD WARNING] Failed to install package "${installPkg}". Error: ${err.message}. It will be fallback mocked.`);
+        }
+      }
+      logger(`[BUILD] Auto-install complete. Successfully installed: [${successfullyInstalled.join(', ')}].`);
+    }
   }
 
   const vueFile = path.join(workDir, 'Page.vue');
@@ -840,7 +954,19 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
 
   try {
     await build({
+      // 禁止合并仓库根 vite.config.js（federation 等），避免扫到无关入口
+      configFile: false,
       root: workDir,
+      resolve: {
+        // 强制走 service 已钉版本，避免 workspace 残留的 v6/v7 混装
+        alias: {
+          '@fullcalendar/core': path.resolve(__dirname, 'node_modules/@fullcalendar/core'),
+          '@fullcalendar/daygrid': path.resolve(__dirname, 'node_modules/@fullcalendar/daygrid'),
+          '@fullcalendar/timegrid': path.resolve(__dirname, 'node_modules/@fullcalendar/timegrid'),
+          '@fullcalendar/interaction': path.resolve(__dirname, 'node_modules/@fullcalendar/interaction'),
+          '@fullcalendar/vue3': path.resolve(__dirname, 'node_modules/@fullcalendar/vue3'),
+        },
+      },
       build: {
         outDir: buildOutDir,
         emptyOutDir,
@@ -1470,6 +1596,10 @@ module.exports = {
   buildPage,
   validateVueSource,
   transformVueSource,
+  extractMissingPackages,
+  loadServiceDependencyPins,
+  isPackageResolvableFromService,
+  toInstallSpec,
   buildModulePath,
   resolveBuildPaths,
   readArtifactIndex,

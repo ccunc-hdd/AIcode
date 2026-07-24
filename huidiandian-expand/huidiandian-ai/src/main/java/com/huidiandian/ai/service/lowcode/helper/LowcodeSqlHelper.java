@@ -262,6 +262,10 @@ public class LowcodeSqlHelper {
         fixed = wrapBareEqualityFilters(fixed);
         fixed = sanitizePortalStageCountSql(fixed);
         fixed = simplifyRedundantJoinsForDirectColumns(fixed, source);
+        // LLM 常臆造 sys_category_tree.node_code（表无此列）→ EXPLAIN Unknown column in on clause
+        fixed = fixCategoryTreePhantomNodeCode(fixed);
+        // 多标量子查询须按「每个 FROM 表」各自白名单剥 WHERE，避免首表列误放行到次表
+        fixed = sanitizePerTableFromWhere(fixed);
         fixed = autoFixUnknownColumns(fixed, source);
         fixed = fixMissingSpaceBeforeFrom(fixed);
         fixed = stripPaginationClauses(fixed);
@@ -537,17 +541,23 @@ public class LowcodeSqlHelper {
      * 校验 WHERE/ON 子句中时间函数（DATE_ADD、DATE_SUB、DATEDIFF 等）是否缺少比较列。
      * 典型错误：{@code AND DATE_ADD(CURDATE(), INTERVAL 3 DAY)} -- 没有与任何列比较。
      * 正确写法：{@code AND t.deadline <= DATE_ADD(CURDATE(), INTERVAL 3 DAY)}。
+     * <p>
+     * 注意：{@code BETWEEN x AND DATE_ADD(...)} 中的 AND 不是布尔连接符，须排除以免误杀。
      */
     private static final Pattern STANDALONE_TIME_FUNC = Pattern.compile(
-            "(?i)(?:AND|OR|WHERE|ON|NOT)\\s+(DATE_ADD|DATE_SUB|DATEDIFF|TIMESTAMPDIFF)\\s*\\(");
+            "(?i)(AND|OR|WHERE|ON|NOT)\\s+(DATE_ADD|DATE_SUB|DATEDIFF|TIMESTAMPDIFF)\\s*\\(");
 
     private String validateTimeFunctionUsage(String sql) {
         if (StringUtils.isEmpty(sql)) {
             return null;
         }
         Matcher matcher = STANDALONE_TIME_FUNC.matcher(sql);
-        if (matcher.find()) {
-            String funcName = matcher.group(1).toUpperCase();
+        while (matcher.find()) {
+            String keyword = matcher.group(1);
+            if ("AND".equalsIgnoreCase(keyword) && isBetweenSecondOperandAnd(sql, matcher.start())) {
+                continue;
+            }
+            String funcName = matcher.group(2).toUpperCase();
             return "时间函数语法错误：" + funcName + "() 紧跟在 AND/OR/WHERE/NOT 之后，缺少比较列。"
                     + "MySQL 不允许时间函数作为独立布尔表达式。"
                     + "\n例如 'AND DATE_ADD(CURDATE(), INTERVAL 3 DAY)' 是错误的，"
@@ -556,6 +566,52 @@ public class LowcodeSqlHelper {
                     + "\nDry-run SQL: " + prepareExplainSql(sql);
         }
         return null;
+    }
+
+    /**
+     * 判断 {@code andIndex} 处的 AND 是否属于 {@code BETWEEN ... AND ...} 的第二个操作数连接符。
+     */
+    private static boolean isBetweenSecondOperandAnd(String sql, int andIndex) {
+        int depth = 0;
+        int i = andIndex - 1;
+        while (i >= 0) {
+            char c = sql.charAt(i);
+            if (c == ')') {
+                depth++;
+                i--;
+                continue;
+            }
+            if (c == '(') {
+                if (depth == 0) {
+                    return false;
+                }
+                depth--;
+                i--;
+                continue;
+            }
+            if (depth != 0) {
+                i--;
+                continue;
+            }
+            if (Character.isLetter(c)) {
+                int end = i + 1;
+                while (i >= 0 && Character.isLetter(sql.charAt(i))) {
+                    i--;
+                }
+                String word = sql.substring(i + 1, end);
+                if ("BETWEEN".equalsIgnoreCase(word)) {
+                    return true;
+                }
+                if ("AND".equalsIgnoreCase(word) || "OR".equalsIgnoreCase(word)
+                        || "WHERE".equalsIgnoreCase(word) || "HAVING".equalsIgnoreCase(word)
+                        || "ON".equalsIgnoreCase(word)) {
+                    return false;
+                }
+                continue;
+            }
+            i--;
+        }
+        return false;
     }
 
     /**
@@ -964,6 +1020,345 @@ public class LowcodeSqlHelper {
     }
 
     /**
+     * 纠错 LLM 臆造的 {@code sys_category_tree.node_code}（物理表无此列）。
+     * <p>
+     * 正确约定：联接键用 {@code id}，展示名用 {@code node_name}。
+     * 典型失败：{@code LEFT JOIN sys_category_tree sct ON sct.node_code = t.xczt}
+     * → EXPLAIN {@code Unknown column 'sct.node_code' in 'on clause'}。
+     */
+    String fixCategoryTreePhantomNodeCode(String sql) {
+        if (StringUtils.isEmpty(sql) || !sql.toLowerCase().contains("sys_category_tree")) {
+            return sql;
+        }
+        Set<String> aliases = collectCategoryTreeAliases(sql);
+        String result = sql;
+        boolean changed = false;
+        for (String alias : aliases) {
+            // 1) ON 子句内：node_code → id（联接键）
+            String withOnFixed = rewriteCategoryTreeOnNodeCode(result, alias);
+            if (!withOnFixed.equals(result)) {
+                changed = true;
+                result = withOnFixed;
+            }
+            // 2) 其余位置（SELECT / GROUP BY / ORDER BY / WHERE）：node_code → node_name
+            Pattern remaining = Pattern.compile(
+                    "\\b" + Pattern.quote(alias) + "\\.node_code\\b", Pattern.CASE_INSENSITIVE);
+            String replaced = remaining.matcher(result)
+                    .replaceAll(Matcher.quoteReplacement(alias + ".node_name"));
+            if (!replaced.equals(result)) {
+                result = replaced;
+                changed = true;
+            }
+        }
+        // 无别名的 sys_category_tree.node_code（联接键场景居多）
+        Pattern bare = Pattern.compile(
+                "\\bsys_category_tree\\.node_code\\b", Pattern.CASE_INSENSITIVE);
+        String bareFixed = bare.matcher(result).replaceAll("sys_category_tree.id");
+        if (!bareFixed.equals(result)) {
+            result = bareFixed;
+            changed = true;
+        }
+        if (changed) {
+            log.info("已纠错 sys_category_tree 臆造列 node_code（ON→id，其余→node_name）");
+        }
+        return result;
+    }
+
+    private Set<String> collectCategoryTreeAliases(String sql) {
+        Set<String> aliases = new LinkedHashSet<>();
+        Pattern joinOrFrom = Pattern.compile(
+                "(?is)\\b(?:FROM|JOIN)\\s+sys_category_tree\\s+([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+        Matcher m = joinOrFrom.matcher(sql);
+        while (m.find()) {
+            String alias = m.group(1);
+            if (!isSqlKeyword(alias)) {
+                aliases.add(alias);
+            }
+        }
+        return aliases;
+    }
+
+    /**
+     * 将某个分类树别名在其 JOIN ON 条件体内的 {@code alias.node_code} 改为 {@code alias.id}。
+     */
+    private String rewriteCategoryTreeOnNodeCode(String sql, String alias) {
+        Pattern joinPattern = Pattern.compile(
+                "(?is)((?:LEFT|RIGHT|INNER|CROSS)?\\s*JOIN\\s+sys_category_tree\\s+"
+                        + Pattern.quote(alias)
+                        + "\\s+ON\\s+)(.+?)(?=\\s*(?:(?:LEFT|RIGHT|INNER|CROSS)?\\s+JOIN|WHERE|GROUP\\s+BY|ORDER\\s+BY|LIMIT|UNION)|$)");
+        Matcher matcher = joinPattern.matcher(sql);
+        StringBuffer sb = new StringBuffer();
+        boolean any = false;
+        while (matcher.find()) {
+            String prefix = matcher.group(1);
+            String onBody = matcher.group(2);
+            Pattern col = Pattern.compile(
+                    "\\b" + Pattern.quote(alias) + "\\.node_code\\b", Pattern.CASE_INSENSITIVE);
+            String fixedOn = col.matcher(onBody).replaceAll(Matcher.quoteReplacement(alias + ".id"));
+            if (!fixedOn.equals(onBody)) {
+                any = true;
+            }
+            matcher.appendReplacement(sb, Matcher.quoteReplacement(prefix + fixedOn));
+        }
+        if (!any) {
+            return sql;
+        }
+        matcher.appendTail(sb);
+        return sb.toString();
+    }
+
+    /**
+     * 按每个 {@code FROM 业务表 alias} 各自白名单剥离其 WHERE 中的未知列。
+     * <p>
+     * 典型失败：api_stats_overview 多标量子查询首表有 {@code jhwcrq}、次表没有，
+     * 旧逻辑用首表白名单误放行次表 {@code t.jhwcrq}，EXPLAIN 报 Unknown column。
+     */
+    String sanitizePerTableFromWhere(String sql) {
+        if (StringUtils.isEmpty(sql) || modelTableRegistry == null) {
+            return sql;
+        }
+        Matcher matcher = FROM_MAIN_TABLE.matcher(sql);
+        List<int[]> hits = new ArrayList<>();
+        List<String> tables = new ArrayList<>();
+        List<String> aliases = new ArrayList<>();
+        while (matcher.find()) {
+            String table = matcher.group(1);
+            String alias = matcher.group(2);
+            if (SYSTEM_SQL_TABLES.contains(table.toLowerCase()) || isSqlKeyword(alias)) {
+                continue;
+            }
+            hits.add(new int[] { matcher.start(), matcher.end() });
+            tables.add(table);
+            aliases.add(alias);
+        }
+        if (hits.isEmpty()) {
+            return sql;
+        }
+        String result = sql;
+        boolean changed = false;
+        // 从后往前改，避免下标漂移
+        for (int i = hits.size() - 1; i >= 0; i--) {
+            String table = tables.get(i);
+            String alias = aliases.get(i);
+            Set<String> allowed = modelTableRegistry.loadTableColumnsByName(table);
+            if (allowed == null || allowed.isEmpty()) {
+                continue;
+            }
+            int fromEnd = hits.get(i)[1];
+            // 在当前 result 中重定位该 FROM（内容可能已被后面的 hit 改过长度，但更靠后的已处理完）
+            // 因从后往前，fromEnd 之前的文本未改，下标仍有效
+            if (fromEnd > result.length()) {
+                continue;
+            }
+            int wherePos = findKeywordPositionFrom(result, "WHERE", fromEnd);
+            if (wherePos < 0) {
+                continue;
+            }
+            // WHERE 必须仍属于本 FROM 片段：中间不能再出现另一层同深度的 FROM... 简化：WHERE 前到 fromEnd 之间括号深度归零前有效
+            if (!isWhereBelongingToFrom(result, fromEnd, wherePos)) {
+                continue;
+            }
+            int bodyStart = wherePos + 5;
+            int bodyEnd = findWhereBodyEnd(result, bodyStart);
+            if (bodyEnd < bodyStart) {
+                continue;
+            }
+            String whereBody = result.substring(bodyStart, bodyEnd);
+            String fixedBody = removeConditionsWithUnknownColumns(whereBody, alias, allowed);
+            fixedBody = removeConditionsWithBareUnknownColumns(fixedBody, allowed);
+            if (fixedBody.trim().equals(whereBody.trim())) {
+                continue;
+            }
+            changed = true;
+            if (fixedBody.trim().isEmpty()) {
+                result = result.substring(0, wherePos) + result.substring(bodyEnd);
+            } else {
+                // trim 后必须与后续 GROUP/ORDER 等关键字留空格，否则会变成 NULLGROUP BY
+                result = result.substring(0, wherePos) + " WHERE " + fixedBody.trim()
+                        + " " + result.substring(bodyEnd);
+            }
+        }
+        if (changed) {
+            log.info("已按各 FROM 表白名单剥离 WHERE 中的未知列");
+        }
+        return result;
+    }
+
+    /** FROM 与 WHERE 之间未提前闭合到外层（子查询内 WHERE 紧跟本 FROM）。 */
+    private boolean isWhereBelongingToFrom(String sql, int fromEnd, int wherePos) {
+        int depth = 0;
+        boolean inQuote = false;
+        for (int i = fromEnd; i < wherePos; i++) {
+            char c = sql.charAt(i);
+            if (inQuote) {
+                if (c == '\'') {
+                    inQuote = false;
+                }
+                continue;
+            }
+            if (c == '\'') {
+                inQuote = true;
+            } else if (c == '(') {
+                depth++;
+            } else if (c == ')') {
+                depth--;
+                if (depth < 0) {
+                    return false;
+                }
+            }
+        }
+        return depth >= 0;
+    }
+
+    private int findKeywordPositionFrom(String sql, String keyword, int startPos) {
+        if (StringUtils.isEmpty(sql) || startPos >= sql.length()) {
+            return -1;
+        }
+        String lowerSql = sql.toLowerCase();
+        String lowerKeyword = keyword.toLowerCase();
+        int pos = startPos;
+        int depth = 0;
+        boolean inQuote = false;
+        while (pos < sql.length()) {
+            char c = sql.charAt(pos);
+            if (inQuote) {
+                if (c == '\'') {
+                    inQuote = false;
+                }
+                pos++;
+                continue;
+            }
+            if (c == '\'') {
+                inQuote = true;
+                pos++;
+                continue;
+            }
+            if (c == '(') {
+                depth++;
+                pos++;
+                continue;
+            }
+            if (c == ')') {
+                depth--;
+                if (depth < 0) {
+                    return -1;
+                }
+                pos++;
+                continue;
+            }
+            if (depth == 0 && lowerSql.startsWith(lowerKeyword, pos)) {
+                boolean isWordStart = pos == 0 || !Character.isLetterOrDigit(sql.charAt(pos - 1));
+                boolean isWordEnd = pos + lowerKeyword.length() >= sql.length()
+                        || !Character.isLetterOrDigit(sql.charAt(pos + lowerKeyword.length()));
+                if (isWordStart && isWordEnd) {
+                    return pos;
+                }
+            }
+            pos++;
+        }
+        return -1;
+    }
+
+    /** WHERE 体结束：同层 ) / GROUP|ORDER|LIMIT|UNION / ; / 文末。 */
+    private int findWhereBodyEnd(String sql, int bodyStart) {
+        int depth = 0;
+        boolean inQuote = false;
+        for (int i = bodyStart; i < sql.length(); i++) {
+            char c = sql.charAt(i);
+            if (inQuote) {
+                if (c == '\'') {
+                    inQuote = false;
+                }
+                continue;
+            }
+            if (c == '\'') {
+                inQuote = true;
+                continue;
+            }
+            if (c == '(') {
+                depth++;
+                continue;
+            }
+            if (c == ')') {
+                if (depth == 0) {
+                    return i;
+                }
+                depth--;
+                continue;
+            }
+            if (depth == 0) {
+                if (c == ';'
+                        || startsWithIgnoreCaseWord(sql, i, "GROUP")
+                        || startsWithIgnoreCaseWord(sql, i, "ORDER")
+                        || startsWithIgnoreCaseWord(sql, i, "LIMIT")
+                        || startsWithIgnoreCaseWord(sql, i, "UNION")) {
+                    return i;
+                }
+            }
+        }
+        return sql.length();
+    }
+
+    /**
+     * 删除条件中「无表别名」且不在白名单的裸列比较（如 {@code jhwcrq >= CURDATE()}）。
+     */
+    private String removeConditionsWithBareUnknownColumns(String clause, Set<String> allowedCols) {
+        if (clause == null || clause.trim().isEmpty() || allowedCols == null || allowedCols.isEmpty()) {
+            return clause == null ? "" : clause;
+        }
+        String stripped = stripOuterBrackets(clause);
+        List<ConditionSegment> segments = splitTopLevelConditions(stripped);
+        List<ConditionSegment> kept = new ArrayList<>();
+        for (ConditionSegment seg : segments) {
+            if (!hasBareUnknownColumn(seg.condition, allowedCols)) {
+                kept.add(seg);
+            } else {
+                log.info("条件子句检测到不存在的裸列，所在条件段为: {}", seg.condition.trim());
+            }
+        }
+        if (kept.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < kept.size(); i++) {
+            ConditionSegment seg = kept.get(i);
+            sb.append(seg.condition);
+            if (i < kept.size() - 1) {
+                sb.append(" ").append(seg.nextOperator != null ? seg.nextOperator : "AND").append(" ");
+            }
+        }
+        return sb.toString();
+    }
+
+    private static final Set<String> BARE_COL_SKIP_WORDS = Set.of(
+            "and", "or", "not", "null", "true", "false", "is", "in", "like", "between", "exists",
+            "case", "when", "then", "else", "end", "curdate", "now", "current_date", "current_timestamp",
+            "date", "year", "month", "day", "count", "sum", "avg", "max", "min", "if", "ifnull",
+            "coalesce", "cast", "convert", "distinct", "as", "select", "from", "where");
+
+    private boolean hasBareUnknownColumn(String condition, Set<String> allowedCols) {
+        if (StringUtils.isEmpty(condition)) {
+            return false;
+        }
+        // 已有 alias.col 的交给 hasUnknownColumn；此处只抓裸标识符作比较左值
+        Pattern bare = Pattern.compile(
+                "(?<![.\\w:])([a-zA-Z_][a-zA-Z0-9_]*)\\s*(?:=|<>|!=|>=|<=|>|<|IS\\b|LIKE\\b|IN\\b|BETWEEN\\b)",
+                Pattern.CASE_INSENSITIVE);
+        Matcher m = bare.matcher(condition);
+        while (m.find()) {
+            String col = m.group(1);
+            if (BARE_COL_SKIP_WORDS.contains(col.toLowerCase())) {
+                continue;
+            }
+            if (allowedCols.contains(col) || allowedCols.contains(LowcodeVueTextUtil.toCamelCase(col))) {
+                continue;
+            }
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * 自动修复不存在的列：
      * - SELECT 展示列：改写为 '' AS 列名
      * - WHERE/ON/GROUP BY/ORDER BY 等条件列：彻底删除该条件
@@ -979,6 +1374,11 @@ public class LowcodeSqlHelper {
         }
 
         String tableName = fromMatcher.group(1);
+        String rawAlias = fromMatcher.group(2);
+        // FROM table WHERE ... 时第二段会被误当成别名，跳过以免错误重写 WHERE 导致 NULLGROUP BY
+        if (isSqlKeyword(rawAlias)) {
+            return sql;
+        }
         String alias = extractMainTableAlias(sql);
         Set<String> allowedCols = modelTableRegistry.loadTableColumnsByName(tableName);
 
@@ -1218,23 +1618,24 @@ public class LowcodeSqlHelper {
             return sql;
         }
 
-        // 找到 WHERE 之后的部分（到下一个关键字或结束）
-        int nextKeywordPos = findNextKeywordPosition(sql, wherePos + 5, 
-                new String[]{"GROUP", "ORDER", "LIMIT", "UNION"});
-        String whereClause = nextKeywordPos == -1 
-                ? sql.substring(wherePos + 5) 
-                : sql.substring(wherePos + 5, nextKeywordPos);
-        
+        int bodyStart = wherePos + 5;
+        int bodyEnd = findWhereBodyEnd(sql, bodyStart);
+        String whereClause = sql.substring(bodyStart, bodyEnd);
+
         String fixedWhereClause = removeConditionsWithUnknownColumns(whereClause, alias, allowedCols);
-        
-        if (fixedWhereClause.trim().isEmpty()) {
-            // 如果 WHERE 子句为空，删除整个 WHERE
-            return sql.substring(0, wherePos) + (nextKeywordPos == -1 ? "" : " " + sql.substring(nextKeywordPos));
+        fixedWhereClause = removeConditionsWithBareUnknownColumns(fixedWhereClause, allowedCols);
+
+        if (fixedWhereClause.trim().equals(whereClause.trim())) {
+            return sql;
         }
-        
-        // 重组时确保 WHERE 关键字和内容之间有空格，内容和下一关键字之间有空格
-        return sql.substring(0, wherePos) + " WHERE " + fixedWhereClause.trim() + 
-               (nextKeywordPos == -1 ? "" : " " + sql.substring(nextKeywordPos));
+
+        if (fixedWhereClause.trim().isEmpty()) {
+            return sql.substring(0, wherePos) + sql.substring(bodyEnd);
+        }
+
+        // trim 后必须与后续 GROUP/ORDER 等关键字留空格，否则会变成 NULLGROUP BY
+        return sql.substring(0, wherePos) + " WHERE " + fixedWhereClause.trim()
+                + " " + sql.substring(bodyEnd);
     }
 
     /**

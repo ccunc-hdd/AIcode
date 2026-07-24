@@ -140,8 +140,9 @@ El-tree 节点间距优化模板：
    - **级联 / 下拉选项 / 单选 / 复选（CRITICAL）**：
      - 仅当字段**已启用远程数据源**（建模 `optionType=remote`，组件 `cascader`/`tree-select`/`select`/`radio`/`checkbox`/`checkbox-group`）且 SQL 需**展示名称**或按**中文分类名**过滤时，必须 `LEFT JOIN sys_category_tree`，禁止只 SELECT 业务表编码/ID 冒充名称。
      - 建模 `optionType=text` 的同类字段：按 options 字面值比较/展示，**禁止** JOIN `sys_category_tree`，也禁止写入 categoryTypes。
-     - 关联 `sys_category_tree` **固定写法**（禁止改用 node_value / 省略 category_type）：
+     - 关联 `sys_category_tree` **固定写法**（禁止改用 node_value / node_code / 省略 category_type；表无 `node_code` 列）：
        `LEFT JOIN sys_category_tree ct ON ct.id = t.{字段英文名} AND ct.category_type = '{表英文名}_{字段英文名}'`，`SELECT ct.node_name AS xxxName`。
+       联接键只能是 `ct.id`（禁止 `ct.node_code` / `ct.node_value`）；展示名只能是 `ct.node_name`。
      - `category_type` 只能是 `{物理表英文名}_{字段英文名}`（与黄金法则第 8 条一致）；`sys_category_tree` / `sys_dept` / `sys_user` 为系统表，允许 JOIN（名称回填例外，不计入臆造业务跨表）。
      - `audit_status` 是平台审核状态码，在 WHERE/CASE 中用 `'0'/'1'/'2'/'3'` 比较即可，**禁止**把它当分类树去 JOIN `sys_category_tree`。
      - 仅按编码 ID 过滤、且不展示名称时可不 JOIN。

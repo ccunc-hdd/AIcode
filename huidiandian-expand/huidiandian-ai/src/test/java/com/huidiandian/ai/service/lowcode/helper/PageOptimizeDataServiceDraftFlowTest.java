@@ -42,6 +42,7 @@ class PageOptimizeDataServiceDraftFlowTest {
     private final List<SysLcDataServiceDraft> store = new ArrayList<>();
     private final List<SysLcDataService> formalInserts = new ArrayList<>();
     private final List<SysLcDataService> formalUpdates = new ArrayList<>();
+    private final List<List<String>> formalPhysicalDeleteByCodesCalls = new ArrayList<>();
     private final AtomicInteger formalSelectHits = new AtomicInteger();
     private final AtomicInteger markAcceptedCalls = new AtomicInteger();
 
@@ -52,6 +53,7 @@ class PageOptimizeDataServiceDraftFlowTest {
         store.clear();
         formalInserts.clear();
         formalUpdates.clear();
+        formalPhysicalDeleteByCodesCalls.clear();
         formalSelectHits.set(0);
         markAcceptedCalls.set(0);
         existingFormal = null;
@@ -320,6 +322,27 @@ class PageOptimizeDataServiceDraftFlowTest {
         assertEquals("api_mod_001", formalUpdates.get(0).getCode());
         assertEquals("SELECT 9 AS b", formalUpdates.get(0).getCustomSql());
         assertTrue(store.stream().allMatch(d -> STATUS_ACCEPTED.equals(d.getStatus())));
+        // add：正式查不到时须先清 uk_code 占用（软删行）；modify 不得物理删
+        assertEquals(1, formalPhysicalDeleteByCodesCalls.size());
+        assertEquals(List.of("api_add_001"), formalPhysicalDeleteByCodesCalls.get(0));
+    }
+
+    @Test
+    void acceptDrafts_addClearsSoftDeletedUkCodeBeforeInsert() {
+        // 复现：软删仍占 uk_code，selectByCode(del_flag=0) 返回 null，直接 insert 会 Duplicate entry
+        store.add(pendingDraft("sess-soft", 700L, "batch-soft", "api_chart_monthly_trend",
+                PageOptimizeDataServicePersister.ACTION_ADD,
+                "{\"code\":\"api_chart_monthly_trend\",\"name\":\"月趋势\",\"customSql\":\"SELECT 1 AS cnt\"}",
+                "SELECT 1 AS cnt", null, 1));
+
+        int committed = persister.acceptDrafts("sess-soft", 700L, "batch-soft", "admin");
+
+        assertEquals(1, committed);
+        assertEquals(1, formalPhysicalDeleteByCodesCalls.size());
+        assertEquals(List.of("api_chart_monthly_trend"), formalPhysicalDeleteByCodesCalls.get(0));
+        assertEquals(1, formalInserts.size());
+        assertEquals("api_chart_monthly_trend", formalInserts.get(0).getCode());
+        assertTrue(formalUpdates.isEmpty());
     }
 
     @Test
@@ -544,6 +567,12 @@ class PageOptimizeDataServiceDraftFlowTest {
                     if ("updateSysLcDataService".equals(name)) {
                         formalUpdates.add((SysLcDataService) args[0]);
                         return 1;
+                    }
+                    if ("physicalDeleteByCodes".equals(name)) {
+                        @SuppressWarnings("unchecked")
+                        List<String> codes = (List<String>) args[0];
+                        formalPhysicalDeleteByCodesCalls.add(new ArrayList<>(codes));
+                        return codes == null ? 0 : codes.size();
                     }
                     return defaultReturn(method.getReturnType());
                 });

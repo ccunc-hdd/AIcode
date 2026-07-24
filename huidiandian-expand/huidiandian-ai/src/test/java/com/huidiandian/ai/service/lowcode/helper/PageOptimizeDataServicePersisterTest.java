@@ -197,6 +197,34 @@ class PageOptimizeDataServicePersisterTest {
     }
 
     @Test
+    void validateResponseContract_skipsWhenExistNull_evenIfResParamsHasBareColumn() {
+        // 复现一键编写：新建 api_chart_xc_status，resParams 含裸列 xczt，SQL 仅 AS count/status
+        SysLcDataService incoming = new SysLcDataService();
+        incoming.setResParamsJson("[{\"name\":\"xczt\"},{\"name\":\"count\"},{\"name\":\"status\"}]");
+        String sql = "SELECT t.xczt AS status, COUNT(*) AS count FROM lc_xtsb t GROUP BY t.xczt";
+        assertNull(PageOptimizeDataServicePersister.validateResponseContract(
+                "api_chart_xc_status", sql, incoming, null));
+    }
+
+    @Test
+    void validateResponseContract_acceptsBareColumnWhenExistHasSameContract() {
+        SysLcDataService exist = new SysLcDataService();
+        exist.setResParamsJson("[{\"name\":\"xczt\"},{\"name\":\"count\"}]");
+        exist.setCustomSql("SELECT t.xczt, COUNT(*) AS count FROM lc_xtsb t GROUP BY t.xczt");
+        String sql = "SELECT t.xczt, COUNT(1) AS count FROM lc_xtsb t WHERE t.del_flag='0' GROUP BY t.xczt";
+        assertNull(PageOptimizeDataServicePersister.validateResponseContract(
+                "api_chart_xc_status", sql, new SysLcDataService(), exist));
+    }
+
+    @Test
+    void extractSelectOutputNames_includesBareColumns() {
+        Set<String> names = PageOptimizeDataServicePersister.extractSelectOutputNames(
+                "SELECT t.xczt, COUNT(*) AS count FROM lc_xtsb t GROUP BY t.xczt");
+        assertTrue(names.contains("xczt"));
+        assertTrue(names.contains("count"));
+    }
+
+    @Test
     void validateResponseContract_acceptsCaseAsStatus() {
         SysLcDataService exist = new SysLcDataService();
         exist.setResParamsJson("[{\"name\":\"reportyear\"},{\"name\":\"infotype\"},{\"name\":\"status\"}]");

@@ -585,43 +585,41 @@ public class PageOptimizeDataServicePersister {
     /**
      * 修改已有服务时：SELECT 别名须覆盖现有响应契约（resParamsJson 或旧 SQL 别名）。
      * 若 resParamsJson 曾被错误解析污染（如把 IN (1,2) 拆成伪字段），则以旧 SQL 的 AS 别名为准做交集过滤。
-     * INSERT 条件写入无响应别名契约，直接跳过。
+     * INSERT / 新建（exist == null）无历史消费契约，直接跳过。
+     * <p>
+     * 注意：一键编写规则路径下 resParams 常含无 AS 裸列（如 {@code SELECT xczt, COUNT(*) AS count}），
+     * 而 {@link #extractSelectAliases} 只认 AS；若对新建服务用 incoming.resParams 自洽校验会误报。
      */
     static String validateResponseContract(String code, String sql, SysLcDataService incoming,
             SysLcDataService exist) {
         if (isInsertSql(sql)) {
             return null;
         }
+        // 新建无页面历史消费字段；禁止用同源 resParams 对「仅 AS」抽取做自洽误杀
+        if (exist == null) {
+            return null;
+        }
         Set<String> expected = new LinkedHashSet<>();
-        if (exist != null) {
-            Set<String> fromRes = extractResParamNames(exist.getResParamsJson());
-            Set<String> fromSql = extractSelectAliases(exist.getCustomSql());
-            if (!fromRes.isEmpty() && !fromSql.isEmpty()) {
-                for (String name : fromRes) {
-                    if (containsIgnoreCase(fromSql, name)) {
-                        expected.add(name);
-                    }
+        Set<String> fromRes = extractResParamNames(exist.getResParamsJson());
+        Set<String> fromSql = extractSelectOutputNames(exist.getCustomSql());
+        if (!fromRes.isEmpty() && !fromSql.isEmpty()) {
+            for (String name : fromRes) {
+                if (containsIgnoreCase(fromSql, name)) {
+                    expected.add(name);
                 }
-                if (expected.isEmpty()) {
-                    expected.addAll(fromSql);
-                }
-            } else if (!fromRes.isEmpty()) {
-                expected.addAll(fromRes);
-            } else {
+            }
+            if (expected.isEmpty()) {
                 expected.addAll(fromSql);
             }
-        }
-        if (incoming != null && StringUtils.isNotEmpty(incoming.getResParamsJson())) {
-            // 若 AI 显式给出新契约，以新旧并集为期望（至少覆盖旧页面消费字段）
-            Set<String> declared = extractResParamNames(incoming.getResParamsJson());
-            if (!declared.isEmpty() && expected.isEmpty()) {
-                expected.addAll(declared);
-            }
+        } else if (!fromRes.isEmpty()) {
+            expected.addAll(fromRes);
+        } else {
+            expected.addAll(fromSql);
         }
         if (expected.isEmpty()) {
             return null;
         }
-        Set<String> actual = extractSelectAliases(sql);
+        Set<String> actual = extractSelectOutputNames(sql);
         if (actual.isEmpty() && incoming != null) {
             actual.addAll(extractResParamNames(incoming.getResParamsJson()));
         }
@@ -666,6 +664,9 @@ public class PageOptimizeDataServicePersister {
         return names;
     }
 
+    /**
+     * 仅提取 {@code AS alias}；兼容旧单测。契约校验请用 {@link #extractSelectOutputNames}。
+     */
     static Set<String> extractSelectAliases(String sql) {
         Set<String> aliases = new LinkedHashSet<>();
         if (StringUtils.isEmpty(sql)) {
@@ -677,6 +678,83 @@ public class PageOptimizeDataServicePersister {
             aliases.add(matcher.group(1));
         }
         return aliases;
+    }
+
+    /**
+     * SELECT 输出字段：AS 别名 + 无 AS 裸列（与 W2 {@code extractOutputAliases} 对齐）。
+     */
+    static Set<String> extractSelectOutputNames(String sql) {
+        Set<String> fields = new LinkedHashSet<>(extractSelectAliases(sql));
+        if (StringUtils.isEmpty(sql)) {
+            return fields;
+        }
+        Pattern colPattern = Pattern.compile("SELECT\\s+([\\s\\S]*?)\\s+FROM\\s", Pattern.CASE_INSENSITIVE);
+        Matcher colMatcher = colPattern.matcher(sql);
+        if (!colMatcher.find()) {
+            return fields;
+        }
+        for (String part : splitSelectItems(colMatcher.group(1))) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty() || trimmed.toUpperCase().contains(" AS ")) {
+                continue;
+            }
+            if (!isSimpleSelectColumn(trimmed)) {
+                continue;
+            }
+            if (trimmed.contains(".")) {
+                trimmed = trimmed.substring(trimmed.lastIndexOf('.') + 1);
+            }
+            trimmed = trimmed.replace("`", "");
+            if (StringUtils.isNotEmpty(trimmed) && !"*".equals(trimmed)
+                    && trimmed.matches("[a-zA-Z_][a-zA-Z0-9_]*")) {
+                fields.add(trimmed);
+            }
+        }
+        return fields;
+    }
+
+    /** 按逗号拆分 SELECT 列表，括号内逗号不拆。 */
+    static List<String> splitSelectItems(String selectPart) {
+        List<String> items = new ArrayList<>();
+        if (StringUtils.isEmpty(selectPart)) {
+            return items;
+        }
+        StringBuilder current = new StringBuilder();
+        int depth = 0;
+        for (int i = 0; i < selectPart.length(); i++) {
+            char ch = selectPart.charAt(i);
+            if (ch == '(') {
+                depth++;
+                current.append(ch);
+            } else if (ch == ')') {
+                depth = Math.max(0, depth - 1);
+                current.append(ch);
+            } else if (ch == ',' && depth == 0) {
+                items.add(current.toString());
+                current.setLength(0);
+            } else {
+                current.append(ch);
+            }
+        }
+        if (current.length() > 0) {
+            items.add(current.toString());
+        }
+        return items;
+    }
+
+    static boolean isSimpleSelectColumn(String item) {
+        if (StringUtils.isEmpty(item)) {
+            return false;
+        }
+        String trimmed = item.trim();
+        if (trimmed.indexOf('(') >= 0 || trimmed.indexOf(')') >= 0) {
+            return false;
+        }
+        String upper = trimmed.toUpperCase();
+        if (upper.startsWith("CASE ") || upper.startsWith("IF ") || upper.startsWith("DISTINCT ")) {
+            return false;
+        }
+        return trimmed.matches("`?[a-zA-Z_][a-zA-Z0-9_]*`?(\\s*\\.\\s*`?[a-zA-Z_][a-zA-Z0-9_]*`?)?");
     }
 
     private static boolean containsIgnoreCase(Set<String> values, String target) {
@@ -716,6 +794,8 @@ public class PageOptimizeDataServicePersister {
                 throw new ServiceException("数据服务 [" + code + "] 更新正式表失败");
             }
         } else {
+            // selectByCode 仅查 del_flag=0；软删行仍占 uk_code，插入前先物理清掉占用
+            sysLcDataServiceService.physicalDeleteByCodes(Collections.singletonList(code));
             SysLcDataService created = enrichForInsert(incoming, pageId, username);
             int affectedRows = sysLcDataServiceService.insertSysLcDataService(created);
             if (affectedRows <= 0) {

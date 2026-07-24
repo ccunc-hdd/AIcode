@@ -48,6 +48,19 @@ public class LowcodeModelTableRegistry {
     }
 
     /**
+     * 判断物理表是否已在 sys_lc_model_table 注册（按表名精确匹配）。
+     */
+    public boolean isRegisteredModelTable(String tableName) {
+        if (StringUtils.isEmpty(tableName) || modelService == null) {
+            return false;
+        }
+        SysLcModelTable query = new SysLcModelTable();
+        query.setTableName(tableName);
+        List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
+        return tables != null && !tables.isEmpty();
+    }
+
+    /**
      * 从 sys_lc_model_column 加载指定表的物理列名（严格模式，不含臆造系统列）。
      */
     public Set<String> loadTableColumnsByName(String tableName) {

@@ -59,6 +59,8 @@ public class LowcodeVueCodeValidator {
     private LowcodePageContextHelper pageContextHelper;
     @Autowired
     private LowcodeDataServiceHelper dataServiceHelper;
+    @Autowired
+    private LowcodeModelTableRegistry modelTableRegistry;
 
     public String validateGeneratedVue(String vueCode, List<SysLcDataService> services,
             Map<String, String> fieldMapping, SysLcPageSource source, String originalVueSource) {
@@ -66,7 +68,7 @@ public class LowcodeVueCodeValidator {
     }
 
     /**
-     * @param mappingJson W1 mapping_json，非空时额外执行一键编写领域规则（表名白名单等）
+     * @param mappingJson W1 mapping_json，非空时额外执行一键编写领域规则（表名须已注册等）
      */
     public String validateGeneratedVue(String vueCode, List<SysLcDataService> services,
             Map<String, String> fieldMapping, SysLcPageSource source, String originalVueSource,
@@ -467,7 +469,7 @@ public class LowcodeVueCodeValidator {
     }
 
     /**
-     * 一键编写 W3 领域静态规则：禁止 mock / router.push / echarts、非法 getLcData、表名须来自 W1。
+     * 一键编写 W3 领域静态规则：禁止 mock / router.push / echarts、非法 getLcData、表名须已在模型库注册。
      */
     String validateWritePipelineRules(String vueCode, com.alibaba.fastjson2.JSONObject mappingJson) {
         if (StringUtils.isEmpty(vueCode)) {
@@ -497,22 +499,9 @@ public class LowcodeVueCodeValidator {
             return "禁止 getLcData 路径拼接（如 getLcData('lc_xxx/' + id)），服务码必须是完整字面量 api_*";
         }
 
-        if (mappingJson != null) {
-            Set<String> allowedTables = collectAllowedTablesFromMapping(mappingJson);
-            if (!allowedTables.isEmpty()) {
-                String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
-                if (StringUtils.isNotEmpty(template)) {
-                    Matcher matcher = STATIC_TABLE_NAME_ATTR.matcher(template);
-                    while (matcher.find()) {
-                        String attr = matcher.group(1);
-                        String table = matcher.group(3);
-                        if (isIllegalStaticTableName(table, allowedTables)) {
-                            return attr + "=\"" + table + "\" 未出现在 W1 mapping_json 表白名单中，允许："
-                                    + allowedTables;
-                        }
-                    }
-                }
-            }
+        String unregisteredTableError = validateStaticTableNamesRegistered(vueCode);
+        if (StringUtils.isNotEmpty(unregisteredTableError)) {
+            return unregisteredTableError;
         }
 
         String templateForSidebar = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
@@ -524,6 +513,35 @@ public class LowcodeVueCodeValidator {
         String standaloneFormError = detectStandaloneFormWorkbenchShell(vueCode, mappingJson);
         if (StringUtils.isNotEmpty(standaloneFormError)) {
             return standaloneFormError;
+        }
+        return null;
+    }
+
+    /**
+     * 静态 table-name / tree-table-name 须在 sys_lc_model_table 已注册（sys_* 系统树表除外）。
+     * 不强制落在 W1 mapping 表白名单；registry 未注入时跳过（单测兜底）。
+     */
+    private String validateStaticTableNamesRegistered(String vueCode) {
+        if (modelTableRegistry == null) {
+            return null;
+        }
+        String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
+        if (StringUtils.isEmpty(template)) {
+            return null;
+        }
+        Matcher matcher = STATIC_TABLE_NAME_ATTR.matcher(template);
+        while (matcher.find()) {
+            String attr = matcher.group(1);
+            String table = matcher.group(3);
+            if (StringUtils.isEmpty(table) || "lc_xxx".equals(table)) {
+                continue;
+            }
+            if (table.regionMatches(true, 0, "sys_", 0, 4)) {
+                continue;
+            }
+            if (!modelTableRegistry.isRegisteredModelTable(table)) {
+                return attr + "=\"" + table + "\" 未在 sys_lc_model_table 中注册，禁止臆造表名";
+            }
         }
         return null;
     }
@@ -601,9 +619,125 @@ public class LowcodeVueCodeValidator {
         return LowcodeVueTextUtil.replaceVueBlockInner(vueCode, "template", stripped);
     }
 
+    private static final Pattern HARDCODED_REF_ARRAY_START = Pattern.compile(
+            "(?i)\\b(?:const|let)\\s+(\\w+)\\s*=\\s*ref\\s*\\(\\s*\\[");
+    private static final Pattern NAMED_MOCK_VAR = Pattern.compile(
+            "(?i)^(?:operationLogs|todoReminds|previewData|mockList|mockData|mock\\w*)$");
+
     /**
-     * 确定性纠偏：将 template 中不在 W1 表白名单的静态 table-name / tree-table-name
-     * 改写为唯一允许的主表。多表白名单时不猜测；不改写 :table-name 动态绑定；保留 sys_* 系统树表。
+     * 确定性纠偏：将 script 中硬编码业务 mock 数组 {@code ref([{...}])} 清空为 {@code ref([])}，
+     * 与 {@link #validateWritePipelineRules} 门禁规则对齐，避免仅靠 AI 重试。
+     */
+    public String rewriteHardcodedMockRefArrays(String vueCode) {
+        if (StringUtils.isEmpty(vueCode)) {
+            return vueCode;
+        }
+        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        if (StringUtils.isEmpty(script)) {
+            return vueCode;
+        }
+        String fixed = emptyHardcodedRefObjectArrays(script);
+        if (fixed.equals(script)) {
+            return vueCode;
+        }
+        log.info("已将硬编码 mock 业务数组 ref([{{...}}]) 纠偏为空 ref([])");
+        return LowcodeVueTextUtil.replaceVueBlockInner(vueCode, "script", fixed);
+    }
+
+    String emptyHardcodedRefObjectArrays(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        Matcher matcher = HARDCODED_REF_ARRAY_START.matcher(script);
+        List<int[]> cuts = new ArrayList<>();
+        while (matcher.find()) {
+            String varName = matcher.group(1);
+            int arrayOpen = matcher.end() - 1;
+            int arrayClose = findMatchingBracket(script, arrayOpen, '[', ']');
+            if (arrayClose < 0) {
+                continue;
+            }
+            String body = script.substring(arrayOpen + 1, arrayClose);
+            String trimmed = body.trim();
+            if (!trimmed.startsWith("{")) {
+                continue;
+            }
+            boolean namedMock = NAMED_MOCK_VAR.matcher(varName).matches();
+            boolean longHeuristic = trimmed.length() >= 40;
+            if (!namedMock && !longHeuristic) {
+                continue;
+            }
+            cuts.add(new int[] { arrayOpen, arrayClose });
+        }
+        if (cuts.isEmpty()) {
+            return script;
+        }
+        StringBuilder sb = new StringBuilder(script);
+        for (int i = cuts.size() - 1; i >= 0; i--) {
+            int open = cuts.get(i)[0];
+            int close = cuts.get(i)[1];
+            sb.replace(open, close + 1, "[]");
+        }
+        return sb.toString();
+    }
+
+    /** 从 openPos 处的开括号起，找到配对闭括号下标；找不到返回 -1。 */
+    private static int findMatchingBracket(String text, int openPos, char open, char close) {
+        if (openPos < 0 || openPos >= text.length() || text.charAt(openPos) != open) {
+            return -1;
+        }
+        int depth = 0;
+        boolean inSingle = false;
+        boolean inDouble = false;
+        boolean inTemplate = false;
+        for (int i = openPos; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (inSingle) {
+                if (c == '\\' && i + 1 < text.length()) {
+                    i++;
+                } else if (c == '\'') {
+                    inSingle = false;
+                }
+                continue;
+            }
+            if (inDouble) {
+                if (c == '\\' && i + 1 < text.length()) {
+                    i++;
+                } else if (c == '"') {
+                    inDouble = false;
+                }
+                continue;
+            }
+            if (inTemplate) {
+                if (c == '\\' && i + 1 < text.length()) {
+                    i++;
+                } else if (c == '`') {
+                    inTemplate = false;
+                }
+                continue;
+            }
+            if (c == '\'') {
+                inSingle = true;
+            } else if (c == '"') {
+                inDouble = true;
+            } else if (c == '`') {
+                inTemplate = true;
+            } else if (c == open) {
+                depth++;
+            } else if (c == close) {
+                depth--;
+                if (depth == 0) {
+                    return i;
+                }
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 确定性纠偏：将 template 中不在 W1 表白名单、且未在模型库注册的静态 table-name / tree-table-name
+     * 改写为唯一允许的主表（常用于把字段名误写成表名）。多表白名单时不猜测；
+     * 不改写 :table-name 动态绑定；保留 sys_* 系统树表；已注册物理表即使不在 W1 也不改写。
      */
     public String rewriteIllegalStaticTableNames(String vueCode, com.alibaba.fastjson2.JSONObject mappingJson) {
         if (StringUtils.isEmpty(vueCode) || mappingJson == null) {
@@ -625,7 +759,7 @@ public class LowcodeVueCodeValidator {
             String attr = matcher.group(1);
             String quote = matcher.group(2);
             String table = matcher.group(3);
-            if (isIllegalStaticTableName(table, allowedTables)) {
+            if (shouldRewriteStaticTableName(table, allowedTables)) {
                 matcher.appendReplacement(sb, Matcher.quoteReplacement(
                         attr + "=" + quote + onlyTable + quote));
                 changed = true;
@@ -639,6 +773,14 @@ public class LowcodeVueCodeValidator {
         matcher.appendTail(sb);
         log.info("已将非法静态 {} 纠偏为唯一白名单表: {}", "table-name/tree-table-name", onlyTable);
         return LowcodeVueTextUtil.replaceVueBlockInner(vueCode, "template", sb.toString());
+    }
+
+    private boolean shouldRewriteStaticTableName(String table, Set<String> allowedTables) {
+        if (!isIllegalStaticTableName(table, allowedTables)) {
+            return false;
+        }
+        // 模型库已注册的真实表：即使不在 W1 白名单也不纠偏
+        return modelTableRegistry == null || !modelTableRegistry.isRegisteredModelTable(table);
     }
 
     private boolean isIllegalStaticTableName(String table, Set<String> allowedTables) {

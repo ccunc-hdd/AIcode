@@ -7,7 +7,8 @@
         "start": "node server.js",
         "sync-components": "node scripts/sync-lowcode-components.js",
         "test:unpack": "node test-unpack.js",
-        "test:artifact": "node test-artifact.js"
+        "test:artifact": "node test-artifact.js",
+        "test:fc-pins": "node test-fc-pins.js"
     },
     "dependencies": {
         "@babel/core": "^8.0.1",
@@ -29,6 +30,7 @@
         "@vue-office/pdf": "^2.0.10",
         "@vue/compiler-sfc": "^3.5.26",
         "@vuemap/vue-amap": "^2.1.17",
+        
         "@vueup/vue-quill": "1.2.0",
         "@vueuse/core": "14.1.0",
         "axios": "1.13.2",

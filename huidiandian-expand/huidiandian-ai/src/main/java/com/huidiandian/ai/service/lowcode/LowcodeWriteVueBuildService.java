@@ -203,11 +203,16 @@ public class LowcodeWriteVueBuildService {
                 if (lastError.contains("before initialization")) {
                     prompt += "\n⚠️ 修正指导：请确保在 `<script setup>` 中，所有对 `route` 或 `router` 成员的引用（如 `route.query` 等）必须**严格**位于其对应的变量声明语句（如 `const route = useRoute();` 或 `const router = useRouter();`）**之后**！禁止先引用后声明！";
                 }
-                if (lastError.contains("表白名单") && mapping != null
+                if (lastError.contains("未在 sys_lc_model_table 中注册") && mapping != null
                         && StringUtils.isNotEmpty(mapping.getString("tableName"))) {
-                    prompt += "\n⚠️ 修正指导：`table-name` / `tree-table-name` 必须填物理表名 `"
+                    prompt += "\n⚠️ 修正指导：`table-name` / `tree-table-name` 必须填已在模型库注册的物理表名（可参考 `"
                             + mapping.getString("tableName")
-                            + "`，禁止填字段名（如 reportyear/infotype）；字段应写在 tree-relation-field 或 default-query-params 中。";
+                            + "`），禁止臆造表名或填字段名（如 reportyear/infotype）；字段应写在 tree-relation-field 或 default-query-params 中。";
+                }
+                if (lastError.contains("硬编码") && lastError.contains("mock")) {
+                    prompt += "\n⚠️ 修正指导：禁止 `const xxx = ref([{...}])` 硬编码业务数组；"
+                            + "必须写成 `const xxx = ref([])`，在 onMounted 中通过 getLcData / 数据服务加载；"
+                            + "待办用 lc-todo-list，操作历史用 lc-audit-record。";
                 }
             }
             AiGenerationResult generation = agentLlmClient.generateMeasured("write-w3-vue", systemPrompt, prompt, attempt);
@@ -261,6 +266,8 @@ public class LowcodeWriteVueBuildService {
             vueCode = writeBlockMarkerHelper.ensureBusinessBlockMarkers(vueCode, mapping);
             // 单表白名单时，将误把列名写成 table-name 的情况确定性纠偏
             vueCode = vueCodeValidator.rewriteIllegalStaticTableNames(vueCode, mapping);
+            // 硬编码 mock 数组 ref([{...}]) → ref([])，与 W3 门禁对齐
+            vueCode = vueCodeValidator.rewriteHardcodedMockRefArrays(vueCode);
             // show-tree 时剥离外层空白侧栏占位（标记补齐后仍可能残留）
             vueCode = vueCodeValidator.stripEmptyOuterSidebarZonesWhenLcListShowTree(vueCode);
 
@@ -453,6 +460,7 @@ public class LowcodeWriteVueBuildService {
         }
         sseHelper.sendProgress(ctx.getEmitter(), "info", "W3 输入未变，跳过 LLM，重新执行静态/Vite 门禁...");
         vueCode = vueCodeValidator.rewriteIllegalStaticTableNames(vueCode, mapping);
+        vueCode = vueCodeValidator.rewriteHardcodedMockRefArrays(vueCode);
         String staticError = vueCodeValidator.validateGeneratedVue(
                 vueCode, services, fieldMapping, source, "", mapping);
         if (!LowcodeAgentConstants.VUE_VALIDATE_SUCCESS.equals(staticError)) {

@@ -70,14 +70,46 @@ class LowcodeVueStage2GateTest {
     }
 
     @Test
-    void writeRules_rejectTableNotInMapping() {
+    void rewriteHardcodedMockRefArrays_emptiesNamedAndLongObjectArrays() {
+        String vue = "<template><div/></template>\n<script setup>\n"
+                + "const mockList = ref([{ id: 1, name: 'a' }])\n"
+                + "const chartRows = ref([\n"
+                + "  { status: '待处理', count: 12 },\n"
+                + "  { status: '已完成', count: 34 }\n"
+                + "])\n"
+                + "const tiny = ref([{ a: 1 }])\n"
+                + "const ids = ref([1, 2, 3])\n"
+                + "</script>";
+        String fixed = validator.rewriteHardcodedMockRefArrays(vue);
+        assertTrue(fixed.contains("const mockList = ref([])"), fixed);
+        assertTrue(fixed.contains("const chartRows = ref([])"), fixed);
+        // 短对象数组（<40）且非命名 mock：保留
+        assertTrue(fixed.contains("const tiny = ref([{ a: 1 }])"), fixed);
+        // 非对象数组：保留
+        assertTrue(fixed.contains("const ids = ref([1, 2, 3])"), fixed);
+        assertEquals(null, validator.validateWritePipelineRules(fixed, null));
+    }
+
+    @Test
+    void writeRules_rejectTableNotRegisteredInModelDb() throws Exception {
+        injectRegistry(table -> false);
         JSONObject mapping = JSON.parseObject("""
                 {"tableName":"lc_progress","components":[{"tableName":"lc_progress"}]}
                 """);
         String vue = "<template><lc-form table-name=\"lc_invented\" /></template><script setup></script>";
         String err = validator.validateWritePipelineRules(vue, mapping);
         assertTrue(err.contains("lc_invented"));
-        assertTrue(err.contains("表白名单"));
+        assertTrue(err.contains("未在 sys_lc_model_table 中注册"));
+    }
+
+    @Test
+    void writeRules_allowsRegisteredTableOutsideW1Mapping() throws Exception {
+        injectRegistry(table -> "lc_xtqd".equals(table) || "lc_sxyxsj".equals(table) || "lc_xcgzjz".equals(table));
+        JSONObject mapping = JSON.parseObject("""
+                {"tableName":"lc_sxyxsj","components":[{"tableName":"lc_sxyxsj"},{"tableName":"lc_xcgzjz"}]}
+                """);
+        String vue = "<template><lc-list table-name=\"lc_xtqd\" /></template><script setup></script>";
+        assertEquals(null, validator.validateWritePipelineRules(vue, mapping));
     }
 
     @Test
@@ -94,6 +126,16 @@ class LowcodeVueStage2GateTest {
         assertTrue(fixed.contains("tree-table-name=\"lc_jcxxtbjd\""));
         assertFalse(fixed.contains("table-name=\"reportyear\""));
         assertFalse(fixed.contains("tree-table-name=\"reportyear\""));
+        assertEquals(null, validator.validateWritePipelineRules(fixed, mapping));
+    }
+
+    @Test
+    void rewriteIllegalStaticTableNames_keepsRegisteredTableOutsideW1() throws Exception {
+        injectRegistry(table -> "lc_xtqd".equals(table) || "lc_jcxxtbjd".equals(table));
+        JSONObject mapping = JSON.parseObject("{\"tableName\":\"lc_jcxxtbjd\"}");
+        String vue = "<template><lc-list table-name=\"lc_xtqd\" /></template><script setup></script>";
+        String fixed = validator.rewriteIllegalStaticTableNames(vue, mapping);
+        assertTrue(fixed.contains("table-name=\"lc_xtqd\""));
         assertEquals(null, validator.validateWritePipelineRules(fixed, mapping));
     }
 
@@ -245,5 +287,17 @@ class LowcodeVueStage2GateTest {
         assertTrue(diag.contains("最近似片段"));
         assertTrue(diag.contains("未自动替换"));
         assertFalse(diag.contains("已替换"));
+    }
+
+    private void injectRegistry(java.util.function.Predicate<String> registered) throws Exception {
+        LowcodeModelTableRegistry registry = new LowcodeModelTableRegistry() {
+            @Override
+            public boolean isRegisteredModelTable(String tableName) {
+                return registered.test(tableName);
+            }
+        };
+        java.lang.reflect.Field field = LowcodeVueCodeValidator.class.getDeclaredField("modelTableRegistry");
+        field.setAccessible(true);
+        field.set(validator, registry);
     }
 }

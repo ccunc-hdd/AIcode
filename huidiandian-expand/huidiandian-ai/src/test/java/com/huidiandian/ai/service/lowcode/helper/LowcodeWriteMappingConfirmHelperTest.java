@@ -70,6 +70,94 @@ class LowcodeWriteMappingConfirmHelperTest {
     }
 
     @Test
+    void enrichAllowsStatsComponentBackedByServiceWithoutTable() {
+        pageFieldHelper.registered.add("lc_xtqd");
+        String w1 = """
+                <analysis>x</analysis>
+                <mapping_json>
+                {"pageType":"portal","components":[
+                  {"slot":"top_stats","label":"顶部指标卡片区","component":"lc-stats","tableName":"","serviceCode":"api_stats_overview","tableResolved":false,"warnReason":"多表聚合由服务提供"},
+                  {"slot":"todo_1","label":"待办","component":"lc-todo-list","tableName":"lc_xtqd"}
+                ],"services":[{"serviceCode":"api_stats_overview","type":"stats"}]}
+                </mapping_json>
+                """;
+
+        Object[] result = helper.enrichAndBuildZoneConfirm(w1, new SysLcPageSource(), new AgentConvertReqVo());
+        JSONObject payload = (JSONObject) result[1];
+        assertFalse(payload.getBooleanValue("hasUnresolved"), "有 serviceCode 的分区不应阻断确认");
+        JSONArray zones = payload.getJSONArray("zones");
+        JSONObject statsZone = null;
+        for (int i = 0; i < zones.size(); i++) {
+            JSONObject z = zones.getJSONObject(i);
+            if ("top_stats".equals(z.getString("slot"))) {
+                statsZone = z;
+                break;
+            }
+        }
+        assertTrue(statsZone != null);
+        assertTrue(statsZone.getBooleanValue("optionalTable"));
+        assertTrue(statsZone.getBooleanValue("tableResolved"));
+        assertEquals("api_stats_overview", statsZone.getString("serviceCode"));
+        assertTrue(statsZone.getString("warnReason").contains("api_stats_overview"));
+    }
+
+    @Test
+    void enrichAllowsChartComponentBackedByServiceWithoutTable() {
+        String w1 = """
+                <analysis>x</analysis>
+                <mapping_json>
+                {"pageType":"portal","components":[
+                  {"slot":"chart1","label":"信创状态","component":"lc-chart","serviceCode":"api_chart_xc_status"}
+                ],"services":[]}
+                </mapping_json>
+                """;
+
+        Object[] result = helper.enrichAndBuildZoneConfirm(w1, new SysLcPageSource(), new AgentConvertReqVo());
+        JSONObject payload = (JSONObject) result[1];
+        assertFalse(payload.getBooleanValue("hasUnresolved"));
+        JSONObject zone = payload.getJSONArray("zones").getJSONObject(0);
+        assertTrue(zone.getBooleanValue("optionalTable"));
+        assertTrue(zone.getBooleanValue("tableResolved"));
+    }
+
+    @Test
+    void enrichAllowsStatsEvenWithoutServiceCodeOnComponent() {
+        String w1 = """
+                <analysis>x</analysis>
+                <mapping_json>
+                {"pageType":"portal","components":[
+                  {"slot":"top_stats","label":"顶部指标","component":"lc-stats","tableName":""}
+                ],"services":[]}
+                </mapping_json>
+                """;
+
+        Object[] result = helper.enrichAndBuildZoneConfirm(w1, new SysLcPageSource(), new AgentConvertReqVo());
+        JSONObject payload = (JSONObject) result[1];
+        assertFalse(payload.getBooleanValue("hasUnresolved"));
+        assertTrue(payload.getJSONArray("zones").getJSONObject(0).getBooleanValue("optionalTable"));
+    }
+
+    @Test
+    void fillServiceCodeFromServices_bySlot() {
+        JSONObject item = new JSONObject();
+        item.put("slot", "top_stats");
+        JSONArray services = JSONArray.parseArray(
+                "[{\"slot\":\"top_stats\",\"serviceCode\":\"api_stats_overview\"}]");
+        LowcodeWriteMappingConfirmHelper.fillServiceCodeFromServices(item, services);
+        assertEquals("api_stats_overview", item.getString("serviceCode"));
+    }
+
+    @Test
+    void markOptionalIfServiceBacked_noopWithoutService() {
+        JSONObject zone = new JSONObject();
+        zone.put("tableName", "");
+        zone.put("tableResolved", false);
+        LowcodeWriteMappingConfirmHelper.markOptionalIfServiceBacked(zone, new JSONObject());
+        assertFalse(zone.getBooleanValue("optionalTable"));
+        assertFalse(zone.getBooleanValue("tableResolved"));
+    }
+
+    @Test
     void extractFieldMappingsFromSqlBlock() {
         String sql = "<sql_block>\n-- service: api_stats_x\nSELECT 1 AS pendingCount;\n</sql_block>\n"
                 + "<field_mappings>[{\"serviceCode\":\"api_stats_x\",\"alias\":\"pendingCount\","
