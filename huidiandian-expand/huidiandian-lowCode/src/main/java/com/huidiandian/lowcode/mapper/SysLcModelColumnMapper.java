@@ -105,4 +105,24 @@ public interface SysLcModelColumnMapper {
      */
     void dropPhysicalColumn(@Param("tableName") String tableName, @Param("columnName") String columnName);
 
+    /**
+     * 统计业务表中指定列存在数据（非 NULL）的行数
+     *
+     * @param tableName  表名
+     * @param columnName 列名
+     * @return 该列存在数据的行数
+     */
+    int countColumnData(@Param("tableName") String tableName, @Param("columnName") String columnName);
+
+    /**
+     * 在数据库中物理修改一列的类型
+     *
+     * @param tableName     表名
+     * @param columnName    列名
+     * @param columnType    目标字段类型
+     * @param columnComment 字段描述
+     */
+    void modifyPhysicalColumn(@Param("tableName") String tableName, @Param("columnName") String columnName,
+            @Param("columnType") String columnType, @Param("columnComment") String columnComment);
+
 }

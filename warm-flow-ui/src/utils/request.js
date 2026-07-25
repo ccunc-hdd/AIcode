@@ -13,6 +13,19 @@ const service = axios.create({
   timeout: 10000
 })
 
+/** 从宿主 iframe URL 读取 appId，供多租户切库（X-App-Id） */
+function resolveAppId() {
+  try {
+    const appId = new URLSearchParams(window.location.search).get('appId')
+    if (appId && appId !== 'undefined') {
+      return appId
+    }
+  } catch (e) {
+    // ignore
+  }
+  return '_MAIN_'
+}
+
 // request拦截器
 service.interceptors.request.use(config => {
   // 是否需要防止数据重复提交
@@ -28,6 +41,10 @@ service.interceptors.request.use(config => {
         }
       }
     }
+  }
+  // 多应用切库：宿主页面通过 URL 传入 appId，请求必须带 X-App-Id
+  if (!config.headers['X-App-Id'] && !config.headers['x-app-id']) {
+    config.headers['X-App-Id'] = resolveAppId()
   }
   // get请求映射params参数
   if (config.method === 'get' && config.params) {

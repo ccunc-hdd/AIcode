@@ -43,7 +43,9 @@ onMounted(() => {
   const onlyDesignShow = route.query.onlyDesignShow
   // 是否可编辑 , true:不可标记 false:可标记 (本身warm-flow工作流内部会通过发布状态自行判断是否可以编辑，但是如果是需要查看的场景可以单独可控制)
   const disabled = route.query.disabled
-  const baseUrl = `${import.meta.env.VITE_APP_BASE_API}/warm-flow-ui/index.html?id=${id}&onlyDesignShow=${onlyDesignShow}&disabled=${disabled}`;
+  // 子应用切库标识：iframe 内请求无法读到主站 sessionStorage，需经 URL 传入
+  const appId = sessionStorage.getItem('App-Id') || '_MAIN_'
+  const baseUrl = `${import.meta.env.VITE_APP_BASE_API}/warm-flow-ui/index.html?id=${id}&onlyDesignShow=${onlyDesignShow}&disabled=${disabled}&appId=${encodeURIComponent(appId)}`;
   url.value = baseUrl + `&Authorization=Bearer ` + getToken();
   // this.url = baseUrl + `&showGrid=true&Authorization=Bearer ` + getToken();
   window.addEventListener("message", handleMessage);

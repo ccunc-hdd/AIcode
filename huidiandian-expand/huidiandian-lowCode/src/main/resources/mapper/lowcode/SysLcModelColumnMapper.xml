@@ -215,4 +215,14 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
     <update id="dropPhysicalColumn">
         ALTER TABLE `${tableName}` DROP COLUMN `${columnName}`
     </update>
+
+    <!-- 统计业务表某列存在数据（非 NULL）的行数 -->
+    <select id="countColumnData" resultType="int">
+        SELECT COUNT(1) FROM `${tableName}` WHERE `${columnName}` IS NOT NULL
+    </select>
+
+    <!-- 物理修改列类型 -->
+    <update id="modifyPhysicalColumn">
+        ALTER TABLE `${tableName}` MODIFY COLUMN `${columnName}` ${columnType} COMMENT '${columnComment}'
+    </update>
 </mapper>

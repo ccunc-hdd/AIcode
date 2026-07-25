@@ -1012,14 +1012,20 @@ function resolveOptionType(field) {
     return field.optionType === 'text' ? 'text' : 'remote';
 }
 
-/** 切换数据源类型（写入 optionType） */
+/** 切换数据源类型（写入 optionType 并联动 SQL 类型） */
 function handleOptionSourceChange(field, source) {
     field.optionType = source === 'text' ? 'text' : 'remote';
     if (source === 'text') {
+        // 文本选项存字面值，物理列改为 VARCHAR
+        field.columnType = 'VARCHAR(255)';
         field.isTree = 0;
         if (field.options == null) {
             field.options = '';
         }
+    } else {
+        // 远程数据源存分类树 ID，恢复为组件类型对应的默认 SQL 类型
+        const dict = lc_component_to_mysql_type.value.find(d => d.label === field.componentType);
+        field.columnType = dict ? dict.value : 'BIGINT';
     }
     markChanged(field);
 }

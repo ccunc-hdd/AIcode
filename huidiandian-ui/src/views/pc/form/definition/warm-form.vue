@@ -29,7 +29,8 @@ function close() {
 }
 
 onMounted(() => {
-  url.value = `${import.meta.env.VITE_APP_BASE_API}/warm-flow-ui/index.html?type=form&id=${route.params.id}&disabled=${route.query.disabled}&Authorization=Bearer ` + getToken();
+  const appId = sessionStorage.getItem('App-Id') || '_MAIN_'
+  url.value = `${import.meta.env.VITE_APP_BASE_API}/warm-flow-ui/index.html?type=form&id=${route.params.id}&disabled=${route.query.disabled}&appId=${encodeURIComponent(appId)}&Authorization=Bearer ` + getToken();
   window.addEventListener("message", handleMessage);
 })
 

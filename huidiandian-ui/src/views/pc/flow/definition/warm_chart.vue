@@ -18,7 +18,8 @@ const url = ref("");
 
 watch(() => props.insId, (newVal) => {
   if (newVal) {
-    const baseUrl = `${import.meta.env.VITE_APP_BASE_API}/warm-flow-ui/index.html?id=${newVal}&type=FlowChart`;
+    const appId = sessionStorage.getItem('App-Id') || '_MAIN_'
+    const baseUrl = `${import.meta.env.VITE_APP_BASE_API}/warm-flow-ui/index.html?id=${newVal}&type=FlowChart&appId=${encodeURIComponent(appId)}`;
     url.value = baseUrl + `&Authorization=Bearer ${getToken()}`;
   }
 }, { immediate: true });

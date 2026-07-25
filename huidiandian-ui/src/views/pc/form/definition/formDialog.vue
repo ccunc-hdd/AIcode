@@ -99,7 +99,8 @@ function cancel() {
 }
 
 onMounted(() => {
-  url.value = `${import.meta.env.VITE_APP_BASE_API}/warm-flow-ui/index.html?type=formCreate&Authorization=Bearer ` + getToken();
+  const appId = sessionStorage.getItem('App-Id') || '_MAIN_'
+  url.value = `${import.meta.env.VITE_APP_BASE_API}/warm-flow-ui/index.html?type=formCreate&appId=${encodeURIComponent(appId)}&Authorization=Bearer ` + getToken();
   window.addEventListener("message", handleMessage);
 })
 

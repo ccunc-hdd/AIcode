@@ -1173,9 +1173,7 @@ public class LowcodeSqlHelper {
             if (fixedBody.trim().isEmpty()) {
                 result = result.substring(0, wherePos) + result.substring(bodyEnd);
             } else {
-                // trim 后必须与后续 GROUP/ORDER 等关键字留空格，否则会变成 NULLGROUP BY
-                result = result.substring(0, wherePos) + " WHERE " + fixedBody.trim()
-                        + " " + result.substring(bodyEnd);
+                result = spliceWhereClause(result, wherePos, bodyEnd, fixedBody.trim());
             }
         }
         if (changed) {
@@ -1633,9 +1631,24 @@ public class LowcodeSqlHelper {
             return sql.substring(0, wherePos) + sql.substring(bodyEnd);
         }
 
-        // trim 后必须与后续 GROUP/ORDER 等关键字留空格，否则会变成 NULLGROUP BY
-        return sql.substring(0, wherePos) + " WHERE " + fixedWhereClause.trim()
-                + " " + sql.substring(bodyEnd);
+        return spliceWhereClause(sql, wherePos, bodyEnd, fixedWhereClause.trim());
+    }
+
+    /**
+     * 重写 WHERE 体：前缀去尾空白避免 {@code t  WHERE}；后缀仅在需要时补空格，
+     * 避免 {@code '0' )}，同时防止 {@code NULLGROUP BY}。
+     */
+    private static String spliceWhereClause(String sql, int wherePos, int bodyEnd, String whereBody) {
+        String before = sql.substring(0, wherePos).replaceAll("\\s+$", "");
+        String after = sql.substring(bodyEnd);
+        String gap = "";
+        if (!after.isEmpty()) {
+            char c = after.charAt(0);
+            if (c != ')' && !Character.isWhitespace(c)) {
+                gap = " ";
+            }
+        }
+        return before + " WHERE " + whereBody + gap + after;
     }
 
     /**

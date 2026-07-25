@@ -290,6 +290,9 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
             modelColumn.setColumnType("VARCHAR(255)");
         }
 
+        // 选项类字段按数据源类型兜底纠正物理类型：optionType=text 存字面值，须用 VARCHAR
+        normalizeColumnTypeByOptionType(modelColumn);
+
         // span 默认值为 12
         if (modelColumn.getSpan() == null || modelColumn.getSpan() == 0) {
             modelColumn.setSpan(12);
@@ -348,6 +351,10 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         if (modelColumn.getSpan() == null || modelColumn.getSpan() == 0) {
             modelColumn.setSpan(12);
         }
+        // 选项类字段按数据源类型兜底纠正物理类型：optionType=text 存字面值，须用 VARCHAR
+        normalizeColumnTypeByOptionType(modelColumn);
+        // 数据源/组件切换导致物理列类型变化时，先校验业务数据再 MODIFY COLUMN
+        modifyPhysicalColumnTypeIfNeeded(modelColumn);
         int rows = sysLcModelColumnMapper.updateSysLcModelColumn(modelColumn);
         // 左树显示唯一性约束：同一模块仅允许一个字段 isTree=1
         if (modelColumn.getIsTree() != null && modelColumn.getIsTree() == 1 && modelColumn.getTableId() != null) {
@@ -355,6 +362,84 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         }
         // 文本选项存于 options，不再回写 sys_category_tree；远程节点改由分类配置页维护
         return rows;
+    }
+
+    /**
+     * 选项类字段按数据源类型纠正物理类型：远程数据源组件 + optionType=text 时存文本字面值，须用 VARCHAR(255)。
+     * 部分更新时组件/数据源字段可能缺失，从库中补齐后再判断。
+     */
+    private void normalizeColumnTypeByOptionType(SysLcModelColumn column) {
+        if (column == null) {
+            return;
+        }
+        String componentType = column.getComponentType();
+        String optionType = column.getOptionType();
+        if ((componentType == null || optionType == null) && column.getId() != null) {
+            SysLcModelColumn existing = sysLcModelColumnMapper.selectById(column.getId());
+            if (existing != null) {
+                if (componentType == null) {
+                    componentType = existing.getComponentType();
+                }
+                if (optionType == null) {
+                    optionType = existing.getOptionType();
+                }
+            }
+        }
+        if (componentType != null && LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(componentType)
+                && LowCodeConstants.OPTION_TYPE_TEXT.equals(optionType)) {
+            column.setColumnType("VARCHAR(255)");
+        }
+    }
+
+    /**
+     * 当更新导致物理列类型变化时，先校验业务表该列是否已有数据：有数据则拒绝并提示清空，无数据则同步 MODIFY COLUMN。
+     */
+    private void modifyPhysicalColumnTypeIfNeeded(SysLcModelColumn modelColumn) {
+        if (modelColumn.getId() == null || StringUtils.isEmpty(modelColumn.getColumnType())) {
+            return;
+        }
+        SysLcModelColumn existing = sysLcModelColumnMapper.selectById(modelColumn.getId());
+        if (existing == null) {
+            return;
+        }
+        if (normalizeColumnType(modelColumn.getColumnType()).equals(normalizeColumnType(existing.getColumnType()))) {
+            return;
+        }
+        Long tableId = modelColumn.getTableId() != null ? modelColumn.getTableId() : existing.getTableId();
+        SysLcModelTable table = tableId != null ? sysLcModelTableMapper.selectById(tableId) : null;
+        if (table == null || StringUtils.isEmpty(table.getTableName())) {
+            return;
+        }
+        String columnName = StringUtils.isNotEmpty(modelColumn.getColumnName())
+                ? modelColumn.getColumnName() : existing.getColumnName();
+        if (StringUtils.isEmpty(columnName)) {
+            return;
+        }
+        int dataCount = sysLcModelColumnMapper.countColumnData(table.getTableName(), columnName);
+        if (dataCount > 0) {
+            String label = StringUtils.isNotEmpty(existing.getColumnComment())
+                    ? existing.getColumnComment() : columnName;
+            throw new ServiceException("字段【" + label + "】已存在 " + dataCount
+                    + " 条数据，切换选项类型会变更字段类型，请先清空该字段数据后再操作");
+        }
+        String comment = StringUtils.isNotEmpty(modelColumn.getColumnComment())
+                ? modelColumn.getColumnComment() : existing.getColumnComment();
+        sysLcModelColumnMapper.modifyPhysicalColumn(table.getTableName(), columnName,
+                modelColumn.getColumnType(), comment == null ? "" : comment);
+    }
+
+    /**
+     * 归一化物理列类型用于比较：去空格、转大写，无长度的 VARCHAR 视为 VARCHAR(255)。
+     */
+    private static String normalizeColumnType(String columnType) {
+        if (StringUtils.isEmpty(columnType)) {
+            return "";
+        }
+        String type = columnType.trim().toUpperCase();
+        if ("VARCHAR".equals(type)) {
+            return "VARCHAR(255)";
+        }
+        return type;
     }
 
     @Override

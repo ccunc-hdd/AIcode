@@ -3,7 +3,13 @@
     <!-- 简易版本 -->
     <div v-if="simple" class="simple-version">
       <div v-loading="loading" class="simple-list">
-        <div v-for="(item, index) in instanceList" :key="item.id" class="simple-item" @click="handle(item, false)">
+        <div
+          v-for="(item, index) in instanceList"
+          :key="item.id"
+          class="simple-item"
+          :class="{ 'is-active': taskId === item.id }"
+          @click="handle(item, false)"
+        >
           <div class="simple-item-title">{{ item.nodeName }}</div>
           <div class="simple-item-time">{{ parseTime(item.createTime) }}</div>
         </div>
@@ -141,6 +147,12 @@ const getList = () => {
     instanceList.value = response.rows || []
     total.value = response.total || 0
     loading.value = false
+    // 解包后/首屏：当前无选中时默认办理第一条，避免右侧审批区空白
+    const first = instanceList.value[0]
+    const stillSelected = taskId.value && instanceList.value.some(item => item.id === taskId.value)
+    if (first && !stillSelected) {
+      handle(first, false)
+    }
   }).catch(() => {
     loading.value = false
   })
@@ -270,6 +282,10 @@ onMounted(() => {
 
 .simple-item:hover {
   background-color: var(--el-fill-color-light);
+}
+
+.simple-item.is-active {
+  background-color: var(--el-color-primary-light-9);
 }
 
 .simple-item-title {
