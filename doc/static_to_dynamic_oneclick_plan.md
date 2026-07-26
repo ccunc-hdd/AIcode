@@ -81,17 +81,21 @@
 flowchart TD
   UI["前端：静态转动态对话框<br/>一键转换 / 逐步手动"] --> API["POST /ai/agent/staticToDynamicConvert"]
   API --> Pipe["StaticToDynamicPipeline"]
-  Pipe --> S1["S1 映射：单表 builtin / 多表 custom_sql"]
-  S1 --> S2{"有多表 custom_sql?"}
+  Pipe --> S1["S1 扫描建议：单表 builtin / 多表 custom_sql"]
+  S1 --> Gate["SSE bindingPlan<br/>强制人工 confirmMapping"]
+  Gate -->|取消/超时| Abort["不改页、不落正式服务"]
+  Gate -->|确认通过| S2{"有多表 custom_sql?"}
   S2 -->|否| S4["S4+S5 合并生成 script"]
   S2 -->|是| S2p["S2 P0：LLM SQL + enhance + validateSql<br/>P1：DSL → Compiler → EXPLAIN → preview"]
-  S2p --> S3["S3 数据服务 JSON"]
+  S2p --> S3["S3 数据服务 JSON（先草稿）"]
   S3 --> S4
   S4 --> S6["S6 HTML 模板 + 组件替换"]
-  S6 --> S7["S7 组装 + 幂等落库 + 写回 vueSource"]
+  S6 --> S7["S7 快照 + CAS 写页 + accept 草稿"]
   S2p -.->|按 service 失败| RetryS2["仅重试失败服务 ≤ max-retry"]
   S6 -.->|Vite 失败| RetryVue["回喂错误重写失败段"]
 ```
+
+> **「一键」口径**（与 `doc/static_to_dynamic_binding_api_plan.md` 一致）：用户点一次发起转换 → 系统扫出建议 → **人工确认映射/选源** → 之后 S2–S7 自动跑完（无需复制粘贴）。**不是**跳过确认的静默全自动。接口与 DTO 细节以 binding 契约文档为准。
 
 ---
 
@@ -104,25 +108,32 @@ flowchart TD
 ```java
 // huidiandian-expand/huidiandian-ai/.../lowcode/StaticToDynamicContext.java
 public class StaticToDynamicContext {
+    String sessionId;
+    String pipelineType; // "convert"
     /** 原始静态 vueSource */
     String vueSource;
-    /** 转换前快照，供 S7 回滚 */
+    /** 转换前快照，供对照；落库快照走 SysLcPageVersion */
     String vueSnapshot;
-    /** S1 产物：区块映射 + 组件替换清单 */
+    /** S1 读页时的乐观锁版本，随 bindingPlan 下发，S7 CAS 使用 */
+    Integer expectedVersion;
+    /** S1 建议；人工确认前不得当作最终决策 */
+    BindingPlan bindingPlan;
+    /** ② confirmMapping(mode=convert) 确认结果；未确认不得进 S2+ */
+    List<ConvertFieldMapping> confirmedFieldMappings;
+    List<DataSourceDecision> confirmedDecisions;
+    List<AdditionalBindableNode> additionalNodes;
+    /** S1/S3 产物：区块映射 + 组件替换清单 */
     MappingJson mappingJson;
+    List<FormFieldComponentOverride> formFieldOverrides;
     /** S2 产物：已通过校验的 SQL 文本（P0）或编译结果；P1 另有 sqlDslList */
     Map<String, String> passedSqlByCode;
-    /** S2a 产物（P1 DSL 路径） */
     List<SqlDsl> sqlDslList;
-    /** S3 产物：数据服务对象列表 */
-    List<SysLcDataService> services;
-    /** S4+S5 产物：合并后的 <script setup> */
+    /** S3：待 accept 的服务草稿（禁止先写正式表） */
+    List<SysLcDataService> serviceDrafts;
     String scriptSetup;
-    /** S6 产物：<template> */
     String template;
-    /** 可降级警告，最终随 success 事件返回前端 */
     List<String> warnings;
-    /** 模板 ID / 模型 ID，用于 S7 幂等 key */
+    List<DegradedNode> degradedNodes;
     Long templateId;
     Long modelId;
 }
@@ -520,28 +531,26 @@ P2 如需精细化（如单独校验基础/高级分层）再拆分回两步。
 
 ### 4.5 S7 — SQL 确认与集成（对应第 7 步）
 
-一键模式下默认全自动：
+> 映射确认已在 S1 后闸门完成（见 binding 契约文档）。此处「确认」指集成提交，不是再开一轮字段映射 UI。
 
-1. **快照旧源码**：将原 `vueSource` 存入 `context.vueSnapshot`（也可写 `sys_lc_page_source_history`），支持一键回滚。
-2. `reconcileServicesFromScript` 补全脚本中引用但未落库的服务。
-3. `LowcodeAgentDataServiceStep.persist` **幂等写入** `sys_lc_data_service`。
-4. 组装完整 SFC，写回 `SysLcPageSource.vueSource`。
-5. SSE `success`；返回服务列表、中间产物及 `warnings`，供 UI 展示与微调。
+提交顺序（**强制**，对齐一键编写 draft/accept，细节以 binding 契约为准）：
+
+1. **快照旧源码**：`context.vueSnapshot` + 写入现有 `SysLcPageVersion`（**不**新建 `sys_lc_page_source_history`）。
+2. `reconcileServicesFromScript` 补全脚本引用但未进草稿的服务。
+3. `LowcodeAgentDataServiceStep.saveDrafts` —— **只写草稿表**。
+4. CAS 写回 `SysLcPageSource`（`vue_source` + `binding_json` + `version=version+1 WHERE version=expectedVersion`）。
+5. CAS 成功后再 **accept** 草稿到正式 `sys_lc_data_service`；失败发 `COMMIT_FAILED`。
+6. SSE `success`（含 `warnings` / `degradedNodes` / `pageVersion`）。
 
 #### S7 幂等策略
 
-用户可能多次点击「一键转换」，必须保证重复执行不产生重复数据服务记录：
-
 ```
-upsert by (templateId, serviceCode)
-  → 存在则 UPDATE sql / name / updateTime
-  → 不存在则 INSERT
-
-同时为本次转换创建版本记录（version 自增），
-前端可展示「历史版本」列表并支持回滚到任意版本。
+草稿：同 session + page + batch + code 幂等（复用现网 draft 约束）
+正式表：仅 accept 成功后按 serviceCode 生效
+页面：按 nodePath 合并 binding_json；vue_source 整体替换 + 整数 version CAS
 ```
 
-无多表自定义 SQL 需求时：跳过 S2/S3，只跑 S1 + S4–S6（组件替换 + 内置 API 接线）。
+无多表自定义 SQL 时：跳过 S2/S3，确认后只跑 S4–S6（组件替换 + 内置 API 接线）再进 S7。
 
 ---
 
@@ -573,13 +582,18 @@ Body: { templateId, modelId, pageCategory }
 
 ### 5.3 SSE 事件约定（与现有 Agent 对话框对齐）
 
+完整字段与错误码见 `doc/static_to_dynamic_binding_api_plan.md`。摘要：
+
 | type | 含义 |
 |------|------|
-| `progress` / `info` | 步骤进度文案（建议带 `step: 1..7`） |
+| `session` | 下发 `sessionId` |
+| `progress` / `info` | 步骤进度（`step` / `total` / `estimatedRemainSecs`） |
+| `bindingPlan` | S1 建议完成，**强制等待** `confirmMapping(mode=convert)` |
+| `mappingConfirmed` | 确认受理（含服务端分配的 `serviceCode`） |
 | `warning` | 可降级项（如某区块 SQL 失败改占位） |
 | `error` | 不可恢复失败 |
-| `dataServiceSaved` | 数据服务已落库 |
-| `success` | 全部完成 |
+| `dataServiceSaved` | 正式数据服务已 accept |
+| `success` | 全部完成（可含 `degradedNodes`） |
 
 ### 5.4 耗时预算与用户预期管理
 
@@ -601,7 +615,8 @@ Body: { templateId, modelId, pageCategory }
 1. **一键转换（默认）**  
    - 复用现有 Agent 进度对话框（`agentLogs` / 百分比 / 暂停）。  
    - 步骤条与 `wizardSteps` 七步同源展示。  
-   - 调用新接口 `staticToDynamicConvert`。
+   - 调用新接口 `staticToDynamicConvert`。  
+   - **P0 必含最小映射确认 UI**（收到 `bindingPlan` 后提交 `confirmMapping`）；完整对照面板可在 P1 增强。
 
 2. **逐步手动（现有）**  
    - 保留复制粘贴。  
@@ -630,7 +645,7 @@ Body: { templateId, modelId, pageCategory }
 
 | 阶段 | 内容 | 验收标准 |
 |------|------|----------|
-| **P0** | 流水线骨架 + SSE + 前端双模式；S1 单表/多表路由（系统表不计门槛）；S4+S5 合并；S2 **必做**：仅多表 + L1-B 裁剪列 + **L1-E 部门/分类/用户 JOIN 取文本** + L1-C enhance* + L2-A 按 service 重试 + `validateSql`；`/validate`→EXPLAIN；S7 幂等 upsert + 快照；耗时预估 | 无需粘贴跑通；**单表 0 自定义 SQL**；多表重试后 EXPLAIN ≥95%；展示字段不裸出部门/分类 ID；假报错下降；重复转换不重复落库 |
+| **P0** | 流水线骨架 + SSE + 前端双模式 + **S1 后强制映射确认**；DDL（`version`/`binding_json`）；S1 单表/多表路由；S4+S5 合并；S2 **必做**：仅多表 + L1-B + L1-E + L1-C + L2-A + `validateSql`；S7：**草稿 → CAS 写页 → accept** + `SysLcPageVersion` 快照；耗时预估 | 确认前不改页；无需粘贴跑通；**单表 0 自定义 SQL**；多表 EXPLAIN ≥95%；展示字段不裸 ID；重复转换不重复正式服务 |
 | **P0.5** | L2-B 结构化错误回传（可与 P0 同迭代） | 失败服务修中率上升、平均重试次数下降 |
 | **P1** | 多表 DSL + `StatsQueryCompiler`；`preview_query`；L1-D few-shot；`allowNative` 默认关；中间产物回放 + S6 可编辑重入 S7 | 臆造列基本消失；演示库有数率 ≥80%；可单步微调 |
 | **P2** | `ai_sql_gen_log` 反哺；运行时降级；strict/demo；Diff；历史版本 UI | 演示基本不中断；可回滚任意版本 |
@@ -639,7 +654,7 @@ Body: { templateId, modelId, pageCategory }
 
 ## 9. 成功标准（可验收）
 
-1. 用户点击一次「静态转动态 · 一键转换」，无需在外部 AI 与向导间复制粘贴。  
+1. 用户点击「静态转动态 · 一键转换」→ 确认映射/选源 → 系统自动跑完后续步骤，无需在外部 AI 与向导间复制粘贴。  
 2. **单表区块一律走内置 API，落库结果中不得出现单表自定义 SQL**；仅多表关联/跨表聚合才生成数据服务 SQL。  
 3. 落库前每条自定义 SQL 均经 `validateSql`（EXPLAIN + 白名单）；按 service 粒度失败可重试；**部门/分类/用户类展示字段须 JOIN 系统表取名称（或确认已是文本列）**，禁止裸 ID 展示。  
 4. 转换后页面可打开；stats/chart 无数据或 SQL 失败时组件降级，不白屏。  
@@ -666,18 +681,19 @@ Body: { templateId, modelId, pageCategory }
 
 **P0 冲刺（建议顺序）**
 
-1. `StaticToDynamicPipeline` + `POST /ai/agent/staticToDynamicConvert` + SSE 骨架。  
-2. S1：`tables` + 业务表计数（系统表排除）+ 单表强制改写 builtin。  
-3. S2：仅多表；L1-B 裁剪列（含 sys_dept / sys_category_tree / sys_user）；**L1-E 展示文本 JOIN 硬约束**；L1-C 挂 `enhanceSqlPrompt*`；统一 `validateSql`；L2-A 按 service 重试。  
-4. `/lowcode/dataService/validate` 改为委托 `validateSql`。  
-5. S4+S5 合并生成 + S6 Vite 校验 + S7 幂等落库与快照。  
-6. 前端：一键转换走新接口；与「一键编写」按钮文案/API 拆分；手动向导保留。
+1. DDL：`sys_lc_page_source.version` + `binding_json`；会话扩展 `pipelineType` / PENDING_CONFIRM 断连策略。  
+2. `StaticToDynamicPipeline` + `POST /ai/agent/staticToDynamicConvert` + SSE（含 `session`/`bindingPlan`）。  
+3. `BindableNodeScanService` + S1 建议；**强制 `confirmMapping(mode=convert)`** + 最小确认 UI。  
+4. S1 门禁：业务表计数 + 单表强制 builtin。  
+5. S2：仅多表；L1-B / L1-E / L1-C / `validateSql` / L2-A。  
+6. S4+S5 合并 + S6 Vite；S7：**草稿 → CAS 写页 → accept** + `SysLcPageVersion` 快照。  
+7. 前端：一键转换走新接口；与「一键编写」按钮文案/API 拆分；手动向导保留。
 
 **随后**
 
-7. P0.5：L2-B 结构化错误。  
-8. P1：DSL + Compiler + preview + few-shot。  
-9. P2：`ai_sql_gen_log` 与反哺、Diff/回滚 UI。
+8. P0.5：L2-B 结构化错误。  
+9. P1：确认面板增强、session 恢复 UX、DSL + Compiler + preview + few-shot。  
+10. P2：`ai_sql_gen_log` 与反哺、Diff/回滚 UI。
 
 ---
 
@@ -685,7 +701,8 @@ Body: { templateId, modelId, pageCategory }
 
 - 一键编写质量方案：`doc/ai_oneclick_write_quality_plan.md`  
 - 一键编写提示词：`doc/agent/write/`  
-- **本文档**：静态转动态 7 步向导的 AI 一键转换方案（读已有静态页）
+- **接口契约 / 强制闸门 / 会话与落库顺序**：`doc/static_to_dynamic_binding_api_plan.md`（与本文冲突时以该文档为准）  
+- **本文档**：静态转动态 7 步向导的 AI 转换实现细节（SQL/Vue/准确率）
 
 ### 不做清单（防范围膨胀）
 

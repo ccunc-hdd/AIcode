@@ -17,6 +17,7 @@ public class LowcodeAgentProperties {
     private final Llm llm = new Llm();
     private final Build build = new Build();
     private final Write write = new Write();
+    private final Convert convert = new Convert();
     private final TemplateCodegenExperiment templateCodegenExperiment = new TemplateCodegenExperiment();
 
     public Executor getExecutor() {
@@ -37,6 +38,10 @@ public class LowcodeAgentProperties {
 
     public Write getWrite() {
         return write;
+    }
+
+    public Convert getConvert() {
+        return convert;
     }
 
     public TemplateCodegenExperiment getTemplateCodegenExperiment() {
@@ -355,6 +360,44 @@ public class LowcodeAgentProperties {
 
         public void setVueAiRepairMax(int vueAiRepairMax) {
             this.vueAiRepairMax = vueAiRepairMax;
+        }
+    }
+
+    /**
+     * 静态转动态（convert）专用配置，前缀 huidiandian.agent.convert.*
+     */
+    public static class Convert {
+        /** 映射确认挂起超时（分钟） */
+        private int mappingConfirmTimeoutMinutes = 10;
+
+        /** 单用户最多挂起确认会话数 */
+        private int maxPendingConfirmPerUser = 3;
+
+        /** SQL 校验失败是否整页 error（默认 false，仅降级节点） */
+        private boolean strict = false;
+
+        public int getMappingConfirmTimeoutMinutes() {
+            return mappingConfirmTimeoutMinutes;
+        }
+
+        public void setMappingConfirmTimeoutMinutes(int mappingConfirmTimeoutMinutes) {
+            this.mappingConfirmTimeoutMinutes = mappingConfirmTimeoutMinutes;
+        }
+
+        public int getMaxPendingConfirmPerUser() {
+            return maxPendingConfirmPerUser;
+        }
+
+        public void setMaxPendingConfirmPerUser(int maxPendingConfirmPerUser) {
+            this.maxPendingConfirmPerUser = maxPendingConfirmPerUser;
+        }
+
+        public boolean isStrict() {
+            return strict;
+        }
+
+        public void setStrict(boolean strict) {
+            this.strict = strict;
         }
     }
 }

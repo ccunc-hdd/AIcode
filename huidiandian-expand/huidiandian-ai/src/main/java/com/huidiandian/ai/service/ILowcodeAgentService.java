@@ -13,9 +13,19 @@ import com.huidiandian.common.core.domain.AjaxResult;
 public interface ILowcodeAgentService {
     
     /**
-     * 执行静态转动态 Agent 转换流程
+     * 执行一键编写 Agent 流程
      */
     SseEmitter runConversionAgent(AgentConvertReqVo vo, SseEmitter emitter);
+
+    /**
+     * 执行静态转动态 Convert 流程（握手失败时由 Controller 预检返回 JSON）
+     */
+    SseEmitter runConvertAgent(AgentConvertReqVo vo, SseEmitter emitter);
+
+    /**
+     * 查询挂起中的 convert 会话
+     */
+    AjaxResult getConvertPendingSession(String templateId);
 
     /**
      * 取消指定模板的 Agent 转换并释放模板锁
@@ -23,7 +33,12 @@ public interface ILowcodeAgentService {
     void cancelConversionAgent(AgentConvertReqVo vo);
 
     /**
-     * 提交一键编写中途用户确认（分区表 / SQL 字段映射）
+     * 提交用户确认（write / convert）
      */
     AjaxResult confirmMapping(AgentConfirmReqVo vo);
+
+    /**
+     * convert 启动预检；失败返回带 code 的 AjaxResult，成功返回 null
+     */
+    AjaxResult preCheckConvertStart(AgentConvertReqVo vo);
 }

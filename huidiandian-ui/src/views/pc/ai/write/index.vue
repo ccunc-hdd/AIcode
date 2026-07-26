@@ -102,6 +102,9 @@
           <el-button v-if="currentStep === 2" type="danger" plain icon="Cpu" :loading="agentRunning" @click="handleRunAgent">
             AI一键编写
           </el-button>
+          <el-button v-if="currentStep === 2" type="success" plain icon="MagicStick" :loading="convertRunning" @click="handleRunConvert">
+            AI一键转换
+          </el-button>
           <el-button v-if="currentStep === 2" type="warning" plain icon="MagicStick" @click="handlePageOptimize">
             页面优化
           </el-button>
@@ -316,13 +319,16 @@
     <!-- 静态转动态 向导对话框 -->
     <el-dialog title="静态转动态" v-model="wizardOpen" width="1000px" append-to-body custom-class="wizard-dialog">
       <div class="wizard-header">
-        <div class="wizard-steps">
+        <div style="display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;">
+        <div class="wizard-steps" style="flex: 1;">
           <div v-for="(s, i) in wizardSteps" :key="i" class="wizard-step-item"
             :class="{ active: currentWizardStep >= i, current: currentWizardStep === i }">
             <div class="step-num">{{ i + 1 }}</div>
             <div class="step-text">{{ s }}</div>
             <div v-if="i < wizardSteps.length - 1" class="step-line"></div>
           </div>
+        </div>
+        <el-button type="success" plain icon="MagicStick" size="small" :loading="convertRunning" @click="handleRunConvertFromWizard">AI一键转换</el-button>
         </div>
       </div>
 
@@ -489,8 +495,10 @@
     </el-dialog>
 
     <!-- Agent 运行进度对话框 -->
-    <el-dialog :title="agentDialogTitle" v-model="agentDialogOpen" width="650px" append-to-body :close-on-click-modal="false" :close-on-press-escape="false" :show-close="!agentRunning">
+    <el-dialog :title="agentDialogTitle" v-model="agentDialogOpen" width="650px" append-to-body :close-on-click-modal="false" :close-on-press-escape="false" :show-close="!(agentRunning || convertRunning)">
       <div class="agent-progress-container" style="padding: 10px;">
+        <el-alert v-if="agentDialogMode === 'convert'" type="warning" show-icon :closable="false" style="margin-bottom: 12px;"
+          title="请勿关闭进度窗；若断开请 cancel 后重开" />
         <el-progress :percentage="agentPercentage" :status="agentProgressStatus" :stroke-width="18" striped striped-flow />
         <div class="agent-status-text" style="margin-top: 15px; font-weight: bold; color: #303133; font-size: 15px;">
           {{ agentStatusText }}
@@ -503,8 +511,8 @@
       </div>
       <template #footer>
         <div class="dialog-footer">
-          <el-button v-if="agentRunning && agentDialogMode === 'agent'" type="warning" plain @click="handlePauseAgent">暂 停</el-button>
-          <el-button :disabled="agentRunning" type="primary" @click="agentDialogOpen = false">确 定</el-button>
+          <el-button v-if="(agentRunning || convertRunning) && (agentDialogMode === 'agent' || agentDialogMode === 'convert')" type="warning" plain @click="handlePauseAgent">暂 停</el-button>
+          <el-button :disabled="agentRunning || convertRunning" type="primary" @click="agentDialogOpen = false">确 定</el-button>
         </div>
       </template>
     </el-dialog>
@@ -585,6 +593,180 @@
       <template #footer>
         <el-button @click="submitSqlConfirm(false)">中止编写</el-button>
         <el-button type="primary" @click="submitSqlConfirm(true)">确认并继续</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 静态转动态 bindingPlan 确认（强制闸门：未确认不会改页） -->
+    <el-dialog title="确认映射关系（静态转动态）" v-model="convertConfirm.open" width="1100px" append-to-body
+      :z-index="5220" :close-on-click-modal="false" :close-on-press-escape="false" :show-close="false">
+      <el-alert type="warning" show-icon :closable="false" style="margin-bottom: 12px;"
+        title="① 先确认节点选源与物理表；② 再核对字段映射（Mock 字段 ↔ 物理列）。确认后才会继续转换并写回页面。" />
+      <el-alert v-if="convertConfirm.expectedVersion != null" type="info" show-icon :closable="false" style="margin-bottom: 12px;"
+        :title="'页面版本 expectedVersion=' + convertConfirm.expectedVersion + '（确认时将做乐观锁校验）'" />
+      <el-alert v-if="!convertTableOptions.length" type="error" show-icon :closable="false" style="margin-bottom: 12px;"
+        title="未加载到模型表列表：可在物理表框中直接输入表名后回车；或检查页面是否已关联模型。" />
+
+      <div style="font-weight: 600; margin-bottom: 8px;">① 节点数据源决策</div>
+      <el-table :data="convertConfirm.decisions" border size="small" max-height="240"
+        :row-class-name="({ row }) => (row.confidence != null && row.confidence < 0.7) ? 'zone-map-row-error' : ''">
+        <el-table-column label="节点" min-width="240" show-overflow-tooltip>
+          <template #default="{ row }">
+            <div style="font-weight: 600;">{{ getNodeLabel(row.nodePath, row.kind, row.label) }}</div>
+            <div style="font-size: 12px; color: #909399; margin-bottom: 2px;">{{ row.nodePath }}</div>
+            <el-tag
+              v-if="(row.inferredFields || []).length"
+              size="small"
+              type=""
+              effect="plain"
+              style="font-size: 11px; line-height: 16px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+            >{{ (row.inferredFields || []).join(', ') }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column label="置信度" width="70">
+          <template #default="{ row }">
+            <span :style="{ color: row.confidence != null && row.confidence < 0.7 ? '#f56c6c' : '' }">
+              {{ row.confidence != null ? Number(row.confidence).toFixed(2) : '-' }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="action" width="130">
+          <template #default="{ row }">
+            <el-select v-model="row.action" placeholder="动作" style="width: 100%"
+              teleported popper-class="ai-write-confirm-select-dropdown"
+              @change="(v) => onConvertDecisionActionChange(row, v)">
+              <el-option label="bind（绑定）" value="bind" />
+              <el-option label="keep_mock（保留静态）" value="keep_mock" />
+              <el-option label="skip（本轮忽略）" value="skip" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="source" width="140">
+          <template #default="{ row }">
+            <el-select v-model="row.source" placeholder="数据源" clearable style="width: 100%"
+              teleported popper-class="ai-write-confirm-select-dropdown"
+              @change="syncConvertConfirmJson">
+              <el-option label="builtin_list" value="builtin_list" />
+              <el-option label="builtin_crud" value="builtin_crud" />
+              <el-option label="custom_sql" value="custom_sql" />
+              <el-option label="mock" value="mock" />
+              <el-option label="option" value="option" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="物理表" min-width="200">
+          <template #default="{ row }">
+            <el-select
+              v-model="row.table"
+              placeholder="选择或输入表名后回车"
+              filterable
+              clearable
+              allow-create
+              default-first-option
+              :disabled="row.action !== 'bind'"
+              style="width: 100%"
+              teleported
+              popper-class="ai-write-confirm-select-dropdown"
+              @change="(v) => onConvertDecisionTableChange(row, v)"
+            >
+              <el-option
+                v-for="t in convertTableOptionsForRow(row)"
+                :key="t.value"
+                :label="t.label"
+                :value="t.value"
+              />
+            </el-select>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <div style="display: flex; align-items: center; justify-content: space-between; margin: 14px 0 8px;">
+        <div style="font-weight: 600;">
+          ② 字段映射（Mock 字段 ↔ 物理列）
+          <el-tag size="small" type="info" style="margin-left: 8px;">{{ convertConfirm.convertFieldMappings.length }} 条</el-tag>
+        </div>
+        <el-button size="small" type="primary" plain @click="addConvertFieldMappingRow">新增一行</el-button>
+      </div>
+      <el-alert v-if="!convertConfirm.convertFieldMappings.length" type="info" show-icon :closable="false" style="margin-bottom: 8px;"
+        title="当前无字段级映射：单表 builtin 可直接确认；若需 Mock 字段对应到具体物理列，请点「新增一行」或由系统重新扫描。" />
+      <el-table v-else :data="convertConfirm.convertFieldMappings" border size="small" max-height="280">
+        <el-table-column label="节点" min-width="180">
+          <template #default="{ row }">
+            <el-select v-model="row.nodePath" filterable allow-create default-first-option placeholder="nodePath"
+              style="width: 100%" teleported popper-class="ai-write-confirm-select-dropdown"
+              @change="syncConvertConfirmJson">
+              <el-option
+                v-for="d in convertConfirm.decisions"
+                :key="d.nodePath"
+                :label="getNodeLabel(d.nodePath, d.kind, d.label) + '（' + d.nodePath + '）' + (d.inferredFields && d.inferredFields.length ? ' [' + d.inferredFields.join(', ') + ']' : '')"
+                :value="d.nodePath"
+              />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="UI/Mock 字段" min-width="120">
+          <template #default="{ row }">
+            <el-input v-model="row.uiField" placeholder="如 title" @change="syncConvertConfirmJson" />
+          </template>
+        </el-table-column>
+        <el-table-column label="物理表" min-width="140">
+          <template #default="{ row }">
+            <el-select v-model="row.table" filterable clearable allow-create default-first-option placeholder="表名"
+              style="width: 100%" teleported popper-class="ai-write-confirm-select-dropdown"
+              @change="(v) => onConvertMappingTableChange(row, v)">
+              <el-option v-for="t in convertTableOptions" :key="t.value" :label="t.label" :value="t.value" />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="物理列" min-width="180">
+          <template #default="{ row }">
+            <el-select
+              v-model="row.column"
+              filterable
+              clearable
+              allow-create
+              default-first-option
+              :disabled="!row.table"
+              placeholder="请选择物理列（可输入过滤）"
+              style="width: 100%"
+              teleported
+              popper-class="ai-write-confirm-select-dropdown"
+              @visible-change="(open) => open && ensureConvertColumnOptions(row.table)"
+              @change="syncConvertConfirmJson"
+            >
+              <el-option
+                v-for="c in convertColumnOptionsForRow(row)"
+                :key="c.value"
+                :label="c.label"
+                :value="c.value"
+              />
+            </el-select>
+          </template>
+        </el-table-column>
+        <el-table-column label="跳过" width="70" align="center">
+          <template #default="{ row }">
+            <el-checkbox v-model="row.skip" @change="syncConvertConfirmJson" />
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="70" align="center">
+          <template #default="{ $index }">
+            <el-button link type="danger" @click="removeConvertFieldMappingRow($index)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <el-collapse style="margin-top: 12px;">
+        <el-collapse-item title="高级：JSON 原文（一般不用改）" name="json">
+          <div style="font-weight: 600; margin-bottom: 6px;">convertFieldMappings JSON</div>
+          <el-input v-model="convertConfirm.mappingsJson" type="textarea" :rows="5"
+            placeholder="字段映射 JSON 数组" @change="applyConvertMappingsJson" />
+          <div style="font-weight: 600; margin: 10px 0 6px;">decisions JSON</div>
+          <el-input v-model="convertConfirm.decisionsJson" type="textarea" :rows="5"
+            placeholder="数据源决策 JSON 数组" />
+        </el-collapse-item>
+      </el-collapse>
+      <template #footer>
+        <el-button :loading="convertConfirm.submitting" @click="submitConvertConfirm(false)">拒绝并终止</el-button>
+        <el-button type="primary" :loading="convertConfirm.submitting" @click="submitConvertConfirm(true)">确认并继续</el-button>
       </template>
     </el-dialog>
 
@@ -1056,10 +1238,11 @@ const wizardSqlList = ref([]);
 // AI 一键编写 Agent 相关状态
 const agentRunning = ref(false);
 const agentDialogOpen = ref(false);
-const agentDialogMode = ref('agent'); // agent | smartWrite | optimize
+const agentDialogMode = ref('agent'); // agent | smartWrite | optimize | convert
 const agentDialogTitle = computed(() => {
   if (agentDialogMode.value === 'smartWrite') return '智能编写数据服务';
   if (agentDialogMode.value === 'optimize') return '页面优化';
+  if (agentDialogMode.value === 'convert') return 'AI 一键转换';
   return 'AI 一键编写 Agent';
 });
 const agentPercentage = ref(0);
@@ -1071,6 +1254,8 @@ let agentAbortController = null;
 /** @type {ReadableStreamDefaultReader|null} */
 let agentStreamReader = null;
 let agentUserPaused = false;
+/** convert 流水线是否由用户主动暂停 */
+let convertUserPaused = false;
 /** 上次写入「仍在等待」日志的时间戳，用于节流 ping */
 let agentLastPingLogAt = 0;
 const categoryOptions = ref([]);
@@ -1109,6 +1294,53 @@ const zoneTableOptions = computed(() => {
   }
   return (zoneConfirm.allowedTables || []).map((t) => ({ value: t, label: t }));
 });
+
+// AI 一键转换（静态转动态 Convert）相关状态
+const convertRunning = ref(false);
+
+const convertConfirm = reactive({
+  open: false,
+  sessionId: '',
+  templateId: '',
+  expectedVersion: null,
+  nodes: [],
+  decisions: [],
+  convertFieldMappings: [],
+  mappingsJson: '',
+  decisionsJson: '',
+  submitting: false
+});
+
+const convertFieldTypeOptions = [
+  'text', 'textarea', 'number', 'date', 'datetime',
+  'image', 'file', 'audio', 'video', 'related', 'select', 'category', 'dept'
+];
+
+/** 转换确认：按表缓存物理列下拉选项 { [tableName]: [{ value, label, columnName }] } */
+const convertColumnCache = reactive({});
+
+/** 生成节点中文描述：类型 + 变量名 */
+const NODE_KIND_LABEL = {
+  list: '列表',
+  form: '表单',
+  chart: '图表',
+  stats: '统计',
+  decorative: '静态装饰',
+  option: '选项',
+  native: '原生'
+};
+
+function getNodeLabel(nodePath, kind, label) {
+  if (label) {
+    return label;
+  }
+  const varName = (nodePath || '').split('.').pop() || nodePath || '';
+  const cnKind = NODE_KIND_LABEL[kind] || kind || '';
+  if (!cnKind) {
+    return varName;
+  }
+  return cnKind + ' - ' + varName;
+}
 
 const sqlConfirm = reactive({
   open: false,
@@ -1354,10 +1586,11 @@ function getPageFuncList() {
   });
 }
 
-/** 查询全部模型表（供 W1 分区表映射选择、数据服务关联匹配） */
+/** 查询全部模型表（供 W1 分区表映射选择、数据服务关联匹配、Convert 选表） */
 function getModelList() {
-  listModelTable({ page: 1, size: 10000 }).then(response => {
+  return listModelTable({ page: 1, size: 10000 }).then(response => {
     modelOptions.value = response.data?.records || response.rows || [];
+    return modelOptions.value;
   });
 }
 
@@ -2452,12 +2685,13 @@ async function requestCancelAgent() {
   }
 }
 
-/** 暂停 AI 一键编写 Agent */
+/** 暂停 AI Agent / Convert 流水线 */
 async function handlePauseAgent() {
-  if (!agentRunning.value) {
+  if (!agentRunning.value && !convertRunning.value) {
     return;
   }
   agentUserPaused = true;
+  convertUserPaused = true;
   await requestCancelAgent();
   agentAbortController?.abort();
   agentStreamReader?.cancel().catch(() => {});
@@ -2467,6 +2701,10 @@ async function handlePauseAgent() {
 async function handleRunAgent() {
   if (!form.value.id) {
     proxy.$modal.msgWarning('请先保存页面后再执行一键编写');
+    return;
+  }
+  if (convertRunning.value) {
+    proxy.$modal.msgWarning('一键转换进行中，请先暂停或等待结束');
     return;
   }
 
@@ -2589,6 +2827,698 @@ async function handleRunAgent() {
     agentUserPaused = false;
     agentAbortController = null;
     agentStreamReader = null;
+  }
+}
+
+/** 从静态转动态向导启动 Convert */
+function handleRunConvertFromWizard() {
+  wizardOpen.value = false;
+  handleRunConvert();
+}
+
+/** 启动 AI 一键转换（静态转动态 Convert） */
+async function handleRunConvert() {
+  if (!form.value.id) {
+    proxy.$modal.msgWarning('请先保存页面后再执行一键转换');
+    return;
+  }
+  if (agentRunning.value) {
+    proxy.$modal.msgWarning('一键编写进行中，请先暂停或等待结束');
+    return;
+  }
+
+  try {
+    await savePageSource(form.value);
+  } catch (e) {
+    proxy.$modal.msgError('保存页面失败，无法启动一键转换');
+    return;
+  }
+
+  agentAbortController = new AbortController();
+  agentStreamReader = null;
+  agentUserPaused = false;
+  convertUserPaused = false;
+  agentLastPingLogAt = 0;
+  convertRunning.value = true;
+  agentDialogMode.value = 'convert';
+  agentDialogOpen.value = true;
+  agentPercentage.value = 5;
+  agentProgressStatus.value = '';
+  agentStatusText.value = '正在启动 AI 一键转换...';
+  agentLogs.value = [];
+
+  const addLog = createAgentAddLog();
+
+  addLog('正在连接静态转动态流水线，准备扫描可绑定节点...', 'info');
+  await requestCancelAgent();
+
+  try {
+    const response = await fetch(import.meta.env.VITE_APP_BASE_API + '/ai/agent/staticToDynamicConvert', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'text/event-stream',
+        'Authorization': 'Bearer ' + getToken()
+      },
+      body: JSON.stringify({
+        templateId: form.value.id,
+        modelId: form.value.modelId || '',
+        pageCategory: form.value.pageCategory || '',
+        allowNative: false
+      }),
+      signal: agentAbortController.signal
+    });
+
+    const contentType = response.headers.get('content-type') || '';
+    if (contentType.includes('application/json') || response.status === 409 || response.status === 429 || response.status === 404) {
+      let json = {};
+      try {
+        json = await response.json();
+      } catch (parseErr) {
+        proxy.$modal.msgError(`启动失败：HTTP ${response.status}`);
+        convertRunning.value = false;
+        return;
+      }
+      const code = json.errorCode || json.code || '';
+      const msg = json.msg || json.message || `HTTP ${response.status}`;
+      if (code === 'DUPLICATE_SESSION' || response.status === 409) {
+        proxy.$modal.msgWarning(msg || '该页面已有进行中的编写或转换任务，请先暂停或等待结束');
+      } else if (code === 'TOO_MANY_PENDING' || response.status === 429) {
+        proxy.$modal.msgWarning(msg || '挂起确认会话已达上限，请先完成或取消其他转换');
+      } else {
+        proxy.$modal.msgError(msg);
+      }
+      addLog(`握手失败：${msg}${code ? ' (' + code + ')' : ''}`, 'error');
+      agentProgressStatus.value = 'exception';
+      agentStatusText.value = '启动转换失败';
+      convertRunning.value = false;
+      return;
+    }
+
+    if (!response.ok) {
+      throw new Error(`HTTP 异常: ${response.status}`);
+    }
+
+    await consumeAgentSseStream(response, (data) => processConvertEvent(data, addLog));
+
+    if (convertRunning.value) {
+      convertRunning.value = false;
+      agentStatusText.value = '转换连接已结束';
+    }
+  } catch (err) {
+    if (err.name === 'AbortError') {
+      if (convertUserPaused) {
+        addLog('用户已暂停转换（前端连接已断开，后台任务可能仍在执行片刻）', 'warning');
+        agentStatusText.value = '一键转换已暂停';
+        agentProgressStatus.value = 'warning';
+      }
+    } else {
+      addLog(`连接转换流水线发生异常: ${err.message}`, 'error');
+      agentProgressStatus.value = 'exception';
+      agentStatusText.value = 'AI 一键转换失败';
+    }
+    convertRunning.value = false;
+  } finally {
+    convertUserPaused = false;
+    agentAbortController = null;
+    agentStreamReader = null;
+  }
+}
+
+/** 复用 Agent 进度日志追加（编写 / 转换共用） */
+function createAgentAddLog() {
+  return (text, type = 'info') => {
+    const logs = agentLogs.value;
+    const last = logs.length ? logs[logs.length - 1] : null;
+    if (last && last.text === text && last.type === type) {
+      return;
+    }
+    const time = new Date().toLocaleTimeString();
+    logs.push({ time, text, type });
+    nextTick(() => {
+      const el = document.querySelector('.agent-logs-box');
+      if (el) {
+        el.scrollTop = el.scrollHeight;
+      }
+    });
+  };
+}
+
+/** 解析 Agent SSE 流并按事件回调 */
+async function consumeAgentSseStream(response, onEvent) {
+  agentStreamReader = response.body.getReader();
+  const decoder = new TextDecoder('utf-8');
+  let buffer = '';
+
+  while (true) {
+    const { value, done } = await agentStreamReader.read();
+    if (done) {
+      break;
+    }
+
+    buffer += decoder.decode(value, { stream: true });
+    buffer = buffer.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+    let sep;
+    while ((sep = buffer.indexOf('\n\n')) >= 0) {
+      const rawEvent = buffer.slice(0, sep);
+      buffer = buffer.slice(sep + 2);
+      const dataLines = [];
+      for (const line of rawEvent.split('\n')) {
+        if (line.startsWith('data:')) {
+          dataLines.push(line.slice(5).replace(/^ /, ''));
+        }
+      }
+      if (!dataLines.length) {
+        continue;
+      }
+      const jsonStr = dataLines.join('\n').trim();
+      if (!jsonStr) {
+        continue;
+      }
+      try {
+        const data = JSON.parse(jsonStr);
+        onEvent(data);
+      } catch (e) {
+        console.error('解析 SSE 数据段失败:', e, jsonStr.slice(0, 200));
+      }
+    }
+  }
+}
+
+/** 处理 Convert SSE 事件 */
+function processConvertEvent(data, addLog) {
+  const { type, message } = data;
+  const payload = data.payload || {};
+
+  if (type === 'session') {
+    convertConfirm.sessionId = payload.sessionId || data.sessionId || '';
+    addLog(message || ('会话已建立: ' + convertConfirm.sessionId), 'info');
+    return;
+  }
+  if (type === 'ping') {
+    agentStatusText.value = agentStatusText.value || '转换流水线运行中，等待响应…';
+    const now = Date.now();
+    if (!agentLastPingLogAt || now - agentLastPingLogAt >= 60000) {
+      agentLastPingLogAt = now;
+      addLog('仍在等待中（连接正常）…', 'info');
+    }
+    return;
+  }
+  if (type === 'progress' || type === 'info') {
+    agentStatusText.value = message;
+    addLog(message, 'info');
+    applyConvertStepProgress(message, payload);
+    if (message && message.includes('等待') && message.includes('确认') && !convertConfirm.open) {
+      addLog('若确认弹窗未出现，请勿关闭进度窗；可暂停后 cancel 再重开', 'warning');
+    }
+    return;
+  }
+  if (type === 'bindingPlan' || (payload.nodes && payload.nodes.length)) {
+    openConvertConfirm(payload, message, addLog);
+    return;
+  }
+  if (type === 'mappingConfirmed') {
+    addLog(message || '映射确认已受理，继续后续步骤', 'success');
+    if (payload.allocatedServiceCodes && payload.allocatedServiceCodes.length) {
+      addLog('已分配服务编码: ' + JSON.stringify(payload.allocatedServiceCodes), 'info');
+    }
+    return;
+  }
+  if (type === 'warning') {
+    const warnText = message || payload.reason || payload.message || '警告';
+    addLog(warnText, 'warning');
+    return;
+  }
+  if (type === 'dataServiceSaved') {
+    addLog(message ? `数据服务已保存：${message}` : '数据服务草稿已 accept', 'success');
+    return;
+  }
+  if (type === 'error') {
+    const code = payload.code || data.code || '';
+    const errMsg = payload.message || message || '转换失败';
+    agentStatusText.value = 'AI 一键转换失败';
+    addLog(errMsg + (code ? ` (${code})` : ''), 'error');
+    if (code === 'CONFIRM_TIMEOUT') {
+      addLog('确认超时，请 cancel 后重新发起转换', 'warning');
+    }
+    agentProgressStatus.value = 'exception';
+    convertRunning.value = false;
+    return;
+  }
+  if (type === 'success') {
+    agentPercentage.value = 100;
+    agentProgressStatus.value = 'success';
+    agentStatusText.value = message || 'AI 一键转换成功！';
+    addLog(message || '静态转动态完成', 'success');
+    convertRunning.value = false;
+    if (form.value.id) {
+      loadData(form.value.id);
+    }
+    handleServiceQuery();
+  }
+}
+
+/** 按 S1–S7 文本估算 Convert 进度 */
+function applyConvertStepProgress(message, payload) {
+  if (payload.step && payload.total) {
+    agentPercentage.value = Math.min(95, Math.round((payload.step / payload.total) * 100));
+    return;
+  }
+  if (!message) {
+    return;
+  }
+  const stepMatch = message.match(/S(\d)/i);
+  if (stepMatch) {
+    const step = Number(stepMatch[1]);
+    if (step >= 1 && step <= 7) {
+      agentPercentage.value = Math.min(95, Math.round((step / 7) * 100));
+    }
+  } else if (message.includes('流水线开始')) {
+    agentPercentage.value = 8;
+  } else if (message.includes('确认')) {
+    agentPercentage.value = Math.max(agentPercentage.value, 15);
+  }
+}
+
+/** 全部可选物理表（模型表 + 页面主表） */
+const convertTableOptions = computed(() => {
+  const seen = new Set();
+  const options = [];
+  const push = (tableName, label) => {
+    if (!tableName || seen.has(tableName)) {
+      return;
+    }
+    seen.add(tableName);
+    options.push({ value: tableName, label: label || tableName });
+  };
+  if (form.value.modelTableName) {
+    push(form.value.modelTableName, `${form.value.modelTableName}（页面主表）`);
+  }
+  (zoneTableOptions.value || []).forEach((t) => push(t.value, t.label));
+  (modelOptions.value || []).forEach((m) => {
+    if (m?.tableName) {
+      push(m.tableName, m.moduleName ? `${m.moduleName}（${m.tableName}）` : m.tableName);
+    }
+  });
+  return options;
+});
+
+/** 行级选项：节点建议表优先 */
+function convertTableOptionsForRow(row) {
+  const seen = new Set();
+  const options = [];
+  const push = (tableName, label) => {
+    if (!tableName || seen.has(tableName)) {
+      return;
+    }
+    seen.add(tableName);
+    options.push({ value: tableName, label: label || tableName });
+  };
+  (row?.suggestTables || []).forEach((t) => push(t, `${t}（建议）`));
+  convertTableOptions.value.forEach((t) => push(t.value, t.label));
+  return options;
+}
+
+function onConvertDecisionActionChange(row, value) {
+  if (value === 'keep_mock') {
+    row.source = 'mock';
+    row.table = row.table || '';
+  } else if (value === 'skip') {
+    row.source = null;
+    row.table = '';
+  } else if (value === 'bind') {
+    if (!row.source || row.source === 'mock') {
+      row.source = 'builtin_list';
+    }
+    if (!row.table) {
+      row.table = (row.suggestTables && row.suggestTables[0]) || form.value.modelTableName || '';
+    }
+  }
+  syncConvertConfirmJson();
+}
+
+function onConvertDecisionTableChange(row, tableName) {
+  row.table = tableName || '';
+  // 同步该节点下字段映射的物理表，并预加载物理列
+  (convertConfirm.convertFieldMappings || []).forEach((m) => {
+    if (m && m.nodePath === row.nodePath) {
+      const prevTable = m.table;
+      m.table = tableName || m.table || '';
+      if (prevTable !== m.table) {
+        m.column = '';
+      }
+    }
+  });
+  if (tableName) {
+    ensureConvertColumnOptions(tableName);
+  }
+  syncConvertConfirmJson();
+}
+
+function onConvertMappingTableChange(row, tableName) {
+  row.table = tableName || '';
+  row.column = '';
+  if (tableName) {
+    ensureConvertColumnOptions(tableName);
+  }
+  syncConvertConfirmJson();
+}
+
+function convertColumnOptionsForRow(row) {
+  const tableName = row?.table;
+  if (!tableName) {
+    return [];
+  }
+  return convertColumnCache[tableName] || [];
+}
+
+/** 按物理表拉取业务字段，供字段映射物理列下拉使用 */
+async function ensureConvertColumnOptions(tableName) {
+  if (!tableName || convertColumnCache[tableName]) {
+    return convertColumnCache[tableName] || [];
+  }
+  try {
+    const res = await listBusinessColumnSimple(tableName);
+    const cols = res.data || res.rows || [];
+    const options = [];
+    const seen = new Set();
+    cols.forEach((col) => {
+      const columnName = col.columnName;
+      if (!columnName || seen.has(columnName)) {
+        return;
+      }
+      seen.add(columnName);
+      const comment = col.columnComment || columnName;
+      options.push({
+        value: columnName,
+        label: `${comment}（${columnName}）`,
+        columnName
+      });
+    });
+    convertColumnCache[tableName] = options;
+  } catch (e) {
+    console.warn('加载转换确认物理列失败:', tableName, e);
+    convertColumnCache[tableName] = [];
+  }
+  return convertColumnCache[tableName] || [];
+}
+
+async function preloadConvertColumnOptions(tableNames) {
+  const unique = [...new Set((tableNames || []).filter(Boolean))];
+  await Promise.all(unique.map((t) => ensureConvertColumnOptions(t)));
+}
+
+function addConvertFieldMappingRow() {
+  const firstBind = (convertConfirm.decisions || []).find((d) => d.action === 'bind');
+  const table = firstBind?.table || form.value.modelTableName || '';
+  convertConfirm.convertFieldMappings.push({
+    nodePath: firstBind?.nodePath || '',
+    uiField: '',
+    table,
+    column: '',
+    fieldType: 'text',
+    skip: false
+  });
+  if (table) {
+    ensureConvertColumnOptions(table);
+  }
+  syncConvertConfirmJson();
+}
+
+function removeConvertFieldMappingRow(index) {
+  convertConfirm.convertFieldMappings.splice(index, 1);
+  syncConvertConfirmJson();
+}
+
+function applyConvertMappingsJson() {
+  try {
+    const parsed = JSON.parse(convertConfirm.mappingsJson || '[]');
+    if (!Array.isArray(parsed)) {
+      proxy.$modal.msgError('convertFieldMappings 必须是 JSON 数组');
+      return;
+    }
+    convertConfirm.convertFieldMappings = parsed.map((m) => ({
+      nodePath: m.nodePath || '',
+      uiField: m.uiField || '',
+      table: m.table || '',
+      column: m.column || '',
+      fieldType: m.fieldType || 'text',
+      skip: !!m.skip,
+      componentOverride: m.componentOverride || null,
+      componentProps: m.componentProps || {}
+    }));
+  } catch (e) {
+    proxy.$modal.msgError('字段映射 JSON 解析失败：' + (e.message || e));
+  }
+}
+
+function syncConvertConfirmJson() {
+  // 提交用精简字段，去掉 UI 附加的 kind/confidence/suggestTables
+  const payload = (convertConfirm.decisions || []).map((d) => ({
+    nodePath: d.nodePath,
+    action: d.action,
+    source: d.source,
+    table: d.table || null,
+    serviceCode: d.serviceCode || null,
+    newService: d.newService || null
+  }));
+  convertConfirm.decisionsJson = JSON.stringify(payload, null, 2);
+  convertConfirm.mappingsJson = JSON.stringify(
+    (convertConfirm.convertFieldMappings || []).map((m) => ({
+      nodePath: m.nodePath,
+      uiField: m.uiField,
+      table: m.table,
+      column: m.column,
+      fieldType: m.fieldType || 'text',
+      skip: !!m.skip,
+      componentOverride: m.componentOverride || null,
+      componentProps: m.componentProps || {}
+    })),
+    null,
+    2
+  );
+}
+
+async function openConvertConfirm(payload, message, addLog) {
+  let body = payload;
+  if (typeof body === 'string') {
+    try {
+      body = JSON.parse(body);
+    } catch (e) {
+      addLog('bindingPlan 载荷解析失败：' + (e.message || e), 'error');
+      body = {};
+    }
+  }
+  body = body || {};
+  convertConfirm.sessionId = body.sessionId || convertConfirm.sessionId || '';
+  convertConfirm.templateId = body.templateId || form.value.id || '';
+  convertConfirm.expectedVersion = body.expectedVersion ?? null;
+  convertConfirm.nodes = (body.nodes || []).map((n) => ({ ...n }));
+
+  // 确保模型表列表已加载，否则物理表下拉为空
+  if (!(modelOptions.value || []).length) {
+    try {
+      await getModelList();
+    } catch (e) {
+      addLog('加载模型表列表失败，可手动输入物理表名', 'warning');
+    }
+  }
+
+  const suggestedDecisions = body.suggestedDecisions || [];
+  const defaultTable = form.value.modelTableName || '';
+  convertConfirm.decisions = convertConfirm.nodes.map((node) => {
+    const existing = suggestedDecisions.find((d) => d.nodePath === node.nodePath);
+    const isDecorative = node.kind === 'decorative';
+    const multiTable = node.suggestBusinessTableCount > 1;
+    // 后端已按节点名/字段重叠排序；首项为最佳匹配，前端再兜底一次
+    const autoTable = pickBestTableForNode(node, defaultTable);
+    const base = existing
+      ? { ...existing }
+      : {
+          nodePath: node.nodePath,
+          action: isDecorative ? 'keep_mock' : 'bind',
+          source: isDecorative ? 'mock' : (multiTable ? 'custom_sql' : 'builtin_list'),
+          table: autoTable,
+          serviceCode: null,
+          newService: null
+        };
+    base.kind = node.kind;
+    base.confidence = node.confidence;
+    base.suggestTables = node.suggestTables || [];
+    base.inferredFields = node.inferredFields || [];
+    base.label = node.label || base.label || '';
+    if (base.action === 'bind' && !base.table) {
+      base.table = autoTable;
+    }
+    if (base.action === 'bind' && !base.source) {
+      base.source = multiTable ? 'custom_sql' : 'builtin_list';
+    }
+    return base;
+  });
+
+  const autoFilled = convertConfirm.decisions.filter((d) => d.action === 'bind' && d.table).length;
+  convertConfirm.convertFieldMappings = (body.suggestedConvertFieldMappings || []).map((m) => ({
+    nodePath: m.nodePath || '',
+    uiField: m.uiField || '',
+    table: m.table || '',
+    column: m.column || '',
+    fieldType: m.fieldType || 'text',
+    skip: !!m.skip,
+    componentOverride: m.componentOverride || null,
+    componentProps: m.componentProps || {}
+  }));
+  // 若节点已选物理表但映射表为空，按节点 inferredFields 兜底生成一行（便于看见字段映射）
+  if (!convertConfirm.convertFieldMappings.length) {
+    convertConfirm.nodes.forEach((node) => {
+      const decision = convertConfirm.decisions.find((d) => d.nodePath === node.nodePath);
+      if (!decision || decision.action !== 'bind' || !decision.table) {
+        return;
+      }
+      const fields = node.inferredFields || [];
+      fields.forEach((uiField) => {
+        convertConfirm.convertFieldMappings.push({
+          nodePath: node.nodePath,
+          uiField,
+          table: decision.table,
+          column: String(uiField).replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase(),
+          fieldType: 'text',
+          skip: false
+        });
+      });
+    });
+  }
+  // 预加载字段映射涉及的物理列，便于下拉选择
+  const tablesToLoad = [
+    ...convertConfirm.decisions.map((d) => d.table),
+    ...convertConfirm.convertFieldMappings.map((m) => m.table)
+  ];
+  await preloadConvertColumnOptions(tablesToLoad);
+  syncConvertConfirmJson();
+  convertConfirm.submitting = false;
+
+  nextTick(() => {
+    convertConfirm.open = true;
+  });
+  agentStatusText.value = message || '请确认映射关系';
+  addLog(message || '等待确认映射关系', 'info');
+  if (autoFilled > 0) {
+    addLog(`已自动匹配 ${autoFilled} 个节点的物理表，请核对后可手动调整`, 'info');
+  }
+  addLog(`字段映射 ${convertConfirm.convertFieldMappings.length} 条（可在「② 字段映射」表格中核对）`, 'info');
+  if (!(body.nodes || []).length) {
+    addLog('bindingPlan nodes 为空，请检查页面是否含可绑定节点', 'warning');
+  }
+  if (!convertTableOptions.value.length) {
+    addLog('模型表列表为空：请在物理表中手动输入表名后回车确认', 'warning');
+  }
+}
+
+/** 按节点名 / 建议表 / 页面主表自动挑选物理表（供预填，可再改） */
+function pickBestTableForNode(node, defaultTable) {
+  const suggested = (node?.suggestTables || []).filter(Boolean);
+  if (suggested.length) {
+    return suggested[0];
+  }
+  if (defaultTable) {
+    return defaultTable;
+  }
+  const token = normalizeTableToken(node?.sourcePath || node?.nodePath || '');
+  if (!token) {
+    return '';
+  }
+  const options = convertTableOptions.value || [];
+  let best = '';
+  let bestScore = -1;
+  for (const opt of options) {
+    const tableToken = normalizeTableToken(opt.value);
+    let score = 0;
+    if (tableToken === token) {
+      score = 100;
+    } else if (tableToken.includes(token) || token.includes(tableToken)) {
+      score = 60;
+    } else if (shareNameToken(tableToken, token)) {
+      score = 35;
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = opt.value;
+    }
+  }
+  return bestScore > 0 ? best : '';
+}
+
+function normalizeTableToken(raw) {
+  if (!raw) {
+    return '';
+  }
+  let name = String(raw);
+  const dot = name.lastIndexOf('.');
+  if (dot >= 0 && dot < name.length - 1) {
+    name = name.slice(dot + 1);
+  }
+  name = name.replace(/(List|Data|Table|Form|Options|Option|Items|Item|Rows|Row)$/i, '');
+  name = name.replace(/^(lc_|sys_)/i, '');
+  name = name.replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
+  return name.replace(/[^a-z0-9_]/g, '');
+}
+
+function shareNameToken(a, b) {
+  if (!a || !b) {
+    return false;
+  }
+  const left = a.split('_').filter((x) => x.length >= 2);
+  const right = new Set(b.split('_').filter((x) => x.length >= 2));
+  return left.some((x) => right.has(x));
+}
+
+async function submitConvertConfirm(approved) {
+  convertConfirm.submitting = true;
+  try {
+    // 以表格为准同步 JSON，再提交
+    syncConvertConfirmJson();
+    let convertFieldMappings = convertConfirm.convertFieldMappings;
+    let decisions = convertConfirm.decisions;
+    if (convertConfirm.mappingsJson.trim()) {
+      convertFieldMappings = JSON.parse(convertConfirm.mappingsJson);
+    }
+    if (convertConfirm.decisionsJson.trim()) {
+      decisions = JSON.parse(convertConfirm.decisionsJson);
+    }
+
+    await request({
+      url: '/ai/agent/confirmMapping',
+      method: 'post',
+      data: {
+        sessionId: convertConfirm.sessionId,
+        templateId: convertConfirm.templateId,
+        mode: 'convert',
+        approved,
+        convertFieldMappings,
+        decisions,
+        additionalNodes: []
+      }
+    });
+    convertConfirm.open = false;
+    if (!approved) {
+      convertRunning.value = false;
+      agentProgressStatus.value = 'exception';
+      agentStatusText.value = '已拒绝转换';
+    }
+  } catch (e) {
+    const errMsg = typeof e === 'string' ? e : (e.message || String(e));
+    if (/VERSION_CONFLICT/i.test(errMsg)) {
+      proxy.$modal.msgError('页面版本冲突，请刷新页面后重新发起转换');
+    } else if (/MISSING_MAPPING/i.test(errMsg)) {
+      proxy.$modal.msgError('映射不完整，请补全节点决策与字段映射：' + errMsg);
+    } else if (/INVALID_SOURCE/i.test(errMsg)) {
+      proxy.$modal.msgError('数据源决策不完整：' + errMsg);
+    } else if (/SESSION_NOT_FOUND/i.test(errMsg)) {
+      proxy.$modal.msgError('会话已过期，请 cancel 后重新发起转换');
+    } else {
+      proxy.$modal.msgError('提交确认失败：' + errMsg);
+    }
+  } finally {
+    convertConfirm.submitting = false;
   }
 }
 
@@ -3865,9 +4795,9 @@ async function handleExportVue() {
   color: #f56c6c;
 }
 
-/* 确认弹窗 z-index 5200/5210，下拉需更高，避免被 dialog 挡住 */
+/* 确认弹窗 z-index 5200/5210/5220，下拉需更高，避免被 dialog 挡住 */
 .ai-write-confirm-select-dropdown {
-  z-index: 5320 !important;
+  z-index: 6000 !important;
 }
 
 /* AI 助手侧栏：无遮罩浮层，与主区并排，不挡住 Diff / 操作按钮 */

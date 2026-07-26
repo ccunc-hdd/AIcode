@@ -25,4 +25,15 @@ public interface SysLcPageSourceMapper {
     int deleteByPageCode(String pageCode);
 
     int countByModelId(Long modelId);
+
+    /**
+     * CAS 写回 vue_source 与 binding_json，version 自增。
+     *
+     * @return 影响行数，0 表示乐观锁冲突
+     */
+    int casUpdateVueAndBinding(@Param("id") Long id,
+            @Param("vueSource") String vueSource,
+            @Param("bindingJson") String bindingJson,
+            @Param("expectedVersion") Integer expectedVersion,
+            @Param("updateBy") String updateBy);
 }

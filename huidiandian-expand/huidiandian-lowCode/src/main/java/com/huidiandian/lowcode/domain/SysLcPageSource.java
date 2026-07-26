@@ -17,6 +17,28 @@ public class SysLcPageSource extends BaseEntity {
     private Long pageFunctionType;
     private String pageType;
 
+    /** 乐观锁版本，写回 vue_source 时 CAS +1 */
+    private Integer version;
+
+    /** 静态转动态 binding 契约 JSON */
+    private String bindingJson;
+
+    public Integer getVersion() {
+        return version;
+    }
+
+    public void setVersion(Integer version) {
+        this.version = version;
+    }
+
+    public String getBindingJson() {
+        return bindingJson;
+    }
+
+    public void setBindingJson(String bindingJson) {
+        this.bindingJson = bindingJson;
+    }
+
     public String getPageType() {
         return pageType;
     }

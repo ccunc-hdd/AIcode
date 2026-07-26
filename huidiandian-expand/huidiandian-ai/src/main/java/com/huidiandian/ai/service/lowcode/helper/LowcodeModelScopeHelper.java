@@ -77,9 +77,6 @@ public class LowcodeModelScopeHelper {
             if (!scoped.isEmpty()) {
                 return scoped;
             }
-            if (isCategoryPortalPage(source, vo)) {
-                return List.of();
-            }
         }
         Long moduleTableId = resolveModuleTableId(source, vo);
         if (moduleTableId != null) {
