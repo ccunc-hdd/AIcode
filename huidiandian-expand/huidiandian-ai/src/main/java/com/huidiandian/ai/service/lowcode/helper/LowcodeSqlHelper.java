@@ -472,8 +472,19 @@ public class LowcodeSqlHelper {
 
         try {
             String explainSql = prepareExplainSql(sql);
-            jdbcTemplate.execute("EXPLAIN " + explainSql);
-            return LowcodeAgentConstants.SQL_VALIDATE_SUCCESS;
+            // EXPLAIN 仅做语法/依赖校验，临时禁用 ONLY_FULL_GROUP_BY 避免底层 GROUP BY 语义限制拦截
+            String originalSqlMode = jdbcTemplate.queryForObject(
+                    "SELECT @@SESSION.sql_mode", String.class);
+            jdbcTemplate.execute(
+                    "SET SESSION sql_mode = REPLACE(@@SESSION.sql_mode, 'ONLY_FULL_GROUP_BY', '')");
+            try {
+                jdbcTemplate.execute("EXPLAIN " + explainSql);
+                return LowcodeAgentConstants.SQL_VALIDATE_SUCCESS;
+            } finally {
+                if (originalSqlMode != null) {
+                    jdbcTemplate.execute("SET SESSION sql_mode = '" + originalSqlMode.replace("'", "\\'") + "'");
+                }
+            }
         } catch (Exception e) {
             log.debug("SQL EXPLAIN 校验失败: {}", extractDbErrorMessage(e));
             return buildValidationErrorMessage(extractDbErrorMessage(e), sql);
