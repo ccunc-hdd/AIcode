@@ -267,8 +267,8 @@ public class DataServiceExecutionEngine {
                 if (params == null) {
                     params = new HashMap<>();
                 }
-                // 业务表主键为雪花 ID（无自增），INSERT 使用 :id 时由引擎自动注入
-                injectSnowflakeIdIfNeeded(sql, params);
+                // 业务表主键为雪花 ID（无自增），INSERT 未写 id 时自动注入列和值
+                sql = injectSnowflakeIdIfNeeded(sql, params);
                 fillMissingParams(sql, params);
                 return namedParameterJdbcTemplate.update(sql, params);
             }
@@ -356,23 +356,86 @@ public class DataServiceExecutionEngine {
     }
 
     /**
-     * INSERT 语句若使用 :id 且调用方未传入有效主键，则注入雪花 ID。
+     * INSERT 语句自动注入雪花主键。
      * 业务表 id 为 BIGINT 主键且无 AUTO_INCREMENT，必须由应用侧生成。
+     * <p>
+     * 三种写法分别处理：
+     * <ol>
+     *   <li>SQL 已含 :id 占位符 → 只补参数值</li>
+     *   <li>INSERT ... VALUES → 注入 id 列和 :id 占位符</li>
+     *   <li>INSERT ... SELECT → 用 MySQL 行号计数器 + 基础雪花 ID 为每行生成唯一主键</li>
+     * </ol>
      */
-    private void injectSnowflakeIdIfNeeded(String sql, Map<String, Object> params) {
+    private String injectSnowflakeIdIfNeeded(String sql, Map<String, Object> params) {
         if (StringUtils.isEmpty(sql) || params == null) {
-            return;
+            return sql;
         }
         String lowSql = sql.trim().toLowerCase();
         if (!lowSql.startsWith("insert")) {
-            return;
+            return sql;
         }
-        if (!Pattern.compile("(?<!:):id\\b").matcher(sql).find()) {
-            return;
+
+        // 情况 1：SQL 已包含 :id 占位符，只补参数值
+        if (Pattern.compile("(?<!:):id\\b").matcher(sql).find()) {
+            Object existing = params.get("id");
+            if (existing == null || StringUtils.isEmpty(String.valueOf(existing))) {
+                params.put("id", IdUtils.getSnowflakeId());
+            }
+            return sql;
         }
-        Object existing = params.get("id");
-        if (existing == null || StringUtils.isEmpty(String.valueOf(existing))) {
-            params.put("id", IdUtils.getSnowflakeId());
+
+        // 情况 2：INSERT ... VALUES 语法
+        int valuesIdx = lowSql.indexOf(" values ");
+        if (valuesIdx >= 0) {
+            Long snowflakeId = IdUtils.getSnowflakeId();
+            // 定位列列表的括号：INSERT INTO t (col1, col2) VALUES (...)
+            int colOpen = sql.indexOf('(', valuesIdx);
+            if (colOpen < 0) {
+                log.warn("INSERT 语句未找到列列表括号，跳过主键自动注入");
+                return sql;
+            }
+            int valOpen = sql.indexOf('(', valuesIdx + 7);
+            if (valOpen < 0) {
+                log.warn("INSERT 语句未找到值列表括号，跳过主键自动注入");
+                return sql;
+            }
+            // 从后往前插入避免偏移量计算
+            StringBuilder sb = new StringBuilder(sql);
+            sb.insert(valOpen + 1, " :id,");
+            sb.insert(colOpen + 1, " id,");
+            params.put("id", snowflakeId);
+            log.debug("INSERT VALUES 自动注入主键 id={}", snowflakeId);
+            return sb.toString();
         }
+
+        // 情况 3：INSERT ... SELECT 语法（无 VALUES 子句）
+        int selectIdx = lowSql.indexOf(" select ", lowSql.indexOf("insert") + 6);
+        if (selectIdx < 0) {
+            log.warn("INSERT 语句未使用 :id 且非 VALUES/SELECT 语法，跳过主键自动注入。SQL 前100字符: {}",
+                    sql.substring(0, Math.min(100, sql.length())));
+            return sql;
+        }
+
+        // 3a) 往列列表注入 id 列
+        int colListEnd = sql.lastIndexOf(')', selectIdx);
+        if (colListEnd > 0 && sql.charAt(colListEnd - 1) != '(') {
+            int colListStart = sql.lastIndexOf('(', colListEnd);
+            if (colListStart >= 0) {
+                sql = sql.substring(0, colListStart + 1) + " id," + sql.substring(colListStart + 1);
+                selectIdx += " id,".length();
+            }
+        }
+
+        // 3b) 往 SELECT 列表首位注入雪花 ID 表达式
+        // 用 ROW_NUMBER() 而非 MySQL 会话变量 @row_num（后者执行顺序在 8.0+ 是非确定性的）
+        Long snowflakeBase = IdUtils.getSnowflakeId();
+        int selectKeywordEnd = selectIdx + " select ".length();
+        sql = sql.substring(0, selectKeywordEnd)
+                + ":snowflakeBase + ROW_NUMBER() OVER (ORDER BY (SELECT NULL)), "
+                + sql.substring(selectKeywordEnd);
+
+        params.put("snowflakeBase", snowflakeBase);
+        log.debug("INSERT SELECT 自动注入主键基础值={}", snowflakeBase);
+        return sql;
     }
 }

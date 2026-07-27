@@ -351,6 +351,36 @@ const COMPONENT_MAP = {
   'lc-gantt': { file: 'LcGantt.vue', comp: 'lcgantt' },
 };
 
+/**
+ * 解包后校验：扫描脚本中是否存在"折断"的组件前缀（孤立的 lc_lclist_1 / lc_lcform_2 等
+ * 后不跟 _ 连接符），这通常意味着 babel generate(retainLines:false) 或后续字符串正则
+ * 替换步骤意外剥离了部分标识符前缀。
+ * @param {string} scriptCode 纯 script 代码（不含 template / style）
+ * @returns {{prefix:string, line:number, snippet:string}[]}
+ */
+function validateUnpackedPrefixes(scriptCode) {
+  if (!scriptCode) return [];
+  const issues = [];
+  const compTags = Object.values(COMPONENT_MAP).map(c => c.comp);
+  const tagAlt = compTags.join('|');
+  // 匹配 lc_lc{comp}_N 且后面不跟 _ 或 -wrapper 的情况
+  const danglingRe = new RegExp(`\\blc_(${tagAlt})_\\d+\\b(?![-_])`, 'g');
+  let m;
+  const lines = scriptCode.split('\n');
+  while ((m = danglingRe.exec(scriptCode))) {
+    const prefix = m[0];
+    // 排除注释行中作为文字描述出现的
+    const before = scriptCode.slice(Math.max(0, m.index - 50), m.index);
+    if (before.includes('//') || before.includes('/*')) continue;
+    const lineIdx = scriptCode.slice(0, m.index).split('\n').length - 1;
+    const line = lines[lineIdx] || '';
+    // 排除 CSS class 绑定中的合法出现（如 class="lc_lclist_1-wrapper"）
+    if (/\bclass\s*[:=]\s*['"`]/.test(line)) continue;
+    issues.push({ prefix, line: lineIdx + 1, snippet: line.trim() });
+  }
+  return issues;
+}
+
 function assertLowcodeComponentsAvailable() {
   const dir = getLowcodeDir();
   const required = Object.values(COMPONENT_MAP).map((info) => info.file);
@@ -2268,6 +2298,13 @@ function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passInde
     }
   }
   const newStyle = mergedStyleParts.filter(Boolean).join('\n\n');
+
+  // 前缀完整性校验：防止 babel generate(retainLines:false) 后偶然发生的标识符前缀折断
+  const danglingIssues = validateUnpackedPrefixes(newScript);
+  if (danglingIssues.length) {
+    const details = danglingIssues.map(d => `  - L${d.line}: "${d.snippet}"`).join('\n');
+    console.warn(`[unpack] 检测到 ${danglingIssues.length} 处可疑的组件前缀折断（孤立的 lc_* 前缀）：\n${details}`);
+  }
 
   const scoped = (descriptor.styles || []).some(s => s.scoped) ? ' scoped' : ' scoped';
   let result = `<template>\n${newTemplateInner}\n</template>\n\n<script setup>\n${newScript}</script>\n\n<style${scoped}>\n${newStyle}\n</style>\n`;
