@@ -430,7 +430,13 @@ function handleComponentTypeChange(val) {
     }
     if (REMOTE_DATA_COMPONENTS.includes(val)) {
         if (!form.value.optionType) {
-            form.value.optionType = 'remote';
+            form.value.optionType = 'text';
+            if (form.value.options == null) {
+                form.value.options = '';
+            }
+        }
+        if (form.value.optionType === 'text') {
+            form.value.columnType = 'VARCHAR(255)';
         }
     } else {
         form.value.optionType = undefined;

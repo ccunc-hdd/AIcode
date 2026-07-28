@@ -145,6 +145,36 @@ class PageOptimizePatchApplierTest {
     }
 
     @Test
+    void apply_doesNotThrowWhenCrlfMatchWouldExceedSourceLength() {
+        // 回归：换行规范化命中后若错误用 find 长度回退，会触发
+        // StringIndexOutOfBoundsException: begin X, end Y, length Y
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < 2000; i++) {
+            sb.append("prefix-").append(i).append("\r\n");
+        }
+        sb.append("TARGET_LINE_A\r\nTARGET_LINE_B\r\n");
+        for (int i = 0; i < 2000; i++) {
+            sb.append("suffix-").append(i).append("\r\n");
+        }
+        String source = sb.toString();
+        String ai = ""
+                + "<<<<<<< SEARCH\n"
+                + "TARGET_LINE_A\n"
+                + "TARGET_LINE_B\n"
+                + "=======\n"
+                + "REPLACED_A\n"
+                + "REPLACED_B\n"
+                + ">>>>>>> REPLACE\n";
+
+        PageOptimizePatchApplier.ApplyResult result = PageOptimizePatchApplier.apply(source, ai);
+
+        assertTrue(result.isSuccess());
+        assertEquals(1, result.getAppliedCount());
+        assertTrue(result.getSource().contains("REPLACED_A"));
+        assertFalse(result.getSource().contains("TARGET_LINE_A"));
+    }
+
+    @Test
     void parsePatches_ignoresJsonDataServiceBlocks() {
         String ai = ""
                 + "<<<<<<< SEARCH\n"

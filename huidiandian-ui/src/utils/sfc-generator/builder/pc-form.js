@@ -12,7 +12,8 @@ export function buildFormItemHtml(col, tableName, modelId, spanOverride) {
   if (col.componentType === 'remark') {
     return buildRemarkHtml(col, tableName);
   }
-  return `          <el-col :span="${col.span}">
+  const span = spanOverride ?? col.span ?? (isFullRow(col.componentType) || col.relate ? 24 : 12);
+  return `          <el-col :span="${span}">
             <el-form-item label="${col.columnComment}" prop="${col.columnName}">
               ${mapToElementTag(col, tableName, modelId)}
             </el-form-item>

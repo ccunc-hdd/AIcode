@@ -27,6 +27,9 @@ import org.springframework.transaction.annotation.Transactional;
 import com.huidiandian.lowcode.domain.vo.SysLcColumnVo;
 import com.huidiandian.lowcode.domain.vo.SysLcModelColumnSimpleVo;
 import com.huidiandian.lowcode.domain.vo.SysLcRelatedFieldConfigVo;
+import com.alibaba.fastjson2.JSON;
+import com.alibaba.fastjson2.JSONArray;
+import com.alibaba.fastjson2.JSONObject;
 import jakarta.annotation.Resource;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -300,7 +303,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
         modelColumn.setId(IdUtils.getSnowflakeId());
         modelColumn.setCreateTime(DateUtils.getNowDate());
-        // 仅启用远程数据源时初始化分类树；文本选项不建树
+        // 远程数据源：初始化分类树；文本选项在入库后按 options 同步写入分类树
         if (LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(modelColumn.getComponentType())
                 && LowCodeConstants.isRemoteOptionType(modelColumn.getOptionType())) {
             initModelCategoryTree(table, modelColumn);
@@ -310,6 +313,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         if (modelColumn.getIsTree() != null && modelColumn.getIsTree() == 1 && modelColumn.getTableId() != null) {
             clearOtherTreeFields(modelColumn);
         }
+        // 文本选项：手动填写的 options 同步到 sys_category_tree
+        syncTextOptionsToCategoryTreeIfNeeded(modelColumn);
 
         String columnType = modelColumn.getColumnType();
         String componentType = modelColumn.getComponentType();
@@ -360,7 +365,8 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
         if (modelColumn.getIsTree() != null && modelColumn.getIsTree() == 1 && modelColumn.getTableId() != null) {
             clearOtherTreeFields(modelColumn);
         }
-        // 文本选项存于 options，不再回写 sys_category_tree；远程节点改由分类配置页维护
+        // 文本选项：手动填写的 options 同步到 sys_category_tree；远程节点仍由分类配置页维护
+        syncTextOptionsToCategoryTreeIfNeeded(modelColumn);
         return rows;
     }
 
@@ -571,6 +577,194 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                 insertModelColumn(column);
             }
         }
+    }
+
+    /**
+     * optionType=text 且已填写 options 时，将选项文本同步到 sys_category_tree。
+     * 分类树不存在则先初始化，已存在则按顺序更新/追加子节点。
+     */
+    private void syncTextOptionsToCategoryTreeIfNeeded(SysLcModelColumn column) {
+        if (column == null) {
+            return;
+        }
+        String componentType = column.getComponentType();
+        String optionType = column.getOptionType();
+        String options = column.getOptions();
+        Long tableId = column.getTableId();
+        String columnName = column.getColumnName();
+        String columnComment = column.getColumnComment();
+        if ((componentType == null || optionType == null || options == null || tableId == null
+                || StringUtils.isEmpty(columnName) || StringUtils.isEmpty(columnComment))
+                && column.getId() != null) {
+            SysLcModelColumn existing = sysLcModelColumnMapper.selectById(column.getId());
+            if (existing != null) {
+                if (componentType == null) {
+                    componentType = existing.getComponentType();
+                }
+                if (optionType == null) {
+                    optionType = existing.getOptionType();
+                }
+                if (options == null) {
+                    options = existing.getOptions();
+                }
+                if (tableId == null) {
+                    tableId = existing.getTableId();
+                }
+                if (StringUtils.isEmpty(columnName)) {
+                    columnName = existing.getColumnName();
+                }
+                if (StringUtils.isEmpty(columnComment)) {
+                    columnComment = existing.getColumnComment();
+                }
+            }
+        }
+        if (!LowCodeConstants.OPTION_TYPE_TEXT.equals(optionType)
+                || componentType == null
+                || !LowCodeConstants.REMOTE_DATA_COMPONENTS.contains(componentType)
+                || isOptionsBlank(options)
+                || tableId == null
+                || StringUtils.isEmpty(columnName)) {
+            return;
+        }
+        SysLcModelTable table = sysLcModelTableMapper.selectById(tableId);
+        if (table == null || StringUtils.isEmpty(table.getTableName())) {
+            return;
+        }
+        SysLcModelColumn syncColumn = new SysLcModelColumn();
+        syncColumn.setId(column.getId());
+        syncColumn.setTableId(tableId);
+        syncColumn.setColumnName(columnName);
+        syncColumn.setColumnComment(columnComment);
+        syncColumn.setComponentType(componentType);
+        syncColumn.setOptionType(optionType);
+        syncColumn.setOptions(options);
+
+        String targetCategoryType = table.getTableName() + "_" + columnName;
+        SysCategoryTree query = new SysCategoryTree();
+        query.setCategoryType(targetCategoryType);
+        List<SysCategoryTree> allNodes = categoryTreeService.selectSysCategoryTreeList(query);
+        if (allNodes == null || allNodes.isEmpty()) {
+            initModelCategoryTree(table, syncColumn);
+            return;
+        }
+        syncCategoryTreeNodes(table, syncColumn, allNodes);
+    }
+
+    /**
+     * 按 options 文本增量同步分类树子节点：通过节点名称判断，已存在则跳过，不存在则追加；不删除多余节点。
+     */
+    private void syncCategoryTreeNodes(SysLcModelTable table, SysLcModelColumn modelColumn,
+            List<SysCategoryTree> allNodes) {
+        if (allNodes == null || allNodes.isEmpty()) {
+            return;
+        }
+        String targetCategoryType = table.getTableName() + "_" + modelColumn.getColumnName();
+        SysCategoryTree typeNode = null;
+        List<SysCategoryTree> subNodes = new ArrayList<>();
+        Set<Long> idSet = allNodes.stream()
+                .map(SysCategoryTree::getId)
+                .filter(id -> id != null)
+                .collect(Collectors.toSet());
+        for (SysCategoryTree node : allNodes) {
+            if (node.getParentId() != null && idSet.contains(node.getParentId())) {
+                subNodes.add(node);
+            } else {
+                typeNode = node;
+            }
+        }
+        if (typeNode == null) {
+            return;
+        }
+        if (StringUtils.isNotEmpty(modelColumn.getColumnComment())) {
+            typeNode.setNodeName(modelColumn.getColumnComment() + "分类");
+            categoryTreeService.updateSysCategoryTree(typeNode);
+        }
+        List<String> optionNames = parseOptionNodeNames(modelColumn.getOptions());
+        if (optionNames.isEmpty()) {
+            return;
+        }
+        Map<String, SysCategoryTree> existingByName = new HashMap<>();
+        int maxOrder = 0;
+        for (SysCategoryTree node : subNodes) {
+            String name = node.getNodeName() == null ? "" : node.getNodeName().trim();
+            if (StringUtils.isNotEmpty(name) && !existingByName.containsKey(name)) {
+                existingByName.put(name, node);
+            }
+            int order = node.getOrderNum() == null ? 0 : node.getOrderNum();
+            if (order > maxOrder) {
+                maxOrder = order;
+            }
+        }
+        for (String optName : optionNames) {
+            if (existingByName.containsKey(optName)) {
+                continue;
+            }
+            maxOrder++;
+            SysCategoryTree newNode = new SysCategoryTree();
+            newNode.setNodeName(optName);
+            newNode.setCategoryType(targetCategoryType);
+            newNode.setParentId(typeNode.getId());
+            newNode.setStatus("0");
+            newNode.setOrderNum(maxOrder);
+            categoryTreeService.insertSysCategoryTree(newNode);
+            existingByName.put(optName, newNode);
+        }
+    }
+
+    /**
+     * 解析文本选项为节点名列表：支持逗号分隔、值:标签，以及 JSON 数组。
+     */
+    private static List<String> parseOptionNodeNames(String rawOptions) {
+        List<String> result = new ArrayList<>();
+        if (isOptionsBlank(rawOptions)) {
+            return result;
+        }
+        String trimmed = rawOptions.trim();
+        if (trimmed.startsWith("[")) {
+            try {
+                JSONArray arr = JSON.parseArray(trimmed);
+                if (arr != null) {
+                    for (int i = 0; i < arr.size(); i++) {
+                        Object item = arr.get(i);
+                        if (item instanceof JSONObject) {
+                            JSONObject obj = (JSONObject) item;
+                            String id = firstNonEmpty(obj.getString("id"), obj.getString("value"));
+                            String name = firstNonEmpty(obj.getString("name"), obj.getString("label"));
+                            if (StringUtils.isNotEmpty(id) && StringUtils.isNotEmpty(name) && !id.equals(name)) {
+                                result.add(id + ":" + name);
+                            } else if (StringUtils.isNotEmpty(name)) {
+                                result.add(name);
+                            } else if (StringUtils.isNotEmpty(id)) {
+                                result.add(id);
+                            }
+                        } else if (item != null) {
+                            String s = String.valueOf(item).trim();
+                            if (StringUtils.isNotEmpty(s)) {
+                                result.add(s);
+                            }
+                        }
+                    }
+                    return result;
+                }
+            } catch (Exception ignored) {
+                // 非合法 JSON 时回退逗号分隔
+            }
+        }
+        String[] options = trimmed.split(",");
+        for (String option : options) {
+            String opt = option.trim();
+            if (StringUtils.isNotEmpty(opt)) {
+                result.add(opt);
+            }
+        }
+        return result;
+    }
+
+    private static String firstNonEmpty(String a, String b) {
+        if (StringUtils.isNotEmpty(a)) {
+            return a;
+        }
+        return StringUtils.isNotEmpty(b) ? b : null;
     }
 
     /**
@@ -804,15 +998,11 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
         String rawOptions = StringUtils.isNotEmpty(modelColumn.getOptions()) ? modelColumn.getOptions()
                 : modelColumn.getRelateSearch();
-        if (StringUtils.isNotEmpty(rawOptions)) {
-            String[] options = rawOptions.split(",");
-            for (int i = 0; i < options.length; i++) {
-                String opt = options[i].trim();
-                if (StringUtils.isEmpty(opt)) {
-                    continue;
-                }
+        List<String> optionNames = parseOptionNodeNames(rawOptions);
+        if (!optionNames.isEmpty()) {
+            for (int i = 0; i < optionNames.size(); i++) {
                 SysCategoryTree cat = new SysCategoryTree();
-                cat.setNodeName(opt);
+                cat.setNodeName(optionNames.get(i));
                 cat.setCategoryType(targetCategoryType);
                 cat.setParentId(typeNode.getId());
                 cat.setStatus("0");

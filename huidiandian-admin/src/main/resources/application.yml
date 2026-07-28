@@ -80,7 +80,7 @@ huidiandian:
       unpack-optimize-strip-style: true
       # 仅发送 W1 mapping_json 摘要，而非全文 analysis
       unpack-optimize-compact-requirement: true
-      # 无 TODO[unpack] 时跳过 W4（布局已在 W3 完成，解包结果可直接用）
+      # 无 TODO[unpack] 且无页面设计说明时跳过 W4；有 pageDescription 时仍会执行样式布局优化
       unpack-optimize-skip-when-no-todos: true
       # 无 TODO 且源码长度 >= 该值才跳过；0 = 无 TODO 一律跳过
       unpack-optimize-skip-min-chars: 0

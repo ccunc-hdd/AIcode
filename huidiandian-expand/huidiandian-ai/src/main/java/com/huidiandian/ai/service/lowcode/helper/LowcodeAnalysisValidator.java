@@ -269,6 +269,9 @@ public class LowcodeAnalysisValidator {
 
     /**
      * 一键编写 W1：页面已配置功能类型时，以平台元数据为准纠正 LLM 误判的 pageType。
+     * <p>
+     * 纠偏为 standalone_form 时，同步清理因误判为 portal/master_detail 残留的
+     * lc-relate-form-list / 工作台信息栏，避免硬校验反复失败。
      */
     public String correctWritePageTypeFromMetadata(String analysisResult, SysLcPageSource source) {
         if (StringUtils.isEmpty(analysisResult) || source == null || source.getPageFunctionType() == null) {
@@ -285,7 +288,78 @@ public class LowcodeAnalysisValidator {
         }
         log.warn("一键编写 W1 pageType 与功能类型不一致，已纠正: llm={}, metadata={}", reported, expected);
         mapping.put("pageType", expected);
+        if ("standalone_form".equals(expected)) {
+            sanitizeStandaloneFormAfterPageTypeCorrection(mapping, source);
+        }
         return appendMappingJsonBlock(analysisResult, mapping);
+    }
+
+    /**
+     * pageType 被纠偏为 standalone_form 后，清理工作台/主从残留组件，降低硬校验失败率。
+     */
+    void sanitizeStandaloneFormAfterPageTypeCorrection(JSONObject mapping, SysLcPageSource source) {
+        if (mapping == null) {
+            return;
+        }
+        if (!standaloneFormExplicitlyRequestsRelate(source)) {
+            removeWriteComponentsByName(mapping, "lc-relate-form-list");
+        }
+        removeWorkbenchHeaderNativeBlocks(mapping);
+    }
+
+    private static void removeWriteComponentsByName(JSONObject mapping, String componentName) {
+        JSONArray components = mapping.getJSONArray("components");
+        if (components == null || components.isEmpty() || StringUtils.isEmpty(componentName)) {
+            return;
+        }
+        JSONArray kept = new JSONArray();
+        int removed = 0;
+        for (int i = 0; i < components.size(); i++) {
+            Object raw = components.get(i);
+            if (!(raw instanceof JSONObject item)) {
+                kept.add(raw);
+                continue;
+            }
+            if (componentName.equalsIgnoreCase(item.getString("component"))) {
+                removed++;
+                continue;
+            }
+            kept.add(item);
+        }
+        if (removed > 0) {
+            mapping.put("components", kept);
+            log.info("standalone_form 纠偏后已移除 {} 个 {}", removed, componentName);
+        }
+    }
+
+    private static void removeWorkbenchHeaderNativeBlocks(JSONObject mapping) {
+        JSONArray nativeBlocks = mapping.getJSONArray("nativeBlocks");
+        if (nativeBlocks == null || nativeBlocks.isEmpty()) {
+            return;
+        }
+        JSONArray kept = new JSONArray();
+        int removed = 0;
+        for (int i = 0; i < nativeBlocks.size(); i++) {
+            Object raw = nativeBlocks.get(i);
+            if (!(raw instanceof JSONObject item)) {
+                kept.add(raw);
+                continue;
+            }
+            String slot = firstNonBlank(item.getString("slot"), item.getString("blockId"),
+                    item.getString("id"));
+            String serviceCode = item.getString("serviceCode");
+            String label = firstNonBlank(item.getString("label"), item.getString("role"),
+                    item.getString("title"));
+            if (isWorkbenchHeaderNativeBlock(slot, serviceCode, label)) {
+                removed++;
+                continue;
+            }
+            kept.add(item);
+        }
+        if (removed > 0) {
+            mapping.put("nativeBlocks", kept);
+            log.info("standalone_form 纠偏后已移除 {} 个工作台信息栏 nativeBlock", removed);
+        }
     }
 
     /**

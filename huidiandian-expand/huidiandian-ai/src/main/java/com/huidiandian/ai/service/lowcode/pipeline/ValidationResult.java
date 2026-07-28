@@ -90,4 +90,41 @@ public class ValidationResult {
         }
         return sb.toString();
     }
+
+    /**
+     * 面向用户/SSE 的短摘要：标题 + 前若干条问题说明（单行，避免只露出回灌标题）。
+     *
+     * @param header    摘要标题，可为空
+     * @param maxIssues 最多附带几条问题（至少 1）
+     */
+    public String toUserSummary(String header, int maxIssues) {
+        if (valid || errors.isEmpty()) {
+            return header != null && !header.isEmpty() ? header : "校验未通过";
+        }
+        StringBuilder sb = new StringBuilder();
+        if (header != null && !header.isEmpty()) {
+            sb.append(header);
+        } else {
+            sb.append("校验未通过");
+        }
+        int limit = Math.min(errors.size(), Math.max(1, maxIssues));
+        for (int i = 0; i < limit; i++) {
+            ValidationIssue issue = errors.get(i);
+            sb.append("；").append(i + 1).append(". ");
+            if (issue.getErrorType() != null && !issue.getErrorType().isEmpty()) {
+                sb.append("[").append(issue.getErrorType()).append("] ");
+            }
+            if (issue.getExpected() != null && !issue.getExpected().isEmpty()) {
+                sb.append(issue.getExpected());
+            } else if (issue.getFixInstruction() != null && !issue.getFixInstruction().isEmpty()) {
+                sb.append(issue.getFixInstruction());
+            } else if (issue.getErrorPath() != null && !issue.getErrorPath().isEmpty()) {
+                sb.append(issue.getErrorPath());
+            }
+        }
+        if (errors.size() > limit) {
+            sb.append("；另有 ").append(errors.size() - limit).append(" 条");
+        }
+        return sb.toString();
+    }
 }

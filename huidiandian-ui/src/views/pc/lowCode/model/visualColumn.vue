@@ -428,8 +428,8 @@ const DATE_COMPONENTS = ['date-picker', 'time-picker', 'time-select'];
 const NUMBER_COMPONENTS = ['input-number', 'slider', 'rate'];
 const TEXT_COMPONENTS = ['input', 'textarea'];
 
-// 全宽组件：占据一整行
-const FULL_ROW_COMPONENTS = ['textarea', 'upload', 'image-upload', 'audio', 'video', 'editor', 'code-editor', 'transfer', 'map', 'remark'];
+// 全宽组件：占据一整行（含关联型相关字段）
+const FULL_ROW_COMPONENTS = ['textarea', 'upload', 'image-upload', 'audio', 'video', 'editor', 'code-editor', 'transfer', 'map', 'remark', 'input-relate', 'relate-dept', 'relate-user'];
 
 // 说明字段类型
 const REMARK_COMPONENT = 'remark';
@@ -713,6 +713,7 @@ function getList() {
 /** 创建空字段模板 */
 function createEmptyField(typeLabel) {
     const dict = lc_component_to_mysql_type.value.find(d => d.label === typeLabel);
+    const isOptionComponent = REMOTE_DATA_COMPONENTS.includes(typeLabel);
     _tempIdCounter.value++;
     return {
         _tempId: 'new_' + _tempIdCounter.value,
@@ -720,7 +721,7 @@ function createEmptyField(typeLabel) {
         tableId: tableIdParam.value,
         columnName: '',
         columnComment: '',
-        columnType: dict ? dict.value : 'varchar(255)',
+        columnType: isOptionComponent ? 'VARCHAR(255)' : (dict ? dict.value : 'varchar(255)'),
         componentType: typeLabel || 'input',
         span: getDefaultSpan(typeLabel),
         columnCategory: 'business',
@@ -745,8 +746,8 @@ function createEmptyField(typeLabel) {
         dateFormat: '',
         isTree: 0,
         tabDisplay: '0',
-        optionType: REMOTE_DATA_COMPONENTS.includes(typeLabel) ? 'remote' : undefined,
-        options: undefined,
+        optionType: isOptionComponent ? 'text' : undefined,
+        options: isOptionComponent ? '' : undefined,
         _isChanged: true
     };
 }
@@ -873,7 +874,13 @@ function handleComponentTypeChange(field) {
     }
     if (REMOTE_DATA_COMPONENTS.includes(field.componentType)) {
         if (!field.optionType) {
-            field.optionType = 'remote';
+            field.optionType = 'text';
+            if (field.options == null) {
+                field.options = '';
+            }
+        }
+        if (field.optionType === 'text') {
+            field.columnType = 'VARCHAR(255)';
         }
     } else {
         field.optionType = undefined;

@@ -554,9 +554,20 @@ public final class PageOptimizePatchApplier {
                         safeSummary(fullDiag, REASON_MAX_CHARS)));
                 continue;
             }
+            int replaceEnd = loc.index + loc.matchedLength;
+            if (loc.index < 0 || loc.matchedLength < 0 || loc.index > current.length()
+                    || replaceEnd > current.length()) {
+                String reason = "第 " + index + " 块 SEARCH 命中范围越界（index="
+                        + loc.index + ", length=" + loc.matchedLength
+                        + ", sourceLen=" + current.length() + "），已跳过";
+                errors.add(reason);
+                statuses.add(new PatchStatus(index, false, searchSummary, replaceSummary,
+                        safeSummary(reason, REASON_MAX_CHARS)));
+                continue;
+            }
             current = current.substring(0, loc.index)
                     + patch.getReplace()
-                    + current.substring(loc.index + loc.matchedLength);
+                    + current.substring(replaceEnd);
             applied++;
             statuses.add(new PatchStatus(index, true, searchSummary, replaceSummary, null));
         }
@@ -595,7 +606,9 @@ public final class PageOptimizePatchApplier {
         if (normIdx >= 0) {
             int origIdx = mapNormalizedIndexToOriginal(source, normIdx);
             String matched = resolveMatchedSnippet(source, find, origIdx);
-            return new MatchLoc(origIdx, matched.length());
+            if (!matched.isEmpty()) {
+                return new MatchLoc(origIdx, matched.length());
+            }
         }
         return locateIgnoreTrailingWhitespace(source, find);
     }
@@ -641,6 +654,9 @@ public final class PageOptimizePatchApplier {
     }
 
     private static String resolveMatchedByNormLength(String source, int origIdx, int normLen) {
+        if (origIdx < 0 || origIdx > source.length() || normLen <= 0) {
+            return "";
+        }
         String fromIdx = source.substring(origIdx);
         StringBuilder matched = new StringBuilder();
         int ni = 0;
@@ -656,6 +672,10 @@ public final class PageOptimizePatchApplier {
                 si++;
                 ni++;
             }
+        }
+        // 未能覆盖完整规范化长度，视为匹配失败
+        if (ni < normLen) {
+            return "";
         }
         return matched.length() > 0 ? matched.toString() : "";
     }
@@ -674,6 +694,9 @@ public final class PageOptimizePatchApplier {
     }
 
     private static String resolveMatchedSnippet(String source, String find, int idx) {
+        if (idx < 0 || idx > source.length()) {
+            return "";
+        }
         if (source.startsWith(find, idx)) {
             return find;
         }
@@ -698,17 +721,21 @@ public final class PageOptimizePatchApplier {
                     fi++;
                     continue;
                 }
-                break;
+                return "";
             }
             if (sc == fc) {
                 matched.append(sc);
                 si++;
                 fi++;
             } else {
-                break;
+                return "";
             }
         }
-        return matched.length() > 0 ? matched.toString() : find;
+        // 必须完整覆盖 SEARCH（规范化后），禁止用 find 长度回退导致越界
+        if (fi < normFind.length()) {
+            return "";
+        }
+        return matched.toString();
     }
 
     private static String normalizeNewlines(String text) {

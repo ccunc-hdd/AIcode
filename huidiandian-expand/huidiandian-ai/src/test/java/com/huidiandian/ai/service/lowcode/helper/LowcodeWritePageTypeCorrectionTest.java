@@ -1,6 +1,7 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
@@ -88,16 +89,40 @@ class LowcodeWritePageTypeCorrectionTest {
     void correctWritePageTypeFromMetadata_detailPageShouldNotBecomeMasterDetail() {
         SysLcPageSource source = new SysLcPageSource();
         source.setPageFunctionType(LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID);
+        source.setPageDescription("报送详情页，展示主表字段并支持编辑保存。");
 
         String analysis = """
                 <analysis>误判为主从工作台</analysis>
                 <mapping_json>
-                {"pageType":"master_detail","layoutShell":"split","components":[{"component":"lc-relate-form-list"}],"services":[]}
+                {"pageType":"master_detail","layoutShell":"split","components":[{"component":"lc-form","tableName":"lc_progress"},{"component":"lc-relate-form-list","tableName":"lc_progress"}],"nativeBlocks":[{"slot":"header_info","label":"上方信息栏","serviceCode":"api_native_header_info"}],"services":[]}
                 </mapping_json>
                 """;
 
         String corrected = validator.correctWritePageTypeFromMetadata(analysis, source);
-        assertEquals("standalone_form", validator.extractMappingJson(corrected).getString("pageType"));
+        var mapping = validator.extractMappingJson(corrected);
+        assertEquals("standalone_form", mapping.getString("pageType"));
+        assertEquals(1, mapping.getJSONArray("components").size());
+        assertEquals("lc-form", mapping.getJSONArray("components").getJSONObject(0).getString("component"));
+        assertTrue(mapping.getJSONArray("nativeBlocks") == null
+                || mapping.getJSONArray("nativeBlocks").isEmpty());
+    }
+
+    @Test
+    void correctWritePageTypeFromMetadata_keepsRelateWhenDescriptionExplicit() {
+        SysLcPageSource source = new SysLcPageSource();
+        source.setPageFunctionType(LowcodeAgentConstants.DETAIL_PAGE_FUNCTION_TYPE_ID);
+        source.setPageDescription("详情页下方用页签展示关联子表与子模块数据。");
+
+        String analysis = """
+                <mapping_json>
+                {"pageType":"master_detail","components":[{"component":"lc-form"},{"component":"lc-relate-form-list"}],"services":[]}
+                </mapping_json>
+                """;
+
+        String corrected = validator.correctWritePageTypeFromMetadata(analysis, source);
+        var mapping = validator.extractMappingJson(corrected);
+        assertEquals("standalone_form", mapping.getString("pageType"));
+        assertEquals(2, mapping.getJSONArray("components").size());
     }
 
     @Test

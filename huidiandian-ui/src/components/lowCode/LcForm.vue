@@ -1,112 +1,108 @@
 <template>
   <div class="lc-form-wrapper" :class="`layout-${layoutMode}`" v-loading="loading">
-    <el-form ref="formRef" :model="form" :rules="rules" label-width="120px">
-      <el-row :gutter="20">
+    <!-- 查看页 + 有相关字段：基础信息 / 相关信息 Tabs -->
+    <template v-if="showViewRelateTabs">
+      <el-tabs v-model="viewActiveTab" class="lc-form-view-tabs">
+        <el-tab-pane label="基础信息" name="base">
+          <el-form ref="formRef" :model="form" :rules="rules" label-width="160px" class="lc-table-form">
+            <el-row :gutter="0">
+              <el-col
+                v-for="col in baseInfoColumns"
+                :key="col.columnName"
+                :span="getColSpan(col)"
+              >
+                <el-form-item :label="col.columnComment" :prop="col.columnName">
+                  <div v-if="col.componentType === 'editor'" v-html="form[col.columnName]" class="editor-content-view"></div>
+                  <MonacoEditor v-else-if="col.componentType === 'code-editor'" v-model="form[col.columnName]" language="javascript" height="150px" :read-only="true" />
+                  <image-upload v-else-if="col.componentType === 'upload-image' || col.componentType === 'image' || col.componentType === 'image-upload'" v-model="form[col.columnName]" :disabled="true" />
+                  <audio-upload v-else-if="col.componentType === 'audio'" v-model="form[col.columnName]" :disabled="true" />
+                  <video-upload v-else-if="col.componentType === 'video'" v-model="form[col.columnName]" :disabled="true" />
+                  <file-upload v-else-if="col.componentType === 'upload-file' || col.componentType === 'file' || col.componentType === 'upload'" v-model="form[col.columnName]" :disabled="true" />
+                  <el-checkbox v-else-if="col.componentType === 'checkbox'" v-model="form[col.columnName]" :label="col.columnComment" :disabled="true" />
+                  <el-switch v-else-if="col.componentType === 'switch'" v-model="form[col.columnName]" :disabled="true" />
+                  <el-rate v-else-if="col.componentType === 'rate'" v-model="form[col.columnName]" :disabled="true" />
+                  <el-slider v-else-if="col.componentType === 'slider'" v-model="form[col.columnName]" :disabled="true" />
+                  <el-color-picker v-else-if="col.componentType === 'color-picker'" v-model="form[col.columnName]" :disabled="true" />
+                  <div v-else-if="col.componentType === 'transfer'">{{ getLabel(fieldOptions[col.columnName], form[col.columnName]) }}</div>
+                  <span v-else-if="isOptionsField(col)">{{ getLabel(fieldOptions[col.columnName], form[col.columnName]) }}</span>
+                  <span v-else class="text-detail">{{ form[col.columnName] }}</span>
+                </el-form-item>
+              </el-col>
+            </el-row>
+          </el-form>
+        </el-tab-pane>
+        <el-tab-pane label="相关信息" name="relate" lazy>
+          <div class="lc-form-relate-pane">
+            <LcRelateFormList :table-name="tableName" :id="effectiveId" />
+          </div>
+        </el-tab-pane>
+      </el-tabs>
+    </template>
+
+    <!-- 新增/编辑/复制/审批：全量表单（含 RelatedField） -->
+    <el-form v-else ref="formRef" :model="form" :rules="rules" label-width="160px" class="lc-table-form">
+      <el-row :gutter="0">
         <el-col
           v-for="col in activeColumns"
           :key="col.columnName"
-          :span="isFullRow(col) ? 24 : 12"
+          :span="getColSpan(col)"
         >
           <el-form-item :label="col.columnComment" :prop="col.columnName">
             <!-- 1. 只读详情状态展示 -->
             <template v-if="isReadOnly">
-              <!-- 富文本只读 -->
               <div v-if="col.componentType === 'editor'" v-html="form[col.columnName]" class="editor-content-view"></div>
-              <!-- 代码编辑器只读 -->
               <MonacoEditor v-else-if="col.componentType === 'code-editor'" v-model="form[col.columnName]" language="javascript" height="150px" :read-only="true" />
-              <!-- 图片上传只读 -->
               <image-upload v-else-if="col.componentType === 'upload-image' || col.componentType === 'image' || col.componentType === 'image-upload'" v-model="form[col.columnName]" :disabled="true" />
-              <!-- 音频上传只读 -->
               <audio-upload v-else-if="col.componentType === 'audio'" v-model="form[col.columnName]" :disabled="true" />
-              <!-- 视频上传只读 -->
               <video-upload v-else-if="col.componentType === 'video'" v-model="form[col.columnName]" :disabled="true" />
-              <!-- 文件上传只读 -->
               <file-upload v-else-if="col.componentType === 'upload-file' || col.componentType === 'file' || col.componentType === 'upload'" v-model="form[col.columnName]" :disabled="true" />
-              <!-- 关联字段只读 -->
               <RelatedField v-else-if="col.componentType === 'related' || col.relate || col.componentType === 'input-relate' || col.componentType === 'relate-user'" v-model="form[col.columnName]" :table-name="props.tableName" :column-name="col.columnName" :dialog-type="col.relateType || 'select'" :show-type="(col.relateType || 'select') === 'select' ? 'title' : 'table'" :disabled="true" />
-              <!-- 多选框只读 -->
               <el-checkbox v-else-if="col.componentType === 'checkbox'" v-model="form[col.columnName]" :label="col.columnComment" :disabled="true" />
-              <!-- 开关只读 -->
               <el-switch v-else-if="col.componentType === 'switch'" v-model="form[col.columnName]" :disabled="true" />
-              <!-- 评分只读 -->
               <el-rate v-else-if="col.componentType === 'rate'" v-model="form[col.columnName]" :disabled="true" />
-              <!-- 滑块只读 -->
               <el-slider v-else-if="col.componentType === 'slider'" v-model="form[col.columnName]" :disabled="true" />
-              <!-- 颜色选择只读 -->
               <el-color-picker v-else-if="col.componentType === 'color-picker'" v-model="form[col.columnName]" :disabled="true" />
-              <!-- 穿梭框只读 -->
               <div v-else-if="col.componentType === 'transfer'">{{ getLabel(fieldOptions[col.columnName], form[col.columnName]) }}</div>
-              <!-- 选项翻译只读 -->
               <span v-else-if="isOptionsField(col)">{{ getLabel(fieldOptions[col.columnName], form[col.columnName]) }}</span>
-              <!-- 普通文本 -->
               <span v-else class="text-detail">{{ form[col.columnName] }}</span>
             </template>
 
             <!-- 2. 可编辑模式（新增/修改/复制） -->
             <template v-else>
-              <!-- 单行文本 -->
               <el-input v-if="col.componentType === 'input-text' || col.componentType === 'input' || !col.componentType" v-model="form[col.columnName]" :placeholder="'请输入' + col.columnComment" />
-              <!-- 文本域 -->
               <el-input v-else-if="col.componentType === 'textarea'" type="textarea" :rows="3" v-model="form[col.columnName]" :placeholder="'请输入' + col.columnComment" />
-              <!-- 数字输入 -->
               <el-input-number v-else-if="col.componentType === 'input-number'" v-model="form[col.columnName]" :placeholder="'请输入' + col.columnComment" style="width: 100%" />
-              <!-- 下拉选择 -->
               <el-select v-else-if="col.componentType === 'select' || col.componentType === 'options'" v-model="form[col.columnName]" :placeholder="'请选择' + col.columnComment" style="width: 100%" clearable>
                 <el-option v-for="opt in fieldOptions[col.columnName] || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.label || opt.name" :value="opt.id !== undefined ? opt.id : opt.value" />
               </el-select>
-              <!-- 级联选择（分类树数据） -->
               <el-cascader v-else-if="col.componentType === 'cascader'" v-model="form[col.columnName]" :options="fieldOptions[col.columnName] || []" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" :placeholder="'请选择' + col.columnComment" style="width: 100%" clearable />
-              <!-- 树选择 -->
               <el-tree-select v-else-if="col.componentType === 'tree-select'" v-model="form[col.columnName]" :data="fieldOptions[col.columnName] || []" :props="{ label: 'label', value: 'id', children: 'children' }" :placeholder="'请选择' + col.columnComment" style="width: 100%" clearable />
-              <!-- 单选按钮 -->
               <el-radio-group v-else-if="col.componentType === 'radio'" v-model="form[col.columnName]">
                 <el-radio v-for="opt in fieldOptions[col.columnName] || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.id !== undefined ? opt.id : opt.value">{{ opt.label || opt.name }}</el-radio>
               </el-radio-group>
-              <!-- 单个多选框 -->
               <el-checkbox v-else-if="col.componentType === 'checkbox'" v-model="form[col.columnName]" :label="col.columnComment" />
-              <!-- 多选框组 -->
               <el-checkbox-group v-else-if="col.componentType === 'checkbox-group'" v-model="form[col.columnName]">
                 <el-checkbox v-for="opt in fieldOptions[col.columnName] || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.id !== undefined ? opt.id : opt.value">{{ opt.label || opt.name }}</el-checkbox>
               </el-checkbox-group>
-              <!-- 开关 -->
               <el-switch v-else-if="col.componentType === 'switch'" v-model="form[col.columnName]" />
-              <!-- 日期选择 -->
               <el-date-picker v-else-if="col.componentType === 'date' || col.componentType === 'date-picker'" v-model="form[col.columnName]" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
-              <!-- 日期时间选择 -->
               <el-date-picker v-else-if="col.componentType === 'datetime' || col.componentType === 'datetime-picker'" v-model="form[col.columnName]" type="datetime" format="YYYY-MM-DD HH:mm:ss" value-format="YYYY-MM-DD HH:mm:ss" placeholder="选择日期时间" style="width: 100%" />
-              <!-- 时间选择 -->
               <el-time-picker v-else-if="col.componentType === 'time-picker'" v-model="form[col.columnName]" placeholder="选择时间" style="width: 100%" value-format="HH:mm:ss" />
-              <!-- 固定时间选择 -->
               <el-time-select v-else-if="col.componentType === 'time-select'" v-model="form[col.columnName]" placeholder="选择时间" style="width: 100%" />
-              <!-- 评分 -->
               <el-rate v-else-if="col.componentType === 'rate'" v-model="form[col.columnName]" />
-              <!-- 滑块 -->
               <el-slider v-else-if="col.componentType === 'slider'" v-model="form[col.columnName]" />
-              <!-- 颜色选择 -->
               <el-color-picker v-else-if="col.componentType === 'color-picker'" v-model="form[col.columnName]" />
-              <!-- 穿梭框 -->
               <el-transfer v-else-if="col.componentType === 'transfer'" v-model="form[col.columnName]" :data="fieldOptions[col.columnName] || []" :props="{ label: 'label', key: 'id' }" />
-              <!-- 富文本编辑器 -->
               <Editor v-else-if="col.componentType === 'editor'" v-model="form[col.columnName]" :min-height="300" />
-              <!-- 代码编辑器 -->
               <MonacoEditor v-else-if="col.componentType === 'code-editor'" v-model="form[col.columnName]" language="javascript" height="500px" />
-              <!-- 关联字段弹窗选择 -->
               <RelatedField v-else-if="col.componentType === 'related' || col.relate || col.componentType === 'input-relate' || col.componentType === 'relate-user'" v-model="form[col.columnName]" :table-name="props.tableName" :column-name="col.columnName" :dialog-type="col.relateType || 'select'" :show-type="(col.relateType || 'select') === 'select' ? 'title' : 'table'" :placeholder="'请选择' + col.columnComment" />
-              <!-- 图片上传 -->
               <image-upload v-else-if="col.componentType === 'upload-image' || col.componentType === 'image' || col.componentType === 'image-upload'" v-model="form[col.columnName]" :action="getUploadAction()" />
-              <!-- 音频上传 -->
               <audio-upload v-else-if="col.componentType === 'audio'" v-model="form[col.columnName]" :action="getUploadAction()" />
-              <!-- 视频上传 -->
               <video-upload v-else-if="col.componentType === 'video'" v-model="form[col.columnName]" :action="getUploadAction()" />
-              <!-- 文件上传 -->
               <file-upload v-else-if="col.componentType === 'upload-file' || col.componentType === 'file' || col.componentType === 'upload'" v-model="form[col.columnName]" :action="getUploadAction()" />
-              <!-- 城市选择 -->
               <city-select v-else-if="col.componentType === 'city-select'" v-model="form[col.columnName]" :placeholder="'请选择' + col.columnComment" />
-              <!-- 部门选择 -->
               <el-cascader v-else-if="col.componentType === 'relate-dept' || col.componentType === 'dept'" v-model="form[col.columnName]" :options="fieldOptions[col.columnName] || []" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" :placeholder="'请选择' + col.columnComment" style="width: 100%" clearable />
-              <!-- 地图选择 -->
               <map-select v-else-if="col.componentType === 'map'" v-model="form[col.columnName]" :placeholder="'请选择' + col.columnComment" />
-              <!-- 默认输入框兜底 -->
               <el-input v-else v-model="form[col.columnName]" :placeholder="'请输入' + col.columnComment" />
             </template>
           </el-form-item>
@@ -308,12 +304,39 @@ const UPLOAD_COMPONENTS = ['upload', 'image-upload', 'audio', 'video']
 // 是否为只读模式 (详情及审批状态为只读)
 const isReadOnly = computed(() => innerMode.value === 'detail' || innerMode.value === 'view' || innerMode.value === 'audit')
 
-// 栅格是否独占一行
-const isFullRow = (col) => {
-  return ['textarea', 'editor', 'code-editor', 'transfer','input-realte' ,'map', ...UPLOAD_COMPONENTS].includes(col.componentType)
+// 默认独占一行的组件类型（含关联型：相关字段）
+const FULL_ROW_COMPONENT_TYPES = [
+  'textarea', 'editor', 'code-editor', 'transfer', 'map', 'remark',
+  'input-relate', 'related', 'relate-user', 'relate-dept',
+  ...UPLOAD_COMPONENTS
+]
+
+const isRelateFullRowCol = (col) => {
+  const t = col.componentType || ''
+  if (['input-relate', 'related', 'relate-user', 'relate-dept'].includes(t)) return true
+  return !!(col.relate && String(col.relate).trim())
 }
 
-// 过滤当前模式下需要展示 hometown 的字段
+/** 查看页需迁入 lc-relate-form-list 的关联表字段（不含无关联表的 dept/user 选择器） */
+const isRelateFormCol = (col) => {
+  const t = col.componentType || ''
+  if (t === 'input-relate' || t === 'related') return true
+  return !!(col.relate && String(col.relate).trim())
+}
+
+// 解析列宽：相关字段固定整行；其余优先元数据 span，否则按组件类型默认 12/24
+const getColSpan = (col) => {
+  if (isRelateFullRowCol(col)) return 24
+  if (col.span != null && col.span !== '') {
+    const n = Number(col.span)
+    if (!Number.isNaN(n) && n > 0) {
+      return Math.min(24, Math.max(1, n))
+    }
+  }
+  return FULL_ROW_COMPONENT_TYPES.includes(col.componentType) ? 24 : 12
+}
+
+// 过滤当前模式下需要展示的字段
 const activeColumns = computed(() => {
   return columns.value.filter(col => {
     if (innerMode.value === 'add' || innerMode.value === 'copy') {
@@ -325,6 +348,23 @@ const activeColumns = computed(() => {
     }
     return true
   })
+})
+
+/** 查看页基础信息：去掉关联表字段 */
+const baseInfoColumns = computed(() => activeColumns.value.filter(col => !isRelateFormCol(col)))
+
+/** 查看页可迁入相关信息 Tab 的关联字段 */
+const relateFormColumns = computed(() => activeColumns.value.filter(col => isRelateFormCol(col)))
+
+const viewActiveTab = ref('base')
+
+/** 仅 detail/view 且存在关联字段、有主记录 ID 时启用双 Tab */
+const showViewRelateTabs = computed(() => {
+  const mode = innerMode.value
+  return (mode === 'detail' || mode === 'view')
+    && relateFormColumns.value.length > 0
+    && effectiveId.value != null
+    && effectiveId.value !== ''
 })
 
 // 动态生成 Element Plus 校验规则
@@ -737,6 +777,64 @@ defineExpose({
   box-sizing: border-box;
 }
 
+/* 表格边框表单：灰底标签格 + 白底控件格 */
+.lc-form-wrapper :deep(.lc-table-form) {
+  border: 1px solid #e4e7ed;
+  border-bottom: none;
+  border-right: none;
+  background: #fff;
+}
+
+.lc-form-wrapper :deep(.lc-table-form > .el-row) {
+  margin: 0 !important;
+}
+
+.lc-form-wrapper :deep(.lc-table-form > .el-row > .el-col) {
+  padding: 0 !important;
+  border-right: 1px solid #e4e7ed;
+  border-bottom: 1px solid #e4e7ed;
+}
+
+.lc-form-wrapper :deep(.lc-table-form .el-form-item) {
+  margin-bottom: 0;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+}
+
+.lc-form-wrapper :deep(.lc-table-form .el-form-item__label) {
+  background: #f5f7fa;
+  border-right: 1px solid #e4e7ed;
+  color: #606266;
+  font-weight: 400;
+  padding: 12px 12px;
+  line-height: 1.5;
+  height: auto !important;
+  min-height: 48px;
+  white-space: normal;
+  text-align: right;
+  justify-content: flex-end;
+  align-items: center;
+  box-sizing: border-box;
+}
+
+.lc-form-wrapper :deep(.lc-table-form .el-form-item__content) {
+  background: #fff;
+  padding: 8px 12px;
+  line-height: normal;
+  align-items: center;
+  min-height: 48px;
+  box-sizing: border-box;
+}
+
+.lc-form-wrapper :deep(.lc-table-form .el-input),
+.lc-form-wrapper :deep(.lc-table-form .el-select),
+.lc-form-wrapper :deep(.lc-table-form .el-cascader),
+.lc-form-wrapper :deep(.lc-table-form .el-date-editor),
+.lc-form-wrapper :deep(.lc-table-form .el-textarea) {
+  width: 100%;
+}
+
 .text-detail {
   color: var(--el-text-color-regular);
   font-size: 14px;
@@ -785,12 +883,15 @@ defineExpose({
   padding: 6px;
 }
 
-.layout-compact :deep(.el-form-item) {
-  margin-bottom: 14px;
+.layout-compact :deep(.lc-table-form .el-form-item__label) {
+  font-size: 13px;
+  min-height: 40px;
+  padding: 8px 10px;
 }
 
-.layout-compact :deep(.el-form-item__label) {
-  font-size: 13px;
+.layout-compact :deep(.lc-table-form .el-form-item__content) {
+  min-height: 40px;
+  padding: 6px 10px;
 }
 
 .layout-compact :deep(.el-button) {
@@ -818,11 +919,27 @@ defineExpose({
   padding-top: 14px;
 }
 
-.layout-compact :deep(.el-row) {
-  margin: 0 -8px;
+/* 查看页：基础信息 / 相关信息 Tabs */
+.lc-form-view-tabs {
+  width: 100%;
 }
 
-.layout-compact :deep(.el-col) {
-  padding: 0 8px;
+.lc-form-view-tabs :deep(.el-tabs__content) {
+  overflow: visible;
+}
+
+.lc-form-view-tabs :deep(.el-tab-pane) {
+  outline: none;
+}
+
+.lc-form-relate-pane {
+  min-height: 420px;
+  height: calc(100vh - 280px);
+  max-height: 720px;
+}
+
+.lc-form-relate-pane :deep(.lc-relate-form-list-container) {
+  height: 100%;
+  min-height: 400px;
 }
 </style>

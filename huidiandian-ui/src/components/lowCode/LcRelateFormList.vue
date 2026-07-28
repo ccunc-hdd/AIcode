@@ -10,8 +10,9 @@
               :class="{ 'is-expanded': isGroupExpanded(group.key) }"
               @click="toggleNavGroup(group.key)"
             >
-              <el-icon class="relate-nav-group-arrow"><ArrowRight /></el-icon>
+              <el-icon class="relate-nav-group-icon"><component :is="getGroupIcon(group)" /></el-icon>
               <span class="relate-nav-group-label">{{ group.label }}</span>
+              <el-icon class="relate-nav-group-arrow"><ArrowDown /></el-icon>
             </div>
             <div v-show="isGroupExpanded(group.key)" class="relate-nav-group-body">
               <div
@@ -21,7 +22,7 @@
                 :class="{ 'is-active': activeTab === field.columnName }"
                 @click="activeTab = field.columnName"
               >
-                <span class="relate-nav-item-dot" />
+                <el-icon class="relate-nav-item-icon"><component :is="getFieldIcon(field)" /></el-icon>
                 <span class="relate-nav-item-text">{{ getFieldLabel(field) }}</span>
               </div>
             </div>
@@ -219,7 +220,7 @@ const getRelateIds = (fieldName) => {
 
 // 判断是否真正一对一：配置为1且实际数据≤1条（防止 selectLimit=1 但实际数据已有多条的情况）
 const isOneToOne = (field) => {
-  return field.selectLimit === 1 && getRelateIds(field.columnName).length <= 1;
+  return field.selectLimit === 1;
 };
 
 // 构建 LcList 新增表单所需的 extraFormData（建立子表→主表关联）
@@ -240,6 +241,23 @@ const getFieldLabel = (field) => {
     if (typeof custom === 'object' && custom.label) return custom.label;
   }
   return field.columnComment || field.columnName;
+};
+
+const GROUP_ICONS = ['Star', 'Flag', 'Collection', 'Menu'];
+const ITEM_ICONS = ['Document', 'Notebook', 'List', 'Tickets', 'Search', 'DataAnalysis'];
+
+const getGroupIcon = (group) => {
+  const idx = navGroups.value.findIndex(g => g.key === group.key);
+  return GROUP_ICONS[(idx < 0 ? 0 : idx) % GROUP_ICONS.length];
+};
+
+const getFieldIcon = (field) => {
+  const custom = props.customLabels[field.columnName];
+  if (custom && typeof custom === 'object' && custom.icon) {
+    return custom.icon;
+  }
+  const idx = fieldConfigs.value.findIndex(f => f.columnName === field.columnName);
+  return ITEM_ICONS[(idx < 0 ? 0 : idx) % ITEM_ICONS.length];
 };
 
 const activeField = computed(() => {
@@ -458,28 +476,28 @@ onMounted(() => {
 }
 
 .relate-nav-panel {
-  flex: 0 0 228px;
-  width: 228px;
+  flex: 0 0 240px;
+  width: 240px;
   display: flex;
   flex-direction: column;
-  background: linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%);
+  background: #f5f7fa;
   border-right: 1px solid var(--el-border-color-lighter, #ebeef5);
 }
 
 .relate-nav-header {
   flex-shrink: 0;
-  padding: 16px 18px 12px;
+  padding: 16px 16px 10px;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.08em;
-  color: #94a3b8;
+  color: #909399;
   text-transform: none;
 }
 
 .relate-nav-scroll {
   flex: 1;
   min-height: 0;
-  padding: 0 10px 14px;
+  padding: 0 12px 14px;
   overflow-y: auto;
   overflow-x: hidden;
 
@@ -487,13 +505,13 @@ onMounted(() => {
     width: 4px;
   }
   &::-webkit-scrollbar-thumb {
-    background: #cbd5e1;
+    background: #c0c4cc;
     border-radius: 2px;
   }
 }
 
 .relate-nav-group {
-  margin-bottom: 8px;
+  margin-bottom: 10px;
 
   &:last-child {
     margin-bottom: 0;
@@ -503,90 +521,100 @@ onMounted(() => {
 .relate-nav-group-title {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  font-size: 13px;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1px solid #b3d8ff;
+  background: #ecf5ff;
+  box-shadow: 0 1px 2px rgba(64, 158, 255, 0.08);
+  font-size: 14px;
   font-weight: 600;
-  color: #64748b;
+  color: #303133;
   cursor: pointer;
   user-select: none;
-  transition: color 0.2s ease, background 0.2s ease;
+  transition: border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
 
   &:hover {
-    color: var(--el-color-primary);
-    background: rgba(64, 158, 255, 0.06);
+    border-color: var(--el-color-primary);
+    box-shadow: 0 2px 6px rgba(64, 158, 255, 0.12);
   }
 
   &.is-expanded {
-    color: #334155;
-
     .relate-nav-group-arrow {
-      transform: rotate(90deg);
-      color: var(--el-color-primary);
+      transform: rotate(0deg);
     }
   }
+}
+
+.relate-nav-group-icon {
+  flex-shrink: 0;
+  font-size: 16px;
+  color: var(--el-color-primary);
 }
 
 .relate-nav-group-label {
   flex: 1;
   min-width: 0;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .relate-nav-group-arrow {
   flex-shrink: 0;
   font-size: 12px;
-  color: #94a3b8;
-  transition: transform 0.2s ease, color 0.2s ease;
+  color: #909399;
+  transform: rotate(-90deg);
+  transition: transform 0.2s ease;
 }
 
 .relate-nav-group-body {
-  padding: 2px 0 4px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+  padding-left: 16px;
 }
 
 .relate-nav-item {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 9px 12px;
-  margin-bottom: 2px;
-  border-radius: 8px;
+  padding: 12px 14px;
+  border-radius: 6px;
+  border: 1px solid #e4e7ed;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
   font-size: 13px;
-  font-weight: 500;
-  color: #64748b;
+  font-weight: 400;
+  color: #606266;
   cursor: pointer;
-  transition: color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
-  position: relative;
-
-  &:last-child {
-    margin-bottom: 0;
-  }
+  transition: color 0.2s ease, background 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
 
   &:hover {
-    color: #334155;
-    background: rgba(15, 23, 42, 0.04);
+    color: #303133;
+    border-color: #c0c4cc;
   }
 
   &.is-active {
     color: var(--el-color-primary);
-    font-weight: 600;
-    background: #fff;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+    font-weight: 500;
+    background: #ecf5ff;
+    border-color: var(--el-color-primary);
+    box-shadow: 0 1px 3px rgba(64, 158, 255, 0.12);
 
-    .relate-nav-item-dot {
-      background: var(--el-color-primary);
-      box-shadow: 0 0 0 3px rgba(64, 158, 255, 0.18);
+    .relate-nav-item-icon {
+      color: var(--el-color-primary);
     }
   }
 }
 
-.relate-nav-item-dot {
+.relate-nav-item-icon {
   flex-shrink: 0;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #cbd5e1;
-  transition: background 0.2s ease, box-shadow 0.2s ease;
+  font-size: 15px;
+  color: #909399;
+  transition: color 0.2s ease;
 }
 
 .relate-nav-item-text {
@@ -672,32 +700,6 @@ onMounted(() => {
 
   :deep(.lc-form-wrapper) {
     padding: 0;
-  }
-
-  :deep(.layout-compact .el-form-item) {
-    margin-bottom: 18px;
-  }
-
-  :deep(.layout-compact .el-form-item__label) {
-    color: #475569;
-    font-weight: 500;
-  }
-
-  :deep(.layout-compact .el-input__wrapper),
-  :deep(.layout-compact .el-textarea__inner),
-  :deep(.layout-compact .el-select__wrapper) {
-    border-radius: 8px;
-    box-shadow: 0 0 0 1px #e2e8f0 inset;
-  }
-
-  :deep(.layout-compact .el-input__wrapper:hover),
-  :deep(.layout-compact .el-select__wrapper:hover) {
-    box-shadow: 0 0 0 1px #cbd5e1 inset;
-  }
-
-  :deep(.layout-compact .el-input__wrapper.is-focus),
-  :deep(.layout-compact .el-select__wrapper.is-focused) {
-    box-shadow: 0 0 0 1px var(--el-color-primary) inset;
   }
 
   :deep(.layout-compact .form-footer-actions) {

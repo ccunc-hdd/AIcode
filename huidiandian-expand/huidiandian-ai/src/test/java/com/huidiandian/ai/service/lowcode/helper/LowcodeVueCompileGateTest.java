@@ -1675,4 +1675,70 @@ class LowcodeVueCompileGateTest {
     assertNull(LowcodeVueTextUtil.detectStatementIntrudingObjectLiterals(script));
     assertEquals(script.trim(), LowcodeVueTextUtil.repairStatementIntrudingObjectLiterals(script).trim());
   }
+
+  @Test
+  void repairTruncatedClosingsBeforeTopLevelDecl_fixesChartGenerateOptionCut() {
+    // 复现：饼图 return { tooltip } 被 SEARCH/REPLACE 截断，留下多余 }, 再接顶层 const
+    String script = """
+        const lc_lcchart_2_generateOption = data => {
+          const pieData = data.map(item => ({ name: item.n, value: item.v }));
+          if (lc_lcchart_2_prop_chartType.value === 'pie') {
+            return {
+              tooltip: {
+                trigger: 'item',
+                formatter: '{b}: {c} ({d}%)'
+              },
+              },
+                },
+                },
+        const lc_lcmessagelist_1_loading = ref(false);
+        """;
+
+    String repaired = LowcodeVueTextUtil.repairTruncatedClosingsBeforeTopLevelDecl(script);
+    assertTrue(repaired.contains("series: [{ type: 'pie'"), repaired);
+    assertTrue(repaired.contains("const lc_lcmessagelist_1_loading"), repaired);
+    long open = repaired.chars().filter(c -> c == '{').count();
+    long close = repaired.chars().filter(c -> c == '}').count();
+    assertEquals(open, close, repaired);
+    // 必须先闭合 tooltip，再写 series；否则 Vite: Unexpected token, expected ","
+    assertTrue(repaired.matches("(?s).*formatter:\\s*'\\{b\\}: \\{c\\} \\(\\{d\\}%\\)'\\s*\\},\\s*series:.*"),
+        repaired);
+    assertFalse(repaired.matches("(?s).*formatter:[^\\n]*\\n\\s*series:.*"), repaired);
+  }
+
+  @Test
+  void repairUnclosedTooltipBeforeSeries_closesTooltipObject() {
+    // 复现用户报错：tooltip 未闭合就把 series 写成下一属性 → expected ","
+    String script = """
+        const generateOption = data => {
+          const pieData = data.map(item => ({ name: item.n, value: item.v }));
+          if (chartType.value === 'pie') {
+            return {
+              tooltip: {
+                trigger: 'item',
+                formatter: '{b}: {c} ({d}%)'
+              series: [{ type: 'pie', radius: ['45%', '70%'], data: pieData }]
+            };
+          }
+        };
+        """;
+
+    String repaired = LowcodeVueTextUtil.repairUnclosedTooltipBeforeSeries(script);
+    assertTrue(repaired.matches("(?s).*formatter:\\s*'\\{b\\}: \\{c\\} \\(\\{d\\}%\\)'\\s*\\},\\s*series:.*"),
+        repaired);
+    assertFalse(repaired.matches("(?s).*formatter:[^\\n]*\\n\\s*series:.*"), repaired);
+  }
+
+  @Test
+  void repairTruncatedClosingsBeforeTopLevelDecl_keepsValidNestedObject() {
+    String script = """
+        const opts = {
+          a: {
+            b: 1
+          },
+        };
+        const next = ref(false);
+        """;
+    assertEquals(script.trim(), LowcodeVueTextUtil.repairTruncatedClosingsBeforeTopLevelDecl(script).trim());
+  }
 }

@@ -261,6 +261,20 @@ class LowcodeWriteMappingValidatorTest {
         assertEquals(12, result.getErrors().size());
     }
 
+    @Test
+    void validationResult_toUserSummary_includesIssueDetails() {
+        ValidationResult result = ValidationResult.ok();
+        result.addError(ValidationIssue.of("UNEXPECTED_RELATE_FORM_LIST", "components",
+                "standalone_form 默认不规划 lc-relate-form-list", "删除 lc-relate-form-list"));
+        result.addError(ValidationIssue.of("TABLE_NOT_IN_WHITELIST", "tableName",
+                "表名须在白名单", "改用附录 B 表名"));
+        String summary = result.toUserSummary("W1 硬校验未通过", 3);
+        assertTrue(summary.startsWith("W1 硬校验未通过"));
+        assertTrue(summary.contains("[UNEXPECTED_RELATE_FORM_LIST]"));
+        assertTrue(summary.contains("standalone_form 默认不规划 lc-relate-form-list"));
+        assertTrue(summary.contains("[TABLE_NOT_IN_WHITELIST]"));
+    }
+
     private static boolean hasErrorType(ValidationResult result, String errorType) {
         return result.getErrors().stream().anyMatch(e -> errorType.equals(e.getErrorType()));
     }

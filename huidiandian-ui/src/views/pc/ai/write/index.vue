@@ -1044,7 +1044,7 @@
             </el-tab-pane>
 
             <el-tab-pane name="modules" label="模块字段">
-              <div class="optimize-tab-hint">选择模块后点击字段，可在下方需求框插入「模块名(表名)的字段中文(字段英文)」</div>
+              <div class="optimize-tab-hint">选择模块后，在「字段信息 / 路由信息」中点击标签插入到下方需求框</div>
               <ModuleFieldInsertPanel @insert="handleOptimizeFieldInsert" />
             </el-tab-pane>
 

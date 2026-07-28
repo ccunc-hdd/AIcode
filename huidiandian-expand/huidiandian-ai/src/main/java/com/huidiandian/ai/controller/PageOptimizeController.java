@@ -450,7 +450,13 @@ public class PageOptimizeController extends BaseController {
                 }
             } catch (Exception e) {
                 log.error("Page optimization AI process error", e);
-                sseHelper.sendProgress(emitter, "error", "AI 优化过程中发生系统异常: " + e.getMessage());
+                String detail = e.getMessage();
+                StackTraceElement[] stack = e.getStackTrace();
+                if (stack != null && stack.length > 0) {
+                    detail = detail + " @" + stack[0].getClassName() + "." + stack[0].getMethodName()
+                            + ":" + stack[0].getLineNumber();
+                }
+                sseHelper.sendProgress(emitter, "error", "AI 优化过程中发生系统异常: " + detail);
             } finally {
                 try {
                     sseHelper.completeEmitter(emitter);
@@ -774,6 +780,8 @@ public class PageOptimizeController extends BaseController {
                 if (validateResult.contains("Unexpected token")) {
                     syntaxFixed = LowcodeVueTextUtil.repairDuplicateObjectPropertyLines(syntaxFixed);
                     syntaxFixed = LowcodeVueTextUtil.repairStatementIntrudingObjectLiterals(syntaxFixed);
+                    syntaxFixed = LowcodeVueTextUtil.repairTruncatedClosingsBeforeTopLevelDecl(syntaxFixed);
+                    syntaxFixed = LowcodeVueTextUtil.repairUnclosedTooltipBeforeSeries(syntaxFixed);
                 }
                 if (validateResult.contains("has already been declared")) {
                     syntaxFixed = LowcodeVueTextUtil.deduplicateConstDeclarations(syntaxFixed);

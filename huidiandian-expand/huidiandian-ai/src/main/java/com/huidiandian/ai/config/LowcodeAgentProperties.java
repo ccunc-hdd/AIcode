@@ -242,7 +242,8 @@ public class LowcodeAgentProperties {
          */
         private boolean unpackOptimizePatchMode = true;
         /**
-         * 无 TODO[unpack] 时跳过 W4（机械解包已可编辑；布局应在 W3 完成）。
+         * 无 TODO[unpack] 且无页面设计说明时跳过 W4。
+         * 有 pageDescription 时仍会执行，用于按需求做样式布局优化。
          * 配合 unpackOptimizeSkipMinChars：源码长度 &gt;= 阈值才跳过；默认 0 表示无 TODO 一律跳过。
          */
         private boolean unpackOptimizeSkipWhenNoTodos = true;

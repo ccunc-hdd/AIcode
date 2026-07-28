@@ -182,8 +182,8 @@ public class LowcodeWritePlanStepService {
                 lastError = validation.toRetryFeedback(
                         "W1 硬校验未通过，请只修正 mapping_json 中相关字段，不要重写其它部分");
                 sseHelper.sendProgress(ctx.getEmitter(), "info",
-                        "W1 硬校验未通过（第 " + (retry + 1) + " 次），共 "
-                                + validation.getErrors().size() + " 条问题，准备回灌重试");
+                        truncateForUser(validation.toUserSummary(
+                                "W1 硬校验未通过（第 " + (retry + 1) + " 次），准备回灌重试", 2), 400));
                 retry++;
                 continue;
             }
@@ -211,7 +211,7 @@ public class LowcodeWritePlanStepService {
         }
 
         long elapsed = System.currentTimeMillis() - startedAt;
-        String userMsg = "页面编排分析失败：" + summarizeForUser(lastError);
+        String userMsg = "页面编排分析失败：" + summarizeFailureForUser(lastValidation, lastError);
         log.error("W1 编排失败: {}", lastError);
         sseHelper.sendStepFailed(ctx, StepResult.STEP_W1, retry, elapsed, userMsg);
         sseHelper.completeEmitter(ctx.getEmitter());
@@ -243,16 +243,33 @@ public class LowcodeWritePlanStepService {
         return sb.toString();
     }
 
+    /**
+     * 最终失败时优先展示结构化校验项，避免只露出回灌标题「请只修正 mapping_json…」。
+     */
+    private String summarizeFailureForUser(ValidationResult lastValidation, String lastError) {
+        if (lastValidation != null && !lastValidation.isValid() && !lastValidation.getErrors().isEmpty()) {
+            return truncateForUser(lastValidation.toUserSummary("W1 硬校验未通过", 3), 500);
+        }
+        return summarizeForUser(lastError);
+    }
+
     private String summarizeForUser(String lastError) {
         if (StringUtils.isEmpty(lastError)) {
             return "未知错误";
         }
         // SSE 展示用短摘要，避免把整段回灌提示刷到前端
         String firstLine = lastError.split("\\R", 2)[0];
-        if (firstLine.length() > 200) {
-            return firstLine.substring(0, 200) + "…";
+        return truncateForUser(firstLine, 200);
+    }
+
+    private static String truncateForUser(String text, int maxLen) {
+        if (text == null || text.isEmpty()) {
+            return "未知错误";
         }
-        return firstLine;
+        if (text.length() <= maxLen) {
+            return text;
+        }
+        return text.substring(0, maxLen) + "…";
     }
 
     /**

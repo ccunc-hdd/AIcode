@@ -1092,6 +1092,70 @@ const b = [{"columnName":"title","columnComment":"标题","isInsert":1,"isDetail
   ok = ok && pass;
 }
 
+// 查看页 Tabs：baseInfoColumns 不含 RelatedField；activeColumns 仍含；保留 lc-relate-form-list
+console.log('\n==================== 查看页 baseInfoColumns / relate tabs ====================');
+{
+  const { expandStaticFormFields } = require('./unpack.js');
+  const stub = `
+<template v-if="lc_lcform_1_showViewRelateTabs">
+  <el-tabs>
+    <el-tab-pane label="基础信息" name="base">
+      <el-col v-for="col in lc_lcform_1_baseInfoColumns" :key="col.columnName" :span="12"><el-form-item /></el-col>
+    </el-tab-pane>
+    <el-tab-pane label="相关信息" name="relate">
+      <lc-relate-form-list :table-name="lc_lcform_1_prop_tableName" :id="lc_lcform_1_effectiveId" />
+    </el-tab-pane>
+  </el-tabs>
+</template>
+<el-form v-else>
+  <el-col v-for="col in lc_lcform_1_activeColumns" :key="col.columnName" :span="12"><el-form-item /></el-col>
+</el-form>`;
+  const cols = [
+    { columnName: 'title', columnComment: '标题', componentType: 'input', isInsert: 1, isDetail: 1, sortOrder: 1 },
+    { columnName: 'rel_a', columnComment: '关联A', componentType: 'input-relate', relate: 'lc_a', isInsert: 1, isDetail: 1, sortOrder: 2 },
+    { columnName: 'dept_id', columnComment: '部门', componentType: 'relate-dept', isInsert: 1, isDetail: 1, sortOrder: 3 },
+  ];
+  const out = expandStaticFormFields(stub, 'lc_lcform_1_', cols);
+  const basePane = (out.match(/label="基础信息"[\s\S]*?<\/el-tab-pane>/) || [''])[0];
+  const editForm = (out.match(/<el-form v-else>[\s\S]*$/ ) || [''])[0];
+  const pass = /lc-relate-form-list/.test(out)
+    && /prop="title"/.test(basePane)
+    && /prop="dept_id"/.test(basePane)
+    && !/prop="rel_a"/.test(basePane)
+    && !/RelatedField[\s\S]*rel_a|column-name="rel_a"/.test(basePane)
+    && /column-name="rel_a"/.test(editForm)
+    && /prop="title"/.test(editForm)
+    && !/v-for="col in lc_lcform_1_baseInfoColumns"/.test(out)
+    && !/v-for="col in lc_lcform_1_activeColumns"/.test(out);
+  if (!pass) {
+    console.error('[FAIL] 查看页 baseInfo 应过滤关联字段，编辑分支保留 RelatedField');
+    console.error('basePane has rel_a=', /prop="rel_a"/.test(basePane), 'edit has RF=', /column-name="rel_a"/.test(editForm));
+    ok = false;
+  } else {
+    console.log('[OK] 查看页 baseInfoColumns 过滤关联字段，activeColumns 保留 RelatedField');
+  }
+}
+
+// 相关字段（RelatedField / input-relate）解包后必须 span=24，即使元数据 span=12
+console.log('\n==================== RelatedField 整行 span ====================');
+{
+  const { expandStaticFormFields } = require('./unpack.js');
+  const stub = '<el-col v-for="col in lc_lcform_1_activeColumns" :key="col.columnName" :span="getColSpan(col)"><el-form-item /></el-col>';
+  const out = expandStaticFormFields(stub, 'lc_lcform_1_', [
+    { columnName: 'title', columnComment: '标题', componentType: 'input', isInsert: 1, isDetail: 1, sortOrder: 1 },
+    { columnName: 'rel_a', columnComment: '关联A', componentType: 'input-relate', relate: 'lc_a', span: 12, isInsert: 1, isDetail: 1, sortOrder: 2 },
+    { columnName: 'rel_b', columnComment: '关联B', componentType: 'input-relate', relate: 'lc_b', isInsert: 1, isDetail: 1, sortOrder: 3 },
+  ]);
+  const spans = [...out.matchAll(/:span="(\d+)"/g)].map((m) => m[1]);
+  const pass = spans[0] === '12' && spans[1] === '24' && spans[2] === '24' && /RelatedField/.test(out);
+  if (!pass) {
+    console.error('[FAIL] RelatedField 解包后应占一整行, spans=', spans);
+    ok = false;
+  } else {
+    console.log('[OK] RelatedField 解包后 span=24（含历史 span=12）');
+  }
+}
+
 console.log('\n==================== 结果 ====================');
 console.log(ok ? 'ALL PASS' : 'SOME FAILED');
 process.exit(ok ? 0 : 1);

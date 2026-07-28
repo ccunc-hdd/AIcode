@@ -18,30 +18,65 @@
       <el-button type="primary" plain @click="openModulePicker">选择模块</el-button>
     </div>
 
-    <div v-if="moduleColumnGroups.length" v-loading="columnsLoading" class="module-fields-panel">
-      <div v-for="group in moduleColumnGroups" :key="group.moduleId" class="module-field-group">
-        <div class="module-field-group-title">
-          {{ group.moduleName }}
-          <span class="module-field-table">({{ group.tableName }})</span>
-        </div>
-        <div class="module-field-tags">
-          <el-tag
-            v-for="col in group.columns"
-            :key="`${group.moduleId}-${col.columnName}`"
-            type="info"
-            class="field-tag"
-            :title="fieldTagTitle(group, col)"
-            @mousedown.prevent
-            @click="emitInsert(group, col)"
-          >
-            {{ fieldTagLabel(col) }}
-          </el-tag>
-          <span v-if="!group.columns.length" class="module-placeholder">该模块暂无字段</span>
-        </div>
-      </div>
-    </div>
-    <div v-if="moduleColumnGroups.length" class="field-hint">
-      点击字段可插入「模块名(表名)的字段中文(字段英文)」到下方需求说明中
+    <div v-if="moduleColumnGroups.length" v-loading="panelLoading" class="module-meta-panel">
+      <el-tabs v-model="activeMetaTab" class="module-meta-tabs">
+        <el-tab-pane label="字段信息" name="fields">
+          <div class="module-fields-panel">
+            <div v-for="group in moduleColumnGroups" :key="`fields-${group.moduleId}`" class="module-field-group">
+              <div class="module-field-group-title">
+                {{ group.moduleName }}
+                <span class="module-field-table">({{ group.tableName }})</span>
+              </div>
+              <div class="module-field-tags">
+                <el-tag
+                  v-for="col in group.columns"
+                  :key="`${group.moduleId}-${col.columnName}`"
+                  type="info"
+                  class="field-tag"
+                  :title="fieldTagTitle(group, col)"
+                  @mousedown.prevent
+                  @click="emitFieldInsert(group, col)"
+                >
+                  {{ fieldTagLabel(col) }}
+                </el-tag>
+                <span v-if="!group.columns.length" class="module-placeholder">该模块暂无字段</span>
+              </div>
+            </div>
+          </div>
+          <div class="field-hint">
+            点击字段可插入「模块名(表名)的字段中文(字段英文)」到下方需求说明中
+          </div>
+        </el-tab-pane>
+
+        <el-tab-pane label="路由信息" name="routes">
+          <div class="module-fields-panel">
+            <div v-for="group in moduleColumnGroups" :key="`routes-${group.moduleId}`" class="module-field-group">
+              <div class="module-field-group-title">
+                {{ group.moduleName }}
+                <span class="module-field-table">({{ group.tableName }})</span>
+              </div>
+              <div class="module-field-tags">
+                <el-tag
+                  v-for="route in group.routes"
+                  :key="`${group.moduleId}-${route.routePath}`"
+                  type="success"
+                  class="field-tag"
+                  :title="route.routePath"
+                  @mousedown.prevent
+                  @click="emitRouteInsert(route)"
+                >
+                  {{ route.pageName }}
+                  <span class="route-path-text">({{ route.routePath }})</span>
+                </el-tag>
+                <span v-if="!group.routes.length" class="module-placeholder">该模块暂无页面路由</span>
+              </div>
+            </div>
+          </div>
+          <div class="field-hint">
+            点击路由可插入「页面名(路由路径)」到下方需求说明中
+          </div>
+        </el-tab-pane>
+      </el-tabs>
     </div>
 
     <el-dialog
@@ -102,17 +137,21 @@
 <script setup>
 import { ref, reactive, computed, nextTick, getCurrentInstance } from 'vue';
 import { listModelTable, listModelColumnWithParam } from '@/api/lowCode/model';
+import { listPageSource } from '@/api/lowCode/dynamicPage';
 
 const emit = defineEmits(['insert']);
 const { proxy } = getCurrentInstance();
 
-const columnsLoading = ref(false);
+const panelLoading = ref(false);
+const activeMetaTab = ref('fields');
 const moduleOptions = ref([]);
 const moduleTableRef = ref(null);
 const selectedModuleIds = ref([]);
 const selectedModuleCache = reactive({});
 /** @type {Record<string, Array>} */
 const moduleColumnsMap = reactive({});
+/** @type {Record<string, Array>} */
+const moduleRoutesMap = reactive({});
 
 const modulePicker = reactive({
   open: false,
@@ -136,7 +175,8 @@ const moduleColumnGroups = computed(() => {
     moduleId: mod.id,
     moduleName: mod.moduleName || '',
     tableName: mod.tableName || '',
-    columns: moduleColumnsMap[mod.id] || []
+    columns: moduleColumnsMap[mod.id] || [],
+    routes: moduleRoutesMap[mod.id] || []
   }));
 });
 
@@ -173,7 +213,7 @@ function onModuleTableSelectionChange(rows) {
 function confirmModulePicker() {
   selectedModuleIds.value = [...modulePicker.selectedIds];
   modulePicker.open = false;
-  loadSelectedModuleColumns();
+  loadSelectedModuleMeta();
 }
 
 function removeSelectedModule(moduleId) {
@@ -181,29 +221,88 @@ function removeSelectedModule(moduleId) {
   modulePicker.selectedIds = modulePicker.selectedIds.filter(id => id !== moduleId);
   delete selectedModuleCache[moduleId];
   delete moduleColumnsMap[moduleId];
+  delete moduleRoutesMap[moduleId];
 }
 
-async function loadSelectedModuleColumns() {
-  const ids = [...selectedModuleIds.value];
+function pruneModuleMaps(ids) {
   Object.keys(moduleColumnsMap).forEach(id => {
     if (!ids.includes(id) && !ids.includes(Number(id))) {
       delete moduleColumnsMap[id];
     }
   });
+  Object.keys(moduleRoutesMap).forEach(id => {
+    if (!ids.includes(id) && !ids.includes(Number(id))) {
+      delete moduleRoutesMap[id];
+    }
+  });
+}
+
+/** 按模块表名 + pageCode 组装动态页路由（与发布逻辑一致） */
+function buildRoutePath(page, tableName) {
+  const moduleName = page?.modelTableName || tableName || page?.pageCategory || 'default';
+  let routePath = `/dynamic/${moduleName}/${page.pageCode}`;
+  if (page.terminalType === 'mobile') {
+    routePath = `/mobile${routePath}`;
+  }
+  return routePath;
+}
+
+function normalizePageRoutes(pages, tableName) {
+  const list = Array.isArray(pages) ? pages : [];
+  const seen = new Set();
+  const routes = [];
+  list.forEach((page) => {
+    if (!page?.pageCode) return;
+    const routePath = buildRoutePath(page, tableName);
+    if (seen.has(routePath)) return;
+    seen.add(routePath);
+    const terminalLabel = page.terminalType === 'mobile' ? '移动端' : '电脑端';
+    const pageName = page.pageName || page.pageCode;
+    routes.push({
+      pageCode: page.pageCode,
+      pageName: `${pageName}·${terminalLabel}`,
+      terminalType: page.terminalType || 'pc',
+      routePath
+    });
+  });
+  return routes;
+}
+
+async function loadSelectedModuleMeta() {
+  const ids = [...selectedModuleIds.value];
+  pruneModuleMaps(ids);
   if (!ids.length) return;
 
-  columnsLoading.value = true;
+  panelLoading.value = true;
   try {
     await Promise.all(ids.map(async (moduleId) => {
-      if (moduleColumnsMap[moduleId]?.length) return;
-      const res = await listModelColumnWithParam({ tableId: moduleId });
-      moduleColumnsMap[moduleId] = res.data?.records || res.rows || [];
+      const mod = selectedModuleCache[moduleId] || {};
+      const tasks = [];
+
+      if (!moduleColumnsMap[moduleId]) {
+        tasks.push(
+          listModelColumnWithParam({ tableId: moduleId }).then((res) => {
+            moduleColumnsMap[moduleId] = res.data?.records || res.rows || [];
+          })
+        );
+      }
+
+      if (!moduleRoutesMap[moduleId]) {
+        tasks.push(
+          listPageSource({ modelId: moduleId }).then((res) => {
+            const pages = res.rows || res.data?.records || res.data || [];
+            moduleRoutesMap[moduleId] = normalizePageRoutes(pages, mod.tableName);
+          })
+        );
+      }
+
+      await Promise.all(tasks);
     }));
   } catch (e) {
-    console.error('加载模块字段失败', e);
-    proxy.$modal.msgError('加载模块字段失败');
+    console.error('加载模块字段/路由失败', e);
+    proxy.$modal.msgError('加载模块字段或路由失败');
   } finally {
-    columnsLoading.value = false;
+    panelLoading.value = false;
   }
 }
 
@@ -240,10 +339,17 @@ function buildInsertText(group, col) {
   return modPart ? `${modPart}的${fieldPart}` : fieldPart;
 }
 
-function emitInsert(group, col) {
+function emitFieldInsert(group, col) {
   const insertText = buildInsertText(group, col);
   if (!insertText) return;
   emit('insert', insertText);
+}
+
+/** 插入「页面名(路由路径)」，与提示词中详情页路由列表格式一致 */
+function emitRouteInsert(route) {
+  if (!route?.routePath) return;
+  const name = (route.pageName || route.pageCode || '').trim();
+  emit('insert', name ? `${name}(${route.routePath})` : route.routePath);
 }
 
 function handleModulePickerQuery() {
@@ -296,6 +402,7 @@ function reset() {
   modulePicker.selectedIds = [];
   Object.keys(selectedModuleCache).forEach(k => delete selectedModuleCache[k]);
   Object.keys(moduleColumnsMap).forEach(k => delete moduleColumnsMap[k]);
+  Object.keys(moduleRoutesMap).forEach(k => delete moduleRoutesMap[k]);
 }
 
 defineExpose({ reset });
@@ -327,15 +434,28 @@ defineExpose({ reset });
   line-height: 20px;
 }
 
+.module-meta-panel {
+  margin-top: 10px;
+}
+
+.module-meta-tabs :deep(.el-tabs__header) {
+  margin-bottom: 8px;
+}
+
+.module-meta-tabs :deep(.el-tabs__item) {
+  font-size: 13px;
+  height: 32px;
+  line-height: 32px;
+}
+
 .module-fields-panel {
   width: 100%;
-  max-height: 220px;
+  max-height: 260px;
   overflow-y: auto;
   border: 1px solid #ebeef5;
   border-radius: 4px;
   background: #fafbfc;
   padding: 10px 12px;
-  margin-top: 10px;
 }
 
 .module-field-group + .module-field-group {
@@ -361,6 +481,12 @@ defineExpose({ reset });
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.route-path-text {
+  margin-left: 4px;
+  opacity: 0.85;
+  font-weight: 400;
 }
 
 .field-tag {

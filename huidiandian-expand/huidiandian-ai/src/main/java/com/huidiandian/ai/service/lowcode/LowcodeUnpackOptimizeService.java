@@ -43,6 +43,10 @@ public class LowcodeUnpackOptimizeService {
             + "只输出 SEARCH/REPLACE 差异块，格式与「页面优化」相同："
             + "\n<<<<<<< SEARCH\n(源码原文片段)\n=======\n(替换后片段)\n>>>>>>> REPLACE"
             + "\n重点收尾 TODO[unpack] 与未串联交互；布局壳已在 W3 完成，勿整页重排。";
+    private static final String STYLE_LAYOUT_HINT = "\n\n【样式布局优化 — 强制】"
+            + "请严格依据「页面设计说明」优化区块排版、间距留白、对齐关系、视觉层级与整体美观度；"
+            + "保持业务逻辑、字段绑定、接口调用、按钮行为和数据服务不变，不要新增或删除业务功能。"
+            + "优先用 SEARCH/REPLACE 调整 template 结构与 <style scoped>（.el-* 须 :deep() 穿透）。";
 
     @Autowired
     private LowcodeAgentLlmClient agentLlmClient;
@@ -82,18 +86,20 @@ public class LowcodeUnpackOptimizeService {
 
         LowcodeAgentProperties.Write writeCfg = agentProperties.getWrite();
         String unpackContext = extractUnpackContext(unpackedCode);
-        if (shouldSkipOptimize(unpackedCode, unpackContext, writeCfg)) {
-            log.info("W4 跳过：无 TODO[unpack]（源码 {} 字符，阈值 {}）", unpackedCode.length(),
+        boolean hasUnpackTodos = unpackContext.contains("待处理 TODO[unpack]");
+        String pageDescription = resolvePageDescription(ctx);
+        if (shouldSkipOptimize(ctx, unpackedCode, unpackContext, writeCfg)) {
+            log.info("W4 跳过：无 TODO[unpack] 且无页面设计说明（源码 {} 字符，阈值 {}）", unpackedCode.length(),
                     writeCfg.getUnpackOptimizeSkipMinChars());
             sseHelper.sendProgress(ctx.getEmitter(), "info",
-                    "解包完成，已跳过 AI 优化（无待处理 TODO，可稍后手动「页面优化」）。");
+                    "解包完成，已跳过 AI 优化（无待处理 TODO 且无页面设计说明，可稍后手动「页面优化」）。");
             return LowcodeVueTextUtil.rewriteRelativeVueComponentImports(unpackedCode);
         }
 
         String fieldMappingJson = (fieldMapping != null && !fieldMapping.isEmpty())
                 ? JSON.toJSONString(fieldMapping) : "";
         String detailTemplates = resolveDetailTemplates(ctx);
-        String compactRequirement = resolveRequirement(requirement, writeCfg);
+        String compactRequirement = resolveRequirement(ctx, requirement, writeCfg);
         String originalStyleBlocks = writeCfg.isUnpackOptimizeStripStyle()
                 ? LowcodeVueTextUtil.extractStyleBlocksRaw(unpackedCode) : "";
         String promptSource = writeCfg.isUnpackOptimizeStripStyle()
@@ -112,11 +118,17 @@ public class LowcodeUnpackOptimizeService {
             systemPrompt = systemPrompt + "\n\n【本次强制增量模式】禁止输出完整 Vue 源码；"
                     + "只输出一个或多个 SEARCH/REPLACE 块。不要输出解释文字。";
         }
+        if (!hasUnpackTodos && StringUtils.isNotEmpty(pageDescription)) {
+            baseUserPrompt += STYLE_LAYOUT_HINT;
+        }
 
         sseHelper.sendProgress(ctx.getEmitter(), "progress",
                 patchMode
-                        ? ("正在调用大模型增量收尾（源码约 " + promptSource.length()
-                                + " 字符，SEARCH/REPLACE；大页可能需数分钟，请稍候）...")
+                        ? (hasUnpackTodos
+                                ? ("正在调用大模型增量收尾（源码约 " + promptSource.length()
+                                        + " 字符，SEARCH/REPLACE；大页可能需数分钟，请稍候）...")
+                                : ("正在按页面设计说明优化样式布局（源码约 " + promptSource.length()
+                                        + " 字符，SEARCH/REPLACE；大页可能需数分钟，请稍候）..."))
                         : ("正在按页面需求优化解包后的源码（约 " + promptSource.length() + " 字符）..."));
 
         int maxRetry = Math.max(0, writeCfg.getUnpackOptimizeMaxRetry());
@@ -219,7 +231,7 @@ public class LowcodeUnpackOptimizeService {
         return vueCode;
     }
 
-    private boolean shouldSkipOptimize(String unpackedCode, String unpackContext,
+    private boolean shouldSkipOptimize(LowcodeConversionContext ctx, String unpackedCode, String unpackContext,
             LowcodeAgentProperties.Write writeCfg) {
         if (!writeCfg.isUnpackOptimizeSkipWhenNoTodos()) {
             return false;
@@ -227,35 +239,56 @@ public class LowcodeUnpackOptimizeService {
         if (unpackContext.contains("待处理 TODO[unpack]")) {
             return false;
         }
-        // 默认 skipMinChars=0：无 TODO 一律跳过，避免对中等页面也跑整页/补丁 LLM
+        if (StringUtils.isNotEmpty(resolvePageDescription(ctx))) {
+            return false;
+        }
+        // 默认 skipMinChars=0：无 TODO 且无页面设计说明时跳过，避免对中等页面也跑整页/补丁 LLM
         return unpackedCode.length() >= writeCfg.getUnpackOptimizeSkipMinChars();
     }
 
-    private String resolveRequirement(String requirement, LowcodeAgentProperties.Write writeCfg) {
+    private String resolveRequirement(LowcodeConversionContext ctx, String requirement,
+            LowcodeAgentProperties.Write writeCfg) {
+        StringBuilder sb = new StringBuilder();
         if (StringUtils.isEmpty(requirement)) {
-            return "（无额外需求，请收尾 TODO[unpack] 并串联交互）";
+            sb.append("（无 W1 编排摘要，请收尾 TODO[unpack] 并串联交互）");
+        } else if (!writeCfg.isUnpackOptimizeCompactRequirement()) {
+            sb.append(requirement);
+        } else {
+            JSONObject mapping = analysisValidator.extractMappingJson(requirement);
+            if (mapping == null || mapping.isEmpty()) {
+                sb.append(truncateText(requirement, 4000));
+            } else {
+                JSONObject compact = new JSONObject();
+                putIfPresent(compact, "pageType", mapping.getString("pageType"));
+                putIfPresent(compact, "layoutShell", mapping.getString("layoutShell"));
+                putIfPresent(compact, "layoutNotes", mapping.getString("layoutNotes"));
+                if (mapping.containsKey("layoutZones")) {
+                    compact.put("layoutZones", mapping.get("layoutZones"));
+                }
+                if (mapping.containsKey("visualStyle")) {
+                    compact.put("visualStyle", mapping.get("visualStyle"));
+                }
+                if (mapping.containsKey("components")) {
+                    compact.put("components", mapping.get("components"));
+                }
+                sb.append("W1 编排摘要（完整 analysis 已压缩）：\n").append(compact.toJSONString());
+            }
         }
-        if (!writeCfg.isUnpackOptimizeCompactRequirement()) {
-            return requirement;
+        String pageDescription = resolvePageDescription(ctx);
+        if (StringUtils.isNotEmpty(pageDescription)) {
+            if (sb.length() > 0) {
+                sb.append("\n\n");
+            }
+            sb.append("### 页面设计说明（样式布局须对齐）\n").append(pageDescription.trim());
         }
-        JSONObject mapping = analysisValidator.extractMappingJson(requirement);
-        if (mapping == null || mapping.isEmpty()) {
-            return truncateText(requirement, 4000);
+        return sb.toString();
+    }
+
+    private static String resolvePageDescription(LowcodeConversionContext ctx) {
+        if (ctx == null || ctx.getSource() == null) {
+            return "";
         }
-        JSONObject compact = new JSONObject();
-        putIfPresent(compact, "pageType", mapping.getString("pageType"));
-        putIfPresent(compact, "layoutShell", mapping.getString("layoutShell"));
-        putIfPresent(compact, "layoutNotes", mapping.getString("layoutNotes"));
-        if (mapping.containsKey("layoutZones")) {
-            compact.put("layoutZones", mapping.get("layoutZones"));
-        }
-        if (mapping.containsKey("visualStyle")) {
-            compact.put("visualStyle", mapping.get("visualStyle"));
-        }
-        if (mapping.containsKey("components")) {
-            compact.put("components", mapping.get("components"));
-        }
-        return "W1 编排摘要（完整 analysis 已压缩）：\n" + compact.toJSONString();
+        return ctx.getSource().getPageDescription();
     }
 
     private static void putIfPresent(JSONObject target, String key, String value) {

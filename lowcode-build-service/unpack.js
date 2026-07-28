@@ -110,7 +110,20 @@ function __unpackIsOptionsFieldList(col) {
 }
 function __unpackIsFullRow(col) {
   const t = (col && col.componentType) || '';
-  return ['textarea', 'editor', 'code-editor', 'transfer', 'input-realte', 'map', 'upload', 'image-upload', 'audio', 'video', 'upload-image', 'image', 'upload-file', 'file'].includes(t);
+  if (['input-relate', 'related', 'relate-user', 'relate-dept'].includes(t)) return true;
+  if (col && col.relate && String(col.relate).trim()) return true;
+  return ['textarea', 'editor', 'code-editor', 'transfer', 'map', 'remark', 'upload', 'image-upload', 'audio', 'video', 'upload-image', 'image', 'upload-file', 'file'].includes(t);
+}
+function __unpackGetColSpan(col) {
+  const t = (col && col.componentType) || '';
+  // 相关字段一律整行（忽略历史 span=12）
+  if (['input-relate', 'related', 'relate-user', 'relate-dept'].includes(t)) return 24;
+  if (col && col.relate && String(col.relate).trim()) return 24;
+  if (col && col.span != null && col.span !== '') {
+    const n = Number(col.span);
+    if (!Number.isNaN(n) && n > 0) return Math.min(24, Math.max(1, n));
+  }
+  return __unpackIsFullRow(col) ? 24 : 12;
 }
 function __unpackResolveRecordId(id) {
   if (id == null || id === '') return id;
@@ -136,6 +149,7 @@ const SHARED_HELPER_ALIAS = {
   getButtonType: '__unpackGetButtonType',
   getButtonIcon: '__unpackGetButtonIcon',
   isFullRow: '__unpackIsFullRow',
+  getColSpan: '__unpackGetColSpan',
   resolveRecordId: '__unpackResolveRecordId',
   resolveMode: '__unpackResolveMode',
 };
@@ -585,7 +599,7 @@ function inferLcFormPropExpr(propName, propDefault) {
   }
   if (propName === 'mode') {
     const fallback = propDefault || "'add'";
-    return `(typeof formMode !== 'undefined' ? formMode : ((typeof route !== 'undefined' && route.query?.mode) || (((typeof recordId !== 'undefined' && unref(recordId)) || (typeof activeId !== 'undefined' && unref(activeId))) ? 'view' : ${fallback}))))`;
+    return `(typeof formMode !== 'undefined' ? formMode : ((typeof route !== 'undefined' && route.query?.mode) || (((typeof recordId !== 'undefined' && unref(recordId)) || (typeof activeId !== 'undefined' && unref(activeId))) ? 'view' : ${fallback})))`;
   }
   if (propName === 'extraData') {
     return resolveLcFormExtraDataExpr('extraData');
@@ -1275,10 +1289,39 @@ function sortColumns(columns) {
   return [...(columns || [])].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
 }
 
+function isRelateFullRowCol(col) {
+  const t = (col && col.componentType) || '';
+  if (['input-relate', 'related', 'relate-user', 'relate-dept'].includes(t)) return true;
+  return !!(col && col.relate && String(col.relate).trim());
+}
+
+/** 查看页迁入 lc-relate-form-list 的字段（不含无关联表的 dept/user 选择器） */
+function isRelateFormCol(col) {
+  const t = (col && col.componentType) || '';
+  if (t === 'input-relate' || t === 'related') return true;
+  return !!(col && col.relate && String(col.relate).trim());
+}
+
 function isFormFullRow(col) {
+  // 相关字段（RelatedField）一律整行，不受历史 span=12 影响
+  if (isRelateFullRowCol(col)) return true;
   const t = col.componentType || '';
-  return ['textarea', 'editor', 'code-editor', 'transfer', 'input-realte', 'map',
+  if (col.span != null && col.span !== '') {
+    const n = Number(col.span);
+    if (!Number.isNaN(n) && n > 0) return n >= 24;
+  }
+  return ['textarea', 'editor', 'code-editor', 'transfer', 'map', 'remark',
     'upload', 'image-upload', 'audio', 'video', 'upload-image', 'image', 'upload-file', 'file'].includes(t);
+}
+
+/** 解析表单列宽：相关字段固定 24；其余优先元数据 span，再按组件类型默认 12/24 */
+function resolveFormSpan(col) {
+  if (isRelateFullRowCol(col)) return 24;
+  if (col.span != null && col.span !== '') {
+    const n = Number(col.span);
+    if (!Number.isNaN(n) && n > 0) return Math.min(24, Math.max(1, n));
+  }
+  return isFormFullRow(col) ? 24 : 12;
 }
 
 /**
@@ -1413,22 +1456,25 @@ function renderFormFieldControl(prefix, col) {
 }
 
 /**
- * 将 lc-form 中 activeColumns 的 v-for 展开为独立表单项（字面量 label/prop）。
+ * 将 lc-form 中指定列集合的 v-for 展开为独立表单项（字面量 label/prop）。
+ * @param {string} columnsProp 如 'activeColumns' / 'baseInfoColumns'
  */
-function expandStaticFormFields(html, prefix, columns) {
-  if (!html || !columns || !columns.length) return html;
+function expandFormColumnsVFor(html, prefix, columnsProp, columns) {
+  if (!html) return html;
   const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const propEsc = String(columnsProp || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const vforRe = new RegExp(
-    `<el-col\\s[^>]*v-for="col in ${esc}activeColumns"[^>]*>[\\s\\S]*?<\\/el-col>`,
+    `<el-col\\s[^>]*v-for="col in ${esc}${propEsc}"[^>]*>[\\s\\S]*?<\\/el-col>`,
     'm'
   );
   if (!vforRe.test(html)) return html;
-  const sorted = sortColumns(columns);
+  const list = Array.isArray(columns) ? columns : [];
+  const sorted = sortColumns(list);
   const parts = sorted.map((col) => {
     if (!col || !col.columnName) return '';
     const visible = formModeVisibleExpr(prefix, col);
     if (visible === false) return '';
-    const span = isFormFullRow(col) ? 24 : 12;
+    const span = resolveFormSpan(col);
     const label = escapeHtmlAttr(col.columnComment || col.columnName);
     return `<el-col :span="${span}"${vIfAttr(visible)}>
           <el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}">
@@ -1437,6 +1483,18 @@ function expandStaticFormFields(html, prefix, columns) {
         </el-col>`;
   }).filter(Boolean).join('\n        ');
   return html.replace(vforRe, parts);
+}
+
+/**
+ * 将 lc-form 中 activeColumns / baseInfoColumns 的 v-for 展开为独立表单项。
+ * baseInfoColumns 会过滤掉关联表字段（查看页基础信息 Tab）。
+ */
+function expandStaticFormFields(html, prefix, columns) {
+  if (!html || !columns || !columns.length) return html;
+  let out = expandFormColumnsVFor(html, prefix, 'activeColumns', columns);
+  const baseCols = columns.filter((c) => c && !isRelateFormCol(c));
+  out = expandFormColumnsVFor(out, prefix, 'baseInfoColumns', baseCols);
+  return out;
 }
 
 function renderListQueryControl(prefix, col) {
@@ -1900,7 +1958,7 @@ function finalizeStaticFieldExpansion(vueSource, tableMetadata) {
     || (descriptor.script && descriptor.script.content)
     || '';
 
-  const formPrefixRe = /v-for="col in (lc_lcform_\d+_)activeColumns"/g;
+  const formPrefixRe = /v-for="col in (lc_lcform_\d+_)(?:activeColumns|baseInfoColumns)"/g;
   const formPrefixes = new Set();
   let fm;
   while ((fm = formPrefixRe.exec(html))) {
@@ -1982,34 +2040,54 @@ function detectRelatePrefixForList(scriptText, listPrefix) {
 
 function expandSharedRelateFormFields(html, formPrefix, relatePrefix, relateFields, columnsMap) {
   const esc = formPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const vforRe = new RegExp(
-    `<el-col\\s[^>]*v-for="col in ${esc}activeColumns"[^>]*>[\\s\\S]*?<\\/el-col>`,
-    'm'
-  );
-  if (!vforRe.test(html)) return html;
-  const parts = [];
-  for (const rf of relateFields) {
-    const tab = String(rf.columnName || '').trim();
-    const relate = String(rf.relate || '').trim();
-    if (!tab || !relate) continue;
-    const cols = sortColumns(columnsMap[relate] || rf.subColumns || []);
-    for (const col of cols) {
-      if (!col || !col.columnName) continue;
-      const modeVis = formModeVisibleExpr(formPrefix, col);
-      if (modeVis === false) continue;
-      const span = isFormFullRow(col) ? 24 : 12;
-      const label = escapeHtmlAttr(col.columnComment || col.columnName);
-      const tabGate = `${relatePrefix}activeTab === '${escapeJsStr(tab)}'`;
-      const visible = modeVis ? `(${tabGate}) && (${modeVis})` : tabGate;
-      parts.push(`<el-col :span="${span}"${vIfAttr(visible)}>
+
+  const buildParts = (filterFn) => {
+    const parts = [];
+    for (const rf of relateFields) {
+      const tab = String(rf.columnName || '').trim();
+      const relate = String(rf.relate || '').trim();
+      if (!tab || !relate) continue;
+      const cols = sortColumns(columnsMap[relate] || rf.subColumns || []).filter((c) => c && (!filterFn || filterFn(c)));
+      for (const col of cols) {
+        if (!col || !col.columnName) continue;
+        const modeVis = formModeVisibleExpr(formPrefix, col);
+        if (modeVis === false) continue;
+        const span = resolveFormSpan(col);
+        const label = escapeHtmlAttr(col.columnComment || col.columnName);
+        const tabGate = `${relatePrefix}activeTab === '${escapeJsStr(tab)}'`;
+        const visible = modeVis ? `(${tabGate}) && (${modeVis})` : tabGate;
+        parts.push(`<el-col :span="${span}"${vIfAttr(visible)}>
                           <el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}">
                             ${renderFormFieldControl(formPrefix, col)}
                           </el-form-item>
                         </el-col>`);
+      }
+    }
+    return parts;
+  };
+
+  let out = html;
+  const activeRe = new RegExp(
+    `<el-col\\s[^>]*v-for="col in ${esc}activeColumns"[^>]*>[\\s\\S]*?<\\/el-col>`,
+    'm'
+  );
+  if (activeRe.test(out)) {
+    const parts = buildParts(null);
+    if (parts.length) {
+      out = out.replace(activeRe, parts.join('\n                        '));
     }
   }
-  if (!parts.length) return html;
-  return html.replace(vforRe, parts.join('\n                        '));
+
+  const baseRe = new RegExp(
+    `<el-col\\s[^>]*v-for="col in ${esc}baseInfoColumns"[^>]*>[\\s\\S]*?<\\/el-col>`,
+    'm'
+  );
+  if (baseRe.test(out)) {
+    const parts = buildParts((c) => !isRelateFormCol(c));
+    out = out.replace(baseRe, parts.join('\n                        '));
+  }
+
+  return out;
 }
 
 function expandSharedRelateListFields(html, listPrefix, relatePrefix, relateFields, columnsMap) {

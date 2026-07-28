@@ -1,6 +1,7 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -329,6 +330,10 @@ public final class LowcodeVueTextUtil {
         normalized = repairOrphanFormReactiveOpenings(normalized);
         normalized = repairDuplicateObjectPropertyLines(normalized);
         normalized = repairStatementIntrudingObjectLiterals(normalized);
+        // SEARCH/REPLACE 截断函数体后留下多余 }, 再接顶层 const
+        normalized = repairTruncatedClosingsBeforeTopLevelDecl(normalized);
+        // 饼图 tooltip 未闭合就写 series → Vite Unexpected token, expected ","
+        normalized = repairUnclosedTooltipBeforeSeries(normalized);
         normalized = deduplicateConstDeclarations(normalized);
         // 解包列表 getList 内请求参数局部变量被误删时补回
         normalized = repairMissingGetListSearchParams(normalized);
@@ -1481,22 +1486,41 @@ public final class LowcodeVueTextUtil {
     }
 
     private static String removeRanges(String text, int s1, int e1, int s2, int e2) {
-        if (s1 < 0 && s2 < 0) {
+        List<int[]> ranges = new ArrayList<>(2);
+        addValidRange(ranges, text, s1, e1);
+        addValidRange(ranges, text, s2, e2);
+        if (ranges.isEmpty()) {
             return text;
         }
-        if (s1 >= 0 && s2 >= 0) {
-            if (s1 < s2) {
-                String step1 = text.substring(0, s2) + text.substring(e2);
-                return step1.substring(0, s1) + step1.substring(e1);
+        // 合并重叠/相邻区间，再从后往前删除，避免旧下标越界
+        ranges.sort(Comparator.comparingInt(a -> a[0]));
+        List<int[]> merged = new ArrayList<>();
+        int[] cur = ranges.get(0);
+        for (int i = 1; i < ranges.size(); i++) {
+            int[] next = ranges.get(i);
+            if (next[0] <= cur[1]) {
+                cur[1] = Math.max(cur[1], next[1]);
             } else {
-                String step1 = text.substring(0, s1) + text.substring(e1);
-                return step1.substring(0, s2) + step1.substring(e2);
+                merged.add(cur);
+                cur = next;
             }
         }
-        if (s1 >= 0) {
-            return text.substring(0, s1) + text.substring(e1);
+        merged.add(cur);
+        StringBuilder sb = new StringBuilder(text);
+        for (int i = merged.size() - 1; i >= 0; i--) {
+            int[] r = merged.get(i);
+            if (r[0] >= 0 && r[1] <= sb.length() && r[0] <= r[1]) {
+                sb.delete(r[0], r[1]);
+            }
         }
-        return text.substring(0, s2) + text.substring(e2);
+        return sb.toString();
+    }
+
+    private static void addValidRange(List<int[]> ranges, String text, int start, int end) {
+        if (text == null || start < 0 || end < 0 || start > end || end > text.length()) {
+            return;
+        }
+        ranges.add(new int[]{start, end});
     }
 
     /**
@@ -1650,6 +1674,18 @@ public final class LowcodeVueTextUtil {
             }
         }
 
+        if (propsStart == -1 && emitStart == -1) {
+            return script;
+        }
+        // 未配对到闭合括号时 start 有值但 end=-1，禁止带残缺区间进入删除
+        if (propsStart >= 0 && propsEnd < 0) {
+            propsStart = -1;
+            propsBlock = "";
+        }
+        if (emitStart >= 0 && emitEnd < 0) {
+            emitStart = -1;
+            emitsBlock = "";
+        }
         if (propsStart == -1 && emitStart == -1) {
             return script;
         }
@@ -3152,6 +3188,193 @@ public final class LowcodeVueTextUtil {
             "^[ \\t]*[\\w$.]+\\([^\\n]*\\);[ \\t]*(?://.*)?$");
 
     /**
+     * SEARCH/REPLACE 截断函数/对象后留下连续孤立 {@code },}，再直接出现顶层 {@code const}，
+     * 将导致 Vite Unexpected token。删除孤立闭合行，按未闭合深度补全 {@code };}/{@code }}。
+     */
+    public static String repairTruncatedClosingsBeforeTopLevelDecl(String script) {
+        if (StringUtils.isEmpty(script)) {
+            return script;
+        }
+        String[] lines = script.split("\\R", -1);
+        int[] depthBefore = new int[lines.length];
+        int depth = 0;
+        for (int i = 0; i < lines.length; i++) {
+            depthBefore[i] = depth;
+            depth = applyLineBraceDelta(lines[i], depth, null);
+        }
+
+        List<String> out = new ArrayList<>(lines.length + 8);
+        boolean changed = false;
+        for (int i = 0; i < lines.length; i++) {
+            if (!isTopLevelDeclLine(lines[i])) {
+                out.add(lines[i]);
+                continue;
+            }
+            int end = i - 1;
+            while (end >= 0 && lines[end].trim().isEmpty()) {
+                end--;
+            }
+            int start = end;
+            while (start >= 0 && isOrphanBraceOnlyLine(lines[start])) {
+                start--;
+            }
+            int orphanCount = end - start;
+            int depthAtOrphans = start + 1 >= 0 && start + 1 < lines.length
+                    ? depthBefore[start + 1] : 0;
+            String lastOrphan = end >= 0 ? lines[end].trim() : "";
+            // 末行仍是 "},"：语句级非法拖尾逗号，才视为截断残留（避免误伤正常嵌套对象的 "}," + "}"）
+            boolean trailingCommaClose = "},".equals(lastOrphan) || "}),".equals(lastOrphan);
+            if (orphanCount >= 1 && depthAtOrphans > 0 && trailingCommaClose && start >= 0) {
+                // 回滚已写入的孤立闭合与空行
+                while (!out.isEmpty()) {
+                    String last = out.get(out.size() - 1).trim();
+                    if (last.isEmpty() || isOrphanBraceOnlyLine(out.get(out.size() - 1))) {
+                        out.remove(out.size() - 1);
+                        continue;
+                    }
+                    break;
+                }
+                // 饼图 return 被截断时补最小 series，避免空 option
+                if (shouldCompleteTruncatedPieReturn(lines, start)) {
+                    int returnBodyDepth = findNearestReturnBodyDepth(lines, start, depthBefore);
+                    if (returnBodyDepth < 1) {
+                        returnBodyDepth = Math.max(1, depthAtOrphans - 1);
+                    }
+                    // 先闭合嵌套对象（如 tooltip），再在 return 同级写 series
+                    for (int d = depthAtOrphans; d > returnBodyDepth; d--) {
+                        out.add("  ".repeat(Math.max(0, d - 1)) + "},");
+                    }
+                    out.add("  ".repeat(returnBodyDepth)
+                            + "series: [{ type: 'pie', radius: ['45%', '70%'], data: pieData }]");
+                    for (int k = 0; k < returnBodyDepth; k++) {
+                        int indentUnits = Math.max(0, returnBodyDepth - 1 - k);
+                        String ind = "  ".repeat(indentUnits);
+                        boolean withSemi = (k == 0) || (k == returnBodyDepth - 1);
+                        out.add(ind + (withSemi ? "};" : "}"));
+                    }
+                } else {
+                    for (int k = 0; k < depthAtOrphans; k++) {
+                        int indentUnits = Math.max(0, depthAtOrphans - 1 - k);
+                        String ind = "  ".repeat(indentUnits);
+                        boolean withSemi = (k == 0) || (k == depthAtOrphans - 1);
+                        out.add(ind + (withSemi ? "};" : "}"));
+                    }
+                }
+                changed = true;
+            }
+            out.add(lines[i]);
+        }
+        return changed ? String.join("\n", out) : script;
+    }
+
+    /**
+     * 向上查找最近的 {@code return {} 体深度（属性所在层）。
+     */
+    private static int findNearestReturnBodyDepth(String[] lines, int fromInclusive, int[] depthBefore) {
+        if (lines == null || depthBefore == null || fromInclusive < 0) {
+            return -1;
+        }
+        for (int i = Math.min(fromInclusive, lines.length - 1); i >= 0; i--) {
+            String t = lines[i] == null ? "" : lines[i].trim();
+            if (t.equals("return {") || t.startsWith("return {")) {
+                return applyLineBraceDelta(lines[i], depthBefore[i], null);
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * 修复 {@code tooltip: { ... formatter } 未闭合就出现 {@code series:} 的残缺结构，
+     * 避免 Vite {@code Unexpected token, expected ","}。
+     */
+    public static String repairUnclosedTooltipBeforeSeries(String script) {
+        if (StringUtils.isEmpty(script)
+                || !script.contains("tooltip")
+                || !script.contains("series:")) {
+            return script;
+        }
+        String[] lines = script.split("\\R", -1);
+        List<String> out = new ArrayList<>(lines.length + 4);
+        boolean changed = false;
+        boolean inTooltip = false;
+        String tooltipIndent = "";
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            String trimmed = line == null ? "" : line.trim();
+            if (trimmed.startsWith("tooltip:") && trimmed.contains("{")) {
+                // 单行 tooltip: { ... } 不进入未闭合状态
+                int open = 0;
+                int close = 0;
+                for (int c = 0; c < trimmed.length(); c++) {
+                    char ch = trimmed.charAt(c);
+                    if (ch == '{') {
+                        open++;
+                    } else if (ch == '}') {
+                        close++;
+                    }
+                }
+                if (open > close) {
+                    inTooltip = true;
+                    tooltipIndent = leadingIndent(line);
+                }
+            } else if (inTooltip && isOrphanBraceOnlyLine(line)) {
+                inTooltip = false;
+            } else if (inTooltip && trimmed.startsWith("series:")) {
+                out.add(tooltipIndent + "},");
+                inTooltip = false;
+                changed = true;
+            }
+            out.add(line);
+        }
+        return changed ? String.join("\n", out) : script;
+    }
+
+    private static boolean isOrphanBraceOnlyLine(String line) {
+        if (line == null) {
+            return false;
+        }
+        String t = line.trim();
+        return "},".equals(t) || "}".equals(t) || "};".equals(t)
+                || ");".equals(t) || "})".equals(t) || "}),".equals(t);
+    }
+
+    private static boolean isTopLevelDeclLine(String line) {
+        if (line == null) {
+            return false;
+        }
+        String t = line.trim();
+        return t.startsWith("const ") || t.startsWith("let ") || t.startsWith("var ")
+                || t.startsWith("function ") || t.startsWith("async function ")
+                || t.startsWith("defineExpose(") || t.startsWith("defineProps(")
+                || t.startsWith("defineEmits(");
+    }
+
+    /** 截断点上方有 pieData 与 return {/tooltip，且未写 series 时补最小饼图 series。 */
+    private static boolean shouldCompleteTruncatedPieReturn(String[] lines, int lastRealLine) {
+        boolean hasPieData = false;
+        boolean hasReturnOpen = false;
+        boolean hasTooltip = false;
+        boolean hasSeries = false;
+        int from = Math.max(0, lastRealLine - 40);
+        for (int i = from; i <= lastRealLine; i++) {
+            String t = lines[i];
+            if (t.contains("pieData")) {
+                hasPieData = true;
+            }
+            if (t.trim().startsWith("return {") || t.trim().equals("return {")) {
+                hasReturnOpen = true;
+            }
+            if (t.contains("tooltip")) {
+                hasTooltip = true;
+            }
+            if (t.contains("series:")) {
+                hasSeries = true;
+            }
+        }
+        return hasPieData && hasReturnOpen && hasTooltip && !hasSeries;
+    }
+
+    /**
      * 检测对象字面量内误写入语句（如 {@code fetchData();}），将导致 Vite Unexpected token, expected ","。
      */
     public static String detectStatementIntrudingObjectLiterals(String script) {
@@ -3781,10 +4004,14 @@ public final class LowcodeVueTextUtil {
         // 按源码位置从后往前删除
         List<ConstDeclLine> deleteOrder = new ArrayList<>(toHoist);
         deleteOrder.sort((a, b) -> Integer.compare(b.start, a.start));
-        String body = script;
+        StringBuilder bodySb = new StringBuilder(script);
         for (ConstDeclLine decl : deleteOrder) {
-            body = body.substring(0, decl.start) + body.substring(decl.end);
+            if (decl.start < 0 || decl.end < decl.start || decl.end > bodySb.length()) {
+                continue;
+            }
+            bodySb.delete(decl.start, decl.end);
         }
+        String body = bodySb.toString();
         StringBuilder hoisted = new StringBuilder();
         for (ConstDeclLine decl : toHoist) {
             hoisted.append(decl.text);
@@ -3793,6 +4020,9 @@ public final class LowcodeVueTextUtil {
             }
         }
         int insertAt = indexAfterImportAndRouteSetup(body);
+        if (insertAt < 0 || insertAt > body.length()) {
+            insertAt = 0;
+        }
         return body.substring(0, insertAt) + hoisted + body.substring(insertAt);
     }
 
