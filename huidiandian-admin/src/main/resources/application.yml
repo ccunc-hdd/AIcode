@@ -70,19 +70,19 @@ huidiandian:
       max-concurrent: 2
       max-wait-seconds: 180
     write:
-      # 解包后 W4 AI 优化；仍卡时可设 false，改用手动「页面优化」
+      # 解包后 W4：有 pageDescription 时按页面需求改样式布局；无 TODO 且无需求才跳过
       post-unpack-optimize: true
       # W4 用 SEARCH/REPLACE 增量补丁，避免整页重写（显著降耗时）
       unpack-optimize-patch-mode: true
       # W4 重试上限（不含首次）；默认 0，失败即保留解包版
       unpack-optimize-max-retry: 0
-      # 提示词省略 style（约减 20% token），输出后自动合并原样式
+      # 提示词省略 style（约减 20% token）；有页面设计说明做样式优化时会自动关闭
       unpack-optimize-strip-style: true
-      # 仅发送 W1 mapping_json 摘要，而非全文 analysis
+      # 仅发送 W1 mapping_json 摘要，而非全文 analysis（页面设计说明仍会完整注入）
       unpack-optimize-compact-requirement: true
       # 无 TODO[unpack] 且无页面设计说明时跳过 W4；有 pageDescription 时仍会执行样式布局优化
       unpack-optimize-skip-when-no-todos: true
-      # 无 TODO 且源码长度 >= 该值才跳过；0 = 无 TODO 一律跳过
+      # 无 TODO 且源码长度 >= 该值才跳过；0 = 无 TODO 且无需求时一律跳过
       unpack-optimize-skip-min-chars: 0
     # 确定性模板出码对照实验（默认关闭，永不自动进入生产提交）
     template-codegen-experiment:

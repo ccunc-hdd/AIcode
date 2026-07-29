@@ -55,4 +55,15 @@ class DataServiceSqlNormalizerTest {
         assertTrue(fixed.contains("NULL GROUP BY"), "应拆开 NULLGROUP BY: " + fixed);
         assertFalse(fixed.contains("NULLGROUP"), fixed);
     }
+
+    @Test
+    void normalize_fixesNamedParamSpaces() {
+        String bad = "INSERT INTO sys_lc_data_relation (main_table, main_id, field_name, relate_table, relate_id, sort_order) "
+                + "VALUES ('lc_jcxxtbjd', : main_id, 'xccpjdcgqk_id', 'lc_xccpjdcgqk', : relate_id, 1)";
+        String fixed = DataServiceSqlNormalizer.normalize(bad);
+        assertTrue(fixed.contains(":main_id"), fixed);
+        assertTrue(fixed.contains(":relate_id"), fixed);
+        assertFalse(fixed.contains(": main_id"), fixed);
+        assertFalse(fixed.contains(": relate_id"), fixed);
+    }
 }

@@ -111,7 +111,10 @@ public class SecurityConfig {
                             .requestMatchers("/swagger-ui.html", "/v3/api-docs/**", "/swagger-ui/**", "/druid/**")
                             .permitAll()
                             .requestMatchers("/jmreport/**", "/drag/**", "/jimubi/**").permitAll()
-                            .requestMatchers("/warm-flow-ui/**", "/warm-flow/**").permitAll()
+                            // /common 为前端 VITE_APP_BASE_API；warm-flow-ui 生产包用相对路径 ../warm-flow，
+                            // 浏览器实际请求可能是 /common/warm-flow/**，需一并放行
+                            .requestMatchers("/warm-flow-ui/**", "/warm-flow/**",
+                                    "/common/warm-flow-ui/**", "/common/warm-flow/**").permitAll()
                             .requestMatchers("/ai/prompt/link").permitAll()
                             .requestMatchers("/ai/requirementAnalysis/detail").permitAll()
                             // 放行 /error 路径，防止 SSE 完成后 Tomcat asyncDispatch 触发 403

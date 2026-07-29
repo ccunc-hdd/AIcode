@@ -30,12 +30,25 @@ function resolveAppId() {
 service.interceptors.request.use(config => {
   // 是否需要防止数据重复提交
   const isRepeatSubmit = (config.headers || {}).repeatSubmit === false
+  // 优先使用宿主 iframe URL 上的当前会话 Token，避免 localStorage 脏数据抢先写入 Header
+  try {
+    const urlAuth = new URLSearchParams(window.location.search).get('Authorization')
+    if (urlAuth && urlAuth !== 'undefined') {
+      config.headers['Authorization'] = urlAuth
+    }
+  } catch (e) {
+    // ignore
+  }
   if (getTokenName()) {
     let tokenName = getTokenName();
     if (tokenName) {
       let tokenNames = tokenName.split(",");
       for (let i = 0; i < tokenNames.length; i++) {
         if (getToken(tokenNames[i])) {
+          // URL 已注入 Authorization 时不再被 localStorage 覆盖
+          if (tokenNames[i] === 'Authorization' && config.headers['Authorization']) {
+            continue
+          }
           // 让每个请求携带自定义token 请根据实际情况自行修改
           config.headers[tokenNames[i]] = getToken(tokenNames[i])
         }

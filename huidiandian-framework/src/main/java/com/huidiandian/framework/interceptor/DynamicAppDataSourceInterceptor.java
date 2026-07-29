@@ -218,6 +218,14 @@ public class DynamicAppDataSourceInterceptor implements HandlerInterceptor {
             return true;
         }
 
+        // 主应用会话下的子应用创建者可访问子库（与情况 A 的 isCreatorOfCurrentApp 对齐）
+        // 否则主会话进入 /app/{appKey} 后 iframe 带 X-App-Id 调 warm-flow 会被误拦
+        if (isCreatorOfCurrentApp) {
+            DynamicDataSourceContextHolder.setDataSourceType(targetAppId);
+            APP_DS_SET.set(Boolean.TRUE);
+            return true;
+        }
+
         // 实施者（创建者）跨应用访问其所有权的子应用 (Requirement 2)
         // 优化：不再苛刻要求 isMainAppLogin 必须为 true，以防止同账号双开导致的 Session 污染误拦
         if (hasImplementerRole) {

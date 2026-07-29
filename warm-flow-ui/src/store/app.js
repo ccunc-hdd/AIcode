@@ -12,6 +12,15 @@ const useAppStore = defineStore(
         const urlParams = new URLSearchParams(window.location.search);
         const params = {};
         let tokenNames = []
+        // 宿主 iframe 已通过 URL 传入当前会话 Token：必须在首个 API（config）之前写入，
+        // 否则 localStorage 残留的旧 Warm-Authorization 会覆盖 Cookie/新会话，
+        // 再叠加 X-App-Id 子应用切库时被 DynamicAppDataSourceInterceptor 误判为无权访问。
+        const urlAuthorization = urlParams.get('Authorization')
+        if (urlAuthorization && urlAuthorization !== 'undefined') {
+          setTokenName('Authorization')
+          setToken('Authorization', urlAuthorization)
+          tokenNames = ['Authorization']
+        }
         await config().then(res => {
           if (res.code === 200 && res.data) {
             if (res.data.tokenNameList && res.data.tokenNameList.length > 0) {

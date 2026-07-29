@@ -21,10 +21,11 @@ import com.huidiandian.ai.util.PromptVarsUtil;
 import com.huidiandian.common.utils.StringUtils;
 
 /**
- * W4：解包后 AI 优化。
+ * W4：解包后按页面需求做样式布局优化。
  *
- * <p>将解包后的平铺 Vue 源码连同 W1 页面编排需求再次发给 AI，收尾 TODO[unpack] 并串联交互。
- * 默认使用 SEARCH/REPLACE 增量补丁（避免整页重写导致卡顿）；无 TODO 时直接跳过。
+ * <p>将解包后的平铺 Vue 源码与页面设计说明（pageDescription）发给 AI，
+ * 优先调整样式/布局；若有 TODO[unpack] 则顺带收尾。
+ * 默认使用 SEARCH/REPLACE 增量补丁（避免整页重写导致卡顿）。
  *
  * <p>失败语义：W4 失败或优化后 Vite 未通过时，降级返回入参（解包版仍可编辑），不中断主流水线。
  */
@@ -43,10 +44,17 @@ public class LowcodeUnpackOptimizeService {
             + "只输出 SEARCH/REPLACE 差异块，格式与「页面优化」相同："
             + "\n<<<<<<< SEARCH\n(源码原文片段)\n=======\n(替换后片段)\n>>>>>>> REPLACE"
             + "\n重点收尾 TODO[unpack] 与未串联交互；布局壳已在 W3 完成，勿整页重排。";
-    private static final String STYLE_LAYOUT_HINT = "\n\n【样式布局优化 — 强制】"
-            + "请严格依据「页面设计说明」优化区块排版、间距留白、对齐关系、视觉层级与整体美观度；"
+    private static final String STYLE_LAYOUT_HINT = "\n\n【样式布局优化 — 强制 / 首要任务】"
+            + "必须严格依据第 1 节「页面设计说明」改样式与布局，禁止只收尾 TODO 却零样式改动。"
+            + "重点：区块排版、间距留白、对齐关系、视觉层级、卡片/分栏密度、标题样式。"
             + "保持业务逻辑、字段绑定、接口调用、按钮行为和数据服务不变，不要新增或删除业务功能。"
-            + "优先用 SEARCH/REPLACE 调整 template 结构与 <style scoped>（.el-* 须 :deep() 穿透）。";
+            + "优先用 SEARCH/REPLACE 整段替换或追加 <style scoped> 规则（.el-* 须 :deep() 穿透），"
+            + "必要时可轻量调整 template 的 class / 包裹结构。";
+    private static final String PATCH_MODE_HINT_WITH_LAYOUT = "\n\n【输出格式强制】禁止输出完整 .vue。"
+            + "只输出 SEARCH/REPLACE 差异块，格式与「页面优化」相同："
+            + "\n<<<<<<< SEARCH\n(源码原文片段)\n=======\n(替换后片段)\n>>>>>>> REPLACE"
+            + "\n【强制】输出中必须包含至少一处对 <style> 或布局相关 template 的修改；"
+            + "仅收尾 TODO[unpack] 而不改样式视为失败。";
 
     @Autowired
     private LowcodeAgentLlmClient agentLlmClient;
@@ -92,7 +100,7 @@ public class LowcodeUnpackOptimizeService {
             log.info("W4 跳过：无 TODO[unpack] 且无页面设计说明（源码 {} 字符，阈值 {}）", unpackedCode.length(),
                     writeCfg.getUnpackOptimizeSkipMinChars());
             sseHelper.sendProgress(ctx.getEmitter(), "info",
-                    "解包完成，已跳过 AI 优化（无待处理 TODO 且无页面设计说明，可稍后手动「页面优化」）。");
+                    "【W4】解包完成，已跳过 AI 优化（无待处理 TODO 且无页面设计说明，可稍后手动「页面优化」）。");
             return LowcodeVueTextUtil.rewriteRelativeVueComponentImports(unpackedCode);
         }
 
@@ -100,9 +108,12 @@ public class LowcodeUnpackOptimizeService {
                 ? JSON.toJSONString(fieldMapping) : "";
         String detailTemplates = resolveDetailTemplates(ctx);
         String compactRequirement = resolveRequirement(ctx, requirement, writeCfg);
-        String originalStyleBlocks = writeCfg.isUnpackOptimizeStripStyle()
+        // 有页面设计说明时必须保留 <style>，否则无法做样式布局优化
+        boolean wantStyleLayout = StringUtils.isNotEmpty(pageDescription);
+        boolean stripStyle = writeCfg.isUnpackOptimizeStripStyle() && !wantStyleLayout;
+        String originalStyleBlocks = stripStyle
                 ? LowcodeVueTextUtil.extractStyleBlocksRaw(unpackedCode) : "";
-        String promptSource = writeCfg.isUnpackOptimizeStripStyle()
+        String promptSource = stripStyle
                 ? LowcodeVueTextUtil.stripStyleBlocks(unpackedCode) : unpackedCode;
         boolean patchMode = writeCfg.isUnpackOptimizePatchMode();
 
@@ -110,26 +121,31 @@ public class LowcodeUnpackOptimizeService {
         String baseUserPrompt = promptHelper.buildUserPrompt(
                 compactRequirement,
                 detailTemplates, fieldMappingJson, "", unpackContext, "", promptSource);
-        if (writeCfg.isUnpackOptimizeStripStyle()) {
+        if (stripStyle) {
             baseUserPrompt += STYLE_STRIPPED_HINT;
         }
         if (patchMode) {
-            baseUserPrompt += PATCH_MODE_HINT;
+            baseUserPrompt += wantStyleLayout ? PATCH_MODE_HINT_WITH_LAYOUT : PATCH_MODE_HINT;
             systemPrompt = systemPrompt + "\n\n【本次强制增量模式】禁止输出完整 Vue 源码；"
                     + "只输出一个或多个 SEARCH/REPLACE 块。不要输出解释文字。";
         }
-        if (!hasUnpackTodos && StringUtils.isNotEmpty(pageDescription)) {
+        if (wantStyleLayout) {
             baseUserPrompt += STYLE_LAYOUT_HINT;
         }
 
-        sseHelper.sendProgress(ctx.getEmitter(), "progress",
-                patchMode
-                        ? (hasUnpackTodos
-                                ? ("正在调用大模型增量收尾（源码约 " + promptSource.length()
-                                        + " 字符，SEARCH/REPLACE；大页可能需数分钟，请稍候）...")
-                                : ("正在按页面设计说明优化样式布局（源码约 " + promptSource.length()
-                                        + " 字符，SEARCH/REPLACE；大页可能需数分钟，请稍候）..."))
-                        : ("正在按页面需求优化解包后的源码（约 " + promptSource.length() + " 字符）..."));
+        String progressMsg;
+        if (patchMode && wantStyleLayout) {
+            progressMsg = "【W4】正在按页面设计说明优化样式布局"
+                    + (hasUnpackTodos ? "并收尾 TODO" : "")
+                    + "（源码约 " + promptSource.length()
+                    + " 字符，SEARCH/REPLACE；大页可能需数分钟，请稍候）...";
+        } else if (patchMode) {
+            progressMsg = "【W4】正在调用大模型增量收尾（源码约 " + promptSource.length()
+                    + " 字符，SEARCH/REPLACE；大页可能需数分钟，请稍候）...";
+        } else {
+            progressMsg = "【W4】正在按页面需求优化解包后的源码（约 " + promptSource.length() + " 字符）...";
+        }
+        sseHelper.sendProgress(ctx.getEmitter(), "progress", progressMsg);
 
         int maxRetry = Math.max(0, writeCfg.getUnpackOptimizeMaxRetry());
         String lastError = "";
@@ -156,7 +172,7 @@ public class LowcodeUnpackOptimizeService {
 
             String vueCode;
             if (patchMode) {
-                vueCode = applyPatchOrFullRewrite(unpackedCode, raw, originalStyleBlocks, writeCfg);
+                vueCode = applyPatchOrFullRewrite(unpackedCode, raw, originalStyleBlocks, stripStyle);
                 if (StringUtils.isEmpty(vueCode)) {
                     lastError = "未返回有效 SEARCH/REPLACE 补丁，且无法识别完整 Vue";
                     lastFailedCode = raw;
@@ -171,7 +187,7 @@ public class LowcodeUnpackOptimizeService {
                     retry++;
                     continue;
                 }
-                if (writeCfg.isUnpackOptimizeStripStyle()) {
+                if (stripStyle) {
                     vueCode = LowcodeVueTextUtil.mergeStyleBlocksIfMissing(vueCode, originalStyleBlocks);
                 }
             }
@@ -184,12 +200,14 @@ public class LowcodeUnpackOptimizeService {
                 log.warn("W4 优化后 Vite 校验未通过，正在重试第 {} 次: {}", retry, viteResult);
                 continue;
             }
-            sseHelper.sendProgress(ctx.getEmitter(), "info", "解包后页面优化完成。");
+            sseHelper.sendProgress(ctx.getEmitter(), "info",
+                    wantStyleLayout ? "【W4】样式布局优化完成。" : "【W4】解包后页面优化完成。");
             return LowcodeVueTextUtil.rewriteRelativeVueComponentImports(vueCode);
         }
 
         log.warn("W4 优化失败，降级为解包未优化版本。最后错误: {}", lastError);
-        sseHelper.sendProgress(ctx.getEmitter(), "warning", "解包后 AI 优化未通过，已保留解包版本，可稍后手动「页面优化」。");
+        sseHelper.sendProgress(ctx.getEmitter(), "warning",
+                "【W4】解包后 AI 优化未通过，已保留解包版本，可稍后手动「页面优化」。");
         return LowcodeVueTextUtil.rewriteRelativeVueComponentImports(unpackedCode);
     }
 
@@ -199,7 +217,7 @@ public class LowcodeUnpackOptimizeService {
      * @return 合并后的源码；无法解析时返回 null
      */
     private String applyPatchOrFullRewrite(String originalVue, String raw, String originalStyleBlocks,
-            LowcodeAgentProperties.Write writeCfg) {
+            boolean stripStyle) {
         if (StringUtils.isEmpty(raw)) {
             return null;
         }
@@ -225,7 +243,7 @@ public class LowcodeUnpackOptimizeService {
             log.warn("W4 整页结果残留 SEARCH/REPLACE 定界符，已拒绝");
             return null;
         }
-        if (writeCfg.isUnpackOptimizeStripStyle()) {
+        if (stripStyle) {
             vueCode = LowcodeVueTextUtil.mergeStyleBlocksIfMissing(vueCode, originalStyleBlocks);
         }
         return vueCode;
@@ -249,14 +267,22 @@ public class LowcodeUnpackOptimizeService {
     private String resolveRequirement(LowcodeConversionContext ctx, String requirement,
             LowcodeAgentProperties.Write writeCfg) {
         StringBuilder sb = new StringBuilder();
+        // 页面设计说明优先：W4 首要按需求改样式，W1 摘要仅作结构参考
+        String pageDescription = resolvePageDescription(ctx);
+        if (StringUtils.isNotEmpty(pageDescription)) {
+            sb.append("### 页面设计说明（样式与布局的主依据 — 必须对齐）\n")
+                    .append(pageDescription.trim());
+        }
+
+        String w1Part;
         if (StringUtils.isEmpty(requirement)) {
-            sb.append("（无 W1 编排摘要，请收尾 TODO[unpack] 并串联交互）");
+            w1Part = "（无 W1 编排摘要）";
         } else if (!writeCfg.isUnpackOptimizeCompactRequirement()) {
-            sb.append(requirement);
+            w1Part = requirement;
         } else {
             JSONObject mapping = analysisValidator.extractMappingJson(requirement);
             if (mapping == null || mapping.isEmpty()) {
-                sb.append(truncateText(requirement, 4000));
+                w1Part = truncateText(requirement, 4000);
             } else {
                 JSONObject compact = new JSONObject();
                 putIfPresent(compact, "pageType", mapping.getString("pageType"));
@@ -271,15 +297,15 @@ public class LowcodeUnpackOptimizeService {
                 if (mapping.containsKey("components")) {
                     compact.put("components", mapping.get("components"));
                 }
-                sb.append("W1 编排摘要（完整 analysis 已压缩）：\n").append(compact.toJSONString());
+                w1Part = "W1 编排摘要（结构参考，样式以页面设计说明为准）：\n" + compact.toJSONString();
             }
         }
-        String pageDescription = resolvePageDescription(ctx);
-        if (StringUtils.isNotEmpty(pageDescription)) {
-            if (sb.length() > 0) {
-                sb.append("\n\n");
-            }
-            sb.append("### 页面设计说明（样式布局须对齐）\n").append(pageDescription.trim());
+        if (sb.length() > 0) {
+            sb.append("\n\n");
+        }
+        sb.append("### W1 编排参考\n").append(w1Part);
+        if (StringUtils.isEmpty(pageDescription)) {
+            sb.append("\n\n（未提供页面设计说明：请收尾 TODO[unpack] 并串联交互；可做轻量样式整理。）");
         }
         return sb.toString();
     }

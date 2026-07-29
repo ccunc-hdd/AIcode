@@ -33,9 +33,17 @@ public final class DataServiceSqlNormalizer {
         }
         String fixed = fixEmptySelectFrom(sql);
         fixed = fixMissingKeywordSpaces(fixed);
+        fixed = fixNamedParamSpaces(fixed);
         fixed = replaceInsertSelectQuestionMarks(fixed);
         fixed = replaceEqualityQuestionMarks(fixed);
         return fixed;
+    }
+
+    /**
+     * {@code : name} → {@code :name}（冒号与参数名之间误插空格）
+     */
+    static String fixNamedParamSpaces(String sql) {
+        return sql.replaceAll("(?<!:):\\s+([a-zA-Z_][a-zA-Z0-9_]*)", ":$1");
     }
 
     /**
