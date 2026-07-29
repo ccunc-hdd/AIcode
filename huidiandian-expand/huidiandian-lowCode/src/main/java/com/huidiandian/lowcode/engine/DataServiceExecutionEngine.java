@@ -374,6 +374,10 @@ public class DataServiceExecutionEngine {
         if (!lowSql.startsWith("insert")) {
             return sql;
         }
+        // 排除 uuid_short()
+        if (lowSql.contains("uuid_short()")) {
+            return sql;
+        }
 
         // 情况 1：SQL 已包含 :id 占位符，只补参数值
         if (Pattern.compile("(?<!:):id\\b").matcher(sql).find()) {
