@@ -1097,13 +1097,19 @@ console.log('\n==================== 查看页 baseInfoColumns / relate tabs ====
 {
   const { expandStaticFormFields } = require('./unpack.js');
   const stub = `
-<template v-if="lc_lcform_1_showViewRelateTabs">
+<template v-if="lc_lcform_1_showViewTabs">
   <el-tabs>
     <el-tab-pane label="基础信息" name="base">
       <el-col v-for="col in lc_lcform_1_baseInfoColumns" :key="col.columnName" :span="12"><el-form-item /></el-col>
     </el-tab-pane>
     <el-tab-pane label="相关信息" name="relate">
       <lc-relate-form-list :table-name="lc_lcform_1_prop_tableName" :id="lc_lcform_1_effectiveId" />
+    </el-tab-pane>
+    <el-tab-pane label="审核记录" name="auditRecord">
+      <lc-audit-record :instance-id="lc_lcform_1_instanceId" />
+    </el-tab-pane>
+    <el-tab-pane label="流程图" name="flowChart">
+      <lc-flow-chart v-if="lc_lcform_1_viewActiveTab === 'flowChart'" :instance-id="lc_lcform_1_instanceId" />
     </el-tab-pane>
   </el-tabs>
 </template>

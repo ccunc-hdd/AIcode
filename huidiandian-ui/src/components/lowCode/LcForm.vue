@@ -1,7 +1,7 @@
 <template>
   <div class="lc-form-wrapper" :class="`layout-${layoutMode}`" v-loading="loading">
-    <!-- 查看页 + 有相关字段：基础信息 / 相关信息 Tabs -->
-    <template v-if="showViewRelateTabs">
+    <!-- 查看页 Tabs：基础信息 / 相关信息 / 审核记录 / 流程图 -->
+    <template v-if="showViewTabs">
       <el-tabs v-model="viewActiveTab" class="lc-form-view-tabs">
         <el-tab-pane label="基础信息" name="base">
           <el-form ref="formRef" :model="form" :rules="rules" label-width="160px" class="lc-table-form">
@@ -11,7 +11,7 @@
                 :key="col.columnName"
                 :span="getColSpan(col)"
               >
-                <el-form-item :label="col.columnComment" :prop="col.columnName">
+                <el-form-item :label="col.columnComment" :prop="col.columnName" :class="{ 'is-vertical': col.componentType === 'editor' }">
                   <div v-if="col.componentType === 'editor'" v-html="form[col.columnName]" class="editor-content-view"></div>
                   <MonacoEditor v-else-if="col.componentType === 'code-editor'" v-model="form[col.columnName]" language="javascript" height="150px" :read-only="true" />
                   <image-upload v-else-if="col.componentType === 'upload-image' || col.componentType === 'image' || col.componentType === 'image-upload'" v-model="form[col.columnName]" :disabled="true" />
@@ -31,9 +31,19 @@
             </el-row>
           </el-form>
         </el-tab-pane>
-        <el-tab-pane label="相关信息" name="relate" lazy>
+        <el-tab-pane v-if="hasRelateFormCols" label="相关信息" name="relate" lazy>
           <div class="lc-form-relate-pane">
             <LcRelateFormList :table-name="tableName" :id="effectiveId" />
+          </div>
+        </el-tab-pane>
+        <el-tab-pane v-if="instanceId" label="审核记录" name="auditRecord" lazy>
+          <div class="lc-form-flow-pane">
+            <LcAuditRecord :instance-id="instanceId" />
+          </div>
+        </el-tab-pane>
+        <el-tab-pane v-if="instanceId" label="流程图" name="flowChart" lazy>
+          <div class="lc-form-flow-pane">
+            <LcFlowChart v-if="viewActiveTab === 'flowChart'" :instance-id="instanceId" :key="instanceId" />
           </div>
         </el-tab-pane>
       </el-tabs>
@@ -47,7 +57,7 @@
           :key="col.columnName"
           :span="getColSpan(col)"
         >
-          <el-form-item :label="col.columnComment" :prop="col.columnName">
+          <el-form-item :label="col.columnComment" :prop="col.columnName" :class="{ 'is-vertical': col.componentType === 'editor' }">
             <!-- 1. 只读详情状态展示 -->
             <template v-if="isReadOnly">
               <div v-if="col.componentType === 'editor'" v-html="form[col.columnName]" class="editor-content-view"></div>
@@ -110,8 +120,8 @@
       </el-row>
     </el-form>
 
-    <!-- 3. 流程审批操作面板 (仅在启用工作流且 mode === 'audit' 时可见) -->
-    <div v-if="isWorkflowEnabled && innerMode === 'audit'" class="audit-panel-area">
+    <!-- 3. 流程审批操作面板：有待办任务时可办（查看页 / audit 模式） -->
+    <div v-if="canShowAuditActions" class="audit-panel-area">
       <el-divider content-position="left">工作流审批处理</el-divider>
       <el-form :model="auditForm" ref="auditFormRef" label-width="120px" style="margin-top: 15px;">
         <el-form-item label="审批意见" prop="message" :rules="[{ required: true, message: '请填写审批意见', trigger: 'blur' }]">
@@ -126,8 +136,8 @@
       </el-form>
     </div>
 
-    <!-- 3.5 流程审批历史记录面板 (在启用工作流且实例存在时可见) -->
-    <div v-if="isWorkflowEnabled && instanceId" class="audit-record-area">
+    <!-- 3.5 audit 模式保留下方审核记录（查看页已迁入 Tab） -->
+    <div v-if="innerMode === 'audit' && isWorkflowEnabled && instanceId" class="audit-record-area">
       <el-divider content-position="left">审核记录</el-divider>
       <LcAuditRecord :instance-id="instanceId" />
     </div>
@@ -138,7 +148,8 @@
       <el-button @click="handleCancel">取消</el-button>
     </div>
     <div v-else-if="innerMode === 'detail' || innerMode === 'view'" class="form-footer-actions">
-      <el-button type="primary" icon="Edit" @click="handleSwitchToEdit">修改</el-button>
+      <el-button v-if="canShowSubmitReview" type="success" icon="Promotion" :loading="submitReviewLoading" @click="handleSubmitReview">提交审核</el-button>
+      <el-button v-if="canShowEditInView" type="primary" icon="Edit" @click="handleSwitchToEdit">修改</el-button>
       <el-button @click="handleCancel">返回</el-button>
     </div>
   </div>
@@ -147,7 +158,7 @@
 <script setup>
 import { ref, reactive, onMounted, computed, watch, getCurrentInstance } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import request from '@/utils/request'
 import useMetadataStore from '@/store/modules/metadata'
 
@@ -286,6 +297,8 @@ const auditFormRef = ref(null)
 const modelId = ref(null) // 表配置主键 ID
 const isWorkflowEnabled = ref(false)
 const instanceId = ref(null)
+const resolvedTaskId = ref(null) // 待办匹配到的 taskId
+const submitReviewLoading = ref(false)
 
 // 内部模式管理，初始化为属性的模式，支持就地切换编辑态
 const innerMode = ref('add')
@@ -307,6 +320,7 @@ const isReadOnly = computed(() => innerMode.value === 'detail' || innerMode.valu
 // 默认独占一行的组件类型（含关联型：相关字段）
 const FULL_ROW_COMPONENT_TYPES = [
   'textarea', 'editor', 'code-editor', 'transfer', 'map', 'remark',
+  'upload-file', 'file', 'image', 'upload-image',
   'input-relate', 'related', 'relate-user', 'relate-dept',
   ...UPLOAD_COMPONENTS
 ]
@@ -356,15 +370,40 @@ const baseInfoColumns = computed(() => activeColumns.value.filter(col => !isRela
 /** 查看页可迁入相关信息 Tab 的关联字段 */
 const relateFormColumns = computed(() => activeColumns.value.filter(col => isRelateFormCol(col)))
 
+const hasRelateFormCols = computed(() => relateFormColumns.value.length > 0)
+
 const viewActiveTab = ref('base')
 
-/** 仅 detail/view 且存在关联字段、有主记录 ID 时启用双 Tab */
-const showViewRelateTabs = computed(() => {
-  const mode = innerMode.value
-  return (mode === 'detail' || mode === 'view')
-    && relateFormColumns.value.length > 0
+const isViewMode = computed(() => innerMode.value === 'detail' || innerMode.value === 'view')
+
+/** detail/view：有关联字段或有流程实例时启用 Tabs */
+const showViewTabs = computed(() => {
+  return isViewMode.value
     && effectiveId.value != null
     && effectiveId.value !== ''
+    && (hasRelateFormCols.value || !!instanceId.value)
+})
+
+/** 兼容旧名，供解包测试等引用 */
+const showViewRelateTabs = showViewTabs
+
+/** 查看页：待提交时可提审 */
+const canShowSubmitReview = computed(() => {
+  if (!isViewMode.value || !isWorkflowEnabled.value) return false
+  const status = form.audit_status
+  return status == '0' || status === 0 || status == null || status === ''
+})
+
+/** 查看页：审核中/已通过时不允许就地改 */
+const canShowEditInView = computed(() => {
+  const status = form.audit_status
+  return !['1', '2', 1, 2].includes(status)
+})
+
+/** 有待办任务时可显示通过/驳回（查看页与 audit 模式） */
+const canShowAuditActions = computed(() => {
+  if (!isWorkflowEnabled.value || !resolvedTaskId.value) return false
+  return isViewMode.value || innerMode.value === 'audit'
 })
 
 // 动态生成 Element Plus 校验规则
@@ -604,6 +643,28 @@ const loadInstanceId = async () => {
   }
 }
 
+/** 按 modelId:recordId 匹配当前用户待办，得到可办理的 taskId */
+const loadTodoTask = async () => {
+  resolvedTaskId.value = null
+  if (!effectiveId.value || !modelId.value || !isWorkflowEnabled.value) return
+  if (innerMode.value === 'add' || innerMode.value === 'copy') return
+  try {
+    const todoRes = await request({
+      url: '/flow/execute/toDoPage',
+      method: 'get',
+      params: { pageNum: 1, pageSize: 999 }
+    })
+    const businessId = `${modelId.value}:${effectiveId.value}`
+    const hit = (todoRes.rows || []).find(task => String(task.businessId) === businessId)
+    if (hit) {
+      resolvedTaskId.value = hit.id
+    }
+  } catch (e) {
+    console.error('匹配待办任务失败:', e)
+    resolvedTaskId.value = null
+  }
+}
+
 // 提交保存操作
 const handleSubmit = async () => {
   if (!formRef.value) return
@@ -681,9 +742,43 @@ const handleCancel = () => {
   }
 }
 
+// 提交审核
+const handleSubmitReview = async () => {
+  if (!modelId.value || !effectiveId.value) {
+    ElMessage.error('无法获取模型或记录信息，无法提审')
+    return
+  }
+  try {
+    await ElMessageBox.confirm('确认提交审核吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    submitReviewLoading.value = true
+    const res = await request({
+      url: '/api/lc/flow/submit',
+      method: 'post',
+      data: { modelId: modelId.value, recordId: effectiveId.value }
+    })
+    if (res.code === 200) {
+      ElMessage.success('提交审核成功')
+      await loadRecordData()
+      await loadInstanceId()
+      await loadTodoTask()
+      emit('success', res.data)
+    } else {
+      ElMessage.error(res.msg || '提交审核失败')
+    }
+  } catch (e) {
+    if (e !== 'cancel') console.error('提交审核失败:', e)
+  } finally {
+    submitReviewLoading.value = false
+  }
+}
+
 // 审批同意
 const handleAuditApprove = async () => {
-  if (!auditFormRef.value) return
+  if (!auditFormRef.value || !resolvedTaskId.value) return
   await auditFormRef.value.validate(async (valid) => {
     if (!valid) return
     loading.value = true
@@ -692,7 +787,7 @@ const handleAuditApprove = async () => {
         url: '/api/lc/flow/approve',
         method: 'post',
         data: {
-          taskId: route.query?.taskId,
+          taskId: resolvedTaskId.value,
           modelId: modelId.value,
           recordId: effectiveId.value,
           message: auditForm.message,
@@ -701,6 +796,9 @@ const handleAuditApprove = async () => {
       })
       if (res.code === 200) {
         ElMessage.success('审批通过成功')
+        await loadRecordData()
+        await loadInstanceId()
+        await loadTodoTask()
         emit('success')
       }
     } catch (e) {
@@ -713,7 +811,7 @@ const handleAuditApprove = async () => {
 
 // 审批驳回
 const handleAuditReject = async () => {
-  if (!auditFormRef.value) return
+  if (!auditFormRef.value || !resolvedTaskId.value) return
   await auditFormRef.value.validate(async (valid) => {
     if (!valid) return
     loading.value = true
@@ -722,7 +820,7 @@ const handleAuditReject = async () => {
         url: '/api/lc/flow/reject',
         method: 'post',
         data: {
-          taskId: route.query?.taskId,
+          taskId: resolvedTaskId.value,
           modelId: modelId.value,
           recordId: effectiveId.value,
           message: auditForm.message
@@ -730,6 +828,9 @@ const handleAuditReject = async () => {
       })
       if (res.code === 200) {
         ElMessage.success('审批驳回成功')
+        await loadRecordData()
+        await loadInstanceId()
+        await loadTodoTask()
         emit('success')
       }
     } catch (e) {
@@ -746,6 +847,7 @@ onMounted(async () => {
   await loadModelTableInfo()
   await loadRecordData()
   await loadInstanceId()
+  await loadTodoTask()
 })
 
 // 监听 ID、模式或表名变化
@@ -761,6 +863,7 @@ watch(() => [effectiveId.value, props.mode, props.tableName], async (newVal, old
   
   await loadRecordData()
   await loadInstanceId()
+  await loadTodoTask()
 }, { immediate: false })
 
 defineExpose({
@@ -839,6 +942,19 @@ defineExpose({
   color: var(--el-text-color-regular);
   font-size: 14px;
   word-break: break-all;
+}
+
+.lc-form-wrapper :deep(.el-form-item.is-vertical) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.lc-form-wrapper :deep(.el-form-item.is-vertical .el-form-item__label) {
+  width: auto !important;
+  text-align: left;
+}
+.lc-form-wrapper :deep(.el-form-item.is-vertical .el-form-item__content) {
+  width: 100%;
 }
 
 .editor-content-view {
@@ -941,5 +1057,11 @@ defineExpose({
 .lc-form-relate-pane :deep(.lc-relate-form-list-container) {
   height: 100%;
   min-height: 400px;
+}
+
+.lc-form-flow-pane {
+  min-height: 480px;
+  height: calc(100vh - 320px);
+  max-height: 720px;
 }
 </style>

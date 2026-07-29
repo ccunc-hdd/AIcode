@@ -137,6 +137,7 @@ import LcStats from '@/components/lowCode/LcStats.vue'
 import LcButton from '@/components/lowCode/LcButton.vue'
 import LcButtonLink from '@/components/lowCode/LcButtonLink.vue'
 import LcAuditRecord from '@/components/lowCode/LcAuditRecord.vue'
+import LcFlowChart from '@/components/lowCode/LcFlowChart.vue'
 import LcMessageList from '@/components/lowCode/LcMessageList.vue'
 import LcTodoList from '@/components/lowCode/LcTodoList.vue'
 import LcCalendar from '@/components/lowCode/LcCalendar.vue'
@@ -165,6 +166,7 @@ app.component('LcStats', LcStats)
 app.component('LcButton', LcButton)
 app.component('LcButtonLink', LcButtonLink)
 app.component('LcAuditRecord', LcAuditRecord)
+app.component('LcFlowChart', LcFlowChart)
 app.component('LcMessageList', LcMessageList)
 app.component('LcTodoList', LcTodoList)
 app.component('LcCalendar', LcCalendar)
@@ -284,6 +286,7 @@ window.LcStats = LcStats
 window.LcButton = LcButton
 window.LcButtonLink = LcButtonLink
 window.LcAuditRecord = LcAuditRecord
+window.LcFlowChart = LcFlowChart
 window.LcMessageList = LcMessageList
 window.LcTodoList = LcTodoList
 window.LcCalendar = LcCalendar

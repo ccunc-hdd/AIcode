@@ -13,8 +13,9 @@ export function buildFormItemHtml(col, tableName, modelId, spanOverride) {
     return buildRemarkHtml(col, tableName);
   }
   const span = spanOverride ?? col.span ?? (isFullRow(col.componentType) || col.relate ? 24 : 12);
+  const verticalClass = col.componentType === 'editor' ? ' class="is-vertical"' : '';
   return `          <el-col :span="${span}">
-            <el-form-item label="${col.columnComment}" prop="${col.columnName}">
+            <el-form-item label="${col.columnComment}" prop="${col.columnName}"${verticalClass}>
               ${mapToElementTag(col, tableName, modelId)}
             </el-form-item>
           </el-col>`;
@@ -686,6 +687,18 @@ function genStyle() {
   display: flex;
   justify-content: space-between;
   align-items: center;
+}
+.el-form-item.is-vertical {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.el-form-item.is-vertical .el-form-item__label {
+  width: auto !important;
+  text-align: left;
+}
+.el-form-item.is-vertical .el-form-item__content {
+  width: 100%;
 }
 .editor-content-view {
   padding: 10px 15px;

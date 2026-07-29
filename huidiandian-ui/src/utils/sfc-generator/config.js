@@ -4,7 +4,8 @@ export const REMOTE_DATA_COMPONENTS = [
 ];
 export const DATE_FORMAT_COMPONENTS = ["date-picker", "time-picker", "time-select"];
 export const FULL_ROW_COMPONENTS = [
-  "textarea", "upload", "image-upload", "editor", "code-editor", "transfer", "map", "remark",
+  "textarea", "upload", "upload-file", "file", "image-upload", "image", "upload-image", "audio", "video",
+  "editor", "code-editor", "transfer", "map", "remark",
   "input-relate", "relate-dept", "relate-user"
 ];
 
