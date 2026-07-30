@@ -51,8 +51,14 @@
                 :class="{ 'is-active': activeTab === field.columnName }"
                 @click="selectNavField(field.columnName)"
               >
-                <el-icon class="relate-nav-item-icon"><component :is="getFieldIcon(field)" /></el-icon>
-                <span class="relate-nav-item-text">{{ getFieldLabel(field) }}</span>
+                <div class="relate-nav-item-left">
+                  <el-icon class="relate-nav-item-icon"><component :is="getFieldIcon(field)" /></el-icon>
+                  <span class="relate-nav-item-text">{{ getFieldLabel(field) }}</span>
+                </div>
+                <div class="relate-nav-item-right">
+                  <el-tag v-if="getModuleStatus(field.columnName) === 'saved'" type="success" size="small" effect="plain">已保存</el-tag>
+                  <el-tag v-else type="info" size="small" effect="plain">未填写</el-tag>
+                </div>
               </div>
             </div>
           </div>
@@ -215,6 +221,20 @@ const expandedGroupKeys = ref([]);
 
 // 保存每个相关字段在中间表中的 relateIds 数组
 const relateIdsMap = ref({});
+/** 模块完成状态（与 relateIdsMap 分开存，用普通对象避免跨 const 箭头闭包触发 TDZ） */
+const moduleStatusBag = Object.create(null);
+
+function getModuleStatus(columnName) {
+  if (!columnName) return 'unsaved';
+  if (moduleStatusBag[columnName]) return moduleStatusBag[columnName];
+  const ids = relateIdsMap.value[columnName];
+  return ids && ids.length > 0 ? 'saved' : 'unsaved';
+}
+
+function updateModuleStatus(columnName, status) {
+  if (!columnName) return;
+  moduleStatusBag[columnName] = status === 'saved' ? 'saved' : 'unsaved';
+}
 
 // 字段配置列表
 const fieldConfigs = ref([]);
@@ -428,12 +448,15 @@ async function loadRelations(fieldName) {
       });
       if (res.code === 200 && res.data) {
         relateIdsMap.value[fieldName] = res.data.map(item => item.relateId);
+        updateModuleStatus(fieldName, relateIdsMap.value[fieldName].length > 0 ? 'saved' : 'unsaved');
       } else {
         relateIdsMap.value[fieldName] = [];
+        updateModuleStatus(fieldName, 'unsaved');
       }
     } catch (e) {
       console.error(`请求字段 [${fieldName}] 关系数据异常:`, e);
       relateIdsMap.value[fieldName] = [];
+      updateModuleStatus(fieldName, 'unsaved');
     }
   } else {
     // B. 新增模式下，直接获取 modelValue
@@ -471,16 +494,19 @@ async function loadRelationsBatch(fieldNames) {
       fieldNames.forEach(fieldName => {
         const relations = res.data[fieldName] || [];
         relateIdsMap.value[fieldName] = relations.map(item => item.relateId);
+        updateModuleStatus(fieldName, relateIdsMap.value[fieldName].length > 0 ? 'saved' : 'unsaved');
       });
     } else {
       fieldNames.forEach(fieldName => {
         relateIdsMap.value[fieldName] = [];
+        updateModuleStatus(fieldName, 'unsaved');
       });
     }
   } catch (e) {
     console.error(`批量请求关系数据异常:`, e);
     fieldNames.forEach(fieldName => {
       relateIdsMap.value[fieldName] = [];
+      updateModuleStatus(fieldName, 'unsaved');
     });
   }
 }
@@ -683,9 +709,10 @@ onMounted(() => {
 .relate-nav-item {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   gap: 8px;
-  padding: 12px 14px;
-  border-radius: 6px;
+  padding: 10px 14px;
+  border-radius: 8px;
   border: 1px solid #e4e7ed;
   background: #fff;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
@@ -698,6 +725,7 @@ onMounted(() => {
   &:hover {
     color: #303133;
     border-color: #c0c4cc;
+    background: #fafbfc;
   }
 
   &.is-active {
@@ -705,12 +733,24 @@ onMounted(() => {
     font-weight: 500;
     background: #ecf5ff;
     border-color: var(--el-color-primary);
-    box-shadow: 0 1px 3px rgba(64, 158, 255, 0.12);
+    box-shadow: 0 2px 6px rgba(64, 158, 255, 0.15);
 
     .relate-nav-item-icon {
       color: var(--el-color-primary);
     }
   }
+}
+
+.relate-nav-item-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+}
+
+.relate-nav-item-right {
+  flex-shrink: 0;
 }
 
 .relate-nav-item-icon {
@@ -724,7 +764,9 @@ onMounted(() => {
   flex: 1;
   min-width: 0;
   line-height: 1.4;
-  word-break: break-all;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .relate-content-panel {
