@@ -455,7 +455,7 @@ async function generatePagesAndMenu(moduleRow) {
     const vueListSource = isSubTableModel(columns, table.tableName)
       ? buildSubListSfcTemplate(table, columns)
       : buildAgentListSfcFromModelColumns(table, columns)
-    const pageName = (table.tableComment || table.moduleName || moduleRow.name) + '管理'
+    const pageName = table.moduleName + '管理'
 
     const listPageData = {
       pageName: pageName,
@@ -484,7 +484,7 @@ async function generatePagesAndMenu(moduleRow) {
 
     // 6. 生成电脑版的表单页源码
     const vueFormSource = buildSfcTemplate(table, columns)
-    const formPageName = (table.tableComment || table.moduleName || moduleRow.name) + ' - 表单页面'
+    const formPageName = table.moduleName + ' - 表单页面'
 
     const formPageData = {
       pageName: formPageName,
