@@ -592,7 +592,7 @@ function handleRegenerateFormPage() {
             // 生成并保存表单页
             if (genForm.types.includes('form')) {
                 const vueFormSource = terminal === 'pc' ? buildSfcTemplate(table, columns) : buildMobileSfcTemplate(table, columns);
-                const pageName = (table.tableComment || table.moduleName || '未命名') + " - 表单页面" + terminalSuffix;
+                const pageName = table.moduleName + " - 表单页面" + terminalSuffix;
                 if (existingForm) {
                     existingForm.vueSource = vueFormSource;
                     existingForm.pageName = pageName;
@@ -618,7 +618,7 @@ function handleRegenerateFormPage() {
                 const vueListSource = terminal === 'pc'
                     ? buildListSfcTemplate(table, columns)
                     : buildMobileListSfcTemplate(table, columns);
-                const pageName = (table.tableComment || table.moduleName || '未命名') + "管理" + terminalSuffix;
+                const pageName = table.moduleName + "管理" + terminalSuffix;
                 if (existingList) {
                     existingList.vueSource = vueListSource;
                     existingList.pageName = pageName;
