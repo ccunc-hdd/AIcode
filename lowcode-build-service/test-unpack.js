@@ -2,7 +2,7 @@
  * unpack.js smoke test：单/多实例 lc-form 解包 + 解包后 SFC 语法校验。
  * 运行：node test-unpack.js
  */
-const { unpackVueSource, injectInstanceMetadata, fixTemplateAutoUnwrapExpr } = require('./unpack.js');
+const { unpackVueSource, injectInstanceMetadata, fixTemplateAutoUnwrapExpr, relaxStaticQueryFormVisibility, injectNestedRelateListTableWatch, injectNestedRelateColumns } = require('./unpack.js');
 const { validateVueSource } = require('./build.js');
 
 // 单元：模板表达式迁入 script 须补 .value
@@ -15,6 +15,33 @@ const { validateVueSource } = require('./build.js');
       'lc_lcrelateformlist_1_extraFormDataForField(lc_lcrelateformlist_1_activeField)',
       'lc_lcrelateformlist_1_extraFormDataForField(lc_lcrelateformlist_1_activeField.value)'
     ],
+    // defaultQueryParams 对象字面量：prop/currentMainId 须 .value，否则 axios 序列化 Ref 内部字段
+    [
+      `{
+                relateMainTable: lc_lcrelateformlist_1_prop_tableName,
+                relateMainId: lc_lcrelateformlist_1_currentMainId,
+                relateFieldName: 'xtgzjh_ids'
+              }`,
+      `{
+                relateMainTable: lc_lcrelateformlist_1_prop_tableName.value,
+                relateMainId: lc_lcrelateformlist_1_currentMainId.value,
+                relateFieldName: 'xtgzjh_ids'
+              }`
+    ],
+    [
+      `{
+                relateMainTable: lc_lcrelateformlist_1_prop_tableName,
+                relateMainId: lc_lcrelateformlist_1_currentMainId,
+                relateFieldName: lc_lcrelateformlist_1_activeField.columnName
+              }`,
+      `{
+                relateMainTable: lc_lcrelateformlist_1_prop_tableName.value,
+                relateMainId: lc_lcrelateformlist_1_currentMainId.value,
+                relateFieldName: lc_lcrelateformlist_1_activeField.value?.columnName
+              }`
+    ],
+    ['lc_lcrelateformlist_1_prop_viewType', 'lc_lcrelateformlist_1_prop_viewType.value'],
+    ['lc_lcrelateformlist_1_prop_tableName.value', 'lc_lcrelateformlist_1_prop_tableName.value'],
   ];
   let helperOk = true;
   for (const [input, expect] of cases) {
@@ -26,6 +53,45 @@ const { validateVueSource } = require('./build.js');
   }
   if (helperOk) console.log('[OK] fixTemplateAutoUnwrapExpr');
   else process.exitCode = 1;
+}
+
+// 单元：__unpackNormalizeProp 对 defaultQueryParams 嵌套 Ref 深度解包
+{
+  const unref = (v) => (v && typeof v === 'object' && 'value' in v && ('__v_isRef' in v || 'dep' in v || '_value' in v) ? v.value : (v && v.__v_isRef ? v.value : v));
+  // 与 unpack 注入的 helper 行为对齐的精简版（仅测深度 unref 分支）
+  function __unpackNormalizeProp(propName, val) {
+    const v = unref(val);
+    if (v == null || v === '') return v;
+    if (propName === 'id') {
+      if (typeof v === 'object') return v.id ?? v.recordId ?? '';
+      return v;
+    }
+    if (propName === 'mode') {
+      if (typeof v === 'object') return String(v.mode ?? v.value ?? 'add');
+      return String(v);
+    }
+    if (v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype) {
+      const out = {};
+      for (const k of Object.keys(v)) {
+        out[k] = unref(v[k]);
+      }
+      return out;
+    }
+    return v;
+  }
+  const tableRef = { __v_isRef: true, value: 'lc_jcxxtbjd' };
+  const idRef = { __v_isRef: true, value: '338187988381077504' };
+  const got = __unpackNormalizeProp('defaultQueryParams', {
+    relateMainTable: tableRef,
+    relateMainId: idRef,
+    relateFieldName: 'xtgzjh_ids'
+  });
+  if (got.relateMainTable !== 'lc_jcxxtbjd' || got.relateMainId !== '338187988381077504' || got.relateFieldName !== 'xtgzjh_ids') {
+    console.error('[FAIL] __unpackNormalizeProp deep unref:', got);
+    process.exitCode = 1;
+  } else {
+    console.log('[OK] __unpackNormalizeProp deep unref defaultQueryParams');
+  }
 }
 
 function run(name, source) {
@@ -482,7 +548,7 @@ const activeId = ref('1')
   ok = ok && pass;
 }
 
-// 左右分栏：解包后应保留 nav/content 卡片结构
+// 左右分栏：解包后应保留 nav/content 结构；嵌套顶部导航样式一并保留
 console.log('\n==================== lc-relate-form-list 左右分栏卡片结构 ====================');
 {
   const relateHost = `<template>
@@ -510,11 +576,19 @@ const activeId = ref('1')
       console.error('[FAIL] 解包后缺少 relate-split-layout 容器');
       pass = false;
     }
-    if (!/relate-nav-card/.test(src) || !/relate-content-card/.test(src)) {
-      console.error('[FAIL] 解包后缺少左右 el-card 结构');
+    if (!/relate-nav-panel/.test(src) || !/relate-content-panel/.test(src)) {
+      console.error('[FAIL] 解包后缺少左右分栏 nav/content 结构');
       pass = false;
     }
-    if (pass) console.log('[OK] 左右分栏卡片结构已解包');
+    if (!/is-nav-top/.test(src) || !/useTopNav/.test(src) || !/relate-top-menu/.test(src)) {
+      console.error('[FAIL] 解包后缺少嵌套顶部 el-menu 导航');
+      pass = false;
+    }
+    if (!/selectNavField/.test(src)) {
+      console.error('[FAIL] 解包后缺少 selectNavField 切换方法');
+      pass = false;
+    }
+    if (pass) console.log('[OK] 左右分栏 + 嵌套顶部菜单结构已解包');
   }
   ok = ok && pass;
 }
@@ -629,7 +703,7 @@ console.log('\n==================== 静态元数据内联 ====================')
   }
 
   // relate（tabs 默认）内层 lc-form/lc-list 指向子表（:table-name="activeField.relate"），
-  // 二次解包后不得写死主表列；改为直接读 activeField.subColumns，消除 getBusinessColumns
+  // form 改读 subColumns；list 保留 getBusinessColumns + tableName watch（共享面板无 :key 重挂载）
   const rNest = unpackVueSource(relateHost, tableMetadata);
   const nestedFormMatch = rNest.vueSource.match(/\/\/ --- 解包自 lc-form[\s\S]*?(?=\/\/ --- 解包自|\n<\/script>|$)/);
   const nestedListMatch = rNest.vueSource.match(/\/\/ --- 解包自 lc-list[\s\S]*?(?=\/\/ --- 解包自|\n<\/script>|$)/);
@@ -656,14 +730,15 @@ console.log('\n==================== 静态元数据内联 ====================')
     console.log('[OK] relate 内层 lc-form tableName/extraData 使用 activeField.value');
   }
   pass = /解包自 lc-list/.test(rNest.vueSource)
-    && /activeField(?:\.value)?\?\.subColumns/.test(nestedListBlock)
-    && !/getBusinessColumns/.test(nestedListBlock)
+    && /getBusinessColumns\s*\(\s*lc_lclist_\d+_prop_tableName\.value\s*\)/.test(nestedListBlock)
+    && /watch\(\s*\(\)\s*=>\s*lc_lclist_\d+_prop_tableName\.value/.test(nestedListBlock)
+    && !/\([^)]*activeField(?:\.value)?\?\.subColumns\s*\|\|\s*\[\s*\]\s*\)/.test(nestedListBlock)
     && !/"columnName":"name"/.test(nestedListBlock);
   if (!pass) {
-    console.error('[FAIL] relate 内层子表 lc-list 应读 activeField.subColumns，不得 getBusinessColumns/主表列');
+    console.error('[FAIL] relate 内层子表 lc-list 应保留 getBusinessColumns(prop_tableName) 并注入 tableName watch');
     ok = false;
   } else {
-    console.log('[OK] relate 内层 lc-list 改用 activeField.subColumns，无 getBusinessColumns');
+    console.log('[OK] relate 内层 lc-list 保留 getBusinessColumns + tableName watch');
   }
   pass = /prop_tableName\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\("tableName",\s*lc_lcrelateformlist_\d+_activeField\.value\?\.relate\)/.test(nestedListBlock)
     && /extraFormDataForField\(lc_lcrelateformlist_\d+_activeField\.value\)/.test(nestedListBlock);
@@ -741,6 +816,16 @@ console.log('\n==================== relateFields 拆面板+字段展开 ========
       ok = false;
     } else {
       console.log('[OK] relateFields 已拆面板，子表 form/list 字段已展开，保留 getRelateFields');
+    }
+    // 嵌套 lc-list 的 defaultQueryParams 须解包 prop_tableName / currentMainId，避免关联查询传 Ref
+    pass = /prop_defaultQueryParams\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\("defaultQueryParams",\s*\{[^}]*relateMainTable:\s*lc_lcrelateformlist_\d+_prop_tableName\.value[^}]*relateMainId:\s*lc_lcrelateformlist_\d+_currentMainId\.value/s.test(rSplit.vueSource);
+    if (!pass) {
+      console.error('[FAIL] 嵌套 lc-list defaultQueryParams 须使用 prop_tableName.value / currentMainId.value');
+      const m = rSplit.vueSource.match(/prop_defaultQueryParams[\s\S]{0,400}/);
+      if (m) console.error('--- snippet ---\n' + m[0]);
+      ok = false;
+    } else {
+      console.log('[OK] 嵌套 lc-list defaultQueryParams 已解包 Ref');
     }
   }
 }
@@ -1160,6 +1245,49 @@ console.log('\n==================== RelatedField 整行 span ===================
   } else {
     console.log('[OK] RelatedField 解包后 span=24（含历史 span=12）');
   }
+}
+
+console.log('\n==================== relate 内层 list 查询区门控 / tableName watch ====================');
+{
+  let pass = true;
+  const gated = '<el-form v-if="lc_lclist_1_showSearch && lc_lclist_1_queryColumns.length > 0" class="query-form">';
+  const relaxed = relaxStaticQueryFormVisibility(gated, 'lc_lclist_1_');
+  if (relaxed !== '<el-form v-if="lc_lclist_1_showSearch" class="query-form">') {
+    console.error('[FAIL] relaxStaticQueryFormVisibility 未去掉 queryColumns.length 门控:', relaxed);
+    pass = false;
+  }
+
+  const listBody = `
+const lc_lclist_1_prop_tableName = computed(() => __unpackNormalizeProp("tableName", lc_lcrelateformlist_1_activeField.value?.relate));
+const lc_lclist_1_loadMetadata = async () => {};
+const lc_lclist_1_getList = async () => {};
+onMounted(async () => {
+  await lc_lclist_1_loadMetadata();
+  await lc_lclist_1_getList();
+});
+`;
+  const withWatch = injectNestedRelateColumns(listBody, 'lc-list', 'lc_lclist_1_');
+  if (!/watch\(\s*\(\)\s*=>\s*lc_lclist_1_prop_tableName\.value/.test(withWatch)) {
+    console.error('[FAIL] 嵌套 lc-list 应注入 prop_tableName watch');
+    pass = false;
+  }
+  if (/activeField\.value\?\.subColumns/.test(withWatch)) {
+    console.error('[FAIL] 嵌套 lc-list 不应再改写为 subColumns');
+    pass = false;
+  }
+
+  const formBody = `
+const lc_lcform_1_prop_tableName = computed(() => __unpackNormalizeProp("tableName", lc_lcrelateformlist_1_activeField.value?.relate));
+const columnsData = await lc_lcform_1_metadataStore.getBusinessColumns(lc_lcform_1_prop_tableName.value);
+`;
+  const formOut = injectNestedRelateColumns(formBody, 'lc-form', 'lc_lcform_1_');
+  if (!/lc_lcrelateformlist_1_activeField\.value\?\.subColumns/.test(formOut)) {
+    console.error('[FAIL] 嵌套 lc-form 仍应改读 subColumns');
+    pass = false;
+  }
+
+  if (pass) console.log('[OK] 查询区门控放宽 + list tableName watch + form 仍用 subColumns');
+  ok = ok && pass;
 }
 
 console.log('\n==================== 结果 ====================');

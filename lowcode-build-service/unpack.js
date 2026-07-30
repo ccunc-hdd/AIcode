@@ -22,6 +22,7 @@ const selectorParser = require('postcss-selector-parser');
 const sass = require('sass');
 
 // 解包后动态 prop 归一化：unref + 行对象/id 字段提取，避免 URL 出现 [object Object]、按钮模式错乱
+// 普通对象再对 value 做一层 unref：defaultQueryParams 等字面量迁入 script 后，嵌套的 prop/computed 不会自动解包
 const UNPACK_PROP_HELPER = `function __unpackNormalizeProp(propName, val) {
   const v = unref(val);
   if (v == null || v === '') return v;
@@ -32,6 +33,13 @@ const UNPACK_PROP_HELPER = `function __unpackNormalizeProp(propName, val) {
   if (propName === 'mode') {
     if (typeof v === 'object') return String(v.mode ?? v.value ?? 'add');
     return String(v);
+  }
+  if (v && typeof v === 'object' && !Array.isArray(v) && Object.getPrototypeOf(v) === Object.prototype) {
+    const out = {};
+    for (const k of Object.keys(v)) {
+      out[k] = unref(v[k]);
+    }
+    return out;
   }
   return v;
 }`;
@@ -116,14 +124,15 @@ function __unpackIsFullRow(col) {
 }
 function __unpackGetColSpan(col) {
   const t = (col && col.componentType) || '';
-  // 相关字段一律整行（忽略历史 span=12）
+  // 相关字段 / 整行组件类型一律整行（忽略历史 span=12）
   if (['input-relate', 'related', 'relate-user', 'relate-dept'].includes(t)) return 24;
   if (col && col.relate && String(col.relate).trim()) return 24;
+  if (__unpackIsFullRow(col)) return 24;
   if (col && col.span != null && col.span !== '') {
     const n = Number(col.span);
     if (!Number.isNaN(n) && n > 0) return Math.min(24, Math.max(1, n));
   }
-  return __unpackIsFullRow(col) ? 24 : 12;
+  return 12;
 }
 function __unpackResolveRecordId(id) {
   if (id == null || id === '') return id;
@@ -612,6 +621,7 @@ function inferLcFormPropExpr(propName, propDefault) {
  * （模板会自动解包，script 不会）。
  * 例：xxx_activeField.relate → xxx_activeField.value?.relate
  *     extraFormDataForField(xxx_activeField) → extraFormDataForField(xxx_activeField.value)
+ *     relateMainTable: xxx_prop_tableName → relateMainTable: xxx_prop_tableName.value
  */
 function fixTemplateAutoUnwrapExpr(expr) {
   if (!expr || typeof expr !== 'string') return expr;
@@ -630,6 +640,12 @@ function fixTemplateAutoUnwrapExpr(expr) {
   s = s.replace(
     /(\b(?:[\w$]+_)?extraFormDataForField)\(\s*((?:[\w$]+_)?activeField)\s*\)/g,
     (m, fn, arg) => (arg.endsWith('.value') ? m : `${fn}(${arg}.value)`)
+  );
+  // 对象字面量/独立引用中的父级 prop、currentMainId：须 .value，否则 axios 会序列化 Ref 内部字段
+  // 例：{ relateMainTable: xxx_prop_tableName, relateMainId: xxx_currentMainId }
+  s = s.replace(
+    /(^|[^.\w$])((?:[\w$]+_)?(?:prop_[\w$]+|currentMainId))\b(?!\s*[\.(])/g,
+    '$1$2.value'
   );
   return s;
 }
@@ -1189,7 +1205,7 @@ function findTopLevelLcTags(templateContent) {
   return { ast, hits };
 }
 
-/** lc-relate-form-list 仅一种左右分栏布局；始终可物化内容面板 */
+/** lc-relate-form-list：默认左右分栏；嵌套实例运行时/解包后均切顶部导航 */
 function resolveRelateFormListDisplayMode() {
   return 'split';
 }
@@ -1257,6 +1273,7 @@ function materializeRelateTabsPanels(content, relateFields) {
                 relateMainId: currentMainId,
                 relateFieldName: '${escapeJsStr(col)}'
               }"
+              :show-search="true"
               :show-toolbar="showListToolbar"
               :show-operations="showListOperations"
               :toolbar-buttons="listToolbarButtons"
@@ -1264,7 +1281,7 @@ function materializeRelateTabsPanels(content, relateFields) {
               :extra-form-data="extraFormDataForField(${fieldLit})"
               layout-mode="compact"
               :view-type="viewType"
-              :show-pagination="getRelateIds('${escapeJsStr(col)}').length > 10"
+              :show-pagination="true"
             />
           </div>
         </div>`;
@@ -1314,14 +1331,19 @@ function isFormFullRow(col) {
     'upload', 'image-upload', 'audio', 'video', 'upload-image', 'image', 'upload-file', 'file'].includes(t);
 }
 
-/** 解析表单列宽：相关字段固定 24；其余优先元数据 span，再按组件类型默认 12/24 */
+/** 解析表单列宽：相关字段 / 整行组件类型固定 24；其余优先元数据 span，默认 12 */
 function resolveFormSpan(col) {
   if (isRelateFullRowCol(col)) return 24;
+  const t = col.componentType || '';
+  if (['textarea', 'editor', 'code-editor', 'transfer', 'map', 'remark',
+    'upload', 'image-upload', 'audio', 'video', 'upload-image', 'image', 'upload-file', 'file'].includes(t)) {
+    return 24;
+  }
   if (col.span != null && col.span !== '') {
     const n = Number(col.span);
     if (!Number.isNaN(n) && n > 0) return Math.min(24, Math.max(1, n));
   }
-  return isFormFullRow(col) ? 24 : 12;
+  return 12;
 }
 
 /**
@@ -1600,6 +1622,7 @@ function expandStaticListFields(html, prefix, columns) {
           </el-form-item>`;
     }).join('\n          ');
     html = html.replace(queryRe, items);
+    html = relaxStaticQueryFormVisibility(html, prefix);
   }
 
   // 表格动态列
@@ -1912,12 +1935,10 @@ function retrofitSharedColumns(vueSource) {
 }
 
 /**
- * relate 内层 form/list（pass≥1）：tableName 来自 activeField.relate，
- * 列定义直接读父级 activeField.subColumns（已由 getRelateFields 带回），
- * 不再调 getBusinessColumns / 不发 businessSimple。
- *
- * 从 prop_tableName 的动态绑定识别父级 activeField 表达式（兼容
- * `xxx_activeField.relate` / `xxx_activeField.value?.relate`）；识别不出则原样返回。
+ * relate 内层 form/list（pass≥1）：tableName 来自 activeField.relate。
+ * - form：列定义读父级 activeField.subColumns（已由 getRelateFields 带回）
+ * - list：保留 getBusinessColumns(prop_tableName) 以正确拿到 isQuery；
+ *   并注入 tableName watch（共享面板无 :key 重挂载，否则查询区 queryColumns 一直为空）
  */
 function injectNestedRelateColumns(bodyCode, tag, prefix) {
   if (!bodyCode || (tag !== 'lc-form' && tag !== 'lc-list')) return bodyCode;
@@ -1927,11 +1948,64 @@ function injectNestedRelateColumns(bodyCode, tag, prefix) {
   );
   const parentMatch = bodyCode.match(parentRe);
   if (!parentMatch) return bodyCode;
+
+  if (tag === 'lc-list') {
+    return injectNestedRelateListTableWatch(bodyCode, prefix);
+  }
+
   const activeFieldBase = parentMatch[1].includes('.value')
     ? parentMatch[1]
     : `${parentMatch[1]}.value`;
   const callRe = new RegExp(`await\\s+${esc}metadataStore\\.getBusinessColumns\\([^)]*\\)`, 'g');
   return bodyCode.replace(callRe, `(${activeFieldBase}?.subColumns || [])`);
+}
+
+/**
+ * 共享 relate 内层 list：表名随 activeTab 变化时重载元数据与列表。
+ * 解包前 lc-list 有 :key="list_${columnName}" 会整实例重挂载；解包后共享一份脚本，须显式 watch。
+ */
+function injectNestedRelateListTableWatch(bodyCode, prefix) {
+  if (!bodyCode || bodyCode.includes(`${prefix}prop_tableName.value, async`)) {
+    return bodyCode;
+  }
+  if (!bodyCode.includes(`${prefix}loadMetadata`)) {
+    return bodyCode;
+  }
+  const watchBlock = `
+watch(() => ${prefix}prop_tableName.value, async (table, prev) => {
+  if (!table || table === prev) return;
+  await ${prefix}loadMetadata();
+  await ${prefix}getList();
+  if (typeof ${prefix}loadCustomDetailPage === 'function') {
+    await ${prefix}loadCustomDetailPage();
+  }
+});
+`;
+  // 插到最后一个 onMounted 之后；找不到则追加末尾
+  const onMountedRe = /onMounted\s*\(\s*async\s*\(\s*\)\s*=>\s*\{[\s\S]*?\}\s*\)\s*;/;
+  const matches = [...bodyCode.matchAll(new RegExp(onMountedRe.source, 'g'))];
+  if (matches.length) {
+    const last = matches[matches.length - 1];
+    const insertAt = last.index + last[0].length;
+    return bodyCode.slice(0, insertAt) + watchBlock + bodyCode.slice(insertAt);
+  }
+  return bodyCode + watchBlock;
+}
+
+/**
+ * 查询区已静态展开后，去掉依赖 runtime queryColumns.length 的外层门控，
+ * 否则共享 list 在 metadata 未就绪时整块查询表单不渲染。
+ */
+function relaxStaticQueryFormVisibility(html, listPrefix) {
+  if (!html || !listPrefix) return html;
+  const esc = listPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return html.replace(
+    new RegExp(
+      `v-if="${esc}showSearch\\s*&&\\s*${esc}queryColumns\\.length\\s*>\\s*0"`,
+      'g'
+    ),
+    `v-if="${listPrefix}showSearch"`
+  );
 }
 
 /**
@@ -2005,6 +2079,18 @@ function finalizeStaticFieldExpansion(vueSource, tableMetadata) {
         html = next;
         changed = true;
       }
+    }
+  }
+
+  // 查询区已静态化后，统一去掉 queryColumns.length 门控（含历史产物）
+  {
+    const next = html.replace(
+      /v-if="(lc_lclist_\d+_)showSearch\s*&&\s*\1queryColumns\.length\s*>\s*0"/g,
+      'v-if="$1showSearch"'
+    );
+    if (next !== html) {
+      html = next;
+      changed = true;
     }
   }
 
@@ -2115,6 +2201,7 @@ function expandSharedRelateListFields(html, listPrefix, relatePrefix, relateFiel
     }
     if (items.length) {
       out = out.replace(queryRe, items.join('\n                          '));
+      out = relaxStaticQueryFormVisibility(out, listPrefix);
     }
   }
 
@@ -2234,8 +2321,8 @@ function unpackVueSource(vueSource, tableMetadata) {
  * counters / styleByType 跨轮次共享，避免实例序号冲突与样式重复。
  *
  * passIndex：第 0 轮解包的是宿主作者直接写的顶层 lc-*（含顶层 form/list 与 relate），
- * 主表列写死仅在 pass 0 生效；relate 解包后其内层子表 form/list 在 pass 1+ 露出，
- * 改读父级 activeField.subColumns，避免误写主表列或再发 businessSimple。
+ * 主表列写死仅在 pass 0 生效；relate 解包后其内层子表 form/list 在 pass 1+ 露出：
+ * form 改读 activeField.subColumns；list 保留 getBusinessColumns(prop_tableName) 并注入 tableName watch。
  */
 function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passIndex, columnsRegistry) {
   const { descriptor, errors } = parseSfc(vueSource, { filename: 'Page.vue' });
@@ -2300,7 +2387,7 @@ function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passInde
         resolvedCols.tableName
       );
     } else if (passIndex > 0) {
-      // 未拆面板的共享子表 form/list：改读 activeField.subColumns
+      // 未拆面板的共享子表：form→subColumns；list→getBusinessColumns + tableName watch
       instanceBody = injectNestedRelateColumns(instanceBody, hit.tag, prefix);
     }
 
@@ -2447,6 +2534,8 @@ module.exports = {
   assertLowcodeComponentsAvailable,
   injectInstanceMetadata,
   injectNestedRelateColumns,
+  injectNestedRelateListTableWatch,
+  relaxStaticQueryFormVisibility,
   expandStaticFormFields,
   expandStaticListFields,
   materializeRelateTabsPanels,

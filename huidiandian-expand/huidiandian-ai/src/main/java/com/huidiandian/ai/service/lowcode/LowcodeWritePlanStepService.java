@@ -163,6 +163,7 @@ public class LowcodeWritePlanStepService {
             String result = generation.getContent();
             result = analysisValidator.ensureAnalysisWithMappingJson(result, source);
             result = analysisValidator.correctWritePageTypeFromMetadata(result, source);
+            result = analysisValidator.correctWriteClassicListExternalTreeZones(result);
             JSONObject mapping = analysisValidator.extractMappingJson(result);
             if (mapping == null) {
                 lastError = "W1 未输出有效的 <mapping_json> 块";

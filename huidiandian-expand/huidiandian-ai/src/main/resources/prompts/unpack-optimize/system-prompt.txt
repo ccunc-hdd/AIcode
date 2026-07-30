@@ -24,8 +24,9 @@
 9. **prop_ 变量是 ref/computed**：形如 `lc_lclist_1_prop_xxx` 的变量由解包生成，在 `<script>` 中读写必须使用 `.value`（如 `lc_lclist_1_prop_tableName.value`、赋值 `listColumns.value = lc_lclist_1_prop_customColumns.value`）。不得把整个 Ref/ComputedRef 对象赋给 `listColumns`/`queryColumns` 等数组 ref，也不得对 Ref 对象调用 `.startsWith` / `Array.isArray` / 对象展开。template 中可省略 `.value`（Vue 自动解包）。若发现源码缺 `.value`，优化时须补上。
 
 【数据源接口使用边界（CRITICAL）】
-- `getLcData('api_*', params)` → 仅用于调用自定义数据服务（`api_stats_*` / `api_chart_*` / `api_native_*`）
+- `getLcData('api_*', params)` → 仅用于自定义数据服务（`api_stats_*` / `api_chart_*` / 非 header 的 `api_native_*`）
 - `request({ url: '/lowCode/data/{tableName}/{id}', method: 'get' })` → 标准表 CRUD（查单条、查列表、增删改）
+- **工作台上方信息栏（CRITICAL）**：加载主表只读摘要必须用 `request` + `/lowCode/data/{主表}/{id}`；**禁止** `getLcData('api_native_header_*')`。若源码已是该错误写法，优化时必须改掉。
 - **禁止** `getLcData('lc_xxx/' + id)` 拼表名查记录；若解包源码存在此错误写法，优化时改为 `request`
 - **禁止**将正确的 `request` 表查询误改为 `getLcData`；不得臆造 `api_*` 服务码或修改 `/lowCode/data/` 路径中的表名
 

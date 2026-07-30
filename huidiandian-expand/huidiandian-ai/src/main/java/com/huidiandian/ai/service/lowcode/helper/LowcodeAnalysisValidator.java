@@ -295,6 +295,147 @@ public class LowcodeAnalysisValidator {
     }
 
     /**
+     * classic_list：外置 left_tree/left_nav 侧栏确定性纠正。
+     * <p>
+     * 左树仅由 lc-list {@code showTree} 承载；LLM 常在 layoutZones/nativeBlocks 再规划侧栏，
+     * 触发 {@code INVALID_LAYOUT_ZONE}。本方法在硬校验前删除这些侧栏项，并确保主 lc-list
+     * 开启 showTree，避免回灌反复失败。
+     */
+    public String correctWriteClassicListExternalTreeZones(String analysisResult) {
+        if (StringUtils.isEmpty(analysisResult)) {
+            return analysisResult;
+        }
+        JSONObject mapping = extractMappingJson(analysisResult);
+        if (mapping == null) {
+            return analysisResult;
+        }
+        if (!sanitizeClassicListExternalTreeZones(mapping)) {
+            return analysisResult;
+        }
+        return appendMappingJsonBlock(analysisResult, mapping);
+    }
+
+    /**
+     * @return true 若发生了修改
+     */
+    boolean sanitizeClassicListExternalTreeZones(JSONObject mapping) {
+        if (mapping == null) {
+            return false;
+        }
+        String pageType = normalizeWritePageType(mapping.getString("pageType"));
+        if (!"classic_list".equals(pageType)) {
+            return false;
+        }
+        Set<String> removedSlots = new LinkedHashSet<>();
+        int removedZones = removeExternalTreeSidebarItems(mapping, "layoutZones", removedSlots);
+        int removedBlocks = removeExternalTreeSidebarItems(mapping, "nativeBlocks", removedSlots);
+        int removedMappings = removeZoneTableMappingsBySlots(mapping, removedSlots);
+        if (removedZones == 0 && removedBlocks == 0) {
+            return false;
+        }
+        ensureLcListShowTree(mapping);
+        log.info("classic_list 已剥离外置左树侧栏：layoutZones={}, nativeBlocks={}, zoneTableMappings={}",
+                removedZones, removedBlocks, removedMappings);
+        return true;
+    }
+
+    private static int removeExternalTreeSidebarItems(JSONObject mapping, String fieldName,
+            Set<String> removedSlots) {
+        JSONArray array = mapping.getJSONArray(fieldName);
+        if (array == null || array.isEmpty()) {
+            return 0;
+        }
+        JSONArray kept = new JSONArray();
+        int removed = 0;
+        for (int i = 0; i < array.size(); i++) {
+            Object raw = array.get(i);
+            if (!(raw instanceof JSONObject item)) {
+                kept.add(raw);
+                continue;
+            }
+            String slot = firstNonBlank(item.getString("slot"), item.getString("blockId"),
+                    item.getString("id"));
+            String label = firstNonBlank(item.getString("label"), item.getString("role"),
+                    item.getString("title"), item.getString("description"));
+            if (isExternalTreeSidebarSlot(slot, label)) {
+                removed++;
+                if (StringUtils.isNotEmpty(slot)) {
+                    removedSlots.add(slot);
+                }
+                continue;
+            }
+            kept.add(item);
+        }
+        if (removed > 0) {
+            mapping.put(fieldName, kept);
+        }
+        return removed;
+    }
+
+    private static int removeZoneTableMappingsBySlots(JSONObject mapping, Set<String> removedSlots) {
+        if (removedSlots == null || removedSlots.isEmpty()) {
+            return 0;
+        }
+        JSONArray array = mapping.getJSONArray("zoneTableMappings");
+        if (array == null || array.isEmpty()) {
+            return 0;
+        }
+        JSONArray kept = new JSONArray();
+        int removed = 0;
+        for (int i = 0; i < array.size(); i++) {
+            Object raw = array.get(i);
+            if (!(raw instanceof JSONObject item)) {
+                kept.add(raw);
+                continue;
+            }
+            String slot = item.getString("slot");
+            if (StringUtils.isNotEmpty(slot) && removedSlots.contains(slot)) {
+                removed++;
+                continue;
+            }
+            kept.add(item);
+        }
+        if (removed > 0) {
+            mapping.put("zoneTableMappings", kept);
+        }
+        return removed;
+    }
+
+    private static void ensureLcListShowTree(JSONObject mapping) {
+        JSONArray components = mapping.getJSONArray("components");
+        if (components == null || components.isEmpty()) {
+            return;
+        }
+        for (int i = 0; i < components.size(); i++) {
+            Object raw = components.get(i);
+            if (!(raw instanceof JSONObject item)) {
+                continue;
+            }
+            if (!"lc-list".equalsIgnoreCase(item.getString("component"))) {
+                continue;
+            }
+            if (isLcListShowTreeEnabled(item)) {
+                return;
+            }
+            item.put("showTree", true);
+            return;
+        }
+    }
+
+    private static boolean isLcListShowTreeEnabled(JSONObject item) {
+        if (Boolean.TRUE.equals(item.getBoolean("showTree"))
+                || Boolean.TRUE.equals(item.getBoolean("show-tree"))) {
+            return true;
+        }
+        JSONObject props = item.getJSONObject("props");
+        if (props == null) {
+            return false;
+        }
+        return Boolean.TRUE.equals(props.getBoolean("showTree"))
+                || Boolean.TRUE.equals(props.getBoolean("show-tree"));
+    }
+
+    /**
      * pageType 被纠偏为 standalone_form 后，清理工作台/主从残留组件，降低硬校验失败率。
      */
     void sanitizeStandaloneFormAfterPageTypeCorrection(JSONObject mapping, SysLcPageSource source) {

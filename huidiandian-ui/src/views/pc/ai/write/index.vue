@@ -1153,7 +1153,10 @@
             <el-button v-if="showSessionActions" type="danger" plain @click="rollbackSessionAll">放弃全部并回滚</el-button>
             <el-button v-else @click="handleOptimizeAbort">取 消</el-button>
           </template>
-          <el-button v-else-if="optimizeStaging.phase === 'running'" disabled>优化进行中...</el-button>
+          <template v-else-if="optimizeStaging.phase === 'running'">
+            <el-button disabled>优化进行中...</el-button>
+            <el-button type="warning" plain @click="cancelPageOptimize">取 消</el-button>
+          </template>
           <template v-else-if="optimizeStaging.phase === 'diffReview'">
             <el-button type="success" @click="acceptOptimizeChanges">采纳修改</el-button>
             <el-button type="danger" plain @click="rejectOptimizeChanges">放弃修改</el-button>
@@ -1845,6 +1848,7 @@ const {
   handleOptimizeDataServiceClick,
   handleOptimizeFieldInsert,
   submitPageOptimize,
+  cancelPageOptimize,
   acceptOptimizeChanges,
   rejectOptimizeChanges,
   rollbackSessionAll,

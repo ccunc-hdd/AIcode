@@ -1,4 +1,5 @@
-import request from '@/utils/request';
+import request from '@/utils/request'
+import { getToken } from '@/utils/auth'
 
 /** 页面优化后 Vue 语法 dry-run 校验 */
 export function validatePageVue(data) {
@@ -41,5 +42,19 @@ export function rejectOptimizeDrafts(data) {
     url: '/ai/page/optimize/reject',
     method: 'post',
     data
+  });
+}
+
+/** 取消进行中的页面优化 */
+export function cancelPageOptimizeRequest(data) {
+  return fetch(import.meta.env.VITE_APP_BASE_API + '/ai/page/optimize/cancel', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + getToken()
+    },
+    body: JSON.stringify(data || {})
+  }).catch((e) => {
+    console.warn('取消页面优化请求失败:', e);
   });
 }

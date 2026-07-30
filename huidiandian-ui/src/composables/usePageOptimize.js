@@ -7,7 +7,8 @@ import {
   fetchOptimizeResult,
   fetchOptimizeDraftDiffs,
   acceptOptimizeDrafts,
-  rejectOptimizeDrafts
+  rejectOptimizeDrafts,
+  cancelPageOptimizeRequest
 } from '@/api/ai/pageOptimize';
 import {
   collectOptimizeComponents,
@@ -74,6 +75,13 @@ export function usePageOptimize({
   const progressLogs = ref([]);
   const progressStatus = ref('');
   const progressPercent = ref(0);
+
+  /** @type {AbortController|null} */
+  let optimizeAbortController = null;
+  /** @type {ReadableStreamDefaultReader|null} */
+  let optimizeStreamReader = null;
+  /** 用户主动取消本轮优化 */
+  let optimizeUserCancelled = false;
 
   const sqlDiffOpen = ref(false);
   const sqlDiffChange = ref(null);
@@ -585,6 +593,44 @@ export function usePageOptimize({
     proxy.$modal.msgSuccess(`已恢复至第 ${entry.round} 轮优化结果`);
   }
 
+  async function resetAfterCancel() {
+    if (optimizeStaging.phase !== 'running') {
+      return;
+    }
+    addProgressLog('已取消优化', 'warning');
+    progressStatus.value = '已取消';
+    progressPercent.value = 0;
+    setCandidateStatusFromFinalEvent('error', '优化已取消');
+    optimizeStaging.phase = 'idle';
+    optimizeDialog.submitting = false;
+    setEditorReadOnly(false);
+    if (diffCallbacks.exitDiff) {
+      diffCallbacks.exitDiff();
+    }
+    await discardOptimizeDraftsQuietly();
+    optimizeStaging.hasDraftPending = false;
+    optimizeStaging.batchId = '';
+    proxy.$modal.msgWarning('已取消本轮优化');
+  }
+
+  async function cancelPageOptimize() {
+    if (optimizeStaging.phase !== 'running') {
+      return;
+    }
+    optimizeUserCancelled = true;
+    if (form.value?.id) {
+      await cancelPageOptimizeRequest({
+        templateId: String(form.value.id),
+        modelId: form.value.modelId || '',
+        pageCategory: form.value.pageCategory || '',
+        sessionId: optimizeStaging.sessionId || '',
+        batchId: optimizeStaging.batchId || ''
+      });
+    }
+    optimizeAbortController?.abort();
+    optimizeStreamReader?.cancel().catch(() => {});
+  }
+
   async function submitPageOptimize() {
     if (!optimizeDialog.requirement || !optimizeDialog.requirement.trim()) {
       proxy.$modal.msgWarning('请输入修改需求');
@@ -604,6 +650,9 @@ export function usePageOptimize({
     optimizeStaging.phase = 'running';
     resetProgress();
     setEditorReadOnly(true);
+    optimizeUserCancelled = false;
+    optimizeAbortController = new AbortController();
+    optimizeStreamReader = null;
     addProgressLog('已收集优化修改需求，正在准备页面元数据...', 'info');
 
     const selectedDataServices = getMentionedOptimizeDataServices();
@@ -638,7 +687,8 @@ export function usePageOptimize({
           selectedDataServices,
           sessionId: optimizeStaging.sessionId,
           batchId: optimizeStaging.batchId
-        })
+        }),
+        signal: optimizeAbortController.signal
       });
 
       if (!response.ok) {
@@ -646,10 +696,14 @@ export function usePageOptimize({
       }
 
       const reader = response.body.getReader();
+      optimizeStreamReader = reader;
       const decoder = new TextDecoder('utf-8');
       let buffer = '';
 
       while (true) {
+        if (optimizeUserCancelled) {
+          break;
+        }
         const { value, done } = await reader.read();
         let linesToProcess;
         if (done) {
@@ -704,6 +758,10 @@ export function usePageOptimize({
                 progressStatus.value = message;
               }
             } else if (type === 'error') {
+              if (message === '优化已取消' || optimizeUserCancelled) {
+                await resetAfterCancel();
+                continue;
+              }
               setCandidateStatusFromFinalEvent('error', message);
               progressStatus.value = '代码优化失败';
               progressPercent.value = 0;
@@ -715,6 +773,9 @@ export function usePageOptimize({
                 diffCallbacks.exitDiff();
               }
             } else if (type === 'success') {
+              if (optimizeUserCancelled) {
+                continue;
+              }
               setCandidateStatusFromFinalEvent('success');
               progressPercent.value = 100;
               if (payload?.sessionId) {
@@ -808,7 +869,9 @@ export function usePageOptimize({
         }
       }
 
-      if (optimizeStaging.phase === 'running') {
+      if (optimizeUserCancelled && optimizeStaging.phase === 'running') {
+        await resetAfterCancel();
+      } else if (optimizeStaging.phase === 'running') {
         const lastLog = [...progressLogs.value].reverse().find(l => l && l.text);
         const lastMsg = lastLog?.text || '';
         const incompleteMsg = lastMsg.includes('自动补齐') || lastMsg.includes('数据服务')
@@ -824,17 +887,26 @@ export function usePageOptimize({
         }
       }
     } catch (err) {
-      const connMsg = `连接 AI 发生异常: ${err.message}`;
-      addProgressLog(connMsg, 'error');
-      setCandidateStatusFromFinalEvent('error', connMsg);
-      progressStatus.value = '优化失败';
-      optimizeStaging.phase = 'idle';
-      setEditorReadOnly(false);
-      if (diffCallbacks.exitDiff) {
-        diffCallbacks.exitDiff();
+      if (optimizeUserCancelled || err?.name === 'AbortError') {
+        if (optimizeStaging.phase === 'running') {
+          await resetAfterCancel();
+        }
+      } else {
+        const connMsg = `连接 AI 发生异常: ${err.message}`;
+        addProgressLog(connMsg, 'error');
+        setCandidateStatusFromFinalEvent('error', connMsg);
+        progressStatus.value = '优化失败';
+        optimizeStaging.phase = 'idle';
+        setEditorReadOnly(false);
+        if (diffCallbacks.exitDiff) {
+          diffCallbacks.exitDiff();
+        }
       }
     } finally {
       optimizeDialog.submitting = false;
+      optimizeStreamReader = null;
+      optimizeAbortController = null;
+      optimizeUserCancelled = false;
     }
   }
 
@@ -1018,7 +1090,7 @@ export function usePageOptimize({
 
   function handleOptimizeAbort() {
     if (optimizeStaging.phase === 'running') {
-      proxy.$modal.msgWarning('优化进行中，请等待完成或刷新页面');
+      cancelPageOptimize();
       return false;
     }
     if (optimizeStaging.phase === 'diffReview') {
@@ -1039,7 +1111,14 @@ export function usePageOptimize({
       exitHistoryDiff();
     }
     if (optimizeStaging.phase === 'running') {
-      proxy.$modal.msgWarning('优化进行中，请等待完成');
+      ElMessageBox.confirm(
+        '优化正在进行中，关闭将取消本轮优化。是否继续？',
+        '取消优化',
+        { type: 'warning', confirmButtonText: '取消优化', cancelButtonText: '继续等待' }
+      ).then(async () => {
+        await cancelPageOptimize();
+        done();
+      }).catch(() => {});
       return;
     }
     if (optimizeStaging.phase === 'diffReview') {
@@ -1076,6 +1155,9 @@ export function usePageOptimize({
   }
 
   function cleanupOnUnmount() {
+    if (optimizeStaging.phase === 'running') {
+      cancelPageOptimize();
+    }
     setEditorReadOnly(false);
     exitHistoryDiff();
     if (diffCallbacks.exitDiff) {
@@ -1113,6 +1195,7 @@ export function usePageOptimize({
     handleOptimizeDataServiceClick,
     handleOptimizeFieldInsert,
     submitPageOptimize,
+    cancelPageOptimize,
     acceptOptimizeChanges,
     rejectOptimizeChanges,
     rollbackSessionAll,

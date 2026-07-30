@@ -33,6 +33,9 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeWritePromptAssembler;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeWriteBlockMarkerHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueBuildErrorCompressor;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeNativeHeaderCorrector;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeRelateQueryParamsCorrector;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeResetCorrector;
 import com.huidiandian.ai.service.lowcode.helper.StepLlmMetrics;
 import com.huidiandian.ai.service.lowcode.pipeline.MappingPlan;
 import com.huidiandian.ai.service.lowcode.pipeline.SqlArtifact;
@@ -415,21 +418,26 @@ public class LowcodeWriteVueBuildService {
     }
 
     /**
-     * 解包后兜底：getList/export 中空串 queryParams 不得覆盖 defaultQueryParams。
+     * 解包后兜底：getList/export 中空串 queryParams 不得覆盖 defaultQueryParams；
+     * 并修复关联列表被掏空的 defaultQueryParams、误注入破损的 resetQuery、
+     * 以及信息栏误用 getLcData('api_native_header_*')。
      */
     private String applyUnpackedListQueryMergeFix(String vueSource) {
         if (StringUtils.isEmpty(vueSource)) {
             return vueSource;
         }
-        String script = LowcodeVueTextUtil.extractVueBlock(vueSource, "script");
-        if (StringUtils.isEmpty(script)) {
-            return vueSource;
+        String result = vueSource;
+        String script = LowcodeVueTextUtil.extractVueBlock(result, "script");
+        if (StringUtils.isNotEmpty(script)) {
+            String fixed = LowcodeVueTextUtil.repairGetListEmptyQueryOverride(script);
+            if (!fixed.equals(script)) {
+                result = LowcodeVueTextUtil.replaceVueBlockInner(result, "script", fixed);
+            }
         }
-        String fixed = LowcodeVueTextUtil.repairGetListEmptyQueryOverride(script);
-        if (fixed.equals(script)) {
-            return vueSource;
-        }
-        return LowcodeVueTextUtil.replaceVueBlockInner(vueSource, "script", fixed);
+        result = PageOptimizeResetCorrector.correct(result, null);
+        result = PageOptimizeRelateQueryParamsCorrector.correct(result);
+        result = PageOptimizeNativeHeaderCorrector.correct(result);
+        return result;
     }
 
     private void prepareVueArtifactForRun(LowcodeConversionContext ctx, String vueInputDigest) {

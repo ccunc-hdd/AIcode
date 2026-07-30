@@ -152,7 +152,6 @@
               </el-button>
             </slot>
           </div>
-          <right-toolbar v-model:showSearch="showSearch" @queryTable="getList" />
         </div>
 
         <!-- 3. 核心数据呈现区：统一 el-card，不再使用 el-table（便于页面优化识别循环体操作区） -->

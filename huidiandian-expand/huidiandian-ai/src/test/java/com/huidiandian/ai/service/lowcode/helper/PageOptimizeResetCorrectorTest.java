@@ -1,5 +1,6 @@
 package com.huidiandian.ai.service.lowcode.helper;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -24,9 +25,28 @@ class PageOptimizeResetCorrectorTest {
             + "};\n"
             + "</script>\n";
 
+    /** 关联列表：仅有 prop_defaultQueryParams.value，不应触发外层导航树修正 */
+    private static final String RELATE_LIST_ONLY = ""
+            + "<el-tree :data=\"lc_lclist_1_treeData\" @node-click=\"lc_lclist_1_handleTreeNodeClick\" />\n"
+            + "<script setup>\n"
+            + "const lc_lclist_1_prop_defaultQueryParams = computed(() => ({ relateMainId: 1 }));\n"
+            + "const lc_lclist_1_resetQuery = () => {\n"
+            + "  lc_lclist_1_handleAdvancedReset();\n"
+            + "  lc_lclist_1_getList();\n"
+            + "};\n"
+            + "</script>\n";
+
     @Test
     void shouldApply_whenResetMissingDefaultClear() {
         assertTrue(PageOptimizeResetCorrector.shouldApply(NAV_AND_RESET, "重置按钮无效"));
+    }
+
+    @Test
+    void shouldNotApply_forRelateListPropDefaultQueryParams() {
+        assertFalse(PageOptimizeResetCorrector.shouldApply(RELATE_LIST_ONLY, "重置"));
+        String corrected = PageOptimizeResetCorrector.correct(RELATE_LIST_ONLY, "重置");
+        assertFalse(corrected.contains("defaultQueryParams.value = {}"));
+        assertTrue(corrected.contains("lc_lclist_1_handleAdvancedReset();"));
     }
 
     @Test
@@ -36,6 +56,8 @@ class PageOptimizeResetCorrectorTest {
         assertTrue(corrected.contains("const navTreeRef = ref(null);"));
         assertTrue(corrected.contains("defaultQueryParams.value = {};"));
         assertTrue(corrected.contains("navTreeRef.value?.setCurrentKey(null);"));
+        assertTrue(corrected.contains("lc_lclist_1_handleAdvancedReset();"));
+        assertFalse(corrected.contains("\n    _handleAdvancedReset();"));
     }
 
     @Test
@@ -47,5 +69,32 @@ class PageOptimizeResetCorrectorTest {
                         + "  lc_lclist_1_handleAdvancedReset();");
         String corrected = PageOptimizeResetCorrector.correct(fixed, "重置");
         assertFalse(corrected.contains("defaultQueryParams.value = {};\n    defaultQueryParams.value = {}"));
+    }
+
+    @Test
+    void repairCorruptedResetInjection_restoresHandleAdvancedReset() {
+        String broken = ""
+                + "const lc_lclist_1_resetQuery = () => {\n"
+                + "  lc_lclist_1\n"
+                + "    defaultQueryParams.value = {};\n"
+                + "    navTreeRef.value?.setCurrentKey(null);\n"
+                + "    _handleAdvancedReset();\n"
+                + "  lc_lclist_1_queryParams.pageNum = 1;\n"
+                + "  lc_lclist_1_getList();\n"
+                + "};\n";
+        String repaired = PageOptimizeResetCorrector.repairCorruptedResetInjection(broken);
+        assertTrue(repaired.contains("lc_lclist_1_handleAdvancedReset();"));
+        assertFalse(repaired.contains("\n    _handleAdvancedReset();"));
+        assertFalse(repaired.contains("defaultQueryParams.value = {};"));
+    }
+
+    @Test
+    void injectResetClear_doesNotSplitPrefixedHandleAdvancedReset() {
+        String body = "\n  lc_lclist_1_handleAdvancedReset();\n  lc_lclist_1_getList();\n";
+        String injection = "\n    defaultQueryParams.value = {};\n    navTreeRef.value?.setCurrentKey(null);";
+        String result = PageOptimizeResetCorrector.injectResetClear(body, injection);
+        assertTrue(result.contains("lc_lclist_1_handleAdvancedReset();"));
+        assertEquals(1, result.split("lc_lclist_1_handleAdvancedReset", -1).length - 1);
+        assertFalse(result.contains("\n    _handleAdvancedReset();"));
     }
 }

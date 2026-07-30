@@ -27,6 +27,7 @@ import com.huidiandian.ai.service.lowcode.helper.PageOptimizePatchApplier;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePatchRetryHelper;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePostApplyHelper;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizePromptHelper;
+import com.huidiandian.ai.service.lowcode.helper.PageOptimizeTaskRegistry;
 import com.huidiandian.ai.util.PromptVarsUtil;
 import com.huidiandian.ai.service.lowcode.LowcodeAgentLlmClient;
 import com.huidiandian.common.core.controller.BaseController;
@@ -58,6 +59,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -77,6 +79,9 @@ public class PageOptimizeController extends BaseController {
 
     /** 当前优化任务线程绑定的 SSE，供嵌套 LLM 调用发心跳 */
     private static final ThreadLocal<SseEmitter> CURRENT_OPTIMIZE_EMITTER = new ThreadLocal<>();
+
+    /** 当前优化任务线程绑定的 templateId，供嵌套步骤检查取消 */
+    private static final ThreadLocal<String> CURRENT_OPTIMIZE_TEMPLATE_ID = new ThreadLocal<>();
 
     private static final long LLM_HEARTBEAT_INTERVAL_MS = 15000L;
 
@@ -131,6 +136,9 @@ public class PageOptimizeController extends BaseController {
     @Autowired
     private PageOptimizeAccessService pageOptimizeAccessService;
 
+    @Autowired
+    private PageOptimizeTaskRegistry pageOptimizeTaskRegistry;
+
     /** 与 spring.mvc.async.request-timeout、一键编写 SSE 超时对齐，默认 20 分钟 */
     @Value("${ai.agent.sse-timeout-ms:1200000}")
     private long sseTimeoutMs;
@@ -151,9 +159,6 @@ public class PageOptimizeController extends BaseController {
     @PostMapping(value = "/optimize", produces = "text/event-stream")
     public SseEmitter optimizePage(@RequestBody PageOptimizeReqVo vo) {
         SseEmitter emitter = new SseEmitter(sseTimeoutMs);
-        emitter.onTimeout(() -> log.warn("页面优化 SSE 超时, templateId={}", vo.getTemplateId()));
-        emitter.onError(ex -> log.warn("页面优化 SSE 异常结束, templateId={}, err={}", vo.getTemplateId(),
-                ex != null ? ex.getMessage() : "null"));
 
         if (StringUtils.isEmpty(vo.getTemplateId())) {
             sseHelper.sendProgress(emitter, "error", "页面模板 ID 不能为空");
@@ -190,14 +195,34 @@ public class PageOptimizeController extends BaseController {
 
         final Long boundPageId = pageId;
         final Long boundOwnerUserId = ownerUserId;
+        final String templateId = vo.getTemplateId();
+        pageOptimizeTaskRegistry.begin(templateId);
+        AtomicBoolean finishedNormally = new AtomicBoolean(false);
+        Runnable onClientDisconnect = () -> {
+            if (!finishedNormally.get()) {
+                pageOptimizeTaskRegistry.cancel(templateId);
+            }
+        };
+        emitter.onCompletion(onClientDisconnect);
+        emitter.onTimeout(() -> {
+            log.warn("页面优化 SSE 超时, templateId={}", templateId);
+            onClientDisconnect.run();
+        });
+        emitter.onError(ex -> {
+            log.warn("页面优化 SSE 异常结束, templateId={}, err={}", templateId,
+                    ex != null ? ex.getMessage() : "null");
+            onClientDisconnect.run();
+        });
+
         lowcodeAgentExecutor.execute(() -> {
             CURRENT_OPTIMIZE_EMITTER.set(emitter);
+            CURRENT_OPTIMIZE_TEMPLATE_ID.set(templateId);
             try {
+                pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                 // 1. 获取页面源码与模板数据
                 SysLcPageSource page = sysLcDynamicPageService.selectSourceById(boundPageId);
                 if (page == null) {
                     sseHelper.sendProgress(emitter, "error", "未找到页面模板（ID: " + vo.getTemplateId() + "）");
-                    sseHelper.completeEmitter(emitter);
                     return;
                 }
 
@@ -223,10 +248,12 @@ public class PageOptimizeController extends BaseController {
                 Set<String> allowedColumns = new LinkedHashSet<>();
                 fillFieldCorrectionMaps(page, vo, commentToColumn, allowedColumns);
 
+                pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                 String pageIdentityContext = promptHelper.buildPageIdentityContext(page);
                 String expandedRequirement = expandOptimizeRequirement(workingVue, vo.getRequirement(),
                         pageCategory, modelId, vo.getTemplateId(), vo.getErrorContext(),
                         pageIdentityContext, emitter);
+                pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                 if (StringUtils.isEmpty(expandedRequirement)) {
                     expandedRequirement = vo.getRequirement();
                 }
@@ -255,6 +282,7 @@ public class PageOptimizeController extends BaseController {
                 String fullPageSystemPrompt = promptHelper.getFullPageSystemPrompt();
 
                 if (outputMode == PageOptimizeOutputMode.FULL) {
+                    pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                     if (!emitFullPageOptimize(emitter, workingVue, fullPageUserPrompt, fullPageSystemPrompt,
                             commentToColumn, allowedColumns, vo.getRequirement(), sessionId, batchId,
                             boundOwnerUserId, boundPageId, page, username, 0)) {
@@ -268,7 +296,9 @@ public class PageOptimizeController extends BaseController {
                 sseHelper.sendProgress(emitter, "progress", "正在调用 AI 生成增量补丁（已开启思考模式）...");
 
                 // 4. 开启 thinking，提升需求对齐与补丁质量（耗时会增加）
+                pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                 String result = llmGenerate("page-optimize", systemPrompt, userPrompt, 0, 0.3, true);
+                pageOptimizeTaskRegistry.abortIfCancelled(templateId);
 
                 // 未解析到补丁时，强制格式提醒后重试一次。
                 // 例外：首轮已含可解析 ```json``` 数据服务时禁止覆盖（仅改/新建服务、零补丁是合法路径）。
@@ -285,8 +315,10 @@ public class PageOptimizeController extends BaseController {
                             + "（替换后内容）\n"
                             + ">>>>>>> REPLACE\n"
                             + "若需求含新建/修改数据服务，差异块之后须一并重新输出 ```json``` 数组。\n";
+                    pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                     String retryResult = llmGenerate(
                             "page-optimize-retry", systemPrompt, retryPrompt, 1, 0.2, true);
+                    pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                     if (StringUtils.isNotEmpty(retryResult)) {
                         result = retryResult;
                     }
@@ -322,12 +354,14 @@ public class PageOptimizeController extends BaseController {
                     String corrected = applyPostCorrectors(emitter, applyResult.getSource(), originalVue,
                             commentToColumn, allowedColumns, vo.getRequirement());
                     if (PageOptimizePatchRetryHelper.shouldRetry(applyResult, corrected, originalVue, result)) {
+                        pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                         sseHelper.sendProgress(emitter, "progress",
                                 "补丁未命中或未产生变化，正在根据源码诊断重试一次...");
                         String patchRetryPrompt = PageOptimizePatchRetryHelper.buildRetryPrompt(
                                 userPrompt, originalVue, applyResult, result);
                         String patchRetryResult = llmGenerate(
                                 "page-optimize-patch-retry", systemPrompt, patchRetryPrompt, 2, 0.2, true);
+                        pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                         if (StringUtils.isNotEmpty(patchRetryResult)
                                 && !PageOptimizePatchApplier.parsePatches(patchRetryResult).isEmpty()) {
                             PageOptimizePatchApplier.ApplyResult retryApply =
@@ -448,25 +482,55 @@ public class PageOptimizeController extends BaseController {
                         }
                     }
                 }
-            } catch (Exception e) {
-                log.error("Page optimization AI process error", e);
-                String detail = e.getMessage();
-                StackTraceElement[] stack = e.getStackTrace();
-                if (stack != null && stack.length > 0) {
-                    detail = detail + " @" + stack[0].getClassName() + "." + stack[0].getMethodName()
-                            + ":" + stack[0].getLineNumber();
+            } catch (ServiceException e) {
+                if (PageOptimizeTaskRegistry.CANCEL_MESSAGE.equals(e.getMessage())
+                        || pageOptimizeTaskRegistry.isCancelled(templateId)) {
+                    log.info("页面优化已取消 templateId={}", templateId);
+                    sseHelper.sendProgress(emitter, "error", PageOptimizeTaskRegistry.CANCEL_MESSAGE);
+                } else {
+                    log.error("Page optimization AI process error", e);
+                    sseHelper.sendProgress(emitter, "error", "AI 优化过程中发生系统异常: " + e.getMessage());
                 }
-                sseHelper.sendProgress(emitter, "error", "AI 优化过程中发生系统异常: " + detail);
+            } catch (Exception e) {
+                if (pageOptimizeTaskRegistry.isCancelled(templateId)) {
+                    log.info("页面优化已取消（运行中断） templateId={}", templateId);
+                    sseHelper.sendProgress(emitter, "error", PageOptimizeTaskRegistry.CANCEL_MESSAGE);
+                } else {
+                    log.error("Page optimization AI process error", e);
+                    String detail = e.getMessage();
+                    StackTraceElement[] stack = e.getStackTrace();
+                    if (stack != null && stack.length > 0) {
+                        detail = detail + " @" + stack[0].getClassName() + "." + stack[0].getMethodName()
+                                + ":" + stack[0].getLineNumber();
+                    }
+                    sseHelper.sendProgress(emitter, "error", "AI 优化过程中发生系统异常: " + detail);
+                }
             } finally {
+                finishedNormally.set(true);
+                pageOptimizeTaskRegistry.finish(templateId);
                 try {
                     sseHelper.completeEmitter(emitter);
                 } finally {
                     CURRENT_OPTIMIZE_EMITTER.remove();
+                    CURRENT_OPTIMIZE_TEMPLATE_ID.remove();
                 }
             }
         });
 
         return emitter;
+    }
+
+    /**
+     * 取消进行中的页面优化（按 templateId）
+     */
+    @PostMapping("/optimize/cancel")
+    public AjaxResult cancelOptimize(@RequestBody PageOptimizeReqVo vo) {
+        if (StringUtils.isEmpty(vo.getTemplateId())) {
+            return error("页面模板 ID 不能为空");
+        }
+        boolean cancelled = pageOptimizeTaskRegistry.cancel(vo.getTemplateId());
+        log.info("页面优化取消请求 templateId={} cancelled={}", vo.getTemplateId(), cancelled);
+        return success();
     }
 
     /**
@@ -580,6 +644,7 @@ public class PageOptimizeController extends BaseController {
             String systemPrompt, String userPrompt, String sessionId, String batchId, Long ownerUserId,
             Long pageId, boolean vueUnchanged, SysLcPageSource page, String username,
             Map<String, String> draftFailures) {
+        pageOptimizeTaskRegistry.abortIfCancelled(CURRENT_OPTIMIZE_TEMPLATE_ID.get());
         if (PageOptimizePatchApplier.containsPatchMarkers(candidate)) {
             log.warn("页面优化候选源码残留 SEARCH/REPLACE 定界符，取消回填");
             sseHelper.sendProgress(emitter, "error",
@@ -723,6 +788,7 @@ public class PageOptimizeController extends BaseController {
      */
     private String ensureVueCompiles(SseEmitter emitter, String candidate,
             String systemPrompt, String userPrompt) {
+        pageOptimizeTaskRegistry.abortIfCancelled(CURRENT_OPTIMIZE_TEMPLATE_ID.get());
         sseHelper.sendProgress(emitter, "progress", "正在规范化脚本...");
         long normalizeStart = System.currentTimeMillis();
         candidate = normalizeVueScript(candidate);
@@ -1593,8 +1659,11 @@ public class PageOptimizeController extends BaseController {
      */
     private String llmGenerate(String stepName, String systemPrompt, String userPrompt, int attempt,
             Double temperature, Boolean thinking) {
-        return runWithSseHeartbeat(stepName, () -> agentLlmClient.generate(
+        pageOptimizeTaskRegistry.abortIfCancelled(CURRENT_OPTIMIZE_TEMPLATE_ID.get());
+        String result = runWithSseHeartbeat(stepName, () -> agentLlmClient.generate(
                 stepName, systemPrompt, userPrompt, attempt, temperature, thinking));
+        pageOptimizeTaskRegistry.abortIfCancelled(CURRENT_OPTIMIZE_TEMPLATE_ID.get());
+        return result;
     }
 
     private <T> T runWithSseHeartbeat(String stepName, Supplier<T> action) {
@@ -1602,6 +1671,7 @@ public class PageOptimizeController extends BaseController {
         if (emitter == null) {
             return action.get();
         }
+        String templateId = CURRENT_OPTIMIZE_TEMPLATE_ID.get();
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "page-optimize-hb-" + stepName);
             t.setDaemon(true);
@@ -1609,6 +1679,9 @@ public class PageOptimizeController extends BaseController {
         });
         AtomicInteger tick = new AtomicInteger();
         ScheduledFuture<?> future = scheduler.scheduleAtFixedRate(() -> {
+            if (pageOptimizeTaskRegistry.isCancelled(templateId)) {
+                return;
+            }
             int sec = tick.incrementAndGet() * (int) (LLM_HEARTBEAT_INTERVAL_MS / 1000);
             sseHelper.sendProgress(emitter, "ping", "仍在处理（" + stepName + "）…已等待 " + sec + "s");
         }, LLM_HEARTBEAT_INTERVAL_MS, LLM_HEARTBEAT_INTERVAL_MS, TimeUnit.MILLISECONDS);

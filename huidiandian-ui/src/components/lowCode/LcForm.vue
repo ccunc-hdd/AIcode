@@ -33,7 +33,7 @@
         </el-tab-pane>
         <el-tab-pane v-if="hasRelateFormCols" label="相关信息" name="relate" lazy>
           <div class="lc-form-relate-pane">
-            <LcRelateFormList :table-name="tableName" :id="effectiveId" />
+            <LcRelateFormList :table-name="tableName" :id="effectiveId" nav-position="top" />
           </div>
         </el-tab-pane>
         <el-tab-pane v-if="instanceId" label="审核记录" name="auditRecord" lazy>
@@ -338,16 +338,17 @@ const isRelateFormCol = (col) => {
   return !!(col.relate && String(col.relate).trim())
 }
 
-// 解析列宽：相关字段固定整行；其余优先元数据 span，否则按组件类型默认 12/24
+// 解析列宽：相关字段 / 整行组件类型固定整行；其余优先元数据 span，默认 12
 const getColSpan = (col) => {
   if (isRelateFullRowCol(col)) return 24
+  if (FULL_ROW_COMPONENT_TYPES.includes(col.componentType)) return 24
   if (col.span != null && col.span !== '') {
     const n = Number(col.span)
     if (!Number.isNaN(n) && n > 0) {
       return Math.min(24, Math.max(1, n))
     }
   }
-  return FULL_ROW_COMPONENT_TYPES.includes(col.componentType) ? 24 : 12
+  return 12
 }
 
 // 过滤当前模式下需要展示的字段
@@ -1052,11 +1053,16 @@ defineExpose({
   min-height: 420px;
   height: calc(100vh - 280px);
   max-height: 720px;
+  overflow: visible;
 }
 
 .lc-form-relate-pane :deep(.lc-relate-form-list-container) {
   height: 100%;
   min-height: 400px;
+}
+
+.lc-form-relate-pane :deep(.lc-relate-form-list-container.is-nav-top) {
+  overflow: visible;
 }
 
 .lc-form-flow-pane {

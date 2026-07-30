@@ -420,10 +420,12 @@ public class PageOptimizePromptHelper {
             return "";
         }
         return "### 2.6.1 重置缺陷（当前源码已识别 — CRITICAL）\n"
-                + "外层导航树通过 `defaultQueryParams` 过滤列表，但 `{prefix}_resetQuery` **未**清空 defaultQueryParams。\n"
+                + "外层导航树通过可变的 `defaultQueryParams`（`const defaultQueryParams = ref({})`）过滤列表，"
+                + "但 `{prefix}_resetQuery` **未**清空 defaultQueryParams。\n"
                 + "用户点「重置」后列表仍会带节点过滤。修复须：\n"
                 + "1. 在 resetQuery 追加 `defaultQueryParams.value = {}`\n"
-                + "2. 外层 el-tree 加 `ref=\"navTreeRef\"`，重置时 `navTreeRef.value?.setCurrentKey(null)`\n\n";
+                + "2. 外层 el-tree 加 `ref=\"navTreeRef\"`，重置时 `navTreeRef.value?.setCurrentKey(null)`\n"
+                + "禁止改动或清空 `lc_lclist_N_prop_defaultQueryParams`（关联列表过滤条件，关闭弹窗后 getList 依赖它）。\n\n";
     }
 
     private String extractPropDefaultValue(String vueSource, String propName, String fallback) {

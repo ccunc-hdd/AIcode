@@ -55,6 +55,8 @@ public final class PageOptimizePostApplyHelper {
         String corrected = PageOptimizeFieldNameCorrector.correct(
                 vueSource, commentToColumn, allowedColumns, requirement);
         corrected = PageOptimizeResetCorrector.correct(corrected, requirement);
+        corrected = PageOptimizeRelateQueryParamsCorrector.correct(corrected);
+        corrected = PageOptimizeNativeHeaderCorrector.correct(corrected);
         corrected = PageOptimizeDisplayNullCorrector.correct(corrected, requirement);
         boolean structuralFixed = !corrected.equals(vueSource);
         String withDeep = PageOptimizeStyleDeepCorrector.correct(corrected);

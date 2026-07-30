@@ -1,2152 +1,852 @@
 <template>
-
-  <div class="report-progress-list-page">
-      <!-- 业务区域：信息报送进度列表 -->
-      <!-- LC_BLOCK: main_content -->
-      <div ref="lcListRef" class="lc_lclist-wrapper lc_lclist_1-wrapper">
-  <!-- 解包自 lc-list 实例 1 -->
-  <!-- LC_BLOCK: lcListRef -->
-  
-  <div class="lc-list-container" :class="`layout-${lc_lclist_1_prop_layoutMode}`">
-      <div class="lc-list-layout">
-        <!-- 0. 左侧分类/部门组织树 -->
-          <div v-if="lc_lclist_1_prop_showTree" 
-            class="lc-tree-aside" 
-            :class="{ 'is-collapsed': lc_lclist_1_isTreeCollapsed }"
-          >
-            <div class="tree-aside-header">
-              <span class="tree-aside-title">{{ lc_lclist_1_prop_treeTitle }}</span>
-            </div>
-            <div class="tree-aside-body">
-              <el-scrollbar>
-                <el-tree
-                  ref="lc_lclist_1_treeRef"
-                  :data="lc_lclist_1_treeData"
-                  :props="lc_lclist_1_prop_treeProps"
-                  node-key="id"
-                  :expand-on-click-node="false"
-                  highlight-current
-                  default-expand-all
-                  @node-click="lc_lclist_1_handleTreeNodeClick"
-                  class="lc-tree-component"
-                />
-              </el-scrollbar>
-            </div>
+  <div>
+    <el-card shadow="hover">
+      <template #header>
+        <div class="card-header">
+          <span>{{ modeText }}</span>
+          <div class="header-ops" v-if="currentMode === 'view' && !['1', '2', 1, 2].includes(form?.audit_status)">
+            <el-button type="primary" @click="handleEdit">编辑</el-button>
           </div>
-  
-        <!-- 左树收缩展开拉手 -->
-        <div v-if="lc_lclist_1_prop_showTree"
-          class="tree-toggle-handle" 
-          :class="{ 'is-collapsed': lc_lclist_1_isTreeCollapsed }"
-          @click="lc_lclist_1_isTreeCollapsed = !lc_lclist_1_isTreeCollapsed"
-        >
-          <el-icon><component :is="lc_lclist_1_isTreeCollapsed ? 'ArrowRight' : 'ArrowLeft'" /></el-icon>
         </div>
-  
-        <!-- 右侧核心列表及表单展示 -->
-        <div class="lc-list-main">
-          <!-- 1. 顶部查询过滤面板 -->
-          <el-form :model="lc_lclist_1_queryParams" ref="queryFormRef" :inline="true" v-if="lc_lclist_1_showSearch && lc_lclist_1_queryColumns.length > 0" class="query-form">
-            <el-form-item label="报送名称" prop="title" v-if="'title' !== lc_lclist_1_treeRelationField">
-              <el-input v-model="lc_lclist_1_queryParams.title" placeholder="请输入报送名称" clearable style="width: 200px" @keyup.enter="lc_lclist_1_handleQuery" />
+      </template>
+      <el-form :model="form" :rules="rules" ref="formRef" label-width="100px" :disabled="isReadOnly">
+        <el-row :gutter="20">
+          <el-col :span="24">
+            <el-form-item label="备注说明" prop="summary">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ form.summary }}</div>
+              <el-input v-else type="textarea" v-model="form.summary" :rows="3" placeholder="请输入备注说明" />
             </el-form-item>
-            <el-form-item label="机构代码" prop="orgcode" v-if="'orgcode' !== lc_lclist_1_treeRelationField">
-              <el-input v-model="lc_lclist_1_queryParams.orgcode" placeholder="请输入机构代码" clearable style="width: 200px" @keyup.enter="lc_lclist_1_handleQuery" />
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="全体系统软硬件采购总体预算金额(万元)" prop="qtrjcgzjy">
+              <span v-if="isReadOnly">{{ form.qtrjcgzjy }}</span>
+              <el-input-number v-else v-model="form.qtrjcgzjy" placeholder="请输入全体系统软硬件采购总体预算金额(万元)" />
             </el-form-item>
-            <el-form-item label="联系人" prop="contactperson" v-if="'contactperson' !== lc_lclist_1_treeRelationField">
-              <el-input v-model="lc_lclist_1_queryParams.contactperson" placeholder="请输入联系人" clearable style="width: 200px" @keyup.enter="lc_lclist_1_handleQuery" />
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="全体系统预计双轨数量" prop="qtxjysgsl">
+              <span v-if="isReadOnly">{{ form.qtxjysgsl }}</span>
+              <el-input-number v-else v-model="form.qtxjysgsl" placeholder="请输入全体系统预计双轨数量" />
             </el-form-item>
-            <el-form-item label="联系电话" prop="contactphone" v-if="'contactphone' !== lc_lclist_1_treeRelationField">
-              <el-input v-model="lc_lclist_1_queryParams.contactphone" placeholder="请输入联系电话" clearable style="width: 200px" @keyup.enter="lc_lclist_1_handleQuery" />
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="全体系统信创软硬件采购总体预算金额(万元)" prop="qtxcrjcgzjy">
+              <span v-if="isReadOnly">{{ form.qtxcrjcgzjy }}</span>
+              <el-input-number v-else v-model="form.qtxcrjcgzjy" placeholder="请输入全体系统信创软硬件采购总体预算金额(万元)" />
             </el-form-item>
-            <el-form-item label="报送年度" prop="reportyear" v-if="'reportyear' !== lc_lclist_1_treeRelationField">
-              <el-date-picker v-model="lc_lclist_1_queryParams.reportyear" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 200px" />
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="全体系统预计单轨数量" prop="qtxjydgsl">
+              <span v-if="isReadOnly">{{ form.qtxjydgsl }}</span>
+              <el-input-number v-else v-model="form.qtxjydgsl" placeholder="请输入全体系统预计单轨数量" />
             </el-form-item>
-            <el-form-item label="报送类型" prop="infotype" v-if="'infotype' !== lc_lclist_1_treeRelationField">
-              <el-select v-model="lc_lclist_1_queryParams.infotype" placeholder="请选择报送类型" clearable style="width: 200px"><el-option v-for="opt in lc_lclist_1_fieldOptions.infotype || []" :key="opt.id !== undefined ? opt.id : opt.value" :label="opt.label || opt.name" :value="opt.id !== undefined ? opt.id : opt.value" /></el-select>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="全体系统计划信创改造系统总数" prop="qtxcjhgzxtzs">
+              <span v-if="isReadOnly">{{ form.qtxcjhgzxtzs }}</span>
+              <el-input-number v-else v-model="form.qtxcjhgzxtzs" placeholder="请输入全体系统计划信创改造系统总数" />
             </el-form-item>
-            <el-form-item label="完成状态" prop="category_id" v-if="'category_id' !== lc_lclist_1_treeRelationField">
-              <el-cascader v-model="lc_lclist_1_queryParams.category_id" :options="lc_lclist_1_fieldOptions.category_id || []" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择完成状态" clearable style="width: 200px" />
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="全体系统预计信创系统总占比" prop="qtxjyxczb">
+              <span v-if="isReadOnly">{{ form.qtxjyxczb }}</span>
+              <el-input-number v-else v-model="form.qtxjyxczb" placeholder="请输入全体系统预计信创系统总占比" />
             </el-form-item>
-            <el-form-item>
-              <el-button type="primary" icon="Search" @click="lc_lclist_1_handleQuery">搜索</el-button>
-              <el-button icon="Refresh" @click="lc_lclist_1_resetQuery">重置</el-button>
-              <el-button type="info" plain icon="Search" @click="lc_lclist_1_showAdvancedQuery = true" v-if="lc_lclist_1_prop_showAdvanced && lc_lclist_1_queryColumns.length > 3">高级搜索</el-button>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合办公系统软硬件采购预算金额(万元)" prop="zhbgrjcgzjy">
+              <span v-if="isReadOnly">{{ form.zhbgrjcgzjy }}</span>
+              <el-input-number v-else v-model="form.zhbgrjcgzjy" placeholder="请输入综合办公系统软硬件采购预算金额(万元)" />
             </el-form-item>
-          </el-form>
-  
-          <!-- 2. 工具栏 -->
-          <div v-if="lc_lclist_1_prop_showToolbar" class="table-toolbar">
-            <div class="toolbar-left-actions">
-              <slot name="toolbar" :selectedRows="lc_lclist_1_selectedRows">
-                <el-button type="primary" icon="Plus" @click="lc_lclist_1_handleAdd" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('add')">
-                  添加
-                </el-button>
-                <el-button type="primary" plain icon="Edit" :disabled="lc_lclist_1_selectedRows.length !== 1" @click="lc_lclist_1_handleEdit(lc_lclist_1_selectedRows[0])" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('edit')">
-                  修改
-                </el-button>
-                <el-button type="primary" plain icon="View" :disabled="lc_lclist_1_selectedRows.length !== 1" @click="lc_lclist_1_handleView(lc_lclist_1_selectedRows[0])" v-if="lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('view')">
-                  查看
-                </el-button>
-                <el-button type="info" plain icon="Upload" @click="lc_lclist_1_handleImport" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('import')">
-                  导入
-                </el-button>
-                <el-button type="warning" icon="Download" @click="lc_lclist_1_handleExport" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('export')">
-                  导出
-                </el-button>
-                <el-button type="primary" plain icon="Operation" @click="lc_lclist_1_showBatchDialog = true" v-if="lc_lclist_1_canOperate && lc_lclist_1_getButtonTypes(lc_lclist_1_normalizedToolbarButtons).includes('batchEdit')">
-                  批量操作
-                </el-button>
-              </slot>
-            </div>
-            <right-toolbar v-model:showSearch="lc_lclist_1_showSearch" @queryTable="lc_lclist_1_getList" />
-          </div>
-  
-          <!-- 3. 核心数据呈现区：统一 el-card，不再使用 el-table（便于页面优化识别循环体操作区） -->
-          <div class="data-view-wrapper" v-loading="lc_lclist_1_loading">
-            <el-row :gutter="20" class="card-view-list">
-              <el-col
-                v-for="row in lc_lclist_1_dataList"
-                :key="row.id"
-                :xs="lc_lclist_1_prop_layoutMode === 'compact' ? 24 : 24"
-                :sm="lc_lclist_1_prop_layoutMode === 'compact' ? 24 : 12"
-                :md="lc_lclist_1_prop_layoutMode === 'compact' ? 24 : 8"
-                :lg="lc_lclist_1_prop_layoutMode === 'compact' ? 24 : 6"
-                style="margin-bottom: 20px;"
-              >
-                <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': lc_lclist_1_isSelected(row) }">
-                  <div class="card-content-click-area" @click="lc_lclist_1_handleCardClick(row)" @dblclick.stop="lc_lclist_1_canOperate && lc_lclist_1_shouldShowRowButton('edit', row) && lc_lclist_1_handleEdit(row)">
-                    <div class="card-header-title">
-                      <a v-if="row.title" class="card-title-link" @click.stop="lc_lclist_1_handleView(row)">{{ row.title }}</a>
-                      <span v-else>记录 ID: {{ row.id }}</span>
-                    </div>
-                    <div class="card-fields">
-                      <div class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                        <span style="font-weight: 500;">机构名称: </span>
-                        <span>{{ row.jgmc !== undefined && row.jgmc !== null ? row.jgmc : '-' }}</span>
-                      </div>
-                      <div class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                        <span style="font-weight: 500;">报送年度: </span>
-                        <span>{{ row.reportyear !== undefined && row.reportyear !== null ? row.reportyear : '-' }}</span>
-                      </div>
-                      <div class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                        <span style="font-weight: 500;">报送季度: </span>
-                        <span>{{ row.quarter !== undefined && row.quarter !== null ? row.quarter : '-' }}</span>
-                      </div>
-                      <div class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                        <span style="font-weight: 500;">报送类型: </span>
-                        <span>{{ lc_lclist_1_getLabel(lc_lclist_1_fieldOptions.infotype, row.infotype) }}</span>
-                      </div>
-                      <div class="card-field-line" style="margin-bottom: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
-                        <span style="font-weight: 500;">完成状态: </span>
-                        <span>{{ lc_lclist_1_getLabel(lc_lclist_1_fieldOptions.category_id, row.category_id) }}</span>
-                      </div>
-                    </div>
-                  </div>
-  
-                </el-card>
-              </el-col>
-              <el-col v-if="lc_lclist_1_dataList.length === 0" :span="24">
-                <el-empty description="暂无符合筛选条件的数据" />
-              </el-col>
-            </el-row>
-          </div>
-  
-          <!-- 4. 底部分页 -->
-          <pagination
-            v-show="lc_lclist_1_prop_showPagination && lc_lclist_1_total > 0"
-            :total="lc_lclist_1_total"
-            v-model:page="lc_lclist_1_queryParams.pageNum"
-            v-model:limit="lc_lclist_1_queryParams.pageSize"
-            @pagination="lc_lclist_1_getList"
-          />
-        </div>
-      </div>
-  
-      <!-- 5. 内置表单弹窗 -->
-      <el-dialog v-if="lc_lclist_1_prop_formOpenType === 'dialog'"
-        v-model="lc_lclist_1_formDialog.open"
-        :title="lc_lclist_1_formDialog.title"
-        width="80%"
-        append-to-body
-        destroy-on-close
-        class="lc-form-dialog"
-        @close="lc_lclist_1_getList"
-      >
-        <dynamic-renderer v-if="lc_lclist_1_formDialog.open"
-          :path="lc_lclist_1_formDialog.path"
-          :mode="lc_lclist_1_formDialog.mode"
-          :id="lc_lclist_1_formDialog.id"
-          :extra-data="lc_lclist_1_formDialog.extraData"
-          @success="lc_lclist_1_handleFormSuccess"
-        />
-      </el-dialog>
-  
-      <!-- 导入弹窗 -->
-      <el-dialog v-model="update_time" title="数据导入" width="500px" append-to-body destroy-on-close>
-        <div class="import-area" style="text-align: center; padding: 10px 0;">
-          <el-button icon="Download" @click="lc_lclist_1_downloadTemplate" style="margin-bottom:15px">下载模板</el-button>
-          <el-upload
-            ref="lc_lclist_1_uploadRef"
-            :action="lc_lclist_1_importUploadUrl"
-            :auto-upload="false"
-            :on-change="lc_lclist_1_handleImportFileChange"
-            :limit="1"
-            accept=".xlsx,.xls,.csv"
-            drag
-          >
-            <el-icon class="el-icon--upload"><upload-filled /></el-icon>
-            <div class="el-upload__text">拖拽文件到此处，或<em>点击上传</em></div>
-            <template #tip>
-              <div class="el-upload__tip text-center">支持 .xlsx .xls .csv 格式</div>
-            </template>
-          </el-upload>
-        </div>
-        <template #footer>
-          <el-button @click="lc_lclist_1_importDialogVisible = false">取消</el-button>
-          <el-button type="primary" @click="lc_lclist_1_handleImportSubmit" :loading="lc_lclist_1_importLoading">确认导入</el-button>
-        </template>
-      </el-dialog>
-  
-      <!-- 批量操作弹窗 -->
-      <el-dialog v-model="lc_lclist_1_showBatchDialog" title="批量操作" width="500px" append-to-body destroy-on-close>
-        <el-form :model="lc_lclist_1_batchForm" label-width="110px">
-          <el-form-item label="选择字段">
-            <el-select v-model="lc_lclist_1_batchForm.field" placeholder="请选择要批量修改的字段" style="width:100%" @change="lc_lclist_1_batchForm.value = ''">
-              <el-option
-                v-for="col in lc_lclist_1_batchFields"
-                :key="col.columnName"
-                :label="col.columnComment"
-                :value="col.columnName"
-              />
-            </el-select>
-          </el-form-item>
-          <el-form-item label="数据范围">
-            <el-radio-group v-model="lc_lclist_1_batchForm.scope">
-              <el-radio value="selected">所选数据 ({{ lc_lclist_1_selectedRows.length }}条)</el-radio>
-              <el-radio value="all">全部数据 ({{ lc_lclist_1_total }}条)</el-radio>
-            </el-radio-group>
-          </el-form-item>
-          <el-form-item label="设置值" v-if="lc_lclist_1_batchForm.field">
-            <!-- 动态渲染该字段的输入组件 -->
-            <el-select v-if="lc_lclist_1_isOptionsField(lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field))"
-              v-model="lc_lclist_1_batchForm.value"
-              placeholder="请选择"
-              style="width: 100%"
-            >
-              <el-option
-                v-for="opt in lc_lclist_1_fieldOptions[lc_lclist_1_batchForm.field] || []"
-                :key="opt.id !== undefined ? opt.id : opt.value"
-                :label="opt.label || opt.name"
-                :value="opt.id !== undefined ? opt.id : opt.value"
-              />
-            </el-select>
-            <el-date-picker
-              v-else-if="lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'date' || lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'date-picker'"
-              v-model="lc_lclist_1_batchForm.value"
-              type="date"
-              value-format="YYYY-MM-DD"
-              placeholder="选择日期"
-              style="width: 100%"
-            />
-            <el-date-picker
-              v-else-if="lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'datetime' || lc_lclist_1_getBatchFieldCol(lc_lclist_1_batchForm.field).componentType === 'datetime-picker'"
-              v-model="lc_lclist_1_batchForm.value"
-              type="datetime"
-              value-format="YYYY-MM-DD HH:mm:ss"
-              placeholder="选择日期时间"
-              style="width: 100%"
-            />
-            <el-input
-              v-else
-              v-model="lc_lclist_1_batchForm.value"
-              placeholder="请输入新值"
-              style="width: 100%"
-            />
-          </el-form-item>
-        </el-form>
-        <template #footer>
-          <el-button @click="lc_lclist_1_showBatchDialog = false">取消</el-button>
-          <el-button type="primary" @click="lc_lclist_1_handleBatchSubmit" :loading="lc_lclist_1_batchSubmitting">确认更新</el-button>
-        </template>
-      </el-dialog>
-  
-      <!-- 高级搜索抽屉 -->
-      <el-drawer v-model="lc_lclist_1_showAdvancedQuery" title="高级搜索" size="450px" append-to-body>
-        <el-form :model="lc_lclist_1_advancedParams" label-position="top" style="padding: 0 10px;">
-          <el-form-item
-            v-for="col in lc_lclist_1_advancedSearchFields"
-            :key="col.columnName"
-            :label="col.columnComment"
-          >
-            <!-- 级联选择 -->
-            <el-cascader v-if="col.componentType === 'cascader'"
-              v-model="lc_lclist_1_advancedParams[col.columnName]"
-              :options="lc_lclist_1_fieldOptions[col.columnName] || []"
-              :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }"
-              :placeholder="'请选择' + col.columnComment"
-              clearable
-              style="width: 100%"
-            />
-            <!-- 下拉选择 -->
-            <el-select
-              v-else-if="lc_lclist_1_isOptionsField(col)"
-              v-model="lc_lclist_1_advancedParams[col.columnName]"
-              :placeholder="'请选择' + col.columnComment"
-              clearable
-              style="width: 100%"
-            >
-              <el-option
-                v-for="opt in lc_lclist_1_fieldOptions[col.columnName] || []"
-                :key="opt.id !== undefined ? opt.id : opt.value"
-                :label="opt.label || opt.name"
-                :value="opt.id !== undefined ? opt.id : opt.value"
-              />
-            </el-select>
-            <!-- 日期范围选择 -->
-            <el-date-picker
-              v-else-if="col.componentType === 'date' || col.componentType === 'date-picker' || col.componentType === 'date-range'"
-              v-model="lc_lclist_1_advancedParams[col.columnName + '_range']"
-              type="daterange"
-              value-format="YYYY-MM-DD"
-              range-separator="至"
-              start-placeholder="开始日期"
-              end-placeholder="结束日期"
-              style="width: 100%"
-            />
-            <!-- 日期时间范围选择 -->
-            <el-date-picker
-              v-else-if="col.componentType === 'datetime' || col.componentType === 'datetime-picker' || col.componentType === 'datetime-range'"
-              v-model="lc_lclist_1_advancedParams[col.columnName + '_range']"
-              type="datetimerange"
-              value-format="YYYY-MM-DD HH:mm:ss"
-              range-separator="至"
-              start-placeholder="开始时间"
-              end-placeholder="结束时间"
-              style="width: 100%"
-            />
-            <!-- 时间范围选择 -->
-            <el-time-picker
-              v-else-if="col.componentType === 'time-picker' || col.componentType === 'time-range'"
-              v-model="lc_lclist_1_advancedParams[col.columnName + '_range']"
-              is-range
-              value-format="HH:mm:ss"
-              range-separator="至"
-              start-placeholder="开始时间"
-              end-placeholder="结束时间"
-              style="width: 100%"
-            />
-            <!-- 固定时间点选择 -->
-            <el-time-select
-              v-else-if="col.componentType === 'time-select'"
-              v-model="lc_lclist_1_advancedParams[col.columnName]"
-              placeholder="选择时间"
-              style="width: 100%"
-            />
-            <!-- 默认普通文本 -->
-            <el-input
-              v-else
-              v-model="lc_lclist_1_advancedParams[col.columnName]"
-              :placeholder="'请输入' + col.columnComment"
-              clearable
-              style="width: 100%"
-            />
-          </el-form-item>
-          <el-form-item v-if="lc_lclist_1_hasAuditStatus" label="审核状态">
-            <el-select v-model="lc_lclist_1_advancedParams.audit_status" placeholder="请选择审核状态" clearable style="width: 100%">
-              <el-option label="待提交" value="0" />
-              <el-option label="审核中" value="1" />
-              <el-option label="已通过" value="2" />
-              <el-option label="已驳回" value="3" />
-            </el-select>
-          </el-form-item>
-        </el-form>
-        <template #footer>
-          <div style="flex: auto">
-            <el-button @click="lc_lclist_1_handleAdvancedReset">重置</el-button>
-            <el-button type="primary" @click="lc_lclist_1_handleAdvancedQuery">查询</el-button>
-          </div>
-        </template>
-      </el-drawer>
-    </div>
-  
-  <!-- /LC_BLOCK -->
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合办公系统信创软硬件采购预算金额(万元)" prop="zhbgxcrjcgzjy">
+              <span v-if="isReadOnly">{{ form.zhbgxcrjcgzjy }}</span>
+              <el-input-number v-else v-model="form.zhbgxcrjcgzjy" placeholder="请输入综合办公系统信创软硬件采购预算金额(万元)" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合办公系统年度计划改造数量" prop="zhbgxtjhgzsl">
+              <span v-if="isReadOnly">{{ form.zhbgxtjhgzsl }}</span>
+              <el-input-number v-else v-model="form.zhbgxtjhgzsl" placeholder="请输入综合办公系统年度计划改造数量" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合办公系统预计系统单轨上线数量" prop="zhbgyjdgsxsl">
+              <span v-if="isReadOnly">{{ form.zhbgyjdgsxsl }}</span>
+              <el-input-number v-else v-model="form.zhbgyjdgsxsl" placeholder="请输入综合办公系统预计系统单轨上线数量" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合办公系统预计存量系统替代率" prop="zhbgxtyjcxtdl">
+              <span v-if="isReadOnly">{{ form.zhbgxtyjcxtdl }}</span>
+              <el-input-number v-else v-model="form.zhbgxtyjcxtdl" placeholder="请输入综合办公系统预计存量系统替代率" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="一般业务系统软硬件采购预算金额(万元)" prop="ybywrjcgzjy">
+              <span v-if="isReadOnly">{{ form.ybywrjcgzjy }}</span>
+              <el-input-number v-else v-model="form.ybywrjcgzjy" placeholder="请输入一般业务系统软硬件采购预算金额(万元)" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="一般业务系统信创软硬件采购预算金额(万元)" prop="ybywxcrjcgzjy">
+              <span v-if="isReadOnly">{{ form.ybywxcrjcgzjy }}</span>
+              <el-input-number v-else v-model="form.ybywxcrjcgzjy" placeholder="请输入一般业务系统信创软硬件采购预算金额(万元)" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="一般业务系统年度计划改造数量" prop="ybxtjhgzsl">
+              <span v-if="isReadOnly">{{ form.ybxtjhgzsl }}</span>
+              <el-input-number v-else v-model="form.ybxtjhgzsl" placeholder="请输入一般业务系统年度计划改造数量" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="一般业务系统预计系统单轨上线数量" prop="ybxtyjsgdssl">
+              <span v-if="isReadOnly">{{ form.ybxtyjsgdssl }}</span>
+              <el-input-number v-else v-model="form.ybxtyjsgdssl" placeholder="请输入一般业务系统预计系统单轨上线数量" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="一般业务系统预计存量系统替代率" prop="ybxtyjcxtdl">
+              <span v-if="isReadOnly">{{ form.ybxtyjcxtdl }}</span>
+              <el-input-number v-else v-model="form.ybxtyjcxtdl" placeholder="请输入一般业务系统预计存量系统替代率" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="核心业务系统软硬件采购预算金额(万元)" prop="hxywrjcgzjy">
+              <span v-if="isReadOnly">{{ form.hxywrjcgzjy }}</span>
+              <el-input-number v-else v-model="form.hxywrjcgzjy" placeholder="请输入核心业务系统软硬件采购预算金额(万元)" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="核心业务系统信创软硬件采购预算金额(万元)" prop="hxywxcrjcgzjy">
+              <span v-if="isReadOnly">{{ form.hxywxcrjcgzjy }}</span>
+              <el-input-number v-else v-model="form.hxywxcrjcgzjy" placeholder="请输入核心业务系统信创软硬件采购预算金额(万元)" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="核心业务系统年度计划改造数量" prop="hxywndjhgzsl">
+              <span v-if="isReadOnly">{{ form.hxywndjhgzsl }}</span>
+              <el-input-number v-else v-model="form.hxywndjhgzsl" placeholder="请输入核心业务系统年度计划改造数量" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="核心业务单轨数量" prop="hxywgxtdgs">
+              <span v-if="isReadOnly">{{ form.hxywgxtdgs }}</span>
+              <el-input-number v-else v-model="form.hxywgxtdgs" placeholder="请输入核心业务单轨数量" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="核心业务替代率" prop="hxywxtdl">
+              <span v-if="isReadOnly">{{ form.hxywxtdl }}</span>
+              <el-input-number v-else v-model="form.hxywxtdl" placeholder="请输入核心业务替代率" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="系统名称" prop="title">
+              <span v-if="isReadOnly">{{ form.title }}</span>
+              <el-input v-else v-model="form.title" placeholder="请输入系统名称" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="平台类型" prop="platform_type">
+              <span v-if="isReadOnly">{{ getLabel(platform_typeOptions, form.platform_type) }}</span>
+              <el-radio-group v-else v-model="form.platform_type">
+                <el-radio v-for="item in platform_typeOptions" :key="item.id" :label="item.id">{{ item.label }}</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="基础通用平台计划系统改造状态" prop="jhxtgzzt">
+              <span v-if="isReadOnly">{{ getLabel(jhxtgzztOptions, form.jhxtgzzt) }}</span>
+              <el-radio-group v-else v-model="form.jhxtgzzt">
+                <el-radio v-for="item in jhxtgzztOptions" :key="item.id" :label="item.id">{{ item.label }}</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="基础通用平台计划上线时间" prop="yjsxsj">
+              <span v-if="isReadOnly">{{ form.yjsxsj }}</span>
+              <el-date-picker v-else v-model="form.yjsxsj" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="基础通用平台预计单轨时间" prop="yjdgsj">
+              <span v-if="isReadOnly">{{ form.yjdgsj }}</span>
+              <el-date-picker v-else v-model="form.yjdgsj" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="基础通用平台计划建设方式" prop="jhjsfs">
+              <span v-if="isReadOnly">{{ getLabel(jhjsfsOptions, form.jhjsfs) }}</span>
+              <el-radio-group v-else v-model="form.jhjsfs">
+                <el-radio v-for="item in jhjsfsOptions" :key="item.id" :label="item.id">{{ item.label }}</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="基础通用平台计划技术路线" prop="jctyptjslxid">
+              <RelatedField v-model="form.jctyptjslxid" table-name="lc_xtgzjh" column-name="jctyptjslxid" dialog-type="insert" show-type="table" placeholder="请选择基础通用平台计划技术路线" :disabled="isReadOnly" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="基础通用平台功能模块" prop="ptgnmk">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ form.ptgnmk }}</div>
+              <el-input v-else type="textarea" v-model="form.ptgnmk" :rows="3" placeholder="请输入基础通用平台功能模块" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="基础通用平台功能点" prop="ptgnd">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ form.ptgnd }}</div>
+              <el-input v-else type="textarea" v-model="form.ptgnd" :rows="3" placeholder="请输入基础通用平台功能点" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="基础通用平台计划性能" prop="ptjhnx">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ form.ptjhnx }}</div>
+              <el-input v-else type="textarea" v-model="form.ptjhnx" :rows="3" placeholder="请输入基础通用平台计划性能" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="基础通用平台计划承载业务量占比" prop="jcywllzb">
+              <span v-if="isReadOnly">{{ form.jcywllzb }}</span>
+              <el-input-number v-else v-model="form.jcywllzb" placeholder="请输入基础通用平台计划承载业务量占比" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="基础通用平台桌面适配方案" prop="ptzmsfa">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ form.ptzmsfa }}</div>
+              <el-input v-else type="textarea" v-model="form.ptzmsfa" :rows="3" placeholder="请输入基础通用平台桌面适配方案" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="基础通用平台浏览器适配方案" prop="ptllsfa">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ form.ptllsfa }}</div>
+              <el-input v-else type="textarea" v-model="form.ptllsfa" :rows="3" placeholder="请输入基础通用平台浏览器适配方案" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合/一般/核心系统计划系统状态" prop="dqxtzt">
+              <span v-if="isReadOnly">{{ getLabel(dqxtztOptions, form.dqxtzt) }}</span>
+              <el-radio-group v-else v-model="form.dqxtzt">
+                <el-radio v-for="item in dqxtztOptions" :key="item.id" :label="item.id">{{ item.label }}</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合/一般/核心系统计划上线时间" prop="zhybhxjhsxsj">
+              <span v-if="isReadOnly">{{ form.zhybhxjhsxsj }}</span>
+              <el-date-picker v-else v-model="form.zhybhxjhsxsj" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合/一般/核心系统预计单轨时间" prop="zhybhxdgsj">
+              <span v-if="isReadOnly">{{ form.zhybhxdgsj }}</span>
+              <el-date-picker v-else v-model="form.zhybhxdgsj" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合/一般/核心系统计划建设方式" prop="zhybhxjsfs">
+              <span v-if="isReadOnly">{{ getLabel(zhybhxjsfsOptions, form.zhybhxjsfs) }}</span>
+              <el-radio-group v-else v-model="form.zhybhxjsfs">
+                <el-radio v-for="item in zhybhxjsfsOptions" :key="item.id" :label="item.id">{{ item.label }}</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合/一般/核心系统计划部署方式" prop="zhybhxbsfs">
+              <span v-if="isReadOnly">{{ getLabel(zhybhxbsfsOptions, form.zhybhxbsfs) }}</span>
+              <el-radio-group v-else v-model="form.zhybhxbsfs">
+                <el-radio v-for="item in zhybhxbsfsOptions" :key="item.id" :label="item.id">{{ item.label }}</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="本地化部署" prop="local_deploy">
+              <span v-if="isReadOnly">{{ getLabel(local_deployOptions, form.local_deploy) }}</span>
+              <el-select v-else v-model="form.local_deploy" placeholder="请选择本地化部署" style="width: 100%">
+                <el-option v-for="item in local_deployOptions" :key="item.id" :label="item.label" :value="item.id" />
+              </el-select>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合/一般/核心系统云部署平台" prop="zhybhxybspt">
+              <span v-if="isReadOnly">{{ getLabel(zhybhxybsptOptions, form.zhybhxybspt) }}</span>
+              <el-radio-group v-else v-model="form.zhybhxybspt">
+                <el-radio v-for="item in zhybhxybsptOptions" :key="item.id" :label="item.id">{{ item.label }}</el-radio>
+              </el-radio-group>
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="云部署版本号" prop="cloud_deploy_version">
+              <span v-if="isReadOnly">{{ form.cloud_deploy_version }}</span>
+              <el-input v-else v-model="form.cloud_deploy_version" placeholder="请输入云部署版本号" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="混合部署" prop="hybrid_deploy_app">
+              <span v-if="isReadOnly">{{ form.hybrid_deploy_app }}</span>
+              <el-input v-else v-model="form.hybrid_deploy_app" placeholder="请输入混合部署" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="技术路线确认（本地化部署）" prop="jslxbsidbdh">
+              <RelatedField v-model="form.jslxbsidbdh" table-name="lc_xtgzjh" column-name="jslxbsidbdh" dialog-type="insert" show-type="table" placeholder="请选择技术路线确认（本地化部署）" :disabled="isReadOnly" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="技术路线确认（云化部署）" prop="jslxbsidyhbs">
+              <RelatedField v-model="form.jslxbsidyhbs" table-name="lc_xtgzjh" column-name="jslxbsidyhbs" dialog-type="insert" show-type="table" placeholder="请选择技术路线确认（云化部署）" :disabled="isReadOnly" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="综合/一般/核心系统功能模块" prop="zhybhxgnmk">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ form.zhybhxgnmk }}</div>
+              <el-input v-else type="textarea" v-model="form.zhybhxgnmk" :rows="3" placeholder="请输入综合/一般/核心系统功能模块" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="综合/一般/核心系统功能点" prop="zhybhxgnd">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ form.zhybhxgnd }}</div>
+              <el-input v-else type="textarea" v-model="form.zhybhxgnd" :rows="3" placeholder="请输入综合/一般/核心系统功能点" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="综合/一般/核心系统性能指标" prop="zhybhxxnzb">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ form.zhybhxxnzb }}</div>
+              <el-input v-else type="textarea" v-model="form.zhybhxxnzb" :rows="3" placeholder="请输入综合/一般/核心系统性能指标" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="综合/一般/核心系统承载业务量占比" prop="zhybhxczswlzb">
+              <span v-if="isReadOnly">{{ form.zhybhxczswlzb }}</span>
+              <el-input-number v-else v-model="form.zhybhxczswlzb" placeholder="请输入综合/一般/核心系统承载业务量占比" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="综合/一般/核心系统桌面终端适配方案" prop="zhybhxzmsfa">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ form.zhybhxzmsfa }}</div>
+              <el-input v-else type="textarea" v-model="form.zhybhxzmsfa" :rows="3" placeholder="请输入综合/一般/核心系统桌面终端适配方案" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="24">
+            <el-form-item label="综合/一般/核心系统浏览器适配方案" prop="zhybhxllsfa">
+              <div v-if="isReadOnly" style="white-space: pre-wrap">{{ form.zhybhxllsfa }}</div>
+              <el-input v-else type="textarea" v-model="form.zhybhxllsfa" :rows="3" placeholder="请输入综合/一般/核心系统浏览器适配方案" />
+            </el-form-item>
+          </el-col>
+          <el-col :span="12">
+            <el-form-item label="云平台品牌" prop="yptppmc">
+              <span v-if="isReadOnly">{{ form.yptppmc }}</span>
+              <el-input v-else v-model="form.yptppmc" placeholder="请输入云平台品牌" />
+            </el-form-item>
+          </el-col>
+        </el-row>
+        <el-form-item v-if="!isHideButtons">
+          <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
+          <el-button @click="onReset">重置</el-button>
+        </el-form-item>
+      </el-form>
+    </el-card>
   </div>
-      <!-- /LC_BLOCK -->
-    </div>
-  
-  </template>
-  
-  <script setup>
-  import request, { download } from '@/utils/request';
-  import useMetadataStore from '@/store/modules/metadata';
-  import DynamicRenderer from '@/components/lowCode/DynamicRenderer.vue';
-  import { ref, reactive, onMounted, watch, computed, useSlots, unref } from 'vue';
-  import { useRouter } from 'vue-router';
-  import { ElMessage, ElMessageBox } from 'element-plus';
-  import { listBusinessColumnSimple } from '@/api/lowCode/model';
-  import { getCustomDetailPage } from '@/api/lowCode/dynamicPage';
-  const router = useRouter();
-  const customColumns = [{
-    columnName: 'title',
-    columnComment: '报送名称',
-    width: 'auto',
-    link: true,
-    linkPath: '/dynamic/lc_jcxxtbjd/xxbsjdxqy_9844_1'
-  }, {
-    columnName: 'jgmc',
-    columnComment: '机构名称',
-    width: '120px'
-  }, {
-    columnName: 'reportyear',
-    columnComment: '报送年度',
-    width: '120px'
-  }, {
-    columnName: 'quarter',
-    columnComment: '报送季度',
-    width: '120px'
-  }, {
-    columnName: 'infotype',
-    columnComment: '报送类型',
-    width: '150px'
-  }, {
-    columnName: 'category_id',
-    columnComment: '完成状态',
-    width: '120px'
-  }];
-  const customQueryColumns = [{
-    columnName: 'reportyear',
-    columnComment: '报送年度',
-    componentType: 'select',
-    placeholder: '请选择报送年度'
-  }, {
-    columnName: 'quarter',
-    columnComment: '报送季度',
-    componentType: 'select',
-    placeholder: '请选择报送季度'
-  }, {
-    columnName: 'infotype',
-    columnComment: '报送类型',
-    componentType: 'select',
-    placeholder: '请选择报送类型'
-  }, {
-    columnName: 'category_id',
-    columnComment: '完成状态',
-    componentType: 'select',
-    placeholder: '请选择完成状态'
-  }];
-  
-  const lc_lclist_1_prop_tableName = ref("lc_jcxxtbjd");
-  const lc_lclist_1_prop_serviceCode = ref('');
-  const lc_lclist_1_prop_labelsMap = ref((() => ({}))());
-  const lc_lclist_1_prop_defaultQueryParams = ref((() => ({}))());
-  const lc_lclist_1_prop_pageSize = computed(() => __unpackNormalizeProp("pageSize", 20));
-  const lc_lclist_1_prop_formPath = ref('');
-  const lc_lclist_1_prop_formOpenType = ref("dialog");
-  const lc_lclist_1_prop_showTree = computed(() => __unpackNormalizeProp("showTree", true));
-  const lc_lclist_1_prop_treeTableName = ref("lc_jcxxtbjd");
-  const lc_lclist_1_prop_treeRelationField = ref("infotype");
-  const lc_lclist_1_prop_treeProps = computed(() => __unpackNormalizeProp("treeProps", {
-  }));
-  const lc_lclist_1_prop_treeTitle = ref("报送类型");
-  const lc_lclist_1_prop_customColumns = computed(() => __unpackNormalizeProp("customColumns", customColumns));
-  const lc_lclist_1_prop_customQueryColumns = computed(() => __unpackNormalizeProp("customQueryColumns", customQueryColumns));
-  const lc_lclist_1_prop_viewType = ref('card');
-  const lc_lclist_1_prop_showOperations = computed(() => __unpackNormalizeProp("showOperations", false));
-  const lc_lclist_1_prop_toolbarButtons = computed(() => __unpackNormalizeProp("toolbarButtons", ['add', 'edit', 'view', 'import', 'export', 'batchEdit']));
-  const lc_lclist_1_prop_showAdvanced = ref(true);
-  const lc_lclist_1_prop_rowButtons = ref((() => ['view', 'edit', 'delete', 'submit', 'audit'])());
-  const lc_lclist_1_prop_showSearch = ref(true);
-  const lc_lclist_1_prop_showToolbar = ref(true);
-  const lc_lclist_1_prop_showPagination = ref(true);
-  const lc_lclist_1_prop_layoutMode = ref('standard');
-  const lc_lclist_1_prop_extraFormData = ref((() => ({}))());
-  const lc_lclist_1_loading = ref(false);
-  const lc_lclist_1_dataList = ref([]);
-  const lc_lclist_1_total = ref(0);
-  const lc_lclist_1_queryParams = reactive({
-    pageNum: 1,
-    pageSize: lc_lclist_1_prop_pageSize.value
+</template>
+
+<script setup>
+import { reactive, ref, onMounted, computed, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { ElMessage } from 'element-plus';
+import request from '@/utils/request';
+import useMetadataStore from '@/store/modules/metadata';
+
+const metadataStore = useMetadataStore();
+
+const props = defineProps({
+  id: { type: [String, Number], default: undefined },
+  mode: { type: String, default: undefined } // add, edit, view, audit, copy
+});
+
+const route = useRoute();
+const router = useRouter();
+const rawRoute = route; // Cache for closure if needed
+const emit = defineEmits(['success', 'cancel', 'switch-mode']);
+
+const currentMode = computed(() => props.mode || (route && route.path && route.path.includes('/dynamic/') ? route.query?.mode : undefined) || 'add');
+const currentId = computed(() => {
+  // 如果通过 Props 传入了模式，说明它是作为子表单操作，ID 必须来自 Props 或后续提交产生，绝不能读取全局路由
+  if (props.mode) return props.id;
+  return props.id || (route && route.path && route.path.includes('/dynamic/') ? route.query?.id : undefined);
+});
+
+const formRef = ref();
+const submitLoading = ref(false);
+const modelId = ref('323259573827932160');
+const tableName = ref('lc_xtgzjh');
+const appId = ref(sessionStorage.getItem('App-Id'));
+
+
+
+const platform_typeOptions = ref([]);
+const jhxtgzztOptions = ref([]);
+const jhjsfsOptions = ref([]);
+const dqxtztOptions = ref([]);
+const zhybhxjsfsOptions = ref([]);
+const zhybhxbsfsOptions = ref([]);
+const local_deployOptions = ref([]);
+const zhybhxybsptOptions = ref([]);
+
+const form = reactive({
+  summary: undefined,
+  qtrjcgzjy: undefined,
+  qtxjysgsl: undefined,
+  qtxcrjcgzjy: undefined,
+  qtxjydgsl: undefined,
+  qtxcjhgzxtzs: undefined,
+  qtxjyxczb: undefined,
+  zhbgrjcgzjy: undefined,
+  zhbgxcrjcgzjy: undefined,
+  zhbgxtjhgzsl: undefined,
+  zhbgyjdgsxsl: undefined,
+  zhbgxtyjcxtdl: undefined,
+  ybywrjcgzjy: undefined,
+  ybywxcrjcgzjy: undefined,
+  ybxtjhgzsl: undefined,
+  ybxtyjsgdssl: undefined,
+  ybxtyjcxtdl: undefined,
+  hxywrjcgzjy: undefined,
+  hxywxcrjcgzjy: undefined,
+  hxywndjhgzsl: undefined,
+  hxywgxtdgs: undefined,
+  hxywxtdl: undefined,
+  title: undefined,
+  platform_type: undefined,
+  jhxtgzzt: undefined,
+  yjsxsj: undefined,
+  yjdgsj: undefined,
+  jhjsfs: undefined,
+  jctyptjslxid: undefined,
+  ptgnmk: undefined,
+  ptgnd: undefined,
+  ptjhnx: undefined,
+  jcywllzb: undefined,
+  ptzmsfa: undefined,
+  ptllsfa: undefined,
+  dqxtzt: undefined,
+  zhybhxjhsxsj: undefined,
+  zhybhxdgsj: undefined,
+  zhybhxjsfs: undefined,
+  zhybhxbsfs: undefined,
+  local_deploy: undefined,
+  zhybhxybspt: undefined,
+  cloud_deploy_version: undefined,
+  hybrid_deploy_app: undefined,
+  jslxbsidbdh: undefined,
+  jslxbsidyhbs: undefined,
+  zhybhxgnmk: undefined,
+  zhybhxgnd: undefined,
+  zhybhxxnzb: undefined,
+  zhybhxczswlzb: undefined,
+  zhybhxzmsfa: undefined,
+  zhybhxllsfa: undefined,
+  yptppmc: undefined,
+});
+
+const rules = reactive({
+
+});
+
+const isReadOnly = computed(() => ['view', 'audit'].includes(currentMode.value));
+const isHideButtons = computed(() => ['view', 'audit'].includes(currentMode.value));
+const modeText = computed(() => {
+  const map = { add: '新增', edit: '修改', view: '查看', audit: '审核', copy: '复制', relate: '快速新增' };
+  return map[currentMode.value] || '未知';
+});
+
+const loadOptions = async () => {
+  metadataStore.getCategoryTree('lc_xtgzjh_platform_type', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('radio')) {
+      platform_typeOptions.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
+    } else {
+      platform_typeOptions.value = data || [];
+    }
   });
-  
-  const lc_lclist_1_queryColumns = ref([]);
-  const lc_lclist_1_listColumns = ref([]);
-  const lc_lclist_1_getDefaultLabel = type => {
-    const labels = {
-      'view': '查看',
-      'edit': '编辑',
-      'delete': '删除',
-      'submit': '提审',
-      'audit': '审核'
-    };
-    return labels[type] || type;
-  };
-  const lc_lclist_1_getDefaultToolLabel = type => {
-    const labels = {
-      'add': '新增',
-      'edit': '修改',
-      'batchDelete': '批量删除',
-      'batchSubmitReview': '批量提审',
-      'batchAudit': '批量审核',
-      'import': '导入',
-      'export': '导出',
-      'batchEdit': '批量修改',
-      'copy': '复制'
-    };
-    return labels[type] || type;
-  };
-  
-  const lc_lclist_1_omitEmptyQueryValues = __unpackOmitEmptyQueryValues;
-  
-  const lc_lclist_1_getList = async () => {
-    lc_lclist_1_loading.value = true;
-    try {
-      // A. 数据服务接口模式
-      if (lc_lclist_1_prop_serviceCode.value) {
-        const payload = {
-          page: lc_lclist_1_queryParams.pageNum,
-          perPage: lc_lclist_1_queryParams.pageSize,
-          ...lc_lclist_1_prop_defaultQueryParams.value,
-          ...lc_lclist_1_omitEmptyQueryValues(lc_lclist_1_queryParams)
-        };
-        const res = await request({
-          url: `/api/lc/data-service/${lc_lclist_1_prop_serviceCode.value}`,
-          method: 'post',
-          data: payload
-        });
-        if (res.code === 200) {
-          const rows = Array.isArray(res.data) ? res.data : res.rows || res.data && (res.data.records || res.data.list) || [];
-          lc_lclist_1_dataList.value = rows;
-          lc_lclist_1_total.value = res.total || res.data && res.data.total || (Array.isArray(res.data) ? res.data.length : 0) || 0;
-  
-          // 兜底机制：若未配置列且列表有数据，自动通过第一行返回数据的 key 推导生成列
-          if (lc_lclist_1_listColumns.value.length === 0 && rows.length > 0) {
-            const firstRow = rows[0];
-            lc_lclist_1_listColumns.value = Object.keys(firstRow).filter(key => !['id', 'createTime', 'updateTime', 'delFlag'].includes(key)).map(key => ({
-              columnName: key,
-              columnComment: lc_lclist_1_prop_labelsMap.value[key] || key,
-              componentType: 'text'
-            }));
-          }
-        }
-      }
-      // B. 传统物理表 CRUD 模式
-      else if (lc_lclist_1_prop_tableName.value) {
-        const res = await request({
-          url: `/lowCode/data/${lc_lclist_1_prop_tableName.value}/list`,
-          method: 'get',
-          params: {
-            ...lc_lclist_1_prop_defaultQueryParams.value,
-            ...lc_lclist_1_omitEmptyQueryValues(lc_lclist_1_queryParams)
-          }
-        });
-        if (res.code === 200) {
-          lc_lclist_1_dataList.value = Array.isArray(res.data) ? res.data : res.rows || res.data && (res.data.records || res.data.list) || [];
-          lc_lclist_1_total.value = res.total || (Array.isArray(res.data) ? res.data.length : 0) || res.data && res.data.total || 0;
-        }
-      }
-    } catch (e) {
-      console.error('获取列表数据失败:', e);
-    } finally {
-      lc_lclist_1_loading.value = false;
+  metadataStore.getCategoryTree('lc_xtgzjh_jhxtgzzt', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('radio')) {
+      jhxtgzztOptions.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
+    } else {
+      jhxtgzztOptions.value = data || [];
     }
-  };
-  
-  const lc_lclist_1_handleQuery = () => {
-    lc_lclist_1_queryParams.pageNum = 1;
-    lc_lclist_1_getList();
-  };
-  
-  
-  function __unpackNormalizeProp(propName, val) {
-    const v = unref(val);
-    if (v == null || v === '') return v;
-    if (propName === 'id') {
-      if (typeof v === 'object') return v.id ?? v.recordId ?? '';
-      return v;
+  });
+  metadataStore.getCategoryTree('lc_xtgzjh_jhjsfs', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('radio')) {
+      jhjsfsOptions.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
+    } else {
+      jhjsfsOptions.value = data || [];
     }
-    if (propName === 'mode') {
-      if (typeof v === 'object') return String(v.mode ?? v.value ?? 'add');
-      return String(v);
+  });
+  metadataStore.getCategoryTree('lc_xtgzjh_dqxtzt', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('radio')) {
+      dqxtztOptions.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
+    } else {
+      dqxtztOptions.value = data || [];
     }
-    return v;
-  }
-  
-  function __unpackSafeJsonParse(str) {
-    if (!str) return [];
-    try {
-      const trimmed = String(str).trim();
-      if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
-        const processedStr = trimmed
-          .replace(/:\s*(-?\d{15,})(?=\s*[,}\]])/g, ': "$1"')
-          .replace(/([\[,]\s*)(-?\d{15,})(?=\s*[,}\]])/g, '$1"$2"');
-        return JSON.parse(processedStr);
-      }
-      return trimmed;
-    } catch (e) {
-      try { return JSON.parse(str); } catch (err) { return []; }
+  });
+  metadataStore.getCategoryTree('lc_xtgzjh_zhybhxjsfs', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('radio')) {
+      zhybhxjsfsOptions.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
+    } else {
+      zhybhxjsfsOptions.value = data || [];
     }
-  }
-  function __unpackGetLabel(options, value) {
-    if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
-    let valArr = value;
-    if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
-      try { valArr = __unpackSafeJsonParse(value); } catch (e) { valArr = value; }
+  });
+  metadataStore.getCategoryTree('lc_xtgzjh_zhybhxbsfs', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('radio')) {
+      zhybhxbsfsOptions.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
+    } else {
+      zhybhxbsfsOptions.value = data || [];
     }
-    const resolve = (val) => {
-      const stack = [...options];
-      while (stack.length > 0) {
-        const node = stack.pop();
-        if (String(node.id !== undefined ? node.id : node.value) === String(val)) return node.name || node.label;
-        if (node.children && node.children.length > 0) stack.push(...node.children);
-      }
-      return val;
-    };
-    if (Array.isArray(valArr)) return valArr.map((v) => resolve(v)).join(', ');
-    return resolve(valArr);
-  }
-  function __unpackGetImgPreviewUrl(val) {
-    if (!val) return '';
-    const baseUrl = import.meta.env.VITE_APP_BASE_API || '';
-    const firstFile = String(val).split(',')[0];
-    return firstFile.startsWith('http') ? firstFile : window.location.origin + baseUrl + '/file/' + firstFile;
-  }
-  function __unpackOmitEmptyQueryValues(params) {
-    const result = {};
-    if (!params) return result;
-    Object.keys(params).forEach((key) => {
-      const v = params[key];
-      if (v !== '' && v !== null && v !== undefined) result[key] = v;
+  });
+  metadataStore.getCategoryTree('lc_xtgzjh_local_deploy', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('select')) {
+      local_deployOptions.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
+    } else {
+      local_deployOptions.value = data || [];
+    }
+  });
+  metadataStore.getCategoryTree('lc_xtgzjh_zhybhxybspt', appId.value).then(data => {
+    if (['select', 'radio', 'checkbox', 'checkbox-group', 'transfer'].includes('radio')) {
+      zhybhxybsptOptions.value = (data && data.length > 0 && data[0].children) ? data[0].children : (data || []);
+    } else {
+      zhybhxybsptOptions.value = data || [];
+    }
+  });
+};
+
+const loadDetail = async () => {
+  try {
+    const res = await request({
+      url: `/lowCode/data/${tableName.value}/${currentId.value}`,
+      method: 'get'
     });
-    return result;
+    if (res.code === 200 && res.data) {
+      const row = res.data;
+
+      Object.assign(form, row);
+    }
+  } catch (error) {
+    // console.error('加载详情失败', error);
   }
-  function __unpackGetButtonTypes(normalizedButtons) {
-    if (!Array.isArray(normalizedButtons)) return [];
-    return normalizedButtons.map((btn) => (typeof btn === 'object' && btn !== null ? btn.type : btn));
+};
+
+onMounted(() => {
+  loadOptions();
+  if (currentId.value && !['add', 'relate'].includes(currentMode.value)) {
+    loadDetail();
   }
-  function __unpackGetButtonType(type) {
-    const typeMap = { view: 'primary', edit: 'primary', delete: 'danger', submit: 'success', audit: 'warning' };
-    return typeMap[type] || 'primary';
+});
+
+watch(() => [currentId.value, currentMode.value], ([newId, newMode]) => {
+  if (newId && !['add', 'relate'].includes(newMode)) {
+    loadDetail();
   }
-  function __unpackGetButtonIcon(type) {
-    const iconMap = { view: 'View', edit: 'Edit', delete: 'Delete', submit: 'Promotion', audit: 'Checked' };
-    return iconMap[type] || 'View';
-  }
-  function __unpackIsOptionsFieldForm(col) {
-    return ['select', 'options', 'cascader', 'tree-select', 'radio', 'checkbox-group', 'transfer', 'relate-dept', 'dept'].includes(col && col.componentType);
-  }
-  function __unpackIsOptionsFieldList(col) {
-    if (!col || !col.componentType) return false;
-    if (col.componentType.includes('date') || col.componentType.includes('time')) return false;
-    return ['select', 'options', 'cascader', 'radio'].includes(col.componentType);
-  }
-  function __unpackIsFullRow(col) {
-    const t = (col && col.componentType) || '';
-    return ['textarea', 'editor', 'code-editor', 'transfer', 'input-realte', 'map', 'upload', 'image-upload', 'audio', 'video', 'upload-image', 'image', 'upload-file', 'file'].includes(t);
-  }
-  function __unpackResolveRecordId(id) {
-    if (id == null || id === '') return id;
-    if (typeof id === 'object') return id.id ?? id.recordId ?? null;
-    return id;
-  }
-  function __unpackResolveMode(mode) {
-    if (mode == null || mode === '') return 'add';
-    if (typeof mode === 'object') return String(mode.mode ?? mode.value ?? 'add');
-    return String(mode);
-  }
-  function __unpackGetUploadAction(tableName) {
-    return '/lowCode/file/upload/' + (tableName || '');
-  }
-  
-  /* --- 共享列元数据 --- */
-  const __unpackColumns_lc_jcxxtbjd = [{"columnComment":"报送名称","columnName":"title","componentType":"input","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":1,"isQuery":1,"isRequired":0,"optionType":"remote","options":"","relate":"","relateType":"select","selectLimit":1,"sortOrder":1},{"columnComment":"机构名称","columnName":"jgmc","componentType":"input","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":1,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"","relateType":"select","selectLimit":1,"sortOrder":2},{"columnComment":"机构代码","columnName":"orgcode","componentType":"input","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":1,"isQuery":1,"isRequired":0,"optionType":"remote","options":"","relate":"","relateType":"select","selectLimit":1,"sortOrder":3},{"columnComment":"联系人","columnName":"contactperson","componentType":"input","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":1,"isQuery":1,"isRequired":0,"optionType":"remote","options":"","relate":"","relateType":"select","selectLimit":1,"sortOrder":4},{"columnComment":"联系电话","columnName":"contactphone","componentType":"input","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":1,"isQuery":1,"isRequired":0,"optionType":"remote","options":"","relate":"","relateType":"select","selectLimit":1,"sortOrder":5},{"columnComment":"报送年度","columnName":"reportyear","componentType":"date-picker","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":1,"isRequired":0,"optionType":"remote","options":"","relate":"","relateType":"select","selectLimit":1,"sortOrder":6},{"columnComment":"报送季度","columnName":"quarter","componentType":"select","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"","relateType":"select","selectLimit":1,"sortOrder":7},{"columnComment":"报送类型","columnName":"infotype","componentType":"select","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":1,"isRequired":0,"optionType":"text","options":"323290517783842816:基础信息报送,323290517792231424:年度改造计划报送,323290517800620032:季度信息报送,323290517809008640:年度验收信息报送","relate":"","relateType":"select","selectLimit":1,"sortOrder":8},{"columnComment":"提交时间","columnName":"submit_time","componentType":"日期时间","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"","relateType":"select","selectLimit":1,"sortOrder":9},{"columnComment":"修改时间","columnName":"modifydate","componentType":"date-picker","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"","relateType":"select","selectLimit":1,"sortOrder":10},{"columnComment":"完成状态","columnName":"category_id","componentType":"cascader","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":1,"isQuery":1,"isRequired":0,"optionType":"remote","options":"","relate":"","relateType":"select","selectLimit":1,"sortOrder":11},{"columnComment":"备注说明","columnName":"summary","componentType":"textarea","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":1,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"","relateType":"select","selectLimit":1,"sortOrder":12},{"columnComment":"机构基础信息","columnName":"jgjcxx_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_jgjcxx","relateType":"select","selectLimit":1,"sortOrder":13},{"columnComment":"系统基础信息","columnName":"xtjcxx_ids","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_xtjcxx","relateType":"select","selectLimit":1,"sortOrder":14},{"columnComment":"资源基础信息流水","columnName":"zyjcxx_ids","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_zyjcxx","relateType":"select","selectLimit":1,"sortOrder":15},{"columnComment":"总体计划","columnName":"trjh_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_trjh","relateType":"select","selectLimit":1,"sortOrder":16},{"columnComment":"系统改造计划","columnName":"xtgzjh_ids","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_xtgzjh","relateType":"select","selectLimit":1,"sortOrder":17},{"columnComment":"信创系统替代进展情况","columnName":"ztjz_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_ztjz","relateType":"select","selectLimit":1,"sortOrder":18},{"columnComment":"信创系统情况","columnName":"xttdqk_ids","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_xttdqk","relateType":"select","selectLimit":1,"sortOrder":19},{"columnComment":"产品使用问题台账","columnName":"cpsywttz_ids","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_cpsywttz","relateType":"select","selectLimit":1,"sortOrder":20},{"columnComment":"开源技术应用情况","columnName":"kyjssyqk_ids","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_kyjssyqk","relateType":"select","selectLimit":1,"sortOrder":21},{"columnComment":"信创软硬件采购统计","columnName":"xcryjcgtj_ids","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_xcryjcgtj","relateType":"select","selectLimit":1,"sortOrder":22},{"columnComment":"信创软硬件产品采购投入情况","columnName":"xccpjdcgqk_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_xccpjdcgqk","relateType":"select","selectLimit":1,"sortOrder":23},{"columnComment":"截至本季度信创产品季度采购情况","columnName":"jzbjdxccpjdcgqk_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_jzbjdxccpjdcgqk","relateType":"select","selectLimit":1,"sortOrder":24},{"columnComment":"信创工作完成情况","columnName":"xcgzwcqk_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_xcgzwcqk","relateType":"select","selectLimit":1,"sortOrder":25},{"columnComment":"年度任务指标完成情况","columnName":"ndrwzbwcqk_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_ndrwzbwcqk","relateType":"select","selectLimit":1,"sortOrder":26},{"columnComment":"实施方案改造任务未完成情况","columnName":"ssfagzrwwwcqk_ids","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_ssfagzrwwwcqk","relateType":"select","selectLimit":1,"sortOrder":27},{"columnComment":"上线情况","columnName":"sxqk_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_sxqk","relateType":"select","selectLimit":1,"sortOrder":28},{"columnComment":"采购中标情况","columnName":"cgzbqk_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_cgzbqk","relateType":"select","selectLimit":1,"sortOrder":29},{"columnComment":"信创替代路线情况","columnName":"xctdlxqk_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_xctdlxqk","relateType":"select","selectLimit":1,"sortOrder":30},{"columnComment":"信创经验分享情况","columnName":"xcjyfxqk_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_xcjyfxqk","relateType":"select","selectLimit":1,"sortOrder":31},{"columnComment":"信创审计情况","columnName":"xcsjqk_ids","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_xcsjqk","relateType":"select","selectLimit":1,"sortOrder":32},{"columnComment":"开源治理落实情况","columnName":"kyzllsqk_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_kyzllsqk","relateType":"select","selectLimit":1,"sortOrder":33},{"columnComment":"信创整体推进相关数据情况（产品）","columnName":"xczttjxgsjqkcp_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_xczttjxgsjqkcp","relateType":"select","selectLimit":1,"sortOrder":34},{"columnComment":"信创整体推进相关数据情况（系统）","columnName":"xczttjxgsjqkxt_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_xczttjxgsjqkxt","relateType":"select","selectLimit":1,"sortOrder":35},{"columnComment":"建设完成和系统使用情况","columnName":"jswcqk_ids","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_jswcqk","relateType":"select","selectLimit":1,"sortOrder":36},{"columnComment":"指标完成情况","columnName":"zbwcqk_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_zbwcqk","relateType":"select","selectLimit":1,"sortOrder":37},{"columnComment":"文档完整性检查情况","columnName":"wdwzxjcqk_id","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_wdwzxjcqk","relateType":"select","selectLimit":1,"sortOrder":38},{"columnComment":"总体系统信息","columnName":"ztxtxx","componentType":"input-relate","dateFormat":"yyyy-MM-dd","isDetail":1,"isEdit":1,"isInsert":1,"isList":0,"isQuery":0,"isRequired":0,"optionType":"remote","options":"","relate":"lc_ztxtxx","relateType":"select","selectLimit":1,"sortOrder":39}];
-  
-  const lcListRef = ref(null);
-  // --- 解包自 lc-list 实例 1 ---
-  const lc_lclist_1_customDetailRoutePath = ref('');
-  const lc_lclist_1_metadataStore = useMetadataStore();
-  const lc_lclist_1_slots = useSlots();
-  /** 卡片底部操作区：有插槽 / showOperations / 或配置了 rowButtons 时展示 */
-  const lc_lclist_1_hasCardActions = computed(() => {
-    if (lc_lclist_1_slots.operation) {
-      return true;
-    }
-    if (lc_lclist_1_prop_showOperations.value) {
-      return true;
-    }
-    const buttons = lc_lclist_1_prop_rowButtons.value;
-    if (!buttons || !Array.isArray(buttons)) {
-      return true;
-    }
-    return buttons.length > 0;
-  });
-  
-  /**
-   * 将数据类型映射为组件类型
-   * @param {String} type - 数据类型 (String, number, Integer, Date, Boolean 等)
-   * @returns {String} 对应的组件类型
-   */
-  const lc_lclist_1_mapTypeToComponent = type => {
-    if (!type) return 'input';
-    const typeMap = {
-      'String': 'input',
-      'number': 'input-number',
-      'Integer': 'input-number',
-      'Long': 'input-number',
-      'Double': 'input-number',
-      'Float': 'input-number',
-      'BigDecimal': 'input-number',
-      'Date': 'date',
-      'DateTime': 'datetime',
-      'Timestamp': 'datetime',
-      'Boolean': 'select'
-    };
-    return typeMap[type] || 'input';
-  };
-  
-  /**
-   * 低代码自适应通用列表组件 LcList
-   * 
-   * 提供物理表自适应渲染、自定义 SQL 数据服务、左树联动过滤、顶部及高级搜索过滤、工具栏配置、弹窗挂载等完整列表表格模块功能。
-   * 
-   * Props 属性说明：
-   * @property {String} tableName 物理主表名（如 'lc_order'）。传统物理表模式下必填。
-   * @property {String} serviceCode 自定义 SQL 数据服务接口编码。自定义 SQL 接口模式下必填。
-   * @property {String} formPath 表单操作关联的页面路径（如 '/dynamic/lc_cgd/form'）。
-   * @property {String} formOpenType 表单打开方式：'dialog' (默认弹窗)、'router' (路由跳转)、'_blank' (新窗口打开)。
-   * @property {Array} toolbarButtons 工具栏显示的按钮列表，可选值有：
-   *   - 'add' - 新增
-   *   - 'batchDelete' - 批量删除
-   *   - 'batchSubmitReview' - 批量提审
-   *   - 'batchAudit' - 批量审核
-   *   - 'import' - 导入
-   *   - 'export' - 导出
-   *   - 'batchEdit' - 批量修改
-   *   - 默认值：['add', 'batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit', 'copy']
-   * @property {Boolean} showTree 是否显示左侧分类/部门组织树面板（默认 false）。
-   * @property {String} treeTableName 左侧分类树对应的后台表名（如 'sys_dept'）。
-   * @property {String} treeRelationField 树节点选中时联动过滤右侧列表的参数键名（默认 'categoryId'）。
-   * @property {Object} treeProps 树组件的 props 映射，默认 { label: 'label', children: 'children' }。
-   * @property {String} treeTitle 左侧分类树面板顶端的中文标题（默认 '组织与分类架构'）。
-   * @property {Array} customColumns 外部覆盖配置的列表展示列元数据。
-   * @property {Array} customQueryColumns 外部覆盖配置的查询过滤列。
-   * @property {Object} labelsMap 字段别名到中文标题的映射。
-   * @property {String} viewType 列表展示风格（兼容保留）。当前固定为卡片网格（el-card），不再渲染 el-table。
-   * @property {Boolean} showOperations 是否显示右侧行级操作按钮（默认 true）。
-   * @property {Object} defaultQueryParams 默认附带的后台查询过滤条件参数对象。
-   *   支持比较运算符后缀（物理列名+后缀）：
-   *   - col / col=值：等于（远程选择类）或模糊（文本类）
-   *   - col_ne：不等于（<>）；值为数组时为 NOT IN
-   *   - col_gt / col_gte：大于 / 大于等于
-   *   - col_lt / col_lte：小于 / 小于等于
-   *   - col_start / col_end：大于等于 / 小于等于（区间，与 gte/lte 等价）
-   *   示例：{ status_ne: '0', score_gte: 60, create_time_end: '2026-12-31' }
-   * @property {String} layoutMode 布局模式，可选：
-   *   - 'standard' (默认) - 标准模式，适用于宽敞布局区域
-   *   - 'compact' - 紧凑模式，适用于狭窄区域（如侧边栏、弹窗等）
-   * 
-   * Events 事件监听：
-   * @event add / edit / copy / view 相关的表单触发事件
-   * @event selection-change 表格多选行改变时派发
-   * 
-   * 【AI 使用指南 - layoutMode 选择规则】
-   * 
-   * 1. 使用 layout-mode="standard" 的场景（宽敞布局）：
-   *    - 独立的列表页面，占据整个页面主内容区域
-   *    - 全屏或接近全屏的展示
-   *    - 有充足的水平空间（宽度 > 800px）
-   *    - 需要展示较多数据列
-   *    - 示例：<LcList :table-name="xxx" layout-mode="standard" />
-   * 
-   * 2. 使用 layout-mode="compact" 的场景（狭窄布局）：
-   *    - 在侧边栏中嵌入列表
-   *    - 在弹窗（Dialog）中展示列表
-   *    - 在卡片（Card）组件中展示列表
-   *    - 在分栏布局的窄列中展示
-   *    - 水平空间有限的区域（宽度 < 600px）
-   *    - 示例：<LcList :table-name="xxx" layout-mode="compact" />
-   * 
-   * 3. 默认行为：
-   *    - 如果不指定 layoutMode，默认为 'standard'
-   *    - 但 AI 应根据实际布局场景主动选择合适的模式
-   * 
-   * 【AI 决策示例】
-   * ✓ 正确：在侧边栏中使用 <LcList layout-mode="compact" />
-   * ✓ 正确：在独立页面使用 <LcList layout-mode="standard" />
-   * ✗ 错误：在侧边栏中使用 <LcList layout-mode="standard" />（会导致内容拥挤）
-   * ✗ 错误：在弹窗中使用 <LcList />（应显式指定为 compact）
-   */
-  
-  const lc_lclist_1_router = useRouter();
-  const lc_lclist_1_showSearch = ref(lc_lclist_1_prop_showSearch.value);
-  const lc_lclist_1_columns = ref([]);
-  const lc_lclist_1_selectedRows = ref([]);
-  
-  // 左侧分类树相关状态
-  const lc_lclist_1_isTreeCollapsed = ref(false);
-  const lc_lclist_1_treeData = ref([]);
-  const lc_lclist_1_treeRef = ref(null);
-  
-  // 搜索表单条件模型
-  // 内置表单弹窗的状态管理
-  const lc_lclist_1_formDialog = reactive({
-    open: false,
-    title: '表单详情',
-    path: '',
-    mode: 'view',
-    id: null,
-    extraData: {}
-  });
-  
-  // 导入相关状态
-  const lc_lclist_1_importDialogVisible = ref(false);
-  const lc_lclist_1_importLoading = ref(false);
-  const lc_lclist_1_uploadRef = ref(null);
-  const lc_lclist_1_importFile = ref(null);
-  
-  // 批量操作状态
-  const lc_lclist_1_showBatchDialog = ref(false);
-  const lc_lclist_1_batchSubmitting = ref(false);
-  const lc_lclist_1_batchForm = reactive({
-    field: '',
-    scope: 'selected',
-    value: ''
-  });
-  
-  // 高级搜索状态
-  const lc_lclist_1_showAdvancedQuery = ref(false);
-  const lc_lclist_1_advancedParams = reactive({});
-  
-  // 审核状态判断
-  const lc_lclist_1_hasAuditStatus = computed(() => {
-    return lc_lclist_1_listColumns.value.some(col => col.columnName === 'audit_status') || lc_lclist_1_columns.value.some(col => col.columnName === 'audit_status');
-  });
-  
-  // 可进行批量修改的字段
-  const lc_lclist_1_batchFields = computed(() => {
-    return lc_lclist_1_listColumns.value.filter(col => {
-      return !['id', 'audit_status', 'createTime', 'updateTime', 'delFlag', 'userId', 'deptId', 'unitId'].includes(col.columnName) && !['image-upload', 'upload'].includes(col.componentType);
-    });
-  });
-  const lc_lclist_1_getBatchFieldCol = fieldName => {
-    return lc_lclist_1_batchFields.value.find(c => c.columnName === fieldName) || {};
-  };
-  
-  // 可用于高级搜索的字段
-  const lc_lclist_1_advancedSearchFields = computed(() => {
-    return lc_lclist_1_queryColumns.value.filter(col => {
-      return !['id', 'audit_status'].includes(col.columnName);
-    });
-  });
-  
-  // 筛选出可用于过滤条件 (isQuery === 1) 的字段
-  // 筛选出可在列表 (isList === 1) 中呈现的字段
-  // 各字段对应的备选项字典映射
-  const lc_lclist_1_fieldOptions = reactive({});
-  
-  // 处理 rowButtons，支持字符串数组和对象数组两种格式
-  const lc_lclist_1_normalizedRowButtons = computed(() => {
-    if (!lc_lclist_1_prop_rowButtons.value) return ['view', 'edit', 'delete', 'submit', 'audit'];
-    if (!Array.isArray(lc_lclist_1_prop_rowButtons.value)) return ['view', 'edit', 'delete', 'submit', 'audit'];
-    return lc_lclist_1_prop_rowButtons.value.map(btn => {
-      if (typeof btn === 'string') {
-        return {
-          type: btn,
-          label: lc_lclist_1_getDefaultLabel(btn)
-        };
-      }
-      return btn;
-    });
-  });
-  
-  // 处理 toolbarButtons，支持字符串数组和对象数组两种格式
-  const lc_lclist_1_normalizedToolbarButtons = computed(() => {
-    if (!lc_lclist_1_prop_toolbarButtons.value) return ['add', 'edit', 'copy', 'batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit'];
-    if (!Array.isArray(lc_lclist_1_prop_toolbarButtons.value)) return ['add', 'edit', 'copy', 'batchDelete', 'batchSubmitReview', 'batchAudit', 'import', 'export', 'batchEdit'];
-    return lc_lclist_1_prop_toolbarButtons.value.map(btn => {
-      if (typeof btn === 'string') {
-        return {
-          type: btn,
-          label: lc_lclist_1_getDefaultToolLabel(btn)
-        };
-      }
-      return btn;
-    });
-  });
-  
-  // 获取按钮默认标签
-  // 获取按钮类型列表（用于兼容）
-  const lc_lclist_1_getButtonTypes = __unpackGetButtonTypes;
-  
-  // 获取按钮类型对应的 Element Plus 类型
-  const lc_lclist_1_getButtonType = __unpackGetButtonType;
-  
-  // 获取按钮图标
-  const lc_lclist_1_getButtonIcon = __unpackGetButtonIcon;
-  
-  // 判断行按钮是否应该显示
-  const lc_lclist_1_shouldShowRowButton = (type, row) => {
-    if (type === 'view') return true;
-    if (!lc_lclist_1_canOperate) return false;
-    if (type === 'edit' || type === 'delete') {
-      if (lc_lclist_1_hasAuditStatus.value && ['1', '2'].includes(row.audit_status)) {
-        return false;
-      }
-      return true;
-    }
-    if (type === 'submit') {
-      return lc_lclist_1_hasAuditStatus.value && (row.audit_status == '0' || !row.audit_status);
-    }
-    if (type === 'audit') {
-      return lc_lclist_1_hasAuditStatus.value && row.audit_status == '1';
-    }
-    return true;
-  };
-  
-  // 处理行按钮操作
-  const lc_lclist_1_handleRowAction = (type, row) => {
-    switch (type) {
-      case 'view':
-        lc_lclist_1_handleView(row);
-        break;
-      case 'edit':
-        lc_lclist_1_handleEdit(row);
-        break;
-      case 'delete':
-        lc_lclist_1_handleDelete(row);
-        break;
-      case 'submit':
-        lc_lclist_1_handleSubmit(row);
-        break;
-      case 'audit':
-        lc_lclist_1_handleAudit(row);
-        break;
-      default:
-        // 自定义按钮可以通过事件监听
-        /* TODO[unpack]: 原事件 emit('custom-action', {
-          type,
-          row
-        })，请在宿主页面接入 */
-        undefined;
-    }
-  };
-  
-  // 是否有增删改查对应实体的入口
-  const lc_lclist_1_canOperate = computed(() => {
-    return !!(lc_lclist_1_prop_tableName.value || lc_lclist_1_prop_formPath.value);
-  });
-  
-  // 左树节点点击联动逻辑：分类树节点结构为 { id, label, children }，列表过滤必须传 id
-  const lc_lclist_1_handleTreeNodeClick = nodeData => {
-    if (!nodeData) return;
-    const treeValKey = lc_lclist_1_prop_treeProps.value?.value;
-    const selectedVal = treeValKey && treeValKey !== 'label' && nodeData[treeValKey] != null ? nodeData[treeValKey] : nodeData.id ?? nodeData.value;
-    lc_lclist_1_queryParams[lc_lclist_1_prop_treeRelationField.value] = selectedVal;
-    lc_lclist_1_handleQuery();
-  };
-  
-  // 获取左树分类数据（默认走 /system/categoryTree/tree，仅 sys_dept / api_* 例外）
-  const lc_lclist_1_loadTreeData = async () => {
-    if (!lc_lclist_1_prop_showTree.value) return;
-    // 如果是报送类型，直接从字段选项构建固定树
-    if (lc_lclist_1_prop_treeRelationField.value === 'infotype') {
-      const opts = lc_lclist_1_fieldOptions.infotype || [];
-      lc_lclist_1_treeData.value = opts.map(opt => ({
-        id: opt.id,
-        label: opt.label || opt.name,
-        children: []
-      }));
-      return;
-    }
-    const lc_lclist_1_treeSource = lc_lclist_1_prop_treeTableName.value || lc_lclist_1_prop_tableName.value;
-    if (!lc_lclist_1_treeSource) return;
-    try {
-      let url = '';
-      let params = {};
-      let method = 'get';
-      if (lc_lclist_1_treeSource === 'sys_dept') {
-        url = '/system/user/deptTree';
-      } else if (lc_lclist_1_treeSource.startsWith('api_')) {
-        url = `/api/lc/data-service/${lc_lclist_1_treeSource}`;
-        method = 'post';
-      } else {
-        url = '/system/categoryTree/tree';
-        params = {
-          categoryType: `${lc_lclist_1_treeSource}_${lc_lclist_1_prop_treeRelationField.value}`
-        };
-      }
-      const res = await request({
-        url,
-        method,
-        params: method === 'get' ? params : undefined,
-        data: method === 'post' ? params : undefined
-      });
-      if (res.code === 200) {
-        let data = res.data || res.rows || [];
-        lc_lclist_1_treeData.value = Array.isArray(data) ? data : [data];
-      }
-    } catch (e) {
-      console.error('获取左侧分类树数据失败:', e);
-    }
-  };
-  
-  // 获取通用写/删接口的主物理表名
-  const lc_lclist_1_getActionTableName = () => {
-    if (lc_lclist_1_prop_tableName.value) return lc_lclist_1_prop_tableName.value;
-    if (lc_lclist_1_prop_formPath.value) {
-      // 试图从 /dynamic/lc_cgd/form 解析出物理表名 lc_cgd
-      const match = lc_lclist_1_prop_formPath.value.match(/\/dynamic\/([a-zA-Z0-9_]+)/);
-      if (match && match[1]) return match[1];
-  
-      // 如果形式就是表名，直接返回
-      if (!lc_lclist_1_prop_formPath.value.includes('/')) return lc_lclist_1_prop_formPath.value;
-    }
-    return '';
-  };
-  
-  // 自动补全应用级路由前缀 (低代码多租户应用支持)
-  const lc_lclist_1_getRoutePath = path => {
-    const appId = sessionStorage.getItem('App-Id');
-    return appId ? `/app/${appId}${path}` : path;
-  };
-  
-  // 解析并格式化表单路径
-  const lc_lclist_1_resolveFormPath = (mode, row = {}) => {
-    let path = lc_lclist_1_prop_formPath.value;
-  
-    // 1. 若 formPath 为空，优先使用自定义详情页路由；若都为空则使用默认的表单页
-    if (!path) {
-      if (lc_lclist_1_customDetailRoutePath.value) {
-        path = lc_lclist_1_customDetailRoutePath.value;
-      } else if (lc_lclist_1_prop_tableName.value) {
-        path = `/dynamic/${lc_lclist_1_prop_tableName.value}/form`;
-      }
-    }
-    if (!path) return '';
-  
-    // 2. 如果只是表名，自动包装为标准的低代码动态路由
-    if (!path.includes('/')) {
-      path = `/dynamic/${path}/form`;
-    }
-  
-    // 3. 处理参数占位符替换
-    let targetPath = path;
-    if (targetPath.includes(':mode')) {
-      targetPath = targetPath.replace(':mode', mode);
-    }
-    if (targetPath.includes(':id') && row.id) {
-      targetPath = targetPath.replace(':id', row.id);
-    }
-  
-    // 4. 若无问号，智能补全基础 Query
-    if (!targetPath.includes('?')) {
-      if (mode === 'add') {
-        targetPath += `?mode=${mode}`;
-      } else if (row.id) {
-        targetPath += `?id=${row.id}&mode=${mode}`;
-      }
-    }
-    return targetPath;
-  };
-  
-  // 内置流程统一打开表单
-  const lc_lclist_1_openForm = (mode, row = {}) => {
-  
-    const path = lc_lclist_1_resolveFormPath(mode, row);
-    if (!path) return;
-    if (lc_lclist_1_prop_formOpenType.value === 'dialog') {
-      const rendererPath = path.split('?')[0];
-      lc_lclist_1_formDialog.title = mode === 'add' ? '新增数据' : mode === 'edit' ? '修改数据' : mode === 'copy' ? '复制数据' : '数据详情';
-      lc_lclist_1_formDialog.path = rendererPath;
-      lc_lclist_1_formDialog.mode = mode;
-      lc_lclist_1_formDialog.id = row.id || null;
-      lc_lclist_1_formDialog.extraData = lc_lclist_1_prop_extraFormData.value || {};
-      lc_lclist_1_formDialog.open = true;
-    } else if (lc_lclist_1_prop_formOpenType.value === 'router') {
-      lc_lclist_1_router.push(lc_lclist_1_getRoutePath(path));
-    } else if (lc_lclist_1_prop_formOpenType.value === '_blank') {
-      const resolved = lc_lclist_1_router.resolve(lc_lclist_1_getRoutePath(path));
-      window.open(resolved.href, '_blank');
-    }
-  };
-  
-  // 弹窗提交成功后自动回调刷新
-  const lc_lclist_1_handleFormSuccess = async recordId => {
-    const ed = lc_lclist_1_formDialog.extraData || {};
-    // 反向关联绑定：新增模式下，自动在中间表建立主表→子表关联
-    if (lc_lclist_1_formDialog.mode === 'add' && recordId && ed._relateMainTable && ed._relateMainId && ed._relateFieldName) {
+}, { immediate: false });
+
+const onSubmit = async () => {
+  if (!formRef.value) return;
+  await formRef.value.validate(async (valid) => {
+    if (valid) {
+      submitLoading.value = true;
       try {
-        await request({
-          url: '/lowCode/data/relations/bind',
-          method: 'post',
-          data: {
-            mainTable: ed._relateMainTable,
-            mainId: ed._relateMainId,
-            fieldName: ed._relateFieldName,
-            relateTable: lc_lclist_1_prop_tableName.value,
-            relateIds: [recordId]
-          }
-        });
-      } catch (e) {
-        console.error('绑定反向关联失败:', e);
-      }
-    }
-    lc_lclist_1_formDialog.open = false;
-  };
-  
-  // 判断是否是需要翻译的选项列
-  const lc_lclist_1_isOptionsField = __unpackIsOptionsFieldList;
-  
-  // 选项标签反查与逗号拼接
-  const lc_lclist_1_getLabel = __unpackGetLabel;
-  
-  // 图片预览路径转换
-  const lc_lclist_1_getImgPreviewUrl = __unpackGetImgPreviewUrl;
-  
-  // 选项列数据初始化获取（text 用 options，remote 用分类树）
-  const lc_lclist_1_loadFieldOptions = async col => {
-    const optionType = col.optionType === 'text' ? 'text' : 'remote';
-    if (optionType === 'text') {
-      if (col.options) {
-        try {
-          const parsed = JSON.parse(col.options);
-          if (Array.isArray(parsed)) {
-            lc_lclist_1_fieldOptions[col.columnName] = parsed;
-            return;
-          }
-        } catch (e) {
-          const opts = col.options.split(',').map(item => {
-            const parts = item.split(':');
-            return {
-              id: parts[0],
-              label: parts[1] || parts[0]
-            };
-          });
-          lc_lclist_1_fieldOptions[col.columnName] = opts;
-          return;
+        const postData = reactive({ ...form });
+
+        const isEdit = currentMode.value === 'edit';
+        if (currentMode.value === 'copy') {
+          delete postData.id;
         }
-      }
-      lc_lclist_1_fieldOptions[col.columnName] = [];
-      return;
-    }
-    const categoryTable = lc_lclist_1_getActionTableName() || 'dataService';
-    try {
-      const res = await request({
-        url: '/system/categoryTree/tree',
-        method: 'get',
-        params: {
-          categoryType: `${categoryTable}_${col.columnName}`
-        }
-      });
-      if (res.code === 200 && res.data) {
-        const rootChildren = res.data[0]?.children || res.data;
-        lc_lclist_1_fieldOptions[col.columnName] = Array.isArray(rootChildren) ? rootChildren : [rootChildren];
-      }
-    } catch (e) {
-      console.error(`列表加载字段 ${col.columnName} 下拉选项失败:`, e);
-    }
-  };
-  
-  // 加载模型列表列及查询列配置元数据
-  const lc_lclist_1_loadMetadata = async () => {
-    lc_lclist_1_loading.value = true;
-    try {
-      // 1. 若外部有手动配置列及查询参数，直接使用外部配置
-      if (lc_lclist_1_prop_customColumns.value) {
-        lc_lclist_1_listColumns.value = lc_lclist_1_prop_customColumns.value;
-      }
-      if (lc_lclist_1_prop_customQueryColumns.value) {
-        lc_lclist_1_queryColumns.value = lc_lclist_1_prop_customQueryColumns.value;
-      }
-  
-      // 2. 数据服务接口模式（若无手动配置，则通过数据服务配置元数据自适应）
-      if (lc_lclist_1_prop_serviceCode.value && (!lc_lclist_1_prop_customColumns.value || !lc_lclist_1_prop_customQueryColumns.value)) {
+        const url = isEdit ? `/lowCode/data/${tableName.value}/${currentId.value}` : `/lowCode/data/${tableName.value}`;
+        const method = isEdit ? 'put' : 'post';
         const res = await request({
-          url: `/api/lc/data-service/${lc_lclist_1_prop_serviceCode.value}/config`,
-          method: 'get'
+          url,
+          method,
+          data: postData
         });
-        if (res.code === 200 && res.data) {
-          const config = res.data;
-  
-          // 解析请求参数绑定为查询项
-          if (!lc_lclist_1_prop_customQueryColumns.value && config.reqParamsJson) {
-            try {
-              const reqFields = JSON.parse(config.reqParamsJson);
-              if (Array.isArray(reqFields)) {
-                lc_lclist_1_queryColumns.value = reqFields.map(item => ({
-                  columnName: item.name,
-                  columnComment: item.desc || item.name,
-                  componentType: lc_lclist_1_mapTypeToComponent(item.type),
-                  options: item.options
-                }));
-              }
-            } catch (e) {
-              console.error("解析请求参数定义 JSON 失败:", e);
-            }
+
+        if (res.code === 200) {
+          const successText = isEdit ? '修改' : (currentMode.value === 'copy' ? '复制' : '提交');
+          ElMessage.success(`${successText}成功`);
+          const entryId = isEdit ? currentId.value : (res.data?.id || res.data || res.id);
+          emit('success', entryId);
+          // 如果是作为组件子项（有 props.mode）或者是关联新增/复制，则在此终止，防止对主路由产生副作用
+          if (props.mode || ['relate', 'copy'].includes(currentMode.value)) return;
+
+          emit('switch-mode', 'view', entryId);
+
+          if (router && route && route.path && route.path.includes('/dynamic/')) {
+            router.push({ path: route.path, query: { ...route.query, mode: 'view', id: entryId } });
           }
-  
-          // 解析响应参数绑定为表格列
-          if (!lc_lclist_1_prop_customColumns.value && config.resParamsJson) {
-            try {
-              const resFields = JSON.parse(config.resParamsJson);
-              if (Array.isArray(resFields)) {
-                lc_lclist_1_listColumns.value = resFields.map(item => ({
-                  columnName: item.name,
-                  columnComment: item.desc || item.name,
-                  componentType: lc_lclist_1_mapTypeToComponent(item.type),
-                  options: item.options
-                }));
-              }
-            } catch (e) {
-              console.error("解析响应参数定义 JSON 失败:", e);
-            }
-          }
-        }
-      }
-      // 3. 传统物理表模式元数据加载
-      else if (lc_lclist_1_prop_tableName.value && !lc_lclist_1_prop_serviceCode.value) {
-        const columnsData = __unpackColumns_lc_jcxxtbjd;
-        if (columnsData) {
-          lc_lclist_1_columns.value = [...columnsData].sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
-          if (!lc_lclist_1_prop_customQueryColumns.value) {
-            lc_lclist_1_queryColumns.value = lc_lclist_1_columns.value.filter(col => col.isQuery === 1);
-          }
-          if (!lc_lclist_1_prop_customColumns.value) {
-            lc_lclist_1_listColumns.value = lc_lclist_1_columns.value.filter(col => col.isList === 1);
-          }
-        }
-      }
-  
-      // 提取查询列模型对象初值并绑定
-      lc_lclist_1_queryColumns.value.forEach(col => {
-        if (lc_lclist_1_queryParams[col.columnName] === undefined) {
-          lc_lclist_1_queryParams[col.columnName] = '';
-        }
-      });
-  
-      // 如果启用了左树且指定了关联字段，把该字段预先注入查询模型中
-      if (lc_lclist_1_prop_showTree.value && lc_lclist_1_prop_treeRelationField.value && lc_lclist_1_queryParams[lc_lclist_1_prop_treeRelationField.value] === undefined) {
-        lc_lclist_1_queryParams[lc_lclist_1_prop_treeRelationField.value] = '';
-      }
-  
-      // 异步加载所有有选项列的字典值
-      for (const col of lc_lclist_1_listColumns.value) {
-        if (lc_lclist_1_isOptionsField(col)) {
-          await lc_lclist_1_loadFieldOptions(col);
-        }
-      }
-      for (const col of lc_lclist_1_queryColumns.value) {
-        if (lc_lclist_1_isOptionsField(col) && !lc_lclist_1_fieldOptions[col.columnName]) {
-          await lc_lclist_1_loadFieldOptions(col);
-        }
-      }
-  
-      // 初始化高级搜索表单参数
-      lc_lclist_1_advancedSearchFields.value.forEach(col => {
-        if (col.componentType?.includes('date') || col.componentType?.includes('datetime') || col.componentType?.includes('time-picker') || col.componentType?.includes('time-range')) {
-          lc_lclist_1_advancedParams[col.columnName + '_range'] = [];
         } else {
-          lc_lclist_1_advancedParams[col.columnName] = '';
+          ElMessage.error(res.msg || '提交失败');
         }
-      });
-      if (lc_lclist_1_hasAuditStatus.value) {
-        lc_lclist_1_advancedParams.audit_status = '';
-      }
-    } catch (e) {
-      console.error('获取列表配置元数据失败:', e);
-    } finally {
-      lc_lclist_1_loading.value = false;
-    }
-  };
-  
-  /** 空串/null/undefined 不参与合并，避免盖掉 defaultQueryParams（导航树/外层过滤） */
-  // 请求数据列表数据
-  // 请求参数直接内联，避免局部变量与 handleExport 同名后被 dedupe/优化误删
-  // 行勾选改变事件
-  const lc_lclist_1_handleSelectionChange = selection => {
-    lc_lclist_1_selectedRows.value = selection;
-    /* TODO[unpack]: 原事件 emit('selection-change', selection)，请在宿主页面接入 */
-    undefined;
-  };
-  
-  // 判断卡片是否被选中
-  const lc_lclist_1_isSelected = row => {
-    return lc_lclist_1_selectedRows.value.some(item => item.id === row.id);
-  };
-  
-  // 卡片点击事件（切换选中状态）
-  const lc_lclist_1_handleCardClick = row => {
-    const index = lc_lclist_1_selectedRows.value.findIndex(item => item.id === row.id);
-    if (index !== -1) {
-      // 已选中，取消选中
-      lc_lclist_1_selectedRows.value.splice(index, 1);
-    } else {
-      // 未选中，添加选中
-      lc_lclist_1_selectedRows.value.push(row);
-    }
-    /* TODO[unpack]: 原事件 emit('selection-change', [...selectedRows.value])，请在宿主页面接入 */
-    undefined;
-    /* TODO[unpack]: 原事件 emit('row-click', row)，请在宿主页面接入 */
-    undefined;
-  };
-  
-  // 触发查询
-  // 重置查询
-  const lc_lclist_1_resetQuery = () => {
-    lc_lclist_1_queryColumns.value.forEach(col => {
-      delete lc_lclist_1_queryParams[col.columnName];
-    });
-    if (lc_lclist_1_prop_showTree.value && lc_lclist_1_prop_treeRelationField.value) {
-      delete lc_lclist_1_queryParams[lc_lclist_1_prop_treeRelationField.value];
-      if (lc_lclist_1_treeRef.value) {
-        lc_lclist_1_treeRef.value.setCurrentKey(null);
+      } catch (error) {
+        // console.error('提交失败', error);
+      } finally {
+        submitLoading.value = false;
       }
     }
-    lc_lclist_1_prop_defaultQueryParams.value = {};
-    lc_lclist_1_treeRef.value?.setCurrentKey(null);
-    lc_lclist_1_handleAdvancedReset();
-    lc_lclist_1_handleQuery();
-  };
-  
-  // 工具栏/操作列行为抛出
-  const lc_lclist_1_handleAdd = () => lc_lclist_1_openForm('add');
-  const lc_lclist_1_handleView = row => lc_lclist_1_openForm('view', row);
-  const lc_lclist_1_handleEdit = row => lc_lclist_1_openForm('edit', row);
-  const lc_lclist_1_handleCopy = row => lc_lclist_1_openForm('copy', row);
-  const lc_lclist_1_handleToolbarCopy = () => {
-    if (lc_lclist_1_selectedRows.value.length === 1) {
-      lc_lclist_1_handleCopy(lc_lclist_1_selectedRows.value[0]);
-    }
-  };
-  
-  // 行数据单条删除逻辑
-  const lc_lclist_1_handleDelete = async row => {
-    const actionTable = lc_lclist_1_getActionTableName();
-    if (!row.id || !actionTable) return;
-    try {
-      await ElMessageBox.confirm('确认删除该记录吗？此操作不可逆。', '系统提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      });
-      const res = await request({
-        url: `/lowCode/data/${actionTable}/${row.id}`,
-        method: 'delete'
-      });
-      if (res.code === 200) {
-        ElMessage.success('删除成功');
-        lc_lclist_1_getList();
-      }
-    } catch (e) {
-      if (e !== 'cancel') console.error('删除单条数据失败:', e);
-    }
-  };
-  
-  // 批量数据删除逻辑
-  const lc_lclist_1_handleBatchDelete = async () => {
-    const actionTable = lc_lclist_1_getActionTableName();
-    if (lc_lclist_1_selectedRows.value.length === 0) {
-      ElMessage.warning('请先勾选要删除的数据');
-      return;
-    }
-    if (!actionTable) {
-      ElMessage.warning('未配置表名，无法批量删除');
-      return;
-    }
-    const ids = lc_lclist_1_selectedRows.value.map(row => row.id).filter(Boolean);
-    try {
-      await ElMessageBox.confirm(`确认批量删除选中的 ${ids.length} 条数据吗？`, '系统提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      });
-      const res = await request({
-        url: `/lowCode/data/${actionTable}/batchDelete`,
-        method: 'post',
-        data: ids
-      });
-      if (res.code === 200) {
-        ElMessage.success('批量删除成功');
-        lc_lclist_1_selectedRows.value = [];
-        lc_lclist_1_getList();
-      }
-    } catch (e) {
-      if (e !== 'cancel') console.error('批量删除异常:', e);
-    }
-  };
-  
-  // 导出文件操作
-  const lc_lclist_1_handleExport = () => {
-    const actionTable = lc_lclist_1_getActionTableName();
-    if (!actionTable) {
-      ElMessage.warning('未配置表名，无法导出');
-      return;
-    }
-    download(`/lowCode/data/${actionTable}/export`, {
-      ...(lc_lclist_1_prop_defaultQueryParams.value || {}),
-      ...lc_lclist_1_omitEmptyQueryValues(lc_lclist_1_queryParams)
-    }, `列表_${Date.now()}.xlsx`, {
-      method: 'get'
-    });
-  };
-  
-  // 获取自定义详情页信息
-  const lc_lclist_1_loadCustomDetailPage = async () => {
-    const tableName = lc_lclist_1_getActionTableName();
-    if (!tableName) return;
-    try {
-      const res = await getCustomDetailPage({
-        tableName,
-        terminalType: 'pc'
-      });
-      if (res.code === 200 && res.data) {
-        lc_lclist_1_customDetailRoutePath.value = res.data;
-      }
-    } catch (e) {
-      console.error('获取自定义详情页配置失败:', e);
-    }
-  };
-  onMounted(async () => {
-    await lc_lclist_1_loadMetadata();
-    await lc_lclist_1_loadTreeData();
-    await lc_lclist_1_getList();
-    await lc_lclist_1_loadCustomDetailPage();
   });
-  
-  // 监听外层传入默认过滤参数变化
-  watch(() => lc_lclist_1_prop_defaultQueryParams.value, () => {
-    lc_lclist_1_handleQuery();
-  }, {
-    deep: true
-  });
-  watch(() => lc_lclist_1_prop_showSearch.value, val => {
-    lc_lclist_1_showSearch.value = val;
-  });
-  watch(() => lc_lclist_1_prop_pageSize.value, val => {
-    lc_lclist_1_queryParams.pageSize = val || 10;
-    lc_lclist_1_handleQuery();
-  });
-  
-  // --- 导入功能实现 ---
-  const lc_lclist_1_importUploadUrl = computed(() => {
-    const table = lc_lclist_1_getActionTableName();
-    const baseUrl = import.meta.env.VITE_APP_BASE_API || '';
-    return baseUrl + `/lowCode/data/${table}/import`;
-  });
-  const lc_lclist_1_handleImport = () => {
-    lc_lclist_1_importFile.value = null;
-    lc_lclist_1_uploadRef.value?.clearFiles?.();
-    lc_lclist_1_importDialogVisible.value = true;
-  };
-  const lc_lclist_1_downloadTemplate = () => {
-    const table = lc_lclist_1_getActionTableName();
-    if (!table) {
-      ElMessage.warning('未配置表名，无法下载导入模板');
-      return;
+};
+
+const onReset = () => {
+  formRef.value.resetFields();
+};
+
+const handleEdit = () => {
+  emit('switch-mode', 'edit');
+  // 只有非组件形式（无 props.mode）且路由匹配时，才允许修改全局 url
+  if (!props.mode && router && route && route.path && route.path.includes('/dynamic/')) {
+    router.push({ path: route.path, query: { ...route.query, mode: 'edit', id: currentId.value } });
+  }
+};
+
+const safeJsonParse = (str) => {
+  if (!str) return [];
+  try {
+    const trimmed = str.trim();
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      const processedStr = trimmed
+        .replace(/:\s*(-?\d{15,})(?=\s*[,}\]])/g, ': "$1"')
+        .replace(/([\[,]\s*)(-?\d{15,})(?=\s*[,}\]])/g, '$1"$2"');
+      return JSON.parse(processedStr);
     }
-    download(`/lowCode/data/${table}/importTemplate`, {}, `导入模板_${Date.now()}.xlsx`, {
-      method: 'get'
-    });
-  };
-  const lc_lclist_1_handleImportFileChange = file => {
-    lc_lclist_1_importFile.value = file.raw;
-  };
-  const lc_lclist_1_handleImportSubmit = async () => {
-    if (!lc_lclist_1_importFile.value) {
-      ElMessage.warning('请选择要导入的文件');
-      return;
-    }
-    lc_lclist_1_importLoading.value = true;
+    return trimmed;
+  } catch (e) {
     try {
-      const table = lc_lclist_1_getActionTableName();
-      if (!table) {
-        ElMessage.warning('未配置表名，无法导入');
-        return;
-      }
-      const formData = new FormData();
-      formData.append('file', lc_lclist_1_importFile.value);
-      const res = await request({
-        url: `/lowCode/data/${table}/import`,
-        method: 'post',
-        data: formData,
-        headers: {
-          'Content-Type': 'multipart/form-data'
-        }
-      });
-      if (res.code === 200) {
-        ElMessage.success('数据导入成功');
-        lc_lclist_1_importDialogVisible.value = false;
-        lc_lclist_1_getList();
-      } else {
-        ElMessage.error(res.msg || '数据导入失败');
-      }
-    } catch (e) {
-      console.error('导入数据出错:', e);
-      ElMessage.error('导入失败');
-    } finally {
-      lc_lclist_1_importLoading.value = false;
+      return JSON.parse(str);
+    } catch (err) {
+      return [];
     }
+  }
+};
+
+const getLabel = (options, value) => {
+  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
+  let valArr = value;
+  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+    try { valArr = safeJsonParse(value); } catch (e) { valArr = value; }
+  }
+  const getValueLabel = (val) => {
+    const stack = [...options];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (String(node.id || node.value) === String(val)) return node.name || node.label;
+      if (node.children && node.children.length > 0) stack.push(...node.children);
+    }
+    return val;
   };
-  
-  // --- 批量修改功能实现 ---
-  const lc_lclist_1_handleBatchSubmit = async () => {
-    if (!lc_lclist_1_batchForm.field) {
-      ElMessage.warning('请选择要批量修改的字段');
-      return;
-    }
-    if (lc_lclist_1_batchForm.value === undefined || lc_lclist_1_batchForm.value === '') {
-      ElMessage.warning('请输入新值');
-      return;
-    }
-    let targetIds = [];
-    if (lc_lclist_1_batchForm.scope === 'selected') {
-      targetIds = lc_lclist_1_selectedRows.value.map(row => row.id).filter(Boolean);
-      if (targetIds.length === 0) {
-        ElMessage.warning('请先选择要修改的数据行');
-        return;
-      }
-    } else {
-      targetIds = lc_lclist_1_dataList.value.map(row => row.id).filter(Boolean);
-      if (targetIds.length === 0) {
-        ElMessage.warning('当前列表无数据');
-        return;
-      }
-    }
-    lc_lclist_1_batchSubmitting.value = true;
-    try {
-      const table = lc_lclist_1_getActionTableName();
-      if (!table) {
-        ElMessage.warning('未配置表名，无法批量修改');
-        return;
-      }
-      const payload = targetIds.map(id => ({
-        id,
-        [lc_lclist_1_batchForm.field]: lc_lclist_1_batchForm.value
-      }));
-      const res = await request({
-        url: `/lowCode/data/${table}/batch`,
-        method: 'put',
-        data: payload
-      });
-      if (res.code === 200) {
-        ElMessage.success('批量更新成功');
-        lc_lclist_1_showBatchDialog.value = false;
-        lc_lclist_1_getList();
-      } else {
-        ElMessage.error(res.msg || '批量更新失败');
-      }
-    } catch (e) {
-      console.error('批量修改发生异常:', e);
-    } finally {
-      lc_lclist_1_batchSubmitting.value = false;
-    }
-  };
-  
-  // --- 审核/工作流审批功能实现 ---
-  const lc_lclist_1_getModelId = async () => {
-    const table = lc_lclist_1_getActionTableName();
-    if (!table) return null;
-    try {
-      const res = await request({
-        url: `/lowCode/model/table/info/${table}`,
-        method: 'get'
-      });
-      if (res.code === 200 && res.data) {
-        return res.data.id;
-      }
-    } catch (e) {
-      console.error('获取模型信息失败:', e);
-    }
-    return null;
-  };
-  const lc_lclist_1_showBatchFlowResult = (res, actionLabel) => {
-    if (res.code !== 200) {
-      ElMessage.error(res.msg || `${actionLabel}失败`);
-      return;
-    }
-    const result = res.data || {};
-    const successCount = result.successCount || 0;
-    const failCount = result.failCount || 0;
-    if (failCount > 0) {
-      ElMessage.warning(`${actionLabel}完成：成功 ${successCount} 条，失败 ${failCount} 条`);
-    } else {
-      ElMessage.success(`${actionLabel}成功，共 ${successCount} 条`);
-    }
-    lc_lclist_1_getList();
-  };
-  const lc_lclist_1_handleSubmit = async row => {
-    try {
-      await ElMessageBox.confirm('确认提交审核吗？', '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      });
-      const modelId = await lc_lclist_1_getModelId();
-      if (!modelId) {
-        ElMessage.error('无法获取该低代码模块的模型ID，无法提审');
-        return;
-      }
-      const res = await request({
-        url: '/api/lc/flow/submit',
-        method: 'post',
-        data: {
-          modelId,
-          recordId: row.id
-        }
-      });
-      if (res.code === 200) {
-        ElMessage.success('提交审核成功');
-        lc_lclist_1_getList();
-      } else {
-        ElMessage.error(res.msg || '提交审核失败');
-      }
-    } catch (e) {
-      if (e !== 'cancel') console.error(e);
-    }
-  };
-  const lc_lclist_1_handleAudit = row => {
-    lc_lclist_1_openForm('audit', row);
-  };
-  const lc_lclist_1_handleBatchSubmitReview = async () => {
-    const rows = lc_lclist_1_selectedRows.value.filter(row => row.audit_status == '0' || !row.audit_status);
-    if (rows.length === 0) {
-      ElMessage.warning('请勾选处于“待提交”状态的数据');
-      return;
-    }
-    try {
-      await ElMessageBox.confirm(`确认批量提交这 ${rows.length} 条数据进行审核吗？`, '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      });
-      const modelId = await lc_lclist_1_getModelId();
-      if (!modelId) {
-        ElMessage.error('获取模型ID失败');
-        return;
-      }
-      const res = await request({
-        url: '/api/lc/flow/batchSubmit',
-        method: 'post',
-        data: {
-          modelId,
-          recordIds: rows.map(r => r.id)
-        }
-      });
-      lc_lclist_1_showBatchFlowResult(res, '批量提审');
-    } catch (e) {
-      if (e !== 'cancel') console.error(e);
-    }
-  };
-  const lc_lclist_1_handleBatchAudit = async () => {
-    const rows = lc_lclist_1_selectedRows.value.filter(row => row.audit_status == '1');
-    if (rows.length === 0) {
-      ElMessage.warning('请勾选处于“审核中”状态的数据');
-      return;
-    }
-    try {
-      const modelId = await lc_lclist_1_getModelId();
-      if (!modelId) {
-        ElMessage.error('获取模型ID失败');
-        return;
-      }
-      const todoRes = await request({
-        url: '/flow/execute/toDoPage',
-        method: 'get',
-        params: {
-          pageNum: 1,
-          pageSize: 999
-        }
-      });
-      const todoList = todoRes.rows || [];
-      const businessIdSet = new Set(rows.map(row => `${modelId}:${row.id}`));
-      const taskMap = new Map();
-      todoList.forEach(task => {
-        if (task.businessId && businessIdSet.has(task.businessId)) {
-          taskMap.set(task.businessId, task.id);
-        }
-      });
-      const paramsList = [];
-      const missingIds = [];
-      rows.forEach(row => {
-        const businessId = `${modelId}:${row.id}`;
-        const taskId = taskMap.get(businessId);
-        if (taskId) {
-          paramsList.push({
-            modelId,
-            recordId: row.id,
-            taskId,
-            message: '同意',
-            data: {}
-          });
-        } else {
-          missingIds.push(row.id);
-        }
-      });
-      if (paramsList.length === 0) {
-        ElMessage.warning('未找到对应的待审批任务，请确认您是否拥有该节点的审批权限');
-        return;
-      }
-      const confirmMsg = missingIds.length > 0 ? `共勾选 ${rows.length} 条，可办理 ${paramsList.length} 条（有 ${missingIds.length} 条无待办任务将被跳过），确认批量审核通过吗？` : `确认批量审核通过这 ${paramsList.length} 条数据吗？`;
-      await ElMessageBox.confirm(confirmMsg, '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
-        type: 'warning'
-      });
-      const res = await request({
-        url: '/api/lc/flow/batchApprove',
-        method: 'post',
-        data: paramsList
-      });
-      lc_lclist_1_showBatchFlowResult(res, '批量审核');
-    } catch (e) {
-      if (e !== 'cancel') {
-        console.error(e);
-        ElMessage.error('获取待办任务失败或批量审核失败');
-      }
-    }
-  };
-  
-  // --- 高级搜索功能实现 ---
-  const lc_lclist_1_handleAdvancedQuery = () => {
-    lc_lclist_1_advancedSearchFields.value.forEach(col => {
-      const rangeVal = lc_lclist_1_advancedParams[col.columnName + '_range'];
-      if ((col.componentType?.includes('date') || col.componentType?.includes('datetime') || col.componentType?.includes('time-picker') || col.componentType?.includes('time-range')) && Array.isArray(rangeVal) && rangeVal.length === 2) {
-        lc_lclist_1_queryParams[col.columnName] = `${rangeVal[0]},${rangeVal[1]}`;
-      } else if (lc_lclist_1_advancedParams[col.columnName] !== undefined && lc_lclist_1_advancedParams[col.columnName] !== '') {
-        lc_lclist_1_queryParams[col.columnName] = lc_lclist_1_advancedParams[col.columnName];
-      } else {
-        lc_lclist_1_queryParams[col.columnName] = '';
-      }
-    });
-    if (lc_lclist_1_hasAuditStatus.value) {
-      if (lc_lclist_1_advancedParams.audit_status !== undefined && lc_lclist_1_advancedParams.audit_status !== '') {
-        lc_lclist_1_queryParams.audit_status = lc_lclist_1_advancedParams.audit_status;
-      } else {
-        lc_lclist_1_queryParams.audit_status = '';
-      }
-    }
-    lc_lclist_1_showAdvancedQuery.value = false;
-    lc_lclist_1_queryParams.pageNum = 1;
-    lc_lclist_1_getList();
-  };
-  const lc_lclist_1_handleAdvancedReset = () => {
-    lc_lclist_1_advancedSearchFields.value.forEach(col => {
-      if (col.componentType?.includes('date') || col.componentType?.includes('datetime') || col.componentType?.includes('time-picker') || col.componentType?.includes('time-range')) {
-        lc_lclist_1_advancedParams[col.columnName + '_range'] = [];
-      } else {
-        lc_lclist_1_advancedParams[col.columnName] = '';
-      }
-      delete lc_lclist_1_queryParams[col.columnName];
-    });
-    if (lc_lclist_1_hasAuditStatus.value) {
-      lc_lclist_1_advancedParams.audit_status = '';
-      delete lc_lclist_1_queryParams.audit_status;
-    }
-  };
-  const queryParams = reactive({
-    pageNum: 1,
-    pageSize: 10,
-    title: '',
-    orgcode: '',
-    contactperson: '',
-    contactphone: '',
-    reportyear: '',
-    infotype: '',
-    category_id: '',
-    audit_status: ''
-  });
-  
-  const queryForm = reactive({
-    pageNum: 1,
-    pageSize: 10
-  });
-  </script>
-  
-  <style scoped>
-  .report-progress-list-page {
-    padding: 16px;
-    height: calc(100vh - 84px);
-    display: flex;
-    flex-direction: column;
+  if (Array.isArray(valArr)) {
+    return valArr.map(v => getValueLabel(v)).join(', ');
   }
-  
-  .report-progress-list-page :deep(.lc-list-container) {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-  
-  .report-progress-list-page :deep(.lc-list-layout) {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: row;
-  }
-  
-  .report-progress-list-page :deep(.lc-tree-aside) {
-    width: 240px;
-    flex-shrink: 0;
-    border-right: 1px solid #ebeef5;
-    background: #fafafa;
-    padding: 12px 0;
-  }
-  
-  .report-progress-list-page :deep(.lc-list-main) {
-    flex: 1;
-    min-width: 0;
-    display: flex;
-    flex-direction: column;
-    padding: 0 16px;
-  }
-  
-  .report-progress-list-page :deep(.data-view-wrapper) {
-    flex: 1;
-    overflow-y: auto;
-    min-height: 0;
-  }
-  
-  /* --- 解包自 lc-lclist 类型 --- */
-  /* ========== 基础样式 ========== */
-  .lc_lclist-wrapper .lc-list-container {
-    width: 100%;
-    padding: 10px;
-    box-sizing: border-box;
-  }
-  
-  .lc_lclist-wrapper .lc-list-layout {
-    display: flex;
-    width: 100%;
-    gap: 20px;
-    position: relative;
-  }
-  
-  .lc_lclist-wrapper .lc-tree-aside {
-    width: 240px;
-    background: var(--el-bg-color-overlay);
-    border: 1px solid var(--el-border-color-light);
-    border-radius: 12px;
-    padding: 16px;
-    box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    height: calc(100vh - 120px);
-    position: relative;
-    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-    flex-shrink: 0;
-  }
-  
-  .lc_lclist-wrapper .lc-tree-aside.is-collapsed {
-    width: 0;
-    min-width: 0;
-    padding: 0;
-    border: none;
-    overflow: hidden;
-  }
-  
-  .lc_lclist-wrapper .tree-aside-header {
-    margin-bottom: 12px;
-  }
-  
-  .lc_lclist-wrapper .tree-aside-title {
-    font-size: 14px;
-    font-weight: 600;
-    color: var(--el-text-color-primary);
-    display: block;
-    margin-bottom: 8px;
-  }
-  
-  .lc_lclist-wrapper .tree-search-input {
-    width: 100%;
-  }
-  
-  .lc_lclist-wrapper .tree-aside-body {
-    flex: 1;
-    overflow: hidden;
-    margin-top: 10px;
-  }
-  
-  .lc_lclist-wrapper .lc-tree-component {
-    background: transparent;
-  }
-  
-  .lc_lclist-wrapper .tree-toggle-handle {
-    position: absolute;
-    top: 50%;
-    left: 228px;
-    transform: translateY(-50%);
-    width: 24px;
-    height: 48px;
-    background: var(--el-bg-color-overlay);
-    border: 1px solid var(--el-border-color-light);
-    border-left: none;
-    border-radius: 0 8px 8px 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    cursor: pointer;
-    z-index: 10;
-    box-shadow: 2px 0 8px rgba(0, 0, 0, 0.05);
-    color: var(--el-text-color-secondary);
-    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-  }
-  
-  .lc_lclist-wrapper .tree-toggle-handle.is-collapsed {
-    left: -10px;
-    border-left: 1px solid var(--el-border-color-light);
-    border-radius: 8px;
-  }
-  
-  .lc_lclist-wrapper .tree-toggle-handle:hover {
-    color: var(--el-color-primary);
-    background: var(--el-color-primary-light-9);
-  }
-  
-  .lc_lclist-wrapper .lc-list-main {
-    flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
-  }
-  
-  /* 紧凑模式：嵌入 lc-relate-form-list 等窄容器，高度随内容撑开，由外层滚动 */
-  .lc_lclist-wrapper .layout-compact .lc-list-main {
-    flex: none;
-    height: auto;
-    overflow: visible;
-  }
-  
-  .lc_lclist-wrapper .layout-compact .lc-tree-aside {
-    height: auto;
-    max-height: 280px;
-  }
-  
-  .lc_lclist-wrapper .query-form {
-    background: var(--el-fill-color-blank);
-    border: 1px solid var(--el-border-color-light);
-    border-radius: 8px;
-    padding: 18px 18px 0;
-    margin-bottom: 15px;
-  }
-  
-  .lc_lclist-wrapper :deep(.query-form .el-form-item) {
-    margin-right: 18px;
-    margin-bottom: 18px;
-  }
-  
-  .lc_lclist-wrapper :deep(.query-form .el-form-item__label) {
-    white-space: nowrap;
-  }
-  
-  .lc_lclist-wrapper :deep(.query-form .el-input),.lc_lclist-wrapper 
-  :deep(.query-form .el-select),.lc_lclist-wrapper 
-  :deep(.query-form .el-cascader),.lc_lclist-wrapper 
-  :deep(.query-form .el-date-picker) {
-    width: 180px;
-  }
-  
-  .lc_lclist-wrapper .data-view-wrapper {
-    overflow-x: auto;
-  }
-  
-  .lc_lclist-wrapper :deep(.el-table th),.lc_lclist-wrapper 
-  :deep(.el-table td) {
-    white-space: nowrap;
-  }
-  
-  .lc_lclist-wrapper .table-toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 10px;
-    margin-bottom: 15px;
-  }
-  
-  .lc_lclist-wrapper .toolbar-left-actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  
-  .lc_lclist-wrapper .lc-card-item {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-    justify-content: space-between;
-    transition: all 0.3s ease;
-  }
-  
-  .lc_lclist-wrapper .lc-card-item :deep(.el-card__body) {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    padding: 14px 16px;
-  }
-  
-  .lc_lclist-wrapper .card-content-click-area {
-    flex: 1;
-    cursor: pointer;
-    min-height: 0;
-  }
-  
-  .lc_lclist-wrapper .card-header-title {
-    font-weight: 600;
-    font-size: 15px;
-    border-bottom: 1px solid var(--el-border-color-light);
-    padding-bottom: 8px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  
-  .lc_lclist-wrapper .card-fields {
-    font-size: 13px;
-    color: var(--el-text-color-regular);
-    line-height: 1.8;
-    margin-top: 10px;
-  }
-  
-  .lc_lclist-wrapper .card-field-line {
-    margin-bottom: 6px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-  
-  .lc_lclist-wrapper .card-field-label {
-    font-weight: 500;
-    color: var(--el-text-color-secondary);
-  }
-  
-  .lc_lclist-wrapper .card-actions {
-    margin-top: 12px;
-    padding-top: 10px;
-    border-top: 1px solid var(--el-border-color-lighter);
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 6px;
-  }
-  
-  .lc_lclist-wrapper .lc-card-item.card-selected {
-    border: 2px solid var(--el-color-primary);
-    box-shadow: 0 4px 12px rgba(64, 128, 255, 0.2);
-  }
-  
-  .lc_lclist-wrapper .lc-card-item:hover {
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
-  }
-  
-  /* ========== 标准模式 (layout-standard) ========== */
-  .lc_lclist-wrapper .layout-standard .lc-list-container {
-    /* 标准模式：无特殊限制 */
-  }
-  
-  /* ========== 紧凑模式 (layout-compact) - 适用于狭窄区域 ========== */
-  .lc_lclist-wrapper .layout-compact .lc-list-container {
-    padding: 6px;
-  }
-  
-  .lc_lclist-wrapper .layout-compact .lc-list-layout {
-    gap: 10px;
-  }
-  
-  .lc_lclist-wrapper .layout-compact .lc-tree-aside {
-    width: 180px;
-    padding: 10px;
-  }
-  
-  .lc_lclist-wrapper .layout-compact .tree-toggle-handle {
-    left: 168px;
-  }
-  
-  .lc_lclist-wrapper .layout-compact .query-form {
-    padding: 10px 10px 0;
-    margin-bottom: 10px;
-  }
-  
-  .lc_lclist-wrapper .layout-compact :deep(.query-form .el-form-item) {
-    margin-right: 10px;
-    margin-bottom: 10px;
-  }
-  
-  .lc_lclist-wrapper .layout-compact :deep(.query-form .el-input),.lc_lclist-wrapper 
-  .layout-compact :deep(.query-form .el-select),.lc_lclist-wrapper 
-  .layout-compact :deep(.query-form .el-cascader),.lc_lclist-wrapper 
-  .layout-compact :deep(.query-form .el-date-picker) {
-    width: 120px;
-  }
-  
-  .lc_lclist-wrapper .layout-compact .table-toolbar {
-    margin-bottom: 10px;
-    gap: 6px;
-  }
-  
-  .lc_lclist-wrapper .layout-compact .toolbar-left-actions {
-    gap: 6px;
-  }
-  
-  .lc_lclist-wrapper .layout-compact :deep(.el-button) {
-    padding: 7px 12px;
-    font-size: 13px;
-  }
-  
-  .lc_lclist-wrapper .layout-compact :deep(.el-table) {
-    font-size: 13px;
-  }
-  
-  .lc_lclist-wrapper .layout-compact :deep(.el-table th),.lc_lclist-wrapper 
-  .layout-compact :deep(.el-table td) {
-    padding: 8px 0;
-  }
-  
-  .lc_lclist-wrapper .layout-compact :deep(.el-pagination) {
-    padding: 8px 5px;
-  }
-  
-  .lc_lclist-wrapper :deep(.lc-form-dialog) {
-    display: flex;
-    flex-direction: column;
-    max-height: 80vh;
-  }
-  
-  .lc_lclist-wrapper :deep(.lc-form-dialog .el-dialog__body) {
-    flex: 1;
-    overflow-y: auto;
-  }
-  
-  /* 解包外层 wrapper 透传宿主固定高度，避免分页被裁切 */
-  .lc_lclist-wrapper {
-    width: 100%;
-    min-height: 0;
-    box-sizing: border-box;
-  }
-  .lc_lclist-wrapper:has(> .lc-list-container.layout-standard) {
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-  .lc_lclist-wrapper:has(> .lc-list-container.layout-standard) > .lc-list-container {
-    flex: 1;
-    min-height: 0;
-    height: 100%;
-    display: flex;
-    flex-direction: column;
-  }
-  .lc_lclist-wrapper > .lc-list-container.layout-standard > .lc-list-layout {
-    flex: 1;
-    min-height: 0;
-    height: 100%;
-  }
-  .lc_lclist-wrapper .layout-standard > .lc-list-layout > .lc-list-main {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    height: 100%;
-    overflow: hidden;
-  }
-  .lc_lclist-wrapper .layout-standard .data-view-wrapper {
-    flex: 1;
-    min-height: 0;
-    overflow: auto;
-  }
-  </style>
+  return getValueLabel(valArr);
+};
+
+const getUploadAction = (tName) => {
+  return `/lowCode/file/upload/${tName}`;
+};
+</script>
+
+<style scoped>
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.el-form-item.is-vertical {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.el-form-item.is-vertical .el-form-item__label {
+  width: auto !important;
+  text-align: left;
+}
+.el-form-item.is-vertical .el-form-item__content {
+  width: 100%;
+}
+.editor-content-view {
+  padding: 10px 15px;
+  min-height: 100px;
+}
+
+/* 说明字段样式 */
+.remark-field {
+  border-left: 3px solid #409eff;
+  padding: 6px 0 6px 12px;
+  margin-bottom: 4px;
+}
+.remark-field p {
+  margin: 0;
+  color: #606266;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* 左右分组布局 */
+.lc-form-layout {
+  display: flex;
+  min-height: 300px;
+}
+.lc-form-sidebar {
+  width: 280px;
+  min-width: 280px;
+  background: #fff;
+  border-right: 1px solid #e4e7ed;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+.stage-nav {
+  padding: 16px;
+}
+.stage-card {
+  background: #f0f2f5;
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  transition: all 0.3s;
+}
+.stage-card:hover {
+  background: #e6f0ff;
+}
+.stage-card.active {
+  background: linear-gradient(135deg, #d9534f, #c9302c);
+  color: #fff;
+}
+.stage-card .card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+.stage-name {
+  font-size: 14px;
+  font-weight: 500;
+}
+.stage-card .badge {
+  background: #e6a23c;
+  color: #fff;
+  border-radius: 10px;
+  padding: 2px 8px;
+  font-size: 12px;
+}
+.lc-form-content {
+  flex: 1;
+  padding: 16px 20px;
+}
+
+/* 左侧导航树面板 */
+.left-nav-panel {
+  padding: 16px;
+}
+.nav-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: #303133;
+  margin-bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.nav-title i {
+  font-size: 16px;
+  color: #409eff;
+}
+
+/* 阶段节点 */
+.phase-node {
+  margin-bottom: 8px;
+}
+.phase-node.active .phase-header {
+  background: linear-gradient(135deg, #d9534f, #c9302c);
+  color: #fff;
+}
+.phase-node.active .phase-name {
+  color: #fff;
+}
+.phase-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 10px 12px;
+  background: #f0f2f5;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.phase-header:hover {
+  background: #e6f0ff;
+}
+.phase-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+.phase-icon {
+  font-size: 16px;
+}
+.phase-name {
+  font-size: 14px;
+  font-weight: 500;
+  color: #303133;
+}
+.phase-tag {
+  margin-left: 4px;
+}
+.expand-icon {
+  font-size: 12px;
+  color: #909399;
+  transition: transform 0.3s;
+}
+.expand-icon.expanded {
+  transform: rotate(90deg);
+}
+
+/* 步骤列表 */
+.step-list {
+  padding: 8px 0 8px 24px;
+}
+.step-node {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  margin-bottom: 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.3s;
+}
+.step-node:hover {
+  background: #f5f7fa;
+}
+.step-node.active {
+  background: #ecf5ff;
+  border-left: 3px solid #409eff;
+}
+.step-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+}
+.step-icon {
+  font-size: 14px;
+  color: #606266;
+}
+.step-name {
+  font-size: 13px;
+  color: #606266;
+}
+</style>

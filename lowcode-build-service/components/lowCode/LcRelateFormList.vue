@@ -1,7 +1,36 @@
 <template>
-  <div class="lc-relate-form-list-container" v-loading="loading">
-    <div v-if="fieldConfigs.length > 0" class="relate-split-layout">
-      <aside class="relate-nav-panel">
+  <div class="lc-relate-form-list-container" :class="{ 'is-nav-top': useTopNav }" v-loading="loading">
+    <div v-if="fieldConfigs.length > 0" class="relate-split-layout" :class="{ 'is-nav-top': useTopNav }">
+      <!-- 嵌套/顶部：横向菜单 -->
+      <aside v-if="useTopNav" class="relate-nav-panel relate-nav-panel--top">
+        <el-menu
+          v-if="activeTab"
+          :key="`top-menu-${currentMainId || 'new'}-${fieldConfigs.length}`"
+          class="relate-top-menu"
+          mode="horizontal"
+          :ellipsis="false"
+          :default-active="activeTab"
+          @select="selectNavField"
+        >
+          <el-sub-menu v-for="group in navGroups" :key="group.key" :index="group.key">
+            <template #title>
+              <el-icon class="relate-top-menu-icon"><component :is="getGroupIcon(group)" /></el-icon>
+              <span>{{ group.label }}</span>
+            </template>
+            <el-menu-item
+              v-for="field in group.fields"
+              :key="field.columnName"
+              :index="field.columnName"
+            >
+              <el-icon class="relate-top-menu-icon"><component :is="getFieldIcon(field)" /></el-icon>
+              <span>{{ getFieldLabel(field) }}</span>
+            </el-menu-item>
+          </el-sub-menu>
+        </el-menu>
+      </aside>
+
+      <!-- 顶层：左侧分组导航 -->
+      <aside v-else class="relate-nav-panel">
         <div class="relate-nav-header">模块导航</div>
         <div class="relate-nav-scroll">
           <div v-for="group in navGroups" :key="group.key" class="relate-nav-group">
@@ -20,7 +49,7 @@
                 :key="field.columnName"
                 class="relate-nav-item"
                 :class="{ 'is-active': activeTab === field.columnName }"
-                @click="activeTab = field.columnName"
+                @click="selectNavField(field.columnName)"
               >
                 <el-icon class="relate-nav-item-icon"><component :is="getFieldIcon(field)" /></el-icon>
                 <span class="relate-nav-item-text">{{ getFieldLabel(field) }}</span>
@@ -37,7 +66,7 @@
             <h3 class="relate-content-title">{{ getFieldLabel(activeField) }}</h3>
           </div>
         </div>
-        <div v-if="activeField" class="tab-content-pane shared-relate-content">
+        <div v-if="activeField" :key="activeTab" class="tab-content-pane shared-relate-content">
           <template v-if="isOneToOne(activeField)">
             <div class="relate-single-form-wrapper animate-fade-in">
               <lc-form
@@ -60,6 +89,7 @@
                 relateMainId: currentMainId,
                 relateFieldName: activeField.columnName
               }"
+              :show-search="true"
               :show-toolbar="showListToolbar"
               :show-operations="showListOperations"
               :toolbar-buttons="listToolbarButtons"
@@ -67,7 +97,7 @@
               :extra-form-data="extraFormDataForField(activeField)"
               layout-mode="compact"
               :view-type="viewType"
-              :show-pagination="getRelateIds(activeField.columnName).length > 10"
+              :show-pagination="true"
             />
           </div>
         </div>
@@ -81,10 +111,13 @@
 </template>
 
 <script setup name="LcRelateFormList">
-import { ref, computed, watch, onMounted, nextTick } from 'vue';
+import { ref, computed, watch, onMounted, nextTick, provide, inject } from 'vue';
 import useMetadataStore from '@/store/modules/metadata';
 import request from '@/utils/request';
 import { getRelateFields } from '@/api/lowCode/model';
+
+/** 嵌套深度：外层 provide，内层 inject 后自动改为顶部导航 */
+const RELATE_FORM_LIST_NEST_KEY = 'lcRelateFormListNestDepth';
 
 const props = defineProps({
   // 主表物理名
@@ -141,10 +174,32 @@ const props = defineProps({
   customLabels: {
     type: Object,
     default: () => ({})
+  },
+  /**
+   * 分组导航位置：
+   * - auto：嵌套在另一层 lc-relate-form-list 内时自动置顶，否则左侧
+   * - side：强制左侧
+   * - top：强制上方
+   */
+  navPosition: {
+    type: String,
+    default: 'auto',
+    validator: (value) => ['auto', 'side', 'top'].includes(value)
   }
 });
 
 const emit = defineEmits(['update:modelValue', 'change']);
+
+const parentNestDepth = inject(RELATE_FORM_LIST_NEST_KEY, 0);
+const nestDepth = parentNestDepth + 1;
+provide(RELATE_FORM_LIST_NEST_KEY, nestDepth);
+
+/** 嵌套实例默认顶部导航，避免左右双栏挤占 */
+const useTopNav = computed(() => {
+  if (props.navPosition === 'top') return true;
+  if (props.navPosition === 'side') return false;
+  return parentNestDepth > 0;
+});
 
 const metadataStore = useMetadataStore();
 const appId = computed(() => sessionStorage.getItem('App-Id'));
@@ -190,6 +245,16 @@ const toggleNavGroup = (key) => {
   } else {
     expandedGroupKeys.value = [...expandedGroupKeys.value, key];
   }
+};
+
+/** 切换关联模块（侧栏点击 / 顶部 el-menu @select） */
+const selectNavField = (index) => {
+  const name = String(index || '').trim();
+  if (!name || name.startsWith('group_')) return;
+  if (activeTab.value === name) return;
+  activeTab.value = name;
+  ensureGroupExpandedForField(name);
+  emit('change', name);
 };
 
 /** 确保包含指定字段的分组处于展开状态 */
@@ -473,6 +538,11 @@ onMounted(() => {
   overflow: hidden;
   background: #fff;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+
+  &.is-nav-top {
+    flex-direction: column;
+    overflow: visible;
+  }
 }
 
 .relate-nav-panel {
@@ -482,6 +552,39 @@ onMounted(() => {
   flex-direction: column;
   background: #f5f7fa;
   border-right: 1px solid var(--el-border-color-lighter, #ebeef5);
+}
+
+.relate-nav-panel--top {
+  flex: 0 0 auto;
+  width: 100%;
+  border-right: none;
+  border-bottom: 1px solid var(--el-border-color-lighter, #ebeef5);
+  background: #fff;
+  overflow: visible;
+}
+
+.relate-top-menu {
+  width: 100%;
+  border-bottom: none !important;
+  background: transparent;
+
+  :deep(.el-sub-menu__title),
+  :deep(.el-menu-item) {
+    height: 44px;
+    line-height: 44px;
+    padding: 0 16px;
+  }
+
+  :deep(.el-sub-menu.is-active .el-sub-menu__title),
+  :deep(.el-menu-item.is-active) {
+    color: var(--el-color-primary) !important;
+    border-bottom-color: var(--el-color-primary) !important;
+  }
+}
+
+.relate-top-menu-icon {
+  margin-right: 4px;
+  vertical-align: middle;
 }
 
 .relate-nav-header {

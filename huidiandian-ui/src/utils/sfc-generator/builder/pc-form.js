@@ -8,11 +8,32 @@ import { mapToElementTag } from '../mapping/pc-element';
  * @param {number|string} [modelId] 模型 ID
  * @param {number} [spanOverride] 列宽，默认按 componentType 推断 12/24
  */
+function isRelateFullRowCol(col) {
+  const t = (col && col.componentType) || '';
+  if (['input-relate', 'related', 'relate-user', 'relate-dept'].includes(t)) return true;
+  return !!(col && col.relate && String(col.relate).trim());
+}
+
+/** 解析列宽：相关字段固定整行；整行组件类型优先于历史 span=12；其余用元数据 span 或默认 12 */
+function resolveFormItemSpan(col, spanOverride) {
+  if (isRelateFullRowCol(col)) return 24;
+  if (isFullRow(col.componentType)) return 24;
+  if (spanOverride != null && spanOverride !== '') {
+    const n = Number(spanOverride);
+    if (!Number.isNaN(n) && n > 0) return Math.min(24, Math.max(1, n));
+  }
+  if (col.span != null && col.span !== '') {
+    const n = Number(col.span);
+    if (!Number.isNaN(n) && n > 0) return Math.min(24, Math.max(1, n));
+  }
+  return 12;
+}
+
 export function buildFormItemHtml(col, tableName, modelId, spanOverride) {
   if (col.componentType === 'remark') {
     return buildRemarkHtml(col, tableName);
   }
-  const span = spanOverride ?? col.span ?? (isFullRow(col.componentType) || col.relate ? 24 : 12);
+  const span = resolveFormItemSpan(col, spanOverride);
   const verticalClass = col.componentType === 'editor' ? ' class="is-vertical"' : '';
   return `          <el-col :span="${span}">
             <el-form-item label="${col.columnComment}" prop="${col.columnName}"${verticalClass}>
@@ -77,15 +98,15 @@ function genTemplate(table, columns) {
           </div>
         </div>
       </template>
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="100px" :disabled="isReadOnly">
-        <el-row :gutter="20">
+      <el-form :model="form" :rules="rules" ref="formRef" label-width="160px" class="lc-table-form" :disabled="isReadOnly">
+        <el-row :gutter="0">
 ${formItems}
         </el-row>
-        <el-form-item v-if="!isHideButtons">
-          <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
-          <el-button @click="onReset">重置</el-button>
-        </el-form-item>
       </el-form>
+      <div class="form-footer-actions" v-if="!isHideButtons">
+        <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
+        <el-button @click="onReset">重置</el-button>
+      </div>
     </el-card>
   </div>
 </template>`;
@@ -162,7 +183,7 @@ ${formItems}
               </div>
             </div>`);
         rightPanels.push(`            <div v-show="activeSection === ${sectionIdxCounter}">
-              <el-row :gutter="20">
+              <el-row :gutter="0">
 ${itemsHtml}
               </el-row>
             </div>`);
@@ -196,7 +217,7 @@ ${itemsHtml}
         // 点击说明字段头部时展示 items
         const headerItemsHtml = sec.items.map(col => buildFormItemHtml(col, table.tableName, table.id)).join('\n');
         rightPanels.push(`            <div v-show="activeSection === ${headerIdx}">
-              <el-row :gutter="20">
+              <el-row :gutter="0">
 ${headerItemsHtml}
               </el-row>
             </div>`);
@@ -206,7 +227,7 @@ ${headerItemsHtml}
           const item = buildFormItemHtml(step, table.tableName, table.id);
           const stepSectionIdx = sectionIdxCounter + 1 + sIdx;
           return `            <div v-show="activeSection === ${stepSectionIdx}">
-              <el-row :gutter="20">
+              <el-row :gutter="0">
 ${item}
               </el-row>
             </div>`;
@@ -256,13 +277,13 @@ ${leftNavHtml}
           </div>
         </div>
         <div class="lc-form-content">
-          <el-form :model="form" :rules="rules" ref="formRef" label-width="100px" :disabled="isReadOnly">
+          <el-form :model="form" :rules="rules" ref="formRef" label-width="160px" class="lc-table-form" :disabled="isReadOnly">
 ${rightPanelsHtml}
-            <el-form-item v-if="!isHideButtons" style="margin-top:16px;">
-              <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
-              <el-button @click="onReset">重置</el-button>
-            </el-form-item>
           </el-form>
+          <div class="form-footer-actions" v-if="!isHideButtons">
+            <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
+            <el-button @click="onReset">重置</el-button>
+          </div>
         </div>
       </div>
     </el-card>
@@ -276,7 +297,7 @@ ${rightPanelsHtml}
   // 构建"内容详情"选项卡（只包含非tabDisplay字段）
   const detailItems = nonTabbedCols.map(col => buildFormItemHtml(col, table.tableName, table.id)).join('\n');
   const detailPane = `          <el-tab-pane label="内容详情" name="detail">
-            <el-row :gutter="20">
+            <el-row :gutter="0">
 ${detailItems}
             </el-row>
           </el-tab-pane>`;
@@ -286,7 +307,7 @@ ${detailItems}
     const label = col.columnComment || col.columnName;
     const items = buildFormItemHtml(col, table.tableName, table.id);
     return `          <el-tab-pane label="${label}" name="${col.columnName}">
-            <el-row :gutter="20">
+            <el-row :gutter="0">
 ${items}
             </el-row>
           </el-tab-pane>`;
@@ -308,13 +329,13 @@ ${allPanes}
           </div>
         </div>
       </template>
-      <el-form :model="form" :rules="rules" ref="formRef" label-width="100px" :disabled="isReadOnly">
+      <el-form :model="form" :rules="rules" ref="formRef" label-width="160px" class="lc-table-form" :disabled="isReadOnly">
 ${tabSection}
-        <el-form-item v-if="!isHideButtons" style="margin-top:16px;">
-          <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
-          <el-button @click="onReset">重置</el-button>
-        </el-form-item>
       </el-form>
+      <div class="form-footer-actions" v-if="!isHideButtons">
+        <el-button type="primary" @click="onSubmit" :loading="submitLoading">提交</el-button>
+        <el-button @click="onReset">重置</el-button>
+      </div>
     </el-card>
   </div>
 </template>`;
@@ -688,6 +709,59 @@ function genStyle() {
   justify-content: space-between;
   align-items: center;
 }
+
+/* 表格边框表单：灰底标签格 + 白底控件格（对齐 LcForm） */
+.lc-table-form {
+  border: 1px solid #e4e7ed;
+  border-bottom: none;
+  border-right: none;
+  background: #fff;
+}
+.lc-table-form :deep(.el-row) {
+  margin: 0 !important;
+}
+.lc-table-form :deep(.el-row > .el-col) {
+  padding: 0 !important;
+  border-right: 1px solid #e4e7ed;
+  border-bottom: 1px solid #e4e7ed;
+}
+.lc-table-form :deep(.el-form-item) {
+  margin-bottom: 0;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+}
+.lc-table-form :deep(.el-form-item__label) {
+  background: #f5f7fa;
+  border-right: 1px solid #e4e7ed;
+  color: #606266;
+  font-weight: 400;
+  padding: 12px 12px;
+  line-height: 1.5;
+  height: auto !important;
+  min-height: 48px;
+  white-space: normal;
+  text-align: right;
+  justify-content: flex-end;
+  align-items: center;
+  box-sizing: border-box;
+}
+.lc-table-form :deep(.el-form-item__content) {
+  background: #fff;
+  padding: 8px 12px;
+  line-height: normal;
+  align-items: center;
+  min-height: 48px;
+  box-sizing: border-box;
+}
+.lc-table-form :deep(.el-input),
+.lc-table-form :deep(.el-select),
+.lc-table-form :deep(.el-cascader),
+.lc-table-form :deep(.el-date-editor),
+.lc-table-form :deep(.el-textarea) {
+  width: 100%;
+}
+
 .el-form-item.is-vertical {
   display: flex;
   flex-direction: column;
@@ -696,6 +770,10 @@ function genStyle() {
 .el-form-item.is-vertical .el-form-item__label {
   width: auto !important;
   text-align: left;
+  justify-content: flex-start;
+  border-right: none;
+  border-bottom: 1px solid #e4e7ed;
+  width: 100% !important;
 }
 .el-form-item.is-vertical .el-form-item__content {
   width: 100%;
@@ -703,6 +781,12 @@ function genStyle() {
 .editor-content-view {
   padding: 10px 15px;
   min-height: 100px;
+}
+.form-footer-actions {
+  margin-top: 20px;
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
 }
 
 /* 说明字段样式 */

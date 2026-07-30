@@ -30,7 +30,7 @@
 - 若有 TODO[unpack]，可顺带收尾；无 TODO 时仍必须做样式布局优化；
 - 保留实例前缀变量与 wrapper 双类结构；
 - 保留所有 `<!-- LC_BLOCK: ... -->` / `<!-- /LC_BLOCK -->` 及 `<!-- 解包自 ... -->` 区块标记注释；
-- 工作台上方信息栏加载主表记录须用 `request` + `/lowCode/data/`，禁止 `getLcData` 拼表名；
+- 工作台上方信息栏加载主表记录须用 `request` + `/lowCode/data/{主表}/{id}`；禁止 `getLcData('api_native_header_*')` 与 `getLcData` 拼表名；
 - 不得回退为顶层 lc-* 组件标签。
 
 ### 输出要求（强制 — 增量模式）
