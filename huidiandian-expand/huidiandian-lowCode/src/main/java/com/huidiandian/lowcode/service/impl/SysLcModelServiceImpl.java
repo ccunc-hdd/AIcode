@@ -1068,15 +1068,14 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                 if (tbl.isEmpty())
                     continue;
 
-                SysLcModelTable relateTableSearch = new SysLcModelTable();
-                relateTableSearch.setTableName(tbl);
-                List<SysLcModelTable> relateTables = selectModelTableListWithParam(relateTableSearch);
-                if (relateTables == null || relateTables.isEmpty())
+                // 精确匹配关联表，避免 like 模糊查询误命中同前缀的表（如 lc_xtsyqk vs lc_xtsyqkywlqr）
+                SysLcModelTable relateTable = getModelTableByTableName(tbl);
+                if (relateTable == null)
                     continue;
 
                 actualTableCount++;
                 SysLcModelColumn relateColumnQuery = new SysLcModelColumn();
-                relateColumnQuery.setTableId(relateTables.get(0).getId());
+                relateColumnQuery.setTableId(relateTable.getId());
                 relateColumnQuery.setColumnCategory("business");
                 List<SysLcModelColumn> relateColumns = selectModelColumnListWithParam(relateColumnQuery);
                 if (relateColumns != null) {
@@ -1118,11 +1117,9 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
                 }
             }
         } else {
-            SysLcModelTable relateTableSearch = new SysLcModelTable();
-            relateTableSearch.setTableName(relateTableName);
-            List<SysLcModelTable> relateTables = selectModelTableListWithParam(relateTableSearch);
-            if (relateTables != null && !relateTables.isEmpty()) {
-                SysLcModelTable relateTable = relateTables.get(0);
+            // 精确匹配关联表，避免 like 模糊查询误命中同前缀的表（如 lc_xtsyqk vs lc_xtsyqkywlqr）
+            SysLcModelTable relateTable = getModelTableByTableName(relateTableName);
+            if (relateTable != null) {
                 configVo.setRelateTableId(relateTable.getId());
 
                 SysLcModelColumn relateColumnQuery = new SysLcModelColumn();

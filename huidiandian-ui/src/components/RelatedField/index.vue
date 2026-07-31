@@ -140,7 +140,7 @@
       </template>
     </el-dialog>
 
-    <DetailDialog v-model="detailVisible" v-model:detailParams="detailParams" />
+    <DetailDialog v-model="detailVisible" v-model:detailParams="detailParams" @success="handleDetailSuccess" />
     <PreviewDialog v-model="previewOpen" :previewTitle="previewTitle" :previewSrc="previewSrc" />
   </div>
 </template>
@@ -274,7 +274,7 @@ watch([() => props.tableName, () => props.columnName], () => {
   fetchColumnConfig();
 });
 
-async function loadDisplayData() {
+async function loadDisplayData(force = false) {
   if (!hasValue.value) {
     if (displayList.value.length > 0) {
        displayList.value = [];
@@ -293,7 +293,7 @@ async function loadDisplayData() {
 
   const currentIds = displayList.value.map(item => String(item.id));
   const targetIds = ids.map(id => String(id && typeof id === 'object' ? id.id : id));
-  if (currentIds.length === targetIds.length && currentIds.every(id => targetIds.includes(id))) {
+  if (!force && currentIds.length === targetIds.length && currentIds.every(id => targetIds.includes(id))) {
       return;
   }
 
@@ -309,7 +309,8 @@ async function loadDisplayData() {
     }
     
     const normalizedId = id;
-    const found = dataList.value.find(d => String(d.id) === String(normalizedId)) || displayList.value.find(d => String(d.id) === String(normalizedId));
+    // force 模式（编辑保存后强制刷新）下不信任本地缓存，统一走重新拉取
+    const found = !force && (dataList.value.find(d => String(d.id) === String(normalizedId)) || displayList.value.find(d => String(d.id) === String(normalizedId)));
     
     if (found) {
       return { id: normalizedId, name: getRowName(found, columnConfig.value) };
@@ -323,7 +324,7 @@ async function loadDisplayData() {
   displayList.value = newList;
 
   if (idsToFetch.length > 0 && columnConfig.value?.relate) {
-     fetchDataByIds(idsToFetch);
+     await fetchDataByIds(idsToFetch);
   }
 }
 
@@ -522,6 +523,11 @@ function handleEdit(row) {
     mode: 'edit'
   };
   detailVisible.value = true;
+}
+
+/** 详情弹窗内编辑保存成功：强制刷新关联列表数据 */
+async function handleDetailSuccess() {
+  await loadDisplayData(true);
 }
 
 async function handleInsertSuccess(entryId) {

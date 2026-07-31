@@ -37,7 +37,7 @@ const props = defineProps({
   }
 });
 
-const emit = defineEmits(['update:modelValue', 'update:detailParams']);
+const emit = defineEmits(['update:modelValue', 'update:detailParams', 'success']);
 
 const visible = computed({
   get: () => props.modelValue,
@@ -48,8 +48,10 @@ function handleClose() {
   visible.value = false;
 }
 
-function handleSuccess() {
+function handleSuccess(data) {
   visible.value = false;
+  // 编辑保存成功：继续向上抛出，供父组件刷新关联列表数据
+  emit('success', data);
 }
 
 function handleSwitchMode(m, i) {

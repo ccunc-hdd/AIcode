@@ -12,9 +12,9 @@
           <h2 class="animate__animated animate__fadeInUp animate__delay-1s">欢迎使用</h2>
           <p class="animate__animated animate__fadeInUp animate__delay-2s">{{ title }}</p>
           <div class="welcome-features animate__animated animate__fadeInUp animate__delay-3s">
-            <span class="feature-item"><svg-icon icon-class="chart" /> 智能分析</span>
-            <span class="feature-item"><svg-icon icon-class="build" /> 低代码开发</span>
-            <span class="feature-item"><svg-icon icon-class="lock" /> 安全可靠</span>
+<!--            <span class="feature-item"><svg-icon icon-class="chart" /> 智能分析</span>-->
+<!--            <span class="feature-item"><svg-icon icon-class="build" /> 低代码开发</span>-->
+<!--            <span class="feature-item"><svg-icon icon-class="lock" /> 安全可靠</span>-->
           </div>
         </div>
       </div>
