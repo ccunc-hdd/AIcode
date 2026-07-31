@@ -97,4 +97,49 @@ class PageOptimizeResetCorrectorTest {
         assertEquals(1, result.split("lc_lclist_1_handleAdvancedReset", -1).length - 1);
         assertFalse(result.contains("\n    _handleAdvancedReset();"));
     }
+
+    @Test
+    void injectResetClear_supportsObjectBindingCalls() {
+        String body = "\n  lc_lclist_1.handleAdvancedReset();\n  lc_lclist_1.getList();\n";
+        String injection = "\n    defaultQueryParams.value = {};\n    navTreeRef.value?.setCurrentKey(null);";
+        String result = PageOptimizeResetCorrector.injectResetClear(body, injection);
+        assertTrue(result.contains("lc_lclist_1.handleAdvancedReset();"));
+        assertTrue(result.contains("defaultQueryParams.value = {};"));
+        assertFalse(result.contains("\n    .handleAdvancedReset();"));
+    }
+
+    @Test
+    void correct_objectBinding_wrapsResetQuery() {
+        String vue = ""
+                + "<template>\n"
+                + "  <el-tree :data=\"navTreeData\" @node-click=\"handleNavTreeNodeClick\" />\n"
+                + "  <el-button @click=\"lc_lclist_1.resetQuery\">重置</el-button>\n"
+                + "</template>\n"
+                + "<script setup>\n"
+                + "const defaultQueryParams = ref({});\n"
+                + "const handleNavTreeNodeClick = (data) => {\n"
+                + "  defaultQueryParams.value = { reportyear: data.year };\n"
+                + "};\n"
+                + "const lc_lclist_1 = createLcListRuntime({ tableName: 'lc_a', defaultQueryParams });\n"
+                + "</script>\n";
+        String corrected = PageOptimizeResetCorrector.correct(vue, "重置后仍带节点过滤");
+        assertTrue(corrected.contains("ref=\"navTreeRef\""));
+        assertTrue(corrected.contains("const lc_lclist_1_navResetQuery = () => {"));
+        assertTrue(corrected.contains("defaultQueryParams.value = {};"));
+        assertTrue(corrected.contains("lc_lclist_1.resetQuery();"));
+        assertTrue(corrected.contains("@click=\"lc_lclist_1_navResetQuery\""));
+        assertFalse(corrected.contains("@click=\"lc_lclist_1.resetQuery\""));
+    }
+
+    @Test
+    void repairCorruptedResetInjection_restoresObjectHandleAdvancedReset() {
+        String broken = ""
+                + "  lc_lclist_1\n"
+                + "    defaultQueryParams.value = {};\n"
+                + "    navTreeRef.value?.setCurrentKey(null);\n"
+                + "    .handleAdvancedReset();\n";
+        String repaired = PageOptimizeResetCorrector.repairCorruptedResetInjection(broken);
+        assertTrue(repaired.contains("lc_lclist_1.handleAdvancedReset();"));
+        assertFalse(repaired.contains("\n    .handleAdvancedReset();"));
+    }
 }

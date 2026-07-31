@@ -11,7 +11,9 @@ COPY lowcode-build-service/ ./
 COPY huidiandian-ui/src/components/lowCode ./components/lowCode
 
 RUN test -f components/lowCode/LcList.vue \
-  || (echo "ERROR: missing unpack component sources (LcList.vue)" && exit 1)
+  && test -f components/lowCode/createLcListRuntime.js \
+  && test -f components/lowCode/createLcFormRuntime.js \
+  || (echo "ERROR: missing unpack component sources (LcList.vue / createLcListRuntime.js / createLcFormRuntime.js)" && exit 1)
 
 EXPOSE 3000
 

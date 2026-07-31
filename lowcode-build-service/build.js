@@ -119,6 +119,51 @@ function rewriteElementPlusNamedImports(importsCsv) {
 }
 
 /**
+ * 扫描并改写每个 <el-upload ...> 开标签（引号内的 >、=> 不算标签结束）。
+ * 旧正则 [^>]* 会在 :ref="(el) => { ... }" 的 => 处截断，注入 :headers 后产物非法。
+ * @param {string} source
+ * @param {(openTag: string) => string} mapper 收到完整开标签（含 <el-upload 与结尾 > 或 />），返回替换文本
+ */
+function mapElUploadOpenTags(source, mapper) {
+  if (!source || typeof mapper !== 'function') return source;
+  let out = '';
+  let i = 0;
+  const lower = source.toLowerCase();
+  while (i < source.length) {
+    const idx = lower.indexOf('<el-upload', i);
+    if (idx === -1) {
+      out += source.slice(i);
+      break;
+    }
+    out += source.slice(i, idx);
+    let j = idx + '<el-upload'.length;
+    let quote = null;
+    while (j < source.length) {
+      const ch = source[j];
+      if (quote) {
+        if (ch === quote) quote = null;
+        j += 1;
+        continue;
+      }
+      if (ch === '"' || ch === "'") {
+        quote = ch;
+        j += 1;
+        continue;
+      }
+      if (ch === '>') {
+        j += 1;
+        break;
+      }
+      j += 1;
+    }
+    const openTag = source.slice(idx, j);
+    out += mapper(openTag);
+    i = j;
+  }
+  return out;
+}
+
+/**
  * Transform vue source code to replace host-app imports with global variable references.
  */
 function transformVueSource(vueSource, installedPkgs = []) {
@@ -307,24 +352,25 @@ function transformVueSource(vueSource, installedPkgs = []) {
   }
 
   // 为原生 el-upload 补全 :headers；附件上传的 :action 须含 __HC_BASE_API__（由转换阶段写入模板）
+  // 须尊重引号内的 =>（runtime 解包 :ref="(el) => { inst.uploadRef = el }"），不可用 [^>]*
   if (hasElUpload) {
-    transformed = transformed.replace(
-      /(<el-upload\b)([^>/]*)([^>]*>)/gi,
-      (match, tag, attrs, closing) => {
-        let newAttrs = attrs;
-        if (!newAttrs.includes(':headers') && !newAttrs.includes(' headers=')) {
-          newAttrs += ' :headers="uploadHeaders"';
-        }
-        if (!newAttrs.includes('importUploadUrl') && !newAttrs.includes('handleImport')
-            && newAttrs.includes('getUploadAction(') && !newAttrs.includes('__HC_BASE_API__')) {
-          newAttrs = newAttrs.replace(
-            /:action\s*=\s*"getUploadAction\('([^']+)'\)"/,
-            ':action="(window.__HC_BASE_API__ || \'\') + getUploadAction(\'$1\')"'
-          );
-        }
-        return `${tag}${newAttrs}${closing}`;
+    transformed = mapElUploadOpenTags(transformed, (openTag) => {
+      const m = openTag.match(/^(<el-upload\b)([\s\S]*?)(\/?>)$/i);
+      if (!m) return openTag;
+      let attrs = m[2];
+      const closing = m[3];
+      if (!/:headers\b/.test(attrs) && !/\sheaders\s*=/.test(attrs)) {
+        attrs += ' :headers="uploadHeaders"';
       }
-    );
+      if (!attrs.includes('importUploadUrl') && !attrs.includes('handleImport')
+          && attrs.includes('getUploadAction(') && !attrs.includes('__HC_BASE_API__')) {
+        attrs = attrs.replace(
+          /:action\s*=\s*"getUploadAction\('([^']+)'\)"/,
+          ':action="(window.__HC_BASE_API__ || \'\') + getUploadAction(\'$1\')"'
+        );
+      }
+      return `${m[1]}${attrs}${closing}`;
+    });
   }
 
   // recordId / formMode 兜底：watch 引用了 recordId 但未声明时避免 ReferenceError
@@ -626,7 +672,7 @@ function transformVueSource(vueSource, installedPkgs = []) {
       return names.map(name => {
         const localName = name.includes(' as ') ? name.split(' as ')[1].trim() : name;
         if (localName === 'getRelateFields') {
-          return `const getRelateFields = (tableName) => (window.__HC_REQUEST__ || function(){ return Promise.reject(new Error(\"request not injected\")); })({ url: \`/lowCode/data/\${tableName}/relate-fields\`, method: 'get' });\n`;
+          return `const getRelateFields = (tableName) => { const tn = String(tableName || '').trim(); if (!tn) return Promise.resolve({ code: 200, data: [] }); return (window.__HC_REQUEST__ || function(){ return Promise.reject(new Error(\"request not injected\")); })({ url: \`/lowCode/data/\${tn}/relate-fields\`, method: 'get' }); };\n`;
         }
         return `const ${localName} = () => Promise.resolve({ code: 200, data: null });\n`;
       }).join('');

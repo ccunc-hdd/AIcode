@@ -133,8 +133,12 @@ export function listBusinessColumnSimple(tableName) {
 
 // 查询主表有权限展示的相关子表字段配置（含子表字段）
 export function getRelateFields(tableName) {
+    const tn = String(tableName || '').trim()
+    if (!tn) {
+        return Promise.resolve({ code: 200, data: [] })
+    }
     return request({
-        url: `/lowCode/data/${tableName}/relate-fields`,
+        url: `/lowCode/data/${tn}/relate-fields`,
         method: 'get'
     })
 }

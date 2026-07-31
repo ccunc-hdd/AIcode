@@ -18,11 +18,14 @@ public final class PageOptimizeNativeHeaderCorrector {
             "getLcData\\(\\s*['\"]api_native_header[_a-zA-Z0-9]*['\"]\\s*,\\s*\\{([^}]*)\\}\\s*\\)",
             Pattern.DOTALL);
 
-    /** 解包后主表：relate-form-list / form / list 的 tableName 字面量 */
+    /** 解包后主表：relate-form-list / form / list 的 tableName 字面量（含 create*Runtime opts） */
     private static final Pattern TABLE_LITERAL = Pattern.compile(
             "prop_tableName\\s*=\\s*(?:computed\\(\\(\\)\\s*=>\\s*"
                     + "__unpackNormalizeProp\\(\\s*[\"']tableName[\"']\\s*,\\s*)?"
                     + "(?:ref\\()?\\s*['\"]([a-zA-Z_][\\w]*)['\"]");
+
+    private static final Pattern RUNTIME_TABLE_LITERAL = Pattern.compile(
+            "createLc(?:List|Form)Runtime\\s*\\(\\s*\\{[\\s\\S]{0,800}?\\btableName\\s*:\\s*['\"]([a-zA-Z_][\\w]*)['\"]");
 
     private static final Pattern GET_LC_DATA_IMPORT = Pattern.compile(
             "import\\s*\\{\\s*getLcData\\s*\\}\\s*from\\s*['\"]@/api/lc/dataService['\"]\\s*;?\\s*\\r?\\n?");
@@ -73,6 +76,13 @@ public final class PageOptimizeNativeHeaderCorrector {
         while (m.find()) {
             String table = m.group(1);
             // 跳过关联子表 activeField.relate 动态绑定（无字面量表名）
+            if (StringUtils.isNotEmpty(table) && table.startsWith("lc_")) {
+                return table;
+            }
+        }
+        Matcher runtime = RUNTIME_TABLE_LITERAL.matcher(vueSource);
+        while (runtime.find()) {
+            String table = runtime.group(1);
             if (StringUtils.isNotEmpty(table) && table.startsWith("lc_")) {
                 return table;
             }

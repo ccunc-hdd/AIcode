@@ -16,6 +16,8 @@ const { COMPONENT_MAP } = require('../unpack.js');
 const FILES = [...new Set([
   ...Object.values(COMPONENT_MAP).map((info) => info.file),
   'DynamicRenderer.vue',
+  'createLcListRuntime.js',
+  'createLcFormRuntime.js',
 ])];
 
 if (!fs.existsSync(SRC)) {

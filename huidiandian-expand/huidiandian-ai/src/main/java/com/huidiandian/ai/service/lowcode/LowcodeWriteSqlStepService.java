@@ -145,8 +145,7 @@ public class LowcodeWriteSqlStepService {
         String previousSqlAggregateDigest = computeSqlAggregateDigest(ctx);
         Map<String, JSONObject> mergedFieldMappings = new LinkedHashMap<>();
 
-        PromptReqVo req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_WRITE_W2, ctx.getVo(), ctx.getSource());
-        String baseUserPrompt = promptService.prompt(req);
+        String baseUserPrompt = promptFactory.buildPromptText(LowcodeAgentConstants.PROMPT_ID_WRITE_W2, ctx.getVo(), ctx.getSource());
         baseUserPrompt = baseUserPrompt.replace(LowcodeAgentConstants.WRITE_W1_PLACEHOLDER, w1Result);
         if (agentProperties.getWrite().isSchemaLinkingEnabled()) {
             String narrowed = schemaLinkingHelper.narrowAppendixB(baseUserPrompt, mappingJson);

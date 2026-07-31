@@ -1,16 +1,18 @@
 <template>
   <div class="lc-relate-form-list-container" :class="{ 'is-nav-top': useTopNav }" v-loading="loading">
     <div v-if="fieldConfigs.length > 0" class="relate-split-layout" :class="{ 'is-nav-top': useTopNav }">
-      <!-- 嵌套/顶部：横向菜单 -->
+      <!-- 嵌套/顶部：横向分组菜单；点击分组展开并切到该组首个模块 -->
       <aside v-if="useTopNav" class="relate-nav-panel relate-nav-panel--top">
         <el-menu
           v-if="activeTab"
           :key="`top-menu-${currentMainId || 'new'}-${fieldConfigs.length}`"
           class="relate-top-menu"
           mode="horizontal"
+          menu-trigger="click"
           :ellipsis="false"
           :default-active="activeTab"
           @select="selectNavField"
+          @open="onTopNavGroupOpen"
         >
           <el-sub-menu v-for="group in navGroups" :key="group.key" :index="group.key">
             <template #title>
@@ -21,6 +23,7 @@
               v-for="field in group.fields"
               :key="field.columnName"
               :index="field.columnName"
+              @click="selectNavField(field.columnName)"
             >
               <el-icon class="relate-top-menu-icon"><component :is="getFieldIcon(field)" /></el-icon>
               <span>{{ getFieldLabel(field) }}</span>
@@ -270,11 +273,30 @@ const toggleNavGroup = (key) => {
 /** 切换关联模块（侧栏点击 / 顶部 el-menu @select） */
 const selectNavField = (index) => {
   const name = String(index || '').trim();
-  if (!name || name.startsWith('group_')) return;
+  if (!name || name === '[object MouseEvent]' || name === '[object PointerEvent]') return;
+  // 顶栏点到分组 index 时，切到该组当前字段或首个字段
+  if (name.startsWith('group_')) {
+    onTopNavGroupOpen(name);
+    return;
+  }
   if (activeTab.value === name) return;
   activeTab.value = name;
   ensureGroupExpandedForField(name);
   emit('change', name);
+};
+
+/** 顶栏点击分组：切到该组第一个字段，保证下方内容跟着变 */
+const onTopNavGroupOpen = (index) => {
+  const key = String(index || '').trim();
+  if (!key.startsWith('group_')) return;
+  const group = navGroups.value.find(g => g.key === key);
+  if (!group || !group.fields || !group.fields.length) return;
+  const first = String(group.fields[0].columnName || '').trim();
+  if (!first) return;
+  ensureGroupExpandedForField(first);
+  if (activeTab.value === first) return;
+  activeTab.value = first;
+  emit('change', first);
 };
 
 /** 确保包含指定字段的分组处于展开状态 */
@@ -303,9 +325,9 @@ const getRelateIds = (fieldName) => {
   return relateIdsMap.value[fieldName] || [];
 };
 
-// 判断是否真正一对一：配置为1且实际数据≤1条（防止 selectLimit=1 但实际数据已有多条的情况）
+// 判断是否真正一对一（后端 selectLimit 可能是数字或字符串 "1"）
 const isOneToOne = (field) => {
-  return field.selectLimit === 1;
+  return Number(field && field.selectLimit) === 1;
 };
 
 // 构建 LcList 新增表单所需的 extraFormData（建立子表→主表关联）
@@ -366,11 +388,17 @@ const formInstanceKey = computed(() => {
 
 // 1. 初始化，加载字段配置
 async function initConfigs() {
+  // 解包后 onMounted 在页面级触发，嵌套实例 tableName 可能尚未就绪；空表名勿请求
+  const tableName = String(props.tableName || '').trim();
+  if (!tableName) {
+    return;
+  }
+
   loading.value = true;
   let configs = [];
   
   try {
-    const res = await getRelateFields(props.tableName);
+    const res = await getRelateFields(tableName);
     if (res.code === 200 && res.data) {
       const allRelateColumns = Array.isArray(res.data) ? res.data : [];
       const relateColumns = targetFields.value.length > 0
@@ -381,7 +409,7 @@ async function initConfigs() {
       relateColumns.sort((a, b) => (a.sortOrder || 0) - (b.sortOrder || 0));
       
       for (const col of relateColumns) {
-        const cacheKey = `${appId.value || 'master'}:${props.tableName}:${col.columnName}`;
+        const cacheKey = `${appId.value || 'master'}:${tableName}:${col.columnName}`;
         
         // 将后端一并带回的详细关联配置注入本地缓存中，消解接下来以及子组件调用的网络请求
         if (col.fieldConfig) {
@@ -407,7 +435,7 @@ async function initConfigs() {
       }
     }
   } catch (e) {
-    console.error(`加载表 [${props.tableName}] 的相关字段定义失败:`, e);
+    console.error(`加载表 [${tableName}] 的相关字段定义失败:`, e);
   }
 
   fieldConfigs.value = configs;
@@ -530,6 +558,12 @@ watch(() => currentMainId.value, () => {
   }
 });
 
+// 嵌套在解包后的 lc-form 内时，tableName 可能晚于挂载才就绪/切换
+watch(() => props.tableName, (tn, prev) => {
+  if (!tn || tn === prev) return;
+  initConfigs();
+});
+
 watch(activeTab, (name) => {
   ensureGroupExpandedForField(name);
 });
@@ -567,13 +601,14 @@ onMounted(() => {
 
   &.is-nav-top {
     flex-direction: column;
-    overflow: visible;
+    /* 保持 overflow:hidden 以建立 flex 高度约束；子菜单 popper 默认 teleport 到 body，不会被裁切 */
+    overflow: hidden;
   }
 }
 
 .relate-nav-panel {
-  flex: 0 0 240px;
-  width: 240px;
+  flex: 0 0 300px;
+  width: 300px;
   display: flex;
   flex-direction: column;
   background: #f5f7fa;
@@ -593,12 +628,28 @@ onMounted(() => {
   width: 100%;
   border-bottom: none !important;
   background: transparent;
+  overflow-x: auto;
+  overflow-y: hidden;
+
+  :deep(> .el-sub-menu) {
+    margin: 0 6px;
+  }
 
   :deep(.el-sub-menu__title),
   :deep(.el-menu-item) {
     height: 44px;
     line-height: 44px;
-    padding: 0 16px;
+    padding: 0 18px;
+  }
+
+  /* 横向子菜单箭头默认 absolute，项多时易被挤没；改为文档流显示 */
+  :deep(.el-sub-menu .el-sub-menu__icon-arrow) {
+    position: static !important;
+    margin-left: 6px;
+    margin-top: 0 !important;
+    display: inline-block !important;
+    vertical-align: middle;
+    color: #909399;
   }
 
   :deep(.el-sub-menu.is-active .el-sub-menu__title),
@@ -606,10 +657,14 @@ onMounted(() => {
     color: var(--el-color-primary) !important;
     border-bottom-color: var(--el-color-primary) !important;
   }
+
+  :deep(.el-sub-menu.is-active .el-sub-menu__icon-arrow) {
+    color: var(--el-color-primary);
+  }
 }
 
 .relate-top-menu-icon {
-  margin-right: 4px;
+  margin-right: 6px;
   vertical-align: middle;
 }
 
@@ -776,6 +831,18 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   background: #fff;
+}
+
+/* 顶部导航：内容区必须占满剩余高度，否则切换菜单后表单看起来「没变化」（高度坍成 0） */
+.relate-split-layout.is-nav-top .relate-content-panel {
+  flex: 1 1 auto;
+  min-height: 240px;
+  overflow: hidden;
+}
+
+.relate-split-layout.is-nav-top .shared-relate-content {
+  flex: 1 1 auto;
+  min-height: 180px;
 }
 
 .relate-content-header {

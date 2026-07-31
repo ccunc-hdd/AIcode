@@ -113,8 +113,7 @@ public class LowcodeWritePlanStepService {
         String stepLabel = ctx.nextStepLabel() + " 正在分析页面设计说明，规划低代码组件编排...";
         sseHelper.sendStepStarted(ctx, StepResult.STEP_W1, stepLabel);
 
-        PromptReqVo req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_WRITE_W1, ctx.getVo(), source);
-        String baseUserPrompt = promptService.prompt(req);
+        String baseUserPrompt = promptFactory.buildPromptText(LowcodeAgentConstants.PROMPT_ID_WRITE_W1, ctx.getVo(), source);
         // 动态拼接 lc 自定义组件文档（来自 sys_lc_component 表管理）
         baseUserPrompt = baseUserPrompt.replace("{lc_component_docs}", componentDocHelper.getWritePipelineComponentDocs());
 

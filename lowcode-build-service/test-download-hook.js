@@ -42,12 +42,12 @@ assert(unpacked.unpacked, 'lc-list 应能解包');
 const built = transformVueSource(unpacked.vueSource);
 
 const handlers = [
-  ['导出', /lc_lclist_\d+_handleExport/],
-  ['导入弹窗', /lc_lclist_\d+_handleImport\b/],
-  ['下载模板', /lc_lclist_\d+_downloadTemplate/],
-  ['确认导入', /lc_lclist_\d+_handleImportSubmit/],
-  ['批量删除', /lc_lclist_\d+_handleBatchDelete/],
-  ['批量修改', /lc_lclist_\d+_handleBatchSubmit/],
+  ['导出', /lc_lclist_\d+(?:\.handleExport|_handleExport)/],
+  ['导入弹窗', /lc_lclist_\d+(?:\.handleImport\b|_handleImport\b)/],
+  ['下载模板', /lc_lclist_\d+(?:\.downloadTemplate|_downloadTemplate)/],
+  ['确认导入', /lc_lclist_\d+(?:\.handleImportSubmit|_handleImportSubmit)/],
+  ['批量删除', /lc_lclist_\d+(?:\.handleBatchDelete|_handleBatchDelete)/],
+  ['批量修改', /lc_lclist_\d+(?:\.handleBatchSubmit|_handleBatchSubmit)/],
 ];
 for (const [label, re] of handlers) {
   assert(re.test(built), `解包后应保留${label}处理函数`);
@@ -57,7 +57,26 @@ assert(built.includes('window.__HC_DOWNLOAD__'), '导出/下载模板需 __HC_DO
 assert(built.includes('window.__HC_REQUEST__'), '导入/批量操作需 __HC_REQUEST__');
 assert(built.includes('window.ElementPlus'), '提示/确认框需 ElementPlus');
 assert(/:headers="uploadHeaders"/.test(built), '导入 el-upload 应补 :headers');
-assert(/lc_lclist_\d+_importUploadUrl/.test(built), '导入应保留 upload action URL');
+assert(
+  /:ref="\(el\)\s*=>\s*\{\s*lc_lclist_\d+\.uploadRef\s*=\s*el\s*\}"/.test(built),
+  '补 :headers 不得截断 :ref 箭头函数'
+);
+assert(!/\(el\)\s*=\s*:headers/.test(built), '不得把 :headers 插入到 (el) = 与 > 之间');
+assert(/lc_lclist_\d+(?:\.importUploadUrl|_importUploadUrl)/.test(built), '导入应保留 upload action URL');
+
+// 最小复现：仅含箭头 :ref 的 el-upload，transform 后仍应合法
+{
+  const mini = transformVueSource(`<template>
+  <el-upload :ref="(el) => { lc_lclist_1.uploadRef = el }" :action="lc_lclist_1.importUploadUrl" />
+</template>
+<script setup>
+import { computed } from 'vue'
+</script>
+`);
+  assert(/:headers="uploadHeaders"/.test(mini), '最小用例应补 :headers');
+  assert(/:ref="\(el\)\s*=>\s*\{\s*lc_lclist_1\.uploadRef\s*=\s*el\s*\}"/.test(mini), '最小用例 :ref 箭头完整');
+  assert(!/\(el\)\s*=\s*:headers/.test(mini), '最小用例不得截断 =>');
+}
 
 // 模拟点击时 ElementPlus 已挂载，惰性代理应能转发 success
 global.window = {

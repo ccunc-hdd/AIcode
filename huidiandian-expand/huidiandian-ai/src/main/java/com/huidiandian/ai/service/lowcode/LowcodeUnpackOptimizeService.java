@@ -162,7 +162,7 @@ public class LowcodeUnpackOptimizeService {
             }
             String raw;
             try {
-                // 强制关闭 thinking，减少 W4 耗时（与页面优化一致）
+                // 强制关闭 thinking，减少 W4 耗时（思考模式仅用于页面优化）
                 raw = agentLlmClient.generate("write-w4-unpack-optimize", systemPrompt, prompt, retry,
                         W4_TEMPERATURE, false);
             } catch (Exception e) {

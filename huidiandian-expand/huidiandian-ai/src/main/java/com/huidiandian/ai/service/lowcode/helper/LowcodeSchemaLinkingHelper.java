@@ -147,7 +147,7 @@ public class LowcodeSchemaLinkingHelper {
             return "";
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("（以下为按 W1 规划表缩小后的字段白名单，物理列名须逐字使用）\n");
+        sb.append("（以下为按 W1 规划表缩小后的物理字段白名单，WHERE/ON/SELECT 中所有物理列名必须逐字使用这些英文名，禁止凭中文意译或猜测英文列名）\n");
         for (String tableName : tableNames) {
             if (StringUtils.isEmpty(tableName)) {
                 continue;
@@ -166,26 +166,24 @@ public class LowcodeSchemaLinkingHelper {
             if (columns == null || columns.isEmpty()) {
                 continue;
             }
-            String cols = columns.stream()
-                    .filter(c -> c != null && StringUtils.isNotEmpty(c.getColumnName()))
-                    .filter(c -> !"system".equals(c.getColumnCategory()))
-                    .map(c -> {
-                        String comment = StringUtils.isNotEmpty(c.getColumnComment())
-                                ? c.getColumnComment() : c.getColumnName();
-                        String type = StringUtils.isNotEmpty(c.getColumnType()) ? c.getColumnType() : "";
-                        if (StringUtils.isNotEmpty(type)) {
-                            return comment + "[" + c.getColumnName() + "," + type + "]";
-                        }
-                        return comment + "[" + c.getColumnName() + "]";
-                    })
-                    .collect(Collectors.joining("、"));
-            if (cols.isEmpty()) {
-                continue;
-            }
             String moduleName = StringUtils.isNotEmpty(table.getModuleName())
                     ? table.getModuleName() : tableName;
-            sb.append("- **").append(moduleName).append("(").append(tableName).append(")**：")
-                    .append(cols).append("\n");
+            sb.append("- **物理表**：`").append(tableName).append("`（").append(moduleName).append("）\n");
+            sb.append("  - 物理列明细：\n");
+            for (SysLcModelColumn c : columns) {
+                if (c == null || StringUtils.isEmpty(c.getColumnName()) || "system".equals(c.getColumnCategory())) {
+                    continue;
+                }
+                String comment = StringUtils.isNotEmpty(c.getColumnComment())
+                        ? c.getColumnComment() : c.getColumnName();
+                String type = StringUtils.isNotEmpty(c.getColumnType()) ? c.getColumnType() : "";
+                sb.append("    - 列名: `").append(c.getColumnName())
+                        .append("` | 含义: ").append(comment);
+                if (StringUtils.isNotEmpty(type)) {
+                    sb.append(" | 类型: ").append(type);
+                }
+                sb.append("\n");
+            }
         }
         return sb.toString();
     }

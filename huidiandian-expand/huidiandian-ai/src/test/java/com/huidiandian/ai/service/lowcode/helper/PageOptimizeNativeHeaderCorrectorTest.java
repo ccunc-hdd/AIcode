@@ -68,4 +68,20 @@ class PageOptimizeNativeHeaderCorrectorTest {
         assertTrue(corrected.contains("getLcData('api_stats_summary'"));
         assertFalse(corrected.contains("getLcData('api_native_header_info'"));
     }
+
+    @Test
+    void correct_resolvesTableFromCreateLcListRuntime() {
+        String vue = ""
+                + "import { getLcData } from '@/api/lc/dataService'\n"
+                + "const lc_lclist_1 = createLcListRuntime({\n"
+                + "  tableName: 'lc_jcxxtbjd',\n"
+                + "  showTree: false,\n"
+                + "});\n"
+                + "const res = await getLcData('api_native_header_info', {\n"
+                + "  activeId: activeId.value\n"
+                + "});\n";
+        String corrected = PageOptimizeNativeHeaderCorrector.correct(vue);
+        assertTrue(corrected.contains("url: '/lowCode/data/lc_jcxxtbjd/' + activeId.value"));
+        assertFalse(corrected.contains("getLcData('api_native_header_info'"));
+    }
 }

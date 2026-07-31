@@ -27,10 +27,17 @@
 6. 除 SEARCH/REPLACE 与可选 json 外，不要输出任何解释性文字。
 
 【解包 lc-list 行按钮 — CRITICAL】
-页面已解包为平铺结构时，行级操作按钮在 `.card-actions` 内（`v-for="btn in lc_lclist_N_normalizedRowButtons"`），不在 `#operation` 插槽。新增/修改行按钮（如「修改」）请只补丁 `.card-actions` 区域，复用已有 `lc_lclist_N_handleRowAction(type, row)`，禁止重写整段列表。
+页面已解包为平铺结构时，行级操作按钮在 `.card-actions` 内（`v-for="btn in lc_lclist_N.normalizedRowButtons"`），不在 `#operation` 插槽。新增/修改行按钮（如「修改」）请只补丁 `.card-actions` 区域，复用已有 `lc_lclist_N.handleRowAction(type, row)`，禁止重写整段列表。
+（历史扁平页仍可能是 `lc_lclist_N_normalizedRowButtons` / `lc_lclist_N_handleRowAction`；与对象绑定页勿混用。）
 
-【解包 prop 声明顺序 — CRITICAL】
-源码中 `lc_lclist_N_prop_*` / `lc_lcform_N_prop_*` 是解包后的 prop 声明（ref/computed）。补丁不得将这些声明打散、移到 body 变量之后，也不得把 body 变量插入到 prop 声明块中间。若需要在 script 中新增代码，请追加到 body 区域末尾，不要插入 prop 声明附近。
+【解包 lc-list 卡片视图 — CRITICAL】
+解包列表数据区为 `.card-view-list` + `el-card`（`.lc-card-item`）。**禁止**在清单未明确要求「表格」时，把卡片改写成 `el-table`/`el-table-column`；**禁止**加 `view-type="table"`。样式优化只调卡片间距/栅格/字段展示，不得换数据呈现骨架。
+
+【解包 list / form 绑定形态 — CRITICAL】
+新解包列表为对象绑定：`const lc_lclist_N = createLcListRuntime({...})`，读写用 `lc_lclist_N.queryParams` / `lc_lclist_N.handleQuery()` / `lc_lclist_N.resetQuery()` 等。新解包表单同理：`const lc_lcform_N = createLcFormRuntime({...})`，读写用 `lc_lcform_N.form` / `lc_lcform_N.handleSubmit()` / `lc_lcform_N.innerMode` 等。历史页可能仍是扁平前缀 `lc_lclist_N_queryParams` / `lc_lcform_N_form`。**以源码现有形态为准，禁止在同一页混用两种写法**；页面优化只改现有源码，不负责抽 runtime 或恢复解包已裁能力（如 `showTree=false` 时已物理删除的左树，需改配置重新解包才能加回）。保留 form 的 `innerMode` 全部分支，禁止按解包瞬间 mode 硬删 add/edit/view/audit 分支。
+
+【解包 prop / opts 声明顺序 — CRITICAL】
+对象绑定时 opts 写在 `createLcListRuntime({...})` / `createLcFormRuntime({...})` 内；历史扁平页中 `lc_lclist_N_prop_*` / `lc_lcform_N_prop_*` 是解包后的 prop 声明（ref/computed）。补丁不得打散这些声明、移到 body 变量之后，也不得把 body 变量插入 prop 声明块中间。若需在 script 中新增代码，请追加到 body 区域末尾，不要插入 prop/opts 声明附近。
 
 【解包 lc-relate-form-list 左右布局 — CRITICAL】
 页面含 `lc_lcrelateformlist_N_` / `.relate-tabs-layout` / `.nav-only-tabs` 时，「改成左右结构 / 左侧模块导航」= 改页签方位，不是外加空白侧栏：
@@ -86,7 +93,7 @@ El-tree 节点间距优化模板：
 
 【重置与外层导航树 — CRITICAL】
 当页面存在外层左树（`handleNavTreeNodeClick` / `defaultQueryParams`）且清单要求修复「重置无效 / 重置后仍带节点过滤」：
-1. 在 `{prefix}_resetQuery` 中追加 `defaultQueryParams.value = {}`（或清清单点名的外层过滤 ref）。
+1. 在 `lc_lclist_N.resetQuery`（或历史扁平 `lc_lclist_N_resetQuery`）路径上追加 `defaultQueryParams.value = {}`（或清清单点名的外层过滤 ref）；对象绑定页可包一层页面级 reset，先清 default 再调 `lc_lclist_N.resetQuery()`。
 2. 对外层 `el-tree` 加 ref（如 `navTreeRef`），重置时 `navTreeRef.value?.setCurrentKey(null)`。
 3. 保留原有清 queryParams、内层 lc-list 树选中态、高级搜索重置逻辑。
 4. **禁止**只清 queryParams 而不清 defaultQueryParams。
@@ -158,14 +165,14 @@ El-tree 节点间距优化模板：
 8. 调用分类树 `/system/categoryTree/tree` 或 `metadataStore.getCategoryTree` 时，`categoryType` **必须**为白名单中的 `{物理表英文名}_{字段英文名}`（例：表 `lc_nrfb` + 字段 `lanmu` → `lc_nrfb_lanmu`）。禁止首字母缩写、拼音简称、中文意译英文；写错会导致树数据为空。
 9. **左树点击联动（CRITICAL）**：
    - 修改左树点击效果/样式/高亮时，**必须同时保留或补全 script 传参逻辑**，禁止只改 template 而不写入查询参数。
-   - 解包列表标准处理器为 `{prefix}_handleTreeNodeClick(nodeData)`；点击后须执行：
-     `queryParams[{prefix}_prop_treeRelationField.value] = selectedVal`，其中 `selectedVal` 取 `nodeData.id`（或 `treeProps.value` 指定键），**绝对禁止传 `label`/文本。
-   - 写入 queryParams 后须调用 `{prefix}_handleQuery()` 刷新列表。
+   - 解包列表标准处理器为 `lc_lclist_N.handleTreeNodeClick(nodeData)`（历史扁平：`lc_lclist_N_handleTreeNodeClick`）；点击后须执行：
+     `lc_lclist_N.queryParams[treeRelationField] = selectedVal`（历史扁平：`lc_lclist_N_queryParams[lc_lclist_N_prop_treeRelationField.value] = selectedVal`），其中 `selectedVal` 取 `nodeData.id`（或 treeProps 指定键），**绝对禁止传 `label`/文本。
+   - 写入 queryParams 后须调用 `lc_lclist_N.handleQuery()`（历史扁平：`lc_lclist_N_handleQuery()`）刷新列表。
    - 分类树节点标准结构为 `{ id, label, children }`；自定义导航树若节点无 id，须在构建树数据时补 `id` 字段，点击时传 id 而非 label。
-   - 若「2.6 左树点击联动说明」已给出具体前缀与变量名，必须逐字复用，禁止自造变量名。
-   - **解包后禁止经 `lcListRef.value` 访问列表变量（CRITICAL）**：`ref="lcListRef"` 绑定的是 div 容器，不是组件实例；`lc_lclist_N_queryParams` / `lc_lclist_N_handleQuery` 是同 script 顶层变量，必须**直接调用**：
-     - ✅ `lc_lclist_N_queryParams.xxx = val` + `lc_lclist_N_handleQuery()`（推荐：导航树/外层过滤直接写 queryParams）
+   - 若「2.6 左树点击联动说明」已给出具体实例名与绑定形态，必须逐字复用，禁止自造变量名。
+   - **解包后禁止经 `lcListRef.value` 访问列表变量（CRITICAL）**：`ref="lcListRef"` 绑定的是 div 容器，不是组件实例；列表状态/方法在同 script 顶层（对象或扁平前缀），必须**直接调用**：
+     - ✅ `lc_lclist_N.queryParams.xxx = val` + `lc_lclist_N.handleQuery()`（推荐；历史扁平页用 `lc_lclist_N_queryParams` / `lc_lclist_N_handleQuery`）
      - ✅ 或 `defaultQueryParams.value = {...}`（列表已 watch defaultQueryParams 并合并到请求；**空串 queryParams 不会覆盖** default 中的同名键）
-     - ❌ 禁止 `lcListRef.value.lc_lclist_N_queryParams` / `listInstance.lc_lclist_N_handleQuery()`
+     - ❌ 禁止 `lcListRef.value.lc_lclist_N.queryParams` / `listInstance.lc_lclist_N.handleQuery()`（及对应扁平误写）
      - ❌ 禁止只改 defaultQueryParams 却期望被 queryParams 里的 `''` 盖掉后仍生效（合并时空串应被忽略）
 10. 典型反例：「报送类型」若白名单物理名为 `infotype`，代码必须写 `infotype` / `表名_infotype`，**禁止**写成 `reporttype` / `reportType` / `report_type`。

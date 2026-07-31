@@ -28,6 +28,7 @@
                 <el-button type="primary" @click="handleAddWorkPortal(null)">设计工作门户</el-button>
                 <el-button type="success" @click="handleDesignWorkBench">设计工作台</el-button>
                 <el-button type="warning" icon="Download" @click="handleBatchExportVue">批量导出页面</el-button>
+                <el-button type="info" icon="Document" @click="exportPageListMarkdown">导出页面清单</el-button>
             </div>
 
             <!-- 树形展示列表 (业务逻辑列) -->
@@ -1857,6 +1858,109 @@ async function handleBatchExportVue() {
         proxy.$modal.closeLoading();
         console.error("批量生成压缩包失败:", error);
         proxy.$modal.msgError("批量导出失败，请重试");
+    }
+}
+
+/** 导出页面清单为 Markdown */
+async function exportPageListMarkdown() {
+    proxy.$modal.loading("正在生成页面清单...");
+    try {
+        let mdContent = '| 文件中文名 | 文件物理名 | 页面层级 | 所属模块 | 功能需求说明 | 文件路径地址 | 文件访问网址 |\n';
+        mdContent += '| --- | --- | --- | --- | --- | --- | --- |\n';
+
+        const pagesData = [];
+
+        async function collect(nodes, currentSubsystem, currentModule) {
+            for (const node of nodes) {
+                if (node.category === '1') {
+                    // 子系统
+                    let newSubsystem = node.name;
+                    if (node.children && node.children.length > 0) {
+                        await collect(node.children, newSubsystem, currentModule);
+                    } else if (node.hasChildren) {
+                        try {
+                            const res = await request({
+                                url: '/subsystem/tree',
+                                method: 'get',
+                                params: { parentId: node.id, nodeType: node.nodeType, isLoadPage: true }
+                            });
+                            const children = (res.data || []).map(child => transformNode(child));
+                            await collect(children, newSubsystem, currentModule);
+                        } catch (e) {}
+                    }
+                } else if (node.category === '2') {
+                    // 模块
+                    let newModule = node.name;
+                    if (node.children && node.children.length > 0) {
+                        await collect(node.children, currentSubsystem, newModule);
+                    } else if (node.hasChildren) {
+                        try {
+                            const res = await request({
+                                url: '/subsystem/tree',
+                                method: 'get',
+                                params: { parentId: node.id, nodeType: node.nodeType, isLoadPage: true }
+                            });
+                            const children = (res.data || []).map(child => transformNode(child));
+                            await collect(children, currentSubsystem, newModule);
+                        } catch (e) {}
+                    }
+                } else if (node.category === '3') {
+                    // 页面
+                    let belongModule = currentModule || currentSubsystem || '系统';
+                    if (currentSubsystem === '工作门户') {
+                        belongModule = '系统';
+                    }
+                    
+                    try {
+                        const pageRes = await getPageSource(node.id);
+                        const pageData = pageRes.data;
+                        if (pageData) {
+                            const fileChineseName = pageData.pageName || node.name || '';
+                            const filePhysicalName = pageData.pageCode + '.vue';
+                            
+                            let pageLevel = '系统';
+                            if (currentModule) {
+                                pageLevel = '模块';
+                            } else if (currentSubsystem) {
+                                pageLevel = '子系统';
+                            }
+
+                            const reqDesc = (pageData.requirementAnalysis || pageData.remark || '').replace(/\r?\n/g, '<br/>');
+                            const moduleNameEng = pageData.modelTableName || pageData.pageCategory || 'default';
+                            
+                            const filePath = `\\huidiandian-ui\\src\\views\\pc\\dynamic\\${moduleNameEng}\\${filePhysicalName}`;
+                            
+                            const accessUrl = `http://localhost/dynamic/${moduleNameEng}/${pageData.pageCode}`;
+                            
+                            pagesData.push(`| ${fileChineseName} | ${filePhysicalName} | ${pageLevel} | ${belongModule} | ${reqDesc} | ${filePath} | ${accessUrl} |`);
+                        }
+                    } catch (e) {
+                        console.warn('获取页面详情失败:', node.name, e);
+                    }
+                }
+            }
+        }
+        
+        await collect(pageRecommendList.value, null, null);
+
+        mdContent += pagesData.join('\n');
+        
+        const blob = new Blob([mdContent], { type: 'text/markdown;charset=utf-8' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `页面清单.md`;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        URL.revokeObjectURL(url);
+        
+        proxy.$modal.closeLoading();
+        proxy.$modal.msgSuccess("导出页面清单成功");
+    } catch (error) {
+        proxy.$modal.closeLoading();
+        console.error("导出页面清单失败:", error);
+        proxy.$modal.msgError("导出页面清单失败，请重试");
     }
 }
 

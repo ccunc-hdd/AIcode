@@ -22,14 +22,14 @@ public final class PageOptimizeClickBindingHelper {
             Pattern.CASE_INSENSITIVE);
 
     private static final Pattern HANDLER_NAME = Pattern.compile(
-            "\\b((?:lc_[a-z]+_\\d+_)?[A-Za-z_][\\w]*)\\s*(?:\\(|$)");
+            "\\b((?:lc_[a-z]+_\\d+)(?:\\.[A-Za-z_][\\w]*|_[A-Za-z_][\\w]*)|(?:lc_[a-z]+_\\d+_)?[A-Za-z_][\\w]*)\\s*(?:\\(|$)");
 
     private static final Pattern CONST_FN = Pattern.compile(
             "const\\s+((?:lc_[a-z]+_\\d+_)?handle[A-Za-z0-9_]*)\\s*=");
 
     private static final Pattern ROW_ACTION_DISPATCH = Pattern.compile(
             "(?:type\\s*===?\\s*['\"](\\w+)['\"]|case\\s+['\"](\\w+)['\"])[\\s\\S]{0,160}?"
-                    + "((?:lc_[a-z]+_\\d+_)?handle[A-Za-z0-9_]*)\\s*\\(",
+                    + "((?:lc_[a-z]+_\\d+[._])?handle[A-Za-z0-9_]*)\\s*\\(",
             Pattern.CASE_INSENSITIVE);
 
     private static final int MAX_BINDINGS = 40;
@@ -122,11 +122,19 @@ public final class PageOptimizeClickBindingHelper {
         if (StringUtils.isEmpty(expr)) {
             return "";
         }
-        // 优先匹配 *handleXxx(
-        Matcher prefer = Pattern.compile("\\b((?:lc_[a-z]+_\\d+_)?handle[A-Za-z0-9_]*)\\s*\\(")
+        // 优先匹配对象绑定 / 扁平前缀 handleXxx(
+        Matcher prefer = Pattern.compile(
+                "\\b((?:lc_[a-z]+_\\d+)(?:\\.|_)handle[A-Za-z0-9_]*|handle[A-Za-z0-9_]*)\\s*\\(")
                 .matcher(expr);
         if (prefer.find()) {
             return prefer.group(1);
+        }
+        // 无括号：@click="lc_lclist_1.handleQuery" / lc_lclist_1_handleQuery
+        Matcher bare = Pattern.compile(
+                "\\b((?:lc_[a-z]+_\\d+)(?:\\.|_)handle[A-Za-z0-9_]*|handle[A-Za-z0-9_]*)\\b")
+                .matcher(expr);
+        if (bare.find()) {
+            return bare.group(1);
         }
         Matcher m = HANDLER_NAME.matcher(expr);
         while (m.find()) {
@@ -148,7 +156,17 @@ public final class PageOptimizeClickBindingHelper {
     static Map<String, String> extractRowActionDispatch(String script, String rowActionFn) {
         Map<String, String> map = new LinkedHashMap<>();
         int idx = script.indexOf("const " + rowActionFn);
-        if (idx < 0) {
+        if (idx < 0 && rowActionFn.contains(".")) {
+            // 对象绑定：方法在 createLcListRuntime 内，尝试按短名定位
+            String shortName = rowActionFn.substring(rowActionFn.lastIndexOf('.') + 1);
+            idx = script.indexOf("function " + shortName);
+            if (idx < 0) {
+                idx = script.indexOf("const " + shortName);
+            }
+            if (idx < 0) {
+                return map;
+            }
+        } else if (idx < 0) {
             return map;
         }
         int brace = script.indexOf('{', idx);
@@ -165,7 +183,10 @@ public final class PageOptimizeClickBindingHelper {
             String type = m.group(1) != null ? m.group(1) : m.group(2);
             String target = m.group(3);
             if (StringUtils.isNotEmpty(type) && StringUtils.isNotEmpty(target)
-                    && !target.equals(rowActionFn)) {
+                    && !target.equals(rowActionFn) && !target.equals(
+                    rowActionFn.contains(".")
+                            ? rowActionFn.substring(rowActionFn.lastIndexOf('.') + 1)
+                            : rowActionFn)) {
                 map.putIfAbsent(type, target);
             }
         }

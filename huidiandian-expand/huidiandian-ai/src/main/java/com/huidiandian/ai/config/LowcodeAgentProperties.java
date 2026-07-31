@@ -142,7 +142,7 @@ public class LowcodeAgentProperties {
         private double temperature = 0.0;
         /** 可选随机种子，null 时不传 API */
         private Integer seed;
-        /** Agent 调用时强制关闭 thinking，避免 content/reasoning 分叉 */
+        /** Agent 默认关闭 thinking；页面优化等场景由调用方显式传入 true 开启 */
         private boolean disableThinking = true;
         /** 是否记录每步 LLM 输入/输出摘要到日志 */
         private boolean logStepOutput = true;

@@ -423,6 +423,9 @@ let m = (props.mode || route.query.mode || route.params.mode || '').toString().t
 if (['edit', 'update', 'modify'].includes(m)) return 'update'; // 错误！
 ```
 
+**⚠️ CRITICAL - 按钮与路由跳转声明化**：
+页面中所有操作按钮必须全部使用 `<lc-button>` 组件。绝对禁止在 JS 脚本中编写任何 `@click` 自定义跳转函数或通过 `router.push` 硬编码跳转，必须在 `<lc-button>` 上通过声明式 `link`（或 `:link`）属性配置具体的路由（如 `:link="`/dynamic/${tableName}/form?mode=add`"`，或从 `{target_node_detail_templates}` 提取的详情路由），绝对禁止存在缺失 `link` 的 `<lc-button>`。
+
 ### 4.7 原生审核流程规范（CRITICAL）
 若页面内由于其他复杂原因确实包含原生审核区块，必须：
 1. **数据绑定**：审核状态、创建时间、修改时间等标签和文本，直接绑定主表 `form` 字段（如 `form.audit_status`、`form.create_time` 等），绝不使用静态 `ref` 存储。

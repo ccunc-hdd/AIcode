@@ -10,6 +10,10 @@ import com.huidiandian.common.utils.StringUtils;
  * <p>
  * 关联列表依赖 relateMainTable / relateMainId / relateFieldName 过滤；
  * AI 补丁或误修正若写成空对象 {@code {}}，关闭弹窗触发 getList 会查出全表。
+ * <p>
+ * 当前仍匹配历史扁平 {@code lc_lclist_N_prop_defaultQueryParams}；
+ * 对象绑定页若将 defaultQueryParams 放在 {@code createLcListRuntime} opts 内且被掏空，
+ * 需依赖提示词约束 AI 保留 relate 三元组（本 Corrector 不改 opts 字面量，避免误伤）。
  */
 public final class PageOptimizeRelateQueryParamsCorrector {
 

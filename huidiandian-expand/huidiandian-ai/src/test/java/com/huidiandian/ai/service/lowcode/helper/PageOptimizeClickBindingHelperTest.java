@@ -47,6 +47,28 @@ class PageOptimizeClickBindingHelperTest {
     }
 
     @Test
+    void extractPrimaryHandler_supportsObjectBinding() {
+        assertEquals("lc_lclist_1.handleQuery",
+                PageOptimizeClickBindingHelper.extractPrimaryHandler("lc_lclist_1.handleQuery"));
+        assertEquals("lc_lclist_1.handleRowAction",
+                PageOptimizeClickBindingHelper.extractPrimaryHandler(
+                        "lc_lclist_1.handleRowAction(btn.type || btn, row)"));
+    }
+
+    @Test
+    void buildContext_mapsObjectBindingClick() {
+        String vue = ""
+                + "<template>\n"
+                + "  <el-button @click=\"lc_lclist_1.handleQuery\">搜索</el-button>\n"
+                + "</template>\n"
+                + "<script setup>\n"
+                + "const lc_lclist_1 = createLcListRuntime({ tableName: 'lc_a' });\n"
+                + "</script>\n";
+        String ctx = PageOptimizeClickBindingHelper.buildContext(vue);
+        assertTrue(ctx.contains("lc_lclist_1.handleQuery"));
+    }
+
+    @Test
     void extractRowActionDispatch_readsTypeBranches() {
         String script = ""
                 + "const lc_lclist_1_handleRowAction = (type, row) => {\n"

@@ -376,8 +376,7 @@ const COMPONENT_MAP = {
 
 /**
  * 解包后校验：扫描脚本中是否存在"折断"的组件前缀（孤立的 lc_lclist_1 / lc_lcform_2 等
- * 后不跟 _ 连接符），这通常意味着 babel generate(retainLines:false) 或后续字符串正则
- * 替换步骤意外剥离了部分标识符前缀。
+ * 后不跟合法续接）。P1 起 lc-list 合法形态为 `const lc_lclist_N = create…` / `lc_lclist_N.xxx`。
  * @param {string} scriptCode 纯 script 代码（不含 template / style）
  * @returns {{prefix:string, line:number, snippet:string}[]}
  */
@@ -386,12 +385,15 @@ function validateUnpackedPrefixes(scriptCode) {
   const issues = [];
   const compTags = Object.values(COMPONENT_MAP).map(c => c.comp);
   const tagAlt = compTags.join('|');
-  // 匹配 lc_lc{comp}_N 且后面不跟 _ 或 -wrapper 的情况
-  const danglingRe = new RegExp(`\\blc_(${tagAlt})_\\d+\\b(?![-_])`, 'g');
+  // 匹配 lc_lc{comp}_N；后跟 . / _ / - / = / ) / , / ; / 引号 等视为合法
+  const danglingRe = new RegExp(`\\blc_(${tagAlt})_\\d+\\b`, 'g');
   let m;
   const lines = scriptCode.split('\n');
   while ((m = danglingRe.exec(scriptCode))) {
     const prefix = m[0];
+    const after = scriptCode.slice(m.index + prefix.length);
+    // 合法续接：成员访问、赋值、调用参数、字符串字面量闭合、注释等
+    if (/^([._\w-]|(\s*=)|[)\],;]|['"`]|(\s*\/\/)|(\s*\*))/.test(after)) continue;
     // 排除注释行中作为文字描述出现的
     const before = scriptCode.slice(Math.max(0, m.index - 50), m.index);
     if (before.includes('//') || before.includes('/*')) continue;
@@ -408,6 +410,8 @@ function assertLowcodeComponentsAvailable() {
   const dir = getLowcodeDir();
   const required = Object.values(COMPONENT_MAP).map((info) => info.file);
   required.push('DynamicRenderer.vue');
+  required.push('createLcListRuntime.js');
+  required.push('createLcFormRuntime.js');
   const missing = required.filter((file) => !fs.existsSync(path.join(dir, file)));
   if (missing.length) {
     throw new Error(
@@ -419,12 +423,642 @@ function assertLowcodeComponentsAvailable() {
   return dir;
 }
 
+/** 薄壳模板中仍以裸名出现、解包后应绑到实例对象的配置项 */
+const LC_LIST_TEMPLATE_BARE_PROPS = new Set([
+  'showTree', 'layoutMode', 'treeTitle', 'treeProps', 'treeRelationField',
+  'formOpenType', 'canOperate', 'hasCardActions', 'showPagination',
+  'showAdvanced', 'showToolbar', 'viewType', 'extraFormData',
+]);
+
+const LC_LIST_BOOLEAN_PROPS = new Set([
+  'showTree', 'showOperations', 'showAdvanced', 'showSearch', 'showToolbar', 'showPagination',
+]);
+
+const LC_LIST_NUMBER_PROPS = new Set(['pageSize']);
+
+/**
+ * 解析静态 bool 属性。
+ * @returns {true|false|null} null = 动态/不确定，禁止硬裁
+ */
+function resolveStaticBoolAttr(tagAttrs, name, defaultVal) {
+  const attr = tagAttrs && tagAttrs[name];
+  if (!attr) return defaultVal;
+  if (attr.type === 'static') {
+    if (attr.value === '' || attr.value === true || attr.value === 'true') return true;
+    if (attr.value === false || attr.value === 'false') return false;
+    return null;
+  }
+  if (attr.type === 'dynamic') {
+    const expr = String(attr.value || '').trim();
+    if (expr === 'true') return true;
+    if (expr === 'false') return false;
+    return null;
+  }
+  return null;
+}
+
+/**
+ * 解析静态字符串（含 :layout-mode="'compact'" 字面量）。
+ * @returns {{ kind: 'absent'|'static'|'dynamic', value?: string }}
+ */
+function resolveStaticStringAttr(tagAttrs, name) {
+  const attr = tagAttrs && tagAttrs[name];
+  if (!attr) return { kind: 'absent' };
+  if (attr.type === 'static') {
+    return { kind: 'static', value: String(attr.value == null ? '' : attr.value) };
+  }
+  if (attr.type === 'dynamic') {
+    const expr = String(attr.value || '').trim();
+    const m = expr.match(/^(['"`])([\s\S]*)\1$/);
+    if (m) return { kind: 'static', value: m[2] };
+    return { kind: 'dynamic' };
+  }
+  return { kind: 'dynamic' };
+}
+
+/** 实例是否需要左树（true/false/null=不确定） */
+function instanceNeedsTree(tagAttrs) {
+  return resolveStaticBoolAttr(tagAttrs, 'showTree', false);
+}
+
+/**
+ * 实例是否需要 import：默认 toolbar 含 import。
+ * 仅当能证明无 import（显式 toolbarButtons 不含 import，或 showToolbar=false）才返回 false。
+ */
+function instanceNeedsImport(tagAttrs) {
+  const showToolbar = resolveStaticBoolAttr(tagAttrs, 'showToolbar', true);
+  if (showToolbar === false) return false;
+  if (showToolbar === null) return null;
+  const attr = tagAttrs && tagAttrs.toolbarButtons;
+  if (!attr) return true;
+  if (attr.type === 'static') {
+    // 静态字符串少见；保守保留
+    return null;
+  }
+  const expr = String(attr.value || '').trim();
+  if (/^\[/.test(expr)) {
+    if (/['"`]import['"`]/.test(expr)) return true;
+    // 静态数组字面量且无 'import'
+    if (/^\[\s*([`'"][\w]+[`'"]\s*,\s*)*[`'"][\w]+[`'"]\s*\]$/.test(expr)
+        || /^\[\s*\]$/.test(expr)
+        || /^\[\s*([`'"][\w]+[`'"]\s*,\s*)*[`'"][\w]+[`'"]\s*,?\s*\]$/.test(expr)) {
+      return false;
+    }
+    return null;
+  }
+  return null;
+}
+
+/** 实例是否需要高级搜索 */
+function instanceNeedsAdvanced(tagAttrs) {
+  return resolveStaticBoolAttr(tagAttrs, 'showAdvanced', true);
+}
+
+function createListFeatureUnion() {
+  return {
+    seen: 0,
+    keepTree: false,
+    keepImport: false,
+    keepAdvanced: false,
+    /** @type {Set<string>} 'compact'|'standard'|'dynamic' */
+    layoutModes: new Set(),
+  };
+}
+
+function contributeListFeatures(union, tagAttrs) {
+  if (!union) return;
+  union.seen += 1;
+  const tree = instanceNeedsTree(tagAttrs);
+  if (tree === true || tree === null) union.keepTree = true;
+  const imp = instanceNeedsImport(tagAttrs);
+  if (imp === true || imp === null) union.keepImport = true;
+  const adv = instanceNeedsAdvanced(tagAttrs);
+  if (adv === true || adv === null) union.keepAdvanced = true;
+  const layout = resolveStaticStringAttr(tagAttrs, 'layoutMode');
+  if (layout.kind === 'dynamic') {
+    union.layoutModes.add('dynamic');
+  } else if (layout.kind === 'static' && layout.value === 'compact') {
+    union.layoutModes.add('compact');
+  } else {
+    // 缺省或 standard
+    union.layoutModes.add('standard');
+  }
+}
+
+/** 删除 // #region unpack-feature:X ... // #endregion unpack-feature:X */
+function stripUnpackFeatureRegion(code, feature) {
+  if (!code || !feature) return code;
+  const re = new RegExp(
+    `[ \\t]*\\/\\/\\s*#region\\s+unpack-feature:${feature}\\b[^\\n]*\\n[\\s\\S]*?[ \\t]*\\/\\/\\s*#endregion\\s+unpack-feature:${feature}\\b[^\\n]*\\n?`,
+    'g'
+  );
+  return code.replace(re, '');
+}
+
+function pruneListRuntimeFeatures(code, union) {
+  if (!code || !union) return code;
+  let out = code;
+  if (!union.keepTree) out = stripUnpackFeatureRegion(out, 'tree');
+  if (!union.keepImport) out = stripUnpackFeatureRegion(out, 'import');
+  if (!union.keepAdvanced) out = stripUnpackFeatureRegion(out, 'advanced');
+  return out;
+}
+
+/** 内联 runtime 时去掉过长文件头 JSDoc / AI 指南注释 */
+function stripRuntimeNoiseComments(code) {
+  if (!code) return code;
+  let out = code;
+  out = out.replace(/^\/\*\*[\s\S]*?\*\/\s*(?=function\s+createLc(?:List|Form)Runtime\b)/m, '');
+  out = out.replace(/\/\*\*[\s\S]*?【AI\s*使用指南】[\s\S]*?\*\//g, '');
+  return out;
+}
+
+/**
+ * 按 class 名删除配对的 <div>...</div>（含紧邻前置 HTML 注释）。
+ */
+function removeDivBlocksByClass(html, className) {
+  if (!html || !className) return html;
+  let result = html;
+  const classRe = new RegExp(`class=["'][^"']*\\b${className}\\b[^"']*["']`);
+  let guard = 0;
+  while (guard++ < 30) {
+    const classMatch = classRe.exec(result);
+    if (!classMatch) break;
+    let start = result.lastIndexOf('<div', classMatch.index);
+    if (start < 0) break;
+    const before = result.slice(0, start);
+    const commentMatch = before.match(/<!--[\s\S]*?-->\s*$/);
+    if (commentMatch) {
+      start = before.length - commentMatch[0].length;
+    }
+    const openTagEnd = result.indexOf('>', classMatch.index);
+    if (openTagEnd < 0) break;
+    let depth = 1;
+    let i = openTagEnd + 1;
+    while (i < result.length && depth > 0) {
+      const nextOpen = result.indexOf('<div', i);
+      const nextClose = result.indexOf('</div>', i);
+      if (nextClose < 0) {
+        depth = 0;
+        break;
+      }
+      if (nextOpen >= 0 && nextOpen < nextClose) {
+        depth += 1;
+        i = nextOpen + 4;
+      } else {
+        depth -= 1;
+        i = nextClose + 6;
+      }
+    }
+    result = result.slice(0, start) + result.slice(i);
+  }
+  return result;
+}
+
+/**
+ * 实例级模板硬裁：仅当静态可证明关闭时删除 DOM。
+ */
+function pruneLcListInstanceTemplate(html, tagAttrs) {
+  if (!html) return html;
+  let out = html;
+  const needTree = instanceNeedsTree(tagAttrs);
+  if (needTree === false) {
+    out = removeDivBlocksByClass(out, 'lc-tree-aside');
+    out = removeDivBlocksByClass(out, 'tree-toggle-handle');
+  }
+  // 可选：showSearch / showToolbar / showAdvanced / import 对话框
+  if (resolveStaticBoolAttr(tagAttrs, 'showSearch', true) === false) {
+    out = out.replace(/\s*<el-form\b[^>]*class="[^"]*query-form[^"]*"[\s\S]*?<\/el-form>/, '');
+  }
+  if (resolveStaticBoolAttr(tagAttrs, 'showToolbar', true) === false) {
+    out = removeDivBlocksByClass(out, 'table-toolbar');
+  }
+  if (instanceNeedsAdvanced(tagAttrs) === false) {
+    out = out.replace(/\s*<el-button\b[^>]*>高级搜索<\/el-button>/g, '');
+    out = out.replace(/\s*<!--\s*高级搜索[\s\S]*?-->\s*<el-drawer\b[\s\S]*?<\/el-drawer>/, '');
+  }
+  if (instanceNeedsImport(tagAttrs) === false) {
+    out = out.replace(/\s*<!--\s*导入弹窗\s*-->\s*<el-dialog\b[\s\S]*?<\/el-dialog>/, '');
+  }
+  return out;
+}
+
+/**
+ * 页级 layoutMode 并集裁 CSS：全 compact 去 standard；全 standard 去 compact；混用/动态全留。
+ */
+function pruneLcListStyleByLayoutUnion(css, union) {
+  if (!css || !union || !union.seen) return css;
+  const modes = union.layoutModes;
+  if (modes.has('dynamic')) return css;
+  const hasCompact = modes.has('compact');
+  const hasStandard = modes.has('standard');
+  if (hasCompact && hasStandard) return css;
+  let out = css;
+  if (hasCompact && !hasStandard) {
+    // 去掉仅 standard 相关枝（含 embed 高度链）
+    out = out.replace(/\/\*[^*]*layout-standard[^*]*\*\/[^\n]*/gi, '');
+    out = out.replace(/[^\n{]*\.layout-standard[^{]*\{[^{}]*\}/g, '');
+    out = out.replace(/[^\n{]*:has\(>\s*\.lc-list-container\.layout-standard\)[^{]*\{[^{}]*\}/g, '');
+    out = out.replace(/[^\n{]*:has\(>\s*\.lc-list-container\.layout-standard\)[^\n{]*\{[^{}]*\}/g, '');
+    // 多行规则：粗暴按选择器含 layout-standard 的规则块删
+    out = stripCssRulesMatching(out, /layout-standard/);
+  } else if (!hasCompact) {
+    out = stripCssRulesMatching(out, /layout-compact/);
+  }
+  return out;
+}
+
+function stripCssRulesMatching(css, selRe) {
+  try {
+    const root = postcss.parse(css);
+    root.walkRules((rule) => {
+      if (selRe.test(rule.selector)) {
+        rule.remove();
+      }
+    });
+    return root.toString();
+  } catch (e) {
+    return css;
+  }
+}
+
+/**
+ * 全页解包收尾：按并集剪工厂 region + list 样式死枝。
+ */
+function applyLcListPageUnionPrune(vueSource, union) {
+  if (!vueSource || !union || !union.seen) return vueSource;
+  // region 锚点仅存在于 createLcListRuntime 内，可对整页安全剪枝
+  let src = pruneListRuntimeFeatures(vueSource, union);
+  if (union.layoutModes.size) {
+    src = src.replace(
+      /(\/\*\s*---\s*解包自 lc-lclist 类型\s*---\s*\*\/\n)([\s\S]*?)(?=\n\/\*\s*---\s*解包自|\n<\/style>|$)/,
+      (m, head, body) => head + pruneLcListStyleByLayoutUnion(body, union)
+    );
+  }
+  return src;
+}
+
+/** 缓存：内联后的 createLcListRuntime 源 + importDecls */
+let _listRuntimeCache = null;
+function clearListRuntimeCache() {
+  _listRuntimeCache = null;
+}
+
+/** 薄壳模板中仍以裸名出现、解包后应绑到实例对象的配置项（form） */
+const LC_FORM_TEMPLATE_BARE_PROPS = new Set([
+  'layoutMode',
+]);
+
+/** 缓存：内联后的 createLcFormRuntime 源 + importDecls */
+let _formRuntimeCache = null;
+function clearFormRuntimeCache() {
+  _formRuntimeCache = null;
+}
+
+/**
+ * 从 lowcode 目录加载 createLcListRuntime.js，去掉 import/export，供页面内联。
+ * @returns {{ code: string, importDecls: object[], usedVue: Set<string> }}
+ */
+function loadCreateLcListRuntimeInline() {
+  if (_listRuntimeCache) return _listRuntimeCache;
+  const file = path.join(getLowcodeDir(), 'createLcListRuntime.js');
+  if (!fs.existsSync(file)) {
+    throw new Error(`createLcListRuntime.js 不存在: ${file}`);
+  }
+  const raw = fs.readFileSync(file, 'utf8');
+  const ast = babelParser.parse(raw, { sourceType: 'module', plugins: [] });
+  const importDecls = [];
+  const usedVue = new Set();
+  traverse(ast, {
+    ImportDeclaration(p) {
+      const src = p.node.source && p.node.source.value;
+      // 禁止页面 import UI 路径下的 runtime；函数体将内联
+      if (src && /createLcListRuntime/.test(src)) {
+        p.remove();
+        return;
+      }
+      importDecls.push(p.node);
+      if (src === 'vue') {
+        for (const spec of p.node.specifiers) {
+          if (t.isImportSpecifier(spec)) {
+            const n = spec.imported.name || spec.imported.value;
+            if (n) usedVue.add(n);
+          }
+        }
+      }
+      p.remove();
+    },
+    ExportNamedDeclaration(p) {
+      if (p.node.declaration) {
+        p.replaceWith(p.node.declaration);
+      } else {
+        p.remove();
+      }
+    },
+    ExportDefaultDeclaration(p) {
+      p.remove();
+    },
+  });
+  let code = generate(ast, { comments: true, retainLines: false }).code;
+  code = code.replace(/\bexport\s+function\s+createLcListRuntime\b/, 'function createLcListRuntime');
+  code = code.replace(/\bexport\s+\{[^}]*createLcListRuntime[^}]*\}\s*;?/, '');
+  code = stripRuntimeNoiseComments(code.trim());
+  _listRuntimeCache = { code, importDecls, usedVue };
+  return _listRuntimeCache;
+}
+
+/**
+ * 登记共享列常量，返回 ident。
+ */
+function registerStaticColumnsIdent(columns, columnsRegistry, tableName) {
+  if (!columns || !columns.length) return null;
+  const json = JSON.stringify(columns);
+  const registry = columnsRegistry || createColumnsRegistry();
+  const key = tableName ? `t:${tableName}` : `h:${columnsContentHash(json)}`;
+  let entry = registry.byKey.get(key);
+  if (!entry) {
+    let ident = columnsShareIdent(tableName, json);
+    if ([...registry.byKey.values()].some((e) => e.ident === ident)) {
+      ident = `${ident}_${columnsContentHash(json).slice(0, 6)}`;
+    }
+    entry = { ident, json };
+    registry.byKey.set(key, entry);
+    registry.decls.push(`const ${ident} = ${json};`);
+  }
+  return entry.ident;
+}
+
+function formatLcListStaticAttr(name, value) {
+  if (LC_LIST_BOOLEAN_PROPS.has(name)) {
+    if (value === '' || value === true || value === 'true') return 'true';
+    if (value === false || value === 'false') return 'false';
+  }
+  if (LC_LIST_NUMBER_PROPS.has(name)) {
+    const n = Number(value);
+    return Number.isFinite(n) ? String(n) : JSON.stringify(value);
+  }
+  return JSON.stringify(value);
+}
+
+function isSimpleLiteralExpr(expr) {
+  const s = String(expr || '').trim();
+  return /^(true|false|null|undefined|\d+(\.\d+)?|(['"`])(?:\\.|(?!\2).)*\2)$/.test(s);
+}
+
+/**
+ * lc-list P1：生成 `const instId = createLcListRuntime({...})`，不再 AST 整份前缀拷贝。
+ */
+function processLcListRuntimeInstance(instId, tagAttrs, tableMetadata, passIndex, columnsRegistry) {
+  const usedVue = new Set(['unref']);
+  let needsPropHelper = false;
+  const optsLines = [`instanceId: ${JSON.stringify(instId)}`];
+
+  for (const [name, attr] of Object.entries(tagAttrs || {})) {
+    if (!attr) continue;
+    if (attr.type === 'static') {
+      optsLines.push(`${name}: ${formatLcListStaticAttr(name, attr.value)}`);
+    } else if (attr.type === 'dynamic') {
+      const expr = fixTemplateAutoUnwrapExpr(attr.value);
+      if (isSimpleLiteralExpr(expr)) {
+        optsLines.push(`${name}: ${expr.trim()}`);
+      } else {
+        needsPropHelper = true;
+        usedVue.add('unref');
+        optsLines.push(`get ${name}() { return __unpackNormalizeProp(${JSON.stringify(name)}, ${expr}) }`);
+      }
+    }
+  }
+
+  const resolved = tableMetadata
+    ? resolveInstanceColumns('lc-list', tagAttrs, tableMetadata, passIndex == null ? 0 : passIndex)
+    : null;
+  if (resolved) {
+    const ident = registerStaticColumnsIdent(resolved.columns, columnsRegistry, resolved.tableName);
+    if (ident) optsLines.push(`staticColumns: ${ident}`);
+  }
+
+  optsLines.push('router: useRouter()');
+  optsLines.push('hasOperationSlot: false');
+
+  const runtime = loadCreateLcListRuntimeInline();
+  runtime.usedVue.forEach((v) => usedVue.add(v));
+
+  // DynamicRenderer 来自 LcList 薄壳模板依赖
+  const dynImport = babelParser.parse(
+    `import DynamicRenderer from './DynamicRenderer.vue'`,
+    { sourceType: 'module' }
+  ).program.body[0];
+
+  const bodyCode = `const ${instId} = createLcListRuntime({\n  ${optsLines.join(',\n  ')}\n})`;
+
+  return {
+    bodyCode,
+    importDecls: [...runtime.importDecls, dynImport],
+    usedVue,
+    needsPropHelper,
+    columnsForExpand: resolved ? resolved.columns : null,
+  };
+}
+
+/**
+ * lc-list 模板：api.* → instId.*；裸配置 prop → instId.prop；再按静态 attrs 硬裁。
+ */
+function unpackLcListRuntimeTemplate(descriptor, instId, typeWrapper, instWrapper, tagAttrs) {
+  const tplContent = descriptor.template ? descriptor.template.content : '';
+  if (!tplContent.trim()) return `<div class="${typeWrapper} ${instWrapper}"></div>`;
+  const content = tplContent.replace(/\bapi\./g, `${instId}.`);
+  const ast = parseTemplate(content, { comments: true });
+  const out = [];
+  // prefix 带尾部 '.'，topBindings 命中后拼成 instId.name
+  const memberPrefix = `${instId}.`;
+  for (const child of ast.children) {
+    collectTemplateReplacements(child, memberPrefix, LC_LIST_TEMPLATE_BARE_PROPS, null, out);
+  }
+  let renamed = applyReplacements(content, out).trim();
+  renamed = pruneLcListInstanceTemplate(renamed, tagAttrs || {});
+  return `<div class="${typeWrapper} ${instWrapper}">\n${renamed}\n</div>`;
+}
+/**
+ * 从 lowcode 目录加载 createLcFormRuntime.js，去掉 import/export，供页面内联。
+ * @returns {{ code: string, importDecls: object[], usedVue: Set<string> }}
+ */
+function loadCreateLcFormRuntimeInline() {
+  if (_formRuntimeCache) return _formRuntimeCache;
+  const file = path.join(getLowcodeDir(), 'createLcFormRuntime.js');
+  if (!fs.existsSync(file)) {
+    throw new Error(`createLcFormRuntime.js 不存在: ${file}`);
+  }
+  const raw = fs.readFileSync(file, 'utf8');
+  const ast = babelParser.parse(raw, { sourceType: 'module', plugins: [] });
+  const importDecls = [];
+  const usedVue = new Set();
+  traverse(ast, {
+    ImportDeclaration(p) {
+      const src = p.node.source && p.node.source.value;
+      if (src && /createLcFormRuntime/.test(src)) {
+        p.remove();
+        return;
+      }
+      importDecls.push(p.node);
+      if (src === 'vue') {
+        for (const spec of p.node.specifiers) {
+          if (t.isImportSpecifier(spec)) {
+            const n = spec.imported.name || spec.imported.value;
+            if (n) usedVue.add(n);
+          }
+        }
+      }
+      p.remove();
+    },
+    ExportNamedDeclaration(p) {
+      if (p.node.declaration) {
+        p.replaceWith(p.node.declaration);
+      } else {
+        p.remove();
+      }
+    },
+    ExportDefaultDeclaration(p) {
+      p.remove();
+    },
+  });
+  let code = generate(ast, { comments: true, retainLines: false }).code;
+  code = code.replace(/\bexport\s+function\s+createLcFormRuntime\b/, 'function createLcFormRuntime');
+  code = code.replace(/\bexport\s+\{[^}]*createLcFormRuntime[^}]*\}\s*;?/, '');
+  code = stripRuntimeNoiseComments(code.trim());
+  _formRuntimeCache = { code, importDecls, usedVue };
+  return _formRuntimeCache;
+}
+
+function formatLcFormStaticAttr(name, value) {
+  return JSON.stringify(value);
+}
+
+/**
+ * 从动态 tableName 表达式提取 activeField 基址，用于 nested subColumns。
+ */
+function extractActiveFieldBaseFromTableNameExpr(expr) {
+  if (!expr) return null;
+  const fixed = fixTemplateAutoUnwrapExpr(String(expr));
+  const m = fixed.match(/((?:[\w$]+_)activeField\.value)/);
+  return m ? m[1] : null;
+}
+
+/**
+ * lc-form P2：生成 `const instId = createLcFormRuntime({...})`，不再 AST 整份前缀拷贝。
+ */
+function processLcFormRuntimeInstance(instId, tagAttrs, tableMetadata, passIndex, columnsRegistry) {
+  const usedVue = new Set(['unref']);
+  let needsPropHelper = false;
+  const optsLines = [`instanceId: ${JSON.stringify(instId)}`];
+  const propDefaults = {
+    tableName: 'null',
+    id: 'null',
+    mode: "'add'",
+    layoutMode: "'standard'",
+    extraData: '() => ({})',
+  };
+  const seen = new Set();
+
+  for (const [name, attr] of Object.entries(tagAttrs || {})) {
+    if (!attr) continue;
+    seen.add(name);
+    if (attr.type === 'static') {
+      if (name === 'mode' || name === 'id') {
+        needsPropHelper = true;
+        usedVue.add('unref');
+        optsLines.push(`get ${name}() { return __unpackNormalizeProp(${JSON.stringify(name)}, ${JSON.stringify(attr.value)}) }`);
+      } else {
+        optsLines.push(`${name}: ${formatLcFormStaticAttr(name, attr.value)}`);
+      }
+    } else if (attr.type === 'dynamic') {
+      const dynamicExpr = name === 'extraData'
+        ? resolveLcFormExtraDataExpr(attr.value)
+        : fixTemplateAutoUnwrapExpr(attr.value);
+      if (isSimpleLiteralExpr(dynamicExpr)) {
+        optsLines.push(`${name}: ${dynamicExpr.trim()}`);
+      } else {
+        needsPropHelper = true;
+        usedVue.add('unref');
+        optsLines.push(`get ${name}() { return __unpackNormalizeProp(${JSON.stringify(name)}, ${dynamicExpr}) }`);
+      }
+    }
+  }
+
+  for (const name of ['id', 'mode', 'extraData']) {
+    if (seen.has(name)) continue;
+    const expr = inferLcFormPropExpr(name, propDefaults[name]);
+    if (!expr) continue;
+    needsPropHelper = true;
+    usedVue.add('unref');
+    optsLines.push(`get ${name}() { return __unpackNormalizeProp(${JSON.stringify(name)}, ${expr}) }`);
+  }
+
+  const resolved = tableMetadata
+    ? resolveInstanceColumns('lc-form', tagAttrs, tableMetadata, passIndex == null ? 0 : passIndex)
+    : null;
+  if (resolved) {
+    const ident = registerStaticColumnsIdent(resolved.columns, columnsRegistry, resolved.tableName);
+    if (ident) optsLines.push(`staticColumns: ${ident}`);
+  } else {
+    const tnAttr = tagAttrs && tagAttrs.tableName;
+    const tnExpr = tnAttr && tnAttr.type === 'dynamic'
+      ? fixTemplateAutoUnwrapExpr(tnAttr.value)
+      : null;
+    const afBase = extractActiveFieldBaseFromTableNameExpr(tnExpr);
+    if (afBase) {
+      optsLines.push(`get staticColumns() { return ${afBase}?.subColumns || [] }`);
+    }
+  }
+
+  optsLines.push('route: useRoute()');
+  optsLines.push(`getRootEl: () => document.querySelector(${JSON.stringify('.' + instId + '-wrapper')})`);
+  optsLines.push('closePage: () => { window.history.back() }');
+
+  const runtime = loadCreateLcFormRuntimeInline();
+  runtime.usedVue.forEach((v) => usedVue.add(v));
+
+  const bodyCode = `const ${instId} = createLcFormRuntime({\n  ${optsLines.join(',\n  ')}\n})`;
+
+  return {
+    bodyCode,
+    importDecls: [...runtime.importDecls],
+    usedVue,
+    needsPropHelper,
+    columnsForExpand: resolved ? resolved.columns : null,
+  };
+}
+
+/**
+ * lc-form 模板：api.* → instId.*；裸 layoutMode → instId.layoutMode。
+ */
+function unpackLcFormRuntimeTemplate(descriptor, instId, typeWrapper, instWrapper) {
+  const tplContent = descriptor.template ? descriptor.template.content : '';
+  if (!tplContent.trim()) return `<div class="${typeWrapper} ${instWrapper}"></div>`;
+  const content = tplContent.replace(/\bapi\./g, `${instId}.`);
+  const ast = parseTemplate(content, { comments: true });
+  const out = [];
+  const memberPrefix = `${instId}.`;
+  for (const child of ast.children) {
+    collectTemplateReplacements(child, memberPrefix, LC_FORM_TEMPLATE_BARE_PROPS, null, out);
+  }
+  const renamed = applyReplacements(content, out).trim();
+  return `<div class="${typeWrapper} ${instWrapper}">\n${renamed}\n</div>`;
+}
+
+
 function kebabToCamel(s) {
   return s.replace(/-([a-z0-9])/g, (_, c) => c.toUpperCase());
 }
 
 function normalizeTag(tag) {
-  return String(tag || '').toLowerCase();
+  const raw = String(tag || '').trim();
+  if (!raw) return '';
+  // PascalCase / camelCase → kebab-case，再统一小写（LcRelateFormList → lc-relate-form-list）
+  const kebab = raw
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .replace(/([A-Z])([A-Z][a-z])/g, '$1-$2')
+    .toLowerCase();
+  return kebab;
 }
 
 // ---------- 组件源码缓存（按文件 mtime 失效，避免改 LcList 后不解包仍用旧模板） ----------
@@ -457,6 +1091,8 @@ function clearComponentCache() {
   for (const key of Object.keys(componentCache)) {
     delete componentCache[key];
   }
+  clearListRuntimeCache();
+  clearFormRuntimeCache();
 }
 
 // =====================================================================
@@ -1115,6 +1751,8 @@ function mergeImports(hostImportCodes, componentImportDecls, ensureVue) {
     const source = fromComponent
       ? normalizeComponentImportSource(decl.source.value)
       : decl.source.value;
+    // 解包页禁止 import createLcListRuntime / createLcFormRuntime（函数体已内联）
+    if (source && /createLcListRuntime|createLcFormRuntime/.test(source)) return;
     if (!decl.specifiers.length) { sideEffects.add(source); return; }
     for (const spec of decl.specifiers) {
       if (t.isImportDefaultSpecifier(spec)) {
@@ -1225,9 +1863,11 @@ function pruneRelateFormListTemplate(content, mode) {
  */
 function materializeRelateTabsPanels(content, relateFields) {
   if (!relateFields || !relateFields.length || !content) return content;
-  const startMarker = '<div v-if="activeField" class="tab-content-pane shared-relate-content">';
-  const start = content.indexOf(startMarker);
-  if (start < 0) return content;
+  // 兼容 :key="activeTab" 是否存在（组件模板会变）
+  const startRe = /<div v-if="activeField"(?:\s+:key="activeTab")?\s+class="tab-content-pane shared-relate-content">/;
+  const startMatch = content.match(startRe);
+  if (!startMatch) return content;
+  const start = startMatch.index;
   const openTagEnd = content.indexOf('>', start);
   if (openTagEnd < 0) return content;
   let depth = 1;
@@ -1288,6 +1928,45 @@ function materializeRelateTabsPanels(content, relateFields) {
   }).filter(Boolean).join('\n');
   if (!panels) return content;
   return content.slice(0, start) + panels + content.slice(end);
+}
+
+/**
+ * 按当前 relate 实例的 tableName 过滤 relateFields，避免嵌套实例误用整页全局关联字段拆面板。
+ * 静态表名可精确过滤；动态表名时退回全量（与历史行为一致）。
+ */
+function resolveRelateFieldsForInstance(tagAttrs, tableMetadata) {
+  const all = Array.isArray(tableMetadata && tableMetadata.relateFields)
+    ? tableMetadata.relateFields
+    : [];
+  if (!all.length) return [];
+  const staticTn = tagAttrs && tagAttrs.tableName && tagAttrs.tableName.type === 'static'
+    ? String(tagAttrs.tableName.value || '').trim()
+    : '';
+  // 动态 tableName（如 activeField.relate / 父 form.tableName）无法静态归属，跳过拆面板
+  if (!staticTn) return [];
+
+  const columnsMap = (tableMetadata && tableMetadata.columns) || {};
+  const cols = Array.isArray(columnsMap[staticTn]) ? columnsMap[staticTn] : [];
+  const colNames = new Set(
+    cols.filter((c) => isRelateFormCol(c)).map((c) => String(c.columnName || '').trim()).filter(Boolean)
+  );
+  if (colNames.size > 0) {
+    const filtered = all.filter((rf) => colNames.has(String(rf.columnName || '').trim()));
+    if (filtered.length) return filtered;
+    // 元数据 columns 有关联列但 relateFields 未覆盖时，直接从列推导
+    return cols.filter((c) => isRelateFormCol(c) && c.relate).map((c) => ({
+      columnName: c.columnName,
+      relate: c.relate,
+      selectLimit: c.selectLimit,
+      columnComment: c.columnComment
+    }));
+  }
+  // 无列信息时：若 mainTableName 匹配则用全量；否则保守不拆（避免嵌套错面板）
+  const mainTn = tableMetadata && tableMetadata.mainTableName
+    ? String(tableMetadata.mainTableName).trim()
+    : '';
+  if (mainTn && staticTn === mainTn) return all;
+  return [];
 }
 
 function escapeJsStr(s) {
@@ -1353,12 +2032,20 @@ function resolveFormSpan(col) {
  *   - false：add/copy/edit/detail 下均不可见，调用方可跳过该字段
  *   - string：需要挂到 v-if 的表达式（未知 mode 仍回落为可见，与组件一致）
  */
+/** form 绑定：兼容旧扁平前缀 lc_lcform_1_ 与新对象根 lc_lcform_1 */
+function formMember(prefixOrRoot, name) {
+  const s = String(prefixOrRoot || '');
+  // 扁平前缀 lc_lcform_1_xxx；对象根 lc_lcform_1.xxx
+  if (s.endsWith('_')) return `${s}${name}`;
+  return `${s}.${name}`;
+}
+
 function formModeVisibleExpr(prefix, col) {
   const isInsert = col.isInsert === 1;
   const isDetail = col.isDetail === 1;
   if (isInsert && isDetail) return null;
   if (!isInsert && !isDetail) return false;
-  const m = `${prefix}innerMode`;
+  const m = formMember(prefix, 'innerMode');
   if (isInsert) {
     // 非 edit 族 → 可见（含 add/copy 与未知 mode）
     return `!(${m} === 'edit' || ${m} === 'update' || ${m} === 'detail' || ${m} === 'view' || ${m} === 'audit')`;
@@ -1374,7 +2061,7 @@ function vIfAttr(expr) {
 
 /** 恒真 mode 可见性三元式（捕获同一 prefix） */
 const ALWAYS_TRUE_MODE_VIS_SRC =
-  String.raw`\(\((lc_[\w]+_)innerMode === 'add' \|\| \1innerMode === 'copy'\) \? true : \(\1innerMode === 'edit' \|\| \1innerMode === 'update' \|\| \1innerMode === 'detail' \|\| \1innerMode === 'view' \|\| \1innerMode === 'audit'\) \? true : true\)`;
+  String.raw`\(\((lc_[a-z]+_\d+)(?:_|\.)innerMode === 'add' \|\| \1(?:_|\.)innerMode === 'copy'\) \? true : \(\1(?:_|\.)innerMode === 'edit' \|\| \1(?:_|\.)innerMode === 'update' \|\| \1(?:_|\.)innerMode === 'detail' \|\| \1(?:_|\.)innerMode === 'view' \|\| \1(?:_|\.)innerMode === 'audit'\) \? true : true\)`;
 
 /**
  * 收尾瘦身：去掉历史解包产物中「恒真」的 mode 可见性 v-if
@@ -1402,12 +2089,15 @@ function isOptionsComponentType(componentType) {
 function renderFormFieldControl(prefix, col) {
   const name = col.columnName;
   const comment = escapeHtmlAttr(col.columnComment || name);
-  const formBind = `${prefix}form.${name}`;
-  const opts = `${prefix}fieldOptions.${name}`;
+  const formBind = `${formMember(prefix, 'form')}.${name}`;
+  const opts = `${formMember(prefix, 'fieldOptions')}.${name}`;
   const ct = col.componentType || 'input-text';
   const relateType = col.relateType || 'select';
   const showType = relateType === 'select' ? 'title' : 'table';
-  const tableNameExpr = `${prefix}prop_tableName`;
+  const flat = String(prefix || '').endsWith('_');
+  const tableNameExpr = flat
+    ? `${prefix}prop_tableName`
+    : formMember(prefix, 'tableName');
 
   const readOnly = (() => {
     if (ct === 'editor') return `<div v-html="${formBind}" class="editor-content-view"></div>`;
@@ -1424,8 +2114,8 @@ function renderFormFieldControl(prefix, col) {
     if (ct === 'rate') return `<el-rate v-model="${formBind}" :disabled="true" />`;
     if (ct === 'slider') return `<el-slider v-model="${formBind}" :disabled="true" />`;
     if (ct === 'color-picker') return `<el-color-picker v-model="${formBind}" :disabled="true" />`;
-    if (ct === 'transfer') return `<div>{{ ${prefix}getLabel(${opts}, ${formBind}) }}</div>`;
-    if (isOptionsComponentType(ct)) return `<span>{{ ${prefix}getLabel(${opts}, ${formBind}) }}</span>`;
+    if (ct === 'transfer') return `<div>{{ ${formMember(prefix, 'getLabel')}(${opts}, ${formBind}) }}</div>`;
+    if (isOptionsComponentType(ct)) return `<span>{{ ${formMember(prefix, 'getLabel')}(${opts}, ${formBind}) }}</span>`;
     return `<span class="text-detail">{{ ${formBind} }}</span>`;
   })();
 
@@ -1462,10 +2152,10 @@ function renderFormFieldControl(prefix, col) {
     if (ct === 'related' || col.relate || ct === 'input-relate' || ct === 'relate-user') {
       return `<RelatedField v-model="${formBind}" :table-name="${tableNameExpr}" column-name="${escapeHtmlAttr(name)}" dialog-type="${escapeHtmlAttr(relateType)}" show-type="${showType}" placeholder="请选择${comment}" />`;
     }
-    if (['upload-image', 'image', 'image-upload'].includes(ct)) return `<image-upload v-model="${formBind}" :action="${prefix}getUploadAction()" />`;
-    if (ct === 'audio') return `<audio-upload v-model="${formBind}" :action="${prefix}getUploadAction()" />`;
-    if (ct === 'video') return `<video-upload v-model="${formBind}" :action="${prefix}getUploadAction()" />`;
-    if (['upload-file', 'file', 'upload'].includes(ct)) return `<file-upload v-model="${formBind}" :action="${prefix}getUploadAction()" />`;
+    if (['upload-image', 'image', 'image-upload'].includes(ct)) return `<image-upload v-model="${formBind}" :action="${formMember(prefix, 'getUploadAction')}()" />`;
+    if (ct === 'audio') return `<audio-upload v-model="${formBind}" :action="${formMember(prefix, 'getUploadAction')}()" />`;
+    if (ct === 'video') return `<video-upload v-model="${formBind}" :action="${formMember(prefix, 'getUploadAction')}()" />`;
+    if (['upload-file', 'file', 'upload'].includes(ct)) return `<file-upload v-model="${formBind}" :action="${formMember(prefix, 'getUploadAction')}()" />`;
     if (ct === 'city-select') return `<city-select v-model="${formBind}" placeholder="请选择${comment}" />`;
     if (ct === 'relate-dept' || ct === 'dept') {
       return `<el-cascader v-model="${formBind}" :options="${opts} || []" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${comment}" style="width: 100%" clearable />`;
@@ -1474,7 +2164,7 @@ function renderFormFieldControl(prefix, col) {
     return `<el-input v-model="${formBind}" placeholder="请输入${comment}" />`;
   })();
 
-  return `<template v-if="${prefix}isReadOnly">${readOnly}</template><template v-else>${editable}</template>`;
+  return `<template v-if="${formMember(prefix, 'isReadOnly')}">${readOnly}</template><template v-else>${editable}</template>`;
 }
 
 /**
@@ -1483,10 +2173,11 @@ function renderFormFieldControl(prefix, col) {
  */
 function expandFormColumnsVFor(html, prefix, columnsProp, columns) {
   if (!html) return html;
-  const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const root = String(prefix || '').replace(/_$/, '');
+  const escRoot = root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const propEsc = String(columnsProp || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const vforRe = new RegExp(
-    `<el-col\\s[^>]*v-for="col in ${esc}${propEsc}"[^>]*>[\\s\\S]*?<\\/el-col>`,
+    `<el-col\\s[^>]*v-for="col in ${escRoot}(?:_|\\.)${propEsc}"[^>]*>[\\s\\S]*?<\\/el-col>`,
     'm'
   );
   if (!vforRe.test(html)) return html;
@@ -1519,11 +2210,17 @@ function expandStaticFormFields(html, prefix, columns) {
   return out;
 }
 
+/** list 绑定：兼容旧扁平前缀 lc_lclist_1_ 与新对象根 lc_lclist_1 */
+function listMember(prefixOrRoot, name) {
+  const root = String(prefixOrRoot || '').replace(/_$/, '');
+  return `${root}.${name}`;
+}
+
 function renderListQueryControl(prefix, col) {
   const name = col.columnName;
   const comment = escapeHtmlAttr(col.columnComment || name);
-  const bind = `${prefix}queryParams.${name}`;
-  const opts = `${prefix}fieldOptions.${name}`;
+  const bind = `${listMember(prefix, 'queryParams')}.${name}`;
+  const opts = `${listMember(prefix, 'fieldOptions')}.${name}`;
   const ct = col.componentType || '';
   if (ct === 'cascader') {
     return `<el-cascader v-model="${bind}" :options="${opts} || []" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择${comment}" clearable style="width: 200px" />`;
@@ -1543,20 +2240,23 @@ function renderListQueryControl(prefix, col) {
   if (ct === 'time-select') {
     return `<el-time-select v-model="${bind}" placeholder="选择时间" style="width: 200px" />`;
   }
-  return `<el-input v-model="${bind}" placeholder="请输入${comment}" clearable style="width: 200px" @keyup.enter="${prefix}handleQuery" />`;
+  return `<el-input v-model="${bind}" placeholder="请输入${comment}" clearable style="width: 200px" @keyup.enter="${listMember(prefix, 'handleQuery')}" />`;
 }
 
 function renderListTableColumn(prefix, col, isFirst) {
   const name = col.columnName;
   const comment = escapeHtmlAttr(col.columnComment || name);
-  const opts = `${prefix}fieldOptions.${name}`;
+  const opts = `${listMember(prefix, 'fieldOptions')}.${name}`;
+  const getLabel = listMember(prefix, 'getLabel');
+  const handleView = listMember(prefix, 'handleView');
+  const getImg = listMember(prefix, 'getImgPreviewUrl');
   const ct = col.componentType || '';
   let cell;
   if (isFirst) {
     if (isOptionsComponentType(ct) || col.options) {
-      cell = `<el-button link type="primary" @click.stop="${prefix}handleView(scope.row)" style="padding: 0; height: auto;"><span>{{ ${prefix}getLabel(${opts}, scope.row.${name}) }}</span></el-button>`;
+      cell = `<el-button link type="primary" @click.stop="${handleView}(scope.row)" style="padding: 0; height: auto;"><span>{{ ${getLabel}(${opts}, scope.row.${name}) }}</span></el-button>`;
     } else {
-      cell = `<el-button link type="primary" @click.stop="${prefix}handleView(scope.row)" style="padding: 0; height: auto;"><span>{{ scope.row.${name} !== undefined && scope.row.${name} !== null ? scope.row.${name} : '-' }}</span></el-button>`;
+      cell = `<el-button link type="primary" @click.stop="${handleView}(scope.row)" style="padding: 0; height: auto;"><span>{{ scope.row.${name} !== undefined && scope.row.${name} !== null ? scope.row.${name} : '-' }}</span></el-button>`;
     }
   } else if (name === 'audit_status') {
     cell = `<el-tag v-if="scope.row.audit_status == '0' || !scope.row.audit_status" type="info">待提交</el-tag>
@@ -1565,11 +2265,11 @@ function renderListTableColumn(prefix, col, isFirst) {
                     <el-tag v-else-if="scope.row.audit_status == '3'" type="danger">已驳回</el-tag>
                     <span v-else>{{ scope.row.audit_status }}</span>`;
   } else if (ct === 'image-upload') {
-    cell = `<el-image v-if="scope.row.${name}" style="width: 40px; height: 40px; border-radius: 4px;" :src="${prefix}getImgPreviewUrl(scope.row.${name})" :preview-src-list="[${prefix}getImgPreviewUrl(scope.row.${name})]" preview-teleported /><span v-else>-</span>`;
+    cell = `<el-image v-if="scope.row.${name}" style="width: 40px; height: 40px; border-radius: 4px;" :src="${getImg}(scope.row.${name})" :preview-src-list="[${getImg}(scope.row.${name})]" preview-teleported /><span v-else>-</span>`;
   } else if (['upload', 'file', 'upload-file'].includes(ct)) {
     cell = `<file-upload :modelValue="scope.row.${name}" :disabled="true" />`;
   } else if (isOptionsComponentType(ct) || col.options) {
-    cell = `<span>{{ ${prefix}getLabel(${opts}, scope.row.${name}) }}</span>`;
+    cell = `<span>{{ ${getLabel}(${opts}, scope.row.${name}) }}</span>`;
   } else {
     cell = `<span>{{ scope.row.${name} !== undefined && scope.row.${name} !== null ? scope.row.${name} : '-' }}</span>`;
   }
@@ -1585,11 +2285,12 @@ function renderListTableColumn(prefix, col, isFirst) {
 function renderListCardField(prefix, col) {
   const name = col.columnName;
   const comment = escapeHtmlAttr(col.columnComment || name);
-  const opts = `${prefix}fieldOptions.${name}`;
+  const opts = `${listMember(prefix, 'fieldOptions')}.${name}`;
+  const getLabel = listMember(prefix, 'getLabel');
   const ct = col.componentType || '';
   let val;
   if (isOptionsComponentType(ct) || col.options) {
-    val = `{{ ${prefix}getLabel(${opts}, row.${name}) }}`;
+    val = `{{ ${getLabel}(${opts}, row.${name}) }}`;
   } else {
     val = `{{ row.${name} !== undefined && row.${name} !== null ? row.${name} : '-' }}`;
   }
@@ -1601,57 +2302,60 @@ function renderListCardField(prefix, col) {
 
 /**
  * 将 lc-list 查询区 / 表格列 / 卡片字段的 v-for 展开为静态项。
+ * prefix 可为旧扁平 `lc_lclist_1_` 或新根 `lc_lclist_1`。
  */
 function expandStaticListFields(html, prefix, columns) {
   if (!html || !columns || !columns.length) return html;
-  const esc = prefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const root = String(prefix || '').replace(/_$/, '');
+  const escRoot = root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // 兼容扁平 lc_lclist_1_xxx 与对象 lc_lclist_1.xxx
+  const colRef = (name) => `(?:${escRoot}_${name}|${escRoot}\\.${name})`;
   const sorted = sortColumns(columns);
   const queryCols = sorted.filter((c) => c && c.isQuery === 1);
   const listCols = sorted.filter((c) => c && c.isList === 1);
 
   // 查询区
   const queryRe = new RegExp(
-    `<el-form-item\\s[^>]*v-for="col in ${esc}queryColumns[^"]*"[^>]*>[\\s\\S]*?<\\/el-form-item>`,
+    `<el-form-item\\s[^>]*v-for="col in ${colRef('queryColumns')}[^"]*"[^>]*>[\\s\\S]*?<\\/el-form-item>`,
     'm'
   );
   if (queryRe.test(html) && queryCols.length) {
     const items = queryCols.map((col) => {
       const label = escapeHtmlAttr(col.columnComment || col.columnName);
-      return `<el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}" v-if="'${escapeJsStr(col.columnName)}' !== ${prefix}treeRelationField">
-            ${renderListQueryControl(prefix, col)}
+      return `<el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}" v-if="'${escapeJsStr(col.columnName)}' !== ${listMember(root, 'treeRelationField')}">
+            ${renderListQueryControl(root, col)}
           </el-form-item>`;
     }).join('\n          ');
     html = html.replace(queryRe, items);
-    html = relaxStaticQueryFormVisibility(html, prefix);
+    html = relaxStaticQueryFormVisibility(html, root);
   }
 
   // 表格动态列
   const tableColRe = new RegExp(
-    `<el-table-column\\s[^>]*v-for="col in \\(${esc}layoutMode === 'compact' \\? ${esc}listColumns\\.slice\\(0, 2\\) : ${esc}listColumns\\)"[^>]*>[\\s\\S]*?<\\/el-table-column>`,
+    `<el-table-column\\s[^>]*v-for="col in \\(${colRef('layoutMode')} === 'compact' \\? ${colRef('listColumns')}\\.slice\\(0, 2\\) : ${colRef('listColumns')}\\)"[^>]*>[\\s\\S]*?<\\/el-table-column>`,
     'm'
   );
   if (tableColRe.test(html) && listCols.length) {
-    const colsHtml = listCols.map((col, i) => renderListTableColumn(prefix, col, i === 0)).join('\n            ');
+    const colsHtml = listCols.map((col, i) => renderListTableColumn(root, col, i === 0)).join('\n            ');
     html = html.replace(tableColRe, colsHtml);
   } else {
-    // 兼容解包后 layoutMode / listColumns 已带前缀但表达式被空白改写
     const tableColRe2 = new RegExp(
-      `<el-table-column\\s[^>]*v-for="col in [^"]*${esc}listColumns[^"]*"[^>]*>[\\s\\S]*?<\\/el-table-column>`,
+      `<el-table-column\\s[^>]*v-for="col in [^"]*${colRef('listColumns')}[^"]*"[^>]*>[\\s\\S]*?<\\/el-table-column>`,
       'm'
     );
     if (tableColRe2.test(html) && listCols.length) {
-      const colsHtml = listCols.map((col, i) => renderListTableColumn(prefix, col, i === 0)).join('\n            ');
+      const colsHtml = listCols.map((col, i) => renderListTableColumn(root, col, i === 0)).join('\n            ');
       html = html.replace(tableColRe2, colsHtml);
     }
   }
 
   // 卡片字段
   const cardRe = new RegExp(
-    `<div\\s[^>]*v-for="col in ${esc}listColumns\\.slice\\(1, 5\\)"[^>]*>[\\s\\S]*?<\\/div>`,
+    `<div\\s[^>]*v-for="col in ${colRef('listColumns')}\\.slice\\(1, 5\\)"[^>]*>[\\s\\S]*?<\\/div>`,
     'm'
   );
   if (cardRe.test(html) && listCols.length > 1) {
-    const cardFields = listCols.slice(1).map((col) => renderListCardField(prefix, col)).join('\n                    ');
+    const cardFields = listCols.slice(1).map((col) => renderListCardField(root, col)).join('\n                    ');
     html = html.replace(cardRe, cardFields);
   }
 
@@ -1998,13 +2702,14 @@ watch(() => ${prefix}prop_tableName.value, async (table, prev) => {
  */
 function relaxStaticQueryFormVisibility(html, listPrefix) {
   if (!html || !listPrefix) return html;
-  const esc = listPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const root = String(listPrefix).replace(/_$/, '');
+  const escRoot = root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   return html.replace(
     new RegExp(
-      `v-if="${esc}showSearch\\s*&&\\s*${esc}queryColumns\\.length\\s*>\\s*0"`,
+      `v-if="${escRoot}(?:_|\\.)showSearch\\s*&&\\s*${escRoot}(?:_|\\.)queryColumns\\.length\\s*>\\s*0"`,
       'g'
     ),
-    `v-if="${listPrefix}showSearch"`
+    `v-if="${root}.showSearch"`
   );
 }
 
@@ -2032,7 +2737,7 @@ function finalizeStaticFieldExpansion(vueSource, tableMetadata) {
     || (descriptor.script && descriptor.script.content)
     || '';
 
-  const formPrefixRe = /v-for="col in (lc_lcform_\d+_)(?:activeColumns|baseInfoColumns)"/g;
+  const formPrefixRe = /v-for="col in (lc_lcform_\d+)(?:_|\.)(?:activeColumns|baseInfoColumns)"/g;
   const formPrefixes = new Set();
   let fm;
   while ((fm = formPrefixRe.exec(html))) {
@@ -2055,13 +2760,13 @@ function finalizeStaticFieldExpansion(vueSource, tableMetadata) {
     }
   }
 
-  const listPrefixRe = /v-for="col in[^"]*(lc_lclist_\d+_)listColumns/g;
+  const listPrefixRe = /v-for="col in[^"]*(lc_lclist_\d+)(?:_|\\.)listColumns/g;
   const listPrefixes = new Set();
   let lm;
   while ((lm = listPrefixRe.exec(html))) {
     listPrefixes.add(lm[1]);
   }
-  const queryPrefixRe = /v-for="col in (lc_lclist_\d+_)queryColumns/g;
+  const queryPrefixRe = /v-for="col in (lc_lclist_\d+)(?:_|\\.)queryColumns/g;
   while ((lm = queryPrefixRe.exec(html))) {
     listPrefixes.add(lm[1]);
   }
@@ -2085,8 +2790,8 @@ function finalizeStaticFieldExpansion(vueSource, tableMetadata) {
   // 查询区已静态化后，统一去掉 queryColumns.length 门控（含历史产物）
   {
     const next = html.replace(
-      /v-if="(lc_lclist_\d+_)showSearch\s*&&\s*\1queryColumns\.length\s*>\s*0"/g,
-      'v-if="$1showSearch"'
+      /v-if="(lc_lclist_\d+)(?:_|\\.)showSearch\s*&&\s*\1(?:_|\\.)queryColumns\.length\s*>\s*0"/g,
+      'v-if="$1.showSearch"'
     );
     if (next !== html) {
       html = next;
@@ -2105,26 +2810,42 @@ function finalizeStaticFieldExpansion(vueSource, tableMetadata) {
 }
 
 function detectRelatePrefixForForm(scriptText, formPrefix) {
-  const esc = formPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(
-    `${esc}prop_tableName\\s*=\\s*computed\\(\\(\\)\\s*=>\\s*__unpackNormalizeProp\\("tableName",\\s*((?:lc_lcrelateformlist_\\d+_)activeField)`
+  const root = String(formPrefix || '').replace(/_$/, '');
+  const esc = root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const flatRe = new RegExp(
+    `${esc}_prop_tableName\\s*=\\s*computed\\(\\(\\)\\s*=>\\s*__unpackNormalizeProp\\("tableName",\\s*((?:lc_lcrelateformlist_\\d+_)activeField)`
   );
-  const m = scriptText.match(re);
-  if (!m) return null;
-  return m[1].replace(/activeField$/, '');
+  let m = scriptText.match(flatRe);
+  if (m) return m[1].replace(/activeField$/, '');
+  const rtRe = new RegExp(
+    `const\\s+${esc}\\s*=\\s*createLcFormRuntime\\(\\{[\\s\\S]*?__unpackNormalizeProp\\("tableName",\\s*((?:lc_lcrelateformlist_\\d+_)activeField)`
+  );
+  m = scriptText.match(rtRe);
+  if (m) return m[1].replace(/activeField$/, '');
+  return null;
 }
 
 function detectRelatePrefixForList(scriptText, listPrefix) {
-  const esc = listPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  const re = new RegExp(
-    `${esc}prop_tableName\\s*=\\s*computed\\(\\(\\)\\s*=>\\s*__unpackNormalizeProp\\("tableName",\\s*((?:lc_lcrelateformlist_\\d+_)activeField)`
+  const root = String(listPrefix || '').replace(/_$/, '');
+  const esc = root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  // 旧扁平：lc_lclist_1_prop_tableName = computed(... activeField
+  const flatRe = new RegExp(
+    `${esc}_prop_tableName\\s*=\\s*computed\\(\\(\\)\\s*=>\\s*__unpackNormalizeProp\\("tableName",\\s*((?:lc_lcrelateformlist_\\d+_)activeField)`
   );
-  const m = scriptText.match(re);
-  if (!m) return null;
-  return m[1].replace(/activeField$/, '');
+  let m = scriptText.match(flatRe);
+  if (m) return m[1].replace(/activeField$/, '');
+  // 新 runtime：const lc_lclist_1 = createLcListRuntime({ ... tableName ... activeField
+  const rtRe = new RegExp(
+    `const\\s+${esc}\\s*=\\s*createLcListRuntime\\(\\{[\\s\\S]*?__unpackNormalizeProp\\("tableName",\\s*((?:lc_lcrelateformlist_\\d+_)activeField)`
+  );
+  m = scriptText.match(rtRe);
+  if (m) return m[1].replace(/activeField$/, '');
+  return null;
 }
 
 function expandSharedRelateFormFields(html, formPrefix, relatePrefix, relateFields, columnsMap) {
+  const root = String(formPrefix || '').replace(/_$/, '');
+  const escRoot = root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const esc = formPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
   const buildParts = (filterFn) => {
@@ -2154,7 +2875,7 @@ function expandSharedRelateFormFields(html, formPrefix, relatePrefix, relateFiel
 
   let out = html;
   const activeRe = new RegExp(
-    `<el-col\\s[^>]*v-for="col in ${esc}activeColumns"[^>]*>[\\s\\S]*?<\\/el-col>`,
+    `<el-col\\s[^>]*v-for="col in ${escRoot}(?:_|\\.)activeColumns"[^>]*>[\\s\\S]*?<\\/el-col>`,
     'm'
   );
   if (activeRe.test(out)) {
@@ -2165,7 +2886,7 @@ function expandSharedRelateFormFields(html, formPrefix, relatePrefix, relateFiel
   }
 
   const baseRe = new RegExp(
-    `<el-col\\s[^>]*v-for="col in ${esc}baseInfoColumns"[^>]*>[\\s\\S]*?<\\/el-col>`,
+    `<el-col\\s[^>]*v-for="col in ${escRoot}(?:_|\\.)baseInfoColumns"[^>]*>[\\s\\S]*?<\\/el-col>`,
     'm'
   );
   if (baseRe.test(out)) {
@@ -2178,11 +2899,13 @@ function expandSharedRelateFormFields(html, formPrefix, relatePrefix, relateFiel
 
 function expandSharedRelateListFields(html, listPrefix, relatePrefix, relateFields, columnsMap) {
   let out = html;
-  const esc = listPrefix.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const root = String(listPrefix || '').replace(/_$/, '');
+  const escRoot = root.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const colRef = (name) => `(?:${escRoot}_${name}|${escRoot}\\.${name})`;
 
   // 查询区：按 tab 展开 isQuery 列
   const queryRe = new RegExp(
-    `<el-form-item\\s[^>]*v-for="col in ${esc}queryColumns[^"]*"[^>]*>[\\s\\S]*?<\\/el-form-item>`,
+    `<el-form-item\\s[^>]*v-for="col in ${colRef('queryColumns')}[^"]*"[^>]*>[\\s\\S]*?<\\/el-form-item>`,
     'm'
   );
   if (queryRe.test(out)) {
@@ -2194,20 +2917,20 @@ function expandSharedRelateListFields(html, listPrefix, relatePrefix, relateFiel
       const cols = sortColumns(columnsMap[relate] || rf.subColumns || []).filter((c) => c && c.isQuery === 1);
       for (const col of cols) {
         const label = escapeHtmlAttr(col.columnComment || col.columnName);
-        items.push(`<el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}" v-if="${relatePrefix}activeTab === '${escapeJsStr(tab)}' && '${escapeJsStr(col.columnName)}' !== ${listPrefix}treeRelationField">
-                            ${renderListQueryControl(listPrefix, col)}
+        items.push(`<el-form-item label="${label}" prop="${escapeHtmlAttr(col.columnName)}" v-if="${relatePrefix}activeTab === '${escapeJsStr(tab)}' && '${escapeJsStr(col.columnName)}' !== ${listMember(root, 'treeRelationField')}">
+                            ${renderListQueryControl(root, col)}
                           </el-form-item>`);
       }
     }
     if (items.length) {
       out = out.replace(queryRe, items.join('\n                          '));
-      out = relaxStaticQueryFormVisibility(out, listPrefix);
+      out = relaxStaticQueryFormVisibility(out, root);
     }
   }
 
   // 表格列
   const tableColRe = new RegExp(
-    `<el-table-column\\s[^>]*v-for="col in [^"]*${esc}listColumns[^"]*"[^>]*>[\\s\\S]*?<\\/el-table-column>`,
+    `<el-table-column\\s[^>]*v-for="col in [^"]*${colRef('listColumns')}[^"]*"[^>]*>[\\s\\S]*?<\\/el-table-column>`,
     'm'
   );
   if (tableColRe.test(out)) {
@@ -2218,7 +2941,7 @@ function expandSharedRelateListFields(html, listPrefix, relatePrefix, relateFiel
       if (!tab || !relate) continue;
       const cols = sortColumns(columnsMap[relate] || rf.subColumns || []).filter((c) => c && c.isList === 1);
       cols.forEach((col, i) => {
-        const base = renderListTableColumn(listPrefix, col, i === 0);
+        const base = renderListTableColumn(root, col, i === 0);
         // 给列加上 tab 显隐
         colsHtml.push(base.replace(/^<el-table-column\b/, `<el-table-column v-if="${relatePrefix}activeTab === '${escapeJsStr(tab)}'"`));
       });
@@ -2230,7 +2953,7 @@ function expandSharedRelateListFields(html, listPrefix, relatePrefix, relateFiel
 
   // 卡片字段
   const cardRe = new RegExp(
-    `<div\\s[^>]*v-for="col in ${esc}listColumns\\.slice\\(1, 5\\)"[^>]*>[\\s\\S]*?<\\/div>`,
+    `<div\\s[^>]*v-for="col in ${colRef('listColumns')}\\.slice\\(1, 5\\)"[^>]*>[\\s\\S]*?<\\/div>`,
     'm'
   );
   if (cardRe.test(out)) {
@@ -2241,7 +2964,7 @@ function expandSharedRelateListFields(html, listPrefix, relatePrefix, relateFiel
       if (!tab || !relate) continue;
       const cols = sortColumns(columnsMap[relate] || rf.subColumns || []).filter((c) => c && c.isList === 1).slice(1);
       for (const col of cols) {
-        const block = renderListCardField(listPrefix, col);
+        const block = renderListCardField(root, col);
         cardFields.push(block.replace(/^<div\b/, `<div v-if="${relatePrefix}activeTab === '${escapeJsStr(tab)}'"`));
       }
     }
@@ -2282,6 +3005,60 @@ function rebuildSfc(descriptor, newTemplateInner) {
 // =====================================================================
 
 const UNPACK_MAX_PASSES = 5;
+/** lc-relate-form-list 递归解包最大层数（宿主第 1 层 + 表单「相关信息」内第 2 层） */
+const RELATE_UNPACK_MAX_DEPTH = 2;
+
+/**
+ * 去掉表单查看页「相关信息」tab（含内嵌 lc-relate-form-list），用于第 2 层 relate
+ * 解出的子 form，避免再露出第 3 层 relate。
+ */
+function stripFormRelateInfoPane(html) {
+  if (!html || typeof html !== 'string') return html;
+  return html.replace(
+    /<el-tab-pane\b(?=[^>]*\bname\s*=\s*["']relate["'])[^>]*>[\s\S]*?<\/el-tab-pane>/gi,
+    ''
+  );
+}
+
+/** 从 from 起匹配与之配对的 </div> 结束位置（开标签已消费） */
+function findMatchingDivCloseOffset(html, from) {
+  let depth = 1;
+  let i = from;
+  while (i < html.length && depth > 0) {
+    const nextOpen = html.indexOf('<div', i);
+    const nextClose = html.indexOf('</div>', i);
+    if (nextClose < 0) return -1;
+    if (nextOpen >= 0 && nextOpen < nextClose) {
+      depth += 1;
+      i = nextOpen + 4;
+    } else {
+      depth -= 1;
+      i = nextClose + 6;
+      if (depth === 0) return i;
+    }
+  }
+  return -1;
+}
+
+/**
+ * 计算 offset 处已被解包的 relate 包裹深度（读 data-relate-unpack-depth）。
+ * 同层多个 sibling relate 互不影响。
+ */
+function getEnclosingRelateUnpackDepth(templateContent, offset) {
+  if (!templateContent || offset == null || offset < 0) return 0;
+  const re = /<div\b[^>]*\bdata-relate-unpack-depth="(\d+)"[^>]*>/gi;
+  let maxDepth = 0;
+  let m;
+  while ((m = re.exec(templateContent)) !== null) {
+    const depth = Number(m[1]) || 0;
+    const openEnd = m.index + m[0].length;
+    const closeEnd = findMatchingDivCloseOffset(templateContent, openEnd);
+    if (closeEnd > 0 && offset >= m.index && offset < closeEnd && depth > maxDepth) {
+      maxDepth = depth;
+    }
+  }
+  return maxDepth;
+}
 
 function unpackVueSource(vueSource, tableMetadata) {
   let current = vueSource;
@@ -2289,9 +3066,10 @@ function unpackVueSource(vueSource, tableMetadata) {
   const counters = {};
   const styleByType = {};
   const columnsRegistry = createColumnsRegistry();
+  const listFeatureUnion = createListFeatureUnion();
 
   for (let pass = 0; pass < UNPACK_MAX_PASSES; pass++) {
-    const result = unpackOnePass(current, counters, styleByType, tableMetadata, pass, columnsRegistry);
+    const result = unpackOnePass(current, counters, styleByType, tableMetadata, pass, columnsRegistry, listFeatureUnion);
     if (!result.unpacked) {
       if (pass === 0) {
         return result;
@@ -2313,6 +3091,8 @@ function unpackVueSource(vueSource, tableMetadata) {
     }
   }
   current = stripAlwaysTrueFormModeVIf(current);
+  // P3：按本页全部 lc-list 实例 attrs 并集剪工厂 region + layout CSS 死枝
+  current = applyLcListPageUnionPrune(current, listFeatureUnion);
   return { unpacked: true, vueSource: current, count: totalCount };
 }
 
@@ -2322,9 +3102,11 @@ function unpackVueSource(vueSource, tableMetadata) {
  *
  * passIndex：第 0 轮解包的是宿主作者直接写的顶层 lc-*（含顶层 form/list 与 relate），
  * 主表列写死仅在 pass 0 生效；relate 解包后其内层子表 form/list 在 pass 1+ 露出：
- * form 改读 activeField.subColumns；list 保留 getBusinessColumns(prop_tableName) 并注入 tableName watch。
+ * form 改读 activeField.subColumns；list 走 createLcListRuntime（动态 tableName + 工厂内 watch）。
+ *
+ * lc-relate-form-list 最多解包 RELATE_UNPACK_MAX_DEPTH 层；更深剥掉，避免无限展开。
  */
-function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passIndex, columnsRegistry) {
+function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passIndex, columnsRegistry, listFeatureUnion) {
   const { descriptor, errors } = parseSfc(vueSource, { filename: 'Page.vue' });
   if (errors && errors.length) {
     throw new Error('宿主页面 SFC 解析失败: ' + errors.map(e => e.message || e).join('; '));
@@ -2334,7 +3116,13 @@ function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passInde
   }
 
   const templateContent = descriptor.template.content;
-  const { hits } = findTopLevelLcTags(templateContent);
+  const { hits: rawHits } = findTopLevelLcTags(templateContent);
+  // relate 按嵌套深度限制：已在 depth=N 的 relate 包裹内，则本实例为 N+1；超过上限则跳过
+  const hits = rawHits.filter((hit) => {
+    if (hit.tag !== 'lc-relate-form-list') return true;
+    const enclosing = getEnclosingRelateUnpackDepth(templateContent, hit.node.loc.start.offset);
+    return enclosing + 1 <= RELATE_UNPACK_MAX_DEPTH;
+  });
   if (!hits.length) {
     return { unpacked: false, vueSource, message: '未发现可解包的顶层 lc-* 组件' };
   }
@@ -2345,6 +3133,8 @@ function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passInde
   const templateReplacements = [];
   let needsPropHelper = false;
   let needsSharedHelpers = false;
+  let needsListRuntime = false;
+  let needsFormRuntime = false;
   const registry = columnsRegistry || createColumnsRegistry();
   /** 本轮新产生的类型，用于追加 style（已在宿主中的不重复写） */
   const stylesAddedThisPass = new Set();
@@ -2355,6 +3145,7 @@ function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passInde
     counters[comp] = (counters[comp] || 0) + 1;
     const idx = counters[comp];
     const prefix = `lc_${comp}_${idx}_`;
+    const instId = `lc_${comp}_${idx}`;
     const typeWrapper = `lc_${comp}-wrapper`;
     const instWrapper = `lc_${comp}_${idx}-wrapper`;
 
@@ -2363,55 +3154,115 @@ function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passInde
     const hostRef = extractStaticRef(hit.node);
     const wrapperRef = hostRef || buildUnpackRefName(info, idx);
 
-    const scriptRes = processComponentScript(cdesc, prefix, tagAttrs, hit.tag);
-    if (scriptRes.needsPropHelper) needsPropHelper = true;
-    scriptRes.usedVue.forEach(v => ensureVue.add(v));
-    componentImportDecls.push(...scriptRes.importDecls);
+    let instanceBody;
+    let columnsForExpand = null;
+    let propNames = new Set();
 
-    let instanceBody = scriptRes.bodyCode;
-    if (hit.tag === 'lc-form' || hit.tag === 'lc-list') {
-      const aliased = aliasInstanceSharedHelpers(instanceBody, prefix, hit.tag);
-      instanceBody = aliased.code;
-      if (aliased.usedShared.size) needsSharedHelpers = true;
-    }
-    const resolvedCols = tableMetadata
-      ? resolveInstanceColumns(hit.tag, tagAttrs, tableMetadata, passIndex)
-      : null;
-    const columnsForExpand = resolvedCols ? resolvedCols.columns : null;
-    if (resolvedCols) {
-      instanceBody = injectStaticColumns(
-        instanceBody,
-        prefix,
-        resolvedCols.columns,
-        registry,
-        resolvedCols.tableName
-      );
-    } else if (passIndex > 0) {
-      // 未拆面板的共享子表：form→subColumns；list→getBusinessColumns + tableName watch
-      instanceBody = injectNestedRelateColumns(instanceBody, hit.tag, prefix);
+    if (hit.tag === 'lc-list') {
+      // P1：工厂 + 实例，不再整份 AST 前缀拷贝
+      needsListRuntime = true;
+      contributeListFeatures(listFeatureUnion, tagAttrs);
+      const listRes = processLcListRuntimeInstance(instId, tagAttrs, tableMetadata, passIndex, registry);
+      if (listRes.needsPropHelper) needsPropHelper = true;
+      listRes.usedVue.forEach((v) => ensureVue.add(v));
+      // useRouter
+      ensureVue.add('computed'); // may already be there
+      componentImportDecls.push(...listRes.importDecls);
+      // vue-router useRouter
+      const routerImport = babelParser.parse(
+        `import { useRouter } from 'vue-router'`,
+        { sourceType: 'module' }
+      ).program.body[0];
+      componentImportDecls.push(routerImport);
+      instanceBody = listRes.bodyCode;
+      columnsForExpand = listRes.columnsForExpand;
+    } else if (hit.tag === 'lc-form') {
+      // P2：工厂 + 实例；不再 processComponentScript 整份前缀拷贝（旧路径废弃）
+      needsFormRuntime = true;
+      const formRes = processLcFormRuntimeInstance(instId, tagAttrs, tableMetadata, passIndex, registry);
+      if (formRes.needsPropHelper) needsPropHelper = true;
+      formRes.usedVue.forEach((v) => ensureVue.add(v));
+      componentImportDecls.push(...formRes.importDecls);
+      const routeImport = babelParser.parse(
+        `import { useRoute } from 'vue-router'`,
+        { sourceType: 'module' }
+      ).program.body[0];
+      componentImportDecls.push(routeImport);
+      instanceBody = formRes.bodyCode;
+      columnsForExpand = formRes.columnsForExpand;
+    } else {
+      // 其它 lc-* 仍走整份 AST 前缀拷贝（lc-form 已废弃此路径）
+      const scriptRes = processComponentScript(cdesc, prefix, tagAttrs, hit.tag);
+      if (scriptRes.needsPropHelper) needsPropHelper = true;
+      scriptRes.usedVue.forEach(v => ensureVue.add(v));
+      componentImportDecls.push(...scriptRes.importDecls);
+      propNames = scriptRes.propNames || new Set();
+
+      instanceBody = scriptRes.bodyCode;
+      const resolvedCols = tableMetadata
+        ? resolveInstanceColumns(hit.tag, tagAttrs, tableMetadata, passIndex)
+        : null;
+      columnsForExpand = resolvedCols ? resolvedCols.columns : null;
+      if (resolvedCols) {
+        instanceBody = injectStaticColumns(
+          instanceBody,
+          prefix,
+          resolvedCols.columns,
+          registry,
+          resolvedCols.tableName
+        );
+      } else if (passIndex > 0) {
+        instanceBody = injectNestedRelateColumns(instanceBody, hit.tag, prefix);
+      }
     }
 
-    const topBindings = collectTopBindings(cdesc, scriptRes.propNames, prefix);
     let relateTemplateOverride = null;
     if (hit.tag === 'lc-relate-form-list' && cdesc.template) {
       const mode = resolveRelateFormListDisplayMode(tagAttrs);
       if (mode) {
         relateTemplateOverride = pruneRelateFormListTemplate(cdesc.template.content, mode);
         if (tableMetadata && Array.isArray(tableMetadata.relateFields) && tableMetadata.relateFields.length) {
-          relateTemplateOverride = materializeRelateTabsPanels(relateTemplateOverride, tableMetadata.relateFields);
+          const relateFields = resolveRelateFieldsForInstance(tagAttrs, tableMetadata);
+          if (relateFields.length) {
+            relateTemplateOverride = materializeRelateTabsPanels(relateTemplateOverride, relateFields);
+          }
         }
       }
     }
-    let html = unpackComponentTemplate(cdesc, prefix, typeWrapper, instWrapper, topBindings.names, scriptRes.propNames, relateTemplateOverride);
-    if (hit.tag === 'lc-form' && columnsForExpand) {
-      html = expandStaticFormFields(html, prefix, columnsForExpand);
-    } else if (hit.tag === 'lc-list' && columnsForExpand) {
-      html = expandStaticListFields(html, prefix, columnsForExpand);
+    let html;
+    if (hit.tag === 'lc-list') {
+      html = unpackLcListRuntimeTemplate(cdesc, instId, typeWrapper, instWrapper, tagAttrs);
+    } else if (hit.tag === 'lc-form') {
+      html = unpackLcFormRuntimeTemplate(cdesc, instId, typeWrapper, instWrapper);
+      // 已在第 2 层 relate 内：子 form 不再保留「相关信息」嵌套 relate，防止第 3 层
+      const formEnclosingRelateDepth = getEnclosingRelateUnpackDepth(
+        templateContent,
+        hit.node.loc.start.offset
+      );
+      if (formEnclosingRelateDepth >= RELATE_UNPACK_MAX_DEPTH) {
+        html = stripFormRelateInfoPane(html);
+      }
+    } else {
+      const topBindings = collectTopBindings(cdesc, propNames, prefix);
+      html = unpackComponentTemplate(cdesc, prefix, typeWrapper, instWrapper, topBindings.names, propNames, relateTemplateOverride);
     }
-    html = html.replace(
-      /^<div class="/,
-      `<div ref="${wrapperRef}" class="`
-    );
+    if (hit.tag === 'lc-relate-form-list') {
+      const enclosing = getEnclosingRelateUnpackDepth(templateContent, hit.node.loc.start.offset);
+      const thisDepth = enclosing + 1;
+      html = html.replace(
+        /^(\s*<div\b)/,
+        `$1 data-relate-unpack-depth="${thisDepth}"`
+      );
+    }
+    if (hit.tag === 'lc-form' && columnsForExpand) {
+      html = expandStaticFormFields(html, instId, columnsForExpand);
+    } else if (hit.tag === 'lc-list' && columnsForExpand) {
+      html = expandStaticListFields(html, instId, columnsForExpand);
+    }
+    // 兼容已插入 data-relate-unpack-depth 等属性的根 div
+    if (!/\bref\s*=/.test((html.match(/^(\s*<div\b[^>]*>)/) || [])[1] || '')) {
+      html = html.replace(/^(\s*<div\b)/, `$1 ref="${wrapperRef}"`);
+    }
     const conditionDirs = extractHostConditionDirectives(hit.node);
     html = applyHostConditionDirectives(html, conditionDirs);
     html = wrapUnpackTemplateBlock(html, hit.tag, idx, wrapperRef);
@@ -2443,6 +3294,15 @@ function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passInde
   }
   if (needsSharedHelpers && !/function\s+__unpackGetLabel\b/.test(hostScript)) {
     helperBlock += UNPACK_SHARED_HELPERS + '\n\n';
+  }
+  // 全页只注入一次 createLcListRuntime（宿主已有则跳过）
+  if (needsListRuntime && !/function\s+createLcListRuntime\b/.test(hostScript)) {
+    const runtime = loadCreateLcListRuntimeInline();
+    helperBlock += `/* --- createLcListRuntime（全页一份） --- */\n${runtime.code}\n\n`;
+  }
+  if (needsFormRuntime && !/function\s+createLcFormRuntime\b/.test(hostScript)) {
+    const runtime = loadCreateLcFormRuntimeInline();
+    helperBlock += `/* --- createLcFormRuntime（全页一份） --- */\n${runtime.code}\n\n`;
   }
   // 本轮新登记的列常量：只注入尚未出现在宿主脚本中的声明
   const newColDecls = registry.decls.filter((d) => {
@@ -2539,6 +3399,9 @@ module.exports = {
   expandStaticFormFields,
   expandStaticListFields,
   materializeRelateTabsPanels,
+  stripFormRelateInfoPane,
+  RELATE_UNPACK_MAX_DEPTH,
+  resolveRelateFieldsForInstance,
   resolveInstanceColumns,
   finalizeStaticFieldExpansion,
   fixTemplateAutoUnwrapExpr,
@@ -2549,5 +3412,13 @@ module.exports = {
   retrofitSharedColumns,
   injectStaticColumns,
   createColumnsRegistry,
+  loadCreateLcListRuntimeInline,
+  processLcListRuntimeInstance,
+  loadCreateLcFormRuntimeInline,
+  processLcFormRuntimeInstance,
+  resolveStaticBoolAttr,
+  pruneLcListInstanceTemplate,
+  applyLcListPageUnionPrune,
+  createListFeatureUnion,
   UNPACK_SHARED_HELPERS,
 };

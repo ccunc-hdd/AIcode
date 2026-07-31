@@ -134,7 +134,7 @@ public class LowcodeWriteVueBuildService {
         String jsonText = services == null || services.isEmpty() ? "[]" : JSON.toJSONString(services);
 
         PromptReqVo req = promptFactory.build(LowcodeAgentConstants.PROMPT_ID_WRITE_W3, ctx.getVo(), source);
-        String basePrompt = promptService.prompt(req);
+        String basePrompt = promptFactory.buildPromptText(LowcodeAgentConstants.PROMPT_ID_WRITE_W3, ctx.getVo(), source);
         basePrompt = basePrompt.replace(LowcodeAgentConstants.WRITE_W1_PLACEHOLDER, w1Result)
                 .replace("{generated_json_config}", jsonText)
                 .replace("{lc_component_docs}", componentDocHelper.getWritePipelineComponentDocs());

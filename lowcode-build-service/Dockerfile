@@ -13,6 +13,8 @@ RUN npm install --production
 COPY . .
 
 RUN test -f components/lowCode/LcList.vue \
+  && test -f components/lowCode/createLcListRuntime.js \
+  && test -f components/lowCode/createLcFormRuntime.js \
   || (echo "ERROR: missing components/lowCode. Run on monorepo machine: npm run sync-components" && exit 1)
 
 EXPOSE 3000

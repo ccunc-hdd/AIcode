@@ -57,7 +57,7 @@
 1. 必须对照「元素点击/事件绑定表」：写出 `@click 表达式` → `入口 const 名` →（若为 handleRowAction）`内部分发目标`。
 2. 「2、要做的改动」每条须含：改哪个 `const xxx =` 整段函数体；若需换绑定，同步写清 template `@click` 新旧表达式。
 3. 禁止只写「修改编辑方法」而不写实际函数名；禁止规划新建未在 template 绑定的函数。
-4. 行按钮场景：优先改 `lc_lclist_N_handleRowAction` 对应 type 分支，或其调用的 `handleEdit`/`handleDelete`。
+4. 行按钮场景：优先改 `lc_lclist_N.handleRowAction`（历史扁平 `lc_lclist_N_handleRowAction`）对应 type 分支，或其调用的 `handleEdit`/`handleDelete`。
 
 【硬性约束】
 1. 只输出纯文本结构化清单，不要 Markdown 代码块，不要开场白/结束语，不要 SEARCH/REPLACE，不要 Vue 源码。
@@ -68,9 +68,9 @@
 6. 页面已是解包平铺结构：实现方式写「改现有原生/Element Plus 片段」，不要规划重新引入顶层 lc-* 组件。
 7. 单表列表过滤（等值/不等于/大于小于/区间）优先写「改 lc-list 的 default-query-params 或 request /lowCode/data/{table}/list」，传参用物理列名+后缀（col_ne/col_gt/col_gte|col_start/col_lt/col_lte|col_end）；仅多表 JOIN/聚合才规划新建自定义数据服务。
    - **禁止误用**：用户「过滤 null / 过滤 null 字符串 / 不显示 null」≠ 本条查询过滤；见第 10 条。
-8. 左树点击联动：若需求涉及左树/导航树点击效果、样式、高亮、选中态或列表联动，扩写时必须写明：点击后须将节点 `id`（或 treeProps.value 指定键）写入 `queryParams[treeRelationField]` 并调用 `handleQuery()`；禁止只改 template 视觉而不写 script 传参；禁止用 `nodeData.label` 作为过滤值。
-9. 解包列表联动：若左侧导航树须驱动右侧解包列表，扩写时须写明「直接写 `lc_lclist_N_queryParams.xxx = 节点值` + 调用 `lc_lclist_N_handleQuery()`」，或「写 `defaultQueryParams.value = {...}`（空串 queryParams 不覆盖 default）」；禁止写「通过 `lcListRef.value` 访问列表实例」。
-10. **重置须清外层导航过滤（CRITICAL）**：页面存在外层左树（如 `handleNavTreeNodeClick` 写 `defaultQueryParams`）且列表有「重置」按钮时，扩写须写明：`lc_lclist_N_resetQuery` 除清 queryParams 外，还须 `defaultQueryParams.value = {}` 并 `navTreeRef.setCurrentKey(null)`；否则重置后仍带节点过滤。
+8. 左树点击联动：若需求涉及左树/导航树点击效果、样式、高亮、选中态或列表联动，扩写时必须写明：点击后须将节点 `id`（或 treeProps 指定键）写入 `queryParams[treeRelationField]` 并调用 `handleQuery()`；禁止只改 template 视觉而不写 script 传参；禁止用 `nodeData.label` 作为过滤值。
+9. 解包列表联动：若左侧导航树须驱动右侧解包列表，扩写时须写明「直接写 `lc_lclist_N.queryParams.xxx = 节点值` + 调用 `lc_lclist_N.handleQuery()`」（历史扁平页用 `lc_lclist_N_queryParams` / `lc_lclist_N_handleQuery`，勿混用），或「写 `defaultQueryParams.value = {...}`（空串 queryParams 不覆盖 default）」；禁止写「通过 `lcListRef.value` 访问列表实例」。
+10. **重置须清外层导航过滤（CRITICAL）**：页面存在外层左树（如 `handleNavTreeNodeClick` 写 `defaultQueryParams`）且列表有「重置」按钮时，扩写须写明：`lc_lclist_N.resetQuery`（或历史扁平 `lc_lclist_N_resetQuery`）除清 queryParams 外，还须 `defaultQueryParams.value = {}` 并 `navTreeRef.setCurrentKey(null)`；否则重置后仍带节点过滤。
 11. **展示层字符串 null ≠ 查询过滤（CRITICAL）**：
    - 信号：界面出现文字 `null`、`过滤 null 字符串`、空值显示占位、`=== 'null'`、模板三元只写了 `!== null` 等。
    - 正确扩写：改 template/script 展示表达式，使 `null` / `undefined` / `''` / 字符串 `'null'` 显示为「-」/「--」/既有占位；按区域拆条（卡片标题、卡片字段、树 label 等）；数据服务写「无」。

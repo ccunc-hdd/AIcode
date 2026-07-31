@@ -92,6 +92,8 @@ public class LowcodeVueScriptFixer {
         if (StringUtils.isEmpty(template)) {
             return template;
         }
+        // 自动将 <el-button> 强转为 <lc-button> 并兜底补全缺失的 link 路由属性
+        template = normalizeLcButtonsAndLinks(template, source);
         // 确定性去掉 lc-list 上禁止的 show-search=false（AI 常误关内置查询面板）
         template = LowcodeVueTextUtil.stripForbiddenLcListShowSearchFalse(template);
         // 确定性去掉 lc-list 内部插槽（#card/#toolbar 等），统一自闭合
@@ -152,6 +154,45 @@ public class LowcodeVueScriptFixer {
         }
         matcher.appendTail(sb);
         return sb.toString();
+    }
+
+    /**
+     * 自动将模板中的 <el-button> 转换为平台规范组件 <lc-button>，并兜底补全缺失的 link 路由属性。
+     */
+    public String normalizeLcButtonsAndLinks(String template, SysLcPageSource source) {
+        if (StringUtils.isEmpty(template)) {
+            return template;
+        }
+        String fixed = template;
+        if (fixed.contains("<el-button")) {
+            fixed = fixed.replaceAll("<el-button\\b", "<lc-button");
+            fixed = fixed.replaceAll("</el-button>", "</lc-button>");
+            log.info("已自动将模板中的 <el-button> 转换为 <lc-button>");
+        }
+        if (fixed.contains("<lc-button")) {
+            String defaultTable = extractTableNameFromTemplate(fixed, source);
+            String fallbackLink = StringUtils.isNotEmpty(defaultTable)
+                    ? "/dynamic/" + defaultTable + "/list"
+                    : "/dynamic/common/list";
+
+            Pattern btnPattern = Pattern.compile("(?i)<lc-button\\b([^>]*?)(\\s*/?>)");
+            Matcher matcher = btnPattern.matcher(fixed);
+            StringBuffer sb = new StringBuffer();
+            while (matcher.find()) {
+                String attrs = matcher.group(1);
+                String closing = matcher.group(2);
+                boolean hasLink = attrs.contains("link=") || attrs.contains(":link=");
+                boolean isSubmit = attrs.contains("native-type=\"submit\"") || attrs.contains("native-type='submit'");
+
+                if (!hasLink && !isSubmit) {
+                    attrs = attrs + " link=\"" + fallbackLink + "\"";
+                }
+                matcher.appendReplacement(sb, Matcher.quoteReplacement("<lc-button" + attrs + closing));
+            }
+            matcher.appendTail(sb);
+            fixed = sb.toString();
+        }
+        return fixed;
     }
 
     /**

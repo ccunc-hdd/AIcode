@@ -14,8 +14,9 @@
 - **⚠️ CRITICAL — 服务字段须支撑 W1 视觉展示**：编写 SQL 前阅读 W1 `layoutNotes`、`layoutZones`、`nativeBlocks[]` 与 `visualStyle`，返回字段别名（camelCase）须与 `valueKeys`/`chartKeys`/`dataKeys` 一致，且能支撑设计说明中描述的指标含义（如「待审核数」「本月新增」须对应明确聚合逻辑）。
 - 若 W1 `services[]` 含 `slot`/`label`，在理解口径时关联对应业务区域，但 SQL 输出格式不变（仍只写 `-- service: {code}`）。
 - **⚠️ CRITICAL - 所有 SQL 中引用的物理表名必须 100% 来自附录 A（W1 编排方案）中已确认的 tableName，绝对禁止在 SQL 中使用任何 W1 未提及的表名！** 如果需要多表关联，只能使用 W1 mapping_json 中 components[]、subTables[]、nativeBlocks[] 里已出现的表名。**例外（系统表，允许且在下列场景必须 JOIN）**：`sys_dept`、`sys_category_tree`、`sys_user`（仅作名称回填，不计入「臆造业务表」）。
-- **⚠️ CRITICAL - 所有物理列名必须 100% 来自附录 B 的字段白名单，禁止捏造任何字段！** WHERE / ON / SELECT 业务列、查询条件键必须**逐字抄写**附录 B 英文名，禁止按中文意译/拼音想象生成字段英文名。
-- **⚠️ CRITICAL - JOIN ON 条件中，主表别名（通常为 `t`）引用的每一列，必须在附录 B 中确认属于该主表，绝对禁止使用该表不存在的列做关联条件！**（详见第 3.5 节）
+- **⚠️ CRITICAL - 所有物理列名必须 100% 来自附录 B 的字段白名单，禁止捏造任何字段！** WHERE / ON / SELECT 业务列、查询条件键必须**逐字抄写**附录 B 英文名，禁止按中文意译/拼音想象生成字段英文名（例如禁止猜想外键 `kc_id`，必须抄写白名单中的真实列名如 `course_id`）。
+- **⚠️ CRITICAL - JOIN ON 条件与 WHERE 子句中，主表别名（通常为 `t`）引用的每一列，必须在附录 B 中确认属于该主表，绝对禁止使用该表不存在的列做关联条件！**（详见第 3.5 节）
+- **⚠️ CRITICAL - 时间函数比较规则**：扫描 WHERE 子句中的 `DATE_ADD`/`DATE_SUB`/`CURDATE()` 等时间函数，其左侧**必须紧跟具体的物理列名**进行比较（如 `t.create_time >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)`），绝对禁止将时间函数作为无列比较的孤立布尔表达式！
 - **⚠️ CRITICAL — 部门字段必须 JOIN `sys_dept`；级联/下拉/单选字段必须 JOIN `sys_category_tree`**（详见 3.7 / 3.8）。
 - 图表/指标/原生区块输出别名使用小驼峰（camelCase）。
 - 每个 `api_native_*` SQL 的返回字段需与 W1 `nativeBlocks[].dataKeys` 对应。

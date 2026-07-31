@@ -33,10 +33,16 @@ public class PageOptimizePromptHelper {
             "<!--\\s*(?:LC_DYNAMIC_START|LC_BLOCK|NATIVE_BLOCK|BLOCK)\\s*:\\s*([\\w_-]+)\\s*-->",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern SECTION_COMMENT = Pattern.compile("<!--\\s*([^<>\\n]{2,40})\\s*-->");
-    private static final Pattern UNPACKED_TREE_CLICK = Pattern.compile("(lc_lclist_\\d+)_handleTreeNodeClick");
+    /** 解包左树点击：对象绑定 lc_lclist_N.handleTreeNodeClick 或历史扁平 lc_lclist_N_handleTreeNodeClick */
+    private static final Pattern UNPACKED_TREE_CLICK = Pattern.compile(
+            "(lc_lclist_\\d+)([._])handleTreeNodeClick");
     private static final Pattern CUSTOM_NODE_CLICK = Pattern.compile("@node-click\\s*=\\s*\"([\\w]+)\"");
     private static final Pattern PROP_DEFAULT = Pattern.compile(
             "const\\s+([\\w]+)\\s*=\\s*ref\\(\\s*['\"]([^'\"]+)['\"]\\s*\\)");
+    private static final Pattern QUERY_PARAMS_BINDING = Pattern.compile(
+            "(lc_lclist_\\d+)([._])queryParams");
+    private static final Pattern TREE_RELATION_IN_OPTS = Pattern.compile(
+            "\\btreeRelationField\\s*:\\s*['\"]([^'\"]+)['\"]");
     private static final Pattern STYLE_SCOPED = Pattern.compile("<style[^>]*\\bscoped\\b[^>]*>",
             Pattern.CASE_INSENSITIVE);
     private static final Pattern EL_TREE_IN_TEMPLATE = Pattern.compile("<el-tree\\b",
@@ -283,28 +289,39 @@ public class PageOptimizePromptHelper {
 
     /**
      * 从 Vue 源码提取左树/导航树点击联动上下文，供页面优化时约束 AI 保留 queryParams 传参。
+     * 同时识别对象绑定（{@code lc_lclist_N.handleTreeNodeClick}）与历史扁平前缀。
      */
     public String buildTreeClickContext(String vueSource) {
         if (StringUtils.isEmpty(vueSource)) {
             return "";
         }
         StringBuilder sb = new StringBuilder();
-        Set<String> seenPrefixes = new LinkedHashSet<>();
+        Set<String> seenInstances = new LinkedHashSet<>();
         Matcher unpackedMatcher = UNPACKED_TREE_CLICK.matcher(vueSource);
         while (unpackedMatcher.find()) {
-            String prefix = unpackedMatcher.group(1) + "_";
-            if (!seenPrefixes.add(prefix)) {
+            String instance = unpackedMatcher.group(1);
+            boolean objectStyle = ".".equals(unpackedMatcher.group(2));
+            if (!seenInstances.add(instance)) {
                 continue;
             }
-            String treeRelationField = extractPropDefaultValue(vueSource, prefix + "prop_treeRelationField", "categoryId");
-            sb.append("- **解包列表左树** 前缀 `").append(prefix.substring(0, prefix.length() - 1)).append("`\n");
-            sb.append("  - 点击处理器：`").append(prefix).append("handleTreeNodeClick(nodeData)`\n");
-            sb.append("  - 关联查询字段：`").append(prefix).append("prop_treeRelationField`（默认 `")
-                    .append(treeRelationField).append("`）\n");
-            sb.append("  - 必写传参：`").append(prefix).append("queryParams[")
-                    .append(prefix).append("prop_treeRelationField.value] = selectedVal`\n");
-            sb.append("    （selectedVal 取 nodeData.id 或 treeProps.value 指定键，禁止传 label）\n");
-            sb.append("  - 刷新列表：调用 `").append(prefix).append("handleQuery()`\n");
+            String member = listMember(instance, objectStyle);
+            String treeRelationField = extractTreeRelationField(vueSource, instance, objectStyle);
+            sb.append("- **解包列表左树** 实例 `").append(instance).append("`（")
+                    .append(objectStyle ? "对象绑定" : "历史扁平前缀").append("）\n");
+            sb.append("  - 点击处理器：`").append(member).append("handleTreeNodeClick(nodeData)`\n");
+            if (objectStyle) {
+                sb.append("  - 关联查询字段：opts.`treeRelationField`（默认 `")
+                        .append(treeRelationField).append("`）\n");
+                sb.append("  - 必写传参：`").append(member).append("queryParams['")
+                        .append(treeRelationField).append("'] = selectedVal`\n");
+            } else {
+                sb.append("  - 关联查询字段：`").append(member).append("prop_treeRelationField`（默认 `")
+                        .append(treeRelationField).append("`）\n");
+                sb.append("  - 必写传参：`").append(member).append("queryParams[")
+                        .append(member).append("prop_treeRelationField.value] = selectedVal`\n");
+            }
+            sb.append("    （selectedVal 取 nodeData.id 或 treeProps 指定键，禁止传 label）\n");
+            sb.append("  - 刷新列表：调用 `").append(member).append("handleQuery()`\n");
         }
         Set<String> seenHandlers = new LinkedHashSet<>();
         Matcher customMatcher = CUSTOM_NODE_CLICK.matcher(vueSource);
@@ -320,14 +337,16 @@ public class PageOptimizePromptHelper {
             }
         }
         if (vueSource.contains("ref=\"lcListRef\"") && vueSource.contains("lc_lclist_")) {
-            Matcher prefixMatcher = Pattern.compile("(lc_lclist_\\d+)_queryParams").matcher(vueSource);
+            Matcher prefixMatcher = QUERY_PARAMS_BINDING.matcher(vueSource);
             if (prefixMatcher.find()) {
-                String prefix = prefixMatcher.group(1) + "_";
+                String instance = prefixMatcher.group(1);
+                boolean objectStyle = ".".equals(prefixMatcher.group(2));
+                String member = listMember(instance, objectStyle);
                 sb.append("- **解包列表 ref 说明（CRITICAL）**：`ref=\"lcListRef\"` 绑定 div 容器，**不是**组件实例\n");
-                sb.append("  - ❌ 禁止：`lcListRef.value.").append(prefix).append("queryParams` / `listInstance.")
-                        .append(prefix).append("handleQuery()`\n");
-                sb.append("  - ✅ 正确：直接写 `").append(prefix).append("queryParams.xxx = val` 或 `defaultQueryParams.value = {...}`\n");
-                sb.append("  - ✅ 刷新：直接调用 `").append(prefix).append("handleQuery()`"
+                sb.append("  - ❌ 禁止：`lcListRef.value.").append(member).append("queryParams` / `listInstance.")
+                        .append(member).append("handleQuery()`\n");
+                sb.append("  - ✅ 正确：直接写 `").append(member).append("queryParams.xxx = val` 或 `defaultQueryParams.value = {...}`\n");
+                sb.append("  - ✅ 刷新：直接调用 `").append(member).append("handleQuery()`"
                         + "（defaultQueryParams 变化时列表 watch 也会刷新；空串 queryParams 不覆盖 default）\n");
             }
         }
@@ -338,6 +357,29 @@ public class PageOptimizePromptHelper {
                 + "以下是当前页面已识别的左树/导航树点击处理器，修改视觉或交互时**必须**保留 queryParams 传参与列表刷新：\n\n"
                 + sb + "\n"
                 + buildResetNavContext(vueSource);
+    }
+
+    private static String listMember(String instance, boolean objectStyle) {
+        return objectStyle ? instance + "." : instance + "_";
+    }
+
+    private String extractTreeRelationField(String vueSource, String instance, boolean objectStyle) {
+        if (objectStyle) {
+            Matcher runtime = Pattern.compile(
+                    "const\\s+" + Pattern.quote(instance)
+                            + "\\s*=\\s*createLcListRuntime\\s*\\([\\s\\S]{0,1500}?")
+                    .matcher(vueSource);
+            if (runtime.find()) {
+                int from = runtime.start();
+                int to = Math.min(vueSource.length(), from + 1500);
+                Matcher field = TREE_RELATION_IN_OPTS.matcher(vueSource.substring(from, to));
+                if (field.find()) {
+                    return field.group(1);
+                }
+            }
+            return "categoryId";
+        }
+        return extractPropDefaultValue(vueSource, instance + "_prop_treeRelationField", "categoryId");
     }
 
     /**
@@ -421,11 +463,11 @@ public class PageOptimizePromptHelper {
         }
         return "### 2.6.1 重置缺陷（当前源码已识别 — CRITICAL）\n"
                 + "外层导航树通过可变的 `defaultQueryParams`（`const defaultQueryParams = ref({})`）过滤列表，"
-                + "但 `{prefix}_resetQuery` **未**清空 defaultQueryParams。\n"
+                + "但 `lc_lclist_N.resetQuery`（或历史扁平 `lc_lclist_N_resetQuery`）**未**清空 defaultQueryParams。\n"
                 + "用户点「重置」后列表仍会带节点过滤。修复须：\n"
-                + "1. 在 resetQuery 追加 `defaultQueryParams.value = {}`\n"
+                + "1. 在 resetQuery 路径追加 `defaultQueryParams.value = {}`（对象绑定页可包一层页面级 reset，先清再调 `lc_lclist_N.resetQuery()`）\n"
                 + "2. 外层 el-tree 加 `ref=\"navTreeRef\"`，重置时 `navTreeRef.value?.setCurrentKey(null)`\n"
-                + "禁止改动或清空 `lc_lclist_N_prop_defaultQueryParams`（关联列表过滤条件，关闭弹窗后 getList 依赖它）。\n\n";
+                + "禁止改动或清空关联列表过滤条件（历史 `lc_lclist_N_prop_defaultQueryParams` / opts.defaultQueryParams；关闭弹窗后 getList 依赖它）。\n\n";
     }
 
     private String extractPropDefaultValue(String vueSource, String propName, String fallback) {

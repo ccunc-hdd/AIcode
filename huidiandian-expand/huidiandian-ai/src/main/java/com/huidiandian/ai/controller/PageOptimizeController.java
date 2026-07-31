@@ -1379,12 +1379,14 @@ public class PageOptimizeController extends BaseController {
                     }
                     sb.append("\n");
             if ("card-actions".equals(slotName)) {
-                        sb.append("    - 解包列表行级按钮位于 `.card-actions` 内，通过 `lc_lclist_N_normalizedRowButtons` 循环渲染；"
-                                + "新增「修改」等行按钮请在此区域补丁，调用 `lc_lclist_N_handleRowAction('edit', row)`\n");
+                        sb.append("    - 解包列表行级按钮位于 `.card-actions` 内，通过 `lc_lclist_N.normalizedRowButtons` 循环渲染；"
+                                + "新增「修改」等行按钮请在此区域补丁，调用 `lc_lclist_N.handleRowAction('edit', row)`"
+                                + "（历史扁平：`lc_lclist_N_normalizedRowButtons` / `lc_lclist_N_handleRowAction`，勿混用）\n");
                     } else if ("tree-click".equals(slotName)) {
                         sb.append("    - 解包列表左树点击区：修改样式/高亮时**必须**保留 script 传参："
-                                + "`lc_lclist_N_queryParams[lc_lclist_N_prop_treeRelationField.value] = nodeData.id`，"
-                                + "并调用 `lc_lclist_N_handleQuery()`；禁止只改 template\n");
+                                + "`lc_lclist_N.queryParams[treeRelationField] = nodeData.id`，"
+                                + "并调用 `lc_lclist_N.handleQuery()`；禁止只改 template"
+                                + "（历史扁平：`lc_lclist_N_queryParams` / `lc_lclist_N_handleQuery`）\n");
                     }
                 }
             } else {

@@ -5,6 +5,9 @@ import org.springframework.stereotype.Component;
 
 /**
  * W4 解包后 AI 优化提示词模板加载器。
+ * <p>
+ * 提示词约定：新解包 list/form 为对象绑定 {@code lc_lclist_N.*} / {@code lc_lcform_N.*}；历史扁平前缀仍可能出现，
+ * 以源码现有形态为准。W4 仍禁止回退顶层 lc-*；不负责抽 runtime 或恢复已裁能力。
  */
 @Component
 public class UnpackOptimizePromptHelper {

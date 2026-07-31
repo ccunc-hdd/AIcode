@@ -62,7 +62,7 @@ huidiandian:
       temperature: 0
       # 可选固定种子（DeepSeek 支持时生效），不设则省略
       # seed: 42
-      # Agent 专用：强制关闭 thinking，避免 content/reasoning_content 分叉
+      # Agent 默认关闭 thinking（一键编写）；思考模式仅「页面优化」显式开启
       disable-thinking: true
       # 记录每步 LLM 输入/输出摘要，便于排查间歇性失败
       log-step-output: true
@@ -328,8 +328,9 @@ ai:
       read-timeout-seconds: 600
       write-timeout-seconds: 60
       call-timeout-seconds: 600
+    # 默认关闭思考模式（一键编写等走 Agent 客户端也会强制关闭）；仅「页面优化」调用时显式开启
     thinking:
-      enabled: true
+      enabled: false
       reasoning-effort: high
 
 # 阿里云 AI 服务配置

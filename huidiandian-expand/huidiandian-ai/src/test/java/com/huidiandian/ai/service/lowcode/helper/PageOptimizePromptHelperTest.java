@@ -72,6 +72,25 @@ class PageOptimizePromptHelperTest {
     }
 
     @Test
+    void buildTreeClickContext_extractsObjectBindingTreeHandler() {
+        String vue = ""
+                + "<el-tree @node-click=\"lc_lclist_1.handleTreeNodeClick\" />\n"
+                + "const lc_lclist_1 = createLcListRuntime({\n"
+                + "  tableName: 'lc_a',\n"
+                + "  treeRelationField: 'infotype',\n"
+                + "});\n";
+
+        String context = helper.buildTreeClickContext(vue);
+
+        assertTrue(context.contains("2.6 左树点击联动说明"));
+        assertTrue(context.contains("lc_lclist_1.handleTreeNodeClick"));
+        assertTrue(context.contains("对象绑定"));
+        assertTrue(context.contains("infotype"));
+        assertTrue(context.contains("lc_lclist_1.handleQuery()"));
+        assertTrue(context.contains("lc_lclist_1.queryParams"));
+    }
+
+    @Test
     void buildTreeClickContext_returnsEmptyWhenNoTree() {
         assertFalse(helper.buildTreeClickContext("<div>plain</div>").contains("2.6"));
     }
@@ -89,6 +108,22 @@ class PageOptimizePromptHelperTest {
         assertTrue(context.contains("ref 说明"));
         assertTrue(context.contains("禁止"));
         assertTrue(context.contains("lc_lclist_1_handleQuery"));
+    }
+
+    @Test
+    void buildTreeClickContext_warnsObjectBindingLcListRef() {
+        String vue = ""
+                + "<div ref=\"lcListRef\" class=\"lc_lclist_1-wrapper\"></div>\n"
+                + "const lc_lclist_1 = createLcListRuntime({ tableName: 'lc_a' });\n"
+                + "lc_lclist_1.queryParams.year = 2024;\n"
+                + "const handleNavNodeClick = (node) => {};\n"
+                + "@node-click=\"handleNavNodeClick\"\n";
+
+        String context = helper.buildTreeClickContext(vue);
+
+        assertTrue(context.contains("ref 说明"));
+        assertTrue(context.contains("lc_lclist_1.handleQuery"));
+        assertTrue(context.contains("lc_lclist_1.queryParams"));
     }
 
     @Test
@@ -191,7 +226,8 @@ class PageOptimizePromptHelperTest {
         String system = helper.getSystemPrompt();
         assertTrue(system.contains("展示空值 / 字符串 null"));
         assertTrue(system.contains("重置与外层导航树"));
-        assertTrue(system.contains("方法/事件绑定修改"));
+        assertTrue(system.contains("lc_lclist_N.handleQuery") || system.contains("lc_lclist_N.queryParams"));
+        assertTrue(system.contains("方法/事件绑定修改") || system.contains("左树点击联动"));
         assertTrue(system.contains("整段替换"));
         assertTrue(system.contains("sys_category_tree"));
         assertTrue(system.contains("级联 / 下拉选项 / 单选") || system.contains("文本 options"));
@@ -205,7 +241,7 @@ class PageOptimizePromptHelperTest {
         String fullSystem = helper.getFullPageSystemPrompt();
         assertTrue(fullSystem.contains("完整"));
         assertTrue(fullSystem.contains("禁止"));
-        assertTrue(fullSystem.contains("方法/事件绑定修改"));
+        assertTrue(fullSystem.contains("lc_lclist_N.queryParams") || fullSystem.contains("方法/事件绑定修改"));
         assertTrue(fullSystem.contains("sys_category_tree"));
         assertTrue(fullSystem.contains("INSERT") || fullSystem.contains("雪花") || fullSystem.contains(":id"));
         assertTrue(fullSystem.contains("必须")

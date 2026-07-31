@@ -223,7 +223,7 @@ if (!r3.unpacked && /未发现/.test(r3.message)) {
   ok = false;
 }
 
-// props 解包后：script 必须 .value，template 不加 .value；裸 prop 名须改写
+// props 解包后：runtime opts 动态 prop 用 getter+normalize；模板绑 lc_lclist_N.xxx
 console.log('\n==================== lc-list props .value 解包 ====================');
 {
   const listHost = `<template>
@@ -252,30 +252,34 @@ const customCols = [{ columnName: 'a', columnComment: 'A' }]
     const tmplMatch = src.match(/<template>([\s\S]*?)<\/template>/);
     const tmpl = tmplMatch ? tmplMatch[1] : '';
     let pass = true;
-    if (/prop_treeTableName\.startsWith/.test(script)) {
-      console.error('[FAIL] script 中 prop_treeTableName.startsWith 缺 .value');
+    if (!/function\s+createLcListRuntime\b/.test(script)) {
+      console.error('[FAIL] 未见内联 createLcListRuntime');
       pass = false;
     }
-    if (!/treeSource\.startsWith/.test(script) && !/prop_treeTableName\.value\.startsWith/.test(script)) {
-      console.error('[FAIL] script 中未见 treeSource.startsWith 或 prop_treeTableName.value.startsWith');
+    if (!/const\s+lc_lclist_1\s*=\s*createLcListRuntime\s*\(/.test(script)) {
+      console.error('[FAIL] 未见顶层 const lc_lclist_1 = createLcListRuntime');
       pass = false;
     }
-    if (/listColumns\.value\s*=\s*[^\n;]*prop_customColumns\s*[;\n]/.test(script)
-      && !/listColumns\.value\s*=\s*[^\n;]*prop_customColumns\.value/.test(script)) {
-      console.error('[FAIL] listColumns 赋值为整个 Ref，未取 .value');
+    if (!/get\s+customColumns\s*\(\)\s*\{\s*return\s+__unpackNormalizeProp\("customColumns",\s*customCols\)/.test(script)) {
+      console.error('[FAIL] customColumns 未以 getter+normalize 注入 opts');
       pass = false;
     }
-    if (!/listColumns\.value\s*=\s*[^\n;]*prop_customColumns\.value/.test(script)) {
-      console.error('[FAIL] 未见 listColumns.value = ...prop_customColumns.value');
+    // 左树逻辑在工厂内：须能读到 treeTableName / startsWith
+    if (!/treeSource\.startsWith/.test(script) && !/o\(['"]treeTableName['"]\)/.test(script)) {
+      console.error('[FAIL] runtime 中未见 treeTableName / treeSource.startsWith');
       pass = false;
     }
-    // template 应把裸 showTree 改成 prop_showTree，且不加 .value
-    if (!/prop_showTree/.test(tmpl)) {
-      console.error('[FAIL] template 未将裸 prop showTree 改写为 prop_showTree');
+    // template 对象绑定：裸 showTree → lc_lclist_1.showTree
+    if (!/lc_lclist_1\.showTree/.test(tmpl)) {
+      console.error('[FAIL] template 未将裸 prop showTree 改写为 lc_lclist_1.showTree');
       pass = false;
     }
-    if (/prop_showTree\.value/.test(tmpl)) {
-      console.error('[FAIL] template 中不应出现 prop_showTree.value');
+    if (/prop_showTree\.value/.test(tmpl) || /lc_lclist_1\.showTree\.value/.test(tmpl)) {
+      console.error('[FAIL] template 中不应出现 showTree.value');
+      pass = false;
+    }
+    if (/const\s+lc_lclist_1_getList\s*=/.test(script)) {
+      console.error('[FAIL] 不应再生成扁平业务函数 lc_lclist_1_getList');
       pass = false;
     }
     // 标准模式补高度链：解包 wrapper 透传 height，表格区内滚，避免分页被宿主 overflow:hidden 裁切
@@ -284,7 +288,7 @@ const customCols = [{ columnName: 'a', columnComment: 'A' }]
       console.error('[FAIL] lc-list 解包缺少标准模式高度链/内滚样式');
       pass = false;
     }
-    if (pass) console.log('[OK] script .value + template 裸 prop 改写正确（含高度链）');
+    if (pass) console.log('[OK] runtime 工厂 + opts getter + template 对象绑定（含高度链）');
     ok = ok && pass;
   }
 }
@@ -361,15 +365,19 @@ const recordId = ref('123')
       console.error('[FAIL] 未见 __unpackNormalizeProp');
       pass = false;
     }
-    if (!/prop_id\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\(["']id["'],\s*recordId\)/.test(script)) {
-      console.error('[FAIL] prop_id 未 normalize');
+    if (!/get\s+id\s*\(\)\s*\{\s*return\s+__unpackNormalizeProp\(["']id["'],\s*recordId\)/.test(script)) {
+      console.error('[FAIL] opts.id getter 未 normalize');
       pass = false;
     }
     if (!/immediate:\s*true/.test(script)) {
       console.error('[FAIL] innerMode watch 缺少 immediate');
       pass = false;
     }
-    if (pass) console.log('[OK] 动态 id prop 已 normalize');
+    if (!/const\s+lc_lcform_1\s*=\s*createLcFormRuntime/.test(script)) {
+      console.error('[FAIL] 未见 createLcFormRuntime 实例');
+      pass = false;
+    }
+    if (pass) console.log('[OK] 动态 id opts getter 已 normalize');
     ok = ok && pass;
   }
 }
@@ -387,7 +395,7 @@ const formMode = computed(() => 'view')
 `;
   const r = unpackVueSource(formNoMode);
   const script = (r.vueSource.match(/<script setup>([\s\S]*?)<\/script>/) || [])[1] || '';
-  const pass = r.unpacked && /prop_mode\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\(["']mode["']/.test(script)
+  const pass = r.unpacked && /get\s+mode\s*\(\)\s*\{\s*return\s+__unpackNormalizeProp\(["']mode["']/.test(script)
     && /typeof formMode/.test(script);
   if (!pass) {
     console.error('[FAIL] 未传 mode 时未从 formMode 推断');
@@ -418,7 +426,7 @@ const formMode = computed(() => props.mode || route.query.mode || 'add')
   const r = unpackVueSource(formExtraData);
   const script = (r.vueSource.match(/<script setup>([\s\S]*?)<\/script>/) || [])[1] || '';
   const pass = r.unpacked
-    && /prop_extraData\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\(["']extraData["']/.test(script)
+    && /get\s+extraData\s*\(\)\s*\{\s*return\s+__unpackNormalizeProp\(["']extraData["']/.test(script)
     && /props\.extraData/.test(script)
     && !/__unpackNormalizeProp\("extraData", extraData\)/.test(script);
   if (!pass) {
@@ -509,18 +517,7 @@ const activeId = ref('1')
     pass = false;
   } else {
     const src = r.vueSource;
-    if (/<lc-relate-form-list[\s>]/i.test(src)) {
-      console.error('[FAIL] 解包后仍含 <lc-relate-form-list>');
-      pass = false;
-    }
-    if (/<lc-form[\s>]/i.test(src)) {
-      console.error('[FAIL] 解包后仍含 <lc-form>（嵌套未二次解包）');
-      pass = false;
-    }
-    if (/<lc-list[\s>]/i.test(src)) {
-      console.error('[FAIL] 解包后仍含 <lc-list>（嵌套未二次解包）');
-      pass = false;
-    }
+    // 宿主层 relate + 表单「相关信息」内第 2 层 relate 均应解包；禁止第 3 层
     if (!/解包自 lc-relate-form-list/.test(src)) {
       console.error('[FAIL] 未见 relate-form-list 解包脚本段');
       pass = false;
@@ -537,12 +534,20 @@ const activeId = ref('1')
       console.error('[FAIL] 未见 lc-form/lc-list 二次解包脚本段');
       pass = false;
     }
+    if (!/lc_lcrelateformlist_2/.test(src) || !/data-relate-unpack-depth="2"/.test(src)) {
+      console.error('[FAIL] 表单内嵌套 relate 应解包为第 2 层 lc_lcrelateformlist_2');
+      pass = false;
+    }
+    if (/lc_lcrelateformlist_3/.test(src) || /data-relate-unpack-depth="3"/.test(src)) {
+      console.error('[FAIL] 不应出现第 3 层 relate 解包');
+      pass = false;
+    }
     if (/v-else-if="!lc_lcrelateformlist[^"]*fieldConfigs\.length === 0"/.test(src)) {
       console.error('[FAIL] tabs 解包后 empty-wrapper 仍为 v-else-if（会破坏 Vue 条件链）');
       pass = false;
     }
     if (pass) {
-      console.log('[OK] relate-form-list 嵌套 lc-form/lc-list 已二次解包, count=', r.count);
+      console.log('[OK] relate 两层解包（宿主+相关信息），无第 3 层, count=', r.count);
     }
   }
   ok = ok && pass;
@@ -568,8 +573,17 @@ const activeId = ref('1')
     pass = false;
   } else {
     const src = r.vueSource;
-    if (/<lc-relate-form-list[\s>]/i.test(src)) {
-      console.error('[FAIL] 解包后仍含 <lc-relate-form-list>');
+    // 宿主层已解包；表单内第 2 层 relate 也应解包；禁止第 3 层
+    if (!/<!--\s*LC_BLOCK:\s*lc_lcrelateformlist_1\s*-->/.test(src)) {
+      console.error('[FAIL] 宿主 relate 未解包');
+      pass = false;
+    }
+    if (!/lc_lcrelateformlist_2/.test(src)) {
+      console.error('[FAIL] 表单内嵌套 relate 应解包为第 2 层');
+      pass = false;
+    }
+    if (/lc_lcrelateformlist_3/.test(src)) {
+      console.error('[FAIL] 不应解包出第 3 层 relate 实例');
       pass = false;
     }
     if (!/relate-split-layout/.test(src)) {
@@ -584,11 +598,20 @@ const activeId = ref('1')
       console.error('[FAIL] 解包后缺少嵌套顶部 el-menu 导航');
       pass = false;
     }
+    const topMenuChunk = (src.match(/relate-nav-panel--top[\s\S]*?<\/aside>/) || [])[0] || '';
+    if (!/el-sub-menu/.test(topMenuChunk) || !/navGroups/.test(topMenuChunk)) {
+      console.error('[FAIL] 顶部导航应保留 el-sub-menu 分组');
+      pass = false;
+    }
+    if (!/onTopNavGroupOpen|@open="\w*onTopNavGroupOpen"/.test(src)) {
+      console.error('[FAIL] 顶部导航缺少分组 open 时切换内容的处理');
+      pass = false;
+    }
     if (!/selectNavField/.test(src)) {
       console.error('[FAIL] 解包后缺少 selectNavField 切换方法');
       pass = false;
     }
-    if (pass) console.log('[OK] 左右分栏 + 嵌套顶部菜单结构已解包');
+    if (pass) console.log('[OK] 左右分栏 + 嵌套顶部分组菜单结构已解包');
   }
   ok = ok && pass;
 }
@@ -631,30 +654,33 @@ console.log('\n==================== 静态元数据内联 ====================')
   // lc-form：列数据写死进源码（共享常量），且不再出现 getBusinessColumns 调用
   const formHost = `<template><div><lc-form table-name="doc_order" mode="add" /></div></template><script setup></script>`;
   const rForm = unpackVueSource(formHost, tableMetadata);
-  const formBlock = rForm.vueSource.match(/解包自 lc-form[\s\S]*/)?.[0] || '';
+  const formInstBlock = rForm.vueSource.match(/\/\/ --- 解包自 lc-form[\s\S]*?(?=\/\/ --- 解包自|\n<\/script>|$)/)?.[0] || '';
   let pass = rForm.unpacked
     && /const\s+__unpackColumns_doc_order\s*=/.test(rForm.vueSource)
     && /"columnName":"name"/.test(rForm.vueSource)
-    && /__unpackColumns_doc_order/.test(formBlock)
-    && !/getBusinessColumns/.test(rForm.vueSource);
+    && /staticColumns:\s*__unpackColumns_doc_order/.test(formInstBlock)
+    && /const\s+lc_lcform_1\s*=\s*createLcFormRuntime/.test(formInstBlock)
+    && !/await\s+\w*metadataStore\.getBusinessColumns/.test(formInstBlock);
   if (!pass) {
-    console.error('[FAIL] lc-form 未写死静态 columns（仍含 getBusinessColumns）');
+    console.error('[FAIL] lc-form 未写死静态 columns（opts.staticColumns）');
     ok = false;
   } else {
     console.log('[OK] lc-form 已写死静态 columns，无 getBusinessColumns 调用');
   }
 
-  // lc-list：同上
+  // lc-list：opts.staticColumns 引用共享常量；工厂内仍可有 getBusinessColumns 定义
   const listHost = `<template><div><lc-list table-name="doc_order" /></div></template><script setup></script>`;
   const rList = unpackVueSource(listHost, tableMetadata);
-  const listBlock = rList.vueSource.match(/解包自 lc-list[\s\S]*/)?.[0] || '';
+  const listBlock = rList.vueSource.match(/\/\/ --- 解包自 lc-list[\s\S]*?(?=\/\/ --- 解包自|\n<\/script>|$)/)?.[0] || '';
   pass = rList.unpacked
     && /const\s+__unpackColumns_doc_order\s*=/.test(rList.vueSource)
     && /"columnName":"name"/.test(rList.vueSource)
-    && /__unpackColumns_doc_order/.test(listBlock)
-    && !/getBusinessColumns/.test(rList.vueSource);
+    && /staticColumns:\s*__unpackColumns_doc_order/.test(listBlock)
+    && /instanceId:\s*["']lc_lclist_1["']/.test(listBlock)
+    && /const\s+lc_lclist_1\s*=\s*createLcListRuntime/.test(listBlock)
+    && !/await\s+\w*metadataStore\.getBusinessColumns/.test(listBlock);
   if (!pass) {
-    console.error('[FAIL] lc-list 未写死静态 columns（仍含 getBusinessColumns）');
+    console.error('[FAIL] lc-list 未写死静态 columns（opts.staticColumns）');
     ok = false;
   } else {
     console.log('[OK] lc-list 已写死静态 columns，无 getBusinessColumns 调用');
@@ -663,11 +689,11 @@ console.log('\n==================== 静态元数据内联 ====================')
   // lc-list 动态 :table-name：表名由上游主表提供，仍应写死
   const listDynHost = `<template><div><lc-list :table-name="tbl" /></div></template><script setup>import { ref } from 'vue'; const tbl = ref('doc_order')</script>`;
   const rListDyn = unpackVueSource(listDynHost, tableMetadata);
-  const listDynBlock = rListDyn.vueSource.match(/解包自 lc-list[\s\S]*/)?.[0] || '';
+  const listDynBlock = rListDyn.vueSource.match(/\/\/ --- 解包自 lc-list[\s\S]*?(?=\/\/ --- 解包自|\n<\/script>|$)/)?.[0] || '';
   pass = rListDyn.unpacked
     && /"columnName":"name"/.test(rListDyn.vueSource)
-    && /__unpackColumns_doc_order/.test(listDynBlock)
-    && !/getBusinessColumns/.test(rListDyn.vueSource);
+    && /staticColumns:\s*__unpackColumns_doc_order/.test(listDynBlock)
+    && !/await\s+\w*metadataStore\.getBusinessColumns/.test(listDynBlock);
   if (!pass) {
     console.error('[FAIL] lc-list 动态 :table-name 未按主表写死');
     ok = false;
@@ -675,14 +701,14 @@ console.log('\n==================== 静态元数据内联 ====================')
     console.log('[OK] lc-list 动态 :table-name 已按主表写死');
   }
 
-  // lc-list customColumns：仍需写死（LcList 在 tableName 模式下仍会调 getBusinessColumns）
+  // lc-list customColumns：仍需写死（消除 businessSimple）
   const listCustomHost = `<template><div><lc-list table-name="doc_order" :custom-columns="myCols" /></div></template><script setup>import { ref } from 'vue'; const myCols = ref([])</script>`;
   const rListCustom = unpackVueSource(listCustomHost, tableMetadata);
-  const listCustomBlock = rListCustom.vueSource.match(/解包自 lc-list[\s\S]*/)?.[0] || '';
+  const listCustomBlock = rListCustom.vueSource.match(/\/\/ --- 解包自 lc-list[\s\S]*?(?=\/\/ --- 解包自|\n<\/script>|$)/)?.[0] || '';
   if (rListCustom.unpacked
       && /"columnName":"name"/.test(rListCustom.vueSource)
-      && /__unpackColumns_doc_order/.test(listCustomBlock)
-      && !/getBusinessColumns/.test(rListCustom.vueSource)) {
+      && /staticColumns:\s*__unpackColumns_doc_order/.test(listCustomBlock)
+      && !/await\s+\w*metadataStore\.getBusinessColumns/.test(listCustomBlock)) {
     console.log('[OK] lc-list customColumns 仍按主表写死，消除 businessSimple');
   } else {
     console.error('[FAIL] lc-list customColumns 也应写死 getBusinessColumns');
@@ -703,7 +729,7 @@ console.log('\n==================== 静态元数据内联 ====================')
   }
 
   // relate（tabs 默认）内层 lc-form/lc-list 指向子表（:table-name="activeField.relate"），
-  // form 改读 subColumns；list 保留 getBusinessColumns + tableName watch（共享面板无 :key 重挂载）
+  // form 改读 subColumns；list 走 createLcListRuntime + 动态 tableName（工厂内 watch）
   const rNest = unpackVueSource(relateHost, tableMetadata);
   const nestedFormMatch = rNest.vueSource.match(/\/\/ --- 解包自 lc-form[\s\S]*?(?=\/\/ --- 解包自|\n<\/script>|$)/);
   const nestedListMatch = rNest.vueSource.match(/\/\/ --- 解包自 lc-list[\s\S]*?(?=\/\/ --- 解包自|\n<\/script>|$)/);
@@ -721,7 +747,7 @@ console.log('\n==================== 静态元数据内联 ====================')
     console.log('[OK] relate 内层 lc-form 改用 activeField.subColumns，无 getBusinessColumns');
   }
   // 模板 activeField.relate 迁入 script 须显式 .value，否则提交 URL 为 /lowCode/data/undefined → 模型不存在
-  pass = /prop_tableName\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\("tableName",\s*lc_lcrelateformlist_\d+_activeField\.value\?\.relate\)/.test(nestedFormBlock)
+  pass = /get\s+tableName\s*\(\)\s*\{\s*return\s+__unpackNormalizeProp\("tableName",\s*lc_lcrelateformlist_\d+_activeField\.value\?\.relate\)/.test(nestedFormBlock)
     && /extraFormDataForField\(lc_lcrelateformlist_\d+_activeField\.value\)/.test(nestedFormBlock);
   if (!pass) {
     console.error('[FAIL] relate 内层 lc-form 的 tableName/extraData 须用 activeField.value');
@@ -730,17 +756,17 @@ console.log('\n==================== 静态元数据内联 ====================')
     console.log('[OK] relate 内层 lc-form tableName/extraData 使用 activeField.value');
   }
   pass = /解包自 lc-list/.test(rNest.vueSource)
-    && /getBusinessColumns\s*\(\s*lc_lclist_\d+_prop_tableName\.value\s*\)/.test(nestedListBlock)
-    && /watch\(\s*\(\)\s*=>\s*lc_lclist_\d+_prop_tableName\.value/.test(nestedListBlock)
-    && !/\([^)]*activeField(?:\.value)?\?\.subColumns\s*\|\|\s*\[\s*\]\s*\)/.test(nestedListBlock)
+    && /const\s+lc_lclist_\d+\s*=\s*createLcListRuntime/.test(nestedListBlock)
+    && /get\s+tableName\s*\(\)\s*\{\s*return\s+__unpackNormalizeProp\("tableName",\s*lc_lcrelateformlist_\d+_activeField\.value\?\.relate\)/.test(nestedListBlock)
+    && /watch\(\s*\(\)\s*=>\s*o\(['"]tableName['"]\)/.test(rNest.vueSource)
     && !/"columnName":"name"/.test(nestedListBlock);
   if (!pass) {
-    console.error('[FAIL] relate 内层子表 lc-list 应保留 getBusinessColumns(prop_tableName) 并注入 tableName watch');
+    console.error('[FAIL] relate 内层子表 lc-list 应 createLcListRuntime + 动态 tableName，工厂含 tableName watch');
     ok = false;
   } else {
-    console.log('[OK] relate 内层 lc-list 保留 getBusinessColumns + tableName watch');
+    console.log('[OK] relate 内层 lc-list 使用 createLcListRuntime + tableName watch');
   }
-  pass = /prop_tableName\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\("tableName",\s*lc_lcrelateformlist_\d+_activeField\.value\?\.relate\)/.test(nestedListBlock)
+  pass = /get\s+tableName\s*\(\)\s*\{\s*return\s+__unpackNormalizeProp\("tableName",\s*lc_lcrelateformlist_\d+_activeField\.value\?\.relate\)/.test(nestedListBlock)
     && /extraFormDataForField\(lc_lcrelateformlist_\d+_activeField\.value\)/.test(nestedListBlock);
   if (!pass) {
     console.error('[FAIL] relate 内层 lc-list 的 tableName/extraFormData 须用 activeField.value');
@@ -752,19 +778,20 @@ console.log('\n==================== 静态元数据内联 ====================')
   // 顶层 form/list：有 columns 时 template 字段静态展开
   const formTmpl = (rForm.vueSource.match(/<template>([\s\S]*)<\/template>\s*<script/) || ['', ''])[1];
   const listTmpl = (rList.vueSource.match(/<template>([\s\S]*)<\/template>\s*<script/) || ['', ''])[1];
-  pass = !/v-for="col in lc_lcform_\d+_activeColumns"/.test(formTmpl)
+  pass = !/v-for="col in lc_lcform_\d+(?:_|\.)activeColumns"/.test(formTmpl)
     && /label="名称"/.test(formTmpl)
     && /prop="name"/.test(formTmpl)
-    && /v-model="lc_lcform_\d+_form\.name"/.test(formTmpl);
+    && /v-model="lc_lcform_\d+\.form\.name"/.test(formTmpl);
   if (!pass) {
     console.error('[FAIL] lc-form 应静态展开 activeColumns（字面量 label/prop/v-model）');
     ok = false;
   } else {
     console.log('[OK] lc-form 已静态展开表单字段');
   }
-  pass = !/v-for="col in[^"]*lc_lclist_\d+_listColumns/.test(listTmpl)
+  pass = !/v-for="col in[^"]*lc_lclist_\d+(?:_|\\.)listColumns/.test(listTmpl)
     && /label="名称"/.test(listTmpl)
-    && /prop="name"/.test(listTmpl);
+    && /prop="name"/.test(listTmpl)
+    && /lc_lclist_1\./.test(listTmpl);
   if (!pass) {
     console.error('[FAIL] lc-list 应静态展开 listColumns');
     ok = false;
@@ -818,16 +845,76 @@ console.log('\n==================== relateFields 拆面板+字段展开 ========
       console.log('[OK] relateFields 已拆面板，子表 form/list 字段已展开，保留 getRelateFields');
     }
     // 嵌套 lc-list 的 defaultQueryParams 须解包 prop_tableName / currentMainId，避免关联查询传 Ref
-    pass = /prop_defaultQueryParams\s*=\s*computed\(\(\)\s*=>\s*__unpackNormalizeProp\("defaultQueryParams",\s*\{[^}]*relateMainTable:\s*lc_lcrelateformlist_\d+_prop_tableName\.value[^}]*relateMainId:\s*lc_lcrelateformlist_\d+_currentMainId\.value/s.test(rSplit.vueSource);
+    pass = /get\s+defaultQueryParams\s*\(\)\s*\{\s*return\s+__unpackNormalizeProp\("defaultQueryParams",\s*\{[^}]*relateMainTable:\s*lc_lcrelateformlist_\d+_prop_tableName\.value[^}]*relateMainId:\s*lc_lcrelateformlist_\d+_currentMainId\.value/s.test(rSplit.vueSource);
     if (!pass) {
       console.error('[FAIL] 嵌套 lc-list defaultQueryParams 须使用 prop_tableName.value / currentMainId.value');
-      const m = rSplit.vueSource.match(/prop_defaultQueryParams[\s\S]{0,400}/);
+      const m = rSplit.vueSource.match(/defaultQueryParams[\s\S]{0,400}/);
       if (m) console.error('--- snippet ---\n' + m[0]);
       ok = false;
     } else {
       console.log('[OK] 嵌套 lc-list defaultQueryParams 已解包 Ref');
     }
   }
+}
+
+// 多实例 relate：各自按 tableName 过滤 relateFields，禁止嵌套实例吃到主表/全局面板
+console.log('\n==================== relateFields 按实例表过滤 ====================');
+{
+  const host = `<template>
+  <div>
+    <lc-relate-form-list table-name="main_tbl" :id="activeId" />
+    <lc-relate-form-list table-name="child_a" :id="childId" nav-position="top" />
+  </div>
+</template>
+<script setup>
+import { ref } from 'vue'
+const activeId = ref('1')
+const childId = ref('2')
+</script>`;
+  const meta = {
+    mainTableName: 'main_tbl',
+    columns: {
+      main_tbl: [
+        { columnName: 'rel_a', columnComment: '关联A', componentType: 'input-relate', relate: 'child_a', selectLimit: 1, isInsert: 1, isEdit: 1, isDetail: 1, sortOrder: 1 }
+      ],
+      child_a: [
+        { columnName: 'rel_b1', columnComment: '子1', componentType: 'input-relate', relate: 'child_b', selectLimit: 1, isInsert: 1, isEdit: 1, isDetail: 1, sortOrder: 1 },
+        { columnName: 'rel_b2', columnComment: '子2', componentType: 'input-relate', relate: 'child_c', selectLimit: 1, isInsert: 1, isEdit: 1, isDetail: 1, sortOrder: 2 }
+      ],
+      child_b: [{ columnName: 'n', columnComment: '名', componentType: 'input-text', isInsert: 1, isEdit: 1, isDetail: 1, sortOrder: 1 }],
+      child_c: [{ columnName: 'n', columnComment: '名', componentType: 'input-text', isInsert: 1, isEdit: 1, isDetail: 1, sortOrder: 1 }]
+    },
+    relateFields: [
+      { columnName: 'rel_a', relate: 'child_a', selectLimit: 1 },
+      { columnName: 'rel_b1', relate: 'child_b', selectLimit: 1 },
+      { columnName: 'rel_b2', relate: 'child_c', selectLimit: 1 }
+    ]
+  };
+  let pass = true;
+  try {
+    const r = unpackVueSource(host, meta);
+    const panelRe = /v-if="(lc_lcrelateformlist_\d+_activeTab) === '([^']+)'"\s+class="tab-content-pane/g;
+    const byInst = { 1: new Set(), 2: new Set() };
+    for (const m of r.vueSource.matchAll(panelRe)) {
+      const inst = m[1].includes('_1_') ? 1 : m[1].includes('_2_') ? 2 : 0;
+      if (inst) byInst[inst].add(m[2]);
+    }
+    const u1 = [...byInst[1]];
+    const u2 = [...byInst[2]];
+    if (u1.join(',') !== 'rel_a') {
+      console.error('[FAIL] 主表 relate 面板应仅 rel_a，实际=', u1);
+      pass = false;
+    }
+    if (u2.includes('rel_a') || !(u2.includes('rel_b1') && u2.includes('rel_b2'))) {
+      console.error('[FAIL] 嵌套 relate 面板应仅 rel_b1/rel_b2，实际=', u2);
+      pass = false;
+    }
+  } catch (e) {
+    console.error('[FAIL] relateFields 按实例过滤异常:', e.message || e);
+    pass = false;
+  }
+  if (pass) console.log('[OK] 多实例 relateFields 已按 tableName 过滤');
+  ok = ok && pass;
 }
 
 // W4 回退场景：共享 activeField form 仍含 activeColumns v-for → finalize 按 tab 展开
@@ -970,7 +1057,7 @@ console.log('\n==================== formModeVisible 瘦身 ===================='
     meta
   );
   const tmpl = (r.vueSource.match(/<template>([\s\S]*)<\/template>/) || ['', ''])[1];
-  if (/\? true : \(lc_lcform_\d+_innerMode === 'edit'/.test(tmpl)) {
+  if (/\? true : \(lc_lcform_\d+(?:_|\.)innerMode === 'edit'/.test(tmpl)) {
     console.error('[FAIL] 解包产物不应再含恒真 mode 三元式');
     pass = false;
   }
@@ -978,7 +1065,7 @@ console.log('\n==================== formModeVisible 瘦身 ===================='
     console.error('[FAIL] 解包后字段缺失');
     pass = false;
   }
-  if (!/v-if="!\(lc_lcform_\d+_innerMode === 'edit'/.test(tmpl)) {
+  if (!/v-if="!\(lc_lcform_\d+(?:_|\.)innerMode === 'edit'/.test(tmpl)) {
     console.error('[FAIL] 仅新增字段应保留短 v-if');
     pass = false;
   }
@@ -1073,27 +1160,26 @@ const lc_lclist_1_getButtonTypes = (normalizedButtons) => [];
     meta
   );
   const src = r.vueSource;
-  if (!/function\s+__unpackGetLabel\b/.test(src)) {
-    console.error('[FAIL] 解包产物应注入 __unpackGetLabel');
+  // P2：form/list 均走 runtime，不再注入实例 getLabel 别名
+  if (/lc_lcform_1_getLabel\s*=\s*__unpackGetLabel/.test(src)) {
+    console.error('[FAIL] form 不应再生成扁平 getLabel 别名');
     pass = false;
   }
-  if ((src.match(/function\s+__unpackGetLabel\b/g) || []).length !== 1) {
-    console.error('[FAIL] 共享 helper 应只注入一次');
+  if (/lc_lclist_1_getLabel\s*=\s*__unpackGetLabel/.test(src)) {
+    console.error('[FAIL] list 不应再生成扁平 getLabel 别名');
     pass = false;
   }
-  if (!/lc_lcform_1_getLabel\s*=\s*__unpackGetLabel/.test(src)) {
-    console.error('[FAIL] form 实例 getLabel 应为别名');
+  if (!/const\s+lc_lcform_1\s*=\s*createLcFormRuntime/.test(src)) {
+    console.error('[FAIL] form 应使用 createLcFormRuntime');
     pass = false;
   }
-  if (!/lc_lclist_1_getLabel\s*=\s*__unpackGetLabel/.test(src)) {
-    console.error('[FAIL] list 实例 getLabel 应为别名');
+  if (!/const\s+lc_lclist_1\s*=\s*createLcListRuntime/.test(src)) {
+    console.error('[FAIL] list 应使用 createLcListRuntime');
     pass = false;
   }
-  // 不应残留完整 getLabel 函数体（options.length === 0 那段）
   const getLabelBodies = (src.match(/options\.length === 0 \|\| value === undefined/g) || []).length;
-  if (getLabelBodies !== 1) {
-    // 仅共享实现里有一份
-    console.error('[FAIL] getLabel 函数体应只保留共享一份, got', getLabelBodies);
+  if (getLabelBodies !== 2) {
+    console.error('[FAIL] getLabel 函数体应为 form+list runtime 各一份, got', getLabelBodies);
     pass = false;
   }
   if (!UNPACK_SHARED_HELPERS.includes('__unpackOmitEmptyQueryValues')) {
@@ -1155,6 +1241,10 @@ console.log('\n==================== 列元数据按表共享 ===================
   if (/await\s+lc_lcform_1_metadataStore\.getBusinessColumns/.test(src)
       || /await\s+lc_lclist_1_metadataStore\.getBusinessColumns/.test(src)) {
     console.error('[FAIL] 不应残留 getBusinessColumns');
+    pass = false;
+  }
+  if (!/staticColumns:\s*__unpackColumns_doc_share/.test(src)) {
+    console.error('[FAIL] list 应以 staticColumns 引用共享列常量');
     pass = false;
   }
 
@@ -1250,13 +1340,21 @@ console.log('\n==================== RelatedField 整行 span ===================
 console.log('\n==================== relate 内层 list 查询区门控 / tableName watch ====================');
 {
   let pass = true;
-  const gated = '<el-form v-if="lc_lclist_1_showSearch && lc_lclist_1_queryColumns.length > 0" class="query-form">';
-  const relaxed = relaxStaticQueryFormVisibility(gated, 'lc_lclist_1_');
-  if (relaxed !== '<el-form v-if="lc_lclist_1_showSearch" class="query-form">') {
+  const gated = '<el-form v-if="lc_lclist_1.showSearch && lc_lclist_1.queryColumns.length > 0" class="query-form">';
+  const relaxed = relaxStaticQueryFormVisibility(gated, 'lc_lclist_1');
+  if (relaxed !== '<el-form v-if="lc_lclist_1.showSearch" class="query-form">') {
     console.error('[FAIL] relaxStaticQueryFormVisibility 未去掉 queryColumns.length 门控:', relaxed);
     pass = false;
   }
+  // 兼容历史扁平输入 → 统一输出对象形态
+  const gatedFlat = '<el-form v-if="lc_lclist_1_showSearch && lc_lclist_1_queryColumns.length > 0" class="query-form">';
+  const relaxedFlat = relaxStaticQueryFormVisibility(gatedFlat, 'lc_lclist_1_');
+  if (relaxedFlat !== '<el-form v-if="lc_lclist_1.showSearch" class="query-form">') {
+    console.error('[FAIL] 扁平前缀输入也应放宽为对象形态:', relaxedFlat);
+    pass = false;
+  }
 
+  // 历史扁平 injectNestedRelateColumns 辅助仍可用（form 路径）
   const listBody = `
 const lc_lclist_1_prop_tableName = computed(() => __unpackNormalizeProp("tableName", lc_lcrelateformlist_1_activeField.value?.relate));
 const lc_lclist_1_loadMetadata = async () => {};
@@ -1287,6 +1385,273 @@ const columnsData = await lc_lcform_1_metadataStore.getBusinessColumns(lc_lcform
   }
 
   if (pass) console.log('[OK] 查询区门控放宽 + list tableName watch + form 仍用 subColumns');
+  ok = ok && pass;
+}
+
+console.log('\n==================== P1 双 list 单工厂 / 对象绑定 ====================');
+{
+  const host = `<template><div>
+    <lc-list table-name="doc_a" />
+    <lc-list table-name="doc_b" />
+  </div></template><script setup></script>`;
+  const meta = {
+    mainTableName: 'doc_a',
+    columns: {
+      doc_a: [{ columnName: 'a', columnComment: 'A', isList: 1, isQuery: 1, sortOrder: 1 }],
+      doc_b: [{ columnName: 'b', columnComment: 'B', isList: 1, isQuery: 1, sortOrder: 1 }],
+    },
+  };
+  const r = unpackVueSource(host, meta);
+  const { parse: parseSfc } = require('@vue/compiler-sfc');
+  const { descriptor } = parseSfc(r.vueSource, { filename: 'Page.vue' });
+  const script = (descriptor.scriptSetup && descriptor.scriptSetup.content) || '';
+  const tmpl = (descriptor.template && descriptor.template.content) || '';
+  let pass = r.unpacked;
+  const factoryCount = (script.match(/function\s+createLcListRuntime\b/g) || []).length;
+  if (factoryCount !== 1) {
+    console.error('[FAIL] function createLcListRuntime 应恰好 1 次, got', factoryCount);
+    pass = false;
+  }
+  if (!/const\s+lc_lclist_1\s*=\s*createLcListRuntime\s*\(/.test(script)
+      || !/const\s+lc_lclist_2\s*=\s*createLcListRuntime\s*\(/.test(script)) {
+    console.error('[FAIL] 应有两处顶层 const lc_lclist_N = createLcListRuntime');
+    pass = false;
+  }
+  const callIdx = script.search(/const\s+lc_lclist_1\s*=\s*createLcListRuntime/);
+  const before = script.slice(0, callIdx);
+  if (/onMounted\s*\(\s*(?:async\s*)?\(\s*\)\s*=>\s*\{[^}]*$/.test(before.replace(/\n/g, ' '))) {
+    console.error('[FAIL] createLcListRuntime 调用疑似包在 onMounted 内');
+    pass = false;
+  }
+  if (!/instanceId:\s*["']lc_lclist_1["']/.test(script) || !/staticColumns:\s*__unpackColumns_doc_a/.test(script)) {
+    console.error('[FAIL] 实例1 opts 应含 instanceId + staticColumns');
+    pass = false;
+  }
+  if (!/instanceId:\s*["']lc_lclist_2["']/.test(script) || !/staticColumns:\s*__unpackColumns_doc_b/.test(script)) {
+    console.error('[FAIL] 实例2 opts 应含 instanceId + staticColumns');
+    pass = false;
+  }
+  if (!/lc_lclist_1\./.test(tmpl) || !/lc_lclist_2\./.test(tmpl)) {
+    console.error('[FAIL] 模板应出现 lc_lclist_N. 对象绑定');
+    pass = false;
+  }
+  if (/const\s+lc_lclist_1_getList\s*=/.test(script) || /lc_lclist_1_queryParams\b/.test(tmpl)) {
+    console.error('[FAIL] 不应再出现扁平前缀业务绑定');
+    pass = false;
+  }
+  if (/from\s+['"][^'"]*createLcListRuntime/.test(script)) {
+    console.error('[FAIL] 页面不得 import createLcListRuntime');
+    pass = false;
+  }
+  if (pass) console.log('[OK] 双 list：单工厂 + 两实例顶层调用 + staticColumns + 对象绑定');
+  ok = ok && pass;
+}
+
+
+console.log('\n==================== P2 双 form 单工厂 / 对象绑定 ====================');
+{
+  const host = `<template><div>
+    <lc-form table-name="doc_a" mode="add" />
+    <lc-form table-name="doc_b" mode="edit" />
+  </div></template><script setup></script>`;
+  const meta = {
+    mainTableName: 'doc_a',
+    columns: {
+      doc_a: [{ columnName: 'a', columnComment: 'A', isInsert: 1, isDetail: 1, sortOrder: 1 }],
+      doc_b: [{ columnName: 'b', columnComment: 'B', isInsert: 1, isDetail: 1, sortOrder: 1 }],
+    },
+  };
+  const r = unpackVueSource(host, meta);
+  const { parse: parseSfc } = require('@vue/compiler-sfc');
+  const { descriptor } = parseSfc(r.vueSource, { filename: 'Page.vue' });
+  const script = (descriptor.scriptSetup && descriptor.scriptSetup.content) || '';
+  const tmpl = (descriptor.template && descriptor.template.content) || '';
+  let pass = r.unpacked;
+  const factoryCount = (script.match(/function\s+createLcFormRuntime\b/g) || []).length;
+  if (factoryCount !== 1) {
+    console.error('[FAIL] function createLcFormRuntime 应恰好 1 次, got', factoryCount);
+    pass = false;
+  }
+  if (!/const\s+lc_lcform_1\s*=\s*createLcFormRuntime\s*\(/.test(script)
+      || !/const\s+lc_lcform_2\s*=\s*createLcFormRuntime\s*\(/.test(script)) {
+    console.error('[FAIL] 应有两处顶层 const lc_lcform_N = createLcFormRuntime');
+    pass = false;
+  }
+  const callIdx = script.search(/const\s+lc_lcform_1\s*=\s*createLcFormRuntime/);
+  const before = script.slice(0, callIdx);
+  if (/onMounted\s*\(\s*(?:async\s*)?\(\s*\)\s*=>\s*\{[^}]*$/.test(before.replace(/\n/g, ' '))) {
+    console.error('[FAIL] createLcFormRuntime 调用疑似包在 onMounted 内');
+    pass = false;
+  }
+  if (!/staticColumns:\s*__unpackColumns_doc_a/.test(script)
+      || !/staticColumns:\s*__unpackColumns_doc_b/.test(script)) {
+    console.error('[FAIL] 双 form 均应含 staticColumns');
+    pass = false;
+  }
+  if (!/lc_lcform_1\./.test(tmpl) || !/lc_lcform_2\./.test(tmpl)) {
+    console.error('[FAIL] template 应为对象绑定 lc_lcform_N.*');
+    pass = false;
+  }
+  if (/from\s+['"][^'"]*createLcFormRuntime/.test(script)) {
+    console.error('[FAIL] 页面不得 import createLcFormRuntime');
+    pass = false;
+  }
+  if (pass) console.log('[OK] 双 form：单工厂 + 两实例顶层调用 + staticColumns + 对象绑定');
+  ok = ok && pass;
+}
+
+// P3: showTree 硬裁 + 页级并集
+console.log('\n==================== P3 showTree 硬裁与并集 ====================');
+{
+  const { parse: parseSfc } = require('@vue/compiler-sfc');
+  let pass = true;
+
+  const falseHost = `<template>
+  <div><lc-list table-name="t1" /></div>
+</template>
+<script setup>
+</script>`;
+  const rFalse = unpackVueSource(falseHost);
+  if (!rFalse.unpacked) {
+    console.error('[FAIL] P3 默认 showTree 未解包');
+    pass = false;
+  } else {
+    const { descriptor: d } = parseSfc(rFalse.vueSource, { filename: 'P3False.vue' });
+    const tmpl = d.template ? d.template.content : '';
+    const script = d.scriptSetup ? d.scriptSetup.content : '';
+    if (/<el-tree\b/.test(tmpl)) {
+      console.error('[FAIL] showTree 缺省(false) 模板仍含 <el-tree');
+      pass = false;
+    }
+    if (/lc-tree-aside|tree-toggle-handle/.test(tmpl)) {
+      console.error('[FAIL] showTree 缺省 模板仍含左树 DOM');
+      pass = false;
+    }
+    if (/loadTreeData|handleTreeNodeClick/.test(script)) {
+      console.error('[FAIL] 页内无树时工厂仍保留 tree 逻辑');
+      pass = false;
+    }
+  }
+
+  const trueHost = `<template>
+  <div><lc-list table-name="t1" :show-tree="true" tree-table-name="cat" /></div>
+</template>
+<script setup>
+</script>`;
+  const rTrue = unpackVueSource(trueHost);
+  if (!rTrue.unpacked) {
+    console.error('[FAIL] P3 showTree=true 未解包');
+    pass = false;
+  } else {
+    const { descriptor: d } = parseSfc(rTrue.vueSource, { filename: 'P3True.vue' });
+    const tmpl = d.template ? d.template.content : '';
+    const script = d.scriptSetup ? d.scriptSetup.content : '';
+    if (!/<el-tree\b/.test(tmpl)) {
+      console.error('[FAIL] showTree=true 模板缺少 <el-tree');
+      pass = false;
+    }
+    if (!/loadTreeData/.test(script) || !/handleTreeNodeClick/.test(script)) {
+      console.error('[FAIL] showTree=true 工厂缺少树逻辑');
+      pass = false;
+    }
+  }
+
+  const dualHost = `<template>
+  <div>
+    <lc-list table-name="t1" />
+    <lc-list table-name="t2" :show-tree="true" tree-table-name="cat" />
+  </div>
+</template>
+<script setup>
+</script>`;
+  const rDual = unpackVueSource(dualHost);
+  if (!rDual.unpacked) {
+    console.error('[FAIL] P3 双 list 未解包');
+    pass = false;
+  } else {
+    const { descriptor: d } = parseSfc(rDual.vueSource, { filename: 'P3Dual.vue' });
+    const tmpl = d.template ? d.template.content : '';
+    const script = d.scriptSetup ? d.scriptSetup.content : '';
+    const b1 = (tmpl.match(/<!-- LC_BLOCK: lc_lclist_1 -->[\s\S]*?<!-- \/LC_BLOCK -->/) || [])[0] || '';
+    const b2 = (tmpl.match(/<!-- LC_BLOCK: lc_lclist_2 -->[\s\S]*?<!-- \/LC_BLOCK -->/) || [])[0] || '';
+    if (/<el-tree\b/.test(b1)) {
+      console.error('[FAIL] 并集场景：false 实例模板不应含 el-tree');
+      pass = false;
+    }
+    if (!/<el-tree\b/.test(b2)) {
+      console.error('[FAIL] 并集场景：true 实例模板应含 el-tree');
+      pass = false;
+    }
+    if (!/loadTreeData/.test(script)) {
+      console.error('[FAIL] 并集场景：页级工厂应保留 tree region');
+      pass = false;
+    }
+  }
+
+  if (pass) console.log('[OK] P3 showTree 硬裁 + 并集剪枝');
+  ok = ok && pass;
+}
+
+// PascalCase 标签应能被 normalizeTag 识别并解包（LcForm 查看页内嵌套）
+console.log('\n==================== PascalCase LcRelateFormList 可解包 ====================');
+{
+  const host = `<template>
+  <div>
+    <LcRelateFormList table-name="doc_order" :id="activeId" nav-position="top" />
+  </div>
+</template>
+<script setup>
+import { ref } from 'vue'
+const activeId = ref('1')
+</script>`;
+  let pass = true;
+  try {
+    const r = unpackVueSource(host);
+    if (!r.unpacked) {
+      console.error('[FAIL] PascalCase LcRelateFormList 未解包');
+      pass = false;
+    } else {
+      const src = r.vueSource;
+      if (/<LcRelateFormList[\s>]/.test(src)) {
+        console.error('[FAIL] PascalCase 宿主标签未被解包');
+        pass = false;
+      }
+      if (!/解包自 lc-relate-form-list/.test(src) || !/<!--\s*LC_BLOCK:\s*lc_lcrelateformlist_1\s*-->/.test(src)) {
+        console.error('[FAIL] PascalCase 解包后缺少脚本/模板块');
+        pass = false;
+      }
+      // 表单查看页内嵌套 relate 应解包为第 2 层；第 2 层子 form 剥离相关信息，无第 3 层
+      if (!/lc_lcrelateformlist_2/.test(src) || !/data-relate-unpack-depth="2"/.test(src)) {
+        console.error('[FAIL] 表单内嵌套 relate 应解包为第 2 层');
+        pass = false;
+      }
+      if (/lc_lcrelateformlist_3/.test(src)) {
+        console.error('[FAIL] 不应解包出第 3 层 relate');
+        pass = false;
+      }
+      // 第 2 层 relate 内的 form 不应再残留可解包的嵌套 relate 标签
+      const depth2FormsHaveNestedRelateTag = /data-relate-unpack-depth="2"[\s\S]*?<lc-relate-form-list[\s>]/.test(src);
+      if (depth2FormsHaveNestedRelateTag) {
+        console.error('[FAIL] 第 2 层 relate 内的 form 应剥离「相关信息」嵌套 relate');
+        pass = false;
+      }
+      if (!/is-nav-top/.test(src) || !/relate-top-menu/.test(src)) {
+        console.error('[FAIL] PascalCase 解包后缺少顶部导航');
+        pass = false;
+      }
+      const style = (src.match(/<style[^>]*>([\s\S]*?)<\/style>/) || [])[1] || '';
+      const navTopRules = [...style.matchAll(/is-nav-top[^{]*\{[^}]+\}/g)].map(m => m[0]);
+      const bad = navTopRules.some(r => /overflow:\s*visible/.test(r) && /flex-direction:\s*column/.test(r));
+      if (bad) {
+        console.error('[FAIL] is-nav-top 分栏不应 overflow:visible（会打断高度链）');
+        pass = false;
+      }
+    }
+  } catch (e) {
+    console.error('[FAIL] PascalCase 解包异常:', e.message || e);
+    pass = false;
+  }
+  if (pass) console.log('[OK] PascalCase LcRelateFormList 可解包且顶部导航高度链正确');
   ok = ok && pass;
 }
 

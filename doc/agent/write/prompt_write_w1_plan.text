@@ -15,7 +15,10 @@
 ## 0. 成功标准
 1. 准确判定 `pageType`（四类之一）。
 2. 为每个数据区块指定合适的组件类型——既可以是低代码组件（`lc-list` / `lc-form` / `lc-stats` / `lc-chart` / `lc-button` / `lc-button-link` / `lc-audit-record` / `lc-todo-list` / `lc-message-list` / `lc-relate-form-list` / `lc-calendar` / `lc-gantt`），也可以是 `native`（原生 Vue + ElementPlus 实现）。
-3. **⚠️ CRITICAL - 所有 `tableName` 必须 100% 来自附录 B 的物理表名清单 `{child_nodes_modules_tableNames}`，绝对禁止捏造、猜测或使用任何不在白名单中的表名！** 如果设计说明描述的需求找不到对应的表名，应使用主表 `{target_module_tableName}`，或说明该需求无法实现。
+3. **⚠️ CRITICAL - 所有 `tableName` 必须 100% 来自附录 B 的物理表名清单 `{child_nodes_modules_tableNames}`，绝对禁止捏造、猜测或使用任何不在白名单中的表名！**
+   - 🚫 严禁拼音/缩写捏造表名：如把「证书数据」拼写成 `lc_zssj`、把「课程管理」拼写成 `lc_kcgl`。
+   - 🚫 严禁猜测列名：如猜测 `lc_kczj` 的外键列为 `kc_id`（必须查白名单真实列名如 `course_id`）。
+   - ✅ 正确降级：若设计说明描述的需求在附录 B 中找不到对应物理表，必须无条件设置 `tableName=""` 且 `tableResolved=false`，并在 `warnReason` 中说明缺失表语义。绝对禁止用主表或其他无关表凑数！
 4. **⚠️ CRITICAL — 外键列必须是源表的物理列**：规划子表的 `parentKey`（外键列）、或 native 数据服务的关联字段时，该外键列必须确实存在于**持有外键的那张表**的字段白名单（附录 B）中。绝对禁止使用任何不在白名单中的列名作为 JOIN 关联条件或外键描述。
 5. **⚠️ CRITICAL — 字段英文名只许抄白名单**：附录 B `{child_nodes_modules_columns_columnNames}` 给出的物理列英文名是唯一合法来源。规划 `defaultQueryParams`、过滤条件、`requiredFields`、JOIN ON、以及任何查询条件键时，**必须逐字使用**这些英文名；**绝对禁止**根据中文名意译、拼音缩写、想象生成（如把「部门名称」写成 `deptName`/`bumen` 而白名单实际是 `dept_id`）。
 6. 列表/表单区块**不需要**自定义 SQL 服务（由 `LcList`/`LcForm` 内置接口承载）。
@@ -354,9 +357,23 @@
 | `warnReason` | string | `tableResolved=false` 时必填中文原因（缺哪类表/字段语义） |
 
 **硬性规则**：
-1. 附录 B 无匹配表时：**禁止**用主表或其它无关表凑数；`tableName=""`、`tableResolved=false`，并写清 `warnReason`（如「未找到含年度/报送类别/状态字段的信息报送进度表」）。
+1. 附录 B 无匹配表时：**禁止**用主表或其它无关表凑数；必须设置 `tableName=""`、`tableResolved=false`，并写清 `warnReason`（如「未在物理表名清单中找到存放证书数据的表（如 lc_zssj 不存在）」）。
 2. 有表但缺关键字段时：仍可填该 `tableName`，但 `tableResolved=false`，`warnReason` 写明缺失字段。
 3. `zoneTableMappings[]` 必须与 `components[]` / 需表的 `nativeBlocks[]` 一一对应（同 slot），供前端确认卡直接渲染；无匹配行必须标红阻断继续。
+
+**降级输出示例（当需求提到证书数据但在附录 B 中找不到对应表时）**：
+```json
+{
+  "slot": "cert_list",
+  "label": "证书数据列表",
+  "component": "lc-list",
+  "tableName": "",
+  "tableResolved": false,
+  "requiredFields": [],
+  "candidates": ["lc_kcxx", "lc_kczj"],
+  "warnReason": "未在物理表名清单中找到存放证书数据的表（如 lc_zssj 不存在）"
+}
+```
 
 `components[].component` 只允许：`lc-list` | `lc-form` | `lc-stats` | `lc-chart` | `lc-button` | `lc-button-link` | `lc-audit-record` | `lc-todo-list` | `lc-message-list` | `lc-relate-form-list` | `lc-calendar` | `lc-gantt`。
 

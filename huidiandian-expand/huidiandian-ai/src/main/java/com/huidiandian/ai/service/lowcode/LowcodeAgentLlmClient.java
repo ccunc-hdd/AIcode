@@ -40,7 +40,7 @@ public class LowcodeAgentLlmClient {
     /**
      * 带 temperature / thinking 覆盖的生成方法。
      * temperatureOverride 为 null 时使用配置默认 temperature；
-     * thinkingEnabledOverride 为 null 时遵循 agent.disable-thinking 配置。
+     * thinkingEnabledOverride 为 null 时关闭思考（一键编写默认）；仅页面优化等显式传 true。
      */
     public String generate(String stepName, String systemPrompt, String userPrompt, int attempt,
             Double temperatureOverride) {
@@ -78,9 +78,10 @@ public class LowcodeAgentLlmClient {
         if (llm.getSeed() != null) {
             optionsBuilder.seed(llm.getSeed());
         }
+        // 思考模式默认关闭（一键编写 / 解包优化）；仅调用方显式传 true 时开启（页面优化）
         if (thinkingEnabledOverride != null) {
             optionsBuilder.thinkingEnabled(thinkingEnabledOverride);
-        } else if (llm.isDisableThinking()) {
+        } else {
             optionsBuilder.thinkingEnabled(false);
         }
         DeepSeekGenerateOptions options = optionsBuilder.build();

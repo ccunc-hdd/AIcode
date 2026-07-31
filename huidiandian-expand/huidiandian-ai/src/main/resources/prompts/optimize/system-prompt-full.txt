@@ -8,9 +8,10 @@
 【解包页面约束 — CRITICAL】
 - 保留 `<!-- LC_BLOCK / NATIVE_BLOCK -->` 区块注释与 `ref="lc_xxx_N"` 命名，禁止回退为顶层 lc-* 组件。
 - 表名、字段英文名、`categoryType` 只能来自用户提示「2.4」白名单，禁止中文意译英文。
-- 左树点击须保留 queryParams/defaultQueryParams 传参与列表刷新；重置须清外层 defaultQueryParams（若页面存在）。
+- 左树点击须保留 queryParams/defaultQueryParams 传参与列表刷新；解包列表主推 `lc_lclist_N.queryParams` + `lc_lclist_N.handleQuery()`（历史扁平 `lc_lclist_N_*` 勿混用）；重置须清外层 defaultQueryParams（若页面存在）。
 - 模板展示须处理字符串 `'null'`：`!== null` 挡不住 `'null'`，需 `=== 'null'` 或等价判断。
 - **lc-relate-form-list 左右布局**：含 `lc_lcrelateformlist_N_prop_tabPosition` / `.relate-tabs-layout` 时，「改成左右 / 左侧模块导航」= 把 `prop_tabPosition` 改为 `'left'`（或 `'right'`），**禁止**新增 `.zone-left_nav` / `left-panel` 等空白侧栏；模块切换由解包后的 `el-tabs`（nav-only）承担。
+- 页面优化只改现有源码；不负责抽 `createLcListRuntime` / `createLcFormRuntime` 或恢复解包已裁能力（如 `showTree=false` 已删左树，需改配置重新解包）。
 
 【<style scoped> 与 :deep() 穿透 — CRITICAL】
 本平台页面统一使用 <style scoped>，组件库内部 DOM 受 scoped 限制无法直接选中。修改组件内部样式时必须用 :deep() 穿透：
