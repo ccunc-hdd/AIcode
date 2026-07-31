@@ -252,10 +252,24 @@ public final class PageOptimizeResetCorrector {
     private static String insertWrapperNearRuntime(String vueSource, String instance, String wrapper) {
         Pattern runtime = Pattern.compile(
                 "(const\\s+" + Pattern.quote(instance)
-                        + "\\s*=\\s*createLcListRuntime\\s*\\([\\s\\S]*?\\)\\s*\\n?)");
+                        + "\\s*=\\s*createLcListRuntime\\s*\\()");
         Matcher m = runtime.matcher(vueSource);
         if (m.find()) {
-            return vueSource.substring(0, m.end()) + wrapper + vueSource.substring(m.end());
+            int openParen = m.end() - 1;
+            int closeParen = LowcodeVueTextUtil.findMatchingParenEnd(vueSource, openParen);
+            if (closeParen > 0) {
+                int end = closeParen + 1;
+                while (end < vueSource.length() && (vueSource.charAt(end) == ';' || vueSource.charAt(end) == ' ' || vueSource.charAt(end) == '\t')) {
+                    end++;
+                }
+                if (end < vueSource.length() && vueSource.charAt(end) == '\r') {
+                    end++;
+                }
+                if (end < vueSource.length() && vueSource.charAt(end) == '\n') {
+                    end++;
+                }
+                return vueSource.substring(0, end) + wrapper + vueSource.substring(end);
+            }
         }
         if (vueSource.contains("</script>")) {
             return vueSource.replaceFirst("</script>", Matcher.quoteReplacement(wrapper + "</script>"));

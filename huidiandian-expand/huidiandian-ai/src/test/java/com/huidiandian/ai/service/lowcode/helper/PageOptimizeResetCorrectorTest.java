@@ -132,14 +132,24 @@ class PageOptimizeResetCorrectorTest {
     }
 
     @Test
-    void repairCorruptedResetInjection_restoresObjectHandleAdvancedReset() {
-        String broken = ""
-                + "  lc_lclist_1\n"
-                + "    defaultQueryParams.value = {};\n"
-                + "    navTreeRef.value?.setCurrentKey(null);\n"
-                + "    .handleAdvancedReset();\n";
-        String repaired = PageOptimizeResetCorrector.repairCorruptedResetInjection(broken);
-        assertTrue(repaired.contains("lc_lclist_1.handleAdvancedReset();"));
-        assertFalse(repaired.contains("\n    .handleAdvancedReset();"));
+    void correct_objectBinding_wrapsResetQuery_withGettersInCreateLcListRuntime() {
+        String vue = ""
+                + "<template>\n"
+                + "  <el-tree :data=\"navTreeData\" @node-click=\"handleNavTreeNodeClick\" />\n"
+                + "  <el-button @click=\"lc_lclist_1.resetQuery\">重置</el-button>\n"
+                + "</template>\n"
+                + "<script setup>\n"
+                + "const defaultQueryParams = ref({});\n"
+                + "const handleNavTreeNodeClick = (data) => {\n"
+                + "  defaultQueryParams.value = { reportyear: data.year };\n"
+                + "};\n"
+                + "const lc_lclist_1 = createLcListRuntime({\n"
+                + "  tableName: 'lc_a',\n"
+                + "  get toolbarButtons() { return __unpackNormalizeProp(\"toolbarButtons\", ['add']) }\n"
+                + "});\n"
+                + "</script>\n";
+        String corrected = PageOptimizeResetCorrector.correct(vue, "重置后仍带节点过滤");
+        assertFalse(corrected.contains("get toolbarButtons()\nconst lc_lclist_1_navResetQuery"));
+        assertTrue(corrected.contains("const lc_lclist_1_navResetQuery = () => {"));
     }
 }

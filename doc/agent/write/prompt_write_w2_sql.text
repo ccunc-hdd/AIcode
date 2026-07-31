@@ -40,7 +40,7 @@
 
 ## 3. SQL 硬性红线
 
-### 3.1 参数占位符格式（⚠️ CRITICAL）
+### 3.1 参数占位符格式与固定表名/列名（⚠️ CRITICAL）
 
 SQL 中的动态参数**必须使用 `:paramName` 格式的命名参数占位符**。
 
@@ -52,9 +52,13 @@ SQL 中的动态参数**必须使用 `:paramName` 格式的命名参数占位符
 ❌ 禁止格式（MyBatis 风格 #{} 会导致 Dry-run 校验失败）：
   WHERE t.id = #{reportId}
   WHERE t.status = #{auditStatus}
+
+❌ 禁止表名/列名参数化（必须硬编码写死物理表名和字段）：
+  WHERE :colName = :val    -- 错误！列名不可参数化
+  FROM :tableName          -- 错误！表名必须写死物理表名
 ```
 
-> ⚠️ 原因：`#` 在 MySQL 中是单行注释符，`#{reportId}` 会导致 Dry-run EXPLAIN 时 SQL 语法错误。
+> ⚠️ 原因：`#` 在 MySQL 中是单行注释符，`#{reportId}` 会导致 Dry-run EXPLAIN 时 SQL 语法错误；表名和列名参数化在数据服务引擎中属于违法语法。
 
 ### 3.2 高危操作禁止
 生成的 SQL **只允许 SELECT 查询语句**，严禁出现任何数据修改或结构变更操作。

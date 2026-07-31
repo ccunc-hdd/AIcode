@@ -74,7 +74,9 @@ class LowcodeWriteSqlStepServiceFingerprintTest {
         inject(stepService, "promptService", promptServiceProxy());
         inject(stepService, "agentLlmClient", llmClientStub());
         inject(stepService, "retryPolicy", retryPolicy);
-        inject(stepService, "promptFactory", new LowcodeAgentPromptFactory());
+        LowcodeAgentPromptFactory promptFactory = new LowcodeAgentPromptFactory();
+        inject(promptFactory, "promptVarsUtil", new com.huidiandian.ai.util.PromptVarsUtil());
+        inject(stepService, "promptFactory", promptFactory);
         inject(stepService, "analysisValidator", new LowcodeAnalysisValidator());
         inject(stepService, "sqlContractHelper", contractHelperStub());
         inject(stepService, "sqlHelper", new LowcodeSqlHelper() {

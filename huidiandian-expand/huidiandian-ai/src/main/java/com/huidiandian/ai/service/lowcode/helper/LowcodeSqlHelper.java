@@ -420,7 +420,17 @@ public class LowcodeSqlHelper {
                     + "\nDry-run SQL: " + sql;
         }
 
+        String identifierParamError = validateNoParametrizedIdentifiers(sql);
+        if (identifierParamError != null) {
+            return identifierParamError;
+        }
+
         sql = autoFixSql(sql, source);
+
+        String categoryTreeJoinError = validateCategoryTreeJoinUsage(sql);
+        if (categoryTreeJoinError != null) {
+            return categoryTreeJoinError;
+        }
 
         String tableNameError = validateReferencedTables(sql, source);
         if (tableNameError != null) {
@@ -546,6 +556,36 @@ public class LowcodeSqlHelper {
         }
         matcher.appendTail(sb);
         return sb.toString();
+    }
+
+    private static final Pattern PARAMETRIZED_TABLE_OR_JOIN = Pattern.compile(
+            "(?is)\\b(?:FROM|JOIN|UPDATE|INSERT\\s+INTO)\\s+:([a-zA-Z_][a-zA-Z0-9_]*)\\b");
+
+    private String validateNoParametrizedIdentifiers(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return null;
+        }
+        Matcher matcher = PARAMETRIZED_TABLE_OR_JOIN.matcher(sql);
+        if (matcher.find()) {
+            String paramName = matcher.group(1);
+            return "SQL 语法错误：检测到表名使用了参数占位符 :" + paramName
+                    + "。物理表名必须在 SQL 中硬编码写死，禁止把表名做参数传入！"
+                    + "\nDry-run SQL: " + sql;
+        }
+        return null;
+    }
+
+    private String validateCategoryTreeJoinUsage(String sql) {
+        if (StringUtils.isEmpty(sql)) {
+            return null;
+        }
+        if (sql.toLowerCase().contains("sys_category_tree") && !sql.toLowerCase().contains("category_type")) {
+            return "分类树关联语法错误：LEFT JOIN sys_category_tree 时 ON 条件缺少 category_type 约束。"
+                    + "\n正确格式：LEFT JOIN sys_category_tree cat ON cat.node_value = t.column AND cat.category_type = 'lc_xxx_column'。"
+                    + "\n必须同时匹配 node_value 与 category_type，否则会跨分类串数据！"
+                    + "\nDry-run SQL: " + prepareExplainSql(sql);
+        }
+        return null;
     }
 
     /**
