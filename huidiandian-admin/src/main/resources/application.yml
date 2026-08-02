@@ -332,6 +332,9 @@ ai:
     thinking:
       enabled: false
       reasoning-effort: high
+  # 页面优化配置：默认采用 full（整页生成模式），体验与网页版 DeepSeek 一致
+  page-optimize:
+    output-mode: full
 
 # 阿里云 AI 服务配置
 aliyun:

@@ -1949,7 +1949,7 @@ async function exportPageListMarkdown() {
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `页面清单.md`;
+        link.download = `pageList.md`;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);

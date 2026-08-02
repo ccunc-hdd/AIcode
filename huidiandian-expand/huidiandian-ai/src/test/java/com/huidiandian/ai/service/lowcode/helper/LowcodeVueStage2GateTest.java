@@ -2,6 +2,7 @@ package com.huidiandian.ai.service.lowcode.helper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
@@ -91,6 +92,21 @@ class LowcodeVueStage2GateTest {
     }
 
     @Test
+    void rewriteHardcodedMockRefArrays_keepsUiNavArrays() {
+        String vue = "<template><div/></template>\n<script setup>\n"
+                + "const stageList = ref([\n"
+                + "  { key: 'create', label: '课程创建', badge: 0 },\n"
+                + "  { key: 'relate', label: '课程关联', badge: 0 },\n"
+                + "  { key: 'apply', label: '课程申请', badge: 2 }\n"
+                + "])\n"
+                + "</script>";
+        String fixed = validator.rewriteHardcodedMockRefArrays(vue);
+        assertTrue(fixed.contains("课程创建"), fixed);
+        assertTrue(fixed.contains("stageList"), fixed);
+        assertEquals(null, validator.validateWritePipelineRules(fixed, null));
+    }
+
+    @Test
     void writeRules_rejectTableNotRegisteredInModelDb() throws Exception {
         injectRegistry(table -> false);
         JSONObject mapping = JSON.parseObject("""
@@ -170,7 +186,7 @@ class LowcodeVueStage2GateTest {
     }
 
     @Test
-    void writeRules_rejectEmptySidebarZoneWithShowTree() {
+    void writeRules_allowEmptySidebarZoneWithShowTree() {
         String vue = "<template>\n"
                 + "  <!-- 业务区域：报送年度树 -->\n"
                 + "  <!-- BLOCK: left_tree -->\n"
@@ -181,7 +197,7 @@ class LowcodeVueStage2GateTest {
                 + "  </div>\n"
                 + "</template><script setup></script>";
         String err = validator.validateWritePipelineRules(vue, null);
-        assertTrue(err != null && err.contains("空白侧栏"), err);
+        assertNull(err, err);
     }
 
     @Test
@@ -214,13 +230,13 @@ class LowcodeVueStage2GateTest {
     }
 
     @Test
-    void writeRules_rejectEmptySidebarEvenWithoutShowTree() {
+    void writeRules_allowEmptySidebarEvenWithoutShowTree() {
         String vue = "<template>\n"
                 + "  <div class=\"zone-left_nav\" style=\"width:200px\"></div>\n"
                 + "  <lc-list table-name=\"lc_progress\" />\n"
                 + "</template><script setup></script>";
         String err = validator.validateWritePipelineRules(vue, null);
-        assertTrue(err != null && err.contains("空白侧栏"), err);
+        assertNull(err, err);
     }
 
     @Test

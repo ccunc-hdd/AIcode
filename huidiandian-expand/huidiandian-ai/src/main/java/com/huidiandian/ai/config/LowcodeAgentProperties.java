@@ -230,8 +230,8 @@ public class LowcodeAgentProperties {
         private boolean autoUnpackLcComponents = true;
         /** 解包后自动执行 W4 AI 优化（按 W1 需求整理页面）；大页面慢时可关掉改用手动优化 */
         private boolean postUnpackOptimize = true;
-        /** W4 自纠错最大重试次数（不含首次），默认 0 以降低耗时 */
-        private int unpackOptimizeMaxRetry = 0;
+        /** W4 自纠错最大重试次数（不含首次），默认 1 以保证 Vite 报错时有自我修复机会 */
+        private int unpackOptimizeMaxRetry = 1;
         /** W4 提示词中省略 <style> 区块（输出后自动合并原样式） */
         private boolean unpackOptimizeStripStyle = true;
         /** W4 仅向 LLM 发送 W1 mapping_json 摘要，而非全文 */

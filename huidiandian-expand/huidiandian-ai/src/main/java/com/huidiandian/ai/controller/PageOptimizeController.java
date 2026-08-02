@@ -15,6 +15,7 @@ import com.huidiandian.ai.domain.vo.PageOptimizeDraftDiffVo;
 import com.huidiandian.ai.domain.vo.PageOptimizeReqVo;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeAgentSseHelper;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeBuildServiceClient;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeVueCodeValidator;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueScriptFixer;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeAcceptService;
@@ -139,6 +140,9 @@ public class PageOptimizeController extends BaseController {
     @Autowired
     private PageOptimizeTaskRegistry pageOptimizeTaskRegistry;
 
+    @Autowired
+    private LowcodeVueCodeValidator vueCodeValidator;
+
     /** 与 spring.mvc.async.request-timeout、一键编写 SSE 超时对齐，默认 20 分钟 */
     @Value("${ai.agent.sse-timeout-ms:1200000}")
     private long sseTimeoutMs;
@@ -148,9 +152,9 @@ public class PageOptimizeController extends BaseController {
     private int viteRetryMax;
 
     /**
-     * 输出策略：patch=仅补丁；full=仅整页；auto=先补丁，未生效再整页（默认，接近对话式改代码）
+     * 输出策略：patch=仅补丁；full=仅整页；auto=先补丁，未生效再整页（已调整为 full 提升生成效果）
      */
-    @Value("${ai.page-optimize.output-mode:auto}")
+    @Value("${ai.page-optimize.output-mode:full}")
     private String pageOptimizeOutputMode;
 
     /**
@@ -250,13 +254,16 @@ public class PageOptimizeController extends BaseController {
 
                 pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                 String pageIdentityContext = promptHelper.buildPageIdentityContext(page);
+                boolean enableThinking = shouldEnableThinking(vo, null);
                 String expandedRequirement = expandOptimizeRequirement(workingVue, vo.getRequirement(),
                         pageCategory, modelId, vo.getTemplateId(), vo.getErrorContext(),
-                        pageIdentityContext, emitter);
+                        pageIdentityContext, emitter, enableThinking);
                 pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                 if (StringUtils.isEmpty(expandedRequirement)) {
                     expandedRequirement = vo.getRequirement();
                 }
+                // 扩写后再次确认是否有数据服务/SQL需求
+                enableThinking = enableThinking || shouldEnableThinking(vo, expandedRequirement);
 
                 String userPrompt = promptHelper.buildUserPrompt(
                         expandedRequirement,
@@ -275,6 +282,13 @@ public class PageOptimizeController extends BaseController {
                         null, null, null, null);
 
                 PageOptimizeOutputMode outputMode = PageOptimizeOutputMode.fromConfig(pageOptimizeOutputMode);
+                boolean isLargeFile = workingVue != null && countLines(workingVue) > 1500;
+                if (isLargeFile && outputMode == PageOptimizeOutputMode.FULL) {
+                    sseHelper.sendProgress(emitter, "progress",
+                            "页面源码较长（共 " + countLines(workingVue) + " 行），全量重新生成极其耗时，已自动切换为增量 Patch 补丁模式...");
+                    outputMode = PageOptimizeOutputMode.PATCH;
+                }
+
                 String fullPageUserPrompt = buildOptimizeUserPrompt(
                         expandedRequirement, componentDocs, workingVue, dataServiceContext,
                         vo.getErrorContext(), pageIdentityContext, lcListSlotContext, treeClickContext,
@@ -285,7 +299,7 @@ public class PageOptimizeController extends BaseController {
                     pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                     if (!emitFullPageOptimize(emitter, workingVue, fullPageUserPrompt, fullPageSystemPrompt,
                             commentToColumn, allowedColumns, vo.getRequirement(), sessionId, batchId,
-                            boundOwnerUserId, boundPageId, page, username, 0)) {
+                            boundOwnerUserId, boundPageId, page, username, 0, Map.of(), enableThinking)) {
                         sseHelper.sendProgress(emitter, "error", "整页模式未生成有效修改结果");
                     }
                     return;
@@ -293,11 +307,15 @@ public class PageOptimizeController extends BaseController {
 
                 String systemPrompt = promptHelper.getSystemPrompt();
 
-                sseHelper.sendProgress(emitter, "progress", "正在调用 AI 生成增量补丁（已开启思考模式）...");
+                if (enableThinking) {
+                    sseHelper.sendProgress(emitter, "progress", "正在调用 AI 生成增量补丁（已开启思考模式）...");
+                } else {
+                    sseHelper.sendProgress(emitter, "progress", "正在调用 AI 生成增量补丁...");
+                }
 
-                // 4. 开启 thinking，提升需求对齐与补丁质量（耗时会增加）
+                // 按需开启 thinking（涉及数据服务/SQL变更开启，常规样式/布局调整不开启）
                 pageOptimizeTaskRegistry.abortIfCancelled(templateId);
-                String result = llmGenerate("page-optimize", systemPrompt, userPrompt, 0, 0.3, true);
+                String result = llmGenerate("page-optimize", systemPrompt, userPrompt, 0, 0.3, enableThinking);
                 pageOptimizeTaskRegistry.abortIfCancelled(templateId);
 
                 // 未解析到补丁时，强制格式提醒后重试一次。
@@ -317,7 +335,7 @@ public class PageOptimizeController extends BaseController {
                             + "若需求含新建/修改数据服务，差异块之后须一并重新输出 ```json``` 数组。\n";
                     pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                     String retryResult = llmGenerate(
-                            "page-optimize-retry", systemPrompt, retryPrompt, 1, 0.2, true);
+                            "page-optimize-retry", systemPrompt, retryPrompt, 1, 0.2, enableThinking);
                     pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                     if (StringUtils.isNotEmpty(retryResult)) {
                         result = retryResult;
@@ -360,7 +378,7 @@ public class PageOptimizeController extends BaseController {
                         String patchRetryPrompt = PageOptimizePatchRetryHelper.buildRetryPrompt(
                                 userPrompt, originalVue, applyResult, result);
                         String patchRetryResult = llmGenerate(
-                                "page-optimize-patch-retry", systemPrompt, patchRetryPrompt, 2, 0.2, true);
+                                "page-optimize-patch-retry", systemPrompt, patchRetryPrompt, 2, 0.2, enableThinking);
                         pageOptimizeTaskRegistry.abortIfCancelled(templateId);
                         if (StringUtils.isNotEmpty(patchRetryResult)
                                 && !PageOptimizePatchApplier.parsePatches(patchRetryResult).isEmpty()) {
@@ -831,7 +849,16 @@ public class PageOptimizeController extends BaseController {
             sseHelper.sendProgress(emitter, "progress", "变量声明顺序修复完成");
         }
         sseHelper.sendProgress(emitter, "progress", "正在调用编译服务校验语法...");
+        String localStaticError = vueCodeValidator.validateTemplateTagBalance(candidate);
         String validateResult = validateVueQuietly(candidate);
+        if (StringUtils.isNotEmpty(localStaticError)) {
+            log.info("本地静态标签栈校验捕获到问题: {}", localStaticError);
+            if (validateResult == null || LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(validateResult)
+                    || validateResult.contains("missing end tag")) {
+                validateResult = localStaticError + (validateResult != null ? " | Vite: " + validateResult : "");
+            }
+        }
+
         if (validateResult == null || LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(validateResult)) {
             sseHelper.sendProgress(emitter, "progress", "语法校验通过");
             return candidate;
@@ -879,8 +906,11 @@ public class PageOptimizeController extends BaseController {
             candidate = repaired;
         }
 
-        // Phase1/2 仍失败：额外 Vite retry（默认最多 2 轮）
-        int maxRetry = Math.max(0, viteRetryMax);
+        // 标签缺失类错误如果首轮修复失败，不再走漫长且多为无效的 Vite 盲目重试，防止连接超时挂断
+        boolean isTagMissingError = validateResult != null && validateResult.contains("missing end tag");
+
+        // Phase1/2 仍失败：额外 Vite retry（默认最多 2 轮；标签未闭合时最多 1 轮）
+        int maxRetry = isTagMissingError ? 1 : Math.max(0, viteRetryMax);
         for (int round = 1; round <= maxRetry; round++) {
             sseHelper.sendProgress(emitter, "progress",
                     "语法修复未通过，正在进行第 " + round + "/" + maxRetry + " 轮 Vite 重试修复...");
@@ -1121,10 +1151,29 @@ public class PageOptimizeController extends BaseController {
         if (!outputMode.allowsFullPage()) {
             return false;
         }
+        if (workingVue != null && countLines(workingVue) > 1500) {
+            log.warn("页面源码过长（{} 行），跳过整页降级以防超时", countLines(workingVue));
+            sseHelper.sendProgress(emitter, "progress",
+                    "页面源码较长（共 " + countLines(workingVue) + " 行），已自动跳过整页模式降级，避免全量生成超时。");
+            return false;
+        }
         sseHelper.sendProgress(emitter, "progress", "补丁未生效，正在自动切换整页模式重新生成...");
         return emitFullPageOptimize(emitter, workingVue, fullPageUserPrompt, fullPageSystemPrompt,
                 commentToColumn, allowedColumns, requirement, sessionId, batchId,
                 boundOwnerUserId, boundPageId, page, username, priorDraftCount, draftFailures);
+    }
+
+    private static int countLines(String str) {
+        if (StringUtils.isEmpty(str)) {
+            return 0;
+        }
+        int lines = 1;
+        for (int i = 0; i < str.length(); i++) {
+            if (str.charAt(i) == '\n') {
+                lines++;
+            }
+        }
+        return lines;
     }
 
     /**
@@ -1138,7 +1187,7 @@ public class PageOptimizeController extends BaseController {
             SysLcPageSource page, String username, int priorDraftCount) {
         return emitFullPageOptimize(emitter, workingVue, fullPageUserPrompt, fullPageSystemPrompt,
                 commentToColumn, allowedColumns, requirement, sessionId, batchId,
-                boundOwnerUserId, boundPageId, page, username, priorDraftCount, Map.of());
+                boundOwnerUserId, boundPageId, page, username, priorDraftCount, Map.of(), false);
     }
 
     private boolean emitFullPageOptimize(SseEmitter emitter, String workingVue, String fullPageUserPrompt,
@@ -1146,9 +1195,23 @@ public class PageOptimizeController extends BaseController {
             String requirement, String sessionId, String batchId, Long boundOwnerUserId, Long boundPageId,
             SysLcPageSource page, String username, int priorDraftCount,
             Map<String, String> draftFailures) {
-        sseHelper.sendProgress(emitter, "progress", "正在以整页模式生成修改后源码（已开启思考模式）...");
+        return emitFullPageOptimize(emitter, workingVue, fullPageUserPrompt, fullPageSystemPrompt,
+                commentToColumn, allowedColumns, requirement, sessionId, batchId,
+                boundOwnerUserId, boundPageId, page, username, priorDraftCount, draftFailures, false);
+    }
+
+    private boolean emitFullPageOptimize(SseEmitter emitter, String workingVue, String fullPageUserPrompt,
+            String fullPageSystemPrompt, Map<String, String> commentToColumn, Set<String> allowedColumns,
+            String requirement, String sessionId, String batchId, Long boundOwnerUserId, Long boundPageId,
+            SysLcPageSource page, String username, int priorDraftCount,
+            Map<String, String> draftFailures, boolean enableThinking) {
+        if (enableThinking) {
+            sseHelper.sendProgress(emitter, "progress", "正在以整页模式生成修改后源码（已开启思考模式）...");
+        } else {
+            sseHelper.sendProgress(emitter, "progress", "正在以整页模式生成修改后源码...");
+        }
         String fullResult = llmGenerate(
-                "page-optimize-full", fullPageSystemPrompt, fullPageUserPrompt, 0, 0.3, true);
+                "page-optimize-full", fullPageSystemPrompt, fullPageUserPrompt, 0, 0.3, enableThinking);
         if (StringUtils.isEmpty(fullResult) || !looksLikeFullVue(fullResult)) {
             return false;
         }
@@ -1310,11 +1373,22 @@ public class PageOptimizeController extends BaseController {
     private String expandOptimizeRequirement(String vueSource, String requirement, String pageCategory,
             String modelId, String templateId, String errorContext, String pageIdentityContext,
             SseEmitter emitter) {
+        return expandOptimizeRequirement(vueSource, requirement, pageCategory, modelId, templateId,
+                errorContext, pageIdentityContext, emitter, false);
+    }
+
+    private String expandOptimizeRequirement(String vueSource, String requirement, String pageCategory,
+            String modelId, String templateId, String errorContext, String pageIdentityContext,
+            SseEmitter emitter, boolean enableThinking) {
         if (StringUtils.isEmpty(requirement)) {
             return requirement;
         }
         try {
-            sseHelper.sendProgress(emitter, "progress", "正在理解并扩写修改需求（已开启思考模式）...");
+            if (enableThinking) {
+                sseHelper.sendProgress(emitter, "progress", "正在理解并扩写修改需求（已开启思考模式）...");
+            } else {
+                sseHelper.sendProgress(emitter, "progress", "正在理解并扩写修改需求...");
+            }
             String pageOutline = promptHelper.buildPageOutline(vueSource);
             String expandUserPrompt = promptHelper.buildExpandUserPrompt(requirement, pageOutline,
                     "{target_node_modules_columns_columnNames}", errorContext, pageIdentityContext, vueSource);
@@ -1326,7 +1400,7 @@ public class PageOptimizeController extends BaseController {
                     expandUserPrompt,
                     0,
                     0.2,
-                    true);
+                    enableThinking);
             if (StringUtils.isEmpty(expanded)) {
                 sseHelper.sendProgress(emitter, "progress", "需求扩写无结果，将按用户原文生成补丁");
                 return "";
@@ -1338,6 +1412,34 @@ public class PageOptimizeController extends BaseController {
             sseHelper.sendProgress(emitter, "progress", "需求扩写失败，将按用户原文生成补丁");
             return "";
         }
+    }
+
+    /**
+     * 判定当前页面优化需求是否需要开启大模型思考模式 (Thinking Chain)。
+     * 规则：默认不开启思考模式（常规页面样式布局调整、页面侧调用/绑定/调整已有数据服务均不开启）；
+     * 仅当识别到需求中包含新增 SQL 或修改数据服务 SQL 逻辑时才开启思考模式。
+     */
+    private boolean shouldEnableThinking(PageOptimizeReqVo vo, String expandedRequirement) {
+        if (vo == null) {
+            return false;
+        }
+        String reqText = (vo.getRequirement() != null ? vo.getRequirement() : "")
+                + " " + (expandedRequirement != null ? expandedRequirement : "");
+        if (StringUtils.isEmpty(reqText.trim())) {
+            return false;
+        }
+        String reqLower = reqText.toLowerCase();
+        // 只在显式涉及新增/修改 SQL 或编写数据服务 SQL 逻辑时开启思考模式
+        String[] sqlKeywords = {
+            "sql", "customsql", "写sql", "编写sql", "修改sql", "新增sql", "更新sql",
+            "新建数据服务", "新增数据服务", "修改数据服务", "数据服务sql", "sql语句"
+        };
+        for (String kw : sqlKeywords) {
+            if (reqLower.contains(kw)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

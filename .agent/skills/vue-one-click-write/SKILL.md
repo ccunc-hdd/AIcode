@@ -1,0 +1,335 @@
+---
+name: vue-one-click-write
+description: 用于“一键编写原生 Vue 页面”模式（支持单页编辑与批量构建）。当用户打开某个 Vue 前端文件（如 huidiandian-ui/src/views/pc/dynamic/.../xxx.vue）并提问“一键编写”，或者在对话中提出“批量编写 pageList.md 页面”时触发。本技能指导 AI 自动解析 Vue 文件路径或从 pageList.md 中解析批量页面路径与需求，前端文件路径严格固定必须在 huidiandian-ui/src/views/pc/dynamic/ 路径下（若文件夹名称为 ID，则自动查询 category_id 等于该 ID 的所有关联模型表与字段白名单；若未在 category_id 中匹配但全表 sys_lc_model_table 中存在亦可放行；若全表均不存在则中断并提示“表不存在”；若文件不存在则按路径自动创建），若未检测到 pageList.md 则立即向用户进行异常提示并中断流程。连接数据库查询 sys_lc_page_source 页面配置与 sys_lc_model_column 物理表结构白名单，优先复用系统自带 API，无匹配时使用 SysLcDataService 编写 SQL（支持多数据服务 SQL 组合），完全使用原生 Vue 3 与 Element Plus 组件（不依赖 lc-* 自定义低代码组件）实现增删改查、表单、图表与业务交互，落盘 Vue 页面源码并将新增/修改的数据服务 SQL 同步写回至 dataServiceSql/<page_code>.sql 文件中，同时自动直接连接数据库执行该 SQL 脚本完成持久化；编写完成后汇总抽取可复用的组件实现思路并输出至 lowCodeComponents/ 目录下的 md 文档中（仅记录思路，不直接实现），无须用户手动操作。
+---
+
+# 原生 Vue AI一键编写 Skill 指引 (vue-one-click-write)
+
+本 Skill 指导 AI 在低代码工作台环境下，**支持“单页编写”与“批量构建”两种模式**。自动读取项目需求文件 **`pageList.md`** 匹配页面需求段落，查询数据库元数据白名单（**支持按 category_id 检索关联表，全表 sys_lc_model_table 兜底与不存在时阻断**），**优先使用系统自带接口，无自带接口时通过 SysLcDataService 编写自定义 SQL（支持多个 SQL 服务搭配组合）**，**完全使用原生 Vue 3 与 Element Plus 组件（不调用 lc-* 自定义组件）**实现界面与交互逻辑，写回或自动按路径创建 Vue 前端文件；并将数据服务 SQL **同步写回 `dataServiceSql/<page_code>.sql` 并自动直接执行写入数据库**。**编写完成后汇总页面中可抽离为自定义组件的区域，在 `lowCodeComponents/` 目录下生成实现思路 md 文档（仅作后续规划，不直接实现）**。
+
+---
+
+## 核心固定约定（Hard Constraints）
+
+1. **自定义组件抽离分析与 md 文档落盘（CRITICAL — 用于后续解耦规划）**：
+   * **触发时机**：单个页面编写完成或批量页面构建完成后。
+   * **分析与汇总**：AI 自动审查刚生成的原生 Vue 页面代码，识别哪些独立 UI 区块或交互逻辑具有高通用复用价值（如统计卡片、自定义轴、高级筛选器等），适合在未来抽取封装为低代码平台的自定义组件。
+   * **文件生成约定**：在项目根目录下的 **`lowCodeComponents/`** 文件夹中生成 Markdown 文档，文件命名格式为 **`lowCodeComponents/<page_code>_components_plan.md`**（批量模式可输出汇总文档）。
+   * **文档内容结构**：
+     - **建议抽离的组件名称**（如 `lc-custom-stats-card`）
+     - **功能定位与应用场景**
+     - **输入 Props 接口设计**（属性名、数据类型、默认值）
+     - **事件 Events & 插槽 Slots 设计**
+     - **解耦实现思路**（说明如何将当前手写 Element Plus 原生代码抽取拆分）
+   * **[NOTE] 仅生成思路文档**：**此 md 文档仅作为后续组件化演进的方案设计参考，AI 不需要直接去代码库中实现这些自定义组件**。
+
+2. **接口选用优先级与多 SQL 搭配原则（CRITICAL）**：
+   * **优先复用系统自带接口**：通用 CRUD `/lowCode/data/${tableName}/list`、字典分类 `/system/categoryTree/tree`、部门 `/system/dept/list`、用户 store、附件上传等。
+   * **无自带接口时编写自定义 SQL 数据服务 (`SysLcDataService`)**：服务编码如 `api_stats_*` / `api_chart_*` / `api_native_*`，前端调用 `/lowCode/dataApi/${serviceCode}`。
+   * **支持多 SQL 搭配实现复杂功能**：允许且鼓励编写多个独立的数据服务 SQL 脚本，前端并发/链式装配渲染。
+
+3. **前端文件路径与文件夹名称识别规则（CRITICAL）**：
+   * 本 Skill **仅且仅支持位于 `huidiandian-ui/src/views/pc/dynamic/` 路径下的 Vue 页面文件**（格式：`huidiandian-ui/src/views/pc/dynamic/<folder_name>/<page_code>.vue`）。
+   * **`<folder_name>` 判定逻辑**：
+     * **普通表名格式（如 `lc_test`）**：`<folder_name>` 直接为物理主表名，按表名查该模型及关联列。
+     * **系统节点 ID 格式（纯数字 ID，如 `1223131` / `317975196424343552`）**：`<folder_name>` 为系统业务节点/子系统分类 ID。此时**优先查询 `sys_lc_model_table` 中 `category_id = '<folder_name>'` 的所有模型物理表及其字段白名单**。
+   * **[EXCEPTION INTERRUPT] 路径不符时的中断提醒**：若文件路径不符合 `huidiandian-ui/src/views/pc/dynamic/`，**必须立即终止流程**并提示：“⚠️ 不支持当前文件路径！仅支持 `huidiandian-ui/src/views/pc/dynamic/` 路径下的低代码 Vue 页面文件。”
+
+4. **表模型校验与不存在时的中断提醒（CRITICAL）**：
+   * **后备全表校验（`sys_lc_model_table`）**：如果在 `category_id` 下没找到需求描述中提及的表，但该表在全库 `sys_lc_model_table` 中通过 `table_name` 查到了，**视作合规放行**，AI 允许直接读取该表的字段白名单并使用。
+   * **[EXCEPTION INTERRUPT] 表不存在时的提醒逻辑**：如果需求描述中提到的物理表在 `sys_lc_model_table` 中**完全查不到/不存在**，**必须立即终止一键编写流程，并向用户友好输出提示**：“⚠️ 模型数据表不存在！请先创建该模型表”。
+
+5. **需求描述文件固定为 `pageList.md` 与未检测到时的中断提醒（CRITICAL）**：
+   * AI 触发一键编写时，固定检索并读取项目根目录或工作区中的 **`pageList.md`** 文件（若用户显式提供了其他路径则优先使用）。
+   * **`pageList.md` 文件格式**固定为 Markdown 表格，每行一个页面声明：
+     | 文件中文名 | 文件物理名 | 页面层级 | 所属模块 | 功能需求说明 | 文件路径地址 | 文件访问网址 |
+     | --- | --- | --- | --- | --- | --- | --- |
+     - `文件物理名` = `page_code`（Vue 文件名不含 `.vue`）。
+     - `文件路径地址` = 完整相对路径（含 `huidiandian-ui/...`），AI 据此定位/创建 Vue 文件并提取 `folder_name`。
+     - `功能需求说明` = 本页面完整需求描述段落（可用 `<br>` 换行）。
+   * **[EXCEPTION INTERRUPT] 未检测到时的提醒逻辑**：如果尝试读取 `pageList.md` 失败或未检测到该文件存在，**必须立即终止流程并提示**："⚠️ 未检测到页面需求描述文件 `pageList.md`！请先在项目根目录创建该文件"。
+
+6. **数据服务 SQL 保存路径固定为 `dataServiceSql/<page_code>.sql` 与幂等落库规则**：
+   * 生成或修改数据服务 SQL（`sys_lc_data_service` 记录）及页面配置（`sys_lc_page_source` 记录）时，**必须统一写回至 `dataServiceSql/<page_code>.sql`**。
+   * **[CRITICAL — SQL 幂等性与主键生成]** 脚本必须具备重复执行能力：新增 `sys_lc_data_service` 数据服务记录时，**主键 `id` 必须生成 18-19 位 64 位数字雪花 ID (Snowflake ID)**，严禁自增 ID（如 1, 2, 3）；编写 `sys_lc_data_service` 记录前先添加预置清除语句，**必须同时通过 `id` 和 `service_code` 双重匹配进行安全删除**（如 `DELETE FROM sys_lc_data_service WHERE id = '<snowflake_id>' AND code = '<service_code>';`）；对 `sys_lc_page_source` 源码及配置使用 `UPDATE` 或 `INSERT ... ON DUPLICATE KEY UPDATE`。
+   * 必须同时包含更新 `sys_lc_page_source` 的页面源码 UPDATE 语句，确保低代码平台后台与本地文件源码双向同步。
+
+7. **数据服务 SQL 自动执行写入数据库（CRITICAL — 零人工干预）**：
+   * **[REQUIRED] 必须自动执行 SQL**：在生成完 `dataServiceSql/<page_code>.sql` 增量 SQL 后，**AI 必须直接通过数据库连接或终端命令行自动将该 SQL 脚本执行进数据库中**。绝对禁止要求用户手动复制。
+
+8. **纯原生 Vue + Element Plus 实现（禁用 `lc-*` 自定义组件）**：
+   * 页面所有 UI 控件一律使用标准 Element Plus 组件手写实现。**绝对禁止引入或引用 `lc-*` 自定义组件**。
+
+9. **强制使用数据库实际表名与字段名，禁止臆想（CRITICAL — 最高优先级）**：
+   * **核心原则**：所有表名来源于 `sys_lc_model_table.table_name`，所有字段名来源于 `sys_lc_model_column.column_name`。**AI 必须先查库，后写代码，不得基于需求描述或常识推测任何表名或字段名**。
+   * **表单项（el-form）**：每一个 `el-form-item` 的 `prop`、`v-model` 绑定字段名，必须逐一与 `sys_lc_model_column` 查询结果核对，字段名零容差。
+   * **列表列（el-table-column）**：每一个 `prop` 字段名必须出现在 `sys_lc_model_column` 查询结果中，禁止写驼峰映射或别名猜测。
+   * **数据服务 SQL**：SQL 中 `SELECT`、`WHERE`、`ORDER BY` 涉及的所有列名和表名，必须来自已查到的 `sys_lc_model_table` / `sys_lc_model_column` 记录，禁止凭经验拼写列名。
+   * **[EXCEPTION INTERRUPT] 字段无法确认时**：若某需求描述中提到的字段在 `sys_lc_model_column` 中完全查不到对应记录，**必须停止该字段的编写，并在对话中提示用户**："⚠️ 字段 `xxx` 在模型列白名单中不存在，请确认字段名或在模型管理中补充该字段配置"，不得用猜测字段名替代。
+
+---
+
+## 核心工作流程
+
+### 第一步：定位页面模式与读取 `pageList.md`
+
+1. **判断运行模式与提取文件夹名称**：
+   * **单页模式**：读取当前活动文档路径，校验 `huidiandian-ui/src/views/pc/dynamic/` 路径合规性，提取 `<folder_name>` 与 `page_code`。
+   * **批量构建模式**：解析 `pageList.md` 中声明的所有页面及其对应的相对路径（如 `huidiandian-ui/src/views/pc/dynamic/1223131/workbench.vue`），提取对应的 `<folder_name>` 与 `page_code`。
+
+2. **读取 `pageList.md` 需求描述**：
+   * 检查并读取项目中的 **`pageList.md`** 文件。未找到时立即终止并提示：“⚠️ 未检测到 `pageList.md` 需求描述文件”。
+   * 从 `pageList.md` 中提取要构建页面的详细需求描述段落。
+
+---
+
+### 第二步：智能查询数据库元数据与表匹配/容错校验
+
+1. **查询页面配置 (`sys_lc_page_source`)**：
+   * 根据 `page_code` 查询 `sys_lc_page_source` 表，获取基础字段。
+
+2. **智能查询模型表与列定义（关联优先 + 全表容错 + 不存在阻断）**：
+   * **按 category_id 检索**：若 `<folder_name>` 是节点 ID，查询 `WHERE category_id = '<folder_name>'`。
+   * **全表兜底放行**：对于未能匹配上的表，在 `sys_lc_model_table` 中通过 `table_name` 检索，找到则视作放行。
+   * **不存在阻断**：全表均查不到的表，立即中断并弹窗提示“表不存在”。
+   * **加载字段白名单**：从 `sys_lc_model_column` 批量查出物理列名白名单。
+
+---
+
+### 第三步：原生 Vue 代码实现与 API / SQL 数据服务整合
+
+#### 3.1 异步数据加载规范
+
+* 统一导入 API 请求工具 `import request from '@/utils/request';`。
+* 页面数据加载**必须在 `onMounted` 中发起**，顺序为：先加载字典/下拉依赖数据（如 `/system/categoryTree/tree`），后加载主列表/主表单数据。
+* **[CRITICAL — 下拉框动态绑定]**：对于分类/字典类型字段（如 `status`、`category_id`），必须在 `onMounted` 中请求字典接口获取选项数组并赋给 `ref([])`，在 `<el-select>` 中通过 `v-for="item in xxxOptions"` 渲染 `<el-option :label="item.name || item.node_name" :value="item.id" />`。**严禁在 template 中硬编码静态 `<el-option>` 选项**。
+* 所有异步请求必须包裹 `loading` 状态，使用 `ref(false)` 控制 `v-loading` 或 `ElLoading`，请求结束（含异常）时统一关闭。
+* 错误处理统一使用 `ElMessage.error(err.message || '操作失败')` 弹出提示，**禁止** `console.error` 替代用户提示。
+
+#### 3.2 分页规范
+
+* **是否分页根据需求描述决定**：需求中明确提到"列表"、"查询"、"表格"且数据量不确定时，默认启用分页；明确是"工作台"、"统计大屏"、"图表"等聚合展示场景时，不使用分页直接加载全量数据。
+* 启用分页时，统一使用如下参数结构：
+  ```javascript
+  const queryParams = reactive({ pageNum: 1, pageSize: 20, /* 业务查询字段 */ });
+  ```
+  分页组件统一使用 `<el-pagination layout="total, sizes, prev, pager, next" ... />`。
+* CRUD 列表接口统一走 `/lowCode/data/${tableName}/list`，参数透传 `queryParams`。
+
+#### 3.3 表单校验规范
+
+* 所有表单使用 `el-form :model="form" :rules="rules" ref="formRef"` 声明，提交前执行 `formRef.value.validate()`。
+* **校验规则生成策略**（优先级从高到低）：
+  1. 需求描述中**明确提及"必填"、"不能为空"等**的字段，设置 `required: true`。
+  2. 需求描述**未详细描述**校验规则时，**默认将 `sys_lc_model_column` 中第一个字段设置为必填**，其余字段不强制。
+  3. 字段类型为数字（`int`/`decimal`）时，附加 `type: 'number'` 校验；邮箱字段附加 `type: 'email'`；手机号字段附加对应正则。
+
+#### 3.4 数据服务 SQL 开发五步法（优先级低于系统自带 API）
+
+> 当系统没有现成 API 时，使用 `sys_lc_data_service` 编写自定义 SQL 数据服务。**五步必须按序执行，不得跳步**。
+
+**第一步：需求分析**
+- 明确接口类型：查询类（`SELECT`）或数据处理类（`INSERT / UPDATE / DELETE`）。
+- 明确功能目标：解决页面上哪个静态数据点或业务诉求。
+- 明确入参：前端传递哪些条件参数（如 `main_id`、状态、时间范围）。
+- 产出：接口名称（`name`）、服务编码（`service_code`，如 `api_stats_xxx` / `api_chart_xxx` / `api_native_xxx`）、备注（`remark`）。
+
+**第二步：确认模块（表名）**
+- 从 `sys_lc_model_table` 查询确认接口涉及的数据表 `table_name`。
+- 主表 + 关联子表结构时，确认 `sys_lc_data_relation` 中间表使用方式。
+- **禁止使用未在 `sys_lc_model_table` 中查到的表名**。
+
+**第三步：确认字段**
+- 从 `sys_lc_model_column` 查询相关表字段，**禁止 `SELECT *`**，按需精选字段。
+- 需要显示字典名称的字段，联表查询 `sys_category_tree` 取 `node_name`，别名固定为 `字段名 + Name`（如 `category_idName`）：
+  ```sql
+  LEFT JOIN sys_category_tree cat ON t.status_id = cat.id
+  SELECT cat.node_name AS status_idName
+  ```
+
+**第四步：设置关联条件**
+- 明确表间关联字段（外键、`relate_id`、`main_id`、字典 id 等）与关联类型（`LEFT JOIN / INNER JOIN`）。
+- 中间表关联条件固定写法：
+  ```sql
+  WHERE r.main_table = 'lc_xxx' AND r.main_id = :mainId AND r.field_name = 'yyy'
+  ```
+
+**第五步：编写 SQL（规范红线）**
+- **主键 ID 规范**：新增 `sys_lc_data_service` 记录的 `INSERT` 语句中，主键 `id` 必须生成为 18-19 位数字雪花 ID（Snowflake ID），例如 `317975196424343552`，禁止使用 1、2 等自增小整数值。
+- 入参使用 **`:参数名`** 命名参数写法（禁止 `#{param}`、禁止 `${}` 拼接）。
+- 固定已知的表名、字段名**直接在 SQL 中硬编码**，禁止动态参数传表名/字段名（防 BadSqlGrammarException）。
+- `ORDER BY` 只使用确认存在的字段，避免用 `create_time` 等不确定列。
+- 业务表查询统一加 `del_flag = '0'` 条件。
+- 查询 SQL **不写分页语句**（引擎自动追加 `LIMIT / OFFSET`）。
+- 示例结构：
+  ```sql
+  -- 服务编码: api_stats_overview
+  -- 入参: :deptId (Long, 非必填, 部门ID过滤)
+  SELECT
+    t.field_a,
+    t.field_b,
+    cat.node_name AS status_idName
+  FROM lc_xxx t
+  LEFT JOIN sys_category_tree cat ON t.status_id = cat.id
+  WHERE t.del_flag = '0'
+    AND (:deptId IS NULL OR t.dept_id = :deptId)
+  ORDER BY t.sort_order ASC
+  ```
+
+#### 3.5 通用接口代码参考（前端调用模板）
+
+**列表（通用接口）**
+```javascript
+const getList = async () => {
+  const res = await request({ url: `/lowCode/data/${tableName}/list`, method: 'get', params: queryParams });
+  if (res.code === 200) { list.value = res.rows || []; total.value = res.total || 0; }
+};
+```
+
+**数据服务调用（自定义 SQL）**
+```javascript
+const loadByService = async () => {
+  const res = await request({ url: `/api/lc/data-service/${serviceCode}`, method: 'post', data: { main_id: recordId.value } });
+  if (res.code === 200 && Array.isArray(res.data)) { list.value = res.data; }
+};
+```
+
+**查看详情**
+```javascript
+const loadDetail = async () => {
+  const res = await request({ url: `/lowCode/data/${tableName}/${currentId.value}`, method: 'get' });
+  if (res.code === 200 && res.data) {
+    const row = res.data;
+    if (row.attachment && typeof row.attachment === 'string') {
+      try { row.attachment = JSON.parse(row.attachment); } catch { row.attachment = []; }
+    }
+    Object.assign(form, row);
+  }
+};
+```
+
+**新增 / 编辑 / 复制提交**
+```javascript
+const onSubmit = async () => {
+  await formRef.value.validate(async (valid) => {
+    if (!valid) return;
+    submitLoading.value = true;
+    try {
+      const postData = { ...form };
+      if (Array.isArray(postData.attachment)) postData.attachment = JSON.stringify(postData.attachment);
+      if (currentMode.value === 'copy') delete postData.id;
+      const isEdit = currentMode.value === 'edit';
+      const res = await request({
+        url: isEdit ? `/lowCode/data/${tableName}/${currentId.value}` : `/lowCode/data/${tableName}`,
+        method: isEdit ? 'put' : 'post',
+        data: postData
+      });
+      if (res.code === 200) { ElMessage.success('保存成功'); getList(); }
+      else ElMessage.error(res.msg || '提交失败');
+    } finally { submitLoading.value = false; }
+  });
+};
+```
+
+**删除**
+```javascript
+const handleDelete = (row) => {
+  const delIds = row?.id || ids.value.join(',');
+  ElMessageBox.confirm('是否确认删除选中的数据项？', '提示', { type: 'warning' })
+    .then(() => request({ url: `/lowCode/data/${tableName}/${delIds}`, method: 'delete' }))
+    .then(() => { getList(); ElMessage.success('删除成功'); })
+    .catch(() => {});
+};
+```
+
+* Props 强解构与声明：`defineProps({ id, mode })`。
+
+---
+
+
+### 第四步：文件落盘、SQL 自动执行与自定义组件抽取分析
+
+1. **新建/更新本地 Vue 前端文件**：
+   * 将原生 Vue 代码写回或自动按路径创建为 `huidiandian-ui/src/views/pc/dynamic/<folder_name>/<page_code>.vue`。
+
+2. **SQL 写入 `dataServiceSql/<page_code>.sql` 并自动连接数据库执行**：
+   * 使用工具写入 `dataServiceSql/<page_code>.sql`，并通过终端或数据库客户端自动将该 SQL 脚本执行进数据库中。
+
+3. **生成 `lowCodeComponents/` 自定义组件解构思路 Markdown 文档 [REQUIRED]**：
+   * 使用 `write_to_file` 工具在 **`lowCodeComponents/`** 目录下创建实现思路文档 `lowCodeComponents/<page_code>_components_plan.md`（如果文件夹不存在会自动创建）：
+     ```markdown
+     # 页面 [<page_code>] 可抽取自定义组件实现思路设计
+
+     ## 1. 可抽离组件清单汇总
+     - **组件 1**：`lc-custom-xxx`（描述其功能与复用场景）
+     - **组件 2**：`lc-custom-yyy`
+
+     ## 2. 详细接口设计与解耦方案
+     ### 2.1 组件 `lc-custom-xxx`
+     - **Props**：`id`, `data-source-api`...
+     - **Events/Slots**：`on-change`, `#header`
+     - **实现思路**：如何从当前页面原生 Element Plus DOM 提取剥离...
+     ```
+   * **提醒**：仅作思路记录与设计落盘，不进行实际代码编写。
+
+
+---
+
+### 第五步：浏览器验证测试（BLOCKING — 测试通过才可继续下一个页面）
+
+> **[REQUIRED]** 每个页面的 Vue 代码与数据服务 SQL 落盘执行完成后，**必须立即启动浏览器测试**。测试全部通过后才可进入下一个页面的编写流程。批量模式下每个页面单独测试，不得跳过。
+
+使用 `browser_subagent` 工具打开页面并模拟真实操作。**前置准备**：测试前先检查浏览器 URL，若处于未登录状态或重定向到了 `/login`，先自动输入测试账号进行登录，获得 Token 鉴权后再跳转至 `pageList.md` 中对应的目标 `文件访问网址` 展开测试。测试步骤如下：
+
+**T1 页面可访问性（必测）**
+- 打开页面路由（来自 `pageList.md` 的`文件访问网址`列），确认页面**正常渲染，无白屏、无控制台报错**。
+- 若页面有 `v-loading`，确认加载结束后 loading 状态正常消失。
+
+**T2 列表数据加载（有列表时必测）**
+- 确认页面加载后自动发起列表请求，数据正常渲染到 `el-table` 中。
+- 切换分页，确认数据正确刷新；空数据时显示空状态不报错。
+
+**T3 表单新增 / 编辑（有表单时必测）**
+- 点击新增按钮，弹窗/页面正常打开；填写表单提交，接口返回 200 且列表刷新。
+- 点击编辑某行，表单回显数据正确（含附件等特殊字段）。
+- 留空必填字段提交，确认 el-form 校验提示正常，不发起请求。
+
+**T4 删除操作（有删除按钮时必测）**
+- 选中一条数据点击删除，确认弹出 ElMessageBox 确认框，确认后列表数据正确移除。
+
+**T5 数据服务接口验证（有自定义 SQL 时必测）**
+- 观察 Network 面板，确认 `/api/lc/data-service/{serviceCode}` 返回 200 且数据结构与页面绑定一致。
+- 图表正常渲染；无数据时显示空提示而非报错。
+
+**测试结果处理规则**
+
+| 结果 | 处理方式 |
+|---|---|
+| 全部通过 | 记录"测试通过"，继续下一个页面 |
+| 有失败项 | **必须先修复再重测**，重新运行失败的测试步骤，直到通过为止 |
+| 浏览器不可用 | 在对话中告知用户，记录"测试跳过（浏览器不可用）"，由用户决定是否继续 |
+
+---
+
+## 检查清单 (Checklist)
+
+- [ ] 是否在 **`lowCodeComponents/`** 目录下生成了 `<page_code>_components_plan.md` 自定义组件抽离思路文档？
+- [ ] 是否遵循了系统自带 API 优先，无匹配时使用 `SysLcDataService` 编写自定义 SQL 的原则？
+- [ ] 针对复杂功能，是否合理设计并编写了多个数据服务 SQL 并在前端进行了搭配组合调用？
+- [ ] 若需求涉及的物理表未在 `category_id` 中找到，是否在全库 `sys_lc_model_table` 中进行了后备检索与放行？
+- [ ] 如果物理表在全库 `sys_lc_model_table` 中也查不到，是否已及时向用户弹出“模型表不存在”提醒并终止流程？
+- [ ] 是否正确识别了“单页编写模式”或“批量构建模式”？
+- [ ] 批量模式下是否自动根据 `pageList.md` 的目标路径新建了对应 `.vue` 文件？
+- [ ] 所有 Vue 文件路径是否均符合 `huidiandian-ui/src/views/pc/dynamic/` 前缀？
+- [ ] 是否检查并成功读取了 **`pageList.md`**？如未检测到是否已及时提示并中断？
+- [ ] 数据服务 SQL 是否固定保存写入至 **`dataServiceSql/<page_code>.sql`**？
+- [ ] **[自动执行 SQL]** 是否已自动执行该 SQL 脚本将其同步写入数据库中？（拒绝要求用户手动复制）
+- [ ] **[数据服务主键 ID]** 新增 `sys_lc_data_service` 记录的 `id` 是否使用 18-19 位雪花 ID（如 `317975196424343552`）？
+- [ ] **[SQL 幂等性与页面同步]** SQL 脚本是否包含通过 `id` 和 `service_code` 双重匹配的 `DELETE FROM sys_lc_data_service WHERE id = ... AND code = ...` 预置清除语句与 `UPDATE sys_lc_page_source` 页面源码同步语句？
+- [ ] **[动态下拉框]** 所有 `el-select` 选项是否均通过 `v-for` 绑定 `onMounted` 动态请求的字典数据，无硬编码 `el-option`？
+- [ ] **[禁止臆想 — 最高优先]** 代码中所有 `el-form-item prop`、`el-table-column prop`、SQL 列名是否**全部来自 `sys_lc_model_column` 查询结果**？有无任何凭猜测拼写的字段名？
+- [ ] **[禁止臆想 — 最高优先]** SQL 中的表名是否**全部来自 `sys_lc_model_table.table_name`**？有无自行推测的表名？
+- [ ] 若某字段在 `sys_lc_model_column` 中不存在，是否已暂停该字段编写并向用户发出提示？
+- [ ] **[浏览器测试 — BLOCKING]** 是否已使用 `browser_subagent` 完成 T1 到 T5 测试？
+- [ ] **[浏览器测试 — BLOCKING]** 测试中发现的 Bug 是否已修复并重新验证通过？
+- [ ] **[浏览器测试 — BLOCKING]** 确认测试通过后才继续下一个页面？

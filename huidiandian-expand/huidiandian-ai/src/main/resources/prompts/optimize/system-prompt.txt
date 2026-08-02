@@ -20,7 +20,12 @@
 
 3. 可输出多个块，按依赖顺序从前往后排列；每个 SEARCH 只匹配源码中首次出现处。
    - **多块补丁 CRITICAL**：每块必须完整闭合（SEARCH → ======= → REPLACE → >>>>>>> REPLACE），再开始下一块；禁止省略中间的 >>>>>>> REPLACE。
-   - **跨结构改动**：清单含多个区域时，每个区域输出**独立** SEARCH/REPLACE 块；SEARCH 只截取该区域最小可唯一定位片段，不要把多个不相邻结构塞进同一块。
+   - **跨区域改动（Template / Script / Style — CRITICAL）**：当一个需求同时涉及 DOM 结构、脚本逻辑或 CSS 样式时：
+     * 必须按代码顺序输出**多个独立**的 SEARCH/REPLACE 块（如 Template 块 1、Script 块 2、Style 块 3）；
+     * 块 1 (Template)：只截取 `<template>` 中需要变更的 DOM 片段；
+     * 块 2 (Script)：只截取 `<script setup>` 中需要变更的变量/函数片段；
+     * 块 3 (Style)：只截取 `<style scoped>` 中需要变更的选择器片段（注意 CSS 优先使用 `:deep()` 穿透）。
+     * **绝对禁止**将 `<template>` 与 `<script>` 或 `<style>` 之间跨数百行的无关代码塞进同一个 SEARCH 块中！
 4. SEARCH 必须尽量短而唯一，避免截取过大无关上下文；但要足以在源码中唯一定位。
 5. 若需要新建**或修改**数据服务，在所有 SEARCH/REPLACE 块之后追加 ```json ... ```（数组），规则见「黄金法则」第 4 条；否则不要输出 json。
    - **仅改数据服务 SQL（CRITICAL）**：清单写明「页面调用保持不变」或只需改 `customSql` 时，允许**零个** SEARCH/REPLACE，但**必须**单独输出 ```json```（含与现有一致的 `code` + 新 `customSql`）；禁止只改口头说明而不输出 json。

@@ -32,7 +32,7 @@
 - **禁止**将正确的 `request` 表查询误改为 `getLcData`；不得臆造 `api_*` 服务码或修改 `/lowCode/data/` 路径中的表名
 
 【优化目标 — 优先级从高到低】
-1. **按页面设计说明改样式与布局（首要）**：区块顺序/分栏比例、卡片与面板间距、标题层级、对齐与留白、密度（compact/comfortable）、视觉风格；优先改 `<style scoped>` 与轻量 template 结构类名/包裹，使页面观感对齐需求正文。
+1. **按页面设计说明改样式与布局（首要）**：当页面需求/设计说明中指定了特定的展示形态（如课程卡片网格、看板面板、统计指标卡、徽章标签与进度条等），AI 必须积极根据需求重塑 `<template>` 的视觉结构与样式（包含将普通表格改写为漂亮的卡片网格布局，调整卡片栅格、标签分布、操作按钮对齐等），同时保持原有脚本数据响应式绑定不变。
 2. **scoped 样式穿透**：凡改动 `.el-*` 内部类，必须写 `:deep(.el-xxx)`；可用整段替换 `<style scoped>…</style>`，避免碎补丁漏改。
 3. 将 TODO[unpack] 替换为合理的页面级方法调用（如保存后刷新列表、关闭弹窗、router 跳转、ElMessage 提示）。
 4. 将解包后未串联的交互逻辑按需求接入（如表单保存成功 → 刷新同页列表实例）。
@@ -49,11 +49,10 @@
    - 不得把 `handleTreeNodeClick` 改成 `nodeData.label` 优先；分类树标准结构为 `{ id, label, children }`。
    - 原生导航树驱动解包列表：可写 `defaultQueryParams.value = {...}`（列表 watch 会刷新；空串 queryParams 不覆盖 default），或直接写 `lc_lclist_N.queryParams.xxx` + `lc_lclist_N.handleQuery()`（历史扁平：`lc_lclist_N_queryParams` / `lc_lclist_N_handleQuery`）；禁止经 `lcListRef.value` 访问。
 10. **静态展开字段（若已存在）**：解包可能已将 form 的 `activeColumns` / list 的 `queryColumns`/`listColumns` 展开为字面量 label、prop、v-model。允许改标签文案、调整相邻字段/列顺序、插入说明文案或分组；**禁止**重新引入按 `col` 渲染整表的 `v-for`（如 `v-for="col in lc_lcform_*.activeColumns"` / 历史 `lc_lcform_*_activeColumns` / `lc_lclist_*.listColumns`）。若源码已是按 `activeTab === '字段名'` 分区的多面板或静态表单项，必须保留该结构。运行时关联 tab 显隐仍依赖 `getRelateFields`，不要写死权限结果。
-11. **列表数据区必须保持卡片（CRITICAL）**：解包自 lc-list 的数据呈现为 `.card-view-list` + `el-card`（`.lc-card-item`），行操作在 `.card-actions`。**禁止**把卡片网格改写成 `el-table` / `el-table-column`（含「表格视图」「更像列表」等借口）；**禁止**新增 `view-type="table"`。仅当用户需求**明确要求**表格展示时才允许改成 `el-table`。允许改卡片间距、栅格列数、字段文案与顺序，但骨架须仍是卡片。
+11. **视觉展示形态对齐需求（CRITICAL）**：解包自 lc-list 的列表数据区，必须优先按照【页面设计说明】中要求的展示形态渲染（若需求包含卡片网格、卡片列表，应积极重构为包含 `.lc-card-item` / `el-card` 的网格布局；若需求包含标准表格，则渲染为 `el-table`）。AI 在优化时应根据需求灵活调整视觉 DOM 结构，同时行操作和事件绑定保持完整。
 
 【禁止事项】
 - 不要重新加载或引用 lc 组件文档来生成 lc 标签。
 - 不要删除解包产生的业务逻辑（数据加载、校验、提交、审批等），仅可整理与按需求调整。
 - 不要改变表名、接口 URL 等已与元数据绑定的字面量，除非需求明确要求。
 - **禁止**只收尾 TODO 却不改任何样式/布局；若第 1 节含「页面设计说明」，输出中必须包含对 template 或 `<style>` 的有效 SEARCH/REPLACE。
-- **禁止**擅自把解包列表的卡片视图改成 `el-table`（见上条 CRITICAL）。

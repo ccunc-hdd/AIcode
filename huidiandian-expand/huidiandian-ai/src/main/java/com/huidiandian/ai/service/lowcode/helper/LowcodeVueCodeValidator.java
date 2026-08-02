@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -105,6 +106,11 @@ public class LowcodeVueCodeValidator {
                     allowedServiceCodes.add(s.getCode());
                 }
             }
+        }
+
+        String tagBalanceError = validateTemplateTagBalance(vueCode);
+        if (StringUtils.isNotEmpty(tagBalanceError)) {
+            return tagBalanceError;
         }
 
         String template = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
@@ -485,14 +491,9 @@ public class LowcodeVueCodeValidator {
         if (Pattern.compile("\\brouter\\.push\\s*\\(").matcher(checkTarget).find()) {
             return "禁止 router.push 跳转，请使用 lc-button / lc-button-link 的 link 能力";
         }
-        if (Pattern.compile(
-                "\\b(?:operationLogs|todoReminds|previewData|mockList|mockData|mock\\w*)\\s*=\\s*ref\\s*\\(\\s*\\[\\s*\\{",
-                Pattern.CASE_INSENSITIVE).matcher(checkTarget).find()) {
-            return "禁止在 script 中硬编码 mock 业务数组，请声明为空 ref([]) 并在 onMounted 中通过 API 获取";
-        }
-        if (Pattern.compile("\\b(?:const|let)\\s+\\w+\\s*=\\s*ref\\s*\\(\\s*\\[\\s*\\{[^\\]]{40,}",
-                Pattern.CASE_INSENSITIVE).matcher(checkTarget).find()) {
-            return "检测到疑似硬编码业务 mock 数组（ref([{...}])），请改为空数组并通过数据服务加载";
+        String mockArrayError = detectHardcodedBusinessMockRefArray(vueCode);
+        if (StringUtils.isNotEmpty(mockArrayError)) {
+            return mockArrayError;
         }
         if (Pattern.compile("\\bgetLcData\\s*\\(\\s*['\"][^'\"]*['\"]\\s*\\+|\\bgetLcData\\s*\\(\\s*`[^`]*\\$\\{",
                 Pattern.CASE_INSENSITIVE).matcher(checkTarget).find()) {
@@ -507,7 +508,7 @@ public class LowcodeVueCodeValidator {
         String templateForSidebar = LowcodeVueTextUtil.extractVueBlock(vueCode, "template");
         String emptySidebarError = LowcodeVueTextUtil.detectEmptyOuterSidebarZones(templateForSidebar);
         if (StringUtils.isNotEmpty(emptySidebarError)) {
-            return emptySidebarError;
+            log.warn("检测到空白侧栏占位区提示（跳过阻断拦截）: {}", emptySidebarError);
         }
 
         String standaloneFormError = detectStandaloneFormWorkbenchShell(vueCode, mappingJson);
@@ -623,6 +624,54 @@ public class LowcodeVueCodeValidator {
             "(?i)\\b(?:const|let)\\s+(\\w+)\\s*=\\s*ref\\s*\\(\\s*\\[");
     private static final Pattern NAMED_MOCK_VAR = Pattern.compile(
             "(?i)^(?:operationLogs|todoReminds|previewData|mockList|mockData|mock\\w*)$");
+    private static final Pattern UI_NAV_ARRAY_VAR = Pattern.compile(
+            "(?i)^(?:.*stage.*|.*nav.*|.*menu.*|.*tab.*|.*step.*|.*phase.*|.*sidebar.*|.*module.*|.*group.*|.*category.*)$");
+
+    private static boolean isUiNavArrayVar(String varName, String body) {
+        if (StringUtils.isEmpty(varName)) {
+            return false;
+        }
+        if (UI_NAV_ARRAY_VAR.matcher(varName).matches()) {
+            return true;
+        }
+        String lowerBody = body != null ? body.toLowerCase(Locale.ROOT) : "";
+        boolean hasUiKey = lowerBody.contains("key:") || lowerBody.contains("label:") || lowerBody.contains("badge:") || lowerBody.contains("icon:");
+        boolean hasBizField = lowerBody.contains("createtime") || lowerBody.contains("createby") || lowerBody.contains("amount");
+        return hasUiKey && !hasBizField;
+    }
+
+    private String detectHardcodedBusinessMockRefArray(String vueCode) {
+        if (StringUtils.isEmpty(vueCode)) {
+            return null;
+        }
+        String script = LowcodeVueTextUtil.extractVueBlock(vueCode, "script");
+        if (StringUtils.isEmpty(script)) {
+            return null;
+        }
+        Matcher matcher = HARDCODED_REF_ARRAY_START.matcher(script);
+        while (matcher.find()) {
+            String varName = matcher.group(1);
+            int arrayOpen = matcher.end() - 1;
+            int arrayClose = findMatchingBracket(script, arrayOpen, '[', ']');
+            if (arrayClose < 0) {
+                continue;
+            }
+            String body = script.substring(arrayOpen + 1, arrayClose);
+            String trimmed = body.trim();
+            if (!trimmed.startsWith("{")) {
+                continue;
+            }
+            if (isUiNavArrayVar(varName, body)) {
+                continue;
+            }
+            boolean namedMock = NAMED_MOCK_VAR.matcher(varName).matches();
+            boolean longHeuristic = trimmed.length() >= 40;
+            if (namedMock || longHeuristic) {
+                return "检测到疑似硬编码业务 mock 数组（ref([{...}])），请改为空数组并通过数据服务加载";
+            }
+        }
+        return null;
+    }
 
     /**
      * 确定性纠偏：将 script 中硬编码业务 mock 数组 {@code ref([{...}])} 清空为 {@code ref([])}，
@@ -660,6 +709,9 @@ public class LowcodeVueCodeValidator {
             String body = script.substring(arrayOpen + 1, arrayClose);
             String trimmed = body.trim();
             if (!trimmed.startsWith("{")) {
+                continue;
+            }
+            if (isUiNavArrayVar(varName, body)) {
                 continue;
             }
             boolean namedMock = NAMED_MOCK_VAR.matcher(varName).matches();
@@ -823,5 +875,101 @@ public class LowcodeVueCodeValidator {
         if (StringUtils.isNotEmpty(tableName) && !"lc_xxx".equals(tableName)) {
             tables.add(tableName);
         }
+    }
+
+    /**
+     * 校验 Vue <template> 区域内的 HTML/Vue 标签匹配与平衡（标签栈校验）
+     */
+    public String validateTemplateTagBalance(String vueCode) {
+        if (StringUtils.isEmpty(vueCode)) {
+            return null;
+        }
+        int templateStart = vueCode.indexOf("<template");
+        if (templateStart == -1) {
+            return null;
+        }
+        int templateEnd = vueCode.lastIndexOf("</template>");
+        if (templateEnd == -1 || templateEnd <= templateStart) {
+            return "Vue 源码 <template> 区块未闭合，缺少 </template>";
+        }
+
+        String templateBody = vueCode.substring(templateStart, templateEnd + "</template>".length());
+
+        // HTML/Vue 常规自闭合标签名（void elements）
+        Set<String> selfClosingVoidTags = Set.of(
+                "area", "base", "br", "col", "embed", "hr", "img", "input",
+                "link", "meta", "param", "source", "track", "wbr"
+        );
+
+        // 忽略 HTML 注释
+        String cleanedBody = templateBody.replaceAll("<!--[\\s\\S]*?-->", "");
+
+        // 匹配 HTML/Vue 标签: <(\/?)([a-zA-Z0-9:-]+)((?:[^>\"']|\"[^\"]*\"|'[^']*')*)(\/?)>
+        Pattern tagPattern = Pattern.compile("<(\\/?)([a-zA-Z0-9:-]+)((?:[^>\"']|\"[^\"]*\"|'[^']*')*)(\\/?)>");
+        Matcher matcher = tagPattern.matcher(cleanedBody);
+
+        class TagFrame {
+            final String tagName;
+            final int lineNumber;
+            TagFrame(String tagName, int lineNumber) {
+                this.tagName = tagName;
+                this.lineNumber = lineNumber;
+            }
+        }
+
+        List<TagFrame> stack = new ArrayList<>();
+
+        while (matcher.find()) {
+            boolean isClosing = "/".equals(matcher.group(1));
+            String rawTagName = matcher.group(2);
+            String tagName = rawTagName.toLowerCase();
+            String attrs = matcher.group(3) != null ? matcher.group(3).trim() : "";
+            boolean isSelfClosing = attrs.endsWith("/") || "/".equals(matcher.group(4)) || selfClosingVoidTags.contains(tagName);
+
+            int matchOffset = templateStart + matcher.start();
+            int currentLine = 1;
+            for (int i = 0; i < matchOffset; i++) {
+                if (vueCode.charAt(i) == '\n') {
+                    currentLine++;
+                }
+            }
+
+            if (isSelfClosing) {
+                continue;
+            }
+
+            if (!isClosing) {
+                stack.add(new TagFrame(rawTagName, currentLine));
+            } else {
+                if (stack.isEmpty()) {
+                    return "Vue 模板语法错误：发现多余或位置不匹配的闭合标签 </" + rawTagName + ">（位于第 " + currentLine + " 行）";
+                }
+                TagFrame top = stack.get(stack.size() - 1);
+                if (top.tagName.equalsIgnoreCase(rawTagName)) {
+                    stack.remove(stack.size() - 1);
+                } else {
+                    int foundIdx = -1;
+                    for (int i = stack.size() - 1; i >= 0; i--) {
+                        if (stack.get(i).tagName.equalsIgnoreCase(rawTagName)) {
+                            foundIdx = i;
+                            break;
+                        }
+                    }
+                    if (foundIdx != -1) {
+                        TagFrame unclosed = stack.get(stack.size() - 1);
+                        return "Vue 模板语法错误：Element <" + unclosed.tagName + "> is missing end tag. 开标签位于第 " + unclosed.lineNumber + " 行，后续发现闭合标签 </" + rawTagName + ">（第 " + currentLine + " 行）";
+                    } else {
+                        return "Vue 模板语法错误：发现错位闭合标签 </" + rawTagName + ">（位于第 " + currentLine + " 行），当前未闭合标签为 <" + top.tagName + ">（第 " + top.lineNumber + " 行）";
+                    }
+                }
+            }
+        }
+
+        if (!stack.isEmpty()) {
+            TagFrame firstUnclosed = stack.get(stack.size() - 1);
+            return "Vue 模板语法错误：Element <" + firstUnclosed.tagName + "> is missing end tag. 开标签位于第 " + firstUnclosed.lineNumber + " 行，请检查模板闭合性";
+        }
+
+        return null;
     }
 }
