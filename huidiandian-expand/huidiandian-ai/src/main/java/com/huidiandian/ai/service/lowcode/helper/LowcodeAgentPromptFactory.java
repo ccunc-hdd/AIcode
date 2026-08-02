@@ -52,6 +52,9 @@ public class LowcodeAgentPromptFactory {
             ClassPathResource resource = new ClassPathResource("prompts/" + fileName);
             String content = StreamUtils.copyToString(resource.getInputStream(), StandardCharsets.UTF_8);
             PromptReqVo req = build(promptId, vo, source);
+            if (promptVarsUtil == null) {
+                return content;
+            }
             return promptVarsUtil.replaceAll(content,
                     req.getNodeId(), req.getModuleId(), req.getTemplateId(),
                     req.getColumnId(), req.getDataId(), req.getDataServiceId(), req.getSelectedModelIds());

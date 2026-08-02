@@ -70,6 +70,8 @@ huidiandian:
       max-concurrent: 2
       max-wait-seconds: 180
     write:
+      # 一键编写功能降级，取消解包环节
+      auto-unpack-lc-components: false
       # 解包后 W4：有 pageDescription 时按页面需求改样式布局；无 TODO 且无需求才跳过
       post-unpack-optimize: true
       # W4 用 SEARCH/REPLACE 增量补丁，避免整页重写（显著降耗时）

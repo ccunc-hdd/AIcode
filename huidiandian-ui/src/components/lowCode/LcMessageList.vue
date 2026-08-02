@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-message-list">
+  <div class="lc-message-list" :class="customClass" :style="customStyle">
     <!-- 简易模式：闹铃图标 + 下拉消息列表，常用于门户页面 -->
     <template v-if="simple">
       <el-popover placement="bottom-end" :width="360" trigger="click" v-model:visible="popoverVisible"
@@ -100,6 +100,8 @@ import { Bell } from '@element-plus/icons-vue'
 import * as messageApi from '@/api/system/message'
 
 const props = defineProps({
+  customClass: { type: String, default: '' },
+  customStyle: { type: [String, Object], default: '' },
   simple: {
     type: Boolean,
     default: false

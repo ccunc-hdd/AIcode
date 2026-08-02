@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-chart-container" v-loading="loading">
+  <div class="lc-chart-container" :class="customClass" :style="customStyle" v-loading="loading">
     <div v-if="chartTitle" class="lc-chart-title">{{ chartTitle }}</div>
     <div ref="chartRef" class="lc-chart-dom" :style="{ height: height }"></div>
   </div>
@@ -11,6 +11,14 @@ import request from '@/utils/request'
 import * as echarts from 'echarts'
 
 const props = defineProps({
+  customClass: {
+    type: String,
+    default: ''
+  },
+  customStyle: {
+    type: [String, Object],
+    default: ''
+  },
   // 数据服务编码（后台 SQL 的标识）
   serviceCode: {
     type: String,

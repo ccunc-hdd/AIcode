@@ -3096,6 +3096,29 @@ function unpackVueSource(vueSource, tableMetadata) {
   return { unpacked: true, vueSource: current, count: totalCount };
 }
 
+function formatSfcError(err, vueSource) {
+  if (typeof err === 'string') return err;
+  const msg = (err && err.message) ? err.message : String(err);
+  const loc = err && err.loc;
+  if (!loc || !loc.start || !vueSource) return msg;
+  const line = loc.start.line;
+  const col = loc.start.column || 1;
+  const lines = vueSource.replace(/\r\n/g, '\n').split('\n');
+  const parts = [`Page.vue:${line}:${col}: ${msg}`];
+  if (line >= 1 && line <= lines.length) {
+    const from = Math.max(1, line - 2);
+    const to = Math.min(lines.length, line + 2);
+    const gutter = String(to).length;
+    for (let i = from; i <= to; i++) {
+      parts.push(`${String(i).padStart(gutter, ' ')}| ${lines[i - 1]}`);
+      if (i === line) {
+        parts.push(`${' '.repeat(gutter)}| ${' '.repeat(Math.max(0, col - 1))}^`);
+      }
+    }
+  }
+  return parts.join('\n');
+}
+
 /**
  * 单轮解包：仅处理当前模板中非 v-for 的顶层 lc-* 标签。
  * counters / styleByType 跨轮次共享，避免实例序号冲突与样式重复。
@@ -3109,7 +3132,8 @@ function unpackVueSource(vueSource, tableMetadata) {
 function unpackOnePass(vueSource, counters, styleByType, tableMetadata, passIndex, columnsRegistry, listFeatureUnion) {
   const { descriptor, errors } = parseSfc(vueSource, { filename: 'Page.vue' });
   if (errors && errors.length) {
-    throw new Error('宿主页面 SFC 解析失败: ' + errors.map(e => e.message || e).join('; '));
+    const formattedErrors = errors.map(e => formatSfcError(e, vueSource)).join('\n\n');
+    throw new Error('宿主页面 SFC 解析失败: ' + formattedErrors);
   }
   if (!descriptor.template) {
     throw new Error('宿主页面缺少 <template>');

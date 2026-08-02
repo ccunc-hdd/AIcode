@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-calendar-container" v-loading="loading">
+  <div class="lc-calendar-container" :class="customClass" :style="customStyle" v-loading="loading">
     <!-- 顶部当前月份与导航 -->
     <div class="calendar-header">
       <el-button-group>
@@ -115,6 +115,8 @@ import DynamicRenderer from './DynamicRenderer.vue'
  * @event date-click 点击日期时触发，payload: { date(String), records(Array), monthDataMap(Object) }
  */
 const props = defineProps({
+  customClass: { type: String, default: '' },
+  customStyle: { type: [String, Object], default: '' },
   tableName: { type: String, default: '' },
   serviceCode: { type: String, default: '' },
   formPath: { type: String, default: '' },

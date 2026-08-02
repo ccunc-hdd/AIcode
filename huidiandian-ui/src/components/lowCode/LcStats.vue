@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-stats" v-loading="loading">
+  <div class="lc-stats" :class="customClass" :style="customStyle" v-loading="loading">
     <!-- 1. 简单单值布局 -->
     <div v-if="layout === 'simple'" class="stats-simple-wrapper">
       <div class="stats-simple-card" :class="[theme]">
@@ -28,36 +28,41 @@
         :key="index"
         :xs="24"
         :sm="12"
-        :md="24 / cols"
-        :lg="24 / cols"
-        style="margin-bottom: 16px;"
+        :md="getSpanByCols(cols)"
+        :lg="getSpanByCols(cols)"
+        class="stats-col"
       >
-        <div class="stats-card" :class="[theme, 'card-' + (index % 4)]">
-          <div class="stats-card-body">
-            <div class="stats-info">
-              <div class="stats-label">{{ stat.title }}</div>
-              <div class="stats-value-row">
-                <span class="stats-value">{{ stat.value }}</span>
-                <span v-if="stat.unit || unit" class="stats-unit">{{ stat.unit || unit }}</span>
-              </div>
-              <!-- 趋势指标 -->
-              <div v-if="stat.trend !== undefined && stat.trend !== null" class="stats-trend">
-                <span :class="stat.trendDirection === 'down' ? 'trend-down' : 'trend-up'">
-                  <el-icon v-if="stat.trendDirection === 'down'"><CaretBottom /></el-icon>
-                  <el-icon v-else><CaretTop /></el-icon>
-                  {{ Math.abs(stat.trend) }}%
-                </span>
-                <span class="trend-text">较昨日</span>
+        <slot name="item" :item="stat" :index="index">
+          <slot :item="stat" :index="index">
+            <div class="stats-grid-card" :class="[theme]">
+              <div class="stats-card-body">
+                <div class="stats-card-info">
+                  <div class="stats-card-title">{{ stat.title }}</div>
+                  <div class="stats-card-value-area">
+                    <span class="stats-card-value">{{ stat.value }}</span>
+                    <span v-if="stat.unit || unit" class="stats-card-unit">{{ stat.unit || unit }}</span>
+                  </div>
+                  <!-- 涨跌幅趋势 -->
+                  <div v-if="stat.trend !== undefined && stat.trend !== null" class="stats-card-trend">
+                    <span class="trend-label">较上期</span>
+                    <span :class="['trend-value', stat.trendDirection || (stat.trend >= 0 ? 'up' : 'down')]">
+                      <el-icon class="trend-icon">
+                        <component :is="stat.trendDirection === 'down' || (stat.trend < 0 && stat.trendDirection !== 'up') ? CaretBottom : CaretTop" />
+                      </el-icon>
+                      {{ Math.abs(stat.trend) }}%
+                    </span>
+                  </div>
+                </div>
+                <!-- 图标区域 -->
+                <div v-if="stat.icon || defaultIcon" class="stats-card-icon-box">
+                  <el-icon :size="48" class="stats-card-icon">
+                    <component :is="resolveIconComponent(stat.icon || defaultIcon)" />
+                  </el-icon>
+                </div>
               </div>
             </div>
-            <!-- 图标区域 -->
-            <div v-if="stat.icon || defaultIcon" class="stats-icon-box">
-              <el-icon :size="40" class="stats-icon">
-                <component :is="resolveIconComponent(stat.icon || defaultIcon)" />
-              </el-icon>
-            </div>
-          </div>
-        </div>
+          </slot>
+        </slot>
       </el-col>
     </el-row>
   </div>
@@ -71,6 +76,14 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 const { CaretTop, CaretBottom } = ElementPlusIconsVue
 
 const props = defineProps({
+  customClass: {
+    type: String,
+    default: ''
+  },
+  customStyle: {
+    type: [String, Object],
+    default: ''
+  },
   // 数据服务编码（系统内全局唯一的 SQL 执行编码）
   serviceCode: {
     type: String,

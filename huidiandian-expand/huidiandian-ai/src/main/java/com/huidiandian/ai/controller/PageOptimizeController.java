@@ -20,6 +20,7 @@ import com.huidiandian.ai.service.lowcode.helper.LowcodeVueScriptFixer;
 import com.huidiandian.ai.service.lowcode.helper.LowcodeVueTextUtil;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeAcceptService;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeAccessService;
+import com.huidiandian.ai.service.lowcode.helper.LowcodeComponentDocHelper;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDataServiceContextHelper;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDataServicePersister;
 import com.huidiandian.ai.service.lowcode.helper.PageOptimizeDraftOnlyOutcome;
@@ -141,6 +142,9 @@ public class PageOptimizeController extends BaseController {
     private PageOptimizeTaskRegistry pageOptimizeTaskRegistry;
 
     @Autowired
+    private LowcodeComponentDocHelper componentDocHelper;
+
+    @Autowired
     private LowcodeVueCodeValidator vueCodeValidator;
 
     /** 与 spring.mvc.async.request-timeout、一键编写 SSE 超时对齐，默认 20 分钟 */
@@ -230,8 +234,8 @@ public class PageOptimizeController extends BaseController {
                     return;
                 }
 
-                // 2. 页面已解包为平铺 Vue，不加载 lc 组件文档
-                String componentDocs = "";
+                // 2. 拼接低代码自定义组件说明文档（供给 AI 在页面优化时参考组件说明与规范）
+                String componentDocs = componentDocHelper.getAllComponentDocs();
                 String pageCategory = firstNonBlank(vo.getPageCategory(), page.getPageCategory());
                 String modelId = firstNonBlank(vo.getModelId(), page.getModelId());
 

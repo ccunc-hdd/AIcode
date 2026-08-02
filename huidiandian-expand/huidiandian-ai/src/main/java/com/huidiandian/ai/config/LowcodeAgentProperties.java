@@ -226,8 +226,8 @@ public class LowcodeAgentProperties {
     }
 
     public static class Write {
-        /** 一键编写 W3 成功后自动解包 lc-* 组件为可编辑源码 */
-        private boolean autoUnpackLcComponents = true;
+        /** 一键编写 W3 成功后自动解包 lc-* 组件为可编辑源码（功能已降级，默认关闭解包环节） */
+        private boolean autoUnpackLcComponents = false;
         /** 解包后自动执行 W4 AI 优化（按 W1 需求整理页面）；大页面慢时可关掉改用手动优化 */
         private boolean postUnpackOptimize = true;
         /** W4 自纠错最大重试次数（不含首次），默认 1 以保证 Vite 报错时有自我修复机会 */

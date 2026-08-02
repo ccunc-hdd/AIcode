@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-flow-chart">
+  <div class="lc-flow-chart" :class="customClass" :style="customStyle">
     <iframe
       v-if="chartUrl"
       :key="chartUrl"
@@ -16,6 +16,14 @@ import { ref, watch } from 'vue'
 import { getToken } from '@/utils/auth'
 
 const props = defineProps({
+  customClass: {
+    type: String,
+    default: ''
+  },
+  customStyle: {
+    type: [String, Object],
+    default: ''
+  },
   instanceId: {
     type: [String, Number],
     default: null

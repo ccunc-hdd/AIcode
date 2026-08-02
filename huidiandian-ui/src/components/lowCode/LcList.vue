@@ -1,5 +1,5 @@
 <template>
-  <div class="lc-list-container" :class="`layout-${layoutMode}`">
+  <div class="lc-list-container" :class="[`layout-${layoutMode}`, customClass]" :style="customStyle">
     <div class="lc-list-layout">
       <!-- 0. 左侧分类/部门组织树 -->
         <div 
@@ -167,45 +167,51 @@
               style="margin-bottom: 20px;"
             >
               <el-card shadow="hover" class="lc-card-item" :class="{ 'card-selected': api.isSelected(row) }">
-                <div class="card-content-click-area" @click="api.handleCardClick(row)" @dblclick.stop="canOperate && api.shouldShowRowButton('edit', row) && api.handleEdit(row)">
-                  <div class="card-header-title">
-                    {{ api.listColumns.length > 0 ? (api.isOptionsField(api.listColumns[0]) ? api.getLabel(api.fieldOptions[api.listColumns[0].columnName], row[api.listColumns[0].columnName]) : (row[api.listColumns[0].columnName] !== null ? row[api.listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
-                  </div>
-                  <div class="card-fields">
-                    <div v-for="col in api.listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line">
-                      <span class="card-field-label">{{ col.columnComment }}: </span>
-                      <span class="card-field-value">
-                        <span v-if="api.isOptionsField(col)">{{ api.getLabel(api.fieldOptions[col.columnName], row[col.columnName]) }}</span>
-                        <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
-                      </span>
+                <slot name="card" :row="row" :columns="api.listColumns">
+                  <slot :row="row" :columns="api.listColumns">
+                    <div class="card-content-click-area" @click="api.handleCardClick(row)" @dblclick.stop="canOperate && api.shouldShowRowButton('edit', row) && api.handleEdit(row)">
+                      <div class="card-header-title">
+                        {{ api.listColumns.length > 0 ? (api.isOptionsField(api.listColumns[0]) ? api.getLabel(api.fieldOptions[api.listColumns[0].columnName], row[api.listColumns[0].columnName]) : (row[api.listColumns[0].columnName] !== null ? row[api.listColumns[0].columnName] : ('记录 ID: ' + row.id))) : ('记录 ID: ' + row.id) }}
+                      </div>
+                      <div class="card-fields">
+                        <div v-for="col in api.listColumns.slice(1, 5)" :key="col.columnName" class="card-field-line">
+                          <span class="card-field-label">{{ col.columnComment }}: </span>
+                          <span class="card-field-value">
+                            <span v-if="api.isOptionsField(col)">{{ api.getLabel(api.fieldOptions[col.columnName], row[col.columnName]) }}</span>
+                            <span v-else>{{ row[col.columnName] !== null ? row[col.columnName] : '-' }}</span>
+                          </span>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                </div>
+                  </slot>
+                </slot>
                 <!-- 行操作固定落在卡片底部 .card-actions -->
                 <div v-if="hasCardActions" class="card-actions">
                   <slot name="operation" :row="row">
-                    <el-button
-                      v-if="canOperate && api.shouldShowRowButton('edit', row)"
-                      type="primary"
-                      plain
-                      size="small"
-                      icon="Edit"
-                      @click.stop="api.handleEdit(row)"
-                    >
-                      修改
-                    </el-button>
-                    <template v-for="btn in api.normalizedRowButtons" :key="btn.type || btn">
+                    <slot name="action" :row="row">
                       <el-button
-                        v-if="(btn.type || btn) !== 'edit' && api.shouldShowRowButton(btn.type || btn, row)"
-                        link
-                        :type="api.getButtonType(btn.type || btn)"
-                        :icon="api.getButtonIcon(btn.type || btn)"
-                        :title="btn.label || api.getDefaultLabel(btn.type || btn)"
-                        @click.stop="api.handleRowAction(btn.type || btn, row)"
+                        v-if="canOperate && api.shouldShowRowButton('edit', row)"
+                        type="primary"
+                        plain
+                        size="small"
+                        icon="Edit"
+                        @click.stop="api.handleEdit(row)"
                       >
-                        {{ btn.label || api.getDefaultLabel(btn.type || btn) }}
+                        修改
                       </el-button>
-                    </template>
+                      <template v-for="btn in api.normalizedRowButtons" :key="btn.type || btn">
+                        <el-button
+                          v-if="(btn.type || btn) !== 'edit' && api.shouldShowRowButton(btn.type || btn, row)"
+                          link
+                          :type="api.getButtonType(btn.type || btn)"
+                          :icon="api.getButtonIcon(btn.type || btn)"
+                          :title="btn.label || api.getDefaultLabel(btn.type || btn)"
+                          @click.stop="api.handleRowAction(btn.type || btn, row)"
+                        >
+                          {{ btn.label || api.getDefaultLabel(btn.type || btn) }}
+                        </el-button>
+                      </template>
+                    </slot>
                   </slot>
                 </div>
               </el-card>
@@ -446,6 +452,8 @@ import DynamicRenderer from './DynamicRenderer.vue'
 import { createLcListRuntime } from './createLcListRuntime'
 
 const props = defineProps({
+  customClass: { type: String, default: '' },
+  customStyle: { type: [String, Object], default: '' },
   tableName: { type: String, default: '' },
   serviceCode: { type: String, default: '' },
   formPath: { type: String, default: '' },
@@ -516,7 +524,7 @@ const api = createLcListRuntime({
 })
 
 const hasCardActions = computed(() => {
-  if (slots.operation) return true
+  if (slots.operation || slots.action) return true
   if (props.showOperations) return true
   const buttons = props.rowButtons
   if (!buttons || !Array.isArray(buttons)) return true

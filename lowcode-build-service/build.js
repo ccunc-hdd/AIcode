@@ -1004,8 +1004,10 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
       configFile: false,
       root: workDir,
       resolve: {
-        // 强制走 service 已钉版本，避免 workspace 残留的 v6/v7 混装
+        // 强制走 service 已钉版本，避免 workspace 残留的 v6/v7 混装及 temp workspace 依赖丢失
         alias: {
+          'vue': path.resolve(__dirname, 'node_modules/vue'),
+          '@vue/compiler-sfc': path.resolve(__dirname, 'node_modules/@vue/compiler-sfc'),
           '@fullcalendar/core': path.resolve(__dirname, 'node_modules/@fullcalendar/core'),
           '@fullcalendar/daygrid': path.resolve(__dirname, 'node_modules/@fullcalendar/daygrid'),
           '@fullcalendar/timegrid': path.resolve(__dirname, 'node_modules/@fullcalendar/timegrid'),
@@ -1074,7 +1076,9 @@ async function buildPage(pageCode, version, vueSource, category = 'default', log
       plugins: [
         (() => {
           const vuePlugin = require('@vitejs/plugin-vue');
-          return (vuePlugin.default || vuePlugin)();
+          return (vuePlugin.default || vuePlugin)({
+            compiler: require('@vue/compiler-sfc')
+          });
         })(),
         {
           name: 'resolve-fallback',

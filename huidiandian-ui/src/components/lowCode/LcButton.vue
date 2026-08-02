@@ -11,6 +11,8 @@
     :autofocus="autofocus"
     :native-type="nativeType"
     class="lc-button"
+    :class="customClass"
+    :style="customStyle"
     @click="handleClick"
   >
     <slot>{{ name }}</slot>
@@ -23,6 +25,14 @@ import { useRouter } from 'vue-router';
 import * as ElementPlusIconsVue from '@element-plus/icons-vue';
 
 const props = defineProps({
+  customClass: {
+    type: String,
+    default: ''
+  },
+  customStyle: {
+    type: [String, Object],
+    default: ''
+  },
   name: {
     type: String,
     default: ''
