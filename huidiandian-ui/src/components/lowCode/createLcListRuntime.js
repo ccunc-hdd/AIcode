@@ -337,7 +337,14 @@ export function createLcListRuntime(opts = {}) {
   // 自动补全应用级路由前缀 (低代码多租户应用支持)
   const getRoutePath = (path) => {
     const appId = sessionStorage.getItem('App-Id')
-    return appId ? `/app/${appId}${path}` : path
+    let resPath = appId ? `/app/${appId}${path}` : path
+    if (router && router.currentRoute && router.currentRoute.value && router.currentRoute.value.query) {
+      const ver = router.currentRoute.value.query._version
+      if (ver && !resPath.includes('_version=')) {
+        resPath += (resPath.includes('?') ? '&' : '?') + `_version=${ver}`
+      }
+    }
+    return resPath
   }
   
   // 解析并格式化表单路径

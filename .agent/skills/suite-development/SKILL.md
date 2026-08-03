@@ -1,6 +1,6 @@
 ---
 name: suite-development
-description: 用于“套件开发”模式（支持全栈套件功能开发，不限制后端 Java 功能扩展）。当用户提出“套件开发”、“进行套件开发”或在对话中涉及模块/页面的完整前后端套件构建时触发。本技能参考 vue-one-click-write 规范，最大的区别是“不限制后端功能的开发”：当系统自带 API 或简单的 SysLcDataService SQL 无法满足需求时，AI 可自由且规范地编写与扩展后端 Java 代码（包括 Entity、Controller、Service、Mapper 及 XML 映射），后端开发需遵守《阿里巴巴 Java 开发手册》规范。同时支持单页与批量构建（解析 pageList.md），原生 Vue 3 + Element Plus 前端界面落盘，SQL 脚本自动执行落库，以及生成 lowCodeComponents/ 目录下的组件抽离思路文档。
+description: 用于“套件开发”模式（支持全栈套件功能开发，不限制后端 Java 功能扩展）。当用户提出“套件开发”、“进行套件开发”或在对话中涉及模块/页面的完整前后端套件构建时触发。本技能参考 vue-one-click-write 规范，最大的区别是“不限制后端功能的开发”：当系统自带 API 或简单的 SysLcDataService SQL 无法满足需求时，AI 可自由且规范地编写与扩展后端 Java 代码（包括 Entity、Controller、Service、Mapper 及 XML 映射），后端开发需遵守《阿里巴巴 Java 开发手册》规范。同时支持单页与批量构建（解析 pageList.md），前端界面落盘（无自定义组件限制，可自由使用 Element Plus 及各类自定义组件包含 lc-* 组件），SQL 脚本自动执行落库，以及生成 lowCodeComponents/ 目录下的组件抽离思路文档。
 ---
 
 # 套件开发 Skill 指引 (suite-development)
@@ -43,8 +43,8 @@ description: 用于“套件开发”模式（支持全栈套件功能开发，�
    * SQL 中 `sys_lc_data_service` 主键 `id` 必须生成 18-19 位 64 位数字雪花 ID (Snowflake ID)，预置 idempotent 清除与 `sys_lc_page_source` 同步更新。
    * 生成 SQL 后**必须由 AI 自动连接数据库执行**，无需用户手动复制。
 
-8. **纯原生 Vue 3 + Element Plus 实现**：
-   * 前端使用 Element Plus 原生组件手写实现，绝对禁止引用 `lc-*` 自定义组件。
+8. **前端自定义组件无限制 (CRITICAL)**：
+   * 前端组件使用没有任何限制，可自由选用 Element Plus、项目通用组件以及低代码 `lc-*` 自定义组件等任何组件。
 
 ---
 
@@ -115,7 +115,7 @@ description: 用于“套件开发”模式（支持全栈套件功能开发，�
 2. 统一落盘至 `dataServiceSql/<page_code>.sql`，主键使用雪花 ID，具备幂等 `DELETE` 预置语句。
 3. 自动连接数据库执行 SQL 脚本。
 
-### 第五步：原生 Vue 3 + Element Plus 前端页面编写
+### 第五步：前端页面编写（无自定义组件限制）
 1. 在 `huidiandian-ui/src/views/pc/dynamic/<folder_name>/<page_code>.vue` 编写前端界面。
 2. 对接后端 API（无论是自定义 Java Controller 接口 `/system/suite/...` 还是低代码数据服务 `/lowCode/...`）。
 3. 统一使用 `import request from '@/utils/request';`，具备响应式 `loading`、表单校验与下拉框动态加载，无硬编码。
@@ -138,5 +138,5 @@ description: 用于“套件开发”模式（支持全栈套件功能开发，�
 - [ ] 是否在 **`lowCodeComponents/`** 目录下生成了 `<page_code>_components_plan.md` 自定义组件抽离思路文档？
 - [ ] 针对使用到的 `SysLcDataService` SQL，是否落盘到 **`dataServiceSql/<page_code>.sql`** 并已自动执行入库？
 - [ ] 字段名与表名是否均基于数据库真实结构或新增建表模型，无凭空臆想？
-- [ ] 前端 UI 是否完全使用原生 Vue 3 + Element Plus，无 `lc-*` 自定义组件依赖？
+- [ ] 前端 UI 组件使用是否符合需求（无自定义组件限制，可自由使用 Element Plus 及包含 `lc-*` 的各类自定义组件）？
 - [ ] 是否已进行浏览器端及接口功能验证？

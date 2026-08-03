@@ -34,7 +34,7 @@
       >
         <slot name="item" :item="stat" :index="index">
           <slot :item="stat" :index="index">
-            <div class="stats-grid-card" :class="[theme]">
+            <div class="stats-card stats-grid-card" :class="[theme, 'card-' + (index % 4)]">
               <div class="stats-card-body">
                 <div class="stats-card-info">
                   <div class="stats-card-title">{{ stat.title }}</div>
@@ -158,6 +158,13 @@ const resolveIconComponent = (iconName) => {
   // 尝试做首字母大写匹配
   const pascalName = cleanName.charAt(0).toUpperCase() + cleanName.slice(1)
   return ElementPlusIconsVue[pascalName] || ElementPlusIconsVue[cleanName] || null
+}
+
+// 根据列数计算 24 栅格 span 宽度
+const getSpanByCols = (cols) => {
+  const c = Number(cols)
+  if (!c || c <= 0) return 6
+  return Math.floor(24 / c)
 }
 
 const singleValue = computed(() => {
@@ -484,33 +491,33 @@ watch(() => props.serviceCode, () => {
   background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%);
   border-color: #bae6fd;
 }
-.gradient.card-0 .stats-value { color: #0369a1; }
-.gradient.card-0 .stats-label { color: #0c4a6e; }
-.gradient.card-0 .stats-icon-box { color: #0284c7; opacity: 0.25; }
+.gradient.card-0 .stats-value, .gradient.card-0 .stats-card-value { color: #0369a1; }
+.gradient.card-0 .stats-label, .gradient.card-0 .stats-card-title { color: #0c4a6e; }
+.gradient.card-0 .stats-icon-box, .gradient.card-0 .stats-card-icon-box { color: #0284c7; opacity: 0.25; }
 
 .gradient.card-1 {
   background: linear-gradient(135deg, #f0fdf4 0%, #dcfce7 100%);
   border-color: #dcfce7;
 }
-.gradient.card-1 .stats-value { color: #15803d; }
-.gradient.card-1 .stats-label { color: #14532d; }
-.gradient.card-1 .stats-icon-box { color: #16a34a; opacity: 0.25; }
+.gradient.card-1 .stats-value, .gradient.card-1 .stats-card-value { color: #15803d; }
+.gradient.card-1 .stats-label, .gradient.card-1 .stats-card-title { color: #14532d; }
+.gradient.card-1 .stats-icon-box, .gradient.card-1 .stats-card-icon-box { color: #16a34a; opacity: 0.25; }
 
 .gradient.card-2 {
   background: linear-gradient(135deg, #faf5ff 0%, #f3e8ff 100%);
   border-color: #f3e8ff;
 }
-.gradient.card-2 .stats-value { color: #6b21a8; }
-.gradient.card-2 .stats-label { color: #581c87; }
-.gradient.card-2 .stats-icon-box { color: #9333ea; opacity: 0.25; }
+.gradient.card-2 .stats-value, .gradient.card-2 .stats-card-value { color: #6b21a8; }
+.gradient.card-2 .stats-label, .gradient.card-2 .stats-card-title { color: #581c87; }
+.gradient.card-2 .stats-icon-box, .gradient.card-2 .stats-card-icon-box { color: #9333ea; opacity: 0.25; }
 
 .gradient.card-3 {
   background: linear-gradient(135deg, #fff7ed 0%, #ffedd5 100%);
   border-color: #ffedd5;
 }
-.gradient.card-3 .stats-value { color: #c2410c; }
-.gradient.card-3 .stats-label { color: #7c2d12; }
-.gradient.card-3 .stats-icon-box { color: #ea580c; opacity: 0.25; }
+.gradient.card-3 .stats-value, .gradient.card-3 .stats-card-value { color: #c2410c; }
+.gradient.card-3 .stats-label, .gradient.card-3 .stats-card-title { color: #7c2d12; }
+.gradient.card-3 .stats-icon-box, .gradient.card-3 .stats-card-icon-box { color: #ea580c; opacity: 0.25; }
 
 /* 亮白风格定义 */
 .light {
@@ -518,8 +525,8 @@ watch(() => props.serviceCode, () => {
   border-color: var(--el-border-color-light);
   color: var(--el-text-color-primary);
 }
-.light .stats-label { color: var(--el-text-color-secondary); }
-.light .stats-icon-box { color: var(--el-text-color-secondary); }
+.light .stats-label, .light .stats-card-title { color: var(--el-text-color-secondary); }
+.light .stats-icon-box, .light .stats-card-icon-box { color: var(--el-text-color-secondary); }
 
 /* 深色科技风定义 */
 .dark {
@@ -527,8 +534,8 @@ watch(() => props.serviceCode, () => {
   border-color: #333333;
   color: #ffffff;
 }
-.dark .stats-label { color: #999999; }
-.dark .stats-icon-box { color: #ffffff; opacity: 0.3; }
+.dark .stats-label, .dark .stats-card-title { color: #999999; }
+.dark .stats-icon-box, .dark .stats-card-icon-box { color: #ffffff; opacity: 0.3; }
 
 /* 玻璃拟态设计 */
 .glass {
@@ -538,8 +545,8 @@ watch(() => props.serviceCode, () => {
   border: 1px solid rgba(255, 255, 255, 0.25);
   color: #1d1d1f;
 }
-.glass .stats-label { color: #515154; }
-.glass .stats-icon-box { color: #1d1d1f; opacity: 0.2; }
+.glass .stats-label, .glass .stats-card-title { color: #515154; }
+.glass .stats-icon-box, .glass .stats-card-icon-box { color: #1d1d1f; opacity: 0.2; }
 </style>
 
 <!-- 使用说明

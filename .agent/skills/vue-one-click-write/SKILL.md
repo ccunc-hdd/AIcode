@@ -1,11 +1,11 @@
 ---
 name: vue-one-click-write
-description: 用于“一键编写原生 Vue 页面”模式（支持单页编辑与批量构建）。当用户打开某个 Vue 前端文件（如 huidiandian-ui/src/views/pc/dynamic/.../xxx.vue）并提问“一键编写”，或者在对话中提出“批量编写 pageList.md 页面”时触发。本技能指导 AI 自动解析 Vue 文件路径或从 pageList.md 中解析批量页面路径与需求，前端文件路径严格固定必须在 huidiandian-ui/src/views/pc/dynamic/ 路径下（若文件夹名称为 ID，则自动查询 category_id 等于该 ID 的所有关联模型表与字段白名单；若未在 category_id 中匹配但全表 sys_lc_model_table 中存在亦可放行；若全表均不存在则中断并提示“表不存在”；若文件不存在则按路径自动创建），若未检测到 pageList.md 则立即向用户进行异常提示并中断流程。连接数据库查询 sys_lc_page_source 页面配置与 sys_lc_model_column 物理表结构白名单，优先复用系统自带 API，无匹配时使用 SysLcDataService 编写 SQL（支持多数据服务 SQL 组合），完全使用原生 Vue 3 与 Element Plus 组件（不依赖 lc-* 自定义低代码组件）实现增删改查、表单、图表与业务交互，落盘 Vue 页面源码并将新增/修改的数据服务 SQL 同步写回至 dataServiceSql/<page_code>.sql 文件中，同时自动直接连接数据库执行该 SQL 脚本完成持久化；编写完成后汇总抽取可复用的组件实现思路并输出至 lowCodeComponents/ 目录下的 md 文档中（仅记录思路，不直接实现），无须用户手动操作。
+description: 用于“一键编写原生 Vue 页面”模式（支持单页编辑与批量构建）。当用户打开某个 Vue 前端文件（如 huidiandian-ui/src/views/pc/dynamic/.../xxx.vue）并提问“一键编写”，或者在对话中提出“批量编写 pageList.md 页面”时触发。本技能指导 AI 自动解析 Vue 文件路径或从 pageList.md 中解析批量页面路径与需求，前端文件路径严格固定必须在 huidiandian-ui/src/views/pc/dynamic/ 路径下（若文件夹名称为 ID，则自动查询 category_id 等于该 ID 的所有关联模型表与字段白名单；若未在 category_id 中匹配但全表 sys_lc_model_table 中存在亦可放行；若全表均不存在则中断并提示“表不存在”；若文件不存在则按路径自动创建），若未检测到 pageList.md 则立即向用户进行异常提示并中断流程。连接数据库查询 sys_lc_page_source 页面配置与 sys_lc_model_column 物理表结构白名单，优先复用系统自带 API，无匹配时使用 SysLcDataService 编写 SQL（支持多数据服务 SQL 组合），完全使用 Vue 3、Element Plus 及除 lc-* 以外的自定义组件（不依赖 lc-* 自定义低代码组件）实现增删改查、表单、图表与业务交互，落盘 Vue 页面源码并将新增/修改的数据服务 SQL 同步写回至 dataServiceSql/<page_code>.sql 文件中，同时自动直接连接数据库执行该 SQL 脚本完成持久化；编写完成后汇总抽取可复用的组件实现思路并输出至 lowCodeComponents/ 目录下的 md 文档中（仅记录思路，不直接实现），无须用户手动操作。
 ---
 
 # 原生 Vue AI一键编写 Skill 指引 (vue-one-click-write)
 
-本 Skill 指导 AI 在低代码工作台环境下，**支持“单页编写”与“批量构建”两种模式**。自动读取项目需求文件 **`pageList.md`** 匹配页面需求段落，查询数据库元数据白名单（**支持按 category_id 检索关联表，全表 sys_lc_model_table 兜底与不存在时阻断**），**优先使用系统自带接口，无自带接口时通过 SysLcDataService 编写自定义 SQL（支持多个 SQL 服务搭配组合）**，**完全使用原生 Vue 3 与 Element Plus 组件（不调用 lc-* 自定义组件）**实现界面与交互逻辑，写回或自动按路径创建 Vue 前端文件；并将数据服务 SQL **同步写回 `dataServiceSql/<page_code>.sql` 并自动直接执行写入数据库**。**编写完成后汇总页面中可抽离为自定义组件的区域，在 `lowCodeComponents/` 目录下生成实现思路 md 文档（仅作后续规划，不直接实现）**。
+本 Skill 指导 AI 在低代码工作台环境下，**支持“单页编写”与“批量构建”两种模式**。自动读取项目需求文件 **`pageList.md`** 匹配页面需求段落，查询数据库元数据白名单（**支持按 category_id 检索关联表，全表 sys_lc_model_table 兜底与不存在时阻断**），**优先使用系统自带接口，无自带接口时通过 SysLcDataService 编写自定义 SQL（支持多个 SQL 服务搭配组合）**，**使用 Vue 3、Element Plus 组件及除 `lc-*` 以外的自定义组件（仅禁用 `lc-*` 低代码自定义组件）**实现界面与交互逻辑，写回或自动按路径创建 Vue 前端文件；并将数据服务 SQL **同步写回 `dataServiceSql/<page_code>.sql` 并自动直接执行写入数据库**。**编写完成后汇总页面中可抽离为自定义组件的区域，在 `lowCodeComponents/` 目录下生成实现思路 md 文档（仅作后续规划，不直接实现）**。
 
 ---
 
@@ -57,8 +57,8 @@ description: 用于“一键编写原生 Vue 页面”模式（支持单页编�
 7. **数据服务 SQL 自动执行写入数据库（CRITICAL — 零人工干预）**：
    * **[REQUIRED] 必须自动执行 SQL**：在生成完 `dataServiceSql/<page_code>.sql` 增量 SQL 后，**AI 必须直接通过数据库连接或终端命令行自动将该 SQL 脚本执行进数据库中**。绝对禁止要求用户手动复制。
 
-8. **纯原生 Vue + Element Plus 实现（禁用 `lc-*` 自定义组件）**：
-   * 页面所有 UI 控件一律使用标准 Element Plus 组件手写实现。**绝对禁止引入或引用 `lc-*` 自定义组件**。
+8. **支持使用除 `lc-*` 以外的自定义组件（仅禁用 `lc-*` 低代码自定义组件）**：
+   * 页面 UI 控件可使用标准 Element Plus 组件及项目中除 `lc-*` 前缀以外的其他自定义组件。**绝对禁止引入或引用 `lc-*` 自定义低代码组件**。
 
 9. **强制使用数据库实际表名与字段名，禁止臆想（CRITICAL — 最高优先级）**：
    * **核心原则**：所有表名来源于 `sys_lc_model_table.table_name`，所有字段名来源于 `sys_lc_model_column.column_name`。**AI 必须先查库，后写代码，不得基于需求描述或常识推测任何表名或字段名**。
