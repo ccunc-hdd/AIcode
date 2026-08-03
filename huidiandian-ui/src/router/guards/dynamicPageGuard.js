@@ -62,7 +62,9 @@ export async function runDynamicPageGuard(to, from) {
     )
 
     if (targetKey) {
-      if (loadedDynamicPages.has(to.path)) {
+      // 权限上下文 reset 会清掉动态路由，但 loadedDynamicPages 仍保留。
+      // 若当前仍是 404，必须重新注册，否则会跳转空转卡死。
+      if (loadedDynamicPages.has(to.path) && !isRouteNotFound(to)) {
         return true
       }
 
@@ -123,7 +125,7 @@ export async function runDynamicPageGuard(to, from) {
     return { path: to.path, query: stripRdFromQuery(to.query), replace: true }
   }
 
-  if (loadedDynamicPages.has(to.path)) {
+  if (loadedDynamicPages.has(to.path) && !isRouteNotFound(to)) {
     return true
   }
 

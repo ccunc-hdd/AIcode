@@ -1,11 +1,11 @@
 ---
 name: vue-one-click-write
-description: 用于“一键编写原生 Vue 页面”模式（支持单页编辑与批量构建）。当用户打开某个 Vue 前端文件（如 huidiandian-ui/src/views/pc/dynamic/.../xxx.vue）并提问“一键编写”，或者在对话中提出“批量编写 pageList.md 页面”时触发。本技能指导 AI 自动解析 Vue 文件路径或从 pageList.md 中解析批量页面路径与需求，前端文件路径严格固定必须在 huidiandian-ui/src/views/pc/dynamic/ 路径下（若文件夹名称为 ID，则自动查询 category_id 等于该 ID 的所有关联模型表与字段白名单；若未在 category_id 中匹配但全表 sys_lc_model_table 中存在亦可放行；若全表均不存在则中断并提示“表不存在”；若文件不存在则按路径自动创建），若未检测到 pageList.md 则立即向用户进行异常提示并中断流程。连接数据库查询 sys_lc_page_source 页面配置与 sys_lc_model_column 物理表结构白名单，优先复用系统自带 API，无匹配时使用 SysLcDataService 编写 SQL（支持多数据服务 SQL 组合），完全使用 Vue 3、Element Plus 及除 lc-* 以外的自定义组件（不依赖 lc-* 自定义低代码组件）实现增删改查、表单、图表与业务交互，落盘 Vue 页面源码并将新增/修改的数据服务 SQL 同步写回至 dataServiceSql/<page_code>.sql 文件中，同时自动直接连接数据库执行该 SQL 脚本完成持久化；编写完成后汇总抽取可复用的组件实现思路并输出至 lowCodeComponents/ 目录下的 md 文档中（仅记录思路，不直接实现），无须用户手动操作。
+description: 用于“一键编写原生 Vue 页面”模式（支持单页编辑与批量构建）。当用户打开某个 Vue 前端文件（如 huidiandian-ui/src/views/pc/dynamic/.../xxx.vue）并提问“一键编写”，或者在对话中提出“批量编写 pageList.md 页面”时触发。本技能指导 AI 自动解析 Vue 文件路径或从 pageList.md 中解析批量页面路径与需求，前端文件路径严格固定必须在 huidiandian-ui/src/views/pc/dynamic/ 路径下（若文件夹名称为 ID，则自动查询 category_id 等于该 ID 的所有关联模型表与字段白名单；若未在 category_id 中匹配但全表 sys_lc_model_table 中存在亦可放行；若全表均不存在则中断并提示“表不存在”；若文件不存在则按路径自动创建），若未检测到 pageList.md 则立即向用户进行异常提示并中断流程。当涉及到修改子应用页面时，在查询数据库元数据前必须先与用户确认具体访问哪个子应用数据库（可查询主应用数据库 sys_app 表获取列表供选择）。连接数据库查询 sys_lc_page_source 页面配置与 sys_lc_model_column 物理表结构白名单，优先复用系统自带 API，无匹配时使用 SysLcDataService 编写 SQL（支持多数据服务 SQL 组合），完全使用 Vue 3、Element Plus 及除 lc-* 以外的自定义组件（不依赖 lc-* 自定义低代码组件）实现增删改查、表单、图表与业务交互，落盘 Vue 页面源码并将新增/修改的数据服务 SQL 同步写回至 dataServiceSql/<page_code>.sql 文件中，同时自动直接连接数据库执行该 SQL 脚本完成持久化；编写完成后汇总抽取可复用的组件实现思路并输出至 lowCodeComponents/ 目录下的 md 文档中（仅记录思路，不直接实现），无须用户手动操作。
 ---
 
 # 原生 Vue AI一键编写 Skill 指引 (vue-one-click-write)
 
-本 Skill 指导 AI 在低代码工作台环境下，**支持“单页编写”与“批量构建”两种模式**。自动读取项目需求文件 **`pageList.md`** 匹配页面需求段落，查询数据库元数据白名单（**支持按 category_id 检索关联表，全表 sys_lc_model_table 兜底与不存在时阻断**），**优先使用系统自带接口，无自带接口时通过 SysLcDataService 编写自定义 SQL（支持多个 SQL 服务搭配组合）**，**使用 Vue 3、Element Plus 组件及除 `lc-*` 以外的自定义组件（仅禁用 `lc-*` 低代码自定义组件）**实现界面与交互逻辑，写回或自动按路径创建 Vue 前端文件；并将数据服务 SQL **同步写回 `dataServiceSql/<page_code>.sql` 并自动直接执行写入数据库**。**编写完成后汇总页面中可抽离为自定义组件的区域，在 `lowCodeComponents/` 目录下生成实现思路 md 文档（仅作后续规划，不直接实现）**。
+本 Skill 指导 AI 在低代码工作台环境下，**支持“单页编写”与“批量构建”两种模式**。自动读取项目需求文件 **`pageList.md`** 匹配页面需求段落，在修改子应用页面时首先与用户确认具体访问哪个子应用数据库；接着查询数据库元数据白名单（**支持按 category_id 检索关联表，全表 sys_lc_model_table 兜底与不存在时阻断**），**优先使用系统自带接口，无自带接口时通过 SysLcDataService 编写自定义 SQL（支持多个 SQL 服务搭配组合）**，**使用 Vue 3、Element Plus 组件及除 `lc-*` 以外的自定义组件（仅禁用 `lc-*` 低代码自定义组件）**实现界面与交互逻辑，写回或自动按路径创建 Vue 前端文件；并将数据服务 SQL **同步写回 `dataServiceSql/<page_code>.sql` 并自动直接执行写入数据库**。**编写完成后汇总页面中可抽离为自定义组件的区域，在 `lowCodeComponents/` 目录下生成实现思路 md 文档（仅作后续规划，不直接实现）**。
 
 ---
 
@@ -52,7 +52,13 @@ description: 用于“一键编写原生 Vue 页面”模式（支持单页编�
 6. **数据服务 SQL 保存路径固定为 `dataServiceSql/<page_code>.sql` 与幂等落库规则**：
    * 生成或修改数据服务 SQL（`sys_lc_data_service` 记录）及页面配置（`sys_lc_page_source` 记录）时，**必须统一写回至 `dataServiceSql/<page_code>.sql`**。
    * **[CRITICAL — SQL 幂等性与主键生成]** 脚本必须具备重复执行能力：新增 `sys_lc_data_service` 数据服务记录时，**主键 `id` 必须生成 18-19 位 64 位数字雪花 ID (Snowflake ID)**，严禁自增 ID（如 1, 2, 3）；编写 `sys_lc_data_service` 记录前先添加预置清除语句，**必须同时通过 `id` 和 `service_code` 双重匹配进行安全删除**（如 `DELETE FROM sys_lc_data_service WHERE id = '<snowflake_id>' AND code = '<service_code>';`）；对 `sys_lc_page_source` 源码及配置使用 `UPDATE` 或 `INSERT ... ON DUPLICATE KEY UPDATE`。
-   * 必须同时包含更新 `sys_lc_page_source` 的页面源码 UPDATE 语句，确保低代码平台后台与本地文件源码双向同步。
+   * **[CRITICAL — 必须包含取消注释的完整 vue_source UPDATE 语句]**：绝对禁止用 SQL 注释（如 `-- UPDATE sys_lc_page_source ...`）替代真实的更新！必须在 `.sql` 脚本中写入**可直接执行的页面源码 UPDATE 语句**，将最新 Vue 代码放入 `vue_source` 字段并执行：
+     ```sql
+     UPDATE sys_lc_page_source 
+     SET vue_source = '<完整Vue源码(转义单引号)>', is_customized = '1', update_time = NOW() 
+     WHERE page_code = '<page_code>' AND terminal_type = 'pc' AND page_category = '<folder_name/category_id>';
+     ```
+     确保低代码平台数据库与本地前端文件源码双向同步。
 
 7. **数据服务 SQL 自动执行写入数据库（CRITICAL — 零人工干预）**：
    * **[REQUIRED] 必须自动执行 SQL**：在生成完 `dataServiceSql/<page_code>.sql` 增量 SQL 后，**AI 必须直接通过数据库连接或终端命令行自动将该 SQL 脚本执行进数据库中**。绝对禁止要求用户手动复制。
@@ -66,6 +72,15 @@ description: 用于“一键编写原生 Vue 页面”模式（支持单页编�
    * **列表列（el-table-column）**：每一个 `prop` 字段名必须出现在 `sys_lc_model_column` 查询结果中，禁止写驼峰映射或别名猜测。
    * **数据服务 SQL**：SQL 中 `SELECT`、`WHERE`、`ORDER BY` 涉及的所有列名和表名，必须来自已查到的 `sys_lc_model_table` / `sys_lc_model_column` 记录，禁止凭经验拼写列名。
    * **[EXCEPTION INTERRUPT] 字段无法确认时**：若某需求描述中提到的字段在 `sys_lc_model_column` 中完全查不到对应记录，**必须停止该字段的编写，并在对话中提示用户**："⚠️ 字段 `xxx` 在模型列白名单中不存在，请确认字段名或在模型管理中补充该字段配置"，不得用猜测字段名替代。
+
+10. **子应用数据库确认规则（CRITICAL — 查库前必确认）**：
+    * 当涉及修改子应用页面或查询子应用业务表数据时，在查询数据库元数据/表结构之前，**必须主动与用户确认具体访问哪个子应用数据库**（数据源/库名/实例）。
+    * 可通过读取后端 `application.yml` 配置的主应用数据库连接信息，**查询主应用数据库中的 `sys_app` 表**列出可选的子应用及其数据库配置信息，供用户选择与确认。
+    * 明确数据库信息后，再连接对应的子应用数据库执行元数据校验与数据服务 SQL 构建。
+
+11. **新建页面专属样式优化重写规则（仅新建页面执行）**：
+    * 当页面所有业务功能（CRUD 接口交互、表单、数据服务等）完全编写完成后，**仅针对新建页面（即生成前代码库中不存在该 Vue 文件）**，AI 必须结合页面需求说明，对前端样式进行精细化优化重写与视觉美化（使用现代高级 UI 布局、优雅配色与流畅交互组件样式）。
+    * **[CRITICAL — 已有页面禁改样式]** 对于**已存在的旧页面（生成前文件已存在）**，在功能编写完成后，**绝对禁止重写或大幅改动原有样式**，仅针对本次需求新增的功能节点补充最小必要的 CSS，严格保留已有页面的原始样式风格，避免破坏已有布局。
 
 ---
 
@@ -84,6 +99,9 @@ description: 用于“一键编写原生 Vue 页面”模式（支持单页编�
 ---
 
 ### 第二步：智能查询数据库元数据与表匹配/容错校验
+
+0. **确认子应用数据库（若涉及到子应用页面修改）**：
+   * 在查询元数据与业务数据前，若当前页面为子应用页面，先读取项目 `application.yml` 配置的主应用数据库连接信息，连接主库查询 `sys_app` 表获取可选的子应用数据库列表，列出选项供用户选择并确认：“请确认具体访问哪个子应用数据库？”。
 
 1. **查询页面配置 (`sys_lc_page_source`)**：
    * 根据 `page_code` 查询 `sys_lc_page_source` 表，获取基础字段。
@@ -156,6 +174,7 @@ description: 用于“一键编写原生 Vue 页面”模式（支持单页编�
 
 **第五步：编写 SQL（规范红线）**
 - **主键 ID 规范**：新增 `sys_lc_data_service` 记录的 `INSERT` 语句中，主键 `id` 必须生成为 18-19 位数字雪花 ID（Snowflake ID），例如 `317975196424343552`，禁止使用 1、2 等自增小整数值。
+- **[CRITICAL — 表/子查询别名命名避坑规则]**：**绝对禁止使用以字母 `t` 结尾的单词作为表别名或子查询别名**（如严禁使用 `latest`、`result`、`list` 等）。因为低代码引擎 `normalizeDataServiceSql` 的正则在匹配 `t.列名 ... :参数` 时，会将以 `t` 结尾的别名（如 `latest.max_id` 中的 `lates` + `t.`）误判定为 `t.` 匹配，从而导致前端传递的入参名（如 `:nickName`）被引擎误改写为 `:max_id` 致使筛选参数失效！**推荐使用 `agg_row`、`sub_q`、`tbl` 等绝不以 `t` 结尾的别名**。
 - 入参使用 **`:参数名`** 命名参数写法（禁止 `#{param}`、禁止 `${}` 拼接）。
 - 固定已知的表名、字段名**直接在 SQL 中硬编码**，禁止动态参数传表名/字段名（防 BadSqlGrammarException）。
 - `ORDER BY` 只使用确认存在的字段，避免用 `create_time` 等不确定列。
@@ -249,11 +268,16 @@ const handleDelete = (row) => {
 
 ### 第四步：文件落盘、SQL 自动执行与自定义组件抽取分析
 
+0. **新建页面样式优化重写（仅限新建页面）**：
+   * 页面功能逻辑与交互编写完毕后，若该页面为新建页面（生成前原文件不存在），AI 根据页面需求对 Vue 文件中的 `<style scoped>` 进行样式优化重写与视觉美化。
+   * 若该页面为已有页面修改，跳过样式重写步骤，保留原有样式结构不变，避免破坏已有 UI。
+
 1. **新建/更新本地 Vue 前端文件**：
    * 将原生 Vue 代码写回或自动按路径创建为 `huidiandian-ui/src/views/pc/dynamic/<folder_name>/<page_code>.vue`。
 
 2. **SQL 写入 `dataServiceSql/<page_code>.sql` 并自动连接数据库执行**：
-   * 使用工具写入 `dataServiceSql/<page_code>.sql`，并通过终端或数据库客户端自动将该 SQL 脚本执行进数据库中。
+   * 使用工具写入 `dataServiceSql/<page_code>.sql`，必须确保包含可直接执行的真实 `UPDATE sys_lc_page_source SET vue_source = '...'` 语句（严禁写成 SQL 注释 `--`）。
+   * 通过终端或数据库客户端自动将该 SQL 脚本执行进数据库中，完成 `sys_lc_data_service` 与 `sys_lc_page_source` 的持久化同步。
 
 3. **生成 `lowCodeComponents/` 自定义组件解构思路 Markdown 文档 [REQUIRED]**：
    * 使用 `write_to_file` 工具在 **`lowCodeComponents/`** 目录下创建实现思路文档 `lowCodeComponents/<page_code>_components_plan.md`（如果文件夹不存在会自动创建）：
@@ -325,11 +349,15 @@ const handleDelete = (row) => {
 - [ ] 数据服务 SQL 是否固定保存写入至 **`dataServiceSql/<page_code>.sql`**？
 - [ ] **[自动执行 SQL]** 是否已自动执行该 SQL 脚本将其同步写入数据库中？（拒绝要求用户手动复制）
 - [ ] **[数据服务主键 ID]** 新增 `sys_lc_data_service` 记录的 `id` 是否使用 18-19 位雪花 ID（如 `317975196424343552`）？
-- [ ] **[SQL 幂等性与页面同步]** SQL 脚本是否包含通过 `id` 和 `service_code` 双重匹配的 `DELETE FROM sys_lc_data_service WHERE id = ... AND code = ...` 预置清除语句与 `UPDATE sys_lc_page_source` 页面源码同步语句？
+- [ ] **[SQL 幂等性与页面同步]** SQL 脚本是否包含通过 `id` 和 `service_code` 双重匹配的 `DELETE FROM sys_lc_data_service WHERE id = ... AND code = ...` 预置清除语句？
+- [ ] **[页面源码 SQL 同步 — 严禁注释]** `dataServiceSql/<page_code>.sql` 中是否包含**可直接执行的 `UPDATE sys_lc_page_source SET vue_source = '...'` 真实语句**（严禁用 `--` 注释掉）？
+- [ ] **[SQL 别名避坑 — 严禁 t 结尾]** 所有数据服务 SQL 中的表/子查询别名是否均**未以字母 t 结尾**（如未出现 `latest`、`result`、`list` 等，已使用 `agg_row`、`sub_q` 等），避免触发引擎 `normalizeDataServiceSql` 正则误改写参数名？
 - [ ] **[动态下拉框]** 所有 `el-select` 选项是否均通过 `v-for` 绑定 `onMounted` 动态请求的字典数据，无硬编码 `el-option`？
 - [ ] **[禁止臆想 — 最高优先]** 代码中所有 `el-form-item prop`、`el-table-column prop`、SQL 列名是否**全部来自 `sys_lc_model_column` 查询结果**？有无任何凭猜测拼写的字段名？
 - [ ] **[禁止臆想 — 最高优先]** SQL 中的表名是否**全部来自 `sys_lc_model_table.table_name`**？有无自行推测的表名？
 - [ ] 若某字段在 `sys_lc_model_column` 中不存在，是否已暂停该字段编写并向用户发出提示？
+- [ ] **[子应用数据库确认]** 若修改的是子应用页面，是否已通过查询主应用数据库 `sys_app` 表获取列表并与用户确认具体访问哪个子应用数据库？
+- [ ] **[新建页面样式优化]** 页面功能编写完成后，若为新建页面，是否已根据页面需求对样式进行了优化重写？（已有页面是否保留了原有样式未做破坏性重写？）
 - [ ] **[浏览器测试 — BLOCKING]** 是否已使用 `browser_subagent` 完成 T1 到 T5 测试？
 - [ ] **[浏览器测试 — BLOCKING]** 测试中发现的 Bug 是否已修复并重新验证通过？
 - [ ] **[浏览器测试 — BLOCKING]** 确认测试通过后才继续下一个页面？

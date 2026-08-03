@@ -40,11 +40,22 @@ description: 用于“套件开发”模式（支持全栈套件功能开发，�
 
 7. **数据服务 SQL 及数据库同步自动执行**：
    * 若使用了 `SysLcDataService` 或脚本配置，保存至 `dataServiceSql/<page_code>.sql`。
-   * SQL 中 `sys_lc_data_service` 主键 `id` 必须生成 18-19 位 64 位数字雪花 ID (Snowflake ID)，预置 idempotent 清除与 `sys_lc_page_source` 同步更新。
+   * SQL 中 `sys_lc_data_service` 主键 `id` 必须生成 18-19 位 64 位数字雪花 ID (Snowflake ID)，预置 idempotent 清除。
+   * **[CRITICAL — 必须包含取消注释的完整 vue_source UPDATE 语句]**：绝对禁止用 SQL 注释（如 `-- UPDATE sys_lc_page_source ...`）替代真实的更新！必须在 `.sql` 脚本中写入可直接执行的 `UPDATE sys_lc_page_source SET vue_source = '...', is_customized = '1', update_time = NOW() WHERE ...` 语句并自动执行。
+   * **[CRITICAL — 表/子查询别名命名避坑规则]**：绝对禁止使用以字母 `t` 结尾的单词作为表别名或子查询别名（如严禁使用 `latest`、`result`、`list` 等），推荐使用 `agg_row`、`sub_q`、`tbl` 等，避免触发引擎 `normalizeDataServiceSql` 正则误将前端入参改写。
    * 生成 SQL 后**必须由 AI 自动连接数据库执行**，无需用户手动复制。
 
 8. **前端自定义组件无限制 (CRITICAL)**：
    * 前端组件使用没有任何限制，可自由选用 Element Plus、项目通用组件以及低代码 `lc-*` 自定义组件等任何组件。
+
+9. **子应用数据库确认规则（CRITICAL — 查库前必确认）**：
+   * 当涉及修改子应用页面或查询子应用业务表数据时，在查询数据库元数据/表结构之前，**必须主动与用户确认具体访问哪个子应用数据库**（数据源/库名/实例）。
+   * 可通过读取后端 `application.yml` 配置的主应用数据库连接信息，**查询主应用数据库中的 `sys_app` 表**列出可选的子应用及其数据库配置信息，供用户选择与确认。
+   * 明确数据库信息后，再连接对应的子应用数据库执行元数据校验与接口/数据服务开发。
+
+10. **新建页面专属样式优化重写规则（仅新建页面执行）**：
+    * 当页面所有业务功能（CRUD 接口交互、Java 后端、表单、数据服务等）完全编写完成后，**仅针对新建页面（即生成前代码库中不存在该 Vue 文件）**，AI 必须结合页面需求说明，对前端样式进行精细化优化重写与视觉美化。
+    * **[CRITICAL — 已有页面禁改样式]** 对于**已存在的旧页面（生成前文件已存在）**，在功能编写完成后，**绝对禁止重写或大幅改动原有样式**，保留已有页面的原始样式风格，避免破坏已有布局。
 
 ---
 
@@ -100,6 +111,8 @@ description: 用于“套件开发”模式（支持全栈套件功能开发，�
    - 复杂套件业务 / 特殊计算 / 多表关联写操作 -> 设计并编写后端 Java 代码（Controller -> Service -> Mapper -> XML）。
 
 ### 第二步：数据库元数据与模型构建
+0. **确认子应用数据库（若涉及到子应用页面修改）**：
+   * 在查询元数据与业务数据前，若当前页面为子应用页面，先读取项目 `application.yml` 配置的主应用数据库连接信息，连接主库查询 `sys_app` 表获取可选的子应用数据库列表，列出选项供用户选择并确认：“请确认具体访问哪个子应用数据库？”。
 1. 校验 `sys_lc_model_table` 和 `sys_lc_model_column`。
 2. 若涉及新增套件专属物理表或后端 Java 实体，先确认建表语句并自动运行 SQL 脚本建立物理表及模型元数据。
 
@@ -111,14 +124,15 @@ description: 用于“套件开发”模式（支持全栈套件功能开发，�
 5. 编译/热加载或提示重启服务，确保后端 API 可被成功调用。
 
 ### 第四步：低代码数据服务 SQL 补充（若有）
-1. 若使用轻量 SQL 数据服务，按规范编写 `sys_lc_data_service` 插入脚本。
-2. 统一落盘至 `dataServiceSql/<page_code>.sql`，主键使用雪花 ID，具备幂等 `DELETE` 预置语句。
+1. 若使用轻量 SQL 数据服务，按规范编写 `sys_lc_data_service` 插入脚本（表/子查询别名绝不以字母 `t` 结尾，如使用 `agg_row`、`sub_q` 等）。
+2. 统一落盘至 `dataServiceSql/<page_code>.sql`，主键使用雪花 ID，具备幂等 `DELETE` 预置语句，且必须包含可直接执行的真实 `UPDATE sys_lc_page_source SET vue_source = '...'` 语句（严禁用 `--` 注释替代）。
 3. 自动连接数据库执行 SQL 脚本。
 
-### 第五步：前端页面编写（无自定义组件限制）
+### 第五步：前端页面编写与样式优化
 1. 在 `huidiandian-ui/src/views/pc/dynamic/<folder_name>/<page_code>.vue` 编写前端界面。
 2. 对接后端 API（无论是自定义 Java Controller 接口 `/system/suite/...` 还是低代码数据服务 `/lowCode/...`）。
 3. 统一使用 `import request from '@/utils/request';`，具备响应式 `loading`、表单校验与下拉框动态加载，无硬编码。
+4. **新建页面样式优化重写（仅限新建页面）**：功能逻辑编写完毕后，若该页面为新建页面（原文件不存在），根据需求对 `<style scoped>` 进行样式优化重写美化；若为已有页面修改，跳过此步骤，保持原有样式。
 
 ### 第六步：自定义组件抽取分析 md 落盘
 1. 在 **`lowCodeComponents/<page_code>_components_plan.md`** 输出组件化设计思路文档（仅设计思路，不实现代码）。
@@ -137,6 +151,10 @@ description: 用于“套件开发”模式（支持全栈套件功能开发，�
 - [ ] 前端路径是否符合 `huidiandian-ui/src/views/pc/dynamic/`？
 - [ ] 是否在 **`lowCodeComponents/`** 目录下生成了 `<page_code>_components_plan.md` 自定义组件抽离思路文档？
 - [ ] 针对使用到的 `SysLcDataService` SQL，是否落盘到 **`dataServiceSql/<page_code>.sql`** 并已自动执行入库？
+- [ ] **[页面源码 SQL 同步 — 严禁注释]** `dataServiceSql/<page_code>.sql` 中是否包含**可直接执行的 `UPDATE sys_lc_page_source SET vue_source = '...'` 真实语句**（严禁用 `--` 注释掉）？
+- [ ] **[SQL 别名避坑 — 严禁 t 结尾]** 所有数据服务 SQL 中的表/子查询别名是否均**未以字母 t 结尾**（如未出现 `latest`、`result`、`list` 等，已使用 `agg_row`、`sub_q` 等），避免触发引擎 `normalizeDataServiceSql` 正则误改写参数名？
+- [ ] **[子应用数据库确认]** 若修改的是子应用页面，是否已通过读取 `application.yml` 查询主库 `sys_app` 表获取列表并与用户确认具体访问哪个子应用数据库？
+- [ ] **[新建页面样式优化]** 页面功能编写完成后，若为新建页面，是否已根据页面需求对样式进行了优化重写？（已有页面是否保留了原有样式未做破坏性重写？）
 - [ ] 字段名与表名是否均基于数据库真实结构或新增建表模型，无凭空臆想？
 - [ ] 前端 UI 组件使用是否符合需求（无自定义组件限制，可自由使用 Element Plus 及包含 `lc-*` 的各类自定义组件）？
 - [ ] 是否已进行浏览器端及接口功能验证？
