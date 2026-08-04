@@ -87,6 +87,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
         if (Boolean.TRUE.equals(isLoadPage)) {
             SysLcPageSource pageQuery = new SysLcPageSource();
             pageQuery.setPageType("dynamic");
+            pageQuery.setStatus(LowCodeConstants.STATUS_NORMAL);
             List<SysLcPageSource> allPages = dynamicPageService.selectSourceList(pageQuery);
             if (allPages != null) {
                 categoryIdsWithPages = allPages.stream()
@@ -161,6 +162,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             if (Boolean.TRUE.equals(isLoadPage)) {
                 SysLcPageSource pageQuery = new SysLcPageSource();
                 pageQuery.setPageType("dynamic");
+                pageQuery.setStatus(LowCodeConstants.STATUS_NORMAL);
                 List<SysLcPageSource> allPages = dynamicPageService.selectSourceList(pageQuery);
                 if (allPages != null) {
                     categoryIdsWithPages = allPages.stream()
@@ -213,6 +215,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
                 SysLcPageSource pageQuery = new SysLcPageSource();
                 pageQuery.setPageCategory(parentId);
                 pageQuery.setPageType("dynamic"); // 只加载动态页面
+                pageQuery.setStatus(LowCodeConstants.STATUS_NORMAL);
                 pageQuery.getParams().put("modelIdIsNull", true); // 在 SQL 中过滤未关联模型的页面
                 children.addAll(fetchAndMapPageNodes(pageQuery));
             }
@@ -221,6 +224,7 @@ public class AiSubsystemServiceImpl implements IAiSubsystemService {
             SysLcPageSource sourceQuery = new SysLcPageSource();
             sourceQuery.setModelId(parentId);
             sourceQuery.setPageType("dynamic"); // 只加载动态页面
+            sourceQuery.setStatus(LowCodeConstants.STATUS_NORMAL);
             children.addAll(fetchAndMapPageNodes(sourceQuery));
         }
         return children;

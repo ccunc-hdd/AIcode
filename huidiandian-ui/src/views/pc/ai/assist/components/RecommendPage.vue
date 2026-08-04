@@ -1915,7 +1915,10 @@ async function exportPageListMarkdown() {
                         const pageRes = await getPageSource(node.id);
                         const pageData = pageRes.data;
                         if (pageData) {
-                            const fileChineseName = pageData.pageName || node.name || '';
+                            // 过滤已删除/作废的页面：status='1'（停用） 或 页面名称以"（删除）"/"（作废）"结尾
+                            const fileChineseName = (pageData.pageName || node.name || '').trim();
+                            if (pageData.status !== '0') return;
+                            if (fileChineseName.endsWith('（删除）') || fileChineseName.endsWith('（作废）')) return;
                             const filePhysicalName = pageData.pageCode + '.vue';
                             
                             let pageLevel = '系统';

@@ -68,6 +68,7 @@
             </el-table-column>
             <el-table-column label="操作" align="center" class-name="small-padding fixed-width">
                 <template #default="scope">
+                    <el-button link type="primary" icon="Cpu" @click="handleGoWrite(scope.row)">代码编写</el-button>
                     <el-button link type="primary" icon="Edit" @click="handleUpdate(scope.row)">源码编辑</el-button>
                     <el-button link type="primary" icon="View" @click="handlePreview(scope.row)">预览</el-button>
                     <el-dropdown style="margin: 0 10px; vertical-align: middle;">
@@ -219,7 +220,7 @@
 
 <script setup name="DynamicPage">
 import { ref, reactive, toRefs, getCurrentInstance, onMounted, watch } from 'vue';
-import { useRoute } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { listPageSource, getPageSource, savePageSource, publishPageVersion, listPageVersions, rollbackPageVersion, getNextVersion, delPageSource } from "@/api/lowCode/dynamicPage";
 import { listModelTable, getModelTable, listModelColumnWithParam } from "@/api/lowCode/model";
 import { buildSfcTemplate, buildListSfcTemplate, buildAgentListSfcFromModelColumns, buildSubListSfcTemplate, isSubTableModel, buildMobileSfcTemplate, buildMobileListSfcTemplate } from "@/utils/sfcGenerator";
@@ -230,6 +231,7 @@ import { parseTime, getAppPath } from '@/utils/huidiandian';
 
 const { proxy } = getCurrentInstance();
 const route = useRoute();
+const router = useRouter();
 
 const pageList = ref([]);
 const open = ref(false);
@@ -645,6 +647,15 @@ function handleRegenerateFormPage() {
     }).catch((err) => {
         console.error("生成页面失败:", err);
     });
+}
+
+/** 跳转至代码编写页面 */
+function handleGoWrite(row) {
+    if (!row.id) {
+        proxy.$modal.msgWarning("无效的页面 ID");
+        return;
+    }
+    router.push(getAppPath(`/ai/write/${row.id}`));
 }
 
 /** 复制操作 */
