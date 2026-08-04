@@ -1,11 +1,11 @@
 ---
 name: vue-one-click-write
-description: 用于“一键编写原生 Vue 页面”模式（支持单页编辑与批量构建）。当用户打开某个 Vue 前端文件（如 huidiandian-ui/src/views/pc/dynamic/.../xxx.vue）并提问“一键编写”，或者在对话中提出“批量编写 pageList.md 页面”时触发。本技能指导 AI 自动解析 Vue 文件路径或从 pageList.md 中解析批量页面路径与需求，前端文件路径严格固定必须在 huidiandian-ui/src/views/pc/dynamic/ 路径下（若文件夹名称为 ID，则自动查询 category_id 等于该 ID 的所有关联模型表与字段白名单；若未在 category_id 中匹配但全表 sys_lc_model_table 中存在亦可放行；若全表均不存在则中断并提示“表不存在”；若文件不存在则按路径自动创建），若未检测到 pageList.md 则立即向用户进行异常提示并中断流程。当涉及到修改子应用页面时，在查询数据库元数据前必须先与用户确认具体访问哪个子应用数据库（可查询主应用数据库 sys_app 表获取列表供选择）。连接数据库查询 sys_lc_page_source 页面配置与 sys_lc_model_column 物理表结构白名单，优先复用系统自带 API，无匹配时使用 SysLcDataService 编写 SQL（支持多数据服务 SQL 组合），完全使用 Vue 3、Element Plus 及除 lc-* 以外的自定义组件（不依赖 lc-* 自定义低代码组件）实现增删改查、表单、图表与业务交互，落盘 Vue 页面源码并将新增/修改的数据服务 SQL 同步写回至 dataServiceSql/<page_code>.sql 文件中，同时自动直接连接数据库执行该 SQL 脚本完成持久化；编写完成后汇总抽取可复用的组件实现思路并输出至 lowCodeComponents/ 目录下的 md 文档中（仅记录思路，不直接实现）；最后必须打开页面，通过 browser_subagent 进行真实模拟操作验证，确保所有功能点测试通过后才算完成。
+description: 用于“一键编写原生 Vue 页面”模式（支持单页编辑与批量构建）。当用户打开某个 Vue 前端文件（如 huidiandian-ui/src/views/pc/dynamic/.../xxx.vue）并提问“一键编写”，或者在对话中提出“批量编写 pageList.md 页面”时触发。本技能指导 AI 自动解析 Vue 文件路径或从 pageList.md 中解析批量页面路径与需求，前端文件路径严格固定必须在 huidiandian-ui/src/views/pc/dynamic/ 路径下（若文件夹名称为 ID，则自动查询 category_id 等于该 ID 的所有关联模型表与字段白名单；若未在 category_id 中匹配但全表 sys_lc_model_table 中存在亦可放行；若全表均不存在则中断并提示“表不存在”；若文件不存在则按路径自动创建），若未检测到 pageList.md 则立即向用户进行异常提示并中断流程。当涉及到修改子应用页面时，在查询数据库元数据前必须先与用户确认具体访问哪个子应用数据库（可查询主应用数据库 sys_app 表获取列表供选择）。连接数据库查询 sys_lc_page_source 页面配置与 sys_lc_model_column 物理表结构白名单（编写表单时参照 pc-element.js 规范根据字段 component_type 动态绑定 Element Plus 及自定义组件），优先复用系统自带 API，无匹配时使用 SysLcDataService 编写 SQL（支持多数据服务 SQL 组合），完全使用 Vue 3、Element Plus 及除 lc-* 以外的自定义组件（不依赖 lc-* 自定义低代码组件）实现增删改查、表单、图表与业务交互，落盘 Vue 页面源码并将新增/修改的数据服务 SQL 同步写回至 dataServiceSql/<page_code>.sql 文件中，同时自动直接连接数据库执行该 SQL 脚本完成持久化；编写完成后汇总抽取可复用的组件实现思路并输出至 lowCodeComponents/ 目录下的 md 文档中（仅记录思路，不直接实现）；最后必须打开页面，通过 browser_subagent 进行真实模拟操作验证，确保所有功能点测试通过后才算完成。
 ---
 
 # 原生 Vue AI一键编写 Skill 指引 (vue-one-click-write)
 
-本 Skill 指导 AI 在低代码工作台环境下，**支持“单页编写”与“批量构建”两种模式**。自动读取项目需求文件 **`pageList.md`** 匹配页面需求段落，在修改子应用页面时首先与用户确认具体访问哪个子应用数据库；接着查询数据库元数据白名单（**支持按 category_id 检索关联表，全表 sys_lc_model_table 兜底与不存在时阻断**），**优先使用系统自带接口，无自带接口时通过 SysLcDataService 编写自定义 SQL（支持多个 SQL 服务搭配组合）**，**使用 Vue 3、Element Plus 组件及除 `lc-*` 以外的自定义组件（仅禁用 `lc-*` 低代码自定义组件）**实现界面与交互逻辑，写回或自动按路径创建 Vue 前端文件；并将数据服务 SQL **同步写回 `dataServiceSql/<page_code>.sql` 并自动直接执行写入数据库**。**编写完成后汇总页面中可抽离为自定义组件的区域，在 `lowCodeComponents/` 目录下生成实现思路 md 文档（仅作后续规划，不直接实现）**。在完成一个页面的编写后，**必须打开该页面，使用浏览器模拟真实用户操作进行测试，所有功能点均使用并验证通过后才算完成该页面的编写工作**。
+本 Skill 指导 AI 在低代码工作台环境下，**支持“单页编写”与“批量构建”两种模式**。自动读取项目需求文件 **`pageList.md`** 匹配页面需求段落，在修改子应用页面时首先与用户确认具体访问哪个子应用数据库；接着查询数据库元数据白名单（**支持按 category_id 检索关联表，全表 sys_lc_model_table 兜底与不存在时阻断**），编写表单时**根据 `sys_lc_model_column` 中的字段类型/控件类型（`component_type`）参照 `pc-element.js` 规则匹配合适的 Element Plus 组件或项目自定义组件**，**优先使用系统自带接口，无自带接口时通过 SysLcDataService 编写自定义 SQL（支持多个 SQL 服务搭配组合）**，**使用 Vue 3、Element Plus 组件及除 `lc-*` 以外的自定义组件（仅禁用 `lc-*` 低代码自定义组件）**实现界面与交互逻辑，写回或自动按路径创建 Vue 前端文件；并将数据服务 SQL **同步写回 `dataServiceSql/<page_code>.sql` 并自动直接执行写入数据库**。**编写完成后汇总页面中可抽离为自定义组件的区域，在 `lowCodeComponents/` 目录下生成实现思路 md 文档（仅作后续规划，不直接实现）**。在完成一个页面的编写后，**必须打开该页面，使用浏览器模拟真实用户操作进行测试，所有功能点均使用并验证通过后才算完成该页面的编写工作**。
 
 ---
 
@@ -86,9 +86,27 @@ description: 用于“一键编写原生 Vue 页面”模式（支持单页编�
     * **必须打开页面模拟操作**：在完成一个页面的 Vue 源码落盘与 SQL 脚本自动执行后，**严禁直接宣告完成**。AI 必须使用 `browser_subagent` 打开该页面并进行真实用户模拟操作（包含菜单导航、列表渲染、查询过滤、表单新增/编辑/保存、删除确认、自定义 SQL 接口与图表验证等）。
     * **功能点全通过才算完成**：必须对需求说明中涉及的所有功能点逐一测试验证，所有功能点模拟使用均成功通过后，该页面的编写工作才算正式完成。若测试中发现报错、白屏或交互异常，必须立即定位并修复代码，重新运行模拟操作测试，直到完全通过为止。
 
----
+13. **表单字段控件映射与组件选择规范（CRITICAL — 参考 pc-element.js）**：
+    * 编写表单项 (`el-form-item`) 时，AI 必须查阅 `sys_lc_model_column` 表中字段的 `component_type` (控件类型) 或字段物理类型，严格按照 `huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js` 中的策略规则匹配相应的 Element Plus 组件或项目自定义组件（如 `input`, `textarea`, `input-number`, `select`, `cascader`, `tree-select`, `radio`, `checkbox`, `checkbox-group`, `switch`, `date-picker`, `time-picker`, `time-select`, `rate`, `slider`, `color-picker`, `transfer`, `editor`, `code-editor`, `input-relate`, `image-upload`, `audio`, `video`, `upload`, `city-select`, `relate-dept`, `relate-user`, `map`, `remark` 等）。
 
-## 核心工作流程
+14. **待办事项与消息提醒特别说明（CRITICAL）**：
+    * 当页面需求涉及"待办事项"或"消息提醒"功能时，AI 必须从系统消息表 **`sys_message`** 中查询相关数据，以数据列表形式在页面上展示。列表中的每条消息点击后，跳转至对应业务模块的业务数据表单页面。
+    * **[CRITICAL — 仅查询展示，禁做业务操作]** 该功能的实现**仅限于数据查询与列表展示**，**绝对禁止**在页面中实现以下任何功能：
+      - 消息的"已读/未读"状态标记或变更
+      - 消息的"处理"、"办理"、"审批"等业务流程操作
+      - 消息的删除、归档、撤回等数据变更操作
+      - 任何与消息处理相关的状态流转逻辑
+    * 其本质是一个**只读的消息数据汇总入口**，用户点击某条消息后，系统仅做路由跳转至对应业务表单页面，具体业务处理在目标页面中完成。
+
+15. **页面间跳转目标必须来自数据库真实页面（CRITICAL）**：
+    * 当页面中需要实现跳转到其他页面时（如点击列表行跳转详情、消息点击跳转业务表单、按钮跳转关联页等），**绝对禁止硬编码一个猜测的或不存在的目标路径**。
+    * **[REQUIRED] 跳转前必须查询 `sys_lc_page_source`**：AI 必须先连接数据库查询 `sys_lc_page_source` 表，获取当前系统中真实存在的页面清单，并按以下优先级匹配合适的目标页面：
+      1. **同 category_id 匹配**：优先匹配同一 `page_category`（即同一 `folder_name`）下的其他页面。
+      2. **页面名称/功能匹配**：根据业务语义，匹配 `page_code` 或 `page_name` 中包含关联关键词（如目标模型表名、业务模块名）的页面。
+      3. **表单/详情页匹配**：若需要跳转至业务数据表单，优先查找 `page_category` 下带 `_form`、`_detail` 后缀或 `page_name` 含"表单"、"详情"的页面。
+    * **[EXCEPTION INTERRUPT] 找不到合适目标页面时**：若按上述优先级在 `sys_lc_page_source` 中匹配不到任何合适的页面，**必须中断并提示用户**："⚠️ 未找到合适的目标跳转页面！当前系统中不存在与 `xxx` 关联的页面，请确认目标页面是否已创建。"，**绝对禁止**退而求其次使用推测路径或硬编码占位路径。
+
+---
 
 ### 第一步：定位页面模式与读取 `pageList.md`
 
@@ -146,7 +164,43 @@ description: 用于“一键编写原生 Vue 页面”模式（支持单页编�
   2. 需求描述**未详细描述**校验规则时，**默认将 `sys_lc_model_column` 中第一个字段设置为必填**，其余字段不强制。
   3. 字段类型为数字（`int`/`decimal`）时，附加 `type: 'number'` 校验；邮箱字段附加 `type: 'email'`；手机号字段附加对应正则。
 
-#### 3.4 数据服务 SQL 开发五步法（优先级低于系统自带 API）
+#### 3.4 表单字段组件匹配与选择规范（参考 pc-element.js）
+
+编写 `<el-form>` 中的 `<el-form-item>` 时，AI 必须读取 `sys_lc_model_column` 表中字段的 `component_type` (控件类型) 或依据字段物理类型，严格参照 `huidiandian-ui/src/utils/sfc-generator/mapping/pc-element.js` 策略映射表选择对应的 Element Plus 或自定义 UI 组件：
+
+| 控件类型 (`component_type`) | 匹配组件模板 | 说明 / 只读态处理 |
+| --- | --- | --- |
+| `input` / 默认 `default` | `<el-input v-model="form.colName" placeholder="请输入..." />` | 只读态：`<span>{{ form.colName }}</span>` |
+| `textarea` | `<el-input type="textarea" :rows="3" v-model="form.colName" placeholder="请输入..." />` | 只读态：`<div style="white-space: pre-wrap">{{ form.colName }}</div>` |
+| `input-number` | `<el-input-number v-model="form.colName" placeholder="请输入..." />` | 只读态：`<span>{{ form.colName }}</span>` |
+| `select` | `<el-select v-model="form.colName" placeholder="请选择..." style="width: 100%"><el-option v-for="item in colNameOptions" :key="item.id" :label="item.label" :value="item.id" /></el-select>` | 只读态：`<span>{{ getLabel(colNameOptions, form.colName) }}</span>` |
+| `cascader` | `<el-cascader v-model="form.colName" :options="colNameOptions" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择..." style="width: 100%" />` | 级联选择组件 |
+| `tree-select` | `<el-tree-select v-model="form.colName" :data="colNameOptions" :props="{ label: 'label', value: 'id', children: 'children' }" placeholder="请选择..." style="width: 100%" />` | 树形下拉选择组件 |
+| `radio` | `<el-radio-group v-model="form.colName"><el-radio v-for="item in colNameOptions" :key="item.id" :label="item.id">{{ item.label }}</el-radio></el-radio-group>` | 单选框组 |
+| `checkbox` | `<el-checkbox v-model="form.colName" label="说明文本" :disabled="isReadOnly" />` | 单个复选框 |
+| `checkbox-group` | `<el-checkbox-group v-model="form.colName"><el-checkbox v-for="item in colNameOptions" :key="item.id" :label="item.id">{{ item.label }}</el-checkbox></el-checkbox-group>` | 复选框组 |
+| `switch` | `<el-switch v-model="form.colName" :disabled="isReadOnly" />` | 开关组件 |
+| `date-picker` | `<el-date-picker v-model="form.colName" type="date" value-format="YYYY-MM-DD" placeholder="选择日期" style="width: 100%" />` | 日期选择器 |
+| `time-picker` | `<el-time-picker v-model="form.colName" value-format="HH:mm:ss" placeholder="选择时间" style="width: 100%" />` | 时间选择器 |
+| `time-select` | `<el-time-select v-model="form.colName" value-format="HH:mm:ss" placeholder="选择时间" style="width: 100%" />` | 时间下拉选择器 |
+| `rate` | `<el-rate v-model="form.colName" :disabled="isReadOnly" />` | 评分组件 |
+| `slider` | `<el-slider v-model="form.colName" :disabled="isReadOnly" />` | 滑块组件 |
+| `color-picker` | `<el-color-picker v-model="form.colName" :disabled="isReadOnly" />` | 颜色选择器 |
+| `transfer` | `<el-transfer v-model="form.colName" :data="colNameOptions" :props="{ label: 'label', key: 'id' }" />` | 穿梭框 |
+| `editor` | `<Editor v-model="form.colName" :min-height="500" />` | 富文本编辑器 (只读态：`<div v-html="form.colName" class="editor-content-view"></div>`) |
+| `code-editor` | `<MonacoEditor v-model="form.colName" language="javascript" height="500px" :read-only="isReadOnly" />` | Monaco代码编辑器 |
+| `input-relate` | `<RelatedField v-model="form.colName" table-name="tableName" column-name="colName" dialog-type="select" show-type="title" placeholder="请选择..." :disabled="isReadOnly" />` | 关联字段弹窗选择 |
+| `image-upload` | `<image-upload v-model="form.colName" :action="getUploadAction('tableName')" :disabled="isReadOnly" />` | 图片上传组件 |
+| `audio` | `<audio-upload v-model="form.colName" :action="getUploadAction('tableName')" :disabled="isReadOnly" />` | 音频上传组件 |
+| `video` | `<video-upload v-model="form.colName" :action="getUploadAction('tableName')" :disabled="isReadOnly" />` | 视频上传组件 |
+| `upload` | `<file-upload v-model="form.colName" :action="getUploadAction('tableName')" :disabled="isReadOnly" />` | 附件上传组件 |
+| `city-select` | `<city-select v-model="form.colName" placeholder="请选择城市" :disabled="isReadOnly" />` | 城市选择组件 |
+| `relate-dept` | `<el-cascader v-model="form.colName" :options="colNameOptions" :props="{ label: 'label', value: 'id', children: 'children', emitPath: false }" placeholder="请选择部门" style="width: 100%" />` | 部门关联级联 |
+| `relate-user` | `<RelatedField v-model="form.colName" table-name="tableName" column-name="colName" dialog-type="select" show-type="title" placeholder="请选择用户" :disabled="isReadOnly" />` | 用户关联选择器 |
+| `map` | `<map-select v-model="form.colName" placeholder="请选择位置" :disabled="isReadOnly" />` | 地图选择组件 |
+| `remark` | `<div class="remark-field" style="border-left: 3px solid #409eff; padding: 6px 0 6px 12px; margin-bottom: 4px;"><p style="margin: 0; color: #606266; font-size: 14px; line-height: 1.6;">{{ form.colName || '暂无说明' }}</p></div>` | 静态说明展示块 |
+
+#### 3.5 数据服务 SQL 开发五步法（优先级低于系统自带 API）
 
 > 当系统没有现成 API 时，使用 `sys_lc_data_service` 编写自定义 SQL 数据服务。**五步必须按序执行，不得跳步**。
 
@@ -199,7 +253,7 @@ description: 用于“一键编写原生 Vue 页面”模式（支持单页编�
   ORDER BY t.sort_order ASC
   ```
 
-#### 3.5 通用接口代码参考（前端调用模板）
+#### 3.6 通用接口代码参考（前端调用模板）
 
 **列表（通用接口）**
 ```javascript
@@ -357,9 +411,12 @@ const handleDelete = (row) => {
 - [ ] **[页面源码 SQL 同步 — 严禁注释]** `dataServiceSql/<page_code>.sql` 中是否包含**可直接执行的 `UPDATE sys_lc_page_source SET vue_source = '...'` 真实语句**（严禁用 `--` 注释掉）？
 - [ ] **[SQL 别名避坑 — 严禁 t 结尾]** 所有数据服务 SQL 中的表/子查询别名是否均**未以字母 t 结尾**（如未出现 `latest`、`result`、`list` 等，已使用 `agg_row`、`sub_q` 等），避免触发引擎 `normalizeDataServiceSql` 正则误改写参数名？
 - [ ] **[动态下拉框]** 所有 `el-select` 选项是否均通过 `v-for` 绑定 `onMounted` 动态请求的字典数据，无硬编码 `el-option`？
+- [ ] **[表单组件精准映射]** 编写表单项时，是否已严格根据 `sys_lc_model_column.component_type` 参照 `pc-element.js` 策略映射表选取对应的 Element Plus 或自定义组件？
 - [ ] **[禁止臆想 — 最高优先]** 代码中所有 `el-form-item prop`、`el-table-column prop`、SQL 列名是否**全部来自 `sys_lc_model_column` 查询结果**？有无任何凭猜测拼写的字段名？
 - [ ] **[禁止臆想 — 最高优先]** SQL 中的表名是否**全部来自 `sys_lc_model_table.table_name`**？有无自行推测的表名？
 - [ ] 若某字段在 `sys_lc_model_column` 中不存在，是否已暂停该字段编写并向用户发出提示？
+- [ ] **[待办事项/消息提醒 — 仅查询]** 涉及待办事项或消息提醒功能时，是否仅从 `sys_message` 表查询数据并以列表形式展示？是否**未**添加任何读/未读标记、处理、办理、审批、删除、归档等业务操作功能？
+- [ ] **[页面跳转 — 查 sys_lc_page_source]** 页面中涉及跳转其他页面时，是否已查询 `sys_lc_page_source` 表获取真实页面清单进行匹配？是否**未**硬编码任何不存在或猜测的目标路径？找不到合适目标时是否已向用户提示？
 - [ ] **[子应用数据库确认]** 若修改的是子应用页面，是否已通过查询主应用数据库 `sys_app` 表获取列表并与用户确认具体访问哪个子应用数据库？
 - [ ] **[新建页面样式优化]** 页面功能编写完成后，若为新建页面，是否已根据页面需求对样式进行了优化重写？（已有页面是否保留了原有样式未做破坏性重写？）
 - [ ] **[浏览器测试 — BLOCKING]** 是否已使用 `browser_subagent` 完成 T1 到 T5 测试？
