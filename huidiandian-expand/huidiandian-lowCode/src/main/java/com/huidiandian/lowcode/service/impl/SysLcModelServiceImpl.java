@@ -93,6 +93,12 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
     @Override
     public List<SysLcModelColumn> selectModelColumnListWithParam(SysLcModelColumn sysLcModelColumn) {
+        if (sysLcModelColumn == null) {
+            sysLcModelColumn = new SysLcModelColumn();
+        }
+        if (sysLcModelColumn.getDelFlag() == null) {
+            sysLcModelColumn.setDelFlag("0");
+        }
         if (sysLcModelColumn.getTableId() == null && StringUtils.isNotEmpty(sysLcModelColumn.getTableName())) {
             SysLcModelTable table = sysLcModelTableMapper.selectByTableName(sysLcModelColumn.getTableName());
             if (table != null) {

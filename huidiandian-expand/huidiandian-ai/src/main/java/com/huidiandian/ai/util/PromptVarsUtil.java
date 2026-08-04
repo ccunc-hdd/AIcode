@@ -330,6 +330,7 @@ public class PromptVarsUtil {
     public String replaceChildNodes(String content) {
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(CATEGORY_TYPE_NODE);
+        query.setStatus("0");
         List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
         String value = nodes.stream()
                 .filter(node -> !"module_type_root".equals(node.getNodeValue()))
@@ -343,6 +344,7 @@ public class PromptVarsUtil {
     public String replaceChildNodes1(String content) {
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(CATEGORY_TYPE_NODE);
+        query.setStatus("0");
         List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
 
         SysCategoryTree rootNode = nodes.stream()
@@ -362,6 +364,7 @@ public class PromptVarsUtil {
     public String replaceChildNodes12(String content) {
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(CATEGORY_TYPE_NODE);
+        query.setStatus("0");
         List<SysCategoryTree> nodes = categoryTreeService.selectSysCategoryTreeList(query);
 
         SysCategoryTree rootNode = nodes.stream()
@@ -1164,6 +1167,7 @@ public class PromptVarsUtil {
     private List<SysLcModelTable> queryModulesByNodeId(Long nodeId) {
         SysLcModelTable query = new SysLcModelTable();
         query.setCategoryId(nodeId);
+        query.setDelFlag("0");
         List<SysLcModelTable> tables = modelService.selectModelTableListWithParam(query);
         tables.sort(Comparator.comparing(SysLcModelTable::getOrderNum, Comparator.nullsLast(Integer::compareTo)));
         return tables;
@@ -1173,6 +1177,7 @@ public class PromptVarsUtil {
     private List<SysCategoryTree> queryNodes(Long parentId) {
         SysCategoryTree query = new SysCategoryTree();
         query.setCategoryType(CATEGORY_TYPE_NODE);
+        query.setStatus("0");
         if (parentId != null) {
             query.setParentId(parentId);
         }
