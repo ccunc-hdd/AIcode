@@ -68,4 +68,9 @@ public interface ISysSuiteService {
      * 获取指定套件的版本明细列表
      */
     List<SysSuiteVersion> selectVersionList(Long suiteId);
+
+    /**
+     * 根据模型 ID 列表查询关联页面（包含模型直接绑定的页面以及模型关联分类节点下的页面）
+     */
+    List<com.huidiandian.lowcode.domain.SysLcPageSource> selectRelatedPagesByModelIds(List<Long> modelIds);
 }

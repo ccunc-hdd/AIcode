@@ -147,4 +147,9 @@ public class SysSuiteServiceImpl implements ISysSuiteService {
     public List<SysSuiteVersion> selectVersionList(Long suiteId) {
         return sysSuiteVersionMapper.selectListBySuiteId(suiteId);
     }
+
+    @Override
+    public List<com.huidiandian.lowcode.domain.SysLcPageSource> selectRelatedPagesByModelIds(List<Long> modelIds) {
+        return suitePacker.selectRelatedPagesByModelIds(modelIds);
+    }
 }

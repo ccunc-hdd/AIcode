@@ -22,6 +22,7 @@
         <result property="pageFunctionTypeName" column="page_function_type_name"/>
         <result property="categoryName" column="category_name"/>
         <result property="modelTableName" column="model_table_name"/>
+        <result property="modelModuleName" column="model_module_name"/>
         <result property="pageType" column="page_type"/>
         <result property="version" column="version"/>
         <result property="bindingJson" column="binding_json"/>
@@ -39,7 +40,8 @@
 
                c.node_name as category_name,
                c2.node_name as page_function_type_name,
-               m.table_name as model_table_name
+               m.table_name as model_table_name,
+               m.module_name as model_module_name
         from sys_lc_page_source t
         left join sys_category_tree c on t.page_category = c.id
         left join sys_category_tree c2 on t.page_function_type = c2.id

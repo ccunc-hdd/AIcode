@@ -263,7 +263,7 @@
             <div class="related-page-header">
               <span class="related-page-tip">
                 <el-icon><InfoFilled /></el-icon>
-                从已选模型中自动检索关联的低代码页面，勾选后一并打包进套件
+                自动检索模型及其分类节点下的关联低代码页面，勾选后一并打包进套件
               </span>
               <el-button
                 type="primary"
@@ -277,16 +277,32 @@
                 查找关联页面
               </el-button>
             </div>
-            <div v-if="relatedPageList.length > 0" class="related-page-list">
-              <el-checkbox-group v-model="form.pageIds">
-                <div v-for="page in relatedPageList" :key="page.id" class="related-page-item">
-                  <el-checkbox :label="page.id">
-                    <span class="page-name">{{ page.pageName }}</span>
-                    <el-tag size="small" type="info" style="margin-left: 6px">{{ page.pageCode }}</el-tag>
-                    <el-tag size="small" effect="plain" style="margin-left: 4px">{{ page.terminalType || 'pc' }}</el-tag>
-                  </el-checkbox>
-                </div>
-              </el-checkbox-group>
+            <div v-if="relatedPageGroupList.length > 0" class="related-page-tabs-container">
+              <el-tabs v-model="activeRelatedTab" class="related-page-tabs">
+                <el-tab-pane
+                  v-for="group in relatedPageGroupList"
+                  :key="group.groupName"
+                  :name="group.groupName"
+                >
+                  <template #label>
+                    <span class="tab-label-title">
+                      {{ group.groupName }}
+                      <el-tag size="small" round type="info" style="margin-left: 4px">{{ group.pages.length }}</el-tag>
+                    </span>
+                  </template>
+                  <div class="related-page-list">
+                    <el-checkbox-group v-model="form.pageIds">
+                      <div v-for="page in group.pages" :key="page.id" class="related-page-item">
+                        <el-checkbox :label="page.id">
+                          <span class="page-name">{{ page.pageName }}</span>
+                          <el-tag size="small" type="info" style="margin-left: 6px">{{ page.pageCode }}</el-tag>
+                          <el-tag size="small" effect="plain" style="margin-left: 4px">{{ page.terminalType || 'pc' }}</el-tag>
+                        </el-checkbox>
+                      </div>
+                    </el-checkbox-group>
+                  </div>
+                </el-tab-pane>
+              </el-tabs>
             </div>
             <div v-else-if="relatedPageSearched" class="related-page-empty">
               <el-icon><WarningFilled /></el-icon>
@@ -574,6 +590,8 @@ const handleCreateSuite = () => {
   selectedModelMap.value = new Map()
   dialogSelectedMap.value = new Map()
   relatedPageList.value = []
+  relatedPageGroupList.value = []
+  activeRelatedTab.value = ''
   relatedPageSearched.value = false
   createDialogVisible.value = true
 }
@@ -769,9 +787,11 @@ const removeSourceDir = (idx) => {
   form.value.vueSourceDirs.splice(idx, 1)
 }
 
-// 关联页面查找
+// 关联页面查找与分组 (el-tabs)
 const relatedPageLoading = ref(false)
 const relatedPageList = ref([])
+const relatedPageGroupList = ref([])
+const activeRelatedTab = ref('')
 const relatedPageSearched = ref(false)
 
 const loadRelatedPages = () => {
@@ -781,6 +801,50 @@ const loadRelatedPages = () => {
   getRelatedPages(modelIds).then(res => {
     relatedPageList.value = res.data || []
     relatedPageSearched.value = true
+
+    // 按模块分类与节点/分类树分组（节点页面固定放在首个 Tab）
+    const nodePages = []
+    const modelGroupMap = new Map()
+
+    relatedPageList.value.forEach(page => {
+      if (page.modelId) {
+        // 模型关联的页面：直接使用模块中文名（无中文名时取表名）
+        const mName = page.modelModuleName || page.modelTableName || `模型_${page.modelId}`
+        if (!modelGroupMap.has(mName)) {
+          modelGroupMap.set(mName, [])
+        }
+        modelGroupMap.get(mName).push(page)
+      } else {
+        // 未绑定模型的节点/分类树页面
+        nodePages.push(page)
+      }
+    })
+
+    const groups = []
+
+    // 1. 节点页面放在第一个 Tab
+    if (nodePages.length > 0) {
+      // 如果有具体的分类节点名称，则使用该节点名称，否则为“分类节点页面”
+      const firstCatName = nodePages[0].categoryName || '分类节点页面'
+      groups.push({
+        groupName: firstCatName,
+        pages: nodePages
+      })
+    }
+
+    // 2. 依次添加各大模块的 Tab（直接使用模块中文名）
+    for (const [mName, pages] of modelGroupMap.entries()) {
+      groups.push({
+        groupName: mName,
+        pages: pages
+      })
+    }
+
+    relatedPageGroupList.value = groups
+    if (groups.length > 0) {
+      activeRelatedTab.value = groups[0].groupName
+    }
+
     // 默认全选
     form.value.pageIds = relatedPageList.value.map(p => p.id)
   }).catch(() => {
@@ -1207,11 +1271,31 @@ onMounted(() => {
   color: #94a3b8;
 }
 
+.related-page-tabs-container {
+  border-top: 1px solid #f1f5f9;
+  padding-top: 6px;
+}
+
+.related-page-tabs :deep(.el-tabs__header) {
+  margin-bottom: 8px;
+}
+
+.related-page-tabs :deep(.el-tabs__nav-wrap::after) {
+  height: 1px;
+  background-color: #f1f5f9;
+}
+
+.tab-label-title {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 500;
+}
+
 .related-page-list {
   max-height: 160px;
   overflow-y: auto;
-  border-top: 1px solid #f1f5f9;
-  padding-top: 8px;
+  padding-top: 4px;
 }
 
 .related-page-item {

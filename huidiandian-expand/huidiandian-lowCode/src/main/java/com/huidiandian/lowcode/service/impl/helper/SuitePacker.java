@@ -119,7 +119,7 @@ public class SuitePacker {
                 }
             }
 
-            List<Map<String, Object>> pList = jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_source WHERE model_id = ?", tableId);
+            List<Map<String, Object>> pList = jdbcTemplate.queryForList("SELECT * FROM sys_lc_page_source WHERE model_id = ? AND (status IS NULL OR status != '1')", tableId);
             for (Map<String, Object> pMap : pList) {
                 pages.add(LowCodeJsonUtils.mapToEntity(pMap, SysLcPageSource.class));
             }
@@ -662,5 +662,100 @@ public class SuitePacker {
         }
         String lower = tableName.toLowerCase();
         return lower.startsWith("sys_") || lower.startsWith("gen_") || "ry_config".equals(lower);
+    }
+
+    /**
+     * 根据模型 ID 列表检索关联页面（包括直接关联模型的页面以及所属分类/子分类节点下的页面）
+     */
+    public List<SysLcPageSource> selectRelatedPagesByModelIds(List<Long> modelIds) {
+        List<SysLcPageSource> result = new ArrayList<>();
+        if (modelIds == null || modelIds.isEmpty()) {
+            return result;
+        }
+        Set<Long> processedPageIds = new HashSet<>();
+
+        // 1. 查询模型直接关联的页面（过滤已删除 status != '1'）
+        for (Long modelId : modelIds) {
+            String sql = "SELECT t.*, c.node_name as category_name, m.table_name as model_table_name, m.module_name as model_module_name " +
+                    "FROM sys_lc_page_source t " +
+                    "LEFT JOIN sys_category_tree c ON t.page_category = c.id " +
+                    "LEFT JOIN sys_lc_model_table m ON t.model_id = m.id " +
+                    "WHERE t.model_id = ? AND (t.status IS NULL OR t.status != '1')";
+            List<Map<String, Object>> list = jdbcTemplate.queryForList(sql, modelId);
+            if (list != null) {
+                for (Map<String, Object> map : list) {
+                    SysLcPageSource p = LowCodeJsonUtils.mapToEntity(map, SysLcPageSource.class);
+                    if (p != null && p.getId() != null && !processedPageIds.contains(p.getId())) {
+                        processedPageIds.add(p.getId());
+                        result.add(p);
+                    }
+                }
+            }
+        }
+
+        // 2. 查询模型绑定的分类节点及所有子分类节点
+        Set<Long> categoryIds = new HashSet<>();
+        for (Long modelId : modelIds) {
+            try {
+                List<Map<String, Object>> mList = jdbcTemplate.queryForList("SELECT category_id FROM sys_lc_model_table WHERE id = ?", modelId);
+                if (mList != null && !mList.isEmpty()) {
+                    Object catIdObj = mList.get(0).get("category_id");
+                    if (catIdObj != null) {
+                        Long catId = Long.valueOf(catIdObj.toString());
+                        if (catId != 0L) {
+                            categoryIds.add(catId);
+                            collectChildCategoryIds(catId, categoryIds);
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("获取模型 [{}] 关联分类树失败: {}", modelId, e.getMessage());
+            }
+        }
+
+        // 3. 查询分类节点及其子节点下的页面（过滤已删除 status != '1'）
+        if (!categoryIds.isEmpty()) {
+            String catCsv = SuiteSqlHelper.listToCsv(new ArrayList<>(categoryIds));
+            String catSql = "SELECT t.*, c.node_name as category_name, m.table_name as model_table_name, m.module_name as model_module_name " +
+                    "FROM sys_lc_page_source t " +
+                    "LEFT JOIN sys_category_tree c ON t.page_category = c.id " +
+                    "LEFT JOIN sys_lc_model_table m ON t.model_id = m.id " +
+                    "WHERE t.page_category IN (" + catCsv + ") AND (t.status IS NULL OR t.status != '1')";
+            List<Map<String, Object>> catPages = jdbcTemplate.queryForList(catSql);
+            if (catPages != null) {
+                for (Map<String, Object> map : catPages) {
+                    SysLcPageSource p = LowCodeJsonUtils.mapToEntity(map, SysLcPageSource.class);
+                    if (p != null && p.getId() != null && !processedPageIds.contains(p.getId())) {
+                        processedPageIds.add(p.getId());
+                        result.add(p);
+                    }
+                }
+            }
+        }
+
+        return result;
+    }
+
+    /**
+     * 递归收集分类树下的所有子分类节点 ID
+     */
+    private void collectChildCategoryIds(Long parentId, Set<Long> categoryIds) {
+        try {
+            List<Map<String, Object>> children = jdbcTemplate.queryForList("SELECT id FROM sys_category_tree WHERE parent_id = ?", parentId);
+            if (children != null && !children.isEmpty()) {
+                for (Map<String, Object> child : children) {
+                    Object cIdObj = child.get("id");
+                    if (cIdObj != null) {
+                        Long cId = Long.valueOf(cIdObj.toString());
+                        if (!categoryIds.contains(cId)) {
+                            categoryIds.add(cId);
+                            collectChildCategoryIds(cId, categoryIds);
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("递归获取子分类节点 [{}] 失败: {}", parentId, e.getMessage());
+        }
     }
 }

@@ -97,20 +97,12 @@ public class SysSuiteController extends BaseController {
     }
 
     /**
-     * 根据模型 ID 列表查询关联的页面源码记录
+     * 根据模型 ID 列表查询关联的页面源码记录（包含模型直接绑定的页面及模型所属分类节点/子节点下的页面）
      */
     @PreAuthorize("@ss.hasPermi('lowcode:suite:add')")
     @GetMapping("/relatedPages")
     public AjaxResult relatedPages(@RequestParam("modelIds") List<Long> modelIds) {
-        List<SysLcPageSource> result = new ArrayList<>();
-        for (Long modelId : modelIds) {
-            SysLcPageSource query = new SysLcPageSource();
-            query.setModelId(modelId);
-            List<SysLcPageSource> list = dynamicPageService.selectSourceList(query);
-            if (list != null) {
-                result.addAll(list);
-            }
-        }
+        List<SysLcPageSource> result = sysSuiteService.selectRelatedPagesByModelIds(modelIds);
         return AjaxResult.success(result);
     }
 

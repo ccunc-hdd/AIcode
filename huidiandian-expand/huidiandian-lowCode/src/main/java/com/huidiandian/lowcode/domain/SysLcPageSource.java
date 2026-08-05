@@ -89,6 +89,17 @@ public class SysLcPageSource extends BaseEntity {
     /** 模型表名 */
     private String modelTableName;
 
+    /** 模型模块中文名 */
+    private String modelModuleName;
+
+    public void setModelModuleName(String modelModuleName) {
+        this.modelModuleName = modelModuleName;
+    }
+
+    public String getModelModuleName() {
+        return modelModuleName;
+    }
+
     public void setModelTableName(String modelTableName) {
         this.modelTableName = modelTableName;
     }
