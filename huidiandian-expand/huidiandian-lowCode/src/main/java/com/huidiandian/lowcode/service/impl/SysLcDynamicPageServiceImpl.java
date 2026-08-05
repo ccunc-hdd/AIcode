@@ -566,14 +566,90 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int removeSourceById(Long id) {
-        return sourceMapper.deleteById(id);
+        return removeSourceById(id, false);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int removeSourceById(Long id, Boolean isPhysical) {
+        SysLcPageSource source = sourceMapper.selectById(id);
+        if (source != null) {
+            deletePageMenu(source);
+        }
+        if (Boolean.TRUE.equals(isPhysical)) {
+            return sourceMapper.deleteById(id);
+        } else {
+            return sourceMapper.updateStatusById(id, "1");
+        }
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int removeSourceByPageCode(String pageCode) {
-        return sourceMapper.deleteByPageCode(pageCode);
+        return removeSourceByPageCode(pageCode, false);
     }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public int removeSourceByPageCode(String pageCode, Boolean isPhysical) {
+        SysLcPageSource query = new SysLcPageSource();
+        query.setPageCode(pageCode);
+        List<SysLcPageSource> list = sourceMapper.selectList(query);
+        if (list != null && !list.isEmpty()) {
+            for (SysLcPageSource source : list) {
+                deletePageMenu(source);
+            }
+        }
+        if (Boolean.TRUE.equals(isPhysical)) {
+            return sourceMapper.deleteByPageCode(pageCode);
+        } else {
+            
+            return sourceMapper.updateStatusByPageCode(pageCode, "1");
+        }
+    }
+
+    /**
+     * 删除页面对应的菜单管理记录
+     */
+    private void deletePageMenu(SysLcPageSource source) {
+        if (source == null || StringUtils.isEmpty(source.getPageCode())) {
+            return;
+        }
+        try {
+            String perms = "lowcode:page:" + (source.getModelId() != null ? source.getModelId() + ":" : "")
+                    + source.getPageCode();
+            SysMenu query = new SysMenu();
+            query.setPerms(perms);
+            List<SysMenu> list = menuService.selectMenuList(query, 1L);
+            if (list != null && !list.isEmpty()) {
+                for (SysMenu m : list) {
+                    if (perms.equals(m.getPerms())) {
+                        menuService.deleteMenuById(m.getId());
+                    }
+                }
+            } else {
+                // 回退逻辑：尝试根据路由路径进行匹配删除
+                String moduleName = source.getModelTableName() != null ? source.getModelTableName() : "common";
+                String routePath = "/dynamic/" + moduleName + "/" + source.getPageCode();
+                if ("mobile".equals(source.getTerminalType())) {
+                    routePath = "/mobile" + routePath;
+                }
+                SysMenu pathQuery = new SysMenu();
+                List<SysMenu> allMenus = menuService.selectMenuList(pathQuery, 1L);
+                if (allMenus != null) {
+                    for (SysMenu m : allMenus) {
+                        if (routePath.equals(m.getPath())) {
+                            menuService.deleteMenuById(m.getId());
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.error("删除页面 [{}] 关联菜单失败: {}", source.getPageCode(), e.getMessage());
+        }
+    }
+
+
 
     @Override
     public SysLcPageRegistry getPageRegistry(String routePath) {

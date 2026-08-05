@@ -458,31 +458,44 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
     @Transactional(rollbackFor = Exception.class)
     @CacheEvict(value = { "lcModelTable", "lcModelColumn", "lcModelTableByName" }, allEntries = true)
     public int deleteModelTableById(Long id) {
+        return deleteModelTableById(id, false);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = { "lcModelTable", "lcModelColumn", "lcModelTableByName" }, allEntries = true)
+    public int deleteModelTableById(Long id, Boolean isPhysical) {
         SysLcModelTable table = sysLcModelTableMapper.selectById(id);
         if (table != null && "system".equals(table.getTableCategory())) {
             throw new ServiceException("系统模块不允许删除数据模型");
         }
         
-        // 增加页面子级校验
-        int pageCount = sysLcPageSourceMapper.countByModelId(id);
-        if (pageCount > 0) {
-            throw new ServiceException("该模块下方有页面，不能直接删除，请先删除下方的页面");
+        // 增加未停用/未删除页面子级校验
+        int activePageCount = sysLcPageSourceMapper.countActiveByModelId(id);
+        if (activePageCount > 0) {
+            throw new ServiceException("该模块下方有未删除的页面，不能直接删除，请先删除下方的页面");
         }
 
-        // 1、模型表中有数据不能删除
+        // 逻辑删除分支：仅更新 del_flag 为 '2'，保留物理数据表及配置
+        if (!Boolean.TRUE.equals(isPhysical)) {
+            return sysLcModelTableMapper.logicDeleteById(id);
+        }
+
+        // 物理删除分支：
+        // 1、模型表中有数据不能物理删除
         if (table != null) {
             int physicalExists = sysLcModelTableMapper.checkPhysicalTableExists(table.getTableName());
             if (physicalExists > 0) {
                 int dataCount = sysLcModelTableMapper.countPhysicalTableData(table.getTableName());
                 if (dataCount > 0) {
-                    throw new ServiceException("该模型表中有数据，不能删除");
+                    throw new ServiceException("该模型表中有数据，不能物理删除");
                 }
             }
 
-            // 2、当前模型表被其他表关联了，不能删除，并提示哪些表关联了当前表
+            // 2、当前模型表被其他表关联了，不能物理删除，并提示哪些表关联了当前表
             List<String> relatedTableNames = sysLcModelColumnMapper.selectRelatedTableNames(table.getTableName());
             if (relatedTableNames != null && !relatedTableNames.isEmpty()) {
-                throw new ServiceException("该模型表被以下模型关联，不能删除：" + String.join("、", relatedTableNames));
+                throw new ServiceException("该模型表被以下模型关联，不能物理删除：" + String.join("、", relatedTableNames));
             }
         }
 
@@ -515,6 +528,7 @@ public class SysLcModelServiceImpl implements ISysLcModelService {
 
         return sysLcModelTableMapper.deleteById(id);
     }
+
 
     @Override
     @Transactional(rollbackFor = Exception.class)

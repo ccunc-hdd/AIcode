@@ -26,6 +26,13 @@ public interface SysLcPageSourceMapper {
 
     int countByModelId(Long modelId);
 
+    int countActiveByModelId(Long modelId);
+
+    int updateStatusById(@Param("id") Long id, @Param("status") String status);
+
+    int updateStatusByPageCode(@Param("pageCode") String pageCode, @Param("status") String status);
+
+
     /**
      * CAS 写回 vue_source 与 binding_json，version 自增。
      *

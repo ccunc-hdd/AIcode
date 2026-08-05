@@ -81,6 +81,14 @@ public interface ISysLcModelService {
     int deleteModelTableById(Long id);
 
     /**
+     * 删除指定的模型表和级联数据（指定是否物理删除）
+     */
+    default int deleteModelTableById(Long id, Boolean isPhysical) {
+        return deleteModelTableById(id);
+    }
+
+
+    /**
      * 仅删除某列
      */
     int deleteModelColumnById(Long id);

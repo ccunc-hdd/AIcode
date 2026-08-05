@@ -352,9 +352,10 @@ public class SysLcDynamicPageController extends BaseController {
     @DeleteMapping({ "/source/remove/{ids}", "/{appKey}/source/remove/{ids}" })
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:remove')")
     public AjaxResult removeSource(@PathVariable(value = "appKey", required = false) String appKey,
-            @PathVariable Long[] ids) {
+            @PathVariable Long[] ids,
+            @RequestParam(value = "isPhysical", required = false, defaultValue = "false") Boolean isPhysical) {
         for (Long id : ids) {
-            dynamicPageService.removeSourceById(id);
+            dynamicPageService.removeSourceById(id, isPhysical);
         }
         return AjaxResult.success();
     }
@@ -365,8 +366,10 @@ public class SysLcDynamicPageController extends BaseController {
     @DeleteMapping({ "/source/removeByCode/{pageCode}", "/{appKey}/source/removeByCode/{pageCode}" })
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:remove')")
     public AjaxResult removeSourceByCode(@PathVariable(value = "appKey", required = false) String appKey,
-            @PathVariable String pageCode) {
-        dynamicPageService.removeSourceByPageCode(pageCode);
+            @PathVariable String pageCode,
+            @RequestParam(value = "isPhysical", required = false, defaultValue = "false") Boolean isPhysical) {
+        dynamicPageService.removeSourceByPageCode(pageCode, isPhysical);
         return AjaxResult.success();
     }
+
 }

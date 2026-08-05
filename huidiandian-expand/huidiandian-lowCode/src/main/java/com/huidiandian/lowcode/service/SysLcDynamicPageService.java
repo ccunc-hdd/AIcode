@@ -93,9 +93,24 @@ public interface SysLcDynamicPageService {
     int removeSourceById(Long id);
 
     /**
+     * 根据主键删除源码（支持物理删除/逻辑删除）
+     */
+    default int removeSourceById(Long id, Boolean isPhysical) {
+        return removeSourceById(id);
+    }
+
+    /**
      * 根据编码删除源码（级联删除所有终端）
      */
     int removeSourceByPageCode(String pageCode);
+
+    /**
+     * 根据编码删除源码（支持物理删除/逻辑删除）
+     */
+    default int removeSourceByPageCode(String pageCode, Boolean isPhysical) {
+        return removeSourceByPageCode(pageCode);
+    }
+
 
     /**
      * 自动创建/更新页面关联的菜单

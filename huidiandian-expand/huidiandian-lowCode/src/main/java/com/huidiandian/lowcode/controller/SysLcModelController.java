@@ -116,9 +116,11 @@ public class SysLcModelController extends BaseController {
      */
     @PreAuthorize("@ss.hasPermi('lowcode:model:remove')")
     @DeleteMapping("/table/{id}")
-    public AjaxResult removeModelTable(@PathVariable("id") Long id) {
-        return toAjax(sysLcModelService.deleteModelTableById(id));
+    public AjaxResult removeModelTable(@PathVariable("id") Long id,
+            @RequestParam(value = "isPhysical", required = false, defaultValue = "false") Boolean isPhysical) {
+        return toAjax(sysLcModelService.deleteModelTableById(id, isPhysical));
     }
+
 
     /**
      * 条件分页查询某模型表下关联的字段列表

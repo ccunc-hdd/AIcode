@@ -36,12 +36,14 @@ export function updateModelTable(data) {
 }
 
 // 删除模型表
-export function delModelTable(id) {
+export function delModelTable(id, isPhysical) {
     return request({
         url: '/api/lc/model/table/' + id,
-        method: 'delete'
+        method: 'delete',
+        params: { isPhysical }
     })
 }
+
 
 // 查询模型字段列表 (分页)
 export function listModelColumn(query) {

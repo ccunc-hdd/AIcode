@@ -175,6 +175,8 @@ import { getCurrentInstance, reactive, ref, toRefs, watch } from "vue";
 import { useRouter } from "vue-router";
 import { parseTime, getAppPath } from '@/utils/huidiandian'
 import { pinyin } from 'pinyin-pro';
+import { ElMessageBox } from 'element-plus';
+
 
 const { proxy } = getCurrentInstance();
 const router = useRouter();
@@ -435,15 +437,55 @@ function submitForm() {
 }
 
 /** 删除按钮操作 */
-function handleDelete(row) {
+async function handleDelete(row) {
     const delIds = row?.id || ids.value.join(',');
-    proxy.$modal.confirm('是否确认强制删除模型表编号为"' + delIds + '"的数据项？这亦将级联干掉所有的子字段配置。注意：实际数据库中的表数据需手工丢弃。').then(function () {
-        return delModelTable(delIds);
-    }).then(() => {
+    const moduleName = row?.moduleName || row?.tableName || delIds;
+    try {
+        const htmlContent = `
+            <div style="font-size: 14px; color: #606266; line-height: 1.8;">
+                <div style="margin-bottom: 12px; font-weight: bold; color: #303133;">请选择模块“${moduleName}”的删除方式：</div>
+                <div style="margin-bottom: 12px;">
+                    <label style="cursor: pointer; display: flex; align-items: flex-start; gap: 8px;">
+                        <input type="radio" name="delType" value="logical" checked style="margin-top: 4px;" />
+                        <div>
+                            <span style="font-weight: bold; color: #409eff;">逻辑删除</span>
+                            <span style="font-size: 12px; color: #909399; display: block;">仅将模块标记为已删除，保留数据库中的物理数据表及已有数据。</span>
+                        </div>
+                    </label>
+                </div>
+                <div>
+                    <label style="cursor: pointer; display: flex; align-items: flex-start; gap: 8px;">
+                        <input type="radio" name="delType" value="physical" style="margin-top: 4px;" />
+                        <div>
+                            <span style="font-weight: bold; color: #f56c6c;">物理删除</span>
+                            <span style="font-size: 12px; color: #909399; display: block;">同时删除模块配置并在数据库中物理删掉数据表（DROP TABLE，不可恢复）。</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+        `;
+
+        await ElMessageBox.confirm(htmlContent, '确认删除', {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            dangerouslyUseHTMLString: true,
+            type: 'warning'
+        });
+
+        const checkedRadio = document.querySelector('input[name="delType"]:checked');
+        const deleteType = checkedRadio ? checkedRadio.value : 'logical';
+        const isPhysical = deleteType === 'physical';
+
+        await delModelTable(delIds, isPhysical);
         getList();
         proxy.$modal.msgSuccess("删除成功");
-    }).catch(() => { });
+    } catch (e) {
+        if (e !== 'cancel') {
+            console.error("删除模块失败", e);
+        }
+    }
 }
+
 
 getCategoryTree();
 getList();

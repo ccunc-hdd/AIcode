@@ -228,6 +228,8 @@ import { listCategoryTree } from "@/api/system/categoryTree";
 import MonacoEditor from "@/components/lowCode/MonacoEditor.vue";
 import request from '@/utils/request';
 import { parseTime, getAppPath } from '@/utils/huidiandian';
+import { ElMessageBox } from 'element-plus';
+
 
 const { proxy } = getCurrentInstance();
 const route = useRoute();
@@ -536,16 +538,56 @@ function submitPublish() {
 }
 
 /** 删除操作 */
-function handleDelete(row) {
+async function handleDelete(row) {
     const pageId = row.id;
+    const pageName = row.pageName || row.pageCode || '';
     const terminalText = row.terminalType === 'pc' ? '电脑端' : '移动端';
-    proxy.$modal.confirm(`确认要删除编码为 "${row.pageCode}" 的 ${terminalText} 页面吗？`).then(function () {
-        return delPageSource(pageId);
-    }).then(() => {
+    try {
+        const htmlContent = `
+            <div style="font-size: 14px; color: #606266; line-height: 1.8;">
+                <div style="margin-bottom: 12px; font-weight: bold; color: #303133;">请选择 ${terminalText} 页面“${pageName}”的删除方式：</div>
+                <div style="margin-bottom: 12px;">
+                    <label style="cursor: pointer; display: flex; align-items: flex-start; gap: 8px;">
+                        <input type="radio" name="delType" value="logical" checked style="margin-top: 4px;" />
+                        <div>
+                            <span style="font-weight: bold; color: #409eff;">逻辑删除</span>
+                            <span style="font-size: 12px; color: #909399; display: block;">仅停用页面配置（状态置为停用），保留页面源码。</span>
+                        </div>
+                    </label>
+                </div>
+                <div>
+                    <label style="cursor: pointer; display: flex; align-items: flex-start; gap: 8px;">
+                        <input type="radio" name="delType" value="physical" style="margin-top: 4px;" />
+                        <div>
+                            <span style="font-weight: bold; color: #f56c6c;">物理删除</span>
+                            <span style="font-size: 12px; color: #909399; display: block;">彻底删除页面配置及路由元数据（不可恢复）。</span>
+                        </div>
+                    </label>
+                </div>
+            </div>
+        `;
+
+        await ElMessageBox.confirm(htmlContent, '确认删除', {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            dangerouslyUseHTMLString: true,
+            type: 'warning'
+        });
+
+        const checkedRadio = document.querySelector('input[name="delType"]:checked');
+        const deleteType = checkedRadio ? checkedRadio.value : 'logical';
+        const isPhysical = deleteType === 'physical';
+
+        await delPageSource(pageId, isPhysical);
         getList();
         proxy.$modal.msgSuccess("删除成功");
-    }).catch(() => { });
+    } catch (e) {
+        if (e !== 'cancel') {
+            console.error("删除页面失败", e);
+        }
+    }
 }
+
 
 /** 显示生成页面对话框 */
 function handleShowGenDialog() {

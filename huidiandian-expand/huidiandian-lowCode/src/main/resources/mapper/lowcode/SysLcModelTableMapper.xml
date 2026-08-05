@@ -115,6 +115,11 @@ PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
         delete from sys_lc_model_table where id = #{id}
     </delete>
 
+    <update id="logicDeleteById" parameterType="Long">
+        update sys_lc_model_table set del_flag = '2', update_time = now() where id = #{id}
+    </update>
+
+
     <!-- 动态创建包含默认字段的物理数据表 -->
     <update id="createPhysicalTable">
         CREATE TABLE `${tableName}` (

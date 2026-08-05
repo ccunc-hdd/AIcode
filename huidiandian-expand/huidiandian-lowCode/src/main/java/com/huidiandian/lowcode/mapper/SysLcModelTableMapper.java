@@ -60,13 +60,16 @@ public interface SysLcModelTableMapper {
      */
     int updateSysLcModelTable(SysLcModelTable sysLcModelTable);
 
+    int deleteById(Long id);
+
     /**
-     * 删除模型表信息
+     * 逻辑删除模型表信息
      * 
      * @param id 模型表主键
      * @return 结果
      */
-    int deleteById(Long id);
+    int logicDeleteById(Long id);
+
 
     /**
      * 根据模型名称和描述，在数据库中物理创建一张自带默认字段的新表

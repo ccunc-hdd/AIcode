@@ -73,20 +73,23 @@ export function getNextVersion(params) {
 }
 
 // 删除页面源码
-export function delPageSource(id) {
+export function delPageSource(id, isPhysical) {
     return request({
         url: '/api/lowcode/page/source/remove/' + id,
-        method: 'delete'
+        method: 'delete',
+        params: { isPhysical }
     })
 }
 
 // 根据编码删除页面源码 (同步删除多端数据)
-export function delPageSourceByCode(pageCode) {
+export function delPageSourceByCode(pageCode, isPhysical) {
     return request({
         url: '/api/lowcode/page/source/removeByCode/' + pageCode,
-        method: 'delete'
+        method: 'delete',
+        params: { isPhysical }
     })
 }
+
 
 // 获取模块对应的自定义详情页配置
 export function getCustomDetailPage(params) {

@@ -188,4 +188,17 @@
     <select id="countByModelId" resultType="int">
         select count(1) from sys_lc_page_source where model_id = #{modelId}
     </select>
+
+    <select id="countActiveByModelId" resultType="int">
+        select count(1) from sys_lc_page_source where model_id = #{modelId} and status = '0'
+    </select>
+
+    <update id="updateStatusById">
+        update sys_lc_page_source set status = #{status}, update_time = now() where id = #{id}
+    </update>
+
+    <update id="updateStatusByPageCode">
+        update sys_lc_page_source set status = #{status}, update_time = now() where page_code = #{pageCode}
+    </update>
+
 </mapper>
