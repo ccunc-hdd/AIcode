@@ -376,17 +376,30 @@
     </div>
 
     <!-- 关联表选择对话框 -->
-    <el-dialog title="选择关联模型" v-model="tableSelectOpen" width="800px" append-to-body>
-        <el-table v-loading="tableSelectLoading" :data="tableSelectList" max-height="400">
+    <el-dialog title="选择关联模型" v-model="tableSelectOpen" width="900px" append-to-body>
+        <el-form :inline="true" :model="tableSelectQuery" class="table-select-query" @submit.prevent>
+            <el-form-item label="模块名称">
+                <el-input v-model="tableSelectQuery.moduleName" placeholder="请输入模块名称" clearable @keyup.enter="handleTableSelectQuery" />
+            </el-form-item>
+            <el-form-item label="物理名称">
+                <el-input v-model="tableSelectQuery.tableName" placeholder="请输入物理名称" clearable @keyup.enter="handleTableSelectQuery" />
+            </el-form-item>
+            <el-form-item>
+                <el-button type="primary" icon="Search" @click="handleTableSelectQuery">查询</el-button>
+                <el-button icon="Refresh" @click="resetTableSelectQuery">重置</el-button>
+            </el-form-item>
+        </el-form>
+        <el-table v-loading="tableSelectLoading" :data="tableSelectList" max-height="500">
             <el-table-column label="模块名称" align="center" prop="moduleName" />
             <el-table-column label="物理名称" align="center" prop="tableName" />
-            <el-table-column label="表描述" align="center" prop="tableComment" />
             <el-table-column label="操作" align="center">
                 <template #default="scope">
                     <el-button link type="primary" icon="Check" @click="handleRelateTableSelected(scope.row)">选择</el-button>
                 </template>
             </el-table-column>
         </el-table>
+        <pagination v-show="tableSelectTotal > 0" :total="tableSelectTotal" v-model:page="tableSelectQuery.pageNum"
+            v-model:limit="tableSelectQuery.pageSize" @pagination="loadTableSelectList" />
     </el-dialog>
 
     <!-- 流程选择对话框 -->
@@ -1041,16 +1054,50 @@ function handleOptionSourceChange(field, source) {
 const tableSelectList = ref([]);
 const tableSelectLoading = ref(false);
 const tableSelectOpen = ref(false);
+const tableSelectTotal = ref(0);
+const tableSelectQuery = reactive({
+    pageNum: 1,
+    pageSize: 10,
+    moduleName: undefined,
+    tableName: undefined
+});
 
 function handleSelectRelateTable() {
     tableSelectOpen.value = true;
+    loadTableSelectList();
+}
+
+function loadTableSelectList(data) {
+    if (data) {
+        tableSelectQuery.pageNum = data.page;
+        tableSelectQuery.pageSize = data.limit;
+    }
     tableSelectLoading.value = true;
-    listModelTable({ page: 1, size: 50 }).then(response => {
+    listModelTable({
+        page: tableSelectQuery.pageNum,
+        size: tableSelectQuery.pageSize,
+        moduleName: tableSelectQuery.moduleName || undefined,
+        tableName: tableSelectQuery.tableName || undefined
+    }).then(response => {
         tableSelectList.value = response.data.records || [];
+        tableSelectTotal.value = Number(response.data.total) || 0;
         tableSelectLoading.value = false;
     }).catch(() => {
         tableSelectLoading.value = false;
     });
+}
+
+/** 查询：回到第 1 页重新加载 */
+function handleTableSelectQuery() {
+    tableSelectQuery.pageNum = 1;
+    loadTableSelectList();
+}
+
+function resetTableSelectQuery() {
+    tableSelectQuery.moduleName = undefined;
+    tableSelectQuery.tableName = undefined;
+    tableSelectQuery.pageNum = 1;
+    loadTableSelectList();
 }
 
 function handleRelateTableSelected(row) {

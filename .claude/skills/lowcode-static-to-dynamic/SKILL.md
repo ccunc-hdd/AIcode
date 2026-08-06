@@ -329,6 +329,7 @@ await request({
 9. **布尔转换**：VARCHAR `'1'`/`'0'` 转布尔用 `t.字段 = '1' AS 字段`（MySQL 返回整型，前端需兼容字符串）。
 10. **硬编码固定信息**：当关联的主表名、字段名固定已知时（如 `main_table='lc_jcxxtbjd'`、`field_name='xttdqk_ids'`），**直接在 SQL 中硬编码**，避免使用动态参数传表名/字段名，防止参数传递失败或类型推断导致 `BadSqlGrammarException`。
 11. **SQL 结构**：保持表名与前后字符正常空格分隔，不使用特殊拼接，便于套件打包时表名映射识别。
+12. **禁止以字母 t 结尾的别名**（⚠️ 关键坑）：表/子查询别名**禁止使用以 `t` 结尾的单词**（如 `latest`、`result`、`list`、`report`、`chart`），否则会被引擎参数解析正则误匹配（`t.` 前缀误判为物理列引用）导致入参失效。推荐别名：`agg_row`、`sub_q`、`tbl`、`main_t` 等；`t` 结尾别名如 `latest_t`、`result_t` 同样禁止。
 
 ### 查询类 SQL 示例（多表关联 + 字典翻译）
 
@@ -405,6 +406,8 @@ async function loadList() {
 - 不重构页面 DOM 结构、不改动与数据源替换无关的交互逻辑；
 - 不引入新的组件依赖（不额外安装/注册 `lc-list`）。
 
+**⚠️ 绝对禁止引入 `lc-*` 低代码组件**：静态转动态改造的页面使用原生 Vue 3 + Element Plus 组件（`el-table`、`el-card`、`el-form`、`el-dialog` 等）。**禁止在改造中新增任何 `lc-*` 前缀组件**（`lc-list`、`lc-form`、`lc-stats`、`lc-chart` 等）；若页面源码中已存在 `lc-*` 组件（来自在线平台下载），保持其 `service-code` 绑定不变，不在本次改造中新增。页面原有功能需求一律通过「数据服务接口 + 原生组件」实现。
+
 ### 9.2 字典选项动态化（value=节点ID）
 
 ```javascript
@@ -456,6 +459,16 @@ await loadList();   // 页面原有列表加载函数
 if (tableRef.value && tableRef.value.refresh) { tableRef.value.refresh(); }
 ```
 
+### 9.7 待办事项与消息提醒（⚠️ 只读约束）
+
+当页面需求涉及"待办事项"或"消息提醒"时，数据从系统消息表 **`sys_message`** 查询并以列表展示（自定义数据服务接口实现）。**仅限于数据查询与列表展示**，点击消息后跳转至对应业务表单页面。**绝对禁止**实现：
+- 消息的已读/未读状态标记或变更；
+- 消息的处理、办理、审批等业务操作；
+- 消息的删除、归档、撤回等数据变更；
+- 任何与消息处理相关的状态流转逻辑。
+
+本质是一个**只读的消息数据汇总入口**，具体业务处理在目标页面中完成。
+
 ---
 
 ## 十、落库 + 缓存清理（⚠️ 最容易踩的坑）
@@ -485,13 +498,14 @@ UPDATE sys_lc_data_service SET custom_sql='{SQL}', req_params_json='{req_params_
 redis-cli -h 127.0.0.1 -p 6379 del "cfuqr1:cfuqr1:lcDataServiceCode::kcxx_workbench_info"
 ```
 
-批量清理脚本：
+批量清理脚本（推荐，见 `scripts/clear-dataservice-cache.sh`）：
 ```bash
-RC="Z:/SSD_Work/DB/Redis-x64-5.0.14/redis-cli.exe"
-for code in {接口编码列表}; do
-  "$RC" -h 127.0.0.1 -p 6379 del "cfuqr1:cfuqr1:lcDataServiceCode::$code"
-done
+bash .claude/skills/lowcode-static-to-dynamic/scripts/clear-dataservice-cache.sh cfuqr1 {接口编码列表}
+# 或清空该应用全部数据服务缓存：
+bash .claude/skills/lowcode-static-to-dynamic/scripts/clear-dataservice-cache.sh cfuqr1 all
 ```
+
+> **Redis 连接配置**：脚本不写死任何环境。把 `scripts/.redis-config.example` 复制为 `scripts/.redis-config` 填你自己的地址/redis-cli 路径即可（该文件已被 git 忽略，不会提交）；也可用环境变量 `REDIS_CLI` / `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` 覆盖。
 
 **排查方法**（改了 SQL 不生效时）：
 1. `redis-cli keys "*{appKey}*{code}*"` 看是否存在缓存
@@ -658,6 +672,8 @@ WHERE code = 'bxjgndgzjhbsgzt_zycgjh_relate_query';
 | 新增记录后列表不刷新 | 前端保存成功后未重新加载列表 | 在保存成功回调中重新调用列表查询接口 |
 | 分页查询结果异常 | 引擎自动追加 `LIMIT/OFFSET` 时与自定义 SQL 冲突 | 自定义查询 SQL 中不要自带分页语句 |
 | 需要新增字段/表 | 表结构未覆盖需求 | **停下，先询问确认**，获得同意后再执行，严禁擅自改结构 |
+| SQL 入参失效/参数被误替换 | 表/子查询别名以字母 `t` 结尾（如 `latest`、`result`），被引擎 `t.` 正则误判为物理列引用 | 别名禁止以 `t` 结尾，改用 `agg_row`、`sub_q`、`tbl`、`main_t` |
+| 跳转目标 404/空白页 | 硬编码/臆造目标页面路径，系统无该页面 | 从 `sys_lc_page_source` 查询确认真实页面，匹配不到则中断提示用户 |
 
 ---
 
@@ -862,6 +878,13 @@ WHERE code = 'bxjgndgzjhbsgzt_zycgjh_relate_query';
 
 #### 第三步：链接地址修正
 根据地址规则，将页面中的链接修正为真实地址：跳转模块动态页面时拼接正确的路由路径与查询参数（如 `mode`、`id`），跳转模块通用数据管理页面时使用 `/lowCode/data/{模型表名}`，跳转系统自带页面时使用固定路径；删除写死的假链接。
+
+**⚠️ 跳转目标必须真实存在（硬性规则）**：涉及跳转到其他页面的功能（点击列表行跳详情、按钮跳转关联页、消息点击跳业务表单等），**禁止硬编码/臆造目标路径**。必须先从 `sys_lc_page_source` 查询确认系统中真实存在的页面，按以下优先级匹配：
+1. **同 `page_category`（category_id）匹配**：优先匹配同一目录下的其他页面；
+2. **页面名称/功能匹配**：匹配 `page_code` 或 `page_name` 中包含关联关键词的页面；
+3. **表单/详情页匹配**：查找带 `_form`、`_detail` 后缀或名称含"表单"、"详情"的页面。
+
+若匹配不到任何合适页面，**中断并提示用户确认**（"⚠️ 未找到合适的目标跳转页面"），**不得**使用猜测的路径。
 产出结果：页面链接跳转正确。
 
 ### 第九阶段 自动化测试

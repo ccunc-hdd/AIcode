@@ -50,8 +50,12 @@ public class SysIntroServiceImpl implements ISysIntroService {
         // 1. 获取所有模块类型分类（用于获取分类名称）
         SysCategoryTree categoryQuery = new SysCategoryTree();
         categoryQuery.setCategoryType("module_type");
-        List<SysCategoryTree> categories = categoryTreeService.selectSysCategoryTreeList(categoryQuery);
-        
+        List<SysCategoryTree> categories = categoryTreeService.selectSysCategoryTreeList(categoryQuery)
+                .stream()
+                // 过滤掉指定 id 的分类
+                .filter(c -> !Long.valueOf(343400000000000001L).equals(c.getId()))
+                .toList();
+
         // 2. 构建分类ID到分类名称的映射
         Map<Long, String> categoryMap = categories.stream()
                 .collect(Collectors.toMap(SysCategoryTree::getId, SysCategoryTree::getNodeName, (v1, v2) -> v1));
@@ -402,9 +406,12 @@ public class SysIntroServiceImpl implements ISysIntroService {
     @Override
     @Transactional(rollbackFor = Exception.class)
     public int deleteAllTestData() {
-        // 1. 获取所有模块
+        // 1. 获取所有模块，仅处理业务模块（表名以 lc_ 开头）
         SysLcModelTable tableQuery = new SysLcModelTable();
-        List<SysLcModelTable> allTables = modelService.selectModelTableListWithParam(tableQuery);
+        List<SysLcModelTable> allTables = modelService.selectModelTableListWithParam(tableQuery)
+                .stream()
+                .filter(t -> t.getTableName() != null && t.getTableName().toLowerCase().startsWith("lc_"))
+                .toList();
 
         int totalDeleted = 0;
         for (SysLcModelTable table : allTables) {

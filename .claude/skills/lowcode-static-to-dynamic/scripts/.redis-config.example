@@ -1,0 +1,28 @@
+# ============================================================
+# 本地 Redis 配置模板（每个开发者自己的环境配置）
+#
+# 用法：
+#   1. 复制本文件为 .redis-config（与脚本同级目录）
+#      cp .redis-config.example .redis-config
+#   2. 按你的环境修改以下变量
+#
+# ⚠️ .redis-config 已被 git 忽略（见同目录 .gitignore），
+#    不会提交到仓库，请放心修改。
+#
+# 优先级：环境变量 > 本文件 > 脚本内置默认值
+# ============================================================
+
+# redis-cli 可执行文件
+#   Linux：一般直接用系统自带 redis-cli，保持默认即可
+#   Windows：改为你本机的绝对路径，如
+#     REDIS_CLI="Z:/SSD_Work/DB/Redis-x64-5.0.14/redis-cli.exe"
+REDIS_CLI="redis-cli"
+
+# Redis 服务地址
+REDIS_HOST="127.0.0.1"
+
+# Redis 服务端口
+REDIS_PORT="6379"
+
+# Redis 密码（本地开发无密码留空；生产哨兵集群按需填写）
+REDIS_PASSWORD=""
