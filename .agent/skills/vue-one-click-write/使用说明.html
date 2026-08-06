@@ -347,7 +347,7 @@
 
     <h5>第二步：查询数据库元数据</h5>
     <ol>
-        <li><strong>子应用确认</strong>：若涉及子应用页面修改，先列出 <code>sys_app</code> 中的可选数据库供用户选择。</li>
+        <li><strong>数据库检测与选择（关卡 G1 — 无条件必查）</strong>：在查询元数据前无条件查询当前库是否包含 <code>sys_app</code> 表（绝对禁止根据 <code>folder_name</code> 格式或表名推测跳过）。若未检测到 <code>sys_app</code> 则在当前库执行；若检测到 <code>sys_app</code> 则必须暂停并让用户选择是针对哪个数据库执行修改。</li>
         <li><strong>查询页面配置</strong>：从 <code>sys_lc_page_source</code> 读取已有页面配置。</li>
         <li><strong>智能匹配模型表</strong>：
             <ul>
@@ -535,8 +535,8 @@
     <div class="faq-q">Q3: 提示"字段 xxx 在模型列白名单中不存在"</div>
     <div class="faq-a">该字段未在 <code>sys_lc_model_column</code> 中配置，请在模型管理中补充该字段的列定义。</div>
 
-    <div class="faq-q">Q4: 如何确认子应用数据库？</div>
-    <div class="faq-a">当修改子应用页面时，AI 会自动读取 <code>sys_app</code> 表列出可选数据库，供你选择确认。</div>
+    <div class="faq-q">Q4: 如何判断与选择修改目标数据库？</div>
+    <div class="faq-a">AI 在查询元数据前会先检查当前数据库是否存在 <code>sys_app</code> 表。若无 <code>sys_app</code> 则默认在当前库执行；若检测到 <code>sys_app</code>，AI 会自动读取该表列出可选数据库，让用户选择具体针对哪个数据库进行修改。</div>
 
     <div class="faq-q">Q5: 批量模式下某个页面测试失败了怎么办？</div>
     <div class="faq-a">AI 会修复该页面代码并重新测试，直到通过后才会继续下一个页面。</div>
