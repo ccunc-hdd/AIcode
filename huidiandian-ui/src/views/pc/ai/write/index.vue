@@ -108,6 +108,8 @@
           <el-button v-if="currentStep === 2" type="warning" plain icon="MagicStick" @click="handlePageOptimize">
             页面优化
           </el-button>
+          <!-- AI 静态转动态 -->
+          <SkillStaticToDynamic v-if="currentStep === 2" :page="form" @success="handleSkillSuccess" />
           <template v-if="optimizeStaging.phase === 'diffReview' && !historyDiffViewing">
             <el-button type="success" @click="acceptOptimizeChanges">采纳修改</el-button>
             <el-button type="danger" plain @click="rejectOptimizeChanges">放弃修改</el-button>
@@ -1185,6 +1187,7 @@ import ModuleFieldInsertPanel from '@/components/lowCode/ModuleFieldInsertPanel.
 import MonacoEditor from '@/components/lowCode/MonacoEditor.vue';
 import DataServiceSqlDiffDialog from '@/components/lowCode/DataServiceSqlDiffDialog.vue';
 import DataServiceRollbackDialog from '@/components/lowCode/DataServiceRollbackDialog.vue';
+import SkillStaticToDynamic from './components/SkillStaticToDynamic.vue';
 import { usePageOptimize } from '@/composables/usePageOptimize';
 import { extractVueTemplateCode, extractElementAt } from '@/composables/useBlockTags';
 import { useRoute, useRouter } from 'vue-router';
@@ -1940,7 +1943,7 @@ function handleWriteCode() {
   if (isWorkPortal) {
     // 提示词：推荐工作门户
     const promptId = "314685957855121408";
-       
+
       openAiDialog(form.value.terminalType === 'pc' ? '自动编写电脑端' : '自动编写移动端', {
         id: promptId,
         nodeId: form.value.pageCategory,
@@ -1948,7 +1951,7 @@ function handleWriteCode() {
         templateId: form.value.id,
         columnId: '',
         dataId: '',
-   
+
       }, (resultText) => {
         if (resultText) {
           // 过滤 ```vue 等 markdown 标识
@@ -2511,7 +2514,7 @@ async function handleWizardNext() {
       if (!Array.isArray(list)) {
         throw new Error("格式必须为 JSON 数组");
       }
-      
+
       // 规范化字段与类型
       list.forEach(item => {
         if (!item.customSql && item.sql) {
@@ -2544,7 +2547,7 @@ async function handleWizardNext() {
 
       proxy.$modal.msgSuccess("配置校验通过！");
       wizardSqlList.value = list;
-      
+
       // 将校验通过并规范化的 JSON 重新写回输入框
       wizardJsonConfig.value = JSON.stringify(list, null, 2);
 
@@ -2572,7 +2575,7 @@ async function handleWizardNext() {
       proxy.$modal.msgWarning("请粘贴 Vue 页面 HTML 模板代码");
       return;
     }
-    
+
     // 组装代码：合并 template + script setup + style scoped
     const cleanCodeBlock = (code) => {
       if (!code) return '';
@@ -2595,9 +2598,9 @@ async function handleWizardNext() {
     const template = cleanCodeBlock(wizardTemplateCode.value);
     const script = cleanCodeBlock(wizardScriptCode.value);
     const style = extractStyleBlock(form.value.vueSource);
-    
+
     wizardVueCode.value = `${template}\n\n${script}\n\n${style}`;
-    
+
     currentWizardStep.value++;
     loadWizardPrompt(currentWizardStep.value);
   } else {
@@ -2730,7 +2733,7 @@ async function handleRunAgent() {
   agentProgressStatus.value = '';
   agentStatusText.value = '正在启动 AI 一键编写 Agent...';
   agentLogs.value = [];
-  
+
   const addLog = (text, type = 'info') => {
     const logs = agentLogs.value;
     const last = logs.length ? logs[logs.length - 1] : null;
@@ -2747,7 +2750,7 @@ async function handleRunAgent() {
       }
     });
   };
-  
+
   addLog('正在连接一键编写流水线，准备加载页面模板上下文...', 'info');
 
   // 清理可能残留的编写任务锁（如上次暂停/异常退出未释放）
@@ -2838,6 +2841,14 @@ async function handleRunAgent() {
 function handleRunConvertFromWizard() {
   wizardOpen.value = false;
   handleRunConvert();
+}
+
+/** 技能点执行成功回调：刷新页面源码与数据服务列表（由 SkillStaticToDynamic 组件触发） */
+function handleSkillSuccess() {
+  if (form.value.id) {
+    loadData(form.value.id);
+  }
+  handleServiceQuery();
 }
 
 /** 启动 AI 一键转换（静态转动态 Convert） */
@@ -3957,7 +3968,7 @@ async function handleExportVue() {
     link.click();
     document.body.removeChild(link);
     URL.revokeObjectURL(url);
-    
+
     // 弹窗提示用户将解压后的文件夹放入 views 目录下
     proxy.$modal.alert(
       `导出成功！压缩包中已打包好对应的文件夹结构。\n\n请解压该压缩包，并将解压得到的整个文件夹（如 ${moduleName}）直接放入前端项目 ${targetPath} 目录下。\n\n放入该目录后，系统会自动优先读取该本地页面文件，支持本地实时热重载开发！`,
