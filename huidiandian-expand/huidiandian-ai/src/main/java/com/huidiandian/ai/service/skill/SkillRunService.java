@@ -757,8 +757,9 @@ public class SkillRunService {
                 + "(SELECT COUNT(1) FROM 主表 t WHERE t.del_flag='0' AND 办结条件) AS doneCount），"
                 + "别名与统计卡片标题语义一一对应（待办/已办结/逾期/关联数等）；"
                 + "统计卡片的写死数字（如 128/965/13/342）必须动态化；\n"
-                + "6. 表/子查询别名禁止以字母 t 结尾（如 latest/result/list/report/chart 会触发引擎正则误匹配导致入参失效），"
-                + "推荐 agg_row/sub_q/tbl/main_t；主表别名固定用 t 除外；\n"
+                + "6. 别名/表名规范：表/子查询别名最后一个字符禁止为 t（如 latest/result/list/report/main_t 会触发引擎正则误匹配导致入参失效）；"
+                + "物理表名最后字符为 t 的（如 lc_report/lc_chart）禁止裸用 表名.列，必须 FROM 表名 xx 后以 xx. 引用，且别名最后字符也非 t；"
+                + "推荐别名 agg_row/sub_q/tbl/main_tbl/u/cat；主表默认别名固定用 t 除外；\n"
                 + "7. 只输出单条 SELECT 语句，禁止 markdown、禁止解释文字。";
 
         String userPrompt = "服务编码: " + code + "\n"
@@ -782,8 +783,9 @@ public class SkillRunService {
                 + "2. 入参使用 :参数名 命名参数（禁止 #{} 与 ${} 拼接）；判空用 IFNULL(:param,'')=''；\n"
                 + "3. 不写自带 LIMIT/OFFSET；ORDER BY 只用确定存在的物理列；业务表查询加 del_flag='0'；\n"
                 + "4. 需要显示字典名称时 LEFT JOIN sys_category_tree 并 AS 别名+Name；\n"
-                + "5. 表/子查询别名禁止以字母 t 结尾（如 latest/result/list/report 会触发引擎正则误匹配导致入参失效），"
-                + "推荐 agg_row/sub_q/tbl/main_t；主表别名固定用 t 除外；\n"
+                + "5. 别名/表名规范：表/子查询别名最后一个字符禁止为 t（如 latest/result/list/report/main_t 会触发引擎正则误匹配导致入参失效）；"
+                + "物理表名最后字符为 t 的（如 lc_report/lc_chart）禁止裸用 表名.列，必须 FROM 表名 xx 后以 xx. 引用，且别名最后字符也非 t；"
+                + "推荐别名 agg_row/sub_q/tbl/main_tbl/u/cat；主表默认别名固定用 t 除外；\n"
                 + "6. 只输出修正后的单条 SELECT 语句，禁止 markdown、禁止解释文字。";
 
         String userPrompt = "服务编码: " + code + "\n"
