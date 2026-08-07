@@ -286,7 +286,7 @@ async function handleGenerateSubsystemFields() {
                         if (moduleName) {
                             const targetMod = localModules.value.find(m => m.name === moduleName || m.tableName === moduleName);
                             if (targetMod) {
-                                distributeFields(targetMod, item.columns || []);
+                                distributeFields(targetMod, item.columns || [], { convertRelateToText: true });
                             }
                         }
                     });
@@ -371,7 +371,7 @@ async function handleGenerateFields(mod) {
                 }
 
                 if (Array.isArray(parsed)) {
-                    distributeFields(mod, parsed);
+                    distributeFields(mod, parsed, { convertRelateToText: true });
                     proxy.$modal.msgSuccess(`已生成 ${parsed.length} 个字段建议`);
                 }
             } catch (e) {
@@ -482,12 +482,26 @@ async function handleGenerateSelectFields(mod) {
     }
 }
 
-/** 统一字段分发逻辑 */
-function distributeFields(targetMod, columns) {
+/** 是否为相关字段（input-relate）类型 */
+function isRelateFieldType(rawType) {
+    if (!rawType) return false;
+    const type = String(rawType).trim();
+    return type === 'input-relate'
+        || type === '相关字段'
+        || type === '关联选择'
+        || type === '关联字段';
+}
+
+/**
+ * 统一字段分发逻辑
+ * @param {Object} options.convertRelateToText 模块推荐字段时为 true：相关字段降级为文本；推荐相关字段时不传/false
+ */
+function distributeFields(targetMod, columns, options = {}) {
+    const convertRelateToText = !!options.convertRelateToText;
     const replacedTypes = new Set();
     const initialFieldsLength = targetMod.fields.length;
     columns.forEach(f => {
-        const fieldRelate = f.relate || '';
+        let fieldRelate = f.relate || '';
         const columnName = f.name || '';
         const fieldName = typeof f === 'string' ? f : (f.desc || '');
 
@@ -496,7 +510,16 @@ function distributeFields(targetMod, columns) {
         if (excludeFields.includes(columnName.toLowerCase()) || excludeFields.includes(fieldName.toLowerCase())) return;
 
         const dictEntry = fieldTypeOptions.value.find(d => d.remark === f.type);
-        const fieldType = dictEntry ? dictEntry.label : (f.type || 'input');
+        let fieldType = dictEntry ? dictEntry.label : (f.type || 'input');
+        let relateType = f.relateType;
+
+        // 模块推荐字段：相关字段转文本，避免误建关联模块（推荐相关字段不受影响）
+        if (convertRelateToText && (isRelateFieldType(fieldType) || isRelateFieldType(f.type))) {
+            fieldType = 'input';
+            fieldRelate = '';
+            relateType = '';
+        }
+
         // 默认字段映射逻辑
         const typeToDefaultCol = {
             'input': 'title',
@@ -537,7 +560,7 @@ function distributeFields(targetMod, columns) {
                 fieldType: fieldType,
                 columnName: columnName,
                 relate: fieldRelate,
-                relateType: normalizeRelateType(f.relateType),
+                relateType: normalizeRelateType(relateType),
                 options: Array.isArray(f.options) ? f.options.join(',') : (f.options || ''),
                 optionType: f.optionType || (isSelectField(fieldType) ? 'remote' : undefined),
                 added: false,

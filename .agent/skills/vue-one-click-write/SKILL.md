@@ -196,9 +196,110 @@ description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与
 
 * 统一导入 API 请求工具 `import request from '@/utils/request';`。
 * 页面数据加载**必须在 `onMounted` 中发起**，顺序为：先加载字典/下拉依赖数据（如 `/system/categoryTree/tree`），后加载主列表/主表单数据。
-* **[CRITICAL — 下拉框动态绑定]**：对于分类/字典类型字段（如 `status`、`category_id`），必须在 `onMounted` 中请求字典接口获取选项数组并赋给 `ref([])`，在 `<el-select>` 中通过 `v-for="item in xxxOptions"` 渲染 `<el-option :label="item.name || item.node_name" :value="item.id" />`。**严禁在 template 中硬编码静态 `<el-option>` 选项**。
+* **[CRITICAL — 下拉框动态绑定]**：对于分类/字典类型字段（如 `status`、`category_id`），必须在 `onMounted` 中请求 `/system/categoryTree/tree` 获取选项数组并赋给 `ref([])`，在 `<el-select>` 中通过 `v-for` 渲染。**严禁在 template 中硬编码静态 `<el-option>` 选项**。
 * 所有异步请求必须包裹 `loading` 状态，使用 `ref(false)` 控制 `v-loading` 或 `ElLoading`，请求结束（含异常）时统一关闭。
 * 错误处理统一使用 `ElMessage.error(err.message || '操作失败')` 弹出提示，**禁止** `console.error` 替代用户提示。
+
+#### 3.1.1 分类树接口取值格式（CRITICAL — 必须严格按此格式绑定）
+
+> 权威来源：后端 `CategoryNode` VO（`SysCategoryTreeController.tree`）。**展示字段是 `label`，绑定值是 `id`**。禁止使用 `name`、`node_name`、`nodeName` 作为 label（这些字段在接口返回中不存在或不可靠）。
+
+**请求**
+
+```javascript
+const res = await request({
+  url: '/system/categoryTree/tree',
+  method: 'get',
+  params: { categoryType: `${tableName}_${columnName}` } // 固定格式：表名_字段名
+});
+```
+
+**响应结构**
+
+```json
+{
+  "code": 200,
+  "data": [
+    {
+      "id": 317975196424343552,
+      "label": "选项名称",
+      "value": "可选的业务值(node_value)",
+      "parentId": 0,
+      "type": "lc_xxx_status",
+      "sort": 10,
+      "children": []
+    }
+  ]
+}
+```
+
+| 字段 | 类型 | 用途 | 前端绑定 |
+|---|---|---|---|
+| `id` | Long | 节点主键 | **选项 value / 表单存库值**（`:value="item.id"`） |
+| `label` | String | 节点显示名（来自 `node_name`） | **选项展示文本**（`:label="item.label"`） |
+| `value` | String | 业务附加值（`node_value`） | 一般不用于选项 value；勿与 `id` 混淆 |
+| `parentId` | Long | 上级节点 ID | 树构建/过滤时用 |
+| `type` | String | 类别标识（即 `categoryType`） | 一般不绑 UI |
+| `sort` | Integer | 排序号 | 一般不绑 UI |
+| `children` | Array | 子节点（同结构） | 树/级联组件用 |
+
+**后端行为说明**：当树仅有一个根节点且存在 `children` 时，接口会**直接返回该根的 children**（已剥掉根节点），此时 `res.data` 本身就是可用的选项数组。
+
+**前端取值（按组件类型）**
+
+```javascript
+// 扁平选项（select / radio / checkbox / checkbox-group / transfer）
+// 防御性写法：兼容「已剥根」与「仍带根节点」两种返回
+const options = (res.data?.[0]?.children) ? res.data[0].children : (res.data || []);
+
+// 树形选项（cascader / tree-select / 左侧分类树）
+// 直接使用 data（已是树或扁平可挂 children 的节点列表）
+const treeOptions = res.data || [];
+```
+
+**组件绑定模板（必须与 `pc-element.js` 一致）**
+
+```html
+<!-- el-select -->
+<el-option v-for="item in xxxOptions" :key="item.id" :label="item.label" :value="item.id" />
+
+<!-- el-radio / el-checkbox-group -->
+<el-radio v-for="item in xxxOptions" :key="item.id" :label="item.id">{{ item.label }}</el-radio>
+
+<!-- el-cascader / el-tree-select -->
+:props="{ label: 'label', value: 'id', children: 'children', emitPath: false }"
+```
+
+**完整加载示例**
+
+```javascript
+const statusOptions = ref([]);
+
+const loadStatusOptions = async () => {
+  const res = await request({
+    url: '/system/categoryTree/tree',
+    method: 'get',
+    params: { categoryType: `${tableName}_status` }
+  });
+  if (res.code === 200) {
+    statusOptions.value = (res.data?.[0]?.children) ? res.data[0].children : (res.data || []);
+  }
+};
+
+onMounted(() => {
+  loadStatusOptions(); // 先加载字典
+  getList();           // 再加载主数据
+});
+```
+
+**常见错误（禁止）**
+
+| 错误写法 | 正确写法 |
+|---|---|
+| `:label="item.name"` / `item.node_name` | `:label="item.label"` |
+| `:value="item.value"` | `:value="item.id"`（业务字段存的是分类节点 id） |
+| `props: { label: 'name', value: 'value' }` | `props: { label: 'label', value: 'id', children: 'children' }` |
+| 直接 `xxxOptions = res.data[0]`（单个根对象） | 取数组：`res.data` 或 `res.data[0].children` |
 
 #### 3.2 分页规范
 
@@ -310,6 +411,21 @@ description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与
   ```
 
 #### 3.6 通用接口代码参考（前端调用模板）
+
+**分类树 / 字典选项（`/system/categoryTree/tree`）** — 详见 **3.1.1**
+```javascript
+const loadDictOptions = async (columnName, optionsRef) => {
+  const res = await request({
+    url: '/system/categoryTree/tree',
+    method: 'get',
+    params: { categoryType: `${tableName}_${columnName}` }
+  });
+  if (res.code === 200) {
+    optionsRef.value = (res.data?.[0]?.children) ? res.data[0].children : (res.data || []);
+  }
+};
+// 模板绑定：:label="item.label"  :value="item.id"
+```
 
 **列表（通用接口）**
 ```javascript
@@ -502,6 +618,7 @@ const handleDelete = (row) => {
 - [ ] **[页面源码 SQL 同步 — 严禁注释]** `dataServiceSql/<page_code>.sql` 中是否包含**可直接执行的 `UPDATE sys_lc_page_source SET vue_source = '...'` 真实语句**（严禁用 `--` 注释掉）？
 - [ ] **[SQL 别名避坑 — 严禁 t 结尾]** 所有数据服务 SQL 中的表/子查询别名是否均**未以字母 t 结尾**（如未出现 `latest`、`result`、`list` 等，已使用 `agg_row`、`sub_q` 等），避免触发引擎 `normalizeDataServiceSql` 正则误改写参数名？
 - [ ] **[动态下拉框]** 所有 `el-select` 选项是否均通过 `v-for` 绑定 `onMounted` 动态请求的字典数据，无硬编码 `el-option`？
+- [ ] **[分类树取值格式]** 调用 `/system/categoryTree/tree` 后，选项是否按 `res.data?.[0]?.children || res.data || []` 取值？展示字段是否为 `item.label`、绑定值是否为 `item.id`（未误用 `name`/`node_name`/`value`）？
 - [ ] **[表单组件精准映射]** 编写表单项时，是否已严格根据 `sys_lc_model_column.component_type` 参照 `pc-element.js` 策略映射表选取对应的 Element Plus 或自定义组件？
 - [ ] **[禁止臆想 — 最高优先]** 代码中所有 `el-form-item prop`、`el-table-column prop`、SQL 列名是否**全部来自 `sys_lc_model_column` 查询结果**？有无任何凭猜测拼写的字段名？
 - [ ] **[禁止臆想 — 最高优先]** SQL 中的表名是否**全部来自 `sys_lc_model_table.table_name`**？有无自行推测的表名？

@@ -461,8 +461,44 @@
     <h3>5.1 字段名零容差</h3>
     <p><strong>所有表名、字段名必须来自数据库查询结果，禁止凭经验或常识猜测。</strong> 若需求中的字段在 <code>sys_lc_model_column</code> 中查不到，AI 会暂停并提示你确认。</p>
 
-    <h3>5.2 动态下拉框</h3>
-    <p>所有 <code>&lt;el-select&gt;</code> 的选项通过 <code>onMounted</code> 中请求字典接口动态获取，使用 <code>v-for</code> 渲染，<strong>严禁硬编码静态 <code>&lt;el-option&gt;</code></strong>。</p>
+    <h3>5.2 动态下拉框与分类树取值格式</h3>
+    <p>所有 <code>&lt;el-select&gt;</code> / 单选 / 复选 / 级联 / 树选择的选项，通过 <code>onMounted</code> 请求 <strong><code>/system/categoryTree/tree</code></strong> 动态获取，使用 <code>v-for</code> 渲染，<strong>严禁硬编码静态 <code>&lt;el-option&gt;</code></strong>。</p>
+
+    <h4>请求参数</h4>
+    <pre><code>GET /system/categoryTree/tree?categoryType=表名_字段名</code></pre>
+    <p>例如表 <code>lc_demo_task</code> 的字段 <code>status</code>：<code>categoryType=lc_demo_task_status</code>。</p>
+
+    <h4>返回节点字段（CategoryNode）</h4>
+    <table>
+        <thead>
+            <tr><th>字段</th><th>含义</th><th>前端怎么用</th></tr>
+        </thead>
+        <tbody>
+            <tr><td><code>id</code></td><td>节点主键</td><td><strong>选项绑定值</strong>（<code>:value="item.id"</code>，表单存库也用它）</td></tr>
+            <tr><td><code>label</code></td><td>显示名称</td><td><strong>选项展示文本</strong>（<code>:label="item.label"</code>）</td></tr>
+            <tr><td><code>value</code></td><td>业务附加值</td><td>一般不用作选项 value，勿与 <code>id</code> 混淆</td></tr>
+            <tr><td><code>children</code></td><td>子节点数组</td><td>树/级联组件使用</td></tr>
+            <tr><td><code>parentId</code> / <code>type</code> / <code>sort</code></td><td>上级、类别、排序</td><td>通常不直接绑 UI</td></tr>
+        </tbody>
+    </table>
+    <p><strong>注意</strong>：接口返回的是 <code>label</code>，<strong>不是</strong> <code>name</code> / <code>node_name</code>。写错会导致下拉显示空白或 ID。</p>
+
+    <h4>前端取值写法</h4>
+    <pre><code>const res = await request({
+  url: '/system/categoryTree/tree',
+  method: 'get',
+  params: { categoryType: `${tableName}_${columnName}` }
+});
+// 扁平下拉/单选/复选：兼容「接口已剥根」与「仍带根节点」两种情况
+const options = (res.data?.[0]?.children) ? res.data[0].children : (res.data || []);
+// 树/级联：直接用
+const treeOptions = res.data || [];</code></pre>
+
+    <h4>组件绑定示例</h4>
+    <pre><code>&lt;el-option v-for="item in options" :key="item.id" :label="item.label" :value="item.id" /&gt;
+&lt;!-- 级联/树选择 props --&gt;
+:props="{ label: 'label', value: 'id', children: 'children', emitPath: false }"
+</code></pre>
 
     <h3>5.3 SQL 别名避坑</h3>
     <p>数据服务 SQL 中<strong>禁止使用以字母 <code>t</code> 结尾的单词作为表/子查询别名</strong>（如 <code>latest</code>、<code>result</code>、<code>list</code>），否则会被引擎正则误匹配导致入参失效。推荐使用 <code>agg_row</code>、<code>sub_q</code>、<code>tbl</code> 等。</p>

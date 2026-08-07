@@ -352,8 +352,8 @@ async function generateModuleFields(mod) {
             return;
         }
 
-        // 第三步：解析并应用字段
-        const fields = parseAndApplyFields(mod, resultText);
+        // 第三步：解析并应用字段（模块推荐字段：相关字段降级为文本，避免误建关联模块）
+        const fields = convertRelateFieldsToText(parseAndApplyFields(mod, resultText));
 
         if (fields && fields.length > 0) {
             // 第四步：执行提交保存
@@ -607,6 +607,45 @@ async function saveModuleFields(mod, parsedFields) {
 function mapChineseType(chineseType) {
     if (!chineseType) return 'input';
     return chineseTypeMap[chineseType] || chineseType;
+}
+
+/** 是否为相关字段（input-relate）类型 */
+function isRelateFieldType(rawType) {
+    if (!rawType) return false;
+    const type = String(rawType).trim();
+    return mapChineseType(type) === 'input-relate' || type === 'input-relate';
+}
+
+/**
+ * 模块推荐字段时：将相关字段转为文本字段，并清空关联配置。
+ * 推荐相关字段流程不调用本方法，不受影响。
+ */
+function convertRelateFieldsToText(fields) {
+    if (!Array.isArray(fields) || fields.length === 0) {
+        return fields || [];
+    }
+    let convertedCount = 0;
+    const result = fields.map(f => {
+        const rawType = f.type || f.fieldType || '';
+        if (!isRelateFieldType(rawType)) {
+            return f;
+        }
+        convertedCount++;
+        return {
+            ...f,
+            type: '文本',
+            fieldType: 'input',
+            relate: '',
+            relateType: ''
+        };
+    });
+    if (convertedCount > 0 && batchExecRef.value) {
+        batchExecRef.value.addExecuteStep(
+            `模块推荐字段中检测到 ${convertedCount} 个相关字段，已转为文本字段`,
+            'warning'
+        );
+    }
+    return result;
 }
 
 /** 格式化关联类型 */
