@@ -1,6 +1,6 @@
 ---
 name: suite-development
-description: 用于"套件开发"模式（支持全栈套件功能开发，后端业务逻辑使用 Groovy 脚本实现）。当用户提出"套件开发"、"进行套件开发"或在对话中涉及模块/页面的完整前后端套件构建时触发。本技能参考 vue-one-click-write 规范，最大的区别是"后端逻辑使用 Groovy 脚本而非 Java 代码"：当系统自带 API 或简单的 SysLcDataService SQL 无法满足需求时，AI 可自由且规范地编写 Groovy 后端脚本（利用 GroovyScriptExecutor 引擎动态编译执行，通过 SpringUtils 注入 JDBC 及各类 Service Bean 实现数据库操作与业务逻辑），Groovy 脚本开发需遵守安全沙箱白名单约束。同时支持单页与批量构建（解析 pageList.md），前端界面落盘（无自定义组件限制，可自由使用 Element Plus 及各类自定义组件包含 lc-* 组件），SQL 脚本自动执行落库，以及生成 lowCodeComponents/ 目录下的组件抽离思路文档。
+description: 用于"套件开发"模式（支持全栈套件功能开发，后端业务逻辑使用 Groovy 脚本实现）。当用户提出"套件开发"、"进行套件开发"或在对话中涉及模块/页面的完整前后端套件构建时触发。【绝对首步 — 数据库确认优先】：收到指令后第一个动作必须是 G1 目标数据库确认（检测 sys_app；若存在则列出库供用户选择并等待明确确认）。用户未确认目标库前，禁止读取 pageList 开工、禁止查元数据、禁止写 Vue/Groovy/SQL、禁止落盘与执行。确认通过后顺序执行 G0→G2→G3→G4→G5。本技能参考 vue-one-click-write 规范，最大的区别是"后端逻辑使用 Groovy 脚本而非 Java 代码"：当系统自带 API 或简单的 SysLcDataService SQL 无法满足需求时，AI 可自由且规范地编写 Groovy 后端脚本（利用 GroovyScriptExecutor 引擎动态编译执行，通过 SpringUtils 注入 JDBC 及各类 Service Bean 实现数据库操作与业务逻辑），Groovy 脚本开发需遵守安全沙箱白名单约束。同时支持单页与批量构建（解析 pageList.md），前端界面落盘（无自定义组件限制，可自由使用 Element Plus 及各类自定义组件包含 lc-* 组件；分类树取值用 label/id，列表选项列必须 getLabel 转文本），SQL 脚本必须完整可执行（vue_source 含完整页面内容、INSERT 含完整 custom_sql 与 req_params_json）并自动执行落库，以及生成 lowCodeComponents/ 目录下的组件抽离思路文档。
 ---
 
 # 套件开发 Skill 指引 (suite-development)
@@ -15,12 +15,15 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 
 | 门禁编号 | 触发时机 | 强制执行动作 | 未通过的阻断措施 |
 |---|---|---|---|
-| **G0** | 流程启动时 | ① 检查并读取 `pageList.md`；② 提取目标页面的**功能需求描述段落**（`功能需求说明`列内容） | **[STOP]** 立即终止并提示："⚠️ 未检测到 `pageList.md`！请先在项目根目录创建该文件" |
-| **G1** | 涉及子应用页面时（查库前） | ① 连接**主应用数据库**查询 `sys_app` 表获取子应用列表；② 将子应用列表展示给用户；③ **等待用户明确选择/确认具体使用哪个子应用数据库后才继续** | **[STOP]** 禁止在用户未确认数据库前执行任何元数据查询或数据操作 |
-| **G2** | 编写代码前 | ① **已从 `pageList.md` 中提取页面功能需求描述**（作为唯一需求来源）；② 已查询 `sys_lc_model_table` 和 `sys_lc_model_column` 获取元数据白名单 | **[STOP]** 禁止在未读取 pageList.md 需求前编写任何代码；**严禁参考、模仿或复制任何已有 Vue 页面结构** |
-| **G3** | 生成 SQL 前 | ① 所有涉及的表名已通过 `sys_lc_model_table` 确认；② 所有字段名已通过 `sys_lc_model_column` 确认；③ 数据服务主键已生成为 18-19 位雪花 ID；④ **数据服务 `type` 字段已设为 `'2'`（自定义 SQL 查询，严禁 `'1'`）** | **[STOP]** 禁止使用未在元数据白名单中确认的表名/字段名；禁止 type 使用默认值 `'1'` |
-| **G4** | 页面落盘后 | ① 数据服务 SQL 已自动执行写入数据库；② `lowCodeComponents/` 组件抽取思路 md 文档已生成 | **[STOP]** 禁止在 SQL 未入库前宣告"编写完成" |
+| **G1** | **流程启动后的绝对第一步（先于一切）** | ① 无条件检测是否存在 `sys_app` 表（**绝对禁止根据 folder_name 格式自主跳过**）；② 未检测到则确认在当前库执行；③ 检测到则连接主应用库查询 `sys_app` 列出可选库/子应用；④ **等待用户明确选择/确认目标数据库后才继续** | **[STOP]** 用户未确认数据库前，**禁止**进入 G0 及之后任何步骤（含读需求开工、查元数据、写 Vue/Groovy、写 SQL、落盘、执行） |
+| **G0** | G1 通过后 | ① 检查并读取 `pageList.md`；② 提取目标页面的**功能需求描述段落**（`功能需求说明`列内容） | **[STOP]** 立即终止并提示："⚠️ 未检测到 `pageList.md`！请先在项目根目录创建该文件" |
+| **G2** | 编写代码前 | ① **G1 已通过**且已从 `pageList.md` 提取需求；② 已在**用户确认的目标库**中查询元数据白名单（及物理表双重校验） | **[STOP]** 禁止在未确认数据库或未读取 pageList.md 需求前编写任何代码；**严禁参考、模仿或复制任何已有 Vue 页面结构** |
+| **G3** | 生成 SQL 前 | ① 所有涉及的表名已通过 `sys_lc_model_table` 确认；② 所有字段名已通过 `sys_lc_model_column`/物理表确认；③ 数据服务主键已生成为 18-19 位雪花 ID；④ **`type` 设为 `'2'`**；⑤ **已准备完整 `custom_sql` 与完整 `req_params_json`（与 SQL 中全部 `:参数` 一一对应）** | **[STOP]** 禁止使用未确认的表名/字段名；禁止 type 默认 `'1'`；禁止 `req_params_json` 为空却存在命名参数 |
+| **G4** | 页面落盘后 | ① 数据服务 SQL / Groovy 入库已自动执行；② `lowCodeComponents/` 思路文档已生成；③ **SQL 已通过完整性自检（见约束 7.1 / 7.2）** | **[STOP]** 禁止在 SQL 未入库前宣告"编写完成"；禁止交付残缺 SQL（缺 vue_source 正文 / 缺 custom_sql / 缺 req_params_json） |
 | **G5** | 宣告完成前 | ① 已使用浏览器打开页面；② 测试全部通过（有失败项必须先修复再重测） | **[STOP]** 禁止在测试未全部通过前宣告"编写完成"或进入下一个页面 |
+
+> **[ORDER LOCK — 执行顺序铁律]** 门禁顺序固定为：**G1 → G0 → G2 → G3 → G4 → G5**。  
+> **收到「套件开发」指令后的第一个动作必须是 G1 数据库确认**；在用户明确确认目标库之前，禁止进入 G0 及之后任何步骤。
 
 ### 🔑 关键反模式（Anti-Patterns）— 以下行为绝对禁止
 
@@ -28,9 +31,14 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 
 1. **❌ 禁止参考/模仿已有页面结构**：编写页面时，**严禁**读取、参考、模仿或复制项目中任何已有 Vue 页面（如工作门户、列表页、仪表板等）的 DOM 结构、布局方案和 CSS 样式。**`pageList.md` 中的 `功能需求说明` 列是本页面唯一的 UI 布局与功能需求的权威来源**。
 
-2. **❌ 禁止在数据库未确认时查库**：涉及子应用页面时，必须在用户选择确认数据库实例后，才能连接并执行任何数据库查询操作。
+2. **❌ 禁止在数据库未确认时做任何后续步骤**：收到套件开发指令后，**必须先完成 G1 数据库确认**。用户未明确选择/确认目标库前，禁止：读取 `pageList.md` 并开始编码、查询元数据、编写 Vue/Groovy、生成/执行 SQL、落盘文件、浏览器测试。绝对禁止以 `folder_name` 格式或「非子应用」为由跳过！
 
-3. **❌ 禁止跳过门禁**：上述 G0-G5 门禁均为强制检查点。每个门禁必须在进入下一阶段前显式确认通过，任何一步未通过都不得继续。
+3. **❌ 禁止跳过门禁 / 乱序执行**：门禁顺序固定 **G1 → G0 → G2 → G3 → G4 → G5**，禁止颠倒（尤其禁止先写代码再确认数据库）。
+
+4. **❌ 禁止交付残缺 SQL**：
+   - 禁止 `UPDATE ... SET vue_source = ''`、占位符、注释掉的 UPDATE、或用 `...` 省略正文。
+   - 禁止 `INSERT INTO sys_lc_data_service` 缺少 `custom_sql` / `req_params_json` / `page_id` / `type`。
+   - 禁止 `req_params_json = '[]'` 或 `NULL`，而 `custom_sql` 中仍存在 `:参数名`。
 
 ---
 
@@ -65,26 +73,83 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 6. **需求描述文件 `pageList.md`**：
    * 默认检索读取项目根目录或工作区的 `pageList.md` 获取页面与套件需求段落；未检测到且未指定时中断提示。
 
-7. **数据服务 SQL 及数据库同步自动执行**：
+7. **数据服务 SQL 及数据库同步自动执行（CRITICAL — 必须完整可执行）**：
    * 若使用了 `SysLcDataService` 或脚本配置，保存至 `dataServiceSql/<page_code>.sql`。
-   * SQL 中 `sys_lc_data_service` 主键 `id` 必须生成 18-19 位 64 位数字雪花 ID (Snowflake ID)，预置 idempotent 清除。
-   * **[CRITICAL — 数据服务 type 字段强制使用 '2']** `sys_lc_data_service.type` 字段定义（`SysLcDataService.java` 注释）：**`'1'` = 基于模型配置，`'2'` = 自定义 SQL 查询**。一键编写/套件开发流程生成的全部是自定义 SQL 数据服务，**`type` 必须无条件填 `'2'`**。`'1'` 是数据库表的默认值，**绝对禁止不指定 type 字段依赖默认值插入**，这会导致数据服务类型识别错误、API 调用失败。
-   * **[CRITICAL — 数据服务必须绑定 page_id]** 新增 `sys_lc_data_service` 记录时，**`page_id` 字段为必填项**，必须设置为当前页面在 `sys_lc_page_source` 表中对应记录的 `id` 值（根据 `page_code` 和 `terminal_type = 'pc'` 查询获取）。**严禁 `page_id` 为 NULL 或填入错误的无关页面 ID**。此字段是数据服务与页面的唯一关联纽带，缺失会导致数据服务无法在前端正确调用和权限校验。
-   * **[CRITICAL — 必须包含取消注释的完整 vue_source UPDATE 语句]**：绝对禁止用 SQL 注释（如 `-- UPDATE sys_lc_page_source ...`）替代真实的更新！必须在 `.sql` 脚本中写入可直接执行的 `UPDATE sys_lc_page_source SET vue_source = '...', is_customized = '1', update_time = NOW() WHERE ...` 语句并自动执行。对于大体积 vue_source（>10KB），可改用 Python pymysql 脚本直接执行 UPDATE 替代 SQL 文件内嵌。
-   * **[CRITICAL — 表/子查询别名命名避坑规则]**：绝对禁止使用以字母 `t` 结尾的单词作为表别名或子查询别名（如严禁使用 `latest`、`result`、`list` 等），推荐使用 `agg_row`、`sub_q`、`tbl` 等，避免触发引擎 `normalizeDataServiceSql` 正则误将前端入参改写。
-   * 生成 SQL 后**必须由 AI 自动连接数据库执行**，无需用户手动复制。
+   * SQL 中 `sys_lc_data_service` 主键 `id` 必须生成 18-19 位 64 位数字雪花 ID (Snowflake ID)，预置 idempotent 清除（`DELETE ... WHERE id = ... AND code = ...`）。
+   * **[CRITICAL — 数据服务 type 字段强制使用 '2']** `sys_lc_data_service.type`：**`'1'` = 基于模型配置，`'2'` = 自定义 SQL 查询**。套件开发生成的自定义 SQL 数据服务，**`type` 必须无条件填 `'2'`**，严禁依赖默认值 `'1'`。
+   * **[CRITICAL — 数据服务必须绑定 page_id]** `page_id` 必填，必须为当前页 `sys_lc_page_source.id`，严禁 NULL 或错误 ID。
+   * **[CRITICAL — 表/子查询别名命名避坑规则]**：绝对禁止使用以字母 `t` 结尾的单词作为表别名或子查询别名（如严禁 `latest`、`result`、`list`），推荐 `agg_row`、`sub_q`、`tbl`。
+   * 生成 SQL 后**必须由 AI 自动连接数据库执行**，无需用户手动复制；**执行前必须通过 7.1 / 7.2 自检**。
+
+#### 7.1 页面源码 UPDATE 必须含完整 vue_source（CRITICAL — 零省略）
+
+> **[FORBIDDEN]**：`vue_source = ''` / 占位符（`'TODO'` / `'<完整Vue源码>'`）/ 注释掉 UPDATE / 用 `...` 截断正文 / 只改 `is_customized` 不写源码。
+
+```sql
+UPDATE sys_lc_page_source
+SET vue_source = '<与本地 .vue 完全一致的完整源码，单引号写成两个单引号>',
+    is_customized = '1',
+    update_time = NOW()
+WHERE page_code = '<page_code>' AND terminal_type = 'pc'
+  AND page_category = '<folder_name>';
+```
+
+- 引号内必须含完整 `<template>` / `<script>` / `<style>`，与本地 `.vue` 一致。
+- 大体积（>10KB）可用 Python pymysql 直接 UPDATE（同样必须写入完整源码，禁止空内容）。
+
+#### 7.2 数据服务 INSERT 必须字段齐全且参数声明完整（CRITICAL）
+
+**强制完整 INSERT 列**：`id, name, code, type, page_id, custom_sql, req_params_json, res_params_json, status, is_cache, is_limit, del_flag, create_by, create_time, remark`
+
+| 列名 | 强制值规则 |
+|---|---|
+| `custom_sql` | **完整业务 SQL**，禁止空串 / TODO / `SELECT 1` 占位 |
+| `req_params_json` | JSON 数组；`custom_sql` 中每个 `:参数名` 必须有对应项 |
+| `type` | 固定 `'2'` |
+| `page_id` | 真实数字，非 `<page_id>` 占位 |
+
+**`req_params_json` 格式**：
+```json
+[{"name":"status","type":"String","required":false,"description":"状态筛选，可空"}]
+```
+- 有 `:参数` 却写 `'[]'` / `NULL` → **不合格**。
+- 确实无入参才允许 `'[]'`，并注释「本服务无入参」。
+
+```sql
+DELETE FROM sys_lc_data_service WHERE id = 317975196424343552 AND code = 'api_stats_xxx';
+
+INSERT INTO sys_lc_data_service (
+  id, name, code, type, page_id,
+  custom_sql, req_params_json, res_params_json,
+  status, is_cache, is_limit, del_flag, create_by, create_time, remark
+) VALUES (
+  317975196424343552, '统计概览', 'api_stats_xxx', '2', 317980000000000001,
+  'SELECT t.field_a FROM lc_xxx t WHERE t.del_flag = ''0'' AND (IFNULL(:status, '''') = '''' OR t.status = :status)',
+  '[{"name":"status","type":"String","required":false,"description":"状态筛选，可空"}]',
+  '[]', '0', '0', '0', '0', 'admin', NOW(), '统计卡片'
+);
+```
 
 8. **前端自定义组件无限制 (CRITICAL)**：
    * 前端组件使用没有任何限制，可自由选用 Element Plus、项目通用组件以及低代码 `lc-*` 自定义组件等任何组件。
 
-9. **子应用数据库确认规则（CRITICAL — 第一道数据库门禁 G1，严禁跳过）**：
-    * **[G1 门禁联动]** 当涉及修改子应用页面或查询子应用业务表数据时，**在任何数据库操作之前（包括元数据查询、表结构读取、数据服务 SQL 执行），必须先执行以下步骤**：
-      1. 读取后端 `application.yml` 配置，获取**主应用数据库**连接信息。
-      2. 连接**主应用数据库**，查询 `sys_app` 表获取所有可用的子应用列表及其数据库配置信息。
-      3. **将子应用列表完整展示给用户**，明确列出每个子应用的名称、数据库类型和连接信息。
-      4. **等待用户明确用文字回复选择**具体使用哪个子应用数据库。用户未确认前，不得执行任何下一步操作。
-    * **[STOP GATE]** 只有用户明确回复确认了具体数据库后，才能使用该数据库的连接信息执行后续的元数据查询、数据服务 SQL 构建和后端代码开发。**严禁假设、猜测或使用默认数据库**。
+8.1 **分类树取值格式与列表选项列 id→文本（CRITICAL — 与 vue-one-click-write 对齐）**：
+   * 字典/分类选项统一请求 `GET /system/categoryTree/tree?categoryType=表名_字段名`。
+   * 返回节点字段为 `CategoryNode`：**展示用 `label`，绑定值用 `id`**（禁止 `name` / `node_name`）。
+   * 取值：扁平选项用 `(res.data?.[0]?.children) ? res.data[0].children : (res.data || [])`；树/级联用 `res.data || []`。
+   * 模板：`<el-option :label="item.label" :value="item.id" />`；级联 props `{ label: 'label', value: 'id', children: 'children' }`。
+   * **列表页**：`select` / `radio` / `checkbox-group` / `cascader` / `tree-select` 列**禁止直接展示存库 id**，必须用 `getLabel(options, row.field)` 转成 `label`（支持树递归、多选数组、JSON 字符串）。备选：SQL 联表 `node_name AS 字段名Name`。
 
+9. **目标数据库确认规则（CRITICAL — G1 关卡，流程绝对首步，严禁跳过）**：
+    * **[MANDATORY HARD STOP — 收到指令后的第一个动作]**：AI **必须先完成 G1 数据库确认**，再进行 `pageList.md` 读取、元数据查询、写 Vue/Groovy/SQL 等任何后续步骤。
+    * **无条件检测 `sys_app`**：绝对禁止以「非子应用」「folder_name 是表名」等理由跳过。
+    * **执行步骤**：
+      1. 连接数据库检测 `sys_app` 是否存在（必要时读 `application.yml` 连主库）。
+      2. 未检测到 → 确认在当前库执行，记录后进入 G0。
+      3. 检测到 → 查询 `sys_app`，**完整展示**子应用名称、`app_key`、库类型、库名、host 等，提示用户选择。
+      4. **等待用户明确文字确认**；未确认前不得执行任何下一步。
+    * **[STOP GATE]** 只有用户明确确认目标库后，才能使用该库连接执行后续操作。**严禁假设、猜测或使用默认数据库**。
+    * 记录所选 `app_key`，供浏览器测试 URL 拼接与数据源路由使用。
 10. **新建页面专属样式优化重写规则（仅新建页面执行）**：
     * 当页面所有业务功能（CRUD 接口交互、Groovy 脚本后端、表单、数据服务等）完全编写完成后，**仅针对新建页面（即生成前代码库中不存在该 Vue 文件）**，AI 必须结合页面需求说明，对前端样式进行精细化优化重写与视觉美化。
     * **[CRITICAL — 已有页面禁改样式]** 对于**已存在的旧页面（生成前文件已存在）**，在功能编写完成后，**绝对禁止重写或大幅改动原有样式**，保留已有页面的原始样式风格，避免破坏已有布局。
@@ -108,21 +173,18 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 
 13. **低代码模型表 INSERT 必须显式提供雪花 ID（CRITICAL）**：
     * 低代码平台所有模型表（即 `sys_lc_model_table` 中注册的表）的 `id` 列均为 `BIGINT` 类型，**不具有 `AUTO_INCREMENT` 属性**。每次执行 INSERT 时**必须显式提供 `id` 列的值**。
-    * Groovy 脚本中通过 `SpringUtils.getBean()` 获取 `IdUtils` 生成 ID：
+    * Groovy 脚本中直接使用 `IdUtils` 静态方法生成 ID（**注意：`IdUtils` 是纯工具类，不是 Spring Bean，不能通过 `SpringUtils.getBean()` 获取**）：
       ```groovy
-      import com.huidiandian.common.utils.SpringUtils
       import com.huidiandian.common.utils.uuid.IdUtils
       
-      def idUtils = SpringUtils.getBean(IdUtils)
-      def snowflakeId = idUtils.getSnowflakeId()
+      def snowflakeId = IdUtils.getSnowflakeId()
       ```
     * **[CRITICAL — 漏写 id 必炸]** 若 INSERT 语句遗漏 `id` 列，MySQL 将抛出 `Field 'id' doesn't have a default value` 错误。这是实际开发中最容易踩的坑。
     * **不仅是 `sys_lc_data_service`**，所有对低代码模型表的 INSERT 操作（包括 `lc_*` 用户业务表的 Groovy JdbcTemplate INSERT）都需按此规则。
     * 示例：
       ```groovy
-      def idUtils = SpringUtils.getBean(IdUtils)
       def insertSql = "INSERT INTO lc_xxx (id, column1, column2, ...) VALUES (?, ?, ?, ...)"
-      jdbcTemplate.update(insertSql, idUtils.getSnowflakeId(), value1, value2, ...)
+      jdbcTemplate.update(insertSql, IdUtils.getSnowflakeId(), value1, value2, ...)
       ```
 
 14. **物理表列名双重校验规则（CRITICAL — 元数据 ≠ 物理表）**：
@@ -144,12 +206,33 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 
 15. **Groovy 脚本中操作低代码动态表的标准模式**：
     * 当 Groovy 脚本需要操作低代码模型表（`lc_*` 业务表）时，**通过 `SpringUtils.getBean("jdbcTemplate")` 获取 `JdbcTemplate` 直接编写 SQL**，不必为每张动态表创建 MyBatis Mapper 接口和 XML 映射。
-    * 获取方式：
+    * **[CRITICAL — 推荐方法内懒加载]** 为避免字段初始化时 `SpringUtils.getBean()` 失败导致整个类实例化崩溃，**强烈推荐在每个方法内部懒加载获取 `JdbcTemplate`**，而非在类字段初始化时获取：
       ```groovy
-      import com.huidiandian.common.utils.SpringUtils
-      import org.springframework.jdbc.core.JdbcTemplate
+      import com.huidiandian.common.utils.spring.SpringUtils
       
-      def jdbcTemplate = SpringUtils.getBean("jdbcTemplate") as JdbcTemplate
+      class xxxScript {
+          // ✅ 推荐：每个方法内部懒加载，实例化安全
+          def queryList(Map params) {
+              def jdbc = SpringUtils.getBean("jdbcTemplate")
+              // ...
+          }
+      }
+      ```
+    * 如果需要多个方法共享同一个 `JdbcTemplate`，可以使用私有 getter 方法：
+      ```groovy
+      import com.huidiandian.common.utils.spring.SpringUtils
+      
+      class xxxScript {
+          // 私有 getter，首次调用时懒加载
+          private def getJdbc() {
+              return SpringUtils.getBean("jdbcTemplate")
+          }
+          
+          def queryList(Map params) {
+              def rows = getJdbc().queryForList("SELECT * FROM lc_xxx")
+              // ...
+          }
+      }
       ```
     * **数据源自动切换**：得益于 `DynamicAppDataSourceInterceptor`，前端请求中的 `X-App-Id` Header 会自动切换到对应子应用数据库，Groovy 脚本中获取的 `JdbcTemplate` 无需手动使用 `DynamicDataSourceContextHolder.push()` 即可操作正确的子应用库。
     * **手动切换（仅跨库操作时需要）**：若需要同时操作主库和子应用库，使用 push/poll 模式：
@@ -205,79 +288,83 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
   ```
 * **脚本模板示例**：
   ```groovy
-  import com.huidiandian.common.utils.SpringUtils
-  import com.huidiandian.common.utils.uuid.IdUtils
-  import com.huidiandian.common.core.domain.AjaxResult
-  import org.springframework.jdbc.core.JdbcTemplate
+      import com.huidiandian.common.utils.spring.SpringUtils
+      import com.huidiandian.common.utils.uuid.IdUtils
+      import com.huidiandian.common.core.domain.AjaxResult
 
-  class learning_centerScript {
+      class learning_centerScript {
 
-      def jdbc = SpringUtils.getBean("jdbcTemplate") as JdbcTemplate
-      def idUtils = SpringUtils.getBean(IdUtils)
-
-      /**
-       * 查询分页列表
-       * @param params.pageNum  页码（默认1）
-       * @param params.pageSize 每页条数（默认10）
-       * @param params.keyword  搜索关键词（可选）
-       * @return Map { total: Long, rows: List<Map> }
-       */
-      def queryList(Map<String, Object> params) {
-          def keyword = params.keyword ? "%${params.keyword}%" : null
-          def pageNum = (params.pageNum as Integer) ?: 1
-          def pageSize = (params.pageSize as Integer) ?: 10
-          def offset = (pageNum - 1) * pageSize
-
-          def countSql = "SELECT COUNT(*) FROM lc_xxx WHERE 1=1"
-          def dataSql = "SELECT * FROM lc_xxx WHERE 1=1"
-          def countArgs = []
-          def dataArgs = []
-
-          if (keyword) {
-              countSql += " AND name LIKE ?"
-              dataSql += " AND name LIKE ?"
-              countArgs << keyword
-              dataArgs << keyword
+          // ✅ 推荐：私有 getter 懒加载，避免字段初始化时 Bean 获取失败导致实例化崩溃
+          private def getJdbc() {
+              return SpringUtils.getBean("jdbcTemplate")
           }
 
-          def total = jdbc.queryForObject(countSql, Long, countArgs as Object[])
-          dataSql += " ORDER BY create_time DESC LIMIT ${offset}, ${pageSize}"
-          def rows = jdbc.queryForList(dataSql, dataArgs as Object[])
+          /**
+           * 查询分页列表
+           * @param params.pageNum  页码（默认1）
+           * @param params.pageSize 每页条数（默认10）
+           * @param params.keyword  搜索关键词（可选）
+           * @return Map { total: Long, rows: List<Map> }
+           */
+          def queryList(Map<String, Object> params) {
+              def jdbc = getJdbc()
+              def keyword = params.keyword ? "%${params.keyword}%" : null
+              def pageNum = (params.pageNum as Integer) ?: 1
+              def pageSize = (params.pageSize as Integer) ?: 10
+              def offset = (pageNum - 1) * pageSize
 
-          return [total: total, rows: rows]
-      }
+              def countSql = "SELECT COUNT(*) FROM lc_xxx WHERE 1=1"
+              def dataSql = "SELECT * FROM lc_xxx WHERE 1=1"
+              def countArgs = []
+              def dataArgs = []
 
-      /**
-       * 保存记录（新增或更新）
-       * @param params.id   记录ID（更新时传入）
-       * @param params.name 名称
-       * @param params.xxx  其他字段...
-       * @return Map { success: true, msg: "创建成功" }
-       */
-      def saveRecord(Map<String, Object> params) {
-          if (params.id) {
-              def sql = "UPDATE lc_xxx SET name = ?, update_time = NOW() WHERE id = ?"
-              jdbc.update(sql, params.name, params.id as Long)
-              return [success: true, msg: "更新成功"]
-          } else {
-              def sql = "INSERT INTO lc_xxx (id, name, create_time) VALUES (?, ?, NOW())"
-              jdbc.update(sql, idUtils.getSnowflakeId(), params.name)
-              return [success: true, msg: "创建成功"]
+              if (keyword) {
+                  countSql += " AND name LIKE ?"
+                  dataSql += " AND name LIKE ?"
+                  countArgs << keyword
+                  dataArgs << keyword
+              }
+
+              def total = jdbc.queryForObject(countSql, Long, countArgs as Object[])
+              dataSql += " ORDER BY create_time DESC LIMIT ${offset}, ${pageSize}"
+              def rows = jdbc.queryForList(dataSql, dataArgs as Object[])
+
+              return [total: total, rows: rows]
+          }
+
+          /**
+           * 保存记录（新增或更新）
+           * @param params.id   记录ID（更新时传入）
+           * @param params.name 名称
+           * @param params.xxx  其他字段...
+           * @return Map { success: true, msg: "创建成功" }
+           */
+          def saveRecord(Map<String, Object> params) {
+              def jdbc = getJdbc()
+              if (params.id) {
+                  def sql = "UPDATE lc_xxx SET name = ?, update_time = NOW() WHERE id = ?"
+                  jdbc.update(sql, params.name, params.id as Long)
+                  return [success: true, msg: "更新成功"]
+              } else {
+                  def sql = "INSERT INTO lc_xxx (id, name, create_time) VALUES (?, ?, NOW())"
+                  jdbc.update(sql, IdUtils.getSnowflakeId(), params.name)
+                  return [success: true, msg: "创建成功"]
+              }
+          }
+
+          /**
+           * 删除记录
+           * @param params.id 记录ID
+           * @return Map { success: true, msg: "删除成功" }
+           */
+          def deleteRecord(Map<String, Object> params) {
+              def jdbc = getJdbc()
+              def sql = "DELETE FROM lc_xxx WHERE id = ?"
+              jdbc.update(sql, params.id as Long)
+              return [success: true, msg: "删除成功"]
           }
       }
-
-      /**
-       * 删除记录
-       * @param params.id 记录ID
-       * @return Map { success: true, msg: "删除成功" }
-       */
-      def deleteRecord(Map<String, Object> params) {
-          def sql = "DELETE FROM lc_xxx WHERE id = ?"
-          jdbc.update(sql, params.id as Long)
-          return [success: true, msg: "删除成功"]
-      }
-  }
-  ```
+      ```
 * **脚本入库 SQL**（写入 `sys_lc_component` 表使其生效）：
   ```sql
   -- 幂等清理旧记录
@@ -303,6 +390,7 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
   - `java.util.*`（Map、HashMap、List、ArrayList、Set、HashSet、Date、Collections、UUID）
   - `com.huidiandian.common.utils.SpringUtils`（Spring Bean 获取）
   - `com.huidiandian.common.core.domain.AjaxResult`（响应封装）
+  - `com.huidiandian.common.utils.uuid.IdUtils`（雪花 ID 生成）
 * **禁止使用的 Java 类**：不在白名单中的类无法导入，包括但不限于 `java.io.*`、`java.net.*`、`java.sql.*`、`javax.*`、`org.springframework.*`（除通过 `SpringUtils.getBean()` 获取实例外）。
 * **[CRITICAL — 敏感关键字禁止]** 脚本中绝对禁止出现以下关键字（`preCheckScript` 会拦截）：`System.`、`Runtime`、`ProcessBuilder`、`Class.forName`、`ClassLoader`、`java.lang.reflect`、`.getClass(`、`Class.class`、`shell`、`eval`、`GroovyShell`。**触发任一关键字即被安全沙箱强行阻断**。
 * **命名规范**：方法名 lowerCamelCase（如 `queryOrderList`、`saveRecord`），变量名 lowerCamelCase（如 `orderList`、`totalCount`），Groovy 内置关键字（`def`、`in`、`as`）释放使用。
@@ -312,27 +400,114 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 
 | Bean / 类 | import 路径 | 获取方式 | 用途 |
 |---|---|---|---|
-| `JdbcTemplate` | `org.springframework.jdbc.core.JdbcTemplate` | `SpringUtils.getBean("jdbcTemplate")` | 数据库操作（查询/更新） |
-| `IdUtils` | `com.huidiandian.common.utils.uuid.IdUtils` | `SpringUtils.getBean(IdUtils)` | 雪花 ID 生成 `.getSnowflakeId()` |
+| `JdbcTemplate` | 无需 import（按名称获取，不在白名单中） | `SpringUtils.getBean("jdbcTemplate")` | 数据库操作（查询/更新） |
+| `IdUtils` | `com.huidiandian.common.utils.uuid.IdUtils` | 静态方法直接调用 `IdUtils.getSnowflakeId()` | 雪花 ID 生成（**纯工具类，非 Spring Bean，禁止通过 `SpringUtils.getBean()` 获取**） |
 | `AjaxResult` | `com.huidiandian.common.core.domain.AjaxResult` | 静态方法调用 | 响应封装 `.success()` / `.error()` |
 | `DynamicDataSourceContextHolder` | `com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder` | 静态方法调用 | 数据源手动切换 `.push()` / `.poll()` |
 | `SysLcDataServiceService` | `com.huidiandian.lowcode.service.ISysLcDataServiceService` | `SpringUtils.getBean("sysLcDataServiceService")` | 调用已有数据服务 SQL |
 | 各类 Mapper | `com.huidiandian.*.mapper.XxxMapper` | `SpringUtils.getBean(XxxMapper)` | 调用系统固定表 Mapper |
 
+### 4. Groovy 脚本编写避坑指南（CRITICAL — 基于实战踩坑总结）
+
+> **[MANDATORY]** 以下注意事项来自实际开发中遇到的典型错误，AI 编写 Groovy 脚本前**必须逐条阅读并遵守**。
+
+#### 4.1 `IdUtils` 是纯工具类，不是 Spring Bean
+
+**❌ 错误写法：**
+```groovy
+def idUtils = SpringUtils.getBean("idUtils")   // 容器中不存在名为 "idUtils" 的 Bean
+def idUtils = SpringUtils.getBean(IdUtils)     // IdUtils 不是 Spring Bean，无法按类型获取
+```
+
+**✅ 正确写法：**
+```groovy
+import com.huidiandian.common.utils.uuid.IdUtils
+
+def snowflakeId = IdUtils.getSnowflakeId()     // 直接调用静态方法
+```
+
+**错误后果：** 在 Groovy 类字段初始化时调用 `SpringUtils.getBean("idUtils")`，会抛出 `NoSuchBeanDefinitionException`，被 `GroovyScriptExecutor` 捕获后显示为 **"实例化组件脚本失败: null"**（`e.getMessage()` 为 null）。
+
+#### 4.2 字段初始化时慎用 `SpringUtils.getBean()` —— 推荐 getter 懒加载
+
+Groovy 类的字段初始化代码在构造函数中执行。如果 `SpringUtils.getBean("xxx")` 获取的 Bean 不存在，**整个类实例化就会失败**，即使该字段在脚本中从未被使用。
+
+**❌ 错误模式（字段初始化）：**
+```groovy
+class xxxScript {
+    def jdbc = SpringUtils.getBean("jdbcTemplate")      // 虽有但风险高
+    def someBean = SpringUtils.getBean("nonExistent")   // ❌ 不存在 → 实例化失败！
+    // 即使 someBean 从未被使用，也会导致整个脚本不可用
+}
+```
+
+**✅ 推荐模式（私有 getter 懒加载）：**
+```groovy
+class xxxScript {
+    // 私有 getter，首次调用时懒加载，实例化安全
+    private def getJdbc() {
+        return SpringUtils.getBean("jdbcTemplate")
+    }
+
+    def queryList(Map params) {
+        def jdbc = getJdbc()   // 方法内获取，按需加载
+        // ...
+    }
+}
+```
+
+**规避原则：**
+1. **禁止在字段初始化时调用 `SpringUtils.getBean()`**，一律使用私有 getter 懒加载
+2. **只声明实际使用的字段**，不用的字段不要声明
+3. 对不确定是否存在的 Bean，**在方法内部获取**而非字段初始化时获取
+
+#### 4.3 白名单 import 限制
+
+Groovy 脚本只能 `import` `GroovySandboxConfig` 白名单中配置的类。当前白名单包括：
+
+| 类别 | 白名单类 |
+|---|---|
+| Java 基础 | `java.lang.*`、`java.util.*` |
+| 平台工具 | `SpringUtils`、`AjaxResult`、`IdUtils` |
+
+**不在白名单中的类无法 import**，包括 `org.springframework.jdbc.core.JdbcTemplate`。因此获取 `JdbcTemplate` 必须使用**按名称获取**的方式（`SpringUtils.getBean("jdbcTemplate")`），不能 import 类后按类型获取。
+
+#### 4.4 常见"实例化组件脚本失败"错误排查清单
+
+| 错误信息 | 常见原因 | 排查方向 |
+|---|---|---|
+| `实例化组件脚本失败: null` | 字段初始化时 `SpringUtils.getBean()` 获取不存在的 Bean | 检查脚本中所有 `def xxx = SpringUtils.getBean("...")` 字段，确认 Bean 名称存在 |
+| `实例化组件脚本失败: null` | `IdUtils` 被当作 Spring Bean 使用 | 改为 `IdUtils.getSnowflakeId()` 静态调用 |
+| `脚本编译失败: unable to resolve class ...` | import 的类不在白名单中 | 检查 `GroovySandboxConfig` 白名单，或改用按名称获取 |
+| 脚本编译失败 | 使用了敏感关键字 | 检查是否误用了 `System.`、`Runtime`、`Class.forName` 等 |
+
 ---
 
 ## 核心工作流程
 
-### 第一步：需求分析与架构选择（前后端分工）
+### 第零步（绝对首步）：目标数据库确认（🚨 门禁 G1）
+
+> **[G1 GATE — BLOCKING]** 收到「套件开发」指令后，**本步骤是唯一允许的第一个动作**。用户未确认目标库前，禁止进入后续任何步骤。
+
+1. 无条件检测 `sys_app`（禁止按 `folder_name` 跳过）。
+2. 未检测到 → 确认当前库执行，进入第一步。
+3. 检测到 → **立即暂停**，列出可选库/子应用（名称、`app_key`、库类型、库名、host），等待用户明确选择。
+4. 记录所选 `app_key` 与目标库连接信息，后续全部操作基于该确认结果。
+
+### 第一步：需求分析与架构选择（前后端分工）（🚨 门禁 G0）
+
+> **仅在 G1 通过后执行。**
+
 1. 读取 `pageList.md` 或用户给定的套件需求。
 2. 校验前端文件路径 `huidiandian-ui/src/views/pc/dynamic/<folder_name>/<page_code>.vue`。
 3. **评估后端需求**：
    - 简单 CRUD / 查表 -> 使用低代码通用接口或 `SysLcDataService`。
    - 复杂套件业务 / 特殊计算 / 多表关联写操作 -> 设计并编写 Groovy 后端脚本（通过 `SpringUtils.getBean()` 获取 `JdbcTemplate` 等 Bean 编写业务逻辑，由 `GroovyScriptExecutor` 引擎执行）。
 
-### 第二步：数据库元数据与模型构建
-0. **确认子应用数据库（若涉及到子应用页面修改）**：
-   * 在查询元数据与业务数据前，若当前页面为子应用页面，先读取项目 `application.yml` 配置的主应用数据库连接信息，连接主库查询 `sys_app` 表获取可选的子应用数据库列表，列出选项供用户选择并确认："请确认具体访问哪个子应用数据库？"。
+### 第二步：在已确认的目标库中做元数据与模型构建
+
+> **前置**：G1 目标库已确认。所有查询必须连 G1 确认的库。
+
 1. **元数据校验（第一道）**：校验 `sys_lc_model_table` 和 `sys_lc_model_column`（注意 `sys_lc_model_column.table_id` FK 关联 `sys_lc_model_table.id`，而非 `table_name` 列）。
 2. **物理表校验（第二道 — CRITICAL）**：使用 `SHOW FULL COLUMNS FROM <table>` 或查询 `information_schema.COLUMNS` 确认物理表真实列名、类型与注释，与元数据交叉验证。**绝对禁止跳过此步骤直接编写 JdbcTemplate SQL**。详见规则 14。
 3. 若涉及新增套件专属物理表，先确认建表语句并自动运行 SQL 脚本建立物理表及模型元数据。
@@ -383,20 +558,23 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
      conn.close()
      ```
 
-### 第四步：低代码数据服务 SQL 补充（若有）
+### 第四步：低代码数据服务 SQL 补充（若有）（🚨 门禁 G3）
 1. 若使用轻量 SQL 数据服务，按规范编写 `sys_lc_data_service` 插入脚本（表/子查询别名绝不以字母 `t` 结尾，如使用 `agg_row`、`sub_q` 等）。
-2. 统一落盘至 `dataServiceSql/<page_code>.sql`，主键使用雪花 ID，具备幂等 `DELETE` 预置语句，且必须包含可直接执行的真实 `UPDATE sys_lc_page_source SET vue_source = '...'` 语句（严禁用 `--` 注释替代；大体积 vue_source 可用 Python pymysql 脚本替代）。
-3. 自动连接数据库执行 SQL 脚本。
+2. 统一落盘至 `dataServiceSql/<page_code>.sql`，主键使用雪花 ID，具备幂等 `DELETE` 预置语句。
+3. **必须通过约束 7.1 / 7.2 完整性自检**：`vue_source` 完整正文；`custom_sql` 完整；`req_params_json` 覆盖全部 `:参数`；`type='2'`；`page_id` 真实。
+4. 自动连接**G1 确认的目标库**执行 SQL 脚本。
 
-### 第五步：前端页面编写与样式优化
+### 第五步：前端页面编写与样式优化（🚨 门禁 G2）
 1. 在 `huidiandian-ui/src/views/pc/dynamic/<folder_name>/<page_code>.vue` 编写前端界面。
-2. 对接后端 API（无论是 Groovy 脚本接口 `/lowCode/component/execute` 还是低代码数据服务 `/lowCode/data/...`）。
+2. 对接后端 API（无论是 Groovy 脚本接口 `/lowCode/component/execute` 还是低代码数据服务 `/api/lc/data-service/...` 或 `/lowCode/data/...`）。
 3. 统一使用 `import request from '@/utils/request';`，具备响应式 `loading`、表单校验与下拉框动态加载，无硬编码数据。
-4. **新建页面样式优化重写（仅限新建页面）**：功能逻辑编写完毕后，若该页面为新建页面（原文件不存在），根据需求对 `<style scoped>` 进行样式优化重写美化；若为已有页面修改，跳过此步骤，保持原有样式。
+4. **分类树 / 字典**：按约束 8.1，`:label="item.label"`、`:value="item.id"`。
+5. **列表选项列**：select/radio/复选/级联等必须 `getLabel` 将 id 转文本，禁止直接显示 id。
+6. **新建页面样式优化重写（仅限新建页面）**：功能逻辑编写完毕后，若该页面为新建页面（原文件不存在），根据需求对 `<style scoped>` 进行样式优化重写美化；若为已有页面修改，跳过此步骤，保持原有样式。
 
-### 第六步：页面源码同步入库
-1. 将完成的 Vue 源码写入数据库 `sys_lc_page_source.vue_source` 字段，同时设置 `is_customized = '1'`。
-2. 对于大体积源码（>10KB），使用 Python pymysql 脚本执行 UPDATE：
+### 第六步：页面源码同步入库（🚨 门禁 G4）
+1. 将完成的 Vue 源码**完整**写入数据库 `sys_lc_page_source.vue_source` 字段，同时设置 `is_customized = '1'`（禁止空内容/占位符）。
+2. 对于大体积源码（>10KB），使用 Python pymysql 脚本执行 UPDATE（同样必须写入完整文件内容）：
    ```python
    import pymysql
    conn = pymysql.connect(host='...', port=3306, user='root', password='root', database='db_xxx', charset='utf8mb4')
@@ -408,7 +586,6 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
    conn.commit()
    conn.close()
    ```
-
 ### 第七步：自定义组件抽取分析 md 落盘
 1. 在 **`lowCodeComponents/<page_code>_components_plan.md`** 输出组件化设计思路文档（仅设计思路，不实现代码）。内容应包含：
    - 各组件名称、功能说明、可复用场景
@@ -494,11 +671,11 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 ## 检查清单 (Checklist)
 
 ### 门禁检查（Mandatory Gates）
-- [ ] **[G0]** 是否成功读取 `pageList.md` 并提取了目标页面的 `功能需求说明` 列完整内容？
-- [ ] **[G1]** 若为子应用页面，是否已查询主应用数据库 `sys_app` 表并将子应用列表展示给用户，且**等待用户明确确认了数据库后才继续**？
-- [ ] **[G2]** 编写代码前，是否已确认 `pageList.md` 需求已读取且元数据白名单已查询？**是否未读取或参考任何已有 Vue 页面文件？**
-- [ ] **[G3]** 生成 SQL 前，所有表名和字段名是否均已在元数据白名单中确认？数据服务 `type` 是否已设为 `'2'`？
-- [ ] **[G4]** 数据服务 SQL 是否已自动执行写入数据库？`lowCodeComponents/` 组件思路文档是否已生成？
+- [ ] **[G1 — 绝对首步]** 是否已先检测 `sys_app` 并完成目标数据库确认？用户未确认前是否**未**进入后续任何步骤？
+- [ ] **[G0]** G1 通过后，是否成功读取 `pageList.md` 并提取了目标页面的 `功能需求说明` 列完整内容？
+- [ ] **[G2]** 编写代码前，是否已在**已确认的目标库**完成元数据/物理表校验？**是否未读取或参考任何已有 Vue 页面文件？**
+- [ ] **[G3]** 生成 SQL 前，表名/字段名是否已确认？`type` 是否为 `'2'`？`custom_sql` 与 `req_params_json` 是否完整对应？
+- [ ] **[G4]** 数据服务 SQL / Groovy 是否已入库？`lowCodeComponents/` 是否已生成？SQL 完整性自检是否通过？
 - [ ] **[G5]** 是否已完成浏览器测试且全部通过？
 
 ### 功能检查
@@ -520,9 +697,14 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 - [ ] **[数据服务 type 字段 — 严禁默认 '1']** 所有自定义 SQL 数据服务记录的 `type` 是否已设置为 `'2'`？严禁使用默认值 `'1'`。
 - [ ] **[数据服务绑定 page_id — 必填]** 新增的每条 `sys_lc_data_service` 记录，`page_id` 是否已设置为当前页面在 `sys_lc_page_source` 表中的 `id` 值？是否确认为非 NULL 且非错误页面 ID？
 - [ ] **[页面源码 SQL 同步 — 严禁注释]** `dataServiceSql/<page_code>.sql` 中是否包含**可直接执行的 `UPDATE sys_lc_page_source SET vue_source = '...'` 真实语句**（严禁用 `--` 注释掉）？大体积源码是否使用了 Python pymysql 替代方案？
+- [ ] **[vue_source 完整正文 — 零省略]** `vue_source` 是否为与本地 `.vue` 一致的完整源码（含 template/script/style），**未**使用空串、占位符或 `...` 截断？
+- [ ] **[数据服务 custom_sql 完整]** 每条 INSERT 的 `custom_sql` 是否为完整业务 SQL（非空、非 TODO/SELECT 1 占位）？
+- [ ] **[req_params_json 参数齐全]** `req_params_json` 是否覆盖 `custom_sql` 中全部 `:参数名`？（无入参才允许 `'[]'`）
+- [ ] **[分类树取值格式]** `/system/categoryTree/tree` 选项是否用 `item.label` / `item.id`？取值是否按 `res.data?.[0]?.children || res.data`？
+- [ ] **[列表选项列 id→文本]** 列表中 select/radio/复选/级联列是否用 `getLabel`（或 SQL `字段名Name`）展示文本，未直接显示 id？
 - [ ] **[SQL 别名避坑 — 严禁 t 结尾]** 所有数据服务 SQL 中的表/子查询别名是否均**未以字母 t 结尾**，避免触发引擎 `normalizeDataServiceSql` 正则误改写参数名？
 - [ ] **[禁止参考已有页面 — 唯一需求来源]** 编写页面代码时，是否**未**读取、参考、模仿或复制任何已有 Vue 页面结构？所有 UI 布局是否严格基于 `pageList.md` 的 `功能需求说明` 独立设计？
-- [ ] **[子应用数据库确认]** 若修改的是子应用页面，是否已通过查询主应用数据库 `sys_app` 表获取列表，将列表展示给用户，并**等待用户明确选择确认后才继续**？
+- [ ] **[目标数据库确认 — G1 绝对首步]** 是否在**任何其他步骤之前**已完成 `sys_app` 检测与目标库确认？有无先读 pageList/写代码再确认库？
 - [ ] **[新建页面样式优化]** 页面功能编写完成后，若为新建页面，是否已根据页面需求对样式进行了优化重写？（已有页面是否保留了原有样式未做破坏性重写？）
 - [ ] 字段名与表名是否均基于数据库真实结构或新增建表模型，无凭空臆想？
 - [ ] **[待办事项/消息提醒 — 仅查询]** 涉及待办事项或消息提醒功能时，是否仅从 `sys_message` 表查询数据并以列表形式展示？是否**未**添加任何读/未读标记、处理、办理、审批、删除、归档等业务操作功能？

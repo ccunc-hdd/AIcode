@@ -72,8 +72,9 @@ public class GroovySandboxConfig {
             "java.util.Date",
             "java.util.Collections",
             "java.util.UUID",
-            "com.huidiandian.common.utils.SpringUtils",
-            "com.huidiandian.common.core.domain.AjaxResult"
+            "com.huidiandian.common.utils.spring.SpringUtils",
+            "com.huidiandian.common.core.domain.AjaxResult",
+            "com.huidiandian.common.utils.uuid.IdUtils"
         );
         secureCustomizer.setImportsWhitelist(whitelist);
 

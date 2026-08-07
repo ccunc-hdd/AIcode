@@ -30,8 +30,15 @@
                         </div>
                     </template>
 
-                    <el-input v-model="queryParams.title" placeholder="搜索提示词..." clearable prefix-icon="Search"
-                        @input="handleQuery" style="margin-bottom: 10px" />
+                    <div class="list-filter">
+                        <el-select v-model="queryParams.category" placeholder="全部类别" clearable
+                            @change="handleQuery" style="width: 120px; margin-right: 8px">
+                            <el-option v-for="dict in ai_prompt_category" :key="dict.value"
+                                :label="dict.label" :value="dict.value" />
+                        </el-select>
+                        <el-input v-model="queryParams.title" placeholder="搜索提示词..." clearable prefix-icon="Search"
+                            @input="handleQuery" style="flex: 1" />
+                    </div>
 
                     <el-table v-loading="loading" :data="promptList" highlight-current-row ref="promptTableRef"
                         @current-change="handleCurrentChange" height="calc(100vh - 250px)">
@@ -128,8 +135,15 @@
                         </div>
                     </template>
 
-                    <el-input v-model="tagFilter" placeholder="搜索标签..." clearable prefix-icon="Filter"
-                        style="margin-bottom: 10px" />
+                    <div class="list-filter">
+                        <el-select v-model="tagGroupKey" placeholder="全部分类" clearable
+                            style="width: 120px; margin-right: 8px">
+                            <el-option v-for="rule in TAG_GROUP_RULES" :key="rule.key"
+                                :label="rule.label" :value="rule.key" />
+                        </el-select>
+                        <el-input v-model="tagFilter" placeholder="搜索标签..." clearable prefix-icon="Filter"
+                            style="flex: 1" />
+                    </div>
 
                     <div class="tag-container">
                         <div v-for="dict in filteredTags" :key="dict.value" class="tag-item"
@@ -161,6 +175,23 @@ const promptTableRef = ref(null);
 const loading = ref(true);
 const total = ref(0);
 const tagFilter = ref("");
+const tagGroupKey = ref("");
+
+/** 标签关键词分组规则（按占位符前缀匹配） */
+const TAG_GROUP_RULES = [
+    { key: 'web', label: '系统信息', match: (v) => v.startsWith('{web_') },
+    { key: 'child_nodes', label: '子系统列表', match: (v) => v.startsWith('{child_nodes') },
+    { key: 'target_node', label: '当前子系统', match: (v) => v.startsWith('{target_node') },
+    { key: 'target_module', label: '当前模块', match: (v) => v.startsWith('{target_module') || v === '{module_comment}' },
+    { key: 'target_template', label: '当前模板', match: (v) => v.startsWith('{target_template') },
+    { key: 'target_column', label: '当前字段', match: (v) => v.startsWith('{target_column') },
+    { key: 'target_data', label: '业务数据', match: (v) => v.startsWith('{target_data') },
+    { key: 'data_service', label: '数据服务', match: (v) => v.includes('data_service') || v.includes('date_service') },
+    { key: 'selected', label: '已选模块', match: (v) => v.startsWith('{selected_') },
+    { key: 'system', label: '系统配置', match: (v) => ['{rules}', '{roles}', '{menus}'].includes(v) },
+    { key: 'thirdparty', label: '第三方', match: (v) => v.startsWith('{thirdparty') },
+    { key: 'other', label: '其他', match: () => true }
+];
 
 const isMainApp = computed(() => !sessionStorage.getItem('App-Id'));
 
@@ -182,6 +213,7 @@ const data = reactive({
         pageNum: 1,
         pageSize: 20,
         title: undefined,
+        category: undefined,
         promptMode: "0"
     },
 
@@ -193,12 +225,28 @@ const data = reactive({
 
 const { queryParams, form, rules } = toRefs(data);
 
-/** 过滤标识标签 */
+/** 解析标签所属分类 */
+function resolveTagGroupKey(value) {
+    for (const rule of TAG_GROUP_RULES) {
+        if (rule.key === 'other') continue;
+        if (rule.match(value)) return rule.key;
+    }
+    return 'other';
+}
+
+/** 按分类 + 关键词过滤标签 */
 const filteredTags = computed(() => {
-    if (!tagFilter.value) return ai_prompt_tag.value || [];
-    return (ai_prompt_tag.value || []).filter(item =>
-        item.label.includes(tagFilter.value) || item.value.includes(tagFilter.value)
-    );
+    let list = ai_prompt_tag.value || [];
+    if (tagGroupKey.value) {
+        list = list.filter(item => resolveTagGroupKey(item.value) === tagGroupKey.value);
+    }
+    if (tagFilter.value) {
+        const keyword = tagFilter.value;
+        list = list.filter(item =>
+            item.label.includes(keyword) || item.value.includes(keyword) || (item.remark || '').includes(keyword)
+        );
+    }
+    return list;
 });
 
 /** 查询列表 */
@@ -353,6 +401,12 @@ onMounted(() => {
 .header-left {
     display: flex;
     align-items: center;
+}
+
+.list-filter {
+    display: flex;
+    align-items: center;
+    margin-bottom: 10px;
 }
 
 

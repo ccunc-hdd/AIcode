@@ -588,33 +588,39 @@
         <pre><code>@suite-development，进行 [页面/套件名称] 开发</code></pre>
         <p>批量模式下只需提出：<code>“批量编写 pageList.md 页面”</code>，AI 将自动逐个遍历处理。</p>
 
-        <h3>3.2 AI 9大工作步骤（闭环流程）</h3>
+        <h3>3.2 AI 工作步骤（闭环流程，G1 绝对首步）</h3>
         <div class="timeline">
+
+          <div class="timeline-item">
+            <div class="timeline-badge">0</div>
+            <div class="timeline-content">
+              <div class="timeline-title">第零步：目标数据库确认（G1 — 绝对首步）</div>
+              <p>收到「套件开发」指令后<strong>第一个动作必须是数据库确认</strong>。无条件检测 <code>sys_app</code>；未检测到则确认当前库；检测到则列出可选库/子应用并<strong>暂停等待用户明确选择</strong>。用户未确认前，禁止进入后续任何步骤。</p>
+            </div>
+          </div>
 
           <div class="timeline-item">
             <div class="timeline-badge">1</div>
             <div class="timeline-content">
-              <div class="timeline-title">第一步：需求分析与前后端架构选择</div>
-              <p>读取 <code>pageList.md</code> 相应段落。评估是采用系统通用 CRUD、<code>SysLcDataService</code> 还是设计编写自定义 Java 后端代码。</p>
+              <div class="timeline-title">第一步：需求分析与前后端架构选择（G0）</div>
+              <p>G1 通过后，读取 <code>pageList.md</code> 相应段落。评估采用系统通用 CRUD、<code>SysLcDataService</code> 还是编写 Groovy 后端脚本。</p>
             </div>
           </div>
 
           <div class="timeline-item">
             <div class="timeline-badge">2</div>
             <div class="timeline-content">
-              <div class="timeline-title">第二步：子应用确认 & 数据库元数据与物理表双重校验</div>
-              <p>若涉子应用，主动与用户确认具体子应用数据库。<br>
-              第一重查 <code>sys_lc_model_table</code> 和 <code>sys_lc_model_column</code> 白名单；<br>
-              <strong>第二重强制执行 <code>SHOW FULL COLUMNS FROM &lt;table&gt;</code></strong> 校验真实物理列名。严禁臆想列名。</p>
+              <div class="timeline-title">第二步：在已确认目标库做元数据与物理表双重校验</div>
+              <p>第一重查 <code>sys_lc_model_table</code> 和 <code>sys_lc_model_column</code> 白名单；<br>
+              <strong>第二重强制执行 <code>SHOW FULL COLUMNS FROM &lt;table&gt;</code></strong> 校验真实物理列名。严禁臆想列名。必须连接 G1 确认的目标库。</p>
             </div>
           </div>
 
           <div class="timeline-item">
             <div class="timeline-badge">3</div>
             <div class="timeline-content">
-              <div class="timeline-title">第三步：后端 Java 代码规范开发（若需）</div>
-              <p>按《阿里巴巴 Java 开发手册》编写 Controller、Service、ServiceImpl 及 Entity。<br>
-              使用 Simple Class Names 在头部 <code>import</code>。包路径固定为 <code>com.huidiandian.lowcode.suite.*</code>。Service 接口绝对禁止 <code>I</code> 前缀！</p>
+              <div class="timeline-title">第三步：Groovy 后端脚本开发（若需）</div>
+              <p>通过 <code>SpringUtils.getBean()</code> 获取 <code>JdbcTemplate</code> / <code>IdUtils</code> 等编写业务逻辑，遵守 Groovy 安全沙箱白名单。脚本落盘 <code>groovyScripts/&lt;page_code&gt;.groovy</code> 并入库 <code>sys_lc_component</code>。</p>
             </div>
           </div>
 
@@ -630,8 +636,8 @@
           <div class="timeline-item">
             <div class="timeline-badge">5</div>
             <div class="timeline-content">
-              <div class="timeline-title">第五步：轻量 SQL 数据服务编写（若需）</div>
-              <p>编写 <code>sys_lc_data_service</code>，<strong> SQL 表/子查询别名绝不能以字母 `t` 结尾</strong>（如避开 `latest`、`result`，改用 `agg_row`、`sub_q`）。SQL 存入 <code>dataServiceSql/&lt;page_code&gt;.sql</code>，且包含可执行的真实 `UPDATE sys_lc_page_source` 语句，自动执行入库。</p>
+              <div class="timeline-title">第五步：轻量 SQL 数据服务编写（若需，必须完整）</div>
+              <p>编写 <code>sys_lc_data_service</code>：<strong>别名不以 `t` 结尾</strong>；<code>type='2'</code>；<code>page_id</code> 必填；<code>custom_sql</code> 完整；<code>req_params_json</code> 覆盖全部 <code>:参数</code>。存入 <code>dataServiceSql/&lt;page_code&gt;.sql</code>，含完整可执行 <code>UPDATE vue_source</code>（禁止空/占位），自动执行入库。</p>
             </div>
           </div>
 
@@ -639,7 +645,8 @@
             <div class="timeline-badge">6</div>
             <div class="timeline-content">
               <div class="timeline-title">第六步：前端 Vue 页面编写与差异化样式策略</div>
-              <p>在 <code>huidiandian-ui/src/views/pc/dynamic/&lt;folder&gt;/&lt;page_code&gt;.vue</code> 生成界面。无组件限制（支持 Element Plus、自定义组件及 <code>lc-*</code> 组件）。<br>
+              <p>在 <code>huidiandian-ui/src/views/pc/dynamic/&lt;folder&gt;/&lt;page_code&gt;.vue</code> 生成界面。无组件限制（支持 Element Plus、自定义组件及 <code>lc-*</code>）。<br>
+              分类树：<code>:label="item.label"</code> / <code>:value="item.id"</code>；列表选项列必须 <code>getLabel</code> 将 id 转文本。<br>
               <strong>样式策略：新建页面进行 UI 优化美化；已有页面绝不改动原有样式。</strong></p>
             </div>
           </div>
@@ -647,8 +654,8 @@
           <div class="timeline-item">
             <div class="timeline-badge">7</div>
             <div class="timeline-content">
-              <div class="timeline-title">第七步：页面源码同步入库</div>
-              <p>同步更新数据库 <code>sys_lc_page_source.vue_source</code> 及 <code>is_customized = '1'</code>（大体积 Vue 文件采用 Python pymysql 脚本直接更新）。</p>
+              <div class="timeline-title">第七步：页面源码同步入库（vue_source 必须完整）</div>
+              <p>同步更新数据库 <code>sys_lc_page_source.vue_source</code> 及 <code>is_customized = '1'</code>（必须与本地 .vue 完整一致，禁止空内容/占位；大体积用 Python pymysql 直接更新）。</p>
             </div>
           </div>
 
@@ -664,7 +671,7 @@
             <div class="timeline-badge">9</div>
             <div class="timeline-content">
               <div class="timeline-title">第九步：清理与自动化测试验证 (BLOCKING)</div>
-              <p>清除临时脚本（如 `check_columns.py`）。通过 <code>browser_subagent</code> 打开页面，全自动化模拟点击、增删改查、列表加载与接口调用，验证通过后才算完成。</p>
+              <p>清除临时脚本（如 `check_columns.py`）。通过 <code>browser_subagent</code> 打开页面（子应用需拼接 <code>/app/{appKey}/dynamic/...</code>），全自动化模拟点击、增删改查、列表加载与接口调用，验证通过后才算完成。</p>
             </div>
           </div>
 
@@ -784,8 +791,18 @@ public class LearningSuiteServiceImpl implements LearningSuiteService {
           </div>
 
           <div class="card">
-            <div class="card-title" style="color: #f472b6;">6. 子应用数据库前置确认</div>
-            <p>修改子应用页面前，必须读取 <code>sys_app</code> 表列出可选子应用数据库，并在查库前向用户主动询问确认具体目标库。</p>
+            <div class="card-title" style="color: #f472b6;">6. 目标数据库绝对首步确认（G1）</div>
+            <p>收到套件开发指令后<strong>第一个动作</strong>必须检测 <code>sys_app</code> 并完成目标库确认；用户未确认前禁止读需求开工、查元数据、写代码。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="color: #fbbf24;">7. SQL 必须完整可执行</div>
+            <p><code>vue_source</code> 必须与本地 .vue 完整一致；INSERT 必须含完整 <code>custom_sql</code>，且 <code>req_params_json</code> 覆盖全部 <code>:参数</code>（有参数却写 <code>[]</code> 不合格）。</p>
+          </div>
+
+          <div class="card">
+            <div class="card-title" style="color: #60a5fa;">8. 分类树取值与列表 id→文本</div>
+            <p>分类树展示字段为 <code>label</code>、绑定值为 <code>id</code>；列表中单选/下拉/复选/级联列必须用 <code>getLabel</code> 将 id 转成文本，禁止直接显示 id。</p>
           </div>
 
         </div>

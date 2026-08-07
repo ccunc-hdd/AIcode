@@ -36,6 +36,8 @@ public class GroovyScriptExecutor {
     private final Map<String, Class<?>> classCache = new ConcurrentHashMap<>();
     // 脚本 MD5 校验和缓存，用于判断内容是否改变
     private final Map<String, String> md5Cache = new ConcurrentHashMap<>();
+    // 与 Class 配套的 ClassLoader 必须存活，过早 close 会导致实例化失败
+    private final Map<String, GroovyClassLoader> loaderCache = new ConcurrentHashMap<>();
 
     @Autowired
     private AutowireCapableBeanFactory beanFactory;
@@ -94,8 +96,13 @@ public class GroovyScriptExecutor {
             // 依赖注入：自动解析装配 @Autowired / @Resource 属性
             beanFactory.autowireBean(groovyObj);
         } catch (Exception e) {
+            Throwable root = e;
+            while (root.getCause() != null && root.getCause() != root) {
+                root = root.getCause();
+            }
             log.error("实例化组件脚本对象异常", e);
-            throw new ServiceException("实例化组件脚本失败: " + e.getMessage());
+            String detail = root.getMessage() != null ? root.getMessage() : root.getClass().getName();
+            throw new ServiceException("实例化组件脚本失败: " + detail);
         }
 
         // 将任务提交到全局专用线程池，进行超时和死循环熔断限制
@@ -126,17 +133,32 @@ public class GroovyScriptExecutor {
     }
 
     /**
-     * 在沙箱编译配置下动态编译 Groovy 脚本
+     * 在沙箱编译配置下动态编译 Groovy 脚本。
+     * 注意：定义该类的 GroovyClassLoader 必须与 Class 一并缓存并保持存活，
+     * 不可在 parseClass 后立即 close，否则实例化阶段会失败且异常 message 常为 null。
      */
     private Class<?> compile(String componentCode, String script) {
+        GroovyClassLoader previous = loaderCache.remove(componentCode);
+        if (previous != null) {
+            try {
+                previous.close();
+            } catch (IOException e) {
+                log.warn("关闭组件 [{}] 旧 GroovyClassLoader 异常: {}", componentCode, e.getMessage());
+            }
+        }
+
         // 每次编译采用独立的 ClassLoader 保证类隔离，只持有 compilerConfig 白名单和中断控制配置
-        try (GroovyClassLoader loader = new GroovyClassLoader(Thread.currentThread().getContextClassLoader(), compilerConfig)) {
-            // 编译并指定类名，便于排查异常
-            return loader.parseClass(script, componentCode + "Script.groovy");
-        } catch (IOException e) {
-            log.error("加载 ClassLoader 发生 IO 异常", e);
-            throw new ServiceException("编译组件脚本发生 IO 错误: " + e.getMessage());
+        GroovyClassLoader loader = new GroovyClassLoader(Thread.currentThread().getContextClassLoader(), compilerConfig);
+        try {
+            Class<?> compiled = loader.parseClass(script, componentCode + "Script.groovy");
+            loaderCache.put(componentCode, loader);
+            return compiled;
         } catch (Exception e) {
+            try {
+                loader.close();
+            } catch (IOException closeEx) {
+                log.warn("编译失败后关闭 GroovyClassLoader 异常: {}", closeEx.getMessage());
+            }
             log.error("组件 [{}] 脚本编译失败", componentCode, e);
             throw new ServiceException("脚本编译失败: " + e.getMessage());
         }

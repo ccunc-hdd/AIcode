@@ -72,6 +72,7 @@
 <script setup name="RequirementAnalysis">
 import { getDetail, updateRecord } from "@/api/ai/requirementAnalysis";
 import { listRole } from "@/api/system/role";
+import { listCategoryTree } from "@/api/system/categoryTree";
 import { ref, reactive, onMounted, getCurrentInstance } from 'vue';
 
 import { useRoute } from 'vue-router';
@@ -117,6 +118,12 @@ function openAiDialog(title, promptParams, onConfirm, config = {}) {
     aiDialog.open = true;
 }
 
+/** 过滤 AI 结果中的无效编号（如 undefined.） */
+function sanitizeAiText(text) {
+    if (!text || typeof text !== 'string') return text;
+    return text.replace(/\bundefined\.\s*/g, '');
+}
+
 /** 自动编写 */
 function handleAutoWrite() {
     // 自动编写前先保存数据，确保 AI 变量替换时能拿到最新内容
@@ -140,12 +147,12 @@ function handleAutoWrite() {
                             // 尝试解析 JSON 格式
                             const content = resultText.replace(/```json/g, '').replace(/```/g, '').trim();
                             const data = JSON.parse(content);
-                            if (data.summary) form.value.summary = data.summary;
-                            if (data.responseContent) form.value.responseContent = data.responseContent;
+                            if (data.summary) form.value.requirementContent = sanitizeAiText(data.summary);
+                            if (data.responseContent) form.value.responseContent = sanitizeAiText(data.responseContent);
                             proxy.$modal.msgSuccess("需求分析已生成并填入");
                         } catch (e) {
                             // 解析失败则直接填入主内容字段
-                            form.value.responseContent = resultText;
+                            form.value.responseContent = sanitizeAiText(resultText);
                             proxy.$modal.msgSuccess("需求分析已生成并填入");
                         }
                     }
@@ -168,11 +175,31 @@ function getData() {
       
       // 如果 summary 为空，则设置默认值
       if (!form.value.summary) {
-        listRole().then(roleRes => {
+        Promise.all([
+          listRole({ pageNum: 1, pageSize: 100 }),
+          listCategoryTree({ categoryType: 'module_type', status: '0' })
+        ]).then(([roleRes, categoryRes]) => {
           const roles = roleRes.rows || [];
-          const roleNames = roles.map(r => r.roleName).join('、');
+          const roleNames = roles.map(r => r.roleName).filter(Boolean).join('、');
+
+          const nodes = categoryRes.data || [];
+          const rootNode = nodes.find(n => n.value === 'module_type_root');
+          const rootId = rootNode ? rootNode.id : 1;
+          const subsystemNames = nodes
+            .filter(n => n.parentId === rootId)
+            .map(n => n.label)
+            .filter(Boolean)
+            .join('、');
+
+          const lines = [];
           if (roleNames) {
-            form.value.summary = `系统有以下几个角色：${roleNames}`;
+            lines.push(`系统有以下几个主要业务角色：${roleNames}`);
+          }
+          if (subsystemNames) {
+            lines.push(`系统有以下几个主要子系统：${subsystemNames}`);
+          }
+          if (lines.length) {
+            form.value.summary = lines.join('\n');
           }
         });
       }

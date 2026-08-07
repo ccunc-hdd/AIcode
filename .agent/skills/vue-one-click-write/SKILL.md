@@ -1,11 +1,11 @@
 ---
 name: vue-one-click-write
-description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与批量构建）。当用户打开某个 Vue 前端文件（如 huidiandian-ui/src/views/pc/dynamic/.../xxx.vue）并提问"一键编写"，或者在对话中提出"批量编写 pageList.md 页面"时触发。本技能指导 AI 自动解析 Vue 文件路径或从 pageList.md 中解析批量页面路径与需求，前端文件路径严格固定必须在 huidiandian-ui/src/views/pc/dynamic/ 路径下（若文件夹名称为 ID，则自动查询 category_id 等于该 ID 的所有关联模型表与字段白名单；若未在 category_id 中匹配但全表 sys_lc_model_table 中存在亦可放行；若全表均不存在则中断并提示"表不存在"；若文件不存在则按路径自动创建），若未检测到 pageList.md 则立即向用户进行异常提示并中断流程。【强制无条件首要关卡】：在进行任何元数据查询之前，AI 必须无条件连接数据库检测是否存在 sys_app 表（绝对禁止根据 folder_name 格式或表名自主决定跳过）：若未检测到 sys_app 表则在当前数据库执行；若检测到 sys_app 表必须立即暂停并向用户展示数据库列表，等待用户明确选择目标数据库后再继续。连接数据库查询 sys_lc_page_source 页面配置与 sys_lc_model_column 物理表结构白名单（编写表单时参照 pc-element.js 规范根据字段 component_type 动态绑定 Element Plus 及自定义组件），优先复用系统自带 API，无匹配时使用 SysLcDataService 编写 SQL（支持多数据服务 SQL 组合），完全使用 Vue 3、Element Plus 及除 lc-* 以外的自定义组件（不依赖 lc-* 自定义低代码组件）实现增删改查、表单、图表与业务交互，落盘 Vue 页面源码并将新增/修改的数据服务 SQL 同步写回至 dataServiceSql/<page_code>.sql 文件中，同时自动直接连接数据库执行该 SQL 脚本完成持久化；编写完成后汇总抽取可复用的组件实现思路并输出至 lowCodeComponents/ 目录下的 md 文档中（仅记录思路，不直接实现）；最后必须根据 G1 门禁选择的子系统拼接正确浏览器地址（主应用直接使用 pageList.md 地址，子应用拼接 /app/{appKey}/dynamic/ 前缀），通过 browser_subagent 进行真实模拟操作验证，确保所有功能点测试通过后才算完成。
+description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与批量构建）。当用户打开某个 Vue 前端文件（如 huidiandian-ui/src/views/pc/dynamic/.../xxx.vue）并提问"一键编写"，或者在对话中提出"批量编写 pageList.md 页面"时触发。【绝对首步 — 数据库确认优先】：收到指令后第一个动作必须是 G1 目标数据库确认（检测 sys_app；若存在则列出库供用户选择并等待明确确认）。用户未确认目标库前，禁止读取 pageList 开工、禁止查元数据、禁止写 Vue/SQL、禁止落盘与执行。确认通过后顺序执行 G0→G2→G3→G4→G5。前端文件路径严格固定必须在 huidiandian-ui/src/views/pc/dynamic/ 路径下（若文件夹名称为 ID，则自动查询 category_id 等于该 ID 的所有关联模型表与字段白名单；若未在 category_id 中匹配但全表 sys_lc_model_table 中存在亦可放行；若全表均不存在则中断并提示"表不存在"；若文件不存在则按路径自动创建），若未检测到 pageList.md 则立即向用户进行异常提示并中断流程。连接已确认的目标库查询 sys_lc_page_source 页面配置与 sys_lc_model_column 物理表结构白名单（编写表单时参照 pc-element.js 规范根据字段 component_type 动态绑定 Element Plus 及自定义组件），优先复用系统自带 API，无匹配时使用 SysLcDataService 编写 SQL（支持多数据服务 SQL 组合），完全使用 Vue 3、Element Plus 及除 lc-* 以外的自定义组件（不依赖 lc-* 自定义低代码组件）实现增删改查、表单、图表与业务交互，落盘 Vue 页面源码并将新增/修改的数据服务 SQL 同步写回至 dataServiceSql/<page_code>.sql 文件中（SQL 必须完整：vue_source 含完整页面内容、INSERT 含完整 custom_sql 与 req_params_json），同时自动直接连接数据库执行该 SQL 脚本完成持久化；编写完成后汇总抽取可复用的组件实现思路并输出至 lowCodeComponents/ 目录下的 md 文档中（仅记录思路，不直接实现）；最后必须根据 G1 门禁选择的子系统拼接正确浏览器地址（主应用直接使用 pageList.md 地址，子应用拼接 /app/{appKey}/dynamic/ 前缀），通过 browser_subagent 进行真实模拟操作验证，确保所有功能点测试通过后才算完成。
 ---
 
 # 原生 Vue AI一键编写 Skill 指引 (vue-one-click-write)
 
-本 Skill 指导 AI 在低代码工作台环境下，**支持“单页编写”与“批量构建”两种模式**。自动读取项目需求文件 **`pageList.md`** 匹配页面需求段落，在查询数据库元数据前**无条件无例外地检测当前数据库是否存在 `sys_app` 表（绝对禁止以 folder_name 为表名格式或非数字 ID 为由擅自跳过此检测，检测到 sys_app 表时必须暂停并让用户选择目标数据库）**；接着查询数据库元数据白名单（**支持按 category_id 检索关联表，全表 sys_lc_model_table 兜底与不存在时阻断**），编写表单时**根据 `sys_lc_model_column` 中的字段类型/控件类型（`component_type`）参照 `pc-element.js` 规则匹配合适的 Element Plus 组件或项目自定义组件**，**优先使用系统自带接口，无自带接口时通过 SysLcDataService 编写自定义 SQL（支持多个 SQL 服务搭配组合）**，**使用 Vue 3、Element Plus 组件及除 `lc-*` 以外的自定义组件（仅禁用 `lc-*` 低代码自定义组件）**实现界面与交互逻辑，写回或自动按路径创建 Vue 前端文件；并将数据服务 SQL **同步写回 `dataServiceSql/<page_code>.sql` 并自动直接执行写入数据库**。**编写完成后汇总页面中可抽离为自定义组件的区域，在 `lowCodeComponents/` 目录下生成实现思路 md 文档（仅作后续规划，不直接实现）**。在完成一个页面的编写后，**必须打开该页面，使用浏览器模拟真实用户操作进行测试，所有功能点均使用并验证通过后才算完成该页面的编写工作**。
+本 Skill 指导 AI 在低代码工作台环境下，**支持“单页编写”与“批量构建”两种模式**。**收到指令后的绝对首步是 G1 目标数据库确认**（检测 `sys_app`；存在则列出可选库并**等待用户明确选择**；用户未确认前禁止一切后续开发动作）。确认通过后再读取 **`pageList.md`**，在**已确认的目标库**中查询元数据白名单（**支持按 category_id 检索关联表，全表 sys_lc_model_table 兜底与不存在时阻断**），编写表单时**根据 `sys_lc_model_column` 中的字段类型/控件类型（`component_type`）参照 `pc-element.js` 规则匹配合适的 Element Plus 组件或项目自定义组件**，**优先使用系统自带接口，无自带接口时通过 SysLcDataService 编写自定义 SQL（支持多个 SQL 服务搭配组合）**，**使用 Vue 3、Element Plus 组件及除 `lc-*` 以外的自定义组件（仅禁用 `lc-*` 低代码自定义组件）**实现界面与交互逻辑，写回或自动按路径创建 Vue 前端文件；并将数据服务 SQL **同步写回 `dataServiceSql/<page_code>.sql` 并自动直接执行写入数据库**（SQL 须完整）。**编写完成后汇总页面中可抽离为自定义组件的区域，在 `lowCodeComponents/` 目录下生成实现思路 md 文档（仅作后续规划，不直接实现）**。在完成一个页面的编写后，**必须打开该页面，使用浏览器模拟真实用户操作进行测试，所有功能点均使用并验证通过后才算完成该页面的编写工作**。
 
 ---
 
@@ -15,12 +15,15 @@ description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与
 
 | 门禁编号 | 触发时机 | 强制执行动作 | 未通过的阻断措施 |
 |---|---|---|---|
-| **G0** | 流程启动时 | ① 检查并读取 `pageList.md`；② 提取目标页面的**功能需求描述段落**（`功能需求说明`列内容） | **[STOP]** 立即终止并提示："⚠️ 未检测到 `pageList.md`！请先在项目根目录创建该文件" |
-| **G1** | 查库前（无条件强制关卡） | ① 连接数据库无条件检测是否存在 `sys_app` 表（**绝对禁止根据 folder_name 格式或表名自主跳过**）；② 若未检测到 `sys_app` 表，确认在当前数据库中执行并继续；③ 若检测到 `sys_app` 表，查询 `sys_app` 获取数据库列表展示给用户；④ **等待用户明确选择/确认具体使用哪个数据库后才继续** | **[STOP]** 若存在 `sys_app` 表，禁止在用户未确认数据库前执行任何元数据查询或数据操作 |
-| **G2** | 编写 Vue 代码前 | ① **已从 `pageList.md` 中提取页面功能需求描述**（作为唯一需求来源）；② 已查询 `sys_lc_model_table` 和 `sys_lc_model_column` 获取元数据白名单 | **[STOP]** 禁止在未读取 pageList.md 需求前编写任何代码；**严禁参考、模仿或复制任何已有 Vue 页面结构** |
-| **G3** | 生成 SQL 前 | ① 所有涉及的表名已通过 `sys_lc_model_table` 确认；② 所有字段名已通过 `sys_lc_model_column` 确认；③ 数据服务主键已生成为 18-19 位雪花 ID；④ **数据服务 `type` 字段已设为 `'2'`（自定义 SQL 查询，严禁 `'1'`）** | **[STOP]** 禁止使用未在元数据白名单中确认的表名/字段名；禁止 type 使用默认值 `'1'` |
-| **G4** | 页面落盘后 | ① 数据服务 SQL 已自动执行写入数据库；② `lowCodeComponents/` 组件抽取思路 md 文档已生成 | **[STOP]** 禁止在 SQL 未入库前宣告"编写完成" |
+| **G1** | **流程启动后的绝对第一步（先于一切）** | ① 连接数据库无条件检测是否存在 `sys_app` 表（**绝对禁止根据 folder_name 格式或表名自主跳过**）；② 若未检测到 `sys_app` 表，确认在当前数据库中执行并继续；③ 若检测到 `sys_app` 表，查询 `sys_app` 获取数据库列表展示给用户；④ **等待用户明确选择/确认具体使用哪个数据库后才继续** | **[STOP]** 用户未确认数据库前，**禁止**读取/解析需求细节以外的开发动作，**禁止**任何元数据查询、写 Vue、写 SQL、落盘、执行脚本 |
+| **G0** | G1 通过后 | ① 检查并读取 `pageList.md`；② 提取目标页面的**功能需求描述段落**（`功能需求说明`列内容） | **[STOP]** 立即终止并提示："⚠️ 未检测到 `pageList.md`！请先在项目根目录创建该文件" |
+| **G2** | 编写 Vue 代码前 | ① **G1 已通过**且已从 `pageList.md` 提取需求；② 已在**用户确认的目标库**中查询 `sys_lc_model_table` / `sys_lc_model_column` 白名单 | **[STOP]** 禁止在未确认数据库或未读取 pageList.md 需求前编写任何代码；**严禁参考、模仿或复制任何已有 Vue 页面结构** |
+| **G3** | 生成 SQL 前 | ① 所有涉及的表名已通过 `sys_lc_model_table` 确认；② 所有字段名已通过 `sys_lc_model_column` 确认；③ 数据服务主键已生成为 18-19 位雪花 ID；④ **数据服务 `type` 字段已设为 `'2'`（自定义 SQL 查询，严禁 `'1'`）**；⑤ **已准备完整 `custom_sql` 与完整 `req_params_json`（与 SQL 中全部 `:参数` 一一对应）** | **[STOP]** 禁止使用未在元数据白名单中确认的表名/字段名；禁止 type 使用默认值 `'1'`；禁止 `req_params_json` 为空数组却存在命名参数 |
+| **G4** | 页面落盘后 | ① 数据服务 SQL 已自动执行写入数据库；② `lowCodeComponents/` 组件抽取思路 md 文档已生成；③ **`dataServiceSql/<page_code>.sql` 已通过完整性自检（见约束 6.1 / 6.2）** | **[STOP]** 禁止在 SQL 未入库前宣告"编写完成"；禁止交付残缺 SQL（缺 vue_source 正文 / 缺 custom_sql / 缺 req_params_json） |
 | **G5** | 宣告完成前 | ① 已使用浏览器打开页面；② T1-T5 测试**全部通过**（有失败项必须先修复再重测） | **[STOP]** 禁止在测试未全部通过前宣告"编写完成"或进入下一个页面 |
+
+> **[ORDER LOCK — 执行顺序铁律]** 门禁顺序固定为：**G1 → G0 → G2 → G3 → G4 → G5**。  
+> **收到「一键编写」指令后的第一个动作必须是 G1 数据库确认**；在用户明确确认目标库之前，禁止进入 G0 及之后任何步骤（含写代码、查元数据、生成 SQL）。
 
 ### 🔑 关键反模式（Anti-Patterns）— 以下行为绝对禁止
 
@@ -28,9 +31,15 @@ description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与
 
 1. **❌ 禁止参考/模仿已有页面结构**：编写页面时，**严禁**读取、参考、模仿或复制项目中任何已有 Vue 页面（如工作门户、列表页、仪表板等）的 DOM 结构、布局方案和 CSS 样式。**`pageList.md` 中的 `功能需求说明` 列是本页面唯一的 UI 布局与功能需求的权威来源**。AI 必须从零开始，根据需求描述独立设计页面布局，不得以"参考类似页面"为借口照搬任何现有页面的结构。
 
-2. **❌ 禁止在数据库未确认时查库**：查库前必须无条件检测 `sys_app` 表。若检测到 `sys_app` 表，必须在用户选择确认数据库实例后，才能连接并执行任何数据库查询操作。绝对禁止以 `folder_name` 为表名格式或非数字 ID 为由擅自跳过！
+2. **❌ 禁止在数据库未确认时做任何后续步骤**：收到一键编写指令后，**必须先完成 G1 数据库确认**。用户未明确选择/确认目标库前，禁止：读取 `pageList.md` 并开始编码、查询元数据、编写 Vue、生成/执行 SQL、落盘文件、浏览器测试。绝对禁止以 `folder_name` 格式或非数字 ID 为由跳过！
 
-3. **❌ 禁止跳过门禁**：上述 G0-G5 门禁均为强制检查点。每个门禁必须在进入下一阶段前显式确认通过，任何一步未通过都不得继续。
+3. **❌ 禁止跳过门禁 / 乱序执行**：门禁顺序固定 **G1 → G0 → G2 → G3 → G4 → G5**，禁止颠倒（尤其禁止先写代码再确认数据库）。
+
+4. **❌ 禁止交付残缺 SQL**：
+   - 禁止 `UPDATE ... SET vue_source = ''`、占位符（如 `'<完整Vue源码>'` / `'TODO'`）、注释掉的 UPDATE、或用 `...` 省略正文。
+   - 禁止 `INSERT INTO sys_lc_data_service` 缺少 `custom_sql` / `req_params_json` / `page_id` / `type`。
+   - 禁止 `req_params_json = '[]'` 或 `NULL`，而 `custom_sql` 中仍存在 `:参数名`。
+   - 禁止只写 DELETE/占位 INSERT、把关键字段留空指望默认值。
 
 ---
 
@@ -76,19 +85,115 @@ description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与
 
 6. **数据服务 SQL 保存路径固定为 `dataServiceSql/<page_code>.sql` 与幂等落库规则**：
    * 生成或修改数据服务 SQL（`sys_lc_data_service` 记录）及页面配置（`sys_lc_page_source` 记录）时，**必须统一写回至 `dataServiceSql/<page_code>.sql`**。
-   * **[CRITICAL — SQL 幂等性与主键生成]** 脚本必须具备重复执行能力：新增 `sys_lc_data_service` 数据服务记录时，**主键 `id` 必须生成 18-19 位 64 位数字雪花 ID (Snowflake ID)**，严禁自增 ID（如 1, 2, 3）；编写 `sys_lc_data_service` 记录前先添加预置清除语句，**必须同时通过 `id` 和 `service_code` 双重匹配进行安全删除**（如 `DELETE FROM sys_lc_data_service WHERE id = '<snowflake_id>' AND code = '<service_code>';`）；对 `sys_lc_page_source` 源码及配置使用 `UPDATE` 或 `INSERT ... ON DUPLICATE KEY UPDATE`。
+   * **[CRITICAL — SQL 幂等性与主键生成]** 脚本必须具备重复执行能力：新增 `sys_lc_data_service` 数据服务记录时，**主键 `id` 必须生成 18-19 位 64 位数字雪花 ID (Snowflake ID)**，严禁自增 ID（如 1, 2, 3）；编写 `sys_lc_data_service` 记录前先添加预置清除语句，**必须同时通过 `id` 和 `code` 双重匹配进行安全删除**（如 `DELETE FROM sys_lc_data_service WHERE id = '<snowflake_id>' AND code = '<service_code>';`）；对 `sys_lc_page_source` 源码及配置使用 `UPDATE` 或 `INSERT ... ON DUPLICATE KEY UPDATE`。
    * **[CRITICAL — 数据服务 type 字段强制使用 '2']** `sys_lc_data_service.type` 字段定义（`SysLcDataService.java` 注释）：**`'1'` = 基于模型配置，`'2'` = 自定义 SQL 查询**。一键编写流程生成的全部是自定义 SQL 数据服务，**`type` 必须无条件填 `'2'`**。`'1'` 是数据库表的默认值，**绝对禁止不指定 type 字段依赖默认值插入**，这会导致数据服务类型识别错误、API 调用失败。
    * **[CRITICAL — 数据服务必须绑定 page_id]** 新增 `sys_lc_data_service` 记录时，**`page_id` 字段为必填项**，必须设置为当前页面在 `sys_lc_page_source` 表中对应记录的 `id` 值（根据 `page_code` 和 `terminal_type = 'pc'` 查询获取）。**严禁 `page_id` 为 NULL 或填入错误的无关页面 ID**。此字段是数据服务与页面的唯一关联纽带，缺失会导致数据服务无法在前端正确调用和权限校验。
-   * **[CRITICAL — 必须包含取消注释的完整 vue_source UPDATE 语句]**：绝对禁止用 SQL 注释（如 `-- UPDATE sys_lc_page_source ...`）替代真实的更新！必须在 `.sql` 脚本中写入**可直接执行的页面源码 UPDATE 语句**，将最新 Vue 代码放入 `vue_source` 字段并执行：
-     ```sql
-     UPDATE sys_lc_page_source 
-     SET vue_source = '<完整Vue源码(转义单引号)>', is_customized = '1', update_time = NOW() 
-     WHERE page_code = '<page_code>' AND terminal_type = 'pc' AND page_category = '<folder_name/category_id>';
-     ```
-     确保低代码平台数据库与本地前端文件源码双向同步。
+   * **[CRITICAL — 必须包含取消注释的完整 vue_source UPDATE 语句]**：绝对禁止用 SQL 注释（如 `-- UPDATE sys_lc_page_source ...`）替代真实的更新！必须在 `.sql` 脚本中写入**可直接执行的页面源码 UPDATE 语句**，将最新 Vue 代码放入 `vue_source` 字段并执行（详见 **6.1**）。
+   * **[CRITICAL — SQL 语句必须完整可执行，禁止残缺交付]**：见下方 **6.1 / 6.2**，写文件前必须自检通过，否则禁止进入 G4 执行与宣告完成。
+
+#### 6.1 页面源码 UPDATE 必须含完整 vue_source（CRITICAL — 零省略）
+
+> **[FORBIDDEN]** 以下均视为交付失败，必须重写后再落盘：
+> - `vue_source = ''` / `NULL` / 仅空白
+> - `vue_source = '<完整Vue源码>'` / `'TODO'` / `'...'` 等占位符
+> - 用 `-- UPDATE ...` 注释掉真实语句
+> - 只写 `SET is_customized='1'` 却不更新 `vue_source`
+> - 用 `...` / `/* 省略 */` 截断 Vue 正文（缺少 `</template>` / `</script>` / `</style>` 任一段）
+
+**强制模板（`vue_source` 必须是与本地 `.vue` 文件逐字一致的完整源码，单引号转义为 `''`）**：
+
+```sql
+UPDATE sys_lc_page_source
+SET vue_source = '<与本地 .vue 文件完全一致的完整源码，单引号写成两个单引号>',
+    is_customized = '1',
+    update_time = NOW()
+WHERE page_code = '<page_code>'
+  AND terminal_type = 'pc'
+  AND page_category = '<folder_name/category_id>';
+```
+
+**写文件后自检（全部通过才算完成）**：
+1. 文件内存在**未注释**的 `UPDATE sys_lc_page_source`；
+2. `SET` 子句含 `vue_source = '...'`，且引号内长度明显大于占位符（应包含 `<template`、`<script`、`<style`）；
+3. 与本地 `huidiandian-ui/.../<page_code>.vue` 内容一致（仅 SQL 单引号转义差异）；
+4. `WHERE` 含正确的 `page_code` + `terminal_type` +（`page_category` 或 `model_id`）。
+
+#### 6.2 数据服务 INSERT 必须字段齐全且参数声明完整（CRITICAL）
+
+> **[FORBIDDEN]** `INSERT INTO sys_lc_data_service` 缺少下列任一必填列，或 `custom_sql` / `req_params_json` 为空/占位，均视为失败。
+
+**强制完整 INSERT 列清单（缺一不可）**：
+
+| 列名 | 强制值规则 |
+|---|---|
+| `id` | 18-19 位雪花 ID |
+| `name` | 中文服务名称，非空 |
+| `code` | 全局唯一服务编码，与前端调用路径一致 |
+| `type` | 固定 `'2'` |
+| `page_id` | 当前页 `sys_lc_page_source.id`，非 NULL |
+| `custom_sql` | **完整可执行 SQL 正文**（非空、非 `'TODO'`、非 `'SELECT 1'` 占位）；含全部业务逻辑 |
+| `req_params_json` | **完整参数定义 JSON 数组**（见下）；`custom_sql` 中每个 `:参数名` 必须有对应项 |
+| `res_params_json` | 可写 `'[]'` |
+| `status` | `'0'` |
+| `is_cache` | 建议 `'0'` |
+| `is_limit` | 建议 `'0'` |
+| `del_flag` | `'0'` |
+| `create_by` | 如 `'admin'` |
+| `create_time` | `NOW()` |
+| `remark` | 一句话功能说明，建议非空 |
+
+**`req_params_json` 强制规则**：
+1. 格式必须为 JSON 数组，每项至少含：`name`、`type`、`required`、`description`。
+2. 从 `custom_sql` 中提取全部 `:参数名`（如 `:main_id`、`:status`），**每个参数都必须声明**，禁止遗漏。
+3. 若 SQL **确实无任何命名参数**，才允许 `req_params_json = '[]'`，并在注释中写明「本服务无入参」。
+4. **严禁**：`req_params_json` 为 `NULL`、空字符串、`'{}'`、或 `'[]'` 却 SQL 里仍有 `:xxx`。
+
+**参数定义示例**：
+```json
+[
+  {"name": "main_id", "type": "Long", "required": true, "description": "主记录ID"},
+  {"name": "status", "type": "String", "required": false, "description": "状态筛选，可空"}
+]
+```
+
+**强制完整 INSERT 模板**：
+
+```sql
+-- 幂等清除
+DELETE FROM sys_lc_data_service WHERE id = 317975196424343552 AND code = 'api_stats_xxx';
+
+INSERT INTO sys_lc_data_service (
+  id, name, code, type, page_id,
+  custom_sql, req_params_json, res_params_json,
+  status, is_cache, is_limit, del_flag, create_by, create_time, remark
+) VALUES (
+  317975196424343552,
+  '统计概览',
+  'api_stats_xxx',
+  '2',
+  317980000000000001,  -- 必须为真实 page_id
+  'SELECT t.field_a, t.field_b
+   FROM lc_xxx t
+   WHERE t.del_flag = ''0''
+     AND (IFNULL(:status, '''') = '''' OR t.status = :status)
+   ORDER BY t.id DESC',
+  '[{"name":"status","type":"String","required":false,"description":"状态筛选，可空"}]',
+  '[]',
+  '0', '0', '0', '0', 'admin', NOW(),
+  '页面统计卡片数据'
+);
+```
+
+**写文件后自检（全部通过才算完成）**：
+1. 每个前端调用的 `/api/lc/data-service/{code}` 都有对应 INSERT（或幂等 UPDATE）；
+2. `custom_sql` 非空且包含真实 `SELECT`/`INSERT`/`UPDATE`/`DELETE` 业务语句；
+3. `req_params_json` 中的 `name` 集合 **⊇** `custom_sql` 中全部 `:参数名`；
+4. `type='2'` 且 `page_id` 为数字（非占位符 `<page_id>`，执行前必须已替换）；
+5. SQL 字符串内单引号已按 `''` 转义，脚本可直接执行。
 
 7. **数据服务 SQL 自动执行写入数据库（CRITICAL — 零人工干预）**：
    * **[REQUIRED] 必须自动执行 SQL**：在生成完 `dataServiceSql/<page_code>.sql` 增量 SQL 后，**AI 必须直接通过数据库连接或终端命令行自动将该 SQL 脚本执行进数据库中**。绝对禁止要求用户手动复制。
+   * **[REQUIRED] 执行前必须通过 6.1 / 6.2 自检**：若 `vue_source` 正文缺失或 `req_params_json` 与 `:参数` 不一致，**禁止执行**，先修复 SQL 文件。
 
 8. **支持使用除 `lc-*` 以外的自定义组件（仅禁用 `lc-*` 低代码自定义组件）**：
    * 页面 UI 控件可使用标准 Element Plus 组件及项目中除 `lc-*` 前缀以外的其他自定义组件。**绝对禁止引入或引用 `lc-*` 自定义低代码组件**。
@@ -96,15 +201,15 @@ description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与
 9. **强制使用数据库实际表名与字段名，禁止臆想（CRITICAL — 最高优先级）**：
    * **核心原则**：所有表名来源于 `sys_lc_model_table.table_name`，所有字段名来源于 `sys_lc_model_column.column_name`。**AI 必须先查库，后写代码，不得基于需求描述或常识推测任何表名或字段名**。
    * **表单项（el-form）**：每一个 `el-form-item` 的 `prop`、`v-model` 绑定字段名，必须逐一与 `sys_lc_model_column` 查询结果核对，字段名零容差。
-   * **列表列（el-table-column）**：每一个 `prop` 字段名必须出现在 `sys_lc_model_column` 查询结果中，禁止写驼峰映射或别名猜测。
+   * **列表列（el-table-column）**：每一个 `prop` 字段名必须出现在 `sys_lc_model_column` 查询结果中，禁止写驼峰映射或别名猜测。**选项类字段（select / radio / checkbox-group / cascader / tree-select）禁止直接展示存库 id，必须通过 `getLabel` 转成 `label` 文本（见 3.1.2）**。
    * **数据服务 SQL**：SQL 中 `SELECT`、`WHERE`、`ORDER BY` 涉及的所有列名和表名，必须来自已查到的 `sys_lc_model_table` / `sys_lc_model_column` 记录，禁止凭经验拼写列名。
    * **[EXCEPTION INTERRUPT] 字段无法确认时**：若某需求描述中提到的字段在 `sys_lc_model_column` 中完全查不到对应记录，**必须停止该字段的编写，并在对话中提示用户**："⚠️ 字段 `xxx` 在模型列白名单中不存在，请确认字段名或在模型管理中补充该字段配置"，不得用猜测字段名替代。
 
-10. **无条件强制检测 `sys_app` 表与目标数据库确认规则（CRITICAL — G1 关卡，绝对禁止自主跳过）**：
-    * **[MANDATORY HARD STOP — 无条件首要步骤]**：在进行任何模型表/列定义等元数据查询之前，AI **必须无条件首先连接数据库执行 SQL 检测是否存在 `sys_app` 表**。
+10. **无条件强制检测 `sys_app` 表与目标数据库确认规则（CRITICAL — G1 关卡，流程绝对首步）**：
+    * **[MANDATORY HARD STOP — 收到指令后的第一个动作]**：AI **必须先完成 G1 数据库确认**，再进行 `pageList.md` 读取、元数据查询、写代码等任何后续步骤。
     * **[ZERO TOLERANCE FOR SKIPPING — 严禁自主跳过]**：**绝对禁止** AI 以“`folder_name` 为表名格式而非节点 ID”、“不在子应用中”、“只修改当前页面”等任何理由自行判断并跳过 `sys_app` 检测！所有页面（无论 `folder_name` 是纯数字还是字母表名如 `lc_tkgl`）均必须无例外地经历 `sys_app` 表存在性检测。
     * **判定与处理分支**：
-      - **未检测到 `sys_app` 表**：确认当前系统为单数据库环境，所有修改与 SQL 均在当前数据库中执行，在日志中记录“`[G1 关卡] 未检测到 sys_app 表，确认在当前数据库中执行`”，继续进入 G2。
+      - **未检测到 `sys_app` 表**：确认当前系统为单数据库环境，所有修改与 SQL 均在当前数据库中执行，在日志中记录“`[G1 关卡] 未检测到 sys_app 表，确认在当前数据库中执行`”，再进入 G0。
       - **检测到 `sys_app` 表**：表示系统包含多应用配置。AI **必须立即停止后续流程**（MANDATORY STOP），在日志中记录“`[G1 关卡] 检测到 sys_app 表`”，查询 `sys_app` 表获取应用与数据库连接列表，在对话中清晰列出供用户选择：“`检测到 sys_app 表，请确认本次操作具体针对哪个数据库：[1. xxx 2. yyy]`”。**必须等待用户在对话中做出明确选择后，方可使用用户指定的数据库连接继续后续查询与修改操作**。
 
 11. **新建页面专属样式优化重写规则（仅新建页面执行）**：
@@ -151,9 +256,24 @@ description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与
 
 ---
 
-### 第一步：定位页面模式与读取 `pageList.md`（🚨 门禁 G0）
+### 第一步：目标数据库确认（🚨 门禁 G1 — 绝对首步，先于一切）
 
-> **[G0 GATE]** 本步骤是流程的第一道强制门禁。AI 必须先执行以下检查，**通过 G0 后方可进入第二步**。
+> **[G1 GATE — BLOCKING]** 收到「一键编写」指令后，**本步骤是唯一允许的第一个动作**。  
+> **在用户明确确认目标数据库之前，禁止进入第二步及之后任何步骤**（含读取 pageList 并开工、查元数据、写 Vue、写 SQL、落盘、测试）。
+
+0. **无条件检测 `sys_app` 表（严禁以任何理由跳过）**：
+   * **必须无条件首先连接数据库**，检测 `sys_app` 表是否存在（绝对禁止根据 `folder_name` 是否为数字 ID 或字母表名进行推测或跳过！）：
+     - **未检测到 `sys_app`**：输出提示「`[G1 关卡] 未检测到 sys_app 表，确认在当前数据库中执行`」，记录后进入第二步。
+     - **检测到 `sys_app`**：输出提示「`[G1 关卡] 检测到 sys_app 表`」，**必须立即暂停（STOP）**，查询 `sys_app` 获取可选应用与数据库列表（子应用名称、`app_key`、数据库类型、数据库名、host 等），向用户展示：
+       「`[G1 BLOCKING] 请先确认本次修改针对哪个数据库：[1. xxx  2. yyy ...]`」
+       **必须等待用户在对话中明确选择后，才允许进入第二步！**
+   * **[G1 PASS — 记录 appKey]** 用户确认后，**必须记录**所选子应用的 `app_key` 与目标库连接信息，后续所有元数据查询、SQL 执行、浏览器测试 URL 均基于该确认结果。
+
+---
+
+### 第二步：定位页面模式与读取 `pageList.md`（🚨 门禁 G0）
+
+> **[G0 GATE]** **仅在 G1 通过后**执行。通过 G0 后方可进入第三步。
 
 1. **判断运行模式与提取文件夹名称**：
    * **单页模式**：读取当前活动文档路径，校验 `huidiandian-ui/src/views/pc/dynamic/` 路径合规性，提取 `<folder_name>` 与 `page_code`。
@@ -166,18 +286,13 @@ description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与
 
 ---
 
-### 第二步：智能查询数据库元数据与表匹配/容错校验（🚨 门禁 G1）
+### 第三步：在已确认的目标库中查询元数据与表匹配/容错校验
 
-> **[G1 GATE]** **在查询任何元数据/业务数据前必须无条件先通过 G1 门禁（检测 sys_app 并确认数据库）**。通过后进入本步骤。
-
-0. **无条件检测 sys_app 表（关卡 G1 — 严禁以任何理由跳过）[G1 GATE — BLOCKING]**：
-   * 在查询元数据与业务数据前，**必须无条件首先连接数据库执行 SQL，检测 `sys_app` 表是否存在**（绝对禁止根据 `folder_name` 是否为数字 ID 或字母表名进行推测或跳过！）：
-     - **未检测到 `sys_app`**：输出提示“`[G1 关卡] 未检测到 sys_app 表，确认在当前数据库中执行`”，继续进入 G2。
-     - **检测到 `sys_app`**：输出提示“`[G1 关卡] 检测到 sys_app 表`”，**必须立即暂停（STOP）**，查询 `sys_app` 表获取可选的应用与数据库列表，包含：子应用名称、appKey、数据库类型、数据库名、连接 host 等信息展示给用户：“`[G1 BLOCKING] 检测到 sys_app 表，请选择本次修改针对哪个数据库：[列表选项]`”。**必须在收到用户明确回复确认后，才允许进入 G2 执行后续操作！**
-   * **[G1 PASS — 记录 appKey]** 用户确认后，**必须将所选子应用的 `app_key` 记录下来**，用于构造后续浏览器测试时的正确 URL。使用该子应用数据库连接信息进行后续操作。
+> **前置条件**：G1（目标库已确认）+ G0（需求已提取）均已通过。  
+> 本步骤的所有查询**必须连接 G1 确认的目标数据库**，禁止连错库。
 
 1. **查询页面配置 (`sys_lc_page_source`)**：
-   * 根据 `page_code` 查询 `sys_lc_page_source` 表，获取基础字段。
+   * 根据 `page_code` 查询 `sys_lc_page_source` 表，获取基础字段（含页面 `id`，供数据服务 `page_id` 使用）。
 
 2. **智能查询模型表与列定义（关联优先 + 全表容错 + 不存在阻断）**：
    * **按 category_id 检索**：若 `<folder_name>` 是节点 ID，查询 `WHERE category_id = '<folder_name>'`。
@@ -187,9 +302,9 @@ description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与
 
 ---
 
-### 第三步：原生 Vue 代码实现与 API / SQL 数据服务整合（🚨 门禁 G2/G3）
+### 第四步：原生 Vue 代码实现与 API / SQL 数据服务整合（🚨 门禁 G2/G3）
 
-> **[G2 GATE]** 编写 Vue 代码前，必须已通过 G2（pageList.md 需求已提取 + 元数据白名单已查询）。
+> **[G2 GATE]** 编写 Vue 代码前，必须已通过 G1+G0，且元数据白名单已在目标库查询完成。
 > **[G3 GATE]** 编写 SQL 前，必须已通过 G3（所有表名/字段名已在白名单中确认）。
 
 #### 3.1 异步数据加载规范
@@ -301,7 +416,85 @@ onMounted(() => {
 | `props: { label: 'name', value: 'value' }` | `props: { label: 'label', value: 'id', children: 'children' }` |
 | 直接 `xxxOptions = res.data[0]`（单个根对象） | 取数组：`res.data` 或 `res.data[0].children` |
 
-#### 3.2 分页规范
+#### 3.1.2 列表页选项字段必须将 id 转成文本（CRITICAL）
+
+> **[CRITICAL]** 列表 `el-table` 中，凡 `component_type` 为 **单选 (`radio`)、下拉 (`select`/`options`)、复选 (`checkbox-group`)、级联 (`cascader`)、树选择 (`tree-select`)** 的列，**禁止直接展示存库的 id**，必须转成选项 `label` 文本后再显示。
+
+**适用控件类型**
+
+| `component_type` | 存库值形态 | 列表展示要求 |
+|---|---|---|
+| `select` / `options` / `radio` | 单个 id | 显示对应 `label` |
+| `checkbox-group` | id 数组或 JSON 字符串（如 `"[1,2]"`） | 多个 `label` 用逗号拼接 |
+| `cascader` / `tree-select` | 单个 id（叶子或节点） | 在树中递归查找后显示 `label` |
+
+**推荐方案（与低代码 Runtime `getLabel` 一致）：前端选项反查**
+
+1. `onMounted` 中先按 3.1.1 加载各选项字段的分类树数据到 `xxxOptions`。
+2. 列表列使用自定义插槽，调用 `getLabel(options, row.field)`，**禁止** `<el-table-column prop="status" />` 直接绑原始 id。
+
+```javascript
+/** 选项类字段判定 */
+const isOptionsField = (componentType) =>
+  ['select', 'options', 'cascader', 'tree-select', 'radio', 'checkbox-group'].includes(componentType);
+
+/** id → 文本（支持树节点、多选数组、JSON 字符串） */
+const getLabel = (options, value) => {
+  if (!options || options.length === 0 || value === undefined || value === null || value === '') return value;
+  let valArr = value;
+  if (typeof value === 'string' && value.startsWith('[') && value.endsWith(']')) {
+    try { valArr = JSON.parse(value); } catch { valArr = value; }
+  }
+  const resolve = (val) => {
+    const stack = [...options];
+    while (stack.length > 0) {
+      const node = stack.pop();
+      if (String(node.id !== undefined ? node.id : node.value) === String(val)) {
+        return node.label; // CategoryNode 展示字段固定为 label
+      }
+      if (node.children?.length) stack.push(...node.children);
+    }
+    return val; // 未匹配时回退原值，避免空白
+  };
+  if (Array.isArray(valArr)) return valArr.map(v => resolve(v)).join(', ');
+  return resolve(valArr);
+};
+```
+
+```html
+<!-- 普通文本列：可直接 prop -->
+<el-table-column prop="title" label="标题" />
+
+<!-- 选项列：必须用插槽 + getLabel，禁止直接展示 id -->
+<el-table-column prop="status" label="状态">
+  <template #default="{ row }">
+    {{ getLabel(statusOptions, row.status) }}
+  </template>
+</el-table-column>
+
+<el-table-column prop="tags" label="标签">
+  <template #default="{ row }">
+    {{ getLabel(tagsOptions, row.tags) }}
+  </template>
+</el-table-column>
+
+<el-table-column prop="category_id" label="分类">
+  <template #default="{ row }">
+    {{ getLabel(categoryIdOptions, row.category_id) }}
+  </template>
+</el-table-column>
+```
+
+**备选方案（自定义 SQL 列表）**：若列表走 `SysLcDataService`，可在 SQL 中 `LEFT JOIN sys_category_tree` 取 `node_name`，别名固定为 `字段名 + Name`（如 `statusName`），列直接绑 `prop="statusName"`。此时前端仍可不写 `getLabel`，但**同一列表禁止混用两种方案导致重复或漏转**。
+
+**常见错误（禁止）**
+
+| 错误 | 正确 |
+|---|---|
+| `<el-table-column prop="status" />` 直接显示数字 id | `#default` 中 `getLabel(statusOptions, row.status)` |
+| 只加载了筛选项、列表列未转文本 | 筛选项与列表列共用同一份 Options，列表必须 `getLabel` |
+| 多选只显示第一个 id | `getLabel` 对数组做 `join(', ')` |
+| 级联未递归 `children` | `getLabel` 必须 DFS/栈遍历整棵树 |
 
 * **是否分页根据需求描述决定**：需求中明确提到"列表"、"查询"、"表格"且数据量不确定时，默认启用分页；明确是"工作台"、"统计大屏"、"图表"等聚合展示场景时，不使用分页直接加载全量数据。
 * 启用分页时，统一使用如下参数结构：
@@ -389,8 +582,13 @@ onMounted(() => {
 - **主键 ID 规范**：新增 `sys_lc_data_service` 记录的 `INSERT` 语句中，主键 `id` 必须生成为 18-19 位数字雪花 ID（Snowflake ID），例如 `317975196424343552`，禁止使用 1、2 等自增小整数值。
 - **[CRITICAL — type 字段非默认值]** `sys_lc_data_service.type` 字段定义（见 `SysLcDataService.java`）：**`'1'` = 基于模型配置，`'2'` = 自定义 SQL 查询**。一键编写生成的数据服务全部为自定义 SQL 查询，**`type` 必须填 `'2'`，严禁盲目使用默认值 `'1'`**。
 - **[CRITICAL — page_id 必填]** 新增 `sys_lc_data_service` 记录时，**`page_id` 字段必须填入当前页面的 `sys_lc_page_source.id`**（通过 `SELECT id FROM sys_lc_page_source WHERE page_code = '<page_code>' AND terminal_type = 'pc'` 查询获取）。**`page_id` 为 NULL 的数据服务将无法在页面中正常调用**。
+- **[CRITICAL — custom_sql 与 req_params_json 必须完整]**：
+  - `custom_sql` 必须写入**完整业务 SQL 正文**，禁止空串、占位符、`SELECT 1`。
+  - `req_params_json` 必须为 JSON 数组，格式 `[{"name":"...","type":"...","required":true/false,"description":"..."}]`；`custom_sql` 中每个 `:参数名` **必须**在数组中有对应项。
+  - 无入参时才允许 `'[]'`，并注释说明「本服务无入参」。
+  - 完整列清单与模板见 **约束 6.2**。
 - **[CRITICAL — 表/子查询别名命名避坑规则]**：**绝对禁止使用以字母 `t` 结尾的单词作为表别名或子查询别名**（如严禁使用 `latest`、`result`、`list` 等）。因为低代码引擎 `normalizeDataServiceSql` 的正则在匹配 `t.列名 ... :参数` 时，会将以 `t` 结尾的别名（如 `latest.max_id` 中的 `lates` + `t.`）误判定为 `t.` 匹配，从而导致前端传递的入参名（如 `:nickName`）被引擎误改写为 `:max_id` 致使筛选参数失效！**推荐使用 `agg_row`、`sub_q`、`tbl` 等绝不以 `t` 结尾的别名**。
-- 入参使用 **`:参数名`** 命名参数写法（禁止 `#{param}`、禁止 `${}` 拼接）。
+- 入参使用 **`:参数名`** 命名参数写法（禁止 `#{param}`、禁止 `${}` 拼接），并同步写入 `req_params_json`。
 - 固定已知的表名、字段名**直接在 SQL 中硬编码**，禁止动态参数传表名/字段名（防 BadSqlGrammarException）。
 - `ORDER BY` 只使用确认存在的字段，避免用 `create_time` 等不确定列。
 - 业务表查询统一加 `del_flag = '0'` 条件。
@@ -408,6 +606,10 @@ onMounted(() => {
   WHERE t.del_flag = '0'
     AND (:deptId IS NULL OR t.dept_id = :deptId)
   ORDER BY t.sort_order ASC
+  ```
+  对应 `req_params_json`：
+  ```json
+  [{"name":"deptId","type":"Long","required":false,"description":"部门ID过滤，可空"}]
   ```
 
 #### 3.6 通用接口代码参考（前端调用模板）
@@ -496,7 +698,7 @@ const handleDelete = (row) => {
 ---
 
 
-### 第四步：文件落盘、SQL 自动执行与自定义组件抽取分析（🚨 门禁 G4）
+### 第五步：文件落盘、SQL 自动执行与自定义组件抽取分析（🚨 门禁 G4）
 
 > **[G4 GATE]** 页面源码落盘后，必须确保 SQL 已自动执行入库且组件思路文档已生成，方可通过 G4 进入第五步。
 
@@ -509,6 +711,12 @@ const handleDelete = (row) => {
 
 2. **SQL 写入 `dataServiceSql/<page_code>.sql` 并自动连接数据库执行（G4 核心动作）**：
    * 使用工具写入 `dataServiceSql/<page_code>.sql`，必须确保包含可直接执行的真实 `UPDATE sys_lc_page_source SET vue_source = '...'` 语句（严禁写成 SQL 注释 `--`）。
+   * **[G4 GATE — SQL 完整性强制自检]** 写文件后、执行前必须逐项核对 **约束 6.1 / 6.2**：
+     - `vue_source` 含完整 Vue 正文（含 `<template` / `<script` / `<style`），非空、非占位；
+     - 每条数据服务 INSERT 含完整 `custom_sql`；
+     - `req_params_json` 覆盖 `custom_sql` 中全部 `:参数名`；
+     - `type='2'`、`page_id` 为真实数字。
+     任一不通过 → **STOP**，修复后再执行。
    * **[G4 GATE — REQUIRED]** 通过终端或数据库客户端**自动**将该 SQL 脚本执行进数据库中，完成 `sys_lc_data_service` 与 `sys_lc_page_source` 的持久化同步。**SQL 未落库前禁止宣告"编写完成"**。
 
 3. **生成 `lowCodeComponents/` 自定义组件解构思路 Markdown 文档 [REQUIRED]**：
@@ -531,7 +739,7 @@ const handleDelete = (row) => {
 
 ---
 
-### 第五步：浏览器验证测试（🚨 门禁 G5 — BLOCKING，测试通过才可继续下一个页面）
+### 第六步：浏览器验证测试（🚨 门禁 G5 — BLOCKING，测试通过才可继续下一个页面）
 
 > **[G5 GATE — REQUIRED]** 每个页面的 Vue 代码与数据服务 SQL 落盘执行完成后，**必须立即启动浏览器测试**。测试全部通过后才可进入下一个页面的编写流程。批量模式下每个页面单独测试，不得跳过。
 
@@ -592,9 +800,9 @@ const handleDelete = (row) => {
 ## 检查清单 (Checklist)
 
 ### 门禁检查（Mandatory Gates）
-- [ ] **[G0]** 是否成功读取 `pageList.md` 并提取了目标页面的 `功能需求说明` 列完整内容？
-- [ ] **[G1]** 若为子应用页面，是否已查询主应用数据库 `sys_app` 表并将子应用列表展示给用户，且**等待用户明确确认了数据库后才继续**？
-- [ ] **[G2]** 编写 Vue 代码前，是否已确认 `pageList.md` 需求已读取且元数据白名单已查询？**是否未读取或参考任何已有 Vue 页面文件？**
+- [ ] **[G1 — 绝对首步]** 是否已先检测 `sys_app` 并完成目标数据库确认？用户未确认前是否**未**进入后续任何步骤？
+- [ ] **[G0]** G1 通过后，是否成功读取 `pageList.md` 并提取了目标页面的 `功能需求说明` 列完整内容？
+- [ ] **[G2]** 编写 Vue 代码前，是否已在**已确认的目标库**查询元数据白名单？**是否未读取或参考任何已有 Vue 页面文件？**
 - [ ] **[G3]** 生成 SQL 前，所有表名和字段名是否均已在元数据白名单中确认？
 - [ ] **[G4]** 数据服务 SQL 是否已自动执行写入数据库？`lowCodeComponents/` 组件思路文档是否已生成？
 - [ ] **[G5]** 是否已使用浏览器完成 T1-T5 全部测试且全部通过？
@@ -616,9 +824,13 @@ const handleDelete = (row) => {
 - [ ] **[数据服务绑定 page_id — 必填]** 新增的每条 `sys_lc_data_service` 记录，`page_id` 是否已设置为当前页面在 `sys_lc_page_source` 表中的 `id` 值？是否确认为非 NULL 且非错误页面 ID？
 - [ ] **[SQL 幂等性与页面同步]** SQL 脚本是否包含通过 `id` 和 `service_code` 双重匹配的 `DELETE FROM sys_lc_data_service WHERE id = ... AND code = ...` 预置清除语句？
 - [ ] **[页面源码 SQL 同步 — 严禁注释]** `dataServiceSql/<page_code>.sql` 中是否包含**可直接执行的 `UPDATE sys_lc_page_source SET vue_source = '...'` 真实语句**（严禁用 `--` 注释掉）？
+- [ ] **[vue_source 完整正文 — 零省略]** `vue_source` 是否为与本地 `.vue` 一致的完整源码（含 template/script/style），**未**使用空串、占位符或 `...` 截断？
+- [ ] **[数据服务 custom_sql 完整]** 每条 INSERT 的 `custom_sql` 是否为完整业务 SQL（非空、非 TODO/SELECT 1 占位）？
+- [ ] **[req_params_json 参数齐全]** `req_params_json` 是否为含 `name/type/required/description` 的 JSON 数组，且覆盖 `custom_sql` 中全部 `:参数名`？（无入参才允许 `'[]'`）
 - [ ] **[SQL 别名避坑 — 严禁 t 结尾]** 所有数据服务 SQL 中的表/子查询别名是否均**未以字母 t 结尾**（如未出现 `latest`、`result`、`list` 等，已使用 `agg_row`、`sub_q` 等），避免触发引擎 `normalizeDataServiceSql` 正则误改写参数名？
 - [ ] **[动态下拉框]** 所有 `el-select` 选项是否均通过 `v-for` 绑定 `onMounted` 动态请求的字典数据，无硬编码 `el-option`？
 - [ ] **[分类树取值格式]** 调用 `/system/categoryTree/tree` 后，选项是否按 `res.data?.[0]?.children || res.data || []` 取值？展示字段是否为 `item.label`、绑定值是否为 `item.id`（未误用 `name`/`node_name`/`value`）？
+- [ ] **[列表选项列 id→文本]** 列表中 select / radio / checkbox-group / cascader / tree-select 列是否均通过 `getLabel(options, row.field)`（或 SQL `字段名Name`）展示文本，**未直接显示原始 id**？
 - [ ] **[表单组件精准映射]** 编写表单项时，是否已严格根据 `sys_lc_model_column.component_type` 参照 `pc-element.js` 策略映射表选取对应的 Element Plus 或自定义组件？
 - [ ] **[禁止臆想 — 最高优先]** 代码中所有 `el-form-item prop`、`el-table-column prop`、SQL 列名是否**全部来自 `sys_lc_model_column` 查询结果**？有无任何凭猜测拼写的字段名？
 - [ ] **[禁止臆想 — 最高优先]** SQL 中的表名是否**全部来自 `sys_lc_model_table.table_name`**？有无自行推测的表名？
@@ -626,7 +838,7 @@ const handleDelete = (row) => {
 - [ ] **[禁止参考已有页面 — 唯一需求来源]** 编写页面代码时，是否**未**读取、参考、模仿或复制任何已有 Vue 页面结构？所有 UI 布局是否严格基于 `pageList.md` 的 `功能需求说明` 独立设计？
 - [ ] **[待办事项/消息提醒 — 仅查询]** 涉及待办事项或消息提醒功能时，是否仅从 `sys_message` 表查询数据并以列表形式展示？是否**未**添加任何读/未读标记、处理、办理、审批、删除、归档等业务操作功能？
 - [ ] **[页面跳转 — 查 sys_lc_page_source]** 页面中涉及跳转其他页面时，是否已查询 `sys_lc_page_source` 表获取真实页面清单进行匹配？是否**未**硬编码任何不存在或猜测的目标路径？找不到合适目标时是否已向用户提示？
-- [ ] **[无条件 sys_app 检测 — G1 关卡]** 是否在查库前无条件检测了 `sys_app` 表的存在性？有无凭 `folder_name` 格式（如表名/非数字 ID）擅自判定“不在子应用中”并跳过 G1 的情况？（若检测到 `sys_app` 表，是否已暂停并等待用户选择？）
+- [ ] **[无条件 sys_app 检测 — G1 绝对首步]** 是否在**任何其他步骤之前**已完成 `sys_app` 检测与目标库确认？有无先读 pageList/写代码再确认库？有无凭 `folder_name` 格式跳过 G1？（若检测到 `sys_app`，是否已暂停并等待用户选择？）
 - [ ] **[新建页面样式优化]** 页面功能编写完成后，若为新建页面，是否已根据页面需求对样式进行了优化重写？（已有页面是否保留了原有样式未做破坏性重写？）
 - [ ] **[浏览器测试 URL 拼接 — G1 联动]** 若为子应用页面，测试 URL 是否已拼接 `/app/{appKey}/dynamic/...` 前缀？`appKey` 是否与 G1 中 `sys_app` 查询结果一致（非猜测值）？
 - [ ] **[浏览器测试 — G5 BLOCKING]** 是否已使用 `browser_subagent` 完成 T1 到 T5 测试？
