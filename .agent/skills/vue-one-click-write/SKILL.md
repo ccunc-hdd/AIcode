@@ -1,6 +1,6 @@
 ---
 name: vue-one-click-write
-description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与批量构建）。当用户打开某个 Vue 前端文件（如 huidiandian-ui/src/views/pc/dynamic/.../xxx.vue）并提问"一键编写"，或者在对话中提出"批量编写 pageList.md 页面"时触发。本技能指导 AI 自动解析 Vue 文件路径或从 pageList.md 中解析批量页面路径与需求，前端文件路径严格固定必须在 huidiandian-ui/src/views/pc/dynamic/ 路径下（若文件夹名称为 ID，则自动查询 category_id 等于该 ID 的所有关联模型表与字段白名单；若未在 category_id 中匹配但全表 sys_lc_model_table 中存在亦可放行；若全表均不存在则中断并提示"表不存在"；若文件不存在则按路径自动创建），若未检测到 pageList.md 则立即向用户进行异常提示并中断流程。当涉及到修改子应用页面时，在查询数据库元数据前必须先与用户确认具体访问哪个子应用数据库（可查询主应用数据库 sys_app 表获取列表供选择）。连接数据库查询 sys_lc_page_source 页面配置与 sys_lc_model_column 物理表结构白名单（编写表单时参照 pc-element.js 规范根据字段 component_type 动态绑定 Element Plus 及自定义组件），优先复用系统自带 API，无匹配时使用 SysLcDataService 编写 SQL（支持多数据服务 SQL 组合），完全使用 Vue 3、Element Plus 及除 lc-* 以外的自定义组件（不依赖 lc-* 自定义低代码组件）实现增删改查、表单、图表与业务交互，落盘 Vue 页面源码并将新增/修改的数据服务 SQL 同步写回至 dataServiceSql/<page_code>.sql 文件中，同时自动直接连接数据库执行该 SQL 脚本完成持久化；编写完成后汇总抽取可复用的组件实现思路并输出至 lowCodeComponents/ 目录下的 md 文档中（仅记录思路，不直接实现）；最后必须打开页面，通过 browser_subagent 进行真实模拟操作验证，确保所有功能点测试通过后才算完成。
+description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与批量构建）。当用户打开某个 Vue 前端文件（如 huidiandian-ui/src/views/pc/dynamic/.../xxx.vue）并提问"一键编写"，或者在对话中提出"批量编写 pageList.md 页面"时触发。本技能指导 AI 自动解析 Vue 文件路径或从 pageList.md 中解析批量页面路径与需求，前端文件路径严格固定必须在 huidiandian-ui/src/views/pc/dynamic/ 路径下（若文件夹名称为 ID，则自动查询 category_id 等于该 ID 的所有关联模型表与字段白名单；若未在 category_id 中匹配但全表 sys_lc_model_table 中存在亦可放行；若全表均不存在则中断并提示"表不存在"；若文件不存在则按路径自动创建），若未检测到 pageList.md 则立即向用户进行异常提示并中断流程。当涉及到修改子应用页面时，在查询数据库元数据前必须先与用户确认具体访问哪个子应用数据库（可查询主应用数据库 sys_app 表获取列表供选择）。连接数据库查询 sys_lc_page_source 页面配置与 sys_lc_model_column 物理表结构白名单（编写表单时参照 pc-element.js 规范根据字段 component_type 动态绑定 Element Plus 及自定义组件），优先复用系统自带 API，无匹配时使用 SysLcDataService 编写 SQL（支持多数据服务 SQL 组合），完全使用 Vue 3、Element Plus 及除 lc-* 以外的自定义组件（不依赖 lc-* 自定义低代码组件）实现增删改查、表单、图表与业务交互，落盘 Vue 页面源码并将新增/修改的数据服务 SQL 同步写回至 dataServiceSql/<page_code>.sql 文件中，同时自动直接连接数据库执行该 SQL 脚本完成持久化；编写完成后汇总抽取可复用的组件实现思路并输出至 lowCodeComponents/ 目录下的 md 文档中（仅记录思路，不直接实现）；最后必须根据 G1 门禁选择的子系统拼接正确浏览器地址（主应用直接使用 pageList.md 地址，子应用拼接 /app/{appKey}/dynamic/ 前缀），通过 browser_subagent 进行真实模拟操作验证，确保所有功能点测试通过后才算完成。
 ---
 
 # 原生 Vue AI一键编写 Skill 指引 (vue-one-click-write)
@@ -174,10 +174,10 @@ description: 用于"一键编写原生 Vue 页面"模式（支持单页编辑与
 0. **确认子应用数据库（若涉及到子应用页面修改）[G1 GATE — BLOCKING]**：
    * **[G1 强制执行序列]** 若当前页面为子应用页面，**必须按以下顺序执行，不得跳步**：
      1. 读取项目 `application.yml` 配置，获取**主应用数据库**连接信息。
-     2. 连接**主应用数据库**，执行 `SELECT * FROM sys_app` 查询所有子应用信息。
-     3. 将查询结果**完整展示给用户**，包含：子应用名称、数据库类型、数据库名、连接host等关键信息。
+     2. 连接**主应用数据库**，执行 `SELECT app_key, app_name, db_url, db_username FROM sys_app` 查询所有子应用信息。
+     3. 将查询结果**完整展示给用户**，包含：子应用名称、appKey、数据库URL等关键信息。
      4. **[BLOCKING]** **等待用户明确用文字回复确认**具体使用哪个子应用数据库。**用户未确认前，绝对禁止执行任何下一步的元数据查询和业务数据操作**。
-   * **[G1 PASS]** 用户确认后，使用该子应用数据库连接信息进行后续操作。
+   * **[G1 PASS — 记录 appKey]** 用户确认后，**必须将所选子应用的 `app_key` 记录下来**，用于构造后续浏览器测试时的正确 URL。使用该子应用数据库连接信息进行后续操作。
 
 1. **查询页面配置 (`sys_lc_page_source`)**：
    * 根据 `page_code` 查询 `sys_lc_page_source` 表，获取基础字段。
@@ -422,10 +422,32 @@ const handleDelete = (row) => {
 
 > **[G5 GATE — REQUIRED]** 每个页面的 Vue 代码与数据服务 SQL 落盘执行完成后，**必须立即启动浏览器测试**。测试全部通过后才可进入下一个页面的编写流程。批量模式下每个页面单独测试，不得跳过。
 
-使用 `browser_subagent` 工具打开页面并模拟真实操作。**前置准备**：测试前先检查浏览器 URL，若处于未登录状态或重定向到了 `/login`，先自动输入测试账号进行登录，获得 Token 鉴权后再跳转至 `pageList.md` 中对应的目标 `文件访问网址` 展开测试。测试步骤如下：
+使用 `browser_subagent` 工具打开页面并模拟真实操作。**前置准备**：测试前先检查浏览器 URL，若处于未登录状态或重定向到了 `/login`，先自动输入测试账号进行登录，获得 Token 鉴权后再打开目标页面展开测试。
+
+#### 浏览器测试 URL 构造规则（CRITICAL — 必须正确拼接子应用路径）
+
+> **[G1 联动]** 页面 URL 的构造取决于 G1 门禁是否触发（是否为子应用页面）：
+
+**情况 A：主应用页面（未触发 G1）**
+- URL 直接使用 `pageList.md` 中该页面的 `文件访问网址` 列值。
+- 格式：`http://localhost/dynamic/{categoryId}/{pageCode}`
+
+**情况 B：子应用页面（G1 已通过，已选择子应用数据库）**
+- **[CRITICAL]** URL **不能**直接使用 `pageList.md` 中的 `文件访问网址`，必须按以下规则拼接子应用前缀：
+- 格式：`http://localhost/app/{appKey}/dynamic/{categoryId}/{pageCode}`
+- 其中：
+  - `{appKey}` = G1 步骤中用户选择的子应用在 `sys_app` 表中的 `app_key` 字段值（**必须与 G1 查询结果一致，严禁猜测**）
+  - `{categoryId}` = 页面路径的 `folder_name`（从 `pageList.md` 的 `文件路径地址` 列提取）
+  - `{pageCode}` = `pageList.md` 中该页面的 `文件物理名`（去掉 `.vue` 后缀）
+- **示例**：若 G1 选择了 `app_key = 'cfuqr1'`，页面路径为 `337980452260417536/ptglygzmh_3025_0.vue`，则测试 URL 为：
+  ```
+  http://localhost/app/cfuqr1/dynamic/337980452260417536/ptglygzmh_3025_0
+  ```
+
+测试步骤如下：
 
 **T1 页面可访问性（必测）**
-- 打开页面路由（来自 `pageList.md` 的`文件访问网址`列），确认页面**正常渲染，无白屏、无控制台报错**。
+- 打开上述构造的正确页面路由，确认页面**正常渲染，无白屏、无控制台报错**。
 - 若页面有 `v-loading`，确认加载结束后 loading 状态正常消失。
 
 **T2 列表数据加载（有列表时必测）**
@@ -492,6 +514,7 @@ const handleDelete = (row) => {
 - [ ] **[页面跳转 — 查 sys_lc_page_source]** 页面中涉及跳转其他页面时，是否已查询 `sys_lc_page_source` 表获取真实页面清单进行匹配？是否**未**硬编码任何不存在或猜测的目标路径？找不到合适目标时是否已向用户提示？
 - [ ] **[子应用数据库确认]** 若修改的是子应用页面，是否已通过查询主应用数据库 `sys_app` 表获取列表，将列表展示给用户，并**等待用户明确选择确认后才继续**？
 - [ ] **[新建页面样式优化]** 页面功能编写完成后，若为新建页面，是否已根据页面需求对样式进行了优化重写？（已有页面是否保留了原有样式未做破坏性重写？）
+- [ ] **[浏览器测试 URL 拼接 — G1 联动]** 若为子应用页面，测试 URL 是否已拼接 `/app/{appKey}/dynamic/...` 前缀？`appKey` 是否与 G1 中 `sys_app` 查询结果一致（非猜测值）？
 - [ ] **[浏览器测试 — G5 BLOCKING]** 是否已使用 `browser_subagent` 完成 T1 到 T5 测试？
 - [ ] **[浏览器测试 — G5 BLOCKING]** 测试中发现的 Bug 是否已修复并重新验证通过？
 - [ ] **[浏览器测试 — G5 BLOCKING]** 确认测试通过后才继续下一个页面？
