@@ -622,7 +622,7 @@ public class SkillRunService {
                 + "页面名称: " + page.getPageName() + "\n"
                 + "页面主表: " + (page.getModelTableName() != null ? page.getModelTableName() : "-") + "\n\n"
                 + "可用元数据（物理表及物理列白名单）:\n" + metadata + "\n\n"
-                + "Vue 页面源码:\n" + truncate(vueSource, 60000);
+                + "Vue 页面源码:\n" + vueSource;
 
         String result = generate(systemPrompt, userPrompt, "skill-s2-design", 0);
         return parseServiceDesigns(result);
@@ -714,7 +714,7 @@ public class SkillRunService {
                     && attempt <= maxLlmRetry; attempt++) {
                 sseHelper.sendProgress(emitter, "info",
                         "  SQL 校验失败（第 " + attempt + "/" + maxLlmRetry + " 次修复）: "
-                                + truncate(validateResult, 500));
+                                + validateResult);
                 sql = repairSqlForDesign(page, code, name, purpose, kind, metadata, sql, validateResult);
                 if (StringUtils.isEmpty(sql)) {
                     break;
@@ -723,7 +723,7 @@ public class SkillRunService {
             }
             if (!LowcodeAgentConstants.SQL_VALIDATE_SUCCESS.equals(validateResult)) {
                 sseHelper.sendProgress(emitter, "warning",
-                        "  SQL 校验失败，跳过该服务（不落库）: " + truncate(validateResult, 500));
+                        "  SQL 校验失败，跳过该服务（不落库）: " + validateResult);
                 continue;
             }
             SysLcDataService service = new SysLcDataService();
@@ -794,7 +794,7 @@ public class SkillRunService {
                 + "类型: " + (kind != null ? kind : "list") + "\n"
                 + "页面主表: " + (page.getModelTableName() != null ? page.getModelTableName() : "-") + "\n\n"
                 + "可用元数据（物理表及物理列白名单）:\n" + metadata + "\n\n"
-                + "校验错误信息:\n" + truncate(validateError, 3000) + "\n\n"
+                + "校验错误信息:\n" + validateError + "\n\n"
                 + "当前（有错）SQL:\n" + brokenSql;
 
         return generate(systemPrompt, userPrompt, "skill-s3-sql-repair-" + code, 1);
@@ -981,7 +981,7 @@ public class SkillRunService {
         for (SysLcDataService s : services) {
             serviceList.append("- ").append(s.getCode()).append("（").append(s.getName()).append("）")
                     .append("\n  调用: POST /api/lc/data-service/").append(s.getCode())
-                    .append("\n  SQL: ").append(truncate(s.getCustomSql(), 2000)).append("\n");
+                    .append("\n  SQL: ").append(s.getCustomSql()).append("\n");
         }
         // 物理字段白名单 + 静态字段名→真实物理列 程序化映射提示（用户要求：从模块表/字段表取真实字段名替换）
         String fieldHint = buildFieldMappingHint(page, vueSource, metadata);
@@ -1029,7 +1029,7 @@ public class SkillRunService {
                 + "页面主表: " + (page.getModelTableName() != null ? page.getModelTableName() : "-") + "\n\n"
                 + "可用的数据服务清单:\n" + serviceList + "\n"
                 + "物理字段白名单与字段名映射:\n" + fieldHint + "\n"
-                + "原 Vue 源码:\n" + truncate(vueSource, 90000);
+                + "原 Vue 源码:\n" + vueSource;
 
         sseHelper.sendProgress(emitter, "info", "S5 正在调用大模型改写页面源码（耗时较长）...");
         String newVue = generate(systemPrompt, userPrompt, "skill-s5-vue", 0);
@@ -1047,7 +1047,7 @@ public class SkillRunService {
         int maxRepair = 2;
         for (int attempt = 1; !LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(validate) && attempt <= maxRepair; attempt++) {
             sseHelper.sendProgress(emitter, "warning",
-                    "S5 Vite 校验失败（第 " + attempt + "/" + maxRepair + " 次修复）: " + truncate(validate, 500));
+                    "S5 Vite 校验失败（第 " + attempt + "/" + maxRepair + " 次修复）: " + validate);
             cleaned = repairVueSource(cleaned, validate, page, serviceList, emitter, attempt);
             if (StringUtils.isEmpty(cleaned)) {
                 break;
@@ -1056,7 +1056,7 @@ public class SkillRunService {
             validate = buildServiceClient.validateVueSource(cleaned);
         }
         if (!LowcodeBuildServiceClient.VALIDATE_SUCCESS.equals(validate)) {
-            sseHelper.sendProgress(emitter, "warning", "S5 Vite 校验未通过，保留原页面源码: " + truncate(validate, 300));
+            sseHelper.sendProgress(emitter, "warning", "S5 Vite 校验未通过，保留原页面源码: " + validate);
             return vueSource;
         }
         sseHelper.sendProgress(emitter, "info", "S5 Vite 校验通过，页面源码已更新。");
@@ -1073,8 +1073,8 @@ public class SkillRunService {
                 + "只输出修复后的完整 Vue 源码，禁止 markdown 围栏、禁止解释文字。";
         String repairUser = "页面编码: " + page.getPageCode() + "\n"
                 + "可用的数据服务清单:\n" + serviceList + "\n\n"
-                + "Vite 编译报错:\n" + truncate(validateError, 3000) + "\n\n"
-                + "当前（有错）Vue 源码:\n" + truncate(brokenVue, 90000);
+                + "Vite 编译报错:\n" + validateError + "\n\n"
+                + "当前（有错）Vue 源码:\n" + brokenVue;
         sseHelper.sendProgress(emitter, "info", "S5 正在自动修复页面源码（第 " + attempt + " 次）...");
         return generate(repairSystem, repairUser, "skill-s5-repair-" + attempt, attempt);
     }
@@ -1108,12 +1108,5 @@ public class SkillRunService {
                     content != null ? content.length() : 0);
         }
         return content;
-    }
-
-    private String truncate(String text, int max) {
-        if (text == null) {
-            return "";
-        }
-        return text.length() <= max ? text : text.substring(0, max) + "\n…(已截断)";
     }
 }
