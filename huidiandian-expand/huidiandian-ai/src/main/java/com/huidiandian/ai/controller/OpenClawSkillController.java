@@ -1,0 +1,62 @@
+package com.huidiandian.ai.controller;
+
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import com.huidiandian.ai.domain.vo.OpenClawTaskReqVo;
+import com.huidiandian.ai.domain.vo.SkillRunReqVo;
+import com.huidiandian.ai.service.openclaw.OpenClawSkillService;
+import com.huidiandian.common.annotation.RateLimiter;
+import com.huidiandian.common.core.controller.BaseController;
+import com.huidiandian.common.core.domain.AjaxResult;
+import com.huidiandian.common.enums.LimitType;
+
+/**
+ * 本机 OpenClaw（龙虾）技能执行控制器（独立实现，不复用 SkillRunController）。
+ *
+ * <p>前端点击「AI 静态转动态（OpenClaw）」按钮后调用 {@code /ai/openclaw/run}，
+ * 后端请求本机 OpenClaw 智能体，在项目中按 lowcode-static-to-dynamic SKILL.md
+ * 执行静态转动态，返回调整后的页面源码与修改清单，全程 SSE 实时汇报进度；
+ * {@code /ai/openclaw/cancel} 支持手动结束执行。</p>
+ *
+ * @author huidiandian
+ */
+@RestController
+@RequestMapping("/ai/openclaw")
+public class OpenClawSkillController extends BaseController {
+
+    @Autowired
+    private OpenClawSkillService openClawSkillService;
+
+    @Value("${ai.agent.sse-timeout-ms:1200000}")
+    private long sseTimeoutMs;
+
+    /**
+     * 启动 OpenClaw 技能执行（SSE 流式，text/event-stream）
+     *
+     * @param vo 请求参数（templateId + 当前页面 vueSource）
+     * @return SSE 流
+     */
+    @RateLimiter(time = 60, count = 10, limitType = LimitType.DEFAULT)
+    @PostMapping(value = "/run", produces = "text/event-stream")
+    public SseEmitter run(@RequestBody SkillRunReqVo vo) {
+        SseEmitter emitter = new SseEmitter(sseTimeoutMs);
+        return openClawSkillService.run(vo, emitter);
+    }
+
+    /**
+     * 手动结束执行（支持多人同时请求：优先按 taskId 精确取消，未传则取消该页面全部任务）
+     *
+     * @param vo 请求参数（templateId 必填，taskId 可选）
+     * @return 结果
+     */
+    @PostMapping("/cancel")
+    public AjaxResult cancel(@RequestBody OpenClawTaskReqVo vo) {
+        return openClawSkillService.cancel(vo);
+    }
+}

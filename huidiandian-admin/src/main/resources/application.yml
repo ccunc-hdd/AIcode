@@ -353,6 +353,40 @@ ai:
   page-optimize:
     output-mode: full
 
+# 本机 OpenClaw（龙虾）智能体配置：AI 静态转动态（OpenClaw）按钮使用
+# 后端通过 OpenAI 兼容端点 /v1/chat/completions 调用本机 OpenClaw（与 openclaw agent 同路径的完整智能体能力），
+# 由其按 SKILL.md 执行静态转动态并生成后台代码
+openclaw:
+  # OpenClaw 服务地址（Gateway 默认 18789 端口）
+  base-url: http://127.0.0.1:18789
+  # 调用路径（OpenClaw 官方 OpenAI 兼容端点，需在 openclaw.json 中启用 gateway.http.endpoints.chatCompletions.enabled=true）
+  chat-path: /v1/chat/completions
+  # OpenClaw Gateway 认证令牌（取本机 openclaw.json 的 gateway.auth.token；未启用鉴权留空）
+  api-key: 6fd3e303f3d2e062d1652af26b1f0573b27f13e4d61fc4d6
+  # 目标 OpenClaw 智能体 ID（本机 openclaw.json 仅配置默认智能体 agents.defaults，不指定即路由默认；如需指定再填）
+  agent-id: ''
+  # 模型标识（OpenClaw 将 model 视为智能体路由目标：openclaw/default 路由默认智能体，openclaw:<agentId> 指定智能体）
+  model: openclaw/default
+  # 要执行的 SKILL.md 绝对路径（lowcode-static-to-dynamic 静态转动态技能）
+  # 本机 Windows 示例: Z:/work/code/base-ry/base-ry/.claude/skills/lowcode-static-to-dynamic/SKILL.md
+  # 服务器 Linux 示例: /home/huidiandian/base-ry/.claude/skills/lowcode-static-to-dynamic/SKILL.md
+  skill-path: Z:/work/code/base-ry/base-ry/.claude/skills/lowcode-static-to-dynamic/SKILL.md
+  # 项目根目录（任务文件落盘与后台代码生成位置）
+  # 本机 Windows 示例: Z:/work/code/base-ry/base-ry
+  # 服务器 Linux 示例: /home/huidiandian/base-ry
+  project-dir: Z:/work/code/base-ry/base-ry
+  # HTTP 超时（秒）：OpenClaw 执行耗时较长（静态转动态 + 生成后台代码可达 30-60 分钟），超时按长任务放宽
+  connect-timeout-seconds: 15
+  read-timeout-seconds: 1800
+  write-timeout-seconds: 60
+  call-timeout-seconds: 3600
+  # 任务专用线程池：决定多人同时请求的并发上限（max + queue 为可同时排队总数），按机器配置调整
+  executor:
+    core-pool-size: 4
+    max-pool-size: 8
+    queue-capacity: 16
+    keep-alive-seconds: 300
+
 # 阿里云 AI 服务配置
 aliyun:
   ai:

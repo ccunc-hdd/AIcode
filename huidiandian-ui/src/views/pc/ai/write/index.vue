@@ -112,6 +112,8 @@
           <SkillStaticToDynamic v-if="currentStep === 2" :page="form" @success="handleSkillSuccess" />
           <!-- CLI Agent（服务器 Claude Code：submit + SSE 日志） -->
           <CliAgentTask v-if="currentStep === 2" :page="form" @success="handleSkillSuccess" />
+          <!-- AI 静态转动态（本机 OpenClaw） -->
+          <OpenClawSkillStaticToDynamic v-if="currentStep === 2" :page="form" @success="handleSkillSuccess" />
           <template v-if="optimizeStaging.phase === 'diffReview' && !historyDiffViewing">
             <el-button type="success" @click="acceptOptimizeChanges">采纳修改</el-button>
             <el-button type="danger" plain @click="rejectOptimizeChanges">放弃修改</el-button>
@@ -1191,6 +1193,7 @@ import DataServiceSqlDiffDialog from '@/components/lowCode/DataServiceSqlDiffDia
 import DataServiceRollbackDialog from '@/components/lowCode/DataServiceRollbackDialog.vue';
 import SkillStaticToDynamic from './components/SkillStaticToDynamic.vue';
 import CliAgentTask from './components/CliAgentTask.vue';
+import OpenClawSkillStaticToDynamic from './components/OpenClawSkillStaticToDynamic.vue';
 import { usePageOptimize } from '@/composables/usePageOptimize';
 import { extractVueTemplateCode, extractElementAt } from '@/composables/useBlockTags';
 import { useRoute, useRouter } from 'vue-router';
