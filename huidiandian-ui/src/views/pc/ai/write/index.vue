@@ -110,6 +110,8 @@
           </el-button>
           <!-- AI 静态转动态 -->
           <SkillStaticToDynamic v-if="currentStep === 2" :page="form" @success="handleSkillSuccess" />
+          <!-- CLI Agent（服务器 Claude Code：submit + SSE 日志） -->
+          <CliAgentTask v-if="currentStep === 2" :page="form" @success="handleSkillSuccess" />
           <template v-if="optimizeStaging.phase === 'diffReview' && !historyDiffViewing">
             <el-button type="success" @click="acceptOptimizeChanges">采纳修改</el-button>
             <el-button type="danger" plain @click="rejectOptimizeChanges">放弃修改</el-button>
@@ -1188,6 +1190,7 @@ import MonacoEditor from '@/components/lowCode/MonacoEditor.vue';
 import DataServiceSqlDiffDialog from '@/components/lowCode/DataServiceSqlDiffDialog.vue';
 import DataServiceRollbackDialog from '@/components/lowCode/DataServiceRollbackDialog.vue';
 import SkillStaticToDynamic from './components/SkillStaticToDynamic.vue';
+import CliAgentTask from './components/CliAgentTask.vue';
 import { usePageOptimize } from '@/composables/usePageOptimize';
 import { extractVueTemplateCode, extractElementAt } from '@/composables/useBlockTags';
 import { useRoute, useRouter } from 'vue-router';
@@ -2843,7 +2846,7 @@ function handleRunConvertFromWizard() {
   handleRunConvert();
 }
 
-/** 技能点执行成功回调：刷新页面源码与数据服务列表（由 SkillStaticToDynamic 组件触发） */
+/** 技能点 / CLI Agent 成功回调：刷新页面源码与数据服务列表 */
 function handleSkillSuccess() {
   if (form.value.id) {
     loadData(form.value.id);

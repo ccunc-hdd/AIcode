@@ -68,3 +68,6 @@ Thumbs.db
 .scratch/
 .ua/
 
+# 部署密钥（仅提交 .env.example）
+deploy/ai-agent/.env
+

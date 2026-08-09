@@ -27,7 +27,7 @@
                                │ Anthropic API
                   ┌────────────▼────────────┐
                   │  LiteLLM Proxy (4000)    │
-                  │  /anthropic 端点          │
+                  │  /v1/messages 端点        │
                   │  协议转换 + 统一代理       │
                   └────────────┬────────────┘
                                │ OpenAI 格式
@@ -45,7 +45,7 @@
 |------|------|--------|
 | **Java 后端** | 页面锁校验（独立 Redis）、通过 ProcessBuilder 调用 CLI、解析 exit code、回调通知前端 | 不直接操作模型 API |
 | **工作容器** | Claude Code CLI 加载挂载的源码，执行 skill 指令 + prompt，生成代码/SQL 直接落盘 | 不分配锁、不管理队列 |
-| **LiteLLM** | `/anthropic` 端点接收 Claude Code 请求，统一代理转发至 DeepSeek/自建模型 | 不执行业务逻辑 |
+| **LiteLLM** | `/v1/messages` 端点接收 Claude Code 请求，统一代理转发至 DeepSeek/自建模型 | 不执行业务逻辑 |
 | **Agent Redis** | 分布式页面锁 + 任务状态追踪，与项目业务 Redis 物理隔离 | — |
 
 ---
@@ -55,7 +55,8 @@
 1. **CLI 调用代替 Web Agent 链**：放弃 OpenHands + OpenClaw 的多层 HTTP 转发。Java 通过 ProcessBuilder 直接执行 `claude` 命令，3 个容器解决全部问题，故障面大幅缩小。
 2. **去 Git 化 + CLI 原生操作**：放弃 Gitea / Git 分支管理。Docker 容器通过 Bind Mount 直接映射宿主机源码，Claude Code CLI 原地读写文件。
 3. **原生 skill 体系**：Claude Code CLI 天然支持 CLAUDE.md、skill 文件、MCP 工具、subagent，与项目已有的 `.claude/skills/`、`.agent/skills/` 目录无缝对接。
-4. **LiteLLM 统一 LLM 接入**：提供 `/anthropic` 端点供 Claude Code 调用，同时支持 DeepSeek API 直连和自建模型的 OpenAI ↔ Anthropic 协议转换。
+4. **LiteLLM 统一 LLM 接入**：提供 `/v1/messages` 端点供 Claude Code 调用，同时支持 DeepSeek API 直连和自建模型的 OpenAI ↔ Anthropic 协议转换。
+   > 注意区分：LiteLLM 的 `/anthropic/*` 是**透传**端点，会把请求原样转发到 `api.anthropic.com`，不做协议转换。做转换的是根路径下的 `/v1/messages`，因此 `ANTHROPIC_BASE_URL` 只能填到根路径。
 5. **独立 Redis + Lettuce Lua 脚本的页面级隔离队列**：
    - Agent 专用 Redis 实例（`6380`），与项目业务 Redis（`6379`）物理隔离。
    - 使用项目既有的 `RedisTemplate` + Lua 脚本，不引入额外依赖。
@@ -91,7 +92,8 @@ services:
     networks:
       - ai-agent-net
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:4000/health"]
+      # 镜像内无 curl，用自带 python 探活；/health 需鉴权，改用 /health/liveliness
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:4000/health/liveliness')"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -122,8 +124,9 @@ services:
     container_name: claude-code-worker
     restart: unless-stopped
     environment:
-      # 指向 LiteLLM 的 /anthropic 端点
-      - ANTHROPIC_BASE_URL=http://litellm:4000/anthropic
+      # 指向 LiteLLM 根路径：其 /v1/messages 做 Anthropic → 后端模型的协议转换。
+      # 不能用 /anthropic，那是透传到 api.anthropic.com 的 passthrough 端点。
+      - ANTHROPIC_BASE_URL=http://litellm:4000
       - ANTHROPIC_AUTH_TOKEN=${LITELLM_MASTER_KEY}
       - ANTHROPIC_MODEL=deepseek-v4-pro
       - ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4-pro
@@ -167,13 +170,19 @@ FROM node:22-bookworm-slim
 RUN npm install -g @anthropic-ai/claude-code
 
 # 安装数据库客户端（Agent 直连数据库落库 SQL）
+# Debian bookworm 无 mysql-client 包，default-mysql-client 提供兼容的 mysql 命令
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    mysql-client \
+    default-mysql-client \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /workspace
+
+# Claude Code 禁止 root 使用 --dangerously-skip-permissions，改用基础镜像自带的 node 用户
+USER node
 ```
+
+> `USER node` 不可省略。容器默认以 root 运行，而 Claude Code 会拒绝 root 身份下的 `--dangerously-skip-permissions`，直接报错退出。声明后 `docker exec` 默认即以 `node`（uid 1000）执行，Java 侧无需附加 `-u` 参数。
 
 **联网环境构建命令：**
 
@@ -198,6 +207,22 @@ model_list:
       api_base: https://api.deepseek.com
       timeout: 600
 
+  # 与 compose 中 ANTHROPIC_MODEL / ANTHROPIC_DEFAULT_* 对齐的别名，缺失会导致模型找不到
+  - model_name: deepseek-v4-pro
+    litellm_params:
+      model: deepseek/deepseek-chat
+      api_key: os.environ/DEEPSEEK_API_KEY
+      api_base: https://api.deepseek.com
+      timeout: 600
+
+  # flash 暂映射到 deepseek-chat；若后续有官方 flash/轻量模型 ID，可在此替换
+  - model_name: deepseek-v4-flash
+    litellm_params:
+      model: deepseek/deepseek-chat
+      api_key: os.environ/DEEPSEEK_API_KEY
+      api_base: https://api.deepseek.com
+      timeout: 600
+
   # 自建模型示例（通过 LiteLLM 做 OpenAI → Anthropic 协议转换）
   # - model_name: local-qwen
   #   litellm_params:
@@ -209,10 +234,11 @@ model_list:
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY
 
-# /anthropic 端点路由：Claude Code 的 Anthropic 格式请求 → 转发给 DeepSeek 或其他后端
 router_settings:
   anthropic_endpoint: true
 ```
+
+> `/v1/messages` 是 LiteLLM 原生提供的 Anthropic 协议入口，Claude Code 请求经此转换后发往 `model_list` 中匹配的后端。
 
 ### 4.2 环境变量 (`.env`)
 
@@ -749,7 +775,8 @@ public class AgentMonitorController {
 
 ```bash
 # --output-format stream-json 会逐行输出结构化 JSON 事件流
-claude -p "..." --output-format stream-json --max-turns 50 --dangerously-skip-permissions
+# -p 模式下 stream-json 必须搭配 --verbose，否则 CLI 直接报错退出
+claude -p "..." --output-format stream-json --verbose --max-turns 50 --dangerously-skip-permissions
 ```
 
 每行输出示例：
@@ -833,7 +860,8 @@ private void executeClaudeTask(String taskId, String appKey, String pageCode,
             "-w", workDir,
             containerName,
             "claude", "-p", prompt,
-            "--output-format", "stream-json",   // ← 改为流式输出
+            // ← 改为流式输出；-p 模式下 stream-json 必须搭配 --verbose
+            "--output-format", "stream-json", "--verbose",
             "--max-turns", "50",
             "--dangerously-skip-permissions"
     );
@@ -1005,7 +1033,7 @@ async function startAgentTask(appKey, pageCode, vuePath, taskType) {
 前端 EventSource ──订阅──▶ GET /api/agent/task/{taskId}/logs
                                    │ SseEmitter 挂起等待推送
 
-Java ProcessBuilder ──执行──▶ docker exec claude-code-worker claude --output-format stream-json
+Java ProcessBuilder ──执行──▶ docker exec claude-code-worker claude --output-format stream-json --verbose
                                    │ stdout 逐行输出 JSON
 虚拟线程 logThread ──逐行读──▶ parseStreamJsonToReadable(line)
                                    │ 解析为可读文本
@@ -1047,7 +1075,7 @@ SseEmitter.send(event:done) ──▶ 前端显示"✅ 任务完成"，source.cl
 4. **校验服务**：
    ```bash
    docker compose ps
-   curl http://localhost:4000/health                          # LiteLLM
+   curl http://localhost:4000/health/liveliness               # LiteLLM（/health 需带 master key）
    docker exec claude-code-worker claude --version            # Claude Code CLI
    ```
 
@@ -1106,7 +1134,7 @@ docker compose up -d
 
 # 5. 校验
 docker compose ps
-curl http://localhost:4000/health
+curl http://localhost:4000/health/liveliness
 docker exec claude-code-worker claude --version
 ```
 
@@ -1125,7 +1153,7 @@ docker exec claude-code-worker claude --version
 | **调用方式** | Java ProcessBuilder 执行 `docker exec claude ...`，exit code 判断结果 |
 | **容错** | .bak 备份还原 + SQL 事务 + 锁 TTL 自动过期 + 超时 kill + 僵尸任务清理 |
 | **可观测性** | 任务 PENDING → RUNNING → SUCCESS/FAILED 状态追踪 + 监控 API |
-| **实时日志** | `--output-format stream-json` → 虚拟线程逐行读取 → SSE 推送前端 |
+| **实时日志** | `--output-format stream-json --verbose` → 虚拟线程逐行读取 → SSE 推送前端 |
 | **安全** | 无 docker.sock 挂载，工作容器仅挂载源码目录 |
 
 方案特点：**去掉所有 Web Agent 中间层，CLI 直接驱动，3 容器够用，技术栈与项目现有体系一致。**

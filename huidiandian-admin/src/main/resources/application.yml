@@ -298,6 +298,21 @@ warm-flow:
   # 是否显示流程图顶部文字，默认为true：显示
   top-text-show: true
 
+# AI Agent（Claude Code CLI 工作容器 + 独立 Redis）
+agent:
+  redis:
+    host: ${AGENT_REDIS_HOST:localhost}
+    port: ${AGENT_REDIS_PORT:6380}
+    password: ${AGENT_REDIS_PASSWORD:}
+    database: 0
+  page-lock:
+    # 须 ≥ claude.timeout-seconds + 余量；代码侧也会取 max(ttl, timeout+60)
+    ttl-seconds: 960
+  claude:
+    timeout-seconds: 900
+    container: claude-code-worker
+    workdir: /workspace/base-ry
+
 # AI 大模型服务配置
 ai:
   # 提示词外挂目录：优先读磁盘，测试服改 txt 即可，无需重新打包/发版

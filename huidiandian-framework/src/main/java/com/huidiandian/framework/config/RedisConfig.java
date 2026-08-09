@@ -4,6 +4,7 @@ import org.springframework.cache.annotation.CachingConfigurerSupport;
 import org.springframework.cache.annotation.EnableCaching;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -23,7 +24,13 @@ import org.springframework.data.redis.serializer.RedisSerializationContext;
 @EnableCaching
 public class RedisConfig extends CachingConfigurerSupport
 {
+    /**
+     * 业务 RedisTemplate。
+     * 标注 @Primary：AI Agent 另有 agentRedisTemplate，而 RedisCache 按裸类型注入 RedisTemplate，
+     * 需明确默认候选。连接工厂仍由 Spring Boot 自动配置提供（保留连接池/哨兵等能力）。
+     */
     @Bean
+    @Primary
     @SuppressWarnings(value = { "unchecked", "rawtypes" })
     public RedisTemplate<Object, Object> redisTemplate(RedisConnectionFactory connectionFactory)
     {

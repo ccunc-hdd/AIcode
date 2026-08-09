@@ -1,0 +1,1295 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Linux 服务器轻量级 AI Agent 部署方案</title>
+<style>
+:root {
+  --bg: #fafafa;
+  --text: #333;
+  --code-bg: #f0f0f0;
+  --border: #e0e0e0;
+  --heading: #1a1a1a;
+  --link: #2563eb;
+  --blockquote-bg: #f5f7fa;
+  --blockquote-border: #4a90d9;
+  --table-stripe: #f6f8fa;
+}
+body {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 40px 24px 80px;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  font-size: 15px;
+  line-height: 1.75;
+  color: var(--text);
+  background: var(--bg);
+}
+h1, h2, h3, h4, h5, h6 {
+  color: var(--heading);
+  margin-top: 2em;
+  margin-bottom: 0.6em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+h1 { font-size: 1.8em; border-bottom: 2px solid var(--border); padding-bottom: 0.3em; }
+h2 { font-size: 1.45em; border-bottom: 1px solid var(--border); padding-bottom: 0.25em; }
+h3 { font-size: 1.2em; }
+h4 { font-size: 1.05em; }
+p { margin: 0 0 1em; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+blockquote {
+  border-left: 4px solid var(--blockquote-border);
+  margin: 1.5em 0;
+  padding: 0.8em 1.2em;
+  background: var(--blockquote-bg);
+  border-radius: 0 6px 6px 0;
+}
+blockquote p { margin: 0; }
+code {
+  background: var(--code-bg);
+  padding: 2px 6px;
+  border-radius: 4px;
+  font-family: "SF Mono", "Fira Code", "Fira Mono", Menlo, Consolas, monospace;
+  font-size: 0.9em;
+}
+pre {
+  background: #1e1e2e;
+  color: #cdd6f4;
+  border-radius: 8px;
+  padding: 16px 20px;
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.6;
+}
+pre code {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+  color: inherit;
+}
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 1.2em 0;
+}
+th, td {
+  border: 1px solid var(--border);
+  padding: 8px 14px;
+  text-align: left;
+}
+th {
+  background: var(--code-bg);
+  font-weight: 600;
+}
+tr:nth-child(even) td {
+  background: var(--table-stripe);
+}
+hr {
+  border: none;
+  border-top: 1px solid var(--border);
+  margin: 2.5em 0;
+}
+ul, ol { padding-left: 1.6em; margin: 0.6em 0 1em; }
+li { margin: 0.3em 0; }
+strong { color: var(--heading); }
+img { max-width: 100%; }
+</style>
+</head>
+<body>
+<h1 id="linux-ai-agent">Linux 服务器轻量级 AI Agent 部署方案</h1>
+<blockquote>
+<p><strong>定位</strong>：专注于"项目架构扫描"与"SQL/Vue 自动生成落库"<br>
+<strong>特点</strong>：无需 Git/Gitea 依赖 / 宿主机源码直挂 / 页面锁 + 隔离队列解决并发 / Claude Code CLI 直接执行 skill</p>
+</blockquote>
+<hr>
+<h2 id="_1">一、 总体架构</h2>
+<pre class="codehilite"><code>                        前端 / 低代码平台
+                               │
+                  ┌────────────▼────────────┐
+                  │  Java 后端 (huidiandian) │
+                  │  并发控制 / 任务提交/ 回调  │
+                  └────────────┬────────────┘
+                               │ ProcessBuilder 执行 CLI
+                  ┌────────────▼────────────┐
+                  │  工作容器 (claude-code)   │
+                  │  ┌─────────────────────┐ │
+                  │  │ 挂载 /workspace      │ │── Bind Mount ───▶ 宿主机 /data/projects/base-ry
+                  │  │ Claude Code CLI       │ │
+                  │  │ 执行 skill + prompt   │ │
+                  │  │ 直连数据库落库 SQL     │ │
+                  │  └─────────┬───────────┘ │
+                  └────────────┼─────────────┘
+                               │ Anthropic API
+                  ┌────────────▼────────────┐
+                  │  LiteLLM Proxy (4000)    │
+                  │  /anthropic 端点          │
+                  │  协议转换 + 统一代理       │
+                  └────────────┬────────────┘
+                               │ OpenAI 格式
+                  ┌────────────▼────────────┐
+                  │   DeepSeek / 自建模型    │
+                  └─────────────────────────┘
+
+调用链：Java ──(ProcessBuilder)──▶ Claude Code CLI ──(Anthropic API)──▶ LiteLLM ──▶ DeepSeek/自建
+结果链：Claude Code CLI exit code ──▶ Java 轮询文件变更 ──▶ 更新 Redis 状态 ──▶ WebSocket 通知前端
+</code></pre>
+
+<p><strong>职责说明：</strong></p>
+<table>
+<thead>
+<tr>
+<th>组件</th>
+<th>职责</th>
+<th>不负责</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>Java 后端</strong></td>
+<td>页面锁校验（独立 Redis）、通过 ProcessBuilder 调用 CLI、解析 exit code、回调通知前端</td>
+<td>不直接操作模型 API</td>
+</tr>
+<tr>
+<td><strong>工作容器</strong></td>
+<td>Claude Code CLI 加载挂载的源码，执行 skill 指令 + prompt，生成代码/SQL 直接落盘</td>
+<td>不分配锁、不管理队列</td>
+</tr>
+<tr>
+<td><strong>LiteLLM</strong></td>
+<td><code>/anthropic</code> 端点接收 Claude Code 请求，统一代理转发至 DeepSeek/自建模型</td>
+<td>不执行业务逻辑</td>
+</tr>
+<tr>
+<td><strong>Agent Redis</strong></td>
+<td>分布式页面锁 + 任务状态追踪，与项目业务 Redis 物理隔离</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="web-agent">二、 核心改进点（相比 Web Agent 方案）</h2>
+<ol>
+<li><strong>CLI 调用代替 Web Agent 链</strong>：放弃 OpenHands + OpenClaw 的多层 HTTP 转发。Java 通过 ProcessBuilder 直接执行 <code>claude</code> 命令，3 个容器解决全部问题，故障面大幅缩小。</li>
+<li><strong>去 Git 化 + CLI 原生操作</strong>：放弃 Gitea / Git 分支管理。Docker 容器通过 Bind Mount 直接映射宿主机源码，Claude Code CLI 原地读写文件。</li>
+<li><strong>原生 skill 体系</strong>：Claude Code CLI 天然支持 CLAUDE.md、skill 文件、MCP 工具、subagent，与项目已有的 <code>.claude/skills/</code>、<code>.agent/skills/</code> 目录无缝对接。</li>
+<li><strong>LiteLLM 统一 LLM 接入</strong>：提供 <code>/anthropic</code> 端点供 Claude Code 调用，同时支持 DeepSeek API 直连和自建模型的 OpenAI ↔ Anthropic 协议转换。</li>
+<li><strong>独立 Redis + Lettuce Lua 脚本的页面级隔离队列</strong>：</li>
+<li>Agent 专用 Redis 实例（<code>6380</code>），与项目业务 Redis（<code>6379</code>）物理隔离。</li>
+<li>使用项目既有的 <code>RedisTemplate</code> + Lua 脚本，不引入额外依赖。</li>
+<li>页面级粒度锁：阻止同一 <code>page_code</code> 并发修改，不同页面互不阻塞。</li>
+<li><strong>容器安全加固</strong>：工作容器仅挂载源码目录，不挂载 <code>docker.sock</code>。</li>
+<li><strong>内置容错</strong>：文件修改自动 <code>.bak</code> 备份 + SQL 事务包裹 + 锁 TTL 自动过期 + 僵尸任务定时清理。</li>
+<li><strong>任务状态可观测</strong>：PENDING → RUNNING → SUCCESS/FAILED 全生命周期追踪，Redis 持久化，提供监控端点。</li>
+</ol>
+<hr>
+<h2 id="docker-compose-docker-composeyml">三、 完整 Docker Compose 配置 (<code>docker-compose.yml</code>)</h2>
+<pre class="codehilite"><code class="language-yaml">networks:
+  ai-agent-net:
+    driver: bridge
+    name: ai-agent-net
+
+services:
+
+  # 1. LiteLLM —— LLM 统一代理 + Anthropic ↔ OpenAI 协议转换
+  litellm:
+    image: ghcr.io/berriai/litellm:main-latest
+    container_name: litellm-proxy
+    restart: unless-stopped
+    ports:
+      - &quot;4000:4000&quot;
+    environment:
+      - DEEPSEEK_API_KEY=${DEEPSEEK_API_KEY}
+      - LITELLM_MASTER_KEY=${LITELLM_MASTER_KEY}
+    volumes:
+      - ./config/litellm_config.yaml:/app/config.yaml:ro
+    networks:
+      - ai-agent-net
+    healthcheck:
+      test: [&quot;CMD&quot;, &quot;curl&quot;, &quot;-f&quot;, &quot;http://localhost:4000/health&quot;]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # 2. Redis —— Agent 专用（页面锁 + 任务状态，端口 6380）
+  redis:
+    image: redis:7-alpine
+    container_name: redis-agent
+    restart: unless-stopped
+    ports:
+      - &quot;6380:6379&quot;
+    command: redis-server --requirepass ${REDIS_PASSWORD} --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - ai-agent-net
+    healthcheck:
+      test: [&quot;CMD&quot;, &quot;redis-cli&quot;, &quot;--no-auth-warning&quot;, &quot;-a&quot;, &quot;${REDIS_PASSWORD}&quot;, &quot;ping&quot;]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
+  # 3. 工作容器 —— Claude Code CLI 执行 skill + prompt
+  # 镜像需在联网环境预先构建（docker build -t claude-code-worker:latest ./claude-code），
+  # 再 docker save/load 导入到内网环境。Dockerfile 见 3.1 节。
+  claude-code:
+    image: claude-code-worker:latest
+    container_name: claude-code-worker
+    restart: unless-stopped
+    environment:
+      # 指向 LiteLLM 的 /anthropic 端点
+      - ANTHROPIC_BASE_URL=http://litellm:4000/anthropic
+      - ANTHROPIC_AUTH_TOKEN=${LITELLM_MASTER_KEY}
+      - ANTHROPIC_MODEL=deepseek-v4-pro
+      - ANTHROPIC_DEFAULT_OPUS_MODEL=deepseek-v4-pro
+      - ANTHROPIC_DEFAULT_SONNET_MODEL=deepseek-v4-pro
+      - ANTHROPIC_DEFAULT_HAIKU_MODEL=deepseek-v4-flash
+      - CLAUDE_CODE_SUBAGENT_MODEL=deepseek-v4-flash
+      - CLAUDE_CODE_EFFORT_LEVEL=max
+      - CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+      # 数据库连接（Agent 直连落库 SQL）
+      - DB_HOST=${DB_HOST}
+      - DB_PORT=${DB_PORT}
+      - DB_USER=${DB_USER}
+      - DB_PASSWORD=${DB_PASSWORD}
+      - DB_NAME=${DB_NAME}
+    volumes:
+      # 挂载宿主机源码
+      - ${HOST_SOURCE_PATH}:/workspace/base-ry
+    networks:
+      - ai-agent-net
+    depends_on:
+      litellm:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    # 保持运行，等待 Java 通过 docker exec 调用
+    entrypoint: [&quot;tail&quot;, &quot;-f&quot;, &quot;/dev/null&quot;]
+
+volumes:
+  redis_data:
+</code></pre>
+
+<h3 id="31-dockerfile">3.1 工作容器 Dockerfile（仅用于构建，不参与部署）</h3>
+<blockquote>
+<p><strong>该 Dockerfile 仅在联网环境下构建镜像时使用。</strong> 构建完毕后通过 <code>docker save/load</code> 导入到内网环境，compose 中直接引用 <code>image: claude-code-worker:latest</code>。</p>
+</blockquote>
+<pre class="codehilite"><code class="language-dockerfile"># claude-code/Dockerfile
+FROM node:22-bookworm-slim
+
+# 安装 Claude Code CLI
+RUN npm install -g @anthropic-ai/claude-code
+
+# 安装数据库客户端（Agent 直连数据库落库 SQL）
+RUN apt-get update &amp;&amp; apt-get install -y --no-install-recommends \
+    mysql-client \
+    curl \
+    &amp;&amp; rm -rf /var/lib/apt/lists/*
+
+WORKDIR /workspace
+</code></pre>
+
+<p><strong>联网环境构建命令：</strong></p>
+<pre class="codehilite"><code class="language-bash">cd /opt/ai-agent
+docker build -t claude-code-worker:latest ./claude-code
+</code></pre>
+
+<hr>
+<h2 id="_2">四、 配置文件</h2>
+<h3 id="41-litellm-configlitellm_configyaml">4.1 LiteLLM 配置 (<code>config/litellm_config.yaml</code>)</h3>
+<pre class="codehilite"><code class="language-yaml">model_list:
+  # DeepSeek API（Anthropic 兼容格式，Claude Code 直连时用）
+  - model_name: deepseek-chat
+    litellm_params:
+      model: deepseek/deepseek-chat
+      api_key: os.environ/DEEPSEEK_API_KEY
+      api_base: https://api.deepseek.com
+      timeout: 600
+
+  # 自建模型示例（通过 LiteLLM 做 OpenAI → Anthropic 协议转换）
+  # - model_name: local-qwen
+  #   litellm_params:
+  #     model: openai/qwen3.5-coder
+  #     api_base: http://192.168.1.200:8000/v1
+  #     api_key: not-needed
+  #     timeout: 600
+
+general_settings:
+  master_key: os.environ/LITELLM_MASTER_KEY
+
+# /anthropic 端点路由：Claude Code 的 Anthropic 格式请求 → 转发给 DeepSeek 或其他后端
+router_settings:
+  anthropic_endpoint: true
+</code></pre>
+
+<h3 id="42-env">4.2 环境变量 (<code>.env</code>)</h3>
+<pre class="codehilite"><code class="language-bash"># DeepSeek API 密钥
+DEEPSEEK_API_KEY=sk-xxxxxxxxxxxxxxxxxxxxxxxx
+
+# 内部认证 Token（LiteLLM + Claude Code 共用）
+LITELLM_MASTER_KEY=sk-litellm-internal-key
+
+# Agent 专用 Redis 密码
+REDIS_PASSWORD=your-agent-redis-password
+
+# 宿主机源码路径（Agent 工作目录）
+HOST_SOURCE_PATH=/data/projects/base-ry
+
+# Java 后端地址（供 Agent 容器回调或 Java 端 docker exec 使用）
+JAVA_HOST=host.docker.internal
+JAVA_PORT=8080
+
+# 数据库配置（Agent 直连落库）
+DB_HOST=192.168.1.100
+DB_PORT=3306
+DB_USER=root
+DB_PASSWORD=your-db-password
+DB_NAME=huidiandian_db
+</code></pre>
+
+<h3 id="43-agent-redis-java">4.3 Agent Redis 配置类（Java 侧）</h3>
+<pre class="codehilite"><code class="language-java">package com.huidiandian.ai.config;
+
+import com.alibaba.fastjson2.support.spring6.data.redis.FastJson2JsonRedisSerializer;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.connection.RedisPassword;
+import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.serializer.StringRedisSerializer;
+
+@Configuration
+public class AgentRedisConfig {
+
+    @Value(&quot;${agent.redis.host:localhost}&quot;)
+    private String host;
+
+    @Value(&quot;${agent.redis.port:6380}&quot;)
+    private int port;
+
+    @Value(&quot;${agent.redis.password:}&quot;)
+    private String password;
+
+    @Value(&quot;${agent.redis.database:0}&quot;)
+    private int database;
+
+    @Bean(name = &quot;agentRedisConnectionFactory&quot;)
+    public LettuceConnectionFactory agentRedisConnectionFactory() {
+        RedisStandaloneConfiguration config = new RedisStandaloneConfiguration(host, port);
+        config.setDatabase(database);
+        if (password != null &amp;&amp; !password.isEmpty()) {
+            config.setPassword(RedisPassword.of(password));
+        }
+        return new LettuceConnectionFactory(config);
+    }
+
+    @Bean(name = &quot;agentRedisTemplate&quot;)
+    public RedisTemplate&lt;String, Object&gt; agentRedisTemplate(
+            @Qualifier(&quot;agentRedisConnectionFactory&quot;) RedisConnectionFactory factory) {
+        RedisTemplate&lt;String, Object&gt; template = new RedisTemplate&lt;&gt;();
+        template.setConnectionFactory(factory);
+        template.setKeySerializer(new StringRedisSerializer());
+        template.setHashKeySerializer(new StringRedisSerializer());
+        FastJson2JsonRedisSerializer&lt;Object&gt; valueSerializer = new FastJson2JsonRedisSerializer&lt;&gt;(Object.class);
+        template.setValueSerializer(valueSerializer);
+        template.setHashValueSerializer(valueSerializer);
+        template.afterPropertiesSet();
+        return template;
+    }
+}
+</code></pre>
+
+<p><code>application.yml</code> 对应配置：</p>
+<pre class="codehilite"><code class="language-yaml">agent:
+  redis:
+    host: ${AGENT_REDIS_HOST:localhost}
+    port: ${AGENT_REDIS_PORT:6380}
+    password: ${AGENT_REDIS_PASSWORD:}
+    database: 0
+</code></pre>
+
+<hr>
+<h2 id="java">五、 Java 后端核心实现</h2>
+<h3 id="51">5.1 技术选型</h3>
+<ul>
+<li><strong>分布式锁</strong>：<code>RedisTemplate</code> + Lua 脚本（与项目 <code>LowcodeConcurrencyGate</code> 一致），不引入 Redisson</li>
+<li><strong>CLI 调用</strong>：<code>ProcessBuilder</code> 执行 <code>docker exec claude-code-worker claude -p "..."</code>，解析 exit code</li>
+<li><strong>Key 前缀</strong>：统一 <code>lc:agent:*</code></li>
+</ul>
+<table>
+<thead>
+<tr>
+<th>Key 模式</th>
+<th>用途</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>lc:agent:lock:page:{appKey}:{pageCode}</code></td>
+<td>页面互斥锁（<code>SET NX EX</code>）</td>
+</tr>
+<tr>
+<td><code>lc:agent:task:status:{taskId}</code></td>
+<td>任务状态（Hash）</td>
+</tr>
+</tbody>
+</table>
+<h3 id="52-cli">5.2 页面级隔离队列 + CLI 执行</h3>
+<pre class="codehilite"><code class="language-java">package com.huidiandian.ai.service.agent;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.data.redis.core.script.DefaultRedisScript;
+import org.springframework.stereotype.Service;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.*;
+
+@Service
+public class AgentTaskQueueManager {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentTaskQueueManager.class);
+
+    // ---------- Key 前缀 ----------
+    private static final String KEY_PAGE_LOCK_PREFIX = &quot;lc:agent:lock:page:&quot;;
+    private static final String KEY_TASK_STATUS_PREFIX = &quot;lc:agent:task:status:&quot;;
+
+    // ---------- Lua 脚本 ----------
+    private static final String PAGE_LOCK_ACQUIRE = &quot;&quot;
+            + &quot;if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'EX', tonumber(ARGV[2])) then &quot;
+            + &quot;  return 1 else return 0 end&quot;;
+    private static final String PAGE_LOCK_RELEASE = &quot;&quot;
+            + &quot;if redis.call('GET', KEYS[1]) == ARGV[1] then &quot;
+            + &quot;  return redis.call('DEL', KEYS[1]) else return 0 end&quot;;
+
+    @Autowired
+    @Qualifier(&quot;agentRedisTemplate&quot;)
+    private RedisTemplate&lt;String, Object&gt; redisTemplate;
+
+    @Value(&quot;${agent.claude.container:claude-code-worker}&quot;)
+    private String containerName;
+
+    @Value(&quot;${agent.claude.workdir:/workspace/base-ry}&quot;)
+    private String workDir;
+
+    @Value(&quot;${agent.page-lock.ttl-seconds:600}&quot;)
+    private int pageLockTtlSeconds;
+
+    @Value(&quot;${agent.claude.timeout-seconds:900}&quot;)
+    private int claudeTimeoutSeconds;
+
+    private final DefaultRedisScript&lt;Long&gt; acquireLockScript = new DefaultRedisScript&lt;&gt;(PAGE_LOCK_ACQUIRE, Long.class);
+    private final DefaultRedisScript&lt;Long&gt; releaseLockScript = new DefaultRedisScript&lt;&gt;(PAGE_LOCK_RELEASE, Long.class);
+
+    /** 页面级隔离队列 */
+    private final ConcurrentHashMap&lt;String, ExecutorService&gt; pageQueues = new ConcurrentHashMap&lt;&gt;();
+
+    private ExecutorService getOrCreatePageQueue(String queueKey) {
+        return pageQueues.computeIfAbsent(queueKey, k -&gt;
+                Executors.newSingleThreadExecutor(r -&gt; {
+                    Thread t = new Thread(r, &quot;agent-task-&quot; + k);
+                    t.setDaemon(true);
+                    return t;
+                }));
+    }
+
+    /**
+     * 提交 AI 任务
+     */
+    public String submitTask(String appKey, String pageCode, String vuePath, String taskType) {
+        String taskId = UUID.randomUUID().toString().substring(0, 8);
+        String normalizedAppKey = normalizeAppKey(appKey);
+        String lockKey = KEY_PAGE_LOCK_PREFIX + normalizedAppKey + &quot;:&quot; + pageCode;
+        String lockToken = taskId;
+
+        // 1. Lua 原子获取页面锁
+        Long acquired = redisTemplate.execute(acquireLockScript,
+                Collections.singletonList(lockKey), lockToken, pageLockTtlSeconds);
+        if (acquired == null || acquired != 1L) {
+            throw new RuntimeException(&quot;页面 [&quot; + pageCode + &quot;] 正处于 AI 任务执行中，请稍后重试！&quot;);
+        }
+
+        // 2. 记录初始状态
+        recordTaskStatus(taskId, normalizedAppKey, pageCode, taskType, &quot;PENDING&quot;);
+
+        // 3. 加入页面队列执行
+        String queueKey = normalizedAppKey + &quot;:&quot; + pageCode;
+        pageQueues.computeIfAbsent(queueKey, k -&gt;
+                Executors.newSingleThreadExecutor(r -&gt; {
+                    Thread t = new Thread(r, &quot;agent-task-&quot; + k);
+                    t.setDaemon(true);
+                    return t;
+                })).submit(() -&gt; {
+            try {
+                recordTaskStatus(taskId, normalizedAppKey, pageCode, taskType, &quot;RUNNING&quot;);
+                executeClaudeTask(taskId, normalizedAppKey, pageCode, vuePath, taskType);
+                recordTaskStatus(taskId, normalizedAppKey, pageCode, taskType, &quot;SUCCESS&quot;);
+            } catch (Exception e) {
+                log.error(&quot;Agent 任务失败: taskId={}, pageCode={}&quot;, taskId, pageCode, e);
+                recordTaskStatus(taskId, normalizedAppKey, pageCode, taskType, &quot;FAILED&quot;);
+            } finally {
+                releasePageLock(lockKey, lockToken);
+            }
+        });
+
+        return taskId;
+    }
+
+    public Map&lt;Object, Object&gt; getTaskStatus(String taskId) {
+        return redisTemplate.opsForHash().entries(KEY_TASK_STATUS_PREFIX + taskId);
+    }
+
+    // ---------- 核心：ProcessBuilder 调用 Claude Code CLI ----------
+
+    private void executeClaudeTask(String taskId, String appKey, String pageCode,
+                                    String vuePath, String taskType) throws Exception {
+        String prompt = buildPrompt(taskId, pageCode, vuePath, taskType);
+
+        // 通过 docker exec 在工作容器中执行 claude 命令
+        List&lt;String&gt; command = List.of(
+                &quot;docker&quot;, &quot;exec&quot;,
+                &quot;-w&quot;, workDir,
+                containerName,
+                &quot;claude&quot;, &quot;-p&quot;, prompt,
+                &quot;--output-format&quot;, &quot;text&quot;,
+                &quot;--max-turns&quot;, &quot;50&quot;,
+                &quot;--dangerously-skip-permissions&quot;
+        );
+
+        log.info(&quot;执行 Claude Code CLI: taskId={}&quot;, taskId);
+        ProcessBuilder pb = new ProcessBuilder(command);
+        pb.redirectErrorStream(true);
+
+        Process process = pb.start();
+        StringBuilder output = new StringBuilder();
+
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                output.append(line).append(&quot;\n&quot;);
+            }
+        }
+
+        boolean finished = process.waitFor(claudeTimeoutSeconds, TimeUnit.SECONDS);
+        if (!finished) {
+            process.destroyForcibly();
+            throw new RuntimeException(&quot;Claude Code 执行超时 (&quot; + claudeTimeoutSeconds + &quot;s)&quot;);
+        }
+
+        int exitCode = process.exitValue();
+        log.info(&quot;Claude Code 执行完成: taskId={}, exitCode={}&quot;, taskId, exitCode);
+
+        if (exitCode != 0) {
+            throw new RuntimeException(&quot;Claude Code 异常退出, exitCode=&quot; + exitCode
+                    + &quot;, output=&quot; + output.substring(Math.max(0, output.length() - 500)));
+        }
+    }
+
+    // ---------- 内部方法 ----------
+
+    private void releasePageLock(String lockKey, String lockToken) {
+        try {
+            redisTemplate.execute(releaseLockScript,
+                    Collections.singletonList(lockKey), lockToken);
+        } catch (Exception e) {
+            log.warn(&quot;释放页面锁失败: key={}&quot;, lockKey, e);
+        }
+    }
+
+    private void recordTaskStatus(String taskId, String appKey, String pageCode,
+                                  String taskType, String status) {
+        String key = KEY_TASK_STATUS_PREFIX + taskId;
+        Map&lt;String, String&gt; fields = new HashMap&lt;&gt;();
+        fields.put(&quot;taskId&quot;, taskId);
+        fields.put(&quot;appKey&quot;, appKey);
+        fields.put(&quot;pageCode&quot;, pageCode);
+        fields.put(&quot;taskType&quot;, taskType);
+        fields.put(&quot;status&quot;, status);
+        fields.put(&quot;updatedAt&quot;, Instant.now().toString());
+        redisTemplate.opsForHash().putAll(key, fields);
+        redisTemplate.expire(key, Duration.ofHours(24));
+    }
+
+    private String buildPrompt(String taskId, String pageCode, String vuePath, String taskType) {
+        if (&quot;STATIC_TO_DYNAMIC&quot;.equals(taskType)) {
+            return String.format(&quot;&quot;&quot;
+                    请对项目执行【静态转动态】任务。
+                    目标 Vue 文件：%s
+                    参考 skill：.claude/skills/vue-static-to-data-service/SKILL.md
+                    要求：
+                    1. 修改前先备份：cp {原文件} {原文件}.bak.%s
+                    2. 扫描该 Vue 文件的静态 Mock 数据与后端结构
+                    3. 生成 SysLcDataService 落库 SQL 并写入 dataServiceSql/%s.sql
+                    4. SQL 执行前使用 START TRANSACTION，执行完毕后 COMMIT，失败则 ROLLBACK
+                    5. 将 Vue 中的静态数据替换为 API 异步调用
+                    &quot;&quot;&quot;, vuePath, taskId, pageCode);
+        } else {
+            return String.format(&quot;&quot;&quot;
+                    请对项目执行【一键编写】任务。
+                    页面编码：%s，目标路径：%s
+                    参考 skill：.claude/skills/vue-one-click-write/SKILL.md
+                    要求：
+                    1. 修改前先备份：cp {原文件} {原文件}.bak.%s
+                    2. 所有数据库写入操作包裹在事务中 (START TRANSACTION / COMMIT / ROLLBACK)
+                    &quot;&quot;&quot;, pageCode, vuePath, taskId);
+        }
+    }
+
+    private String normalizeAppKey(String appKey) {
+        if (appKey == null || appKey.isEmpty() || &quot;master&quot;.equals(appKey)) {
+            return &quot;main&quot;;
+        }
+        return appKey;
+    }
+}
+</code></pre>
+
+<h3 id="53-controller">5.3 回调接收 Controller</h3>
+<pre class="codehilite"><code class="language-java">package com.huidiandian.ai.controller;
+
+import com.huidiandian.ai.service.agent.AgentTaskQueueManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping(&quot;/api/agent/task&quot;)
+public class AgentTaskCallbackController {
+
+    @Autowired
+    private AgentTaskQueueManager taskQueueManager;
+
+    /**
+     * 前端轮询查询任务状态
+     */
+    @GetMapping(&quot;/status/{taskId}&quot;)
+    public Map&lt;Object, Object&gt; getStatus(@PathVariable String taskId) {
+        return taskQueueManager.getTaskStatus(taskId);
+    }
+}
+</code></pre>
+
+<hr>
+<h2 id="_3">六、 容错与回滚机制</h2>
+<h3 id="61">6.1 文件修改保护</h3>
+<p>Agent prompt 中要求修改前创建备份：</p>
+<pre class="codehilite"><code class="language-bash">cp original.vue original.vue.bak.{taskId}
+</code></pre>
+
+<p>任务失败时 Java 侧还原：</p>
+<pre class="codehilite"><code class="language-java">// 在 executeClaudeTask catch 块中
+private void restoreBackup(String taskId) {
+    // docker exec claude-code-worker sh -c \
+    //   &quot;find /workspace -name '*.bak.{taskId}' -exec sh -c 'mv \&quot;$1\&quot; \&quot;${1%.bak.*}\&quot;' _ {} \;&quot;
+}
+</code></pre>
+
+<h3 id="62-sql">6.2 SQL 事务保护</h3>
+<p>Prompt 中要求所有 DB 写入包裹在事务中：</p>
+<pre class="codehilite"><code class="language-sql">START TRANSACTION;
+INSERT INTO sys_lc_data_service (...) VALUES (...);
+INSERT INTO sys_lc_data_service_field (...) VALUES (...);
+COMMIT;  -- 或 ROLLBACK;
+</code></pre>
+
+<h3 id="63">6.3 锁超时与僵尸任务清理</h3>
+<p>页面锁通过 Lua <code>SET NX EX</code> 设置 TTL（默认 600 秒），到期自动释放。</p>
+<pre class="codehilite"><code class="language-yaml">agent:
+  page-lock:
+    ttl-seconds: 600
+  claude:
+    timeout-seconds: 900       # Claude Code 单次执行超时
+    container: claude-code-worker
+    workdir: /workspace/base-ry
+</code></pre>
+
+<p>定时清理标记为 RUNNING 超过 30 分钟的僵尸任务：</p>
+<pre class="codehilite"><code class="language-java">@Scheduled(fixedDelay = 300000)
+public void cleanStaleTaskStatus() {
+    try (var cursor = redisTemplate.scan(
+            ScanOptions.scanOptions().match(KEY_TASK_STATUS_PREFIX + &quot;*&quot;).count(100).build())) {
+        while (cursor.hasNext()) {
+            String key = cursor.next();
+            Object status = redisTemplate.opsForHash().get(key, &quot;status&quot;);
+            if (&quot;RUNNING&quot;.equals(status)) {
+                Object updatedAt = redisTemplate.opsForHash().get(key, &quot;updatedAt&quot;);
+                if (isStale(updatedAt, Duration.ofMinutes(30))) {
+                    redisTemplate.opsForHash().put(key, &quot;status&quot;, &quot;TIMEOUT&quot;);
+                    log.warn(&quot;标记超时任务: {}&quot;, key);
+                }
+            }
+        }
+    }
+}
+</code></pre>
+
+<h3 id="64">6.4 故障恢复流程</h3>
+<pre class="codehilite"><code>Claude Code CLI 执行超时/崩溃
+        │
+        ▼
+Java ProcessBuilder 超时 (15 分钟)
+        │
+        ▼
+process.destroyForcibly()  kill 容器内 claude 进程
+        │
+        ▼
+1. 查找 .bak 备份文件 → 还原
+2. 释放 Redis 页面锁
+3. 更新任务状态为 TIMEOUT/FAILED
+4. WebSocket 通知前端
+</code></pre>
+
+<hr>
+<h2 id="_4">七、 监控与健康检查</h2>
+<h3 id="71">7.1 服务健康检查</h3>
+<table>
+<thead>
+<tr>
+<th>服务</th>
+<th>健康检查</th>
+<th>间隔</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>LiteLLM</td>
+<td><code>GET /health</code></td>
+<td>30s</td>
+</tr>
+<tr>
+<td>Redis</td>
+<td><code>PING</code></td>
+<td>10s</td>
+</tr>
+<tr>
+<td>Claude Code 工作容器</td>
+<td>进程存活（容器 running）</td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<h3 id="72">7.2 任务状态监控</h3>
+<pre class="codehilite"><code class="language-java">@RestController
+@RequestMapping(&quot;/api/agent/monitor&quot;)
+public class AgentMonitorController {
+
+    @Autowired
+    @Qualifier(&quot;agentRedisTemplate&quot;)
+    private RedisTemplate&lt;String, Object&gt; redisTemplate;
+
+    @GetMapping(&quot;/running-tasks&quot;)
+    public List&lt;Map&lt;Object, Object&gt;&gt; getRunningTasks() {
+        List&lt;Map&lt;Object, Object&gt;&gt; tasks = new ArrayList&lt;&gt;();
+        try (var cursor = redisTemplate.scan(
+                ScanOptions.scanOptions().match(KEY_TASK_STATUS_PREFIX + &quot;*&quot;).build())) {
+            while (cursor.hasNext()) {
+                Map&lt;Object, Object&gt; entry = redisTemplate.opsForHash().entries(cursor.next());
+                Object status = entry.get(&quot;status&quot;);
+                if (&quot;RUNNING&quot;.equals(status) || &quot;PENDING&quot;.equals(status)) {
+                    tasks.add(entry);
+                }
+            }
+        }
+        return tasks;
+    }
+
+    @GetMapping(&quot;/stats&quot;)
+    public Map&lt;String, Object&gt; getStats() {
+        long total = 0, running = 0, locks = 0;
+        try (var cursor = redisTemplate.scan(
+                ScanOptions.scanOptions().match(KEY_TASK_STATUS_PREFIX + &quot;*&quot;).build())) {
+            while (cursor.hasNext()) {
+                total++;
+                if (&quot;RUNNING&quot;.equals(redisTemplate.opsForHash().get(cursor.next(), &quot;status&quot;))) running++;
+            }
+        }
+        try (var cursor = redisTemplate.scan(
+                ScanOptions.scanOptions().match(KEY_PAGE_LOCK_PREFIX + &quot;*&quot;).build())) {
+            while (cursor.hasNext()) { cursor.next(); locks++; }
+        }
+        return Map.of(&quot;totalTasks24h&quot;, total, &quot;runningTasks&quot;, running, &quot;activeLocks&quot;, locks);
+    }
+}
+</code></pre>
+
+<h3 id="73">7.3 建议告警指标</h3>
+<table>
+<thead>
+<tr>
+<th>指标</th>
+<th>告警条件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>任务成功率</td>
+<td>&lt; 80%（最近 1 小时）</td>
+</tr>
+<tr>
+<td>任务平均耗时</td>
+<td>&gt; 15 分钟</td>
+</tr>
+<tr>
+<td>队列积压</td>
+<td>PENDING &gt; 5</td>
+</tr>
+<tr>
+<td>容器存活</td>
+<td>任一容器 unhealthy</td>
+</tr>
+<tr>
+<td>LiteLLM API 延迟</td>
+<td>P99 &gt; 30s</td>
+</tr>
+</tbody>
+</table>
+<hr>
+<h2 id="sse">八、 实时日志 SSE 推送</h2>
+<blockquote>
+<p>将 Claude Code CLI 的执行日志<strong>逐行实时推送</strong>到前端页面，让用户看到 AI 的思考与操作过程。</p>
+</blockquote>
+<h3 id="81">8.1 推送方式选型</h3>
+<table>
+<thead>
+<tr>
+<th>方式</th>
+<th>适用场景</th>
+<th>复杂度</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>SSE（推荐）</strong></td>
+<td>单向服务推流，前端只读日志</td>
+<td>低</td>
+</tr>
+<tr>
+<td><strong>WebSocket</strong></td>
+<td>双向交互（如前端发命令）</td>
+<td>中</td>
+</tr>
+<tr>
+<td><strong>前端短轮询</strong></td>
+<td>兜底降级方案</td>
+<td>低（体验差）</td>
+</tr>
+</tbody>
+</table>
+<p>推荐 SSE：日志推送是单向的，SSE 比 WebSocket 轻量，Spring MVC 原生支持，无需额外依赖。</p>
+<h3 id="82-claude-code">8.2 关键前提：启用 Claude Code 流式输出</h3>
+<pre class="codehilite"><code class="language-bash"># --output-format stream-json 会逐行输出结构化 JSON 事件流
+claude -p &quot;...&quot; --output-format stream-json --max-turns 50 --dangerously-skip-permissions
+</code></pre>
+
+<p>每行输出示例：</p>
+<pre class="codehilite"><code class="language-json">{&quot;type&quot;:&quot;assistant&quot;,&quot;message&quot;:{&quot;content&quot;:[{&quot;type&quot;:&quot;text&quot;,&quot;text&quot;:&quot;正在分析文件结构...&quot;}]}}
+{&quot;type&quot;:&quot;tool_use&quot;,&quot;name&quot;:&quot;read_file&quot;,&quot;input&quot;:{&quot;path&quot;:&quot;xxx.vue&quot;}}
+{&quot;type&quot;:&quot;tool_result&quot;,&quot;content&quot;:&quot;文件内容...&quot;}
+</code></pre>
+
+<h3 id="83-agenttaskssemanageremitter">8.3 <code>AgentTaskSseManager</code>（Emitter 管理器）</h3>
+<pre class="codehilite"><code class="language-java">package com.huidiandian.ai.service.agent;
+
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Component;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.util.concurrent.ConcurrentHashMap;
+
+@Component
+public class AgentTaskSseManager {
+
+    private static final Logger log = LoggerFactory.getLogger(AgentTaskSseManager.class);
+
+    /** taskId → SseEmitter */
+    private final ConcurrentHashMap&lt;String, SseEmitter&gt; emitters = new ConcurrentHashMap&lt;&gt;();
+
+    /** 前端订阅时调用，创建并缓存 SseEmitter */
+    public SseEmitter createEmitter(String taskId) {
+        // 超时时间与 Claude Code 最长执行时间保持一致（900 秒）
+        SseEmitter emitter = new SseEmitter(900_000L);
+        emitters.put(taskId, emitter);
+        emitter.onCompletion(() -&gt; emitters.remove(taskId));
+        emitter.onTimeout(() -&gt; emitters.remove(taskId));
+        emitter.onError(e -&gt; emitters.remove(taskId));
+        return emitter;
+    }
+
+    /** 任务执行中推送单条日志 */
+    public void pushLog(String taskId, String logLine) {
+        SseEmitter emitter = emitters.get(taskId);
+        if (emitter == null) {
+            return;
+        }
+        try {
+            emitter.send(SseEmitter.event().name(&quot;log&quot;).data(logLine));
+        } catch (Exception e) {
+            log.warn(&quot;SSE 推送失败，移除 emitter: taskId={}&quot;, taskId);
+            emitters.remove(taskId);
+        }
+    }
+
+    /** 任务结束时发送 done 事件并关闭连接 */
+    public void complete(String taskId, String finalStatus) {
+        SseEmitter emitter = emitters.remove(taskId);
+        if (emitter == null) {
+            return;
+        }
+        try {
+            emitter.send(SseEmitter.event().name(&quot;done&quot;).data(finalStatus));
+            emitter.complete();
+        } catch (Exception ignored) {}
+    }
+}
+</code></pre>
+
+<h3 id="84-executeclaudetask">8.4 <code>executeClaudeTask</code> 改造（逐行读取 + 推送）</h3>
+<p>将 <code>AgentTaskQueueManager.executeClaudeTask</code> 改为逐行读取并推送：</p>
+<pre class="codehilite"><code class="language-java">private void executeClaudeTask(String taskId, String appKey, String pageCode,
+                                String vuePath, String taskType) throws Exception {
+    String prompt = buildPrompt(taskId, pageCode, vuePath, taskType);
+
+    List&lt;String&gt; command = List.of(
+            &quot;docker&quot;, &quot;exec&quot;,
+            &quot;-w&quot;, workDir,
+            containerName,
+            &quot;claude&quot;, &quot;-p&quot;, prompt,
+            &quot;--output-format&quot;, &quot;stream-json&quot;,   // ← 改为流式输出
+            &quot;--max-turns&quot;, &quot;50&quot;,
+            &quot;--dangerously-skip-permissions&quot;
+    );
+
+    log.info(&quot;执行 Claude Code CLI（流式）: taskId={}&quot;, taskId);
+    ProcessBuilder pb = new ProcessBuilder(command);
+    pb.redirectErrorStream(true);
+    Process process = pb.start();
+
+    // 虚拟线程逐行读取 stdout + 实时推送 SSE
+    Thread logThread = Thread.ofVirtual().start(() -&gt; {
+        try (BufferedReader reader = new BufferedReader(
+                new InputStreamReader(process.getInputStream(), StandardCharsets.UTF_8))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String readable = parseStreamJsonToReadable(line);
+                if (readable != null) {
+                    sseManager.pushLog(taskId, readable);
+                }
+            }
+        } catch (IOException e) {
+            log.warn(&quot;读取 Claude 输出流异常: taskId={}&quot;, taskId, e);
+        }
+    });
+
+    boolean finished = process.waitFor(claudeTimeoutSeconds, TimeUnit.SECONDS);
+    logThread.join(5000);   // 等日志线程读完最后几行
+
+    if (!finished) {
+        process.destroyForcibly();
+        throw new RuntimeException(&quot;Claude Code 执行超时 (&quot; + claudeTimeoutSeconds + &quot;s)&quot;);
+    }
+
+    int exitCode = process.exitValue();
+    log.info(&quot;Claude Code 执行完成: taskId={}, exitCode={}&quot;, taskId, exitCode);
+
+    if (exitCode != 0) {
+        throw new RuntimeException(&quot;Claude Code 异常退出, exitCode=&quot; + exitCode);
+    }
+}
+
+/**
+ * 将 stream-json 单行解析为可读日志文本，无关事件返回 null
+ */
+private String parseStreamJsonToReadable(String jsonLine) {
+    try {
+        JSONObject obj = JSONObject.parseObject(jsonLine);
+        String type = obj.getString(&quot;type&quot;);
+        return switch (type) {
+            case &quot;assistant&quot; -&gt; {
+                JSONArray content = obj.getJSONObject(&quot;message&quot;).getJSONArray(&quot;content&quot;);
+                if (content != null &amp;&amp; !content.isEmpty()) {
+                    yield &quot;[AI] &quot; + content.getJSONObject(0).getString(&quot;text&quot;);
+                }
+                yield null;
+            }
+            case &quot;tool_use&quot; -&gt; &quot;[工具] 调用: &quot; + obj.getString(&quot;name&quot;);
+            case &quot;tool_result&quot; -&gt; &quot;[工具] 执行完成&quot;;
+            case &quot;error&quot; -&gt; &quot;[错误] &quot; + obj.getString(&quot;error&quot;);
+            default -&gt; null;
+        };
+    } catch (Exception e) {
+        return null;
+    }
+}
+</code></pre>
+
+<blockquote>
+<p><strong>依赖注入</strong>：在 <code>AgentTaskQueueManager</code> 中注入 <code>AgentTaskSseManager</code>：<br>
+<code>java
+@Autowired
+private AgentTaskSseManager sseManager;</code><br>
+并在 <code>submitTask</code> 的 <code>finally</code> 块中补充：<br>
+<code>java
+sseManager.complete(taskId, exitCode == 0 ? "SUCCESS" : "FAILED");</code></p>
+</blockquote>
+<h3 id="85-sse">8.5 SSE 订阅接口</h3>
+<pre class="codehilite"><code class="language-java">package com.huidiandian.ai.controller;
+
+import com.huidiandian.ai.service.agent.AgentTaskQueueManager;
+import com.huidiandian.ai.service.agent.AgentTaskSseManager;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping(&quot;/api/agent/task&quot;)
+public class AgentTaskController {
+
+    @Autowired
+    private AgentTaskQueueManager taskQueueManager;
+
+    @Autowired
+    private AgentTaskSseManager sseManager;
+
+    /**
+     * 提交 AI 任务，返回 taskId
+     */
+    @PostMapping(&quot;/submit&quot;)
+    public Map&lt;String, String&gt; submitTask(@RequestBody TaskSubmitRequest req) {
+        String taskId = taskQueueManager.submitTask(
+                req.getAppKey(), req.getPageCode(), req.getVuePath(), req.getTaskType());
+        return Map.of(&quot;taskId&quot;, taskId);
+    }
+
+    /**
+     * 前端订阅实时日志（SSE 长连接）
+     * 使用方式：new EventSource('/api/agent/task/{taskId}/logs')
+     */
+    @GetMapping(value = &quot;/{taskId}/logs&quot;, produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter subscribeTaskLogs(@PathVariable String taskId) {
+        return sseManager.createEmitter(taskId);
+    }
+
+    /**
+     * 前端轮询查询任务状态（兜底）
+     */
+    @GetMapping(&quot;/status/{taskId}&quot;)
+    public Map&lt;Object, Object&gt; getStatus(@PathVariable String taskId) {
+        return taskQueueManager.getTaskStatus(taskId);
+    }
+}
+</code></pre>
+
+<h3 id="86-vue-3">8.6 前端接入示例（Vue 3）</h3>
+<pre class="codehilite"><code class="language-javascript">async function startAgentTask(appKey, pageCode, vuePath, taskType) {
+  // 1. 提交任务，获取 taskId
+  const res = await fetch('/api/agent/task/submit', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ appKey, pageCode, vuePath, taskType })
+  })
+  const { taskId } = await res.json()
+
+  // 2. 订阅 SSE 日志流
+  const source = new EventSource(`/api/agent/task/${taskId}/logs`)
+
+  // 接收日志行
+  source.addEventListener('log', (e) =&gt; {
+    logContainer.value += e.data + '\n'
+    nextTick(() =&gt; { logEl.scrollTop = logEl.scrollHeight })
+  })
+
+  // 任务结束
+  source.addEventListener('done', (e) =&gt; {
+    source.close()
+    status.value = e.data === 'SUCCESS' ? '✅ 任务完成' : '❌ 任务失败'
+  })
+
+  // 连接异常
+  source.onerror = () =&gt; {
+    source.close()
+    status.value = '⚠️ 连接中断，请刷新页面查看任务状态'
+  }
+}
+</code></pre>
+
+<h3 id="87">8.7 完整数据流</h3>
+<pre class="codehilite"><code>前端 EventSource ──订阅──▶ GET /api/agent/task/{taskId}/logs
+                                   │ SseEmitter 挂起等待推送
+
+Java ProcessBuilder ──执行──▶ docker exec claude-code-worker claude --output-format stream-json
+                                   │ stdout 逐行输出 JSON
+虚拟线程 logThread ──逐行读──▶ parseStreamJsonToReadable(line)
+                                   │ 解析为可读文本
+                           sseManager.pushLog(taskId, text)
+                                   │
+                           SseEmitter.send(event:log) ──▶ 前端日志面板实时滚动
+
+任务结束（exit 0）
+        │
+sseManager.complete(taskId, &quot;SUCCESS&quot;)
+        │
+SseEmitter.send(event:done) ──▶ 前端显示&quot;✅ 任务完成&quot;，source.close()
+</code></pre>
+
+<hr>
+<h2 id="_5">九、 部署与使用步骤</h2>
+<h3 id="81_1">8.1 联网环境部署</h3>
+<ol>
+<li>
+<p><strong>创建部署目录</strong>：<br>
+<code>bash
+   mkdir -p /opt/ai-agent/config /opt/ai-agent/claude-code</code></p>
+</li>
+<li>
+<p><strong>准备文件</strong>：</p>
+</li>
+<li><code>docker-compose.yml</code> — 上述 compose 文件</li>
+<li><code>.env</code> — 上述环境变量（填入真实密钥）</li>
+<li><code>config/litellm_config.yaml</code> — LiteLLM 配置</li>
+<li>
+<p><code>claude-code/Dockerfile</code> — 工作容器构建文件</p>
+</li>
+<li>
+<p><strong>构建 + 启动</strong>：<br>
+<code>bash
+   cd /opt/ai-agent
+   docker build -t claude-code-worker:latest ./claude-code
+   docker compose up -d</code></p>
+</li>
+<li>
+<p><strong>校验服务</strong>：<br>
+<code>bash
+   docker compose ps
+   curl http://localhost:4000/health                          # LiteLLM
+   docker exec claude-code-worker claude --version            # Claude Code CLI</code></p>
+</li>
+<li>
+<p><strong>通过 Java 后端发起任务</strong>：<br>
+   前端点击"静态转动态" → Java 后端 Redis 页面锁校验 → 进入页面队列 → ProcessBuilder 执行 <code>docker exec claude-code-worker claude -p "skill指令"</code> → Claude Code 加载挂载目录中的 CLAUDE.md + skill 文件 → 修改 Vue 文件（自动备份）→ 生成 SQL 并在事务中落库 → 进程退出 → Java 检查 exit code → WebSocket 通知前端。</p>
+</li>
+</ol>
+<h3 id="82">8.2 离线/内网环境部署</h3>
+<p>适用于客户内网无法下载镜像的场景。在<strong>联网机器上预先构建好全部镜像</strong>，打包为一个文件丢到内网服务器部署。</p>
+<p><strong>联网机器——打包：</strong></p>
+<pre class="codehilite"><code class="language-bash">cd /opt/ai-agent
+
+# 1. 构建工作容器镜像
+docker build -t claude-code-worker:latest ./claude-code
+
+# 2. 拉取其余镜像
+docker compose pull litellm redis
+
+# 3. 导出所有镜像为一个 tar
+docker save \
+  ghcr.io/berriai/litellm:main-latest \
+  redis:7-alpine \
+  claude-code-worker:latest \
+  -o ai-agent-images.tar
+
+# 4. 打包为完整离线部署包
+tar czf ai-agent-offline.tar.gz \
+  ai-agent-images.tar \
+  docker-compose.yml \
+  .env \
+  config/ \
+  claude-code/Dockerfile
+
+# 5. 将 ai-agent-offline.tar.gz 拷贝到内网服务器（U盘/scp/内网文件服务器）
+</code></pre>
+
+<p><strong>内网服务器——部署：</strong></p>
+<pre class="codehilite"><code class="language-bash"># 1. 解压
+mkdir -p /opt/ai-agent
+tar xzf ai-agent-offline.tar.gz -C /opt/ai-agent
+cd /opt/ai-agent
+
+# 2. 导入镜像（纯本地操作，无需网络）
+docker load -i ai-agent-images.tar
+
+# 3. 修改 .env 中的 IP/密码为内网实际值
+vim .env
+
+# 4. 启动
+docker compose up -d
+
+# 5. 校验
+docker compose ps
+curl http://localhost:4000/health
+docker exec claude-code-worker claude --version
+</code></pre>
+
+<blockquote>
+<p><strong>后续升级</strong>：在联网机器上更新 Dockerfile/compose 后重新执行步骤 1-5 即可。内网服务器只需解压 → <code>docker load</code> → <code>docker compose up -d</code>（compose 会自动重建变更的容器）。</p>
+</blockquote>
+<hr>
+<h2 id="_6">十、 总结</h2>
+<table>
+<thead>
+<tr>
+<th>维度</th>
+<th>说明</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><strong>容器数</strong></td>
+<td>3（LiteLLM + Redis + Claude Code CLI）</td>
+</tr>
+<tr>
+<td><strong>Agent 引擎</strong></td>
+<td>Claude Code CLI（原生 skill 体系，直连 DeepSeek Anthropic 端点）</td>
+</tr>
+<tr>
+<td><strong>LLM 接入</strong></td>
+<td>LiteLLM 统一代理，支持 DeepSeek API 直连 + 自建模型协议转换</td>
+</tr>
+<tr>
+<td><strong>并发控制</strong></td>
+<td>Agent 专用 Redis（6380）+ Lua 脚本页面锁 + 页面级隔离队列</td>
+</tr>
+<tr>
+<td><strong>调用方式</strong></td>
+<td>Java ProcessBuilder 执行 <code>docker exec claude ...</code>，exit code 判断结果</td>
+</tr>
+<tr>
+<td><strong>容错</strong></td>
+<td>.bak 备份还原 + SQL 事务 + 锁 TTL 自动过期 + 超时 kill + 僵尸任务清理</td>
+</tr>
+<tr>
+<td><strong>可观测性</strong></td>
+<td>任务 PENDING → RUNNING → SUCCESS/FAILED 状态追踪 + 监控 API</td>
+</tr>
+<tr>
+<td><strong>实时日志</strong></td>
+<td><code>--output-format stream-json</code> → 虚拟线程逐行读取 → SSE 推送前端</td>
+</tr>
+<tr>
+<td><strong>安全</strong></td>
+<td>无 docker.sock 挂载，工作容器仅挂载源码目录</td>
+</tr>
+</tbody>
+</table>
+<p>方案特点：<strong>去掉所有 Web Agent 中间层，CLI 直接驱动，3 容器够用，技术栈与项目现有体系一致。</strong></p>
+</body>
+</html>
