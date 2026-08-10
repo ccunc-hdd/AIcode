@@ -22,6 +22,7 @@ description: 慧点点低代码平台列表/工作台类 Vue 页面「静态转�
 7. **不动数据结构**：严禁新建表/字段/改表结构。发现表结构问题需处理时，**先询问确认，获得同意后方可执行**，不擅自动手。
 8. **一切以元数据表为准**：表名查 `sys_lc_model_table`、字段查 `sys_lc_model_column`、字典查 `sys_category_tree`，严禁臆测。
 9. **运行库确认**：先确认目标子系统的数据库（`sys_app.app_key` → `db_xxx` 映射），所有 SQL/缓存操作针对该库。
+10. **目录隔离（红线）**：original 目录（原 Git 项目仓库，见任务文件 `originalDir` / `projectDir` 字段）严格只读——**禁止对其下任何文件执行写入、修改、删除、重命名、移动**；禁止在其中创建任何文件（含临时文件、`.scratch`、Vue/ts、SQL、文档）；禁止在其中执行任何 git 命令。**所有生成产出物（Vue/ts 文件、SQL 文件、改造说明文档）一律写入输出目录** `{outputDir}/{main|appKey}`（见任务文件 `outputDir` 字段，主应用为 `main`，子系统为其 `appKey`），输出目录下按页面所属模型表名建子目录。
 
 ---
 
@@ -36,11 +37,62 @@ description: 慧点点低代码平台列表/工作台类 Vue 页面「静态转�
 
 > 开发原则：**页面每个功能需要修改或增加时，都必须遵循本说明的步骤与规范执行。**
 
+### 1.1 主模块与子模块（页面改造领域概念）
+
+**主模块的定义**：
+- 主模块是子系统中最主要的业务实体，关联的模块数量最多，是业务流程流转的核心模块，是每个阶段和步骤的功能模块都需要关联查询的模块；
+- 主模块的修改页和详情查看页面要显示多个页签，每个子模块设计一个页签、显示当前主模块关联的对应子模块的数据列表或数据详情，子系统以主模块为核心将各模块的数据和流程串连起来；
+- **主模块的简易判断标准**：相关字段最多，或者被相关字段最多（即多个模块的相关字段都关联到同一个模块）。
+
+**子模块的功能入口**：
+- 在主模块的修改页、查看页或工作台页面显示当前主模块数据关联的子模块数据列表，修改页显示的子模块数据列表还需要有**添加、修改、删除**等按钮以实现子模块数据的维护；
+- 主模块与子模块为**一对多关系**时，子模块页面中显示子模块的数据列表，数据列表页上方显示增删改按钮、可对列表数据进行增删改；
+- 主模块与子模块为**一对一关系**时，显示单条数据的数据表单，可修改、可提交。
+
+**模块间数据关联关系的存储**：统一存储在 `sys_lc_data_relation` 表中，字段如下（结构见 2.1.1）：
+
+| 字段 | 说明 |
+| :--- | :--- |
+| `main_table` | 主表物理表名 |
+| `main_id` | 主表数据 ID |
+| `field_name` | 主表中的字段名 |
+| `relate_table` | 关联的子表物理表名 |
+| `relate_id` | 关联的子表数据 ID |
+| `sort_order` | 多选时的排序值 |
+
+> **对改造的意义**：识别主模块后，即可明确页签/子模块数据列表/详情表单对应的数据服务接口（各子模块按 `sys_lc_data_relation` 关联查询）；一对多子模块走列表接口 + 增删改，一对一子模块走单条数据接口 + 表单提交。
+
+### 1.2 角色工作门户与工作台入口
+
+**角色工作门户**是工作台页面（角色工作台、资源分配工作台等）的入口：用户在角色工作门户页面点击相关按钮进入工作台页面，工作台页面可以获取所点击按钮的相关参数（比如模块数据 ID 或用户 ID 等）。
+
+- **角色工作台页面的入口**：工作门户页面的主模块数据列表中显示「XX（主模块名称）工作台」按钮，点击之后进入对应资源的资源分配工作台，工作台页面可获取相关按钮相关的参数（比如说主模块单条数据的 ID 或用户 ID 等）；
+- **资源分配工作台页面的入口**：工作门户页面的主模块数据列表中显示「XX（主模块名称）分配」按钮，点击之后进入对应资源的资源分配工作台，工作台页面可获取相关按钮相关的参数（比如说主模块单条数据的 ID 或用户 ID 等）。
+
+> **对改造的意义**：工作门户/工作台页面改造时，主模块数据列表需预留「工作台 / 分配」等入口按钮，跳转时通过路由 query/params 携带主模块数据 ID 或用户 ID（见第八阶段链接地址规则），目标工作台页面据此加载对应资源数据。
+
 ---
 
 ## 二、核心元数据表说明
 
 IDE 低代码开发过程中，所有表、字段、字典信息均来自以下元数据表，**必须从这些表中查询确认，严禁臆测**。
+
+**模块分类**：该系统的模块分为两类：
+1. **系统管理类模块**：如用户管理、部门管理、角色管理、角色权限、数据字典等；
+2. **业务模块**：用户根据核心业务子系统的业务场景和需求添加的模块。
+
+**业务模块基础字段**：每个业务模块数据表都有以下基础字段：
+
+| 字段 | 说明 |
+| :--- | :--- |
+| `id` | 主键 |
+| `user_id` | 创建者 id |
+| `dept_id` | 创建者所在部门 id |
+| `unit_id` | 创建者所在单位 id |
+| `create_time` | 创建时间 |
+| `update_time` | 修改时间 |
+| `audit_status` | 数据审核状态 |
+| `del_flag` | 逻辑删除标识 |
 
 | 表名 | 名称 | 关键字段 | 用途 |
 | :--- | :--- | :--- | :--- |
@@ -68,6 +120,44 @@ IDE 低代码开发过程中，所有表、字段、字典信息均来自以下�
 | 关联页面 | `page_id` | 接口所属页面 ID（对应 `sys_lc_page_source.id`） |
 | 关联模型 | `model_id` | 接口关联的低代码模型表 ID（type=1 时必填） |
 | 状态 | `status` | `0` 正常，`1` 停用 |
+
+### 2.1.1 数据关联中间表（`sys_lc_data_relation`）——相关字段的唯一存储位置
+
+**核心机制**：页面/模块中的「相关字段」（`component_type` 为 `input-relate`、`relate-user`、`relate-list` 等的字段）**所有关联关系都只保存在本中间表**，主表物理字段**恒为 NULL、不存任何值**。任何涉及相关字段的查询/绑定/解绑都必须以本表为准，**严禁**假设关联值存在主表字段中。
+
+**表结构（建表 DDL，字段语义与读写约定如下）**：
+
+```sql
+CREATE TABLE `sys_lc_data_relation` (
+  `id` bigint NOT NULL COMMENT '主键',
+  `main_table` varchar(64) NOT NULL COMMENT '主表物理表名',
+  `main_id` bigint NOT NULL COMMENT '主表数据ID',
+  `field_name` varchar(64) NOT NULL COMMENT '主表中的字段名（相关字段名）',
+  `relate_table` varchar(64) NOT NULL COMMENT '关联的子表物理表名',
+  `relate_id` bigint NOT NULL COMMENT '关联的子表数据ID',
+  `sort_order` int DEFAULT '0' COMMENT '多选时的排序值',
+  PRIMARY KEY (`id`) USING BTREE,
+  KEY `idx_main_record` (`main_table`,`main_id`,`field_name`) USING BTREE,
+  KEY `idx_relate_record` (`relate_table`,`relate_id`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='低代码数据关联中间表';
+```
+
+**字段与读写约定**：
+
+| 字段 | 说明 | 读写约定 |
+| :--- | :--- | :--- |
+| `main_table` | 主表物理表名（关联关系的"这一端"） | 写：绑定/查询时必须指定；SQL 中固定已知时硬编码，禁止用动态参数传表名 |
+| `main_id` | 主表数据 ID（`main_table` 主键值） | 写：绑定/查询的定位键；查询接口通常以 `:main_id` 入参 |
+| `field_name` | 主表相关字段名（如 `examRoomId`、`kc_teacher`、`xttdqk_ids`） | 写：唯一标识该关联关系属于哪个相关字段；多选字段每行同 `main_id` 多条记录 |
+| `relate_table` | 关联的子表物理表名 | 写：必须与字段所属组件配置的关联表一致 |
+| `relate_id` | 关联的子表数据 ID | 写：子表记录主键；多选时每个被关联子记录一行 |
+| `sort_order` | 多选时的排序值 | 写：多选时按选择顺序递增；单选可忽略 |
+
+**关键结论（改造与查询时直接套用）**：
+1. **单条记录 = 一个「主记录 × 一个相关字段 × 一个关联子记录」**：单选字段主记录下仅 1 行；多选字段 N 个关联子记录 = N 行（同 `main_table`+`main_id`+`field_name`，`relate_id` 不同）。
+2. **查询相关字段值**：`SELECT relate_id FROM sys_lc_data_relation WHERE main_table='{主表}' AND main_id=t.id AND field_name='{字段}'`（多选用 `GROUP_CONCAT` 汇总成逗号串）；**不能 JOIN 主表字段**（恒 NULL）。
+3. **绑定/解绑**：走通用 CRUD（传字段值，后端写中间表）或 `POST /lowCode/data/relations/bind` / `unbind`；直接对中间表 `INSERT`/`DELETE` 也可行（须带 `main_table`+`main_id`+`field_name`+`relate_table`+`relate_id`）。
+4. **删除主记录**：中间表关联行由后端级联清理（如存在），业务 SQL 中如需自清理须显式 `DELETE FROM sys_lc_data_relation WHERE main_table='{主表}' AND main_id=:id`。
 
 ### 2.2 元数据查询参考 SQL
 
@@ -232,18 +322,23 @@ SELECT id, kc_train_type, kc_position FROM lc_kcxx WHERE del_flag='0' LIMIT 5;
 2. 明确关联类型（`LEFT JOIN` / `INNER JOIN`）；
 3. 涉及 `sys_lc_data_relation` 中间表时，关联条件固定为 `main_table` + `main_id` + `field_name` + `relate_id`。
 
-**⚠️ 关键机制（已踩）**：`component_type` 为 `input-relate`（如 `certificateTemplateId`/`examRoomId`）或 `relate-user`（如 `kc_teacher`）的字段是**相关字段**。后端 `updateData` 会：
+**⚠️ 关键机制（已踩）**：`component_type` 为 `input-relate`（如 `certificateTemplateId`/`examRoomId`）或 `relate-user`（如 `kc_teacher`）的字段是**相关字段**，其关联关系**全部保存在数据关联中间表 `sys_lc_data_relation`**（结构见 2.1.1，唯一存储位置）。后端 `updateData` 会：
 1. 把这些字段在主表**清空为 NULL**
 2. 将关联关系写入 `sys_lc_data_relation` 中间表（`main_table`/`main_id`/`field_name`/`relate_table`/`relate_id`/`sort_order`）
 
 因此：
 - **查询**关联字段必须从中间表子查询，**不能 JOIN 主表字段**（主表字段恒 NULL）
-- **绑定/解绑**可通过通用 CRUD（传字段值，后端写中间表）或 `POST /lowCode/data/relations/bind` / `unbind`
+- **绑定/解绑**可通过通用 CRUD（传字段值，后端写中间表）或 `POST /lowCode/data/relations/bind` / `unbind`；自定义数据处理类接口也可直接 `INSERT`/`DELETE` 中间表（须带齐 `main_table`/`main_id`/`field_name`/`relate_table`/`relate_id`）
 
 ```sql
 -- 查中间表关联
 SELECT main_id, relate_id, relate_table, field_name FROM sys_lc_data_relation
 WHERE main_table='{主表}' AND field_name IN ('{关联字段1}','{关联字段2}');
+
+-- 数据处理类接口：直接写入中间表建立关联（幂等：先 DELETE 该字段旧关联再 INSERT，避免重复）
+DELETE FROM sys_lc_data_relation WHERE main_table='{主表}' AND main_id=:main_id AND field_name='{字段}';
+INSERT INTO sys_lc_data_relation (id, main_table, main_id, field_name, relate_table, relate_id, sort_order)
+VALUES (:id, '{主表}', :main_id, '{字段}', '{关联子表}', :relate_id, :sort_order);
 ```
 
 **产出结果**：更新数据服务接口表中对应接口的**"关联条件"**字段。
@@ -325,7 +420,7 @@ await request({
 5. **逻辑删除过滤**：业务表查询统一加 `del_flag = '0'` 条件。
 6. **字典翻译**：需要展示字典名称时使用 `LEFT JOIN sys_category_tree cat ON t.xxx_id = cat.id AND cat.category_type='lc_表_字段'`，并 `AS xxx_idName`。
 7. **多选字典翻译**：子查询 `GROUP_CONCAT(c.node_name ORDER BY c.order_num SEPARATOR ',')` + `FIND_IN_SET(c.id, t.多选字段)`。
-8. **关联字段查中间表**：子查询 `SELECT relate_id FROM sys_lc_data_relation WHERE main_table='{主表}' AND main_id=t.id AND field_name='{字段}' LIMIT 1`；关联名称再 JOIN 目标表。
+8. **关联字段查中间表**（相关字段关联关系唯一存于 `sys_lc_data_relation`，见 2.1.1）：子查询 `SELECT relate_id FROM sys_lc_data_relation WHERE main_table='{主表}' AND main_id=t.id AND field_name='{字段}' LIMIT 1`；关联名称再 JOIN 目标表。多选关联用 `GROUP_CONCAT` 汇总（关联名称可按 `sort_order` 排序）；**不能 JOIN 主表字段**（相关字段在主表恒 NULL）。
 9. **布尔转换**：VARCHAR `'1'`/`'0'` 转布尔用 `t.字段 = '1' AS 字段`（MySQL 返回整型，前端需兼容字符串）。
 10. **硬编码固定信息**：当关联的主表名、字段名固定已知时（如 `main_table='lc_jcxxtbjd'`、`field_name='xttdqk_ids'`），**直接在 SQL 中硬编码**，避免使用动态参数传表名/字段名，防止参数传递失败或类型推断导致 `BadSqlGrammarException`。
 11. **SQL 结构**：保持表名与前后字符正常空格分隔，不使用特殊拼接，便于套件打包时表名映射识别。
@@ -453,6 +548,8 @@ function isTrue(val) { return val === true || val === 1 || val === '1'; }
 | 批量删除 | `POST /lowCode/data/{表}/batchDelete` |
 | 关联绑定/解绑 | `POST /lowCode/data/relations/bind` / `unbind` |
 
+> **相关字段与中间表**：`POST/PUT /lowCode/data/{表}` 保存时，页面中 `input-relate` / `relate-user` / `relate-list` 等**相关字段**的值不会写主表，而是由后端写入关联中间表 `sys_lc_data_relation`（`main_table`/`main_id`/`field_name`/`relate_table`/`relate_id`，结构见 2.1.1）；主表对应物理字段恒为 NULL。故回显关联字段须从中间表查询，提交关联字段值也须经通用 CRUD 或 `relations/bind` / `unbind`（或自定义数据处理接口直接操作中间表）。
+
 ### 9.6 保存成功后刷新列表
 
 新增/编辑/删除等操作成功（接口返回 200）后，重新调用页面原有列表加载函数刷新数据：
@@ -502,9 +599,25 @@ UPDATE sys_lc_data_service SET custom_sql='{SQL}', req_params_json='{req_params_
 redis-cli -h 127.0.0.1 -p 6379 del "cfuqr1:cfuqr1:lcDataServiceCode::kcxx_workbench_info"
 ```
 
-批量清理脚本（推荐，见 `scripts/clear-dataservice-cache.sh`）：
+**⚠️ 禁止把多个 code 拼成单条命令（已踩大坑）**：Windows 命令行长度有限（约 8191 字符），code 一多、SQL/引号嵌套极易解析失败（如 `$codes = @('code1','code2',...)` 拼接 SQL 的单条大命令），导致 `Exec failed`、缓存残留、验证仍执行旧 SQL。**必须逐条 DEL 或循环执行**：
+
+```powershell
+# Windows PowerShell：循环逐条删除（推荐，code 多时安全）
+$codes = @('kcxx_workbench_info', 'kczj_list', 'kcxxjd_stats_overview')
+foreach ($code in $codes) {
+  redis-cli -h 127.0.0.1 -p 6379 del "cfuqr1:cfuqr1:lcDataServiceCode::$code"
+}
+```
+
 ```bash
-bash .claude/skills/lowcode-static-to-dynamic/scripts/clear-dataservice-cache.sh cfuqr1 {接口编码列表}
+# Linux / Git Bash：逐条 DEL（一条命令只删一个 code）
+redis-cli -h 127.0.0.1 -p 6379 del "cfuqr1:cfuqr1:lcDataServiceCode::kcxx_workbench_info"
+redis-cli -h 127.0.0.1 -p 6379 del "cfuqr1:cfuqr1:lcDataServiceCode::kczj_list"
+```
+
+批量清理脚本（推荐，脚本内部本就逐个 code 单独 DEL，天然规避单命令超长，见 `scripts/clear-dataservice-cache.sh`）：
+```bash
+bash .claude/skills/lowcode-static-to-dynamic/scripts/clear-dataservice-cache.sh cfuqr1 kcxx_workbench_info kczj_list kcxxjd_stats_overview
 # 或清空该应用全部数据服务缓存：
 bash .claude/skills/lowcode-static-to-dynamic/scripts/clear-dataservice-cache.sh cfuqr1 all
 ```
@@ -548,9 +661,9 @@ curl -s -X POST "http://127.0.0.1:8080/api/lc/data-service/{编码}" \
 ### 11.2 第二步：放置 Vue 文件
 
 **工作内容**：
-- 目标目录：`huidiandian-ui\src\views\pc\dynamic\`；
-- 组织方式：按页面所属模型（业务表）建子目录，目录名与模型表名一致（如 `lc_jgjcxx\`、`lc_ndrwzbwcqk\`），文件名为页面编码（如 `bxjgjcsjbsgzt_jgjcxx.vue`）；
-- 子目录不存在时新建，同一页面的关联文件（弹窗组件等）放置于同一目录。
+- 目标目录：任务文件 `outputDir` 字段指定的输出目录（`{output-dir}/{main|appKey}`，主应用为 `main`，子系统为其 `appKey`），**不再使用** `huidiandian-ui\src\views\pc\dynamic\`；**禁止写入 original（原 Git 仓库）目录**；
+- 组织方式：在输出目录下按页面所属模型（业务表）建子目录，目录名与模型表名一致（如 `lc_jgjcxx\`、`lc_ndrwzbwcqk\`），文件名为页面编码（如 `bxjgjcsjbsgzt_jgjcxx.vue`）；
+- 子目录不存在时新建（仅在输出目录内新建，禁止在 original 目录内新建），同一页面的关联文件（弹窗组件等）放置于同一目录。
 
 ### 11.3 第三步：使用 AI 工具开发页面
 
@@ -575,9 +688,9 @@ curl -s -X POST "http://127.0.0.1:8080/api/lc/data-service/{编码}" \
 
 ### 11.4 第四步：生成页面改造说明文档
 
-在 `base-ry\doc` 文件夹下生成当前 Vue 页面的改造说明文档。
+在输出目录 `{outputDir}/doc/` 下生成当前 Vue 页面的改造说明文档（`outputDir` 见任务文件字段，即 `{output-dir}/{main|appKey}`；**禁止写入 original（原 Git 仓库）目录**）。
 
-**文档命名**：`doc/<页面名称>改造说明.md`（如 `doc/报送工作台改造说明.md`）。
+**文档命名**：`{outputDir}/doc/<页面名称>改造说明.md`（如 `{outputDir}/doc/报送工作台改造说明.md`）。
 
 **文档应包含的内容**：
 
@@ -594,14 +707,14 @@ curl -s -X POST "http://127.0.0.1:8080/api/lc/data-service/{编码}" \
 ### 11.5 第五步：生成需要执行的 SQL 文件
 
 **SQL 文件规范**：
-- 保存位置：`sql/` 目录（根目录）或 `doc/sql/` 目录；
+- 保存位置：输出目录 `{outputDir}/sql/`（`outputDir` 见任务文件字段，即 `{output-dir}/{main|appKey}`；**禁止写入 original（原 Git 仓库）目录**）；
 - 命名规则：`insert_<模型表名>_<功能>_<动作>.sql`，如 `insert_bxjgxcxxjdbsgzt_xttdqk_relate.sql`；
 - 文件内容包含：
   1. 数据服务接口 INSERT 语句（`sys_lc_data_service`，字段：`id`、`name`、`code`、`type`、`page_id`、`custom_sql`、`req_params_json`、`res_params_json`、`status`、`create_time`、`remark` 等），推荐使用 `WHERE NOT EXISTS` 幂等写法；
   2. 接口已存在时执行 UPDATE 修正的兼容语句（按 `code` 更新 `custom_sql` 等）；
   3. 雪花 ID 生成说明：`SELECT UUID_SHORT();`（每个接口一个唯一 ID）；
   4. 文件头部注释：接口用途、关联页面、调用方式；
-  5. 注明"必须清除 Redis 缓存"的命令。
+  5. 注明"必须清除 Redis 缓存"的命令（按 10.2 逐条 DEL/循环写法，禁止单条拼接过长命令）；
 - 脚本可重复执行（含存在性判断或注释说明），执行前确认 `page_id` 已替换为实际页面 ID；
 - 执行完成后需**清除 Redis 数据服务缓存**（见 10.2），前端方可正常调用。
 
@@ -648,11 +761,11 @@ WHERE code = 'bxjgndgzjhbsgzt_zycgjh_relate_query';
 | 第二步-第六步 | 页面改造代码（HTML + JS） | 前端文件 `vue_source` |
 | 第二步-第七步 | 测试通过 | — |
 
-**每次改造必须全套输出的文件**：
-1. **数据服务落库 SQL**：`doc/sql/insert_{模型表}_{功能}_{动作}.sql`
+**每次改造必须全套输出的文件**（一律写入输出目录 `{outputDir}/`，禁止写入 original（原 Git 仓库）目录）：
+1. **数据服务落库 SQL**：`{outputDir}/sql/insert_{模型表}_{功能}_{动作}.sql`
    - INSERT（含 `WHERE NOT EXISTS` 幂等）+ UPDATE 兼容
    - 文件头注明"必须清除 Redis 缓存"的命令
-2. **改造说明文档**：`doc/{页面名称}改造说明.md`（结构见 11.4）
+2. **改造说明文档**：`{outputDir}/doc/{页面名称}改造说明.md`（结构见 11.4）
 3. **接口定义 JSON**：`req_params_json` 完整字段
 4. **自查清单**：未改后端/未改表结构/template骨架保留/字典value为节点ID/`IFNULL`判空/无自带LIMIT/ORDER BY确定列/`del_flag='0'`/清缓存
 
@@ -664,7 +777,8 @@ WHERE code = 'bxjgndgzjhbsgzt_zycgjh_relate_query';
 | :--- | :--- | :--- |
 | 执行 SQL 报 `BadSqlGrammarException` | 动态参数传表名/字段名，或 ORDER BY 引用不存在的物理列 | 固定信息硬编码；排序改用确定存在的列（优先中间表字段） |
 | 改了 SQL 不生效，返回旧结果 | Spring Cache 缓存旧 SQL | 清除 Redis `{appKey}:{appKey}:lcDataServiceCode::{code}` |
-| 关联字段查不到（返回 null） | 相关字段走中间表，主表字段被清空 | 从 `sys_lc_data_relation` 子查询关联 |
+| 关联字段查不到（返回 null） | 相关字段走中间表，主表字段恒 NULL、被清空 | 从 `sys_lc_data_relation` 子查询关联（结构见 2.1.1） |
+| 关联字段多选值错乱/顺序不对 | 中间表多行 `relate_id` 未按需汇总或未按 `sort_order` 排序 | 多选用 `GROUP_CONCAT(relate_id ORDER BY sort_order)` 汇总；查名称时 JOIN 目标表按 `sort_order` 排序 |
 | 空查询返回 0 行 | 参数补 NULL 后 `:param=''` 为 NULL | 判空用 `IFNULL(:param,'')=''` |
 | 分页错乱/`LIMIT NULL` 报错 | SQL 自带 LIMIT 与引擎冲突 | 查询 SQL 不写 LIMIT |
 | 字典存中文/数字而非节点ID | 原页面硬编码选项值 | 从 `categoryTree/tree` 加载，value=节点ID |
@@ -864,7 +978,7 @@ WHERE code = 'bxjgndgzjhbsgzt_zycgjh_relate_query';
      - 移动端路由：`/mobile/dynamic/{模型表名}/{页面编码}`；
      - 工作模式前缀：`/dev`（开发者模式）、`/user-mode`（用户模式）、`/portal`（门户模式），拼接为 `/{前缀}/dynamic/...`；
      - 子应用前缀：`/app/{appKey}`，拼接为 `/app/{appKey}/dynamic/...`；
-     - 本地文件位置：`huidiandian-ui/src/views/pc/dynamic/{模型表名}/{页面编码}.vue`；
+     - 本地文件位置（输出目录）：`{outputDir}/{模型表名}/{页面编码}.vue`（`outputDir` 见任务文件字段，即 `{output-dir}/{main|appKey}`；主应用为 `main`，子系统为其 `appKey`）；
    - **通用数据管理页面**（模块节点下平台自动生成的标准增删改查页面）：
      - 路由：`/lowCode/data/{模型表名}`（页面编码即模型表名，如 `/lowCode/data/lc_cgzbqk`）；
      - 对应组件：`lowCode/data/{模型表名}/index`；

@@ -352,6 +352,10 @@ ai:
   # 页面优化配置：默认采用 full（整页生成模式），体验与网页版 DeepSeek 一致
   page-optimize:
     output-mode: full
+  # SSE 长任务超时（毫秒）：AI 静态转动态（OpenClaw）等长任务可达 30-60 分钟，
+  # 默认 20 分钟会在任务完成前断开前端 SSE 连接（表现为前端日志卡住、收不到最终结果）
+  agent:
+    sse-timeout-ms: 3600000
 
 # 本机 OpenClaw（龙虾）智能体配置：AI 静态转动态（OpenClaw）按钮使用
 # 后端通过 OpenAI 兼容端点 /v1/chat/completions 调用本机 OpenClaw（与 openclaw agent 同路径的完整智能体能力），
@@ -370,11 +374,16 @@ openclaw:
   # 要执行的 SKILL.md 绝对路径（lowcode-static-to-dynamic 静态转动态技能）
   # 本机 Windows 示例: Z:/work/code/base-ry/base-ry/.claude/skills/lowcode-static-to-dynamic/SKILL.md
   # 服务器 Linux 示例: /home/huidiandian/base-ry/.claude/skills/lowcode-static-to-dynamic/SKILL.md
-  skill-path: Z:/work/code/base-ry/base-ry/.claude/skills/lowcode-static-to-dynamic/SKILL.md
-  # 项目根目录（任务文件落盘与后台代码生成位置）
+  skill-path: /home/ubuntu/code/base-ry/.claude/skills/lowcode-static-to-dynamic/SKILL.md
+  # 原 Git 项目仓库路径（original，严格只读，禁止写入；OpenClaw 仅在读取元数据/页面源码时访问）
   # 本机 Windows 示例: Z:/work/code/base-ry/base-ry
-  # 服务器 Linux 示例: /home/huidiandian/base-ry
-  project-dir: Z:/work/code/base-ry/base-ry
+  # 服务器 Linux 示例: /home/ubuntu/code/base-ry
+  project-dir: /home/ubuntu/code/base-ry
+  # 生成输出根目录（所有改造后的 Vue/ts 产物与任务文件落盘位置；不同应用按 appKey 建子目录，主应用放 main）
+  # 建议配置在 Git 仓库之外或加入 .gitignore，避免输出物污染原仓库
+  # 本机 Windows 示例: Z:/work/code/base-ry-output
+  # 服务器 Linux 示例: /home/huidiandian/base-ry-output
+  output-dir: /home/ubuntu/code/base-ry-output
   # HTTP 超时（秒）：OpenClaw 执行耗时较长（静态转动态 + 生成后台代码可达 30-60 分钟），超时按长任务放宽
   connect-timeout-seconds: 15
   read-timeout-seconds: 1800

@@ -40,12 +40,25 @@ public class OpenClawSkillConfig {
     private String skillPath = "";
 
     /**
-     * 项目根目录（任务文件落盘与后台代码生成位置）。
+     * 原 Git 项目仓库路径（original，严格只读，禁止写入）。
      *
-     * <p>本机 Windows 与服务器 Linux 的路径不同，且 Java 中不应硬编码环境路径：
+     * <p>OpenClaw 智能体仅在读取元数据/页面源码等场景访问该目录，禁止对其写入、修改、删除任何文件；
+     * 所有生成产出物（Vue/ts/SQL/文档）一律落盘到 {@code openclaw.output-dir}。
+     * 本机 Windows 与服务器 Linux 的路径不同，且 Java 中不应硬编码环境路径：
      * 必须通过 application.yml 的 {@code openclaw.project-dir} 配置（部署时按环境修改）。</p>
      */
     private String projectDir = "";
+
+    /**
+     * 生成输出根目录（所有 Vue/ts 产物与任务文件落盘位置）。
+     *
+     * <p>与 projectDir（原 Git 项目仓库，只读）严格隔离：所有生成产出物只输出到
+     * {@code {output-dir}/{main|appKey}}（主应用为 main，子系统为其 appKey），
+     * 任务文件输出到 {@code {output-dir}/{appDir}/.scratch/openclaw/}。
+     * 建议配置在 Git 仓库之外或加入 .gitignore，避免输出物污染原仓库。
+     * 必须通过 application.yml 的 {@code openclaw.output-dir} 配置（部署时按环境修改）。</p>
+     */
+    private String outputDir = "";
 
     /** HTTP 客户端超时（秒）：OpenClaw 长任务（静态转动态 + 后台代码）可达 30-60 分钟，默认值按长任务放宽 */
     private int connectTimeoutSeconds = 15;
@@ -163,6 +176,14 @@ public class OpenClawSkillConfig {
 
     public void setProjectDir(String projectDir) {
         this.projectDir = projectDir;
+    }
+
+    public String getOutputDir() {
+        return outputDir;
+    }
+
+    public void setOutputDir(String outputDir) {
+        this.outputDir = outputDir;
     }
 
     public int getConnectTimeoutSeconds() {

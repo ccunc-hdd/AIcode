@@ -2,9 +2,11 @@ package com.huidiandian.ai.controller;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -33,7 +35,7 @@ public class OpenClawSkillController extends BaseController {
     @Autowired
     private OpenClawSkillService openClawSkillService;
 
-    @Value("${ai.agent.sse-timeout-ms:1200000}")
+    @Value("${ai.agent.sse-timeout-ms:3600000}")
     private long sseTimeoutMs;
 
     /**
@@ -58,5 +60,28 @@ public class OpenClawSkillController extends BaseController {
     @PostMapping("/cancel")
     public AjaxResult cancel(@RequestBody OpenClawTaskReqVo vo) {
         return openClawSkillService.cancel(vo);
+    }
+
+    /**
+     * 查询页面当前是否有进行中的 OpenClaw 技能执行任务（页面刷新后前端据此恢复进度）
+     *
+     * @param templateId 页面模板 ID
+     * @return running=true 时含 taskId / 开始时间 / 已产生日志摘要
+     */
+    @GetMapping("/task-status")
+    public AjaxResult taskStatus(@RequestParam("templateId") String templateId) {
+        return openClawSkillService.getTaskStatus(templateId);
+    }
+
+    /**
+     * 页面刷新后重连恢复进度（SSE 流式）：回放已产生日志并继续接收实时进度
+     *
+     * @param vo 请求参数（templateId 必填，taskId 可选）
+     * @return SSE 流
+     */
+    @PostMapping(value = "/reconnect", produces = "text/event-stream")
+    public SseEmitter reconnect(@RequestBody OpenClawTaskReqVo vo) {
+        SseEmitter emitter = new SseEmitter(sseTimeoutMs);
+        return openClawSkillService.reconnect(vo, emitter);
     }
 }
