@@ -556,6 +556,21 @@ public class SuiteInstaller {
             log.info("成功在租户下导入菜单元数据条数: {}", menusInMeta.size());
         }
 
+        // 导入自定义组件（sys_lc_component），确保组件在子库中可用
+        List<Map<String, Object>> components = (List<Map<String, Object>>) metaData.get("components");
+        if (components != null && !components.isEmpty()) {
+            try {
+                jdbcTemplate.execute("CREATE TABLE IF NOT EXISTS sys_lc_component LIKE `base-ry`.sys_lc_component");
+            } catch (Exception e) {
+                log.warn("子库中 sys_lc_component 表创建失败（可能已存在）: {}", e.getMessage());
+            }
+            for (Map<String, Object> comp : components) {
+                comp.put("owner_app", subAppId);
+            }
+            SuiteSqlHelper.replaceIntoTable("sys_lc_component", components, jdbcTemplate);
+            log.info("成功在租户下导入自定义组件条数: {}", components.size());
+        }
+
         List<Map<String, Object>> pageRegistries = (List<Map<String, Object>>) metaData.get("sys_lc_page_registry");
         if (filteredPages != null && !filteredPages.isEmpty()) {
             log.info("开始在租户 [{}] 下对套件动态页面执行物理发布编译...", subAppId);

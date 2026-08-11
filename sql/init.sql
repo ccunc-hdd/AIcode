@@ -5311,6 +5311,33 @@ INSERT INTO `sys_category_tree` (`id`, `category_type`, `parent_id`, `ancestors`
 COMMIT;
 
 -- ----------------------------
+-- Table structure for sys_lc_component (低代码自定义组件)
+-- ----------------------------
+DROP TABLE IF EXISTS `sys_lc_component`;
+CREATE TABLE `sys_lc_component` (
+  `id` bigint NOT NULL COMMENT '组件ID',
+  `component_code` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '组件编码',
+  `component_name` varchar(100) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL COMMENT '组件名称',
+  `category` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT 'common' COMMENT '组件分类',
+  `description` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '组件描述',
+  `icon` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '图标',
+  `status` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '0' COMMENT '状态（0正常 1停用）',
+  `backend_type` varchar(32) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci NOT NULL DEFAULT 'NONE' COMMENT '后端类型',
+  `backend_script` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '后端 Groovy 脚本',
+  `vue_content` longtext CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '前端 Vue 页面源码',
+  `ddl_script` text CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci COMMENT '组件专属建表 DDL',
+  `owner_app` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT 'main' COMMENT '源子应用ID',
+  `is_market` char(1) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '0' COMMENT '是否发布到组件市场',
+  `create_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '创建者',
+  `create_time` datetime DEFAULT NULL COMMENT '创建时间',
+  `update_by` varchar(64) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT '' COMMENT '更新者',
+  `update_time` datetime DEFAULT NULL COMMENT '更新时间',
+  `remark` varchar(500) CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci DEFAULT NULL COMMENT '备注',
+  PRIMARY KEY (`id`) USING BTREE,
+  UNIQUE KEY `uk_component_code` (`component_code`) USING BTREE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_0900_ai_ci COMMENT='低代码自定义组件表' ROW_FORMAT=DYNAMIC;
+
+-- ----------------------------
 -- Table structure for sys_config
 -- ----------------------------
 DROP TABLE IF EXISTS `sys_config`;
@@ -5595,4 +5622,3 @@ INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dic
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (316151501477253120, 0, '当前子系统下的详情页', '{target_node_detail_templates}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-05-22 09:53:11', '', NULL, NULL);
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (317186415911899136, 49, '当前模块文本字段名称JSON展示', '{target_module_fields_json}', 'ai_prompt_tag', NULL, 'default', 'N', '0', 'admin', '2026-05-25 14:25:34', 'admin', '2026-05-25 14:57:35', '需传递参数moduleId');
 INSERT INTO `sys_dict_data` (`id`, `dict_sort`, `dict_label`, `dict_value`, `dict_type`, `css_class`, `list_class`, `is_default`, `status`, `create_by`, `create_time`, `update_by`, `update_time`, `remark`) VALUES (345113591806038016, 0, '当前模板概要', '{target_template_description}', 'ai_prompt_tag', NULL, 'primary', 'N', '0', 'admin', '2026-08-10 07:58:12', '', NULL, NULL);
-C

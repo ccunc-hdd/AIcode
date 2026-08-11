@@ -1,11 +1,11 @@
 ---
 name: suite-development
-description: 用于"套件开发"模式（支持全栈套件功能开发，后端业务逻辑使用 Groovy 脚本实现）。当用户提出"套件开发"、"进行套件开发"或在对话中涉及模块/页面的完整前后端套件构建时触发。【绝对首步 — 数据库确认优先】：收到指令后第一个动作必须是 G1 目标数据库确认（检测 sys_app；若存在则列出库供用户选择并等待明确确认）。用户未确认目标库前，禁止读取 pageList 开工、禁止查元数据、禁止写 Vue/Groovy/SQL、禁止落盘与执行。确认通过后顺序执行 G0→G2→G3→G4→G5。本技能参考 vue-one-click-write 规范，最大的区别是"后端逻辑使用 Groovy 脚本而非 Java 代码"：当系统自带 API 或简单的 SysLcDataService SQL 无法满足需求时，AI 可自由且规范地编写 Groovy 后端脚本（利用 GroovyScriptExecutor 引擎动态编译执行，通过 SpringUtils 注入 JDBC 及各类 Service Bean 实现数据库操作与业务逻辑），Groovy 脚本开发需遵守安全沙箱白名单约束。同时支持单页与批量构建（解析 pageList.md），前端界面落盘（无自定义组件限制，可自由使用 Element Plus 及各类自定义组件包含 lc-* 组件；分类树取值用 label/id，列表选项列必须 getLabel 转文本），SQL 脚本必须完整可执行（vue_source 含完整页面内容、INSERT 含完整 custom_sql 与 req_params_json）并自动执行落库，以及生成 lowCodeComponents/ 目录下的组件抽离思路文档。
+description: 用于"套件开发"模式（支持全栈套件功能开发，后端数据查询优先使用 SysLcDataService SQL 数据服务，复杂业务逻辑则使用 Groovy 脚本实现）。当用户提出"套件开发"、"进行套件开发"或在对话中涉及模块/页面的完整前后端套件构建时触发。【绝对首步 — 数据库确认优先】：收到指令后第一个动作必须是 G1 目标数据库确认（检测 sys_app；若存在则列出库供用户选择并等待明确确认）。用户未确认目标库前，禁止读取 pageList 开工、禁止查元数据、禁止写 Vue/Groovy/SQL、禁止落盘与执行。确认通过后顺序执行 G0→G2→G3→G4→G5。本技能参考 vue-one-click-write 规范，后端技术选型遵循"简单优先"原则：简单的数据查询/统计/列表展示 → 使用 SysLcDataService SQL 数据服务（轻量、无需编译、声明式）；当 SQL 数据服务无法满足需求（多表写操作、事务控制、复杂计算、条件分支逻辑）时，AI 可自由且规范地编写 Groovy 后端脚本（利用 GroovyScriptExecutor 引擎动态编译执行，通过 SpringUtils 注入 JDBC 及各类 Service Bean 实现数据库操作与业务逻辑），Groovy 脚本开发需遵守安全沙箱白名单约束。同时支持单页与批量构建（解析 pageList.md），前端界面落盘（无自定义组件限制，可自由使用 Element Plus 及各类自定义组件包含 lc-* 组件；分类树取值用 label/id，列表选项列必须 getLabel 转文本），SQL 脚本必须完整可执行（vue_source 含完整页面内容、INSERT 含完整 custom_sql 与 req_params_json）并自动执行落库，以及生成 lowCodeComponents/ 目录下的组件抽离思路文档。
 ---
 
 # 套件开发 Skill 指引 (suite-development)
 
-本 Skill 指导 AI 在套件开发环境下，进行**全栈套件功能编写与集成**，**后端业务逻辑使用 Groovy 脚本实现**。既支持使用低代码数据服务（`SysLcDataService`）和通用 CRUD 接口，也**完全开放与鼓励编写 Groovy 后端脚本**（通过平台 `GroovyScriptExecutor` 引擎动态编译执行，利用 `SpringUtils.getBean()` 获取 `JdbcTemplate`、`SysLcDataServiceService` 等 Spring Bean 完成数据库操作与业务逻辑），以满足复杂业务逻辑、数据建模、事务控制与接口拓展需求。
+本 Skill 指导 AI 在套件开发环境下，进行**全栈套件功能编写与集成**。后端技术选型遵循**"简单优先"原则**：简单的数据查询/统计/列表展示**优先使用低代码数据服务（`SysLcDataService`）**，仅当数据服务 SQL 无法满足需求（多表写操作、事务控制、复杂计算、条件分支逻辑）时，才编写 **Groovy 后端脚本**（通过平台 `GroovyScriptExecutor` 引擎动态编译执行，利用 `SpringUtils.getBean()` 获取 `JdbcTemplate`、`SysLcDataServiceService` 等 Spring Bean 完成数据库操作与业务逻辑）。
 
 ---
 
@@ -19,7 +19,7 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 | **G0** | G1 通过后 | ① 检查并读取 `pageList.md`；② 提取目标页面的**功能需求描述段落**（`功能需求说明`列内容） | **[STOP]** 立即终止并提示："⚠️ 未检测到 `pageList.md`！请先在项目根目录创建该文件" |
 | **G2** | 编写代码前 | ① **G1 已通过**且已从 `pageList.md` 提取需求；② 已在**用户确认的目标库**中查询元数据白名单（及物理表双重校验） | **[STOP]** 禁止在未确认数据库或未读取 pageList.md 需求前编写任何代码；**严禁参考、模仿或复制任何已有 Vue 页面结构** |
 | **G3** | 生成 SQL 前 | ① 所有涉及的表名已通过 `sys_lc_model_table` 确认；② 所有字段名已通过 `sys_lc_model_column`/物理表确认；③ 数据服务主键已生成为 18-19 位雪花 ID；④ **`type` 设为 `'2'`**；⑤ **已准备完整 `custom_sql` 与完整 `req_params_json`（与 SQL 中全部 `:参数` 一一对应）** | **[STOP]** 禁止使用未确认的表名/字段名；禁止 type 默认 `'1'`；禁止 `req_params_json` 为空却存在命名参数 |
-| **G4** | 页面落盘后 | ① 数据服务 SQL / Groovy 入库已自动执行；② `lowCodeComponents/` 思路文档已生成；③ **SQL 已通过完整性自检（见约束 7.1 / 7.2）** | **[STOP]** 禁止在 SQL 未入库前宣告"编写完成"；禁止交付残缺 SQL（缺 vue_source 正文 / 缺 custom_sql / 缺 req_params_json） |
+| **G4** | 页面落盘后 | ① 数据服务 SQL / Groovy 入库已自动执行；② `lowCodeComponents/` 思路文档已生成；③ **SQL 文件已通过完整性自检：`vue_source` 含完整页面源码、`backend_script` 含完整 Groovy 源码、`custom_sql` 与 `req_params_json` 完整（见约束 7.1 / 7.2 / 7.3）** | **[STOP]** 禁止在 SQL 未入库前宣告"编写完成"；禁止交付残缺 SQL 文件（含占位符 / 外部文件引用 / 空内容） |
 | **G5** | 宣告完成前 | ① 已使用浏览器打开页面；② 测试全部通过（有失败项必须先修复再重测） | **[STOP]** 禁止在测试未全部通过前宣告"编写完成"或进入下一个页面 |
 
 > **[ORDER LOCK — 执行顺序铁律]** 门禁顺序固定为：**G1 → G0 → G2 → G3 → G4 → G5**。  
@@ -37,6 +37,8 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 
 4. **❌ 禁止交付残缺 SQL**：
    - 禁止 `UPDATE ... SET vue_source = ''`、占位符、注释掉的 UPDATE、或用 `...` 省略正文。
+   - 禁止 `INSERT INTO sys_lc_component` 的 `backend_script` 为占位符（`'-- 完整 Groovy 脚本源码见外部文件'`）或空内容。
+   - 禁止 SQL 文件中出现「见外部文件」「通过 Python 写入」「仅作记录参考」等描述——**SQL 文件必须是唯一的、自包含的、可直接执行的完整交付物**。
    - 禁止 `INSERT INTO sys_lc_data_service` 缺少 `custom_sql` / `req_params_json` / `page_id` / `type`。
    - 禁止 `req_params_json = '[]'` 或 `NULL`，而 `custom_sql` 中仍存在 `:参数名`。
 
@@ -46,8 +48,9 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 
 > **[GROOVY SANDBOX COMPLIANCE — 全程贯穿]** 本 Skill 下的所有 Groovy 后端脚本**必须在平台安全沙箱白名单约束内编写**。Groovy 脚本通过 `GroovyScriptExecutor` 引擎动态编译执行，受 `GroovySandboxConfig` 安全沙箱管控（白名单类、禁止反射/命令执行、30s 超时熔断）。可导入的白名单类包括：`java.lang.*`（基础类型）、`java.util.*`（集合类）、`com.huidiandian.common.utils.SpringUtils`（Spring Bean 获取）、`com.huidiandian.common.core.domain.AjaxResult`（响应封装）。**凡涉及 Groovy 脚本，即视为强制安全合规约束，不可选择性遵守。**
 
-1. **后端逻辑使用 Groovy 脚本实现 (CRITICAL — 与 vue-one-click-write 的核心区别)**：
-   * **后端自由扩展**：AI 不再局限于仅编写 SQL 数据服务。在业务逻辑复杂、涉及多表事务、特殊算法、三方对接或低代码 SQL 无法优雅实现时，**AI 拥有完全的权限编写 Groovy 后端脚本**（通过 `SpringUtils.getBean()` 获取 `JdbcTemplate`、`SysLcDataServiceService`、各类 Mapper 等 Spring Bean，在脚本中直接编写业务逻辑与数据库操作）。
+1. **后端技术选型：简单优先，数据服务 SQL 先行 (CRITICAL — 与 vue-one-click-write 的核心区别)**：
+   * **简单查询 → SysLcDataService SQL 数据服务**：对于简单的数据查询、统计聚合、列表展示等场景，**优先使用低代码数据服务（`SysLcDataService`）**。这是一种轻量、声明式的方式，无需编译，直接编写 SQL 即可。
+   * **复杂逻辑 → Groovy 后端脚本**：仅当数据服务 SQL 无法满足需求时——如多表联动写操作、事务控制、复杂计算与条件分支、三方对接、特殊算法——**AI 才编写 Groovy 后端脚本**（通过 `SpringUtils.getBean()` 获取 `JdbcTemplate`、`SysLcDataServiceService`、各类 Mapper 等 Spring Bean，在脚本中直接编写业务逻辑与数据库操作）。
    * **安全沙箱合规**：所有 Groovy 脚本必须遵守平台 `GroovySandboxConfig` 定义的安全沙箱白名单约束。禁止在脚本中使用 `System.`、`Runtime`、`ProcessBuilder`、`Class.forName`、`ClassLoader`、`java.lang.reflect`、`.getClass(`、`Class.class`、`shell`、`eval`、`GroovyShell` 等敏感关键字。
    * **脚本命名规范**：Groovy 脚本方法名使用 lowerCamelCase（如 `queryOrderList`、`createOrder`、`updateStatus`），变量名清晰见名知意，使用 `def` 声明变量。
 
@@ -58,8 +61,8 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
 
 3. **接口选用优先级与后端拓展原则**：
    * **优先级 1：系统自带 API / 既有后端接口**（如通用 CRUD `/lowCode/data/...`、字典、部门、附件等）。
-   * **优先级 2：Groovy 后端脚本**（复杂业务、多表联动、定制逻辑时首选，通过 `SpringUtils.getBean()` 获取 Spring Bean 编写业务逻辑，由 `GroovyScriptExecutor` 引擎动态编译执行）。
-   * **优先级 3：SysLcDataService SQL 数据服务**（简单统计、特定视图查询，依然可作为轻量数据服务补充）。
+   * **优先级 2：SysLcDataService SQL 数据服务**（简单统计、列表查询、单表视图 — 首选方案，轻量声明式，无需编译）。
+   * **优先级 3：Groovy 后端脚本**（仅当 SQL 数据服务无法满足时使用：多表写操作、事务控制、复杂计算、条件分支逻辑、三方对接），通过 `SpringUtils.getBean()` 获取 Spring Bean 编写业务逻辑，由 `GroovyScriptExecutor` 引擎动态编译执行。
 
 4. **前端文件路径与文件夹名称识别规则**：
    * 仅支持位于 `huidiandian-ui/src/views/pc/dynamic/` 路径下的 Vue 页面文件（格式：`huidiandian-ui/src/views/pc/dynamic/<folder_name>/<page_code>.vue`）。
@@ -74,12 +77,13 @@ description: 用于"套件开发"模式（支持全栈套件功能开发，后�
    * 默认检索读取项目根目录或工作区的 `pageList.md` 获取页面与套件需求段落；未检测到且未指定时中断提示。
 
 7. **数据服务 SQL 及数据库同步自动执行（CRITICAL — 必须完整可执行）**：
-   * 若使用了 `SysLcDataService` 或脚本配置，保存至 `dataServiceSql/<page_code>.sql`。
+   * 若使用了 `SysLcDataService` 或 Groovy 脚本配置，保存至 `dataServiceSql/<page_code>.sql`。
+   * **[CRITICAL — SQL 文件是唯一交付物]** `dataServiceSql/<page_code>.sql` **必须是自包含、可直接在 MySQL 中执行的完整 SQL 文件**。禁止出现占位符、外部文件引用（如「见 xxx 文件」「通过 Python 写入」「仅作记录参考」）、注释掉的 SQL 语句、空内容。`vue_source` 和 `backend_script` 字段必须包含**与本地源文件完全一致的完整源码**（单引号转义为 `''`）。
    * SQL 中 `sys_lc_data_service` 主键 `id` 必须生成 18-19 位 64 位数字雪花 ID (Snowflake ID)，预置 idempotent 清除（`DELETE ... WHERE id = ... AND code = ...`）。
    * **[CRITICAL — 数据服务 type 字段强制使用 '2']** `sys_lc_data_service.type`：**`'1'` = 基于模型配置，`'2'` = 自定义 SQL 查询**。套件开发生成的自定义 SQL 数据服务，**`type` 必须无条件填 `'2'`**，严禁依赖默认值 `'1'`。
    * **[CRITICAL — 数据服务必须绑定 page_id]** `page_id` 必填，必须为当前页 `sys_lc_page_source.id`，严禁 NULL 或错误 ID。
    * **[CRITICAL — 表/子查询别名命名避坑规则]**：绝对禁止使用以字母 `t` 结尾的单词作为表别名或子查询别名（如严禁 `latest`、`result`、`list`），推荐 `agg_row`、`sub_q`、`tbl`。
-   * 生成 SQL 后**必须由 AI 自动连接数据库执行**，无需用户手动复制；**执行前必须通过 7.1 / 7.2 自检**。
+   * 生成 SQL 后**必须由 AI 自动连接数据库执行**，无需用户手动复制；**执行前必须通过 7.1 / 7.2 / 7.3 自检**。
 
 #### 7.1 页面源码 UPDATE 必须含完整 vue_source（CRITICAL — 零省略）
 
@@ -128,6 +132,28 @@ INSERT INTO sys_lc_data_service (
   '[{"name":"status","type":"String","required":false,"description":"状态筛选，可空"}]',
   '[]', '0', '0', '0', '0', 'admin', NOW(), '统计卡片'
 );
+```
+
+#### 7.3 Groovy 组件 INSERT 必须含完整 backend_script（CRITICAL — 零省略）
+
+> **[FORBIDDEN]**：`backend_script = ''` / 占位符（`'-- 完整Groovy脚本源码见 groovyScripts/xxx.groovy'`）/ 注释掉 INSERT / 用 `...` 截断正文 / 外部文件引用。
+
+```sql
+DELETE FROM sys_lc_component WHERE component_code = '<page_code>';
+
+INSERT INTO sys_lc_component (
+  id, component_code, component_name, category, backend_type, backend_script, owner_app, status, order_num, create_time
+) VALUES (
+  <雪花ID>, '<page_code>', '<组件名称>', 'data', 'GROOVY',
+  '<与本地 .groovy 完全一致的完整源码，单引号写成两个单引号>',
+  '<app_key>', '0', 0, NOW()
+);
+```
+
+- 引号内必须含完整 Groovy 类定义及所有方法，与本地 `groovyScripts/<page_code>.groovy` 一致。
+- 单引号转义规则：`'` → `''`（SQL 标准转义）。
+- 大体积（>10KB）可用 Python 脚本辅助生成 SQL 文件（同样必须写入完整源码，禁止空内容或外部文件引用）。
+
 ```
 
 8. **前端自定义组件无限制 (CRITICAL)**：
@@ -500,9 +526,9 @@ Groovy 脚本只能 `import` `GroovySandboxConfig` 白名单中配置的类。�
 
 1. 读取 `pageList.md` 或用户给定的套件需求。
 2. 校验前端文件路径 `huidiandian-ui/src/views/pc/dynamic/<folder_name>/<page_code>.vue`。
-3. **评估后端需求**：
-   - 简单 CRUD / 查表 -> 使用低代码通用接口或 `SysLcDataService`。
-   - 复杂套件业务 / 特殊计算 / 多表关联写操作 -> 设计并编写 Groovy 后端脚本（通过 `SpringUtils.getBean()` 获取 `JdbcTemplate` 等 Bean 编写业务逻辑，由 `GroovyScriptExecutor` 引擎执行）。
+3. **评估后端需求（简单优先）**：
+   - 简单查询 / 统计聚合 / 列表展示 → 使用 `SysLcDataService` SQL 数据服务（首选，轻量声明式）。
+   - 复杂业务 / 多表写操作 / 事务控制 / 条件分支 / 特殊算法 → 编写 Groovy 后端脚本（通过 `SpringUtils.getBean()` 获取 `JdbcTemplate` 等 Bean 编写业务逻辑，由 `GroovyScriptExecutor` 引擎执行）。
 
 ### 第二步：在已确认的目标库中做元数据与模型构建
 

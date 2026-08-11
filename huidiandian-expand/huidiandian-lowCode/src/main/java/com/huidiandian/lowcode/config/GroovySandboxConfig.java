@@ -1,5 +1,6 @@
 package com.huidiandian.lowcode.config;
 
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import org.codehaus.groovy.control.CompilerConfiguration;
 import org.codehaus.groovy.control.customizers.ASTTransformationCustomizer;
 import org.codehaus.groovy.control.customizers.SecureASTCustomizer;
@@ -9,8 +10,6 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.util.Arrays;
 import java.util.Collections;
-import java.util.HashMap;
-import java.util.Map;
 
 /**
  * 自定义组件 Groovy 安全执行沙箱配置类
@@ -34,6 +33,22 @@ public class GroovySandboxConfig {
         executor.setKeepAliveSeconds(300);
         executor.setThreadNamePrefix("lc-component-script-");
         executor.setRejectedExecutionHandler(new java.util.concurrent.ThreadPoolExecutor.CallerRunsPolicy());
+        // 传递当前线程的数据源上下文到线程池工作线程，确保 Groovy 脚本中的 JdbcTemplate 连接到正确的子应用库
+        executor.setTaskDecorator(runnable -> {
+            String dsType = DynamicDataSourceContextHolder.getDataSourceType();
+            return () -> {
+                if (dsType != null) {
+                    DynamicDataSourceContextHolder.setDataSourceType(dsType);
+                }
+                try {
+                    runnable.run();
+                } finally {
+                    if (dsType != null) {
+                        DynamicDataSourceContextHolder.clearDataSourceType();
+                    }
+                }
+            };
+        });
         executor.initialize();
         return executor;
     }

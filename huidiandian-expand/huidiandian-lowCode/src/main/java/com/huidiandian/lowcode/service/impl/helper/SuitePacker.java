@@ -440,6 +440,33 @@ public class SuitePacker {
         bigMetadata.put("sys_category_tree", categoryTrees);
         bigMetadata.put("sys_menu", menus);
 
+        // 3.6 级联打包页面关联的自定义组件（sys_lc_component）
+        List<Map<String, Object>> components = new ArrayList<>();
+        Set<String> componentCodes = new HashSet<>();
+        if (packPageSources != null && !packPageSources.isEmpty()) {
+            for (Map<String, Object> page : packPageSources) {
+                String pageCode = (String) page.get("page_code");
+                if (StringUtils.isNotEmpty(pageCode) && !componentCodes.contains(pageCode)) {
+                    componentCodes.add(pageCode);
+                }
+            }
+        }
+        if (!componentCodes.isEmpty()) {
+            for (String code : componentCodes) {
+                try {
+                    List<Map<String, Object>> compList = jdbcTemplate.queryForList(
+                            "SELECT * FROM sys_lc_component WHERE component_code = ?", code);
+                    if (compList != null) {
+                        components.addAll(compList);
+                    }
+                } catch (Exception e) {
+                    log.warn("查询页面 [{}] 关联的自定义组件失败: {}", code, e.getMessage());
+                }
+            }
+            log.info("[SuitePack] 套件打包级联收集自定义组件 {} 条", components.size());
+        }
+        bigMetadata.put("components", components);
+
         // 3.5 分析模型表名是否符合规范，并在内存中进行全局重命名映射替换
         Map<String, String> tableNameMapping = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         String suffix = "_" + suiteCode.toLowerCase();
