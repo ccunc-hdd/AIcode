@@ -26,6 +26,9 @@ public class SkillRunReqVo {
     /** 是否允许执行（预留：true 则立即执行，false 仅返回分析结果） */
     private Boolean execute;
 
+    /** 继续优化需求（手动输入）：非空时本次为「继续优化」模式，基于上次优化结果进一步完善页面 */
+    private String optimizeReq;
+
     public String getTemplateId() {
         return templateId;
     }
@@ -64,5 +67,13 @@ public class SkillRunReqVo {
 
     public void setExecute(Boolean execute) {
         this.execute = execute;
+    }
+
+    public String getOptimizeReq() {
+        return optimizeReq;
+    }
+
+    public void setOptimizeReq(String optimizeReq) {
+        this.optimizeReq = optimizeReq;
     }
 }

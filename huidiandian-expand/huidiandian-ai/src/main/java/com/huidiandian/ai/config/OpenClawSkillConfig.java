@@ -1,5 +1,8 @@
 package com.huidiandian.ai.config;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.context.annotation.Configuration;
 
@@ -27,6 +30,15 @@ public class OpenClawSkillConfig {
 
     /** 目标 OpenClaw 智能体 ID（默认 main） */
     private String agentId = "main";
+
+    /**
+     * 敏感信息过滤追加关键字：返回前端消息中，形如「关键字=值 / 关键字:值」的内容将被脱敏为 ******。
+     *
+     * <p>默认已内置 password/passwd/pwd/secret/token/api_key/access_key/auth 等常见关键字，
+     * 以及 jdbc/http(s) URL 内嵌账号密码、redis-cli -a、mysql -p 等命令行凭据；
+     * 如有自定义凭据关键字（如自定义 Redis 密码前缀），可通过 {@code openclaw.mask-keywords} 追加。</p>
+     */
+    private List<String> maskKeywords = new ArrayList<>();
 
     /** 模型标识（OpenClaw 将 model 视为智能体路由目标，如 openclaw:main / openclaw/default） */
     private String model = "openclaw:main";
@@ -152,6 +164,14 @@ public class OpenClawSkillConfig {
 
     public void setAgentId(String agentId) {
         this.agentId = agentId;
+    }
+
+    public List<String> getMaskKeywords() {
+        return maskKeywords;
+    }
+
+    public void setMaskKeywords(List<String> maskKeywords) {
+        this.maskKeywords = maskKeywords;
     }
 
     public String getModel() {

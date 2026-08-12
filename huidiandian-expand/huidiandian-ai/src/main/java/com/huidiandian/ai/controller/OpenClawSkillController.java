@@ -74,6 +74,20 @@ public class OpenClawSkillController extends BaseController {
     }
 
     /**
+     * 查询页面最近一次成功的优化上下文（修改清单），前端「继续优化」前调用展示与校验。
+     *
+     * <p>上下文由后端在每次执行成功后落盘到输出目录（按页面隔离），前端不再使用
+     * localStorage 缓存与回传；继续优化时后端直接从输出目录读取。</p>
+     *
+     * @param templateId 页面模板 ID
+     * @return exists=false 表示无上次优化上下文；exists=true 时含 taskId / 优化时间 / 修改清单
+     */
+    @GetMapping("/last-context")
+    public AjaxResult lastContext(@RequestParam("templateId") String templateId) {
+        return openClawSkillService.getLastContext(templateId);
+    }
+
+    /**
      * 页面刷新后重连恢复进度（SSE 流式）：回放已产生日志并继续接收实时进度
      *
      * @param vo 请求参数（templateId 必填，taskId 可选）

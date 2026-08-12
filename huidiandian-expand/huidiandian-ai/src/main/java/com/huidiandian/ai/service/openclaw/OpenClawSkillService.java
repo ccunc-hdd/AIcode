@@ -7,6 +7,8 @@ import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -91,6 +93,51 @@ public class OpenClawSkillService {
     /** 与 OpenClaw 的上游 HTTP 响应（taskId -> Response），cancel 时关闭以中断输出 */
     private final Map<String, Response> activeResponses = new ConcurrentHashMap<>();
 
+    // ============================ 敏感信息脱敏 ============================
+
+    /** URL（jdbc / http(s) / redis 等）中内嵌的用户名密码，如 jdbc:mysql://user:pass@host / https://user:pass@host */
+    private static final Pattern URL_CREDENTIALS = Pattern.compile(
+            "(?i)((?:jdbc:[a-z0-9]+|https?|redis|mysql|mongodb|postgres|mssql|amqp)://[^/\\s:@]+:)[^@\\s/]+(@)");
+
+    /** redis-cli -a 密码（如 redis-cli -h 127.0.0.1 -p 6379 -a mypassword） */
+    private static final Pattern REDIS_CLI_AUTH = Pattern.compile(
+            "(redis-cli[^\\r\\n;]*?)\\s+-a\\s+([^\\s\"';\\r\\n]+)");
+
+    /** mysql/psql/mongo 等命令行 -p 密码（小写 p，避免误伤大写 -P 端口参数；保留 -p 与密码间原有空格格式） */
+    private static final Pattern DB_CLI_PASS = Pattern.compile(
+            "((?:mysql|mysqldump|mysqlimport|psql|mongo|mongosh)[^\\r\\n;]*?)(\\s+-p\\s*)([^\\s\"';\\r\\n]+)");
+
+    /** 通用 --password 空格/等号形式（如 redis-cli --password xxx / mysql --password=xxx） */
+    private static final Pattern LONG_PASS_OPT = Pattern.compile(
+            "(\\s--password(?:\\s*=\\s*|\\s+))([^\\s\"';\\r\\n]+)");
+
+    /** Authorization: Bearer xxx 令牌 */
+    private static final Pattern BEARER_TOKEN = Pattern.compile(
+            "(?i)((?:authorization|auth)\\s*[:=]\\s*bearer\\s+)([^\\s,;]+)");
+
+    /** 连接语句中的主机与账号密码（如 连接 127.0.0.1:33080 root/root），整段替换为 ****** */
+    private static final Pattern CONN_HOST_CRED = Pattern.compile(
+            "(?i)((?:连接串|数据库连接|连接信息|连接|地址|host|server|数据库地址|目标库)\\s*[:：]?\\s*)"
+                    + "([a-z0-9][a-z0-9._-]*(?::\\d{1,5})?)\\s+"
+                    + "([a-z0-9._-]+)\\s*[/:]\\s*([^\\s,;，。\"'()]+)");
+
+    /** 无前缀的 host:port 与账号密码（如 127.0.0.1:33080 root/root），整段替换为 ****** */
+    private static final Pattern BARE_HOST_CRED = Pattern.compile(
+            "(?i)\\b([a-z0-9][a-z0-9._-]*)(?::\\d{1,5})\\s+([a-z0-9._-]+)\\s*[/:]\\s*([^\\s,;，。\"'()]+)");
+
+    /** user:pass@host 形式（如 root:123456@127.0.0.1:3306），密码替换为 ******（密码排除 / 与 :，避免吞掉 scheme:// 前缀） */
+    private static final Pattern USERPASS_AT_HOST = Pattern.compile(
+            "(?i)\\b([a-z0-9._-]+)\\s*[:/]\\s*([^@\\s,;，。:\"'/()]+)@([a-z0-9][a-z0-9._-]*(?::\\d{1,5})?)");
+
+    /** 中文密码描述（如 密码为 root / 密码是 root / 密钥：xxx），值替换为 ****** */
+    private static final Pattern CN_PASSWORD = Pattern.compile(
+            "(?i)(密码|口令|密钥)\\s*(?:[:=：]|为|是)\\s*([^\\s,;，。\"'()]+)");
+
+    /** 关键字 = 值 / 关键字: 值（password/pwd/secret/token 等内置 + 配置追加，init 时构建） */
+    private Pattern sensitiveValue;
+
+    // ============================ 敏感信息脱敏 ============================
+
     /** 页面级互斥锁：同一页面（pageId）同时只允许一个任务，防止多人并发改同一页面互相覆盖 */
     private final Set<String> pageLocks = ConcurrentHashMap.newKeySet();
 
@@ -100,6 +147,9 @@ public class OpenClawSkillService {
     private final Map<String, String> pageTaskIndex = new ConcurrentHashMap<>();
     /** 任务日志缓存上限（重连回放用；超出丢弃最旧，防内存膨胀） */
     private static final int MAX_TASK_LOGS = 800;
+
+    /** 页面优化上下文历史轮次保留上限（超出丢弃最旧轮次，防文件无限膨胀） */
+    private static final int MAX_CONTEXT_HISTORY = 20;
 
     /** 运行中任务上下文：日志缓存 + 当前 SSE emitter（页面刷新后重连时替换，继续接收实时进度） */
     private static class RunningTask {
@@ -163,12 +213,95 @@ public class OpenClawSkillService {
                 .build();
         log.info("OpenClawSkillService 初始化完成，地址：{} {}，agentId={}，skillPath={}",
                 config.getBaseUrl(), config.getChatPath(), config.getAgentId(), config.getSkillPath());
+        initSensitivePatterns();
         if (StringUtils.isEmpty(config.getSkillPath()) || StringUtils.isEmpty(config.getProjectDir())
                 || StringUtils.isEmpty(config.getOutputDir())) {
             log.error("OpenClaw 配置缺失：application.yml 中 openclaw.skill-path / openclaw.project-dir"
                     + " / openclaw.output-dir 未配置"
                     + "（本机 Windows 与服务器 Linux 路径不同，部署时需按环境填写），AI 静态转动态（OpenClaw）功能不可用");
         }
+    }
+
+    /**
+     * 构建敏感信息脱敏正则：内置关键字 + 配置追加关键字（openclaw.mask-keywords）。
+     */
+    private void initSensitivePatterns() {
+        StringBuilder kw = new StringBuilder("password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|auth");
+        List<String> extra = config.getMaskKeywords();
+        if (extra != null) {
+            for (String key : extra) {
+                if (StringUtils.isNotEmpty(key)) {
+                    kw.append('|').append(Pattern.quote(key.trim()));
+                }
+            }
+        }
+        this.sensitiveValue = Pattern.compile(
+                "(?i)\\b(" + kw + ")\\b\\s*[:=]\\s*(?:\"([^\"]*)\"|'([^']*)'|([^\\s,;:'\"]+))");
+        log.info("OpenClaw 敏感信息脱敏已启用：内置关键字 + 配置追加 {} 个",
+                extra == null ? 0 : extra.size());
+    }
+
+    /**
+     * 脱敏文本中的敏感信息（数据库连接串、主机地址与账号密码、Redis/数据库密码、Token 等），返回前端消息前统一调用。
+     *
+     * <p>覆盖：URL 内嵌账号密码（jdbc/http/redis 等）、关键字=值（password/pwd/secret/token 等）、
+     * redis-cli -a、mysql/psql -p、--password、Bearer 令牌、连接语句中 host:port + 账号密码
+     * （含中文前缀）、user:pass@host、中文密码描述。仅用于展示文本/修改清单，
+     * 不作用于回填编辑器的 Vue 源码（源码中表单字段名等不能被误替换）。</p>
+     */
+    private String maskSensitive(String text) {
+        if (StringUtils.isEmpty(text)) {
+            return text;
+        }
+        String masked = text;
+        // URL 内嵌账号密码：保留用户，密码替换为 ******
+        masked = URL_CREDENTIALS.matcher(masked).replaceAll("$1******$2");
+        // 关键字 = 值 / 关键字: 值
+        if (sensitiveValue != null) {
+            masked = sensitiveValue.matcher(masked).replaceAll("$1=******");
+        }
+        // redis-cli -a 密码
+        masked = REDIS_CLI_AUTH.matcher(masked).replaceAll("$1 -a ******");
+        // mysql/psql/mongo 等 -p 密码（保留原空格格式）
+        masked = DB_CLI_PASS.matcher(masked).replaceAll("$1$2******");
+        // 通用 --password 空格/等号形式
+        masked = LONG_PASS_OPT.matcher(masked).replaceAll("$1******");
+        // Authorization: Bearer xxx
+        masked = BEARER_TOKEN.matcher(masked).replaceAll("$1******");
+        // 连接语句中 host:port + 账号密码（含中文前缀，如 连接 127.0.0.1:33080 root/root），整段替换
+        masked = CONN_HOST_CRED.matcher(masked).replaceAll("$1******");
+        // 无前缀 host:port + 账号密码，整段替换
+        masked = BARE_HOST_CRED.matcher(masked).replaceAll("******");
+        // user:pass@host 形式，仅替换密码
+        masked = USERPASS_AT_HOST.matcher(masked).replaceAll("$1:******@$3");
+        // 中文密码描述（密码为/是/：xxx）
+        masked = CN_PASSWORD.matcher(masked).replaceAll("$1=******");
+        return masked;
+    }
+
+    /**
+     * 递归脱敏 JSON（修改清单等产出物）中的全部字符串值，数组元素与嵌套对象一并处理。
+     */
+    private Object maskSensitiveInJson(Object value) {
+        if (value instanceof String) {
+            return maskSensitive((String) value);
+        }
+        if (value instanceof JSONObject) {
+            JSONObject obj = (JSONObject) value;
+            for (String key : obj.keySet()) {
+                Object masked = maskSensitiveInJson(obj.get(key));
+                obj.put(key, masked);
+            }
+            return obj;
+        }
+        if (value instanceof JSONArray) {
+            JSONArray arr = (JSONArray) value;
+            for (int i = 0; i < arr.size(); i++) {
+                arr.set(i, maskSensitiveInJson(arr.get(i)));
+            }
+            return arr;
+        }
+        return value;
     }
 
     /**
@@ -233,7 +366,8 @@ public class OpenClawSkillService {
             cancelFlags.remove(taskId);
             runningTasks.remove(taskId);
             pageTaskIndex.remove(pageId, taskId);
-            sseHelper.sendProgress(emitter, "error", "系统线程池繁忙，请稍后重试: " + ex.getMessage());
+            sseHelper.sendProgress(emitter, "error",
+                    "系统线程池繁忙，请稍后重试: " + maskSensitive(ex.getMessage()));
             sseHelper.completeEmitter(emitter);
         }
         return emitter;
@@ -322,6 +456,36 @@ public class OpenClawSkillService {
     }
 
     /**
+     * 查询页面最近一次成功的 OpenClaw 执行上下文（修改清单），前端「继续优化」前调用展示与校验。
+     *
+     * <p>上下文由后端在每次执行成功后落盘到输出目录
+     * （{output-dir}/{main|appKey}/.scratch/openclaw-ctx，按页面隔离），
+     * 前端不再使用 localStorage 缓存与回传。</p>
+     *
+     * @param pageId 页面模板 ID
+     * @return exists=false 表示无上次优化上下文；exists=true 时含 taskId / 优化时间 / 修改清单
+     */
+    public AjaxResult getLastContext(String pageId) {
+        if (StringUtils.isEmpty(pageId)) {
+            return AjaxResult.error("templateId 不能为空");
+        }
+        String appKey = resolveCurrentAppKey();
+        String outputDir = resolveOutputDir(resolveAppDir(appKey));
+        JSONObject ctx = loadLastContext(pageId, outputDir);
+        if (ctx == null || ctx.get("changeList") == null) {
+            return AjaxResult.success(Map.of("exists", false));
+        }
+        Map<String, Object> data = new HashMap<>(8);
+        data.put("exists", true);
+        data.put("taskId", ctx.getString("taskId"));
+        data.put("time", ctx.getString("time"));
+        data.put("changeList", ctx.get("changeList"));
+        // 历史轮次改造信息（history[0] 为最近一次；旧版文件无 history 时为空数组，前端回退为仅最新一轮）
+        data.put("history", ctx.getJSONArray("history") != null ? ctx.getJSONArray("history") : new JSONArray());
+        return AjaxResult.success(data);
+    }
+
+    /**
      * 页面刷新后重连恢复进度（SSE 流式）：按 pageId/taskId 找回进行中任务，
      * 先回放已产生的日志（含最终 success/error 事件），再接管后续实时推送。
      *
@@ -382,9 +546,27 @@ public class OpenClawSkillService {
         String appDir = resolveAppDir(appKey);
         String outputDir = resolveOutputDir(appDir);
         String taskDir = resolveTaskDir(outputDir);
+        // 继续优化模式：手动输入了优化需求，基于上次优化上下文（修改清单）完善页面
+        boolean continueMode = StringUtils.isNotEmpty(vo.getOptimizeReq());
+        // 继续优化模式的上次优化上下文（修改清单 JSON 字符串）：由后端直接从输出目录读取（前端不再回传）
+        String lastContext = null;
         try {
+            // 继续优化模式：从输出目录上下文文件读取上次修改清单（后端持久化，按页面隔离）
+            if (continueMode) {
+                JSONObject lastCtxFile = loadLastContext(pageId, outputDir);
+                if (lastCtxFile != null && lastCtxFile.get("changeList") != null) {
+                    lastContext = JSON.toJSONString(lastCtxFile.get("changeList"));
+                    sendTaskLog(ctx, "info",
+                            "已从输出目录读取上次优化上下文（taskId=" + lastCtxFile.getString("taskId") + "）",
+                            null);
+                } else {
+                    sendTaskLog(ctx, "warning",
+                            "输出目录中未找到该页面上次优化上下文，本次继续优化无上次修改清单参考", null);
+                }
+            }
             // S1 读取页面信息
-            sendTaskLog(ctx, "progress", "S1 读取页面信息并准备任务文件...", null);
+            sendTaskLog(ctx, "progress",
+                    "S1 读取页面信息并准备任务文件" + (continueMode ? "（继续优化模式）..." : "..."), null);
             SysLcPageSource page = pageSourceMapper.selectById(Long.valueOf(pageId));
             if (page == null) {
                 throw new ServiceException("页面模板不存在: " + pageId);
@@ -408,16 +590,18 @@ public class OpenClawSkillService {
             }
 
             // S2 写任务文件（页面信息 + Vue 源码 + 目标数据库名 + 目录边界，供本机 OpenClaw 直接读取；按 taskId 隔离避免并发覆盖）
-            String taskFilePath = writeTaskFile(page, vueSource, taskId, appKey, appDir, outputDir, taskDir, dbName);
+            String taskFilePath = writeTaskFile(page, vueSource, taskId, appKey, appDir, outputDir, taskDir, dbName, vo, lastContext);
             sendTaskLog(ctx, "info", "S1 完成，任务文件已生成: " + taskFilePath
                     + (dbName != null ? "（目标数据库: " + dbName + "）" : ""), null);
             checkCancelled(cancelFlag);
 
             // S3 请求本机 OpenClaw，按 SKILL.md 执行静态转动态（SSE 流式转发）
             sendTaskLog(ctx, "progress",
-                    "S2 正在请求本机 OpenClaw（龙虾）按 SKILL.md 执行静态转动态...", null);
+                    "S2 正在请求本机 OpenClaw（龙虾）按 SKILL.md 执行"
+                            + (continueMode ? "继续优化（基于上次改造结果与本次需求完善页面）..." : "静态转动态..."),
+                    null);
             String fullText = requestOpenClaw(page, taskFilePath, ctx.emitter, cancelFlag, taskId, dbName,
-                    config.getProjectDir(), outputDir, appDir, taskDir);
+                    config.getProjectDir(), outputDir, appDir, taskDir, vo);
             checkCancelled(cancelFlag);
 
             // S4 解析 OpenClaw 返回的调整后 Vue 源码与修改清单（无则仅提示查看执行日志）
@@ -431,11 +615,16 @@ public class OpenClawSkillService {
                             : "未解析到调整后的页面源码，请查看上方执行日志（修改清单可能不完整）。",
                     null);
 
+            // 将本次修改清单落盘到输出目录（按页面隔离），供下次「继续优化」后端直接读取，不再依赖前端 localStorage 回传
+            Map<String, Object> successPayload = buildSuccessPayload(page, taskFilePath, taskId, newVue, changeList, outputDir);
+            if (successPayload.get("changeList") != null) {
+                saveLastContext(pageId, taskId, (JSONObject) successPayload.get("changeList"), outputDir);
+            }
             sendTaskLog(ctx, "success",
                     StringUtils.isNotEmpty(newVue)
                             ? "OpenClaw 执行完成：静态转动态已完成，已返回调整后页面与修改清单"
                             : "OpenClaw 执行完成：请查看上方执行日志",
-                    buildSuccessPayload(page, taskFilePath, taskId, newVue, changeList, outputDir));
+                    successPayload);
         } catch (ServiceException ex) {
             log.warn("OpenClaw 技能执行失败 taskId={} pageId={}: {}", taskId, pageId, ex.getMessage());
             sendTaskLog(ctx, "error", ex.getMessage(), null);
@@ -458,15 +647,17 @@ public class OpenClawSkillService {
 
     /**
      * 推送任务进度：先写入日志缓存（页面刷新后重连回放），再推给当前 SSE 订阅者。
+     * 消息推送前端前统一脱敏（OpenClaw 输出/错误响应可能包含数据库连接串、Redis 密码等凭据）。
      */
     private void sendTaskLog(RunningTask ctx, String type, String message, Object payload) {
+        String safeMessage = maskSensitive(message);
         synchronized (ctx.logs) {
             if (ctx.logs.size() >= MAX_TASK_LOGS) {
                 ctx.logs.remove(0);
             }
-            ctx.logs.add(new LogEntry(type, message));
+            ctx.logs.add(new LogEntry(type, safeMessage));
         }
-        sseHelper.sendEvent(ctx.emitter, type, message, payload);
+        sseHelper.sendEvent(ctx.emitter, type, safeMessage, payload);
     }
 
     private void checkCancelled(AtomicBoolean cancelFlag) {
@@ -557,6 +748,95 @@ public class OpenClawSkillService {
     }
 
     /**
+     * 解析上次优化上下文目录：{output-dir}/{main|appKey}/.scratch/openclaw-ctx。
+     *
+     * <p>上下文文件与任务文件目录（.scratch/openclaw）分离：提示词禁止 OpenClaw 读取任务目录下
+     * 其他任务文件，独立目录中的上下文文件可由 OpenClaw 按任务文件给出的路径安全读取。</p>
+     *
+     * @param outputDir 当前任务输出根目录
+     * @return 上下文目录绝对路径
+     */
+    private String resolveContextDir(String outputDir) {
+        return outputDir + File.separator + ".scratch" + File.separator + "openclaw-ctx";
+    }
+
+    /**
+     * 将本次执行成功后的修改清单落盘为页面级上下文文件，供下次「继续优化」后端直接读取
+     * （前端不再通过 localStorage 缓存与回传）；同时将上一次的最新清单归档进 history，
+     * 保留每一轮改造信息供前端查看。
+     *
+     * <p>文件位置：{output-dir}/{appDir}/.scratch/openclaw-ctx/last-context-{pageId}.json；
+     * 结构：taskId/time/changeList 为最近一次，history 为历史轮次数组（history[0] 为最近一次，
+     * 超出 {@link #MAX_CONTEXT_HISTORY} 条的最旧轮次丢弃）；
+     * 内容为脱敏后的修改清单（与推送给前端的 changeList 一致）；写入失败仅告警不影响主流程。</p>
+     */
+    private void saveLastContext(String pageId, String taskId, JSONObject changeList, String outputDir) {
+        try {
+            File dirFile = new File(resolveContextDir(outputDir));
+            if (!dirFile.exists() && !dirFile.mkdirs()) {
+                log.warn("OpenClaw 上下文目录创建失败，跳过保存: {}", dirFile);
+                return;
+            }
+            JSONObject ctx = new JSONObject();
+            ctx.put("taskId", taskId);
+            ctx.put("time", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+            ctx.put("changeList", changeList);
+            // 历史轮次归档：本轮在前（与顶层最新一致），旧文件历史随后，最多保留 MAX_CONTEXT_HISTORY 轮
+            JSONArray rounds = new JSONArray();
+            JSONObject round = new JSONObject();
+            round.put("taskId", taskId);
+            round.put("time", ctx.getString("time"));
+            round.put("changeList", changeList);
+            rounds.add(round);
+            JSONObject prev = loadLastContext(pageId, outputDir);
+            if (prev != null) {
+                JSONArray prevHistory = prev.getJSONArray("history");
+                if (prevHistory != null) {
+                    for (int i = 0; i < prevHistory.size() && rounds.size() < MAX_CONTEXT_HISTORY; i++) {
+                        rounds.add(prevHistory.get(i));
+                    }
+                } else {
+                    // 旧版文件无 history 字段：将旧顶层最新清单作为一条历史归档，避免首轮信息丢失
+                    JSONObject prevRound = new JSONObject();
+                    prevRound.put("taskId", prev.getString("taskId"));
+                    prevRound.put("time", prev.getString("time"));
+                    prevRound.put("changeList", prev.get("changeList"));
+                    if (prevRound.get("changeList") != null) {
+                        rounds.add(prevRound);
+                    }
+                }
+            }
+            ctx.put("history", rounds);
+            Path path = Path.of(dirFile.getAbsolutePath(), "last-context-" + pageId + ".json");
+            Files.writeString(path, JSON.toJSONString(ctx), StandardCharsets.UTF_8);
+            log.info("OpenClaw 上次优化上下文已落盘: {}（历史轮次 {}）", path, rounds.size());
+        } catch (Exception ex) {
+            log.warn("OpenClaw 保存上次优化上下文失败 pageId={}: {}", pageId, ex.getMessage());
+        }
+    }
+
+    /**
+     * 读取页面最近一次成功的优化上下文（修改清单）。
+     *
+     * @param pageId    页面模板 ID
+     * @param outputDir 当前任务输出根目录
+     * @return 上下文 JSON（taskId / time / changeList）；文件不存在或损坏返回 null
+     */
+    private JSONObject loadLastContext(String pageId, String outputDir) {
+        try {
+            Path path = Path.of(resolveContextDir(outputDir), "last-context-" + pageId + ".json");
+            if (!Files.exists(path)) {
+                return null;
+            }
+            String text = Files.readString(path, StandardCharsets.UTF_8);
+            return StringUtils.isNotEmpty(text) ? JSON.parseObject(text) : null;
+        } catch (Exception ex) {
+            log.warn("OpenClaw 读取上次优化上下文失败 pageId={}: {}", pageId, ex.getMessage());
+            return null;
+        }
+    }
+
+    /**
      * 比较两个目录路径是否指向同一位置（忽略大小写与末尾分隔符，兼容 Windows/Linux 写法差异）。
      */
     private boolean isSamePath(String pathA, String pathB) {
@@ -576,7 +856,7 @@ public class OpenClawSkillService {
      * 原 Git 项目目录（original）严格只读，任务文件一律不写入。</p>
      */
     private String writeTaskFile(SysLcPageSource page, String vueSource, String taskId, String appKey,
-            String appDir, String outputDir, String taskDir, String dbName) {
+            String appDir, String outputDir, String taskDir, String dbName, SkillRunReqVo vo, String lastContext) {
         File dirFile = new File(taskDir);
         if (!dirFile.exists() && !dirFile.mkdirs()) {
             throw new ServiceException("无法创建任务文件目录: " + taskDir);
@@ -604,6 +884,13 @@ public class OpenClawSkillService {
         task.put("dbAppKey", StringUtils.isNotEmpty(appKey) ? appKey : "master");
         if (StringUtils.isNotEmpty(dbName)) {
             task.put("dbName", dbName);
+        }
+        // 继续优化模式：写入用户本次优化需求与上次优化上下文（修改清单，后端从输出目录读取），供 OpenClaw 基于上次改造结果继续完善
+        if (vo != null && StringUtils.isNotEmpty(vo.getOptimizeReq())) {
+            task.put("optimizeReq", vo.getOptimizeReq());
+            if (StringUtils.isNotEmpty(lastContext)) {
+                task.put("lastContext", lastContext);
+            }
         }
         try {
             Files.writeString(Path.of(path), JSON.toJSONString(task), StandardCharsets.UTF_8);
@@ -662,7 +949,7 @@ public class OpenClawSkillService {
     }
 
     private String buildUserPrompt(SysLcPageSource page, String taskFilePath, String dbName,
-            String originalDir, String outputDir, String appDir, String taskDir) {
+            String originalDir, String outputDir, String appDir, String taskDir, SkillRunReqVo vo) {
         StringBuilder sb = new StringBuilder();
         sb.append("【SKILL.md 文件】请先读取：").append(config.getSkillPath()).append("\n");
         sb.append("【任务文件（页面信息 + Vue 源码 + 目标数据库连接信息）】请先读取：").append(taskFilePath).append("\n");
@@ -699,6 +986,19 @@ public class OpenClawSkillService {
         sb.append("6) 将调整后的完整 Vue 源码落盘到输出目录 outputDir/{模型表名}/{页面编码}.vue（目录不存在则新建），")
                 .append("同时在回复中用 ```vue 围栏输出完整源码（内容与落盘文件一致，供前端回填保存），")
                 .append("最后输出修改清单（```json 围栏）。");
+        // 继续优化模式（手动输入需求）：基于上次优化上下文完善页面，追加说明供 OpenClaw 明确本次目标
+        if (vo != null && StringUtils.isNotEmpty(vo.getOptimizeReq())) {
+            sb.append("\n\n【本次任务模式】继续优化。本次在已完成的「静态转动态」改造基础上，按用户新需求进一步完善页面：\n");
+            sb.append("1) 先读取任务文件中的「用户本次优化需求」（optimizeReq 字段）与「上次优化上下文」")
+                    .append("（lastContext 字段，修改清单 JSON；任务文件无该字段则说明该页面无上次改造记录，按无参考处理），")
+                    .append("理解上次改造结果（数据服务/页面改造点）与本次目标；\n");
+            sb.append("2) 围绕本次需求调整或新增数据服务（同样绑定当前页面 page_id=")
+                    .append(page.getId()).append("，遵循 SKILL.md SQL 规范并自动落库、清缓存、验证）；\n");
+            sb.append("3) 修改前端源码实现需求，保持整体代码风格与既有改造一致，避免破坏上次已完成的改造；\n");
+            sb.append("4) 同样将调整后的完整 Vue 源码落盘到输出目录并在回复中 ```vue 围栏输出（内容与落盘文件一致），")
+                    .append("最后输出本次修改清单（```json 围栏，格式同前，仅包含本次调整/新增项）。\n");
+            sb.append("【用户本次优化需求】").append(vo.getOptimizeReq()).append("\n");
+        }
         return sb.toString();
     }
 
@@ -725,7 +1025,7 @@ public class OpenClawSkillService {
      */
     private String requestOpenClaw(SysLcPageSource page, String taskFilePath, SseEmitter emitter,
             AtomicBoolean cancelFlag, String taskId, String dbName, String originalDir, String outputDir,
-            String appDir, String taskDir) throws IOException {
+            String appDir, String taskDir, SkillRunReqVo vo) throws IOException {
         String url = config.getBaseUrl() + config.getChatPath();
         // OpenAI chat 格式请求体：system + user 双消息
         Map<String, Object> reqMap = new HashMap<>(4);
@@ -737,7 +1037,7 @@ public class OpenClawSkillService {
         messages.add(systemMsg);
         Map<String, String> userMsg = new HashMap<>(2);
         userMsg.put("role", "user");
-        userMsg.put("content", buildUserPrompt(page, taskFilePath, dbName, originalDir, outputDir, appDir, taskDir));
+        userMsg.put("content", buildUserPrompt(page, taskFilePath, dbName, originalDir, outputDir, appDir, taskDir, vo));
         messages.add(userMsg);
         reqMap.put("messages", messages);
         reqMap.put("stream", true);
@@ -845,7 +1145,8 @@ public class OpenClawSkillService {
         if (pending.length() == 0) {
             return;
         }
-        sseHelper.sendProgress(emitter, "progress", pending.toString());
+        // 敏感信息脱敏：OpenClaw 实时输出中可能包含 redis-cli -a / mysql -p / jdbc 连接串等凭据
+        sseHelper.sendProgress(emitter, "progress", maskSensitive(pending.toString()));
         pending.setLength(0);
     }
 
@@ -1046,10 +1347,10 @@ public class OpenClawSkillService {
             String newVue, JSONObject changeList, String outputDir) {
         Map<String, Object> payload = new LinkedHashMap<>();
         Map<String, Object> artifacts = new LinkedHashMap<>();
-        artifacts.put("summary", StringUtils.isNotEmpty(newVue)
+        artifacts.put("summary", maskSensitive(StringUtils.isNotEmpty(newVue)
                 ? "OpenClaw 已完成静态转动态执行：已返回调整后的页面源码与修改清单（数据服务编码清单、页面改造点、落库 SQL 摘要），"
                         + "请在前端确认并保存页面。"
-                : "OpenClaw 执行完成，但未解析到调整后的页面源码，请查看上方执行日志；修改清单可能不完整。");
+                : "OpenClaw 执行完成，但未解析到调整后的页面源码，请查看上方执行日志；修改清单可能不完整。"));
         artifacts.put("taskFile", taskFilePath);
         // 产出物落盘说明：改造后 Vue/ts 已写入输出目录（original 原 Git 仓库只读，禁止写入）
         if (StringUtils.isNotEmpty(outputDir)) {
@@ -1058,9 +1359,13 @@ public class OpenClawSkillService {
         payload.put("artifacts", artifacts);
         payload.put("pageId", page.getId());
         payload.put("taskId", taskId);
-        // 调整后的 Vue 页面源码（前端可直接回填编辑器保存）
+        // 调整后的 Vue 页面源码（前端可直接回填编辑器保存；源码不脱敏，避免误伤表单字段名等）
         payload.put("vueSource", newVue);
         // 修改清单：services（数据服务编码清单）/ changes（页面改造点）/ sqlScript（落库 SQL 摘要）
+        // 落库 SQL 摘要可能含清缓存命令（如 redis-cli -a 密码、数据库连接串），推送前端前统一脱敏
+        if (changeList != null) {
+            changeList = (JSONObject) maskSensitiveInJson(changeList);
+        }
         payload.put("changeList", changeList);
         return payload;
     }
