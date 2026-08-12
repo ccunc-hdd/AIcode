@@ -240,10 +240,16 @@ public class SysLcDynamicPageController extends BaseController {
 
     /**
      * 获取详细信息 (支持可选 appKey)
+     *
+     * @param lite true 时不返回 vueSource，供工作台首屏使用
      */
     @GetMapping({ "/source/{id}", "/{appKey}/source/{id}" })
     @PreAuthorize("@ss.hasPermi('lowcode:dynamicPage:query')")
-    public AjaxResult getInfo(@PathVariable(value = "appKey", required = false) String appKey, @PathVariable Long id) {
+    public AjaxResult getInfo(@PathVariable(value = "appKey", required = false) String appKey, @PathVariable Long id,
+            @RequestParam(value = "lite", required = false, defaultValue = "false") boolean lite) {
+        if (lite) {
+            return AjaxResult.success(dynamicPageService.selectSourceByIdLite(id));
+        }
         return AjaxResult.success(dynamicPageService.selectSourceById(id));
     }
 

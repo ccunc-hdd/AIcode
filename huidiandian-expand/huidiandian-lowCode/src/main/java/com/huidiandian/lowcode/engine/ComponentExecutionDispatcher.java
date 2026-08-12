@@ -1,5 +1,6 @@
 package com.huidiandian.lowcode.engine;
 
+import com.huidiandian.common.core.datasource.DynamicDataSourceContextHolder;
 import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.lowcode.domain.SysLcComponent;
@@ -58,19 +59,20 @@ public class ComponentExecutionDispatcher {
         }
 
         // 2. 安全与隔离校验：确认该组件在当前子应用是否可用
-        boolean isOwnerApp = subAppId.equals(component.getOwnerApp());
-        boolean isMarketPublished = "1".equals(component.getIsMarket());
-
-        // 如果既不是自己开发的私有草稿，也不是已发布市场的组件，直接拦截（防越权）
-        if (!isOwnerApp && !isMarketPublished) {
-            throw new ServiceException("您无权访问该自定义组件");
-        }
-
-        // 如果是市场组件（不是自己开发的私有组件），需要校验当前子应用是否在市场中启用激活了该组件
+        // 套件安装到其他子应用后，组件 owner_app 仍可能是源应用，且不会上架组件市场。
+        // 允许：1) 源应用 owner；2) 当前子应用已启用（套件安装/市场激活写入关联）；
+        // 3) 已切到目标子库且能查出该组件（租户库中的套件安装副本）。
+        boolean isOwnerApp = StringUtils.isNotEmpty(subAppId) && subAppId.equals(component.getOwnerApp());
         if (!isOwnerApp) {
-            SysLcComponentSubApp relation = sysLcComponentSubAppMapper.selectByAppAndCode(subAppId, componentCode);
-            if (relation == null || !"1".equals(relation.getStatus())) {
-                throw new ServiceException("该自定义组件在当前子应用中未启用，请在组件市场激活后重试");
+            boolean enabledForApp = isComponentEnabledForApp(subAppId, componentCode);
+            if (!enabledForApp) {
+                boolean isMarketPublished = "1".equals(component.getIsMarket());
+                if (isMarketPublished) {
+                    throw new ServiceException("该自定义组件在当前子应用中未启用，请在组件市场激活后重试");
+                }
+                if (isSharedMainDataSource()) {
+                    throw new ServiceException("您无权访问该自定义组件");
+                }
             }
         }
 
@@ -85,5 +87,26 @@ public class ComponentExecutionDispatcher {
         } else {
             throw new ServiceException("该组件未配置有效的后端脚本逻辑 (backend_type: " + backendType + ")");
         }
+    }
+
+    /**
+     * 当前子应用是否已启用该组件（套件安装或组件市场激活）
+     */
+    private boolean isComponentEnabledForApp(String subAppId, String componentCode) {
+        try {
+            SysLcComponentSubApp relation = sysLcComponentSubAppMapper.selectByAppAndCode(subAppId, componentCode);
+            return relation != null && "1".equals(relation.getStatus());
+        } catch (Exception e) {
+            log.debug("查询组件 [{}] 在子应用 [{}] 的启用关系失败: {}", componentCode, subAppId, e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 是否落在主库共享表。执行网关通常已切到子库；主库才需要按 owner_app / 市场规则隔离。
+     */
+    private boolean isSharedMainDataSource() {
+        String ds = DynamicDataSourceContextHolder.getDataSourceType();
+        return StringUtils.isEmpty(ds) || "MASTER".equalsIgnoreCase(ds) || "main".equalsIgnoreCase(ds);
     }
 }

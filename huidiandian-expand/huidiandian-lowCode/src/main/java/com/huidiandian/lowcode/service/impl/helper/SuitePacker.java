@@ -9,6 +9,7 @@ import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.*;
 import com.huidiandian.lowcode.helper.SuiteNameHelper;
 import com.huidiandian.lowcode.helper.SuiteSqlHelper;
@@ -185,6 +186,20 @@ public class SuitePacker {
             }
         }
 
+        // 1.45 若前端指定了关联页面，则仅保留用户勾选的页面（避免将全部模型页面与无关菜单打入套件）
+        if (pageIds != null && !pageIds.isEmpty()) {
+            Set<Long> selectedPageIds = new HashSet<>(pageIds);
+            int beforeCount = pages.size();
+            pages.removeIf(p -> p.getId() == null || !selectedPageIds.contains(p.getId()));
+            Set<String> selectedPageKeys = new HashSet<>();
+            for (SysLcPageSource p : pages) {
+                selectedPageKeys.add(buildPageKey(p.getPageCode(), p.getTerminalType(), p.getModelId()));
+            }
+            registries.removeIf(r -> !selectedPageKeys.contains(
+                    buildPageKey(r.getPageCode(), r.getTerminalType(), r.getModelId())));
+            log.info("[SuitePack] 按用户勾选过滤页面: {} -> {}", beforeCount, pages.size());
+        }
+
         // 1.5 级联拉取套件内所有页面关联的数据服务（通过 page_id 关联）
         List<Long> allCollectedPageIds = new ArrayList<>();
         for (SysLcPageSource p : pages) {
@@ -216,6 +231,9 @@ public class SuitePacker {
                 log.warn("拉取页面关联的数据服务失败: {}", e.getMessage());
             }
         }
+
+        // 1.6 打包前为每个模型的所有页面补全缺失的 page_registry（仅写路由元数据，不触发编译）
+        supplementMissingPageRegistries(pages, registries, modelTables);
 
         // 2. 调用打包强校验引擎
         suitePackValidator.validatePackScope(suiteCode, dependencies, modelTables, columns, dataServices);
@@ -382,47 +400,48 @@ public class SuitePacker {
                 Long mId = p.getModelId();
                 if (mId != null) {
                     permsList.add("lowcode:page:" + mId + ":" + pCode);
-                    permsList.add("lowcode:page:" + mId + ":" + pCode + "%");
                 } else {
                     permsList.add("lowcode:page:" + pCode);
-                    permsList.add("lowcode:page:" + pCode + "%");
                 }
             }
 
             if (!permsList.isEmpty()) {
                 for (String perm : permsList) {
-                    List<Map<String, Object>> list;
-                    if (perm.endsWith("%")) {
-                        list = jdbcTemplate.queryForList("SELECT * FROM sys_menu WHERE perms LIKE ?", perm);
-                    } else {
-                        list = jdbcTemplate.queryForList("SELECT * FROM sys_menu WHERE perms = ?", perm);
-                    }
+                    List<Map<String, Object>> list = jdbcTemplate.queryForList(
+                            "SELECT * FROM sys_menu WHERE perms = ?", perm);
                     if (list != null) {
                         matchedMenus.addAll(list);
                     }
                 }
             }
 
-            if (!categoryTrees.isEmpty()) {
-                for (Map<String, Object> cat : categoryTrees) {
-                    Object catId = cat.get("id");
-                    if (catId != null) {
-                        List<Map<String, Object>> list = jdbcTemplate.queryForList("SELECT * FROM sys_menu WHERE perms = ?", "lowcode:cat:" + catId);
-                        if (list != null) {
-                            matchedMenus.addAll(list);
-                        }
-                    }
+            // 仅基于打包页面所属的模型表收集导航分类，避免级联关联表把无关模块的菜单带入
+            Set<Long> pageModelIds = new HashSet<>();
+            for (SysLcPageSource p : pages) {
+                if (p.getModelId() != null) {
+                    pageModelIds.add(p.getModelId());
+                }
+            }
+            List<SysLcModelTable> pageModelTables = new ArrayList<>();
+            for (SysLcModelTable table : modelTables) {
+                if (table.getId() != null && pageModelIds.contains(table.getId())) {
+                    pageModelTables.add(table);
+                }
+            }
+            Set<Long> navCategoryIds = collectNavigationCategoryIds(pageModelTables, pages);
+            for (Long catId : navCategoryIds) {
+                List<Map<String, Object>> list = jdbcTemplate.queryForList(
+                        "SELECT * FROM sys_menu WHERE perms = ?", "lowcode:cat:" + catId);
+                if (list != null) {
+                    matchedMenus.addAll(list);
                 }
             }
 
             for (Map<String, Object> menu : matchedMenus) {
-                Object menuIdVal = menu.get("menu_id");
-                if (menuIdVal != null) {
-                    Long mId = Long.valueOf(menuIdVal.toString());
-                    if (!menuIds.contains(mId)) {
-                        menuIds.add(mId);
-                        menus.add(menu);
-                    }
+                Long mId = resolveMenuId(menu);
+                if (mId != null && !menuIds.contains(mId)) {
+                    menuIds.add(mId);
+                    menus.add(menu);
                 }
             }
 
@@ -431,6 +450,7 @@ public class SuitePacker {
                 fetchParentMenus(menu, menuIds, parentMenus);
             }
             menus.addAll(parentMenus);
+            menus.removeIf(m -> !isLowCodeMenu(m));
         }
         bigMetadata.put("sys_lc_model_table", packModelTables);
         bigMetadata.put("sys_lc_model_column", packModelColumns);
@@ -668,13 +688,16 @@ public class SuitePacker {
         }
         try {
             List<Map<String, Object>> parentList = jdbcTemplate.queryForList(
-                    "SELECT * FROM sys_menu WHERE menu_id = ?", parentId);
+                    "SELECT * FROM sys_menu WHERE id = ?", parentId);
             if (parentList != null && !parentList.isEmpty()) {
                 Map<String, Object> parentMenu = parentList.get(0);
+                if (!isLowCodeMenu(parentMenu)) {
+                    return;
+                }
                 collector.add(parentMenu);
-                Object pMenuIdObj = parentMenu.get("menu_id");
-                if (pMenuIdObj != null) {
-                    existsIds.add(Long.valueOf(pMenuIdObj.toString()));
+                Long pMenuId = resolveMenuId(parentMenu);
+                if (pMenuId != null) {
+                    existsIds.add(pMenuId);
                 }
                 fetchParentMenus(parentMenu, existsIds, collector);
             }
@@ -683,12 +706,193 @@ public class SuitePacker {
         }
     }
 
+    /**
+     * 收集导航分类 ID：模型挂载分类、页面挂载分类及其祖先节点（不含数据字典选项节点）
+     */
+    private Set<Long> collectNavigationCategoryIds(List<SysLcModelTable> modelTables, List<SysLcPageSource> pages) {
+        Set<Long> navCategoryIds = new HashSet<>();
+        if (modelTables != null) {
+            for (SysLcModelTable table : modelTables) {
+                Long catId = table.getCategoryId();
+                if (catId != null && catId != 0L) {
+                    collectCategoryAncestors(catId, navCategoryIds);
+                }
+            }
+        }
+        if (pages != null) {
+            for (SysLcPageSource page : pages) {
+                Long catId = page.getPageCategory();
+                if (catId != null && catId != 0L) {
+                    collectCategoryAncestors(catId, navCategoryIds);
+                }
+            }
+        }
+        return navCategoryIds;
+    }
+
+    private void collectCategoryAncestors(Long categoryId, Set<Long> collector) {
+        if (categoryId == null || categoryId == 0L || collector.contains(categoryId)) {
+            return;
+        }
+        collector.add(categoryId);
+        try {
+            List<Map<String, Object>> rows = jdbcTemplate.queryForList(
+                    "SELECT parent_id FROM sys_category_tree WHERE id = ?", categoryId);
+            if (rows != null && !rows.isEmpty()) {
+                Object parentIdObj = rows.get(0).get("parent_id");
+                if (parentIdObj != null) {
+                    Long parentId = Long.valueOf(parentIdObj.toString());
+                    if (parentId != 0L) {
+                        collectCategoryAncestors(parentId, collector);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("收集分类祖先节点 [{}] 异常: {}", categoryId, e.getMessage());
+        }
+    }
+
+    private boolean isLowCodeMenu(Map<String, Object> menu) {
+        if (menu == null) {
+            return false;
+        }
+        Object permsObj = menu.get("perms");
+        return permsObj instanceof String && ((String) permsObj).startsWith("lowcode:");
+    }
+
+    private String buildPageKey(String pageCode, String terminalType, Long modelId) {
+        return pageCode + "|" + terminalType + "|" + (modelId != null ? modelId : "null");
+    }
+
+    private Long resolveMenuId(Map<String, Object> menu) {
+        if (menu == null) {
+            return null;
+        }
+        Object val = menu.get("id");
+        if (val == null) {
+            val = menu.get("menu_id");
+        }
+        return val != null ? Long.valueOf(val.toString()) : null;
+    }
+
     private boolean isSystemTable(String tableName) {
         if (tableName == null) {
             return false;
         }
         String lower = tableName.toLowerCase();
         return lower.startsWith("sys_") || lower.startsWith("gen_") || "ry_config".equals(lower);
+    }
+
+    /**
+     * 打包前补全缺失的 page_registry，确保元数据大 JSON 中每个页面都有路由注册记录。
+     * 规则与动态页面「编译发布」的路由推导一致，但不触发在线编译。
+     */
+    private void supplementMissingPageRegistries(List<SysLcPageSource> pages,
+            List<SysLcPageRegistry> registries, List<SysLcModelTable> modelTables) {
+        if (pages == null || pages.isEmpty()) {
+            return;
+        }
+        Map<Long, String> modelTableNameMap = new HashMap<>();
+        if (modelTables != null) {
+            for (SysLcModelTable table : modelTables) {
+                if (table.getId() != null && StringUtils.isNotEmpty(table.getTableName())) {
+                    modelTableNameMap.put(table.getId(), table.getTableName());
+                }
+            }
+        }
+
+        int supplemented = 0;
+        for (SysLcPageSource page : pages) {
+            String pageCode = page.getPageCode();
+            String terminalType = page.getTerminalType();
+            Long modelId = page.getModelId();
+            if (StringUtils.isEmpty(pageCode) || StringUtils.isEmpty(terminalType)) {
+                continue;
+            }
+            if (findRegistryInList(registries, pageCode, terminalType, modelId) != null) {
+                continue;
+            }
+            SysLcPageRegistry existing = loadRegistryFromDb(pageCode, terminalType, modelId);
+            if (existing != null) {
+                registries.add(existing);
+                continue;
+            }
+            if (StringUtils.isEmpty(page.getVueSource())) {
+                log.warn("[SuitePack] 页面 [{}] modelId={} vue_source 为空，跳过 registry 补全（请先生成默认页面）",
+                        pageCode, modelId);
+                continue;
+            }
+
+            String modelTableName = modelId != null ? modelTableNameMap.get(modelId) : null;
+            String routePath = resolvePackRoutePath(page, modelTableName);
+            Long registryId = IdUtils.getSnowflakeId();
+            jdbcTemplate.update(
+                    "INSERT INTO sys_lc_page_registry (id, page_code, route_path, current_version, status, create_time, model_id, terminal_type) "
+                            + "VALUES (?, ?, ?, ?, ?, NOW(), ?, ?)",
+                    registryId, pageCode, routePath, "v1.0.0", "0", modelId, terminalType);
+
+            SysLcPageRegistry created = new SysLcPageRegistry();
+            created.setId(registryId);
+            created.setPageCode(pageCode);
+            created.setRoutePath(routePath);
+            created.setCurrentVersion("v1.0.0");
+            created.setStatus("0");
+            created.setModelId(modelId);
+            created.setTerminalType(terminalType);
+            created.setCreateTime(new Date());
+            registries.add(created);
+            supplemented++;
+            log.info("[SuitePack] 已为页面 [{}] modelId={} 补全 page_registry: {}", pageCode, modelId, routePath);
+        }
+        if (supplemented > 0) {
+            log.info("[SuitePack] 打包前共补全 page_registry {} 条", supplemented);
+        }
+    }
+
+    private SysLcPageRegistry findRegistryInList(List<SysLcPageRegistry> registries, String pageCode,
+            String terminalType, Long modelId) {
+        if (registries == null) {
+            return null;
+        }
+        for (SysLcPageRegistry registry : registries) {
+            if (Objects.equals(pageCode, registry.getPageCode())
+                    && Objects.equals(terminalType, registry.getTerminalType())
+                    && ((modelId == null && registry.getModelId() == null)
+                    || (modelId != null && modelId.equals(registry.getModelId())))) {
+                return registry;
+            }
+        }
+        return null;
+    }
+
+    private SysLcPageRegistry loadRegistryFromDb(String pageCode, String terminalType, Long modelId) {
+        List<Map<String, Object>> rows;
+        if (modelId != null) {
+            rows = jdbcTemplate.queryForList(
+                    "SELECT * FROM sys_lc_page_registry WHERE page_code = ? AND terminal_type = ? AND model_id = ?",
+                    pageCode, terminalType, modelId);
+        } else {
+            rows = jdbcTemplate.queryForList(
+                    "SELECT * FROM sys_lc_page_registry WHERE page_code = ? AND terminal_type = ? AND model_id IS NULL",
+                    pageCode, terminalType);
+        }
+        if (rows == null || rows.isEmpty()) {
+            return null;
+        }
+        return LowCodeJsonUtils.mapToEntity(rows.get(0), SysLcPageRegistry.class);
+    }
+
+    /**
+     * 按模型表名推导默认路由，与动态页面「编译发布」及套件安装规则一致。
+     */
+    private String resolvePackRoutePath(SysLcPageSource page, String modelTableName) {
+        String pageCode = page.getPageCode();
+        String terminalType = page.getTerminalType();
+        String subCat = StringUtils.isNotEmpty(modelTableName)
+                ? modelTableName
+                : (page.getPageCategory() != null ? String.valueOf(page.getPageCategory()) : "common");
+        String termPart = LowCodeConstants.TERMINAL_MOBILE.equals(terminalType) ? "/mobile" : "";
+        return termPart + "/dynamic/" + subCat + "/" + pageCode;
     }
 
     /**

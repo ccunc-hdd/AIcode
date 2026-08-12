@@ -10,6 +10,11 @@ import java.util.List;
 public interface SysLcPageSourceMapper {
     SysLcPageSource selectById(Long id);
 
+    /**
+     * 按 ID 查询（不含 vue_source）
+     */
+    SysLcPageSource selectByIdLite(Long id);
+
     SysLcPageSource selectByPageCode(String pageCode);
 
     SysLcPageSource selectByPageCodeAndTerminal(@Param("pageCode") String pageCode, @Param("terminalType") String terminalType, @Param("modelId") Long modelId);

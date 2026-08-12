@@ -9,6 +9,7 @@ import com.huidiandian.common.exception.ServiceException;
 import com.huidiandian.common.utils.SecurityUtils;
 import com.huidiandian.common.utils.StringUtils;
 import com.huidiandian.common.utils.uuid.IdUtils;
+import com.huidiandian.lowcode.constant.LowCodeConstants;
 import com.huidiandian.lowcode.domain.*;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.helper.SuiteCacheHelper;
@@ -27,7 +28,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
-import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.File;
@@ -552,6 +552,12 @@ public class SuiteInstaller {
 
         List<Map<String, Object>> menusInMeta = (List<Map<String, Object>>) metaData.get("sys_menu");
         if (menusInMeta != null && !menusInMeta.isEmpty()) {
+            for (Map<String, Object> menuMap : menusInMeta) {
+                Object menuNameObj = menuMap.get("menu_name");
+                if (menuNameObj instanceof String) {
+                    menuMap.put("menu_name", SuiteNameHelper.truncateMenuName((String) menuNameObj));
+                }
+            }
             SuiteSqlHelper.replaceIntoTable("sys_menu", menusInMeta, jdbcTemplate);
             log.info("成功在租户下导入菜单元数据条数: {}", menusInMeta.size());
         }
@@ -565,9 +571,12 @@ public class SuiteInstaller {
                 log.warn("子库中 sys_lc_component 表创建失败（可能已存在）: {}", e.getMessage());
             }
             for (Map<String, Object> comp : components) {
+                // 避免元数据里同时带 ownerApp / owner_app 导致 REPLACE 列名非法
+                comp.remove("ownerApp");
                 comp.put("owner_app", subAppId);
             }
             SuiteSqlHelper.replaceIntoTable("sys_lc_component", components, jdbcTemplate);
+            enableInstalledComponents(components, subAppId);
             log.info("成功在租户下导入自定义组件条数: {}", components.size());
         }
 
@@ -582,7 +591,6 @@ public class SuiteInstaller {
                 String terminalType = (String) pageMap.get("terminal_type");
                 Object modelIdObj = pageMap.get("model_id");
                 Long modelId = (modelIdObj != null) ? Long.valueOf(modelIdObj.toString()) : null;
-                String pageCategory = pageMap.get("page_category") != null ? pageMap.get("page_category").toString() : null;
 
                 String routePath = null;
                 String currentVersion = "v1.0.0";
@@ -607,28 +615,38 @@ public class SuiteInstaller {
                     }
                 }
 
-                if (routePath != null) {
-                    try {
-                        PagePublishDTO publishDTO = new PagePublishDTO();
-                        publishDTO.setPageCode(pageCode);
-                        publishDTO.setVersionNum(currentVersion);
-                        publishDTO.setRoutePath(routePath);
-                        publishDTO.setTerminalType(terminalType);
-                        publishDTO.setModelId(modelId);
-                        publishDTO.setPageCategory(pageCategory);
+                String vueSource = (String) pageMap.get("vue_source");
+                if (StringUtils.isEmpty(vueSource)) {
+                    log.warn("[SuiteInstall] 页面 [{}] vue_source 为空，跳过编译（请先在源应用执行「生成默认页面」并保存源码）", pageCode);
+                    continue;
+                }
 
-                        dynamicPageService.executePublish(publishDTO);
-                        log.info("成功在租户 [{}] 下对页面 [{}] 执行发布编译", subAppId, pageCode);
-                    } catch (Exception pubEx) {
-                        log.error("在租户 [{}] 下对页面 [{}] 执行物理编译发布失败，触发保底菜单生成: {}", subAppId, pageCode, pubEx.getMessage());
-                        try {
-                            SysLcPageSource sourceEntity = LowCodeJsonUtils.mapToEntity(pageMap, SysLcPageSource.class);
-                            final String finalRoutePath = routePath;
-                            dynamicPageService.autoCreateMenu(sourceEntity, finalRoutePath, null);
-                            log.info("已在租户 [{}] 下为页面 [{}] 自动执行菜单保底生成", subAppId, pageCode);
-                        } catch (Exception menuEx) {
-                            throw new ServiceException("页面 [" + pageCode + "] 发布与保底菜单生成均失败: " + menuEx.getMessage()).setDetailMessage(menuEx.getMessage());
-                        }
+                if (StringUtils.isEmpty(routePath)) {
+                    routePath = resolveInstallRoutePath(pageMap, pageCode, terminalType, modelId, metaData);
+                    log.warn("[SuiteInstall] 页面 [{}] 缺少 page_registry 记录，自动推导路由: {}", pageCode, routePath);
+                }
+
+                try {
+                    PagePublishDTO publishDTO = new PagePublishDTO();
+                    publishDTO.setPageCode(pageCode);
+                    publishDTO.setVersionNum(currentVersion);
+                    publishDTO.setRoutePath(routePath);
+                    publishDTO.setTerminalType(terminalType);
+                    publishDTO.setModelId(modelId);
+                    // 与 UI 手动发布保持一致，避免因 page_category 不一致导致 registry 查重失败
+                    publishDTO.setPageCategory(null);
+
+                    dynamicPageService.executePublish(publishDTO);
+                    log.info("成功在租户 [{}] 下对页面 [{}] 执行发布编译", subAppId, pageCode);
+                } catch (Exception pubEx) {
+                    log.error("在租户 [{}] 下对页面 [{}] 执行物理编译发布失败，触发保底菜单生成: {}", subAppId, pageCode, pubEx.getMessage());
+                    try {
+                        SysLcPageSource sourceEntity = LowCodeJsonUtils.mapToEntity(pageMap, SysLcPageSource.class);
+                        final String finalRoutePath = routePath;
+                        dynamicPageService.autoCreateMenu(sourceEntity, finalRoutePath, null);
+                        log.info("已在租户 [{}] 下为页面 [{}] 自动执行菜单保底生成", subAppId, pageCode);
+                    } catch (Exception menuEx) {
+                        throw new ServiceException("页面 [" + pageCode + "] 发布与保底菜单生成均失败: " + menuEx.getMessage()).setDetailMessage(menuEx.getMessage());
                     }
                 }
             }
@@ -636,9 +654,42 @@ public class SuiteInstaller {
     }
 
     /**
+     * 套件安装时 page_registry 缺失，按模型表名推导默认路由（与动态页面「编译发布」规则一致）。
+     */
+    private String resolveInstallRoutePath(Map<String, Object> pageMap, String pageCode,
+            String terminalType, Long modelId, Map<String, Object> metaData) {
+        String modelTableName = null;
+        if (modelId != null) {
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> modelTables = (List<Map<String, Object>>) metaData.get("sys_lc_model_table");
+            if (modelTables != null) {
+                for (Map<String, Object> tableMap : modelTables) {
+                    Object idObj = tableMap.get("id");
+                    if (idObj != null && modelId.equals(Long.valueOf(idObj.toString()))) {
+                        modelTableName = (String) tableMap.get("table_name");
+                        break;
+                    }
+                }
+            }
+            if (StringUtils.isEmpty(modelTableName)) {
+                try {
+                    modelTableName = jdbcTemplate.queryForObject(
+                            "SELECT table_name FROM sys_lc_model_table WHERE id = ?", String.class, modelId);
+                } catch (Exception e) {
+                    log.warn("[SuiteInstall] 查询模型表名失败 modelId={}: {}", modelId, e.getMessage());
+                }
+            }
+        }
+        String subCat = StringUtils.isNotEmpty(modelTableName)
+                ? modelTableName
+                : (pageMap.get("page_category") != null ? pageMap.get("page_category").toString() : "common");
+        String termPart = LowCodeConstants.TERMINAL_MOBILE.equals(terminalType) ? "/mobile" : "";
+        return termPart + "/dynamic/" + subCat + "/" + pageCode;
+    }
+
+    /**
      * 卸载套件逻辑（支持逻辑软卸载或物理硬删除）
      */
-    @Transactional(rollbackFor = Exception.class)
     public void uninstall(String subAppId, Long suiteId, boolean isHard) {
         SysSuite suite;
         SysSuiteSubApp installRecord;
@@ -731,5 +782,44 @@ public class SuiteInstaller {
         }
 
         log.info("卸载套件 [{}] 完成", suite.getSuiteCode());
+    }
+
+    /**
+     * 套件安装后为当前子应用启用自定义组件：子库与主库均写入启用关系，
+     * 避免执行网关按源应用 owner_app 拦截。
+     */
+    private void enableInstalledComponents(List<Map<String, Object>> components, String subAppId) {
+        try {
+            jdbcTemplate.execute(
+                    "CREATE TABLE IF NOT EXISTS sys_lc_component_sub_app LIKE `base-ry`.sys_lc_component_sub_app");
+        } catch (Exception e) {
+            log.warn("子库中 sys_lc_component_sub_app 表创建失败（可能已存在）: {}", e.getMessage());
+        }
+        upsertComponentEnableRelations(components, subAppId);
+
+        DynamicDataSourceContextHolder.push("MASTER");
+        try {
+            upsertComponentEnableRelations(components, subAppId);
+        } catch (Exception e) {
+            log.warn("主库写入套件组件启用关系失败: {}", e.getMessage());
+        } finally {
+            DynamicDataSourceContextHolder.poll();
+        }
+    }
+
+    private void upsertComponentEnableRelations(List<Map<String, Object>> components, String subAppId) {
+        for (Map<String, Object> comp : components) {
+            Object codeObj = comp.get("component_code");
+            if (codeObj == null) {
+                codeObj = comp.get("componentCode");
+            }
+            if (codeObj == null || StringUtils.isEmpty(codeObj.toString())) {
+                continue;
+            }
+            jdbcTemplate.update(
+                    "REPLACE INTO sys_lc_component_sub_app (id, component_code, sub_app_id, status, create_time) "
+                            + "VALUES (?, ?, ?, '1', NOW())",
+                    IdUtils.getSnowflakeId(), codeObj.toString(), subAppId);
+        }
     }
 }

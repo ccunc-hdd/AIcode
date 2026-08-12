@@ -16,6 +16,19 @@ import java.util.regex.Pattern;
  */
 public class SuiteNameHelper {
 
+    /** 与 sys_menu.menu_name 字段及 SysMenu 校验规则一致 */
+    public static final int MENU_NAME_MAX_LENGTH = 50;
+
+    /**
+     * 截断菜单名称至数据库允许长度，避免套件安装/发布时 menu_name 超长失败。
+     */
+    public static String truncateMenuName(String menuName) {
+        if (StringUtils.isEmpty(menuName) || menuName.length() <= MENU_NAME_MAX_LENGTH) {
+            return menuName;
+        }
+        return menuName.substring(0, MENU_NAME_MAX_LENGTH);
+    }
+
     /**
      * 安全地替换文本中的表名，防止重叠/双重替换 bug。
      * 按 Key 长度降序排序，确保长表名优先被处理，防止子串冲突。
@@ -187,6 +200,36 @@ public class SuiteNameHelper {
                     catMap.put("ext_data", safeReplaceTableNames(extData, tableNameMapping));
                 }
             }
+        }
+
+        // 8. 替换自定义组件 Groovy/DDL/Vue 中的表名（套件安装后物理表会加后缀）
+        replaceComponentTableNames((List<Map<String, Object>>) bigMetadata.get("components"), tableNameMapping);
+    }
+
+    /**
+     * 替换套件内自定义组件脚本字段中的表名。
+     * 兼容 JDBC 查出的 snake_case 与 JSON 反序列化后的 camelCase 键。
+     */
+    public static void replaceComponentTableNames(List<Map<String, Object>> components,
+                                                  Map<String, String> tableNameMapping) {
+        if (components == null || components.isEmpty() || tableNameMapping == null || tableNameMapping.isEmpty()) {
+            return;
+        }
+        for (Map<String, Object> comp : components) {
+            replaceMapTextField(comp, "backend_script", tableNameMapping);
+            replaceMapTextField(comp, "backendScript", tableNameMapping);
+            replaceMapTextField(comp, "vue_content", tableNameMapping);
+            replaceMapTextField(comp, "vueContent", tableNameMapping);
+            replaceMapTextField(comp, "ddl_script", tableNameMapping);
+            replaceMapTextField(comp, "ddlScript", tableNameMapping);
+        }
+    }
+
+    private static void replaceMapTextField(Map<String, Object> map, String key,
+                                            Map<String, String> tableNameMapping) {
+        Object val = map.get(key);
+        if (val instanceof String && StringUtils.isNotEmpty((String) val)) {
+            map.put(key, safeReplaceTableNames((String) val, tableNameMapping));
         }
     }
 }

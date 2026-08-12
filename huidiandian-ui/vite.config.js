@@ -130,6 +130,7 @@ export default defineConfig(({ mode, command }) => {
         'splitpanes',
         'vuedraggable',
         'jszip',
+        'monaco-editor',
         'pako',
         'tslib',
         '@vue-office/excel',

@@ -81,8 +81,19 @@
           clearable
           prefix-icon="Search"
           class="custom-input"
-          @input="getList"
+          style="width: 280px; margin-right: 15px;"
+          @keyup.enter="handleQuery"
         />
+        <el-input
+          v-model="queryParams.suiteCode"
+          placeholder="搜索套件唯一编码..."
+          clearable
+          prefix-icon="Key"
+          class="custom-input"
+          style="width: 280px; margin-right: 15px;"
+          @keyup.enter="handleQuery"
+        />
+        <el-button type="primary" icon="Search" @click="handleQuery">查询</el-button>
       </div>
     </div>
 
@@ -446,8 +457,14 @@ const queryParams = ref({
   pageNum: 1,
   pageSize: 12,
   suiteName: '',
+  suiteCode: '',
   status: undefined
 })
+
+const handleQuery = () => {
+  queryParams.value.pageNum = 1
+  getList()
+}
 
 // 监听tab变化，重置参数重新加载
 watch(activeTab, (newTab) => {
@@ -954,6 +971,11 @@ onMounted(() => {
   justify-content: space-between;
   align-items: center;
   margin-bottom: 20px;
+}
+
+.search-box {
+  display: flex;
+  align-items: center;
 }
 
 .custom-radio-group :deep(.el-radio-button__inner) {

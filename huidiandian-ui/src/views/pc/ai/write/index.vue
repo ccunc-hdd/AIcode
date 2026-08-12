@@ -776,14 +776,14 @@
       </template>
     </el-dialog>
 
-    <!-- 数据服务编辑/详情对话框 -->
-    <DataServiceDialog v-model="dataServiceOpen" :title="dataServiceTitle" :data="serviceData" :readonly="isView"
+    <!-- 数据服务编辑/详情对话框（v-if 推迟异步组件加载） -->
+    <DataServiceDialog v-if="dataServiceOpen" v-model="dataServiceOpen" :title="dataServiceTitle" :data="serviceData" :readonly="isView"
       :nodeId="form.pageCategory" :moduleId="form.modelId" :templateId="form.id" @success="getAssociatedServices" />
 
-    <SmartWriteDataServiceDialog v-model="smartWriteOpen" :nodeId="form.pageCategory" :moduleId="form.modelId"
+    <SmartWriteDataServiceDialog v-if="smartWriteOpen" v-model="smartWriteOpen" :nodeId="form.pageCategory" :moduleId="form.modelId"
       :templateId="form.id" :pageId="form.id" @progress="handleSmartWriteProgress" @success="handleSmartWriteSuccess" />
 
-    <ApiTestDialog v-model="testOpen" :data="testData" />
+    <ApiTestDialog v-if="testOpen" v-model="testOpen" :data="testData" />
 
     <!-- 提示词查看对话框 -->
     <el-dialog v-model="promptDialog.open" :title="promptDialog.title" width="800px" append-to-body>
@@ -1051,7 +1051,7 @@
 
             <el-tab-pane name="modules" label="模块字段">
               <div class="optimize-tab-hint">选择模块后，在「字段信息 / 路由信息」中点击标签插入到下方需求框</div>
-              <ModuleFieldInsertPanel @insert="handleOptimizeFieldInsert" />
+              <ModuleFieldInsertPanel v-if="optimizeDialog.insertTab === 'modules'" @insert="handleOptimizeFieldInsert" />
             </el-tab-pane>
 
             <el-tab-pane v-if="optimizeHistory.length > 0" name="history">
@@ -1171,8 +1171,9 @@
       </template>
     </el-drawer>
 
-    <DataServiceSqlDiffDialog v-model="sqlDiffOpen" :change="sqlDiffChange" />
+    <DataServiceSqlDiffDialog v-if="sqlDiffOpen" v-model="sqlDiffOpen" :change="sqlDiffChange" />
     <DataServiceRollbackDialog
+      v-if="rollbackDialogOpen"
       v-model="rollbackDialogOpen"
       :items="rollbackDialogItems"
       @confirm="handleRollbackConfirm"
@@ -1181,19 +1182,7 @@
 </template>
 
 <script setup name="Write">
-import { ref, onMounted, onBeforeUnmount, getCurrentInstance, watch, reactive, computed, nextTick } from 'vue';
-import * as monaco from 'monaco-editor';
-import JSZip from 'jszip';
-import ApiTestDialog from '@/components/lowCode/ApiTestDialog';
-import DataServiceDialog from '@/components/lowCode/DataServiceDialog';
-import SmartWriteDataServiceDialog from '@/components/lowCode/SmartWriteDataServiceDialog';
-import ModuleFieldInsertPanel from '@/components/lowCode/ModuleFieldInsertPanel.vue';
-import MonacoEditor from '@/components/lowCode/MonacoEditor.vue';
-import DataServiceSqlDiffDialog from '@/components/lowCode/DataServiceSqlDiffDialog.vue';
-import DataServiceRollbackDialog from '@/components/lowCode/DataServiceRollbackDialog.vue';
-import SkillStaticToDynamic from './components/SkillStaticToDynamic.vue';
-import CliAgentTask from './components/CliAgentTask.vue';
-import OpenClawSkillStaticToDynamic from './components/OpenClawSkillStaticToDynamic.vue';
+import { ref, onMounted, onBeforeUnmount, getCurrentInstance, watch, reactive, computed, nextTick, defineAsyncComponent } from 'vue';
 import { usePageOptimize } from '@/composables/usePageOptimize';
 import { extractVueTemplateCode, extractElementAt } from '@/composables/useBlockTags';
 import { useRoute, useRouter } from 'vue-router';
@@ -1213,6 +1202,17 @@ import { listModelTable, listBusinessColumnSimple } from "@/api/lowCode/model";
 import { listDataService, batchAddDataService, getDataService, updateDataService, delDataService } from "@/api/lowCode/dataService";
 import { parseTime, getAppPath, copyText } from '@/utils/huidiandian';
 import request from '@/utils/request';
+
+const ApiTestDialog = defineAsyncComponent(() => import('@/components/lowCode/ApiTestDialog.vue'));
+const DataServiceDialog = defineAsyncComponent(() => import('@/components/lowCode/DataServiceDialog.vue'));
+const SmartWriteDataServiceDialog = defineAsyncComponent(() => import('@/components/lowCode/SmartWriteDataServiceDialog.vue'));
+const ModuleFieldInsertPanel = defineAsyncComponent(() => import('@/components/lowCode/ModuleFieldInsertPanel.vue'));
+const MonacoEditor = defineAsyncComponent(() => import('@/components/lowCode/MonacoEditor.vue'));
+const DataServiceSqlDiffDialog = defineAsyncComponent(() => import('@/components/lowCode/DataServiceSqlDiffDialog.vue'));
+const DataServiceRollbackDialog = defineAsyncComponent(() => import('@/components/lowCode/DataServiceRollbackDialog.vue'));
+const SkillStaticToDynamic = defineAsyncComponent(() => import('./components/SkillStaticToDynamic.vue'));
+const CliAgentTask = defineAsyncComponent(() => import('./components/CliAgentTask.vue'));
+const OpenClawSkillStaticToDynamic = defineAsyncComponent(() => import('./components/OpenClawSkillStaticToDynamic.vue'));
 
 const { proxy } = getCurrentInstance();
 const route = useRoute();
@@ -1273,6 +1273,12 @@ let agentLastPingLogAt = 0;
 const categoryOptions = ref([]);
 const pageFuncOptions = ref([]);
 const modelOptions = ref([]);
+/** 是否已拉取完整 vueSource；lite 首屏为 false */
+const vueSourceLoaded = ref(false);
+/** @type {Promise<void>|null} */
+let vueSourceLoadPromise = null;
+/** @type {Promise<any>|null} */
+let modelListLoading = null;
 
 // Agent 已写库标志：为 true 时向导最终提交无需再调 batchAddDataService
 const agentDataServiceSaved = ref(false);
@@ -1385,6 +1391,9 @@ const wizardDefaultContent = [
 ];
 
 watch(currentStep, (val) => {
+  if (val === 2) {
+    ensureVueSourceLoaded();
+  }
   if (val === 3 && form.value.id) {
     handleServiceQuery();
   }
@@ -1443,6 +1452,7 @@ async function enterDiffMode(originalCode, newCode) {
   if (!container) {
     return;
   }
+  const monaco = await import('monaco-editor');
   diffEditor = monaco.editor.createDiffEditor(container, {
     automaticLayout: true,
     readOnly: true,
@@ -1531,7 +1541,6 @@ onMounted(() => {
   }
   getCategoryList();
   getPageFuncList();
-  getModelList();
 });
 
 /** 监听路由变化，重新加载数据 */
@@ -1544,16 +1553,66 @@ watch(() => route.params.id, (newId) => {
 /** 加载页面数据 */
 async function loadData(id) {
   loading.value = true;
+  vueSourceLoaded.value = false;
+  vueSourceLoadPromise = null;
   try {
-    const res = await getPageSource(id);
+    const res = await getPageSource(id, true);
     if (res.data) {
       form.value = { ...res.data };
       form.value.remark = res.data.remark || res.data.pageDescription;
+      if (res.data.vueSource) {
+        vueSourceLoaded.value = true;
+      } else {
+        delete form.value.vueSource;
+      }
       loadCurrentVersion(res.data.pageCode, res.data.terminalType, res.data.modelId, res.data.pageCategory, res.data.modelTableName);
+      if (currentStep.value === 2) {
+        ensureVueSourceLoaded();
+      }
     }
   } finally {
     loading.value = false;
   }
+}
+
+/** 切到代码编写步或保存/导出前再拉 vueSource，避免首屏传输整页源码 */
+async function ensureVueSourceLoaded() {
+  if (vueSourceLoaded.value || !form.value.id) {
+    return;
+  }
+  if (form.value.vueSource) {
+    vueSourceLoaded.value = true;
+    return;
+  }
+  if (vueSourceLoadPromise) {
+    return vueSourceLoadPromise;
+  }
+  const fetchId = form.value.id;
+  vueSourceLoadPromise = getPageSource(fetchId).then((res) => {
+    if (vueSourceLoaded.value || form.value.id !== fetchId) {
+      return;
+    }
+    if (form.value.vueSource) {
+      vueSourceLoaded.value = true;
+      return;
+    }
+    if (res.data) {
+      form.value.vueSource = res.data.vueSource || '';
+      if (res.data.version != null) {
+        form.value.version = res.data.version;
+      }
+      if (res.data.bindingJson !== undefined) {
+        form.value.bindingJson = res.data.bindingJson;
+      }
+    }
+    vueSourceLoaded.value = true;
+  }).catch((e) => {
+    console.error('加载页面源码失败:', e);
+    vueSourceLoaded.value = true;
+  }).finally(() => {
+    vueSourceLoadPromise = null;
+  });
+  return vueSourceLoadPromise;
 }
 
 /** 加载当前页面版本 */
@@ -1598,18 +1657,34 @@ function getPageFuncList() {
   });
 }
 
-/** 查询全部模型表（供 W1 分区表映射选择、数据服务关联匹配、Convert 选表） */
+/** 查询全部模型表（供 W1 分区表映射选择、数据服务关联匹配、Convert 选表）；按需加载 */
 function getModelList() {
-  return listModelTable({ page: 1, size: 10000 }).then(response => {
+  if ((modelOptions.value || []).length) {
+    return Promise.resolve(modelOptions.value);
+  }
+  if (modelListLoading) {
+    return modelListLoading;
+  }
+  modelListLoading = listModelTable({ page: 1, size: 10000 }).then(response => {
     modelOptions.value = response.data?.records || response.rows || [];
     return modelOptions.value;
+  }).finally(() => {
+    modelListLoading = null;
   });
+  return modelListLoading;
 }
 
 /** 保存 */
 async function handleSave() {
   try {
-    const res = await savePageSource(form.value);
+    if (currentStep.value >= 2) {
+      await ensureVueSourceLoaded();
+    }
+    const payload = { ...form.value };
+    if (!vueSourceLoaded.value) {
+      payload.vueSource = null;
+    }
+    const res = await savePageSource(payload);
     if (res.code === 200) {
       proxy.$modal.msgSuccess("保存成功");
       // 更新表单，获取可能产生的 ID
@@ -1852,7 +1927,7 @@ const {
   rollbackDialogOpen,
   rollbackDialogItems,
   registerDiffCallbacks,
-  handlePageOptimize,
+  handlePageOptimize: openOptimizeDrawer,
   handleOptimizeComponentClick,
   handleOptimizeDataServiceClick,
   handleOptimizeFieldInsert,
@@ -1885,6 +1960,11 @@ const {
 });
 
 registerDiffCallbacks({ enterDiff: enterDiffMode, exitDiff: exitDiffMode });
+
+async function handlePageOptimize() {
+  await ensureVueSourceLoaded();
+  openOptimizeDrawer();
+}
 
 watch(optimizeDrawerOpen, async (open) => {
   // 侧栏开合后主区宽度变化，等动画结束再触发布局，避免 Diff 半截空白
@@ -2064,6 +2144,7 @@ async function handleTerminalSwitch() {
   proxy.$modal.loading(`正在切换到${targetLabel}...`);
 
   try {
+    await ensureVueSourceLoaded();
     // 1. 检查是否存在对应终端的页面
     const res = await listPageSource({
       pageCode: form.value.pageCode,
@@ -2624,6 +2705,7 @@ async function handleWizardNext() {
         handleServiceQuery(); // 刷新数据服务列表
       } else {
         // 手动向导模式：前端收集数据后批量提交
+        await getModelList();
         const finalData = wizardSqlList.value.map(item => {
           const associatedTables = Array.isArray(item.associatedTables) ? item.associatedTables : [];
           const selectedModules = [];
@@ -2722,6 +2804,7 @@ async function handleRunAgent() {
   }
 
   try {
+    await ensureVueSourceLoaded();
     await savePageSource(form.value);
   } catch (e) {
     proxy.$modal.msgError('保存页面失败，无法启动一键编写');
@@ -2869,6 +2952,7 @@ async function handleRunConvert() {
   }
 
   try {
+    await ensureVueSourceLoaded();
     await savePageSource(form.value);
   } catch (e) {
     proxy.$modal.msgError('保存页面失败，无法启动一键转换');
@@ -3714,7 +3798,7 @@ function onZoneTableChange(row, value) {
   recomputeZoneUnresolved();
 }
 
-function openZoneConfirm(payload, message, addLog) {
+async function openZoneConfirm(payload, message, addLog) {
   let body = payload;
   if (typeof body === 'string') {
     try {
@@ -3729,6 +3813,13 @@ function openZoneConfirm(payload, message, addLog) {
   zoneConfirm.templateId = body.templateId || form.value.id || '';
   zoneConfirm.allowedTables = body.allowedTables || [];
   zoneConfirm.zones = (body.zones || []).map((z) => ({ ...z }));
+  if (!(modelOptions.value || []).length) {
+    try {
+      await getModelList();
+    } catch (e) {
+      addLog('加载模型表列表失败，可从白名单选择表', 'warning');
+    }
+  }
   recomputeZoneUnresolved();
   nextTick(() => {
     zoneConfirm.open = true;
@@ -3948,6 +4039,7 @@ function handleGetPrompt() {
 
 /** 导出Vue页面 */
 async function handleExportVue() {
+  await ensureVueSourceLoaded();
   if (!form.value.vueSource) {
     proxy.$modal.msgWarning("暂无页面代码内容，无法导出");
     return;
@@ -3961,6 +4053,7 @@ async function handleExportVue() {
 
   proxy.$modal.loading("正在压缩并生成导出文件夹...");
   try {
+    const { default: JSZip } = await import('jszip');
     const zip = new JSZip();
     // 在 ZIP 压缩包中创建对应文件夹结构，并放入 .vue 文件
     zip.folder(moduleName).file(`${pageName}.vue`, form.value.vueSource);

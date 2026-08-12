@@ -1,17 +1,19 @@
 {
-    // 使用 IntelliSense 了解相关属性。 
+    // 使用 IntelliSense 了解相关属性。
     // 悬停以查看现有属性的描述。
     // 欲了解更多信息，请访问: https://go.microsoft.com/fwlink/?linkid=830387
     "version": "0.2.0",
     "configurations": [
-
         {
             "type": "java",
             "name": "HDDApplication",
             "request": "launch",
             "mainClass": "com.huidiandian.HDDApplication",
             "projectName": "huidiandian-admin",
-            "vmArgs": "-Djava.net.preferIPv4Stack=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false"
+            // 输出到集成终端（支持 UTF-8），避免 Debug Console 在 Windows GBK 下中文乱码
+            "console": "integratedTerminal",
+            "encoding": "utf8",
+            "vmArgs": "-Djava.net.preferIPv4Stack=true -Drocketmq.namesrv.addr=127.0.0.1:9876 -Dcom.rocketmq.sendMessageWithVIPChannel=false -Dfile.encoding=UTF-8 -Dsun.jnu.encoding=UTF-8 -Dsun.stdout.encoding=UTF-8 -Dsun.stderr.encoding=UTF-8 -Dconsole.encoding=UTF-8 -Duser.language=zh -Duser.region=CN"
         }
     ]
 }

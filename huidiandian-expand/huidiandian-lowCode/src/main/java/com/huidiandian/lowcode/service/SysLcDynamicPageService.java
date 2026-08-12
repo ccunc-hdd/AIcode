@@ -29,6 +29,11 @@ public interface SysLcDynamicPageService {
     SysLcPageSource selectSourceById(Long id);
 
     /**
+     * 根据ID查询源码（不含 vueSource，供工作台首屏）
+     */
+    SysLcPageSource selectSourceByIdLite(Long id);
+
+    /**
      * 发布新版本
      * 
      * @param publishDTO 发布请求对象

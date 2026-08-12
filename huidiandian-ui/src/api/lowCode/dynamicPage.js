@@ -9,11 +9,12 @@ export function listPageSource(query) {
     })
 }
 
-// 获取页面源码详情
-export function getPageSource(id) {
+// 获取页面源码详情；lite=true 时不返回 vueSource，用于工作台首屏
+export function getPageSource(id, lite = false) {
     return request({
         url: '/api/lowcode/page/source/' + id,
-        method: 'get'
+        method: 'get',
+        params: lite ? { lite: true } : undefined
     })
 }
 

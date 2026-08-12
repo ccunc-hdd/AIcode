@@ -547,7 +547,64 @@ Groovy 脚本只能 `import` `GroovySandboxConfig` 白名单中配置的类。�
 3. 若需要操作系统固定表（`sys_*`），通过 `SpringUtils.getBean(XxxMapper)` 获取对应 Mapper 实例调用其方法。
 4. 若 Groovy 脚本需作为独立 API 端点暴露，在低代码页面配置或 `sys_lc_component` 中注册脚本，前端通过 `/lowCode/component/execute` 接口调用。
 5. 脚本编写完成后，无需重启服务（`GroovyScriptExecutor` 通过 MD5 对比自动感知脚本变更并热加载）。
-6. **Groovy 脚本注册入库**（使其可通过 `/api/lc/component/execute` 调用）：
+6. **[CRITICAL — Groovy 脚本 SQL 交叉验证]** 脚本入库前，**必须对脚本中所有 SQL 语句进行自动化交叉验证**，确保引用的表名和列名与目标数据库物理表完全一致。验证内容包括：
+   * **表名存在性检查**：提取脚本中所有 `FROM`、`JOIN`、`UPDATE`、`INSERT INTO`、`DELETE FROM` 后的表名，逐表在目标库中执行 `SHOW TABLES LIKE '<table>'` 确认存在。
+   * **列名一致性检查**：对每个引用表，提取脚本中 `SELECT`、`WHERE`、`SET`、`ON`、`ORDER BY`、`GROUP BY` 等子句中引用的列名（含表别名前缀），与目标库物理表 `SHOW FULL COLUMNS` 结果逐一比对，确保列名完全匹配。
+   * **JOIN 条件跨表列名校验（重点）**：`ON` 子句中引用的列名分属不同表，**必须逐列确认其所属表的物理列名**。典型错误：`ON tl.user_id = u.user_id` 但 `sys_user` 表的主键实际列名为 `id`（非 `user_id`），正确的 JOIN 条件应为 `ON tl.user_id = u.id`。
+   * **特殊字符列名检查**：检查物理表中是否存在含特殊字符的列名（如 `course!`），若存在则必须在 SQL 中使用反引号包裹（`` `course!` ``）。
+   * **验证失败处理**：发现任何列名不匹配时，必须修正 Groovy 脚本并重新验证，**禁止跳过验证直接入库**。验证通过后方可进入步骤 7（脚本注册入库）。
+   * **验证脚本模板**：
+     ```python
+     import pymysql, re
+
+     conn = pymysql.connect(host='...', port=3306, user='root', password='root', database='db_xxx', charset='utf8mb4')
+     cur = conn.cursor()
+
+     # 1. 读取 Groovy 脚本
+     with open('groovyScripts/xxx.groovy', 'r', encoding='utf-8') as f:
+         script = f.read()
+
+     # 2. 提取所有 SQL 中引用的表名
+     table_pattern = re.compile(r'(?:FROM|JOIN|UPDATE|INSERT\s+INTO|DELETE\s+FROM)\s+(\w+)', re.IGNORECASE)
+     tables = set(re.findall(table_pattern, script))
+
+     # 3. 逐表获取物理列名
+     table_columns = {}
+     for tbl in tables:
+         try:
+             cur.execute(f"SHOW FULL COLUMNS FROM {tbl}")
+             table_columns[tbl] = {r[0] for r in cur.fetchall()}
+             print(f"  [{tbl}]: {sorted(table_columns[tbl])}")
+         except Exception as e:
+             print(f"  [{tbl}]: NOT FOUND - {e}")
+
+     # 4. 提取 SQL 中引用的列名（含表别名.列名模式）
+     col_pattern = re.compile(r'(?:SELECT|WHERE|SET|ON|ORDER\s+BY|GROUP\s+BY)\s+.*?(?:FROM|JOIN|$)', re.IGNORECASE | re.DOTALL)
+     # 简化：提取所有 表别名.列名 模式
+     alias_col_pattern = re.compile(r'(\w+)\.(\w+)')
+     for match in alias_col_pattern.finditer(script):
+         alias, col = match.group(1), match.group(2)
+         print(f"  引用: {alias}.{col}")
+         # 需要根据别名映射到实际表名进行校验
+
+     conn.close()
+     ```
+   * **简化验证方案（推荐）**：对于中小规模脚本，直接在 Python 中提取所有 SQL 文本，替换参数占位符 `?` 后，用 `EXPLAIN` 测试每条 SQL 的可执行性（`EXPLAIN` 不会实际执行，但会检测列名/表名错误）：
+     ```python
+     # 对每条 SQL 执行 EXPLAIN 验证
+     sqls = [sql.strip() for sql in re.findall(r'""".*?"""', script, re.DOTALL)]
+     for sql in sqls:
+         # 替换参数占位符为 NULL 以便 EXPLAIN 能解析
+         test_sql = re.sub(r'\?', 'NULL', sql)
+         test_sql = test_sql.replace('"""', '').strip()
+         try:
+             cur.execute(f"EXPLAIN {test_sql}")
+             print(f"  OK: {test_sql[:80]}...")
+         except Exception as e:
+             print(f"  FAIL: {test_sql[:80]}...")
+             print(f"    Error: {e}")
+     ```
+7. **Groovy 脚本注册入库**（使其可通过 `/api/lc/component/execute` 调用）：
    * 将 Groovy 脚本源码写入 `sys_lc_component` 表的 `backend_script` 字段，设置 `backend_type = 'GROOVY'`、`component_code = <page_code>`。
    * 脚本入库 SQL（幂等，写入子应用库）：
      ```sql
@@ -639,7 +696,30 @@ Groovy 脚本只能 `import` `GroovySandboxConfig` 白名单中配置的类。�
 1. 使用 `browser_subagent` 打开上述正确构造的 URL，验证前端渲染、后端接口响应与完整 CRUD 操作。
 2. 确认无报错、无白屏、无 500/404 错误后方可结束。
 
-### 第十步：套件打包与 Groovy 脚本包含
+### 第十步：开发过程修改同步（🚨 循环检查点 — 每次修改后必执行）
+
+> **[CRITICAL — 防止"文件已改但备份未同步"问题]** 在开发过程中，当对 Groovy 脚本或 Vue 源码进行任何 Bug 修复、逻辑调整时，**必须同步完成以下三项操作**，确保本地文件、数据库和 SQL 备份文件的一致性。
+
+#### 10.1 本地文件修改 → 数据库同步
+每次修改 `groovyScripts/<page_code>.groovy` 或 `.vue` 文件后，**必须立即**将最新内容同步回数据库：
+- **Groovy 脚本**：`UPDATE sys_lc_component SET backend_script = %s, update_time = NOW() WHERE component_code = %s`
+- **Vue 源码**：`UPDATE sys_lc_page_source SET vue_source = %s, update_time = NOW() WHERE page_code = %s AND terminal_type = 'pc'`
+- **使用 Python pymysql 执行**（避免 SQL 单引号转义问题）
+
+#### 10.2 本地文件修改 → SQL 备份文件同步
+每次修改源文件后，**必须重新生成** `dataServiceSql/<page_code>.sql`：
+- 读取最新的 Groovy 脚本和 Vue 源码
+- 重新拼装完整的 `INSERT sys_lc_component` + `UPDATE sys_lc_page_source` SQL
+- 验证转义正确性（单引号 → 双单引号）
+- **验证关键修复是否已包含**：检查 SQL 文件中是否仍存在已修复的问题模式（如 `u.user_id`、GString 未转 String 等）
+
+#### 10.3 修改记录日志
+每次同步完成后，在回复用户时明确说明：
+- 修改了哪些文件
+- 同步到了数据库的哪个表
+- SQL 备份文件是否已更新
+
+### 第十一步：套件打包与 Groovy 脚本包含
 > 当套件需要作为独立包上传到套件市场或在其他子应用中安装时，Groovy 后端脚本必须随套件一起打包。
 
 1. **Groovy 脚本已在 `sys_lc_component` 表中**：按照第三步第 6 条，Groovy 脚本已写入 `sys_lc_component` 表。套件打包时需将此表相关记录一并包含。
@@ -714,6 +794,7 @@ Groovy 脚本只能 `import` `GroovySandboxConfig` 白名单中配置的类。�
 - [ ] **[JdbcTemplate 优先]** 对 `lc_*` 动态业务表的操作是否优先使用了 JdbcTemplate 而非创建专用 MyBatis Mapper？（详见规则 15）
 - [ ] Groovy 脚本方法命名是否使用 lowerCamelCase？变量名是否见名知意？
 - [ ] Groovy 脚本是否已落盘至 **`groovyScripts/<page_code>.groovy`**？（详见规则 16）
+- [ ] **[Groovy SQL 交叉验证 — CRITICAL]** Groovy 脚本入库前，是否已对所有 SQL 语句进行自动化交叉验证？是否已逐表确认引用的列名与物理表列名完全一致？是否已重点检查 JOIN 条件中的跨表列名（如 `sys_user.id` vs `sys_user.user_id`）？是否已处理特殊字符列名的反引号包裹？验证失败时是否已修正并重新验证？
 - [ ] **[Groovy 脚本入库]** Groovy 脚本是否已通过 SQL 写入 `sys_lc_component` 表（`backend_type = 'GROOVY'`），使其可通过 `/api/lc/component/execute/{componentCode}/{action}` 调用？大体积脚本是否使用了 Python pymysql 替代 SQL 单引号转义？
 - [ ] **[套件打包含 Groovy]** 若需套件打包上传，是否已将 `sys_lc_component` 记录通过独立 SQL 脚本（`<suite_code>_component.sql`）包含在套件中？生成 SQL 前，是否已对 Groovy 脚本源码中的表名执行了重命名替换（匹配 `suiteCode` 追加的后缀）？
 - [ ] **[Groovy 脚本数据源兼容]** Groovy 脚本中获取 `JdbcTemplate` 的方式是否正确（`SpringUtils.getBean("jdbcTemplate")`），无需手动切换数据源即可自动路由到目标子应用库？
@@ -731,6 +812,11 @@ Groovy 脚本只能 `import` `GroovySandboxConfig` 白名单中配置的类。�
 - [ ] **[SQL 别名避坑 — 严禁 t 结尾]** 所有数据服务 SQL 中的表/子查询别名是否均**未以字母 t 结尾**，避免触发引擎 `normalizeDataServiceSql` 正则误改写参数名？
 - [ ] **[禁止参考已有页面 — 唯一需求来源]** 编写页面代码时，是否**未**读取、参考、模仿或复制任何已有 Vue 页面结构？所有 UI 布局是否严格基于 `pageList.md` 的 `功能需求说明` 独立设计？
 - [ ] **[目标数据库确认 — G1 绝对首步]** 是否在**任何其他步骤之前**已完成 `sys_app` 检测与目标库确认？有无先读 pageList/写代码再确认库？
+- [ ] **[修改同步检查 — CRITICAL]** 每次修改 Groovy 脚本或 Vue 源码后，是否已执行第十步的三项同步操作？
+  - ① 最新 Groovy 是否已 UPDATE 到 `sys_lc_component.backend_script`？
+  - ② 最新 Vue 是否已 UPDATE 到 `sys_lc_page_source.vue_source`？
+  - ③ `dataServiceSql/<page_code>.sql` 是否已重新生成并包含所有修复？
+  - ④ SQL 备份文件中是否已验证**不包含**已修复的问题模式（如旧的 `u.user_id`、未加 `String.valueOf` 的 GString 等）？
 - [ ] **[新建页面样式优化]** 页面功能编写完成后，若为新建页面，是否已根据页面需求对样式进行了优化重写？（已有页面是否保留了原有样式未做破坏性重写？）
 - [ ] 字段名与表名是否均基于数据库真实结构或新增建表模型，无凭空臆想？
 - [ ] **[待办事项/消息提醒 — 仅查询]** 涉及待办事项或消息提醒功能时，是否仅从 `sys_message` 表查询数据并以列表形式展示？是否**未**添加任何读/未读标记、处理、办理、审批、删除、归档等业务操作功能？

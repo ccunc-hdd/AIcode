@@ -27,6 +27,7 @@ import com.huidiandian.lowcode.dto.MenuSyncDTO;
 import com.huidiandian.lowcode.dto.PagePublishDTO;
 import com.huidiandian.lowcode.dto.PageRollbackDTO;
 import com.huidiandian.lowcode.gate.LowcodeBuildGate;
+import com.huidiandian.lowcode.helper.SuiteNameHelper;
 import com.huidiandian.common.core.domain.entity.SysUser;
 import com.huidiandian.common.core.domain.model.LoginUser;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -140,6 +141,11 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
     @Override
     public SysLcPageSource selectSourceById(Long id) {
         return sourceMapper.selectById(id);
+    }
+
+    @Override
+    public SysLcPageSource selectSourceByIdLite(Long id) {
+        return sourceMapper.selectByIdLite(id);
     }
 
     @Override
@@ -821,8 +827,8 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         }
 
         // 处理当前节点，同步数据库排序字段 (分类节点默认使用 tree-table 等目录标识图标)
-        return getOrCreateDirectoryMenu(node.getNodeName(), parentMenuId, "lowcode:cat:" + node.getId(),
-                node.getOrderNum() != null ? node.getOrderNum() : 1, "tree-table");
+        return getOrCreateDirectoryMenu(SuiteNameHelper.truncateMenuName(node.getNodeName()), parentMenuId,
+                "lowcode:cat:" + node.getId(), node.getOrderNum() != null ? node.getOrderNum() : 1, "tree-table");
     }
 
     /**
@@ -839,7 +845,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
                     // 已存在，检查并更新关键信息以维持层级和排序
                     boolean changed = false;
                     if (!m.getMenuName().equals(menuName)) {
-                        m.setMenuName(menuName);
+                        m.setMenuName(SuiteNameHelper.truncateMenuName(menuName));
                         changed = true;
                     }
                     if (m.getParentId() == null || !m.getParentId().equals(parentId)) {
@@ -859,7 +865,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         }
 
         SysMenu menu = new SysMenu();
-        menu.setMenuName(menuName);
+        menu.setMenuName(SuiteNameHelper.truncateMenuName(menuName));
         menu.setParentId(parentId);
         menu.setOrderNum(orderNum);
         menu.setMenuType("M");
@@ -947,7 +953,7 @@ public class SysLcDynamicPageServiceImpl implements SysLcDynamicPageService {
         // 强制绑定权限标识，防止后续丢失关联
         menu.setPerms(perms);
 
-        menu.setMenuName(source.getPageName());
+        menu.setMenuName(SuiteNameHelper.truncateMenuName(source.getPageName()));
         menu.setParentId(parentId);
         menu.setPath(routePath);
         // 根据路由路径智能判断组件：
