@@ -196,6 +196,14 @@ async function batchAutoExecute_3() {
 
             const treeItem = props.subsystemList[i];
 
+            // 子系统名称为“系统管理”时不进行处理
+            if (treeItem.name === '系统管理') {
+                if (batchExecRef.value) {
+                    batchExecRef.value.addExecuteStep('子系统【' + treeItem.name + '】 - 系统管理模块不处理，跳过', 'warning');
+                }
+                continue;
+            }
+
             // 仅处理包含子模块的子系统（有children属性）
             if (treeItem.children && treeItem.children.length > 0) {
                 // 子系统级日志

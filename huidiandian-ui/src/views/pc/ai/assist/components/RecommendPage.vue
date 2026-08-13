@@ -675,6 +675,12 @@ async function handleBatchWriteMobile(subsystem) {
         return;
     }
 
+    // 子系统名称为“系统管理”时不处理
+    if (subsystem.name === '系统管理') {
+        proxy.$modal.msgWarning('系统管理子系统不处理');
+        return;
+    }
+
     if (batchExecRef.value) {
         batchExecRef.value.batchDialogVisible = true;
         batchExecRef.value.addExecuteStep('开始获取子系统【' + subsystem.name + '】下PC已编码页面...', 'running');
@@ -849,6 +855,10 @@ async function getAllModuleNodes() {
 
     async function collectModules(nodes, parentId) {
         for (const node of nodes) {
+            // 子系统名称为“系统管理”时，其下方模块不生成页面
+            if (node.category === '1' && node.name === '系统管理') {
+                continue;
+            }
             if (node.category === '2') {
                 modules.push({ ...node, parentId: parentId });
             }
@@ -1171,6 +1181,10 @@ async function getAllSubsystemNodes() {
 
     async function collectNodes(nodes) {
         for (const node of nodes) {
+            // 子系统名称为“系统管理”时不设计页面
+            if (node.category === '1' && node.name === '系统管理') {
+                continue;
+            }
             if (node.category === '1') {
                 subsystems.push(node);
             }
@@ -1192,6 +1206,10 @@ async function getAllPageNodes() {
 
     async function collectPages(nodes) {
         for (const node of nodes) {
+            // 子系统名称为“系统管理”时，其下方页面不处理
+            if (node.category === '1' && node.name === '系统管理') {
+                continue;
+            }
             //PC 端待编写的页面
             if (node.category === '3' && !node.edit) {
                 pages.push(node);
