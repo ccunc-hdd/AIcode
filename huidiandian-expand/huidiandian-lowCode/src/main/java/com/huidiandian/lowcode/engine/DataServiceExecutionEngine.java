@@ -282,8 +282,25 @@ public class DataServiceExecutionEngine {
                 }
                 // 业务表主键为雪花 ID（无自增），INSERT 未写 id 时自动注入列和值
                 sql = DataServiceInsertIdInjector.injectIfNeeded(sql, params);
+                // 非查询语句（UPDATE/DELETE）：SQL 引用了 :param 但调用方未传时，
+                // fillMissingParams 会将其置为 null，极易导致静默影响 0 行且不报错，先输出告警
+                warnMissingWriteParams(sql, params, code);
                 fillMissingParams(sql, params);
-                return namedParameterJdbcTemplate.update(sql, params);
+                // 支持多条 SQL（以分号分隔）逐条执行，返回累计影响行数
+                int totalRows = 0;
+                String[] statements = sql.split(";");
+                for (String stmt : statements) {
+                    String single = stmt.trim();
+                    if (single.isEmpty() || single.startsWith("--")) {
+                        continue;
+                    }
+                    int rows = namedParameterJdbcTemplate.update(single, params);
+                    totalRows += rows;
+                    if (rows == 0) {
+                        log.warn("数据服务 [{}] 非查询 SQL 影响 0 行，请检查调用参数是否缺失或数据关联不匹配。SQL: {}", code, single);
+                    }
+                }
+                return totalRows;
             }
         } else {
             throw new ServiceException("未知的数据服务类型！");
@@ -364,6 +381,24 @@ public class DataServiceExecutionEngine {
             String paramName = matcher.group(1);
             if (!params.containsKey(paramName)) {
                 params.put(paramName, null);
+            }
+        }
+    }
+
+    /**
+     * 非查询语句缺失参数预警：SQL 中引用了 :param 而调用方未传时，
+     * fillMissingParams 会将其置为 null，导致 UPDATE/DELETE 静默影响 0 行且不报错
+     */
+    private void warnMissingWriteParams(String sql, Map<String, Object> params, String code) {
+        if (params == null) {
+            return;
+        }
+        Pattern pattern = Pattern.compile("(?<!:):([a-zA-Z_][a-zA-Z0-9_]*)");
+        Matcher matcher = pattern.matcher(sql);
+        while (matcher.find()) {
+            String paramName = matcher.group(1);
+            if (!params.containsKey(paramName)) {
+                log.warn("数据服务 [{}] 非查询 SQL 缺少参数 :{}，将按 null 执行（可能影响 0 行）", code, paramName);
             }
         }
     }

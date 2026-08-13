@@ -3,7 +3,7 @@
         <!-- 顶部搜索/操作栏 (保持截图风格) -->
         <div class="adjustment-header">
             <el-input readonly v-model="subsystemName" placeholder="子系统名称" class="search-input" />
-            <a class="re-recommend-link" @click="handleReRecommend">请重新推荐模块</a>
+            <a v-if="!isSystemManagement" class="re-recommend-link" @click="handleReRecommend">请重新推荐模块</a>
         </div>
 
         <!-- 核心推荐面板 (统一风格) -->
@@ -64,7 +64,7 @@
 </template>
 
 <script setup>
-import { ref, watch, inject, getCurrentInstance } from 'vue';
+import { ref, watch, inject, getCurrentInstance, computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { Back, Opportunity } from '@element-plus/icons-vue';
 import { getAppPath } from '@/utils/huidiandian';
@@ -86,6 +86,9 @@ const emit = defineEmits(['re-recommend', 'confirm', 'back']);
 
 const subsystemName = ref(props.subsystem.name || '');
 const localModules = ref([]);
+
+// 子系统名称为“系统管理”时不展示推荐模块
+const isSystemManagement = computed(() => props.subsystem.name === '系统管理');
 
 // 初始化本地列表
 watch(() => props.subsystem, (newVal) => {
